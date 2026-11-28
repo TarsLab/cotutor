@@ -5,7 +5,7 @@
  * 文字层是排版时记下的,不用认;挑出的字词(terms)也当一行放在前面(点字、圈字先找到它),不归给哪一块。块不写 rows:框里的行归框住它的最里面那块;块都带自己的框(area),「看 第 3 题」框住题里的图和格。
  * 给老师的 <page>(workbookText)只列块:叫法和印着的字;练什么、答案在上下文包 board: 的「给老师的」,照窗现算(同课本)。
  */
-import { workbookZonePage, type BookPage, type PageSource, type Workbook, type ZonePage } from '../../schema/index.ts';
+import { workbookZonePage, type BookLayout, type BookPage, type PageSource, type Workbook, type ZonePage } from '../../schema/index.ts';
 import { zoneBlocks, type BookBlock } from './book.ts';
 import { PHOTO_ITEM, photoBookPage } from './photo.ts';
 
@@ -20,12 +20,13 @@ export function workbookPage(name: string, wb: Pick<Workbook, 'title' | 'pages'>
 }
 
 /** 一册的几页、每页的分块(page 是第几页,从 1 起)、读回来的块 */
-export interface WorkbookLayer { pages: BookPage[]; zones: ZonePage[]; blocks: BookBlock[] }
+export interface WorkbookLayer { layout: BookLayout; pages: BookPage[]; zones: ZonePage[]; blocks: BookBlock[] }
 export function workbookLayer(wb: Pick<Workbook, 'pages' | 'subject'>): WorkbookLayer {
   const pages = wb.pages.map((pg, i) => photoBookPage(i + 1, pg.image, { items: pg.terms.map((t) => ({ text: t.text, box: t.box })), lines: pg.lines, questions: [] }).page);
   const zones = wb.pages.map((pg, i) => workbookZonePage(pg, i + 1));
-  const blocks = zoneBlocks(pages, zones, wb.subject === '数学' ? 'math' : 'prose', { area: true, skip: (l) => l.f === PHOTO_ITEM });
-  return { pages, zones, blocks };
+  const layout = wb.subject === '数学' ? 'math' : wb.subject === '科学' ? 'science' : 'prose';
+  const blocks = zoneBlocks(pages, zones, layout, { area: true, skip: (l) => l.f === PHOTO_ITEM });
+  return { layout, pages, zones, blocks };
 }
 
 /**

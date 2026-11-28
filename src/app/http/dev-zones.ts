@@ -25,7 +25,7 @@ import { workbookLayer } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
 import { bookZones, readZoneBook, removeZonePages, vaultZoneDirs, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
 import { synthesize } from '../../media/tts.ts';
-import { ZONE_FORMAT, canonicalSubject, cardVoice, pickBookZones, workbookZonePage, zoneFile, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
+import { ZONE_FORMAT, canonicalSubject, cardVoice, pickBookZones, workbookZonePage, zoneFile, type BookLayout, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
 
 export interface DevZoneLessonRow {
   title: string;
@@ -157,13 +157,13 @@ export async function readDevZoneLesson(ws: Workspace, ref: LessonRef): Promise<
  * 一册练习册,同一课的样子给工作台看:页号就是第几页,页宽 1000、高照图(src/chalk/kit/workbook.ts 的 workbookLayer),分块就是这一页的块;
  * 候选只有文字层的行(框是排版时记下的,没有要认领的格);语文、英语的行照字数等分出每个汉字的左右(同孩子端照片页的点字),当孩子点用。读不出来 = null
  */
-export async function readDevWorkbook(ws: Workspace, name: string): Promise<{ kind: 'workbook'; file: string; title: string; subject: string; layout: 'math' | 'prose'; lessons: []; which: 'workbook'; version: ''; sha: ''; pages: DevZonePage[]; check: { problems: string[]; notes: string[] }; says: number; at?: string } | null> {
+export async function readDevWorkbook(ws: Workspace, name: string): Promise<{ kind: 'workbook'; file: string; title: string; subject: string; layout: BookLayout; lessons: []; which: 'workbook'; version: ''; sha: ''; pages: DevZonePage[]; check: { problems: string[]; notes: string[] }; says: number; at?: string } | null> {
   const r = await readWorkbook(ws.paths.workbooks, name);
   if ('why' in r) return null;
   const { wb } = r;
   const c = await checkWorkbook(ws.paths.workbooks, name);
   const layer = workbookLayer(wb);
-  const prose = wb.subject !== '数学';
+  const prose = layer.layout === 'prose';
   const r1 = (v: number): number => Math.round(v * 10) / 10;
   const pages = wb.pages.map((pg, i): DevZonePage => {
     const lines = pg.lines.map((l, k) => {
@@ -174,7 +174,7 @@ export async function readDevWorkbook(ws: Workspace, name: string): Promise<{ ki
     return { n: i + 1, name: String(i + 1), printed: null, w: layer.pages[i]!.w, h: layer.pages[i]!.h, zones: workbookZonePage(pg, i + 1), cand: { page: i + 1, name: String(i + 1), printed: null, lines, cells: [], tables: [] } };
   });
   const at = (await stat(join(ws.paths.workbooks, name, WORKBOOK_FILE)).catch(() => null))?.mtime.toISOString();
-  return { kind: 'workbook', file: name, title: wb.title, subject: wb.subject, layout: prose ? 'prose' : 'math', lessons: [], which: 'workbook', version: '', sha: '', pages, check: { problems: c.problems, notes: c.notes }, says: c.says, ...(at ? { at } : {}) };
+  return { kind: 'workbook', file: name, title: wb.title, subject: wb.subject, layout: layer.layout, lessons: [], which: 'workbook', version: '', sha: '', pages, check: { problems: c.problems, notes: c.notes }, says: c.says, ...(at ? { at } : {}) };
 }
 
 /** 练习册念一遍用哪一科的声音:读得出来就照它的 subject */

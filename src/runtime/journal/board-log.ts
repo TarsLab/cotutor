@@ -26,6 +26,19 @@ export function appendBoard(ws: Workspace, tutor: string, date: string, thread: 
   return next;
 }
 
+/** 页上圈住了什么。按轮看时,用相邻的交付事件划界,同一毫秒落的两笔也照日志顺序。 */
+export function boardRings(events: readonly BoardEvent[], job?: string): { at: number; label: string }[] {
+  const rings: { at: number; label: string }[] = [];
+  for (const e of events) {
+    if (e.k === 'ink' && e.text) rings.push({ at: Date.parse(e.at), label: e.text });
+    if (job && e.k === 'turn') {
+      if (e.job === job) return rings;
+      rings.length = 0;
+    }
+  }
+  return job ? [] : rings;
+}
+
 /** 这个话题板上的事,照先后;没有文件回 [] */
 export async function readBoard(ws: Workspace, tutor: string, date: string, thread: string): Promise<BoardEvent[]> {
   const file = boardLogFile(ws, tutor, date, thread);

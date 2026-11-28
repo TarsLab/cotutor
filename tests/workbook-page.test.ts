@@ -20,7 +20,7 @@ const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 
 const { readWorkbook, workbookImageFile, listWorkbooks } = await import('../src/memory/workbook.ts');
-const { bookCellsOf, bookRegions, bookSheets, bookTeacherLines, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
+const { bookCellsOf, bookRegions, bookRingAt, bookRingLine, bookSheets, bookTeacherLines, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
 const { fitSection } = await import('../src/board/lesson-fit.ts');
 const { lessonInit, lessonPage, lessonStep } = await import('../src/board/lesson.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
@@ -259,6 +259,43 @@ try {
   const th2 = String((door.json as { thread?: string }).thread ?? '');
   const lDoor = ((await route('GET', `/api/kid/lesson?tutor=${M}&date=${DATE}&thread=${th2}`, ctx)).json as { lesson: Lesson }).lesson;
   check('再进门:铺这一册,窗摆回上次停的地方', door.status === 200 && lDoor.at === '练习册#表内乘法' && JSON.stringify(lDoor.view) === '[0,1400,1000,2100]', JSON.stringify([door.status, lDoor.at, lDoor.view]));
+  // 第二页的图不在当前窗里。这一轮只因孩子指了它,老师才拿到这块的提示。
+  const science = WB();
+  science.subject = '科学';
+  science.title = '动物的家';
+  science.pages[1] = { image: science.pages[1].image, terms: [], lines: [{ text: '观察鸟巢', box: [100, 100, 300, 140] }],
+    zones: [{ id: 'nest', kind: 'problem', label: '鸟巢', box: [80, 80, 940, 680], teacher: { goal: '辨认筑巢材料', hint: '找一找交叠的草茎' } }] };
+  const name = science.title;
+  mkdirSync(join(books, name), { recursive: true });
+  writeFileSync(join(books, name, 'workbook.json'), JSON.stringify(science));
+  for (const p of science.pages) writeFileSync(join(books, name, p.image.file), PNG);
+  writeFileSync(join(root, 'home', 'draft.md'), HOME('activity 做练习册 观察鸟巢\n练习册: 动物的家'));
+  const published = await publishHome(ws, { now, force: true });
+  const sciHome = (await route('GET', '/api/kid/home', ctx)).json as { home: string };
+  const entered = await route('POST', `/api/kid/enter?tutor=${M}`, ctx, { via: { home: sciHome.home, button: 0 } });
+  const scienceThread = String((entered.json as { thread: string }).thread);
+  const layer = (await route('GET', '/api/kid/workbook/lines?w=' + encodeURIComponent(name), ctx)).json as { subject: string; pages: BookPage[]; zones: ZonePage[] };
+  check('科学练习册可以发布、进门,孩子拿到科学文字层,答案留给老师', published.ok && entered.status === 200 && layer.subject === '科学' && !JSON.stringify(layer).includes('草茎'));
+  const sheets = bookSheets(layer.pages), pts = ring(500, sheets[1].top + 530, 80, 60);
+  const hit = bookRingAt(pts, layer.pages, sheets, layer.zones)?.result;
+  check('科学练习册:第二页的鸟巢图可圈', hit?.kind === 'figure' && bookRingLine(hit) === '在「鸟巢」里圈了一块图,圈里没有字(看图)', JSON.stringify(hit));
+  const event = { k: 'stroke', thread: scienceThread, base: '练习册#动物的家', ring: true, ringId: 'a'.repeat(32), pts, outline: { poly: pts } };
+  await ctx.runner.boardEvent(M, DATE, event);
+  const submitted = await kidSend(ctx, M, { text: '', action: 'submit', thread: scienceThread });
+  await wait();
+  const job = String(submitted.json.job);
+  const pack = await prompt(job);
+  check('提交:孩子做的只有一圈,给老师的包含窗外鸟巢的提示', pack.includes('在「鸟巢」里圈了一块图,圈里没有字(看图)') && !pack.includes('第 1 圈') && !pack.includes('不在作答区') && pack.includes('找一找交叠的草茎'), pack.slice(pack.indexOf('board:'), pack.indexOf('board:') + 1000));
+  const { rawView } = await import('../src/app/http/raw-view.ts');
+  const { parentReel } = await import('../src/app/http/app.ts');
+  const raw = await rawView(ws, M, DATE, job), replay = await parentReel(ctx, M, DATE, scienceThread);
+  check('工作台这一轮与家长录像都能读到同一句圈选流水', raw?.timeline.rings[0]?.label === bookRingLine(hit!) && replay?.reel.marks.some((m) => m.kind === 'ring' && m.label === bookRingLine(hit!)));
+  await ctx.runner.boardEvent(M, DATE, { ...event, ring: 'true', ringId: 'b'.repeat(32) });
+  await ctx.runner.boardEvent(M, DATE, { k: 'stroke', thread: scienceThread, base: event.base, pts: ring(130, 294, 50, 60) });
+  const again = await kidSend(ctx, M, { text: '接着看', thread: scienceThread });
+  await wait();
+  const nextPack = await prompt(String(again.json.job));
+  check('下一轮:交过的圈不重数,字符串 true 的那笔按普通笔计', !nextPack.includes('在「鸟巢」里圈了一块图') && nextPack.includes('1 笔不在作答区'), nextPack.slice(nextPack.indexOf('孩子做的'), nextPack.indexOf('孩子做的') + 350));
 } finally {
   await teacher.close();
 }

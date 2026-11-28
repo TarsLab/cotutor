@@ -101,11 +101,11 @@ export interface ReelGap {
 }
 
 /**
- * 进度条上的点:said 孩子 / 家长开口、ask 老师停下等孩子、error 这轮没成、lecture 开始看小课堂、ink 在小课堂上画了一处、
+ * 进度条上的点:said 孩子 / 家长开口、ask 老师停下等孩子、error 这轮没成、lecture 开始看小课堂、ink 在小课堂上画了一处、ring 在纸上圈了一处、
  * miss 按住说话没发出去(淡,偶尔一两次不算事)、misses 连着 REEL_MISS_STREAK 次以上没发出去(to 是这一串的末尾)
  */
 export interface ReelMark {
-  kind: 'said' | 'ask' | 'error' | 'lecture' | 'ink' | 'miss' | 'misses';
+  kind: 'said' | 'ask' | 'error' | 'lecture' | 'ink' | 'ring' | 'miss' | 'misses';
   to?: number;
   at: number;
   job: string;
@@ -214,6 +214,7 @@ export interface ReelInput {
   plays?: readonly PlayRecord[];
   /** 实时的轮所在的通话;没有通话录像的实时轮当不是实时的(写完那一刻铺上) */
   calls?: readonly ReelCall[];
+  rings?: readonly { at: number; label: string }[];
 }
 
 /** 本地时间的「2026-09-28T20:29」或 ISO:都给墙钟毫秒;坏的 → NaN */
@@ -294,7 +295,8 @@ export function buildReel(input: ReelInput): Reel | null {
   const says: ReelSay[] = [];
   const notes: ReelNote[] = [];
   const waits: Reel['waits'] = [];
-  const marks: ReelMark[] = [];
+  const rings = (input.rings ?? []).filter((r) => Number.isFinite(r.at));
+  const marks: ReelMark[] = rings.map((r) => ({ ...r, kind: 'ring', job: '' }));
   const clips: ReelClip[] = [];
   const sectionOf = (m: ConversationMessage): BoardSection | null => (m.result === 'ok' && m.section && m.section.lines.length ? m.section : null);
   const startOf = (m: ConversationMessage): number => {
@@ -469,10 +471,10 @@ export function buildReel(input: ReelInput): Reel | null {
   notes.sort((a, b) => a.at - b.at);
 
   // ---- 起止与空白 ----
-  const points = [...tracks.map((t) => t.at), ...speakAt, ...clips.map((c) => c.from), ...lectures.map((x) => x.from), ...holds.map((x) => x.from), ...types.map((x) => x.from), ...photoScreens.map((x) => x.from)].filter((x) => Number.isFinite(x));
+  const points = [...rings.map((r) => r.at), ...tracks.map((t) => t.at), ...speakAt, ...clips.map((c) => c.from), ...lectures.map((x) => x.from), ...holds.map((x) => x.from), ...types.map((x) => x.from), ...photoScreens.map((x) => x.from)].filter((x) => Number.isFinite(x));
   const startAt = Math.min(...points);
   const running = live.some((m) => m.result === 'running');
-  const lastAt = Math.max(...tracks.map((t) => t.doneAt), ...liveStarts, ...lectures.map((x) => x.to), ...clips.map((c) => c.to), ...notes.map((n) => n.postAt), ...says.map((x) => x.to), ...holds.map((x) => x.to), ...types.map((x) => x.to), ...photoScreens.map((x) => x.to));
+  const lastAt = Math.max(...rings.map((r) => r.at), ...tracks.map((t) => t.doneAt), ...liveStarts, ...lectures.map((x) => x.to), ...clips.map((c) => c.to), ...notes.map((n) => n.postAt), ...says.map((x) => x.to), ...holds.map((x) => x.to), ...types.map((x) => x.to), ...photoScreens.map((x) => x.to));
   const endAt = running ? Math.max(input.now, lastAt) : lastAt + REEL_TAIL_MS;
   const gaps: ReelGap[] = [];
   for (const w of waits) if (w.to - w.from > REEL_WAIT_KEEP_MS) gaps.push({ kind: 'wait', from: w.from + REEL_WAIT_KEEP_MS, to: w.to, ms: w.to - w.from });

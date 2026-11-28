@@ -862,7 +862,7 @@ const LOOP_MIN_POINTS = 5, LOOP_MIN_SIDE = 12, LOOP_GAP_SHARE = 0.15, LOOP_MAX_G
 const CROSS_EPSILON = 1e-9, RING_CHAR_HEIGHT = 0.8;
 const ZONE_GRID = 10, RING_GRID = 30;
 const ANSWER_SHARE = 0.75, WHOLE_ZONE_SHARE = 0.6, WHOLE_RING_SHARE = 0.5, CONTAINER_SHARE = 0.75, TEXT_SHARE = 0.2;
-const RING_ZONE_LIMIT = 3;
+export const RING_ZONE_LIMIT = 3;
 
 const boxArea = (b: Box): number => (b[2] - b[0]) * (b[3] - b[1]);
 const inBox = (b: Box, [x, y]: Point): boolean => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];

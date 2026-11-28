@@ -15,6 +15,7 @@ import { parseLogLine, toolKind, type ToolKind } from '../../brain/index.ts';
 import { resolvePolicy, type ConversationMessage } from '../../schema/index.ts';
 import type { Workspace } from '../../schema/index.ts';
 import { readErrLog, readIndex, readRunFile, readTranscript, type RunSources } from '../../runtime/journal/store.ts';
+import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { formatEvent, parseEvents, timelineSpans, type TimelineSpan } from '../../runtime/journal/events.ts';
 import { type RunEvent } from '../../schema/index.ts';
 
@@ -52,7 +53,7 @@ export interface RawView {
   error: string | null;
   stations: RawStation[];
   /** 发出去的:上下文包 + 完整命令行(老 workspace 没落过就是 null) */
-  pack: { prompt: string; argv: string[]; runtime: string; resume: boolean; session: string | null; agentBody: boolean; sources: RunSources | null } | null;
+  pack: { prompt: string; boards?: string[]; argv: string[]; runtime: string; resume: boolean; session: string | null; agentBody: boolean; sources: RunSources | null } | null;
   /** 老师原文(= 解析器真正吃的那一份)+ 逐行注解 */
   source: { text: string; rows: SourceRow[]; warnings: BoardWarning[] };
   /** 顶层文本块里没进讲稿的那些(「我先看看账本」之类) */
@@ -69,7 +70,7 @@ export interface RawView {
   /** 时间线:这轮的事件(<日期>.<job>.events.jsonl;更早的轮次没有 → 空)+ 甘特的段 + 控制台那种一行一条 */
   events: RunEvent[];
   /** from = 最早一条的 t(嘴这一道在老师进程起来之前,负的;没有就是 0);total = 最晚一条 */
-  timeline: { spans: TimelineSpan[]; lines: string[]; total: number; from: number };
+  timeline: { rings: { at: number; label: string }[]; spans: TimelineSpan[]; lines: string[]; total: number; from: number };
   device: string | null;
   /** stderr 尾巴 */
   err: string;
@@ -130,6 +131,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
   const toolFiles = new Set(tools.filter((t) => t.kind === 'read' && t.arg).map((t) => t.arg)).size;
   const toolFailed = tools.filter((t) => t.ok === false).length;
   const events = parseEvents(await readFile(files.events(job), 'utf8').catch(() => ''));
+  const rings = boardRings(await readBoard(ws, tutor, date, m.thread ?? job), job);
   const warnCount = ann.warnings.length + (m.warnings?.length ?? 0);
   // 实时的轮:松手(或发出)到嘴接住开始放、到第一句开始放(嘴这一道的事件)
   const rel = events.find((e) => e.lane === 'mouth' && e.kind === 'release');
@@ -161,7 +163,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
     timing: m.timing ?? null,
     error: m.error ?? null,
     stations,
-    pack: pack ? { prompt: pack.prompt, argv: pack.argv, runtime: pack.runtime, resume: pack.resume, session: pack.session, agentBody: pack.agentBody, sources: pack.sources ?? null } : null,
+    pack: pack ? { prompt: pack.prompt, boards: pack.boards, argv: pack.argv, runtime: pack.runtime, resume: pack.resume, session: pack.session, agentBody: pack.agentBody, sources: pack.sources ?? null } : null,
     source: { text: src, rows: ann.rows, warnings: ann.warnings },
     dropped,
     stored: { section: stored, warnings: m.warnings ?? [], kidText: m.kidText ?? null, parentText: m.parentText ?? '' },
@@ -171,7 +173,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
     tools,
     err: err.slice(-4000),
     events,
-    timeline: { spans: timelineSpans(events), lines: events.map(formatEvent), total: Math.max(1, ...events.map((e) => e.t)), from: Math.min(0, ...events.map((e) => e.t)) },
+    timeline: { rings, spans: timelineSpans(events), lines: events.map(formatEvent), total: Math.max(1, ...events.map((e) => e.t)), from: Math.min(0, ...events.map((e) => e.t)) },
     device: m.device ?? null,
     files: { log: `${date}.${job}.log`, run: pack ? `${date}.${job}.run.json` : null },
   };

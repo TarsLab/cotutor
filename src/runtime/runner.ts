@@ -53,9 +53,9 @@ import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageTex
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos } from './homework.ts';
-import { dayTitle, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, photoSheetBox } from '../board/lesson.ts';
+import { dayTitle, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, photoSheetBox } from '../board/lesson.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
-import { BOOK_TOC, bookRegions, bookTeacherLines, bookView, bookZoneInk, bookSheets, photoBookPage, photoText, pickable, workbookLayer, workbookPage, workbookPageId, workbookText, type PhotoText } from '../chalk/index.ts';
+import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText, type PhotoText } from '../chalk/index.ts';
 import { bookIndex, listBooks, pickBook } from '../memory/textbook-pdf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
@@ -470,11 +470,26 @@ export class Runner {
       if (b.k === 'stroke' && (!pts.length || !ok)) return null;
       const id = b.k === 'stroke' && b.ring === true && b.strip === undefined ? RingIdSchema.safeParse(b.ringId).data : undefined;
       const outline = id ? RingOutlineSchema.safeParse(b.outline).data : undefined;
-      const ring = id && outline ? { id, outline } : undefined;
+      let ring = id && outline ? { id, outline } : undefined;
+      let ringText = '';
+      if (ring) {
+        const lesson = await readLesson(ws, tutor, date, thread);
+        const p = lessonPage(lesson);
+        if (p?.id === base && (p.kind === 'book' || p.kind === 'workbook') && !p.open.some((o) => PEN_ASKS.includes(o))) {
+          const src = await this.lessonSource(ws, tutor, p.kind === 'book', lesson);
+          const subject = p.kind === 'workbook' ? src.workbooks?.[p.src]?.subject : null;
+          if (p.kind === 'workbook' && subject !== '数学' && subject !== '科学') ring = undefined;
+          else {
+            const t = pageText(p, src);
+            const hit = bookRingAt(pts as [number, number][], t.pages, t.sheets, t.zones);
+            if (hit) ringText = bookRingLine(hit.result);
+          }
+        }
+      }
       const jpeg = ring && jpegFromDataUrl(b.crop, RING_CROP_B64_MAX);
       const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' && b.strip.length <= 60 ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
       if (!after) return null;
-      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
+      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       // 老师请着用笔(写、圈…)时落的:收笔替他交;没请他自己画的不交,随下一轮走
       const asked = b.k === 'stroke' && (lessonPage(after)?.open ?? []).some((o) => PEN_ASKS.includes(o));
       return { thread, say: null, still: false, ...(asked ? { asked: true as const } : {}) };
@@ -662,26 +677,17 @@ export class Runner {
     const notes: PageNote[] = [];
     /** 课本、练习册上孩子用笔写、圈、画的,照作答区说成几句(上一轮以后落过笔才说) */
     let inked: string[] = [];
-    /** 课本、练习册窗里那几块只给老师的话(分块的 teacher),每轮照窗现算 */
+    /** 课本、练习册的窗、老师看的块、孩子圈的块里只给老师的话(分块的 teacher) */
     let teacher: string[] = [];
     /** 课本、练习册格子的名字(分块的作答区):孩子在格里写了哪几格,照名字说 */
     let cellLabels: Record<string, string> | undefined;
+    const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
     let show = '还没有页';
     if (page?.kind === 'book') {
       const at = x.src.book && page.src === x.src.book.file ? bookLesson(x.src.book.index, page.title) : null;
       const parts = at && x.src.book ? bookSlateParts(x.src.book.index, at, pickBookZones(x.src.book.index, x.src.book.zones, at.pages.map((p) => p.n)).pages, page.title === BOOK_TOC ? await bookLast(ws, x.src.book.file) : null) : null;
       show = parts?.show ?? `课本《${page.src}》读不出来`;
       if (parts && !told.has(page.id)) notes.push({ id: page.id, name: page.title === BOOK_TOC ? '目录' : `《${page.title}》`, text: clipNote(parts.text) });
-      if (at && x.src.book && page.title !== BOOK_TOC) {
-        const t = pageText(page, x.src);
-        const regions = bookRegions(t.pages, t.sheets, pickBookZones(x.src.book.index, x.src.book.zones, page.pages).pages);
-        const boxes = [x.lesson.view ?? firstSheet(t.sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
-        teacher = boxes.length ? bookTeacherLines(t.pages, t.sheets, t.blocks, boxes) : [];
-        cellLabels = Object.fromEntries(regions.map((r) => [r.id, r.label]));
-        let last = 0;
-        events.forEach((e, i) => { if (e.k === 'turn') last = i + 1; });
-        if (events.slice(last).some((e) => e.k === 'ink' && e.base === page.id)) inked = bookZoneInk(regions, page.kid.ink);
-      }
     } else if (page?.kind === 'photo' && page.day) {
       // 作业本:一整本连着滚(老的在上);今天拍的几张、以前那几天、孩子在看哪儿。字只给今天的和孩子眼前那几张
       const labels = homeworkLabels(page);
@@ -721,20 +727,11 @@ export class Runner {
       const wb = x.src.workbooks?.[page.src];
       const n = page.sheets.length;
       show = wb ? `练习册《${page.title}》${n} 页(从上往下连着;看一道写 [[看 第 3 题]],题号一册里贯穿)` : `练习册《${page.title}》读不出来了`;
-      if (wb) {
-        const layer = workbookLayer(wb);
-        layer.pages.forEach((pg) => {
+      if (wb && paper) {
+        paper.pages.forEach((pg) => {
           const id = `${page.id}#${pg.n}`;
-          if (!told.has(id)) notes.push({ id, name: `《${page.title}》第${pg.n}页`, text: clipNote(workbookText(layer.blocks, pg.n)) });
+          if (!told.has(id)) notes.push({ id, name: `《${page.title}》第${pg.n}页`, text: clipNote(workbookText(paper.blocks, pg.n)) });
         });
-        const sheets = bookSheets(layer.pages);
-        const regions = bookRegions(layer.pages, sheets, layer.zones);
-        const boxes = [x.lesson.view ?? firstSheet(sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
-        teacher = boxes.length ? bookTeacherLines(layer.pages, sheets, layer.blocks, boxes) : [];
-        cellLabels = Object.fromEntries(regions.map((r) => [r.id, r.label]));
-        let last = 0;
-        events.forEach((e, i) => { if (e.k === 'turn') last = i + 1; });
-        if (events.slice(last).some((e) => e.k === 'ink' && e.base === page.id)) inked = bookZoneInk(regions, page.kid.ink);
       }
     } else if (page?.kind === 'white') show = '白纸(老师摆、写的都在上面)';
     else if (page?.kind === 'lecture') {
@@ -746,6 +743,26 @@ export class Runner {
     const others = x.lesson.pages.filter((p) => p !== page).map((p) => (p.kind === 'book' ? `《${p.title}》` : p.kind === 'photo' ? (p.day ? '作业本' : `作业照片(${p.photos.length} 张)`) : p.kind === 'lecture' ? `小课堂《${p.title}》` : p.kind === 'workbook' ? `练习册《${p.title}》` : '白纸'));
     let from = 0;
     events.forEach((e, i) => { if (e.k === 'turn') from = i + 1; });
+    if (paper && page) {
+      const { pages, sheets, zones, blocks } = paper;
+      const regions = bookRegions(pages, sheets, zones);
+      cellLabels = Object.fromEntries(regions.map((r) => [r.id, r.label]));
+      const boxes = [x.lesson.view ?? firstSheet(sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
+      const lines: string[] = [];
+      for (const r of page.kid.rings ?? []) {
+        if (r.job !== job) continue;
+        const hit = bookRingAt(r.pts, pages, sheets, zones)?.result;
+        if (!hit || !('poly' in hit)) continue;
+        lines.push(bookRingLine(hit));
+        for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
+      }
+      teacher = bookTeacherLines(pages, sheets, blocks, boxes);
+      inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
+      if (events.slice(from).some((e) => e.k === 'ink' && e.base === page.id)) {
+        const ids = inkRingIds(page.kid);
+        inked.push(...bookZoneInk(regions, page.kid.ink.filter((_, i) => !ids[i])));
+      }
+    }
     const files = conversationFiles(ws.dirs.conversations, tutor, date);
     const fresh = page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
     const shot = fresh ? await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined) : undefined;
@@ -980,7 +997,7 @@ export class Runner {
     if (photos.length && activityRun && input.from === 'kid' && !input.replayOf && !input.eval) await this.startPhotoWords(ws, tutor, activityRun.name, photos).catch(() => undefined);
     // 运行记录:除了系统提示的来源(activity 文件)与技能,还记这轮带进上下文的每篇笔记、替老师查的每个文件,事后重建得出老师看到的是哪一版
     const notesSent = (pack.notes ?? []).map((n) => ({ role: n.role, path: n.path, hash: textHash(n.text), chars: n.text.length, ...(n.cut ? { cut: true as const } : {}) }));
-    await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, plan, agentBody: true, sources: { ...(await snapshotSources(ws, threadRun ? findActivityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved } });
+    await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, agentBody: true, sources: { ...(await snapshotSources(ws, threadRun ? findActivityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved } });
 
     active.job = job;
     if (input.live) active.live = true;

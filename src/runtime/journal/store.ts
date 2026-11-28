@@ -124,6 +124,8 @@ export interface RunFile {
   /** 拼好的上下文包(消息正文在最后) */
   prompt: string;
   runtime: string;
+  /** 这一轮随上下文交给脑的窗图、圈附近的图(相对 workspace 根) */
+  boards?: string[];
   /** 完整命令行,argv[0] 是可执行文件 */
   argv: string[];
   resume: boolean;
@@ -139,10 +141,10 @@ export async function writeRunFile(
   tutor: string,
   date: string,
   job: string,
-  r: { at: string; prompt: string; plan: { runtime: string; argv: string[]; resume: boolean; session: string | null }; agentBody: boolean; sources?: RunSources },
+  r: { at: string; prompt: string; boards?: string[]; plan: { runtime: string; argv: string[]; resume: boolean; session: string | null }; agentBody: boolean; sources?: RunSources },
 ): Promise<void> {
   const file = conversationFiles(ws.dirs.conversations, tutor, date).run(job);
-  const row: RunFile = { at: r.at, prompt: r.prompt, runtime: r.plan.runtime, argv: r.plan.argv, resume: r.plan.resume, session: r.plan.session, agentBody: r.agentBody, ...(r.sources ? { sources: r.sources } : {}) };
+  const row: RunFile = { at: r.at, prompt: r.prompt, runtime: r.plan.runtime, argv: r.plan.argv, resume: r.plan.resume, session: r.plan.session, agentBody: r.agentBody, ...(r.boards?.length ? { boards: r.boards } : {}), ...(r.sources ? { sources: r.sources } : {}) };
   try {
     await mkdir(join(ws.dirs.conversations, tutor), { recursive: true });
     await writeFile(file, `${JSON.stringify(row, null, 2)}\n`);

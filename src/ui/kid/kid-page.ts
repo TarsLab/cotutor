@@ -2440,6 +2440,7 @@ __WORD_DRAW_JS__
       const msgOf = (job) => R.d.messages.find((m) => m.job === job);
       for (const m of rl.marks) {
         if (m.kind === 'said') { const pm = msgOf(m.job); add(m.at, 'said', pm && pm.via ? '首页' : pm && pm.from === 'system' ? '系统' : '孩子', m.label); }
+        else if (m.kind === 'ring') add(m.at, 'card', '孩子', m.label);
         else if (m.kind === 'ask') add(m.at, 'wait', '等孩子', m.label);
         else if (m.kind === 'error') add(m.at, 'err', '没成', m.label);
         else if (m.kind === 'lecture' || m.kind === 'ink') add(m.at, 'card', '小课堂', m.label);
@@ -3251,7 +3252,7 @@ __REEL_DOCK_JS__
       stageGive().then((patch) => {
         LV.letGo = false;
         if (!patch) { liveDispatch({ type: 'cancel' }); renderSubtitle(); return; }
-        liveDispatch({ type: 'release' }, { ...liveBody(), ...patch });
+        liveDispatch({ type: 'release' }, { ...liveBody(), ...patch, give: kind === 'give' });
         VB.photo = true;
         S.pending = true; S.waitSince = Date.now(); renderSubtitle();
       });

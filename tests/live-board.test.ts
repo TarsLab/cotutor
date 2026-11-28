@@ -5,7 +5,8 @@
  * 孩子先说:点了砖只进门(/api/kid/enter,不起一轮),没开口就走的删掉,开口那条接在进门的话题上。
  * 课本的目录上点了一课(boardEvent 回 open):替他起一轮,消息带 open。
  */
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -228,6 +229,42 @@ await settle();
   check('进门要从 activity 按钮:没带 via、按钮不对 400', (await api('POST', `/api/kid/enter?tutor=${T}`, {})).status === 400 && (await api('POST', `/api/kid/enter?tutor=${T}`, { via: { home: home0.home, button: 99 } })).status === 400);
 }
 
+{
+  const { mathIndexOf, MW } = await import('./_math-book.ts');
+  const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
+  const index = mathIndexOf(), pdf = Buffer.from('%PDF 圈选测试');
+  const sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  mkdirSync(ws0.paths.textbooks, { recursive: true });
+  mkdirSync(join(wsRoot, '.cotutor', 'textbooks'), { recursive: true });
+  writeFileSync(join(ws0.paths.textbooks, index.file), pdf);
+  writeFileSync(join(wsRoot, '.cotutor', 'textbooks', sha + '.json'), JSON.stringify({ ...index, sha }));
+  await rememberBook(ws0, index.file, '5的乘法口诀', ctx.now());
+  const tutor = 'math-tutor';
+  const entry = await api('POST', `/api/kid/enter?tutor=${tutor}`, { via: { home: home0.home, button: 'textbook' } });
+  const thread = String(entry.json.thread);
+  const pencil = new WebSocket(`ws://127.0.0.1:${port}/api/live/${tutor}/ws`);
+  const turns: Msg[] = [];
+  pencil.onmessage = (e) => { if (typeof e.data === 'string') turns.push(JSON.parse(e.data)); };
+  await until(() => turns.some((m) => m.t === 'ready'));
+  const mouth = fake.conns.at(-1)!;
+  const pts = Array.from({ length: 33 }, (_, i) => [(201 + 31 * Math.cos(i * Math.PI / 16)) * 1000 / MW, (279 + 15 * Math.sin(i * Math.PI / 16)) * 1000 / MW]);
+  const send = (t: string, body?: unknown): void => pencil.send(JSON.stringify({ t, body }));
+  for (const [i, how] of ['轻点', '只交普通笔', '按住按钮说', '按住签说'].entries()) {
+    const count = turns.filter((m) => m.t === 'turn').length, first = mouth.responses.length;
+    if (i !== 1) send('board', { k: 'stroke', base: index.file + '#5的乘法口诀', thread, pts, ring: true, ringId: String(i).padStart(32, '0'), outline: { boxes: [[343, 520, 430, 550]] } });
+    const body = { thread, action: 'submit' };
+    if (i < 2) send('send', { ...body, text: '' });
+    else { send('hold'); pencil.send(new Uint8Array(6400)); send('release', { ...body, give: i === 2 }); }
+    const started = await until(() => turns.filter((m) => m.t === 'turn').length > count);
+    await until(() => !ctx.runner.running(tutor));
+    await ctx.runner.flush();
+    const cue = mouth.responses.slice(first).filter((m) => m?.instructions?.includes('我看看你圈的'));
+    const turn = turns.filter((m) => m.t === 'turn').at(-1);
+    const prompt = started ? JSON.parse(readFileSync(join(wsRoot, 'conversations', tutor, `${today}.${turn!.job}.run.json`), 'utf8')).prompt as string : '';
+    check(how + ':圈随当轮交,只有按按钮交圈时嘴先接', started && (turn?.rings?.ids?.length ?? 0) === (i === 1 ? 0 : 1) && cue.length === (i === 0 || i === 2 ? 1 : 0) && prompt.includes('在「例 2」里圈了「5×1=5」') === (i !== 1), JSON.stringify([entry.status, turn, how, cue.length, prompt.slice(-230)]));
+  }
+  send('bye');
+}
 sock.send(JSON.stringify({ t: 'bye' }));
 await sleep(200);
 server.close();

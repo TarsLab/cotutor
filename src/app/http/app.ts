@@ -22,6 +22,7 @@ import { parseEvents } from '../../runtime/journal/events.ts';
 import { pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
+import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { buildReel, playRecordOk, reelHolds, reelMissRuns, type PlayRecord, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
 import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, viaSendsLabel, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
@@ -370,7 +371,8 @@ export async function parentReel(ctx: AppContext, tutor: string, date: string, t
   const jobs = new Set(mine.map((m) => m.job));
   const plays = await readPlays(ctx.ws, tutor, date, jobs);
   const calls = mine.some((m) => m.live) ? await liveCalls(ctx, tutor, date, jobs) : [];
-  const reel = buildReel({ messages: mine, events, now: ctx.now().getTime(), plays, calls });
+  const rings = boardRings(await readBoard(ctx.ws, tutor, date, thread));
+  const reel = buildReel({ messages: mine, events, now: ctx.now().getTime(), plays, calls, rings });
   if (!reel) return null;
   const day = await parentDay(ctx, tutor, date);
   const kid = await kidDay(ctx, tutor, date);

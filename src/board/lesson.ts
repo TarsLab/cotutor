@@ -46,7 +46,24 @@ export const LESSON_CAPS = { PAGES_MAX: LS_PAGES_MAX, INK_MAX: LS_INK_MAX, INK_P
 /** 圈是否还要画进窗图。只有交出去的那一轮实际播放第二句才变旧。 */
 export const ringFresh = (r: { old?: true }): boolean => !r.old;
 const LS_RINGS_MAX = 3;
-const dropRings = (p: LessonPage): LessonPage => p.kid.rings?.length ? { ...p, kid: { ...p.kid, rings: [] } } : p;
+/** 笔和它的圈 id 一起截尾。交过的笔即使描线已经收掉,以后也不用再归作答区。旧状态按留下的笔画从后往前对一次。 */
+export function inkRingIds(kid: LessonPage['kid']): (string | null)[] {
+  if (kid.inkRingIds?.length === kid.ink.length) return kid.inkRingIds;
+  const ids = kid.ink.map((): string | null => null);
+  let end = ids.length;
+  for (const ring of [...(kid.rings ?? [])].reverse()) {
+    const pts = JSON.stringify(ring.pts);
+    for (let i = end - 1; i >= 0; i--) if (JSON.stringify(kid.ink[i]) === pts) {
+      ids[i] = ring.id; end = i; break;
+    }
+  }
+  return ids;
+}
+const dropRings = (p: LessonPage): LessonPage => {
+  if (!p.kid.rings?.length) return p;
+  const pending = new Set(p.kid.rings.filter((r) => !r.job).map((r) => r.id));
+  return { ...p, kid: { ...p.kid, rings: [], inkRingIds: inkRingIds(p.kid).map((id) => id && pending.has(id) ? null : id) } };
+};
 
 /** 一页上老师的圈、划、加点都收掉(遮、盖留着) */
 const dropLineMarks = (p: LessonPage): LessonPage => (p.teacher.marks.some((m) => LS_LINE_MARKS.includes(m.k)) ? { ...p, teacher: { ...p.teacher, marks: p.teacher.marks.filter((m) => !LS_LINE_MARKS.includes(m.k)) } } : p);
@@ -211,10 +228,15 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       if (strip) return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, stripInk: { ...p.kid.stripInk, [strip]: [...(p.kid.stripInk[strip] ?? []), pts].slice(-LS_INK_MAX) } } }));
       return onLessonPage(l, (p) => {
         const ink = [...p.kid.ink, pts].slice(-LS_INK_MAX);
-        if (!ev.ring || ev.strip) return { ...p, kid: { ...p.kid, ink } };
+        const ring = ev.strip ? undefined : ev.ring;
+        if (!ring && !p.kid.inkRingIds && !p.kid.rings?.length) return { ...p, kid: { ...p.kid, ink } };
+        const ids = [...inkRingIds(p.kid), ring?.id ?? null].slice(-LS_INK_MAX);
+        if (!ring) return { ...p, kid: { ...p.kid, ink, inkRingIds: ids } };
         const rings = p.kid.rings ?? [];
-        const pending = [...rings.filter((r) => !r.job), { ...ev.ring, pts }].slice(-LS_RINGS_MAX);
-        return { ...p, kid: { ...p.kid, ink, rings: [...rings.filter((r) => r.job), ...pending] } };
+        const pending = [...rings.filter((r) => !r.job), { ...ring, pts }];
+        const evicted = pending.length > LS_RINGS_MAX ? pending.shift() : undefined;
+        return { ...p, kid: { ...p.kid, ink, inkRingIds: evicted ? ids.map((id) => id === evicted.id ? null : id) : ids,
+          rings: [...rings.filter((r) => r.job), ...pending] } };
       });
     }
     case 'ringsSent':
@@ -233,7 +255,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
         if (!p.kid.ink.length && !open) return p;
         const stripInk = { ...p.kid.stripInk };
         if (open) delete stripInk[open];
-        return { ...p, kid: { ...dropRings(p).kid, ink: [], stripInk } };
+        return { ...p, kid: { ...p.kid, rings: [], inkRingIds: [], ink: [], stripInk } };
       });
     case 'reveal':
       return onLessonPage(l, (p) => (p.kid.revealed.includes(ev.text) ? p : { ...p, kid: { ...p.kid, revealed: [...p.kid.revealed, ev.text] } }));

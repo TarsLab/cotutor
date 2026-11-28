@@ -163,7 +163,7 @@ export type LessonPage = PageSource & {
    * 揭开了哪些、点开看过哪些字词(先后)、白纸条里的图形转到多少度(键:<白纸条>#<第几样>)、
    * 在课本的田字格里写的字(键:<PDF 第几页>.<这一页第几格>,src/chalk/kit/book.ts 的 bookCellsOf;笔画是格里的坐标 0–CELL_UNIT;以前的状态没有)
    */
-  kid: { ink: [number, number][][]; rings?: KidRing[]; stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]> };
+  kid: { ink: [number, number][][]; inkRingIds?: (string | null)[]; rings?: KidRing[]; stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]> };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
 };
@@ -266,6 +266,7 @@ const Layers = {
   }),
   kid: z.object({
     ink: z.array(StrokeSchema).max(LESSON_INK_MAX),
+    inkRingIds: z.array(RingIdSchema.nullable()).max(LESSON_INK_MAX).optional(),
     rings: z.array(z.object({ id: RingIdSchema, pts: StrokeSchema, outline: RingOutlineSchema,
       sent: z.number().int().nonnegative().optional(), job: z.string().optional(), old: z.literal(true).optional(),
     })).max(6).optional(),

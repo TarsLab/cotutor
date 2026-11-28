@@ -1,6 +1,6 @@
 /**
  * 实时老师每次让嘴开口的那句指令(response.instructions):纯函数。
- * 嘴自己不决定说什么,只三件事:几种场合先说一句(拍照、没听清、收笔)、把脑写的讲稿原样念、嘴先答的 activity 里在脑给的范围里接孩子的作答(replyCue)。说法是 2026-10-19 P1 实测过的(scripts/probe-live.mjs cue):
+ * 嘴自己不决定说什么,只三件事:几种场合先说一句(拍照、没听清、收笔、按「给老师看」交圈)、把脑写的讲稿原样念、嘴先答的 activity 里在脑给的范围里接孩子的作答(replyCue)。说法是 2026-10-19 P1 实测过的(scripts/probe-live.mjs cue):
  * 「原样说」和那句一起放进 response.instructions,4/4 一字不差;只放 system 消息、或要说的话当用户消息发,它会改写、会把问题自己答了。
  */
 
@@ -9,7 +9,7 @@
  * answer = 按住说的、上一句念给他的是问句(看图说话这种一问一答);empty = 按住了但转写是空的;
  * pen = 孩子在页上写完停了笔,应用替他交给老师(src/runtime/live/pen.ts)
  */
-export type CatchKind = 'voice' | 'answer' | 'text' | 'photo' | 'card' | 'start' | 'empty' | 'away' | 'retry' | 'pen';
+export type CatchKind = 'voice' | 'answer' | 'text' | 'photo' | 'card' | 'start' | 'empty' | 'away' | 'retry' | 'pen' | 'ring';
 
 /**
  * 嘴先说的那句;没写的那几种嘴不出声,等脑的第一句。
@@ -18,6 +18,7 @@ export type CatchKind = 'voice' | 'answer' | 'text' | 'photo' | 'card' | 'start'
 const CATCH: Partial<Record<CatchKind, string>> = {
   // 拍照脑要读 14–29 秒,先说一句;说明白看的是孩子发的图片
   photo: '孩子拍来了照片。只说一句「我看一看图片」,不说你看到了什么,说完就停。',
+  ring: '孩子在页上圈了一块。只说一句「我看看你圈的」,不说你看到了什么,说完就停。',
   // 听不清由应用判(转写是空的),不交给脑,嘴不说孩子就不知道要再说一遍
   empty: '孩子按了说话,但什么都没说清。只说一句「没听清,再说一遍吧」,说完就停。',
   // 收笔:脑要看图判他写的,要等 10–20 秒(量过),先接住;不说对不对

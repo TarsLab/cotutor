@@ -78,7 +78,7 @@ export const WorkbookSchema = z.object({
   version: z.literal(2),
   id: regionId,
   title: z.string().min(1),
-  subject: z.enum(['语文', '数学', '英语']),
+  subject: z.enum(['语文', '数学', '英语', '科学']),
   grade: z.number().int().min(1).max(6),
   term: z.enum(['上', '下']),
   /** 照教材哪儿编的:页码是 [从, 到],printed 印的页码,pdf 是课本 PDF 的第几页 */

@@ -15,7 +15,7 @@
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type PhotoText } from '../chalk/index.ts';
-import { LECTURE_PAGE, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook } from '../schema/index.ts';
+import { LECTURE_PAGE, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
 import { dayTitle, lessonPage, lessonStep, photoDay, photoGaps } from './lesson.ts';
@@ -70,24 +70,25 @@ export function bookPageOf(book: LessonBook, name: string | null): Extract<PageS
 export const whitePage = (): PageSource => ({ id: WHITE_PAGE, kind: 'white', title: WHITE_PAGE, pick: false });
 
 /** 一页的文字层:几页(课本的 PDF 页、照片一张一页)、在场景里的位置、分好的块;白纸、对不上的课本是空的 */
-export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[]; sheets: BookSheet[]; blocks: BookBlock[] } {
+export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[]; sheets: BookSheet[]; blocks: BookBlock[]; zones: ZonePage[] } {
   if (p.kind === 'book') {
-    if (!src.book || p.src !== src.book.file) return { pages: [], sheets: [], blocks: [] };
+    if (!src.book || p.src !== src.book.file) return { pages: [], sheets: [], blocks: [], zones: [] };
     const pages = src.book.index.pages.filter((x) => p.pages.includes(x.n));
-    return { pages, sheets: bookSheets(pages, undefined, p.cut), blocks: zoneBlocks(pages, pickBookZones(src.book.index, src.book.zones, p.pages).pages, p.layout) };
+    const zones = pickBookZones(src.book.index, src.book.zones, p.pages).pages;
+    return { pages, sheets: bookSheets(pages, undefined, p.cut), blocks: zoneBlocks(pages, zones, p.layout), zones };
   }
   if (p.kind === 'photo') {
     const layers = p.photos.map((ph, i) => photoBookPage(i + 1, ph, src.photos?.[ph.src] ?? null));
     const pages = layers.map((x) => x.page);
-    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day)), blocks: layers.flatMap((x) => x.blocks) };
+    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day)), blocks: layers.flatMap((x) => x.blocks), zones: [] };
   }
   if (p.kind === 'workbook') {
     const wb = src.workbooks?.[p.src];
-    if (!wb) return { pages: [], sheets: [], blocks: [] };
-    const { pages, blocks } = workbookLayer(wb);
-    return { pages, sheets: bookSheets(pages), blocks };
+    if (!wb) return { pages: [], sheets: [], blocks: [], zones: [] };
+    const layer = workbookLayer(wb);
+    return { ...layer, sheets: bookSheets(layer.pages) };
   }
-  return { pages: [], sheets: [], blocks: [] };
+  return { pages: [], sheets: [], blocks: [], zones: [] };
 }
 
 /** 照片页上的「第 2 张」「第 2 张第 3 题」,练习册上的「第 2 页」「第 2 页第 3 题」 */

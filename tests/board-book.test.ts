@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bookIndexOf, bookSlate, lessonBookOf } from './_book.ts';
-import { mathIndexOf } from './_math-book.ts';
+import { mathIndexOf, MW } from './_math-book.ts';
 import { check, done } from './_check.ts';
 import { kidSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
@@ -350,7 +350,11 @@ const ix = bookIndexOf();
   const ringIds = [1, 2, 3, 4].map((n) => String(n).padStart(32, '0'));
   const addRing = (ringId: string) => ctx.runner.boardEvent(M, date, {
     k: 'stroke', thread: mth, base: mbase, ring: true, ringId, crop: JPG,
-    pts: [[120, 200], [260, 200], [260, 240], [120, 240], [120, 200]], outline: { boxes: [[125, 202, 255, 238]] },
+    pts: Array.from({ length: 33 }, (_, i) => {
+      const angle = Math.PI * i / 16;
+      const first = ringIds.indexOf(ringId) % 2 === 1;
+      return [((first ? 201 : 396) + (first ? 31 : 40) * Math.cos(angle)) * 1000 / MW, (279 + 15 * Math.sin(angle)) * 1000 / MW];
+    }), outline: { boxes: [[343, 510, 430, 550]] },
   });
   const pending = (id: string) => join(root, 'conversations', M, `${date}.${mth}.pending-ring.${id}.jpg`);
   for (const id of ringIds) await addRing(id);
@@ -364,6 +368,8 @@ const ix = bookIndexOf();
   check('下一轮:图挪成这一轮的、附给老师;孩子在看注一句图附上了', !existsSync(shotFile) && existsSync(join(root, 'conversations', M, `${date}.${mj3}.shot.jpg`)) && (hist[hist.length - 1].user.boards ?? []).some((b) => b.endsWith(`${mj3}.shot.jpg`)) && mp3.includes('(这一块的图附在这一轮)'), JSON.stringify({ hist: hist.map((x) => x.user.boards), view: mp3.slice(mp3.indexOf('孩子在看'), mp3.indexOf('孩子在看') + 60) }));
   const boards = [`${date}.${mj3}.shot.jpg`, ...ringIds.slice(1).map((id) => `${date}.${mj3}.ring.${id}.jpg`)].map((name) => join('conversations', M, name));
   const attached = hist.at(-1)?.user.boards;
+  const expectRings = ['第 1 圈:在「例 2」里圈了「5×1=5」', '第 2 圈:在「例 2」里圈了「一五得五」', '第 3 圈:在「例 2」里圈了「5×1=5」'];
+  check('数学课本:三圈照落笔先后交,第一个被挤走', expectRings.every((s) => mp3.includes(s)) && mp3.indexOf(expectRings[0]) < mp3.indexOf(expectRings[1]), mp3.slice(mp3.indexOf('孩子做的'), mp3.indexOf('孩子做的') + 400));
   check('开口的这一轮依次附窗图和三个圈的局部图', JSON.stringify(attached) === JSON.stringify(boards) && boards.every((f) => existsSync(join(root, f))) && ringIds.every((id) => !existsSync(pending(id))), JSON.stringify(attached));
   now = new Date(2026, 10, 14, 11, 3);
   const mt4 = await kidSend(ctx, M, { text: '还有呢', thread: mth });

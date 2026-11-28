@@ -1,6 +1,6 @@
 /**
  * 实时老师的一次通话:孩子端的 WebSocket ↔ 嘴(百炼 realtime,手动轮次)+ 脑(应用直连百炼,经 Runner)。
- * 一轮:孩子按住说 → 松手(嘴不接话,拍照才先说一句「我看一看图片」,src/realtime/cues.ts)→ 孩子那句的转写交给脑(实时轮:讲稿不配音)→ 脑的讲稿定稿一句交一句,
+ * 一轮:孩子按住说 → 松手(嘴是否先说一句见 src/realtime/cues.ts)→ 孩子那句的转写交给脑(实时轮:讲稿不配音)→ 脑的讲稿定稿一句交一句,
  * 嘴一空就把排着的几句一起交给它照念(src/runtime/delivery/queue.ts,流水线:嘴出完上一段就交下一段,声音在孩子端接着排)→ 讲完就停。
  * 转写是空的(按了没说清):嘴在说就掐掉,改说「没听清」,不交给脑;按着时声音不到 100 毫秒(不 commit)、commit 没收下也一样。孩子在嘴的声音还在放时按下 = 打断:掐掉、孩子端清播放队列,
  * 没念的拍丢掉,孩子听到第几句(src/runtime/delivery/playback.ts 按声音排到哪算)进下一轮的上下文包 live:。嘴只接住、只照念,不讲新内容;嘴先答的 activity 例外(reply: mouth)。
@@ -43,6 +43,8 @@ import { mouthVoice, type ContextPack } from '../../schema/index.ts';
 import { INPUT_RATE, MAX_IMAGE_B64, OUTPUT_RATE, RealtimeSession } from '../../realtime/bailian.ts';
 import { CallRecorder, renderTake, type RawTake } from '../journal/recorder.ts';
 import { MouthEvents, MouthTakes, type MouthEvent } from '../journal/mouth.ts';
+import { lessonPage } from '../../board/lesson.ts';
+import { readLesson } from '../journal/lesson-store.ts';
 import { Turns } from './turns.ts';
 import { penInit, turnStep, type PenEvent, type PenTimes } from './pen.ts';
 
@@ -621,7 +623,7 @@ export class LiveCall {
       case 'release': {
         if (!this.session || !this.holding) return;
         this.holding = false;
-        const body = isObj(m.body) ? m.body : {};
+        const body = isObj(m.body) ? { ...m.body, give: m.body.give === true } : {};
         this.events.record(null, at, { lane: 'mouth', kind: 'release', how: 'voice' });
         // 请他说在等孩子跟:等转写回来再判是跟读还是对老师说的(heard)
         if (this.echoing) {
@@ -635,7 +637,7 @@ export class LiveCall {
         }
         if (this.heldBytes < MIN_COMMIT_BYTES) {
           this.session.clearAudio();
-          // 按住「给老师看」没说出话:照交,嘴不先说
+          // 按住「给老师看」没说出话也照交
           if (handsIn(body)) { this.turn('card', body, ''); break; }
           this.send({ t: 'kid', text: '' });
           this.turn('empty', body);
@@ -716,11 +718,22 @@ export class LiveCall {
     this.pendingVoice = (kind === 'voice' || kind === 'answer') && text === undefined ? { seq, body } : null;
     // 嘴先答说中了:嘴先接的那句就是这一轮的接住
     const cue = cueOverride ?? catchCue(kind);
-    this.caughtDone = cue === null;
-    if (cue !== null) {
-      const go = (): void => this.ask({ kind: 'catch' }, cue);
+    const speak = (line: string | null): void => {
+      this.caughtDone = line === null;
+      if (line === null) return;
+      const go = (): void => this.ask({ kind: 'catch' }, line);
       if (this.said) this.afterDone = go; else go();
-    }
+    };
+    const thread = body.thread ?? this.turns.thread;
+    if (handsIn(body) && (body.give === true || (kind === 'card' && body.give !== false)) && typeof thread === 'string' && /^\d{4}-\d+$/.test(thread)) {
+      // 同一次松手的笔和窗图可能还在排队。等它们落下,再看这一页有没有待交的圈。
+      this.caughtDone = false;
+      this.boards = this.boards.then(async () => {
+        const { ctx, tutor } = this.deps;
+        const page = lessonPage(await readLesson(ctx.runner.ws, tutor, localDate(ctx.now()), thread));
+        if (seq === this.turnSeq && !this.ended) speak(page?.kid.rings?.some((r) => !r.job) ? catchCue('ring') : cue);
+      });
+    } else speak(cue);
     if (text !== undefined) void this.toBrain(seq, { ...body, text });
   }
 
@@ -852,6 +865,7 @@ export class LiveCall {
 
   /** 等嘴接住(最多 CATCH_WAIT_MS),交给脑;脑在忙就排着,它写完合并发 */
   private async toBrain(seq: number, body: Record<string, unknown>): Promise<void> {
+    await this.boards;
     const until = Date.now() + CATCH_WAIT_MS;
     while (!this.caughtDone && Date.now() < until && !this.ended && seq === this.turnSeq) await new Promise((r) => setTimeout(r, 20));
     // 一直听:嘴不先说了,先留一小会儿看孩子是不是停一下又开口(原来接住那句正好留出这段)

@@ -962,6 +962,7 @@ ${pageDomJs(4000)}
       return h('div', { class: 'dsec' },
         h('h5', {}, '发给老师的(消息正文在最后)'),
         h('pre', {}, raw.pack.prompt),
+        ...(raw.pack.boards?.length ? [h('h5', {}, '随这一轮交给老师的图 · ' + raw.pack.boards.length + ' 张'), h('pre', {}, raw.pack.boards.join('\\n'))] : []),
         h('h5', {}, '命令行 · ' + raw.pack.runtime + (raw.pack.resume ? ' · resume ' + (raw.pack.session || '') : ' · 新开会话')),
         h('pre', {}, cmd),
         raw.pack.sources ? h('p', { class: 'hintline' }, '当时的系统提示 ' + (raw.pack.sources.agent ? raw.pack.sources.agent.file + ' ' + raw.pack.sources.agent.hash.slice(7) : '(没有 activity)') + ' · 技能 ' + Object.entries(raw.pack.sources.skills).map(([k, v]) => k + ' ' + v.slice(7, 13)).join(' / ') + '(正文在 run.json 的 sources 里;cotutor show --json 吐)') : h('p', { class: 'hintline' }, '这轮没记系统提示与技能的快照(2026-09-15 之前跑的)'),
@@ -972,6 +973,7 @@ ${pageDomJs(4000)}
     }
     if (s === 'timeline') {
       const box = h('div', { class: 'dsec' });
+      for (const ring of raw.timeline.rings || []) box.append(h('p', {}, ring.label));
       const ev = raw.events || [];
       if (!ev.length) { box.append(h('p', { class: 'hintline' }, raw.stations.find((x) => x.id === 'timeline')?.note || '这轮没有事件。')); return box; }
       const spans = raw.timeline.spans;

@@ -1,5 +1,5 @@
 /** 孩子视图:最终文本剥段后正文即讲稿(一行一句,动作写在句子后面),每句按上限截;家长尾巴不进;出错什么都没有。课里的卡 2026-11-17 删了:围栏不上页。 */
-import { deriveKidView, kidConversation, kidSource, parentConversation, startedThreads, truncateReply } from '../src/runtime/kid-view.ts';
+import { deriveKidView, kidConversation, kidSource, parentConversation, truncateReply } from '../src/runtime/kid-view.ts';
 import { parseBoard } from '../src/board/parse.ts';
 import { parseTranscript } from '../src/brain/transcript.ts';
 import { check, done } from './_check.ts';
@@ -84,37 +84,6 @@ const okRun = (result: string): ReturnType<typeof parseTranscript> =>
   check('还在跑 → pending', v[3].pending && v[3].reply === null);
   check('序列化后搜不到工具 / 错误 / 家长尾巴 / 费用与 token / 答案', !/工具|error|家长的话|costUsd|tokens|result|answer/.test(JSON.stringify(v)), JSON.stringify(v));
 }
-{
-  // 首页「今天」:开了头的话题才列——孩子开了口(说话、拍照、给老师看;进门那条、按钮发出去的字不算),以前的记录里还有翻到一课、摆了图形;只进了门的、只铺了目录的、系统起的不列;新的在前
-  const base = { artifacts: [] as string[], result: 'ok' as const };
-  // 课本做底:讲稿里的 [[翻 …]](落到页上的样子)
-  const fan = (title: string) => ({ lines: [{ text: '好。', ask: false, acts: [{ name: '翻', arg: title, do: { k: '翻', page: { id: `b#${title}`, kind: 'book', src: 'b', title, pages: [1], cut: 0, layout: 'prose', pick: true } } }] }] });
-  const msgs = [
-    // 1:只说话
-    { ...base, job: '1', thread: '1', at: '2026-09-09T10:00', from: 'kid' as const, text: '我想问个问题', via: { home: 'h', button: 'new' as const, label: '新话题' }, kidText: '好', section: { lines: [{ text: '好', ask: false }] } },
-    // 2:预习,先铺目录(不算),再翻到一课(算)
-    { ...base, job: '2', thread: '2', at: '2026-09-09T10:10', from: 'kid' as const, text: '预习', via: { home: 'h', button: 'preview', label: '预习' }, kidText: '看目录', section: fan('目录') },
-    { ...base, job: '3', thread: '2', at: '2026-09-09T10:12', from: 'kid' as const, text: '坐井观天', kidText: '翻到了', section: fan('坐井观天') },
-    // 4:检查作业,孩子发了照片
-    { ...base, job: '4', thread: '4', at: '2026-09-09T10:20', from: 'kid' as const, text: '检查作业', via: { home: 'h', button: 'check', label: '检查作业' }, photos: ['captures/2026-09-09/1020-1.jpg'], kidText: '看看' },
-    // 5:新话题,老师在白纸条上摆了图形
-    { ...base, job: '5', thread: '5', at: '2026-09-09T10:30', from: 'kid' as const, text: '三乘五等于多少呀老师你帮我看看', via: { home: 'h', button: 'new' as const, label: '新话题' }, kidText: '看一看', section: { lines: [{ text: '摆出来。', ask: false, acts: [{ name: '摆', arg: '点阵 3 行 5 个', do: { k: '摆', kit: '点阵', params: { 行: '3', 个: '5' }, size: 'm' } }] }] } },
-    // 6:只铺了目录
-    { ...base, job: '6', thread: '6', at: '2026-09-09T10:40', from: 'kid' as const, text: '预习', via: { home: 'h', button: 'preview', label: '预习' }, kidText: '看目录', section: { lines: [] } },
-    // 7:记账(系统起的)
-    { ...base, job: '7', thread: '7', at: '2026-09-09T21:00', from: 'system' as const, text: '记账', kidText: '记好了', photos: ['captures/x.jpg'] },
-    // 8:只进了门(孩子先说,还没开口)
-    { ...base, job: '8', thread: '8', at: '2026-09-09T10:50', from: 'kid' as const, text: '预习', enter: true, via: { home: 'h', button: 'preview', label: '预习' }, kidText: null },
-    // 9:进了门,孩子开口了
-    { ...base, job: '9', thread: '9', at: '2026-09-09T10:51', from: 'kid' as const, text: '预习', enter: true, via: { home: 'h', button: 'preview', label: '预习' }, kidText: null },
-    { ...base, job: '10', thread: '9', at: '2026-09-09T10:52', from: 'kid' as const, text: '观字怎么读', kidText: '这样读', section: { lines: [{ text: '这样读', ask: false }] } },
-  ];
-  const list = startedThreads(msgs as never);
-  check('只列开了头的:进门后开了口的、摆了图形的、发了照片的检查作业、翻到一课的预习、说了话的;新的在前', list.map((t) => t.thread).join() === '9,5,4,2,1' && list[0].label === '预习', JSON.stringify(list));
-  check('名字:方砖的字;新话题用孩子的第一句(截 12 字)', list.find((t) => t.thread === '2')?.label === '预习' && list.find((t) => t.thread === '4')?.label === '检查作业' && list.find((t) => t.thread === '5')?.label === '三乘五等于多少呀老师你帮…', JSON.stringify(list));
-  check('课本翻到的那一课、孩子最后发的照片、最后一条的时间', list.find((t) => t.thread === '2')?.lesson === '坐井观天' && list.find((t) => t.thread === '2')?.at === '2026-09-09T10:12' && list.find((t) => t.thread === '4')?.photo === 'captures/2026-09-09/1020-1.jpg', JSON.stringify(list));
-}
-
 // 家长板书页的条目:和 kidConversation 对同一份索引,差集恰好是那几个字段与「答案不剥」
 {
   const board = parseBoard('开场。\n\n酒是谁的?').section;

@@ -21,7 +21,7 @@ export interface ConversationFiles {
   shot: (threadOrJob: string) => string;
   /** 圈附近的图:没交时在话题旁边,交出去收进对应轮次。 */
   ringCrop: (job: string, id: string, pending?: boolean) => string;
-  /** 话题的预览图 <date>.<话题>.preview.jpg:孩子端板停下来时舞台导的一张小图,首页「今天」那一格用它;只留最新一张 */
+  /** 话题的预览图 <date>.<话题>.preview.jpg:孩子端板停下来时舞台导的一张小图,首页续着的册用它;只留最新一张 */
   preview: (thread: string) => string;
   /** 一节课的状态 <date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts):页集、窗、每页老师的一层、孩子的一层、开放的 */
   lesson: (thread: string) => string;

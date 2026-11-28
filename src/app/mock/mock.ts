@@ -32,7 +32,7 @@ import type { PhotoItem, PhotoProgress, Recognize } from '../dictation/recognize
 import { lettersData } from '../../ui/kid/letters.ts';
 import { mockLiveUpgrade } from './mock-live.ts';
 // 回给页面的形状直接用真服务的(app.ts):真接口加字段、改字段,这里不跟就红(2026-10-17;以前 mock 自己拼对象,motto 这种真服务没有的字段只在 mock 下显示)
-import type { KidDay, KidHome, KidTodayItem, KidTutor, Overview, OverviewThread, OverviewTutor } from '../http/app.ts';
+import type { KidDay, KidHome, KidTutor, Overview, OverviewThread, OverviewTutor } from '../http/app.ts';
 
 /** 看完小课堂的第一问,mock 老师这样答:对着画的地方说,在页上放课里拆开那一捆的那一段([[看 0:19–0:30]]);视频的放轮着分那一段 */
 const MOCK_VIDEO_LECTURE_REPLY = [
@@ -62,13 +62,16 @@ import { weekOf } from '../../shared/time.ts';
 import { lanAddresses, listenInfo, localName, siteUrl } from '../cli/serve.ts';
 import { qrPage, type ListenInfo } from '../../ui/parent/qr-page.ts';
 import { USER_CERT_DIR } from '../workspace.ts';
-import { startsThread, type KidMessage } from '../../runtime/kid-view.ts';
+import type { KidMessage } from '../../runtime/kid-view.ts';
 import { ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
+import { shownAvatar, subjectAvatarFile } from '../http/avatars.ts';
+import { canResume, activityKey } from '../../runtime/resume.ts';
+import { parseActivity } from '../../runtime/activity.ts';
 import { faviconResponse } from '../../ui/shared/favicon.ts';
 import { kidPage } from '../../ui/kid/kid-page.ts';
 import { KID_SW_JS } from '../../ui/kid/offline-sw.ts';
 import { parentPage } from '../../ui/parent/parent-page.ts';
-import { arrangeHome, homeOwners, kidButtons, kidTiles, parseHome, type KidCover } from '../../runtime/home/home.ts';
+import { activityLook, arrangeHome, homeOwners, kidButtons, kidTiles, parseHome, type KidCover, type KidHomeLive } from '../../runtime/home/home.ts';
 import type { TutorButton } from '../../board/cards/index.ts';
 import { packageTheme } from '../cli/themes.ts';
 import { DEFAULT_GRADE, PACKAGE_GRADES_DIR } from '../cli/grades.ts';
@@ -218,6 +221,8 @@ activity 看图说话 我要看图说话
 \`\`\`tutor math-tutor
 小课堂 2026-09-18-po13-jian-8 13 减 8 怎么拆
 小课堂 2026-10-06-pingjunfen 平均分怎么分
+activity 做练习册 做练习册
+练习册: 第一单元练习
 \`\`\`
 
 \`\`\`dictation chinese-tutor
@@ -336,7 +341,7 @@ export function createMock(opts: MockOptions = {}): Mock {
   const title = opts.title ?? '小明的老师们';
   const messages = new Map<string, MockMessage[]>();
   /** 孩子端传上来的图(照片、交的板):路径 → 字节,看大图、画卡缩略图给真图;别的路径照旧占位 */
-  const doors = new Map<string, { tutor: string; date: string; label: string; key: string }>();
+  const doors = new Map<string, { tutor: string; date: string; key: string; sample?: string; lesson?: string }>();
   const uploads = new Map<string, { type: string; data: Buffer }>();
   /** 以前的:昨天每位讲过课的老师有一个话题(拿脚本最后一节充数),只读回放用 */
   const past = new Map<string, MockMessage[]>();
@@ -353,6 +358,15 @@ export function createMock(opts: MockOptions = {}): Mock {
       const job = nextJob();
       list.push({ job, thread: list[0]?.thread ?? job, at: now().toISOString(), question: i === 0 ? t.firstQuestion : '继续', reply: section.lines[section.lines.length - 1]?.text ?? null, pending: false, artifacts: [], section });
     }
+    // 三种册各有一个已经开口的话题，和进门、记账、预览共用同一份 mock 记录。
+    if (!list.length && t.name === 'english-tutor') {
+      const job = nextJob();
+      list.push({ job, thread: job, at: now().toISOString(), question: '这两个单词怎么读？', reply: '我们一起读一遍。', pending: false, artifacts: [], section: sectionFromScript('我们一起读一遍。') });
+    }
+    const sample = t.name === 'chinese-tutor' ? 'book' : t.name === 'math-tutor' ? 'workbook' : 'homework';
+    const name = { book: '课本', workbook: '做练习册', homework: '检查作业' }[sample];
+    const params: Record<string, string> = sample === 'workbook' ? { 练习册: '第一单元练习' } : {};
+    doors.set(list[0].thread, { tutor: t.name, date: localDate(now()), key: activityKey({ name, params }), sample, ...(sample === 'book' ? { lesson: '雪孩子' } : {}) });
     messages.set(t.name, list);
     cursor.set(t.name, Math.min(t.preloaded, t.script.length));
     if (t.preloaded && t.script.length) {
@@ -372,7 +386,7 @@ export function createMock(opts: MockOptions = {}): Mock {
   };
   // 学科色同真服务:按老师的先后定(src/ui/shared/tutor-color.ts)
   const colors = tutorColors(Object.fromEntries(MOCK_TUTORS.map((t) => [t.name, { subject: t.subject }])));
-  const tutorsJson = (): KidTutor[] => MOCK_TUTORS.map((t) => ({ name: t.name, display: t.display, avatar: t.avatar, subject: t.subject, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: false, extras: tutorExtras({ subject: t.subject }), listen: 'hold' }));
+  const tutorsJson = (): KidTutor[] => MOCK_TUTORS.map((t) => ({ name: t.name, display: t.display, avatar: shownAvatar({ subject: t.subject }), subject: t.subject, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: false, extras: tutorExtras({ subject: t.subject }), listen: 'hold' }));
   /** 小课堂:样本课包与样本视频在仓库里(tests/fixtures/bundles/、lectures/),起来时和真服务一样读一遍(readLecture)、记住 */
   const lectures = new Map<string, Lecture>();
   const lecturesLoaded = (async () => {
@@ -381,6 +395,14 @@ export function createMock(opts: MockOptions = {}): Mock {
     }
   })();
   const mockLecture = (id: string): (Lecture & { ms: number }) | null => { const l = lectures.get(id); return l ? { ...l, ms: l.clock.total } : null; };
+  const tutorLooks = new Map(MOCK_TUTORS.map((t) => {
+    const looks = new Map<string, ReturnType<typeof activityLook>>();
+    for (const activity of [...HOME_TILES.map((t) => t.activity), '做练习册', '看图说话']) {
+      const file = join(PACKAGE_GRADES_DIR, `grade-${DEFAULT_GRADE}`, 'agents', t.name, 'activities', `${activity}.md`);
+      if (existsSync(file)) looks.set(activity, activityLook(parseActivity(readFileSync(file, 'utf8')).activity));
+    }
+    return [t.name, looks] as const;
+  }));
   const home = (): KidHome => {
     const d = now();
     const parsed = parseHome(mockHomeMd(localDate(d))).cards;
@@ -391,32 +413,39 @@ export function createMock(opts: MockOptions = {}): Mock {
       if (c.kind !== 'tutor') return { ...stripCard(c), owner: owners.get(c) ?? null }; // 同真服务:答案(听写卡的字)不下发;非老师卡带归属
       const name = String(c.props.tutor);
       // 方砖:照出厂年级包里这位老师家里有没有那个 activity 文件(语文、数学有课本、检查作业,英语有预习、检查作业、复习、口语课;真服务看 workspace 里的,课本还要有课本 PDF)
-      const shipped = (activity: string): boolean => existsSync(join(PACKAGE_GRADES_DIR, `grade-${DEFAULT_GRADE}`, 'agents', name, 'activities', `${activity}.md`));
-      // 册的方砖带封面:mock 没有课本 PDF、作业本,课本是学科色 + 书名的占位,作业本只有标签
       const subject = MOCK_TUTORS.find((t) => t.name === name)?.subject ?? name;
-      const covers = new Map<string, KidCover>([['课本', { kind: 'book', book: `${subject}二年级上册.pdf`, title: subject, sub: '二年级 上册' }], ['检查作业', { kind: 'homework', subject }]]);
-      return { kind: 'tutor', props: { tutor: name, tiles: kidTiles(HOME_TILE_IDS, { usable: shipped, covers }), buttons: kidButtons((c.props.buttons ?? []) as TutorButton[], { lecture: (id) => Boolean(mockLecture(id)), today: localDate(d) }).map((b) => { const l = b.kind === 'lecture' ? mockLecture(b.bundle) : null; return l ? { ...b, title: l.title, ms: l.ms, ...(l.video ? { video: true as const } : {}) } : b; }) } };
+      const looks = tutorLooks.get(name)!;
+      const covers = new Map<string, KidCover>([['课本', { kind: 'book', book: `${subject}二年级上册.pdf`, title: subject, sub: '二年级 上册', image: '/mock/pages/' + (subject === '数学' ? 'math' : 'chinese') + '-cover.svg' }], ['检查作业', { kind: 'homework', subject, ...(subject === '英语' ? { image: '/mock/pages/homework.svg', day: localDate(d) } : {}) }]]);
+      const source = (c.props.buttons ?? []) as TutorButton[];
+      const tiles = kidTiles(HOME_TILE_IDS, { usable: (a) => looks.has(a), covers, looks }).map((t) => ({ ...t, live: canResume(t) ? liveOf(name, t.label, {}) : undefined }));
+      const buttons = kidButtons(source, { lecture: (id) => Boolean(mockLecture(id)), look: (a) => looks.get(a) ?? {}, today: localDate(d) }).map((b) => {
+        if (b.kind === 'lecture') {
+          const l = mockLecture(b.bundle);
+          return l ? { ...b, title: l.title, ms: l.ms, ...(l.video ? { video: true as const } : {}) } : b;
+        }
+        const src = source[b.id];
+        if (src.kind !== 'activity') return b;
+        return { ...b, ...(b.base === 'workbook' ? { cover: { kind: 'workbook', image: '/mock/pages/workbook-cover.svg' }, workbook: src.params.练习册 } : {}), live: canResume(b) ? liveOf(name, src.activity, src.params) : undefined };
+      });
+      return { kind: 'tutor', props: { tutor: name, tiles, buttons } };
     });
     // figshot:和配了 figshot 的 workspace 一样给端口;这台电脑上 figshot 没开着,页面照样藏着这张卡
-    return { title, date: localDate(d), tutors: tutorsJson(), home: mockHomeId(), cards, figshot: { port: 8477 }, hand: 'right', ready: scenario !== 'nokey', today: mockToday() };
+    return { title, date: localDate(d), tutors: tutorsJson(), home: mockHomeId(), cards, figshot: { port: 8477 }, hand: 'right', ready: scenario !== 'nokey' };
   };
-  /** 首页「今天」:同真服务(app.ts 的 kidToday)——开了头的话题,新的在前;预览图存在内存里,没有就拿孩子发的最后一张照片 */
   const previews = new Map<string, { data: Buffer; at: number }>();
-  const mockToday = (): KidTodayItem[] => {
-    const out: KidTodayItem[] = [];
-    for (const name of MOCK_TUTORS.map((t) => t.name)) {
-      const by = new Map<string, MockMessage[]>();
-      for (const m of messages.get(name) ?? []) by.set(m.thread, [...(by.get(m.thread) ?? []), m]);
-      for (const [thread, ms] of by) {
-        if (!ms.some((m) => startsThread({ from: m.question !== null ? 'kid' : 'system', text: m.question ?? '', photos: m.photos, section: m.section }))) continue;
-        const said = ms.find((m) => m.question)?.question ?? '';
-        const photo = ms.flatMap((m) => m.photos ?? []).pop();
-        const pv = previews.get(`${name}|${thread}`);
-        out.push({ tutor: name, thread, at: ms[ms.length - 1].at, label: Array.from(said).slice(0, 12).join(''), image: pv ? `/api/kid/conversations/${name}/preview?thread=${encodeURIComponent(thread)}&v=${pv.at}` : photo ? `/api/kid/image?p=${encodeURIComponent(photo)}` : null });
-      }
-    }
-    return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-  };
+  function liveOf(tutor: string, name: string, params: Record<string, string>) {
+    const key = activityKey({ name, params });
+    const last = [...messages.get(tutor) ?? []].reverse().find((m) => {
+      const door = doors.get(m.thread);
+      return door?.key === key && door.date === localDate(now()) && !booked.has(tutor + '/' + m.thread) && now().getTime() - Date.parse(m.at) < 2 * 3_600_000;
+    });
+    if (!last) return undefined;
+    const thread = last.thread, door = doors.get(thread)!;
+    const pv = previews.get(tutor + '|' + thread);
+    const photo = (messages.get(tutor) ?? []).filter((m) => m.thread === thread).flatMap((m) => m.photos ?? []).at(-1);
+    const image = pv ? `/api/kid/conversations/${tutor}/preview?thread=${thread}&v=${pv.at}` : photo ? '/api/kid/image?p=' + encodeURIComponent(photo) : door.sample ? '/mock/pages/' + door.sample + '.svg' : null;
+    return { thread, image, ...(door.lesson ? { lesson: door.lesson } : {}) };
+  }
   const mockHomeId = (): string => `${yesterday()}-2130`;
   let dictationRoot: string | null = null;
   // 听写的暂存放临时目录,进程退出时删掉(不删每起一次 mock 留一个,攒到上千个)
@@ -524,6 +553,13 @@ export function createMock(opts: MockOptions = {}): Mock {
     const fav = faviconResponse(p);
     if (fav) return { status: 200, ...fav, cacheControl: 'no-cache' };
     if (p === '/api/health') return { status: 200, json: { ok: true, mock: true, scenario } };
+    if (method === 'GET' && /^\/mock\/pages\/(book|homework|workbook|workbook-cover|chinese-cover|math-cover)\.svg$/.test(p)) {
+      return { status: 200, file: fileURLToPath(new URL('.' + p.slice(5), import.meta.url)), contentType: 'image/svg+xml' };
+    }
+    if (method === 'GET' && p.startsWith('/api/kid/avatar/')) {
+      const file = subjectAvatarFile(MOCK_TUTORS.find((t) => t.name === p.slice('/api/kid/avatar/'.length))?.subject);
+      return file ? { status: 200, file, contentType: 'image/webp' } : { status: 404 };
+    }
     if (p === '/api/kid/home' && method === 'GET') return { status: 200, json: home() };
     if (p === '/api/kid/enter' && method === 'POST') {
       const tutor = url.searchParams.get('tutor') ?? '';
@@ -531,11 +567,13 @@ export function createMock(opts: MockOptions = {}): Mock {
       if (!b || b.kind !== 'activity') return { status: 400, json: { error: 'bad_via' } };
       const list = messages.get(tutor) ?? [];
       if (list.some((m) => m.pending)) return { status: 409, json: { error: 'busy' } };
-      const date = localDate(now()), key = JSON.stringify([b.activity, b.params]);
-      const last = [...list].reverse().find((m) => doors.get(m.thread)?.key === key && doors.get(m.thread)?.date === date && !booked.has(tutor + '/' + m.thread) && now().getTime() - Date.parse(m.at) < 2 * 3_600_000);
-      if (last && ['课本', '检查作业', '做练习册', '口语课'].includes(b.activity)) return { status: 200, json: { tutor, date, thread: last.thread, resumed: true } };
+      const date = localDate(now());
+      const props = home().cards.find((c) => c.props.tutor === tutor)?.props;
+      const entries = [...(props?.tiles ?? []) as { id: string; live?: KidHomeLive }[], ...(props?.buttons ?? []) as { id: number; live?: KidHomeLive }[]];
+      const match = entries.find((x) => isObj(body) && isObj(body.via) && x.id === body.via.button)?.live;
+      if (match) return { status: 200, json: { tutor, date, thread: match.thread, resumed: true } };
       const thread = nextJob();
-      doors.set(thread, { tutor, date, label: b.label, key });
+      doors.set(thread, { tutor, date, key: activityKey({ name: b.activity, params: b.params }) });
       return { status: 200, json: { tutor, date, thread } };
     }
     if (p === '/api/kid/leave' && method === 'POST') {

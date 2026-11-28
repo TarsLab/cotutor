@@ -251,12 +251,18 @@ export function homeOwners(cards: readonly BoardCard[], tutors: readonly string[
 }
 
 /**
- * 孩子端老师卡上的一个按钮:id = 文件里的下标。按钮进去都是新话题;今天聊过的话题在首页「今天」那一行接。
+ * 孩子端老师卡上的一个按钮:id = 文件里的下标。可续的入口在 live 里给话题和预览图。
  * start = activity 按钮(孩子那边点了发出按钮上的字;是哪个 activity、参数是什么,服务端照 via 从发布件查)
  */
+export interface KidHomeLive {
+  thread: string;
+  image: string | null;
+  lesson?: string;
+}
+
 export type KidHomeButton =
   /** workbook = 挂的练习册(base: workbook 的 activity;孩子端点了就先铺那一册) */
-  | ({ id: number; kind: 'start'; label: string; brief?: string; workbook?: string; cover?: KidCover } & ActivityLook)
+  | ({ id: number; kind: 'start'; label: string; brief?: string; workbook?: string; live?: KidHomeLive; cover?: KidCover } & ActivityLook)
   /** 小课堂:title / ms(课名、课长)由服务端读课包后补;base、listen 是看完照着聊的那个 activity 的(base 没写 = lecture) */
   | ({ id: number; kind: 'lecture'; label: string; bundle: string; brief?: string; title?: string; ms?: number; video?: true } & ActivityLook);
 
@@ -273,6 +279,7 @@ export type KidCover =
 /** 孩子端老师卡上常驻的一块方砖(HOME_TILES):label = activity 的名字 */
 export interface KidHomeTile {
   id: HomeTileId;
+  live?: KidHomeLive;
   label: string;
   /** 铺课本、作业本的方砖的封面 */
   cover?: KidCover;

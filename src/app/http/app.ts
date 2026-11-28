@@ -16,7 +16,7 @@ import { currentThread, lastJobOf, sameRuntime } from '../../runtime/journal/con
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
 import { homeworkPast, homeworkPdf, homeworkPdfName, homeworkSubject } from '../../runtime/homework.ts';
-import { kidConversation, startedThreads, parentConversation, type KidMessage, type KidTodayThread, type ParentMessage } from '../../runtime/kid-view.ts';
+import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
 import { pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
@@ -71,9 +71,9 @@ import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile } from '../../memory/homework.ts';
 import { lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
-import { lessonInit, lessonPage, lessonStep } from '../../board/lesson.ts';
+import { lessonInit, lessonStep } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { BOOK_TOC, bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, workbookPage, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, workbookPage, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -239,33 +239,6 @@ export interface KidHome {
   hand: 'right' | 'left';
   /** 百炼配好了:没配孩子端只出「老师们还没到」,家长端配 */
   ready: boolean;
-  /** 首页「今天」:今天开了头的话题(几位老师的混在一起,新的在前);点一格回到那个话题接着聊 */
-  today: KidTodayItem[];
-}
-
-/** 首页「今天」的一格:image = 预览图(没有就是孩子最后发的照片;都没有 null,孩子端画老师的颜色) */
-export interface KidTodayItem extends Omit<KidTodayThread, 'photo'> {
-  tutor: string;
-  image: string | null;
-}
-
-/** 这几位老师今天开了头的话题 */
-export async function kidToday(ws: Workspace, tutors: readonly string[], date: string): Promise<KidTodayItem[]> {
-  const out: KidTodayItem[] = [];
-  for (const tutor of tutors) {
-    const index = await readIndex(ws, tutor, date).catch(() => null);
-    if (!index) continue;
-    for (const { photo, ...t } of startedThreads(index.messages)) {
-      // 课名:这节课此刻停在哪一课(进门铺的、孩子翻的、老师翻的都在里面);停在目录、不是课本的,照讲稿里老师最后翻到的(startedThreads)
-      const l = await readLesson(ws, tutor, date, t.thread).catch(() => null);
-      const page = l ? lessonPage(l) : null;
-      if (page?.kind === 'book' && page.title !== BOOK_TOC) t.lesson = page.title;
-      const pv = await previewOf(ws, tutor, date, t.thread);
-      const image = pv ? `/api/kid/conversations/${tutor}/preview?thread=${encodeURIComponent(t.thread)}&date=${date}&v=${pv.mtime}` : photo ? `/api/kid/image?p=${encodeURIComponent(photo)}` : null;
-      out.push({ ...t, tutor, image });
-    }
-  }
-  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
 export async function kidHome(ctx: AppContext, now: Date): Promise<KidHome> {
@@ -273,8 +246,7 @@ export async function kidHome(ctx: AppContext, now: Date): Promise<KidHome> {
   const date = localDate(now);
   const view = await kidHomeView(ws, now);
   const figshot = ws.config.figshot ? { port: ws.config.figshot.port } : null;
-  const names = view.cards.flatMap((c) => (c.kind === 'tutor' ? [String(c.props.tutor)] : []));
-  return { title: ws.config.title, date, tutors: await kidTutors(ctx), home: view.home, cards: view.cards, figshot, hand: ws.config.kid.hand ?? 'right', ready: ctx.bailian.status().ready && !ctx.bailian.blocked(), today: await kidToday(ws, names, date) };
+  return { title: ws.config.title, date, tutors: await kidTutors(ctx), home: view.home, cards: view.cards, figshot, hand: ws.config.kid.hand ?? 'right', ready: ctx.bailian.status().ready && !ctx.bailian.blocked() };
 }
 
 export interface KidDay {
@@ -830,7 +802,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (tail > date || Number.isNaN(Date.parse(tail))) return { status: 400, json: { error: 'bad_request' } };
         return { status: 200, json: await kidDay(ctx, tutor, tail) };
       }
-      // 话题的预览图(首页「今天」那一格):PUT {thread, image} 孩子端板停下来时交一张(只收今天的话题);GET ?thread=&date= 取
+      // 话题的预览图(首页续着的册):PUT {thread, image} 孩子端板停下来时交一张(只收今天的话题);GET ?thread=&date= 取
       if (tail === 'preview' && method === 'PUT') {
         if (!isObj(body) || typeof body.thread !== 'string') return { status: 400, json: { error: 'bad_request' } };
         return (await writePreview(ws, tutor, date, body.thread, body.image)) ? { status: 200, json: { ok: true } } : { status: 400, json: { error: 'bad_request' } };

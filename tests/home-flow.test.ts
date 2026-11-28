@@ -57,8 +57,9 @@ const wait = async (tutor: string): Promise<void> => {
   for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25));
 };
 const kidSend = (tutor: string, body: unknown) => liveSend(ctx, tutor, body);
-type Btn = { id: string | number; kind: string; label: string; date?: string; thread?: string; brief?: string };
-type KidHome = { home: string | null; cards: { kind: string; props: { tutor?: string; buttons?: Btn[]; chars?: string } }[]; figshot: { port: number } | null; today: { tutor: string; thread: string }[] };
+type Live = { thread: string; image: string | null; lesson?: string };
+type Btn = { live?: Live; id: string | number; kind: string; label: string; date?: string; thread?: string; brief?: string };
+type KidHome = { home: string | null; cards: { kind: string; props: { tutor?: string; buttons?: Btn[]; chars?: string } }[]; figshot: { port: number } | null };
 const kidHome = async (): Promise<KidHome> => (await route('GET', '/api/kid/home', ctx)).json as KidHome;
 const buttonsOf = (h: KidHome, tutor: string): Btn[] => h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === tutor)?.props.buttons ?? [];
 const draft = (text: string): void => {
@@ -201,14 +202,14 @@ activity 看图说话 我要看图说话
 
   const h2 = await kidHome();
   const zh2 = buttonsOf(h2, 'chinese-tutor');
-  check('今天聊过:首页的按钮照旧(今天聊过的在首页「今天」接)', zh2.map((b) => b.id).join() === '0,1' && !('resume' in zh2[0]), JSON.stringify(zh2));
+  check('只发了按钮的字，入口还没有可续的话题', zh2.map((b) => b.id).join() === '0,1' && !zh2[0].live, JSON.stringify(zh2));
   const s3 = await kidSend('chinese-tutor', { text: '小蝌蚪后来呢', thread: j1 });
   await wait('chinese-tutor');
   const m3 = (await readIndex(ctx.ws, 'chinese-tutor', '2026-09-17')).messages.find((m) => m.job === (s3.json as { job: string }).job)!;
   check('不带按钮的接着那个话题:孩子自己的话', m3.thread === j1 && m3.text === '小蝌蚪后来呢' && !m3.via);
 
   // 方砖:出厂的老师家里有的,不经发布常驻(语文、数学课本、检查作业;英语预习、检查作业、复习、口语课);课本要有课本;点了 = 那个 activity、发方砖上的字;关掉的不出、点了 400
-  type Tile = { id: string; label: string };
+  type Tile = { live?: Live; id: string; label: string };
   const tilesOf = (h: KidHome, tutor: string): Tile[] => (h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === tutor)?.props as { tiles?: Tile[] } | undefined)?.tiles ?? [];
   const ht = await kidHome();
   check('方砖:语文有课本、检查作业;数学没放课本,只有检查作业;英语预习、检查作业、复习、口语课(一直听)', tilesOf(ht, 'chinese-tutor').map((x) => `${x.id}:${x.label}`).join() === 'textbook:课本,check:检查作业' && (tilesOf(ht, 'chinese-tutor')[0] as { base?: string }).base === 'textbook' && tilesOf(ht, 'math-tutor').map((x) => `${x.id}:${x.label}`).join() === 'check:检查作业' && tilesOf(ht, 'english-tutor').map((x) => `${x.id}:${x.label}`).join() === 'preview:预习,check:检查作业,review:复习,talk:口语课' && (tilesOf(ht, 'english-tutor')[3] as { listen?: string } | undefined)?.listen === 'open', JSON.stringify(tilesOf(ht, 'english-tutor')));
@@ -218,7 +219,19 @@ activity 看图说话 我要看图说话
   const mt = (await readIndex(ctx.ws, 'english-tutor', '2026-09-17')).messages.find((m) => m.job === (sTile.json as { job: string }).job);
   check('点方砖:新话题、发方砖上的字、记 via、话题照 activity「检查作业」(参数缺省)', sTile.status < 300 && mt?.text === '检查作业' && mt.via?.button === 'check' && mt.activity?.name === '检查作业' && mt.thread === mt.job, JSON.stringify([sTile.status, sTile.json, mt]));
   const ht2 = await kidHome();
-  check('方砖不带 resume(今天聊过的在首页「今天」接);只说了方砖的字、没出图的话题不上「今天」', tilesOf(ht2, 'english-tutor').every((x) => !('resume' in x)) && !ht2.today.some((x) => x.thread === mt?.thread), JSON.stringify(ht2.today));
+  check('首页只给入口，没开口的方砖没有 live', !('today' in ht2) && tilesOf(ht2, 'english-tutor').every((x) => !x.live));
+  await kidSend('chinese-tutor', { text: '我想读这一课', thread: j0 });
+  await wait('chinese-tutor');
+  const bookButton = buttonsOf(await kidHome(), 'chinese-tutor')[0];
+  check('家长排的 activity 按钮带上对应话题', bookButton.live?.thread === j0, JSON.stringify(bookButton));
+  const photo = 'captures/2026-09-17/1930-1.jpg';
+  const index = await readIndex(ctx.ws, 'english-tutor', '2026-09-17');
+  const { writeIndex } = await import('../src/runtime/journal/store.ts');
+  await writeIndex(ctx.ws, { ...index, messages: index.messages.map((m) => m.job === mt?.job ? { ...m, photos: [photo] } : m) });
+  const checkLive = async () => tilesOf(await kidHome(), 'english-tutor').find((x) => x.id === 'check')?.live;
+  check('没有舞台预览时用最后发的照片', (await checkLive())?.image === '/api/kid/image?p=' + encodeURIComponent(photo));
+  const preview = await route('PUT', '/api/kid/conversations/english-tutor/preview', ctx, { thread: mt?.thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
+  check('舞台预览优先，并带话题和日期', preview.status === 200 && (await checkLive())?.image?.includes('preview?thread=' + mt?.thread + '&date=2026-09-17'));
   withTutor('english-tutor', { tiles: { check: false } });
   check('关掉的方砖不出', tilesOf(await kidHome(), 'english-tutor').map((x) => x.id).join() === 'preview,review,talk');
   check('关掉的方砖点了 400(孩子端刷新首页)', (await kidSend('english-tutor', { text: '', via: { home: h1.home, button: 'check' } })).status === 400);

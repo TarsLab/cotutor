@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 210" width="300" height="420" preserveAspectRatio="xMidYMid slice" style="display: block" aria-hidden="true">
+  <rect width="150" height="210" fill="#d9d3c6"></rect>
+  <g transform="rotate(-2.5 75 105)">
+    <rect x="12" y="14" width="126" height="184" fill="#fbf9f3"></rect>
+    <path d="M12 46 H138 M12 74 H138 M12 102 H138 M12 130 H138 M12 158 H138 M12 186 H138" stroke="#dde6ef" stroke-width="1"></path>
+    <text x="22" y="67" font-size="15" fill="#3b3f58" font-family="cursive">cat   dog</text>
+    <text x="22" y="123" font-size="15" fill="#3b3f58" font-family="cursive">red   blue</text>
+    <ellipse cx="52" cy="62" rx="32" ry="11" fill="none" stroke="#1f8a4c" stroke-width="2"></ellipse>
+    <path d="M24 150 C40 146 60 152 80 148" fill="none" stroke="#3b3f58" stroke-width="1.4" stroke-linecap="round" opacity=".7"></path>
+  </g>
+                          </svg>

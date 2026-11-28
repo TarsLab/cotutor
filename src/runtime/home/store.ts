@@ -7,11 +7,16 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { cardLabel, stripCard, type TutorButton } from '../../board/cards/index.ts';
 import { UsageError } from '../../shared/errors.ts';
 import type { Workspace } from '../../schema/index.ts';
+import { activityKey, canResume, resumableThreads } from '../resume.ts';
+import { previewOf } from '../journal/preview.ts';
+import { readLesson } from '../journal/lesson-store.ts';
+import { lessonPage } from '../../board/lesson.ts';
+import { BOOK_TOC } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { threads } from '../../schema/index.ts';
 import { activityName, findActivityFile, lectureActivity } from '../activities.ts';
 import { lintActivity, parseActivity, resolveParams } from '../activity.ts';
-import { activityLook, arrangeHome, buttonWorkbook, dropFixes, homeActivities, homeOwners, faceTutor, homeId, homeIssues, homeLectures, homeTutors, kidButtons, kidTiles, parseHome, type ActivityLook, type KidCover, type HomeCheckContext, type HomeDoc, type HomeIssue, type HomeTutorInfo, type KidHomeButton } from './home.ts';
+import { activityLook, arrangeHome, buttonWorkbook, dropFixes, homeActivities, homeOwners, faceTutor, homeId, homeIssues, homeLectures, homeTutors, kidButtons, kidTiles, parseHome, type ActivityLook, type KidCover, type HomeCheckContext, type HomeDoc, type HomeIssue, type HomeTutorInfo, type KidHomeButton, type KidHomeTile, type KidHomeLive } from './home.ts';
 import type { BoardCard } from '../../board/presentation.ts';
 import { HOME_ID_RE, HOME_TILES, PublishedHomeSchema, tutorTiles, type Activity, type ActivityRun, type ActivityValue, type HomeTileId, type HomeVia, type MessageVia, type PublishedHome } from '../../schema/index.ts';
 import { listDates, readIndex } from '../journal/store.ts';
@@ -252,6 +257,28 @@ async function talkedSince(ws: Workspace, tutor: string, since: string, now: Dat
   return false;
 }
 
+type HomeEntry = Extract<KidHomeButton, { kind: 'start' }> | KidHomeTile;
+
+/** 同一册可以同时是方砖和家长排的按钮。索引按老师读一次，预览按话题读一次。 */
+async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<HomeEntry, string>): Promise<void> {
+  if (!entries.size) return;
+  const date = localDate(now);
+  const index = await readIndex(ws, tutor, date).catch(() => null);
+  if (!index) return;
+  const matches = await resumableThreads(ws, index, now, new Set(entries.values()));
+  const live = new Map<string, KidHomeLive>();
+  for (const [key, { thread, photo }] of matches) {
+    const pv = await previewOf(ws, tutor, date, thread);
+    const image = pv ? `/api/kid/conversations/${tutor}/preview?thread=${encodeURIComponent(thread)}&date=${date}&v=${pv.mtime}` : photo ? `/api/kid/image?p=${encodeURIComponent(photo)}` : null;
+    const page = lessonPage(await readLesson(ws, tutor, date, thread));
+    live.set(key, { thread, image, ...(page?.kind === 'book' && page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
+  }
+  for (const [entry, key] of entries) {
+    const match = live.get(key);
+    if (match) entry.live = match;
+  }
+}
+
 /**
  * 孩子端的首页卡:source = 已发布的(缺省)/ 草稿(家长预览)/ 缺省。
  * 老师卡按 arrangeHome 排、按钮按 kidButtons 算;听写卡过 stripCard(字不下发)。
@@ -300,7 +327,8 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
     }
     if (c.kind !== 'tutor') continue;
     const name = String(c.props.tutor);
-    const buttons = kidButtons((c.props.buttons ?? []) as TutorButton[], {
+    const source = (c.props.buttons ?? []) as TutorButton[];
+    const buttons = kidButtons(source, {
       lecture: (bundle) => Boolean(lectures.get(bundle)),
       activity: (a, params) => { const act = usable.get(`${name}/${a}`); const wb = act ? buttonWorkbook(act, params) : null; return Boolean(act) && resolveParams(act!, params).issues.length === 0 && (!wb || workbooks.get(wb) === null); },
       workbook: (a, params) => { const act = usable.get(`${name}/${a}`); return act ? buttonWorkbook(act, params) : null; },
@@ -325,12 +353,32 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
     for (const t of HOME_TILES) {
       const act = tutorTiles(ws.config.tutors[name] ?? {}).includes(t.id) ? await openableActivity(ws, name, t.activity, now) : null;
       if (!act) continue;
+      usable.set(`${name}/${t.activity}`, act);
       tiles.push(t.id);
       looks.set(t.activity, activityLook(act));
       const cover = act.base === 'textbook' ? await bookCover(ws, name, now) : act.base === 'homework' ? await homeworkCover(ws, name) : null;
       if (cover) covers.set(t.activity, cover);
     }
-    out.push({ kind: 'tutor', props: { tutor: name, buttons, tiles: kidTiles(tiles, { usable: () => true, looks, covers }), ...(news ? { news: true } : {}) } });
+    const tileEntries = kidTiles(tiles, { usable: () => true, looks, covers });
+    const entries = new Map<HomeEntry, string>();
+    const register = (entry: HomeEntry, activity: string, raw: Record<string, string>) => {
+      const act = usable.get(`${name}/${activity}`);
+      if (!act || !canResume(act)) return;
+      const params = resolveParams(act, raw);
+      if (!params.issues.length) entries.set(entry, activityKey({ name: activity, params: params.values }));
+    };
+    for (const tile of tileEntries) register(tile, tile.label, {});
+    for (const b of buttons) {
+      const src = source[b.id];
+      if (b.kind !== 'start' || src.kind !== 'activity') continue;
+      register(b, src.activity, src.params);
+      if (!b.cover && (b.base === 'textbook' || b.base === 'homework')) {
+        b.cover = covers.get(src.activity) ?? (b.base === 'textbook' ? await bookCover(ws, name, now) : await homeworkCover(ws, name)) ?? undefined;
+        if (b.cover) covers.set(src.activity, b.cover);
+      }
+    }
+    if (opts.source !== 'draft') await fillLive(ws, name, now, entries);
+    out.push({ kind: 'tutor', props: { tutor: name, buttons, tiles: tileEntries, ...(news ? { news: true } : {}) } });
   }
   return { home: id, cards: out };
 }

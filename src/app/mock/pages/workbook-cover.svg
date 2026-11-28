@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 210" width="300" height="420" style="display: block" aria-hidden="true">
+                          <rect width="150" height="210" fill="#fff"></rect>
+                          <rect width="150" height="40" fill="#2f6fd6" fill-opacity=".1"></rect>
+                          <text x="79" y="26" font-size="13" font-weight="700" text-anchor="middle" fill="#2f6fd6">第一单元 练习</text>
+                          <text x="20" y="62" font-size="10" font-weight="700" fill="#3a352c">一、算一算</text>
+                          <text x="26" y="86" font-size="12" fill="#3a352c" font-family="sans-serif">3 + 4 =</text>
+                          <rect x="84" y="74" width="22" height="16" fill="none" stroke="#b9a988"></rect>
+                          <text x="26" y="110" font-size="12" fill="#3a352c" font-family="sans-serif">9 − 5 =</text>
+                          <rect x="84" y="98" width="22" height="16" fill="none" stroke="#b9a988"></rect>
+                          <text x="26" y="134" font-size="12" fill="#3a352c" font-family="sans-serif">2 × 3 =</text>
+                          <rect x="84" y="122" width="22" height="16" fill="none" stroke="#b9a988"></rect>
+                          <text x="20" y="160" font-size="10" font-weight="700" fill="#3a352c">二、数一数</text>
+                          <g fill="#f2a96b"><circle cx="32" cy="178" r="5"></circle><circle cx="46" cy="178" r="5"></circle><circle cx="60" cy="178" r="5"></circle><circle cx="74" cy="178" r="5"></circle><circle cx="88" cy="178" r="5"></circle></g>
+                          <rect x="102" y="170" width="22" height="16" fill="none" stroke="#b9a988"></rect>
+                        </svg>

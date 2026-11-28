@@ -4,10 +4,9 @@
  * 每句按 replyMaxChars 截;第一个 H2 起是给家长的尾巴(parentText),孩子看不到。出错什么都不出现。机械规则,不靠模型判断。
  * 正文取自 kidSource:带围栏 / 带固定段的顶层文本段 + 最后一段(老师写完之后又用了工具也不丢)。
  */
-import { type ActivityBase, type Bookkeeping, type ConversationMessage, type LessonAct, type LineAct } from '../schema/index.ts';
-import { BOOK_TOC } from '../chalk/index.ts';
+import { type ActivityBase, type Bookkeeping, type ConversationMessage } from '../schema/index.ts';
 import { parseBoard } from '../board/parse.ts';
-import { threads, viaSendsLabel } from '../schema/index.ts';
+import { threads } from '../schema/index.ts';
 import type { BoardSection, KidLecture } from '../board/presentation.ts';
 import { parseSections } from '../board/sections.ts';
 import type { Transcript } from '../brain/transcript.ts';
@@ -183,69 +182,4 @@ export function parentConversation(index: { messages: readonly ConversationMessa
     });
   }
   return out;
-}
-
-/** 首页「今天」的一格:今天开了头的一个话题(startedThreads) */
-export interface KidTodayThread {
-  thread: string;
-  /** 话题最后一条的时间(新的在前) */
-  at: string;
-  /** 从哪进来的:方砖、按钮上的字(预习、检查作业);自由话题是孩子的第一句(截 12 字) */
-  label: string;
-  /** 课本翻到的那一课(老师最后一次 [[翻 …]] 到的、孩子在目录上点的,目录不算) */
-  lesson?: string;
-  /** 孩子最后发的一张照片(captures/…):还没有预览图时拿它当图 */
-  photo?: string;
-}
-
-/** 首页「今天」那一格的字最多几个 */
-const TODAY_LABEL_MAX = 12;
-
-type SectionLike = { acts?: readonly LineAct[]; lines?: readonly { acts?: readonly LineAct[] }[] };
-/** 一节里落到页上的动作(第一句前面的、每一句的) */
-const doneActs = (s: SectionLike | null | undefined): LessonAct[] => (s ? [...(s.acts ?? []), ...(s.lines ?? []).flatMap((l) => l.acts ?? [])].flatMap((a) => (a.do ? [a.do] : [])) : []);
-/** 一节里最后翻到的那一课(目录不算) */
-const lessonOf = (s: SectionLike | null | undefined): string | null => {
-  let t: string | null = null;
-  for (const a of doneActs(s)) if (a.k === '翻' && a.page.title !== BOOK_TOC) t = a.page.title;
-  return t;
-};
-
-/**
- * 这一条让话题开了头没有:孩子开了口——说了话、拍照交上来、按「给老师看」(进门那条、首页按钮发出去的字都不算;孩子先说,2026-11-23);
- * 老师先说的(start: tutor)和以前的记录里,还有老师翻到了一课(目录不算)、白纸条上摆了图形。没开头的孩子端不列(首页「今天」)。
- */
-export function startsThread(m: { from: ConversationMessage['from']; text: string; photos?: readonly string[]; action?: string; enter?: true; via?: ConversationMessage['via']; section?: SectionLike | null }): boolean {
-  if (m.from === 'kid' && !m.enter && (m.photos?.length || m.action || !(m.via && viaSendsLabel(m.via) && m.text.trim() === m.via.label.trim()))) return true;
-  return Boolean(lessonOf(m.section)) || doneActs(m.section).some((a) => a.k === '摆');
-}
-
-/** 一天的索引 → 开了头的话题,新的在前;记账、整理记忆那种系统起的话题不算 */
-export function startedThreads(messages: readonly ConversationMessage[]): KidTodayThread[] {
-  const ths = threads(messages);
-  const by = new Map<string, { t: KidTodayThread; started: boolean; system: boolean; said: string[] }>();
-  messages.forEach((m, i) => {
-    let e = by.get(ths[i]);
-    if (!e) {
-      // 新话题按钮上的字(「新话题」)不说明什么:那种用孩子的第一句
-      const free = !m.via || m.via.button === 'new' || m.via.button === 'recent';
-      const label = (free ? '' : m.via!.label.trim()) || m.activity?.name || '';
-      e = { t: { thread: ths[i], at: m.at, label }, started: false, system: m.from === 'system', said: [] };
-      by.set(ths[i], e);
-    }
-    if (m.bookkeep || m.tidy) return;
-    if (m.at > e.t.at) e.t.at = m.at;
-    if (m.from === 'kid' && !m.enter && m.text.trim()) e.said.push(m.text.replace(/\s+/g, ' ').trim());
-    if (m.from === 'kid' && m.photos?.length) e.t.photo = m.photos[m.photos.length - 1];
-    if (startsThread(m)) e.started = true;
-    const lesson = lessonOf(m.section);
-    if (lesson) e.t.lesson = lesson;
-  });
-  const out: KidTodayThread[] = [];
-  for (const e of by.values()) {
-    if (!e.started || e.system) continue;
-    if (!e.t.label) { const cps = Array.from(e.said[0] ?? ''); e.t.label = cps.length > TODAY_LABEL_MAX ? `${cps.slice(0, TODAY_LABEL_MAX).join('')}…` : cps.join(''); }
-    out.push(e.t);
-  }
-  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }

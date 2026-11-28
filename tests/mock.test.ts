@@ -9,19 +9,25 @@ interface Day { messages: Msg[]; pending: string | null }
 {
   const m = createMock({ delayMs: 0, now: () => new Date('2026-09-10T16:30:00') });
   const get = (p: string) => m.route('GET', p);
-  type HomeCard = { kind: string; props: { tutor?: string; buttons?: { id: string | number; kind: string; label: string; date?: string; thread?: string; resume?: { title: string } }[] } };
+  type HomeCard = { kind: string; props: { tutor?: string; tiles?: unknown[]; buttons?: { id: string | number; kind: string; label: string; date?: string; thread?: string; resume?: { title: string } }[] } };
   const home = (await get('/api/kid/home')).json as { title: string; home: string; tutors: { name: string }[]; cards: HomeCard[] };
   const tc = home.cards.filter((c) => c.kind === 'tutor');
   check('首页:三位老师;老师卡置顶(语文、数学照原文,英语补一张),再是听写卡;听写卡没有字(中文一张、英文单词一张)', home.title === '小明的老师们' && home.tutors.length === 3 && home.tutors.every((t) => !('available' in t) && !('remaining' in t)) && home.home === '2026-09-09-2130' && tc.map((c) => c.props.tutor).join() === 'chinese-tutor,math-tutor,english-tutor' && home.cards.slice(3).map((c) => c.kind).join() === 'dictation,dictation' && !JSON.stringify(home.cards[3]).includes('鼓励') && (home.cards[4].props as { lang?: string }).lang === 'en' && !JSON.stringify(home.cards[4]).includes('yellow'), JSON.stringify(home.cards.map((c) => c.kind)));
-  check('老师卡的按钮:原文的 activity 与小课堂(没有新话题;今天聊过的在首页「今天」);没写的没有按钮;讲法不下发', tc[0].props.buttons?.map((b) => `${b.id}:${b.kind}`).join() === '0:start' && tc[1].props.buttons?.map((b) => b.kind).join() === 'lecture,lecture' && tc[2].props.buttons?.length === 0 && !JSON.stringify(home).includes('第 22 课') && !JSON.stringify(home).includes('brief'), JSON.stringify(tc[0].props.buttons));
+  check('老师卡含家长排的 activity、小课堂与练习册；讲法不下发', tc[0].props.buttons?.map((b) => `${b.id}:${b.kind}`).join() === '0:start' && tc[1].props.buttons?.map((b) => b.kind).join() === 'lecture,lecture,start' && tc[2].props.buttons?.length === 0 && !JSON.stringify(home).includes('第 22 课') && !JSON.stringify(home).includes('brief'), JSON.stringify(tc[0].props.buttons));
   const d0 = (await get('/api/kid/conversations/chinese-tutor/today')).json as Day;
   check('语文老师已讲过一节:讲稿 5 句、末句问句(脚本过真解析器),节上没有卡', d0.messages.length === 1 && d0.messages[0].section !== null && d0.messages[0].section.lines.length === 5 && d0.messages[0].section.lines[4].ask === true && !('cards' in d0.messages[0].section), JSON.stringify(d0.messages[0].section));
-  check('英语老师还没讲过', ((await get('/api/kid/conversations/english-tutor/today')).json as Day).messages.length === 0);
+  const samples = tc.flatMap((c) => [...(c.props.tiles ?? []), ...(c.props.buttons ?? [])]) as { cover?: { kind: string }; live?: { image: string } }[];
+  check('mock 有三种续着的册', !('today' in home) && ['book', 'homework', 'workbook'].every((k) => samples.some((b) => b.cover?.kind === k && b.live?.image)));
+  for (const entry of samples.filter((e) => e.live)) {
+    const image = await get(entry.live!.image);
+    check('mock 预览图可以读取', image.status === 200 && image.contentType?.startsWith('image/'));
+  }
+  check('英语老师有一个作业本话题', ((await get('/api/kid/conversations/english-tutor/today')).json as Day).messages.length === 1);
   const upM = await m.route('POST', '/api/kid/conversations/english-tutor/photos', { image: 'data:image/jpeg;base64,AAAA' });
   const pathM = (upM.json as { path: string }).path;
   const photoMsg = await m.kidSend('english-tutor', { text: '', photos: [pathM] });
   const dM = (await get('/api/kid/conversations/english-tutor/today')).json as { messages: (Msg & { photos?: string[] })[] };
-  check('mock 也收照片:传图回假路径、只带照片的消息成「(拍了一张)」、条目带 photos、占位图取得到', upM.status === 201 && pathM.startsWith('captures/2026-09-10/1630-') && photoMsg.status === 202 && dM.messages[0].question === '(拍了一张)' && dM.messages[0].photos?.join() === pathM && (await get('/api/kid/image?p=' + encodeURIComponent(pathM))).status === 200, JSON.stringify({ upM: upM.json, q: dM.messages[0]?.question }));
+  check('mock 也收照片:传图回假路径、只带照片的消息成「(拍了一张)」、条目带 photos、占位图取得到', upM.status === 201 && pathM.startsWith('captures/2026-09-10/1630-') && photoMsg.status === 202 && dM.messages[1].question === '(拍了一张)' && dM.messages[1].photos?.join() === pathM && (await get('/api/kid/image?p=' + encodeURIComponent(pathM))).status === 200, JSON.stringify({ upM: upM.json, q: dM.messages[1]?.question }));
 
   const post = await m.kidSend('chinese-tutor', { text: '不画脚呢?' });
   check('发消息 202', post.status === 202, JSON.stringify(post));
@@ -57,7 +63,7 @@ interface Day { messages: Msg[]; pending: string | null }
   check('「继续」也行,空文本没 action 400;第三节有讲稿', md5.messages[2].question === '继续' && (md5.messages[2].section?.lines.length ?? 0) > 0 && (await m.kidSend('math-tutor', { text: '  ' })).status === 400);
   await m.kidSend('english-tutor', { text: 'apple' });
   await m.settle();
-  const rd = ((await get('/api/kid/conversations/english-tutor/today')).json as Day).messages[1];
+  const rd = ((await get('/api/kid/conversations/english-tutor/today')).json as Day).messages[2];
   check('英语老师:接着照片那条讲下一节(脚本第二节),末句不是问句', rd.question === 'apple' && rd.section?.lines.length === 2 && rd.section.lines[1].ask === false, JSON.stringify(rd));
   const ltOk = await get('/api/kid/letters/' + encodeURIComponent('apple'));
   const ltNo = await get('/api/kid/letters/' + encodeURIComponent('ab1'));
@@ -174,7 +180,7 @@ interface Day { messages: Msg[]; pending: string | null }
   type Ov = { date: string; today: string; tutors: { name: string; threads: { title: string; sections: number; stoppedAt: string | null }[] }[] };
   const ov = (await get('/api/overview/today')).json as Ov;
   const oy = (await get('/api/overview/2026-09-09')).json as Ov;
-  check('清单:今天三位老师,语文老师一个话题停在末句问句,英语老师没聊;昨天有以前的话题;未来 400', ov.tutors.length === 3 && ov.tutors[0].threads.length === 1 && ov.tutors[0].threads[0].stoppedAt === 'ask' && ov.tutors[0].threads[0].title.length > 0 && ov.tutors[2].threads.length === 0 && oy.date === '2026-09-09' && oy.tutors[0].threads[0].title.startsWith('昨天问的') && (await get('/api/overview/2027-01-01')).status === 400, JSON.stringify(ov.tutors[0]));
+  check('清单:今天三位老师,语文老师一个话题停在末句问句,英语老师聊过作业;昨天有以前的话题;未来 400', ov.tutors.length === 3 && ov.tutors[0].threads.length === 1 && ov.tutors[0].threads[0].stoppedAt === 'ask' && ov.tutors[0].threads[0].title.length > 0 && ov.tutors[2].threads.length === 1 && oy.date === '2026-09-09' && oy.tutors[0].threads[0].title.startsWith('昨天问的') && (await get('/api/overview/2027-01-01')).status === 400, JSON.stringify(ov.tutors[0]));
 
   const mw = (ov as unknown as { week: { date: string; tutors: string[] }[] }).week;
   check('清单:七天日期条,今天语文老师有话题、昨天也有', mw.length === 7 && mw[6].date === ov.today && mw[6].tutors.includes('chinese-tutor') && mw[5].tutors.includes('chinese-tutor'), JSON.stringify(mw));

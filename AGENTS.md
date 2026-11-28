@@ -50,7 +50,7 @@
 - 改解析器或首页的牌先过 `tests/board.test.ts` 与 `tests/cards.test.ts`;改页面模板后 mock.test 兜「内联脚本能解析」、page-names.test 兜「没有找不到的名字」
 - 改 activity 文件或 `src/runtime/activity.ts` 先过 `tests/activity.test.ts`,workspace 里的跑 `cotutor activity check`
 - 冒烟:`init <slug> --dir <tmp>` → `doctor --workspace <tmp> --live` → `serve`;真跑老师 `cotutor send`;不花钱看前端 `cotutor mock`(老师都走实时老师页,假嘴念静音的声音;`--scenario nokey` 看没配百炼)
-- 页面里的 JS 有三个 CDP 探针进了 `pnpm test`(`tests/probe.test.ts`,走 mock;要本机 Chrome,没有就跳过;`COTUTOR_SKIP_PROBES=1` 跳过),改 `kid-page.ts` 先看它们红不红;其余手动验收走 `scripts/probe-*.mjs`,怎么起 Chrome、截图、不出声见 `docs/dev/页面.md`
+- 改孩子端布局、手势或跨页状态，先看[孩子端页面验收](docs/dev/页面.md#孩子端页面验收)，在目标浏览器里走一遍改动涉及的操作，包括转屏、返回等状态变化。改 `kid-page.ts` 的自动探针在 `tests/probe.test.ts`。
 
 ## 坑(不可推导的)
 

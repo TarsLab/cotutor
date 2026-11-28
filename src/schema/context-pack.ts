@@ -12,6 +12,7 @@ export type MessageFrom = (typeof MESSAGE_FROM)[number];
 export const ContextPackSchema = z.object({
   /** 本地时间,分钟精度,如 2026-09-08T16:20 */
   at: z.string().min(1),
+  backMinutes: z.number().int().nonnegative().optional(),
   /** 课程表命中的时段,如「数学 16:00-17:00」 */
   slot: z.string().optional(),
   /** 老师守则(机器技能 cotutor-tutor 的 SKILL.md,老师才带):相对 workspace 根的路径 + 状态(未变 / 缺);原文在 notes */

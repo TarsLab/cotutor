@@ -128,13 +128,13 @@ export function kidConversation(index: { messages: readonly ConversationMessage[
   const ths = threads(index.messages);
   for (const [i, m] of index.messages.entries()) {
     // 记账那轮是家长晚上起的任务,老师回的「记好了」不是给孩子的话
-    if (m.bookkeep || m.tidy) continue;
+    if (m.bookkeep || m.tidy || m.backMinutes !== undefined) continue;
     const question = m.from === 'kid' ? m.text : null;
     const reply = m.result === 'ok' ? (m.kidText ?? null) : null;
     const pending = m.result === 'running';
     if (question === null && reply === null && !pending) continue;
     const section = m.result === 'ok' && m.section ? m.section : undefined;
-    out.push({ job: m.job, thread: ths[i], at: m.at, question, reply, pending, artifacts: reply ? [...m.artifacts] : [], ...(section ? { section } : {}), ...(question !== null && m.photos?.length ? { photos: [...m.photos] } : {}), ...(m.lecture ? { lecture: lectureView(m.lecture, false) } : {}), ...(question !== null && m.action ? { action: m.action } : {}), ...(question !== null && m.via && question.trim() === m.via.label.trim() ? { fromHome: true as const } : {}), ...(m.live ? { live: true as const } : {}), ...(m.base ? { base: m.base } : {}), ...(m.listen ? { listen: m.listen } : {}) });
+    out.push({ job: m.job, thread: ths[i], at: m.at, question, reply, pending, artifacts: reply ? [...m.artifacts] : [], ...(section ? { section } : {}), ...(question !== null && m.photos?.length ? { photos: [...m.photos] } : {}), ...(m.lecture ? { lecture: lectureView(m.lecture, false) } : {}), ...(question !== null && m.action ? { action: m.action } : {}), ...(m.opening || (question !== null && m.via && question.trim() === m.via.label.trim()) ? { fromHome: true as const } : {}), ...(m.live ? { live: true as const } : {}), ...(m.base ? { base: m.base } : {}), ...(m.listen ? { listen: m.listen } : {}) });
   }
   return out;
 }
@@ -164,6 +164,7 @@ export function parentConversation(index: { messages: readonly ConversationMessa
   const ths = threads(index.messages);
   for (const [i, m] of index.messages.entries()) {
     const reply = m.result === 'ok' ? (m.kidText ?? null) : null;
+    if (m.backMinutes !== undefined) continue;
     const pending = m.result === 'running';
     const section = m.result === 'ok' && m.section ? m.section : undefined;
     out.push({

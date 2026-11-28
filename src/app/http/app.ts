@@ -523,7 +523,7 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
       }
       if (m.lecture && !th.lecture) th.lecture = { bundle: m.lecture.bundle, title: m.lecture.title, ...(m.lecture.video ? { video: true as const } : {}), watchedMs: m.lecture.watchedMs, finished: m.lecture.finished, marks: (m.lecture.marks ?? []).length };
       // 孩子自己说的第一句:首页按钮发出去的那句(正文就是按钮上的字)不算
-      if (th.said === null && m.from === 'kid' && m.text.trim() && !(m.via && viaSendsLabel(m.via) && m.via.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
+      if (th.said === null && !m.opening && m.from === 'kid' && m.text.trim() && !(m.via && viaSendsLabel(m.via) && m.via.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
       const t0 = Date.parse(m.timing?.startedAt ?? '');
       const dt = m.timing?.doneMs;
       if (Number.isFinite(t0) && dt !== undefined) th.endAt = new Date(t0 + dt).toISOString();
@@ -553,7 +553,7 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
       if (n) th.misses = n;
     }
     const booking = index.messages.some((m) => (m.bookkeep || m.tidy) && m.result === 'running');
-    tutors.push({ name: t.name, display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name] ?? NEUTRAL_COLOR, turns: index.messages.length, threads: [...by.values()], booking, extras: t.extras });
+    tutors.push({ name: t.name, display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name] ?? NEUTRAL_COLOR, turns: index.messages.filter((m) => !m.enter && m.backMinutes === undefined).length, threads: [...by.values()], booking, extras: t.extras });
   }
   const today = localDate(ctx.now());
   const names = tutors.map((t) => t.name);

@@ -14,6 +14,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}
 export function threadDigest(messages: readonly ConversationMessage[]): string {
   const out = [DIGEST_HEAD];
   messages.forEach((m) => {
+    if (m.backMinutes !== undefined) { out.push(`应用:孩子离开了 ${m.backMinutes} 分钟，刚回来`); return; }
     if (m.bookkeep) out.push('应用:(记账)');
     else {
       const did = [
@@ -21,7 +22,7 @@ export function threadDigest(messages: readonly ConversationMessage[]): string {
         m.photos?.length ? `(拍了 ${m.photos.length} 张照片)` : '',
         m.lecture ? `(看完小课堂「${m.lecture.title}」)` : '',
       ].filter(Boolean);
-      out.push(`${m.from === 'kid' ? '孩子' : '应用'}:${clip(did.join(' '), m.from === 'kid' ? 2000 : 200)}`);
+      out.push(`${m.from === 'kid' && !m.opening && !m.enter ? '孩子' : '应用'}:${clip(did.join(' '), m.from === 'kid' ? 2000 : 200)}`);
     }
     if (m.result === 'error') {
       out.push('老师:(这一轮没回完)');

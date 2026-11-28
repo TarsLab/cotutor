@@ -47,6 +47,7 @@ import { lookAt } from '../media/vision.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith } from '../scenes/photo-words/recognize.ts';
 import { readWords, startWords } from '../scenes/photo-words/store.ts';
+import { activityKey, canResume, resumableThreads } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonSource } from '../board/lesson-fit.ts';
@@ -74,6 +75,7 @@ export class BusyError extends Error {
 }
 
 export interface SendInput {
+  opening?: true;
   from: MessageFrom;
   /** 从首页的 activity 按钮起的新话题(或 cotutor send --activity):哪个 activity、点的那一刻的参数;记在这条消息上,话题后面每条照它带 */
   activity?: ActivityRun;
@@ -778,12 +780,12 @@ export class Runner {
   }
 
   /**
-   * 进门(孩子先说的 activity):孩子点了首页的砖(activity eval 也先进门)。不请脑:记一条「进门」(话题第一条,带 via、activity、base、listen;text 是按钮上的字),
+   * 进门先找今天可续的话题，找到就记下离开了几分钟，保留页的状态。新话题进门时，孩子点了首页的砖(activity eval 也先进门)。不请脑:记一条「进门」(话题第一条,带 via、activity、base、listen;text 是按钮上的字),
    * 把页铺好(课本:家长填的「范围」那一课 → 上次翻到的那一课 → 目录;练习册:按钮挂的那一册;作业本:整本,最后一张白纸;照片页:白纸)就回。
    * 孩子开口那条接着这个话题(kidInput 照进门那条补上按钮的讲法)。今天这位老师只进了门的旧话题(没开口就走了、页面没来得及说)先扫掉。
    * 老师正在回上一条 → BusyError(收尾时要整份重写索引,这时插一条会被盖掉;孩子端过一会儿再进)
    */
-  async enter(tutor: string, input: SendInput): Promise<{ tutor: string; date: string; thread: string }> {
+  async enter(tutor: string, input: SendInput): Promise<{ tutor: string; date: string; thread: string; resumed?: true }> {
     const ws = this.getWs();
     const t = ws.config.tutors[tutor];
     if (!t) throw new UsageError(`没有叫 ${tutor} 的老师`);
@@ -793,29 +795,44 @@ export class Runner {
     if (busy) throw new BusyError(tutor, busy.job);
     const now = (this.opts.now ?? (() => new Date()))();
     const date = localDate(now);
-    for (const th of quietThreads(await readIndex(ws, tutor, date))) await deleteThread(ws, tutor, date, th).catch(() => undefined);
-    const index = await readIndex(ws, tutor, date);
-    const job = jobId(now, index.messages.length + 1);
-    const actDef = await readActivity(ws, tutor, input.activity.name);
-    if (!actDef) throw new UsageError(`${t.display} 家里没有「${input.activity.name}」这个 activity`);
-    const base = activityBase(actDef);
-    const wbParam = actDef.params.find((p) => p.type === '练习册');
-    const param = (name: string | undefined): string | null => (name ? String(input.activity?.params?.[name] ?? '').trim() || null : null);
-    const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
-    const les = await this.lessonOn(ws, tutor, now, date, job, base, [], null, wbName, base === 'textbook' ? param(ENTER_RANGE) : null);
-    const msg = addMessage(index, { job, thread: job, at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
-    await writeIndex(ws, msg);
-    return { tutor, date, thread: job };
+    this.active.set(tutor, { job: '(进门)', date, partial: null, done: new Promise<never>(() => {}) });
+    try {
+      for (const th of quietThreads(await readIndex(ws, tutor, date))) await deleteThread(ws, tutor, date, th).catch(() => undefined);
+      const index = await readIndex(ws, tutor, date);
+      const job = jobId(now, index.messages.length + 1);
+      const actDef = await readActivity(ws, tutor, input.activity.name);
+      if (!actDef) throw new UsageError(`${t.display} 家里没有「${input.activity.name}」这个 activity`);
+      if (!input.eval && canResume(actDef)) {
+        const key = activityKey(input.activity);
+        const match = (await resumableThreads(ws, index, now, new Set([key]), input.runtime ?? t.runtime)).get(key);
+        if (match) {
+          const backMinutes = Math.max(0, Math.round((now.getTime() - match.at) / 60_000));
+          await writeIndex(ws, addMessage(index, { job, thread: match.thread, at: localMinute(now), from: 'kid', text: '', backMinutes, result: 'ok', artifacts: [] }));
+          return { tutor, date, thread: match.thread, resumed: true };
+        }
+      }
+      const base = activityBase(actDef);
+      const wbParam = actDef.params.find((p) => p.type === '练习册');
+      const param = (name: string | undefined): string | null => (name ? String(input.activity?.params?.[name] ?? '').trim() || null : null);
+      const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
+      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], null, wbName, base === 'textbook' ? param(ENTER_RANGE) : null);
+      const msg = addMessage(index, { job, thread: job, at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
+      await writeIndex(ws, msg);
+      return { tutor, date, thread: job };
+    } finally { this.active.delete(tutor); }
   }
 
   /** 孩子点回首页:这个话题只进了门、没开口,就删掉(不存);开过口的、老师正在回的不动 */
   async leave(tutor: string, date: string, thread: string): Promise<boolean> {
     const ws = this.getWs();
     if (this.active.has(tutor)) return false;
-    const index = await readIndex(ws, tutor, date);
-    if (!quietThreads(index).includes(thread)) return false;
-    await deleteThread(ws, tutor, date, thread);
-    return true;
+    this.active.set(tutor, { job: '(离开)', date, partial: null, done: new Promise<never>(() => {}) });
+    try {
+      const index = await readIndex(ws, tutor, date);
+      if (!quietThreads(index).includes(thread)) return false;
+      await deleteThread(ws, tutor, date, thread);
+      return true;
+    } finally { this.active.delete(tutor); }
   }
 
   /** 应用替孩子叫了一次老师(他在板上点完了一直没出声):记进板的日志 */
@@ -952,6 +969,8 @@ export class Runner {
     const tools: ToolSet = policy.tools === 'on' ? 'on' : input.from !== 'kid' || seen.length > 0 ? 'read' : 'off';
     if (tools === 'off') { delete pack.refs; delete pack.vault; }
     if (seen.length) { pack.photos = seen; pack.photoFiles = seen.map((p) => join(ws.root, p)); }
+    const last = index.messages[known.lastIndexOf(thread)];
+    if (last?.backMinutes !== undefined && !input.bookkeep) pack.backMinutes = last.backMinutes;
     if (input.home) pack.home = input.home;
     // 一节课(activity 头上 base:;记在话题第一条):每一轮带页此刻的样子,第一次看到的页带上它印的字
     const first = fresh ? null : index.messages.find((_, i) => known[i] === thread);
@@ -989,7 +1008,7 @@ export class Runner {
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发
-    const started = addMessage(index, { job, thread, at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: true as const } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
+    const started = addMessage(index, { job, thread, at: pack.at, from: input.from, text, ...(input.opening ? { opening: true as const } : {}), ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: true as const } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
     await writeIndex(ws, started);
     // 板的日志记一笔:这一轮把板交给了老师(下一轮「孩子做的」从这之后算;给了全文的下一轮写「未变」)
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job, ...(slate.told.length ? { told: slate.told } : {}) });

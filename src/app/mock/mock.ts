@@ -336,6 +336,7 @@ export function createMock(opts: MockOptions = {}): Mock {
   const title = opts.title ?? '小明的老师们';
   const messages = new Map<string, MockMessage[]>();
   /** 孩子端传上来的图(照片、交的板):路径 → 字节,看大图、画卡缩略图给真图;别的路径照旧占位 */
+  const doors = new Map<string, { tutor: string; date: string; label: string; key: string }>();
   const uploads = new Map<string, { type: string; data: Buffer }>();
   /** 以前的:昨天每位讲过课的老师有一个话题(拿脚本最后一节充数),只读回放用 */
   const past = new Map<string, MockMessage[]>();
@@ -524,6 +525,24 @@ export function createMock(opts: MockOptions = {}): Mock {
     if (fav) return { status: 200, ...fav, cacheControl: 'no-cache' };
     if (p === '/api/health') return { status: 200, json: { ok: true, mock: true, scenario } };
     if (p === '/api/kid/home' && method === 'GET') return { status: 200, json: home() };
+    if (p === '/api/kid/enter' && method === 'POST') {
+      const tutor = url.searchParams.get('tutor') ?? '';
+      const b = isObj(body) ? mockButton(tutor, body.via) : null;
+      if (!b || b.kind !== 'activity') return { status: 400, json: { error: 'bad_via' } };
+      const list = messages.get(tutor) ?? [];
+      if (list.some((m) => m.pending)) return { status: 409, json: { error: 'busy' } };
+      const date = localDate(now()), key = JSON.stringify([b.activity, b.params]);
+      const last = [...list].reverse().find((m) => doors.get(m.thread)?.key === key && doors.get(m.thread)?.date === date && !booked.has(tutor + '/' + m.thread) && now().getTime() - Date.parse(m.at) < 2 * 3_600_000);
+      if (last && ['课本', '检查作业', '做练习册', '口语课'].includes(b.activity)) return { status: 200, json: { tutor, date, thread: last.thread, resumed: true } };
+      const thread = nextJob();
+      doors.set(thread, { tutor, date, label: b.label, key });
+      return { status: 200, json: { tutor, date, thread } };
+    }
+    if (p === '/api/kid/leave' && method === 'POST') {
+      const tutor = url.searchParams.get('tutor') ?? '';
+      if (isObj(body) && typeof body.thread === 'string' && doors.get(body.thread)?.tutor === tutor && !messages.get(tutor)?.some((m) => m.thread === body.thread)) doors.delete(body.thread);
+      return { status: 200, json: { ok: true } };
+    }
     // 孩子端的流水(kid-log.ts):mock 照收,不落盘
     if (p === '/api/kid/log' && method === 'POST') return { status: 200, json: { ok: true } };
     // 听写(src/app/dictation/,和真服务同一套接口):卡从 mock 的首页取,存在临时目录,念的是静音
@@ -722,7 +741,8 @@ export function createMock(opts: MockOptions = {}): Mock {
         const job = nextJob();
         // 话题:newThread → 自己的 job;指定的要在今天的列表里;缺省接当前(末条)的
         let thread = job;
-        if (!newThread && list.length) {
+        if (!newThread && typeof wantThread === 'string' && doors.get(wantThread)?.tutor === name) thread = wantThread;
+        else if (!newThread && list.length) {
           if (wantThread !== undefined) {
             if (typeof wantThread !== 'string' || !list.some((x) => x.thread === wantThread)) return { status: 400, json: { error: 'bad_request' } };
             thread = wantThread;

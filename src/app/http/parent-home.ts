@@ -123,6 +123,7 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
   });
   return {
     title: c.title,
+    resumeHours: c.kid.resumeHours,
     kid: c.kid.name ?? '',
     today: localDate(ctx.now()),
     home: home ? { id: home.id, publishedAt: home.publishedAt } : null,
@@ -259,10 +260,12 @@ export async function parentHomeRoute(method: string, p: string, ctx: AppContext
       }
       patch.tutors = tp;
     }
-    // 孩子的平板(设置页):只收 kid.hand;缺省的 right 不写进文件
     if (body.kid !== undefined) {
-      if (!isObj(body.kid) || Object.keys(body.kid).some((k) => k !== 'hand') || (body.kid.hand !== 'left' && body.kid.hand !== 'right')) return bad('kid 只收 {hand: left / right}');
-      patch.kid = { hand: body.kid.hand === 'left' ? 'left' : null };
+      const kid = body.kid;
+      if (!isObj(kid) || !Object.keys(kid).length || Object.keys(kid).some((k) => k !== 'hand' && k !== 'resumeHours')) return bad('kid 只收 hand 和 resumeHours');
+      if ('hand' in kid && kid.hand !== 'left' && kid.hand !== 'right') return bad('hand 要 left / right');
+      if ('resumeHours' in kid && (typeof kid.resumeHours !== 'number' || !Number.isFinite(kid.resumeHours) || kid.resumeHours <= 0)) return bad('小时数要大于零');
+      patch.kid = { ...kid, ...('hand' in kid ? { hand: kid.hand === 'left' ? 'left' : null } : {}) };
     }
     try {
       await patchConfig(ctx.ws, patch, { also: ['kid'] });

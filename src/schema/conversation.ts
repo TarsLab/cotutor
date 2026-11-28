@@ -47,6 +47,10 @@ const MessageObjectSchema = z.object({
    * 话题里只有它 = 没开口就走了:不存(Runner.leave 删,下次进门扫掉),在哪儿都当没有(spokeIn)
    */
   enter: z.literal(true).optional(),
+  /** 回到这个话题时，距最后一次动静几分钟。与进门一样没有转录。 */
+  backMinutes: z.number().int().nonnegative().optional(),
+  /** 这轮是应用请老师先说的开场。 */
+  opening: z.literal(true).optional(),
   /** 这条消息带的作业照片(R5):相对 workspace 根的路径(captures/<日期>/<HHMM>-<n>.jpg),上下文包 photos: 段原样给老师 Read;日记永不引用它 */
   photos: z.array(z.string().min(1)).optional(),
   result: z.enum(['running', 'ok', 'error']).default('running'),

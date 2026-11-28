@@ -2,7 +2,7 @@
  * 板的日志的读写(形状在 src/schema/board-log.ts):一个话题一份 jsonl,一件事一行,只追加。
  * 同一个文件的追加排成一条链(孩子一秒点两三下,两次 appendFile 不交错也不丢)。读的时候坏行跳过。
  */
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, open, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { BoardEventSchema, conversationFiles, type BoardEvent, type Workspace } from '../../schema/index.ts';
 
@@ -53,4 +53,23 @@ export async function readBoard(ws: Workspace, tutor: string, date: string, thre
     } catch { /* 坏行跳过 */ }
   }
   return out;
+}
+
+/** 首页轮询只读日志末尾。碰到截断或坏行时沿用完整读取的容错规则。 */
+export async function lastBoardAt(ws: Workspace, tutor: string, date: string, thread: string): Promise<number> {
+  const file = boardLogFile(ws, tutor, date, thread);
+  await chains.get(file);
+  const handle = await open(file, 'r').catch(() => null);
+  if (!handle) return 0;
+  try {
+    const { size } = await handle.stat();
+    const tail = Buffer.alloc(Math.min(size, 4096));
+    await handle.read(tail, 0, tail.length, size - tail.length);
+    const line = tail.toString().trimEnd().split('\n').at(-1);
+    if (!line) return 0;
+    const e = BoardEventSchema.safeParse(JSON.parse(line));
+    if (e.success && Number.isFinite(Date.parse(e.data.at))) return Date.parse(e.data.at);
+  } catch { /* 末行损坏、超长或正在写，读最后一个完整事件 */ }
+  finally { await handle.close(); }
+  return Date.parse((await readBoard(ws, tutor, date, thread)).at(-1)?.at ?? '') || 0;
 }

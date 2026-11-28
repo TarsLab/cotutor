@@ -274,12 +274,15 @@ export const DictationSchema = z.object({
 });
 export type DictationConfig = z.infer<typeof DictationSchema>;
 
+export const DEFAULT_RESUME_HOURS = 2;
+
 export const CotutorConfigSchema = z
   .object({
     version: z.literal(1),
     /** 孩子端标题,无品牌 */
     title: z.string().default('cotutor').describe('孩子端标题,无品牌'),
     kid: z.object({
+      resumeHours: z.number().positive().default(DEFAULT_RESUME_HOURS).describe('同一天续话题和自动记账共用的空闲时长（小时）'),
       /** 短名,进路径 ~/cotutor/<slug>/,不是真名 */
       slug: z.string().regex(AGENT_NAME_RE),
       name: z.string().optional(),

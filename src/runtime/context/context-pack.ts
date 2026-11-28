@@ -14,6 +14,7 @@ export function yamlScalar(v: string | number | boolean): string {
 export function renderContextPack(pack: ContextPack): string {
   const p = ContextPackSchema.parse(pack);
   const out: string[] = ['cotutor:', `  at: ${yamlScalar(p.at)}`];
+  if (p.backMinutes !== undefined) out.push(`  back: ${yamlScalar(`孩子离开了 ${p.backMinutes} 分钟，刚回来`)}`);
   if (p.slot) out.push(`  slot: ${yamlScalar(p.slot)}`);
   if (p.rules) out.push(`  rules: ${yamlScalar(p.rules)}`);
   if (p.activityGuide) out.push(`  activityGuide: ${yamlScalar(p.activityGuide)}`);

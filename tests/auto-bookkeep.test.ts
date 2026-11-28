@@ -112,6 +112,14 @@ try {
   check('整理过的不再整理', (await tick()).length === 0 && (await readIndex(ctx.ws, 'math-tutor', '2026-10-28')).messages.filter((m) => m.tidy).length === 1);
   check('前天的话题:自动记账不补', !(await readIndex(ctx.ws, 'math-tutor', '2026-10-26')).booked[old] && !diary('2026-10-26'));
 
+  cfg.kid = { ...(cfg.kid as object), resumeHours: 0.1 };
+  await enable(true);
+  const { appendBoard } = await import('../src/runtime/journal/board-log.ts');
+  await appendBoard(ctx.ws, 'math-tutor', '2026-10-29', e, { k: 'ink', at: at(29, 9, 28).toISOString(), base: '作业' });
+  check('板上刚动过不记', (await tick()).length === 0);
+  now = at(29, 9, 34);
+  check('达到六分钟就按设置记账', (await tick())[0]?.threads.includes(e));
+
   // ---- 纯函数的几条边 ----
   const msg = (job: string, thread: string, extra: Record<string, unknown> = {}) => ({ job, thread, at: '2026-10-28T10:00', from: 'kid' as const, text: '一句话很长', result: 'ok' as const, artifacts: [], ...extra });
   const idx = { booked: {}, ratings: { r: 5 }, messages: [msg('1', 'run', { result: 'running' }), msg('2', 'r', { from: 'system', text: '应用派的' }), msg('3', 't', { tidy: true, from: 'system' }), msg('4', 'q', { from: 'system' })] };

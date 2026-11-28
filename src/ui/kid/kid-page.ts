@@ -789,7 +789,7 @@ ${BOARD_MARK_JS}
 
   // ---- 状态 ----
   /** 铺页的话题:on = 这个话题的页面是板;base = 现在的底(照片路径,null 白板,undefined 还没定);label = 方砖上的字(不拍照直接开始时发它);workbook = 首页按钮挂的那一册练习册 */
-  const BP = { on: false, base: null, label: '', books: [], toc: null, workbook: null, start: null, nb: null, past: null, dayView: '', go: null };
+  const BP = { on: false, base: null, label: '', books: [], toc: null, workbook: null, start: null, entering: false, nb: null, past: null, dayView: '', go: null };
   const S = { home: null, tutor: null, day: null, sections: [], played: new Set(), state: { section: -1, line: -1, status: 'idle' }, pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, partial: null, thread: null, threadAt: null, hist: null, readonly: false, newThread: false, device: 'phone', via: null, door: null, cont: null, ask: null, reel: null, pendSaid: null, homeDraw: true, autoOpened: new Set() };
   // 实时的老师这一次(连、发、收、画在下面「实时的老师」那一块):on = 这位老师这一次走实时(左栏的样子);ready = 嘴连上了;
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
@@ -830,15 +830,9 @@ ${BOARD_MARK_JS}
     const via = { home: S.home.home, button: b.id };
     // activity 头上写了 listen: open:进去就一直听
     const look = b.listen === 'open' ? { listen: 'open' } : {};
-    // 每个按钮进去都是新话题;今天聊过的在首页「今天」那一行接。按钮只有 activity(含方砖,start)和小课堂
-    // 孩子先说:进门(enter)只铺页、不叫老师,孩子开口才是第一轮;activity 头上写了 start: tutor 的老师先说,照旧把按钮上的字发出去
-    const first = b.start === 'tutor' ? { send: b.label } : { enter: true };
-    // 铺课本的 activity:不拍照,进门铺课本(范围那一课、上次翻到的那一课或目录);铺练习册的:同样不拍照,先铺按钮挂的那一册;
-    // 作业本(检查作业,base: homework):进门铺整本,窗停在最后那张白纸(在纸上拍照)
-    if (b.kind === 'start' && (b.base === 'textbook' || b.base === 'workbook' || b.base === 'homework')) openTutor(t, { kind: 'new', via, base: b.base, label: b.label, ...first, ...(b.workbook ? { workbook: b.workbook } : {}), ...look });
-    // 铺作业照片的 activity(英语的预习复习、看图说话):先到拍照屏,带着照片开话题(拍照交上来就是开口);用白纸也是进门
-    else if (b.kind === 'start' && b.base === 'photo') openTutor(t, { kind: 'new', via, base: b.base, label: b.label, ...(b.start === 'tutor' ? { start: 'tutor' } : {}), ...look });
-    else if (b.kind === 'start') openTutor(t, { kind: 'new', via, ...first, ...look });
+    // 孩子先说的照片页先选照片。册和老师先说的 activity 都先进门，由服务端决定接哪一个话题。
+    const enters = b.base !== 'photo' || b.start === 'tutor';
+    if (b.kind === 'start') openTutor(t, { kind: 'new', via, base: b.base, label: b.label, enter: enters, start: b.start, workbook: b.workbook, ...look });
     // 小课堂:新话题,页上先铺那堂课;看完才能开口,开口那条带上 via 与看的情况。看完照着聊的 activity 是铺作业照片的(看图说话),顶栏有拍照
     else if (b.kind === 'lecture') openTutor(t, { kind: 'new', via, base: b.base || 'lecture', label: b.label, lecture: { bundle: b.bundle, title: b.title || b.label, ms: b.ms || 0, ...(b.video ? { video: true } : {}) }, ...look });
   };
@@ -1172,7 +1166,7 @@ ${HOME_TILES_JS}
     S.tutor = t; S.day = null; S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.pending = false; S.partial = null;
     S.thread = intent.kind === 'thread' ? intent.thread : null; S.threadAt = null; S.hist = null; S.readonly = false; S.newThread = intent.kind === 'new';
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
-    BP.on = Boolean(intent.base); BP.base = intent.base || null; BP.label = intent.label || ''; BP.toc = null; BP.workbook = intent.workbook || null; BP.start = intent.start || null; BP.past = null; BP.dayView = ''; BP.go = null; S.door = null; lsReset();
+    BP.on = Boolean(intent.base); BP.base = intent.base || null; BP.label = intent.label || ''; BP.toc = null; BP.workbook = intent.workbook || null; BP.entering = Boolean(intent.enter); BP.start = intent.start || null; BP.past = null; BP.dayView = ''; BP.go = null; S.door = null; lsReset();
     if (BP.base === 'photo') bpBooks();
     // 先定走不走实时,再热麦克风:实时时麦克风的自检要开在实时那个 AudioContext 里(liveOpen)
     if (liveWanted(t)) liveOpen(intent); else liveClose();
@@ -1184,12 +1178,12 @@ ${HOME_TILES_JS}
     // 进门:舞台先铺上(不露空的老师页),服务端记下、铺好页再照它铺
     else if ((BP.base === 'textbook' || BP.base === 'workbook' || BP.base === 'homework') && intent.enter) lsOpenStage();
     else if (BP.base === 'textbook' || BP.base === 'workbook' || BP.base === 'homework') bpOpenLesson();
-    else if (BP.base === 'photo') $('#board').append(bpStartBoard());
+    else if (BP.base === 'photo' && !intent.enter) $('#board').append(bpStartBoard());
     $('#tutor').classList.add('on'); pageTheme(false);
     setBar('idle');
     loadDay(true).then(() => {
       if (visit !== tutorVisit) return;
-      if (intent.send) send(intent.send); else if (intent.enter) bpEnter(0);
+      if (intent.enter) bpEnter(0);
     });
     viewKey = ''; viewNote();
   };
@@ -1256,12 +1250,16 @@ ${HOME_TILES_JS}
   const bpEnter = (tries, visit = tutorVisit) => {
     const t = S.tutor;
     if (visit !== tutorVisit || !t || !S.newThread || !S.via) return;
-    api('POST', '/api/kid/enter?tutor=' + encodeURIComponent(t.name), { via: S.via, device: S.device }).then((j) => {
+    api('POST', '/api/kid/enter?tutor=' + encodeURIComponent(t.name), { via: S.via, device: S.device }).then(async (j) => {
       if (visit !== tutorVisit || !S.newThread || !j || !j.thread) return;
-      S.thread = j.thread; S.door = j.thread; S.newThread = false; S.via = null;
-      // 课本、练习册、作业本照服务端铺的;用白纸的已经铺上了
-      if (BP.on && BP.base !== 'photo') bpOpenLesson(true);
-      loadDay(false);
+      BP.entering = false; S.thread = j.thread; S.door = j.thread; S.newThread = false; S.via = null;
+      renderBar();
+      if (BP.base === 'photo' && BP.start === 'tutor' && !j.resumed) {
+        $('#board').append(bpStartBoard()); renderSubtitle(); return;
+      }
+      if (BP.on && (j.resumed || BP.base !== 'photo')) bpOpenLesson(true);
+      await loadDay(false);
+      if (visit === tutorVisit && BP.start === 'tutor') send(j.resumed ? '回来了' : BP.label, { opening: true });
     }, (e) => { if (visit === tutorVisit && e && e.status === 409 && tries < 30) setTimeout(() => bpEnter(tries + 1, visit), 1000); });
   };
   /** 点回首页:这次进的门孩子没开口,就不存(服务端只删只进了门的话题) */
@@ -1284,7 +1282,7 @@ ${HOME_TILES_JS}
   const bpWhite = () => {
     if (!S.tutor || S.pending || !canSend()) return;
     const b = $('#board .blank'); if (b) b.remove();
-    if (BP.start === 'tutor') send(BP.label || '开始'); else bpEnter(0);
+    if (BP.start === 'tutor') send(BP.label, { opening: true }); else { BP.entering = true; bpEnter(0); }
     lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }));
   };
   /** 孩子拍来了几张(上传时服务端回了宽高):先落在自己这一份上,接在照片页后面——不等老师(服务端收到这一条时照同样的规矩铺) */
@@ -1384,7 +1382,7 @@ ${HOME_TILES_JS}
   };
   /** 拉了今天的话题以后:这个话题是一节课(第一条记着 base)就把页摆出来(回到这个话题、刷新页面) */
   const bpSync = (mine) => {
-    if (S.newThread || S.readonly || REEL) return;
+    if (S.newThread || S.readonly || REEL || $('#board .bp-start')) return;
     const first = mine.find((m) => m.base);
     if (!first) { BP.on = false; return; }
     if (!BP.on && first.base === 'photo') bpBooks();
@@ -2148,7 +2146,7 @@ __WORD_DRAW_JS__
   // 只看(S.readonly:录像、家长预览):选择 / 板不开、没有输入条。
   // 家长要试老师,到孩子端当一回孩子,用完回清单删那个话题(写进记忆、日记的一起撤)
   /** 能不能发消息:孩子端 = 不只读;家长端不发 */
-  const canSend = () => !S.readonly && !(S.lecture && !S.lecture.watch);
+  const canSend = () => !BP.entering && !S.readonly && !(S.lecture && !S.lecture.watch);
   const renderBar = () => { $('#pill').hidden = !canSend() && !REEL; document.body.classList.toggle('nosend', !canSend() && !REEL); document.body.classList.toggle('ro', S.readonly && !REEL); voiceSync(); };
   const resetBoard = () => { dispatch({ type: 'halt' }); if (S.stage) closeStage(); clearTimeout(S.pollTimer); S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.partial = null; $('#board').replaceChildren(); };
   /** 换到某天的某个话题:今天的能接着聊;以前的只读回放(从第一句播) */
@@ -3271,6 +3269,7 @@ __REEL_DOCK_JS__
   const liveSendNow = (text, opts) => {
     dispatch({ type: 'halt' });
     const body = { text, device: S.device };
+    if (opts.opening) body.opening = true;
     if (opts.action) body.action = opts.action;
     if (opts.photos && opts.photos.length) body.photos = opts.photos;
     // 新话题只由按钮开(via,服务端定);别的接着这个话题

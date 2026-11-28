@@ -564,6 +564,11 @@ ${pageDomJs(3200)}
     const self = h('div', {}, h('div', { class: 'gh' }, h('span', {}, '这位老师 · ' + t.display)), h('div', { class: 'grp' },
       h('button', { type: 'button', class: 'it', on: { click: () => openLook(t) } }, avatar(t), h('span', { class: 'tx' }, h('b', {}, '样子与声音'), h('small', {}, '说话:' + t.voices.mouth + ' · 点读:' + (t.voices.card || '没配'))), h('span', { class: 'chev', html: CHEV })),
       h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '在孩子的首页上')), sw(!t.hidden, '在首页上', () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { hidden: !t.hidden } } })))));
+    const hours = h('input', { type: 'number', step: 'any', value: String(D.resumeHours), 'aria-label': '隔多久算新的一次（小时）', style: 'width:5em' });
+    hours.addEventListener('change', async () => {
+      if (!(await save('PATCH', '/api/parent/settings', { kid: { resumeHours: hours.valueAsNumber } }, '存好了'))) hours.value = String(D.resumeHours);
+    });
+    const interval = h('label', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '隔多久算新的一次'), h('small', {}, '同一天里，孩子和老师都停了这么久，再进来就开新话题。开启自动记账时，也按这个时间等。')), hours, '小时');
     const pane = !wide ? null : LOOK.open === t.name ? lookPanel() : sel === null || (sel >= 0 && !t.buttons[sel])
       ? h('div', { class: 'grp hint' }, '点左边牌上的按钮,在这里改它的字和讲法;', h('br'), '改的时候牌上跟着变,点「发布」才到孩子那边。')
       : inlineForm(t, sel);
@@ -574,7 +579,7 @@ ${pageDomJs(3200)}
     if (blFix && BL.st.canEdit && !BL.opened) { BL.opened = true; BL.open = true; }
     const blTop = BL.st && (!BL.st.ready || blFix);
     if (wide) $('#qrtop').replaceChildren(); else $('#qrtop').replaceChildren(qrEl);
-    $('#body').replaceChildren(h('div', {}, blTop ? blEl : null, wide ? qrEl : null, pane, extras, self, blTop ? null : blEl));
+    $('#body').replaceChildren(h('div', {}, blTop ? blEl : null, wide ? qrEl : null, pane, extras, self, interval, blTop ? null : blEl));
   };
 
   // ---- 改一个按钮的表单(按钮由编程助手排,这里只改字、讲法、留多久):窄屏整屏盖上,宽屏在右栏;预览里那颗跟着变 ----

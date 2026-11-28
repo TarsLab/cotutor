@@ -151,6 +151,27 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   check('孩子的事改的都合 schema', valid(k1) && valid(r) && valid(t));
 }
 
+// 圈跟着笔保存,交付和变淡各自认这一轮的 job。
+{
+  const id = (i: number) => i.toString(16).padStart(32, '0');
+  const ring = (i: number): LessonEvent => ({ t: 'stroke', pts: [[i, i]], ring: { id: id(i), outline: { boxes: [B1] } } });
+  const rings = (s: Lesson) => lessonPage(s)!.kid.rings ?? [];
+  const four = run(lesson, ring(1), ring(2), ring(3), ring(4));
+  check('未交的最多三圈,第一个只留笔迹', rings(four).map((r) => r.pts[0][0]).join() === '2,3,4' && lessonPage(four)!.kid.ink.length === 4);
+  const lots = run(four, ...Array.from({ length: LESSON_INK_MAX }, (): LessonEvent => ({ t: 'stroke', pts: [[100, 100]] })));
+  check('笔迹截断以后圈的点仍在', rings(lots)[0].pts[0][0] === 2 && lessonPage(lots)!.kid.ink[0][0][0] === 100 && valid(lots));
+  const sent = run(four, { t: 'ringsSent', job: 'a', ids: [id(2), id(3), id(4)] }, { t: 'round', job: 'a' }, ring(5));
+  check('本轮的 round 保留交出的圈,晚落的还没交', rings(sent).length === 4 && rings(sent)[0].sent === 0 && !rings(sent)[3].job && valid(sent));
+  const oral = lessonSection(sent, { lines: [{}, {}] }, 'a');
+  check('纯口头回复定稿时圈仍新,过期的播放事件无效', !rings(oral)[0].old && run(oral, { t: 'ringSecond', job: 'other' }) === oral);
+  const old = run(oral, { t: 'ringSecond', job: 'a' });
+  check('第二句开始只淡这一轮交过的', rings(old).filter((r) => r.old).length === 3 && !rings(old)[3].old && valid(old));
+  check('下一轮只收已交的,笔迹留着', rings(run(old, { t: 'round', job: 'b' })).length === 1 && lessonPage(old)!.kid.ink.length === 5);
+  check('擦掉、翻走再回来,已交和未交的圈都收', !rings(run(old, { t: 'wipe' })).length &&
+    !rings(run(old, A({ k: '翻', page: page('别的课') }), A({ k: '翻', page: page('6的乘法口诀') }))).length);
+  check('旧 lesson.json 没有 rings 照空的读', rings(LessonSchema.parse(JSON.parse(JSON.stringify(lesson)))).length === 0);
+}
+
 // ——— 页多了丢最早的(不是现在这一页) ———
 {
   const many = run(lessonInit(), ...Array.from({ length: LESSON_PAGES_MAX + 2 }, (_, i) => A({ k: '翻', page: page(`第${i}课`) })));

@@ -147,6 +147,13 @@ export type PageSource =
     pick: boolean;
   };
 
+/** 孩子指的圈。id 将局部图、这一笔与播放轮次对上。描出的框或截下的圈也记着,供录像照原样画。 */
+export type RingOutline = { boxes: Box[] } | { poly: [number, number][] };
+export interface KidRing {
+  id: string; pts: [number, number][]; outline: RingOutline;
+  sent?: number; job?: string; old?: true;
+}
+
 /** 一页:铺的是什么,加三层 */
 export type LessonPage = PageSource & {
   /** 老师的那一层 */
@@ -156,7 +163,7 @@ export type LessonPage = PageSource & {
    * 揭开了哪些、点开看过哪些字词(先后)、白纸条里的图形转到多少度(键:<白纸条>#<第几样>)、
    * 在课本的田字格里写的字(键:<PDF 第几页>.<这一页第几格>,src/chalk/kit/book.ts 的 bookCellsOf;笔画是格里的坐标 0–CELL_UNIT;以前的状态没有)
    */
-  kid: { ink: [number, number][][]; stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]> };
+  kid: { ink: [number, number][][]; rings?: KidRing[]; stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]> };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
 };
@@ -197,7 +204,9 @@ export type LessonAct =
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
-  | { t: 'stroke'; pts: [number, number][]; strip?: string }
+  | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
+  | { t: 'ringsSent'; job: string; ids: string[] }
+  | { t: 'ringSecond'; job: string }
   /** 孩子擦掉自己画的(这一页上的,和开着的白纸条上的) */
   | { t: 'wipe' }
   /** 揭开了一处盖住的(遮、盖) */
@@ -215,7 +224,7 @@ export type LessonEvent =
   /** 老师念完了一句(这一句的动作已经落了):said 加一 */
   | { t: 'said' }
   /** 老师开始说新的一轮:上一轮指着字的记号(圈、划、加点)都收 */
-  | { t: 'round' };
+  | { t: 'round'; job?: string };
 
 const num = z.number().finite();
 export const BoxSchema = z.tuple([num, num, num, num]);
@@ -244,13 +253,22 @@ const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('whi
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });
 export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
 const RangeSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
+const StrokeSchema = z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS);
+export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+export const RingOutlineSchema = z.union([
+  z.object({ boxes: z.array(BoxSchema).min(1) }),
+  z.object({ poly: StrokeSchema }),
+]);
 const Layers = {
   teacher: z.object({
     marks: z.array(z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), text: z.string().min(1), box: BoxSchema, at: z.number().int().nonnegative().optional() })).max(LESSON_MARKS_MAX),
     strips: z.array(z.object({ key: z.string().min(1), box: BoxSchema, items: z.array(StripItemSchema).max(STRIP_ITEMS_MAX) })),
   }),
   kid: z.object({
-    ink: z.array(z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS)).max(LESSON_INK_MAX),
+    ink: z.array(StrokeSchema).max(LESSON_INK_MAX),
+    rings: z.array(z.object({ id: RingIdSchema, pts: StrokeSchema, outline: RingOutlineSchema,
+      sent: z.number().int().nonnegative().optional(), job: z.string().optional(), old: z.literal(true).optional(),
+    })).max(6).optional(),
     stripInk: z.record(z.string(), z.array(z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS)).max(LESSON_INK_MAX)).default({}),
     revealed: z.array(z.string()),
     picked: z.array(z.string()).max(LESSON_PICK_MAX),

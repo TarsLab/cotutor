@@ -124,6 +124,8 @@ export interface SendStarted {
   thread: string;
   /** 这节课的 activity 头上写了 reply: mouth:孩子作答以后嘴先答(实时那条线照它走,src/runtime/live/call.ts) */
   reply?: 'mouth';
+  /** 这一轮实际收下的圈,让孩子端只标这些,后落的笔留到下一轮。 */
+  rings?: { base: string; ids: string[] };
   plan: RunPlan;
   /** 老师说完(进程退出、索引写好)后 resolve */
   done: Promise<ConversationIndex>;
@@ -403,6 +405,10 @@ export class Runner {
       await updateLesson(ws, tutor, date, thread, (l) => { if (l.at !== base) return l; after = lessonStep(l, ev); return after; });
       return after;
     };
+    if (b.k === 'ringSecond') {
+      if (typeof b.job === 'string') await step({ t: 'ringSecond', job: b.job });
+      return null;
+    }
     if (b.k === 'open') {
       if (typeof b.title !== 'string' || !b.title || b.title.length > 80) return null;
       const cur = lessonPage(await readLesson(ws, tutor, date, thread));
@@ -634,6 +640,10 @@ export class Runner {
    * told = 这一轮给了哪几页的字(收尾记进板的日志,以后不重给)
    */
   private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string, x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: { compact: boolean; fresh: readonly string[]; /** 孩子这一条带来的、页上状态里没有的(小课堂看的情况、画的几处) */ did?: readonly string[]; /** 这节课认不认照片上的字(activity 有「认字收到什么」);false 时不说「还在认」 */ reads?: boolean }): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; shot?: string }> {
+    x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
+      const rings = lessonPage(l)?.kid.rings;
+      return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
+    });
     const events = await readBoard(ws, tutor, date, thread);
     const page = lessonPage(x.lesson);
     const told = new Set(opts.compact ? [] : events.flatMap((e) => (e.k === 'turn' && e.told ? (Array.isArray(e.told) ? e.told : [e.told]) : [])));
@@ -961,7 +971,9 @@ export class Runner {
     active.done = this.spawn(ws, tutor, date, job, thread, req, plan, runPolicy, active).finally(() => {
       if (this.active.get(tutor) === active) this.active.delete(tutor);
     });
-    return { tutor, date, job, thread, ...(actDef?.reply === 'mouth' ? { reply: 'mouth' as const } : {}), plan, done: active.done };
+    const page = les && lessonPage(les.lesson);
+    const sent = page?.kid.rings?.filter((r) => r.job === job);
+    return { tutor, date, job, thread, ...(page && sent?.length ? { rings: { base: page.id, ids: sent.map((r) => r.id) } } : {}), ...(actDef?.reply === 'mouth' ? { reply: 'mouth' as const } : {}), plan, done: active.done };
   }
 
   /**
@@ -1121,7 +1133,7 @@ export class Runner {
       // 这一节落好的动作照先后落进这节课的状态(先收上一轮的圈、划、加点,一句一句落、记念完几句,同孩子端);落的是现在的样子(这一轮写着的时候孩子可能又画了、揭了)
       if (active.lesson) {
         const acts = sectionActs(fit.section);
-        await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) ? l : lessonDone(lessonSection(l, fit.section), job)));
+        await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) ? l : lessonDone(lessonSection(l, fit.section, job), job)));
         // 老师翻到了课本的一课:记下这本书翻到哪了(下次目录停在这一课)
         const went = [...acts].reverse().find((a): a is Extract<LessonAct, { k: '翻' }> => a.k === '翻');
         if (went?.page.kind === 'book' && went.page.title !== BOOK_TOC) await rememberBook(ws, went.page.src, went.page.title, (this.opts.now ?? (() => new Date()))());

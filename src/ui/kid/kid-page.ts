@@ -1437,12 +1437,12 @@ ${HOME_TILES_JS}
       if (!sec || LS.seen.has(sec.job) || sec.job === LS.job) continue;
       if (!(sec.acts && sec.acts.some((a) => a && a.do)) && !sec.lines.some((x) => x.acts && x.acts.some((a) => a && a.do))) {
         if (LS.job) lsFinish();
-        LS.l = lessonStep(LS.l, { t: 'round' });
+        LS.l = lessonStep(LS.l, { t: 'round', job: sec.job });
         if (!sec.partial) LS.seen.add(sec.job);
         continue;
       }
       if (LS.job) lsFinish();
-      LS.l = lessonStep(LS.l, { t: 'round' });
+      LS.l = lessonStep(LS.l, { t: 'round', job: sec.job });
       LS.job = sec.job; LS.lead = 0; LS.lines = 0;
     }
     if (LS.job) lsApply(0);
@@ -3029,6 +3029,9 @@ __REEL_DOCK_JS__
     // 请他说的那句([[请 说 …]]):放完了轮到他(按钮呼吸)
     LV.endLine = echo ? { job, line, echo } : null;
     if (!LV.heard.has(job) || line > LV.heard.get(job)) LV.heard.set(job, line);
+    if (line === 1 && LS.l && lessonPage(LS.l)?.kid.rings?.some((r) => r.job === job && ringFresh(r))) {
+      lsKid({ t: 'ringSecond', job }, { k: 'ringSecond', job });
+    }
     lsRead(job, line);
     // 字幕换成这句(这句的动作由 lsTick 落到页上)
     liveSay(text);
@@ -3039,7 +3042,12 @@ __REEL_DOCK_JS__
     if (m.thread) S.thread = m.thread;
     S.newThread = false; S.via = null;
     // 课本做底:老师开了新的一轮,上一节没落完的都落上;从这一轮起数新落的笔
-    if (LS.on) { lsFinish(); LS.inkAt = lsInk(); renderGo(); }
+    if (LS.on) {
+      lsFinish();
+      const ids = m.rings?.base === LS.l.at ? m.rings.ids : [];
+      LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
+      LS.inkAt = lsInk(); lsShow();
+    }
     { const b = $('#board .blank'); if (b) b.remove(); }
     S.pending = true; if (!S.waitSince) S.waitSince = Date.now();
     renderHeader(); renderSubtitle();

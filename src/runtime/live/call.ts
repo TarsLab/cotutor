@@ -256,7 +256,7 @@ export class LiveCall {
         this.replyMiss = 0;
         // 字幕重放:这一轮的声音从这里接
         this.takes.open(st.job, st.date);
-        this.send({ t: 'turn', job: st.job, thread: st.thread });
+        this.send({ t: 'turn', job: st.job, thread: st.thread, ...(st.rings ? { rings: st.rings } : {}) });
       },
       lines: (job, lines) => { if (this.d.job === job) this.d.lines(lines); },
       failed: (job, why) => this.brainFailed(job, why),

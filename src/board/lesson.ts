@@ -14,7 +14,7 @@
  *  - 写、摆:落进「看」着的那道题的白纸条(没有就开一条,紧贴题的下沿);白纸页上整页就是一条(从页顶摆起);课本、照片上没在看哪一道题就不做
  *  - 擦:白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
- *  - 孩子的事都落在现在这一页上:一笔、擦掉自己的、揭开、点字、窗停在哪、白纸条里的图形转到哪、田字格里写的字(cell;「擦掉」不擦它,是作业)
+ *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
  * 内联进孩子端页面(剥类型),所以这里只 import type;上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
 import type { Box, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
@@ -42,6 +42,11 @@ const LS_CELLS_MAX = 120;
 const LS_CELL_STROKES = 40;
 /** 上限与几个名字(测试拿去和 schema、chalk 比) */
 export const LESSON_CAPS = { PAGES_MAX: LS_PAGES_MAX, INK_MAX: LS_INK_MAX, INK_POINTS: LS_INK_POINTS, PICK_MAX: LS_PICK_MAX, MARKS_MAX: LS_MARKS_MAX, STRIP_ITEMS_MAX: LS_STRIP_MAX, JOBS_MAX: LS_JOBS_MAX, PHOTO_PAGE: LS_PHOTO_PAGE, WHITE_PAGE: LS_WHITE_PAGE, HOMEWORK_TITLE: LS_HOMEWORK, W: LS_W, GAP: LS_GAP, LINE_MARKS: LS_LINE_MARKS, MARKS_NEW_MAX: LS_NEW_MAX, MARK_FRESH_LINES: LS_FRESH_LINES, CELLS_MAX: LS_CELLS_MAX, CELL_STROKES: LS_CELL_STROKES };
+
+/** 圈是否还要画进窗图。只有交出去的那一轮实际播放第二句才变旧。 */
+export const ringFresh = (r: { old?: true }): boolean => !r.old;
+const LS_RINGS_MAX = 3;
+const dropRings = (p: LessonPage): LessonPage => p.kid.rings?.length ? { ...p, kid: { ...p.kid, rings: [] } } : p;
 
 /** 一页上老师的圈、划、加点都收掉(遮、盖留着) */
 const dropLineMarks = (p: LessonPage): LessonPage => (p.teacher.marks.some((m) => LS_LINE_MARKS.includes(m.k)) ? { ...p, teacher: { ...p.teacher, marks: p.teacher.marks.filter((m) => !LS_LINE_MARKS.includes(m.k)) } } : p);
@@ -138,7 +143,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       const pages = had ? l.pages : [...l.pages, fresh].slice(-LS_PAGES_MAX);
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
-      const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropLineMarks(p) : p)) : pages;
+      const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
       return { ...l, pages: left, at: a.page.id, look: null, view: null, strip: white };
     }
     case '看': {
@@ -204,15 +209,31 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       // 落在白纸条上的(那一条开着才算):跟着白纸条,收起来就看不见
       const strip = ev.strip && ev.strip === l.strip && lessonStrip(l) ? ev.strip : null;
       if (strip) return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, stripInk: { ...p.kid.stripInk, [strip]: [...(p.kid.stripInk[strip] ?? []), pts].slice(-LS_INK_MAX) } } }));
-      return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, ink: [...p.kid.ink, pts].slice(-LS_INK_MAX) } }));
+      return onLessonPage(l, (p) => {
+        const ink = [...p.kid.ink, pts].slice(-LS_INK_MAX);
+        if (!ev.ring || ev.strip) return { ...p, kid: { ...p.kid, ink } };
+        const rings = p.kid.rings ?? [];
+        const pending = [...rings.filter((r) => !r.job), { ...ev.ring, pts }].slice(-LS_RINGS_MAX);
+        return { ...p, kid: { ...p.kid, ink, rings: [...rings.filter((r) => r.job), ...pending] } };
+      });
     }
+    case 'ringsSent':
+      return onLessonPage(l, (p) => {
+        if (!p.kid.rings?.length) return p;
+        const rings = p.kid.rings.filter((r) => !r.job || r.job === ev.job).map((r) =>
+          !r.job && ev.ids.includes(r.id) ? { ...r, job: ev.job, sent: l.said ?? 0 } : r);
+        return { ...p, kid: { ...p.kid, rings } };
+      });
+    case 'ringSecond':
+      return onLessonPage(l, (p) => p.kid.rings?.some((r) => r.job === ev.job && ringFresh(r))
+        ? { ...p, kid: { ...p.kid, rings: p.kid.rings.map((r) => r.job === ev.job ? { ...r, old: true } : r) } } : p);
     case 'wipe':
       return onLessonPage(l, (p) => {
         const open = l.strip && p.kid.stripInk[l.strip]?.length ? l.strip : null;
         if (!p.kid.ink.length && !open) return p;
         const stripInk = { ...p.kid.stripInk };
         if (open) delete stripInk[open];
-        return { ...p, kid: { ...p.kid, ink: [], stripInk } };
+        return { ...p, kid: { ...dropRings(p).kid, ink: [], stripInk } };
       });
     case 'reveal':
       return onLessonPage(l, (p) => (p.kid.revealed.includes(ev.text) ? p : { ...p, kid: { ...p.kid, revealed: [...p.kid.revealed, ev.text] } }));
@@ -239,12 +260,17 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
     case 'said':
       return { ...l, said: (l.said ?? 0) + 1 };
     case 'round': {
-      const pages = l.pages.map(dropLineMarks);
+      const pages = l.pages.map((page) => {
+        const p = dropLineMarks(page);
+        if (!p.kid.rings?.some((r) => r.job && r.job !== ev.job)) return p;
+        return { ...p, kid: { ...p.kid, rings: p.kid.rings.filter((r) => !r.job || r.job === ev.job) } };
+      });
       return pages.some((p, i) => p !== l.pages[i]) ? { ...l, pages } : l;
     }
     case 'turn':
       return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, turns: { ...p.kid.turns, [ev.item]: ((Math.round(ev.deg) % 360) + 360) % 360 } } }));
     case 'photo': {
+      if (l.at !== LS_PHOTO_PAGE) l = onLessonPage(l, dropRings);
       const had = l.pages.find((p) => p.id === LS_PHOTO_PAGE);
       const old = had && had.kind === 'photo' ? had.photos : [];
       const add = ev.photos.filter((x) => x.w > 0 && x.h > 0 && !old.some((o) => o.src === x.src)).map((x) => (ev.day ? { ...x, day: ev.day } : x));
@@ -276,8 +302,8 @@ const hasActs = (sec: { acts?: readonly { do?: LessonAct }[]; lines: readonly { 
  * 老师的一节整个落进这节课(服务端定稿时;孩子端一句一句落,照的是同一个先后):
  * 先收上一轮的圈、划、加点(round),再落第一句前面的动作,再一句一句:落这一句的动作、said 加一。没带动作的一节只收上一轮的
  */
-export function lessonSection(l: Lesson, sec: { acts?: readonly { do?: LessonAct }[]; lines: readonly { acts?: readonly { do?: LessonAct }[] }[] }): Lesson {
-  let s = lessonStep(l, { t: 'round' });
+export function lessonSection(l: Lesson, sec: { acts?: readonly { do?: LessonAct }[]; lines: readonly { acts?: readonly { do?: LessonAct }[] }[] }, job?: string): Lesson {
+  let s = lessonStep(l, { t: 'round', job });
   if (!hasActs(sec)) return s;
   s = lessonActs(s, sec.acts ?? []);
   for (const line of sec.lines) s = lessonStep(lessonActs(s, line.acts ?? []), { t: 'said' });

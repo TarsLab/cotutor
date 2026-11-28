@@ -43,11 +43,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, bookRingAt, bookRows, bookSayZones, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, photoSheetBox, weekOf } from '../../board/lesson.ts';
 import { stripLayout, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookPage, type Lesson, type LessonPage, type RingOutline, type ZonePage } from '../../schema/index.ts';
-import type { StageRing } from './protocol.ts';
+import type { StagePreview, StageRing } from './protocol.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -115,8 +115,8 @@ export interface BookStageProps {
   onView?(box: [number, number, number, number]): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
   onShot?(box: [number, number, number, number], image: string): void;
-  /** 首页册的内页预览。第一次画出窗里的页和页面请求 peek 时都回同一种图。 */
-  onPreview?(page: string, image: string): void;
+  /** 首页半开的内页。课本交窗中央的物理页码，其他页交画好的窗图。 */
+  onPreview?(preview: StagePreview): void;
   onError(message: string): void;
 }
 
@@ -213,6 +213,7 @@ interface Geo {
   /** 先画的那张已经画好的页(交窗里的图要等窗里的页都画好) */
   drawn: Set<number>;
   previewed?: boolean;
+  pdfPage?: number;
   lines: BookPage[];
   /** 课本这一课挑好的分块(孩子端那份;/api/kid/textbook/lines 一起给的):能写的格、点读的段照它 */
   zones?: ZonePage[];
@@ -470,6 +471,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (paper.current) { paper.current.style.transform = `translate(${vw / 2 - c.cx * c.s}px, ${vh / 2 - c.cy * c.s}px) scale(${c.s})`; paper.current.style.setProperty('--inv', String(1 / c.s)); }
     drawNear();
     dayNow();
+    if (geo.current?.pdf) peek(true);
     // 点中的那个字跟着窗:卡贴着它走,出了窗就收
     if (picked.current) { const at = screenOf(picked.current); if (at) pickAtRef.current?.(at); else unpickHere(true); }
     placePad();
@@ -1759,12 +1761,25 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
   }, []);
 
-  function peek(): void {
+  function peek(onlyChanged = false): void {
     const g = geo.current, p = lessonPage(latest.current);
-    if (readonly || !onPreview || !g || !p || g.key !== sourceKey(p, whiteH) || !visibleDrawn(g, viewBox())) return;
+    if (readonly || !onPreview || !g || !p || g.key !== sourceKey(p, whiteH)) return;
+    if (p.kind === 'book') {
+      const n = bookPageAt(g.sheets, cam.current.cy);
+      if (n && (!onlyChanged || g.pdfPage !== n)) {
+        g.pdfPage = n;
+        g.previewed = true;
+        onPreview({ page: p.id, pdfPage: n });
+      }
+      return;
+    }
+    if (!visibleDrawn(g, viewBox())) return;
     const image = snapshot('image/jpeg', { side: PREVIEW_SIDE });
-    if (image) { g.previewed = true; onPreview(p.id, image); }
+    if (image) { g.previewed = true; onPreview({ page: p.id, image }); }
   }
+
+  // 两个课名可能共用完全相同的几张 PDF 页，换课名时画布可以复用，页码要记给新的一课。
+  useEffect(() => { if (page?.kind === 'book') peek(); }, [lesson.at]);
 
   /** 只在落笔时允许指着问的纸面上调用;传给页面的笔、录像的描线和局部图都从同一笔得到。 */
   function recognize(pts: [number, number][]): StageRing | undefined {

@@ -161,7 +161,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
       const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
-      return { ...l, pages: left, at: a.page.id, look: null, view: null, strip: white };
+      return { ...l, pages: left, at: a.page.id, look: null, view: null, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white };
     }
     case '看': {
       const p = lessonPage(l);

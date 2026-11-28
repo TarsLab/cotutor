@@ -1,7 +1,7 @@
 /**
- * 浏览器里的 pdf.js:怎么装、怎么开一本课本(舞台 book.tsx 铺课本用),和首页课本那张卡的封面(bookCover)。
+ * 浏览器里的 pdf.js:怎么装、怎么开一本课本(舞台 book.tsx 铺课本用),和首页课本的封面、内页。
  * 也是舞台包的第二个入口 dist/stage/cover.js(scripts/build-stage.mjs):孩子端首页(家长端首页里的预览也是这个页面)
- * 见这一册还没有封面就 import 它画第 1 页交上来,不开整个舞台(不带 React、excalidraw)。
+ * 用它画封面和停下来的 PDF 原页,不开整个舞台(不带 React、excalidraw)。
  * 服务端画不了:只读文字层,课本第 1 页是几张图、几百条路径和字拼起来的(2026-11-24 看过人教版语文、数学二上),抠不出一张现成的图。
  * pdf.js 不打进来:build:stage 原样拷到 dist/stage/pdf/,用到才 import。
  */
@@ -39,18 +39,15 @@ export async function openPdf(url: string): Promise<Pdfjs.PDFDocumentProxy> {
 /** 封面的长边(首页的卡一两百像素宽,按 2 倍屏;服务端收的上限在 src/memory/textbook-cover.ts) */
 const COVER_SIDE = 480;
 
-/**
- * 首页课本那张卡的封面:这一册 PDF 的第 1 页,长边 side 的 jpeg(白底);画不出 = null。画完就关掉这本(首页不留着它)。
- * 第 1 页横着的(宽过高的 1.2 倍)是封底连封面摊开的一张,只画右半边的封面:广东版科学二上(印厂的骑马钉 PDF)第 1 页正好两页宽,书脊不占宽(2026-11-24 量过)
- */
-export async function bookCover(book: string, side = COVER_SIDE): Promise<string | null> {
+// 横版的第 1 页可能是封底连着封面（广东版科学二上），只有画封面时才取右半边。
+async function renderPage(book: string, n: number, side: number, cover: boolean): Promise<string | null> {
   let task: Pdfjs.PDFDocumentLoadingTask | null = null;
   try {
     task = await pdfTask(bookPdfUrl(book));
     const doc = await task.promise;
-    const page = await doc.getPage(1);
+    const page = await doc.getPage(n);
     const vp0 = page.getViewport({ scale: 1 });
-    const spread = vp0.width > vp0.height * 1.2;
+    const spread = cover && vp0.width > vp0.height * 1.2;
     const w0 = spread ? vp0.width / 2 : vp0.width;
     const scale = side / Math.max(w0, vp0.height);
     const vp = page.getViewport({ scale, ...(spread ? { offsetX: -vp0.width / 2 * scale } : {}) });
@@ -58,10 +55,28 @@ export async function bookCover(book: string, side = COVER_SIDE): Promise<string
     cv.width = Math.max(1, Math.round(w0 * scale));
     cv.height = Math.max(1, Math.round(vp.height));
     await page.render({ canvas: cv, viewport: vp, background: '#ffffff', annotationMode: 0 }).promise;
-    return cv.toDataURL('image/jpeg', 0.82);
+    return cover ? cv.toDataURL('image/jpeg', 0.82) : cv.toDataURL('image/png');
   } catch {
     return null;
   } finally {
     void task?.destroy().catch(() => {});
   }
+}
+
+/** 第 1 页的封面，交给服务端缓存。 */
+export function bookCover(book: string, side = COVER_SIDE): Promise<string | null> {
+  return renderPage(book, 1, side, true);
+}
+
+/** 首页最大的书卡高 325 CSS 像素。整页按长边 1024 像素画，保留三倍屏上的小字。 */
+const pages = new Map<string, Promise<string | null>>();
+export function bookPage(book: string, n: number, revision: string): Promise<string | null> {
+  const key = JSON.stringify([book, n, revision]);
+  const had = pages.get(key);
+  if (had) return had;
+  const image = renderPage(book, n, 1024, false);
+  if (pages.size >= 8) pages.delete(pages.keys().next().value!);
+  pages.set(key, image);
+  void image.then((src) => { if (!src && pages.get(key) === image) pages.delete(key); });
+  return image;
 }

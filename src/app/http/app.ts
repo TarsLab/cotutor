@@ -802,10 +802,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (tail > date || Number.isNaN(Date.parse(tail))) return { status: 400, json: { error: 'bad_request' } };
         return { status: 200, json: await kidDay(ctx, tutor, tail) };
       }
-      // 话题的预览图(首页续着的册):PUT {thread, image} 孩子端板停下来时交一张(只收今天的话题);GET ?thread=&date= 取
+      // 话题的预览图(首页续着的册):PUT {thread, page, pdfPage} 记课本页码，其他页交 {thread, image}(只收今天的话题);GET ?thread=&date= 取
       if (tail === 'preview' && method === 'PUT') {
         if (!isObj(body) || typeof body.thread !== 'string') return { status: 400, json: { error: 'bad_request' } };
-        return (await writePreview(ws, tutor, date, body.thread, body.image)) ? { status: 200, json: { ok: true } } : { status: 400, json: { error: 'bad_request' } };
+        return (await writePreview(ws, tutor, date, body.thread, body)) ? { status: 200, json: { ok: true } } : { status: 400, json: { error: 'bad_request' } };
       }
       if (tail === 'preview' && method === 'GET') {
         const d = url.searchParams.get('date') ?? date;

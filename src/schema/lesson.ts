@@ -178,6 +178,8 @@ export interface Lesson {
   look: { label: string; box: Box; n: number; at?: [number, number]; rows?: Box[] } | null;
   /** 孩子的窗最后停在哪(场景坐标) */
   view: Box | null;
+  /** 课本窗中央的 PDF 物理页码，供首页直接画原页。翻到另一课时清空。 */
+  pdfPage?: number;
   /** 开着的白纸条(Strip.key);没开 = null */
   strip: string | null;
   /** 落进来过的那几轮(老师那一节的 job,最近的 LESSON_JOBS_MAX 个):孩子端回到这节课时照它知道哪几节已经在里面,不再落一遍 */
@@ -285,6 +287,7 @@ export const LessonSchema = z.object({
   at: z.string().nullable(),
   look: z.object({ label: z.string(), box: BoxSchema, n: z.number().int().nonnegative(), at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional() }).nullable(),
   view: BoxSchema.nullable(),
+  pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),

@@ -1,22 +1,34 @@
 /**
- * 话题的预览图:孩子端板停下来时舞台导一张小图交上来,存成 <date>.<话题>.preview.jpg,只留最新一张;
+ * 话题的预览图:课本把窗中央的 PDF 页码记在一节课里；其他页由舞台导一张小图交上来,存成 <date>.<话题>.preview.jpg,只留最新一张;
  * 首页续着的册用它。还没有预览图就拿孩子发的最后一张照片。
  */
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { conversationFiles, threads, type Workspace } from '../../schema/index.ts';
 import { jpegFromDataUrl } from '../../shared/jpeg.ts';
+import { lessonPage } from '../../board/lesson.ts';
+import { updateLesson } from './lesson-store.ts';
 import { readIndex } from './store.ts';
 
 /** 预览图的 base64 最多多长(舞台导的长边 480,几十 KB;放宽到一张清楚的大图) */
 export const PREVIEW_B64_MAX = 400_000;
 
-/** 存一张预览图:话题得是这一天这位老师的(孩子端只能写今天的);不是 jpeg、太大、没这个话题 → false */
-export async function writePreview(ws: Workspace, tutor: string, date: string, thread: string, image: unknown): Promise<boolean> {
-  const buf = jpegFromDataUrl(image, PREVIEW_B64_MAX);
-  if (!buf || !thread) return false;
+/** 只给当天已有的话题存预览。课本页码必须属于现在铺的这一课，其他页只收 JPEG。 */
+export async function writePreview(ws: Workspace, tutor: string, date: string, thread: string, preview: { page?: unknown; pdfPage?: unknown; image?: unknown }): Promise<boolean> {
+  if (!thread) return false;
   const index = await readIndex(ws, tutor, date).catch(() => null);
   if (!index || !threads(index.messages).includes(thread)) return false;
+  if ('pdfPage' in preview) {
+    const { pdfPage: n, page } = preview;
+    if (typeof n !== 'number' || !Number.isInteger(n) || typeof page !== 'string') return false;
+    const saved = await updateLesson(ws, tutor, date, thread, (l) => {
+      const p = lessonPage(l);
+      return p?.kind === 'book' && p.id === page && p.pages.includes(n) && l.pdfPage !== n ? { ...l, pdfPage: n } : l;
+    });
+    return saved.at === page && saved.pdfPage === n;
+  }
+  const buf = jpegFromDataUrl(preview.image, PREVIEW_B64_MAX);
+  if (!buf) return false;
   const file = conversationFiles(ws.dirs.conversations, tutor, date).preview(thread);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(`${file}.tmp`, buf);

@@ -105,7 +105,7 @@ const ix = bookIndexOf();
   const index = (): { messages: { job: string; base?: string; section?: BoardSection; warnings?: string[] }[] } => JSON.parse(readFileSync(join(root, 'conversations', T, `${date}.json`), 'utf8'));
   const ws = loadWorkspace(root);
 
-  const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { kind: string; props: { tutor?: string; tiles?: { id: string; base?: string }[] } }[] };
+  const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { kind: string; props: { tutor?: string; tiles?: { id: string; base?: string; live?: { image: string | null; pdf?: { book: string; page: number } } }[] } }[] };
   check('还没放课本:语文、数学的牌上都不出「课本」,点了 400', h.cards.every((c) => !c.props.tiles?.some((x) => x.id === 'textbook')) && (await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'textbook' } })).status === 400, JSON.stringify(h.cards.map((c) => c.props.tiles)));
   const parentTile = ((await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; tiles: { id: string; noBook?: string }[] }[] }).tutors.find((t) => t.name === T)?.tiles.find((x) => x.id === 'textbook');
   check('家长端那块说去哪下载、放哪', Boolean(parentTile?.noBook?.includes('教材/') && parentTile.noBook.includes('语文')), JSON.stringify(parentTile));
@@ -152,6 +152,18 @@ const ix = bookIndexOf();
   const pick = await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '泡', base });
   const view = await ctx.runner.boardEvent(T, date, { k: 'view', thread, base, box: [0, 1385, 1000, 1985] });
   check('点字:嘴念这个字;挪窗:不念、不起「替他叫老师」', pick?.say === '泡' && view?.say === null && view?.still === false, JSON.stringify([pick, view]));
+  // 旧话题只有窗和低清截图，也能直接找到 PDF 页；新舞台回报实际停下来的物理页。
+  const previewPath = `/api/kid/conversations/${T}/preview`;
+  const textbookLive = async () => {
+    const home = (await route('GET', '/api/kid/home', ctx)).json as typeof h;
+    return home.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'textbook')?.live;
+  };
+  await route('PUT', previewPath, ctx, { thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
+  const legacy = await textbookLive();
+  check('旧截图上的课本按窗的位置取 PDF 第 3 页', legacy?.pdf?.book === '语文一年级下册.pdf' && legacy.pdf.page === 3 && !legacy.image, JSON.stringify(legacy));
+  const savePage = (page: string, pdfPage: number) => route('PUT', previewPath, ctx, { thread, page, pdfPage });
+  check('舞台停回 PDF 第 2 页，首页跟着换页', (await savePage(base, 2)).status === 200 && (await textbookLive())?.pdf?.page === 2);
+  check('别课迟到的页码和本课以外的页码不覆盖当前页', (await savePage('目录', 3)).status === 400 && (await savePage(base, 1)).status === 400 && (await textbookLive())?.pdf?.page === 2);
   const bad = await Promise.all([
     ctx.runner.boardEvent(T, date, { k: 'view', thread, base, box: [0, 1] }),
     ctx.runner.boardEvent(T, date, { k: 'view', thread, base: '没有.pdf#小鱼吹泡泡', box: [0, 0, 1, 1] }),

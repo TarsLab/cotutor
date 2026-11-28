@@ -257,6 +257,7 @@ export function homeOwners(cards: readonly BoardCard[], tutors: readonly string[
 export interface KidHomeLive {
   thread: string;
   image: string | null;
+  pdf?: { book: string; page: number };
   lesson?: string;
 }
 

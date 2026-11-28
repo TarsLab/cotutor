@@ -172,9 +172,6 @@ try {
   for (let i = 0; i < 40 && (await day()).messages.some((m) => m.result === 'running'); i++) await sleep(250);
   if (process.env.PROBE_DEBUG) console.log('  说之前:', JSON.stringify(await evaluate(`({ voice: document.querySelector('#lv-hold')?.dataset.voice, holdRect: document.querySelector('#lv-hold')?.getBoundingClientRect().toJSON(), top: (() => { const r = document.querySelector('#lv-hold').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? el.id || el.className : null; })() })`)), 'conns', fake.conns.length, Boolean(fake.conns[fake.conns.length - 1]?.session));
   const homeBook = `(await (await fetch('/api/kid/home')).json()).cards.find(c => c.props.tutor === "${T}").props.tiles.find(t => t.id === 'textbook')`;
-  const previewUrl = `${base}/api/kid/conversations/${T}/preview?thread=${thread}`;
-  const original = await fetch(previewUrl);
-  const tocPreview = original.ok ? Buffer.from(await original.arrayBuffer()) : null;
   const said = await say('我要预习坐井观天');
   ok('孩子按住说「我要预习坐井观天」:收下了', said);
   const landed = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-ring').length === 1; })()`, 25000);
@@ -187,14 +184,12 @@ try {
   const p6 = bookFind(at.pages, sheets, '青蛙笑了');
   ok('老师的动作落下:翻到这一课(两页),「井沿」圈上了,窗里是第 6 段', Boolean(landed) && (await bookState()).pages === 2 && p6 && v[1] <= p6[1] && v[3] >= p6[3], JSON.stringify({ st: await bookState(), v: v.map(Math.round), p6 }));
   console.log('  ', await shot('2-坐井观天.png'));
+  const visiblePage = sheets.findLast((sh) => sh.top <= (v[1] + v[3]) / 2)?.n ?? sheets[0].n;
   const stillPreview = await until(`(async () => {
     const live = (${homeBook}).live;
-    if (live?.thread !== ${JSON.stringify(thread)} || live.lesson !== '坐井观天' || !live.image) return false;
-    const img = new Image(); img.src = live.image; await img.decode();
-    return Math.max(img.naturalWidth, img.naturalHeight) === 480;
+    return live?.thread === ${JSON.stringify(thread)} && live.lesson === '坐井观天' && live.pdf?.book === ${JSON.stringify(name)} && live.pdf.page === ${visiblePage} && !live.image;
   })()`, 8000);
-  const lessonPreview = stillPreview ? Buffer.from(await (await fetch(previewUrl)).arrayBuffer()) : null;
-  ok('孩子没翻动课页，首页已取得《坐井观天》的新预览', Boolean(lessonPreview && (!tocPreview || !lessonPreview.equals(tocPreview))));
+  ok('孩子没翻动课页，首页已取得《坐井观天》窗中央的 PDF 页码', Boolean(stillPreview), String(visiblePage));
   // 截页中线附近的课文。深色笔画像素移动才算压下，轻微光影、头像状态字都不能让它通过。
   const clip = { x: Math.round(cam.left + cam.w * .32), y: Math.round(cam.top + cam.h * .25),
     width: Math.round(cam.w * .36), height: Math.round(cam.h * .5), scale: 1 };
@@ -384,7 +379,22 @@ try {
     const book = '.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]';
     await tap('#st-x');
     const backHome = await until(`!document.querySelector('#stage.on') && document.querySelector('.pc.front[data-tutor="chinese-tutor"] [data-tile="textbook"] .book-page img')?.naturalWidth`);
-    ok('回到首页，半开的语文封面里已经有课页', Boolean(backHome));
+    const fullPage = backHome && await evaluate(`(async () => {
+      const img = document.querySelector('.pc.front [data-tile="textbook"] .book-page img');
+      const pdf = (${homeBook}).live.pdf;
+      const { openPdf } = await import('/stage/cover.js');
+      const doc = await openPdf('/api/kid/textbook/pdf?b=' + encodeURIComponent(pdf.book));
+      try {
+        const page = await doc.getPage(pdf.page), original = page.getViewport({ scale: 1 });
+        const scale = Math.max(img.naturalWidth, img.naturalHeight) / Math.max(original.width, original.height);
+        const viewport = page.getViewport({ scale }), canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+        await page.render({ canvas, viewport, background: '#ffffff', annotationMode: 0 }).promise;
+        return canvas.width === img.naturalWidth && canvas.height === img.naturalHeight &&
+          Math.max(canvas.width, canvas.height) >= 975 && getComputedStyle(img).objectFit === 'contain' && canvas.toDataURL('image/png') === img.src;
+      } finally { await doc.loadingTask.destroy(); }
+    })()`);
+    ok('半开的语文封面里是最后那一张 PDF 整页，逐像素对得上三倍屏的原页', Boolean(fullPage));
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await tap('.tab[data-tutor="math-tutor"]');
     await until(`(() => {

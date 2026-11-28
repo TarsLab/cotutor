@@ -28,6 +28,9 @@ const toc = run(lessonInit(), A({ k: '翻', page: page('目录', { pages: [3] })
 const lesson = run(toc, A({ k: '翻', page: page('6的乘法口诀') }));
 check('翻到一课:两页都留着,现在是新的', lesson.pages.length === 2 && lesson.at === '数学.pdf#6的乘法口诀' && lesson.look === null && lesson.view === null);
 
+const bookmarked = { ...lesson, pdfPage: 51 };
+check('重复铺同一课保留 PDF 页码，换课按新窗取页', run(bookmarked, A({ k: '翻', page: page('6的乘法口诀') })).pdfPage === 51 && run(bookmarked, A({ k: '翻', page: page('7的乘法口诀') })).pdfPage === undefined);
+
 // ——— 看 ———
 const look1 = run(lesson, A({ k: '看', label: '例4', box: B1 }));
 check('看:记下看的那一处,第一次 n=1', look1.look?.label === '例4' && look1.look.n === 1 && look1.strip === null);

@@ -805,11 +805,19 @@ ${BOARD_MARK_JS}
   };
   // 方砖和家长排的按钮共用一份册的封面、预览图和课名。
 ${HOME_TILES_JS}
+  // 同一册的按钮和方砖共用渲染结果；换页时异步画完的图只落在它自己的元素上。
+  const homePdfPage = (pdf, cover) => {
+    const img = h('img', { class: 'pdf-page', alt: '', decoding: 'async' });
+    import('/stage/cover.js?v=' + STAGE_V).then((mod) => mod.bookPage(pdf.book, pdf.page, cover?.image?.startsWith('/') ? cover.image : '')).then((src) => {
+      if (src) img.src = src;
+    }).catch(() => {});
+    return img;
+  };
   const entryFace = (t, b, art) => {
     const cover = b.cover && coverArt(t, b.cover);
     const live = b.live;
     if (!live) return cover || art;
-    const image = live.image ? h('img', { src: live.image, alt: '', loading: 'lazy', decoding: 'async' }) : null;
+    const image = live.pdf ? homePdfPage(live.pdf, b.cover) : live.image ? h('img', { src: live.image, alt: '', loading: 'lazy', decoding: 'async' }) : null;
     if (cover) return h('span', { class: 'open-book' }, h('span', { class: 'book-page' }, image), cover);
     return image ? h('span', { class: 'live-page' }, image) : art;
   };
@@ -1462,7 +1470,7 @@ ${HOME_TILES_JS}
     if (m.type === 'phase') { if (m.phase === 'done' && LS.playN) { LS.playN = 0; if (LV.model.status === 'lecture') liveDispatch({ type: 'lectureDone' }); } return; }
     // 课放不出来:还没看完的(刚从首页点进来)回首页;看过了的留着,老师会说
     if (m.type === 'error' && S.lecture && !S.lecture.watch && !S.readonly && !REEL) { closeTutor(); return; }
-    if (m.type === 'peek') { if (LS.l?.at === m.page) previewGot(m.image); return; }
+    if (m.type === 'peek') { if (LS.l?.at === m.page) previewGot(m); return; }
     if (m.type === 'stroke' && Array.isArray(m.pts)) {
       const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
       const ring = m.ring === true && !stroke.strip && typeof m.ringId === 'string' && m.outline ? { id: m.ringId, outline: m.outline } : null;
@@ -1834,7 +1842,7 @@ __WORD_DRAW_JS__
   const STAGE_SOURCE = 'cotutor-stage';
   let frame = null;
   const postStage = (m) => { try { frame?.contentWindow?.postMessage({ source: STAGE_SOURCE, ...m }, '*'); } catch {} };
-  // 窗里的页画好后舞台发来第一张预览，动手后停下来再取。交图按顺序写入它自己的话题。
+  // 课本的窗移入另一张 PDF 原页就记页码，其他页画好后交图。按顺序写进各自的话题。
   const PV = { timer: 0, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
   const PV_HAND_MS = 1500;
   const previewSoon = (ms) => {
@@ -1848,15 +1856,16 @@ __WORD_DRAW_JS__
     if (!S.thread) { if (PV.tries++ < 6) PV.timer = setTimeout(previewTake, 2000); return; }
     postStage({ type: 'control', action: 'peek' });
   };
-  const previewGot = (image) => {
-    if (!image || !S.tutor || S.readonly || REEL || PREVIEW) return;
+  const previewGot = ({ page, image, pdfPage }) => {
+    if ((!image && !pdfPage) || !S.tutor || S.readonly || REEL || PREVIEW) return;
     if (!S.thread) { previewSoon(); return; }
-    const tutor = S.tutor.name, thread = S.thread, key = tutor + '/' + thread;
-    if (PV.threadKey === key && image === PV.last) return;
-    PV.threadKey = key; PV.last = image;
-    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', { thread, image })).then(() => {
+    const tutor = S.tutor.name, thread = S.thread, key = tutor + '/' + thread + '/' + page;
+    const value = pdfPage || image;
+    if (PV.threadKey === key && value === PV.last) return;
+    PV.threadKey = key; PV.last = value;
+    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', pdfPage ? { thread, page, pdfPage } : { thread, image })).then(() => {
       if (!S.tutor) loadHome();
-    }, () => { if (PV.threadKey === key && PV.last === image) PV.last = ''; });
+    }, () => { if (PV.threadKey === key && PV.last === value) PV.last = ''; });
   };
   /** 舞台包说话(只有一节课的页):lsStageMsg 管 */
   window.addEventListener('message', (e) => {

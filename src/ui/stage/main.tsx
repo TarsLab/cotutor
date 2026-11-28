@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
 import type { Lesson } from '../../schema/index.ts';
-import { STAGE_SOURCE, type FromStage, type StageRing, type ToStage } from './protocol.ts';
+import { STAGE_SOURCE, type FromStage, type StagePreview, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
 
 type LessonMsg = Extract<ToStage, { type: 'lesson' }>;
@@ -62,7 +62,7 @@ function App(): JSX.Element {
   const onRead = useCallback((k: number, parts: number[], nos: number[]) => post({ type: 'read', k, parts, nos }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: [number, number, number, number]) => post({ type: 'view', box }), []);
-  const onPreview = useCallback((page: string, image: string) => post({ type: 'peek', page, image }), []);
+  const onPreview = useCallback((preview: StagePreview) => post({ type: 'peek', ...preview }), []);
   const onBookShot = useCallback((box: [number, number, number, number], image: string) => post({ type: 'shot', box, image }), []);
   const onLessonSubmit = useCallback(() => post({ type: 'submit' }), []);
   const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }), []);

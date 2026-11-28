@@ -63,6 +63,7 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .open-book { display:block; position:relative; overflow:visible; }
 .c-tutor .book-page, .c-tutor .live-page { display:block; position:relative; height:100%; overflow:hidden; border:1px solid #46371e29; border-radius:5px; background:#fffdf6; }
 .c-tutor .book-page img, .c-tutor .live-page img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+.c-tutor .book-page .pdf-page, .c-tutor .live-page .pdf-page { object-fit:contain; object-position:center; background:#fff; }
 .c-tutor .book-page::after { content:""; position:absolute; inset:0; background:linear-gradient(to right, #58401944, transparent 15%); }
 .c-tutor .open-book .cv { position:absolute; inset:-1px 0; transform-origin:left center; transform:perspective(1600px) rotateY(-77deg); box-shadow:4px 0 10px #46371e55; }
 .c-tutor .open-book .cv::after { content:""; position:absolute; inset:0; background:linear-gradient(to right, transparent 8%, #43311555); }

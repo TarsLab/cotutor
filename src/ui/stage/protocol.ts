@@ -29,7 +29,7 @@ export type ToStage =
     /** 点读(课本的一课,这位老师有点读的声音):给了舞台才认语文的标题、段首的钮和分块里写了念法的块;k = 在读哪一块(-1 没在读),s = 第几句,mode = 钮的样子(playing / loading / paused);
      *  invite = 进了这一课还没点过读,标题前的钮先摆着;zone = 在念分块里的哪一块(块的 id;舞台铺它) */
     read?: { k: number; s?: number; mode: string; invite?: boolean; zone?: string } }
-  /** peek = 板此刻的样子导一张小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它) */
+  /** peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它) */
   | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' }
   /** 家长看录像时的小课堂(lesson 的 lecture.follow):录像这一刻停在课里的哪儿、在不在放、倍速、到这一刻画过的几处;页面每 100 毫秒发一次 */
   | { source: typeof STAGE_SOURCE; type: 'follow'; ms: number; playing: boolean; rate: number; marks: unknown[] };
@@ -40,6 +40,9 @@ export interface StageRing {
   outline: RingOutline;
   crop?: string;
 }
+
+/** 首页半开的内页取 PDF 页码或舞台窗图。 */
+export type StagePreview = { page: string; pdfPage: number } | { page: string; image: string };
 
 /** 舞台 → 页面 */
 export type FromStage =
@@ -77,8 +80,8 @@ export type FromStage =
   /** 一节课:白纸条里的方向盘转到了多少度(item = <白纸条>#<第几样>) */
   | { source: typeof STAGE_SOURCE; type: 'turn'; item: string; deg: number }
   | { source: typeof STAGE_SOURCE; type: 'wipe' }
-  /** 窗里可见的页画好后主动发，control peek 也回这一份。page 是一节课里的页 id，image 是长边 480 的 JPEG */
-  | { source: typeof STAGE_SOURCE; type: 'peek'; page: string; image: string }
+  /** 课本进页、跨页报 PDF 页码；其他页画好后报长边 480 的 JPEG。control peek 也回这一份。 */
+  | ({ source: typeof STAGE_SOURCE; type: 'peek' } & StagePreview)
   | { source: typeof STAGE_SOURCE; type: 'close' }
   /** 小课堂:放到结尾一次 = finished(停在最后一帧);带看了多久、停过几次 */
   | { source: typeof STAGE_SOURCE; type: 'lecture'; event: 'finished'; watchedMs: number; finished: boolean; pauses: number }

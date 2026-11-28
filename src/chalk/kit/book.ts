@@ -46,6 +46,15 @@ export function bookSheets(pages: readonly { n: number; w?: number; h?: number }
   });
 }
 
+/** 窗中央落在哪张 PDF 原页；页缝归较近的一张，书页以外取两端。 */
+export function bookPageAt(sheets: readonly BookSheet[], y: number): number | undefined {
+  for (let i = 1; i < sheets.length; i++) {
+    const prev = sheets[i - 1];
+    if (y < (prev.top + prev.height + sheets[i].top) / 2) return prev.n;
+  }
+  return sheets.at(-1)?.n;
+}
+
 const cuts = new WeakMap<readonly BookPage[], number>();
 /** 页底的字和页边之间留的一点(PDF 的点) */
 const CUT_KEEP = 3;

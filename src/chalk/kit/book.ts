@@ -846,6 +846,17 @@ export function bookRingPage(p: BookPage, sh: BookSheet, zp: ZonePage): RingPage
   return { zones: zp.zones.map(zone), chars, regions: bookRegions([p], [sh], [zp]), charHeight: bodySize(lines) * sh.s };
 }
 
+/** 一课铺了好几张纸,取落笔那张纸的分块和文字层。 */
+export function bookRingAt(pts: Stroke, pages: readonly BookPage[], sheets: readonly BookSheet[], zones: readonly ZonePage[]) {
+  const first = pts[0];
+  const sheet = first && sheets.find((s) => first[1] >= s.top && first[1] <= s.top + s.height);
+  const page = sheet && pages.find((p) => p.n === sheet.n);
+  const zp = page && zones.find((z) => z.page === page.n);
+  if (!sheet || !page || !zp) return null;
+  const geometry = bookRingPage(page, sheet, zp);
+  return { result: bookRing(pts, geometry), charHeight: geometry.charHeight };
+}
+
 // 合拢、取样和覆盖的数照「圈着问」设计稿里能画的样张。长度都是场景坐标。
 const LOOP_MIN_POINTS = 5, LOOP_MIN_SIDE = 12, LOOP_GAP_SHARE = 0.15, LOOP_MAX_GAP = 40;
 const CROSS_EPSILON = 1e-9, RING_CHAR_HEIGHT = 0.8;

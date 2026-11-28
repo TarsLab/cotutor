@@ -959,7 +959,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const file = await workbookImageFile(ws.paths.workbooks, name, got.wb, Number(url.searchParams.get('p')));
         return file ? { status: 200, file, contentType: 'image/png' } : { status: 404, json: { error: 'not_found' } };
       }
-      if (p === '/api/kid/workbook/lines') { const layer = workbookLayer(got.wb); return { status: 200, json: { pages: layer.pages, zones: layer.zones.map(zonesKidPage) } }; }
+      if (p === '/api/kid/workbook/lines') { const layer = workbookLayer(got.wb); return { status: 200, json: { subject: got.wb.subject, pages: layer.pages, zones: layer.zones.map(zonesKidPage) } }; }
       if (p === '/api/kid/workbook/say') {
         const tutor = url.searchParams.get('tutor') ?? '', id = url.searchParams.get('z') ?? '';
         const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;

@@ -11,12 +11,12 @@
  */
 import { imageSize, jpegFromDataUrl } from '../shared/jpeg.ts';
 import { lectureDid, lecturePage, readLecture, storedMarks, type IncomingMark, type Lecture } from './lecture.ts';
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { buildContextPack } from './context/context-pack.ts';
 import { addMessage, applyRun, jobId, sameRuntime, sessionFor } from './journal/conversation.ts';
 import { localDate, localMinute } from '../shared/time.ts';
-import { conversationFiles, pickBookZones, spokeIn, threads } from '../schema/index.ts';
+import { conversationFiles, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
 import { actsGuide } from '../board/cards/docs.ts';
 import { activityBase, parseActivity, renderTutorSection } from './activity.ts';
@@ -155,6 +155,7 @@ const BOOK_MARK_CHARS = 12;
 const firstSheet = (sheets: readonly { top: number; height: number }[]): Box | null => (sheets[0] ? [0, sheets[0].top, 1000, sheets[0].top + sheets[0].height] : null);
 /** 窗里的图(舞台导的 jpeg,长边 1024)base64 最多多长:够一张清楚的图,挡住塞进来的大文件 */
 export const BOOK_SHOT_B64_MAX = 700_000;
+const RING_CROP_B64_MAX = 3_800_000; // 原屏像素的局部图;给 4 MiB 的 WS 消息留出笔和框的位置。
 /** 舞台交来的图(data:image/jpeg;base64,…)→ 字节;不是 jpeg、太大回 null */
 const jpegBytes = (v: unknown): Buffer | null => jpegFromDataUrl(v, BOOK_SHOT_B64_MAX);
 
@@ -400,9 +401,16 @@ export class Runner {
   private async boardStep(ws: Workspace, tutor: string, date: string, thread: string, base: string, b: Record<string, unknown>): Promise<BoardDone | null> {
     const at = (this.opts.now ?? (() => new Date()))().toISOString();
     /** 落进这节课的状态,回落完的样子;那一页不是现在的就不落(回 null) */
-    const step = async (ev: LessonEvent): Promise<Lesson | null> => {
+    const step = async (ev: LessonEvent, crop?: { id: string; jpeg: Buffer }): Promise<Lesson | null> => {
       let after = null as Lesson | null;
-      await updateLesson(ws, tutor, date, thread, (l) => { if (l.at !== base) return l; after = lessonStep(l, ev); return after; });
+      await updateLesson(ws, tutor, date, thread, (l) => {
+        if (l.at !== base) return l;
+        const p = lessonPage(l);
+        if (ev.t === 'stroke' && ev.ring && (!p || (p.kind !== 'workbook' && !(p.kind === 'book' && p.layout !== 'prose' && p.title !== BOOK_TOC)) || p.open.some((o) => PEN_ASKS.includes(o)))) {
+          after = lessonStep(l, { ...ev, ring: undefined });
+        } else after = lessonStep(l, ev);
+        return after;
+      }, crop);
       return after;
     };
     if (b.k === 'ringSecond') {
@@ -460,7 +468,11 @@ export class Runner {
       const pts = b.k === 'stroke' && Array.isArray(b.pts) ? b.pts.slice(0, LESSON_INK_POINTS) : [];
       const ok = pts.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100_000));
       if (b.k === 'stroke' && (!pts.length || !ok)) return null;
-      const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' && b.strip.length <= 60 ? { strip: b.strip } : {}) } : { t: 'wipe' });
+      const id = b.k === 'stroke' && b.ring === true && b.strip === undefined ? RingIdSchema.safeParse(b.ringId).data : undefined;
+      const outline = id ? RingOutlineSchema.safeParse(b.outline).data : undefined;
+      const ring = id && outline ? { id, outline } : undefined;
+      const jpeg = ring && jpegFromDataUrl(b.crop, RING_CROP_B64_MAX);
+      const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' && b.strip.length <= 60 ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
       if (!after) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       // 老师请着用笔(写、圈…)时落的:收笔替他交;没请他自己画的不交,随下一轮走
@@ -639,7 +651,7 @@ export class Runner {
    * 上一轮以后舞台交过窗里的图(shot)就挪成这一轮的(<date>.<job>.shot.jpg),shot 是它的绝对路径,随这一轮附给老师。
    * told = 这一轮给了哪几页的字(收尾记进板的日志,以后不重给)
    */
-  private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string, x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: { compact: boolean; fresh: readonly string[]; /** 孩子这一条带来的、页上状态里没有的(小课堂看的情况、画的几处) */ did?: readonly string[]; /** 这节课认不认照片上的字(activity 有「认字收到什么」);false 时不说「还在认」 */ reads?: boolean }): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; shot?: string }> {
+  private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string, x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: { compact: boolean; fresh: readonly string[]; /** 孩子这一条带来的、页上状态里没有的(小课堂看的情况、画的几处) */ did?: readonly string[]; /** 这节课认不认照片上的字(activity 有「认字收到什么」);false 时不说「还在认」 */ reads?: boolean }): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; boards: string[] }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -739,7 +751,13 @@ export class Runner {
     const shot = fresh ? await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined) : undefined;
     const did = [...(opts.did ?? []), ...inked];
     const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
-    return { slate, notes, told: notes.map((n) => n.id), ...(shot ? { shot } : {}) };
+    const boards = shot ? [shot] : [];
+    for (const ring of page?.kid.rings ?? []) {
+      if (ring.job !== job) continue;
+      const crop = files.ringCrop(job, ring.id);
+      if (await access(crop).then(() => true, () => false)) boards.push(crop);
+    }
+    return { slate, notes, told: notes.map((n) => n.id), boards };
   }
 
   /**
@@ -950,7 +968,7 @@ export class Runner {
       pack.live = { ...(l.caught ? { caught: l.caught } : {}), ...(l.cut !== undefined ? { cut: l.cut } : {}), ...(l.echo?.length ? { echo: l.echo } : {}), ...(l.mouth?.length ? { mouth: l.mouth } : {}), ...(l.app ? { app: l.app } : {}) };
     }
     const prompt = buildContextPack(pack, text, policy.contextPack);
-    const req: BrainRequest = { agent: tutor, prompt, systemBody, runtime: input.runtime ?? t.runtime, effort: policy.effort, tools, readDirs: readDirsOf(ws), session, ...(compact ? { compact: { digest: threadDigest(index.messages.filter((_, i) => known[i] === thread)) } } : {}), ...(images.length ? { images } : {}), ...(slate?.shot ? { boards: [slate.shot] } : {}) };
+    const req: BrainRequest = { agent: tutor, prompt, systemBody, runtime: input.runtime ?? t.runtime, effort: policy.effort, tools, readDirs: readDirsOf(ws), session, ...(compact ? { compact: { digest: threadDigest(index.messages.filter((_, i) => known[i] === thread)) } } : {}), ...(images.length ? { images } : {}), ...(slate?.boards.length ? { boards: slate.boards } : {}) };
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发

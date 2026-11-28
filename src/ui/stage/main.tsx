@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
 import type { Lesson } from '../../schema/index.ts';
-import { STAGE_SOURCE, type FromStage, type ToStage } from './protocol.ts';
+import { STAGE_SOURCE, type FromStage, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
 
 type LessonMsg = Extract<ToStage, { type: 'lesson' }>;
@@ -82,7 +82,7 @@ function App(): JSX.Element {
   const onBookView = useCallback((box: [number, number, number, number]) => post({ type: 'view', box }), []);
   const onBookShot = useCallback((box: [number, number, number, number], image: string) => post({ type: 'shot', box, image }), []);
   const onLessonSubmit = useCallback(() => post({ type: 'submit' }), []);
-  const onStroke = useCallback((pts: [number, number][], strip?: string) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}) }), []);
+  const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }), []);
   const onTurn = useCallback((item: string, deg: number) => post({ type: 'turn', item, deg }), []);
   const onCell = useCallback((id: string, strokes: [number, number][][], model: string | null, blank: boolean) => post({ type: 'cell', id, strokes, model, ...(blank ? { blank } : {}) }), []);
   const onWipe = useCallback(() => post({ type: 'wipe' }), []);

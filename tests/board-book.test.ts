@@ -346,6 +346,15 @@ const ix = bookIndexOf();
     ctx.runner.boardEvent(M, date, { k: 'shot', thread: mth, base: '数学一年级下册.pdf#目录', box: [0, 0, 1000, 800], image: JPG }),
   ]);
   check('不收:不是 jpeg、没有图;不是现在这一页(目录);语文的课本先不收窗里的图', badShots.every((x) => x === null), JSON.stringify(badShots));
+  // 圈附近的图和对应的笔一起挤出、擦掉或归到孩子发起的那一轮。
+  const ringIds = [1, 2, 3, 4].map((n) => String(n).padStart(32, '0'));
+  const addRing = (ringId: string) => ctx.runner.boardEvent(M, date, {
+    k: 'stroke', thread: mth, base: mbase, ring: true, ringId, crop: JPG,
+    pts: [[120, 200], [260, 200], [260, 240], [120, 240], [120, 200]], outline: { boxes: [[125, 202, 255, 238]] },
+  });
+  const pending = (id: string) => join(root, 'conversations', M, `${date}.${mth}.pending-ring.${id}.jpg`);
+  for (const id of ringIds) await addRing(id);
+  check('圈的局部图:只留最后三个没交的', !existsSync(pending(ringIds[0])) && ringIds.slice(1).every((id) => existsSync(pending(id))));
   now = new Date(2026, 10, 14, 11, 2);
   const mt3 = await kidSend(ctx, M, { text: '这是几个', thread: mth });
   await mwait();
@@ -353,11 +362,17 @@ const ix = bookIndexOf();
   const mp3 = mPrompt(mj3);
   const hist = readFileSync(join(root, 'conversations', M, `${date}.${mth}.brain.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { user: { boards?: string[] } });
   check('下一轮:图挪成这一轮的、附给老师;孩子在看注一句图附上了', !existsSync(shotFile) && existsSync(join(root, 'conversations', M, `${date}.${mj3}.shot.jpg`)) && (hist[hist.length - 1].user.boards ?? []).some((b) => b.endsWith(`${mj3}.shot.jpg`)) && mp3.includes('(这一块的图附在这一轮)'), JSON.stringify({ hist: hist.map((x) => x.user.boards), view: mp3.slice(mp3.indexOf('孩子在看'), mp3.indexOf('孩子在看') + 60) }));
+  const boards = [`${date}.${mj3}.shot.jpg`, ...ringIds.slice(1).map((id) => `${date}.${mj3}.ring.${id}.jpg`)].map((name) => join('conversations', M, name));
+  const attached = hist.at(-1)?.user.boards;
+  check('开口的这一轮依次附窗图和三个圈的局部图', JSON.stringify(attached) === JSON.stringify(boards) && boards.every((f) => existsSync(join(root, f))) && ringIds.every((id) => !existsSync(pending(id))), JSON.stringify(attached));
   now = new Date(2026, 10, 14, 11, 3);
   const mt4 = await kidSend(ctx, M, { text: '还有呢', thread: mth });
   await mwait();
   const hist4 = readFileSync(join(root, 'conversations', M, `${date}.${mth}.brain.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { user: { boards?: string[] } });
   check('再下一轮没有新的图:不附、不注', !(hist4[hist4.length - 1].user.boards ?? []).length && !mPrompt(String(mt4.json.job)).includes('图附在这一轮'));
+  await addRing(ringIds[0]);
+  await ctx.runner.boardEvent(M, date, { k: 'wipe', thread: mth, base: mbase });
+  check('擦掉时一起收走没交的圈图', !existsSync(pending(ringIds[0])));
   // 孩子在课本上落笔、擦掉:落进一节课的状态,下一轮「孩子做的」数笔
   const st1 = await ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: mbase, pts: [[100, 200], [140, 260]] });
   const st2 = await ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: mbase, pts: [[300, 200], [320, 220]] });

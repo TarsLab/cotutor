@@ -4,6 +4,8 @@
  * 这份文件不能有运行时 import(页面那边不用它,只照着写;这里是包的真相)。
  */
 
+import type { RingOutline } from '../../schema/index.ts';
+
 export const STAGE_SOURCE = 'cotutor-stage';
 
 /** 页面 → 舞台 */
@@ -31,6 +33,13 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' }
   /** 家长看录像时的小课堂(lesson 的 lecture.follow):录像这一刻停在课里的哪儿、在不在放、倍速、到这一刻画过的几处;页面每 100 毫秒发一次 */
   | { source: typeof STAGE_SOURCE; type: 'follow'; ms: number; playing: boolean; rate: number; marks: unknown[] };
+
+/** 识别时的描线,供页面和录像照画;块里的字或图另带圈附近的 jpeg。 */
+export interface StageRing {
+  ring: true; ringId: string;
+  outline: RingOutline;
+  crop?: string;
+}
 
 /** 舞台 → 页面 */
 export type FromStage =
@@ -62,7 +71,7 @@ export type FromStage =
   /** 一节课:笔落下了(孩子写着,应用不替他交给老师;抬笔就是下面的 stroke) */
   | { source: typeof STAGE_SOURCE; type: 'pen' }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */
-  | { source: typeof STAGE_SOURCE; type: 'stroke'; pts: [number, number][]; /** 落在开着的白纸条上 */ strip?: string }
+  | ({ source: typeof STAGE_SOURCE; type: 'stroke'; pts: [number, number][]; strip?: string } & Partial<StageRing>)
   /** 一节课:在课本的一个田字格(或填空:blank)里写好了(放好):格的 id(<PDF 第几页>.<第几格>)、笔画(格里的坐标,长边 0–1000)、照着写的字;空的笔画 = 擦干净了 */
   | { source: typeof STAGE_SOURCE; type: 'cell'; id: string; strokes: [number, number][][]; model: string | null; blank?: boolean }
   /** 一节课:白纸条里的方向盘转到了多少度(item = <白纸条>#<第几样>) */

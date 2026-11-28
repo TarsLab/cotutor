@@ -19,6 +19,8 @@ export interface ConversationFiles {
   board: (thread: string) => string;
   /** 课本做底时窗里最新的那张图 <date>.<话题>.shot.jpg;交给老师的那一轮挪成 shot(job) 那张 <date>.<job>.shot.jpg(附给脑的就是它) */
   shot: (threadOrJob: string) => string;
+  /** 圈附近的图:没交时在话题旁边,交出去收进对应轮次。 */
+  ringCrop: (job: string, id: string, pending?: boolean) => string;
   /** 话题的预览图 <date>.<话题>.preview.jpg:孩子端板停下来时舞台导的一张小图,首页「今天」那一格用它;只留最新一张 */
   preview: (thread: string) => string;
   /** 一节课的状态 <date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts):页集、窗、每页老师的一层、孩子的一层、开放的 */
@@ -39,6 +41,7 @@ export function conversationFiles(conversationsDir: string, tutor: string, date:
     brain: (thread) => `${base}.${thread}.brain.jsonl`,
     board: (thread) => `${base}.${thread}.board.jsonl`,
     shot: (id) => `${base}.${id}.shot.jpg`,
+    ringCrop: (job, id, pending) => `${base}.${job}.${pending ? 'pending-ring' : 'ring'}.${id}.jpg`,
     preview: (thread) => `${base}.${thread}.preview.jpg`,
     lesson: (thread) => `${base}.${thread}.lesson.json`,
   };

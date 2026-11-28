@@ -67,7 +67,11 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 @keyframes bk-read-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bk-read-spin { to { transform: rotate(360deg); } }
 /* 正在读的那一截(book.tsx 的 paintRead):学科色铺一层,正片叠底;暂停淡一半,换截、停下淡出 */
-.bk-say { mix-blend-mode: multiply; }
+.bk-kid-rings, .bk-say { mix-blend-mode: multiply; }
+.bk-kid-rings > g { animation: bk-ring-appear 120ms ease-out; }
+.bk-kid-rings > .bk-old { opacity: .35; }
+@keyframes bk-ring-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bk-kid-rings > g { animation: none; } }
 .bk-say g { opacity: .13; transition: opacity .25s ease; animation: bk-say-in .25s ease-out; }
 .bk-say g.bk-soft { opacity: .07; }
 .bk-say g.bk-gone { opacity: 0; }

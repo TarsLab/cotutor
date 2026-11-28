@@ -3,7 +3,7 @@
  * 首页每位老师一页，点册进相应的 activity，同一天可续的话题回到上次的课页。
  * 家长端「记录」(/parent)是自己的一页(parent-page.ts),这里没有家长的分支。
  * 录像里孩子的屏幕(/reel)是同一个页面:__MODE__ 里 reel = true——孩子端的样子,数据是 /reel 给的一个话题,
- * S.readonly 照样是真(不开麦克风、不记实录),由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(输入条露着、点不动)、
+ * 屏幕由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(输入条露着、点不动)、
  * 一节课的舞台(只读)、启动与重载,以及录像那一块;别处看到 REEL 就是写错了。
  * 家长端「首页」里的预览(/preview)也是同一个页面:__MODE__ 里 preview = true——孩子端首页本身,在家长页的 iframe 里;点牌上的按钮不跳走,
  * 经 window.parent.cotutorPreview 告诉家长页点了哪颗,家长页经 window.cotutorPreviewSet 换最前那张、塞改着的字;不记「看过了」。PREVIEW 的分支只准出现在首页那几处与启动。
@@ -24,8 +24,7 @@
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
  * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。
  * 流式:老师还在写时 pending 条目带 partial 讲稿;整轮跑完那节换成正式的,不重播。
- * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(只管这一次打开,见文末启动):`?tutor=` 进哪位老师,
- * `&new=1` / `&hist=<日期>.<话题>` / `&panel=1` 见启动那段;`?device=` 一直留着。
+ * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(见文末启动):`?tutor=` 只管这一次打开哪位老师;`?device=` 一直留着。
  */
 import { createHash } from 'node:crypto';
 import { wordDrawJs } from './word-draw.ts';
@@ -180,16 +179,7 @@ ${BACK_TINT_CSS}
   .hb.dim { opacity:.35; pointer-events:none; }
   .hb[hidden] { display:none; }
   .blank { flex:1; grid-column:1 / -1; min-height:50vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:40px 20px; color:var(--dim); }
-  .blank .av { width:96px; height:96px; font-size:44px; margin-bottom:4px; }
-  .blank .nm { font-size:26px; font-weight:700; color:var(--ink); }
   .blank b { font-size:22px; font-weight:600; color:var(--ink); }
-  .blank.ask b { margin-top:14px; }
-  .ask-row { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; margin-top:20px; width:100%; }
-  .ask-go { flex:0 1 300px; min-height:120px; border-radius:24px; padding:18px 22px; display:flex; flex-direction:column; align-items:flex-start; gap:6px; text-align:left; font:inherit; cursor:pointer; box-shadow:0 4px 16px #0000000f; }
-  .ask-go.back { background:#fff; border:2px solid; } .ask-go.fresh { border:0; color:#fff; }
-  .ask-go .t { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:700; } .ask-go .ic { display:grid; }
-  .ask-go .s { font-size:17px; color:var(--ink); } .ask-go.fresh .s { color:#fff; } .ask-go small { font-size:14px; color:var(--dim); }
-  .blank small { font-size:15px; }
   #pill[hidden] { display:none; }
   #pill .ic[hidden] { display:none; }
   #wrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
@@ -314,7 +304,6 @@ ${BACK_TINT_CSS}
   #st-x.st-back.tinted .ct-logo { color:#fff; }
   #st-x.st-back.tinted .bk-ic { color:#ffffffd9; }
   #st-x.st-back.tinted .bk-ini { display:block; flex:none; margin:0 12px 0 -2px; font-size:23px; font-weight:800; line-height:1; color:#fff; }
-  .bp-start .ask-row { flex-wrap:wrap; }
   /* 选课本页:铺满一层,册名一行,下面一页一格(缩略图 + 页码) */
   #tbk { position:fixed; inset:0; z-index:40; background:var(--paper); display:none; flex-direction:column; }
   #tbk.on { display:flex; }
@@ -372,8 +361,6 @@ ${BACK_TINT_CSS}
   /* 录像栏(reel-dock.ts,话题与听写共用):直接打开 /reel(不在家长页的 iframe 里)时在孩子的屏幕底下 */
 __REEL_DOCK_CSS__
 __BRAND_CSS__
-  /* 孩子的屏幕(iframe 里):孩子端原样,只是点不动;板能上下翻(点在 reelBoot 里挡掉) */
-  body.rlk #tutor .tb, body.rlk #bar { pointer-events:none; }
   /* 直接打开孩子的屏幕(调试)时录像栏在它自己底下:压在按住浮层、小课堂上面 */
   body.rlk #reel { position:relative; z-index:25; background:var(--paper); }
   /* 录像里孩子在打字:底下垫一块示意的键盘,老师页挪到它上面 */
@@ -385,7 +372,6 @@ __BRAND_CSS__
   #rl-kbd .r span.sp { flex:0 1 420px; font-size:14px; color:#777; }
   #rl-ps-img { position:absolute; inset:0; margin:auto; max-width:100%; max-height:100%; object-fit:contain; }
   body.rlk #ps-cv { visibility:hidden; }
-  body.rlk #ps { pointer-events:none; }
   body.pending #pill { opacity:.45; }
   /* 老师在想时中间那段照旧接按(按了说「老师在想,等一下再说」,busyHint),相机、加号不接 */
   body.pending #pill > :not(#mid) { pointer-events:none; }
@@ -448,7 +434,7 @@ __BRAND_CSS__
   #ps .tools button, #ps .foot button, #ps-strip .x,
   #sheet label, .hz, .c-tutor .tt, #ps-strip .t,
   #lv-tools button, #lv-tools .ic, #lv-replay, .lv-go { transition:transform .2s ease-out, filter .2s ease-out, opacity .2s ease-out, background-color .2s ease-out; }
-  /* ---- 弹层进出场:遮罩淡入,面板按来的方向动(菜单从右上角放大、相册面板从底下滑上来、以前的从右边滑进、卡的弹窗与看大图轻轻放大、发照片屏上浮)。
+  /* ---- 弹层进出场:遮罩淡入,面板按来的方向动(菜单从右上角放大、相册面板从底下滑上来、卡的弹窗与看大图轻轻放大、发照片屏上浮)。
      进场靠 @starting-style,退场靠 display 的 allow-discrete 过渡(Safari 18 起);不认的浏览器就是瞬间出现 / 消失,和以前一样。
      用 scale / translate 独立属性,不碰 transform(横屏的舞台已经用 transform 居中了)。关着的时候不收触摸,退场那 200ms 里点得到后面 ---- */
   #sheet, #ps, #stage, #st-dim { transition:opacity .2s ease-out, scale .24s cubic-bezier(.2,.8,.2,1), translate .24s cubic-bezier(.2,.8,.2,1), display .24s allow-discrete; }
@@ -473,7 +459,7 @@ __BRAND_CSS__
   @media (hover:hover) {
     #back:hover, #st-x:hover, #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover, #lv-tools button:hover .ic, #lv-replay:hover, .lv-go:hover { filter:brightness(.97); }
   }
-  #back:active, #st-x:active, #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active, .ask-go:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
+  #back:active, #st-x:active, #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
   #ps .tools button:active, #ps .foot button:active, #ps-strip .x:active { transform:scale(.94); opacity:.65; transition-duration:.06s; }
   /* 左栏(实时老师页白纸)最底下那排:圆钮同输入条上的圆钮(缩到 94% + 暗一档),字跟着深一档;「再听一遍」是行内文字,变淡。合成的那颗按钮在 voice-ui.ts */
   #lv-tools button:active .ic { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
@@ -507,26 +493,21 @@ __VOICE_CSS__
   #lv-replay .tx { display:none; }
   #lv-cap .lv-cur .rp { display:inline-flex; vertical-align:-2px; margin-right:6px; color:var(--dim); }
   #lv-cap.rp .lv-cur { color:#4d4a44; font-weight:600; }
-  /* 空板(原型 F 排):老师对孩子说的话都在左栏(手机是字幕行),板只放节——板上的 .blank 收着,
-     开场那句(+「比如」)在 #lv-ask、拍照屏的那几颗(拍一页、从相册选、不拍用白纸)在 #lv-acts;这时字幕、孩子那句、再听一遍让开。
-     手机(F5):开场那句在小头像旁(大一点、粗),选择在它上面一条 */
+  /* 拍照开场的提示和选择在横屏左栏、竖屏字幕区。 */
   #lv-ask, #lv-acts { display:none; }
-  body.live #board > .blank { display:none; }
   body.live.lv-opening #lv-cap, body.live.lv-opening #lv-kid, body.live.lv-opening #lv-replay { display:none; }
   body.live.lv-opening #lv { flex-wrap:wrap; }
   body.live.lv-opening #lv-ask { display:flex; flex:1; min-width:0; flex-direction:column; gap:2px; }
   #lv-ask b { font-size:20px; line-height:1.4; font-weight:700; color:var(--ink); }
   #lv-ask small { display:none; font-size:16px; line-height:1.5; color:#8a8781; }
-  body.live.lv-opening #lv-acts:not(:empty) { display:flex; order:-1; flex:0 0 100%; gap:10px; }
+  body.live.lv-opening #lv-acts { display:flex; order:-1; flex:0 0 100%; gap:10px; }
   .lv-go { flex:1 1 0; min-width:0; display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:20px; border:1.5px solid var(--tc, var(--line)); background:#fff; color:var(--ink); font:inherit; text-align:left; }
   .lv-go .ic { flex:none; display:grid; color:var(--tc, var(--dim)); }
   .lv-go .ic svg { width:22px; height:22px; }
-  .lv-go .tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-  .lv-go .k { font-size:13px; color:var(--tc, var(--dim)); }
+  .lv-go[hidden] { display:none; }
   .lv-go .s { font-size:18px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .lv-go .tm { flex:none; font-size:14px; color:#8a8781; }
-  .lv-go.fresh { border-color:transparent; background:var(--tc, var(--ink)); color:#fff; }
-  .lv-go.fresh .ic, .lv-go.fresh .k { color:#ffffffd9; }
+  #photo-camera { border-color:transparent; background:var(--tc, var(--ink)); color:#fff; }
+  #photo-camera .ic { color:#ffffffd9; }
   /* 实时的板是脑写的:节头是脑写的那张「# 标题」文字卡(一行摘要 —— 线 —— 板上第一节带时间);没写节头的一轮接着上一节画,不留节间空 */
   .sh.lh { gap:12px; padding:14px 4px 2px; white-space:normal; }
   .sh.lh::after { display:none; }
@@ -568,9 +549,8 @@ __VOICE_CSS__
     /* 空板:开场那句是左栏字幕位的第一句,选择一个个跟在下面、占满白纸宽 */
     body.live.lv-opening #lv-ask { flex:none; margin-top:8px; gap:10px; }
     body.live #lv-ask b { font-size:30px; }
-    body.live #lv-ask[data-kind=ask] b { font-size:27px; }
     body.live #lv-ask small:not(:empty) { display:block; }
-    body.live.lv-opening #lv-acts:not(:empty) { order:0; flex:none; flex-direction:column; margin-top:12px; }
+    body.live.lv-opening #lv-acts { order:0; flex:none; flex-direction:column; margin-top:12px; }
     body.live .lv-go { flex:none; }
     body.live .lv-go .s { font-size:19px; }
     /* 按住说话那颗按钮(头像 + 声音,样子在 voice-ui.ts):挨着字幕往下顶到底下那排上面;下沿离屏底 = 底下那排 + 13vh 的空 */
@@ -581,8 +561,6 @@ __VOICE_CSS__
     /* 老师在想:按钮自己画灰(voice-view 的 think),照样接按(按了晃一下说为什么);底下那排不接 */
     body.live.pending #lv-tools { opacity:.45; pointer-events:none; }
     body.live.nosend #lv-hold, body.live.nosend #lv-tools { display:none; }
-    /* 看以前的话题(只能看):按钮灰着、按了晃一下(voice-view 的 readonly),底下一行「回到今天 ›」;底下那排不露 */
-    body.live.nosend.ro #lv-hold { display:flex; }
     body.live #bar { display:none; }
     body.live.typing #bar { display:block; position:fixed; left:0; right:0; bottom:var(--kb, 0px); z-index:25; max-width:none; padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); background:#faf9f4f5; }
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
@@ -605,14 +583,14 @@ __VOICE_CSS__
 <div id="toast"></div>
 <section id="tutor">
   <div id="main">
-    <div class="tb l"><button id="back" type="button" aria-label="回首页"><i id="back-ic"></i>__BACK_LOGO__</button><span id="c-mo" hidden></span></div>
+    <div class="tb l"><button id="back" type="button" aria-label="回首页"><i id="back-ic"></i>__BACK_LOGO__</button><span id="c-mo" hidden>小课堂</span></div>
     <div id="wrap">
       <div id="bmark" hidden></div>
       <div id="board"></div>
       <div id="stage"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><span id="st-bp"><button type="button" id="st-tb" hidden></button><button type="button" id="st-cam"></button><button type="button" id="st-alb"></button></span><button id="st-x" type="button"></button></div><div id="st-pick" hidden></div><button id="cv-hold" class="vb-sign" type="button"></button><div id="st-act" hidden><button id="st-go" type="button">给老师看</button></div><button id="cv-rate" type="button" aria-label="读得快慢" aria-expanded="false" tabindex="-1">1×</button><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
       <div id="st-dim"></div>
     </div>
-    <div id="lv"><div id="lv-av"></div><div id="lv-kid"></div><div id="lv-cap"><div class="lv-prev"></div><div class="lv-cur"></div></div><div id="lv-ask"><b></b><small></small></div><div id="lv-acts"></div><button id="lv-replay" type="button" hidden><span class="ic"></span><span class="tx"></span></button><button id="lv-hold" type="button"></button><div id="lv-tools"><button type="button" id="lv-cam"><span class="ic"></span>拍照</button><button type="button" id="lv-album"><span class="ic"></span>相册</button><button type="button" id="lv-type"><span class="ic"></span>打字</button></div></div>
+    <div id="lv"><div id="lv-av"></div><div id="lv-kid"></div><div id="lv-cap"><div class="lv-prev"></div><div class="lv-cur"></div></div><div id="lv-ask"><b>先拍一页给老师看</b><small>拍正一点,整页都拍进来;没有要拍的,就用白纸</small></div><div id="lv-acts"></div><button id="lv-replay" type="button" hidden><span class="ic"></span><span class="tx"></span></button><button id="lv-hold" type="button"></button><div id="lv-tools"><button type="button" id="lv-cam"><span class="ic"></span>拍照</button><button type="button" id="lv-album"><span class="ic"></span>相册</button><button type="button" id="lv-type"><span class="ic"></span>打字</button></div></div>
     <div id="bar">
       <div id="pill">
         <label class="ic" id="cam"><input type="file" accept="image/*" capture="environment"></label>
@@ -670,7 +648,7 @@ __BRAND_JS__
   if (!REEL && !PREVIEW) { ${KID_NAV_JS} }
   // 只有孩子端报「打开」、登记设备;家长端、录像、预览开在家长自己的设备上,只记出错。ctx 出错时才取(S、LV 在下面)
   kidLog.start({ page: 'kid', mode: REEL ? 'reel' : PREVIEW ? 'preview' : 'kid', v: PAGE_V, ctx: () => ({ tutor: S.tutor ? S.tutor.name : null, thread: S.thread || null, live: Boolean(LV.on) }) });
-  /** 孩子端对话接口的前缀(messages / photos / history);家长端只看,一天的记录走自己的路 */
+  /** 孩子端对话接口的前缀(today / messages / photos);家长端只看,一天的记录走自己的路 */
   const CONV = '/api/kid/conversations/';
   const AUDIO = '/api/audio/';
   // $ / h / toast / api(page-dom.ts,几页共用)
@@ -732,7 +710,7 @@ ${BOARD_MARK_JS}
   // ---- 状态 ----
   /** 铺页的话题:on = 这个话题的页面是板;base = 现在的底(照片路径,null 白板,undefined 还没定);label = 方砖上的字(不拍照直接开始时发它);workbook = 首页按钮挂的那一册练习册 */
   const BP = { on: false, base: null, label: '', books: [], toc: null, workbook: null, start: null, entering: false, nb: null, past: null, dayView: '', go: null };
-  const S = { home: null, tutor: null, day: null, sections: [], played: new Set(), state: { section: -1, line: -1, status: 'idle' }, pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, partial: null, thread: null, threadAt: null, hist: null, readonly: false, newThread: false, device: 'phone', via: null, door: null, cont: null, ask: null, reel: null, pendSaid: null, homeDraw: true, autoOpened: new Set() };
+  const S = { home: null, tutor: null, day: null, sections: [], played: new Set(), state: { section: -1, line: -1, status: 'idle' }, pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, partial: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null, pendSaid: null, homeDraw: true };
   // 实时的老师这一次(连、发、收、画在下面「实时的老师」那一块):on = 这位老师这一次走实时(左栏的样子);ready = 嘴连上了;
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
   /** 试用:打的字配成声音正推着(feeding:麦克风那路不推);wait = 推的这会儿等服务端的哪条消息(liveMsg 先给它看) */
@@ -745,7 +723,7 @@ ${BOARD_MARK_JS}
   const voiceButtons = [voiceButton($('#lv-hold')), voiceButton($('#cv-hold'))];
   const lessonPaper = () => CV.paper ??= paperPress($('#st-frame'));
   const pressAtAvatar = () => {
-    if (!S.stage?.lesson) return;
+    if (!S.stage) return;
     lessonPaper().start($('#cv-hold .vb-av'));
   };
   const VB = { hint: '', hintT: 0, loudAt: 0, photo: false, silentT: 0, side: 'left', reelHold: null, reelSpeak: false };
@@ -1121,9 +1099,10 @@ ${HOME_TILES_JS}
     const visit = ++tutorVisit;
     if (S.stage) closeStage();
     S.tutor = t; S.day = null; S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.pending = false; S.partial = null;
-    S.thread = null; S.threadAt = null; S.hist = null; S.readonly = false; S.newThread = intent.kind === 'new';
+    S.thread = null; S.newThread = intent.kind === 'new';
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
     BP.on = Boolean(intent.base); BP.base = intent.base || null; BP.label = intent.label || ''; BP.toc = null; BP.workbook = intent.workbook || null; BP.entering = Boolean(intent.enter); BP.start = intent.start || null; BP.past = null; BP.dayView = ''; BP.go = null; S.door = null; lsReset();
+    document.body.classList.toggle('lv-opening', BP.base === 'photo' && !intent.enter && !S.lecture);
     if (BP.base === 'photo') bpBooks();
     // 先定走不走实时,再热麦克风:实时时麦克风的自检要开在实时那个 AudioContext 里(liveOpen)
     if (liveWanted(t)) liveOpen(intent); else liveClose();
@@ -1135,52 +1114,31 @@ ${HOME_TILES_JS}
     // 进门:舞台先铺上(不露空的老师页),服务端记下、铺好页再照它铺
     else if ((BP.base === 'textbook' || BP.base === 'workbook' || BP.base === 'homework') && intent.enter) lsOpenStage();
     else if (BP.base === 'textbook' || BP.base === 'workbook' || BP.base === 'homework') bpOpenLesson();
-    else if (BP.base === 'photo' && !intent.enter) $('#board').append(bpStartBoard());
     $('#tutor').classList.add('on'); pageTheme(false);
     setBar('idle');
-    loadDay(true).then(() => {
+    loadDay().then(() => {
       if (visit !== tutorVisit) return;
       if (intent.enter) bpEnter();
     });
     viewKey = ''; viewNote();
   };
-  /** 空板挂上老师要说的(开场那句 big、下面一行 small、选择 acts:{cls, icon, k 上面的小字, s 大字, sub 下面的小字, tm 时刻, id, go}) */
-  const withOpen = (el, o) => { el._open = o; return el; };
   const tutorColor = () => colorOf(S.tutor);
   // ---- 一节课铺的页:base: textbook 进来铺课本的目录;base: photo 进来先拍照(或不拍用白纸),照片一发就铺上照片页、不等老师;页一直在,点回首页才结束 ----
-  /** 拍照屏:拍一页、从相册选、不拍用白纸(左栏照 _open 画同样三颗) */
-  const bpStartBoard = () => {
-    const go = (cls, icon, label, f) => h('button', { type: 'button', class: 'ask-go ' + cls, style: cls === 'fresh' ? 'background:' + tutorColor() : 'color:' + tutorColor() + ';border-color:' + tutorColor(), on: { click: f } }, h('span', { class: 't' }, h('span', { class: 'ic', html: ICON[icon] }), label));
-    // 课本页的清单先拉回来了:「选课本页」直接排上,不然 bpBooks 回来再插
-    const tb = BP.books.length > 0;
-    return withOpen(h('div', { class: 'blank ask bp-start' }, avatarEl(S.tutor, 'draw'), h('span', { class: 'nm' }, S.tutor.display), h('b', {}, '先拍一页给老师看'), h('small', {}, '拍正一点,整页都拍进来;没有要拍的,就用白纸'),
-      h('div', { class: 'ask-row' }, go('fresh', 'camera', '拍照', () => bpPick(true)), tb ? go('back tb-go', 'album', '选课本页', tbkOpen) : null, go('back', 'album', '从相册选', () => bpPick(false)), go('back', 'spark', '不拍,用白纸', bpWhite))),
-      { kind: 'board', big: '先拍一页给老师看', small: '拍正一点,整页都拍进来;没有要拍的,就用白纸', acts: [
-        { cls: 'fresh', icon: 'camera', s: '拍照', go: () => bpPick(true) },
-        ...(tb ? [{ cls: 'back', icon: 'album', s: '选课本页', go: tbkOpen }] : []),
-        { cls: 'back', icon: 'album', s: '从相册选', go: () => bpPick(false) },
-        { cls: 'back', icon: 'spark', s: '不拍,用白纸', go: bpWhite }] });
-  };
   /** 这位老师学科的课本页(vault 里教材旁边的图):有就在拍照屏和页的顶栏多一颗「选课本页」 */
   const bpBooks = () => {
     const name = S.tutor && S.tutor.name, visit = tutorVisit;
     BP.books = [];
-    $('#st-tb').hidden = true;
+    $('#photo-book').hidden = $('#st-tb').hidden = true;
     if (!name) return;
     api('GET', '/api/kid/textbook-pages?tutor=' + encodeURIComponent(name)).then((j) => {
       if (visit !== tutorVisit || !j || !Array.isArray(j.books) || !j.books.length) return;
       BP.books = j.books;
-      $('#st-tb').hidden = false;
-      const blank = $('#board .bp-start');
-      if (!blank) return;
-      const row = blank.querySelector('.ask-row');
-      if (row && !row.querySelector('.tb-go')) row.insertBefore(h('button', { type: 'button', class: 'ask-go back tb-go', style: 'color:' + tutorColor() + ';border-color:' + tutorColor(), on: { click: tbkOpen } }, h('span', { class: 't' }, h('span', { class: 'ic', html: ICON.album }), '选课本页')), row.children[1] || null);
-      if (blank._open && !blank._open.acts.some((a) => a.s === '选课本页')) { blank._open.acts.splice(1, 0, { cls: 'back', icon: 'album', s: '选课本页', go: tbkOpen }); LO.el = undefined; openSync(); }
+      $('#photo-book').hidden = $('#st-tb').hidden = false;
     }, () => {});
   };
   /** 选课本页:一册一段,一页一格;点一页 → 拷进 captures/ → 当孩子拍的照片发、铺上照片页 */
   const tbkOpen = () => {
-    if (!S.tutor || S.pending || S.readonly || !BP.books.length) return;
+    if (!S.tutor || S.pending || REEL || !BP.books.length) return;
     unlock();
     const pick = async (book, page, el) => {
       if (el.classList.contains('busy') || !S.tutor || S.pending || !canSend()) return;
@@ -1188,7 +1146,7 @@ ${HOME_TILES_JS}
       try {
         const r = await api('POST', '/api/kid/textbook-page', { book, file: page.file });
         $('#tbk').classList.remove('on');
-        const b = $('#board .blank'); if (b) b.remove();
+        document.body.classList.remove('lv-opening');
         send('', { photos: [r.path] });
         bpPhotos([r]);
       } catch { el.classList.remove('busy'); }
@@ -1212,10 +1170,10 @@ ${HOME_TILES_JS}
       BP.entering = false; S.thread = j.thread; S.door = j.thread; S.newThread = false; S.via = null;
       renderBar();
       if (BP.base === 'photo' && BP.start === 'tutor' && !j.resumed) {
-        $('#board').append(bpStartBoard()); renderSubtitle(); return;
+        document.body.classList.add('lv-opening'); renderSubtitle(); return;
       }
       if (BP.on && (j.resumed || BP.base !== 'photo')) bpOpenLesson(true);
-      await loadDay(false);
+      await loadDay();
       if (visit === tutorVisit && BP.start === 'tutor') send(j.resumed ? '回来了' : BP.label, { opening: true });
     }, (e) => {
       if (visit !== tutorVisit) return;
@@ -1231,7 +1189,7 @@ ${HOME_TILES_JS}
   };
   /** 拍照 / 相册:一个现做的 file input(和输入条的相机同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
   const bpPick = (camera) => {
-    if (!S.tutor || S.pending || S.readonly) return;
+    if (!S.tutor || S.pending || REEL) return;
     unlock();
     const f = h('input', camera ? { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' } : { type: 'file', accept: 'image/*', style: 'display:none' });
     wireFile(f);
@@ -1242,7 +1200,7 @@ ${HOME_TILES_JS}
   /** 不拍:铺一张白纸页,进门等孩子先说(服务端进门时也铺白纸,两边一样);老师先说的(start: tutor)照旧发方砖上的字开话题 */
   const bpWhite = () => {
     if (!S.tutor || S.pending || !canSend()) return;
-    const b = $('#board .blank'); if (b) b.remove();
+    document.body.classList.remove('lv-opening');
     if (BP.start === 'tutor') send(BP.label, { opening: true }); else { BP.entering = true; bpEnter(); }
     lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }));
   };
@@ -1328,7 +1286,7 @@ ${HOME_TILES_JS}
       if (visit !== tutorVisit) return;
       LS.asking = false;
       if (!BP.on) return;
-      if (l) { lcAdopt(l); lsStart(l); } else if (early && S.stage && S.stage.lesson && !LS.on) closeStage();
+      if (l) { lcAdopt(l); lsStart(l); } else if (early && S.stage && !LS.on) closeStage();
     };
     const base = BP.base === 'textbook' ? api('GET', '/api/kid/textbook/base?tutor=' + encodeURIComponent(name)).then((j) => { if (visit === tutorVisit) BP.toc = (j && j.toc) || null; return j; }, () => null)
       : BP.base === 'workbook' && BP.workbook ? api('GET', '/api/kid/workbook/base?tutor=' + encodeURIComponent(name) + '&w=' + encodeURIComponent(BP.workbook)).catch(() => null)
@@ -1338,12 +1296,12 @@ ${HOME_TILES_JS}
   };
   /** 拉了今天的话题以后:这节课一直听(第一条记着 listen,activity 头上写的)而这会儿是按住说,换过去(回到这节课、刷新页面) */
   const listenSync = (mine) => {
-    if (S.readonly || REEL || !LV.on || LV.model.open) return;
+    if (REEL || !LV.on || LV.model.open) return;
     if (mine.some((m) => m.listen === 'open')) liveDispatch({ type: 'listen', open: true });
   };
   /** 拉了今天的话题以后:这个话题是一节课(第一条记着 base)就把页摆出来(回到这个话题、刷新页面) */
   const bpSync = (mine) => {
-    if (S.newThread || S.readonly || REEL || $('#board .bp-start')) return;
+    if (S.newThread || REEL || document.body.classList.contains('lv-opening')) return;
     const first = mine.find((m) => m.base);
     if (!first) { BP.on = false; return; }
     if (!BP.on && first.base === 'photo') bpBooks();
@@ -1410,7 +1368,7 @@ ${HOME_TILES_JS}
     if (!LS.on || !LS.job) { lsShow(); return; }
     const sec = lsSection(LS.job);
     const done = sec && !sec.partial && !(S.partial && S.partial.job === LS.job);
-    if (!LV.on || S.readonly || REEL) { lsFinish(); return; }
+    if (!LV.on || REEL) { lsFinish(); return; }
     if (done && LV.model.status !== 'mouth' && (LS.lines >= sec.lines.length - 1 || !sec.lines.length)) { lsFinish(); return; }
     // 写完了还没落完:嘴静下来 5 秒就都落上;那时嘴还在说就再等一回(嘴说完不一定再经过这里)
     if (done) lsIdle();
@@ -1418,7 +1376,7 @@ ${HOME_TILES_JS}
   };
   /** 这节课此刻的样子发给舞台(变了才发);录像记一份(停一下再记,只记变了的) */
   const lsShow = () => {
-    if (!LS.on || !LS.l || !S.stage || !S.stage.lesson) return;
+    if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) { LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0); }
     // 老师「看」了别处、翻了页:点字的卡收起来
@@ -1426,11 +1384,11 @@ ${HOME_TILES_JS}
     if (LS.lookKey !== lookKey) { if (LS.lookKey) pickHide(); LS.lookKey = lookKey; }
     // 作业本(检查作业):顶栏写窗停在哪一天,没有前后的箭头;「目录」是一周一排的小卡
     const hwp = p && p.kind === 'photo' && p.day ? p : null;
-    const hwNav = Boolean(hwp && !S.readonly && !REEL);
+    const hwNav = Boolean(hwp && !REEL);
     $('#stage').classList.toggle('hw', Boolean(hwp));
     if (hwp) hwTitle(hwp); else $('#st-ttl').textContent = p && p.kind === 'book' && p.title !== '目录' ? p.title : '';
     // 课本的目录:能点的那几项交给舞台;一课里顶栏有「目录」回去(这本书读出了目录才有)
-    const tocOf = p && p.kind === 'book' && BP.toc && BP.toc.page && BP.toc.page.src === p.src && !S.readonly && !REEL;
+    const tocOf = p && p.kind === 'book' && BP.toc && BP.toc.page && BP.toc.page.src === p.src && !REEL;
     const tocOn = tocOf && p.title === '目录';
     $('#st-toc').hidden = !(tocOf && p.title !== '目录') && !hwNav;
     // 上一课、下一课:一课里才有(目录上没有);下一课也交给舞台,在这一课最后一页下面摆一行
@@ -1452,18 +1410,17 @@ ${HOME_TILES_JS}
     renderGo();
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: S.readonly || REEL, hand: document.body.classList.contains('hand-left') ? 'left' : 'right', color: tutorColor(), ...(TRIAL ? { mousePen: true } : {}), ...(tocOn ? { toc: { color: tutorColor(), entries: BP.toc.entries.map((e) => ({ title: e.title, box: e.box })) } } : {}), ...(nb.next ? { next: { title: nb.next.title } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(read ? { read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
-    if (!REEL && !S.readonly) { clearTimeout(LS.recT); LS.recT = setTimeout(() => { const k = JSON.stringify(LS.l); if (k !== LS.recKey && S.thread) { LS.recKey = k; playRec({ k: 'lesson', l: LS.l }); } }, 1500); }
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: document.body.classList.contains('hand-left') ? 'left' : 'right', color: tutorColor(), ...(TRIAL ? { mousePen: true } : {}), ...(tocOn ? { toc: { color: tutorColor(), entries: BP.toc.entries.map((e) => ({ title: e.title, box: e.box })) } } : {}), ...(nb.next ? { next: { title: nb.next.title } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(read ? { read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    if (!REEL) { clearTimeout(LS.recT); LS.recT = setTimeout(() => { const k = JSON.stringify(LS.l); if (k !== LS.recKey && S.thread) { LS.recKey = k; playRec({ k: 'lesson', l: LS.l }); } }, 1500); }
   };
   /** 页铺满:舞台开一次,之后只换状态 */
   const lsOpenStage = () => {
-    if (S.stage && S.stage.lesson) { lsShow(); return; }
-    if (S.stage) closeStage();
-    S.stage = { section: -1, card: -1, id: 'lesson:' + (S.thread || 'new'), lesson: true, playing: null, delegate: false, autoplay: false };
+    if (S.stage) { lsShow(); return; }
+    S.stage = { id: 'lesson:' + (S.thread || 'new') };
     $('#st-ttl').classList.remove('open');
     $('#stage').classList.add('cv', 'bp', 'bk', 'on');
     $('#stage').classList.toggle('ph', BP.base === 'photo');
-    requestAnimationFrame(() => { if (S.stage?.lesson) lessonPaper(); });
+    requestAnimationFrame(() => { if (S.stage) lessonPaper(); });
     cvGhost(false); CV.ghostT = setTimeout(() => cvGhost(true), CV_GHOST_MS);
     frame = h('iframe', { id: 'st-frame', title: 'stage', src: stageUrl(S.stage.id) });
     $('#stage .top').after(frame);
@@ -1481,7 +1438,7 @@ ${HOME_TILES_JS}
   const lsReset = () => { readForget(); clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.key = ''; LS.recKey = ''; LS.asking = false; LS.playN = 0; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
-    if (!LS.on || !LS.l || S.readonly || REEL) return;
+    if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at;
     LS.l = lessonStep(LS.l, ev);
     if (ev.t === 'stroke') LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
@@ -1495,12 +1452,12 @@ ${HOME_TILES_JS}
   const lsStageMsg = (m) => {
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
-    if (m.type === 'marks') { if (S.lecture && !S.readonly && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
-    if (m.type === 'watch') { if (S.lecture && !S.readonly && !REEL && S.lecture.log.length < 500) S.lecture.log.push({ at: m.at, pos: m.pos, play: m.play }); return; }
+    if (m.type === 'marks') { if (S.lecture && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
+    if (m.type === 'watch') { if (S.lecture && !REEL && S.lecture.log.length < 500) S.lecture.log.push({ at: m.at, pos: m.pos, play: m.play }); return; }
     if (m.type === 'lecture') { lcWatched(m); return; }
     if (m.type === 'phase') { if (m.phase === 'done' && LS.playN) { LS.playN = 0; if (LV.model.status === 'lecture') liveDispatch({ type: 'lectureDone' }); } return; }
     // 课放不出来:还没看完的(刚从首页点进来)回首页;看过了的留着,老师会说
-    if (m.type === 'error' && S.lecture && !S.lecture.watch && !S.readonly && !REEL) { closeTutor(); return; }
+    if (m.type === 'error' && S.lecture && !S.lecture.watch && !REEL) { closeTutor(); return; }
     if (m.type === 'peek') { if (LS.l?.at === m.page) previewGot(m); return; }
     if (m.type === 'stroke' && Array.isArray(m.pts)) {
       const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
@@ -1525,7 +1482,7 @@ ${HOME_TILES_JS}
     if (m.type === 'hear') { pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box }, { k: 'view', box: m.box }); previewSoon(PV_HAND_MS); return; }
-    if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !S.readonly && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, image: m.image } }); return; }
+    if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, image: m.image } }); return; }
     if (m.type === 'submit') {
       // 「给老师看」:窗里的图舞台已经先交了;轻点的直接发这一条,按住说的(CV.give)等松手那一下一起发
       const done = CV.give; CV.give = null;
@@ -1534,7 +1491,7 @@ ${HOME_TILES_JS}
       if (done) done(patch); else send('', patch);
       return;
     }
-    if (m.type === 'pen' && S.thread && LS.l && LS.l.at && !S.readonly && !REEL) { lvSend({ t: 'board', body: { k: 'pen', thread: S.thread, base: LS.l.at } }); return; }
+    if (m.type === 'pen' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'pen', thread: S.thread, base: LS.l.at } }); return; }
     if (m.type === 'close' || m.type === 'error') { /* 页铺不出来:舞台留着,老师会说 */ }
   };
 
@@ -1560,7 +1517,7 @@ ${HOME_TILES_JS}
   };
   /** 翻到目录上的另一项(上一课、下一课、一课最后那一行):自己先翻过去,再报给服务端(它照样翻、记下,不叫老师) */
   const bpGo = (e) => {
-    if (!e || !LS.on || !LS.l || S.readonly || REEL || !S.thread) return;
+    if (!e || !LS.on || !LS.l || REEL || !S.thread) return;
     pickHide();
     lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title });
   };
@@ -1571,8 +1528,8 @@ ${HOME_TILES_JS}
   $('#st-toc').innerHTML = ICON.toc + '<span>目录</span>';
   $('#st-toc').addEventListener('click', () => {
     const p0 = LS.l && lessonPage(LS.l);
-    if (p0 && p0.kind === 'photo' && p0.day) { if (!S.readonly && !REEL) hwToc(); return; }
-    if (!LS.on || !LS.l || !BP.toc || S.readonly || REEL || !S.thread) return;
+    if (p0 && p0.kind === 'photo' && p0.day) { if (!REEL) hwToc(); return; }
+    if (!LS.on || !LS.l || !BP.toc || REEL || !S.thread) return;
     const p = lessonPage(LS.l), base = LS.l.at;
     if (!p || p.kind !== 'book' || p.title === '目录' || !base) return;
     const back = BP.toc.entries.find((x) => x.title === p.title);
@@ -1587,23 +1544,13 @@ ${HOME_TILES_JS}
   $('#st-alb').innerHTML = ICON.album + '<span>相册</span>';
   $('#st-cam').addEventListener('click', () => bpPick(true));
   $('#st-alb').addEventListener('click', () => bpPick(false));
-  /** 空板上老师对孩子说的话挪进左栏(实时,原型 F 排):照板上那块 .blank 的 _open 画 #lv-ask、#lv-acts。
-   *  板上那块一换、一收(进老师页、换话题、孩子开口、点了选择……十来处)都是 #board 的子节点在变:盯着它,一处跟上 */
-  const LO = { el: undefined };
-  const lvGo = (a) => h('button', { type: 'button', class: 'lv-go ' + a.cls, id: a.id || null, on: { click: a.go } }, h('span', { class: 'ic', html: ICON[a.icon] }),
-    h('span', { class: 'tx' }, a.k ? h('span', { class: 'k' }, a.k) : null, h('span', { class: 's' }, a.s), a.sub ? h('span', { class: 'k' }, a.sub) : null), a.tm ? h('span', { class: 'tm' }, a.tm) : null);
-  function openSync() {
-    const b = $('#board > .blank'), o = b && b._open ? b._open : null;
-    if (LO.el === b) return;
-    LO.el = b;
-    document.body.classList.toggle('lv-opening', Boolean(o));
-    const ask = $('#lv-ask');
-    ask.dataset.kind = o ? o.kind : '';
-    ask.querySelector('b').textContent = o ? o.big : '';
-    ask.querySelector('small').textContent = o ? o.small : '';
-    $('#lv-acts').replaceChildren(...(o ? o.acts.map(lvGo) : []));
-  }
-  new MutationObserver(openSync).observe($('#board'), { childList: true });
+  const photoChoice = (id, icon, label, click) => h('button', { id, type: 'button', class: 'lv-go', on: { click } },
+    h('span', { class: 'ic', html: ICON[icon] }), h('span', { class: 's' }, label));
+  $('#lv-acts').append(
+    photoChoice('photo-camera', 'camera', '拍照', () => bpPick(true)),
+    photoChoice('photo-book', 'album', '选课本页', tbkOpen),
+    photoChoice('photo-album', 'album', '从相册选', () => bpPick(false)),
+    photoChoice('photo-white', 'spark', '不拍,用白纸', bpWhite));
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
   const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#ebe4d4' : '#faf9f4'; };
   const closeTutor = () => {
@@ -1611,10 +1558,10 @@ ${HOME_TILES_JS}
     liveDispatch({ type: 'reset' }); liveClose(); S.lecture = null; reelStop();
     if (S.stage) closeStage();
     clearTimeout(S.pollTimer); dispatch({ type: 'halt' }); psClose();
-    S.tutor = null; S.via = null; S.ask = null;
+    S.tutor = null; S.via = null;
     BP.on = false; BP.base = null; BP.toc = null; BP.past = null; BP.dayView = ''; BP.go = null;
     $('#hwk').classList.remove('on'); lsReset();
-    $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
+    $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('lv-opening', 'pending', 'speaking');
     S.homeDraw = true; loadHome();
   };
   $('#back').addEventListener('click', closeTutor);
@@ -1730,18 +1677,18 @@ __WORD_DRAW_JS__
   /** 回到一节铺着小课堂的课(刷新、重看记录):手上没有 S.lecture 就照页上那堂课补一份(看过了,接着画的下一条带上) */
   const lcAdopt = (l) => {
     const p = l && l.pages ? l.pages.find((x) => x.kind === 'lecture') : null;
-    if (!p || S.readonly || REEL || (S.lecture && S.lecture.bundle === p.bundle)) return;
+    if (!p || REEL || (S.lecture && S.lecture.bundle === p.bundle)) return;
     S.lecture = { bundle: p.bundle, title: p.title, ms: p.ms, ...(p.video ? { video: true } : {}), watch: { watchedMs: 0, finished: true, pauses: 0 }, sent: true, marks: [], done: [], log: [] };
     renderBar();
   };
   /** 播放器说看完了一遍:第一遍看完 → 能开口了;问过以后又看完、看了一段 → 下一条带上 */
   const lcWatched = (m) => {
     const L = S.lecture;
-    if (!L || S.readonly || REEL) return;
+    if (!L || REEL) return;
     if (m.event === 'finished' && !L.watch) { L.watch = { watchedMs: m.watchedMs, finished: true, pauses: m.pauses }; renderBar(); renderSubtitle(); }
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
-  // ---- 一个话题一节(板上只有实时一种画法,2026-11-04;以前的话题也这样画)。课里没有卡:节里只有讲稿,板上一节只挂时间,
+  // ---- 板上的节按轮排。课里没有卡:节里只有讲稿,板上一节只挂时间,
   //      页铺在舞台上;孩子的话在左栏 #lv-kid ----
   const headEls = (s, i) => [i === 0 && s.at ? h('div', { class: 'sh lh' }, h('span', { class: 'ln' }), h('span', { class: 'tm' }, clock(s.at))) : null];
   /** 拿起相机老师就停;拍完 / 选完进发照片屏。相册最多 4 张,多的只取前 4 张。输入条、加号面板、拍照屏都走这里 */
@@ -1810,7 +1757,7 @@ __WORD_DRAW_JS__
     if (el.classList.contains('on') && !CV.capT) CV.capT = setTimeout(() => { CV.capT = 0; el.classList.remove('on'); }, 4000);
   };
   /** 页上有孩子这一轮以后新落的笔(还没交给老师):他这时开口,这一句连窗里的图一起交 */
-  const penInk = () => Boolean(S.stage && S.stage.lesson && LS.on && !S.readonly && !REEL && lsInk() > LS.inkAt);
+  const penInk = () => Boolean(S.stage && LS.on && !REEL && lsInk() > LS.inkAt);
   /** 「给老师看」:让舞台先交窗里的图;回这一条要带的(交了的 action)。8 秒没回来算了 */
   const stageGive = () => new Promise((resolve) => {
     if (CV.give) { const g = CV.give; CV.give = null; g(null); }
@@ -1820,7 +1767,7 @@ __WORD_DRAW_JS__
   });
   /** 老师签下面这一颗:这一轮以后落了新的笔才能「给老师看」。 */
   const renderGo = () => {
-    if (!S.stage || !S.stage.lesson) return;
+    if (!S.stage) return;
     const show = penInk();
     $('#st-act').hidden = !show;
     $('#st-go').disabled = !show;
@@ -1877,18 +1824,18 @@ __WORD_DRAW_JS__
   const PV = { timer: 0, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
   const PV_HAND_MS = 1500;
   const previewSoon = (ms) => {
-    if (REEL || PREVIEW || S.readonly || !S.stage) return;
+    if (REEL || PREVIEW || !S.stage) return;
     clearTimeout(PV.timer);
     PV.tries = 0;
     PV.timer = setTimeout(previewTake, ms || PV_HAND_MS);
   };
   const previewTake = () => {
-    if (!S.stage || !S.tutor || S.readonly) return;
+    if (!S.stage || !S.tutor || REEL) return;
     if (!S.thread) { if (PV.tries++ < 6) PV.timer = setTimeout(previewTake, 2000); return; }
     postStage({ type: 'control', action: 'peek' });
   };
   const previewGot = ({ page, image, pdfPage }) => {
-    if ((!image && !pdfPage) || !S.tutor || S.readonly || REEL || PREVIEW) return;
+    if ((!image && !pdfPage) || !S.tutor || REEL || PREVIEW) return;
     if (!S.thread) { previewSoon(); return; }
     const tutor = S.tutor.name, thread = S.thread, key = tutor + '/' + thread + '/' + page;
     const value = pdfPage || image;
@@ -1901,7 +1848,7 @@ __WORD_DRAW_JS__
   /** 舞台包说话(只有一节课的页):lsStageMsg 管 */
   window.addEventListener('message', (e) => {
     const m = e.data;
-    if (!frame || e.source !== frame.contentWindow || !m || m.source !== STAGE_SOURCE || !S.stage || !S.stage.lesson) return;
+    if (!frame || e.source !== frame.contentWindow || !m || m.source !== STAGE_SOURCE || !S.stage) return;
     lsStageMsg(m);
   });
   const closeStage = () => {
@@ -1915,7 +1862,7 @@ __WORD_DRAW_JS__
   };
   $('#st-x').innerHTML = ICON.close;
   // 孩子关:一节课里是回首页
-  const closeByKid = () => { if (BP.on && !S.readonly) { closeTutor(); return; } closeStage(); };
+  const closeByKid = () => { if (BP.on && !REEL) { closeTutor(); return; } closeStage(); };
   $('#st-x').addEventListener('click', closeByKid);
   /** 一节课的页(舞台带 bp):板是整页,左上的 × 换成老师页那颗「‹ 语」胶囊(照抄 #back,颜色跟着老师);别的舞台还是 × */
   const stageBackSync = () => {
@@ -1933,7 +1880,7 @@ __WORD_DRAW_JS__
   new MutationObserver(stageBackSync).observe($('#back'), { attributes: true, childList: true, subtree: true });
   $('#st-dim').addEventListener('click', closeByKid);
   /** 「给老师看」点一下:舞台先交窗里的图,再说交了(lsStageMsg 的 submit);按住说在 bindGive(按住说话那几颗旁边) */
-  const giveTap = () => { if (S.stage && S.stage.lesson && penInk()) postStage({ type: 'control', action: 'submit' }); };
+  const giveTap = () => { if (penInk()) postStage({ type: 'control', action: 'submit' }); };
   $('#st-ttl').addEventListener('click', () => { if ($('#stage').classList.contains('cv')) $('#st-ttl').classList.toggle('open'); });
   /** 状态照的播放位置:平时是播放器的 S.state;录像里孩子的屏幕是录像这一刻的(reelKidSub 算的),不写进 S.state */
   const playView = () => (REEL && S.reel && S.reel.view) || S.state;
@@ -1964,10 +1911,10 @@ __WORD_DRAW_JS__
     }
   };
   // ---- 录像的实录(只在孩子端):孩子看到、听到、做了什么,攒着每 10 秒一批发给服务端(页面退到后台时 sendBeacon)。
-  //      只记今天、能发消息的话题(以前的只读回放不记)。发不出去就丢,不重试 ----
-  const PLAY = { buf: [], last: '' };
+  //      只记孩子端的话题。发不出去就丢,不重试 ----
+  const PLAY = { buf: [] };
   const playRec = (r) => {
-    if (!S.tutor || S.readonly || S.hist) return;
+    if (!S.tutor || REEL) return;
     PLAY.buf.push({ tutor: S.tutor.name, thread: S.newThread ? null : S.thread, rec: { at: Date.now(), ...r } });
     if (PLAY.buf.length > 600) PLAY.buf.splice(0, PLAY.buf.length - 600);
   };
@@ -2036,19 +1983,17 @@ __WORD_DRAW_JS__
     for (const f of r.effects) runEffect(f);
   };
 
-  const loadDay = async (silent) => {
+  const loadDay = async () => {
     if (!S.tutor || S.reel) return;
     const visit = tutorVisit;
     try {
-      const d = await api('GET', CONV + S.tutor.name + '/' + (S.hist || 'today'));
+      const d = await api('GET', CONV + S.tutor.name + '/today');
       if (visit !== tutorVisit) return;
       setOffline(false);
       S.day = d;
       // 话题:没选过就是当前(末条所在)的;板上只铺这个话题的节。新话题空白态什么都不铺,发出第一句才有话题
       if (!S.thread && !S.newThread) S.thread = d.thread;
       const mine = S.newThread ? [] : d.messages.filter((m) => m.thread === S.thread);
-      const first = mine.find((m) => m.question !== null) || mine[0];
-      S.threadAt = first ? first.at : null;
       const entries = sectionsFromMessages(mine);
       const fresh = [];
       for (const e of entries) {
@@ -2082,45 +2027,17 @@ __WORD_DRAW_JS__
       lsFeed();
       renderHeader();
       clearTimeout(S.pollTimer);
-      if (stillPending) S.pollTimer = setTimeout(() => loadDay(false), 1000);
+      if (stillPending) S.pollTimer = setTimeout(() => loadDay(), 1000);
     } catch (e) {
       if (visit !== tutorVisit) return;
       if (e && e.status === 404) return closeTutor();
       setOffline(true);
     }
   };
-  // ---- 话题:右上角「更多」里的「以前的」「新话题」、空白态、只读回放;话题状态是头像旁的小标签 ----
-  const dateLabel = (date, today) => {
-    if (date === today) return '今天';
-    const [y, mo, da] = date.split('-').map(Number);
-    const t = today.split('-').map(Number);
-    const diff = Math.round((new Date(t[0], t[1] - 1, t[2]) - new Date(y, mo - 1, da)) / 86400000);
-    return diff === 1 ? '昨天' : mo + ' 月 ' + da + ' 日';
-  };
   const clock = (at) => (at && at.length >= 16 ? at.slice(11, 16) : '');
-  const renderHeader = () => {
-    if (!S.tutor) return;
-    const today = S.day ? S.day.date : null;
-    let mo = '';
-    if (S.hist && today) mo = '以前的 · ' + dateLabel(S.hist, S.hist === today ? '' : today) + ' ' + clock(S.threadAt);
-    // 新话题不挂小标签(空板本身就说明了);小课堂照旧
-    else if (S.newThread && S.lecture) mo = '小课堂';
-    $('#c-mo').textContent = mo; $('#c-mo').hidden = !mo;
-  };
-  // 只看(S.readonly:录像、家长预览):选择 / 板不开、没有输入条。
-  // 家长要试老师,到孩子端当一回孩子,用完回清单删那个话题(写进记忆、日记的一起撤)
-  /** 能不能发消息:孩子端 = 不只读;家长端不发 */
-  const canSend = () => !BP.entering && !S.readonly && !(S.lecture && !S.lecture.watch);
-  const renderBar = () => { $('#pill').hidden = !canSend() && !REEL; document.body.classList.toggle('nosend', !canSend() && !REEL); document.body.classList.toggle('ro', S.readonly && !REEL); voiceSync(); };
-  const resetBoard = () => { dispatch({ type: 'halt' }); if (S.stage) closeStage(); clearTimeout(S.pollTimer); S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.partial = null; $('#board').replaceChildren(); };
-  /** 换到某天的某个话题:今天的能接着聊;以前的只读回放(从第一句播) */
-  const switchThread = (date, thread) => {
-    resetBoard();
-    S.hist = date; S.readonly = Boolean(date); S.thread = thread; S.newThread = false; S.threadAt = null; S.via = null;  S.lecture = null;
-    if (S.readonly) liveClose(); else if (!LV.on && liveWanted(S.tutor)) liveOpen();
-    renderBar(); renderSubtitle(); renderHeader();
-    loadDay(!S.readonly);
-  };
+  const renderHeader = () => { $('#c-mo').hidden = !(S.newThread && S.lecture); };
+  const canSend = () => !BP.entering && !REEL && !(S.lecture && !S.lecture.watch);
+  const renderBar = () => { $('#pill').hidden = !canSend() && !REEL; document.body.classList.toggle('nosend', !canSend() && !REEL); voiceSync(); };
   /**
    * 小课堂:看完后的第一条带看的情况与画的;问过以后再看一遍又画了,下一条带新画的。
    * 画的一处带截图:先传成 captures/ 里的文件(同照片),换成路径;传不上就不带这张图。时刻换成离发出去多少毫秒(孩子端自己的钟,不用对钟)
@@ -2143,7 +2060,7 @@ __WORD_DRAW_JS__
     L.done = [...L.done, ...(L.sending || [])]; L.sending = null; L.log = []; L.sent = true; L.rewatch = null;
   };
   /** 孩子发一条(打字、拍照、给老师看、首页按钮的开场):都走实时那条连接,嘴先接住;嘴还没连上(刚进来就发开场)先排着,连上就发。
-   *  不走实时的页面(以前的话题、家长端、录像、预览)发不了 */
+   *  不走实时的页面(录像、预览)发不了 */
   const send = (text, opts = {}) => {
     text = (text || '').trim();
     if (!text && !opts.action && !(opts.photos && opts.photos.length)) return;
@@ -2176,13 +2093,13 @@ __WORD_DRAW_JS__
     if (f.lesson) {
       BP.on = true;
       const key = JSON.stringify(f.lesson);
-      if (R.lessonKey === key && S.stage && S.stage.lesson) return;
-      R.lessonKey = key; R.now = '';
+      if (R.lessonKey === key && S.stage) return;
+      R.lessonKey = key;
       LS.on = true; LS.l = f.lesson; LS.job = null;
       lsOpenStage(); lsShow();
       return;
     }
-    if (S.stage) { closeStage(); R.now = ''; }
+    if (S.stage) closeStage();
   };
   /** 板上的节:哪几节变了就整块重画(往回拖也是);孩子刚发出去的话每次对一下 */
   const reelDraw = (f) => {
@@ -2190,7 +2107,7 @@ __WORD_DRAW_JS__
     const shown = f.sections.filter((fs) => R.entries.some((e) => e.job === fs.job));
     const key = JSON.stringify(shown.map((fs) => fs.job));
     if (key !== R.key) {
-      R.key = key; R.now = '';
+      R.key = key;
       S.sections = shown.map((fs) => R.entries.find((x) => x.job === fs.job));
       const board = $('#board'); const top = board.scrollTop;
       board.replaceChildren(...S.sections.map((sec, i) => renderSection(sec, i)));
@@ -2260,7 +2177,7 @@ __WORD_DRAW_JS__
     const rh = f.hold ? { phase: f.hold.phase, slide: Boolean(f.hold.slide) } : c ? { phase: c.offset < 900 ? 'wait' : 'live', slide: false } : null;
     if (JSON.stringify(rh) !== JSON.stringify(VB.reelHold)) {
       VB.reelHold = rh; voiceSync();
-      if (S.stage?.lesson && rh && rh.phase !== 'tail' && !rh.slide) pressAtAvatar();
+      if (S.stage && rh && rh.phase !== 'tail' && !rh.slide) pressAtAvatar();
       else CV.paper?.set(false);
     }
 
@@ -2432,8 +2349,6 @@ __WORD_DRAW_JS__
       }
       return out.sort((a, b) => a.at - b.at);
     },
-    /** 跳到墙钟的某一刻(调试、探针) */
-    seekAt: (w) => { const R = S.reel; if (R) reelSeek(R.clock.toPlay(w)); },
     /** 拖着进度条:不出声,画面跟着;松手走 seek */
     drag: (p) => { const R = S.reel; if (!R) return; R.seeking = true; R.p = Math.max(0, Math.min(R.clock.total, p)); R.voice = null; R.follow = true; reelTick(); },
     real: (on) => { const R = S.reel; if (!R) return; R.real = on; reelSetClock(); R.voice = null; reelTick(); },
@@ -2442,13 +2357,15 @@ __WORD_DRAW_JS__
   };
   /** 孩子的屏幕开起来:要 /reel 的数据,孩子端的样子铺好(只读、点不动),停在开头;家长页在等就把把手交过去 */
   const reelBoot = async () => {
+    // 直接打开 /reel 时录像栏也在本页，只让录像栏接收输入。
+    for (const el of document.querySelectorAll('#home, #tutor > :not(#main), #main > .tb, #wrap, #lv, #bar')) el.inert = true;
     const tutor = debug.get('tutor') || '', date = debug.get('date') || 'today', thread = debug.get('thread') || '';
     let host = null; try { if (window.parent !== window && typeof window.parent.cotutorReelReady === 'function') host = window.parent; } catch {}
     let d = null;
     try { d = await api('GET', '/api/conversations/' + encodeURIComponent(tutor) + '/' + encodeURIComponent(date) + '/threads/' + encodeURIComponent(thread) + '/reel'); } catch {}
     if (!d) { if (host) { try { host.cotutorReelFail(); } catch {} } else document.body.append(h('div', { class: 'blank' }, h('b', {}, '这个话题没有录像'))); return; }
     document.body.classList.add('rlk');
-    S.tutor = d.face; S.thread = d.thread; S.hist = d.date; S.readonly = true;
+    S.tutor = d.face; S.thread = d.thread;
     // 孩子的屏幕照实时老师页的样子(左栏大头像 + 字幕);有实时轮的话题字幕照这一刻(reelLiveCap),不是实时的轮左栏不写字幕
     liveFace(S.tutor); tintBack(S.tutor); markBoard($('#bmark'), S.tutor);
     $('#tutor').classList.add('on'); pageTheme(false);
@@ -2456,23 +2373,19 @@ __WORD_DRAW_JS__
     const v0 = d.reel.views[0];
     // 示意的键盘(打字时垫在底下):三排字母一排空格,不画真键盘
     document.body.append(h('div', { id: 'rl-kbd' }, ...['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ' '].map((r) => h('div', { class: 'r' }, ...[...r].map((k) => h('span', { class: k === ' ' ? 'sp' : '' }, k === ' ' ? '拼音' : k))))));
-    S.reel = { d, entries: sectionsFromMessages(d.kid), said: kidSaid(d.kid), size: v0 ? [v0.w, v0.h] : REEL_SIZES[d.device] || REEL_SIZES['tablet-landscape'], kb: 0, inKey: '', psKey: '', real: false, speed: 1, p: 0, playing: false, seeking: false, last: 0, key: '', now: '', voice: null, timer: null, clock: null, seen: 0, follow: false, pend: null, subKey: '', hold: null, f: null, t: 0, realtime: Boolean(d.realtime), cap: null, capOf: null, capKey: '' };
+    S.reel = { d, entries: sectionsFromMessages(d.kid), said: kidSaid(d.kid), size: v0 ? [v0.w, v0.h] : REEL_SIZES[d.device] || REEL_SIZES['tablet-landscape'], kb: 0, inKey: '', psKey: '', real: false, speed: 1, p: 0, playing: false, seeking: false, last: 0, key: '', voice: null, timer: null, clock: null, seen: 0, follow: false, pend: null, subKey: '', f: null, t: 0, realtime: Boolean(d.realtime), cap: null, capOf: null, capKey: '' };
     reelSetClock();
     // ?at=时:分:秒 停在那一刻(调试、截图);那天的日期从录像起点取
     const at = /^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/.exec(debug.get('at') || '');
     if (at) { const d0 = new Date(d.reel.startAt); d0.setHours(Number(at[1]), Number(at[2]), Number(at[3] || 0), 0); S.reel.p = Math.max(0, Math.min(S.reel.clock.total, S.reel.clock.toPlay(d0.getTime()))); S.reel.follow = true; }
     // ?end=1 停在最后一帧(家长从记录点进来:最后一帧信息最多,要看过程往前拖)
     else if (debug.get('end')) { S.reel.p = S.reel.clock.total; S.reel.follow = true; }
-    // 孩子的屏幕点不动,只能上下翻:点、按在捕获阶段挡掉(滚动不受影响)
-    for (const k of ['click', 'pointerdown', 'pointerup', 'dblclick', 'contextmenu']) document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#reel')) return; e.stopPropagation(); if (k !== 'pointerdown' && k !== 'pointerup') e.preventDefault(); }, true);
     if (d.live) S.reel.liveTimer = setInterval(reelGrow, 5000);
     renderHeader();
     reelTick();
     window.cotutorReel = reelApi;
     if (host) host.cotutorReelReady(reelApi, { size: S.reel.size });
-    // 焦点在孩子的屏幕里时按键也认:交给外面的录像栏,它认了就不让这一页再处理
-    if (host) document.addEventListener('keydown', (e) => { try { if (host.cotutorReelKey && host.cotutorReelKey({ key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey })) e.preventDefault(); } catch {} });
-    // ?bare=1:只要孩子的屏幕、不要录像栏(cotutor reel --shots 截图)
+    // ?bare=1 只显示孩子的屏幕，供命令行截图。
     else if (!new URLSearchParams(location.search).has('bare')) reelDock.open(reelApi, { toast });
   };
 
@@ -2592,8 +2505,8 @@ __REEL_DOCK_JS__
   // ---- 实时的老师:嘴是 realtime,讲稿由它照念,声音从 WebSocket /api/live/<老师>/ws 下来,
   //      孩子端不念讲稿(板上的节的 step 照旧收事件);讲稿和动作照旧从「今天」拉。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
-  /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;以前的、家长端、录像、预览不走(只看) */
-  const liveWanted = (t) => Boolean(t) && !REEL && !PREVIEW && !S.readonly;
+  /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
+  const liveWanted = (t) => Boolean(t) && !REEL && !PREVIEW;
   const lvSend = (o) => { if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o)); };
   /** 实时时改「谁出声」的事都走这里,页面里不许再直接改 LV.model(tests/live-player.test.ts 数着)。data = release / send 的 body、audio 的那块声音 */
   const liveDispatch = (ev, data) => {
@@ -2649,7 +2562,6 @@ __REEL_DOCK_JS__
   /** 这一刻的状态凑成 VoiceIn(voice-view.ts);录像里孩子的屏幕照记录的按住与播放状态 */
   const voiceNow = () => {
     if (!LV.on) {
-      if (S.readonly && !REEL) return voiceIn({ readonly: true });
       const rh = VB.reelHold;
       return voiceIn({ status: rh ? 'holding' : VB.reelSpeak ? 'mouth' : 'quiet', pending: S.pending, holdAudio: Boolean(rh && rh.phase !== 'wait'), cancel: Boolean(rh && rh.slide) });
     }
@@ -2707,7 +2619,7 @@ __REEL_DOCK_JS__
     const s = LV.on ? replaySec() : null;
     if (s && RP.job !== s.job && LV.model.status !== 'replay') { RP.job = s.job; RP.data = null; RP.miss = false; }
     const playing = LV.on && LV.model.status === 'replay';
-    const quiet = LV.on && LV.model.status === 'quiet' && !S.pending && !S.readonly;
+    const quiet = LV.on && LV.model.status === 'quiet' && !S.pending && !REEL;
     if (quiet && s && !RP.data && !RP.miss && !RP.loading && S.day && S.tutor) {
       RP.loading = true;
       const job = s.job;
@@ -2755,7 +2667,7 @@ __REEL_DOCK_JS__
   /** 点读一块(下面 hearTap):id / label = 在念哪一块;at = 它属于哪一页;mode = loading 在等合成 / playing 在念;req = 第几回(停了、换了,晚到的作废) */
   const ZR = { id: '', label: '', at: '', mode: '', req: 0 };
   /** 这一页能不能点读:实时老师页、这位老师有点读的声音、语文课本的一课(不是目录) */
-  const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !S.readonly && !REEL && S.tutor && S.tutor.hasVoice && p && p.kind === 'book' && p.layout !== 'math' && p.title !== '目录'); };
+  const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && p.kind === 'book' && p.layout !== 'math' && p.title !== '目录'); };
   const readUrl = (audio) => { const p = lessonPage(LS.l); return new URL('/api/kid/textbook/read?tutor=' + encodeURIComponent(S.tutor.name) + '&b=' + encodeURIComponent(p.src) + '&p=' + p.pages[0] + '-' + p.pages[p.pages.length - 1] + (audio ? '&audio=1' : ''), location.href).href; };
   const readMode = (m) => { if (RD.mode === m) return; RD.mode = m; lsShow(); };
   /** 读到哪停的报给服务端(一回一条);done = 读到了课文最后 */
@@ -2885,7 +2797,7 @@ __REEL_DOCK_JS__
   //      孩子端用共享的 Audio 放 /api/kid/textbook/say、练习册的 /api/kid/workbook/say(服务端照分块现取念法、用这位老师点读的声音合成,有缓存);念的时候舞台给那一块铺色(readView 的 zone),
   //      再点同一块停,点别的块换过去;谁让谁同课文点读(liveStep 的 reading)。点了就记一笔(下一轮老师在「孩子做的」里看到),不叫老师 ----
   /** 这一页能不能点读一块:实时老师页、这位老师有点读的声音、课本的一课(不是目录;数学、科学也行)或练习册 */
-  const hearOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !S.readonly && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || p.kind === 'workbook')); };
+  const hearOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || p.kind === 'workbook')); };
   const hearUrl = (id) => {
     const p = lessonPage(LS.l), t = encodeURIComponent(S.tutor.name), z = encodeURIComponent(id);
     const u = p.kind === 'workbook' ? '/api/kid/workbook/say?tutor=' + t + '&w=' + encodeURIComponent(p.src) + '&z=' + z
@@ -3014,10 +2926,10 @@ __REEL_DOCK_JS__
       LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
       LS.inkAt = lsInk() - (lessonPage(LS.l)?.kid.rings?.some((r) => !r.job) ? 1 : 0); lsShow();
     }
-    { const b = $('#board .blank'); if (b) b.remove(); }
+    document.body.classList.remove('lv-opening');
     S.pending = true; if (!S.waitSince) S.waitSince = Date.now();
     renderHeader(); renderSubtitle();
-    clearTimeout(S.pollTimer); S.pollTimer = setTimeout(() => loadDay(false), 300);
+    clearTimeout(S.pollTimer); S.pollTimer = setTimeout(() => loadDay(), 300);
   };
   const liveMsg = (m) => {
     if (TV.wait) TV.wait(m);
@@ -3071,7 +2983,7 @@ __REEL_DOCK_JS__
    * 一直听还是按住说:activity 头上写了 listen: open 的一直听(口语课这种一问一答多的);别的照 cotutor.json 的 live.listen,缺省按住说。
    * 孩子端没有开关:10-20 真跑,孩子想一下停住、「老师。」「那。」、旁边的话都成了一句
    */
-  /** 老师页一律是实时老师页的样子(左栏 + 白板),连不连嘴都一样:以前的话题、不是实时的录像也照它 */
+  /** 老师页一律是实时老师页的样子(左栏 + 白板),录像也照它 */
   const liveFace = (t) => {
     document.body.classList.add('live');
     $('#tutor').style.setProperty('--tc', colorOf(t));
@@ -3328,11 +3240,10 @@ __REEL_DOCK_JS__
       if (press || LV.letGo || S.bar === 'typing') return;
       if (give && (el.disabled || !penInk() || !LV.on || !LV.ready || LV.model.open || document.body.classList.contains('pending'))) return;
       unlock();
-      if (S.readonly && !REEL) { for (const b of voiceButtons) b.shake(); toast('回到今天'); return; }
       if (LV.on && !LV.ready) { connectingHint(); return; }
       if (document.body.classList.contains('pending') && !(LV.on && LV.model.open)) { busyHint(); return; }
       if (LV.on && LV.audio) LV.audio.wake().catch(() => {});
-      const paper = (give || el.id === 'cv-hold') && S.stage?.lesson ? lessonPaper() : null;
+      const paper = (give || el.id === 'cv-hold') && S.stage ? lessonPaper() : null;
       paper?.start(give ? el : $('#cv-hold .vb-av'));
       const gesture = { id, el, y, paper, give, held: false, live: false, cancelled: false, timer: 0 };
       press = gesture;
@@ -3394,7 +3305,7 @@ __REEL_DOCK_JS__
   };
   bindHold($('#lv-hold'), 120, holdTap);
   bindHold($('#cv-hold'), 80, holdTap);
-  $('#cv-hold').addEventListener('pointerdown', () => { if (S.stage?.lesson) cvGhost(true); });
+  $('#cv-hold').addEventListener('pointerdown', () => { if (S.stage) cvGhost(true); });
   bindHold($('#st-go'), 80, giveTap, true);
   // 左栏最底下那排:拍照、相册走输入条与加号面板的那两个 file input(wireFile),打字同点输入条中间那段
   $('#lv-cam .ic').innerHTML = ICON.cameraLg; $('#lv-album .ic').innerHTML = ICON.album; $('#lv-type .ic').innerHTML = ICON.keyboard;
@@ -3585,7 +3496,7 @@ __REEL_DOCK_JS__
     playRec({ k: 'ps', e: 'send' });
     psClose();
     // 只发照片(2026-10-21 撤了配一句话:孩子一次都没用过;实时老师先说「我看一看图片」,孩子接着说就行)
-    if (S.tutor && S.tutor.name === name) { const b = BP.on ? $('#board .blank') : null; if (b) b.remove(); send('', { photos }); bpPhotos(sized); }
+    if (S.tutor && S.tutor.name === name) { document.body.classList.remove('lv-opening'); send('', { photos }); bpPhotos(sized); }
   });
 
   // ---- 启动与心跳:不通就头像灰,什么都不报 ----
@@ -3594,34 +3505,27 @@ __REEL_DOCK_JS__
   else loadHome().then(() => {
     let resume = null; try { resume = sessionStorage.getItem('kid-resume'); sessionStorage.removeItem('kid-resume'); } catch {}
     const open = debug.get('tutor') || resume;
-    // 地址栏里定落在哪的调试参数(tutor / new / hist / step / stage)只管这一次打开:读完就去掉,只留 device。孩子之后从首页换了老师地址栏不跟着变,
+    // 地址栏里的 tutor 只管这一次打开:读完就去掉,只留 device。孩子之后从首页换了老师地址栏不跟着变,
     // 留着的话刷新(或 Safari 自己重载、服务重启后的自动重载)永远回到地址栏里那位(2026-10-08 真机:在数学小课堂刷新跳到语文老师)
     try { const q = new URLSearchParams(); if (debug.get('device')) q.set('device', debug.get('device')); const rest = q.toString(); if (location.search !== (rest ? '?' + rest : '')) history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); } catch {}
     if (open && S.home) {
       const t = S.home.tutors.find((x) => x.name === open);
-      if (t) {
-        // 调试:&new=1 新话题空白态;&hist=<日期>.<话题> 只读回放以前的
-        openTutor(t, { kind: 'today' });
-        setTimeout(() => {
-          const hv = debug.get('hist');
-          if (hv) { const [d, th] = hv.split('.'); switchThread(d, th); }
-        }, 400);
-      }
+      if (t) openTutor(t, { kind: 'today' });
     }
   });
   /** 服务换了新代码:孩子手上没事时重载,回到原来那位老师。正按着、在打字、在等老师、老师正在念、舞台或发照片屏开着,都先不动 */
   const staleReload = () => {
     if (!stale || document.hidden || REEL) return;
     if (press || S.pending || S.stage || S.bar !== 'idle' || psEl.classList.contains('on')) return;
-    try { if (S.tutor && !S.readonly) sessionStorage.setItem('kid-resume', S.tutor.name); } catch {}
+    try { if (S.tutor) sessionStorage.setItem('kid-resume', S.tutor.name); } catch {}
     location.reload();
   };
-  setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(true); } else loadHome(); }, 5000);
+  setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(); } else loadHome(); }, 5000);
   // 离线页(offline-sw.ts):电脑关了、睡着了时,点开主屏幕图标看到「老师们还没到」,不是浏览器的报错。只在 https(或 localhost)上有;回放、预览里不装
   if (!REEL && !PREVIEW && window.isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) (S.tutor ? loadDay(true) : loadHome()); });
-  // 孩子端刷新(手动的、Safari 自己重载的)回到手上这位老师;在首页刷新就回首页。只读回放不记(重载回来是今天的)
-  if (!REEL && !PREVIEW) window.addEventListener('pagehide', () => { try { if (S.tutor && !S.readonly) sessionStorage.setItem('kid-resume', S.tutor.name); else sessionStorage.removeItem('kid-resume'); } catch {} });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) (S.tutor ? loadDay() : loadHome()); });
+  // 孩子端刷新(手动的、Safari 自己重载的)回到手上这位老师;在首页刷新就回首页。录像和首页预览不记
+  if (!REEL && !PREVIEW) window.addEventListener('pagehide', () => { try { if (S.tutor) sessionStorage.setItem('kid-resume', S.tutor.name); else sessionStorage.removeItem('kid-resume'); } catch {} });
 })();
 </script>
 </html>

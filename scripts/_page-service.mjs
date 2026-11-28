@@ -38,7 +38,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, tutor, dictation = false }) {
+async function serve(home, { homePage = false, tutor, dictation = false, sandbox = false }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -47,13 +47,15 @@ async function serve(home, { homePage = false, tutor, dictation = false }) {
   process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;
   process.env.COTUTOR_TTS_ENDPOINT = tts.url;
   const { initWorkspace } = await import('../src/app/cli/init.ts');
+  const { openSandbox } = await import('../src/app/cli/sandbox.ts');
   const { loadWorkspace } = await import('../src/app/workspace.ts');
   const { createContext, createHandler } = await import('../src/app/http/app.ts');
   const { makeLiveUpgrade } = await import('../src/app/ws/route.ts');
   const { publishHome } = await import('../src/runtime/home/store.ts');
   const { localDate } = await import('../src/shared/time.ts');
 
-  const { root } = await initWorkspace({ slug: 'probe', name: '小明', dir: join(home, 'ws') });
+  const workspace = await initWorkspace({ slug: 'probe', name: '小明', dir: join(home, 'ws') });
+  const root = sandbox ? (await openSandbox(workspace.root)).root : workspace.root;
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
   cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };

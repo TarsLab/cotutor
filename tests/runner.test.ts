@@ -496,7 +496,7 @@ try {
   check('「## 想要小课堂」进给家长的尾巴,孩子看不到', mh.parentText?.startsWith('## 想要小课堂\n- 题面: 找规律填数') === true && !mh.kidText?.includes('题面') && !JSON.stringify((await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json).includes('交错数列'), JSON.stringify(mh));
   check('没有起别的老师', !existsSync(join(root, 'conversations', 'scene-maker')) && !ctx.runner.running('helper'));
 
-  // ---- 话题:新话题不 resume;缺省接当前话题;指定今天的旧话题 resume 它自己的会话;预览图 / 日期路由 ----
+  // ---- 话题:新话题不 resume;缺省接当前话题;指定今天的旧话题 resume 它自己的会话;预览图与今天的孩子视图 ----
   now = new Date(2026, 8, 9, 10, 20);
   type TMsg = { job: string; thread?: string; kidText?: string | null };
   type TDay = { index: { session: { id: string } | null; sessions: Record<string, { id: string }>; messages: TMsg[] } };
@@ -532,13 +532,15 @@ try {
   check('预览图:存今天的话题 200;不是 jpeg、没这个话题 400', (await route('PUT', pvUrl, ctx, { thread: newThread, image: jpg })).status === 200 && (await route('PUT', pvUrl, ctx, { thread: newThread, image: 'data:image/png;base64,AAAA' })).status === 400 && (await route('PUT', pvUrl, ctx, { thread: '0000-9', image: jpg })).status === 400);
   const pvGet = await route('GET', `${pvUrl}?thread=${newThread}`, ctx);
   check('预览图:取回 jpeg 文件;没存过的 404', pvGet.status === 200 && pvGet.contentType === 'image/jpeg' && readFileSync(pvGet.file!).length === 7 && (await route('GET', `${pvUrl}?thread=${oldThread}`, ctx)).status === 404, JSON.stringify(pvGet));
-  const kdOld = (await route('GET', '/api/kid/conversations/math-tutor/2026-09-08', ctx)).json as { date: string; thread: string | null; messages: { thread: string }[] };
-  check('日期路由给那天的孩子视图(带 thread);未来 / 坏日期 400;today 也带 thread', kdOld.date === '2026-09-08' && kdOld.messages.length > 0 && kdOld.messages.every((m) => typeof m.thread === 'string') && kdOld.thread === kdOld.messages[kdOld.messages.length - 1].thread && (await route('GET', '/api/kid/conversations/math-tutor/2027-01-01', ctx)).status === 400 && (await route('GET', '/api/kid/conversations/math-tutor/2026-13-01', ctx)).status === 400 && ((await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json as { thread: string }).thread === oldThread);
+  const todayUrl = '/api/kid/conversations/math-tutor/today';
+  const kidToday = (await route('GET', todayUrl, ctx)).json as { thread: string; messages: { thread: string }[] };
+  check('孩子端今天的记录带当前话题', kidToday.thread === oldThread && kidToday.messages.at(-1)?.thread === oldThread);
+  check('孩子端只提供今天的记录', (await route('GET', '/api/kid/conversations/math-tutor/2026-09-08', ctx)).status === 404);
 
   // ---- 打分与记账(《obsidian仓库设计.md》§4 / §6):话题打星 → 记账 → 「## 记账」段落进 vault 的日记 ----
   const rateUrl = (th: string) => `/api/conversations/math-tutor/2026-09-09/threads/${th}/rating`;
   check('打星:1–5 之外 400、没这个话题 404、写回索引', (await route('PUT', rateUrl(newThread), ctx, { rating: 6 })).status === 400 && (await route('PUT', rateUrl('0000-9'), ctx, { rating: 3 })).status === 404 && (await route('PUT', rateUrl(newThread), ctx, { rating: 4 })).status === 200 && (await route('PUT', rateUrl(oldThread), ctx, { rating: 2 })).status === 200 && ((await day('math-tutor', '2026-09-09')).json as { index: { ratings: Record<string, number> } }).index.ratings[newThread] === 4);
-  const kidBefore = ((await route('GET', '/api/kid/conversations/math-tutor/2026-09-09', ctx)).json as { messages: unknown[] }).messages.length;
+  const kidBefore = kidToday.messages.length;
   // 数学老师有记忆:记完账该接一轮整理(2026-09-18)
   const mathMem = join(root, 'vault', '记忆', '数学老师.md');
   writeFileSync(mathMem, '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-01 凑十他懂\n家长写的别出选择题\n- 2026-09-02 讲角用手指比划\n');
@@ -550,7 +552,7 @@ try {
   const booked = (await day('math-tutor', '2026-09-09')).json as { index: { booked: Record<string, string>; messages: { job: string; bookkeep?: { thread: string }; from: string; thread?: string; result: string; bookkeeping?: unknown }[] } };
   const bkMsgs = booked.index.messages.filter((m) => m.bookkeep);
   check('索引:booked 记了两个话题;记账那轮 from: system、落在原话题里、bookkeeping 物化', Object.keys(booked.index.booked).length === 2 && bkMsgs.length === 2 && bkMsgs.every((m) => m.from === 'system' && m.thread === m.bookkeep!.thread && m.result === 'ok' && m.bookkeeping), JSON.stringify(bkMsgs));
-  check('孩子端看不到记账那轮', ((await route('GET', '/api/kid/conversations/math-tutor/2026-09-09', ctx)).json as { messages: unknown[] }).messages.length === kidBefore);
+  check('孩子端看不到记账那轮', ((await route('GET', todayUrl, ctx)).json as { messages: unknown[] }).messages.length === kidBefore);
   const tidyMsgs = booked.index.messages.filter((m) => (m as { tidy?: true }).tidy) as { job: string; from: string; thread?: string; remembered?: string[]; warnings?: string[] }[];
   check('整理记忆:记完账起一轮(from: system、自成新话题),改 / 删(家长手写的也删)/ 加落盘,找不到的进提醒,不受每轮两条的上限', tidyMsgs.length === 1 && tidyMsgs[0].from === 'system' && tidyMsgs[0].thread === tidyMsgs[0].job && readFileSync(mathMem, 'utf8') === '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-09 凑十熟练了\n- 2026-09-02 讲角用手指比划\n- 2026-09-09 整理时新记的\n' && tidyMsgs[0].remembered?.length === 3 && tidyMsgs[0].warnings?.some((w) => w.includes('没有这句话')) === true && !tidyMsgs[0].warnings?.some((w) => w.includes('一轮最多')), JSON.stringify(tidyMsgs) + readFileSync(mathMem, 'utf8'));
   const tidyRun = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `2026-09-09.${tidyMsgs[0].job}.run.json`), 'utf8')) as { prompt: string };

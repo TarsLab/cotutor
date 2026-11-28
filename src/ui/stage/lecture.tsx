@@ -75,7 +75,7 @@ export interface LectureStageProps {
   marks: StageMark[];
   /** 从这一刻停着打开(点了画的卡);不给 = 从头、先点「开始看」 */
   at?: number;
-  /** 只看不画(家长端、以前的话题) */
+  /** 录像里展示孩子当时的笔迹 */
   view?: boolean;
   onMarks(marks: StageMark[]): void;
   onFinished(w: LectureWatch): void;

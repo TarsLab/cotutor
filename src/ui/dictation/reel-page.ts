@@ -26,7 +26,7 @@ ${faviconLinks()}
 ${REEL_DOCK_CSS}
 </style></head>
 <body>
-<div id="rl-screen" hidden><iframe id="rl-frame" title="孩子的屏幕" allow="autoplay"></iframe></div>
+<div id="rl-screen" hidden><iframe id="rl-frame" inert title="孩子的屏幕" allow="autoplay"></iframe></div>
 ${REEL_DOCK_HTML}
 <div id="toast"></div>
 <script>

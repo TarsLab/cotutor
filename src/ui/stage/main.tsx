@@ -81,7 +81,7 @@ function App(): JSX.Element {
   if (debug) return <LectureStage ref={lecture} bundleUrl={debug.url} title={debug.title} marks={[]} onMarks={noMarks} onFinished={onLectureDone} onError={onError} />;
   const l = lesson?.lesson as Lesson | undefined;
   const page = l ? l.pages.find((p) => p.id === l.at) : undefined;
-  // 小课堂那一页:一堂课一个播放器(换了课重装);readonly = 只看(以前的、家长端),follow = 录像跟着放
+  // 小课堂那一页:一堂课一个播放器(换了课重装);readonly = 只看，follow = 跟随录像时钟
   if (lesson && l && page?.kind === 'lecture' && lesson.lecture) {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;

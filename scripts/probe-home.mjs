@@ -124,7 +124,7 @@ try {
   ok('手势换页也会选中对应的页签', await until(`document.querySelector('#tabs [aria-current="page"]')?.dataset.tutor === 'math-tutor'`));
   await pick('chinese-tutor');
   await tap('.pc.front .bt-act:not(.bt-cover)');
-  ok('看图说话从拍照屏进', await until(`document.querySelector('#tutor.on') && document.querySelector('#board .bp-start')`));
+  ok('看图说话从拍照屏进', await until(`document.querySelector('#photo-white').getBoundingClientRect().width > 0`));
   await tap('#back');
   await until(`!document.querySelector('#tutor.on')`);
   await pick('english-tutor');
@@ -136,21 +136,29 @@ try {
   await tap('.pc.front [data-tile="talk"]');
   ok('入口刚撤掉时回到首页', await until(`window.rejectedDoor && !document.querySelector('#tutor.on')`, 12));
   await tap('.pc.front [data-tile="talk"]');
-  ok('口语新话题保留选照片入口', await until(`document.querySelector('#tutor.on') && document.querySelector('#board .bp-start')`));
+  ok('口语新话题保留选照片入口', await until(`document.querySelector('#photo-white').getBoundingClientRect().width > 0`));
   const oralDay = "(await (await fetch('/api/kid/conversations/english-tutor/today')).json())";
-  const white = await evaluate(`[...document.querySelectorAll('#lv-acts .lv-go, .bp-start .ask-go')].find((b) => b.textContent.includes('用白纸') && b.getBoundingClientRect().width > 0)?.classList.contains('lv-go')`);
-  await tap(white ? '#lv-acts .lv-go:last-child' : '.bp-start .ask-go:last-child');
+  await tap('#photo-white');
   const ready = (question) => `(async () => { const d = ${oralDay}; return !d.pending && d.messages.some((m) => m.question === ${JSON.stringify(question)} && m.reply); })()`;
   ok('口语新话题让老师先开场', await until(ready('口语课')));
   await evaluate(`document.querySelector('#typed').value = 'Hello!', document.querySelector('#go').click()`);
   ok('口语课收到了孩子的话', await until(ready('Hello!')));
   const thread = await evaluate(`(async () => ${oralDay}.messages.find((m) => m.question === 'Hello!')?.thread)()`);
+  await send('Page.reload');
+  ok('刷新回到刚才的话题和课页', await until(`(async () => {
+    const frame = document.querySelector('#tutor.on #stage.on #st-frame');
+    if (!frame || new URL(frame.src).searchParams.get('card') !== 'lesson:' + ${JSON.stringify(thread)}) return false;
+    const d = ${oralDay};
+    return d.thread === ${JSON.stringify(thread)} && d.messages.at(-1)?.question === 'Hello!';
+  })()`));
   await tap(await evaluate(`document.querySelector('#stage.on') ? '#st-x' : '#back'`));
   await until(`!document.querySelector('#tutor.on')`);
+  await until("document.querySelector('#tabs [data-tutor=\"english-tutor\"]')");
+  await pick('english-tutor');
   await tap('.pc.front [data-tile="talk"]');
   ok('口语课回到同一话题，只送回来的开场', await until(`(async () => {
     const mine = ${oralDay}.messages.filter((m) => m.thread === ${JSON.stringify(thread)});
-    return !document.querySelector('#board .bp-start') && mine.filter((m) => m.question === '口语课' && m.reply).length === 1 && mine.at(-1)?.question === '回来了';
+    return !document.querySelector('#photo-white').getBoundingClientRect().width && mine.filter((m) => m.question === '口语课' && m.reply).length === 1 && mine.at(-1)?.question === '回来了';
   })()`));
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   ws.close();

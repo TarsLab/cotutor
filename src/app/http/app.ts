@@ -764,7 +764,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       await appendFile(join(ws.root, '.cotutor', 'voice-diag.jsonl'), `${JSON.stringify(row)}\n`).catch(() => {});
       return { status: 200, json: { ok: true } };
     }
-    const kid =/^\/api\/kid\/conversations\/([a-z0-9][a-z0-9-]*)\/(today|messages|preview|photos|play|\d{4}-\d{2}-\d{2})$/.exec(p);
+    const kid =/^\/api\/kid\/conversations\/([a-z0-9][a-z0-9-]*)\/(today|messages|preview|photos|play)$/.exec(p);
     if (kid) {
       const [, tutor, tail] = kid;
       const t = ws.config.tutors[tutor];
@@ -793,14 +793,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       // 作业照片(R5):先传图拿 path,再连 path 一起发消息;不起老师、不计上限
       if (tail === 'photos') return method === 'POST' ? uploadPhoto(ws, body, ctx.now()) : { status: 405, json: { error: 'method_not_allowed' } };
-      // 左栏的纸:GET ?key=<话题 | new> 读;PUT {key, state} 存(清掉那几版的图只认 captures/ 里在的)。不起老师
       if (tail === 'today' && method === 'GET') {
         return { status: 200, json: await kidDay(ctx, tutor, date) };
-      }
-      // 以前的某一天(只读回放;未来的日期与坏日期 400)
-      if (DATE_RE.test(tail) && method === 'GET') {
-        if (tail > date || Number.isNaN(Date.parse(tail))) return { status: 400, json: { error: 'bad_request' } };
-        return { status: 200, json: await kidDay(ctx, tutor, tail) };
       }
       // 话题的预览图(首页续着的册):PUT {thread, page, pdfPage} 记课本页码，其他页交 {thread, image}(只收今天的话题);GET ?thread=&date= 取
       if (tail === 'preview' && method === 'PUT') {
@@ -991,7 +985,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!ws.config.tutors[tutor] || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
       return { status: 200, json: { gone: await ctx.runner.leave(tutor, localDate(ctx.now()), thread) } };
     }
-    // 一节课此刻的样子(src/runtime/journal/lesson-store.ts):孩子端回到这节课、刷新页面时照它铺;只读的(以前的、家长看)也照它
+    // 一节课此刻的样子(src/runtime/journal/lesson-store.ts):孩子端回到这节课、刷新页面时照它铺
     if (p === '/api/kid/lesson' && method === 'GET') {
       const tutor = url.searchParams.get('tutor') ?? '', date = url.searchParams.get('date') ?? '', thread = url.searchParams.get('thread') ?? '';
       if (!ws.config.tutors[tutor] || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[0-9A-Za-z.-]{1,40}$/.test(thread)) return { status: 404, json: { error: 'not_found' } };

@@ -319,12 +319,9 @@ export function buildReel(input: ReelInput): Reel | null {
     }
     return sent < 0 ? null : { ...c, from: voice && hold >= 0 && hold <= sent ? hold : sent, sent, voice };
   };
-  /** 照通话放的轮:下面的实录(play 记录)不再改它们——实时时孩子端的播放器不念讲稿,它的记录里没有念 */
-  const callJobs = new Set<string>();
   /** 实时的一轮照通话放:接住是一段嘴的声音(mouth),每句从孩子端开始放它的那一刻(read)到下一句或这段放完,孩子按住到松手是原声 */
   const callTrack = (m: ConversationMessage, ct: NonNullable<ReturnType<typeof callTurn>>, t0: number, next: number): void => {
     const { call } = ct;
-    callJobs.add(m.job);
     const W = (t: number): number => call.startAt + t;
     const stop = next - call.startAt;
     marks.push({ kind: 'said', at: W(ct.from), job: m.job, label: reelSaid(m) });
@@ -471,16 +468,19 @@ export function buildReel(input: ReelInput): Reel | null {
   notes.sort((a, b) => a.at - b.at);
 
   // ---- 起止与空白 ----
+  // 孩子开口前和老师说完后都可能转屏或翻页，这些画面也在时间线上。
+  const frames = plays.filter((r) => r.k === 'view' || r.k === 'lesson');
   const points = [...rings.map((r) => r.at), ...tracks.map((t) => t.at), ...speakAt, ...clips.map((c) => c.from), ...lectures.map((x) => x.from), ...holds.map((x) => x.from), ...types.map((x) => x.from), ...photoScreens.map((x) => x.from)].filter((x) => Number.isFinite(x));
-  const startAt = Math.min(...points);
+  const startAt = Math.min(frames[0]?.at ?? Infinity, ...points);
   const running = live.some((m) => m.result === 'running');
-  const lastAt = Math.max(...rings.map((r) => r.at), ...tracks.map((t) => t.doneAt), ...liveStarts, ...lectures.map((x) => x.to), ...clips.map((c) => c.to), ...notes.map((n) => n.postAt), ...says.map((x) => x.to), ...holds.map((x) => x.to), ...types.map((x) => x.to), ...photoScreens.map((x) => x.to));
+  const lastAt = Math.max(frames.at(-1)?.at ?? -Infinity, ...rings.map((r) => r.at), ...tracks.map((t) => t.doneAt), ...liveStarts, ...lectures.map((x) => x.to), ...clips.map((c) => c.to), ...notes.map((n) => n.postAt), ...says.map((x) => x.to), ...holds.map((x) => x.to), ...types.map((x) => x.to), ...photoScreens.map((x) => x.to));
   const endAt = running ? Math.max(input.now, lastAt) : lastAt + REEL_TAIL_MS;
   const gaps: ReelGap[] = [];
   for (const w of waits) if (w.to - w.from > REEL_WAIT_KEEP_MS) gaps.push({ kind: 'wait', from: w.from + REEL_WAIT_KEEP_MS, to: w.to, ms: w.to - w.from });
   // 忙的时段(有人在说、老师在写、孩子在录):两段之间超过 REEL_THINK_MIN_MS 的空当压成 think。
   // 空当里孩子在小课堂上画了一处:前后各留 1 秒照真实时间放(压缩时不会一闪而过),空当被切开,后一段标 cont
   const busy: [number, number][] = [
+    ...frames.map((f): [number, number] => [f.at, f.at]),
     ...waits.map((w): [number, number] => [w.from, w.to]),
     ...tracks.map((t): [number, number] => [t.at, t.doneAt]),
     ...says.map((x): [number, number] => [x.from, x.to]),

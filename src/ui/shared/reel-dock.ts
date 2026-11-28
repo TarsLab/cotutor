@@ -20,9 +20,9 @@
 
 export const REEL_DOCK_CSS = `
   /* 录像:上半孩子的屏幕(占满宽度,不画设备框),下半录像栏 */
-  #rl-screen { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--paper); }
+  #rl-screen { touch-action:none; position:relative; flex:1; min-height:0; overflow:hidden; background:var(--paper); }
   #rl-screen[hidden] { display:none; }
-  #rl-frame { position:absolute; left:0; top:0; width:1180px; height:820px; border:0; transform-origin:0 0; background:var(--paper); }
+  #rl-frame { pointer-events:none; position:absolute; left:0; top:0; width:1180px; height:820px; border:0; transform-origin:0 0; background:var(--paper); }
   #reel { position:relative; padding:14px 16px calc(env(safe-area-inset-bottom) + 12px); display:flex; flex-direction:column; gap:4px; border-top:1px solid var(--line); background:var(--paper); }
   #reel[hidden] { display:none; }
   #rl-grab { position:absolute; left:50%; top:0; width:72px; height:16px; margin-left:-36px; padding:0; border:0; background:transparent; touch-action:none; cursor:pointer; }
@@ -275,7 +275,7 @@ export const REEL_DOCK_JS = `
     const seekBy = (ms) => { if (!RE) return; const st = RE.get(); if (st) RE.seek(Math.max(0, Math.min(st.total, st.p + ms))); };
     const speedBy = (d) => { if (!RE) return; const st = RE.get(); const i = Math.max(0, Math.min(speeds.length - 1, speeds.indexOf(st.speed) + d)); RE.speed(speeds[i]); q('#rl-speed').textContent = speeds[i] + '×'; };
     const keys = (open) => { q('#rl-keys').hidden = !open; };
-    /** 快捷键:这一页的、孩子屏幕里转上来的(window.cotutorReelKey)走同一个;在输入框里打字时不接管 */
+    /** 快捷键:录像栏接收按键，在输入框里打字时不接管 */
     const onKey = (e) => {
       if (!RE || e.metaKey || e.ctrlKey || e.altKey) return false;
       const t = e.target;
@@ -304,7 +304,6 @@ export const REEL_DOCK_JS = `
       // 空格落在按钮上松手时还会点一下:先把焦点拿走,免得放了又停
       if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     });
-    window.cotutorReelKey = (e) => onKey(e);
     /** 耳机、媒体键、控制中心(Media Session):放停、上一章 / 下一章;锁屏写这是哪件事、第几章 */
     const media = (on) => {
       const ms = navigator.mediaSession; if (!ms) return;

@@ -136,7 +136,7 @@ try {
   await tapAt(tile.x, tile.y);
   const laid = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelector('.bk-blank') && d.querySelectorAll('.bk-past path').length > 0; })()`, 20000);
   await sleep(1200);
-  const st1 = await evaluate(`(() => { const d = ${STAGE}; return { divs: [...d.querySelectorAll('.bk-div')].map((x) => (x.querySelector('.wk')?.textContent ?? '') + '|' + x.querySelector('.dy').textContent), blank: d.querySelector('.bk-blank b')?.textContent, start: Boolean(document.querySelector('#board .bp-start, #lv-acts .lv-go')), bp: getComputedStyle(document.querySelector('#st-bp')).display }; })()`);
+  const st1 = await evaluate(`(() => { const d = ${STAGE}; return { divs: [...d.querySelectorAll('.bk-div')].map((x) => (x.querySelector('.wk')?.textContent ?? '') + '|' + x.querySelector('.dy').textContent), blank: d.querySelector('.bk-blank b')?.textContent, start: document.querySelector('#photo-white').getBoundingClientRect().width > 0, bp: getComputedStyle(document.querySelector('#st-bp')).display }; })()`);
   const paper = await inStage('.bk-blank');
   const b1 = await bar();
   ok('点「检查作业」:不到拍照屏,铺一整本(两周各一道宽条,今天一道宽条),最后一张白纸;那天画的一笔垫在页上', Boolean(laid) && !st1.start && JSON.stringify(st1.divs) === JSON.stringify(['11月9日 – 15日|星期五', '11月16日 – 22日|星期五', '11月23日 – 29日|今天']) && st1.blank === '把写好的作业拍进来', JSON.stringify(st1));

@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
  * 录像的实录孩子端这一段的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身):
- * 孩子端进语文老师 → 点开输入框打一句 → 页面退到后台(pagehide)→ 拦下发出去的实录:
- * 话题对、打字的开与打的字记了、按顺序、不再记播放位置(讲稿不念了);家长端 /parent 看同一个话题什么都不发。
- * (2026-11-17 以前点的是选择题卡、看弹窗开关;课里的卡删了。)
+ * 孩子端打字、转屏后读回实录。家长在录像栏跳转能重现两种尺寸，在画面上点击和滚动不操作孩子端。
  *
  * 用法:node scripts/probe-play.mjs
  */
@@ -28,7 +26,7 @@ const TAP = `(() => {
 })();`;
 
 const tmp = probeDir('cotutor-probe-play-');
-const service = await pageService(tmp, { tutor: 'chinese-tutor' });
+const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true });
 const { base } = service;
 
 let browser = null;
@@ -48,17 +46,37 @@ try {
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP });
 
+  const resize = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await resize(1180, 820);
   // ---- 孩子端 ----
   await send('Page.navigate', { url: `${base}/?tutor=chinese-tutor` });
-  await until(`document.querySelector('#tutor')?.classList.contains('on') && document.querySelectorAll('#board > .sec').length > 0`);
-  await sleep(1500);
-  // 横屏实时老师页的输入条平时收着:点「打字」出来
-  await evaluate(`document.querySelector('#lv-type').click()`);
-  await sleep(200);
-  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = '画蛇'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const tap = async (selector) => {
+    const pos = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...pos, button: 'left', clickCount: 1 });
+  };
+  const paper = "document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-paper')";
+  const readCamera = (root) => `(() => { const paper = ${root}; if (!paper) return null;
+    const m = new DOMMatrix(paper.style.transform); return [m.a, m.e, m.f]; })()`;
+  const childCamera = readCamera(paper);
+  ok('试用课页显示打字按钮', await until(`document.querySelector('#cv-type')?.getBoundingClientRect().width > 0 && Boolean(${paper})`));
+  await tap('#cv-type');
+  await until(`document.activeElement?.id === 'typed'`);
+  await send('Input.insertText', { text: '画蛇' });
   await sleep(500);
-  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); t.blur(); return true; })()`);
-  await sleep(300);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+  const normal = await evaluate(childCamera);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  const point = await evaluate(`(() => { const r = document.querySelector('#st-frame').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  for (let i = 0; i < 2; i++) {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  ok('孩子双击课页放到两倍', await until(`Math.abs(${childCamera}?.[0] - ${normal?.[0] * 2}) < .002`));
+  await resize(820, 1180);
+  await sleep(2200);
+  const recordedCamera = await evaluate(childCamera);
   await evaluate(`window.dispatchEvent(new Event('pagehide'))`);
   await sleep(500);
   const sent = await evaluate(`window.__play`);
@@ -73,14 +91,43 @@ try {
 
   // ---- 家长端看同一个话题:不记 ----
   await send('Page.navigate', { url: `${base}/parent` });
+  await resize(1180, 820);
   // 清单是一天的时间线:每个话题一条 .pev,上面的 .kid 按钮开录像;今天只有语文老师聊过
   await until(`document.querySelectorAll('.pev .kid').length > 0`);
-  await evaluate(`document.querySelector('.pev .kid').click()`);
+  await tap('.pev .kid');
   await until(`!document.querySelector('#rl').hidden && !document.querySelector('#rl-screen').hidden`);
-  await sleep(800);
-  await evaluate(`window.dispatchEvent(new Event('pagehide'))`);
-  await sleep(300);
-  ok('家长端看:什么都不发', (await evaluate(`window.__play.length`)) === 0);
+  const frame = "document.querySelector('#rl-frame')";
+  const screen = frame + '.contentWindow';
+  const sizeIs = (w, h) => `${screen}.cotutorReel && ${screen}.innerWidth === ${w} && ${screen}.innerHeight === ${h}`;
+  ok('录像最后一帧还原孩子的竖屏', await until(sizeIs(820, 1180)));
+  const key = async (name) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name }); };
+  await key('Home');
+  ok('录像栏回开头还原横屏', await until(sizeIs(1180, 820)));
+  await key('End');
+  ok('再跳到结尾回到竖屏', await until(sizeIs(820, 1180)));
+
+  const replayCamera = readCamera(screen + '.' + paper);
+  ok('竖屏课页与孩子当时的位置和倍率一致', await until(`(() => { const got = ${replayCamera}, want = ${JSON.stringify(recordedCamera)};
+    return got && want && Math.abs(got[0] - want[0]) < .002 && Math.abs(got[1] - want[1]) <= 1 && Math.abs(got[2] - want[2]) <= 1; })()`));
+  const state = `(() => { const f = ${screen}, book = f.document.querySelector('#st-frame')?.contentDocument;
+    return [f.cotutorReel.get().p, f.document.querySelector('#tutor').className, book?.querySelector('.bk-paper')?.style.transform]; })()`;
+  const pos = await evaluate(`(() => { const r = ${frame}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await evaluate(`(() => { const f = ${screen}; window.reelInputs = 0;
+    for (const doc of [f.document, f.document.querySelector('#st-frame')?.contentDocument].filter(Boolean)) {
+      for (const k of ['pointerdown', 'click', 'wheel', 'touchstart']) doc.addEventListener(k, () => window.reelInputs++, true);
+    }
+  })()`);
+  const before = await evaluate(state);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...pos, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...pos, deltaX: 0, deltaY: 240 });
+  for (const [type, span] of [['touchStart', 25], ['touchMove', 70], ['touchEnd', 0]]) {
+    const touchPoints = span ? [-span, span].map((dx, id) => ({ x: pos.x + dx, y: pos.y, id })) : [];
+    await send('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+  await sleep(350);
+  ok('画面不接收点击、滚轮和双指手势，播放位置和课页不动',
+    (await evaluate('window.reelInputs')) === 0 && JSON.stringify(await evaluate(state)) === JSON.stringify(before));
+  ok('家长看录像时孩子端不写实录', (await evaluate(`${screen}.__play.length`)) === 0);
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
   await service.close(browser);

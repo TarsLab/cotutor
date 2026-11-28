@@ -59,16 +59,12 @@ ${DICT_REEL_JS}
     real: function (on) { if (!RL) return; RL.real = on; RL.clock = drClock(RL.r, on); RL.p = RL.clock.toPlay(RL.t); reelTick(); },
     speed: function (x) { if (!RL) return; RL.speed = x; var a = reelAudio(); a.defaultPlaybackRate = x; a.playbackRate = x; },
     stop: function () { if (RL) { clearInterval(RL.timer); reelHush(); RL = null; } },
-    /** 跳到离开始 t 毫秒那一刻(探针) */
-    seekAt: function (t) { if (RL) reelTo(RL.clock.toPlay(t), false); },
   };
   var reelBoot = function () {
     var host = null; try { if (window.parent !== window && typeof window.parent.cotutorReelReady === 'function') host = window.parent; } catch (e) {}
     // 只在家长端的录像外壳里开;直接打开什么都不放(孩子端页面里不写家长端的路径)
     if (!host) { document.body.textContent = '录像要从家长端打开'; return; }
     document.body.classList.add('rlk');
-    // 点不动,只能上下翻:点、按在捕获阶段挡掉(滚动不受影响)
-    ['click', 'pointerdown', 'pointerup', 'dblclick', 'contextmenu'].forEach(function (k) { document.addEventListener(k, function (e) { e.stopPropagation(); if (k !== 'pointerdown' && k !== 'pointerup') e.preventDefault(); }, true); });
     var path = '/api/dictation/' + encodeURIComponent(REEL_ID);
     Promise.all([api('GET', path), api('GET', path + '/kid')]).then(function (x) {
       S.v = x[1]; showFace();
@@ -81,8 +77,6 @@ ${DICT_REEL_JS}
       reelTick();
       window.cotutorReel = reelApi;
       host.cotutorReelReady(reelApi, { size: RL.f.size || [1180, 820] });
-      // 焦点在孩子的屏幕里时按键也认:交给外面的录像栏,它认了就不让这一页再处理
-      document.addEventListener('keydown', function (e) { try { if (host.cotutorReelKey && host.cotutorReelKey({ key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey })) e.preventDefault(); } catch (x) {} });
     }, function () { host.cotutorReelFail(); });
   };
 

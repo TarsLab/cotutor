@@ -19,8 +19,6 @@ export interface VoiceIn {
   photo: boolean;
   /** 嘴连上了(页面的 LV.ready) */
   ready: boolean;
-  /** 在看以前的话题:只能看,不接(左栏底下一行「回到今天」) */
-  readonly: boolean;
   /** 按着:麦克风开上了没有、往上滑过门限没有、多久没声音(毫秒) */
   holdAudio: boolean;
   cancel: boolean;
@@ -44,14 +42,13 @@ export interface VoiceView {
 export const VOICE_SILENT_MS = 3000;
 
 export function voiceIn(p: Partial<VoiceIn> = {}): VoiceIn {
-  return { status: 'quiet', open: false, hearing: false, ducked: false, muted: false, turn: false, pending: false, photo: false, ready: true, readonly: false, holdAudio: false, cancel: false, silentMs: 0, hint: '', ...p };
+  return { status: 'quiet', open: false, hearing: false, ducked: false, muted: false, turn: false, pending: false, photo: false, ready: true, holdAudio: false, cancel: false, silentMs: 0, hint: '', ...p };
 }
 
 const voiceLook = (key: string, big: string, o: Partial<VoiceView> = {}): VoiceView =>
   ({ key, big, small: '', face: 'still', mic: '', photo: false, shake: false, breathe: false, press: 'hold', ...o });
 
 export function voiceView(i: VoiceIn): VoiceView {
-  if (i.readonly) return voiceLook('readonly', '以前的话题', { face: 'dim', press: 'hint' });
   if (!i.ready || i.hint === 'connecting') return voiceLook('connecting', '正在叫老师', { face: 'dim', shake: !!i.hint, press: 'hint' });
   if (i.status === 'holding') {
     if (i.cancel) return voiceLook('cancel', '松手取消');

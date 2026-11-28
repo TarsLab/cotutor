@@ -17,7 +17,6 @@ export interface VoiceScene {
 export const VOICE_SCENES: VoiceScene[] = [
   { group: '老师这边', name: '安静 · 等你说', note: '老师讲完、孩子还没开口', input: {}, tutor: 'chinese', expect: 'idle' },
   { group: '老师这边', name: '正在叫老师', note: '刚进老师页、换连接,嘴还没连上(一两秒);按了晃一下', input: { ready: false }, tutor: 'chinese', expect: 'connecting' },
-  { group: '老师这边', name: '以前的话题 · 只能看', note: '看以前的话题:灰着、不接(按了晃一下),底下一行「回到今天」', input: { readonly: true }, tutor: 'chinese', expect: 'readonly' },
   { group: '老师这边', name: '老师在说', note: '老师讲解时头像静止，字幕留在页底', input: { status: 'mouth' }, tutor: 'chinese', expect: 'tutor' },
   { group: '老师这边', name: '老师两句之间', note: '两句话之间，老师签保持静止', input: { status: 'mouth' }, tutor: 'chinese', expect: 'tutor' },
   { group: '老师这边', name: '老师在想', note: '立即显示「老师在想」，等满两秒 C 环才转', input: { pending: true }, tutor: 'chinese', expect: 'think' },

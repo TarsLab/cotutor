@@ -155,7 +155,7 @@ try {
   console.log('  ', await shot('0-首页.png'));
   await tapAt(tile.x, tile.y);
   const opened = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-page').length >= 1; })()`, 20000);
-  const top = await evaluate(`({ bp: document.querySelector('#stage').classList.contains('bp'), bk: document.querySelector('#stage').classList.contains('bk'), cam: getComputedStyle(document.querySelector('#st-bp')).display, start: Boolean(document.querySelector('#board .bp-start')) })`);
+  const top = await evaluate(`({ bp: document.querySelector('#stage').classList.contains('bp'), bk: document.querySelector('#stage').classList.contains('bk'), cam: getComputedStyle(document.querySelector('#st-bp')).display, start: document.querySelector('#photo-white').getBoundingClientRect().width > 0 })`);
   ok('点方砖:不到拍照屏,直接上板,铺的是课本的目录(两页)', Boolean(opened) && !top.start && (await bookState()).pages === 2, JSON.stringify({ top, st: await bookState() }));
   ok('板的顶栏没有拍照、相册', top.bk && top.cam === 'none', JSON.stringify(top));
   await sleep(1500);

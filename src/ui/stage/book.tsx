@@ -6,7 +6,7 @@
  *  - 老师「看」了一处(look.n 变了):窗滚到那一块(大小不变,近的滑过去,远的直接到),块里的字一行一行刷上荧光黄(读的顺序,像老师拿荧光笔划一遍)、停一会儿淡掉;
  *    字行是服务端找「看」的那一块时一起给的(look.rows,跨页的段不会把中间的脚注带进来);没给的(照片的第几张、新拍的照片)照框在文字层里挑,
  *    文字层还没拉下来就等它,白纸、照片没认出字的整块铺一层。没看就不动——他眼前的就是老师要讲的。
- *  - 只读(录像、家长看)照记录的窗摆:以前孩子缩放过的窗照样放得下(camFor)。
+ *  - 录像按记录的窗定位和缩放(camFor)，画面只随录像时钟变化。
  *  - Apple Pencil(pointerType = pen)写画,手指永远不落笔;笔在纸上时别的手指(手掌)不算。课本页、练习册上随时能画(预习时自己圈生字、标段,练习册就是拿笔做的);
  *    照片、白纸页上老师请了写、圈…才能画。请没请只管抬笔后替不替他交(服务端照 open 判)。
  *    试用(mousePen,电脑上没有笔):能落笔时鼠标当笔(课本页上一直是,拖不动页,用滚轮),不能落笔时鼠标还是手指;滚轮照常滚。
@@ -63,7 +63,7 @@ export interface BookStageProps {
   id: string;
   /** 一节课此刻的样子(页面落好了老师念过的那几句的动作) */
   lesson: Lesson;
-  /** 只看(录像、家长端、以前的) */
+  /** 只看录像 */
   readonly?: boolean;
   hand?: 'left' | 'right';
   /** 试用(电脑上):能落笔时鼠标当笔,不能落笔时还是当手指(拖着滚、点字) */
@@ -371,9 +371,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const glide = useRef(0);
   const settle = useRef(0);
   const sharpTask = useRef<{ cancel(): void } | null>(null);
-  /** 手指:按下的几根、这一下是轻点还是拖、两指时的起点 */
-  const touches = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ kind: 'tap' | 'pan' | 'pinch'; x0: number; y0: number; cam0: Cam; d0?: number; m0?: [number, number] } | null>(null);
+  /** 跟踪第一根手指，用按下的位置区分轻点与拖动 */
+  const touchId = useRef<number | null>(null);
+  const gesture = useRef<{ kind: 'tap' | 'pan'; x0: number; y0: number; cam0: Cam } | null>(null);
   const moved = useRef(false);
   /** 窗的大小:页宽铺满(1)、两倍(2) */
   const zoom = useRef<1 | 2>(1);
@@ -440,29 +440,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // ---- 窗 ----
   /** 窗的大小(CSS 像素) */
   const vsize = (): [number, number] => { const r = view.current?.getBoundingClientRect(); return [r?.width || 1, r?.height || 1]; };
-  /** 倍数的上下限:缩到整页看得全,放到一页宽的六倍 */
-  const sRange = (): [number, number] => {
-    const [vw, vh] = vsize();
-    const g = geo.current;
-    const pageH = g?.sheets[0]?.height ?? BOOK_W * BOOK_ASPECT;
-    return [Math.min(vw / BOOK_W, vh / pageH) * 0.9, (vw / BOOK_W) * 6];
-  };
-  /** 窗不跑出这一条:孩子的窗大小定死(页宽 × zoom),边贴着书页;只读的照以前,中心留在条子里 */
+  /** 孩子翻页时窗宽由缩放档决定，边缘贴在书页内。 */
   const clamp = (c: Cam): Cam => {
-    if (!readonly) {
-      const [vw, vh] = vsize();
-      const h = bottomOf();
-      const s = (vw / BOOK_W) * zoom.current;
-      const hw = vw / 2 / s, hh = vh / 2 / s;
-      return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h ? hh : Math.min(h - hh, Math.max(hh, c.cy)) };
-    }
-    const [lo, hi] = sRange();
-    const s = Math.min(hi, Math.max(lo, c.s));
-    const h = geo.current?.height ?? BOOK_W;
-    return { s, cx: Math.min(BOOK_W, Math.max(0, c.cx)), cy: Math.min(h, Math.max(0, c.cy)) };
+    const [vw, vh] = vsize();
+    const h = bottomOf();
+    const s = (vw / BOOK_W) * zoom.current;
+    const hw = vw / 2 / s, hh = vh / 2 / s;
+    return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h ? hh : Math.min(h - hh, Math.max(hh, c.cy)) };
   };
   /** 这一条的底(窗能滚到哪):作业本到白纸的底,课本的一课多一行「下一课」 */
-  const bottomOf = (): number => { const g = geo.current; return g?.hw && !readonly ? g.hw.end : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0); };
+  const bottomOf = (): number => { const g = geo.current; return g?.hw ? g.hw.end : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0); };
   /** 窗现在看着的那一块(场景坐标) */
   const viewBox = (c = cam.current): Box => { const [vw, vh] = vsize(); return [c.cx - vw / 2 / c.s, c.cy - vh / 2 / c.s, c.cx + vw / 2 / c.s, c.cy + vh / 2 / c.s]; };
   const apply = (): void => {
@@ -579,14 +566,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const next = strokes.length ? cellsHere().find((x) => x.kind === c.kind && x.kind !== 'trace' && !written[x.id] && x.id !== c.id && Math.abs(x.box[1] - c.box[1]) < 3 && x.box[0] > c.box[0]) : undefined;
     if (next) openPad(next); else closePad();
   };
-  /** 一块(场景坐标)放进窗里:整块看得见,四周留点边 */
+  /** 录像照记录的窗还原中心与倍率。孩子续课时回到记录的位置。 */
   const camFor = (b: Box): Cam => {
     const [vw, vh] = vsize();
-    return clamp({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(vw / (b[2] - b[0]), vh / (b[3] - b[1])) });
+    const w = b[2] - b[0], h = b[3] - b[1];
+    if (w <= 0 || h <= 0) return clamp(cam.current);
+    const c = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(vw / w, vh / h) };
+    return readonly ? c : clamp(c);
   };
-  /** 老师的「看」:窗大小不变,滚到那一块——放得下就摆在窗中间,放不下就块顶贴着窗顶(让过顶栏);只读的照 camFor */
+  /** 老师的「看」:窗大小不变,滚到那一块——放得下就摆在窗中间,放不下就块顶贴着窗顶(让过顶栏) */
   const lookAt = (b: Box): Cam => {
-    if (readonly) return camFor(b);
     const [vw, vh] = vsize();
     const s = (vw / BOOK_W) * zoom.current;
     const fits = (b[3] - b[1]) * s <= vh - LOOK_TOP_PX * 2;
@@ -639,7 +628,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
    * 让白纸条从窗口中间偏上开始(题目上面那截滚出去,孩子要看再往回拖)
    */
   const goStrip = (q: Box): void => {
-    if (readonly) { goLook(q, q); return; }
     const [vw, vh] = vsize();
     const s = (vw / BOOK_W) * zoom.current;
     const top = LOOK_TOP_PX / s, win = vh / s;
@@ -723,7 +711,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 窗里的页都画好了才交;窗、老师的卡、孩子的笔画都没变就不再交 */
   const shoot = (): void => {
     const g = geo.current;
-    if (!g || !onShot || readonly || touches.current.size || pen.current) return;
+    if (!g || !onShot || readonly || touchId.current !== null || pen.current) return;
     const b = viewBox();
     if (!visibleDrawn(g, b)) { if (shotTries.current++ < 20) scheduleShot(); return; }
     shotTries.current = 0;
@@ -1005,7 +993,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const v = readonly ? latest.current.view : null;
       // 孩子的窗:老师让看的那一块;没有就照状态里记的窗(目录上次翻到的那一课那一行、刷新前停的地方),摆在窗中间
       const kv = !readonly && !fb ? latest.current.view : null;
-      cam.current = v ? camFor(v) : fb ? lookAt(fb) : kv ? camFor(kv) : hw && !readonly ? hwStart(hw) : pageTop();
+      cam.current = v ? camFor(v) : fb ? lookAt(fb) : kv ? camFor(kv) : hw ? hwStart(hw) : pageTop();
       apply();
       if (L && !v) flashLook(L.box, L.rows);
       setPhase('ready');
@@ -1134,13 +1122,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (L && L.n !== lookedN.current) {
       lookedN.current = L.n;
       // 白纸条开着:题目在上、白纸条在下;没开:那一块摆到窗里
-      if (strip && strip.key === L.label) { if (touches.current.size || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box); }
-      else if (touches.current.size || pen.current) pendingFrame.current = { box: L.box, rows: L.rows }; else goLook(frameBox(L.box, g.sheets), L.box, L.rows);
+      if (strip && strip.key === L.label) { if (touchId.current !== null || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box); }
+      else if (touchId.current !== null || pen.current) pendingFrame.current = { box: L.box, rows: L.rows }; else goLook(frameBox(L.box, g.sheets), L.box, L.rows);
     } else if (strip && opened && !readonly) {
-      if (touches.current.size || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box);
+      if (touchId.current !== null || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box);
     }
     // 录像:孩子的窗跟着
-    if (readonly && lesson.view) moveTo(camFor(lesson.view), true);
+    if (readonly && lesson.view) moveTo(camFor(lesson.view), false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teacherNow, inkNow, cellsNow, lesson.look?.n, lesson.view?.join(','), phase, geoKey, JSON.stringify([strip, strip ? page?.kid.stripInk[strip.key]?.length : 0, page?.kid.turns, canTurn])]);
 
@@ -1173,11 +1161,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [go?.n, phase]);
 
   useEffect(() => {
-    const ro = new ResizeObserver(() => { cam.current = clamp(cam.current); apply(); scheduleSharp(); });
+    let measured = false;
+    const ro = new ResizeObserver(() => {
+      if (readonly && latest.current.view) {
+        moveTo(camFor(latest.current.view), false);
+      } else {
+        cam.current = clamp(cam.current);
+        apply();
+        if (measured && !readonly && geo.current) {
+          moved.current = true;
+          settled();
+        } else scheduleSharp();
+      }
+      measured = true;
+    });
     if (view.current) ro.observe(view.current);
-    return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(settle.current); window.clearTimeout(shotTimer.current); window.clearTimeout(lastTap.current?.timer); sharpTask.current?.cancel(); };
+    return () => { ro.disconnect(); cancelAnimationFrame(glide.current); window.clearTimeout(reportTimer.current); window.clearTimeout(settle.current); window.clearTimeout(shotTimer.current); window.clearTimeout(lastTap.current?.timer); sharpTask.current?.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [readonly]);
 
   // ---- 手 ----
   const toScene = (x: number, y: number): [number, number] => {
@@ -1416,7 +1417,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   /** 手指轻点:等一下看是不是双击;双击切窗的大小,不是双击就照轻点 */
   const fingerTap = (x: number, y: number): void => {
-    if (readonly) { tap(x, y); return; }
     const L = lastTap.current, now = performance.now();
     if (L && now - L.t < DOUBLE_MS && Math.hypot(x - L.x, y - L.y) < TAP_PX * 4) {
       window.clearTimeout(L.timer);
@@ -1468,17 +1468,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
 
   const down = (e: React.PointerEvent): void => {
-    if (phase !== 'ready') return;
+    if (readonly || phase !== 'ready') return;
     cancelAnimationFrame(glide.current);
     lastHand.current = performance.now();
     // 目录上笔、鼠标都当手指(只滚和点一项)
-    if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark && !readonly))) {
+    if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark))) {
       // 笔:写画(开放了圈、画);点一下当轻点
-      touches.current.clear(); gesture.current = null;
+      touchId.current = null; gesture.current = null;
       try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
       const p = toScene(e.clientX, e.clientY);
       const path = el('path', { d: pathD([p]), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' });
-      const ok = canMark && !readonly && inkHere(p[1]);
+      const ok = canMark && inkHere(p[1]);
       if (ok) { svg.current?.querySelector('.bk-ink')?.append(path); onPen?.(); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
       const eligible = page?.kind === 'book' ? page.layout !== 'prose' && page.title !== BOOK_TOC :
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
@@ -1489,39 +1489,31 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     // 笔在纸上:别的手(手掌)不算;孩子的窗不两指缩放,第二根手指不算
-    if (pen.current) return;
-    if (!readonly && touches.current.size) return;
+    if (pen.current || touchId.current !== null) return;
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 同上 */ }
-    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const pts = [...touches.current.values()];
-    if (pts.length === 1) {
-      gesture.current = { kind: 'tap', x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
-      trail.current = [];
-      // 能写的格:按住一会儿还没滚起来,铺上按着的那一格
-      if (!tocNow.current.on && !readonly) {
-        window.clearTimeout(cellPressTimer.current);
-        cellPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touches.current.size !== 1) return; const [sx, sy] = toScene(g.x0, g.y0); const c = cellAt(sx, sy); if (c) { cellHint(c, 'press'); return; } if (readAt(g.x0, g.y0) < 0) { const z = zoneAt(sx, sy); if (z) zoneHint(z, 'press'); } }, TOC_PRESS_MS);
-      }
-      // 点读的钮:按住一会儿还没滚起来,钮深一点
-      if (readNow.current.on) {
-        window.clearTimeout(readPressTimer.current);
-        readPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touches.current.size !== 1) return; const k = readAt(g.x0, g.y0); if (k >= 0) readHint(k, 'press'); }, TOC_PRESS_MS);
-      }
-      // 目录:按住一会儿还没滚起来,铺上按着的那一项
-      if (tocNow.current.on && !tocGoing.current) {
-        window.clearTimeout(tocPressTimer.current);
-        tocPressTimer.current = window.setTimeout(() => { const g = gesture.current; const a = g?.kind === 'tap' && touches.current.size === 1 ? tocAt(g.x0, g.y0) : null; if (a) tocShow(a, 'press'); }, TOC_PRESS_MS);
-      }
+    touchId.current = e.pointerId;
+    gesture.current = { kind: 'tap', x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
+    trail.current = [];
+    // 能写的格:按住一会儿还没滚起来,铺上按着的那一格
+    if (!tocNow.current.on) {
+      window.clearTimeout(cellPressTimer.current);
+      cellPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touchId.current === null) return; const [sx, sy] = toScene(g.x0, g.y0); const c = cellAt(sx, sy); if (c) { cellHint(c, 'press'); return; } if (readAt(g.x0, g.y0) < 0) { const z = zoneAt(sx, sy); if (z) zoneHint(z, 'press'); } }, TOC_PRESS_MS);
     }
-    else if (pts.length === 2) {
-      const [a, b] = pts;
-      gesture.current = { kind: 'pinch', x0: 0, y0: 0, cam0: { ...cam.current }, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: [(a.x + b.x) / 2, (a.y + b.y) / 2] };
-      moved.current = true;
+    // 点读的钮:按住一会儿还没滚起来,钮深一点
+    if (readNow.current.on) {
+      window.clearTimeout(readPressTimer.current);
+      readPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touchId.current === null) return; const k = readAt(g.x0, g.y0); if (k >= 0) readHint(k, 'press'); }, TOC_PRESS_MS);
+    }
+    // 目录:按住一会儿还没滚起来,铺上按着的那一项
+    if (tocNow.current.on && !tocGoing.current) {
+      window.clearTimeout(tocPressTimer.current);
+      tocPressTimer.current = window.setTimeout(() => { const g = gesture.current; const a = g?.kind === 'tap' && touchId.current !== null ? tocAt(g.x0, g.y0) : null; if (a) tocShow(a, 'press'); }, TOC_PRESS_MS);
     }
   };
   const move = (e: React.PointerEvent): void => {
+    if (readonly) return;
     // 目录:鼠标、悬着的笔(没按下)移到哪一项上就浅浅铺一层
-    if (tocNow.current.on && e.pointerType !== 'touch' && !touches.current.has(e.pointerId) && !pen.current) {
+    if (tocNow.current.on && e.pointerType !== 'touch' && touchId.current !== e.pointerId && !pen.current) {
       if (tocGoing.current) return;
       const a = e.buttons ? null : tocAt(e.clientX, e.clientY);
       if (a && (tocShown.current?.title !== a.title || tocShown.current.mode !== 'hover')) tocShow(a, 'hover');
@@ -1529,7 +1521,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     // 能写的格:鼠标、悬着的笔(没按下)移上去浅浅铺一层
-    if (e.pointerType !== 'touch' && !e.buttons && !pen.current && !touches.current.has(e.pointerId) && !readonly) {
+    if (e.pointerType !== 'touch' && !e.buttons && !pen.current && touchId.current !== e.pointerId) {
       const [sx, sy] = toScene(e.clientX, e.clientY);
       const c = cellAt(sx, sy);
       if (c) cellHint(c, 'hover'); else if (cellHinted.current?.mode === 'hover') cellHint(null, 'hover');
@@ -1553,25 +1545,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       p.el.setAttribute('d', pathD(p.pts));
       return;
     }
-    if (!touches.current.has(e.pointerId)) return;
-    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchId.current !== e.pointerId) return;
     const g = gesture.current;
     if (!g) return;
-    const pts = [...touches.current.values()];
-    if (g.kind === 'pinch' && pts.length >= 2) {
-      const [a, b] = pts;
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const m: [number, number] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-      const r = view.current!.getBoundingClientRect();
-      const [vw, vh] = [r.width, r.height];
-      // 两指起点中间那个点(场景坐标)跟着两指现在的中间走
-      const c0 = g.cam0;
-      const ax = (g.m0![0] - r.left - vw / 2) / c0.s + c0.cx, ay = (g.m0![1] - r.top - vh / 2) / c0.s + c0.cy;
-      const s = clamp({ ...c0, s: c0.s * (d / g.d0!) }).s;
-      cam.current = clamp({ s, cx: ax - (m[0] - r.left - vw / 2) / s, cy: ay - (m[1] - r.top - vh / 2) / s });
-      apply();
-      return;
-    }
     const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     if (g.kind === 'tap' && Math.hypot(dx, dy) < TAP_PX) return;
     // 滚起来了:不是点,按着的那一项拿掉
@@ -1608,16 +1584,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       settled();
       return;
     }
-    if (!touches.current.has(e.pointerId)) return;
-    touches.current.delete(e.pointerId);
+    if (touchId.current !== e.pointerId) return;
+    touchId.current = null;
     const g = gesture.current;
-    const left = [...touches.current.values()];
-    if (left.length === 1) {
-      // 两指放开一指:剩下那根接着拖,从这里重新算起(不跳)
-      gesture.current = { kind: 'pan', x0: left[0].x, y0: left[0].y, cam0: { ...cam.current } };
-      return;
-    }
-    if (left.length) return;
     gesture.current = null;
     window.clearTimeout(cellPressTimer.current);
     if (cellHinted.current?.mode === 'press') cellHint(null, 'press');
@@ -1635,26 +1604,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 鼠标、笔离开了课本:悬着铺的那一项拿掉 */
   const leave = (): void => { if (tocShown.current?.mode === 'hover') tocShow(null, 'hover'); if (cellHinted.current?.mode === 'hover') cellHint(null, 'hover'); if (zoneHinted.current?.mode === 'hover') zoneHint(null, 'hover'); if (readHover.current?.mode === 'hover') readHint(-1, 'hover'); };
-  /** 电脑上:滚轮上下滚(两倍时也左右);只读的照以前滚轮放大缩小(围着鼠标那一点) */
+  /** 孩子用滚轮挪窗，两倍时也能横滚。 */
   const wheel = (e: React.WheelEvent): void => {
-    if (phase !== 'ready') return;
+    if (readonly || phase !== 'ready' || e.ctrlKey) return;
     lastHand.current = performance.now();
     leave();
-    if (!readonly) {
-      if (e.ctrlKey) return;
-      const c = cam.current;
-      cam.current = clamp({ ...c, cx: c.cx + e.deltaX / c.s, cy: c.cy + e.deltaY / c.s });
-      apply();
-      moved.current = true;
-      window.clearTimeout(wheelTimer.current);
-      wheelTimer.current = window.setTimeout(settled, 200);
-      return;
-    }
-    const [ax, ay] = toScene(e.clientX, e.clientY);
     const c = cam.current;
-    const s = clamp({ ...c, s: c.s * Math.exp(-e.deltaY * 0.0015) }).s;
-    const r = view.current!.getBoundingClientRect();
-    cam.current = clamp({ s, cx: ax - (e.clientX - r.left - r.width / 2) / s, cy: ay - (e.clientY - r.top - r.height / 2) / s });
+    cam.current = clamp({ ...c, cx: c.cx + e.deltaX / c.s, cy: c.cy + e.deltaY / c.s });
     apply();
     moved.current = true;
     window.clearTimeout(wheelTimer.current);

@@ -44,7 +44,7 @@ export function pointsOf(el: ChalkSkeleton): [number, number][] | null {
     .map((p) => [num(el.x) + p[0], num(el.y) + p[1]]);
 }
 
-function boxOfPoints(pts: readonly [number, number][]): Bounds {
+function boxOfPoints(pts: readonly (readonly [number, number])[]): Bounds {
   return { minX: Math.min(...pts.map((p) => p[0])), minY: Math.min(...pts.map((p) => p[1])), maxX: Math.max(...pts.map((p) => p[0])), maxY: Math.max(...pts.map((p) => p[1])) };
 }
 
@@ -136,7 +136,7 @@ export function samplePoints(el: ChalkSkeleton, bounds: Bounds = elementBounds(e
 }
 
 /** 点在不在多边形里(首尾连上;射线法) */
-export function insidePolygon(poly: readonly [number, number][], [x, y]: readonly [number, number]): boolean {
+export function insidePolygon(poly: readonly (readonly [number, number])[], [x, y]: readonly [number, number]): boolean {
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i];
@@ -147,6 +147,6 @@ export function insidePolygon(poly: readonly [number, number][], [x, y]: readonl
 }
 
 /** 一串点的包围盒(圈的大小、位置) */
-export function boundsOfPoints(pts: readonly [number, number][]): Bounds {
+export function boundsOfPoints(pts: readonly (readonly [number, number])[]): Bounds {
   return boxOfPoints(pts);
 }

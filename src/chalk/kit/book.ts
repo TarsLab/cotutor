@@ -5,12 +5,13 @@
  *
  * 场景坐标:一页的宽是 1000,高 = 1000 × 页的高宽比;几页从上往下排。每页底下没有字的那一条裁掉(bookCut:教育平台盖的「仅供个人学习使用」就印在那里),
  * 页和页直接连着(没裁的页之间空 BOOK_GAP)。老师的记号、孩子的笔画、窗都在这套坐标里,所以窗怎么动,孩子画在第 55 页上的那一笔都还在那里。
- * 这个文件是纯函数:索引(BookPage)由服务端读好给进来(落到页上之前找框、上下文包)或舞台拉来(点字)。
+ * 这个文件是纯函数:服务端和舞台共用索引(BookPage)与分块,用 bookRing 从一笔里找孩子指的块、字或图。
  * 老师的动作落到页上在 src/board/lesson-fit.ts;这里只有课本的几何。
  */
 
-import { bookChrome, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
-import { insidePolygon } from '../geometry.ts';
+import { bodySize, bookChrome, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
+import { boundsOfPoints, insidePolygon } from '../geometry.ts';
+import { PHOTO_ITEM } from './photo.ts';
 
 /** 一页的宽(场景坐标) */
 export const BOOK_W = 1000;
@@ -74,6 +75,8 @@ export const bookHeight = (sheets: readonly BookSheet[]): number => (sheets.leng
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 const union = (bs: readonly Box[]): Box | null => (bs.length ? [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] : null);
 const toScene = (sh: BookSheet, x1: number, y1: number, x2: number, y2: number): Box => [r1(x1 * sh.s), r1(sh.top + y1 * sh.s), r1(x2 * sh.s), r1(sh.top + y2 * sh.s)];
+/** 分块里的千分比框 → 场景框 */
+const zoneSceneBox = (p: BookPage, sh: BookSheet, b: Box): Box => toScene(sh, b[0] * (p.w / 1000), b[1] * (p.h / 1000), b[2] * (p.w / 1000), b[3] * (p.h / 1000));
 
 /** 一行在场景里的框 */
 export const lineBox = (sh: BookSheet, l: BookLine): Box => toScene(sh, l.x1, l.y1, l.x2, l.y2);
@@ -771,7 +774,7 @@ export function bookRegions(pages: readonly BookPage[], sheets: readonly BookShe
     const sh = sheetOf(sheets, p.n), zp = zones.find((x) => x.page === p.n);
     if (!sh || !zp) return [];
     const kx = p.w / 1000, ky = p.h / 1000;
-    const scene = (b: readonly number[]): Box => toScene(sh, b[0] * kx, b[1] * ky, b[2] * kx, b[3] * ky);
+    const scene = (b: Box): Box => zoneSceneBox(p, sh, b);
     const out: SceneRegion[] = (zp.regions ?? []).map((r) => ({ id: `${p.n}.${r.id}`, label: r.label, kind: r.kind, box: scene(r.box) }));
     const visit = (zs: readonly Zone[], path: readonly Zone[]): void => {
       for (const z of zs) {
@@ -800,9 +803,8 @@ export function bookSayZones(pages: readonly BookPage[], sheets: readonly BookSh
   return pages.flatMap((p) => {
     const sh = sheetOf(sheets, p.n), zp = zones.find((x) => x.page === p.n);
     if (!sh || !zp) return [];
-    const kx = p.w / 1000, ky = p.h / 1000;
     const out: SayZone[] = [];
-    walkZones(zp.zones, (z) => { if (z.say) out.push({ id: z.id, label: z.label, box: toScene(sh, z.box[0] * kx, z.box[1] * ky, z.box[2] * kx, z.box[3] * ky) }); });
+    walkZones(zp.zones, (z) => { if (z.say) out.push({ id: z.id, label: z.label, box: zoneSceneBox(p, sh, z.box) }); });
     return out;
   });
 }
@@ -818,13 +820,152 @@ export function sayZoneAt(zones: readonly SayZone[], x: number, y: number): SayZ
   return best;
 }
 
-/** 一笔合拢了没有(圈、画的圆):够大,起笔收笔挨得近 */
-function closedStroke(pts: readonly (readonly [number, number])[]): boolean {
-  if (pts.length < 5) return false;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-  const [x1, y1] = pts[0], [x2, y2] = pts[pts.length - 1];
-  return Math.min(w, h) >= 12 && Math.hypot(x2 - x1, y2 - y1) <= Math.min(Math.max(w, h) * 0.15, 40);
+type Point = readonly [number, number];
+type Stroke = readonly Point[];
+interface RingZone extends SayZone { kind: Zone['kind']; children?: RingZone[] }
+interface RingSegment { text: string; box: Box }
+interface RingChar { ch: string; row: number; box: Box }
+interface RingPage { zones: RingZone[]; regions: Pick<SceneRegion, 'box' | 'kind'>[]; chars: RingChar[]; charHeight: number }
+interface RingLoop { poly: Stroke; box: Box }
+export type BookRingResult =
+  | { kind: 'open' | 'tiny' | 'answer' | 'margin' }
+  | (RingLoop & { kind: 'blocks' | 'many'; zones: RingZone[] })
+  | (RingLoop & { kind: 'words'; cont: RingZone; segs: RingSegment[]; text: string })
+  | (RingLoop & { kind: 'figure'; cont: RingZone; text: string });
+
+/** 孩子端或完整的分块都能用。字只取印在页上的行,练习册给点字用的词条会和正文重复。 */
+export function bookRingPage(p: BookPage, sh: BookSheet, zp: ZonePage): RingPage {
+  const zone = (z: Zone): RingZone => ({
+    id: z.id, kind: z.kind, label: z.label, box: zoneSceneBox(p, sh, z.box),
+    ...(z.children ? { children: z.children.map(zone) } : {}),
+  });
+  const lines = p.lines.filter((l) => l.f !== PHOTO_ITEM);
+  const chars = lines.flatMap((l, row) => l.chars.filter((c) => c.c.trim()).map((c) => ({
+    ch: c.c, row, box: toScene(sh, c.x1, l.y1, c.x2, l.y2),
+  })));
+  return { zones: zp.zones.map(zone), chars, regions: bookRegions([p], [sh], [zp]), charHeight: bodySize(lines) * sh.s };
+}
+
+// 合拢、取样和覆盖的数照「圈着问」设计稿里能画的样张。长度都是场景坐标。
+const LOOP_MIN_POINTS = 5, LOOP_MIN_SIDE = 12, LOOP_GAP_SHARE = 0.15, LOOP_MAX_GAP = 40;
+const CROSS_EPSILON = 1e-9, RING_CHAR_HEIGHT = 0.8;
+const ZONE_GRID = 10, RING_GRID = 30;
+const ANSWER_SHARE = 0.75, WHOLE_ZONE_SHARE = 0.6, WHOLE_RING_SHARE = 0.5, CONTAINER_SHARE = 0.75, TEXT_SHARE = 0.2;
+const RING_ZONE_LIMIT = 3;
+
+const boxArea = (b: Box): number => (b[2] - b[0]) * (b[3] - b[1]);
+const inBox = (b: Box, [x, y]: Point): boolean => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+const pointShare = (pts: Stroke, has: (p: Point) => boolean): number => pts.filter(has).length / pts.length;
+function strokeBox(pts: Stroke): Box {
+  const { minX, minY, maxX, maxY } = boundsOfPoints(pts);
+  return [minX, minY, maxX, maxY];
+}
+
+function crossing(a: Point, b: Point, c: Point, d: Point): Point | null {
+  const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < CROSS_EPSILON) return null;
+  const dx = c[0] - a[0], dy = c[1] - a[1];
+  const t = (dx * sy - dy * sx) / den, u = (dx * ry - dy * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * rx, a[1] + t * ry] : null;
+}
+
+/** 起收笔挨着就用整笔;收笔过头,从后往前找与前半笔相交的地方,只留交点之间的一圈。 */
+function closedStroke(pts: Stroke, minSide: number): RingLoop | { kind: 'open' | 'tiny' } {
+  if (pts.length < LOOP_MIN_POINTS) return { kind: 'open' };
+  const box = strokeBox(pts), w = box[2] - box[0], h = box[3] - box[1];
+  if (Math.min(w, h) < minSide) return { kind: 'tiny' };
+  const first = pts[0], last = pts[pts.length - 1];
+  const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  if (Math.min(w, h) >= LOOP_MIN_SIDE && gap <= Math.min(Math.max(w, h) * LOOP_GAP_SHARE, LOOP_MAX_GAP)) return { poly: pts, box };
+
+  const half = Math.floor(pts.length / 2);
+  for (let i = pts.length - 2; i >= half; i--) {
+    for (let j = 0; j < Math.min(i - 1, half); j++) {
+      const p = crossing(pts[i], pts[i + 1], pts[j], pts[j + 1]);
+      if (!p) continue;
+      const poly = [p, ...pts.slice(j + 1, i + 1)], b = strokeBox(poly);
+      if (Math.min(b[2] - b[0], b[3] - b[1]) >= minSide) return { poly, box: b };
+    }
+  }
+  return { kind: 'open' };
+}
+
+/** 块框按横竖等分取样量「块有多少在圈里」;圈的外框按长边定方格量「圈有多少在块里」。 */
+function zoneCoverage(poly: Stroke, box: Box): number {
+  let hits = 0;
+  for (let i = 0; i < ZONE_GRID; i++) {
+    const x = box[0] + (i + 0.5) * (box[2] - box[0]) / ZONE_GRID;
+    for (let j = 0; j < ZONE_GRID; j++) {
+      const y = box[1] + (j + 0.5) * (box[3] - box[1]) / ZONE_GRID;
+      if (insidePolygon(poly, [x, y])) hits++;
+    }
+  }
+  return hits / (ZONE_GRID * ZONE_GRID);
+}
+
+function ringSamples({ poly, box }: RingLoop): Point[] {
+  const step = Math.max(box[2] - box[0], box[3] - box[1]) / RING_GRID;
+  const out: Point[] = [];
+  for (let x = box[0] + step / 2; x < box[2]; x += step) {
+    for (let y = box[1] + step / 2; y < box[3]; y += step) {
+      if (insidePolygon(poly, [x, y])) out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+/** 一笔指着哪块、哪行字或哪处图;老师请着用笔时调用方直接走作答。返回的框和截下的圈都在场景里。 */
+export function bookRing(pts: Stroke, page: RingPage): BookRingResult {
+  const loop = closedStroke(pts, page.charHeight * RING_CHAR_HEIGHT);
+  if ('kind' in loop) return loop;
+  const answer = page.regions.some((r) => (r.kind === 'circle' || r.kind === 'draw') && pointShare(pts, (p) => inBox(r.box, p)) >= ANSWER_SHARE);
+  if (answer) return { kind: 'answer' };
+  const samples = ringSamples(loop);
+  if (!samples.length) return { kind: 'tiny' };
+
+  const whole: RingZone[] = [], candidates: RingZone[] = [];
+  const visit = (zone: RingZone, wholeParent: boolean): void => {
+    const b = zone.box, outer = loop.box;
+    let covered = wholeParent;
+    if (b[2] >= outer[0] && b[3] >= outer[1] && b[0] <= outer[2] && b[1] <= outer[3]) {
+      candidates.push(zone);
+      if (!covered && zoneCoverage(loop.poly, b) >= WHOLE_ZONE_SHARE) {
+        whole.push(zone);
+        covered = true;
+      }
+    }
+    for (const child of zone.children ?? []) visit(child, covered);
+  };
+  for (const zone of page.zones) visit(zone, false);
+  if (whole.length && pointShare(samples, (p) => whole.some((z) => inBox(z.box, p))) >= WHOLE_RING_SHARE) {
+    return { kind: whole.length > RING_ZONE_LIMIT ? 'many' : 'blocks', zones: whole, ...loop };
+  }
+  const cont = candidates.sort((a, b) => boxArea(a.box) - boxArea(b.box)).find((z) => pointShare(samples, (p) => inBox(z.box, p)) >= CONTAINER_SHARE);
+  if (!cont) return { kind: 'margin' };
+  const rows = new Map<number, RingSegment>();
+  for (const { ch, row, box } of page.chars) {
+    const center: Point = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    if (!inBox(loop.box, center) || !insidePolygon(loop.poly, center)) continue;
+    const seg = rows.get(row);
+    rows.set(row, seg ? { text: seg.text + ch, box: union([seg.box, box])! } : { text: ch, box });
+  }
+  const segs = [...rows.values()], text = segs.map((s) => s.text).join(' / ');
+  if (segs.length && pointShare(samples, (p) => segs.some((s) => inBox(s.box, p))) >= TEXT_SHARE) {
+    return { kind: 'words', cont, segs, text, ...loop };
+  }
+  return { kind: 'figure', cont, text, ...loop };
+}
+
+/** 指着的圈给上下文包和板的日志共用的一句话;普通的笔照旧由 bookZoneInk 说明。 */
+export function bookRingLine(r: BookRingResult): string {
+  switch (r.kind) {
+    case 'blocks': return `圈了「${r.zones.map((z) => z.label).join('」「')}」(整块)`;
+    case 'many': return `圈了一大片:「${r.zones.slice(0, RING_ZONE_LIMIT).map((z) => z.label).join('」「')}」等 ${r.zones.length} 块`;
+    case 'words': return `在「${r.cont.label}」里圈了「${r.text}」`;
+    case 'figure': return `在「${r.cont.label}」里圈了一块图,${r.text ? `圈里有「${r.text}」` : '圈里没有字'}(看图)`;
+    default: return '';
+  }
 }
 
 /**
@@ -836,21 +977,22 @@ export function bookZoneInk(regions: readonly Pick<SceneRegion, 'label' | 'kind'
   type Got = { r: (typeof regions)[number]; strokes: number; rings: { in: number; edge: number }[]; shapes: number; open: number };
   const got = new Map<string, Got>();
   let loose = 0;
-  const area = (b: Box): number => (b[2] - b[0]) * (b[3] - b[1]);
   for (const st of ink) {
     if (!st.length) continue;
-    const hit = regions.filter((r) => st.filter((p) => p[0] >= r.box[0] && p[0] <= r.box[2] && p[1] >= r.box[1] && p[1] <= r.box[3]).length / st.length >= 0.75).sort((a, b) => area(a.box) - area(b.box))[0];
+    const hit = regions.filter((r) => pointShare(st, (p) => inBox(r.box, p)) >= ANSWER_SHARE).sort((a, b) => boxArea(a.box) - boxArea(b.box))[0];
     if (!hit) { loose++; continue; }
     const g = got.get(hit.label) ?? { r: hit, strokes: 0, rings: [], shapes: 0, open: 0 };
     got.set(hit.label, g);
     g.strokes++;
     if (hit.kind !== 'circle' && hit.kind !== 'draw') continue;
-    if (!closedStroke(st)) { g.open++; continue; }
+    const loop = closedStroke(st, LOOP_MIN_SIDE);
+    if ('kind' in loop) { g.open++; continue; }
     if (hit.kind === 'draw') { g.shapes++; continue; }
     let n = 0, edge = 0;
     for (const o of hit.objects ?? []) {
       const dx = (o.box[2] - o.box[0]) * 0.3, dy = (o.box[3] - o.box[1]) * 0.3;
-      const hits = [o.c, [o.c[0] - dx, o.c[1]], [o.c[0] + dx, o.c[1]], [o.c[0], o.c[1] - dy], [o.c[0], o.c[1] + dy]].map((p) => insidePolygon(st as [number, number][], p as [number, number]));
+      const points: Point[] = [o.c, [o.c[0] - dx, o.c[1]], [o.c[0] + dx, o.c[1]], [o.c[0], o.c[1] - dy], [o.c[0], o.c[1] + dy]];
+      const hits = points.map((p) => insidePolygon(loop.poly, p));
       if (hits.every(Boolean)) n++; else if (hits.some(Boolean)) edge++;
     }
     g.rings.push({ in: n, edge });

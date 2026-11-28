@@ -256,15 +256,12 @@ ${BACK_TINT_CSS}
   /* 舞台的遮罩:板与顶栏压暗,点一下 = 点 ×;字幕行与输入条不盖(舞台开着孩子照样能说话) */
   #st-dim { position:absolute; left:0; right:0; bottom:0; top:-100vh; z-index:4; background:#00000073; display:none; }
   #stage.on ~ #st-dim { display:block; }
-  /* ---- 板铺满:铺满整屏、盖住左栏;顶栏 × · 题目一行(点开看全)· 给老师看(轻点只交板,按住说 = 板和这句话一起给老师);
-     工具一列在舞台里,最底下浮着老师的小头像(按住说话);嘴说的话在板顶上浮一条,说完几秒淡掉 ---- */
+  /* ---- 板铺满整屏。顶栏管回首页和翻页,老师签下面的「给老师看」轻点交板、按住连话一起交。 ---- */
   #stage.cv, body.live #stage.cv, body.live.hand-left #stage.cv { position:fixed; inset:0; width:auto; transform:none; border-radius:0; box-shadow:none; z-index:20; }
-  #stage.cv .top { min-height:56px; box-sizing:border-box; padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 220px) 6px calc(env(safe-area-inset-left) + 12px); gap:12px; }
+  #stage.cv .top { min-height:56px; box-sizing:border-box; padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 12px) 6px calc(env(safe-area-inset-left) + 12px); gap:12px; }
   #stage.cv #st-x { order:-1; }
   #stage.cv .top .ttl { cursor:pointer; font-size:18px; }
   #stage.cv .top .ttl.open { white-space:normal; }
-  #stage.cv #st-act { position:absolute; top:env(safe-area-inset-top); right:env(safe-area-inset-right); height:56px; box-sizing:border-box; padding:0 12px; border-top:0; gap:10px; }
-  #stage.cv #st-note { font-size:14px; }
   /* 页上点字:孩子点中的字词,田字格浮在页上面(右手时在右上,左手时在左上) */
   #st-pick { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 72px); right:calc(env(safe-area-inset-right) + 16px); padding:54px 14px 12px; background:#fff; border-radius:24px; box-shadow:0 10px 36px rgba(60,50,30,.22), 0 0 0 1px rgba(60,50,30,.06); animation:st-pick-in .22s cubic-bezier(.2,.8,.2,1); }
   #st-pick[hidden] { display:none; }
@@ -320,9 +317,9 @@ ${BACK_TINT_CSS}
   #stage.bp.bk:not(.ph) #st-bp { display:none; }
   #st-bp button { display:flex; align-items:center; gap:6px; height:40px; padding:0 14px; border:1.5px solid var(--line, #e5e1d8); border-radius:20px; background:#fff; font:inherit; font-size:16px; font-weight:600; color:var(--ink); cursor:pointer; }
   #st-bp button svg { width:20px; height:20px; }
-  /* 板铺到顶,顶栏是浮在板上的一层(只有按钮收触摸;顶上不垫纸色渐隐:它会把课本头两行和「给老师看」罩虚,几颗钮各自垫实底);
+  /* 板铺到顶,顶栏是浮在板上的一层(只有按钮收触摸;顶上不垫纸色渐隐:它会把课本头两行罩虚,几颗钮各自垫实底);
      左上的 × 换成和老师页一样的「‹ 语」胶囊(回首页,stageBackSync);老师板卡的题目有字才露,垫白底 */
-  #stage.bp .top { position:absolute; left:0; right:0; top:0; z-index:4; min-height:0; border:0; background:none; padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 220px) 24px calc(env(safe-area-inset-left) + 16px); pointer-events:none; }
+  #stage.bp .top { position:absolute; left:0; right:0; top:0; z-index:4; min-height:0; border:0; background:none; padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 24px calc(env(safe-area-inset-left) + 16px); pointer-events:none; }
   #stage.bp .top > * { pointer-events:auto; }
   #stage.bp .top .ttl { flex:0 1 auto; }
   #stage.bp .top .ttl:empty { display:none; }
@@ -343,15 +340,14 @@ ${BACK_TINT_CSS}
   #st-nav button:active { background:#0000000d; }
   #st-nav button svg { width:22px; height:22px; }
   #stage.bp #st-frame { position:absolute; inset:0; height:100%; }
-  /* 「给老师看」:没东西可交就不出现(原来是半透明的一颗,像是坏了);能交了是实心的学科色。旁边那行小字垫白底 */
-  #stage.bp #st-act { top:calc(env(safe-area-inset-top) + 10px); right:calc(env(safe-area-inset-right) + 4px); }
-  #stage.bp #st-go { height:52px; border-radius:26px; background:var(--bk, var(--accent)); font-size:18px; font-weight:700; box-shadow:0 6px 20px #46371e40; }
-  #stage.bp #st-go:disabled { display:none; }
+  /* 老师签高 124,签下留 12 点交板,按钮下再留 12 点给舞台里的擦掉。 */
+  #stage.bp #st-act { position:absolute; z-index:2; top:calc(50% + 62px + 12px); left:env(safe-area-inset-left); width:88px; padding:0; border:0; }
+  body.hand-left #stage.bp #st-act { left:auto; right:env(safe-area-inset-right); }
+  #stage.bp #st-go { width:100%; height:52px; padding:0; border-radius:26px; background:var(--bk, var(--accent)); color:#fff; font-size:17px; font-weight:700; box-shadow:0 6px 20px #46371e40; }
   /* 小课堂那一页:播放器有自己的课名、画一画、进度条;「给老师看」不出,老师说的话浮在进度条上面 */
   #stage.bp.lcp #st-act { display:none; }
   #stage.cv.bp.bk.lcp #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 132px); }
   #stage.bp #st-go.holding { background:#3d7fd9; }
-  #stage.bp #st-note:not(:empty) { flex:none; padding:6px 12px; border-radius:14px; background:#fffffff0; }
   /* 点读的倍速:左下角页边里一颗小钮(和老师的签同一边),只写现在的倍速,1× 灰字细边、别的学科色;点读在读、转圈、暂停时露,停下淡掉。
      点它从签那边淡出一层纸色(同 B 站的倍速,页不压暗):四档一档一整行,现在这档学科色;点一档换好收起,点那层外面只收起 */
   #cv-rate, #cv-rates, #cv-rates-x { display:none; }
@@ -671,7 +667,7 @@ __VOICE_CSS__
     <div id="wrap">
       <div id="bmark" hidden></div>
       <div id="board"></div>
-      <div id="stage"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><span id="st-bp"><button type="button" id="st-tb" hidden></button><button type="button" id="st-cam"></button><button type="button" id="st-alb"></button></span><button id="st-x" type="button"></button></div><div id="st-pick" hidden></div><div id="st-act" hidden><span class="note" id="st-note"></span><button id="st-go" type="button">给老师看</button></div><button id="cv-hold" class="vb-sign" type="button"></button><button id="cv-rate" type="button" aria-label="读得快慢" aria-expanded="false" tabindex="-1">1×</button><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><span id="st-bp"><button type="button" id="st-tb" hidden></button><button type="button" id="st-cam"></button><button type="button" id="st-alb"></button></span><button id="st-x" type="button"></button></div><div id="st-pick" hidden></div><button id="cv-hold" class="vb-sign" type="button"></button><div id="st-act" hidden><button id="st-go" type="button">给老师看</button></div><button id="cv-rate" type="button" aria-label="读得快慢" aria-expanded="false" tabindex="-1">1×</button><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
       <div id="st-dim"></div>
     </div>
     <div id="lv"><div id="lv-av"></div><div id="lv-kid"></div><div id="lv-cap"><div class="lv-prev"></div><div class="lv-cur"></div></div><div id="lv-ask"><b></b><small></small></div><div id="lv-acts"></div><button id="lv-replay" type="button" hidden><span class="ic"></span><span class="tx"></span></button><button id="lv-hold" type="button"></button><div id="lv-tools"><button type="button" id="lv-cam"><span class="ic"></span>拍照</button><button type="button" id="lv-album"><span class="ic"></span>相册</button><button type="button" id="lv-type"><span class="ic"></span>打字</button></div></div>
@@ -1400,7 +1396,7 @@ ${HOME_TILES_JS}
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, lead: 0, lines: 0, key: '', inkAt: 0, recT: 0, recKey: '', idleT: 0, asking: false, playN: 0, lookKey: '' };
+  const LS = { on: false, l: null, seen: new Set(), job: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, recT: 0, recKey: '', idleT: 0, asking: false, playN: 0, lookKey: '' };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => (S.partial && S.partial.job === job && S.sections[S.partial.idx] ? S.sections[S.partial.idx] : S.sections.find((x) => x.job === job)) || null;
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1465,6 +1461,7 @@ ${HOME_TILES_JS}
   const lsShow = () => {
     if (!LS.on || !LS.l || !S.stage || !S.stage.lesson) return;
     const p = lessonPage(LS.l);
+    if (LS.inkPage !== LS.l.at) { LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0); }
     // 老师「看」了别处、翻了页:点字的卡收起来
     const lookKey = (LS.l.look ? LS.l.look.n : 0) + '|' + LS.l.at;
     if (LS.lookKey !== lookKey) { if (LS.lookKey) pickHide(); LS.lookKey = lookKey; }
@@ -1517,7 +1514,7 @@ ${HOME_TILES_JS}
   /** 进一节课:回到的(有话题)照服务端记的,新开的铺目录(课本)、照片页或白纸(作业);没有课本就空着,老师会说 */
   const lsStart = (l, jobs) => {
     LS.on = true; LS.l = l; LS.seen = new Set(jobs || (l && l.jobs) || []); LS.job = null; LS.lead = 0; LS.lines = 0; LS.key = '';
-    LS.inkAt = l && lessonPage(l) ? lessonPage(l).kid.ink.length : 0;
+    LS.inkPage = null;
     if (!l) return;
     lsOpenStage();
     lsFeed();
@@ -1528,6 +1525,8 @@ ${HOME_TILES_JS}
     if (!LS.on || !LS.l || S.readonly || REEL) return;
     const base = LS.l.at;
     LS.l = lessonStep(LS.l, ev);
+    if (ev.t === 'stroke') LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
+    if (ev.t === 'wipe') LS.inkAt = Math.min(LS.inkAt, lsInk());
     lsShow();
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
@@ -1545,7 +1544,13 @@ ${HOME_TILES_JS}
     // 课放不出来:还没看完的(刚从首页点进来)回首页;看过了的留着,老师会说
     if (m.type === 'error' && S.lecture && !S.lecture.watch && !S.readonly && !REEL) { closeTutor(); return; }
     if (m.type === 'peek') { previewGot(m.image); return; }
-    if (m.type === 'stroke' && Array.isArray(m.pts)) { const strip = typeof m.strip === 'string' ? m.strip : undefined; lsKid({ t: 'stroke', pts: m.pts, ...(strip ? { strip } : {}) }, { k: 'stroke', pts: m.pts, ...(strip ? { strip } : {}) }); previewSoon(PV_HAND_MS); return; }
+    if (m.type === 'stroke' && Array.isArray(m.pts)) {
+      const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
+      const ring = m.ring === true && !stroke.strip && typeof m.ringId === 'string' && m.outline ? { id: m.ringId, outline: m.outline } : null;
+      lsKid({ t: 'stroke', ...stroke, ...(ring ? { ring } : {}) }, { k: 'stroke', ...stroke,
+        ...(ring ? { ring: true, ringId: ring.id, outline: ring.outline, ...(m.crop ? { crop: m.crop } : {}) } : {}) });
+      previewSoon(PV_HAND_MS); return;
+    }
     if (m.type === 'turn' && typeof m.item === 'string' && typeof m.deg === 'number') { lsKid({ t: 'turn', item: m.item, deg: m.deg }, { k: 'turn', item: m.item, deg: m.deg }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'wipe') { lsKid({ t: 'wipe' }, { k: 'wipe' }); previewSoon(PV_HAND_MS); return; }
     // 课本的田字格里写好了一个字(放好):落进孩子的一层、报给服务端(请着写的时候它替他交)
@@ -1855,14 +1860,12 @@ __WORD_DRAW_JS__
     postStage({ type: 'control', action: 'submit' });
     setTimeout(() => { if (CV.give === resolve) { CV.give = null; resolve(null); } }, 8000);
   });
-  /** 舞台顶栏右边那一块:这一轮以后落了新的笔才能「给老师看」 */
+  /** 老师签下面这一颗:这一轮以后落了新的笔才能「给老师看」。 */
   const renderGo = () => {
     if (!S.stage || !S.stage.lesson) return;
-    const p = LS.l && lessonPage(LS.l);
-    $('#st-act').hidden = S.readonly || REEL || !p;
-    $('#st-go').textContent = '给老师看';
-    $('#st-go').disabled = !p || lsInk() <= LS.inkAt;
-    $('#st-go').hidden = false; $('#st-note').textContent = ''; $('#st-go').classList.remove('holding');
+    const show = penInk();
+    $('#st-act').hidden = !show;
+    $('#st-go').disabled = !show;
   };
   /** 页上点字:孩子点中了一个字词 → 田字格浮在页上,一笔一笔写一遍(点格子再写一遍);再点别的字换成那个,× 收起来。老师不开口 */
   /** 收卡;fromStage = 舞台叫收的(它已经不标那个字了),页面自己收的要告诉舞台 */
@@ -3046,7 +3049,7 @@ __REEL_DOCK_JS__
       lsFinish();
       const ids = m.rings?.base === LS.l.at ? m.rings.ids : [];
       LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
-      LS.inkAt = lsInk(); lsShow();
+      LS.inkAt = lsInk() - (lessonPage(LS.l)?.kid.rings?.some((r) => !r.job) ? 1 : 0); lsShow();
     }
     { const b = $('#board .blank'); if (b) b.remove(); }
     S.pending = true; if (!S.waitSince) S.waitSince = Date.now();

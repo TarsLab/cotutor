@@ -182,7 +182,7 @@ code, .k { font:500 12.5px/1.4 var(--mono); background:var(--sunk); border-radiu
   <p class="lead">一笔抬起来,舞台先判这一笔是不是「指着的圈」。不是的照普通的笔,和现在一样。</p>
   <div class="items">
     <div class="item"><span class="rid">G1</span><div><h4>只认笔,一笔 <span class="st now">现状</span></h4><p>只认 Apple Pencil(<code>pointerType: pen</code>);两笔拼成的圈不认。试用里鼠标当笔(<code>mousePen</code>)照旧能试。</p></div></div>
-    <div class="item"><span class="rid">G2</span><div><h4>要合拢 <span class="st now">现状</span></h4><p>首尾接近时，最短边至少 12,两头相距不超过最长边的 15%,也不超过 40。收笔多绕了一截、笔画自己交叉成一圈，就从交叉的地方截出这一圈。</p><p>没合拢的照普通的笔,页上不描。孩子看到没亮,自己会补成一圈,这就是「要闭环」的反馈,不用另外提示。</p></div></div>
+    <div class="item"><span class="rid">G2</span><div><h4>要合拢 <span class="st now">现状</span></h4><p>首尾接近时，最短边至少 12，两头相距不超过最长边的 15%，也不超过 40。收笔多绕了一截、笔画自己交叉成一圈，就从交叉的地方截出这一圈。</p><p>收笔从起点旁边绕过去时，以整笔外框中心量扫角，折返的角度抵消。顺时针或逆时针第一次扫满 360°，在起笔方向截出这一圈，用截出的圈按同样的距离检查圈口。越绕越大、圈口隔得远的螺旋只留笔迹。</p><p>没合拢的照普通的笔,页上不描。孩子看到没亮,自己会补成一圈,这就是「要闭环」的反馈,不用另外提示。</p></div></div>
     <div class="item"><span class="rid">G3</span><div><h4>太小不算 <span class="st now">现状</span></h4><p>圈的最短边不到一个字高的 0.8 倍,照普通的笔。圈住一个字的圈通常比这大,所以圈一个数字也算。</p></div></div>
     <div class="item"><span class="rid">G4</span><div><h4>答题的圈不算 <span class="st now">现状</span></h4><p>一笔七成五以上落在 <code>circle</code>、<code>draw</code> 作答区里,或者老师正请着用笔(<code>PEN_ASKS</code>),照旧归作答区,<code>bookZoneInk</code> 说成「在「第 2 题的圈」圈了 3 圈,各围住 4、4 个积木」。样张勾上「老师正请他圈」就能看到。</p></div></div>
     <div class="item"><span class="rid">G5</span><div><h4>一页上没交的圈最多 3 个 <span class="st now">现状</span></h4><p>画第 4 个,最早那个不再算圈、不再描,笔迹照留。孩子想比两样东西(「这两个有什么不一样」)时会圈两处。</p></div></div>
@@ -363,18 +363,46 @@ code, .k { font:500 12.5px/1.4 var(--mono); background:var(--sunk); border-radiu
     const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
     return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * rx, a[1] + t * ry] : null;
   };
-  /** G2、G3:合拢了没有;收笔交叉的截成一圈 */
+  function endsMeet(pts, box, minSide) {
+    const w = box[2] - box[0], h = box[3] - box[1];
+    const first = pts[0], last = pts[pts.length - 1];
+    const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
+    return Math.min(w, h) >= Math.max(12, minSide) && gap <= Math.min(Math.max(w, h) * 0.15, 40);
+  }
+  function sweptLoop(pts, box) {
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    const fx = pts[0][0] - cx, fy = pts[0][1] - cy;
+    let prev = 0, turns = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const ax = a[0] - cx, ay = a[1] - cy, bx = b[0] - cx, by = b[1] - cy;
+      if (Math.abs(ax * by - ay * bx) < 1e-9 && ax * bx + ay * by <= 0) return null;
+      const side = fx * by - fy * bx;
+      const angle = Math.atan2(side, fx * bx + fy * by);
+      if (angle - prev < -Math.PI) turns++;
+      if (angle - prev > Math.PI) turns--;
+      if ((turns > 0 && angle >= 0) || (turns < 0 && angle <= 0)) {
+        const before = fx * ay - fy * ax;
+        const t = before / (before - side);
+        return [...pts.slice(0, i), [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]];
+      }
+      prev = angle;
+    }
+    return null;
+  }
+  /** G2、G3:首尾接近、收笔交叉、扫满后圈口靠近 */
   function loopOf(pts, charH) {
     if (pts.length < 5) return { why: 'open' };
     const b = bbox(pts), w = b[2] - b[0], h = b[3] - b[1];
     if (Math.min(w, h) < charH * 0.8) return { why: 'tiny' };
-    const [x1, y1] = pts[0], [x2, y2] = pts[pts.length - 1];
-    if (Math.min(w, h) >= 12 && Math.hypot(x2 - x1, y2 - y1) <= Math.min(Math.max(w, h) * 0.15, 40)) return { poly: pts, how: '起笔收笔挨着' };
+    if (endsMeet(pts, b, charH * 0.8)) return { poly: pts, how: '起笔收笔挨着' };
     const n = pts.length, half = Math.floor(n / 2);
     for (let i = n - 2; i >= half; i--) for (let j = 0; j < Math.min(i - 1, half); j++) {
       const p = cross(pts[i], pts[i + 1], pts[j], pts[j + 1]);
       if (p) { const poly = [p, ...pts.slice(j + 1, i + 1)]; const pb = bbox(poly); if (Math.min(pb[2] - pb[0], pb[3] - pb[1]) >= charH * 0.8) return { poly, how: '收笔交叉' }; }
     }
+    const poly = sweptLoop(pts, b);
+    if (poly && endsMeet(poly, bbox(poly), charH * 0.8)) return { poly, how: '扫满一圈且圈口靠近' };
     return { why: 'open' };
   }
   const cover = (poly, b) => { let k = 0; for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (inside(poly, [b[0] + ((i + 0.5) * (b[2] - b[0])) / 10, b[1] + ((j + 0.5) * (b[3] - b[1])) / 10])) k++; return k / 100; };

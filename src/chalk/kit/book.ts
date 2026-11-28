@@ -881,14 +881,44 @@ function crossing(a: Point, b: Point, c: Point, d: Point): Point | null {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * rx, a[1] + t * ry] : null;
 }
 
-/** 起收笔挨着就用整笔;收笔过头,从后往前找与前半笔相交的地方,只留交点之间的一圈。 */
+function endsMeet(pts: Stroke, box: Box, minSide: number): boolean {
+  const w = box[2] - box[0], h = box[3] - box[1];
+  const first = pts[0], last = pts[pts.length - 1];
+  const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  return Math.min(w, h) >= Math.max(LOOP_MIN_SIDE, minSide) && gap <= Math.min(Math.max(w, h) * LOOP_GAP_SHARE, LOOP_MAX_GAP);
+}
+
+/** 绕整笔外框中心转满一圈时,截在起笔射线上。角度带方向,折返走过的角会抵消。 */
+function sweptLoop(pts: Stroke, box: Box): Stroke | null {
+  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+  const fx = pts[0][0] - cx, fy = pts[0][1] - cy;
+  let prev = 0, turns = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const ax = a[0] - cx, ay = a[1] - cy, bx = b[0] - cx, by = b[1] - cy;
+    // 穿过中心的线段没有确定的扫角。
+    if (Math.abs(ax * by - ay * bx) < CROSS_EPSILON && ax * bx + ay * by <= 0) return null;
+    const side = fx * by - fy * bx;
+    const angle = Math.atan2(side, fx * bx + fy * by);
+    // atan2 在起笔反方向从 π 跳到 -π(反着画则相反)。
+    if (angle - prev < -Math.PI) turns++;
+    if (angle - prev > Math.PI) turns--;
+    if ((turns > 0 && angle >= 0) || (turns < 0 && angle <= 0)) {
+      const before = fx * ay - fy * ax;
+      const t = before / (before - side);
+      return [...pts.slice(0, i), [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]];
+    }
+    prev = angle;
+  }
+  return null;
+}
+
+/** 首尾挨着用整笔,交叉收笔截在交点,扫满且圈口靠近的截在第一次转满一圈处。 */
 function closedStroke(pts: Stroke, minSide: number): RingLoop | { kind: 'open' | 'tiny' } {
   if (pts.length < LOOP_MIN_POINTS) return { kind: 'open' };
   const box = strokeBox(pts), w = box[2] - box[0], h = box[3] - box[1];
   if (Math.min(w, h) < minSide) return { kind: 'tiny' };
-  const first = pts[0], last = pts[pts.length - 1];
-  const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
-  if (Math.min(w, h) >= LOOP_MIN_SIDE && gap <= Math.min(Math.max(w, h) * LOOP_GAP_SHARE, LOOP_MAX_GAP)) return { poly: pts, box };
+  if (endsMeet(pts, box, minSide)) return { poly: pts, box };
 
   const half = Math.floor(pts.length / 2);
   for (let i = pts.length - 2; i >= half; i--) {
@@ -898,6 +928,11 @@ function closedStroke(pts: Stroke, minSide: number): RingLoop | { kind: 'open' |
       const poly = [p, ...pts.slice(j + 1, i + 1)], b = strokeBox(poly);
       if (Math.min(b[2] - b[0], b[3] - b[1]) >= minSide) return { poly, box: b };
     }
+  }
+  const poly = sweptLoop(pts, box);
+  if (poly) {
+    const b = strokeBox(poly);
+    if (endsMeet(poly, b, minSide)) return { poly, box: b };
   }
   return { kind: 'open' };
 }

@@ -56,6 +56,25 @@ const cross = m.expect('收笔交叉', crossed([60, 503, 283, 524]), 'blocks', '
 check('截掉交点外的两截笔迹', cross.kind === 'blocks' && cross.poly.length === 6 &&
   cross.box.every((v, i) => Math.abs(v - [...m.point([60, 503]), ...m.point([283, 524])][i]) < 0.001));
 
+// 绕过起笔方向时,线段从起点外侧擦过。圈口在两个笔点之间,抬笔处远在圈外。
+const around: Point[] = [[0, -17], [-20, -13], [-24, 4], [-18, 18], [0, 22], [18, 18], [24, 4], [21, -9]];
+const overrun: Point[] = [...around, [9, -20], [-10, -24], [-25, -28]];
+const inFigure = (pts: Point[], direction = 1): Point[] => pts.map(([x, y]) => [382 + x * direction, 586 + y]);
+for (const direction of [1, -1]) {
+  const stroke = inFigure(overrun, direction);
+  const swept = s.expect((direction === 1 ? '逆时针' : '顺时针') + '扫满且圈口靠近', stroke, 'figure', '在「探索与实践 1」里圈了一块图,圈里没有字(看图)');
+  const end = swept.kind === 'figure' && swept.poly.at(-1);
+  const [before, after] = s.scene(stroke.slice(-3, -1));
+  check('满一圈时截在线段中间,去掉圈外的笔尾', swept.kind === 'figure' && swept.poly.length === overrun.length - 1 &&
+    !!end && end[1] < before[1] && end[1] > after[1] && swept.box[1] === end[1]);
+}
+s.expect('扫满但圈口隔得远的螺旋', inFigure([...around, [9, -37], [-10, -42], [-25, -46]]), 'open');
+const retraced: Point[] = Array.from({ length: 49 }, (_, i) => {
+  const half = i / 16, angle = Math.PI * (1 - Math.abs(half % 2 - 1)), r = 14 + i / 4;
+  return [r * Math.cos(angle), r * Math.sin(angle)];
+});
+s.expect('半圈来回描三趟', inFigure(retraced), 'open');
+
 // 给样书中的算式单独分个小块。大圈顺便圈住它时,这小块只占一角。
 const exampleZones = ruleZones(math).find((zp) => zp.page === 6)!;
 exampleZones.zones.find((z) => z.label === '例 2')!.children = [
@@ -84,4 +103,8 @@ const objects = [[120, 432], [87, 400]].map(([x, y]) => ({
 const ink = bookZoneInk([{ ...f.regions[0], objects }], [f.scene(answer)]);
 check('数答题的圈:收过头仍算一圈,只数截出的圈里的积木', ink[0] === '在「圈积木」圈了 1 圈,各围住 1 个积木(写成什么样看图)', ink.join());
 console.log('作答区收笔交叉 → ' + ink[0]);
+const sweptAnswer: Point[] = overrun.map(([x, y]) => [120 + x, 432 + y]);
+f.expect('作答区里扫满且圈口靠近', sweptAnswer, 'answer');
+const sweptInk = bookZoneInk([{ ...f.regions[0], objects }], [f.scene(sweptAnswer)]);
+check('作答区同样按截出的一圈数积木', sweptInk[0] === ink[0], sweptInk.join());
 done();

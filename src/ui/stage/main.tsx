@@ -15,7 +15,7 @@ import './stage.css';
 type LessonMsg = Extract<ToStage, { type: 'lesson' }>;
 type Outgoing = FromStage extends infer U ? (U extends FromStage ? Omit<U, 'source'> : never) : never;
 
-/** 话题预览图的长边(首页「今天」那一格两三百像素宽,按 2 倍屏) */
+/** 话题预览图的长边(首页册的内页两三百像素宽,按 2 倍屏) */
 const PEEK_SIDE = 480;
 /** 一张图(data URL)缩成长边 side 的 jpeg;本来就小的照原尺寸转 */
 async function shrinkJpeg(url: string, side: number): Promise<string | null> {

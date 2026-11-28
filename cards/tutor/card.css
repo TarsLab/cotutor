@@ -1,4 +1,4 @@
-/* 老师卡(cards/tutor/card.md):首页上一位老师一张,名字 + 一张卡的网格;首页是一张课本页,卡都是摊在页上的纸(白纸、一道纸影,不歪) */
+/* 首页老师牌的册、小卡和小课堂，家长端记录也使用其中的按钮样式。 */
 .c.c-tutor { gap:12px; padding:16px; }
 .c-tutor .tt { display:flex; align-items:center; gap:12px; cursor:pointer; }
 .c-tutor .tt .av { width:64px; height:64px; font-size:30px; }
@@ -20,22 +20,25 @@
 .c-tutor .nl > .bt-new { flex:1 1 260px; width:auto; }
 /* 新话题打头的名字首字:平板横着叠时后面的牌露出来的那一格就是它;右边一道竖线隔开「新话题」 */
 .c-tutor .bt-new .fc { flex:none; width:40px; padding-right:14px; border-right:2px solid rgba(255,255,255,.45); font-size:38px; font-weight:800; line-height:44px; text-align:center; box-sizing:content-box; }
-/* 入口:牌上的每一个(方砖、家长排的 activity、小课堂、听写)都是书的左页上一张竖版卡,照课本的 185×260(5:7;设计稿 https://claude.ai/artifact/KJFiRZD6E45YEKGQBbw98Q):
-   册(课本、作业本、练习册,.bt-cover)是封面铺满框,平的(没有书脊、阴影);别的是学科色的细线框、框里淡淡一层学科色,图竖着画在里面(src/ui/kid/home-tiles.ts)。
-   两样外框一样大,并排不跳;框下一行是圆圈里的序号(照课本的 ①②,CSS 计数)和名字。
-   一行 --n 张,格宽跟着页宽走(容器是首页的左页 .lp):间距页宽的 4%(12–26px),格封顶 --cap 后居中;框高是格宽的 1.4 倍,图和字跟着缩。
-   平板横屏一行三张(多过六张一行四张),竖屏和手机的张数在 kid-page 的首页样式里 */
-.c-tutor .tls { counter-reset:hno; display:grid; --n:3; --g:clamp(12px, 4cqw, 26px); --col:min(var(--cap, 200px), (100cqw - (var(--n) - 1) * var(--g)) / var(--n)); --fh:calc(var(--col) * 1.4); grid-template-columns:repeat(var(--n), var(--col)); justify-content:center; gap:calc(var(--g) * 1.1) var(--g); }
-.c-tutor .tls:has(> :nth-child(7)) { --n:4; }
-.c-tutor .tls > .bt { position:relative; isolation:isolate; display:grid; grid-template-rows:var(--fh) auto; justify-items:start; align-items:center; gap:calc(var(--col) * .06); min-height:0; padding:0; border-radius:0; background:none; box-shadow:none; text-align:left; -webkit-tap-highlight-color:transparent; }
+/* 每位老师的入口分三排，行内自由换行，序号从这位老师的第一张起算。 */
+.c-tutor .home-rows { position:relative; container-type:inline-size; }
+.c-tutor .tls { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--row-gap) var(--col-gap); --col:var(--small); --fh:calc(var(--col) * 1.4); }
+.c-tutor .tls + .tls { margin-top:var(--section-gap); }
+.c-tutor .book-row { --col:var(--book); }
+.c-tutor .lecture-row { --col:var(--lecture); --fh:calc(var(--col) * .62); }
+#home[data-dev="phone"] .book-row { --col:min(var(--book), (100cqw - var(--col-gap)) / 2); }
+#home[data-dev="phone"] .small-row { --col:min(var(--small), (100cqw - 2 * var(--col-gap)) / 3); }
+.c-tutor .tls > .bt { width:var(--col); flex:none; position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:var(--fh) auto; justify-items:start; align-items:center; gap:calc(var(--col) * .06); min-height:0; padding:0; border-radius:0; background:none; box-shadow:none; text-align:left; -webkit-tap-highlight-color:transparent; }
+/* 半开的封面会伸出内页，同排的册一起给下沿和标题留空。 */
+.c-tutor .book-row:has(.open-book) > .bt { row-gap:calc(var(--col) * .14); }
 .c-tutor .tls > .bt:not(.bt-cover)::before { content:""; position:absolute; z-index:-1; left:0; right:0; top:0; height:var(--fh); box-sizing:border-box; border:1.5px solid color-mix(in srgb, var(--sc) 38%, transparent); border-radius:6px; background:color-mix(in srgb, var(--sc) 4.5%, transparent); }
 .c-tutor .tls > .bt:not(.bt-cover):active::before { background:color-mix(in srgb, var(--sc) 12%, transparent); }
 .c-tutor .tls > .bt > :first-child { justify-self:stretch; align-self:stretch; }
 .c-tutor .tls .ta { display:block; color:var(--sc); }
 .c-tutor .tls .ta svg { width:100%; height:100%; display:block; }
 .c-tutor .tls > .bt .btx { position:relative; padding-left:2px; font-size:clamp(14px, calc(var(--col) * .12), 19px); font-weight:700; letter-spacing:.5px; line-height:1.25; color:var(--ink); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.c-tutor .tls > .bt .btx::before { counter-increment:hno; content:counter(hno); display:inline-flex; align-items:center; justify-content:center; width:1.7em; height:1.7em; margin-right:.55em; vertical-align:.15em; border-radius:50%; background:var(--sc); color:#fff; font:700 .7em/1 ui-rounded, -apple-system, sans-serif; letter-spacing:0; }
-body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tutor .tls .cv, body.gated .c-tutor .tls .cv, body.offline .c-tutor .tls .dg, body.gated .c-tutor .tls .dg, body.offline .c-tutor .tls .lf, body.gated .c-tutor .tls .lf { filter:grayscale(1); opacity:.5; }
+.c-tutor .tls > .bt .btx::before { content:attr(data-number); display:inline-flex; align-items:center; justify-content:center; width:1.7em; height:1.7em; margin-right:.55em; vertical-align:.15em; border-radius:50%; background:var(--sc); color:#fff; font:700 .7em/1 ui-rounded, -apple-system, sans-serif; letter-spacing:0; }
+body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tutor .tls .cv, body.gated .c-tutor .tls .cv, body.offline .c-tutor .tls .dg, body.gated .c-tutor .tls .dg, body.offline .c-tutor .tls .lp, body.gated .c-tutor .tls .lp { filter:grayscale(1); opacity:.5; }
 /* 封面(kid-page 的 coverArt):铺满框,一道很淡的边让白的那页(练习册)从书页上分出来;按下去整张暗一点 */
 .c-tutor .tls .cv { position:relative; display:block; overflow:hidden; box-sizing:border-box; border:1px solid #46371e29; border-radius:6px; background:#fff; }
 .c-tutor .tls > .bt-cover:active .cv { filter:brightness(.94); }
@@ -56,17 +59,21 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .tls .cv-hw .hp img { inset:4%; width:92%; height:92%; object-fit:contain; object-position:center; }
 .c-tutor .tls .cv-hw .hd { font-size:calc(var(--col) * .064); color:#ffffffe6; }
 .c-tutor .tls .cv-wb { background:#fff; }
-/* 小课堂:竖框里摆课的截图(最后一帧,横的)和播放键,截图下课名(.lt,不写课长);框下序号和「小课堂」。.tg / .ln 是家长端时间线上那颗(看了多久) */
-.c-tutor .tls > .bt-lecture .lf { display:flex; flex-direction:column; justify-content:center; gap:calc(var(--col) * .08); padding:0 calc(var(--col) * .08); }
-.c-tutor .bt-lecture .lp { position:relative; display:block; aspect-ratio:16 / 10; overflow:hidden; border-radius:3px; background:#fff3e8; }
+/* 续着的册，封面绕书脊半开，内页放舞台停下来时的画面。 */
+.c-tutor .open-book { display:block; position:relative; overflow:visible; }
+.c-tutor .book-page, .c-tutor .live-page { display:block; position:relative; height:100%; overflow:hidden; border:1px solid #46371e29; border-radius:5px; background:#fffdf6; }
+.c-tutor .book-page img, .c-tutor .live-page img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+.c-tutor .book-page::after { content:""; position:absolute; inset:0; background:linear-gradient(to right, #58401944, transparent 15%); }
+.c-tutor .open-book .cv { position:absolute; inset:-1px 0; transform-origin:left center; transform:perspective(1600px) rotateY(-77deg); box-shadow:4px 0 10px #46371e55; }
+.c-tutor .open-book .cv::after { content:""; position:absolute; inset:0; background:linear-gradient(to right, transparent 8%, #43311555); }
+.c-tutor .lesson-title { margin-left:.45em; font-size:.8em; font-weight:500; color:#857b69; }
+.c-tutor .bt-lecture .lp { position:relative; display:block; overflow:hidden; border-radius:5px; background:#fff3e8; }
 .c-tutor .bt-lecture .lp img, .c-tutor .bt-lecture .lp video { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; }
 .c-tutor .bt-lecture .lp.nopic img { display:none; }
 .c-tutor .bt-lecture .pl { position:absolute; left:50%; top:50%; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%; background:rgba(255,255,255,.94); color:var(--accent); display:grid; place-items:center; box-shadow:0 4px 14px rgba(0,0,0,.22); }
 .c-tutor .bt-lecture .pl svg { width:18px; height:18px; margin-left:2px; }
-.c-tutor .bt-lecture .lm { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px 6px; min-width:0; }
 .c-tutor .bt-lecture .tg { flex:none; padding:1px 8px; border-radius:999px; background:#fdeee4; color:#b8541c; font-size:12px; font-weight:700; }
 .c-tutor .bt-lecture .ln { flex:none; font-size:12px; font-weight:400; color:var(--dim); }
-.c-tutor .bt-lecture .lt { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(12px, calc(var(--col) * .1), 16px); font-weight:700; line-height:1.25; color:var(--ink); }
 /* 常驻入口:听写、拍照听写,不经首页发布、一直在这位老师的牌上;字下面那行灰的小字不上 */
 .c-tutor .bt-extra { text-decoration:none; color:var(--ink); }
 .c-tutor .bt-extra .lb { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
@@ -87,7 +94,8 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .bt-x-dictation .go { display:none; }
 @media (max-width:560px) {
   .c-tutor .tls > .bt:not(.bt-cover)::before, .c-tutor .tls .cv { border-radius:5px; }
-  .c-tutor .tls > .bt .btx { letter-spacing:0; }
+  .c-tutor .tls { align-items:flex-start; }
+  .c-tutor .tls > .bt .btx { letter-spacing:0; white-space:normal; overflow-wrap:anywhere; }
   .c-tutor .bt-lecture .tg { font-size:10px; padding:0 5px; }
   .c-tutor .bt-lecture .ln { font-size:10px; }
   .c-tutor .bt-lecture .pl { width:30px; height:30px; margin:-15px 0 0 -15px; }

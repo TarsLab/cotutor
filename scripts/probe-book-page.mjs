@@ -139,7 +139,7 @@ try {
 
   // 一、首页点语文的「课本」
   await send('Page.navigate', { url: `${base}/` });
-  // 首页一位老师一章:先点语文老师的小旗翻到那一章
+  // 先点语文页签翻到这位老师的入口
   const flag = await until(`(() => { const b = document.querySelector('.tab[data-tutor="${T}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   if (flag) { await tapAt(flag.x, flag.y); await sleep(600); }
   const tile = await until(`(() => { const b = document.querySelector('.pc[data-tutor="${T}"] .bt-tile[data-tile="textbook"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);

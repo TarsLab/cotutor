@@ -88,7 +88,7 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g.x + dx, y: g.y, button: 'left', clickCount: 1 });
     await sleep(300);
   };
-  ok('打开:三位老师一排,语文在前;「首页」标签亮着;预览里是孩子端首页本身(三张小旗,语文那章摊开)', await until(`document.querySelectorAll('.ord .ch').length === 3 && document.querySelector('.seg .on')?.textContent === '首页' && document.querySelector('.ord .ch.on')?.textContent.includes('语文') && ${pv(`d.querySelectorAll('#deck .pc').length === 3`)} && ${front} === 'chinese-tutor'`, 60));
+  ok('打开:三位老师一排,语文在前;「首页」标签亮着;预览里是孩子端首页本身(三张页签,语文那页摊开)', await until(`document.querySelectorAll('.ord .ch').length === 3 && document.querySelector('.seg .on')?.textContent === '首页' && document.querySelector('.ord .ch.on')?.textContent.includes('语文') && ${pv(`d.querySelectorAll('#deck .pc').length === 3`)} && ${front} === 'chinese-tutor'`, 60));
   console.log('  ', await shot('parent-home.png'));
 
   // ---- 改英语老师那颗按钮(手机:在预览里点它 → 整屏的表单) ----
@@ -147,7 +147,7 @@ try {
   ok('右栏发布:孩子端那颗换了字,表单还开着', kid4.cards.find((c) => c.kind === 'tutor' && c.props.tutor === 'english-tutor')?.props.buttons.some((b) => b.label === '我想讲讲小汽车') && await until(`document.querySelector('#body #b-label')?.value === '我想讲讲小汽车'`));
   // 切到手机的样子:预览按手机的尺寸开,牌竖着叠
   await tap(`document.querySelector('#pvdev button[data-d="phone"]')`);
-  ok('切到手机:预览按手机的尺寸开,小旗在左下角一排', await until(`document.querySelector('#pvf').offsetWidth === 390`) && await until(pv(`(() => { const a = [...d.querySelectorAll('#tabs .tab')].map((x) => x.getBoundingClientRect()); const vh = d.defaultView.innerHeight; return a.length === 3 && a.every((r) => Math.round(r.bottom) === vh) && a[0].left < 60 && a[0].left < a[1].left && a[1].left < a[2].left; })()`)));
+  ok('切到手机:预览按手机的尺寸开,页签贴着纸的上沿', await until(`document.querySelector('#pvf').offsetWidth === 390`) && await until(pv(`(() => { const a = [...d.querySelectorAll('#tabs .tab')].map((x) => x.getBoundingClientRect()); const top = d.querySelector('#pages .pc').getBoundingClientRect().top; return a.length === 3 && a.every((r) => Math.abs(r.bottom - top) <= 4) && a[0].left < 60 && a[0].left < a[1].left && a[1].left < a[2].left; })()`)));
   console.log('  ', await shot('parent-home-wide-phone.png'));
   await tap(`document.querySelector('#pvdev button[data-d="tablet"]')`);
   // 拖:按住语文往左拖到第一
@@ -177,7 +177,7 @@ try {
   ok('样子与声音:右栏换成面板;头像一格格(木钉娃娃亮着);声音只两行:苏瑶(女)、龙凤雨桐(女 27 岁),各一个「换一个」', await until(`document.querySelectorAll('#body #look .lkopt').length >= 8 && document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '木钉娃娃' && document.querySelectorAll('#look .vcur').length === 2 && document.querySelector('#lk-mouth').textContent.includes('苏瑶') && document.querySelector('#lk-mouth .vface.g-f')?.textContent === '女' && document.querySelector('#lk-card').textContent.includes('27 岁') && document.querySelector('#lk-mouth .vchg').textContent.includes('56 个可选') && document.querySelector('#lk-card .vchg').textContent.includes('597 个可选')`));
   console.log('  ', await shot('parent-look-wide.png'));
   await tap(`[...document.querySelectorAll('#look .lkopt')].find((b) => b.getAttribute('aria-label') === '学科字')`);
-  ok('点学科字:那格亮了、写着存好了;cotutor.json 里头像是「语」;预览里语文那张换了', await until(`document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '学科字'`) && cfgNow().tutors['chinese-tutor'].avatar === '语' && await until(pv(`d.querySelector('#deck .pc[data-tutor="chinese-tutor"]')?.textContent.includes('语')`)));
+  ok('点学科字:那格亮了、写着存好了;cotutor.json 里头像是「语」;预览里语文那张换了', await until(`document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '学科字'`) && cfgNow().tutors['chinese-tutor'].avatar === '语' && await until(pv(`d.querySelector('#tabs .tab[data-tutor="chinese-tutor"] .face')?.textContent.includes('语')`)));
 
   // 说话的声音:弹窗、筛男女与口音、搜、选、用
   const cards = `document.querySelectorAll('#vp .vcard')`;

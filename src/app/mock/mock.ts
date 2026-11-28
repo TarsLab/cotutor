@@ -75,7 +75,7 @@ import { activityLook, arrangeHome, homeOwners, kidButtons, kidTiles, parseHome,
 import type { TutorButton } from '../../board/cards/index.ts';
 import { packageTheme } from '../cli/themes.ts';
 import { DEFAULT_GRADE, PACKAGE_GRADES_DIR } from '../cli/grades.ts';
-import { cardsCss } from '../../board/cards/docs.ts';
+import { cardsCss, PACKAGE_CARDS_DIR } from '../../board/cards/docs.ts';
 import { VOICE_GALLERY_PAGE } from '../../ui/dev/voice-gallery-page.ts';
 
 export type MockScenario = 'normal' | 'nokey';
@@ -193,6 +193,9 @@ interface MockMessage {
   pending: boolean;
   artifacts: string[];
   section: BoardSection | null;
+  /** 按钮发出的开场或回来的提示。 */
+  fromHome?: true;
+  base?: KidMessage['base'];
   /** 孩子端的动作(继续不计次数) */
   action?: 'submit';
   /** 孩子这条带的照片(假路径;/api/kid/image 给占位图) */
@@ -340,8 +343,8 @@ export function createMock(opts: MockOptions = {}): Mock {
   const yesterday = (): string => localDate(new Date(now().getTime() - 86400000));
   const title = opts.title ?? '小明的老师们';
   const messages = new Map<string, MockMessage[]>();
-  /** 孩子端传上来的图(照片、交的板):路径 → 字节,看大图、画卡缩略图给真图;别的路径照旧占位 */
-  const doors = new Map<string, { tutor: string; date: string; key: string; sample?: string; lesson?: string }>();
+  const doors = new Map<string, { tutor: string; date: string; key: string; base?: KidMessage['base']; sample?: string; lesson?: string }>();
+  /** 孩子端传上来的照片和板，按上传路径返回原图。 */
   const uploads = new Map<string, { type: string; data: Buffer }>();
   /** 以前的:昨天每位讲过课的老师有一个话题(拿脚本最后一节充数),只读回放用 */
   const past = new Map<string, MockMessage[]>();
@@ -435,9 +438,11 @@ export function createMock(opts: MockOptions = {}): Mock {
   const previews = new Map<string, { data: Buffer; at: number }>();
   function liveOf(tutor: string, name: string, params: Record<string, string>) {
     const key = activityKey({ name, params });
-    const last = [...messages.get(tutor) ?? []].reverse().find((m) => {
+    const list = messages.get(tutor) ?? [];
+    const spoke = new Set(list.filter((m) => !m.fromHome).map((m) => m.thread));
+    const last = [...list].reverse().find((m) => {
       const door = doors.get(m.thread);
-      return door?.key === key && door.date === localDate(now()) && !booked.has(tutor + '/' + m.thread) && now().getTime() - Date.parse(m.at) < 2 * 3_600_000;
+      return spoke.has(m.thread) && door?.key === key && door.date === localDate(now()) && !booked.has(tutor + '/' + m.thread) && now().getTime() - Date.parse(m.at) < 2 * 3_600_000;
     });
     if (!last) return undefined;
     const thread = last.thread, door = doors.get(thread)!;
@@ -553,9 +558,8 @@ export function createMock(opts: MockOptions = {}): Mock {
     const fav = faviconResponse(p);
     if (fav) return { status: 200, ...fav, cacheControl: 'no-cache' };
     if (p === '/api/health') return { status: 200, json: { ok: true, mock: true, scenario } };
-    if (method === 'GET' && /^\/mock\/pages\/(book|homework|workbook|workbook-cover|chinese-cover|math-cover)\.svg$/.test(p)) {
-      return { status: 200, file: fileURLToPath(new URL('.' + p.slice(5), import.meta.url)), contentType: 'image/svg+xml' };
-    }
+    const sample = /^\/mock\/pages\/((?:book|homework|workbook|workbook-cover|chinese-cover|math-cover)\.svg)$/.exec(p);
+    if (method === 'GET' && sample) return { status: 200, file: join(PACKAGE_CARDS_DIR, 'tutor', 'mock-pages', sample[1]), contentType: 'image/svg+xml' };
     if (method === 'GET' && p.startsWith('/api/kid/avatar/')) {
       const file = subjectAvatarFile(MOCK_TUTORS.find((t) => t.name === p.slice('/api/kid/avatar/'.length))?.subject);
       return file ? { status: 200, file, contentType: 'image/webp' } : { status: 404 };
@@ -573,8 +577,16 @@ export function createMock(opts: MockOptions = {}): Mock {
       const match = entries.find((x) => isObj(body) && isObj(body.via) && x.id === body.via.button)?.live;
       if (match) return { status: 200, json: { tutor, date, thread: match.thread, resumed: true } };
       const thread = nextJob();
-      doors.set(thread, { tutor, date, key: activityKey({ name: b.activity, params: b.params }) });
+      doors.set(thread, { tutor, date, key: activityKey({ name: b.activity, params: b.params }), base: tutorLooks.get(tutor)?.get(b.activity)?.base });
       return { status: 200, json: { tutor, date, thread } };
+    }
+    if (p === '/api/kid/lesson' && method === 'GET') {
+      const thread = url.searchParams.get('thread') ?? '', tutor = url.searchParams.get('tutor') ?? '';
+      const door = doors.get(thread);
+      if (!door || door.tutor !== tutor || door.date !== url.searchParams.get('date')) return { status: 404, json: { error: 'not_found' } };
+      const last = [...(mockPlays[tutor] ?? [])].reverse().find((p) => p.thread === thread && p.rec.k === 'lesson')?.rec;
+      const lesson = last?.k === 'lesson' ? last.l : door.base === 'photo' ? lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }) : null;
+      return { status: 200, json: { lesson } };
     }
     if (p === '/api/kid/leave' && method === 'POST') {
       const tutor = url.searchParams.get('tutor') ?? '';
@@ -788,7 +800,8 @@ export function createMock(opts: MockOptions = {}): Mock {
         }
         const lt = lec ? mockLecture(lec.bundle) : null;
         const marks = lt ? storedMarks(lt, marksIn, photos.length) : [];
-        const m: MockMessage = { job, thread, at: now().toISOString(), question: text, reply: null, pending: true, artifacts: [], section: null, ...(body.live === true ? { live: true as const } : {}), ...(action ? { action } : {}), ...(photos.length ? { photos } : {}), ...(lec ? { lecture: { bundle: lec.bundle, title: lt?.title ?? lec.bundle, ...(lec.again ? { again: true as const } : {}), ...(lt?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}) }, lectureWatch: { watchedMs: lec.watchedMs, finished: lec.finished, pauses: lec.pauses }, ...(logIn.length ? { lectureLog: logIn } : {}) } : {}) };
+        const m: MockMessage = { job, thread, at: now().toISOString(), question: text, reply: null, pending: true, artifacts: [], section: null, ...(body.opening === true ? { fromHome: true as const } : {}), ...(body.live === true ? { live: true as const } : {}), ...(action ? { action } : {}), ...(photos.length ? { photos } : {}), ...(lec ? { lecture: { bundle: lec.bundle, title: lt?.title ?? lec.bundle, ...(lec.again ? { again: true as const } : {}), ...(lt?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}) }, lectureWatch: { watchedMs: lec.watchedMs, finished: lec.finished, pauses: lec.pauses }, ...(logIn.length ? { lectureLog: logIn } : {}) } : {}) };
+        if (!list.some((x) => x.thread === thread)) m.base = doors.get(thread)?.base;
         list.push(m);
         const done = think(t, m, cursor).then(() => { inflight.delete(m.job); });
         inflight.set(m.job, done);

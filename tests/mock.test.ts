@@ -132,7 +132,7 @@ interface Day { messages: Msg[]; pending: string | null }
   const d1 = (await m.route('GET', '/api/kid/conversations/chinese-tutor/today')).json as TDay;
   check('点方砖开的新话题 = 自己的 job;缺省接当前(新)话题;指定旧话题回旧话题;today.thread = 末条的', j1.thread === j1.job && (r2.json as { thread: string }).thread === j1.thread && (r3.json as { thread: string }).thread === d0.thread && d1.thread === d0.thread && d1.messages.map((x) => x.thread).join() === [d0.thread, j1.thread, j1.thread, d0.thread].join(), JSON.stringify(d1.messages.map((x) => x.thread)));
   check('不存在的话题 400', (await m.kidSend('chinese-tutor', { text: 'x', thread: 'nope' })).status === 400);
-  check('「以前的」没有了(孩子端今天的话题在首页「今天」接)', (await m.route('GET', '/api/kid/conversations/chinese-tutor/history')).status >= 400);
+  check('孩子端不提供历史话题列表', (await m.route('GET', '/api/kid/conversations/chinese-tutor/history')).status >= 400);
   const yd = (await m.route('GET', '/api/kid/conversations/chinese-tutor/2026-09-09')).json as TDay;
   check('昨天的日期路由:一节板书、thread 在;未来日期 400;别的日期空', yd.messages.length === 1 && yd.messages[0].section !== null && yd.thread === yd.messages[0].thread && (await m.route('GET', '/api/kid/conversations/chinese-tutor/2026-09-11')).status === 400 && ((await m.route('GET', '/api/kid/conversations/chinese-tutor/2026-09-01')).json as TDay).messages.length === 0);
 }
@@ -199,6 +199,19 @@ interface Day { messages: Msg[]; pending: string | null }
   // 删话题(打完星之后删,清单上那个话题就没了)
   const dl = await m.route('DELETE', `/api/conversations/chinese-tutor/2026-09-10/threads/${th0}`);
   check('删话题:删了清单上没了、孩子端 today 空;回撤销了多少(mock 没有 vault,0);再删 404', dl.status === 200 && ((await get('/api/overview/today')).json as { tutors: { threads: unknown[] }[] }).tutors[0].threads.length === 0 && ((await get('/api/kid/conversations/chinese-tutor/today')).json as Day).messages.length === 0 && (dl.json as { undo?: { memory: number } }).undo?.memory === 0 && (await m.route('DELETE', `/api/conversations/chinese-tutor/2026-09-10/threads/${th0}`)).status === 404, JSON.stringify({ dl: dl.json }));
+}
+
+{
+  const m = createMock({ delayMs: 0 });
+  const enter = async () => (await m.route('POST', '/api/kid/enter?tutor=english-tutor', { via: { home: null, button: 'talk' } })).json as { thread: string; resumed?: true };
+  const first = await enter();
+  await m.kidSend('english-tutor', { thread: first.thread, text: '口语课', opening: true });
+  await m.settle();
+  check('mock 的口语开场不算孩子说过话', !(await enter()).resumed);
+  await m.kidSend('english-tutor', { thread: first.thread, text: 'Hello!' });
+  await m.settle();
+  const back = await enter();
+  check('mock 的口语课孩子开口后续上', back.resumed && back.thread === first.thread);
 }
 
 done();

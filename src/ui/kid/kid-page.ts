@@ -77,7 +77,6 @@ ${faviconLinks()}
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   .ic svg { display:block; }
   /* ---- 首页 ---- */
-  #home { min-height:100%; padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 40px); max-width:960px; margin:0 auto; display:flex; flex-direction:column; gap:18px; overflow-x:clip; }
   h1 { font-size:20px; font-weight:600; margin:0; color:var(--dim); }
   /* 标题前那颗 logo(src/ui/shared/brand.ts titleLogo):不在标题里面(#title 的字会整段换掉);孩子端跟标题同色(家长端各页是彩色的) */
   #ttl { display:flex; align-items:center; gap:10px; }
@@ -109,76 +108,37 @@ ${faviconLinks()}
   #gate small { display:block; font-size:15px; }
   body.gated #gate { display:block; }
   body.gated #rest { display:none; }
-  /* 首页是桌上的一本书(#deck,设计稿 https://claude.ai/artifact/KJFiRZD6E45YEKGQBbw98Q),几乎铺满屏:一位老师一章,只摊开最前那位的(.pc.front)。
-     左页(.lp)整页是入口的图画框(一行三格,格宽跟着页宽走,cards/tutor/card.css;.lp 是尺寸容器);
-     右页(.rp)页眉「今天」,下面是今天在这位老师这儿开了头的话题,一样一张别在页上,一开始空着、越学越满;底纹是课本页同一份学科字,在右页右下。两页本来就是两样东西,样子不统一。
-     「XX的老师们」(#ttl)是桌上的名牌:印在书下面那条桌面上,不在书里;平板在屏幕底部正中,手机上小旗占了左半边,靠右。
-     老师是钉在屏幕下沿的便利贴小旗(#tabs .tab,position:fixed、浮在首页最上面,不跟着滚;z 5 在老师页 #tutor 的 z 10 下面,开着老师页就被盖住):头像下面写学科,不画 C 环;摊开这章的那张高一截、颜色足。
-     横屏从书的中线往右 90px 起排、压在右页左下角(让开正中的名牌,左页整页给入口);竖屏和手机在左下角,压在下页。压着的那一页底下留出小旗伸进书里的那截(.rp 的 padding-bottom)。
-     点小旗翻到那一章,左右划翻到相邻的一章。平板横屏左右两页,竖屏和手机上下两页;#home 的 data-dev 是 JS 照 deviceFor 定的(landscape / portrait / phone) */
-  #home { --kai:"Kaiti SC","STKaiti","KaiTi","Songti SC",serif; --sheet:#fffdf8; --desk:#ebe4d4; --rule:#e6dcc6; position:relative; max-width:none; gap:18px; padding:calc(env(safe-area-inset-top) + 20px) calc(env(safe-area-inset-right) + 22px) calc(env(safe-area-inset-bottom) + 50px) calc(env(safe-area-inset-left) + 22px); }
-  /* 桌面色也是页面最底下的底色和浏览器的主题色(theme-color,iPhone Safari 拿它染状态栏、工具栏后面和下拉刷新露出来的那块):首页是桌面色,进老师页换成纸色(pageTheme)。
-     书高按工具栏都露着时的屏高算(100svh;100vh 是工具栏收起来的高,iPhone Safari 上书会比看得到的高、整页能往上滚)。书的投影只有贴着桌面的一小道,大投影会在书下那条桌面上晕出一道深色 */
+  /* 一位老师一张纸，#pages 横滚停靠，纸里的入口独自竖滚。桌面底部给名牌和安全区留位。 */
+  #home { --kai:"Kaiti SC","STKaiti","KaiTi","Songti SC",serif; --sheet:#fffdf8; --desk:#ebe4d4; --side:48px; --page-gap:16px; --peek:32px; --desk-bottom:42px; --page-pad:44px 50px; --book:232px; --small:128px; --lecture:210px; --row-gap:32px; --col-gap:32px; --section-gap:46px; --tab-left:88px; --tab-gap:14px; --tab-top:14px; --tab-on:60px; --tab-off:50px; --tab-pad:0 22px 6px 12px; --tab-in:10px; --tab-av:34px; --join:4px; position:relative; display:flex; flex-direction:column; box-sizing:border-box; height:100vh; height:100svh; padding:env(safe-area-inset-top) 0 calc(var(--desk-bottom) + env(safe-area-inset-bottom)); overflow-x:clip; }
+  #home[data-dev="portrait"] { --side:24px; --page-gap:12px; --peek:44px; --page-pad:40px 32px; --book:196px; --lecture:200px; --row-gap:28px; --col-gap:28px; --section-gap:40px; --tab-left:48px; --tab-gap:12px; --tab-pad:0 20px 6px 12px; }
+  #home[data-dev="phone"] { --side:12px; --page-gap:10px; --peek:28px; --desk-bottom:36px; --page-pad:24px 18px; --book:136px; --small:88px; --lecture:140px; --row-gap:22px; --col-gap:20px; --section-gap:30px; --tab-left:20px; --tab-gap:6px; --tab-top:10px; --tab-on:46px; --tab-off:38px; --tab-pad:0 12px 4px 7px; --tab-in:6px; --tab-av:24px; --join:2px; }
   body:has(#home) { background:#ebe4d4; }
-  #home[data-dev="phone"] { padding:calc(env(safe-area-inset-top) + 12px) 8px calc(env(safe-area-inset-bottom) + 38px); }
   #ttl { position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 15px); justify-content:center; gap:7px; color:#8f856f; white-space:nowrap; }
   #ttl h1 { font-family:var(--kai); font-size:17px; font-weight:400; letter-spacing:1px; color:inherit; }
   #ttl #ct-mark { color:inherit; }
   #ttl .ct-logo { width:18px; height:18px; }
-  #home[data-dev="phone"] #ttl { justify-content:flex-end; padding-right:18px; bottom:calc(env(safe-area-inset-bottom) + 10px); gap:6px; }
+  #home[data-dev="phone"] #ttl { bottom:calc(env(safe-area-inset-bottom) + 10px); gap:6px; }
   #home[data-dev="phone"] #ttl h1 { font-size:14px; }
   #home[data-dev="phone"] #ttl .ct-logo { width:15px; height:15px; }
-  #deck { position:relative; flex:1 0 auto; display:flex; min-height:calc(100vh - 70px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height:calc(100svh - 70px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  #home[data-dev="phone"] #deck { min-height:calc(100vh - 50px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height:calc(100svh - 50px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  #deck { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; padding-top:var(--tab-top); }
   #deck[hidden] { display:none; }
-  #pages { position:relative; flex:1; min-width:0; display:flex; overflow:hidden; background:var(--sheet); border-radius:6px; box-shadow:0 1px 0 #ddd3bd, 0 3px 0 #f4ecda, 0 4px 0 #ddd3bd, 0 6px 0 #f4ecda, 0 7px 0 #ddd3bd, 0 9px 6px -2px #46371e1f; touch-action:pan-y; }
-  #deck .pc { display:none; flex:1; min-width:0; padding:0; gap:0; border:0; border-radius:0; background:none; -webkit-user-select:none; user-select:none; }
-  #deck .pc.front { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
-  #home:not([data-dev="landscape"]) #deck .pc.front { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto 1fr; }
-  #deck .pc > .lp { container-type:inline-size; padding:44px 44px 32px 46px; }
-  #deck .pc > .rp { position:relative; min-height:280px; padding:26px 46px 104px 52px; }
-  #home[data-dev="portrait"] #deck .pc > .lp { padding:40px 40px 40px; }
-  #home[data-dev="portrait"] #deck .pc > .rp { padding:26px 40px 104px; }
-  #home[data-dev="phone"] #deck .pc > .lp { padding:22px 16px 26px; }
-  #home[data-dev="phone"] #deck .pc > .rp { min-height:240px; padding:22px 16px 72px; }
-  /* 左页的竖版卡一行几张(cards/tutor/card.css 的 .tls:横屏三张,多过六张四张):竖屏四张(多过八张五张);手机总是三张,多了往下排 */
-  #home[data-dev="portrait"] #deck .tls { --n:4; --cap:190px; }
-  #home[data-dev="portrait"] #deck .tls:has(> :nth-child(9)) { --n:5; }
-  #home[data-dev="phone"] #deck .tls { --n:3; }
-  /* 书缝:横屏竖着一道在两页中间,上下两页时横着一道 */
-  #deck .pc > .rp::before { content:""; position:absolute; z-index:2; left:-28px; top:0; bottom:0; width:56px; background:linear-gradient(90deg, #785f3700 0%, #785f3712 42%, #785f3729 50%, #785f3712 58%, #785f3700 100%); pointer-events:none; }
-  #home:not([data-dev="landscape"]) #deck .pc > .rp::before { left:0; right:0; top:-15px; bottom:auto; width:auto; height:30px; background:linear-gradient(180deg, #785f3700 0%, #785f3712 42%, #785f3729 50%, #785f3712 58%, #785f3700 100%); }
-  /* 右页的底纹:同一份学科字(markArt),竖在右下、很淡;一边出纸边多少照课本页的 --bm-right。
-     两个方块字比一行字母重得多,同样高时汉字看着大好几倍:按字缩(--bm-k,board-mark.ts 的 home),ENGLISH 是 1 */
-  #deck .rp .hmark { position:absolute; inset:0; overflow:hidden; color:#4a3f2e; pointer-events:none; }
-  #deck .rp .hmark svg { position:absolute; display:block; bottom:30px; height:calc(min(640px, 100% - 96px) * var(--bm-k, 1)); width:auto; aspect-ratio:var(--bm-w) / var(--bm-h); right:calc(330px * var(--bm-right)); opacity:var(--bm-o); }
-  #home[data-dev="portrait"] #deck .rp .hmark svg { height:calc(min(560px, 100% - 96px) * var(--bm-k, 1)); }
-  #home[data-dev="phone"] #deck .rp .hmark svg { bottom:18px; height:calc(min(380px, 100% - 56px) * var(--bm-k, 1)); right:calc(200px * var(--bm-right)); }
-  #deck .rp .rh { position:relative; z-index:1; display:flex; justify-content:flex-end; padding-bottom:9px; border-bottom:1px solid var(--rule); font-family:var(--kai); font-size:17px; color:var(--dim); letter-spacing:2px; }
-  #home[data-dev="phone"] #deck .rp .rh { padding-bottom:7px; font-size:14px; }
-  #deck .rp .tds { position:relative; z-index:1; display:grid; grid-template-columns:repeat(2, 196px); gap:26px 32px; margin-top:40px; }
-  #deck .rp .tds.many { grid-template-columns:repeat(3, 128px); gap:18px 20px; }
-  #home[data-dev="portrait"] #deck .rp .tds { grid-template-columns:repeat(3, 196px); }
-  #home[data-dev="phone"] #deck .rp .tds { grid-template-columns:repeat(3, minmax(0, 100px)); gap:20px 12px; margin-top:22px; }
-  #deck .rp .tds:empty { display:none; }
-  /* 小旗:从屏幕下沿伸上来,底下垫着安全区;横屏从中线往右 90px 起 */
-  #tabs { position:fixed; z-index:5; left:calc(50% + 90px); bottom:0; display:flex; align-items:flex-end; gap:10px; }
-  #tabs[hidden] { display:none; }
-  #tabs .tab { position:relative; flex:none; width:74px; height:calc(98px + env(safe-area-inset-bottom)); border-radius:6px 6px 0 0; background:color-mix(in srgb, var(--sc) 78%, transparent); box-shadow:0 -1px 6px #281e1e24; transition:height .2s; }
-  #tabs .tab.front { height:calc(118px + env(safe-area-inset-bottom)); background:var(--sc); box-shadow:0 -2px 12px #281e1e3d; }
-  #tabs .tab .av { position:absolute; left:11px; top:10px; width:52px; height:52px; font-size:22px; }
-  #tabs .tab .av .ring { display:none; }
-  #tabs .tab .av .face { left:0; top:0; width:100%; height:100%; box-shadow:0 0 0 3px #fff; }
-  #tabs .tab .sub { position:absolute; left:0; right:0; top:72px; text-align:center; color:#fff; font-size:16px; font-weight:700; letter-spacing:3px; text-indent:3px; line-height:1; white-space:nowrap; overflow:hidden; text-shadow:0 1px 1px #0000001f; }
-  #tabs .tab:not(.front) .av, #tabs .tab:not(.front) .sub { opacity:.85; }
-  #tabs .tab .dot { position:absolute; top:-6px; right:-6px; width:16px; height:16px; border-radius:50%; background:var(--accent); border:3px solid var(--desk); }
-  #home:not([data-dev="landscape"]) #tabs { left:calc(env(safe-area-inset-left) + 30px); }
-  #home[data-dev="phone"] #tabs { left:20px; gap:8px; }
-  #home[data-dev="phone"] #tabs .tab { width:58px; height:calc(76px + env(safe-area-inset-bottom)); border-radius:5px 5px 0 0; }
-  #home[data-dev="phone"] #tabs .tab.front { height:calc(90px + env(safe-area-inset-bottom)); }
-  #home[data-dev="phone"] #tabs .tab .av { left:9px; top:8px; width:40px; height:40px; font-size:18px; }
-  #home[data-dev="phone"] #tabs .tab .av .face { box-shadow:0 0 0 2px #fff; }
-  #home[data-dev="phone"] #tabs .tab .sub { top:55px; font-size:13px; letter-spacing:2px; text-indent:2px; }
+  #pages { --left:max(var(--side), env(safe-area-inset-left)); --right:max(calc(var(--page-gap) + var(--peek)), env(safe-area-inset-right)); position:relative; display:flex; flex:1; gap:var(--page-gap); min-height:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scroll-padding-inline:var(--left) var(--right); padding:0 var(--right) 8px var(--left); }
+  #tabs, #pages, #deck .pc { scrollbar-width:none; }
+  #tabs::-webkit-scrollbar, #pages::-webkit-scrollbar, #deck .pc::-webkit-scrollbar { display:none; }
+  #deck .pc { position:relative; display:block; isolation:isolate; flex:0 0 100%; min-width:0; height:100%; padding:var(--page-pad) 60px; overflow-x:hidden; overflow-y:auto; scroll-snap-align:center; border:0; border-radius:6px; background:var(--sheet); box-shadow:0 1px 0 #ddd3bd, 0 3px 0 #f4ecda, 0 4px 0 #ddd3bd, 0 6px 6px -2px #46371e1f; -webkit-user-select:none; user-select:none; }
+  #deck .hmark { position:absolute; inset:0; overflow:hidden; color:#4a3f2e; pointer-events:none; }
+  #deck .hmark svg { position:absolute; display:block; bottom:30px; height:calc(min(640px, 100% - 96px) * var(--bm-k, 1)); width:auto; aspect-ratio:var(--bm-w) / var(--bm-h); right:calc(330px * var(--bm-right)); opacity:var(--bm-o); }
+  #home[data-dev="portrait"] .hmark svg { height:calc(min(560px, 100% - 96px) * var(--bm-k, 1)); }
+  #home[data-dev="phone"] .hmark svg { bottom:18px; height:calc(min(380px, 100% - 56px) * var(--bm-k, 1)); right:calc(200px * var(--bm-right)); }
+  #tabs { position:relative; z-index:1; display:flex; flex:none; align-items:flex-end; gap:var(--tab-gap); height:var(--tab-on); margin:0 max(var(--side), env(safe-area-inset-right)) calc(-1 * var(--join)) max(var(--tab-left), env(safe-area-inset-left)); overflow-x:auto; }
+  #tabs .tab { position:relative; display:flex; align-items:center; flex:none; gap:var(--tab-in); height:var(--tab-off); padding:var(--tab-pad); border-radius:12px 12px 0 0; background:color-mix(in srgb, var(--sc) 82%, var(--desk)); box-shadow:inset 0 -6px 8px -6px #0003; color:white; }
+  #tabs .tab.front { height:var(--tab-on); color:var(--sc); background:var(--sheet); box-shadow:0 -2px 6px #46371e1a; }
+  #tabs .av { width:var(--tab-av); height:var(--tab-av); }
+  #tabs .av .ring { display:none; }
+  #tabs .av .face { inset:0; width:100%; height:100%; }
+  #tabs .sub { font-size:17px; font-weight:700; letter-spacing:3px; white-space:nowrap; }
+  #home[data-dev="phone"] #tabs .sub { font-size:14px; letter-spacing:2px; }
+  #tabs .dot { position:absolute; top:4px; right:5px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
   /* 家长端预览里正在改的那颗 */
   #deck .pc .bt.pv-sel { outline:4px solid var(--ink); outline-offset:3px; }
   body.offline #deck .pc, body.gated #deck .pc, body.offline #tabs, body.gated #tabs { pointer-events:none; }
@@ -194,23 +154,6 @@ ${faviconLinks()}
   .c-figshot .go { flex:none; height:48px; padding:0 22px; border-radius:24px; background:#c95a22; color:#fff; font-size:17px; font-weight:600; display:flex; align-items:center; }
   body.offline #rest { display:block; }
   body.offline .c-tutor, body.gated .c-tutor, body.gated .c, body.gated .hcards { pointer-events:none; }
-  /* 右页上的一张:今天开了头的话题,板停下来时的样子(带着孩子的笔;还没有就是孩子拍的照片),回形针别着;点一张回到那个话题接着写 */
-  .td { position:relative; min-width:0; display:flex; flex-direction:column; gap:8px; text-align:left; -webkit-tap-highlight-color:transparent; }
-  .td .pic { position:relative; display:block; width:100%; aspect-ratio:196 / 118; border-radius:3px; overflow:hidden; background:color-mix(in srgb, var(--sc) 12%, #fff); box-shadow:0 1px 0 #e9e1cd, 0 6px 14px #50391a1f; transition:transform .2s ease-out, filter .2s ease-out; }
-  .td .pic img { width:100%; height:100%; object-fit:cover; object-position:50% 0; display:block; }
-  .td .clip { position:absolute; z-index:1; left:14px; top:-12px; width:15px; height:34px; color:#9c968a; pointer-events:none; }
-  .td .clip svg { display:block; width:100%; height:100%; }
-  .td .lb { display:flex; align-items:baseline; gap:8px; min-width:0; }
-  .td .lb b { font-size:15px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .td .lb small { flex:none; font-size:13px; color:var(--dim); }
-  #home[data-dev="phone"] .td { gap:6px; }
-  #home[data-dev="phone"] .td .clip { left:9px; top:-9px; width:11px; height:25px; }
-  #home[data-dev="phone"] .td .lb { flex-direction:column; gap:0; }
-  #home[data-dev="phone"] .td .lb b { font-size:12px; }
-  #home[data-dev="phone"] .td .lb small { font-size:11px; }
-  .td:active .pic { transform:scale(.97); filter:brightness(.95); transition:transform .06s, filter .06s; }
-  body.offline .td, body.gated .td { pointer-events:none; opacity:.45; filter:grayscale(1); }
-  /* 断了、叫爸爸妈妈:小旗上的老师灰着 */
   body.offline #tabs .tab, body.gated #tabs .tab { filter:grayscale(1); }
   body.offline #tabs .av, body.gated #tabs .av { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark, body.gated #ct-mark { filter:grayscale(1); opacity:.4; }
@@ -654,8 +597,7 @@ __VOICE_CSS__
 <div id="home">
   <div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div>
   <div class="hcards" id="hcards"></div>
-  <div class="deck" id="deck" hidden><div id="pages"></div></div>
-  <nav id="tabs" aria-label="老师" hidden></nav>
+  <div class="deck" id="deck" hidden><nav id="tabs" aria-label="老师"></nav><div id="pages"></div></div>
   <p id="rest">老师们休息中</p>
   <p id="gate">老师们还没到<small>叫爸爸妈妈来看一下</small></p>
   <a class="c c-figshot" id="figshot" hidden><span class="avs"></span><span class="tx"><b>给老师们换个样子</b><span>帽子、脸、衣服,都由你来挑</span></span><span class="go">去搭</span></a>
@@ -861,19 +803,26 @@ ${BOARD_MARK_JS}
     if (extras.includes('dictation')) out.push(photoBtn(t));
     return out;
   };
-  // 牌上的按钮:小课堂是胶带贴着的截图(占两格);activity 是一张卡,图照它往页上铺什么挑(actArt)。孩子看到的字都在 .btx 里(探针按它读)
+  // 方砖和家长排的按钮共用一份册的封面、预览图和课名。
+${HOME_TILES_JS}
+  const entryFace = (t, b, art) => {
+    const cover = b.cover && coverArt(t, b.cover);
+    const live = b.live;
+    if (!live) return cover || art;
+    const image = live.image ? h('img', { src: live.image, alt: '', loading: 'lazy', decoding: 'async' }) : null;
+    if (cover) return h('span', { class: 'open-book' }, h('span', { class: 'book-page' }, image), cover);
+    return image ? h('span', { class: 'live-page' }, image) : art;
+  };
+  const entryLabel = (b) => h('span', { class: 'btx' }, b.label,
+    b.cover && b.cover.kind === 'book' && b.live && b.live.lesson ? h('small', { class: 'lesson-title' }, b.live.lesson) : null);
   const tutorButton = (t, b) => {
     const on = { click: () => pickButton(t, b) };
-    // 小课堂:竖框里摆课的截图(横的)和播放键,截图下是课名(按钮上的字),不写课长;框下序号和「小课堂」
-    if (b.kind === 'lecture') return h('button', { type: 'button', class: 'bt bt-lecture', 'data-bid': String(b.id), on },
-      h('span', { class: 'lf' }, lecturePic(b), h('span', { class: 'lm' }, h('b', { class: 'lt' }, b.label))), h('span', { class: 'btx' }, '小课堂'));
-    if (b.cover) return h('button', { type: 'button', class: 'bt bt-' + b.kind + ' bt-act bt-cover', 'data-bid': String(b.id), on }, coverArt(t, b.cover), h('span', { class: 'btx' }, b.label));
-    return h('button', { type: 'button', class: 'bt bt-' + b.kind + ' bt-act', 'data-bid': String(b.id), on }, h('span', { class: 'ta', html: actArt(b.base) }), h('span', { class: 'btx' }, b.label));
+    if (b.kind === 'lecture') return h('button', { type: 'button', class: 'bt bt-lecture', 'data-bid': String(b.id), on }, lecturePic(b), entryLabel(b));
+    return h('button', { type: 'button', class: 'bt bt-' + b.kind + ' bt-act' + (b.cover ? ' bt-cover' : ''), 'data-bid': String(b.id), on },
+      entryFace(t, b, b.cover ? null : h('span', { class: 'ta', html: actArt(b.base) })), entryLabel(b));
   };
-  // ---- 常驻的方砖(课本、预习、检查作业、复习、口语课;服务端照老师家里的 activity 文件给,src/ui/kid/home-tiles.ts):牌上第一行;点了和 activity 按钮一样 ----
-${HOME_TILES_JS}
-  const tileButton = (t, x) => h('button', { type: 'button', class: 'bt bt-tile' + (x.cover ? ' bt-cover' : ''), 'data-tile': x.id, style: '--sc:' + colorOf(t), on: { click: () => pickButton(t, { id: x.id, kind: 'start', label: x.label, base: x.base, listen: x.listen, start: x.start, cover: x.cover }) } },
-    x.cover ? coverArt(t, x.cover) : h('span', { class: 'ta', html: tileArt(t.mark, x.id) }), h('span', { class: 'btx' }, x.label));
+  const tileButton = (t, x) => h('button', { type: 'button', class: 'bt bt-tile' + (x.cover ? ' bt-cover' : ''), 'data-tile': x.id, style: '--sc:' + colorOf(t), on: { click: () => pickButton(t, { ...x, kind: 'start' }) } },
+    entryFace(t, x, x.cover ? null : h('span', { class: 'ta', html: tileArt(t.mark, x.id) })), entryLabel(x));
   /**
    * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 cards/tutor/card.css):
    * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;作业本 = 学科色 +「作业本」+ 最近一张和那天;练习册 = 第一页
@@ -890,8 +839,16 @@ ${HOME_TILES_JS}
     box.append(img(c.image, box));
     return box;
   };
-  /** 牌上的卡排成一张网格:方砖、家长排的(照他排的先后)、常驻的听写与拍照听写 */
-  const cardGrid = (t, tiles, buttons, extras) => h('div', { class: 'tls' }, ...(Array.isArray(tiles) ? tiles : []).map((x) => tileButton(t, x)), ...buttons.map((b) => tutorButton(t, b)), ...extras);
+  /** 每排里保留首页的顺序，整页共用一个序号。 */
+  const cardGrid = (t, tiles, buttons, extras) => {
+    const rows = [[], [], []];
+    for (const card of [...tiles.map((x) => tileButton(t, x)), ...buttons.map((b) => tutorButton(t, b)), ...extras]) {
+      const row = card.classList.contains('bt-cover') ? 0 : card.classList.contains('bt-lecture') ? 2 : 1;
+      rows[row].push(card);
+    }
+    for (const [i, card] of rows.flat().entries()) card.querySelector('.btx').dataset.number = String(i + 1);
+    return h('div', { class: 'home-rows' }, ...rows.map((row, i) => row.length ? h('div', { class: 'tls ' + ['book-row', 'small-row', 'lecture-row'][i], 'data-row': i }, ...row) : null));
+  };
   /** 小课堂海报的图:课包画最后一帧(frame.svg,没烤好时 404 就只留底色和播放键),视频停在末尾前一点 */
   const lecturePic = (b) => {
     const box = h('span', { class: 'lp' });
@@ -901,16 +858,14 @@ ${HOME_TILES_JS}
     return box;
   };
 
-  // ---- 首页:桌上一本书(#deck),一位老师一章(#pages 里一位一张 .pc,只有 .front 摊开);老师是屏幕左下角的便利贴小旗(#tabs) ----
-  // 小旗的先后照家长排的,进首页时排第一的那章摊开;点小旗翻到那一章,左右划翻到相邻的一章,小旗不挪;从老师页回来不变,刷新页面回到排第一的。
-  // 牌与小旗的元素常驻,5 秒一轮的刷新只在内容变了时重画、不放动画
-  const K = { front: null, names: [], els: new Map(), tabs: new Map(), busy: false };
+  // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
+  const K = { front: null, names: [], els: new Map(), tabs: new Map() };
   // 从牌上去了别的页(听写、拍照听写),回来是整页重开、K.front 没了:走之前记下是哪位的牌,下一次进首页读一次就删(「回来停在刚才那位」;刷新照旧回家长排的)
   const FRONT_KEY = 'kid-home-front';
   const stashFront = (el) => { if (PREVIEW) return; const pc = el && el.closest && el.closest('[data-tutor]'); try { if (pc) sessionStorage.setItem(FRONT_KEY, pc.dataset.tutor); } catch {} };
   const takeFront = () => { if (PREVIEW) return null; let f = null; try { f = sessionStorage.getItem(FRONT_KEY); sessionStorage.removeItem(FRONT_KEY); } catch {} return f; };
   const reduced = () => Boolean(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // 橙点「看过了」记在这台设备上(换了一份首页就清):家长排了东西、孩子还没翻过这一章时亮在他的小旗上,翻到就灭
+  // 橙点「看过了」记在这台设备上(换了一份首页就清):家长排了东西、孩子还没翻过这一页时亮在页签上
   const SEEN_KEY = 'kid-home-seen';
   const seenOf = (home) => { try { const j = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return j.home === home && Array.isArray(j.tutors) ? j.tutors : []; } catch { return []; } };
   const markSeen = (home, name) => { if (PREVIEW) return; try { const t = seenOf(home); if (!t.includes(name)) localStorage.setItem(SEEN_KEY, JSON.stringify({ home, tutors: [...t, name] })); } catch {} };
@@ -918,7 +873,7 @@ ${HOME_TILES_JS}
     const byName = new Map(H.tutors.map((t) => [t.name, t]));
     return (Array.isArray(H.cards) ? H.cards : []).filter((c) => c.kind === 'tutor' && byName.has(c.props.tutor)).map((c) => ({ t: byName.get(c.props.tutor), card: c }));
   };
-  /** 首页怎么摆:横屏左右两页,竖屏和手机上下两页(和老师页同一个 deviceFor) */
+  /** 页签和三排入口的尺寸档位与老师页共用 deviceFor */
   const homeDev = () => { const d = debug.get('device') || deviceFor(innerWidth, innerHeight); $('#home').dataset.dev = d === 'phone' ? 'phone' : d === 'tablet-portrait' ? 'portrait' : 'landscape'; };
   // ---- 家长端「首页」里的预览:S.pv = {tutor, sel, edit: {k, kind, label, until} | null},家长页塞进来的,只在预览里 ----
   const pvHost = () => { try { return window.parent !== window && typeof window.parent.cotutorPreview === 'function' ? window.parent : null; } catch { return null; } };
@@ -938,11 +893,15 @@ ${HOME_TILES_JS}
       if (!o) return;
       if ('pv' in o) S.pv = o.pv;
       // 发布了(按钮、先后、开关):重读孩子的首页;在看的那位还在就停在他
-      if (o.reload) { loadHome().then(() => { if (o.front && K.names.includes(o.front)) K.front = o.front; if (S.home && !S.tutor) renderHome(); }); return; }
-      if (o.front && K.names.includes(o.front)) K.front = o.front;
-      if (S.home && !S.tutor) renderHome();
+      const show = () => {
+        if (!S.home || S.tutor) return;
+        if (o.front && K.names.includes(o.front)) K.front = o.front;
+        renderHome();
+        if (o.front) scrollHome(K.front, 'instant');
+      };
+      if (o.reload) loadHome().then(show); else show();
     };
-    // 点牌上的按钮不跳走,告诉家长页点了哪颗;小旗照孩子端翻章(翻完 pickTutor 里告诉家长页);别的点了什么都不做
+    // 点入口告诉家长页编辑哪颗。点页签和横翻走孩子端同一条路。
     document.addEventListener('click', (e) => {
       if (e.target.closest && e.target.closest('#tabs .tab')) return;
       const pc = e.target.closest ? e.target.closest('#deck .pc') : null;
@@ -955,14 +914,7 @@ ${HOME_TILES_JS}
       else pvTell({ act: 'extra', tutor: pc.dataset.tutor, kind: 'dictation' });
     }, true);
   }
-  const TD_CLIP = '<svg viewBox="0 0 20 44" aria-hidden="true"><path d="M6 30 V8 A4 4 0 0 1 14 8 V34 A6 6 0 0 1 2 34 V14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg>';
-  /** 右页:今天在这位老师这儿开了头的话题(服务端给的 today,新的在前),一样一张;超过六张换小一号、一行三张。预览里不放(那是孩子的东西) */
-  const todayOf = (H, t) => (PREVIEW || !Array.isArray(H.today) ? [] : H.today.filter((x) => x.tutor === t.name));
-  const todayCard = (t, x) => h('button', { type: 'button', class: 'td', 'data-thread': x.thread, on: { click: () => openTutor(t, { kind: 'thread', thread: x.thread }) } },
-    h('span', { class: 'clip', html: TD_CLIP }),
-    h('span', { class: 'pic' }, x.image ? h('img', { src: x.image, alt: '', loading: 'lazy', decoding: 'async' }) : null),
-    h('span', { class: 'lb' }, h('b', {}, x.lesson ? x.label + ' · ' + x.lesson : x.label), h('small', {}, clock(x.at))));
-  /** 每位老师一章(左页入口的图画框、右页今天的和底纹)、一张小旗(头像和学科) */
+  /** 每位老师一页，页签上放头像、学科和未翻过的橙点。 */
   const renderDeck = (H, list) => {
     const pages = $('#pages'), tabs = $('#tabs');
     const front = K.front;
@@ -974,8 +926,7 @@ ${HOME_TILES_JS}
       const buttons = pvButtons(n, Array.isArray(card.props.buttons) ? card.props.buttons : []);
       const tiles = Array.isArray(card.props.tiles) ? card.props.tiles : [];
       const owned = (Array.isArray(H.cards) ? H.cards : []).filter((c) => c.kind !== 'tutor' && c.owner === n);
-      const done = todayOf(H, t);
-      const sig = JSON.stringify([t.subject, t.display, t.color, t.mark, buttons, tiles, owned, t.extras, H.home, done.map((x) => [x.thread, x.image, x.label, x.lesson || '', x.at])]);
+      const sig = JSON.stringify([t.subject, t.display, t.color, t.mark, buttons, tiles, owned, t.extras, H.home]);
       let el = K.els.get(n);
       if (!el) {
         el = h('div', { class: 'c c-tutor pc', 'data-tutor': n, on: { click: (e) => { if (e.target.closest && e.target.closest('a[href]')) stashFront(el); } } });
@@ -984,16 +935,12 @@ ${HOME_TILES_JS}
       if (el.dataset.sig !== sig) {
         el.dataset.sig = sig;
         el.style.setProperty('--sc', colorOf(t));
-        el.replaceChildren(
-          h('div', { class: 'lp' }, h('div', { class: 'kc' }, cardGrid(t, tiles, buttons, extrasFor(t, H)))),
-          h('div', { class: 'rp' }, h('span', { class: 'hmark', html: markArt(t) }), h('div', { class: 'rh' }, '今天'), h('div', { class: 'tds' + (done.length > 6 ? ' many' : '') }, ...done.map((x) => todayCard(t, x)))),
-        );
+        el.replaceChildren(h('span', { class: 'hmark', 'aria-hidden': true, html: markArt(t) }), cardGrid(t, tiles, buttons, extrasFor(t, H)));
       }
       el.classList.toggle('front', n === front);
       if (PREVIEW) for (const b of el.querySelectorAll('.bt')) b.classList.toggle('pv-sel', Boolean(S.pv && S.pv.tutor === n && S.pv.sel !== null && S.pv.sel !== undefined && String(S.pv.sel) === b.dataset.bid));
-      // 小旗:头像(不画 C 环),下面写学科
       let tb = K.tabs.get(n);
-      if (!tb) { tb = h('button', { type: 'button', class: 'tab', 'data-tutor': n, on: { click: () => pickTutor(n) } }); K.tabs.set(n, tb); }
+      if (!tb) { tb = h('button', { type: 'button', class: 'tab', 'data-tutor': n, on: { click: () => scrollHome(n, reduced() ? 'instant' : 'smooth') } }); K.tabs.set(n, tb); }
       const tsig = JSON.stringify([t.avatar, t.subject, t.display, t.color]);
       if (tb.dataset.sig !== tsig) {
         tb.dataset.sig = tsig;
@@ -1002,6 +949,7 @@ ${HOME_TILES_JS}
         tb.replaceChildren(avatarEl(t), h('span', { class: 'sub' }, t.subject || t.display));
       }
       tb.classList.toggle('front', n === front);
+      if (n === front) tb.setAttribute('aria-current', 'page'); else tb.removeAttribute('aria-current');
       const dot = Boolean(card.props.news) && n !== front && !seen.includes(n), had = tb.querySelector('.dot');
       if (dot && !had) tb.append(h('span', { class: 'dot' })); else if (!dot && had) had.remove();
     }
@@ -1010,59 +958,28 @@ ${HOME_TILES_JS}
     place(tabs, K.names.map((n) => K.tabs.get(n)));
     place(pages, K.names.map((n) => K.els.get(n)));
   };
-  /** 翻到 n 那一章:这章的书页顺着翻的方向滑走,那一章从另一边进来;dir 不给就照小旗的先后定(往后翻 = 往左滑) */
-  const pickTutor = (n, dir) => {
-    const H = S.home;
-    if (!H || K.busy || n === K.front || !K.names.includes(n)) return;
-    const from = K.els.get(K.front);
-    dir = dir || (K.names.indexOf(n) > K.names.indexOf(K.front) ? 1 : -1);
-    const land = () => {
-      K.front = n; markSeen(H.home, n); renderHome();
-      if (PREVIEW) pvTell({ act: 'front', tutor: n });
-      const to = K.els.get(n);
-      if (to && !reduced()) to.animate([{ translate: dir * 120 + 'px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    };
-    if (!from || reduced()) { land(); return; }
-    K.busy = true;
-    const dx = parseFloat(from.style.translate) || 0;
-    from.animate([{ translate: dx + 'px 0', opacity: Math.max(0.4, 1 - Math.abs(dx) / 900) }, { translate: -dir * 700 + 'px 0', opacity: 0 }], { duration: 180, easing: 'ease-in' }).finished.then(() => { from.style.translate = ''; from.style.opacity = ''; K.busy = false; land(); }, () => { K.busy = false; });
+  const pageStep = () => {
+    const pages = $('#pages'), page = pages.firstElementChild;
+    return page ? page.getBoundingClientRect().width + parseFloat(getComputedStyle(pages).columnGap) : 0;
   };
-  // ---- 左右划翻章:横着走过 8px 且横向多于竖向才算划(竖着的交给滚动);书页跟着手指走,过 60px 松手就翻;到头了只跟三成再弹回。笔不翻(pointerType pen) ----
-  const SW = { p: null };
-  $('#pages').addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'pen' || K.busy || PREVIEW || !K.front || (e.button !== undefined && e.button !== 0)) return;
-    SW.p = { id: e.pointerId, x: e.clientX, y: e.clientY, horiz: null, dx: 0 };
-  });
-  $('#pages').addEventListener('pointermove', (e) => {
-    const p = SW.p;
-    if (!p || p.id !== e.pointerId) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    if (p.horiz === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) { p.horiz = Math.abs(dx) > Math.abs(dy); if (p.horiz) { try { $('#pages').setPointerCapture(e.pointerId); } catch {} } else { SW.p = null; return; } }
-    if (!p.horiz) return;
-    const i = K.names.indexOf(K.front), edge = (dx > 0 && i === 0) || (dx < 0 && i === K.names.length - 1);
-    p.dx = edge ? dx * 0.3 : dx;
-    const el = K.els.get(K.front);
-    if (el) { el.style.translate = p.dx + 'px 0'; el.style.opacity = String(Math.max(0.4, 1 - Math.abs(p.dx) / 900)); }
-  });
-  const swipeEnd = (e) => {
-    const p = SW.p;
-    if (!p || p.id !== e.pointerId) return;
-    SW.p = null;
-    if (!p.horiz) return;
-    // 划过的这一下不算点(手指起落在同一张卡上时浏览器还会发 click)
-    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
-    document.addEventListener('click', eat, { capture: true, once: true });
-    setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 300);
-    const dir = p.dx < 0 ? 1 : -1, next = K.names[K.names.indexOf(K.front) + dir];
-    if (Math.abs(p.dx) > 60 && next) { pickTutor(next, dir); return; }
-    const el = K.els.get(K.front);
-    if (!el) return;
-    el.animate([{ translate: p.dx + 'px 0', opacity: el.style.opacity || 1 }, { translate: '0 0', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    el.style.translate = ''; el.style.opacity = '';
+  const scrollHome = (n, behavior) => {
+    const i = K.names.indexOf(n);
+    if (i >= 0) $('#pages').scrollTo({ left: i * pageStep(), behavior });
   };
-  $('#pages').addEventListener('pointerup', swipeEnd);
-  $('#pages').addEventListener('pointercancel', swipeEnd);
-  window.addEventListener('resize', () => { clearTimeout(S.homeResize); S.homeResize = setTimeout(homeDev, 150); });
+  $('#pages').addEventListener('scroll', () => {
+    const step = pageStep();
+    if (!step || !S.home) return;
+    const i = Math.max(0, Math.min(K.names.length - 1, Math.round($('#pages').scrollLeft / step)));
+    const n = K.names[i];
+    if (!n || n === K.front) return;
+    K.front = n;
+    markSeen(S.home.home, n);
+    renderDeck(S.home, homeTutorsOf(S.home));
+    const tab = K.tabs.get(n), tabs = $('#tabs');
+    if (tab.offsetLeft < tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = tab.offsetLeft;
+    if (PREVIEW) pvTell({ act: 'front', tutor: n });
+  });
+  window.addEventListener('resize', () => { clearTimeout(S.homeResize); S.homeResize = setTimeout(() => { homeDev(); scrollHome(K.front, 'instant'); }, 150); });
   const renderHome = () => {
     const H = S.home;
     document.title = H.title; $('#title').textContent = H.title;
@@ -1070,17 +987,19 @@ ${HOME_TILES_JS}
     const cards = Array.isArray(H.cards) ? H.cards : [];
     const list = homeTutorsOf(H);
     const names = list.map((x) => x.t.name);
-    $('#deck').hidden = !names.length; $('#tabs').hidden = !names.length;
+    $('#deck').hidden = !names.length;
     if (names.length) {
       const deal = S.homeDraw; S.homeDraw = false;
       if (deal) ctReplay(ctMark, 'ct-draw'); // 打开首页、从老师页回来:logo 一笔写出来
       // 老师变了(开了、关了、换了先后)照家长排的重来,排第一的那章摊开;刚从牌上去了别的页回来的停在那位
-      if (names.join() !== K.names.join()) {
+      const reordered = names.join() !== K.names.join();
+      if (reordered) {
         const f = K.front && names.includes(K.front) ? K.front : takeFront();
         K.names = names;
         K.front = f && names.includes(f) ? f : names[0];
       }
       renderDeck(H, list);
+      if (reordered) scrollHome(K.front, 'instant');
       if (deal) markSeen(H.home, K.front);
     }
     // 公共的听写卡(写在第一张老师卡前面、没写念的老师)在书上面;归了老师的在那位老师的牌里(听写按钮)
@@ -1155,8 +1074,7 @@ ${HOME_TILES_JS}
   // 每次从首页打开都是独立的一次访问,即使还是同一位老师。退出后,上次的进门、铺页和轮询结果都作废。
   let tutorVisit = 0;
   /**
-   * intent(首页的按钮定的):new = 按钮开的新话题(activity、方砖、小课堂);thread = 今天的那个话题(首页「今天」);today = 今天的当前话题(调试入口 ?tutor=)。
-   * via = 哪个按钮(下一条消息带上);send = 打开就发出去的字(老师先说的 activity:按钮上的字);enter = 孩子先说:进门(服务端记下、铺好页,不叫老师)
+   * 首页按钮带 via、activity 的铺页方式及是否进门。调试入口 ?tutor= 打开老师今天的记录。
    */
   const openTutor = (t, intent) => {
     unlock();
@@ -1164,7 +1082,7 @@ ${HOME_TILES_JS}
     const visit = ++tutorVisit;
     if (S.stage) closeStage();
     S.tutor = t; S.day = null; S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.pending = false; S.partial = null;
-    S.thread = intent.kind === 'thread' ? intent.thread : null; S.threadAt = null; S.hist = null; S.readonly = false; S.newThread = intent.kind === 'new';
+    S.thread = null; S.threadAt = null; S.hist = null; S.readonly = false; S.newThread = intent.kind === 'new';
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
     BP.on = Boolean(intent.base); BP.base = intent.base || null; BP.label = intent.label || ''; BP.toc = null; BP.workbook = intent.workbook || null; BP.entering = Boolean(intent.enter); BP.start = intent.start || null; BP.past = null; BP.dayView = ''; BP.go = null; S.door = null; lsReset();
     if (BP.base === 'photo') bpBooks();
@@ -1183,7 +1101,7 @@ ${HOME_TILES_JS}
     setBar('idle');
     loadDay(true).then(() => {
       if (visit !== tutorVisit) return;
-      if (intent.enter) bpEnter(0);
+      if (intent.enter) bpEnter();
     });
     viewKey = ''; viewNote();
   };
@@ -1245,9 +1163,9 @@ ${HOME_TILES_JS}
   $('#st-tb').addEventListener('click', tbkOpen);
   /**
    * 进门(孩子先说):服务端记一条「进门」、铺好页,回话题 id;之后孩子说的、拍的、按「给老师看」都接着这个话题,第一条才叫老师。
-   * 老师还在回上一条(409)隔一会儿再进;进门回来之前孩子已经开口开了话题的,就用那个(进门那个没开口,下次进门扫掉)
+   * 老师忙时等一秒重试，离开页面后作废。首页已经换掉这个入口时回去取新首页。
    */
-  const bpEnter = (tries, visit = tutorVisit) => {
+  const bpEnter = (visit = tutorVisit) => {
     const t = S.tutor;
     if (visit !== tutorVisit || !t || !S.newThread || !S.via) return;
     api('POST', '/api/kid/enter?tutor=' + encodeURIComponent(t.name), { via: S.via, device: S.device }).then(async (j) => {
@@ -1260,7 +1178,11 @@ ${HOME_TILES_JS}
       if (BP.on && (j.resumed || BP.base !== 'photo')) bpOpenLesson(true);
       await loadDay(false);
       if (visit === tutorVisit && BP.start === 'tutor') send(j.resumed ? '回来了' : BP.label, { opening: true });
-    }, (e) => { if (visit === tutorVisit && e && e.status === 409 && tries < 30) setTimeout(() => bpEnter(tries + 1, visit), 1000); });
+    }, (e) => {
+      if (visit !== tutorVisit) return;
+      if (e && e.status === 409) setTimeout(() => bpEnter(visit), 1000);
+      else closeTutor();
+    });
   };
   /** 点回首页:这次进的门孩子没开口,就不存(服务端只删只进了门的话题) */
   const bpLeave = () => {
@@ -1282,7 +1204,7 @@ ${HOME_TILES_JS}
   const bpWhite = () => {
     if (!S.tutor || S.pending || !canSend()) return;
     const b = $('#board .blank'); if (b) b.remove();
-    if (BP.start === 'tutor') send(BP.label, { opening: true }); else { BP.entering = true; bpEnter(0); }
+    if (BP.start === 'tutor') send(BP.label, { opening: true }); else { BP.entering = true; bpEnter(); }
     lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }));
   };
   /** 孩子拍来了几张(上传时服务端回了宽高):先落在自己这一份上,接在照片页后面——不等老师(服务端收到这一条时照同样的规矩铺) */
@@ -1767,7 +1689,7 @@ __WORD_DRAW_JS__
   const lcPage = (L) => ({ id: '小课堂', kind: 'lecture', title: L.title || L.bundle, bundle: L.bundle, video: Boolean(L.video), ms: L.ms || 0, pick: false });
   /** 一处画的键:同一刻又添了笔算新的,要再带 */
   const lcKey = (k) => k.atMs + ':' + k.strokes.length;
-  /** 回到一节铺着小课堂的课(刷新、从首页「今天」回来):手上没有 S.lecture 就照页上那堂课补一份(看过了,接着画的下一条带上) */
+  /** 回到一节铺着小课堂的课(刷新、重看记录):手上没有 S.lecture 就照页上那堂课补一份(看过了,接着画的下一条带上) */
   const lcAdopt = (l) => {
     const p = l && l.pages ? l.pages.find((x) => x.kind === 'lecture') : null;
     if (!p || S.readonly || REEL || (S.lecture && S.lecture.bundle === p.bundle)) return;
@@ -1913,7 +1835,7 @@ __WORD_DRAW_JS__
   const STAGE_SOURCE = 'cotutor-stage';
   let frame = null;
   const postStage = (m) => { try { frame?.contentWindow?.postMessage({ source: STAGE_SOURCE, ...m }, '*'); } catch {} };
-  // ---- 话题的预览图(首页「今天」那一格):板停下来一会儿问舞台要一张小图(peek)交给服务端,只留最新一张。
+  // ---- 话题的预览图(首页入口露出的那一页):板停下来一会儿问舞台要一张小图(peek)交给服务端,只留最新一张。
   //      页刚铺上等它画完再要;孩子动了手停下来就要。录像、只读、家长预览不交;话题还没有 id(第一条还没回)先等 ----
   const PV = { timer: 0, last: '', tries: 0 };
   const PV_HAND_MS = 1500;
@@ -2140,7 +2062,6 @@ __WORD_DRAW_JS__
     if (S.hist && today) mo = '以前的 · ' + dateLabel(S.hist, S.hist === today ? '' : today) + ' ' + clock(S.threadAt);
     // 新话题不挂小标签(空板本身就说明了);小课堂照旧
     else if (S.newThread && S.lecture) mo = '小课堂';
-    else if (S.thread && S.day && S.thread !== S.day.thread) mo = '今天的话题 · ' + clock(S.threadAt);
     $('#c-mo').textContent = mo; $('#c-mo').hidden = !mo;
   };
   // 只看(S.readonly:录像、家长预览):选择 / 板不开、没有输入条。

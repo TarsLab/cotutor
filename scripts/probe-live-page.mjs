@@ -5,7 +5,7 @@
  * 无头 Chrome 带假麦克风开孩子端语文老师(新话题):
  *   横屏是左栏大头像 + 字幕、右边白板;按住说话(CDP 鼠标)→ 推了声音、松手嘴不先说、头像在想(板上没有占位卡)→ 脑写的卡铺上、卡角没有钮(撤了「?」)、讲稿一句一句上字幕;
  *   嘴在说时按下 = 打断(孩子端清了、字幕那句淡加省略号)、上滑松手作废;点开一张卡再按住说 = 问这张卡(消息带 focus);板是脑写的(节头是它那张「# 标题」卡、没写就接着上一节、孩子的话在左栏、不出卡的一轮板上不留字、卡和讲稿不同步);嘴连不上留在实时页「正在叫老师」、自己再连;
- *   首页点 activity 按钮也开实时,开场那条走嘴的连接(P3.1)(小课堂上放一段 [[看 0:19–0:30]] 念完放、放完接着念,走 scripts/probe-lecture.mjs);
+ *   首页点看图说话进拍照屏，开实时等孩子交照片(P3.1)(小课堂上放一段 [[看 0:19–0:30]] 念完放、放完接着念,走 scripts/probe-lecture.mjs);
  *   一直听(孩子端没有开关,家长在 live.listen 开):连接开 VAD、不用按声音一直推、关麦就不推、一段声音收下了就是一轮;
  * iPad 横屏、手机各截一张。
  * 用法:node scripts/probe-live-page.mjs [--out <截图目录>] [--keep]
@@ -376,7 +376,7 @@ try {
   const back = await until(`document.querySelector('#lv-hold').dataset.voice !== 'connecting'`, 60);
   ok('嘴连不上:留在实时页(body.live)、按钮是「正在叫老师」;好了以后几秒内自己连上', down.live && down.voice === 'connecting' && down.text === '正在叫老师' && back && (await body('live')) && fake.conns.length > nConn, JSON.stringify({ ...down, back, conns: fake.conns.length - nConn }));
 
-  // ---- activity 也走实时(P3.1):首页点「看图说话」→ 开实时、开场那条等嘴连上走那条连接发(嘴说开场那句)、脑照 activity 带 ----
+  // ---- 首页点看图说话，连上嘴，从拍照屏等孩子先开口 ----
   mkdirSync(join(wsRoot, 'home'), { recursive: true });
   writeFileSync(join(wsRoot, 'home', 'draft.md'), '```tutor chinese-tutor\nactivity 看图说话\n```\n\n## 为什么这么排\n\n试实时\n');
   const pub = await publishHome(ctx.ws, { now: new Date() });
@@ -390,12 +390,9 @@ try {
   const bt = await evaluate(`(() => { const b = [...document.querySelectorAll('#deck .pc[data-tutor="chinese-tutor"] .bt')].find((x) => x.textContent.includes('看图说话')); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: bt.x, y: bt.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
   const liveOn = await until(`document.body.classList.contains('live')`, 40);
-  const started = await untilNode(() => fake.conns.length > nc && conn().responses.length > 0 && conn().responses.every((r) => String(r?.instructions).startsWith('把这几句话原样说给孩子听')), 10000);
-  const sec = await until(`document.querySelectorAll('#board .sec').length >= 1`, 80);
-  const today = await (await fetch(`${base}/api/kid/conversations/chinese-tutor/today`)).json();
-  const idx = JSON.parse(readFileSync(join(wsRoot, 'conversations', 'chinese-tutor', `${today.date}.json`), 'utf8'));
-  const first = idx.messages.find((m) => m.thread === today.thread && m.from === 'kid');
-  ok('首页点 activity:开实时;开场那条走嘴的连接(嘴照念脑的第一句)、脑照 activity 带、实时轮', pub.ok && liveOn && started && sec && first?.activity?.name === '看图说话' && first?.live === true, JSON.stringify({ pub: pub.ok, liveOn, started, sec, activity: first?.activity?.name, live: first?.live }));
+  const connected = await untilNode(() => fake.conns.length > nc && Boolean(conn()?.session), 10000);
+  const camera = await until(`Boolean(document.querySelector('#board .bp-start'))`);
+  ok('首页点看图说话：实时已连，停在拍照屏', pub.ok && liveOn && connected && camera);
 
   // ---- 空板(原型 F 排):老师对孩子说的话都在左栏,板是干净的纸 ----
   await untilNode(() => ctx.runner.running('chinese-tutor') === null, 15000);
@@ -412,13 +409,13 @@ try {
   };
   const OPEN = `(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const lv = r('#lv'); return { opening: document.body.classList.contains('lv-opening'), ask: document.querySelector('#lv-ask b').textContent, small: document.querySelector('#lv-ask small').textContent, acts: [...document.querySelectorAll('#lv-acts .lv-go')].map((b) => ({ cls: b.className, k: [...b.querySelectorAll('.k')].map((x) => x.textContent).join('/'), s: b.querySelector('.s').textContent, tm: b.querySelector('.tm')?.textContent ?? '', w: Math.round(b.getBoundingClientRect().width), border: getComputedStyle(b).borderTopColor, bg: getComputedStyle(b).backgroundColor })), inLv: [...document.querySelectorAll('#lv-ask, #lv-acts .lv-go')].every((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= lv.left && b.right <= lv.right; }), blankShown: [...document.querySelectorAll('#board > .blank')].some((b) => getComputedStyle(b).display !== 'none'), secs: document.querySelectorAll('#board .sec').length, cap: getComputedStyle(document.querySelector('#lv-cap')).display, name: document.querySelector('#tutor').innerText.includes('语文老师'), voice: document.querySelector('#lv-hold').dataset.voice, big: document.querySelector('#lv-hold .vb-big')?.textContent ?? '', hold: getComputedStyle(document.querySelector('#lv-hold')).display, tools: getComputedStyle(document.querySelector('#lv-tools')).opacity, pill: document.querySelector('#pill').hidden }; })()`;
   const ROSE = 'rgb(196, 60, 116)';
-  // F3 今天点过同一个按钮:不再问「接着刚才那个 / 重新开始」,直接开新话题(今天聊过的在首页「今天」接)
+  // F3 孩子先说的拍照活动：再次点同一个入口，从拍照屏开始
   const ncA = fake.conns.length;
   await homeTap('看图说话');
   await untilNode(() => fake.conns.length > ncA && Boolean(conn()?.session), 8000);
-  const opened3 = await until(`document.querySelectorAll('#board .sec').length >= 1`, 80);
+  const opened3 = await until(`Boolean(document.querySelector('#board .bp-start'))`);
   const f3 = await evaluate(`({ acts: document.querySelectorAll('#lv-acts .lv-go').length, voice: document.querySelector('#lv-hold').dataset.voice })`);
-  ok('F3 今天点过「看图说话」:不问接着还是重新开始,直接开讲(新话题);按钮能按', opened3 && f3.acts === 0 && f3.voice !== 'choose', JSON.stringify(f3));
+  ok('F3 今天点过「看图说话」:不问接着还是重新开始,从拍照屏开始', opened3 && f3.acts > 0 && f3.voice !== 'choose', JSON.stringify(f3));
 
   // ---- 一直听:孩子端没有开关、首页没有入口;家长在 live.listen 开 → 连接开 VAD;不用按,假麦克风的声音一直推;关麦就不推;一段声音收下了就是一轮 ----
   await untilNode(() => ctx.runner.running('chinese-tutor') === null, 15000);

@@ -155,7 +155,7 @@ td .was { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); }
       <tr><td class="n">O5</td><td><b>老师第一轮看到的</b>和以后每一轮一样:孩子这句、<code>孩子做的</code>(进门以来)、<code>board:</code> 页此刻的样子、窗图(收图的页)、家长填的参数。上下文包不为第一轮另开一种。</td><td><span class="st now">现状</span></td></tr>
       <tr><td class="n">O6</td><td><b>老师先说的开关。</b>activity 头上 <code>start: tutor</code>:进门照现在那样起一轮,老师先说。只有口语课写。没写就是孩子先说。名字见 Q1。</td><td><span class="st now">现状</span></td></tr>
       <tr><td class="n">O7</td><td><b>提示词跟着改。</b>孩子先说的 activity,「老师怎么带」里的 <code>第一句:</code> 改成「孩子先开口」一段:他第一句多半是什么、怎么接。例子(<code>.例子.md</code>)第一句写孩子真会说的话,不再是按钮上的字。activity-eval 跟着改。</td><td><span class="st now">现状</span></td></tr>
-      <tr><td class="n">O8</td><td><b>首页「今天」</b>:进门那条不算开了头,开口(O2 那三种)才算。进来没开口就走了的话题不存(Q2):孩子端、家长端都没有,不记账;他翻到哪照记(B4,那是册的,不是话题的)。<span class="was">现状:翻到一课、在目录上点一课、拍照、老师摆了图形就算(<code>startsThread</code>)。</span></td><td><span class="st now">现状</span></td></tr>
+      <tr><td class="n">O8</td><td><b>续话题</b>：进门后孩子开了口（O2 那三种），当天再点同一本册才可以续。进来没开口就走了的话题不存(Q2):孩子端、家长端都没有,不记账;他翻到哪照记(B4,那是册的,不是话题的)。</td><td><span class="st now">现状</span></td></tr>
       <tr><td class="n">O9</td><td><b>不受影响的:</b>小课堂本来就是看完再问。听写、拍照听写不是对话。</td><td><span class="st now">现状</span></td></tr>
     </tbody>
   </table></div>
@@ -291,7 +291,7 @@ td .was { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); }
   <div class="tbl"><table>
     <thead><tr><th>步</th><th>做什么</th><th>主要动的</th><th>先过的测试</th></tr></thead>
     <tbody>
-      <tr><td class="n">1 ✓</td><td>孩子先开口(O1–O8,2026-11-23 做完,规矩在 <code>docs/dev/首页与听写.md</code>)</td><td>kid-page 的 <code>openTutor</code>、<code>kid-input.ts</code>、<code>runner.send</code> 与 <code>boardEvent</code>、<code>kid-view.ts</code> 的 <code>startsThread</code>、<code>live/call.ts</code> 的 open 那一轮、<code>schema/activity.ts</code> 的 <code>start</code>、全部 activity 与例子、<code>activity-eval</code></td><td>activity、live-board、live-flow、kid-view、mock、probe</td></tr>
+      <tr><td class="n">1 ✓</td><td>孩子先开口(O1–O8,2026-11-23 做完,规矩在 <code>docs/dev/首页与听写.md</code>)</td><td>kid-page 的 <code>openTutor</code>、<code>kid-input.ts</code>、<code>runner.send</code> 与 <code>boardEvent</code>、<code>resume.ts</code> 的 <code>resumableThreads</code>、<code>live/call.ts</code> 的 open 那一轮、<code>schema/activity.ts</code> 的 <code>start</code>、全部 activity 与例子、<code>activity-eval</code></td><td>activity、live-board、live-flow、kid-view、mock、probe</td></tr>
       <tr><td class="n">2 ✓</td><td>册与记住位置(B1–B5,2026-11-23 做完;顶栏照 <a href="https://claude.ai/artifact/4bSS84UgBieKXpgdJFpbPk">翻页设计稿</a> 的 B)</td><td><code>book-last.ts</code>、<code>lesson-fit.ts</code> 的 <code>lessonOpen</code>、kid-page 的 <code>BP</code> 顶栏、<code>book.tsx</code>、<code>schema/workbook.ts</code> 的 <code>chapters</code></td><td>textbook、board-book、workbook-page、probe-book-page</td></tr>
       <tr><td class="n">3 ✓</td><td>课本合并(C1–C5,2026-11-23 做完,规矩在 <code>docs/dev/首页与听写.md</code>;方砖的图先用预习那张书,竖版封面在第 5 步)</td><td><code>grades/grade-2/agents/{chinese,math}-tutor/activities/</code>、<code>HOME_TILES</code>、refresh 退役、方砖的图</td><td>activity、grades、cards</td></tr>
       <tr><td class="n">4 ✓</td><td>作业本与导出(B6、B7,2026-11-23 做完,规矩在 <code>docs/dev/照片页.md</code> 的「作业本」)</td><td><code>src/memory/homework.ts</code>、<code>src/runtime/homework.ts</code>、<code>src/shared/pdf.ts</code>、runner 的 <code>lessonOn</code>、kid-page 的 <code>hw*</code>、舞台的 <code>hwGeo</code> 与 <code>.bk-past</code>、家长端「作业本」</td><td>homework、lesson、board-page、probe-homework</td></tr>

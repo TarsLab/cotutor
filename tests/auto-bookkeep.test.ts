@@ -1,5 +1,5 @@
 /**
- * 自动记账(《vault重构方案》§5,2026-10-30):开关缺省关;今天的话题空闲 2 小时才记、不整理记忆;昨天的第二天补上并整理一次;
+ * 自动记账(《vault重构方案》§5,2026-10-30):开关缺省关;今天的话题空闲达到 kid.resumeHours 才记、不整理记忆;昨天的第二天补上并整理一次;
  * 前天及更早的不管;记账没成的一个话题最多试两次;孩子问:老师挑的(asked)核对过才用,没挑或都对不上由应用筛掉碎句。假 CLI,不花钱。
  */
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

@@ -11,7 +11,7 @@
  *  七、手指点「渴」:报 pick「渴」。
  *  八、老师再看第 1 段:窗滑回去,孩子画的那一笔还在。
  *  九、给老师看:先交窗里的图(shot,jpeg),再报 submit。
- *  十、预览图:peek 回一张长边 480 的 jpeg(首页「今天」那一格)。
+ *  十、预览图:peek 回一张长边 480 的 jpeg(首页册的内页)。
  * iPad 横屏各截一张(Page.captureScreenshot)。
  * 用法:node scripts/probe-book.mjs <服务根地址> --books <vault 的教材目录> [--book <文件名>] [--out <截图目录>]
  *   如:node scripts/probe-book.mjs http://127.0.0.1:5391 --books ~/ray-vault/教材
@@ -215,7 +215,7 @@ const order = await evaluate(`window.__got.map((m) => m.type).filter((t) => t ==
 ok('给老师看:先交窗里的图(jpeg),再报 submit', Boolean(sub) && Boolean(subShot?.image?.startsWith('data:image/jpeg')) && subShot.image.length > 5000 && order === 'shot,submit', `${order} ${subShot?.image?.length}`);
 if (subShot?.image) writeFileSync(join(shots, '9-交的图.jpg'), Buffer.from(subShot.image.split(',')[1], 'base64'));
 
-// 十、预览图(首页「今天」那一格):peek 回一张长边 480 的 jpeg
+// 十、预览图(首页册的内页):peek 回一张长边 480 的 jpeg
 await evaluate(`window.postMessage({ source: 'cotutor-stage', type: 'control', action: 'peek' }, '*'), true`);
 const peek = await until(`window.__got.find((m) => m.type === 'peek')`, 5000);
 const peekSize = peek?.image ? await evaluate(`new Promise((r) => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = ${JSON.stringify(peek.image)}; })`) : null;

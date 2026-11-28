@@ -121,7 +121,7 @@ try {
 
   // 一、首页点英语的「复习」
   await send('Page.navigate', { url: `${base}/` });
-  // 先点英语的小旗换到他那一章,再用鼠标点他的方砖
+  // 先点英语页签换到老师那一页,再用鼠标点他的方砖
   await until(`Boolean(document.querySelector('[data-tutor="english-tutor"]'))`);
   await evaluate(`document.querySelector('#tabs .tab[data-tutor="english-tutor"]').click(), true`);
   await until(`document.querySelector('.pc[data-tutor="english-tutor"]').classList.contains('front')`, 5000);

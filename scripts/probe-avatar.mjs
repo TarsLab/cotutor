@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 老师头像 C 形开口环的手动验收(不进 pnpm test,要本机 Chrome;走 mock,不花钱):
- * 首页的便利贴小旗上是老师的脸、不画 C 环(和「按住说」的钮分开),叫爸爸妈妈时变灰 → 进数学老师(新话题没有了,用调试入口 ?tutor=):左上的返回胶囊 →
+ * 首页的页签上是老师的脸、不画 C 环(和「按住说」的钮分开),叫爸爸妈妈时变灰 → 进数学老师(新话题没有了,用调试入口 ?tutor=):左上的返回胶囊 →
  * 从输入条问一句:等的时候左栏按钮里那张脸「想」(转圈;老师页一律是实时老师页的样子,板中间的大头像与底部字幕行 10-28 起没了);休息(开口朝下、变灰)用类直接看样式。实时老师页的「说」「听」在按钮里,见 /dev/voice 与 probe-live-page。
  * 左上返回胶囊是「‹ logo」不是头像,一页只有一张会动的脸。
  * iPad 横屏,每步截图。
@@ -53,14 +53,14 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/` });
   await until(`document.querySelectorAll('#tabs .tab .av').length > 0`);
-  const flags = await evaluate(`[...document.querySelectorAll('#tabs .tab .av')].map((el) => ({ face: Boolean(el.querySelector('.face')), ring: getComputedStyle(el.querySelector('.ring')).display, border: getComputedStyle(el).borderTopWidth }))`);
-  ok('首页(便利贴小旗):旗头是老师的脸,不画 C 环(不像「按住说」的钮)', flags.length > 0 && flags.every((a) => a.face && a.ring === 'none' && a.border === '0px'), JSON.stringify(flags[0]));
+  const tabs = await evaluate(`[...document.querySelectorAll('#tabs .tab .av')].map((el) => ({ face: Boolean(el.querySelector('.face')), ring: getComputedStyle(el.querySelector('.ring')).display, border: getComputedStyle(el).borderTopWidth }))`);
+  ok('首页页签上是老师的脸,不画 C 环(不像「按住说」的钮)', tabs.length > 0 && tabs.every((a) => a.face && a.ring === 'none' && a.border === '0px'), JSON.stringify(tabs[0]));
   await sleep(1500);
   await shot('avatar-home.png');
 
-  // 叫爸爸妈妈(gated):小旗上的老师变灰
+  // 叫爸爸妈妈(gated):页签上的老师变灰
   const off = await evaluate(`(async () => { document.body.classList.add('gated'); await new Promise((r) => setTimeout(r, 400)); const a = document.querySelector('#tabs .tab.front .av'); const r = { filter: getComputedStyle(a).filter }; document.body.classList.remove('gated'); return r; })()`);
-  ok('叫爸爸妈妈:小旗上的老师变灰', /grayscale/.test(off.filter), JSON.stringify(off));
+  ok('叫爸爸妈妈:页签上的老师变灰', /grayscale/.test(off.filter), JSON.stringify(off));
 
   // 进数学老师(调试入口 ?tutor=,今天还没有话题,板是空的)
   await send('Page.navigate', { url: `${base}/?tutor=math-tutor` });

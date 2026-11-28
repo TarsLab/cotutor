@@ -36,7 +36,7 @@
 | 小课堂、课包、画面引擎 | `src/chalk/`、`src/app/cli/chalk/`、`src/ui/stage/chalk/`、`src/ui/stage/lecture.tsx` | `docs/dev/小课堂与课包.md` |
 | 嘴、通话、交付与播放、请他说、嘴先答、一直听 | `src/realtime/`、`src/runtime/live/`、`src/runtime/delivery/`、`src/app/ws/`、`src/board/echo.ts` | `docs/dev/实时通话.md`(核心约束在本文件末尾) |
 | 脑 | `src/brain/` | `docs/dev/脑.md` |
-| 首页「今天」、方砖、首页的牌、头像与声音、听写 | `src/runtime/home/`、`src/runtime/kid-view.ts`、`cards/`、`src/scenes/dictation/` | `docs/dev/首页与听写.md`;加一种牌看 `docs/dev/首页的牌.md` |
+| 首页页签、续话题、方砖、首页的牌、头像与声音、听写 | `src/runtime/home/`、`src/runtime/kid-view.ts`、`cards/`、`src/scenes/dictation/` | `docs/dev/首页与听写.md`;加一种牌看 `docs/dev/首页的牌.md` |
 | 页面地址与家长端的锁、工作台、孩子端流水、离线页、录像、CDP 探针 | `src/app/http/`、`src/ui/` | `docs/dev/页面.md` |
 | 后台服务、托盘图标、端口与证书、doctor 与安装、升级与发版、百炼故障、备份、诊断信息、Windows 与 JXA 的坑 | `src/app/cli/`、`src/app/machine/` | `docs/dev/安装与机器.md` |
 
@@ -50,7 +50,7 @@
 - 改解析器或首页的牌先过 `tests/board.test.ts` 与 `tests/cards.test.ts`;改页面模板后 mock.test 兜「内联脚本能解析」、page-names.test 兜「没有找不到的名字」
 - 改 activity 文件或 `src/runtime/activity.ts` 先过 `tests/activity.test.ts`,workspace 里的跑 `cotutor activity check`
 - 冒烟:`init <slug> --dir <tmp>` → `doctor --workspace <tmp> --live` → `serve`;真跑老师 `cotutor send`;不花钱看前端 `cotutor mock`(老师都走实时老师页,假嘴念静音的声音;`--scenario nokey` 看没配百炼)
-- 页面里的 JS 有两个 CDP 探针进了 `pnpm test`(`tests/probe.test.ts`,走 mock;要本机 Chrome,没有就跳过;`COTUTOR_SKIP_PROBES=1` 跳过),改 `kid-page.ts` 先看它们红不红;其余手动验收走 `scripts/probe-*.mjs`,怎么起 Chrome、截图、不出声见 `docs/dev/页面.md`
+- 页面里的 JS 有三个 CDP 探针进了 `pnpm test`(`tests/probe.test.ts`,走 mock;要本机 Chrome,没有就跳过;`COTUTOR_SKIP_PROBES=1` 跳过),改 `kid-page.ts` 先看它们红不红;其余手动验收走 `scripts/probe-*.mjs`,怎么起 Chrome、截图、不出声见 `docs/dev/页面.md`
 
 ## 坑(不可推导的)
 
@@ -67,7 +67,7 @@
 - 出厂件(activity、主题、技能)拷贝不链;workspace 里唯一的链是 `.claude/skills → ../.agents/skills`;hash 记 shipped.json,refresh 只换没改过的、改过的报 diff;`machine: true` 的技能每次覆盖
 - 老师按 cotutor.json 里有谁走,没有注册表;里面的都是老师(没有工具人,名字结尾没有含义),孩子端露不露看 `enabled` 与 `hidden`
 - display / description / avatar / voice / enabled / hidden / policy / runtime 在 cotutor.json;怎么教在 activity 里
-- 话题都从一个 activity 开始(孩子端的按钮、方砖、小课堂;`cotutor send --activity`;工作台选 activity)。孩子先说:点进来只「进门」(铺页、不请老师),孩子开口才是第一轮,没开口就走的话题不存;activity 头上 `start: tutor` 的老师先说(口语课);细节在 `docs/dev/首页与听写.md`。不带 activity 的只有系统任务(记账、整理),系统提示一句人设。一位老师的记忆:新记的进那个 activity 那篇,这位老师自己那篇(以前普通话题记的)每个 activity 都带、只读
+- 话题都从一个 activity 开始(孩子端的按钮、方砖、小课堂;`cotutor send --activity`;工作台选 activity)。孩子先说:点进来先「进门」(续上原页或铺新页，不请老师),孩子开口才是第一轮,没开口就走的话题不存;activity 头上 `start: tutor` 的老师先说(口语课);细节在 `docs/dev/首页与听写.md`。不带 activity 的只有系统任务(记账、整理),系统提示一句人设。一位老师的记忆:新记的进那个 activity 那篇,这位老师自己那篇(以前普通话题记的)每个 activity 都带、只读
 - 老师的回复就是讲稿:普通行 = 讲稿一句,`[[ ]]` = 对页做的动作,围栏不上页,第一个 H2 起是给家长的尾巴;解析器永不抛
 - 每个代码文件开头一段注释,只写现在的样子:这个文件是什么、谁用、推不出来的原因和实测(实测带日期)。不记改动(「从哪拆出来」「哪天起」),删掉的功能不留说明,旧数据还在读的写一句「读进来就丢」;只引仓库里有的文档;协议表、路由表留在头注释里,`docs/dev/` 指过去、不抄
 - 老师不派子代理、不互相交活(自己派会烧光自己的预算)

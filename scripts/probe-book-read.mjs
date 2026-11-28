@@ -144,7 +144,7 @@ try {
 
   // 一、进课本,翻到坐井观天
   await send('Page.navigate', { url: `${base}/` });
-  // 首页是桌上一本书:先点下沿语文老师的小旗翻到那一章,再点「课本」
+  // 首页是桌上一本书:先点上沿的语文页签,再点「课本」
   const flag = await until(`(() => { const b = document.querySelector('#tabs .tab[data-tutor="${T}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 30 }; })()`);
   if (flag) { await tapAt(flag.x, flag.y); await sleep(900); }
   const tile = await until(`(() => { const b = document.querySelector('.pc.front[data-tutor="${T}"] .bt-tile[data-tile="textbook"]') ?? document.querySelector('[data-tutor="${T}"] .bt-tile[data-tile="textbook"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);

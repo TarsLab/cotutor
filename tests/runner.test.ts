@@ -526,7 +526,7 @@ try {
   for (const text of ['系统一', '系统二']) { await ctx.runner.send('helper', { from: 'system', text }); await wait('helper'); }
   const smDay = ((await day('helper', '2026-09-09')).json as TDay).index;
   check('系统消息每条各开一个话题(没说 newThread 也开)', smDay.messages.length === 2 && smDay.messages.every((m) => m.thread === m.job));
-  check('「以前的」没有了(孩子端今天的话题在首页「今天」接)', (await route('GET', '/api/kid/conversations/math-tutor/history?days=30', ctx)).status >= 400);
+  check('孩子端不提供历史话题列表', (await route('GET', '/api/kid/conversations/math-tutor/history?days=30', ctx)).status >= 400);
   // 话题的预览图:只收今天这位老师的话题、只收 jpeg;取回来就是那张
   const jpg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
   const pvUrl = '/api/kid/conversations/math-tutor/preview';

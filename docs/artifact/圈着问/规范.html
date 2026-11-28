@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 协议类设计稿:圈着问。怎么提议、什么时候搬进 docs/dev/ 见同目录上一层的 README.md -->
+<title>圈着问规范</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 版式:同「页上记号」那份(工作台「纸面控制台」的色板),单栏长页 + 顶上一条目录;样张是 SVG,课本字用楷体;中间一块能画的样张 */
+:root {
+  color-scheme: light;
+  --ground:#F5F3EE; --surface:#FFFFFF; --surface-2:#FAF9F6; --sunk:#EDEAE3;
+  --line:#E5E1D8; --line-soft:#EFECE6;
+  --ink:#2B2B2B; --ink-2:#4A4740; --muted:#6B675F; --faint:#8A8781;
+  --accent:#B4531F; --accent-soft:#F7E8DE;
+  --warn:#8A5A12; --warn-soft:#F9F1DE;
+  --info:#2F5E9E; --info-soft:#E9F1FB;
+  --ok:#1F7A44; --ok-soft:#E5F4EA;
+  /* 页上的颜色(孩子端) */
+  --paper:#FFFFFF; --print:#2B2B2B;
+  --kid:#2F6FD6;        /* 孩子的笔 = KID_INK;数学的学科色也是它 */
+  --t-mark:#E8590C;     /* 老师的朱橙 */
+  --sci:#0F7A8A;        /* 样张里科学老师的颜色(TUTOR_PALETTE 里的一个) */
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --kai:"Kaiti SC","STKaiti","KaiTi","BiauKai","Songti SC",serif;
+  --r-card:18px; --r-item:12px; --r-tag:6px;
+}
+* { box-sizing:border-box; }
+html { background:var(--ground); }
+body { margin:0; background:var(--ground); color:var(--ink); font:15px/1.65 var(--sans); }
+.wrap { max-width:1120px; margin:0 auto; padding-block:28px 72px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display:flex; flex-direction:column; gap:10px; padding-bottom:18px; }
+header.top .crumb { font:500 12px/1 var(--mono); color:var(--faint); letter-spacing:.04em; }
+h1 { margin:0; font-size:30px; font-weight:700; letter-spacing:.01em; text-wrap:balance; }
+header.top p { margin:0; max-width:70ch; color:var(--ink-2); }
+.legend { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:13px; color:var(--muted); }
+nav.toc { position:sticky; top:env(safe-area-inset-top, 0px); z-index:5; background:color-mix(in srgb, var(--ground) 92%, transparent); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); margin:0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding:0 max(16px, env(safe-area-inset-left, 0px)); }
+nav.toc .row { display:flex; gap:4px; overflow-x:auto; padding:8px 0; scrollbar-width:none; }
+nav.toc a { flex:none; padding:6px 12px; border-radius:8px; color:var(--ink-2); font-size:13.5px; text-decoration:none; }
+nav.toc a:hover { background:var(--sunk); color:var(--ink); }
+nav.toc a b { font:600 11.5px/1 var(--mono); color:var(--faint); margin-right:5px; }
+body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--ground); }
+section { padding-top:44px; scroll-margin-top:56px; }
+section > h2 { margin:0 0 6px; font-size:21px; font-weight:700; display:flex; align-items:baseline; gap:10px; text-wrap:balance; }
+section > h2 .id { font:600 13px/1 var(--mono); color:var(--accent); }
+section > .lead { margin:0 0 18px; max-width:72ch; color:var(--ink-2); }
+h3 { margin:26px 0 10px; font-size:16px; font-weight:650; }
+p { margin:0 0 10px; }
+code, .k { font:500 12.5px/1.4 var(--mono); background:var(--sunk); border-radius:5px; padding:1px 5px; color:var(--ink-2); }
+.st { display:inline-flex; align-items:center; font:600 11.5px/19px var(--sans); border-radius:var(--r-tag); padding:0 7px; white-space:nowrap; vertical-align:1px; }
+.st.now { background:var(--sunk); color:var(--muted); }
+.st.new { background:var(--accent-soft); color:var(--accent); }
+.st.tbd { background:var(--warn-soft); color:var(--warn); }
+.st.fix { background:var(--info-soft); color:var(--info); }
+.rid { font:600 11.5px/1 var(--mono); color:var(--accent); margin-right:6px; }
+
+.card { background:var(--surface); border-radius:var(--r-card); box-shadow:0 1px 2px rgba(43,43,43,.06),0 0 0 1px var(--line); padding:18px; min-width:0; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap:16px; }
+.grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:16px; }
+.cap { font-size:13px; color:var(--muted); margin-top:10px; }
+.cap b { color:var(--ink); font-weight:600; }
+
+/* 原则 */
+.rules { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap:14px; }
+.rule { background:var(--surface); border-radius:var(--r-card); box-shadow:0 0 0 1px var(--line); padding:16px 16px 14px; display:flex; flex-direction:column; gap:6px; }
+.rule .rid { font-size:13px; }
+.rule h4 { margin:0; font-size:16.5px; line-height:1.35; }
+.rule p { margin:0; font-size:13.5px; color:var(--ink-2); }
+
+/* 条目表 */
+.items { display:flex; flex-direction:column; gap:0; background:var(--surface); border-radius:var(--r-card); box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.item { display:grid; grid-template-columns:64px 1fr; gap:4px 14px; padding:13px 18px; border-top:1px solid var(--line-soft); }
+.item:first-child { border-top:0; }
+.item > .rid { padding-top:3px; font-size:13px; margin:0; }
+.item > div { min-width:0; }
+.item h4 { margin:0 0 3px; font-size:15px; font-weight:650; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.item p { margin:0; font-size:13.5px; color:var(--ink-2); }
+.item p + p { margin-top:6px; }
+@media (max-width:520px) { .item { grid-template-columns:1fr; } }
+
+/* 能画的样张 */
+.demo { display:grid; grid-template-columns:minmax(0, 520px) minmax(0, 1fr); gap:18px; align-items:start; }
+@media (max-width:880px) { .demo { grid-template-columns:1fr; } }
+.dev { background:#1E1E1E; border-radius:28px; padding:12px; box-shadow:0 10px 30px rgba(43,43,43,.18); max-width:520px; }
+.dev svg { display:block; width:100%; height:auto; border-radius:16px; background:var(--paper); touch-action:none; user-select:none; -webkit-user-select:none; cursor:crosshair; }
+.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+.bar button, .bar label { font:inherit; font-size:13.5px; }
+.bar button { border:0; border-radius:10px; padding:7px 12px; background:var(--surface); box-shadow:0 0 0 1px var(--line); color:var(--ink); cursor:pointer; }
+.bar button:hover { background:var(--surface-2); }
+.bar button:focus-visible, .seg button:focus-visible { outline:2px solid var(--info); outline-offset:2px; }
+.bar label { display:inline-flex; gap:6px; align-items:center; color:var(--ink-2); cursor:pointer; }
+.seg { display:inline-flex; background:var(--sunk); border-radius:10px; padding:3px; gap:2px; }
+.seg button { border:0; background:transparent; padding:5px 12px; border-radius:8px; font:inherit; font-size:13.5px; color:var(--ink-2); cursor:pointer; }
+.seg button[aria-pressed="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(43,43,43,.1); font-weight:600; }
+.out { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.out h4 { margin:0 0 6px; font-size:14px; font-weight:650; color:var(--ink-2); }
+.log { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13.5px; }
+.log li { background:var(--surface-2); border-radius:10px; padding:8px 10px; box-shadow:0 0 0 1px var(--line-soft); }
+.log li .m { display:block; font:500 11.5px/1.5 var(--mono); color:var(--faint); margin-top:2px; overflow-wrap:anywhere; }
+.log li.no { color:var(--muted); }
+.ctx { font:500 12.5px/1.7 var(--mono); background:#2B2B2B; color:#EDEAE3; border-radius:12px; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.ctx .c { color:#9FB7D9; }
+.empty { color:var(--faint); font-size:13px; }
+
+/* 按钮位置 */
+.frame { background:#1E1E1E; border-radius:22px; padding:9px; }
+.frame svg { display:block; width:100%; height:auto; border-radius:13px; }
+.vs-h { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:650; flex-wrap:wrap; }
+
+.qs { display:flex; flex-direction:column; gap:12px; }
+.q { background:var(--surface); border-radius:var(--r-card); box-shadow:0 0 0 1px var(--line); padding:16px 18px; }
+.q h4 { margin:0 0 8px; font-size:15.5px; }
+.q ol { margin:0; padding-left:20px; font-size:13.5px; color:var(--ink-2); display:flex; flex-direction:column; gap:3px; }
+.q .rec { margin-top:8px; font-size:13.5px; }
+.q .rec b { color:var(--ok); }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <span class="crumb">docs/artifact/圈着问 · 2026-11-28</span>
+  <h1>圈着问</h1>
+  <p>数学、科学的课本和练习册页上,孩子用笔把页上一块圈起来,再开口问,或者按「给老师看」。抬笔那一刻,程序认出圈住了哪几块,在页上淡淡描出来,让孩子知道老师会看到什么;交出去的这一轮带上这几块的叫法、字、给老师的话和圈附近的一张图。第一阶段只认笔。「给老师看」在老师签下面。</p>
+  <div class="legend">
+    <span><span class="st now">现状</span> 代码里已经这样</span>
+    <span><span class="st fix">改样子</span> 改现在的做法</span>
+    <span><span class="st new">提议</span> 新加</span>
+    <span><span class="st tbd">待定</span> 见「待讨论」</span>
+  </div>
+</header>
+<nav class="toc" aria-label="目录"><div class="row">
+  <a href="#c"><b>C</b>原则</a>
+  <a href="#demo"><b>▸</b>画一画</a>
+  <a href="#g"><b>G</b>算不算圈</a>
+  <a href="#m"><b>M</b>圈住了什么</a>
+  <a href="#v"><b>V</b>页上的样子</a>
+  <a href="#s"><b>S</b>交给老师</a>
+  <a href="#b"><b>B</b>「给老师看」的位置</a>
+  <a href="#t"><b>T</b>老师拿到什么</a>
+  <a href="#d"><b>D</b>数据与代码</a>
+  <a href="#q"><b>Q</b>已定的选择</a>
+</div></nav>
+
+<section id="c">
+  <h2><span class="id">C</span>原则</h2>
+  <p class="lead">老师请孩子圈时，笔照作答区来数。孩子自己圈了题、字或图，再开口或按「给老师看」，这一轮就带上他指的地方。</p>
+  <div class="rules">
+    <div class="rule"><span class="rid">C1</span><h4>圈是在指,不是在答</h4><p>孩子把一块圈起来,意思是「这个」。老师请着他圈(<code>[[请 圈]]</code>)、圈在作答区里的,照旧算答题。</p></div>
+    <div class="rule"><span class="rid">C2</span><h4>圈加上说,才算一问</h4><p>圈完不叫老师。孩子接着开口,或者按「给老师看」,这一轮就带上圈住的块。</p></div>
+    <div class="rule"><span class="rid">C3</span><h4>页上只回应孩子的动作</h4><p>抬笔那一刻把认出来的块描出来。认不出就只留笔迹:不提示、不说错、不弹字。</p></div>
+    <div class="rule"><span class="rid">C4</span><h4>第一阶段只认笔</h4><p>页宽时手指要滚页,两件事会打架。真用起来以后再做手指圈(Q5)。</p></div>
+  </div>
+</section>
+
+<section id="demo">
+  <h2><span class="id">▸</span>画一画</h2>
+  <p class="lead">iPad mini 竖屏(744×1047)全屏课页的样张,课本内容是编的,块照规则出分块的粗细来分。拿笔、鼠标或手指在页上圈一圈(样张里手指也能画,真页上第一阶段只认笔),右边看认出了什么、这一轮会交什么。按页左边老师签下面的「给老师看」,模拟交出去。</p>
+  <div class="demo">
+    <div>
+      <div class="dev"><svg id="pg" viewBox="0 0 744 1047" role="img" aria-label="能画圈的课本页样张"></svg></div>
+      <div class="bar">
+        <span class="seg" role="group" aria-label="哪一页"><button type="button" id="bk-m" aria-pressed="true">数学</button><button type="button" id="bk-s" aria-pressed="false">科学</button></span>
+        <button type="button" id="b-say">孩子开口</button>
+        <button type="button" id="b-wipe">擦掉</button>
+        <button type="button" id="b-eg">放回例子</button>
+        <label><input type="checkbox" id="b-ask"> 老师正请他圈</label>
+      </div>
+    </div>
+    <div class="out">
+      <div><h4>抬笔时认出的</h4><ul class="log" id="log"></ul></div>
+      <div><h4>这一轮交给老师的</h4><pre class="ctx" id="ctx"></pre></div>
+    </div>
+  </div>
+  <p class="cap"><b>样张里的数字</b>都照 G、M 两节的提议:块的框六成在圈里算圈住整块;圈住的块要占圈里一半以上;装下圈里七成五的最小那块当「在哪里」;字占圈里不到两成算图。小字是每一圈量出来的数,方便对着调。</p>
+</section>
+
+<section id="g">
+  <h2><span class="id">G</span>算不算圈</h2>
+  <p class="lead">一笔抬起来,舞台先判这一笔是不是「指着的圈」。不是的照普通的笔,和现在一样。</p>
+  <div class="items">
+    <div class="item"><span class="rid">G1</span><div><h4>只认笔,一笔 <span class="st now">现状</span></h4><p>只认 Apple Pencil(<code>pointerType: pen</code>);两笔拼成的圈不认。试用里鼠标当笔(<code>mousePen</code>)照旧能试。</p></div></div>
+    <div class="item"><span class="rid">G2</span><div><h4>要合拢 <span class="st now">现状</span></h4><p>首尾接近时，最短边至少 12,两头相距不超过最长边的 15%,也不超过 40。收笔多绕了一截、笔画自己交叉成一圈，就从交叉的地方截出这一圈。</p><p>没合拢的照普通的笔,页上不描。孩子看到没亮,自己会补成一圈,这就是「要闭环」的反馈,不用另外提示。</p></div></div>
+    <div class="item"><span class="rid">G3</span><div><h4>太小不算 <span class="st now">现状</span></h4><p>圈的最短边不到一个字高的 0.8 倍,照普通的笔。圈住一个字的圈通常比这大,所以圈一个数字也算。</p></div></div>
+    <div class="item"><span class="rid">G4</span><div><h4>答题的圈不算 <span class="st now">现状</span></h4><p>一笔七成五以上落在 <code>circle</code>、<code>draw</code> 作答区里,或者老师正请着用笔(<code>PEN_ASKS</code>),照旧归作答区,<code>bookZoneInk</code> 说成「在「第 2 题的圈」圈了 3 圈,各围住 4、4 个积木」。样张勾上「老师正请他圈」就能看到。</p></div></div>
+    <div class="item"><span class="rid">G5</span><div><h4>一页上没交的圈最多 3 个 <span class="st now">现状</span></h4><p>画第 4 个,最早那个不再算圈、不再描,笔迹照留。孩子想比两样东西(「这两个有什么不一样」)时会圈两处。</p></div></div>
+  </div>
+</section>
+
+<section id="m">
+  <h2><span class="id">M</span>圈住了什么</h2>
+  <p class="lead">按顺序认:先看圈住了整块的,再看在哪一块里圈了一片,最后才认为是图。用的都是孩子端已经有的分块(框、kind、叫法、字行)和课本的文字层,不用大模型。</p>
+  <div class="items">
+    <div class="item"><span class="rid">M1</span><div><h4>整块 <span class="st now">现状</span></h4><p>块的框有六成以上在圈里,算圈住了这一块。外面那一块也够六成时就说外面那块:圈住整个「做一做」,不再逐题列出。圈住的这几块要占到圈里的一半以上,不然按 M2 算,免得一个大圈顺带圈住的小标题被当成主角。</p></div></div>
+    <div class="item"><span class="rid">M2</span><div><h4>块里的一片 <span class="st now">现状</span></h4><p>没有圈住整块的,就找装得下圈里七成五的最小那一块,说「在「例 1」里」,再说圈里有哪些字(字的中心在圈里算)。同一行的字连成一串,换行用「/」隔开。</p></div></div>
+    <div class="item"><span class="rid">M3</span><div><h4>图 <span class="st now">现状</span></h4><p>圈里没有字,或者字占不到圈里的两成,说成「在「例 1」里圈了一块图」,圈里有的字附在后面。规则出的分块没有插图块:ray 家的数学二上、科学二上两本数过,figure 都是 0 块(2026-11-28)。所以图只能靠 M2 那一块的叫法,加上圈附近的一张图(T3)。科学课主要靠这条。</p></div></div>
+    <div class="item"><span class="rid">M4</span><div><h4>一大片 <span class="st now">现状</span></h4><p>圈住的整块多过 3 块,说前 3 块和一共几块。</p></div></div>
+    <div class="item"><span class="rid">M5</span><div><h4>页边、空白 <span class="st now">现状</span></h4><p>哪一块都装不下这个圈(圈在页边、两块之间的空白),不描,也不算圈。</p></div></div>
+    <div class="item"><span class="rid">M6</span><div><h4>规则出的块常常很大 <span class="st now">现状</span></h4><p>数学二上第 1 页的「例 1」占了页高的七成。M1 要的是块的六成在圈里,所以圈住例 1 里的一个算式只会走 M2,交上去的是那个算式,不是整个例 1。编程助手改细过的分块(例题拆出小块)认得更准,不用改规则。</p></div></div>
+  </div>
+</section>
+
+<section id="v">
+  <h2><span class="id">V</span>页上的样子</h2>
+  <p class="lead">认出来的东西只用一种画法:孩子蓝描边,里面铺一层很淡的底。数学的学科色就是孩子蓝,点读时铺的是学科色的底、不描边,两者靠有没有描边区分。</p>
+  <div class="grid3" id="vs"></div>
+  <div class="items" style="margin-top:16px">
+    <div class="item"><span class="rid">V1</span><div><h4>笔迹照旧 <span class="st now">现状</span></h4><p>孩子的笔:蓝、正片叠底,不改粗细、不抹平、不挪位置。</p></div></div>
+    <div class="item"><span class="rid">V2</span><div><h4>整块:描块的框 <span class="st now">现状</span></h4><p>块框描一圈 2 点的孩子蓝细线,圆角 6,里面铺 8% 的孩子蓝,正片叠底,不盖字。</p></div></div>
+    <div class="item"><span class="rid">V3</span><div><h4>块里的字:描字;图:描圈里 <span class="st now">现状</span></h4><p>圈里那几个字一行一个框,画法同 V2。图就拿孩子画的圈当边,圈里铺同样一层底,不另描线。</p></div></div>
+    <div class="item"><span class="rid">V4</span><div><h4>抬笔就出 <span class="st now">现状</span></h4><p>淡入 120 毫秒,不闪、不跳、不弹字。没认出就什么都不出。减少动态效果时直接出。</p></div></div>
+    <div class="item"><span class="rid">V5</span><div><h4>什么时候退 <span class="st now">现状</span></h4><p>交出去以后照留。老师这一轮念到第二句时变淡,由 <code>ringFresh</code> 判新旧;下一轮收掉。孩子擦掉、翻走,一起收掉。笔迹本身照孩子笔的规矩留。</p></div></div>
+    <div class="item"><span class="rid">V6</span><div><h4>老师接着圈同一块 <span class="st now">现状</span></h4><p>老师 <code>[[圈 例 1]]</code> 的朱橙圈画在上面,孩子的描线照 V5 退,两层不合并。</p></div></div>
+  </div>
+</section>
+
+<section id="s">
+  <h2><span class="id">S</span>交给老师</h2>
+  <p class="lead">圈不会自己叫老师。孩子发出下一轮的两种办法都带上它。</p>
+  <div class="items">
+    <div class="item"><span class="rid">S1</span><div><h4>孩子接着开口 <span class="st now">现状</span></h4><p>一直听着的,直接说就行;按住老师签说也行。这一轮带上这一页还没交的圈。</p></div></div>
+    <div class="item"><span class="rid">S2</span><div><h4>按「给老师看」 <span class="st now">现状</span></h4><p>轻点只交(窗图加上圈);按住说,圈和这句话一起交。和现在交笔迹一样。</p></div></div>
+    <div class="item"><span class="rid">S3</span><div><h4>不自己交 <span class="st now">现状</span></h4><p>圈完没说也没按,不叫老师,不算一轮。下一轮不管怎么起的都带上它,前提是还在这一页(Q2)。现在没请就画的笔也是这样跟着下一轮走。</p></div></div>
+    <div class="item"><span class="rid">S4</span><div><h4>嘴先接一句 <span class="st now">现状</span></h4><p>按「给老师看」交的这一轮带着圈时,嘴先说「我看看你圈的」。指令在 <code>cues.ts</code>,和收笔时的「我看看你写的」是同一类。孩子开口起的那一轮不加:开口的那几种先说的话 10-20 实测和孩子说的对不上,已经去掉了(<code>cues.ts</code> 的 <code>CATCH</code> 头注释)。</p></div></div>
+  </div>
+</section>
+
+<section id="b">
+  <h2><span class="id">B</span>「给老师看」的位置</h2>
+  <p class="lead">按钮随着老师签换边。下图保留位置比较，第一阶段采用签下方的摆法。</p>
+  <div class="grid2" id="bs"></div>
+  <div class="items" style="margin-top:16px">
+    <div class="item"><span class="rid">B1</span><div><h4>贴在老师签下面 <span class="st now">现状</span></h4><p>老师签在全屏课页左边、竖着居中(左撇子放右边)。「给老师看」贴在签下面 12 点,和签一样宽(88),高 52,实心学科色,白字。「擦掉」在按钮下方再隔 12 点。左撇子两颗都跟着签换到右边。</p></div></div>
+    <div class="item"><span class="rid">B2</span><div><h4>为什么放下面,不放上面</h4><p>按住老师签往上滑是取消。按钮放在上面,上滑的路正好经过它,孩子会以为松手松在了按钮上。放在下面也离握着 iPad 的拇指更近。</p></div></div>
+    <div class="item"><span class="rid">B3</span><div><h4>什么时候出现 <span class="st now">现状</span></h4><p>这一轮以后落了新笔(圈也是笔)才出现,没有就不出,不放半透明的。挪走以后,顶栏只剩 ×、课名、上一课和下一课、目录。</p></div></div>
+    <div class="item"><span class="rid">B4</span><div><h4>按钮旁边的文字 <span class="st now">现状</span></h4><p>「给老师看」旁边没有说明文字。</p></div></div>
+    <div class="item"><span class="rid">B5</span><div><h4>所有带老师签的页一起挪 <span class="st now">现状</span></h4><p>课本、练习册、作业本、照片、白纸都挪;小课堂照旧不出。按住它时压纸的谷底照旧落在按钮中心。左下角的倍速钮在页底,和它不挤。</p></div></div>
+  </div>
+</section>
+
+<section id="t">
+  <h2><span class="id">T</span>老师拿到什么</h2>
+  <p class="lead">都在上下文包的 <code>board:</code> 里,和现在「孩子做的」「给老师的」「孩子在看」同一处。</p>
+  <div class="items">
+    <div class="item"><span class="rid">T1</span><div><h4>「孩子做的」一圈一句 <span class="st now">现状</span></h4><p>「圈了「做一做第 2 题」(整块)」「在「例 1」里圈了「4 × 5 = □」」「在「探索与实践 1」里圈了一块图,圈里没有字(看图)」。不止一圈时前面写「第 1 圈」「第 2 圈」,照画的先后排。</p></div></div>
+    <div class="item"><span class="rid">T2</span><div><h4>圈住的块带上「给老师的」 <span class="st now">现状</span></h4><p>M1 圈住的块、M2 和 M3 所在的那一块,当第三种框交给 <code>bookTeacherLines</code>,和孩子停下的窗、老师「看」的那块并列。这样那一块的练什么、卡住怎么引、答案都会带上,答案照旧只出现在这里。</p></div></div>
+    <div class="item"><span class="rid">T3</span><div><h4>圈附近的一张图 <span class="st now">现状</span></h4><p>M2、M3 的圈,舞台从窗里裁出圈外扩一个字宽的一块,按屏幕像素出 jpeg,和窗图一起附给脑(<code>BrainRequest.boards</code> 多一张)。窗图是整个窗,图小、字糊;科学课的插图靠这一张看清。</p></div></div>
+    <div class="item"><span class="rid">T4</span><div><h4>给老师的讲稿加一段 <span class="st now">现状</span></h4><p><code>cards/动作怎么写.md</code> 告诉老师，孩子圈了就是在指这个,先接住他圈的那块;他没说想问什么,就问他一句。</p></div></div>
+    <div class="item"><span class="rid">T5</span><div><h4>家长端和录像 <span class="st now">现状</span></h4><p>圈和描出的块照记录画;板的日志写「圈了「例 1」」。</p></div></div>
+  </div>
+</section>
+
+<section id="d">
+  <h2><span class="id">D</span>数据与代码</h2>
+  <div class="items">
+    <div class="item"><span class="rid">D1</span><div><h4>一个纯函数,两边用 <span class="st now">现状</span></h4><p><code>src/chalk/kit/book.ts</code> 的 <code>bookRing</code> 在 <code>bookZoneInk</code> 旁边:输入一笔、这一页的块(孩子端那份就够:框、kind、叫法、字行、作答区)和字行,输出 <code>{kind, zones, text, box}</code>。舞台抬笔时用它描,服务端用它说给老师,两边认的一样。</p></div></div>
+    <div class="item"><span class="rid">D2</span><div><h4>算不算圈在落笔时定 <span class="st now">现状</span></h4><p>G4 要看那一刻老师请没请着,事后算不出来。舞台报 <code>{k:'stroke'}</code> 时带上 <code>ring: true</code>,服务端照它挑,不再猜。<code>lesson.json</code> 的 <code>kid.ink</code> 照存,另记哪几笔是圈;交给老师时记下轮次，第二句实际播放时变淡，下一轮收掉描线。</p></div></div>
+    <div class="item"><span class="rid">D3</span><div><h4>测试 <span class="st now">现状</span></h4><p><code>tests/chalk-ring.test.ts</code>:拿规则出的分块加画出来的圈(整块、半块、几个字、图、没合拢、页边、收笔交叉、作答区里)断言结果;舞台上描出来的样子用 probe 截图看。</p></div></div>
+  </div>
+</section>
+
+<section id="q">
+  <h2><span class="id">Q</span>已定的选择</h2>
+  <div class="qs">
+    <div class="q"><h4><span class="rid">Q1</span>练习册、作业本的照片也用吗?</h4><ol><li>只做课本</li><li>课本、练习册一起做</li><li>连作业本照片也做</li></ol><p class="rec"><b>定:2(2026-11-28)。</b>练习册和课本用同一套找块的代码,不多花工夫。作业本照片的块是认出来的题框(<code>photoBookPage</code>)也能套,但框粗,等课本用顺了再加。</p></div>
+    <div class="q"><h4><span class="rid">Q2</span>圈了没交就翻走了?</h4><ol><li>翻走就不带,回来也不带</li><li>一直带到下一轮,写明「在第 12 页圈的」</li></ol><p class="rec"><b>定:1(2026-11-28)。</b>孩子回来多半会重新圈,带着旧的圈反而让老师答非所问。</p></div>
+    <div class="q"><h4><span class="rid">Q3</span>圈完一直不说话,老师要不要过几秒主动问?</h4><ol><li>不问</li><li>过 5 秒,嘴说「你圈的这个,想问什么呀?」</li></ol><p class="rec"><b>定:1(2026-11-28)。</b>孩子随手圈着玩也会把老师叫来,既花钱又打断孩子。真用起来看孩子是不是圈完就在等,再定。</p></div>
+    <div class="q"><h4><span class="rid">Q4</span>两个圈一起交?</h4><ol><li>按先后列「第 1 圈」「第 2 圈」,老师自己理解</li><li>专门认出「比较」这种意思</li></ol><p class="rec"><b>定:1(2026-11-28)。</b>孩子嘴上会说「这两个」,老师看得懂。</p></div>
+    <div class="q"><h4><span class="rid">Q5</span>第二阶段的手指圈怎么进?</h4><ol><li>手指按住不动 0.3 秒,页停住,再画</li><li>老师 <code>[[请 圈]]</code> 时手指临时当笔</li><li>两种都做</li></ol><p class="rec"><b>定:3,第二阶段再做(2026-11-28)。</b>按住不动现在是点读块的浅底提示(<code>.bk-zone-hint</code>),要和它分开。</p></div>
+  </div>
+</section>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const KID = '#2F6FD6', ORANGE = '#E8590C', INK = '#2B2B2B', SOFT = '#8A8781';
+  const el = (tag, attrs = {}, kids = []) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); for (const c of [].concat(kids)) if (c != null) e.append(c); return e; };
+  const txt = (s, attrs) => { const e = el('text', attrs); e.textContent = s; return e; };
+  const charW = (ch, s) => (ch.charCodeAt(0) < 128 ? s * 0.56 : s);
+
+  /* ---------- 两页样张:块(规则出分块那样粗)、字行、图 ---------- */
+  // 字行 {x, y 基线, s 字号, t}
+  const MATH = {
+    color: '#2F6FD6', title: '4 的乘法口诀', charH: 22,
+    zones: [
+      { id: '30-1', kind: 'title', label: '课题', box: [210, 52, 534, 104], rows: [{ x: 262, y: 92, s: 32, t: '4 的乘法口诀' }] },
+      { id: '30-2', kind: 'example', label: '例 1', box: [60, 128, 684, 470], rows: [
+        { x: 76, y: 168, s: 20, t: '例 1' }, { x: 132, y: 168, s: 22, t: '每盘放 4 个桃,5 盘一共有多少个?' },
+        { x: 110, y: 372, s: 24, t: '4 + 4 + 4 + 4 + 4 = 20' }, { x: 110, y: 430, s: 24, t: '4 × 5 = □' }, { x: 430, y: 430, s: 24, t: '四五二十' } ] },
+      { id: '30-3', kind: 'column', label: '做一做', box: [60, 500, 684, 862], rows: [{ x: 76, y: 536, s: 22, t: '做一做' }], children: [
+        { id: '30-3.1', kind: 'problem', label: '做一做第 1 题', box: [78, 552, 666, 704], rows: [{ x: 92, y: 584, s: 20, t: '1. 看图写算式。' }, { x: 446, y: 666, s: 26, t: '□ × □ = □' }] },
+        { id: '30-3.2', kind: 'problem', label: '做一做第 2 题', box: [78, 724, 666, 852], rows: [{ x: 92, y: 760, s: 20, t: '2.' }, { x: 128, y: 760, s: 24, t: '4×2=     4×4=     3×4=' }, { x: 128, y: 822, s: 24, t: '4×6=     1×4=     4×3=' }] } ] },
+      { id: '30-4', kind: 'column', label: '你知道吗?', box: [60, 890, 684, 1000], rows: [{ x: 76, y: 926, s: 20, t: '你知道吗?' }, { x: 76, y: 966, s: 20, t: '乘号「×」是很久以前一位数学家先用起来的。' }] },
+    ],
+    regions: [],
+    draw(g) {
+      // 例 1 的图:5 个盘子,每盘 4 个桃
+      for (let i = 0; i < 5; i++) {
+        const cx = 128 + i * 112, cy = 262;
+        g.append(el('ellipse', { cx, cy: cy + 18, rx: 46, ry: 14, fill: '#F1ECE2', stroke: '#B9AE98', 'stroke-width': 2 }));
+        for (const [dx, dy] of [[-18, 4], [0, 0], [18, 4], [0, -16]]) g.append(el('circle', { cx: cx + dx, cy: cy + dy, r: 11, fill: '#F3B8A6', stroke: '#C9806C', 'stroke-width': 1.5 }));
+      }
+      g.append(txt('(图)', { x: 610, y: 320, 'font-size': 13, fill: SOFT }));
+      // 做一做第 1 题的图:3 组,每组 4 颗星
+      for (let k = 0; k < 3; k++) {
+        const x0 = 110 + k * 104, y0 = 618;
+        g.append(el('rect', { x: x0 - 8, y: y0 - 10, width: 84, height: 72, rx: 10, fill: 'none', stroke: '#C8C0B0', 'stroke-dasharray': '4 4' }));
+        for (let i = 0; i < 4; i++) g.append(txt('★', { x: x0 + (i % 2) * 36 + 6, y: y0 + 22 + Math.floor(i / 2) * 32, 'font-size': 24, fill: '#E2B13C' }));
+      }
+    },
+  };
+  const SCI = {
+    color: '#0F7A8A', title: '摸一摸,猜一猜', charH: 21,
+    zones: [
+      { id: '12-1', kind: 'title', label: '课题', box: [230, 52, 514, 104], rows: [{ x: 252, y: 92, s: 32, t: '摸一摸,猜一猜' }] },
+      { id: '12-2', kind: 'column', label: '探索与实践 1', box: [60, 128, 684, 560], rows: [{ x: 76, y: 164, s: 20, t: '探索与实践 1' }], children: [
+        { id: '12-2.1', kind: 'para', label: '第 1 段', box: [76, 184, 668, 244], rows: [{ x: 98, y: 208, s: 21, t: '把东西放进布袋,闭上眼睛伸手摸一摸,' }, { x: 76, y: 238, s: 21, t: '说说摸到的东西是什么样的。' }] },
+        { id: '12-2.2', kind: 'table', label: '探索与实践 1的表格', box: [430, 270, 668, 544], rows: [
+          { x: 446, y: 302, s: 20, t: '摸起来' }, { x: 566, y: 302, s: 20, t: '我猜是' },
+          { x: 446, y: 362, s: 20, t: '硬硬的' }, { x: 446, y: 422, s: 20, t: '软软的' }, { x: 446, y: 482, s: 20, t: '凉凉的' } ] } ] },
+      { id: '12-3', kind: 'column', label: '讨论与发现 1', box: [60, 588, 684, 700], rows: [{ x: 76, y: 624, s: 20, t: '讨论与发现 1' }], children: [
+        { id: '12-3.1', kind: 'para', label: '第 2 段', box: [76, 640, 668, 690], rows: [{ x: 98, y: 672, s: 21, t: '哪些东西摸一下就能猜出来?为什么?' }] } ] },
+      { id: '12-4', kind: 'column', label: '思考与练习', box: [60, 728, 684, 1000], rows: [{ x: 76, y: 764, s: 20, t: '思考与练习' }, { x: 76, y: 806, s: 21, t: '1. 圈出摸起来软软的东西。' }] },
+    ],
+    regions: [{ id: '12-格1', kind: 'circle', label: '思考与练习第 1 题的圈', box: [76, 826, 668, 990] }],
+    draw(g) {
+      // 布袋和手(探索与实践 1 里,没有插图块)
+      g.append(el('path', { d: 'M150 300 Q140 280 170 276 L330 276 Q360 280 350 300 L372 500 Q372 530 340 530 L160 530 Q128 530 128 500 Z', fill: '#E8DCC4', stroke: '#A8936A', 'stroke-width': 2 }));
+      g.append(el('path', { d: 'M180 290 Q250 316 320 290', fill: 'none', stroke: '#A8936A', 'stroke-width': 3 }));
+      g.append(el('ellipse', { cx: 250, cy: 300, rx: 40, ry: 22, fill: '#F2C9A8', stroke: '#C08A62', 'stroke-width': 2 }));
+      g.append(el('rect', { x: 226, y: 230, width: 48, height: 64, rx: 18, fill: '#F2C9A8', stroke: '#C08A62', 'stroke-width': 2 }));
+      g.append(txt('(图)', { x: 380, y: 520, 'font-size': 13, fill: SOFT }));
+      // 表格的线
+      for (const y of [270, 320, 380, 440, 500, 544]) g.append(el('line', { x1: 430, x2: 668, y1: y, y2: y, stroke: '#B9AE98' }));
+      for (const x of [430, 550, 668]) g.append(el('line', { x1: x, x2: x, y1: 270, y2: 544, stroke: '#B9AE98' }));
+      // 思考与练习的四样东西
+      const things = [['石头', '#A8A39A'], ['棉花', '#FFFFFF'], ['冰块', '#CFE9F5'], ['毛线', '#E9A0B8']];
+      things.forEach(([n, c], i) => {
+        const cx = 150 + i * 140, cy = 890;
+        g.append(el('circle', { cx, cy, r: 34, fill: c, stroke: '#8A8781', 'stroke-width': 2 }));
+        g.append(txt(n, { x: cx - 20, y: cy + 66, 'font-size': 20, fill: INK, 'font-family': 'var(--kai)' }));
+      });
+    },
+  };
+  const PAGES = { m: MATH, s: SCI };
+
+  /* ---------- 几何 ---------- */
+  const flatZones = (zones, parent = null, out = []) => { for (const z of zones) { z.parent = parent; out.push(z); if (z.children) flatZones(z.children, z, out); } return out; };
+  for (const p of Object.values(PAGES)) {
+    p.flat = flatZones(p.zones);
+    p.chars = [];
+    p.flat.forEach((z) => (z.rows || []).forEach((r, ri) => { let x = r.x; for (const ch of r.t) { const w = charW(ch, r.s); if (ch.trim()) p.chars.push({ ch, row: z.id + '/' + ri, box: [x, r.y - r.s * 0.9, x + w, r.y + r.s * 0.15], zone: z }); x += w; } }));
+  }
+  const inBox = (b, p) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+  const inside = (poly, [x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const bbox = (pts) => { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const cross = (a, b, c, d) => {
+    const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * rx, a[1] + t * ry] : null;
+  };
+  /** G2、G3:合拢了没有;收笔交叉的截成一圈 */
+  function loopOf(pts, charH) {
+    if (pts.length < 5) return { why: 'open' };
+    const b = bbox(pts), w = b[2] - b[0], h = b[3] - b[1];
+    if (Math.min(w, h) < charH * 0.8) return { why: 'tiny' };
+    const [x1, y1] = pts[0], [x2, y2] = pts[pts.length - 1];
+    if (Math.min(w, h) >= 12 && Math.hypot(x2 - x1, y2 - y1) <= Math.min(Math.max(w, h) * 0.15, 40)) return { poly: pts, how: '起笔收笔挨着' };
+    const n = pts.length, half = Math.floor(n / 2);
+    for (let i = n - 2; i >= half; i--) for (let j = 0; j < Math.min(i - 1, half); j++) {
+      const p = cross(pts[i], pts[i + 1], pts[j], pts[j + 1]);
+      if (p) { const poly = [p, ...pts.slice(j + 1, i + 1)]; const pb = bbox(poly); if (Math.min(pb[2] - pb[0], pb[3] - pb[1]) >= charH * 0.8) return { poly, how: '收笔交叉' }; }
+    }
+    return { why: 'open' };
+  }
+  const cover = (poly, b) => { let k = 0; for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (inside(poly, [b[0] + ((i + 0.5) * (b[2] - b[0])) / 10, b[1] + ((j + 0.5) * (b[3] - b[1])) / 10])) k++; return k / 100; };
+  const samplesIn = (poly) => { const b = bbox(poly), st = Math.max(b[2] - b[0], b[3] - b[1]) / 30, out = []; for (let x = b[0] + st / 2; x < b[2]; x += st) for (let y = b[1] + st / 2; y < b[3]; y += st) if (inside(poly, [x, y])) out.push([x, y]); return out; };
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+  const isAnc = (a, z) => { for (let p = z.parent; p; p = p.parent) if (p === a) return true; return false; };
+  const pct = (x) => Math.round(x * 100) + '%';
+
+  /** M1–M5:一笔 → 认出了什么(就是 D1 的 bookRing 要做的) */
+  function ring(pts, page, asking) {
+    const L = loopOf(pts, page.charH);
+    if (!L.poly) return { kind: L.why };
+    const reg = page.regions.find((r) => pts.filter((p) => inBox(r.box, p)).length / pts.length >= 0.75);
+    if (reg || asking) return { kind: 'answer', reg, how: L.how };
+    const poly = L.poly, S = samplesIn(poly);
+    if (!S.length) return { kind: 'tiny' };
+    const covers = page.flat.map((z) => [z, cover(poly, z.box)]);
+    let hits = covers.filter(([, c]) => c >= 0.6).map(([z]) => z);
+    hits = hits.filter((z) => !hits.some((o) => isAnc(o, z)));
+    const explain = S.filter((p) => hits.some((z) => inBox(z.box, p))).length / S.length;
+    const nums = `${L.how};整块 ${hits.length ? hits.map((z) => z.label + ' ' + pct(covers.find(([x]) => x === z)[1])).join('、') : '无'};占圈里 ${pct(explain)}`;
+    if (hits.length && explain >= 0.5) return { kind: hits.length > 3 ? 'many' : 'blocks', zones: hits, poly, nums };
+    const cont = page.flat.filter((z) => S.filter((p) => inBox(z.box, p)).length / S.length >= 0.75).sort((a, b) => area(a.box) - area(b.box))[0];
+    if (!cont) return { kind: 'margin', poly, nums };
+    const chars = page.chars.filter((c) => inside(poly, [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2]));
+    const rows = [];
+    for (const c of chars) { let r = rows.find((x) => x.row === c.row); if (!r) rows.push((r = { row: c.row, cs: [] })); r.cs.push(c); }
+    const segs = rows.map((r) => ({ text: r.cs.map((c) => c.ch).join(''), box: [Math.min(...r.cs.map((c) => c.box[0])), Math.min(...r.cs.map((c) => c.box[1])), Math.max(...r.cs.map((c) => c.box[2])), Math.max(...r.cs.map((c) => c.box[3]))] }));
+    const textShare = S.filter((p) => segs.some((s) => inBox(s.box, p))).length / S.length;
+    const text = segs.map((s) => s.text).join(' / ');
+    const nums2 = `${nums};在「${cont.label}」里装下 ${pct(S.filter((p) => inBox(cont.box, p)).length / S.length)};字占圈里 ${pct(textShare)}`;
+    if (chars.length && textShare >= 0.2) return { kind: 'words', cont, segs, text, poly, nums: nums2 };
+    return { kind: 'figure', cont, text, poly, nums: nums2 };
+  }
+  const sayRing = (r) => {
+    if (r.kind === 'blocks') return `圈了「${r.zones.map((z) => z.label).join('」「')}」(整块)`;
+    if (r.kind === 'many') return `圈了一大片:「${r.zones.slice(0, 3).map((z) => z.label).join('」「')}」等 ${r.zones.length} 块`;
+    if (r.kind === 'words') return `在「${r.cont.label}」里圈了「${r.text}」`;
+    if (r.kind === 'figure') return `在「${r.cont.label}」里圈了一块图,${r.text ? `圈里有「${r.text}」` : '圈里没有字'}(看图)`;
+    return '';
+  };
+  const NOT = { open: '没合拢,当普通的笔(页上不描)', tiny: '太小,当普通的笔', margin: '圈在页边、空白,哪块都装不下,当普通的笔', answer: '答题的圈,照旧归作答区(bookZoneInk 说)' };
+
+  /* ---------- 状态 ---------- */
+  const svg = document.getElementById('pg');
+  let book = 'm', rings = [], ink = [], asking = false, said = null, fadeT = 0;
+  const pending = () => rings.filter((r) => r.state === 'new');
+
+  function render() {
+    const page = PAGES[book];
+    svg.replaceChildren();
+    // 页
+    const g = el('g', {});
+    svg.append(el('rect', { x: 0, y: 0, width: 744, height: 1047, fill: '#FFFFFF' }));
+    page.draw(g);
+    for (const z of page.flat) for (const r of z.rows || []) g.append(txt(r.t, { x: r.x, y: r.y, 'font-size': r.s, fill: INK, 'font-family': 'var(--kai)', 'font-weight': z.kind === 'title' ? 700 : 400 }));
+    svg.append(g);
+    // 认出来的(V2、V3),正片叠底
+    const hl = el('g', { style: 'mix-blend-mode:multiply' });
+    for (const r of rings) {
+      const op = r.state === 'old' ? 0.35 : 1, res = r.res;
+      const box = (b, pad) => hl.append(el('rect', { x: b[0] - pad, y: b[1] - pad, width: b[2] - b[0] + pad * 2, height: b[3] - b[1] + pad * 2, rx: 6, fill: KID, 'fill-opacity': 0.08 * op, stroke: KID, 'stroke-opacity': op, 'stroke-width': 2 }));
+      if (res.kind === 'blocks' || res.kind === 'many') res.zones.slice(0, 3).forEach((z) => box(z.box, 4));
+      if (res.kind === 'words') res.segs.forEach((s) => box(s.box, 3));
+      if (res.kind === 'figure') hl.append(el('path', { d: 'M' + res.poly.map((p) => p.join(' ')).join('L') + 'Z', fill: KID, 'fill-opacity': 0.08 * op }));
+    }
+    svg.append(hl);
+    // 笔迹(V1)
+    const pen = el('g', { fill: 'none', stroke: KID, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', style: 'mix-blend-mode:multiply' });
+    for (const s of [...ink, ...rings].map((x) => x.pts)) pen.append(el('path', { d: 'M' + s.map((p) => p.join(' ')).join('L') }));
+    svg.append(pen);
+    drawChrome(page);
+    renderOut(page);
+  }
+
+  /** 顶栏和左边的老师签、签下面的「给老师看」(B1) */
+  function drawChrome(page) {
+    const top = el('g', {});
+    top.append(el('circle', { cx: 38, cy: 30, r: 20, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+    top.append(txt('×', { x: 30.5, y: 38, 'font-size': 22, fill: '#4F4B45' }));
+    top.append(txt('‹  ' + page.title + '  ›', { x: 372, y: 36, 'font-size': 15, fill: '#6B675F', 'text-anchor': 'middle' }));
+    top.append(el('rect', { x: 650, y: 12, width: 72, height: 36, rx: 18, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+    top.append(txt('目录', { x: 686, y: 36, 'font-size': 15, fill: '#4F4B45', 'text-anchor': 'middle' }));
+    svg.append(top);
+    const cy = 1047 / 2, sx = 4, sy = cy - 62;
+    const sign = el('g', {});
+    sign.append(el('rect', { x: sx, y: sy, width: 88, height: 124, rx: 18, fill: '#FFFFFF', 'fill-opacity': 0.92, stroke: '#E2DFD6' }));
+    sign.append(el('circle', { cx: sx + 44, cy: sy + 47, r: 31, fill: 'none', stroke: page.color, 'stroke-width': 3, 'stroke-dasharray': '170 25', transform: `rotate(-60 ${sx + 44} ${sy + 47})` }));
+    sign.append(el('circle', { cx: sx + 44, cy: sy + 47, r: 26, fill: page.color, 'fill-opacity': 0.14 }));
+    sign.append(txt(book === 'm' ? '数' : '科', { x: sx + 44, y: sy + 55, 'font-size': 22, 'font-weight': 700, fill: page.color, 'text-anchor': 'middle' }));
+    sign.append(txt(said ? '老师在想' : '按住说', { x: sx + 44, y: sy + 108, 'font-size': 15, fill: '#4F4B45', 'text-anchor': 'middle' }));
+    svg.append(sign);
+    if (pending().length || ink.some((s) => s.fresh)) {
+      const go = el('g', { style: 'cursor:pointer', role: 'button', 'aria-label': '给老师看', tabindex: 0 });
+      go.append(el('rect', { x: sx, y: sy + 124 + 12, width: 88, height: 52, rx: 26, fill: page.color }));
+      go.append(txt('给老师看', { x: sx + 44, y: sy + 124 + 12 + 32, 'font-size': 17, 'font-weight': 700, fill: '#FFFFFF', 'text-anchor': 'middle' }));
+      go.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      go.addEventListener('click', (e) => { e.stopPropagation(); turn(''); });
+      go.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); turn(''); } });
+      svg.append(go);
+    }
+  }
+
+  function renderOut(page) {
+    const log = document.getElementById('log');
+    log.replaceChildren();
+    const all = [...rings.map((r) => ({ t: r.t, r })), ...ink.filter((s) => s.res).map((s) => ({ t: s.t, s }))].sort((a, b) => a.t - b.t);
+    if (!all.length) { const li = document.createElement('li'); li.className = 'no'; li.textContent = '还没画。在页上圈一圈试试。'; log.append(li); }
+    for (const x of all.slice(-6)) {
+      const li = document.createElement('li');
+      if (x.r) { const i = rings.indexOf(x.r) + 1; li.textContent = `第 ${i} 圈 · ${sayRing(x.r.res)}` + (x.r.state === 'new' ? '' : x.r.state === 'sent' ? '(已交)' : '(已交,变淡)'); }
+      else { li.className = 'no'; li.textContent = NOT[x.s.res.kind] || '普通的笔'; }
+      const m = document.createElement('span'); m.className = 'm'; m.textContent = (x.r ? x.r.res.nums : x.s.res.nums) || ''; if (m.textContent) li.append(m);
+      log.append(li);
+    }
+    const ctx = document.getElementById('ctx');
+    ctx.replaceChildren();
+    const sent = rings.filter((r) => r.state === 'sent');
+    const show = said ? sent : pending();
+    const head = said ? (said.text ? `孩子说:「${said.text}」\n` : '孩子按了「给老师看」\n') : '(还没交;孩子开口或按「给老师看」时会交这些)\n';
+    const c = (s) => { const sp = document.createElement('span'); sp.className = 'c'; sp.textContent = s; return sp; };
+    ctx.append(c(head));
+    if (!show.length) { ctx.append(document.createTextNode(ink.some((s) => s.fresh) ? 'board: 孩子做的:还有几笔不在作答区里(写成什么样看图)\n' : '(没有圈)')); return; }
+    const many = show.length > 1;
+    let s = 'board: 孩子做的\n';
+    show.forEach((r, i) => { s += `  ${many ? `第 ${i + 1} 圈:` : ''}${sayRing(r.res)}\n`; });
+    const zs = [...new Set(show.flatMap((r) => (r.res.zones ? r.res.zones.slice(0, 3) : [r.res.cont])).map((z) => z.label))];
+    s += 'board: 给老师的(圈住的块也算,bookTeacherLines)\n';
+    zs.forEach((l) => { s += `  〔「${l}」练什么、卡住怎么引、答案〕\n`; });
+    const crops = show.filter((r) => r.res.kind === 'words' || r.res.kind === 'figure').length;
+    s += `附图:窗图 1 张${crops ? ` + 圈附近 ${crops} 张` : ''}\n`;
+    if (said && !said.text) s += '嘴先说:「我看看你圈的」';
+    ctx.append(document.createTextNode(s));
+  }
+
+  /** S1、S2:孩子开口或按「给老师看」→ 这一轮带上没交的圈;V5:念到第二句变淡、下一轮收 */
+  function turn(text) {
+    clearTimeout(fadeT);
+    rings = rings.filter((r) => r.state === 'new');
+    rings.forEach((r) => (r.state = 'sent'));
+    ink.forEach((s) => (s.fresh = false));
+    said = { text };
+    render();
+    fadeT = setTimeout(() => { rings.forEach((r) => { if (r.state === 'sent') r.state = 'old'; }); said = null; render(); }, 2600);
+  }
+
+  /* ---------- 画 ---------- */
+  let cur = null, curPath = null, clock = 0;
+  const at = (e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; };
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    svg.setPointerCapture(e.pointerId);
+    cur = [at(e)];
+    curPath = el('path', { fill: 'none', stroke: KID, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    svg.append(curPath);
+    e.preventDefault();
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!cur) return;
+    const p = at(e), l = cur[cur.length - 1];
+    if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 2.5) return;
+    cur.push(p);
+    curPath.setAttribute('d', 'M' + cur.map((q) => q.join(' ')).join('L'));
+  });
+  const up = () => {
+    if (!cur) return;
+    const pts = cur; cur = null;
+    if (pts.length < 3) { render(); return; }
+    add(pts);
+  };
+  svg.addEventListener('pointerup', up);
+  svg.addEventListener('pointercancel', up);
+
+  function add(pts) {
+    const res = ring(pts, PAGES[book], asking);
+    if (['blocks', 'many', 'words', 'figure'].includes(res.kind)) {
+      // G5:没交的最多 3 个,第 4 个挤掉最早的(笔迹留着)
+      if (pending().length >= 3) { const old = pending()[0]; rings.splice(rings.indexOf(old), 1); ink.push({ pts: old.pts, t: old.t, fresh: true }); }
+      rings.push({ pts, res, state: 'new', t: ++clock });
+    } else ink.push({ pts, res, t: ++clock, fresh: true });
+    render();
+  }
+
+  /** 画一个手画样子的圈:椭圆、有点抖、收笔可以多绕一截 */
+  function hand(cx, cy, rx, ry, over = 0.08, seed = 1) {
+    const out = [], n = 64, a0 = -2.2;
+    let r = seed;
+    const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280 - 0.5);
+    // 起笔从里面带一小截出来,收笔多绕的那截从它上面压过去(孩子画圈常这样)
+    for (let i = 0; i <= n * (1 + over); i++) { const f = i / n, a = a0 + f * Math.PI * 2, k = (f < 0.1 ? 0.85 + 1.9 * f : f < 0.2 ? 1.04 - 0.4 * (f - 0.1) : 1) + rnd() * 0.04; out.push([Math.round((cx + Math.cos(a) * rx * k) * 10) / 10, Math.round((cy + Math.sin(a) * ry * k) * 10) / 10]); }
+    return out;
+  }
+  function examples() {
+    clearTimeout(fadeT);
+    rings = []; ink = []; said = null; clock = 0;
+    if (book === 'm') { add(hand(372, 790, 318, 82, 0.1, 3)); add(hand(200, 420, 108, 30, 0.12, 7)); }
+    else { add(hand(250, 400, 150, 150, 0.1, 5)); add(hand(300, 672, 250, 30, 0.1, 9)); }
+    render();
+  }
+
+  const setBook = (b) => { book = b; document.getElementById('bk-m').setAttribute('aria-pressed', b === 'm'); document.getElementById('bk-s').setAttribute('aria-pressed', b === 's'); examples(); };
+  document.getElementById('bk-m').onclick = () => setBook('m');
+  document.getElementById('bk-s').onclick = () => setBook('s');
+  document.getElementById('b-wipe').onclick = () => { clearTimeout(fadeT); rings = []; ink = []; said = null; render(); };
+  document.getElementById('b-eg').onclick = examples;
+  document.getElementById('b-say').onclick = () => turn(book === 'm' ? '这个怎么算?' : '这个是什么呀?');
+  document.getElementById('b-ask').onchange = (e) => { asking = e.target.checked; };
+  examples();
+
+  /* ---------- V 节的三张小样:整块、块里的字、图 ---------- */
+  const vs = document.getElementById('vs');
+  const mini = (title, cap, fn) => {
+    const s = el('svg', { viewBox: '0 0 320 150', role: 'img', 'aria-label': title });
+    s.append(el('rect', { width: 320, height: 150, fill: '#FFFFFF' }));
+    fn(s);
+    const card = document.createElement('div'); card.className = 'card';
+    const h = document.createElement('div'); h.className = 'vs-h'; h.textContent = title;
+    const w = document.createElement('div'); w.style.cssText = 'border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line-soft)'; w.append(s);
+    const p = document.createElement('p'); p.className = 'cap'; p.textContent = cap;
+    card.append(h, w, p); vs.append(card);
+  };
+  const kai = (s, x, y, size = 18) => txt(s, { x, y, 'font-size': size, fill: INK, 'font-family': 'var(--kai)' });
+  const pathOf = (pts) => 'M' + pts.map((p) => p.join(' ')).join('L');
+  const penPath = (pts) => el('path', { d: pathOf(pts), fill: 'none', stroke: KID, 'stroke-width': 2.5, 'stroke-linecap': 'round', style: 'mix-blend-mode:multiply' });
+  const wash = (x, y, w, h) => el('rect', { x, y, width: w, height: h, rx: 6, fill: KID, 'fill-opacity': 0.08, stroke: KID, 'stroke-width': 2, style: 'mix-blend-mode:multiply' });
+  mini('V2 整块', '圈住「做一做第 2 题」:描这一块的框,里面淡淡一层。', (s) => {
+    s.append(kai('2.  4×2=    4×4=    3×4=', 30, 62, 18), kai('     4×6=    1×4=    4×3=', 30, 102, 18));
+    s.append(wash(20, 36, 280, 80));
+    s.append(penPath(hand(160, 78, 150, 58, 0.1, 4)));
+  });
+  mini('V3 块里的字', '在「例 1」里圈了「4 × 5 = □」:只描那几个字。', (s) => {
+    s.append(kai('4 + 4 + 4 + 4 + 4 = 20', 24, 54, 18), kai('4 × 5 = □', 24, 108, 20), kai('四五二十', 196, 108, 20));
+    s.append(wash(20, 86, 92, 28));
+    s.append(penPath(hand(66, 100, 62, 26, 0.14, 6)));
+  });
+  mini('V3 图', '在「探索与实践 1」里圈了一块图:圈自己当边,圈里一层底。', (s) => {
+    s.append(el('path', { d: 'M90 50 L210 50 Q226 52 222 64 L234 128 L66 128 L78 64 Q74 52 90 50 Z', fill: '#E8DCC4', stroke: '#A8936A', 'stroke-width': 2 }));
+    s.append(el('ellipse', { cx: 150, cy: 60, rx: 26, ry: 14, fill: '#F2C9A8', stroke: '#C08A62', 'stroke-width': 2 }));
+    const h = hand(150, 88, 108, 56, 0.1, 8);
+    s.append(el('path', { d: pathOf(h) + 'Z', fill: KID, 'fill-opacity': 0.08, style: 'mix-blend-mode:multiply' }));
+    s.append(penPath(h));
+  });
+
+  /* ---------- B 节:「给老师看」的几种摆法 ---------- */
+  const bs = document.getElementById('bs');
+  function frame(W, H, where, title, cap, tag) {
+    const s = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': title });
+    s.append(el('rect', { width: W, height: H, fill: '#FFFFFF' }));
+    // 页上的字行(灰条)和一个被描出的块
+    const x0 = W * 0.14, x1 = W * 0.9;
+    for (let y = 100, i = 0; y < H - 40; y += 34, i++) s.append(el('rect', { x: x0, y, width: (x1 - x0) * (i % 4 === 3 ? 0.55 : 1), height: 12, rx: 6, fill: '#ECE8DF' }));
+    s.append(el('rect', { x: x0 - 10, y: 228, width: (x1 - x0) * 0.62, height: 92, rx: 6, fill: KID, 'fill-opacity': 0.08, stroke: KID, 'stroke-width': 2 }));
+    s.append(penPath(hand(x0 - 10 + (x1 - x0) * 0.31, 274, (x1 - x0) * 0.33, 62, 0.1, 2)));
+    // 顶栏
+    s.append(el('circle', { cx: 38, cy: 34, r: 20, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+    s.append(txt('×', { x: 30.5, y: 42, 'font-size': 22, fill: '#4F4B45' }));
+    s.append(txt('‹  4 的乘法口诀  ›', { x: W / 2, y: 40, 'font-size': 15, fill: '#6B675F', 'text-anchor': 'middle' }));
+    s.append(el('rect', { x: W - 86, y: 16, width: 72, height: 36, rx: 18, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+    s.append(txt('目录', { x: W - 50, y: 40, 'font-size': 15, fill: '#4F4B45', 'text-anchor': 'middle' }));
+    // 老师签
+    const sy = H / 2 - 62, sx = 4;
+    s.append(el('rect', { x: sx, y: sy, width: 88, height: 124, rx: 18, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+    s.append(el('circle', { cx: sx + 44, cy: sy + 47, r: 26, fill: KID, 'fill-opacity': 0.14, stroke: KID, 'stroke-width': 3 }));
+    s.append(txt('数', { x: sx + 44, y: sy + 55, 'font-size': 22, 'font-weight': 700, fill: KID, 'text-anchor': 'middle' }));
+    s.append(txt('按住说', { x: sx + 44, y: sy + 108, 'font-size': 15, fill: '#4F4B45', 'text-anchor': 'middle' }));
+    // 给老师看
+    const pill = (x, y, w) => { s.append(el('rect', { x, y, width: w, height: 52, rx: 26, fill: KID })); s.append(txt('给老师看', { x: x + w / 2, y: y + 32, 'font-size': 17, 'font-weight': 700, fill: '#FFFFFF', 'text-anchor': 'middle' })); };
+    if (where === 'now') pill(W - 86 - 12 - 120, 8, 120);
+    if (where === 'above') { pill(sx, sy - 12 - 52, 88); s.append(el('path', { d: `M${sx + 44} ${sy + 30} L${sx + 44} ${sy - 80}`, stroke: ORANGE, 'stroke-width': 2.5, 'stroke-dasharray': '5 5', fill: 'none' })); s.append(el('path', { d: `M${sx + 37} ${sy - 72} L${sx + 44} ${sy - 84} L${sx + 51} ${sy - 72}`, stroke: ORANGE, 'stroke-width': 2.5, fill: 'none' })); s.append(txt('上滑取消的路', { x: sx + 100, y: sy - 50, 'font-size': 14, fill: ORANGE })); }
+    if (where === 'below') {
+      const giveY = sy + 124 + 12, wipeY = giveY + 52 + 12;
+      pill(sx, giveY, 88);
+      s.append(el('rect', { x: sx, y: wipeY, width: 88, height: 52, rx: 24, fill: '#FFFFFF', stroke: '#E2DFD6' }));
+      s.append(txt('擦掉', { x: sx + 44, y: wipeY + 32, 'font-size': 15, 'text-anchor': 'middle' }));
+    }
+    if (W > H) s.append(el('rect', { x: 10, y: H - 24 - 48, width: 68, height: 48, rx: 24, fill: '#FFFFFF', stroke: '#E2DFD6', 'stroke-dasharray': '4 3' }));
+    if (W > H) s.append(txt('倍速', { x: 44, y: H - 42, 'font-size': 13, fill: SOFT, 'text-anchor': 'middle' }));
+    const card = document.createElement('div'); card.className = 'card';
+    const h = document.createElement('div'); h.className = 'vs-h'; h.textContent = title;
+    if (tag) { const t = document.createElement('span'); t.className = 'st ' + tag[0]; t.textContent = tag[1]; h.append(t); }
+    const f = document.createElement('div'); f.className = 'frame'; if (W < H) f.style.maxWidth = '300px'; f.append(s);
+    const p = document.createElement('p'); p.className = 'cap'; p.textContent = cap;
+    card.append(h, f, p); bs.append(card);
+  }
+  frame(1133, 658, 'now', '右上角', '离孩子的手远，和老师签各在一头。', null);
+  frame(1133, 658, 'below', 'B:签下面', '「说」和「交」在一处。上滑取消不经过它;倍速钮在页底,不挤。', ['now', '现状']);
+  frame(1133, 658, 'above', 'A:签上面', '按住签往上滑取消时,路正好经过按钮,孩子会以为松手松在了按钮上。', ['tbd', '不推荐']);
+  frame(744, 1047, 'below', 'B 竖屏', '竖屏一样贴在签下面;「擦掉」在按钮下方再隔 12 点。左撇子两颗都跟着签换到右边。', ['now', '现状']);
+})();
+</script>
+</body>
+</html>

@@ -109,7 +109,7 @@ ${faviconLinks()}
   body.gated #gate { display:block; }
   body.gated #rest { display:none; }
   /* 一位老师一张纸，#pages 横滚停靠，纸里的入口独自竖滚。桌面底部给名牌和安全区留位。 */
-  #home { --kai:"Kaiti SC","STKaiti","KaiTi","Songti SC",serif; --sheet:#fffdf8; --desk:#ebe4d4; --side:48px; --page-gap:16px; --peek:32px; --desk-bottom:42px; --page-pad:44px 50px; --book:232px; --small:128px; --lecture:210px; --row-gap:32px; --col-gap:32px; --section-gap:46px; --tab-left:88px; --tab-gap:14px; --tab-top:14px; --tab-on:60px; --tab-off:50px; --tab-pad:0 22px 6px 12px; --tab-in:10px; --tab-av:34px; --join:4px; position:relative; display:flex; flex-direction:column; box-sizing:border-box; height:100vh; height:100svh; padding:env(safe-area-inset-top) 0 calc(var(--desk-bottom) + env(safe-area-inset-bottom)); overflow-x:clip; }
+  #home { --kai:"Kaiti SC","STKaiti","KaiTi","Songti SC",serif; --sheet:#fffdf8; --desk:#ebe4d4; --side:48px; --page-gap:16px; --peek:32px; --desk-bottom:42px; --page-pad:44px 50px; --book:232px; --small:128px; --lecture:210px; --row-gap:32px; --col-gap:32px; --section-gap:46px; --tab-left:88px; --tab-gap:14px; --tab-top:14px; --tab-on:60px; --tab-off:50px; --tab-pad:0 22px 6px 12px; --tab-in:10px; --tab-av:34px; --join:4px; position:fixed; inset:0 0 auto; display:flex; flex-direction:column; box-sizing:border-box; height:100vh; height:100svh; padding:env(safe-area-inset-top) 0 calc(var(--desk-bottom) + env(safe-area-inset-bottom)); overflow-x:clip; }
   #home[data-dev="portrait"] { --side:24px; --page-gap:12px; --peek:44px; --page-pad:40px 32px; --book:196px; --lecture:200px; --row-gap:28px; --col-gap:28px; --section-gap:40px; --tab-left:48px; --tab-gap:12px; --tab-pad:0 20px 6px 12px; }
   #home[data-dev="phone"] { --side:12px; --page-gap:10px; --peek:28px; --desk-bottom:36px; --page-pad:24px 18px; --book:136px; --small:88px; --lecture:140px; --row-gap:22px; --col-gap:20px; --section-gap:30px; --tab-left:20px; --tab-gap:6px; --tab-top:10px; --tab-on:46px; --tab-off:38px; --tab-pad:0 12px 4px 7px; --tab-in:6px; --tab-av:24px; --join:2px; }
   body:has(#home) { background:#ebe4d4; }
@@ -868,7 +868,7 @@ ${HOME_TILES_JS}
   };
 
   // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
-  const K = { front: null, names: [], els: new Map(), tabs: new Map() };
+  const K = { front: null, step: 0, scrollMode: null, names: [], els: new Map(), tabs: new Map() };
   // 从牌上去了别的页(听写、拍照听写),回来是整页重开、K.front 没了:走之前记下是哪位的牌,下一次进首页读一次就删(「回来停在刚才那位」;刷新照旧回家长排的)
   const FRONT_KEY = 'kid-home-front';
   const stashFront = (el) => { if (PREVIEW) return; const pc = el && el.closest && el.closest('[data-tutor]'); try { if (pc) sessionStorage.setItem(FRONT_KEY, pc.dataset.tutor); } catch {} };
@@ -883,7 +883,10 @@ ${HOME_TILES_JS}
     return (Array.isArray(H.cards) ? H.cards : []).filter((c) => c.kind === 'tutor' && byName.has(c.props.tutor)).map((c) => ({ t: byName.get(c.props.tutor), card: c }));
   };
   /** 页签和三排入口的尺寸档位与老师页共用 deviceFor */
-  const homeDev = () => { const d = debug.get('device') || deviceFor(innerWidth, innerHeight); $('#home').dataset.dev = d === 'phone' ? 'phone' : d === 'tablet-portrait' ? 'portrait' : 'landscape'; };
+  const homeDev = () => {
+    const home = $('#home'), d = debug.get('device') || deviceFor(home.clientWidth, home.clientHeight);
+    home.dataset.dev = d === 'phone' ? 'phone' : d === 'tablet-portrait' ? 'portrait' : 'landscape';
+  };
   // ---- 家长端「首页」里的预览:S.pv = {tutor, sel, edit: {k, kind, label, until} | null},家长页塞进来的,只在预览里 ----
   const pvHost = () => { try { return window.parent !== window && typeof window.parent.cotutorPreview === 'function' ? window.parent : null; } catch { return null; } };
   const pvTell = (ev) => { const host = pvHost(); if (host) host.cotutorPreview(ev); };
@@ -971,24 +974,51 @@ ${HOME_TILES_JS}
     const pages = $('#pages'), page = pages.firstElementChild;
     return page ? page.getBoundingClientRect().width + parseFloat(getComputedStyle(pages).columnGap) : 0;
   };
-  const scrollHome = (n, behavior) => {
-    const i = K.names.indexOf(n);
-    if (i >= 0) $('#pages').scrollTo({ left: i * pageStep(), behavior });
-  };
-  $('#pages').addEventListener('scroll', () => {
-    const step = pageStep();
-    if (!step || !S.home) return;
-    const i = Math.max(0, Math.min(K.names.length - 1, Math.round($('#pages').scrollLeft / step)));
-    const n = K.names[i];
-    if (!n || n === K.front) return;
-    K.front = n;
-    markSeen(S.home.home, n);
-    renderDeck(S.home, homeTutorsOf(S.home));
+  const selectHome = (n) => {
+    if (n !== K.front) {
+      K.front = n;
+      markSeen(S.home.home, n);
+      renderDeck(S.home, homeTutorsOf(S.home));
+      if (PREVIEW) pvTell({ act: 'front', tutor: n });
+    }
     const tab = K.tabs.get(n), tabs = $('#tabs');
     if (tab.offsetLeft < tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = tab.offsetLeft;
-    if (PREVIEW) pvTell({ act: 'front', tutor: n });
+  };
+  const scrollHome = (n, behavior) => {
+    const i = K.names.indexOf(n);
+    if (i < 0) return;
+    selectHome(n);
+    K.step = pageStep();
+    K.scrollMode = behavior === 'smooth' ? 'smooth' : null;
+    $('#pages').scrollTo({ left: i * K.step, behavior });
+  };
+  const alignHome = () => {
+    homeDev();
+    if (K.front && pageStep() !== K.step) {
+      scrollHome(K.front, 'instant');
+      K.scrollMode = 'align';
+    }
+  };
+  // 转屏时原生横滚可能先于 resize 到达，旧页宽的偏移不能拿来选学科。
+  $('#pages').addEventListener('scroll', () => {
+    const step = pageStep(), pages = $('#pages');
+    if (!step || !S.home) return;
+    if (step !== K.step) { alignHome(); return; }
+    if (K.scrollMode) {
+      // WebKit 转屏后仍可能送来上一趟停靠的位置。重新对准已经选好的页签。
+      const left = K.names.indexOf(K.front) * step;
+      const aligned = Math.abs(pages.scrollLeft - left) <= 1;
+      if (K.scrollMode === 'align' && !aligned) pages.scrollTo({ left, behavior: 'instant' });
+      if (K.scrollMode === 'smooth' && aligned) K.scrollMode = null;
+      return;
+    }
+    const i = Math.max(0, Math.min(K.names.length - 1, Math.round(pages.scrollLeft / step)));
+    const n = K.names[i];
+    if (n && n !== K.front) selectHome(n);
   });
-  window.addEventListener('resize', () => { clearTimeout(S.homeResize); S.homeResize = setTimeout(() => { homeDev(); scrollHome(K.front, 'instant'); }, 150); });
+  // 孩子自己翻页时，从手下这一页接着走，即使之前点页签的横滚还没结束。
+  for (const ev of ['pointerdown', 'wheel', 'keydown', 'focusin']) $('#pages').addEventListener(ev, () => { K.scrollMode = null; }, { passive: true });
+  window.addEventListener('resize', alignHome);
   const renderHome = () => {
     const H = S.home;
     document.title = H.title; $('#title').textContent = H.title;

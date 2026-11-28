@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 首页页签本的验收。走 cotutor mock，用原生点击和横滚验三档尺寸、册的续页和进门。--out 指定截图目录。 */
+/** 首页页签本的验收。走 cotutor mock，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,6 +89,41 @@ try {
     await evaluate(`Promise.all([...document.querySelectorAll('.pc.front img, #tabs img')].map((img) => img.decode().catch(() => {})))`);
     console.log('  ', await shot(file + '.png'));
   }
+  // 在同一页面来回转屏，第一趟在点远处页签的横滚尚未结束时转。
+  await device(744, 1047, 2, true);
+  await pick('chinese-tutor');
+  await tap('#tabs [data-tutor="english-tutor"]');
+  const miniLayout = () => evaluate(`(() => {
+    const rect = (s) => document.querySelector(s).getBoundingClientRect();
+    const pages = document.querySelector('#pages'), front = rect('#pages .pc.front');
+    const desk = rect('#home'), title = rect('#ttl'), tab = rect('#tabs .front'), tabs = rect('#tabs');
+    return { teacher: document.querySelector('#tabs .front').dataset.tutor,
+      deskLeft: desk.left, deskRight: desk.right, titleCenter: (title.left + title.right) / 2,
+      inset: parseFloat(getComputedStyle(pages).paddingLeft), sheetLeft: front.left,
+      tabVisible: tab.left >= tabs.left - 1 && tab.right <= tabs.right + 1 };
+  })()`);
+  const onDesk = (m, w) => Math.abs(m.deskLeft) <= 1 && Math.abs(m.deskRight - w) <= 1 && Math.abs(m.titleCenter - w / 2) <= 1;
+  for (const [w, h] of [[1133, 658], [744, 1047], [1133, 658], [744, 1047]]) {
+    await device(w, h, 2, true);
+    const m = await miniLayout();
+    ok('iPad mini 转到 ' + w + '，页签和书页仍对准刚选的英语', m.teacher === 'english-tutor' && m.tabVisible && Math.abs(m.sheetLeft - m.inset) <= 1 && onDesk(m, w), JSON.stringify(m));
+  }
+  // WebKit 换过页宽以后，还可能回送上一次的停靠位置。
+  await evaluate("document.querySelector('#pages').scrollTo({ left: 676, behavior: 'instant' })");
+  ok('迟到的旧滚动不会把书页带回中间一科', await until(`(() => {
+    const page = document.querySelector('#pages [data-tutor="english-tutor"]');
+    return page.classList.contains('front') && Math.abs(page.getBoundingClientRect().left - 24) <= 1;
+  })()`));
+  // 重放外层文档留着横向偏移的情况。即使外层仍能滚到横屏旧边缘，整张桌面也应贴住视口。
+  await evaluate(`(() => {
+    const edge = document.createElement('div'); edge.id = 'old-edge';
+    edge.style.cssText = 'position:absolute;left:1132px;top:0;width:1px;height:1px';
+    document.body.append(edge); window.scrollTo(389, 0);
+  })()`);
+  const shifted = await miniLayout();
+  ok('外层有横向偏移时页签本和底部署名仍在视口内', onDesk(shifted, 744), JSON.stringify(shifted));
+  await evaluate("document.querySelector('#old-edge').remove(); window.scrollTo(0, 0)");
+  await device(390, 844, 2, true);
   // 从第一页用横向滚轮翻到数学，再点页签翻回。输入经浏览器命中测试。
   await pick('chinese-tutor');
   await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 330, deltaX: 350, deltaY: 0 });

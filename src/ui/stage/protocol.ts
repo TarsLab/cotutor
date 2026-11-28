@@ -77,8 +77,8 @@ export type FromStage =
   /** 一节课:白纸条里的方向盘转到了多少度(item = <白纸条>#<第几样>) */
   | { source: typeof STAGE_SOURCE; type: 'turn'; item: string; deg: number }
   | { source: typeof STAGE_SOURCE; type: 'wipe' }
-  /** control peek 的回话:板此刻的样子(长边 480 的 jpeg data URL;课本是窗里那块;导不出、小课堂这种不是板的 null) */
-  | { source: typeof STAGE_SOURCE; type: 'peek'; image: string | null }
+  /** 窗里可见的页画好后主动发，control peek 也回这一份。page 是一节课里的页 id，image 是长边 480 的 JPEG */
+  | { source: typeof STAGE_SOURCE; type: 'peek'; page: string; image: string }
   | { source: typeof STAGE_SOURCE; type: 'close' }
   /** 小课堂:放到结尾一次 = finished(停在最后一帧);带看了多久、停过几次 */
   | { source: typeof STAGE_SOURCE; type: 'lecture'; event: 'finished'; watchedMs: number; finished: boolean; pauses: number }

@@ -53,7 +53,7 @@ import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
 export interface BookStageHandle {
   submit(): void;
-  peek(): Promise<string | null>;
+  peek(): void;
   /** 页面把点字的卡收了:不再跟着那个字、不再标着它 */
   unpick(): void;
 }
@@ -115,6 +115,8 @@ export interface BookStageProps {
   onView?(box: [number, number, number, number]): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
   onShot?(box: [number, number, number, number], image: string): void;
+  /** 首页册的内页预览。第一次画出窗里的页和页面请求 peek 时都回同一种图。 */
+  onPreview?(page: string, image: string): void;
   onError(message: string): void;
 }
 
@@ -168,6 +170,8 @@ const TOC_PRESS_MS = 80, TOC_HOLD_MS = 250, TOC_GROW = 0.2;
 const NEXT_GAP = 44, NEXT_H = 170;
 /** 交给老师的那张图的长边 */
 const SHOT_SIDE = 1024;
+/** 首页册的内页缩略图长边，按两倍屏画。 */
+const PREVIEW_SIDE = 480;
 /** 窗停下来多久交窗里的图(清楚的那一块多半已经重画好了) */
 const SHOT_MS = 1200;
 
@@ -208,6 +212,7 @@ interface Geo {
   base: Map<number, HTMLCanvasElement>;
   /** 先画的那张已经画好的页(交窗里的图要等窗里的页都画好) */
   drawn: Set<number>;
+  previewed?: boolean;
   lines: BookPage[];
   /** 课本这一课挑好的分块(孩子端那份;/api/kid/textbook/lines 一起给的):能写的格、点读的段照它 */
   zones?: ZonePage[];
@@ -351,7 +356,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onPen, onTurn, onWipe, onSubmit, onPick, onPickAt, onCell, color, onReveal, read, onRead, onHear, onView, onShot, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onPen, onTurn, onWipe, onSubmit, onPick, onPickAt, onCell, color, onReveal, read, onRead, onHear, onView, onShot, onPreview, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -712,13 +717,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const cellsRev = useRef(0);
   /** 窗图的样子:窗、老师那一层、孩子的笔画、格子里写的、白纸条都没变就是同一张 */
   const shotKeyOf = (g: { key: string }, box: Box): string => `${g.key}|${box.join(',')}|${teacherKey.current}|${lessonPage(latest.current)?.kid.rings?.map((r) => r.id + (r.old ? '-' : '+')).join()}|${ink.current.length}|${cellsRev.current}|${stripKeyRef.current}|${sInk.current.length}`;
+  const visibleDrawn = (g: Geo, b: Box): boolean => g.sheets.every((sh) => sh.top >= b[3] || sh.top + sh.height <= b[1] || g.drawn.has(sh.n));
   /** 窗里的页都画好了才交;窗、老师的卡、孩子的笔画都没变就不再交 */
   const shoot = (): void => {
     const g = geo.current;
     if (!g || !onShot || readonly || touches.current.size || pen.current) return;
     const b = viewBox();
-    const seen = g.sheets.filter((sh) => sh.top < b[3] && sh.top + sh.height > b[1]);
-    if (seen.some((sh) => !g.drawn.has(sh.n))) { if (shotTries.current++ < 20) scheduleShot(); return; }
+    if (!visibleDrawn(g, b)) { if (shotTries.current++ < 20) scheduleShot(); return; }
     shotTries.current = 0;
     const box = b.map((v) => Math.round(v)) as Box;
     const key = shotKeyOf(g, box);
@@ -931,6 +936,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         cv.width = Math.round(img.naturalWidth * r); cv.height = Math.round(img.naturalHeight * r);
         cv.getContext('2d')?.drawImage(img, 0, 0, cv.width, cv.height);
         g.drawn.add(sh.n);
+        if (!g.previewed) peek();
       });
       if (p.day && photoDay(ph, p.day) !== p.day && !worded.current.has(k)) {
         worded.current.add(k);
@@ -978,7 +984,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       }
       // 照片页的字行先占好位(一张一页,认出来的后到)
       const blank = p.kind === 'photo' ? p.photos.map((ph, i) => photoBookPage(i + 1, ph, null).page) : [];
-      geo.current = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: blank, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      const g: Geo = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: blank, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      geo.current = g;
       dayTold.current = '';
       setGeoRev((n) => n + 1);
       readParts.current = []; sayZones.current = []; readHover.current = null; readPrevK.current = ''; paintRead();
@@ -1011,23 +1018,26 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           const vp = pg.getViewport({ scale: k });
           // 画布只有铺出来的那么高(页底裁掉的那一条不画);批注不画:平台盖在页顶的社标是一条水印批注
           cv.width = Math.round(vp.width); cv.height = Math.round(sh.height / sh.s * k);
-          await pg.render({ canvas: cv, viewport: vp, annotationMode: 0 }).promise.catch(() => {});
+          const painted = await pg.render({ canvas: cv, viewport: vp, annotationMode: 0 }).promise.then(() => true, () => false);
+          if (cancelled) return;
+          if (!painted) continue;
         } else if (p.kind === 'workbook') {
           const url = `/api/kid/workbook/image?w=${encodeURIComponent(p.src)}&p=${sh.n}`;
           const img = await loadImage(url).catch(() => null);
           if (cancelled) return;
-          if (img) {
-            const k = Math.min(1, PHOTO_PX / img.naturalWidth);
-            cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
-            cv.getContext('2d')?.drawImage(img, 0, 0, cv.width, cv.height);
-          }
+          if (!img) continue;
+          const k = Math.min(1, PHOTO_PX / img.naturalWidth);
+          cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+          cv.getContext('2d')?.drawImage(img, 0, 0, cv.width, cv.height);
         } else {
           cv.width = 4; cv.height = Math.max(4, Math.round(4 * sh.height / BOOK_W));
           const g = cv.getContext('2d');
           if (g) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); }
         }
-        geo.current?.drawn.add(sh.n);
+        g.drawn.add(sh.n);
+        if (!g.previewed) peek();
       }
+      if (!g.sheets.length) peek();
       scheduleSharp();
       // 点字要的行和字:课本照 PDF 的文字层,照片照认出来的(认完以前一直是空的,等一会儿再拉)
       if (p.kind === 'book') {
@@ -1661,14 +1671,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [readonly, paintInk, paintStrip, onWipe]);
 
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
-  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', crop?: Box, rings = lessonPage(latest.current)?.kid.rings ?? []): string | undefined => {
+  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts: { crop?: Box; rings?: NonNullable<LessonPage['kid']['rings']>; side?: number } = {}): string | undefined => {
+    const { crop, rings = lessonPage(latest.current)?.kid.rings ?? [], side = SHOT_SIDE } = opts;
     const g = geo.current;
     if (!g) return undefined;
     try {
       const window = viewBox();
       const [x0, y0, x1, y1] = crop ? [Math.max(window[0], crop[0]), Math.max(window[1], crop[1]), Math.min(window[2], crop[2]), Math.min(window[3], crop[3])] : window;
       if (x0 >= x1 || y0 >= y1) return undefined;
-      const k = crop ? cam.current.s * devicePixelRatio : SHOT_SIDE / Math.max(x1 - x0, y1 - y0);
+      const k = crop ? cam.current.s * devicePixelRatio : side / Math.max(x1 - x0, y1 - y0);
       const cv = document.createElement('canvas');
       cv.width = Math.round((x1 - x0) * k); cv.height = Math.round((y1 - y0) * k);
       const ctx = cv.getContext('2d');
@@ -1748,6 +1759,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
   }, []);
 
+  function peek(): void {
+    const g = geo.current, p = lessonPage(latest.current);
+    if (readonly || !onPreview || !g || !p || g.key !== sourceKey(p, whiteH) || !visibleDrawn(g, viewBox())) return;
+    const image = snapshot('image/jpeg', { side: PREVIEW_SIDE });
+    if (image) { g.previewed = true; onPreview(p.id, image); }
+  }
+
   /** 只在落笔时允许指着问的纸面上调用;传给页面的笔、录像的描线和局部图都从同一笔得到。 */
   function recognize(pts: [number, number][]): StageRing | undefined {
     const g = geo.current;
@@ -1760,7 +1778,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     else outline = { boxes: r.zones.slice(0, 3).map((z) => paddedBox(z.box, 4)) };
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join('');
     const state = lessonStep(latest.current, { t: 'stroke', pts, ring: { id, outline } });
-    const crop = (r.kind === 'words' || r.kind === 'figure') ? snapshot('image/jpeg', paddedBox(r.box, got.charHeight), lessonPage(state)?.kid.rings) : undefined;
+    const crop = (r.kind === 'words' || r.kind === 'figure') ? snapshot('image/jpeg', { crop: paddedBox(r.box, got.charHeight), rings: lessonPage(state)?.kid.rings }) : undefined;
     return { ring: true, ringId: id, outline, ...(crop ? { crop } : {}) };
   }
 
@@ -1772,9 +1790,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (image) { const b = viewBox().map((v) => Math.round(v)) as Box; shotKey.current = shotKeyOf(g!, b); onShot!(b, image); }
       onSubmit();
     },
-    peek() { return Promise.resolve(snapshot('image/jpeg') ?? null); },
+    peek,
     unpick() { unpickHere(false); },
-  }), [onSubmit, snapshot]);
+  }));
 
   return (
     <div className={`kt-wrap${hand === 'left' ? ' kt-hand-left' : ''}`}>

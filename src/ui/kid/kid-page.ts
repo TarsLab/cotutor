@@ -1,6 +1,6 @@
 /**
  * 孩子端 `/`:首页(老师牌 + 家长发布的牌)与老师页。零依赖内联脚本,只走 /api/kid/* 与 /api/audio。
- * 首页老师牌上的按钮、方砖都开一个新话题(从一个 activity 开始,按钮上的字立刻发出去);「今天」那一行回到开了头的话题。
+ * 首页每位老师一页，点册进相应的 activity，同一天可续的话题回到上次的课页。
  * 家长端「记录」(/parent)是自己的一页(parent-page.ts),这里没有家长的分支。
  * 录像里孩子的屏幕(/reel)是同一个页面:__MODE__ 里 reel = true——孩子端的样子,数据是 /reel 给的一个话题,
  * S.readonly 照样是真(不开麦克风、不记实录),由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(输入条露着、点不动)、
@@ -1455,7 +1455,6 @@ ${HOME_TILES_JS}
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
-    // 课本封面画好了:交给服务端(首页课本那张卡换上它);只交一次
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
     if (m.type === 'marks') { if (S.lecture && !S.readonly && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
     if (m.type === 'watch') { if (S.lecture && !S.readonly && !REEL && S.lecture.log.length < 500) S.lecture.log.push({ at: m.at, pos: m.pos, play: m.play }); return; }
@@ -1463,7 +1462,7 @@ ${HOME_TILES_JS}
     if (m.type === 'phase') { if (m.phase === 'done' && LS.playN) { LS.playN = 0; if (LV.model.status === 'lecture') liveDispatch({ type: 'lectureDone' }); } return; }
     // 课放不出来:还没看完的(刚从首页点进来)回首页;看过了的留着,老师会说
     if (m.type === 'error' && S.lecture && !S.lecture.watch && !S.readonly && !REEL) { closeTutor(); return; }
-    if (m.type === 'peek') { previewGot(m.image); return; }
+    if (m.type === 'peek') { if (LS.l?.at === m.page) previewGot(m.image); return; }
     if (m.type === 'stroke' && Array.isArray(m.pts)) {
       const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
       const ring = m.ring === true && !stroke.strip && typeof m.ringId === 'string' && m.outline ? { id: m.ringId, outline: m.outline } : null;
@@ -1835,9 +1834,8 @@ __WORD_DRAW_JS__
   const STAGE_SOURCE = 'cotutor-stage';
   let frame = null;
   const postStage = (m) => { try { frame?.contentWindow?.postMessage({ source: STAGE_SOURCE, ...m }, '*'); } catch {} };
-  // ---- 话题的预览图(首页入口露出的那一页):板停下来一会儿问舞台要一张小图(peek)交给服务端,只留最新一张。
-  //      页刚铺上等它画完再要;孩子动了手停下来就要。录像、只读、家长预览不交;话题还没有 id(第一条还没回)先等 ----
-  const PV = { timer: 0, last: '', tries: 0 };
+  // 窗里的页画好后舞台发来第一张预览，动手后停下来再取。交图按顺序写入它自己的话题。
+  const PV = { timer: 0, last: '', threadKey: '', tries: 0, saving: Promise.resolve() };
   const PV_HAND_MS = 1500;
   const previewSoon = (ms) => {
     if (REEL || PREVIEW || S.readonly || !S.stage) return;
@@ -1851,9 +1849,14 @@ __WORD_DRAW_JS__
     postStage({ type: 'control', action: 'peek' });
   };
   const previewGot = (image) => {
-    if (!image || image === PV.last || !S.tutor || !S.thread || S.readonly || REEL || PREVIEW) return;
-    PV.last = image;
-    api('PUT', CONV + S.tutor.name + '/preview', { thread: S.thread, image }).catch(() => {});
+    if (!image || !S.tutor || S.readonly || REEL || PREVIEW) return;
+    if (!S.thread) { previewSoon(); return; }
+    const tutor = S.tutor.name, thread = S.thread, key = tutor + '/' + thread;
+    if (PV.threadKey === key && image === PV.last) return;
+    PV.threadKey = key; PV.last = image;
+    PV.saving = PV.saving.then(() => api('PUT', CONV + tutor + '/preview', { thread, image })).then(() => {
+      if (!S.tutor) loadHome();
+    }, () => { if (PV.threadKey === key && PV.last === image) PV.last = ''; });
   };
   /** 舞台包说话(只有一节课的页):lsStageMsg 管 */
   window.addEventListener('message', (e) => {

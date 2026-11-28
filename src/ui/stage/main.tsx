@@ -15,24 +15,6 @@ import './stage.css';
 type LessonMsg = Extract<ToStage, { type: 'lesson' }>;
 type Outgoing = FromStage extends infer U ? (U extends FromStage ? Omit<U, 'source'> : never) : never;
 
-/** 话题预览图的长边(首页册的内页两三百像素宽,按 2 倍屏) */
-const PEEK_SIDE = 480;
-/** 一张图(data URL)缩成长边 side 的 jpeg;本来就小的照原尺寸转 */
-async function shrinkJpeg(url: string, side: number): Promise<string | null> {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
-  const cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(img.naturalWidth * k));
-  cv.height = Math.max(1, Math.round(img.naturalHeight * k));
-  const g = cv.getContext('2d');
-  if (!g) return null;
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(img, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', 0.78);
-}
 const post = (m: Outgoing): void => { window.parent.postMessage({ source: STAGE_SOURCE, ...m }, '*'); };
 
 function App(): JSX.Element {
@@ -58,7 +40,7 @@ function App(): JSX.Element {
       else if (m.type === 'control') {
         if (m.action === 'submit') book.current?.submit();
         else if (m.action === 'unpick') book.current?.unpick();
-        else if (m.action === 'peek') void (book.current ? book.current.peek() : Promise.resolve(null)).then((image) => (image ? shrinkJpeg(image, PEEK_SIDE) : null), () => null).then((image) => post({ type: 'peek', image }));
+        else if (m.action === 'peek') book.current?.peek();
         else lecture.current?.control(m.action);
       }
     };
@@ -80,6 +62,7 @@ function App(): JSX.Element {
   const onRead = useCallback((k: number, parts: number[], nos: number[]) => post({ type: 'read', k, parts, nos }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: [number, number, number, number]) => post({ type: 'view', box }), []);
+  const onPreview = useCallback((page: string, image: string) => post({ type: 'peek', page, image }), []);
   const onBookShot = useCallback((box: [number, number, number, number], image: string) => post({ type: 'shot', box, image }), []);
   const onLessonSubmit = useCallback(() => post({ type: 'submit' }), []);
   const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }), []);
@@ -103,7 +86,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onHear={onHear} onStroke={onStroke} onPen={onPen} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onHear={onHear} onStroke={onStroke} onPen={onPen} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

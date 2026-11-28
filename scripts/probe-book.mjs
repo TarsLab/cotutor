@@ -21,6 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { QUIET_ARGS } from './_quiet.mjs';
 import { bookIndex, listBooks, pickBook } from '../src/memory/textbook-pdf.ts';
+import { bookZones } from '../src/memory/textbook-zones.ts';
 import { bookLesson, fitActs, lessonOpen } from '../src/board/lesson-fit.ts';
 import { lessonInit, lessonStep } from '../src/board/lesson.ts';
 import { bookCut, bookFind, bookSheets } from '../src/chalk/index.ts';
@@ -38,11 +39,11 @@ const ix = await bookIndex(books, join(tmp, 'cache'), file);
 if (!ix) { console.error(`读不到课本:${file}`); process.exit(2); }
 
 /** 一节课:先铺目录;老师写的动作照服务端的落法落上去 */
-const book = { file, index: ix };
+const book = { file, index: ix, zones: await bookZones(books, join(tmp, 'cache'), ix) };
 let L = lessonOpen(lessonInit(), book);
 /** 老师写的动作([名, 参数])落上,回这一节课此刻的样子;最后落上的那个「看」的框 */
 const act = (...acts) => {
-  const r = fitActs(L, acts.map(([name, arg]) => ({ name, arg: arg ?? '' })), book);
+  const r = fitActs(L, acts.map(([name, arg]) => ({ name, arg: arg ?? '' })), { book });
   if (r.why.length) console.log(`  (${r.why.join(';')})`);
   L = r.lesson;
   return L;
@@ -216,7 +217,7 @@ ok('给老师看:先交窗里的图(jpeg),再报 submit', Boolean(sub) && Boolea
 if (subShot?.image) writeFileSync(join(shots, '9-交的图.jpg'), Buffer.from(subShot.image.split(',')[1], 'base64'));
 
 // 十、预览图(首页册的内页):peek 回一张长边 480 的 jpeg
-await evaluate(`window.postMessage({ source: 'cotutor-stage', type: 'control', action: 'peek' }, '*'), true`);
+await evaluate(`window.__got = []; window.postMessage({ source: 'cotutor-stage', type: 'control', action: 'peek' }, '*'), true`);
 const peek = await until(`window.__got.find((m) => m.type === 'peek')`, 5000);
 const peekSize = peek?.image ? await evaluate(`new Promise((r) => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = ${JSON.stringify(peek.image)}; })`) : null;
 ok('预览图:peek 回一张 jpeg,长边 480', Boolean(peek?.image?.startsWith('data:image/jpeg')) && Math.max(...(peekSize ?? [0])) === 480, JSON.stringify(peekSize));

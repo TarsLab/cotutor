@@ -228,7 +228,7 @@ export function barNext(mode: BarMode, ev: BarEvent): BarMode {
   }
 }
 
-/** 一句念多久(毫秒):按字数估(mock 的假嘴、录像) */
+/** 一句念多久(毫秒):按字数估(录像) */
 export function lineDurationMs(text: string): number {
   return Math.max(1200, Array.from(plainLine(text)).length * 260);
 }

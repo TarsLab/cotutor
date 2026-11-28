@@ -1,5 +1,5 @@
 /**
- * 页面内联脚本里没有「找不到的名字」:删功能时删了定义、漏了一处引用,脚本照样能解析(mock.test 的 new Function 拦不住),
+ * 页面内联脚本里没有「找不到的名字」:删功能时删了定义、漏了一处引用,脚本照样能解析(仅检查语法拦不住),
  * 跑到那一行才抛——2026-10-22 大清理时删浏览器识别漏了 staleReload 里的 rec、删念讲稿漏了点读用的 say,都是这样。
  * 做法:按真服务的路由拿到每个页面,把内联脚本各包一层函数写成 .js,用仓里的 tsc 带 --checkJs 看,只认 TS2304 / TS2552(找不到名字),
  * 别的类型错不管(页面脚本没写类型)。
@@ -20,7 +20,7 @@ const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
 
 /** 带内联脚本的页面:孩子端(家长端、录像、预览是同一份)、家长端、工作台、听写、舞台 */
-const PAGES = ['/', '/parent', '/parent/home', '/parent/settings', '/dev', '/dev/voice', '/dictation', '/dictation?lang=en', '/parent/dictation', '/stage/'];
+const PAGES = ['/', '/preview', '/reel', '/parent', '/parent/home', '/parent/settings', '/dev', '/dev/voice', '/dictation', '/dictation?lang=en', '/parent/dictation', '/stage/'];
 
 try {
   const { root } = await initWorkspace({ slug: 'ming', name: '小明' });
@@ -34,6 +34,7 @@ try {
     const html = r.html ?? '';
     const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     if (r.status !== 200 || !scripts.length) { missing.push(`${p}(${r.status})`); continue; }
+    for (const script of scripts) new Function(script);
     const name = `${p.replace(/[^a-z]+/g, '_') || 'root'}.js`;
     writeFileSync(join(dir, name), scripts.map((s) => `(function () {\n${s}\n})();`).join('\n'));
     files.push(name);

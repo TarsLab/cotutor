@@ -45,8 +45,8 @@ const ws = loadWorkspace(root);
 await writeIndex(ws, {
   tutor: 'math-tutor', date: today,
   messages: [
-    { job: 'j1', from: 'kid', at: now.toISOString(), text: KID_WORDS, result: 'error', error: 'api:HTTP 400 Arrearage', kidText: KID_WORDS },
-    { job: 'j2', from: 'kid', at: now.toISOString(), text: KID_WORDS, result: 'ok', kidText: KID_WORDS },
+    { job: 'j1', thread: 'j1', from: 'kid', at: now.toISOString(), text: KID_WORDS, result: 'error', error: 'api:HTTP 400 Arrearage', kidText: KID_WORDS },
+    { job: 'j2', thread: 'j1', from: 'kid', at: now.toISOString(), text: KID_WORDS, result: 'ok', kidText: KID_WORDS },
   ],
 } as never);
 await recordKidLog(ws, { k: 'error', page: 'kid', mode: 'kid', v: '1', msg: 'Cannot read x', where: 'kid.js:1', stack: `at f ${KID_WORDS}`, ua: 'iPad', ctx: { said: KID_WORDS } } as never, { device: 'abc', ip: '192.168.1.77' }, now);

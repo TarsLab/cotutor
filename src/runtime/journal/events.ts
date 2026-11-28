@@ -15,9 +15,9 @@ const used = (t: Tokens | undefined): string => (t ? ` · ${tokenText(t)}` : '')
 export function describeEvent(e: RunEvent): string {
   switch (e.lane) {
     case 'main':
-      if (e.kind === 'start') return `起 ${e.cli}(${e.runtime},${e.resume ? 'resume' : '新会话'}${e.warmMs !== undefined ? `,预热 ${(e.warmMs / 1000).toFixed(1)}s 前起好` : ''})`;
+      if (e.kind === 'start') return `起 ${e.cli}(${e.runtime},${e.resume ? 'resume' : '新会话'})`;
       if (e.kind === 'line') return `句 ${e.line}「${e.text}」`;
-      if (e.kind === 'tool') return `${e.sub ? '子代理 ' : ''}工具 ${e.name}`;
+      if (e.kind === 'tool') return `工具 ${e.name}`;
       if (e.kind === 'stall') return `断流:${secs(e.idleMs)}s 没动静,杀掉${e.retry ? `,resume 接着写(第 ${e.retry} 次${e.kept ? `,已写 ${e.kept} 字` : ''})` : ',接着跑的次数用完了'}`;
       return e.ok ? `退出 ok${e.turns !== undefined ? ` · ${e.turns} turns` : ''}${used(e.tokens)}` : `退出 出错(${e.reason ?? '?'})${used(e.tokens)}`;
     case 'tts':
@@ -33,7 +33,7 @@ export function describeEvent(e: RunEvent): string {
       return `日记 ${e.file} 记了话题 ${e.thread}`;
     case 'mouth':
       if (e.kind === 'hold') return '孩子按下';
-      if (e.kind === 'release') return e.how === 'voice' ? '松手' : e.how === 'vad' ? '说完(一直听)' : `发了(${{ text: '打字', photo: '照片', card: '给老师看', ask: '卡上的「?」' }[e.how]})`;
+      if (e.kind === 'release') return e.how === 'voice' ? '松手' : e.how === 'vad' ? '说完(一直听)' : `发了(${{ text: '打字', photo: '照片', card: '给老师看' }[e.how]})`;
       if (e.kind === 'catch') return `嘴接住「${e.text}」(开始放)`;
       if (e.kind === 'read') return `嘴念第 ${e.line + 1} 句(开始放)`;
       if (e.kind === 'fill') return `脑还在想,嘴垫了一句「${e.text}」(开始放)`;
@@ -52,8 +52,11 @@ export function laneFilter(spec: string | undefined): (e: RunEvent) => boolean {
   return set.size ? (e) => set.has(e.lane) : () => true;
 }
 
-/** 课里有卡那时候的事件(卡闭合、一拍就绪):老的 events.jsonl 里读到就跳过 */
-const RETIRED_KINDS = new Set(['main:card', 'ready:beat']);
+const kinds: Record<Lane, readonly string[]> = {
+  main: ['start', 'line', 'tool', 'stall', 'exit'],
+  tts: ['queued', 'done', 'failed'], ready: ['speak', 'all'],
+  index: ['written'], ledger: ['diary'], mouth: ['hold', 'release', 'catch', 'read', 'fill', 'cut'],
+};
 
 /** events.jsonl → 事件(坏行跳过,不抛);按 t 排(嘴这一道是事后补的,t 比文件里前面的还早) */
 export function parseEvents(text: string): RunEvent[] {
@@ -62,7 +65,7 @@ export function parseEvents(text: string): RunEvent[] {
     if (!line.trim()) continue;
     try {
       const v = JSON.parse(line) as RunEvent;
-      if (typeof v?.t === 'number' && (LANES as readonly string[]).includes(v.lane) && typeof v.kind === 'string' && !RETIRED_KINDS.has(`${v.lane}:${v.kind}`)) out.push(v);
+      if (typeof v?.t === 'number' && Object.hasOwn(kinds, v.lane) && kinds[v.lane].includes(v.kind)) out.push(v);
     } catch {
       /* 坏行跳过 */
     }

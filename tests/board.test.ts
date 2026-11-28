@@ -1,29 +1,9 @@
 /**
  * 讲稿解析器(src/board/parse.ts):讲稿一句一行、动作、请他说、尾巴、流式、工具调用、看原文;首页文件的牌(parseHomeBody)。
- * 课里的卡 2026-11-17 删了:老师写了围栏,整块不上页、不念,记一行 warning。fixtures/board/ 是那以前真跑的回复(满是卡),留着当「旧写法照样读得下」的样本。
  */
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { annotateSource, cleanSpeech, parseBoard, parseHomeBody } from '../src/board/parse.ts';
 import { check, done } from './_check.ts';
 
-const dir = fileURLToPath(new URL('./fixtures/board/', import.meta.url));
-const fixtures = readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-check('有真跑样本', fixtures.length >= 6, String(fixtures.length));
-for (const f of fixtures) {
-  const text = readFileSync(dir + f, 'utf8');
-  const r = parseBoard(text);
-  const { lines } = r.section;
-  const fences = (text.match(/^ {0,3}(`{3,}|~{3,})/gm) ?? []).length / 2;
-  check(`${f}:围栏一块记一行 warning,别的不报`, r.warnings.length === r.spans.fences.length && r.spans.fences.length === fences && r.warnings.every((w) => w.text.includes('不上页')), r.warnings.map((w) => w.text).join(';'));
-  check(`${f}:有讲稿、末句问句`, lines.length >= 1 && lines[lines.length - 1].ask, JSON.stringify(lines.map((l) => l.text)));
-  check(`${f}:念的句子没有方括号、没有注释、没有空句,也没有围栏里的字`, lines.every((l) => l.text && !/[\[\]]/.test(l.text) && !l.text.includes('<!--') && !l.text.startsWith('- [')), JSON.stringify(lines.map((l) => l.text)));
-  check(`${f}:没有 partial 标记、没有尾巴`, r.section.partial === undefined && r.tail === '');
-}
-{
-  const r = parseBoard(readFileSync(`${dir}chinese-tutor-2.md`, 'utf8'));
-  check('静夜思:5 句照念,四块围栏不上页', r.section.lines.length === 5 && r.spans.fences.length === 4, JSON.stringify(r.section.lines.map((l) => l.text)));
-}
 {
   const r = parseBoard('开场一句。\n\n```text\n# 三角形\n拼一拼\n```\n\n讲[三角形]这张卡。\n\n看代码吧。\n');
   const { lines } = r.section;

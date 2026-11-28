@@ -11,7 +11,7 @@ import { conversationFiles } from '../../schema/index.ts';
 import { kidSource, truncateReply } from '../../runtime/kid-view.ts';
 import type { BoardSection } from '../../board/presentation.ts';
 import { foldRuns, toolCalls, type ToolCall, type TranscriptRow } from '../../brain/transcript.ts';
-import { parseLogLine, toolKind, type ToolKind } from '../../brain/index.ts';
+import { toolKind, type ToolKind } from '../../brain/index.ts';
 import { resolvePolicy, type ConversationMessage } from '../../schema/index.ts';
 import type { Workspace } from '../../schema/index.ts';
 import { readErrLog, readIndex, readRunFile, readTranscript, type RunSources } from '../../runtime/journal/store.ts';
@@ -52,8 +52,8 @@ export interface RawView {
   timing: ConversationMessage['timing'] | null;
   error: string | null;
   stations: RawStation[];
-  /** 发出去的:上下文包 + 完整命令行(老 workspace 没落过就是 null) */
-  pack: { prompt: string; boards?: string[]; argv: string[]; runtime: string; resume: boolean; session: string | null; agentBody: boolean; sources: RunSources | null } | null;
+  /** 发出去的:上下文包与运行时 */
+  pack: { prompt: string; boards?: string[]; runtime: string; resume: boolean; session: string | null; sources: RunSources | null } | null;
   /** 老师原文(= 解析器真正吃的那一份)+ 逐行注解 */
   source: { text: string; rows: SourceRow[]; warnings: BoardWarning[] };
   /** 顶层文本块里没进讲稿的那些(「我先看看账本」之类) */
@@ -106,7 +106,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
   const policy = resolvePolicy(ws.config, tutor);
   const transcript = await readTranscript(ws, tutor, date, job);
   const pack = await readRunFile(ws, tutor, date, job);
-  const blocks = (transcript?.items ?? []).filter((i) => i.kind === 'text' && !i.sub).map((i) => i.text.trim());
+  const blocks = (transcript?.items ?? []).filter((i) => i.kind === 'text').map((i) => i.text.trim());
   const src = (transcript ? kidSource(transcript) : null) ?? '';
   const dropped = blocks.filter((b) => b && !src.includes(b));
   const ann = annotateSource(src);
@@ -127,7 +127,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
 
   const err = await readErrLog(ws, tutor, date, job);
   // 读了什么:索引里物化过的优先(和当时一致),没有(老轮次)就从 .log 现抽
-  const tools = (m.tools ?? toolCalls(await readFile(files.log(job), 'utf8').catch(() => ''), parseLogLine)).map((t) => ({ ...t, kind: toolKind(t.name) }));
+  const tools = (m.tools ?? toolCalls(await readFile(files.log(job), 'utf8').catch(() => ''))).map((t) => ({ ...t, kind: toolKind(t.name) }));
   const toolFiles = new Set(tools.filter((t) => t.kind === 'read' && t.arg).map((t) => t.arg)).size;
   const toolFailed = tools.filter((t) => t.ok === false).length;
   const events = parseEvents(await readFile(files.events(job), 'utf8').catch(() => ''));
@@ -144,7 +144,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
     { id: 'source', title: '老师原文', note: `${src ? src.split('\n').length : 0} 行 · 顶层 ${blocks.length} 段${dropped.length ? ` · 丢 ${dropped.length} 段` : ''}`, state: src ? 'ok' : 'none' },
     { id: 'parse', title: '解析结果', note: `${ann.section.lines.length} 句${warnCount ? ` · ${warnCount} 提醒` : ''}${same ? '' : ' · 与索引不同'}`, state: warnCount || !same ? 'warn' : 'ok' },
     { id: 'kid', title: '下发给孩子', note: `${lines.length} 句${lines.some((l) => l.cut) ? ` · 截了 ${lines.filter((l) => l.cut).length} 句` : ''}`, state: lines.length ? 'ok' : 'none' },
-    { id: 'tools', title: '读了什么', note: tools.length ? `${tools.length} 次工具${toolFiles ? ` · 读了 ${toolFiles} 个文件` : ''}${toolFailed ? ` · ${toolFailed} 次失败` : ''}${tools.some((t) => t.sub) ? ' · 有子代理' : ''}` : '没用工具(只凭上下文包答的)', state: toolFailed ? 'warn' : tools.length ? 'ok' : 'none' },
+    { id: 'tools', title: '读了什么', note: tools.length ? `${tools.length} 次工具${toolFiles ? ` · 读了 ${toolFiles} 个文件` : ''}${toolFailed ? ` · ${toolFailed} 次失败` : ''}` : '没用工具(只凭上下文包答的)', state: toolFailed ? 'warn' : tools.length ? 'ok' : 'none' },
     { id: 'trace', title: '转录与报错', note: `${transcript?.items.length ?? 0} 条${err ? ' · stderr 有东西' : ''}`, state: m.result === 'error' || err ? 'warn' : 'ok' },
   ];
   if (m.artifacts.length) stations.push({ id: 'ledger', title: '账本', note: `产物 ${m.artifacts.join('、')}`, state: 'ok' });
@@ -163,7 +163,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
     timing: m.timing ?? null,
     error: m.error ?? null,
     stations,
-    pack: pack ? { prompt: pack.prompt, boards: pack.boards, argv: pack.argv, runtime: pack.runtime, resume: pack.resume, session: pack.session, agentBody: pack.agentBody, sources: pack.sources ?? null } : null,
+    pack: pack ? { prompt: pack.prompt, boards: pack.boards, runtime: pack.runtime, resume: pack.resume, session: pack.session, sources: pack.sources ?? null } : null,
     source: { text: src, rows: ann.rows, warnings: ann.warnings },
     dropped,
     stored: { section: stored, warnings: m.warnings ?? [], kidText: m.kidText ?? null, parentText: m.parentText ?? '' },
@@ -179,7 +179,7 @@ export async function rawView(ws: Workspace, tutor: string, date: string, job: s
   };
 }
 
-/** 「存成 fixture」:原文原样一份,文件名按 job;家长端下载,开发者放进 tests/fixtures/board/ */
+/** 「存成 fixture」:原文原样一份,文件名按 job;家长端下载 */
 export function fixtureOf(view: RawView): { name: string; text: string } {
   return { name: `${view.tutor}-${view.date}-${view.job}.md`, text: view.source.text.endsWith('\n') ? view.source.text : `${view.source.text}\n` };
 }

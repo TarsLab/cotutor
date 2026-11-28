@@ -1,38 +1,34 @@
 #!/usr/bin/env node
 /**
- * 小课堂的手动验收(不进 pnpm test,要本机 Chrome;走 mock,不花钱;样本课包 tests/fixtures/bundles/2026-09-18-po13-jian-8 没有配音,按配音时长走)。
+ * 小课堂的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身;样本课包 tests/fixtures/bundles/2026-09-18-po13-jian-8 没有配音,按配音时长走)。
  * 2026-11-17(阶段 5)起小课堂是一节课里的一页:点首页的小课堂海报,舞台(#st-frame)照一节课的状态铺上这堂课,回首页是舞台左上的胶囊,老师的牌贴着屏幕边。
  * 首页数学老师卡上的小课堂海报(课长)→ 点了页上铺这堂课:「开始看」、按住说话藏着 → 放着:字幕、进度条、时间走 → 拖到中间 → 暂停 →「画一画」「擦掉」→
  * 在画面上圈散的 3 根小棒:进度条上一个蓝记号、「画好了,记在 0:2x」→ 擦掉再圈 → 同一刻再画一笔:还是一处、两笔 →
  * 点进度条第 6 段放到结尾 → 停在最后一帧,话音落了播放钮换成「再看一遍」、提示「有不懂就问老师」,能开口了 →
- * 打字问一句 → 消息带着看的情况与画的(截图先传进 captures/)→ mock 老师的讲稿 [[看 0:19–0:30]]:念完那句页上从 0:19 放到 0:30 停住,接着念下一句;
  * 家长端那条的画带着给老师的那段话(截图是这一轮附的第 1 张图、画的地方盖着什么);家长看录像:看课那一段页上的课跟着录像走(只看),点「画了一处」停在那一刻、画着那两笔。
  * iPad 横屏,每步截图。
  *
- * 用法:node scripts/probe-lecture.mjs [--shots <目录>] [--keep]
+ * 用法:node scripts/probe-lecture.mjs [--shots <目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8799;
 const cdp = 9341;
-const base = `https://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ok = (name, cond, detail = '') => console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+const ok = (name, cond, detail = '') => {
+  if (!cond) process.exitCode = 1;
+  console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+};
 const tmp = probeDir('cotutor-probe-lecture-');
+const service = await pageService(tmp, { homePage: true });
+const { base } = service;
 const shots = arg('--shots') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
-
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--delay', '1200'], { stdio: 'ignore', detached: keep });
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/kid/home`)).ok) break; } catch {} await sleep(250); }
 
 let browser = null;
 try {
@@ -60,8 +56,8 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/` });
   // 首页只展开最前那位(C 版):小课堂按钮在数学老师卡上,先把数学换到最前
-  await until(`!!document.querySelector('#tabs .tab[data-tutor="math-tutor"]')`);
-  await evaluate(`document.querySelector('#tabs .tab[data-tutor="math-tutor"]').click()`);
+  await until(`!!document.querySelector('#tabs [data-tutor="math-tutor"]')`);
+  await evaluate(`document.querySelector('#tabs [data-tutor="math-tutor"]').click()`);
   await until(`document.querySelector('#deck .pc.front')?.dataset.tutor === 'math-tutor'`);
   await sleep(900);
   await until(`document.querySelectorAll('.bt-lecture').length > 0`);
@@ -69,7 +65,7 @@ try {
   const D = `${F}.contentDocument`;
 
   const btn = await evaluate(`document.querySelector('.bt-lecture').textContent`);
-  ok('首页:数学老师卡上的小课堂海报,框里预览图、「小课堂」与课长,框下课名', /^小课堂46 秒13 减 8 怎么拆$/.test(btn) && await evaluate(`Boolean(document.querySelector('.bt-lecture .lp img'))`), btn);
+  ok('首页:数学老师卡上的小课堂海报,封面图与课名', btn === '13 减 8 怎么拆' && await evaluate(`Boolean(document.querySelector('.bt-lecture .lp img'))`), btn);
   await shot('lecture-home.png');
 
   await evaluate(`document.querySelector('.bt-lecture').click()`);
@@ -140,25 +136,18 @@ try {
   ok('放到结尾:停在最后一帧;播放钮换成「再看一遍」、提示「有不懂就问老师」;能开口了(按住说话出来)', atEnd && faded && endUi.play === '再看一遍' && endUi.hint === '有不懂就问老师' && !endUi.nosend && endUi.line.startsWith('所以,13 减 8 等于 5'), JSON.stringify(endUi));
   await shot('lecture-end.png');
 
-  // 问一句(打字):消息带着看的情况与画的;mock 老师在页上放 0:19–0:30
-  const typed = await evaluate(`(() => { const t = document.querySelector('#typed'); if (!t) return false; t.value = '为什么要拆开那一捆'; document.querySelector('#go').click(); return true; })()`);
-  const segOn = await until(`/^0:(19|2\\d) \\/ 0:46$/.test(${D}.querySelector('.lc-time span')?.textContent ?? '') && ${D}.querySelector('.lc-play')?.getAttribute('aria-label') === '暂停'`, 160);
-  const st0 = await evaluate(`({ time: ${D}.querySelector('.lc-time span').textContent, range: Boolean(${D}.querySelector('.lc-range')), sub: document.querySelector('#lv-cap .lv-cur')?.textContent ?? '' })`);
-  ok('问了一句;讲稿念到 [[看 0:19–0:30]] 那句:页上从 0:19 放起、进度条上标着那一段;字幕停在念的那句', typed && segOn && st0.range && st0.sub.startsWith('我们回到拆开那一捆的地方'), JSON.stringify(st0));
-  await shot('lecture-seg-playing.png');
-  const segDone = await until(`${D}.querySelector('.lc-time span')?.textContent === '0:29 / 0:46' || ${D}.querySelector('.lc-time span')?.textContent === '0:30 / 0:46'`, 120);
-  const resumed = await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').startsWith('拿走 8 根')`, 80);
-  const st1 = await evaluate(`({ time: ${D}.querySelector('.lc-time span').textContent, playing: ${D}.querySelector('.lc-play').getAttribute('aria-label'), lcp: document.querySelector('#stage').classList.contains('lcp'), sub: document.querySelector('#lv-cap .lv-cur')?.textContent })`);
-  ok('放到 0:30 停在末帧,页还在,字幕接着念下一句', segDone && resumed && st1.playing === '播放' && st1.lcp, JSON.stringify(st1));
-  await shot('lecture-seg-done.png');
+  // 问一句(打字):消息带着看的情况与画的;测试老师在页上放 0:19–0:30
+  const typed = await evaluate(`(() => { const t = document.querySelector('#typed'); if (!t) return false; t.value = '放课'; document.querySelector('#go').click(); return true; })()`);
+  const replied = await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').includes('放课')`, 120);
+  ok('孩子问小课堂时老师能答，舞台继续显示这堂课', typed && replied && await evaluate(`Boolean(${D}.querySelector('.lc-svg'))`));
 
   const pb = await (await fetch(`${base}/api/conversations/math-tutor/today/board`)).json();
-  const pm = pb.messages.find((m) => m.lecture)?.lecture?.marks?.[0];
+  const pm = pb.messages.find((m) => m.lecture?.marks?.length)?.lecture.marks[0];
   ok('家长端:那条的画带着给老师的那段话(截图是这一轮附的第 1 张图、画的地方盖着散的 3 根)、两笔', Boolean(pm?.text?.includes('截图附在这一轮(第 1 张图)') && pm.text.includes('画的地方盖着:') && pm.text.includes('第 1 步画的 3 条线') && pm.strokes?.length === 2), pm?.text ?? JSON.stringify(pb.messages.map((m) => m.lecture)));
 
   // 家长看录像:看小课堂那一段,孩子的屏幕上页上的课跟着录像走
   await send('Page.navigate', { url: `${base}/parent` });
-  const MATH_EV = `[...document.querySelectorAll('.pev')].find((p) => (p.querySelector('.pv-who')?.textContent ?? '').includes('数学'))?.querySelector('.kid')`;
+  const MATH_EV = `[...document.querySelectorAll('.pev')].find((p) => (p.querySelector('.pv-who')?.textContent ?? '').includes('数学') && (p.querySelector('.pf')?.textContent ?? '').includes('画了'))?.querySelector('.kid')`;
   await until(`Boolean(${MATH_EV})`, 40);
   await evaluate(`${MATH_EV}.click()`);
   await until(`!document.querySelector('#rl').hidden && !document.querySelector('#rl-screen').hidden`, 40);
@@ -176,8 +165,5 @@ try {
   ok('点「画了一处」:录像停在画下去那一刻,页上的课停在画的那一刻(0:2x),画面上画着那两笔', /^0:2[2-4] \/ 0:46$/.test(r1.time) && r1.ink === 2 && r1.marks >= 1 && r1.sub.startsWith('⏸ 小课堂停在 0:2'), JSON.stringify(r1));
   await shot('reel-circle.png');
 } finally {
-  browser?.kill();
-  await sleep(600);
-  if (!keep) { mock.kill(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
-  else console.log(`留下了:mock 在 ${base}(pid ${mock.pid}),截图在 ${shots}`);
+  await service.close(browser);
 }

@@ -66,7 +66,7 @@ Windows 的 PowerShell 缺省禁止运行脚本,报这个错时把 `npm`、`cotu
 3. **让平板连上**:按住说话要 HTTPS。跑 `cotutor cert` 签一张证书(要先装 mkcert,它会说怎么装),把根证书装到平板上并打开信任,`cotutor service restart`,再在家长端「首页」扫码打开。一步步的做法见 [iPad 与 iPhone](docs/iPad与iPhone.md)。
 4. **体检**:`cotutor doctor` 逐项检查,不过的每条都带修法;`--fix` 把能自动修的修掉。
 
-不花钱先看孩子端长什么样:`cotutor mock` 起一份模拟的,不经真实老师。
+想先试一试，可以运行 `cotutor serve --sandbox`，用试用 workspace 打开孩子端。试用中的对话和写入留在试用目录，调用老师照常计费。
 
 ## 三个页面
 
@@ -133,7 +133,7 @@ node bin/cotutor.js --help        # 仓库内直跑 src,Node ≥ 22.18
 pnpm build
 pnpm build:stage                 # build 清空 dist 后重建舞台
 pnpm smoke                      # 检查待发布内容
-node bin/cotutor.js mock         # 假模型接口,查看前端
+node bin/cotutor.js serve --sandbox   # 在试用 workspace 验收页面
 ```
 
 开发约定与分模块验证见 [AGENTS.md](AGENTS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md);根目录的 [INSTALL.md](INSTALL.md) 给替家长安装的 AI 助手看。

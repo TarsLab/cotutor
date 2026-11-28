@@ -125,7 +125,7 @@ function rawLine(line: string, at: number): RawLine {
   return { ...base, echo: { word: say, ...(sayFirst(text, say) ? { say: true as const } : {}) } };
 }
 
-/** 一句讲稿交给嘴时要带的:放小课堂里的一段(这句的 [[看 0:19–0:30]] 落在小课堂上)、请孩子说的 echo(runner 的 line 事件、mock 的假嘴都用它) */
+/** 一句讲稿交给嘴时要带的:放小课堂里的一段(这句的 [[看 0:19–0:30]] 落在小课堂上)、请孩子说的 echo(runner 的 line 事件用它) */
 export function lineFlags(line: { acts?: readonly LineAct[]; echo?: BoardLine['echo'] }): { play?: true; echo?: NonNullable<BoardLine['echo']> } {
   return { ...(playsLecture(line) ? { play: true as const } : {}), ...(line.echo ? { echo: line.echo } : {}) };
 }

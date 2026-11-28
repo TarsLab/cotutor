@@ -292,7 +292,7 @@ ${pageDomJs(4000)}
   /** 听写挂在哪位老师下:记了老师的照记的,没记的给常驻它的老师,都没有单列一块(':听写') */
   const modOwner = (H, kind, tutor) => (tutor && H.tutors.some((t) => t.name === tutor) ? tutor : (H.tutors.find((t) => (t.extras || []).includes(kind)) || {}).name || ':听写');
   const WEEKDAY = '日一二三四五六';
-  /** 话题的 at → 毫秒:索引里是本地时间到分钟(YYYY-MM-DDTHH:MM,不带时区);带时区的(mock)照 ISO 读 */
+  /** 话题的 at → 毫秒:索引里是本地时间到分钟(YYYY-MM-DDTHH:MM,不带时区);带时区的时间戳照 ISO 读 */
   const atMs = (at) => { const x = String(at || ''); if (/(Z|[+-][0-9]{2}:?[0-9]{2})$/.test(x)) return Date.parse(x); const p = x.slice(0, 16).split(/[-T:]/).map(Number); return p.length === 5 && p.every((v) => Number.isFinite(v)) ? new Date(p[0], p[1] - 1, p[2], p[3], p[4]).getTime() : NaN; };
   const mins = (ms) => Math.max(1, Math.round(ms / 60000)) + ' 分钟';
   /** 听写一格的笔迹:汉字 1024 尺 y 朝上,英文 2048 × 512 y 朝下 */

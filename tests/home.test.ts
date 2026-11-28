@@ -123,8 +123,8 @@ const tutors: Record<string, HomeTutorInfo> = {
   const msgs = [
     { job: '1900-1', thread: '1900-1', from: 'kid' as const, text: '我要预习小蝌蚪找妈妈', via: { home: '2026-09-16-2130', button: 0, label: '我要预习小蝌蚪找妈妈' } },
     { job: '1901-2', thread: '1900-1', from: 'kid' as const, text: '蝌蚪是什么' },
-    { job: '1902-3', thread: '1902-3', from: 'kid' as const, text: '新话题里第一句', via: { home: null, button: 'new' as const, label: '新话题' } },
+    { job: '1902-3', thread: '1902-3', from: 'kid' as const, text: '新话题里第一句' },
   ];
-  check('日记的孩子问:按钮发的字不算,以前新话题按钮后孩子自己说的算', kidQuestions(msgs, '1900-1').join() === '蝌蚪是什么' && kidQuestions(msgs, '1902-3').join() === '新话题里第一句');
+  check('日记的孩子问:按钮发的字不算,新话题里孩子自己说的算', kidQuestions(msgs, '1900-1').join() === '蝌蚪是什么' && kidQuestions(msgs, '1902-3').join() === '新话题里第一句');
 }
 done();

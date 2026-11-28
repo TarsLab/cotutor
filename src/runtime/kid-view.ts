@@ -53,12 +53,12 @@ const FENCE_OR_H2 = /^\s*(?:```|~~~|## )/m;
 /**
  * 孩子看的正文从哪来:`result.result` 只是这轮**最后一段**顶层文本——老师写完讲稿再用一次工具、再补一句,
  * 讲稿和「## 记账」段就没了。所以正文 = 这轮里**带围栏(卡)或带 H2 固定段的顶层文本段** + **最后一段**(顺序不变,重复不算两次);
- * 中间那些「我先看看账本」之类没卡没段的话不进。子代理的话本来就不在顶层。
+ * 中间那些「我先看看账本」之类没卡没段的话不进。
  */
 export function kidSource(t: Transcript): string | null {
   if (!t.final?.text) return null;
   const last = t.final.text.trim();
-  const blocks = t.items.filter((i) => i.kind === 'text' && !i.sub).map((i) => i.text.trim());
+  const blocks = t.items.filter((i) => i.kind === 'text').map((i) => i.text.trim());
   // 已经拼在最后一段里的(工具调用写成正文那次的正文,runner 接在 resume 那次前面)不再算一次
   const kept = blocks.filter((b) => !last.includes(b) && FENCE_OR_H2.test(b));
   return [...kept, last].join('\n\n');

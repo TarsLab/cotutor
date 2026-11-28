@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 小课堂在 WebKit(Safari 的内核,iPad 上就是它)里的手动验收:Chrome 里好好的、iPad 上坏的几处(2026-10-06 真机报的)——
+ * 小课堂在 WebKit(Safari 的内核,iPad 上就是它)里的浏览器回归:Chrome 里好好的、iPad 上坏的几处(2026-10-06 真机报的)——
  * 一、SVG 放进页面后 Safari 让 SMIL 时间轴重新走,没点「开始看」画面就自己画、没有声音;
  * 二、真手指(不是 dispatchEvent)画得上:舞台页装着孩子端的 theme.css,同名的类会把 pointer-events 关掉;同一刻画两笔还是一处;
  * 三、画的一处带一张播放器截的图(2026-10-19 起,随问的那一轮附给老师):烤好的画面(frame.svg,字体与背景图内嵌)画进 canvas、叠上两笔、出 jpeg——
@@ -12,24 +12,25 @@
  * 用法:PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-lecture-webkit.mjs [截图.png]
  */
 import { createRequire } from 'node:module';
-import { spawn } from './_guard.mjs';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
+import { probeDir } from './_guard.mjs';
 const require = createRequire(import.meta.url);
 if (!process.env.PLAYWRIGHT_CORE) { console.error('要 PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录>'); process.exit(2); }
 const { webkit } = require(process.env.PLAYWRIGHT_CORE + '/node_modules/playwright-core');
-const repo = fileURLToPath(new URL('..', import.meta.url));
-const port = 8797, base = `https://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mock = spawn(process.execPath, [repo + 'bin/cotutor.js', 'mock', '--port', String(port)], { stdio: 'ignore' });
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/kid/home`)).ok) break; } catch {} await sleep(250); }
+const home = probeDir('cotutor-probe-webkit-');
+const service = await pageService(home, { homePage: true });
+const { base } = service;
 const browser = await webkit.launch();
-const ok = (n, c, d = '') => console.log(`${c ? '✓' : '✗'} ${n} ${d}`);
+const ok = (n, c, d = '') => {
+  if (!c) process.exitCode = 1;
+  console.log(`${c ? '✓' : '✗'} ${n} ${d}`);
+};
 try {
   const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1180, height: 820 } });
   page.on('pageerror', (e) => console.log('ERR', e.message));
   await page.goto(`${base}/`);
-  await page.click('#tabs .tab[data-tutor="math-tutor"]'); // 换老师点他的签
+  await page.click('#tabs [data-tutor="math-tutor"]'); // 换老师点他的签
   await page.waitForTimeout(1200);
   await page.click('.bt-lecture');
   // 舞台发给页面的画的单子(带截图)记下来
@@ -78,4 +79,4 @@ try {
     await page.screenshot({ path: process.argv[2] });
     if (th.src) { const { writeFileSync } = await import('node:fs'); const f = process.argv[2].replace(/\.png$/, '') + '-mark.jpg'; writeFileSync(f, Buffer.from(th.src.split(',')[1], 'base64')); console.log('  ' + f); }
   }
-} finally { await browser.close(); mock.kill(); }
+} finally { await browser.close(); await service.close(); }

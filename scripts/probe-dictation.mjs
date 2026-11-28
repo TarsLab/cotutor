@@ -1,37 +1,34 @@
 #!/usr/bin/env node
 /**
- * 听写的手动验收(不进 pnpm test,要本机 Chrome;走 mock,不花钱;mock 的语文老师有一册假课本的词语表、写字表):
- * 起 cotutor mock,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 语文老师卡上的「听写」→ 选一课(词语表,识字 1《树叶》,划掉三个)→
+ * 听写的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身;课本索引取 tests/_dictation-book.ts):
+ * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 语文老师卡上的「听写」→ 选一课(词语表,识字 1《场景歌》,划掉三个)→
  * 听写本上写:照 hanzi-writer-data 的中线用鼠标在写字卡里写,树叶写对、叶子的叶写成页 → 对一对:课本那一行别在页顶、叶子问「再写一遍?」→
  * 点一格看笔顺 → 再写一遍:描红那条、空格那条各写一遍 → 对好了回首页 → 首页听写卡那条路 → 手机宽度 → 家长看录像。没抛异常。
  * 手指走 CDP 的 Input.dispatchMouseEvent(经命中判定),不用 dispatchEvent。
  *
- * 用法:node scripts/probe-dictation.mjs [--out <截图目录>] [--keep](留下 mock)
+ * 用法:node scripts/probe-dictation.mjs [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const outAt = process.argv.indexOf('--out');
 const out = outAt > 0 ? process.argv[outAt + 1] : null;
 if (out) mkdirSync(out, { recursive: true });
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8796;
 const cdp = 9338;
-const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const ok = (name, cond, detail = '') => { if (!cond) fails++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 const medians = (ch) => JSON.parse(readFileSync(join(repo, 'node_modules', 'hanzi-writer-data', `${ch}.json`), 'utf8')).medians;
 
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--http', '--delay', '0'], { stdio: 'ignore', detached: keep });
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {} await sleep(250); }
-
 const home = probeDir('cotutor-probe-dictation-');
+const service = await pageService(home, { dictation: true });
+const { base } = service;
 const browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(home, 'chrome')}`, `${base}/`], { stdio: 'ignore' });
 try {
   let wsUrl = null;
@@ -87,15 +84,17 @@ try {
   const next = () => tap('#n-nb .card [data-next]');
 
   // ---- 首页:语文老师卡上常驻的「听写」(没有相机角标;英语的还是拍照) ----
+  await waitFor(`!!document.querySelector('#tabs [data-tutor="chinese-tutor"]')`);
+  await tap('#tabs [data-tutor="chinese-tutor"]');
   ok('首页:语文老师卡上「听写」,照课本的词语表,没有相机角标', await waitFor(`!!document.querySelector('#deck .pc.front[data-tutor="chinese-tutor"] .bt-x-photo')`) && await evaluate(`(() => { const b = document.querySelector('#deck .pc.front .bt-x-photo'); return b.getAttribute('href') === '/dictation?tutor=chinese-tutor' && b.querySelector('.btx').textContent === '听写' && !b.querySelector('.cam'); })()`));
   await tap('#deck .pc.front .bt-x-photo');
 
   // ---- 选一课 ----
-  ok('进来是课本的词语表:一课一行,栏名(阅读、识字);没选时底下是老师的字幕', await waitFor(`!!document.querySelector('#v-book.on') && document.querySelectorAll('#b-pg .bk-row').length === 5`) && await evaluate(`[...document.querySelectorAll('#b-pg .bk-sec')].map((x) => x.textContent).join() === '阅读,识字' && !document.querySelector('#b-say').hidden && document.querySelector('#b-go').hidden && document.querySelector('#b-title').textContent === '词语表'`));
+  ok('进来是课本的词语表:一课一行,栏名(阅读、识字);没选时底下是老师的字幕', await waitFor(`!!document.querySelector('#v-book.on') && document.querySelectorAll('#b-pg .bk-row').length === 3`) && await evaluate(`[...document.querySelectorAll('#b-pg .bk-sec')].map((x) => x.textContent).join() === '阅读,识字' && !document.querySelector('#b-say').hidden && document.querySelector('#b-go').hidden && document.querySelector('#b-title').textContent === '词语表'`));
   ok('平时什么都不画(没有选中的、没有按下的)', await evaluate(`!document.querySelector('.bk-row.on, .bk-row.press')`));
   await shot('01-book');
   await tap('#b-pg .bk-row[data-key="识字1"]');
-  ok('点一行:那一行铺学科色,底下「1《树叶》· 5 个词」和开始听写', await waitFor(`!!document.querySelector('.bk-row.on[data-key="识字1"]') && document.querySelector('#b-go-t').textContent === '1《树叶》' && document.querySelector('#b-go-s').textContent === '5 个词'`));
+  ok('点一行:那一行铺学科色,底下「1《场景歌》· 5 个词」和开始听写', await waitFor(`!!document.querySelector('.bk-row.on[data-key="识字1"]') && document.querySelector('#b-go-t').textContent === '1《场景歌》' && document.querySelector('#b-go-s').textContent === '5 个词'`));
   for (const k of [1, 2, 4]) await tap(`.bk-row.on .w:nth-child(${k + 1})`);
   ok('行里点词:划掉(这次不写),数跟着变', await waitFor(`document.querySelectorAll('.bk-row.on .w.off').length === 3 && document.querySelector('#b-go-s').textContent === '2 个词'`));
   await shot('02-book-pick');
@@ -149,6 +148,8 @@ try {
   ok('对好了:回首页', await waitFor(`location.pathname === '/'`));
 
   // ---- 首页的听写卡:开始屏 → 听写本 ----
+  await waitFor(`!!document.querySelector('#tabs [data-tutor="chinese-tutor"]')`);
+  await tap('#tabs [data-tutor="chinese-tutor"]');
   await waitFor(`!!document.querySelector('#deck .pc.front .bt-x-dictation')`);
   await tap('#deck .pc.front .bt-x-dictation');
   ok('首页听写卡:开始屏「听写 · 三个词」', await waitFor(`!!document.querySelector('#v-start.on') && document.querySelector('#s-big').textContent === '听写 · 三个词'`));
@@ -184,7 +185,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 820, height: 1180, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/dictation?tutor=chinese-tutor` });
   await waitFor(`!!document.querySelector('#v-book.on')`);
-  await tap('#b-pg .bk-row[data-key="阅读3"]');
+  await tap('#b-pg .bk-row[data-key="阅读2"]');
   await tap('#b-start');
   await waitFor(`!!document.querySelector('${CARD}')`);
   await sleep(300);
@@ -207,8 +208,7 @@ try {
   ok('一路没抛异常', errors.length === 0, errors.slice(0, 3).join(' | '));
   ws.close();
 } finally {
-  browser.kill();
-  if (!keep) mock.kill(); else mock.unref();
+  await service.close(browser);
 }
 console.log(fails ? `${fails} 项没过` : '全部通过');
 process.exit(fails ? 1 : 0);

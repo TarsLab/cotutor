@@ -151,7 +151,7 @@ export function createAccess(opts: { now?: () => Date; files?: { pin?: string; s
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** 没凭证的设备开家长端 / 工作台看到的那页:输 PIN,对了原地重载。孩子端的源码里没有它;mock 不接 */
+/** 没凭证的设备开家长端 / 工作台看到的那页:输 PIN,对了原地重载。孩子端的源码里没有它 */
 export function gatePage(title: string): string {
   return `<!doctype html>
 <html lang="zh-CN">

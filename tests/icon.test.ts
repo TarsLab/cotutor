@@ -1,6 +1,8 @@
 /** 主屏幕图标与 manifest:iPad「添加到主屏幕」用的两样——PNG 现画(尺寸 / 签名 / 双 C 的像素对得上)、清单是 standalone。 */
 import { inflateSync } from 'node:zlib';
-import { createMock } from '../src/app/mock/mock.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ICON_SIZES, appIconPng, webManifest } from '../src/ui/shared/icon.ts';
 import { LOGO_CLAY } from '../src/ui/shared/logo.ts';
 import { check, done } from './_check.ts';
@@ -91,20 +93,28 @@ function crc32(buf: Buffer): number {
 
 {
   // 页面 + 路由:meta / link 指到哪,哪就得给得出东西
-  const mock = createMock({ delayMs: 0 });
-  const page = (await mock.route('GET', '/')).html ?? '';
+  const home = mkdtempSync(join(tmpdir(), 'cotutor-page-'));
+  process.env.HOME = home;
+  const { initWorkspace } = await import('../src/app/cli/init.ts');
+  const { loadWorkspace } = await import('../src/app/workspace.ts');
+  const { createContext, route } = await import('../src/app/http/app.ts');
+  const { root } = await initWorkspace({ slug: 'ming', name: '小明', dir: join(home, 'ws') });
+  const ctx = createContext(loadWorkspace(root));
+  const get = (path: string) => route('GET', path, ctx);
+  const page = (await get('/')).html ?? '';
   check('页面没留占位符', !page.includes('__TITLE__') && !page.includes('__SHORT__'));
   check('主屏幕三件套 meta 都在', page.includes('name="apple-mobile-web-app-capable" content="yes"') && page.includes('apple-mobile-web-app-status-bar-style') && page.includes('name="apple-mobile-web-app-title" content="小明的老师们"'));
   // 页面只引清单;主屏幕图标从清单里取。不写 apple-touch-icon:Safari 标签有它就不用网页图标(见 favicon.test)
   check('页面没有 apple-touch-icon', !page.includes('apple-touch-icon'));
   for (const href of ['/manifest.webmanifest', '/icon-180.png', '/icon-192.png']) {
     if (href === '/manifest.webmanifest') check(`页面引了 ${href}`, page.includes(`href="${href}"`));
-    const r = await mock.route('GET', href);
+    const r = await get(href);
     check(`${href} 给得出`, r.status === 200, JSON.stringify(r.status));
     if (href.endsWith('.png')) check(`${href} 是 PNG`, r.contentType === 'image/png' && Buffer.from(r.body!).subarray(1, 4).toString('ascii') === 'PNG');
     else check('清单的 content-type', (r.contentType ?? '').startsWith('application/manifest+json'));
   }
-  check('没登记的尺寸 404', (await mock.route('GET', '/icon-64.png')).status === 404);
+  check('没登记的尺寸 404', (await get('/icon-64.png')).status === 404);
+  rmSync(home, { recursive: true, force: true });
   check('尺寸表就这三个', ICON_SIZES.join() === '180,192,512');
 }
 

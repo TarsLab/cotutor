@@ -1,29 +1,23 @@
 #!/usr/bin/env node
-/** 首页页签本的验收。走 cotutor mock，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
+/** 首页页签本的验收。走临时 workspace 的真实服务，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const outAt = process.argv.indexOf('--out');
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8793;
 const cdp = 9335;
-const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-home-');
+const service = await pageService(tmp, { homePage: true });
+const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
-
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--http'], { stdio: 'ignore', detached: keep });
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {} await sleep(250); }
-
 
 let browser = null;
 try {
@@ -146,7 +140,7 @@ try {
   const oralDay = "(await (await fetch('/api/kid/conversations/english-tutor/today')).json())";
   const white = await evaluate(`[...document.querySelectorAll('#lv-acts .lv-go, .bp-start .ask-go')].find((b) => b.textContent.includes('用白纸') && b.getBoundingClientRect().width > 0)?.classList.contains('lv-go')`);
   await tap(white ? '#lv-acts .lv-go:last-child' : '.bp-start .ask-go:last-child');
-  const ready = (question) => `(async () => { const d = ${oralDay}; return !d.pending && d.messages.some((m) => m.question === ${JSON.stringify(question)}); })()`;
+  const ready = (question) => `(async () => { const d = ${oralDay}; return !d.pending && d.messages.some((m) => m.question === ${JSON.stringify(question)} && m.reply); })()`;
   ok('口语新话题让老师先开场', await until(ready('口语课')));
   await evaluate(`document.querySelector('#typed').value = 'Hello!', document.querySelector('#go').click()`);
   ok('口语课收到了孩子的话', await until(ready('Hello!')));
@@ -156,15 +150,13 @@ try {
   await tap('.pc.front [data-tile="talk"]');
   ok('口语课回到同一话题，只送回来的开场', await until(`(async () => {
     const mine = ${oralDay}.messages.filter((m) => m.thread === ${JSON.stringify(thread)});
-    return !document.querySelector('#board .bp-start') && mine.filter((m) => m.question === '口语课').length === 1 && mine.at(-1)?.question === '回来了';
+    return !document.querySelector('#board .bp-start') && mine.filter((m) => m.question === '口语课' && m.reply).length === 1 && mine.at(-1)?.question === '回来了';
   })()`));
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   ws.close();
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
-  if (browser) browser.kill();
-  if (!keep) { mock.kill(); await sleep(300); try { rmSync(join(tmp, 'chrome'), { recursive: true, force: true }); } catch {} }
-  else { mock.unref(); console.log(`mock 留着:${base}/?tutor=math-tutor`); }
+  await service.close(browser);
   console.log(`截图在 ${shots}`);
 }
 process.exit(bad ? 1 : 0);

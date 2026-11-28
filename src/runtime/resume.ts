@@ -1,5 +1,5 @@
 /** 今天同一位老师的入口按 activity 和完整参数找话题。进门和首页共用，空闲从消息收尾和板上最后一件事算起。 */
-import { spokeIn, threads, viaSendsLabel, type ActivityRun, type ConversationIndex, type ConversationMessage, type Workspace } from '../schema/index.ts';
+import { spokeIn, threads, type ActivityRun, type ConversationIndex, type ConversationMessage, type Workspace } from '../schema/index.ts';
 import { localDate } from '../shared/time.ts';
 import { sameRuntime } from './journal/conversation.ts';
 import { lastBoardAt } from './journal/board-log.ts';
@@ -26,7 +26,7 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
     if (!first.activity || first.from === 'system' || first.lecture || first.base === 'lecture' || first.eval || index.booked[thread]) continue;
     const key = activityKey(first.activity);
     if (!keys.has(key) || !sameRuntime(index, thread, runtime) || !spokeIn(mine, thread)) continue;
-    if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && !m.opening && (m.photos?.length || m.action || !m.via || !viaSendsLabel(m.via) || m.via.label !== m.text))) continue;
+    if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && !m.opening && (m.photos?.length || m.action || m.via?.label !== m.text))) continue;
     const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));
     if (now.getTime() - at >= ws.config.kid.resumeHours * 3_600_000 || (matches.get(key)?.at ?? 0) > at) continue;
     const photo = mine.flatMap((m) => m.from === 'kid' ? m.photos ?? [] : []).at(-1);

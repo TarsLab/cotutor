@@ -675,7 +675,7 @@ export class Runner {
     });
     const events = await readBoard(ws, tutor, date, thread);
     const page = lessonPage(x.lesson);
-    const told = new Set(opts.compact ? [] : events.flatMap((e) => (e.k === 'turn' && e.told ? (Array.isArray(e.told) ? e.told : [e.told]) : [])));
+    const told = new Set(opts.compact ? [] : events.flatMap((e) => (e.k === 'turn' && e.told ? e.told : [])));
     const notes: PageNote[] = [];
     /** 课本、练习册上孩子用笔写、圈、画的,照作答区说成几句(上一轮以后落过笔才说) */
     let inked: string[] = [];
@@ -1016,7 +1016,7 @@ export class Runner {
     if (photos.length && activityRun && input.from === 'kid' && !input.replayOf && !input.eval) await this.startPhotoWords(ws, tutor, activityRun.name, photos).catch(() => undefined);
     // 运行记录:除了系统提示的来源(activity 文件)与技能,还记这轮带进上下文的每篇笔记、替老师查的每个文件,事后重建得出老师看到的是哪一版
     const notesSent = (pack.notes ?? []).map((n) => ({ role: n.role, path: n.path, hash: textHash(n.text), chars: n.text.length, ...(n.cut ? { cut: true as const } : {}) }));
-    await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, agentBody: true, sources: { ...(await snapshotSources(ws, threadRun ? findActivityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved } });
+    await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, sources: { ...(await snapshotSources(ws, threadRun ? findActivityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved } });
 
     active.job = job;
     if (input.live) active.live = true;
@@ -1168,7 +1168,7 @@ export class Runner {
         dirty = true;
         if (!timer) timer = setTimeout(reparse, 150);
       },
-      onTool: (tl) => emit({ lane: 'main', kind: 'tool', name: tl.name, sub: tl.sub }),
+      onTool: (tl) => emit({ lane: 'main', kind: 'tool', name: tl.name }),
       onExit: (at) => {
         timing.doneMs = at - t0;
         if (timer) clearTimeout(timer);

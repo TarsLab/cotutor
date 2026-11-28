@@ -2,7 +2,6 @@
  * 脑执行:一轮教学里「让脑想、写出正文」的那一步。
  * runner 拼好上下文包与系统提示交到这里;这里请模型(应用直连百炼,./api.ts)、读输出,随流回报正文与工具,收尾给出整轮的转录。
  * 执行完不等于这一轮交付完:讲稿解析、记忆与日记的收尾归 runner。
- * 2026-11-02 以前还能起 Qwen Code(命令行);那时的轮次照样读得出(./log.ts),运行时用不了了(./runtime.ts)。
  */
 import type { ToolCall, Transcript } from './transcript.ts';
 import type { CotutorConfig, Policy } from '../schema/index.ts';
@@ -12,7 +11,6 @@ import { ApiBrain, type BrainLine } from './api.ts';
 
 export type { ToolKind, ToolSet } from './types.ts';
 export { toolKind } from './types.ts';
-export { parseLogLine } from './log.ts';
 export { RuntimeError, getRuntime, runtimeIssue, type RunPlan } from './runtime.ts';
 export { FACTORY_API_RUNTIMES } from './api.ts';
 
@@ -42,7 +40,7 @@ export interface BrainHooks {
   onStart(s: { cli: string; runtime: string; resume: boolean }): void;
   /** 当前回复的正文变了(读 BrainRun.text()) */
   onText(): void;
-  onTool(t: { name: string; sub: boolean }): void;
+  onTool(t: { name: string }): void;
   /** 模型回完了,还没读日志收尾;at = Date.now() */
   onExit(at: number): void;
 }

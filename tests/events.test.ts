@@ -4,17 +4,15 @@ import { type RunEvent } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
 const ev = (e: Omit<RunEvent, 't'> & Record<string, unknown>, t = 1234): RunEvent => ({ t, ...e } as RunEvent);
-check('main:起 / 句 / 工具 / 退出', describeEvent(ev({ lane: 'main', kind: 'start', cli: 'claude', runtime: 'claude', resume: true })) === '起 claude(claude,resume)' && describeEvent(ev({ lane: 'main', kind: 'line', line: 2, text: '先认边。' })) === '句 2「先认边。」' && describeEvent(ev({ lane: 'main', kind: 'tool', name: 'Read x', sub: true })) === '子代理 工具 Read x' && describeEvent(ev({ lane: 'main', kind: 'exit', ok: true, tokens: { in: 2500, out: 120 }, turns: 3 })) === '退出 ok · 3 turns · 2500 入 / 120 出 token' && describeEvent(ev({ lane: 'main', kind: 'exit', ok: false, reason: 'error_max_turns' })) === '退出 出错(error_max_turns)');
+check('main:起 / 句 / 工具 / 退出', describeEvent(ev({ lane: 'main', kind: 'start', cli: 'claude', runtime: 'claude', resume: true })) === '起 claude(claude,resume)' && describeEvent(ev({ lane: 'main', kind: 'line', line: 2, text: '先认边。' })) === '句 2「先认边。」' && describeEvent(ev({ lane: 'main', kind: 'tool', name: 'read_file x' })) === '工具 read_file x' && describeEvent(ev({ lane: 'main', kind: 'exit', ok: true, tokens: { in: 2500, out: 120 }, turns: 3 })) === '退出 ok · 3 turns · 2500 入 / 120 出 token' && describeEvent(ev({ lane: 'main', kind: 'exit', ok: false, reason: 'error_max_turns' })) === '退出 出错(error_max_turns)');
 check('tts / ready / index / ledger', describeEvent(ev({ lane: 'tts', kind: 'done', label: '第 1 句', ms: 1898, file: 'a.mp3' })) === '第 1 句✓ 1.90s' && describeEvent(ev({ lane: 'tts', kind: 'failed', label: '第 2 句', ms: 300, error: '音色不存在' })) === '第 2 句✗ 0.30s 音色不存在' && describeEvent(ev({ lane: 'ready', kind: 'speak' })) === '第一句出来了 ← 首句就绪(能开口)' && describeEvent(ev({ lane: 'ready', kind: 'all', lines: 6 })) === '全部就绪(6 句)' && describeEvent(ev({ lane: 'index', kind: 'written', warnings: 2 })) === '写入 · 提醒 2' && describeEvent(ev({ lane: 'ledger', kind: 'diary', thread: '1930-1', file: '2026-09-08.md' })) === '日记 2026-09-08.md 记了话题 1930-1');
 check('一行:相对秒右对齐两位小数、道补齐 7 位', formatEvent(ev({ lane: 'tts', kind: 'queued', label: '第 1 句' }, 6402)) === '  6.40 tts     第 1 句排队');
 const keep = laneFilter('ready, tts,bogus');
 check('道过滤:认识的留下、不认识的忽略;空 = 全部', keep(ev({ lane: 'tts', kind: 'queued', label: 'x' })) && !keep(ev({ lane: 'main', kind: 'start', cli: 'c', runtime: 'r', resume: false })) && laneFilter(undefined)(ev({ lane: 'main', kind: 'start', cli: 'c', runtime: 'r', resume: false })) && laneFilter('bogus')(ev({ lane: 'index', kind: 'written', warnings: 0 })));
 const parsed = parseEvents('{"t":1,"lane":"main","kind":"start","cli":"c","runtime":"r","resume":false}\n坏行\n{"t":2,"lane":"nope","kind":"x"}\n\n{"t":3,"lane":"index","kind":"written","warnings":0}\n');
 check('jsonl 解析:坏行与不认识的道跳过', parsed.length === 2 && parsed[0].kind === 'start' && parsed[1].lane === 'index');
-check('老的 events.jsonl 里后期那道(已删)的行跳过', parseEvents('{"t":1,"lane":"post","kind":"start","beat":0,"card":0,"context":0}\n').length === 0);
-check('老的 events.jsonl 里卡闭合、一拍就绪的行(2026-11-17 删了)跳过', parseEvents('{"t":1,"lane":"main","kind":"card","card":0,"label":"a"}\n{"t":2,"lane":"ready","kind":"beat","beat":0,"card":0,"first":true}\n{"t":3,"lane":"index","kind":"written","warnings":0}\n').length === 1);
-check('老的 events.jsonl 里画图作业那道(scene,2026-10-07 删了)的行跳过', parseEvents('{"t":1,"lane":"scene","kind":"started","bundle":"x-1","job":"1902-4"}\n').length === 0);
-// 时间线:老事件里的配音那道(tts)照样画
+check('已知道上的未知事件跳过', parseEvents('{"t":1,"lane":"main","kind":"unknown"}').length === 0);
+// 时间线上的配音与就绪事件
 const run: RunEvent[] = [
   ev({ lane: 'main', kind: 'start', cli: 'c', runtime: 'r', resume: false }, 0),
   ev({ lane: 'main', kind: 'line', line: 0, text: 'x' }, 600), ev({ lane: 'tts', kind: 'queued', label: '第 1 句' }, 600),

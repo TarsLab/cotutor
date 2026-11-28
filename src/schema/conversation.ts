@@ -17,8 +17,6 @@ export const DEVICE_ID_RE = /^[0-9a-f]{12}$/;
 export const TimingSchema = z.object({
   /** 进程起来的时刻(ISO,精确到毫秒;消息的 at 只到分钟) */
   startedAt: z.string().min(1),
-  /** 这轮用的是提前起好的老师进程(预热);startedAt 仍是孩子开口那刻 */
-  warm: z.literal(true).optional(),
   /** 首句就绪:嘴能开口的那一刻(头号埋点),第一句出来了就算(讲稿不配音) */
   firstReadyMs: z.number().int().nonnegative().optional(),
   /** 老师进程退出 */
@@ -32,8 +30,8 @@ export type Session = z.infer<typeof SessionSchema>;
 const MessageObjectSchema = z.object({
   /** 一轮的 id(job),也是转录文件名的一段:<date>.<job>.log */
   job: z.string().min(1),
-  /** 话题 id = 话题第一条消息的 job(一个话题 = 一段连续问答 = 老师的一个会话;一天可多个)。旧索引没有:读时按 threadOf 现算 */
-  thread: z.string().optional(),
+  /** 话题 id = 话题第一条消息的 job(一个话题 = 一段连续问答 = 老师的一个会话;一天可多个) */
+  thread: z.string().min(1),
   at: z.string().min(1),
   /** 谁发的:孩子(孩子端、工作台、cotutor send 都算)或应用派的任务 */
   from: z.enum(MESSAGE_FROM),
@@ -57,8 +55,6 @@ const MessageObjectSchema = z.object({
   /** 这一轮的 token:输入(含缓存读)与输出;记账、显示都按它(src/shared/tokens.ts)。运行时没报(出错没收尾)就没有 */
   /** cached = 输入里命中缓存的,context = 最后一次请求的输入(这一轮结束时上下文多大);这两样只有 API 运行时报 */
   tokens: z.object({ in: z.number().int().nonnegative(), out: z.number().int().nonnegative(), cached: z.number().int().nonnegative().optional(), context: z.number().int().nonnegative().optional() }).optional(),
-  /** 老数据:早先那几轮记的美元。不再写、不显示,留在这里免得改写索引时丢掉 */
-  costUsd: z.number().optional(),
   /** 孩子视图文本;null = 这次运行没有给孩子的话(出错或空) */
   kidText: z.string().nullable().optional(),
   /** 本次运行新增的产物 id */
@@ -102,7 +98,7 @@ const MessageObjectSchema = z.object({
   /** 最终文本里剥出来的「## 记账」段(物化;日记已按它写好);null = 这轮没有 */
   bookkeeping: BookkeepingSchema.nullable().optional(),
   /** 这轮模型用了哪些工具、读了什么(2026-09-15,从 .log 抽,brain/transcript.ts toolCalls):名字、最要紧的参数、成没成、结果多少字。家长端「看原文」的「读了什么」站;cotutor show 也吐 */
-  tools: z.array(z.object({ name: z.string().min(1), arg: z.string(), ok: z.boolean().nullable(), chars: z.number().int().nonnegative(), sub: z.boolean().optional() })).optional(),
+  tools: z.array(z.object({ name: z.string().min(1), arg: z.string(), ok: z.boolean().nullable(), chars: z.number().int().nonnegative() })).optional(),
   /** 这条是回放(cotutor replay,app/replay.ts):原轮的 job。回放落在 evals/ 里,不在 conversations/ */
   replayOf: z.string().min(1).optional(),
   /** 这条是 cotutor activity eval 跑的(落在 evals/,模拟孩子):同回放,不写记忆、不预热 */
@@ -133,12 +129,11 @@ const MessageObjectSchema = z.object({
     })
     .optional(),
   /** 孩子从首页哪个按钮进来的;按钮的 text 就是按钮上的字,不是孩子说的 */
-  via: MessageViaSchema.optional(),
+  via: MessageViaSchema.optional().catch(undefined),
   /** 这个话题是从哪个 activity 起的(只记在话题第一条):名字与点的那一刻的参数,话题后面每条都照它带 */
   activity: ActivityRunSchema.optional(),
   /**
    * 话题第一条:这一节课铺哪种页(activity 头上的 base:);这节课的样子在 <date>.<话题>.lesson.json,板的日志在 <date>.<话题>.board.jsonl。
-   * 以前的记录里还有 board: 'page'(以板为主、照片板):读进来就丢,那些话题不再当一节课
    */
   base: z.enum(['textbook', 'photo', 'lecture', 'workbook', 'homework']).optional(),
   /** 话题第一条:这节课一直听(activity 头上 listen: open);孩子端回到这节课照它换 */
@@ -151,11 +146,15 @@ export type ConversationMessage = z.infer<typeof ConversationMessageSchema>;
 export const ConversationIndexSchema = z.object({
   tutor: z.string().min(1),
   date: z.string().regex(DATE_RE),
-  /** 当前话题(末条消息所在)的会话;首条消息跑完后写入。每个话题自己的会话在 sessions 里,这里只是最新那条(旧索引只有它) */
+  /** 当前话题(末条消息所在)的会话;首条消息跑完后写入。每个话题自己的会话在 sessions 里,这里只是最新那条 */
   session: SessionSchema.nullable().default(null),
   /** 话题 id → 那个话题的会话;今天的旧话题接着聊就 resume 它 */
   sessions: z.record(z.string(), SessionSchema).default({}),
-  messages: z.array(ConversationMessageSchema).default([]),
+  /** 只有能定位话题的轮次才进索引。其余字段仍按消息契约校验，损坏的索引不能被覆盖。 */
+  messages: z.preprocess(
+    (rows) => Array.isArray(rows) ? rows.filter((m) => !(m && typeof m.job === 'string' && m.thread === undefined)) : rows,
+    z.array(ConversationMessageSchema),
+  ).default([]),
   /** 话题 id → 家长打的星(1–5;《obsidian仓库设计.md》§4:打分的单位是话题;≥ vault.keepScore 记账时才沉淀摘要) */
   ratings: z.record(z.string(), z.number().int().min(1).max(5)).default({}),
   /** 话题 id → 记账那轮的 job(记过的不再记;日记里已有这个话题的一段) */
@@ -169,12 +168,7 @@ export function spokeIn(messages: readonly Pick<ConversationMessage, 'job' | 'fr
   return messages.some((m, i) => ths[i] === thread && !m.enter);
 }
 
-/**
- * 每条消息的话题 id(与 messages 对齐)。有 thread 字段照它;没有(旧索引)按规则现算:第一条 = 自己的 job,
- * from: system 的(记账、整理记忆这类)永远开新话题,其余跟前一条。写新消息时 runner 已经填了 thread,这里只是兜底。
- */
-export function threads(messages: readonly Pick<ConversationMessage, 'job' | 'from' | 'thread'>[]): string[] {
-  const out: string[] = [];
-  messages.forEach((m, i) => out.push(m.thread ?? (i === 0 || m.from === 'system' ? m.job : out[i - 1])));
-  return out;
+/** 与消息顺序对应的话题编号。 */
+export function threads(messages: readonly Pick<ConversationMessage, 'thread'>[]): string[] {
+  return messages.map((m) => m.thread);
 }

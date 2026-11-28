@@ -20,25 +20,24 @@ check('文件命名', f.index === '/ws/conversations/math-tutor/2026-09-08.json'
 
 let idx = emptyIndex('math-tutor', '2026-09-08');
 check('空索引', idx.session === null && idx.messages.length === 0);
-idx = addMessage(idx, { job: '1620-1', at: '2026-09-08T16:20', from: 'kid', text: '不懂', result: 'running', artifacts: [] });
-const t = parseTranscript('{"type":"system","subtype":"init","session_id":"s-9"}\n{"type":"result","subtype":"success","result":"是借位。","total_cost_usd":0.12,"usage":{"input_tokens":900,"cache_read_input_tokens":100,"output_tokens":30}}');
+idx = addMessage(idx, { job: '1620-1', thread: '1620-1', at: '2026-09-08T16:20', from: 'kid', text: '不懂', result: 'running', artifacts: [] });
+const t = parseTranscript('{"kind":"session","id":"s-9"}\n{"kind":"result","final":{"ok":true,"text":"是借位。","reason":null,"inTokens":1000,"outTokens":30}}');
 const after = applyRun(idx, '1620-1', { transcript: t, kidView: deriveKidView(t, { replyMaxChars: 60 }), runtime: 'claude' });
-check('并入结果:token 记下(输入含缓存读),报的钱数不认', after.messages[0].result === 'ok' && after.messages[0].kidText === '是借位。' && after.messages[0].tokens?.in === 1000 && after.messages[0].tokens.out === 30 && after.messages[0].costUsd === undefined && !('costUsd' in after), JSON.stringify(after.messages[0]));
+check('并入结果:token 记下(输入含缓存读),报的钱数不认', after.messages[0].result === 'ok' && after.messages[0].kidText === '是借位。' && after.messages[0].tokens?.in === 1000 && after.messages[0].tokens.out === 30 && !('costUsd' in after.messages[0]) && !('costUsd' in after), JSON.stringify(after.messages[0]));
 check('session 记下', after.session?.id === 's-9' && after.session.runtime === 'claude');
-const t2 = parseTranscript('{"type":"system","subtype":"init","session_id":"s-9"}\n{"type":"result","subtype":"success","result":"再讲。","usage":{"input_tokens":1200,"output_tokens":40}}');
-const again = applyRun(addMessage(after, { job: '1630-2', at: '2026-09-08T16:30', from: 'kid', text: '再', result: 'running', artifacts: [] }), '1630-2', { transcript: t2, kidView: deriveKidView(t2, { replyMaxChars: 60 }), runtime: 'claude' });
+const t2 = parseTranscript('{"kind":"session","id":"s-9"}\n{"kind":"result","final":{"ok":true,"text":"再讲。","reason":null,"inTokens":1200,"outTokens":40}}');
+const again = applyRun(addMessage(after, { job: '1630-2', thread: '1620-1', at: '2026-09-08T16:30', from: 'kid', text: '再', result: 'running', artifacts: [] }), '1630-2', { transcript: t2, kidView: deriveKidView(t2, { replyMaxChars: 60 }), runtime: 'claude' });
 check('一天的 token 合计、旧对象不动;没报 token 的轮不算', JSON.stringify(sumTokens(again.messages)) === '{"in":2200,"out":70}' && sumTokens([{}]) === null && idx.messages[0].result === 'running');
 {
-  // 话题:旧索引没有 thread 字段 → 第一条自己、system 开新、其余跟前一条;有字段照字段
-  const mixed = [{ job: 'a', from: 'kid' as const }, { job: 'b', from: 'kid' as const }, { job: 'c', from: 'system' as const }, { job: 'd', from: 'kid' as const }, { job: 'e', from: 'kid' as const, thread: 'e' }, { job: 'f', from: 'kid' as const }];
-  check('threads:旧索引现算,system 开新话题,带字段的照字段', threads(mixed).join() === 'a,a,c,c,e,e' && currentThread({ messages: mixed }) === 'e' && currentThread({ messages: [] }) === null);
+  const mixed = ['a', 'a', 'c', 'c', 'e', 'e'].map((thread, i) => ({ thread, job: 'abcdef'[i], from: 'kid' as const }));
+  check('threads:消息按保存的话题归组', threads(mixed).join() === 'a,a,c,c,e,e' && currentThread({ messages: mixed }) === 'e' && currentThread({ messages: [] }) === null);
   check('lastJobOf:话题末条;没有 → null', lastJobOf({ messages: mixed }, 'a') === 'b' && lastJobOf({ messages: mixed }, 'c') === 'd' && lastJobOf({ messages: mixed }, 'zz') === null);
   check('sessionFor:话题有会话就是它,没有 → null', sessionFor({ sessions: {} }, 'e') === null && sessionFor({ sessions: { a: { id: 's-a', runtime: 'claude' } } }, 'a')?.id === 's-a');
 }
 {
   // applyRun 按话题记会话:新话题拿到新 id 记进 sessions,顶层 session = 当前话题的;接旧话题时 resume 它的
   let idx = emptyIndex('math-tutor', '2026-09-08');
-  const run = (_job: string, sid: string) => parseTranscript(`{"type":"system","subtype":"init","session_id":"${sid}"}\n{"type":"result","subtype":"success","result":"好。","total_cost_usd":0.01}`);
+  const run = (_job: string, sid: string) => parseTranscript(`{"kind":"session","id":"${sid}"}\n{"kind":"result","final":{"ok":true,"text":"好。","reason":null}}`);
   idx = addMessage(idx, { job: '1', thread: '1', at: 'x', from: 'kid', text: 'a', result: 'running', artifacts: [] });
   idx = applyRun(idx, '1', { transcript: run('1', 's-1'), kidView: deriveKidView(run('1', 's-1'), { replyMaxChars: 60 }), runtime: 'claude' });
   idx = addMessage(idx, { job: '2', thread: '2', at: 'x', from: 'kid', text: 'b', result: 'running', artifacts: [] });
@@ -47,11 +46,14 @@ check('一天的 token 合计、旧对象不动;没报 token 的轮不算', JSON
   idx = addMessage(idx, { job: '3', thread: '1', at: 'x', from: 'kid', text: 'c', result: 'running', artifacts: [] });
   idx = applyRun(idx, '3', { transcript: run('3', 's-1'), kidView: deriveKidView(run('3', 's-1'), { replyMaxChars: 60 }), runtime: 'claude' });
   check('接回第一个话题:sessions 不变,顶层换成它', idx.sessions['1']?.id === 's-1' && idx.sessions['2']?.id === 's-2' && idx.session?.id === 's-1' && currentThread(idx) === '1', JSON.stringify(idx.session));
-  // 老数据:claude 时代每轮记的美元留在索引里,读进来不丢(改写时照旧写回);顶层合计与续会话推算的那几个字段读进来就去掉
-  const old = ConversationIndexSchema.parse({ tutor: 'x', date: '2026-10-08', costUsd: 0.1, messages: [{ job: 'a1', at: 'x', from: 'kid', text: 'a', result: 'ok', costUsd: 0.04, sessionUsd: 0.07, sessionOut: 830 }] });
-  check('老索引:每轮的 costUsd 留着,sessionUsd / sessionOut / 顶层 costUsd 去掉', old.messages[0].costUsd === 0.04 && !('sessionUsd' in old.messages[0]) && !('sessionOut' in old.messages[0]) && !('costUsd' in old), JSON.stringify(old));
-  const parsed = ConversationIndexSchema.safeParse({ tutor: 'x', date: '2026-09-08', session: { id: 's', runtime: 'claude' }, messages: [] });
-  check('旧索引没有 sessions 也过契约(缺省空)', parsed.success && Object.keys(parsed.data.sessions).length === 0);
+
+}
+{
+  const row = { job: 'j', at: '2026-11-25T12:00', from: 'kid', text: '再想想' };
+  const index = { tutor: 'math-tutor', date: '2026-11-25' };
+  const saved = ConversationIndexSchema.parse({ ...index, messages: [row, { ...row, job: 'k', thread: 'k', via: { button: 'unknown' } }] });
+  check('缺话题的行跳过，按钮无法识别时仍能看这轮', saved.messages.length === 1 && saved.messages[0].job === 'k' && saved.messages[0].via === undefined);
+  check('有话题但正文损坏仍然报错', !ConversationIndexSchema.safeParse({ ...index, messages: [{ ...row, thread: 'j', text: 3 }] }).success);
 }
 // 2026-10-22 起不认老数据(板书时代的话题挪出了 workspace):from 只认 kid / system;删话题要用的 memoryLines、diaryBlock 照存
 {

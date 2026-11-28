@@ -9,10 +9,9 @@
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseLogLine } from '../brain/index.ts';
 import { UsageError } from '../shared/errors.ts';
 import type { Workspace } from '../schema/index.ts';
-import { conversationFiles, threads, viaSendsLabel } from '../schema/index.ts';
+import { conversationFiles, threads } from '../schema/index.ts';
 import { compactDiff, diffLines, type DiffRow } from './diff.ts';
 import { tokenText, type Tokens } from '../shared/tokens.ts';
 import { toolCalls, type ToolCall } from '../brain/transcript.ts';
@@ -78,7 +77,7 @@ export async function startReplay(ws: Workspace, tutor: string, date: string, jo
     replayOf: job,
     runtime: opts.runtime,
     ...(m.via ? { via: m.via } : {}),
-    ...(m.via && viaSendsLabel(m.via) ? { home: { button: m.via.label, ...(button?.brief ? { brief: button.brief } : {}) } } : {}),
+    ...(m.via ? { home: { button: m.via.label, ...(button?.brief ? { brief: button.brief } : {}) } } : {}),
     ...(activity ? { activity } : {}),
     // 原轮是实时的:回放也按实时写(上下文包带 live:);嘴不在,接住与打断的 caught / cut 不带
     ...(m.live ? { live: {} } : {}),
@@ -122,7 +121,7 @@ export interface Compare {
   notes: string[];
 }
 
-const toolLine = (t: ToolCall): string => `${t.name}${t.arg ? ` ${t.arg}` : ''}${t.ok === false ? ' ✗' : ''}${t.sub ? ' (子代理)' : ''}`;
+const toolLine = (t: ToolCall): string => `${t.name}${t.arg ? ` ${t.arg}` : ''}${t.ok === false ? ' ✗' : ''}`;
 
 export function sideOf(m: ConversationMessage, run: { prompt: string; sources?: { agent: { hash: string } | null } } | null, tools: ToolCall[]): RunSide {
   return {
@@ -166,7 +165,7 @@ export function compareSides(base: { tutor: string; date: string; job: string; e
 async function toolsOf(ws: Workspace, tutor: string, date: string, m: ConversationMessage): Promise<ToolCall[]> {
   if (m.tools) return m.tools;
   const text = await readFile(conversationFiles(ws.dirs.conversations, tutor, date).log(m.job), 'utf8').catch(() => '');
-  return toolCalls(text, parseLogLine);
+  return toolCalls(text);
 }
 
 export async function compareReplay(ws: Workspace, tutor: string, date: string, evalJob: string): Promise<Compare | null> {

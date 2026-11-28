@@ -1,5 +1,5 @@
 /**
- * 孩子端的 CDP 验收均走 mock。probe-layout 检查页面尺寸和流式讲稿，probe-play 检查实录，
+ * 孩子端的 CDP 验收使用临时 workspace 的真实 HTTP 和 WebSocket 服务。probe-layout 检查页面尺寸和流式讲稿，probe-play 检查实录，
  * probe-home 检查三种屏幕的页签、原生停靠、续着的册和进门。
  * 需要本机 Chrome。CHROME 可指定路径，COTUTOR_SKIP_PROBES=1 可跳过。
  */

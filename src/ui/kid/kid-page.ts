@@ -7,9 +7,9 @@
  * 一节课的舞台(只读)、启动与重载,以及录像那一块;别处看到 REEL 就是写错了。
  * 家长端「首页」里的预览(/preview)也是同一个页面:__MODE__ 里 preview = true——孩子端首页本身,在家长页的 iframe 里;点牌上的按钮不跳走,
  * 经 window.parent.cotutorPreview 告诉家长页点了哪颗,家长页经 window.cotutorPreviewSet 换最前那张、塞改着的字;不记「看过了」。PREVIEW 的分支只准出现在首页那几处与启动。
- * 试用(sandbox 与 mock,__MODE__ 里 trial = true):家长、开发者在电脑上试,吵的地方打字比说快。老师页上直接敲键盘就开输入条(敲的那个字进框,回车也开),
+ * 试用(sandbox,__MODE__ 里 trial = true):家长、开发者在电脑上试,吵的地方打字比说快。老师页上直接敲键盘就开输入条(敲的那个字进框,回车也开),
  * Esc 收起;舞台铺满时(课本页、白纸)右下角露一颗「打字」。打出去的字配成孩子的声音(/api/kid/trial/voice,只有 sandbox 有)当麦克风推给嘴,
- * 走的就是孩子说话那条路(转写、请他说、嘴先答、一直听的 VAD),见「试用:打的字当孩子说的」那段;没有这个口子(mock)照打字发。
+ * 走的就是孩子说话那条路(转写、请他说、嘴先答、一直听的 VAD),见「试用:打的字当孩子说的」那段。
  * 电脑上也没有 Apple Pencil:课本页上、别的页老师请了写、圈…时鼠标就是笔(发给舞台的 mousePen,book.tsx)。
  * 铁律:界面上永远没有错误与评判——后端不通、老师出错、识别失败,都只是「什么都不出现」或头像灰;
  * 文字尽量少,语音优先。孩子设备上没有通往家长端的入口。
@@ -664,7 +664,7 @@ __BRAND_JS__
   /** 录像里孩子的屏幕(/reel):孩子端的样子,数据是 /reel 给的一个话题;只读、不记、点不动,由录像的时钟驱动 */
   const REEL = MODE.reel === true;
   const PREVIEW = MODE.preview === true;
-  /** 试用(sandbox、mock):键盘直接打字、舞台上露「打字」;见文件头 */
+  /** 试用(sandbox):键盘直接打字、舞台上露「打字」;见文件头 */
   const TRIAL = MODE.trial === true;
   // 孩子端不往浏览器历史里加东西(kid-nav.ts):去听写的链接都是替换当前页;家长端、录像、预览照常
   if (!REEL && !PREVIEW) { ${KID_NAV_JS} }
@@ -2698,7 +2698,7 @@ __REEL_DOCK_JS__
     el.classList.toggle('old', old);
   };
   // ---- 字幕重放:这一轮老师说的,从第一句放(家长的用法是「老师刚讲过了」);声音是服务端留的那份嘴的声音
-  //      (孩子按下时清掉、没放出来的也在),没有(以前的轮、mock 以外没念过)就不露。谁让谁在 liveStep;这里只取、放、让字幕跟着走 ----
+  //      (孩子按下时清掉、没放出来的也在),没录下声音就不露。谁让谁在 liveStep;这里只取、放、让字幕跟着走 ----
   const RP = { job: null, data: null, miss: false, loading: false, el: null, timer: 0, line: -1 };
   /** 这一轮:板上最后一节实时的、有讲稿的 */
   const replaySec = () => { for (let i = S.sections.length - 1; i >= 0; i--) { const s = S.sections[i]; if (s.lines.length) return s; } return null; };
@@ -3251,7 +3251,7 @@ __REEL_DOCK_JS__
   // ---- 试用:打的字当孩子说的。配成孩子的声音(/api/kid/trial/voice,一个固定的童声),当麦克风推给嘴,服务端分不出是打的:
   //      按住说的,装成按住(liveHold),声音照真的快慢 100 毫秒一块推,推完松手(liveRelease),打断、按住多久、给老师看都同真的;
   //      一直听的,推的这会儿麦克风不推、gate 开着,推完接着推静音直到服务端说说完了(vad off),再等这句判完(kid 收下 / skip 放过)才把 gate 交回麦克风
-  //      (判完前关 gate,服务端会把那句作废)。没有这个口子(mock:假嘴不认字)照打字发;配音没成(没 key、网络)提示一句再照打字发 ----
+  //      (判完前关 gate,服务端会把那句作废)。配音没成(没 key、网络)提示一句再照打字发 ----
   const tvSleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tvPush = (ab) => { if (LV.ws && LV.ws.readyState === 1) LV.ws.send(ab); };
   /** 按钮跟着推的这块的音量动(同麦克风那路的 onLevel) */
@@ -3636,7 +3636,7 @@ export interface KidPageMode {
   reel?: boolean;
   /** 家长端「首页」里的预览(/preview):孩子端首页本身,点了告诉家长页,不跳走、不记看过了 */
   preview?: boolean;
-  /** 试用(sandbox 的 serve、mock):家长、开发者在电脑上试,键盘直接打字、舞台上露「打字」 */
+  /** 试用(sandbox 的 serve):家长、开发者在电脑上试,键盘直接打字、舞台上露「打字」 */
   trial?: boolean;
 }
 

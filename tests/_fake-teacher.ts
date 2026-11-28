@@ -40,6 +40,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   let tool: FakeReply['tool'];
   if (msg.includes('段在前')) parts.push('## 记账\nthread: 0000-1\nname: 重讲');
   if (msg.includes('想要小课堂')) parts.push('75、70、65,每次少几?\n\n## 想要小课堂\n- 题面: 找规律填数 75、70、65、__\n  讲法: 每次少 5;用交错数列分行讲');
+  if (msg.includes('放视频片段')) parts.push('看怎么轮着分。[[翻 小课堂]] [[看 0:05–0:11]]\n我们一起数一数。');
   if (msg.includes('放课')) parts.push('我们回到那里再看一遍。[[翻 小课堂]] [[看 0:19–0:30]]\n\n看到了吗?拆开一捆就是 10 根。\n\n拿走 8 根,这一捆还剩几根?');
   // 课本做底(tests/board-book.test.ts):讲稿里写动作——翻到一课,先看第 1 段,第一句念完看第 2 段、圈一个词;「不存在的课」翻不到
   if (msg.includes('预习小鱼')) parts.push('我们来预习《小鱼吹泡泡》。[[翻 小鱼吹泡泡]] [[看 第 1 段]]\n你先读一读第一段。[[看 第 2 段]] [[圈 井沿、没有这个词]] [[请 圈]]\n再看第二段,井沿在哪里?');

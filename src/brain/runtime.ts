@@ -9,17 +9,14 @@ import type { ToolSet } from './types.ts';
 export interface RunPlan {
   /** 运行时名(runtimes 里的键) */
   runtime: string;
-  /** 哪种脑跑的(API 的是 api;旧轮次的 run.json 里是 CLI 的适配器名) */
+  /** 脑的执行方式，写入运行事件 */
   cli: string;
   /** 这轮带不带工具 */
   tools: ToolSet;
-  /** 旧轮次起 CLI 的命令行;API 的是空 */
-  argv: string[];
   /** 这次是接着会话还是新开 */
   resume: boolean;
   /** 接着的会话 id */
   session: string | null;
-  env: Record<string, string>;
 }
 
 export class RuntimeError extends Error {}

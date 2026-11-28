@@ -32,16 +32,8 @@ export const HomeViaSchema = z.object({
   button: z.union([z.number().int().nonnegative(), z.enum(HOME_TILE_IDS)]),
 });
 
-/** 这一下发出去的字是按钮上的字、不是孩子说的(家长排的按钮、方砖);以前记录里的新话题、接着刚才的不算 */
-export function viaSendsLabel(via: { button: number | string }): boolean {
-  return typeof via.button === 'number' || (HOME_TILE_IDS as readonly string[]).includes(via.button);
-}
 export type HomeVia = z.infer<typeof HomeViaSchema>;
 
-/** 消息里记的 via:再带上按钮上的字(发布的首页以后会换,记下来 home show 才说得清);new / recent 是以前的记录(新话题、接着刚才的),照读 */
-export const MessageViaSchema = z.object({
-  home: z.string().regex(HOME_ID_RE).nullable(),
-  button: z.union([z.number().int().nonnegative(), z.enum(['new', 'recent', ...HOME_TILE_IDS])]),
-  label: z.string(),
-});
+/** 发布后首页还会再改，消息同时保存进入话题时的按钮文字。 */
+export const MessageViaSchema = HomeViaSchema.extend({ label: z.string() });
 export type MessageVia = z.infer<typeof MessageViaSchema>;

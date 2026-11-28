@@ -19,9 +19,9 @@
 - `cards/<kind>/` 首页两种牌(老师牌 `tutor`、听写牌 `dictation`)的协议:`card.md` 八栏(例子即测试)+ `card.css`;`cards/动作怎么写.md` 是给老师的讲稿与动作写法(进系统提示)
 - `themes/default/` 出厂主题:`theme.json` 槽表、`kid.css`
 - `avatars/` 出厂头像,跟着包走、不拷进 workspace
-- `src/` 按模块分,谁能引谁见 `tests/layers.test.ts` 的 `ALLOW`:底层 `schema/`(契约,zod,类型即文档;落盘的形状与文件布局也在这)与 `shared/`(没有业务归属的小函数);再上一层是画面引擎 `chalk/`(课包的骨架、时钟、擦掉与换画板、圈住了什么、烤好的画面怎么逐笔画、字母笔顺 `glyphs/`;只能在浏览器里跑的在 `ui/stage/chalk/`,做课包的命令 `cotutor chalk` 在 `app/cli/chalk/`),板书、运行层、页面、命令都能引它;中间 `brain/` 脑、`realtime/` 嘴、`board/` 讲稿、一节课与首页的牌、`memory/` vault、`media/` 配音认图(每种一家),彼此不引;`scenes/` 场景的规则与存取(只引 board);`runtime/` 教学运行层,只有它把这些串起来(runner、上下文包 `context/`、交付 `delivery/`、运行记录 `journal/`、实时通话 `live/`、首页 `home/`);`ui/` 页面(孩子 `kid/`、家长 `parent/`、工作台 `dev/`、舞台 `stage/`、场景页 `dictation/`、几页共用 `shared/`);`app/` 入口(命令 `cli/`、HTTP `http/`、WS `ws/`、`mock/`、机器级配置 `machine/`、场景的路由 `dictation/`、技能里机器生成的那几篇 `skills/`)。`src/lib/index.ts` 只给 npm 的 `./lib` 出口转发几样纯函数
+- `src/` 按模块分,谁能引谁见 `tests/layers.test.ts` 的 `ALLOW`:底层 `schema/`(契约,zod,类型即文档;落盘的形状与文件布局也在这)与 `shared/`(没有业务归属的小函数);再上一层是画面引擎 `chalk/`(课包的骨架、时钟、擦掉与换画板、圈住了什么、烤好的画面怎么逐笔画、字母笔顺 `glyphs/`;只能在浏览器里跑的在 `ui/stage/chalk/`,做课包的命令 `cotutor chalk` 在 `app/cli/chalk/`),板书、运行层、页面、命令都能引它;中间 `brain/` 脑、`realtime/` 嘴、`board/` 讲稿、一节课与首页的牌、`memory/` vault、`media/` 配音认图(每种一家),彼此不引;`scenes/` 场景的规则与存取(只引 board);`runtime/` 教学运行层,只有它把这些串起来(runner、上下文包 `context/`、交付 `delivery/`、运行记录 `journal/`、实时通话 `live/`、首页 `home/`);`ui/` 页面(孩子 `kid/`、家长 `parent/`、工作台 `dev/`、舞台 `stage/`、场景页 `dictation/`、几页共用 `shared/`);`app/` 入口(命令 `cli/`、HTTP `http/`、WS `ws/`、机器级配置 `machine/`、场景的路由 `dictation/`、技能里机器生成的那几篇 `skills/`)。`src/lib/index.ts` 只给 npm 的 `./lib` 出口转发几样纯函数
 - `src/board/` 讲稿与一节课:正文解析 `parse.ts`(讲稿与动作;第一个 H2 起的尾巴 `sections.ts`;首页文件的牌 `parseHomeBody`),首页牌的注册表 `cards/`(一种一个文件;协议文档在包根 `cards/<kind>/`),孩子端板上的节 `presentation.ts`(只剩骨架与输入条,内联进页面)
-- `tests/` 一文件一子进程,零依赖 `check()`;假老师 `_fake-teacher.ts`(API 运行时 + 假百炼,按关键词回)、假配音 `_fake-tts.ts` 让全流程不花钱;`fixtures/board/` 真跑样本
+- `tests/` 一文件一子进程,零依赖 `check()`;假老师 `_fake-teacher.ts`(API 运行时 + 假百炼,按关键词回)、假配音 `_fake-tts.ts` 让全流程不花钱
 
 ## 动哪一块先读哪篇
 
@@ -47,9 +47,9 @@
 - 跨目录的 import 由 `tests/layers.test.ts` 盯着:模块之间谁能引谁在它的 `ALLOW`;`LEGACY`(「模块 → 被引的文件」的旧账)已经清空,不再加;内联进页面的文件运行时只能从别的内联文件拿值
 - 命令行照命令表走(`src/app/cli/commands.ts`:每条命令的一句话、用法、旗标与只给哪个子命令、参数个数、会花钱或写孩子数据的、例子)。顶层帮助、`cotutor <命令> --help`、技能里的命令参考、参数检查都从它来:不认的旗标、用错子命令的旗标、多余的参数一律 exit 2,一句话加「看 cotutor <命令> --help」,不倒整篇帮助。加命令或旗标先进表(不然被当成打错的拦掉),再跑 `pnpm run gen:skills`,先过 `tests/main.test.ts`(代码读的旗标都在表里、例子照表能过)与 `tests/install-doc.test.ts`
 - 改了 `cards/` 下的 md、`src/app/skills/*-doc.ts` 跑 `pnpm run gen:skills`(不跑 skills.test 会红);改了 `src/ui/stage/` 跑 `pnpm run build:stage`(dist 不在 git,没打包时舞台开不了)
-- 改解析器或首页的牌先过 `tests/board.test.ts` 与 `tests/cards.test.ts`;改页面模板后 mock.test 兜「内联脚本能解析」、page-names.test 兜「没有找不到的名字」
+- 改解析器或首页的牌先过 `tests/board.test.ts` 与 `tests/cards.test.ts`;改页面模板后由 page-names.test 检查真实路由返回的内联脚本能解析、用到的名字都在
 - 改 activity 文件或 `src/runtime/activity.ts` 先过 `tests/activity.test.ts`,workspace 里的跑 `cotutor activity check`
-- 冒烟:`init <slug> --dir <tmp>` → `doctor --workspace <tmp> --live` → `serve`;真跑老师 `cotutor send`;不花钱看前端 `cotutor mock`(老师都走实时老师页,假嘴念静音的声音;`--scenario nokey` 看没配百炼)
+- 冒烟:`init <slug> --dir <tmp>` → `doctor --workspace <tmp> --live` → `serve`;真跑老师 `cotutor send`;手动验收用 `cotutor serve --sandbox`
 - 改孩子端布局、手势或跨页状态，先看[孩子端页面验收](docs/dev/页面.md#孩子端页面验收)，在目标浏览器里走一遍改动涉及的操作，包括转屏、返回等状态变化。改 `kid-page.ts` 的自动探针在 `tests/probe.test.ts`。
 
 ## 坑(不可推导的)
@@ -88,7 +88,7 @@
 - 课里的卡(围栏、教具卡、课本卡、小课堂卡):不上页,以前记录里的不再显示
 - 讲稿里的 `[[play]]` `[[echo]]` `[[say]]`:不认,丢掉记一行
 - activity 旧名「批改」:经 `ACTIVITY_RENAMES` 照样认
-- 旧运行时 `{run, resume}`(Qwen Code):读得进来、用不了;那时的 `.log` 是 stream-json,`log.ts` 两种行都读
+- 旧运行时 `{run, resume}`(Qwen Code):读得进来、用不了
 - 口语课场景:`talk/` 下以前的口语单照片不再读
 - 没写 `paths.vault` 的 workspace、没写端口的旧配置:照旧读
 

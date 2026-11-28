@@ -6,7 +6,6 @@ import { createInterface } from 'node:readline/promises';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { constants as osConstants } from 'node:os';
 import { basename, join } from 'node:path';
 import { doctorWorkspace } from './doctor.ts';
 import { initWorkspace } from './init.ts';
@@ -31,7 +30,6 @@ import { dropTrayIfNoServices, ensureTray, installTray, openTarget, refreshTray,
 import { BUILD } from '../build.ts';
 import { startUpdateChecks } from '../machine/update.ts';
 import { isNewer, upgradeSteps } from '../../shared/upgrade.ts';
-import { serveMock, type MockScenario } from '../mock/mock.ts';
 import { UsageError, loadWorkspace, redactDeep, redactHome, workspaceReport } from '../workspace.ts';
 import { checkArgs, commandHelp, topHelp, unknownCommand } from './usage.ts';
 import { VALUED_FLAGS, commandSpec } from './commands.ts';
@@ -143,6 +141,7 @@ export async function main(argv: string[]): Promise<void> {
     if (wrong) throw new ArgError(wrong);
     // --sandbox:要 workspace 的命令都换到它的试用副本(src/app/cli/sandbox.ts),下面照常把它当 --workspace
     if (flags.fresh === true && flags.sandbox !== true) throw new UsageError('--fresh 只跟 --sandbox 一起用:cotutor serve --sandbox --fresh 重新分出试用 workspace');
+    if (cmd === 'prune' && flags.fresh === true) throw new ArgError('prune 清理现有记录，不能同时用 --fresh 重建试用目录');
     if (flags.sandbox === true) {
       if (cmd === 'service') throw new UsageError('试用 workspace 不装后台服务:试的时候 cotutor serve --sandbox 在前台跑');
       if (!spec.sandbox) throw new UsageError(`${cmd} 不用 workspace,--sandbox 没有意义`);
@@ -183,6 +182,16 @@ export async function main(argv: string[]): Promise<void> {
         const { buildReport } = await import('./report.ts');
         const ws = loadWorkspace(workspace);
         process.stdout.write(await buildReport(ws, { health: await probeHealth(ws.config.server.port) }));
+        return;
+      }
+      case 'prune': {
+        const { checkCutoff, pruneHistory } = await import('./prune.ts');
+        const cutoff = checkCutoff(positionals[0]);
+        const ws = loadWorkspace(workspace);
+        const apply = flags.yes === true;
+        if (apply && await probeHealth(ws.config.server.port)) throw new UsageError('清理运行记录前请停下这个 workspace 的服务，再运行 --yes');
+        const r = await pruneHistory(ws.root, cutoff, apply);
+        process.stdout.write(json ? JSON.stringify(r) + '\n' : `${apply ? '已清理' : '预计清理'} ${cutoff} 之前的 ${r.entries} 个文件或目录、${r.voiceRows} 行语音诊断。\n`);
         return;
       }
       case 'backup': {
@@ -497,23 +506,6 @@ export async function main(argv: string[]): Promise<void> {
         }
         return;
       }
-      case 'mock': {
-        const port = typeof flags.port === 'string' ? Number(flags.port) : undefined;
-        if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new UsageError('--port 要是 1–65535 的整数');
-        const scenario = typeof flags.scenario === 'string' ? flags.scenario : 'normal';
-        if (!['normal', 'nokey'].includes(scenario)) throw new UsageError('--scenario 只能是 normal / nokey');
-        const delayMs = typeof flags.delay === 'string' ? Number(flags.delay) : undefined;
-        if (delayMs !== undefined && !(Number.isInteger(delayMs) && delayMs >= 0)) throw new UsageError('--delay 要是非负整数(毫秒)');
-        const r = await serveMock({ port, scenario: scenario as MockScenario, delayMs, http: flags.http === true });
-        // 被杀(Ctrl-C、探针收尾)也走 exit,mock 的临时目录才删得掉
-        for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => process.exit(128 + osConstants.signals[s]));
-        process.stdout.write(`cotutor mock 场景 ${scenario}(不经真实老师与百炼:老师都走实时老师页,假嘴念静音的声音)\n`);
-        if (!r.https) process.stdout.write('  ! HTTP:平板、手机上按住说话要 HTTPS;cotutor cert 建证书后重启即走 HTTPS\n');
-        for (const u of r.urls) process.stdout.write(`  ${u}\n`);
-        process.stdout.write('  孩子端 /,家长端 /parent;直接开某位老师:/?tutor=chinese-tutor\n');
-        printOpen('扫码页', r.qrPage, '在这台电脑上打开,平板、手机用相机扫;--open 顺手打开', wantsOpen(flags));
-        return;
-      }
       case 'add': {
         const name = positionals[0];
         const display = typeof flags.display === 'string' ? flags.display : undefined;
@@ -785,7 +777,7 @@ export async function main(argv: string[]): Promise<void> {
         out.push(`上下文包:${v.pack ? `${v.pack.prompt.length} 字 · ${v.pack.resume ? 'resume' : '新开'} · ${v.pack.runtime}` : '没落(老轮次)'}${src ? ` · 系统提示 ${src.agent ? `${src.agent.file} ${src.agent.hash.slice(7)}` : '没有 activity'} · 技能 ${Object.entries(src.skills).map(([k, h]) => `${k} ${h.slice(7, 13)}`).join(' / ') || '无'}` : ''}`);
         if (v.pack) out.push(...v.pack.prompt.split('\n').map((l) => `  │ ${l}`));
         out.push(`读了什么:${v.tools.length ? '' : '没用工具'}`);
-        for (const t of v.tools) out.push(`  ${t.ok === false ? '✗' : t.ok === null ? '?' : '·'} ${t.name}${t.sub ? '(子代理)' : ''} ${t.arg}${t.chars ? ` → ${t.chars} 字` : ''}`);
+        for (const t of v.tools) out.push(`  ${t.ok === false ? '✗' : t.ok === null ? '?' : '·'} ${t.name} ${t.arg}${t.chars ? ` → ${t.chars} 字` : ''}`);
         out.push(`讲稿 ${v.kid.lines.length}:`);
         for (const l of v.kid.lines) out.push(`  ${l.text}${l.cut ? `〔截:${l.cut}〕` : ''}`);
         if (v.stored.parentText) out.push(`给家长的尾巴:\n${v.stored.parentText.split('\n').map((l) => `  ${l}`).join('\n')}`);

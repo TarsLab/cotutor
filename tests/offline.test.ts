@@ -2,7 +2,7 @@
  * 孩子端的离线页(src/ui/kid/offline-sw.ts):电脑关了、睡着了时,给「老师们休息中」,不给浏览器的报错。
  * 把 worker 的源码放进一个假的 self 里跑:只接管孩子端那几页的打开;通的时候原样给;连不上、太久没回应才给离线页;什么都不缓存。
  */
-import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -53,7 +53,6 @@ const page = new Response('真的孩子端', { status: 200 });
   check('不是 GET 不接管', (await down('https://ming.local/', 'navigate', 'POST')) === null);
 }
 check('worker 里不缓存东西(没有 caches)', !/caches\./.test(KID_SW_JS));
-check('mock 也给 /sw.js(不花钱看前端时一样有离线页)', readFileSync(join(import.meta.dirname, '..', 'src', 'app', 'mock', 'mock.ts'), 'utf8').includes("p === '/sw.js'"));
 check('孩子端的源码里不出现家长端的路径', !KID_SW_JS.includes('/parent'));
 check('/sw.js 在孩子端的白名单里(设了家长密码也给)', isKidPath('/sw.js'));
 check('孩子端页面:只在安全上下文里装,回放和预览不装', KID_PAGE.includes("navigator.serviceWorker.register('/sw.js')") && KID_PAGE.includes('window.isSecureContext') && /!REEL && !PREVIEW && window\.isSecureContext/.test(KID_PAGE));

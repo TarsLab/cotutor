@@ -268,7 +268,6 @@ ${BRAND_CSS}
   .trace .say { white-space:pre-wrap; color:var(--ink-2); margin:4px 0; }
   .trace details { font-size:13px; color:var(--muted); margin:4px 0; }
   .trace summary { cursor:pointer; }
-  .trace .sub { border-left:2px dashed var(--line); padding-left:8px; margin:4px 0; }
   .empty { color:var(--muted); text-align:center; margin-top:70px; }
 
   #composer { background:var(--surface); border-radius:var(--r-card); padding:12px; display:flex; flex-direction:column; gap:10px; box-shadow:var(--lift),0 0 0 1px var(--line); }
@@ -796,23 +795,11 @@ ${pageDomJs(4000)}
     return box;
   };
 
-  const rowsEl = (rows) => {
-    const out = [];
-    let subs = [];
-    const flushSubs = () => { if (subs.length) { out.push(h('details', { class: 'sub' }, h('summary', {}, '子代理 · ' + subs.length + ' 条'), ...subs)); subs = []; } };
-    const one = (r) => {
-      if (r.kind === 'fold') return h('details', {}, h('summary', {}, '用了 ' + r.tools.length + ' 步工具'), ...r.tools.map((t) => h('div', { class: 'tool' }, t.text)));
-      if (r.kind === 'text') return h('div', { class: 'say' }, r.text);
-      return h('div', { class: r.kind }, r.text);
-    };
-    for (const r of rows) {
-      if (r.kind !== 'fold' && r.sub) { subs.push(one(r)); continue; }
-      flushSubs();
-      out.push(one(r));
-    }
-    flushSubs();
-    return out;
-  };
+  const rowsEl = (rows) => rows.map((r) => {
+    if (r.kind === 'fold') return h('details', {}, h('summary', {}, '用了 ' + r.tools.length + ' 步工具'), ...r.tools.map((t) => h('div', { class: 'tool' }, t.text)));
+    if (r.kind === 'text') return h('div', { class: 'say' }, r.text);
+    return h('div', { class: r.kind }, r.text);
+  });
 
   const FROM = { kid: '孩子', system: '系统' };
   const SLOW_FIRST = 15000;
@@ -957,19 +944,15 @@ ${pageDomJs(4000)}
   const stationEl = (raw) => {
     const s = state.station;
     if (s === 'pack') {
-      if (!raw.pack) return h('div', { class: 'dsec' }, h('p', { class: 'hintline' }, '这一轮没落上下文包(装新版之前跑的)。从现在起每轮都落一份 conversations/<老师>/<日期>.<job>.run.json。'));
-      const cmd = raw.pack.argv.map((a) => (/[\\s"']/.test(a) ? JSON.stringify(a) : a)).join(' ');
+      if (!raw.pack) return h('div', { class: 'dsec' }, h('p', { class: 'hintline' }, '这一轮没有保存上下文包。'));
       return h('div', { class: 'dsec' },
         h('h5', {}, '发给老师的(消息正文在最后)'),
         h('pre', {}, raw.pack.prompt),
         ...(raw.pack.boards?.length ? [h('h5', {}, '随这一轮交给老师的图 · ' + raw.pack.boards.length + ' 张'), h('pre', {}, raw.pack.boards.join('\\n'))] : []),
-        h('h5', {}, '命令行 · ' + raw.pack.runtime + (raw.pack.resume ? ' · resume ' + (raw.pack.session || '') : ' · 新开会话')),
-        h('pre', {}, cmd),
-        raw.pack.sources ? h('p', { class: 'hintline' }, '当时的系统提示 ' + (raw.pack.sources.agent ? raw.pack.sources.agent.file + ' ' + raw.pack.sources.agent.hash.slice(7) : '(没有 activity)') + ' · 技能 ' + Object.entries(raw.pack.sources.skills).map(([k, v]) => k + ' ' + v.slice(7, 13)).join(' / ') + '(正文在 run.json 的 sources 里;cotutor show --json 吐)') : h('p', { class: 'hintline' }, '这轮没记系统提示与技能的快照(2026-09-15 之前跑的)'),
+        h('h5', {}, '运行时 · ' + raw.pack.runtime + (raw.pack.resume ? ' · resume ' + (raw.pack.session || '') : ' · 新开会话')),
+        raw.pack.sources ? h('p', { class: 'hintline' }, '当时的系统提示 ' + (raw.pack.sources.agent ? raw.pack.sources.agent.file + ' ' + raw.pack.sources.agent.hash.slice(7) : '(没有 activity)') + ' · 技能 ' + Object.entries(raw.pack.sources.skills).map(([k, v]) => k + ' ' + v.slice(7, 13)).join(' / ') + '(正文在 run.json 的 sources 里;cotutor show --json 吐)') : h('p', { class: 'hintline' }, '这轮没有系统提示与技能的快照'),
         h('div', {},
-          h('button', { class: 'btn', type: 'button', on: { click: (e) => copy(raw.pack.prompt, e.target) } }, '复制上下文包'),
-          ' ',
-          h('button', { class: 'btn', type: 'button', on: { click: (e) => copy(cmd, e.target) } }, '复制命令行')));
+          h('button', { class: 'btn', type: 'button', on: { click: (e) => copy(raw.pack.prompt, e.target) } }, '复制上下文包')));
     }
     if (s === 'timeline') {
       const box = h('div', { class: 'dsec' });
@@ -1048,7 +1031,7 @@ ${pageDomJs(4000)}
       box.append(h('h5', {}, raw.tools.length + ' 次工具调用' + (files.length ? ' · 读了 ' + files.length + ' 个文件' : '')));
       for (const t of raw.tools) box.append(h('div', { class: 'dline ' + (t.ok === false ? 'del' : 'same') },
         h('span', { class: 's' }, t.ok === false ? '✗' : t.ok === null ? '?' : '·'),
-        h('span', {}, t.name + (t.sub ? '(子代理)' : '') + '  ' + (t.arg || '') + (t.chars ? '  → ' + t.chars + ' 字' : ''))));
+        h('span', {}, t.name + '  ' + (t.arg || '') + (t.chars ? '  → ' + t.chars + ' 字' : ''))));
       box.append(h('p', { class: 'hintline' }, '✗ 报错 · ? 没等到结果(被杀或还在跑)。完整的参数与结果在 conversations/ 的 .log 里;cotutor show <老师> <job> --json 一次吐这一轮全部。'));
       return box;
     }
@@ -1065,7 +1048,7 @@ ${pageDomJs(4000)}
 
   const renderRaw = () => {
     const raw = state.raw;
-    const all = () => [raw.pack ? '# 上下文包\\n' + raw.pack.prompt : '', '# 老师原文\\n' + raw.source.text, raw.pack ? '# 命令行\\n' + raw.pack.argv.join(' ') : ''].filter(Boolean).join('\\n\\n');
+    const all = () => [raw.pack ? '# 上下文包\\n' + raw.pack.prompt : '', '# 老师原文\\n' + raw.source.text].filter(Boolean).join('\\n\\n');
     $('#drawer').replaceChildren(
       h('div', { class: 'dhead' },
         h('div', { class: 'crumb' },

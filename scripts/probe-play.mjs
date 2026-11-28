@@ -1,24 +1,19 @@
 #!/usr/bin/env node
 /**
- * 录像的实录孩子端这一段的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走 mock,不花钱):
+ * 录像的实录孩子端这一段的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身):
  * 孩子端进语文老师 → 点开输入框打一句 → 页面退到后台(pagehide)→ 拦下发出去的实录:
  * 话题对、打字的开与打的字记了、按顺序、不再记播放位置(讲稿不念了);家长端 /parent 看同一个话题什么都不发。
  * (2026-11-17 以前点的是选择题卡、看弹窗开关;课里的卡删了。)
  *
- * 用法:node scripts/probe-play.mjs [--keep](留下 mock)
+ * 用法:node scripts/probe-play.mjs
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8797;
 const cdp = 9339;
-const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
@@ -33,8 +28,8 @@ const TAP = `(() => {
 })();`;
 
 const tmp = probeDir('cotutor-probe-play-');
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--http', '--delay', '0'], { stdio: 'ignore', detached: keep });
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {} await sleep(250); }
+const service = await pageService(tmp, { tutor: 'chinese-tutor' });
+const { base } = service;
 
 let browser = null;
 try {
@@ -78,7 +73,7 @@ try {
 
   // ---- 家长端看同一个话题:不记 ----
   await send('Page.navigate', { url: `${base}/parent` });
-  // 清单是一天的时间线:每个话题一条 .pev,上面的 .kid 按钮开录像;mock 今天只有语文老师聊过
+  // 清单是一天的时间线:每个话题一条 .pev,上面的 .kid 按钮开录像;今天只有语文老师聊过
   await until(`document.querySelectorAll('.pev .kid').length > 0`);
   await evaluate(`document.querySelector('.pev .kid').click()`);
   await until(`!document.querySelector('#rl').hidden && !document.querySelector('#rl-screen').hidden`);
@@ -88,8 +83,6 @@ try {
   ok('家长端看:什么都不发', (await evaluate(`window.__play.length`)) === 0);
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
-  if (browser) browser.kill();
-  if (!keep) { mock.kill(); await sleep(300); try { rmSync(tmp, { recursive: true, force: true }); } catch {} }
-  else { mock.unref(); console.log(`mock 留着:${base}/`); }
+  await service.close(browser);
 }
 process.exit(bad ? 1 : 0);

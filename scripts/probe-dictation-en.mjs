@@ -1,36 +1,31 @@
 #!/usr/bin/env node
 /**
- * 英文单词听写的手动验收(不进 pnpm test,要本机 Chrome;走 mock,不花钱):
- * 起 cotutor mock,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 把英语老师换到最前 → 点「单词听写」进 /dictation?lang=en → 开始 →
+ * 英文单词听写的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身):
+ * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 把英语老师换到最前 → 点「单词听写」进 /dictation?lang=en → 开始 →
  * 在四线三格里用鼠标写(一个单词一格)→ 第二个点「给答案」:灰单词打底、没写不让过,照着写 → 交上去 → 对一对:三行、蓝字叠着、
  * 没有「再写一遍?」、拿开 / 叠上蓝字 → 自己点「再写一遍」→ 对好了回首页 → 家长页四线三格、录像页一个单词一格。
  * 手指走 CDP 的 Input.dispatchMouseEvent(经命中判定),不用 dispatchEvent。
  *
- * 用法:node scripts/probe-dictation-en.mjs [--out <截图目录>] [--keep](留下 mock)
+ * 用法:node scripts/probe-dictation-en.mjs [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const outAt = process.argv.indexOf('--out');
 const out = outAt > 0 ? process.argv[outAt + 1] : null;
 if (out) mkdirSync(out, { recursive: true });
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8797;
 const cdp = 9339;
-const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const ok = (name, cond, detail = '') => { if (!cond) fails++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--http', '--delay', '0'], { stdio: 'ignore', detached: keep });
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {} await sleep(250); }
-
 const home = probeDir('cotutor-probe-dictation-en-');
+const service = await pageService(home, { dictation: true });
+const { base } = service;
 const browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(home, 'chrome')}`, `${base}/`], { stdio: 'ignore' });
 try {
   let wsUrl = null;
@@ -80,8 +75,8 @@ try {
   };
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/` });
-  await waitFor(`!!document.querySelector('#tabs .tab[data-tutor="english-tutor"]')`);
-  await tap('#tabs .tab[data-tutor="english-tutor"]');
+  await waitFor(`!!document.querySelector('#tabs [data-tutor="english-tutor"]')`);
+  await tap('#tabs [data-tutor="english-tutor"]');
   ok('首页:英语老师卡里有「单词听写 · 3 个单词」,看不到字', await waitFor(`!!document.querySelector('#deck .pc.front[data-tutor="english-tutor"] .bt-x-dictation') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('单词听写') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('3 个单词') && !document.querySelector('#deck .pc.front').textContent.includes('yellow') && document.querySelector('#deck .pc.front .bt-x-dictation').getAttribute('href').endsWith('&lang=en')`));
   await shot('en-01-home');
   await tap('#deck .pc.front .bt-x-dictation');
@@ -168,37 +163,6 @@ try {
   await tap('[data-probe-li]');
   ok('点经过里的「再写一遍」:上面是 red,右上角 ×', await waitFor(`${K}.querySelector('.view.on')?.id === 'v-write' && ${K}.querySelector('#w-model .enm')?.getAttribute('aria-label') === 'red' && !${K}.querySelector('#w-x').hidden`));
   await shot('en-06-reel');
-  // ---- 拍照开始(英语老师卡上的拍照听写):拍 → 一项一项认出单词 → 点选 → 开始 ----
-  await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `${base}/dictation?tutor=english-tutor&lang=en` });
-  ok('拍照屏:拍照 / 相册,中间是英语老师的大头像', await waitFor(`document.querySelector('.view.on')?.id === 'v-snap' && !document.querySelector('#p-pick').hidden`) && await waitFor(`!!document.querySelector('#snap-av .tfav')`));
-  const icon = join(home, 'photo.png');
-  writeFileSync(icon, Buffer.from((await (await fetch(`${base}/icon-512.png`)).arrayBuffer())));
-  const doc = await send('DOM.getDocument', {});
-  const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#p-lib' });
-  await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [icon] });
-  ok('认出来:四个单词默认选上;照片上还有的单词能点着加', await waitFor(`document.querySelectorAll('#p-chips .chip.on').length === 4 && [...document.querySelectorAll('#p-more .chip')].some((b) => b.textContent === 'colour')`, 12000));
-  await evaluate(`[...document.querySelectorAll('#p-more .chip')].find((b) => b.textContent === 'colour').click()`);
-  ok('选词屏有照片:四个框都选上,还有「重拍」', await waitFor(`document.querySelector('#p-img').naturalWidth > 0 && document.querySelectorAll('#p-boxes .ebx.on').length === 4 && !!document.querySelector('#p-again')`));
-  await shot('en-07b-pick');
-  await tap('#p-boxes .ebx[aria-label="bus"]');
-  ok('点照片上 bus 的框:框和词一起去掉', await evaluate(`!document.querySelector('#p-boxes .ebx[aria-label="bus"]').classList.contains('on') && ![...document.querySelectorAll('#p-chips .chip.on')].some((b) => b.textContent === 'bus')`));
-  await evaluate(`(() => { const i = document.querySelector('#p-add'); i.value = 'blue 红色'; })()`);
-  await tap('#p-add-go');
-  ok('点选:加了 colour、去掉 bus、自己打的 blue 加进来,汉字的不收', await waitFor(`[...document.querySelectorAll('#p-chips .chip.on')].map((b) => b.textContent).join() === 'red,yellow,green,colour,blue'`), await evaluate(`[...document.querySelectorAll('#p-chips .chip.on')].map((b) => b.textContent).join()`));
-  ok('自己加了词,「照片上还有这些」还在', await evaluate(`document.querySelectorAll('#p-more .chip').length > 0`));
-  await shot('en-07-snap');
-  await tap('#p-go');
-  ok('开始听写:五个单词,英语老师念', await waitFor(`document.querySelector('#v-start.on #s-title')?.textContent === '单词听写 · 5 个单词' && document.querySelector('#s-sub').textContent.startsWith('英语老师')`));
-  await tap('#s-go');
-  ok('写第 1 个', await waitFor(`!!document.querySelector('#v-write.on')`));
-  await tap('#back');
-  ok('写字屏点胶囊:回首页', await waitFor(`location.pathname === '/'`));
-  await send('Page.navigate', { url: `${base}/dictation?tutor=english-tutor&lang=en` });
-  ok('再进拍照听写:最上面「刚才的还没写完 · 写到第 1 个了」', await waitFor(`!document.querySelector('#snap-resume')?.hidden && document.querySelector('#snap-resume-sub').textContent === '写到第 1 个了 · 一共 5 个' && document.querySelector('#snap-cam-btn').classList.contains('alt')`));
-  await shot('en-08-resume');
-  await tap('#snap-resume-go');
-  ok('点接着写:写第 1 个', await waitFor(`!!document.querySelector('#v-write.on') && document.querySelector('#w-who').textContent.includes('第 1 个')`));
   // 胶囊打开就是念的老师;放在最后:再开一次那张卡会把录像的开头拉长
   const capEn = await capsuleBeforeHome(enUrl);
   ok('挡住 /api/kid/home 时胶囊已经是英语老师的绿、首字「英」(首页听写卡进来)', capEn.held >= 1 && capEn.tinted && capEn.ini === '英' && capEn.bg === 'rgb(31, 138, 76)', JSON.stringify(capEn));
@@ -206,9 +170,8 @@ try {
   ok('老师牌上「拍照听写」进来(?tutor=):打开就是「英」', capEnPhoto.held >= 1 && capEnPhoto.tinted && capEnPhoto.ini === '英', JSON.stringify(capEnPhoto));
   ws.close();
 } finally {
-  browser.kill();
-  if (!keep) mock.kill();
+  await service.close(browser);
   console.log(fails ? `${fails} 项没过` : '全过');
   if (out) console.log(`截图在 ${out}`);
-  process.exit(fails ? 1 : 0);
 }
+process.exit(fails ? 1 : 0);

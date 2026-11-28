@@ -9,7 +9,6 @@ import { emptyIndex } from './conversation.ts';
 import { localDate } from '../../shared/time.ts';
 import { conversationFiles, threads } from '../../schema/index.ts';
 import { parseTranscript, type Transcript } from '../../brain/transcript.ts';
-import { parseLogLine } from '../../brain/index.ts';
 import {
   ConversationIndexSchema,
   DATE_RE,
@@ -70,10 +69,10 @@ export async function listDates(ws: Workspace, tutor: string): Promise<string[]>
   }
 }
 
-/** 一轮的转录:统一事件,旧轮次的 stream-json 也读(src/brain/log.ts) */
+/** 一轮的转录:脑事件(src/brain/log.ts) */
 export async function readTranscript(ws: Workspace, tutor: string, date: string, job: string): Promise<Transcript | null> {
   try {
-    return parseTranscript(await readFile(conversationFiles(ws.dirs.conversations, tutor, date).log(job), 'utf8'), parseLogLine);
+    return parseTranscript(await readFile(conversationFiles(ws.dirs.conversations, tutor, date).log(job), 'utf8'));
   } catch {
     return null;
   }
@@ -105,10 +104,10 @@ export async function capturePathOk(ws: Workspace, rel: string): Promise<boolean
 }
 
 /**
- * 这一轮真发出去的东西(<date>.<job>.run.json):上下文包与完整命令行。
+ * 这一轮真发出去的东西(<date>.<job>.run.json):上下文包与运行时。
  * 跑完就丢的话「老师为什么没看见孩子选了 C」永远查不了,所以落一份;只有家长端「看原文」读它。
  */
-/** 这轮的系统提示来源(activity 文件;旧轮次是老师文件)与技能的快照:文件后来改了就查不回当时那份,所以记正文与 hash;技能只记 hash,变没变一眼看 */
+/** 这轮的系统提示来源(activity 文件)与技能的快照:文件后来改了就查不回当时那份,所以记正文与 hash;技能只记 hash,变没变一眼看 */
 export interface RunSources {
   agent: { file: string; hash: string; body: string } | null;
   /** 技能名 → SKILL.md 的 hash(workspace .agents/skills/ 下有的全部) */
@@ -126,14 +125,10 @@ export interface RunFile {
   runtime: string;
   /** 这一轮随上下文交给脑的窗图、圈附近的图(相对 workspace 根) */
   boards?: string[];
-  /** 完整命令行,argv[0] 是可执行文件 */
-  argv: string[];
   resume: boolean;
   session: string | null;
   /** 系统提示来源与技能的快照;更早的轮次没有 */
   sources?: RunSources;
-  /** 老师正文进了系统提示(API 运行时总是;旧轮次看那时的命令模板) */
-  agentBody: boolean;
 }
 
 export async function writeRunFile(
@@ -141,10 +136,10 @@ export async function writeRunFile(
   tutor: string,
   date: string,
   job: string,
-  r: { at: string; prompt: string; boards?: string[]; plan: { runtime: string; argv: string[]; resume: boolean; session: string | null }; agentBody: boolean; sources?: RunSources },
+  r: { at: string; prompt: string; boards?: string[]; plan: { runtime: string; resume: boolean; session: string | null }; sources?: RunSources },
 ): Promise<void> {
   const file = conversationFiles(ws.dirs.conversations, tutor, date).run(job);
-  const row: RunFile = { at: r.at, prompt: r.prompt, runtime: r.plan.runtime, argv: r.plan.argv, resume: r.plan.resume, session: r.plan.session, agentBody: r.agentBody, ...(r.boards?.length ? { boards: r.boards } : {}), ...(r.sources ? { sources: r.sources } : {}) };
+  const row: RunFile = { at: r.at, prompt: r.prompt, runtime: r.plan.runtime, resume: r.plan.resume, session: r.plan.session, ...(r.boards?.length ? { boards: r.boards } : {}), ...(r.sources ? { sources: r.sources } : {}) };
   try {
     await mkdir(join(ws.dirs.conversations, tutor), { recursive: true });
     await writeFile(file, `${JSON.stringify(row, null, 2)}\n`);
@@ -157,7 +152,7 @@ export async function readRunFile(ws: Workspace, tutor: string, date: string, jo
   try {
     const text = await readFile(conversationFiles(ws.dirs.conversations, tutor, date).run(job), 'utf8');
     const v = JSON.parse(text) as RunFile;
-    return typeof v?.prompt === 'string' && Array.isArray(v.argv) ? v : null;
+    return typeof v?.prompt === 'string' && typeof v.runtime === 'string' ? v : null;
   } catch {
     return null;
   }

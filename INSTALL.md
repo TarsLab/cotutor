@@ -16,6 +16,7 @@
 - 不要 `git clone` 本仓库，用 npm 装。
 - 不要用 `sudo` 跑 npm。
 - 不要跑 `cotutor reset`：它把家长改过的老师换回出厂的。家长明确说要回出厂的才跑。
+- 家长指定清理历史时，先用 `cotutor prune <保留的第一天>` 核对数量，停下对应服务后加 `--yes` 执行。试用目录加 `--sandbox`。vault 的日记和记忆保留。
 - 不要跑 `cotutor backup restore`，除非家长明确说要恢复。
 - 不要删孩子的 cotutor 文件夹（缺省 `~/cotutor/<slug>/`）和笔记文件夹（vault，缺省在旁边的 `~/cotutor/<slug>-vault/`），里面的记录删了找不回来。
 - 不要关防火墙，不要改系统安全设置或 PowerShell 执行策略。

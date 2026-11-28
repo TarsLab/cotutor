@@ -1,6 +1,6 @@
 /**
  * 孩子端的主题文件:/kid/theme.css 与 /kid/theme.json,按 cotutor.json 的 kid.theme 从 workspace 的 themes/<name>/ 现读(mtime 缓存,热的)。
- * 主题读不到或坏了 → 退回包里的出厂 default(孩子端永远有样子;坏在哪 doctor 说);mock 直接给出厂的。
+ * 主题读不到或坏了 → 退回包里的出厂 default(孩子端永远有样子;坏在哪 doctor 说)。
  * 舞台包(iframe)也 link 同一份 css,变量两边一致。
  */
 import { stat } from 'node:fs/promises';

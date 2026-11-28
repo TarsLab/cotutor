@@ -161,6 +161,14 @@ export const COMMANDS: readonly CommandSpec[] = [
     examples: ['cotutor update'],
   },
   {
+    name: 'prune', group: 'daily', summary: '清理指定日期之前的运行记录',
+    usage: ['cotutor prune <保留的第一天> [--yes] [--sandbox]'], maxArgs: 1, workspace: true, sandbox: true, json: true,
+    flags: [{ name: 'yes', desc: '实际清理，缺省只统计' }],
+    notes: ['按本地日期清理会话、通话录音、评测、孩子端流水和语音诊断。指定日期当天保留。'],
+    effects: ['--yes 会删除历史，先停下这个 workspace 的服务和写入命令。vault 日记、记忆、听写、照片和独立备份均保留。'],
+    examples: ['cotutor prune 2026-11-25 --sandbox', 'cotutor prune 2026-11-25 --yes'],
+  },
+  {
     name: 'backup', group: 'daily', summary: '备份、看有哪些、恢复',
     usage: ['cotutor backup', 'cotutor backup list [--json]', 'cotutor backup restore <名字> [--yes]'],
     subs: ['list', 'restore'], maxArgs: 2, workspace: true, sandbox: true, json: true,
@@ -346,20 +354,6 @@ export const COMMANDS: readonly CommandSpec[] = [
     ],
     notes: ['一直开着用 cotutor service'],
     examples: ['cotutor serve --sandbox'],
-  },
-  {
-    name: 'mock', group: 'debug', summary: '不花钱看前端:假老师、假嘴',
-    usage: ['cotutor mock [--port <n>] [--scenario normal|nokey] [--delay <ms>] [--http] [--open]'], maxArgs: 0,
-    flags: [
-      { name: 'port', value: '<n>', desc: '端口' },
-      { name: 'scenario', value: 'normal|nokey', desc: 'nokey = 没配百炼,孩子端只出「老师们还没到」' },
-      { name: 'delay', value: '<ms>', desc: '假老师的延迟(毫秒)' },
-      { name: 'http', desc: '不走 HTTPS' },
-      { name: 'open', desc: '顺手打开扫码页' },
-      OPEN_QR,
-    ],
-    notes: ['不需要 workspace'],
-    examples: ['cotutor mock --scenario nokey'],
   },
   {
     name: 'send', group: 'debug', summary: '终端里给老师发一条',

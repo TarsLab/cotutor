@@ -1,7 +1,7 @@
 /**
  * 探针造数据:像孩子端一样经实时那条连接发一条(/api/live/<老师>/ws 的 {t:'send', body};孩子端 2026-10-22 起只走这条路,HTTP 的发 2026-11-04 删了)。
  * 连上等嘴 ready → 发 → 等 {t:'turn'}(收下了)或 {t:'err'}(拒了)→ 挂掉(只收连接,脑那一轮照样写完)。
- * 回 {status, json}:收下 202 + {job, thread};拒了是拒的码 + {error}。真服务要有嘴(假百炼 COTUTOR_LIVE_ENDPOINT),mock 自带假嘴。
+ * 回 {status, json}:收下 202 + {job, thread};拒了是拒的码 + {error}。真服务要有嘴(假百炼 COTUTOR_LIVE_ENDPOINT)。
  * 用法:const r = await liveSend(base, 'chinese-tutor', { text: '你好' });(真服务上今天还没有话题时先 startChat)
  */
 export async function liveSend(base, tutor, body, { timeoutMs = 15000 } = {}) {

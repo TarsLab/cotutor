@@ -78,8 +78,8 @@ try {
   check('API 一轮:模型历史记一行(会话、模型、成了)', hist1.length === 1 && JSON.parse(hist1[0]).ok === true && JSON.parse(hist1[0]).model === 'qwen-test' && JSON.parse(hist1[0]).session === t1.index.sessions[t1.started.thread]?.id);
   const view = await dayView(ctx, 'math-tutor', date);
   check('API 一轮:家长端的转录照旧读得出', (view.runs[t1.started.job] ?? []).length > 0, JSON.stringify(view.runs[t1.started.job]));
-  const run1 = JSON.parse(readFileSync(join(conv('math-tutor'), `${date}.${t1.started.job}.run.json`), 'utf8')) as { argv: string[]; runtime: string; resume: boolean };
-  check('API 一轮:run 文件记运行时,没有命令行', run1.runtime === 'api' && run1.argv.length === 0 && run1.resume === false);
+  const run1 = JSON.parse(readFileSync(join(conv('math-tutor'), `${date}.${t1.started.job}.run.json`), 'utf8')) as { runtime: string; resume: boolean };
+  check('API 一轮:run 文件记运行时,没有命令行', run1.runtime === 'api' && !('argv' in run1) && run1.resume === false);
 
   // ---- 同一话题接着聊:前文带上 ----
   n = fake.requests.length;

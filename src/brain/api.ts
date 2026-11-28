@@ -11,7 +11,7 @@
  * - 工具:这轮带工具(read / on)就给只读的三样(./api-tools.ts),不带就一样没有;一轮最多来回 maxSteps 次
  * - 思考:三档(low 不想、medium 想一点、high 不限;带工具的轮次至少想一点)。qwen3.8 系列、qwen4 系列发 reasoning_effort(effortOf,两代的档不一样),
  *   别的模型按 thinking_budget 卡;2026-10-31 Ray 上对照过:qwen3.8-max 卡 1024 时有照片的话题每轮想满,首句 18 秒,qwen 运行时 6 秒
- * - .log 落统一事件(一行一条 CliEvent,parseEventLine 认),孩子端的流式讲稿、家长端看原文、转录、工具清单都走原来那套读法;
+ * - .log 落统一事件(一行一条 BrainEvent),孩子端的流式讲稿、家长端看原文、转录、工具清单都走原来那套读法;
  *   用量按每次请求累计,有一次没回 usage 就不记(不当成零);另记命中缓存的输入与最后一次请求的输入(这一轮结束时上下文多大)
  * - 没有断流接着跑:流 stall.ms 没动静就停,这轮记没成(重发会把念过的再念一遍,先不做)
  * 请求体与 key 都不落盘:报错只记状态码(SDK 的异常里带着整个请求,孩子的照片也在里面)。
@@ -22,9 +22,8 @@ import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
-import type { AssistantPart, CliEvent, CliFinal, ToolResult } from './types.ts';
+import type { AssistantPart, BrainEvent, BrainFinal, ToolResult } from './types.ts';
 import { getRuntime, type RunPlan } from './runtime.ts';
-import { parseEventLine } from './log.ts';
 import { createPartialReader } from './stream.ts';
 import { parseTranscript, toolCalls, toolSummary } from './transcript.ts';
 import { isApiRuntime, type ApiRuntime, type CotutorConfig, type Policy } from '../schema/index.ts';
@@ -32,8 +31,6 @@ import { readOnlyTools } from './api-tools.ts';
 import { planFallbackFetch } from '../shared/qianwen.ts';
 import type { BrainHooks, BrainRequest, BrainResult, BrainRun } from './index.ts';
 
-/** 计划里记的 cli 名:API 的轮次按它分流 */
-export const API_CLI = 'api';
 /**
  * 出厂的 API 运行时:api 是三位老师用的(qwen4-max;2026-11-17 和 qwen3.8-max 各跑一遍出厂例子后换的,记录在 grades/grade-2/VALIDATION.md),
  * api-flash 便宜些(qwen3.8-flash;qwen4 还没有 flash)
@@ -235,11 +232,11 @@ export class ApiBrain {
   plan(req: BrainRequest): RunPlan {
     const { name } = getRuntime(this.workspace().config, req.runtime);
     const session = req.session && req.session.runtime === name ? req.session.id : null;
-    return { runtime: name, cli: API_CLI, tools: req.tools, argv: [], resume: session !== null, session, env: {} };
+    return { runtime: name, cli: 'api', tools: req.tools, resume: session !== null, session };
   }
 
   start(req: BrainRequest, plan: RunPlan, ctx: { tutor: string; files: { log: string; err: string; history: string }; stall: Policy['stall'] }, hooks: BrainHooks): BrainRun {
-    const reader = createPartialReader(parseEventLine);
+    const reader = createPartialReader();
     const go = async (): Promise<BrainResult> => {
       const { config, root } = this.workspace();
       const { runtime } = getRuntime(config, plan.runtime);
@@ -249,18 +246,18 @@ export class ApiBrain {
       const out = createWriteStream(files.log);
       await writeFile(files.err, '');
       const warnings: string[] = [];
-      const event = (e: CliEvent): void => {
+      const event = (e: BrainEvent): void => {
         out.write(`${JSON.stringify(e)}\n`);
-        if (reader.apply([e])) hooks.onText();
+        if (reader.apply(e)) hooks.onText();
       };
-      hooks.onStart({ cli: API_CLI, runtime: plan.runtime, resume: plan.resume });
+      hooks.onStart({ cli: 'api', runtime: plan.runtime, resume: plan.resume });
       const session = plan.session ?? `api-${randomUUID()}`;
       event({ kind: 'session', id: session });
       const images = req.images ?? [];
       const stored = images.map((p) => { const rel = relative(root, p); return rel.startsWith('..') || isAbsolute(rel) ? p : rel.split(sep).join('/'); });
       const boards = (req.boards ?? []).map((p) => { const rel = relative(root, p); return rel.startsWith('..') || isAbsolute(rel) ? p : rel.split(sep).join('/'); });
       const record: TurnRecord = { v: 1, session, at: new Date().toISOString(), model: runtime.model, codec: CODEC, user: { text: req.prompt, images: stored, ...(boards.length ? { boards } : {}) }, messages: [], ok: false };
-      let final: CliFinal;
+      let final: BrainFinal;
       const line = this.line(runtime.model);
       if (!line && !this.endpoint) {
         final = { ok: false, text: null, reason: 'auth:没有百炼按量 key' };
@@ -297,7 +294,7 @@ export class ApiBrain {
         let outTokens = 0;
         let cachedTokens = 0;
         let contextTokens = 0;
-        // 这一步的正文、工具调用与结果:步收尾时按 CLI 的先后发(整条回复,再是工具结果)
+        // 这一步的正文、工具调用与结果:步收尾时先发整条回复，再发工具结果
         let stepText = '';
         let lastText = '';
         let thought = false;
@@ -324,17 +321,17 @@ export class ApiBrain {
               thought = false;
               calls = [];
               results = [];
-              event({ kind: 'start', sub: false });
+              event({ kind: 'start' });
             } else if (part.type === 'reasoning-delta') {
-              if (!thought) event({ kind: 'thinking', sub: false });
+              if (!thought) event({ kind: 'thinking' });
               thought = true;
             } else if (part.type === 'text-delta') {
               stepText += part.text;
-              event({ kind: 'delta', text: part.text, sub: false });
+              event({ kind: 'delta', text: part.text });
             } else if (part.type === 'tool-call') {
               const input = (part.input && typeof part.input === 'object' ? part.input : {}) as Record<string, unknown>;
               calls.push({ id: part.toolCallId, name: part.toolName, input });
-              hooks.onTool({ name: toolSummary(part.toolName, input), sub: false });
+              hooks.onTool({ name: toolSummary(part.toolName, input) });
             } else if (part.type === 'tool-result') {
               results.push({ id: part.toolCallId, ok: true, text: outputText(part.output) });
             } else if (part.type === 'tool-error') {
@@ -349,8 +346,8 @@ export class ApiBrain {
                 outTokens += part.usage.outputTokens;
               }
               const parts: AssistantPart[] = [...(stepText ? [{ type: 'text' as const, text: stepText }] : []), ...calls.map((c) => ({ type: 'tool' as const, tool: c }))];
-              event({ kind: 'assistant', parts, sub: false });
-              if (results.length) event({ kind: 'results', results, sub: false });
+              event({ kind: 'assistant', parts });
+              if (results.length) event({ kind: 'results', results });
               lastText = stepText;
             } else if (part.type === 'finish') finishReason = part.finishReason;
             else if (part.type === 'error') streamError = part.error;
@@ -389,8 +386,8 @@ export class ApiBrain {
       // 没配凭证的那轮连请求都没发:不进历史
       if (line || this.endpoint) await appendFile(files.history, `${JSON.stringify(record)}\n`).catch(() => {});
       const logText = await readFile(files.log, 'utf8').catch(() => '');
-      const transcript = parseTranscript(logText, parseEventLine);
-      const tools = toolCalls(logText, parseEventLine).slice(0, 200);
+      const transcript = parseTranscript(logText);
+      const tools = toolCalls(logText).slice(0, 200);
       return { transcript: { ...transcript, final: transcript.final ?? final }, tools, warnings };
     };
     return { text: () => reader.text(), done: go() };

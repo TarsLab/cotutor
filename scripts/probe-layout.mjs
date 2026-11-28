@@ -1,36 +1,30 @@
 #!/usr/bin/env node
 /**
- * 孩子端排版与流式的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走 mock,不花钱):
- * 起 cotutor mock(老师都走实时),iPad 横屏、竖屏、手机各看一遍首页与数学老师页:页面不横滚;
+ * 孩子端排版与流式的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身):
+ * 起临时 workspace 的真实服务(老师都走实时),iPad 横屏、竖屏、手机各看一遍首页与数学老师页:页面不横滚;
  * 再从输入条发一句,老师的讲稿一句句出来:板上多一节、字幕跟着走、节只出一次。页面不许抛异常。每种尺寸截一张。
  * 课里的卡 2026-11-17 删了,以前这里看卡的半宽、并排、流式不挪,一起删了;一节课的页在 scripts/probe-book-page.mjs、probe-photo-page.mjs。
  *
- * 用法:node scripts/probe-layout.mjs [--out <截图目录>] [--keep](留下 mock)
+ * 用法:node scripts/probe-layout.mjs [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const outAt = process.argv.indexOf('--out');
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8797;
 const cdp = 9339;
-const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-layout-');
+const service = await pageService(tmp, { tutor: 'math-tutor' });
+const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
-
-// 讲稿出慢一点(整节 3 秒),好看清一句句来
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--http', '--delay', '3000'], { stdio: 'ignore', detached: keep });
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {} await sleep(250); }
 
 const OVER = `(() => ({ pageOver: document.scrollingElement.scrollWidth > innerWidth, boardOver: (() => { const b = document.querySelector('#board'); return Boolean(b && b.scrollWidth > b.clientWidth); })() }))()`;
 
@@ -56,7 +50,7 @@ try {
   const look = async (label, w, h, dsf, mobile, file) => {
     await device(w, h, dsf, mobile);
     await send('Page.navigate', { url: `${base}/` });
-    await until(`document.querySelectorAll('#deck .c-tutor').length > 0`, 60);
+    await until(`document.querySelectorAll('#deck .pc.front').length > 0`, 60);
     await sleep(600);
     const home = await evaluate(OVER);
     ok(`${label}:首页不横滚`, !home.pageOver, JSON.stringify(home));
@@ -88,9 +82,7 @@ try {
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
-  if (browser) browser.kill();
-  if (!keep) { mock.kill(); await sleep(300); try { rmSync(join(tmp, 'chrome'), { recursive: true, force: true }); } catch {} }
-  else { mock.unref(); console.log(`mock 留着:${base}/?tutor=math-tutor`); }
+  await service.close(browser);
   console.log(`截图在 ${shots}`);
 }
 process.exit(bad ? 1 : 0);

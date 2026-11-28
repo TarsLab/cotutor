@@ -1,27 +1,21 @@
 /**
  * 一轮的转录(.log,一行一个 JSON)→ 家长视图条目 + 最终文本。
- * 读成统一事件再拼(./log.ts:API 轮次的统一事件,旧轮次的 stream-json):子代理的条目标 sub(旧轮次的 CLI 才有),
  * 收尾的最终正文单独取出作 final,孩子视图只看它。
  */
-import { parseLogLine } from './log.ts';
-import type { CliEvent, CliFinal, RequestUsage } from './types.ts';
+import { logEvents } from './log.ts';
+import type { BrainFinal } from './types.ts';
 import { tokenText } from '../shared/tokens.ts';
-
-/** 一行输出 → 统一事件(./log.ts) */
-export type LineParser = (line: string) => CliEvent[];
 
 export interface TranscriptItem {
   /** text 说话 / tool 用工具 / tool-error 工具报错 / done 收尾 */
   kind: 'text' | 'tool' | 'tool-error' | 'done';
   text: string;
-  /** 来自子代理(parent_tool_use_id 非空) */
-  sub?: boolean;
 }
 
 export type TranscriptRow = TranscriptItem | { kind: 'fold'; tools: TranscriptItem[] };
 
-/** 收尾:result 的最终正文、成没成、费用或 token(见 ./types.ts 的 CliFinal) */
-export type TranscriptFinal = CliFinal;
+/** 收尾:result 的最终正文、成没成、费用或 token(见 ./types.ts 的 BrainFinal) */
+export type TranscriptFinal = BrainFinal;
 
 export interface Transcript {
   sessionId: string | null;
@@ -63,7 +57,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}
 const clipPath = (s: string, n: number): string => (s.length > n ? `…${s.slice(-n)}` : s);
 
 export function toolSummary(name: string, input: Record<string, unknown> | undefined): string {
-  for (const k of ['description', 'command', 'file_path', 'skill', 'pattern', 'prompt', 'url']) {
+  for (const k of ['file_path', 'pattern']) {
     const v = input?.[k];
     if (typeof v === 'string' && v.trim()) return `${name} · ${k === 'file_path' ? clipPath(v.trim(), 120) : clip(v.trim(), 120)}`;
   }
@@ -71,22 +65,21 @@ export function toolSummary(name: string, input: Record<string, unknown> | undef
 }
 
 /**
- * 一轮里模型用了哪些工具、读了什么(2026-09-15,记录层):从 .log 的 stream-json 把 tool_use 与 tool_result 按 id 配对,
+ * 一轮里模型用了哪些工具、读了什么(2026-09-15,记录层):从 .log 把工具调用与结果按 id 配对,
  * 一条 = 工具名、最要紧的那个参数(路径 / 命令 / 模式)、成没成、结果多少字。events.jsonl 的工具事件只有一个 120 字的显示串;
  * 这份物化进索引消息的 tools,回答「老师为什么没看见档案那一行」「这轮读了几个文件」。
  */
 export interface ToolCall {
   name: string;
-  /** 最要紧的参数:Read / Edit / Write 的 file_path、Bash 的 command、Grep 的 pattern in path、Skill 的 skill;没有就空串 */
+  /** 最要紧的参数:文件路径、搜索词与目录;没有就空串 */
   arg: string;
-  /** true 成功 / false 报错 / null 没等到结果(被杀、还在跑、或 CLI 没回) */
+  /** true 成功 / false 报错 / null 没等到结果(被杀、还在跑) */
   ok: boolean | null;
   /** 结果文本的字数 */
   chars: number;
-  sub?: boolean;
 }
 
-const ARG_KEYS = ['file_path', 'command', 'pattern', 'path', 'skill', 'url', 'query', 'description', 'prompt'] as const;
+const ARG_KEYS = ['file_path', 'pattern', 'path'] as const;
 
 export function toolArg(input: Record<string, unknown> | undefined): string {
   if (!input) return '';
@@ -98,61 +91,50 @@ export function toolArg(input: Record<string, unknown> | undefined): string {
   return '';
 }
 
-export function toolCalls(text: string, parse: LineParser = parseLogLine): ToolCall[] {
+export function toolCalls(text: string): ToolCall[] {
   const calls: ToolCall[] = [];
   const byId = new Map<string, ToolCall>();
-  for (const line of text.split('\n')) {
-    for (const e of parse(line)) {
-      if (e.kind === 'assistant') {
-        for (const p of e.parts) {
-          if (p.type !== 'tool') continue;
-          const c: ToolCall = { name: p.tool.name, arg: toolArg(p.tool.input), ok: null, chars: 0, ...(e.sub ? { sub: true } : {}) };
-          calls.push(c);
-          if (p.tool.id) byId.set(p.tool.id, c);
-        }
-      } else if (e.kind === 'results') {
-        for (const r of e.results) {
-          const c = byId.get(r.id);
-          if (!c) continue;
-          c.ok = r.ok;
-          c.chars = r.text.length;
-        }
+  for (const e of logEvents(text)) {
+    if (e.kind === 'assistant') {
+      for (const p of e.parts) {
+        if (p.type !== 'tool') continue;
+        const c: ToolCall = { name: p.tool.name, arg: toolArg(p.tool.input), ok: null, chars: 0 };
+        calls.push(c);
+        if (p.tool.id) byId.set(p.tool.id, c);
+      }
+    } else if (e.kind === 'results') {
+      for (const r of e.results) {
+        const c = byId.get(r.id);
+        if (!c) continue;
+        c.ok = r.ok;
+        c.chars = r.text.length;
       }
     }
   }
   return calls;
 }
 
-export function parseTranscript(text: string, parse: LineParser = parseLogLine): Transcript {
+export function parseTranscript(text: string): Transcript {
   let sessionId: string | null = null;
   const items: TranscriptItem[] = [];
   let final: TranscriptFinal | null = null;
-  // 每次请求自己的 token,按消息 id 去重(同一条回复分几行出时 usage 是重复的,留最后一份);子代理的也算钱
-  const used = new Map<string, RequestUsage>();
-  for (const line of text.split('\n')) {
-    for (const e of parse(line)) {
-      if (e.kind === 'session') {
-        if (!sessionId) sessionId = e.id;
-      } else if (e.kind === 'assistant') {
-        if (e.usage) used.set(e.usage.id, e.usage);
-        const sub = e.sub ? true : undefined;
-        for (const p of e.parts) {
-          if (p.type === 'text' && p.text.trim()) items.push({ kind: 'text', text: p.text.trim(), sub });
-          else if (p.type === 'tool') items.push({ kind: 'tool', text: toolSummary(p.tool.name, p.tool.input), sub });
-        }
-      } else if (e.kind === 'results') {
-        const sub = e.sub ? true : undefined;
-        for (const r of e.results) if (!r.ok) items.push({ kind: 'tool-error', text: clip(r.text.trim(), 300), sub });
-      } else if (e.kind === 'result') {
-        // 收尾报的可能是整个会话的累计(qwen 续会话):有每次请求的就按它们加总
-        const reqs = [...used.values()];
-        const f = reqs.length ? { ...e.final, inTokens: reqs.reduce((n, u) => n + u.in, 0), outTokens: reqs.reduce((n, u) => n + u.out, 0), cachedTokens: reqs.reduce((n, u) => n + u.cached, 0) } : e.final;
-        if (f.text && !items.some((i) => i.kind === 'text' && !i.sub)) items.push({ kind: 'text', text: f.text });
-        const cost = f.inTokens !== undefined ? ` · ${tokenText({ in: f.inTokens, out: f.outTokens ?? 0 })}` : '';
-        const turns = f.numTurns !== undefined ? ` · ${f.numTurns} 轮` : '';
-        items.push({ kind: 'done', text: f.ok ? `本轮结束${turns}${cost}` : `本轮出错(${f.reason})${turns}${cost}` });
-        final = f;
+  for (const e of logEvents(text)) {
+    if (e.kind === 'session') {
+      if (!sessionId) sessionId = e.id;
+    } else if (e.kind === 'assistant') {
+      for (const p of e.parts) {
+        if (p.type === 'text' && p.text.trim()) items.push({ kind: 'text', text: p.text.trim() });
+        else if (p.type === 'tool') items.push({ kind: 'tool', text: toolSummary(p.tool.name, p.tool.input) });
       }
+    } else if (e.kind === 'results') {
+      for (const r of e.results) if (!r.ok) items.push({ kind: 'tool-error', text: clip(r.text.trim(), 300) });
+    } else if (e.kind === 'result') {
+      const f = e.final;
+      if (f.text && !items.some((i) => i.kind === 'text')) items.push({ kind: 'text', text: f.text });
+      const cost = f.inTokens !== undefined ? ` · ${tokenText({ in: f.inTokens, out: f.outTokens ?? 0 })}` : '';
+      const turns = f.numTurns !== undefined ? ` · ${f.numTurns} 轮` : '';
+      items.push({ kind: 'done', text: f.ok ? `本轮结束${turns}${cost}` : `本轮出错(${f.reason})${turns}${cost}` });
+      final = f;
     }
   }
   return { sessionId, items, final };

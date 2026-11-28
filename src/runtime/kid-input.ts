@@ -97,7 +97,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     const th = pick ?? ths[ths.length - 1];
     const door = spokeIn(today.messages, th) ? null : today.messages.find((m, i) => ths[i] === th && m.enter);
     const dv = door?.via;
-    if (dv && dv.button !== 'new' && dv.button !== 'recent') {
+    if (dv) {
       const b = await resolveVia(ws, tutor, { home: dv.home, button: dv.button });
       home = { button: dv.label, ...(b && b.kind !== 'lecture' && b.brief ? { brief: b.brief } : {}) };
     }

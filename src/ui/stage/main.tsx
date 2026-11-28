@@ -28,7 +28,7 @@ function App(): JSX.Element {
   const pendingFollow = useRef<Extract<ToStage, { type: 'follow' }> | null>(null);
 
   useEffect(() => {
-    // 调试 / 截图:?bundle=<课包 URL> 不用页面也能开小课堂(mock:/stage/?bundle=/api/bundles/<id>/)
+    // 调试 / 截图:?bundle=<课包 URL> 不用页面也能开小课堂(/stage/?bundle=/api/bundles/<id>/)
     const q = new URLSearchParams(location.search);
     const bundle = q.get('bundle');
     if (bundle) setDebug({ url: bundle.endsWith('/') ? bundle : `${bundle}/`, title: q.get('title') ?? '' });

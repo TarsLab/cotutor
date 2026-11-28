@@ -21,7 +21,6 @@ const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
 const { CHAT, CHAT_RUN, chatStart, writeChat } = await import('./_chat.ts');
 const { parseTranscript } = await import('../src/brain/transcript.ts');
-const { parseEventLine } = await import('../src/brain/log.ts');
 /** 发出这段上下文包的那次请求带了哪些工具;没找到那次请求 → null */
 const toolsOf = (prompt: string): string[] | null => {
   const tail = JSON.stringify(prompt.slice(-200)).slice(1, -1);
@@ -122,8 +121,8 @@ try {
   check('.log 落统一事件,第一条是会话', first.kind === 'session' && first.id === d1.index.session?.id, JSON.stringify(first));
   check('err.log 落了', existsSync(join(root, 'conversations', 'math-tutor', `2026-09-08.${job1}.err.log`)));
   const rows = d1.runs[job1];
-  check('家长视图:主线说话 + 收尾', rows.some((r) => r.kind === 'text' && !r.sub) && rows.some((r) => r.kind === 'done'), JSON.stringify(rows));
-  const t1 = parseTranscript(log, parseEventLine);
+  check('家长视图:主线说话 + 收尾', rows.some((r) => r.kind === 'text') && rows.some((r) => r.kind === 'done'), JSON.stringify(rows));
+  const t1 = parseTranscript(log);
   check('上下文包:计划行只带本老师的、观察只带本学科', !t1.final?.text?.includes('背古诗'));
 
   // 上下文包内容:假 CLI 只回显最后一行,所以检查索引里 text 与 prompt 分离——直接从 spawn 的 argv 无法取,改看 fake 的 init 事件之外的方式:读日志里 prompt 不存在。
@@ -154,7 +153,7 @@ try {
   // ---- 看原文:一轮拆成六站,一个接口给全(2026-09-11) ----
   type Raw = {
     stations: { id: string; state: string; note: string }[];
-    pack: { prompt: string; argv: string[]; resume: boolean; session: string | null } | null;
+    pack: { prompt: string; resume: boolean; session: string | null } | null;
     source: { text: string; rows: { role: string; label?: string }[]; warnings: { text: string; line?: number }[] };
     fresh: { same: boolean; diff: { s: string }[] };
     kid: { lines: { text: string; cut: string }[]; cards: unknown[] };
@@ -164,7 +163,7 @@ try {
   const rawR = await route('GET', `/api/conversations/math-tutor/2026-09-08/raw/${job1}`, ctx);
   const rawView1 = rawR.json as Raw;
   check('看原文:七站都在(2026-09-15 加「读了什么」;2026-10-22 讲稿不配音,「配音」那站去掉)', rawR.status === 200 && rawView1.stations.map((x) => x.id).join() === 'pack,timeline,source,parse,kid,tools,trace', JSON.stringify(rawView1.stations?.map((x) => x.id)));
-  check('看原文:上下文包落了盘,消息正文在', rawView1.pack?.prompt.includes('妈妈我不懂这一步') === true && rawView1.pack.resume === false, JSON.stringify(rawView1.pack?.argv));
+  check('看原文:上下文包落了盘,消息正文在', rawView1.pack?.prompt.includes('妈妈我不懂这一步') === true && rawView1.pack.resume === false, JSON.stringify(rawView1.pack?.resume));
   check('看原文:原文逐行标了角色', rawView1.source.text.includes('第一次说') && rawView1.source.rows.some((r) => r.role === 'say' && r.label?.startsWith('讲稿') === true), JSON.stringify(rawView1.source.rows));
   check('看原文:当前解析器重解 = 索引里存的(同一版解析器,不该有差异)', rawView1.fresh.same === true && rawView1.fresh.diff.every((d) => d.s === '·'), JSON.stringify(rawView1.fresh.diff));
   check('看原文:下发给孩子那一站讲稿不带配音', !('audio' in rawView1.kid.lines[0]) && rawView1.kid.lines[0].cut === '', JSON.stringify(rawView1.kid.lines));
@@ -606,7 +605,7 @@ try {
   {
     // 孩子的话缺省不带工具;带照片的那条要 Read 看图,照旧带白名单,vault 的路径也在
     check('孩子带照片的那条:带只读工具、上下文包有 vault:', toolsOf(phRun.prompt)?.join() === 'read_file,glob,grep_search' && phRun.prompt.includes('\n  vault:'), String(toolsOf(phRun.prompt)));
-    const r1Run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `2026-09-08.${(r1.json as { job: string }).job}.run.json`), 'utf8')) as { prompt: string; argv: string[] };
+    const r1Run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `2026-09-08.${(r1.json as { job: string }).job}.run.json`), 'utf8')) as { prompt: string };
     check('孩子没带照片的那条:不带工具,上下文包没有 refs: / vault:', toolsOf(r1Run.prompt)?.length === 0 && !r1Run.prompt.includes('\n  refs:') && !r1Run.prompt.includes('\n  vault:'), r1Run.prompt.slice(0, 500));
   }
   const phSrc = (JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `${phDate}.${phJ.job}.run.json`), 'utf8')) as { sources?: { agent: { file: string; hash: string; body: string } | null; skills: Record<string, string> } }).sources;

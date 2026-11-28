@@ -25,7 +25,7 @@ import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { buildReel, playRecordOk, reelHolds, reelMissRuns, type PlayRecord, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
-import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, viaSendsLabel, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
+import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { BoardCard, Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
@@ -495,7 +495,7 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
       }
       if (m.lecture && !th.lecture) th.lecture = { bundle: m.lecture.bundle, title: m.lecture.title, ...(m.lecture.video ? { video: true as const } : {}), watchedMs: m.lecture.watchedMs, finished: m.lecture.finished, marks: (m.lecture.marks ?? []).length };
       // 孩子自己说的第一句:首页按钮发出去的那句(正文就是按钮上的字)不算
-      if (th.said === null && !m.opening && m.from === 'kid' && m.text.trim() && !(m.via && viaSendsLabel(m.via) && m.via.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
+      if (th.said === null && !m.opening && m.from === 'kid' && m.text.trim() && !(m.via?.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
       const t0 = Date.parse(m.timing?.startedAt ?? '');
       const dt = m.timing?.doneMs;
       if (Number.isFinite(t0) && dt !== undefined) th.endAt = new Date(t0 + dt).toISOString();
@@ -1055,7 +1055,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 200, file, contentType: 'audio/wav', ...(MOUTH_FILE_RE.test(name) ? { cacheControl: 'no-cache' } : {}) };
     }
 
-    // 看原文:一轮拆成六站,一个接口给全;/fixture 是原文原样一份,开发者放进 tests/fixtures/board/
+    // 看原文:一轮拆成六站,一个接口给全;/fixture 是原文原样一份
     const rawRe = /^\/api\/conversations\/([a-z0-9][a-z0-9-]*)\/(\d{4}-\d{2}-\d{2}|today)\/raw\/(\d{4}-\d+)(\/fixture)?$/.exec(p);
     if (rawRe) {
       const [, tutor, d, job, fixture] = rawRe;

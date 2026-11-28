@@ -364,11 +364,11 @@ try {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const f = join(d, e.name);
       if (e.isDirectory()) { if (e.name !== 'dictation') walk(f); continue; }
-      if (f.endsWith('.ts') && /from '[./]*([a-z]+\/)*dictation\//.test(readFileSync(f, 'utf8')) && !f.endsWith(join('app', 'http', 'app.ts')) && !f.endsWith(join('app', 'mock', 'mock.ts'))) offenders.push(f);
+      if (f.endsWith('.ts') && /from '[./]*([a-z]+\/)*dictation\//.test(readFileSync(f, 'utf8')) && !f.endsWith(join('app', 'http', 'app.ts'))) offenders.push(f);
     }
   };
   walk(srcDir);
-  check('边界:听写的几个目录(app/、ui/、scenes/ 下的 dictation/)之外不引用它们(只有 app.ts、mock.ts 接一行)', offenders.length === 0, offenders.join());
+  check('边界:听写的几个目录(app/、ui/、scenes/ 下的 dictation/)之外不引用它们(只有 app.ts 接一行)', offenders.length === 0, offenders.join());
   // ---- 英文单词听写:一个单词一格,不逐字母比,孩子自己对 ----
   {
     const enHome = await publish('```dictation english-tutor\nred\n🟡 yellow yellow, a yellow bus\n```\n\n## 为什么这么排\n\n英语\n');

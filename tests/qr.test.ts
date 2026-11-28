@@ -2,7 +2,9 @@
 import { certCovers, listenInfo, localName } from '../src/app/cli/serve.ts';
 import { encodeQR } from '../src/ui/shared/qr.ts';
 import { qrNotes, qrSvg } from '../src/ui/shared/qr-svg.ts';
-import { createMock } from '../src/app/mock/mock.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { qrPage } from '../src/ui/parent/qr-page.ts';
 import { check, done } from './_check.ts';
 
@@ -57,14 +59,22 @@ check('没有脚本,打印只留卡面', !page.includes('<script') && page.inclu
 check('在 /parent 下:页脚带品牌标记(LICENSE 附加条件第 2 条)', page.includes('data-cotutor-brand') && parent.includes('data-cotutor-brand'));
 
 // 路由:编什么由服务端定,不看请求的 Host(家长是从 localhost 打开这一页的)
-const mock = createMock({ title: '小明的老师们' });
-check('没起端口 → 404', (await mock.route('GET', '/parent/qr')).status === 404);
-mock.listen = () => info;
-const r = await mock.route('GET', '/parent/qr');
+const home = mkdtempSync(join(tmpdir(), 'cotutor-page-'));
+process.env.HOME = home;
+const { initWorkspace } = await import('../src/app/cli/init.ts');
+const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { createContext, route } = await import('../src/app/http/app.ts');
+const { root } = await initWorkspace({ slug: 'ming', name: '小明', dir: join(home, 'ws') });
+const ctx = createContext(loadWorkspace(root));
+const get = (path: string) => route('GET', path, ctx);
+check('没起端口 → 404', (await get('/parent/qr')).status === 404);
+ctx.listen = () => info;
+const r = await get('/parent/qr');
 check('/parent/qr 200', r.status === 200 && (r.html ?? '').includes('>https://ae86s-Mac.local:5180/</p>') && !(r.html ?? '').includes('localhost'));
-check('/parent/qr?via=ip', ((await mock.route('GET', '/parent/qr?via=ip')).html ?? '').includes('>https://192.168.1.9:5180/</p>'));
+check('/parent/qr?via=ip', ((await get('/parent/qr?via=ip')).html ?? '').includes('>https://192.168.1.9:5180/</p>'));
 const li = listenInfo(true, 5180);
 check('listenInfo:主机名那条带 .local 与真端口', li.name === `https://${localName()}:5180/` && (li.ip === null || /^https:\/\/\d+\.\d+\.\d+\.\d+:5180\/$/.test(li.ip)), JSON.stringify(li));
-check('孩子端不露扫码页的入口', !((await mock.route('GET', '/')).html ?? '').includes('/qr'));
+check('孩子端不露扫码页的入口', !((await get('/')).html ?? '').includes('/qr'));
 
+rmSync(home, { recursive: true, force: true });
 done();

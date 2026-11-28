@@ -1,5 +1,5 @@
 /**
- * 把一个文件发出去:不在 404,支持分段取(Range,iPad Safari 放 mp4 非这样不可;视频小课堂拖进度条也靠它)。服务与 mock 共用。
+ * 把一个文件发出去:不在 404,支持分段取(Range,iPad Safari 放 mp4 非这样不可;视频小课堂拖进度条也靠它)。
  */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';

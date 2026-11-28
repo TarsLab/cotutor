@@ -7,15 +7,15 @@ import { check, done } from './_check.ts';
 {
   const base = { at: '2026-09-14T16:20', result: 'ok' as const, artifacts: [], kidText: '看到了', costUsd: 0 };
   const list = kidConversation({ messages: [
-    { ...base, job: '1620-1', from: 'kid', text: '(拍了一张)', photos: ['captures/2026-09-14/1620-1.jpg'] },
-    { ...base, job: '1620-2', from: 'system', text: '这道呢', photos: ['captures/2026-09-14/1620-2.jpg'] },
-    { ...base, job: '1620-3', from: 'kid', text: '再看' },
+    { ...base, job: '1620-1', thread: '1620-1', from: 'kid', text: '(拍了一张)', photos: ['captures/2026-09-14/1620-1.jpg'] },
+    { ...base, job: '1620-2', thread: '1620-2', from: 'system', text: '这道呢', photos: ['captures/2026-09-14/1620-2.jpg'] },
+    { ...base, job: '1620-3', thread: '1620-3', from: 'kid', text: '再看' },
   ] });
   check('孩子端条目:孩子自己的问句带 photos,系统消息的问句不露(照片也不露),没照片的没有 photos 字段', list[0].photos?.join() === 'captures/2026-09-14/1620-1.jpg' && list[1].question === null && list[1].photos === undefined && list[2].photos === undefined, JSON.stringify(list));
 }
 
 const okRun = (result: string): ReturnType<typeof parseTranscript> =>
-  parseTranscript(`{"type":"assistant","message":{"content":[{"type":"text","text":"我先看看账本"}]}}\n{"type":"result","subtype":"success","result":${JSON.stringify(result)},"num_turns":2}`);
+  parseTranscript([JSON.stringify({ kind: 'assistant', parts: [{ type: 'text', text: '我先看看账本' }] }), JSON.stringify({ kind: 'result', final: { ok: true, text: result, reason: null, numTurns: 2 } })].join('\n'));
 
 {
   const v = deriveKidView(okRun('## 记账\nthread: 1620-1\nname: 退位\n\n这一步是借位,个位不够先向十位借一。'), { replyMaxChars: 60 });
@@ -33,16 +33,16 @@ const okRun = (result: string): ReturnType<typeof parseTranscript> =>
 {
   // 正文来源:讲稿在前一段、之后用了工具、最后只补一句 → 带围栏的那段留下 + 最后一句;中间闲话不进;固定段在中间也认;最后一段自己就是不重复
   const ev = (o: unknown) => JSON.stringify(o);
-  const text = (t: string, sub = false) => ev({ type: 'assistant', parent_tool_use_id: sub ? 'toolu_x' : null, message: { content: [{ type: 'text', text: t }] } });
-  const tool = ev({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } });
+  const text = (t: string) => ev({ kind: 'assistant', parts: [{ type: 'text', text: t }] });
+  const tool = ev({ kind: 'assistant', parts: [{ type: 'tool', tool: { name: 'read_file', input: { file_path: 'profile.md' } } }] });
   const board = '开场。\n\n```choice\n几个角?\n- [x] 三个\n- [ ] 四个\n```\n\n几个角?';
-  const lost = parseTranscript([text('我先看看账本'), tool, text(board), tool, text('## 记账\nthread: 1620-1\nname: 退位'), tool, text('子代理的话', true), text('画好了,点开看。'), ev({ type: 'result', subtype: 'success', result: '画好了,点开看。' })].join('\n'));
-  check('kidSource:带卡的段 + 固定段 + 最后一句;闲话与子代理不进', kidSource(lost) === `${board}\n\n## 记账\nthread: 1620-1\nname: 退位\n\n画好了,点开看。`, String(kidSource(lost)));
+  const lost = parseTranscript([text('我先看看账本'), tool, text(board), tool, text('## 记账\nthread: 1620-1\nname: 退位'), tool, text('画好了,点开看。'), ev({ kind: 'result', final: { ok: true, reason: null, text: '画好了,点开看。' } })].join('\n'));
+  check('kidSource:带卡的段 + 固定段 + 最后一句;闲话不进', kidSource(lost) === `${board}\n\n## 记账\nthread: 1620-1\nname: 退位\n\n画好了,点开看。`, String(kidSource(lost)));
   const lv = deriveKidView(lost, { replyMaxChars: 60 });
   check('讲稿之后用了工具再补一句:补的那句成最后一句讲稿,记账段认出来', lv.kidText === '开场。\n几个角?\n画好了,点开看。' && lv.bookkeeping?.entries[0].name === '退位', JSON.stringify(lv));
-  const same = parseTranscript([text('闲话'), tool, text(board), ev({ type: 'result', subtype: 'success', result: board })].join('\n'));
+  const same = parseTranscript([text('闲话'), tool, text(board), ev({ kind: 'result', final: { ok: true, reason: null, text: board } })].join('\n'));
   check('最后一段自己就是板书 → 不重复', kidSource(same) === board && deriveKidView(same, { replyMaxChars: 60 }).section?.lines.length === 2);
-  const plain = parseTranscript([text('闲话'), tool, text('只是答一句。'), ev({ type: 'result', subtype: 'success', result: '只是答一句。' })].join('\n'));
+  const plain = parseTranscript([text('闲话'), tool, text('只是答一句。'), ev({ kind: 'result', final: { ok: true, reason: null, text: '只是答一句。' } })].join('\n'));
   check('没卡没段 → 只有最后一句', kidSource(plain) === '只是答一句。');
 }
 {
@@ -54,9 +54,9 @@ const okRun = (result: string): ReturnType<typeof parseTranscript> =>
   check('不超不截', !truncateReply('短', 10).truncated);
 }
 {
-  const err = deriveKidView(parseTranscript('{"type":"result","subtype":"error_max_turns"}'), { replyMaxChars: 60 });
+  const err = deriveKidView(parseTranscript('{"kind":"result","final":{"ok":false,"text":null,"reason":"error_max_turns"}}'), { replyMaxChars: 60 });
   check('出错 → 什么都没有', err.kidText === null && !err.ok);
-  const running = deriveKidView(parseTranscript('{"type":"system","subtype":"init"}'), { replyMaxChars: 60 });
+  const running = deriveKidView(parseTranscript('{"kind":"init","tools":[]}'), { replyMaxChars: 60 });
   check('还在跑 → 没有', running.kidText === null && !running.ok);
   const onlySections = deriveKidView(okRun('## 记账\nthread: 1620-1\nname: 退位'), { replyMaxChars: 60 });
   check('只有固定段 → 孩子无话,记账在', onlySections.kidText === null && onlySections.bookkeeping?.entries[0].name === '退位' && onlySections.ok);
@@ -66,13 +66,13 @@ const okRun = (result: string): ReturnType<typeof parseTranscript> =>
   const base = { at: 'x', artifacts: [] as string[] };
   const idx = {
     messages: [
-      { ...base, job: '1', from: 'kid' as const, text: '为什么', result: 'ok' as const, kidText: '因为借位', costUsd: 0.1, tokens: { in: 2500, out: 120 }, error: null, parentText: '## 家长\n家长的话' },
-      { ...base, job: '2', from: 'system' as const, text: '系统派的', result: 'ok' as const, kidText: '给孩子的话' },
-      { ...base, job: '3', from: 'system' as const, text: '记账', result: 'ok' as const, kidText: null },
-      { ...base, job: '4', from: 'kid' as const, text: '又问', result: 'error' as const, kidText: null, error: 'error_max_turns' },
-      { ...base, job: '5', from: 'system' as const, text: 'sys', result: 'error' as const, kidText: null, error: 'boom' },
-      { ...base, job: '6', from: 'kid' as const, text: '再问', result: 'running' as const },
-      { ...base, job: '7', from: 'kid' as const, text: '看例 4', result: 'ok' as const, kidText: '看这里?', section: { lines: [{ text: '看这里?', ask: true }] } },
+      { ...base, job: '1', thread: '1', from: 'kid' as const, text: '为什么', result: 'ok' as const, kidText: '因为借位', costUsd: 0.1, tokens: { in: 2500, out: 120 }, error: null, parentText: '## 家长\n家长的话' },
+      { ...base, job: '2', thread: '2', from: 'system' as const, text: '系统派的', result: 'ok' as const, kidText: '给孩子的话' },
+      { ...base, job: '3', thread: '3', from: 'system' as const, text: '记账', result: 'ok' as const, kidText: null },
+      { ...base, job: '4', thread: '4', from: 'kid' as const, text: '又问', result: 'error' as const, kidText: null, error: 'error_max_turns' },
+      { ...base, job: '5', thread: '5', from: 'system' as const, text: 'sys', result: 'error' as const, kidText: null, error: 'boom' },
+      { ...base, job: '6', thread: '6', from: 'kid' as const, text: '再问', result: 'running' as const },
+      { ...base, job: '7', thread: '7', from: 'kid' as const, text: '看例 4', result: 'ok' as const, kidText: '看这里?', section: { lines: [{ text: '看这里?', ask: true }] } },
     ],
   };
   const v = kidConversation(idx);

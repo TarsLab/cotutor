@@ -106,7 +106,7 @@ export async function startFakeRealtime(): Promise<FakeRealtime> {
           c.audio += buf.length;
           buffered += buf.length;
           if (c.session?.turn_detection) {
-            // 有声 = 有一个采样过 300(约 -40 dBFS):Chrome 假麦克风开着音频处理时,两声嘀之间不是纯零、是很小的底噪(2026-10-20 probe-live-page 一直听那段)
+            // 有声 = 有一个采样过 300(约 -40 dBFS):Chrome 假麦克风开着音频处理时,两声嘀之间不是纯零、是很小的底噪
             let loud = false;
             for (let i = 0; i + 1 < buf.length && !loud; i += 2) loud = Math.abs(buf.readInt16LE(i)) > 300;
             if (loud && !speaking) { speaking = true; send({ type: 'input_audio_buffer.speech_started' }); }

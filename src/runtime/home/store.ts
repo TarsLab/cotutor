@@ -559,7 +559,7 @@ export function formatStats(ws: Workspace, s: HomeStats): string {
   const h = s.home;
   const tutorsN = h.cards.filter((c) => c.kind === 'tutor').length;
   const out = [`已发布 ${h.id}(${s.days === 0 ? '今天' : `${s.days} 天前`}${h.for ? `,for ${h.for}` : ''})· ${tutorsN} 张老师卡 · ${h.cards.length - tutorsN} 张别的卡 · 原文 ${h.source}`];
-  const icon = (b: HomeClick['button']): string => (b === 'new' ? '✨' : b === 'recent' ? '↻' : typeof b === 'string' ? '▦' : '·');
+  const icon = (b: HomeClick['button']): string => (typeof b === 'string' ? '▦' : '·');
   for (const c of s.clicks) {
     const who = ws.config.tutors[c.tutor]?.display ?? c.tutor;
     out.push(`  ${who} ${icon(c.button)} ${c.label}:${c.uses.length ? `点了 ${c.uses.length} 次(${c.uses.map((u) => `${u.date} ${u.thread}`).join('、')})` : '没点过'}`);

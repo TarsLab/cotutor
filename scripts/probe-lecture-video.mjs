@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 视频小课堂(第 4 步)的手动验收(不进 pnpm test,要本机 Chrome;走 mock,不花钱;样本视频 tests/fixtures/lectures/2026-10-06-pingjunfen,18 秒,三句):
+ * 视频小课堂(第 4 步)的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身;样本视频 tests/fixtures/lectures/2026-10-06-pingjunfen,18 秒,三句):
  * 2026-11-17(阶段 5)起小课堂是一节课里的一页:点海报,舞台(#st-frame)照一节课的状态铺上这堂课。
  * 首页数学老师卡上第二个小课堂按钮(视频,「18 秒」)→ 点了页上铺这堂课:「开始看」→ 放着:视频在走、字幕是第一句、三段 → 拖到 0:12:视频跟着 →
  * 暂停,在画面上画一处:记号、「画好了」;同一刻再画两笔还是一处 → 拖到另外 5 个时刻各画一笔(6 处),第 7 个时刻画不进去、笔还拿着、字幕说画满了 →
@@ -8,30 +8,27 @@
  * 问一句:截图先传进 captures/、消息带着它 → 讲稿 [[看 0:05–0:11]]:念完那句页上放视频那一段、停在 0:11 前、接着念;
  * 家长端那条的画写着「截图附在这一轮(第 1 张图)」;家长看录像点「画了一处」停在那一刻、画着三笔。iPad 横屏,每步截图。
  *
- * 用法:node scripts/probe-lecture-video.mjs [--shots <目录>] [--keep]
+ * 用法:node scripts/probe-lecture-video.mjs [--shots <目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const keep = process.argv.includes('--keep');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const port = 8798;
 const cdp = 9342;
-const base = `https://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ok = (name, cond, detail = '') => console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+const ok = (name, cond, detail = '') => {
+  if (!cond) process.exitCode = 1;
+  console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+};
 const tmp = probeDir('cotutor-probe-lecture-video-');
+const service = await pageService(tmp, { homePage: true });
+const { base } = service;
 const shots = arg('--shots') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
-
-const mock = spawn(process.execPath, [join(repo, 'bin', 'cotutor.js'), 'mock', '--port', String(port), '--delay', '1200'], { stdio: 'ignore', detached: keep });
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-for (let i = 0; i < 40; i++) { try { if ((await fetch(`${base}/api/kid/home`)).ok) break; } catch {} await sleep(250); }
 
 let browser = null;
 try {
@@ -61,8 +58,8 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/` });
   // 首页只展开最前那位(C 版):小课堂按钮在数学老师卡上,先把数学换到最前
-  await until(`!!document.querySelector('#tabs .tab[data-tutor="math-tutor"]')`);
-  await evaluate(`document.querySelector('#tabs .tab[data-tutor="math-tutor"]').click()`);
+  await until(`!!document.querySelector('#tabs [data-tutor="math-tutor"]')`);
+  await evaluate(`document.querySelector('#tabs [data-tutor="math-tutor"]').click()`);
   await until(`document.querySelector('#deck .pc.front')?.dataset.tutor === 'math-tutor'`);
   await sleep(900);
   await until(`document.querySelectorAll('.bt-lecture').length > 1`);
@@ -71,7 +68,7 @@ try {
   const BTN = `[...document.querySelectorAll('.bt-lecture')].find((b) => b.textContent.includes('平均分'))`;
 
   const btn = await evaluate(`${BTN}?.textContent`);
-  ok('首页:数学老师卡上的视频小课堂海报,课长从 mp4 读的,图是停在末尾的视频', /^小课堂平均分怎么分18 秒$/.test(btn ?? '') && await evaluate(`Boolean(${BTN}.querySelector('.lp video'))`), btn);
+  ok('首页:数学老师卡上的视频小课堂海报,标题和视频预览', btn === '平均分怎么分' && await evaluate(`Boolean(${BTN}.querySelector('.lp video'))`), btn);
 
   await evaluate(`${BTN}.click()`);
   const opened = await until(`document.querySelector('#stage').classList.contains('lcp') && Boolean(${D}?.querySelector('.lc-start')) && Boolean(${D}?.querySelector('video.lc-video'))`);
@@ -139,9 +136,9 @@ try {
   ok('放到结尾:停在最后一帧、播放钮「再看一遍」,能开口了', ended);
   await shot('video-done.png');
 
-  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = '为什么要轮着分'; document.querySelector('#go').click(); return true; })()`);
+  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = '放视频片段'; document.querySelector('#go').click(); return true; })()`);
   const playing = await until(`/^0:(0[5-9]|10) \\/ 0:18$/.test(${D}.querySelector('.lc-time span')?.textContent ?? '') && Boolean(${D}.querySelector('.lc-range'))`, 160);
-  const segDone = playing && await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').startsWith('每人分到几块')`, 120);
+  const segDone = playing && await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').includes('放视频片段')`, 120);
   const st = await evaluate(`({ t: ${D}.querySelector('video')?.currentTime, paused: ${D}.querySelector('video')?.paused, lcp: document.querySelector('#stage').classList.contains('lcp') })`);
   ok('问一句;讲稿 [[看 0:05–0:11]]:页上放视频那一段,停在 0:11 前、页还在、字幕接着念', segDone && st.paused && st.t > 10.5 && st.t < 11.2 && st.lcp, JSON.stringify(st));
   await shot('video-seg-done.png');
@@ -150,7 +147,7 @@ try {
   const pm = pb.messages.find((m) => m.lecture?.video)?.lecture?.marks?.[0];
   await send('Page.navigate', { url: `${base}/parent` });
   // 清单是一天的时间线(最新的在上):数学老师最新那件的 .kid 开录像
-  const MATH_EV = `[...document.querySelectorAll('.pev')].find((p) => (p.querySelector('.pv-who')?.textContent ?? '').includes('数学'))?.querySelector('.kid')`;
+  const MATH_EV = `[...document.querySelectorAll('.pev')].find((p) => (p.querySelector('.pv-who')?.textContent ?? '').includes('数学') && (p.querySelector('.pf')?.textContent ?? '').includes('画了'))?.querySelector('.kid')`;
   await until(`Boolean(${MATH_EV})`, 40);
   await evaluate(`${MATH_EV}.click()`);
   await until(`!document.querySelector('#rl').hidden && !document.querySelector('#rl-screen').hidden`, 40);
@@ -167,8 +164,5 @@ try {
   await shot('video-reel.png');
   ok('家长端:画带着那段话(那时在讲哪句、截图是这一轮附的第 1 张图)、三笔与截图路径', /^0:1\d 画的,那时在讲『分完了/.test(pm?.text ?? '') && pm.text.endsWith('截图附在这一轮(第 1 张图)') && pm.strokes?.length === 3 && /^captures\//.test(pm.image ?? ''), JSON.stringify(pm));
 } finally {
-  browser?.kill();
-  await sleep(600);
-  if (!keep) { mock.kill(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
-  else console.log(`留下了:mock 在 ${base}(pid ${mock.pid}),截图在 ${shots}`);
+  await service.close(browser);
 }

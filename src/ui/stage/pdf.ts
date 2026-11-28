@@ -6,6 +6,7 @@
  * pdf.js 不打进来:build:stage 原样拷到 dist/stage/pdf/,用到才 import。
  */
 import type * as Pdfjs from 'pdfjs-dist';
+import { bookPageHeight } from '../../chalk/kit/book-size.ts';
 
 export type Lib = typeof Pdfjs;
 export const PDF_BASE = '/stage/pdf/';
@@ -40,7 +41,7 @@ export async function openPdf(url: string): Promise<Pdfjs.PDFDocumentProxy> {
 const COVER_SIDE = 480;
 
 // 横版的第 1 页可能是封底连着封面（广东版科学二上），只有画封面时才取右半边。
-async function renderPage(book: string, n: number, side: number, cover: boolean): Promise<string | null> {
+async function renderPage(book: string, n: number, side: number, cover: boolean, cut = 0): Promise<string | null> {
   let task: Pdfjs.PDFDocumentLoadingTask | null = null;
   try {
     task = await pdfTask(bookPdfUrl(book));
@@ -49,11 +50,13 @@ async function renderPage(book: string, n: number, side: number, cover: boolean)
     const vp0 = page.getViewport({ scale: 1 });
     const spread = cover && vp0.width > vp0.height * 1.2;
     const w0 = spread ? vp0.width / 2 : vp0.width;
-    const scale = side / Math.max(w0, vp0.height);
+    // 和课堂画布一样，按这一册的 cut 截短画布，PDF 仍从页顶按原比例画。
+    const h0 = bookPageHeight(vp0.width, vp0.height, cut);
+    const scale = side / Math.max(w0, h0);
     const vp = page.getViewport({ scale, ...(spread ? { offsetX: -vp0.width / 2 * scale } : {}) });
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(w0 * scale));
-    cv.height = Math.max(1, Math.round(vp.height));
+    cv.height = Math.max(1, Math.round(h0 * scale));
     await page.render({ canvas: cv, viewport: vp, background: '#ffffff', annotationMode: 0 }).promise;
     return cover ? cv.toDataURL('image/jpeg', 0.82) : cv.toDataURL('image/png');
   } catch {
@@ -70,11 +73,11 @@ export function bookCover(book: string, side = COVER_SIDE): Promise<string | nul
 
 /** 首页最大的书卡高 325 CSS 像素。整页按长边 1024 像素画，保留三倍屏上的小字。 */
 const pages = new Map<string, Promise<string | null>>();
-export function bookPage(book: string, n: number, revision: string): Promise<string | null> {
-  const key = JSON.stringify([book, n, revision]);
+export function bookPage(book: string, n: number, revision: string, cut = 0): Promise<string | null> {
+  const key = JSON.stringify([book, n, revision, cut]);
   const had = pages.get(key);
   if (had) return had;
-  const image = renderPage(book, n, 1024, false);
+  const image = renderPage(book, n, 1024, false, cut);
   if (pages.size >= 8) pages.delete(pages.keys().next().value!);
   pages.set(key, image);
   void image.then((src) => { if (!src && pages.get(key) === image) pages.delete(key); });

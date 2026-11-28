@@ -284,7 +284,7 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
           }
         }
       }
-      live.set(key, { thread, image: null, pdf: { book: page.src, page: n }, ...(page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
+      live.set(key, { thread, image: null, pdf: { book: page.src, page: n, cut: page.cut }, ...(page.title !== BOOK_TOC ? { lesson: page.title } : {}) });
       continue;
     }
     const pv = await previewOf(ws, tutor, date, thread);

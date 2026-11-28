@@ -12,9 +12,9 @@
 import { bodySize, bookChrome, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
 import { boundsOfPoints, insidePolygon } from '../geometry.ts';
 import { PHOTO_ITEM } from './photo.ts';
+import { BOOK_W, bookPageHeight } from './book-size.ts';
 
-/** 一页的宽(场景坐标) */
-export const BOOK_W = 1000;
+export { BOOK_W };
 /** 页和页之间空多少(没裁页底的;裁了的直接连着) */
 export const BOOK_GAP = 30;
 /** 没量过高宽比时取的数:16 开的课本(人教版 521.6 × 737 pt) */
@@ -38,7 +38,7 @@ export function bookSheets(pages: readonly { n: number; w?: number; h?: number }
   return pages.map((p, i) => {
     const s = p.w ? BOOK_W / p.w : 1;
     const full = p.w && p.h ? (BOOK_W * p.h) / p.w : BOOK_W * aspect;
-    const height = cut > 0 ? Math.max(full / 2, full - cut) : full;
+    const height = bookPageHeight(BOOK_W, full, cut);
     top += gaps ? (gaps[i] ?? 0) : i && cut <= 0 ? BOOK_GAP : 0;
     const sh = { n: p.n, top, s, height };
     top += height;

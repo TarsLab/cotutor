@@ -808,7 +808,8 @@ ${HOME_TILES_JS}
   // 同一册的按钮和方砖共用渲染结果；换页时异步画完的图只落在它自己的元素上。
   const homePdfPage = (pdf, cover) => {
     const img = h('img', { class: 'pdf-page', alt: '', decoding: 'async' });
-    import('/stage/cover.js?v=' + STAGE_V).then((mod) => mod.bookPage(pdf.book, pdf.page, cover?.image?.startsWith('/') ? cover.image : '')).then((src) => {
+    const revision = cover?.image?.startsWith('/') ? cover.image : '';
+    import('/stage/cover.js?v=' + STAGE_V).then((mod) => mod.bookPage(pdf.book, pdf.page, revision, pdf.cut)).then((src) => {
       if (src) img.src = src;
     }).catch(() => {});
     return img;

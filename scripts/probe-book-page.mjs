@@ -386,15 +386,23 @@ try {
       const doc = await openPdf('/api/kid/textbook/pdf?b=' + encodeURIComponent(pdf.book));
       try {
         const page = await doc.getPage(pdf.page), original = page.getViewport({ scale: 1 });
-        const scale = Math.max(img.naturalWidth, img.naturalHeight) / Math.max(original.width, original.height);
+        // 课堂用 PDF 视口的原始宽高铺页，索引里存的宽高只保留两位小数。
+        const height = Math.max(original.height / 2, original.height - original.width * ${bookCut(ix.pages)} / 1000);
+        const scale = 1024 / Math.max(original.width, height);
         const viewport = page.getViewport({ scale }), canvas = document.createElement('canvas');
-        canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+        canvas.width = Math.round(viewport.width); canvas.height = Math.round(height * scale);
         await page.render({ canvas, viewport, background: '#ffffff', annotationMode: 0 }).promise;
-        return canvas.width === img.naturalWidth && canvas.height === img.naturalHeight &&
-          Math.max(canvas.width, canvas.height) >= 975 && getComputedStyle(img).objectFit === 'contain' && canvas.toDataURL('image/png') === img.src;
+        await img.decode();
+        if (img.naturalWidth !== canvas.width || img.naturalHeight !== canvas.height || getComputedStyle(img).objectFit !== 'contain') return false;
+        const ctx = canvas.getContext('2d');
+        const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const expected = pixels();
+        ctx.drawImage(img, 0, 0);
+        const shown = pixels();
+        return expected.every((v, i) => v === shown[i]);
       } finally { await doc.loadingTask.destroy(); }
     })()`);
-    ok('半开的语文封面里是最后那一张 PDF 整页，逐像素对得上三倍屏的原页', Boolean(fullPage));
+    ok('半开的语文封面里是最后的 PDF 页，按课堂的页脚裁剪线逐像素对得上', Boolean(fullPage));
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await tap('.tab[data-tutor="math-tutor"]');
     await until(`(() => {

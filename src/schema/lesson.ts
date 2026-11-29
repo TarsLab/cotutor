@@ -98,7 +98,7 @@ export const BOOK_MAX_SHEETS = 12;
  *  book  课本的一课:几页 PDF 竖着连成一条。id = 「册子#课名」(同板的日志里的 base)
  *  photo 孩子拍的作业:几张照片竖着连成一条(先拍的在上),文字层是认字认出的行和题(src/scenes/photo-words/);张数不限。
  *        带 day 的是作业本(base: homework;day = 这节课的今天):检查作业拍的照片按天攒成一本、跨话题,老的在上、今天拍的接在后面,每张记着哪天拍的;
- *        还一张都没拍过的作业本 photos 是空的(舞台只画最后那张白纸)
+ *        older 是尚未铺出的最近日期，往前接页时 origin 随之上移，已铺照片、笔迹与窗的场景坐标不动。没有照片就只画末页白纸
  *  white 白纸:什么都没印,老师在上面摆图形、写字(整页就是一条白纸条)
  *  lecture 小课堂:一堂做好的课(课包 bundles/<id>/ 或视频 lectures/<id>/),按时刻编号的页——放就是窗自己往前走;
  *          文字层是每一句的起点与原话(src/board/lecture.ts 的时钟),老师 [[看 0:19–0:30]] 就是放那一段
@@ -119,7 +119,7 @@ export type PageSource =
     /** 孩子能不能点字看笔顺(语文能,数学的课本上点的是数和算式,不弹) */
     pick: boolean;
   }
-  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string }
+  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string; older?: string; origin?: number }
   | {
     /** 练习册#<目录名> */
     id: string;
@@ -249,7 +249,7 @@ const BookSourceSchema = z.object({
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
-const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional() });
+const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional() });
 const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.boolean() });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });

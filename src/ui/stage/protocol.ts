@@ -66,7 +66,7 @@ export type FromStage =
   /** 一节课:窗停下来以后窗里那一块的图(jpeg data URL,长边 1024);页面交给服务端,下一轮附给老师 */
   | { source: typeof STAGE_SOURCE; type: 'shot'; box: [number, number, number, number]; image: string }
   /** 作业本:窗停在哪一天(YYYY-MM-DD;最后那张白纸是今天);页面顶栏写它 */
-  | { source: typeof STAGE_SOURCE; type: 'day'; day: string }
+  | { source: typeof STAGE_SOURCE; type: 'day'; day: string; visible: string[]; older?: string }
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
   /** 「给老师看」(窗里的图已经先交了,shot) */

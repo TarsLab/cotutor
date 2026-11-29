@@ -213,6 +213,21 @@ try {
     writeFileSync(pubFile, lec('看图说话'));
     const v = await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 });
     check('小课堂挂 activity:resolveVia 带上 activity(参数用缺省)', v?.kind === 'lecture' && JSON.stringify((v as { activity?: unknown }).activity) === JSON.stringify({ name: '看图说话', params: {} }), JSON.stringify(v));
+    const tutor = 'chinese-tutor', bundle = '2026-10-08-kantu';
+    cpSync(fileURLToPath(new URL('./fixtures/bundles/2026-09-18-po13-jian-8/', import.meta.url)), join(root, 'bundles', bundle), { recursive: true });
+    const via = { home: '2026-10-12-0900', button: 0 };
+    const watch = { bundle, watchedMs: 18000, finished: true, pauses: 1 };
+    const enter = (finished: boolean) => route('POST', '/api/kid/enter?tutor=' + tutor, ctx, { via, lecture: { ...watch, finished } });
+    const calls = teacher.requests.length;
+    check('小课堂没看完还不能进册', (await enter(false)).status === 400);
+    const door = (await enter(true)).json as { thread: string };
+    const laid = (await route('GET', `/api/kid/lesson?tutor=${tutor}&date=${DATE}&thread=${door.thread}`, ctx)).json as { lesson: { at: string; pages: { kind: string; title: string }[] } };
+    check('看完才铺看图说话本，小课堂仍在页集里，进门不请老师', laid.lesson?.at === '作业' && laid.lesson.pages.some((p) => p.kind === 'lecture') && laid.lesson.pages.some((p) => p.title === '看图说话本') && teacher.requests.length === calls);
+    const up = (await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('0000001400000014', 'hex')]).toString('base64') })).json as { path: string };
+    const first = await kidSend(tutor, { thread: door.thread, text: '', photos: [up.path], lecture: watch });
+    await wait(tutor);
+    const spoken = (await readIndex(ctx.ws, tutor, DATE)).messages.find((m) => m.job === first.json.job);
+    check('从册上拍图就是第一轮，附着刚看完的课和照片', spoken?.thread === door.thread && spoken.lecture?.bundle === bundle && !spoken.lecture.again && spoken.photos?.[0] === up.path);
     writeFileSync(pubFile, lec('没有这个'));
     check('挂的 activity 不在:按钮点不了(null)', (await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 })) === null);
     writeFileSync(pubFile, lec());
@@ -240,6 +255,9 @@ try {
     const dir = join(root, 'agents', 'chinese-tutor', 'activities');
     const exFile = join(dir, '看图说话.例子.md');
     const shipped = readFileSync(exFile, 'utf8');
+    const album = join(ctx.ws.paths.vault, '看图说话本');
+    const entries = () => existsSync(album) ? readdirSync(album, { recursive: true }).sort() : [];
+    const before = entries();
     writeFileSync(join(dir, '小狗.png'), PNG);
     writeFileSync(exFile, '---\nactivity: 看图说话\n---\n\n## 一幅图\n照片: 小狗.png\n孩子: 这是我的看图说话\n最多轮: 2\n判:\n- 每节末句是问句\n');
     const r = await evalActivity(ctx.ws, 'chinese-tutor', '看图说话', { runs: 1, kid: async () => null });
@@ -248,6 +266,7 @@ try {
     const second = evalIndex.messages.find((m) => m.thread === run.thread && m.text === '这是我的看图说话');
     check('eval 带照片:孩子先说,第一轮(写死的话)带着照片,拷进了 captures/', run.turns.length === 1 && second?.photos?.length === 1 && second.photos[0].startsWith('captures/'), JSON.stringify({ turns: run.turns.length, photos: second?.photos, err: run.error }));
     check('eval 带照片:看图说话的话题挂着 activity', evalIndex.messages.find((m) => m.job === run.thread)?.activity?.name === '看图说话');
+    check('例子的照片属于评估话题，孩子的看图说话本里不收', JSON.stringify(entries()) === JSON.stringify(before));
     // 出厂例子的图在包里(例子图/),不拷进 workspace:workspace 里没有就找包里的
     writeFileSync(exFile, '---\nactivity: 看图说话\n---\n\n## 包里的图\n照片: 例子图/借伞.jpg\n孩子: 这是我的看图说话\n最多轮: 2\n判:\n- 每节末句是问句\n');
     const r2 = await evalActivity(ctx.ws, 'chinese-tutor', '看图说话', { runs: 1, kid: async () => null });

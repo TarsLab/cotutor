@@ -15,7 +15,7 @@ import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
 import { currentThread, lastJobOf, sameRuntime } from '../../runtime/journal/conversation.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
-import { homeworkPast, homeworkPdf, homeworkPdfName, photoBook } from '../../runtime/homework.ts';
+import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook } from '../../runtime/homework.ts';
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
@@ -68,7 +68,7 @@ import { bookFile, bookIndex, listBooks, pickBook } from '../../memory/textbook-
 import { bookZones } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
-import { homeworkFile } from '../../memory/homework.ts';
+import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonStep } from '../../board/lesson.ts';
@@ -921,24 +921,39 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       return { status: 404, json: { error: 'not_found' } };
     }
-    // 作业本(base: homework,检查作业;src/runtime/homework.ts):
-    //   photo 作业本里的一张(vault 里的;首页作业本封面上最近那张)
-    //   past  这个话题的作业本上每张照片以前的话题留下的记号(键是照片的 src,照片自己的坐标);date + thread = 现在这个话题(它自己的、在它之后的不算)
-    if (p.startsWith('/api/kid/homework/') && method === 'GET') {
+    // 照片册：GET photo 是封面与目录缩图；GET days 是目录；GET past 只取窗里的 src。
+    // POST earlier 按话题、游标向前接两周，不开老师的一轮。
+    if (p.startsWith('/api/kid/homework/')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const t = ws.config.tutors[tutor];
       if (!t) return { status: 404, json: { error: 'not_found' } };
-      if (p === '/api/kid/homework/photo') {
+      if (p === '/api/kid/homework/photo' && method === 'GET') {
         const book = photoBook(ws, tutor, q.get('book') ?? undefined);
         if (!(await photoBookNames(ws, tutor)).includes(book.title)) return { status: 404, json: { error: 'not_found' } };
         const file = await homeworkFile(book.dir, book.subject, q.get('day') ?? '', q.get('f') ?? '');
         return file ? { status: 200, file, contentType: IMAGE_TYPES[extname(file).slice(1).toLowerCase()] } : { status: 404, json: { error: 'not_found' } };
       }
-      if (p === '/api/kid/homework/past') {
-        const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
-        if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
+      const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
+      if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
+      if (p === '/api/kid/homework/earlier' && method === 'POST') {
+        const cursor = q.get('cursor') ?? '';
+        if (!DATE_RE.test(cursor)) return { status: 400, json: { error: 'bad_request' } };
+        const batch = await earlierPhotos(ws, tutor, date, thread, cursor);
+        return batch ? { status: 200, json: batch } : { status: 404, json: { error: 'not_found' } };
+      }
+      if (method === 'GET') {
         const page = (await readLesson(ws, tutor, date, thread)).pages.find((x) => x.kind === 'photo' && x.day);
-        return { status: 200, json: { past: page?.kind === 'photo' ? await homeworkPast(ws, photoBook(ws, tutor, page.title), page.photos.map((x) => x.src), { date, thread }) : {} } };
+        if (page?.kind !== 'photo') return { status: 404, json: { error: 'not_found' } };
+        const book = photoBook(ws, tutor, page.title);
+        if (p === '/api/kid/homework/days') {
+          const days = (await homeworkDays(book.dir, book.subject)).filter((d) => page.older && d.day <= page.older);
+          return { status: 200, json: { days } };
+        }
+        if (p === '/api/kid/homework/past') {
+          const visible = new Set(q.getAll('src'));
+          const photos = page.photos.filter((ph) => visible.has(ph.src)).map((ph) => ph.src);
+          return { status: 200, json: { past: await homeworkPast(ws, book, photos, { date, thread }) } };
+        }
       }
       return { status: 404, json: { error: 'not_found' } };
     }
@@ -959,9 +974,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const tutor = url.searchParams.get('tutor') ?? '';
       if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
       const date = localDate(ctx.now());
-      const got = await ctx.runner.accept(tutor, { ...(isObj(body) ? body : {}), text: '' }, date, client.device);
+      const got = await ctx.runner.accept(tutor, { ...(isObj(body) ? body : {}), text: '' }, date, client.device, true);
       if ('reject' in got) return { status: got.reject.status, json: { error: got.reject.error } };
-      if (!got.input.activity || !got.input.via || got.input.lecture) return { status: 400, json: { error: 'bad_request' } };
+      if (!got.input.activity || !got.input.via) return { status: 400, json: { error: 'bad_request' } };
       return { status: 200, json: await ctx.runner.enter(tutor, got.input) };
     }
     if (p === '/api/kid/leave' && method === 'POST') {

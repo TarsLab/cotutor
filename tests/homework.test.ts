@@ -2,9 +2,9 @@
  * 作业本(检查作业,activity 头上 base: homework;src/runtime/homework.ts):
  * 拍来的照片照原名抄进 vault 的 作业本/<学科>/<日期>/;检查作业进门铺一整本(老的在上,每张记着哪天拍的),新拍的接在后面;
  * 孩子滚到以前那天照挪窗记(「11月20日第1张」);老师 [[翻 11月20日]] 是窗移到那一天,「第 1 张」是今天的;
- * 一整本照片上以前的话题留下的记号一次给、换成每张照片自己的坐标;家长端列出几天、导出 PDF(一张一页)。老师与看图都是假的,不花钱、不联网。
+ * 进窗的照片带以前的话题留下的记号、换成每张照片自己的坐标;家长端列出几天、导出 PDF(一张一页)。老师与看图都是假的,不花钱、不联网。
  */
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, done } from './_check.ts';
@@ -97,9 +97,9 @@ function pdfPages(buf: Buffer): number | null {
   const l2 = await lesson('2026-11-23', th2);
   const pg2 = l2 ? lessonPage(l2) : null;
   check('进门:铺作业本一整本(20 日那张还是 captures 里那张,记着 20 日),不铺白纸页', pg2?.kind === 'photo' && pg2.id === '作业' && pg2.day === '2026-11-23' && pg2.photos.length === 1 && pg2.photos[0].src === p1 && pg2.photos[0].day === '2026-11-20' && l2?.pages.length === 1, JSON.stringify(l2?.pages));
-  const past = (await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${th2}`, ctx)).json as { past: Record<string, { marks: unknown[]; ink: [number, number][][] }> };
-  check('以前的记号:一整本要一次;20 日那个话题在这张上画的一笔,照这张照片自己的坐标', past.past[p1]?.ink.length === 1 && past.past[p1].ink[0][0][0] === 100 && past.past[p1].ink[0][0][1] === 110, JSON.stringify(past));
-  const pastBefore = (await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-20&thread=${th1}`, ctx)).json as { past: Record<string, unknown> };
+  const past = (await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${th2}&src=${encodeURIComponent(p1)}`, ctx)).json as { past: Record<string, { marks: unknown[]; ink: [number, number][][] }> };
+  check('以前的记号:只取进窗的照片;20 日那个话题在这张上画的一笔,照这张照片自己的坐标', past.past[p1]?.ink.length === 1 && past.past[p1].ink[0][0][0] === 100 && past.past[p1].ink[0][0][1] === 110, JSON.stringify(past));
+  const pastBefore = (await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-20&thread=${th1}&src=${encodeURIComponent(p1)}`, ctx)).json as { past: Record<string, unknown> };
   check('以前的记号不算这个话题自己的(也不算它之后的);话题不对回 400', !pastBefore.past[p1] && (await route('GET', `/api/kid/homework/past?tutor=${T}&date=x&thread=${th1}`, ctx)).status === 400, JSON.stringify(pastBefore));
 
   // 今天拍一张:接在整本后面(记着 23 日),窗移过去;照片抄进 23 日
@@ -161,7 +161,7 @@ function pdfPages(buf: Buffer): number | null {
   const otherPage = lessonPage((await lesson('2026-11-23', otherThread))!);
   check('另一册只铺自己的照片，新旧话题照各自的册名取以前的笔', otherPage?.kind === 'photo' && otherPage.title === '观察本' && otherPage.photos.map((p) => p.src).join() === [p1, otherPhoto].join()
     && existsSync(join(ws.paths.vault, '观察本', '数学', '2026-11-23', otherPhoto.split('/').pop()!)) && !existsSync(hw('2026-11-23', otherPhoto.split('/').pop()!))
-    && !Object.keys(((await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${otherThread}`, ctx)).json as { past: object }).past).length);
+    && !Object.keys(((await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${otherThread}&src=${encodeURIComponent(p1)}`, ctx)).json as { past: object }).past).length);
   const homeWithBooks = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; tiles?: { id: string; cover?: { title: string; image: string } }[] } }[] };
   const covers = homeWithBooks.cards.find((c) => c.props.tutor === T)?.props.tiles;
   for (const [id, title, src] of [['check', '作业本', p3], ['preview', '观察本', otherPhoto]]) {
@@ -180,6 +180,36 @@ function pdfPages(buf: Buffer): number | null {
   const l7 = await lesson('2026-11-24', ent3.thread);
   const pg7 = l7 ? lessonPage(l7) : null;
   check('家长在 vault 里删了 20 日:作业本不再铺它;captures 里没了的(sandbox、家长自己放的)从作业本抄回去', pg7?.kind === 'photo' && pg7.photos.map((x) => x.src).join() === [p2, p3].join() && existsSync(join(root, p2)), JSON.stringify(pg7));
+  // 跨过几个没拍过的星期。并发翻同一批时，窗、今天的笔和白纸条都在原来的坐标。
+  for (const day of ['2026-09-01', '2026-10-01', '2026-10-12', '2026-11-10']) {
+    mkdirSync(join(ws.paths.homework, '数学', day), { recursive: true });
+    writeFileSync(hw(day, '课后.jpg'), jpeg(800, 1200));
+  }
+  now = new Date(2026, 10, 25, 19, 0);
+  const fresh = (await route('POST', `/api/kid/enter?tutor=${T}`, ctx, { via })).json as { thread: string };
+  const q = `?tutor=${T}&date=2026-11-25&thread=${fresh.thread}`;
+  const fetchBatch = (cursor: string) => route('POST', '/api/kid/homework/earlier' + q + '&cursor=' + cursor, ctx, {});
+  const current = () => lesson('2026-11-25', fresh.thread).then((l) => l ? lessonPage(l) : null);
+  const recent = await current();
+  check('进门铺最近十四个日历日，早于这段的照片尚未从 vault 取出', recent?.kind === 'photo' && recent.older === '2026-11-10' && !existsSync(join(ws.paths.captures, '2026-11-10', '课后.jpg')));
+  const here = await upload(1000, 1250);
+  await kidSend(ctx, T, { text: '写两行', thread: fresh.thread, photos: [here] });
+  await wait();
+  const initial = (await lesson('2026-11-25', fresh.thread))!;
+  const photoPage = lessonPage(initial)!;
+  if (photoPage.kind !== 'photo') throw new Error('话题没有照片册');
+  const original = photoSheetBox(photoPage.photos, photoPage.photos.length - 1, photoPage.day);
+  const points = [[70, original[1] + 31], [115, original[1] + 57]];
+  await ctx.runner.boardEvent(T, '2026-11-25', { k: 'stroke', thread: fresh.thread, base: '作业', pts: points });
+  await Promise.all([fetchBatch('2026-11-10'), fetchBatch('2026-11-10')]);
+  await fetchBatch('2026-10-12');
+  await fetchBatch('2026-11-10');
+  const after = await current();
+  check('重复和并发向前接页只铺一份，跳过空周，每批最多十四天', after?.kind === 'photo' && after.older === '2026-09-01' && after.photos.map((ph) => ph.day).join() === '2026-10-01,2026-10-12,2026-11-10,2026-11-23,2026-11-23,2026-11-25');
+  check('接上旧页后，今天的照片框、圈笔与白纸条仍用原坐标', after?.kind === 'photo' && JSON.stringify(photoSheetBox(after.photos, after.photos.length - 1, after.day, after.origin)) === JSON.stringify(original)
+    && JSON.stringify(after.kid.ink.at(-1)) === JSON.stringify(points) && photoPage.teacher.strips.length > 0 && JSON.stringify(after.teacher.strips) === JSON.stringify(photoPage.teacher.strips));
+  const unseen = await route('GET', '/api/kid/homework/past' + q, ctx);
+  check('没有进窗的照片就不下发任何旧记号', !Object.keys((unseen.json as { past: object }).past).length);
   await teacher.close();
 }
 

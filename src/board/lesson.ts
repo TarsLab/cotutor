@@ -115,9 +115,9 @@ export function photoGaps(photos: readonly PagePhoto[], pageDay?: string): numbe
 }
 
 /** 照片页上第 i 张(从 0 起)在场景里的框:一张宽 1000,高照宽高比,从上往下连着,中间空的照 photoGaps(pageDay = 作业本的页的 day) */
-export function photoSheetBox(photos: readonly PagePhoto[], i: number, pageDay?: string): Box {
+export function photoSheetBox(photos: readonly PagePhoto[], i: number, pageDay?: string, origin = 0): Box {
   const gaps = photoGaps(photos, pageDay);
-  let top = 0;
+  let top = origin;
   for (let k = 0; k < i; k++) top += gaps[k] + (LS_W * photos[k].h) / photos[k].w;
   top += gaps[i] ?? 0;
   return [0, top, LS_W, top + (LS_W * photos[i].h) / photos[i].w];
@@ -302,7 +302,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const pages = had ? l.pages.map((p) => (p === had ? page : p)) : [...l.pages, page].slice(-LS_PAGES_MAX);
       // 窗移到新拍的第一张的顶上(当老师「看」了它:舞台照 look.n 移窗);作业本里是今天的第几张
       const first = old.length;
-      const b = photoSheetBox(photos, first, page.kind === 'photo' ? page.day : undefined);
+      const b = photoSheetBox(photos, first, page.day, page.origin);
       const nth = page.kind === 'photo' && page.day ? photos.filter((x) => photoDay(x, page.day!) === page.day).length - add.length : first;
       return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, view: null, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
     }

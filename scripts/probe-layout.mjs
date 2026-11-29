@@ -8,6 +8,7 @@
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -51,7 +52,7 @@ try {
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...pos, button: 'left', clickCount: 1 });
   };
-  /** 从首页的看图说话进白纸页。 */
+  /** 从首页打开看图说话本，停在最后一张白纸。 */
   const look = async (label, w, h, dsf, mobile, file) => {
     await device(w, h, dsf, mobile);
     if (await evaluate("Boolean(document.querySelector('#tutor.on'))")) await tap('#st-x');
@@ -61,9 +62,8 @@ try {
     ok(`${label}:首页不横滚`, await evaluate(pageFits));
     await tap('#tabs [data-tutor="chinese-tutor"]');
     await until("document.querySelector('.pc.front')?.dataset.tutor === 'chinese-tutor'");
-    await tap('.pc.front .bt-act:not(.bt-cover)');
-    ok(`${label}:拍照开场能选白纸`, await until("document.querySelector('#photo-white')?.getBoundingClientRect().width > 0"));
-    await tap('#photo-white');
+    await tap('.pc.front .bt-act[data-bid="0"]');
+    ok(`${label}:看图说话本末页可以拍照`, await until(`${stage}?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把要说的那幅图拍进来'`));
     const opened = await until(ready);
     ok(`${label}:课页在视口内`, opened && await evaluate(`(() => { const r = ${stage}.getBoundingClientRect();
       return ${pageFits} && r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1; })()`));
@@ -79,6 +79,17 @@ try {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < d.documentElement.clientHeight && r.right > 0 && r.left < d.documentElement.clientWidth;
     }).map(el => el.textContent).join(' '); })()`;
+  // 孩子交上一幅图以后，老师能在这幅图下的白纸条上写。
+  const pic = fileURLToPath(new URL('../grades/grade-2/agents/chinese-tutor/activities/例子图/借伞.jpg', import.meta.url));
+  const picker = await evaluate(`(() => { const f = ${stage}, a = f.getBoundingClientRect(), b = f.contentDocument.querySelector('[data-go="album"]').getBoundingClientRect(); return { x: a.x + b.x + b.width / 2, y: a.y + b.y + b.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...picker, button: 'left', clickCount: 1 });
+  ok('从相册选打开选图框', await until("document.querySelector('body > input[type=file]:not([capture])')"));
+  const doc = await send('DOM.getDocument');
+  const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'body > input[type=file]:not([capture])' });
+  await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [pic] });
+  await until("document.querySelector('#ps.on #ps-go:not(:disabled)')");
+  await tap('#ps-go');
+  ok('照片铺到今天这页', await until(`${stage}?.contentDocument?.querySelector('.bk-blank b')?.textContent === '接着拍下一页' && !document.body.classList.contains('pending')`));
   await tap('#cv-type');
   ok('打字按钮打开输入框', await until("document.activeElement?.id === 'typed'"));
   await send('Input.insertText', { text: '写两行' });

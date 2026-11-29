@@ -136,7 +136,7 @@ const port = (server.address() as { port: number }).port;
     const piece = Buffer.alloc(1024 * 1024, 5);
     const pieces = Math.floor(MAX_MESSAGE / piece.length) + 1;
     for (let i = 0; i < pieces; i++) c.sock.write(masked(i ? 0x0 : 0x2, piece, false));
-    const okBig = await until(() => closes.length === 3, 8000);
+    const okBig = await until(() => closes.length === 3 && c.data().length >= 4, 8000);
     const back = c.data();
     check('分片加起来过了上限:关连接、码 1009,那条消息不交出去', okBig && closes[2][0] === 1009 && bins.length === n0 && back.length >= 4 && back[0] === 0x88 && back.readUInt16BE(2) === 1009, JSON.stringify({ closes: closes.slice(2), back: [...back.subarray(0, 4)], bins: bins.length - n0 }));
     c.sock.destroy();

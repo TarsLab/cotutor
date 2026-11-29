@@ -2,6 +2,7 @@
  * 孩子端发一条的验与拼:孩子端只走实时那条连接(src/runtime/live/turns.ts),经 Runner.accept 进来。
  * 验正文、话题、首页按钮、小课堂、activity、照片,拼成 Runner.send 的入参;不对回 reject(状态码 + 错误名),连接上回 {t:'err'}。不起老师。
  */
+import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
 import { HomeViaSchema, DeviceSchema, type ActivityValue } from '../schema/index.ts';
 import { BUNDLE_ID_RE } from '../board/cards/kind.ts';
@@ -27,7 +28,7 @@ const reject = (status: KidReject['status'], error: KidReject['error'], message?
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
-export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null): Promise<KidAccept> {
+export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false): Promise<KidAccept> {
   if (!isObj(body) || typeof body.text !== 'string') return reject(400, 'bad_request');
   const action = body.action === undefined ? undefined : body.action === 'submit' ? ('submit' as const) : null;
   if (action === null) return reject(400, 'bad_request');
@@ -59,16 +60,26 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     for (const x of shots) if (!(await capturePathOk(ws, x))) return reject(400, 'bad_request');
   }
   if (lecture && button?.kind !== 'lecture') {
-    const idx = thread && !via ? await readIndex(ws, tutor, date) : null;
-    const ths = idx ? threads(idx.messages) : [];
-    const from = idx?.messages.find((m, i) => ths[i] === thread && m.lecture && !m.lecture.again);
-    if (!from || from.lecture?.bundle !== lecture.bundle || (!lecture.marks.length && !lecture.log.length)) return reject(400, 'bad_request');
-    lecture = { ...lecture, again: true };
+    if (!thread || via) return reject(400, 'bad_request');
+    const ids = threads(today.messages);
+    const mine = today.messages.filter((_, i) => ids[i] === thread);
+    const firstWatch = mine.find((m) => m.lecture && !m.lecture.again)?.lecture;
+    if (firstWatch) {
+      if (firstWatch.bundle !== lecture.bundle || (!lecture.marks.length && !lecture.log.length)) return reject(400, 'bad_request');
+      lecture = { ...lecture, again: true };
+    } else {
+      const door = mine[0];
+      if (!door?.enter || door.base !== 'homework' || !lecture.finished || spokeIn(mine, thread)) return reject(400, 'bad_request');
+      const bundle = lecture.bundle;
+      const lesson = await readLesson(ws, tutor, date, thread);
+      if (!lesson.pages.some((p) => p.kind === 'lecture' && p.bundle === bundle)) return reject(400, 'bad_request');
+    }
   }
   if (button?.kind === 'lecture') {
     if (!lecture || lecture.bundle !== button.bundle || !lecture.finished) return reject(400, 'bad_request', '小课堂要看完才能问');
     home = { button: button.label, ...(button.brief ? { brief: button.brief } : {}) };
     if (button.activity) activity = button.activity;
+    if (entering && (!activity || (await readActivity(ws, tutor, activity.name))?.base !== 'homework')) return reject(400, 'bad_request');
     newThread = true;
     pick = undefined;
   }
@@ -88,7 +99,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     if (!first?.activity || (!last?.enter && last?.backMinutes === undefined) || (await readActivity(ws, tutor, first.activity.name))?.start !== 'tutor') return reject(400, 'bad_request');
     text = last.enter ? first.text : '回来了';
   }
-  if (!text.trim() && !action && !photos?.length) return reject(400, 'bad_request');
+  if (!entering && !text.trim() && !action && !photos?.length) return reject(400, 'bad_request');
   // 不开新话题的:要接着今天的一个话题(写了 thread 就是它,没写是最后那个);一个也没有 → 400,孩子端回首页从按钮开始
   if (!newThread) {
     const ths = threads(today.messages);
@@ -99,7 +110,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     const dv = door?.via;
     if (dv) {
       const b = await resolveVia(ws, tutor, { home: dv.home, button: dv.button });
-      home = { button: dv.label, ...(b && b.kind !== 'lecture' && b.brief ? { brief: b.brief } : {}) };
+      home = { button: dv.label, ...(b?.brief ? { brief: b.brief } : {}) };
     }
   }
   return { input: { from: 'kid', text, ...(body.opening === true ? { opening: true as const } : {}), action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(home ? { home } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };

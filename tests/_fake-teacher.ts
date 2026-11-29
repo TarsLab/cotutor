@@ -56,6 +56,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('预习乘法口诀')) parts.push('[[翻 5的乘法口诀]]\n我们先看例 2 的图。[[看 例 2]]\n你看到了什么?');
   if (msg.includes('不存在的课')) parts.push('我们翻到这一课。[[翻 坐井观天]]');
   if (msg.includes('热身') || msg.includes('口语课')) parts.push('我们先热热身!我先来:duck! [[请 说 duck]]\n\n小声一点:duck… [[请 说 duck]]\n\n你先说:鸭子英文怎么说? [[请 说 duck]]\n\n热身好啦!接下来老师用英文问你。');
+  if (prompt.includes('底: "看图说话本') && msg.includes('小狗抬头看着男孩')) parts.push('小狗抬头看着男孩。[[看 第 1 张]] [[圈 小狗]] [[写 小狗抬头看着男孩。]]\n男孩手里拿着什么呀？');
   if (msg.includes('写两行')) parts.push('先写小熊。[[写 小熊]]\n再写西瓜。[[写 西瓜]]');
   if (msg.includes('整段')) parts.push('我们连起来。[[擦 全部]] [[写 小熊种西瓜。]] [[写 小猴睡大觉。]] [[写 西瓜熟了。]]\n你看着连起来说一遍?');
   if (msg.includes('板书')) parts.push('先看三角形。[[看 例 2]]\n\n三角形有几个角?' + (msg.includes('围栏') ? '\n\n```choice\n没选项\n```' : ''));

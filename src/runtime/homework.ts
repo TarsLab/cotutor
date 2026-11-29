@@ -9,7 +9,8 @@ import { UsageError } from '../shared/errors.ts';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { dayTitle, markFresh, photoSheetBox } from '../board/lesson.ts';
-import { homeworkDays, homeworkFile, homeworkPhotos, keepHomework } from '../memory/homework.ts';
+import { readLesson, updateLesson } from './journal/lesson-store.ts';
+import { homeworkDates, homeworkDays, homeworkFile, homeworkPhotos, keepHomework } from '../memory/homework.ts';
 import { DATE_RE, HOMEWORK_TITLE, PHOTO_BOOK_NAME, LINE_MARKS, LessonSchema, PHOTO_PAGE, canonicalSubject, type Box, type Lesson, type PagePhoto, type PageSource, type Workspace } from '../schema/index.ts';
 import { imageSize, jpegInfo } from '../shared/jpeg.ts';
 import { jpegPdf } from '../shared/pdf.ts';
@@ -23,9 +24,6 @@ export function photoBook(ws: Workspace, tutor: string, title = HOMEWORK_TITLE) 
 }
 export type PhotoBook = ReturnType<typeof photoBook>;
 
-/** 作业本铺最近多少个拍过的天(一天一两张,够一个多学期;再早的家长端还能导出) */
-export const HOMEWORK_BOOK_DAYS = 60;
-
 /** captures 里的一张(相对 workspace 根)是哪天、叫什么;不在 captures/<日期>/ 下 = null */
 function captureDay(ws: Workspace, rel: string): { day: string; name: string } | null {
   const parts = relative(ws.paths.captures, join(ws.root, rel)).split(sep);
@@ -34,7 +32,7 @@ function captureDay(ws: Workspace, rel: string): { day: string; name: string } |
 
 /** 作业本有哪几天(从早到晚)、每天几张、章名 */
 export async function homeworkDaysOf(book: PhotoBook): Promise<{ day: string; n: number; title: string }[]> {
-  return (await homeworkDays(book.dir, book.subject)).map((d) => ({ ...d, title: dayTitle(d.day) }));
+  return (await homeworkDays(book.dir, book.subject)).map(({ day, n }) => ({ day, n, title: dayTitle(day) }));
 }
 
 /** 照片册的话题收到的照片：照原名抄进这本册的那一天(照片落在 captures 的哪一天就是哪一天);抄不进去的不管(照片还在 captures) */
@@ -75,15 +73,48 @@ async function dayPhotos(ws: Workspace, book: PhotoBook, day: string): Promise<P
   return photos;
 }
 
-/**
- * 作业本铺成一页:最近 HOMEWORK_BOOK_DAYS 个拍过的天,从早到晚,一张照片一个 day;今天(today)拍过的也在里面(这一条带的照片抄进去之前的)。
- * 一张都没拍过也铺(photos 空,舞台只画最后那张白纸)
- */
-export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean): Promise<Extract<PageSource, { kind: 'photo' }>> {
-  const days = (await homeworkDays(book.dir, book.subject)).filter((d) => d.day <= today).slice(-HOMEWORK_BOOK_DAYS);
+/** 首批以今天为末日，之后从未铺的最近日期再取十四个日历日。跨过空档，末页上方始终能看到最近一次拍的图。 */
+async function photoBatch(ws: Workspace, book: PhotoBook, end: string) {
+  const days = (await homeworkDates(book.dir, book.subject)).filter((d) => d <= end);
   const photos: PagePhoto[] = [];
-  for (const d of days) photos.push(...(await dayPhotos(ws, book, d.day)));
-  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, photos, pick, day: today };
+  let endTime = Date.parse(end + 'T00:00:00Z');
+  while (days.length) {
+    const start = new Date(endTime - 13 * 86_400_000).toISOString().slice(0, 10);
+    const at = days.findIndex((d) => d >= start);
+    const batch = at < 0 ? [] : days.splice(at);
+    for (const day of batch) photos.push(...await dayPhotos(ws, book, day));
+    if (photos.length || !days.length) break;
+    endTime = Date.parse(days.at(-1)! + 'T00:00:00Z');
+  }
+  return { photos, older: days.at(-1) };
+}
+
+export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean): Promise<Extract<PageSource, { kind: 'photo' }>> {
+  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, day: today };
+}
+
+/** 目录跳转和滚到顶共用。旧照片往负坐标排，孩子眼前的照片、已存的笔和同时到的老师动作都保留原坐标。
+ * cursor 是客户已经看到的上一批边界。同一批重试或在两台设备上打开，回到同一个已落盘的位置。 */
+export async function earlierPhotos(ws: Workspace, tutor: string, date: string, thread: string, cursor: string) {
+  const album = (l: Lesson) => l.pages.find((p) => p.kind === 'photo' && p.day);
+  let page = album(await readLesson(ws, tutor, date, thread));
+  if (page?.kind !== 'photo' || !page.day) return null;
+  if (page.older === cursor) {
+    const batch = await photoBatch(ws, photoBook(ws, tutor, page.title), cursor);
+    const lesson = await updateLesson(ws, tutor, date, thread, (l) => {
+      const p = album(l);
+      if (p?.kind !== 'photo' || !p.day || p.older !== cursor) return l;
+      const photos = [...batch.photos, ...p.photos];
+      let origin = p.origin ?? 0;
+      if (batch.photos.length && p.photos.length) {
+        origin += photoSheetBox(p.photos, 0, p.day)[1] - photoSheetBox(photos, batch.photos.length, p.day)[1];
+      }
+      return { ...l, pages: l.pages.map((x) => x === p ? { ...p, photos, origin, older: batch.older } : x) };
+    });
+    page = album(lesson);
+  }
+  if (page?.kind !== 'photo') return null;
+  return { photos: page.photos.filter((ph) => (ph.day ?? page.day!) <= cursor), origin: page.origin ?? 0, older: page.older };
 }
 
 /** 以前的记号:一张照片上别的话题留下的(这张照片自己的坐标:宽 1000,左上角起) */
@@ -135,7 +166,7 @@ export async function homeworkPast(ws: Workspace, book: PhotoBook, srcs: readonl
       const fresh = markFresh(lesson, p);
       p.photos.forEach((ph, i) => {
         if (!want.has(ph.src)) return;
-        const [, top, , bottom] = photoSheetBox(p.photos, i, p.day);
+        const [, top, , bottom] = photoSheetBox(p.photos, i, p.day, p.origin);
         p.teacher.marks.forEach((mk, j) => {
           const cy = (mk.box[1] + mk.box[3]) / 2;
           if (!(LINE_MARKS as readonly string[]).includes(mk.k) || cy < top || cy > bottom) return;

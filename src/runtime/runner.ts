@@ -368,8 +368,8 @@ export class Runner {
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */
-  accept(tutor: string, body: unknown, date: string, deviceId?: string | null): Promise<KidAccept> {
-    return kidInput(this.getWs(), tutor, body, date, deviceId);
+  accept(tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false): Promise<KidAccept> {
+    return kidInput(this.getWs(), tutor, body, date, deviceId, entering);
   }
 
   /**
@@ -629,7 +629,8 @@ export class Runner {
    * 孩子拍的作业(base: photo)、练习册还没有页就铺一张白纸页。落盘,回页的文字层从哪来、这节课现在的样子。
    * 孩子端照同样的规矩先落在自己那一份上(拍的照片发出去就铺、不等老师)
    */
-  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, workbook: string | null, bookTitle?: string, want: string | null = null): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
+  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; bookTitle?: string; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
+    const { workbook, bookTitle, want = null } = material;
     const got = base === 'textbook' ? await this.bookOf(ws, tutor, now) : { book: null };
     const { book } = got;
     let problem = 'problem' in got ? got.problem : undefined;
@@ -643,7 +644,7 @@ export class Runner {
     // 作业本(这一条的照片抄进去之前的;这节课铺过就不再读)
     const hw = base === 'homework' ? photoBook(ws, tutor, bookTitle) : null;
     const hwBook = hw && !(await readLesson(ws, tutor, date, thread)).pages.some((p) => p.id === PHOTO_PAGE) ? await homeworkBookPage(ws, hw, date, pick) : null;
-    if (hw && photos.length) await keepPhotos(ws, hw, photos);
+    if (hw && photos.length && material.archive) await keepPhotos(ws, hw, photos);
     const lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       // 小课堂(孩子端点了按钮就铺上、先看完才开口;服务端收到第一条时照同样的规矩铺)
       let s = lecture && !l.pages.some((p) => p.kind === 'lecture') ? lessonStep(l, { t: 'act', act: { k: '翻', page: lecturePage(lecture) } }) : l;
@@ -703,7 +704,7 @@ export class Runner {
       const more = recent.length ? `;往前还有 ${recent.join('、')}${days.length > recent.length ? ` 等 ${days.length} 天` : ''}(窗移到那天写 [[翻 ${dayTitle(days[days.length - 1])}]],看那天的一张写 [[看 ${dayTitle(days[days.length - 1])}第1张]];以前的照片上留着那时的记号,只看,孩子擦不掉、也写不上)` : '';
       show = `${page.title}(拍的照片按天攒成一本,老的在上、新拍的接在后面,最后一张白纸是拍照的地方):今天${n ? `拍了 ${n} 张(第 1${n > 1 ? `–${n}` : ''} 张)${note}` : '还没拍'}${more}`;
       // 孩子眼前那几张(窗停在以前那天)也给字
-      const near = (b: Box | null | undefined): number[] => (b ? page.photos.flatMap((_, i) => { const [, y1, , y2] = photoSheetBox(page.photos, i, page.day); return y1 < b[3] && y2 > b[1] ? [i] : []; }) : []);
+      const near = (b: Box | null | undefined): number[] => (b ? page.photos.flatMap((_, i) => { const [, y1, , y2] = photoSheetBox(page.photos, i, page.day, page.origin); return y1 < b[3] && y2 > b[1] ? [i] : []; }) : []);
       for (const i of [...new Set([...today, ...near(x.lesson.view), ...near(x.lesson.look?.box)])].sort((a, b) => a - b)) {
         const ph = page.photos[i];
         const id = `${PHOTO_PAGE}#${ph.src}`;
@@ -802,7 +803,7 @@ export class Runner {
       const job = jobId(now, index.messages.length + 1);
       const actDef = await readActivity(ws, tutor, input.activity.name);
       if (!actDef) throw new UsageError(`${t.display} 家里没有「${input.activity.name}」这个 activity`);
-      if (!input.eval && canResume(actDef)) {
+      if (!input.eval && !input.lecture && canResume(actDef)) {
         const key = activityKey(input.activity, actDef);
         const match = (await resumableThreads(ws, index, now, new Set([key]), input.runtime ?? t.runtime)).get(key);
         if (match) {
@@ -815,7 +816,9 @@ export class Runner {
       const wbParam = actDef.params.find((p) => p.type === '练习册');
       const param = (name: string | undefined): string | null => (name ? String(input.activity?.params?.[name] ?? '').trim() || null : null);
       const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
-      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], null, wbName, actDef.book, base === 'textbook' ? param(ENTER_RANGE) : null);
+      const lecture = input.lecture ? await readLecture(ws, input.lecture.bundle) : null;
+      if (input.lecture && !lecture) throw new UsageError('小课堂没有可播放的课');
+      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle: actDef.book, want: base === 'textbook' ? param(ENTER_RANGE) : null });
       const msg = addMessage(index, { job, thread: job, at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...(base === 'homework' && actDef.book ? { book: actDef.book } : {}), ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
       await writeIndex(ws, msg);
       return { tutor, date, thread: job };
@@ -986,7 +989,7 @@ export class Runner {
     const wbParam = actDef?.params.find((p) => p.type === '练习册');
     const wbName = wbParam ? String(threadRun?.params?.[wbParam.name] ?? wbParam.default ?? '').trim() || null : null;
     const bookTitle = fresh ? actDef?.book : first?.book;
-    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, wbName, bookTitle) : null;
+    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
     if (les && pageBase) active.lesson = { base: pageBase, src: les.src, at: les.lesson };
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, { compact, fresh: photos, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [], reads: !actDef || actDef.tools.some((t) => t.tool === '认字') }) : null;

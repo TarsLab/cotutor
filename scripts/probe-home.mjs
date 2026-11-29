@@ -62,7 +62,7 @@ try {
       return { snap: getComputedStyle(pages).scrollSnapType, native: getComputedStyle(pages).overflowX,
         page: getComputedStyle(sheets[0]).overflowY, peek: innerWidth - sheets[1].getBoundingClientRect().left,
         active: document.querySelector('#tabs [aria-current="page"]')?.dataset.tutor, tabBottom: tabs.bottom, top: sheets[0].getBoundingClientRect().top,
-        book: bounds('.bt-cover')?.width, small: bounds('.bt-act:not(.bt-cover)')?.width, lecture: bounds('.bt-lecture')?.width,
+        book: bounds('.bt-cover')?.width, small: bounds('.small-row > .bt')?.width, lecture: bounds('.bt-lecture')?.width,
         lectureRatio: (bounds('.bt-lecture .lp')?.height || 0) / (bounds('.bt-lecture .lp')?.width || 1),
         flaps: sheets.map((el) => Boolean(el.querySelector('.open-book .cv'))),
         labelGap: Math.min(...[...pages.querySelectorAll('.open-book')].map((book) =>
@@ -123,9 +123,9 @@ try {
   await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 330, deltaX: 350, deltaY: 0 });
   ok('手势换页也会选中对应的页签', await until(`document.querySelector('#tabs [aria-current="page"]')?.dataset.tutor === 'math-tutor'`));
   await pick('chinese-tutor');
-  await tap('.pc.front .bt-act:not(.bt-cover)');
-  ok('看图说话从拍照屏进', await until(`document.querySelector('#photo-white').getBoundingClientRect().width > 0`));
-  await tap('#back');
+  await tap('.pc.front .bt-act[data-bid="0"]');
+  ok('看图说话进门就能在末页拍图', await until(`document.querySelector('#stage.on #st-frame')?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把要说的那幅图拍进来'`));
+  await tap('#st-x');
   await until(`!document.querySelector('#tutor.on')`);
   await pick('english-tutor');
   // 家长刚撤了这个按钮：进门请求拿到 bad_via，孩子应能回首页选其他入口。

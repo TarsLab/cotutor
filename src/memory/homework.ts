@@ -21,22 +21,26 @@ export async function homeworkPhotos(dir: string, subject: string, day: string):
   return names.filter((n) => PHOTO_RE.test(n)).sort(byName);
 }
 
-/** 这一科的作业本有哪几天(有照片的,从早到晚)和每天几张 */
-export async function homeworkDays(dir: string, subject: string): Promise<{ day: string; n: number }[]> {
+/** 日期目录只列名字，铺新的一批时才打开对应几天。 */
+export async function homeworkDates(dir: string, subject: string): Promise<string[]> {
   if (!SUBJECT_RE.test(subject)) return [];
-  const days = (await readdir(join(dir, subject)).catch(() => [] as string[])).filter((d) => DATE_RE.test(d)).sort();
-  const out: { day: string; n: number }[] = [];
+  return (await readdir(join(dir, subject)).catch(() => [] as string[])).filter((d) => DATE_RE.test(d) && Number.isFinite(Date.parse(d + 'T00:00:00Z'))).sort();
+}
+
+/** 这一科的作业本有哪几天(有照片的,从早到晚)和每天几张 */
+export async function homeworkDays(dir: string, subject: string): Promise<{ day: string; n: number; first: string }[]> {
+  const days = await homeworkDates(dir, subject);
+  const out = [];
   for (const day of days) {
-    const n = (await homeworkPhotos(dir, subject, day)).length;
-    if (n) out.push({ day, n });
+    const names = await homeworkPhotos(dir, subject, day);
+    if (names.length) out.push({ day, n: names.length, first: names[0] });
   }
   return out;
 }
 
 /** 最近的一张(最晚有照片的那天的最后一张;首页作业本的封面用):一张都没有 = null。从最晚那天往前找,不把每天都列一遍 */
 export async function latestHomework(dir: string, subject: string): Promise<{ day: string; name: string } | null> {
-  if (!SUBJECT_RE.test(subject)) return null;
-  const days = (await readdir(join(dir, subject)).catch(() => [] as string[])).filter((d) => DATE_RE.test(d)).sort().reverse();
+  const days = (await homeworkDates(dir, subject)).reverse();
   for (const day of days) {
     const names = await homeworkPhotos(dir, subject, day);
     if (names.length) return { day, name: names[names.length - 1] };

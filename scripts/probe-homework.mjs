@@ -7,11 +7,11 @@
  *  二、手指往下拖(往上滚):顶栏换成「星期五 11月20日」。
  *  三、目录:一周一排、老的在上,卡下只写星期几、今天还没拍是虚线框;点 13 日那张:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端(「11月13日第1张」)。
  *  四、目录点「今天」回到白纸;白纸上按「从相册选」,选一张、发给老师:照片接在后面,白纸上写「接着拍下一页」。
- * iPad 横屏各截一张。
- * 用法:node scripts/probe-homework.mjs [--photo <作业照片>] [--out <截图目录>]
+ * --picture-book 走看图说话按钮，再验今天的白纸条与返回续话题，并在同一节课里转屏截图。
+ * 用法:node scripts/probe-homework.mjs [--picture-book] [--photo <照片>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,12 @@ import { QUIET_ARGS } from './_quiet.mjs';
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
-const photo = resolve(opt('--photo') ?? join(repo, 'grades', 'grade-2', 'agents', 'math-tutor', 'activities', '例子图', '疏散图-填错.jpg'));
+const picture = args.includes('--picture-book');
+const T = picture ? 'chinese-tutor' : 'math-tutor';
+const bookTitle = picture ? '看图说话本' : '作业本';
+const entry = picture ? '.bt-act[data-bid="0"]' : '.bt-tile[data-tile="check"]';
+const paperTitle = picture ? '把要说的那幅图拍进来' : '把写好的作业拍进来';
+const photo = resolve(opt('--photo') ?? join(repo, 'grades', 'grade-2', 'agents', T, 'activities', '例子图', picture ? '借伞.jpg' : '疏散图-填错.jpg'));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const cdp = 9363;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,34 +45,64 @@ const { startFakeTeacher } = await import(join(repo, 'tests', '_fake-teacher.ts'
 const { kidSend } = await import(join(repo, 'tests', '_kid-send.ts'));
 const { photoSheetBox } = await import(join(repo, 'src', 'board', 'lesson.ts'));
 
-const look = async (o) => { const t = '{"question": "1", "box": [40, 30, 980, 900]}'; o.onDelta?.(`${t}\n`); return { ok: true, text: t, ms: 5 }; };
+const look = async (o) => {
+  const lines = ['{"question":"1","box":[40,30,980,900]}'];
+  if (picture) lines.push('{"full":"小狗","box":[500,350,585,390]}');
+  const text = lines.join('\n');
+  o.onDelta?.(text + '\n');
+  return { ok: true, text, ms: 5 };
+};
 const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
-const wsRoot = join(tmp, 'ws');
-await initWorkspace({ slug: 'ray', name: 'Ray', dir: wsRoot });
+const { root } = await initWorkspace({ slug: 'ray', name: 'Ray', dir: join(tmp, 'ws') });
+const { openSandbox } = await import('../src/app/cli/sandbox.ts');
+const wsRoot = (await openSandbox(root)).root;
+const { startFakeTts } = await import('../tests/_fake-tts.ts');
+const tts = await startFakeTts({ tone: true });
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
+const answer = '小狗抬头看着男孩';
+fake.kidText = picture ? answer : '写两行';
 const cfgFile = join(wsRoot, 'cotutor.json');
 const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
 cfg.runtimes = { default: 'stream', stream: { api: 'bailian', model: 'fake-stream' } };
 for (const t of Object.values(cfg.tutors)) delete t.runtime;
-cfg.live = { voices: { 'math-tutor': 'Serena' } };
+cfg.live = { voices: { [T]: 'Serena' } };
 writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
 const wsx = loadWorkspace(wsRoot);
 let now = new Date(2026, 10, 13, 19, 5);
+// 一直听时，设备只送静音；模拟孩子的作答由试用页的打字入口送出。
+const { wavOfPcm } = await import('../src/shared/wav.ts');
+const micFile = join(tmp, 'quiet.wav');
+writeFileSync(micFile, wavOfPcm(Buffer.alloc(32000), 16000));
 const ctx = createContext(wsx, { look, now: () => now });
 await ctx.reload();
-const T = 'math-tutor';
+if (picture) {
+  const { publishHome } = await import('../src/runtime/home/store.ts');
+  cpSync(join(repo, 'tests/fixtures/lectures'), join(wsRoot, 'lectures'), { recursive: true });
+  const older = join(wsx.paths.vault, bookTitle, '语文', '2026-11-03');
+  mkdirSync(older, { recursive: true });
+  cpSync(photo, join(older, '原图.jpg'));
+  mkdirSync(wsx.dirs.home, { recursive: true });
+  writeFileSync(join(wsx.dirs.home, 'draft.md'), ['```tutor chinese-tutor', 'activity 看图说话', '小课堂 2026-10-06-pingjunfen 看完这堂课说说图', 'activity: 看图说话', '```', ''].join('\n'));
+  const pub = await publishHome(wsx, { now });
+  if (!pub.ok) throw Error(JSON.stringify(pub.check.issues));
+}
 
 // 11 月 13 日、20 日:检查作业各拍了一张,20 日那张上孩子画了一笔
 for (const [d, ink] of [[13, false], [20, true]]) {
   now = new Date(2026, 10, d, 19, 5);
   const home = (await route('GET', '/api/kid/home', ctx)).json;
   const up = (await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${readFileSync(photo).toString('base64')}` })).json;
-  const sent = await kidSend(ctx, T, { text: '', via: { home: home.home, button: 'check' }, photos: [up.path] });
+  const sent = await kidSend(ctx, T, { text: '', via: { home: home.home, button: picture ? 0 : 'check' }, photos: [up.path] });
   for (let i = 0; i < 200 && ctx.runner.running(T); i++) await sleep(25);
   await ctx.runner.flush();
   if (!ink) continue;
+  if (picture) {
+    await kidSend(ctx, T, { thread: sent.json.thread, text: answer });
+    for (let i = 0; i < 200 && ctx.runner.running(T); i++) await sleep(25);
+  }
   // 画在这一天自己那张上(作业本里上面还有以前那天的)
   const l = (await route('GET', `/api/kid/lesson?tutor=${T}&date=2026-11-${d}&thread=${sent.json.thread}`, ctx)).json.lesson;
   const pg = l.pages.find((x) => x.id === '作业');
@@ -77,14 +112,19 @@ for (const [d, ink] of [[13, false], [20, true]]) {
 now = new Date(2026, 10, 23, 19, 0);
 
 const upgrade = makeLiveUpgrade({ endpoint: fake.endpoint });
-const server = createServer(createHandler(ctx));
+const requests = [];
+const handler = createHandler(ctx);
+const server = createServer((req, res) => {
+  if (req.url?.includes('/api/kid/homework/')) requests.push(new URL(req.url, 'http://localhost'));
+  return handler(req, res);
+});
 server.on('upgrade', (req, socket, head) => { void upgrade(req, socket, head, ctx).then((took) => { if (!took) socket.destroy(); }); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 let browser = null;
 try {
-  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--no-sandbox', '--hide-scrollbars', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
+  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--no-sandbox', '--hide-scrollbars', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${micFile}`, '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
   let wsUrl = null;
   for (let i = 0; i < 40 && !wsUrl; i++) { try { wsUrl = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
   if (!wsUrl) throw new Error('Chrome 没起来');
@@ -125,23 +165,36 @@ try {
 
   // 一、首页点数学的「检查作业」:直接铺一整本,窗停在最后那张白纸
   await send('Page.navigate', { url: `${base}/` });
-  await until(`Boolean(document.querySelector('[data-tutor="math-tutor"]'))`);
-  await evaluate(`document.querySelector('#tabs .tab[data-tutor="math-tutor"]').click(), true`);
-  await until(`document.querySelector('.pc[data-tutor="math-tutor"]').classList.contains('front')`, 5000);
+  await until(`Boolean(document.querySelector('[data-tutor="${T}"]'))`);
+  await evaluate(`document.querySelector('#tabs .tab[data-tutor="${T}"]').click(), true`);
+  await until(`document.querySelector('.pc[data-tutor="${T}"]').classList.contains('front')`, 5000);
   await sleep(800);
-  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="math-tutor"] .bt-tile[data-tile="check"] .cv-hw'); const img = c && c.querySelector('.hp img'); return img && img.complete && img.naturalWidth ? { day: c.querySelector('.hd')?.textContent, label: c.querySelector('.hl b')?.textContent } : null; })()`);
-  ok('首页「检查作业」是作业本的封面,带最近那一张和那天', hwCover?.label === '作业本' && hwCover?.day === '11月20日', JSON.stringify(hwCover));
+  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry} .cv-hw'); const img = c && c.querySelector('.hp img'); return img && img.complete && img.naturalWidth ? { day: c.querySelector('.hd')?.textContent, label: c.querySelector('.hl b')?.textContent } : null; })()`);
+  ok(bookTitle + '的封面带着最近那一张和那天', hwCover?.label === bookTitle && hwCover?.day === '11月20日', JSON.stringify(hwCover));
   console.log('  ', await shot('0-首页.png'));
-  const tile = await until(`(() => { const b = document.querySelector('[data-tutor="math-tutor"] .bt-tile[data-tile="check"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const tile = await until(`(() => { const b = document.querySelector('[data-tutor="${T}"] ${entry}'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await tapAt(tile.x, tile.y);
   const laid = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelector('.bk-blank') && d.querySelectorAll('.bk-past path').length > 0; })()`, 20000);
   await sleep(1200);
   const st1 = await evaluate(`(() => { const d = ${STAGE}; return { divs: [...d.querySelectorAll('.bk-div')].map((x) => (x.querySelector('.wk')?.textContent ?? '') + '|' + x.querySelector('.dy').textContent), blank: d.querySelector('.bk-blank b')?.textContent, start: document.querySelector('#photo-white').getBoundingClientRect().width > 0, bp: getComputedStyle(document.querySelector('#st-bp')).display }; })()`);
   const paper = await inStage('.bk-blank');
   const b1 = await bar();
-  ok('点「检查作业」:不到拍照屏,铺一整本(两周各一道宽条,今天一道宽条),最后一张白纸;那天画的一笔垫在页上', Boolean(laid) && !st1.start && JSON.stringify(st1.divs) === JSON.stringify(['11月9日 – 15日|星期五', '11月16日 – 22日|星期五', '11月23日 – 29日|今天']) && st1.blank === '把写好的作业拍进来', JSON.stringify(st1));
+  ok(bookTitle + '直接铺一整本，最后是白纸，旧笔迹在以前的照片上', Boolean(laid) && !st1.start && JSON.stringify(st1.divs) === JSON.stringify(['11月9日 – 15日|星期五', '11月16日 – 22日|星期五', '11月23日 – 29日|今天']) && st1.blank === paperTitle, JSON.stringify(st1));
   ok('窗停在白纸的顶上(上半是 20 日那张,下半是白纸);顶栏「今天」、有目录,没有前后天,右上角没有拍照', paper && paper.top > 250 && paper.top < 560 && b1.ttl === '今天' && b1.toc && !b1.prev && !b1.next && st1.bp === 'none', JSON.stringify({ paper, b1, bp: st1.bp }));
   console.log('  ', await shot('1-进门.png'));
+
+  if (picture) {
+    const seen = requests.filter((q) => q.pathname.endsWith('/past')).flatMap((q) => q.searchParams.getAll('src'));
+    ok('进门只铺最近两周，只取进窗那张的旧记号', await evaluate(`${STAGE}.querySelectorAll('.bk-page').length === 2`) && seen.length === 1 && seen[0].includes('/2026-11-20/'), JSON.stringify(seen));
+    ok('看图说话本的白纸有拍整幅图的说明', await evaluate(`${STAGE}.querySelector('.bk-blank small')?.textContent === '整幅图都拍进来;没有图,直接说也行'`));
+    for (const [name, width, height] of [['iPad竖屏', 820, 1180], ['手机', 390, 844], ['iPad横屏', 1180, 820]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await sleep(450);
+      const b = await inStage('.bk-blank [data-go="camera"]');
+      ok(name + '仍在今天、拍照按钮在窗里', await ttl() === '今天' && b && b.y >= 0 && b.y < height && b.x >= 0 && b.x < width, JSON.stringify(b));
+      await shot('看图说话-' + name + '.png');
+    }
+  }
 
   // 二、往上滚:顶栏跟着写那一天
   await drag(590, 200, 760);
@@ -149,19 +202,30 @@ try {
   ok('手指往下拖(往上滚):顶栏换成「星期五 11月20日」', Boolean(up20), await ttl());
   await sleep(800);
   console.log('  ', await shot('2-往上滚.png'));
+  if (picture) ok('以前那天留着老师的圈和孩子的笔，白纸条没有带过来', await evaluate(`${STAGE}.querySelector('.bk-past .bk-mark') && ${STAGE}.querySelector('.bk-past-ink') && !${STAGE}.querySelector('.bk-strip-text')`));
 
   // 三、目录:一周一排;点 13 日那张滚过去
   await tapSel('#st-toc');
   const toc = await until(`(() => { const s = [...document.querySelectorAll('#hwk.on section')]; return s.length ? s.map((x) => x.querySelector('h4').textContent + ':' + [...x.querySelectorAll('.c')].map((c) => c.querySelector('b').textContent + (c.classList.contains('none') ? '(还没拍)' : '') + (c.classList.contains('cur') ? '*' : '')).join(',')) : null; })()`, 5000);
-  ok('目录:一周一排、老的在上;卡下只写星期几;今天还没拍是虚线框;窗停在的那天描出来', JSON.stringify(toc) === JSON.stringify(['11月9日 – 15日:星期五', '11月16日 – 22日:星期五*', '11月23日 – 29日:今天(还没拍)']), JSON.stringify(toc));
+  ok('目录:一周一排、老的在上;卡下只写星期几;今天还没拍是虚线框;窗停在的那天描出来', JSON.stringify(toc) === JSON.stringify([...(picture ? ['11月2日 – 8日:星期二'] : []), '11月9日 – 15日:星期五', '11月16日 – 22日:星期五*', '11月23日 – 29日:今天(还没拍)']), JSON.stringify(toc));
   await sleep(600);
   console.log('  ', await shot('3-目录.png'));
-  await tapSel('#hwk section:first-child .c');
+  await tapSel('#hwk .c[aria-label*="11月13日"]');
   const at13 = await until(`!document.querySelector('#hwk').classList.contains('on') && document.querySelector('#st-ttl').textContent === '星期五11月13日'`, 8000);
   const viewed = await until(`fetch('/api/kid/conversations/${T}/today').then((r) => r.json()).then((j) => { const th = j.messages?.at(-1)?.thread; return th ? fetch('/api/kid/lesson?tutor=${T}&date=2026-11-23&thread=' + th).then((r) => r.json()).then((x) => (x.lesson?.view?.[1] ?? 9999) < 400 ? x.lesson.view : null) : null; })`, 8000);
   ok('点 13 日:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端', Boolean(at13) && Array.isArray(viewed) && viewed[1] < 400, JSON.stringify({ ttl: await ttl(), viewed }));
   await sleep(800);
   console.log('  ', await shot('4-11月13日.png'));
+
+  if (picture) {
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 590, y: 360, deltaX: 0, deltaY: -150 });
+    ok('滚到顶部接上上一批，13 日那张仍在眼前', await until(`${STAGE}.querySelectorAll('.bk-page').length === 3`) && (await ttl()) === '星期五11月13日');
+    const prior = () => requests.filter((q) => q.pathname.endsWith('/past')).flatMap((q) => q.searchParams.getAll('src')).filter((s) => s.includes('/2026-11-03/'));
+    ok('刚接上的旧照片还在窗外，没有取它的记号', !prior().length);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 590, y: 360, deltaX: 0, deltaY: -1800 });
+    const at3 = await until("document.querySelector('#st-ttl').textContent === '星期二11月3日'");
+    ok('旧照片进窗后只取一次记号', at3 && prior().length === 1);
+  }
 
   // 四、回到今天,白纸上从相册选一张发给老师
   await tapSel('#st-toc');
@@ -173,7 +237,7 @@ try {
   if (alb) await tapAt(alb.x, alb.y);
   await sleep(DOUBLE_WAIT);
   const doc = await send('DOM.getDocument', { depth: 1 });
-  const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'input[type=file]:not([capture])' });
+  const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'body > input[type=file]:not([capture])' });
   if (input.result?.nodeId) await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [photo] });
   const psOn = await until(`(() => { const b = document.querySelector('#ps.on #ps-go'); return b && !b.disabled; })()`, 10000);
   ok('白纸上按「从相册选」:开相册,选了进发照片屏', Boolean(alb) && Boolean(input.result?.nodeId) && Boolean(psOn), JSON.stringify({ alb, input: input.result?.nodeId, psOn }));
@@ -183,14 +247,56 @@ try {
   await sleep(1200);
   const why = await evaluate(`(() => { const d = ${STAGE}; return { pages: d?.querySelectorAll('.bk-page').length, blank: d?.querySelector('.bk-blank b')?.textContent, phase: d?.querySelector('.bk-board')?.dataset.phase, divs: d?.querySelectorAll('.bk-div').length }; })()`);
   const msgs = (await (await fetch(`${base}/api/kid/conversations/${T}/today`)).json()).messages?.map((m) => ({ t: m.text, p: m.photos?.length, enter: m.enter })) ?? null;
-  ok('发了一张:接在后面(今天那道宽条还在),白纸上写「接着拍下一页」,顶栏「今天」', got === 3 && (await ttl()) === '今天', JSON.stringify({ got, ttl: await ttl(), why, msgs }));
+  ok('发了一张:接在后面(今天那道宽条还在),白纸上写「接着拍下一页」,顶栏「今天」', got === (picture ? 4 : 3) && (await ttl()) === '今天', JSON.stringify({ got, ttl: await ttl(), why, msgs }));
   console.log('  ', await shot('5-今天拍了.png'));
+  if (picture) {
+    const strip = `Array.from(${STAGE}?.querySelectorAll('.bk-strip-text') || [], el => el.textContent).join(' ')`;
+    const before = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json.messages.at(-1).thread;
+    await tapSel('#cv-type');
+    await until("document.activeElement?.id === 'typed'");
+    await send('Input.insertText', { text: answer });
+    await tapSel('#go');
+    ok('今天图下的白纸条写着孩子说的那句话', await until(strip + " === '小狗抬头看着男孩。'", 18000), await evaluate(strip));
+    await shot('看图说话-今天的白纸条.png');
+    await tapSel('#st-x');
+    await until("!document.querySelector('#tutor').classList.contains('on')");
+    const homeEntry = `.pc.front[data-tutor="${T}"] ${entry}`;
+    await until(`document.querySelector(${JSON.stringify(homeEntry + ' .open-book')})`);
+    const hit = await tapSel(homeEntry);
+    const back = await until(strip + " === '小狗抬头看着男孩。'", 12000);
+    const today = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json;
+    ok('回首页再进同一个话题，白纸条仍在', hit && back && today.messages.at(-1)?.thread === before, JSON.stringify({ hit, back, before, after: today.messages.at(-1)?.thread, bar: await bar() }));
+    // 同一本也能从小课堂进：先真的播到片尾，再在册上等孩子。
+    await tapSel('#st-x');
+    await until("!document.querySelector('#tutor.on')");
+    const lectures = '.pc.front .bt-lecture';
+    await until("document.querySelector('.pc.front .bt-lecture')");
+    const calls = teacher.requests.length;
+    await evaluate(`document.querySelector(${JSON.stringify(lectures)}).scrollIntoView({block:'center'})`);
+    await tapSel(lectures);
+    const play = await until(`Boolean(${STAGE}?.querySelector('.lc-start'))`);
+    ok('从小课堂进，先播放课，输入条收着', play && await evaluate("document.body.classList.contains('nosend')"));
+    const button = await inStage('.lc-start');
+    if (button) await tapAt(button.x, button.y);
+    const switched = await until(`${STAGE}?.querySelector('.bk-blank b') && !document.body.classList.contains('nosend')`, 32000);
+    const indexFile = join(wsx.dirs.conversations, T, '2026-11-23.json');
+    const door = JSON.parse(readFileSync(indexFile, 'utf8')).messages.at(-1);
+    ok('课放完自动翻开这本，只有进门、老师还没接话', switched && door.enter && teacher.requests.length === calls, JSON.stringify(door.thread));
+    await tapSel('#cv-type');
+    await until("document.activeElement?.id === 'typed'");
+    fake.kidText = '我想接着说那幅图';
+    await send('Input.insertText', { text: fake.kidText });
+    await tapSel('#go');
+    const spoke = await until(`fetch('/api/kid/conversations/${T}/today').then(r => r.json()).then(j => j.messages.find(m => m.thread === ${JSON.stringify(door.thread)} && m.lecture?.bundle === '2026-10-06-pingjunfen' && m.question === '我想接着说那幅图' && m.reply))`);
+    ok('孩子开口才有第一轮，带着刚看完的小课堂', Boolean(spoke) && teacher.requests.length > calls);
+  }
   ok('页面没有脚本报错', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log(`\n截图在 ${shots}`);
   ws.close();
 } finally {
   browser?.kill();
   server.close();
+  await tts.close();
   await teacher.close();
   await fake.close?.();
 }

@@ -80,7 +80,7 @@ export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[];
   if (p.kind === 'photo') {
     const layers = p.photos.map((ph, i) => photoBookPage(i + 1, ph, src.photos?.[ph.src] ?? null));
     const pages = layers.map((x) => x.page);
-    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day)), blocks: layers.flatMap((x) => x.blocks), zones: [] };
+    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [] };
   }
   if (p.kind === 'workbook') {
     const wb = src.workbooks?.[p.src];

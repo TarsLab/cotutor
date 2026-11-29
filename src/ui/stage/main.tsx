@@ -70,7 +70,7 @@ function App(): JSX.Element {
   const onCell = useCallback((id: string, strokes: [number, number][][], model: string | null, blank: boolean) => post({ type: 'cell', id, strokes, model, ...(blank ? { blank } : {}) }), []);
   const onWipe = useCallback(() => post({ type: 'wipe' }), []);
   const onPen = useCallback(() => post({ type: 'pen' }), []);
-  const onDay = useCallback((day: string) => post({ type: 'day', day }), []);
+  const onDay = useCallback((day: string, visible: string[], older?: string) => post({ type: 'day', day, visible, older }), []);
   const onCapture = useCallback((camera: boolean) => post({ type: 'capture', camera }), []);
   const onLectureDone = useCallback((w: LectureWatch) => post({ type: 'lecture', event: 'finished', ...w }), []);
   const onRangeDone = useCallback(() => post({ type: 'phase', phase: 'done' }), []);

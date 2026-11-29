@@ -140,7 +140,7 @@ export function photoView(p: PhotoPage, t: ReturnType<typeof pageText>, box: Box
   const labels = homeworkLabels(p);
   const shown = t.sheets.filter((s) => s.top < box[3] && s.top + s.height > box[1]).map((s) => labels[s.n - 1]).filter(Boolean);
   const rest = said.replace(/^第 [\d–]+ 张:?/, '').replace(/^空白处$/, '');
-  if (!shown.length) return '作业本最后那张白纸(拍照的地方)';
+  if (!shown.length) return `${p.title}最后那张白纸(拍照的地方)`;
   const days = [...new Set(shown.map((x) => x.day))];
   const where = days.length > 1 ? `${shown[0].label}到${shown[shown.length - 1].label}` : shown.length > 1 ? `${shown[0].label}–${shown[shown.length - 1].k}张` : shown[0].label;
   return [where, rest].filter(Boolean).join(':');
@@ -168,7 +168,7 @@ function turnTo(l: Lesson, name: string, src: LessonSource): { page: PageSource 
   }
   // 作业本的一天(「11月20日」「2026-11-20」)也是回到作业本那一页
   const hwBook = l.pages.find((x): x is Extract<typeof x, { kind: 'photo' }> => x.kind === 'photo' && Boolean(x.day));
-  if (name === PHOTO_PAGE || name === '照片' || name === '作业照片' || name === '今天' || name === '作业本' || (hwBook && homeworkDay(hwBook, name))) {
+  if (name === PHOTO_PAGE || name === '照片' || name === '作业照片' || name === '今天' || (hwBook && (name === hwBook.title || homeworkDay(hwBook, name)))) {
     const p = l.pages.find((x) => x.kind === 'photo');
     if (!p) return { why: '孩子还没拍照片,没有照片页可翻' };
     const { teacher: _t, kid: _k, open: _o, ...page } = p;

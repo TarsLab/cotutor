@@ -298,7 +298,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const add = ev.photos.filter((x) => x.w > 0 && x.h > 0 && !old.some((o) => o.src === x.src)).map((x) => (ev.day ? { ...x, day: ev.day } : x));
       if (!add.length) return had ? { ...l, at: LS_PHOTO_PAGE } : l;
       const photos = [...old, ...add];
-      const page: LessonPage = had && had.kind === 'photo' ? { ...had, photos } : { id: LS_PHOTO_PAGE, kind: 'photo', title: ev.day ? LS_HOMEWORK : LS_PHOTO_PAGE, photos, pick: ev.pick, ...(ev.day ? { day: ev.day } : {}), ...emptyLayers() };
+      const page: LessonPage = had && had.kind === 'photo' ? { ...had, photos } : { id: LS_PHOTO_PAGE, kind: 'photo', title: ev.day ? ev.book ?? LS_HOMEWORK : LS_PHOTO_PAGE, photos, pick: ev.pick, ...(ev.day ? { day: ev.day } : {}), ...emptyLayers() };
       const pages = had ? l.pages.map((p) => (p === had ? page : p)) : [...l.pages, page].slice(-LS_PAGES_MAX);
       // 窗移到新拍的第一张的顶上(当老师「看」了它:舞台照 look.n 移窗);作业本里是今天的第几张
       const first = old.length;

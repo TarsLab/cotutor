@@ -587,7 +587,7 @@ __VOICE_CSS__
     <div class="foot" id="ps-foot"><button type="button" id="ps-cancel">取消</button><button type="button" id="ps-go">发给老师</button></div>
   </div>
   <div id="tbk"><div class="hd"><b>选课本页</b><button type="button" id="tbk-x" aria-label="关上"></button></div><div class="ls"></div></div>
-  <div id="hwk"><div class="hd"><b>作业本 · 目录</b><button type="button" id="hwk-x" aria-label="关上"></button></div><div class="ls"></div></div>
+  <div id="hwk"><div class="hd"><b></b><button type="button" id="hwk-x" aria-label="关上"></button></div><div class="ls"></div></div>
 </section>
 <script>
 // 孩子端的流水(kid-log.ts):最先装上出错的监听;打开那一下在下面 kidLog.start
@@ -782,7 +782,7 @@ ${HOME_TILES_JS}
     const img = (src, box) => h('img', { src, alt: '', loading: 'lazy', decoding: 'async', on: { error: () => box.classList.add('nopic') } });
     if (c.kind === 'book') { const box = h('span', { class: 'cv cv-book' }, h('b', {}, c.title), c.sub ? h('small', {}, c.sub) : null); if (c.image) box.append(img(c.image, box)); return box; }
     if (c.kind === 'homework') {
-      const box = h('span', { class: 'cv cv-hw' + (c.image ? '' : ' nopic') }, h('span', { class: 'hl' }, h('b', {}, '作业本'), h('small', {}, c.subject)));
+      const box = h('span', { class: 'cv cv-hw' + (c.image ? '' : ' nopic') }, h('span', { class: 'hl' }, h('b', {}, c.title), h('small', {}, c.subject)));
       if (c.image) box.append(h('span', { class: 'hp' }, img(c.image, box)), c.day ? h('small', { class: 'hd' }, Number(c.day.slice(5, 7)) + '月' + Number(c.day.slice(8, 10)) + '日') : null);
       return box;
     }
@@ -1175,7 +1175,7 @@ ${HOME_TILES_JS}
     // 数学的照片上点的是数和算式,不弹田字格(同服务端);作业本:接在整本后面,记着今天(同服务端)
     const book = BP.base === 'homework' && LS.l ? LS.l.pages.find((x) => x.kind === 'photo' && x.day) : null;
     const today = BP.base === 'homework' ? (book ? book.day : (S.day && S.day.date) || '') : '';
-    const ev = { t: 'photo', photos, pick: !(S.tutor && S.tutor.subject === '数学'), ...(today ? { day: today } : {}) };
+    const ev = { t: 'photo', photos, pick: !(S.tutor && S.tutor.subject === '数学'), ...(today ? { day: today, book: book?.title } : {}) };
     const l = lessonStep(LS.on && LS.l ? LS.l : lessonInit(), ev);
     if (LS.on && LS.l) { LS.l = l; lsShow(); return; }
     lsStart(l);
@@ -1207,6 +1207,7 @@ ${HOME_TILES_JS}
     const card = (d) => h('button', { type: 'button', class: 'c' + (d.photos.length > 1 ? ' many' : '') + (d.photos.length ? '' : ' none') + (d.day === cur ? ' cur' : ''), 'aria-label': weekday(d.day) + ' ' + dayTitle(d.day) + (d.photos.length ? '' : ',还没拍'), on: { click: () => hwGoDay(d.day) } },
       h('span', { class: 'th' }, d.photos.length ? h('img', { src: '/api/kid/image?p=' + encodeURIComponent(d.photos[0].src), alt: '', loading: 'lazy' }) : h('span', {}, '还没拍')),
       h('b', {}, d.day === p.day ? '今天' : weekday(d.day)));
+    $('#hwk .hd b').textContent = p.title + ' · 目录';
     $('#hwk').style.setProperty('--bk', tutorColor());
     $('#hwk .ls').replaceChildren(...weeks.map((w) => h('section', {}, h('h4', {}, h('span', {}, weekName(w.days[0].day))), h('div', { class: 'row' }, ...w.days.map(card)))));
     $('#hwk').classList.add('on');

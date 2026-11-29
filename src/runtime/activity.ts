@@ -4,6 +4,7 @@
  */
 import {
   ACTIVITY_BASES,
+  PHOTO_BOOK_NAME,
   ACTIVITY_OLD_BOARD,
   ACTIVITY_LISTENS,
   ACTIVITY_REPLIES,
@@ -170,6 +171,7 @@ export function parseActivity(text: string): ParsedActivity {
     name: frontmatter.name ?? '',
     description: frontmatter.description ?? '',
     ...(frontmatter.base?.trim() ? { base: frontmatter.base.trim() } : oldBoard ? { base: 'photo' } : {}),
+    ...(frontmatter.book !== undefined ? { book: frontmatter.book.trim() } : {}),
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
     ...(frontmatter.start?.trim() ? { start: frontmatter.start.trim() } : {}),
@@ -258,6 +260,7 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   if (a.old?.length) issues.push({ level: 'note', text: `头上的「${a.old.join('」「')}」不用再写了:课里没有卡,铺哪种页写 base: photo(孩子拍的作业)、textbook(课本)或 lecture(小课堂),老师在讲稿里写动作(cards/动作怎么写.md)。现在照 base: ${activityBase(a)} 读` });
   if (a.base === undefined && !a.old?.length) issues.push({ level: 'note', text: '头上没写 base:当 base: photo(进来先拍照,不拍就是白纸)' });
   if (a.base !== undefined && !ACTIVITY_BASES[a.base]) fix(`头上 base 写的「${a.base}」不认得:只有 ${Object.keys(ACTIVITY_BASES).join('、')}`);
+  if (a.book !== undefined && (a.base !== 'homework' || !PHOTO_BOOK_NAME.test(a.book))) fix('book 要和 base: homework 一起写，值是照片册的单个目录名');
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');
   if (a.listen !== undefined && !ACTIVITY_LISTENS[a.listen]) fix(`头上 listen 写的「${a.listen}」不认得:只有 ${Object.keys(ACTIVITY_LISTENS).join('、')}(不写 = 照老师的,缺省按住说)`);
   if (a.start !== undefined && !ACTIVITY_STARTS[a.start]) fix(`头上 start 写的「${a.start}」不认得:只有 ${Object.keys(ACTIVITY_STARTS).join('、')}(不写 = 孩子先说)`);

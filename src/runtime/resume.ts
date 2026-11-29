@@ -1,10 +1,10 @@
 /** 今天同一位老师的入口按 activity 和完整参数找话题。进门和首页共用，空闲从消息收尾和板上最后一件事算起。 */
-import { spokeIn, threads, type ActivityRun, type ConversationIndex, type ConversationMessage, type Workspace } from '../schema/index.ts';
+import { HOMEWORK_TITLE, spokeIn, threads, type ActivityRun, type ConversationIndex, type ConversationMessage, type Workspace } from '../schema/index.ts';
 import { localDate } from '../shared/time.ts';
 import { sameRuntime } from './journal/conversation.ts';
 import { lastBoardAt } from './journal/board-log.ts';
 
-export const activityKey = (a: ActivityRun): string => JSON.stringify([a.name, Object.keys(a.params).sort().map((k) => [k, a.params[k]])]);
+export const activityKey = (a: ActivityRun, source: { base?: string; book?: string }): string => JSON.stringify([a.name, source.base === 'homework' ? source.book ?? HOMEWORK_TITLE : null, Object.keys(a.params).sort().map((k) => [k, a.params[k]])]);
 
 export function lastActivityAt(messages: readonly ConversationMessage[], boardAt = 0): number {
   return messages.reduce((at, m) => m.bookkeep || m.tidy || m.backMinutes !== undefined ? at
@@ -24,7 +24,7 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
   for (const [thread, mine] of groups) {
     const first = mine[0];
     if (!first.activity || first.from === 'system' || first.lecture || first.base === 'lecture' || first.eval || index.booked[thread]) continue;
-    const key = activityKey(first.activity);
+    const key = activityKey(first.activity, first);
     if (!keys.has(key) || !sameRuntime(index, thread, runtime) || !spokeIn(mine, thread)) continue;
     if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && !m.opening && (m.photos?.length || m.action || m.via?.label !== m.text))) continue;
     const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));

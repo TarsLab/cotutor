@@ -14,7 +14,7 @@ import { lessonPage } from '../../board/lesson.ts';
 import { BOOK_TOC, bookPageAt, bookSheets } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { threads } from '../../schema/index.ts';
-import { activityName, findActivityFile, lectureActivity } from '../activities.ts';
+import { activityName, findActivityFile, lectureActivity, listActivities } from '../activities.ts';
 import { lintActivity, parseActivity, resolveParams } from '../activity.ts';
 import { activityLook, arrangeHome, buttonWorkbook, dropFixes, homeActivities, homeOwners, faceTutor, homeId, homeIssues, homeLectures, homeTutors, kidButtons, kidTiles, parseHome, type ActivityLook, type KidCover, type HomeCheckContext, type HomeDoc, type HomeIssue, type HomeTutorInfo, type KidHomeButton, type KidHomeTile, type KidHomeLive } from './home.ts';
 import type { BoardCard } from '../../board/presentation.ts';
@@ -25,7 +25,7 @@ import { readWorkbook } from '../../memory/workbook.ts';
 import { bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
 import { latestHomework } from '../../memory/homework.ts';
-import { homeworkSubject } from '../homework.ts';
+import { photoBook } from '../homework.ts';
 import { canonicalSubject } from '../../schema/index.ts';
 
 export function homeFiles(ws: Pick<Workspace, 'dirs'>): { dir: string; draft: string; published: string; history: string } {
@@ -139,11 +139,21 @@ async function bookCover(ws: Workspace, tutor: string, now: Date): Promise<KidCo
   return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}) };
 }
 
-/** 作业本那张卡的封面:最近的一张照片和那天(一张都没有就只有字) */
-async function homeworkCover(ws: Workspace, tutor: string): Promise<KidCover> {
-  const subject = homeworkSubject(ws, tutor);
-  const last = await latestHomework(ws.paths.homework, subject);
-  return { kind: 'homework', subject, ...(last ? { image: `/api/kid/homework/photo?tutor=${encodeURIComponent(tutor)}&day=${last.day}&f=${encodeURIComponent(last.name)}`, day: last.day } : {}) };
+/** 这位老师可用的照片册；多个 activity 同名的册只列一次。 */
+export async function photoBookNames(ws: Workspace, tutor: string): Promise<string[]> {
+  const names = new Set<string>();
+  for (const ref of await listActivities(join(ws.root, 'agents'), tutor)) {
+    const act = await usableActivity(ws, tutor, ref.name);
+    if (act?.base === 'homework') names.add(photoBook(ws, tutor, act.book).title);
+  }
+  return [...names];
+}
+
+/** 照片册的封面:最近的一张照片和那天(一张都没有就只有字) */
+async function homeworkCover(ws: Workspace, tutor: string, name?: string): Promise<KidCover> {
+  const { dir, subject, title } = photoBook(ws, tutor, name);
+  const last = await latestHomework(dir, subject);
+  return { kind: 'homework', title, subject, ...(last ? { image: `/api/kid/homework/photo?tutor=${encodeURIComponent(tutor)}&book=${encodeURIComponent(title)}&day=${last.day}&f=${encodeURIComponent(last.name)}`, day: last.day } : {}) };
 }
 
 /** 还没有课本时给家长的一句(家长端首页、doctor):去哪下载、放哪、文件名要带什么 */
@@ -374,7 +384,7 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
       usable.set(`${name}/${t.activity}`, act);
       tiles.push(t.id);
       looks.set(t.activity, activityLook(act));
-      const cover = act.base === 'textbook' ? await bookCover(ws, name, now) : act.base === 'homework' ? await homeworkCover(ws, name) : null;
+      const cover = act.base === 'textbook' ? await bookCover(ws, name, now) : act.base === 'homework' ? await homeworkCover(ws, name, act.book) : null;
       if (cover) covers.set(t.activity, cover);
     }
     const tileEntries = kidTiles(tiles, { usable: () => true, looks, covers });
@@ -383,7 +393,7 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
       const act = usable.get(`${name}/${activity}`);
       if (!act || !canResume(act)) return;
       const params = resolveParams(act, raw);
-      if (!params.issues.length) entries.set(entry, activityKey({ name: activity, params: params.values }));
+      if (!params.issues.length) entries.set(entry, activityKey({ name: activity, params: params.values }, act));
     };
     for (const tile of tileEntries) register(tile, tile.label, {});
     for (const b of buttons) {
@@ -391,7 +401,7 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
       if (b.kind !== 'start' || src.kind !== 'activity') continue;
       register(b, src.activity, src.params);
       if (!b.cover && (b.base === 'textbook' || b.base === 'homework')) {
-        b.cover = covers.get(src.activity) ?? (b.base === 'textbook' ? await bookCover(ws, name, now) : await homeworkCover(ws, name)) ?? undefined;
+        b.cover = covers.get(src.activity) ?? (b.base === 'textbook' ? await bookCover(ws, name, now) : await homeworkCover(ws, name, usable.get(`${name}/${src.activity}`)?.book)) ?? undefined;
         if (b.cover) covers.set(src.activity, b.cover);
       }
     }

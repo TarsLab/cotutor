@@ -274,7 +274,7 @@ export type KidHomeButton =
  */
 export type KidCover =
   | { kind: 'book'; book: string; title: string; sub: string; image?: string }
-  | { kind: 'homework'; subject: string; image?: string; day?: string }
+  | { kind: 'homework'; title: string; subject: string; image?: string; day?: string }
   | { kind: 'workbook'; image: string };
 
 /** 孩子端老师卡上常驻的一块方砖(HOME_TILES):label = activity 的名字 */

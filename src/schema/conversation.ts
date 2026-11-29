@@ -136,6 +136,8 @@ const MessageObjectSchema = z.object({
    * 话题第一条:这一节课铺哪种页(activity 头上的 base:);这节课的样子在 <date>.<话题>.lesson.json,板的日志在 <date>.<话题>.board.jsonl。
    */
   base: z.enum(['textbook', 'photo', 'lecture', 'workbook', 'homework']).optional(),
+  /** 话题第一条记着进门时的照片册名。旧作业本没有这一项。 */
+  book: z.string().optional(),
   /** 话题第一条:这节课一直听(activity 头上 listen: open);孩子端回到这节课照它换 */
   listen: z.literal('open').optional(),
 });

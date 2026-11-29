@@ -86,7 +86,7 @@ export interface Strip { key: string; box: Box; items: StripItem[] }
 export interface PagePhoto { src: string; w: number; h: number; day?: string }
 /** 照片页、白纸页、小课堂页的 id(一节课各只有一页;课本的一课是「册子#课名」;作业本就是照片页) */
 export const PHOTO_PAGE = '作业';
-/** 作业本那一页(带 day 的照片页)的 title */
+/** 照片册未指定名字时沿用的册名，也是原有作业本的页名。 */
 export const HOMEWORK_TITLE = '作业本';
 export const WHITE_PAGE = '白纸';
 export const LECTURE_PAGE = '小课堂';
@@ -222,7 +222,7 @@ export type LessonEvent =
   /** 在课本的一个田字格里写好了(放好):这一格的笔画整个换成这些;空的 = 这一格擦干净了 */
   | { t: 'cell'; id: string; strokes: [number, number][][] }
   /** 孩子拍来了几张(应用收下就铺,不等老师):接在照片页后面,没有照片页就开一页;pick = 这一页能不能点字;day = 作业本今天是哪天(新拍的记着这一天) */
-  | { t: 'photo'; photos: PagePhoto[]; pick: boolean; day?: string }
+  | { t: 'photo'; photos: PagePhoto[]; pick: boolean; day?: string; book?: string }
   /** 老师念完了一句(这一句的动作已经落了):said 加一 */
   | { t: 'said' }
   /** 老师开始说新的一轮:上一轮指着字的记号(圈、划、加点)都收 */

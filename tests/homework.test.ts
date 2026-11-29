@@ -56,6 +56,11 @@ function pdfPages(buf: Buffer): number | null {
   for (const t of Object.values(cfg.tutors)) delete t.runtime;
   writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   pinPhotoPreview(root);
+  const activities = join(root, 'agents', 'math-tutor', 'activities');
+  const checkFile = join(activities, '检查作业.md');
+  const checkActivity = readFileSync(checkFile, 'utf8');
+  writeFileSync(checkFile, checkActivity.replace('book: 作业本\n', '')); // 旧 workspace 未填册名
+  writeFileSync(join(activities, '预习.md'), checkActivity.replace('name: 检查作业', 'name: 预习').replace('book: 作业本', 'book: 观察本'));
   let now = new Date(2026, 10, 20, 19, 5);
   const ws = loadWorkspace(root);
   const ctx = createContext(ws, { now: () => now });
@@ -140,12 +145,31 @@ function pdfPages(buf: Buffer): number | null {
   check('在白纸页上 [[翻 11月20日]] 回到作业本', (() => { const w = lessonStep(onBook, { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }); const r = fitAct(w, { name: '翻', arg: '11月20日' }, { book: null }); return r.do?.k === '翻' && r.do.page.id === '作业'; })());
 
   // ---- 家长端:列几天、导出 ----
-  const parent = (await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; homework?: { day: string; n: number }[] }[] };
-  const ph = parent.tutors.find((x) => x.name === T)?.homework;
+  const parent = (await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; books: { title: string; days: { day: string; n: number }[] }[] }[] };
+  const ph = parent.tutors.find((x) => x.name === T)?.books.find((b) => b.title === '作业本')?.days;
   check('家长端首页:这位老师的作业本有几天、每天几张', JSON.stringify(ph?.map((d) => [d.day, d.n])) === '[["2026-11-20",1],["2026-11-23",2]]', JSON.stringify(ph));
   const pdf = await route('GET', `/api/parent/homework/pdf?tutor=${T}&days=2026-11-20,2026-11-23`, ctx);
   check('导出 PDF:选的两天三张,一张一页;下载的文件名带学科和日子', pdf.status === 200 && pdf.contentType === 'application/pdf' && pdfPages(Buffer.from(pdf.body!)) === 3 && pdf.download === '作业本-数学-11月20日至11月23日.pdf', JSON.stringify({ status: pdf.status, download: pdf.download }));
   check('导出不给日子回 400', (await route('GET', `/api/parent/homework/pdf?tutor=${T}&days=`, ctx)).status === 400);
+
+  // 两本都收过同一张图，另一册还收了一张自己的图。
+  const otherVia = { ...via, button: 'preview' };
+  const otherPhoto = await upload(1200, 1100);
+  const other = await kidSend(ctx, T, { text: '', via: otherVia, photos: [p1, otherPhoto] });
+  await wait();
+  const otherThread = String(other.json.thread);
+  const otherPage = lessonPage((await lesson('2026-11-23', otherThread))!);
+  check('另一册只铺自己的照片，新旧话题照各自的册名取以前的笔', otherPage?.kind === 'photo' && otherPage.title === '观察本' && otherPage.photos.map((p) => p.src).join() === [p1, otherPhoto].join()
+    && existsSync(join(ws.paths.vault, '观察本', '数学', '2026-11-23', otherPhoto.split('/').pop()!)) && !existsSync(hw('2026-11-23', otherPhoto.split('/').pop()!))
+    && !Object.keys(((await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${otherThread}`, ctx)).json as { past: object }).past).length);
+  const homeWithBooks = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; tiles?: { id: string; cover?: { title: string; image: string } }[] } }[] };
+  const covers = homeWithBooks.cards.find((c) => c.props.tutor === T)?.props.tiles;
+  for (const [id, title, src] of [['check', '作业本', p3], ['preview', '观察本', otherPhoto]]) {
+    const cover = covers?.find((x) => x.id === id)?.cover;
+    check(title + '的封面是自己最后一张，取图地址能打开', cover?.title === title && (await route('GET', cover.image, ctx)).file === join(title === '作业本' ? ws.paths.homework : join(ws.paths.vault, title), '数学', '2026-11-23', src.split('/').pop()!));
+  }
+  const otherPdf = await route('GET', `/api/parent/homework/pdf?tutor=${T}&book=观察本&days=2026-11-23`, ctx);
+  check('家长按册导出，只带该册选中日期的照片', otherPdf.download === '观察本-数学-11月23日.pdf' && pdfPages(Buffer.from(otherPdf.body!)) === 1 && Buffer.from(otherPdf.body!).includes(jpeg(1200, 1100)));
 
   // ---- 家长删了 vault 里的一天:作业本不再铺它;captures 里没有的照 vault 抄回去 ----
   const { rmSync } = await import('node:fs');

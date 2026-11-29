@@ -15,7 +15,7 @@ import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
 import { currentThread, lastJobOf, sameRuntime } from '../../runtime/journal/conversation.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
-import { homeworkPast, homeworkPdf, homeworkPdfName, homeworkSubject } from '../../runtime/homework.ts';
+import { homeworkPast, homeworkPdf, homeworkPdfName, photoBook } from '../../runtime/homework.ts';
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
@@ -45,7 +45,7 @@ import { qrPage, type ListenInfo } from '../../ui/parent/qr-page.ts';
 import { kidPage } from '../../ui/kid/kid-page.ts';
 import { KID_SW_JS } from '../../ui/kid/offline-sw.ts';
 import { parentPage } from '../../ui/parent/parent-page.ts';
-import { kidHomeView } from '../../runtime/home/store.ts';
+import { photoBookNames, kidHomeView } from '../../runtime/home/store.ts';
 import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
@@ -929,14 +929,16 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const t = ws.config.tutors[tutor];
       if (!t) return { status: 404, json: { error: 'not_found' } };
       if (p === '/api/kid/homework/photo') {
-        const file = await homeworkFile(ws.paths.homework, homeworkSubject(ws, tutor), q.get('day') ?? '', q.get('f') ?? '');
+        const book = photoBook(ws, tutor, q.get('book') ?? undefined);
+        if (!(await photoBookNames(ws, tutor)).includes(book.title)) return { status: 404, json: { error: 'not_found' } };
+        const file = await homeworkFile(book.dir, book.subject, q.get('day') ?? '', q.get('f') ?? '');
         return file ? { status: 200, file, contentType: IMAGE_TYPES[extname(file).slice(1).toLowerCase()] } : { status: 404, json: { error: 'not_found' } };
       }
       if (p === '/api/kid/homework/past') {
         const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
         if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
         const page = (await readLesson(ws, tutor, date, thread)).pages.find((x) => x.kind === 'photo' && x.day);
-        return { status: 200, json: { past: page?.kind === 'photo' ? await homeworkPast(ws, tutor, page.photos.map((x) => x.src), { date, thread }) : {} } };
+        return { status: 200, json: { past: page?.kind === 'photo' ? await homeworkPast(ws, photoBook(ws, tutor, page.title), page.photos.map((x) => x.src), { date, thread }) : {} } };
       }
       return { status: 404, json: { error: 'not_found' } };
     }
@@ -946,8 +948,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
       const days = (url.searchParams.get('days') ?? '').split(',').filter((d) => DATE_RE.test(d));
       if (!days.length) return { status: 400, json: { error: 'bad_request', message: '要 days=YYYY-MM-DD,…' } };
-      const r = await homeworkPdf(ws, tutor, days);
-      return { status: 200, body: r.pdf, contentType: 'application/pdf', cacheControl: 'no-store', download: homeworkPdfName(homeworkSubject(ws, tutor), days) };
+      const book = photoBook(ws, tutor, url.searchParams.get('book') ?? undefined);
+      if (!(await photoBookNames(ws, tutor)).includes(book.title)) return { status: 404, json: { error: 'not_found' } };
+      const r = await homeworkPdf(book, days);
+      return { status: 200, body: r.pdf, contentType: 'application/pdf', cacheControl: 'no-store', download: homeworkPdfName(book, days) };
     }
     // 进门(孩子先说):首页 activity 按钮点进来,body 同孩子发的一条少 text({via, device});服务端记一条「进门」、铺好页,不叫老师,回话题 id。
     // 老师正在回上一条 → 409(孩子端过一会儿再进);离开(点回首页)时没开口的话题删掉({thread})

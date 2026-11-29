@@ -1,8 +1,6 @@
 /**
- * 作业本:检查作业拍的照片,按学科、按天攒在 vault 的 `作业本/<学科>/<YYYY-MM-DD>/` 下(路径角色 homework),跨话题;孩子端是一整本连着滚。
- * 照片还是先落 workspace 的 captures/<日期>/<HHMM>-<n>.jpg(认字、上下文包、孩子端取图都认那里),检查作业的话题收到就照原名另抄一份进来;
- * vault 是家长的:家长在这里看、删、导出 PDF,作业本有哪几天、一天有哪几张就照这里列(删了的不再出)。
- * 这里只管 vault 这一侧:列哪几天、一天几张、抄进来、取一张的路径;铺成页、以前的记号在 src/runtime/homework.ts。
+ * 照片册在 vault 的 <册名>/<学科>/<日期>/ 下按天收照片。调用方传入册的根目录，作业本可经路径角色 homework 改目录。
+ * 日期和照片清单从目录现读，家长删掉的照片不再铺页或导出。话题里的页和旧记号见 src/runtime/homework.ts。
  */
 import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';

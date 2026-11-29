@@ -1,7 +1,7 @@
 /**
  * 老师的脸:学科色 + C 形开口环 + 白底圆里的图或字。学科色服务端定好随老师下发(t.color,src/ui/shared/tutor-color.ts)。
  * 听写页用这里的「‹ logo」胶囊回首页(放 logo、不放老师头像),
- * 样子照 kid-page.ts 的 #back,两处改要一起改(logo 是 brand.ts 的 BACK_LOGO,两处同一份)。
+ * 样子照 kid-page.ts 的 #st-x,两处改要一起改(logo 是 brand.ts 的 BACK_LOGO,两处同一份)。
  * 脚本是 ES5、没有反斜杠与反引号(插进各页的模板字符串)。
  */
 
@@ -28,11 +28,11 @@ export const BACK_TINT_JS = `
   };
 `;
 
-/** 着色的胶囊(#back 上加 .tinted、--bk 是老师的颜色);两处的箭头类名不同(老师页 #back-ic、听写与口语课 .bk-ic) */
+/** 着色的胶囊(#back 上加 .tinted、--bk 是老师的颜色) */
 export const BACK_TINT_CSS = `
   #back.tinted { background:var(--bk); border-color:var(--bk); color:#fff; }
   #back.tinted .ct-logo { color:#fff; }
-  #back.tinted #back-ic, #back.tinted .bk-ic { color:#ffffffd9; }
+  #back.tinted .bk-ic { color:#ffffffd9; }
   #back .bk-ini { display:none; }
   #back.tinted .bk-ini { display:block; flex:none; margin:0 12px 0 -2px; font-size:23px; font-weight:800; line-height:1; color:#fff; }
 `;

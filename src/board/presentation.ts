@@ -51,75 +51,23 @@ export interface KidLecture {
   marks?: { atMs: number; svgMs: number; strokes: [number, number][][]; text?: string; image?: string }[];
 }
 
-/** 孩子端条目里页面用到的字段(与 kid-view 的 KidMessage 兼容) */
+/** 按轮交付课页动作需要的孩子端消息字段。 */
 export interface BoardMessage {
   job: string;
-  at?: string;
-  question: string | null;
-  reply: string | null;
   pending: boolean;
   section?: BoardSection | null;
-  /** 孩子这条带的作业照片(相对 workspace 根) */
-  photos?: string[];
-  /** 看完小课堂后的第一条 */
-  lecture?: KidLecture;
-  /** 孩子这条不是说的话:submit = 「给老师看」 */
-  action?: 'submit';
-  /** 首页按钮发的:按钮上的字,不是孩子说的 */
-  fromHome?: boolean;
-  /** 实时的一轮(讲稿嘴照念):录像用 */
-  live?: boolean;
-}
-
-/** 孩子的一句话:text 是显示的,full 是原话 */
-export interface KidSaid {
-  text: string;
-  full: string;
 }
 
 export interface BoardEntry extends BoardSection {
   job: string;
-  at?: string;
-  /** 老师还在说:讲稿只增不改;整轮跑完换成正式的一节 */
-  partial?: boolean;
-  /** 这一节答的是看完小课堂后的第一问 */
-  lecture?: KidLecture;
-  /** 孩子引出这一节的那句话(左栏 #lv-kid、录像用) */
-  said?: KidSaid;
 }
 
-/** 只发照片时应用补的那句(runner 的「(拍了一张)」「(拍了 N 张)」):不是孩子说的 */
-const PHOTO_FILLER = /^\(拍了(一|\s*\d+\s*)张\)$/;
-
-/**
- * 每条孩子的话:交了「给老师看」、首页按钮、空的、只发照片时补的那句不记;按 job 给,还在跑的那条也有(刚发出去先挂上)。
- */
-export function kidSaid(messages: readonly BoardMessage[]): Map<string, KidSaid> {
-  const out = new Map<string, KidSaid>();
-  for (const m of messages) {
-    const q = (m.question ?? '').trim();
-    if (!q || m.action || m.fromHome || (m.photos?.length && PHOTO_FILLER.test(q))) continue;
-    out.set(m.job, { text: q, full: q });
-  }
-  return out;
-}
-
-/**
- * 孩子端条目 → 一节一节(没有 section 的条目不出节);
- * 孩子的话挂在它引出的那一节上(said);还在跑的只有带 partial 讲稿(流式,已有句或动作)才出节且标 partial,其余不出。
- */
+/** 有句子或动作的轮才上课页。流式讲稿只增不改，完成后换成定稿。 */
 export function sectionsFromMessages(messages: readonly BoardMessage[]): BoardEntry[] {
   const out: BoardEntry[] = [];
-  const says = kidSaid(messages);
-  const has = (s: BoardSection): boolean => Boolean(s.lines.length || s.acts?.length);
-  for (const m of messages) {
-    const k = says.get(m.job);
-    const at = { ...(m.at ? { at: m.at } : {}), ...(m.lecture ? { lecture: m.lecture } : {}), ...(k ? { said: k } : {}) };
-    if (m.pending) {
-      if (m.section && m.section.partial && has(m.section)) out.push({ job: m.job, ...at, lines: m.section.lines, ...(m.section.acts ? { acts: m.section.acts } : {}), partial: true });
-      continue;
-    }
-    if (m.section && has(m.section)) out.push({ job: m.job, ...at, lines: m.section.lines, ...(m.section.acts ? { acts: m.section.acts } : {}) });
+  for (const { job, pending, section } of messages) {
+    if (!section || (!section.lines.length && !section.acts?.length) || (pending && !section.partial)) continue;
+    out.push({ job, lines: section.lines, ...(section.acts ? { acts: section.acts } : {}), ...(pending ? { partial: true } : {}) });
   }
   return out;
 }

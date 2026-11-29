@@ -138,6 +138,9 @@ activity 看图说话 我要看图说话
 
 - 测试
 `;
+  draft(BAD.replace('小课堂 2026-09-15-nope 找不到的', 'activity 小课堂 上一堂课'));
+  const unbound = await run(['home', 'check']);
+  check('普通按钮指向小课堂时，首页检查告诉家长选课包或视频', unbound.code === 1 && unbound.out.includes('「上一堂课」还没选课包或视频'), unbound.out);
   draft(BAD);
   const c1 = await run(['home', 'check']);
   check('check:要改两条(首页放不了选择题、小课堂的课包不在)带行号,exit 1;缺的老师说会补', c1.code === 1 && c1.out.includes('要改 2 条') && c1.out.includes('✗ 第 16 行 首页只放老师卡(tutor)和听写卡(dictation),choice 卡放不了') && c1.out.includes('2026-09-15-nope') && c1.out.includes('英语老师 english-tutor(没写,应用补):▦ 课本') && c1.out.includes('▶ 我要预习小蝌蚪找妈妈 → activity 课本(讲法 16 字)') && c1.out.includes('dictation「'), c1.out);
@@ -332,6 +335,15 @@ activity 看图说话 我要看图说话
     const gone = [(await route('POST', `/api/conversations/math-tutor/${day}/threads/${dvm?.thread}/lesson/hand`, ctx, { label: 'x' })).status, (await route('GET', '/api/lessons', ctx)).status];
     check('工作台发的:记 from kid,孩子端看得到问句;家长端没有备课与交给孩子的接口', dv.status === 202 && dvm?.from === 'kid' && dvk.messages.find((m) => m.job === dvm.job)?.question === '工作台问一句' && gone.every((x) => x >= 400), JSON.stringify({ dvm, gone }));
   }
+  draft('```tutor math-tutor\nactivity 检查作业 我来练一练\n```');
+  const published = await publishHome(ctx.ws, { now });
+  const activity = join(root, 'agents', 'math-tutor', 'activities');
+  writeFileSync(join(activity, '检查作业.md'), readFileSync(join(activity, '小课堂.md'), 'utf8').replace('name: 小课堂', 'name: 检查作业'));
+  const kh = await kidHome();
+  const enter = (button: number | string) => route('POST', '/api/kid/enter?tutor=math-tutor', ctx, { via: { home: kh.home, button } });
+  check('发布后 activity 改成小课堂，旧按钮和方砖都不能再进门', published.ok &&
+    !buttonsOf(kh, 'math-tutor').some((b) => b.label === '我来练一练') && !tilesOf(kh, 'math-tutor').some((t) => t.id === 'check') &&
+    (await enter(0)).status === 400 && (await enter('check')).status === 400);
 } finally {
   await teacher.close();
   rmSync(home, { recursive: true, force: true });

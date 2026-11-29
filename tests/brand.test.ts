@@ -53,7 +53,7 @@ for (const p of ['/', '/reel', '/preview']) {
 const { BACK_LOGO } = await import('../src/ui/shared/brand.ts');
 const { TUTOR_FACE_JS } = await import('../src/ui/kid/tutor-face.ts');
 check('胶囊的 logo 单色、不挂动作', BACK_LOGO.includes('stroke="currentColor"') && !BACK_LOGO.includes(LOGO_CLAY) && !/ct-(draw|nod|hover)/.test(BACK_LOGO));
-const backOf = (h: string): string => /<button id="back"[^>]*>([\s\S]*?)<\/button>/.exec(h)?.[1] ?? '';
+const backOf = (h: string): string => /<button id="st-x"[^>]*>([\s\S]*?)<\/button>/.exec(h)?.[1] ?? '';
 for (const p of ['/', '/reel']) {
   const b = backOf(await html(p));
   check(`${p} 老师页的胶囊里是那颗 logo、没有老师头像`, b.includes(BACK_LOGO) && !b.includes('c-av') && !b.includes('class="av"'), b.slice(0, 120));
@@ -65,7 +65,7 @@ const { SUBJECT_COLORS } = await import('../src/ui/shared/tutor-color.ts');
 check('胶囊着色:首字取名字第一个字、填老师的颜色加 .tinted', BACK_TINT_JS.includes("Array.from(t.display || '')[0]") && BACK_TINT_JS.includes("classList.toggle('tinted'") && BACK_TINT_CSS.includes('#back.tinted { background:var(--bk)') && BACK_TINT_CSS.includes('#back.tinted .ct-logo { color:#fff; }'));
 check('听写的胶囊用同一份着色(set 走 backTint)', TUTOR_FACE_JS.includes(BACK_TINT_JS) && TUTOR_FACE_CSS.includes(BACK_TINT_CSS) && /set: function \(t\) \{ backTint\(el, t\); \}/.test(TUTOR_FACE_JS));
 const kidHtml = await html('/');
-check('老师页的胶囊用同一份着色,首页牌上的首字也用 tutorInitial(取首字只有着色里那一处)', kidHtml.includes(BACK_TINT_JS.trim()) && kidHtml.includes(BACK_TINT_CSS.trim()) && (kidHtml.match(/Array\.from\(t\.display \|\| ''\)\[0\]/g) ?? []).length === 1);
+check('老师页的胶囊用同一份着色,首页牌上的首字也用 tutorInitial(取首字只有着色里那一处)', kidHtml.includes(BACK_TINT_JS.trim()) && kidHtml.includes(BACK_TINT_CSS.replaceAll('#back', '#st-x.st-back').trim()) && (kidHtml.match(/Array\.from\(t\.display \|\| ''\)\[0\]/g) ?? []).length === 1);
 /** 服务端插进页面的那位老师(BACK_TUTOR) */
 const backTutor = (h: string): { color: string; initial: string } | null => { const m = /BACK_TUTOR = (null|\{[^;]*\});/.exec(h); return m ? JSON.parse(m[1]) : null; };
 const zh = backTutor(await html('/dictation?tutor=chinese-tutor')), en = backTutor(await html('/dictation?lang=en&tutor=english-tutor')), dflt = backTutor(await html('/dictation'));

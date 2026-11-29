@@ -202,9 +202,6 @@ try {
   check('首页那颗是竖版卡,封面是这一册的第一页', cv?.kind === 'workbook' && cvImg?.status === 200 && String(cvImg.file).endsWith('01.png'), JSON.stringify({ cv, s: cvImg?.status, f: cvImg?.file }));
 
   // 孩子端的接口
-  const base = (await route('GET', `/api/kid/workbook/base?tutor=${M}&w=${encodeURIComponent('表内乘法')}`, ctx)).json as { lesson: Lesson };
-  const bp = lessonPage(base.lesson);
-  check('铺一节课的开头:练习册那一页,数学不开点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false && bp.open.length === 0, JSON.stringify(bp));
   const img = await route('GET', `/api/kid/workbook/image?w=${encodeURIComponent('表内乘法')}&p=2`, ctx);
   check('页图:第 2 页的 png', img.status === 200 && String(img.file).endsWith('02.png') && img.contentType === 'image/png', JSON.stringify({ s: img.status, f: img.file }));
   const lines = (await route('GET', `/api/kid/workbook/lines?w=${encodeURIComponent('表内乘法')}`, ctx)).json as { pages: BookPage[]; zones: ZonePage[] };
@@ -220,7 +217,7 @@ try {
     delete process.env.COTUTOR_TTS_ENDPOINT;
     await tts.close();
   }
-  const nf = await Promise.all([`/api/kid/workbook/base?w=${encodeURIComponent('../表内乘法')}`, '/api/kid/workbook/lines?w=nope', `/api/kid/workbook/image?w=${encodeURIComponent('表内乘法')}&p=9`].map((u) => route('GET', u, ctx)));
+  const nf = await Promise.all([`/api/kid/workbook/lines?w=${encodeURIComponent('../表内乘法')}`, '/api/kid/workbook/lines?w=nope', `/api/kid/workbook/image?w=${encodeURIComponent('表内乘法')}&p=9`].map((u) => route('GET', u, ctx)));
   check('越界、不在、页不在:404', nf.every((r) => r.status === 404), JSON.stringify(nf.map((r) => r.status)));
 
   // 全流程:点按钮 → 铺上那一册;老师的上下文包里有题和答案
@@ -258,6 +255,8 @@ try {
   const door = await route('POST', `/api/kid/enter?tutor=${M}`, ctx, { via: { home: kid.home, button: 0 } });
   const th2 = String((door.json as { thread?: string }).thread ?? '');
   const lDoor = ((await route('GET', `/api/kid/lesson?tutor=${M}&date=${DATE}&thread=${th2}`, ctx)).json as { lesson: Lesson }).lesson;
+  const bp = lessonPage(lDoor);
+  check('数学进门铺练习册，关闭点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false);
   check('再进门:铺这一册,窗摆回上次停的地方', door.status === 200 && lDoor.at === '练习册#表内乘法' && JSON.stringify(lDoor.view) === '[0,1400,1000,2100]', JSON.stringify([door.status, lDoor.at, lDoor.view]));
   // 第二页的图不在当前窗里。这一轮只因孩子指了它,老师才拿到这块的提示。
   const science = WB();

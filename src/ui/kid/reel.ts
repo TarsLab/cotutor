@@ -560,9 +560,6 @@ export function reelClock(reel: Pick<Reel, 'startAt' | 'endAt' | 'gaps'>, real: 
 
 /** 某一刻的样子 */
 export interface ReelFrame {
-  /** 当前老师的轮，以及孩子刚交来、还没得到答复的那条消息。 */
-  turn: string | null;
-  newMessage: string | null;
   /** 正在念的一句:offset = 从这句开头过了多久 */
   saying: { job: string; line: number; offset: number; audio: string | null; seek?: number } | null;
   /** 正在放的一段:孩子按住说的、嘴接住的那句(都在通话的录音里) */
@@ -609,10 +606,8 @@ export function reelFrameAt(reel: Reel, t: number): ReelFrame {
   for (const c of reel.clips) if (c.from <= t && t < c.to) clip = { kind: c.kind, job: c.job, offset: t - c.from, audio: c.audio, ...(c.text !== undefined ? { text: c.text } : {}), ...(c.seek !== undefined ? { seek: c.seek } : {}) };
   const w = reel.waits.find((x) => x.from <= t && t < x.to);
   const gap = reel.gaps.find((g) => g.from <= t && t < g.to) ?? null;
-  let tr: ReelTrack | undefined, note: ReelNote | undefined;
+  let tr: ReelTrack | undefined;
   for (const x of reel.tracks) { if (x.at > t) break; tr = x; }
-  for (const x of reel.notes) { if (x.at > t) break; note = x; }
-  const newMessage = note && (!tr || (note.job !== tr.job && note.at >= tr.at)) ? note.job : null;
   const asking = !saying && !w && Boolean(tr && tr.ask && tr.doneAt <= t);
   const away = reel.aways.some((a) => a.from <= t && t < a.to);
   const hd = (reel.holds ?? []).find((x) => x.from <= t && t < x.to) ?? null;
@@ -640,19 +635,18 @@ export function reelFrameAt(reel: Reel, t: number): ReelFrame {
   if (!lesson && reel.lessons?.length) lesson = reel.lessons[0].l;
   const lecture = reelLectureAt(reel.lectures ?? [], t);
   // 在看小课堂:页上是那堂课(第一遍看的时候第一条还没发,孩子端还没记一节课的样子,照这堂课铺一页)
-  if (lecture) lesson = lectureLesson(lesson, lecture);
-  return { turn: tr?.job ?? null, newMessage, saying, clip, caption, wait: w ? { job: w.job, ms: t - w.from } : null, gap, asking, lesson, away, lecture, hold, unclear, typing, photoScreen, view, miss };
+  if (lecture && lesson) lesson = lectureLesson(lesson, lecture);
+  return { saying, clip, caption, wait: w ? { job: w.job, ms: t - w.from } : null, gap, asking, lesson, away, lecture, hold, unclear, typing, photoScreen, view, miss };
 }
 
-/** 看小课堂的那一刻一节课的样子:记下的那份翻到小课堂那一页(没有就加上它);还没记过就只有它一页(同 src/schema/lesson.ts 的形状) */
+/** 看小课堂时翻到实录中的小课堂页。讲解后接照片册时，观看记录可能早于第一份照片册快照。 */
 function lectureLesson(lesson: unknown, x: NonNullable<ReelFrame['lecture']>): unknown {
-  const l = lesson as { pages?: { id: string; kind: string; bundle?: string }[]; at?: string | null } | null;
+  const l = lesson as { pages?: { id: string; kind: string; bundle?: string }[] };
+  if (!Array.isArray(l.pages)) return null;
+  const recorded = l.pages.find((p) => p.kind === 'lecture' && p.bundle === x.bundle);
+  if (recorded) return { ...l, at: recorded.id };
   const page = { id: '小课堂', kind: 'lecture', title: x.title || x.bundle, bundle: x.bundle, video: x.video, ms: 0, pick: false, teacher: { marks: [], strips: [] }, kid: { ink: [], stripInk: {}, revealed: [], picked: [], turns: {} }, open: [] };
-  if (l && Array.isArray(l.pages)) {
-    const has = l.pages.some((p) => p.kind === 'lecture' && p.bundle === x.bundle);
-    return { ...l, pages: has ? l.pages : [...l.pages.filter((p) => p.id !== '小课堂'), page], at: '小课堂' };
-  }
-  return { v: 1, pages: [page], at: '小课堂', look: null, view: null, strip: null, jobs: [] };
+  return { ...l, pages: [...l.pages.filter((p) => p.id !== page.id), page], at: page.id };
 }
 
 /** 这一刻在不在看小课堂:最近一条看的记录;在放的按真实时间往前推(推不过下一条) */

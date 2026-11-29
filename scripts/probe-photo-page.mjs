@@ -101,7 +101,7 @@ try {
     const n0 = (await day()).messages?.length ?? 0;
     for (let k = 0; k < 3; k++) {
       fake.kidTexts.push(text);
-      const h = (await center('#cv-hold')) ?? (await center('#lv-hold'));
+      const h = await center('#cv-hold');
       await mouse('mouseMoved', h.x, h.y);
       await mouse('mousePressed', h.x, h.y);
       await sleep(1200);
@@ -115,6 +115,7 @@ try {
 
   await send('Runtime.enable');
   await send('Page.enable');
+  await send('Page.setInterceptFileChooserDialog', { enabled: true });
   await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
 
@@ -188,7 +189,7 @@ try {
   await until(`document.querySelector('#hwk.on .c')`);
   await tap('#hwk .c');
   ok('只翻旧页时老师安静', await until(`document.querySelector('#st-ttl small') && !document.querySelector('#hwk.on')`) && oral !== door && !(await replies()).length);
-  await evaluate(`document.querySelector('#typed').value = '练这页', document.querySelector('#go').click()`);
+  fake.kidTexts.push('练这页');
   ok('孩子开口练这页才有第一轮', await until(`(async () => (await (await fetch('/api/kid/conversations/english-tutor/today')).json()).messages.some(m => m.thread === ${JSON.stringify(oral)} && m.question === '练这页' && m.reply))()`));
   await idle();
   await tap('#st-x');
@@ -207,7 +208,7 @@ try {
   const warm = await (async () => { for (let i = 0; i < 100; i++) { if (said().some((x) => x.includes('我先来:duck!'))) return true; await sleep(200); } return false; })();
   const opening = await day();
   ok('口语课一交照片就带完整热身，嘴一直听', warm && conn()?.session.turn_detection?.type === 'server_vad', JSON.stringify(said()));
-  const turn = await until(`document.querySelector('#lv-hold').dataset.voice === 'turn'`, 20000);
+  const turn = await until(`document.querySelector('#cv-hold').dataset.voice === 'turn'`, 20000);
   ok('请他说的那句念完:按钮「轮到你说」,服务端不往下念', Boolean(turn) && !said().some((x) => x.includes('小声一点')), JSON.stringify(said()));
   console.log('  ', await shot('5-口语课轮到你.png'));
   const jobs = (d) => d.messages.filter((m) => m.thread === opening.thread).map((m) => m.job).join(',');

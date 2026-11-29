@@ -10,6 +10,7 @@
  *
  * 用法:node scripts/probe-lecture-video.mjs [--shots <目录>]
  */
+import { typeOnLesson } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ const ok = (name, cond, detail = '') => {
   console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
 };
 const tmp = probeDir('cotutor-probe-lecture-video-');
-const service = await pageService(tmp, { homePage: true });
+const service = await pageService(tmp, { homePage: true, sandbox: true, transcript: '放视频片段' });
 const { base } = service;
 const shots = arg('--shots') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -136,9 +137,9 @@ try {
   ok('放到结尾:停在最后一帧、播放钮「再看一遍」,能开口了', ended);
   await shot('video-done.png');
 
-  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = '放视频片段'; document.querySelector('#go').click(); return true; })()`);
+  await typeOnLesson(send, evaluate, '放视频片段');
   const playing = await until(`/^0:(0[5-9]|10) \\/ 0:18$/.test(${D}.querySelector('.lc-time span')?.textContent ?? '') && Boolean(${D}.querySelector('.lc-range'))`, 160);
-  const segDone = playing && await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').includes('放视频片段')`, 120);
+  const segDone = playing && await until(`(document.querySelector('#cv-cap.on')?.textContent ?? '').includes('放视频片段')`, 120);
   const st = await evaluate(`({ t: ${D}.querySelector('video')?.currentTime, paused: ${D}.querySelector('video')?.paused, lcp: document.querySelector('#stage').classList.contains('lcp') })`);
   ok('问一句;讲稿 [[看 0:05–0:11]]:页上放视频那一段,停在 0:11 前、页还在、字幕接着念', segDone && st.paused && st.t > 10.5 && st.t < 11.2 && st.lcp, JSON.stringify(st));
   await shot('video-seg-done.png');

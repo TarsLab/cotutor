@@ -6,6 +6,7 @@
  * 用法:node scripts/probe-play.mjs
  */
 import { probeDir, spawn } from './_guard.mjs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -159,6 +160,27 @@ try {
   ok('画面不接收点击、滚轮和双指手势，播放位置和课页不动',
     (await evaluate('window.reelInputs')) === 0 && JSON.stringify(await evaluate(state)) === JSON.stringify(before));
   ok('家长看录像时孩子端不写实录', (await evaluate(`${screen}.__play.length`)) === 0);
+  // 在这个临时 sandbox 里做一段只有通话和时间线的录像。重新走家长入口读取落盘的数据。
+  const dir = join(tmp, 'service', '.sandbox', 'ws', 'conversations', 'chinese-tutor');
+  for (const file of readdirSync(dir).filter((n) => n.endsWith('.play.jsonl'))) {
+    const path = join(dir, file);
+    const rows = readFileSync(path, 'utf8').trim().split('\n').filter(Boolean);
+    writeFileSync(path, rows.filter((line) => !['lesson', 'caption'].includes(JSON.parse(line).k)).join('\n') + '\n');
+  }
+  await send('Page.navigate', { url: base + '/parent' });
+  await until("document.querySelector('.pev .kid')");
+  await tap('.pev .kid');
+  await until(`${screen}?.cotutorReel && !${screen}.document.querySelector('#rl-caption').hidden`);
+  const reel = await (await fetch(base + '/api/conversations/chinese-tutor/today/threads/' + thread + '/reel')).json();
+  const voiced = reel.reel.says.find((say) => say.audio && say.to > say.from);
+  if (!voiced) throw new Error('测试通话没有录到老师的声音');
+  const line = reel.kid.find((m) => m.job === voiced.job).section.lines[voiced.line].text;
+  await seek(voiced.from + 10);
+  ok('没有快照和字幕实录时，画面只显示通话对应的字幕', !reel.reel.lessons && !reel.reel.captions &&
+    await until(`(() => { const d = ${screen}.document; return d.querySelector('#rl-caption').innerText === ${JSON.stringify(line.replaceAll('[', '').replaceAll(']', ''))} && !d.querySelector('#st-frame') && d.querySelector('#wrap').inert && !d.querySelector('#bar').offsetHeight; })()`));
+  await tap('#rl-play');
+  ok('这段录像可以播放原声和查看时间线', await until("window.__cotutorAudio.currentSrc.includes('.wav') && window.__cotutorAudio.currentTime > 0") &&
+    await evaluate(`${screen}.cotutorReel.events().length > 0`));
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
   await service.close(browser);

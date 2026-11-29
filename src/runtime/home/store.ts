@@ -380,7 +380,7 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
     const covers = new Map<string, KidCover>();
     for (const t of HOME_TILES) {
       const act = tutorTiles(ws.config.tutors[name] ?? {}).includes(t.id) ? await openableActivity(ws, name, t.activity, now) : null;
-      if (!act) continue;
+      if (!act || act.base === 'lecture') continue;
       usable.set(`${name}/${t.activity}`, act);
       tiles.push(t.id);
       looks.set(t.activity, activityLook(act));
@@ -433,7 +433,9 @@ export async function resolveVia(ws: Workspace, tutor: string, via: HomeVia, now
   // 方砖:不看是哪份首页(缺省首页也有);关掉了、家里那个 activity 用不了(课本没有课本)→ null。参数全用缺省(出厂的都可空)
   const tile = HOME_TILES.find((t) => t.id === via.button);
   if (tile) {
-    if (!tutorTiles(ws.config.tutors[tutor] ?? {}).includes(tile.id) || !(await openableActivity(ws, tutor, tile.activity, now))) return null;
+    if (!tutorTiles(ws.config.tutors[tutor] ?? {}).includes(tile.id)) return null;
+    const act = await openableActivity(ws, tutor, tile.activity, now);
+    if (!act || act.base === 'lecture') return null;
     const run = await runOf(tile.activity, {});
     return run ? { kind: 'activity', label: tile.activity, activity: tile.activity, params: run.params } : null;
   }
@@ -451,7 +453,8 @@ export async function resolveVia(ws: Workspace, tutor: string, via: HomeVia, now
     return run ? { kind: 'lecture', label: b.label, bundle: b.bundle, ...brief, activity: run } : null;
   }
   if (b.kind === 'activity') {
-    if (!(await openableActivity(ws, tutor, b.activity, now))) return null;
+    const act = await openableActivity(ws, tutor, b.activity, now);
+    if (!act || act.base === 'lecture') return null;
     const run = await runOf(b.activity, b.params);
     return run ? { kind: 'activity', label: b.label, activity: b.activity, params: run.params, ...brief } : null;
   }

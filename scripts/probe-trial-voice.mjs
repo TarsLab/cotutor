@@ -3,12 +3,13 @@
  * 试用里打字当孩子说(kid-page.ts 的 TRIAL、src/app/http/trial-voice.ts)的手动验收:不进 pnpm test,要本机 Chrome;假百炼 + 假老师 + 假配音,不花钱。
  * 本进程起服务(临时 workspace,标成 sandbox;配音是 tests/_fake-tts.ts 的 tone,出一段解得开的 WAV;嘴是 tests/_fake-realtime.ts,转写照 kidTexts),
  * 无头 Chrome 开孩子端语文老师(假麦克风,一秒一声嘀):
- *  一、按住说的:敲键盘打一句、回车 → 配音一次(童声)、按钮是按着的样子、声音推上去(不开麦克风)、松手 commit;转写交给脑,孩子那句在左栏。
+ *  一、按住说的:敲键盘打一句、回车 → 配音一次(童声)、按钮是按着的样子、声音推上去(不开麦克风)、松手 commit;转写交给脑,服务端收到原话。
  *  二、请他说:脑这一轮念到 [[请 说 duck]] 停下等;打 duck → 照跟读办(开闸念下一拍,不起新一轮)。
  *  三、一直听(live.listen: open)、麦克风关着(吵的地方):打一句 → gate 开、推配音再推静音,VAD 判出一段、收下 → 脑开一轮;推完 gate 交回去(关着麦就不推了)。
  *  四、不是 sandbox:/api/kid/trial/voice 回 404。
  * 用法:node scripts/probe-trial-voice.mjs [--out <截图目录>]
  */
+import { tapControl } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -97,7 +98,7 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   };
-  const VOICE = `document.querySelector('#lv-hold').dataset.voice`;
+  const VOICE = `document.querySelector('#cv-hold').dataset.voice`;
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 760, deviceScaleFactor: 1, mobile: false });
@@ -105,22 +106,21 @@ try {
   await send('Page.navigate', { url: `${base}/?tutor=chinese-tutor` });
   await until(`document.body.classList.contains('live') && document.body.classList.contains('trial')`);
   ok('sandbox 的孩子端是试用的样子(body.trial)、连上了嘴', await untilNode(() => Boolean(conn()?.session), 8000) && (await evaluate(`document.body.classList.contains('trial')`)));
-  await until(`document.querySelector('#lv-hold').dataset.voice === 'idle'`, 20);
+  await until(`document.querySelector('#cv-hold').dataset.voice === 'idle'`, 20);
 
   // ---- 一、按住说的:打一句 = 按住说一句 ----
   fake.kidTexts = ['我写完了'];
   const c0 = conn().commits, a0 = conn().audio, t0 = tts.requests.length;
   await type('我写完了');
-  const holding = await until(`document.querySelector('#lv-hold').dataset.voice === 'hold'`, 20);
+  const holding = await until(`document.querySelector('#cv-hold').dataset.voice === 'hold'`, 20);
   console.log('  ', await shot('trial-hold-ipad.png'));
   const committed = await untilNode(() => conn().commits > c0, 8000);
   const pushed = conn().audio - a0;
-  const said = await until(`document.querySelector('#lv-kid').textContent === '我写完了'`, 40);
   await untilNode(() => ctx.runner.running('chinese-tutor') === null, 15000);
   const kids = await kidSaid();
-  ok('按住说的:打一句 → 配音一次(童声、是打的那句)、按钮是按着的样子、声音推上去了(不止半秒)、松手 commit 一次;转写交给脑,孩子那句在左栏',
-    tts.requests.length === t0 + 1 && tts.requests[t0]?.text === '我写完了' && tts.requests[t0]?.voice === TRIAL_KID_VOICE && holding && pushed >= 16000 && conn().commits === c0 + 1 && said && kids.at(-1) === '我写完了',
-    JSON.stringify({ tts: tts.requests.slice(t0), holding, pushed, commits: conn().commits - c0, said, kid: kids.at(-1) }));
+  ok('按住说的:打一句 → 配音一次(童声、是打的那句)、按钮是按着的样子、声音推上去了(不止半秒)、松手 commit 一次;转写交给脑,服务端收到原话',
+    tts.requests.length === t0 + 1 && tts.requests[t0]?.text === '我写完了' && tts.requests[t0]?.voice === TRIAL_KID_VOICE && holding && pushed >= 16000 && conn().commits === c0 + 1 && kids.at(-1) === '我写完了',
+    JSON.stringify({ tts: tts.requests.slice(t0), holding, pushed, commits: conn().commits - c0, kid: kids.at(-1) }));
   const diag = (() => { try { return readFileSync(join(wsRoot, '.cotutor', 'voice-diag.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.where === 'live').pop(); } catch { return null; } })();
   ok('按住说的诊断记的是配音(fed),没开麦克风', Boolean(diag && diag.ev.some((e) => e[0] === 'fed') && !diag.ev.some((e) => e[0] === 'mic')), JSON.stringify(diag?.ev ?? null));
 
@@ -129,7 +129,7 @@ try {
   const r0 = conn().responses.length;
   await type('热身');
   const asked = await untilNode(() => conn().responses.slice(r0).some((r) => String(r?.instructions).includes('duck')), 15000);
-  await until(`document.querySelector('#lv-hold').dataset.voice === 'turn'`, 60);
+  await until(`document.querySelector('#cv-hold').dataset.voice === 'turn'`, 60);
   const jobs0 = (await kidSaid()).length;
   const r1 = conn().responses.length;
   fake.kidTexts = ['duck'];
@@ -147,18 +147,18 @@ try {
   await ctx.reload();
   fake.kidText = '';
   const nOpen = fake.conns.length;
-  await evaluate(`document.querySelector('#back').click()`);
+  await tapControl(send, evaluate, '#st-x');
   await sleep(300);
   await send('Page.navigate', { url: `${base}/?tutor=chinese-tutor` });
   await until(`Boolean(document.body && document.body.classList.contains('live'))`, 40);
   const vad = await untilNode(() => fake.conns.length > nOpen && conn().session?.turn_detection?.type === 'server_vad', 8000);
-  await until(`/^open/.test(document.querySelector('#lv-hold').dataset.voice)`, 40);
-  // 关麦(吵的地方的样子):这个话题铺着白纸(舞台铺满),露着的是那颗小头像,点一下关麦(同左栏那颗)
-  const cvh = await evaluate(`(() => { const r = document.querySelector('#cv-hold').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, open: document.querySelector('#stage').classList.contains('cv') }; })()`);
+  await until(`/^open/.test(document.querySelector('#cv-hold').dataset.voice)`, 40);
+  // 关麦(吵的地方的样子):这个话题铺着白纸(舞台铺满),露着的是那颗小头像,点一下关麦
+  const cvh = await evaluate(`(() => { const r = document.querySelector('#cv-hold').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, open: document.querySelector('#cv-hold').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cvh.x, y: cvh.y, button: 'left', buttons: 1, clickCount: 1 });
   await sleep(40);
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cvh.x, y: cvh.y, button: 'left', buttons: 0, clickCount: 1 });
-  ok('一直听、舞台铺满:点那颗小头像关麦(同左栏那颗)', cvh.open && (await until(`document.querySelector('#cv-hold').dataset.voice === 'muted'`, 20)), JSON.stringify(cvh));
+  ok('一直听、舞台铺满:点那颗小头像关麦', cvh.open && (await until(`document.querySelector('#cv-hold').dataset.voice === 'muted'`, 20)), JSON.stringify(cvh));
   await sleep(1500);
   fake.kidTexts = ['老师我写完作业了'];
   const am = conn().audio, rr = conn().responses.length;
@@ -166,14 +166,13 @@ try {
   const quietMuted = conn().audio - am;
   await type('老师我写完作业了');
   const took = await untilNode(() => conn().responses.slice(rr).some((r) => String(r?.instructions).startsWith('把这几句话原样说给孩子听')), 15000);
-  const left = await until(`document.querySelector('#lv-kid').textContent === '老师我写完作业了'`, 40);
   await untilNode(() => ctx.runner.running('chinese-tutor') === null, 15000);
   await sleep(1500);
   const a3 = conn().audio;
   await sleep(1500);
   const after = conn().audio - a3;
   const mutedAgain = await evaluate(VOICE);
-  ok('一直听、关着麦:关着时不推;打一句 → 推配音和静音、VAD 收下这一段 → 脑开一轮、嘴照念,孩子那句在左栏;推完还是关着麦、不再推', vad && quietMuted === 0 && took && left && after === 0 && mutedAgain === 'muted', JSON.stringify({ vad, quietMuted, took, left, after, voice: mutedAgain, kid: (await kidSaid()).at(-1) }));
+  ok('一直听、关着麦:关着时不推;打一句 → 推配音和静音、VAD 收下这一段 → 脑开一轮、嘴照念,服务端收到原话;推完还是关着麦、不再推', vad && quietMuted === 0 && took && (await kidSaid()).at(-1) === '老师我写完作业了' && after === 0 && mutedAgain === 'muted', JSON.stringify({ vad, quietMuted, took, after, voice: mutedAgain, kid: (await kidSaid()).at(-1) }));
   console.log('  ', await shot('trial-open-ipad.png'));
 
   ok('页面没有报错', errors.length === 0, errors.slice(0, 3).join(' | '));

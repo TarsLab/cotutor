@@ -170,6 +170,7 @@ export function homeIssues(doc: HomeDoc, ctx: HomeCheckContext): HomeIssue[] {
         const got = ctx.activities.get(`${name}/${act.name}`);
         if (!got) out.push({ level: 'fix', line, card: n, button: k, text: `${t.display}的「${b.label}」:agents/${name}/activities/${act.name}.md 不在(cotutor activity check ${name} 看这位老师有哪些)` });
         else {
+          if (b.kind === 'activity' && got.activity.base === 'lecture') out.push({ level: 'fix', line, card: n, button: k, text: `${t.display}的「${b.label}」还没选课包或视频，请用「小课堂 <课包或视频的 id> <按钮上的字>」排到首页` });
           if (got.fixes) out.push({ level: 'fix', line, card: n, button: k, text: `${t.display}的「${b.label}」:activity 文件 ${act.name}.md 有 ${got.fixes} 处要改(cotutor activity check ${name} ${act.name})` });
           for (const text of resolveParams(got.activity, act.params).issues) out.push({ level: 'fix', line, card: n, button: k, text: `${t.display}的「${b.label}」:${text}` });
           const wb = buttonWorkbook(got.activity, act.params);
@@ -315,7 +316,8 @@ export function kidButtons(buttons: readonly TutorButton[], opts: { lecture?: (b
     // 铺哪种页、一直听不听同方砖(activity 按钮也带)
     if (b.kind === 'activity') {
       const wb = opts.workbook?.(b.activity, b.params) ?? null;
-      if (hasActivity(b.activity, b.params)) out.push({ id: k, kind: 'start', label: b.label, ...opts.look?.(b.activity), ...(wb ? { workbook: wb } : {}), ...brief });
+      const look = opts.look?.(b.activity);
+      if (look?.base !== 'lecture' && hasActivity(b.activity, b.params)) out.push({ id: k, kind: 'start', label: b.label, ...look, ...(wb ? { workbook: wb } : {}), ...brief });
     }
     else if (b.kind === 'lecture') {
       const name = b.activity ?? opts.lectureActivity ?? null;

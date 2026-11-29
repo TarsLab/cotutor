@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/**
- * 作业照片线(R5)的手动验收(不进 pnpm test,要本机 Chrome;老师是假 CLI,不花钱):
- * 自己起一个临时 workspace(运行时指假老师 tests/_fake-teacher.ts)+ 一个 HTTP 的 serve →
- * 把服务自己画的 /icon-192.png 当「照片」传上去(POST …/photos)→ 只带照片发一条 → 假老师「看图」:Read 那张、回一句看到了
- *(孩子的照片不再用 image 卡再给他看;铺页的 activity 里照片铺在照片页上,见 probe-photo-page.mjs)→
- * 用 Chrome DevTools 协议开孩子端:节头不挂照片;家长端那轮的问句下有缩略图。
- * 再走发照片屏:相册选 2 张 → 裁一张、画一笔(没有配一句话那条了)→ 一条消息两张 jpg;板上哪一节的节头都不挂照片。
- * 老师都走实时:嘴是假百炼;发消息都经实时那条连接(_live-send.mjs),板上只有实时一种画法(节头是老师写的,孩子的照片由老师的图片卡放上板;答拍给我看卡的见 probe-photo-card)。
- *
- * 用法:node scripts/probe-photo.mjs [--keep](留下临时 workspace 与 serve 不杀,自己再看)[--shots <目录>](发照片屏:刚打开 / 裁剪中 / 编辑完 三张截图)
- */
+/** 用临时 workspace 和本机模型替身验收照片上传、工作台缩略图和孩子从册尾选图、裁剪、圈画、发送。 */
+import { tapControl } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +17,7 @@ const port = 8792;
 const cdp = 9334;
 const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ok = (name, cond, detail = '') => console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+const ok = (name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); if (!cond) process.exitCode = 1; };
 
 // ---- 临时 workspace:假 CLI 当老师、端口 8792 ----
 const home = probeDir('cotutor-probe-photo-');
@@ -67,14 +58,13 @@ try {
   let today = null;
   for (let i = 0; i < 80; i++) { today = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; if (today && !today.pending && today.messages.every((m) => !m.pending)) break; await sleep(250); }
   const msg = today?.messages.find((m) => m.job === sent.json?.job);
-  const cards = msg?.section?.cards ?? [];
-  ok('孩子端条目:问句「(拍了一张)」带 photos;不用 image 卡再给他看一遍', msg?.question === '(拍了一张)' && msg?.photos?.[0] === photo && !cards.some((c) => c.kind === 'image'), JSON.stringify({ q: msg?.question, photos: msg?.photos, kinds: cards.map((c) => c.kind) }));
+  ok('孩子的消息记录这张照片', msg?.question === '(拍了一张)' && msg?.photos?.[0] === photo);
   const parentDay = (await api('GET', '/api/conversations/math-tutor/today')).json;
   const pm = parentDay?.index?.messages.find((m) => m.job === sent.json?.job);
-  ok('家长端索引:消息带 photos、转录里 Read 了那张', pm?.photos?.[0] === photo && JSON.stringify(parentDay?.runs?.[pm?.job] ?? []).includes(photo), JSON.stringify(pm?.photos));
+  ok('家长记录能打开原图', pm?.photos?.[0] === photo && (await fetch(base + '/api/kid/image?p=' + encodeURIComponent(photo))).ok);
 
   // ---- Chrome:开老师页 ----
-  const url = `${base}/?tutor=math-tutor`;
+  const url = `${base}/dev?tutor=math-tutor`;
   browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(home, 'chrome')}`, url], { stdio: 'ignore' });
   let wsUrl = null;
   for (let i = 0; i < 40 && !wsUrl; i++) { try { const list = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); wsUrl = list.find((t) => t.type === 'page' && t.url.startsWith('http'))?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
@@ -87,8 +77,6 @@ try {
   const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails)); return r.result?.result?.value; };
   await send('Runtime.enable');
   const until = async (expr, ms = 8000) => { for (let t = 0; t < ms; t += 200) { if (await evaluate(expr)) return true; await sleep(200); } return false; };
-  await until(`document.querySelector('#tutor')?.classList.contains('on')`, 20000);
-  await send('Page.navigate', { url: `${base}/dev?tutor=math-tutor` });
   let thumbs = null;
   for (let i = 0; i < 40 && !thumbs; i++) { thumbs = await evaluate(`(() => { const im = document.querySelector('.ask .q .photos img'); return im ? im.getAttribute('src') : null; })()`); if (!thumbs) await sleep(250); }
   ok('家长端那轮的问句下有缩略图', typeof thumbs === 'string' && thumbs.includes('/api/kid/image?p='), String(thumbs));
@@ -97,38 +85,48 @@ try {
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; if (d && !d.pending && d.messages.every((m) => !m.pending)) break; await sleep(250); }
   const picks = [192, 512].map((n) => join(home, `pick-${n}.png`));
   for (const [i, n] of [192, 512].entries()) writeFileSync(picks[i], Buffer.from(await (await fetch(`${base}/icon-${n}.png`)).arrayBuffer()));
-  await send('Page.navigate', { url: `${base}/?tutor=math-tutor` });
-  for (let i = 0; i < 40; i++) { if (await evaluate(`document.querySelector('#tutor').classList.contains('on') && !document.body.classList.contains('pending')`)) break; await sleep(250); }
+  await send('Page.navigate', { url: base });
+  await until(`document.querySelector('#tabs [data-tutor="math-tutor"]')?.offsetWidth`);
+  await tapControl(send, evaluate, '#tabs [data-tutor="math-tutor"]');
+  await until("document.querySelector('.pc.front')?.dataset.tutor === 'math-tutor'");
+  await sleep(600);
+  await tapControl(send, evaluate, '.pc.front [data-tile="check"]');
+  await send('Page.enable');
+  await send('Page.setInterceptFileChooserDialog', { enabled: true });
+  const album = '.bk-blank [data-go="album"]';
+  if (!await until(`Boolean(document.querySelector('#st-frame')?.contentDocument?.querySelector('${album}'))`)) throw new Error('作业本末页没有相册按钮 ' + await evaluate(`JSON.stringify({body:document.body.className, subject:document.querySelector('.pc.front')?.dataset.tutor, page:document.querySelector('#st-frame')?.contentDocument?.body.innerText.slice(0,120)})`));
+  await sleep(400);
+  await tapControl(send, evaluate, album, '#st-frame');
+  if (!await until("Boolean(document.querySelector('body > input[type=file][multiple]'))")) throw new Error('点击册尾没有打开相册 ' + await evaluate(`(() => { const f = document.querySelector('#st-frame'), a = f.getBoundingClientRect(), r = f.contentDocument.querySelector('${album}').getBoundingClientRect(); return JSON.stringify([a.toJSON(),r.toJSON(),innerWidth,innerHeight,document.body.className,document.elementFromPoint(a.x+r.x+r.width/2,a.y+r.y+r.height/2)?.id]); })()`));
   await send('DOM.enable');
   const docNode = await send('DOM.getDocument', { depth: -1 });
-  const inputNode = await send('DOM.querySelector', { nodeId: docNode.result.root.nodeId, selector: '#sheet input[multiple]' });
+  const inputNode = await send('DOM.querySelector', { nodeId: docNode.result.root.nodeId, selector: 'body > input[type=file][multiple]' });
   await send('DOM.setFileInputFiles', { nodeId: inputNode.result.nodeId, files: picks });
   let opened = null;
   for (let i = 0; i < 40 && !opened; i++) { opened = await evaluate(`(() => { const ps = document.querySelector('#ps'); return ps.classList.contains('on') && document.querySelector('#ps-cv').width > 0 ? { strip: document.querySelectorAll('#ps-strip .t').length } : null; })()`); if (!opened) await sleep(250); }
   ok('相册选 2 张 → 发照片屏开、缩略图条两张', opened?.strip === 2, JSON.stringify(opened));
   const shot = async (name) => { if (!shots) return; const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `ps-${name}.png`), Buffer.from(r.result.data, 'base64')); };
   await shot('view');
-  if (shots) { await evaluate(`document.querySelector('#ps-t-crop').click()`); await sleep(200); await shot('crop'); await evaluate(`document.querySelector('#ps-c-ok').click()`); }
-  const cropped = await evaluate(`(async () => {
-    const tick = () => new Promise((r) => setTimeout(r, 30));
-    const pe = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'touch', isPrimary: true, buttons: type === 'pointerup' ? 0 : 1 }));
-    document.querySelector('#ps-t-crop').click(); await tick();
-    const g = document.querySelector('#ps-crop .se').getBoundingClientRect();
-    const x = g.left + g.width / 2, y = g.top + g.height / 2;
-    pe(document.querySelector('#ps-crop .se'), 'pointerdown', x, y); pe(document.querySelector('#ps-crop'), 'pointermove', x - 80, y); pe(document.querySelector('#ps-crop'), 'pointerup', x - 80, y);
-    document.querySelector('#ps-c-ok').click(); await tick();
-    const cv = document.querySelector('#ps-cv'); const ratio = parseFloat(cv.style.width) / parseFloat(cv.style.height);
-    document.querySelector('#ps-t-pen').click(); await tick();
-    const r = cv.getBoundingClientRect();
-    pe(cv, 'pointerdown', r.left + 20, r.top + 20); for (const k of [40, 60, 80]) { pe(cv, 'pointermove', r.left + k, r.top + k); await tick(); } pe(cv, 'pointerup', r.left + 80, r.top + 80);
-    const undo = !document.querySelector('#ps-p-undo').disabled;
-    document.querySelector('#ps-p-ok').click(); await tick();
-    return { ratio, undo, noSay: !document.querySelector('#ps-say') && !document.querySelector('#ps input[type=text]') };
-  })()`);
-  ok('裁掉右边 → 看到的那块变窄;圈了一笔能撤销;没有配一句话(按住说 / 打字)那条', cropped && cropped.ratio < 0.95 && cropped.undo && cropped.noSay, JSON.stringify(cropped));
+  const tap = (sel) => tapControl(send, evaluate, sel);
+  const rect = (sel) => evaluate(`document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().toJSON()`);
+  const drag = async (x, y, dx, dy) => {
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, buttons: 1, button: 'left', clickCount: 1 });
+    for (const t of [.25, .5, .75, 1]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + t * dx, y: y + t * dy, buttons: 1, button: 'left' });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y: y + dy, buttons: 0, button: 'left', clickCount: 1 });
+  };
+  await tap('#ps-t-crop');
+  await shot('crop');
+  const grip = await rect('#ps-crop .se');
+  await drag(grip.x + grip.width / 2, grip.y + grip.height / 2, -80, 0);
+  await tap('#ps-c-ok');
+  const cv = await rect('#ps-cv');
+  await tap('#ps-t-pen');
+  await drag(cv.x + 20, cv.y + 20, 60, 60);
+  ok('裁掉右边后画面变窄，圈画可以撤销', cv.width < .95 * cv.height && await evaluate("!document.querySelector('#ps-p-undo').disabled"));
+  await tap('#ps-p-ok');
   await shot('edited');
   const before = (await api('GET', '/api/kid/conversations/math-tutor/today')).json?.messages.length ?? 0;
-  await evaluate(`document.querySelector('#ps-go').click()`);
+  await tap('#ps-go');
   let mine = null;
   for (let i = 0; i < 80 && !mine; i++) { const d = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; const m = d?.messages[before]; if (m && !m.pending) mine = m; else await sleep(250); }
   const closed = await evaluate(`!document.querySelector('#ps').classList.contains('on')`);

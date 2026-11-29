@@ -27,7 +27,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   // 孩子一句都没说(系统起的轮):只有老师那一轨,从这轮自己的时刻起
   const r0 = buildReel(input([msg('p1', { from: 'system', section: S2 })]));
   const last = r0 ? reelFrameAt(r0, r0.endAt) : null;
-  check('系统开的轮也能看录像，最后一帧对应老师这一轮', !!r0 && r0.tracks.length === 1 && r0.says.length === 0 && r0.marks.length >= 1 && last?.turn === 'p1', JSON.stringify(r0?.marks));
+  check('系统开的轮也能看录像，没有快照时保留时间线', !!r0 && r0.tracks.length === 1 && r0.says.length === 0 && r0.marks.length >= 1 && last?.lesson === null, JSON.stringify(r0?.marks));
 }
 
 {
@@ -46,12 +46,11 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
 
   // 某一刻
   const f0 = reelFrameAt(r, T + 1000);
-  check('孩子已开口，等老师一秒', f0.turn === null && f0.wait?.ms === 1000 && f0.saying === null && f0.newMessage === '1');
+  check('孩子已开口，等老师一秒', f0.wait?.ms === 1000 && f0.saying === null && f0.wait.job === '1');
   const f1 = reelFrameAt(r, T + 9600);
-  check('老师问完第一轮，停下等孩子', f1.turn === '1' && f1.asking && f1.newMessage === null && f1.saying === null, JSON.stringify(f1));
+  check('老师问完第一轮，停下等孩子', f1.asking && f1.saying === null, JSON.stringify(f1));
   const f5 = reelFrameAt(r, T + 75000);
-  check('第二次开口后等老师 15 秒，孩子新交的消息已出现', f5.gap?.kind === 'wait' && f5.wait?.ms === 15000 && f5.turn === '1' && f5.newMessage === '2');
-  check('老师已答第二轮', reelFrameAt(r, T + 80500).turn === '2');
+  check('第二次开口后等老师 15 秒，孩子新交的消息已出现', f5.gap?.kind === 'wait' && f5.wait?.ms === 15000 && f5.wait.job === '2');
 
   // 播放时钟:压过的空白各放 1.5 秒
   const c = reelClock(r, false);
@@ -66,7 +65,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   const m1 = msg('1', { timing: { startedAt: iso(T) }, section: S1 });
   const m2 = msg('2', { text: '等等', timing: { startedAt: iso(T + 5000), doneMs: 3000 }, section: S2 });
   const r = buildReel(input([m1, m2], { events: { 1: E1 } }))!;
-  check('下一次开口比写完早，第一轮截止于第二次开口', r.tracks[0].at === T + 5000 && reelFrameAt(r, T + 5500).newMessage === '2', JSON.stringify(r.tracks[0]));
+  check('下一次开口比写完早，第一轮截止于第二次开口', r.tracks[0].at === T + 5000 && reelFrameAt(r, T + 5500).wait?.job === '2', JSON.stringify(r.tracks[0]));
 }
 
 {
@@ -110,6 +109,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   const r = buildReel(input([msg('1', { text: '为什么要拆', timing: { startedAt: iso(T) }, section: S2, lecture: L })]))!;
   check('看小课堂的一段:从第一条看的记录起、到看完那条止;录像从看课开始', r.lectures.length === 1 && r.lectures[0].from === T - 60000 && r.lectures[0].to === T - 14000 && r.startAt === T - 60000, JSON.stringify(r.lectures[0]).slice(0, 300));
   check('进度条上的点:开始看小课堂、画了一处(课里的时刻)、开口', r.marks.slice(0, 3).map((m) => `${m.kind}@${m.at - T}:${m.label}`).join(' ') === 'lecture@-60000:看小课堂 · 13 − 8 破十法 ink@-45000:画了一处(课里 0:10) said@0:为什么要拆', r.marks.map((m) => `${m.kind}@${m.at - T}:${m.label}`).join(' '));
+  check('只有小课堂观看日志时保留时间线，画面没有课页', reelFrameAt(r, T - 45000).lesson === null);
   const at = (dt: number) => reelFrameAt(r, T + dt).lecture;
   check('某一刻:放着按真实时间往前推;停着停在那儿;画过的到画下去那一刻才出来(几笔都在)', at(-55000)?.pos === 5000 && at(-55000)?.playing === true && at(-48000)?.pos === 10000 && at(-48000)?.playing === false && at(-48000)?.marks.length === 0 && at(-44000)?.marks.length === 1 && at(-44000)?.marks[0].strokes.length === 2 && at(-31000)?.pos === 17000 && at(-29000)?.pos === 31000 && at(-15000)?.pos === 45000, JSON.stringify([at(-31000), at(-29000)]));
   check('看完到开口之间不在看(板书那边);开口之后也不在', at(-10000) === null && at(1000) === null);

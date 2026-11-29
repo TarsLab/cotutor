@@ -115,7 +115,7 @@ try {
     for (let k = 0; k < 3; k++) {
       fake.kidTexts.push(text);
       // 板开着:按住说话是板角上那颗老师小头像(左栏那颗被舞台盖着)
-      const h = (await center('#cv-hold')) ?? (await center('#lv-hold'));
+      const h = await center('#cv-hold');
       await mouse('mouseMoved', h.x, h.y);
       await mouse('mousePressed', h.x, h.y);
       await sleep(1200);

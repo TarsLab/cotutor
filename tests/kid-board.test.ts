@@ -3,7 +3,6 @@ import {
   barNext,
   deviceFor,
   isQuestion,
-  kidSaid,
   lineDurationMs,
   plainLine,
   sectionsFromMessages,
@@ -28,32 +27,16 @@ check('拼音调号:标在 a / e 上,ou 标在 o,否则最后一个元音;5 是�
   const s1: BoardSection = { lines: [L('拿走 8 根。'), L('还剩几根?')] };
   const acts: BoardSection = { lines: [], acts: [{ name: '翻', arg: '白纸' }] };
   const msgs: BoardMessage[] = [
-    { job: '1', question: '我要预习', reply: 'x', pending: false, fromHome: true, section: s1 },
-    { job: '2', question: '没讲稿', reply: null, pending: false, section: { lines: [] } },
-    { job: '3', question: '只有动作', reply: 'x', pending: false, section: acts },
-    { job: '4', question: '出错的', reply: null, pending: false, section: null },
-    { job: '5', question: '还在写', reply: null, pending: true, section: { lines: [L('先看第一句。')], partial: true } },
-    { job: '6', question: '还没出句', reply: null, pending: true, section: { lines: [], partial: true } },
+    { job: '1', pending: false, section: s1 },
+    { job: '2', pending: false, section: { lines: [] } },
+    { job: '3', pending: false, section: acts },
+    { job: '4', pending: false, section: null },
+    { job: '5', pending: true, section: { lines: [L('先看第一句。')], partial: true } },
+    { job: '6', pending: true, section: { lines: [], partial: true } },
   ];
   const es = sectionsFromMessages(msgs);
   check('有讲稿或动作的出节;没有的、出错的不出;还在跑的有句才出 partial 节', es.map((e) => e.job).join() === '1,3,5' && es[2].partial === true && es[0].partial === undefined, JSON.stringify(es.map((e) => [e.job, e.partial])));
   check('第一句前面的动作跟着节走', JSON.stringify(es[1].acts) === JSON.stringify(acts.acts));
-  check('孩子的话挂在它引出的那一节上;首页按钮的不算', es[0].said === undefined && es[1].said?.text === '只有动作' && es[2].said?.text === '还在写');
-}
-
-// ---- 孩子的话 ----
-{
-  const says = kidSaid([
-    { job: 'a', question: '分一分', reply: 'x', pending: false, fromHome: true },
-    { job: 'b', question: '嗯……每个人两个吧', reply: 'x', pending: false },
-    { job: 'c', question: '(给老师看,没说话)', reply: 'x', pending: false, action: 'submit' },
-    { job: 'd', question: '4', reply: null, pending: true },
-    { job: 'e', question: '(拍了一张)', reply: 'x', pending: false, photos: ['captures/2026-10-18/0900-1.jpg'] },
-    { job: 'f', question: '(拍了 2 张)', reply: 'x', pending: false, photos: ['a.jpg', 'b.jpg'] },
-    { job: 'g', question: '这是第三幅', reply: 'x', pending: false, photos: ['a.jpg'] },
-    { job: 'h', question: '  ', reply: 'x', pending: false },
-  ]);
-  check('kidSaid:首页按钮、给老师看、空的、只发照片时补的那句不记;刚发出去的也有;配了话的照片记那句话', [...says.keys()].join() === 'b,d,g' && says.get('b')?.text === '嗯……每个人两个吧' && says.get('g')?.full === '这是第三幅', JSON.stringify([...says]));
 }
 
 check('输入条:点 → 打字;按住 → 说话;松手 / 取消 / 发出 / 失焦 → 闲置', barNext('idle', 'tap') === 'typing' && barNext('idle', 'holdStart') === 'holding' && barNext('holding', 'holdEnd') === 'idle' && barNext('holding', 'holdCancel') === 'idle' && barNext('typing', 'sent') === 'idle' && barNext('typing', 'blur') === 'idle' && barNext('typing', 'tap') === 'typing');

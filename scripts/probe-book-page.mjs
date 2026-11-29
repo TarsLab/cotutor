@@ -120,7 +120,7 @@ try {
     for (let k = 0; k < 3; k++) {
       fake.kidTexts.push(text);
       // 板开着:按住说话是板角上那颗老师小头像(左栏那颗被舞台盖着)
-      const h = (await center('#cv-hold')) ?? (await center('#lv-hold'));
+      const h = await center('#cv-hold');
       await mouse('mouseMoved', h.x, h.y);
       await mouse('mousePressed', h.x, h.y);
       await sleep(1200);
@@ -155,9 +155,11 @@ try {
   console.log('  ', await shot('0-首页.png'));
   await tapAt(tile.x, tile.y);
   const opened = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-page').length >= 1; })()`, 20000);
-  const top = await evaluate(`({ bp: document.querySelector('#stage').classList.contains('bp'), bk: document.querySelector('#stage').classList.contains('bk'), cam: !!document.querySelector('#st-bp'), start: !!document.querySelector('#photo-white') })`);
-  ok('点方砖:直接上板,铺的是课本的目录(两页)', Boolean(opened) && !top.start && (await bookState()).pages === 2, JSON.stringify({ top, st: await bookState() }));
-  ok('板的顶栏没有拍照、相册', top.bk && !top.cam, JSON.stringify(top));
+  ok('点方砖后看见课本的两页目录', Boolean(opened) && (await bookState()).pages === 2, JSON.stringify(await bookState()));
+  ok('课页左上角的返回钮可见，显示这位老师的首字', await evaluate(`(() => {
+    const el = document.querySelector('#st-x'), r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && el.querySelector('.bk-ini')?.textContent === '语';
+  })()`));
   await sleep(1500);
   console.log('  ', await shot('1-目录.png'));
 
@@ -170,7 +172,7 @@ try {
   const door = JSON.parse(readFileSync(join(wsRoot, 'conversations', T, `${(await day()).date}.json`), 'utf8')).messages;
   ok('孩子先说:只进了门(一条进门),老师没开口', door.length === 1 && door[0].enter === true && !door[0].section, JSON.stringify(door.map((m) => ({ t: m.text, enter: m.enter, r: m.result }))));
   for (let i = 0; i < 40 && (await day()).messages.some((m) => m.result === 'running'); i++) await sleep(250);
-  if (process.env.PROBE_DEBUG) console.log('  说之前:', JSON.stringify(await evaluate(`({ voice: document.querySelector('#lv-hold')?.dataset.voice, holdRect: document.querySelector('#lv-hold')?.getBoundingClientRect().toJSON(), top: (() => { const r = document.querySelector('#lv-hold').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? el.id || el.className : null; })() })`)), 'conns', fake.conns.length, Boolean(fake.conns[fake.conns.length - 1]?.session));
+  if (process.env.PROBE_DEBUG) console.log('  说之前:', JSON.stringify(await evaluate(`({ voice: document.querySelector('#cv-hold')?.dataset.voice, holdRect: document.querySelector('#cv-hold')?.getBoundingClientRect().toJSON(), top: (() => { const r = document.querySelector('#cv-hold').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? el.id || el.className : null; })() })`)), 'conns', fake.conns.length, Boolean(fake.conns[fake.conns.length - 1]?.session));
   const homeBook = `(await (await fetch('/api/kid/home')).json()).cards.find(c => c.props.tutor === "${T}").props.tiles.find(t => t.id === 'textbook')`;
   const said = await say('我要预习坐井观天');
   ok('孩子按住说「我要预习坐井观天」:收下了', said);

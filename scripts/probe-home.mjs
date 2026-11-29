@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** 首页页签本的验收。走临时 workspace 的真实服务，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
+import { typeOnLesson } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -14,7 +15,7 @@ let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-home-');
-const service = await pageService(tmp, { homePage: true });
+const service = await pageService(tmp, { homePage: true, sandbox: true, transcript: 'Hello!' });
 const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -139,17 +140,23 @@ try {
   const oralDay = "(await (await fetch('/api/kid/conversations/english-tutor/today')).json())";
   const ready = (question) => `(async () => { const d = ${oralDay}; return !d.pending && d.messages.some((m) => m.question === ${JSON.stringify(question)} && m.reply); })()`;
   ok('口语课进门就铺英语书、老师等孩子开口', await until(`document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把今天学的那一页拍进来'`) && await evaluate(`(async () => !${oralDay}.messages.at(-1)?.reply)()`));
-  await evaluate(`document.querySelector('#typed').value = 'Hello!', document.querySelector('#go').click()`);
+  await typeOnLesson(send, evaluate, 'Hello!');
   ok('口语课收到了孩子的话', await until(ready('Hello!')));
   const thread = await evaluate(`(async () => ${oralDay}.messages.find((m) => m.question === 'Hello!')?.thread)()`);
+  // 另一台设备进了同一位老师的作业本。这台设备刷新还应回口语课。
+  const second = await (await fetch(base + '/api/kid/enter?tutor=english-tutor', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ via: { home: null, button: 'check' } }),
+  })).json();
+  ok('同一位老师另有一节可打开的课', !!second.thread && second.thread !== thread);
+  await evaluate('window.beforeRefresh = true');
   await send('Page.reload');
   ok('刷新回到刚才的话题和课页', await until(`(async () => {
     const frame = document.querySelector('#tutor.on #stage.on #st-frame');
-    if (!frame || new URL(frame.src).searchParams.get('card') !== 'lesson:' + ${JSON.stringify(thread)}) return false;
+    if (window.beforeRefresh || !frame || new URL(frame.src).searchParams.get('card') !== 'lesson:' + ${JSON.stringify(thread)}) return false;
     const d = ${oralDay};
-    return d.thread === ${JSON.stringify(thread)} && d.messages.at(-1)?.question === 'Hello!';
+    return frame.contentDocument?.querySelector('.bk-blank b')?.textContent === '把今天学的那一页拍进来' && d.messages.some(m => m.thread === ${JSON.stringify(thread)} && m.question === 'Hello!');
   })()`));
-  await tap(await evaluate(`document.querySelector('#stage.on') ? '#st-x' : '#back'`));
+  await tap('#st-x');
   await until(`!document.querySelector('#tutor.on')`);
   await until("document.querySelector('#tabs [data-tutor=\"english-tutor\"]')");
   await pick('english-tutor');
@@ -158,6 +165,14 @@ try {
     const mine = ${oralDay}.messages.filter((m) => m.thread === ${JSON.stringify(thread)});
     return document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-blank') && mine.filter((m) => m.reply).length === 1 && mine.find((m) => m.reply)?.question === 'Hello!';
   })()`));
+  // 撤掉当前课页后刷新，即使这位老师还有别的话题也要回首页。
+  const dir = join(tmp, 'service', '.sandbox', 'ws', 'conversations', 'english-tutor');
+  rmSync(join(dir, second.date + '.' + thread + '.lesson.json'));
+  await evaluate('window.beforeRefresh = true');
+  await send('Page.reload');
+  ok('原课页已撤掉，刷新留在首页', await until(`!window.beforeRefresh && document.querySelector('.pc.front')?.getBoundingClientRect().width && !document.querySelector('#tutor.on') && !location.search`));
+  await sleep(450);
+  ok('没有误开同一位老师的另一节课', await evaluate("!document.querySelector('#st-frame') && !document.body.classList.contains('live')"));
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   ws.close();
   console.log(bad ? `${bad} 项没过` : '全过');

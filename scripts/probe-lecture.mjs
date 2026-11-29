@@ -10,6 +10,7 @@
  *
  * 用法:node scripts/probe-lecture.mjs [--shots <目录>]
  */
+import { tapControl, typeOnLesson } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ const ok = (name, cond, detail = '') => {
   console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
 };
 const tmp = probeDir('cotutor-probe-lecture-');
-const service = await pageService(tmp, { homePage: true });
+const service = await pageService(tmp, { homePage: true, sandbox: true, transcript: '放课' });
 const { base } = service;
 const shots = arg('--shots') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -137,9 +138,9 @@ try {
   await shot('lecture-end.png');
 
   // 问一句(打字):消息带着看的情况与画的;测试老师在页上放 0:19–0:30
-  const typed = await evaluate(`(() => { const t = document.querySelector('#typed'); if (!t) return false; t.value = '放课'; document.querySelector('#go').click(); return true; })()`);
-  const replied = await until(`(document.querySelector('#lv-cap .lv-cur')?.textContent ?? '').includes('放课')`, 120);
-  ok('孩子问小课堂时老师能答，舞台继续显示这堂课', typed && replied && await evaluate(`Boolean(${D}.querySelector('.lc-svg'))`));
+  await typeOnLesson(send, evaluate, '放课');
+  const replied = await until(`(document.querySelector('#cv-cap.on')?.textContent ?? '').includes('放课')`, 120);
+  ok('孩子问小课堂时老师能答，舞台继续显示这堂课', replied && await evaluate(`Boolean(${D}.querySelector('.lc-svg'))`));
 
   const pb = await (await fetch(`${base}/api/conversations/math-tutor/today/board`)).json();
   const pm = pb.messages.find((m) => m.lecture?.marks?.length)?.lecture.marks[0];
@@ -152,14 +153,14 @@ try {
   await evaluate(`${MATH_EV}.click()`);
   await until(`!document.querySelector('#rl').hidden && !document.querySelector('#rl-screen').hidden`, 40);
   await until(`Boolean(document.querySelector('#rl-frame').contentWindow.cotutorReel)`, 40);
-  await evaluate(`(() => { const r = document.querySelector('#rl-seek'); r.value = '0'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
+  await tapControl(send, evaluate, '#rl-marks i.lecture');
   const KF = `document.querySelector('#rl-frame').contentDocument.querySelector('#st-frame')`;
   const KD = `${KF}?.contentDocument`;
-  const reelOn = await until(`Boolean(${KD}?.querySelector('.lc .lc-svg'))`, 80);
+  const reelOn = await until(`Boolean(${KD}?.querySelector('.lc .lc-svg')) && /^[▷⏸] /.test(document.querySelector('#rl-cap').textContent)`, 80);
   const r0 = await evaluate(`({ kinds: [...document.querySelectorAll('#rl-marks i')].map((i) => i.className).join(' '), sub: document.querySelector('#rl-cap').textContent, start: Boolean(${KD}.querySelector('.lc-start')), tools: ${KD}.querySelectorAll('.lc-tool').length })`);
-  ok('录像从看小课堂开始:进度条上「看小课堂」「画了一处」的点;孩子的屏幕上页上铺着这堂课、只看(没有开始看、没有画一画);录像栏写在看小课堂', reelOn && r0.kinds.startsWith('lecture') && r0.kinds.includes('ink') && !r0.start && r0.tools === 0 && /^[▷⏸] /.test(r0.sub), JSON.stringify(r0));
+  ok('跳到小课堂开始：进度条上「看小课堂」「画了一处」的点;孩子的屏幕上页上铺着这堂课、只看(没有开始看、没有画一画);录像栏写在看小课堂', reelOn && r0.kinds.startsWith('lecture') && r0.kinds.includes('ink') && !r0.start && r0.tools === 0 && /^[▷⏸] /.test(r0.sub), JSON.stringify(r0));
   await shot('reel-lecture.png');
-  await evaluate(`document.querySelector('#rl-marks i.ink').click()`);
+  await tapControl(send, evaluate, '#rl-marks i.ink');
   await sleep(800);
   const r1 = await evaluate(`({ time: ${KD}.querySelector('.lc-time span').textContent, ink: ${KD}.querySelectorAll('.lc-ink path').length, marks: ${KD}.querySelectorAll('.lc-mark').length, sub: document.querySelector('#rl-cap').textContent })`);
   ok('点「画了一处」:录像停在画下去那一刻,页上的课停在画的那一刻(0:2x),画面上画着那两笔', /^0:2[2-4] \/ 0:46$/.test(r1.time) && r1.ink === 2 && r1.marks >= 1 && r1.sub.startsWith('⏸ 小课堂停在 0:2'), JSON.stringify(r1));

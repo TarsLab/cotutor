@@ -13,6 +13,7 @@ import { foldRuns, type TranscriptRow } from '../../brain/transcript.ts';
 import { RuntimeError } from '../../brain/index.ts';
 import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
 import { currentThread, lastJobOf, sameRuntime } from '../../runtime/journal/conversation.ts';
+import { resumeAt } from '../../runtime/resume.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
 import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook } from '../../runtime/homework.ts';
@@ -70,9 +71,9 @@ import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
-import { lessonInit, lessonStep } from '../../board/lesson.ts';
+import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, workbookPage, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -348,7 +349,7 @@ export async function parentReel(ctx: AppContext, tutor: string, date: string, t
   const kid = await kidDay(ctx, tutor, date);
   const device = [...mine].reverse().find((m) => m.device)?.device ?? null;
   const t = ctx.ws.config.tutors[tutor];
-  const face = { name: tutor, display: t?.display ?? tutor, avatar: t ? shownAvatar(t) : null, subject: t?.subject ?? null, color: tutorColors(ctx.ws.config.tutors)[tutor] ?? NEUTRAL_COLOR, mark: boardMarkOf(t?.subject) };
+  const face = { name: tutor, display: t?.display ?? tutor, avatar: t ? shownAvatar(t) : null, subject: t?.subject ?? null, color: tutorColors(ctx.ws.config.tutors)[tutor] ?? NEUTRAL_COLOR };
   const live = date === localDate(ctx.now()) || mine.some((m) => m.result === 'running');
   return { tutor, date, thread, reel, messages: day.messages.filter((m) => m.thread === thread), kid: kid.messages.filter((m) => m.thread === thread), device, face, live, realtime: mine.some((m) => m.live) };
 }
@@ -872,18 +873,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
     }
-    // 练习册(base: workbook;w = 练习册/ 下那一册的文件夹名):铺成一节课的开头(孩子端点了按钮就先铺,不等老师)、第 n 页的图、几页的行和分块(能写的格、点读的块照它)、
+    // 练习册(base: workbook;w = 练习册/ 下那一册的文件夹名):第 n 页的图、几页的行和分块(能写的格、点读的块照它)、
     // 点读一块(z = 块的 id,同课本的 /api/kid/textbook/say:用这位老师点读的声音合成那一块的 say,有缓存)。
     // 只给孩子端看得到的:作答区的名字、物件、给老师的答案都不下发(src/schema/workbook.ts 的 workbookKidPage、zonesKidPage)
     if (p.startsWith('/api/kid/workbook/') && method === 'GET') {
       const name = url.searchParams.get('w') ?? '';
       const got = await readWorkbook(ws.paths.workbooks, name);
       if (!('wb' in got)) return { status: 404, json: { error: 'not_found' } };
-      if (p === '/api/kid/workbook/base') {
-        const t = ws.config.tutors[url.searchParams.get('tutor') ?? ''];
-        const pick = canonicalSubject(t?.subject) !== '数学';
-        return { status: 200, json: { lesson: lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage(name, got.wb, pick) } }) } };
-      }
       if (p === '/api/kid/workbook/image') {
         const file = await workbookImageFile(ws.paths.workbooks, name, got.wb, Number(url.searchParams.get('p')));
         return file ? { status: 200, file, contentType: 'image/png' } : { status: 404, json: { error: 'not_found' } };
@@ -969,8 +965,21 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/lesson' && method === 'GET') {
       const tutor = url.searchParams.get('tutor') ?? '', date = url.searchParams.get('date') ?? '', thread = url.searchParams.get('thread') ?? '';
       if (!ws.config.tutors[tutor] || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[0-9A-Za-z.-]{1,40}$/.test(thread)) return { status: 404, json: { error: 'not_found' } };
+      if (url.searchParams.has('resume')) {
+        const now = ctx.now();
+        const home = { status: 200, json: { lesson: null } };
+        if (date !== localDate(now)) return home;
+        const index = await readIndex(ws, tutor, date);
+        const ids = threads(index.messages);
+        const mine = index.messages.filter((_, i) => ids[i] === thread);
+        const first = mine[0];
+        const runtime = ws.config.tutors[tutor].runtime ?? ws.config.runtimes.default;
+        if (!first?.base || !first.activity || first.from === 'system' || first.eval || await resumeAt(ws, index, thread, mine, now, runtime) === null) return home;
+        const lesson = await readLesson(ws, tutor, date, thread);
+        return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
+      }
       const l = await readLesson(ws, tutor, date, thread);
-      return { status: 200, json: { lesson: l.at ? l : null } };
+      return { status: 200, json: { lesson: lessonPage(l) ? l : null } };
     }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
     if (p === '/api/kid/textbook/lines' && method === 'GET') {

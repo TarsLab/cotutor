@@ -11,6 +11,13 @@ export function lastActivityAt(messages: readonly ConversationMessage[], boardAt
     : Math.max(at, Date.parse(m.at) + (m.timing?.doneMs ?? 0)), boardAt);
 }
 
+/** 同一天仍在续课时限内的最后活动时刻。刷新可以接回孩子正在看的那一页，包括尚未开口的课。 */
+export async function resumeAt(ws: Workspace, index: ConversationIndex, thread: string, mine: ConversationMessage[], now: Date, runtime: string): Promise<number | null> {
+  if (index.date !== localDate(now) || index.booked[thread] || !sameRuntime(index, thread, runtime)) return null;
+  const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));
+  return now.getTime() - at < ws.config.kid.resumeHours * 3_600_000 ? at : null;
+}
+
 export async function resumableThreads(ws: Workspace, index: ConversationIndex, now: Date, keys: ReadonlySet<string>, runtime = ws.config.tutors[index.tutor].runtime ?? ws.config.runtimes.default) {
   const matches = new Map<string, { thread: string; at: number; photo?: string }>();
   if (!keys.size || index.date !== localDate(now)) return matches;
@@ -23,12 +30,12 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
   }
   for (const [thread, mine] of groups) {
     const first = mine[0];
-    if (!first.activity || first.from === 'system' || first.lecture || !canResume(first) || first.eval || index.booked[thread]) continue;
+    if (!first.activity || first.from === 'system' || first.lecture || !canResume(first) || first.eval) continue;
     const key = activityKey(first.activity, first);
-    if (!keys.has(key) || !sameRuntime(index, thread, runtime) || !spokeIn(mine, thread)) continue;
+    if (!keys.has(key) || !spokeIn(mine, thread)) continue;
     if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && (m.photos?.length || m.action || (m.text.trim() && m.via?.label !== m.text)))) continue;
-    const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));
-    if (now.getTime() - at >= ws.config.kid.resumeHours * 3_600_000 || (matches.get(key)?.at ?? 0) > at) continue;
+    const at = await resumeAt(ws, index, thread, mine, now, runtime);
+    if (at === null || (matches.get(key)?.at ?? 0) > at) continue;
     const photo = mine.flatMap((m) => m.from === 'kid' ? m.photos ?? [] : []).at(-1);
     matches.set(key, { thread, at, ...(photo ? { photo } : {}) });
   }

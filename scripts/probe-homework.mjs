@@ -2,8 +2,8 @@
 /**
  * 作业本(数学「检查作业」,activity 头上 base: homework)孩子端的手动验收:不进 pnpm test,要本机 Chrome;假百炼 + 假老师 + 假看图,不花钱。
  * 本进程起服务(临时 workspace):先当是 11 月 13 日、20 日,孩子检查作业各拍了一张(20 日那张上画了一笔);再拨到 11 月 23 日(星期一),无头 Chrome 开孩子端:
- *  一、点「检查作业」:不到拍照屏,直接铺一整本:13 日、20 日的照片连着,周与周之间一道宽条,最后「今天」一张白纸(拍照、从相册选);
- *      窗停在白纸的顶上,顶栏「今天」、有目录,没有前后天、右上角没有拍照;20 日那张上垫着那天画的一笔。
+ *  一、点「检查作业」:直接铺照片册:13 日、20 日的照片连着,周与周之间一道宽条,最后「今天」一张白纸(拍照、从相册选);
+ *      窗停在白纸的顶上,顶栏「今天」、有目录,没有前后天、右上角没有拍照;20 日那张进窗时取那天画的一笔。
  *  二、手指往下拖(往上滚):顶栏换成「星期五 11月20日」。
  *  三、目录:一周一排、老的在上,卡下只写星期几、今天还没拍是虚线框;点 13 日那张:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端(「11月13日第1张」)。
  *  四、目录点「今天」回到白纸;白纸上按「从相册选」,选一张、发给老师:照片接在后面,白纸上写「接着拍下一页」。
@@ -257,6 +257,13 @@ try {
     await send('Input.insertText', { text: answer });
     await tapSel('#go');
     ok('今天图下的白纸条写着孩子说的那句话', await until(strip + " === '小狗抬头看着男孩。'", 18000), await evaluate(strip));
+    const stripVisible = `(() => {
+      const d = ${STAGE}, line = d?.querySelector('.bk-strip-text'), paper = d?.querySelector('.bk-blank');
+      if (!line || !paper) return false;
+      const r = line.getBoundingClientRect();
+      return r.top > 60 && r.bottom < d.documentElement.clientHeight && r.bottom < paper.getBoundingClientRect().top;
+    })()`;
+    ok('孩子眼前能读到白纸条，册尾拍照区排在文字下方', await until(stripVisible));
     await shot('看图说话-今天的白纸条.png');
     await tapSel('#st-x');
     await until("!document.querySelector('#tutor').classList.contains('on')");

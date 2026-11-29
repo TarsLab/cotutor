@@ -36,18 +36,18 @@ export const ACTIVITY_TOOLS: Readonly<Record<string, { slots: readonly string[] 
  * 头上的 `base:`:这一节课铺哪种页。
  * textbook = vault 里的教材 PDF:不拍照,进来铺这一册的目录,老师照孩子说的课翻到那一课。
  * lecture = 小课堂:从首页的小课堂按钮进来,页上铺那堂课,孩子先看完再问;老师 [[看 0:19–0:30]] 放课里那一段。
- *   小课堂按钮没写 `activity:` 时,看完照这位老师 base: lecture 的那个 activity 聊;按钮挂了别的 activity(如看图说话),页上也先铺这堂课。
+ *   小课堂按钮没写 `activity:` 时,看完照这位老师 base: lecture 的那个 activity 聊;按钮挂了别的 activity(如看图说话),先放完这堂课，看图说话再打开照片册。
  * workbook = vault 练习册/ 下的一册(参数「练习册」说哪一册;首页按钮挂上):进来就铺那一册,每页一张图,孩子用笔直接在页上做;
  *   题框、能写的格子、给老师的答案都在那一册的 workbook.json 里,不认字。
  * homework = 照片册：进门铺一整本，照片按天攒进 vault 的 <册名>/<学科>/<日期>/，册名由 book 指定，默认「作业本」。
- *   老的在上、新拍的接在后面,最后一张白纸上拍照;以前几天的照片上留着那时最后的记号(只看不改;src/runtime/homework.ts)。
+ *   先铺最近两周，往上翻再取更早的照片，末页白纸上拍照。同科同册的旧记号在照片进窗时取。
  * 哪种页上老师都能 [[翻 白纸]] 加一张白纸页。
  */
 export const ACTIVITY_BASES: Readonly<Record<string, string>> = {
   textbook: '课本:vault 的教材/ 下这一科的 PDF,不拍照',
   lecture: '小课堂:首页小课堂按钮给的那堂课(课包或视频),先看完再问',
   workbook: '练习册:vault 的练习册/ 下的一册(参数「练习册」),孩子用笔在页上做',
-  homework: '照片册：进门铺一整本，在最后一张白纸上拍照。book 指定册名，缺省是作业本',
+  homework: '照片册：最后一张白纸上拍照。book 指定册名，缺省为作业本。同科同名共用一册',
 };
 /** 册名是 vault 下的单个目录名，也用在 PDF 文件名里。 */
 export const PHOTO_BOOK_NAME = /^(?![. ])(?!.*[. ]$)[^/\\:*?"<>|\x00-\x1f]{1,80}$/u;

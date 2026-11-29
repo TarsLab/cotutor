@@ -422,6 +422,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const geoKey = sourceKey(page, whiteH);
   const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
   latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
+  // 图下的白纸条可以越过最后一张照片。末页的按钮和可滚动范围都从白纸条下沿之后算。
+  const captureTop = (hw: HwGeo): number => {
+    const strip = latestStrip.current;
+    return strip ? Math.max(hw.tail, strip.lay.rect[3] + PHOTO_GAPS.same) : hw.tail;
+  };
   const canTurn = open.includes('转');
   /** 点读:页面给了 read、语文课本的一课(不是目录) */
   const readOn = !readonly && Boolean(read) && page?.kind === 'book' && page.layout !== 'math' && page.title !== BOOK_TOC;
@@ -449,7 +454,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const s = (vw / BOOK_W) * zoom.current;
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const h = g?.hw ? g.hw.tail + Math.max(HW_PAPER_H, vh / (2 * s)) : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0);
+    const h = g?.hw ? captureTop(g.hw) + Math.max(HW_PAPER_H, vh / (2 * s)) : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0);
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
   };
@@ -647,7 +652,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 作业本一进来:页宽铺满,白纸的顶在窗中间(上半是最近拍的那一张,下半是白纸) */
   const hwStart = (hw: HwGeo): Cam => {
     const [vw] = vsize();
-    return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: hw.tail });
+    return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: captureTop(hw) });
   };
   /** 窗中间在哪一天;最后那张白纸露出来过半截窗就是今天(手机竖着窗高,白纸在下面露着时中间还在前一天);变了告诉页面 */
   const dayTold = useRef('');
@@ -657,7 +662,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const cy = cam.current.cy, [, vh] = vsize(), half = vh / 2 / cam.current.s;
     let d = hw.days[0]?.day ?? hw.today;
     for (const x of hw.days) if (x.top <= cy) d = x.day;
-    if (hw.tail <= cy + half * 0.5) d = hw.today;
+    if (captureTop(hw) <= cy + half * 0.5) d = hw.today;
     const visible = g.sheets.filter((sh) => sh.top < cy + half && sh.top + sh.height > cy - half).map((sh) => p.photos[sh.n - 1].src);
     const older = !readonly && moved.current && cy - half <= hw.origin + 1 ? p.older : undefined;
     const key = JSON.stringify([d, visible, older]);
@@ -1804,7 +1809,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               </div>
             )) : null}
             {phase === 'ready' && geo.current?.hw && !readonly ? (
-              <div className="bk-blank" style={{ top: `${geo.current.hw.tail}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
+              <div className="bk-blank" style={{ top: `${captureTop(geo.current.hw)}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
                   {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
                   <b>{geo.current.hw.shot ? '接着拍下一页' : blankText[0]}</b>

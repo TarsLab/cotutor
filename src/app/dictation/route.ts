@@ -1,9 +1,9 @@
 /**
  * /dictation 与 /api/dictation/*:听写的页面与接口。
  * cotutor 只在 app.ts 的 route() 里接一行、kid-page 画首页那张卡;这里引用 cotutor 的东西,cotutor 别处不引用这里。拆掉 = 删 src/{app,ui,scenes}/dictation/、cards/dictation/ 与那两处。
- * 词是答案:孩子端交卷(check)之前只拿得到几个词、每个词几个字和念的音频;交了才拿到字与「要不要再写一遍」。
+ * 选词时显示原词。进入听写后，孩子端只拿词数、字数和音频，给答案或交卷后才拿到对应的字。
  *
- *   GET  /dictation?home=<id>&n=<k>          孩子的听写页(从首页的听写卡点进来);不带 home 是老师卡上常驻的「听写」(?tutor=<老师>):有课本先翻到书后的词语表选一课,没有就拍照
+ *   GET  /dictation?home=<id>&n=<k>          孩子的听写页(从首页的听写卡点进来);常驻入口带 ?tutor=<老师>，英语加 lang=en 打开单词本，语文先翻书后词语表，没有课本就拍照
  *   GET  /api/dictation/wordbook?tutor=<老师> 英语单词本。每张照片一行，含当时选的词和今天未完成的听写进度
  *   GET  /api/dictation/book?tutor=<老师>     这位老师学科这学期那册书后的词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
  *   GET  /parent/dictation                   家长看结果(家长端)

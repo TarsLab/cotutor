@@ -1,7 +1,6 @@
 /**
- * activity 全流程(假 CLI,不花钱第 2 期):workspace 里家长自己加的一份 activity → 首页 activity 按钮的检查(文件不在、参数不对)→
- * 孩子端是开场按钮、参数不下发 → 点了:新话题、按钮字、参数补了缺省记在第一条 → 上下文包 activity: 在最后、<cotutor-activity> 按参数裁过、
- * 老师没有的 photo 卡写法跟在后面 → 同一话题下一条:activity: 还在、原文「未变」→ 家长改了参数,旧话题照旧 → pack / send --activity → 回放带上。
+ * activity 从家长填写参数到孩子进门、开口的一整条路，使用临时 workspace 和本机测试老师。
+ * 核对首页下发的按钮、话题里的参数、老师收到的提示，以及继续同一话题、回放和 CLI 发起的课。
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -732,7 +732,7 @@ ${HOME_TILES_JS}
   };
   /**
    * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 cards/tutor/card.css):
-   * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;作业本 = 学科色 +「作业本」+ 最近一张和那天;练习册 = 第一页
+   * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;照片册 = 学科色 + 册名 + 最近一张和那天;练习册 = 第一页
    */
   const coverArt = (t, c) => {
     const img = (src, box) => h('img', { src, alt: '', loading: 'lazy', decoding: 'async', on: { error: () => box.classList.add('nopic') } });

@@ -5,7 +5,7 @@
  *   检查作业 = 作业本 + 放大镜(检查作业铺作业本时是封面,这张只给没铺作业本的),口语课 = 说话的气泡 + 孩子;
  *   语数课本有 PDF 才出，英语课本铺英语书。
  * - 家长排的 activity(ACT_ART):按页底挑课本、照片册或练习册的图，其余用说话的气泡。
- * - 常驻的听写(EXTRA_ART):语文两列三行空的田字格 + 一支笔,英语拍照听写三条四线格 + 相机。
+ * - 语文听写用两列田字格和一支笔，单词本卡的四线格由 card.css 绘制。
  * 都是 viewBox 0 0 150 210,铺满框;currentColor = 学科色(卡上的 --sc),浅色线是固定的米色 / 灰蓝。学科特色只在图里,点了和 activity 按钮一样(见 kid-page 的 pickButton)。
  */
 import type { HomeTileId } from '../../schema/index.ts';
@@ -57,23 +57,17 @@ export const ACT_ART: Readonly<Record<'textbook' | 'talk' | 'workbook' | 'homewo
   homework: check('', '', 0, ROUND),
 };
 
-/** 常驻的听写:dict = 语文(照课本词语表选一课),两列三行空的田字格 + 一支学科色的笔;snap = 英语拍照听写,三条四线格(第一条写着 Aa)+ 右下角相机 */
-export const EXTRA_ART: Readonly<Record<'dict' | 'snap', string>> = {
-  dict: '<g fill="#fff" stroke="#d9b97a" stroke-width="1.5"><rect x="34" y="34" width="38" height="38"></rect><rect x="78" y="34" width="38" height="38"></rect><rect x="34" y="78" width="38" height="38"></rect><rect x="78" y="78" width="38" height="38"></rect><rect x="34" y="122" width="38" height="38"></rect><rect x="78" y="122" width="38" height="38"></rect></g>' +
+/** 语文听写入口：两列田字格和一支学科色的笔。 */
+const DICT_ART = '<g fill="#fff" stroke="#d9b97a" stroke-width="1.5"><rect x="34" y="34" width="38" height="38"></rect><rect x="78" y="34" width="38" height="38"></rect><rect x="34" y="78" width="38" height="38"></rect><rect x="78" y="78" width="38" height="38"></rect><rect x="34" y="122" width="38" height="38"></rect><rect x="78" y="122" width="38" height="38"></rect></g>' +
     '<path d="M53 34 V72 M34 53 H72 M97 34 V72 M78 53 H116 M53 78 V116 M34 97 H72 M97 78 V116 M78 97 H116 M53 122 V160 M34 141 H72 M97 122 V160 M78 141 H116" stroke="#ecdcb8" stroke-width="1" stroke-dasharray="3 3"></path>' +
-    '<path d="M98 184 L130 152 L138 160 L106 192 L96 194 Z" fill="#fff" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path><path d="M124 158 L132 166" stroke="currentColor" stroke-width="2"></path>',
-  snap: '<rect x="22" y="36" width="106" height="132" fill="#fff"></rect><path d="M22 40 H128 M22 50 H128 M22 70 H128 M22 84 H128 M22 94 H128 M22 114 H128 M22 128 H128 M22 138 H128 M22 158 H128" stroke="#cdd6e2" stroke-width="1"></path><path d="M22 60 H128 M22 104 H128 M22 148 H128" stroke="#e39a9a" stroke-width="1.2"></path>' +
-    `<text x="34" y="60" font-size="22" fill="#8fa0b2" ${HAND}>Aa</text>` +
-    '<circle class="cam" cx="118" cy="168" r="18" fill="currentColor" stroke="#fffdf8" stroke-width="3"></circle><path d="M109 164 H112 L113.5 160 H122.5 L124 164 H127 V175 H109 Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"></path>',
-};
+    '<path d="M98 184 L130 152 L138 160 L106 192 L96 194 Z" fill="#fff" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path><path d="M124 158 L132 166" stroke="currentColor" stroke-width="2"></path>';
 
-/** 内联进孩子端页面:tileArt(mark, id)、actArt(base)、extraArt(k) → 整个 <svg>(aria-hidden,字在框下的 .btx 里) */
+/** 内联进孩子端页面:tileArt(mark, id)、actArt(base)、dictationArt() → 整个 <svg>(aria-hidden,字在框下的 .btx 里) */
 export const HOME_TILES_JS = `
   var ART_SVG = function (body) { return '<svg viewBox="0 0 150 210" aria-hidden="true" focusable="false">' + body + '</svg>'; };
   var TILE_ART = ${JSON.stringify(TILE_ART)};
   var tileArt = function (mark, id) { var set = TILE_ART[mark] || TILE_ART.plain; return ART_SVG(set[id] || ''); };
   var ACT_ART = ${JSON.stringify(ACT_ART)};
   var actArt = function (base) { return ART_SVG(ACT_ART[base] || ACT_ART.talk); };
-  var EXTRA_ART = ${JSON.stringify(EXTRA_ART)};
-  var extraArt = function (k) { return ART_SVG(EXTRA_ART[k]); };
+  var dictationArt = function () { return ART_SVG(${JSON.stringify(DICT_ART)}); };
 `;

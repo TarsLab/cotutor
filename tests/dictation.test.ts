@@ -442,7 +442,8 @@ try {
       check(`${name}页:写死的按钮都带图标`, bare.length === 0, bare.join(' | '));
       // 脚本里现建的:class 是 x(×)、seg(全文的词)、chip(单词)、bx / ebx(照片上的框)、w(课本表上的词)的不算按钮样式
       const made = page.split("h('button'").slice(1).map((x) => x.slice(0, 400)).filter((x) => !/^, \{ 'class': '(x|seg|chip|e?bx|w)[ '"]/.test(x));
-      const noIcon = made.filter((x) => !x.includes('ico('));
+      // 单词本的行内词和听写、续写按钮照纸页设计，只印文字。
+      const noIcon = made.filter((x) => !x.includes('ico(') && !/^, \{ (?:class: 'word-button(?: alt)?'|type: 'button', class: off \? 'word-chip skip')/.test(x));
       check(`${name}页:脚本里现建的按钮都带图标(ico)`, made.length > 0 && noIcon.length === 0, noIcon.map((x) => x.slice(0, 90)).join(' | '));
       const missing = WRITE_TOOLS.filter((t) => !page.includes(`<span>${t}</span>`));
       check(`${name}页:写字那排是 ${WRITE_TOOLS.join(' / ')}`, missing.length === 0, missing.join(' '));

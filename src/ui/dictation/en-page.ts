@@ -1,7 +1,7 @@
 /**
  * 英文单词听写(/dictation?lang=en):老师念一个单词(念两遍),孩子在四线三格里写整个单词;
  * 不会写点「给答案」,单词灰灰地打底,照着描一遍;全写完交卷,正确的单词淡淡叠在他写的上面,自己对——不逐字母比、不问「再写一遍?」,
- * 想再写自己点。从首页英语老师卡上的「单词听写」进来(?home=&n=),或者「拍照听写」(?tutor=&lang=en,拍课本认单词)。
+ * 想再写自己点。从首页英语老师卡上的「单词听写」进来(?home=&n=),或者「单词本」(?tutor=&lang=en,从照片行挑词、接着写或拍新的一张)。
  * 接口和汉字的一样(src/app/dictation/route.ts),会话带 lang = en、一个单词一格;笔迹的点记在 2048 × 512 的尺子上(en-box.ts)。
  * 孩子端:没有对错、没有分数、没有报错的字。用 String.raw:脚本里不写反斜杠转义与反引号。
  */
@@ -11,7 +11,7 @@ import { KID_LOG_JS } from '../kid/kid-log.ts';
 import { EN_BOX_CSS, EN_BOX_JS } from './en-box.ts';
 import { UNLOCK_JS } from './unlock.ts';
 import { REEL_MODE_JS } from './reel-mode.ts';
-import { SNAP_CSS, snapHtml } from '../kid/photo-ui.ts';
+import { cameraSvg, albumSvg } from '../kid/photo-ui.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 import { BTN_CSS, BTN_JS, CHECK_FOOT_CSS, btn, checkFoot } from './ui.ts';
 
@@ -88,9 +88,45 @@ ${CHECK_FOOT_CSS}
   .add { display:flex; gap:8px; }
   .add input { flex:1; min-width:0; min-height:48px; padding:0 14px; border-radius:14px; border:1.5px solid var(--line); font-size:18px; -webkit-user-select:text; user-select:text; }
   .tool svg { width:22px; height:22px; flex:none; }
-  /* 拍照屏同语文页(photo-ui.ts):中间老师的大头像、用途图、拍照 / 相册 */
-  #v-snap { max-width:none; height:100vh; height:100dvh; padding-bottom:calc(env(safe-area-inset-bottom) + 16px); }
-  ${SNAP_CSS}
+  #v-book { height:100vh; height:100dvh; max-width:none; gap:18px; padding:calc(env(safe-area-inset-top) + 14px) env(safe-area-inset-right) 0 env(safe-area-inset-left); background:#e9e5dc; }
+  #v-book h1 { margin:0 0 0 96px; align-self:flex-start; padding:0 20px; height:44px; line-height:44px; border-radius:24px; background:#fff; box-shadow:0 2px 10px #0001; font-size:17px; }
+  body:has(#v-book.on) #back { left:calc(env(safe-area-inset-left) + 16px); top:calc(env(safe-area-inset-top) + 14px); height:44px; }
+  body:has(#v-book.on) #back.tinted .ct-logo { display:none; }
+  body:has(#v-book.on) #back.tinted .bk-ini { font-size:18px; margin:0 10px 0 2px; }
+  .word-paper { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; width:min(100%,1000px); margin:auto; background:#fffdf8; box-shadow:0 6px 24px #3c2d1424; padding:26px 40px max(24px,env(safe-area-inset-bottom)); }
+  .word-week { display:grid; place-items:center; min-height:34px; margin:0 0 14px; border-radius:6px; background:#f1ece2; color:#6b6455; font-size:15px; font-weight:600; }
+  .word-row { display:flex; align-items:center; gap:20px; padding:14px 18px; margin-bottom:14px; border:1.5px solid #e6e0d4; border-radius:14px; background:white; cursor:pointer; }
+  .word-row.selected { border-color:var(--sc); box-shadow:inset 0 0 0 1px var(--sc); background:color-mix(in srgb,var(--sc) 8%,white); }
+  .word-day,.word-capture strong { font:normal 22px/1.4 "Kaiti SC",STKaiti,serif; }
+  .word-day { flex:0 0 78px; }
+  .word-row img { width:72px; height:54px; flex:none; object-fit:cover; border-radius:6px; background:#e8e2d4; }
+  .word-body { flex:1; min-width:0; }
+  .word-body small { display:block; margin-top:6px; color:#6b6455; font-size:14px; }
+  .word-list { display:flex; flex-wrap:wrap; align-items:center; gap:0 22px; }
+  .word-list button { padding:4px 0; border:0; background:none; font:24px/1.4 "Chalkboard SE","Comic Sans MS","Avenir Next",sans-serif; color:#34336b; overflow-wrap:anywhere; max-width:100%; }
+  .word-list .skip { text-decoration:line-through; color:#34336b60; }
+  .word-button { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:50px; padding:0 20px; border:2px solid var(--sc); border-radius:25px; background:var(--sc); color:white; font-size:17px; font-weight:700; cursor:pointer; }
+  .word-button.alt { background:white; color:var(--sc); }
+  .word-button:disabled { opacity:.45; }
+  .word-capture { display:flex; align-items:center; justify-content:center; gap:16px; min-height:114px; padding:14px; border:2px dashed #b8b0a0; border-radius:14px; }
+  .word-capture strong { font-size:24px; }
+  .word-capture label { position:relative; overflow:hidden; }
+  .word-capture input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+  #v-pick { max-width:none; height:100vh; height:100dvh; }
+  @media (max-width:700px) {
+    #v-book { gap:12px; }
+    .word-paper { padding:18px 12px max(20px,env(safe-area-inset-bottom)); }
+    .word-row { display:grid; grid-template-columns:54px 1fr auto; gap:8px 12px; padding:12px; }
+    .word-row img { width:54px; height:42px; grid-area:1/1; }
+    .word-day { grid-area:1/2; font-size:19px; }
+    .word-row > .word-button { grid-area:1/3; }
+    .word-body { grid-column:1/-1; }
+    .word-list { gap:0 16px; }
+    .word-list button { font-size:20px; min-height:44px; }
+    .word-capture { flex-wrap:wrap; gap:10px; }
+    .word-capture strong { width:100%; text-align:center; font-size:21px; }
+    .word-button { min-height:44px; padding:0 14px; font-size:16px; }
+  }
   /* 选词屏同语文页:照片在左(框画在照片上,点框同点词),要写的单词在右,按钮在右下;竖着照片在上 */
   #p-list { flex:1; min-height:0; display:flex; gap:20px; }
   .shotwrap { flex:1; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; padding-top:48px; }
@@ -120,9 +156,19 @@ ${CHECK_FOOT_CSS}
   <div class="bar"><span class="bk-slot"></span></div>
   <div class="center"><b id="s-title">单词听写</b><span id="s-sub">老师念,你来写</span>${btn('main', 'start', '开始', 'id="s-go"')}</div>
 </div>
-<div class="view" id="v-snap">
-  ${snapHtml({ kind: 'en', id: 'p-pick', cam: 'p-cam', lib: 'p-lib' })}
-  <div id="p-list" hidden>
+<div class="view" id="v-book">
+  <h1>单词本</h1>
+  <div class="word-paper">
+    <div id="word-rows"></div>
+    <div class="word-capture">
+      <strong>拍书上要写的单词</strong>
+      <label class="word-button">${cameraSvg(20)}拍照<input type="file" id="p-cam" accept="image/*" capture="environment" aria-label="拍照"></label>
+      <label class="word-button alt">${albumSvg(20)}从相册选<input type="file" id="p-lib" accept="image/*" aria-label="从相册选"></label>
+    </div>
+  </div>
+</div>
+<div class="view" id="v-pick">
+  <div id="p-list">
     <div class="shotwrap"><div class="shotin"><img id="p-img" alt="拍的照片"><div id="p-boxes"></div></div></div>
     <div class="pside">
       <div><div class="ttl" id="p-lesson">认一认</div><div class="muted" id="p-status">正在看照片…</div></div>
@@ -209,7 +255,7 @@ ${BTN_JS}
   var BACK_TUTOR = __BACK_TUTOR__;
   var BACK = backCapsule(goHome); BACK.set(BACK_TUTOR); document.body.append(BACK.el);
   var TUTORS = null;
-  var showFace = function () { var name = (S.v && S.v.tutorName) || TUTOR; if (!TUTORS || !name) return; var t = TUTORS.filter(function (x) { return x.name === name; })[0] || null; if (t) BACK.set(t); $('#snap-av').replaceChildren(t ? tutorAvatar(t) : ''); if (t && t.color) document.documentElement.style.setProperty('--sc', t.color); };
+  var showFace = function () { var name = (S.v && S.v.tutorName) || TUTOR; if (!TUTORS || !name) return; var t = TUTORS.filter(function (x) { return x.name === name; })[0] || null; if (t) BACK.set(t); if (t && t.color) document.documentElement.style.setProperty('--sc', t.color); };
 
   // ---------- 念:配了音色放音频;没有音色、合成失败直接提示叫家长,不念浏览器合成声 ----------
   var audio = new Audio(); audio.preload = 'auto';
@@ -392,16 +438,16 @@ ${BTN_JS}
   };
   var onFile = function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
-    $('#p-pick').hidden = true; $('#p-list').hidden = false; showResume(null);
+    show('pick'); var pick = P;
     P.url = URL.createObjectURL(f); $('#p-img').src = P.url; $('#p-lesson').textContent = '认一认'; $('#p-status').textContent = '正在看照片…';
-    shrink(f).then(function (data) { return api('POST', '/api/dictation/photos', { image: data, lang: 'en' }); }).then(function (j) { P.id = j.id; poll(); }, function () { $('#p-status').textContent = '没看成,自己打上单词也行'; });
+    shrink(f).then(function (data) { return api('POST', '/api/dictation/photos', { image: data, lang: 'en' }); }).then(function (j) { if (P !== pick) return; P.id = j.id; poll(); }, function () { if (P !== pick) return; $('#p-status').textContent = '没看成,自己打上单词也行'; });
   };
   $('#p-cam').addEventListener('change', onFile); $('#p-lib').addEventListener('change', onFile);
   $('#p-again').addEventListener('click', function () {
     clearTimeout(P.timer); if (P.url) URL.revokeObjectURL(P.url);
     P = { id: null, items: [], on: {}, extra: [], timer: 0, rec: null, url: null };
     $('#p-cam').value = ''; $('#p-lib').value = ''; $('#p-img').removeAttribute('src'); $('#p-boxes').replaceChildren(); $('#p-chips').replaceChildren(); $('#p-more').replaceChildren();
-    $('#p-list').hidden = true; $('#p-pick').hidden = false; $('#p-go').disabled = true; $('#p-go').textContent = '开始听写'; findResume();
+    $('#p-go').disabled = true; $('#p-go').textContent = '开始听写'; openWordBook();
   });
   $('#p-add-go').addEventListener('click', function () { var inp = $('#p-add'); inp.value.split(/ +/).forEach(function (w) { w = w.trim(); if (WORD.test(w) && w.length <= 20 && P.extra.indexOf(w) < 0) { P.extra.push(w); P.on[w] = true; } }); inp.value = ''; drawChips(null); });
   $('#p-go').addEventListener('click', function () {
@@ -412,26 +458,78 @@ ${BTN_JS}
   });
 
   api('GET', '/api/kid/home').then(function (j) { TUTORS = j.tutors || []; showFace(); }, function () {});
-  /** 今天这位老师没写完(没点「对好了」)的拍照听写,拍照屏最上面给「接着写」;会话先读好,点下去在手势里直接念 */
-  var ymdOf = function (d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-  var R = { v: null };
-  var showResume = function (v) {
-    R.v = v;
-    $('#snap-resume').hidden = !v;
-    $('#snap-cam-btn').classList.toggle('alt', Boolean(v));
-    if (!v) return;
-    var wrote = v.written.filter(Boolean).length;
-    $('#snap-resume-sub').textContent = v.checked || wrote === v.sizes.length ? '写完了,还没对一对' : '写到第 ' + (wrote + 1) + ' 个了 · 一共 ' + v.sizes.length + ' 个';
+  // 单词本只在选行时显示单词。开始或续写后照听写会话的位置铺格子。
+  var selectedRow = null, skipped = new Set(), starting = false;
+  var enterWords = function (request) {
+    if (starting) return;
+    starting = true;
+    request().then(function (v) {
+      if (v.voice === false && !v.checked) return begin(v);
+      setView(v);
+      if (v.checked) openCheck(); else nextWord();
+    }).catch(function () { toast('没连上,再点一次'); }).finally(function () { starting = false; });
   };
-  var findResume = function () {
-    var today = ymdOf(new Date());
-    api('GET', '/api/dictation').then(function (j) {
-      var x = (j.sessions || []).filter(function (s) { return s.photo && !s.done && s.lang === 'en' && (!TUTOR || s.tutor === TUTOR) && ymdOf(new Date(s.startedAt)) === today; })[0];
-      if (!x) return;
-      return api('GET', '/api/dictation/' + x.id + '/kid').then(function (v) { if ($('#v-snap').classList.contains('on') && !$('#p-pick').hidden) showResume(v); });
-    }).catch(function () {});
+  var renderWordBook = function (book) {
+    var list = $('#word-rows'); list.replaceChildren();
+    var lastWeek = '';
+    var week = function (day) {
+      var a = new Date(day + 'T00:00:00Z');
+      var offset = (a.getUTCDay() + 6) % 7;
+      a.setUTCDate(a.getUTCDate() - offset);
+      if (a.toISOString() === lastWeek) return;
+      lastWeek = a.toISOString();
+      var b = new Date(a); b.setUTCDate(b.getUTCDate() + 6);
+      var label = (a.getUTCMonth() + 1) + '月' + a.getUTCDate() + '日 – ' + (a.getUTCMonth() === b.getUTCMonth() ? '' : (b.getUTCMonth() + 1) + '月') + b.getUTCDate() + '日';
+      list.append(h('h2', { class: 'word-week', text: label }));
+    };
+    book.rows.forEach(function (row) {
+      week(row.day);
+      var selected = selectedRow === row.id;
+      var day = row.day === book.today ? '今天' : '星期' + '日一二三四五六'[new Date(row.day + 'T00:00:00Z').getUTCDay()];
+      var words = h('div', { class: 'word-list' }), body = h('div', { class: 'word-body' }, words);
+      var el = h('div', { class: 'word-row' + (selected ? ' selected' : ''), 'data-id': row.id },
+        h('span', { class: 'word-day', text: day }), h('img', { src: '/api/dictation/photos/' + row.photo + '/image', alt: '', loading: 'lazy' }), body);
+      var choose = function () { selectedRow = row.id; skipped.clear(); renderWordBook(book); };
+      el.addEventListener('click', function () { if (!selected && !starting) choose(); });
+      row.words.forEach(function (word, i) {
+        var off = selected && skipped.has(i);
+        var button = h('button', { type: 'button', class: off ? 'word-chip skip' : 'word-chip', text: word });
+        if (selected) button.setAttribute('aria-pressed', String(!off));
+        button.addEventListener('click', function (e) {
+          e.stopPropagation(); if (starting) return;
+          if (!selected) return choose();
+          if (skipped.has(i)) skipped.delete(i); else skipped.add(i);
+          renderWordBook(book);
+          list.querySelector('.selected .word-list').children[i].focus({ preventScroll:true });
+        });
+        words.append(button);
+      });
+      if (row.resume && (!selected || !skipped.size)) {
+        body.append(h('small', { text: row.resume.next < 0 ? '写完了,还没对一对' : '写到第 ' + (row.resume.next + 1) + ' 个了' }));
+        el.append(h('button', { class: 'word-button alt', text: '接着写', on: { click: function (e) {
+          e.stopPropagation(); enterWords(function () { return api('GET', '/api/dictation/' + row.resume.id + '/kid'); });
+        } } }));
+      }
+      if (selected && (!row.resume || skipped.size)) {
+        var count = row.words.length - skipped.size;
+        var start = h('button', { class: 'word-button', text: '听写这 ' + count + ' 个', on: { click: function (e) {
+          e.stopPropagation(); enterWords(function () { return api('POST', '/api/dictation', { tutor: TUTOR, row: { id: row.id, skip: Array.from(skipped) } }); });
+        } } });
+        start.disabled = !count; el.append(start);
+      }
+      list.append(el);
+    });
+    week(book.today);
   };
-  $('#snap-resume-go').addEventListener('click', function () { var v = R.v; if (!v) return; showResume(null); setView(v); if (v.checked) openCheck(); else nextWord(); });
+  var openWordBook = function () {
+    show('book');
+    api('GET', '/api/dictation/wordbook?' + new URLSearchParams(TUTOR ? { tutor: TUTOR } : {})).then(function (book) {
+      renderWordBook(book);
+      var paper = $('.word-paper'); paper.scrollTop = paper.scrollHeight;
+    }, function () {
+      $('#word-rows').replaceChildren(h('button', { class: 'word-button alt', text: '再翻一次', on: { click: openWordBook } }));
+    });
+  };
 
   // ---------- 录像(?reel=<id>):照记录用这一页的画法画;钟、把手、启动在 reel-mode.ts ----------
   ${REEL_MODE_JS}
@@ -485,7 +583,7 @@ ${BTN_JS}
 
   if (REEL_ID) reelBoot();
   else if (HOME) api('POST', '/api/dictation', { home: HOME, n: N }).then(begin, goHome);
-  else { show('snap'); $('#p-list').hidden = true; findResume(); }
+  else openWordBook();
 })();
 </script>
 </body></html>

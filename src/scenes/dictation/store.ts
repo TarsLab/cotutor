@@ -134,6 +134,21 @@ export async function listSessions(wsRoot: string): Promise<Session[]> {
   return out;
 }
 
+/** 单词本一张照片一行。原词取第一次拍照选的词；重听写沿用同一张照片，只更新这一行能接着写的进度。 */
+export function wordBookRows(sessions: Session[], tutor: string | null, today: string) {
+  const rows = new Map<string, { id: string; day: string; photo: string; words: string[]; resume: { id: string; next: number } | null }>();
+  const mine = sessions.filter((s) => s.lang === 'en' && s.home === null && s.photo && s.tutor === tutor);
+  mine.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id, 'en', { numeric: true }));
+  for (const s of mine) {
+    const photo = s.photo!;
+    const day = s.id.slice(0, 10);
+    const row = rows.get(photo) ?? { id: s.id, day, photo, words: s.words.map((w) => w.chars), resume: null };
+    row.resume = day === today && !s.doneAt ? { id: s.id, next: s.first.findIndex((w) => !w) } : null;
+    rows.set(photo, row);
+  }
+  return [...rows.values()];
+}
+
 const p2 = (n: number): string => String(n).padStart(2, '0');
 
 /** 新 id:日期-时分;同一分钟已经有了(taken)加 -2、-3 */

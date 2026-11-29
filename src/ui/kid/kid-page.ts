@@ -679,15 +679,12 @@ ${BOARD_MARK_JS}
   const dictationBtn = (label, sub, n, en, href) => h('a', { class: 'bt bt-extra bt-x-dictation' + (en ? ' en' : ''), href },
     h('span', { class: 'dg', 'aria-hidden': 'true' }, ...Array.from({ length: Math.max(1, Math.min(n, en ? 4 : 6)) }, () => h('i'))),
     h('span', { class: 'dr' }, h('span', { class: 'lb' }, h('span', { class: 'btx' }, label), h('small', { class: 'ln' }, sub)), h('span', { class: 'go' }, '去写')));
-  /**
-   * 常驻的听写:图是格子——语文两列三行空的田字格和一支笔、英语三条四线格写着「Aa」(home-tiles.ts 的 EXTRA_ART);孩子看格子就分得出是写汉字还是写英文。
-   * 语文先翻到课本书后的词语表选一课(没有课本才拍照);英语的书读不出字,还是拍照,右下角带学科色的相机
-   */
+  /** 语文听写进课本词语表，英语单词本列以前拍过的照片。 */
   const photoBtn = (t) => {
     const en = t.lang === 'en';
-    return h('a', { class: 'bt bt-extra bt-x-photo' + (en ? ' en' : ''), href: '/dictation?tutor=' + encodeURIComponent(t.name) + (en ? '&lang=en' : ''), style: '--sc:' + colorOf(t) },
-      h('span', { class: 'ta', html: extraArt(en ? 'snap' : 'dict') }),
-      h('span', { class: 'lb' }, h('span', { class: 'btx' }, en ? '拍照听写' : '听写'), h('small', { class: 'ln' }, en ? '拍英语书上要写的单词' : '照课本的词语表')));
+    return h('a', { class: 'bt bt-extra bt-x-photo' + (en ? ' wordbook-card' : ''), href: '/dictation?tutor=' + encodeURIComponent(t.name) + (en ? '&lang=en' : ''), style: '--sc:' + colorOf(t) },
+      en ? h('span', { class: 'word-lines', 'aria-hidden': true }, h('i'), h('i'), h('i')) : h('span', { class: 'ta', html: dictationArt() }),
+      h('span', { class: 'lb' }, h('span', { class: 'btx' }, en ? '单词本' : '听写'), h('small', { class: 'ln' }, en ? '拍过的单词都在这,听写一遍' : '照课本的词语表')));
   };
   /** 这位老师卡上「每天都在」那栏:归他的听写卡、常驻的拍照听写 */
   const extrasFor = (t, H) => {

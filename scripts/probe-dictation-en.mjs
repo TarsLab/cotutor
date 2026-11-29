@@ -4,6 +4,7 @@
  * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 把英语老师换到最前 → 点「单词听写」进 /dictation?lang=en → 开始 →
  * 在四线三格里用鼠标写(一个单词一格)→ 第二个点「给答案」:灰单词打底、没写不让过,照着写 → 交上去 → 对一对:三行、蓝字叠着、
  * 没有「再写一遍?」、拿开 / 叠上蓝字 → 自己点「再写一遍」→ 对好了回首页 → 家长页四线三格、录像页一个单词一格。
+ * 单词本另走同日两张、跨周、划词重练、续写和册尾选图，在三种视口截图。
  * 手指走 CDP 的 Input.dispatchMouseEvent(经命中判定),不用 dispatchEvent。
  *
  * 用法:node scripts/probe-dictation-en.mjs [--out <截图目录>]
@@ -11,6 +12,7 @@
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createPhoto, createSession, writeSession } from '../src/scenes/dictation/store.ts';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -42,8 +44,16 @@ try {
   await send('Page.enable');
   const shot = async (name) => { if (!out) return; const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${name}.png`), Buffer.from(r.result.data, 'base64')); };
   const waitFor = async (expr, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await evaluate(expr)) return true; await sleep(100); } return false; };
-  const rect = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const rect = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
   const tap = async (sel) => { await waitFor(`!document.querySelector('.main.arm')`, 1500); /* 主按钮换了意思后的半秒保护:等它亮了再点 */ const r = await rect(sel); if (!r) throw new Error(`点不到 ${sel}`); const x = r.x + r.w / 2, y = r.y + r.h / 2; await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(150); };
+  const openEnglish = async () => {
+    await tap('#tabs [data-tutor="english-tutor"]');
+    const settled = await waitFor(`(() => {
+      const pages = document.querySelector('#pages'), page = pages.querySelector('.pc.front[data-tutor="english-tutor"]');
+      return page && Math.abs(page.getBoundingClientRect().left - parseFloat(getComputedStyle(pages).paddingLeft)) <= 1;
+    })()`);
+    if (!settled) throw new Error('英语页签没有停靠到位');
+  };
   const tapText = async (text) => { const sel = await evaluate(`(() => { document.querySelectorAll('[data-probe]').forEach((x) => x.removeAttribute('data-probe')); const b = [...document.querySelectorAll('.view.on button, .view.on a')].find((x) => x.textContent.trim() === ${JSON.stringify(text)}); if (!b) return null; b.setAttribute('data-probe', ${JSON.stringify(text)}); return '[data-probe=' + JSON.stringify(${JSON.stringify(text)}) + ']'; })()`); if (!sel) throw new Error(`找不到按钮 ${text}`); await tap(sel); };
   /** 在四线三格里写一个单词:几笔折线,画在基线上下(尺子 2048 × 512;写字屏看得到哪一段看格子的 viewBox);第一笔竖着冒出最上面那条线(线在 y 80,起笔在 0) */
   const writeWord = async (padSel, n = 3) => {
@@ -76,7 +86,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/` });
   await waitFor(`!!document.querySelector('#tabs [data-tutor="english-tutor"]')`);
-  await tap('#tabs [data-tutor="english-tutor"]');
+  await openEnglish();
   ok('首页:英语老师卡里有「单词听写 · 3 个单词」,看不到字', await waitFor(`!!document.querySelector('#deck .pc.front[data-tutor="english-tutor"] .bt-x-dictation') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('单词听写') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('3 个单词') && !document.querySelector('#deck .pc.front').textContent.includes('yellow') && document.querySelector('#deck .pc.front .bt-x-dictation').getAttribute('href').endsWith('&lang=en')`));
   await shot('en-01-home');
   await tap('#deck .pc.front .bt-x-dictation');
@@ -167,7 +177,56 @@ try {
   const capEn = await capsuleBeforeHome(enUrl);
   ok('挡住 /api/kid/home 时胶囊已经是英语老师的绿、首字「英」(首页听写卡进来)', capEn.held >= 1 && capEn.tinted && capEn.ini === '英' && capEn.bg === 'rgb(31, 138, 76)', JSON.stringify(capEn));
   const capEnPhoto = await capsuleBeforeHome(`${base}/dictation?tutor=english-tutor&lang=en`);
-  ok('老师牌上「拍照听写」进来(?tutor=):打开就是「英」', capEnPhoto.held >= 1 && capEnPhoto.tinted && capEnPhoto.ini === '英', JSON.stringify(capEnPhoto));
+  ok('老师牌上「单词本」进来(?tutor=):打开就是「英」', capEnPhoto.held >= 1 && capEnPhoto.tinted && capEnPhoto.ini === '英', JSON.stringify(capEnPhoto));
+  const root = join(home, 'service', 'ws');
+  const groups = [['tiger', 'monkey', 'panda', 'elephant'], ['apple', 'banana', 'orange', 'pear', 'grape', 'peach'], ['father', 'mother', 'brother', 'sister', 'family', 'this']];
+  const ids = [];
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+  const dates = [weekAgo, new Date(), new Date()];
+  for (const [i, terms] of groups.entries()) {
+    const data = await evaluate(`(() => { const c=document.createElement('canvas'); c.width=360; c.height=260; const g=c.getContext('2d'); g.fillStyle='#fffdf8'; g.fillRect(0,0,360,260); g.fillStyle='#464655'; g.font='24px Georgia'; ${JSON.stringify(terms)}.forEach((w,k)=>g.fillText(w,18,35+k*38)); return c.toDataURL('image/jpeg').split(',')[1]; })()`);
+    const photo = await createPhoto(root, Buffer.from(data, 'base64'), dates[i], 'en');
+    const session = await createSession(root, { words:terms.map(chars => ({ chars })), tutor:'english-tutor', home:null, n:-1, photo:photo.id, lang:'en' }, dates[i]);
+    for (let k=0; k<(i===2 ? 2 : terms.length); k++) session.first[k] = { at:session.startedAt, chars:[{strokes:[], undos:0}], judges:[] };
+    if (i < 2) session.checkedAt = session.doneAt = session.startedAt;
+    await writeSession(root, session); ids.push(session.id);
+    if (i === 2) writeFileSync(join(home,'upload.jpg'), Buffer.from(data,'base64'));
+  }
+  await send('Page.navigate', {url:base + '/'});
+  await waitFor(`!!document.querySelector('#tabs [data-tutor="english-tutor"]')`);
+  await openEnglish();
+  const entry = '#deck .pc.front .wordbook-card';
+  ok('英语首页单词本横卡露出说明', await waitFor(`document.querySelector('${entry}')?.innerText.includes('拍过的单词都在这,听写一遍')`));
+  ok('页签停在英语，整张单词本卡可见', await waitFor(`(() => { const r = document.querySelector('${entry}').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
+  await shot('wordbook-home'); await tap(entry);
+  const row = (i) => '.word-row[data-id="' + ids[i] + '"]';
+  ok('三张照片三行，同日两张分开，周之间有日期条，首页听写卡不在册里', await waitFor(`document.querySelectorAll('.word-row').length === 3 && document.querySelectorAll('.word-week').length === 2 && document.querySelectorAll('.word-day')[2].textContent === '今天'`));
+  await tap(row(1) + ' img'); await tap(row(1) + ' .word-list button:nth-child(3)');
+  for (const [width,height,tag] of [[1180,820,'landscape'],[820,1180,'portrait'],[390,844,'phone'],[1180,820,'returned']]) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    ok('转屏保留划词与可点的按钮 ' + tag, await waitFor(`document.querySelector('.selected .skip')?.textContent === 'orange' && document.querySelector('.selected .word-button')?.textContent === '听写这 5 个' && document.documentElement.scrollWidth <= innerWidth`));
+    await shot('wordbook-' + tag);
+  }
+  await tap(row(1) + ' .word-button');
+  ok('重听写直接进第一格，词留在选择页', await waitFor(`!!document.querySelector('#v-write.on') && document.querySelectorAll('#w-book .bk').length === 5 && !document.body.innerText.includes('apple')`));
+  const url = base + '/dictation?tutor=english-tutor&lang=en';
+  await send('Page.navigate', {url});
+  await waitFor(`document.querySelectorAll('.word-row').length === 3`);
+  await tap(row(2) + ' .word-button.alt');
+  ok('点原行接着写回到第三个', await waitFor(`document.querySelector('#v-write.on #w-who')?.textContent.includes('第 3 个')`));
+  await send('Page.navigate', {url});
+  await waitFor(`!!document.querySelector('#v-book.on #p-lib')`);
+  await send('Page.setInterceptFileChooserDialog',{enabled:true}); await tap('label:has(#p-lib)');
+  const doc = (await send('DOM.getDocument')).result.root.nodeId;
+  const nodeId = (await send('DOM.querySelector',{nodeId:doc,selector:'#p-lib'})).result.nodeId;
+  await send('DOM.setFileInputFiles',{nodeId,files:[join(home,'upload.jpg')]});
+  ok('册尾选新图进选词，上传完成', await waitFor(`!!document.querySelector('#v-pick.on') && !document.querySelector('#p-status').textContent.includes('正在')`));
+  await tap('#p-add'); await send('Input.insertText',{text:'duck'}); await tap('#p-add-go'); await tap('#p-go');
+  ok('新照片选的词能开始听写', await waitFor(`!!document.querySelector('#v-start.on') && document.querySelector('#s-title').textContent.includes('1 个单词')`));
+  await send('Page.navigate', {url});
+  ok('新拍的一行接在末尾，旧行还在', await waitFor(`document.querySelectorAll('.word-row').length === 4 && document.querySelector('.word-row:last-child .word-list')?.textContent === 'duck'`));
+  await tap('#back');
+  ok('胶囊回到英语老师的首页', await waitFor(`!!document.querySelector('#deck .pc.front[data-tutor="english-tutor"]')`));
   ws.close();
 } finally {
   await service.close(browser);

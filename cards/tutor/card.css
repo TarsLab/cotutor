@@ -82,10 +82,15 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .oral-book::before { content:""; display:block; margin:5px 5px 16px; height:50px; border-radius:2px; background:#fffdf8; }
 .c-tutor .small-row > .bt-oral .btx { align-self:end; padding:0; }
 .c-tutor .bt-oral small { align-self:start; font-size:14px; color:var(--dim); }
-/* 常驻入口:听写、拍照听写,不经首页发布、一直在这位老师的牌上;字下面那行灰的小字不上 */
+/* 常驻听写按老师的学科显示，单词本是带一行说明的横卡。 */
 .c-tutor .bt-extra { text-decoration:none; color:var(--ink); }
 .c-tutor .bt-extra .lb { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
 .c-tutor .bt-extra .ln { display:none; }
+.c-tutor .small-row > .wordbook-card { width:min(100%,360px); min-height:120px; padding:16px 22px; grid-template-columns:84px minmax(0,1fr); grid-template-rows:auto; gap:16px; align-content:center; background:white; border:2px solid color-mix(in srgb,var(--sc) 24%,white); border-radius:18px; }
+.c-tutor .small-row > .wordbook-card::before { display:none; }
+.c-tutor .wordbook-card .word-lines { align-self:center; display:grid; gap:8px; }
+.c-tutor .word-lines i { display:block; height:18px; border-block:1px solid #9cc59a; background:linear-gradient(#fff 32%,#e8f2e6 32% 66%,#fff 66%); }
+.c-tutor .wordbook-card .ln { display:block; font-size:14px; color:#4f4b45; }
 /* 家长排的听写:一排空格子,几个词几格(最多四格;英文是四线三格,最多两格;家长端时间线上那颗就是这样,一字一格)。
    首页的竖框里排成两列田字格(最多六格),英文一条一行(最多三条) */
 .c-tutor .bt-x-dictation .dg { display:flex; justify-content:center; align-items:center; gap:4px; padding:0 14px; }

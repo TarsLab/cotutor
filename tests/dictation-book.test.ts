@@ -66,4 +66,23 @@ const list = await call('GET', '/api/dictation');
 const row = list.json.sessions.find((x: J) => x.id === id);
 check('家长的列表:带课本那一行;描红不算「又写过」', row.book?.key === '阅读2' && row.lesson === '古诗两首');
 
+// 同一分钟拍两张也分行；重听写只在原照片行显示进度，家长牌和别的老师的词不会进册。
+const image = 'data:image/jpeg;base64,' + Buffer.from('照片').toString('base64');
+const [left, right] = await Promise.all([1, 2].map(() => call('POST', '/api/dictation/photos', { image, lang: 'en' })));
+const words = [{ chars: 'pear', say: 'a pear' }, { chars: 'apple' }];
+const tutor = 'english-tutor';
+const [a, b] = await Promise.all([left, right].map((photo) => call('POST', '/api/dictation', { tutor, photo: photo.json.id, words })));
+await call('POST', '/api/dictation', { tutor: 'other', photo: left.json.id, words });
+const rows = async () => (await call('GET', '/api/dictation/wordbook?tutor=english-tutor')).json.rows as J[];
+const original = await rows();
+check('同日两张照片各一行，按拍照听写顺序，只列本老师', a.json.id !== b.json.id && original.length === 2 && original[0].day === original[1].day && original.map((r) => r.photo).includes(right.json.id) && original.every((r) => r.words.join() === 'pear,apple'));
+const again = (row: string, skip: number[], who = tutor) => call('POST', '/api/dictation', { row: { id: row, skip }, tutor: who });
+const repeat = await again(a.json.id, [1]);
+check('旧行划掉一个，只听服务端原词，保留念法', repeat.status === 201 && repeat.json.sizes.length === 1 && !JSON.stringify(repeat.json).includes('pear') && (await call('GET', '/api/dictation/' + repeat.json.id + '/say/0?text=1')).json.text === 'a pear');
+check('重听写仍是原来两行，原词和原记录都在', (await rows()).length === 2 && (await rows()).find((r) => r.id === a.json.id)?.resume.id === repeat.json.id && (await rows()).find((r) => r.id === a.json.id)?.words.length === 2);
+check('不接受别的老师的行、全划掉或越界', (await again(a.json.id, [], 'other')).status === 404 && (await again(a.json.id, [0,1])).status === 400 && (await again(a.json.id, [-1])).status === 400);
+await call('POST', '/api/dictation/' + repeat.json.id + '/check');
+await call('POST', '/api/dictation/' + repeat.json.id + '/done');
+check('重写完原行不再提示接着写', (await rows()).find((r) => r.id === a.json.id)?.resume === null);
+
 done();

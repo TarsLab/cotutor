@@ -197,9 +197,9 @@ ${BTN_CSS}
     .bk-go b { font-size:18px; }
   }
 
-  /* 拍照开始:拍(拍照屏同英语页,photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
+  /* 拍照开始:拍(拍照屏在 photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
 ${SNAP_CSS}
-  /* 拍照开始:拍(拍照屏同英语页,photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
+  /* 拍照开始:拍(拍照屏在 photo-ui.ts)→ 照片上一项一项冒出框,点着选 → 右边是这次写的词 */
 ${SNAP_CSS}
   #v-pick { flex-direction:row; gap:20px; align-items:stretch; height:100vh; height:100dvh; }
   #v-pick.on { display:flex; }
@@ -261,7 +261,7 @@ ${TUTOR_FACE_CSS}
 </div>
 
 <div class="view" id="v-snap">
-  ${snapHtml({ kind: 'zh', id: 'snap-hero', cam: 'snap-cam', lib: 'snap-lib' })}
+  ${snapHtml({ id: 'snap-hero', cam: 'snap-cam', lib: 'snap-lib' })}
   ${btn('tool sm', 'look', '翻课本', 'id="snap-book" hidden')}
 </div>
 

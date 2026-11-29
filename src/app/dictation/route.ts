@@ -4,6 +4,7 @@
  * 词是答案:孩子端交卷(check)之前只拿得到几个词、每个词几个字和念的音频;交了才拿到字与「要不要再写一遍」。
  *
  *   GET  /dictation?home=<id>&n=<k>          孩子的听写页(从首页的听写卡点进来);不带 home 是老师卡上常驻的「听写」(?tutor=<老师>):有课本先翻到书后的词语表选一课,没有就拍照
+ *   GET  /api/dictation/wordbook?tutor=<老师> 英语单词本。每张照片一行，含当时选的词和今天未完成的听写进度
  *   GET  /api/dictation/book?tutor=<老师>     这位老师学科这学期那册书后的词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
  *   GET  /parent/dictation                   家长看结果(家长端)
  *   GET  /parent/dictation/reel?id=<id>      家长看录像(家长端;上半 iframe 开 /dictation?reel=<id>)
@@ -12,6 +13,7 @@
  *   GET  /api/dictation/photos/<id>/image    那张照片
  *   POST /api/dictation                      {home, n, fresh?} 从首页的卡开始;今天这张卡有没写完的就接着(fresh 另开一次)
  *                                            {photo, words: [{chars, say?}], tutor?} 拍照开始:照片上点选的词;tutor = 从哪位老师卡上进来的(用他的声音)
+ *                                            {row: {id, skip}, tutor} 单词本旧行再听写。按原行取词与念法，划掉的下标不写
  *                                            {book: {table: ci|zi, key, skip?: [第几个]}, tutor} 从课本的表里选一课:词照书上的(服务端现读),skip 是划掉不写的
  *   GET  /api/dictation                      全部听写(家长)
  *   GET  /api/dictation/<id>                 一次听写的全部(家长)
@@ -48,7 +50,7 @@ import { DICTATION_EN_PAGE } from '../../ui/dictation/en-page.ts';
 import { backTutorJson, backTutorOf } from '../../ui/kid/tutor-face.ts';
 import { DICTATION_PARENT_PAGE } from '../../ui/dictation/parent-page.ts';
 import { DICTATION_REEL_PAGE } from '../../ui/dictation/reel-page.ts';
-import { EVENT_KINDS, ID_RE, createPhoto, createSession, listSessions, photoFile, readPhotoRecord, readSession, writePhotoRecord, writeSession, type PhotoRecord, type Attempt, type CharInk, type InkGone, type Session, type DictationEvent } from '../../scenes/dictation/store.ts';
+import { EVENT_KINDS, ID_RE, createPhoto, createSession, listSessions, wordBookRows, photoFile, readPhotoRecord, readSession, writePhotoRecord, writeSession, type PhotoRecord, type Attempt, type CharInk, type InkGone, type Session, type DictationEvent } from '../../scenes/dictation/store.ts';
 
 export interface DictationDeps {
   /** workspace 根 */
@@ -394,7 +396,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
     if (!m) return bad('要 {image: data:image/jpeg;base64,…}');
     const data = Buffer.from(m[2], 'base64');
     if (!data.length || data.length > PHOTO_MAX_BYTES) return { status: 413, json: { error: 'too_large', message: `一张最多 ${PHOTO_MAX_BYTES / 1_000_000} MB,页面该先缩到长边 2000` } };
-    const rec = await createPhoto(root, data, now, isObj(body) && body.lang === 'en' ? 'en' : undefined);
+    const rec = await serially(root, () => createPhoto(root, data, now, isObj(body) && body.lang === 'en' ? 'en' : undefined));
     startRecognizing(deps, rec, { data, mime: `image/${m[1]}` });
     return { status: 201, json: { id: rec.id } };
   }
@@ -407,6 +409,12 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
     return { status: 200, json: rec };
   }
 
+  if (p === '/api/dictation/wordbook') {
+    if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
+    const tutor = deps.reader(url.searchParams.get('tutor') ?? undefined);
+    const today = localDate(now);
+    return { status: 200, json: { today, rows: wordBookRows(await listSessions(root), tutor, today) } };
+  }
   if (p === '/api/dictation/book') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
     const tutor = deps.reader(url.searchParams.get('tutor') ?? undefined);
@@ -417,6 +425,18 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
   if (p === '/api/dictation') {
     if (method === 'GET') return { status: 200, json: { sessions: (await listSessions(root)).map(summary) } };
     if (method !== 'POST') return { status: 405, json: { error: 'method_not_allowed' } };
+    const start = (init: Parameters<typeof createSession>[1]) => serially(root, () => createSession(root, init, now));
+    if (isObj(body) && isObj(body.row)) {
+      const { id, skip } = body.row;
+      const tutor = deps.reader(typeof body.tutor === 'string' ? body.tutor : undefined);
+      const row = typeof id === 'string' ? await readSession(root, id) : null;
+      if (!row?.photo || row.home !== null || row.lang !== 'en' || row.tutor !== tutor) return { status: 404, json: { error: 'no_such_row' } };
+      if (!Array.isArray(skip) || !skip.every((i) => Number.isInteger(i) && i >= 0 && i < row.words.length)) return bad('skip 要写划掉的单词下标');
+      const words = row.words.filter((_w, i) => !skip.includes(i));
+      if (!words.length) return bad('至少要选一个单词');
+      const s = await start({ home: null, n: -1, tutor, words, lang: 'en', photo: row.photo, lesson: row.lesson });
+      return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
+    }
     if (isObj(body) && typeof body.photo === 'string') {
       const rec = await readPhotoRecord(root, body.photo);
       if (!rec) return { status: 404, json: { error: 'no_such_photo' } };
@@ -425,7 +445,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
       if (!words) return bad(lang === 'en' ? `要 {photo, words: [{chars, say?}]}:1 到 ${DICTATION_WORDS_MAX} 个英文单词` : `要 {photo, words: [{chars, say?}]}:1 到 ${DICTATION_WORDS_MAX} 个词,每个 1 到 ${DICTATION_WORD_MAX} 个汉字`);
       // 从哪位老师卡上的「拍照听写」进来就用他的声音
       const tutor = deps.reader(typeof body.tutor === 'string' ? body.tutor : undefined);
-      const s = await createSession(root, { home: null, n: -1, tutor, words, photo: rec.id, lesson: rec.lesson, ...(lang === 'en' ? { lang } : {}) }, now);
+      const s = await start({ home: null, n: -1, tutor, words, photo: rec.id, lesson: rec.lesson, ...(lang === 'en' ? { lang } : {}) });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
     if (isObj(body) && isObj(body.book)) {
@@ -442,7 +462,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
         const say = want.table === 'zi' ? charSay(w, b.tables.ci, row.key) : undefined;
         return { chars: w, ...(say ? { say } : {}) };
       });
-      const s = await createSession(root, { home: null, n: -1, tutor, words, lesson: row.lesson, book: { table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } }, now);
+      const s = await start({ home: null, n: -1, tutor, words, lesson: row.lesson, book: { table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
     if (!isObj(body) || !(body.home === null || (typeof body.home === 'string' && HOME_ID_RE.test(body.home))) || !num(body.n, 0, 99) || !Number.isInteger(body.n)) return bad('要 {home, n}');
@@ -457,7 +477,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
       if (same) return { status: 200, json: kidView(same, deps.display(same.tutor), deps.voiced(same.tutor)) };
     }
     const tutor = deps.reader(card.tutor);
-    const s = await createSession(root, { home, n, tutor, words: card.words, ...(card.lang ? { lang: card.lang } : {}) }, now);
+    const s = await start({ home, n, tutor, words: card.words, ...(card.lang ? { lang: card.lang } : {}) });
     return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
   }
 

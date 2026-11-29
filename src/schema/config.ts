@@ -98,7 +98,7 @@ export const TutorSchema = z.object({
   policy: PolicyPatchSchema.optional().describe('覆盖 policyDefaults 的字段,没写的继承'),
   /** 这位老师用哪个运行时(runtimes 里的键);不配用 runtimes.default。要更大预算与时限的老师配一个自己的 */
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
-  extras: z.preprocess((v) => (Array.isArray(v) ? v.filter((k) => !RETIRED_EXTRAS.includes(k)) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写(含拍照听写);不写按学科给缺省:语文有听写,其余没有;[] = 都不要'),
+  extras: z.preprocess((v) => (Array.isArray(v) ? v.filter((k) => !RETIRED_EXTRAS.includes(k)) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
   tiles: z.preprocess((v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([id]) => id !== 'preview' && id !== 'review')) : v,
@@ -106,7 +106,7 @@ export const TutorSchema = z.object({
 });
 export type Tutor = z.infer<typeof TutorSchema>;
 
-/** 三门主科的别名:学科写「英文」「English」也认作英语,颜色、听写用英文、语文缺省带听写都照它 */
+/** 三门主科的别名:学科写「英文」「English」也认作英语,颜色、听写用英文、语文和英语的常驻听写入口都照它 */
 const SUBJECT_ALIASES: Readonly<Record<string, string>> = {
   语文: '语文', 中文: '语文', 国语: '语文', chinese: '语文',
   数学: '数学', math: '数学', maths: '数学', mathematics: '数学',
@@ -124,11 +124,12 @@ export function subjectLang(subject: string | null | undefined): 'zh' | 'en' {
 }
 
 /**
- * 这位老师卡上的常驻入口:配了照配的;没配按学科——语文 = 听写
+ * 这位老师卡上的常驻入口:配了照配的，缺省语文有听写、英语有单词本
  */
 export function tutorExtras(t: Pick<Tutor, 'extras' | 'subject'>): TutorExtra[] {
   if (t.extras) return [...new Set(t.extras)];
-  return canonicalSubject(t.subject) === '语文' ? ['dictation'] : [];
+  const subject = canonicalSubject(t.subject);
+  return subject === '语文' || subject === '英语' ? ['dictation'] : [];
 }
 
 /** 这位老师开着的方砖(牌上的先后);家里有没有那个 activity 文件不在这里管 */
@@ -256,7 +257,7 @@ export const DICTATION_PROMPT_DEFAULT = [
   '- 课文正文里别的词:不挑,全文里有就够了。',
   '念法:听写时老师怎么念给孩子听。先念这一项,再说一个孩子熟悉的短语或短句把它用进去,让同音字分得开;短语里要有别的字,不能只是把它重复一遍。例如「鼓励,老师鼓励我」「灰色,灰色的小蝌蚪」「叶,树叶的叶」。30 字以内。',
 ];
-/** 英文单词的拍照认词(英语老师卡上的拍照听写) */
+/** 英文单词的拍照认词(英语老师卡上的单词本) */
 export const DICTATION_PROMPT_EN_DEFAULT = [
   '这是一张照片:小学英语课本的一页(单词表、对话、课文),或者老师发的单词听写单。按照片中的内容和难度识别,不推断孩子年级。',
   '先把照片上的正文一行一行全认出来;再挑出这页要孩子会写的英文单词,当听写的词。',

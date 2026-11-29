@@ -168,7 +168,7 @@ try {
     type Rl = { thread: string; reel: { tracks: { job: string; at: number }[]; says: unknown[]; marks: { kind: string; label: string }[] }; messages: PMsg[] };
     const rl = await get('/api/conversations/math-tutor/today/threads/1620-1/reel');
     const rj = rl.json as Rl;
-    check('录像接口:两节(孩子问的、家长补的)、节在 ready all 那一刻整节铺上、不念、两次开口;条目只有这个话题的', rl.status === 200 && rj.thread === '1620-1' && rj.reel.tracks.map((t) => t.job).join() === '1620-1,1625-2' && rj.reel.tracks[0].at - Date.parse(`${today}T16:20`) === 5000 && rj.reel.marks.filter((m) => m.kind === 'said').map((m) => m.label).join() === '7 减 9 怎么算,换个说法' && rj.reel.says.length === 0 && rj.messages.length === 2, JSON.stringify(rj));
+    check('录像接口只给当前话题，两次开口各有时间点，家长补发的轮按 ready all 取时，无念句录音', rl.status === 200 && rj.thread === '1620-1' && rj.reel.tracks.map((t) => t.job).join() === '1620-1,1625-2' && rj.reel.tracks[0].at - Date.parse(`${today}T16:20`) === 5000 && rj.reel.marks.filter((m) => m.kind === 'said').map((m) => m.label).join() === '7 减 9 怎么算,换个说法' && rj.reel.says.length === 0 && rj.messages.length === 2, JSON.stringify(rj));
     // 孩子的屏幕照孩子端条目画:答案剥掉、孩子的话带着;老师的脸;设备没记就是 null
     const rk = rl.json as Rl & { kid: { job: string; question: string | null; section?: { lines: unknown[] } }[]; device: string | null; face: { name: string; display: string } };
     check('录像接口:孩子端条目(只有这个话题的)、老师的脸、设备', rk.kid.length === 2 && rk.kid.map((m) => m.job).join() === '1620-1,1625-2' && rk.kid[0].section?.lines.length === 2 && rk.kid[0].question === '7 减 9 怎么算' && rk.face.name === 'math-tutor' && typeof rk.face.display === 'string' && 'device' in rk, JSON.stringify({ kid: rk.kid.map((m) => [m.job, m.question, m.section]), face: rk.face, device: rk.device }));

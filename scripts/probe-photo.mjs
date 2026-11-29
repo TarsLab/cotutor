@@ -88,14 +88,12 @@ try {
   await send('Runtime.enable');
   const until = async (expr, ms = 8000) => { for (let t = 0; t < ms; t += 200) { if (await evaluate(expr)) return true; await sleep(200); } return false; };
   await until(`document.querySelector('#tutor')?.classList.contains('on')`, 20000);
-  const head = await evaluate(`document.querySelectorAll('#board .sh img').length + document.querySelectorAll('#board .c-image img').length`);
-  ok('孩子端:节头不挂照片,也没有放孩子照片的图片卡', head === 0, String(head));
   await send('Page.navigate', { url: `${base}/dev?tutor=math-tutor` });
   let thumbs = null;
   for (let i = 0; i < 40 && !thumbs; i++) { thumbs = await evaluate(`(() => { const im = document.querySelector('.ask .q .photos img'); return im ? im.getAttribute('src') : null; })()`); if (!thumbs) await sleep(250); }
   ok('家长端那轮的问句下有缩略图', typeof thumbs === 'string' && thumbs.includes('/api/kid/image?p='), String(thumbs));
 
-  // ---- 发照片屏:相册选 2 张 → 第一张裁掉右边、画一笔 → 打一句 → 发一条;点节头小图看大图 ----
+  // ---- 发照片屏:相册选 2 张 → 第一张裁掉右边、画一笔 → 打一句 → 发一条 ----
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; if (d && !d.pending && d.messages.every((m) => !m.pending)) break; await sleep(250); }
   const picks = [192, 512].map((n) => join(home, `pick-${n}.png`));
   for (const [i, n] of [192, 512].entries()) writeFileSync(picks[i], Buffer.from(await (await fetch(`${base}/icon-${n}.png`)).arrayBuffer()));
@@ -137,9 +135,6 @@ try {
   ok('发出去:屏关、一条消息、只有照片(问句是「拍了 2 张」)、两张照片都是 jpg', closed && mine?.question === '(拍了 2 张)' && mine?.photos?.length === 2 && mine.photos.every((p) => /^captures\/\d{4}-\d{2}-\d{2}\/\d{4}-\d+\.jpg$/.test(p)), JSON.stringify({ closed, q: mine?.question, photos: mine?.photos }));
   const sizes = await evaluate(`Promise.all(${JSON.stringify(mine?.photos ?? [])}.map((p) => new Promise((r) => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.onerror = () => r(null); im.src = '/api/kid/image?p=' + encodeURIComponent(p); })))`);
   ok('第一张是裁过的(宽 < 高)、第二张没改(512 见方,不放大)', sizes?.[0] && sizes[0][0] < sizes[0][1] && sizes[0][1] === 192 && sizes?.[1]?.[0] === 512 && sizes[1][1] === 512, JSON.stringify(sizes));
-  // 节头是老师写的,孩子发的照片哪一节都不挂节头(老师要放就用图片卡)
-  const heads = await evaluate(`document.querySelectorAll('#board .sec .sh img').length`);
-  ok('板上哪一节的节头都不挂照片', heads === 0, String(heads));
   ws.close();
 } catch (err) {
   console.error('✗ 探针出错:', err instanceof Error ? err.message : err);

@@ -6,7 +6,7 @@ export type VoiceHint = '' | 'busy' | 'connecting' | 'unclear' | 'tap';
 
 export interface VoiceIn {
   /** liveStep 的状态(src/runtime/delivery/player.ts 的 LiveStatus) */
-  status: 'quiet' | 'holding' | 'mouth' | 'lecture' | 'replay' | 'reading';
+  status: 'quiet' | 'holding' | 'mouth' | 'lecture' | 'reading';
   /** 一直听;hearing 服务端说孩子在说;ducked 嘴的声音压低着;muted 关了麦;turn 请他说的那句念完了,等他说([[请 说 …]]) */
   open: boolean;
   hearing: boolean;
@@ -60,7 +60,7 @@ export function voiceView(i: VoiceIn): VoiceView {
   const action: Partial<VoiceView> = i.open ? { mic, small: i.muted ? '点一下开麦' : '点一下关麦', press: 'toggle' } : {};
   if (i.open && i.hearing && !i.muted) return voiceLook(i.status === 'mouth' ? 'interrupt' : 'open-kid', '我在听', { ...action, face: 'listen' });
   if (i.status === 'mouth') return voiceLook(i.open ? i.muted ? 'muted-tutor' : 'open-tutor' : 'tutor', '老师在说', { ...action, face: 'talk' });
-  if (!i.open && (i.status === 'replay' || i.status === 'lecture' || i.status === 'reading')) return voiceLook(i.status, '按住说话');
+  if (!i.open && (i.status === 'lecture' || i.status === 'reading')) return voiceLook(i.status, '按住说话');
   if (i.pending) {
     const busy = i.hint === 'busy' && !i.open;
     const key = busy ? 'busy' : (i.open ? 'open-' : '') + (i.photo ? 'photo' : 'think');

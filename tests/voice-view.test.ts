@@ -17,7 +17,7 @@ check('老师说话可以打断，头像处于讲解态', V({ status:'mouth' }).
 const holding = V({ status: 'holding', holdAudio: true });
 check('按住只显示「松手发送」，滑到取消区才显示「松手取消」', holding.big === '松手发送' && !holding.small && V({ status: 'holding', cancel: true }).big === '松手取消');
 check('直接说时保留开麦标记', V({ open:true, hearing:true }).mic === '开');
-check('重放、小课堂头像静止', ['replay','lecture'].every(status => V({ status:status as VoiceIn['status'] }).face === 'still'));
+check('点读、小课堂头像静止', ['reading','lecture'].every(status => V({ status:status as VoiceIn['status'] }).face === 'still'));
 check('看图途中关麦，等待和开麦入口都在', V({ open:true, pending:true, photo:true, muted:true }).photo && V({ open:true, pending:true, photo:true, muted:true }).mic === '关');
 check('看图时再按一次，仍能看到眼睛', V({ pending:true, photo:true, hint:'busy' }).photo);
 check('下一句出声立即结束等待', V({ status:'mouth', pending:true, hint:'busy' }).face === 'talk');
@@ -40,7 +40,7 @@ check('没提示时不晃', VOICE_SCENES.filter((s) => !s.input.hint).every((s) 
 check('忙时轻点仍只显示「老师在想」', V({ pending: true, hint: 'busy' }).big === '老师在想' && !V({ pending: true, hint: 'busy' }).small);
 
 // 穷举:每种状态 × 开关组合都给得出一种样子,不抛
-const statuses: VoiceIn['status'][] = ['quiet', 'holding', 'mouth', 'lecture', 'replay'];
+const statuses: VoiceIn['status'][] = ['quiet', 'holding', 'mouth', 'lecture', 'reading'];
 let n = 0, bad = 0;
 for (const status of statuses) for (let bits = 0; bits < 1 << 9; bits++) {
   const b = (k: number) => Boolean(bits & (1 << k));

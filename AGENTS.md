@@ -20,7 +20,7 @@
 - `themes/default/` 出厂主题:`theme.json` 槽表、`kid.css`
 - `avatars/` 出厂头像,跟着包走、不拷进 workspace
 - `src/` 按模块分,谁能引谁见 `tests/layers.test.ts` 的 `ALLOW`:底层 `schema/`(契约,zod,类型即文档;落盘的形状与文件布局也在这)与 `shared/`(没有业务归属的小函数);再上一层是画面引擎 `chalk/`(课包的骨架、时钟、擦掉与换画板、圈住了什么、烤好的画面怎么逐笔画、字母笔顺 `glyphs/`;只能在浏览器里跑的在 `ui/stage/chalk/`,做课包的命令 `cotutor chalk` 在 `app/cli/chalk/`),板书、运行层、页面、命令都能引它;中间 `brain/` 脑、`realtime/` 嘴、`board/` 讲稿、一节课与首页的牌、`memory/` vault、`media/` 配音认图(每种一家),彼此不引;`scenes/` 场景的规则与存取(只引 board);`runtime/` 教学运行层,只有它把这些串起来(runner、上下文包 `context/`、交付 `delivery/`、运行记录 `journal/`、实时通话 `live/`、首页 `home/`);`ui/` 页面(孩子 `kid/`、家长 `parent/`、工作台 `dev/`、舞台 `stage/`、场景页 `dictation/`、几页共用 `shared/`);`app/` 入口(命令 `cli/`、HTTP `http/`、WS `ws/`、机器级配置 `machine/`、场景的路由 `dictation/`、技能里机器生成的那几篇 `skills/`)。`src/lib/index.ts` 只给 npm 的 `./lib` 出口转发几样纯函数
-- `src/board/` 讲稿与一节课:正文解析 `parse.ts`(讲稿与动作;第一个 H2 起的尾巴 `sections.ts`;首页文件的牌 `parseHomeBody`),首页牌的注册表 `cards/`(一种一个文件;协议文档在包根 `cards/<kind>/`),孩子端板上的节 `presentation.ts`(只剩骨架与输入条,内联进页面)
+- `src/board/` 讲稿与一节课:正文解析 `parse.ts`(讲稿与动作;第一个 H2 起的尾巴 `sections.ts`;首页文件的牌 `parseHomeBody`),首页牌的注册表 `cards/`(一种一个文件;协议文档在包根 `cards/<kind>/`),孩子端按轮取讲稿、字幕文本与输入条状态在 `presentation.ts`，内联进页面
 - `tests/` 一文件一子进程,零依赖 `check()`;假老师 `_fake-teacher.ts`(API 运行时 + 假百炼,按关键词回)、假配音 `_fake-tts.ts` 让全流程不花钱
 
 ## 动哪一块先读哪篇
@@ -96,5 +96,5 @@
 
 - realtime 模型负责听说,脑(应用直连百炼)生成讲稿和动作。嘴按句照念脑的讲稿。谁先答照 activity 头上的 `reply:` 走,代码不照学科分:脑先答的(缺省)嘴不另编教学内容,只接住、照念;嘴先答的(`reply: mouth`)只在脑给的范围里回应——脑一轮最后那句问话和 `[[请 说 …]]` 要他说的那一句,说中了接一句、没说中提示一下(`cues.ts` 的 `replyCue`),答不了的(说了别的、连着两次没说中、说中了这一步就完了)交给脑,嘴说过的下一轮带给脑(`live.mouth`)。
 - 孩子开口或发出新一轮时,中断旧播放并使旧轮的延迟结果失效,不能把上一轮语音接到下一轮。队列与取消逻辑在 `src/runtime/live/call.ts`、`src/runtime/delivery/queue.ts`。
-- 嘴、小课堂那一段、重放和点读的声音互斥;暂停、恢复和打断统一经 `liveDispatch` / `liveStep`,页面不私自改播放状态。板上的节由 `board/presentation.ts` 的 `step` 管。
-- 按句交付讲稿,每句的动作念完才落到页上;问答、请他说([[请 说 …]])和「给老师看」的等待时机以 `tests/live-player.test.ts`、`tests/live-flow.test.ts` 与 `tests/player.test.ts` 为准。
+- 嘴、小课堂那一段和点读的声音互斥;暂停、恢复和打断统一经 `liveDispatch` / `liveStep`,页面不私自改播放状态。
+- 按句交付讲稿,每句的动作念完才落到页上;问答、请他说([[请 说 …]])和「给老师看」的等待时机以 `tests/live-player.test.ts` 与 `tests/live-flow.test.ts` 为准。

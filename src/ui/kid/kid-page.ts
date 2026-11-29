@@ -18,7 +18,6 @@
  * 舞台包 src/ui/stage/ 在 iframe 里画,postMessage 协议见 src/ui/stage/protocol.ts),一节课的状态照 src/board/lesson.ts 的 lessonStep 变(LS);
  * 老师对页做什么是讲稿里的动作,嘴念到哪句落哪句的。今天能说话的话题都走实时(body.live):嘴照念脑的讲稿、声音从 WebSocket 下来,孩子端不念;
  * 孩子的话不上板(在左栏);谁出声谁停走 ../../runtime/delivery/player.ts 的 liveStep(同样剥类型内联);连不上、断了回到「正在叫老师」再连。
- * 板上的节只剩骨架(一个话题一节、挂时间),位置的事走 ../../board/presentation.ts 的 step(纯函数,有测试,剥类型内联)。
  * 「给老师看」= 舞台先交窗里的图,再发一条 {text:'', action:'submit'};按住说 = 图和这句话一起给老师。
  * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。卡贴着那个字(放在那一行上面或下面空大的一边、小尖角指着它),页滚了跟着走;
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
@@ -183,9 +182,6 @@ ${BACK_TINT_CSS}
   #pill[hidden] { display:none; }
   #pill .ic[hidden] { display:none; }
   #wrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
-  /* 板顶上一条渐隐:滚上去的内容在两角按钮那一带淡成纸色,不和胶囊、话题标签叠字。只是盖一层颜色,不占位置、不收触摸;
-     夹在板(z 1)与两角按钮(z 3)之间。滚到顶时第一节在 68px 以下,基本碰不到它 */
-  #wrap::before { content:""; position:absolute; left:0; right:0; top:0; height:calc(env(safe-area-inset-top) + 72px); z-index:2; pointer-events:none; background:linear-gradient(var(--paper) calc(env(safe-area-inset-top) + 16px), transparent); }
   /* 舞台的遮罩:板与顶栏压暗,点一下 = 点 ×;字幕行与输入条不盖(舞台开着孩子照样能说话) */
   #st-dim { position:absolute; left:0; right:0; bottom:0; top:-100vh; z-index:4; background:#00000073; display:none; }
   #stage.on ~ #st-dim { display:block; }
@@ -343,7 +339,6 @@ ${BACK_TINT_CSS}
   /* 手机上作业本的顶栏挤:拍照、相册、目录只留图标 */
   @media (max-width:600px) { #stage.ph #st-bp button span, #stage.ph #st-toc span { display:none; } #stage.ph #st-bp button { padding:0 10px; } #stage.ph.bk #st-toc:not([hidden]) { padding:0 10px; } }
   /* 孩子从纸上交的画:节前一张——图(点开看大图)、几笔、接着画 */
-  #board { flex:1; min-height:0; overflow:auto; padding:calc(env(safe-area-inset-top) + 68px) 16px 24px; display:flex; flex-direction:column; gap:12px; -webkit-overflow-scrolling:touch; scroll-behavior:smooth; }
   /* 输入条 */
   #bar { padding:8px 16px calc(env(safe-area-inset-bottom) + 12px); }
   #pill { display:flex; align-items:center; gap:12px; height:56px; padding:0 14px; border-radius:28px; background:#fff; border:1px solid var(--line); box-shadow:0 2px 10px #00000010; }
@@ -364,9 +359,8 @@ __BRAND_CSS__
   /* 直接打开孩子的屏幕(调试)时录像栏在它自己底下:压在按住浮层、小课堂上面 */
   body.rlk #reel { position:relative; z-index:25; background:var(--paper); }
   /* 录像里孩子在打字:底下垫一块示意的键盘,老师页挪到它上面 */
-  #rl-kbd { position:fixed; left:0; right:0; bottom:0; height:var(--rl-kb, 0); background:#d1d4db; display:none; flex-direction:column; justify-content:center; gap:8px; padding:8px; box-sizing:border-box; z-index:30; }
+  #rl-kbd { position:fixed; left:0; right:0; bottom:0; height:var(--kb, 0px); background:#d1d4db; display:none; flex-direction:column; justify-content:center; gap:8px; padding:8px; box-sizing:border-box; z-index:30; }
   body.rlk.kbd #rl-kbd { display:flex; }
-  body.rlk.kbd #tutor { bottom:var(--rl-kb, 0); }
   #rl-kbd .r { display:flex; gap:6px; justify-content:center; flex:1; max-height:56px; }
   #rl-kbd .r span { flex:0 1 72px; border-radius:7px; background:#fdfdfd; box-shadow:0 1px 0 #8e9196; display:grid; place-items:center; font-size:18px; color:#333; }
   #rl-kbd .r span.sp { flex:0 1 420px; font-size:14px; color:#777; }
@@ -433,7 +427,7 @@ __BRAND_CSS__
   #back, #st-x, #st-go, #pill .ic, #go, .c-tutor .bt,
   #ps .tools button, #ps .foot button, #ps-strip .x,
   #sheet label, .hz, .c-tutor .tt, #ps-strip .t,
-  #lv-tools button, #lv-tools .ic, #lv-replay, .lv-go { transition:transform .2s ease-out, filter .2s ease-out, opacity .2s ease-out, background-color .2s ease-out; }
+  #lv-tools button, #lv-tools .ic, .lv-go { transition:transform .2s ease-out, filter .2s ease-out, opacity .2s ease-out, background-color .2s ease-out; }
   /* ---- 弹层进出场:遮罩淡入,面板按来的方向动(菜单从右上角放大、相册面板从底下滑上来、卡的弹窗与看大图轻轻放大、发照片屏上浮)。
      进场靠 @starting-style,退场靠 display 的 allow-discrete 过渡(Safari 18 起);不认的浏览器就是瞬间出现 / 消失,和以前一样。
      用 scale / translate 独立属性,不碰 transform(横屏的舞台已经用 transform 居中了)。关着的时候不收触摸,退场那 200ms 里点得到后面 ---- */
@@ -457,14 +451,13 @@ __BRAND_CSS__
   }
   @media (prefers-reduced-motion:reduce) { #sheet, #ps, #stage, #st-dim, #sheet .dimmer, #sheet .panel { transition:none; } }
   @media (hover:hover) {
-    #back:hover, #st-x:hover, #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover, #lv-tools button:hover .ic, #lv-replay:hover, .lv-go:hover { filter:brightness(.97); }
+    #back:hover, #st-x:hover, #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover, #lv-tools button:hover .ic, .lv-go:hover { filter:brightness(.97); }
   }
   #back:active, #st-x:active, #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
   #ps .tools button:active, #ps .foot button:active, #ps-strip .x:active { transform:scale(.94); opacity:.65; transition-duration:.06s; }
-  /* 左栏(实时老师页白纸)最底下那排:圆钮同输入条上的圆钮(缩到 94% + 暗一档),字跟着深一档;「再听一遍」是行内文字,变淡。合成的那颗按钮在 voice-ui.ts */
+  /* 左栏(实时老师页白纸)最底下那排:圆钮同输入条上的圆钮(缩到 94% + 暗一档),字跟着深一档;合成的那颗按钮在 voice-ui.ts */
   #lv-tools button:active .ic { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
   #lv-tools button:active { color:var(--ink); transition-duration:.06s; }
-  #lv-replay:active { opacity:.55; transition-duration:.06s; }
   #sheet label:active, .hz:active, .c-tutor .tt:active, #ps-strip .t:active, .lv-go:active { transform:scale(.985); filter:brightness(.95); transition-duration:.06s; }
   button:disabled, .hb.dim { opacity:.35; }
   button:disabled:active { transform:none; filter:none; }
@@ -487,15 +480,9 @@ __VOICE_CSS__
   /* 孩子刚说的那句、按住说话那颗按钮、拍照 / 相册 / 打字:只在平板横屏的左栏里(见下面「平板横屏」);竖屏、手机照旧输入条。
      一页一张脸:实时的脸是按钮里那颗(手机是 #lv-av),空板中间那颗不露 */
   #lv-kid, #lv-hold, #lv-tools { display:none; }
-  /* 字幕重放:家长提醒着用的,不做大按钮——手机是字幕行右边一颗小钮,平板横屏是字幕下面一行小字「↺ 再听一遍」;放着时是「■ 停」 */
-  #lv-replay { flex:none; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:var(--dim); }
-  #lv-replay[hidden] { display:none !important; }
-  #lv-replay .tx { display:none; }
-  #lv-cap .lv-cur .rp { display:inline-flex; vertical-align:-2px; margin-right:6px; color:var(--dim); }
-  #lv-cap.rp .lv-cur { color:#4d4a44; font-weight:600; }
   /* 拍照开场的提示和选择在横屏左栏、竖屏字幕区。 */
   #lv-ask, #lv-acts { display:none; }
-  body.live.lv-opening #lv-cap, body.live.lv-opening #lv-kid, body.live.lv-opening #lv-replay { display:none; }
+  body.live.lv-opening #lv-cap, body.live.lv-opening #lv-kid { display:none; }
   body.live.lv-opening #lv { flex-wrap:wrap; }
   body.live.lv-opening #lv-ask { display:flex; flex:1; min-width:0; flex-direction:column; gap:2px; }
   #lv-ask b { font-size:20px; line-height:1.4; font-weight:700; color:var(--ink); }
@@ -508,27 +495,17 @@ __VOICE_CSS__
   .lv-go .s { font-size:18px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #photo-camera { border-color:transparent; background:var(--tc, var(--ink)); color:#fff; }
   #photo-camera .ic { color:#ffffffd9; }
-  /* 实时的板是脑写的:节头是脑写的那张「# 标题」文字卡(一行摘要 —— 线 —— 板上第一节带时间);没写节头的一轮接着上一节画,不留节间空 */
-  .sh.lh { gap:12px; padding:14px 4px 2px; white-space:normal; }
-  .sh.lh::after { display:none; }
-  /* 不出卡、没写节头的一轮:板上什么都不留(节是空的,不占节间空) */
-  .sec.cont:empty { display:none; }
-  .sh.lh .ln { flex:1 1 12px; min-width:12px; height:1px; background:var(--line); }
-  .sh.lh .tm { flex:none; font-size:13px; color:var(--dim); }
-  .sec + .sec.cont { margin-top:0; }
   /* ---- 平板横屏 ---- */
   @media (min-width:900px) and (orientation:landscape) {
     #home .hcards { grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); }
     .tb.l { left:calc(env(safe-area-inset-left) + 20px); }
-    #board { width:100%; max-width:1040px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 68px) 32px 24px; }
     #bar, #reel { width:100%; max-width:1040px; margin:0 auto; padding-left:32px; padding-right:32px; }
     /* 实时的老师:
        板是主体——占满整屏、纸色,内容从左栏右边排起,往下翻时从浮着的「更多」底下过去;
        左栏是贴边的一整张白纸(上、左、下不留边,右边一道细线加很淡的影子),宽 360:顶上回首页,字幕占回首页下面到按钮上面
-       (孩子刚说的那句、上一句、在说那句、再听一遍;跟着视口高走——iPad Safari 有地址栏时只有 ~760 高,10-21 真机上按 820 写死的把字幕挤没了);
+       (孩子刚说的那句、上一句、在说那句;跟着视口高走——iPad Safari 有地址栏时只有 ~760 高,10-21 真机上按 820 写死的把字幕挤没了);
        头像和按住说话是一颗按钮(src/ui/kid/voice-ui.ts),中心约在屏高三分之二、离底边约 200(平板横放在桌上,底边太贴桌、手指往下会碰 iPadOS 底部手势);
        拍照、相册、打字在最底下。左栏在舞台遮罩(z 4)上面:舞台开着孩子照样能说话 */
-    body.live #board { max-width:none; padding:calc(env(safe-area-inset-top) + 68px) calc(env(safe-area-inset-right) + 48px) 28px calc(env(safe-area-inset-left) + 400px); }
     body.live #stage { left:calc(env(safe-area-inset-left) + 376px); right:calc(env(safe-area-inset-right) + 16px); width:auto; transform:none; }
     body.live .tb.l { left:calc(env(safe-area-inset-left) + 24px); top:calc(env(safe-area-inset-top) + 16px); z-index:6; }
     body.live #back { box-shadow:none; } body.live #back:not(.tinted) { background:#f4f2ec; }
@@ -542,10 +519,6 @@ __VOICE_CSS__
     body.live #lv-cap .lv-prev { font-size:18px; line-height:1.55; color:#a39f96; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
     body.live #lv-cap .lv-prev:empty { display:none; }
     body.live #lv-cap .lv-cur { font-size:26px; line-height:1.5; -webkit-line-clamp:8; }
-    body.live #lv-cap.rp .lv-prev { font-size:15px; color:#8a8781; }
-    body.live #lv-replay { display:flex; flex:none; align-self:flex-start; width:auto; height:44px; padding:0 12px 0 0; border-radius:22px; align-items:center; gap:6px; font-size:15px; color:#6f6b63; }
-    body.live #lv-replay .tx { display:inline; }
-    body.live #lv-replay.stop { height:40px; padding:0 14px; border:1px solid var(--line); background:#fff; color:var(--ink); }
     /* 空板:开场那句是左栏字幕位的第一句,选择一个个跟在下面、占满白纸宽 */
     body.live.lv-opening #lv-ask { flex:none; margin-top:8px; gap:10px; }
     body.live #lv-ask b { font-size:30px; }
@@ -565,7 +538,6 @@ __VOICE_CSS__
     body.live.typing #bar { display:block; position:fixed; left:0; right:0; bottom:var(--kb, 0px); z-index:25; max-width:none; padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); background:#faf9f4f5; }
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
     /* 按住说话在右边(cotutor.json 的 kid.hand: left,家长端设置页切):白纸挪到右边、板在左边、按钮里头像在右头;回首页、「更多」的位置同右手(回首页浮在板的左上) */
-    body.live.hand-left #board { padding-left:calc(env(safe-area-inset-left) + 48px); padding-right:calc(env(safe-area-inset-right) + 400px); }
     body.live.hand-left #stage { left:calc(env(safe-area-inset-left) + 16px); right:calc(env(safe-area-inset-right) + 376px); }
     body.live.hand-left #lv { left:auto; right:0; width:calc(env(safe-area-inset-right) + 360px); padding-top:calc(env(safe-area-inset-top) + 80px); padding-left:24px; padding-right:calc(env(safe-area-inset-right) + 24px); box-shadow:-1px 0 0 #efece4, -6px 0 24px #46371e0d; }
     body.live.hand-left #back { box-shadow:0 2px 10px #46371e2e; } body.live.hand-left #back:not(.tinted) { background:#fffffff0; }
@@ -586,11 +558,10 @@ __VOICE_CSS__
     <div class="tb l"><button id="back" type="button" aria-label="回首页"><i id="back-ic"></i>__BACK_LOGO__</button><span id="c-mo" hidden>小课堂</span></div>
     <div id="wrap">
       <div id="bmark" hidden></div>
-      <div id="board"></div>
       <div id="stage"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-toc" hidden></button><span id="st-bp"><button type="button" id="st-tb" hidden></button><button type="button" id="st-cam"></button><button type="button" id="st-alb"></button></span><button id="st-x" type="button"></button></div><div id="st-pick" hidden></div><button id="cv-hold" class="vb-sign" type="button"></button><div id="st-act" hidden><button id="st-go" type="button">给老师看</button></div><button id="cv-rate" type="button" aria-label="读得快慢" aria-expanded="false" tabindex="-1">1×</button><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
       <div id="st-dim"></div>
     </div>
-    <div id="lv"><div id="lv-av"></div><div id="lv-kid"></div><div id="lv-cap"><div class="lv-prev"></div><div class="lv-cur"></div></div><div id="lv-ask"><b>先拍一页给老师看</b><small>拍正一点,整页都拍进来;没有要拍的,就用白纸</small></div><div id="lv-acts"></div><button id="lv-replay" type="button" hidden><span class="ic"></span><span class="tx"></span></button><button id="lv-hold" type="button"></button><div id="lv-tools"><button type="button" id="lv-cam"><span class="ic"></span>拍照</button><button type="button" id="lv-album"><span class="ic"></span>相册</button><button type="button" id="lv-type"><span class="ic"></span>打字</button></div></div>
+    <div id="lv"><div id="lv-av"></div><div id="lv-kid"></div><div id="lv-cap"><div class="lv-prev"></div><div class="lv-cur"></div></div><div id="lv-ask"><b>先拍一页给老师看</b><small>拍正一点,整页都拍进来;没有要拍的,就用白纸</small></div><div id="lv-acts"></div><button id="lv-hold" type="button"></button><div id="lv-tools"><button type="button" id="lv-cam"><span class="ic"></span>拍照</button><button type="button" id="lv-album"><span class="ic"></span>相册</button><button type="button" id="lv-type"><span class="ic"></span>打字</button></div></div>
     <div id="bar">
       <div id="pill">
         <label class="ic" id="cam"><input type="file" accept="image/*" capture="environment"></label>
@@ -663,8 +634,6 @@ ${pageDomJs(4000)}
     play: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"></path>', 16, 1.5),
     pause: SVG('<path d="M8 5v14M16 5v14"></path>', 16, 2.6),
     speaker: SVG('<path d="M4 10v4h4l5 4V6L8 10z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"></path>', 24),
-    replay: SVG('<path d="M4 10v4h4l5 4V6L8 10z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"></path>', 16, 2),
-    stop: SVG('<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"></rect>', 16, 1.5),
     send: SVG('<path d="M12 19V5M5 12l7-7 7 7"></path>', 20, 2.4),
     micMd: SVG('<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>', 22, 2),
     keyboard: SVG('<rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M7 10h1M11 10h1M15 10h1M8 15h8"></path>', 26, 1.8),
@@ -677,7 +646,6 @@ ${pageDomJs(4000)}
     closeSm: SVG('<path d="M7 7l10 10M17 7L7 17"></path>', 14, 2.8),
     check: SVG('<path d="M5 12l5 5 9-10"></path>', 16, 3),
     lock: SVG('<rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path>', 14, 2.2),
-    again: SVG('<path d="M4 12a8 8 0 1 0 2.4-5.7"></path><path d="M4 4v4.5h4.5"></path>', 20, 2),
     start: SVG('<path d="M8 5l11 7-11 7z" fill="currentColor"></path>', 18, 1.5),
     spark: SVG('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path><path d="M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"></path>', 24, 1.8),
   };
@@ -710,7 +678,7 @@ ${BOARD_MARK_JS}
   // ---- 状态 ----
   /** 铺页的话题:on = 这个话题的页面是板;base = 现在的底(照片路径,null 白板,undefined 还没定);label = 方砖上的字(不拍照直接开始时发它);workbook = 首页按钮挂的那一册练习册 */
   const BP = { on: false, base: null, label: '', books: [], toc: null, workbook: null, start: null, entering: false, nb: null, past: null, dayView: '', go: null };
-  const S = { home: null, tutor: null, day: null, sections: [], played: new Set(), state: { section: -1, line: -1, status: 'idle' }, pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, partial: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null, pendSaid: null, homeDraw: true };
+  const S = { home: null, tutor: null, day: null, sections: [], pending: false, waitSince: null, offline: false, bar: 'idle', pollTimer: null, stage: null, thread: null, newThread: false, device: 'phone', via: null, door: null, reel: null, kidLine: null, homeDraw: true };
   // 实时的老师这一次(连、发、收、画在下面「实时的老师」那一块):on = 这位老师这一次走实时(左栏的样子);ready = 嘴连上了;
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
   /** 试用:打的字配成声音正推着(feeding:麦克风那路不推);wait = 推的这会儿等服务端的哪条消息(liveMsg 先给它看) */
@@ -739,11 +707,7 @@ ${BOARD_MARK_JS}
     if (audioEl.src && !audioEl.src.startsWith('data:')) { unlocked = true; return; }
     try { audioEl.onended = audioEl.onerror = audioEl.onplaying = null; audioEl.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; audioEl.play().then(() => { unlocked = true; }, (e) => { if (e && e.name === 'AbortError') unlocked = true; }); } catch {}
   };
-  let voiceToken = 0;
-  /** 配音文件(相对 conversations/<老师>/)的地址 */
-  const audioUrl = (rel) => AUDIO + S.tutor.name + '/' + rel.split('/').map(encodeURIComponent).join('/');
-  /** 只停声音。播放状态不在这里改——那走 dispatch(见下面「播放器」) */
-  const silence = () => { voiceToken++; try { audioEl.pause(); } catch {} };
+  const silence = () => { audioEl.pause(); };
 
   // ---- 首页:老师卡在上,其余卡照发布的顺序;按钮决定进老师页之后的话题 ----
   const pickButton = (t, b) => {
@@ -1098,7 +1062,7 @@ ${HOME_TILES_JS}
     intent = intent || { kind: 'today' };
     const visit = ++tutorVisit;
     if (S.stage) closeStage();
-    S.tutor = t; S.day = null; S.sections = []; S.played = new Set(); dispatch({ type: 'reset' }); S.pending = false; S.partial = null;
+    S.tutor = t; S.day = null; S.sections = []; S.pending = false; S.kidLine = null;
     S.thread = null; S.newThread = intent.kind === 'new';
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
     BP.on = Boolean(intent.base); BP.base = intent.base || null; BP.label = intent.label || ''; BP.toc = null; BP.workbook = intent.workbook || null; BP.entering = Boolean(intent.enter); BP.start = intent.start || null; BP.past = null; BP.dayView = ''; BP.go = null; S.door = null; lsReset();
@@ -1108,7 +1072,6 @@ ${HOME_TILES_JS}
     if (liveWanted(t)) liveOpen(intent); else liveClose();
     renderBar(); renderHeader();
     liveFace(t); tintBack(t); markBoard($('#bmark'), t);
-    $('#board').replaceChildren();
     // 小课堂:页上先铺那堂课(服务端收到第一条时照同样的规矩铺)
     if (S.lecture) lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: lcPage(S.lecture) } }));
     // 进门:舞台先铺上(不露空的老师页),服务端记下、铺好页再照它铺
@@ -1315,7 +1278,7 @@ ${HOME_TILES_JS}
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
   const LS = { on: false, l: null, seen: new Set(), job: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, recT: 0, recKey: '', idleT: 0, asking: false, playN: 0, lookKey: '' };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
-  const lsSection = (job) => (S.partial && S.partial.job === job && S.sections[S.partial.idx] ? S.sections[S.partial.idx] : S.sections.find((x) => x.job === job)) || null;
+  const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
   /**
    * 这一节的动作落到第 upTo 句为止(第一句前面的总是落);upTo = Infinity 全落。
@@ -1367,7 +1330,7 @@ ${HOME_TILES_JS}
   const lsTick = () => {
     if (!LS.on || !LS.job) { lsShow(); return; }
     const sec = lsSection(LS.job);
-    const done = sec && !sec.partial && !(S.partial && S.partial.job === LS.job);
+    const done = sec && !sec.partial;
     if (!LV.on || REEL) { lsFinish(); return; }
     if (done && LV.model.status !== 'mouth' && (LS.lines >= sec.lines.length - 1 || !sec.lines.length)) { lsFinish(); return; }
     // 写完了还没落完:嘴静下来 5 秒就都落上;那时嘴还在说就再等一回(嘴说完不一定再经过这里)
@@ -1410,7 +1373,7 @@ ${HOME_TILES_JS}
     renderGo();
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: document.body.classList.contains('hand-left') ? 'left' : 'right', color: tutorColor(), ...(TRIAL ? { mousePen: true } : {}), ...(tocOn ? { toc: { color: tutorColor(), entries: BP.toc.entries.map((e) => ({ title: e.title, box: e.box })) } } : {}), ...(nb.next ? { next: { title: nb.next.title } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(read ? { read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: document.body.classList.contains('hand-left') ? 'left' : 'right', color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(tocOn ? { toc: { color: tutorColor(), entries: BP.toc.entries.map((e) => ({ title: e.title, box: e.box })) } } : {}), ...(nb.next ? { next: { title: nb.next.title } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(read ? { read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
     if (!REEL) { clearTimeout(LS.recT); LS.recT = setTimeout(() => { const k = JSON.stringify(LS.l); if (k !== LS.recKey && S.thread) { LS.recKey = k; playRec({ k: 'lesson', l: LS.l }); } }, 1500); }
   };
   /** 页铺满:舞台开一次,之后只换状态 */
@@ -1419,6 +1382,7 @@ ${HOME_TILES_JS}
     S.stage = { id: 'lesson:' + (S.thread || 'new') };
     $('#st-ttl').classList.remove('open');
     $('#stage').classList.add('cv', 'bp', 'bk', 'on');
+    if (!REEL) playRec({ k: 'caption', text: '' });
     $('#stage').classList.toggle('ph', BP.base === 'photo');
     requestAnimationFrame(() => { if (S.stage) lessonPaper(); });
     cvGhost(false); CV.ghostT = setTimeout(() => cvGhost(true), CV_GHOST_MS);
@@ -1557,7 +1521,7 @@ ${HOME_TILES_JS}
     tutorVisit++; bpLeave(); clearTimeout(PV.timer);
     liveDispatch({ type: 'reset' }); liveClose(); S.lecture = null; reelStop();
     if (S.stage) closeStage();
-    clearTimeout(S.pollTimer); dispatch({ type: 'halt' }); psClose();
+    clearTimeout(S.pollTimer); silence(); psClose();
     S.tutor = null; S.via = null;
     BP.on = false; BP.base = null; BP.toc = null; BP.past = null; BP.dayView = ''; BP.go = null;
     $('#hwk').classList.remove('on'); lsReset();
@@ -1688,43 +1652,15 @@ __WORD_DRAW_JS__
     if (m.event === 'finished' && !L.watch) { L.watch = { watchedMs: m.watchedMs, finished: true, pauses: m.pauses }; renderBar(); renderSubtitle(); }
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
-  // ---- 板上的节按轮排。课里没有卡:节里只有讲稿,板上一节只挂时间,
-  //      页铺在舞台上;孩子的话在左栏 #lv-kid ----
-  const headEls = (s, i) => [i === 0 && s.at ? h('div', { class: 'sh lh' }, h('span', { class: 'ln' }), h('span', { class: 'tm' }, clock(s.at))) : null];
   /** 拿起相机老师就停;拍完 / 选完进发照片屏。相册最多 4 张,多的只取前 4 张。输入条、加号面板、拍照屏都走这里 */
   const wireFile = (f) => {
     f.addEventListener('change', () => { $('#sheet').classList.remove('on'); const files = Array.from(f.files || []).slice(0, f.multiple ? PHOTO_ALBUM_MAX : 1); f.value = ''; psOpen(files); });
   };
-  /** 一个话题一节:第一节挂时间,后面的接着它(cont,空的不占地方) */
-  const renderSection = (s, i) => h('div', { class: 'sec' + (i > 0 ? ' cont' : ''), 'data-sec': i, 'data-job': s.job }, ...headEls(s, i));
-  /** 老师还在写:有句就出节(讲稿嘴在念),转成 S.sections 里的一节(partial),之后每次 poll 把 lines 换成最新的;写完了 finalizeLive 换成正式的一节 */
   const avListen = () => document.body.classList.toggle('listening', S.bar === 'holding' || (LV.on && LV.model.open && LV.model.hearing));
-  /** 实时:老师说完这一轮点一下头——按钮里那颗、手机那颗(动作在 voice-ui.ts) */
-  const renderLive = (e) => {
-    if (!S.partial || S.partial.job !== e.job) { if (S.partial) S.partial.el.remove(); const idx = S.sections.length; S.partial = { job: e.job, idx, live: false, el: renderSection(e, idx) }; $('#board').append(S.partial.el); }
-    const P = S.partial, idx = P.idx;
-    // 有句(或第一句前面的动作)就出节:讲稿嘴在念,动作照 lsFeed 落到页上
-    if (!(e.lines.length || (e.acts && e.acts.length))) return;
-    const sec = { ...e, partial: true };
-    if (!P.live) { P.live = true; S.played.add(e.job); S.sections.push(sec); dispatch({ type: 'liveStart', section: idx }); }
-    else S.sections[idx] = sec;
-    lsFeed();
-  };
-  /** 老师写完了:live 的那节换成正式的,不重播 */
-  const finalizeLive = (e) => {
-    const P = S.partial; S.partial = null;
-    const idx = P.idx;
-    S.sections[idx] = { ...e };
-    dispatch({ type: 'liveFinal', section: idx });
-    lsFeed();
-    if (S.stage) renderGo();
-  };
   /** 换端(转屏)或窗口变了:记下端;录像里孩子的屏幕整块重画 */
   const relayout = () => {
-    const d = debug.get('device') || deviceFor(innerWidth, innerHeight);
-    // 录像:孩子的屏幕转屏 / 换端整块重画;家长页这头只是 iframe 换个缩放(reelDock 自己跟着窗口)
-    if (S.reel) { if (REEL) { S.device = d; S.reel.key = ''; reelTick(); } return; }
-    S.device = d;
+    S.device = debug.get('device') || deviceFor(innerWidth, innerHeight);
+    if (S.reel) reelTick();
   };
   let relayoutTimer = null;
   window.addEventListener('resize', () => { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(relayout, 150); });
@@ -1737,10 +1673,18 @@ __WORD_DRAW_JS__
   const CV_GHOST_MS = 5000;
   /** 老师的签淡下去(on)/ 回到照常:样子在 CSS 的 #cv-hold.ghost;按着、出提示时 .lit 让它整张回来(voiceSync) */
   const cvGhost = (on) => { clearTimeout(CV.ghostT); CV.ghostT = 0; $('#cv-hold').classList.toggle('ghost', on); };
-  /** 舞台关了:等着的交图作废,浮着的字幕收起 */
+  /** 课页与录像共用字幕位置，课页只在可见文字改变时记一笔。 */
+  const drawStageCaption = (text) => {
+    const el = $('#cv-cap'), on = Boolean(text);
+    if (el.classList.contains('on') === on && (!on || el.textContent === text)) return;
+    if (on) el.textContent = text;
+    el.classList.toggle('on', on);
+    if (!REEL) playRec({ k: 'caption', text });
+  };
+  const CAP_LINGER_MS = 4000;
   const stageClosed = () => {
     if (CV.give) { const g = CV.give; CV.give = null; g(null); }
-    clearTimeout(CV.capT); CV.capT = 0; $('#cv-cap').classList.remove('on');
+    clearTimeout(CV.capT); CV.capT = 0; drawStageCaption('');
     $('#stage').classList.remove('cv'); $('#st-go').classList.remove('holding');
     if (press?.paper) {
       const p = press; press = null; clearTimeout(p.timer);
@@ -1752,9 +1696,13 @@ __WORD_DRAW_JS__
   /** 铺满的舞台上嘴说的话:页底浮一条,说完 4 秒淡掉 */
   const cvCap = () => {
     const el = $('#cv-cap');
-    if (!$('#stage').classList.contains('cv')) { el.classList.remove('on'); return; }
-    if (LV.model.status === 'mouth' && LV.cap.cur) { if (el.textContent !== LV.cap.cur) el.textContent = LV.cap.cur; el.classList.add('on'); clearTimeout(CV.capT); CV.capT = 0; return; }
-    if (el.classList.contains('on') && !CV.capT) CV.capT = setTimeout(() => { CV.capT = 0; el.classList.remove('on'); }, 4000);
+    if (!S.stage) { drawStageCaption(''); return; }
+    if (LV.model.status === 'mouth' && LV.cap.cur) {
+      clearTimeout(CV.capT); CV.capT = 0;
+      drawStageCaption(LV.cap.cur);
+    } else if (el.classList.contains('on') && !CV.capT) {
+      CV.capT = setTimeout(() => { CV.capT = 0; drawStageCaption(''); }, CAP_LINGER_MS);
+    }
   };
   /** 页上有孩子这一轮以后新落的笔(还没交给老师):他这时开口,这一句连窗里的图一起交 */
   const penInk = () => Boolean(S.stage && LS.on && !REEL && lsInk() > LS.inkAt);
@@ -1882,34 +1830,16 @@ __WORD_DRAW_JS__
   /** 「给老师看」点一下:舞台先交窗里的图,再说交了(lsStageMsg 的 submit);按住说在 bindGive(按住说话那几颗旁边) */
   const giveTap = () => { if (penInk()) postStage({ type: 'control', action: 'submit' }); };
   $('#st-ttl').addEventListener('click', () => { if ($('#stage').classList.contains('cv')) $('#st-ttl').classList.toggle('open'); });
-  /** 状态照的播放位置:平时是播放器的 S.state;录像里孩子的屏幕是录像这一刻的(reelKidSub 算的),不写进 S.state */
-  const playView = () => (REEL && S.reel && S.reel.view) || S.state;
-  /** 页面跟着播放与嘴走:body 上的类(pending 在想 · waiting 等孩子答 · speaking 在说)、头像点头、左栏字幕、按钮的样子。
-   *  录像里孩子的屏幕:状态是录像这一刻的(playView),字幕由 reelLiveCap 画 */
+  /** 老师签与字幕跟着实时声音或录像这一帧。 */
   const renderSubtitle = () => {
+    const speaking = LV.on ? LV.model.status === 'mouth' : VB.reelSpeak;
     if (!S.pending) S.waitSince = null;
-    const ps = playView();
-    // 实时:脑还在写时嘴在说,头像是「说」不是「想」
-    document.body.classList.toggle('pending', S.pending && !(LV.on && LV.model.status === 'mouth'));
-    // 老师等着孩子答
-    document.body.classList.toggle('waiting', ps.status === 'waiting' && !S.pending);
-    // 实时取 liveStep 的状态，录像取这一刻是否在念
-    const status = LV.on ? LV.model.status : ps.status === 'playing' && !S.pending ? 'mouth' : ps.status;
-    document.body.classList.toggle('speaking', status === 'mouth');
-    // 录像里孩子的屏幕:老师的字幕由 reelLiveCap 照那一刻画,孩子刚说的那句照孩子端一样写在左栏(板上不挂孩子的话)
-    if (!REEL) liveCaption(); else lvKid();
+    document.body.classList.toggle('pending', S.pending && !speaking);
+    document.body.classList.toggle('speaking', Boolean(speaking));
+    if (REEL) lvKid(); else liveCaption();
     voiceSync();
   };
 
-
-  // ---- 板上的节:改位置的事都走 dispatch → step(board/presentation.ts,纯函数,见 tests/player.test.ts),这里只照单执行它回的事。
-  // 页面里不许再直接改 S.state(tests/player.test.ts 数着);讲稿不念了,嘴念的走 liveDispatch ----
-  const runEffect = (f) => {
-    switch (f.kind) {
-      case 'stop': silence(); break;
-      case 'render': renderSubtitle(); break;
-    }
-  };
   // ---- 录像的实录(只在孩子端):孩子看到、听到、做了什么,攒着每 10 秒一批发给服务端(页面退到后台时 sendBeacon)。
   //      只记孩子端的话题。发不出去就丢,不重试 ----
   const PLAY = { buf: [] };
@@ -1952,7 +1882,7 @@ __WORD_DRAW_JS__
   /** 打字:点进输入框 / 值变了(300 毫秒一次)/ 发了 / 收起 */
   const typeHeard = throttled(300, (v) => playRec({ k: 'type', e: 'v', v: v.slice(0, 400) }));
   const typeRec = (e) => { if (e === 'focus') typeHeard.reset(); else typeHeard.flush(); playRec({ k: 'type', e }); };
-  /** 播放器的位置变了才记(哪一节 · 第几句 · 在念 / 暂停 / 等答 …) */
+  /** 按老师和话题成批发送实录，离开页面时用 sendBeacon。 */
   const playFlush = (beacon) => {
     if (!PLAY.buf.length) return;
     const groups = new Map(), keep = [];
@@ -1977,51 +1907,30 @@ __WORD_DRAW_JS__
   setInterval(() => playFlush(false), 10000);
   window.addEventListener('pagehide', () => playFlush(true));
   document.addEventListener('visibilitychange', () => { playRec({ k: 'visible', on: !document.hidden }); if (document.hidden) playFlush(true); });
-  const dispatch = (ev) => {
-    const r = step({ state: S.state }, ev, { sections: S.sections });
-    S.state = r.model.state;
-    for (const f of r.effects) runEffect(f);
-  };
-
+  // 轮询与进门可能同时取讲稿，较早的响应不能盖过已经收到的定稿。
+  let dayRequest = 0, appliedDay = 0;
   const loadDay = async () => {
     if (!S.tutor || S.reel) return;
-    const visit = tutorVisit;
+    const visit = tutorVisit, request = ++dayRequest;
     try {
       const d = await api('GET', CONV + S.tutor.name + '/today');
-      if (visit !== tutorVisit) return;
+      if (visit !== tutorVisit || request < appliedDay) return;
+      appliedDay = request;
       setOffline(false);
       S.day = d;
-      // 话题:没选过就是当前(末条所在)的;板上只铺这个话题的节。新话题空白态什么都不铺,发出第一句才有话题
+      // 只取当前话题的讲稿与动作。新话题发出第一句才有记录。
       if (!S.thread && !S.newThread) S.thread = d.thread;
       const mine = S.newThread ? [] : d.messages.filter((m) => m.thread === S.thread);
       const entries = sectionsFromMessages(mine);
-      const fresh = [];
-      for (const e of entries) {
-        if (S.partial && S.partial.job === e.job && S.partial.live) { if (e.partial) renderLive(e); else finalizeLive(e); continue; }
-        if (S.played.has(e.job)) continue;
-        if (e.partial) { renderLive(e); continue; }
-        S.played.add(e.job); S.sections.push(e); fresh.push(S.sections.length - 1);
-        const idx = S.sections.length - 1;
-        if (S.partial && S.partial.job === e.job) {
-          // 流式时一行一张先铺着;跑完了按定稿的行整节重画,节的编号就是它现在的位置
-          const el = S.partial.el; S.partial = null;
-          el.replaceWith(renderSection(e, idx));
-        } else $('#board').append(renderSection(e, idx));
-      }
-      // 这条既不 pending 也没定稿(运行出错了):撤掉;live 的那节也撤(孩子端出错的运行不出现)
-      if (S.partial && !entries.some((e) => e.job === S.partial.job)) { const P = S.partial; S.partial = null; P.el.remove(); if (P.live) { S.sections.splice(P.idx, 1); dispatch({ type: 'liveDropped' }); } }
-      // 孩子的话:刚发出去、这一节还没出来的记着(左栏照它写)
-      {
-        const lastM = mine[mine.length - 1];
-        const sd = lastM && lastM.pending ? kidSaid(mine).get(lastM.job) : null;
-        const shown = lastM && (S.sections.some((s) => s.job === lastM.job) || (S.partial && S.partial.job === lastM.job));
-        S.pendSaid = sd && !shown ? { job: lastM.job, said: sd } : null;
-      }
+      if (S.sections.some((s) => s.partial && !entries.some((e) => e.job === s.job))) silence();
+      S.sections = entries;
+      const last = mine.at(-1);
+      const pendingSaid = last?.pending && kidSaid([last]).get(last.job);
+      S.kidLine = pendingSaid ? { job: last.job, said: pendingSaid } : entries.at(-1);
       const stillPending = Boolean(d.pending) || d.messages.some((m) => m.pending);
       S.pending = stillPending;
       if (stillPending && !S.waitSince) S.waitSince = Date.now();
-      if (fresh.length) dispatch({ type: 'fresh', sections: fresh });
-      else renderSubtitle();
+      renderSubtitle();
       bpSync(mine);
       listenSync(mine);
       lsFeed();
@@ -2029,12 +1938,11 @@ __WORD_DRAW_JS__
       clearTimeout(S.pollTimer);
       if (stillPending) S.pollTimer = setTimeout(() => loadDay(), 1000);
     } catch (e) {
-      if (visit !== tutorVisit) return;
+      if (visit !== tutorVisit || request < appliedDay) return;
       if (e && e.status === 404) return closeTutor();
       setOffline(true);
     }
   };
-  const clock = (at) => (at && at.length >= 16 ? at.slice(11, 16) : '');
   const renderHeader = () => { $('#c-mo').hidden = !(S.newThread && S.lecture); };
   const canSend = () => !BP.entering && !REEL && !(S.lecture && !S.lecture.watch);
   const renderBar = () => { $('#pill').hidden = !canSend() && !REEL; document.body.classList.toggle('nosend', !canSend() && !REEL); voiceSync(); };
@@ -2071,9 +1979,8 @@ __WORD_DRAW_JS__
 
   // ---- 看录像:录像 = 孩子的屏幕 + 录像栏。
   //      孩子的屏幕:这个页面以 MODE.reel 开在 iframe 里(/reel?tutor=&date=&thread=),按孩子那台设备的尺寸开,家长页等比缩。
-  //      轨道是服务端排好的(ui/kid/reel.ts,已内联),每 100 毫秒算一次 reelFrameAt:板上的节用 renderSection 现画(孩子端条目:孩子的话当节头、进答案栏)、
-  //      哪几节、一节课的样子照它、放那次通话的声音(从这句起);头像、「等你说…」照孩子端自己的逻辑(这一刻的位置放进 S.reel.view 再 renderSubtitle)。
-  //      不经过 step、不 dispatch;轮询停着(loadDay 见 S.reel 就回)。
+  //      轨道是服务端排好的(ui/kid/reel.ts,已内联),每 100 毫秒算一次 reelFrameAt，照当时的课页、字幕和输入状态画，
+  //      放那次通话的声音。头像和孩子刚说的话由 renderSubtitle 显示。
   //      录像栏(进度条、这一刻的说明、播放、跳过空白、倍速、退出)在家长页上,只经 iframe 的 window.cotutorReel 说话:同源直接调,家长点「播放」的那一下调进去;
   //      iframe 放声音用的是家长页那个 Audio(家长点「看录像」时已解锁)。直接打开 iframe 的地址(调试)时,录像栏在它自己身上 ----
   const REEL_SPEEDS = [1, 1.5, 2];
@@ -2101,67 +2008,31 @@ __WORD_DRAW_JS__
     }
     if (S.stage) closeStage();
   };
-  /** 板上的节:哪几节变了就整块重画(往回拖也是);孩子刚发出去的话每次对一下 */
-  const reelDraw = (f) => {
+  /** 录像中的孩子原话与等待状态照这一刻的记录显示。 */
+  const reelKid = (f) => {
     const R = S.reel;
-    const shown = f.sections.filter((fs) => R.entries.some((e) => e.job === fs.job));
-    const key = JSON.stringify(shown.map((fs) => fs.job));
-    if (key !== R.key) {
-      R.key = key;
-      S.sections = shown.map((fs) => R.entries.find((x) => x.job === fs.job));
-      const board = $('#board'); const top = board.scrollTop;
-      board.replaceChildren(...S.sections.map((sec, i) => renderSection(sec, i)));
-      board.scrollTop = top;
-      R.rebuilt = true;
-    }
-    // 孩子刚发出去、它引出的那一节还没出来:那句话先挂着(孩子端 loadDay 的 pendSaid)
-    const lastN = f.notes[f.notes.length - 1];
-    const sd = lastN && !shown.some((fs) => fs.job === lastN.job) ? R.said.get(lastN.job) : null;
-    const pk = sd ? lastN.job : '';
-    if (pk !== R.pend || R.rebuilt) { R.pend = pk; S.pendSaid = sd ? { job: lastN.job, said: sd } : null; }
-    // 跟着最新的走:多了一节或刚拖过进度条,就滚到最底下那节
-    const board = $('#board');
-    const seen = board.querySelectorAll(':scope > .sec').length;
-    if (seen > R.seen || R.follow) {
-      const tail = [...board.querySelectorAll(':scope > .sec')].reverse().find((el) => el.getClientRects().length);
-      if (tail) tail.scrollIntoView({ block: 'end', behavior: R.follow ? 'instant' : 'smooth' });
-    }
-    R.seen = seen; R.follow = false;
-    reelStage(f); R.rebuilt = false;
-  };
-  /** 头像、「等你说…」、输入条压淡:孩子端自己的 renderSubtitle 照这一刻画。播放位置放在 S.reel.view(playView 读它),不碰 S.state、不 dispatch;
-   *  句与句之间那 200 毫秒还算在念上一句,不然字幕一闪一闪 */
-  const reelKidSub = (f, t) => {
-    const R = S.reel;
-    const at = f.saying || f.last;
-    const i = at ? S.sections.findIndex((x) => x.job === at.job) : -1;
-    let lastTo = 0; for (const x of R.d.reel.says) { if (x.from > t) break; lastTo = x.to; }
-    const tr = at ? R.d.reel.tracks.find((x) => x.job === at.job) : null;
-    const going = Boolean(tr && tr.doneAt > t);
-    const status = i < 0 ? 'idle' : f.saying || (going && t - lastTo < 600) ? 'playing' : going ? 'thinking' : f.asking ? 'waiting' : 'done';
-    const st = i < 0 ? { section: -1, line: -1, status } : { section: i, line: at.line, status };
-    const waitMs = f.wait ? f.wait.ms : 0;
-    const key = JSON.stringify([st, Boolean(f.wait), Math.floor(waitMs / 1000), R.key, R.pend]);
-    if (key === R.subKey) return;
-    R.subKey = key;
-    R.view = st; S.pending = Boolean(f.wait);
-    S.waitSince = f.wait ? Date.now() - waitMs : null;
+    const job = R.said.has(f.newMessage) ? f.newMessage : f.turn;
+    const said = R.said.get(job), pending = Boolean(f.wait), speaking = Boolean(f.saying || f.clip?.kind === 'mouth');
+    if (S.kidLine?.said === said && S.pending === pending && VB.reelSpeak === speaking) return;
+    S.kidLine = said ? { job, said } : null;
+    S.pending = pending;
+    VB.reelSpeak = speaking;
     renderSubtitle();
   };
-  /** 有实时轮的话题:左栏字幕照这一刻——最近开始的一句讲稿或嘴接住的那句在说、它前一句淡;嘴在出声(念句、接住)头像外的圈亮 */
+  /** 课页照实录显示字幕。没有字幕实录时，念句与接话按通话时刻显示。 */
   const reelLiveCap = (f, t) => {
     const R = S.reel;
-    if (!R.realtime) return;
     if (R.capOf !== R.d) {
-      R.capOf = R.d;
-      const text = (job, line) => { const e = R.entries.find((x) => x.job === job); return e && e.lines[line] ? plainLine(e.lines[line].text) : ''; };
-      R.cap = [...R.d.reel.says.map((x) => ({ at: x.from, text: text(x.job, x.line) })), ...R.d.reel.clips.filter((c) => c.kind === 'mouth').map((c) => ({ at: c.from, text: c.text || '' }))].filter((x) => x.text).sort((a, b) => a.at - b.at);
+      R.capOf = R.d; R.capKey = null;
+      const text = (job, line) => plainLine(R.d.kid.find((m) => m.job === job)?.section?.lines[line]?.text || '');
+      R.cap = [...R.d.reel.says.map((x) => ({ at: x.from, to: x.to, text: text(x.job, x.line) })), ...R.d.reel.clips.filter((c) => c.kind === 'mouth').map((c) => ({ at: c.from, to: c.to, text: c.text || '' }))].filter((x) => x.text).sort((a, b) => a.at - b.at);
     }
     let i = -1; while (i + 1 < R.cap.length && R.cap[i + 1].at <= t) i++;
     const speaking = Boolean(f.saying || (f.clip && f.clip.kind === 'mouth'));
+    const line = R.cap[i];
+    const fallback = line && t < line.to + CAP_LINGER_MS ? line.text : '';
+    drawStageCaption(S.stage ? f.caption ?? fallback : '');
     const key = i + '/' + speaking;
-    document.body.classList.toggle('speaking', speaking);
-    if (VB.reelSpeak !== speaking) { VB.reelSpeak = speaking; voiceSync(); }
     if (key === R.capKey) return;
     R.capKey = key;
     $('#lv-cap .lv-prev').textContent = i > 0 ? R.cap[i - 1].text : '';
@@ -2180,7 +2051,6 @@ __WORD_DRAW_JS__
       if (S.stage && rh && rh.phase !== 'tail' && !rh.slide) pressAtAvatar();
       else CV.paper?.set(false);
     }
-
   };
   /** 输入条:在打字就是输入框里那一刻的字;没听清那 2.5 秒是「没听清,再按住说一次」;别的时候是占位字 */
   const reelInput = (f) => {
@@ -2188,7 +2058,7 @@ __WORD_DRAW_JS__
     const key = JSON.stringify([ty, f.unclear]);
     if (key === R.inKey) return;
     R.inKey = key;
-    $('#ph').hidden = Boolean(ty); $('#typed').hidden = !ty; $('#go').hidden = !ty;
+    drawTyping(Boolean(ty));
     $('#typed').value = ty ? ty.v : '';
     $('#ph').textContent = f.unclear ? '没听清,再按住说一次' : '发消息或按住说话…';
   };
@@ -2198,7 +2068,7 @@ __WORD_DRAW_JS__
     if (kb === R.kb) return;
     R.kb = kb;
     document.body.classList.toggle('kbd', kb > 0);
-    document.body.style.setProperty('--rl-kb', kb + 'px');
+    document.body.style.setProperty('--kb', kb + 'px');
   };
   /** 发照片屏:开着就盖上,照片用发出去的那张(裁过、圈过的成品;取消了的没有照片),亮着最近用的工具 */
   const reelPs = (f) => {
@@ -2267,18 +2137,17 @@ __WORD_DRAW_JS__
     const t = R.clock.toWall(R.p);
     const f = reelFrameAt(R.d.reel, t);
     R.f = f; R.t = t;
-    reelDraw(f); reelKidSub(f, t); reelLiveCap(f, t); reelHold(f); reelInput(f); reelKbd(f); reelPs(f); reelVoice(f); reelLecture(f);
+    reelStage(f); reelKid(f); reelLiveCap(f, t); reelHold(f); reelInput(f); reelKbd(f); reelPs(f); reelVoice(f); reelLecture(f);
     if (R.playing && R.p >= R.clock.total) reelPlay(false);
   };
   const reelPlay = (on) => {
     const R = S.reel; if (!R) return;
     if (on && R.p >= R.clock.total) R.p = 0;
-    if (on) R.follow = true;
     R.playing = on; R.last = performance.now(); R.voice = null;
     clearInterval(R.timer); R.timer = on ? setInterval(reelTick, 100) : null;
     reelTick();
   };
-  const reelSeek = (p) => { const R = S.reel; if (!R) return; R.seeking = false; R.p = Math.max(0, Math.min(R.clock.total, p)); R.last = performance.now(); R.voice = null; R.follow = true; reelTick(); };
+  const reelSeek = (p) => { const R = S.reel; if (!R) return; R.seeking = false; R.p = Math.max(0, Math.min(R.clock.total, p)); R.last = performance.now(); R.voice = null; reelTick(); };
   /** 今天的话题:停在最后、或放到了最后时,隔 5 秒重拿一次轨道;老师写了新的、孩子又说了,接上并停在新的最后 */
   const reelGrow = async () => {
     const R = S.reel; if (!R || R.seeking || document.hidden) return;
@@ -2289,8 +2158,8 @@ __WORD_DRAW_JS__
     if (!d || S.reel !== R || R.seeking || R.p < R.clock.total - 300) return;
     const grew = d.reel.endAt !== R.d.reel.endAt || d.kid.length !== R.d.kid.length || JSON.stringify(d.kid.map((m) => [m.job, m.result])) !== JSON.stringify(R.d.kid.map((m) => [m.job, m.result]));
     if (!grew) return;
-    R.d = d; R.entries = sectionsFromMessages(d.kid); R.said = kidSaid(d.kid); R.key = '';
-    R.clock = reelClock(d.reel, R.real); R.p = R.clock.total; R.follow = true;
+    R.d = d; R.said = kidSaid(d.kid);
+    R.clock = reelClock(d.reel, R.real); R.p = R.clock.total;
     if (!d.live) { clearInterval(R.liveTimer); R.liveTimer = 0; }
     reelTick();
   };
@@ -2350,7 +2219,7 @@ __WORD_DRAW_JS__
       return out.sort((a, b) => a.at - b.at);
     },
     /** 拖着进度条:不出声,画面跟着;松手走 seek */
-    drag: (p) => { const R = S.reel; if (!R) return; R.seeking = true; R.p = Math.max(0, Math.min(R.clock.total, p)); R.voice = null; R.follow = true; reelTick(); },
+    drag: (p) => { const R = S.reel; if (!R) return; R.seeking = true; R.p = Math.max(0, Math.min(R.clock.total, p)); R.voice = null; reelTick(); },
     real: (on) => { const R = S.reel; if (!R) return; R.real = on; reelSetClock(); R.voice = null; reelTick(); },
     speed: (x) => { const R = S.reel; if (!R) return; R.speed = x; audioEl.defaultPlaybackRate = x; audioEl.playbackRate = x; },
     stop: () => reelStop(),
@@ -2373,13 +2242,13 @@ __WORD_DRAW_JS__
     const v0 = d.reel.views[0];
     // 示意的键盘(打字时垫在底下):三排字母一排空格,不画真键盘
     document.body.append(h('div', { id: 'rl-kbd' }, ...['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ' '].map((r) => h('div', { class: 'r' }, ...[...r].map((k) => h('span', { class: k === ' ' ? 'sp' : '' }, k === ' ' ? '拼音' : k))))));
-    S.reel = { d, entries: sectionsFromMessages(d.kid), said: kidSaid(d.kid), size: v0 ? [v0.w, v0.h] : REEL_SIZES[d.device] || REEL_SIZES['tablet-landscape'], kb: 0, inKey: '', psKey: '', real: false, speed: 1, p: 0, playing: false, seeking: false, last: 0, key: '', voice: null, timer: null, clock: null, seen: 0, follow: false, pend: null, subKey: '', f: null, t: 0, realtime: Boolean(d.realtime), cap: null, capOf: null, capKey: '' };
+    S.reel = { d, said: kidSaid(d.kid), size: v0 ? [v0.w, v0.h] : REEL_SIZES[d.device] || REEL_SIZES['tablet-landscape'], kb: 0, inKey: '', psKey: '', real: false, speed: 1, p: 0, playing: false, seeking: false, last: 0, voice: null, timer: null, clock: null, f: null, t: 0, cap: null, capOf: null, capKey: '' };
     reelSetClock();
     // ?at=时:分:秒 停在那一刻(调试、截图);那天的日期从录像起点取
     const at = /^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/.exec(debug.get('at') || '');
-    if (at) { const d0 = new Date(d.reel.startAt); d0.setHours(Number(at[1]), Number(at[2]), Number(at[3] || 0), 0); S.reel.p = Math.max(0, Math.min(S.reel.clock.total, S.reel.clock.toPlay(d0.getTime()))); S.reel.follow = true; }
+    if (at) { const d0 = new Date(d.reel.startAt); d0.setHours(Number(at[1]), Number(at[2]), Number(at[3] || 0), 0); S.reel.p = Math.max(0, Math.min(S.reel.clock.total, S.reel.clock.toPlay(d0.getTime()))); }
     // ?end=1 停在最后一帧(家长从记录点进来:最后一帧信息最多,要看过程往前拖)
-    else if (debug.get('end')) { S.reel.p = S.reel.clock.total; S.reel.follow = true; }
+    else if (debug.get('end')) { S.reel.p = S.reel.clock.total; }
     if (d.live) S.reel.liveTimer = setInterval(reelGrow, 5000);
     renderHeader();
     reelTick();
@@ -2401,13 +2270,15 @@ __REEL_DOCK_JS__
   $('#plus').innerHTML = ICON.plus;
   $('#go').innerHTML = ICON.send;
   $('#ic-album').innerHTML = ICON.album; $('#ic-cam2').innerHTML = ICON.cameraLg;
+  const drawTyping = (on) => {
+    $('#ph').hidden = on; $('#typed').hidden = !on; $('#go').hidden = !on;
+    document.body.classList.toggle('typing', on);
+  };
   const setBar = (mode) => {
     if (mode === 'typing' && S.bar !== 'typing') typeRec('focus');
     else if (mode !== 'typing' && S.bar === 'typing') typeRec('blur');
     S.bar = mode; avListen();
-    $('#ph').hidden = mode === 'typing'; $('#typed').hidden = mode !== 'typing'; $('#go').hidden = mode !== 'typing';
-    // 平板横屏实时:输入条平时收着,打字时贴着软键盘上沿出来(先露出来才 focus 得上)
-    document.body.classList.toggle('typing', mode === 'typing');
+    drawTyping(mode === 'typing');
     if (mode === 'typing') $('#typed').focus();
   };
   /** 软键盘的高(--kb):打字时输入条贴着它上沿;visualViewport 没有就当 0 */
@@ -2503,7 +2374,7 @@ __REEL_DOCK_JS__
   const hold = { audio: false };
   let phTimer = 0;
   // ---- 实时的老师:嘴是 realtime,讲稿由它照念,声音从 WebSocket /api/live/<老师>/ws 下来,
-  //      孩子端不念讲稿(板上的节的 step 照旧收事件);讲稿和动作照旧从「今天」拉。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
+  //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
   const liveWanted = (t) => Boolean(t) && !REEL && !PREVIEW;
@@ -2530,8 +2401,6 @@ __REEL_DOCK_JS__
         case 'listen': lvSend({ t: 'listen', open: LV.model.open }); break;
         case 'gate': liveGateSync(); break;
         case 'duck': case 'unduck': if (LV.audio) LV.audio.duck(f.kind === 'duck' ? 0.3 : 1); break;
-        case 'playReplay': replayPlay(); break;
-        case 'stopReplay': replayStop(); break;
         case 'playRead': readPlay(); break;
         case 'stopRead': readStop(); break;
       }
@@ -2598,56 +2467,16 @@ __REEL_DOCK_JS__
   const busyHint = () => { voiceHint('busy', '老师在想,等一下再说'); busyDiag(LV.model.status); };
   /** 嘴还没连上(刚进老师页、换连接、断了在重连)时按了:不接,说一声 */
   const connectingHint = () => { voiceHint('connecting', '正在叫老师,等一下'); busyDiag('connecting'); };
-  /** 孩子刚说的那句(平板横屏左栏,字幕上面):节头不再是孩子的话,他说了什么在这里看;老师开口了(或这一轮写完了)变淡,下次说话换掉 */
+  /** 孩子刚说的那句(平板横屏左栏,字幕上面):老师开口了(或这一轮写完了)变淡,下次说话换掉 */
   const lvKid = () => {
     const el = $('#lv-kid');
-    const last = S.sections[S.sections.length - 1];
-    const p = S.pendSaid ? { job: S.pendSaid.job, sd: S.pendSaid.said } : last && last.said ? { job: last.job, sd: last.said } : null;
-    if (!p || !p.sd || !p.sd.text) { if (el.firstChild) el.replaceChildren(); delete el.dataset.k; return; }
+    const p = S.kidLine;
+    if (!p?.said) { if (el.firstChild) el.replaceChildren(); delete el.dataset.k; return; }
     const old = LV.heard.has(p.job) || !S.pending;
-    const key = p.job + '|' + p.sd.text;
-    if (el.dataset.k !== key) { el.dataset.k = key; el.replaceChildren(h('span', { class: 'tx' }, p.sd.text)); }
+    const key = p.job + '|' + p.said.text;
+    if (el.dataset.k !== key) { el.dataset.k = key; el.replaceChildren(h('span', { class: 'tx' }, p.said.text)); }
     el.classList.toggle('old', old);
   };
-  // ---- 字幕重放:这一轮老师说的,从第一句放(家长的用法是「老师刚讲过了」);声音是服务端留的那份嘴的声音
-  //      (孩子按下时清掉、没放出来的也在),没录下声音就不露。谁让谁在 liveStep;这里只取、放、让字幕跟着走 ----
-  const RP = { job: null, data: null, miss: false, loading: false, el: null, timer: 0, line: -1 };
-  /** 这一轮:板上最后一节实时的、有讲稿的 */
-  const replaySec = () => { for (let i = S.sections.length - 1; i >= 0; i--) { const s = S.sections[i]; if (s.lines.length) return s; } return null; };
-  const replayUi = () => {
-    const b = $('#lv-replay');
-    const s = LV.on ? replaySec() : null;
-    if (s && RP.job !== s.job && LV.model.status !== 'replay') { RP.job = s.job; RP.data = null; RP.miss = false; }
-    const playing = LV.on && LV.model.status === 'replay';
-    const quiet = LV.on && LV.model.status === 'quiet' && !S.pending && !REEL;
-    if (quiet && s && !RP.data && !RP.miss && !RP.loading && S.day && S.tutor) {
-      RP.loading = true;
-      const job = s.job;
-      api('GET', '/api/kid/conversations/' + S.tutor.name + '/mouth/' + S.day.date + '/' + job).then((d) => { RP.loading = false; if (RP.job === job && d && d.audio && Array.isArray(d.lines) && d.lines.length) { RP.data = d; renderSubtitle(); } else if (RP.job === job) RP.miss = true; }, () => { RP.loading = false; if (RP.job === job) RP.miss = true; });
-    }
-    const show = playing || (quiet && Boolean(RP.data));
-    b.hidden = !show;
-    if (!show) return;
-    const key = playing ? 'stop' : 'again';
-    if (b.dataset.k !== key) { b.dataset.k = key; b.querySelector('.ic').innerHTML = playing ? ICON.stop : ICON.again; b.querySelector('.tx').textContent = playing ? '停' : '再听一遍'; b.setAttribute('aria-label', playing ? '停,不听了' : '再听一遍老师这一轮说的'); }
-    b.classList.toggle('stop', playing);
-  };
-  /** 放:从第一句的起点往前让 200 毫秒(段里的起点按字数摊,差一点);字幕跟着 lines[].ms 走;放完告诉 liveStep */
-  const replayPlay = () => {
-    const d = RP.data;
-    if (!d) { setTimeout(() => liveDispatch({ type: 'replayEnded' }), 0); return; }
-    const a = RP.el || (RP.el = new Audio());
-    const from = Math.max(0, d.lines[0].ms - 200);
-    a.onended = () => { clearInterval(RP.timer); RP.line = -1; if (LV.model.status === 'replay') liveDispatch({ type: 'replayEnded' }); };
-    a.src = d.audio + (from ? '#t=' + (from / 1000).toFixed(2) : '');
-    RP.line = 0;
-    const p = a.play(); if (p && p.catch) p.catch(() => { if (LV.model.status === 'replay') liveDispatch({ type: 'replayEnded' }); });
-    clearInterval(RP.timer);
-    RP.timer = setInterval(() => { const t = a.currentTime * 1000; let k = 0; for (let j = 0; j < d.lines.length; j++) if (d.lines[j].ms <= t + 150) k = j; if (k !== RP.line) { RP.line = k; renderSubtitle(); } }, 120);
-    renderSubtitle();
-  };
-  const replayStop = () => { clearInterval(RP.timer); RP.line = -1; if (RP.el) { RP.el.onended = null; RP.el.pause(); } renderSubtitle(); };
-  $('#lv-replay').addEventListener('click', () => { if (!LV.on) return; unlock(); liveDispatch(LV.model.status === 'replay' ? { type: 'replayStop' } : { type: 'replay', pending: S.pending }); });
   // ---- 点读课文(语文课本的一课,docs/dev/课本.md):孩子点标题、段首的钮(舞台报 read,带这一课分好的几块:每块是标题还是第几段、几句),
   //      孩子端用共享的 Audio 放这一课整篇的声音(/api/kid/textbook/read:服务端照课本现取字、整篇一次合成,带每句从第几毫秒起;合成过的有缓存),
   //      第一次要等整篇合成完(钮转圈);从点的那一块起读,照放到第几秒告诉舞台在读哪一块哪一句,读到课文最后停;
@@ -2864,18 +2693,6 @@ __REEL_DOCK_JS__
   const liveCaption = () => {
     liveListenUi();
     lvKid();
-    replayUi();
-    // 在重放:上面一行「再听一遍 · 第 n 句,共 m 句」,在说那句前面一个小喇叭;头像不动(不是嘴在说)
-    if (LV.model.status === 'replay' && RP.data && RP.line >= 0) {
-      const sec = S.sections.find((x) => x.job === RP.job), ln = RP.data.lines[RP.line], line = sec && ln ? sec.lines[ln.line] : null;
-      const cap = $('#lv-cap');
-      cap.classList.add('rp'); cap.classList.remove('done');
-      cap.querySelector('.lv-prev').textContent = '再听一遍 · 第 ' + (RP.line + 1) + ' 句,共 ' + RP.data.lines.length + ' 句';
-      const c = cap.querySelector('.lv-cur'); c.classList.remove('cut', 'nm');
-      c.replaceChildren(h('span', { class: 'rp', html: ICON.replay }), line ? plainLine(line.text) : '');
-      return;
-    }
-    $('#lv-cap').classList.remove('rp');
     const cap = $('#lv-cap'), c = cap.querySelector('.lv-cur');
     cap.querySelector('.lv-prev').textContent = LV.cap.prev;
     const cut = Boolean(LV.cap.cut) && LV.cap.cut === LV.cap.cur;
@@ -2959,7 +2776,7 @@ __REEL_DOCK_JS__
       default: break;
     }
   };
-  /** 一直听时推不推:liveStep 的(关麦、小课堂那一段、重放)再加页面的——这会儿能不能发(小课堂还没看完、只读)、到了每天的上限;
+  /** 一直听时推不推:liveStep 的(关麦、小课堂那一段、点读)再加页面的——这会儿能不能发(小课堂还没看完、只读)、到了每天的上限;
    *  变了才告诉服务端 gate(关的时候孩子说到一半的那句作废)。每块声音来时看一眼,能不能发变了不用另外通知 */
   const liveGateSync = () => {
     const on = liveGate(LV.model) && canSend();
@@ -3000,7 +2817,7 @@ __REEL_DOCK_JS__
     if (!LV.audio) {
       LV.audio = makeAudio();
       LV.audio.muted = false;
-      // 按着才推;一直听时推不推看 liveGate(关麦、小课堂、重放时不推)
+      // 按着才推;一直听时推不推看 liveGate(关麦、小课堂时不推)
       // 松了手、还在等板(给老师看在导出上传):状态还是按着,声音不再推
       // 试用推着配音时麦克风那路不推(按住说、一直听都是)
       LV.audio.onChunk = (ab) => { if (TV.feeding) return; if (((LV.model.status === 'holding' && !LV.letGo) || liveGateSync()) && LV.ws && LV.ws.readyState === 1) LV.ws.send(ab); };
@@ -3085,7 +2902,7 @@ __REEL_DOCK_JS__
     LV.letGo = false;
     $('#st-go').classList.toggle('holding', LV.holdKind === 'give');
     setBar(barNext(S.bar, 'holdStart'));
-    dispatch({ type: 'halt' });
+    silence();
     hold.audio = false; voiceSync();
     holdRec('down');
     LV.holdAt = Date.now();
@@ -3143,7 +2960,7 @@ __REEL_DOCK_JS__
   };
   /** 打字、拍照、给老师看:同说了一句,脑写(liveStep 的 send) */
   const liveSendNow = (text, opts) => {
-    dispatch({ type: 'halt' });
+    silence();
     const body = { text, device: S.device };
     if (opts.opening) body.opening = true;
     if (opts.action) body.action = opts.action;
@@ -3187,7 +3004,7 @@ __REEL_DOCK_JS__
     } catch (e) { return { error: '配音解不开(' + String(e && (e.name || e.message)) + ')' }; }
   };
   /** 发不了(没连上、老师在想、上一句还在推):字放回输入条 */
-  const typedBack = (t) => { setBar(barNext(S.bar, 'tap')); typed.value = t; };
+  const typedBack = (t) => { setBar(barNext(S.bar, 'tap')); typed.value = t; typeHeard.put(t); };
   /** 按住说的:装成按住满 150 毫秒,推完松手;中途被收了(换老师、断了、孩子真按了一下)就不松 */
   const trialHold = async (chunks) => {
     press = { y: 0, cancelled: false, held: true, live: true, cancelPx: 0, onTap: () => {}, timer: 0, fed: true };
@@ -3316,6 +3133,8 @@ __REEL_DOCK_JS__
   if (TRIAL) {
     document.body.classList.add('trial');
     $('#cv-type .ic').innerHTML = ICON.keyboard;
+  }
+  if (TRIAL && !REEL) {
     $('#cv-type').addEventListener('click', () => setBar(barNext(S.bar, 'tap')));
     document.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;

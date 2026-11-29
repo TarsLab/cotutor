@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
  * 孩子端排版与流式的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身):
- * 起临时 workspace 的真实服务(老师都走实时),iPad 横屏、竖屏、手机各看一遍首页与数学老师页:页面不横滚;
- * 再从输入条发一句,老师的讲稿一句句出来:板上多一节、字幕跟着走、节只出一次。页面不许抛异常。每种尺寸截一张。
- * 课里的卡 2026-11-17 删了,以前这里看卡的半宽、并排、流式不挪,一起删了;一节课的页在 scripts/probe-book-page.mjs、probe-photo-page.mjs。
+ * 在试用 workspace 核对三种屏幕的首页与课页，再点课页的打字按钮交给老师。用课页中看得见的两行字检查逐句动作与刷新续课。
  *
  * 用法:node scripts/probe-layout.mjs [--out <截图目录>]
  */
@@ -21,12 +19,14 @@ let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-layout-');
-const service = await pageService(tmp, { tutor: 'math-tutor' });
+const service = await pageService(tmp, { homePage: true, sandbox: true, transcript: '写两行', audioMs: 1800 });
 const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 
-const OVER = `(() => ({ pageOver: document.scrollingElement.scrollWidth > innerWidth, boardOver: (() => { const b = document.querySelector('#board'); return Boolean(b && b.scrollWidth > b.clientWidth); })() }))()`;
+const pageFits = 'document.scrollingElement.scrollWidth <= innerWidth';
+const stage = "document.querySelector('#stage.on #st-frame')";
+const ready = `${stage}?.contentDocument?.querySelector('.bk-board')?.dataset.phase === 'ready'`;
 
 let browser = null;
 try {
@@ -46,37 +46,48 @@ try {
   const until = async (expr, n = 40) => { for (let i = 0; i < n; i++) { if (await evaluate(expr)) return true; await sleep(250); } return false; };
   await send('Runtime.enable');
   await send('Page.enable');
-  /** 一种尺寸看首页与数学老师页 */
+  const tap = async (selector) => {
+    const pos = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...pos, button: 'left', clickCount: 1 });
+  };
+  /** 从首页的看图说话进白纸页。 */
   const look = async (label, w, h, dsf, mobile, file) => {
     await device(w, h, dsf, mobile);
-    await send('Page.navigate', { url: `${base}/` });
+    if (await evaluate("Boolean(document.querySelector('#tutor.on'))")) await tap('#st-x');
+    else await send('Page.navigate', { url: `${base}/` });
     await until(`document.querySelectorAll('#deck .pc.front').length > 0`, 60);
     await sleep(600);
-    const home = await evaluate(OVER);
-    ok(`${label}:首页不横滚`, !home.pageOver, JSON.stringify(home));
-    await send('Page.navigate', { url: `${base}/?tutor=math-tutor` });
-    await until(`document.querySelector('#tutor')?.classList.contains('on') && document.querySelectorAll('#board > .sec').length > 0`, 60);
-    await sleep(600);
-    const page = await evaluate(OVER);
-    ok(`${label}:老师页不横滚`, !page.pageOver && !page.boardOver, JSON.stringify(page));
+    ok(`${label}:首页不横滚`, await evaluate(pageFits));
+    await tap('#tabs [data-tutor="chinese-tutor"]');
+    await until("document.querySelector('.pc.front')?.dataset.tutor === 'chinese-tutor'");
+    await tap('.pc.front .bt-act:not(.bt-cover)');
+    ok(`${label}:拍照开场能选白纸`, await until("document.querySelector('#photo-white')?.getBoundingClientRect().width > 0"));
+    await tap('#photo-white');
+    const opened = await until(ready);
+    ok(`${label}:课页在视口内`, opened && await evaluate(`(() => { const r = ${stage}.getBoundingClientRect();
+      return ${pageFits} && r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1; })()`));
     console.log('  ', await shot(file));
   };
   await look('iPad 横屏', 1180, 820, 1, false, 'layout-ipad.png');
   await look('iPad 竖屏', 820, 1180, 1, false, 'layout-portrait.png');
   await look('手机', 390, 844, 2, true, 'layout-phone.png');
 
-  // 流式:发一句,讲稿一句句出来,板上多一节、只多一节
   await device(1180, 820, 1, false);
-  await send('Page.navigate', { url: `${base}/?tutor=math-tutor` });
-  await until(`document.querySelector('#tutor')?.classList.contains('on') && document.querySelectorAll('#board > .sec').length > 0`, 60);
-  await sleep(600);
-  const n0 = await evaluate(`document.querySelectorAll('#board > .sec').length`);
-  await evaluate(`(() => { const t = document.querySelector('#typed'); t.value = '反过来呢?'; document.querySelector('#go').click(); return true; })()`);
-  const grew = await until(`document.querySelectorAll('#board > .sec').length === ${n0 + 1}`, 80);
-  ok('流式:板上多了一节', grew, String(await evaluate(`document.querySelectorAll('#board > .sec').length`)));
-  const done = await until(`!document.body.classList.contains('pending') && document.querySelectorAll('#board > .sec').length === ${n0 + 1}`, 80);
-  await sleep(800);
-  ok('流式:写完了还是只多一节(不重铺)', done && (await evaluate(`document.querySelectorAll('#board > .sec').length`)) === n0 + 1);
+  const words = `(() => { const d = ${stage}?.contentDocument;
+    return [...(d?.querySelectorAll('.bk-strip-text') || [])].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < d.documentElement.clientHeight && r.right > 0 && r.left < d.documentElement.clientWidth;
+    }).map(el => el.textContent).join(' '); })()`;
+  await tap('#cv-type');
+  ok('打字按钮打开输入框', await until("document.activeElement?.id === 'typed'"));
+  await send('Input.insertText', { text: '写两行' });
+  await tap('#go');
+  ok('第一句的动作先在课页上写下小熊', await until(`${words} === '小熊'`, 64));
+  ok('下一句再写西瓜，两行各出现一次', await until(`${words} === '小熊 西瓜' && !document.body.classList.contains('pending')`, 64));
+  await evaluate('window.beforeLessonReload = true');
+  await send('Page.reload');
+  ok('刷新续课后仍是这两行，各只写了一次', await until(`!window.beforeLessonReload && ${words} === '小熊 西瓜'`));
   console.log('  ', await shot('layout-live.png'));
 
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));

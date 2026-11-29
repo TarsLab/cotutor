@@ -1,5 +1,4 @@
-/** 录像:轨道、某一刻的样子、空白压缩与播放时钟。纯函数,手搭的节,时刻都算得准。
- *  实时的轮照通话放;不是实时的轮写完那一刻整节铺上、不念(2026-10-22 起)。课里的卡 2026-11-17 删了(卡的改动、弹窗、翻板书的记录一起删了)。 */
+/** 录像轨道、画面、空白压缩与播放时钟。用固定的通话和孩子操作时刻核对播放与跳转。 */
 import { buildReel, playRecordOk, reelChapterEnds, reelClock, reelDuration, reelFrameAt, reelSaid, REEL_GAP_PLAY_MS, type PlayRecord, type ReelInput } from '../src/ui/kid/reel.ts';
 import type { BoardSection } from '../src/board/presentation.ts';
 import type { RunEvent } from '../src/schema/index.ts';
@@ -28,18 +27,18 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   // 孩子一句都没说(系统起的轮):只有老师那一轨,从这轮自己的时刻起
   const r0 = buildReel(input([msg('p1', { from: 'system', section: S2 })]));
   const last = r0 ? reelFrameAt(r0, r0.endAt) : null;
-  check('孩子一句都没说:照样有录像,只有老师那一轨;最后一帧整节都在', !!r0 && r0.tracks.length === 1 && r0.says.length === 0 && r0.marks.length >= 1 && !!last && last.sections.length === 1, JSON.stringify(r0?.marks));
+  check('系统开的轮也能看录像，最后一帧对应老师这一轮', !!r0 && r0.tracks.length === 1 && r0.says.length === 0 && r0.marks.length >= 1 && last?.turn === 'p1', JSON.stringify(r0?.marks));
 }
 
 {
-  // 不是实时的轮(家长端试发、cotutor send):写完那一刻整节铺上、不念
+  // 不是实时的轮(家长端试发、cotutor send):写完那一刻结束等待，没有念句
   const m1 = msg('1', { text: '7 减 9', timing: { startedAt: iso(T) }, section: S1 });
   const m2 = msg('2', { action: 'submit', text: '', timing: { startedAt: iso(T + 60000), doneMs: 20000 }, section: S2 });
   const bk = msg('3', { from: 'system', text: '记账', bookkeep: { thread: 'th' }, timing: { startedAt: iso(T + 7_200_000) }, section: S2 });
   const r = buildReel(input([m1, m2, bk], { events: { 1: E1 } }))!;
   check('不念:没有一句念的', r.says.length === 0);
   const t1 = r.tracks[0];
-  check('写完(ready all)那一刻整节铺上;末句问句 → 停下等孩子;没事件的轮按 doneMs', t1.at === T + 9500 && t1.ask && t1.doneAt === T + 9500 && r.tracks[1].at === T + 80000, JSON.stringify(r.tracks));
+  check('ready all 标记应答时刻，末句问句等孩子回答，缺少事件的轮取 doneMs', t1.at === T + 9500 && t1.ask && t1.doneAt === T + 9500 && r.tracks[1].at === T + 80000, JSON.stringify(r.tracks));
   check('记账的轮不进录像(晚上的系统轮)', r.tracks.length === 2 && !r.marks.some((m) => m.job === '3') && r.endAt === T + 80000 + 1500);
   check('进度条上的点:两次开口(给老师看写「给老师看」)、停下等孩子', r.marks.map((m) => `${m.kind}@${m.at - T}:${m.label}`).join(' ') === 'said@0:7 减 9 ask@9500:B 呢? said@60000:给老师看', r.marks.map((m) => `${m.kind}@${m.at - T}:${m.label}`).join(' '));
   check('空白:写完到下一次开口的 50.5 秒;等老师 20 秒,前 10 秒照放、其余压', r.gaps.map((g) => `${g.kind}:${g.from - T}-${g.to - T}:${g.ms}${g.cont ? ':cont' : ''}`).join(' ') === 'think:9500-60000:50500 wait:70000-80000:20000', JSON.stringify(r.gaps));
@@ -47,12 +46,12 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
 
   // 某一刻
   const f0 = reelFrameAt(r, T + 1000);
-  check('开口后老师还没写完:板上空的、等了 1 秒', f0.sections.length === 0 && f0.wait?.ms === 1000 && f0.saying === null && f0.notes.length === 1 && !f0.notes[0].post);
+  check('孩子已开口，等老师一秒', f0.turn === null && f0.wait?.ms === 1000 && f0.saying === null && f0.newMessage === '1');
   const f1 = reelFrameAt(r, T + 9600);
-  check('写完了:整节都在、停下等孩子、节尾的旁注出来了', f1.sections.length === 1 && f1.asking && f1.notes[0].post && f1.saying === null, JSON.stringify(f1));
+  check('老师问完第一轮，停下等孩子', f1.turn === '1' && f1.asking && f1.newMessage === null && f1.saying === null, JSON.stringify(f1));
   const f5 = reelFrameAt(r, T + 75000);
-  check('第二次开口后老师 15 秒还没写完:在 wait 空白里,等了 15 秒;前一节还在', f5.gap?.kind === 'wait' && f5.wait?.ms === 15000 && f5.sections.length === 1 && f5.notes.length === 2);
-  check('第二节写完就在', reelFrameAt(r, T + 80500).sections.length === 2);
+  check('第二次开口后等老师 15 秒，孩子新交的消息已出现', f5.gap?.kind === 'wait' && f5.wait?.ms === 15000 && f5.turn === '1' && f5.newMessage === '2');
+  check('老师已答第二轮', reelFrameAt(r, T + 80500).turn === '2');
 
   // 播放时钟:压过的空白各放 1.5 秒
   const c = reelClock(r, false);
@@ -63,11 +62,11 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
 }
 
 {
-  // 孩子在老师写完之前又开口了:这节在开口那一刻整节铺上
+  // 孩子在老师写完之前又开口，前一轮等到这次开口为止
   const m1 = msg('1', { timing: { startedAt: iso(T) }, section: S1 });
   const m2 = msg('2', { text: '等等', timing: { startedAt: iso(T + 5000), doneMs: 3000 }, section: S2 });
   const r = buildReel(input([m1, m2], { events: { 1: E1 } }))!;
-  check('下一次开口比写完早:这节在开口那一刻铺上', r.tracks[0].at === T + 5000 && reelFrameAt(r, T + 5500).sections.length === 1, JSON.stringify(r.tracks[0]));
+  check('下一次开口比写完早，第一轮截止于第二次开口', r.tracks[0].at === T + 5000 && reelFrameAt(r, T + 5500).newMessage === '2', JSON.stringify(r.tracks[0]));
 }
 
 {
@@ -85,6 +84,15 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   const err = msg('e', { text: '再来', result: 'error', error: 'timeout', timing: { startedAt: iso(T) } });
   const r = buildReel(input([err], { events: { e: ev([{ t: 4000, lane: 'main', kind: 'exit', ok: false, reason: 'timeout' }]) } }))!;
   check('没成的轮:没有节;「没成」的点在老师退出那一刻,节尾旁注那时出来,之前算等老师', r.tracks.length === 0 && r.marks.map((m) => m.kind).join() === 'said,error' && r.marks[1].at === T + 4000 && r.notes[0].postAt === T + 4000 && reelFrameAt(r, T + 3000).wait?.ms === 3000);
+}
+
+{
+  const m = msg('1', { timing: { startedAt: iso(T) }, section: S2 });
+  const r = buildReel(input([m], { plays: [
+    { at: T + 100, k: 'caption', text: '小熊' }, { at: T + 4100, k: 'caption', text: '' },
+  ] }))!;
+  check('字幕照显示和收起时刻取帧，往回拖能回到原句', reelFrameAt(r, T + 4100).caption === '' &&
+    reelFrameAt(r, T + 4099).caption === '小熊' && reelFrameAt(r, T).caption === null);
 }
 
 {
@@ -189,7 +197,7 @@ check('时长的写法', reelDuration(23400) === '23 秒' && reelDuration(130000
   const fclips = rf.clips.map((c) => `${c.kind}:${c.from - T}-${c.to - T}${c.text ? ':' + c.text : ''}`).join(' ');
   check('实时:嘴垫的那句也是嘴的一段(带它说的),等老师只算松手到接住', fclips === 'voice:100-1500:三明治怎么写 mouth:2100-2700:嗯,我听到了 mouth:6500-7600:我想一想怎么讲' && rf.waits.map((w) => `${w.from - T}-${w.to - T}`).join() === '1500-2100', fclips);
   const noCall = buildReel(input([L1], { events: evL }))!;
-  check('实时的轮没有通话的录像:当不是实时的,写完那一刻整节铺上、不念', noCall.says.length === 0 && noCall.tracks.length === 1 && noCall.tracks[0].at === T + 2300 + 4000);
+  check('实时的轮没有通话的录像:当不是实时的,写完那一刻结束等待，没有念句', noCall.says.length === 0 && noCall.tracks.length === 1 && noCall.tracks[0].at === T + 2300 + 4000);
 }
 
 {

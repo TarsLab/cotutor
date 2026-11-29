@@ -1,5 +1,5 @@
 /**
- * 孩子端老师页的纯逻辑:讲稿一句的清洗、板上的节(老师开始写、写完、出错撤掉)、输入条的状态。
+ * 孩子端老师页的纯逻辑:讲稿一句的清洗、按轮取讲稿与动作、输入条的状态。
  * 这份文件两处共用:服务端(解析器、测试)与孩子端页面——kid-page.ts 把它剥掉类型内联进 <script>,
  * 所以**不能有运行时 import、不能碰 DOM、不能用 enum / namespace**(Node 的 stripTypeScriptTypes 只剥类型)。
  * 老师对页做什么是讲稿里的动作(src/board/acts.ts),不在这里。
@@ -67,7 +67,7 @@ export interface BoardMessage {
   action?: 'submit';
   /** 首页按钮发的:按钮上的字,不是孩子说的 */
   fromHome?: boolean;
-  /** 实时的一轮(讲稿嘴照念):只给字幕重放、录像用 */
+  /** 实时的一轮(讲稿嘴照念):录像用 */
   live?: boolean;
 }
 
@@ -122,89 +122,6 @@ export function sectionsFromMessages(messages: readonly BoardMessage[]): BoardEn
     if (m.section && has(m.section)) out.push({ job: m.job, ...at, lines: m.section.lines, ...(m.section.acts ? { acts: m.section.acts } : {}) });
   }
   return out;
-}
-
-/** 板上的位置。讲稿由嘴照念(runtime/delivery/player.ts 的 liveStep),这里的状态只剩
- *  thinking = 老师还在写 · waiting = 写完了、末句是问句 · done = 写完了 · idle = 还没有。
- *  playing 只出现在录像里孩子的屏幕(嘴在念这一句),孩子端自己不会进 */
-export type PlayStatus = 'idle' | 'playing' | 'waiting' | 'done' | 'thinking';
-
-export interface PlayerState {
-  section: number;
-  line: number;
-  status: PlayStatus;
-}
-
-/** 打开页面时的位置:停在最后一节末尾;末句是问句就等着 */
-export function playerAtEnd(sections: readonly BoardSection[]): PlayerState {
-  if (!sections.length) return { section: -1, line: -1, status: 'idle' };
-  const section = sections.length - 1;
-  const line = sections[section].lines.length - 1;
-  const last = sections[section].lines[line];
-  return { section, line, status: last && last.ask ? 'waiting' : 'done' };
-}
-
-// ---- 板上的节:老师开始写、写完、出错撤掉、整节到了;页面的 reset(换老师)、halt(停声音)。
-// 页面只照单执行回来的「要做的事」;事件与状态的组合在 tests/player.test.ts 逐项覆盖 ----
-
-export interface PlayerModel {
-  state: PlayerState;
-}
-
-/** step 要读的页面状态(只读) */
-export interface PlayerCtx {
-  sections: readonly BoardSection[];
-}
-
-export type PlayerEvent =
-  | { type: 'reset' }
-  | { type: 'halt' }
-  | { type: 'liveStart'; section: number }
-  | { type: 'liveFinal'; section: number }
-  | { type: 'liveDropped' }
-  | { type: 'fresh'; sections: number[] };
-
-/** stop 只停声音(点开的四线三格、田字格);render = 重画字幕、输入条 */
-export type PlayerEffect =
-  | { kind: 'stop' }
-  | { kind: 'render' };
-
-export function initialPlayer(): PlayerModel {
-  return { state: { section: -1, line: -1, status: 'idle' } };
-}
-
-export function step(model: PlayerModel, ev: PlayerEvent, ctx: PlayerCtx): { model: PlayerModel; effects: PlayerEffect[] } {
-  const fx: PlayerEffect[] = [];
-  let m = model;
-  const secs = ctx.sections;
-  switch (ev.type) {
-    case 'reset':
-      m = initialPlayer();
-      break;
-    case 'halt':
-      fx.push({ kind: 'stop' });
-      break;
-    case 'liveStart':
-      m = { state: { section: ev.section, line: -1, status: 'thinking' } };
-      fx.push({ kind: 'render' });
-      break;
-    case 'liveFinal':
-      if (m.state.section !== ev.section || m.state.status !== 'thinking') break;
-      m = { state: playerAtEnd(secs) };
-      fx.push({ kind: 'render' });
-      break;
-    case 'liveDropped':
-      fx.push({ kind: 'stop' });
-      m = { state: playerAtEnd(secs) };
-      fx.push({ kind: 'render' });
-      break;
-    case 'fresh':
-      if (!ev.sections.length) break;
-      m = { state: playerAtEnd(secs) };
-      fx.push({ kind: 'render' });
-      break;
-  }
-  return { model: m, effects: fx };
 }
 
 export type BarMode = 'idle' | 'typing' | 'holding';

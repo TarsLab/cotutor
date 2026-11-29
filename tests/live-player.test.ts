@@ -8,7 +8,7 @@ import { check, done } from './_check.ts';
 
 const M = (status: LiveStatus, cut = false): LiveModel => ({ ...initialLive(), status, cut });
 const kinds = (fx: LiveEffect[]) => fx.map((f) => (f.kind === 'gate' ? `gate:${f.on ? 'on' : 'off'}` : f.kind)).join(',');
-const ALL: LiveStatus[] = ['quiet', 'holding', 'mouth', 'lecture', 'replay', 'reading'];
+const ALL: LiveStatus[] = ['quiet', 'holding', 'mouth', 'lecture', 'reading'];
 
 // ---- 表:正在…… × 来了……(一行一格)----
 interface Row { name: string; from: LiveStatus | LiveStatus[]; ev: LiveEvent; want: (m: LiveModel, fx: string) => boolean; base?: Partial<LiveModel> }
@@ -31,24 +31,11 @@ const rows: Row[] = [
   { name: '在放小课堂 + 打字发出 → 那一段停下,send', from: 'lecture', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopLecture,send,render' },
   { name: '在放小课堂 + 嘴的声音到了 → 那一段停下,放嘴的', from: 'lecture', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'stopLecture,enqueue,render' },
   { name: '嘴在说 + 服务端 flush → 清掉没放的,安静', from: 'mouth', ev: { type: 'flush' }, want: (m, fx) => m.status === 'quiet' && fx === 'flush,render' },
-  // ---- 字幕重放:家长提醒着用,什么都不告诉服务端 ----
-  { name: '安静、脑不在写 + 点「再听一遍」→ 放这一轮嘴照念过的声音,在重放', from: 'quiet', ev: { type: 'replay' }, want: (m, fx) => m.status === 'replay' && fx === 'playReplay,render' },
-  { name: '脑在写 + 点「再听一遍」→ 不响', from: 'quiet', ev: { type: 'replay', pending: true }, want: (m, fx) => m.status === 'quiet' && fx === '' },
-  { name: '嘴在说 / 孩子按着 / 在放小课堂 / 在重放 + 点「再听一遍」→ 不响', from: ['mouth', 'holding', 'lecture', 'replay'], ev: { type: 'replay' }, want: (_m, fx) => fx === '' },
-  { name: '在重放 + 放完 → 安静', from: 'replay', ev: { type: 'replayEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render' },
-  { name: '在重放 + 点「停」→ 重放停,安静', from: 'replay', ev: { type: 'replayStop' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopReplay,render' },
-  { name: '没在重放 + 放完 / 点停(已经停了)→ 什么都不做', from: ['quiet', 'holding', 'mouth', 'lecture'], ev: { type: 'replayStop' }, want: (_m, fx) => fx === '' },
-  { name: '在重放 + 按住说话 → 重放停,hold', from: 'replay', ev: { type: 'press' }, want: (m, fx) => m.status === 'holding' && fx === 'stopReplay,hold' && !m.cut },
-  { name: '在重放 + 打字发出 / 交答案 / 发照片 → 重放停,send', from: 'replay', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopReplay,send,render' },
-  { name: '在重放 + 嘴的声音到了 → 重放停,放嘴的', from: 'replay', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'stopReplay,enqueue,render' },
-  { name: '在重放 + 服务端 flush(嘴没在放)→ 接着放', from: 'replay', ev: { type: 'flush' }, want: (m, fx) => m.status === 'replay' && fx === 'flush' },
-  { name: '一直听 + 点「再听一遍」→ 不推了(重放的老师声音别进麦)', from: 'quiet', base: { open: true }, ev: { type: 'replay' }, want: (m, fx) => m.status === 'replay' && fx === 'playReplay,render,gate:off' },
-  { name: '一直听、在重放 + 放完 → 接着推', from: 'replay', base: { open: true }, ev: { type: 'replayEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render,gate:on' },
   { name: '嘴在说 + 打字发出 / 交答案 → 嘴没放完的清掉,send(舞台开着带 focus)', from: 'mouth', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'flush,send,render' && m.cut },
   { name: '安静 + 打字发出 / 交答案 / 发照片 → send', from: 'quiet', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'send,render' },
   { name: '(两根手指)按着 + 交答案 → 先 hush 那一下,再 send', from: 'holding', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'hush,send,render' },
-  { name: '任何 + 连不上 / 断了 → 声音清掉,过一会儿再连(不回板书)', from: ALL, ev: { type: 'drop' }, want: (m, fx) => m.status === 'quiet' && !m.turn && fx === 'flush,stopLecture,stopReplay,stopRead,retry' },
-  { name: '任何 + 换老师 / 关老师页 → 声音清掉', from: ALL, ev: { type: 'reset' }, want: (m, fx) => m.status === 'quiet' && !m.turn && fx === 'flush,stopLecture,stopReplay,stopRead' },
+  { name: '任何 + 连不上 / 断了 → 声音清掉,过一会儿再连(不回板书)', from: ALL, ev: { type: 'drop' }, want: (m, fx) => m.status === 'quiet' && !m.turn && fx === 'flush,stopLecture,stopRead,retry' },
+  { name: '任何 + 换老师 / 关老师页 → 声音清掉', from: ALL, ev: { type: 'reset' }, want: (m, fx) => m.status === 'quiet' && !m.turn && fx === 'flush,stopLecture,stopRead' },
   // ---- 一直听 ----
   { name: '按住说 + 点「一直听」→ listen,开始推声音', from: 'quiet', ev: { type: 'listen', open: true }, want: (m, fx) => m.open && fx === 'listen,render,gate:on' },
   { name: '一直听 + 点掉「一直听」→ listen,不推了', from: 'quiet', base: { open: true }, ev: { type: 'listen', open: false }, want: (m, fx) => !m.open && fx === 'listen,render,gate:off' },
@@ -65,21 +52,19 @@ const rows: Row[] = [
   { name: '压低着 + 服务端 flush → 清掉、恢复,安静', from: 'mouth', base: { open: true, ducked: true }, ev: { type: 'flush' }, want: (m, fx) => !m.ducked && m.status === 'quiet' && fx === 'flush,unduck,render' },
   { name: '一直听、嘴在说 + 放完到 [[play]] 的小课堂 → 放那一段、不推了', from: 'mouth', base: { open: true }, ev: { type: 'drained', play: 'open' }, want: (m, fx) => m.status === 'lecture' && fx === 'openLecture,render,gate:off' },
   { name: '一直听、在放小课堂 + 那一段放完 → staged、接着推', from: 'lecture', base: { open: true }, ev: { type: 'lectureDone' }, want: (_m, fx) => fx === 'staged,render,gate:on' },
-  // ---- 点读:孩子点了课本上标题、段首的钮,孩子端放这一课的配音(一句一句);孩子点的,嘴、小课堂、重放都让它 ----
+  // ---- 点读:孩子点了课本上标题、段首的钮,孩子端放这一课的配音(一句一句);孩子点的,嘴、小课堂都让它 ----
   { name: '安静 + 点了段首的钮 → 读,在点读', from: 'quiet', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render' },
   { name: '嘴在说 + 点了段首的钮 → 嘴没放完的清掉、告诉服务端停下(hush),读;那句记成被打断', from: 'mouth', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'flush,hush,playRead,render' && m.cut },
   { name: '在放小课堂 + 点了段首的钮 → 那一段停下、告诉服务端停下,读', from: 'lecture', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'stopLecture,hush,playRead,render' },
-  { name: '在重放 + 点了段首的钮 → 重放停,读', from: 'replay', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'stopReplay,playRead,render' },
   { name: '孩子按着 + 点了段首的钮 → 不接', from: 'holding', ev: { type: 'read' }, want: (m, fx) => m.status === 'holding' && fx === '' },
   { name: '在点读 + 点了另一段的钮 → 从那一段读', from: 'reading', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead' },
   { name: '在点读 + 点暂停 → 停,安静', from: 'reading', ev: { type: 'readStop' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,render' },
   { name: '在点读 + 读完了 → 安静', from: 'reading', ev: { type: 'readEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render' },
-  { name: '没在点读 + 点暂停 / 读完了(已经停了)→ 什么都不做', from: ['quiet', 'holding', 'mouth', 'lecture', 'replay'], ev: { type: 'readStop' }, want: (_m, fx) => fx === '' },
+  { name: '没在点读 + 点暂停 / 读完了(已经停了)→ 什么都不做', from: ['quiet', 'holding', 'mouth', 'lecture'], ev: { type: 'readStop' }, want: (_m, fx) => fx === '' },
   { name: '在点读 + 按住说话 → 读停下,hold', from: 'reading', ev: { type: 'press' }, want: (m, fx) => m.status === 'holding' && fx === 'stopRead,hold' && !m.cut },
   { name: '在点读 + 打字发出 / 给老师看 → 读停下,send', from: 'reading', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,send,render' },
   { name: '在点读 + 嘴的声音到了 → 读停下,放嘴的', from: 'reading', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'stopRead,enqueue,render' },
   { name: '在点读 + 服务端 flush(嘴没在放)→ 接着读', from: 'reading', ev: { type: 'flush' }, want: (m, fx) => m.status === 'reading' && fx === 'flush' },
-  { name: '在点读 + 点「再听一遍」→ 不响', from: 'reading', ev: { type: 'replay' }, want: (m, fx) => m.status === 'reading' && fx === '' },
   { name: '等孩子跟 + 点了段首的钮 → 光收,读', from: 'quiet', base: { turn: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && !m.turn && fx === 'playRead,render' },
   { name: '一直听 + 点了段首的钮 → 不推了(配音别进麦)', from: 'quiet', base: { open: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render,gate:off' },
   { name: '一直听、在点读 + 读完了 → 接着推', from: 'reading', base: { open: true }, ev: { type: 'readEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render,gate:on' },
@@ -109,7 +94,7 @@ const SERVER_DUCK = new Set(['duck', 'unduck', 'flush', 'listen', 'reset', 'drop
 function run(seed: number, steps: number): string | null {
   const r = rng(seed);
   // 世界:孩子端两样声音在不在出、服务端以为孩子按没按着、孩子手指在不在按钮上
-  const w = { m: initialLive(), mouth: false, lecture: false, replay: false, read: false, serverHold: false, finger: false, gate: false, ducked: false, log: [] as string[] };
+  const w = { m: initialLive(), mouth: false, lecture: false, read: false, serverHold: false, finger: false, gate: false, ducked: false, log: [] as string[] };
   const dispatch = (ev: LiveEvent): string | null => {
     const before = w.m;
     const { model, effects } = liveStep(before, ev);
@@ -124,22 +109,16 @@ function run(seed: number, steps: number): string | null {
     if (effects.some((f) => f.kind === 'listen') && ev.type !== 'listen') return 'listen 不是孩子点的';
     if (before.open && effects.some((f) => f.kind === 'hold' || f.kind === 'release')) return '一直听时发了 hold / release';
     if (effects.some((f) => f.kind === 'duck' || f.kind === 'unduck') && !SERVER_DUCK.has(ev.type)) return '自己压低 / 恢复了';
-    // 不变式 13(重放):只在孩子点了「再听一遍」才放;重放的事件不告诉服务端任何东西
-    if (effects.some((f) => f.kind === 'playReplay') && ev.type !== 'replay') return '重放自己放了';
-    if ((ev.type === 'replay' || ev.type === 'replayStop' || ev.type === 'replayEnded') && effects.some((f) => f.kind === 'hold' || f.kind === 'release' || f.kind === 'hush' || f.kind === 'send' || f.kind === 'staged' || f.kind === 'listen')) return '重放告诉了服务端';
-    if (ev.type === 'replay' && ev.pending && effects.length) return '脑在写时放了重放';
     // 不变式 14(点读):只在孩子点了钮才读;hush 只在点读掐断嘴、小课堂时发;点读的事件不发 hold / release / send
     if (effects.some((f) => f.kind === 'playRead') && ev.type !== 'read') return '点读自己读了';
     if (ev.type === 'read' && effects.some((f) => f.kind === 'hush') && !(before.status === 'mouth' || before.status === 'lecture')) return '点读没掐什么就 hush 了';
     if ((ev.type === 'read' || ev.type === 'readStop' || ev.type === 'readEnded') && effects.some((f) => f.kind === 'hold' || f.kind === 'release' || f.kind === 'send' || f.kind === 'staged' || f.kind === 'listen')) return '点读告诉了服务端别的';
     // 照单执行
     for (const f of effects) {
-      if (f.kind === 'enqueue') { if (w.lecture) return '小课堂还在放就放了嘴的'; if (w.replay) return '重放还在放就放了嘴的'; if (w.read) return '点读还在读就放了嘴的'; w.mouth = true; }
-      if (f.kind === 'playReplay') { if (w.mouth || w.lecture || w.read) return '嘴 / 小课堂 / 点读在响时放了重放'; w.replay = true; }
-      if (f.kind === 'stopReplay') w.replay = false;
-      if (f.kind === 'playRead') { if (w.mouth || w.lecture || w.replay) return '嘴 / 小课堂 / 重放在响时点读'; w.read = true; }
+      if (f.kind === 'enqueue') { if (w.lecture) return '小课堂还在放就放了嘴的'; if (w.read) return '点读还在读就放了嘴的'; w.mouth = true; }
+      if (f.kind === 'playRead') { if (w.mouth || w.lecture) return '嘴 / 小课堂在响时点读'; w.read = true; }
       if (f.kind === 'stopRead') w.read = false;
-      if (f.kind === 'openLecture') { if (w.mouth || w.replay || w.read) return '嘴 / 重放 / 点读在响时放了小课堂'; w.lecture = true; }
+      if (f.kind === 'openLecture') { if (w.mouth || w.read) return '嘴 / 点读在响时放了小课堂'; w.lecture = true; }
       if (f.kind === 'stopLecture' || f.kind === 'staged') w.lecture = false;
       if (f.kind === 'flush') w.mouth = false;
       // 不变式 4:每次按下告诉服务端一次,之后一定跟一个 release 或 hush;release 只跟在 hold 后面
@@ -152,21 +131,19 @@ function run(seed: number, steps: number): string | null {
       if (f.kind === 'duck') w.ducked = true;
       if (f.kind === 'unduck') w.ducked = false;
     }
-    // 不变式 10:推不推 = 一直听、没关麦、小课堂没在放、没在重放;服务端知道的和孩子端推的一样
-    const push = model.open && !model.muted && !w.lecture && !w.replay && !w.read && model.status !== 'holding';
+    // 不变式 10:推不推 = 一直听、没关麦、小课堂没在放;服务端知道的和孩子端推的一样
+    const push = model.open && !model.muted && !w.lecture && !w.read && model.status !== 'holding';
     if (liveGate(model) !== push) return `推不推算错了(${liveGate(model)})`;
     if (liveGate(model) !== w.gate) return '孩子端推不推和告诉服务端的对不上';
     if (w.ducked !== model.ducked) return '压没压低对不上';
     if (ev.type === 'reset') w.serverHold = false; // 关页 = 连接关了
     // 不变式 5:几样声音不同时响;按着时不出声
     if (w.lecture && w.mouth) return '小课堂和嘴同时响';
-    if (w.replay && (w.mouth || w.lecture)) return '重放和嘴 / 小课堂同时响';
-    if (w.read && (w.mouth || w.lecture || w.replay)) return '点读和别的声音同时响';
-    if (model.status === 'holding' && (w.mouth || w.lecture || w.replay || w.read)) return '按着时还在出声';
+    if (w.read && (w.mouth || w.lecture)) return '点读和别的声音同时响';
+    if (model.status === 'holding' && (w.mouth || w.lecture || w.read)) return '按着时还在出声';
     // 不变式 6:状态说的就是在响的
     if ((model.status === 'mouth') !== w.mouth) return `状态 ${model.status} 和嘴在不在响对不上`;
     if ((model.status === 'lecture') !== w.lecture) return `状态 ${model.status} 和小课堂在不在放对不上`;
-    if ((model.status === 'replay') !== w.replay) return `状态 ${model.status} 和重放在不在放对不上`;
     if ((model.status === 'reading') !== w.read) return `状态 ${model.status} 和点读在不在读对不上`;
     // 不变式 12(请他说):轮到他时嘴不在说
     if (model.turn && w.mouth) return '嘴在说时还轮到他';
@@ -189,8 +166,7 @@ function run(seed: number, steps: number): string | null {
     else if (x < 0.95) ev = { type: 'listen', open: r() < 0.7 };
     else if (x < 0.965) ev = { type: r() < 0.5 ? 'mute' : 'unmute' };
     else if (x < 0.975) ev = { type: 'vad', on: r() < 0.5 };
-    else if (x < 0.985) ev = { type: r() < 0.6 ? 'duck' : 'unduck' };
-    else { const p = r(); if (w.replay && p < 0.4) { w.replay = false; ev = { type: 'replayEnded' }; } else ev = p < 0.8 ? { type: 'replay', ...(r() < 0.3 ? { pending: true } : {}) } : { type: 'replayStop' }; }
+    else ev = { type: r() < 0.6 ? 'duck' : 'unduck' };
     const bad = dispatch(ev);
     if (bad) return `种子 ${seed} 第 ${i} 步:${bad}\n  ${w.log.slice(-8).join('\n  ')}`;
   }
@@ -200,15 +176,10 @@ const failures: string[] = [];
 for (let seed = 1; seed <= 3000 && failures.length < 3; seed++) { const f = run(seed, 150); if (f) failures.push(f); }
 check('随机事件序列 3000 条 × 150 步:不变式都成立', failures.length === 0, failures.join('\n'));
 
-// ---- 两份状态机都内联进孩子端页面(libSource):顶层的名字撞了,后一份的函数声明会盖掉前一份(2026-10-20 live-board 的 step 盖了 kid-board 的 step,板书页整个不动)----
+// ---- 内联进孩子端的模块共享顶层作用域 ----
 {
-  // 原来都在 src/lib/,2026-10-29 目录归位以后各在各的模块
   const AT: Record<string, string> = { 'presentation.ts': '../src/board/presentation.ts', 'player.ts': '../src/runtime/delivery/player.ts', 'voice-view.ts': '../src/ui/kid/voice-view.ts', 'photo-edit.ts': '../src/ui/kid/photo-edit.ts', 'reel.ts': '../src/ui/kid/reel.ts' };
   const names = (f: string) => new Set([...readFileSync(new URL(AT[f], import.meta.url), 'utf8').matchAll(/^(?:export )?(?:function|const|let|class) ([A-Za-z_$][\w$]*)/gm)].map((x) => x[1]));
-  const kb = names('presentation.ts');
-  const both = [...names('player.ts')].filter((n) => kb.has(n));
-  check('player.ts 与 presentation.ts 顶层的名字不撞', both.length === 0, both.join());
-  // 孩子端页面内联的几份(kid-page.ts 的 libSource)两两不撞
   const libs = ['presentation.ts', 'player.ts', 'voice-view.ts', 'photo-edit.ts', 'reel.ts'].map((f) => [f, names(f)] as const);
   const clash = libs.flatMap(([a, na], i) => libs.slice(i + 1).flatMap(([b, nb]) => [...na].filter((n) => nb.has(n)).map((n) => `${a}/${b}:${n}`)));
   check('孩子端页面内联的几份纯函数顶层的名字两两不撞', clash.length === 0, clash.join());

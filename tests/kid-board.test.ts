@@ -1,7 +1,4 @@
-/**
- * 板书纯逻辑:条目 → 节、孩子的话、打开页面停在哪、字幕行、输入条、端、拼音调号;点字弹的四线三格的排版。页面内联的就是这份代码。
- * 课里的卡 2026-11-17 删了(标注、排版、提问卡、答案栏那些一起删了):节里只有讲稿与动作。
- */
+/** 孩子端按轮取讲稿与动作、字幕和输入条的纯函数，以及设备分类、拼音调号和点词排版。 */
 import {
   barNext,
   deviceFor,
@@ -9,7 +6,6 @@ import {
   kidSaid,
   lineDurationMs,
   plainLine,
-  playerAtEnd,
   sectionsFromMessages,
   toneMark,
   type BoardLine,
@@ -58,14 +54,6 @@ check('拼音调号:标在 a / e 上,ou 标在 o,否则最后一个元音;5 是�
     { job: 'h', question: '  ', reply: 'x', pending: false },
   ]);
   check('kidSaid:首页按钮、给老师看、空的、只发照片时补的那句不记;刚发出去的也有;配了话的照片记那句话', [...says.keys()].join() === 'b,d,g' && says.get('b')?.text === '嗯……每个人两个吧' && says.get('g')?.full === '这是第三幅', JSON.stringify([...says]));
-}
-
-// ---- 打开页面停在哪 ----
-{
-  const s1: BoardSection = { lines: [L('拿走 8 根。'), L('还剩几根?')] };
-  const s2: BoardSection = { lines: [L('对,还剩 5 根。')] };
-  check('空板书:idle', playerAtEnd([]).status === 'idle');
-  check('打开页面停在末尾;末句问句 → 等着', JSON.stringify(playerAtEnd([s1])) === '{"section":0,"line":1,"status":"waiting"}' && playerAtEnd([s1, s2]).status === 'done');
 }
 
 check('输入条:点 → 打字;按住 → 说话;松手 / 取消 / 发出 / 失焦 → 闲置', barNext('idle', 'tap') === 'typing' && barNext('idle', 'holdStart') === 'holding' && barNext('holding', 'holdEnd') === 'idle' && barNext('holding', 'holdCancel') === 'idle' && barNext('typing', 'sent') === 'idle' && barNext('typing', 'blur') === 'idle' && barNext('typing', 'tap') === 'typing');

@@ -99,7 +99,7 @@ try {
   ok('诊断:这一次按住记一行(麦克风怎么开的、能推声音、音量峰值、松手发了)', Boolean(dl) && dl.tutor === 'chinese-tutor' && dl.ev.some((e) => e[0] === 'mic') && dl.ev.some((e) => e[0] === 'audio') && dl.ev.some((e) => e[0] === 'up' && e[2] === 'sent') && dl.peak > 0, JSON.stringify(dl));
   const firstLine = await page.waitForFunction(() => document.querySelector('#lv-cap .lv-cur').textContent === '先看三角形。', null, { timeout: 15000 }).then(() => true, () => false);
   const played = await page.waitForFunction(() => window.__played >= 2, null, { timeout: 15000 }).then(() => true, () => false);
-  const st = await page.evaluate(() => ({ played: window.__played, cap: document.querySelector('#lv-cap .lv-cur').textContent, err: window.__err, cards: document.querySelectorAll('#board .sec .c').length }));
+  const st = await page.evaluate(() => ({ played: window.__played, cap: document.querySelector('#lv-cap .lv-cur').textContent, err: window.__err }));
   ok('松手:嘴不先说,讲稿第一句上字幕;嘴的声音排进 AudioContext 放(照念)', firstLine && played && st.played >= 2, JSON.stringify(st));
   const sp = await page.evaluate(() => ({ voice: document.querySelector('#lv-hold').dataset.voice, ring: getComputedStyle(document.querySelector('#lv-hold .ring')).animationName }));
   ok('讲解时 C 环静止', sp.voice === 'tutor' && sp.ring === 'none', JSON.stringify(sp));

@@ -28,7 +28,6 @@ export const VOICE_SCENES: VoiceScene[] = [
   { group: '孩子这边', name: '太短 / 没听清', note: '按不到 0.4 秒、麦克风没开上:晃一下,字留 2 秒', input: { hint: 'unclear' }, tutor: 'chinese', expect: 'unclear' },
   { group: '孩子这边', name: '点一下没按住', note: '不到 150 毫秒就松手', input: { hint: 'tap' }, tutor: 'chinese', expect: 'tap' },
   { group: '孩子这边', name: '老师在想时按了', note: '不接,晃一下', input: { pending: true, hint: 'busy' }, tutor: 'chinese', expect: 'busy' },
-  { group: '别的声音', name: '再听一遍', note: '放的是刚才录下的老师,不是老师在说', input: { status: 'replay' }, tutor: 'chinese', expect: 'replay' },
   { group: '别的声音', name: '小课堂在放', note: '课里原来的声音在舞台上放', input: { status: 'lecture' }, tutor: 'chinese', expect: 'lecture' },
   { group: '别的声音', name: '轮到你说(按住说)', note: '老师请他说的那句([[请 说 …]])念完:C 环轻轻亮两次', input: { turn: true }, tutor: 'english', expect: 'turn-hold' },
   { group: '一直听', name: '在听', note: '不用按,这颗是麦克风开关', input: { open: true }, tutor: 'english', expect: 'open' },

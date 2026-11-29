@@ -26,7 +26,7 @@ const TAP = `(() => {
 })();`;
 
 const tmp = probeDir('cotutor-probe-play-');
-const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true });
+const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, audioMs: 600 });
 const { base } = service;
 
 let browser = null;
@@ -46,6 +46,7 @@ try {
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP });
 
+  const key = async (name) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name }); };
   const resize = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await resize(1180, 820);
   // ---- 孩子端 ----
@@ -64,8 +65,17 @@ try {
   await until(`document.activeElement?.id === 'typed'`);
   await send('Input.insertText', { text: '画蛇' });
   await sleep(500);
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+  const inputFrame = (doc) => `(() => { const d = ${doc}, el = d.querySelector('#typed'), r = el.getBoundingClientRect();
+    return { text: el.value, x: r.x, y: r.y, w: r.width, h: r.height }; })()`;
+  const input = await evaluate(inputFrame('document'));
+  ok('孩子在横屏课页上看见打的字', input.text === '画蛇' && input.w > 0 && input.h > 0);
+  await tap('#go');
+  const cap = "document.querySelector('#cv-cap')";
+  ok('孩子课页显示老师正在说的字幕', await until(`${cap}.classList.contains('on') && ${cap}.textContent.length > 0`));
+  const caption = await evaluate(`({ text: ${cap}.textContent, at: Date.now() })`);
+  ok('说完后孩子课页的字幕收起', await until(`!${cap}.classList.contains('on')`, 80));
+  await sleep(150);
+  const afterCaption = await evaluate('Date.now()');
   const normal = await evaluate(childCamera);
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
   const point = await evaluate(`(() => { const r = document.querySelector('#st-frame').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -76,6 +86,13 @@ try {
   ok('孩子双击课页放到两倍', await until(`Math.abs(${childCamera}?.[0] - ${normal?.[0] * 2}) < .002`));
   await resize(820, 1180);
   await sleep(2200);
+  await tap('#cv-type');
+  await until("document.activeElement?.id === 'typed'");
+  await send('Input.insertText', { text: '转屏' });
+  await sleep(550);
+  const portraitInput = await evaluate(inputFrame('document'));
+  ok('孩子转成竖屏后也能看见打的字', portraitInput.text === '转屏' && portraitInput.w > 0 && portraitInput.h > 0);
+  await key('Escape');
   const recordedCamera = await evaluate(childCamera);
   await evaluate(`window.dispatchEvent(new Event('pagehide'))`);
   await sleep(500);
@@ -100,7 +117,21 @@ try {
   const screen = frame + '.contentWindow';
   const sizeIs = (w, h) => `${screen}.cotutorReel && ${screen}.innerWidth === ${w} && ${screen}.innerHeight === ${h}`;
   ok('录像最后一帧还原孩子的竖屏', await until(sizeIs(820, 1180)));
-  const key = async (name) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name }); };
+  const seek = (wall) => evaluate(`${screen}.cotutorReel.seekWall(${wall})`);
+  for (const [orientation, expected] of [['横屏', input], ['竖屏', portraitInput]]) {
+    const entered = types.find((r) => r.e === 'v' && r.v === expected.text);
+    if (entered) await seek(entered.at + 100);
+    ok(`倒回${orientation}打字时刻，输入框的文字、位置和尺寸都与孩子端相同`, Boolean(entered) &&
+      await until(`JSON.stringify(${inputFrame(screen + '.document')}) === ${JSON.stringify(JSON.stringify(expected))}`));
+  }
+  await seek(afterCaption);
+  const replayCap = screen + '.' + cap;
+  ok('跳到字幕淡出后，课页字幕已收起', await until(`!${replayCap}.classList.contains('on')`));
+  await seek(caption.at);
+  const visibleCap = `${replayCap}.classList.contains('on') && ${replayCap}.textContent === ${JSON.stringify(caption.text)} && Number(${screen}.getComputedStyle(${replayCap}).opacity) > 0`;
+  ok('往回拖，字幕出现在孩子看到的课页上', await until(visibleCap));
+  await sleep(4200);
+  ok('暂停在说话的一帧，字幕仍显示原句', await evaluate(visibleCap));
   await key('Home');
   ok('录像栏回开头还原横屏', await until(sizeIs(1180, 820)));
   await key('End');

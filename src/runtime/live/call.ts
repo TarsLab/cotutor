@@ -4,7 +4,7 @@
  * 嘴一空就把排着的几句一起交给它照念(src/runtime/delivery/queue.ts,流水线:嘴出完上一段就交下一段,声音在孩子端接着排)→ 讲完就停。
  * 转写是空的(按了没说清):嘴在说就掐掉,改说「没听清」,不交给脑;按着时声音不到 100 毫秒(不 commit)、commit 没收下也一样。孩子在嘴的声音还在放时按下 = 打断:掐掉、孩子端清播放队列,
  * 没念的拍丢掉,孩子听到第几句(src/runtime/delivery/playback.ts 按声音排到哪算)进下一轮的上下文包 live:。嘴只接住、只照念,不讲新内容;嘴先答的 activity 例外(reply: mouth)。
- * 断线重连、换连接、一直听、请孩子说、嘴先答、录像按段、字幕重放、事件这些规矩写在 docs/dev/实时通话.md 的「一次通话里的规矩」。
+ * 断线重连、换连接、一直听、请孩子说、嘴先答、录像按段、事件这些规矩写在 docs/dev/实时通话.md 的「一次通话里的规矩」。
  *
  * 孩子端 → 这里:二进制帧 = PCM16 16k 单声道一块(按着时才推);文本帧 = JSON
  *   {t:'hold'} 按下 · {t:'release', body} 松手(body 同 send 的那条少 text:thread / via / device…,runner.accept 验)
@@ -42,7 +42,7 @@ import { mouthInstructions } from '../../realtime/prompt.ts';
 import { mouthVoice, type ContextPack } from '../../schema/index.ts';
 import { INPUT_RATE, MAX_IMAGE_B64, OUTPUT_RATE, RealtimeSession } from '../../realtime/bailian.ts';
 import { CallRecorder, renderTake, type RawTake } from '../journal/recorder.ts';
-import { MouthEvents, MouthTakes, type MouthEvent } from '../journal/mouth.ts';
+import { MouthEvents, type MouthEvent } from '../journal/mouth.ts';
 import { lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../journal/lesson-store.ts';
 import { Turns } from './turns.ts';
@@ -137,12 +137,6 @@ const STILL_MS = 12_000;
  */
 const STALL_MS = 10_000;
 
-/** 字幕重放的声音最多留几轮在内存里(一轮约 1–2 MB;落了盘就只为接着往后接) */
-const MOUTH_KEEP = 3;
-
-
-
-
 export class LiveCall {
   private session: RealtimeSession | null = null;
   private readonly rec: CallRecorder;
@@ -160,9 +154,8 @@ export class LiveCall {
   /** 这一轮:嘴接住时说的、接住出完没有 */
   private caught = '';
   private caughtDone = false;
-  /** 嘴这一道的事件(补进那一轮的 events.jsonl)与字幕重放的声音(./journal.ts) */
+  /** 嘴这一道的事件(补进那一轮的 events.jsonl) */
   private readonly events: MouthEvents;
-  private readonly takes: MouthTakes;
   /** 交给脑:验与拼、runner.send、脑忙时排着(./turns.ts) */
   private readonly turns: Turns;
   private turnSeq = 0;
@@ -256,8 +249,6 @@ export class LiveCall {
         this.d.begin(st.job);
         this.reply = st.reply === 'mouth';
         this.replyMiss = 0;
-        // 字幕重放:这一轮的声音从这里接
-        this.takes.open(st.job, st.date);
         this.send({ t: 'turn', job: st.job, thread: st.thread, ...(st.rings ? { rings: st.rings } : {}) });
       },
       lines: (job, lines) => { if (this.d.job === job) this.d.lines(lines); },
@@ -266,7 +257,6 @@ export class LiveCall {
       timer: (t) => this.timers.push(t),
       ended: () => this.ended,
     });
-    this.takes = new MouthTakes({ conversations: () => deps.ctx.runner.ws.dirs.conversations, tutor: deps.tutor, keep: MOUTH_KEEP, bytesPerMs: BYTES_PER_MS, rate: OUTPUT_RATE });
     this.open = deps.listen === 'open';
   }
 
@@ -348,9 +338,6 @@ export class LiveCall {
         if (firstOfAnswer && said.kind === 'read') this.d.readAt(said.beat, 0, start);
         if (firstOfAnswer && said.kind === 'catch' && this.holding === false) this.mouth(null, this.wall(start), { lane: 'mouth', kind: 'catch', text: '' });
         firstOfAnswer = false;
-        // 字幕重放:照念的声音另留一份(孩子端放没放都留)
-        const seg = this.mouthSeg(said);
-        if (seg) { seg.pcm.push(pcm); seg.bytes += pcm.length; }
         this.rec.tutor(pcm);
         this.sock.sendBinary(pcm);
       },
@@ -367,12 +354,7 @@ export class LiveCall {
           this.send({ t: 'tutor', of, done: done.trim() });
           return;
         }
-        if (delta) {
-          // 字幕重放:这段没出齐就停了的话,按出了几个字摊每句的起点
-          const seg = this.said ? this.mouthSeg(this.said, false) : null;
-          if (seg) seg.heard += delta.length;
-          this.send({ t: 'tutor', of, delta });
-        }
+        if (delta) this.send({ t: 'tutor', of, delta });
       },
       onKidText: (text) => { if (this.session !== s) return; if (this.mouthOpen) this.verdict(text); else this.heard(text); },
       onSpeech: (st) => { if (this.session === s && this.mouthOpen) this.speech(st); },
@@ -387,7 +369,6 @@ export class LiveCall {
           this.state();
           return;
         }
-        if (this.said?.kind === 'read') this.mouthEnd(this.said, status !== 'cancelled');
         if (status === 'cancelled') this.d.flush();
         else if (this.said?.kind === 'read') {
           this.d.readRest(this.said);
@@ -484,8 +465,6 @@ export class LiveCall {
     this.session = null;
     // 只记进录像,孩子端不知道
     this.rec.out({ t: 'lost', why });
-    // 照念到一半断了:出了的那截留着
-    if (this.said?.kind === 'read') this.mouthEnd(this.said, false);
     if (this.said?.kind === 'catch') this.caughtDone = true;
     // 嘴先答提示到一半断了:接着等他说那一句
     if (this.said?.kind === 'reply') this.rearmReply(this.ms());
@@ -529,16 +508,6 @@ export class LiveCall {
     // 一直听、声音一直在推:本来就有输入,不用跳
     if (this.mouthOpen && Date.now() - this.lastAudioAt < 5000) return;
     s.heartbeat();
-  }
-
-  /** 字幕重放:这次照念在它那一轮里的那一段(第一块声音到时开;make = false 只找不开);接住、那一轮不在内存里的不留 */
-  private mouthSeg(said: Said, make = true): ReturnType<MouthTakes['seg']> {
-    return said.kind === 'read' ? this.takes.seg(said, said.beat, make) : null;
-  }
-
-  /** 字幕重放:一段出完了(done)/ 被掐了、断了:这一轮整份重落一次 */
-  private mouthEnd(said: Said, done: boolean): void {
-    if (said.kind === 'read') this.takes.end(said, said.beat, done);
   }
 
   /** 孩子按下(或不是说的那一轮开始):嘴在出就掐、还在放就清孩子端;排着的丢掉;记下孩子听到第几句 */
@@ -1161,9 +1130,6 @@ export class LiveCall {
     this.session = null;
     s?.close('end');
     this.send({ t: 'end', why });
-    // 字幕重放:挂的时候嘴还在出的那段,出了的那截也落;等这几轮都落完
-    if (this.said?.kind === 'read') this.mouthEnd(this.said, false);
-    await this.takes.flush();
     this.saveTake(this.rec.finish());
     await this.saving;
     this.sock.close(1000, why);

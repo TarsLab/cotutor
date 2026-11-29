@@ -91,7 +91,6 @@ import { addTutorHome } from '../cli/tutors.ts';
 import { activityRunFor } from '../../runtime/activities.ts';
 import { shippedAgents } from '../cli/skeleton.ts';
 import { workspaceGradePack } from '../cli/grades.ts';
-import type { MouthIndex } from '../../runtime/journal/mouth-index.ts';
 
 export interface RouteResult {
   status: number;
@@ -538,8 +537,6 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
 
 /** 实时老师一次通话的声音(两边混好的,src/runtime/live/call.ts):<日期>.live/<时分秒>.wav;录像里实时的轮从这里放 */
 const LIVE_CALL_RE = /^\d{4}-\d{2}-\d{2}\.live\/\d{6}\.wav$/;
-/** 实时那一轮嘴照念的声音(字幕重放,src/runtime/live/call.ts 落的):<日期>.<job>.mouth.wav */
-const MOUTH_FILE_RE = /^\d{4}-\d{2}-\d{2}\.\d{4}-\d+\.mouth\.wav$/;
 /** 图片文件的扩展名(头像、照片、课本页) */
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i;
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
@@ -809,22 +806,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       // 孩子端发一条只走实时那条连接(/api/live/<老师>/ws,src/runtime/live/turns.ts);没有 HTTP 的发
       return { status: 405, json: { error: 'method_not_allowed' } };
     }
-    // 字幕重放:实时那一轮嘴照念的声音在哪、多长、讲稿每句从哪开始(毫秒);只给实时的轮,没落过声音 404
-    const mouth = /^\/api\/kid\/conversations\/([a-z0-9][a-z0-9-]*)\/mouth\/(\d{4}-\d{2}-\d{2})\/(\d{4}-\d+)$/.exec(p);
-    if (mouth) {
-      const [, tutor, d, job] = mouth;
-      const t = ws.config.tutors[tutor];
-      if (!t || !t.enabled || t.hidden) return { status: 404, json: { error: 'no_such_tutor' } };
-      if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
-      const m = (await readIndex(ws, tutor, d)).messages.find((x) => x.job === job);
-      if (m?.live !== true) return { status: 404, json: { error: 'not_found' } };
-      const raw = await readFile(conversationFiles(ws.dirs.conversations, tutor, d).mouth(job, 'json'), 'utf8').catch(() => null);
-      // 正在重落的那一下可能读到半截:当没有
-      let idx: MouthIndex | null = null;
-      try { idx = raw === null ? null : (JSON.parse(raw) as MouthIndex); } catch { idx = null; }
-      if (!idx?.lines?.length) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, json: { audio: `/api/audio/${tutor}/${d}.${job}.mouth.wav`, ms: idx.ms, lines: idx.lines } };
-    }
     // 老师头像(R5b):cotutor.json 里 avatar 是图片相对路径时(figshot 写的 avatars/<老师>.png)从这里取;
     // 没写(或还是旧的出厂 emoji)的三门主科给包里的出厂头像(avatars.ts);
     // emoji 头像、越界、不是图、不存在都 404(孩子端退回显示 emoji / 首字)。no-cache:figshot 换了脸孩子端要马上见到
@@ -1041,12 +1022,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     const audio = /^\/api\/audio\/([a-z0-9][a-z0-9-]*)\/(.+)$/.exec(p);
     if (audio && method === 'GET') {
       const [, tutor, name] = audio;
-      const call = LIVE_CALL_RE.test(name) || MOUTH_FILE_RE.test(name);
-      if (!ws.config.tutors[tutor] || !call) return { status: 404, json: { error: 'not_found' } };
+      if (!ws.config.tutors[tutor] || !LIVE_CALL_RE.test(name)) return { status: 404, json: { error: 'not_found' } };
       const file = join(ws.dirs.conversations, tutor, name);
       if (!(await stat(file).catch(() => null))?.isFile()) return { status: 404, json: { error: 'not_found' } };
-      // 嘴照念的那份一段一段重落(这一轮还在念时就取得到),别让孩子端拿到缓存里的半截
-      return { status: 200, file, contentType: 'audio/wav', ...(MOUTH_FILE_RE.test(name) ? { cacheControl: 'no-cache' } : {}) };
+      return { status: 200, file, contentType: 'audio/wav' };
     }
 
     // 看原文:一轮拆成六站,一个接口给全;/fixture 是原文原样一份
@@ -1251,7 +1230,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)
     if (p === '/parent/qr') return ctx.listen ? { status: 200, html: qrPage(ws.config.title, ctx.listen(), url.searchParams.get('via') === 'ip' ? 'ip' : 'name', url.searchParams.get('to') === 'parent' ? 'parent' : 'kid') } : { status: 404, json: { error: 'not_listening' } };
     // 录像里孩子的屏幕:家长端录像时开在 iframe 里;直接打开也能看(调试),?tutor=&date=&thread=[&at=时:分:秒]
-    if (p === '/reel') return { status: 200, html: kidPage(esc(ws.config.title), { reel: true }, await stageVersion()) };
+    if (p === '/reel') return { status: 200, html: kidPage(esc(ws.config.title), { reel: true, trial: Boolean(ws.sandbox) }, await stageVersion()) };
     if (p === '/preview') return { status: 200, html: kidPage(esc(ws.config.title), { preview: true }, await stageVersion()) };
     if (p === '/parent/manifest.webmanifest') return { status: 200, json: webManifest(`${ws.config.title} · 家长`, { startUrl: '/parent', scope: '/parent' }), contentType: 'application/manifest+json; charset=utf-8' };
     return { status: 404, json: { error: 'not_found', path: p } };

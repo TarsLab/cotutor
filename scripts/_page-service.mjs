@@ -38,10 +38,12 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, tutor, dictation = false, sandbox = false }) {
+async function serve(home, { homePage = false, tutor, dictation = false, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
+  if (transcript) mouth.kidText = transcript;
+  if (audioMs) mouth.audioMs = audioMs;
   const tts = await startFakeTts({ tone: true });
   process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
   process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;

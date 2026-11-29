@@ -11,8 +11,6 @@ export interface ConversationFiles {
   events: (job: string) => string;
   /** 录像的实录 <date>.<job>.play.jsonl:孩子端报上来的记在话题当时的末条 job 上;删话题一起删 */
   play: (job: string) => string;
-  /** 实时那一轮嘴照念的声音 <date>.<job>.mouth.wav 与每句的起点 .mouth.json(字幕重放,src/runtime/journal/mouth-index.ts;删话题时按 <date>.<job>.* 一起删) */
-  mouth: (job: string, ext: 'wav' | 'json') => string;
   /** API 运行时这个话题的模型历史 <date>.<话题>.brain.jsonl(src/brain/api.ts;话题 id 就是第一轮的 job,删话题按 <date>.<job>.* 一起删) */
   brain: (thread: string) => string;
   /** 一节课里板的日志 <date>.<话题>.board.jsonl(src/runtime/journal/board-log.ts):孩子在板上做的事一件一行,应用记的(交给老师到哪了)也在;删话题按 <date>.<job>.* 一起删 */
@@ -37,7 +35,6 @@ export function conversationFiles(conversationsDir: string, tutor: string, date:
     run: (job) => `${base}.${job}.run.json`,
     events: (job) => `${base}.${job}.events.jsonl`,
     play: (job) => `${base}.${job}.play.jsonl`,
-    mouth: (job, ext) => `${base}.${job}.mouth.${ext}`,
     brain: (thread) => `${base}.${thread}.brain.jsonl`,
     board: (thread) => `${base}.${thread}.board.jsonl`,
     shot: (id) => `${base}.${id}.shot.jpg`,

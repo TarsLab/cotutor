@@ -14,7 +14,7 @@ import { lessonPage } from '../../board/lesson.ts';
 import { BOOK_TOC, bookPageAt, bookSheets } from '../../chalk/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { threads } from '../../schema/index.ts';
-import { activityName, findActivityFile, lectureActivity, listActivities } from '../activities.ts';
+import { activityFile, lectureActivity, listActivities } from '../activities.ts';
 import { lintActivity, parseActivity, resolveParams } from '../activity.ts';
 import { activityLook, arrangeHome, buttonWorkbook, dropFixes, homeActivities, homeOwners, faceTutor, homeId, homeIssues, homeLectures, homeTutors, kidButtons, kidTiles, parseHome, type ActivityLook, type KidCover, type HomeCheckContext, type HomeDoc, type HomeIssue, type HomeTutorInfo, type KidHomeButton, type KidHomeTile, type KidHomeLive } from './home.ts';
 import type { BoardCard } from '../../board/presentation.ts';
@@ -82,9 +82,9 @@ async function checkContext(ws: Workspace, doc: Pick<HomeDoc, 'cards'>, now: Dat
   const lectureActivities = await lectureActivitiesOf(ws);
   const activities = new Map<string, { activity: Activity; fixes: number }>();
   for (const r of homeActivities(doc, (t) => lectureActivities.get(t))) {
-    const text = await readFile(findActivityFile(ws.root, r.tutor, r.name), 'utf8').catch(() => null);
+    const text = await readFile(activityFile(ws.root, r.tutor, r.name), 'utf8').catch(() => null);
     if (text === null) continue;
-    const { activity, issues } = lintActivity(text, { fileName: activityName(ws.root, r.tutor, r.name) });
+    const { activity, issues } = lintActivity(text, { fileName: r.name });
     activities.set(`${r.tutor}/${r.name}`, { activity, fixes: issues.filter((i) => i.level === 'fix').length });
   }
   const workbooks = await buttonWorkbooks(ws, doc.cards, (t, n) => activities.get(`${t}/${n}`)?.activity);
@@ -115,9 +115,9 @@ export async function checkHome(ws: Workspace, md: string, now: Date): Promise<H
 
 /** 孩子端能不能用这个 activity:文件在、检查没有「要改」(提醒不算);用不了 → null */
 export async function usableActivity(ws: Workspace, tutor: string, name: string): Promise<Activity | null> {
-  const text = await readFile(findActivityFile(ws.root, tutor, name), 'utf8').catch(() => null);
+  const text = await readFile(activityFile(ws.root, tutor, name), 'utf8').catch(() => null);
   if (text === null) return null;
-  const { activity, issues } = lintActivity(text, { fileName: activityName(ws.root, tutor, name) });
+  const { activity, issues } = lintActivity(text, { fileName: name });
   return issues.some((i) => i.level === 'fix') ? null : activity;
 }
 
@@ -425,7 +425,7 @@ export async function resolveVia(ws: Workspace, tutor: string, via: HomeVia, now
   if (!faceTutor(tutorInfos(ws)[tutor])) return null;
   // activity 的参数在点的那一刻按 activity 文件解析、补缺省,跟着话题走(家长后来改了只管以后的话题);文件不在、参数不对 → null
   const runOf = async (name: string, params: Record<string, string>): Promise<ActivityRun | null> => {
-    const text = await readFile(findActivityFile(ws.root, tutor, name), 'utf8').catch(() => null);
+    const text = await readFile(activityFile(ws.root, tutor, name), 'utf8').catch(() => null);
     if (text === null) return null;
     const r = resolveParams(parseActivity(text).activity, params);
     return r.issues.length ? null : { name, params: r.values };

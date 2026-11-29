@@ -1,12 +1,11 @@
 /**
  * 包根 skills/ 的两条纪律(2026-09-15,照 hyperframes 的 lint-skills):
- * 1. 生成的技能入库后要和生成器一致(cotutor-board 整个 ← cards/<kind>/card.md;其余几个只有 references/ 下列出的文件;UPDATE_SNAPSHOTS=1 或 pnpm run gen:skills 重写)
+ * 1. 入库的技能参考文件和生成器逐份一致，pnpm run gen:skills 重写。
  * 2. 每个出厂 SKILL.md 的 frontmatter:能解析、只有 name / description(两 CLI 的公共子集)、name 等于目录名、description ≤ 1536 字;
  *    正文围栏外的行内反引号里不出现 `!` 与 `>字`(Claude Code 的 bash 权限检查会把它们当 history 展开 / 重定向,技能装不上——hyperframes 踩过)
- *    drawtell 的四个也一起查(拷进 workspace 的是它们),没装就跳过;它们的闸门在 drawtell 仓自己的 tests/skills.test.ts,这里只提醒
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { SHIPPED_SKILLS, skillSourceDir } from '../src/app/cli/skills.ts';
 import { GENERATED, writeGeneratedSkills } from '../scripts/gen-skills.ts';
 import { check, done } from './_check.ts';
@@ -14,27 +13,15 @@ import { ContextPackSchema } from '../src/schema/context-pack.ts';
 
 if (process.env.UPDATE_SNAPSHOTS === '1') writeGeneratedSkills();
 
-function walk(dir: string, base = dir): string[] {
-  const out: string[] = [];
-  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) out.push(...walk(p, base));
-    else out.push(relative(base, p));
-  }
-  return out;
-}
-
-// ---- 1. 入库的 == 生成的
-for (const [name, g] of Object.entries(GENERATED)) {
+// 入库的每份参考文件都要和生成器一致。
+for (const [name, files] of Object.entries(GENERATED)) {
   const skill = SHIPPED_SKILLS.find((s) => s.name === name);
-  const dir = skill ? skillSourceDir(skill) : null;
-  const want = g.files();
-  const have = dir && statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? walk(dir) : [];
-  const listed = g.whole ? have : have.filter((f) => f in want);
-  const sameSet = listed.length === Object.keys(want).length && listed.every((f) => f in want);
-  const sameContent = sameSet && listed.every((f) => readFileSync(join(dir as string, f), 'utf8') === want[f]);
-  check(`skills/${name}/ 入库的和生成的一致${g.whole ? '(整个目录)' : '(生成的那几个文件)'}——改了源就 pnpm run gen:skills`, sameSet && sameContent, `入库 ${have.join(',')} vs 生成 ${Object.keys(want).join(',')}`);
-  if (!g.whole) check(`skills/${name}/SKILL.md 是手写的,在`, have.includes('SKILL.md'));
+  check(`skills/${name} 是出厂技能`, Boolean(skill));
+  if (!skill) continue;
+  for (const [rel, expected] of Object.entries(files())) {
+    const file = join(skillSourceDir(skill), rel);
+    check(`skills/${name}/${rel} 和生成器一致`, statSync(file, { throwIfNoEntry: false })?.isFile() && readFileSync(file, 'utf8') === expected);
+  }
 }
 
 // ---- 2. lint
@@ -109,7 +96,7 @@ for (const skill of SHIPPED_SKILLS) {
   const doc = readFileSync(join(skillSourceDir(SHIPPED_SKILLS.find((s) => s.name === 'cotutor-tutor')!), 'references', '上下文包.md'), 'utf8');
   const keys = Object.keys(ContextPackSchema.shape).filter((k) => k !== 'notes');
   const missing = keys.filter((k) => !doc.includes(`| \`${k}\` |`));
-  const extra = [...doc.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]).filter((k) => !keys.includes(k) && !['rules', 'boardGuide', 'profile', 'entry', 'memory'].includes(k));
+  const extra = [...doc.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]).filter((k) => !keys.includes(k) && !['rules', 'profile', 'entry', 'memory'].includes(k));
   check('cotutor-tutor/references/上下文包.md:schema 的每个字段(notes 除外)一行,没有 schema 里不存在的行', missing.length === 0 && extra.length === 0, JSON.stringify({ missing, extra }));
 }
 done();

@@ -22,7 +22,7 @@ export interface ActivityRef {
 
 /**
  * 听写:小测验,不经老师,不是 activity。
- * 老师的家里一份 `听写.md`,应用只读它的「认字收到什么」(拍照认词;头上 `lang: en` 是英文单词听写)。以前在 activities/ 下,refresh 挪过来
+ * 老师的家里一份 `听写.md`,应用只读它的「认字收到什么」(拍照认词;头上 `lang: en` 是英文单词听写)
  */
 export const DICTATION_NAME = '听写';
 export const dictationFile = (root: string, tutor: string): string => join(root, 'agents', tutor, `${DICTATION_NAME}.md`);
@@ -60,38 +60,13 @@ export async function lectureActivity(root: string, tutor: string): Promise<stri
   return null;
 }
 
-/** workspace 里那份的位置(就是这个名字,不认改过的名;装、升级、写都用它) */
+/** workspace 中按老师和 activity 文件名定位，读取和安装共用 */
 export function activityFile(root: string, tutor: string, name: string): string {
   return join(root, 'agents', tutor, ACTIVITIES_DIR, `${name}.md`);
 }
 
-/**
- * 改过名的出厂 activity:旧名 → 新名。2026-11-03 批改 → 检查作业(孩子端方砖上的字)。
- * refresh 把 workspace 里的旧文件挪成新名(src/app/cli/activities.ts);旧草稿里的 `activity 批改`、旧话题记的名字照样认(activityName)
- */
-export const ACTIVITY_RENAMES: Readonly<Record<string, string>> = { 批改: '检查作业' };
-
-/**
- * 这个名字在这位老师家里实际是哪个文件:有同名的就是它;旧名的文件挪走了认新名;新名的还没有(没 refresh 过)认旧名。都没有 → 原样
- * (读的时候用:跑话题、首页检查、方砖;lint 的 fileName 也要用这个,不然 name 对不上)
- */
-export function activityName(root: string, tutor: string, name: string): string {
-  const has = (n: string): boolean => existsSync(activityFile(root, tutor, n));
-  if (has(name)) return name;
-  const to = ACTIVITY_RENAMES[name];
-  if (to && has(to)) return to;
-  const from = Object.keys(ACTIVITY_RENAMES).find((k) => ACTIVITY_RENAMES[k] === name);
-  if (from && has(from)) return from;
-  return name;
-}
-
-/** 读的时候找的那份:认改过的名(activityName) */
-export function findActivityFile(root: string, tutor: string, name: string): string {
-  return activityFile(root, tutor, activityName(root, tutor, name));
-}
-
 export async function activityRunFor(root: string, tutor: string, name: string, raw = ''): Promise<ActivityRun> {
-  const file = findActivityFile(root, tutor, name);
+  const file = activityFile(root, tutor, name);
   const text = await readFile(file, 'utf8').catch(() => null);
   if (text === null) throw new UsageError(`${file} 不在;cotutor activity check ${tutor} 看这位老师有哪些`);
   const params: Record<string, string> = {};

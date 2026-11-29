@@ -18,7 +18,6 @@ const { parseExamples } = await import('../src/app/activity-eval-rules.ts');
 const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { packDryRun } = await import('../src/runtime/runner.ts');
-const { findActivityFile } = await import('../src/runtime/activities.ts');
 
 async function rejects(label: string, fn: () => Promise<unknown>, pattern: RegExp): Promise<void> {
   try { await fn(); check(label, false, '没有拒绝'); }
@@ -84,62 +83,6 @@ try {
   const ws = loadWorkspace(root);
   const dry = await packDryRun(ws, 'math-tutor', { from: 'kid', at: new Date('2026-10-27T00:00:00Z'), text: '帮我检查', activity: { name: '检查作业', params: { 范围: '23 + 18 = 31' } } });
   check('pack 里活动参数与孩子学期都在,不会伪改孩子年级', dry.prompt.includes('23 + 18 = 31') && dry.prompt.includes('三年级上') && dry.pack.activity?.name === '检查作业');
-
-  // 2026-11-03「批改」改名「检查作业」:老 workspace 里旧名的文件 upgrade 时挪成新名;没改过的照旧换新,改过的只改头上的名字
-  {
-    const old = join(testHome, 'renamed');
-    await initWorkspace({ slug: 'kid', dir: old, grade: 2 });
-    const dir = (t: string): string => join(old, 'agents', t, 'activities');
-    const om = await readManifest(old);
-    const toOld = (t: string, extra: string): void => {
-      // 旧版的样子:头上叫批改,正文那句也是「带孩子批改」(新版改了这一句,没改过的升级后要换成新版)
-      const shipped = readFileSync(join(dir(t), '检查作业.md'), 'utf8').replace(/^name: 检查作业$/m, 'name: 批改').replace('带孩子检查作业', '带孩子批改');
-      writeFileSync(join(dir(t), '批改.md'), shipped + extra);
-      rmSync(join(dir(t), '检查作业.md'));
-      const ex = readFileSync(join(dir(t), '检查作业.例子.md'), 'utf8').replace(/^activity: 检查作业$/m, 'activity: 批改');
-      writeFileSync(join(dir(t), '批改.例子.md'), ex);
-      rmSync(join(dir(t), '检查作业.例子.md'));
-      delete om.activities![`${t}/检查作业`];
-      delete om.activities![`${t}/检查作业.例子`];
-      om.activities![`${t}/批改`] = { hash: sha256(shipped), version: '0.1.0' };
-      om.activities![`${t}/批改.例子`] = { hash: sha256(ex), version: '0.1.0' };
-    };
-    toOld('math-tutor', '');
-    toOld('chinese-tutor', '\n家长的话:只看第一题。\n');
-    await writeManifest(old, om);
-    check('没 upgrade 的老 workspace:方砖要的「检查作业」读旧名的文件,旧名照样认', findActivityFile(old, 'math-tutor', '检查作业').endsWith('批改.md') && findActivityFile(old, 'math-tutor', '批改').endsWith('批改.md'));
-    const steps = await upgradeActivities(old);
-    const shippedText = readFileSync((await shippedActivities(old)).find((r) => r.tutor === 'math-tutor' && r.name === '检查作业')!.file, 'utf8');
-    const mineNow = readFileSync(join(dir('chinese-tutor'), '检查作业.md'), 'utf8');
-    check('upgrade 把旧名挪成新名(文件与例子),没有旧名留下', steps.filter((s) => s.action === 'renamed').map((s) => `${s.key}<${s.from}`).sort().join() === ['chinese-tutor/检查作业.例子<批改.例子', 'chinese-tutor/检查作业<批改', 'math-tutor/检查作业.例子<批改.例子', 'math-tutor/检查作业<批改'].sort().join() && !existsSync(join(dir('math-tutor'), '批改.md')) && !existsSync(join(dir('chinese-tutor'), '批改.例子.md')), JSON.stringify(steps.filter((s) => s.action === 'renamed')));
-    const after = (key: string): string | undefined => steps.find((s) => s.key === key && s.action !== 'renamed')?.action;
-    check('没改过的换成新版;改过的留着家长的话、头上改了名、算自定义', readFileSync(join(dir('math-tutor'), '检查作业.md'), 'utf8') === shippedText && mineNow.includes('家长的话:只看第一题') && /^name: 检查作业$/m.test(mineNow) && after('chinese-tutor/检查作业') === 'kept-custom' && after('math-tutor/检查作业') === 'upgraded');
-    check('挪完以后旧草稿里的「批改」认到新文件', findActivityFile(old, 'chinese-tutor', '批改').endsWith('检查作业.md') && !('chinese-tutor/批改' in (await readManifest(old)).activities!));
-    check('再 upgrade 一次不再挪', !(await upgradeActivities(old)).some((s) => s.action === 'renamed'));
-  }
-
-  // 2026-11-17 听写不是 activity 了:老 workspace 里 activities/听写.md 挪到老师的家 agents/<老师>/听写.md;没改过的换新,改过的内容不动
-  {
-    const old = join(testHome, 'dictation-moved');
-    await initWorkspace({ slug: 'kid', dir: old, grade: 2 });
-    const home = (t: string): string => join(old, 'agents', t, '听写.md');
-    const inActs = (t: string): string => join(old, 'agents', t, 'activities', '听写.md');
-    const om = await readManifest(old);
-    const oldZh = readFileSync(home('chinese-tutor'), 'utf8').replace('lang: zh', 'page: dictation');
-    writeFileSync(inActs('chinese-tutor'), oldZh);
-    rmSync(home('chinese-tutor'));
-    om.activities!['chinese-tutor/听写'] = { hash: sha256(oldZh), version: '0.1.0' };
-    const mineEn = readFileSync(home('english-tutor'), 'utf8').replace('lang: en', 'page: dictation-en') + '\n家长加的一句\n';
-    writeFileSync(inActs('english-tutor'), mineEn);
-    rmSync(home('english-tutor'));
-    om.activities!['english-tutor/听写'] = { hash: sha256('不一样'), version: '0.1.0' };
-    await writeManifest(old, om);
-    const steps = await upgradeActivities(old);
-    const shippedZh = readFileSync((await shippedActivities(old)).find((r) => r.tutor === 'chinese-tutor' && r.home)!.file, 'utf8');
-    check('upgrade 把 activities/听写.md 挪到老师的家里,activities/ 下不留', steps.filter((s) => s.action === 'moved').map((s) => s.key).sort().join() === 'chinese-tutor/听写,english-tutor/听写' && !existsSync(inActs('chinese-tutor')) && !existsSync(inActs('english-tutor')), JSON.stringify(steps.filter((s) => s.action === 'moved')));
-    check('没改过的换成新版(头上 lang),改过的内容不动、算自定义', readFileSync(home('chinese-tutor'), 'utf8') === shippedZh && readFileSync(home('english-tutor'), 'utf8') === mineEn && steps.find((s) => s.key === 'english-tutor/听写' && s.action !== 'moved')?.action === 'kept-custom');
-    check('再 upgrade 一次不再挪', !(await upgradeActivities(old)).some((s) => s.action === 'moved'));
-  }
 
   // 三科原来的预习、复习:没改过的 refresh 删掉,改过的留着、报一句
   {

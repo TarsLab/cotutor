@@ -202,7 +202,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: 'grade', value: '<1-6>', desc: '', hidden: true },
     ],
     notes: [
-      '出厂的老师、activity、技能、主题:没改过的换新,改过的保留并报 diff;换之前自动备份一份',
+      '更新出厂 activity、听写、技能和主题，先自动备份。保留家长改过的文件，标记为机器件的技能随出厂版本更新',
       '升级程序用 cotutor update,它会对每个孩子跑这条;这条只在程序已经换过(手动 npm i -g、从仓库跑)时单独用',
       '改过的想回出厂的:cotutor reset',
     ],
@@ -212,7 +212,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: 'reset', group: 'custom', summary: '把改过的出厂 activity 换回出厂的',
     usage: ['cotutor reset <老师>/<activity>... [--json]'],
     maxArgs: Infinity, workspace: true, sandbox: true, json: true,
-    notes: ['只动点名的这几份;你那份存成旁边的 .bak,换之前还自动备份一份', '自家写的 activity 没有出厂那份,换不了', '老师文件 2026-11-16 起没有了:一位老师怎么教都在他的 activity 里'],
+    notes: ['只动点名的这几份;你那份存成旁边的 .bak,换之前还自动备份一份', '自家写的 activity 没有出厂那份,换不了'],
     effects: ['盖掉家长改过的 activity:家长明确说要回出厂的才跑'],
     examples: ['cotutor reset chinese-tutor/看图说话'],
   },

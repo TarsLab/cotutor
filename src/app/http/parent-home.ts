@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { localDate } from '../../shared/time.ts';
 import { orderTutors, setTutorButtons, setTutorDictation } from '../../runtime/home/edit.ts';
 import { AGENT_NAME_RE, HOME_TILES, HOME_TILE_IDS, TUTOR_EXTRAS, cardVoice, mouthVoice, subjectLang, tutorExtras, tutorTiles, type CotutorConfig, type HomeTileId } from '../../schema/index.ts';
-import { findActivityFile } from '../../runtime/activities.ts';
+import { activityFile } from '../../runtime/activities.ts';
 import { REALTIME_VOICES } from '../../realtime/voices.ts';
 import { TTS_VOICES } from '../../media/tts.ts';
 import type { AppContext, RouteResult } from './app.ts';
@@ -84,7 +84,7 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
     const on = tutorTiles(c.tutors[name]);
     const out: ParentHomeTutor['tiles'] = [];
     for (const t of HOME_TILES) {
-      if (!existsSync(findActivityFile(ctx.ws.root, name, t.activity))) continue;
+      if (!existsSync(activityFile(ctx.ws.root, name, t.activity))) continue;
       const act = await usableActivity(ctx.ws, name, t.activity);
       const noBook = act?.base === 'textbook' && !(await bookReady(ctx.ws, name, new Date())) ? noBookNote(c.tutors[name]?.subject) : null;
       out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}) });

@@ -98,7 +98,7 @@ async function fork(real: string, box: string, opts: SandboxOptions): Promise<st
   parseConfig(config, join(box, CONFIG_FILE));
 
   const skip = new Set(SANDBOX_SKIP.map((n) => join(real, n)));
-  // .claude/skills 那条链不拷,换上以后重建(unpointSkills 的注释);是实体目录(旧布局没搬完)照拷
+  // .claude/skills 那条链不拷,换上以后重建(unpointSkills 的注释);实体目录照拷
   const skillsLink = join(real, CLAUDE_SKILLS_LINK);
   const linked = (await lstat(skillsLink).catch(() => null))?.isSymbolicLink() ?? false;
   if (linked) skip.add(skillsLink);

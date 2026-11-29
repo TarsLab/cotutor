@@ -1,5 +1,5 @@
-/** init 幂等补缺、老师文件是拷贝;doctor 把缺文件、坏配置、坏账本摆到明面。 */
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+/** init 幂等补缺、出厂文件的安装;doctor 把缺文件、坏配置、坏账本摆到明面。 */
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { check, done } from './_check.ts';
@@ -27,53 +27,22 @@ try {
   check('init 说 vault 在哪、不用装 Obsidian', r1.steps.some((s) => s.item.endsWith('cotutor/ming-vault') && s.action === 'created') && r1.suggestions.some((l) => l.includes('ming-vault') && l.includes('不用装 Obsidian')), JSON.stringify(r1.suggestions));
   check('骨架目录齐(.qwen/ 退役,不建)', ['agents', 'ledger', 'conversations', 'bundles'].every((d) => existsSync(join(ws, d))) && !existsSync(join(ws, 'scenes')) && !existsSync(join(ws, 'snaps')) && !existsSync(join(ws, '.qwen')));
   check('老师目录齐', ['math-tutor', 'chinese-tutor', 'english-tutor'].every((n) => existsSync(join(ws, 'agents', n, '.gitkeep'))));
-  check('老师文件不出厂了(2026-11-16):只有老师的家,activity 是拷贝、内容同本包', !existsSync(join(ws, 'agents', 'math-tutor.md')) && readFileSync(join(ws, 'agents', 'math-tutor', 'activities', '检查作业.md'), 'utf8') === readFileSync(join(PACKAGE_AGENTS_DIR, 'math-tutor', 'activities', '检查作业.md'), 'utf8'));
+  check('老师目录下的 activity 和出厂内容一致', readFileSync(join(ws, 'agents', 'math-tutor', 'activities', '检查作业.md'), 'utf8') === readFileSync(join(PACKAGE_AGENTS_DIR, 'math-tutor', 'activities', '检查作业.md'), 'utf8'));
   check('出厂 hash 记下(activity)', (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { activities: Record<string, { hash: string }> }).activities['math-tutor/检查作业'].hash.startsWith('sha256:'));
   check('产物账本空文件在', existsSync(join(ws, 'ledger', 'artifacts.jsonl')));
   const skillMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-home', 'SKILL.md'), 'utf8');
-  check('首页技能出厂(机器件):SKILL.md 有 frontmatter、和包里 skills/ 一致,references/ 有两种牌;板书技能 cotutor-board 不出厂了(2026-11-17)', skillMd.startsWith('---\nname: cotutor-home\ndescription: ') && existsSync(join(ws, '.agents', 'skills', 'cotutor-home', 'references', 'tutor.md')) && skillMd === readFileSync(join(PACKAGE_SKILLS_DIR, 'cotutor-home', 'SKILL.md'), 'utf8') && !existsSync(join(ws, '.agents', 'skills', 'cotutor-board')));
+  check('首页技能出厂(机器件):SKILL.md 有 frontmatter、和包里 skills/ 一致,references/ 有两种牌', skillMd.startsWith('---\nname: cotutor-home\ndescription: ') && existsSync(join(ws, '.agents', 'skills', 'cotutor-home', 'references', 'tutor.md')) && skillMd === readFileSync(join(PACKAGE_SKILLS_DIR, 'cotutor-home', 'SKILL.md'), 'utf8'));
   const analyzeMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8');
   check('analyze 技能出厂(2026-09-15):手写 SKILL.md + 生成的 references/命令与文件.md(命令行从 usage 取、文件名从 conversationFiles 取)', analyzeMd.startsWith('---\nname: cotutor-analyze\ndescription: ') && readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md'), 'utf8').includes('cotutor replay <老师> <job>') && readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md'), 'utf8').includes('<日期>.<job>.run.json'));
   const tuneRef = readFileSync(join(ws, '.agents', 'skills', 'cotutor-tune', 'references', '字段.md'), 'utf8');
-  check('tune 技能出厂(2026-09-15):手写 SKILL.md + 生成的 references/字段.md(tutors 字段与政策缺省从契约取、老师怎么教在 activity 里)', readFileSync(join(ws, '.agents', 'skills', 'cotutor-tune', 'SKILL.md'), 'utf8').startsWith('---\nname: cotutor-tune\ndescription: ') && tuneRef.includes('| `display` | 必需 |') && tuneRef.includes('| `contextPack.entryChars` | 必需 | 4000 |') && tuneRef.includes('老师文件 agents/<name>.md 2026-11-16 起不读了') && tuneRef.includes('cotutor add <老师名>'));
+  check('tune 技能出厂(2026-09-15):手写 SKILL.md + 生成的 references/字段.md(tutors 字段与政策缺省从契约取、老师怎么教在 activity 里)', readFileSync(join(ws, '.agents', 'skills', 'cotutor-tune', 'SKILL.md'), 'utf8').startsWith('---\nname: cotutor-tune\ndescription: ') && tuneRef.includes('| `display` | 必需 |') && tuneRef.includes('| `contextPack.entryChars` | 必需 | 4000 |') && tuneRef.includes('agents/<name>/activities/<名>.md') && tuneRef.includes('cotutor add <老师名>'));
   const claudeTo = readlinkSync(join(ws, '.claude', 'skills'));
   // Windows 上是目录联接(不要权限),读回绝对路径;别处是相对链
   const linkOk = process.platform === 'win32' ? resolve(claudeTo.replace(/^\\\\\?\\/, '')).toLowerCase() === resolve(ws, '.agents', 'skills').toLowerCase() : claudeTo === join('..', '.agents', 'skills');
   check('Claude Code 的 .claude/skills 链到 .agents/skills(相对链;Windows 上是目录联接),读得到同一份', lstatSync(join(ws, '.claude', 'skills')).isSymbolicLink() && linkOk && readFileSync(join(ws, '.claude', 'skills', 'cotutor-home', 'SKILL.md'), 'utf8') === skillMd);
-  check('cotutor-vault 不再出厂(2026-10-30)', !existsSync(join(ws, '.agents', 'skills', 'cotutor-vault')));
-  {
-    // 旧 workspace:出厂记录里有退役的机器件 → upgrade 删目录、删记录
-    const { upgradeSkills } = await import('../src/app/cli/skills.ts');
-    const manifestFile = join(ws, '.cotutor', 'shipped.json');
-    const before = readFileSync(manifestFile, 'utf8');
-    const m = JSON.parse(before) as { skills: Record<string, unknown> };
-    m.skills['cotutor-vault'] = { hash: 'sha256:old', version: '0.0.0' };
-    writeFileSync(manifestFile, JSON.stringify(m));
-    mkdirSync(join(ws, '.agents', 'skills', 'cotutor-vault'), { recursive: true });
-    writeFileSync(join(ws, '.agents', 'skills', 'cotutor-vault', 'SKILL.md'), '---\nname: cotutor-vault\n---\n');
-    const steps = await upgradeSkills(ws);
-    const after = JSON.parse(readFileSync(manifestFile, 'utf8')) as { skills: Record<string, unknown> };
-    check('upgrade 删掉退役的 cotutor-vault:目录与出厂记录都没了', steps.some((s) => s.name === 'cotutor-vault' && s.action === 'retired') && !existsSync(join(ws, '.agents', 'skills', 'cotutor-vault')) && !('cotutor-vault' in after.skills), JSON.stringify(steps.filter((s) => s.action !== 'latest')));
-    // drawtell-*(2026-10-31 改名 chalk-*):没改过的删,家长改过的留着、不再记在出厂清单里
-    const { dirHash } = await import('../src/app/cli/skills.ts');
-    const m2 = JSON.parse(readFileSync(manifestFile, 'utf8')) as { skills: Record<string, unknown> };
-    for (const n of ['drawtell-scene', 'drawtell-cli']) {
-      mkdirSync(join(ws, '.agents', 'skills', n), { recursive: true });
-      writeFileSync(join(ws, '.agents', 'skills', n, 'SKILL.md'), `---\nname: ${n}\n---\n`);
-      m2.skills[n] = { hash: await dirHash(join(ws, '.agents', 'skills', n)), version: '0.2.0' };
-    }
-    writeFileSync(join(ws, '.agents', 'skills', 'drawtell-cli', 'SKILL.md'), '---\nname: drawtell-cli\n---\n家长加的一行\n');
-    writeFileSync(manifestFile, JSON.stringify(m2));
-    const steps2 = await upgradeSkills(ws);
-    const after2 = JSON.parse(readFileSync(manifestFile, 'utf8')) as { skills: Record<string, unknown> };
-    check('drawtell-*:没改过的删,改过的留着(kept-custom),出厂记录都去掉', steps2.some((s) => s.name === 'drawtell-scene' && s.action === 'retired') && !existsSync(join(ws, '.agents', 'skills', 'drawtell-scene')) && steps2.some((s) => s.name === 'drawtell-cli' && s.action === 'kept-custom') && existsSync(join(ws, '.agents', 'skills', 'drawtell-cli', 'SKILL.md')) && !('drawtell-scene' in after2.skills) && !('drawtell-cli' in after2.skills), JSON.stringify(steps2.filter((s) => s.action !== 'latest')));
-    rmSync(join(ws, '.agents', 'skills', 'drawtell-cli'), { recursive: true, force: true });
-    writeFileSync(manifestFile, before);
-  }
   check('做课包的四个 chalk-* 拷进 .agents/skills/,hash 记下', existsSync(join(ws, '.agents', 'skills', 'chalk-scene', 'SKILL.md')) && existsSync(join(ws, '.agents', 'skills', 'chalk-teaching', 'models-index.md')) && (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { skills: Record<string, { hash: string }> }).skills['chalk-verify'].hash.startsWith('sha256:'));
   check('出厂主题拷进 themes/default/,hash 记下', existsSync(join(ws, 'themes', 'default', 'theme.json')) && existsSync(join(ws, 'themes', 'default', 'kid.css')) && (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { themes: Record<string, { hash: string }> }).themes.default.hash.startsWith('sha256:'));
-  check('不再建 drawtell 壳(做课包是 cotutor chalk)', !existsSync(join(ws, '.cotutor', 'drawtell')));
-  check('没有画图老师(2026-10-07 删了):老师表、运行时、老师文件都没有', !('scene-maker' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { tutors: Record<string, unknown> }).tutors) && !('claude-scene' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { runtimes: Record<string, unknown> }).runtimes) && !existsSync(join(ws, 'agents', 'scene-maker.md')));
+  check('没有画图老师(2026-10-07 删了):老师表与运行时都没有', !('scene-maker' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { tutors: Record<string, unknown> }).tutors) && !('claude-scene' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { runtimes: Record<string, unknown> }).runtimes));
   const cfg = JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { kid: { slug: string; name?: string } };
   check('cotutor.json 模板带 slug 与名', cfg.kid.slug === 'ming' && cfg.kid.name === '小明');
   {
@@ -96,7 +65,7 @@ try {
     check('老师单独指定了退役运行时也报必需失败', tutor.checks.some((c) => c.name === 'runtime.old' && c.required && !c.ok));
     writeFileSync(file, before);
   }
-  check('家规不再出厂(老师要知道的都在老师文件与技能里)', !existsSync(join(ws, 'CLAUDE.md')) && !existsSync(join(ws, 'QWEN.md')));
+  check('家规由家长自建', !existsSync(join(ws, 'CLAUDE.md')) && !existsSync(join(ws, 'QWEN.md')));
   check('用户配置指过来', (JSON.parse(readFileSync(join(home, '.config', 'cotutor', 'config.json'), 'utf8')) as { workspace: string }).workspace === ws);
   check('首跑全部 created', r1.steps.every((s) => s.action === 'created'), JSON.stringify(r1.steps.filter((s) => s.action !== 'created')));
 
@@ -173,7 +142,7 @@ try {
   }
   check('init 再跑:档案按属性认出来,不再补', again.steps.some((x) => x.item.endsWith('孩子.md') && x.action === 'exists'), JSON.stringify(again.steps.filter((x) => x.item.includes('孩子'))));
   check('doctor 查首页技能(机器件,必需)', d1.checks.some((c) => c.name === 'skill.cotutor-home' && c.ok && c.required));
-  check('老师的家都查了(三位),不再查老师文件', d1.checks.filter((c) => c.name.startsWith('tutor.') && c.name.endsWith('.home')).length === 3 && !d1.checks.some((c) => c.name.endsWith('.file')));
+  check('doctor 检查三位老师的家', d1.checks.filter((c) => c.name.startsWith('tutor.') && c.name.endsWith('.home') && c.ok).length === 3);
   check('doctor 不再报老师讲哪几种卡(课里的卡 2026-11-17 删了)', !d1.checks.some((c) => c.name.endsWith('.cards')));
   {
     // 学科色:手写的颜色白字压不住,doctor 提示;压得住的不说
@@ -200,53 +169,23 @@ try {
     check('doctor:嘴的音色写错提示(不认的点名、说去哪换、不算必需);写对了报谁用什么;都没写报出厂的', lv?.ok === false && !lv.required && lv.detail.includes('math-tutor 的「Bella」') && !lv.detail.includes('Serena」') && Boolean(lv.fix) && lv2?.ok === true && lv2.detail.includes('math-tutor 用 Theo Calm') && lv0?.ok === true && lv0.detail.includes('english-tutor 用 Theo Calm') && lv0.detail.includes('math-tutor 用 Andre'), JSON.stringify([lv, lv2, lv0]));
   }
   check('doctor 查主题:清单过契约、出厂件最新', d1.checks.some((c) => c.name === 'theme.manifest' && c.ok) && d1.checks.some((c) => c.name === 'theme.default.origin' && c.ok));
-  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 10 && !d1.checks.some((c) => c.name === 'skill.cotutor-vault' || c.name === 'skill.cotutor-board') && d1.checks.some((c) => c.name === 'skill.cotutor-home' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
+  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 10 && d1.checks.some((c) => c.name === 'skill.cotutor-home' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
   check('不再查 .qwen 链', !d1.checks.some((c) => c.name.endsWith('.qwen')));
   check('git 是建议', d1.checks.some((c) => c.name === 'git' && !c.ok && !c.required));
 
-  // 旧 workspace 里家长改过的老师文件:不删,doctor 提一句,init 不动
-  const old = join(ws, 'agents', 'math-tutor.md');
-  writeFileSync(old, '---\nname: math-tutor\n---\n再温柔一点。\n');
-  await initWorkspace({ slug: 'ming' });
-  check('旧老师文件 init 不动', readFileSync(old, 'utf8').includes('再温柔一点'));
-  check('doctor 提一句旧老师文件不再读', (await doctorWorkspace(ws, { probeEnv: false })).checks.some((c) => c.name === 'tutor.files' && c.ok && c.detail.includes('agents/math-tutor.md')));
-  unlinkSync(old);
-
   {
-    // 老布局(2026-10-30 之前):老师文件在 .claude/agents/、技能在 .claude/skills/(实体目录)→ init / upgrade 原样挪过去
-    const { migrateLayout } = await import('../src/app/cli/migrate.ts');
-    const claude = join(ws, '.claude');
-    rmSync(join(claude, 'skills'));
-    renameSync(join(ws, '.agents', 'skills'), join(claude, 'skills'));
-    mkdirSync(join(claude, 'skills', 'my-notes'));
-    writeFileSync(join(claude, 'skills', 'my-notes', 'SKILL.md'), '---\nname: my-notes\n---\n家长自己的\n');
-    // 旧版的老师文件(2026-11-16 起不读了,搬家照样原样搬)
-    const link = join(ws, 'agents', 'math-tutor.md');
-    for (const n of ['math-tutor', 'chinese-tutor', 'english-tutor']) writeFileSync(join(ws, 'agents', `${n}.md`), `---\nname: ${n}\n---\n${n === 'math-tutor' ? '再温柔一点。' : '旧的'}\n`);
-    mkdirSync(join(claude, 'agents'));
-    for (const n of ['math-tutor', 'chinese-tutor', 'english-tutor']) renameSync(join(ws, 'agents', `${n}.md`), join(claude, 'agents', `${n}.md`));
-    writeFileSync(join(claude, 'settings.local.json'), '{}\n');
-    // 不再用的机器文件(2026-10-31 配音的缓存合成 .cotutor/tts/ 一份)
-    mkdirSync(join(ws, '.cotutor', 'tts-preview'), { recursive: true });
-    writeFileSync(join(ws, '.cotutor', 'tts-preview', 'a.mp3'), 'x');
-    mkdirSync(join(ws, '.cotutor', 'dictation-say'), { recursive: true });
-    writeFileSync(join(ws, '.cotutor', 'tts-try.mp3'), 'x');
-    mkdirSync(join(ws, '.cotutor', 'tts'), { recursive: true });
-    writeFileSync(join(ws, '.cotutor', 'tts', 'b.mp3'), 'x');
-    const dOld = await doctorWorkspace(ws, { probeEnv: false });
-    check('老布局 → doctor 的 layout 必需失败,点名两处、附 refresh;链那项不过', !dOld.ok && dOld.checks.some((c) => c.name === 'layout' && c.required && !c.ok && c.detail.includes('.claude/agents/') && c.detail.includes('.claude/skills/') && c.fix?.includes('cotutor refresh') === true) && dOld.checks.some((c) => c.name === 'skills.claude' && !c.ok), JSON.stringify(dOld.checks.filter((c) => c.name === 'layout' || c.name === 'skills.claude')));
-    const r = await initWorkspace({ slug: 'ming' });
-    check('init 先搬家:改过的老师文件原样挪到 agents/,没被出厂件占位;老目录删掉', readFileSync(link, 'utf8').includes('再温柔一点') && r.steps.some((s) => s.item === 'agents/math-tutor.md' && s.action === 'moved') && r.steps.some((s) => s.item === '.claude/agents/' && s.action === 'removed') && !existsSync(join(claude, 'agents')), JSON.stringify(r.steps.filter((s) => s.action === 'moved' || s.action === 'removed' || s.item.startsWith('.claude'))));
-    check('不再用的机器文件删掉,现用的配音缓存不碰', ['tts-preview', 'dictation-say', 'tts-try.mp3'].every((n) => !existsSync(join(ws, '.cotutor', n)) && r.steps.some((s) => s.item === `.cotutor/${n}` && s.action === 'removed')) && existsSync(join(ws, '.cotutor', 'tts', 'b.mp3')), JSON.stringify(r.steps.filter((s) => s.item.startsWith('.cotutor'))));
-    check('技能连家长自己的一起挪进 .agents/skills/,.claude/skills 换成链;settings.local.json 不碰', existsSync(join(ws, '.agents', 'skills', 'my-notes', 'SKILL.md')) && existsSync(join(ws, '.agents', 'skills', 'cotutor-home', 'SKILL.md')) && lstatSync(join(claude, 'skills')).isSymbolicLink() && existsSync(join(claude, 'settings.local.json')));
-    const dNew = await doctorWorkspace(ws, { probeEnv: false });
-    check('搬完 doctor:没有 layout 项,链是绿的,旧老师文件提一句', !dNew.checks.some((c) => c.name === 'layout') && dNew.checks.some((c) => c.name === 'skills.claude' && c.ok) && dNew.checks.some((c) => c.name === 'tutor.files'), JSON.stringify(dNew.checks.filter((c) => !c.ok)));
-    mkdirSync(join(claude, 'agents'));
-    writeFileSync(join(claude, 'agents', 'math-tutor.md'), '旧的那份');
-    const both = await migrateLayout(ws);
-    check('新位置已有同名 → 不挪、点名,两份都在', both.some((s) => s.item === '.claude/agents/math-tutor.md' && s.action === 'kept') && readFileSync(link, 'utf8').includes('再温柔一点') && readFileSync(join(claude, 'agents', 'math-tutor.md'), 'utf8') === '旧的那份', JSON.stringify(both));
-    rmSync(join(claude, 'agents'), { recursive: true });
-    rmSync(join(ws, '.agents', 'skills', 'my-notes'), { recursive: true });
+    const { linkClaudeSkills } = await import('../src/app/cli/skills.ts');
+    const link = join(ws, '.claude', 'skills');
+    unlinkSync(link);
+    mkdirSync(link);
+    const note = join(link, '家长的说明.md');
+    writeFileSync(note, '自定义技能说明');
+    const report = await doctorWorkspace(ws, { probeEnv: false });
+    const occupied = report.checks.find((c) => c.name === 'skills.claude');
+    check('技能链接位置已有目录时提示家长处理', occupied?.human === true && !occupied.cmd && !occupied.ok);
+    check('建链遇到家长目录时保留原文', (await linkClaudeSkills(ws)).action === 'kept' && readFileSync(note, 'utf8') === '自定义技能说明');
+    rmSync(link, { recursive: true });
+    check('腾出位置后照常建技能链接', (await linkClaudeSkills(ws)).action === 'created');
   }
 
   writeFileSync(join(ws, 'ledger', 'artifacts.jsonl'), '{"id":"a-1","kind":"课包","by":"scene-maker","at":"2026-09-08T16:30","status":"ready"}\n坏行\n');
@@ -292,12 +231,8 @@ try {
     old.tts = { say: ['voxtell', 'say', '{text}', '--voice', '{voice}', '--json', '-o', '{out}'], voices: ['voxtell', 'voices', '--json'] };
     old.myNote = '家长自己加的键';
     writeFileSync(cfgFile, `${JSON.stringify(old, null, 2)}\n`);
-    // 那会儿英语老师还不存在:家、出厂记录都没有
+    // 英语老师的目录也需要补建
     rmSync(join(ws, 'agents', 'english-tutor'), { recursive: true, force: true });
-    const shipped = JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { tutors: Record<string, unknown> };
-    delete shipped.tutors['english-tutor'];
-    writeFileSync(join(ws, '.cotutor', 'shipped.json'), `${JSON.stringify(shipped, null, 2)}\n`);
-
     const gaps = await configGaps(old);
     check('差异三项:新老师 + api-flash + 不再用的 tts', gaps.map((g) => g.path).join(' ') === 'tutors.english-tutor runtimes.api-flash tts' && gaps[2].kind === 'retired' && gaps[2].detail.includes('不再用'), JSON.stringify(gaps.map((g) => g.path)));
 
@@ -324,7 +259,7 @@ try {
     check('补上之后:新老师、api-flash 都在', applied.applied && after.tutors['english-tutor'].display === '英语老师' && after.runtimes['api-flash']?.model === 'qwen3.8-flash');
     check('家长写过的一个都没动(每句字数、缺省运行时、关掉的老师、自己加的 --model、_note、自己加的键)', after.policyDefaults.replyMaxChars === 40 && after.runtimes.default === 'qwen' && after.tutors['chinese-tutor'].enabled === false && after.runtimes.qwen.run[2] === 'qwen3.8-flash' && after._note === '家长自己写的说明' && after.myNote === '家长自己加的键' && after.$schema === old.$schema);
     check('不再用的 tts 删掉了', !('tts' in after), JSON.stringify(Object.keys(after)));
-    check('新老师的家跟着补上(老师文件不出厂了,不再建 .qwen 链)', !existsSync(join(ws, 'agents', 'english-tutor.md')) && !existsSync(join(ws, '.qwen', 'agents', 'english-tutor.md')) && existsSync(join(ws, 'agents', 'english-tutor', '.gitkeep')) && applied.installed.length > 0);
+    check('新老师的家跟着补上', existsSync(join(ws, 'agents', 'english-tutor', '.gitkeep')) && applied.installed.length > 0);
 
     const d2 = await doctorWorkspace(ws, { probeEnv: false });
     check('补完 doctor 的 config.migrate 与英语老师都绿(没配卡的配音音色只是提示)', d2.checks.find((c) => c.name === 'config.migrate')?.ok === true && d2.checks.filter((c) => c.name.startsWith('tutor.english-tutor') && !c.name.endsWith('.voice')).every((c) => c.ok));

@@ -51,7 +51,7 @@ cfg.paths = { vault: 'vault', plans: '计划', timetable: '课程表.md' };
 (cfg.tutors as Record<string, Record<string, unknown>>)['chinese-tutor'].policy = { dailyMessages: 1 };
 // 孩子端不露的老师(hidden):测守则人人有、记忆文件、hidden、系统消息开话题
 (cfg.tutors as Record<string, Record<string, unknown>>).helper = { display: '小帮手', avatar: '🧰', enabled: true, hidden: true };
-// 按老师配卡:一位只讲 text / choice 的老师,运行时预载板书写法(孩子端不露,不占首页)
+// 科学老师用单独的运行时，验证发给模型的系统提示。
 (cfg.tutors as Record<string, Record<string, unknown>>)['science-tutor'] = { display: '科学老师', enabled: true, hidden: true, runtime: 'preload' };
 // 新话题都从一个 activity 开始(2026-11-16):测试开「聊」(tests/_chat.ts)
 writeChat(root, ['math-tutor', 'chinese-tutor', 'english-tutor', 'science-tutor', 'helper']);
@@ -91,9 +91,8 @@ try {
     check('pack 干跑:prompt 带档案与入口文件原文 / 计划 / 观察与消息', r.prompt.includes('有阅读困难') && r.prompt.includes('<vault-note role="entry" path="随便/二上/数学.md">') && !r.prompt.includes('上学期的') && r.prompt.includes('周三前讲退位') && r.prompt.includes('借位忘了') && r.prompt.endsWith('干跑一句\n'), r.prompt);
     check('pack 干跑:来源清单', r.report.vault.semester === '二年级上' && r.report.vault.profile === '档案.md' && r.report.vault.entry === '随便/二上/数学.md' && r.report.vault.refs.join() === '随便/数学二上课本.md,参考/跨十.md' && r.report.plan.found && r.report.plan.kept === 1 && r.report.recent.filesFound.join() === '2026-09-06,2026-09-07' && r.report.recent.total === 1 && r.report.recent.kept === 1 && r.report.recent.subject === '数学', JSON.stringify(r.report));
     check('pack 干跑:不写盘', !existsSync(join(root, 'conversations', 'math-tutor')));
-    // 课里没有卡(2026-11-17):讲稿与动作怎么写跟在 activity 后面进系统提示,上下文包里不再有 boardGuide;守则谁都有「想要小课堂」
+    // 讲稿与动作写法随 activity 进系统提示。
     const mRules = r.pack.notes?.find((n) => n.role === 'rules')?.text ?? '';
-    check('上下文包:没有板书写法那一行(boardGuide)', !('boardGuide' in r.pack) && !r.prompt.includes('boardGuide') && !r.prompt.includes('<cotutor-board'), r.prompt.slice(0, 300));
     check('守则:有「想要小课堂」、记忆;不讲卡、没有守卫行', mRules.includes('## 想要小课堂') && mRules.includes('## 记忆') && !mRules.includes('卡宁缺毋滥') && !mRules.includes('{{'), mRules.slice(0, 200));
     const rs = await ctx.runner.send('science-tutor', { from: 'kid', text: '你好', newThread: true, activity: CHAT_RUN });
     await wait('science-tutor');
@@ -200,7 +199,6 @@ try {
   const pr3 = await promptOf(d3.index.messages[2].job);
   check('笔记原文:新会话整篇带,消息记下版本', pr1.includes('<vault-note role="profile"') && pr1.includes('<vault-note role="entry"') && /^随便\/二上\/数学\.md@[0-9a-f]{8}$/.test((d3.index.messages[0] as { notes?: Record<string, string> }).notes?.entry ?? ''), pr1);
   check('守则:新会话整篇带在笔记前面,续会话没改过 → 只写「未变」', pr1.includes('\n  rules: ".agents/skills/cotutor-tutor/SKILL.md"\n') && pr1.indexOf('<cotutor-rules') < pr1.indexOf('<vault-note') && !pr1.includes('name: cotutor-tutor') && !pr2.includes('<cotutor-rules') && pr2.includes('rules: ".agents/skills/cotutor-tutor/SKILL.md(未变,原文在本话题前面)"'), pr2);
-  check('上下文包没有板书写法那一行(boardGuide)、不注入 <cotutor-board>(讲稿与动作怎么写在系统提示里)', !pr1.includes('boardGuide') && !pr2.includes('boardGuide') && !pr1.includes('<cotutor-board') && !pr2.includes('<cotutor-board'), pr1.slice(0, 400));
   check('笔记原文:续会话没改过 → 只写「未变」', !pr2.includes('<vault-note') && pr2.includes('entry: "随便/二上/数学.md(未变,原文在本话题前面)"') && pr2.includes('profile: "档案.md(未变'), pr2);
   check('笔记原文:话题里家长改了入口文件 → 再带一次新的,档案仍未变', pr3.includes('<vault-note role="entry"') && pr3.includes('会竖式了') && !pr3.includes('<vault-note role="profile"') && pr3.includes('profile: "档案.md(未变'), pr3);
   check('三轮同一会话,每轮各记 token', d3.index.messages.length === 3 && d3.index.session?.id === d1.index.session?.id && d3.index.messages.every((m) => m.tokens?.in === 100), JSON.stringify(d3.index));

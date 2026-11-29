@@ -2,7 +2,7 @@
  * cotutor init <slug>:建 ~/cotutor/<slug>/ 骨架,vault 建在旁边的 ~/cotutor/<slug>-vault/(--vault 另指)。语义是**幂等补缺**——已有的文件与目录一律不动,缺什么补什么。
  * 三条边界:政策文件只在缺失时写模板;用户配置只在还没指定 workspace 时补;不动 git。
  * 老师的家 agents/<name>/ 与出厂的 activity **拷贝**进去:拷进来就是家长的,想改就改;出厂 hash 记 .cotutor/shipped.json,
- * cotutor refresh 据此换新或报 diff(老师文件不出厂)。老布局(.claude/agents、.claude/skills)先原样挪到新位置(migrate.ts 的 migrateLayout)。
+ * cotutor refresh 据此换新或报 diff。
  */
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -12,7 +12,6 @@ import { DEFAULT_GRADE, LEGACY_GRADE, requireGradePack } from './grades.ts';
 import { schoolStartFor } from '../../memory/vault-notes.ts';
 import { installActivities } from './activities.ts';
 import { installSkills, linkClaudeSkills } from './skills.ts';
-import { migrateLayout } from './migrate.ts';
 import { choiceNote, choosePort, knownPorts } from './port.ts';
 import { installThemes } from './themes.ts';
 import { scanVault } from '../../memory/vault.ts';
@@ -20,7 +19,7 @@ import { CONFIG_FILE, ConfigError, UsageError, HOME_ROOT, USER_CONFIG, defaultVa
 
 export interface InitStep {
   item: string;
-  action: 'created' | 'exists' | 'kept' | 'replaced' | 'removed' | 'moved';
+  action: 'created' | 'exists' | 'kept' | 'replaced';
   note?: string;
 }
 
@@ -107,9 +106,6 @@ export async function initWorkspace(opts: InitOptions): Promise<InitResult> {
   await writeManifest(root, manifest);
   steps.push({ item: 'teachingPack', action: installed === undefined ? 'created' : 'exists', note: `${grade} 年级教学包${existing && installed === undefined ? '(旧版来源补记,保留原 hash)' : opts.grade === undefined && installed === undefined ? '(默认)' : ''};孩子当前年级仍读档案` });
   steps.push({ item: '.', action: rootExisted ? 'exists' : 'created' });
-  // 老布局先搬,再补缺:不然出厂件先占了新位置,家长改过的那份晾在老位置
-  steps.push(...(await migrateLayout(root)));
-
   for (const dir of DIRS) {
     const p = join(root, dir);
     if (await exists(p)) {

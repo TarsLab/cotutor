@@ -3,8 +3,7 @@
  * 包里的 grades/grade-<n>/agents/<老师>/activities/<名>.md 是出厂件;init 拷进 workspace 同一个位置(老师的家里,会话 cwd 下),这份是家长的;
  * 出厂 hash 记 .cotutor/shipped.json 的 activities(键「老师/名」),据此分 latest / upgradable / custom / untracked / missing,意思见 tutors.ts 的 TutorState。
  */
-import { existsSync } from 'node:fs';
-import { readFile, readdir, mkdir, writeFile, lstat, unlink } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, lstat, unlink } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { lintActivity, type ActivityIssue } from '../../runtime/activity.ts';
 import type { Activity } from '../../schema/index.ts';
@@ -12,7 +11,7 @@ import { PACKAGE_AGENTS_DIR, PACKAGE_VERSION } from './skeleton.ts';
 import { lineDiff, readManifest, sha256, writeManifest, type ShippedManifest, type TutorState } from './tutors.ts';
 import { UsageError } from '../workspace.ts';
 import { workspaceGradePack } from './grades.ts';
-import { ACTIVITIES_DIR, ACTIVITY_RENAMES, DICTATION_NAME, EXAMPLES_SUFFIX, activityFile, activityRunFor, dictationFile, listActivities, listDictations, type ActivityRef } from '../../runtime/activities.ts';
+import { ACTIVITIES_DIR, EXAMPLES_SUFFIX, activityFile, activityRunFor, dictationFile, listActivities, listDictations, type ActivityRef } from '../../runtime/activities.ts';
 
 // 读的那一半在 src/runtime/activities.ts;照旧从这里转出
 export { ACTIVITIES_DIR, EXAMPLES_SUFFIX, activityFile, activityRunFor, listActivities, type ActivityRef };
@@ -67,68 +66,9 @@ async function installOne(root: string, a: ActivityRef, manifest: ShippedManifes
   manifest.activities[keyOf(a)] = { hash: sha256(text), version: PACKAGE_VERSION };
 }
 
-/** 头上的 name(activity 文件)/ activity(例子文件)从旧名改成新名;别处不动 */
-function renameHead(text: string, from: string, to: string): string {
-  return text.replace(/^---\n[\s\S]*?\n---/, (fm) => fm.replace(new RegExp(`^(name|activity):[ \t]*${from}[ \t]*$`, 'm'), `$1: ${to}`));
-}
-
-export interface ActivityRename {
-  /** 新的键「老师/新名」 */
-  key: string;
-  from: string;
-}
-
-/**
- * 改过名的出厂 activity(ACTIVITY_RENAMES):workspace 里旧名的文件与例子挪成新名,头上的名字跟着改;出厂记录跟着挪——
- * 没改过的照旧算没改过(下面比新旧时换成新版),家长改过的照旧算自定义(内容不动,只改头上的名字)。新名已经有了就不动旧的
- */
-async function migrateRenames(root: string, manifest: ShippedManifest): Promise<ActivityRename[]> {
-  const out: ActivityRename[] = [];
-  const tutors = (await readdir(join(root, 'agents'), { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-  for (const t of tutors) {
-    for (const [from, to] of Object.entries(ACTIVITY_RENAMES)) {
-      for (const [a, b] of [[from, to], [from + EXAMPLES_SUFFIX, to + EXAMPLES_SUFFIX]]) {
-        const src = activityFile(root, t, a);
-        const dst = activityFile(root, t, b);
-        const text = await readFile(src, 'utf8').catch(() => null);
-        if (text === null || existsSync(dst)) continue;
-        const next = renameHead(text, from, to);
-        await writeFile(dst, next);
-        await unlink(src);
-        const rec = manifest.activities?.[`${t}/${a}`];
-        if (rec && manifest.activities) {
-          delete manifest.activities[`${t}/${a}`];
-          manifest.activities[`${t}/${b}`] = { ...rec, hash: rec.hash === sha256(text) ? sha256(next) : rec.hash };
-        }
-        out.push({ key: `${t}/${b}`, from: a });
-      }
-    }
-  }
-  return out;
-}
-
-/**
- * 听写不是 activity 了:workspace 里 activities/听写.md 挪到老师的家 agents/<老师>/听写.md;键「老师/听写」不变,
- * 出厂记录照旧(没改过的接着换新版,改过的照旧算自定义,内容不动)。新位置已经有了就不动旧的
- */
-async function migrateDictations(root: string): Promise<string[]> {
-  const out: string[] = [];
-  const tutors = (await readdir(join(root, 'agents'), { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-  for (const t of tutors) {
-    const src = activityFile(root, t, DICTATION_NAME);
-    const dst = dictationFile(root, t);
-    const text = await readFile(src, 'utf8').catch(() => null);
-    if (text === null || existsSync(dst)) continue;
-    await writeFile(dst, text);
-    await unlink(src);
-    out.push(`${t}/${DICTATION_NAME}`);
-  }
-  return out;
-}
-
 /**
  * 不再出厂的 activity(连同例子):refresh 时 workspace 里没改过的(和出厂记录的 hash 一样)删掉、出厂记录跟着删;
- * 改过的、没有出厂记录的留着,报一句为什么不再出厂。合并不是改名,不进 ACTIVITY_RENAMES;以前的话题照看
+ * 改过的、没有出厂记录的留着,报一句为什么不再出厂。
  */
 export const RETIRED_ACTIVITIES: readonly { tutor: string; name: string; why: string }[] = (['chinese-tutor', 'math-tutor', 'english-tutor'] as const).flatMap((tutor) =>
   ['预习', '复习'].map((name) => ({ tutor, name, why: '出厂已经合成「课本」' })),
@@ -168,13 +108,8 @@ export interface ActivityInstallStep {
 export async function installActivities(root: string): Promise<ActivityInstallStep[]> {
   const steps: ActivityInstallStep[] = [];
   const manifest = await readManifest(root);
-  // 改过名的先挪:不然 init 会在旧名旁边再拷一份新名的
-  const renamed = await migrateRenames(root, manifest);
-  const moved = await migrateDictations(root);
-  let touched = !manifest.teachingPack || renamed.length > 0;
+  let touched = !manifest.teachingPack;
   manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
-  for (const r of renamed) steps.push({ item: `agents/${r.key.replace('/', `/${ACTIVITIES_DIR}/`)}.md`, action: 'replaced', note: `改了名(原来叫「${r.from}」)` });
-  for (const k of moved) steps.push({ item: `agents/${k}.md`, action: 'replaced', note: '从 activities/ 挪过来(听写不是 activity 了)' });
   for (const a of await shippedActivities(root)) {
     const s = await readState(root, a, manifest);
     const item = relative(root, refFile(root, a));
@@ -191,22 +126,18 @@ export async function installActivities(root: string): Promise<ActivityInstallSt
 export interface ActivityUpgradeStep {
   key: string;
   /** retired = 不再出厂、没改过,删了;kept-retired = 不再出厂、改过,留着 */
-  action: 'upgraded' | 'latest' | 'kept-custom' | 'forced' | 'installed' | 'renamed' | 'moved' | 'retired' | 'kept-retired';
+  action: 'upgraded' | 'latest' | 'kept-custom' | 'forced' | 'installed' | 'retired' | 'kept-retired';
   basedOn?: string;
   /** retired / kept-retired:为什么不再出厂 */
   note?: string;
   diff?: string[];
-  /** renamed:原来的名字 */
-  from?: string;
 }
 
-/** refresh 用:同 upgradeTutors;force 里写「老师/名」才覆盖(原文留 .bak) */
+/** refresh 按出厂 hash 换新。force 里点名的自定义文件先备份为 .bak 再覆盖 */
 export async function upgradeActivities(root: string, opts: { force?: string[] } = {}): Promise<ActivityUpgradeStep[]> {
   const manifest = await readManifest(root);
   manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
-  const steps: ActivityUpgradeStep[] = (await migrateRenames(root, manifest)).map((r) => ({ key: r.key, action: 'renamed', from: r.from }));
-  for (const k of await migrateDictations(root)) steps.push({ key: k, action: 'moved' });
-  steps.push(...(await retireActivities(root, manifest)));
+  const steps = await retireActivities(root, manifest);
   for (const a of await shippedActivities(root)) {
     const s = await readState(root, a, manifest);
     if (s.state === 'latest') steps.push({ key: s.key, action: 'latest', basedOn: s.basedOn });

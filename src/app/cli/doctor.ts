@@ -19,14 +19,14 @@ import { SKILLS_DIR, cardVoice, isApiRuntime, listTutors, mouthVoice, resolvePol
 import { scanVault } from '../../memory/vault.ts';
 import { parseArtifactEvents } from '../../runtime/journal/ledger.ts';
 import { parseTimetable } from '../../memory/timetable.ts';
-import { configGapsOf, legacyLayout } from './migrate.ts';
+import { configGapsOf } from './migrate.ts';
 import { httpsFiles } from './serve.ts';
 import { readPin } from '../http/access.ts';
 import { BUILD } from '../build.ts';
 import { isNewer, upgradeSteps } from '../../shared/upgrade.ts';
 import { gradeOfSemester } from '../../memory/grade.ts';
 import { DIRS } from './skeleton.ts';
-import { readManifest, retiredTutorFiles } from './tutors.ts';
+import { readManifest } from './tutors.ts';
 import { workspaceGradePack, type GradePack } from './grades.ts';
 import {
   CONFIG_FILE,
@@ -220,17 +220,11 @@ export async function doctorWorkspace(
     fix: missing.length ? `cotutor init <slug> --dir ${redactHome(root)}(幂等补缺)` : undefined,
     cmd: missing.length ? initCmd() : undefined,
   });
-  // 老布局:老师文件在 .claude/agents/、技能在 .claude/skills/,现在都读不到了
-  const legacy = await legacyLayout(root);
-  if (legacy.length) push({ name: 'layout', ok: false, required: true, detail: `${legacy.join(' ')} 是老位置:老师文件现在在 agents/<老师>.md,技能在 ${SKILLS_DIR}/`, fix: 'cotutor refresh(原样挪过去,不改内容;新位置已有同名的不挪、会点名)', cmd: refresh });
   // 家规(根的 QWEN.md)不出厂:有就是家长自建的共同规矩,提一句;没有不缺
   const rulesThere = (await Promise.all(['QWEN.md'].map(async (f) => ((await statOrNull(join(root, f))) ? f : null)))).filter(Boolean);
-  push({ name: 'rules', ok: true, required: false, detail: rulesThere.length ? `家长自建的家规 ${rulesThere.join(' ')} 在,所有老师每轮都读` : '没有根目录的 QWEN.md(不需要:老师要知道的都在老师文件与技能里)' });
+  push({ name: 'rules', ok: true, required: false, detail: rulesThere.length ? `家长自建的家规 ${rulesThere.join(' ')} 在,所有老师每轮都读` : '没有根目录的 QWEN.md(不需要:老师要知道的都在 activity 与技能里)' });
 
   if (ws) {
-    // ---- 老师:老师的家(activity 在里面);老师文件不读,还在就提一句 ----
-    const retired = await retiredTutorFiles(root);
-    if (retired.length) push({ name: 'tutor.files', ok: true, required: false, detail: `${retired.join(' ')} 不再读了(一科通用的做法并进了每个 activity);改过的话,把要的挪进那位老师的 activity「老师怎么带」,再删掉这几份` });
     for (const name of Object.keys(ws.config.tutors)) {
       const home = join(ws.dirs.agents, name);
       const there = (await statOrNull(home))?.isDirectory() ?? false;
@@ -294,8 +288,14 @@ export async function doctorWorkspace(
         push({ name: `skill.${sk.name}`, ok: sk.state !== 'missing' && sk.state !== 'upgradable', required: Boolean(sk.machine), detail: `${SKILLS_DIR}/${sk.name}/:${label[sk.state]}`, fix: sk.state === 'missing' ? 'cotutor init 补拷' : sk.state === 'upgradable' ? 'cotutor refresh 换新版' : undefined, cmd: sk.state === 'missing' ? initCmd() : sk.state === 'upgradable' ? refresh : undefined });
       }
       // Claude Code 只认 .claude/skills:那里该是指向 .agents/skills 的链;老师用不到,家长在 workspace 里用 Claude Code 才要
-      const linked = (await lstat(join(root, CLAUDE_SKILLS_LINK)).catch(() => null))?.isSymbolicLink() ?? false;
-      push({ name: 'skills.claude', ok: linked, required: false, detail: linked ? `${CLAUDE_SKILLS_LINK} 链到 ${SKILLS_DIR}(Claude Code 读的是同一份)` : `${CLAUDE_SKILLS_LINK} 不是链,在 workspace 里用 Claude Code 看不到 ${SKILLS_DIR}/ 的技能`, fix: linked ? undefined : 'cotutor refresh 建链(是实体目录的话先把里面的挪进 .agents/skills/ 再删掉)', cmd: linked ? undefined : refresh });
+      const entry = await lstat(join(root, CLAUDE_SKILLS_LINK)).catch(() => null);
+      const linked = entry?.isSymbolicLink() ?? false;
+      push({
+        name: 'skills.claude', ok: linked, required: false,
+        detail: linked ? `${CLAUDE_SKILLS_LINK} 链到 ${SKILLS_DIR}(Claude Code 读的是同一份)` : `Claude Code 需要 ${CLAUDE_SKILLS_LINK} 链到 ${SKILLS_DIR}`,
+        fix: linked ? undefined : entry ? `先整理占用 ${CLAUDE_SKILLS_LINK} 的文件，腾出位置后运行 cotutor refresh 建链` : 'cotutor refresh 建链',
+        cmd: entry ? undefined : refresh,
+      });
       // ---- activity:老师的家里 agents/<老师>/activities/<名>.md;出厂的看新旧,每份都过一遍 activity check ----
       {
         const { activityStatuses, checkActivities } = await import('./activities.ts');

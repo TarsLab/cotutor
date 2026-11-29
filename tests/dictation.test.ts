@@ -300,10 +300,8 @@ try {
     const mine = await dictationTemplate(root, 'zh');
     writeFileSync(f, keep.replace('lang: zh', 'lang: en'));
     const gone = await dictationTemplate(root, 'zh');
-    writeFileSync(f, keep.replace('lang: zh', 'page: dictation'));
-    const old = await dictationTemplate(root, 'zh');
     writeFileSync(f, keep);
-    check('家长改了那段:下一张照片就照它;头上 lang 不对就不认这份(退回出厂的);以前的 page: dictation 照认', !!mine?.includes('只挑写字栏') && gone === null && !!old);
+    check('家长改了那段:下一张照片就照它;头上 lang 不对就不认这份(退回出厂的)', !!mine?.includes('只挑写字栏') && gone === null);
     let sent = '';
     const fake = createServer((req, res) => { let b = ''; req.on('data', (c: Buffer) => (b += c)); req.on('end', () => { sent = JSON.parse(b).messages[0].content[1].text; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: [DONE]\n\n'); }); });
     await new Promise<void>((r) => fake.listen(0, '127.0.0.1', () => r()));

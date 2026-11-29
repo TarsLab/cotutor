@@ -57,7 +57,7 @@ export const POLICY_DEFAULTS: Policy = {
   stall: { ms: 30000 },
 };
 
-/** agent 名:与 agents/<name>.md 的 frontmatter name 一致,小写字母数字连字符 */
+/** agent 名:是 agents/<name>/ 的目录名,小写字母数字连字符 */
 export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** 老师卡上的常驻入口:不经首页发布、一直在那位老师的卡上(不经老师的页;口语课是方砖) */
@@ -86,7 +86,7 @@ export const TutorSchema = z.object({
   /** 显示名(孩子端头像下的字、计划文件的 H2 标题) */
   display: z.string().min(1).describe('显示名:孩子端头像下的字,计划文件的 H2 标题'),
   /** 一句介绍(工作台、加老师时) */
-  description: z.string().optional().describe('一句介绍:这位老师管什么(工作台显示;老师文件 2026-11-16 起不读了,头上的 description 挪到这里)'),
+  description: z.string().optional().describe('一句介绍:这位老师管什么(工作台显示)'),
   subject: z.string().optional().describe('学科:与课程表的学科列、观察的 subject、vault 入口文件的 subject 属性对齐即归到这位老师'),
   /** 头像:一个 emoji 或图片相对路径 */
   avatar: z.string().optional().describe('头像:一个 emoji,或 workspace 根以内的图片相对路径(如 avatars/math-tutor.png;figshot pick --workspace 会写这个);不写 = 语文、数学、英语用出厂头像,其余显示学科首字'),

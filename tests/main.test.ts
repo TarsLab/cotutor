@@ -111,7 +111,7 @@ try {
   const reset = await run(['reset', 'math-tutor/检查作业', '--workspace', ws, '--json']);
   const resetOut = JSON.parse(reset.out.trim()) as { ok: boolean; reset: { name: string; bak: string | null }[] };
   check('reset 换回出厂的 activity,你那份存 .bak', reset.code === 0 && resetOut.ok && resetOut.reset[0].bak !== null && readFileSync(actFile, 'utf8') === shipped && readFileSync(`${actFile}.bak`, 'utf8').includes('家长加的一句'), reset.out + reset.err);
-  check('reset 只写老师名(老师文件没有了):用法错,说要写「老师/activity」', (await run(['reset', 'math-tutor', '--workspace', ws])).code === 2);
+  check('reset 缺 activity 名时返回用法错误', (await run(['reset', 'math-tutor', '--workspace', ws])).code === 2);
 
   // ---- backup --json:做一份、恢复(不加 --yes 只说会做什么) ----
   const made = await run(['backup', '--workspace', ws, '--json']);

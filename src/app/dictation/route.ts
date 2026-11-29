@@ -149,13 +149,13 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
 
 /**
  * 认词的要求:老师家里的听写.md(agents/<老师>/听写.md,不是 activity)里「认字收到什么」那段;头上 `lang: en` 的是英文单词听写
- * (以前在 activities/ 下、头上写 page: dictation-en,refresh 挪过来,改过的头照旧认)。按老师排第一份;没有 → null(照出厂的要求)
+ * 按老师排第一份;没有 → null(照出厂的要求)
  */
 export async function dictationTemplate(root: string, lang: DictationLang): Promise<string | null> {
   for (const r of await listDictations(join(root, 'agents'))) {
     const text = await readFile(r.file, 'utf8').catch(() => '');
     const fm = parseFrontmatter(text).frontmatter;
-    const en = fm.lang?.trim() === 'en' || fm.page?.trim() === 'dictation-en';
+    const en = fm.lang?.trim() === 'en';
     if (en !== (lang === 'en')) continue;
     const t = parseActivity(text).activity.tools.find((x) => x.tool === '认字');
     if (t) return t.prompt;

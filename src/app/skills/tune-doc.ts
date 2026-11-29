@@ -49,7 +49,7 @@ export function tuneReferenceDoc(): string {
 
 ## 老师怎么教:在 activity 里
 
-老师文件 agents/<name>.md 2026-11-16 起不读了。一位老师怎么教,写在他家里的每个 activity(\`agents/<name>/activities/<名>.md\`)的「老师怎么带」里;一科通用的做法是其中「<科>这一科」那一节,这位老师的几份一字不差,改一处几份一起改。
+一位老师怎么教,写在他家里的每个 activity(\`agents/<name>/activities/<名>.md\`)的「老师怎么带」里;一科通用的做法是其中「<科>这一科」那一节,这位老师的几份一字不差,改一处几份一起改。
 
 ## cotutor.json 的 tutors.<name>(人设、开关、运行时)
 

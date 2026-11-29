@@ -1,4 +1,4 @@
-/** 家长页背后的接口:新老师 / 老师文件读写 / 删老师、设置页的 paths / server / tts 补丁、JSON Schema、doctor 检查运行时与 API 层错误。 */
+/** 家长页背后的接口:新增与删除老师、设置页的 paths / server / tts 补丁、JSON Schema、doctor 检查运行时与 API 层错误。 */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync as writeBytes } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ try {
   const bad = await route('POST', '/api/tutors', ctx, { name: 'Bad Name', display: 'x' });
   check('坏名 400', bad.status === 400, JSON.stringify(bad.json));
   const added = await route('POST', '/api/tutors', ctx, { name: 'science-tutor', display: '科学老师', subject: '科学', avatar: '🔬' });
-  check('POST 201,进表、建家(没有老师文件)', added.status === 201 && ctx.ws.config.tutors['science-tutor']?.subject === '科学' && !existsSync(join(root, 'agents', 'science-tutor.md')) && existsSync(join(root, 'agents', 'science-tutor')), JSON.stringify(added.json));
+  check('POST 201,进表、建家', added.status === 201 && ctx.ws.config.tutors['science-tutor']?.subject === '科学' && existsSync(join(root, 'agents', 'science-tutor')), JSON.stringify(added.json));
   check('重名 409', (await route('POST', '/api/tutors', ctx, { name: 'science-tutor', display: 'x' })).status === 409);
   const cfg = (await route('GET', '/api/config', ctx)).json as { shipped: string[]; paths: Record<string, string>; resolvedPaths: Record<string, string> };
   check('config 回报出厂名单与路径', cfg.shipped.length === 3 && !cfg.shipped.includes('scene-maker') && !cfg.shipped.includes('planner') && !cfg.shipped.includes('science-tutor') && typeof cfg.resolvedPaths.vault === 'string' && !('tts' in cfg));
@@ -60,9 +60,6 @@ try {
   check('绝对路径 404', (await setAvatar(join(root, 'avatars', 'math-tutor.png'))) === 200 && (await route('GET', '/api/kid/avatar/math-tutor', ctx)).status === 404);
   check('不是图 404', (await setAvatar('cotutor.json')) === 200 && (await route('GET', '/api/kid/avatar/math-tutor', ctx)).status === 404);
   check('换回 emoji', (await setAvatar('🔢')) === 200 && (await route('GET', '/api/kid/avatar/math-tutor', ctx)).status === 404);
-
-  // ---- 老师文件没有了(2026-11-16) ----
-  check('老师文件的接口没了', (await route('GET', '/api/tutors/science-tutor/file', ctx)).status === 404);
 
   // ---- 删老师 ----
   check('出厂老师不能删', (await route('DELETE', '/api/tutors/math-tutor', ctx)).status === 400);

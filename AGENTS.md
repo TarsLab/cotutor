@@ -14,8 +14,8 @@
 
 ## 目录
 
-- `grades/grade-<n>/agents/<老师>/activities/<名>.md` 出厂 activity(孩子从首页一个按钮进去的一种做法):一节一个读者,「老师怎么带」就是这个话题老师的整份系统提示(人设、`第一句:`、`收:` 都在里面);一科通用的做法是其中「### <科>这一科」那一节,这位老师的每个 activity 里一字不差(`tests/activity.test.ts` 盯着)。init 拷进 workspace 的 `agents/<老师>/activities/`(老师的家),hash 记 `.cotutor/shipped.json`;形状在 `src/schema/activity.ts`,解析与检查在 `src/runtime/activity.ts`;文件写法在 `docs/写提示词.md`。老师文件(`agents/<老师>.md`)不出厂、不读;旧 workspace 里的不删,refresh 与 doctor 的 `tutor.files` 提一句(`src/app/cli/tutors.ts` 的 `retiredTutorFiles`)
-- `skills/<name>/` 出厂技能:cotutor-tutor(老师们共同的守则,应用注入上下文包)、cotutor-analyze、cotutor-tune、cotutor-home(家长在 workspace 里排首页,references 里有 `cards/*/card.md`)、cotutor-workbook(出练习册,配 `cotutor workbook check`)、cotutor-textbook(给一本课本出整册的分块,配 `cotutor textbook prep/check/preview/push`);init 拷进 workspace 的 `.agents/skills/`(Codex、Qwen Code 认这里),`.claude/skills` 是链到它的(Claude Code 只认那里);不再出厂的机器件列在 `src/app/cli/skills.ts` 的 `RETIRED_SKILLS`,refresh 时删
+- `grades/grade-<n>/agents/<老师>/activities/<名>.md` 出厂 activity(孩子从首页一个按钮进去的一种做法):一节一个读者,「老师怎么带」就是这个话题老师的整份系统提示(人设、`第一句:`、`收:` 都在里面);一科通用的做法是其中「### <科>这一科」那一节,这位老师的每个 activity 里一字不差(`tests/activity.test.ts` 盯着)。init 拷进 workspace 的 `agents/<老师>/activities/`(老师的家),hash 记 `.cotutor/shipped.json`;形状在 `src/schema/activity.ts`,解析与检查在 `src/runtime/activity.ts`;文件写法在 `docs/写提示词.md`。
+- `skills/<name>/` 出厂技能:cotutor-tutor(老师们共同的守则,应用注入上下文包)、cotutor-analyze、cotutor-tune、cotutor-home(家长在 workspace 里排首页,references 里有 `cards/*/card.md`)、cotutor-workbook(出练习册,配 `cotutor workbook check`)、cotutor-textbook(给一本课本出整册的分块,配 `cotutor textbook prep/check/preview/push`);init 拷进 workspace 的 `.agents/skills/`(Codex、Qwen Code 认这里),`.claude/skills` 是链到它的(Claude Code 只认那里)。
 - `cards/<kind>/` 首页两种牌(老师牌 `tutor`、听写牌 `dictation`)的协议:`card.md` 八栏(例子即测试)+ `card.css`;`cards/动作怎么写.md` 是给老师的讲稿与动作写法(进系统提示)
 - `themes/default/` 出厂主题:`theme.json` 槽表、`kid.css`
 - `avatars/` 出厂头像,跟着包走、不拷进 workspace
@@ -83,11 +83,9 @@
 
 删掉的功能整条线删干净,不留休眠的代码;它留下的旧数据读进来就丢或不显示,不报错、不迁移,别为它把代码加回来。现在还认着的旧东西只有这些(细节在对应的 `docs/dev/` 那篇):
 
-- 老师文件 `agents/<老师>.md`:不读,refresh 与 doctor 提一句;不再出厂的技能列在 `RETIRED_SKILLS`,refresh 时删
 - activity 旧头 `board: page`、`cards:`、`start: tutor`、`base: photo` 读进来就丢，activity check 和 doctor 提一句。没指定现行 base 时按 activity 名铺照片册。旧话题里的 photo 底、board 旧头和应用代发的开场文字读进来就丢，已有的照片、讲稿照看
 - 课里的卡(围栏、教具卡、课本卡、小课堂卡):不上页,以前记录里的不再显示
 - 讲稿里的 `[[play]]` `[[echo]]` `[[say]]`:不认,丢掉记一行
-- activity 旧名「批改」:经 `ACTIVITY_RENAMES` 照样认
 - 旧运行时 `{run, resume}`(Qwen Code):读得进来、用不了
 - 口语课场景:`talk/` 下以前的口语单照片不再读
 - 没写 `paths.vault` 的 workspace、没写端口的旧配置:照旧读

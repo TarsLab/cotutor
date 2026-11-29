@@ -1,9 +1,5 @@
-/**
- * 老师的家(agents/<name>/,activity 在里面)的安装。
- * 老师文件(agents/<name>.md)不出厂、不读:一科通用的做法并进了每个 activity(「<科>这一科」那一节)。
- * 已有 workspace 里的那份不删(家长可能改过),cotutor refresh 提醒一句(retiredTutorFiles)。
- */
-import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
+/** 安装教学包和配置里的老师目录，保存年级包的出厂来源。 */
+import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PACKAGE_VERSION, shippedAgents } from './skeleton.ts';
 import { AGENT_NAME_RE } from '../../schema/index.ts';
@@ -18,7 +14,7 @@ export type TutorState = 'latest' | 'upgradable' | 'custom' | 'untracked' | 'mis
 
 export interface InstallStep {
   item: string;
-  action: 'created' | 'exists' | 'kept' | 'replaced' | 'removed';
+  action: 'created' | 'exists';
   note?: string;
 }
 
@@ -55,12 +51,6 @@ export async function addTutorHome(root: string, name: string): Promise<AddResul
   await mkdir(home, { recursive: true });
   await writeFile(join(home, '.gitkeep'), '').catch(() => {});
   return { name, home };
-}
-
-/** 已有 workspace 里不再读的老师文件(agents/<name>.md):refresh、doctor 提醒一句,不删 */
-export async function retiredTutorFiles(root: string): Promise<string[]> {
-  const names = await readdir(join(root, 'agents')).catch(() => [] as string[]);
-  return names.filter((n) => n.endsWith('.md')).sort().map((n) => `agents/${n}`);
 }
 
 /** 最小行 diff(LCS),只为让家长看清改了哪几行;不追求 git 那么好 */

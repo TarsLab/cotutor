@@ -3,7 +3,7 @@
  * cotutor-analyze 只生成 references/命令与文件.md、cotutor-tune 只生成 references/字段.md、
  * cotutor-home 只生成 references/ 下的首页语法.md / 命令.md / <首页卡>.md(SKILL.md 手写)、cotutor-workbook、cotutor-textbook 只生成 references/命令.md。tests/skills.test.ts 断言入库的和生成的一致,改了源忘了跑,测试会红。
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { ANALYZE_SKILL, analyzeSkillGeneratedFiles } from '../src/app/skills/analyze-doc.ts';
 import { TUNE_SKILL, tuneSkillGeneratedFiles } from '../src/app/skills/tune-doc.ts';
@@ -12,26 +12,19 @@ import { WORKBOOK_SKILL, workbookSkillGeneratedFiles } from '../src/app/skills/w
 import { TEXTBOOK_SKILL, textbookSkillGeneratedFiles } from '../src/app/skills/textbook-doc.ts';
 import { PACKAGE_SKILLS_DIR } from '../src/app/cli/skills.ts';
 
-export interface GeneratedSkill {
-  files: () => Record<string, string>;
-  /** true = 整个目录都是生成的(references/ 先清空,测试断言文件集合相等);false = 只有列出的文件是生成的 */
-  whole: boolean;
-}
-
-export const GENERATED: Record<string, GeneratedSkill> = {
-  [ANALYZE_SKILL]: { files: analyzeSkillGeneratedFiles, whole: false },
-  [TUNE_SKILL]: { files: tuneSkillGeneratedFiles, whole: false },
-  [HOME_SKILL]: { files: () => homeSkillGeneratedFiles(), whole: false },
-  [WORKBOOK_SKILL]: { files: workbookSkillGeneratedFiles, whole: false },
-  [TEXTBOOK_SKILL]: { files: textbookSkillGeneratedFiles, whole: false },
+export const GENERATED: Record<string, () => Record<string, string>> = {
+  [ANALYZE_SKILL]: analyzeSkillGeneratedFiles,
+  [TUNE_SKILL]: tuneSkillGeneratedFiles,
+  [HOME_SKILL]: homeSkillGeneratedFiles,
+  [WORKBOOK_SKILL]: workbookSkillGeneratedFiles,
+  [TEXTBOOK_SKILL]: textbookSkillGeneratedFiles,
 };
 
 export function writeGeneratedSkills(base = PACKAGE_SKILLS_DIR): string[] {
   const out: string[] = [];
-  for (const [name, g] of Object.entries(GENERATED)) {
+  for (const [name, files] of Object.entries(GENERATED)) {
     const dir = join(base, name);
-    if (g.whole) rmSync(join(dir, 'references'), { recursive: true, force: true });
-    for (const [rel, content] of Object.entries(g.files())) {
+    for (const [rel, content] of Object.entries(files())) {
       const file = join(dir, rel);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, content);

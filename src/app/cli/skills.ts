@@ -39,15 +39,6 @@ export const SHIPPED_SKILLS: readonly ShippedSkill[] = [
   { name: 'chalk-verify' },
 ];
 
-/**
- * 不再出厂的技能:refresh 时 workspace 里还有(出厂记录里有它)就删掉,免得编程助手照旧技能干活。
- * 机器件(machine)向来不认家长的改动,照删;别的家长改过就留着,只是不再记在出厂清单里。
- * cotutor-vault(2026-10-30,机器件):老师从没读过它(孩子的话不带工具,记账那条消息自带写法),要紧的几句并进了守则 cotutor-tutor。
- * drawtell-*:drawtell 并进本包,改名 chalk-*,命令是 cotutor chalk。
- * cotutor-board(机器件):课里没有卡,板书写法换成了进系统提示的「动作怎么写」(cards/动作怎么写.md)
- */
-export const RETIRED_SKILLS: readonly ShippedSkill[] = [{ name: 'cotutor-vault', machine: true }, { name: 'cotutor-board', machine: true }, { name: 'drawtell-scene' }, { name: 'drawtell-teaching' }, { name: 'drawtell-cli' }, { name: 'drawtell-verify' }];
-
 export type ShippedSkillName = string;
 
 /** 本包自带的技能目录(仓库检出与 npm 安装都在包根 skills/) */
@@ -116,7 +107,7 @@ export async function skillStatuses(root: string): Promise<SkillStatus[]> {
   return out;
 }
 
-/** 整个目录换成包里的(先删再拷),hash 记进清单;顺手清旧位置 */
+/** 整个目录换成包里的(先删再拷),hash 记进清单 */
 async function installOne(root: string, skill: ShippedSkill, src: string, manifest: ShippedManifest): Promise<void> {
   const dir = skillDir(root, skill.name);
   await rm(dir, { recursive: true, force: true });
@@ -128,7 +119,7 @@ async function installOne(root: string, skill: ShippedSkill, src: string, manife
 
 export interface SkillStep {
   item: string;
-  action: 'created' | 'exists' | 'kept' | 'replaced' | 'removed';
+  action: 'created' | 'exists' | 'kept' | 'replaced';
   note?: string;
 }
 
@@ -158,13 +149,12 @@ export async function installSkills(root: string): Promise<SkillStep[]> {
 
 export interface SkillUpgradeStep {
   name: string;
-  action: 'upgraded' | 'latest' | 'kept-custom' | 'installed' | 'retired';
+  action: 'upgraded' | 'latest' | 'kept-custom' | 'installed';
   basedOn?: string;
   machine?: boolean;
-  /** 顺手清掉的旧位置 */
 }
 
-/** refresh 用:latest 跳过;upgradable 换新(机器件改过也换);custom / untracked 保留只报;缺的补;不再出厂的删(改过的留) */
+/** refresh 用:latest 跳过;upgradable 换新(机器件改过也换);custom / untracked 保留只报;缺的补 */
 export async function upgradeSkills(root: string): Promise<SkillUpgradeStep[]> {
   const steps: SkillUpgradeStep[] = [];
   const manifest = await readManifest(root);
@@ -178,19 +168,6 @@ export async function upgradeSkills(root: string): Promise<SkillUpgradeStep[]> {
     else if (s.state === 'upgradable') { await installOne(root, skill, src, manifest); steps.push({ name, action: 'upgraded', basedOn: s.basedOn, machine }); }
     else steps.push({ name, action: 'kept-custom', basedOn: s.basedOn, machine });
   }
-  for (const { name, machine } of RETIRED_SKILLS) {
-    const rec = manifest.skills?.[name];
-    if (!rec) continue;
-    const dir = skillDir(root, name);
-    delete manifest.skills![name];
-    // 家长改过的不删:那份已经是她的了,只是不再记在出厂清单里(机器件不算)
-    if (!machine && (await lstat(dir).catch(() => null))?.isDirectory() && (await dirHash(dir)) !== rec.hash) {
-      steps.push({ name, action: 'kept-custom', basedOn: rec.version });
-      continue;
-    }
-    await rm(dir, { recursive: true, force: true });
-    steps.push({ name, action: 'retired', machine: Boolean(machine) });
-  }
   await writeManifest(root, { ...manifest, version: PACKAGE_VERSION });
   return steps;
 }
@@ -199,7 +176,7 @@ export async function upgradeSkills(root: string): Promise<SkillUpgradeStep[]> {
 export const CLAUDE_SKILLS_LINK = '.claude/skills';
 
 /**
- * init / refresh 用:没有就建链;已经是链不动;是实体目录(老 workspace 没搬完)不碰,报一声。
+ * init / refresh 用:没有就建链;已经是链不动;位置已被占用时提示家长处理。
  * Windows 上建目录联接(junction):符号链接要「创建符号链接」权限,家长平常开的终端没有(UAC 拿掉了,开发者模式也多半没开)。
  * 联接读回来是绝对路径,所以按指到哪儿比、不按字面比。还是建不了就跳过:这条链只给在 workspace 里用 Claude Code 的人,cotutor 自己不读它。
  */
@@ -213,7 +190,7 @@ export async function linkClaudeSkills(root: string): Promise<SkillStep> {
     const key = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
     return key(resolve(dirname(link), to.replace(/^\\\\\?\\/, ''))) === key(resolve(root, SKILLS_DIR)) ? { item, action: 'exists' } : { item, action: 'kept', note: `已经是指向 ${to} 的链,没动` };
   }
-  if (st) return { item, action: 'kept', note: `${CLAUDE_SKILLS_LINK} 是实体目录,没建链:把里面的技能挪进 ${SKILLS_DIR}/、删掉它,再跑 cotutor refresh` };
+  if (st) return { item, action: 'kept', note: `${CLAUDE_SKILLS_LINK} 已被占用，腾出位置后再运行 cotutor refresh 建链` };
   await mkdir(dirname(link), { recursive: true });
   try {
     await symlink(target, link, process.platform === 'win32' ? 'junction' : undefined);

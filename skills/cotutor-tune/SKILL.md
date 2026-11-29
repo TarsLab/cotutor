@@ -31,7 +31,6 @@ description: 调 cotutor 的老师团:改某位老师的提示词(口气、规�
 - .claude/skills 是链到 .agents/skills 的,同一份,也不碰。
 - 出厂的 activity 改过之后,cotutor refresh 不再覆盖它,只报 diff。告诉家长这个代价;想回出厂的,用 `cotutor reset <老师>/<activity>`。
 - activity 由 cotutor 读给老师当系统提示,**不要把老师当子代理派**。
-- 旧 workspace 里可能还有 agents/<name>.md(老师文件):2026-11-16 起不读了。家长改过的,把要的那几条挪进这位老师每个 activity 的「<科>这一科」那一节。
 
 ## 一、改某位老师的提示词
 

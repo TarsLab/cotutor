@@ -2,7 +2,7 @@
  * activity 文件:孩子从首页一个按钮进去的一种做法。一个 activity 一个文件,归一位老师,
  * 放在老师的家 `agents/<老师>/activities/<名>.md`(仓里在 grades/grade-<n>/ 下同一个相对位置,init 拷进去,hash 记 shipped.json)。
  *
- * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答)/ `start`(谁起头);正文按 `## ` 节分读者,标题就是读者:
+ * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答);正文按 `## ` 节分读者,标题就是读者:
  *   ## 家长填的       ```参数    一行一个:`名: 类型[,可空][,缺省 X][,A 到 B] —— 说明`
  *   ## 老师怎么带     给老师;参数不插值,只用 `{{有 名}}` … `{{/有}}` 裁段
  *   ## <工具人>收到什么  ```<工具人> 一段模板,`{{插槽}}` 由应用填;```<工具人>不要 可选
@@ -35,7 +35,6 @@ export const ACTIVITY_TOOLS: Readonly<Record<string, { slots: readonly string[] 
 /**
  * 头上的 `base:`:这一节课铺哪种页。
  * textbook = vault 里的教材 PDF:不拍照,进来铺这一册的目录,老师照孩子说的课翻到那一课。
- * photo = 孩子拍的作业:进来先拍照(或不拍,用白纸),照片一发就铺;老师照认出的题看、圈、在题下面的白纸条上摆、写。
  * lecture = 小课堂:从首页的小课堂按钮进来,页上铺那堂课,孩子先看完再问;老师 [[看 0:19–0:30]] 放课里那一段。
  *   小课堂按钮没写 `activity:` 时,看完照这位老师 base: lecture 的那个 activity 聊;按钮挂了别的 activity(如看图说话),页上也先铺这堂课。
  * workbook = vault 练习册/ 下的一册(参数「练习册」说哪一册;首页按钮挂上):进来就铺那一册,每页一张图,孩子用笔直接在页上做;
@@ -46,14 +45,13 @@ export const ACTIVITY_TOOLS: Readonly<Record<string, { slots: readonly string[] 
  */
 export const ACTIVITY_BASES: Readonly<Record<string, string>> = {
   textbook: '课本:vault 的教材/ 下这一科的 PDF,不拍照',
-  photo: '孩子拍的作业:进来先拍照,不拍就是白纸',
   lecture: '小课堂:首页小课堂按钮给的那堂课(课包或视频),先看完再问',
   workbook: '练习册:vault 的练习册/ 下的一册(参数「练习册」),孩子用笔在页上做',
   homework: '照片册：进门铺一整本，在最后一张白纸上拍照。book 指定册名，缺省是作业本',
 };
 /** 册名是 vault 下的单个目录名，也用在 PDF 文件名里。 */
 export const PHOTO_BOOK_NAME = /^(?![. ])(?!.*[. ]$)[^/\\:*?"<>|\x00-\x1f]{1,80}$/u;
-export type ActivityBase = 'textbook' | 'photo' | 'lecture' | 'workbook' | 'homework';
+export type ActivityBase = 'textbook' | 'lecture' | 'workbook' | 'homework';
 
 /**
  * 头上的 `listen:`:孩子怎么说话。open = 一直听:不用按,孩子开口就听(一问一答多的、请他说的多的);
@@ -71,20 +69,6 @@ export const ACTIVITY_LISTENS: Readonly<Record<string, string>> = {
 export const ACTIVITY_REPLIES: Readonly<Record<string, string>> = {
   mouth: '嘴先答:最后一句请他说的,他答了嘴先接(说中了接一句,没说中提示一下)',
 };
-
-/**
- * 头上的 `start:`:点进来以后谁起头。tutor = 老师先说:进门(或拍照屏上按「用白纸」)就起一轮,老师照「老师怎么带」开场(口语课);
- * 没写 = 孩子先说:进门只铺页、不叫老师,孩子说了话、拍照交上来、按「给老师看」才起第一轮(src/runtime/runner.ts 的 enter)
- */
-export const ACTIVITY_STARTS: Readonly<Record<string, string>> = {
-  tutor: '老师先说:点进来就起一轮,老师开场',
-};
-
-/**
- * 旧的头(以前的出厂件、家长改过的):`board: page` 不再有意义(铺页的都铺页),还认一段时间——没写 base 的当 base: photo;
- * cards 里的 kit(教具卡,删了)读进来就丢。activity check、doctor 提一句;refresh 换掉没改过的。
- */
-export const ACTIVITY_OLD_BOARD = 'page';
 
 /** 应用认的节标题;工具人那节是 `<工具人>收到什么` */
 export const ACTIVITY_SECTIONS = { params: '家长填的', tutor: '老师怎么带' } as const;
@@ -124,17 +108,15 @@ export const ActivitySchema = z.object({
   name: z.string(),
   description: z.string(),
   params: z.array(ActivityParamSchema),
-  /** 头上的 `base:`:铺哪种页(见 ACTIVITY_BASES);没写当 photo(src/runtime/activity.ts 的 activityBase) */
+  /** 头上的 `base:`:铺哪种页(见 ACTIVITY_BASES);没写时按 activity 名铺照片册 */
   base: z.string().optional(),
-  /** 照片册的名字，也是 vault 的目录名。base: homework 省略时取「作业本」。 */
+  /** 照片册的名字，也是 vault 的目录名。显式 base: homework 没写 book 时取「作业本」。 */
   book: z.string().optional(),
   /** 头上的 `listen:`:孩子怎么说话(见 ACTIVITY_LISTENS);没写 = 照老师的 */
   listen: z.string().optional(),
   /** 头上的 `reply:`:孩子作答以后谁先答(见 ACTIVITY_REPLIES);没写 = 脑 */
   reply: z.string().optional(),
-  /** 头上的 `start:`:谁起头(见 ACTIVITY_STARTS);没写 = 孩子先说 */
-  start: z.string().optional(),
-  /** 头上还写着旧的东西(board: page、cards):照新的读了,check 提一句 */
+  /** 被忽略的旧头，activity check 和 doctor 给家长提示 */
   old: z.array(z.string()).optional(),
   /** 「老师怎么带」那节的原文(没剥注释、没裁);没有这节就是 null(要改:activity 都起老师。听写不是 activity,读的也是这个形状,只用认字那节) */
   tutor: z.object({ text: z.string(), line: z.number().int() }).nullable(),

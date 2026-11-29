@@ -11,7 +11,6 @@ import { check, done } from './_check.ts';
 import { kidSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
 import { writeKeys } from './_keys.ts';
-import { pinPhotoPreview } from './_photo-preview.ts';
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-homework-')));
 process.env.HOME = home;
@@ -55,7 +54,6 @@ function pdfPages(buf: Buffer): number | null {
   cfg.runtimes = { ...FAKE_RUNTIMES };
   for (const t of Object.values(cfg.tutors)) delete t.runtime;
   writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
-  pinPhotoPreview(root);
   const activities = join(root, 'agents', 'math-tutor', 'activities');
   const checkFile = join(activities, '检查作业.md');
   const checkActivity = readFileSync(checkFile, 'utf8');

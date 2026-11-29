@@ -53,6 +53,8 @@ check('一天的 token 合计、旧对象不动;没报 token 的轮不算', JSON
   const index = { tutor: 'math-tutor', date: '2026-11-25' };
   const saved = ConversationIndexSchema.parse({ ...index, messages: [row, { ...row, job: 'k', thread: 'k', via: { button: 'unknown' } }] });
   check('缺话题的行跳过，按钮无法识别时仍能看这轮', saved.messages.length === 1 && saved.messages[0].job === 'k' && saved.messages[0].via === undefined);
+  const old = ConversationIndexSchema.parse({ ...index, messages: [{ ...row, thread: 'j', base: 'photo', opening: true, text: '回来了', kidText: '上次读到哪里？' }] }).messages[0];
+  check('旧话题丢掉拍照底和应用代发的话，老师的讲稿仍能看', old.base === undefined && !('opening' in old) && old.text === '' && old.kidText === '上次读到哪里？');
   check('有话题但正文损坏仍然报错', !ConversationIndexSchema.safeParse({ ...index, messages: [{ ...row, thread: 'j', text: 3 }] }).success);
 }
 // 2026-10-22 起不认老数据(板书时代的话题挪出了 workspace):from 只认 kid / system;删话题要用的 memoryLines、diaryBlock 照存

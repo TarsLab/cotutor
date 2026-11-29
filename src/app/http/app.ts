@@ -63,7 +63,6 @@ import { PARENT_SETTINGS_PAGE } from '../../ui/parent/parent-settings-page.ts';
 import { dictationRoute } from '../dictation/route.ts';
 import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
-import { listTextbookPages, textbookPageFile } from '../../memory/textbook-pages.ts';
 import { bookFile, bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
 import { bookZones } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
@@ -494,7 +493,7 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
       }
       if (m.lecture && !th.lecture) th.lecture = { bundle: m.lecture.bundle, title: m.lecture.title, ...(m.lecture.video ? { video: true as const } : {}), watchedMs: m.lecture.watchedMs, finished: m.lecture.finished, marks: (m.lecture.marks ?? []).length };
       // 孩子自己说的第一句:首页按钮发出去的那句(正文就是按钮上的字)不算
-      if (th.said === null && !m.opening && m.from === 'kid' && m.text.trim() && !(m.via?.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
+      if (th.said === null && m.from === 'kid' && m.text.trim() && !(m.via?.label === m.text)) th.said = Array.from(m.text.trim()).slice(0, 30).join('');
       const t0 = Date.parse(m.timing?.startedAt ?? '');
       const dt = m.timing?.doneMs;
       if (Number.isFinite(t0) && dt !== undefined) th.endAt = new Date(t0 + dt).toISOString();
@@ -849,25 +848,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!(await stat(file).catch(() => null))?.isFile()) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, file, contentType: IMAGE_TYPES[ext] };
     }
-    // 照片页的点字:这张作业照片上认出的字词与行框(认是 runner 在后台起的,流式落在照片旁边;舞台轮询)。只认 captures/ 里在的照片
-    // 课本页(vault 里教材那篇旁边同名文件夹里的图):拍照屏上「选课本页」;只列这位老师学科的册子
-    if (p === '/api/kid/textbook-pages' && method === 'GET') {
-      const tutor = url.searchParams.get('tutor') ?? '';
-      const t = ws.config.tutors[tutor];
-      if (!t) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, json: { books: await listTextbookPages(ws.paths.textbooks, canonicalSubject(t.subject)) } };
-    }
-    if (p === '/api/kid/textbook-page' && (method === 'GET' || method === 'POST')) {
-      const book = method === 'GET' ? (url.searchParams.get('b') ?? '') : isObj(body) && typeof body.book === 'string' ? body.book : '';
-      const name = method === 'GET' ? (url.searchParams.get('f') ?? '') : isObj(body) && typeof body.file === 'string' ? body.file : '';
-      const file = await textbookPageFile(ws.paths.textbooks, book, name);
-      if (!file) return { status: 404, json: { error: 'not_found' } };
-      if (method === 'GET') return { status: 200, file, contentType: IMAGE_TYPES[extname(file).slice(1).toLowerCase()] };
-      // 选了这一页:拷进 captures/(同孩子拍的照片),回路径;发消息时放进 photos[]
-      const data = await readFile(file);
-      const path = await writeCapture(ws, ctx.now(), data, /\.png$/i.test(file) ? 'png' : 'jpg');
-      return { status: 200, json: { path, ...(imageSize(data) ?? {}) } };
-    }
     // 课本(base: textbook 的 activity,出厂语文、数学的「课本」):PDF 本身(舞台的 pdf.js 分段取,Range 由 sendFile 管)与几页的行和字(点字、找位置);b = 册子的文件名,p = PDF 的几页(59-60)
     if (p === '/api/kid/textbook/pdf' && method === 'GET') {
       const file = await bookFile(ws.paths.textbooks, url.searchParams.get('b') ?? '');
@@ -1033,6 +1013,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
     }
+    // 照片页的点字:这张作业照片上认出的字词与行框(认是 runner 在后台起的,流式落在照片旁边;舞台轮询)。只认 captures/ 里在的照片
     if (p === '/api/kid/photo-words' && method === 'GET') {
       const rel = url.searchParams.get('p') ?? '';
       if (!(await capturePathOk(ws, rel))) return { status: 404, json: { error: 'not_found' } };

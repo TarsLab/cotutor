@@ -176,11 +176,11 @@ try {
   await tapAt(tile.x, tile.y);
   const laid = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelector('.bk-blank') && d.querySelectorAll('.bk-past path').length > 0; })()`, 20000);
   await sleep(1200);
-  const st1 = await evaluate(`(() => { const d = ${STAGE}; return { divs: [...d.querySelectorAll('.bk-div')].map((x) => (x.querySelector('.wk')?.textContent ?? '') + '|' + x.querySelector('.dy').textContent), blank: d.querySelector('.bk-blank b')?.textContent, start: document.querySelector('#photo-white').getBoundingClientRect().width > 0, bp: getComputedStyle(document.querySelector('#st-bp')).display }; })()`);
+  const st1 = await evaluate(`(() => { const d = ${STAGE}; return { divs: [...d.querySelectorAll('.bk-div')].map((x) => (x.querySelector('.wk')?.textContent ?? '') + '|' + x.querySelector('.dy').textContent), blank: d.querySelector('.bk-blank b')?.textContent, start: !!document.querySelector('#photo-white'), bp: !!document.querySelector('#st-bp') }; })()`);
   const paper = await inStage('.bk-blank');
   const b1 = await bar();
   ok(bookTitle + '直接铺一整本，最后是白纸，旧笔迹在以前的照片上', Boolean(laid) && !st1.start && JSON.stringify(st1.divs) === JSON.stringify(['11月9日 – 15日|星期五', '11月16日 – 22日|星期五', '11月23日 – 29日|今天']) && st1.blank === paperTitle, JSON.stringify(st1));
-  ok('窗停在白纸的顶上(上半是 20 日那张,下半是白纸);顶栏「今天」、有目录,没有前后天,右上角没有拍照', paper && paper.top > 250 && paper.top < 560 && b1.ttl === '今天' && b1.toc && !b1.prev && !b1.next && st1.bp === 'none', JSON.stringify({ paper, b1, bp: st1.bp }));
+  ok('窗停在白纸的顶上(上半是 20 日那张,下半是白纸);顶栏「今天」、有目录,没有前后天,右上角没有拍照', paper && paper.top > 250 && paper.top < 560 && b1.ttl === '今天' && b1.toc && !b1.prev && !b1.next && !st1.bp, JSON.stringify({ paper, b1, bp: st1.bp }));
   console.log('  ', await shot('1-进门.png'));
 
   if (picture) {

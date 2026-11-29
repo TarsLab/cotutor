@@ -55,10 +55,10 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
     check(`${tutor}:每个 activity 都有「${subject}这一科」,几份一字不差`, blocks.size >= 3 && texts.length === 1 && texts[0].length > 0, JSON.stringify([...blocks].map(([f, t]) => [f, t.length])));
   }
   check('样本过检查', lintActivity(text, { fileName: '练词' }).issues.length === 0, JSON.stringify(lintActivity(text, { fileName: '练词' }).issues));
-  const oldHead = lintActivity(text.replace('base: photo', 'cards: read photo'), { fileName: '练词' }).issues;
-  check('旧的头 cards: 读进来就丢,提一句(不是要改),照 base: photo', oldHead.length === 1 && oldHead[0].level === 'note' && oldHead[0].text.includes('cards: read photo') && parseActivity(text.replace('base: photo', 'cards: read photo')).activity.base === undefined, JSON.stringify(oldHead));
+  const oldHead = lintActivity(text.replace('base: homework', 'cards: read photo'), { fileName: '练词' }).issues;
+  check('旧的头 cards: 读进来就丢,提一句(不是要改),照 base: homework', oldHead.length === 1 && oldHead[0].level === 'note' && oldHead[0].text.includes('cards: read photo') && parseActivity(text.replace('base: homework', 'cards: read photo')).activity.book === '练词', JSON.stringify(oldHead));
   const { activity: a } = parseActivity(text);
-  check('头:name、description、base', a.name === '练词' && a.description.length > 0 && a.base === 'photo');
+  check('头:name、description、base', a.name === '练词' && a.description.length > 0 && a.base === 'homework');
   const [ci, most] = a.params;
   check('家长填的:词(词表,可空)', a.params.length === 2 && ci.name === '词' && ci.type === '词表' && ci.optional && ci.default === undefined && ci.line === lineOf('词: 词表'));
   check('家长填的:最多问(数,可空,不填不限)', most.name === '最多问' && most.type === '数' && most.optional && most.default === undefined && most.min === undefined && most.max === undefined && Boolean(most.note));
@@ -185,7 +185,7 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
     check(`${t} 的听写:不在 activities/ 下,头上 lang: ${lang}`, !existsSync(join(PACKAGE_AGENTS_DIR, t, 'activities', '听写.md')) && text.includes(`\nlang: ${lang}\n`) && !text.includes('\npage:'));
     check(`${t} 的听写:认字那段填好格式 = 照出厂的要求拼的`, !!tool && photoPromptFrom(tool.prompt, lang) === photoPrompt(def, lang));
   }
-  const miss = lintActivity('---\nname: 练\ndescription: x\nbase: photo\n---\n\n## 老师怎么带\n\n你是老师。\n第一句: 好\n收: 好\n\n## 认字收到什么\n\n```认字\n挑词\n```\n', { fileName: '练' });
+  const miss = lintActivity('---\nname: 练\ndescription: x\nbase: homework\n---\n\n## 老师怎么带\n\n你是老师。\n第一句: 好\n收: 好\n\n## 认字收到什么\n\n```认字\n挑词\n```\n', { fileName: '练' });
   check('认字少了 {{格式}}:报', has(miss.issues, '少了 {{格式}}'), JSON.stringify(miss.issues));
 }
 

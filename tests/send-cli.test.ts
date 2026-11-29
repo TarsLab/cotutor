@@ -62,7 +62,7 @@ const date = localDate(new Date());
   const shot = readdirSync(join(root, 'captures', date));
   check('照片原样拷进 captures/<日期>/', shot.length === 1 && readFileSync(join(root, 'captures', date, shot[0])).equals(readFileSync(png)));
   const runFile = m ? await readRunFile(ws, 'chinese-tutor', date, m.job) : null;
-  check('照片铺成页:上下文包 board: 底是作业照片,不进 photos:', (runFile?.prompt ?? '').includes('作业照片') && !(runFile?.prompt ?? '').includes('  photos:'), runFile?.prompt.slice(0, 400));
+  check('照片铺成页:上下文包 board: 底是「聊」的照片册,不进 photos:', (runFile?.prompt ?? '').includes('底: "聊(拍的照片按天攒成一本') && !(runFile?.prompt ?? '').includes('  photos:'), runFile?.prompt.slice(0, 400));
   // 孩子的话照实时写(同孩子端:上下文包带 live:、不补提问卡、讲稿不截;嘴不在,接住与打断不带)
   check('cotutor send 发的孩子的话照实时写:消息记 live、上下文包带 live: true', m?.live === true && (runFile?.prompt ?? '').includes('\n  live: true\n'), JSON.stringify({ live: m?.live }));
   const sys = await run(['send', 'chinese-tutor', '系统起的一句', '--from', 'system', '--quiet']);

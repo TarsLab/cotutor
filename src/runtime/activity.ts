@@ -5,10 +5,8 @@
 import {
   ACTIVITY_BASES,
   PHOTO_BOOK_NAME,
-  ACTIVITY_OLD_BOARD,
   ACTIVITY_LISTENS,
   ACTIVITY_REPLIES,
-  ACTIVITY_STARTS,
   ACTIVITY_PARAM_TYPES,
   ACTIVITY_RESERVED_PARAMS,
   ACTIVITY_SECTIONS,
@@ -164,22 +162,25 @@ export function parseActivity(text: string): ParsedActivity {
     sections[sections.length - 1]?.lines.push(l);
   }
 
-  // 旧的头还认一段时间:board: page 没写 base 的当 base: photo(ACTIVITY_OLD_BOARD);cards 读进来就丢(课里没有卡了)
-  const oldBoard = frontmatter.board?.trim() === ACTIVITY_OLD_BOARD;
-  const old = [...(frontmatter.board?.trim() ? [`board: ${frontmatter.board.trim()}`] : []), ...(frontmatter.cards?.trim() ? [`cards: ${frontmatter.cards.trim()}`] : [])];
+  const name = frontmatter.name ?? '';
+  const base = frontmatter.base?.trim();
+  const implicitBook = !base || base === 'photo';
+  const old = ['board', 'cards', 'start'].filter((k) => frontmatter[k]?.trim()).map((k) => `${k}: ${frontmatter[k].trim()}`);
+  if (base === 'photo') old.push('base: photo');
+  const book = frontmatter.book?.trim() ?? (implicitBook && PHOTO_BOOK_NAME.test(name) ? name : undefined);
   const activity: Activity = {
-    name: frontmatter.name ?? '',
+    name,
     description: frontmatter.description ?? '',
-    ...(frontmatter.base?.trim() ? { base: frontmatter.base.trim() } : oldBoard ? { base: 'photo' } : {}),
-    ...(frontmatter.book !== undefined ? { book: frontmatter.book.trim() } : {}),
+    base: implicitBook ? 'homework' : base,
+    ...(book !== undefined ? { book } : {}),
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
-    ...(frontmatter.start?.trim() ? { start: frontmatter.start.trim() } : {}),
     ...(old.length ? { old } : {}),
     params: [],
     tutor: null,
     tools: [],
   };
+  if (!base && !old.length) issues.push({ level: 'note', text: `头上没写 base，照片收进「${book ?? '作业本'}」` });
   const seen = new Map<string, number>();
   for (const s of sections) {
     const tool = ACTIVITY_TOOL_SECTION_RE.exec(s.title)?.[1];
@@ -228,8 +229,9 @@ export interface CheckOptions {
   fileName?: string;
 }
 
-/** 这一节课铺哪种页:头上的 base;没写当 photo(进来先拍照,不拍就是白纸;没有不铺页的课) */
-export const activityBase = (a: Pick<Activity, 'base'>): ActivityBase => (a.base === 'textbook' || a.base === 'lecture' || a.base === 'workbook' || a.base === 'homework' ? a.base : 'photo');
+/** activity 铺的页；没指定时铺照片册。 */
+export const activityBase = (a: Pick<Activity, 'base'>): ActivityBase =>
+  a.base === 'textbook' || a.base === 'lecture' || a.base === 'workbook' ? a.base : 'homework';
 
 /** 对注册表查:参数、裁段的名字、插槽、第一句与收 */
 export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIssue[] {
@@ -257,13 +259,11 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
     }
   }
 
-  if (a.old?.length) issues.push({ level: 'note', text: `头上的「${a.old.join('」「')}」不用再写了:课里没有卡,铺哪种页写 base: photo(孩子拍的作业)、textbook(课本)或 lecture(小课堂),老师在讲稿里写动作(cards/动作怎么写.md)。现在照 base: ${activityBase(a)} 读` });
-  if (a.base === undefined && !a.old?.length) issues.push({ level: 'note', text: '头上没写 base:当 base: photo(进来先拍照,不拍就是白纸)' });
+  if (a.old?.length) issues.push({ level: 'note', text: `头上的「${a.old.join('」「')}」不用再写了。现在照 base: ${activityBase(a)} 读${a.base === 'homework' ? `，照片收进「${a.book ?? '作业本'}」` : ''}，孩子先开口或交照片` });
   if (a.base !== undefined && !ACTIVITY_BASES[a.base]) fix(`头上 base 写的「${a.base}」不认得:只有 ${Object.keys(ACTIVITY_BASES).join('、')}`);
   if (a.book !== undefined && (a.base !== 'homework' || !PHOTO_BOOK_NAME.test(a.book))) fix('book 要和 base: homework 一起写，值是照片册的单个目录名');
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');
   if (a.listen !== undefined && !ACTIVITY_LISTENS[a.listen]) fix(`头上 listen 写的「${a.listen}」不认得:只有 ${Object.keys(ACTIVITY_LISTENS).join('、')}(不写 = 照老师的,缺省按住说)`);
-  if (a.start !== undefined && !ACTIVITY_STARTS[a.start]) fix(`头上 start 写的「${a.start}」不认得:只有 ${Object.keys(ACTIVITY_STARTS).join('、')}(不写 = 孩子先说)`);
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);
   if (!a.tutor) fix('没有「## 老师怎么带」:这一节是老师的系统提示,activity 都要有');
   else {
@@ -281,7 +281,7 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
 
     const body = stripHumanNotes(a.tutor.text);
     if (!PERSONA_LINE.test(body)) fix('「## 老师怎么带」要有一句人设,以「你是」开头:老师是谁写在这里', a.tutor.line);
-    if (!FIRST_LINE.test(body)) fix('「## 老师怎么带」要写一行「第一句: …」:孩子点进来老师先说什么', a.tutor.line);
+    if (!FIRST_LINE.test(body)) fix('「## 老师怎么带」要写一行「第一句: …」:孩子开口或交照片时老师怎么接', a.tutor.line);
     if (!CLOSE_LINE.test(body)) fix('「## 老师怎么带」要写一行「收: …」:到哪一步收', a.tutor.line);
   }
 

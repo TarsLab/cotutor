@@ -134,14 +134,11 @@ export async function evalActivity(ws: Workspace, tutor: string, name: string, o
       let date = '';
       const tokens = { in: 0, out: 0 };
       let error: string | undefined;
-      // 孩子先说(没写 start: tutor):先进门(铺好页、不叫老师),写死的第一句孩子的话是第一轮,照片随它发;没写死的问模拟孩子。
-      // 老师先说的:第一句是按钮上的字(activity 的名字),和孩子点首页按钮一样;照片随第一句写死的孩子的话发。
-      // 先看小课堂的:第一句就是孩子看完问的那句(写死的第一句),带着 lecture(看完了、停过几次、画的几处)
-      const kidFirst = !e.lecture && defn.start !== 'tutor';
-      let scripted = e.lecture || kidFirst ? 1 : 0;
-      let say: string | null = e.lecture || kidFirst ? (e.kid[0] ?? null) : name;
-      let photos: string[] = kidFirst ? (photosOf.get(e) ?? []) : [];
-      if (kidFirst) {
+      // 普通入口先铺页，小课堂先看课。孩子的第一句话和照片一并交给老师。
+      let scripted = 1;
+      let say: string | null = e.kid[0] ?? null;
+      let photos = photosOf.get(e) ?? [];
+      if (!e.lecture) {
         const door = await runner.enter(tutor, { from: 'kid', text: name, activity: run, eval: true });
         thread = door.thread;
         date = door.date;
@@ -166,7 +163,6 @@ export async function evalActivity(ws: Workspace, tutor: string, name: string, o
         opts.onTurn?.({ example: e.name, run: k + 1, turn: turns.length, kid: say, said: (section?.lines ?? []).map((l) => l.text).join('') });
         if (scripted < e.kid.length) {
           say = e.kid[scripted++];
-          if (scripted === 1) photos = photosOf.get(e) ?? [];
         }
         else if (e.persona || e.story) {
           say = await kid(kidPrompt(e, turns));

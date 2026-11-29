@@ -22,7 +22,7 @@ export function threadDigest(messages: readonly ConversationMessage[]): string {
         m.photos?.length ? `(拍了 ${m.photos.length} 张照片)` : '',
         m.lecture ? `(看完小课堂「${m.lecture.title}」)` : '',
       ].filter(Boolean);
-      out.push(`${m.from === 'kid' && !m.opening && !m.enter ? '孩子' : '应用'}:${clip(did.join(' '), m.from === 'kid' ? 2000 : 200)}`);
+      if (did.length || m.action) out.push(`${m.from === 'kid' && !m.enter ? '孩子' : '应用'}:${clip(did.join(' '), m.from === 'kid' ? 2000 : 200)}`);
     }
     if (m.result === 'error') {
       out.push('老师:(这一轮没回完)');

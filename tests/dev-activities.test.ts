@@ -53,7 +53,7 @@ try {
   type Row = { tutor: string; name: string; state: string; fixes: number; buttons: number; examples: number };
   const list = (await route('GET', '/api/dev/activities', ctx)).json as Row[];
   const row = (t: string, n: string) => list.find((r) => r.tutor === t && r.name === n);
-  check('列:出厂十三个加家长自己加的一份,例子文件不算 activity', list.length === 14 && !list.some((r) => r.name.endsWith('.例子')), JSON.stringify(list.map((r) => r.tutor + '/' + r.name)));
+  check('列:出厂十二个加家长自己加的一份,例子文件不算 activity', list.length === 13 && !list.some((r) => r.name.endsWith('.例子')), JSON.stringify(list.map((r) => r.tutor + '/' + r.name)));
   check('列:练词 没有出厂记录、首页 2 个按钮、没有例子;看图说话 出厂最新、4 个例子', row('chinese-tutor', '看图说话')?.state === 'latest' && row('chinese-tutor', '看图说话')?.examples === 4 && row('chinese-tutor', '练词')?.state === 'untracked' && row('chinese-tutor', '练词')?.buttons === 2 && row('chinese-tutor', '练词')?.examples === 0, JSON.stringify(row('chinese-tutor', '练词')));
   check('列:听写不是 activity,不列', !row('chinese-tutor', '听写') && !row('english-tutor', '听写'));
 
@@ -93,7 +93,7 @@ try {
   // ---- 恢复出厂 ----
   const rs = await route('POST', base + '/restore', ctx, {});
   check('恢复出厂:换回出厂那份,你这份留 .bak,状态回最新', rs.status === 200 && readFileSync(kfile, 'utf8') === kantu && readFileSync(kfile + '.bak', 'utf8') === edited && (rs.json as { bak: string }).bak === 'agents/chinese-tutor/activities/看图说话.md.bak' && ((await route('GET', base, ctx)).json as { state: string }).state === 'latest', JSON.stringify(rs.json));
-  writeFileSync(join(root, 'agents', 'math-tutor', 'activities', '自家的.md'), '---\nname: 自家的\ndescription: 试\nbase: photo\n---\n\n## 老师怎么带\n\n你是数学老师。\n');
+  writeFileSync(join(root, 'agents', 'math-tutor', 'activities', '自家的.md'), '---\nname: 自家的\ndescription: 试\nbase: homework\n---\n\n## 老师怎么带\n\n你是数学老师。\n');
   const own = '/api/dev/activities/math-tutor/' + encodeURIComponent('自家的');
   check('自家加的:列得出、没有出厂那份可比、恢复出厂 400', ((await route('GET', own, ctx)).json as { state: string; shipped: boolean }).state === 'untracked' && ((await route('POST', own + '/check', ctx, { text: '---\nname: 自家的\n---\n' })).json as Chk).diff === null && (await route('POST', own + '/restore', ctx, {})).status === 400);
 

@@ -106,8 +106,8 @@ const tutors: Record<string, HomeTutorInfo> = {
   const seen: string[] = [];
   kidButtons([{ kind: 'activity', label: '出题', activity: '预习', params: { 范围: '春风' } }, { kind: 'lecture', label: '课', bundle: 'b1' }] as never[], { activity: (n, p) => { seen.push(n + JSON.stringify(p)); return true; }, lectureActivity: '小课堂' });
   check('判断用不用得了时带上按钮的参数(小课堂挂的不带)', seen.join(' ') === '预习{"范围":"春风"} 小课堂{}', seen.join(' '));
-  const looked = kidButtons([{ kind: 'activity', label: '口语', activity: '口语课', params: {} }, { kind: 'activity', label: '预', activity: '预习', params: {} }] as never[], { look: (n) => activityLook(n === '口语课' ? { base: 'photo', listen: 'open' } : { base: '别的' }) });
-  check('activity 按钮带上铺哪种页、一直听不听(同方砖;认不得的 base 不带)', JSON.stringify(looked) === '[{"id":0,"kind":"start","label":"口语","base":"photo","listen":"open"},{"id":1,"kind":"start","label":"预"}]', JSON.stringify(looked));
+  const looked = kidButtons([{ kind: 'activity', label: '口语', activity: '口语课', params: {} }, { kind: 'activity', label: '预', activity: '预习', params: {} }] as never[], { look: (n) => activityLook(n === '口语课' ? { base: 'homework', listen: 'open' } : { base: '别的' }) });
+  check('activity 按钮带上铺哪种页、一直听不听(同方砖;认不得的 base 不带)', JSON.stringify(looked) === '[{"id":0,"kind":"start","label":"口语","base":"homework","listen":"open"},{"id":1,"kind":"start","label":"预"}]', JSON.stringify(looked));
   const taken = new Set(['2026-09-17-2130', '2026-09-17-2130-2']);
   check('发布 id:时分,同一分钟加序号', homeId(new Date(2026, 8, 17, 21, 30), (x) => taken.has(x)) === '2026-09-17-2130-3' && homeId(new Date(2026, 8, 17, 8, 5), () => false) === '2026-09-17-0805');
 }

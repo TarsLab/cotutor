@@ -77,13 +77,16 @@ const ix = bookIndexOf();
 {
   const file = (head: string): string => `---\nname: 试\ndescription: 试\n${head}\n---\n\n## 老师怎么带\n\n你是老师。\n第一句: 好。\n收: 好。\n`;
   const issues = (head: string, level = 'fix'): string[] => checkActivity(parseActivity(file(head)).activity).filter((i) => i.level === level).map((i) => i.text);
-  check('base: textbook、base: photo 读得出', parseActivity(file('base: textbook')).activity.base === 'textbook' && parseActivity(file('base: photo')).activity.base === 'photo' && !issues('base: textbook').length && !issues('base: photo').length);
+  check('base: textbook、base: homework 读得出', parseActivity(file('base: textbook')).activity.base === 'textbook' && parseActivity(file('base: homework')).activity.base === 'homework' && !issues('base: textbook').length && !issues('base: homework').length);
   check('base 写了不认得的:要改', issues('base: 课本').some((t) => t.includes('不认得')));
   const old = parseActivity(file('board: page\ncards: kit')).activity;
-  check('旧的头还认:board: page 没写 base 的当 base: photo,cards 读进来就丢;check 提一句(不算要改)', old.base === 'photo' && !('cards' in old) && !issues('board: page\ncards: kit').length && issues('board: page\ncards: kit', 'note').some((t) => t.includes('不用再写了') && t.includes('base: photo')), JSON.stringify(old));
+  check('旧的头还认:board: page 没写 base 的当 base: homework,cards 读进来就丢;check 提一句(不算要改)', old.base === 'homework' && !('cards' in old) && !issues('board: page\ncards: kit').length && issues('board: page\ncards: kit', 'note').some((t) => t.includes('不用再写了') && t.includes('base: homework')), JSON.stringify(old));
+  const legacy = 'base: photo\nstart: tutor';
+  const parsed = parseActivity(file(legacy)).activity;
+  check('旧拍照底和自动开场读进来就丢，铺 activity 同名的册', parsed.base === 'homework' && parsed.book === parsed.name && !('start' in parsed) && !issues(legacy).length && issues(legacy, 'note').some((t) => t.includes('base: photo') && t.includes('start: tutor')));
   check('旧的 board: page + base: textbook:照 base: textbook', parseActivity(file('board: page\nbase: textbook')).activity.base === 'textbook');
-  check('reply: mouth 读得出;写错要改', parseActivity(file('base: photo\nreply: mouth')).activity.reply === 'mouth' && !issues('reply: mouth').length && issues('reply: 嘴').some((t) => t.includes('不认得')));
-  check('listen: open 读得出;写错要改', parseActivity(file('base: photo\nlisten: open')).activity.listen === 'open' && !issues('listen: open').length && issues('listen: 一直').some((t) => t.includes('不认得')));
+  check('reply: mouth 读得出;写错要改', parseActivity(file('base: homework\nreply: mouth')).activity.reply === 'mouth' && !issues('reply: mouth').length && issues('reply: 嘴').some((t) => t.includes('不认得')));
+  check('listen: open 读得出;写错要改', parseActivity(file('base: homework\nlisten: open')).activity.listen === 'open' && !issues('listen: open').length && issues('listen: 一直').some((t) => t.includes('不认得')));
 }
 
 // ---- 全流程 ----
@@ -106,7 +109,7 @@ const ix = bookIndexOf();
   const ws = loadWorkspace(root);
 
   const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { kind: string; props: { tutor?: string; tiles?: { id: string; base?: string; live?: { image: string | null; pdf?: { book: string; page: number; cut: number } } }[] } }[] };
-  check('还没放课本:语文、数学的牌上都不出「课本」,点了 400', h.cards.every((c) => !c.props.tiles?.some((x) => x.id === 'textbook')) && (await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'textbook' } })).status === 400, JSON.stringify(h.cards.map((c) => c.props.tiles)));
+  check('还没放课本:语文、数学的牌上都不出「课本」,点了 400', h.cards.filter((c) => c.props.tutor === T || c.props.tutor === 'math-tutor').every((c) => !c.props.tiles?.some((x) => x.id === 'textbook')) && (await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'textbook' } })).status === 400, JSON.stringify(h.cards.map((c) => c.props.tiles)));
   const parentTile = ((await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; tiles: { id: string; noBook?: string }[] }[] }).tutors.find((t) => t.name === T)?.tiles.find((x) => x.id === 'textbook');
   check('家长端那块说去哪下载、放哪', Boolean(parentTile?.noBook?.includes('教材/') && parentTile.noBook.includes('语文')), JSON.stringify(parentTile));
 

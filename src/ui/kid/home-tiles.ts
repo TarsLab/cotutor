@@ -3,8 +3,8 @@
  * 册(课本、作业本、练习册)铺封面,不用这里的图(kid-page 的 coverArt);这里是别的卡竖着画的图,和封面一样大、并排不跳:
  * - 方砖(TILE_ART,按老师的 mark 挑,三门主科各一套,别的老师用不带学科内容的一套):课本 = 书页,
  *   检查作业 = 作业本 + 放大镜(检查作业铺作业本时是封面,这张只给没铺作业本的),口语课 = 说话的气泡 + 孩子;
- *   课本那块有课本才出、总是封面,图只是兜底。
- * - 家长排的 activity(ACT_ART):按它往页上铺什么挑——课本(一页夹一根书签)、照片(一幅竖的图 + 说话的气泡)、都不铺的(气泡 + 孩子)。
+ *   语数课本有 PDF 才出，英语课本铺英语书。
+ * - 家长排的 activity(ACT_ART):按页底挑课本、照片册或练习册的图，其余用说话的气泡。
  * - 常驻的听写(EXTRA_ART):语文两列三行空的田字格 + 一支笔,英语拍照听写三条四线格 + 相机。
  * 都是 viewBox 0 0 150 210,铺满框;currentColor = 学科色(卡上的 --sc),浅色线是固定的米色 / 灰蓝。学科特色只在图里,点了和 activity 按钮一样(见 kid-page 的 pickButton)。
  */
@@ -50,10 +50,8 @@ export const TILE_ART: Readonly<Record<BoardMarkId | 'plain', TileArt>> = {
 };
 
 /** 家长排的 activity 卡上的图:按这个 activity 往页上铺什么挑(按钮带的 base);练习册的按钮铺封面,这张只兜底 */
-export const ACT_ART: Readonly<Record<'textbook' | 'photo' | 'talk' | 'workbook' | 'homework', string>> = {
+export const ACT_ART: Readonly<Record<'textbook' | 'talk' | 'workbook' | 'homework', string>> = {
   textbook: BOOK_PAGE,
-  photo: '<rect x="27" y="30" width="96" height="120" rx="3" fill="#e3eff6"></rect><circle cx="98" cy="58" r="10" fill="#f6c453"></circle><path d="M27 150 L62 98 L86 126 L102 110 L123 138 V150 Z" fill="#a9cf9b"></path><circle cx="48" cy="134" r="6" fill="#e8a0a0"></circle><path d="M48 140 V150" stroke="#7a9c66" stroke-width="2"></path>' +
-    '<path d="M58 160 H112 A6 6 0 0 1 118 166 V180 A6 6 0 0 1 112 186 H76 L66 194 L68 186 H58 A6 6 0 0 1 52 180 V166 A6 6 0 0 1 58 160 Z" fill="#fff" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path><circle cx="74" cy="173" r="2.2" fill="currentColor"></circle><circle cx="85" cy="173" r="2.2" fill="currentColor"></circle><circle cx="96" cy="173" r="2.2" fill="currentColor"></circle>',
   talk: talk('', 0, ROUND),
   workbook: '<rect x="30" y="26" width="90" height="140" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"></rect><path d="M42 50 H86 M42 76 H72 M42 102 H72 M42 128 H72" stroke="#d9b97a" stroke-width="3" stroke-linecap="round"></path><g fill="none" stroke="#b9a988"><rect x="82" y="68" width="22" height="16"></rect><rect x="82" y="94" width="22" height="16"></rect><rect x="82" y="120" width="22" height="16"></rect></g>',
   homework: check('', '', 0, ROUND),

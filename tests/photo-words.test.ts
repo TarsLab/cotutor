@@ -6,7 +6,6 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, done } from './_check.ts';
-import { pinPhotoPreview } from './_photo-preview.ts';
 import { kidSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
 
@@ -93,11 +92,10 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   check('英文的行照原样留着空格(按词点要它)', r.items[0]?.text === 'yellow' && r.lines[0]?.text === 'What colour is it?' && r.full[0] === 'What colour is it', JSON.stringify([r.lines, r.full]));
 }
 
-// ---- 全流程:预习里发照片 → 后台认 → 孩子端问得到;别的话题不认 ----
+// ---- 全流程:检查作业里发照片 → 后台认 → 孩子端问得到;别的话题不认 ----
 {
   const teacher = await startFakeTeacher();
   const { root } = await initWorkspace({ slug: 'words', name: '小字', dir: join(home, 'ws-words') });
-  pinPhotoPreview(root);
   const cfgFile = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cfgFile, 'utf8')) as { runtimes: unknown; tutors: Record<string, { runtime?: string }> };
   cfg.runtimes = { ...FAKE_RUNTIMES };
@@ -110,9 +108,9 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   const upload = async (tutor: string): Promise<string> => ((await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: `data:image/jpeg;base64,${JPG.toString('base64')}` })).json as { path: string }).path;
   const words = async (path: string): Promise<{ status: number; json: { state?: string; items?: { text: string }[]; lines?: { text: string }[] } }> => route('GET', `/api/kid/photo-words?p=${encodeURIComponent(path)}`, ctx) as never;
 
-  // 预习:点方砖开话题(老师先请拍照),再发照片
+  // 检查作业进门，再发照片
   const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null };
-  const first = await kidSend(ctx, 'chinese-tutor', { text: '', via: { home: h.home, button: 'textbook' } });
+  const first = await route('POST', '/api/kid/enter?tutor=chinese-tutor', ctx, { via: { home: h.home, button: 'check' } });
   await wait('chinese-tutor');
   const p1 = await upload('chinese-tutor');
   check('还没发给老师的照片:问得到,还没认(none)', (await words(p1)).status === 200 && (await words(p1)).json.state === 'none');
@@ -120,13 +118,15 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   await wait('chinese-tutor');
   await ctx.runner.flush();
   const got = await words(p1);
-  check('预习里发的照片:后台认了,孩子端拿到带框的三项', sent.status === 202 && got.json.state === 'done' && got.json.items?.map((x) => x.text).join() === '变,海洋,晒' && got.json.lines?.length === 1, JSON.stringify({ first: first.json, sent: sent.json, got: got.json }));
-  check('认的要求是预习 activity「认字收到什么」那段填好格式', asked.length === 1 && asked[0].includes('孩子预习时会在照片上点它们') && asked[0].includes('一行一段 JSON') && asked[0].includes('"box": [左, 上, 右, 下]};不要拼音') && !asked[0].includes('{{格式}}'), asked[0]?.slice(0, 80));
+  check('检查作业里发的照片:后台认了,孩子端拿到带框的三项', sent.status === 202 && got.json.state === 'done' && got.json.items?.map((x) => x.text).join() === '变,海洋,晒' && got.json.lines?.length === 1, JSON.stringify({ first: first.json, sent: sent.json, got: got.json }));
+  check('认的要求是检查作业 activity「认字收到什么」那段填好格式', asked.length === 1 && asked[0].includes('孩子会在照片上点它们') && asked[0].includes('一行一段 JSON') && asked[0].includes('"box": [左, 上, 右, 下]};不要拼音') && !asked[0].includes('{{格式}}'), asked[0]?.slice(0, 80));
   check('认出的落在照片旁边', existsSync(wordsFile(join(root, p1))));
 
-  // 新话题(不是 activity)里发照片:不认
+  // 没有认字工具的 activity 也能收照片，后台不用认字。
   const p2 = await upload('math-tutor');
-  await kidSend(ctx, 'math-tutor', { text: '看看这道题', photos: [p2] });
+  const { writeChat, chatStart } = await import('./_chat.ts');
+  writeChat(root, ['math-tutor']);
+  await chatStart(ctx, 'math-tutor', { text: '看看这道题', photos: [p2] });
   await wait('math-tutor');
   await ctx.runner.flush();
   check('没有「认字收到什么」的话题里发照片:不认(不花这个钱)', asked.length === 1 && (await words(p2)).json.state === 'none');

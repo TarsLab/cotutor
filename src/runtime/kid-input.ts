@@ -91,14 +91,6 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     pick = undefined;
     activity = { name: button.activity, params: button.params };
   }
-  if (body.opening === true) {
-    if (!thread || via || photos?.length || action) return reject(400, 'bad_request');
-    const ths = threads(today.messages);
-    const mine = today.messages.filter((_, i) => ths[i] === thread);
-    const first = mine[0], last = mine.at(-1);
-    if (!first?.activity || (!last?.enter && last?.backMinutes === undefined) || (await readActivity(ws, tutor, first.activity.name))?.start !== 'tutor') return reject(400, 'bad_request');
-    text = last.enter ? first.text : '回来了';
-  }
   if (!entering && !text.trim() && !action && !photos?.length) return reject(400, 'bad_request');
   // 不开新话题的:要接着今天的一个话题(写了 thread 就是它,没写是最后那个);一个也没有 → 400,孩子端回首页从按钮开始
   if (!newThread) {
@@ -113,7 +105,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
       home = { button: dv.label, ...(b?.brief ? { brief: b.brief } : {}) };
     }
   }
-  return { input: { from: 'kid', text, ...(body.opening === true ? { opening: true as const } : {}), action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(home ? { home } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };
+  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(home ? { home } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };
 }
 
 /** 消息里的 photos[]:都得是 captures/ 里在的文件(相对 workspace 根);不合法 → null */

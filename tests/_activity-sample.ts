@@ -6,7 +6,7 @@ export const SAMPLE_ACTIVITY = [
   '---',
   'name: 练词',
   'description: 试解析用:家长给几个词,老师一节问一个',
-  'base: photo',
+  'base: homework',
   '---',
   '',
   '<!-- 给人看 -->',

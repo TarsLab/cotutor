@@ -284,20 +284,16 @@ export interface KidHomeTile {
   label: string;
   /** 铺课本、作业本的方砖的封面 */
   cover?: KidCover;
-  /**
-   * 这一节课铺哪种页(头上的 base:):photo = 孩子端点了先到拍照屏,带着照片(或白纸)开话题;textbook = 不到拍照屏,直接开话题、铺课本的目录;
-   * homework = 不到拍照屏,直接开话题、铺作业本一整本(在最后那张白纸上拍照)
-   */
+  /** 点砖进门时铺的页，照片册在最后一张白纸上拍照。 */
   base?: ActivityBase;
   /** 一直听(头上的 listen: open):孩子端进去不用按着说 */
   listen?: 'open';
 }
 
 /** activity 头上孩子端进去前就要知道的:铺哪种页、一直听不听(方砖、activity 按钮、小课堂按钮都带) */
-/** activity 头上孩子端要知道的:铺哪种页、一直听、老师先说(start: tutor;没有 = 孩子先说,进门不叫老师) */
-export interface ActivityLook { base?: ActivityBase; listen?: 'open'; start?: 'tutor' }
+export interface ActivityLook { base?: ActivityBase; listen?: 'open' }
 /** activity 文件头 → 孩子端要的那两样 */
-export const activityLook = (a: { base?: string; listen?: string; start?: string } | null | undefined): ActivityLook => ({ ...(a?.base === 'textbook' || a?.base === 'photo' || a?.base === 'lecture' || a?.base === 'workbook' || a?.base === 'homework' ? { base: a.base } : {}), ...(a?.listen === 'open' ? { listen: 'open' as const } : {}), ...(a?.start === 'tutor' ? { start: 'tutor' as const } : {}) });
+export const activityLook = (a: { base?: string; listen?: string } | null | undefined): ActivityLook => ({ ...(a?.base === 'textbook' || a?.base === 'lecture' || a?.base === 'workbook' || a?.base === 'homework' ? { base: a.base } : {}), ...(a?.listen === 'open' ? { listen: 'open' as const } : {}) });
 
 /** 这位老师牌上的方砖:开着的(on,牌上的先后)里,家里那个 activity 用得了的才出 */
 export function kidTiles(on: readonly HomeTileId[], opts: { usable: (activity: string) => boolean; looks?: ReadonlyMap<string, ActivityLook>; covers?: ReadonlyMap<string, KidCover> }): KidHomeTile[] {

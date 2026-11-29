@@ -317,7 +317,7 @@ export async function doctorWorkspace(
             name: `activity.${key}`,
             ok: !fixes.length && st?.state !== 'upgradable',
             required: false,
-            detail: fixes.length ? `${origin};${fixes.length} 条要改,第一条:${fixes[0].line ? `第 ${fixes[0].line} 行 ` : ''}${fixes[0].text}` : origin,
+            detail: fixes.length ? `${origin};${fixes.length} 条要改,第一条:${fixes[0].line ? `第 ${fixes[0].line} 行 ` : ''}${fixes[0].text}` : [origin, ...r.issues.map((i) => i.text)].join('。'),
             fix: fixes.length ? `cotutor activity check ${r.tutor} ${r.name} 看全` : st?.state === 'upgradable' ? 'cotutor refresh 换新版' : undefined,
             cmd: !fixes.length && st?.state === 'upgradable' ? refresh : undefined,
           });

@@ -23,10 +23,10 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
   }
   for (const [thread, mine] of groups) {
     const first = mine[0];
-    if (!first.activity || first.from === 'system' || first.lecture || first.base === 'lecture' || first.eval || index.booked[thread]) continue;
+    if (!first.activity || first.from === 'system' || first.lecture || !canResume(first) || first.eval || index.booked[thread]) continue;
     const key = activityKey(first.activity, first);
     if (!keys.has(key) || !sameRuntime(index, thread, runtime) || !spokeIn(mine, thread)) continue;
-    if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && !m.opening && (m.photos?.length || m.action || m.via?.label !== m.text))) continue;
+    if (!mine.some((m) => m.from === 'kid' && !m.enter && m.backMinutes === undefined && (m.photos?.length || m.action || (m.text.trim() && m.via?.label !== m.text)))) continue;
     const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));
     if (now.getTime() - at >= ws.config.kid.resumeHours * 3_600_000 || (matches.get(key)?.at ?? 0) > at) continue;
     const photo = mine.flatMap((m) => m.from === 'kid' ? m.photos ?? [] : []).at(-1);
@@ -35,4 +35,4 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
   return matches;
 }
 
-export const canResume = (a: { base?: string; start?: string }): boolean => a.base !== 'lecture' && (a.start === 'tutor' || ['textbook', 'workbook', 'homework'].includes(a.base ?? ''));
+export const canResume = (a: { base?: string }): boolean => a.base === 'textbook' || a.base === 'workbook' || a.base === 'homework';

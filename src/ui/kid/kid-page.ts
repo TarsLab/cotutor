@@ -772,8 +772,13 @@ ${HOME_TILES_JS}
     return h('button', { type: 'button', class: 'bt bt-' + b.kind + ' bt-act' + (b.cover ? ' bt-cover' : ''), 'data-bid': String(b.id), on },
       entryFace(t, b, b.cover ? null : h('span', { class: 'ta', html: actArt(b.base) })), entryLabel(b));
   };
-  const tileButton = (t, x) => h('button', { type: 'button', class: 'bt bt-tile' + (x.cover ? ' bt-cover' : ''), 'data-tile': x.id, style: '--sc:' + colorOf(t), on: { click: () => pickButton(t, { ...x, kind: 'start' }) } },
-    entryFace(t, x, x.cover ? null : h('span', { class: 'ta', html: tileArt(t.mark, x.id) })), entryLabel(x));
+  const tileButton = (t, x) => {
+    const oral = x.id === 'talk' && x.cover?.kind === 'homework';
+    const label = x.id === 'textbook' && x.cover?.kind === 'homework' ? x.cover.title : x.label;
+    return h('button', { type: 'button', class: 'bt bt-tile' + (oral ? ' bt-oral' : x.cover ? ' bt-cover' : ''), 'data-tile': x.id, style: '--sc:' + colorOf(t), on: { click: () => pickButton(t, { ...x, kind: 'start' }) } },
+      oral ? h('span', { class: 'oral-book', 'aria-hidden': true }) : entryFace(t, x, x.cover ? null : h('span', { class: 'ta', html: tileArt(t.mark, x.id) })),
+      entryLabel({ ...x, label }), oral ? h('small', {}, '翻开' + x.cover.title + ',跟老师说英文') : null);
+  };
   /**
    * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 cards/tutor/card.css):
    * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;作业本 = 学科色 +「作业本」+ 最近一张和那天;练习册 = 第一页

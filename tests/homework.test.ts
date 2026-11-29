@@ -60,7 +60,7 @@ function pdfPages(buf: Buffer): number | null {
   const checkFile = join(activities, '检查作业.md');
   const checkActivity = readFileSync(checkFile, 'utf8');
   writeFileSync(checkFile, checkActivity.replace('book: 作业本\n', '')); // 旧 workspace 未填册名
-  writeFileSync(join(activities, '预习.md'), checkActivity.replace('name: 检查作业', 'name: 预习').replace('book: 作业本', 'book: 观察本'));
+  writeFileSync(join(activities, '课本.md'), checkActivity.replace('name: 检查作业', 'name: 课本').replace('book: 作业本', 'book: 观察本'));
   let now = new Date(2026, 10, 20, 19, 5);
   const ws = loadWorkspace(root);
   const ctx = createContext(ws, { now: () => now });
@@ -153,7 +153,7 @@ function pdfPages(buf: Buffer): number | null {
   check('导出不给日子回 400', (await route('GET', `/api/parent/homework/pdf?tutor=${T}&days=`, ctx)).status === 400);
 
   // 两本都收过同一张图，另一册还收了一张自己的图。
-  const otherVia = { ...via, button: 'preview' };
+  const otherVia = { ...via, button: 'textbook' };
   const otherPhoto = await upload(1200, 1100);
   const other = await kidSend(ctx, T, { text: '', via: otherVia, photos: [p1, otherPhoto] });
   await wait();
@@ -164,7 +164,7 @@ function pdfPages(buf: Buffer): number | null {
     && !Object.keys(((await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${otherThread}&src=${encodeURIComponent(p1)}`, ctx)).json as { past: object }).past).length);
   const homeWithBooks = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; tiles?: { id: string; cover?: { title: string; image: string } }[] } }[] };
   const covers = homeWithBooks.cards.find((c) => c.props.tutor === T)?.props.tiles;
-  for (const [id, title, src] of [['check', '作业本', p3], ['preview', '观察本', otherPhoto]]) {
+  for (const [id, title, src] of [['check', '作业本', p3], ['textbook', '观察本', otherPhoto]]) {
     const cover = covers?.find((x) => x.id === id)?.cover;
     check(title + '的封面是自己最后一张，取图地址能打开', cover?.title === title && (await route('GET', cover.image, ctx)).file === join(title === '作业本' ? ws.paths.homework : join(ws.paths.vault, title), '数学', '2026-11-23', src.split('/').pop()!));
   }

@@ -69,14 +69,12 @@ export type TutorExtra = (typeof TUTOR_EXTRAS)[number];
 /**
  * 老师卡上常驻的方砖:先后就是牌上的先后。
  * id 记在消息的 via.button;activity 是老师家里同名的文件(agents/<老师>/activities/<名>.md),孩子看到的字也是它。
- * 家里有那个文件才出那一块(语文、数学出厂有课本、检查作业;英语有预习、检查作业、复习、口语课);cotutor.json 的 tiles 只记关掉的,升级来的老 workspace 自动就有。
+ * 家里有那个文件才出那一块(语文、数学出厂有课本、检查作业;英语有课本、检查作业、口语课);cotutor.json 的 tiles 只记关掉的,升级来的老 workspace 自动就有。
  * 铺课本的(base: textbook)还要 vault 里有这一科这学期的课本 PDF 才出(src/runtime/home/store.ts 的 bookReady)
  */
 export const HOME_TILES = [
   { id: 'textbook', activity: '课本' },
-  { id: 'preview', activity: '预习' },
   { id: 'check', activity: '检查作业' },
-  { id: 'review', activity: '复习' },
   { id: 'talk', activity: '口语课' },
 ] as const;
 export type HomeTileId = (typeof HOME_TILES)[number]['id'];
@@ -102,7 +100,9 @@ export const TutorSchema = z.object({
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
   extras: z.preprocess((v) => (Array.isArray(v) ? v.filter((k) => !RETIRED_EXTRAS.includes(k)) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写(含拍照听写);不写按学科给缺省:语文有听写,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
-  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、preview 预习、check 检查作业、review 复习、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;课本还要 vault 里有这一科的课本 PDF)'),
+  tiles: z.preprocess((v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).filter(([id]) => id !== 'preview' && id !== 'review')) : v,
+    z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict()).optional().describe('老师卡上常驻的方砖:textbook 课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
 });
 export type Tutor = z.infer<typeof TutorSchema>;
 

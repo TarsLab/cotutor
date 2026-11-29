@@ -140,7 +140,7 @@ activity 看图说话 我要看图说话
 `;
   draft(BAD);
   const c1 = await run(['home', 'check']);
-  check('check:要改两条(首页放不了选择题、小课堂的课包不在)带行号,exit 1;缺的老师说会补', c1.code === 1 && c1.out.includes('要改 2 条') && c1.out.includes('✗ 第 16 行 首页只放老师卡(tutor)和听写卡(dictation),choice 卡放不了') && c1.out.includes('2026-09-15-nope') && c1.out.includes('英语老师 english-tutor(没写,应用补):▦ 预习') && c1.out.includes('▶ 我要预习小蝌蚪找妈妈 → activity 课本(讲法 16 字)') && c1.out.includes('dictation「'), c1.out);
+  check('check:要改两条(首页放不了选择题、小课堂的课包不在)带行号,exit 1;缺的老师说会补', c1.code === 1 && c1.out.includes('要改 2 条') && c1.out.includes('✗ 第 16 行 首页只放老师卡(tutor)和听写卡(dictation),choice 卡放不了') && c1.out.includes('2026-09-15-nope') && c1.out.includes('英语老师 english-tutor(没写,应用补):▦ 课本') && c1.out.includes('▶ 我要预习小蝌蚪找妈妈 → activity 课本(讲法 16 字)') && c1.out.includes('dictation「'), c1.out);
   const p1 = await run(['home', 'publish']);
   check('publish:有要改的不发,exit 1,没有 published.json', p1.code === 1 && p1.out.includes('没发布') && !existsSync(join(root, 'home', 'published.json')), p1.out);
 
@@ -208,11 +208,11 @@ activity 看图说话 我要看图说话
   const m3 = (await readIndex(ctx.ws, 'chinese-tutor', '2026-09-17')).messages.find((m) => m.job === (s3.json as { job: string }).job)!;
   check('不带按钮的接着那个话题:孩子自己的话', m3.thread === j1 && m3.text === '小蝌蚪后来呢' && !m3.via);
 
-  // 方砖:出厂的老师家里有的,不经发布常驻(语文、数学课本、检查作业;英语预习、检查作业、复习、口语课);课本要有课本;点了 = 那个 activity、发方砖上的字;关掉的不出、点了 400
+  // 方砖:出厂的老师家里有的,不经发布常驻(语文、数学课本、检查作业;英语课本、检查作业、口语课);课本要有课本;点了 = 那个 activity、发方砖上的字;关掉的不出、点了 400
   type Tile = { live?: Live; id: string; label: string };
   const tilesOf = (h: KidHome, tutor: string): Tile[] => (h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === tutor)?.props as { tiles?: Tile[] } | undefined)?.tiles ?? [];
   const ht = await kidHome();
-  check('方砖:语文有课本、检查作业;数学没放课本,只有检查作业;英语预习、检查作业、复习、口语课(一直听)', tilesOf(ht, 'chinese-tutor').map((x) => `${x.id}:${x.label}`).join() === 'textbook:课本,check:检查作业' && (tilesOf(ht, 'chinese-tutor')[0] as { base?: string }).base === 'textbook' && tilesOf(ht, 'math-tutor').map((x) => `${x.id}:${x.label}`).join() === 'check:检查作业' && tilesOf(ht, 'english-tutor').map((x) => `${x.id}:${x.label}`).join() === 'preview:预习,check:检查作业,review:复习,talk:口语课' && (tilesOf(ht, 'english-tutor')[3] as { listen?: string } | undefined)?.listen === 'open', JSON.stringify(tilesOf(ht, 'english-tutor')));
+  check('方砖:语文有课本、检查作业;数学没放课本,只有检查作业;英语课本、检查作业、口语课(一直听)', tilesOf(ht, 'chinese-tutor').map((x) => `${x.id}:${x.label}`).join() === 'textbook:课本,check:检查作业' && (tilesOf(ht, 'chinese-tutor')[0] as { base?: string }).base === 'textbook' && tilesOf(ht, 'math-tutor').map((x) => `${x.id}:${x.label}`).join() === 'check:检查作业' && tilesOf(ht, 'english-tutor').map((x) => `${x.id}:${x.label}`).join() === 'textbook:课本,check:检查作业,talk:口语课' && (tilesOf(ht, 'english-tutor')[2] as { listen?: string } | undefined)?.listen === 'open', JSON.stringify(tilesOf(ht, 'english-tutor')));
   check('没放课本的点「课本」400', (await kidSend('math-tutor', { text: '', via: { home: h1.home, button: 'textbook' } })).status === 400);
   const sTile = await kidSend('english-tutor', { text: '', via: { home: h1.home, button: 'check' } });
   await wait('english-tutor');
@@ -233,7 +233,7 @@ activity 看图说话 我要看图说话
   const preview = await route('PUT', '/api/kid/conversations/english-tutor/preview', ctx, { thread: mt?.thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
   check('舞台预览优先，并带话题和日期', preview.status === 200 && (await checkLive())?.image?.includes('preview?thread=' + mt?.thread + '&date=2026-09-17'));
   withTutor('english-tutor', { tiles: { check: false } });
-  check('关掉的方砖不出', tilesOf(await kidHome(), 'english-tutor').map((x) => x.id).join() === 'preview,review,talk');
+  check('关掉的方砖不出', tilesOf(await kidHome(), 'english-tutor').map((x) => x.id).join() === 'textbook,talk');
   check('关掉的方砖点了 400(孩子端刷新首页)', (await kidSend('english-tutor', { text: '', via: { home: h1.home, button: 'check' } })).status === 400);
   withTutor('english-tutor', { tiles: undefined });
   const themeCss = await route('GET', '/kid/theme.css', ctx);

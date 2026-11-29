@@ -60,12 +60,12 @@ check('照片的宽高只读文件头:jpeg 的 SOF、png 的 IHDR;不是图回 n
   const history = (thread: string): { user: { images: string[]; boards?: string[] } }[] => readFileSync(join(root, 'conversations', T, `${date}.${thread}.brain.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
   const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { kind: string; props: { tutor?: string; tiles?: { id: string; base?: string }[] } }[] };
-  const tile = h.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'preview');
-  check('首页的「预习」方砖说它铺孩子拍的照片(孩子端点了先到拍照屏)', tile?.base === 'photo', JSON.stringify(tile));
+  const tile = h.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'textbook');
+  check('首页的「课本」方砖说它铺孩子拍的照片(孩子端点了先到拍照屏)', tile?.base === 'photo', JSON.stringify(tile));
   const up = (await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${jpeg(2000, 1500).toString('base64')}` })).json as { path: string; w: number; h: number };
   check('上传照片:回路径和宽高(孩子端照它先铺上照片页)', up.path.startsWith('captures/') && up.w === 2000 && up.h === 1500, JSON.stringify(up));
   const p1 = up.path;
-  const first = await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'preview' }, photos: [p1] });
+  const first = await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'textbook' }, photos: [p1] });
   await wait();
   const job1 = String(first.json.job);
   const thread = String(first.json.thread);
@@ -116,7 +116,7 @@ check('照片的宽高只读文件头:jpeg 的 SOF、png 的 IHDR;不是图回 n
 
   // 没拍:白纸页
   now = new Date(2026, 10, 16, 19, 20);
-  const blank = await kidSend(ctx, T, { text: '预习', via: { home: h.home, button: 'preview' } });
+  const blank = await kidSend(ctx, T, { text: '预习', via: { home: h.home, button: 'textbook' } });
   await wait();
   const lb = await lesson(String(blank.json.thread));
   check('不拍就开始:铺一张白纸页;底说白纸', lb?.at === '白纸' && lessonPage(lb!)?.kind === 'white' && promptOf(String(blank.json.job)).includes('底: "白纸(老师摆、写的都在上面)"') && !lessonStrip(lb!), JSON.stringify(lb));

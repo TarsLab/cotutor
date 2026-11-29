@@ -70,8 +70,8 @@ try {
 
   // 每个新 activity 都能检查、解析例子、填参数并进入独立提示词。
   const refs = await shippedActivities(root);
-  // 语文、数学的预习、复习合成了「课本」;英语照旧
-  const common: Record<string, string[]> = { 'chinese-tutor': ['课本', '检查作业'], 'math-tutor': ['课本', '检查作业'], 'english-tutor': ['预习', '检查作业', '复习'] };
+  // 三科的预习和复习都由「课本」带
+  const common: Record<string, string[]> = { 'chinese-tutor': ['课本', '检查作业'], 'math-tutor': ['课本', '检查作业'], 'english-tutor': ['课本', '检查作业'] };
   for (const [tutor, names] of Object.entries(common)) {
     for (const name of names) {
       const file = refs.find((r) => r.tutor === tutor && r.name === name)!.file;
@@ -141,7 +141,7 @@ try {
     check('再 upgrade 一次不再挪', !(await upgradeActivities(old)).some((s) => s.action === 'moved'));
   }
 
-  // 2026-11-23 语文、数学的预习、复习合成「课本」:没改过的 refresh 删掉,改过的留着、报一句;英语的不动
+  // 三科原来的预习、复习:没改过的 refresh 删掉,改过的留着、报一句
   {
     const old = join(testHome, 'textbook-merged');
     await initWorkspace({ slug: 'kid', dir: old, grade: 2 });
@@ -151,6 +151,8 @@ try {
       writeFileSync(join(dir(t), `${name}.md`), text);
       om.activities![`${t}/${name}`] = { hash: sha256(recorded), version: '0.1.0' };
     };
+    put('english-tutor', '预习', '旧英语预习', '旧英语预习');
+    put('english-tutor', '复习', '旧英语复习', '旧英语复习');
     put('math-tutor', '预习', '旧的数学预习\n', '旧的数学预习\n');
     put('math-tutor', '预习.例子', '旧的例子\n', '旧的例子\n');
     put('math-tutor', '复习', '旧的数学复习\n', '旧的数学复习\n');
@@ -161,7 +163,7 @@ try {
     const act = (key: string): string | undefined => steps.find((s) => s.key === key)?.action;
     check('没改过的删掉(连例子),出厂记录也删', act('math-tutor/预习') === 'retired' && act('math-tutor/预习.例子') === 'retired' && act('math-tutor/复习') === 'retired' && !existsSync(join(dir('math-tutor'), '预习.md')) && !existsSync(join(dir('math-tutor'), '复习.md')) && !('math-tutor/预习' in (await readManifest(old)).activities!), JSON.stringify(steps.filter((s) => s.action.includes('retired'))));
     check('改过的留着、例子跟着留,说为什么', act('chinese-tutor/预习') === 'kept-retired' && act('chinese-tutor/预习.例子') === 'kept-retired' && existsSync(join(dir('chinese-tutor'), '预习.例子.md')) && readFileSync(join(dir('chinese-tutor'), '预习.md'), 'utf8').includes('家长加的一句') && steps.find((s) => s.key === 'chinese-tutor/预习')?.note === '出厂已经合成「课本」');
-    check('英语的预习、复习照旧是出厂件;两位老师都有课本', act('english-tutor/预习') === 'latest' && act('english-tutor/复习') === 'latest' && act('math-tutor/课本') === 'latest' && act('chinese-tutor/课本') === 'latest', JSON.stringify(steps.filter((s) => s.key.startsWith('english-tutor'))));
+    check('英语预习、复习也退役,三科都有课本', act('english-tutor/预习') === 'retired' && act('english-tutor/复习') === 'retired' && act('english-tutor/课本') === 'latest' && act('math-tutor/课本') === 'latest' && act('chinese-tutor/课本') === 'latest', JSON.stringify(steps.filter((s) => s.key.startsWith('english-tutor'))));
   }
 
   const { readLecture } = await import('../src/runtime/lecture.ts');

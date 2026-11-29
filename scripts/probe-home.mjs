@@ -136,11 +136,9 @@ try {
   await tap('.pc.front [data-tile="talk"]');
   ok('入口刚撤掉时回到首页', await until(`window.rejectedDoor && !document.querySelector('#tutor.on')`, 12));
   await tap('.pc.front [data-tile="talk"]');
-  ok('口语新话题保留选照片入口', await until(`document.querySelector('#photo-white').getBoundingClientRect().width > 0`));
   const oralDay = "(await (await fetch('/api/kid/conversations/english-tutor/today')).json())";
-  await tap('#photo-white');
   const ready = (question) => `(async () => { const d = ${oralDay}; return !d.pending && d.messages.some((m) => m.question === ${JSON.stringify(question)} && m.reply); })()`;
-  ok('口语新话题让老师先开场', await until(ready('口语课')));
+  ok('口语课进门就铺英语书、老师等孩子开口', await until(`document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把今天学的那一页拍进来'`) && await evaluate(`(async () => !${oralDay}.messages.at(-1)?.reply)()`));
   await evaluate(`document.querySelector('#typed').value = 'Hello!', document.querySelector('#go').click()`);
   ok('口语课收到了孩子的话', await until(ready('Hello!')));
   const thread = await evaluate(`(async () => ${oralDay}.messages.find((m) => m.question === 'Hello!')?.thread)()`);
@@ -156,9 +154,9 @@ try {
   await until("document.querySelector('#tabs [data-tutor=\"english-tutor\"]')");
   await pick('english-tutor');
   await tap('.pc.front [data-tile="talk"]');
-  ok('口语课回到同一话题，只送回来的开场', await until(`(async () => {
+  ok('口语课回到同一话题，上一句仍是孩子说的 Hello', await until(`(async () => {
     const mine = ${oralDay}.messages.filter((m) => m.thread === ${JSON.stringify(thread)});
-    return !document.querySelector('#photo-white').getBoundingClientRect().width && mine.filter((m) => m.question === '口语课' && m.reply).length === 1 && mine.at(-1)?.question === '回来了';
+    return document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-blank') && mine.filter((m) => m.reply).length === 1 && mine.find((m) => m.reply)?.question === 'Hello!';
   })()`));
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   ws.close();

@@ -50,7 +50,7 @@ const settle = async (tutor) => { for (let i = 0; i < 80; i++) { const d = (awai
 
 let browser = null;
 try {
-  const pre = await api('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '预习', activity: '预习', params: {} }] });
+  const pre = await api('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '预习', activity: '课本', params: {} }] });
   ok('先排一个 activity 按钮(编程助手排的那种)', pre.status === 200, JSON.stringify(pre.json));
   await api('PUT', '/api/parent/home/order', { tutors: ['chinese-tutor', 'english-tutor', 'math-tutor'] });
   browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${cdp}`, '--window-size=780,1688', `--user-data-dir=${join(home, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });

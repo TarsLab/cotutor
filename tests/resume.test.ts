@@ -48,16 +48,15 @@ try {
   check('回来只告诉脑一次', (await say(back.thread)).includes('孩子离开了 3 分钟，刚回来') && !(await say(back.thread)).includes('刚回来'));
   now.setMinutes(22);
   check('超过家长设的空闲新开', (await enter('检查作业', { 甲: '1', 乙: '2' })).thread !== one.thread);
-  for (const name of ['预习', '复习', '小课堂']) {
-    const a = await enter(name);
-    await say(a.thread);
-    check(name + '每次新开', (await enter(name)).thread !== a.thread);
-  }
+  const lecture = await enter('小课堂');
+  await say(lecture.thread);
+  check('小课堂每次新开', (await enter('小课堂')).thread !== lecture.thread);
+  const book = await enter('课本');
+  await say(book.thread);
   const oral = await enter('口语课');
   await say(oral.thread);
   const oralBack = await enter('口语课');
-  const cue = await ctx.runner.accept(tutor, { thread: oralBack.thread, text: '', opening: true }, oral.date);
-  check('口语课续上用回来的提示叫老师', oralBack.resumed && oralBack.thread === oral.thread && 'input' in cue && cue.input.text === '回来了');
+  check('共用英语书，各自续回自己的话题', oralBack.resumed && oralBack.thread === oral.thread && oral.thread !== book.thread && (await enter('课本')).thread === book.thread);
   const idx = await readIndex(ctx.ws, tutor, oral.date);
   const changed = { ...idx, sessions: { ...idx.sessions, [oral.thread]: { ...idx.sessions[oral.thread], runtime: '以前的运行时' } } };
   await writeIndex(ctx.ws, changed);

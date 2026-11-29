@@ -205,6 +205,23 @@ try {
     rmSync(exFile);
   }
 
+  // 两个入口用同一册，各自进门。口语课孩子只交照片也能开始第一轮。
+  {
+    const tutor = 'english-tutor';
+    const enter = async (button: string) => (await route('POST', '/api/kid/enter?tutor=' + tutor, ctx, { via: { home: homeId, button } })).json as { thread: string };
+    const calls = teacher.requests.length;
+    const oral = await enter('talk');
+    check('口语课进门不请老师', Boolean(oral.thread) && teacher.requests.length === calls);
+    const up = (await route('POST', '/api/kid/conversations/' + tutor + '/photos', ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('00000014000000140802000000', 'hex')]).toString('base64') })).json as { path: string };
+    const sent = await kidSend(tutor, { text: '', photos: [up.path], thread: oral.thread });
+    await wait(tutor);
+    const m = (await readIndex(ctx.ws, tutor, DATE)).messages.find((x) => x.job === sent.json.job);
+    check('照片自己就是口语第一轮，老师随即带热身', m?.photos?.[0] === up.path && m.thread === oral.thread && !!m.section?.lines.some((line) => line.text.includes('热身')), JSON.stringify(m?.section));
+    const book = await enter('textbook');
+    const laid = (await route('GET', `/api/kid/lesson?tutor=${tutor}&date=${DATE}&thread=${book.thread}`, ctx)).json as { lesson: { pages: { title: string; photos?: { src: string }[] }[] } };
+    check('课本直接看到从口语课拍进来的那一页', book.thread !== oral.thread && laid.lesson.pages.some((p) => p.title === '英语书' && p.photos?.[0]?.src === up.path));
+  }
+
   // ---- 小课堂按钮下面挂 activity(看图说话)----
   {
     const pubFile = join(root, 'home', 'published.json');
@@ -223,7 +240,7 @@ try {
     const door = (await enter(true)).json as { thread: string };
     const laid = (await route('GET', `/api/kid/lesson?tutor=${tutor}&date=${DATE}&thread=${door.thread}`, ctx)).json as { lesson: { at: string; pages: { kind: string; title: string }[] } };
     check('看完才铺看图说话本，小课堂仍在页集里，进门不请老师', laid.lesson?.at === '作业' && laid.lesson.pages.some((p) => p.kind === 'lecture') && laid.lesson.pages.some((p) => p.title === '看图说话本') && teacher.requests.length === calls);
-    const up = (await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('0000001400000014', 'hex')]).toString('base64') })).json as { path: string };
+    const up = (await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: 'data:image/png;base64,' + Buffer.concat([PNG, Buffer.from('00000014000000140802000000', 'hex')]).toString('base64') })).json as { path: string };
     const first = await kidSend(tutor, { thread: door.thread, text: '', photos: [up.path], lecture: watch });
     await wait(tutor);
     const spoken = (await readIndex(ctx.ws, tutor, DATE)).messages.find((m) => m.job === first.json.job);

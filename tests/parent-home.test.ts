@@ -91,7 +91,7 @@ try {
   check('没发布过:老师按 cotutor.json 的顺序,没有按钮;语文常驻听写(没写 extras 走缺省)', g0.home === null && g0.tutors.map((t) => t.name).join() === 'chinese-tutor,english-tutor,math-tutor' && g0.tutors.every((t) => !t.buttons.length) && g0.tutors[0].extras.join() === 'dictation' && g0.tutors[0].extrasSet === null && g0.today === '2026-10-10', JSON.stringify(g0.tutors.map((t) => [t.name, t.extras])));
 
   // 摆一个 activity 按钮(只今天;家长端只改编程助手排的按钮,接口照样能整排换)
-  const put = await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '我想说说我的小汽车', activity: '预习', params: {}, brief: '多问他颜色', until: '2026-10-10' }] });
+  const put = await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '我想说说我的小汽车', activity: '课本', params: {}, brief: '多问他颜色', until: '2026-10-10' }] });
   const g1 = await get();
   const en = g1.tutors.find((t) => t.name === 'english-tutor')!;
   check('加按钮:发布了(没发布过也行)、留了一份历史;读回来讲法与留到都在', put.status === 200 && g1.home !== null && history().length === 1 && en.buttons[0].brief === '多问他颜色' && en.buttons[0].until === '2026-10-10', JSON.stringify([put.json, en]));
@@ -106,7 +106,7 @@ try {
   check('按钮不对 400:字超了、五个、没这位老师 404', (await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '一二三四五六七八九十一二三四五六七', activity: '口语课', params: {} }] })).status === 400 && (await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'start', label: '开场按钮没有了' }] })).status === 400 && (await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: Array.from({ length: 5 }, () => ({ kind: 'start', label: 'a' })) })).status === 400 && (await call('PUT', '/api/parent/home/tutors/nobody-tutor/buttons', { buttons: [] })).status === 404);
   const bad = await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'lecture', label: '没有的课', bundle: '2026-01-01-nope' }] });
   check('检查没过(小课堂的课包不在):不发,说为什么', bad.status === 400 && String((bad.json as { message: string }).message).includes('2026-01-01-nope') && history().length === 1, JSON.stringify(bad.json));
-  const same = await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '我想说说我的小汽车', activity: '预习', params: {}, brief: '多问他颜色', until: '2026-10-10' }] });
+  const same = await call('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '我想说说我的小汽车', activity: '课本', params: {}, brief: '多问他颜色', until: '2026-10-10' }] });
   check('和原来一样:不发、不留历史', same.status === 200 && (same.json as { changed: boolean }).changed === false && history().length === 1);
 
   // 这周的词
@@ -161,7 +161,7 @@ try {
   type TL = { id: string; label: string; on: boolean; usable: boolean };
   const tilesP = (g: PH, n: string): TL[] => (g.tutors.find((t) => t.name === n) as unknown as { tiles: TL[] }).tiles;
   const row = (n: string): string => tilesP(g3, n).map((x) => `${x.id}:${x.label}:${x.on}:${x.usable}`).join();
-  check('家长端列着方砖:语文、数学课本、检查作业,英语预习、检查作业、复习、口语课;都开着、都用得了', row('chinese-tutor') === 'textbook:课本:true:true,check:检查作业:true:true' && row('math-tutor') === row('chinese-tutor') && row('english-tutor') === 'preview:预习:true:true,check:检查作业:true:true,review:复习:true:true,talk:口语课:true:true', JSON.stringify(tilesP(g3, 'english-tutor')));
+  check('家长端列着方砖:语文、数学课本、检查作业,英语课本、检查作业、口语课;都开着、都用得了', row('chinese-tutor') === 'textbook:课本:true:true,check:检查作业:true:true' && row('math-tutor') === row('chinese-tutor') && row('english-tutor') === 'textbook:课本:true:true,check:检查作业:true:true,talk:口语课:true:true', JSON.stringify(tilesP(g3, 'english-tutor')));
   check('没放课本:课本那块说去哪下载(带学科),别的块没有这句', (tilesP(g3, 'math-tutor')[0] as TL & { noBook?: string }).noBook?.includes('数学') === true && !('noBook' in tilesP(g3, 'math-tutor')[1]));
   const t1 = await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { check: false } } } });
   const ct1 = JSON.parse(readFileSync(cfgFile, 'utf8')) as { tutors: Record<string, { tiles?: Record<string, boolean> }> };
@@ -169,7 +169,7 @@ try {
   await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { check: true } } } });
   const ct2 = JSON.parse(readFileSync(cfgFile, 'utf8')) as { tutors: Record<string, { tiles?: Record<string, boolean> }> };
   check('再打开:那一项删掉(只记关掉的),空了整个 tiles 也不留', !('tiles' in ct2.tutors['math-tutor']), JSON.stringify(ct2.tutors['math-tutor']));
-  check('方砖设置不对 400:不认识的方砖、不是开关', (await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { painting: false } } } })).status === 400 && (await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { review: 'no' } } } })).status === 400);
+  check('方砖设置不对 400:不认识的方砖、不是开关', (await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { painting: false } } } })).status === 400 && (await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { textbook: 'no' } } } })).status === 400);
   check('设置不对 400:不认识的常驻、老师', (await call('PATCH', '/api/parent/settings', { tutors: { 'english-tutor': { extras: ['x'] } } })).status === 400 && (await call('PATCH', '/api/parent/settings', { tutors: { 'nobody-tutor': {} } })).status === 400);
 
   // 一直听不再是常驻入口:孩子端没有入口,家长端也开不了

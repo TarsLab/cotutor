@@ -75,6 +75,13 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .bt-lecture .pl svg { width:18px; height:18px; margin-left:2px; }
 .c-tutor .bt-lecture .tg { flex:none; padding:1px 8px; border-radius:999px; background:#fdeee4; color:#b8541c; font-size:12px; font-weight:700; }
 .c-tutor .bt-lecture .ln { flex:none; font-size:12px; font-weight:400; color:var(--dim); }
+/* 口语课是第二排的一张横卡,翻开和课本同一本英语书。 */
+.c-tutor .small-row > .bt-oral { width:min(100%, 360px); min-height:96px; padding:12px 18px; grid-template-columns:58px minmax(0, 1fr); grid-template-rows:auto auto; gap:4px 14px; align-content:center; border:2px solid color-mix(in srgb, var(--sc) 24%, white); border-radius:16px; background:white; }
+.c-tutor .small-row > .bt-oral::before { display:none; }
+.c-tutor .bt-oral .oral-book { grid-row:span 2; align-self:center; height:74px; border-radius:3px 6px 6px 3px; background:var(--sc); }
+.c-tutor .oral-book::before { content:""; display:block; margin:5px 5px 16px; height:50px; border-radius:2px; background:#fffdf8; }
+.c-tutor .small-row > .bt-oral .btx { align-self:end; padding:0; }
+.c-tutor .bt-oral small { align-self:start; font-size:14px; color:var(--dim); }
 /* 常驻入口:听写、拍照听写,不经首页发布、一直在这位老师的牌上;字下面那行灰的小字不上 */
 .c-tutor .bt-extra { text-decoration:none; color:var(--ink); }
 .c-tutor .bt-extra .lb { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }

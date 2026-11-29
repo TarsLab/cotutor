@@ -78,7 +78,7 @@ if (open) setInterval(() => { if (!feeding && ws.readyState === 1) ws.send(Buffe
 
 const report = [`# 实时老师整条线真跑(${new Date().toLocaleString('zh-CN')})`, '', `嘴 ${voice},脑 ${brain} ${tutor}(临时 workspace \`${wsRoot}\`)`, ''];
 // 话题都从 activity 开始(2026-11-16):原话题是方砖之一就照方砖开(第一条带 via);不是就先开一个「聊」(多一轮脑,花钱)
-const TILE = { 课本: 'textbook', 预习: 'preview', 检查作业: 'check', 复习: 'review' };
+const TILE = { 课本: 'textbook', 检查作业: 'check', 口语课: 'talk' };
 const firstMsg = (() => { const [d, j] = says[0]; const idx = JSON.parse(readFileSync(join(src, 'conversations', tutor, `${d}.json`), 'utf8')); const m = idx.messages.find((x) => x.job === j); return idx.messages.find((x) => (x.thread ?? x.job) === (m.thread ?? m.job)); })();
 const tile = TILE[firstMsg?.activity?.name ?? ''];
 const opening = tile ? { via: { home: null, button: tile } } : {};

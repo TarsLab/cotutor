@@ -1,8 +1,8 @@
 /**
  * 首页入口卡上的图(设计稿 https://claude.ai/artifact/KJFiRZD6E45YEKGQBbw98Q):卡是竖版的,照课本 185×260(5:7),框在 cards/tutor/card.css。
  * 册(课本、作业本、练习册)铺封面,不用这里的图(kid-page 的 coverArt);这里是别的卡竖着画的图,和封面一样大、并排不跳:
- * - 方砖(TILE_ART,按老师的 mark 挑,三门主科各一套,别的老师用不带学科内容的一套):预习 = 一页课本圈住要学的 + 一颗小星星,
- *   检查作业 = 作业本 + 放大镜(检查作业铺作业本时是封面,这张只给没铺作业本的),复习 = 学过的一摞,口语课 = 说话的气泡 + 孩子;
+ * - 方砖(TILE_ART,按老师的 mark 挑,三门主科各一套,别的老师用不带学科内容的一套):课本 = 书页,
+ *   检查作业 = 作业本 + 放大镜(检查作业铺作业本时是封面,这张只给没铺作业本的),口语课 = 说话的气泡 + 孩子;
  *   课本那块有课本才出、总是封面,图只是兜底。
  * - 家长排的 activity(ACT_ART):按它往页上铺什么挑——课本(一页夹一根书签)、照片(一幅竖的图 + 说话的气泡)、都不铺的(气泡 + 孩子)。
  * - 常驻的听写(EXTRA_ART):语文两列三行空的田字格 + 一支笔,英语拍照听写三条四线格 + 相机。
@@ -17,16 +17,8 @@ const SONG = 'font-family="Songti SC, STSong, serif"';
 const ROUND = 'font-family="ui-rounded, -apple-system, sans-serif"';
 const HAND = 'font-family="Chalkboard SE, Comic Sans MS, Marker Felt, sans-serif"';
 const MONO = 'font-family="Menlo, monospace"';
-const STAR = '<path d="M116 16 L118 22 L124 24 L118 26 L116 32 L114 26 L108 24 L114 22 Z" fill="#f2b84b"></path>';
 const text = (x: number, y: number, s: string, size: number, font: string, fill: string, more = ''): string =>
   `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" fill="${fill}" ${font}${more}>${s}</text>`;
-
-/** 预习:竖的一页课本,要学的那个用学科色的笔圈一圈,右上角一颗小星星;txt 空 = 圈住一行字 */
-const preview = (txt: string, size: number, font: string): string =>
-  `<rect x="30" y="30" width="90" height="130" rx="3" fill="#fffdf6" stroke="#d9b97a" stroke-width="1.5"></rect>` +
-  `<path d="M42 50 H108 M42 62 H108 M42 128 H108 M42 140 H96" stroke="#e7dcc2" stroke-width="4" stroke-linecap="round"></path>` +
-  (txt ? text(76, 95 + size * 0.36, txt, size, font, '#3a352c', ' font-weight="700"') : '<path d="M48 88 H102 M48 102 H94" stroke="#d9b97a" stroke-width="4" stroke-linecap="round"></path>') +
-  `<path d="M52 82 C70 72 104 78 102 96 C100 116 58 118 50 102 C45 90 56 80 80 78" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>${STAR}`;
 
 /** 检查作业:竖的作业本(上沿几个环)写着两行,右下角学科色的放大镜;a、b 空 = 只有横线 */
 const check = (a: string, b: string, size: number, font: string): string =>
@@ -36,16 +28,6 @@ const check = (a: string, b: string, size: number, font: string): string =>
   (a ? `<text x="38" y="57" font-size="${size}" fill="#8f836c" ${font}>${a}</text>` : '<path d="M40 52 H96" stroke="#cdbf9f" stroke-width="3" stroke-linecap="round"></path>') +
   (b ? `<text x="38" y="89" font-size="${size}" fill="#8f836c" ${font}>${b}</text>` : '<path d="M40 84 H84" stroke="#cdbf9f" stroke-width="3" stroke-linecap="round"></path>') +
   '<circle cx="102" cy="150" r="20" fill="#ffffffd9" stroke="currentColor" stroke-width="4"></circle><path d="M116 164 L130 178" stroke="currentColor" stroke-width="6" stroke-linecap="round"></path>';
-
-/** 复习:学过的一摞,后面两张淡的,最上面那张学科色;字空 = 横线 */
-const review = (a: string, b: string, c: string, font: string, big: number, small: number): string => {
-  const back = (y: number, s: string): string =>
-    `<rect x="38" y="${y}" width="74" height="44" rx="5" fill="#fffdf6" stroke="#d8ccb0" stroke-width="1.5"></rect>` +
-    (s ? text(75, y + 22 + small * 0.36, s, small, font, '#b9a988') : `<path d="M54 ${y + 22} H96" stroke="#e2d6bd" stroke-width="3" stroke-linecap="round"></path>`);
-  return back(30, c) + back(80, b) +
-    '<rect x="30" y="130" width="90" height="54" rx="6" fill="#fff" stroke="currentColor" stroke-width="2.2"></rect>' +
-    (a ? text(75, 157 + big * 0.36, a, big, font, 'currentColor', ' font-weight="700"') : '<path d="M46 150 H104 M46 164 H90" stroke="currentColor" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"></path>');
-};
 
 /** 口语课:上面一个说话的气泡(字按学科;空 = 三个点),下面一个孩子 */
 const talk = (txt: string, size: number, font: string): string =>
@@ -57,14 +39,14 @@ const talk = (txt: string, size: number, font: string): string =>
 /** 课本:竖的一页,夹一根学科色的书签(家长排的铺课本的 activity;课本方砖没有封面时兜底) */
 const BOOK_PAGE = '<rect x="30" y="26" width="90" height="140" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"></rect><path d="M44 52 H106 M44 68 H106 M44 84 H100 M44 100 H106 M44 116 H92 M44 132 H106" stroke="#d9b97a" stroke-width="3" stroke-linecap="round"></path><path d="M96 22 V60 L103 53 L110 60 V22" fill="currentColor"></path>';
 
-const set = (p: string, c: string, r: string, t: string): TileArt => ({ textbook: BOOK_PAGE, preview: p, check: c, review: r, talk: t });
+const set = (c: string, t: string): TileArt => ({ textbook: BOOK_PAGE, check: c, talk: t });
 
 export const TILE_ART: Readonly<Record<BoardMarkId | 'plain', TileArt>> = {
-  yuwen: set(preview('春', 30, SONG), check('天 地 人', '日 月 水', 14, SONG), review('山', '水', '火', SONG, 24, 16), talk('你好', 20, SONG)),
-  shuxue: set(preview('3+4', 22, ROUND), check('27+15', '= 42', 14, MONO), review('8×7', '6+9', '15−7', ROUND, 22, 15), talk('3+4', 20, ROUND)),
-  english: set(preview('Aa', 28, HAND), check('apple', 'pen', 14, HAND), review('cat', 'dog', 'sun', HAND, 22, 16), talk('Hi!', 22, HAND)),
+  yuwen: set(check('天 地 人', '日 月 水', 14, SONG), talk('你好', 20, SONG)),
+  shuxue: set(check('27+15', '= 42', 14, MONO), talk('3+4', 20, ROUND)),
+  english: set(check('apple', 'pen', 14, HAND), talk('Hi!', 22, HAND)),
   // 别的老师:同样的一页、本子、一摞、气泡,不带学科内容
-  plain: set(preview('', 0, ROUND), check('', '', 0, ROUND), review('', '', '', ROUND, 0, 0), talk('', 0, ROUND)),
+  plain: set(check('', '', 0, ROUND), talk('', 0, ROUND)),
 };
 
 /** 家长排的 activity 卡上的图:按这个 activity 往页上铺什么挑(按钮带的 base);练习册的按钮铺封面,这张只兜底 */

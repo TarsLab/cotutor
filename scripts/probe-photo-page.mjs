@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 /**
- * 铺孩子拍的照片的一节课(英语「复习」,activity 头上 base: photo)孩子端整条线的手动验收:不进 pnpm test,要本机 Chrome;假百炼 + 假老师 + 假看图,不花钱。
- * 本进程起服务(临时 workspace;vault 的 教材/英语二年级上册/ 里放一张作业图当「课本页」,选它就当孩子拍的照片发;认字是假的,回一道第 3 题和一行字),无头 Chrome 开孩子端:
- *  一、首页点英语的「复习」方砖:先到拍照屏(拍照、相册、选课本页、不拍用白纸),不发东西。
- *  二、选那一页:照片马上铺上照片页(舞台 book.tsx 画一张),不等老师;顶栏有拍照、相册。
- *  三、孩子说「讲题吧」:老师写 [[看 第 3 题]] [[圈 心理辅导室]] [[请 圈]],念完那一句落上:窗移到第 3 题、「心理辅导室」圈上了。
- *  四、笔画一道:「给老师看」出现;按它:舞台先交窗里的图(shot),再发一条交了(action submit)。
- *  五、口语课(英语老师的第四块方砖,头上 base: photo + listen: open):不拍用白纸进来,一直听;老师的热身 [[请 说 duck]] 念完轮到他说,他说了 duck 接着念下一拍。
- * iPad 横屏各截一张。
+ * 英语书和口语课的浏览器验收。临时家里放一张以前拍的页，以假老师、假看图和假百炼验末页拍照、
+ * 认字圈题、给老师看，再从口语课打开同一本，翻旧页、开口练习与拍新页热身。
  * 用法:node scripts/probe-photo-page.mjs [--photo <作业照片>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
@@ -59,9 +53,14 @@ for (const t of Object.values(cfg.tutors)) delete t.runtime;
 cfg.live = { voices: { 'english-tutor': 'Theo Calm' } };
 writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
 const wsx = loadWorkspace(wsRoot);
-mkdirSync(join(wsx.paths.textbooks, '英语二年级上册'), { recursive: true });
-copyFileSync(photo, join(wsx.paths.textbooks, '英语二年级上册', '42.jpg'));
-const ctx = createContext(wsx, { look });
+const previous = new Date();
+previous.setDate(previous.getDate() - 1);
+const { localDate } = await import(join(repo, 'src', 'shared', 'time.ts'));
+const oldDay = join(wsx.paths.vault, '英语书', '英语', localDate(previous));
+mkdirSync(oldDay, { recursive: true });
+copyFileSync(photo, join(oldDay, '上一页.jpg'));
+let now = new Date();
+const ctx = createContext(wsx, { look, now: () => now });
 await ctx.reload();
 const upgrade = makeLiveUpgrade({ endpoint: fake.endpoint });
 const server = createServer(createHandler(ctx));
@@ -97,7 +96,7 @@ try {
   const stageEval = (js) => evaluate(`(() => { const d = ${STAGE}; if (!d) return null; return (${js})(d, document.querySelector('#st-frame').getBoundingClientRect()); })()`);
   const center = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el || el.hidden) return null; const r = el.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
   const day = async (tutor = T) => (await (await fetch(`${base}/api/kid/conversations/${tutor}/today`)).json());
-  const idle = async () => { for (let i = 0; i < 60 && (await day()).messages?.some((m) => m.result === 'running'); i++) await sleep(250); };
+  const idle = async () => { for (let i = 0; i < 60 && (await day()).pending; i++) await sleep(250); };
   const say = async (text) => {
     const n0 = (await day()).messages?.length ?? 0;
     for (let k = 0; k < 3; k++) {
@@ -119,34 +118,32 @@ try {
   await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
 
-  // 一、首页点英语的「复习」
+  // 首页从英语书进册
   await send('Page.navigate', { url: `${base}/` });
   // 先点英语页签换到老师那一页,再用鼠标点他的方砖
   await until(`Boolean(document.querySelector('[data-tutor="english-tutor"]'))`);
   await evaluate(`document.querySelector('#tabs .tab[data-tutor="english-tutor"]').click(), true`);
   await until(`document.querySelector('.pc[data-tutor="english-tutor"]').classList.contains('front')`, 5000);
   await sleep(800);
-  const tile = await until(`(() => { const b = document.querySelector('[data-tutor="english-tutor"] .bt-tile[data-tile="review"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  ok('首页有英语的「复习」方砖', Boolean(tile));
-  await tapAt(tile.x, tile.y);
-  // 「选课本页」在有课本可选时出现，等它在屏幕上可见。
-  const start = await until(`(() => { const labels = [...document.querySelectorAll('#lv-acts button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.textContent.trim()); return labels.includes('选课本页') ? labels : null; })()`);
-  ok('点方砖:先到拍照屏(拍照、选课本页、从相册选、不拍用白纸),不发东西', start?.join('|') === '拍照|选课本页|从相册选|不拍,用白纸' && !((await day()).messages?.length), JSON.stringify(start));
-  console.log('  ', await shot('1-拍照屏.png'));
-
-  // 二、选那一页课本页(当孩子拍的照片发):马上铺上照片页
-  const tb = await center('#photo-book');
-  await tapAt(tb.x, tb.y);
-  const pg = await until(`(() => { const b = document.querySelector('#tbk.on .pg'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await tapAt(pg.x, pg.y);
-  const laid = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-page').length === 1; })()`, 20000);
-  const top = await evaluate(`({ ph: document.querySelector('#stage').classList.contains('ph'), cam: getComputedStyle(document.querySelector('#st-bp')).display })`);
-  ok('选了一页:照片铺上照片页(一张),不等老师;顶栏有拍照、相册', Boolean(laid) && top.ph && top.cam !== 'none', JSON.stringify({ top, st: await pageState() }));
+  const tap = async (selector) => { const at = await center(selector); if (!at) throw new Error(selector); await tapAt(at.x, at.y); };
+  const upload = async () => {
+    const at = await stageEval(`(d, f) => { const r = d.querySelector('.bk-blank [data-go="album"]').getBoundingClientRect(); return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; }`);
+    await tapAt(at.x, at.y);
+    if (!await until(`document.querySelector('body > input[type=file]:not([capture])') !== null`)) throw new Error('相册没有打开 ' + JSON.stringify(at));
+    const doc = await send('DOM.getDocument');
+    const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'body > input[type=file]:not([capture])' });
+    await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [photo] });
+    await until(`document.querySelector('#ps.on #ps-go') && !document.querySelector('#ps-go').disabled`);
+    await tap('#ps-go');
+  };
+  const paper = `${STAGE}?.querySelector('.bk-blank b')`;
+  await tap('.pc.front [data-tile="textbook"]');
+  ok('课本直接打开英语书，末页拍照', await until(`${paper}?.textContent === '把今天学的那一页拍进来'`));
+  const door = (await day()).thread;
+  console.log('  ', await shot('1-英语书.png'));
+  await upload();
+  ok('拍的照片接到旧页后面，白纸仍在最后', await until(`${paper}?.textContent === '接着拍下一页' && ${STAGE}.querySelectorAll('.bk-page').length === 2`));
   await idle();
-  const first = (await day()).messages?.[0];
-  ok('开了一节课:话题第一条记 base: photo,带着那张照片', first?.base === 'photo' && first.photos?.length === 1, JSON.stringify(first));
-  await sleep(1500);
-  console.log('  ', await shot('2-照片页.png'));
 
   // 三、孩子说讲题吧:老师的动作念完那一句落上
   ok('孩子按住说「讲题吧」:收下了', await say('讲题吧'));
@@ -174,30 +171,42 @@ try {
   const sendAt = after.findIndex((f) => f.t === 'send' && f.body?.action === 'submit');
   ok('给老师看:先交窗里的图(base 作业),再发一条交了', shotAt >= 0 && sendAt > shotAt && after[shotAt].body.base === '作业', JSON.stringify(after.map((f) => `${f.t}:${f.body?.k ?? f.body?.action ?? ''}`)));
 
-  // 五、口语课:回首页点英语老师的「口语课」,不拍用白纸;一直听;热身 [[请 说 duck]] 念完轮到他,他说了接着念
+  // 在口语课翻到刚才在英语书里见过的旧页，翻页只记住窗的位置。
   await idle();
-  await evaluate(`document.querySelector('#back').click(), true`);
-  await until(`Boolean(document.querySelector('[data-tutor="english-tutor"]'))`);
-  await evaluate(`document.querySelector('#tabs .tab[data-tutor="english-tutor"]').click(), true`);
-  await until(`document.querySelector('.pc[data-tutor="english-tutor"]').classList.contains('front')`, 5000);
-  await sleep(800);
-  const talkTile = await until(`(() => { const b = document.querySelector('[data-tutor="english-tutor"] .bt-tile[data-tile="talk"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  ok('英语老师的牌上有「口语课」方砖', Boolean(talkTile));
-  // 假麦克风一直在嘀:没排着的转写回空的(一直听放过),只有要他说的时候才认成 duck
+  await tap('#st-x');
+  await until(`!document.querySelector('#tutor.on')`);
   fake.kidText = '';
   const nc = fake.conns.length;
-  await tapAt(talkTile.x, talkTile.y);
-  await until(`document.querySelector('#photo-white').getBoundingClientRect().width > 0`, 5000);
-  const listenOpen = await (async () => { for (let i = 0; i < 40; i++) { const c = fake.conns.slice(nc).find((x) => x.session); if (c) return c.session.turn_detection?.type ?? null; await sleep(200); } return null; })();
-  ok('口语课进来就一直听(嘴的会话开着 VAD)', listenOpen === 'server_vad', String(listenOpen));
-  const white = await center('#photo-white');
-  await tapAt(white.x, white.y);
-  const conn = () => fake.conns[fake.conns.length - 1];
-  const said = () => conn().responses.map((r) => r?.instructions ?? '');
-  const warm = await (async () => { for (let i = 0; i < 100; i++) { if (said().some((x) => x.includes("我先来:duck!"))) return true; await sleep(200); } return false; })();
-  const opening = await day('english-tutor');
-  const m0 = opening.messages.find((m) => m.thread === opening.thread && m.base);
-  ok("不拍用白纸:开了一节口语课(第一条记 base: photo、listen: open),老师写热身", warm && m0?.base === 'photo' && m0?.listen === 'open', JSON.stringify({ warm, base: m0?.base, listen: m0?.listen }));
+  await evaluate(`document.querySelector('#tabs [data-tutor="english-tutor"]').click()`);
+  await until(`document.querySelector('.pc[data-tutor="english-tutor"].front')`);
+  await sleep(700);
+  await tap('.pc.front [data-tile="talk"]');
+  ok('口语课打开同一本，两张照片都在', await until(`${paper} && ${STAGE}.querySelectorAll('.bk-page').length === 2`));
+  const oral = (await day()).thread;
+  const replies = async () => (await day()).messages.filter((m) => m.thread === oral && m.reply);
+  await tap('#st-toc');
+  await until(`document.querySelector('#hwk.on .c')`);
+  await tap('#hwk .c');
+  ok('只翻旧页时老师安静', await until(`document.querySelector('#st-ttl small') && !document.querySelector('#hwk.on')`) && oral !== door && !(await replies()).length);
+  await evaluate(`document.querySelector('#typed').value = '练这页', document.querySelector('#go').click()`);
+  ok('孩子开口练这页才有第一轮', await until(`(async () => (await (await fetch('/api/kid/conversations/english-tutor/today')).json()).messages.some(m => m.thread === ${JSON.stringify(oral)} && m.question === '练这页' && m.reply))()`));
+  await idle();
+  await tap('#st-x');
+  await until(`!document.querySelector('#tutor.on')`);
+  now = new Date(now.getTime() + 3 * 3_600_000);
+  await evaluate(`document.querySelector('#tabs [data-tutor="english-tutor"]').click()`);
+  await until(`document.querySelector('.pc[data-tutor="english-tutor"].front')`);
+  await sleep(700);
+  await tap('.pc.front [data-tile="talk"]');
+  await until(`Boolean(${paper})`);
+  const nextOral = (await day()).thread;
+  ok('超过续话题时限，重新进册仍等孩子开口', nextOral !== oral && !(await day()).messages.some(m => m.thread === nextOral && m.reply));
+  await upload();
+  const conn = () => fake.conns.slice(nc).at(-1);
+  const said = () => conn()?.responses.map((r) => r?.instructions ?? '') ?? [];
+  const warm = await (async () => { for (let i = 0; i < 100; i++) { if (said().some((x) => x.includes('我先来:duck!'))) return true; await sleep(200); } return false; })();
+  const opening = await day();
+  ok('口语课一交照片就带完整热身，嘴一直听', warm && conn()?.session.turn_detection?.type === 'server_vad', JSON.stringify(said()));
   const turn = await until(`document.querySelector('#lv-hold').dataset.voice === 'turn'`, 20000);
   ok('请他说的那句念完:按钮「轮到你说」,服务端不往下念', Boolean(turn) && !said().some((x) => x.includes('小声一点')), JSON.stringify(said()));
   console.log('  ', await shot('5-口语课轮到你.png'));

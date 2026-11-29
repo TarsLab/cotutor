@@ -112,7 +112,7 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
 
   // 预习:点方砖开话题(老师先请拍照),再发照片
   const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null };
-  const first = await kidSend(ctx, 'chinese-tutor', { text: '', via: { home: h.home, button: 'preview' } });
+  const first = await kidSend(ctx, 'chinese-tutor', { text: '', via: { home: h.home, button: 'textbook' } });
   await wait('chinese-tutor');
   const p1 = await upload('chinese-tutor');
   check('还没发给老师的照片:问得到,还没认(none)', (await words(p1)).status === 200 && (await words(p1)).json.state === 'none');

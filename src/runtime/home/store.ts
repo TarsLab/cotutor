@@ -373,7 +373,7 @@ export async function kidHomeView(ws: Workspace, now: Date, opts: { source?: 'pu
     // 橙点:这份首页给他排了按钮或卡,而发布以来孩子还没找过他
     const arranged = buttons.some((b) => typeof b.id === 'number') || cards.some((x) => x.kind === 'dictation' && owners.get(x) === name);
     const news = Boolean(publishedAt && arranged && !(await talkedSince(ws, name, publishedAt, now)));
-    // 常驻的方砖(课本、预习、检查作业、复习、口语课):不经发布,家里有那个 activity、没关掉就在;课本还要有课本
+    // 常驻的方砖(课本、检查作业、口语课):不经发布,家里有那个 activity、没关掉就在;课本还要有课本
     const tiles: HomeTileId[] = [];
     const looks = new Map<string, ActivityLook>();
     // 册的方砖(铺课本、作业本的)带封面

@@ -394,7 +394,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const [marks, setMarks] = useState(0);
 
   const page = lessonPage(lesson);
-  const pictureBook = page?.kind === 'photo' && page.title === '看图说话本';
+  const blankText = page?.title === '看图说话本' ? ['把要说的那幅图拍进来', '整幅图都拍进来;没有图,直接说也行']
+    : page?.title === '英语书' ? ['把今天学的那一页拍进来', '拍好了老师就开始;想练以前那一页,往上翻到它,跟老师说']
+    : ['把写好的作业拍进来', '拍正一点,整页都拍进来;几张都行'];
   /** 最新的状态(铺页是异步的,铺好时照最新的摆) */
   const latest = useRef(lesson);
   latest.current = lesson;
@@ -1805,8 +1807,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <div className="bk-blank" style={{ top: `${geo.current.hw.tail}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
                   {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
-                  <b>{geo.current.hw.shot ? '接着拍下一页' : pictureBook ? '把要说的那幅图拍进来' : '把写好的作业拍进来'}</b>
-                  {geo.current.hw.shot ? null : <small>{pictureBook ? '整幅图都拍进来;没有图,直接说也行' : '拍正一点,整页都拍进来;几张都行'}</small>}
+                  <b>{geo.current.hw.shot ? '接着拍下一页' : blankText[0]}</b>
+                  {geo.current.hw.shot ? null : <small>{blankText[1]}</small>}
                   <div className="go">
                     <span className="cam" data-go="camera">{icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}拍照</span>
                     <span className="alb" data-go="album">{icon('<rect x="4" y="5" width="16" height="14" rx="2"></rect><path d="M4 16l5-5 4 4 2.5-2.5L20 17"></path>')}从相册选</span>

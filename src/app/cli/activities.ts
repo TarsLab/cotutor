@@ -130,7 +130,7 @@ async function migrateDictations(root: string): Promise<string[]> {
  * 不再出厂的 activity(连同例子):refresh 时 workspace 里没改过的(和出厂记录的 hash 一样)删掉、出厂记录跟着删;
  * 改过的、没有出厂记录的留着,报一句为什么不再出厂。合并不是改名,不进 ACTIVITY_RENAMES;以前的话题照看
  */
-export const RETIRED_ACTIVITIES: readonly { tutor: string; name: string; why: string }[] = (['chinese-tutor', 'math-tutor'] as const).flatMap((tutor) =>
+export const RETIRED_ACTIVITIES: readonly { tutor: string; name: string; why: string }[] = (['chinese-tutor', 'math-tutor', 'english-tutor'] as const).flatMap((tutor) =>
   ['预习', '复习'].map((name) => ({ tutor, name, why: '出厂已经合成「课本」' })),
 );
 

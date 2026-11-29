@@ -246,7 +246,7 @@ export async function parentHomeRoute(method: string, p: string, ctx: AppContext
           if (typeof v.hidden !== 'boolean') return bad('hidden 要 true / false');
           one.hidden = v.hidden;
         }
-        // 方砖:{preview?: true/false, …};cotutor.json 只记关掉的(开 = 删掉那一项)
+        // 方砖:{textbook?: true/false, …};cotutor.json 只记关掉的(开 = 删掉那一项)
         if (v.tiles !== undefined) {
           if (!isObj(v.tiles) || Object.entries(v.tiles).some(([k, x]) => !(HOME_TILE_IDS as readonly string[]).includes(k) || typeof x !== 'boolean')) return bad(`tiles 要 {${HOME_TILE_IDS.join(' / ')}: true / false}`);
           const off = { ...(ctx.ws.config.tutors[name].tiles ?? {}), ...Object.fromEntries(Object.entries(v.tiles).map(([k, x]) => [k, x ? undefined : false])) };

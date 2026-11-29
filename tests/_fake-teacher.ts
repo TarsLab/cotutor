@@ -55,7 +55,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('先想一想')) parts.push('你先想一想,5 个 1 是多少?[[看 例 2]] [[盖 5×1=5]]');
   if (msg.includes('预习乘法口诀')) parts.push('[[翻 5的乘法口诀]]\n我们先看例 2 的图。[[看 例 2]]\n你看到了什么?');
   if (msg.includes('不存在的课')) parts.push('我们翻到这一课。[[翻 坐井观天]]');
-  if (msg.includes('热身') || msg.includes('口语课')) parts.push('我们先热热身!我先来:duck! [[请 说 duck]]\n\n小声一点:duck… [[请 说 duck]]\n\n你先说:鸭子英文怎么说? [[请 说 duck]]\n\n热身好啦!接下来老师用英文问你。');
+  if (msg.includes('热身') || msg.includes('口语课') || (prompt.includes('口语课') && prompt.includes('底: "英语书') && prompt.includes('刚拍来'))) parts.push('我们先热热身!我先来:duck! [[请 说 duck]]\n\n小声一点:duck… [[请 说 duck]]\n\n你先说:鸭子英文怎么说? [[请 说 duck]]\n\n热身好啦!接下来老师用英文问你。');
   if (prompt.includes('底: "看图说话本') && msg.includes('小狗抬头看着男孩')) parts.push('小狗抬头看着男孩。[[看 第 1 张]] [[圈 小狗]] [[写 小狗抬头看着男孩。]]\n男孩手里拿着什么呀？');
   if (msg.includes('写两行')) parts.push('先写小熊。[[写 小熊]]\n再写西瓜。[[写 西瓜]]');
   if (msg.includes('整段')) parts.push('我们连起来。[[擦 全部]] [[写 小熊种西瓜。]] [[写 小猴睡大觉。]] [[写 西瓜熟了。]]\n你看着连起来说一遍?');
@@ -69,7 +69,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (prompt.includes('底: "练习册《') && msg.includes('做题')) parts.push('我们做第 2 题。[[看 第 2 题]] [[圈 一盘]]\n你先写第一格。[[请 写]]');
   // 作业本(tests/homework.test.ts):翻到以前那一天
   if (prompt.includes('底: "作业本') && msg.includes('翻那天')) parts.push('我们看那天的作业。[[翻 11月20日]]\n你还记得这一题吗?');
-  if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('讲题')) parts.push('我们看第 3 题。[[看 第 3 题]] [[圈 心理辅导室]]\n你把东面的两间圈出来。[[请 圈]]');
+  if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本') || prompt.includes('底: "英语书')) && msg.includes('讲题')) parts.push('我们看第 3 题。[[看 第 3 题]] [[圈 心理辅导室]]\n你把东面的两间圈出来。[[请 圈]]');
   parts.push(`${resumed ? '接着说:' : '第一次说:'}${lastLine}`);
   // 请他说的那句是这一轮最后一句(回显那句后面):他说了交给老师
   if (msg.includes('最后请说')) parts.push('鸭子英文怎么说? [[请 说 duck]]');

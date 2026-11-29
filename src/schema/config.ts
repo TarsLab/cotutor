@@ -62,8 +62,10 @@ export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** 老师卡上的常驻入口:不经首页发布、一直在那位老师的卡上(不经老师的页;口语课是方砖) */
 export const TUTOR_EXTRAS = ['dictation'] as const;
-/** 不再有的常驻入口:旧 cotutor.json 里写着的读进来就丢掉(talk:以前的口语课页) */
-const RETIRED_EXTRAS: readonly string[] = ['talk'];
+/** 读配置与 refresh --config 共用。保留其余条目的顺序，由 extras 契约检查它们。 */
+export function withoutRetiredExtras(extras: readonly unknown[]): unknown[] {
+  return extras.filter((extra) => extra !== 'talk');
+}
 export type TutorExtra = (typeof TUTOR_EXTRAS)[number];
 
 /**
@@ -98,7 +100,7 @@ export const TutorSchema = z.object({
   policy: PolicyPatchSchema.optional().describe('覆盖 policyDefaults 的字段,没写的继承'),
   /** 这位老师用哪个运行时(runtimes 里的键);不配用 runtimes.default。要更大预算与时限的老师配一个自己的 */
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
-  extras: z.preprocess((v) => (Array.isArray(v) ? v.filter((k) => !RETIRED_EXTRAS.includes(k)) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
+  extras: z.preprocess((v) => (Array.isArray(v) ? withoutRetiredExtras(v) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
   tiles: z.preprocess((v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter(([id]) => id !== 'preview' && id !== 'review')) : v,

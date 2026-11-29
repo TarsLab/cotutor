@@ -329,6 +329,21 @@ try {
     const d2 = await doctorWorkspace(ws, { probeEnv: false });
     check('补完 doctor 的 config.migrate 与英语老师都绿(没配卡的配音音色只是提示)', d2.checks.find((c) => c.name === 'config.migrate')?.ok === true && d2.checks.filter((c) => c.name.startsWith('tutor.english-tutor') && !c.name.endsWith('.voice')).every((c) => c.ok));
     check('再补一次是空操作', (await upgradeConfig(ws)).gaps.length === 0);
+
+    after.talk = { enabled: true };
+    after.tutors['english-tutor'].extras = ['talk', 'dictation', 'talk'];
+    after.tutors['english-tutor'].tiles = { talk: false };
+    after.tutors['chinese-tutor'].extras = ['talk'];
+    const oldTalk = JSON.stringify(after);
+    writeFileSync(cfgFile, oldTalk);
+    const preview = await upgradeConfig(ws, { dryRun: true });
+    check('预览列出 talk 段和两位老师的旧入口', preview.gaps.map((g) => g.path).sort().join() === 'talk,tutors.chinese-tutor.extras,tutors.english-tutor.extras' && !preview.applied && readFileSync(cfgFile, 'utf8') === oldTalk);
+    await upgradeConfig(ws);
+    delete after.talk;
+    after.tutors['english-tutor'].extras = ['dictation'];
+    after.tutors['chinese-tutor'].extras = [];
+    check('只移除 talk 段与旧入口，保留听写、显式空列表、口语方砖开关和其余原始配置', JSON.stringify(JSON.parse(readFileSync(cfgFile, 'utf8'))) === JSON.stringify(after));
+    check('旧口语配置清完再 refresh --config 无改动', !(await upgradeConfig(ws)).applied);
   } finally {
     rmSync(home2, { recursive: true, force: true });
   }

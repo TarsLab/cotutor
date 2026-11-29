@@ -11,7 +11,7 @@ import { ApiBrain, type BrainLine } from './api.ts';
 
 export type { ToolKind, ToolSet } from './types.ts';
 export { toolKind } from './types.ts';
-export { RuntimeError, getRuntime, runtimeIssue, type RunPlan } from './runtime.ts';
+export { RuntimeError, getRuntime, type RunPlan } from './runtime.ts';
 export { FACTORY_API_RUNTIMES } from './api.ts';
 
 /** 一轮要脑做的:哪个运行时、接哪个会话、系统提示、这条消息(上下文包 + 孩子的话)、思考量、工具 */

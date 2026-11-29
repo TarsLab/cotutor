@@ -26,7 +26,7 @@ import type { AssistantPart, BrainEvent, BrainFinal, ToolResult } from './types.
 import { getRuntime, type RunPlan } from './runtime.ts';
 import { createPartialReader } from './stream.ts';
 import { parseTranscript, toolCalls, toolSummary } from './transcript.ts';
-import { isApiRuntime, type ApiRuntime, type CotutorConfig, type Policy } from '../schema/index.ts';
+import type { ApiRuntime, CotutorConfig, Policy } from '../schema/index.ts';
 import { readOnlyTools } from './api-tools.ts';
 import { planFallbackFetch } from '../shared/qianwen.ts';
 import type { BrainHooks, BrainRequest, BrainResult, BrainRun } from './index.ts';
@@ -240,7 +240,6 @@ export class ApiBrain {
     const go = async (): Promise<BrainResult> => {
       const { config, root } = this.workspace();
       const { runtime } = getRuntime(config, plan.runtime);
-      if (!isApiRuntime(runtime)) throw new Error(`运行时 ${plan.runtime} 不是 API 运行时`);
       const { files, stall } = ctx;
       await mkdir(dirname(files.log), { recursive: true });
       const out = createWriteStream(files.log);

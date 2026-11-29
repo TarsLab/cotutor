@@ -1,5 +1,5 @@
-/** 运行时:按名字找、不存在的报可用的;旧的命令行运行时读得进来、用不了;换运行时后的会话;守则正文;ISO 周。 */
-import { getRuntime, runtimeIssue } from '../src/brain/runtime.ts';
+/** 运行时:按名字找、不存在的报可用的;换运行时后的会话;守则正文;ISO 周。 */
+import { getRuntime } from '../src/brain/runtime.ts';
 import { tutorRulesBody } from '../src/runtime/context/tutor-rules.ts';
 import { isoWeek } from '../src/memory/plan.ts';
 import { applyRun, emptyIndex, addMessage } from '../src/runtime/journal/conversation.ts';
@@ -10,15 +10,13 @@ import { parseConfig } from '../src/app/workspace.ts';
 import { check, done } from './_check.ts';
 
 const tpl = JSON.parse(configTemplate({ slug: 'ming', tutors: await shippedAgents() })) as { runtimes: Record<string, unknown> };
-const qwenRt = { run: ['qwen', '-m', 'qwen3.8-max'], resume: ['qwen', '--resume', '{session}'] };
-const config = parseConfig({ ...tpl, runtimes: { ...tpl.runtimes, qwen: qwenRt } }, 'x');
+const config = parseConfig(tpl, 'x');
 
 {
   check('出厂只有 API 运行时:缺省 api,还有 api-flash', JSON.stringify(Object.keys(tpl.runtimes)) === JSON.stringify(['default', 'api', 'api-flash']) && tpl.runtimes.default === 'api', JSON.stringify(Object.keys(tpl.runtimes)));
   check('按名字找;缺省 runtimes.default', getRuntime(config).name === 'api' && getRuntime(config, 'api-flash').runtime.model === 'qwen3.8-flash');
   const err = (name: string): string => { try { getRuntime(config, name); return ''; } catch (e) { return (e as Error).message; } };
   check('不存在的运行时 → 报错列出可用的', err('gemini').includes('gemini') && err('gemini').includes('api-flash'), err('gemini'));
-  check('旧的命令行运行时:配置读得进来,用不了,说改成 api', config.runtimes.qwen !== undefined && err('qwen').includes('不再支持') && err('qwen').includes('api') && runtimeIssue(qwenRt) === runtimeIssue({ run: ['claude'], resume: ['claude'] }) && runtimeIssue({ api: 'bailian', model: 'm' }) === null, err('qwen'));
 }
 {
   // 换运行时后 applyRun 要把索引里的会话换成新的(不然下一条又拿旧 id 去 resume)

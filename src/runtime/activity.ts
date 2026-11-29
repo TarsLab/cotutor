@@ -164,23 +164,19 @@ export function parseActivity(text: string): ParsedActivity {
 
   const name = frontmatter.name ?? '';
   const base = frontmatter.base?.trim();
-  const implicitBook = !base || base === 'photo';
-  const old = ['board', 'cards', 'start'].filter((k) => frontmatter[k]?.trim()).map((k) => `${k}: ${frontmatter[k].trim()}`);
-  if (base === 'photo') old.push('base: photo');
-  const book = frontmatter.book?.trim() ?? (implicitBook && PHOTO_BOOK_NAME.test(name) ? name : undefined);
+  const book = frontmatter.book?.trim() ?? (!base && PHOTO_BOOK_NAME.test(name) ? name : undefined);
   const activity: Activity = {
     name,
     description: frontmatter.description ?? '',
-    base: implicitBook ? 'homework' : base,
+    base: base || 'homework',
     ...(book !== undefined ? { book } : {}),
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
-    ...(old.length ? { old } : {}),
     params: [],
     tutor: null,
     tools: [],
   };
-  if (!base && !old.length) issues.push({ level: 'note', text: `头上没写 base，照片收进「${book ?? '作业本'}」` });
+  if (!base) issues.push({ level: 'note', text: `头上没写 base，照片收进「${book ?? '作业本'}」` });
   const seen = new Map<string, number>();
   for (const s of sections) {
     const tool = ACTIVITY_TOOL_SECTION_RE.exec(s.title)?.[1];
@@ -259,7 +255,6 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
     }
   }
 
-  if (a.old?.length) issues.push({ level: 'note', text: `头上的「${a.old.join('」「')}」不用再写了。现在照 base: ${activityBase(a)} 读${a.base === 'homework' ? `，照片收进「${a.book ?? '作业本'}」` : ''}，孩子先开口或交照片` });
   if (a.base !== undefined && !ACTIVITY_BASES[a.base]) fix(`头上 base 写的「${a.base}」不认得:只有 ${Object.keys(ACTIVITY_BASES).join('、')}`);
   if (a.book !== undefined && (a.base !== 'homework' || !PHOTO_BOOK_NAME.test(a.book))) fix('book 要和 base: homework 一起写，值是照片册的单个目录名');
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');

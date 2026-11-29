@@ -116,8 +116,6 @@ export const ActivitySchema = z.object({
   listen: z.string().optional(),
   /** 头上的 `reply:`:孩子作答以后谁先答(见 ACTIVITY_REPLIES);没写 = 脑 */
   reply: z.string().optional(),
-  /** 被忽略的旧头，activity check 和 doctor 给家长提示 */
-  old: z.array(z.string()).optional(),
   /** 「老师怎么带」那节的原文(没剥注释、没裁);没有这节就是 null(要改:activity 都起老师。听写不是 activity,读的也是这个形状,只用认字那节) */
   tutor: z.object({ text: z.string(), line: z.number().int() }).nullable(),
   tools: z.array(ActivityToolSchema),

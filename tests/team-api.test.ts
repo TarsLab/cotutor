@@ -74,7 +74,7 @@ try {
   check('kid 仍不让改', (await route('PATCH', '/api/config', ctx, { kid: { slug: 'x' } })).status === 422);
   check('tts 不让改了(配音在应用里,不再是命令模板)', (await route('PATCH', '/api/config', ctx, { tts: { say: ['voxtell'] } })).status === 422);
 
-  // ---- doctor:Qwen 的 API 层错误与退役运行时 ----
+  // ---- doctor:API 运行时与配音检查 ----
   const nested = await doctorWorkspace(root, { probeEnv: false, env: { CLAUDECODE: '1' } });
   check('Qwen 不受 Claude 的嵌套环境影响', !nested.checks.some((c) => c.name === 'env.nested' || c.name === 'env.userSettings' || c.name === 'proxy'));
   check('没有百炼的 key → tts 报出来(不是必需,卡只是不配音)', nested.checks.some((c) => c.name === 'tts' && !c.ok && !c.required && c.detail.includes('没有百炼的 key') && c.fix), JSON.stringify(nested.checks.find((c) => c.name === 'tts')));

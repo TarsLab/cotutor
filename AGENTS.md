@@ -83,10 +83,9 @@
 
 删掉的功能整条线删干净,不留休眠的代码;它留下的旧数据读进来就丢或不显示,不报错、不迁移,别为它把代码加回来。现在还认着的旧东西只有这些(细节在对应的 `docs/dev/` 那篇):
 
-- activity 旧头 `board: page`、`cards:`、`start: tutor`、`base: photo` 读进来就丢，activity check 和 doctor 提一句。没指定现行 base 时按 activity 名铺照片册。旧话题里的 photo 底、board 旧头和应用代发的开场文字读进来就丢，已有的照片、讲稿照看
+- 旧话题里的 photo 底、board 旧头和应用代发的开场文字读进来就丢，已有的照片、讲稿照看
 - 课里的卡(围栏、教具卡、课本卡、小课堂卡):不上页,以前记录里的不再显示
 - 讲稿里的 `[[play]]` `[[echo]]` `[[say]]`:不认,丢掉记一行
-- 旧运行时 `{run, resume}`(Qwen Code):读得进来、用不了
 - 口语课场景:`talk/` 下以前的口语单照片不再读
 - 没写 `paths.vault` 的 workspace、没写端口的旧配置:照旧读
 

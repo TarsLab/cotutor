@@ -5,7 +5,6 @@
  * 代价是包更新带来的新出厂件不会自己出现在老 workspace 里,而且「没有」的表现是**静默**的——
  * 所以有这一层:把「出厂模板有、你这份没有」算出来(doctor 的 `config.migrate` 点名、家长端设置页顶部提示),
  * `cotutor refresh --config` 只**补缺**——加缺的键;家长写过的值一个都不动(改小的预算、换掉的 default 运行时全都原样留着)。
- * 清理退役配置时，只移除点名的字段和常驻入口。补丁打在原始 JSON 上，保留家长自己的设置。
  *
  * 差异是**现算的**:拿家长自己的 slug / name / port 生成一份出厂模板,和她这份逐项比,
  * 所以以后模板再加东西,这里不用跟着改。
@@ -13,13 +12,12 @@
 import { workspaceGradePack } from './grades.ts';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CotutorConfigSchema, explainIssues, withoutRetiredExtras } from '../../schema/index.ts';
+import { CotutorConfigSchema, explainIssues } from '../../schema/index.ts';
 import { configTemplate, shippedAgents } from './skeleton.ts';
 import { installTutors, type InstallStep } from './tutors.ts';
 import { CONFIG_FILE, ConfigError, readJson } from '../workspace.ts';
 
-/** section 补上缺少的出厂配置段，retired 移除退役字段或列表中的旧入口。 */
-export type GapKind = 'tutor' | 'runtime' | 'section' | 'retired';
+export type GapKind = 'tutor' | 'runtime' | 'section';
 
 export interface ConfigGap {
   kind: GapKind;
@@ -27,7 +25,7 @@ export interface ConfigGap {
   path: string;
   /** 人话:缺的是什么、补上有什么用 */
   detail: string;
-  /** 改完后这个点位的值。undefined 表示删除整个字段。 */
+  /** 缺少的出厂值。 */
   value: unknown;
 }
 
@@ -64,18 +62,6 @@ export async function configGaps(raw: unknown, agentsDir?: string): Promise<Conf
     const display = isObj(entry) && typeof entry.display === 'string' ? entry.display : name;
     gaps.push({ kind: 'tutor', path: `tutors.${name}`, detail: `出厂老师 ${display}(${name})不在 tutors 里`, value: entry });
   }
-  // 课里没有卡:老师条目里的卡的清单(cards)与板书开关(policy.board)不再读,补缺时删掉
-  for (const [name, mine] of Object.entries(mineTutors)) {
-    if (!isObj(mine)) continue;
-    if (Array.isArray(mine.extras)) {
-      const extras = withoutRetiredExtras(mine.extras);
-      if (extras.length !== mine.extras.length) gaps.push({ kind: 'retired', path: `tutors.${name}.extras`, detail: `${name} 的 extras 移除旧入口 talk，口语课由首页方砖控制`, value: extras });
-    }
-    if ('cards' in mine) gaps.push({ kind: 'retired', path: `tutors.${name}.cards`, detail: `${name} 的 cards(卡的清单)不再用了:课里没有卡,老师在讲稿里写动作,删掉`, value: undefined });
-    if (isObj(mine.policy) && 'board' in mine.policy) gaps.push({ kind: 'retired', path: `tutors.${name}.policy.board`, detail: `${name} 的 policy.board(板书开关)不再用了,删掉`, value: undefined });
-  }
-  if (isObj(raw.policyDefaults) && 'board' in raw.policyDefaults) gaps.push({ kind: 'retired', path: 'policyDefaults.board', detail: 'policyDefaults.board(板书开关)不再用了,删掉', value: undefined });
-
   const mineRuntimes = isObj(raw.runtimes) ? raw.runtimes : {};
   const factoryRuntimes = isObj(factory.runtimes) ? factory.runtimes : {};
   for (const [name, rt] of Object.entries(factoryRuntimes)) {
@@ -87,19 +73,12 @@ export async function configGaps(raw: unknown, agentsDir?: string): Promise<Conf
     if (key in raw || !(key in factory)) continue;
     gaps.push({ kind: 'section', path: key, detail: `缺 ${key} 这一段(${SECTION_WHAT[key]})`, value: factory[key] });
   }
-  for (const key of RETIRED) {
-    if (key in raw) gaps.push({ kind: 'retired', path: key, detail: `${key} 这一段不再用了(${RETIRED_WHAT[key]}),删掉`, value: undefined });
-  }
   return gaps;
 }
 
 /** 补缺时会整段补上的配置段:出厂模板写了、写进文件才好改的 */
 const SECTIONS = ['dictation'] as const;
 const SECTION_WHAT: Record<(typeof SECTIONS)[number], string> = { dictation: '听写拍照认词用的模型,补上就能在文件里改(挑词的要求在老师家里的听写.md)' };
-
-/** 不再用的出厂段:老模板写进去的,应用已经不读(契约照样放过,只是留着让人以为还管用) */
-const RETIRED = ['tts', 'talk'] as const;
-const RETIRED_WHAT: Record<(typeof RETIRED)[number], string> = { tts: '配音 2026-10-31 并进了应用,直连百炼,不再起 voxtell 命令', talk: '口语课从老师首页的方砖进英语书' };
 
 function setAt(obj: Record<string, unknown>, path: string, value: unknown): void {
   const keys = path.split('.');
@@ -109,8 +88,7 @@ function setAt(obj: Record<string, unknown>, path: string, value: unknown): void
     cur = cur[k] as Record<string, unknown>;
   }
   const last = keys[keys.length - 1] as string;
-  if (value === undefined) delete cur[last];
-  else cur[last] = value;
+  cur[last] = value;
 }
 
 export interface UpgradeConfigResult {

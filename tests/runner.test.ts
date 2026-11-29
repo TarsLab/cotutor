@@ -643,7 +643,7 @@ try {
   check('关掉的老师不收消息', (await post('math-tutor', { text: 'x' })).status === 400);
   const p2 = await route('PATCH', '/api/config', ctx, { tutors: { 'math-tutor': { display: '' } } });
   check('不合契约的补丁 422 且不落盘', p2.status === 422 && (JSON.parse(readFileSync(cfgFile, 'utf8')) as typeof raw).tutors['math-tutor'].display === '数学老师', JSON.stringify(p2.json));
-  check('改运行时模板被拒', (await route('PATCH', '/api/config', ctx, { runtimes: { fake: { run: ['x'], resume: ['x'] } } })).status === 422);
+  check('从家长端改运行时定义被拒', (await route('PATCH', '/api/config', ctx, { runtimes: { fake: { api: 'bailian', model: 'other' } } })).status === 422);
   // 工作台老师团页「保存全局」发的就是 {title, runtimes: {default}, policyDefaults}:default 能换,别的运行时原样留着;旧键 agents 不认(以前认它,往文件里写一段没人读的)
   {
     const readCfg = () => JSON.parse(readFileSync(cfgFile, 'utf8')) as { title: string; runtimes: Record<string, unknown>; agents?: unknown };

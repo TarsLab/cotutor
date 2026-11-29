@@ -7,16 +7,14 @@
  * vault 侧(《obsidian仓库设计.md》):档案 / 课程表 / 日记 / 教材 / 计划 / 参考,init 只建档案与参考 README(缺了才写);
  *   vault 不在 workspace 里,缺省是旁边的 <目录名>-vault/(旧版没写 paths.vault 的落在 workspace 根)
  */
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGENT_NAME_RE, CONFIG_SCHEMA_FILE, DEFAULT_PORT, DICTATION_DEFAULT, cotutorJsonSchema } from '../../schema/index.ts';
 import { FACTORY_API_RUNTIMES } from '../../brain/index.ts';
 import { DEFAULT_GRADE, PACKAGE_GRADES_DIR } from './grades.ts';
-
-import { mkdir, writeFile } from 'node:fs/promises';
-
 
 export const DIRS = ['agents', 'ledger', 'conversations', 'bundles'] as const;
 export const LEDGER_FILES = ['ledger/artifacts.jsonl'] as const;
@@ -136,6 +134,12 @@ export function configTemplate(input: ConfigTemplateInput): string {
 export async function writeSchemaFile(root: string): Promise<string> {
   const file = join(root, CONFIG_SCHEMA_FILE);
   await mkdir(join(root, '.cotutor'), { recursive: true });
-  await writeFile(file, `${JSON.stringify(cotutorJsonSchema(), null, 2)}\n`);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, `${JSON.stringify(cotutorJsonSchema(), null, 2)}\n`);
+    await rename(tmp, file);
+  } finally {
+    await rm(tmp, { force: true });
+  }
   return file;
 }

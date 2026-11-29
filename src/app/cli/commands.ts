@@ -197,12 +197,12 @@ export const COMMANDS: readonly CommandSpec[] = [
     usage: ['cotutor refresh [--json]', 'cotutor refresh --config [--dry-run] [--json]'],
     maxArgs: 0, workspace: true, sandbox: true, json: true,
     flags: [
-      { name: 'config', desc: '改的是 cotutor.json:只补缺的、删不再用的出厂段,改过的值不动' },
+      { name: 'config', desc: '补齐 cotutor.json 缺少的出厂老师、运行时和听写配置' },
       { name: 'dry-run', desc: '和 --config 一起:只看要改什么' },
       { name: 'grade', value: '<1-6>', desc: '', hidden: true },
     ],
     notes: [
-      '更新出厂 activity、听写、技能和主题，先自动备份。保留家长改过的文件，标记为机器件的技能随出厂版本更新',
+      '更新出厂 activity、听写、技能、主题和编辑器 schema，先自动备份。保留家长改过的文件，标记为机器件的技能随出厂版本更新',
       '升级程序用 cotutor update,它会对每个孩子跑这条;这条只在程序已经换过(手动 npm i -g、从仓库跑)时单独用',
       '改过的想回出厂的:cotutor reset',
     ],

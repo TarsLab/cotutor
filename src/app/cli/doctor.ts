@@ -7,7 +7,6 @@ import { isRealtimeVoice } from '../../realtime/voices.ts';
 import { dashscopeAuth } from '../../realtime/bailian.ts';
 import { TTS_MODEL, ttsTarget } from '../../media/tts.ts';
 import { compatibleLine, isPlanKey, tokenPlanKey } from '../../shared/qianwen.ts';
-import { runtimeIssue } from '../../brain/index.ts';
 import { homedir } from 'node:os';
 import { access, lstat, readFile, readdir, stat } from 'node:fs/promises';
 import { constants as fsConstants, existsSync } from 'node:fs';
@@ -15,7 +14,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { localDate } from '../../shared/time.ts';
 import { MIN_CONTRAST, contrastWithWhite } from '../../ui/shared/tutor-color.ts';
 import { memoryPath, missingEntry, pickNotes } from '../../memory/vault-notes.ts';
-import { SKILLS_DIR, cardVoice, isApiRuntime, listTutors, mouthVoice, resolvePolicy } from '../../schema/index.ts';
+import { SKILLS_DIR, cardVoice, listTutors, mouthVoice, resolvePolicy } from '../../schema/index.ts';
 import { scanVault } from '../../memory/vault.ts';
 import { parseArtifactEvents } from '../../runtime/journal/ledger.ts';
 import { parseTimetable } from '../../memory/timetable.ts';
@@ -100,7 +99,7 @@ async function probeLive(ws: Workspace, push: (c: DoctorCheck) => number, env: N
   const tutors = listTutors(ws.config).filter((t) => t.enabled);
   const runtimeName = ws.config.runtimes.default;
   const runtime = ws.config.runtimes[runtimeName];
-  if (runtime && typeof runtime !== 'string' && isApiRuntime(runtime)) push({ name: `live.${runtimeName}`, ok: true, required: false, detail: `API 运行时(百炼 ${runtime.model}),不起老师;真跑一轮用 cotutor send` });
+  if (runtime && typeof runtime !== 'string') push({ name: `live.${runtimeName}`, ok: true, required: false, detail: `API 运行时(百炼 ${runtime.model}),不起老师;真跑一轮用 cotutor send` });
   const voiced = tutors.find((x) => x.voice);
   if (!voiced) {
     push({ name: 'live.tts', ok: true, required: false, detail: '没有老师配 voice,不探配音(点读、单词卡没有声音)' });
@@ -196,15 +195,15 @@ export async function doctorWorkspace(
     push({ name: 'teachingPack', ok: false, required: true, detail: (err as Error).message, fix: '检查 .cotutor/shipped.json 的 teachingPack 与本包 grades/;恢复原来源记录或安装包含该年级的版本,不要改成其他年级绕过' });
   }
 
-  // ---- 配置迁移:包更新带来的新出厂件(老师 / 运行时 / 命令模板旗标)不会自己进政策文件,缺了是静默的 ----
+  // ---- 配置迁移:包更新带来的新出厂件(老师 / 运行时 / 听写配置)不会自己进政策文件,缺了是静默的 ----
   {
     const gaps = await configGapsOf(root);
     push({
       name: 'config.migrate',
       ok: gaps.length === 0,
       required: false,
-      detail: gaps.length ? `${gaps.length} 项要改:${gaps.map((g) => g.detail).join(';')}` : 'cotutor.json 有出厂模板里的全部老师、运行时与旗标,也没有不再用的段',
-      fix: gaps.length ? 'cotutor refresh --config --dry-run 先看,再 cotutor refresh --config 改(只加缺的、删不再用的出厂段,你改过的值不动)' : undefined,
+      detail: gaps.length ? `${gaps.length} 项要改:${gaps.map((g) => g.detail).join(';')}` : 'cotutor.json 已有出厂的老师、运行时和听写配置',
+      fix: gaps.length ? 'cotutor refresh --config --dry-run 先看,再 cotutor refresh --config 改(只补缺少的出厂配置)' : undefined,
       cmd: gaps.length ? `cotutor refresh --config${flag}` : undefined,
     });
   }
@@ -537,18 +536,11 @@ export async function doctorWorkspace(
       push({ name: 'live.voices', ok: !bad.length, required: false, detail: bad.length ? `${bad.map(([t, v]) => `${t} 的「${v}」`).join('、')}:这个模型不认,嘴会一直不出声` : `嘴的音色:${who}`, fix: bad.length ? '家长端首页的「样子与声音」里换一个说话的声音,或改 cotutor.json 的 live.voices' : undefined });
     }
 
-    // 旧配置里的命令行运行时(Qwen Code 等)读得进来,用不了:用到它的老师发不出去
-    const usedRuntimes = new Set([ws.config.runtimes.default, ...Object.values(ws.config.tutors).filter((t) => t.enabled).map((t) => t.runtime ?? ws.config.runtimes.default)]);
-    for (const [name, rt] of Object.entries(ws.config.runtimes)) {
-      if (typeof rt === 'string' || isApiRuntime(rt)) continue;
-      const issue = runtimeIssue(rt);
-      if (issue) push({ name: `runtime.${name}`, ok: false, required: usedRuntimes.has(name), detail: issue, fix: 'cotutor refresh --config 补上出厂的 api,把 cotutor.json 里的 runtimes.default 和 tutors.*.runtime 改成 api,再删掉这一条' });
-    }
-
     // ---- 运行时:API 的走哪条线 ----
     if (probeEnv) {
+      const usedRuntimes = new Set([ws.config.runtimes.default, ...Object.values(ws.config.tutors).filter((t) => t.enabled).map((t) => t.runtime ?? ws.config.runtimes.default)]);
       for (const [runtime, p] of Object.entries(ws.config.runtimes)) {
-        if (runtime === 'default' || typeof p === 'string' || !isApiRuntime(p)) continue;
+        if (typeof p === 'string') continue;
         const via = compatibleLine(p.model, env)?.plan ? '走 Token Plan' : '走百炼按量';
         push({ name: `runtime.${runtime}`, ok: true, required: usedRuntimes.has(runtime), detail: `API 运行时(${p.model},${via});凭证看 bailian 那条` });
       }

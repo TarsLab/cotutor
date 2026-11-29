@@ -45,26 +45,6 @@ try {
   check('没有画图老师(2026-10-07 删了):老师表与运行时都没有', !('scene-maker' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { tutors: Record<string, unknown> }).tutors) && !('claude-scene' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { runtimes: Record<string, unknown> }).runtimes));
   const cfg = JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { kid: { slug: string; name?: string } };
   check('cotutor.json 模板带 slug 与名', cfg.kid.slug === 'ming' && cfg.kid.name === '小明');
-  {
-    const file = join(ws, 'cotutor.json');
-    const before = readFileSync(file, 'utf8');
-    const legacy = JSON.parse(before);
-    legacy.runtimes.old = { run: ['/no/claude', '-p', '{prompt}'], resume: ['/no/claude', '--resume', '{session}', '{prompt}'] };
-    legacy.runtimes.default = 'old';
-    legacy.proxy = 'http://127.0.0.1:7890';
-    writeFileSync(file, JSON.stringify(legacy));
-    const retired = await doctorWorkspace(ws, { probeEnv: false, env: {} });
-    check('旧配置仍能读;缺省运行时是命令行的时点名怎么改,不检查旧代理', retired.checks.some((c) => c.name === 'runtime.old' && !c.ok && c.required && c.detail.includes('不再支持') && c.detail.includes('api')) && !retired.checks.some((c) => c.name === 'proxy'));
-    legacy.runtimes.default = 'api';
-    writeFileSync(file, JSON.stringify(legacy));
-    const unused = await doctorWorkspace(ws, { probeEnv: false, env: {} });
-    check('闲置的旧运行时只提醒,不是必需项', unused.checks.some((c) => c.name === 'runtime.old' && !c.required));
-    legacy.tutors['math-tutor'].runtime = 'old';
-    writeFileSync(file, JSON.stringify(legacy));
-    const tutor = await doctorWorkspace(ws, { probeEnv: false, env: {} });
-    check('老师单独指定了退役运行时也报必需失败', tutor.checks.some((c) => c.name === 'runtime.old' && c.required && !c.ok));
-    writeFileSync(file, before);
-  }
   check('家规由家长自建', !existsSync(join(ws, 'CLAUDE.md')) && !existsSync(join(ws, 'QWEN.md')));
   check('用户配置指过来', (JSON.parse(readFileSync(join(home, '.config', 'cotutor', 'config.json'), 'utf8')) as { workspace: string }).workspace === ws);
   check('首跑全部 created', r1.steps.every((s) => s.action === 'created'), JSON.stringify(r1.steps.filter((s) => s.action !== 'created')));
@@ -213,7 +193,7 @@ try {
 {
   const { configGaps, upgradeConfig } = await import('../src/app/cli/migrate.ts');
 
-  // 老版的 cotutor.json:还没有英语老师、没有 api-flash,缺省还是 Qwen Code(qwen 那条留着,升级不删也不改)
+  // 在自定义 API 与政策上补齐教学包需要的配置。
   const home2 = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-migrate-')));
   try {
     const r = await initWorkspace({ slug: 'ming', name: '小明', dir: join(home2, 'ws') });
@@ -222,28 +202,19 @@ try {
     const old = JSON.parse(readFileSync(cfgFile, 'utf8')) as Record<string, any>;
     delete old.tutors['english-tutor'];
     delete old.runtimes['api-flash'];
-    old.runtimes.qwen = { run: ['qwen', '-m', 'qwen3.8-flash', '{prompt}'], resume: ['qwen', '--resume', '{session}', '{prompt}'] };
+    delete old.dictation;
+    old.runtimes.custom = { api: 'bailian', model: 'my-model', maxSteps: 4 };
     old.policyDefaults = { replyMaxChars: 40 };
-    old.runtimes.default = 'qwen';
+    old.runtimes.default = 'custom';
     old.tutors['chinese-tutor'].enabled = false;
     old._note = '家长自己写的说明';
-    // 2026-10-31 之前的模板写着配音命令(voxtell);家长自己加的键(myNote)不在不再用的表里
-    old.tts = { say: ['voxtell', 'say', '{text}', '--voice', '{voice}', '--json', '-o', '{out}'], voices: ['voxtell', 'voices', '--json'] };
     old.myNote = '家长自己加的键';
     writeFileSync(cfgFile, `${JSON.stringify(old, null, 2)}\n`);
     // 英语老师的目录也需要补建
     rmSync(join(ws, 'agents', 'english-tutor'), { recursive: true, force: true });
     const gaps = await configGaps(old);
-    check('差异三项:新老师 + api-flash + 不再用的 tts', gaps.map((g) => g.path).join(' ') === 'tutors.english-tutor runtimes.api-flash tts' && gaps[2].kind === 'retired' && gaps[2].detail.includes('不再用'), JSON.stringify(gaps.map((g) => g.path)));
+    check('补缺列出老师、API 运行时和听写配置', gaps.map((g) => g.path).join(' ') === 'tutors.english-tutor runtimes.api-flash dictation', JSON.stringify(gaps));
 
-    {
-      // 课里的卡 2026-11-17 删了:老师条目里写着的 cards、policy.board 补缺时删掉
-      const withCards = JSON.parse(JSON.stringify(old)) as Record<string, any>;
-      withCards.tutors['chinese-tutor'].cards = ['text', 'read'];
-      withCards.tutors['math-tutor'].policy = { board: 'off' };
-      const cg = (await configGaps(withCards)).filter((g) => g.path.endsWith('.cards') || g.path.endsWith('.board'));
-      check('写着 cards、policy.board 的老师 → 当不再用的删掉', cg.map((g) => `${g.kind}:${g.path}`).join() === 'retired:tutors.chinese-tutor.cards,retired:tutors.math-tutor.policy.board' && cg.every((g) => g.value === undefined), JSON.stringify(cg));
-    }
     const d = await doctorWorkspace(ws, { probeEnv: false });
     const cap = d.checks.find((c) => c.name === 'captures');
     check('doctor:captures 还没拍过也绿(第一张时建),不是必需项', cap?.ok === true && cap.required === false && cap.detail.includes('还没有'), JSON.stringify(cap));
@@ -257,28 +228,13 @@ try {
     const applied = await upgradeConfig(ws);
     const after = JSON.parse(readFileSync(cfgFile, 'utf8')) as Record<string, any>;
     check('补上之后:新老师、api-flash 都在', applied.applied && after.tutors['english-tutor'].display === '英语老师' && after.runtimes['api-flash']?.model === 'qwen3.8-flash');
-    check('家长写过的一个都没动(每句字数、缺省运行时、关掉的老师、自己加的 --model、_note、自己加的键)', after.policyDefaults.replyMaxChars === 40 && after.runtimes.default === 'qwen' && after.tutors['chinese-tutor'].enabled === false && after.runtimes.qwen.run[2] === 'qwen3.8-flash' && after._note === '家长自己写的说明' && after.myNote === '家长自己加的键' && after.$schema === old.$schema);
-    check('不再用的 tts 删掉了', !('tts' in after), JSON.stringify(Object.keys(after)));
+    check('家长写过的一个都没动(每句字数、缺省运行时、关掉的老师、自定义模型、_note、自己加的键)', after.policyDefaults.replyMaxChars === 40 && after.runtimes.default === 'custom' && after.tutors['chinese-tutor'].enabled === false && after.runtimes.custom.model === 'my-model' && after.runtimes.custom.maxSteps === 4 && after._note === '家长自己写的说明' && after.myNote === '家长自己加的键' && after.$schema === old.$schema);
+    check('听写认词模型跟随出厂配置补上', typeof after.dictation.model === 'string' && after.dictation.model.length > 0);
     check('新老师的家跟着补上', existsSync(join(ws, 'agents', 'english-tutor', '.gitkeep')) && applied.installed.length > 0);
 
     const d2 = await doctorWorkspace(ws, { probeEnv: false });
     check('补完 doctor 的 config.migrate 与英语老师都绿(没配卡的配音音色只是提示)', d2.checks.find((c) => c.name === 'config.migrate')?.ok === true && d2.checks.filter((c) => c.name.startsWith('tutor.english-tutor') && !c.name.endsWith('.voice')).every((c) => c.ok));
     check('再补一次是空操作', (await upgradeConfig(ws)).gaps.length === 0);
-
-    after.talk = { enabled: true };
-    after.tutors['english-tutor'].extras = ['talk', 'dictation', 'talk'];
-    after.tutors['english-tutor'].tiles = { talk: false };
-    after.tutors['chinese-tutor'].extras = ['talk'];
-    const oldTalk = JSON.stringify(after);
-    writeFileSync(cfgFile, oldTalk);
-    const preview = await upgradeConfig(ws, { dryRun: true });
-    check('预览列出 talk 段和两位老师的旧入口', preview.gaps.map((g) => g.path).sort().join() === 'talk,tutors.chinese-tutor.extras,tutors.english-tutor.extras' && !preview.applied && readFileSync(cfgFile, 'utf8') === oldTalk);
-    await upgradeConfig(ws);
-    delete after.talk;
-    after.tutors['english-tutor'].extras = ['dictation'];
-    after.tutors['chinese-tutor'].extras = [];
-    check('只移除 talk 段与旧入口，保留听写、显式空列表、口语方砖开关和其余原始配置', JSON.stringify(JSON.parse(readFileSync(cfgFile, 'utf8'))) === JSON.stringify(after));
-    check('旧口语配置清完再 refresh --config 无改动', !(await upgradeConfig(ws)).applied);
   } finally {
     rmSync(home2, { recursive: true, force: true });
   }

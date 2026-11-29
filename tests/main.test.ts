@@ -99,7 +99,13 @@ try {
   const all = (await run(['--help', '--all'])).out;
   check('帮助里有 refresh、reset,没有 upgrade', /^  refresh /m.test(all) && /^  reset /m.test(all) && !/^  upgrade /m.test(all));
   check('打错的命令不往旧名上引', !(await run(['upgrad'])).err.includes('cotutor upgrade'));
+  const schemaFile = join(ws, '.cotutor', 'cotutor.schema.json');
+  const expectedSchema = readFileSync(schemaFile, 'utf8');
+  writeFileSync(schemaFile, '{}');
+  check('refresh 单给 --dry-run 时提示用法，保留原文件', (await run(['refresh', '--dry-run', '--workspace', ws])).code === 2 && readFileSync(schemaFile, 'utf8') === '{}');
+  check('预览配置补缺保留原 schema', (await run(['refresh', '--config', '--dry-run', '--workspace', ws])).code === 0 && readFileSync(schemaFile, 'utf8') === '{}');
   check('refresh 换新出厂文件', (await run(['refresh', '--workspace', ws])).code === 0);
+  check('普通 refresh 恢复当前编辑器 schema', readFileSync(schemaFile, 'utf8') === expectedSchema);
   // 0.4.x 的 cotutor update 换完程序,用新程序跑的就是这一条(src/app/cli/update-cmd.ts 旧版)
   const legacy = await run(['upgrade', '--workspace', ws]);
   check('旧名 upgrade --workspace 照样跑通(旧版本的 update 靠它)', legacy.code === 0, legacy.err);

@@ -401,7 +401,6 @@ ${BRAND_CSS}
   .gaps { margin:0; padding:14px 20px; list-style:none; display:flex; flex-direction:column; gap:7px; }
   .gaps li { display:flex; gap:9px; font-size:14px; align-items:baseline; }
   .gaps li .plus { font:600 13px/1 var(--mono); color:var(--ok); }
-  .gaps li .minus { color:var(--muted); }
 
 
   /* ---------- activity:列表 / 原文 / 检查·预览·和出厂比 ---------- */
@@ -1221,8 +1220,8 @@ ${pageDomJs(4000)}
         try { await api('POST', '/api/config/migrate', {}); await loadConfig(); renderSettings(); }
         catch (e) { feedback(card, false, e.message); }
       } } }, '补上'))));
-    card.append(h('ul', { class: 'gaps' }, ...gaps.map((g) => h('li', {}, h('span', { class: g.kind === 'retired' ? 'plus minus' : 'plus' }, g.kind === 'retired' ? '−' : '+'), h('span', {}, g.detail)))));
-    card.append(h('p', { class: 'hint' }, '新版 cotutor 带来的新老师、新运行时、命令模板里的新旗标(+),和新版不再读的出厂段(−)。cotutor.json 是你的政策文件,机器不会自己改它,所以要你点一下。只改上面这些,你改过的值一个都不动;终端里等同于 cotutor refresh --config。'));
+    card.append(h('ul', { class: 'gaps' }, ...gaps.map((g) => h('li', {}, h('span', { class: 'plus' }, '+'), h('span', {}, g.detail)))));
+    card.append(h('p', { class: 'hint' }, '点「补上」会把上面缺少的出厂配置写进 cotutor.json。也可以在终端运行 cotutor refresh --config。'));
     return card;
   };
 

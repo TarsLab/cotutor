@@ -30,7 +30,6 @@ export const PolicySchema = z.object({
   /**
    * 断流看门狗:脑的流多久没有一块到就停,这轮记没成(src/brain/api.ts)。不接着跑:重发会把念过的再念一遍。
    * 9 月 21 日真跑连断两次,「讲个故事」一轮等了 6 分钟,模型真干活不到 10 秒。
-   * 以前还有 retries(断了接着跑几次),起 CLI 那时用;旧 cotutor.json 里写着的读进来就丢掉
    */
   stall: z.object({
     ms: z.number().int().nonnegative().describe('老师那头多少毫秒没有动静就停,这轮记没成(缺省 30000;0 = 不看)'),
@@ -62,10 +61,6 @@ export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /** 老师卡上的常驻入口:不经首页发布、一直在那位老师的卡上(不经老师的页;口语课是方砖) */
 export const TUTOR_EXTRAS = ['dictation'] as const;
-/** 读配置与 refresh --config 共用。保留其余条目的顺序，由 extras 契约检查它们。 */
-export function withoutRetiredExtras(extras: readonly unknown[]): unknown[] {
-  return extras.filter((extra) => extra !== 'talk');
-}
 export type TutorExtra = (typeof TUTOR_EXTRAS)[number];
 
 /**
@@ -100,11 +95,9 @@ export const TutorSchema = z.object({
   policy: PolicyPatchSchema.optional().describe('覆盖 policyDefaults 的字段,没写的继承'),
   /** 这位老师用哪个运行时(runtimes 里的键);不配用 runtimes.default。要更大预算与时限的老师配一个自己的 */
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
-  extras: z.preprocess((v) => (Array.isArray(v) ? withoutRetiredExtras(v) : v), z.array(z.enum(TUTOR_EXTRAS))).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
+  extras: z.array(z.enum(TUTOR_EXTRAS)).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
-  tiles: z.preprocess((v) => v && typeof v === 'object' && !Array.isArray(v)
-    ? Object.fromEntries(Object.entries(v).filter(([id]) => id !== 'preview' && id !== 'review')) : v,
-    z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict()).optional().describe('老师卡上常驻的方砖:textbook 课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
+  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
 });
 export type Tutor = z.infer<typeof TutorSchema>;
 
@@ -140,18 +133,6 @@ export function tutorTiles(t: Pick<Tutor, 'tiles'>): HomeTileId[] {
 }
 
 /**
- * 旧的命令行运行时:一组 {run, resume} 命令模板(起 Qwen Code;更早是 Claude CLI)。不再支持,
- * 留着这个形状只为旧 cotutor.json 读得进来:doctor 报出来,用到它的老师发不出去(src/brain/runtime.ts)。
- */
-export const CliRuntimeSchema = z.object({
-  cli: z.string().min(1).optional(),
-  run: z.array(z.string()).min(1),
-  resume: z.array(z.string()).min(1),
-  stdin: z.literal('stream-json').optional(),
-}).describe('旧的命令行运行时(Qwen Code 等),2026-11-02 起不再支持:改成 {api, model}');
-export type CliRuntime = z.infer<typeof CliRuntimeSchema>;
-
-/**
  * API 运行时(只有它):应用自己直连模型(src/brain/api.ts)。
  * 现在只有百炼(OpenAI 兼容的 Chat Completions);凭证是机器级的 ~/.config/cotutor/(家长端「首页」填的按量 key 与业务空间 id,开发机还有 Token Plan)。
  * 系统提示 = activity 的「老师怎么带」+ 讲稿与动作的写法;同一话题的模型历史由应用存;effort 映射成思考开关与思考量;工具只有只读的三样。
@@ -163,11 +144,7 @@ export const ApiRuntimeSchema = z.object({
 });
 export type ApiRuntime = z.infer<typeof ApiRuntimeSchema>;
 
-export const RuntimeSchema = z.union([CliRuntimeSchema, ApiRuntimeSchema]);
-export type Runtime = z.infer<typeof RuntimeSchema>;
-export const isApiRuntime = (r: Runtime): r is ApiRuntime => 'api' in r;
-
-export const RuntimesSchema = z.object({ default: z.string().min(1) }).catchall(RuntimeSchema);
+export const RuntimesSchema = z.object({ default: z.string().min(1) }).catchall(ApiRuntimeSchema);
 
 /**
  * paths 里 CLI 认识的角色;其余角色原样保留给应用层。vault 侧角色相对 vault 解析,没配 vault 就相对 workspace 根;

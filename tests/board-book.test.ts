@@ -79,12 +79,6 @@ const ix = bookIndexOf();
   const issues = (head: string, level = 'fix'): string[] => checkActivity(parseActivity(file(head)).activity).filter((i) => i.level === level).map((i) => i.text);
   check('base: textbook、base: homework 读得出', parseActivity(file('base: textbook')).activity.base === 'textbook' && parseActivity(file('base: homework')).activity.base === 'homework' && !issues('base: textbook').length && !issues('base: homework').length);
   check('base 写了不认得的:要改', issues('base: 课本').some((t) => t.includes('不认得')));
-  const old = parseActivity(file('board: page\ncards: kit')).activity;
-  check('旧的头还认:board: page 没写 base 的当 base: homework,cards 读进来就丢;check 提一句(不算要改)', old.base === 'homework' && !('cards' in old) && !issues('board: page\ncards: kit').length && issues('board: page\ncards: kit', 'note').some((t) => t.includes('不用再写了') && t.includes('base: homework')), JSON.stringify(old));
-  const legacy = 'base: photo\nstart: tutor';
-  const parsed = parseActivity(file(legacy)).activity;
-  check('旧拍照底和自动开场读进来就丢，铺 activity 同名的册', parsed.base === 'homework' && parsed.book === parsed.name && !('start' in parsed) && !issues(legacy).length && issues(legacy, 'note').some((t) => t.includes('base: photo') && t.includes('start: tutor')));
-  check('旧的 board: page + base: textbook:照 base: textbook', parseActivity(file('board: page\nbase: textbook')).activity.base === 'textbook');
   check('reply: mouth 读得出;写错要改', parseActivity(file('base: homework\nreply: mouth')).activity.reply === 'mouth' && !issues('reply: mouth').length && issues('reply: 嘴').some((t) => t.includes('不认得')));
   check('listen: open 读得出;写错要改', parseActivity(file('base: homework\nlisten: open')).activity.listen === 'open' && !issues('listen: open').length && issues('listen: 一直').some((t) => t.includes('不认得')));
 }

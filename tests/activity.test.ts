@@ -55,8 +55,8 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
     check(`${tutor}:每个 activity 都有「${subject}这一科」,几份一字不差`, blocks.size >= 3 && texts.length === 1 && texts[0].length > 0, JSON.stringify([...blocks].map(([f, t]) => [f, t.length])));
   }
   check('样本过检查', lintActivity(text, { fileName: '练词' }).issues.length === 0, JSON.stringify(lintActivity(text, { fileName: '练词' }).issues));
-  const oldHead = lintActivity(text.replace('base: homework', 'cards: read photo'), { fileName: '练词' }).issues;
-  check('旧的头 cards: 读进来就丢,提一句(不是要改),照 base: homework', oldHead.length === 1 && oldHead[0].level === 'note' && oldHead[0].text.includes('cards: read photo') && parseActivity(text.replace('base: homework', 'cards: read photo')).activity.book === '练词', JSON.stringify(oldHead));
+  const implicit = lintActivity(text.replace('base: homework', ''), { fileName: '练词' });
+  check('省略 base 时按 activity 名铺照片册', implicit.activity.base === 'homework' && implicit.activity.book === '练词' && !implicit.issues.some((i) => i.level === 'fix'));
   const { activity: a } = parseActivity(text);
   check('头:name、description、base', a.name === '练词' && a.description.length > 0 && a.base === 'homework');
   const [ci, most] = a.params;

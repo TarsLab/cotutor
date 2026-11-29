@@ -15,6 +15,7 @@ import { makeCert, trustCommand, trustPrompt } from './cert.ts';
 import { PIN_RE, USER_PIN_FILE, clearPin, readPin, setPin } from '../http/access.ts';
 import { addTutorHome } from './tutors.ts';
 import { EXAMPLES_SUFFIX, activityRunFor, checkActivities, restoreActivity, upgradeActivities } from './activities.ts';
+import { writeSchemaFile } from './skeleton.ts';
 import { configGapsOf, upgradeConfig } from './migrate.ts';
 import { linkClaudeSkills, upgradeSkills } from './skills.ts';
 import { addTheme, upgradeThemes } from './themes.ts';
@@ -139,6 +140,7 @@ export async function main(argv: string[]): Promise<void> {
     }
     const wrong = checkArgs(spec, positionals, flags);
     if (wrong) throw new ArgError(wrong);
+    if ((cmd === 'refresh' || cmd === 'upgrade') && flags['dry-run'] === true && flags.config !== true) throw new ArgError('--dry-run 要和 --config 一起用');
     // --sandbox:要 workspace 的命令都换到它的试用副本(src/app/cli/sandbox.ts),下面照常把它当 --workspace
     if (flags.fresh === true && flags.sandbox !== true) throw new UsageError('--fresh 只跟 --sandbox 一起用:cotutor serve --sandbox --fresh 重新分出试用 workspace');
     if (cmd === 'prune' && flags.fresh === true) throw new ArgError('prune 清理现有记录，不能同时用 --fresh 重建试用目录');
@@ -570,19 +572,20 @@ export async function main(argv: string[]): Promise<void> {
           const dryRun = flags['dry-run'] === true;
           const r = await upgradeConfig(root, { dryRun });
           if (json) process.stdout.write(`${JSON.stringify(redactDeep(r), null, 2)}\n`);
-          else if (!r.gaps.length) process.stdout.write(`cotutor.json 不缺什么:出厂模板里的老师、运行时、命令模板旗标都有,也没有不再用的段。\n`);
+          else if (!r.gaps.length) process.stdout.write(`cotutor.json 已有出厂的老师、运行时和听写配置。\n`);
           else {
             for (const g of r.gaps) process.stdout.write(`${dryRun ? '·' : '✓'} ${g.path.padEnd(24)} ${g.detail}\n`);
             for (const st of r.installed) process.stdout.write(`✓ ${st.item.padEnd(24)} ${st.note ?? '建好了'}\n`);
             process.stdout.write(
               dryRun
-                ? `\n${r.gaps.length} 项要改,还没动文件:cotutor refresh --config 真改(只加缺的、删不再用的出厂段,你改过的值不动)\n`
+                ? `\n${r.gaps.length} 项要改,还没动文件:cotutor refresh --config 真改(只补缺少的出厂配置)\n`
                 : `\n改了 ${r.gaps.length} 项到 ${redactHome(r.file)};服务在跑的话不用重启(改了就热重载)。\n`,
             );
           }
           return;
         }
         const force = typeof flags.force === 'string' ? [flags.force, ...positionals] : positionals;
+        await writeSchemaFile(root);
         const activitySteps = await upgradeActivities(root, { force });
         const skillSteps = await upgradeSkills(root);
         const link = await linkClaudeSkills(root);
@@ -604,7 +607,7 @@ export async function main(argv: string[]): Promise<void> {
               if (s.diff.length > 40) process.stdout.write(`    …还有 ${s.diff.length - 40} 行\n`);
             }
           }
-          if (gaps.length) process.stdout.write(`! 配置有 ${gaps.length} 项要改(新出厂老师 / 运行时 / 命令模板旗标 / 不再用的段):cotutor refresh --config --dry-run 先看\n`);
+          if (gaps.length) process.stdout.write(`! 配置有 ${gaps.length} 项要改(出厂老师 / 运行时 / 听写配置):cotutor refresh --config --dry-run 先看\n`);
         }
         return;
       }

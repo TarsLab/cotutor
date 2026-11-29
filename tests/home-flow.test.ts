@@ -89,7 +89,7 @@ try {
   withFigshot(undefined);
   check('去掉配置入口就没了', (await kidHome()).figshot === null);
 
-  // 常驻入口:没配按学科(语文 = 听写);配了照配的;以前的 talk(口语课页)读进来就丢
+  // 常驻入口按学科给缺省，老师可以自行配置。
   type KT = { name: string; extras: string[] };
   const extrasOf = async (): Promise<Record<string, string>> => Object.fromEntries(((await route('GET', '/api/kid/home', ctx)).json as { tutors: KT[] }).tutors.map((t) => [t.name, t.extras.join('+')]));
   const e0 = await extrasOf();
@@ -101,10 +101,10 @@ try {
     const t = new Date(Date.now() + 2000 + Math.random() * 1000);
     utimesSync(cfgFile, t, t);
   };
-  withTutor('english-tutor', { extras: ['talk', 'dictation', 'talk'] });
+  withTutor('english-tutor', { extras: ['dictation', 'dictation'] });
   withTutor('chinese-tutor', { extras: [] });
   const e1 = await extrasOf();
-  check('配了照配的(去重);以前的 talk 丢掉;[] = 都不要', e1['english-tutor'] === 'dictation' && e1['chinese-tutor'] === '', JSON.stringify(e1));
+  check('常驻入口去重，空列表关闭入口', e1['english-tutor'] === 'dictation' && e1['chinese-tutor'] === '', JSON.stringify(e1));
   withTutor('english-tutor', { extras: undefined });
   withTutor('chinese-tutor', { extras: undefined });
   const html = (await route('GET', '/', ctx)).html ?? '';

@@ -69,6 +69,10 @@ try {
   const extra = await run(['init', 'ming', '小明']);
   check('多余的参数 exit 2(以前悄悄丢掉)', extra.code === 2 && extra.err.includes("多余的参数 '小明'"), extra.err);
   check('不带参数的命令多给了也报', (await run(['doctor', 'x'])).code === 2);
+  for (const args of [['inbox', '多的'], ['prep', '数学', '多的'], ['adopt', '原件.pdf', '册名', '多的'], ['list', '--replace'], ['inbox', '--ocr']]) {
+    const r = await run(['textbook', ...args]);
+    check(`课本参数照子命令检查：${args.join(' ')}`, r.code === 2 && r.err.includes('cotutor textbook --help'), r.err);
+  }
   const badSub = await run(['service', 'statsu']);
   check('不认识的子命令给最像的', badSub.code === 2 && badSub.err.includes('是不是 status'), badSub.err);
   check('旧的特别说明还在:upgrade --grade', (await run(['upgrade', '--grade', '3'])).err.includes('不能用 --grade 切换年级'));

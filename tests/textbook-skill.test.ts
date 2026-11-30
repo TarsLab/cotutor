@@ -40,7 +40,8 @@ const unexplained = fields.filter((k) => !doc.includes(`\`${k}\``));
 check('格式.md 讲到 schema 的每个字段(加了字段忘了写,这里红)', fields.length > 25 && unexplained.length === 0, JSON.stringify([fields.length, unexplained]));
 
 const skill = readFileSync(join(dir, 'SKILL.md'), 'utf8');
-check('SKILL.md 讲到每个子命令,不写答案', ['textbook prep', 'textbook check', 'textbook preview', 'textbook push'].every((c) => skill.includes(c)) && skill.includes('不写答案'));
+check('SKILL.md 讲到每个子命令,不写答案', ['textbook inbox', 'textbook adopt', 'textbook prep', 'textbook check', 'textbook preview', 'textbook push'].every((c) => skill.includes(c)) && skill.includes('不写答案'));
+check('技能说明 OCR 确认、同名替换和报告位置', ['先停下问家长', '同名', '--replace', '--ocr', '.cotutor/zones-work/<册名>/报告.md'].every((s) => skill.includes(s)));
 const schemaJson = JSON.parse(readFileSync(join(dir, 'references', '分块.schema.json'), 'utf8')) as unknown;
 check('分块.schema.json:字行认行号,块的 box 能不写', JSON.stringify(schemaJson).includes(JSON.stringify(LINE_REF.source)) && JSON.stringify(schemaJson).includes('"required":["id","kind","label"]'), JSON.stringify(schemaJson).slice(0, 300));
 check('三科的规范都在', ['数学', '语文', '科学'].every((s) => readFileSync(join(dir, 'references', `${s}.md`), 'utf8').includes('## 念法')));

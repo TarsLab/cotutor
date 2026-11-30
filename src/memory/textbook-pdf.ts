@@ -6,17 +6,17 @@
  * pdf.js 不是运行时依赖(装 cotutor 不多带 35 MB):打包时把它的几个压缩文件拷进 dist/stage/pdf/(scripts/build-stage.mjs),
  * 服务端和舞台用同一份;仓库里直跑时退回 node_modules 里的 pdfjs-dist(devDependencies)。
  */
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BOOK_INDEX_VERSION, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
 import { opsCells } from './textbook-cells.ts';
-import { buildBookIndex } from './textbook-index.ts';
+import { buildBookIndex, layoutOf } from './textbook-index.ts';
 
 /** 册子的文件名:不带路径分隔、不以点开头、是 .pdf */
-const SAFE = /^[^/\\.][^/\\]{0,160}\.pdf$/i;
+export const SAFE = /^[^/\\.][^/\\]{0,160}\.pdf$/i;
 
 /** 教材目录下的 PDF;subject 给了就只要文件名里带这个学科的(「语文二年级上册-人教统编版.pdf」) */
 export async function listBooks(dir: string, subject: string | null): Promise<string[]> {
@@ -24,10 +24,13 @@ export async function listBooks(dir: string, subject: string | null): Promise<st
   return names.filter((n) => SAFE.test(n) && (!subject || n.includes(subject))).sort();
 }
 
-/** 这学期的那一册:2–7 月是下册,其余是上册;文件名里没写上下册的、或只有一册,取第一册 */
+/** 挑课本的月份约定：2–7 月用下册，其余用上册。 */
+export const bookHalf = (now: Date): '上册' | '下册' => now.getMonth() + 1 >= 2 && now.getMonth() + 1 <= 7 ? '下册' : '上册';
+
+/** 文件名没写本学期的上下册、或只有一册，取第一册。 */
 export function pickBook(names: readonly string[], now: Date): string | null {
   if (!names.length) return null;
-  const half = now.getMonth() + 1 >= 2 && now.getMonth() + 1 <= 7 ? '下册' : '上册';
+  const half = bookHalf(now);
   return names.find((n) => n.includes(half)) ?? names[0];
 }
 
@@ -67,17 +70,56 @@ export function loadPdfjs(): Promise<Pdfjs> {
   return pdfjs;
 }
 
+/** 只按需读取本地文件的区间；收件时只翻前五页，不取整册文字或图。 */
+const fileSource = (file: string) => ({ url: pathToFileURL(file).href, disableStream: true, disableAutoFetch: true });
+
+export async function sampleBook(file: string): Promise<{ pages: number; hasText: boolean; coverLines: string[] }> {
+  const lib = await loadPdfjs();
+  const task = lib.getDocument({ ...fileSource(file), disableFontFace: true, verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    const coverLines: string[] = [];
+    let hasText = false;
+    for (let n = 1; n <= Math.min(doc.numPages, 5); n++) {
+      const page = await doc.getPage(n);
+      let line = '';
+      for (const item of (await page.getTextContent()).items) {
+        if (!('str' in item)) continue;
+        if (item.str.trim()) hasText = true;
+        if (n !== 1 || coverLines.length >= 6) continue;
+        line += item.str;
+        if (item.hasEOL) {
+          if (line.trim()) coverLines.push(line.trim().slice(0, 160));
+          line = '';
+        }
+      }
+      if (line.trim() && coverLines.length < 6) coverLines.push(line.trim().slice(0, 160));
+      page.cleanup();
+      if (hasText) break;
+    }
+    return { pages: doc.numPages, hasText, coverLines };
+  } finally {
+    await task.destroy();
+  }
+}
+
+export async function bookFingerprint(file: string): Promise<string> {
+  const hash = createHash('sha1');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex').slice(0, 16);
+}
+
 /**
  * 读 PDF 每一页的文字(PdfItem:基线从页顶量)和页上画的田字格、填空、表格、小方框(./textbook-cells.ts;画图的指令读不出就当没有)。
  * 读画图的指令时不解页上的图(maxImageSize: 1,pdf.js 把图都跳过):要解的话广东版科学二上 163 张高清 CMYK 的 JPEG 读一遍 20 秒,跳过 0.5 秒,
  * 人教数学二上 3.4 秒 → 1.3 秒(2026-11-25 量的);只要线和字,用不着图。cells: false 只读文字(字体就只有 pdf.js 的编号)
  */
-export async function readPdfPages(data: Uint8Array, opts: { cells?: boolean } = {}): Promise<PdfPage[]> {
+export async function readPdfPages(data: Uint8Array | string, opts: { cells?: boolean } = {}): Promise<PdfPage[]> {
   const lib = await loadPdfjs();
   // fontExtraProperties:字体对象带上真名(FZKTRJK--GBK1-0),不然只有 pdf.js 一页一页起的编号(g_d0_f17,同一种字换一页换个名)
-  const task = lib.getDocument({ data, disableFontFace: true, verbosity: 0, maxImageSize: 1, fontExtraProperties: true });
-  const doc = await task.promise;
+  const task = lib.getDocument({ ...(typeof data === 'string' ? fileSource(data) : { data }), disableFontFace: true, verbosity: 0, maxImageSize: 1, fontExtraProperties: true });
   try {
+    const doc = await task.promise;
     const out: PdfPage[] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
@@ -112,6 +154,26 @@ export async function readPdfPages(data: Uint8Array, opts: { cells?: boolean } =
   }
 }
 
+/** file 可以是待整理文件；索引按放好后的册名判断数学、科学的版式。 */
+export async function indexBookFile(file: string, cacheDir: string, name: string): Promise<BookIndex> {
+  const sha = await bookFingerprint(file);
+  const cache = join(cacheDir, `${sha}.json`);
+  const title = name.replace(/\.pdf$/i, '');
+  const old = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as BookIndex).catch(() => null);
+  if (old?.v === BOOK_INDEX_VERSION && old.sha === sha && old.layout === layoutOf(title)) return { ...old, file: name, title };
+  const index = buildBookIndex(await readPdfPages(file), { file: name, sha, title });
+  await mkdir(cacheDir, { recursive: true });
+  const tmp = `${cache}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(index));
+    await rename(tmp, cache);
+  } catch (e) {
+    await rm(tmp, { force: true });
+    throw e;
+  }
+  return index;
+}
+
 /** 同一个文件(路径 + 大小 + 改动时间)这个进程里只读一次 */
 const memo = new Map<string, Promise<BookIndex | null>>();
 
@@ -123,23 +185,10 @@ export async function bookIndex(dir: string, cacheDir: string, name: string): Pr
   const file = await bookFile(dir, name);
   if (!file) return null;
   const st = await stat(file);
-  const key = `${file}|${st.size}|${st.mtimeMs}`;
+  const key = `${file}|${st.ino}|${st.size}|${st.ctimeMs}`;
   let hit = memo.get(key);
   if (!hit) {
-    hit = (async () => {
-      const data = await readFile(file);
-      const sha = createHash('sha1').update(data).digest('hex').slice(0, 16);
-      const cache = join(cacheDir, `${sha}.json`);
-      const old = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as BookIndex).catch(() => null);
-      if (old && old.v === BOOK_INDEX_VERSION && old.sha === sha) return { ...old, file: name };
-      const title = name.replace(/\.pdf$/i, '');
-      const index = buildBookIndex(await readPdfPages(new Uint8Array(data)), { file: name, sha, title });
-      await mkdir(cacheDir, { recursive: true });
-      const tmp = `${cache}.${process.pid}.tmp`;
-      await writeFile(tmp, JSON.stringify(index));
-      await rename(tmp, cache);
-      return index;
-    })();
+    hit = indexBookFile(file, cacheDir, name);
     memo.set(key, hit);
     hit.catch(() => memo.delete(key));
   }

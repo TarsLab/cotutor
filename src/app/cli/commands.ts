@@ -41,6 +41,8 @@ export interface CommandSpec {
   hiddenSubs?: readonly string[];
   /** 参数(含子命令)最多几个;Infinity 是不限 */
   maxArgs: number;
+  /** 个别子命令的参数数目不同（含子命令本身） */
+  subMaxArgs?: Readonly<Record<string, number>>;
   flags?: readonly FlagSpec[];
   /** 认 --workspace */
   workspace?: boolean;
@@ -288,20 +290,25 @@ export const COMMANDS: readonly CommandSpec[] = [
     examples: ['cotutor workbook check', 'cotutor workbook check 表内乘法一', 'cotutor workbook glyph Aa'],
   },
   {
-    name: 'textbook', group: 'custom', summary: '课本的分块:摊开给编程助手整册出、检查、预览、存回 vault',
+    name: 'textbook', group: 'custom', summary: '课本:查看待整理、放好并体检、逐课分块',
     usage: [
+      'cotutor textbook inbox [--json]',
+      'cotutor textbook adopt <待整理里的文件> <册名> [--ocr] [--replace] [--json]',
       'cotutor textbook list [<册>] [--json]',
       'cotutor textbook prep <册> [--lesson <课名>] [--out <目录>] [--json]',
       'cotutor textbook check <目录> [--lesson <课名>] [--json]',
       'cotutor textbook preview <目录> [--lesson <课名>] [--json]',
       'cotutor textbook push <目录> [--lesson <课名>] [--json]',
     ],
-    subs: ['list', 'prep', 'check', 'preview', 'push'], subRequired: true, maxArgs: 2, workspace: true, sandbox: true, json: true,
+    subs: ['inbox', 'adopt', 'list', 'prep', 'check', 'preview', 'push'], subRequired: true, maxArgs: 2, subMaxArgs: { inbox: 1, adopt: 3 }, workspace: true, sandbox: true, json: true,
     flags: [
+      { name: 'ocr', desc: '记下来历：这份 PDF 已经加过文字层', subs: ['adopt'] },
+      { name: 'replace', desc: '经家长确认，替换同名 PDF，保留旧分块', subs: ['adopt'] },
       { name: 'lesson', value: '<课名>', desc: '照目录中这一项的 PDF 页段选页', subs: ['prep', 'check', 'preview', 'push'] },
       { name: 'out', value: '<目录>', desc: '摊开到哪(缺省 .cotutor/zones-work/<册名>/)', subs: ['prep'] },
     ],
     notes: [
+      'inbox 看待整理 PDF 的前几页和各位铺课本的老师；adopt 的册名写成「数学二年级上册-人教版」，可带 .pdf',
       '<册> 是 vault 教材/ 里课本 PDF 的文件名或其中一段(如 数学);分块的协议在技能 cotutor-textbook 的 references/格式.md',
       'list 列每一课在 PDF 的哪几页、现在用规则出的还是 vault 里改好的',
       'prep 出 book.md(页名、目录、样式表),每页出 004.md(页面数据:行号、离页顶、样式、离上一行的空、字;能写的格)、004.png、空着的 004.json',
@@ -309,7 +316,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       'check 不花钱,一次列全要改的,都对了退出码 0;preview 出 004.preview.png(块一层一色,作答区橙,没人认领的候选红)',
       'push 一课一课写:页都写了、check 干净的才写进 vault 的 教材/.zones/<指纹>/,行号换成框、框吸到候选上;孩子端下一轮起照它',
     ],
-    effects: ['push 写 vault 的 教材/.zones/'],
+    effects: ['adopt 把待整理的 PDF 移进教材目录并记来历；同名先问家长。push 写 vault 的 教材/.zones/'],
     examples: ['cotutor textbook list 数学', 'cotutor textbook prep 数学', 'cotutor textbook check .cotutor/zones-work/数学二年级上册-人教版 --lesson 分类与整理', 'cotutor textbook push .cotutor/zones-work/数学二年级上册-人教版 --lesson 分类与整理'],
   },
   {

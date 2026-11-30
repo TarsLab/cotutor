@@ -1,5 +1,7 @@
 /**
  * cotutor textbook:给编程助手整册出课本分块用(技能 cotutor-textbook;协议在 src/schema/zones.ts,设计稿 docs/artifact/分块初始化/,docs/dev/课本.md 的「分块」)。
+ *   inbox                   列待整理的 PDF 和铺课本的老师（textbook-inbox.ts）
+ *   adopt <原文件名> <册名>   放进教材目录，记来历、建索引并打印体检
  *   list [<册>]            vault 教材/ 里的课本、每一课在 PDF 的哪几页、现在用的是规则出的还是 vault 里改好的
  *   prep <册> [--lesson <课>] [--out <目录>]
  *                          摊开给编程助手读:book.md(页码对照、页名与种类、目录、样式表),每页一份页面数据 004.md(一行一条:行号、离页顶、缩进、
@@ -11,7 +13,7 @@
  *   preview <目录> [--lesson] 把分块叠在页图上出 004.preview.png:块一层一色(外到里 红、紫、粉、棕)、作答区橙、没人认领的候选红粗框
  *   push <目录> [--lesson] 一课一课写进 vault 的 教材/.zones/<指纹>/:这一课的页都写了、check 干净才写(book.json 记 agent,样式表跟着);
  *                          写之前把行号换成框,作答区的框吸到候选上,progress.json 记下
- * 编程助手不直接写 vault;课本 PDF、agents/、cotutor.json 都不动。页名和页的种类照 src/memory/textbook-page-names.ts,编程助手不改。
+ * 编程助手经 adopt 放好 PDF，经 push 存分块。页名和页的种类照 src/memory/textbook-page-names.ts,编程助手不改。
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -23,6 +25,7 @@ import { linePermille } from '../../memory/textbook-zones-rules.ts';
 import { bookZones, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
 import { LINE_REF, ZONE_FORMAT, ZoneFileSchema, bookChrome, needsZones, resolveDraft, lineStyle, pickBookZones, pickZones, spacedText, styleOf, walkZones, zonePageProblems, zoneStem, type BookIndex, type BookLesson, type BookLine, type BookPage, type BookZones, type PermilleBox, type Workspace, type Zone, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
 import { decodePng, encodePng } from '../../ui/shared/png.ts';
+import { adoptCommand, inboxCommand } from './textbook-inbox.ts';
 import { UsageError, loadWorkspace, redactDeep, redactHome } from '../workspace.ts';
 
 const CACHE = join('.cotutor', 'textbooks');
@@ -571,6 +574,31 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
   const say = (s: string): void => { process.stdout.write(`${s}\n`); };
   const lesson = typeof flags.lesson === 'string' ? flags.lesson : undefined;
   const dirOf = (): string => { if (!arg) throw new UsageError(`textbook ${sub} 要 prep 摊开的目录`); return resolve(arg); };
+  if (sub === 'inbox') {
+    const r = await inboxCommand(ws);
+    if (o.json) { say(JSON.stringify(r, null, 2)); return; }
+    say(`待整理 · ${r.files.length} 本`);
+    for (const f of r.files) {
+      say(`  ${f.file}（${f.size} 字节） ${f.problem ?? `${f.pages} 页，前几页${f.hasText ? '有字' : '没有字'}`}`);
+      if (f.coverLines.length) say(`    封面：${f.coverLines.join(' / ')}`);
+    }
+    say('铺课本的老师');
+    for (const t of r.teachers) say(`  ${t.display}（${t.subject ?? '学科未填'}） ${t.grade ?? '年级未设'}${t.half} · ${t.books.join('、') || (t.grade ? '还没有这学期的册子' : '学期课本待确认')}`);
+    return;
+  }
+  if (sub === 'adopt') {
+    if (!arg || !positionals[2]) throw new UsageError('textbook adopt 需要待整理里的文件名和册名');
+    const r = await adoptCommand(ws, arg, positionals[2], { ocr: flags.ocr === true, replace: flags.replace === true });
+    if (o.json) say(JSON.stringify(r, null, 2));
+    else {
+      const h = r.health;
+      say(`已放好《${r.file}》；原名 ${r.from.file}${r.from.ocr ? '（已加文字层）' : ''}`);
+      say(`体检：${h.pages} 页中 ${h.textPages} 页有字，目录 ${h.lessons} 课，${h.numberedPages} 页有页码，${h.pinyin} 个字有拼音，${h.writableCells} 个能写的格`);
+      for (const p of h.problems) say(`  要留意：${p}`);
+    }
+    if (r.health.problems.length) process.exitCode = 1;
+    return;
+  }
   if (sub === 'list') {
     const r = await listCommand(ws, arg);
     if (o.json) { say(JSON.stringify(redactDeep(r), null, 2)); return; }
@@ -621,5 +649,5 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
     if (bad) process.exitCode = 1;
     return;
   }
-  throw new UsageError(`textbook 的子命令是 list、prep、check、preview、push`);
+  throw new UsageError(`textbook 的子命令是 inbox、adopt、list、prep、check、preview、push`);
 }

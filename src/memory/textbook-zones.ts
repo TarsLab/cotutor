@@ -8,10 +8,11 @@
  * 规则出一整册约几十毫秒(人教数学二上 126 页),第一次用到这一册时出完,不分先后。
  * 家长换了课本 PDF(指纹变了),vault 里旧指纹的分块用不上了:staleZoneDirs 列出来,工作台能删、doctor 说一句。
  */
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { bookFingerprint } from './textbook-pdf.ts';
 import { ruleZones } from './textbook-zones-rules.ts';
 
 /** 规则出的放哪:cacheDir = `<workspace>/.cotutor/textbooks` */
@@ -22,9 +23,14 @@ export const vaultZonesDir = (textbooksDir: string, sha: string): string => join
 const BOOK = 'book.json';
 
 async function writeAtomic(file: string, text: string): Promise<void> {
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, text);
-  await rename(tmp, file);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, text);
+    await rename(tmp, file);
+  } catch (e) {
+    await rm(tmp, { force: true });
+    throw e;
+  }
 }
 
 export async function readZoneBook(dir: string): Promise<ZoneBook | null> {
@@ -34,13 +40,13 @@ export async function readZoneBook(dir: string): Promise<ZoneBook | null> {
 }
 
 /** 目录里一页一份的那些文件(book.json、临时文件不算) */
-const pageFiles = async (dir: string): Promise<string[]> => (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith('.json') && x !== BOOK && !x.startsWith('.')).sort();
+export const zonePageFiles = async (dir: string): Promise<string[]> => (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith('.json') && x !== BOOK && !x.startsWith('.')).sort();
 
 /** 一个目录里的分块:PDF 页号 → 那一页;bad = 读不过形状的文件名;old = 旧版的(没写协议版本,读进来就丢) */
 export async function readZoneDir(dir: string): Promise<{ pages: Record<number, ZonePage>; bad: string[]; old: string[] }> {
   const pages: Record<number, ZonePage> = {};
   const bad: string[] = [], old: string[] = [];
-  for (const f of await pageFiles(dir)) {
+  for (const f of await zonePageFiles(dir)) {
     const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown, () => undefined);
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }
     const r = ZoneFileSchema.safeParse(raw);
@@ -54,7 +60,7 @@ export async function readZoneDir(dir: string): Promise<{ pages: Record<number, 
  * 写几页分块进一个目录(每页要带页名:文件名照它起),book.json 记每页是 PDF 第几页、谁写的、什么时候(别的页的记录不动)。
  * rules 给了就是规则出的那份(记规则与索引的版本);styles 给了记进 book.json 的样式表
  */
-export async function writeZonePages(dir: string, book: { title: string; sha: string }, pages: readonly ZonePage[], by: ZoneWriter, now = new Date(), styles?: Record<string, string>): Promise<void> {
+export async function writeZonePages(dir: string, book: Pick<ZoneBook, 'title' | 'sha' | 'from'>, pages: readonly ZonePage[], by: ZoneWriter, now = new Date(), styles?: Record<string, string>): Promise<void> {
   await mkdir(dir, { recursive: true });
   const old = await readZoneBook(dir);
   const at = now.toISOString();
@@ -64,6 +70,7 @@ export async function writeZonePages(dir: string, book: { title: string; sha: st
     title: book.title,
     sha: book.sha,
     ...(by === 'rules' ? { rules: { v: ZONES_RULES_VERSION, index: BOOK_INDEX_VERSION } } : old?.rules ? { rules: old.rules } : {}),
+    from: book.from ?? (same ? old.from : undefined),
     pages: { ...(same ? old.pages : {}) },
     ...(styles ? { styles } : same && old.styles ? { styles: old.styles } : {}),
   };
@@ -75,7 +82,7 @@ export async function writeZonePages(dir: string, book: { title: string; sha: st
   await writeAtomic(join(dir, BOOK), `${JSON.stringify(meta, null, 1)}\n`);
 }
 
-/** 删掉几页(PDF 页号;工作台「还原成规则出的」):页的文件和 book.json 里那几页的记录;一页都不剩就删掉整个目录。回删了几页 */
+/** 删掉几页(PDF 页号;工作台「还原成规则出的」):页的文件和 book.json 里那几页的记录;一页都不剩且没有入库来历就删掉整个目录。回删了几页 */
 export async function removeZonePages(dir: string, pages: readonly number[]): Promise<number> {
   const meta = await readZoneBook(dir);
   const got = await readZoneDir(dir);
@@ -84,7 +91,7 @@ export async function removeZonePages(dir: string, pages: readonly number[]): Pr
     const name = got.pages[n]?.name;
     if (name && (await unlink(join(dir, zoneFile(name))).then(() => true, () => false))) { gone++; if (meta) delete meta.pages[name]; }
   }
-  if (!(await pageFiles(dir)).length) { await rm(dir, { recursive: true, force: true }); return gone; }
+  if (!meta?.from && !(await zonePageFiles(dir)).length) { await rm(dir, { recursive: true, force: true }); return gone; }
   if (meta) await writeAtomic(join(dir, BOOK), `${JSON.stringify(meta, null, 1)}\n`);
   return gone;
 }
@@ -95,7 +102,7 @@ export async function vaultZoneDirs(textbooksDir: string): Promise<{ sha: string
   const out: { sha: string; title: string | null; pages: number }[] = [];
   for (const sha of (await readdir(root).catch(() => [] as string[])).filter((x) => /^[0-9a-f]{16}$/.test(x)).sort()) {
     const dir = join(root, sha);
-    const pages = (await pageFiles(dir)).length;
+    const pages = (await zonePageFiles(dir)).length;
     // 册名只为给家长认:旧版的 book.json 过不了形状,也照它的 title 说
     const raw = await readFile(join(dir, BOOK), 'utf8').then((x) => JSON.parse(x) as { title?: unknown }, () => null);
     out.push({ sha, title: typeof raw?.title === 'string' ? raw.title : null, pages });
@@ -112,8 +119,8 @@ export async function staleZoneDirs(textbooksDir: string): Promise<{ sha: string
   if (!dirs.length) return [];
   const now = new Set<string>();
   for (const f of (await readdir(textbooksDir).catch(() => [] as string[])).filter((x) => /\.pdf$/i.test(x) && !x.startsWith('.'))) {
-    const data = await readFile(join(textbooksDir, f)).catch(() => null);
-    if (data) now.add(createHash('sha1').update(data).digest('hex').slice(0, 16));
+    const sha = await bookFingerprint(join(textbooksDir, f)).catch(() => null);
+    if (sha) now.add(sha);
   }
   return dirs.filter((d) => !now.has(d.sha));
 }

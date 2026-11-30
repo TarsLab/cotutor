@@ -1,0 +1,132 @@
+/**
+ * 家长的编程助手用 inbox 认待整理的 PDF，用 adopt 放好一本。收到时只翻前几页，
+ * 放好前用目标册名建索引；旧 PDF 和已改的分块在确认替换前都要留着。
+ */
+import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { SAFE, bookFingerprint, bookHalf, indexBookFile, listBooks, sampleBook } from '../../memory/textbook-pdf.ts';
+import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textbook-zones.ts';
+import { scanVault } from '../../memory/vault.ts';
+import { pickNotes } from '../../memory/vault-notes.ts';
+import { listActivities } from '../../runtime/activities.ts';
+import { usableActivity } from '../../runtime/home/store.ts';
+import { canonicalSubject, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { localDate } from '../../shared/time.ts';
+import { UsageError } from '../workspace.ts';
+
+const INBOX = '待整理';
+const sourceName = (s: string): boolean => /^[^./\\\p{Cc}][^/\\\p{Cc}]*\.pdf$/iu.test(s);
+const missing = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === 'ENOENT';
+async function statIfExists(file: string) {
+  try { return await lstat(file); }
+  catch (e) { if (missing(e)) return null; throw e; }
+}
+
+async function inboxDir(ws: Workspace): Promise<string> {
+  const dir = join(ws.paths.textbooks, INBOX);
+  const st = await statIfExists(dir);
+  if (st && !st.isDirectory()) throw new UsageError('教材/待整理 要是教材目录里的文件夹');
+  return dir;
+}
+
+async function bookTeachers(ws: Workspace) {
+  const tutors = [];
+  for (const [tutor, config] of Object.entries(ws.config.tutors)) {
+    for (const ref of await listActivities(join(ws.root, 'agents'), tutor)) {
+      if ((await usableActivity(ws, tutor, ref.name))?.base !== 'textbook') continue;
+      tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject) });
+      break;
+    }
+  }
+  return tutors;
+}
+
+export async function inboxCommand(ws: Workspace, now = new Date()) {
+  const dir = await inboxDir(ws);
+  const entries = await readdir(dir, { withFileTypes: true }).catch((e: unknown) => { if (missing(e)) return []; throw e; });
+  const files = [];
+  for (const file of entries.filter((e) => e.isFile() && sourceName(e.name)).map((e) => e.name).sort()) {
+    const path = join(dir, file);
+    const st = await statIfExists(path);
+    if (!st?.isFile()) continue;
+    const size = st.size;
+    try {
+      files.push({ file, size, ...await sampleBook(path), problem: null });
+    } catch (e) {
+      if (missing(e)) continue;
+      files.push({ file, size, pages: null, hasText: null, coverLines: [], problem: `PDF 读不出来：${(e as Error).message}` });
+    }
+  }
+  const vault = await scanVault(ws);
+  const semester = pickNotes(vault.notes, vault.files, { date: localDate(now) }).semester;
+  const grade = semester?.match(/^(.+年级)/)?.[1] ?? null;
+  const half = semester?.endsWith('下') ? '下册' : semester?.endsWith('上') ? '上册' : bookHalf(now);
+  const installed = await listBooks(ws.paths.textbooks, null);
+  const teachers = (await bookTeachers(ws)).map((t) => ({
+    ...t, grade, half, books: installed.filter((f) => t.subject && f.includes(t.subject) && grade && f.match(/[一二三四五六七八九十]+年级[上下]册/)?.[0] === grade + half),
+  }));
+  return { files, teachers };
+}
+
+function bookHealth(index: BookIndex) {
+  const pages = index.pages;
+  return {
+    pages: pages.length, textPages: pages.filter((p) => p.lines.length).length,
+    lessons: index.lessons.length,
+    numberedPages: pages.filter((p) => p.printed !== null).length,
+    pinyin: pages.reduce((n, p) => n + p.lines.reduce((sum, l) => sum + l.chars.filter((ch) => ch.py).length, 0), 0),
+    writableCells: pages.reduce((n, p) => n + (p.cells?.filter((c) => c.kind !== 'model').length ?? 0), 0),
+    problems: index.problems,
+  };
+}
+
+/** 同名时只读已有 PDF 的指纹和对应分块，不给旧书重建索引。 */
+async function collision(root: string, name: string) {
+  const sha = await bookFingerprint(join(root, name));
+  const pages = (await zonePageFiles(vaultZonesDir(root, sha))).length;
+  return new UsageError(`已有《${name}》，${pages ? `有 ${pages} 页改过的分块` : '没有改过的分块'}。要换这本，先问家长，确认后再加 --replace；旧分块会保留`);
+}
+
+export async function adoptCommand(ws: Workspace, file: string, title: string, opts: { ocr?: boolean; replace?: boolean } = {}, now = new Date()) {
+  if (!sourceName(file)) throw new UsageError('请给待整理里 PDF 的原文件名');
+  const name = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
+  const parts = /^(.+?)(十一|十二|[一二三四五六七八九十])年级([上下])册-(\S(?:.*\S)?)$/u.exec(name.slice(0, -4));
+  if (!parts || !SAFE.test(name) || /\p{Cc}/u.test(name)) throw new UsageError('册名写成「学科＋几年级＋上册或下册-版本」，如 数学二年级上册-人教版');
+  if (!(await bookTeachers(ws)).some((t) => t.subject === parts[1])) throw new UsageError(`没有铺课本的「${parts[1]}」老师；用 cotutor textbook inbox 看学科`);
+
+  const root = ws.paths.textbooks;
+  const source = join(await inboxDir(ws), file);
+  const incoming = await statIfExists(source);
+  if (!incoming?.isFile()) throw new UsageError(`待整理里没有这个普通文件：${file}`);
+  const dest = join(root, name);
+  const old = await statIfExists(dest);
+  if (old && !old.isFile()) throw new UsageError(`教材里的 ${name} 不是普通文件`);
+  if (old && !opts.replace) throw await collision(root, name);
+
+  const index = await indexBookFile(source, join(ws.root, '.cotutor', 'textbooks'), name)
+    .catch((e: Error) => { throw new UsageError(`读不了《${file}》，已留在待整理：${e.message}`); });
+  const latest = await statIfExists(source);
+  if (!latest || latest.ino !== incoming.ino || latest.size !== incoming.size || latest.mtimeMs !== incoming.mtimeMs) {
+    throw new UsageError('待整理的文件刚变了，请重新运行 inbox 核对');
+  }
+  const from = { file, ocr: !!opts.ocr, at: now.toISOString() };
+  const dir = vaultZonesDir(root, index.sha);
+  for (const path of [join(root, '.zones'), dir]) {
+    const st = await statIfExists(path);
+    if (st && !st.isDirectory()) throw new UsageError('教材/.zones 的分块目录必须是普通文件夹，原件仍在待整理');
+  }
+  const record = () => writeZonePages(dir, { sha: index.sha, title: index.title, from }, [], 'agent', now);
+  if (old) {
+    // 来历写得进才换旧书。rename 在同一个文件系统中一次换好。
+    await record();
+    await rename(source, dest);
+  } else {
+    // link 保证同时放同一本也不覆盖。来历写失败，原件仍在待整理。
+    try { await link(source, dest); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw await collision(root, name); throw e; }
+    try { await record(); }
+    catch (e) { await unlink(dest); throw e; }
+    await unlink(source);
+  }
+  return { file: name, sha: index.sha, from, health: bookHealth(index) };
+}

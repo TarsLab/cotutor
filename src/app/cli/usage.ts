@@ -119,9 +119,10 @@ export function checkArgs(c: CommandSpec, positionals: readonly string[], flags:
     const near = sub === undefined ? undefined : closest(sub, c.subs);
     return `${c.name} 后面跟 ${c.subs.join(' / ')}${c.subRequired ? ' 之一' : ''}${sub === undefined ? '' : `,不认识 '${sub}'`}${near ? `,是不是 ${near}?` : ''}`;
   }
-  if (positionals.length > c.maxArgs) {
-    const extra = positionals[c.maxArgs];
-    return c.maxArgs === 0 ? `${c.name} 不带参数,多了 '${extra}'` : `多余的参数 '${extra}':${c.name} 最多 ${c.maxArgs} 个${extra.includes(' ') ? '(带空格的值要加引号)' : ''}`;
+  const max = c.subMaxArgs?.[sub] ?? c.maxArgs;
+  if (positionals.length > max) {
+    const extra = positionals[max];
+    return max === 0 ? `${c.name} 不带参数,多了 '${extra}'` : `多余的参数 '${extra}':${c.name} 最多 ${max} 个${extra.includes(' ') ? '(带空格的值要加引号)' : ''}`;
   }
   const known = flagsOf(c);
   const actualSub = c.subs?.includes(sub ?? '') || c.hiddenSubs?.includes(sub ?? '') ? (sub ?? '') : '';

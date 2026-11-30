@@ -120,7 +120,7 @@ check('删旧的:旧指纹的整个目录删掉', (await route('DELETE', '/api/p
 }
 
 // ---- 念一遍:没配声音 404,不出错 ----
-const say = await route('POST', '/api/dev/zones/say', ctx, { b: FILE, text: '' });
+const say = await route('POST', '/api/parent/books/say', ctx, { b: FILE, text: '' });
 check('念一遍:没有字 400', say.status === 400);
 
 // ---- 练习册:只看(块是排版脚本写的) ----
@@ -152,7 +152,7 @@ check('念一遍:没有字 400', say.status === 400);
   const pg = one.json.pages?.[0];
   check('读一册:同一课的样子,页号是第几页,分块带答案(工作台只看),行是文字层、语文带字的左右;检查同 cotutor workbook check', one.status === 200 && one.json.kind === 'workbook' && one.json.which === 'workbook' && pg?.n === 1 && pg.zones.zones[0]?.children?.[0]?.teacher?.answers?.[0]?.ok?.[0] === '办' && pg.cand.lines[0]?.id === 'L1' && pg.cand.lines[0]?.ch?.length === 5 && pg.cand.cells.length === 0 && one.json.check.problems.length === 0 && one.json.says === 1, JSON.stringify(one.json).slice(0, 400));
   check('读一册:没有这一册、读不出来的 404', (await route('GET', '/api/dev/zones/workbook?w=nope', ctx)).status === 404 && (await route('GET', '/api/dev/zones/workbook?w=' + encodeURIComponent('旧的'), ctx)).status === 404 && (await route('GET', '/api/dev/zones/workbook?w=' + encodeURIComponent('../表内乘法'), ctx)).status === 404);
-  const wsay = await Promise.all([route('POST', '/api/dev/zones/say', ctx, { w: 'nope', text: '看拼音写词。' }), route('POST', '/api/dev/zones/say', ctx, { w: '表内乘法', text: '' })]);
+  const wsay = await Promise.all([route('POST', '/api/parent/books/say', ctx, { w: 'nope', text: '看拼音写词。' }), route('POST', '/api/parent/books/say', ctx, { w: '表内乘法', text: '' })]);
   check('念一遍(练习册):没有这一册 404,没有字 400', wsay[0].status === 404 && wsay[1].status === 400, JSON.stringify(wsay.map((r) => r.status)));
 }
 

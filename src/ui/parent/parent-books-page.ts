@@ -4,6 +4,7 @@
  */
 import { faviconLinks } from '../shared/favicon.ts';
 import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { LESSON_CSS, LESSON_JS } from './parent-book-lesson.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 
 export const PARENT_BOOKS_PAGE = String.raw`<!doctype html>
@@ -35,6 +36,7 @@ dialog{color:var(--ink);background:white;border:0;border-radius:16px;padding:0;w
 .result-head{align-items:center}.facts,.units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.facts .detail .grow{display:grid;grid-template-columns:82px 1fr;align-items:baseline;gap:8px}.facts .detail .grow b{font-weight:500;color:var(--dim);font-size:14px}.facts .detail .grow .meta{font-size:14px;color:var(--ink)}.units{padding:0 18px 16px;align-items:start}.unit{min-width:0}.unit .line{padding:8px 4px;gap:8px;font-size:14px}.unit .group{padding:8px}
 @media(max-width:700px){.facts,.units{grid-template-columns:1fr;gap:0}.units{padding:0 12px 12px}.result-head{flex-wrap:wrap}}
 ${BRAND_CSS}
+${LESSON_CSS}
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
 </style></head><body><main>
 <header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
@@ -79,7 +81,7 @@ const when = (s) =>
     : '';
 const size = (n) => (n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 const path = (part, file) => base + '/' + part + '?file=' + encodeURIComponent(file);
-const resultLink = (file, label) => h('a', { class: 'btn', href: '/parent/books?file=' + encodeURIComponent(file) }, label);
+const resultLink = (file, label, tutor) => h('a', { class: 'btn', href: '/parent/books?' + new URLSearchParams({file, tutor}) }, label);
 const progress = (value, max) => h('progress', { value, max: max || 1, 'aria-label': '完成进度' });
 const fileLine = (label, meta, ...actions) =>
   block('line', block('grow', h('b', {}, label), meta && h('span', { class: 'meta' }, meta)), ...actions);
@@ -112,7 +114,7 @@ async function copy(s) {
   $('#modalBody').append(status);
   setTimeout(() => status.remove(), 1500);
 }
-function handoff(words = initPrompt()) {
+function handoff(words = initPrompt(), task = '看封面和目录，认出学科、年级和版本。扫描本先加一层字，再放好、体检。同名会先问你。分块按课存，存好一课孩子就能用。') {
   const step = (name, ...kids) => block('step', h('h3', {}, name), ...kids);
   const shellQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
   modal(
@@ -120,7 +122,7 @@ function handoff(words = initPrompt()) {
     '交给编程助手',
     step(
       '1　它会做这些',
-      h('p', {}, '看封面和目录，认出学科、年级和版本。扫描本先加一层字，再放好、体检。同名会先问你。分块按课存，存好一课孩子就能用。')
+      h('p', {}, task)
     ),
     step(
       '2　在这台电脑上打开助手',
@@ -282,7 +284,7 @@ $('#picker').onchange = (e) => {
   void enqueue([...e.target.files]);
   e.target.value = '';
 };
-const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+const hasFiles = (e) => !previewMode && Array.from(e.dataTransfer?.types || []).includes('Files');
 let depth = 0;
 document.addEventListener('dragenter', (e) => {
   if (hasFiles(e)) {
@@ -416,7 +418,8 @@ function shelfPage(data) {
             'actions',
             b.problem
               ? btn('交给助手', () => handoff('用 cotutor-textbook 技能，检查《' + title(b.file) + '》这份 PDF。'))
-              : resultLink(b.file, b.state === 'working' ? '看进度 ›' : '看结果 ›'),
+              : resultLink(b.file, b.state === 'working' ? '看进度 ›' : '看结果 ›', t.tutor),
+            b.total ? lessonLink(b.file, '', '看一课', t.tutor) : null,
             b.problem ? btn('删掉', () => confirmDelete('file', b.file, b.file), 'quiet') : null
           )
         )
@@ -432,7 +435,8 @@ function shelfPage(data) {
         fileLine(
           title(other.file),
           current ? '这学期的另一册，没在用' : '其他册，没在用',
-          !other.problem && resultLink(other.file, '看结果 ›'),
+          !other.problem && resultLink(other.file, '看结果 ›', t.tutor),
+          other.total ? lessonLink(other.file, '', '看一课', t.tutor) : null,
           current &&
             btn(
               '用这本',
@@ -496,7 +500,7 @@ function resultPage(b) {
       )
     )
   ];
-  const report = b.reportHtml && card('助手的报告', h('div', { class: 'report', html: b.reportHtml }));
+  const report = b.reportHtml && card('助手的报告', linkedReport(b));
   if (complete && report) els.push(report);
   const recognized = b.title.match(/^(.+?)([一二三四五六七八九十]+年级[上下]册)-(.+)$/);
   const facts = block(complete ? 'folded' : 'facts');
@@ -519,7 +523,7 @@ function resultPage(b) {
     section(
       '体检',
       fileLine('字', a.textPages + ' / ' + a.pages + ' 页有字'),
-      fileLine('目录', a.lessons + ' 个目录项 · ' + b.total + ' 组按课分块'),
+      fileLine('目录', a.lessons + ' 个目录项 · ' + b.total + ' 组按课分块', b.total ? lessonLink(b.file, '', '看一课') : null),
       fileLine('页码', a.numberedPages + ' 页认出印刷页码'),
       b.teachers.some((t) => t.subject === '语文') && fileLine('拼音', a.pinyin + ' 个字有拼音'),
       fileLine('能写的格', a.writableCells + ' 个'),
@@ -572,7 +576,7 @@ function resultPage(b) {
     sectionRows.append(
       block(
         'line',
-        block('grow', l.title),
+        block('grow', lessonLink(b.file, l.key, l.title)),
         l.done && note(when(l.at)),
         chip(l.done ? (l.by === 'workbench' ? '✓ 工作台' : '✓ 分好') : next ? '在分' : '照规则', l.done ? 'ok' : next ? 'warm' : '')
       )
@@ -623,5 +627,6 @@ async function poll() {
   if (!document.hidden) await refresh();
   setTimeout(poll, 5000);
 }
-void poll();
+${LESSON_JS}
+if (previewMode) void openPreview(); else void poll();
 </script></body></html>`;

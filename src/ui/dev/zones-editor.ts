@@ -383,7 +383,7 @@ async function znSay(text: string, btn: HTMLElement): Promise<void> {
   ZN.audio?.pause();
   btn.setAttribute('disabled', '');
   try {
-    const r = await fetch('/api/dev/zones/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(znWb() ? { w: ZN.book, text } : { b: ZN.book, text }), cache: 'no-store' });
+    const r = await fetch('/api/parent/books/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(znWb() ? { w: ZN.book, text } : { b: ZN.book, text }), cache: 'no-store' });
     if (!r.ok) { const j = await r.json().catch(() => null); throw new Error((j && j.message) || 'HTTP ' + r.status); }
     ZN.audio = new Audio(URL.createObjectURL(await r.blob()));
     void ZN.audio.play();
@@ -1116,7 +1116,7 @@ export async function renderZones(): Promise<void> {
   const books = ZN.list!.books;
   const book = books.find((b) => b.file === q.get('b')) ?? books[0];
   if (!book) return;
-  const l = book.lessons.find((x) => x.key === q.get('l') && x.leaf) ?? book.lessons.find((x) => x.leaf && x.which !== 'rules') ?? book.lessons.find((x) => x.leaf);
+  const l = book.lessons.find((x) => x.key === q.get('l')) ?? book.lessons.find((x) => x.leaf && x.which !== 'rules') ?? book.lessons.find((x) => x.leaf);
   ZN.src = 'book'; ZN.book = book.file;
   if (!l) { znPaintLeft(); return; }
   try { await znOpen(book.file, l.key, Number(q.get('p')) || undefined); } catch (e) { alert('读不出这一课:' + (e as Error).message); }

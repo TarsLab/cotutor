@@ -51,7 +51,7 @@ import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
 import { ActivityConflict, checkDevActivity, findDevActivity, listDevActivities, readDevActivity, restoreDevActivity, saveDevActivity } from './dev-activities.ts';
-import { ZonesConflict, checkDevZoneLesson, devZoneLesson, listDevZones, readDevWorkbook, readDevZoneLesson, restoreDevZoneLesson, saveDevZoneLesson, sayDevZone, workbookSubject } from './dev-zones.ts';
+import { ZonesConflict, checkDevZoneLesson, devZoneLesson, listDevZones, readDevWorkbook, readDevZoneLesson, restoreDevZoneLesson, saveDevZoneLesson } from './dev-zones.ts';
 import { doctorWorkspace } from '../cli/doctor.ts';
 import { VOICE_GALLERY_PAGE } from '../../ui/dev/voice-gallery-page.ts';
 import { BusyError, Runner } from '../../runtime/runner.ts';
@@ -59,6 +59,7 @@ import { sendFile } from './send-file.ts';
 import { PARENT_NOTES_PAGE } from '../../ui/parent/parent-notes-page.ts';
 import { parentVaultRoute } from './parent-vault.ts';
 import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
+import { sayBookPreview } from './book-preview.ts';
 import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
 import { parentLookRoute } from './parent-look.ts';
@@ -650,14 +651,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const got = await readDevWorkbook(ws, url.searchParams.get('w') ?? '');
       return got ? { status: 200, json: got } : { status: 404, json: { error: 'no_such_workbook' } };
     }
-    if (p === '/api/dev/zones/say' && method === 'POST') {
-      if (!isObj(body) || (typeof body.b !== 'string' && typeof body.w !== 'string') || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 400) return { status: 400, json: { error: 'bad_request', message: '要 {b 或 w, text}' } };
-      // 练习册照它的 subject 挑这一科老师的声音(sayVoice 看名字里有没有学科)
-      const who = typeof body.w === 'string' ? await workbookSubject(ws, body.w) : (body.b as string);
-      if (who === null) return { status: 404, json: { error: 'no_such_workbook' } };
-      const r = await sayDevZone(ws, who, body.text.trim());
-      return 'file' in r ? { status: 200, file: r.file, contentType: 'audio/mpeg' } : { status: 404, json: { error: 'no_audio', message: r.error } };
-    }
+    if (p === '/api/parent/books/say' && method === 'POST') return await sayBookPreview(ws, isObj(body) ? body : null);
     if (p === '/api/dev/zones/lesson' || p === '/api/dev/zones/check') {
       const src = method === 'GET' || method === 'DELETE' ? { b: url.searchParams.get('b'), l: url.searchParams.get('l') } : isObj(body) ? body : {};
       if (typeof src.b !== 'string' || typeof src.l !== 'string') return { status: 400, json: { error: 'bad_request', message: '要 b(册名)和 l(课)' } };

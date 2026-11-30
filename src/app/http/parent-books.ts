@@ -1,10 +1,12 @@
 /**
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
+ * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
  * POST /api/parent/books/upload?file：原始 PDF 流，每次一本；同名保留两份
  * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、选用这一册
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
+import { bookPreview } from './book-preview.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -124,6 +126,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     .filter((g) => g.title)
     .map((g) => {
       const l = leafOf(index, g.pages[0])!;
+      const printed = g.pages.map(n => index.pages.find(p => p.n === n)?.printed).filter((n): n is number => n != null);
       const done = g.pages.every((p) => zones.pages[p]?.name === names.get(p)!.name);
       const writers = g.pages
         .map((p) => meta?.pages[names.get(p)!.name])
@@ -139,8 +142,8 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
         key: g.key,
         title: l.title,
         unit: l.unit ?? l.parent,
-        from: l.from,
-        to: l.to,
+        from: printed[0] ?? l.from,
+        to: printed.at(-1) ?? l.to,
         done,
         by: done ? writers[0]?.by : null,
         at: saved || null
@@ -255,6 +258,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const source = join(ws.paths.textbooks, file);
   const saved = await fileStat(source);
   if (!saved?.isFile() && !saved?.isSymbolicLink()) return missing();
+  if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);
   if (path === '/result' && method === 'GET') {
     const book = await result(ws, file, ctx.now());
     if (!book) return missing();

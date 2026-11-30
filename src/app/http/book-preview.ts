@@ -1,0 +1,191 @@
+/**
+ * 家长「看一课」按课堂实际挑中的页和分块给预览，点的位置换成课堂坐标后判断。
+ * GET /api/parent/books/lesson?file&lesson[&tutor]。加 page、x、y（页上千分比）取这一下的结果。
+ * POST /api/parent/books/say。家长按 {b,lesson,zone,tutor,version} 念已存的块，工作台用 {b|w,text} 试听草稿。
+ */
+import { createHash } from 'node:crypto';
+import { bookCellsOf, bookPick, bookRegions, bookSayZones, bookSheets, sayZoneAt } from '../../chalk/index.ts';
+import { readWorkbook } from '../../memory/workbook.ts';
+import { synthesize } from '../../media/tts.ts';
+import { bookSlateParts, clipNote } from '../../runtime/context/board-pack.ts';
+import {
+  canonicalSubject,
+  cardVoice,
+  pickBookZones,
+  walkZones,
+  type BookPage,
+  type PermilleBox,
+  type Workspace,
+  type Zone,
+  type ZonePage
+} from '../../schema/index.ts';
+import { loadBook, workGroups } from '../cli/textbook.ts';
+import type { RouteResult } from './app.ts';
+
+const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });
+const ok = (json: unknown): RouteResult => ({ status: 200, json });
+
+function matchingTutor(ws: Workspace, file: string, requested?: string | null) {
+  const matches = Object.keys(ws.config.tutors).filter((t) => {
+    const subject = canonicalSubject(ws.config.tutors[t].subject);
+    return subject && file.includes(subject);
+  });
+  return requested ? matches.find((t) => t === requested) : (matches.find((t) => ws.config.tutors[t].enabled) ?? matches[0]);
+}
+
+async function pickedLesson(ws: Workspace, file: string, key: string | null) {
+  const book = await loadBook(ws, file);
+  const group = book && workGroups(book).find((g) => g.title && g.key === key);
+  if (!book || !group?.title) return null;
+  const pages = book.index.pages.filter((p) => group.pages.includes(p.n));
+  const picked = pickBookZones(book.index, book.zones, group.pages);
+  const version = createHash('sha256')
+    .update(book.index.sha + JSON.stringify(picked))
+    .digest('hex')
+    .slice(0, 16);
+  return { book, title: group.title, pages, picked, version };
+}
+
+export async function sayBookPreview(ws: Workspace, body: Record<string, unknown> | null): Promise<RouteResult> {
+  if (!body) return error(400, '请给要念的块或文字');
+  let text = '';
+  let file = body.b;
+  if (typeof body.w === 'string') {
+    const wb = await readWorkbook(ws.paths.workbooks, body.w);
+    if (!('wb' in wb)) return error(404, '没有这本练习册');
+    file = wb.wb.subject;
+  }
+  if (typeof file !== 'string') return error(400, '请给册名');
+  if (typeof body.zone === 'string') {
+    if (typeof body.lesson !== 'string' || typeof body.tutor !== 'string') return error(400, '请给课名和老师');
+    const got = await pickedLesson(ws, file, body.lesson);
+    if (!got) return error(404, '找不到这一课');
+    if (body.version && body.version !== got.version) return error(409, '这一课的分块已更新，请重新打开再试听');
+    for (const zp of got.picked.pages)
+      walkZones(zp.zones, (z) => {
+        if (z.id === body.zone && z.say) text = z.say;
+      });
+    if (!text) return error(404, '这个块没有念法');
+  } else {
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 400) return error(400, '请给要念的文字（最多 400 字）');
+    text = body.text.trim();
+  }
+  const tutors = ws.config.tutors;
+  let voice: string | undefined;
+  if (typeof body.tutor === 'string') {
+    const tutor = matchingTutor(ws, file, body.tutor);
+    if (tutor) voice = cardVoice(tutors, tutor);
+  } else {
+    // 工作台编辑草稿时没有指定老师，沿用同科优先、再用其他已有声音的试听方式。
+    const names = Object.keys(tutors);
+    const voices = names
+      .filter((t) => {
+        const s = canonicalSubject(tutors[t].subject);
+        return s && file.includes(s);
+      })
+      .concat(names);
+    voice = voices.map((t) => cardVoice(tutors, t)).find(Boolean);
+  }
+  if (!voice) return error(404, '没有配点读的声音');
+  const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+  return r.file ? { status: 200, file: r.file, contentType: 'audio/mpeg' } : error(404, r.error ?? '没合成出来');
+}
+
+interface Frame {
+  id: string;
+  parent?: string;
+  lineId: string;
+  label: string;
+  box: PermilleBox;
+}
+function frames(zones: Zone[], continuations: Map<string, string>): Frame[] {
+  const out: Frame[] = [];
+  function visit(z: Zone, parent?: string) {
+    const lineId = (z.cont && continuations.get(z.cont)) || z.cont || z.id;
+    continuations.set(z.id, lineId);
+    out.push({ id: z.id, parent, lineId, label: z.label, box: z.box });
+    for (const child of z.children ?? []) visit(child, z.id);
+  }
+  for (const z of zones) visit(z);
+  return out;
+}
+
+const contains = (b: PermilleBox, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+const area = (b: PermilleBox) => (b[2] - b[0]) * (b[3] - b[1]);
+
+/** 点击只看未落笔的课本底页。格、语文字、能念的块均调舞台使用的同一组函数。 */
+export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, prose: boolean, hear: boolean) {
+  const pages = [p],
+    sheets = bookSheets(pages),
+    zones = [zp];
+  const sx = (x * p.w * sheets[0].s) / 1000,
+    sy = (y * p.h * sheets[0].s) / 1000;
+  const blocks = frames(zp.zones, new Map());
+  const under = blocks.filter((z) => contains(z.box, x, y)).sort((a, b) => area(a.box) - area(b.box));
+  const writable = bookCellsOf(pages, sheets, zones).find((c) => c.kind !== 'model' && contains(c.box, sx, sy));
+  const letter = !writable && prose ? bookPick(pages, sheets, sx, sy) : null;
+  const speak = hear ? sayZoneAt(bookSayZones(pages, sheets, zones), sx, sy) : null;
+  let reading: { id: string; label: string; text: string } | undefined;
+  let owner: string | undefined;
+  function visit(z: Zone) {
+    if (writable && z.regions?.some((r) => p.n + '.' + r.id === writable.id)) owner = z.id;
+    if (speak?.id === z.id && z.say) reading = { id: z.id, label: z.label, text: z.say };
+    z.children?.forEach(visit);
+  }
+  zp.zones.forEach(visit);
+  const selected = owner ?? (!writable && !letter && speak ? speak.id : under[0]?.id);
+  if (writable) {
+    const name = bookRegions(pages, sheets, zones).find((r) => r.id === writable.id)?.label;
+    return {
+      kind: 'write',
+      selected,
+      label: name,
+      detail: writable.kind === 'trace' ? '开写字卡，孩子可以照着描。' : '开写字卡，孩子可以在格里写。',
+      reading
+    };
+  }
+  if (letter) return { kind: 'char', selected, label: letter.c, detail: '打开「' + letter.c + '」的点字卡。', reading };
+  if (reading) return { kind: 'say', selected, label: reading.label, detail: '念「' + reading.text + '」。', reading };
+  return { kind: 'none', selected, label: under[0]?.label, detail: '孩子轻点这里没有回应。' };
+}
+
+export async function bookPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
+  const got = await pickedLesson(ws, file, q.get('lesson'));
+  if (!got) return error(404, '找不到这一课，请回目录重新选择');
+  const { book, title, pages, picked, version } = got;
+  const tutor = matchingTutor(ws, file, q.get('tutor'));
+  const voice = tutor && cardVoice(ws.config.tutors, tutor);
+  if (['page', 'x', 'y'].some((key) => q.has(key))) {
+    const numbers = ['page', 'x', 'y'].map((k) => (q.get(k)?.trim() ? Number(q.get(k)) : NaN));
+    const [n, x, y] = numbers;
+    if (!numbers.every(Number.isFinite) || !Number.isInteger(n) || x < 0 || x > 1000 || y < 0 || y > 1000)
+      return error(400, '请给页号和页内位置');
+    const page = pages.find((p) => p.n === n),
+      zp = picked.pages.find((p) => p.page === n);
+    if (!page || !zp) return error(404, '这页不在这一课里');
+    return ok({ version, ...previewTap(page, zp, x, y, book.index.layout === 'prose', !!voice) });
+  }
+  const ids: string[] = [];
+  const slate = bookSlateParts(book.index, { title, pages }, picked.pages, null, (line, id) => {
+    ids[line] = id;
+  });
+  const continuations = new Map<string, string>();
+  return ok({
+    title,
+    which: picked.which,
+    tutor,
+    version,
+    lines: clipNote(slate.text).map((text, i) => ({ text, id: text === slate.text[i] ? ids[i] : undefined })),
+    pages: pages.map((p) => {
+      const z = picked.pages.find((page) => page.page === p.n);
+      const sheets = bookSheets([p]);
+      const cells = bookCellsOf([p], sheets, z ? [z] : [])
+        .filter((c) => c.kind !== 'model')
+        .map((c) => ({
+          id: c.id,
+          box: c.box.map((v, i) => (1000 * v) / (sheets[0].s * (i % 2 ? p.h : p.w)))
+        }));
+      return { n: p.n, w: p.w, h: p.h, printed: p.printed, blocks: frames(z?.zones ?? [], continuations), cells };
+    })
+  });
+}

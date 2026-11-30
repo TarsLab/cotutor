@@ -49,7 +49,7 @@ try {
   check('PIN 要 4–8 位数字', threw.includes('4 到 8 位'));
   await setPin('2468');
   check('设了:孩子端白名单照旧开', (await Promise.all(['/', '/api/kid/home', '/api/kid/conversations/math-tutor/today', '/api/health', '/dictation', '/api/dictation', '/api/live/chinese-tutor/ws', '/stage/', '/kid/theme.css', '/favicon.svg', '/icon-180.png', '/manifest.webmanifest'].map((p) => anon('GET', p)))).every((r) => r.status !== 401));
-  for (const [method, path] of [['GET','/parent/books'], ['GET','/api/parent/books'], ['GET','/api/parent/books/result'], ['POST','/api/parent/books/upload'], ['PUT','/api/parent/books/use'], ['PUT','/api/parent/books/move'], ['DELETE','/api/parent/books/file'], ['DELETE','/api/parent/books/stale'], ['DELETE','/api/parent/books/inbox']]) {
+  for (const [method, path] of [['GET','/parent/books'], ['GET','/api/parent/books'], ['GET','/api/parent/books/result'], ['GET','/api/parent/books/lesson'], ['POST','/api/parent/books/say'], ['POST','/api/parent/books/upload'], ['PUT','/api/parent/books/use'], ['PUT','/api/parent/books/move'], ['DELETE','/api/parent/books/file'], ['DELETE','/api/parent/books/stale'], ['DELETE','/api/parent/books/inbox']]) {
     check('课本设 PIN 后要求凭证 ' + path, (await anon(method, path)).status === 401);
   }
   check('设 PIN 后远端先登录，本机和有凭证的家长都能读', (await anon('GET', '/parent/notes')).status === 401 && (await Promise.all(notesPaths.map(p => anon('GET', '/api/parent/vault/'+p)))).every(r => r.status === 401) && (await local('GET', '/api/parent/vault/tree')).status === 200 && (await route('GET', '/api/parent/vault/tree', ctx, undefined, 'parent')).status === 200);

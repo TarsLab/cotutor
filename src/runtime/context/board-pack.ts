@@ -170,7 +170,7 @@ export function clipNote(text: readonly string[], max = PAGE_NOTE_MAX): string[]
  * 目录 = 一单元一行,课名后面是印的页码(老师照孩子说的课写「课: 坐井观天」);数学一个单元一行,后面是它下面的小节、课题(课题前带点)。
  * zones = 这一课挑好的分块(schema 的 pickZones);last = 这本书上次翻到的那一课(src/runtime/journal/book-last.ts),目录的那一句里说一下。
  */
-export function bookSlateParts(index: BookIndex, at: { title: string; pages: readonly BookPage[] }, zones: readonly ZonePage[], last?: string | null): { show: string; text: string[] } {
+export function bookSlateParts(index: BookIndex, at: { title: string; pages: readonly BookPage[] }, zones: readonly ZonePage[], last?: string | null, onLine?: (line: number, zone: string) => void): { show: string; text: string[] } {
   if (at.title === BOOK_TOC) {
     const show = `课本《${index.title}》:目录(还没翻到哪一课${last ? `;上次翻到《${last}》` : ''})`;
     if (index.layout === 'math') {
@@ -195,25 +195,28 @@ export function bookSlateParts(index: BookIndex, at: { title: string; pages: rea
   const math = index.layout === 'math';
   const text: string[] = [];
   let page: number | null = null;
-  const blocks = zoneBlocks(at.pages, zones, index.layout);
+  // 家长点页上的某块时，用首段的 id 对到实际输出的那行。同名小题和跨页续块都不靠文字猜。
+  const ids: string[] = [];
+  const blocks = zoneBlocks(at.pages, zones, index.layout, onLine ? { onBlock: (i, id) => { ids[i] = id; } } : {});
   // 套在里面的小块缩进(kids:套着几块,紧跟在后面)
   const ends: number[] = [];
   const flat = (t: string): string => t.replace(/[\s…]/g, '');
   blocks.forEach((b, k) => {
     while (ends.length && k > ends[ends.length - 1]) ends.pop();
+    const add = (s: string) => { onLine?.(text.length, ids[k]); text.push(s); };
     const pad = '  '.repeat(ends.length);
     if (b.kids) ends.push(k + b.kids);
     // 没有字行的块(表格、插图、一组口诀)只列叫法:里面的字在它的小块、外面那块里
-    if (b.kind === 'group') { if (b.label) text.push(`${pad}〔${b.label}〕`); return; }
+    if (b.kind === 'group') { if (b.label) add(`${pad}〔${b.label}〕`); return; }
     const n = b.refs[0]?.n ?? null;
     const pr = at.pages.find((p) => p.n === n)?.printed ?? null;
     if (n !== page && page !== null && pr !== null) text.push(`—— 第 ${pr} 页 ——`);
     page = n;
-    if (b.kind === 'title') { if (math) text.push(`标题:${b.text}`); return; }
-    if (b.kind === 'section') { text.push(`${pad}【${b.label ?? b.head}】${b.text}`); return; }
+    if (b.kind === 'title') { if (math) add(`标题:${b.text}`); return; }
+    if (b.kind === 'section') { add(`${pad}【${b.label ?? b.head}】${b.text}`); return; }
     // 叫法就是开头那几个字的(规则出的别的字、编程助手的「7×2」)不重说
     const label = b.label && !flat(b.text).startsWith(flat(b.label)) ? `${b.label} ` : '';
-    text.push(`${pad}${label}${b.text}`);
+    add(`${pad}${label}${b.text}`);
   });
   return { show: `课本《${index.title}》:《${at.title}》${range}`, text };
 }

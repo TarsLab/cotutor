@@ -184,7 +184,7 @@ const iou = (a: Box, b: Box): number => {
  * 字照行重拼,和规则分块时一样(src/memory/textbook-zones-rules.ts):段的行直接连,别的用空格隔开,语文的栏目、别的字带读音,例题去掉开头的例题号。
  * opts(练习册用):area = 每块都带自己的框(题框住题里的图和格,「看 第 3 题」照框不照行);skip = 不归给哪块的行(练习册挑出的字词那几行,和正文重了)
  */
-export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[], layout: BookLayout = 'prose', opts: { area?: boolean; skip?: (l: BookLine) => boolean } = {}): BookBlock[] {
+export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[], layout: BookLayout = 'prose', opts: { area?: boolean; skip?: (l: BookLine) => boolean; onBlock?: (index: number, id: string) => void } = {}): BookBlock[] {
   interface Node { z: Zone; refs: { n: number; i: number }[]; kids: Node[]; parent: Node | null; regions: { id: string; label: string }[]; objects: { id: string; label: string }[]; teacher?: ZoneTeacher }
   const byId = new Map<string, Node>();
   const top: Node[] = [];
@@ -241,6 +241,7 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
   const walk = (ns: readonly Node[]): void => {
     for (const node of ns) {
       const at = out.length;
+      opts.onBlock?.(at, node.z.id);
       const more = { ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
       if (node.refs.length) { const area = opts.area ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }

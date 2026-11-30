@@ -11,20 +11,19 @@
  *   PUT    /api/dev/zones/lesson {b,l,version,pages} 一课一起存:查干净才写 vault 的 教材/.zones/<指纹>/,写之前吸到候选上(同 push),book.json 记 workbench;
  *                                         规则出的那一课也是整课写进去(没改的页照规则出的抄一份)
  *   DELETE /api/dev/zones/lesson?b&l      还原成规则出的:删掉 vault 里这一课的页
- *   POST   /api/dev/zones/say {b|w,text}  念一遍:用这一科老师「点读的声音」合成(有缓存),回声音;w 是练习册,照它的 subject 挑老师
+ *   念一遍与家长端课本共用 src/app/http/book-preview.ts 的声音接口。
  * 只认 教材/ 里列得出的册名和目录里有的课,不拼路径;课本 PDF 不动。
  */
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { candidatesOf, checkZonePages, lessonDraft, loadBook, snapZonePage, wholeLessons, type Book, type Candidates } from '../cli/textbook.ts';
+import { candidatesOf, checkZonePages, lessonDraft, loadBook, snapZonePage, wholeLessons, workGroups, type Book, type Candidates } from '../cli/textbook.ts';
 import { checkWorkbook } from '../cli/workbook.ts';
 import { WORKBOOK_FILE, listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { workbookLayer } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
 import { bookZones, readZoneBook, removeZonePages, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
-import { synthesize } from '../../media/tts.ts';
-import { ZONE_FORMAT, canonicalSubject, cardVoice, pickBookZones, workbookZonePage, zoneFile, type BookLayout, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
+import { ZONE_FORMAT, pickBookZones, workbookZonePage, zoneFile, type BookLayout, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
 
 export interface DevZoneLessonRow {
   title: string;
@@ -106,6 +105,11 @@ export async function devZoneLesson(ws: Workspace, file: string, key: string): P
   const book = await loadBook(ws, file).catch(() => null);
   const l = book?.index.lessons.find((x) => lessonKey(x) === key);
   if (!book || !l) return null;
+  // 家长目录也列单元自己占的导入页。直接从它进工作台，只编辑这组页，保存时不能把子课一起写回。
+  if (book.index.lessons.some((entry) => entry.parent === l.title)) {
+    const group = workGroups(book).find((g) => g.key === key);
+    if (group) return { book, pages: group.pages, lessons: [{ title: l.title, pages: l.pages }] };
+  }
   const got = wholeLessons(book.index, rangeOf(l.pages));
   return got.pages.length ? { book, ...got } : null;
 }
@@ -174,12 +178,6 @@ export async function readDevWorkbook(ws: Workspace, name: string): Promise<{ ki
   return { kind: 'workbook', file: name, title: wb.title, subject: wb.subject, layout: layer.layout, lessons: [], which: 'workbook', version: '', sha: '', pages, check: { problems: c.problems, notes: c.notes }, says: c.says, ...(at ? { at } : {}) };
 }
 
-/** 练习册念一遍用哪一科的声音:读得出来就照它的 subject */
-export async function workbookSubject(ws: Workspace, name: string): Promise<string | null> {
-  const r = await readWorkbook(ws.paths.workbooks, name);
-  return 'wb' in r ? r.wb.subject : null;
-}
-
 /** 页面交上来的几页 → 页号 → 原样(没交的那页记一句) */
 function rawPages(ref: LessonRef, pages: unknown): Map<number, unknown> {
   const list = Array.isArray(pages) ? pages : [];
@@ -208,22 +206,4 @@ export async function saveDevZoneLesson(ws: Workspace, ref: LessonRef, version: 
 /** 还原成规则出的:删掉 vault 里这一课的页 */
 export async function restoreDevZoneLesson(ws: Workspace, ref: LessonRef): Promise<{ removed: number }> {
   return { removed: await removeZonePages(vaultZonesDir(ws.paths.textbooks, ref.book.index.sha), ref.pages) };
-}
-
-/** 念一遍用谁的声音:这本课本那一科的老师里有「点读的声音」的第一位,没有就随便哪位有的 */
-export function sayVoice(ws: Workspace, file: string): string | undefined {
-  const names = Object.keys(ws.config.tutors);
-  for (const t of names) {
-    const sub = canonicalSubject(ws.config.tutors[t].subject);
-    if (sub && file.includes(sub)) { const v = cardVoice(ws.config.tutors, t); if (v) return v; }
-  }
-  for (const t of names) { const v = cardVoice(ws.config.tutors, t); if (v) return v; }
-  return undefined;
-}
-
-export async function sayDevZone(ws: Workspace, file: string, text: string): Promise<{ file: string } | { error: string }> {
-  const voice = sayVoice(ws, file);
-  if (!voice) return { error: '没有老师配了点读的声音' };
-  const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
-  return r.file ? { file: r.file } : { error: r.error ?? '没合成出来' };
 }

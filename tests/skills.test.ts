@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { SHIPPED_SKILLS, skillSourceDir } from '../src/app/cli/skills.ts';
 import { GENERATED, writeGeneratedSkills } from '../scripts/gen-skills.ts';
 import { check, done } from './_check.ts';
+import { frontmatter, NOTE_KINDS } from '../src/memory/vault-notes.ts';
+import { parsePlan } from '../src/memory/plan.ts';
 import { ContextPackSchema } from '../src/schema/context-pack.ts';
 
 if (process.env.UPDATE_SNAPSHOTS === '1') writeGeneratedSkills();
@@ -98,5 +100,11 @@ for (const skill of SHIPPED_SKILLS) {
   const missing = keys.filter((k) => !doc.includes(`| \`${k}\` |`));
   const extra = [...doc.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]).filter((k) => !keys.includes(k) && !['rules', 'profile', 'entry', 'memory'].includes(k));
   check('cotutor-tutor/references/上下文包.md:schema 的每个字段(notes 除外)一行,没有 schema 里不存在的行', missing.length === 0 && extra.length === 0, JSON.stringify({ missing, extra }));
+}
+{
+  const skill = SHIPPED_SKILLS.find((s) => s.name === 'cotutor-vault')!;
+  const doc = readFileSync(join(skillSourceDir(skill), 'references', '格式.md'), 'utf8');
+  const examples = [...doc.matchAll(/^```markdown\n([\s\S]*?)^```/gm)].map((m) => m[1]);
+  check('笔记格式的例子可被实际解析器读取，覆盖四类文件头、周计划', NOTE_KINDS.every((kind) => examples.some((md) => frontmatter(md).cotutor === kind)) && examples.some((md) => parsePlan(md).plan?.week === '2026-W49'));
 }
 done();

@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { basename, join } from 'node:path';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { doctorWorkspace } from './doctor.ts';
 import { initWorkspace } from './init.ts';
 import { gradePacks } from './grades.ts';
@@ -658,6 +658,30 @@ export async function main(argv: string[]): Promise<void> {
           process.stdout.write(fixes ? `有 ${fixes} 条要改\n` : '都对得上\n');
         }
         if (fixes) process.exitCode = 1;
+        return;
+      }
+      case 'vault': {
+        const ws = loadWorkspace(workspace);
+        const { inspectVault } = await import('../vault-check.ts');
+        const report = await inspectVault(ws);
+        let { files, issues } = report;
+        const file = positionals[1];
+        if (file !== undefined) {
+          const path = relative(ws.paths.vault, resolve(ws.paths.vault, file)).split(sep).join('/');
+          files = files.filter((f) => f.path === path);
+          if (!files.length) throw new ArgError('找不到这篇笔记，请填写笔记库内的文件路径');
+          issues = [];
+        }
+        const ok = !issues.length && files.every((f) => !f.issues.length);
+        if (json) process.stdout.write(`${JSON.stringify({ ok, files, issues }, null, 2)}\n`);
+        else {
+          for (const i of issues) process.stdout.write(`! 笔记库 · ${i.detail}。得改：${i.fix}\n`);
+          for (const f of files) {
+            const line = f.issues.map((i) => `${i.detail}。得改：${i.fix}`).join('；');
+            process.stdout.write(`${line ? '!' : '✓'} ${f.path}${line ? ' · ' + line : ''}\n`);
+          }
+        }
+        process.exitCode = ok ? 0 : 1;
         return;
       }
       case 'workbook': {

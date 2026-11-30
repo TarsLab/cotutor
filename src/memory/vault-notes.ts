@@ -22,21 +22,43 @@ export interface VaultNote {
   text: string;
 }
 
-/** 只认平铺的 `key: value`;值去掉成对引号。没有 frontmatter → {} */
-export function frontmatter(md: string): Record<string, string> {
+const PROPERTY = /^([^\s:#][^:]*?)\s*:\s*(.*)$/;
+const COTUTOR_KEY = /^\s*cotutor(?=\s|[:：]|$)/;
+const MANAGED_KEY = /^\s*(cotutor|agent|subject|semester|school_start)(?=\s|[:：]|$)/;
+
+/** 只认平铺的 key: value。检查时同时解释读不进来的文件头；普通 Obsidian 笔记可以使用其他 YAML 属性。 */
+export function frontmatter(md: string, problems?: string[]): Record<string, string> {
   const lines = md.replace(/^\uFEFF/, '').split(/\r?\n/);
-  if (lines[0]?.trim() !== '---') return {};
+  if (lines[0]?.trim() !== '---') {
+    const firstProperty = /^\s*-{0,4}\s*$/.test(lines[0] ?? '') ? lines[1] : lines[0];
+    if (problems && /^\s*cotutor\s*[:：]/.test(firstProperty ?? '')) problems.push('文件第一行缺 ---');
+    return {};
+  }
+  const end = lines.findIndex((line, i) => i > 0 && line.trim() === '---');
+  if (end < 0) {
+    if (problems && lines.slice(1).some((l) => PROPERTY.test(l) || COTUTOR_KEY.test(l))) problems.push('属性末尾缺单独一行 ---');
+    return {};
+  }
+  const diagnose = problems && lines.slice(1, end).some((l) => COTUTOR_KEY.test(l));
   const out: Record<string, string> = {};
-  for (let i = 1; i < lines.length; i++) {
-    const l = lines[i];
-    if (l.trim() === '---') return out;
-    const m = /^([^\s:#][^:]*?)\s*:\s*(.*)$/.exec(l);
+  for (let i = 1; i < end; i++) {
+    const line = lines[i];
+    const m = PROPERTY.exec(line);
+    if (diagnose) {
+      const key = MANAGED_KEY.exec(line)?.[1];
+      if (key && m?.[1] !== key) problems.push(`第 ${i + 1} 行的 ${key} 要顶格写成「${key}: 值」`);
+      else if (key && Object.hasOwn(out, key)) problems.push(`第 ${i + 1} 行重复写了 ${key}，程序只取最后一行`);
+      else if (!m && /^[^\s#-]/.test(line)) problems.push(`第 ${i + 1} 行读不成属性，请写成「键: 值」`);
+    }
     if (!m) continue;
     let v = m[2].trim();
-    if (v.length >= 2 && ((v[0] === '"' && v.at(-1) === '"') || (v[0] === "'" && v.at(-1) === "'"))) v = v.slice(1, -1);
+    if (v[0] === '"' || v[0] === "'") {
+      if (v.length >= 2 && v.at(-1) === v[0]) v = v.slice(1, -1);
+      else if (diagnose && MANAGED_KEY.test(m[1])) problems.push(`第 ${i + 1} 行的 ${m[1]} 引号没配对`);
+    }
     out[m[1]] = v;
   }
-  return {};
+  return out;
 }
 
 const CN_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
@@ -120,14 +142,14 @@ export interface VaultPick {
   textbooks: VaultNote[];
 }
 
-const byPath = (a: VaultNote, b: VaultNote): number => a.path.localeCompare(b.path);
+export const byNotePath = (a: VaultNote, b: VaultNote): number => a.path.localeCompare(b.path);
 
 /**
  * 从扫出来的笔记里挑一位老师要的:档案、当前学期、入口文件、参考路径。
  * `files` 是 vault 里所有文件的相对路径(解析 [[链接]] 用,不限 .md)。subject 没配 → 没有入口文件。
  */
 export function pickNotes(notes: readonly VaultNote[], files: readonly string[], opts: { date: string; subject?: string; agent?: string }): VaultPick {
-  const of = (k: NoteKind): VaultNote[] => notes.filter((n) => n.props.cotutor === k).sort(byPath);
+  const of = (k: NoteKind): VaultNote[] => notes.filter((n) => n.props.cotutor === k).sort(byNotePath);
   // 不止一篇时先要写了学期信息的那篇
   const dated = (n: VaultNote): number => (n.props.semester?.trim() || n.props.school_start?.trim() ? 0 : 1);
   const profiles = of('profile').sort((a, b) => dated(a) - dated(b));

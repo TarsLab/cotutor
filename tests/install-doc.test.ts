@@ -49,13 +49,14 @@ check('cotutor cert 的 ! 行有去处', doc.includes('`cotutor cert` 输出里�
 
 // ---- 读的字段要真有:doctor 的 cmd / human,service status --json 的这些键 ----
 const doctorSrc = read('src/app/cli/doctor.ts');
+const doctorChecks = doctorSrc + read('src/app/vault-check.ts');
 check('doctor 有 cmd 与 human 字段', /\bcmd\?: string/.test(doctorSrc) && /\bhuman\?: true/.test(doctorSrc));
 const mainSrc = read('src/app/cli/main.ts');
 for (const key of ['parentPage', 'tabletUrl', 'bailian', 'portHolder', 'version', 'cert']) {
   check(`service status --json 有 ${key}`, doc.includes(key) && new RegExp(`\\b${key}\\b:?`).test(mainSrc.slice(mainSrc.indexOf("if (sub === 'status')"))));
 }
 for (const key of ['present', 'coversName', 'serving']) check(`cert.${key}`, doc.includes(`cert.${key}`) && mainSrc.includes(`${key}:`));
-for (const name of ['bailian', 'https', 'vault.profile', 'server.access', 'mac.sleep', 'windows.sleep']) check(`提到的体检项真有:${name}`, doc.includes(name) && doctorSrc.includes(`name: '${name}'`));
+for (const name of ['bailian', 'https', 'vault.profile', 'server.access', 'mac.sleep', 'windows.sleep']) check(`提到的体检项真有:${name}`, doc.includes(name) && doctorChecks.includes(`name: '${name}'`));
 
 // ---- 指出去的文档还在 ----
 const ipad = read('docs/iPad与iPhone.md');

@@ -279,6 +279,13 @@ export const COMMANDS: readonly CommandSpec[] = [
     examples: ['cotutor activity check', 'cotutor activity eval chinese-tutor 看图说话 --runs 1'],
   },
   {
+    name: 'vault', group: 'custom', summary: '检查家长的笔记',
+    usage: ['cotutor vault check [<文件>] [--json]'],
+    subs: ['check'], subRequired: true, maxArgs: 2, workspace: true, sandbox: true, json: true,
+    notes: ['文件名照笔记库根目录写，可带子目录。省略时检查整个库。每篇一行，有要改的退出码为 1。'],
+    examples: ['cotutor vault check', 'cotutor vault check 记忆/孩子.md'],
+  },
+  {
     name: 'workbook', group: 'custom', summary: '检查练习册;描写格子的字母笔顺',
     usage: ['cotutor workbook check [<名>] [--json]', 'cotutor workbook glyph <字母>'],
     subs: ['check', 'glyph'], subRequired: true, maxArgs: 2, workspace: true, sandbox: true, json: ['check'],

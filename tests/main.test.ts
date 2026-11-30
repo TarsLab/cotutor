@@ -100,6 +100,26 @@ try {
 
   // ---- update / refresh / reset:「升级」只有 update 一条;upgrade 是旧名,不进帮助但一直认 ----
   const ws = join(dir, 'ming');
+  const vaultFile = join(dir, 'ming-vault', '第二份.md');
+  writeFileSync(vaultFile, '---\ncotutor: profile\n---\n测试正文不应出现在报告里\n');
+  const vaultRun = (...args: string[]) => run(['vault', 'check', ...args, '--workspace', ws]);
+  const one = await vaultRun('第二份.md');
+  check('vault check 一篇一行，与其他档案重复时退出 1，点名实际选用的文件', one.code === 1 && one.out.trim().split('\n').length === 1 && one.out.includes('老师读的是 孩子.md') && !one.out.includes('测试正文'));
+  const whole = await vaultRun('--json');
+  const inspection = JSON.parse(whole.out);
+  check('全库 JSON 有每篇、不给正文', whole.code === 1 && !inspection.ok && inspection.files.length >= 3 && !whole.out.includes('测试正文'));
+  check('指定普通笔记只报告这一篇，全库其他问题不改变退出码', (await vaultRun('参考/README.md')).code === 0);
+  for (const args of [['错名.md'], ['../ming/cotutor.json'], ['孩子.md', '多一个'], ['--force']]) {
+    const r = await vaultRun(...args);
+    check(`vault check 用法错会指向帮助：${args.join(' ')}`, r.code === 2 && r.err.includes('cotutor vault --help'));
+  }
+  writeFileSync(vaultFile, '给家长看的笔记\n');
+  check('改好后全库退出 0', (await vaultRun()).code === 0);
+  const vaultSkill = join(ws, '.agents', 'skills', 'cotutor-vault', 'references', '格式.md');
+  const shippedVault = readFileSync(vaultSkill, 'utf8');
+  const manifest = JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8'));
+  check('init 安装 vault 技能并登记 hash', manifest.skills['cotutor-vault'].hash.startsWith('sha256:') && shippedVault.includes('cotutor: textbook'));
+  writeFileSync(vaultSkill, '旧版格式');
   const all = (await run(['--help', '--all'])).out;
   check('帮助里有 refresh、reset,没有 upgrade', /^  refresh /m.test(all) && /^  reset /m.test(all) && !/^  upgrade /m.test(all));
   check('打错的命令不往旧名上引', !(await run(['upgrad'])).err.includes('cotutor upgrade'));
@@ -109,6 +129,7 @@ try {
   check('refresh 单给 --dry-run 时提示用法，保留原文件', (await run(['refresh', '--dry-run', '--workspace', ws])).code === 2 && readFileSync(schemaFile, 'utf8') === '{}');
   check('预览配置补缺保留原 schema', (await run(['refresh', '--config', '--dry-run', '--workspace', ws])).code === 0 && readFileSync(schemaFile, 'utf8') === '{}');
   check('refresh 换新出厂文件', (await run(['refresh', '--workspace', ws])).code === 0);
+  check('refresh 将 vault 技能和配套格式更新到同一版', readFileSync(vaultSkill, 'utf8') === shippedVault);
   check('普通 refresh 恢复当前编辑器 schema', readFileSync(schemaFile, 'utf8') === expectedSchema);
   // 0.4.x 的 cotutor update 换完程序,用新程序跑的就是这一条(src/app/cli/update-cmd.ts 旧版)
   const legacy = await run(['upgrade', '--workspace', ws]);

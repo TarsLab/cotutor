@@ -11,11 +11,9 @@ import { homedir } from 'node:os';
 import { access, lstat, readFile, readdir, stat } from 'node:fs/promises';
 import { constants as fsConstants, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { localDate } from '../../shared/time.ts';
+import { inspectVault } from '../vault-check.ts';
 import { MIN_CONTRAST, contrastWithWhite } from '../../ui/shared/tutor-color.ts';
-import { memoryPath, missingEntry, pickNotes } from '../../memory/vault-notes.ts';
-import { SKILLS_DIR, cardVoice, listTutors, mouthVoice, resolvePolicy } from '../../schema/index.ts';
-import { scanVault } from '../../memory/vault.ts';
+import { SKILLS_DIR, cardVoice, listTutors, mouthVoice } from '../../schema/index.ts';
 import { parseArtifactEvents } from '../../runtime/journal/ledger.ts';
 import { parseTimetable } from '../../memory/timetable.ts';
 import { configGapsOf } from './migrate.ts';
@@ -35,15 +33,11 @@ import {
   type RootSource,
   type Workspace,
   assembleWorkspace,
-  defaultVaultOf,
   expandPath,
-  homePath,
-  isInside,
   parseConfig,
   readJson,
   redactHome,
   resolveRoot,
-  vaultSeparate,
 } from '../workspace.ts';
 
 export interface DoctorCheck {
@@ -410,75 +404,15 @@ export async function doctorWorkspace(
       push({ name: 'captures', ok: inside && writable, required: false, detail: !inside ? `${redactHome(cap)} 在 workspace 根以外,页面看不到照片(/api/kid/image 只给根以内的)` : !writable ? `${redactHome(cap)} 写不了(最近的已有目录 ${redactHome(dir)} 没有写权限)` : there ? `${redactHome(cap)}:${n} 天的作业照片` : `${redactHome(cap)} 还没有(第一张照片时建)`, fix: !inside ? '把 cotutor.json 的 paths.captures 改回根以内(缺省 captures)' : !writable ? '改目录权限,或换 paths.captures' : undefined });
     }
 
-    // ---- vault 与 workspace 分开:旧版 init 不写 paths.vault,vault 就是 workspace 根;照旧能用,这里说怎么分。sandbox 的 vault 本来就拷在里面,不查 ----
-    if (!ws.sandbox) {
-      const vault = ws.paths.vault;
-      const separate = vaultSeparate(ws.root, vault);
-      const rootInVault = !separate && !isInside(vault, ws.root);
+    const vault = await inspectVault(ws, opts.now);
+    for (const c of vault.checks) push({ ...c, required: false });
+    if (teachingPack && vault.semester) {
+      const matches = gradeOfSemester(vault.semester) === teachingPack.grade;
       push({
-        name: 'vault.separate',
-        ok: separate,
-        required: false,
-        detail: separate ? `笔记文件夹(vault)在 ${redactHome(vault)},和 cotutor 文件夹分开` : rootInVault ? `孩子的 cotutor 文件夹在笔记文件夹(${redactHome(vault)})里面` : vault === ws.root ? '笔记文件夹(vault)就是孩子的 cotutor 文件夹(旧版 init 的布局):照旧能用,但用 Obsidian 打开满是程序的文件,恢复备份会连家长的笔记一起换掉' : `笔记文件夹(vault)在孩子的 cotutor 文件夹里(${redactHome(vault)})`,
-        fix: separate ? undefined : rootInVault
-          ? '把孩子的 cotutor 文件夹挪到笔记文件夹外面(挪了要再 cotutor service install),或者笔记文件夹换一个地方'
-          : `想分开:cotutor service stop,建笔记文件夹 ${homePath(defaultVaultOf(ws.root))},把档案、日记/、记忆/、计划/、教材/、参考/ 和你自己的笔记挪过去,cotutor.json 的 paths.vault 写成它,再 cotutor service start`,
+        name: 'teachingPack.grade', ok: matches, required: false,
+        detail: `档案学期 ${vault.semester};已安装 ${teachingPack.grade} 年级教学包`,
+        fix: matches ? undefined : '核对档案学期与教学内容;升年级不会自动换文件。用 cotutor grades 查看可用年级,可自行调整教学文件或贡献相应年级包',
       });
-    }
-
-    // ---- vault(《obsidian仓库设计.md》2026-09-17):档案与每位老师的入口文件按 frontmatter 找,原文整篇进上下文包 ----
-    {
-      const { notes, files } = await scanVault(ws);
-      const today = localDate(opts.now ?? new Date());
-      const base = pickNotes(notes, files, { date: today });
-      const currentGrade = gradeOfSemester(base.semester);
-      if (teachingPack && base.semester) push({
-        name: 'teachingPack.grade', ok: currentGrade === teachingPack.grade, required: false,
-        detail: `档案学期 ${base.semester};已安装 ${teachingPack.grade} 年级教学包`,
-        fix: currentGrade === teachingPack.grade ? undefined : '核对档案学期与教学内容;升年级不会自动换文件。用 cotutor grades 查看可用年级,可自行调整教学文件或贡献相应年级包',
-      });
-      const limit = resolvePolicy(ws.config, '').contextPack.entryChars;
-      push({
-        name: 'vault.profile',
-        ok: !!base.profile && !!base.semester && !base.extraProfiles.length,
-        required: false,
-        detail: !base.profile ? `${redactHome(ws.paths.vault)} 里没有 cotutor: profile 的档案;老师不知道孩子是谁、几年级` : `${base.profile.path} · 学期 ${base.semester ?? '算不出'}${base.extraProfiles.length ? ` · 另有 ${base.extraProfiles.join('、')} 也是 profile,没用` : ''}`,
-        fix: !base.profile ? '建一篇(文件名随意),frontmatter 写 cotutor: profile、nickname、birthday、school_start: 2025-09(读一年级的年月),正文写孩子的情况;或 cotutor init 补一篇' : !base.semester ? `在 ${base.profile.path} 的 frontmatter 加 school_start: YYYY-MM(读一年级的年月);特殊情况直接写 semester: 二年级上` : base.extraProfiles.length ? '只留一篇 cotutor: profile' : undefined,
-      });
-      for (const t of listTutors(ws.config).filter((x) => x.enabled)) {
-        const m = pickNotes(notes, files, { date: today, agent: t.name });
-        const big = !!m.memory && m.memory.text.length > limit;
-        push({
-          name: `vault.memory.${t.name}`,
-          ok: !big && !m.extraMemories.length,
-          required: false,
-          detail: m.memory ? `${m.memory.path}(${m.memory.text.length} 字${big ? `,超过 ${limit},会截断` : ''})${m.extraMemories.length ? ` · 另有 ${m.extraMemories.join('、')} 没用` : ''}` : `还没有;${t.display}第一次记东西时建 ${memoryPath(t.display)}`,
-          fix: big ? '在 Obsidian 里把记忆文件理一理:合并重复的、删过时的;或调 policy.contextPack.entryChars' : m.extraMemories.length ? `agent: ${t.name} 的记忆文件只留一篇` : undefined,
-        });
-      }
-      for (const t of listTutors(ws.config).filter((x) => x.enabled)) {
-        const p = pickNotes(notes, files, { date: today, subject: t.subject });
-        const big = p.entry && p.entry.text.length > limit;
-        const where = t.subject && p.semester ? `课程/${p.semester}/${t.subject}.md` : null;
-        // 入口文件是可选的:配置都对、只是没写,算过,detail 里说一句可以怎么写;没配 subject、算不出学期才不过
-        const optional = !p.entry && !!t.subject && !!p.semester && !!where;
-        push({
-          name: `vault.entry.${t.name}`,
-          ok: optional || (!!p.entry && !big && !p.extraEntries.length),
-          required: false,
-          detail: p.entry ? `${p.entry.path}(${p.entry.text.length} 字${big ? `,超过 ${limit},会截断` : ''})${p.refs.length ? ` · 参考 ${p.refs.length} 篇` : ''}${p.extraEntries.length ? ` · 另有 ${p.extraEntries.join('、')} 没用` : ''}` : optional ? `没有(可选):想写这学期${t.subject}的情况,建 ${where},frontmatter 写 cotutor: subject、subject: ${t.subject}、semester: ${p.semester}` : missingEntry(t.subject, p),
-          fix: !t.subject ? `在 cotutor.json 的 tutors.${t.name} 里配 subject` : !p.semester ? '先让档案算得出学期(见 vault.profile)' : !p.entry && where ? `建 ${where}(路径随意),frontmatter 写 cotutor: subject、subject: ${t.subject}、semester: ${p.semester};正文写这学期这科的情况,${t.display}每个话题开头整篇读到` : big ? '长的内容挪到别的笔记,入口文件里 [[链过去]](老师只拿到路径,要用时自己读);或调 policy.contextPack.entryChars' : p.extraEntries.length ? '同一科同一学期只留一篇' : undefined,
-        });
-      }
-    }
-    try {
-      const dn = JSON.parse(await readFile(join(ws.paths.vault, '.obsidian', 'daily-notes.json'), 'utf8')) as { folder?: string; format?: string };
-      const want = relative(ws.paths.vault, ws.paths.diary).replaceAll('\\', '/');
-      const folderOk = (dn.folder ?? '').replace(/\/+$/, '') === want;
-      const formatOk = !dn.format || dn.format === 'YYYY-MM-DD';
-      push({ name: 'vault.diary', ok: folderOk && formatOk, required: false, detail: `Obsidian daily notes:folder=${dn.folder ?? '(未设)'} format=${dn.format ?? 'YYYY-MM-DD'};记账写 ${want}/<YYYY-MM-DD>.md`, fix: folderOk && formatOk ? undefined : `在 Obsidian 设置 → 日记 里把目录设成 ${want}、格式 YYYY-MM-DD(或改 cotutor.json 的 paths.diary),否则「今天」按钮开的不是机器追加的那篇` });
-    } catch {
-      /* 不是 Obsidian vault 或没设 daily notes:不查 */
     }
 
     // ---- 课程表:有就要能解析(孩子端首页与上下文包的 slot 靠它;没有不算错)----

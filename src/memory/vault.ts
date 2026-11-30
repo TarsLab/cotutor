@@ -101,43 +101,53 @@ export async function readTextbooks(v: Vault): Promise<{ name: string; text: str
   return out;
 }
 
-/**
- * 扫 vault:所有文件的相对路径(解析 [[链接]] 用)+ 带 `cotutor:` 属性的 md(按属性定位,《obsidian仓库设计.md》2026-09-17)。
- * 跳过点开头的目录(.obsidian / .git)与日记、计划目录(机器写的,不带属性,越积越多)。读不到的文件跳过;vault 不在 → 全空。
- */
-export async function scanVault(v: Vault): Promise<{ notes: VaultNote[]; files: string[] }> {
+/** 检查笔记时也看日记与计划；运行时挑笔记跳过这两个目录，避免每轮重读历史。 */
+export interface VaultVisitor {
+  markdown(note: VaultNote, indexed: boolean, problems: string[]): void;
+  unreadable(path: string): void;
+}
+
+/** 遍历 vault 的普通文件。notes 与 files 只含运行时按属性或链接找得到的内容，点开头的路径和符号链接均跳过。 */
+export async function scanVault(v: Vault, visit?: VaultVisitor): Promise<{ notes: VaultNote[]; files: string[] }> {
   const root = v.paths.vault;
   const skip = new Set([v.paths.diary, v.paths.plans]);
   const notes: VaultNote[] = [];
   const files: string[] = [];
-  const walk = async (dir: string): Promise<void> => {
+  const walk = async (dir: string, indexed: boolean): Promise<void> => {
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
+      visit?.unreadable(relative(root, dir).split(sep).join('/') || '.');
       return;
     }
     for (const e of entries) {
       if (e.name.startsWith('.')) continue;
       const abs = join(dir, e.name);
       if (e.isDirectory()) {
-        if (!skip.has(abs)) await walk(abs);
+        const indexChildren = indexed && !skip.has(abs);
+        if (indexChildren || visit) await walk(abs, indexChildren);
         continue;
       }
       if (!e.isFile()) continue;
       const rel = relative(root, abs).split(sep).join('/');
-      files.push(rel);
+      if (indexed) files.push(rel);
       if (!e.name.endsWith('.md')) continue;
+      let text: string;
       try {
-        const text = await readFile(abs, 'utf8');
-        const props = frontmatter(text);
-        if (props.cotutor) notes.push({ path: rel, props, text });
+        text = await readFile(abs, 'utf8');
       } catch {
-        /* 读不到(iCloud 占位)就跳过 */
+        visit?.unreadable(rel);
+        continue;
       }
+      const problems = visit ? [] as string[] : undefined;
+      const props = frontmatter(text, problems);
+      const note = { path: rel, props, text };
+      if (indexed && props.cotutor) notes.push(note);
+      if (visit) visit.markdown(note, indexed, problems!);
     }
   };
-  await walk(root);
+  await walk(root, true);
   return { notes, files: files.sort() };
 }
 

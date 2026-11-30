@@ -6,9 +6,9 @@
  *   ms() 一直是离通话开始的毫秒(调用方的时钟,切段不动它);收下的那一段里的时刻都换成离这一段开始的毫秒。
  *   一段尾巴上没动静的那截不要(TAKE_TAIL_MS 之后);没动静的一段收下来 stirred = false,调用方丢掉;
  *   没动静的一段第一次有动静时,TAKE_LEAD_MS 之前的那截丢掉(孩子走开一个钟头再回来,录像不从一个钟头前开始)。
- * 收下的(RawTake)交给 renderTake:两边按到达时刻混成一条(src/runtime/journal/mix.ts,分片混、不卡事件循环),给出录像的数据(reel.json 的形状)与要落盘的声音;落在哪由调用方定。
+ * 收下的(RawTake)交给 renderTake:两边混成一条(src/runtime/journal/mix.ts,分片混、不卡事件循环),给出录像的数据(reel.json 的形状)与要落盘的声音;落在哪由调用方定。
  */
-import { mixCallSliced, type Chunk } from './mix.ts';
+import { mixCallSliced, type Chunk, type KidChunk } from './mix.ts';
 
 export type ReelMsg = [number, 'o' | 'i', Record<string, unknown>];
 
@@ -21,7 +21,7 @@ export interface RawTake {
   ms: number;
   view: [number, number] | null;
   msgs: ReelMsg[];
-  kid: Chunk[];
+  kid: KidChunk[];
   tutor: Chunk[];
   flushes: number[];
   /** 这一段有没有动静(孩子按下、发来、嘴说了……);没有的不落 */
@@ -50,7 +50,8 @@ export class CallRecorder {
   readonly startedAt: Date;
   private readonly now: () => Date;
   private msgs: ReelMsg[] = [];
-  private kidChunks: Chunk[] = [];
+  private kidChunks: KidChunk[] = [];
+  private newKidRun = false;
   private tutorChunks: Chunk[] = [];
   private flushes: number[] = [];
   private size: [number, number] | null = null;
@@ -89,6 +90,8 @@ export class CallRecorder {
 
   /** 孩子端发来的一条 */
   in(m: Record<string, unknown>, t = this.ms()): void {
+    // 手动开麦或重新开闸才另起一段采音。一直听补记的开口仍在同一条声音里。
+    if ((m.t === 'hold' && !m.vad) || (m.t === 'gate' && m.on === true)) this.newKidRun = true;
     if (!STILL_IN.has(String(m.t))) this.stir(t);
     // 一直听时孩子那一句的开口 / 说完(补记的 hold / release)要记回它当时的时刻,按时刻插进去,录像按顺序读
     let i = this.msgs.length;
@@ -105,7 +108,11 @@ export class CallRecorder {
   }
 
   /** 孩子的一块声音(16k);t 缺省现在(开口前垫上的那几块带自己到的时刻)。不算动静:一直听时没人说话也一直在推 */
-  kid(pcm: Buffer, t = this.ms()): void { this.kidChunks.push({ t, pcm }); }
+  kid(pcm: Buffer, t = this.ms()): void {
+    if (pcm.length < 2) return;
+    this.kidChunks.push(this.newKidRun ? { t, pcm, newRun: true } : { t, pcm });
+    this.newKidRun = false;
+  }
 
   /** 老师的一块声音(24k):算动静,算到它在孩子端放完 */
   tutor(pcm: Buffer): void {
@@ -164,7 +171,7 @@ export class CallRecorder {
       ms: Math.max(0, Math.round(stop - b)),
       view: this.size,
       msgs: this.msgs.map(([t, d, m]): ReelMsg => [Math.max(0, t - b), d, m]),
-      kid: this.kidChunks.map((c) => ({ t: c.t - b, pcm: c.pcm })),
+      kid: this.kidChunks.map((c) => ({ ...c, t: c.t - b })),
       tutor: this.tutorChunks.map((c) => ({ t: c.t - b, pcm: c.pcm })),
       flushes: this.flushes.map((t) => t - b),
       stirred: this.stirredNow,

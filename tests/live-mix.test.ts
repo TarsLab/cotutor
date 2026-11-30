@@ -1,5 +1,5 @@
 /**
- * 录像的声音(src/runtime/journal/mix.ts):两边按到达时刻摆成一条、老师的块照孩子端的排法排、flush 截断、老师出声的时段。纯函数。
+ * 录像的声音(src/runtime/journal/mix.ts):孩子连续采音的块按采样拼接,老师的块照孩子端的排法排、flush 截断。
  * 录像记录(src/runtime/journal/recorder.ts):进出的消息带毫秒、flush 消息记成清队列、开口前垫的块带自己的时刻、屏幕尺寸、finish 拼出 reel.json 与声音。
  * 按段收:cut 收下一段(时刻换成离这一段开始的、尾巴上没动静的截掉)、没动静的一段 stirred = false、头一次有动静丢掉之前的、
  * 哪些不算动静、老师的声音算到放完;页面开着三个钟头,攒着的声音不超过一段;分片混和一口气混一样。
@@ -31,6 +31,39 @@ const at = (pcm: Buffer, ms: number): number => pcm.readInt16LE(Math.round((ms *
   check('挂断那一刻还没放完的不要;出声的时段截到挂断', end.pcm.length === 1000 * 48 && JSON.stringify(end.playing) === '[[960,1000]]', JSON.stringify(end.playing));
   const loud = mixCall({ kid: [{ t: 100, pcm: block(100, 30000, 16000) }], tutor: [{ t: 0, pcm: block(200, 30000, MIX_RATE) }], flushes: [], ms: 300 });
   check('两边叠在一起削顶,不绕回', at(loud.pcm, 80) === 32767, String(at(loud.pcm, 80)));
+}
+
+{
+  // 同一段连续波形按不同的时刻到达。前三块挤在一起、之后有早有晚,有一块从半个输出采样处起。
+  const signal = Buffer.alloc(16000 * 2);
+  for (let i = 0; i < 16000; i++) signal.writeInt16LE(Math.round(14000 * Math.cos(2 * Math.PI * 211 * i / 16000)), i * 2);
+  const input = { tutor: [], flushes: [], ms: 1300 };
+  const whole = mixCall({ ...input, kid: [{ t: 1100, pcm: signal }] });
+  const arrivals = [400, 400, 400, 506, 605, 704, 800, 905, 1000, 1106];
+  let pos = 0;
+  const kid = arrivals.map((t, i) => {
+    const end = (i + 1) * 3200 + (i === 4 ? 2 : 0);
+    const pcm = signal.subarray(pos, end); pos = end;
+    return { t, pcm };
+  });
+  const take = await mixCallSliced({ ...input, kid });
+  check('网络抖动、合批和不等长分块不改变录下的任何一个采样', take.pcm.equals(whole.pcm));
+  check('有声时段跟着实际写入的位置', JSON.stringify(take.kidVoice) === '[[100,1100]]', JSON.stringify(take.kidVoice));
+}
+
+{
+  // 按住说的两次开麦与一直听的开闸分别定位。百炼事后补记的 VAD 开口不切开连续录音。
+  const rec = new CallRecorder(() => new Date(0));
+  const pcm = block(100, 4000, 16000);
+  rec.in({ t: 'hold' }, 10); rec.kid(pcm, 150);
+  rec.in({ t: 'release' }, 151); rec.in({ t: 'hold' }, 160); rec.kid(pcm, 265);
+  rec.in({ t: 'hold', vad: true }, 180); rec.kid(pcm, 371);
+  rec.in({ t: 'gate', on: false }, 372); rec.in({ t: 'gate', on: true }, 380); rec.kid(pcm, 480);
+  rec.kid(pcm, 1000); // 页面中途停推,恢复时沿墙钟重新定位
+  const { callPcm } = await renderTake(rec.finish(1050));
+  check('短时间内两次开麦之间也留静音', at(callPcm, 155) === 0 && at(callPcm, 165) === 4000);
+  check('补记的开口不重新定位', at(callPcm, 268) === 4000 && at(callPcm, 368) === 0);
+  check('关麦和停推的空白保留', at(callPcm, 375) === 0 && at(callPcm, 380) === 4000 && at(callPcm, 800) === 0 && at(callPcm, 900) === 4000);
 }
 
 {

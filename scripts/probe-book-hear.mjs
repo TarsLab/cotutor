@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 点读一块(课本分块里写了念法 say 的块,docs/dev/课本.md 的「分块」;设计稿 https://claude.ai/artifact/CHC2ikn5Dy1FggG8wF1WqW)孩子端手动验收:
+ * 点读一块(课本分块里写了念法 say 的块,docs/dev/课本.md 的「分块」)孩子端手动验收:
  * 不进 pnpm test,要本机 Chrome、一本课本 PDF 和一份改好的分块(编程助手 push 出来的 教材/.zones/<指纹>/);假百炼 + 假老师 + 假配音,不花钱。
  * 搭法同 scripts/probe-book-read.mjs:本进程起服务,临时 workspace 的 教材/ 里链着给的 PDF、拷一份给的分块;这本书「上次翻到」记成那一课、窗停在那一块上。
  *  一、首页点这位老师的「课本」:直接铺那一课,窗在那一块上;平时不画范围。

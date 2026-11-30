@@ -1,5 +1,5 @@
 /**
- * 课本封面(首页课本那张卡,设计稿 https://claude.ai/artifact/KJFiRZD6E45YEKGQBbw98Q):服务端只读文字层,画不出图;
+ * 课本封面(首页课本那张卡):服务端只读文字层,画不出图;
  * 孩子端首页(家长端首页里的预览也是它)见这一册还没有封面,空闲时用 pdf.js 画第 1 页(长边 480 的 jpeg,src/ui/stage/pdf.ts)交上来,存 `.cotutor/covers/<指纹>.jpg`。
  * 画好之前是学科色 + 书名的占位(kid-page 画,字从 coverText 来)。
  * 指纹 = 文件名 + 大小 + 改动时间:首页 5 秒刷一轮,不能每次读整本 PDF 算内容的指纹;PDF 换了(或碰过)就再画一张。能重新生成,不进备份、不拷进 sandbox。

@@ -3,7 +3,7 @@
 .c-tutor .tt { display:flex; align-items:center; gap:12px; cursor:pointer; }
 .c-tutor .tt .av { width:64px; height:64px; font-size:30px; }
 .c-tutor .tt .nm { font-size:20px; font-weight:700; }
-/* 按钮:页上一张纸(设计稿 https://claude.ai/artifact/KJFiRZD6E45YEKGQBbw98Q);首页上都在下面的卡网格里;孩子看到的字在 .btx */
+/* 按钮:页上一张纸;首页上都在下面的卡网格里;孩子看到的字在 .btx */
 .c-tutor .bt { display:flex; align-items:center; gap:14px; width:100%; min-height:72px; padding:10px 22px; border-radius:4px; background:#fff; border:0; box-shadow:0 1px 0 #e9e1cd, 0 10px 22px #50391a1a; color:var(--ink); font-size:20px; font-weight:600; text-align:left; line-height:1.3; }
 .c-tutor .bt:active { transform:scale(.98); }
 .c-tutor .bt .bi { flex:0 0 auto; width:28px; height:28px; display:grid; place-items:center; color:var(--accent); }

@@ -28,14 +28,14 @@
  * 孩子落一笔、擦掉都告诉页面(stroke / wipe),页面照 lessonStep 改状态、报给服务端,再把新的状态发回来。
  * 课本、练习册上的格(分块里能写的作答区;课本的规则照索引认的格出,练习册的是排版时记下的):点空格、描红格开写字格(./cell-pad.tsx),贴着那一格、页挪了跟着走;放好了告诉页面(cell),
  * 字照格里的坐标缩进那一格(铅笔色,.bk-cells),写字格挪到同一排下一个空格,没有了就收。范字格照常点字看笔顺。写了没放好时点页上别处、落笔不收它。
- * 点读一块(分块里写了念法 say 的块,课本的一课、练习册都有,数学、科学也是;设计稿 https://claude.ai/artifact/CHC2ikn5Dy1FggG8wF1WqW):单击落到框住那一点的最小的一块
+ * 点读一块(分块里写了念法 say 的块,课本的一课、练习册都有,数学、科学也是):单击落到框住那一点的最小的一块
  * (能写的格、语文能点的字先;笔不点块),告诉页面(hear);不画范围,手指按住一会儿、鼠标或悬着的笔移上去浅浅铺一层学科色(.bk-zone-hint),
  * 页面念的时候(read.zone)那一块铺一层学科色(同课文点读的句框),念完淡掉。
  * 能写的格平时不画;鼠标、悬着的笔移上去浅浅铺一层学科色,手指按住一会儿(TOC_PRESS_MS,刚滚起来的不算)深一点(同目录;.bk-cell-hint)。
  * 点读(语文课文,页面给了 read):标题、段首缩进的那两格(bookReadParts:连着头上的拼音)能点,平时不画,也不画出这块范围;鼠标、悬着的笔移上去只出一个淡淡的描边播放钮
  * (在两格正中、和汉字那一行齐),手指按住一会儿钮深一点;点一下(手指不等双击,笔、鼠标点一下不动)告诉页面(read,带这一课分好的几块各几句)。读不读、读到哪是页面的事(它放配音),
  * 它发来的 read.k / mode 照着画钮:playing 实心暂停钮、loading 转一个小圈(第一次要等整篇合成)、paused 描边播放钮;读到下一块钮跟着挪;
- * read.invite(进了这一课还没点过读):标题前的钮先摆着,描边播放形同暂停,不闪不动(手指没有悬着,孩子看不见能点哪;设计稿 https://claude.ai/artifact/RPqnrMdNvmqjvD14ES1nS5 的 V2)。
+ * read.invite(进了这一课还没点过读):标题前的钮先摆着,描边播放形同暂停,不闪不动(手指没有悬着,孩子看不见能点哪)。
  * 正在读的那一截(read.s;一截是一个停顿,ReadText.sents):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;段间、停下淡掉后不铺。别的不刷不画。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 类名带 bk-(舞台页也装孩子端的 theme.css);没有工具那一栏(课本铺满屏宽):只有一颗「擦掉」浮在屏幕边上(.bk-wipe)。
@@ -1270,7 +1270,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     g.classList.toggle('bk-soft', !zr && active?.mode === 'paused');
   };
-  // ---- 点读一块(分块里写了念法的块;设计稿 https://claude.ai/artifact/CHC2ikn5Dy1FggG8wF1WqW):不画范围,按住、悬着才铺一层浅的学科色,单击念 ----
+  // ---- 点读一块(分块里写了念法的块):不画范围,按住、悬着才铺一层浅的学科色,单击念 ----
   const zoneHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);
   /** 单击这一点会念哪一块:点读一块开着、不是能写的格、不是能点的字(那两样先),框住它的最小的一块 */
   const zoneAt = (sx: number, sy: number): SayZone | null => {

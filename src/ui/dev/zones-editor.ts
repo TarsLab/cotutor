@@ -1,5 +1,5 @@
 /**
- * 工作台「分块」页的脚本(docs/dev/课本.md;画布 https://claude.ai/artifact/Xvt6t4pp1xkLJ6VA6GBnkR):
+ * 工作台「分块」页的脚本(docs/dev/课本.md):
  * 剥类型内联进 dev-page 的脚本里(./zones-tab.ts),用那边的 $ / h / api / ask / copy / state;名字都带 zn 前缀,别和 dev-page 的撞。接口在 src/app/http/dev-zones.ts。
  *   左边:挑课本、课(目录上最里一层;每课标着用的哪份)、这一课的页;还原成规则出的;课本换过留下的旧分块。
  *   中间:pdf.js 画页(同舞台,/stage/pdf/),上面叠四层:块(最外一层实线带叫法、里面一层虚线、再里面不画)、作答区、没人认领的候选、字行。

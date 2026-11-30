@@ -2418,7 +2418,7 @@ __REEL_DOCK_JS__
     clearTimeout(RD.fadeT); readQuiet(); RD.req++; RD.at = ''; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.rate = 1; rateClose();
     if (was) setTimeout(() => { if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' }); }, 0);
   };
-  // ---- 点读一块(分块里写了念法 say 的块,docs/dev/课本.md;设计稿 https://claude.ai/artifact/CHC2ikn5Dy1FggG8wF1WqW):舞台报 hear(块的 id、叫法),
+  // ---- 点读一块(分块里写了念法 say 的块,docs/dev/课本.md):舞台报 hear(块的 id、叫法),
   //      孩子端用共享的 Audio 放 /api/kid/textbook/say、练习册的 /api/kid/workbook/say(服务端照分块现取念法、用这位老师点读的声音合成,有缓存);念的时候舞台给那一块铺色(readView 的 zone),
   //      再点同一块停,点别的块换过去;谁让谁同课文点读(liveStep 的 reading)。点了就记一笔(下一轮老师在「孩子做的」里看到),不叫老师 ----
   /** 这一页能不能点读一块:实时老师页、这位老师有点读的声音、课本的一课(不是目录;数学、科学也行)或练习册 */

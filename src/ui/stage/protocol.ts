@@ -8,6 +8,12 @@ import type { RingOutline } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
 
+/**
+ * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);
+ * zone = 在念分块里的哪一块(块的 id;舞台铺它);reading = 朗读模式(课本页顶栏「朗读」):手指单击选截、不点字
+ */
+export interface StageRead { k: number; s?: number; mode: string; zone?: string; reading?: boolean }
+
 /** 页面 → 舞台 */
 export type ToStage =
   /** 一节课此刻的样子(src/schema/lesson.ts):页面一句一句落好老师的动作、孩子做的事也落上,变了就发;舞台照它画页(book.tsx:课本、作业照片、白纸;lecture.tsx:小课堂) */
@@ -26,9 +32,8 @@ export type ToStage =
     past?: Record<string, { marks: { k: string; text: string; box: [number, number, number, number]; old?: boolean }[]; ink: [number, number][][] }>;
     /** 老师的学科色(写字格的「放好」、点开的那一格) */
     color?: string;
-    /** 点读(课本的一课,这位老师有点读的声音):给了舞台才认语文的标题、段首的钮和分块里写了念法的块;k = 在读哪一块(-1 没在读),s = 第几句,mode = 钮的样子(playing / loading / paused);
-     *  invite = 进了这一课还没点过读,标题前的钮先摆着;zone = 在念分块里的哪一块(块的 id;舞台铺它) */
-    read?: { k: number; s?: number; mode: string; invite?: boolean; zone?: string } }
+    /** 点读(课本的一课,这位老师有点读的声音):给了舞台才切课文、认分块里写了念法的块 */
+    read?: StageRead }
   /** peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它) */
   | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' }
   /** 家长看录像时的小课堂(lesson 的 lecture.follow):录像这一刻停在课里的哪儿、在不在放、倍速、到这一刻画过的几处;页面每 100 毫秒发一次 */
@@ -55,8 +60,10 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'pickAt'; at: [number, number, number, number] | null }
   /** 课本的目录上点了一项(toc 里的课名):页面自己先翻过去,再报给服务端 */
   | { source: typeof STAGE_SOURCE; type: 'open'; title: string }
-  /** 点读:点了第 k 块(标题或一段、诗的一节)的钮;parts = 这一课分好的每块几句,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts)。页面读、停、接着读 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; parts: number[]; nos: number[] }
+  /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
+  | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[] }
+  /** 朗读模式里点中了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; parts: number[]; nos: number[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */

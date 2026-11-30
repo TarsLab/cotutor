@@ -11,6 +11,7 @@
  *   {t:'hush'} 停下不开新一轮(上滑取消):嘴在出就掐、孩子端清了、没念的丢掉
  *   {t:'send', body} 不是说的(打字、拍照、「给老师看」、首页按钮):body 是那一条(text / thread / via / photos…,runner.accept 验) · {t:'view', w, h} 屏幕多大 · {t:'bye'}
  *   {t:'staged'} 放小课堂一段的那句([[看 0:19–0:30]])那一段放完了(或放不了、被关):后面的讲稿接着交给嘴
+ *   {t:'mode', reading} 进出朗读模式(课本页顶栏「朗读」):朗读时孩子只听课文、自己读,不和老师说话;这时落笔不收(老师请着写也不替他交),页上的事照常记
  *   {t:'board', body} 一节课里孩子在页上做了一件事(点字 {k:'pick', thread, text, base};课本上挪了窗 {k:'view', thread, base, box}):记进板的日志(Runner.boardEvent),不起脑;
  *     自己翻页 {k:'open', thread, base, title}(目录上点了一课、按「目录」回去)、作业本翻到一天 {k:'day', thread, base, day}:同样只记下,下一轮「孩子做的」带给老师;
  *     课本的窗停下来以后舞台交的图 {k:'shot', thread, base, box, image} 也走这里:存下来等下一轮附给脑,不算孩子动了手;
@@ -212,6 +213,8 @@ export class LiveCall {
   private sayingPick = false;
   /** 板上报来的事(Runner.boardEvent)排成一条 */
   private boards: Promise<void> = Promise.resolve();
+  /** 孩子在朗读模式里(孩子端报的 mode):不收笔 */
+  private reading = false;
   /** 收笔(./pen.ts):笔在不在页上、什么时候替他交;那一个计时 */
   private pen = penInit();
   private penTimer: NodeJS.Timeout | null = null;
@@ -625,6 +628,13 @@ export class LiveCall {
       }
       // 孩子端放完了小课堂那一段(或放不了、被关):后面的讲稿接着交给嘴
       case 'staged': this.d.step({ e: 'staged' }); break;
+      // 进出朗读模式:进的时候等着替他交的那次取消
+      case 'mode': {
+        if (typeof m.reading !== 'boolean') break;
+        this.reading = m.reading;
+        if (m.reading) this.penStep({ e: 'turn' });
+        break;
+      }
       // 孩子在页上点了一个字
       // 一件一件排着记(「给老师看」前舞台先交的那张窗图要先落下,交给脑那一轮在 toBrain 里等它)
       case 'board': { const body = m.body, seq = this.turnSeq; this.boards = this.boards.then(() => this.board(body, seq)).catch(() => undefined); break; }
@@ -1005,7 +1015,7 @@ export class LiveCall {
     if (!r || this.ended || r.shot) return;
     // 抬笔(这一笔收下了):老师请着用笔(asked)时,停一会儿没再落笔就替他交给老师;没请他自己画的不交,随下一轮走
     // 这一笔报来以后孩子已经开口、开了一轮(seq 是报来那一刻的):这一笔随那一轮走了,不再等
-    if ((b.k === 'stroke' || b.k === 'cell') && r.asked && seq === this.turnSeq) { this.penThread = r.thread; this.penStep({ e: 'up', at: Date.now(), strip: typeof b.strip === 'string' }); }
+    if ((b.k === 'stroke' || b.k === 'cell') && r.asked && seq === this.turnSeq && !this.reading) { this.penThread = r.thread; this.penStep({ e: 'up', at: Date.now(), strip: typeof b.strip === 'string' }); }
     this.lastActive = Date.now();
     if (!r.say) return;
     const say = r.say;

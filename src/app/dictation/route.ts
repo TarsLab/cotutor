@@ -62,8 +62,8 @@ export interface DictationDeps {
   reader(tutor: string | undefined): string | null;
   /** 老师的显示名(听写页的气泡上) */
   display(tutor: string | null): string;
-  /** 胶囊上的老师:颜色、首字、名字;没有这位老师 → null */
-  face(tutor: string | null): { color: string; initial: string; display: string } | null;
+  /** 胶囊上的老师:颜色、名字;没有这位老师 → null */
+  face(tutor: string | null): { color: string; display: string } | null;
   /** 合成一句的音频文件;没有音色、合成失败 → null */
   say(text: string, tutor: string | null): Promise<string | null>;
   /** 念的老师配了音色没有:没有就孩子端直接提示叫家长,不念浏览器合成声 */

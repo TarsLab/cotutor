@@ -12,7 +12,8 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-view { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bk-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .bk-page { position: absolute; display: block; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); }
-.bk-wipe { position: absolute; z-index: 3; left: env(safe-area-inset-left); top: calc(50% + 62px + 12px + 52px + 12px); width: 88px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid #e2dfd6; border-left: 0; border-radius: 0 24px 24px 0; background: #ffffff; color: #2b2b2b; font: inherit; font-size: 15px; font-weight: 700; box-shadow: 0 8px 28px rgba(70, 55, 30, .2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; }
+/* 「擦掉」在老师签正下方(签高 124,隔 12 点);「给老师看」在签上方,页面摆(kid-page 的 #st-act),两颗同一个样子 */
+.bk-wipe { position: absolute; z-index: 3; left: env(safe-area-inset-left); top: calc(50% + 62px + 12px); width: 88px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid #e2dfd6; border-left: 0; border-radius: 0 24px 24px 0; background: #ffffff; color: #2b2b2b; font: inherit; font-size: 15px; font-weight: 700; box-shadow: 0 8px 28px rgba(70, 55, 30, .2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; }
 .bk-wipe svg { width: 22px; height: 22px; }
 /* 一课最后一页下面的「下一课」:在纸上(场景坐标,跟着窗缩放),一颗安静的白胶囊;点中由舞台照位置认(book.tsx 的 nextHit) */
 .bk-next { position: absolute; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 18px 0 24px; border-radius: 28px; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, .08); color: #2b2b2b; white-space: nowrap; cursor: pointer; }
@@ -59,13 +60,6 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-ring { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bk-draw .7s ease-out forwards; }
 @keyframes bk-draw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .bk-ring { animation: none; stroke-dashoffset: 0; } .bk-teacher .bk-mark { transition: none; } }
-/* 点读的钮(book.tsx 的 readButton):不叠底(实心的钮要盖住页上的白);进来淡入,收掉淡出;转圈 = 在等合成 */
-.bk-read-btn { opacity: 1; transition: opacity .35s ease; animation: bk-read-in .2s ease-out; }
-.bk-read-btn.bk-gone { opacity: 0; }
-.bk-read-lift { filter: drop-shadow(0 2px 4px rgba(70, 55, 30, .22)); }
-.bk-read-spin { transform-box: fill-box; transform-origin: center; animation: bk-read-spin .8s linear infinite; }
-@keyframes bk-read-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes bk-read-spin { to { transform: rotate(360deg); } }
 /* 正在读的那一截(book.tsx 的 paintRead):学科色铺一层,正片叠底;暂停淡一半,换截、停下淡出 */
 .bk-kid-rings, .bk-say { mix-blend-mode: multiply; }
 .bk-kid-rings > g { animation: bk-ring-appear 120ms ease-out; }
@@ -76,7 +70,7 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-say g.bk-soft { opacity: .07; }
 .bk-say g.bk-gone { opacity: 0; }
 @keyframes bk-say-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .bk-read-btn, .bk-read-spin, .bk-say g { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bk-say g { animation: none; transition: none; } }
 
 /* ---- 小课堂(一节课里的一页):一条竖栏(课名、画一画 / 擦掉),画面占满中间,下面字幕、一行控制(播放、进度条、时间、提示)。
    回首页的胶囊、老师的牌、老师说的话是页面的(kid-page.ts 的 #stage.bp.lcp),浮在舞台上:竖栏在老师牌的对面(右手的老师牌在左,竖栏在右),顶上让出胶囊 ---- */

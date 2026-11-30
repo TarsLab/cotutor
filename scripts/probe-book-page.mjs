@@ -156,9 +156,9 @@ try {
   await tapAt(tile.x, tile.y);
   const opened = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-page').length >= 1; })()`, 20000);
   ok('点方砖后看见课本的两页目录', Boolean(opened) && (await bookState()).pages === 2, JSON.stringify(await bookState()));
-  ok('课页左上角的返回钮可见，显示这位老师的首字', await evaluate(`(() => {
+  ok('课页左上角的返回钮可见，填这位老师的颜色、不接首字', await evaluate(`(() => {
     const el = document.querySelector('#st-x'), r = el.getBoundingClientRect();
-    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && el.querySelector('.bk-ini')?.textContent === '语';
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && el.classList.contains('tinted') && !el.querySelector('.bk-ini') && r.width < 90;
   })()`));
   await sleep(1500);
   console.log('  ', await shot('1-目录.png'));
@@ -268,6 +268,9 @@ try {
   const after = { go: await goShown(), wipe: await wipeBox(), inks: (await bookState()).inks };
   ok('没动笔:没有工具栏、课本贴着屏幕左边、没有「擦掉」和「给老师看」', before.col === false && before.view === 0 && before.wipe === null && before.go === false, JSON.stringify(before));
   ok('画了一笔:「擦掉」贴着屏幕边出现,「给老师看」出现', after.inks === 1 && after.wipe?.left === 0 && after.go === true, JSON.stringify(after));
+  // 「给老师看」在老师签上方、「擦掉」在签正下方,各隔 12 点,都贴着屏幕边
+  const order = await evaluate(`(() => { const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, b: b.bottom }; }; const fr = document.querySelector('#st-frame').getBoundingClientRect(); const w = document.querySelector('#st-frame').contentDocument.querySelector('.bk-wipe').getBoundingClientRect(); return { go: r(document.querySelector('#st-go')), hold: r(document.querySelector('#cv-hold')), wipe: { l: fr.left + w.left, t: fr.top + w.top, b: fr.top + w.bottom } }; })()`);
+  ok('「给老师看」在签上方 12 点,「擦掉」在签下方 12 点', Math.abs(order.hold.t - order.go.b - 12) < 2 && Math.abs(order.wipe.t - order.hold.b - 12) < 2 && order.go.l === 0 && order.wipe.l === 0, JSON.stringify(order));
   console.log('  ', await shot('5-动了笔.png'));
   if (after.wipe) await tapAt(after.wipe.x, after.wipe.y);
   await sleep(600);

@@ -7,7 +7,7 @@
  * 数学(2026-11-15)用 tests/_math-book.ts 照人教版数学排的那本:目录没有点线、单元下面的小节和课题从页里读、例题、栏目和题。
  * 科学(2026-11-24)用 tests/_science-book.ts 照广东版科学排的那本:Unicode 拼音、目录的「/ 页码」和带页码的单元、栏目下面分段。
  */
-import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
+import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, readClauseAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
 import { spacedText, withPinyin, type BookLine, type BookPage } from '../src/schema/index.ts';
 import { bookLesson, fitActs, lessonOpen, tocEntries } from '../src/board/lesson-fit.ts';
 import { lessonInit } from '../src/board/lesson.ts';
@@ -154,11 +154,8 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
 {
   const sh = bookSheets(fish, undefined, bookCut(ix.pages));
   const parts = bookReadParts(fish, sh, blocks);
-  const p1 = parts.find((x) => x.no === 1)!, line1 = fish[0].lines.find((l) => l.text === '小鱼在水里吹泡泡。')!;
-  const x1 = line1.x1 * sh[0].s;
-  check('点读的钮:能点的是段首缩进的那两格(宽两个字,到第一个字为止);钮在正中;高连着头上的拼音', parts.length === 4 && Math.abs(p1.hit[2] - p1.hit[0] - 2 * 18 * sh[0].s) < 2 && Math.abs((p1.hit[0] + p1.hit[2]) / 2 - p1.dot[0]) < 1 && Math.abs(p1.hit[2] - x1) < 3 && p1.dot[0] < x1 && p1.dot[0] > x1 - 40 && p1.hit[1] < line1.y1 * sh[0].s - (line1.y2 - line1.y1) * sh[0].s * 0.9, JSON.stringify(p1));
   const t = parts.find((x) => x.no === 0)!;
-  check('点读的钮:标题的钮在课名左边', t.dot[0] < fish[0].lines.find((l) => l.text === '小鱼吹泡泡')!.x1 * sh[0].s, JSON.stringify(t));
+  check('点读的几块:和服务端合成的一样分(标题、每一段都在,不看段首有没有缩进)', parts.map((x) => `${x.no}:${x.sents.length}`).join() === bookReadTexts(fish, blocks).map((x) => `${x.no}:${x.sents.length}`).join(), JSON.stringify(parts.map((x) => x.no)));
   // 正在读的那一截铺在哪:一截一行一个框,从这截第一个字到最后一个字,连着头上的拼音
   const p2 = parts.find((x) => x.no === 2)!;
   const fly = fish.flatMap((pg) => pg.lines.map((l) => ({ pg, l }))).find((x) => x.l.text.endsWith('泡泡飞呀'))!;
@@ -166,6 +163,12 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
   const says2 = p2.says[4] ?? [];
   check('点读的框:第 2 段第 5 截从「泡泡飞呀」的第一个字起,跨页的照行分框', p2.says.length === 6 && says2.length === 2 && says2[1][1] > flySh.top + flySh.height && Math.abs(says2[0][0] - fly.l.chars[flyAt].x1 * flySh.s) < 1 && says2[0][1] < (flySh.top + fly.l.y1 * flySh.s), JSON.stringify(p2.says));
   check('点读的句框:标题那一句只框课名(不框课号),每块每句都有框', Math.abs(t.says[0][0][0] - fish[0].lines.find((l) => l.text === '小鱼吹泡泡')!.x1 * sh[0].s) < 1 && parts.every((x) => x.says.length === x.sents.length && x.says.every((b) => b.length > 0)), JSON.stringify(parts.map((x) => x.says)));
+  // 朗读模式里点中哪一截:点在截的框里(四周放宽一点);框外远了不算
+  const k2 = parts.indexOf(p2), mid = (b: number[]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const hitFly = readClauseAt(parts, ...mid(says2[0]));
+  const hitTitle = readClauseAt(parts, ...mid(t.says[0][0]));
+  const edge = readClauseAt(parts, t.says[0][0][0] - 4, mid(t.says[0][0])[1]);
+  check('点一截:点在「泡泡飞呀」的框里 = 第 2 段第 5 截;点课名 = 标题;课名左边差几点也算;空白处不算', hitFly?.k === k2 && hitFly.s === 4 && hitTitle?.k === parts.indexOf(t) && hitTitle.s === 0 && edge?.k === parts.indexOf(t) && readClauseAt(parts, 5, 5) === null, JSON.stringify({ hitFly, hitTitle, edge }));
 }
 
 // ---- 找位置 ----

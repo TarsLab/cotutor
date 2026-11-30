@@ -9,22 +9,18 @@ import { BACK_LOGO } from '../shared/brand.ts';
 import { tutorColors } from '../shared/tutor-color.ts';
 
 /**
- * 回首页胶囊带上老师:整颗填这位老师的颜色(同首页牌上那块首字小牌),logo 后面接名字的首字,箭头、logo、首字白色;
- * 还不知道是哪位老师时浅底只放 logo。老师页(kid-page.ts)、听写中英文与口语课(下面的 backCapsule)用这一份;小课堂舞台在 React 里照它画(src/ui/stage/lecture.tsx)。
- * 首字的取法同首页牌上的 .fc:名字(display)的第一个字。tests/brand.test.ts 盯着几处一个样子。
+ * 回首页胶囊带上老师:整颗填这位老师的颜色(同首页牌上那块首字小牌),箭头、logo 白色;是哪位老师只看颜色,不接首字(省宽,课本页顶栏放得下居中的 ▶ 和倍速);
+ * 还不知道是哪位老师时浅底只放 logo。老师页(kid-page.ts)、听写中英文与口语课(下面的 backCapsule)用这一份;小课堂是一节课里的一页,用老师页的胶囊。
+ * tutorInitial 是首页牌上那块首字小牌(.fc)的取法:名字(display)的第一个字。tests/brand.test.ts 盯着几处一个样子。
  */
 export const BACK_TINT_JS = `
   var tutorInitial = function (t) { return t ? (Array.from(t.display || '')[0] || '') : ''; };
   var backTint = function (el, t) {
     if (!el) return;
     var c = (t && t.color) || '';
-    var ini = el.querySelector('.bk-ini');
-    if (!ini) { ini = document.createElement('span'); ini.className = 'bk-ini'; ini.setAttribute('aria-hidden', 'true'); el.appendChild(ini); }
-    var ch = c ? (t.initial || tutorInitial(t)) : '';
-    ini.textContent = ch;
-    el.classList.toggle('tinted', Boolean(c && ch));
-    if (c && ch) el.style.setProperty('--bk', c); else el.style.removeProperty('--bk');
-    el.setAttribute('aria-label', c && ch && t.display ? '回首页(' + t.display + ')' : '回首页');
+    el.classList.toggle('tinted', Boolean(c));
+    if (c) el.style.setProperty('--bk', c); else el.style.removeProperty('--bk');
+    el.setAttribute('aria-label', c && t.display ? '回首页(' + t.display + ')' : '回首页');
   };
 `;
 
@@ -33,23 +29,19 @@ export const BACK_TINT_CSS = `
   #back.tinted { background:var(--bk); border-color:var(--bk); color:#fff; }
   #back.tinted .ct-logo { color:#fff; }
   #back.tinted .bk-ic { color:#ffffffd9; }
-  #back .bk-ini { display:none; }
-  #back.tinted .bk-ini { display:block; flex:none; margin:0 12px 0 -2px; font-size:23px; font-weight:800; line-height:1; color:#fff; }
 `;
 
-/** 服务端出页面时就知道是哪位老师(听写的念的老师、口语课链接带的 ?tutor=):把颜色、首字、名字插进页面,胶囊打开就是对的颜色;不知道 → null(浅底只放 logo) */
-export function backTutorOf(tutors: Readonly<Record<string, { display?: string; subject?: string; color?: string }>>, name: string | null | undefined): { color: string; initial: string; display: string } | null {
+/** 服务端出页面时就知道是哪位老师(听写的念的老师、口语课链接带的 ?tutor=):把颜色、名字插进页面,胶囊打开就是对的颜色;不知道 → null(浅底只放 logo) */
+export function backTutorOf(tutors: Readonly<Record<string, { display?: string; subject?: string; color?: string }>>, name: string | null | undefined): { color: string; display: string } | null {
   if (!name || !tutors[name]) return null;
   const color = tutorColors(tutors)[name];
-  const display = tutors[name].display ?? name;
-  const initial = Array.from(display)[0] ?? '';
-  return color && initial ? { color, initial, display } : null;
+  return color ? { color, display: tutors[name].display ?? name } : null;
 }
 
 /** 插进页面脚本的那一段 JSON(< 换掉,免得关掉 script) */
-export const backTutorJson = (b: { color: string; initial: string; display: string } | null): string => JSON.stringify(b).replace(/</g, '\\u003c');
+export const backTutorJson = (b: { color: string; display: string } | null): string => JSON.stringify(b).replace(/</g, '\\u003c');
 
-/** 听写页、口语课用:tutorAvatar(t) → 一个 .tfav(大小由所在处的样式定);backCapsule(onClick) → { el, set(t) }(「‹ logo 首字」,set(t) 填这位老师的颜色,t 为空浅底只放 logo);t = /api/kid/home 里 tutors 的一项(name、display、avatar、color) */
+/** 听写页、口语课用:tutorAvatar(t) → 一个 .tfav(大小由所在处的样式定);backCapsule(onClick) → { el, set(t) }(「‹ logo」,set(t) 填这位老师的颜色,t 为空浅底);t = /api/kid/home 里 tutors 的一项(name、display、avatar、color) */
 export const TUTOR_FACE_JS = `
   var tutorAvatar = function (t) {
     var av = document.createElement('span'); av.className = 'tfav'; av.style.color = t.color;

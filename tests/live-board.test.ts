@@ -185,6 +185,25 @@ await settle();
   check('写完自己说了(开了一轮):不再替他交', msgs.filter((m) => m.t === 'turn').length === n2 + 1);
 }
 
+// ---- 朗读模式(孩子端顶栏「朗读」):老师请着圈,落笔也不替他交;出了模式照常收 ----
+{
+  await settle();
+  const t0 = msgs.filter((m) => m.t === 'turn').length;
+  sock.send(JSON.stringify({ t: 'send', body: { text: '讲题', thread } }));
+  await until(() => msgs.filter((m) => m.t === 'turn').length > t0, 6000);
+  await settle();
+  const n = msgs.filter((m) => m.t === 'turn').length;
+  sock.send(JSON.stringify({ t: 'mode', reading: true }));
+  sock.send(JSON.stringify({ t: 'board', body: { k: 'pen', thread, base: PAGE } }));
+  sock.send(JSON.stringify({ t: 'board', body: { k: 'stroke', thread, base: PAGE, pts: [[300, 640], [340, 650]] } }));
+  await sleep(1500);
+  check('朗读模式里落笔:过了 blankMs 也不替他交', msgs.filter((m) => m.t === 'turn').length === n);
+  sock.send(JSON.stringify({ t: 'mode', reading: false }));
+  sock.send(JSON.stringify({ t: 'board', body: { k: 'pen', thread, base: PAGE } }));
+  sock.send(JSON.stringify({ t: 'board', body: { k: 'stroke', thread, base: PAGE, pts: [[300, 700], [340, 710]] } }));
+  check('出了朗读模式:照常收笔', await until(() => msgs.filter((m) => m.t === 'turn').length > n, 6000));
+}
+
 // ---- 孩子先说:点了砖只进门(记一条、铺好页、不叫老师);点回首页没开口的删掉;开口那条才是第一轮,接在进门的话题上 ----
 {
   await settle();

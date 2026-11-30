@@ -71,13 +71,13 @@ try {
     }
   };
   const view = () => evaluate(`document.querySelector('.view.on')?.id ?? null`);
-  /** 胶囊打开就是念的老师:挡住 /api/kid/home 再打开 url,这时胶囊已经是他的颜色和首字(服务端出页面时插进来的,不等老师名单) */
+  /** 胶囊打开就是念的老师:挡住 /api/kid/home 再打开 url,这时胶囊已经是他的颜色(服务端出页面时插进来的,不等老师名单) */
   const capsuleBeforeHome = async (url) => {
     await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/kid/home*' }] });
     await send('Page.navigate', { url });
     await waitFor(`!!document.querySelector('#back') && document.readyState !== 'loading'`);
     await sleep(600);
-    const b = await evaluate(`(() => { const b = document.querySelector('#back'); return { tinted: b.classList.contains('tinted'), bg: getComputedStyle(b).backgroundColor, ini: b.querySelector('.bk-ini')?.textContent ?? '' }; })()`);
+    const b = await evaluate(`(() => { const b = document.querySelector('#back'); return { tinted: b.classList.contains('tinted'), bg: getComputedStyle(b).backgroundColor, ini: Boolean(b.querySelector('.bk-ini')) }; })()`);
     const n = held.length;
     for (const id of held.splice(0)) await send('Fetch.continueRequest', { requestId: id });
     await send('Fetch.disable');
@@ -105,7 +105,7 @@ try {
   const btnsEn = await evaluate(`(() => { const bs = [...document.querySelectorAll('.view.on button.tool, .view.on button.main')].filter((b) => b.getClientRects().length); return { bare: bs.filter((b) => !b.querySelector('svg')).map((b) => b.textContent.trim()), labels: bs.map((b) => b.textContent.trim()) }; })()`);
   ok('写字屏的按钮都带图标,字同语文页:再念 撤销 擦掉 不会写,给答案 写好了', btnsEn.bare.length === 0 && ['再念', '撤销', '擦掉', '不会写,给答案', '写好了'].every((t) => btnsEn.labels.includes(t)), JSON.stringify(btnsEn));
   ok('学科色:写好了是英语老师的绿', await evaluate(`getComputedStyle(document.querySelector('#w-done')).backgroundColor === 'rgb(31, 138, 76)'`));
-  ok('出口同老师页:左上角「‹ logo 英」胶囊,填英语老师的绿(不放老师的脸);按钮叫「再念」', await evaluate(`(() => { const b = document.querySelector('#back'); return !!b && !b.hidden && !!b.querySelector('svg.ct-logo') && !b.querySelector('.tfav') && b.classList.contains('tinted') && b.querySelector('.bk-ini').textContent === '英' && getComputedStyle(b).backgroundColor === 'rgb(31, 138, 76)' && b.getBoundingClientRect().left < 30 && !document.body.innerText.includes('回首页') && document.querySelector('#w-again').textContent === '再念'; })()`));
+  ok('出口同老师页:左上角「‹ logo」胶囊,填英语老师的绿(不放老师的脸、不接首字);按钮叫「再念」', await evaluate(`(() => { const b = document.querySelector('#back'); return !!b && !b.hidden && !!b.querySelector('svg.ct-logo') && !b.querySelector('.tfav') && b.classList.contains('tinted') && !b.querySelector('.bk-ini') && getComputedStyle(b).backgroundColor === 'rgb(31, 138, 76)' && b.getBoundingClientRect().left < 30 && !document.body.innerText.includes('回首页') && document.querySelector('#w-again').textContent === '再念'; })()`));
   await tap('#w-done');
   ok('写好了:到第 2 个', await waitFor(`document.querySelector('#w-who').textContent.includes('第 2 个') && document.querySelectorAll('#w-pad .eni path').length === 0`));
   ok('横排的听写本:第 1 条画着刚写的笔,第 2 条描边', await evaluate(`document.querySelectorAll('#w-book .bk').length === 3 && document.querySelectorAll('#w-book .bk.d .eni path').length === 2 && document.querySelector('#w-book .bk.c small').textContent === '2'`));
@@ -175,9 +175,9 @@ try {
   await shot('en-06-reel');
   // 胶囊打开就是念的老师;放在最后:再开一次那张卡会把录像的开头拉长
   const capEn = await capsuleBeforeHome(enUrl);
-  ok('挡住 /api/kid/home 时胶囊已经是英语老师的绿、首字「英」(首页听写卡进来)', capEn.held >= 1 && capEn.tinted && capEn.ini === '英' && capEn.bg === 'rgb(31, 138, 76)', JSON.stringify(capEn));
+  ok('挡住 /api/kid/home 时胶囊已经是英语老师的绿(首页听写卡进来)', capEn.held >= 1 && capEn.tinted && !capEn.ini && capEn.bg === 'rgb(31, 138, 76)', JSON.stringify(capEn));
   const capEnPhoto = await capsuleBeforeHome(`${base}/dictation?tutor=english-tutor&lang=en`);
-  ok('老师牌上「单词本」进来(?tutor=):打开就是「英」', capEnPhoto.held >= 1 && capEnPhoto.tinted && capEnPhoto.ini === '英', JSON.stringify(capEnPhoto));
+  ok('老师牌上「单词本」进来(?tutor=):打开就是英语老师的颜色', capEnPhoto.held >= 1 && capEnPhoto.tinted && !capEnPhoto.ini && capEnPhoto.bg === 'rgb(31, 138, 76)', JSON.stringify(capEnPhoto));
   const root = join(home, 'service', 'ws');
   const groups = [['tiger', 'monkey', 'panda', 'elephant'], ['apple', 'banana', 'orange', 'pear', 'grape', 'peach'], ['father', 'mother', 'brother', 'sister', 'family', 'this']];
   const ids = [];

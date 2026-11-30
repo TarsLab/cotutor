@@ -313,7 +313,7 @@ const titleSay = (t: string): string => t.replace(/^[\s*＊]*(?:第\s*\d{1,2}\s*
  * 标题读课名,古诗再读诗题和作者(标题下面同一页、字不太小的那几行:「登鹳雀楼」「[唐]王之涣」);
  * 一行一段的诗(识字课、古诗)按节读:一节一块(同一页里空出一截、或换页就是下一节),no 是这一节第一行那段。
  * line = 这一块读的那一行(标题是字号最大的那行,段是段首那一行);rows = 这一块的字在哪几行(照读的先后;舞台照它把句对到字上)。没有自然段(语文园地按栏目分、数学)= 空:不点读。
- * 服务端照它整篇合成(/api/kid/textbook/read,readLessonText、readTimes),舞台照它摆段首的钮、铺正在读的那一截(bookReadParts),两边拿同一份行,所以块和截对得上。
+ * 服务端照它整篇合成(/api/kid/textbook/read,readLessonText、readTimes),舞台照它认孩子点中哪一截、铺正在读的那一截(bookReadParts),两边拿同一份行,所以块和截对得上。
  */
 export interface ReadText { no: number; sents: string[]; line: { n: number; i: number }; rows: { n: number; i: number }[] }
 export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookBlock[]): ReadText[] {
@@ -394,27 +394,24 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
 }
 
 /**
- * 点读的几块摆在场景里:hit = 能点的那块空白——段首缩进的那两格(宽两个字,从这一行第一个字往左),标题是课号左边两个字宽;
- * 高是这一行字连着头上的拼音。dot = 钮的圆心(那两格正中,和字同一高度),r = 钮的半径;
- * says[s] = 第 s 截在页上的框,一行一个(从这截第一个字到最后一个字,连着头上的拼音;正在读的那一截舞台照它铺一层学科色)
+ * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
+ * says[s] = 第 s 截在页上的框,一行一个(从这截第一个字到最后一个字,连着头上的拼音)。朗读模式里孩子点哪一截照它认(readClauseAt),正在读的那一截舞台照它铺一层学科色
  */
-export interface ReadPart { no: number; sents: string[]; hit: Box; dot: [number, number]; r: number; says: Box[][] }
+export interface ReadPart { no: number; sents: string[]; says: Box[][] }
 export function bookReadParts(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[]): ReadPart[] {
-  return bookReadTexts(pages, blocks).flatMap((x) => {
-    const p = pages.find((pp) => pp.n === x.line.n), sh = sheetOf(sheets, x.line.n), l = p?.lines[x.line.i];
-    if (!p || !sh || !l) return [];
-    const [x1, y1, x2, y2] = lineBox(sh, l);
-    const h = y2 - y1;
-    // 一个字宽:这一行的字距(字加字间的空)
-    const step = (x2 - x1) / Math.max(1, l.chars.length);
-    const top = l.chars.some((c) => c.py) ? y1 - h * 0.95 : y1;
-    // 标题:课号印在课名左边(和课名同一高度、在它左边的那几行里最左的字),空白在课号左边
-    const right = x.no === 0 ? Math.min(x1, ...p.lines.filter((o) => o !== l && o.x2 <= l.x1 && o.y1 < l.y2 && o.y2 > l.y1).map((o) => lineBox(sh, o)[0])) : x1;
-    const from = Math.max(0, right - step * 2);
-    if (right - from < step) return [];
-    const r = r1(Math.min(18, h * 0.5, (right - from) * 0.4));
-    return [{ no: x.no, sents: x.sents, hit: [r1(from), r1(top), r1(right), r1(y2)] as Box, dot: [r1((from + right) / 2), r1((y1 + y2) / 2)] as [number, number], r, says: readSays(pages, sheets, x) }];
-  });
+  return bookReadTexts(pages, blocks).map((x) => ({ no: x.no, sents: x.sents, says: readSays(pages, sheets, x) }));
+}
+
+/** 朗读模式里手指点中的那一截:点在截的框里(四周放宽 pad,手指点不准);几截都挨得上取离框最近的;都不在 = null */
+export function readClauseAt(parts: readonly ReadPart[], x: number, y: number, pad = 8): { k: number; s: number } | null {
+  let best: { k: number; s: number } | null = null, d = Infinity;
+  parts.forEach((pt, k) => pt.says.forEach((boxes, s) => boxes.forEach((b) => {
+    const dx = Math.max(b[0] - x, 0, x - b[2]), dy = Math.max(b[1] - y, 0, y - b[3]);
+    if (dx > pad || dy > pad) return;
+    const dd = Math.hypot(dx, dy);
+    if (dd < d) { d = dd; best = { k, s }; }
+  })));
+  return best;
 }
 
 /** 句里的字对不上时往后找几个字(句是去了空白的段文字,标题的诗题把空格换成了逗号) */

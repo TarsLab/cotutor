@@ -52,22 +52,30 @@ const rows: Row[] = [
   { name: '压低着 + 服务端 flush → 清掉、恢复,安静', from: 'mouth', base: { open: true, ducked: true }, ev: { type: 'flush' }, want: (m, fx) => !m.ducked && m.status === 'quiet' && fx === 'flush,unduck,render' },
   { name: '一直听、嘴在说 + 放完到 [[play]] 的小课堂 → 放那一段、不推了', from: 'mouth', base: { open: true }, ev: { type: 'drained', play: 'open' }, want: (m, fx) => m.status === 'lecture' && fx === 'openLecture,render,gate:off' },
   { name: '一直听、在放小课堂 + 那一段放完 → staged、接着推', from: 'lecture', base: { open: true }, ev: { type: 'lectureDone' }, want: (_m, fx) => fx === 'staged,render,gate:on' },
-  // ---- 点读:孩子点了课本上标题、段首的钮,孩子端放这一课的配音(一句一句);孩子点的,嘴、小课堂都让它 ----
-  { name: '安静 + 点了段首的钮 → 读,在点读', from: 'quiet', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render' },
-  { name: '嘴在说 + 点了段首的钮 → 嘴没放完的清掉、告诉服务端停下(hush),读;那句记成被打断', from: 'mouth', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'flush,hush,playRead,render' && m.cut },
-  { name: '在放小课堂 + 点了段首的钮 → 那一段停下、告诉服务端停下,读', from: 'lecture', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'stopLecture,hush,playRead,render' },
-  { name: '孩子按着 + 点了段首的钮 → 不接', from: 'holding', ev: { type: 'read' }, want: (m, fx) => m.status === 'holding' && fx === '' },
-  { name: '在点读 + 点了另一段的钮 → 从那一段读', from: 'reading', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead' },
-  { name: '在点读 + 点暂停 → 停,安静', from: 'reading', ev: { type: 'readStop' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,render' },
+  // ---- 点读:朗读模式里孩子点了课文的一截、按了 ▶,孩子端放这一课的配音(一截一截);孩子点的,嘴、小课堂都让它 ----
+  { name: '安静 + 点了课文(朗读模式里点一截、按 ▶) → 读,在点读', from: 'quiet', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render' },
+  { name: '嘴在说 + 点了课文 → 嘴没放完的清掉、告诉服务端停下(hush),读;那句记成被打断', from: 'mouth', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'flush,hush,playRead,render' && m.cut },
+  { name: '在放小课堂 + 点了课文 → 那一段停下、告诉服务端停下,读', from: 'lecture', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'stopLecture,hush,playRead,render' },
+  { name: '孩子按着 + 点了课文 → 不接', from: 'holding', ev: { type: 'read' }, want: (m, fx) => m.status === 'holding' && fx === '' },
+  { name: '在点读 + 点了另一截 → 从那一段读', from: 'reading', ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead' },
+  { name: '在点读 + 按 ❚❚ → 停,安静', from: 'reading', ev: { type: 'readStop' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,render' },
   { name: '在点读 + 读完了 → 安静', from: 'reading', ev: { type: 'readEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render' },
   { name: '没在点读 + 点暂停 / 读完了(已经停了)→ 什么都不做', from: ['quiet', 'holding', 'mouth', 'lecture'], ev: { type: 'readStop' }, want: (_m, fx) => fx === '' },
   { name: '在点读 + 按住说话 → 读停下,hold', from: 'reading', ev: { type: 'press' }, want: (m, fx) => m.status === 'holding' && fx === 'stopRead,hold' && !m.cut },
   { name: '在点读 + 打字发出 / 给老师看 → 读停下,send', from: 'reading', ev: { type: 'send' }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,send,render' },
   { name: '在点读 + 嘴的声音到了 → 读停下,放嘴的', from: 'reading', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'stopRead,enqueue,render' },
   { name: '在点读 + 服务端 flush(嘴没在放)→ 接着读', from: 'reading', ev: { type: 'flush' }, want: (m, fx) => m.status === 'reading' && fx === 'flush' },
-  { name: '等孩子跟 + 点了段首的钮 → 光收,读', from: 'quiet', base: { turn: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && !m.turn && fx === 'playRead,render' },
-  { name: '一直听 + 点了段首的钮 → 不推了(配音别进麦)', from: 'quiet', base: { open: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render,gate:off' },
+  { name: '等孩子跟 + 点了课文 → 光收,读', from: 'quiet', base: { turn: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && !m.turn && fx === 'playRead,render' },
+  { name: '一直听 + 点了课文 → 不推了(配音别进麦)', from: 'quiet', base: { open: true }, ev: { type: 'read' }, want: (m, fx) => m.status === 'reading' && fx === 'playRead,render,gate:off' },
   { name: '一直听、在点读 + 读完了 → 接着推', from: 'reading', base: { open: true }, ev: { type: 'readEnded' }, want: (m, fx) => m.status === 'quiet' && fx === 'render,gate:on' },
+  // ---- 进朗读模式(课本页顶栏「朗读」):老师不出声,在响的都停 ----
+  { name: '嘴在说 + 进了朗读模式 → 嘴没放完的清掉、告诉服务端停下(hush),安静;那句记成被打断', from: 'mouth', ev: { type: 'quiet', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'flush,hush,render' && m.cut },
+  { name: '脑在写 + 进了朗读模式 → 告诉服务端停下这一轮(hush),安静', from: 'quiet', ev: { type: 'quiet', pending: true }, want: (m, fx) => m.status === 'quiet' && fx === 'hush,render' },
+  { name: '安静 + 进了朗读模式 → 只重画', from: 'quiet', ev: { type: 'quiet', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'render' },
+  { name: '在放小课堂 + 进了朗读模式 → 那一段停下、告诉服务端停下', from: 'lecture', ev: { type: 'quiet', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'stopLecture,hush,render' },
+  { name: '在点读 + 进了朗读模式 → 读停下', from: 'reading', ev: { type: 'quiet', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,render' },
+  { name: '等孩子跟 + 进了朗读模式 → 光收', from: 'quiet', base: { turn: true }, ev: { type: 'quiet', pending: false }, want: (m, fx) => !m.turn && fx === 'render' },
+  { name: '孩子按着 + 进了朗读模式 → 不接', from: 'holding', ev: { type: 'quiet', pending: true }, want: (m, fx) => m.status === 'holding' && fx === '' },
   // ---- 请孩子说:[[请 说 …]] 那句放完等他说 ----
   { name: '嘴在说 + 放完了、刚念完的那句是请他说的 [[请 说 …]] → 安静,轮到他', from: 'mouth', ev: { type: 'drained', echo: true }, want: (m, fx) => m.status === 'quiet' && m.turn && fx === 'render' },
   { name: '等孩子跟 + 服务端 vad 开 → 光变实(在听你说)', from: 'quiet', base: { open: true, turn: true }, ev: { type: 'vad', on: true }, want: (m, fx) => m.turn && m.hearing && fx === 'render' },
@@ -88,7 +96,7 @@ function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const KID = new Set(['press', 'release', 'cancel', 'send', 'listen', 'read']);
+const KID = new Set(['press', 'release', 'cancel', 'send', 'listen', 'read', 'quiet']);
 const SERVER_DUCK = new Set(['duck', 'unduck', 'flush', 'listen', 'reset', 'drop']);
 
 function run(seed: number, steps: number): string | null {
@@ -161,7 +169,7 @@ function run(seed: number, steps: number): string | null {
     else if (x < 0.52) ev = { type: 'flush' };
     else if (x < 0.68) { if (w.lecture || r() < 0.1) ev = { type: 'lectureDone' }; else continue; }
     else if (x < 0.8) ev = { type: 'send' };
-    else if (x < 0.89) { const p = r(); if (w.read && p < 0.3) { w.read = false; ev = { type: 'readEnded' }; } else ev = p < 0.75 ? { type: 'read' } : { type: 'readStop' }; }
+    else if (x < 0.89) { const p = r(); if (w.read && p < 0.3) { w.read = false; ev = { type: 'readEnded' }; } else ev = p < 0.6 ? { type: 'read' } : p < 0.85 ? { type: 'readStop' } : { type: 'quiet', pending: r() < 0.5 }; }
     else if (x < 0.935) ev = { type: r() < 0.5 ? 'reset' : 'drop' };
     else if (x < 0.95) ev = { type: 'listen', open: r() < 0.7 };
     else if (x < 0.965) ev = { type: r() < 0.5 ? 'mute' : 'unmute' };

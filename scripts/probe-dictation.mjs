@@ -64,13 +64,13 @@ try {
     }
   };
   const view = () => evaluate(`document.querySelector('.view.on')?.id ?? null`);
-  /** 胶囊打开就是念的老师:挡住 /api/kid/home 再打开 url,这时胶囊已经是他的颜色和首字(服务端出页面时插进来的,不等老师名单) */
+  /** 胶囊打开就是念的老师:挡住 /api/kid/home 再打开 url,这时胶囊已经是他的颜色(服务端出页面时插进来的,不等老师名单) */
   const capsuleBeforeHome = async (url) => {
     await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/kid/home*' }] });
     await send('Page.navigate', { url });
     await waitFor(`!!document.querySelector('#back') && document.readyState !== 'loading'`);
     await sleep(600);
-    const b = await evaluate(`(() => { const b = document.querySelector('#back'); return { tinted: b.classList.contains('tinted'), bg: getComputedStyle(b).backgroundColor, ini: b.querySelector('.bk-ini')?.textContent ?? '' }; })()`);
+    const b = await evaluate(`(() => { const b = document.querySelector('#back'); return { tinted: b.classList.contains('tinted'), bg: getComputedStyle(b).backgroundColor, ini: Boolean(b.querySelector('.bk-ini')) }; })()`);
     const n = held.length;
     for (const id of held.splice(0)) await send('Fetch.continueRequest', { requestId: id });
     await send('Fetch.disable');

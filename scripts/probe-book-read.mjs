@@ -2,17 +2,18 @@
 /**
  * 点读课文(语文课本的一课,docs/dev/课本.md)的孩子端整条线手动验收:不进 pnpm test,要本机 Chrome 和一本语文课本 PDF;假百炼 + 假老师 + 假配音,不花钱。
  * 搭法同 scripts/probe-book-page.mjs(本进程起服务,临时 workspace 的 教材/ 里链着给的 PDF):
- *  一、首页点语文的「课本」,孩子说「我要预习坐井观天」:翻到这一课。
- *  一之二、还没点过读:标题前的钮先摆着(描边播放形,invite)。
- *  二、鼠标移到第 6 段段首的空白:浅浅出一个描边的播放钮;移开就收。
- *  三、点它:钮变成暂停的样子(合成慢时先转圈),假配音收到整篇(一次,SSE 带字的时间);标题前的钮收起;正在读的那一截(停顿处切)铺一层学科色(.bk-say),页上不刷黄;换到第二截框跟着挪。
- *  四、第 6 段读完:同一份声音接着放,钮挪到第 7 段。
- *  三之二、读的时候左下角露倍速钮(1×);点开淡出一层,选 0.75×:声音立刻放慢、钮写 0.75×、层收起。
- *  五、点第 7 段的钮:暂停(钮变回播放的样子);报 {k:'read', from: 6, to: 7, rate: 0.75};服务端记进板的日志。
- *  六、孩子再说一句:那一轮的上下文包「孩子做的」里有「自己点了课文听(点读的配音,0.75 倍速)」。
- *  七、从最后一段读到课文最后,再点它:重装这一课的声音、从头读这一段,底色照样一截一截走;正常读不记流水。
- *  八、把页面看到的播放进度冻住(假装播放器进度乱了):流水记一行 stall,放完记一行 early(.cotutor/kid-log/)。
- *  老师的签:按过一次(孩子说话)就淡成只剩头像(底、字透明)。
+ *  一、首页点语文的「课本」,孩子说「我要预习坐井观天」:翻到这一课;老师的签按过一次就淡成只剩头像。
+ *  一之二、平时页上不画点读的钮,顶栏有「朗读」、没有 ▶。
+ *  二、点「朗读」:变成「朗读中」,顶栏课名那一块换成 ▶ 和倍速;老师的签收起;告诉服务端 mode。
+ *  三、停着点第 6 段第 1 截:只读这一截——假配音收到整篇(一次,SSE 带字的时间),那一截铺一层学科色,页上不刷黄、不弹田字格;顶栏的钮一直是 ▶;
+ *      读到下一截起点停下,底色淡一半留着;报 {k:'read', from: 6, to: 6}。
+ *  四、按 ▶:从这一截读下去,底色挪到第二截;不再合成。顶栏的倍速点开落一张小卡片,选 0.75×:钮写 0.75×、卡片收起,接着读。
+ *  五、在读时点第 7 段的一截:跳过去接着往下读。
+ *  六、按 ❚❚:停在那一秒,底色淡一半;报 read 到第 7 段、0.75 倍速,服务端记进板的日志;再按 ▶ 接着读(不重装、不再合成),再 ❚❚。
+ *  六之二、停着点一截,还在读这一截时按 ▶:不停,接着往下读。
+ *  七、点「朗读中」退出:顶栏回到课名,老师的签回来;告诉服务端 mode 关;底色收掉。
+ *  八、孩子再说一句:那一轮的上下文包「孩子做的」里有「自己点了课文听(点读的配音,0.75 倍速)」。
+ *  九、正常读不记流水;再进朗读、把页面看到的播放进度冻住(假装播放器进度乱了)按 ▶:流水记一行 stall,放完记一行 early(.cotutor/kid-log/)。
  * iPad 横屏各截一张。
  * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--out <截图目录>]
  */
@@ -138,9 +139,11 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   const day = async () => (await (await fetch(`${base}/api/kid/conversations/${T}/today`)).json());
   const idle = async () => { for (let i = 0; i < 80 && (await day()).messages?.some((m) => m.result === 'running'); i++) await sleep(250); };
-  const btn = () => stageEval(`(d) => [...d.querySelectorAll('.bk-read-btn:not(.bk-gone)')].map((g) => { const c = g.querySelector('circle'); return { mode: g.dataset.mode, cy: +c.getAttribute('cy') }; })`);
   const lit = () => stageEval(`(d) => [...d.querySelectorAll('.bk-say g:not(.bk-gone)')].map((g) => ({ say: g.dataset.say, soft: g.classList.contains('bk-soft'), ys: [...g.querySelectorAll('rect')].map((r) => +r.getAttribute('y')) }))`);
+  const litSay = (want) => `(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-say g:not(.bk-gone)'); return g && g.dataset.say === ${JSON.stringify(want)} ? true : null; })()`;
   const yellow = () => stageEval(`(d) => d.querySelectorAll('.bk-look rect').length`);
+  const pp = () => evaluate(`document.querySelector('#st-pp')?.dataset.s ?? null`);
+  const topBar = () => evaluate(`(() => ({ read: !document.querySelector('#st-read').hidden, on: document.querySelector('#st-read').classList.contains('on'), label: document.querySelector('#st-read b')?.textContent ?? '', play: !document.querySelector('#st-play').hidden && getComputedStyle(document.querySelector('#st-play')).display !== 'none', nav: getComputedStyle(document.querySelector('#st-nav')).display !== 'none' && !!document.querySelector('#st-ttl').getBoundingClientRect().width, hold: getComputedStyle(document.querySelector('#cv-hold')).display, rate: document.querySelector('#st-rate').textContent }))()`);
 
   // 一、进课本,翻到坐井观天
   await send('Page.navigate', { url: `${base}/` });
@@ -166,82 +169,123 @@ try {
   const zones = await bookZones(wsx.paths.textbooks, join(tmp, 'cache'), ix);
   const parts = bookReadParts(at.pages, sheets, zoneBlocks(at.pages, pickZones(zones, at.pages.map((p) => p.n)).pages, ix.layout));
   const k6 = parts.findIndex((p) => p.no === 6), k7 = parts.findIndex((p) => p.no === 7);
-  const cam = await camera();
-  const scr = (p) => ({ x: cam.left + cam.tx + (p.hit[0] + p.hit[2]) / 2 * cam.s, y: cam.top + cam.ty + p.dot[1] * cam.s });
-  const z6 = scr(parts[k6]);
-  ok('第 6 段段首的空白在窗里', z6.y > cam.top + 20 && z6.y < cam.top + cam.h - 60, JSON.stringify({ z6, cam }));
+  /** 第 k 块第 s 截在屏幕上的中点(窗停稳了再量);不在窗里就滚过去 */
+  const clausePt = async (k, sn) => {
+    for (let i = 0; i < 3; i++) {
+      let c = await camera();
+      for (let j = 0; j < 20; j++) { await sleep(300); const n = await camera(); if (n.ty === c.ty && n.tx === c.tx) break; c = n; }
+      const b = parts[k].says[sn][0];
+      const x = c.left + c.tx + (b[0] + b[2]) / 2 * c.s, y = c.top + c.ty + (b[1] + b[3]) / 2 * c.s;
+      if (y > c.top + 90 && y < c.top + c.h - 60) return { x, y };
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.left + c.w / 2, y: c.top + c.h / 2, deltaX: 0, deltaY: y - (c.top + c.h / 2) });
+    }
+    return null;
+  };
 
-  const tk = parts.findIndex((p) => p.no === 0);
-  const inv = await btn();
-  ok('还没点过读:标题前的钮先摆着(描边播放形)', inv.length === 1 && inv[0].mode === 'invite' && Math.abs(inv[0].cy - parts[tk].dot[1]) < 1, JSON.stringify(inv));
+  // 一之二、平时
+  const t0 = await topBar();
+  ok('平时:页上不画点读的钮;顶栏有「朗读」,没有 ▶', t0.read && !t0.on && t0.label === '朗读' && !t0.play && t0.nav && (await stageEval(`(d) => d.querySelectorAll('.bk-read *').length`)) === 0, JSON.stringify(t0));
   console.log('  ', await shot('0-进来.png'));
 
-  // 二、悬停
-  await mouse('mouseMoved', z6.x, z6.y);
-  await sleep(300);
-  const hv = await btn();
-  ok('鼠标移到第 6 段段首:浅浅出一个描边的播放钮(标题前那颗还在)', hv.length === 2 && hv.some((b) => b.mode === 'hover' && Math.abs(b.cy - parts[k6].dot[1]) < 1) && hv.some((b) => b.mode === 'invite'), JSON.stringify(hv));
-  console.log('  ', await shot('1-悬停.png'));
-  await mouse('mouseMoved', cam.left + cam.w / 2, cam.top + 40);
-  await sleep(600);
-  ok('移开:只剩标题前那颗', (await btn()).map((b) => b.mode).join() === 'invite', JSON.stringify(await btn()));
+  // 二、进朗读
+  const nf0 = frames.length;
+  const rd = await center('#st-read');
+  await tapAt(rd.x, rd.y);
+  await sleep(500);
+  const t1 = await topBar();
+  ok('点「朗读」:变成「朗读中」,顶栏课名那一块换成 ▶ 和倍速;老师的签收起;告诉服务端 mode', t1.on && t1.label === '朗读中' && t1.play && !t1.nav && t1.hold === 'none' && t1.rate === '1×' && (await pp()) === 'off' && frames.slice(nf0).some((f) => f.t === 'mode' && f.reading === true), JSON.stringify(t1));
+  console.log('  ', await shot('1-朗读模式.png'));
 
-  // 三、点它:读第 6 段
-  const n0 = tts.requests.length;
-  await tapAt(z6.x, z6.y);
-  const playing = await until(`(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-read-btn:not(.bk-gone)'); return g && g.dataset.mode === 'playing'; })()`, 15000);
-  const sent = tts.requests.slice(n0);
-  ok('点第 6 段:钮变成暂停的样子,假配音收到整篇一次(SSE,里面有第 6 段)', Boolean(playing) && sent.length === 1 && sent[0].sse && sent[0].text.split('\n').includes(parts[k6].sents.join('')), JSON.stringify({ sent, want: parts[k6].sents }));
-  ok('读的时候页上不刷黄', (await yellow()) === 0);
-  ok('点过了:标题前的钮收起', (await btn()).every((b) => b.mode !== 'invite'), JSON.stringify(await btn()));
-  const l0 = await lit();
-  ok('正在读的那一截铺一层(第 6 段第 1 截,框在这一段的第一行)', l0.length === 1 && l0[0].say === `${k6}.0` && Math.abs(l0[0].ys[0] - (parts[k6].says[0][0][1] - 3)) < 1, JSON.stringify({ l0, want: parts[k6].says[0] }));
-  if (parts[k6].sents.length > 1) {
-    const l1 = await until(`(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-say g:not(.bk-gone)'); return g && g.dataset.say === '${k6}.1' ? g.dataset.say : null; })()`, 20000);
-    ok('读到第二截:框挪到第二截', Boolean(l1));
+  // 三、停着点第 6 段第 1 截:只读这一截
+  const n0 = tts.requests.length, nf1 = frames.length;
+  const c60 = await clausePt(k6, 0);
+  ok('第 6 段第 1 截在窗里', Boolean(c60));
+  await tapAt(c60.x, c60.y);
+  // 只读一截:顶栏的钮一直是 ▶(不转圈、不变 ❚❚);读完那一截底色淡一半
+  const ppSeen = new Set(), litSeen = [];
+  let l0 = null;
+  for (let t = 0; t < 25000; t += 100) {
+    ppSeen.add(await pp());
+    const l = await lit();
+    if (l.length && !l[0].soft && !l0) { l0 = l; console.log('  ', await shot('2-只读一截.png')); }
+    if (l.length) litSeen.push(`${l[0].say}${l[0].soft ? '~' : ''}`);
+    if (l0 && l.length && l[0].soft) break;
+    await sleep(100);
   }
-  console.log('  ', await shot('2-在读.png'));
+  const sent = tts.requests.slice(n0);
+  ok('点第 6 段第 1 截:假配音收到整篇一次(SSE,里面有第 6 段)', sent.length === 1 && sent[0].sse && sent[0].text.split('\n').includes(parts[k6].sents.join('')), JSON.stringify({ sent, want: parts[k6].sents }));
+  ok('那一截铺一层;页上不刷黄、不弹田字格', l0?.length === 1 && l0[0].say === `${k6}.0` && (await yellow()) === 0 && (await evaluate(`document.querySelector('#st-pick').hidden`)), JSON.stringify(l0));
+  ok('只读一截时顶栏的钮一直是 ▶(不转圈、不变 ❚❚)', [...ppSeen].join() === 'off', JSON.stringify([...ppSeen]));
+  const stopped = litSeen.at(-1) === `${k6}.0~`;
+  const l0b = await lit(), rf0 = frames.slice(nf1).find((f) => f.t === 'board' && f.body?.k === 'read');
+  ok('只读这一截:读到下一截起点停下,底色淡一半留在这一截;报 read 第 6 段到第 6 段', Boolean(stopped) && l0b.length === 1 && l0b[0].soft && l0b[0].say === `${k6}.0` && rf0?.body?.from === 6 && rf0.body.to === 6, JSON.stringify({ l0b, rf0 }));
 
-  // 三之二、倍速:左下角的钮,点开选 0.75×
-  const rb = await center('#cv-rate.on');
-  ok('读的时候左下角露倍速钮,写 1×', Boolean(rb) && rb.x < 120 && (await evaluate(`document.querySelector('#cv-rate').textContent`)) === '1×', JSON.stringify(rb));
+  // 四、▶ 从这一截读下去;倍速
+  const p1 = await center('#st-pp');
+  await tapAt(p1.x, p1.y);
+  if (parts[k6].sents.length > 1) ok('按 ▶:从这一截读下去,底色挪到第二截', Boolean(await until(litSay(`${k6}.1`), 20000)));
+  ok('接着读不再合成', tts.requests.length === n0 + 1);
+  const rb = await center('#st-rate');
+  ok('倍速在顶栏,写 1×', Boolean(rb) && rb.y < 90, JSON.stringify(rb));
   await tapAt(rb.x, rb.y);
   await sleep(300);
   const opts = await evaluate(`[...document.querySelectorAll('#cv-rates:not([hidden]) button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : ''))`);
-  ok('点开:四档,1× 是现在这档', opts.join() === '1.25×,1×*,0.75×,0.5×', JSON.stringify(opts));
-  console.log('  ', await shot('2b-倍速.png'));
+  const card = await evaluate(`(() => { const r = document.querySelector('#cv-rates').getBoundingClientRect(); return { top: r.top, cx: r.left + r.width / 2 }; })()`);
+  ok('点开:从倍速下面落一张小卡片,四档,1× 是现在这档', opts.join() === '1.25×,1×*,0.75×,0.5×' && card.top > rb.y && Math.abs(card.cx - rb.x) < 4, JSON.stringify({ opts, card, rb }));
+  console.log('  ', await shot('3-倍速.png'));
   const o75 = await center('#cv-rates button[data-r="0.75"]');
   await tapAt(o75.x, o75.y);
   await sleep(300);
-  const r75 = await evaluate(`(() => ({ tx: document.querySelector('#cv-rate').textContent, odd: document.querySelector('#cv-rate').classList.contains('odd'), closed: document.querySelector('#cv-rates').hidden }))()`);
-  ok('选 0.75×:钮写 0.75×、学科色,层收起', r75.tx === '0.75×' && r75.odd && r75.closed, JSON.stringify(r75));
-  const still = await btn();
-  ok('换档不停:还在读', still.some((b) => b.mode === 'playing'), JSON.stringify(still));
+  const r75 = await evaluate(`(() => ({ tx: document.querySelector('#st-rate').textContent, odd: document.querySelector('#st-rate').classList.contains('odd'), closed: document.querySelector('#cv-rates').hidden }))()`);
+  ok('选 0.75×:钮写 0.75×、学科色,卡片收起;还在读', r75.tx === '0.75×' && r75.odd && r75.closed && (await pp()) === 'on', JSON.stringify(r75));
 
-  // 四、读完第 6 段:同一份声音接着放,钮挪到第 7 段
-  const moved = await until(`(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-read-btn:not(.bk-gone)'); const c = g && g.querySelector('circle'); return g && g.dataset.mode === 'playing' && Math.abs(+c.getAttribute('cy') - ${parts[k7].dot[1]}) < 1 ? true : null; })()`, 30000);
-  ok('第 6 段读完:接着读第 7 段,钮挪过去;不再合成', Boolean(moved) && tts.requests.length === n0 + 1);
-  console.log('  ', await shot('3-下一段.png'));
+  // 五、在读时点第 7 段的一截:跳过去接着读
+  const s7 = parts[k7].sents.length > 1 ? 1 : 0;
+  const c7 = await clausePt(k7, s7);
+  await tapAt(c7.x, c7.y);
+  ok('在读时点第 7 段的一截:跳过去,接着读', Boolean(await until(litSay(`${k7}.${s7}`), 15000)) && (await pp()) === 'on');
+  if (parts[k7].sents.length > s7 + 1) ok('接着往下读', Boolean(await until(litSay(`${k7}.${s7 + 1}`), 20000)));
 
-  // 五、点第 7 段的钮:暂停,报 read
-  const nf = frames.length;
-  // 读到窗外挪了窗:等它停稳再量(慢放时挪窗正好落在这一会儿)
-  let c2 = await camera();
-  for (let i = 0; i < 20; i++) { await sleep(300); const c = await camera(); if (c.ty === c2.ty && c.tx === c2.tx) break; c2 = c; }
-  const z7 = { x: c2.left + c2.tx + (parts[k7].hit[0] + parts[k7].hit[2]) / 2 * c2.s, y: c2.top + c2.ty + parts[k7].dot[1] * c2.s };
-  await tapAt(z7.x, z7.y);
+  // 六、❚❚ 停在那一秒;▶ 接着读
+  const nf2 = frames.length;
+  const p2 = await center('#st-pp');
+  await tapAt(p2.x, p2.y);
   await sleep(700);
-  const ps = await btn();
-  const rf = frames.slice(nf).find((f) => f.t === 'board' && f.body?.k === 'read');
-  ok('点在读的那段:暂停,钮变回播放的样子;报 read 从第 6 段到第 7 段、0.75 倍速', ps.length === 1 && ps[0].mode === 'paused' && rf?.body?.from === 6 && rf.body.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ ps, rf }));
-  const lp = await lit();
-  ok('暂停:那一截的底色淡一半、留着', lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`), JSON.stringify(lp));
+  const lp = await lit(), rf = frames.slice(nf2).find((f) => f.t === 'board' && f.body?.k === 'read');
+  ok('按 ❚❚:停下,底色淡一半留着;报 read 到第 7 段、0.75 倍速', (await pp()) === 'off' && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
   console.log('  ', await shot('4-暂停.png'));
   await sleep(500);
   const log = await readBoard(wsx, T, (await day()).date, (await day()).messages.slice(-1)[0].thread);
-  ok('服务端记进板的日志', log.some((e) => e.k === 'read' && e.from === 6 && e.to === 7), JSON.stringify(log.slice(-3)));
+  ok('服务端记进板的日志', log.some((e) => e.k === 'read' && e.to === 7), JSON.stringify(log.slice(-3)));
+  const n1 = tts.requests.length, lpSay = lp[0]?.say;
+  await tapAt(p2.x, p2.y);
+  ok('再按 ▶:从停下的那一秒接着读(底色还在那一截,不再合成)', Boolean(await until(`document.querySelector('#st-pp').dataset.s === 'on'`, 8000)) && (await lit())[0]?.say === lpSay && tts.requests.length === n1);
+  await tapAt(p2.x, p2.y);
+  await sleep(500);
 
-  // 六、再说一句:老师看到
+  // 六之二、停着点一截,还在读这一截时按 ▶:不停,接着往下读
+  if (parts[k6].sents.length > 2) {
+    const c61 = await clausePt(k6, 1);
+    await tapAt(c61.x, c61.y);
+    await until(litSay(`${k6}.1`), 10000);
+    const p4 = await center('#st-pp');
+    await tapAt(p4.x, p4.y);
+    ok('只读一截时按 ▶:不停,接着往下读(钮变 ❚❚)', Boolean(await until(litSay(`${k6}.2`), 20000)) && (await pp()) === 'on');
+    await tapAt(p4.x, p4.y);
+    await sleep(500);
+  }
+
+  // 七、退出朗读(「朗读中」进出时不挪)
+  const nf3 = frames.length;
+  const rd2 = await center('#st-read');
+  ok('「朗读」进出时不挪(靠右)', Math.abs(rd2.x + 0 - rd.x) < 40 && Math.abs(rd2.y - rd.y) < 2, JSON.stringify({ rd, rd2 }));
+  await tapAt(rd2.x, rd2.y);
+  await sleep(500);
+  const t2 = await topBar();
+  ok('点「朗读中」退出:顶栏回到课名,老师的签回来;告诉服务端 mode 关;底色收掉', !t2.on && t2.label === '朗读' && !t2.play && t2.nav && t2.hold !== 'none' && frames.slice(nf3).some((f) => f.t === 'mode' && f.reading === false) && (await lit()).length === 0, JSON.stringify(t2));
+  console.log('  ', await shot('5-退出.png'));
+
+  // 八、再说一句:老师看到
   await idle();
   await say('我读完了');
   await sleep(800);
@@ -249,50 +293,17 @@ try {
   const last = (await day()).messages.slice(-1)[0];
   const run = JSON.parse(readFileSync(join(wsRoot, 'conversations', T, `${(await day()).date}.${last.job}.run.json`), 'utf8'));
   const pr = run.prompt.slice(run.prompt.indexOf('  board:'), run.prompt.indexOf('  board:') + 2500);
-  ok('下一轮的上下文包:孩子做的里有点读', pr.includes('自己点了课文听(点读的配音,0.75 倍速):从第 6 段读到第 7 段,在第 7 段停了'), pr);
-  // 七、读到最后再点:重装、底色照走
-  await sleep(1500);
-  const last7 = parts.length - 1;
-  /** 读到窗外会挪窗:等停稳了量第 k 块段首在屏幕上哪 */
-  const tapPart = async (k) => {
-    for (let i = 0; i < 3; i++) {
-      let c = await camera();
-      for (let j = 0; j < 20; j++) { await sleep(300); const n = await camera(); if (n.ty === c.ty && n.tx === c.tx) break; c = n; }
-      const y = c.top + c.ty + parts[k].dot[1] * c.s, x = c.left + c.tx + (parts[k].hit[0] + parts[k].hit[2]) / 2 * c.s;
-      if (y > c.top + 80 && y < c.top + c.h - 60) { await tapAt(x, y); return true; }
-      // 不在窗里:滚过去
-      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.left + c.w / 2, y: c.top + c.h / 2, deltaX: 0, deltaY: y - (c.top + c.h / 2) });
-    }
-    return false;
-  };
-  const says = () => stageEval(`(d) => d.querySelector('.bk-say g:not(.bk-gone)')?.dataset.say ?? null`);
-  /** 读这一块时底色走过哪几截,读完(底色收了)为止 */
-  const follow = async () => {
-    const seen = [];
-    for (let t = 0; t < 60000; t += 100) {
-      const x = await says();
-      if (x && seen.at(-1) !== x) seen.push(x);
-      if (!x && seen.length) break;
-      await sleep(100);
-    }
-    return seen;
-  };
-  const every = parts[last7].sents.map((_, s) => `${last7}.${s}`).join();
-  ok('最后一段段首点得到', await tapPart(last7));
-  const f1 = await follow();
-  // 上一回停在这一段的话从停的那一截接着读
-  ok('读最后一段到课文最后:底色一截一截走', f1.length > 1 && every.endsWith(f1.join()), JSON.stringify({ f1, every }));
-  await sleep(1000);
-  await tapPart(last7);
-  const f2 = await follow();
-  ok('读完再点这一段:从这一段第一截起,底色照样走', f2.join() === every, JSON.stringify({ f2, every }));
+  ok('下一轮的上下文包:孩子做的里有点读', pr.includes('自己点了课文听(点读的配音,0.75 倍速)'), pr);
+
+  // 九、流水:正常读不记;进度冻住记 stall、early
   const flows = () => { try { return readFileSync(join(wsRoot, '.cotutor', 'kid-log', `${new Date().toLocaleDateString('sv')}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.k === 'read'); } catch { return []; } };
   ok('正常读不记流水', flows().length === 0, JSON.stringify(flows()));
-
-  // 八、进度冻住
+  const rd3 = await center('#st-read');
+  await tapAt(rd3.x, rd3.y);
+  await sleep(500);
   await evaluate(`(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); window.__ct = d; Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get() { return 0.5; }, set(v) { d.set.call(this, v); } }); })()`);
-  await sleep(1000);
-  await tapPart(0);
+  const p3 = await center('#st-pp');
+  await tapAt(p3.x, p3.y);
   const rows = await (async () => { for (let t = 0; t < 60000; t += 300) { const r = flows(); if (r.some((x) => x.what === 'early')) return r; await sleep(300); } return flows(); })();
   await evaluate(`Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', window.__ct)`);
   const st = rows.find((r) => r.what === 'stall'), early = rows.find((r) => r.what === 'early');

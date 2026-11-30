@@ -4,7 +4,7 @@
  * 改规则的顺序:先改 tests/live-player.test.ts 的预期 → 再改这里。
  * 一直听(全双工):孩子不用按,服务端的 VAD 判开口 / 说完;推不推孩子的声音是状态的函数(liveGate),一变就告诉服务端 gate。
  * 请孩子说:讲稿的 [[请 说 …]] 那句放完,轮到他说(turn:按钮呼吸)。
- * 点读:孩子点了课本上标题、段首的钮,孩子端一句一句放这一课的配音(docs/dev/课本.md);是孩子点的,嘴(告诉服务端 hush)、小课堂都让它;孩子开口、交东西、嘴又出声就停。
+ * 点读:朗读模式里孩子点了课文的一截、按了 ▶,孩子端一截一截放这一课的配音(docs/dev/课本.md);是孩子点的,嘴(告诉服务端 hush)、小课堂都让它;孩子开口、交东西、嘴又出声就停。
  */
 
 /** quiet 安静 · holding 孩子按着说话 · mouth 嘴的声音在放(或还在来)· lecture 在放页上小课堂的那一段(讲稿的 [[看 0:19–0:30]])· reading 在点读课文 */
@@ -29,7 +29,8 @@ export interface LiveModel {
  * echo:刚念完的是请他说的那句 [[请 说 …]])· lectureDone 小课堂那一段放完 / 孩子关了;
  * 服务端的:flush 清播放队列 · drop 连不上 / 断了;页面的:reset 换老师、关老师页;
  * 一直听:listen 进老师页时开或关(activity 头上 listen: open、live.listen) · mute / unmute 点麦克风胶囊 · vad 服务端说孩子开口 / 说完 · duck / unduck 服务端让嘴的声音压低 / 恢复;
- * 点读:read 点了标题、段首的钮(开始读、接着读、换一段读)· readStop 点了正在读的那段的钮(暂停)· readEnded 读到课文最后、或读不下去了(没配声音、合成失败)
+ * 点读:read 朗读模式里点了一截、按了 ▶(开始读、接着读、跳过去)· readStop 按了 ❚❚、只读的那一截读完了 · readEnded 读到课文最后、或读不下去了(没配声音、合成失败);
+ * quiet 进了朗读模式(老师不出声;pending = 脑在写这一轮)
  */
 export type LiveEvent =
   | { type: 'press' }
@@ -50,7 +51,8 @@ export type LiveEvent =
   | { type: 'unduck' }
   | { type: 'read' }
   | { type: 'readStop' }
-  | { type: 'readEnded' };
+  | { type: 'readEnded' }
+  | { type: 'quiet'; pending: boolean };
 
 /**
  * 要做的事,按顺序执行。hold / release / hush / send = 告诉服务端(send 的 body 页面带上);enqueue = 放刚到的这块嘴的声音(没有就丢掉);
@@ -216,6 +218,14 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
     case 'readEnded':
       if (m.status !== 'reading') break;
       to('quiet');
+      fx.push({ kind: 'render' });
+      break;
+    case 'quiet':
+      // 进了朗读模式:在响的都停;嘴在说、在放小课堂、脑在写就告诉服务端停下这一轮(不开新的)
+      if (m.status === 'holding') break;
+      hushLocal(m, fx);
+      if (m.status === 'mouth' || m.status === 'lecture' || ev.pending) fx.push({ kind: 'hush' });
+      to('quiet', { cut: m.status === 'mouth', turn: false });
       fx.push({ kind: 'render' });
       break;
   }

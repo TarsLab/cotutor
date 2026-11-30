@@ -79,6 +79,7 @@ export const TutorSchema = z.object({
   display: z.string().min(1).describe('显示名:孩子端头像下的字,计划文件的 H2 标题'),
   /** 一句介绍(工作台、加老师时) */
   description: z.string().optional().describe('一句介绍:这位老师管什么(工作台显示)'),
+  book: z.string().min(1).optional().describe('这位老师用的课本册名。没选或这一册已移走时按学期挑'),
   subject: z.string().optional().describe('学科:与课程表的学科列、观察的 subject、vault 入口文件的 subject 属性对齐即归到这位老师'),
   /** 头像:一个 emoji 或图片相对路径 */
   avatar: z.string().optional().describe('头像:一个 emoji,或 workspace 根以内的图片相对路径(如 avatars/math-tutor.png;figshot pick --workspace 会写这个);不写 = 语文、数学、英语用出厂头像,其余显示学科首字'),

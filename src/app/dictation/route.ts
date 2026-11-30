@@ -132,7 +132,7 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
       const t = tutor ? ws().config.tutors[tutor] : undefined;
       if (!t) return null;
       const w = ws();
-      const name = pickBook(await listBooks(w.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now());
+      const name = pickBook(await listBooks(w.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now(), t.book);
       const ix = name ? await bookIndex(w.paths.textbooks, join(w.root, '.cotutor', 'textbooks'), name).catch(() => null) : null;
       if (!name || !ix) return null;
       const tables = bookWordTables(ix);

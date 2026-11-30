@@ -162,7 +162,13 @@ try {
   const tilesP = (g: PH, n: string): TL[] => (g.tutors.find((t) => t.name === n) as unknown as { tiles: TL[] }).tiles;
   const row = (n: string): string => tilesP(g3, n).map((x) => `${x.id}:${x.label}:${x.on}:${x.usable}`).join();
   check('家长端列着方砖:语文、数学课本、检查作业,英语课本、检查作业、口语课;都开着、都用得了', row('chinese-tutor') === 'textbook:课本:true:true,check:检查作业:true:true' && row('math-tutor') === row('chinese-tutor') && row('english-tutor') === 'textbook:课本:true:true,check:检查作业:true:true,talk:口语课:true:true', JSON.stringify(tilesP(g3, 'english-tutor')));
-  check('没放课本:课本那块说去哪下载(带学科),别的块没有这句', (tilesP(g3, 'math-tutor')[0] as TL & { noBook?: string }).noBook?.includes('数学') === true && !('noBook' in tilesP(g3, 'math-tutor')[1]));
+  const prior = '数学二年级下册-试用.pdf';
+  mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
+  writeFileSync(join(ctx.ws.paths.textbooks, prior), '%PDF');
+  const withOld = (await call('GET', '/api/parent/home')).json as PH;
+  const oldTile = tilesP(withOld, 'math-tutor')[0] as TL & { usingBook?: string; noBook?: string };
+  check('只有旧学期的书：显示孩子实际在用哪本，也提示传当期的', oldTile.usingBook === prior.slice(0,-4) && oldTile.noBook?.includes('这学期') === true);
+  check('没放课本:课本那块说要传课本(带学科),别的块没有这句', (tilesP(g3, 'math-tutor')[0] as TL & { noBook?: string }).noBook?.includes('数学') === true && !('noBook' in tilesP(g3, 'math-tutor')[1]));
   const t1 = await call('PATCH', '/api/parent/settings', { tutors: { 'math-tutor': { tiles: { check: false } } } });
   const ct1 = JSON.parse(readFileSync(cfgFile, 'utf8')) as { tutors: Record<string, { tiles?: Record<string, boolean> }> };
   check('关掉一块:cotutor.json 记 false,家长端那块 off', t1.status === 200 && JSON.stringify(ct1.tutors['math-tutor'].tiles) === '{"check":false}' && tilesP(t1.json as PH, 'math-tutor').find((x) => x.id === 'check')?.on === false);

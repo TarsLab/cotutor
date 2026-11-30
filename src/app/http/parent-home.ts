@@ -19,7 +19,8 @@ import { activityFile } from '../../runtime/activities.ts';
 import { REALTIME_VOICES } from '../../realtime/voices.ts';
 import { TTS_VOICES } from '../../media/tts.ts';
 import type { AppContext, RouteResult } from './app.ts';
-import { bookReady, editPublished, photoBookNames, noBookNote, readPublished, usableActivity, type PublishResult } from '../../runtime/home/store.ts';
+import { bookNeeds } from '../cli/textbook-inbox.ts';
+import { editPublished, photoBookNames, noBookNote, readPublished, usableActivity, type PublishResult } from '../../runtime/home/store.ts';
 import { patchConfig } from '../workspace.ts';
 import { homeworkDaysOf, photoBook } from '../../runtime/homework.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
@@ -47,9 +48,9 @@ export interface ParentHomeTutor {
   extrasSet: string[] | null;
   /**
    * 常驻的方砖(HOME_TILES 的先后):家里有那个 activity 文件的才列;on = 没关掉,usable = 文件检查过得去(写坏了孩子端不出);
-   * noBook = 铺课本的那块 vault 里还没有这一科的课本 PDF(孩子端不出),给家长的一句去哪下载、放哪
+   * noBook = 铺课本的那块 vault 里还没有这一科的课本 PDF(孩子端不出),提醒家长传当期课本；usingBook 是孩子实际在用的那本
    */
-  tiles: { id: HomeTileId; label: string; on: boolean; usable: boolean; noBook?: string }[];
+  tiles: { id: HomeTileId; label: string; on: boolean; usable: boolean; noBook?: string; usingBook?: string }[];
   /** 每本照片册有哪几天、每天几张，供家长选择日期导出 PDF。 */
   books: { title: string; days: { day: string; n: number; title: string }[] }[];
   /** 首页里这位老师的按钮(文件里的,带讲法与留到) */
@@ -80,14 +81,16 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
   // 先后 = 首页里老师卡的先后,没写卡的照 cotutor.json 的顺序排在后面
   const written = cards.filter((x) => x.kind === 'tutor').map((x) => String(x.props.tutor)).filter((n, i, a) => names.includes(n) && a.indexOf(n) === i);
   const order = [...written, ...names.filter((n) => !written.includes(n))];
+  const needs = await bookNeeds(ctx.ws, ctx.now());
   const tilesOf = async (name: string): Promise<ParentHomeTutor['tiles']> => {
     const on = tutorTiles(c.tutors[name]);
     const out: ParentHomeTutor['tiles'] = [];
     for (const t of HOME_TILES) {
       if (!existsSync(activityFile(ctx.ws.root, name, t.activity))) continue;
       const act = await usableActivity(ctx.ws, name, t.activity);
-      const noBook = act?.base === 'textbook' && !(await bookReady(ctx.ws, name, new Date())) ? noBookNote(c.tutors[name]?.subject) : null;
-      out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}) });
+      const need = act?.base === 'textbook' ? needs.find((n) => n.tutor === name) : null;
+      const noBook = need && !need.books.length ? noBookNote(need.subject) : null;
+      out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}), ...(need?.active ? { usingBook: need.active.replace(/\.pdf$/i, '') } : {}) });
     }
     return out;
   };

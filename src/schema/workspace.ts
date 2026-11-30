@@ -20,7 +20,7 @@ export type RootSource = 'flag' | 'env' | 'cwd' | 'user-config' | 'home-single';
  * 位置:真 workspace 旁边的 .sandbox/<目录名>/(~/cotutor/ray → ~/cotutor/.sandbox/ray);点开头,「~/cotutor 下唯一目录」的兜底看不见它。
  * 分的时候根下照拷,只跳过孩子的状态(SANDBOX_SKIP;.cotutor/ 只拷 SANDBOX_KEEP_MACHINE);vault 在 workspace 外面就整份拷到 sandbox 的 vault/。
  * cotutor.json 改几处:标题前加「试用 · 」(孩子端、家长端、扫码页都看得出)、端口 +1(和真的并排开)、paths 指进 sandbox、自动记账关掉(试出来的话题不值得花钱记)。
- * 标记 .cotutor/sandbox.json 最后写:有它才算分完;--fresh 只删带这个标记的目录。
+ * 带 .cotutor/sandbox.json 的副本打开时会把指在外面的教材拷到自己的 vault，再切换 paths.textbooks；--fresh 只删带这个标记的目录。
  */
 export const SANDBOX_DIR = '.sandbox';
 export const SANDBOX_MARK = '.cotutor/sandbox.json';

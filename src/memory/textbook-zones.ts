@@ -6,13 +6,13 @@
  * 读不过形状的那一页当没有(给家长端报一行);旧版的(`p078.json`,没写协议版本)读进来就丢,也报一行。
  * 运行时一课挑一份(schema 的 pickZones):这一课的页在 vault 里都有就用 vault 的,不然用规则出的。工作台「还原成规则出的」删掉 vault 里那一课的页(removeZonePages)。
  * 规则出一整册约几十毫秒(人教数学二上 126 页),第一次用到这一册时出完,不分先后。
- * 家长换了课本 PDF(指纹变了),vault 里旧指纹的分块用不上了:staleZoneDirs 列出来,工作台能删、doctor 说一句。
+ * 家长换了课本 PDF(指纹变了),vault 里旧指纹的分块用不上了:staleZoneDirs 列出来,家长端课本页能删、doctor 说一句。
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
-import { bookFingerprint } from './textbook-pdf.ts';
+import { bookFingerprint, textbookFiles } from './textbook-pdf.ts';
 import { ruleZones } from './textbook-zones-rules.ts';
 
 /** 规则出的放哪:cacheDir = `<workspace>/.cotutor/textbooks` */
@@ -34,7 +34,7 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 }
 
 export async function readZoneBook(dir: string): Promise<ZoneBook | null> {
-  const raw = await readFile(join(dir, BOOK), 'utf8').then((s) => JSON.parse(s) as unknown, () => null);
+  const raw = await readFile(join(dir, BOOK), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => null);
   const r = ZoneBookSchema.safeParse(raw);
   return r.success ? r.data : null;
 }
@@ -47,7 +47,7 @@ export async function readZoneDir(dir: string): Promise<{ pages: Record<number, 
   const pages: Record<number, ZonePage> = {};
   const bad: string[] = [], old: string[] = [];
   for (const f of await zonePageFiles(dir)) {
-    const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown, () => undefined);
+    const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => undefined);
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }
     const r = ZoneFileSchema.safeParse(raw);
     if (r.success && zoneFile(r.data.name) === f) pages[r.data.page] = r.data;
@@ -96,7 +96,7 @@ export async function removeZonePages(dir: string, pages: readonly number[]): Pr
   return gone;
 }
 
-/** vault 的 教材/.zones/ 下每个指纹的目录:册名(book.json 记的)、几页;家长换了课本 PDF,旧指纹的就用不上了(工作台说一句) */
+/** vault 的 教材/.zones/ 下每个指纹的目录:册名(book.json 记的)、几页;家长换了课本 PDF,旧指纹的就用不上了(家长课本页列出) */
 export async function vaultZoneDirs(textbooksDir: string): Promise<{ sha: string; title: string | null; pages: number }[]> {
   const root = join(textbooksDir, '.zones');
   const out: { sha: string; title: string | null; pages: number }[] = [];
@@ -104,7 +104,7 @@ export async function vaultZoneDirs(textbooksDir: string): Promise<{ sha: string
     const dir = join(root, sha);
     const pages = (await zonePageFiles(dir)).length;
     // 册名只为给家长认:旧版的 book.json 过不了形状,也照它的 title 说
-    const raw = await readFile(join(dir, BOOK), 'utf8').then((x) => JSON.parse(x) as { title?: unknown }, () => null);
+    const raw = await readFile(join(dir, BOOK), 'utf8').then((x) => JSON.parse(x) as { title?: unknown }).catch(() => null);
     out.push({ sha, title: typeof raw?.title === 'string' ? raw.title : null, pages });
   }
   return out;
@@ -114,13 +114,22 @@ export async function vaultZoneDirs(textbooksDir: string): Promise<{ sha: string
  * vault 里指纹不是哪本现在课本的分块(家长换了课本 PDF,以前改的用不上了):有页的才算。
  * vault 里没有分块目录就不读 PDF;有才把 教材/ 下每本 PDF 的指纹现算一遍(sha1 前 16 位,同索引)
  */
+const fingerprints = new Map<string, { stamp: string; sha: Promise<string> }>();
 export async function staleZoneDirs(textbooksDir: string): Promise<{ sha: string; title: string | null; pages: number }[]> {
   const dirs = (await vaultZoneDirs(textbooksDir)).filter((d) => d.pages > 0);
   if (!dirs.length) return [];
   const now = new Set<string>();
-  for (const f of (await readdir(textbooksDir).catch(() => [] as string[])).filter((x) => /\.pdf$/i.test(x) && !x.startsWith('.'))) {
-    const sha = await bookFingerprint(join(textbooksDir, f)).catch(() => null);
-    if (sha) now.add(sha);
+  for (const f of await textbookFiles(textbooksDir)) {
+    const path = join(textbooksDir, f);
+    const st = await stat(path);
+    const stamp = [st.ino, st.size, st.ctimeMs].join('|');
+    let hit = fingerprints.get(path);
+    if (hit?.stamp !== stamp) {
+      hit = { stamp, sha: bookFingerprint(path) };
+      fingerprints.set(path, hit);
+    }
+    try { now.add(await hit.sha); }
+    catch (e) { fingerprints.delete(path); throw e; }
   }
   return dirs.filter((d) => !now.has(d.sha));
 }

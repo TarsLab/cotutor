@@ -1,7 +1,7 @@
 /**
  * 工作台「分块」页的脚本(docs/dev/课本.md):
  * 剥类型内联进 dev-page 的脚本里(./zones-tab.ts),用那边的 $ / h / api / ask / copy / state;名字都带 zn 前缀,别和 dev-page 的撞。接口在 src/app/http/dev-zones.ts。
- *   左边:挑课本、课(目录上最里一层;每课标着用的哪份)、这一课的页;还原成规则出的;课本换过留下的旧分块。
+ *   左边:挑课本、课(目录上最里一层;每课标着用的哪份)、这一课的页;还原成规则出的。
  *   中间:pdf.js 画页(同舞台,/stage/pdf/),上面叠四层:块(最外一层实线带叫法、里面一层虚线、再里面不画)、作答区、没人认领的候选、字行。
  *     选块:单击落最里面(作答区先),同一处再点往外一层,Esc 回外一层;拖框、拉边吸到候选和字行(6px 以内,画参考线说吸到哪);
  *     「加一块」画框,落进框住它的最里面那块;点没人认领的候选:认成作答区 / 不是要写的(进 ignore)。
@@ -24,7 +24,7 @@ type Box = [number, number, number, number];
 interface ZnLessonRow { title: string; key: string; depth: number; leaf: boolean; printed: [number, number]; pages: [number, number]; which: 'vault' | 'rules' | 'mixed'; by?: ZoneWriter; at?: string }
 interface ZnBook { file: string; sha: string; layout: string; pages: number; vaultPages: number; problems: string[]; lessons: ZnLessonRow[] }
 interface ZnWbRow { name: string; title?: string; subject?: string; pages: number; questions: number; at?: string; why?: string }
-interface ZnList { books: ZnBook[]; unreadable: string[]; stale: { sha: string; title: string | null; pages: number }[]; workbooks?: ZnWbRow[] }
+interface ZnList { books: ZnBook[]; unreadable: string[]; workbooks?: ZnWbRow[] }
 interface ZnLine { id: string; text: string; box: Box; chrome?: true; ch?: [number, number][] }
 interface ZnCell { id: string; kind: string; box: Box; ch?: string; m?: string; row?: number; col?: number; table?: string }
 interface ZnPage { n: number; name: string; printed: number | null; w: number; h: number; zones: ZonePage; cand: { lines: ZnLine[]; cells: ZnCell[]; tables: { id: string; box: Box }[] }; by?: ZoneWriter; at?: string }
@@ -525,8 +525,6 @@ function znPaintLeft(): void {
       ...list.books.map((b) => h('option', { value: b.file, selected: !wbMode && b.file === ZN.book }, b.file.replace(/\.pdf$/i, ''))));
     const head = h('div', { class: 'zn-card' }, h('label', { class: 'zn-lab', for: 'zn-book' }, '课本'), sel,
       book ? h('span', { class: 'num', style: 'font-size:11.5px;color:var(--faint)' }, '指纹 ' + book.sha.slice(0, 8) + (book.vaultPages ? ' · vault 里改过 ' + book.vaultPages + ' 页' : '')) : null);
-    for (const s of list.stale) head.append(h('div', { class: 'zn-warn' }, '这本课本换过,以前改的分块用不上了(' + (s.title ? '《' + s.title + '》' : '') + s.pages + ' 页)',
-      h('button', { type: 'button', class: 'btn small danger', on: { click: () => { void ask('删掉旧的分块?', ['vault 的 教材/.zones/' + s.sha + '/ 里 ' + s.pages + ' 页:是换掉的那个课本 PDF 的,现在哪本课本都用不上。这里删了找不回;vault 有备份的从备份里拿。'], '删掉', '不删').then(async (ok) => { if (!ok) return; await api('DELETE', '/api/dev/zones/stale?sha=' + s.sha); await znLoadList(); znPaintLeft(); }); } } }, '删掉旧的')));
     for (const f of list.unreadable) head.append(h('div', { class: 'zn-warn' }, '《' + f + '》读不出来'));
     for (const pr of book?.problems ?? []) head.append(h('div', { class: 'zn-warn' }, pr));
     parts.push(head);

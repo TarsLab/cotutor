@@ -4,7 +4,7 @@
  */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { check, done } from './_check.ts';
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-sandbox-')));
@@ -13,7 +13,7 @@ delete process.env.COTUTOR_WORKSPACE;
 
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { openSandbox, sandboxRootOf } = await import('../src/app/cli/sandbox.ts');
-const { UsageError, homeWorkspaces, loadWorkspace } = await import('../src/app/workspace.ts');
+const { UsageError, homeWorkspaces, isInside, loadWorkspace } = await import('../src/app/workspace.ts');
 const { main } = await import('../src/app/cli/main.ts');
 const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
 
@@ -126,9 +126,46 @@ check('vault 在根:对话照样不带', listAll(join(m.root, 'conversations')).
 // ---- paths 指到外面 ----
 const shared = join(home, 'shared-textbooks');
 mkdirSync(shared);
+write(join(shared, '来路不明.pdf'), '%PDF-原件');
 patchConfig(ming, (c) => { c.paths = { textbooks: shared }; });
 const tb = await openSandbox(ming, { fresh: true });
-check('教材指在外面:只读,照旧指那份,并说一声', loadWorkspace(tb.root).paths.textbooks === shared && tb.notes.some((n) => n.includes('paths.textbooks')), JSON.stringify(tb.notes));
+const privateBooks = loadWorkspace(tb.root).paths.textbooks;
+check('新副本完整拷入外置教材', isInside(privateBooks, tb.root) && readFileSync(join(privateBooks, '来路不明.pdf'), 'utf8') === '%PDF-原件' && tb.notes.some((n) => n.includes('paths.textbooks')));
+write(join(privateBooks, '原有试用记录.md'), '保留');
+patchConfig(tb.root, (c) => { (c.paths as Record<string, string>).textbooks = shared; });
+await openSandbox(tb.root);
+const upgraded = loadWorkspace(tb.root);
+check('已有副本补拷外置教材，原有试用内容保留', upgraded.paths.textbooks !== shared && existsSync(join(upgraded.paths.textbooks, '来路不明.pdf')) && existsSync(join(privateBooks, '原有试用记录.md')));
+const { createContext, route, createHandler } = await import('../src/app/http/app.ts');
+const { createServer } = await import('node:http');
+const ctx = createContext(upgraded);
+const http = createServer(createHandler(ctx));
+await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+try {
+  const addr = http.address() as { port: number };
+  const post = await fetch('http://127.0.0.1:' + addr.port + '/api/parent/books/upload?file=test.pdf', { method: 'POST', body: '%PDF-试用', headers: { 'content-type': 'application/pdf' } });
+  check('上传到副本自己的待整理', post.ok && existsSync(join(upgraded.paths.textbooks, '待整理', 'test.pdf')) && !existsSync(join(shared,'待整理')));
+  const q = '?file=' + encodeURIComponent('来路不明.pdf');
+  check('副本可挪进待整理', (await route('PUT', '/api/parent/books/move' + q, ctx)).status === 200);
+  check('副本可删除', (await route('DELETE', '/api/parent/books/inbox' + q, ctx)).status === 200);
+  check('上传、移动、删除后外部原件的文件名和字节均完整', readdirSync(shared).join() === '来路不明.pdf' && readFileSync(join(shared, '来路不明.pdf'), 'utf8') === '%PDF-原件');
+} finally { await new Promise<void>((resolve) => http.close(() => resolve())); }
+const linkedBooks = join(tb.root, '旧副本里的教材');
+mkdirSync(linkedBooks);
+symlinkSync(join(shared, '来路不明.pdf'), join(linkedBooks, '链接的原件.pdf'));
+patchConfig(tb.root, (c) => { (c.paths as Record<string, string>).textbooks = linkedBooks; });
+const local = loadWorkspace(tb.root);
+check('直接打开旧副本，教材目录在副本内、PDF 链到外部的也得到独立文件',
+  local.paths.textbooks !== linkedBooks && lstatSync(join(local.paths.textbooks, '链接的原件.pdf')).isFile());
+write(join(local.paths.textbooks, '链接的原件.pdf'), '%PDF-只改试用的');
+check('改副本已解开的 PDF 链不影响外部原件', readFileSync(join(shared, '来路不明.pdf'), 'utf8') === '%PDF-原件');
+const sourceLinks = join(ming, '手工教材');
+mkdirSync(sourceLinks);
+symlinkSync(relative(sourceLinks, join(shared, '来路不明.pdf')), join(sourceLinks, '相对链接.pdf'));
+patchConfig(ming, (c) => { c.paths = { textbooks: '手工教材' }; });
+await openSandbox(ming, { fresh: true });
+const copied = join(loadWorkspace(tb.root).paths.textbooks, '相对链接.pdf');
+check('新副本复制前在源目录解开相对链接', lstatSync(copied).isFile() && readFileSync(copied, 'utf8') === '%PDF-原件');
 patchConfig(ming, (c) => { c.paths = { diary: join(home, 'elsewhere-diary') }; });
 const beforeBlocked = listAll(tb.root);
 check('日记指在外面:拦下(试用记账会写进去)', await threw(() => openSandbox(ming, { fresh: true }), 'paths.diary'));

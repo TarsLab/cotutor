@@ -18,18 +18,32 @@ import { buildBookIndex, layoutOf } from './textbook-index.ts';
 /** 册子的文件名:不带路径分隔、不以点开头、是 .pdf */
 export const SAFE = /^[^/\\.][^/\\]{0,160}\.pdf$/i;
 
+export const sourceName = (s: string): boolean => /^[^./\\\p{Cc}][^/\\\p{Cc}]*\.pdf$/iu.test(s);
+
+/** 顶层的教材文件。以前手工链接进来的 PDF 也可以照常铺页。 */
+export async function textbookFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return []; throw e; });
+  const files = [];
+  for (const e of entries) {
+    if (!sourceName(e.name)) continue;
+    if (e.isFile() || (e.isSymbolicLink() && (await stat(join(dir, e.name)).catch(() => null))?.isFile())) files.push(e.name);
+  }
+  return files.sort();
+}
+
 /** 教材目录下的 PDF;subject 给了就只要文件名里带这个学科的(「语文二年级上册-人教统编版.pdf」) */
 export async function listBooks(dir: string, subject: string | null): Promise<string[]> {
-  const names = await readdir(dir).catch(() => [] as string[]);
-  return names.filter((n) => SAFE.test(n) && (!subject || n.includes(subject))).sort();
+  return (await textbookFiles(dir)).filter((n) => SAFE.test(n) && (!subject || n.includes(subject)));
 }
 
 /** 挑课本的月份约定：2–7 月用下册，其余用上册。 */
 export const bookHalf = (now: Date): '上册' | '下册' => now.getMonth() + 1 >= 2 && now.getMonth() + 1 <= 7 ? '下册' : '上册';
 
 /** 文件名没写本学期的上下册、或只有一册，取第一册。 */
-export function pickBook(names: readonly string[], now: Date): string | null {
+export function pickBook(names: readonly string[], now: Date, preferred?: string): string | null {
   if (!names.length) return null;
+  const chosen = preferred && names.find((n) => n.replace(/\.pdf$/i, '') === preferred.replace(/\.pdf$/i, ''));
+  if (chosen) return chosen;
   const half = bookHalf(now);
   return names.find((n) => n.includes(half)) ?? names[0];
 }

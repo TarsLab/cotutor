@@ -561,7 +561,7 @@ export class Runner {
   /** 这位老师学科、这学期的那一册课本:索引;教材目录下没有、读不了回 problem(给老师的底、家长端) */
   private async bookOf(ws: Workspace, tutor: string, now: Date): Promise<{ book: LessonBook | null; problem?: string }> {
     const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-    const name = pickBook(await listBooks(ws.paths.textbooks, subject || null), now);
+    const name = pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book);
     if (!name) return { book: null, problem: `教材文件夹里没有${subject || '这一科'}的课本 PDF` };
     const index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), name).catch((e: unknown) => { void e; return null; });
     if (!index) return { book: null, problem: `课本《${name}》读不出来` };

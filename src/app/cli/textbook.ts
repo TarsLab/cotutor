@@ -100,7 +100,7 @@ export function wholeLessons(index: BookIndex, want: readonly number[]): { lesso
 
 /** 编程助手一次做的一组:目录上最里一层的一课(连着它的页),不在课里的页一页一组 */
 export interface WorkGroup { key: string; title: string | null; pages: number[] }
-export function workGroups(b: Book, only?: readonly number[]): WorkGroup[] {
+export function workGroups(b: Pick<Book, 'index' | 'names'>, only?: readonly number[]): WorkGroup[] {
   const out = new Map<string, WorkGroup>();
   for (const p of b.index.pages) {
     if (only && !only.includes(p.n)) continue;

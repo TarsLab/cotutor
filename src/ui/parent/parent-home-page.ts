@@ -243,7 +243,7 @@ ${BRAND_CSS}
   .upd button { position:absolute; top:6px; right:6px; min-height:44px; padding:0 10px; border:0; background:transparent; color:var(--accent); font-size:15px; cursor:pointer; }
 </style></head><body>
 <div class="wrap" id="main">
-  <div class="top"><span class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><b id="title">家长</b></span><nav class="seg"><a class="on" href="/parent/home">首页</a><a href="/parent">记录</a><a href="/parent/settings">设置</a></nav><small id="pub"></small><a class="devl" href="/dev" target="_blank" title="工作台:细调 activity(新窗口)">工作台<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 2h6v6"/><path d="M10 2 3 9"/></svg></a></div>
+  <div class="top"><span class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><b id="title">家长</b></span><nav class="seg"><a class="on" href="/parent/home">首页</a><a href="/parent">记录</a><a href="/parent/books">课本</a><a href="/parent/settings">设置</a></nav><small id="pub"></small><a class="devl" href="/dev" target="_blank" title="工作台:细调 activity(新窗口)">工作台<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 2h6v6"/><path d="M10 2 3 9"/></svg></a></div>
   <div id="troublebar"></div>
   <div id="setupbar"></div>
   <div id="updatebar"></div>
@@ -420,7 +420,7 @@ ${pageDomJs(3200)}
     const row = (s) => h('div', { class: 'sp' + (s.done ? ' on' : '') },
       h('span', { class: 'mk' }, s.done ? '✓' : '○'),
       h('span', { class: 'tx' }, h('b', {}, s.title),
-        s.done ? null : h('small', {}, s.detail, s.link ? ' ' : null, s.link ? h('a', { class: 'lnk', href: s.link.href, target: '_blank', rel: 'noopener' }, s.link.text) : null),
+        s.done ? null : h('small', {}, s.detail, s.link ? ' ' : null, s.link ? h('a', { class: 'lnk', href: s.link.href, target: s.link.href.startsWith('/') ? null : '_blank', rel: 'noopener' }, s.link.text) : null),
         !s.done && s.commands ? h('pre', {}, s.commands.map((c) => h('div', {}, c))) : null,
         !s.done && s.grades ? h('span', { class: 'gr' }, [1, 2, 3, 4, 5, 6].map((g) => h('button', { type: 'button', on: { click: () => pickGrade(g) } }, g + ' 年级'))) : null));
     box.replaceChildren(h('div', { class: 'setup' },
@@ -555,7 +555,7 @@ ${pageDomJs(3200)}
     const has = (k) => t.extras.includes(k);
     const daily = [];
     // 方砖:课本、检查作业、口语课,老师家里有那个 activity 文件的才列;关掉就是孩子牌上不出那一块;课本没放课本 PDF 时说去哪下载
-    for (const x of t.tiles || []) daily.push(h('div', { class: 'it', id: 'daily-tile-' + x.id }, h('span', { class: 'tx' }, h('b', {}, x.label), h('small', {}, !x.usable ? '「' + x.label + '」那份 activity 文件写坏了,孩子那边先不出(工作台看)' : x.noBook || TILE_NOTE[x.id])), sw(x.on, x.label, () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { tiles: { [x.id]: !x.on } } } }))));
+    for (const x of t.tiles || []) daily.push(h('div', { class: 'it', id: 'daily-tile-' + x.id }, h('span', { class: 'tx' }, h('b', {}, x.label), h('small', {}, !x.usable ? '「' + x.label + '」那份 activity 文件写坏了,孩子那边先不出(工作台看)' : (x.usingBook ? '在用《' + x.usingBook + '》。' : '') + (x.noBook || (x.usingBook ? '' : TILE_NOTE[x.id])), x.noBook ? h('a', { href: '/parent/books' }, ' 去传 ›') : null)), sw(x.on, x.label, () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { tiles: { [x.id]: !x.on } } } }))));
     // 每本照片册各有一项，点开按天导出 PDF。
     for (const book of t.books) daily.push(h('button', { type: 'button', class: 'it', on: { click: () => exportHomework(t, book) } }, h('span', { class: 'tx' }, h('b', {}, book.title), h('small', {}, book.days.length ? book.days.length + ' 天,最近 ' + book.days[book.days.length - 1].title + ' · 点开导出 PDF' : '孩子拍进这本册的照片会按天攒在这里')), h('span', { class: 'chev', html: CHEV })));
     daily.push(h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '听写'), h('small', {}, t.lang === 'en' ? '打开后有「单词本」，可以拍新词，也可以从拍过的一行再听写。设了这周的词，还会出现「单词听写」。' : '打开后可以选一课或拍照听写。设了这周的词，孩子点「听写」直接写。')), sw(has('dictation'), '听写', () => setExtras(t, 'dictation', !has('dictation')))));

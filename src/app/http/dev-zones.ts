@@ -1,6 +1,6 @@
 /**
  * 工作台「分块」页的接口(页面在 src/ui/dev/zones-tab.ts;docs/dev/课本.md):
- *   GET    /api/dev/zones                 每本课本、每一课用的是哪份(规则 / 编程助手 / 工作台,谁什么时候存的),vault 里读不出的页,换过课本留下的旧指纹;
+ *   GET    /api/dev/zones                 每本课本、每一课用的是哪份(规则 / 编程助手 / 工作台,谁什么时候存的),vault 里读不出的页;
  *                                         vault 练习册/ 下每一册(几页几题,workbook.json 什么时候写的;读不出来的带一句为什么,同 cotutor workbook check 的第一条)
  *   GET    /api/dev/zones/workbook?w      一册练习册,同一课的样子(每页的分块、文字层的行,语文、英语的行带每个字的左右),外加 check(同 cotutor workbook check);
  *                                         练习册只看不改:块是排版脚本写的,这里改了脚本一重跑就没了,要改复制一句给编程助手(docs/dev/练习册.md)
@@ -11,19 +11,18 @@
  *   PUT    /api/dev/zones/lesson {b,l,version,pages} 一课一起存:查干净才写 vault 的 教材/.zones/<指纹>/,写之前吸到候选上(同 push),book.json 记 workbench;
  *                                         规则出的那一课也是整课写进去(没改的页照规则出的抄一份)
  *   DELETE /api/dev/zones/lesson?b&l      还原成规则出的:删掉 vault 里这一课的页
- *   DELETE /api/dev/zones/stale?sha       删掉换过的课本留下的旧分块(现在哪本课本的指纹都不删)
  *   POST   /api/dev/zones/say {b|w,text}  念一遍:用这一科老师「点读的声音」合成(有缓存),回声音;w 是练习册,照它的 subject 挑老师
  * 只认 教材/ 里列得出的册名和目录里有的课,不拼路径;课本 PDF 不动。
  */
 import { createHash } from 'node:crypto';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { candidatesOf, checkZonePages, lessonDraft, loadBook, snapZonePage, wholeLessons, type Book, type Candidates } from '../cli/textbook.ts';
 import { checkWorkbook } from '../cli/workbook.ts';
 import { WORKBOOK_FILE, listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { workbookLayer } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
-import { bookZones, readZoneBook, removeZonePages, vaultZoneDirs, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
+import { bookZones, readZoneBook, removeZonePages, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
 import { synthesize } from '../../media/tts.ts';
 import { ZONE_FORMAT, canonicalSubject, cardVoice, pickBookZones, workbookZonePage, zoneFile, type BookLayout, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
 
@@ -77,7 +76,7 @@ async function listDevWorkbooks(ws: Workspace): Promise<DevWorkbookRow[]> {
   return out;
 }
 
-export async function listDevZones(ws: Workspace): Promise<{ books: DevZoneBook[]; unreadable: string[]; stale: { sha: string; title: string | null; pages: number }[]; workbooks: DevWorkbookRow[] }> {
+export async function listDevZones(ws: Workspace): Promise<{ books: DevZoneBook[]; unreadable: string[]; workbooks: DevWorkbookRow[] }> {
   const books: DevZoneBook[] = [];
   const unreadable: string[] = [];
   for (const file of await listBooks(ws.paths.textbooks, null)) {
@@ -97,9 +96,7 @@ export async function listDevZones(ws: Workspace): Promise<{ books: DevZoneBook[
       }),
     });
   }
-  const shas = new Set(books.map((b) => b.sha));
-  const stale = (await vaultZoneDirs(ws.paths.textbooks)).filter((d) => !shas.has(d.sha) && d.pages > 0);
-  return { books, unreadable, stale, workbooks: await listDevWorkbooks(ws) };
+  return { books, unreadable, workbooks: await listDevWorkbooks(ws) };
 }
 
 interface LessonRef { book: Book; lessons: { title: string; pages: [number, number] }[]; pages: number[] }
@@ -211,15 +208,6 @@ export async function saveDevZoneLesson(ws: Workspace, ref: LessonRef, version: 
 /** 还原成规则出的:删掉 vault 里这一课的页 */
 export async function restoreDevZoneLesson(ws: Workspace, ref: LessonRef): Promise<{ removed: number }> {
   return { removed: await removeZonePages(vaultZonesDir(ws.paths.textbooks, ref.book.index.sha), ref.pages) };
-}
-
-/** 删掉换过的课本留下的旧分块;现在哪本课本用着这个指纹就不删(回 false) */
-export async function dropStaleZones(ws: Workspace, sha: string): Promise<boolean> {
-  if (!/^[0-9a-f]{16}$/.test(sha)) return false;
-  const { stale } = await listDevZones(ws);
-  if (!stale.some((d) => d.sha === sha)) return false;
-  await rm(vaultZonesDir(ws.paths.textbooks, sha), { recursive: true, force: true });
-  return true;
 }
 
 /** 念一遍用谁的声音:这本课本那一科的老师里有「点读的声音」的第一位,没有就随便哪位有的 */

@@ -4,25 +4,24 @@
  */
 import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SAFE, bookFingerprint, bookHalf, indexBookFile, listBooks, sampleBook } from '../../memory/textbook-pdf.ts';
+import { SAFE, bookFingerprint, bookHalf, pickBook, indexBookFile, listBooks, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
 import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textbook-zones.ts';
 import { scanVault } from '../../memory/vault.ts';
 import { pickNotes } from '../../memory/vault-notes.ts';
 import { listActivities } from '../../runtime/activities.ts';
-import { usableActivity } from '../../runtime/home/store.ts';
-import { canonicalSubject, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { readPublished, usableActivity } from '../../runtime/home/store.ts';
+import { HOME_TILES, tutorTiles, canonicalSubject, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { UsageError } from '../workspace.ts';
 
 const INBOX = '待整理';
-const sourceName = (s: string): boolean => /^[^./\\\p{Cc}][^/\\\p{Cc}]*\.pdf$/iu.test(s);
 const missing = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === 'ENOENT';
 async function statIfExists(file: string) {
   try { return await lstat(file); }
   catch (e) { if (missing(e)) return null; throw e; }
 }
 
-async function inboxDir(ws: Workspace): Promise<string> {
+export async function inboxDir(ws: Workspace): Promise<string> {
   const dir = join(ws.paths.textbooks, INBOX);
   const st = await statIfExists(dir);
   if (st && !st.isDirectory()) throw new UsageError('教材/待整理 要是教材目录里的文件夹');
@@ -31,17 +30,25 @@ async function inboxDir(ws: Workspace): Promise<string> {
 
 async function bookTeachers(ws: Workspace) {
   const tutors = [];
+  const { home } = await readPublished(ws);
+  const cards = home?.cards.filter((c) => c.kind === 'tutor') ?? [];
   for (const [tutor, config] of Object.entries(ws.config.tutors)) {
+    const activities: string[] = [];
     for (const ref of await listActivities(join(ws.root, 'agents'), tutor)) {
       if ((await usableActivity(ws, tutor, ref.name))?.base !== 'textbook') continue;
-      tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject) });
-      break;
+      activities.push(ref.name);
     }
+    if (!activities.length) continue;
+    const onHome = config.enabled && !config.hidden && HOME_TILES.some((t) => activities.includes(t.activity) && tutorTiles(config).includes(t.id));
+    const order = cards.findIndex((c) => c.props.tutor === tutor);
+    tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject), activities, onHome, order });
   }
-  return tutors;
+  return tutors.sort((a, b) => (a.order < 0 ? Infinity : a.order) - (b.order < 0 ? Infinity : b.order));
 }
 
-export async function inboxCommand(ws: Workspace, now = new Date()) {
+const samples = new Map<string, { stamp: string; sample: ReturnType<typeof sampleBook> }>();
+
+export async function inboxFiles(ws: Workspace) {
   const dir = await inboxDir(ws);
   const entries = await readdir(dir, { withFileTypes: true }).catch((e: unknown) => { if (missing(e)) return []; throw e; });
   const files = [];
@@ -50,25 +57,41 @@ export async function inboxCommand(ws: Workspace, now = new Date()) {
     const st = await statIfExists(path);
     if (!st?.isFile()) continue;
     const size = st.size;
+    const at = st.mtime.toISOString();
     try {
-      files.push({ file, size, ...await sampleBook(path), problem: null });
+      const stamp = [size, st.mtimeMs, st.ino].join('|');
+      let hit = samples.get(path);
+      if (hit?.stamp !== stamp) {
+        hit = { stamp, sample: sampleBook(path) };
+        samples.set(path, hit);
+      }
+      files.push({ file, size, at, ...await hit.sample, problem: null });
     } catch (e) {
       if (missing(e)) continue;
-      files.push({ file, size, pages: null, hasText: null, coverLines: [], problem: `PDF 读不出来：${(e as Error).message}` });
+      files.push({ file, size, at, pages: null, hasText: null, coverLines: [], problem: `PDF 读不出来：${(e as Error).message}` });
     }
   }
+  return files;
+}
+
+export async function bookNeeds(ws: Workspace, now = new Date()) {
   const vault = await scanVault(ws);
   const semester = pickNotes(vault.notes, vault.files, { date: localDate(now) }).semester;
   const grade = semester?.match(/^(.+年级)/)?.[1] ?? null;
   const half = semester?.endsWith('下') ? '下册' : semester?.endsWith('上') ? '上册' : bookHalf(now);
   const installed = await listBooks(ws.paths.textbooks, null);
-  const teachers = (await bookTeachers(ws)).map((t) => ({
-    ...t, grade, half, books: installed.filter((f) => t.subject && f.includes(t.subject) && grade && f.match(/[一二三四五六七八九十]+年级[上下]册/)?.[0] === grade + half),
+  return (await bookTeachers(ws)).map((t) => ({
+    ...t, grade, half, active: pickBook(installed.filter((f) => !t.subject || f.includes(t.subject)), now, ws.config.tutors[t.tutor]?.book),
+    books: installed.filter((f) => t.subject && f.includes(t.subject) && (grade ? f.match(/[一二三四五六七八九十]+年级[上下]册/)?.[0] === grade + half : f.includes(half))),
   }));
-  return { files, teachers };
 }
 
-function bookHealth(index: BookIndex) {
+export async function inboxCommand(ws: Workspace, now = new Date()) {
+  const [files, teachers] = await Promise.all([inboxFiles(ws), bookNeeds(ws, now)]);
+  return { files, teachers: teachers.map(({ tutor, display, subject, grade, half, books }) => ({ tutor, display, subject, grade, half, books })) };
+}
+
+export function bookHealth(index: BookIndex) {
   const pages = index.pages;
   return {
     pages: pages.length, textPages: pages.filter((p) => p.lines.length).length,

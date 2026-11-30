@@ -51,11 +51,13 @@ import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
 import { ActivityConflict, checkDevActivity, findDevActivity, listDevActivities, readDevActivity, restoreDevActivity, saveDevActivity } from './dev-activities.ts';
-import { ZonesConflict, checkDevZoneLesson, devZoneLesson, dropStaleZones, listDevZones, readDevWorkbook, readDevZoneLesson, restoreDevZoneLesson, saveDevZoneLesson, sayDevZone, workbookSubject } from './dev-zones.ts';
+import { ZonesConflict, checkDevZoneLesson, devZoneLesson, listDevZones, readDevWorkbook, readDevZoneLesson, restoreDevZoneLesson, saveDevZoneLesson, sayDevZone, workbookSubject } from './dev-zones.ts';
 import { doctorWorkspace } from '../cli/doctor.ts';
 import { VOICE_GALLERY_PAGE } from '../../ui/dev/voice-gallery-page.ts';
 import { BusyError, Runner } from '../../runtime/runner.ts';
 import { sendFile } from './send-file.ts';
+import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
+import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
 import { parentLookRoute } from './parent-look.ts';
 import { bailianRoute, createBailian, type Bailian } from '../machine/bailian.ts';
@@ -561,6 +563,7 @@ async function uploadPhoto(ws: Workspace, body: unknown, now: Date): Promise<Rou
 
 /** 请求从哪来(createHandler 从请求头取):设备 cookie、来源地址 */
 export interface RouteClient {
+  upload?: IncomingMessage;
   device?: string | null;
   ip?: string;
 }
@@ -634,7 +637,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 工作台「分块」页(src/app/http/dev-zones.ts):课本一课的分块看、查、存、还原;一课一起存,带读进来时的 version,对不上 409。练习册只看
     if (p === '/api/dev/zones' && method === 'GET') return { status: 200, json: await listDevZones(ws) };
-    if (p === '/api/dev/zones/stale' && method === 'DELETE') return (await dropStaleZones(ws, url.searchParams.get('sha') ?? '')) ? { status: 200, json: { ok: true } } : { status: 404, json: { error: 'not_found' } };
     if (p === '/api/dev/zones/workbook' && method === 'GET') {
       const got = await readDevWorkbook(ws, url.searchParams.get('w') ?? '');
       return got ? { status: 200, json: got } : { status: 404, json: { error: 'no_such_workbook' } };
@@ -869,7 +871,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/base' && method === 'GET') {
       const t = ws.config.tutors[url.searchParams.get('tutor') ?? ''];
       if (!t) return { status: 404, json: { error: 'not_found' } };
-      const name = pickBook(await listBooks(ws.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now());
+      const name = pickBook(await listBooks(ws.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now(), t.book);
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
     }
@@ -1205,6 +1207,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return f ? { status: 200, file: f.file, contentType: f.contentType } : { status: 404, json: { error: 'not_found' } };
     }
     // 家长端「首页」的接口(/api/parent/*)
+    if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;
     const blr = await bailianRoute(method, p, ctx, body, who); if (blr) return blr;
@@ -1234,6 +1237,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/parent') return { status: 200, html: parentPage(esc(ws.config.title)) };
     // 家长端「首页」(设孩子的首页与几项常改的设置)
     if (p === '/parent/home') return { status: 200, html: PARENT_HOME_PAGE };
+    if (p === '/parent/books') return { status: 200, html: PARENT_BOOKS_PAGE };
     // 家长端「设置」(设一次就不常动的:孩子的平板上按住说话那一栏放哪边)
     if (p === '/parent/settings') return { status: 200, html: PARENT_SETTINGS_PAGE };
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)
@@ -1280,9 +1284,10 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     void (async () => {
       let r: RouteResult;
       try {
-        const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
+        const upload = req.method === 'POST' && new URL(req.url ?? '/', 'http://x').pathname === '/api/parent/books/upload' ? req : undefined;
+        const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
-        r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
+        r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });
       } catch (err) {
         r = err instanceof UsageError ? { status: 400, json: { error: 'usage', message: err.message } } : { status: 500, json: { error: 'internal', message: err instanceof Error ? err.message : String(err) } };
         if (r.status === 500) console.error(err);

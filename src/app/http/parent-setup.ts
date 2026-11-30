@@ -19,6 +19,7 @@ import { redactHome } from '../workspace.ts';
 import { BUILD } from '../build.ts';
 import { backupsOf, listBackups, makeBackup } from '../cli/backup.ts';
 import { doctorWorkspace } from '../cli/doctor.ts';
+import { bookNeeds } from '../cli/textbook-inbox.ts';
 import { buildReport } from '../cli/report.ts';
 import type { AppContext, RouteResult } from './app.ts';
 
@@ -53,6 +54,12 @@ export async function setupSteps(ctx: AppContext): Promise<SetupStep[]> {
     { id: 'tablet', done: devices > 0, required: true, title: '让孩子的平板连上', detail: '用平板的相机扫这一页上「扫码打开」的那张码。' },
   ];
   if (profile) steps.push({ id: 'semester', done: profile.ok, required: true, title: '告诉老师孩子几年级', detail: profile.ok ? profile.detail : '老师要知道现在是几年级哪个学期,才讲得对。', grades: !profile.ok });
+  for (const n of await bookNeeds(ctx.ws, ctx.now())) {
+    if (!n.onHome || n.books.length || steps.some((s) => s.id === 'book-' + n.subject)) continue;
+    steps.push({ id: 'book-' + n.subject, done: false, required: true, title: '传这学期的' + (n.subject ?? '') + '课本',
+      detail: n.active ? '现在用的是《' + n.active.replace(/\.pdf$/i, '') + '》。' : '放好以后，孩子就能跟老师翻课本。',
+      link: { href: '/parent/books', text: '去传 ›' } });
+  }
   const access = by('server.access');
   if (access) steps.push({ id: 'pin', done: access.ok, required: false, title: '给家长端设个密码', detail: '现在连上家里网络的设备都能打开家长端。家长在旁边可以不设。', commands: [cliLine('cotutor pin')] });
   const sleep = by('mac.sleep') ?? by('windows.sleep');

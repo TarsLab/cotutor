@@ -127,13 +127,13 @@ export async function usableActivity(ws: Workspace, tutor: string, name: string)
  */
 export async function bookReady(ws: Workspace, tutor: string, now: Date): Promise<boolean> {
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  return pickBook(await listBooks(ws.paths.textbooks, subject || null), now) !== null;
+  return pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book) !== null;
 }
 
 /** 课本那张卡的封面:这学期那一册,画好的封面(没有 image = 孩子端先画占位、空闲时画第 1 页交上来);没有课本 = null */
 async function bookCover(ws: Workspace, tutor: string, now: Date): Promise<KidCover | null> {
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  const book = pickBook(await listBooks(ws.paths.textbooks, subject || null), now);
+  const book = pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book);
   if (!book) return null;
   const got = await readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book);
   return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}) };
@@ -156,10 +156,10 @@ async function homeworkCover(ws: Workspace, tutor: string, name?: string): Promi
   return { kind: 'homework', title, subject, ...(last ? { image: `/api/kid/homework/photo?tutor=${encodeURIComponent(tutor)}&book=${encodeURIComponent(title)}&day=${last.day}&f=${encodeURIComponent(last.name)}`, day: last.day } : {}) };
 }
 
-/** 还没有课本时给家长的一句(家长端首页、doctor):去哪下载、放哪、文件名要带什么 */
+/** 还没有课本时给家长的一句(家长端首页、doctor) */
 export function noBookNote(subject: string | null | undefined): string {
   const sub = canonicalSubject(subject);
-  return `vault 的 教材/ 下还没有${sub ?? '这一科'}的课本 PDF,孩子那边先不出。从国家中小学智慧教育平台下载这学期的课本,放进 教材/ 文件夹${sub ? `(文件名里带「${sub}」)` : ''}`;
+  return `还没有这学期的${sub ?? '这一科'}课本。`;
 }
 
 /** 孩子端点得进去的 activity:用得了(usableActivity),铺课本的还要有课本(bookReady) */

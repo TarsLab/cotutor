@@ -6,12 +6,13 @@
  * 没有"cwd 兜底":cotutor.json 是必需的政策文件(老师表在里面),没有它什么都跑不了。
  * 配置"在但解析不了"响亮报错,不静默走缺省。
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { ConfigError, UsageError } from '../shared/errors.ts';
 import { expandPath, redactDeep, redactHome } from '../shared/home.ts';
 import { SANDBOX_MARK, SKILLS_DIR, SandboxMarkSchema, type RootSource, type SandboxMark, type Workspace } from '../schema/workspace.ts';
 
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
@@ -196,8 +197,83 @@ export function readSandboxMark(root: string): SandboxMark | null {
   return r.data;
 }
 
+// 目录可以尚未建立；最近一个已存在的父目录也可能是链接。
+function diskPath(path: string): string {
+  try { return realpathSync(path); }
+  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return diskPath(resolve(parent, readlinkSync(path)));
+  return join(diskPath(parent), basename(path));
+}
+
+// vault 本身已拷进来的副本，也可能在教材目录里留下指向原 PDF 或分块目录的链接。
+const bookMaterial = (name: string): boolean => name === '待整理' || name === '.zones' || /\.pdf$/i.test(name);
+export function sharedBookLinks(dir: string, box?: string, top = true, seen = new Set<string>()): boolean {
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const real = realpathSync(dir);
+  if (seen.has(real)) return false;
+  seen.add(real);
+  for (const item of readdirSync(dir, { withFileTypes: true })) {
+    if (top && !bookMaterial(item.name)) continue;
+    const child = join(dir, item.name);
+    if (item.isSymbolicLink()) {
+      const target = statSync(child, { throwIfNoEntry: false });
+      if (!target || !box || !isInside(realpathSync(child), box)) return true;
+    }
+    if ((item.isDirectory() || item.isSymbolicLink()) && sharedBookLinks(child, box, false, seen)) return true;
+  }
+  return false;
+}
+
+/** 旧副本可能借用外置教材。先拷完再切换副本配置，直接 --workspace 打开也一样隔离。 */
+function localTextbooks(root: string, config: CotutorConfig, paths: Workspace['paths']): CotutorConfig {
+  const box = realpathSync(root);
+  if (isInside(diskPath(paths.textbooks), box) && !sharedBookLinks(paths.textbooks, box)) return config;
+  const vault = diskPath(paths.vault);
+  if (!isInside(vault, box)) throw new UsageError('试用副本的 vault 必须在副本里，才能拷入外置教材');
+  mkdirSync(vault, { recursive: true });
+  let dir = join(vault, ROLE_DEFAULTS.textbooks);
+  for (let i = 1; ; i++) {
+    try { mkdirSync(dir); break; }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+    dir = join(vault, i === 1 ? '教材-试用' : '教材-试用-' + i);
+  }
+  const file = join(root, CONFIG_FILE);
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  try {
+    if (statSync(paths.textbooks, { throwIfNoEntry: false })) {
+      const options = { recursive: true, dereference: true, preserveTimestamps: true, filter: (p: string) => !!statSync(p, { throwIfNoEntry: false }) };
+      if (isInside(dir, diskPath(paths.textbooks))) {
+        // 旧配置可能直接用 vault 根作教材目录，只取教材的内容，避免把副本拷进自身。
+        for (const name of readdirSync(paths.textbooks).filter(bookMaterial)) {
+          cpSync(join(paths.textbooks, name), join(dir, name), options);
+        }
+      } else cpSync(paths.textbooks, dir, options);
+    }
+    const raw = readJson(file) as { paths?: Record<string, string> };
+    const latest = parseConfig(raw, file);
+    const current = resolvePaths(root, latest.paths);
+    if (current.textbooks !== paths.textbooks) {
+      rmSync(dir, { recursive: true });
+      return localTextbooks(root, latest, current);
+    }
+    const dest = relative(vault, dir);
+    raw.paths = { ...raw.paths, textbooks: dest };
+    const next = parseConfig(raw, file);
+    writeFileSync(tmp, JSON.stringify(raw, null, 2) + '\n');
+    renameSync(tmp, file);
+    return next;
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
 export function assembleWorkspace(root: string, source: RootSource, config: CotutorConfig): Workspace {
   const sandbox = readSandboxMark(root);
+  if (sandbox) config = localTextbooks(root, config, resolvePaths(root, config.paths));
   return {
     root,
     source,

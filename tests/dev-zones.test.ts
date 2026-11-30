@@ -37,7 +37,7 @@ mkdirSync(join(root, '.cotutor', 'textbooks'), { recursive: true });
 writeFileSync(join(root, '.cotutor', 'textbooks', `${sha}.json`), JSON.stringify({ ...ix, sha }));
 
 interface Row { title: string; key: string; leaf: boolean; which: string; by?: string; pages: number[]; depth: number }
-interface List { books: { file: string; sha: string; lessons: Row[] }[]; stale: { sha: string; title: string | null; pages: number }[]; unreadable: string[] }
+interface List { books: { file: string; sha: string; lessons: Row[] }[]; unreadable: string[] }
 interface Lesson { which: string; version: string; layout: string; lessons: { title: string }[]; pages: { n: number; name: string; zones: ZonePage; cand: { lines: { id: string; ch?: number[][] }[]; cells: { id: string; kind: string }[] }; by?: string }[] }
 const get = async <T>(p: string): Promise<{ status: number; json: T }> => { const r = await route('GET', p, ctx); return { status: r.status, json: r.json as T }; };
 
@@ -45,7 +45,7 @@ const get = async <T>(p: string): Promise<{ status: number; json: T }> => { cons
 const list = (await get<List>('/api/dev/zones')).json;
 const fish = list.books[0]?.lessons.find((l) => l.title === '小鱼吹泡泡');
 check('列:课本、每一课的 key(课名@头一页)、最里一层能点开、现在用规则出的', list.books.length === 1 && list.books[0].file === FILE && fish?.key === '小鱼吹泡泡@2' && fish.leaf && fish.which === 'rules' && list.books[0].lessons.some((l) => !l.leaf && l.title === '古诗两首'), JSON.stringify(list.books[0]?.lessons.map((l) => [l.title, l.key, l.leaf, l.which])));
-check('列:没有旧分块、没有读不出的', list.stale.length === 0 && list.unreadable.length === 0);
+check('列:没有旧分块、没有读不出的', !('stale' in list) && list.unreadable.length === 0);
 
 // ---- 读一课 ----
 const L = '/api/dev/zones/lesson?b=' + encodeURIComponent(FILE) + '&l=' + encodeURIComponent('小鱼吹泡泡@2');
@@ -102,17 +102,18 @@ const old = vaultZonesDir(ws.paths.textbooks, 'abcdef0123456789');
 mkdirSync(old, { recursive: true });
 writeFileSync(join(old, 'p002.json'), JSON.stringify({ page: 2, zones: [] }));
 writeFileSync(join(old, 'book.json'), JSON.stringify({ title: '语文一年级下册', sha: 'abcdef0123456789', pages: { p002: { by: 'agent', at: '2026-11-20T00:00:00.000Z' } } }));
-const l2 = (await get<List>('/api/dev/zones')).json;
+const l2 = (await get<{ stale: { sha: string; title: string; pages: number }[] }>('/api/parent/books')).json;
 check('换过的课本:列出旧指纹的分块(册名、几页)', l2.stale.length === 1 && l2.stale[0].sha === 'abcdef0123456789' && l2.stale[0].title === '语文一年级下册' && l2.stale[0].pages === 1, JSON.stringify(l2.stale));
 {
   const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
   const { staleZoneDirs } = await import('../src/memory/textbook-zones.ts');
   const st = await staleZoneDirs(ws.paths.textbooks);
   const z = (await doctorWorkspace(ws.root, { probeEnv: false, env: {} })).checks.find((c) => c.name === 'textbook.zones');
-  check('doctor:换过的课本说一句(册名、几页),不挡用;现在用着的指纹不算', st.map((d) => d.sha).join() === 'abcdef0123456789' && z?.ok === false && z.required === false && z.detail.includes('《语文一年级下册》(1 页)') && Boolean(z.fix?.includes('工作台')), JSON.stringify([st, z]));
+  check('doctor:换过的课本说一句(册名、几页),不挡用;现在用着的指纹不算', st.map((d) => d.sha).join() === 'abcdef0123456789' && z?.ok === false && z.required === false && z.detail.includes('《语文一年级下册》(1 页)') && Boolean(z.fix?.includes('家长端「课本」页')), JSON.stringify([st, z]));
 }
-check('删旧的:现在用着的指纹不删', (await route('DELETE', '/api/dev/zones/stale?sha=' + sha, ctx)).status === 404);
-check('删旧的:旧指纹的整个目录删掉', (await route('DELETE', '/api/dev/zones/stale?sha=abcdef0123456789', ctx)).status === 200 && !existsSync(old));
+check('工作台的旧删除入口已移除', (await route('DELETE', '/api/dev/zones/stale?sha=abcdef0123456789', ctx)).status !== 200 && existsSync(old));
+check('删旧的:现在用着的指纹不删', (await route('DELETE', '/api/parent/books/stale?sha=' + sha, ctx)).status === 404);
+check('删旧的:旧指纹的整个目录删掉', (await route('DELETE', '/api/parent/books/stale?sha=abcdef0123456789', ctx)).status === 200 && !existsSync(old));
 {
   const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
   check('doctor:删掉以后不再说', !(await doctorWorkspace(ws.root, { probeEnv: false, env: {} })).checks.some((c) => c.name === 'textbook.zones'));

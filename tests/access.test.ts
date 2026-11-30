@@ -32,6 +32,7 @@ try {
   check('没设 PIN:匿名开家长端、工作台、配置接口都 200', (await anon('GET', '/parent')).status === 200 && (await anon('GET', '/dev')).status === 200 && (await anon('GET', '/api/config')).status === 200 && (await anon('GET', '/api/overview/today')).status === 200);
   check('没设 PIN:/api/auth 回 who 与 pin:false;对任何 PIN 都 401', ((await anon('GET', '/api/auth')).json as { who: string; pin: boolean }).pin === false && (await anon('POST', '/api/auth', { pin: '2468' })).status === 401);
   check('没设 PIN:谁都是 anon 或 local', (await access.whoOf(fakeReq('192.168.1.5'))) === 'anon' && (await access.whoOf(fakeReq('127.0.0.1'))) === 'local' && (await access.whoOf(fakeReq('::1'))) === 'local' && (await access.whoOf(fakeReq('::ffff:127.0.0.1'))) === 'local');
+  check('课本沿用家长锁：无 PIN 时异机可看页面和书架', (await anon('GET', '/parent/books')).status === 200 && (await anon('GET', '/api/parent/books')).status === 200);
   const d0 = await doctorWorkspace(root, { probeEnv: false });
   const a0 = d0.checks.find((c) => c.name === 'server.access');
   check('doctor:没设 PIN 提一句,不算错(required false),fix 是 cotutor pin', a0?.ok === false && a0.required === false && a0.fix === 'cotutor pin' && a0.detail.includes('没上锁'), JSON.stringify(a0));
@@ -42,6 +43,9 @@ try {
   check('PIN 要 4–8 位数字', threw.includes('4 到 8 位'));
   await setPin('2468');
   check('设了:孩子端白名单照旧开', (await Promise.all(['/', '/api/kid/home', '/api/kid/conversations/math-tutor/today', '/api/health', '/dictation', '/api/dictation', '/api/live/chinese-tutor/ws', '/stage/', '/kid/theme.css', '/favicon.svg', '/icon-180.png', '/manifest.webmanifest'].map((p) => anon('GET', p)))).every((r) => r.status !== 401));
+  for (const [method, path] of [['GET','/parent/books'], ['GET','/api/parent/books'], ['GET','/api/parent/books/result'], ['POST','/api/parent/books/upload'], ['PUT','/api/parent/books/use'], ['PUT','/api/parent/books/move'], ['DELETE','/api/parent/books/file'], ['DELETE','/api/parent/books/stale'], ['DELETE','/api/parent/books/inbox']]) {
+    check('课本设 PIN 后要求凭证 ' + path, (await anon(method, path)).status === 401);
+  }
   const gate = await anon('GET', '/parent');
   check('设了:匿名开家长端是输 PIN 的页(401 + html),页面不含孩子端以外的路径泄露', gate.status === 401 && (gate.html ?? '').includes('家长的页') && (gate.html ?? '').includes("fetch('/api/auth'"), String(gate.status));
   check('输 PIN 页的脚本能解析', (() => { const js = /<script>([\s\S]*?)<\/script>/.exec(gate.html ?? '')?.[1] ?? ''; try { new Function(js); return js.length > 0; } catch { return false; } })());

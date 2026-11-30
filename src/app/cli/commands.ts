@@ -130,7 +130,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     usage: ['cotutor pin [--pin <4-8 位数字>]', 'cotutor pin off | status [--json]'],
     subs: ['off', 'status'], maxArgs: 1, json: true,
     flags: [{ name: 'pin', value: '<数字>', desc: '设成这个 PIN(不带它在终端里会问)', subs: [''] }],
-    notes: ['锁家长端 /parent 和工作台 /dev;没设就对局域网全开', '这台电脑上免密;所有孩子共用'],
+    notes: ['锁家长端 /parent 和工作台 /dev。未设时笔记仅本机可读', '这台电脑上免密;所有孩子共用'],
     effects: ['要人来:PIN 由家长自己设,不要说给 AI 助手'],
     examples: ['cotutor pin status --json', 'cotutor pin off'],
   },

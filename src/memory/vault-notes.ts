@@ -415,12 +415,17 @@ export function tidyMemoryPrompt(opts: { date: string; count: number; cap: numbe
  * 记忆留末尾——应用往末尾追加,最新的在后面,截开头丢的是旧的(留开头的话越记越看不到新的)。
  * 末尾那头从一行的开头起,不截半行。
  */
+export function noteCut(text: string, limit: number, keep: 'head' | 'tail'): number {
+  if (keep === 'head') return Math.min(text.length, limit);
+  const start = Math.max(0, text.length - limit);
+  const nl = text.indexOf('\n', start);
+  return !start || text[start - 1] === '\n' || nl < 0 ? start : nl + 1;
+}
+
 export function clipNote(text: string, limit: number, keep: 'head' | 'tail'): { text: string; cut: boolean } {
   if (text.length <= limit) return { text, cut: false };
   if (keep === 'head') return { text: `${text.slice(0, limit)}\n……(后面截掉了,要看全文自己用 read_file 读)`, cut: true };
-  const tail = text.slice(-limit);
-  const nl = tail.indexOf('\n');
-  const aligned = text.at(-limit - 1) === '\n' || nl < 0 ? tail : tail.slice(nl + 1);
+  const aligned = text.slice(noteCut(text, limit, keep));
   return { text: `……(前面旧的截掉了,下面是最近的;要看全文自己用 read_file 读)\n${aligned}`, cut: true };
 }
 

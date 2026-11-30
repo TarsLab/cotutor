@@ -56,6 +56,8 @@ import { doctorWorkspace } from '../cli/doctor.ts';
 import { VOICE_GALLERY_PAGE } from '../../ui/dev/voice-gallery-page.ts';
 import { BusyError, Runner } from '../../runtime/runner.ts';
 import { sendFile } from './send-file.ts';
+import { PARENT_NOTES_PAGE } from '../../ui/parent/parent-notes-page.ts';
+import { parentVaultRoute } from './parent-vault.ts';
 import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
 import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
@@ -100,6 +102,8 @@ export interface RouteResult {
   html?: string;
   /** 静态文件(配音);handler 流式发 */
   file?: string;
+  /** vault 附件固定 MIME，SVG 独立打开时也在禁用脚本的沙箱中。 */
+  sandboxFile?: boolean;
   /** 现生成的二进制(主屏幕图标、网页图标) */
   body?: Uint8Array;
   contentType?: string;
@@ -124,7 +128,7 @@ export interface AppContext {
   openCalls: (() => number) | null;
   /** 重读 cotutor.json(改了才读) */
   reload(): Promise<void>;
-  /** 家长端与工作台的锁(access.ts):机器级 PIN,没设就全开;测试可注入 */
+  /** 家长端与工作台的锁(access.ts):机器级 PIN，测试可注入。未设时笔记接口仅本机可读 */
   access: Access;
   /** 百炼(bailian.ts):孩子端要它才打得开,家长端配;测试可注入 */
   bailian: Bailian;
@@ -582,7 +586,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const vault = await readdir(ws.paths.vault).then(() => 'ok', (err: NodeJS.ErrnoException) => (err.code === 'EPERM' || err.code === 'EACCES' ? 'denied' : 'missing'));
       return { status: 200, json: { ok: true, configError: ctx.configError, started: BUILD.started, version: BUILD.version, commit: shortCommit(BUILD.commit), dirty: BUILD.dirty, head: shortCommit(head), changed: codeChanged(BUILD.commit, head), pid: process.pid, mode: process.env.COTUTOR_SERVICE ? 'service' : 'foreground', vault, calls: ctx.openCalls?.() ?? 0, bailian: ctx.bailian.status().ready, bailianTrouble: ctx.bailian.trouble(), latest: isNewer(knownLatest(), BUILD.version) ? knownLatest() : null, latestNotes: isNewer(knownLatest(), BUILD.version) ? knownNotes() : [] } };
     }
-    // 家长端与工作台的锁(access.ts):对 PIN 换 cookie;设了 PIN、没凭证的设备,孩子端以外的页面回输 PIN 的页、接口回 401。没设 PIN 什么都不拦
+    // 家长端与工作台的锁(access.ts):对 PIN 换 cookie;设了 PIN、没凭证的设备,孩子端以外的页面回输 PIN 的页、接口回 401。没设 PIN 时，笔记接口只给本机
     if (p === '/api/auth') {
       if (method === 'GET') return { status: 200, json: { who, pin: await ctx.access.pinSet() } };
       if (method !== 'POST') return { status: 405, json: { error: 'method_not_allowed' } };
@@ -590,9 +594,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (r.ok) return { status: 200, json: { ok: true }, setCookie: r.cookie };
       return { status: r.retryMs ? 429 : 401, json: { error: r.retryMs ? 'locked' : 'pin', ...(r.retryMs ? { retryMs: r.retryMs } : {}) } };
     }
-    if (who === 'anon' && !isKidPath(p) && (await ctx.access.pinSet())) {
-      return method === 'GET' && !p.startsWith('/api/') ? { status: 401, html: gatePage(ws.config.title) } : { status: 401, json: { error: 'auth', message: '要家长 PIN:在 /parent 或 /dev 上输一次' } };
+    const vaultRequest = p === '/api/parent/vault' || p.startsWith('/api/parent/vault/');
+    if (who !== 'local' && !isKidPath(p) && (who === 'anon' || vaultRequest)) {
+      const pin = await ctx.access.pinSet();
+      if (vaultRequest && !pin) return { status: 403, json: { error: 'local_only' } };
+      if (pin && who === 'anon') return method === 'GET' && !p.startsWith('/api/') ? { status: 401, html: gatePage(ws.config.title) } : { status: 401, json: { error: 'auth', message: '要家长 PIN:在 /parent 或 /dev 上输一次' } };
     }
+    if (vaultRequest) return await parentVaultRoute(method, url, ctx, who === 'local');
+    if (p === '/parent/notes' && method === 'GET') return { status: 200, html: PARENT_NOTES_PAGE };
     // 工作台概览:近七天的轮数、今天各老师、用量、要看一眼的轮次;体检 = doctor 不带 --live(不花钱)
     if (p === '/api/dev/overview' && method === 'GET') return { status: 200, json: await devOverview(ws) };
     // 孩子端的设备:对话页拿它给每轮写设备名;起名写进设备表,空着 = 去掉名字

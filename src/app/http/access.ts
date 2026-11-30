@@ -1,6 +1,6 @@
 /**
  * 家长端与工作台的锁:一个机器级 PIN,孩子端永远不要。
- * - **没设 PIN:行为和以前一字不差**,局域网全开。家长在旁边、用完收回 iPad 的家可以不设;doctor 的 server.access 提一句,不算错。
+ * - 没设 PIN：笔记接口仅本机可读，其他家长端页面与工作台在局域网开放。家长在旁边、用完收回 iPad 的家可以不设;doctor 的 server.access 提一句,不算错。
  * - 设了:孩子端的路径(下面的白名单)照旧开;其余页面与接口要凭证。**本机(127.0.0.1 / ::1)免密**,所以电脑上开工作台、
  *   探针脚本、测试都不用改;别的设备在 /parent、/dev 上输一次 PIN,拿一枚 HttpOnly cookie:HMAC 签的过期时间(90 天),不存会话表,重启 serve 还在。
  * - PIN 存 ~/.config/cotutor/pin.json(scrypt 哈希,不存明文),签 cookie 的密钥在同目录 secret;**改 PIN 换密钥**,所有设备重输。连错 5 次锁 60 秒(挡孩子的好奇心够了)。
@@ -61,7 +61,7 @@ export async function setPin(pin: string, files: { pin?: string; secret?: string
   await writeFile(files.secret ?? USER_SECRET_FILE, randomBytes(32).toString('hex'), { mode: 0o600 });
 }
 
-/** 撤掉 PIN:回到全开 */
+/** 撤掉 PIN：笔记恢复为仅本机可读 */
 export async function clearPin(files: { pin?: string; secret?: string } = {}): Promise<void> {
   await rm(files.pin ?? USER_PIN_FILE, { force: true });
   await rm(files.secret ?? USER_SECRET_FILE, { force: true });

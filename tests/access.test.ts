@@ -1,5 +1,5 @@
 /**
- * 家长端与工作台的锁(src/app/http/access.ts):没设 PIN 全开、设了孩子端白名单照旧开、别的要凭证;
+ * 家长端与工作台的锁(src/app/http/access.ts):没设 PIN 笔记只给本机、设了孩子端白名单照旧开、别的要凭证;
  * 本机免密;对 PIN 换 cookie;连错锁;改 PIN 换密钥;doctor 的 server.access;孩子端页面源码里用到的接口都在白名单里。
  */
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -27,12 +27,18 @@ try {
   const local = (method: string, p: string, body?: unknown) => route(method, p, ctx, body);
   const fakeReq = (addr: string, cookie?: string) => ({ headers: cookie ? { cookie } : {}, socket: { remoteAddress: addr } });
 
-  // ---- 没设 PIN:和以前一字不差 ----
+  // ---- 没设 PIN：远端能看说明，不能读笔记接口 ----
   check('PIN 文件在机器级 ~/.config/cotutor/', USER_PIN_FILE === join(home, '.config', 'cotutor', 'pin.json'), USER_PIN_FILE);
   check('没设 PIN:匿名开家长端、工作台、配置接口都 200', (await anon('GET', '/parent')).status === 200 && (await anon('GET', '/dev')).status === 200 && (await anon('GET', '/api/config')).status === 200 && (await anon('GET', '/api/overview/today')).status === 200);
   check('没设 PIN:/api/auth 回 who 与 pin:false;对任何 PIN 都 401', ((await anon('GET', '/api/auth')).json as { who: string; pin: boolean }).pin === false && (await anon('POST', '/api/auth', { pin: '2468' })).status === 401);
   check('没设 PIN:谁都是 anon 或 local', (await access.whoOf(fakeReq('192.168.1.5'))) === 'anon' && (await access.whoOf(fakeReq('127.0.0.1'))) === 'local' && (await access.whoOf(fakeReq('::1'))) === 'local' && (await access.whoOf(fakeReq('::ffff:127.0.0.1'))) === 'local');
   check('课本沿用家长锁：无 PIN 时异机可看页面和书架', (await anon('GET', '/parent/books')).status === 200 && (await anon('GET', '/api/parent/books')).status === 200);
+  const notesPaths = ['tree', 'version', 'note?path=孩子.md', 'asset?path=图.png'];
+  for (const path of notesPaths) {
+    const r = await anon('GET', '/api/parent/vault/' + path);
+    check('没设 PIN 笔记接口只回 local_only ' + path, r.status === 403 && JSON.stringify(r.json) === '{"error":"local_only"}' && !r.file && !r.html);
+  }
+  check('远端只拿到通用笔记页，本机能取目录', (await anon('GET', '/parent/notes')).html?.includes('笔记只在那台电脑上打开') && (await local('GET', '/api/parent/vault/tree')).status === 200);
   const d0 = await doctorWorkspace(root, { probeEnv: false });
   const a0 = d0.checks.find((c) => c.name === 'server.access');
   check('doctor:没设 PIN 提一句,不算错(required false),fix 是 cotutor pin', a0?.ok === false && a0.required === false && a0.fix === 'cotutor pin' && a0.detail.includes('没上锁'), JSON.stringify(a0));
@@ -46,6 +52,7 @@ try {
   for (const [method, path] of [['GET','/parent/books'], ['GET','/api/parent/books'], ['GET','/api/parent/books/result'], ['POST','/api/parent/books/upload'], ['PUT','/api/parent/books/use'], ['PUT','/api/parent/books/move'], ['DELETE','/api/parent/books/file'], ['DELETE','/api/parent/books/stale'], ['DELETE','/api/parent/books/inbox']]) {
     check('课本设 PIN 后要求凭证 ' + path, (await anon(method, path)).status === 401);
   }
+  check('设 PIN 后远端先登录，本机和有凭证的家长都能读', (await anon('GET', '/parent/notes')).status === 401 && (await Promise.all(notesPaths.map(p => anon('GET', '/api/parent/vault/'+p)))).every(r => r.status === 401) && (await local('GET', '/api/parent/vault/tree')).status === 200 && (await route('GET', '/api/parent/vault/tree', ctx, undefined, 'parent')).status === 200);
   const gate = await anon('GET', '/parent');
   check('设了:匿名开家长端是输 PIN 的页(401 + html),页面不含孩子端以外的路径泄露', gate.status === 401 && (gate.html ?? '').includes('家长的页') && (gate.html ?? '').includes("fetch('/api/auth'"), String(gate.status));
   check('输 PIN 页的脚本能解析', (() => { const js = /<script>([\s\S]*?)<\/script>/.exec(gate.html ?? '')?.[1] ?? ''; try { new Function(js); return js.length > 0; } catch { return false; } })());
@@ -71,13 +78,15 @@ try {
   now = new Date(now.getTime() + 61_000);
   check('60 秒后对的又能进', (await anon('POST', '/api/auth', { pin: '2468' })).status === 200);
 
-  // ---- 改 PIN 换密钥;撤掉回全开 ----
+  // ---- 改 PIN 换密钥，撤掉后远端笔记恢复为锁定 ----
   await setPin('1357');
   check('改 PIN:旧 cookie 作废,旧 PIN 不认', (await access.whoOf(fakeReq('192.168.1.5', `${COOKIE_NAME}=${token}`))) === 'anon' && (await anon('POST', '/api/auth', { pin: '2468' })).status === 401 && (await anon('POST', '/api/auth', { pin: '1357' })).status === 200);
   const d1 = await doctorWorkspace(root, { probeEnv: false });
   check('doctor:设了 PIN 是 ok', d1.checks.find((c) => c.name === 'server.access')?.ok === true);
   await clearPin();
-  check('撤掉:文件没了,匿名又全开', (await readPin()) === null && (await anon('GET', '/parent')).status === 200 && (await anon('GET', '/api/config')).status === 200);
+  check('撤掉后 PIN 文件已移除，局域网可开记录和配置', (await readPin()) === null && (await anon('GET', '/parent')).status === 200 && (await anon('GET', '/api/config')).status === 200);
+
+  check('撤掉 PIN 后，残留 parent 身份也不能读远端笔记', (await route('GET', '/api/parent/vault/tree', ctx, undefined, 'parent')).status === 403);
 
   // ---- 护栏:孩子端页面(孩子模式)源码里用到的接口都在白名单里;家长模式才有的那几条不在 ----
   const used = new Set([...KID_PAGE.matchAll(/'(\/api\/[a-z-]+(?:\/[a-z-]+)?)/g)].map((m) => m[1]));

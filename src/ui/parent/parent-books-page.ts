@@ -30,14 +30,14 @@ button:hover,.btn:hover{background:var(--soft)}button:focus-visible,a:focus-visi
 .drop{padding:14px;border:1px dashed #cfc7b9;border-radius:10px;margin:12px 18px;color:var(--dim);text-align:center;font-size:14px}.dragging::after{content:"松开放进待整理";position:fixed;inset:10px;z-index:8;border:3px dashed var(--accent);border-radius:16px;background:#fbf1eaed;display:grid;place-content:center;color:var(--accent);font-size:24px;pointer-events:none}
 progress{accent-color:var(--accent);height:8px;width:min(220px,100%);vertical-align:middle}
 dialog{color:var(--ink);background:white;border:0;border-radius:16px;padding:0;width:min(560px,calc(100% - 24px));max-height:85dvh;box-shadow:0 24px 80px #0003}dialog::backdrop{background:#2a261f75}dialog .head{position:sticky;top:0;background:white;z-index:1}dialog .body{padding:4px 20px 20px}.step{padding:14px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.step h3{margin-bottom:7px}.step p{font-size:14px;color:var(--dim);margin:5px 0}.step code,.prompt{display:block;background:var(--soft);border-radius:8px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
-.report{padding:15px 18px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:15px;line-height:1.7}.detail summary{padding:13px 18px;cursor:pointer}.detail .line{padding-block:9px}.group{background:var(--soft);padding:8px 18px;color:var(--dim)}.crumb{margin-bottom:12px}.crumb a{color:var(--accent);text-decoration:none}
+.report{padding:15px 18px;overflow-wrap:anywhere;font-family:inherit;font-size:15px;line-height:1.7}.report pre,.report .table-wrap{overflow:auto}.report table{border-collapse:collapse}.report td,.report th{padding:4px 8px;border:1px solid var(--line)}.detail summary{padding:13px 18px;cursor:pointer}.detail .line{padding-block:9px}.group{background:var(--soft);padding:8px 18px;color:var(--dim)}.crumb{margin-bottom:12px}.crumb a{color:var(--accent);text-decoration:none}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:20;background:#302d29;color:white;padding:8px 14px;border-radius:10px;opacity:0;pointer-events:none}#toast.on{opacity:1}.empty{padding:18px;color:var(--dim)}
 .result-head{align-items:center}.facts,.units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.facts .detail .grow{display:grid;grid-template-columns:82px 1fr;align-items:baseline;gap:8px}.facts .detail .grow b{font-weight:500;color:var(--dim);font-size:14px}.facts .detail .grow .meta{font-size:14px;color:var(--ink)}.units{padding:0 18px 16px;align-items:start}.unit{min-width:0}.unit .line{padding:8px 4px;gap:8px;font-size:14px}.unit .group{padding:8px}
 @media(max-width:700px){.facts,.units{grid-template-columns:1fr;gap:0}.units{padding:0 12px 12px}.result-head{flex-wrap:wrap}}
 ${BRAND_CSS}
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
 </style></head><body><main>
-<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
+<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
 <dialog id="modal"><header class="head"><h2 id="dialogTitle" class="grow"></h2><button id="close" aria-label="关上">关上</button></header><div class="body" id="modalBody"></div></dialog>
@@ -496,7 +496,7 @@ function resultPage(b) {
       )
     )
   ];
-  const report = b.report && card('助手的报告', h('pre', { class: 'report' }, b.report));
+  const report = b.reportHtml && card('助手的报告', h('div', { class: 'report', html: b.reportHtml }));
   if (complete && report) els.push(report);
   const recognized = b.title.match(/^(.+?)([一二三四五六七八九十]+年级[上下]册)-(.+)$/);
   const facts = block(complete ? 'folded' : 'facts');

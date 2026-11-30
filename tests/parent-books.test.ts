@@ -133,6 +133,7 @@ try {
       from: { file: string };
       workspace: string;
       report: string;
+      reportHtml: string;
       lessons: { title: string; done: boolean; by: string; at: string }[];
     };
   };
@@ -154,6 +155,7 @@ try {
   assert.equal(book.done, 1);
   assert.equal(book.state, 'working');
   assert.equal(book.report, '第一版');
+  assert.equal(book.reportHtml, '<p>第一版</p>');
   assert.equal(book.from.file, '下载.pdf');
   assert.equal(book.lessons.find((l) => l.title === '小鱼吹泡泡')?.by, 'agent');
   now = new Date(now.getTime() + 3600_001);

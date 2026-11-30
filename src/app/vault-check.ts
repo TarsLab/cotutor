@@ -13,7 +13,7 @@ import { localDate } from '../shared/time.ts';
 import { defaultVaultOf, homePath, isInside, redactHome, vaultSeparate } from './workspace.ts';
 
 interface Check { name: string; ok: boolean; detail: string; fix?: string }
-export interface VaultIssue { detail: string; fix: string }
+export interface VaultIssue { detail: string; fix: string; kind?: 'owner' | 'duplicate' }
 export interface VaultFileCheck { path: string; issues: VaultIssue[] }
 
 export interface VaultInspection {
@@ -43,7 +43,7 @@ async function dailyNotesCheck(ws: Workspace): Promise<Check | null> {
   }
 }
 
-export async function inspectVault(ws: Workspace, now = new Date()): Promise<VaultInspection> {
+export async function inspectVault(ws: Workspace, now = new Date(), visit?: (note: VaultNote, indexed: boolean) => void): Promise<VaultInspection> {
   const checks: Check[] = [];
   const rows = new Map<string, VaultFileCheck>();
   const issues: VaultIssue[] = [];
@@ -52,8 +52,8 @@ export async function inspectVault(ws: Workspace, now = new Date()): Promise<Vau
     rows.set(path, r);
     return r;
   };
-  function record(path: string | null, detail: string, fix: string): VaultIssue {
-    const issue = { detail, fix };
+  function record(path: string | null, detail: string, fix: string, kind?: VaultIssue['kind']): VaultIssue {
+    const issue = { detail, fix, ...(kind ? { kind } : {}) };
     (path === null ? issues : row(path).issues).push(issue);
     return issue;
   }
@@ -83,6 +83,7 @@ export async function inspectVault(ws: Workspace, now = new Date()): Promise<Vau
   const { notes, files } = await scanVault(ws, {
     unreadable: (path) => record(path, '读不到，无法检查这处笔记', '确认已下载到本机、当前用户有读取权限'),
     markdown(n, indexed, problems) {
+      visit?.(n, indexed);
       row(n.path);
       if (problems.length) record(n.path, '文件头有属性读不准', problems.join('，'));
       const kind = n.props.cotutor;
@@ -96,7 +97,7 @@ export async function inspectVault(ws: Workspace, now = new Date()): Promise<Vau
       } else if (!indexed) {
         record(n.path, '日记与计划目录里的笔记按日期读取，这个 cotutor 属性不会参与选篇', '要让老师按属性读这篇，把它挪到库内其他目录');
       } else if (kind === 'memory' && !owners.has(n.props.agent?.trim())) {
-        record(n.path, '记忆的 agent 对不上，老师读不到这篇记忆', '填 cotutor.json 里的老师名、已安装的 老师/activity 或 all');
+        record(n.path, '记忆的 agent 对不上，老师读不到这篇记忆', '填 cotutor.json 里的老师名、已安装的 老师/activity 或 all', 'owner');
       } else if (kind === 'subject' || kind === 'textbook') {
         if (!subjects.has(n.props.subject?.trim())) record(n.path, 'subject 对不上，老师找不到这科的笔记', '照 cotutor.json 里这位老师的 subject 填学科');
         if (!n.props.semester?.trim()) record(n.path, '缺 semester，老师找不到这学期的笔记', '填这篇对应的学期，如 二年级上');
@@ -118,7 +119,7 @@ export async function inspectVault(ws: Workspace, now = new Date()): Promise<Vau
     if (paths.length < 2) return;
     const detail = `同类笔记重复，老师读的是 ${paths[0]}`;
     const fix = '核对内容后只给一篇保留这组属性';
-    for (const path of paths) repeated.set(path, record(path, path === paths[0] ? `${detail}，另有 ${paths.slice(1).join('、')}` : detail, fix));
+    for (const path of paths) repeated.set(path, record(path, path === paths[0] ? `${detail}，另有 ${paths.slice(1).join('、')}` : detail, fix, 'duplicate'));
   }
   if (base.profile) duplicates([base.profile.path, ...base.extraProfiles]);
   const groups = new Map<string, string[]>();

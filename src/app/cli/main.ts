@@ -712,7 +712,7 @@ export async function main(argv: string[]): Promise<void> {
         return;
       }
       case 'pin': {
-        // cotutor pin [off | status] [--pin <数字>]:家长端与工作台的锁(src/app/http/access.ts)。机器级,不要 workspace;没设就全开
+        // cotutor pin [off | status] [--pin <数字>]:家长端与工作台的锁(src/app/http/access.ts)。机器级，不需要 workspace
         const arg = positionals[0];
         if (arg === 'off') await clearPin();
         else if (arg !== 'status') {
@@ -728,7 +728,7 @@ export async function main(argv: string[]): Promise<void> {
         }
         const rec = await readPin();
         if (json) process.stdout.write(`${JSON.stringify({ pin: rec !== null, at: rec?.at ?? null, file: redactHome(USER_PIN_FILE) }, null, 2)}\n`);
-        else process.stdout.write(rec ? `设了 PIN(${rec.at.slice(0, 10)},${redactHome(USER_PIN_FILE)}):iPad 上开 /parent、/dev 要输一次,这台电脑免密;刚改过的话以前登录过的设备要重输。撤掉:cotutor pin off\n` : '没设 PIN:家长端与工作台对局域网全开(家长在旁边、用完收回 iPad 可以这样)。设一个:cotutor pin --pin 2468\n');
+        else process.stdout.write(rec ? `设了 PIN(${rec.at.slice(0, 10)},${redactHome(USER_PIN_FILE)}):iPad 上开 /parent、/dev 要输一次,这台电脑免密;刚改过的话以前登录过的设备要重输。撤掉:cotutor pin off\n` : '没设 PIN。笔记只在这台电脑上可读，其他家长端页面与工作台在局域网开放。运行 cotutor pin 可设置密码。\n');
         return;
       }
       case 'cert': {

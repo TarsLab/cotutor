@@ -5,6 +5,7 @@
  * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、选用这一册
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
+import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { copyFile, link, lstat, mkdir, open, readFile, rm, unlink } from 'node:fs/promises';
@@ -169,6 +170,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     state,
     last,
     report,
+    reportHtml: report ? renderMarkdown(report) : null,
     cover: cover ? '/api/kid/textbook/cover?b=' + encodeURIComponent(file) + '&v=' + cover.key : null
   };
 }

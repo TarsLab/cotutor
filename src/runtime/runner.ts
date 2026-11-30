@@ -114,8 +114,8 @@ export interface SendInput {
   live?: NonNullable<ContextPack['live']>;
 }
 
-/** 页上一件事记下以后回通话的:say = 嘴照念的(点字的念法);still: false = 不替他叫老师;shot = 窗图;asked = 老师请着用笔时落的(收笔替他交) */
-export type BoardDone = { thread: string; say: string | null; still?: false; shot?: true; asked?: true };
+/** 页上一件事记下以后回通话的:say = 嘴照念的(点字的念法);shot = 窗图;asked = 老师请着用笔时落的(收笔替他交) */
+export type BoardDone = { thread: string; say: string | null; shot?: true; asked?: true };
 
 export interface SendStarted {
   tutor: string;
@@ -393,9 +393,7 @@ export class Runner {
     const index = await readIndex(ws, tutor, date);
     const ths = threads(index.messages);
     if (!index.messages.find((_, i) => ths[i] === thread)?.base) return null;
-    const r = await this.boardStep(ws, tutor, date, thread, b.base, b);
-    // 孩子还没开口(只进了门):点字、挪窗都只记下,通话不替他叫老师(still: false),等他先说
-    return r && !r.shot && !spokeIn(index.messages, thread) ? { ...r, still: false } : r;
+    return this.boardStep(ws, tutor, date, thread, b.base, b);
   }
 
   /** boardEvent 的后半:话题与页已经验过 */
@@ -441,7 +439,7 @@ export class Runner {
       if (!ok) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'open', text: page.title, base: page.id });
       if (!toc) await rememberBook(ws, book.file, page.title, now);
-      return { thread, say: null, still: false };
+      return { thread, say: null };
     }
     // 点读了一回:只记一笔(读到哪停的),不念、不叫老师——他在听课文
     if (b.k === 'read') {
@@ -451,7 +449,7 @@ export class Runner {
       if (!cur || cur.id !== base || cur.kind !== 'book') return null;
       const rate = b.rate === 0.5 || b.rate === 0.75 || b.rate === 1.25 ? b.rate : undefined;
       await appendBoard(ws, tutor, date, thread, { at, k: 'read', base, from: b.from, to: b.to, ...(b.done === true ? { done: true as const } : {}), ...(rate ? { rate } : {}) });
-      return { thread, say: null, still: false };
+      return { thread, say: null };
     }
     // 点读一块:孩子点了分块里的一块听它的念法(声音孩子端自己放),记一笔,不叫老师
     if (b.k === 'hear') {
@@ -459,11 +457,11 @@ export class Runner {
       const cur = lessonPage(await readLesson(ws, tutor, date, thread));
       if (!cur || cur.id !== base || cur.kind !== 'book') return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'hear', base, text: b.text.trim() });
-      return { thread, say: null, still: false };
+      return { thread, say: null };
     }
     if (b.k === 'turn') {
       if (typeof b.item !== 'string' || b.item.length > 60 || typeof b.deg !== 'number' || !Number.isFinite(b.deg)) return null;
-      return (await step({ t: 'turn', item: b.item, deg: b.deg })) ? { thread, say: null, still: false } : null;
+      return (await step({ t: 'turn', item: b.item, deg: b.deg })) ? { thread, say: null } : null;
     }
     if (b.k === 'stroke' || b.k === 'wipe') {
       const pts = b.k === 'stroke' && Array.isArray(b.pts) ? b.pts.slice(0, LESSON_INK_POINTS) : [];
@@ -493,7 +491,7 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       // 老师请着用笔(写、圈…)时落的:收笔替他交;没请他自己画的不交,随下一轮走
       const asked = b.k === 'stroke' && (lessonPage(after)?.open ?? []).some((o) => PEN_ASKS.includes(o));
-      return { thread, say: null, still: false, ...(asked ? { asked: true as const } : {}) };
+      return { thread, say: null, ...(asked ? { asked: true as const } : {}) };
     }
     // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了);请着用笔时同落笔一样替他交
     if (b.k === 'cell') {
@@ -505,7 +503,7 @@ export class Runner {
       const model = typeof b.text === 'string' && b.text.length <= 4 && b.text.trim() ? b.text.trim() : undefined;
       await appendBoard(ws, tutor, date, thread, { at, k: 'cell', base, id: b.id, ...(model ? { text: model } : {}), ...(b.blank === true ? { blank: true as const } : {}), ...(strokes.length ? {} : { clear: true as const }) });
       const asked = strokes.length > 0 && (lessonPage(after)?.open ?? []).some((o) => PEN_ASKS.includes(o));
-      return { thread, say: null, still: false, ...(asked ? { asked: true as const } : {}) };
+      return { thread, say: null, ...(asked ? { asked: true as const } : {}) };
     }
     if (b.k === 'view' || b.k === 'shot') {
       const box = Array.isArray(b.box) && b.box.length === 4 && b.box.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (b.box as [number, number, number, number]) : null;
@@ -534,7 +532,7 @@ export class Runner {
       // 这一册翻到哪、窗停在哪(下次进门摆回来);目录不记
       if (page.kind === 'book' && page.title !== BOOK_TOC) await rememberBook(ws, page.src, page.title, new Date(at), box);
       else if (page.kind === 'workbook') await rememberBook(ws, workbookPageId(page.src), page.title, new Date(at), box);
-      return { thread, say: null, still: false };
+      return { thread, say: null };
     }
     // 揭开的可以是盖住的算式(盖: 6×4=24),不只是字词
     if ((b.k !== 'pick' && b.k !== 'reveal') || typeof b.text !== 'string' || !(pickable(b.text) || (b.k === 'reveal' && b.text.trim().length > 0 && Array.from(b.text).length <= BOOK_MARK_CHARS))) return null;
@@ -835,12 +833,6 @@ export class Runner {
       await deleteThread(ws, tutor, date, thread);
       return true;
     } finally { this.active.delete(tutor); }
-  }
-
-  /** 应用替孩子叫了一次老师(他在板上点完了一直没出声):记进板的日志 */
-  async boardStill(tutor: string, date: string, thread: string): Promise<void> {
-    const now = (this.opts.now ?? (() => new Date()))();
-    await appendBoard(this.getWs(), tutor, date, thread, { at: now.toISOString(), k: 'still' });
   }
 
   running(tutor: string): { job: string; date: string } | null {

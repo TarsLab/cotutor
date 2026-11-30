@@ -1,7 +1,7 @@
 /**
  * 一节课(铺着孩子拍的照片)在实时那条线上(假百炼 _fake-realtime.ts + 假老师 + 假看图,不花钱):
  * 孩子端报 {t:'board', body:{k:'pick'…}} → 记进板的日志、不起脑;安静时嘴照念这个字的念法(认字时写好的),孩子按着时不念;
- * 点完了 stillMs 没动静,应用替他叫一次老师(live.app: still,上下文包带上他点了什么);连着只叫一次,孩子开口了才再叫。
+ * 点了字不叫老师(他在自己读),他开口那一轮的上下文包带上点了什么。
  * 孩子先说:点了砖只进门(/api/kid/enter,不起一轮),没开口就走的删掉,开口那条接在进门的话题上。
  * 课本的目录上点了一课(boardEvent 回 open):替他起一轮,消息带 open。
  */
@@ -55,7 +55,7 @@ const epoch = Date.now();
 let start = new Date(2026, 10, 16, 12);
 const ctx = createContext(loadWorkspace(wsRoot), { look, now: () => new Date(start.getTime() + Date.now() - epoch) });
 await ctx.reload();
-const liveUpgrade = makeLiveUpgrade({ endpoint: fake.endpoint, stillMs: 900, pen: { blankMs: 700, stripMs: 1500, retryMs: 200 } });
+const liveUpgrade = makeLiveUpgrade({ endpoint: fake.endpoint, pen: { blankMs: 700, stripMs: 1500, retryMs: 200 } });
 const server = createServer(createHandler(ctx));
 server.on('upgrade', (req, socket, head) => { void liveUpgrade(req, socket, head, ctx).then((took) => { if (!took) socket.destroy(); }); });
 await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -101,12 +101,6 @@ await settle();
   check('点字不起脑', msgs.filter((m) => m.t === 'turn').length === turns && ctx.runner.running(T) === null);
   const log = await readBoard(ws0, T, today, thread);
   check('记进板的日志', log.some((e) => e.k === 'pick' && e.text === '变' && e.base === PAGE), JSON.stringify(log));
-  // 他接着按了说话(又松开不说):等着替他叫的那次作废
-  sock.send(JSON.stringify({ t: 'hold' }));
-  await sleep(30);
-  sock.send(JSON.stringify({ t: 'hush' }));
-  await sleep(600);
-  check('点完了他按了说话:不替他叫老师', msgs.filter((m) => m.t === 'turn').length === turns);
 }
 
 // ---- 揭开拼音:记下,嘴不念 ----
@@ -116,10 +110,6 @@ await settle();
   sock.send(JSON.stringify({ t: 'board', body: { k: 'reveal', thread, text: '晒', base: PAGE } }));
   await sleep(400);
   check('揭开拼音:记进日志,嘴不念(他在自己认)', c.responses.length === r && (await readBoard(ws0, T, today, thread)).some((e) => e.k === 'reveal' && e.text === '晒'));
-  sock.send(JSON.stringify({ t: 'hold' }));
-  await sleep(30);
-  sock.send(JSON.stringify({ t: 'hush' }));
-  await sleep(300);
 }
 
 // ---- 不对的不理;孩子按着时不念 ----
@@ -139,22 +129,18 @@ await settle();
   await sleep(200);
 }
 
-// ---- 点完了不说话:替他叫一次老师 ----
+// ---- 点完了不说话:不叫老师(他在自己读);他开口那一轮带上点了什么 ----
 {
   const turns = msgs.filter((m) => m.t === 'turn').length;
   sock.send(JSON.stringify({ t: 'board', body: { k: 'pick', thread, text: '晒', base: PAGE } }));
-  const called = await until(() => msgs.filter((m) => m.t === 'turn').length > turns, 6000);
+  await sleep(1500);
+  check('点完字一直不说话:不叫老师', msgs.filter((m) => m.t === 'turn').length === turns);
+  sock.send(JSON.stringify({ t: 'send', body: { text: '这个字怎么写', thread } }));
+  const started = await until(() => msgs.filter((m) => m.t === 'turn').length > turns, 6000);
   const turn = msgs.filter((m) => m.t === 'turn').slice(-1)[0];
-  check('点完 stillMs 没动静:应用替他叫一次老师,接在这个话题', called && turn.thread === thread);
   await settle();
   const prompt = (JSON.parse(readFileSync(join(convDir, `${today}.${turn.job}.run.json`), 'utf8')) as { prompt: string }).prompt;
-  check('那一轮:live.app: still,board: 里有他点了什么', prompt.includes('    app: still') && prompt.includes('点开看了笔顺:变、晒(2 次)') && prompt.includes('最近点的'), prompt.slice(prompt.indexOf('  board:'), prompt.indexOf('  board:') + 400).replace(/\n/g, ' | '));
-  check('日志里记了一笔 still', (await readBoard(ws0, T, today, thread)).some((e) => e.k === 'still'));
-  // 连着只叫一次:再点,不再叫
-  const n2 = msgs.filter((m) => m.t === 'turn').length;
-  sock.send(JSON.stringify({ t: 'board', body: { k: 'pick', thread, text: '变', base: PAGE } }));
-  await sleep(1200);
-  check('连着只叫一次:老师接话以后他还是只点不说,就等着', msgs.filter((m) => m.t === 'turn').length === n2);
+  check('他开口那一轮:board: 里有他点了什么,不是应用起的', started && prompt.includes('点开看了笔顺:变、晒(2 次)') && prompt.includes('最近点的') && !prompt.includes('    app:'), prompt.slice(prompt.indexOf('  board:'), prompt.indexOf('  board:') + 400).replace(/\n/g, ' | '));
 }
 
 // ---- 没请用笔,他自己画的:收下,不替他交 ----

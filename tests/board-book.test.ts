@@ -168,7 +168,7 @@ const ix = bookIndexOf();
   const base = '语文一年级下册.pdf#小鱼吹泡泡';
   const pick = await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '泡', base });
   const view = await ctx.runner.boardEvent(T, date, { k: 'view', thread, base, box: [0, 1385, 1000, 1985] });
-  check('点字:嘴念这个字;挪窗:不念、不起「替他叫老师」', pick?.say === '泡' && view?.say === null && view?.still === false, JSON.stringify([pick, view]));
+  check('点字:嘴念这个字;挪窗:不念', pick?.say === '泡' && view?.say === null, JSON.stringify([pick, view]));
   // 旧话题只有窗和低清截图，也能直接找到 PDF 页；新舞台回报实际停下来的物理页。
   const previewPath = `/api/kid/conversations/${T}/preview`;
   const textbookLive = async () => {
@@ -213,7 +213,7 @@ const ix = bookIndexOf();
     ctx.runner.boardEvent(T, date, { k: 'read', thread, base, from: 0, to: 1.5 }),
     ctx.runner.boardEvent(T, date, { k: 'read', thread, base: '语文一年级下册.pdf#目录', from: 0, to: 1 }),
   ]);
-  check('点读了一回:记一笔,不念、不叫老师;号不对、不是现在这一页的不收', read1?.say === null && read1.still === false && read2?.still === false && badReads.every((x) => x === null) && (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'read').length === 2, JSON.stringify([read1, read2, badReads]));
+  check('点读了一回:记一笔,不念;号不对、不是现在这一页的不收', read1?.say === null && read2 !== null && badReads.every((x) => x === null) && (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'read').length === 2, JSON.stringify([read1, read2, badReads]));
   // 编程助手改好了这一课的分块(vault 的 教材/.zones/):第 2 段写了给老师的话、念法,还量了一个自己起名的填空格;孩子在那一格里填了
   let sayId = '';
   {
@@ -246,7 +246,7 @@ const ix = bookIndexOf();
   // 点读一块:点了第 2 段听它的念法(声音孩子端自己放),记一笔、不叫老师;下一轮老师看到
   const heard = await ctx.runner.boardEvent(T, date, { k: 'hear', thread, base, text: '第 2 段' });
   const badHear = await Promise.all([ctx.runner.boardEvent(T, date, { k: 'hear', thread, base, text: '' }), ctx.runner.boardEvent(T, date, { k: 'hear', thread, base: '语文一年级下册.pdf#目录', text: '第 2 段' })]);
-  check('点读一块:记一笔,不叫老师;没叫法、不是现在这一页的不收', heard?.say === null && heard.still === false && badHear.every((x) => x === null) && (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'hear').length === 1, JSON.stringify([heard, badHear]));
+  check('点读一块:记一笔,不念;没叫法、不是现在这一页的不收', heard?.say === null && badHear.every((x) => x === null) && (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'hear').length === 1, JSON.stringify([heard, badHear]));
   now = new Date(2026, 10, 14, 10, 8);
   const fourth = await kidSend(ctx, T, { text: '不存在的课', thread });
   await wait();
@@ -301,7 +301,7 @@ const ix = bookIndexOf();
   check('老师翻到过《小鱼吹泡泡》:这本书记着上次到这(直接铺它);记着的那一课找不到才铺目录,窗停在它那一行', lessonPage(base1.lesson)?.title === '小鱼吹泡泡' && lessonPage(tocAt)?.title === '目录' && JSON.parse(readFileSync(join(root, '.cotutor', 'book-last.json'), 'utf8'))['语文一年级下册.pdf']?.title === '小鱼吹泡泡', JSON.stringify(base1.lesson.view));
   const toBack = await ctx.runner.boardEvent(T, date, { k: 'open', thread, base, title: '目录' });
   const lBack = ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson }).lesson;
-  check('一课里按「目录」:翻回目录,窗停在刚才那一课那一行;不叫老师', toBack?.still === false && lBack.at === '语文一年级下册.pdf#目录' && JSON.stringify(lBack.view) === JSON.stringify(fish?.box), JSON.stringify([toBack, lBack.at, lBack.view]));
+  check('一课里按「目录」:翻回目录,窗停在刚才那一课那一行', toBack?.say === null && lBack.at === '语文一年级下册.pdf#目录' && JSON.stringify(lBack.view) === JSON.stringify(fish?.box), JSON.stringify([toBack, lBack.at, lBack.view]));
   const tocId = '语文一年级下册.pdf#目录';
   const wrong = await Promise.all([
     ctx.runner.boardEvent(T, date, { k: 'open', thread, base: tocId, title: '目录' }),
@@ -313,7 +313,7 @@ const ix = bookIndexOf();
   const opened = await ctx.runner.boardEvent(T, date, { k: 'open', thread, base: tocId, title: '古诗两首' });
   const lOpen = ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson }).lesson;
   const opens = (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'open');
-  check('目录上点了一课:翻过去、记进板的日志、记下这本书翻到哪了;不叫老师', opened?.still === false && opened.say === null && lOpen.at === '语文一年级下册.pdf#古诗两首' && lOpen.view === null && opens.map((e) => `${e.text}@${e.base}`).join() === `目录@${tocId},古诗两首@语文一年级下册.pdf#古诗两首` && JSON.parse(readFileSync(join(root, '.cotutor', 'book-last.json'), 'utf8'))['语文一年级下册.pdf']?.title === '古诗两首', JSON.stringify([opened, lOpen.at, opens]));
+  check('目录上点了一课:翻过去、记进板的日志、记下这本书翻到哪了', opened?.say === null && lOpen.at === '语文一年级下册.pdf#古诗两首' && lOpen.view === null && opens.map((e) => `${e.text}@${e.base}`).join() === `目录@${tocId},古诗两首@语文一年级下册.pdf#古诗两首` && JSON.parse(readFileSync(join(root, '.cotutor', 'book-last.json'), 'utf8'))['语文一年级下册.pdf']?.title === '古诗两首', JSON.stringify([opened, lOpen.at, opens]));
   // 挪窗停下:这一册记下窗停在哪,下次进门(孩子端先要的那份也一样)摆回来
   const gushiBase = '语文一年级下册.pdf#古诗两首';
   await ctx.runner.boardEvent(T, date, { k: 'view', thread, base: gushiBase, box: [0, 300, 1000, 900] });
@@ -325,7 +325,7 @@ const ix = bookIndexOf();
   const lPrev = ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson }).lesson;
   const spot2 = JSON.parse(readFileSync(join(root, '.cotutor', 'book-last.json'), 'utf8'))['语文一年级下册.pdf'];
   const same = await ctx.runner.boardEvent(T, date, { k: 'open', thread, base: '语文一年级下册.pdf#小鱼吹泡泡', title: '小鱼吹泡泡' });
-  check('一课里翻到上一课:翻过去、不叫老师,记下的换成这一课(窗清掉);翻到自己这一课不理', prev?.still === false && lPrev.at === '语文一年级下册.pdf#小鱼吹泡泡' && spot2?.title === '小鱼吹泡泡' && spot2.view === undefined && same === null, JSON.stringify([prev, lPrev.at, spot2, same]));
+  check('一课里翻到上一课:翻过去,记下的换成这一课(窗清掉);翻到自己这一课不理', prev?.say === null && lPrev.at === '语文一年级下册.pdf#小鱼吹泡泡' && spot2?.title === '小鱼吹泡泡' && spot2.view === undefined && same === null, JSON.stringify([prev, lPrev.at, spot2, same]));
   await ctx.runner.boardEvent(T, date, { k: 'open', thread, base: '语文一年级下册.pdf#小鱼吹泡泡', title: '古诗两首' });
   const homeNow = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; tiles?: { id: string; live?: { thread: string; lesson?: string } }[] } }[] };
   const live = homeNow.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'textbook')?.live;
@@ -419,7 +419,7 @@ const ix = bookIndexOf();
     ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: mbase, pts: [['a', 1]] }),
     ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: '数学一年级下册.pdf#目录', pts: [[1, 1]] }),
   ]);
-  check('落笔:记进一节课的状态,不念、不催;空的、坏的、不是现在这一页的不收', st1?.say === null && st1.still === false && st2 !== null && stBad.every((x) => x === null) && lessonPage(((await route('GET', `/api/kid/lesson?tutor=${M}&date=${date}&thread=${mth}`, ctx)).json as { lesson: Lesson }).lesson)!.kid.ink.length === 2, JSON.stringify([st1, stBad]));
+  check('落笔:记进一节课的状态,不念、不催;空的、坏的、不是现在这一页的不收', st1?.say === null && st2 !== null && stBad.every((x) => x === null) && lessonPage(((await route('GET', `/api/kid/lesson?tutor=${M}&date=${date}&thread=${mth}`, ctx)).json as { lesson: Lesson }).lesson)!.kid.ink.length === 2, JSON.stringify([st1, stBad]));
   now = new Date(2026, 10, 14, 11, 3, 30);
   const mt35 = await kidSend(ctx, M, { text: '我写好了', thread: mth });
   await mwait();

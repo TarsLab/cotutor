@@ -560,7 +560,7 @@ ${BOARD_MARK_JS}
   // model = liveStep 的状态(只在 liveDispatch 里写);cap = 字幕(上一句、在说的、被打断的那句);heard = 每一轮(job)念到第几句
   /** 试用:打的字配成声音正推着(feeding:麦克风那路不推);wait = 推的这会儿等服务端的哪条消息(liveMsg 先给它看) */
   const TV = { feeding: false, wait: null };
-  const LV = { on: false, ready: false, ws: null, audio: null, model: initialLive(), cap: { cur: '', catching: false }, jobs: new Set(), drain: 0, holdAt: 0, diag: null, queued: null, playLine: null, endLine: null, gateOn: false, retries: 0, retryTimer: 0 };
+  const LV = { on: false, ready: false, ws: null, audio: null, model: initialLive(), cap: { cur: '', catching: false }, jobs: new Set(), drain: 0, holdAt: 0, diag: null, queued: null, playLine: null, endLine: null, gateOn: false, retries: 0, retryTimer: 0, inkWas: null };
   /** 按住说话的老师签:样子是 voice-view.ts 的 voiceView 给的、画法在 voice-ui.ts,
    *  这里只在一处(voiceSync)把按住、开麦、播放和等待状态交给老师签。hint = 刚才那一下的提示(留 2 秒);photo = 这一轮发的是照片;loudAt = 按着时最近一次有声音;
    *  reelHold / reelSpeak = 录像里孩子的屏幕这一刻(按着没有、嘴在不在出声) */
@@ -2512,9 +2512,17 @@ __REEL_DOCK_JS__
     // 字幕换成这句(这句的动作由 lsTick 落到页上)
     liveSay(text);
   };
+  /** 按头像没说出话,服务端当没按(空的转写):不等老师,头像晃一下「再说一次」;一起交出去的笔老师没看到,「给老师看」回来 */
+  const holdDropped = () => {
+    S.pending = false; VB.photo = false;
+    if (LV.inkWas !== null) { LS.inkAt = Math.min(LS.inkAt, LV.inkWas); LV.inkWas = null; renderGo(); }
+    voiceHint('unclear', '没听清,再按住说一次');
+    renderSubtitle();
+  };
   /** 脑开始写这一轮:话题定下来,拉今天(讲稿与动作从那里来) */
   const liveTurn = (m) => {
     if (m.job) LV.jobs.add(m.job);
+    LV.inkWas = null;
     if (S.lecture?.sending) lectureSent();
     if (m.thread) { S.thread = m.thread; S.date = S.date || S.day?.date; }
     S.newThread = false; S.via = null;
@@ -2559,8 +2567,8 @@ __REEL_DOCK_JS__
         LV.cap.cur += m.delta; renderSubtitle();
         break;
       case 'read': liveRead(String(m.job || ''), Number(m.line), String(m.text || ''), m.play === true, m.echo === true); break;
-      // 转写是空的(按了没说清):嘴说没听清,不会有这一轮
-      case 'kid': if (!String(m.text || '').trim()) { S.pending = false; renderSubtitle(); } else if (LV.model.open) { S.pending = true; if (!S.waitSince) S.waitSince = Date.now(); renderSubtitle(); } break;
+      // 按头像没说出话:服务端当没按,不会有这一轮(holdDropped)
+      case 'kid': if (!String(m.text || '').trim()) holdDropped(); else if (LV.model.open) { S.pending = true; if (!S.waitSince) S.waitSince = Date.now(); renderSubtitle(); } break;
       case 'turn': liveTurn(m); break;
       case 'flush': liveDispatch({ type: 'flush' }); break;
       case 'err': S.pending = false; renderSubtitle(); break;
@@ -2729,9 +2737,12 @@ __REEL_DOCK_JS__
     if (penInk()) {
       // 等板导出的这一会儿(LV.letGo):声音不推、别的按钮不接,发出去才放开
       LV.letGo = true;
+      const inkWas = LS.inkAt;
       stageGive().then((patch) => {
         LV.letGo = false;
         if (!patch) { liveDispatch({ type: 'cancel' }); renderSubtitle(); return; }
+        // 按头像的:服务端说他没说出话(空的转写)就当没按,这些笔还算没交(holdDropped)
+        LV.inkWas = kind === 'give' ? null : inkWas;
         liveDispatch({ type: 'release' }, { ...liveBody(), ...patch, give: kind === 'give' });
         VB.photo = true;
         S.pending = true; S.waitSince = Date.now(); renderSubtitle();

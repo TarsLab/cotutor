@@ -171,39 +171,54 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   check('打字发的:嘴不先说、上下文包没有 focus、消息正文是孩子端给的', okAsk && c.responses.slice(ra).every((r) => String(r?.instructions).startsWith('把这几句话原样说给孩子听')) && !promptA.includes('focus:') && promptA.trimEnd().endsWith('我想问这一题'), promptA.slice(0, 300));
   await sleep(800);
 
-  // ---- 按了没说清(转写空的):嘴只说没听清,不交给脑 ----
-  fake.kidText = '';
-  const n2 = k.msgs.length;
-  const r2 = c.responses.length;
-  k.ws.send(JSON.stringify({ t: 'hold' }));
-  k.ws.send(loud());
-  k.ws.send(JSON.stringify({ t: 'release', body: {} }));
-  const okEmpty = await until(() => c.responses.length === r2 + 1);
-  await sleep(600);
-  check('转写空的:转写回来是空的嘴说没听清(一次);不交给脑(没有 turn)', okEmpty && c.responses[r2]?.instructions === catchCue('empty') && !k.msgs.slice(n2).some((m) => m.t === 'turn') && c.responses.length === r2 + 1, JSON.stringify(c.responses.slice(r2)));
-
-  // ---- 按着一块声音都没到(2026-10-19 iPad 麦克风没开):不 commit,嘴直接说没听清 ----
-  {
-    fake.kidText = '不该有这句';
+  // ---- 按头像没说出话当没按(2026-11-30 孩子边读边划,笔碰到头像):嘴不出声、不交给脑,孩子端收到空的转写 ----
+  // 转写是空的;页上有新画的(带着板松手)也一样不交;按住「给老师看」没说出话照交板
+  const silent = async (body: Record<string, unknown>, voice: boolean): Promise<{ ok: boolean; why: string }> => {
+    await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
     const n = k.msgs.length, r = c.responses.length, cm = c.commits;
     k.ws.send(JSON.stringify({ t: 'hold' }));
-    k.ws.send(JSON.stringify({ t: 'release', body: {} }));
-    const ok = await until(() => c.responses.length === r + 1);
-    await sleep(400);
-    check('按着没声音:不 commit、嘴只说没听清(一次)、孩子端收到空的转写、不交给脑', ok && c.commits === cm && c.responses[r]?.instructions === catchCue('empty') && c.responses.length === r + 1 && has({ msgs: k.msgs.slice(n) }, (m) => m.t === 'kid' && m.text === '') && !k.msgs.slice(n).some((m) => m.t === 'turn'), JSON.stringify({ commits: c.commits - cm, r: c.responses.slice(r) }));
+    if (voice) k.ws.send(loud());
+    k.ws.send(JSON.stringify({ t: 'release', body }));
+    const heard = await until(() => k.msgs.slice(n).some((m) => m.t === 'kid'));
+    await sleep(600);
+    const ok = heard && c.responses.length === r && has({ msgs: k.msgs.slice(n) }, (m) => m.t === 'kid' && m.text === '') && !k.msgs.slice(n).some((m) => m.t === 'turn') && (voice || c.commits === cm);
+    return { ok, why: JSON.stringify({ commits: c.commits - cm, r: c.responses.slice(r), msgs: k.msgs.slice(n) }) };
+  };
+  fake.kidText = '';
+  {
+    const a = await silent({}, true);
+    check('转写空的:嘴不出声(不说没听清)、孩子端收到空的转写、不交给脑', a.ok, a.why);
+    const b = await silent({ action: 'submit', give: false }, true);
+    check('页上有新画的、按头像没说出话:板也不交', b.ok, b.why);
+  }
+
+  // ---- 按着一块声音都没到(2026-10-19 iPad 麦克风没开):不 commit,同样当没按 ----
+  {
+    fake.kidText = '不该有这句';
+    const a = await silent({}, false);
+    check('按着没声音:不 commit、嘴不出声、孩子端收到空的转写、不交给脑', a.ok, a.why);
   }
 
   // ---- commit 没收下(百炼回 buffer too small):照转写空的办 ----
   {
     fake.failCommit = true;
-    const n = k.msgs.length, r = c.responses.length;
+    const a = await silent({}, true);
+    fake.failCommit = false;
+    check('commit 没收下:嘴不出声、不交给脑', a.ok, a.why);
+  }
+
+  // ---- 按住「给老师看」没说出话:板照交 ----
+  {
+    fake.kidText = '';
+    const n = k.msgs.length;
     k.ws.send(JSON.stringify({ t: 'hold' }));
     k.ws.send(loud());
-    k.ws.send(JSON.stringify({ t: 'release', body: {} }));
-    const ok = await until(() => c.responses.length === r + 1);
-    await sleep(400);
-    fake.failCommit = false;
-    check('commit 没收下:嘴说没听清(一次)、不交给脑', ok && c.responses[r]?.instructions === catchCue('empty') && c.responses.length === r + 1 && !k.msgs.slice(n).some((m) => m.t === 'turn'), JSON.stringify(c.responses.slice(r)));
+    k.ws.send(JSON.stringify({ t: 'release', body: { action: 'submit', give: true } }));
+    const gave = await until(() => k.msgs.slice(n).some((m) => m.t === 'turn'), 10000);
+    check('按住「给老师看」没说出话:板照交(起一轮,孩子端不收空的转写)', gave && !k.msgs.slice(n).some((m) => m.t === 'kid'), JSON.stringify(k.msgs.slice(n)));
+    // 这一轮念完再往下(后面数嘴的回答)
+    await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
+    for (let last = -1; last !== c.responses.length;) { last = c.responses.length; await sleep(800); }
   }
 
   // ---- 拍照(P2.7):嘴说「我看看」,照片交给脑(嘴不看图);只有照片没有字也行 ----

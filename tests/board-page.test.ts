@@ -80,7 +80,7 @@ check('照片的宽高只读文件头:jpeg 的 SOF、png 的 IHDR;不是图回 n
   const say1 = await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '变', base: '作业' });
   const say2 = await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '我', base: '作业' });
   const ink = await ctx.runner.boardEvent(T, date, { k: 'stroke', thread, base: '作业', pts: [[300, 480], [340, 470]] });
-  check('点字:嘴念认字时写好的念法;正文里没挑出来的字念它自己;落笔不念不催', say1?.say === '变,变化的变' && say2?.say === '我' && ink?.say === null && ink.still === false, JSON.stringify([say1, say2, ink]));
+  check('点字:嘴念认字时写好的念法;正文里没挑出来的字念它自己;落笔不念不催', say1?.say === '变,变化的变' && say2?.say === '我' && ink?.say === null, JSON.stringify([say1, say2, ink]));
   const bad = [
     await ctx.runner.boardEvent(T, date, { k: 'pick', thread: '1111-1', text: '变', base: '作业' }),
     await ctx.runner.boardEvent(T, date, { k: 'pick', thread, text: '123', base: '作业' }),

@@ -37,7 +37,5 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   z.object({ at: z.string().min(1), k: z.literal('read'), base: z.string().min(1), from: z.number().int().min(0).max(999), to: z.number().int().min(0).max(999), done: z.literal(true).optional(), rate: z.union([z.literal(0.5), z.literal(0.75), z.literal(1.25)]).optional() }),
   /** 课本做底:孩子点了分块里的一块听它的念法(点读一块,docs/dev/课本.md);text = 那一块的叫法(「二七」「练一练第 3 题」) */
   z.object({ at: z.string().min(1), k: z.literal('hear'), base: z.string().min(1), text: z.string().min(1).max(60) }),
-  /** 孩子动了手以后一直没出声,应用替他叫了一次老师(下一轮 live.app: still) */
-  z.object({ at: z.string().min(1), k: z.literal('still') }),
 ]);
 export type BoardEvent = z.infer<typeof BoardEventSchema>;

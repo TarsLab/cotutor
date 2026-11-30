@@ -175,7 +175,6 @@ export async function reelReport(ctx: AppContext, ref: ReelRef): Promise<ReelRep
     else if (e.k === 'ink' && e.text) add(at, 'board', e.text);
     else if (e.k === 'view') add(at, 'view', e.text);
     else if (e.k === 'open') add(at, 'board', e.text === '目录' ? '孩子按「目录」翻回了目录' : `孩子在目录上点了《${e.text}》,翻了过去`);
-    else if (e.k === 'still') add(at, 'board', '孩子动了手一直没出声,应用替他叫了一次老师');
   }
 
   lines.sort((x, y) => x.at - y.at);

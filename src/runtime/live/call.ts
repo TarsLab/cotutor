@@ -2,7 +2,7 @@
  * 实时老师的一次通话:孩子端的 WebSocket ↔ 嘴(百炼 realtime,手动轮次)+ 脑(应用直连百炼,经 Runner)。
  * 一轮:孩子按住说 → 松手(嘴是否先说一句见 src/realtime/cues.ts)→ 孩子那句的转写交给脑(实时轮:讲稿不配音)→ 脑的讲稿定稿一句交一句,
  * 嘴一空就把排着的几句一起交给它照念(src/runtime/delivery/queue.ts,流水线:嘴出完上一段就交下一段,声音在孩子端接着排)→ 讲完就停。
- * 转写是空的(按了没说清):嘴在说就掐掉,改说「没听清」,不交给脑;按着时声音不到 100 毫秒(不 commit)、commit 没收下也一样。孩子在嘴的声音还在放时按下 = 打断:掐掉、孩子端清播放队列,
+ * 按头像没说出话(转写是空的;按着时声音不到 100 毫秒不 commit、commit 没收下也一样)当没按:不交板、不交给脑、嘴不出声,孩子端头像晃一下(dropHold);按住「给老师看」没说出话照交板。孩子在嘴的声音还在放时按下 = 打断:掐掉、孩子端清播放队列,
  * 没念的拍丢掉,孩子听到第几句(src/runtime/delivery/playback.ts 按声音排到哪算)进下一轮的上下文包 live:。嘴只接住、只照念,不讲新内容;嘴先答的 activity 例外(reply: mouth)。
  * 断线重连、换连接、一直听、请孩子说、嘴先答、录像按段、事件这些规矩写在 docs/dev/实时通话.md 的「一次通话里的规矩」。
  *
@@ -15,9 +15,7 @@
  *     自己翻页 {k:'open', thread, base, title}(目录上点了一课、按「目录」回去)、作业本翻到一天 {k:'day', thread, base, day}:同样只记下,下一轮「孩子做的」带给老师;
  *     课本的窗停下来以后舞台交的图 {k:'shot', thread, base, box, image} 也走这里:存下来等下一轮附给脑,不算孩子动了手;
  *     课本上落的一笔 {k:'stroke', thread, base, pts}、擦掉 {k:'wipe'} 落进一节课的状态;报来的一件一件排着记,交给脑之前先等记完;
- *   安静时嘴照念这个字词的念法(认字时写好的「傍,傍晚的傍」),老师正在说就不念;再点下一个,上一句掐掉。
- *   点过以后 STILL_MS 没动静(没开口、没再点),应用替他叫一次老师(app: still,带上他做了什么);连着只叫一次,孩子开口了才再叫;
- *   话题只进了门、孩子还没开口时不叫(boardEvent 回 still: false:孩子先说)
+ *   安静时嘴照念这个字词的念法(认字时写好的「傍,傍晚的傍」),老师正在说就不念;再点下一个,上一句掐掉。点了不叫老师,他开口时随那一轮带给老师
  *   一节课里落笔 {k:'pen'}、抬笔(stroke 收下了)走收笔(./pen.ts 的 turnStep):抬笔停 live.pen 的秒数没再落笔,替他交一轮(app: pen,嘴先说「我看看你写的」);他先开口了就不交
  * 这里 → 孩子端:二进制帧 = PCM16 24k 嘴的声音;文本帧 = JSON
  *   {t:'ready'} 嘴连上了 · {t:'down', why} 连不上(孩子端回到「正在叫老师」,过一会儿重连)· {t:'kid', text} 孩子那句的转写 · {t:'tutor', of, delta} / {t:'tutor', of, done} 嘴的字(of:catch 接住 / read 照念)
@@ -80,8 +78,6 @@ export interface LiveDeps {
   idleSwapMs?: number;
   /** 测试:请他说的那句念完等孩子多久 */
   echoWaitMs?: number;
-  /** 测试:板上点完字多久没动静替孩子叫老师 */
-  stillMs?: number;
   /** 测试:收笔的秒数(缺省照 cotutor.json 的 live.pen) */
   pen?: Partial<PenTimes>;
   /** 测试:要嘴说了多久一个字没出算卡住 */
@@ -129,8 +125,6 @@ const MOUTH_IMAGES_SWAP = 3;
  */
 const IDLE_CUT_MS = 5 * 60_000;
 const MAX_TAKE_MS = 30 * 60_000;
-/** 板上点完字多久没动静,应用替孩子叫一次老师(起点,试用后调) */
-const STILL_MS = 12_000;
 /**
  * 要嘴说了,这么久一块声音、一个字都没出就算卡住(真百炼首包约 0.5 秒;2026-10-31 照念第二段回了 created 就再没动静,孩子只听到第一句):
  * 当这条连接坏了,照念的那段放回排头、换一条接着念(一个字没出,孩子没听过,再念不重复)
@@ -216,11 +210,8 @@ export class LiveCall {
   private mouthImages = 0;
   /** 嘴这次(或孩子端还在放的那段)是照念点字的那句 */
   private sayingPick = false;
-  /** 板上点完字,等着看他开不开口;stillUsed = 这一回已经替他叫过老师 */
-  private stillTimer: NodeJS.Timeout | null = null;
   /** 板上报来的事(Runner.boardEvent)排成一条 */
   private boards: Promise<void> = Promise.resolve();
-  private stillUsed = false;
   /** 收笔(./pen.ts):笔在不在页上、什么时候替他交;那一个计时 */
   private pen = penInit();
   private penTimer: NodeJS.Timeout | null = null;
@@ -578,7 +569,6 @@ export class LiveCall {
         if (!this.session) return;
         this.events.begin([{ at, ev: { lane: 'mouth', kind: 'hold' } }]);
         this.holding = true;
-        this.stillReset();
         this.heldBytes = 0;
         this.session.clearAudio();
         // 请他说在等孩子跟:按下就是在跟,不打断(排着的几拍留着);那句的声音还没放完就清掉
@@ -592,7 +582,7 @@ export class LiveCall {
       case 'release': {
         if (!this.session || !this.holding) return;
         this.holding = false;
-        const body = isObj(m.body) ? { ...m.body, give: m.body.give === true } : {};
+        const body: Record<string, unknown> = isObj(m.body) ? { ...m.body, give: m.body.give === true } : {};
         this.events.record(null, at, { lane: 'mouth', kind: 'release', how: 'voice' });
         // 请他说在等孩子跟:等转写回来再判是跟读还是对老师说的(heard)
         if (this.echoing) {
@@ -606,10 +596,9 @@ export class LiveCall {
         }
         if (this.heldBytes < MIN_COMMIT_BYTES) {
           this.session.clearAudio();
-          // 按住「给老师看」没说出话也照交
-          if (handsIn(body)) { this.turn('card', body, ''); break; }
-          this.send({ t: 'kid', text: '' });
-          this.turn('empty', body);
+          // 按住「给老师看」没说出话也照交;按头像没说出话当没按
+          if (handsIn(body) && body.give === true) { this.turn('card', body, ''); break; }
+          this.dropHold();
           break;
         }
         this.session.commit();
@@ -618,8 +607,6 @@ export class LiveCall {
       }
       case 'hush': {
         if (!this.session) return;
-        // 按了说话又取消也是他动了:等着替他叫的那次作废
-        this.stillReset();
         if (this.holding) { this.holding = false; this.session.clearAudio(); }
         this.interrupt();
         this.d.note({ e: 'release' });
@@ -679,7 +666,6 @@ export class LiveCall {
    */
   private turn(kind: CatchKind, body: Record<string, unknown>, text?: string, cueOverride?: string): void {
     const seq = ++this.turnSeq;
-    this.stillReset();
     if (kind !== 'pen') this.penStep({ e: 'turn' });
     this.caught = '';
     this.d.note({ e: 'release' });
@@ -717,22 +703,26 @@ export class LiveCall {
     if (this.said) this.afterDone = go; else go();
   }
 
-  /** 孩子那句的转写回来了:空的改说没听清、不交给脑;不空交给脑 */
+  /** 孩子那句的转写回来了:不空交给脑;空的只有按住「给老师看」照交板,按头像的当没按 */
   private heard(text: string): void {
     if (this.echoHeld) { this.echoHeard(text); return; }
-    this.send({ t: 'kid', text });
     const v = this.pendingVoice;
     this.pendingVoice = null;
-    if (!v || v.seq !== this.turnSeq) return;
-    if (text.trim()) { void this.toBrain(v.seq, { ...v.body, text }); return; }
-    // 按住「给老师看」说的转写是空的:板照交,不说没听清
-    if (handsIn(v.body)) { void this.toBrain(v.seq, { ...v.body, text: '' }); return; }
-    const sorry = (): void => this.ask({ kind: 'catch' }, catchCue('empty')!);
-    if (!this.said) { sorry(); return; }
-    // 接住还在要 / 在出:掐掉,出完(被掐)再说没听清
-    this.afterDone = sorry;
-    if (this.session?.responding) this.session.cancel(); else this.cancelOnCreate = true;
-    if (this.playing()) { this.d.flush(); this.send({ t: 'flush' }); }
+    if (!v || v.seq !== this.turnSeq) { this.send({ t: 'kid', text }); return; }
+    if (text.trim()) { this.send({ t: 'kid', text }); void this.toBrain(v.seq, { ...v.body, text }); return; }
+    if (handsIn(v.body) && v.body.give === true) { void this.toBrain(v.seq, { ...v.body, text: '' }); return; }
+    this.dropHold();
+  }
+
+  /**
+   * 按着头像没说出话(按着没声音、转写是空的、commit 没收下):当没按,不交板、不交给脑、嘴不说没听清;
+   * 孩子端收到空的转写,头像晃一下「再说一次」。2026-11-30 孩子边读边在页边划,笔碰到淡着的头像,老师接话打断了他自己读
+   */
+  private dropHold(): void {
+    this.send({ t: 'kid', text: '' });
+    this.interrupt();
+    this.d.note({ e: 'release' });
+    this.state();
   }
 
   /** 一直听:VAD 判出孩子开口 / 说完。开口先暂停照念(不丢)、嘴在放就让孩子端压低;说完了等转写 */
@@ -863,7 +853,7 @@ export class LiveCall {
       ...(cut !== undefined ? { cut } : {}),
       ...(this.warm.length ? { echo: echoLines(this.warm) } : {}),
       ...(this.mouthLog.length ? { mouth: this.mouthLog.splice(0) } : {}),
-      ...(app === 'quiet' || app === 'still' || app === 'pen' ? { app: app as 'quiet' | 'still' | 'pen' } : {}),
+      ...(app === 'quiet' || app === 'pen' ? { app: app as 'quiet' | 'pen' } : {}),
     };
   }
 
@@ -988,8 +978,9 @@ export class LiveCall {
   }
 
   /** 应用起的一轮(不是孩子说的):嘴不出声,接在这次通话的话题后面交给脑 */
-  private appTurn(text: string, app: 'quiet' | 'still', thread: string | null = this.turns.thread): void {
+  private appTurn(text: string, app: 'quiet'): void {
     const seq = ++this.turnSeq;
+    const thread = this.turns.thread;
     this.penStep({ e: 'turn' });
     this.caught = '';
     this.caughtDone = true;
@@ -1001,7 +992,7 @@ export class LiveCall {
 
   /**
    * 孩子在页上点了一个字(孩子端已经弹了田字格)。验过记进板的日志;安静时嘴照念它的念法,
-   * 嘴正在念上一个字就掐掉换这个;老师在说(照念讲稿、接住、脑在写、孩子在说)不念。之后等 STILL_MS 看他开不开口
+   * 嘴正在念上一个字就掐掉换这个;老师在说(照念讲稿、接住、脑在写、孩子在说)不念。不叫老师:他在自己读
    */
   private async board(body: unknown, seq: number): Promise<void> {
     const { ctx, tutor } = this.deps;
@@ -1016,8 +1007,6 @@ export class LiveCall {
     // 这一笔报来以后孩子已经开口、开了一轮(seq 是报来那一刻的):这一笔随那一轮走了,不再等
     if ((b.k === 'stroke' || b.k === 'cell') && r.asked && seq === this.turnSeq) { this.penThread = r.thread; this.penStep({ e: 'up', at: Date.now(), strip: typeof b.strip === 'string' }); }
     this.lastActive = Date.now();
-    // 课本上挪窗、放大(view):他在自己读,不替他叫老师,先前点字起的那一下也取消
-    if (r.still === false) { if (this.stillTimer) clearTimeout(this.stillTimer); this.stillTimer = null; } else this.stillArm(r.thread);
     if (!r.say) return;
     const say = r.say;
     const s = this.session;
@@ -1049,39 +1038,10 @@ export class LiveCall {
       if (d.k === 'cancel' || d.k === 'arm') { if (this.penTimer) clearTimeout(this.penTimer); this.penTimer = null; }
       if (d.k === 'arm') this.penTimer = setTimeout(() => { this.penTimer = null; this.penStep({ e: 'due', at: Date.now(), busy: !this.quiet() || this.playing() || Boolean(this.pendingVoice || this.draft || this.echoing || this.holding || this.vadOn) }); }, Math.max(0, d.at - Date.now()));
       if (d.k === 'send' && !this.ended) {
-        // 写完了也算他动了手:替他叫老师的那次(still)不用了
-        if (this.stillTimer) clearTimeout(this.stillTimer);
-        this.stillTimer = null;
         const text = '(孩子在页上写完了,停了笔)';
         this.turn('pen', { text, app: 'pen', ...(this.penThread ?? this.turns.thread ? { thread: this.penThread ?? this.turns.thread } : {}), ...(this.ctxBody.device ? { device: this.ctxBody.device } : {}) }, text);
       }
     }
-  }
-
-  /** 板上点完字:STILL_MS 后看他动没动;这一回已经替他叫过就不再叫 */
-  private stillArm(thread: string): void {
-    if (this.stillTimer) clearTimeout(this.stillTimer);
-    this.stillTimer = null;
-    if (this.stillUsed) return;
-    this.stillTimer = setTimeout(() => this.stillDue(thread), this.deps.stillMs ?? STILL_MS);
-  }
-
-  /** 孩子自己开口、发了东西:等的作废,下回点完了还能替他叫 */
-  private stillReset(): void {
-    if (this.stillTimer) clearTimeout(this.stillTimer);
-    this.stillTimer = null;
-    this.stillUsed = false;
-  }
-
-  /** 等够了:老师还在说、孩子在说就再等一回;不然替他叫一次老师(嘴不出声,脑那一轮带 app: still 和他做了什么) */
-  private stillDue(thread: string): void {
-    this.stillTimer = null;
-    if (this.ended || this.stillUsed) return;
-    if (!this.quiet() || this.playing() || this.pendingVoice || this.draft || this.echoing) { this.stillArm(thread); return; }
-    this.stillUsed = true;
-    const { ctx, tutor } = this.deps;
-    void ctx.runner.boardStill(tutor, localDate(ctx.now()), thread);
-    this.appTurn('(孩子在板上做完了,没出声)', 'still', thread);
   }
 
   /** 孩子端的一块声音:按着才推,一直听时一直推;嘴在现连时按着说的先攒着(最多一分钟),一直听的只留最近 10 秒 */
@@ -1123,7 +1083,6 @@ export class LiveCall {
     for (const t of this.timers) { clearTimeout(t); clearInterval(t); }
     this.d.stop();
     if (this.echoing?.timer) clearTimeout(this.echoing.timer);
-    if (this.stillTimer) clearTimeout(this.stillTimer);
     if (this.penTimer) clearTimeout(this.penTimer);
     this.offEvents?.();
     const s = this.session;

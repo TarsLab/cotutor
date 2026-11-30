@@ -9,7 +9,7 @@
  * 田字格是 SVG,坐标同 hanzi-writer:1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正;孩子的笔、书上的字、逐笔写都在这一个坐标里。
  * 页面上永远没有对错:没有叉、没有分数;比对的结果只变成一句「再写一遍?」,其余给家长(/parent/dictation)。
  * 字幕不出字:念的那句就是答案,只说第几个词、念到第几遍。
- * 内联脚本里不写反斜杠、不写反引号、不写美元加花括号(这是模板字符串,见 AGENTS.md「坑」)。
+ * 内联脚本里不写反斜杠、不写反引号、不写美元加花括号(这是模板字符串,见 docs/dev/页面.md「坑」)。
  */
 import { LAYER_X, TUTOR_FACE_CSS, TUTOR_FACE_JS } from '../kid/tutor-face.ts';
 import { KID_NAV_JS } from '../kid/kid-nav.ts';

@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isNewer } from '../../shared/upgrade.ts';
+import { UsageError } from '../../shared/errors.ts';
 import { BUILD } from '../build.ts';
 import { fetchRelease, type Release } from '../machine/update.ts';
 import { binPath, listServices, probeHealth, realHost, stableNode, type Health } from './service.ts';
@@ -168,6 +169,7 @@ export function realUpdateDeps(workspace: () => string | null): UpdateDeps {
     release: () => fetchRelease(),
     services: async () => Promise.all((await listServices(host)).map(async (s) => {
       const w = await inspectService(s);
+      if (w.port === null) throw new UsageError(`请检查 ${join(s.root, 'cotutor.json')} 的 server.port（1–65535 的整数）`);
       return { name: s.name, kid: w.kid, root: s.root, port: w.port, node: s.args[0], health: await probeHealth(w.port) };
     })),
     health: (port) => probeHealth(port),

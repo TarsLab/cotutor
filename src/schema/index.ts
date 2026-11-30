@@ -9,7 +9,7 @@
  *  memory        「记忆」段的建议与证据、写 vault 前记下的那一笔(pending)
  *  plan          计划文件
  *  timetable     课程表(vault 里的 markdown 表)
- *  theme         主题清单(themes/<name>/theme.json:底色槽、字形槽、笔)
+ *  theme         主题清单(themes/<name>/theme.json:底色槽)
  *  activity      activity 文件(agents/<老师>/activities/<名>.md:家长填的、老师怎么带、工具人收到什么)
  *  board-log     一节课里板的日志(一件事一行)
  *  textbook      课本:vault 里教材 PDF 的索引(字、行、拼音、目录、页码)

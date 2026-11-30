@@ -6,9 +6,9 @@
  */
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { DIRS, GITIGNORE, LEDGER_FILES, REFERENCE_README, configTemplate, profileTemplate, shippedAgents, writeSchemaFile } from './skeleton.ts';
-import { installTutors, readManifest, writeManifest } from './tutors.ts';
-import { DEFAULT_GRADE, LEGACY_GRADE, requireGradePack } from './grades.ts';
+import { DIRS, GITIGNORE, PACKAGE_VERSION, LEDGER_FILES, REFERENCE_README, configTemplate, profileTemplate, shippedAgents, writeSchemaFile } from './skeleton.ts';
+import { installTutors, readManifest, SHIPPED_FILE, writeManifest } from './tutors.ts';
+import { DEFAULT_GRADE, requireGradePack } from './grades.ts';
 import { schoolStartFor } from '../../memory/vault-notes.ts';
 import { installActivities } from './activities.ts';
 import { installSkills, linkClaudeSkills } from './skills.ts';
@@ -70,13 +70,11 @@ async function checkVaultPlace(root: string, vault: string): Promise<void> {
 export async function initWorkspace(opts: InitOptions): Promise<InitResult> {
   const root = opts.dir ? expandPath(opts.dir, resolve(process.cwd())) : join(HOME_ROOT, opts.slug);
   const steps: InitStep[] = [];
-  const manifest = await readManifest(root);
-  const installed = manifest.teachingPack?.grade;
   const existing = await exists(join(root, CONFIG_FILE));
-  const grade = opts.grade ?? installed ?? (existing ? LEGACY_GRADE : DEFAULT_GRADE);
+  const installed = existing || await exists(join(root, SHIPPED_FILE)) ? await readManifest(root) : null;
+  const grade = opts.grade ?? installed?.teachingPack.grade ?? DEFAULT_GRADE;
+  if (installed && grade !== installed.teachingPack.grade) throw new UsageError(`已安装 ${installed.teachingPack.grade} 年级包，init 不切换年级`);
   const pack = await requireGradePack(grade);
-  if (existing && grade !== (installed ?? LEGACY_GRADE)) throw new UsageError('init 只补缺,不能切换已有 workspace 的年级包;请另建 workspace,原有自定义文件和话题保持不动。');
-  if (installed !== undefined && installed !== grade) throw new UsageError(`已安装 ${installed} 年级包,init 不切换年级`);
   // 已有的文件夹是别的孩子的(称呼对不上):init 只补缺,不然第二个孩子会悄悄装进第一个孩子的文件夹
   if (existing && opts.name !== undefined) {
     let raw: { kid?: { name?: unknown } } | null = null;
@@ -102,9 +100,8 @@ export async function initWorkspace(opts: InitOptions): Promise<InitResult> {
 
   const rootExisted = await exists(root);
   if (!rootExisted) await mkdir(root, { recursive: true });
-  manifest.teachingPack = { grade };
-  await writeManifest(root, manifest);
-  steps.push({ item: 'teachingPack', action: installed === undefined ? 'created' : 'exists', note: `${grade} 年级教学包${existing && installed === undefined ? '(旧版来源补记,保留原 hash)' : opts.grade === undefined && installed === undefined ? '(默认)' : ''};孩子当前年级仍读档案` });
+  if (!installed) await writeManifest(root, { version: PACKAGE_VERSION, teachingPack: { grade } });
+  steps.push({ item: 'teachingPack', action: installed ? 'exists' : 'created', note: `${grade} 年级教学包${!installed && opts.grade === undefined ? '(默认)' : ''};孩子当前年级仍读档案` });
   steps.push({ item: '.', action: rootExisted ? 'exists' : 'created' });
   for (const dir of DIRS) {
     const p = join(root, dir);
@@ -120,9 +117,9 @@ export async function initWorkspace(opts: InitOptions): Promise<InitResult> {
   if (await exists(config)) steps.push({ item: CONFIG_FILE, action: 'kept', note: '政策文件不覆盖(家长的决定)' });
   else {
     // 端口只在这里选一次,写进文件以后不变(port.ts);--port 给了就听它的
-    const chosen = opts.port === undefined ? await choosePort(knownPorts()) : null;
-    await writeFile(config, configTemplate({ slug: opts.slug, name: opts.name, port: opts.port ?? chosen?.port, vault: newVault && homePath(newVault), tutors: agents }));
-    steps.push({ item: CONFIG_FILE, action: 'created', ...(chosen ? { note: choiceNote(chosen) } : {}) });
+    const chosen = opts.port === undefined ? await choosePort(knownPorts()) : { port: opts.port, skipped: [] };
+    await writeFile(config, configTemplate({ slug: opts.slug, name: opts.name, port: chosen.port, vault: newVault && homePath(newVault), tutors: agents }));
+    steps.push({ item: CONFIG_FILE, action: 'created', ...(opts.port === undefined ? { note: choiceNote(chosen) } : {}) });
   }
   // 老师按 cotutor.json 里有谁走(家长自己加的也补目录与链);配置坏了就只管出厂的,doctor 去报
   let tutorNames: string[] = [];

@@ -20,8 +20,8 @@ const { computerName, listenInfo, localName, serveWorkspace, siteUrl } = await i
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
 const { realHost } = await import('../src/app/cli/service.ts');
-const { DEFAULT_PORT } = await import('../src/schema/index.ts');
-const { UsageError, parseConfig } = await import('../src/app/workspace.ts');
+const { CotutorConfigSchema } = await import('../src/schema/index.ts');
+const { UsageError } = await import('../src/app/workspace.ts');
 
 const listen = (host: string, port = 0): Promise<Server> => new Promise((resolve, reject) => {
   // 读掉对方发的:不读就收不到对方关连接,close 等不到头
@@ -148,10 +148,10 @@ if (process.platform !== 'darwin') check('真的读:和 os.hostname 一样', com
   const b = readConfig(second.root).server.port;
   check('第二个孩子自动让开,sandbox 也不撞', b !== a && b !== sandboxPort(a) && sandboxPort(b) !== a, `${a} ${b}`);
 
-  // 旧配置不搬:没写端口的还是 5180,不跟着新规矩换地址
-  const noPort = JSON.parse(readFileSync(join(first.root, 'cotutor.json'), 'utf8')) as Record<string, unknown>;
-  delete noPort.server;
-  check('cotutor.json 没写端口的:还是 5180', DEFAULT_PORT === 5180 && parseConfig(noPort, 'cotutor.json').server.port === 5180);
+  const config = JSON.parse(readFileSync(join(first.root, 'cotutor.json'), 'utf8'));
+  for (const server of [undefined, {}, { port: 0 }, { port: 65536 }]) {
+    check('cotutor.json 要有合法的 server.port', !CotutorConfigSchema.safeParse({ ...config, server }).success, JSON.stringify(server));
+  }
 
   const again = await initWorkspace({ slug: 'first' });
   check('再 init 不动端口(幂等补缺)', readConfig(first.root).server.port === a && again.steps.find((s) => s.item === 'cotutor.json')?.action === 'kept');

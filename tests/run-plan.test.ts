@@ -9,7 +9,7 @@ import { configTemplate, shippedAgents } from '../src/app/cli/skeleton.ts';
 import { parseConfig } from '../src/app/workspace.ts';
 import { check, done } from './_check.ts';
 
-const tpl = JSON.parse(configTemplate({ slug: 'ming', tutors: await shippedAgents() })) as { runtimes: Record<string, unknown> };
+const tpl = JSON.parse(configTemplate({ slug: 'ming', port: 8443, tutors: await shippedAgents() })) as { runtimes: Record<string, unknown> };
 const config = parseConfig(tpl, 'x');
 
 {

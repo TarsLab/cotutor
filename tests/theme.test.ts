@@ -20,7 +20,7 @@ const { doctorWorkspace } = await import('../src/app/cli/doctor.ts');
 try {
   // ---- 契约 ----
   const ok = ThemeManifestSchema.safeParse({ name: 'x', default: 'a', tints: { a: { use: '甲' }, b: { use: '乙' } } });
-  check('清单:槽任意多;旧主题的 looks / pens 读进来就丢', ok.success && ThemeManifestSchema.safeParse({ name: 'x', default: 'a', tints: { a: { use: '甲' } }, looks: { plain: { use: '素' } }, pens: {} }).success && !('looks' in (ThemeManifestSchema.parse({ name: 'x', default: 'a', tints: { a: { use: '甲' } }, looks: {} }) as object)), JSON.stringify(ok));
+  check('清单可以定义多个底色槽', ok.success && Object.keys(ok.data.tints).length === 2, JSON.stringify(ok));
   check('清单:default 不在 tints 里 → 不过', !ThemeManifestSchema.safeParse({ name: 'x', default: 'zz', tints: { a: { use: '甲' } } }).success);
   check('清单:没有底色槽 → 不过;槽名只认小写连字符', !ThemeManifestSchema.safeParse({ name: 'x', default: 'a', tints: {} }).success && !ThemeManifestSchema.safeParse({ name: 'x', default: 'a', tints: { 'A B': { use: '甲' } } }).success);
 

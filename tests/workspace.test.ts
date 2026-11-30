@@ -15,7 +15,7 @@ const { configTemplate, shippedAgents } = await import('../src/app/cli/skeleton.
 const agents = await shippedAgents();
 const mk = (dir: string, slug = 'k'): string => {
   mkdirSync(join(dir, 'agents', 'math-tutor'), { recursive: true });
-  writeFileSync(join(dir, 'cotutor.json'), configTemplate({ slug, tutors: agents }));
+  writeFileSync(join(dir, 'cotutor.json'), configTemplate({ slug, port: 8443, tutors: agents }));
   return dir;
 };
 
@@ -89,7 +89,7 @@ try {
     threw = e instanceof ConfigError && e.message.includes('JSON');
   }
   check('JSON 坏 → ConfigError', threw);
-  writeFileSync(join(other, 'cotutor.json'), JSON.stringify({ version: 1, kid: { slug: 'x' }, runtimes: { default: 'zz' } }));
+  writeFileSync(join(other, 'cotutor.json'), JSON.stringify({ version: 1, kid: { slug: 'x' }, server: { port: 8443 }, runtimes: { default: 'zz' } }));
   threw = false;
   let msg = '';
   try {

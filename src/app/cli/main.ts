@@ -15,6 +15,7 @@ import { makeCert, trustCommand, trustPrompt } from './cert.ts';
 import { PIN_RE, USER_PIN_FILE, clearPin, readPin, setPin } from '../http/access.ts';
 import { addTutorHome } from './tutors.ts';
 import { EXAMPLES_SUFFIX, activityRunFor, checkActivities, restoreActivity, upgradeActivities } from './activities.ts';
+import { isPort } from '../../shared/site-url.ts';
 import { writeSchemaFile } from './skeleton.ts';
 import { configGapsOf, upgradeConfig } from './migrate.ts';
 import { linkClaudeSkills, upgradeSkills } from './skills.ts';
@@ -168,7 +169,7 @@ export async function main(argv: string[]): Promise<void> {
         const slug = positionals[0];
         if (!slug || !/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new ArgError(`init 需要一个 slug(小写字母数字连字符,是短名不是真名),如 cotutor init ming`);
         const port = typeof flags.port === 'string' ? Number(flags.port) : undefined;
-        if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new UsageError('--port 要是 1–65535 的整数');
+        if (port !== undefined && !isPort(port)) throw new UsageError('--port 要是 1–65535 的整数');
         if (flags.grade !== undefined && (typeof flags.grade !== 'string' || !/^[1-6]$/.test(flags.grade))) throw new UsageError('--grade 要是 1–6 的整数,如 --grade 2');
         const r = await initWorkspace({ slug, grade: flags.grade === undefined ? undefined : Number(flags.grade), dir: typeof flags.dir === 'string' ? flags.dir : undefined, vault: typeof flags.vault === 'string' ? flags.vault : undefined, name: typeof flags.name === 'string' ? flags.name : undefined, port });
         if (json) process.stdout.write(`${JSON.stringify(redactDeep(r), null, 2)}\n`);
@@ -585,8 +586,8 @@ export async function main(argv: string[]): Promise<void> {
           return;
         }
         const force = typeof flags.force === 'string' ? [flags.force, ...positionals] : positionals;
-        await writeSchemaFile(root);
         const activitySteps = await upgradeActivities(root, { force });
+        await writeSchemaFile(root);
         const skillSteps = await upgradeSkills(root);
         const link = await linkClaudeSkills(root);
         const themeSteps = await upgradeThemes(root);

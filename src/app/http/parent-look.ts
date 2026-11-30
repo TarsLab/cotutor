@@ -18,10 +18,9 @@ import { TTS_VOICES } from '../../media/tts.ts';
 import { SHIPPED_CARD_VOICES, SHIPPED_MOUTHS, canonicalSubject, cardVoice, mouthVoice, type CotutorConfig } from '../../schema/index.ts';
 import { patchConfig } from '../workspace.ts';
 import type { AppContext, RouteResult } from './app.ts';
-import { ownAvatar, subjectAvatarFile } from './avatars.ts';
+import { subjectAvatarFile } from './avatars.ts';
 import { cardPreview, mouthPreview } from './voice-preview.ts';
 
-/** 不放 📚 🧮 🔤:旧版 init 写的出厂 emoji,当作没写(avatars.ts) */
 const EMOJI = ['📖', '✏️', '🌱', '🦉', '🐼', '⭐'];
 const IMAGE_RE = /\.(png|jpe?g|webp)$/i;
 /** 试听念的句子:学科的口吻 */
@@ -66,7 +65,7 @@ function cardOptions(c: CotutorConfig, name: string): VoiceOption[] {
 
 /** figshot 画的图:现在用着的那张,或 workspace 里 avatars/<老师>.png 之类(换回别的以后还能选回来) */
 function imageAvatar(ctx: AppContext, name: string): string | null {
-  const own = ownAvatar(ctx.ws.config.tutors[name]);
+  const own = ctx.ws.config.tutors[name].avatar;
   if (own && IMAGE_RE.test(own)) return own;
   for (const ext of ['png', 'webp', 'jpg']) if (existsSync(join(ctx.ws.root, 'avatars', `${name}.${ext}`))) return `avatars/${name}.${ext}`;
   return null;
@@ -88,11 +87,10 @@ function avatarOptions(ctx: AppContext, name: string): AvatarOption[] {
 function look(ctx: AppContext, name: string): Record<string, unknown> {
   const c = ctx.ws.config;
   const t = c.tutors[name];
-  const own = ownAvatar(t);
   return {
     tutor: { name, display: t.display },
     // 没写的、写的值不在选项里(cotutor.json 里手填的)都照实给,页面只是哪格都不亮
-    avatar: { current: own, options: avatarOptions(ctx, name) },
+    avatar: { current: t.avatar || null, options: avatarOptions(ctx, name) },
     mouth: { current: mouthVoice(c.live, name), options: mouthOptions(c, name) },
     card: { current: cardVoice(c.tutors, name) ?? null, options: cardOptions(c, name) },
   };

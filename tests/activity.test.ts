@@ -98,7 +98,7 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   check('工具人那段不能裁段', has(fixesAfter('{{格式}}\n', '{{有 词}}\n{{格式}}\n{{/有}}\n'), '不能用 {{有'));
   check('没有这个工具人(画家 2026-11-15 删了)', has(fixesAfter('## 认字收到什么', '## 魔法师收到什么'), '没有「魔法师」这个工具人') && has(fixesAfter('## 认字收到什么', '## 画家收到什么'), '没有「画家」这个工具人'));
   check('工具人那节没有围栏', has(fixesAfter('```认字\n', '```text\n'), '要有一个 ```认字 围栏'));
-  const factoryTutors = (JSON.parse(configTemplate({ slug: 'x', tutors: await shippedAgents() })) as { tutors: Record<string, { runtime?: string }> }).tutors;
+  const factoryTutors = (JSON.parse(configTemplate({ slug: 'x', port: 8443, tutors: await shippedAgents() })) as { tutors: Record<string, { runtime?: string }> }).tutors;
   check('出厂三位老师都走 api(应用直连百炼;英语 api-flash 第一轮常只出卡,2026-10-31)', ['chinese-tutor', 'math-tutor', 'english-tutor'].every((t) => factoryTutors[t].runtime === 'api'));
   check('缺第一句', has(fixesAfter('第一句: ', '先说: '), '「第一句: …」'));
   check('缺人设', has(fixesAfter('你是这个家的语文老师,今天陪孩子练词', '今天陪孩子练词'), '以「你是」开头'));
@@ -214,12 +214,13 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
     const KEY = 'chinese-tutor/看图说话';
     const ITEM = 'agents/chinese-tutor/activities/看图说话.md';
     const up = async (opts?: Parameters<typeof upgradeActivities>[1]) => (await upgradeActivities(root, opts)).find((x) => x.key === KEY)!;
+    await writeManifest(root, { version: '1', teachingPack: { grade: 2 } });
     const steps = await installActivities(root);
     const file = activityFile(root, 'chinese-tutor', '看图说话');
     check('init 拷进老师的家(连例子文件)', steps.length === (await shippedActivities()).length && steps.every((x) => x.action === 'created') && readFileSync(file, 'utf8') === kantu && existsSync(activityFile(root, 'chinese-tutor', '看图说话.例子')), JSON.stringify(steps));
     check('hash 记进 shipped.json 的 activities', (await readManifest(root)).activities?.['chinese-tutor/看图说话']?.hash === sha256(kantu));
     await installTutors(root, []);
-    check('老师那边写清单不抹掉 activities', Boolean((await readManifest(root)).activities?.['chinese-tutor/看图说话']));
+    check('补老师目录保留 activity 的出厂记录', Boolean((await readManifest(root)).activities?.['chinese-tutor/看图说话']));
     check('再 init 不动', (await installActivities(root)).find((x) => x.item === ITEM)!.action === 'exists');
 
     check('没改过:已是最新', (await up()).action === 'latest');

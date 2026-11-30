@@ -807,7 +807,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 405, json: { error: 'method_not_allowed' } };
     }
     // 老师头像(R5b):cotutor.json 里 avatar 是图片相对路径时(figshot 写的 avatars/<老师>.png)从这里取;
-    // 没写(或还是旧的出厂 emoji)的三门主科给包里的出厂头像(avatars.ts);
+    // 没写头像的三门主科给包里的出厂头像(avatars.ts);
     // emoji 头像、越界、不是图、不存在都 404(孩子端退回显示 emoji / 首字)。no-cache:figshot 换了脸孩子端要马上见到
     const av = /^\/api\/kid\/avatar\/([a-z0-9][a-z0-9-]*)$/.exec(p);
     if (av && method === 'GET') {

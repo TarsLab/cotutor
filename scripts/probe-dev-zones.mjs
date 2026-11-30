@@ -16,7 +16,11 @@ import { join } from 'node:path';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : d; };
-const base = arg('--base', 'http://127.0.0.1:5180');
+const base = arg('--base');
+if (!base || base.startsWith('--')) {
+  console.error('请用 --base <试用服务地址> 指定要验收的 sandbox');
+  process.exit(2);
+}
 const shots = arg('--shots', '');
 const bookWant = arg('--book', '数学');
 const lessonWant = arg('--lesson', '');

@@ -4,11 +4,10 @@
  * 依次试 443(地址里不用写端口)、8443、8445…:系统不让用、被占着、留给了别的孩子就看下一个,不按系统写分支。
  *   macOS 普通用户绑得上 0.0.0.0:443,绑 127.0.0.1:443 反而不行(Mojave 起如此,苹果没写文档,2026-11-06 在 27.2 上试过);Linux 默认 1024 以下要 root,落到 8443。
  * 隔一个号给 sandbox 留的:它的端口是真 workspace 的 +1。
- * 旧 workspace 写着什么就是什么;cotutor.json 没写端口的走 DEFAULT_PORT,不跟着这里变。
  */
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
-import { DEFAULT_PORT } from '../../schema/index.ts';
+import { isPort } from '../../shared/site-url.ts';
 import { holderScript, parseHolder, parseLsof, portHolder, type PortHolder } from './port-holder.ts';
 import { probeHealth, type ServiceHost } from './service.ts';
 import { CONFIG_FILE, UsageError, knownWorkspaces, readJson } from '../workspace.ts';
@@ -81,8 +80,7 @@ export function knownPorts(): number[] {
   for (const root of knownWorkspaces()) {
     try {
       const raw = readJson(join(root, CONFIG_FILE)) as { server?: { port?: unknown } } | null;
-      if (!raw) continue;
-      ports.push(typeof raw.server?.port === 'number' ? raw.server.port : DEFAULT_PORT);
+      if (isPort(raw?.server?.port)) ports.push(raw.server.port);
     } catch { /* 配置坏了:那边 doctor 去报,这里当它没有 */ }
   }
   return ports;

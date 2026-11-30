@@ -36,7 +36,7 @@ try {
 
   // ---- 读 ----
   const l0 = await get();
-  check('头像:没写(用出厂的);第一格木钉娃娃(值 null),有学科字与几个 emoji(不含旧版出厂的 📚);还没有 figshot 画的', l0.avatar.current === null && l0.avatar.options[0].value === null && l0.avatar.options[0].img?.endsWith('?k=factory') === true && l0.avatar.options.some((o) => o.value === '语' && o.label === '学科字') && l0.avatar.options.some((o) => o.value === '📖') && !l0.avatar.options.some((o) => o.value === '📚') && !l0.avatar.options.some((o) => o.label === 'figshot 画的'), JSON.stringify(l0.avatar));
+  check('头像:没写(用出厂的);第一格木钉娃娃(值 null),有学科字与几个 emoji;还没有 figshot 画的', l0.avatar.current === null && l0.avatar.options[0].value === null && l0.avatar.options[0].img?.endsWith('?k=factory') === true && l0.avatar.options.some((o) => o.value === '语' && o.label === '学科字') && l0.avatar.options.some((o) => o.value === '📖') && !l0.avatar.options.some((o) => o.label === 'figshot 画的'), JSON.stringify(l0.avatar));
   check('说话的声音:全部 56 个;现在是出厂的苏瑶(Serena),排第一、标出厂', l0.mouth.current === 'Serena' && l0.mouth.options.length === 56 && l0.mouth.options[0].voice === 'Serena' && l0.mouth.options[0].shipped && l0.mouth.options[0].name === '苏瑶' && l0.mouth.options.filter((o) => o.shipped).length === 1, JSON.stringify(l0.mouth.options[0]));
   const tina = l0.mouth.options.find((o) => o.voice === 'Tina');
   const sichuan = l0.mouth.options.find((o) => o.voice === 'Sunny');

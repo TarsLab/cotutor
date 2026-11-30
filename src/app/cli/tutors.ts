@@ -1,10 +1,9 @@
-/** 安装教学包和配置里的老师目录，保存年级包的出厂来源。 */
+/** 安装教学包和配置里的老师目录。 */
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PACKAGE_VERSION, shippedAgents } from './skeleton.ts';
+import { shippedAgents } from './skeleton.ts';
 import { AGENT_NAME_RE } from '../../schema/index.ts';
 import { UsageError } from '../workspace.ts';
-import { SHIPPED_FILE, readManifest, writeManifest } from './shipped.ts';
 import { workspaceGradePack } from './grades.ts';
 
 export { SHIPPED_FILE, sha256, readManifest, writeManifest, type ShippedManifest } from './shipped.ts';
@@ -21,9 +20,6 @@ export interface InstallStep {
 /** init 用:出厂老师与 cotutor.json 里的每一位,补老师的家 agents/<name>/(activity 由 activities.ts 装) */
 export async function installTutors(root: string, configured: string[] = []): Promise<InstallStep[]> {
   const steps: InstallStep[] = [];
-  const manifest = await readManifest(root);
-  const touched = !manifest.teachingPack;
-  manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
   const shipped = await shippedAgents((await workspaceGradePack(root)).agentsDir);
   for (const name of [...new Set([...shipped.map((a) => a.name), ...configured])]) {
     const home = join(root, 'agents', name);
@@ -35,7 +31,6 @@ export async function installTutors(root: string, configured: string[] = []): Pr
     await writeFile(join(home, '.gitkeep'), '');
     steps.push({ item: `agents/${name}/`, action: 'created' });
   }
-  if (touched || !(await lstat(join(root, SHIPPED_FILE)).catch(() => null))) await writeManifest(root, { ...manifest, version: PACKAGE_VERSION });
   return steps;
 }
 

@@ -3,9 +3,6 @@
  * 字段归属铁律:人设(display / description / avatar / voice)、政策、开关全在这里;怎么教在老师家里的 activity 文件。
  */
 import { z } from 'zod';
-import { DEFAULT_PORT } from '../shared/default-port.ts';
-
-export { DEFAULT_PORT };
 
 export const PolicySchema = z.object({
   /** 老师说给孩子听的每一句的字数上限;超出在句末截断(按句算) */
@@ -272,13 +269,11 @@ export const CotutorConfigSchema = z
       /** 按住说话那一栏放哪边:left = 平板横屏实时老师页的那一栏(与画板那列工具)挪到右边,写字的在左边;缺省 right(那一栏在左边),不写进文件 */
       hand: z.enum(['right', 'left']).optional().describe('按住说话那一栏放哪边:left = 平板横屏实时老师页的那一栏挪到右边;缺省 right(在左边)。家长端设置页能切'),
     }),
-    server: z
-      .object({
-        port: z.number().int().min(1).max(65535).default(DEFAULT_PORT).describe('端口。cotutor init 选一次写在这里(443 优先);改了平板要重新扫码、重加主屏幕图标'),
-        /** 只给这个 workspace 用的证书(相对 workspace 根),是例外;不配则用机器级 ~/.config/cotutor/certs/(cotutor cert 会建,所有 workspace 共用;iPad 上录音要 HTTPS) */
-        https: z.object({ cert: z.string().min(1), key: z.string().min(1) }).optional(),
-      })
-      .default({ port: DEFAULT_PORT }),
+    server: z.object({
+      port: z.number().int().min(1).max(65535).describe('端口。cotutor init 选一次写在这里(443 优先);改了平板要重新扫码、重加主屏幕图标'),
+      /** 只给这个 workspace 用的证书(相对 workspace 根),是例外;不配则用机器级 ~/.config/cotutor/certs/(cotutor cert 会建,所有 workspace 共用;iPad 上录音要 HTTPS) */
+      https: z.object({ cert: z.string().min(1), key: z.string().min(1) }).optional(),
+    }),
     paths: z.record(z.string(), z.string()).default({}).describe('角色 → 目录:vault 指 Obsidian vault 根;diary / plans / profile / timetable / textbooks / workbooks / homework / reference 相对 vault(缺省 日记 / 计划 / 孩子.md / 课程表.md / 教材 / 练习册 / 作业本 / 参考),不配 vault 就相对 workspace 根;profile 只是 init 新建档案的位置,老师按 cotutor: profile 属性找;captures(作业照片)相对 workspace 根'),
     vault: VaultPolicySchema.default({ keepScore: 4, autoBookkeep: false }).describe('vault 的写入政策:keepScore 话题打几星起才把摘要沉淀进日记(缺省 4);autoBookkeep 自动记账(缺省关)'),
     policyDefaults: PolicyPatchSchema.default({}).describe('所有老师的政策缺省;没写的用出厂缺省(60 字 / 观察 10 条、计划 10 行、原文 4000 字)'),

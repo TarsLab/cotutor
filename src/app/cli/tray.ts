@@ -14,10 +14,9 @@ import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFi
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { DEFAULT_PORT } from '../../shared/default-port.ts';
 import { UsageError } from '../../shared/errors.ts';
 import { expandPath } from '../../shared/home.ts';
-import { siteUrl } from '../../shared/site-url.ts';
+import { isPort, siteUrl } from '../../shared/site-url.ts';
 import { isNewer } from '../../shared/upgrade.ts';
 import { portHolder } from './port-holder.ts';
 import { RUN_KEY, STARTUP_APPROVED_KEY, encodeLauncher, parseProcs, psArgs, runValue, startupDisabled, winCommandLine } from './service-windows.ts';
@@ -56,7 +55,7 @@ export interface TrayProbe {
   /** vault 在哪(cotutor.json 的 paths.vault;没写就是 root):Windows 上读不到 vault 时打开它 */
   vault: string;
   logDir: string | null;
-  port: number;
+  port: number | null;
   health: Health | null;
   /** 问不到时端口被谁占着(「nginx」);不知道 → null */
   holder: string | null;
@@ -108,7 +107,7 @@ export function uptimeText(startedMs: number, now: number): string {
 /** 服务在跑,但有事要家长处理:先后就是轻重,菜单上只说第一件 */
 export function issuesOf(p: TrayProbe, o: { platform: NodeJS.Platform; version: string }): { text: string; fix: TrayFix }[] {
   const h = p.health;
-  if (!h) return [];
+  if (!h || p.port === null) return [];
   const url = siteUrl(h.scheme ?? 'https', 'localhost', p.port, '/parent/home');
   const out: { text: string; fix: TrayFix }[] = [];
   if (h.configError) out.push({ text: 'cotutor.json 写坏了:改的没生效', fix: { kind: 'open', target: p.root } });
@@ -153,10 +152,14 @@ export class TrayModel {
       }
       if (woke) m.graceUntil = Math.max(m.graceUntil, now + TRAY_WAKE_GRACE_MS);
       let row: TrayRow;
-      if (p.health) {
+      if (p.port === null) {
+        row = this.placeholder(p, 'warn', '请检查 cotutor.json 的 server.port（1–65535 的整数）');
+        row.issues = 1;
+        row.fix = { kind: 'open', target: p.root };
+      } else if (p.health) {
         m.misses = 0;
         m.graceUntil = 0;
-        row = this.healthy(p, now);
+        row = this.healthy(p, p.port, now);
       } else {
         m.misses++;
         if (now < m.graceUntil) row = m.row ?? this.placeholder(p, 'starting', '');
@@ -174,7 +177,7 @@ export class TrayModel {
     return { rows, notes };
   }
 
-  private healthy(p: TrayProbe, now: number): TrayRow {
+  private healthy(p: TrayProbe, port: number, now: number): TrayRow {
     const h = p.health as Health;
     const installed = this.o.version();
     const issues = issuesOf(p, { platform: this.o.platform, version: installed });
@@ -185,7 +188,7 @@ export class TrayModel {
       kid: p.kid,
       logDir: p.logDir,
       level: issues.length ? 'warn' : 'ok',
-      url: siteUrl(h.scheme ?? 'https', 'localhost', p.port, '/parent/home'),
+      url: siteUrl(h.scheme ?? 'https', 'localhost', port, '/parent/home'),
       detail: issues.length ? issues[0].text : `${running} · 版本 ${h.version ?? '?'}`,
       issues: issues.length,
       fix: issues[0]?.fix ?? null,
@@ -233,9 +236,9 @@ export function trayShow(rows: TrayRow[]): TrayShow {
     const act = (what: string, title: string, primary = false): void => { menu.push({ kind: 'action', id: `${what}:${r.name}`, title, ...(primary ? { primary } : {}) }); };
     if (r.level === 'ok' || r.level === 'warn') {
       if (r.level === 'warn') act('fix', '看看怎么修', true);
-      act('open', '打开家长端');
+      if (r.url) act('open', '打开家长端');
       if (!multi) menu.push({ kind: 'sep' });
-      act('restart', '重启服务');
+      if (r.url) act('restart', '重启服务');
       act('logs', '看日志');
     } else if (r.level === 'bad') {
       act('start', '启动服务', true);
@@ -271,7 +274,7 @@ export interface TrayDeps {
   now(): number;
   list(): Promise<InstalledService[]>;
   /** 读 cotutor.json:孩子叫什么、哪个端口 */
-  inspect(s: InstalledService): Promise<{ kid: string; port: number; vault: string }>;
+  inspect: typeof inspectService;
   probe(port: number): Promise<Health | null>;
   holder(port: number): Promise<string | null>;
   control(root: string, what: 'start' | 'stop' | 'restart'): Promise<unknown>;
@@ -389,9 +392,9 @@ export function runTray(d: TrayDeps): Promise<number> {
         const probes: TrayProbe[] = [];
         for (const s of services) {
           const w = await d.inspect(s);
-          const health = await d.probe(w.port);
+          const health = w.port === null ? null : await d.probe(w.port);
           let holder: string | null = null;
-          if (!health) {
+          if (!health && w.port !== null) {
             const c = holders.get(s.name);
             if (c && now - c.at < HOLDER_EVERY_MS) holder = c.who;
             else {
@@ -518,16 +521,16 @@ export function trayNote(dir: string): (text: string) => void {
   };
 }
 
-/** 孩子叫什么、哪个端口、vault 在哪:只读这三样,不加载 zod(托盘进程常驻,要轻);读不了就用服务名、缺省端口、workspace 根。
+/** 孩子叫什么、哪个端口、vault 在哪:只读这三样,不加载 zod(托盘进程常驻,要轻);读不到有效端口时返回 null，托盘提示检查配置。
  *  vault 照 workspace.ts 的 resolvePaths 算:paths.vault 相对 workspace 根,没写就是根(旧版的布局) */
-export async function inspectService(s: InstalledService): Promise<{ kid: string; port: number; vault: string }> {
+export async function inspectService(s: InstalledService): Promise<{ kid: string; port: number | null; vault: string }> {
   try {
     const c = JSON.parse(await readFile(join(s.root, 'cotutor.json'), 'utf8')) as { kid?: { name?: unknown; slug?: unknown }; server?: { port?: unknown }; paths?: { vault?: unknown } };
     const kid = typeof c.kid?.name === 'string' && c.kid.name ? c.kid.name : typeof c.kid?.slug === 'string' && c.kid.slug ? c.kid.slug : s.name;
     const vault = typeof c.paths?.vault === 'string' && c.paths.vault ? expandPath(c.paths.vault, s.root) : s.root;
-    return { kid, port: typeof c.server?.port === 'number' ? c.server.port : DEFAULT_PORT, vault };
+    return { kid, port: isPort(c.server?.port) ? c.server.port : null, vault };
   } catch {
-    return { kid: s.name, port: DEFAULT_PORT, vault: s.root };
+    return { kid: s.name, port: null, vault: s.root };
   }
 }
 

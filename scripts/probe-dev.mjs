@@ -5,7 +5,7 @@
  * 老师团(展开第一行)→ activity(原文与底色层对齐、改一处标出要改的行、预览、和出厂比、撤销,不存)→ 设置;
  * 每屏桌面截一张,概览与对话再截手机尺寸。
  *
- * 用法:node scripts/probe-dev.mjs [--base http://127.0.0.1:5180] [--shots <目录>]
+ * 用法:node scripts/probe-dev.mjs --base <试用服务地址> [--shots <目录>]
  */
 import { spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,11 @@ import { join } from 'node:path';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : d; };
-const base = arg('--base', 'http://127.0.0.1:5180');
+const base = arg('--base');
+if (!base || base.startsWith('--')) {
+  console.error('请用 --base <试用服务地址> 指定要验收的 sandbox');
+  process.exit(2);
+}
 const shots = arg('--shots', '');
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const port = 9337;

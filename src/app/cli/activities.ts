@@ -61,7 +61,6 @@ async function installOne(root: string, a: ActivityRef, manifest: ShippedManifes
   await mkdir(dirname(file), { recursive: true });
   const text = await readFile(a.file, 'utf8');
   await writeFile(file, text);
-  manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
   manifest.activities ??= {};
   manifest.activities[keyOf(a)] = { hash: sha256(text), version: PACKAGE_VERSION };
 }
@@ -108,8 +107,7 @@ export interface ActivityInstallStep {
 export async function installActivities(root: string): Promise<ActivityInstallStep[]> {
   const steps: ActivityInstallStep[] = [];
   const manifest = await readManifest(root);
-  let touched = !manifest.teachingPack;
-  manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
+  let touched = false;
   for (const a of await shippedActivities(root)) {
     const s = await readState(root, a, manifest);
     const item = relative(root, refFile(root, a));
@@ -136,9 +134,9 @@ export interface ActivityUpgradeStep {
 /** refresh 按出厂 hash 换新。force 里点名的自定义文件先备份为 .bak 再覆盖 */
 export async function upgradeActivities(root: string, opts: { force?: string[] } = {}): Promise<ActivityUpgradeStep[]> {
   const manifest = await readManifest(root);
-  manifest.teachingPack ??= { grade: (await workspaceGradePack(root)).grade };
+  const activities = await shippedActivities(root);
   const steps = await retireActivities(root, manifest);
-  for (const a of await shippedActivities(root)) {
+  for (const a of activities) {
     const s = await readState(root, a, manifest);
     if (s.state === 'latest') steps.push({ key: s.key, action: 'latest', basedOn: s.basedOn });
     else if (s.state === 'missing' || s.state === 'broken') {

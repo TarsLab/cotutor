@@ -6,8 +6,6 @@ import { readManifest } from './shipped.ts';
 import { UsageError } from '../workspace.ts';
 
 export const DEFAULT_GRADE = 2;
-/** 历史出厂内容永远归二年级,不能随未来新安装的默认年级变化。 */
-export const LEGACY_GRADE = 2;
 export const PACKAGE_GRADES_DIR = fileURLToPath(new URL('../../../grades/', import.meta.url));
 export interface GradePack { grade: number; dir: string; agentsDir: string }
 
@@ -37,8 +35,8 @@ export async function requireGradePack(grade: number, base = PACKAGE_GRADES_DIR)
   return pack;
 }
 
-/** 没有来源字段的旧版内容来自现在的二年级包;不据此修改孩子档案。 */
+/** 按安装记录定位这个 workspace 的出厂文件。 */
 export async function workspaceGradePack(root: string): Promise<GradePack> {
   const manifest = await readManifest(root);
-  return requireGradePack(manifest.teachingPack?.grade ?? LEGACY_GRADE);
+  return requireGradePack(manifest.teachingPack.grade);
 }

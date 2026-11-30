@@ -47,6 +47,11 @@ const model = (platform: NodeJS.Platform = 'darwin') => new t.TrayModel({ platfo
   const [a, b, c, d] = await Promise.all([tilde, rel, old, bad].map((s) => t.inspectService(s)));
   check('inspectService:~/ 展开到家目录,名字和端口照读', a.vault === join(home, 'cotutor', 'ming-vault') && a.kid === '小明' && a.port === 8443, JSON.stringify(a));
   check('inspectService:相对的相对 workspace 根;没写就是根(旧版的布局);读不了也是根', b.vault === join(home, 'kids', 'hong-notes') && c.vault === old.root && d.vault === bad.root && d.kid === 'su', JSON.stringify({ b, c, d }));
+  check('端口缺失或配置读不了时，没有可探测的端口', c.port === null && d.port === null);
+  for (const port of [0, 65536, 80.5, '443']) {
+    const invalid = ws('invalid', { server: { port } });
+    check('托盘只使用合法的配置端口', (await t.inspectService(invalid)).port === null, String(port));
+  }
   check('inspectService 和 resolvePaths 算的 vault 一样', a.vault === resolved(tilde.root, { vault: '~/cotutor/ming-vault' }) && b.vault === resolved(rel.root, { vault: '../hong-notes' }) && c.vault === resolved(old.root, {}));
 }
 
@@ -149,6 +154,9 @@ check('跑了多久', t.uptimeText(NOW - 10 * 60_000, NOW) === '不到 1 小时'
   const m = model();
   const a = m.update([probe({ health: healthy({ mode: 'foreground' }) })], NOW);
   check('在终端里跑的:说清楚', a.rows[0].detail.startsWith('在终端里跑,关了终端就停'));
+  const invalidPort = model().update([probe({ port: null, health: null })], NOW).rows[0];
+  const menu = t.trayShow([invalidPort]).menu;
+  check('托盘提示检查端口，提供修配置的入口', invalidPort.level === 'warn' && invalidPort.detail.includes('server.port') && invalidPort.fix?.kind === 'open' && invalidPort.url === null && !menu.some((m) => m.kind === 'action' && m.id === 'open:ray'));
   const http = model().update([probe({ port: 5180, health: healthy({ scheme: 'http' }) })], NOW);
   check('没证书的:http,带端口', http.rows[0].url === 'http://localhost:5180/parent/home');
   const calls = model().update([probe({ health: healthy({ calls: 2 }) })], NOW);

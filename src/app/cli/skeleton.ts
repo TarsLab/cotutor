@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_NAME_RE, CONFIG_SCHEMA_FILE, DEFAULT_PORT, DICTATION_DEFAULT, cotutorJsonSchema } from '../../schema/index.ts';
+import { AGENT_NAME_RE, CONFIG_SCHEMA_FILE, DICTATION_DEFAULT, cotutorJsonSchema } from '../../schema/index.ts';
 import { FACTORY_API_RUNTIMES } from '../../brain/index.ts';
 import { DEFAULT_GRADE, PACKAGE_GRADES_DIR } from './grades.ts';
 
@@ -85,7 +85,7 @@ export const REFERENCE_README = `# 参考
 export interface ConfigTemplateInput {
   slug: string;
   name?: string;
-  port?: number;
+  port: number;
   /** 写进 paths.vault 的(~/… 或绝对路径);不给就不写,vault 落在 workspace 根(旧版的布局) */
   vault?: string;
   tutors: ShippedAgent[];
@@ -102,28 +102,29 @@ const TUTOR_DEFAULTS: Record<string, { display: string; description?: string; su
   'english-tutor': { display: '英语老师', description: '英语老师。单词、句子、课文、口语课都找它', subject: '英语', runtime: 'api', policy: { effort: 'medium' } },
 };
 
-/** cotutor.json 模板:只在文件不存在时写入;政策文件永不自动重建或覆盖(家长的决定不由机器代做)。 */
-export function configTemplate(input: ConfigTemplateInput): string {
+/** init 写入的教学配置，refresh --config 用同一份出厂值补缺。 */
+export function teachingDefaults(agents: ShippedAgent[]) {
   const tutors: Record<string, unknown> = {};
-  for (const a of input.tutors) {
+  for (const a of agents) {
     const p = TUTOR_DEFAULTS[a.name];
     tutors[a.name] = p
       ? { display: p.display, ...(p.description ? { description: p.description } : {}), ...(p.subject ? { subject: p.subject } : {}), enabled: p.enabled ?? true, ...(p.hidden ? { hidden: true } : {}), ...(p.runtime ? { runtime: p.runtime } : {}), ...(p.policy ? { policy: p.policy } : {}) }
       : { display: a.name, enabled: true };
   }
+  return { tutors, runtimes: { default: 'api', ...FACTORY_API_RUNTIMES }, dictation: DICTATION_DEFAULT };
+}
+
+/** init 在新 workspace 写入的 cotutor.json。 */
+export function configTemplate(input: ConfigTemplateInput): string {
   const cfg = {
     $schema: CONFIG_SCHEMA_FILE,
     version: 1,
     title: input.name ? `${input.name}的老师们` : 'cotutor',
     kid: { slug: input.slug, ...(input.name ? { name: input.name } : {}) },
-    server: { port: input.port ?? DEFAULT_PORT },
+    server: { port: input.port },
     paths: input.vault ? { vault: input.vault } : {},
     policyDefaults: {},
-    tutors,
-    // 缺省 api:应用直连百炼,家长端「首页」填一次按量 key + 业务空间 id 就能用;只有 API 运行时
-    runtimes: { default: 'api', ...FACTORY_API_RUNTIMES },
-    // 听写的拍照认词:模型与挑词要求(prompt 一行一个字符串)写进文件,家长看得见、改得动
-    dictation: DICTATION_DEFAULT,
+    ...teachingDefaults(input.tutors),
     // 字段说明不写在这里:一写进去就冻住(政策文件永不覆盖),$schema 指的 schema 文件每次 init / refresh 从 zod 的 .describe() 刷新
     _note: '一孩一 workspace 的政策文件,家长改这里,机器不覆盖(写坏了靠 git 回退,cotutor doctor 可体检);每个字段的说明在 $schema 指的 .cotutor/cotutor.schema.json,编辑器里悬停就能看到。',
   };

@@ -5,13 +5,17 @@
  * 孩子端老师页、听写各开一次(报打开、种设备 cookie)→ 页面里故意抛一个错、一个没接住的 Promise → 断网 8 秒再通(CDP 的网络模拟)→
  * 工作台接口看设备、「页面」三条、「连接」一条、今天开着多久(离开老师页记一笔前台)→ 侧栏写跑的提交 → 设备卡点名字起名(回车存)→ 名字回到空。
  *
- * 用法:node scripts/probe-kid-log.mjs [--base http://127.0.0.1:5180]
+ * 用法:node scripts/probe-kid-log.mjs --base <试用服务地址>
  */
 import { spawn } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : d; };
-const base = arg('--base', 'http://127.0.0.1:5180');
+const base = arg('--base');
+if (!base || base.startsWith('--')) {
+  console.error('请用 --base <试用服务地址> 指定要验收的 sandbox');
+  process.exit(2);
+}
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const port = 9341;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

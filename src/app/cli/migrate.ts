@@ -6,14 +6,14 @@
  * 所以有这一层:把「出厂模板有、你这份没有」算出来(doctor 的 `config.migrate` 点名、家长端设置页顶部提示),
  * `cotutor refresh --config` 只**补缺**——加缺的键;家长写过的值一个都不动(改小的预算、换掉的 default 运行时全都原样留着)。
  *
- * 差异是**现算的**:拿家长自己的 slug / name / port 生成一份出厂模板,和她这份逐项比,
+ * 差异是**现算的**:按已安装年级读取出厂教学配置，逐项检查,
  * 所以以后模板再加东西,这里不用跟着改。
  */
 import { workspaceGradePack } from './grades.ts';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CotutorConfigSchema, explainIssues } from '../../schema/index.ts';
-import { configTemplate, shippedAgents } from './skeleton.ts';
+import { shippedAgents, teachingDefaults } from './skeleton.ts';
 import { installTutors, type InstallStep } from './tutors.ts';
 import { CONFIG_FILE, ConfigError, readJson } from '../workspace.ts';
 
@@ -31,20 +31,6 @@ export interface ConfigGap {
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
-/** 出厂模板:拿这份配置自己的 slug / name / port 生成,免得差异里混进「孩子叫什么」这种无关项 */
-async function factoryConfig(raw: Record<string, unknown>, agentsDir?: string): Promise<Record<string, unknown>> {
-  const kid = isObj(raw.kid) ? raw.kid : {};
-  const server = isObj(raw.server) ? raw.server : {};
-  return JSON.parse(
-    configTemplate({
-      slug: typeof kid.slug === 'string' ? kid.slug : 'kid',
-      name: typeof kid.name === 'string' ? kid.name : undefined,
-      port: typeof server.port === 'number' ? server.port : undefined,
-      tutors: await shippedAgents(agentsDir),
-    }),
-  ) as Record<string, unknown>;
-}
-
 /**
  * 这份 cotutor.json 比出厂模板少了什么。只看「有没有」,不看值——值是家长的。
  * 注意:出厂老师是家长手动从 tutors 里删掉的(页面删不了出厂老师),这里也会当成缺,
@@ -52,7 +38,7 @@ async function factoryConfig(raw: Record<string, unknown>, agentsDir?: string): 
  */
 export async function configGaps(raw: unknown, agentsDir?: string): Promise<ConfigGap[]> {
   if (!isObj(raw)) return [];
-  const factory = await factoryConfig(raw, agentsDir);
+  const factory = teachingDefaults(await shippedAgents(agentsDir));
   const gaps: ConfigGap[] = [];
 
   const mineTutors = isObj(raw.tutors) ? raw.tutors : {};

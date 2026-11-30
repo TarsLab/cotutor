@@ -25,7 +25,6 @@ import { BUILD } from '../build.ts';
 import { isNewer, upgradeSteps } from '../../shared/upgrade.ts';
 import { gradeOfSemester } from '../../memory/grade.ts';
 import { DIRS } from './skeleton.ts';
-import { readManifest } from './tutors.ts';
 import { workspaceGradePack, type GradePack } from './grades.ts';
 import {
   CONFIG_FILE,
@@ -187,10 +186,8 @@ export async function doctorWorkspace(
     return `cotutor init ${slug}${grade}${root === join(homedir(), 'cotutor', slug) ? '' : ` --dir ${quoted}`}`;
   };
   try {
-    const manifest = await readManifest(root);
     teachingPack = await workspaceGradePack(root);
     push({ name: 'teachingPack', ok: true, required: true, detail: `${teachingPack.grade} 年级教学包 · ${redactHome(teachingPack.dir)}` });
-    if (!manifest.teachingPack) push({ name: 'teachingPack.origin', ok: false, required: false, detail: '旧版出厂内容按二年级来源读取,尚未补记;孩子档案不变', fix: 'cotutor refresh 补记来源,保留自定义文件与原 hash', cmd: refresh });
   } catch (err) {
     push({ name: 'teachingPack', ok: false, required: true, detail: (err as Error).message, fix: '检查 .cotutor/shipped.json 的 teachingPack 与本包 grades/;恢复原来源记录或安装包含该年级的版本,不要改成其他年级绕过' });
   }

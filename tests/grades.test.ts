@@ -1,4 +1,4 @@
-/** 年级包来源、旧 hash 迁移、自定义保护、坏来源不回退。 */
+/** 年级包的安装来源、自定义文件保护和损坏记录的诊断。 */
 import { mkdtempSync, realpathSync, readFileSync, writeFileSync, rmSync, existsSync, mkdirSync, cpSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { check, done } from './_check.ts';
 const testHome = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-grades-')));
 process.env.HOME = testHome;
 delete process.env.COTUTOR_WORKSPACE;
-const { gradePacks, requireGradePack, workspaceGradePack } = await import('../src/app/cli/grades.ts');
+const { gradePacks, requireGradePack } = await import('../src/app/cli/grades.ts');
 const { gradeOfSemester } = await import('../src/memory/grade.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { readManifest, writeManifest, sha256 } = await import('../src/app/cli/tutors.ts');
@@ -42,7 +42,7 @@ try {
 
   const root = join(testHome, 'family');
   const first = await initWorkspace({ slug: 'kid', dir: root, grade: 2 });
-  check('显式安装来源写入清单', (await readManifest(root)).teachingPack?.grade === 2 && first.steps.some((s) => s.item === 'teachingPack'));
+  check('显式安装来源写入清单', (await readManifest(root)).teachingPack.grade === 2 && first.steps.some((s) => s.item === 'teachingPack'));
   const activity = join(root, 'agents/math-tutor/activities/检查作业.md');
   const factoryActivity = readFileSync(activity, 'utf8');
   const mineActivity = factoryActivity + '\n家长的话:今天只看一题。\n';
@@ -52,20 +52,23 @@ try {
   writeFileSync(profile, profileText);
   const configText = readFileSync(join(root, 'cotutor.json'), 'utf8');
 
-  // 模拟旧版出厂清单(没有 teachingPack):自定义的 activity 照样保留
-  const m = await readManifest(root);
-  delete m.teachingPack;
-  await writeManifest(root, m);
-  check('只读旧来源不改记录', (await workspaceGradePack(root)).grade === 2 && !(await readManifest(root)).teachingPack);
+  const manifestFile = join(root, '.cotutor/shipped.json');
+  const recorded = readFileSync(manifestFile, 'utf8');
+  rmSync(manifestFile);
+  await rejects('已有 workspace 缺清单时 init 提示恢复', () => initWorkspace({ slug: 'kid', dir: root }), /缺少.*shipped.json/);
+  check('init 保留缺清单的现场', !existsSync(manifestFile));
+  writeFileSync(manifestFile, JSON.stringify({ version: '1', activities: {} }));
+  await rejects('已有清单缺年级时停止 refresh', () => upgradeActivities(root), /teachingPack.grade/);
+  await rejects('已有清单缺年级时 init 也不补写', () => initWorkspace({ slug: 'kid', dir: root, grade: 2 }), /teachingPack.grade/);
+  writeFileSync(manifestFile, recorded);
   const acts = await upgradeActivities(root);
-  check('旧版自定义 activity 保留', acts.find((s) => s.key === 'math-tutor/检查作业')?.action === 'kept-custom' && readFileSync(activity, 'utf8') === mineActivity);
-  check('迁移补来源', (await readManifest(root)).teachingPack?.grade === 2);
+  check('自定义 activity 保留', acts.find((s) => s.key === 'math-tutor/检查作业')?.action === 'kept-custom' && readFileSync(activity, 'utf8') === mineActivity);
   await initWorkspace({ slug: 'kid', dir: root });
   check('重复 init 保留自定义、档案和配置', readFileSync(activity, 'utf8') === mineActivity && readFileSync(profile, 'utf8') === profileText && readFileSync(join(root, 'cotutor.json'), 'utf8') === configText);
   await restoreActivity(root, 'math-tutor', '检查作业');
   check('恢复正确包的出厂件并备份', readFileSync(activity, 'utf8') === factoryActivity && readFileSync(activity + '.bak', 'utf8') === mineActivity);
   const report = await doctorWorkspace(root, { probeEnv: false, now: new Date('2026-10-27T00:00:00Z') });
-  check('doctor 提醒年级不匹配但不自动换包', report.checks.some((c) => c.name === 'teachingPack.grade' && !c.ok && !c.required) && (await readManifest(root)).teachingPack?.grade === 2);
+  check('doctor 提醒年级不匹配但不自动换包', report.checks.some((c) => c.name === 'teachingPack.grade' && !c.ok && !c.required) && (await readManifest(root)).teachingPack.grade === 2);
 
   // 每个新 activity 都能检查、解析例子、填参数并进入独立提示词。
   const refs = await shippedActivities(root);

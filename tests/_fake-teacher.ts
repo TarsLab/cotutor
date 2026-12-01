@@ -86,7 +86,8 @@ export function teacherReply(body: ChatBody): FakeReply {
   // 百炼拒了(2026-11-14 Token Plan 整天 403 AccessDenied.Unpurchased)、流断了(503):嘴说一句,不让孩子对着不出声的老师
   if (msg.includes('老师被拒')) return { text: '', status: 403, code: 'AccessDenied.Unpurchased' };
   if (msg.includes('老师卡住')) return { text: '', status: 503, code: 'ServiceUnavailable' };
-  return { text: parts.join('\n\n'), reasoning: '想一想', ...(tool ? { tool } : {}), ...(body.model === 'fake-stream' ? { lineMs: 80 } : {}) };
+  // 「想很久」:写出第一句前歇 1.5 秒(tests/live-flow.test.ts 在老师在想时按下)
+  return { text: parts.join('\n\n'), reasoning: '想一想', ...(tool ? { tool } : {}), ...(body.model === 'fake-stream' ? { lineMs: 80 } : {}), ...(msg.includes('想很久') ? { leadMs: 1500 } : {}) };
 }
 
 /** 起假老师;回的 baseURL 给 COTUTOR_BRAIN_ENDPOINT */

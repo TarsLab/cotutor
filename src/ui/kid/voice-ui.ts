@@ -1,45 +1,59 @@
-/** 老师签的外观和状态更新，孩子端和 /dev/voice 共用。只有 C 环参与等待动画，头像与状态字留在原位。 */
+/**
+ * 老师签和它的泡泡的样子，孩子端和 /dev/voice 共用(设计稿「老师签 · 漫画对白」,2026-12-01 定)。
+ * 签上只有头像:闲着、淡下去以后(.ghost,页面定)头像三成加一圈 C 环,别的时候整张、不画环;签说的话靠泡泡。
+ * 泡泡:黑粗边白底、一点错开的硬影子;字是站酷快乐体的子集(src/ui/kid/bubble-font.ts),大、离边框远,给孩子看。
+ */
 import { inlineScript } from '../shared/inline-lib.ts';
+import { BUBBLE_FONT } from './bubble-font.ts';
 
 export const VOICE_CSS = `
-  /* WebKit 在独立合成层中以纸面左上角为位移图原点；页在屏幕中段时，上下坡才与头像对齐。 */
-  .paper-folded { transform:translateZ(0); }
-  .paper-light { position:absolute; z-index:1; pointer-events:none; max-width:none; user-select:none; }
-  .vb { position:relative; display:flex; align-items:center; justify-content:center; gap:12px; box-sizing:border-box; width:312px; height:120px; padding:8px 12px; background:transparent; border:0; color:#3e3932; font:inherit; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-  .vb-right { flex-direction:row-reverse; }
-  .vb:not(.vb-sign):active .vb-av { opacity:.7; }
-  .vb-av { position:relative; display:grid; place-items:center; width:66px; height:66px; flex:none; }
+  @font-face { font-family:'CotutorBubble'; src:url(data:font/woff2;base64,${BUBBLE_FONT}) format('woff2'); font-display:block; }
+  .vb { position:relative; display:flex; align-items:center; justify-content:center; box-sizing:border-box; width:88px; height:124px; padding:0; background:transparent; border:0; color:#3e3932; font:inherit; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+  .vb-av { position:relative; display:grid; place-items:center; width:84px; height:84px; flex:none; }
   .vb-av > .av { width:100%; height:100%; font-size:30px; }
-  .vb-av .face { opacity:.55; }
-  .vb-side { display:grid; gap:3px; text-align:center; line-height:1.3; pointer-events:none; }
-  .vb-big { font-size:18px; }
-  .vb-small { font-size:13px; }
+  /* 头像 64 点,C 环在它外面一圈(只在淡着时画) */
+  .vb-av > .av .face { left:12%; top:12%; right:auto; bottom:auto; width:76%; height:76%; }
+  .vb-av .ring { opacity:0; transition:opacity .25s; }
+  .vb-av .face { transition:opacity .25s; }
+  .vb.ghost.vb-rest .vb-av .ring { opacity:.85; }
+  .vb.ghost.vb-rest .vb-av .face { opacity:.3; }
+  .vb-dim .vb-av .face { filter:grayscale(.85); }
   .vb .vb-flag { position:absolute; right:0; bottom:1px; background:#fff; color:#435747; border:1px solid #8b998a; border-radius:5px; padding:0 3px; font:700 11px/1.4 sans-serif; }
   .vb [hidden] { display:none; }
-  .vb-sign { width:88px; height:124px; flex-flow:column; gap:4px; padding:0 4px; border-radius:18px; }
-  .vb-sign .vb-av { position:absolute; top:14px; left:50%; translate:-50% 0; }
-  .vb-sign .vb-side { position:absolute; top:84px; left:4px; right:4px; }
-  .vb-sign .vb-big { font-size:18px; }
-  .vb-sign .vb-av, .vb-sign .vb-side { transition:opacity .6s; }
-  .vb-sign:where(.ghost:not(.lit):not(.vb-invite):not(:active)) .vb-side, .vb-sign:has(.vb-talk) .vb-side { opacity:0; }
-  .vb-sign:where(.ghost:not(.lit):not(.vb-invite):not(:active)) .vb-av, .vb-sign .vb-talk { opacity:.3; }
-  .vb-sign:has(.vb-flag:not([hidden])) .vb-av { opacity:.75; }
-  .vb .vb-listen .ring circle { stroke-width:8; }
-  .vb-dim .face { filter:grayscale(.85); }
-  .vb-think .ring { scale:1.16; filter:drop-shadow(0 0 1px #fff9e7); transform-origin:center; animation:vb-wait-turn 2.4s linear 2s infinite; }
-  .vb-think .ring circle { stroke-width:8; }
-  .vb-wait .vb-big { font-size:19px; line-height:1.25; color:#643816; text-shadow:0 0 3px white,0 0 5px white,1px 1px 1px white; }
-  .vb-photo .vb-av::after { content:""; position:absolute; right:-1px; bottom:0; width:19px; height:13px; background:#fff8eb; border:2px solid #744622; border-radius:75% 20%; transform:rotate(35deg); }
-  .vb-photo .vb-av::before { content:""; position:absolute; z-index:1; right:6px; bottom:5px; width:6px; height:6px; background:#744622; border-radius:50%; }
-  .vb-photo .vb-flag { left:0; right:auto; }
-  .vb-invite .ring { animation:vb-invite 1.2s ease-in-out 2; }
-  .vb-shake .vb-side { animation:vb-shake .35s ease-in-out; }
-  @keyframes vb-wait-turn { to { transform:rotate(1turn); } }
-  @keyframes vb-invite { 0%,100% { opacity:.45; } 50% { opacity:1; } }
-  @keyframes vb-shake { 25% { transform:translateX(-3px); } 75% { transform:translateX(3px); } }
+  .vb-nod { animation:vb-nod .28s ease-out; }
+  .vb-say, .vb-think { position:absolute; z-index:3; pointer-events:none; color:#1f1f1f; font-family:'CotutorBubble','PingFang SC',sans-serif; font-weight:400; animation:vb-pop .22s ease-out both; transform-origin:0 100%; }
+  .vb-say.vb-right, .vb-think.vb-right { transform-origin:100% 100%; }
+  .vb-say[hidden], .vb-think[hidden] { display:none; }
+  .vb-say { box-sizing:border-box; display:flex; align-items:center; gap:16px; padding:16px 26px 18px; border:3.5px solid #1f1f1f; border-radius:30px; background:#fff; box-shadow:4px 5px 0 #1f1f1f24; }
+  .vb-t { display:flex; flex-direction:column; gap:4px; }
+  .vb-t b { font-weight:400; font-size:28px; line-height:1.3; white-space:nowrap; }
+  .vb-t small { font-size:20px; line-height:1.3; color:#5c564c; white-space:nowrap; }
+  .vb-t small:empty { display:none; }
+  .vb-bars { display:flex; align-items:center; gap:4px; height:30px; }
+  .vb-bars[hidden] { display:none; }
+  .vb-bars i { display:block; width:5px; height:26px; border-radius:3px; background:var(--tc, #c43c74); transform:scaleY(.22); transition:transform .08s linear; }
+  .vb-tail { position:absolute; top:100%; left:28px; overflow:visible; }
+  .vb-say.vb-right .vb-tail { left:auto; right:28px; transform:scaleX(-1); }
+  .vb-think { width:300px; height:120px; }
+  .vb-think svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 #1f1f1f24); }
+  .vb-think.vb-right svg { transform:scaleX(-1); }
+  .vb-think b { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:400; font-size:28px; white-space:nowrap; }
+  .vb-dot { animation:vb-dot 1.2s ease-in-out infinite; }
+  .vb-shake { animation:vb-shake .35s ease-in-out; }
+  @keyframes vb-pop { 0% { opacity:0; scale:.9; translate:0 8px; } 70% { opacity:1; scale:1.03; translate:0 -2px; } 100% { opacity:1; scale:1; translate:0 0; } }
+  @keyframes vb-shake { 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
+  @keyframes vb-nod { 35% { transform:scale(.86); } }
+  @keyframes vb-dot { 0%,100% { opacity:.3; } 50% { opacity:1; } }
+  @media (max-width:600px) {
+    .vb-say { gap:12px; padding:12px 18px 14px; }
+    .vb-t b { font-size:22px; }
+    .vb-t small { font-size:16px; }
+    .vb-think { width:240px; height:96px; }
+    .vb-think b { font-size:22px; }
+  }
   @media (prefers-reduced-motion:reduce) {
-    .vb-think .ring,.vb-invite .ring,.vb-shake .vb-side { animation:none; }
-    .vb-sign .vb-av,.vb-sign .vb-side { transition:none; }
+    .vb-say,.vb-think,.vb-shake,.vb-nod,.vb-dot { animation:none; }
+    .vb-av .ring,.vb-av .face { transition:none; }
   }`;
 
-export const VOICE_JS = inlineScript(new URL('./voice-button.ts', import.meta.url)) + '\n' + inlineScript(new URL('./paper-raster.ts', import.meta.url)) + '\n' + inlineScript(new URL('./paper-press.ts', import.meta.url));
+export const VOICE_JS = inlineScript(new URL('./voice-button.ts', import.meta.url));

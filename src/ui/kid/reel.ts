@@ -21,14 +21,15 @@ export interface ReelSay {
   seek?: number;
 }
 
-/** 按住说话收尾时孩子看到的:sent 发出去了 · unclear「没听清,再按住说一次」· cancel 上滑取消 */
+/** 按住说话收尾时孩子看到的:sent 发出去了 · unclear「没听清,再按住说一次」· cancel 作废了(触摸被系统收走、切走、关页;以前还有上滑取消) */
 export type ReelHoldResult = 'sent' | 'unclear' | 'cancel';
 
 /**
  * 实录(第二期):孩子端记下的一条,落 <日期>.<job>.play.jsonl。at 是服务端的墙钟(路由按发来时两边的钟差校过)。
  * visible = 页面切到后台 / 回来(以前的记录里还有 stage、card、scroll:读到就丢)。
  * 改版(孩子看到什么记什么):view = 孩子屏幕的 CSS 尺寸、键盘高、页面版本;
- * hold = 按住说话的一步(down 按下 / audio 话筒开了 / slide 上滑取消 on 或滑回来 / up 松手,cancel = 不是孩子松的手、是系统抢走了触摸(pointercancel,iPadOS 底部手势),照旧当松手 / end 收尾,r 见 ReelHoldResult,lv = 按下起每 100 毫秒一位的音量 0–9);
+ * hold = 按住说话的一步(down 按下 / audio 话筒开了 / up 松手,cancel = 不是孩子松的手、是系统抢走了触摸(pointercancel,iPadOS 底部手势),照旧当松手 / end 收尾,r 见 ReelHoldResult,lv = 按下起每 100 毫秒一位的音量 0–9;
+ * 以前的记录里还有 slide 上滑进出取消区:「往上滑,松手就不算」2026-12-01 删了,读到就丢);
  * type = 打字(focus 点进输入框 / v 值变了 / send 发了 / blur 收起);ps = 发照片屏(open / tool:crop 裁剪 · pen 圈画 · rot 转 / send / cancel);
  * caption = 课页显示的老师字幕，收起时记空串。
  * lesson = 一节课(课本做底)此刻的样子(src/schema/lesson.ts;孩子端变了停一下记一份,录像照它画课本)
@@ -36,7 +37,7 @@ export type ReelHoldResult = 'sent' | 'unclear' | 'cancel';
 export type PlayRecord = { at: number } & (
   | { k: 'visible'; on: boolean }
   | { k: 'view'; w: number; h: number; kb: number; v: string }
-  | { k: 'hold'; e: 'down' | 'audio' | 'slide' | 'up' | 'end'; on?: boolean; r?: ReelHoldResult; lv?: string; cancel?: true }
+  | { k: 'hold'; e: 'down' | 'audio' | 'up' | 'end'; r?: ReelHoldResult; lv?: string; cancel?: true }
   | { k: 'type'; e: 'focus' | 'v' | 'send' | 'blur'; v?: string }
   | { k: 'ps'; e: 'open' | 'tool' | 'send' | 'cancel'; tool?: string }
   | { k: 'caption'; text: string }
@@ -53,7 +54,7 @@ export function playRecordOk(x: unknown): x is PlayRecord {
   switch (r.k) {
     case 'visible': return typeof r.on === 'boolean';
     case 'view': return px(r.w, 100, 4000) && px(r.h, 100, 4000) && px(r.kb, 0, 2000) && typeof r.v === 'string' && r.v.length <= 16;
-    case 'hold': return ['down', 'audio', 'slide', 'up', 'end'].includes(r.e as string) && (r.on === undefined || typeof r.on === 'boolean') && (r.r === undefined || ['sent', 'unclear', 'cancel'].includes(r.r as string)) && (r.lv === undefined || (typeof r.lv === 'string' && /^[0-9]{0,600}$/.test(r.lv))) && (r.cancel === undefined || r.cancel === true);
+    case 'hold': return ['down', 'audio', 'up', 'end'].includes(r.e as string) && (r.r === undefined || ['sent', 'unclear', 'cancel'].includes(r.r as string)) && (r.lv === undefined || (typeof r.lv === 'string' && /^[0-9]{0,600}$/.test(r.lv))) && (r.cancel === undefined || r.cancel === true);
     case 'type': return ['focus', 'v', 'send', 'blur'].includes(r.e as string) && text(r.v);
     case 'caption': return typeof r.text === 'string' && r.text.length <= 8192;
     case 'ps': return ['open', 'tool', 'send', 'cancel'].includes(r.e as string) && (r.tool === undefined || (typeof r.tool === 'string' && r.tool.length <= 12));
@@ -135,7 +136,6 @@ export interface ReelHold {
   to: number;
   audioAt: number | null;
   upAt: number | null;
-  slides: { at: number; on: boolean }[];
   result: ReelHoldResult | null;
   lv: string;
 }
@@ -239,11 +239,10 @@ export function reelHolds(plays: readonly PlayRecord[]): ReelHold[] {
   let hd: ReelHold | null = null;
   for (const r of plays) {
     if (r.k !== 'hold') continue;
-    if (r.e === 'down') { if (hd) holds.push({ ...hd, to: Math.max(hd.to, r.at - 1) }); hd = { from: r.at, to: r.at, audioAt: null, upAt: null, slides: [], result: null, lv: '' }; continue; }
+    if (r.e === 'down') { if (hd) holds.push({ ...hd, to: Math.max(hd.to, r.at - 1) }); hd = { from: r.at, to: r.at, audioAt: null, upAt: null, result: null, lv: '' }; continue; }
     if (!hd) continue;
     hd.to = r.at;
     if (r.e === 'audio') hd.audioAt ??= r.at;
-    else if (r.e === 'slide') hd.slides.push({ at: r.at, on: Boolean(r.on) });
     else if (r.e === 'up') hd.upAt ??= r.at;
     else { hd.result = r.r ?? null; hd.lv = r.lv ?? ''; holds.push(hd); hd = null; }
   }
@@ -462,7 +461,7 @@ export function buildReel(input: ReelInput): Reel | null {
   const views: Reel['views'] = [];
   for (const r of plays) if (r.k === 'view') views.push({ at: r.at, w: r.w, h: r.h, kb: r.kb, v: r.v });
   // 没发出去的按住:每次一个淡点;连着 REEL_MISS_STREAK 次以上(中间孩子一句也没发成:开口或打字发出去)标成一串
-  const MISS_LABEL: Record<ReelHoldResult, string> = { sent: '', unclear: '没听清', cancel: '上滑取消了' };
+  const MISS_LABEL: Record<ReelHoldResult, string> = { sent: '', unclear: '没听清', cancel: '作废了' };
   for (const x of holds) if (x.result !== 'sent') marks.push({ kind: 'miss', at: x.from, job: '', label: '按住说话没发出去' + (x.result ? ' · ' + MISS_LABEL[x.result] : '') });
   const misses = reelMissRuns(holds, [...speakAt, ...types.filter((t) => t.sent).map((t) => t.to)]);
   for (const x of misses) marks.push({ kind: 'misses', at: x.from, to: x.to, job: '', label: `按住说话连着 ${x.n} 次没发出去` });
@@ -579,9 +578,9 @@ export interface ReelFrame {
   lecture: { job: string; bundle: string; title: string; video: boolean; pos: number; playing: boolean; marks: ReelLecture['marks'] } | null;
   /**
    * 孩子按着说话:wait = 话筒还没开(「等一下…」)、live = 在听、tail = 松手了在收尾(「正在听清…」);text = 到这一刻认出的字;
-   * slide = 手上滑到了取消区;lv = 到这一刻为止最近 25 个 100 毫秒的音量(0–9;没记 = null,页面用假波形);diag = 老话题推的
+   * lv = 到这一刻为止最近 25 个 100 毫秒的音量(0–9;没记 = null,页面用假波形);diag = 老话题推的
    */
-  hold: { phase: 'wait' | 'live' | 'tail'; slide: boolean; lv: string | null } | null;
+  hold: { phase: 'wait' | 'live' | 'tail'; lv: string | null } | null;
   /** 输入条上「没听清,再按住说一次」那 2.5 秒 */
   unclear: boolean;
   /** 在打字:输入框里这一刻的字 */
@@ -613,11 +612,9 @@ export function reelFrameAt(reel: Reel, t: number): ReelFrame {
   const hd = (reel.holds ?? []).find((x) => x.from <= t && t < x.to) ?? null;
   let hold: ReelFrame['hold'] = null;
   if (hd) {
-    let slide = false;
-    for (const x of hd.slides) if (x.at <= t) slide = x.on;
     const i = Math.floor((t - hd.from) / 100);
     const lv = hd.lv ? hd.lv.slice(Math.max(0, i - 24), i + 1).padStart(25, '0') : null;
-    hold = { phase: hd.upAt !== null && t >= hd.upAt ? 'tail' : hd.audioAt === null || t < hd.audioAt ? 'wait' : 'live', slide, lv };
+    hold = { phase: hd.upAt !== null && t >= hd.upAt ? 'tail' : hd.audioAt === null || t < hd.audioAt ? 'wait' : 'live', lv };
   }
   const unclear = !hd && (reel.holds ?? []).some((x) => x.result === 'unclear' && x.to <= t && t < x.to + REEL_UNCLEAR_MS);
   const tp = (reel.types ?? []).find((x) => x.from <= t && t < x.to);

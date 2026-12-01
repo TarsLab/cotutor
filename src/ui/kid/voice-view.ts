@@ -1,8 +1,15 @@
-/** 孩子端和工作台共用的老师签状态。输入方式决定手势，按钮的文字、C 环和开关麦标记由这里选定。 */
+/**
+ * 孩子端和工作台共用的老师签状态。签上只画头像:闲着、淡下去以后头像三成加一圈 C 环(头像是家长设的,淡了不一定找得到);
+ * 签说的话都是签旁边的对白气泡,老师在想是思考泡泡,出在按着的那颗(头像,或「给老师看」)上方偏外侧——手指从下面来,
+ * 头像下面那块按着时看不见(2026-12-01 家长发现)。气泡里是老师对孩子说话的口气;设计稿「老师签 · 漫画对白」。
+ */
 /** 按下去:hold 按住说话 · toggle 点一下开 / 关麦(一直听)· hint 不接、晃一下说为什么 */
 export type VoicePress = 'hold' | 'toggle' | 'hint';
-/** 刚才那一下的提示(页面留 2 秒):busy 老师在想时按了 · connecting 嘴还没连上时按了 · unclear 太短 / 麦克风没开上 · tap 点一下没按住 */
-export type VoiceHint = '' | 'busy' | 'connecting' | 'unclear' | 'tap';
+/**
+ * 刚才那一下的提示(页面留 2 秒):busy 不在实时、老师在想时按了 · connecting 嘴还没连上时按了 · unclear 太短 / 没听清 ·
+ * tap 点一下没按住(老师没在说)· stop 点一下让老师停下了 · mute / unmute 一直听时点签关、开麦
+ */
+export type VoiceHint = '' | 'busy' | 'connecting' | 'unclear' | 'tap' | 'stop' | 'mute' | 'unmute';
 
 export interface VoiceIn {
   /** liveStep 的状态(src/runtime/delivery/player.ts 的 LiveStatus) */
@@ -19,57 +26,100 @@ export interface VoiceIn {
   photo: boolean;
   /** 嘴连上了(页面的 LV.ready) */
   ready: boolean;
-  /** 按着:麦克风开上了没有、往上滑过门限没有、多久没声音(毫秒) */
+  /** 按着:麦克风开上了没有、多久没声音(毫秒) */
   holdAudio: boolean;
-  cancel: boolean;
   silentMs: number;
+  /** 按着的是「给老师看」(按住它说):气泡出在它上方 */
+  give: boolean;
+  /** 刚进页那 5 秒,签还没淡 */
+  fresh: boolean;
   hint: VoiceHint;
 }
 
 export interface VoiceView {
   key: string;
-  face: 'still' | 'talk' | 'listen' | 'think' | 'dim';
-  big: string;
-  small: string;
+  /** 签旁边的泡泡:say 对白 · think 思考泡泡 · '' 没有 */
+  bubble: '' | 'say' | 'think';
+  /** 泡泡里的主句、小句 */
+  say: string;
+  sub: string;
+  /** 对白气泡里画孩子的音量条(按着、一直听时他在说) */
+  bars: boolean;
+  /** 泡泡出在哪颗上方:sign 头像 · give 「给老师看」 */
+  at: 'sign' | 'give';
+  /** 签闲着(没在说、没在想、没按着、没有泡泡):页面淡过以后头像三成 + C 环 */
+  rest: boolean;
+  /** 嘴还没连上:头像发灰 */
+  dim: boolean;
   mic: '' | '开' | '关';
   photo: boolean;
   shake: boolean;
-  breathe: boolean;
   press: VoicePress;
+  /** 读屏读的一句 */
+  label: string;
 }
 
-/** 按着多久没声音,提示换成「没听见」(麦克风坏了也看得出) */
+/** 按着多久没声音,泡泡换成「没听到」(麦克风坏了也看得出) */
 export const VOICE_SILENT_MS = 3000;
 
+/** 签说的每一句:[主句, 小句]。改了要跑 pnpm run gen:bubble-font(气泡的字体只取这些字) */
+export const VOICE_SAYS = {
+  enter: ['按住我，跟我说话！', ''],
+  enterOpen: ['我在听，直接说吧！', ''],
+  connecting: ['我马上就来，等等我！', ''],
+  listen: ['嗯，我在听！', ''],
+  more: ['好，你接着说！', ''],
+  give: ['我边看边听，你说！', ''],
+  silent: ['咦？我没听到声音', '靠近一点，大声说'],
+  think: ['嗯……让我想想', ''],
+  look: ['让我看看……', ''],
+  stop: ['好，我先停下。', '想说话，就按住我'],
+  unclear: ['刚才没听清，再说一遍？', ''],
+  tap: ['想跟我说话吗？', '按住我说'],
+  turn: ['轮到你啦！', '按住我说'],
+  turnOpen: ['轮到你啦！', '直接说吧'],
+  mute: ['好，我先不听啦', '点我，我再听'],
+} as const satisfies Record<string, readonly [string, string]>;
+
 export function voiceIn(p: Partial<VoiceIn> = {}): VoiceIn {
-  return { status: 'quiet', open: false, hearing: false, ducked: false, muted: false, turn: false, pending: false, photo: false, ready: true, holdAudio: false, cancel: false, silentMs: 0, hint: '', ...p };
+  return { status: 'quiet', open: false, hearing: false, ducked: false, muted: false, turn: false, pending: false, photo: false, ready: true, holdAudio: false, silentMs: 0, give: false, fresh: false, hint: '', ...p };
 }
 
-const voiceLook = (key: string, big: string, o: Partial<VoiceView> = {}): VoiceView =>
-  ({ key, big, small: '', face: 'still', mic: '', photo: false, shake: false, breathe: false, press: 'hold', ...o });
-
 export function voiceView(i: VoiceIn): VoiceView {
-  if (!i.ready || i.hint === 'connecting') return voiceLook('connecting', '正在叫老师', { face: 'dim', shake: !!i.hint, press: 'hint' });
+  const mic = i.open ? (i.muted ? '关' : '开') : '';
+  const look = (key: string, o: Partial<VoiceView> = {}): VoiceView => {
+    const v: VoiceView = { key, bubble: '', say: '', sub: '', bars: false, at: 'sign', rest: false, dim: false, mic, photo: false, shake: false, press: i.open ? 'toggle' : 'hold', label: '', ...o };
+    v.label = [v.say, v.sub].filter(Boolean).join('，') || (i.open ? (i.muted ? '老师，点一下开麦' : '老师，点一下关麦') : '老师，按住说话');
+    return v;
+  };
+  const say = (key: string, s: readonly [string, string], o: Partial<VoiceView> = {}): VoiceView => look(key, { bubble: 'say', say: s[0], sub: s[1], ...o });
+  const think = (key: string, s: readonly [string, string], o: Partial<VoiceView> = {}): VoiceView => look(key, { bubble: 'think', say: s[0], ...o });
+  const S = VOICE_SAYS;
+
+  if (!i.ready || i.hint === 'connecting') return say('connecting', S.connecting, { dim: true, shake: Boolean(i.hint), press: 'hint', mic: '' });
   if (i.status === 'holding') {
-    if (i.cancel) return voiceLook('cancel', '松手取消');
-    if (!i.holdAudio) return voiceLook('hold-wait', '正在开麦', { face: 'listen' });
-    if (i.silentMs >= VOICE_SILENT_MS) return voiceLook('hold-silent', '没听见', { face: 'listen' });
-    return voiceLook('hold', '松手发送', { face: 'listen' });
+    const at = i.give ? 'give' : 'sign';
+    const what = i.give ? S.give : i.pending ? S.more : S.listen;
+    if (!i.holdAudio) return say('hold-wait', what, { at });
+    if (i.silentMs >= VOICE_SILENT_MS) return say('hold-silent', S.silent, { at });
+    return say(i.give ? 'hold-give' : i.pending ? 'hold-more' : 'hold', what, { at, bars: true });
   }
-  const mic = i.open ? i.muted ? '关' : '开' : '';
-  const action: Partial<VoiceView> = i.open ? { mic, small: i.muted ? '点一下开麦' : '点一下关麦', press: 'toggle' } : {};
-  if (i.open && i.hearing && !i.muted) return voiceLook(i.status === 'mouth' ? 'interrupt' : 'open-kid', '我在听', { ...action, face: 'listen' });
-  if (i.status === 'mouth') return voiceLook(i.open ? i.muted ? 'muted-tutor' : 'open-tutor' : 'tutor', '老师在说', { ...action, face: 'talk' });
-  if (!i.open && (i.status === 'lecture' || i.status === 'reading')) return voiceLook(i.status, '按住说话');
+  if (i.open && i.hearing && !i.muted) return say(i.status === 'mouth' ? 'interrupt' : 'open-kid', S.listen, { bars: true });
+  // 老师在说:头像整张,不画环、不出泡泡(说的话在页底字幕条)
+  if (i.status === 'mouth') return look(i.open ? (i.muted ? 'muted-tutor' : 'open-tutor') : 'tutor');
+  if (!i.open && (i.status === 'lecture' || i.status === 'reading')) return look(i.status, { rest: true });
+  if (i.hint === 'stop') return say('stop', S.stop);
   if (i.pending) {
+    // 实时老师在想时按住照样接(按住 = 接着说);不在实时时按了才是 busy,晃一下
     const busy = i.hint === 'busy' && !i.open;
     const key = busy ? 'busy' : (i.open ? 'open-' : '') + (i.photo ? 'photo' : 'think');
-    return voiceLook(key, i.photo ? '正在看图' : '老师在想', { press: 'hint', ...action, photo: i.photo, face: 'think', shake: busy });
+    return think(key, i.photo ? S.look : S.think, { photo: i.photo, shake: busy });
   }
-  if (i.open && i.muted) return voiceLook('muted', '麦关了', { ...action, face: 'dim' });
-  if (i.turn) return voiceLook(i.open ? 'turn' : 'turn-hold', '轮到你说', { small: '按住说话', ...action, breathe: true });
-  if (i.open) return voiceLook('open', '直接说', action);
-  if (i.hint === 'unclear') return voiceLook('unclear', '再说一次', { shake: true });
-  if (i.hint === 'tap') return voiceLook('tap', '按住说话', { shake: true });
-  return voiceLook(i.status === 'quiet' ? 'idle' : i.status, '按住说话');
+  if (i.open && (i.hint === 'mute' || i.hint === 'unmute')) return say(i.hint, i.hint === 'mute' ? S.mute : S.enterOpen);
+  if (i.open && i.muted) return look('muted', { rest: true });
+  if (i.turn) return say(i.open ? 'turn' : 'turn-hold', i.open ? S.turnOpen : S.turn);
+  if (!i.open && i.hint === 'unclear') return say('unclear', S.unclear, { shake: true });
+  if (!i.open && i.hint === 'tap') return say('tap', S.tap, { shake: true });
+  if (i.fresh) return say(i.open ? 'open-enter' : 'enter', i.open ? S.enterOpen : S.enter);
+  return look(i.open ? 'open' : i.status === 'quiet' ? 'idle' : i.status, { rest: true });
 }

@@ -149,7 +149,7 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   }
   check('下一轮:同一话题接着(不开新话题)、上下文包带 cut(孩子听到第几句,1 起:按下前亮到的那句)', turn3.thread === turn.thread && prompt3.includes(`    cut: ${(read2?.line ?? -9) + 1}\n`), prompt3.slice(0, 500));
 
-  // ---- 上滑取消(hush):按下又作废 → 不 commit、不接住、不交给脑 ----
+  // ---- 按得太短作废(hush):按下又作废 → 不 commit、不接住、不交给脑 ----
   {
     await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
     const nh = k.msgs.length, rh = c.responses.length, ch = c.commits, clr = c.clears;
@@ -157,7 +157,7 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
     k.ws.send(loud());
     k.ws.send(JSON.stringify({ t: 'hush' }));
     await sleep(400);
-    check('上滑取消:hush → 声音缓冲清掉、不 commit、嘴不接住、没有新一轮', c.commits === ch && c.clears >= clr + 2 && c.responses.length === rh && !k.msgs.slice(nh).some((m) => m.t === 'turn') && has(k, (m) => m.t === 'state' && m.holding === false), JSON.stringify({ commits: c.commits - ch, clears: c.clears - clr, responses: c.responses.length - rh }));
+    check('按下又作废:hush → 声音缓冲清掉、不 commit、嘴不接住、没有新一轮', c.commits === ch && c.clears >= clr + 2 && c.responses.length === rh && !k.msgs.slice(nh).some((m) => m.t === 'turn') && has(k, (m) => m.t === 'state' && m.holding === false), JSON.stringify({ commits: c.commits - ch, clears: c.clears - clr, responses: c.responses.length - rh }));
   }
 
   // ---- 打字发一句:一轮普通的(嘴不先说,消息正文是孩子端给的;课里的卡 2026-11-17 删了,不再带 focus) ----
@@ -396,6 +396,66 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
   const promptC = jobC ? (JSON.parse(readFileSync(join(wsRoot, 'conversations', 'chinese-tutor', `${today}.${jobC}.run.json`), 'utf8')) as { prompt: string }).prompt : '';
   check('上一轮念完了再按:不带 cut', Boolean(jobC) && !promptC.includes('cut:'), promptC.slice(0, 300));
+  k.ws.send(JSON.stringify({ t: 'bye' }));
+  await until(() => k.closed !== null);
+}
+
+{
+  // ---- 老师在想时按(11-30《雪孩子》:他松手早了、马上再按,被「老师在想」挡回去):那一轮先压着;按住没说出话照常念,轻点(hush)丢掉;
+  //      松手后马上又按住说、前一句还没交给脑:两句并成一条 ----
+  const k = await connect('chinese-tutor');
+  await until(() => has(k, (m) => m.t === 'ready'));
+  const today = localDate(ctx.now());
+  const say = (text: string | null): void => {
+    if (text !== null) fake.kidText = text;
+    k.ws.send(JSON.stringify({ t: 'hold' }));
+    if (text !== null) k.ws.send(loud());
+    k.ws.send(JSON.stringify({ t: 'release', body: {} }));
+  };
+  const turnAfter = async (n: number): Promise<string> => ((await until(() => k.msgs.slice(n).some((m) => m.t === 'turn'), 10000)) ? (k.msgs.slice(n).find((m) => m.t === 'turn')!.job as string) : '');
+  const settled = (): Promise<boolean> => until(() => ctx.runner.running('chinese-tutor') === null, 15000);
+  const promptOf = (job: string): string => (job ? (JSON.parse(readFileSync(join(wsRoot, 'conversations', 'chinese-tutor', `${today}.${job}.run.json`), 'utf8')) as { prompt: string }).prompt : '');
+  const readsOf = (job: string): number => k.msgs.filter((m) => m.t === 'read' && m.job === job).length;
+
+  let n = k.msgs.length;
+  say('想很久 一');
+  const jobA = await turnAfter(n);
+  n = k.msgs.length;
+  say(null);
+  say('');
+  const okKeep = await until(() => k.msgs.slice(n).filter((m) => m.t === 'kid' && m.keep === true).length === 2, 5000);
+  const okRead = await until(() => readsOf(jobA) > 0, 10000);
+  check('老师在想时按住、没说出话(没声音、转写是空的)→ 孩子端收到 keep(不当没按),那一轮照常念、不开新的', okKeep && okRead && !k.msgs.slice(n).some((m) => m.t === 'turn' || (m.t === 'kid' && m.text === '' && !m.keep)), JSON.stringify(k.msgs.slice(n).filter((m) => m.t !== 'tutor' && m.t !== 'state')));
+  await settled();
+  const linesA = (indexOf(today).messages.find((m) => m.job === jobA)?.section?.lines ?? []).length;
+  await until(() => readsOf(jobA) === linesA, 10000);
+  await sleep(1200);
+
+  n = k.msgs.length;
+  say('想很久 二');
+  const jobB = await turnAfter(n);
+  k.ws.send(JSON.stringify({ t: 'hush' }));
+  await settled();
+  await sleep(600);
+  n = k.msgs.length;
+  say('好的');
+  const jobC = await turnAfter(n);
+  await settled();
+  check('老师在想时轻点签(hush)→ 那一轮写完也一句不念;下一轮上下文包带 cut: 0', Boolean(jobB) && readsOf(jobB) === 0 && promptOf(jobC).includes('  live:\n    cut: 0\n'), promptOf(jobC).slice(0, 300));
+  const linesC = (indexOf(today).messages.find((m) => m.job === jobC)?.section?.lines ?? []).length;
+  await until(() => readsOf(jobC) === linesC, 10000);
+  await sleep(1200);
+
+  n = k.msgs.length;
+  fake.kidTexts = ['雪孩子最后到', '天上去了'];
+  say('');
+  say('');
+  const jobD = await turnAfter(n);
+  await settled();
+  await sleep(300);
+  const msgD = indexOf(today).messages.find((m) => m.job === jobD);
+  check('松手后马上又按住说、前一句还没交给脑 → 两句并成一条交给老师(只开一轮)', msgD?.text === '雪孩子最后到\n天上去了' && k.msgs.slice(n).filter((m) => m.t === 'turn').length === 1, JSON.stringify({ text: msgD?.text, turns: k.msgs.slice(n).filter((m) => m.t === 'turn').length }));
+  fake.kidTexts = [];
   k.ws.send(JSON.stringify({ t: 'bye' }));
   await until(() => k.closed !== null);
 }

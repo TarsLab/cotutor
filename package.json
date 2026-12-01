@@ -67,6 +67,7 @@
   ],
   "scripts": {
     "gen:skills": "node --experimental-strip-types scripts/gen-skills.ts",
+    "gen:bubble-font": "node scripts/gen-bubble-font.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types scripts/test.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

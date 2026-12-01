@@ -4,6 +4,7 @@
  * 改规则的顺序:先改 tests/live-player.test.ts 的预期 → 再改这里。
  * 一直听(全双工):孩子不用按,服务端的 VAD 判开口 / 说完;推不推孩子的声音是状态的函数(liveGate),一变就告诉服务端 gate。
  * 请孩子说:讲稿的 [[请 说 …]] 那句放完,轮到他说(turn:按钮呼吸)。
+ * 老师的签:轻点 = 停(嘴在说、放小课堂、脑在写都停下这一轮,不开新的);按住 = 说,脑在写时也接(服务端先把那一轮压着,他说了才丢)。
  * 点读:朗读模式里孩子点了课文的一截、按了 ▶,孩子端一截一截放这一课的配音(docs/dev/课本.md);是孩子点的,嘴(告诉服务端 hush)、小课堂都让它;孩子开口、交东西、嘴又出声就停。
  */
 
@@ -24,13 +25,13 @@ export interface LiveModel {
 }
 
 /**
- * 孩子做的:press 按满 150 毫秒 · release 松手 · cancel 上滑松手 · send 打字发出、给老师看、发照片;
+ * 孩子做的:press 按满 150 毫秒 · release 松手 · cancel 这一下作废(太短、麦克风没开上、触摸被系统收走)· send 打字发出、给老师看、发照片;
  * 声音的:audio 嘴的一块声音到了 · drained 孩子端的队列放完了(play:刚念完的那句要放页上小课堂的一段,open = 能放、skip = 课包读不出来;
  * echo:刚念完的是请他说的那句 [[请 说 …]])· lectureDone 小课堂那一段放完 / 孩子关了;
  * 服务端的:flush 清播放队列 · drop 连不上 / 断了;页面的:reset 换老师、关老师页;
  * 一直听:listen 进老师页时开或关(activity 头上 listen: open、live.listen) · mute / unmute 点麦克风胶囊 · vad 服务端说孩子开口 / 说完 · duck / unduck 服务端让嘴的声音压低 / 恢复;
  * 点读:read 朗读模式里点了一截、按了 ▶(开始读、接着读、跳过去)· readStop 按了 ❚❚、只读的那一截读完了 · readEnded 读到课文最后、或读不下去了(没配声音、合成失败);
- * quiet 进了朗读模式(老师不出声;pending = 脑在写这一轮)
+ * quiet 进了朗读模式(老师不出声;pending = 脑在写这一轮)· stop 轻点老师的签(pending 同上)
  */
 export type LiveEvent =
   | { type: 'press' }
@@ -52,7 +53,8 @@ export type LiveEvent =
   | { type: 'read' }
   | { type: 'readStop' }
   | { type: 'readEnded' }
-  | { type: 'quiet'; pending: boolean };
+  | { type: 'quiet'; pending: boolean }
+  | { type: 'stop'; pending: boolean };
 
 /**
  * 要做的事,按顺序执行。hold / release / hush / send = 告诉服务端(send 的 body 页面带上);enqueue = 放刚到的这块嘴的声音(没有就丢掉);
@@ -225,6 +227,15 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
       if (m.status === 'holding') break;
       hushLocal(m, fx);
       if (m.status === 'mouth' || m.status === 'lecture' || ev.pending) fx.push({ kind: 'hush' });
+      to('quiet', { cut: m.status === 'mouth', turn: false });
+      fx.push({ kind: 'render' });
+      break;
+    case 'stop':
+      // 轻点老师的签:嘴在说、在放小课堂那一段、脑在写 → 停下这一轮(告诉服务端,不开新的);别的时候不接,页面照旧晃「按住说话」。
+      // 11-30《雪孩子》:老师在说、在想时孩子不知道怎么停,点一下什么都不发生;按住要满 150 毫秒
+      if (m.open || !(m.status === 'mouth' || m.status === 'lecture' || (m.status === 'quiet' && ev.pending))) break;
+      hushLocal(m, fx);
+      fx.push({ kind: 'hush' });
       to('quiet', { cut: m.status === 'mouth', turn: false });
       fx.push({ kind: 'render' });
       break;

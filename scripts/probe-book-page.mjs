@@ -24,7 +24,6 @@ import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QUIET_ARGS } from './_quiet.mjs';
-import { decodePng } from '../src/ui/shared/png.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -192,29 +191,14 @@ try {
     return live?.thread === ${JSON.stringify(thread)} && live.lesson === '坐井观天' && live.pdf?.book === ${JSON.stringify(name)} && live.pdf.page === ${visiblePage} && !live.image;
   })()`, 8000);
   ok('孩子没翻动课页，首页已取得《坐井观天》窗中央的 PDF 页码', Boolean(stillPreview), String(visiblePage));
-  // 截页中线附近的课文。深色笔画像素移动才算压下，轻微光影、头像状态字都不能让它通过。
-  const clip = { x: Math.round(cam.left + cam.w * .32), y: Math.round(cam.top + cam.h * .25),
-    width: Math.round(cam.w * .36), height: Math.round(cam.h * .5), scale: 1 };
-  const printed = async () => {
-    const { result: { data } } = await send('Page.captureScreenshot', { format: 'png', clip });
-    return decodePng(Buffer.from(data, 'base64')).px;
-  };
-  const inkChanges = (a, b) => {
-    let count = 0;
-    for (let i = 0; i < a.length; i += 3) if (a[i] < 110 && b[i] > 170) count++;
-    return count;
-  };
+  // 按住签:页面不再变形(压纸删了,2026-12-01);泡泡出在头像右上方,手指从下面来挡不住;按不到 0.4 秒就松手 = 这一下作废(没听清)
   const sign = await center('#cv-hold .vb-av');
-  const flat = await printed();
+  await mouse('mouseMoved', sign.x, sign.y);
   await mouse('mousePressed', sign.x, sign.y);
-  await sleep(350);
-  const bent = await printed();
-  await mouse('mouseMoved', sign.x, sign.y - 120);
-  await sleep(350);
-  const released = await printed();
-  await mouse('mouseReleased', sign.x, sign.y - 120);
-  const movedInk = inkChanges(flat, bent), leftover = inkChanges(flat, released);
-  ok('按住时课文笔画移位，上滑取消后回到原位', movedInk > 100 && leftover < movedInk * .03, JSON.stringify({ movedInk, leftover }));
+  await sleep(300);
+  const bub = await evaluate(`(() => { const b = document.querySelector('.vb-say:not([hidden])'), a = document.querySelector('#cv-hold .vb-av'); if (!b) return null; const r = b.getBoundingClientRect(), q = a.getBoundingClientRect(); return { text: b.querySelector('b').textContent, bottom: r.bottom, left: r.left, top: q.top, right: q.right, bent: document.querySelectorAll('.paper-light, .paper-folded').length }; })()`);
+  await mouse('mouseReleased', sign.x, sign.y);
+  ok('按住签:泡泡「嗯,我在听!」出在头像右上方(手指挡不住),页面不变形', Boolean(bub) && bub.text === '嗯，我在听！' && bub.bottom <= bub.top && bub.left >= bub.right - 12 && bub.bent === 0, JSON.stringify(bub));
 
 
   // 三、点一个字

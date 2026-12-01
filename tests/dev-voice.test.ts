@@ -1,4 +1,4 @@
-/** 工作台老师签和孩子端共用状态、按钮与压纸实现。 */
+/** 工作台老师签和孩子端共用状态、签与泡泡的画法。 */
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,12 +25,15 @@ check('样张用工作台的色板', VOICE_GALLERY_PAGE.includes(DEV_CSS));
 const kid = kidPage('t', {}, 'v');
 check('样张和孩子端老师页用的是 voice-ui.ts 同一份画法', VOICE_GALLERY_PAGE.includes(VOICE_JS) && VOICE_GALLERY_PAGE.includes(VOICE_CSS) && kid.includes(VOICE_JS) && kid.includes(VOICE_CSS));
 check('孩子端头像的动作只定义在 voice-ui.ts(老师页里不再有 av-talk / lv-ring 这些关键帧)', !/@keyframes (av-(talk|spin|breathe|turn|listen|nod)|lv-(ring|phone))/.test(kid));
+check('压纸那条线删干净了(按住签时页面不再变形)', !/paperPress|paperRaster|paper-folded|paper-light|lessonPaper/.test(kid + VOICE_GALLERY_PAGE));
 check('占位符都换掉了', !/__[A-Z_]+__/.test(VOICE_GALLERY_PAGE));
 const js = VOICE_GALLERY_PAGE.slice(VOICE_GALLERY_PAGE.indexOf('<script>') + 8, VOICE_GALLERY_PAGE.lastIndexOf('</script>'));
 let parses = true;
 try { new Function(js); } catch (e) { parses = false; console.error(String(e)); }
 check('样张的内联脚本能解析', parses);
 check('场景表每一格都在样张里', VOICE_SCENES.every((s) => VOICE_GALLERY_PAGE.includes(s.name)));
-check('等待两秒才转 C 环，每圈 2.4 秒', VOICE_CSS.includes('vb-wait-turn 2.4s linear 2s infinite'));
-check('减弱动态效果时可静止等待', VOICE_CSS.includes('prefers-reduced-motion:reduce'));
+check('气泡的字体内联在页面里(孩子端不连外网)', /@font-face \{ font-family:'CotutorBubble'; src:url\(data:font\/woff2;base64,/.test(VOICE_CSS) && !/fonts\.(googleapis|gstatic)\.com/.test(kid));
+check('泡泡的尖角从边框起、平头,不伸进气泡里', VOICE_JS.includes('stroke-linecap="butt"') && VOICE_CSS.includes('.vb-tail { position:absolute; top:100%;'));
+check('C 环只在淡着、闲着时画', VOICE_CSS.includes('.vb.ghost.vb-rest .vb-av .ring { opacity:.85; }') && VOICE_CSS.includes('.vb-av .ring { opacity:0;'));
+check('减弱动态效果时泡泡不弹、不晃', VOICE_CSS.includes('prefers-reduced-motion:reduce'));
 done();

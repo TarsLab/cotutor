@@ -75,7 +75,7 @@ export function sectionsFromMessages(messages: readonly BoardMessage[]): BoardEn
 export type BarMode = 'idle' | 'typing' | 'holding';
 export type BarEvent = 'tap' | 'holdStart' | 'holdEnd' | 'holdCancel' | 'sent' | 'blur';
 
-/** 输入条中间那段:点 → 打字;按住 → 说话;松手 / 上滑取消 / 发出 / 失焦 → 回到闲置 */
+/** 输入条中间那段:点 → 打字;按住 → 说话;松手 / 作废 / 发出 / 失焦 → 回到闲置 */
 export function barNext(mode: BarMode, ev: BarEvent): BarMode {
   switch (ev) {
     case 'holdStart':

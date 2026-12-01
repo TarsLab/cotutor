@@ -70,7 +70,7 @@ export interface ReelReport {
 }
 
 const SIZES: Record<string, [number, number]> = { 'tablet-landscape': [1180, 820], 'tablet-portrait': [820, 1180], phone: [390, 844] };
-const HOLD_RESULT: Record<string, string> = { sent: '发了', unclear: '没听清(没发)', cancel: '上滑取消了' };
+const HOLD_RESULT: Record<string, string> = { sent: '发了', unclear: '没听清(没发)', cancel: '作废了(没发)' };
 const secs = (ms: number): string => `${(ms / 1000).toFixed(1)} 秒`;
 /** 长的时长:几分几秒、几小时几分 */
 const span = (ms: number): string => { const s = Math.round(ms / 1000); if (s < 60) return secs(ms); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} 小时 ${m} 分` : `${m} 分 ${s % 60} 秒`; };

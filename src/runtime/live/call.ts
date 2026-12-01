@@ -4,11 +4,12 @@
  * 嘴一空就把排着的几句一起交给它照念(src/runtime/delivery/queue.ts,流水线:嘴出完上一段就交下一段,声音在孩子端接着排)→ 讲完就停。
  * 按头像没说出话(转写是空的;按着时声音不到 100 毫秒不 commit、commit 没收下也一样)当没按:不交板、不交给脑、嘴不出声,孩子端头像晃一下(dropHold);按住「给老师看」没说出话照交板。孩子在嘴的声音还在放时按下 = 打断:掐掉、孩子端清播放队列,
  * 没念的拍丢掉,孩子听到第几句(src/runtime/delivery/playback.ts 按声音排到哪算)进下一轮的上下文包 live:。嘴只接住、只照念,不讲新内容;嘴先答的 activity 例外(reply: mouth)。
+ * 老师在想(脑在写、这一轮还没出声)时按下 = 我还没说完:那一轮先压着,他说了才丢(下一轮 cut: 0),没说出话照常念;松手后马上又按、前一句还没交给脑,两句并成一条。
  * 断线重连、换连接、一直听、请孩子说、嘴先答、录像按段、事件这些规矩写在 docs/dev/实时通话.md 的「一次通话里的规矩」。
  *
  * 孩子端 → 这里:二进制帧 = PCM16 16k 单声道一块(按着时才推);文本帧 = JSON
  *   {t:'hold'} 按下 · {t:'release', body} 松手(body 同 send 的那条少 text:thread / via / device…,runner.accept 验)
- *   {t:'hush'} 停下不开新一轮(上滑取消):嘴在出就掐、孩子端清了、没念的丢掉
+ *   {t:'hush'} 停下不开新一轮(轻点老师的签、按得太短、麦克风没开上、触摸被系统收走):嘴在出就掐、孩子端清了、没念的丢掉,脑在写的那一轮写完也不念
  *   {t:'send', body} 不是说的(打字、拍照、「给老师看」、首页按钮):body 是那一条(text / thread / via / photos…,runner.accept 验) · {t:'view', w, h} 屏幕多大 · {t:'bye'}
  *   {t:'staged'} 放小课堂一段的那句([[看 0:19–0:30]])那一段放完了(或放不了、被关):后面的讲稿接着交给嘴
  *   {t:'mode', reading} 进出朗读模式(课本页顶栏「朗读」):朗读时孩子只听课文、自己读,不和老师说话;这时落笔不收(老师请着写也不替他交),页上的事照常记
@@ -19,7 +20,7 @@
  *   安静时嘴照念这个字词的念法(认字时写好的「傍,傍晚的傍」),老师正在说就不念;再点下一个,上一句掐掉。点了不叫老师,他开口时随那一轮带给老师
  *   一节课里落笔 {k:'pen'}、抬笔(stroke 收下了)走收笔(./pen.ts 的 turnStep):抬笔停 live.pen 的秒数没再落笔,替他交一轮(app: pen,嘴先说「我看看你写的」);他先开口了就不交
  * 这里 → 孩子端:二进制帧 = PCM16 24k 嘴的声音;文本帧 = JSON
- *   {t:'ready'} 嘴连上了 · {t:'down', why} 连不上(孩子端回到「正在叫老师」,过一会儿重连)· {t:'kid', text} 孩子那句的转写 · {t:'tutor', of, delta} / {t:'tutor', of, done} 嘴的字(of:catch 接住 / read 照念)
+ *   {t:'ready'} 嘴连上了 · {t:'down', why} 连不上(孩子端回到「正在叫老师」,过一会儿重连)· {t:'kid', text, keep?} 孩子那句的转写(空的 = 当没按;keep = 老师在想时按住没说出话,那一轮照常念)· {t:'tutor', of, delta} / {t:'tutor', of, done} 嘴的字(of:catch 接住 / read 照念)
  *   {t:'turn', job, thread} 脑开始写这一轮 · {t:'read', job, line, text, play?} 讲稿这一句开始放(play = 念完放小课堂那一段;一句一个,按孩子端放到的时刻发:一段里第一句在段首,
  *   后面几句等这段的声音出齐、按字数比例摊)· {t:'flush'} 清播放队列
  *   {t:'state', speaking, holding} · {t:'err', status, error} 发不出去(400 / 409 …)· {t:'end', why}
@@ -154,8 +155,18 @@ export class LiveCall {
   /** 交给脑:验与拼、runner.send、脑忙时排着(./turns.ts) */
   private readonly turns: Turns;
   private turnSeq = 0;
-  /** 按住说的这一轮还在等转写 */
-  private pendingVoice: { seq: number; body: Record<string, unknown> } | null = null;
+  /**
+   * 按住说的、还在等转写的(照 commit 的先后,转写也照这个先后回来)。more = 老师在想时按住说的(那一轮压着,见 paused),
+   * 值是这一句交给脑时算哪种(voice / answer)
+   */
+  private pendingVoice: { seq: number; body: Record<string, unknown>; more?: 'voice' | 'answer' }[] = [];
+  /**
+   * 老师在想(脑在写、排着的还没出声)时孩子按下:那一轮先压着(排队 pause),不丢。他说了才丢、开新的一轮(脑从 cut: 0 知道他一句没听到);
+   * 按住没说出话照常念。11-30《雪孩子》:他松手早了(「喵。」「雪孩子最后到。」)马上再按,被「老师在想」挡回去,只好听完老师答那半句
+   */
+  private paused = false;
+  /** 松手以后马上又按住说了,前一句的转写回来时后一句还在等转写:前一句并到后一句前面一起交给脑 */
+  private carry: string[] = [];
   private readonly timers: NodeJS.Timeout[] = [];
   /** 孩子最近一次按下、松手、发来,或嘴说完一次的墙钟(心跳看它) */
   private lastActive = Date.now();
@@ -392,7 +403,7 @@ export class LiveCall {
         this.send({ t: 'err', status: 502, error: m });
         void this.deps.ctx.mouthHealth?.(m, true);
         // commit 没收下(声音太少):这一句不会有转写,照转写是空的办
-        if ((this.pendingVoice || this.echoHeld) && /committing input audio buffer/i.test(m)) this.heard('');
+        if ((this.pendingVoice.length || this.echoHeld) && /committing input audio buffer/i.test(m)) this.heard('');
       },
       // 连上以后断了才收;还在连的时候断(配会话报错)由调用方处理
       onClose: (r) => { if (!this.ended && this.session === s) this.lost(r); },
@@ -471,6 +482,8 @@ export class LiveCall {
     this.vadOn = false;
     this.vadAwait = null;
     if (this.ducked) { this.ducked = false; this.send({ t: 'unduck' }); }
+    // 在等的转写跟着那条会话没了:照转写是空的办(排着等的一个个对上;老师在想时按的,压着的那一轮照常念)
+    if (!this.echoHeld) for (let n = this.pendingVoice.length; n > 0; n--) this.heard('');
     // 一直听、声音还在推:没有「下次按下」,马上连
     if (this.d.pending || (this.open && Date.now() - this.lastAudioAt < 5000)) void this.revive();
   }
@@ -525,7 +538,7 @@ export class LiveCall {
    * 一轮不会被切开:录像按轮在一段里找按下、松手、turn 和 read
    */
   private maybeCut(): void {
-    if (this.ended || !this.quiet() || this.playing() || this.pendingVoice || this.draft || this.echoing) return;
+    if (this.ended || !this.quiet() || this.playing() || this.pendingVoice.length || this.draft || this.echoing) return;
     const idle = this.rec.quietMs() >= (this.deps.idleCutMs ?? IDLE_CUT_MS);
     const long = this.rec.stirred && this.rec.takeMs() >= (this.deps.maxTakeMs ?? MAX_TAKE_MS);
     if (idle || long) this.saveTake(this.rec.cut());
@@ -578,6 +591,9 @@ export class LiveCall {
         if (this.echoing) {
           if (this.echoing.heardAt === null) this.echoing.heardAt = this.ms();
           if (this.playing()) { this.d.flush(); this.send({ t: 'flush' }); }
+        } else if (this.waiting()) {
+          this.paused = true;
+          this.d.note({ e: 'pause' });
         } else this.interrupt();
         this.state();
         break;
@@ -597,20 +613,28 @@ export class LiveCall {
           this.state();
           break;
         }
+        // 老师在想时按的:压着的那一轮等这一下定(说了丢、没说出话照常念)
+        const more = this.paused;
+        this.paused = false;
+        const kind = this.d.asked && !opensThread(body) ? 'answer' : 'voice';
         if (this.heldBytes < MIN_COMMIT_BYTES) {
           this.session.clearAudio();
           // 按住「给老师看」没说出话也照交;按头像没说出话当没按
-          if (handsIn(body) && body.give === true) { this.turn('card', body, ''); break; }
+          if (handsIn(body) && body.give === true) { if (more) this.interrupt(); this.turn('card', body, ''); break; }
+          if (more) { this.send({ t: 'kid', text: '', keep: true }); if (!this.pendingVoice.length) this.settleMore(kind, body); break; }
           this.dropHold();
           break;
         }
         this.session.commit();
-        this.turn(this.d.asked && !opensThread(body) ? 'answer' : 'voice', body);
+        if (more) { this.pendingVoice.push({ seq: this.turnSeq, body, more: kind }); this.state(); break; }
+        this.turn(kind, body);
         break;
       }
       case 'hush': {
         if (!this.session) return;
         if (this.holding) { this.holding = false; this.session.clearAudio(); }
+        // 轻点签、按得太短、按着被收走:老师在说、在想都停下这一轮(压着的那一轮也丢),不开新的
+        this.paused = false;
         this.interrupt();
         this.d.note({ e: 'release' });
         this.state();
@@ -680,7 +704,7 @@ export class LiveCall {
     this.caught = '';
     this.d.note({ e: 'release' });
     // 按住说的等转写回来(heard);一直听的转写已经有了(text)
-    this.pendingVoice = (kind === 'voice' || kind === 'answer') && text === undefined ? { seq, body } : null;
+    if ((kind === 'voice' || kind === 'answer') && text === undefined) this.pendingVoice.push({ seq, body });
     // 嘴先答说中了:嘴先接的那句就是这一轮的接住
     const cue = cueOverride ?? catchCue(kind);
     const speak = (line: string | null): void => {
@@ -707,7 +731,7 @@ export class LiveCall {
    * 已经念了几句的、孩子又开口换了一轮的(d.job 不是它)不说
    */
   private brainFailed(job: string, why: string): void {
-    if (this.ended || this.d.job !== job || this.d.queuedLines > 0 || !this.session) return;
+    if (this.ended || this.d.job !== job || this.d.queuedLines > 0 || !this.session || this.holding || this.pendingVoice.some((v) => v.more)) return;
     const cue = catchCue(needsParent(troubleKind(why)) ? 'away' : 'retry')!;
     const go = (): void => this.ask({ kind: 'catch' }, cue);
     if (this.said) this.afterDone = go; else go();
@@ -716,10 +740,23 @@ export class LiveCall {
   /** 孩子那句的转写回来了:不空交给脑;空的只有按住「给老师看」照交板,按头像的当没按 */
   private heard(text: string): void {
     if (this.echoHeld) { this.echoHeard(text); return; }
-    const v = this.pendingVoice;
-    this.pendingVoice = null;
-    if (!v || v.seq !== this.turnSeq) { this.send({ t: 'kid', text }); return; }
-    if (text.trim()) { this.send({ t: 'kid', text }); void this.toBrain(v.seq, { ...v.body, text }); return; }
+    const v = this.pendingVoice.shift();
+    const t = text.trim();
+    if (v?.more) {
+      this.send({ t: 'kid', text, ...(t ? {} : { keep: true }) });
+      // 他又按住了、或后面还有接着说的在等转写:先攒着,最后那一下一起定
+      if (this.holding || this.pendingVoice.length) { if (t) this.carry.push(t); return; }
+      this.settleMore(v.more, v.body, t);
+      return;
+    }
+    if (!v || v.seq !== this.turnSeq) {
+      this.send({ t: 'kid', text });
+      // 松手以后马上又按住说了,后一句还在等转写:这句并到后一句前面
+      if (v && t && this.pendingVoice.length) this.carry.push(t);
+      return;
+    }
+    const said = [...this.carry.splice(0), t].filter(Boolean).join('\n');
+    if (said) { this.send({ t: 'kid', text }); void this.toBrain(v.seq, { ...v.body, text: said }); return; }
     if (handsIn(v.body) && v.body.give === true) { void this.toBrain(v.seq, { ...v.body, text: '' }); return; }
     this.dropHold();
   }
@@ -732,6 +769,22 @@ export class LiveCall {
     this.send({ t: 'kid', text: '' });
     this.interrupt();
     this.d.note({ e: 'release' });
+    this.state();
+  }
+
+  /**
+   * 这一轮还有没出声的、嘴这会儿也没在出(脑在写、排着的拍还没交;嘴没在要回答):孩子这时按下先压着,不丢(paused)。
+   * 闸关着的(小课堂那一段、请他说)不算:孩子端按下就停了那一段,压着等不到它放完
+   */
+  private waiting(): boolean {
+    return !this.playing() && !this.said && !this.d.gated && (this.turns.busy || this.d.pending > 0);
+  }
+
+  /** 老师在想时按住的那几下都定了:说了(连攒着的)→ 压着的那一轮丢掉(下一轮带 cut: 0),这些并成一句开新的一轮;都没说出话 → 那一轮照常往下念 */
+  private settleMore(kind: 'voice' | 'answer', body: Record<string, unknown>, t = ''): void {
+    const said = [...this.carry.splice(0), t].filter(Boolean).join('\n');
+    if (said) { this.interrupt(); this.turn(kind, body, said); return; }
+    this.d.step({ e: 'release' });
     this.state();
   }
 
@@ -994,7 +1047,8 @@ export class LiveCall {
     this.penStep({ e: 'turn' });
     this.caught = '';
     this.caughtDone = true;
-    this.pendingVoice = null;
+    this.pendingVoice = [];
+    this.carry = [];
     this.draft = null;
     const body: Record<string, unknown> = { text, app, ...(thread ? { thread } : {}), ...(this.ctxBody.device ? { device: this.ctxBody.device } : {}) };
     void this.toBrain(seq, body);
@@ -1046,7 +1100,7 @@ export class LiveCall {
     this.pen = r.s;
     for (const d of r.do) {
       if (d.k === 'cancel' || d.k === 'arm') { if (this.penTimer) clearTimeout(this.penTimer); this.penTimer = null; }
-      if (d.k === 'arm') this.penTimer = setTimeout(() => { this.penTimer = null; this.penStep({ e: 'due', at: Date.now(), busy: !this.quiet() || this.playing() || Boolean(this.pendingVoice || this.draft || this.echoing || this.holding || this.vadOn) }); }, Math.max(0, d.at - Date.now()));
+      if (d.k === 'arm') this.penTimer = setTimeout(() => { this.penTimer = null; this.penStep({ e: 'due', at: Date.now(), busy: !this.quiet() || this.playing() || Boolean(this.pendingVoice.length || this.draft || this.echoing || this.holding || this.vadOn) }); }, Math.max(0, d.at - Date.now()));
       if (d.k === 'send' && !this.ended) {
         const text = '(孩子在页上写完了,停了笔)';
         this.turn('pen', { text, app: 'pen', ...(this.penThread ?? this.turns.thread ? { thread: this.penThread ?? this.turns.thread } : {}), ...(this.ctxBody.device ? { device: this.ctxBody.device } : {}) }, text);

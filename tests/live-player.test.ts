@@ -16,8 +16,8 @@ const rows: Row[] = [
   { name: '安静 + 按住说话 → 告诉服务端 hold,孩子按着', from: 'quiet', ev: { type: 'press' }, want: (m, fx) => m.status === 'holding' && fx === 'hold' && !m.cut },
   { name: '嘴在说 + 按住说话 → 嘴没放完的清掉,hold;那句记成被打断', from: 'mouth', ev: { type: 'press' }, want: (m, fx) => m.status === 'holding' && fx === 'flush,hold' && m.cut },
   { name: '孩子按着 + 松手 → release,安静等嘴', from: 'holding', ev: { type: 'release' }, want: (m, fx) => m.status === 'quiet' && fx === 'release' },
-  { name: '孩子按着 + 上滑松手 → hush(这一下作废),安静', from: 'holding', ev: { type: 'cancel' }, want: (m, fx) => m.status === 'quiet' && fx === 'hush' },
-  { name: '没按着 + 松手 / 上滑 → 什么都不做', from: ['quiet', 'mouth'], ev: { type: 'release' }, want: (_m, fx) => fx === '' },
+  { name: '孩子按着 + 这一下作废(太短、没开上麦、触摸被收走)→ hush,安静', from: 'holding', ev: { type: 'cancel' }, want: (m, fx) => m.status === 'quiet' && fx === 'hush' },
+  { name: '没按着 + 松手 / 作废 → 什么都不做', from: ['quiet', 'mouth'], ev: { type: 'release' }, want: (_m, fx) => fx === '' },
   { name: '孩子按着 + 嘴的声音到了(按下前在路上的)→ 丢掉', from: 'holding', ev: { type: 'audio' }, want: (m, fx) => m.status === 'holding' && fx === '' },
   { name: '安静 + 嘴的声音到了 → 放,嘴在说', from: 'quiet', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'enqueue,render' },
   { name: '嘴在说 + 又一块声音 → 接着排', from: 'mouth', ev: { type: 'audio' }, want: (m, fx) => m.status === 'mouth' && fx === 'enqueue' },
@@ -76,6 +76,14 @@ const rows: Row[] = [
   { name: '在点读 + 进了朗读模式 → 读停下', from: 'reading', ev: { type: 'quiet', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'stopRead,render' },
   { name: '等孩子跟 + 进了朗读模式 → 光收', from: 'quiet', base: { turn: true }, ev: { type: 'quiet', pending: false }, want: (m, fx) => !m.turn && fx === 'render' },
   { name: '孩子按着 + 进了朗读模式 → 不接', from: 'holding', ev: { type: 'quiet', pending: true }, want: (m, fx) => m.status === 'holding' && fx === '' },
+  // ---- 轻点老师的签 = 停(11-30《雪孩子》:老师在说、在想时他不知道怎么停):在说、在放小课堂、脑在写都停下这一轮,不开新的 ----
+  { name: '嘴在说 + 轻点签 → 嘴没放完的清掉、告诉服务端停下(hush),安静;那句记成被打断', from: 'mouth', ev: { type: 'stop', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'flush,hush,render' && m.cut },
+  { name: '在放小课堂 + 轻点签 → 那一段停下、告诉服务端停下', from: 'lecture', ev: { type: 'stop', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === 'stopLecture,hush,render' },
+  { name: '脑在写 + 轻点签 → 告诉服务端停下这一轮(hush),安静', from: 'quiet', ev: { type: 'stop', pending: true }, want: (m, fx) => m.status === 'quiet' && fx === 'hush,render' },
+  { name: '安静、脑没在写 + 轻点签 → 不接(页面晃「按住说话」)', from: 'quiet', ev: { type: 'stop', pending: false }, want: (m, fx) => m.status === 'quiet' && fx === '' },
+  { name: '等孩子跟 + 轻点签 → 不接,光留着', from: 'quiet', base: { turn: true }, ev: { type: 'stop', pending: false }, want: (m, fx) => m.turn && fx === '' },
+  { name: '孩子按着、在点读 + 轻点签 → 不接', from: ['holding', 'reading'], ev: { type: 'stop', pending: true }, want: (m, fx) => fx === '' && m.status !== 'quiet' },
+  { name: '一直听 + 轻点签 → 不接(那里点签是开关麦)', from: ['quiet', 'mouth'], base: { open: true }, ev: { type: 'stop', pending: true }, want: (_m, fx) => fx === '' },
   // ---- 请孩子说:[[请 说 …]] 那句放完等他说 ----
   { name: '嘴在说 + 放完了、刚念完的那句是请他说的 [[请 说 …]] → 安静,轮到他', from: 'mouth', ev: { type: 'drained', echo: true }, want: (m, fx) => m.status === 'quiet' && m.turn && fx === 'render' },
   { name: '等孩子跟 + 服务端 vad 开 → 光变实(在听你说)', from: 'quiet', base: { open: true, turn: true }, ev: { type: 'vad', on: true }, want: (m, fx) => m.turn && m.hearing && fx === 'render' },
@@ -96,7 +104,7 @@ function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const KID = new Set(['press', 'release', 'cancel', 'send', 'listen', 'read', 'quiet']);
+const KID = new Set(['press', 'release', 'cancel', 'send', 'listen', 'read', 'quiet', 'stop']);
 const SERVER_DUCK = new Set(['duck', 'unduck', 'flush', 'listen', 'reset', 'drop']);
 
 function run(seed: number, steps: number): string | null {
@@ -168,7 +176,8 @@ function run(seed: number, steps: number): string | null {
     else if (x < 0.48) { if (!w.mouth) continue; w.mouth = false; const p = r(); ev = p < 0.45 ? { type: 'drained' } : p < 0.65 ? { type: 'drained', echo: true } : { type: 'drained', play: p < 0.88 ? 'open' : 'skip' }; }
     else if (x < 0.52) ev = { type: 'flush' };
     else if (x < 0.68) { if (w.lecture || r() < 0.1) ev = { type: 'lectureDone' }; else continue; }
-    else if (x < 0.8) ev = { type: 'send' };
+    else if (x < 0.77) ev = { type: 'send' };
+    else if (x < 0.8) ev = { type: 'stop', pending: r() < 0.5 };
     else if (x < 0.89) { const p = r(); if (w.read && p < 0.3) { w.read = false; ev = { type: 'readEnded' }; } else ev = p < 0.6 ? { type: 'read' } : p < 0.85 ? { type: 'readStop' } : { type: 'quiet', pending: r() < 0.5 }; }
     else if (x < 0.935) ev = { type: r() < 0.5 ? 'reset' : 'drop' };
     else if (x < 0.95) ev = { type: 'listen', open: r() < 0.7 };

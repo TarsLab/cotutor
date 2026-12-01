@@ -159,8 +159,10 @@ try {
   const landed = await until(`(() => { const d = ${STAGE}; return d && document.querySelector('#st-ttl').textContent === '坐井观天' && d.querySelector('.bk-board')?.dataset.phase === 'ready'; })()`, 25000);
   ok('翻到《坐井观天》', Boolean(landed));
   await sleep(800);
-  const ghost = await evaluate(`(() => { const b = document.querySelector('#cv-hold'); const side = b.querySelector('.vb-side'); return { ghost: b.classList.contains('ghost'), lit: b.classList.contains('lit'), bg: getComputedStyle(b).backgroundColor, side: side ? +getComputedStyle(side).opacity : null, w: b.getBoundingClientRect().width }; })()`);
-  ok('按过一次签:淡成只剩头像(底透明、字透明),能按的宽度不变', ghost.ghost && !ghost.lit && ghost.bg === 'rgba(0, 0, 0, 0)' && ghost.side === 0 && ghost.w > 80, JSON.stringify(ghost));
+  await until(`document.querySelector('#cv-hold').classList.contains('vb-rest')`, 20000);
+  await sleep(400);
+  const ghost = await evaluate(`(() => { const b = document.querySelector('#cv-hold'); const ring = b.querySelector('.ring'), face = b.querySelector('.face'); return { ghost: b.classList.contains('ghost'), rest: b.classList.contains('vb-rest'), ring: ring ? +getComputedStyle(ring).opacity : null, face: face ? +getComputedStyle(face).opacity : null, bubble: Boolean(document.querySelector('.vb-say:not([hidden]), .vb-think:not([hidden])')), w: b.getBoundingClientRect().width }; })()`);
+  ok('按过一次签、老师说完:淡成三成的头像加一圈 C 环,没有泡泡,能按的宽度不变', ghost.ghost && ghost.rest && ghost.ring > 0.8 && ghost.face < 0.35 && !ghost.bubble && ghost.w > 80, JSON.stringify(ghost));
   await idle();
   await sleep(2500);
   const ix = await bookIndex(wsx.paths.textbooks, join(tmp, 'cache'), name);

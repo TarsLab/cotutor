@@ -36,6 +36,8 @@ export interface FakeReply {
   reasoning?: string;
   tool?: { name: string; args: Record<string, unknown> };
   lineMs?: number;
+  /** 想完(reasoning)到写出第一句之间歇这么久(实时测试在「老师在想」时按下) */
+  leadMs?: number;
 }
 
 export const BOARD = '先看三角形,两个拼一拼。[[看 例 2]]\n\n三角形有几个角?';
@@ -78,6 +80,7 @@ export async function startFakeChat(opts: { reply?: (body: ChatBody) => FakeRepl
       const last = body.messages.at(-1);
       if (scripted) {
         if (scripted.reasoning) await send({ reasoning_content: scripted.reasoning });
+        if (scripted.leadMs) await delay(scripted.leadMs);
         if (scripted.tool && body.tools?.length && last?.role !== 'tool') {
           await send({ tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: scripted.tool.name, arguments: JSON.stringify(scripted.tool.args) } }] });
           await finish('tool_calls');

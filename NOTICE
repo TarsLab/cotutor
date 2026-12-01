@@ -40,3 +40,11 @@ fonts, all licensed under the SIL Open Font License, Version 1.1
     (https://github.com/googlefonts/mashanzheng)
   Noto Serif SC: (c) 2017-2024 Adobe (http://www.adobe.com/)
   Barlow: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+
+The speech bubbles next to the teacher on the kid pages use a subset of
+ZCOOL KuaiLe (only the characters those few lines need, embedded in
+src/ui/kid/bubble-font.ts), licensed under the SIL Open Font License,
+Version 1.1 (https://openfontlicense.org):
+
+  ZCOOL KuaiLe: Copyright 2018 The ZCOOL KuaiLe Project Authors
+    (https://github.com/googlefonts/zcool-kuaile)

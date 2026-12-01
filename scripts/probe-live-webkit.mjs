@@ -91,9 +91,9 @@ try {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await sleep(1500);
-  const held = await page.evaluate(() => ({ gum: window.__gum, ctx: window.__ctx, chunks: window.__chunks, sent: window.__sentBin, listening: document.body.classList.contains('listening'), voice: document.querySelector('#cv-hold').dataset.voice, text: document.querySelector('#cv-hold b').textContent }));
+  const held = await page.evaluate(() => ({ gum: window.__gum, ctx: window.__ctx, chunks: window.__chunks, sent: window.__sentBin, listening: document.body.classList.contains('listening'), voice: document.querySelector('#cv-hold').dataset.voice, text: document.querySelector('.vb-say:not([hidden]) b')?.textContent ?? '' }));
   await page.mouse.up();
-  ok('按住时按钮提示松手发送', held.voice === 'hold' && held.text === '松手发送', JSON.stringify(held));
+  ok('按住时签旁边的泡泡说「嗯,我在听!」', held.voice === 'hold' && held.text === '嗯，我在听！', JSON.stringify(held));
   ok('按住:常开那路麦克风接到采音节点(只 getUserMedia 一次、页面只一个 AudioContext:自检与采音同一个)、worklet 出块、推上去了', held.gum === 1 && held.ctx === 1 && held.chunks > 0 && held.sent > 0 && held.listening && fake.conns.at(-1).audio > 0, JSON.stringify({ ...held, server: fake.conns.at(-1).audio }));
   await sleep(500);
   const diag = (() => { try { return readFileSync(join(wsRoot, '.cotutor', 'voice-diag.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.where === 'live'); } catch { return []; } })();
@@ -103,8 +103,8 @@ try {
   const played = await page.waitForFunction(() => window.__played >= 2, null, { timeout: 15000 }).then(() => true, () => false);
   const st = await page.evaluate(() => ({ played: window.__played, cap: document.querySelector('#cv-cap.on')?.textContent, err: window.__err }));
   ok('松手:嘴不先说,讲稿第一句上字幕;嘴的声音排进 AudioContext 放(照念)', firstLine && played && st.played >= 2, JSON.stringify(st));
-  const sp = await page.evaluate(() => ({ voice: document.querySelector('#cv-hold').dataset.voice, ring: getComputedStyle(document.querySelector('#cv-hold .ring')).animationName }));
-  ok('讲解时 C 环静止', sp.voice === 'tutor' && sp.ring === 'none', JSON.stringify(sp));
+  const sp = await page.evaluate(() => ({ voice: document.querySelector('#cv-hold').dataset.voice, ring: +getComputedStyle(document.querySelector('#cv-hold .ring')).opacity, face: +getComputedStyle(document.querySelector('#cv-hold .face')).opacity, bubble: Boolean(document.querySelector('.vb-say:not([hidden]), .vb-think:not([hidden])')) }));
+  ok('讲解时头像整张、不画 C 环、没有泡泡', sp.voice === 'tutor' && sp.ring === 0 && sp.face === 1 && !sp.bubble, JSON.stringify(sp));
   await page.waitForFunction(() => document.querySelector('#cv-cap.on')?.textContent.startsWith('第一次说'), null, { timeout: 20000 }).catch(() => {});
   const end = await page.evaluate(() => ({ cap: document.querySelector('#cv-cap.on')?.textContent, gum: window.__gum, err: window.__err }));
   ok('讲稿念到最后一句;从头到尾只 getUserMedia 一次;页面没报错', end.cap.startsWith('第一次说') && end.gum === 1 && end.err.length === 0, JSON.stringify(end));

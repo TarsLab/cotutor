@@ -1,5 +1,5 @@
 /**
- * 一节讲稿(老师的一轮回复)的契约:讲稿一句一行,句子后面的动作念完生效;卡只剩首页的老师牌、听写牌(BoardCard,src/board/cards/)。
+ * 一节讲稿(老师的一轮回复)的契约:讲稿一句一行,句子后面的动作念完生效。
  * 类型在这里;src/board/presentation.ts 内联进页面,只 import type 这几样(剥类型时一起没了)。下面的 zod 与类型对齐,文件底部用赋值断言锁住。
  * 课里没有卡:以前记录里一节的 cards、layout、句子的 marks / anchor / cues 读进来就丢。
  */
@@ -8,12 +8,6 @@ import { LineActSchema, type LineAct } from './lesson.ts';
 
 /** 孩子端是什么端(发消息时带上,记在消息上) */
 export type Device = 'phone' | 'tablet-portrait' | 'tablet-landscape';
-
-/** 首页的一张卡(老师牌 tutor、听写牌 dictation):kind 是种类,props 由那种卡自己定(src/board/cards/<kind>.ts) */
-export interface BoardCard {
-  kind: string;
-  props: Record<string, unknown>;
-}
 
 /** 讲稿的一句:是不是问句(末句问句 → 停下等)、请孩子说的、写在这句后面的动作 */
 export interface BoardLine {
@@ -34,10 +28,6 @@ export interface BoardSection {
 }
 
 export const DeviceSchema = z.enum(['phone', 'tablet-portrait', 'tablet-landscape']);
-export const BoardCardSchema = z.object({
-  kind: z.string().min(1),
-  props: z.record(z.string(), z.unknown()),
-});
 export const BoardLineSchema = z.object({
   text: z.string(),
   ask: z.boolean(),

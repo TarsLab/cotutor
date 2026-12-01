@@ -21,12 +21,10 @@ const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
 const { readIndex, readRunFile } = await import('../src/runtime/journal/store.ts');
-const { publishHome, checkHome, resolveVia } = await import('../src/runtime/home/store.ts');
+const { resolveVia } = await import('../src/runtime/home/store.ts');
 const { deleteThread } = await import('../src/runtime/journal/store.ts');
 const { startReplay } = await import('../src/app/replay.ts');
 const { main } = await import('../src/app/cli/main.ts');
-const { parseHome } = await import('../src/runtime/home/home.ts');
-const { setTutorButtons } = await import('../src/runtime/home/edit.ts');
 const { renderContextPack } = await import('../src/runtime/context/context-pack.ts');
 const { evalActivity } = await import('../src/app/activity-eval.ts');
 const { root } = await initWorkspace({ slug: 'ming', name: '小明' });
@@ -65,43 +63,13 @@ const wait = async (tutor: string): Promise<void> => {
   for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25));
 };
 const kidSend = (tutor: string, body: unknown) => liveSend(ctx, tutor, body);
-const draft = (text: string): void => {
-  mkdirSync(join(root, 'home'), { recursive: true });
-  writeFileSync(join(root, 'home', 'draft.md'), text);
-};
-const HOME = (buttons: string): string => `\`\`\`tutor chinese-tutor\n${buttons}\n\`\`\`\n\n## 为什么这么排\n\n试 activity\n`;
 
 try {
   check('样本在老师的家里', readFileSync(join(root, 'agents', 'chinese-tutor', 'activities', '练词.md'), 'utf8').includes('name: 练词'));
 
-  // ---- 首页检查 ----
-  {
-    const c1 = await checkHome(ctx.ws, HOME('activity 练字'), now);
-    check('activity 文件不在:要改', c1.issues.some((i) => i.level === 'fix' && i.text.includes('练字.md 不在')), JSON.stringify(c1.issues));
-    const c2 = await checkHome(ctx.ws, HOME('activity 练词\n单词: 春风\n最多问: 两'), now);
-    check('参数不对:不认得的、不是整数的都报', c2.issues.some((i) => i.text.includes('「单词」不是 练词 的参数')) && c2.issues.some((i) => i.text.includes('整数')), JSON.stringify(c2.issues));
-    const c3 = await checkHome(ctx.ws, HOME('activity 练词\nactivity 练词 我来出题\n词: 播种、睡大觉、羞愧\n讲法: 羞愧要落到一幅上'), now);
-    check('写对了:没有要改的', c3.fixes === 0, JSON.stringify(c3.issues));
-    const { out } = await run(['home', 'check']).catch(() => ({ out: '', code: 1 }));
-    void out;
-  }
-
-  // 练词那颗家长设了最多问 2;我来出题没设 = 不限
-  draft(HOME('activity 练词\n最多问: 2\nactivity 练词 我来出题\n词: 播种、睡大觉、羞愧\n讲法: 羞愧要落到一幅上'));
-  const pub = await publishHome(ctx.ws, { now });
-  check('发布了', pub.ok, JSON.stringify(pub.check.issues));
-  const homeId = pub.home!.id;
-  const kid = (await route('GET', '/api/kid/home', ctx)).json as { cards: { kind: string; props: { tutor?: string; buttons?: { id: unknown; kind: string; label: string; params?: unknown; brief?: unknown }[] } }[] };
-  const btns = kid.cards.find((c) => c.props.tutor === 'chinese-tutor')?.props.buttons ?? [];
-  check('孩子端:activity 按钮(start),参数与讲法不下发', btns.map((b) => `${b.id}:${b.kind}:${b.label}`).join(' ') === '0:start:练词 1:start:我来出题' && btns.every((b) => b.params === undefined && b.brief === undefined), JSON.stringify(btns));
-  check('孩子端 JSON 里没有参数原文', !JSON.stringify(kid).includes('睡大觉'));
-
-  // ---- 点「我来出题」----
-  const r1 = await kidSend('chinese-tutor', { text: '', via: { home: homeId, button: 1 } });
-  check('点了:202', r1.status === 202, JSON.stringify(r1.json));
-  await wait('chinese-tutor');
-  const j1 = (r1.json as { job: string; thread: string }).job;
-  const t1 = (r1.json as { thread: string }).thread;
+  const first = await ctx.runner.send('chinese-tutor', { from: 'kid', text: '我来出题', activity: { name: '练词', params: { 词: ['播种','睡大觉','羞愧'] } }, newThread: true });
+  await first.done;
+  const { job: j1, thread: t1 } = first;
   let index = await readIndex(ctx.ws, 'chinese-tutor', DATE);
   const m1 = index.messages.find((m) => m.job === j1)!;
   check('新话题,发的是按钮上的字', t1 === j1 && m1.text === '我来出题');
@@ -111,7 +79,7 @@ try {
   const yaml = p1.slice(0, p1.indexOf('\n<'));
   check('上下文包:activity: 在 YAML 最后,参数一行一个、词表是列表,没有别的', yaml.endsWith('  activity:\n    name: "练词"\n    params:\n      "词":\n        - "播种"\n        - "睡大觉"\n        - "羞愧"'), yaml.slice(-200));
   check('上下文包:activityGuide 说已在系统提示里', p1.includes('  activityGuide: "已在你的系统提示里'), /activityGuide: .*/.exec(p1)?.[0]);
-  check('上下文包:home: 照旧带按钮字与讲法', p1.includes('  home:\n    button: "我来出题"\n    brief: "羞愧要落到一幅上"'));
+  check('上下文只含 activity 教学参数', !p1.includes('  home:'));
   check('系统提示里的 activity:填了词,用词那段在;注释与守卫行不在', guide.includes('### 用上这周的词') && guide.includes('第一句:') && !guide.includes('<!--') && !guide.includes('{{'), guide.slice(0, 300));
   check('系统提示里 activity 后面跟着讲稿与动作怎么写,不讲卡', guide.includes('# 讲稿与动作怎么写') && guide.indexOf('### 用上这周的词') < guide.indexOf('# 讲稿与动作怎么写') && !guide.includes('### photo'));
   check('系统提示里的 activity:不带给人看的节、不带工具人那段', !guide.includes('## 认字收到什么') && !guide.includes('挑出这一页要认的字词') && !guide.includes('## 家长填的'));
@@ -127,46 +95,13 @@ try {
   index = await readIndex(ctx.ws, 'chinese-tutor', DATE);
   check('续话题那条不再记 activity(只记在第一条)', index.messages.find((m) => m.job === j2)?.activity === undefined);
 
-  // ---- 家长改了参数:旧话题照旧,新点的用新的 ----
-  const md = readFileSync(join(root, pub.home!.source), 'utf8');
-  const doc = parseHome(md);
-  const tutorCard = doc.cards.find((c) => c.kind === 'tutor')!;
-  const buttons = (tutorCard.props.buttons as { kind: string; params?: Record<string, string> }[]).map((b, k) => (k === 1 ? { ...b, params: { 词: '春风、柳树' } } : b));
-  draft(setTutorButtons(md, 'chinese-tutor', buttons as never));
-  check('家长端改按钮:activity 按钮写回去还是 activity 与参数行', readFileSync(join(root, 'home', 'draft.md'), 'utf8').includes('activity 练词 我来出题\n词: 春风、柳树\n讲法: 羞愧要落到一幅上'));
-  const pub2 = await publishHome(ctx.ws, { now: new Date(now.getTime() + 60_000) });
-  const r3 = await kidSend('chinese-tutor', { text: '后来西瓜熟了', thread: t1 });
-  await wait('chinese-tutor');
-  const p3 = (await readRunFile(ctx.ws, 'chinese-tutor', DATE, (r3.json as { job: string }).job))!.prompt;
-  const act3 = p3.slice(p3.indexOf('  activity:'), p3.indexOf('\n<') > 0 ? p3.indexOf('\n<') : p3.indexOf('\n---'));
-  check('旧话题照点的那一刻的词', act3.includes('- "播种"') && !act3.includes('春风'), act3);
-  const r4 = await kidSend('chinese-tutor', { text: '', via: { home: pub2.home!.id, button: 1 } });
-  await wait('chinese-tutor');
-  const p4 = (await readRunFile(ctx.ws, 'chinese-tutor', DATE, (r4.json as { job: string }).job))!.prompt;
-  const act4 = p4.slice(p4.indexOf('  activity:'), p4.indexOf('\n<'));
-  check('新点的用新的词', act4.includes('- "春风"') && !act4.includes('播种'), act4);
-
-  // ---- 没填词:用词那段裁掉 ----
-  const r5 = await kidSend('chinese-tutor', { text: '', via: { home: pub2.home!.id, button: 0 } });
-  await wait('chinese-tutor');
-  const p5 = (await readRunFile(ctx.ws, 'chinese-tutor', DATE, (r5.json as { job: string }).job))!.prompt;
-  check('练词(没填词):没有用词那段,参数只有家长设的最多问', !p5.includes('### 用上这周的词') && p5.includes('    params:\n      "最多问": 2\n') && !p5.includes('      "词":'));
-
-  // ---- 发布后 activity 文件写坏了:那个按钮点不了(400,孩子端刷新首页)----
-  const file = join(root, 'agents', 'chinese-tutor', 'activities', '练词.md');
-  const good = readFileSync(file, 'utf8');
-  writeFileSync(file, good.replace('词: 词表,可空', '词: 词表'));
-  const bad = await kidSend('chinese-tutor', { text: '', via: { home: pub2.home!.id, button: 0 } });
-  check('文件改成词必填、按钮没填:400 bad_via', bad.status === 400 && (bad.json as { error: string }).error === 'bad_via', JSON.stringify(bad.json));
-  writeFileSync(file, good);
-
   // ---- 终端:pack / send --activity ----
   const pk = await run(['pack', 'chinese-tutor', '--activity', '练词', '--param', '词=春风、柳树;最多问=1']);
   check('pack --activity:看得到 activity 那段', pk.code === 0 && pk.out.includes('name: "练词"') && pk.out.includes('"最多问": 1'), pk.out.slice(0, 300));
   const pkBad = await run(['pack', 'chinese-tutor', '--activity', '练词', '--param', '最多问=两']).catch((e: Error) => ({ out: e.message, code: 2 }));
   check('pack --activity 参数不对:用法错误退出', pkBad.code === 2, String(pkBad.code));
   const sd = await run(['send', 'chinese-tutor', '--activity', '练词', '--quiet']);
-  index = await readIndex(ctx.ws, 'chinese-tutor', DATE);
+  index = await readIndex(ctx.ws, 'chinese-tutor', (await import('../src/shared/time.ts')).localDate(new Date()));
   const last = index.messages[index.messages.length - 1];
   check('send --activity:新话题,发 activity 名,记下 activity', sd.code === 0 && last.text === '练词' && last.activity?.name === '练词' && last.thread === last.job, JSON.stringify(last).slice(0, 300));
 
@@ -207,7 +142,7 @@ try {
   // 两个入口用同一册，各自进门。口语课孩子只交照片也能开始第一轮。
   {
     const tutor = 'english-tutor';
-    const enter = async (button: string) => (await route('POST', '/api/kid/enter?tutor=' + tutor, ctx, { via: { home: homeId, button } })).json as { thread: string };
+    const enter = async (button: string) => (await route('POST', '/api/kid/enter?tutor=' + tutor, ctx, { via: { button } })).json as { thread: string };
     const calls = teacher.requests.length;
     const oral = await enter('talk');
     check('口语课进门不请老师', Boolean(oral.thread) && teacher.requests.length === calls);
@@ -223,15 +158,14 @@ try {
 
   // ---- 小课堂按钮下面挂 activity(看图说话)----
   {
-    const pubFile = join(root, 'home', 'published.json');
-    const keep = readFileSync(pubFile, 'utf8');
-    const lec = (activity?: string) => JSON.stringify({ id: '2026-10-12-0900', publishedAt: now.toISOString(), source: 'home/history/x.md', cards: [{ kind: 'tutor', props: { tutor: 'chinese-tutor', buttons: [{ kind: 'lecture', label: '看图说话怎么说', bundle: '2026-10-08-kantu', ...(activity ? { activity } : {}) }] } }], note: '', warnings: [] });
-    writeFileSync(pubFile, lec('看图说话'));
-    const v = await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 });
-    check('小课堂挂 activity:resolveVia 带上 activity(参数用缺省)', v?.kind === 'lecture' && JSON.stringify((v as { activity?: unknown }).activity) === JSON.stringify({ name: '看图说话', params: {} }), JSON.stringify(v));
-    const tutor = 'chinese-tutor', bundle = '2026-10-08-kantu';
-    cpSync(fileURLToPath(new URL('./fixtures/bundles/2026-09-18-po13-jian-8/', import.meta.url)), join(root, 'bundles', bundle), { recursive: true });
-    const via = { home: '2026-10-12-0900', button: 0 };
+    const tutor = 'chinese-tutor';
+    const bundle = '2026-10-08-kantu';
+    const dir = join(root, 'bundles', bundle);
+    cpSync(fileURLToPath(new URL('./fixtures/bundles/2026-09-18-po13-jian-8/', import.meta.url)), dir, { recursive: true });
+    const sceneFile = join(dir, 'scene.json');
+    const scene = JSON.parse(readFileSync(sceneFile,'utf8'));
+    writeFileSync(sceneFile, JSON.stringify({ ...scene, subject: '语文', activity: '看图说话' }));
+    const via = { button: 'lecture/' + bundle };
     const watch = { bundle, watchedMs: 18000, finished: true, pauses: 1 };
     const enter = (finished: boolean) => route('POST', '/api/kid/enter?tutor=' + tutor, ctx, { via, lecture: { ...watch, finished } });
     const calls = teacher.requests.length;
@@ -244,26 +178,8 @@ try {
     await wait(tutor);
     const spoken = (await readIndex(ctx.ws, tutor, DATE)).messages.find((m) => m.job === first.json.job);
     check('从册上拍图就是第一轮，附着刚看完的课和照片', spoken?.thread === door.thread && spoken.lecture?.bundle === bundle && !spoken.lecture.again && spoken.photos?.[0] === up.path);
-    writeFileSync(pubFile, lec('没有这个'));
-    check('挂的 activity 不在:按钮点不了(null)', (await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 })) === null);
-    writeFileSync(pubFile, lec());
-    const plain = await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 });
-    check('不挂:看完照这位老师头上 base: lecture 的 activity(出厂的「小课堂」)', plain?.kind === 'lecture' && JSON.stringify((plain as { activity?: unknown }).activity) === JSON.stringify({ name: '小课堂', params: {} }), JSON.stringify(plain));
-    const lecFile = join(root, 'agents', 'chinese-tutor', 'activities', '小课堂.md');
-    const lecText = readFileSync(lecFile, 'utf8');
-    rmSync(lecFile);
-    check('没有小课堂.md:按钮点不了(null)', (await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 })) === null);
-    const noLec = await checkHome(ctx.ws, HOME('小课堂 2026-10-08-kantu 看图说话怎么说'), now);
-    check('没有铺小课堂的 activity(头上 base: lecture 的):首页检查报要改,说怎么补', noLec.issues.some((i) => i.level === 'fix' && i.text.includes('没有铺小课堂的 activity(头上写 base: lecture 的') && i.text.includes('activity: <名>')), JSON.stringify(noLec.issues));
-    // 看完照哪个聊不照名字找(2026-11-17):头上写 base: lecture 的那个,叫什么都行
-    writeFileSync(join(root, 'agents', 'chinese-tutor', 'activities', '看完再问.md'), lecText.replace('name: 小课堂', 'name: 看完再问'));
-    const renamed = await resolveVia(ctx.ws, 'chinese-tutor', { home: '2026-10-12-0900', button: 0 });
-    check('不挂:看完照这位老师头上 base: lecture 的那个 activity(不照名字)', JSON.stringify((renamed as { activity?: unknown } | null)?.activity) === JSON.stringify({ name: '看完再问', params: {} }), JSON.stringify(renamed));
-    rmSync(join(root, 'agents', 'chinese-tutor', 'activities', '看完再问.md'));
-    writeFileSync(lecFile, lecText);
-    writeFileSync(pubFile, keep);
-    const c = await checkHome(ctx.ws, HOME('小课堂 2026-10-08-kantu 看图说话怎么说\nactivity: 看图说说'), now);
-    check('首页检查:挂的 activity 不在,要改', c.issues.some((i) => i.level === 'fix' && i.text.includes('看图说说.md 不在')), JSON.stringify(c.issues));
+    writeFileSync(sceneFile, JSON.stringify({ ...scene, subject: '语文', activity: '不存在' }));
+    check('课后 activity 不在时不能进门', await resolveVia(ctx.ws, tutor, via) === null);
   }
 
   // ---- eval 带照片:随第一句写死的孩子的话发 ----

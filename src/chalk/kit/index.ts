@@ -2,7 +2,7 @@
  * 图形的入口(纯函数,浏览器外可用):有哪几种、[[摆 …]] 的参数怎么读。白纸条上的图形(src/board/strip.ts)从这里拿。
  * 画面与读数由各图形自己定(dots.ts 点阵、compass.ts 方向盘);一笔指着什么、转到哪了在 marks.ts。
  * 课本与照片页的几何在 book.ts,照片认出的字换成课本的样子在 photo.ts,练习册的一页换成课本的样子在 workbook.ts。
- * 加一种图形 = 加一个文件 + KITS 里一行 + src/board/acts.ts 的 SHAPES,再在 cards/动作怎么写.md 里写它的写法。
+ * 加一种图形 = 加一个文件 + KITS 里一行 + src/board/acts.ts 的 SHAPES,再在 assets/动作怎么写.md 里写它的写法。
  */
 
 import { compass } from './compass.ts';

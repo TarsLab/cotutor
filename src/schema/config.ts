@@ -3,6 +3,7 @@
  * 字段归属铁律:人设(display / description / avatar / voice)、政策、开关全在这里;怎么教在老师家里的 activity 文件。
  */
 import { z } from 'zod';
+import { BUNDLE_ID_RE } from './home.ts';
 
 export const PolicySchema = z.object({
   /** 老师说给孩子听的每一句的字数上限;超出在句末截断(按句算) */
@@ -56,7 +57,7 @@ export const POLICY_DEFAULTS: Policy = {
 /** agent 名:是 agents/<name>/ 的目录名,小写字母数字连字符 */
 export const AGENT_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-/** 老师卡上的常驻入口:不经首页发布、一直在那位老师的卡上(不经老师的页;口语课是方砖) */
+/** 老师卡上的常驻入口:按学科或老师的设置显示(不经老师的页;口语课是方砖) */
 export const TUTOR_EXTRAS = ['dictation'] as const;
 export type TutorExtra = (typeof TUTOR_EXTRAS)[number];
 
@@ -260,6 +261,9 @@ export const CotutorConfigSchema = z
     /** 孩子端标题,无品牌 */
     title: z.string().default('cotutor').describe('孩子端标题,无品牌'),
     kid: z.object({
+      tutorOrder: z.array(z.string().regex(AGENT_NAME_RE)).optional(),
+      /** 小课堂默认按学科归属。false 表示收起，老师名表示指定归属。 */
+      lectures: z.record(z.string().regex(BUNDLE_ID_RE), z.union([z.literal(false), z.string().regex(AGENT_NAME_RE)])).optional(),
       resumeHours: z.number().positive().default(DEFAULT_RESUME_HOURS).describe('同一天续话题和自动记账共用的空闲时长（小时）'),
       /** 短名,进路径 ~/cotutor/<slug>/,不是真名 */
       slug: z.string().regex(AGENT_NAME_RE),

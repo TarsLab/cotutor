@@ -124,7 +124,7 @@ try {
   await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 330, deltaX: 350, deltaY: 0 });
   ok('手势换页也会选中对应的页签', await until(`document.querySelector('#tabs [aria-current="page"]')?.dataset.tutor === 'math-tutor'`));
   await pick('chinese-tutor');
-  await tap('.pc.front .bt-act[data-bid="0"]');
+  await tap('.pc.front .bt-act[data-bid="activity/看图说话"]');
   ok('看图说话进门就能在末页拍图', await until(`document.querySelector('#stage.on #st-frame')?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把要说的那幅图拍进来'`));
   await tap('#st-x');
   await until(`!document.querySelector('#tutor.on')`);

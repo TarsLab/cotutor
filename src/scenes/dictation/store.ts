@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DictationWord } from '../../board/cards/index.ts';
+import type { DictationWord } from '../../schema/dictation.ts';
 import type { CharJudge, InkPoint } from './match.ts';
 import type { PhotoItem } from '../photo-words/recognize.ts';
 
@@ -60,9 +60,6 @@ export interface DictationEvent {
 
 export interface Session {
   id: string;
-  /** 从哪份首页的第几张听写卡来的(首页 id 与听写卡的序号,0 起);拍照开始的 home = null、n = -1 */
-  home: string | null;
-  n: number;
   /** 拍照开始的:哪张照片(dictation/photos/<photo>.jpg)、照片上认出的课名 */
   photo?: string;
   lesson?: string | null;
@@ -116,7 +113,10 @@ export async function writeSession(wsRoot: string, s: Session): Promise<void> {
 export async function readSession(wsRoot: string, id: string): Promise<Session | null> {
   if (!ID_RE.test(id)) return null;
   try {
-    return JSON.parse(await readFile(fileOf(wsRoot, id), 'utf8')) as Session;
+    const session = JSON.parse(await readFile(fileOf(wsRoot, id), 'utf8')) as Session & { home?: unknown; n?: unknown };
+    delete session.home;
+    delete session.n;
+    return session;
   } catch {
     return null;
   }
@@ -137,7 +137,7 @@ export async function listSessions(wsRoot: string): Promise<Session[]> {
 /** 单词本一张照片一行。原词取第一次拍照选的词；重听写沿用同一张照片，只更新这一行能接着写的进度。 */
 export function wordBookRows(sessions: Session[], tutor: string | null, today: string) {
   const rows = new Map<string, { id: string; day: string; photo: string; words: string[]; resume: { id: string; next: number } | null }>();
-  const mine = sessions.filter((s) => s.lang === 'en' && s.home === null && s.photo && s.tutor === tutor);
+  const mine = sessions.filter((s) => s.lang === 'en' && s.photo && s.tutor === tutor);
   mine.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id, 'en', { numeric: true }));
   for (const s of mine) {
     const photo = s.photo!;
@@ -159,7 +159,7 @@ export function newId(wsRoot: string, now: Date, taken: (id: string) => boolean 
   return id;
 }
 
-export async function createSession(wsRoot: string, init: { home: string | null; n: number; tutor: string | null; words: DictationWord[]; photo?: string; lesson?: string | null; book?: DictationBook; lang?: 'en' }, now: Date): Promise<Session> {
+export async function createSession(wsRoot: string, init: { tutor: string | null; words: DictationWord[]; photo?: string; lesson?: string | null; book?: DictationBook; lang?: 'en' }, now: Date): Promise<Session> {
   await ensureRoot(wsRoot);
   const s: Session = { id: newId(wsRoot, now), ...init, startedAt: now.toISOString(), first: init.words.map(() => null), checkedAt: null, asked: [], rewrites: [], events: [], doneAt: null };
   await writeSession(wsRoot, s);

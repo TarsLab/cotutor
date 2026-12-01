@@ -35,7 +35,7 @@ const msg = (m: Partial<ConversationMessage> & Pick<ConversationMessage, 'job' |
 const messages = [
   msg({ job: '1600-1', thread: '1600-1', from: 'kid', text: '我数成35了', kidText: '我们一起数一数,一共有三十五个。' }),
   msg({ job: '1601-2', thread: '1600-1', from: 'kid', text: '交给老师', action: 'submit' }),
-  msg({ job: '1602-3', thread: '1600-1', from: 'kid', text: '看图写话', via: { home: null, button: 0, label: '看图写话' } }),
+  msg({ job: '1602-3', thread: '1600-1', from: 'kid', text: '看图写话', via: { button: 0, label: '看图写话' } }),
   msg({ job: '1603-4', thread: '1603-4', from: 'kid', text: '另一个话题里说的' }),
   msg({ job: '1604-5', thread: '1604-5', from: 'system', text: '把你的记忆整理一遍,孩子说过我会竖式' }),
 ];

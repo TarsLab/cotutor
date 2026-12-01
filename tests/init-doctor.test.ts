@@ -30,8 +30,21 @@ try {
   check('老师目录下的 activity 和出厂内容一致', readFileSync(join(ws, 'agents', 'math-tutor', 'activities', '检查作业.md'), 'utf8') === readFileSync(join(PACKAGE_AGENTS_DIR, 'math-tutor', 'activities', '检查作业.md'), 'utf8'));
   check('出厂 hash 记下(activity)', (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { activities: Record<string, { hash: string }> }).activities['math-tutor/检查作业'].hash.startsWith('sha256:'));
   check('产物账本空文件在', existsSync(join(ws, 'ledger', 'artifacts.jsonl')));
-  const skillMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-home', 'SKILL.md'), 'utf8');
-  check('首页技能出厂(机器件):SKILL.md 有 frontmatter、和包里 skills/ 一致,references/ 有两种牌', skillMd.startsWith('---\nname: cotutor-home\ndescription: ') && existsSync(join(ws, '.agents', 'skills', 'cotutor-home', 'references', 'tutor.md')) && skillMd === readFileSync(join(PACKAGE_SKILLS_DIR, 'cotutor-home', 'SKILL.md'), 'utf8'));
+  const retired = join(ws, '.agents', 'skills', 'cotutor-home');
+  check('新装无需首页目录和排首页技能', !existsSync(join(ws, 'home')) && !existsSync(retired));
+  const { upgradeSkills } = await import('../src/app/cli/skills.ts');
+  mkdirSync(retired);
+  writeFileSync(join(retired, 'SKILL.md'), '自建技能');
+  await upgradeSkills(ws);
+  check('升级保留家长自建的同名技能', existsSync(join(retired, 'SKILL.md')));
+  const manifestFile = join(ws, '.cotutor', 'shipped.json');
+  const oldManifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+  oldManifest.skills['cotutor-home'] = oldManifest.skills['cotutor-analyze'];
+  writeFileSync(manifestFile, JSON.stringify(oldManifest));
+  await upgradeSkills(ws);
+  check('刷新旧安装会移除退役的出厂技能和清单记录', !existsSync(retired) && !('cotutor-home' in JSON.parse(readFileSync(manifestFile, 'utf8')).skills));
+  const skillMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8');
+  check('分析技能出厂(机器件):SKILL.md 有 frontmatter、和包里 skills/ 一致,references/ 有命令说明', skillMd.startsWith('---\nname: cotutor-analyze\ndescription: ') && existsSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md')) && skillMd === readFileSync(join(PACKAGE_SKILLS_DIR, 'cotutor-analyze', 'SKILL.md'), 'utf8'));
   const analyzeMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8');
   check('analyze 技能出厂(2026-09-15):手写 SKILL.md + 生成的 references/命令与文件.md(命令行从 usage 取、文件名从 conversationFiles 取)', analyzeMd.startsWith('---\nname: cotutor-analyze\ndescription: ') && readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md'), 'utf8').includes('cotutor replay <老师> <job>') && readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md'), 'utf8').includes('<日期>.<job>.run.json'));
   const tuneRef = readFileSync(join(ws, '.agents', 'skills', 'cotutor-tune', 'references', '字段.md'), 'utf8');
@@ -39,7 +52,7 @@ try {
   const claudeTo = readlinkSync(join(ws, '.claude', 'skills'));
   // Windows 上是目录联接(不要权限),读回绝对路径;别处是相对链
   const linkOk = process.platform === 'win32' ? resolve(claudeTo.replace(/^\\\\\?\\/, '')).toLowerCase() === resolve(ws, '.agents', 'skills').toLowerCase() : claudeTo === join('..', '.agents', 'skills');
-  check('Claude Code 的 .claude/skills 链到 .agents/skills(相对链;Windows 上是目录联接),读得到同一份', lstatSync(join(ws, '.claude', 'skills')).isSymbolicLink() && linkOk && readFileSync(join(ws, '.claude', 'skills', 'cotutor-home', 'SKILL.md'), 'utf8') === skillMd);
+  check('Claude Code 的 .claude/skills 链到 .agents/skills(相对链;Windows 上是目录联接),读得到同一份', lstatSync(join(ws, '.claude', 'skills')).isSymbolicLink() && linkOk && readFileSync(join(ws, '.claude', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8') === skillMd);
   check('做课包的四个 chalk-* 拷进 .agents/skills/,hash 记下', existsSync(join(ws, '.agents', 'skills', 'chalk-scene', 'SKILL.md')) && existsSync(join(ws, '.agents', 'skills', 'chalk-teaching', 'models-index.md')) && (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { skills: Record<string, { hash: string }> }).skills['chalk-verify'].hash.startsWith('sha256:'));
   check('出厂主题拷进 themes/default/,hash 记下', existsSync(join(ws, 'themes', 'default', 'theme.json')) && existsSync(join(ws, 'themes', 'default', 'kid.css')) && (JSON.parse(readFileSync(join(ws, '.cotutor', 'shipped.json'), 'utf8')) as { themes: Record<string, { hash: string }> }).themes.default.hash.startsWith('sha256:'));
   check('没有画图老师(2026-10-07 删了):老师表与运行时都没有', !('scene-maker' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { tutors: Record<string, unknown> }).tutors) && !('claude-scene' in (JSON.parse(readFileSync(join(ws, 'cotutor.json'), 'utf8')) as { runtimes: Record<string, unknown> }).runtimes));
@@ -57,10 +70,10 @@ try {
   check('重跑没有 created', r2.steps.every((s) => s.action !== 'created'), JSON.stringify(r2.steps.filter((s) => s.action === 'created')));
   check('家长自建的家规,init 不动', readFileSync(join(ws, 'QWEN.md'), 'utf8') === '# 我家的规矩');
   unlinkSync(join(ws, 'QWEN.md'));
-  writeFileSync(join(ws, '.agents', 'skills', 'cotutor-home', 'references', 'gone.md'), '退役的牌');
+  writeFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', 'gone.md'), '退役的牌');
   writeFileSync(join(ws, '.agents', 'skills', 'chalk-cli', 'SKILL.md'), '家长改过');
   const r2b = await initWorkspace({ slug: 'ming' });
-  check('机器件重跑按包里覆盖(家长改了也刷);家长的 skill 不动', readFileSync(join(ws, '.agents', 'skills', 'chalk-cli', 'SKILL.md'), 'utf8') === '家长改过' && !existsSync(join(ws, '.agents', 'skills', 'cotutor-home', 'references', 'gone.md')), JSON.stringify(r2b.steps.filter((s) => s.action === 'replaced')));
+  check('机器件重跑按包里覆盖(家长改了也刷);家长的 skill 不动', readFileSync(join(ws, '.agents', 'skills', 'chalk-cli', 'SKILL.md'), 'utf8') === '家长改过' && !existsSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', 'gone.md')), JSON.stringify(r2b.steps.filter((s) => s.action === 'replaced')));
 
   const r3 = await initWorkspace({ slug: 'hong', dir: join(home, 'elsewhere') });
   check('--dir 覆盖缺省位置', r3.root === join(home, 'elsewhere') && existsSync(join(home, 'elsewhere', 'cotutor.json')));
@@ -121,7 +134,7 @@ try {
     rmSync(`${old}-vault`, { recursive: true, force: true });
   }
   check('init 再跑:档案按属性认出来,不再补', again.steps.some((x) => x.item.endsWith('孩子.md') && x.action === 'exists'), JSON.stringify(again.steps.filter((x) => x.item.includes('孩子'))));
-  check('doctor 查首页技能(机器件,必需)', d1.checks.some((c) => c.name === 'skill.cotutor-home' && c.ok && c.required));
+  check('doctor 查分析技能(机器件,必需)', d1.checks.some((c) => c.name === 'skill.cotutor-analyze' && c.ok && c.required));
   check('doctor 检查三位老师的家', d1.checks.filter((c) => c.name.startsWith('tutor.') && c.name.endsWith('.home') && c.ok).length === 3);
   check('doctor 不再报老师讲哪几种卡(课里的卡 2026-11-17 删了)', !d1.checks.some((c) => c.name.endsWith('.cards')));
   {
@@ -149,7 +162,7 @@ try {
     check('doctor:嘴的音色写错提示(不认的点名、说去哪换、不算必需);写对了报谁用什么;都没写报出厂的', lv?.ok === false && !lv.required && lv.detail.includes('math-tutor 的「Bella」') && !lv.detail.includes('Serena」') && Boolean(lv.fix) && lv2?.ok === true && lv2.detail.includes('math-tutor 用 Theo Calm') && lv0?.ok === true && lv0.detail.includes('english-tutor 用 Theo Calm') && lv0.detail.includes('math-tutor 用 Andre'), JSON.stringify([lv, lv2, lv0]));
   }
   check('doctor 查主题:清单过契约、出厂件最新', d1.checks.some((c) => c.name === 'theme.manifest' && c.ok) && d1.checks.some((c) => c.name === 'theme.default.origin' && c.ok));
-  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 11 && d1.checks.some((c) => c.name === 'skill.cotutor-vault' && c.required) && d1.checks.some((c) => c.name === 'skill.cotutor-home' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
+  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 10 && d1.checks.some((c) => c.name === 'skill.cotutor-vault' && c.required) && d1.checks.some((c) => c.name === 'skill.cotutor-analyze' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
   check('不再查 .qwen 链', !d1.checks.some((c) => c.name.endsWith('.qwen')));
   check('git 是建议', d1.checks.some((c) => c.name === 'git' && !c.ok && !c.required));
 
@@ -268,7 +281,7 @@ try {
   const ws = join(home, 'cotutor', slug);
   await initWorkspace({ slug, name: '测' });
   rmSync(join(ws, 'agents', 'math-tutor'), { recursive: true });
-  rmSync(join(ws, '.agents', 'skills', 'cotutor-home'), { recursive: true });
+  rmSync(join(ws, '.agents', 'skills', 'cotutor-analyze'), { recursive: true });
   const bailianFile = join(home, '.config', 'cotutor', 'bailian.json');
   const bailianText = existsSync(bailianFile) ? readFileSync(bailianFile, 'utf8') : null;
   rmSync(bailianFile, { force: true });
@@ -281,7 +294,7 @@ try {
     check('百炼要人填:human,没有 cmd(不能让 agent 碰 key)', by('bailian')?.required === true && by('bailian')?.human === true && !by('bailian')?.cmd);
     check('PIN 家长定:human', by('server.access')?.human === true);
     check('老师的家没了:补缺的 init,带年级,缺省位置不写 --dir', /^cotutor init agentcheck --grade \d$/.test(by('tutor.math-tutor.home')?.cmd ?? ''), by('tutor.math-tutor.home')?.cmd);
-    check('机器件技能没了:同一条 init', by('skill.cotutor-home')?.cmd === by('tutor.math-tutor.home')?.cmd, by('skill.cotutor-home')?.cmd);
+    check('机器件技能没了:同一条 init', by('skill.cotutor-analyze')?.cmd === by('tutor.math-tutor.home')?.cmd, by('skill.cotutor-analyze')?.cmd);
     check('没装服务:cmd 带上体检时指的 --workspace', by('service')?.cmd === `cotutor service install --no-open --workspace "${join('$HOME', 'cotutor', 'agentcheck')}"`, by('service')?.cmd);
     check('没进 git:git init 指到 workspace', by('git')?.cmd === `git init "${join('$HOME', 'cotutor', 'agentcheck')}"`, by('git')?.cmd);
     check('cmd 里没有真的家目录(用户名不传给 agent 的厂商)', !r.checks.some((c) => c.cmd?.includes(home)), r.checks.find((c) => c.cmd?.includes(home))?.cmd);

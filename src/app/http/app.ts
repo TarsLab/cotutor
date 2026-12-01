@@ -27,7 +27,7 @@ import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { buildReel, playRecordOk, reelHolds, reelMissRuns, type PlayRecord, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
 import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
-import type { BoardCard, Device } from '../../board/presentation.ts';
+import type { Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
 import { redactHome } from '../../shared/home.ts';
@@ -235,10 +235,7 @@ export interface KidHome {
   title: string;
   date: string;
   tutors: KidTutor[];
-  /** 发布的首页 id(孩子点按钮时带回来);缺省首页 / 预览 = null */
-  home: string | null;
-  /** 首页的卡:老师卡在前,props.buttons 是孩子端的按钮;其余卡照文件顺序 */
-  cards: BoardCard[];
+  pages: Awaited<ReturnType<typeof kidHomeView>>;
   /** 「给老师们换个样子」的入口(figshot pick 在这台电脑的哪个端口);cotutor.json 没配 figshot 就是 null */
   figshot: { port: number } | null;
   /** 按住说话那一栏在哪边(cotutor.json 的 kid.hand,家长端设置页改;缺省 right = 在左边):left = 平板横屏实时老师页的那一栏挪到右边 */
@@ -252,7 +249,7 @@ export async function kidHome(ctx: AppContext, now: Date): Promise<KidHome> {
   const date = localDate(now);
   const view = await kidHomeView(ws, now);
   const figshot = ws.config.figshot ? { port: ws.config.figshot.port } : null;
-  return { title: ws.config.title, date, tutors: await kidTutors(ctx), home: view.home, cards: view.cards, figshot, hand: ws.config.kid.hand ?? 'right', ready: ctx.bailian.status().ready && !ctx.bailian.blocked() };
+  return { title: ws.config.title, date, tutors: await kidTutors(ctx), pages: view, figshot, hand: ws.config.kid.hand ?? 'right', ready: ctx.bailian.status().ready && !ctx.bailian.blocked() };
 }
 
 export interface KidDay {

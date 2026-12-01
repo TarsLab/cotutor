@@ -9,7 +9,7 @@ import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textb
 import { scanVault } from '../../memory/vault.ts';
 import { pickNotes } from '../../memory/vault-notes.ts';
 import { listActivities } from '../../runtime/activities.ts';
-import { readPublished, usableActivity } from '../../runtime/home/store.ts';
+import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
 import { HOME_TILES, tutorTiles, canonicalSubject, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { UsageError } from '../workspace.ts';
@@ -30,8 +30,6 @@ export async function inboxDir(ws: Workspace): Promise<string> {
 
 async function bookTeachers(ws: Workspace) {
   const tutors = [];
-  const { home } = await readPublished(ws);
-  const cards = home?.cards.filter((c) => c.kind === 'tutor') ?? [];
   for (const [tutor, config] of Object.entries(ws.config.tutors)) {
     const activities: string[] = [];
     for (const ref of await listActivities(join(ws.root, 'agents'), tutor)) {
@@ -40,7 +38,7 @@ async function bookTeachers(ws: Workspace) {
     }
     if (!activities.length) continue;
     const onHome = config.enabled && !config.hidden && HOME_TILES.some((t) => activities.includes(t.activity) && tutorTiles(config).includes(t.id));
-    const order = cards.findIndex((c) => c.props.tutor === tutor);
+    const order = tutorOrder(ws).indexOf(tutor);
     tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject), activities, onHome, order });
   }
   return tutors.sort((a, b) => (a.order < 0 ? Infinity : a.order) - (b.order < 0 ? Infinity : b.order));

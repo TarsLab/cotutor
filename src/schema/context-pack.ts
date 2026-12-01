@@ -43,8 +43,6 @@ export const ContextPackSchema = z.object({
   plan: z.array(z.string()).default([]),
   /** 最近 N 条本学科观察(从日记的「- 观察:」行抽,最近 14 天,已按 recent 截) */
   recent: z.array(z.object({ date: z.string(), claim: z.string() })).default([]),
-  /** 孩子从首页的按钮进来:按钮上的字与家长备好的讲法;只在带按钮的那条 */
-  home: z.object({ button: z.string().min(1), brief: z.string().optional() }).optional(),
   /**
    * 这一轮走实时:嘴(realtime 模型)已经替老师接住了孩子,讲稿交给嘴照念、不配音。caught = 嘴接住时说的那句;cut = 上一轮的讲稿念到第几句被孩子打断(1 起;0 = 一句都没念到就被打断了;没打断不写)。
    * echo = 你请孩子说的那几拍(讲稿的 [[请 说 …]]),一拍一行(应用按转写记,src/board/echo.ts);

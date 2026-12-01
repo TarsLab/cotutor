@@ -6,7 +6,7 @@
 - `README.md`:装起来、用起来;日常使用与配置的细节在 `docs/日常使用.md`、`docs/老师与配置.md`。
 - `src/schema/`:数据契约(zod,类型即文档);对应模块的测试说明行为边界。
 - `docs/iPad与iPhone.md`:HTTPS、证书与 iPad 真机使用。
-- 改提示词、卡或教学包,分别读 `docs/写提示词.md`、`docs/dev/首页的牌.md`、`docs/年级教学包.md`。
+- 改提示词、首页或教学包，分别读 `docs/写提示词.md`、`docs/dev/首页与听写.md`、`docs/年级教学包.md`。
 
 ## 规矩
 

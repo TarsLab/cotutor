@@ -63,7 +63,7 @@ try {
     ok(`${label}:首页不横滚`, await evaluate(pageFits));
     await tap('#tabs [data-tutor="chinese-tutor"]');
     await until("document.querySelector('.pc.front')?.dataset.tutor === 'chinese-tutor'");
-    await tap('.pc.front .bt-act[data-bid="0"]');
+    await tap('.pc.front .bt-act[data-bid="activity/看图说话"]');
     ok(`${label}:看图说话本末页可以拍照`, await until(`${stage}?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把要说的那幅图拍进来'`));
     const opened = await until(ready);
     ok(`${label}:课页在视口内`, opened && await evaluate(`(() => { const r = ${stage}.getBoundingClientRect();

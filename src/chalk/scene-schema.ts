@@ -85,6 +85,7 @@ export const sceneSchema = z.strictObject({
   problem: z.string().min(1),
   model: z.string().min(1),
   template: z.enum(['paper-strict', 'camera-free', 'motion', 'static']),
+  activity: z.string().min(1).optional(),
   subject: z.string().min(1).optional(),
   background: backgroundSchema.optional(),
   skeletons: z.array(skeletonSchema).min(1),

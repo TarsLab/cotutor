@@ -46,10 +46,6 @@ export function renderContextPack(pack: ContextPack): string {
     out.push('  vault:', `    root: ${yamlScalar(p.vault.root)}`);
     for (const r of VAULT_PACK_ROLES) if (p.vault[r]) out.push(`    ${r}: ${yamlScalar(p.vault[r] as string)}`);
   }
-  if (p.home) {
-    out.push('  home:', `    button: ${yamlScalar(p.home.button)}`);
-    if (p.home.brief) out.push(`    brief: ${yamlScalar(p.home.brief)}`);
-  }
   if (p.live) {
     const l = p.live;
     if (!l.caught && l.cut === undefined && !l.echo?.length && !l.mouth?.length && !l.app) out.push('  live: true');

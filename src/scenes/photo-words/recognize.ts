@@ -11,7 +11,7 @@
  */
 import { DICTATION_PROMPT_DEFAULT, DICTATION_PROMPT_EN_DEFAULT, DICTATION_DEFAULT } from '../../schema/index.ts';
 import { fillSlots } from '../../schema/index.ts';
-import { DICTATION_SAY_MAX, dictationEmoji, dictationWordLang, type DictationLang } from '../../board/cards/index.ts';
+import { DICTATION_SAY_MAX, dictationEmoji, dictationWordLang, type DictationLang } from '../../schema/dictation.ts';
 import type { Look } from '../look.ts';
 
 export const VISION_TIMEOUT_MS = 120_000;

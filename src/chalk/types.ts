@@ -141,6 +141,7 @@ export interface ChalkScene {
   template: 'paper-strict' | 'camera-free' | 'motion' | 'static';
   /** 学科标签(自由文本,如 语文/数学/英语),入口按它归类;机制不枚举,枚举是应用政策 */
   subject?: string;
+  activity?: string;
   /** 第一块画板的背景图(可选);缺省 = 白板。换画板见 ChalkBoard */
   background?: ChalkBackground;
   skeletons: ChalkSkeleton[];

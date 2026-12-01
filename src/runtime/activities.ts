@@ -49,8 +49,8 @@ export async function listActivities(agentsDir: string, tutor?: string, opts: { 
 }
 
 /**
- * 小课堂按钮没写 `activity:` 时看完照哪个 activity 聊:这位老师家里头上写着 base: lecture 的那个(按名字排第一个;不照名字「小课堂」找)。
- * 没有 → null(首页检查报,孩子端不出这个按钮)
+ * 小课堂材料没写 `activity:` 时看完照哪个 activity 聊:这位老师家里头上写着 base: lecture 的那个(按名字排第一个;不照名字「小课堂」找)。
+ * 没有 → null(孩子端收起该课)
  */
 export async function lectureActivity(root: string, tutor: string): Promise<string | null> {
   for (const r of await listActivities(join(root, 'agents'), tutor)) {

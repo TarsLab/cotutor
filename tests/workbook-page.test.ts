@@ -26,7 +26,7 @@ const { lessonInit, lessonPage, lessonStep } = await import('../src/board/lesson
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { checkHome, publishHome } = await import('../src/runtime/home/store.ts');
+const { kidHome } = await import('../src/app/http/app.ts');
 const { readIndex, readRunFile } = await import('../src/runtime/journal/store.ts');
 
 /** 两页的一册:第 1 题在第 1 页(圈积木、写组数),第 2 题在第 2 页(圈一盘、写乘法算式,两个乘数能交换;田字格写「乘」是个小题) */
@@ -180,25 +180,16 @@ writeFileSync(join(books, '表内乘法', 'workbook.json'), JSON.stringify(WB())
 writeFileSync(join(books, '表内乘法', '01.png'), PNG);
 writeFileSync(join(books, '表内乘法', '02.png'), PNG);
 const M = 'math-tutor';
-const HOME = (buttons: string): string => `\`\`\`tutor ${M}\n${buttons}\n\`\`\`\n\n## 为什么这么排\n\n做练习册\n`;
 const wait = async (): Promise<void> => { for (let i = 0; i < 200 && ctx.runner.running(M); i++) await new Promise((r) => setTimeout(r, 25)); await ctx.runner.flush(); };
 const prompt = async (job: string): Promise<string> => (await readRunFile(ws, M, DATE, job))!.prompt;
 try {
   check('出厂的数学老师家里有「做练习册」(练习册 vault 角色缺省是 练习册/)', readFileSync(join(root, 'agents', M, 'activities', '做练习册.md'), 'utf8').includes('base: workbook') && ws.paths.workbooks.endsWith('练习册'));
-  const bad = await checkHome(ws, HOME('activity 做练习册\n练习册: 没有这一册'), now);
-  check('首页检查:挂的练习册读不出来,要改', bad.issues.some((i) => i.level === 'fix' && i.text.includes('没有这一册') && i.text.includes('不在')), JSON.stringify(bad.issues));
-  const noParam = await checkHome(ws, HOME('activity 做练习册'), now);
-  check('首页检查:没填练习册,要改', noParam.issues.some((i) => i.level === 'fix' && i.text.includes('要填「练习册」')), JSON.stringify(noParam.issues));
-  mkdirSync(join(root, 'home'), { recursive: true });
-  writeFileSync(join(root, 'home', 'draft.md'), HOME('activity 做练习册 做乘法练习\n练习册: 表内乘法\nactivity 做练习册 做坏的\n练习册: 没有这一册'));
-  const pub = await publishHome(ws, { now, force: true });
-  check('发布了(带一颗挂了读不出来的)', pub.ok, JSON.stringify(pub.check.issues));
-  const kid = (await route('GET', '/api/kid/home', ctx)).json as { home: string; cards: { props: { tutor?: string; buttons?: { id: number; kind: string; label: string; base?: string; workbook?: string; cover?: { kind: string; image: string } }[] } }[] };
-  const btns = kid.cards.find((c) => c.props.tutor === M)?.props.buttons ?? [];
-  check('孩子端:挂着读得出来的那一册的按钮带上册名与 base;读不出来的那颗不出', btns.length === 1 && btns[0]!.label === '做乘法练习' && btns[0]!.base === 'workbook' && btns[0]!.workbook === '表内乘法', JSON.stringify(btns));
+  const kid = await kidHome(ctx, now);
+  const btns = kid.pages.find(p => p.tutor === M)!.buttons.filter(b => b.kind === 'start' && b.base === 'workbook').filter(b => b.kind === 'start');
+  check('孩子端:挂着读得出来的那一册的按钮带上册名与 base;读不出来的那颗不出', btns.length === 1 && btns[0]!.label === WB().title && btns[0]!.base === 'workbook' && btns[0]!.workbook === '表内乘法', JSON.stringify(btns));
 
   const cv = btns[0]?.cover;
-  const cvImg = cv ? await route('GET', cv.image, ctx) : null;
+  const cvImg = cv?.image ? await route('GET', cv.image, ctx) : null;
   check('首页那颗是竖版卡,封面是这一册的第一页', cv?.kind === 'workbook' && cvImg?.status === 200 && String(cvImg.file).endsWith('01.png'), JSON.stringify({ cv, s: cvImg?.status, f: cvImg?.file }));
 
   // 孩子端的接口
@@ -221,7 +212,7 @@ try {
   check('越界、不在、页不在:404', nf.every((r) => r.status === 404), JSON.stringify(nf.map((r) => r.status)));
 
   // 全流程:点按钮 → 铺上那一册;老师的上下文包里有题和答案
-  const t1 = await kidSend(ctx, M, { text: '', via: { home: kid.home, button: 0 } });
+  const t1 = await kidSend(ctx, M, { text: '', via: { button: btns[0].id } });
   check('点按钮:202', t1.status === 202, JSON.stringify(t1.json));
   await wait();
   const job1 = String(t1.json.job), thread = String(t1.json.thread);
@@ -252,7 +243,7 @@ try {
 
   // 记住翻到哪:挪窗停下记在「练习册#<名>」上;下次进门铺这一册,窗摆回那里
   await ctx.runner.boardEvent(M, DATE, { k: 'view', thread, base: '练习册#表内乘法', box: [0, 1400, 1000, 2100] });
-  const door = await route('POST', `/api/kid/enter?tutor=${M}`, ctx, { via: { home: kid.home, button: 0 } });
+  const door = await route('POST', `/api/kid/enter?tutor=${M}`, ctx, { via: { button: btns[0].id } });
   const th2 = String((door.json as { thread?: string }).thread ?? '');
   const lDoor = ((await route('GET', `/api/kid/lesson?tutor=${M}&date=${DATE}&thread=${th2}`, ctx)).json as { lesson: Lesson }).lesson;
   const bp = lessonPage(lDoor);
@@ -268,13 +259,13 @@ try {
   mkdirSync(join(books, name), { recursive: true });
   writeFileSync(join(books, name, 'workbook.json'), JSON.stringify(science));
   for (const p of science.pages) writeFileSync(join(books, name, p.image.file), PNG);
-  writeFileSync(join(root, 'home', 'draft.md'), HOME('activity 做练习册 观察鸟巢\n练习册: 动物的家'));
-  const published = await publishHome(ws, { now, force: true });
-  const sciHome = (await route('GET', '/api/kid/home', ctx)).json as { home: string };
-  const entered = await route('POST', `/api/kid/enter?tutor=${M}`, ctx, { via: { home: sciHome.home, button: 0 } });
+  ctx.ws.config.tutors[M]!.subject = '科学';
+  const sciHome = await kidHome(ctx, now);
+  const button = sciHome.pages.find(p => p.tutor === M)?.buttons.find(b => b.kind === 'start' && b.workbook === name);
+  const entered = await route('POST', '/api/kid/enter?tutor=' + M, ctx, { via: { button: button?.id } });
   const scienceThread = String((entered.json as { thread: string }).thread);
   const layer = (await route('GET', '/api/kid/workbook/lines?w=' + encodeURIComponent(name), ctx)).json as { subject: string; pages: BookPage[]; zones: ZonePage[] };
-  check('科学练习册可以发布、进门,孩子拿到科学文字层,答案留给老师', published.ok && entered.status === 200 && layer.subject === '科学' && !JSON.stringify(layer).includes('草茎'));
+  check('科学练习册可以发布、进门,孩子拿到科学文字层,答案留给老师', entered.status === 200 && layer.subject === '科学' && !JSON.stringify(layer).includes('草茎'));
   const sheets = bookSheets(layer.pages), pts = ring(500, sheets[1].top + 530, 80, 60);
   const hit = bookRingAt(pts, layer.pages, sheets, layer.zones)?.result;
   check('科学练习册:第二页的鸟巢图可圈', hit?.kind === 'figure' && bookRingLine(hit) === '在「鸟巢」里圈了一块图,圈里没有字(看图)', JSON.stringify(hit));

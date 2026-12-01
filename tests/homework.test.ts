@@ -69,10 +69,10 @@ function pdfPages(buf: Buffer): number | null {
   const promptOf = (date: string, job: string): string => (JSON.parse(readFileSync(join(root, 'conversations', T, `${date}.${job}.run.json`), 'utf8')) as { prompt: string }).prompt;
   const upload = async (w: number, h: number): Promise<string> => ((await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${jpeg(w, h).toString('base64')}` })).json as { path: string }).path;
   const hw = (day: string, name: string): string => join(ws.paths.homework, '数学', day, name);
-  const homePage = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { props: { tutor?: string; tiles?: { id: string; base?: string }[] } }[] };
-  const tile = homePage.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'check');
+  const homePage = (await route('GET', '/api/kid/home', ctx)).json as import('../src/app/http/app.ts').KidHome;
+  const tile = homePage.pages.find((c) => c.tutor === T)?.tiles?.find((x) => x.id === 'check');
   check('首页「检查作业」方砖铺作业本(base: homework)', tile?.base === 'homework', JSON.stringify(tile));
-  const via = { home: homePage.home, button: 'check' };
+  const via = { button: 'check' };
 
   // ---- 11 月 20 日:拍了一张检查作业,孩子在上面画了一笔 ----
   const p1 = await upload(1000, 1400);
@@ -160,11 +160,11 @@ function pdfPages(buf: Buffer): number | null {
   check('另一册只铺自己的照片，新旧话题照各自的册名取以前的笔', otherPage?.kind === 'photo' && otherPage.title === '观察本' && otherPage.photos.map((p) => p.src).join() === [p1, otherPhoto].join()
     && existsSync(join(ws.paths.vault, '观察本', '数学', '2026-11-23', otherPhoto.split('/').pop()!)) && !existsSync(hw('2026-11-23', otherPhoto.split('/').pop()!))
     && !Object.keys(((await route('GET', `/api/kid/homework/past?tutor=${T}&date=2026-11-23&thread=${otherThread}&src=${encodeURIComponent(p1)}`, ctx)).json as { past: object }).past).length);
-  const homeWithBooks = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; tiles?: { id: string; cover?: { title: string; image: string } }[] } }[] };
-  const covers = homeWithBooks.cards.find((c) => c.props.tutor === T)?.props.tiles;
+  const homeWithBooks = (await route('GET', '/api/kid/home', ctx)).json as import('../src/app/http/app.ts').KidHome;
+  const covers = homeWithBooks.pages.find((c) => c.tutor === T)?.tiles;
   for (const [id, title, src] of [['check', '作业本', p3], ['textbook', '观察本', otherPhoto]]) {
     const cover = covers?.find((x) => x.id === id)?.cover;
-    check(title + '的封面是自己最后一张，取图地址能打开', cover?.title === title && (await route('GET', cover.image, ctx)).file === join(title === '作业本' ? ws.paths.homework : join(ws.paths.vault, title), '数学', '2026-11-23', src.split('/').pop()!));
+    check(title + '的封面是自己最后一张，取图地址能打开', cover?.kind === 'homework' && cover.title === title && !!cover.image && (await route('GET', cover.image, ctx)).file === join(title === '作业本' ? ws.paths.homework : join(ws.paths.vault, title), '数学', '2026-11-23', src.split('/').pop()!));
   }
   const otherPdf = await route('GET', `/api/parent/homework/pdf?tutor=${T}&book=观察本&days=2026-11-23`, ctx);
   check('家长按册导出，只带该册选中日期的照片', otherPdf.download === '观察本-数学-11月23日.pdf' && pdfPages(Buffer.from(otherPdf.body!)) === 1 && Buffer.from(otherPdf.body!).includes(jpeg(1200, 1100)));

@@ -23,7 +23,7 @@ const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : un
 const picture = args.includes('--picture-book');
 const T = picture ? 'chinese-tutor' : 'math-tutor';
 const bookTitle = picture ? '看图说话本' : '作业本';
-const entry = picture ? '.bt-act[data-bid="0"]' : '.bt-tile[data-tile="check"]';
+const entry = picture ? '.bt-act[data-bid="activity/看图说话"]' : '.bt-tile[data-tile="check"]';
 const paperTitle = picture ? '把要说的那幅图拍进来' : '把写好的作业拍进来';
 const photo = resolve(opt('--photo') ?? join(repo, 'grades', 'grade-2', 'agents', T, 'activities', '例子图', picture ? '借伞.jpg' : '疏散图-填错.jpg'));
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -79,15 +79,12 @@ writeFileSync(micFile, wavOfPcm(Buffer.alloc(32000), 16000));
 const ctx = createContext(wsx, { look, now: () => now });
 await ctx.reload();
 if (picture) {
-  const { publishHome } = await import('../src/runtime/home/store.ts');
   cpSync(join(repo, 'tests/fixtures/lectures'), join(wsRoot, 'lectures'), { recursive: true });
   const older = join(wsx.paths.vault, bookTitle, '语文', '2026-11-03');
   mkdirSync(older, { recursive: true });
   cpSync(photo, join(older, '原图.jpg'));
-  mkdirSync(wsx.dirs.home, { recursive: true });
-  writeFileSync(join(wsx.dirs.home, 'draft.md'), ['```tutor chinese-tutor', 'activity 看图说话', '小课堂 2026-10-06-pingjunfen 看完这堂课说说图', 'activity: 看图说话', '```', ''].join('\n'));
-  const pub = await publishHome(wsx, { now });
-  if (!pub.ok) throw Error(JSON.stringify(pub.check.issues));
+  const file = join(wsRoot, 'lectures', '2026-10-06-pingjunfen', 'lecture.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('subject: 数学', 'subject: 语文\nactivity: 看图说话'));
 }
 
 // 11 月 13 日、20 日:检查作业各拍了一张,20 日那张上孩子画了一笔
@@ -95,7 +92,7 @@ for (const [d, ink] of [[13, false], [20, true]]) {
   now = new Date(2026, 10, d, 19, 5);
   const home = (await route('GET', '/api/kid/home', ctx)).json;
   const up = (await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${readFileSync(photo).toString('base64')}` })).json;
-  const sent = await kidSend(ctx, T, { text: '', via: { home: home.home, button: picture ? 0 : 'check' }, photos: [up.path] });
+  const sent = await kidSend(ctx, T, { text: '', via: { button: picture ? 'activity/看图说话' : 'check' }, photos: [up.path] });
   for (let i = 0; i < 200 && ctx.runner.running(T); i++) await sleep(25);
   await ctx.runner.flush();
   if (!ink) continue;

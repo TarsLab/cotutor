@@ -3,12 +3,10 @@
  * 规则:普通行 = 讲稿一句,[[名 参数]] 在 ./acts.ts 读——老师的动作(看、圈…)记在这句上、念完生效;只有动作的一行跟着上一句,第一句前面的记在这一节上、马上生效;
  * `[[请 说 词]]` 另外记成这句的 echo(念完等孩子说)。写错的、不认得的丢掉,记一行 warning。第一个 H2 起是给家长的尾巴。
  * 课里没有卡:老师写了围栏,整块不上页、不念,记一行 warning。
- * 首页文件(老师牌、听写牌)的围栏还是卡:parseHomeBody。
  * partial 模式给流式用:没闭合的围栏和没换行结束的最后一行压着不算,下次整段重解析自然补上。永不抛错。
  * spans 是「这句话 / 这块围栏是原文哪几行」,家长端「看原文」据此在原文旁边标出解析器怎么读的;孩子端的 BoardSection 不带它。
  */
-import { parseCard } from './cards/index.ts';
-import { isQuestion, plainLine, type BoardCard, type BoardLine, type BoardSection } from './presentation.ts';
+import { isQuestion, plainLine, type BoardLine, type BoardSection } from './presentation.ts';
 import { parseSections } from './sections.ts';
 import { actParts, readMarks } from './acts.ts';
 import { sayFirst } from './echo.ts';
@@ -237,27 +235,6 @@ export function parseBoard(text: string, opts: ParseBoardOptions = {}): ParsedBo
       toolCalls: sc.toolCalls,
     },
   };
-}
-
-/** 首页文件的正文(老师牌、听写牌):围栏 = 卡(标签第一个词是种类,src/board/cards/ 首页的那两种);普通行首页不显示;第一个 H2 起是给家长的「为什么这么排」 */
-export interface ParsedHome {
-  cards: BoardCard[];
-  warnings: BoardWarning[];
-  tail: string;
-  spans: { cards: LineSpan[]; lines: LineSpan[] };
-}
-
-export function parseHomeBody(text: string): ParsedHome {
-  const sc = scan(text, false);
-  const warnings = [...sc.warnings];
-  const cards: BoardCard[] = [];
-  for (const f of sc.fences) {
-    if (!f.closed) warnings.push({ text: `围栏没闭合(${f.tag || '无标签'}),当到文末`, line: f.span[0] });
-    const r = parseCard(f.tag, f.body.join('\n'));
-    cards.push(r.card);
-    if (r.warning) warnings.push({ text: r.warning, line: f.span[0], ...(r.fallback ? { fallback: true } : {}) });
-  }
-  return { cards, warnings, tail: sc.tail ? sc.tail.join('\n').trim() : '', spans: { cards: sc.fences.map((f) => f.span), lines: sc.says.map((x): LineSpan => [x.line, x.line]) } };
 }
 
 /** 原文一行的角色:解析器把它当什么了 */

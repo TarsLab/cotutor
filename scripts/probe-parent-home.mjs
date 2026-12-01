@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 /**
  * 家长端「首页」(/parent/home)的手动验收(不进 pnpm test,要本机 Chrome;假老师、假百炼,不花钱):
- * 临时 workspace + HTTP serve(先给英语老师排一个 activity 按钮;家长端改排好的按钮)→ 手机尺寸开 /parent/home:预览是孩子端首页本身(/preview)→ 改英语老师那颗的字和讲法 → 发布了、孩子端与预览都有 →
- * 在预览里点后面那张换老师、设语文这周的词 → 一排里拖数学到第一 → 宽屏:在预览里点那颗、右栏改、改字时预览跟着变、切手机样子、拖语文到第一 →
+ * 临时 workspace 中收起和恢复一堂课，拖动老师顺序，检查孩子首页和两个尺寸的预览。
  * 去工作台的链接、「扫码打开」(还没有平板连过 → 开着;孩子的平板 / 我的手机两张;能收起展开)、「样子与声音」(宽屏在右栏:挑头像;「换一个」开弹窗挑声音:筛、搜、试听、用;手机整屏、弹窗从底下升起)→
  * 「记录」有两个标签,时间线上有这次听写;截图。
  *
  * 用法:node scripts/probe-parent-home.mjs [--out <截图目录>] [--keep]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -22,7 +21,11 @@ const port = 8794;
 const cdp = 9336;
 const base = `http://127.0.0.1:${port}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ok = (name, cond, detail = '') => console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
+let failed = 0;
+const ok = (name, cond, detail = '') => {
+  if (!cond) failed++;
+  console.log((cond ? '✓ ' : '✗ ') + name + (detail ? '  ' + detail : ''));
+};
 
 const home = probeDir('cotutor-probe-parent-home-');
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(home, 'shots');
@@ -50,8 +53,7 @@ const settle = async (tutor) => { for (let i = 0; i < 80; i++) { const d = (awai
 
 let browser = null;
 try {
-  const pre = await api('PUT', '/api/parent/home/tutors/english-tutor/buttons', { buttons: [{ kind: 'activity', label: '预习', activity: '课本', params: {} }] });
-  ok('先排一个 activity 按钮(编程助手排的那种)', pre.status === 200, JSON.stringify(pre.json));
+  cpSync(join(repo, 'tests/fixtures/lectures'), join(root, 'lectures'), { recursive: true });
   await api('PUT', '/api/parent/home/order', { tutors: ['chinese-tutor', 'english-tutor', 'math-tutor'] });
   browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${cdp}`, '--window-size=780,1688', `--user-data-dir=${join(home, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
   let wsUrl = null;
@@ -91,34 +93,15 @@ try {
   ok('打开:三位老师一排,语文在前;「首页」标签亮着;预览里是孩子端首页本身(三张页签,语文那页摊开)', await until(`document.querySelectorAll('.ord .ch').length === 3 && document.querySelector('.seg .on')?.textContent === '首页' && document.querySelector('.ord .ch.on')?.textContent.includes('语文') && ${pv(`d.querySelectorAll('#deck .pc').length === 3`)} && ${front} === 'chinese-tutor'`, 60));
   console.log('  ', await shot('parent-home.png'));
 
-  // ---- 改英语老师那颗按钮(手机:在预览里点它 → 整屏的表单) ----
-  await tap(byText('.ord .ch', '英语'));
-  ok('点一排里的英语:预览里英语那张换到最前', await until(`${front} === 'english-tutor'`));
-  await sleep(1000);
-  await tapPv(`[...d.querySelectorAll('#deck .pc.front .bt:not(.bt-tile)')].find((x) => x.textContent.includes('预习'))`);
-  ok('表单:字是那颗的,「一直留着」;没有「加一个开场按钮」', await until(`document.querySelector('#sheet').classList.contains('on') && document.querySelector('#b-label')?.value === '预习' && document.querySelector('#sheet .seg .on')?.textContent === '一直留着'`) && !(await evaluate(`Boolean(document.querySelector('#pv-under .addb'))`)));
-  await typeInto('#b-label', '我想说说我的小汽车');
-  await typeInto('#b-brief', '多问他喜欢什么颜色');
-  const form = await evaluate(`({ count: document.querySelector('#sheet .gh span').textContent, go: document.querySelector('#sheet .nav button:last-child').disabled })`);
-  ok('打字:计数 9 / 16,发布能点了', form.count === '9 / 16' && !form.go, JSON.stringify(form));
-  console.log('  ', await shot('parent-button.png'));
-  await tap(`document.querySelector('#sheet .nav button:last-child')`);
-  await until(`!document.querySelector('#sheet').classList.contains('on')`);
-  const kid1 = (await api('GET', '/api/kid/home')).json;
-  const enBtns = kid1.cards.find((c) => c.kind === 'tutor' && c.props.tutor === 'english-tutor')?.props.buttons.map((b) => b.label);
-  ok('发布了:孩子端英语老师那颗换了字,讲法不下发;预览里英语那张也换了', enBtns?.join() === '我想说说我的小汽车' && !JSON.stringify(kid1).includes('颜色') && await until(pv(`[...d.querySelectorAll('#deck .pc[data-tutor="english-tutor"] .btx')].some((x) => x.textContent === '我想说说我的小汽车')`)), JSON.stringify(enBtns));
-
-  // ---- 语文这周的词:在预览里点语文那张(后面那张,照孩子端换到最前),再改这周的词 ----
-  await tapPv(`d.querySelector('#tabs .tab[data-tutor="chinese-tutor"]')`);
-  ok('预览里点后面那张(语文):换到最前,家长页也换到语文', await until(`${front} === 'chinese-tutor' && document.querySelector('.ord .ch.on')?.textContent.includes('语文')`));
-  await until(`!!${byTitle('这周的词')}`);
-  await tap(byTitle('这周的词'));
-  await until(`document.querySelector('#sheet').classList.contains('on')`);
-  await typeInto('#w-text', '春天\n叶 树叶的叶');
-  await tap(`document.querySelector('#sheet .nav button:last-child')`);
-  ok('这周的词:发布了,那一行写着「2 个词:春天、叶」', await until(`!document.querySelector('#sheet').classList.contains('on') && ${byTitle('这周的词')}.textContent.includes('2 个词:春天、叶')`));
-  const kid2 = (await api('GET', '/api/kid/home')).json;
-  ok('孩子端:一张归语文的听写卡,看不到字', kid2.cards.some((c) => c.kind === 'dictation' && c.owner === 'chinese-tutor' && c.props.count === 2) && !JSON.stringify(kid2).includes('春天'));
+  const lectureSelect = 'label[id^="lecture/"] select';
+  ok('现有小课堂已按学科放到数学页', await until('document.querySelector(' + JSON.stringify(lectureSelect) + ')?.value === "math-tutor"'));
+  const setLesson = async (owner) => {
+    await evaluate('(() => {const s=document.querySelector(' + JSON.stringify(lectureSelect) + '); window.beforeLessonSave = s; s.value=' + JSON.stringify(owner) + '; s.dispatchEvent(new Event("change")); })()');
+    const ready = await until('!window.beforeLessonSave.isConnected');
+    const pages = (await api('GET', '/api/kid/home')).json.pages;
+    return ready && pages.filter(p => p.buttons.some(b => b.kind === 'lecture')).map(p => p.tutor).join() === owner;
+  };
+  ok('家长可收起和恢复这堂课', await setLesson('') && await setLesson('math-tutor'));
 
   // ---- 数学调到第一:一排里按住数学往左拖两格 ----
   const order0 = await evaluate(`[...document.querySelectorAll('.ord .ch')].map((c) => c.dataset.tutor).join()`);
@@ -126,25 +109,13 @@ try {
   await drag(`document.querySelector('.ord .ch[data-tutor="math-tutor"]')`, -2 * step);
   ok('拖着排:数学排第一', await until(`document.querySelector('.ord .ch')?.dataset.tutor === 'math-tutor'`), order0);
   const kid3 = (await api('GET', '/api/kid/home')).json;
-  ok('孩子端:老师卡的先后跟着变;预览里牌堆的先后也跟着变(排第一的在最前)', kid3.cards.filter((c) => c.kind === 'tutor')[0].props.tutor === 'math-tutor' && await until(`${front} === 'math-tutor'`), kid3.cards.filter((c) => c.kind === 'tutor').map((c) => c.props.tutor).join());
+  ok('孩子端:老师卡的先后跟着变;预览里牌堆的先后也跟着变(排第一的在最前)', kid3.pages[0].tutor === 'math-tutor' && await until(`${front} === 'math-tutor'`), kid3.pages.map((c) => c.tutor).join());
   console.log('  ', await shot('parent-home-after.png'));
 
   // ---- 宽屏:预览在左、右边就地改;在预览里点按钮改它,改字时牌上跟着变 ----
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(600);
   ok('宽屏:两栏,预览在左、按 iPad 横屏的尺寸缩着', await until(`getComputedStyle(document.querySelector('.main')).display === 'grid' && document.querySelector('#pv').getBoundingClientRect().right < document.querySelector('#body').getBoundingClientRect().left && document.querySelector('#pvf').offsetWidth === 1180`));
-  await tap(byText('.ord .ch', '英语'));
-  await until(`${front} === 'english-tutor'`);
-  await sleep(1000);
-  await tapPv(`[...d.querySelectorAll('#deck .pc.front .bt')].find((x) => x.textContent.includes('我想说说我的小汽车'))`);
-  ok('在预览里点那颗:右栏出表单,字是那颗的;预览里那颗框起来', await until(`document.querySelector('#body #b-label')?.value === '我想说说我的小汽车' && ${pv(`!!d.querySelector('#deck .pc.front .bt.pv-sel')`)} && !document.querySelector('#sheet').classList.contains('on')`));
-  await typeInto('#b-label', '我想讲讲小汽车');
-  ok('改字时预览里那颗跟着变,孩子端还是原来的(没发布)', await until(pv(`d.querySelector('#deck .pc.front .bt.pv-sel .btx')?.textContent === '我想讲讲小汽车'`)) && (await api('GET', '/api/kid/home')).json.cards.find((c) => c.kind === 'tutor' && c.props.tutor === 'english-tutor').props.buttons.some((b) => b.label === '我想说说我的小汽车'));
-  console.log('  ', await shot('parent-home-wide.png'));
-  await tap(`document.querySelector('#body .btns .go')`);
-  await until(pv(`[...d.querySelectorAll('#deck .pc[data-tutor="english-tutor"] .btx')].some((x) => x.textContent === '我想讲讲小汽车')`));
-  const kid4 = (await api('GET', '/api/kid/home')).json;
-  ok('右栏发布:孩子端那颗换了字,表单还开着', kid4.cards.find((c) => c.kind === 'tutor' && c.props.tutor === 'english-tutor')?.props.buttons.some((b) => b.label === '我想讲讲小汽车') && await until(`document.querySelector('#body #b-label')?.value === '我想讲讲小汽车'`));
   // 切到手机的样子:预览按手机的尺寸开,牌竖着叠
   await tap(`document.querySelector('#pvdev button[data-d="phone"]')`);
   ok('切到手机:预览按手机的尺寸开,页签贴着纸的上沿', await until(`document.querySelector('#pvf').offsetWidth === 390`) && await until(pv(`(() => { const a = [...d.querySelectorAll('#tabs .tab')].map((x) => x.getBoundingClientRect()); const top = d.querySelector('#pages .pc').getBoundingClientRect().top; return a.length === 3 && a.every((r) => Math.abs(r.bottom - top) <= 4) && a[0].left < 60 && a[0].left < a[1].left && a[1].left < a[2].left; })()`)));
@@ -156,7 +127,7 @@ try {
   await drag(`document.querySelector('.ord .ch[data-tutor="chinese-tutor"]')`, -ci * s2);
   ok('拖着排:语文排到第一', await until(`document.querySelector('.ord .ch')?.dataset.tutor === 'chinese-tutor'`));
   const kid5 = (await api('GET', '/api/kid/home')).json;
-  ok('孩子端:老师卡的先后跟着拖的变', kid5.cards.filter((c) => c.kind === 'tutor')[0].props.tutor === 'chinese-tutor', kid5.cards.filter((c) => c.kind === 'tutor').map((c) => c.props.tutor).join());
+  ok('孩子端:老师卡的先后跟着拖的变', kid5.pages[0].tutor === 'chinese-tutor', kid5.pages.map((c) => c.tutor).join());
   // ---- 去工作台、孩子的平板怎么打开、样子与声音(宽屏在右栏) ----
   const cfgNow = () => JSON.parse(readFileSync(join(root, 'cotutor.json'), 'utf8'));
   ok('导航右边有「工作台 ↗」,新窗口开 /dev', await evaluate(`(() => { const a = document.querySelector('.top .devl'); return !!a && a.getAttribute('href') === '/dev' && a.target === '_blank'; })()`));
@@ -172,9 +143,9 @@ try {
   ok('展开回来', await until(`!!document.querySelector('#kidqr .qrimg svg')`));
   await tap(byText('.ord .ch', '语文'));
   await until(`document.querySelector('.ord .ch.on')?.dataset.tutor === 'chinese-tutor'`);
-  ok('「这位老师」第一行是样子与声音:写着说话苏瑶、点读龙凤雨桐(出厂的)', await until(`(${byTitle('样子与声音')})?.textContent.includes('说话:苏瑶 · 点读:龙凤雨桐')`));
+  ok('「这位老师」第一行是样子与声音:写着说话苏瑶、点读龙安灵心(出厂的)', await until(`(${byTitle('样子与声音')})?.textContent.includes('说话:苏瑶 · 点读:龙安灵心')`));
   await tap(byTitle('样子与声音'));
-  ok('样子与声音:右栏换成面板;头像一格格(木钉娃娃亮着);声音只两行:苏瑶(女)、龙凤雨桐(女 27 岁),各一个「换一个」', await until(`document.querySelectorAll('#body #look .lkopt').length >= 8 && document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '木钉娃娃' && document.querySelectorAll('#look .vcur').length === 2 && document.querySelector('#lk-mouth').textContent.includes('苏瑶') && document.querySelector('#lk-mouth .vface.g-f')?.textContent === '女' && document.querySelector('#lk-card').textContent.includes('27 岁') && document.querySelector('#lk-mouth .vchg').textContent.includes('56 个可选') && document.querySelector('#lk-card .vchg').textContent.includes('597 个可选')`));
+  ok('样子与声音:右栏换成面板;头像一格格(木钉娃娃亮着);声音只两行:苏瑶(女)、龙安灵心(女),各一个「换一个」', await until(`document.querySelectorAll('#body #look .lkopt').length >= 8 && document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '木钉娃娃' && document.querySelectorAll('#look .vcur').length === 2 && document.querySelector('#lk-mouth').textContent.includes('苏瑶') && document.querySelector('#lk-mouth .vface.g-f')?.textContent === '女' && document.querySelector('#lk-card').textContent.includes('龙安灵心') && document.querySelector('#lk-mouth .vchg').textContent.includes('56 个可选') && document.querySelector('#lk-card .vchg').textContent.includes('61 个可选')`));
   console.log('  ', await shot('parent-look-wide.png'));
   await tap(`[...document.querySelectorAll('#look .lkopt')].find((b) => b.getAttribute('aria-label') === '学科字')`);
   ok('点学科字:那格亮了、写着存好了;cotutor.json 里头像是「语」;预览里语文那张换了', await until(`document.querySelector('#look .lkopt.on')?.getAttribute('aria-label') === '学科字'`) && cfgNow().tutors['chinese-tutor'].avatar === '语' && await until(pv(`d.querySelector('#tabs .tab[data-tutor="chinese-tutor"] .face')?.textContent.includes('语')`)));
@@ -205,25 +176,18 @@ try {
 
   // 点读的声音:597 个,先列 60;筛英文、童声;清掉;更多场景;试听
   await tap(`document.querySelector('#lk-card .vchg')`);
-  ok('点读的弹窗:先列 60 张,下面「再看 60 个(还有 537 个)」;四组筛选;场景有「更多」', await until(`${cards}.length === 60 && document.querySelector('#vp-list .addb')?.textContent.includes('还有 537 个') && document.querySelectorAll('#vp .vpg').length === 4 && !!document.querySelector('#vp .chip.more')`));
+  ok('点读的弹窗:先列 60 张,下面「再看 60 个(还有 1 个)」;三组筛选;场景有「更多」', await until(`${cards}.length === 60 && document.querySelector('#vp-list .addb')?.textContent.includes('还有 1 个') && document.querySelectorAll('#vp .vpg').length === 3`));
   await tap(`document.querySelector('#vp-list .addb')`);
-  ok('点「再看 60 个」:列到 120 张', await until(`${cards}.length === 120`));
+  ok('点「再看 60 个」:列到 61 张', await until(`${cards}.length === 61`));
   await tap(chipOf('语言', '英文'));
-  ok('筛英文:8 张,都是英文标签', await until(`${cards}.length === 8 && [...${cards}].every((c) => !!c.querySelector('.vt.t-en'))`));
-  await tap(chipOf('年纪', '童声'));
-  ok('再筛童声:没有,出「清掉筛选」', await until(`${cards}.length === 0 && !!document.querySelector('#vp .vpnone')`));
-  await tap(`document.querySelector('#vp .vpnone button')`);
-  ok('清掉筛选:回到 60 张', await until(`${cards}.length === 60`));
-  await tap(chipOf('年纪', '童声'));
-  ok('童声:都带紫色「童声」', await until(`${cards}.length > 0 && [...${cards}].every((c) => !!c.querySelector('.vt.t-kid'))`));
-  await tap(chipOf('年纪', '全部'));
-  await tap(`document.querySelector('#vp .chip.more')`);
-  ok('点「更多」:场景全摊开,有「客服」', await until(`!document.querySelector('#vp .chip.more') && !!(${chipOf('场景', '客服')})`));
+  ok('筛英文:15 张,都是英文标签', await until(`${cards}.length === 15 && [...${cards}].every((c) => !!c.querySelector('.vt.t-en'))`));
+  await tap(chipOf('语言', '全部'));
+  ok('清掉语言筛选后再次看到中文声音', await until(`[...${cards}].some(c => c.textContent.includes('龙安灵心'))`));
   console.log('  ', await shot('parent-voice-card.png'));
   await tap(`${cards}[1].querySelector('.vplay')`);
   ok('点读的试听:试听的那张顺手选上(这里没起假配音,不听声)', await until(`document.querySelector('#vp .vcard.on') === ${cards}[1]`));
   await tap(`document.querySelector('#vp .vpx')`);
-  ok('关掉:没存,点读还是龙凤雨桐', await until(`!document.querySelector('#vp') && document.querySelector('#lk-card').textContent.includes('龙凤雨桐')`) && !('voice' in cfgNow().tutors['chinese-tutor']));
+  ok('关掉:没存,点读还是龙安灵心', await until(`!document.querySelector('#vp') && document.querySelector('#lk-card').textContent.includes('龙安灵心')`) && !('voice' in cfgNow().tutors['chinese-tutor']));
 
   // 挑回出厂的:cotutor.json 里不留
   await tap(`[...document.querySelectorAll('#look .lkopt')].find((b) => b.getAttribute('aria-label') === '木钉娃娃')`);
@@ -233,7 +197,7 @@ try {
   await tap(`document.querySelector('#vp-use')`);
   ok('挑回木钉娃娃、苏瑶:cotutor.json 里不留这两项', await until(`!document.querySelector('#vp') && document.querySelector('#lk-mouth')?.textContent.includes('苏瑶')`) && !('avatar' in cfgNow().tutors['chinese-tutor']) && !('chinese-tutor' in (cfgNow().live?.voices ?? {})));
   await tap(`[...document.querySelectorAll('#look .nav button')].find((b) => b.textContent.includes('返回'))`);
-  ok('返回:右栏回到原来的提示', await until(`!document.querySelector('#look') && !!document.querySelector('#body .grp.hint')`));
+  ok('返回:右栏回到原来的提示', await until(`!document.querySelector('#look') && !!document.querySelector('#body #daily-dictation')`));
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await sleep(600);
   ok('手机:二维码挪到预览上面', await until(`!!document.querySelector('#qrtop #kidqr')`));
@@ -251,9 +215,9 @@ try {
   console.log('  ', await shot('parent-home-phone-qr.png'));
 
   // ---- 记录:两个标签,听写挂在语文下面 ----
-  const h0 = kid5.home;
-  const n = kid5.cards.filter((c) => c.kind === 'dictation').length - 1;
-  const st = await api('POST', '/api/dictation', { home: h0, n });
+  const { createPhoto } = await import('../src/scenes/dictation/store.ts');
+  const ph = await createPhoto(root, Buffer.from('photo'), new Date());
+  const st = await api('POST', '/api/dictation', { tutor: 'chinese-tutor', photo: ph.id, words: [{chars:'春天'}, {chars:'叶'}] });
   ok('开一次听写(孩子端点「听写」)', st.status === 201, JSON.stringify(st.json).slice(0, 120));
   await tap(`[...document.querySelectorAll('.seg a')].find((a) => a.textContent === '记录')`);
   ok('「记录」:有两个标签,「记录」亮着;时间线上有这次听写(语文老师的),点了去录像', await until(`location.pathname === '/parent' && document.querySelector('#ptabs .on')?.textContent === '记录' && [...document.querySelectorAll('#ptl .pev')].some((e) => e.querySelector('.pv-who').lastChild.textContent === '语文老师' && e.querySelector('a.kid[href^="/parent/dictation/reel?id="]'))`, 80));
@@ -271,3 +235,5 @@ try {
     else rmSync(root, { recursive: true, force: true });
   } else console.log(`留着:workspace ${root},serve ${base}(pid ${serve.pid})`);
 }
+
+if (failed) process.exitCode = 1;

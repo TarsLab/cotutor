@@ -145,7 +145,7 @@ try {
   ok('首页有语文的「课本」方砖', Boolean(tile));
   // 首页课本那张卡的封面:一开始没有,首页空闲时画第 1 页交上来、直接换上(长边 480 的 jpeg),不用先进课本
   let cover = null;
-  for (let t = 0; t < 20000 && !cover; t += 300) { const h = await (await fetch(`${base}/api/kid/home`)).json(); cover = h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'textbook')?.cover?.image ?? null; if (!cover) await sleep(300); }
+  for (let t = 0; t < 20000 && !cover; t += 300) { const h = await (await fetch(`${base}/api/kid/home`)).json(); cover = h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === T)?.tiles?.find((x) => x.id === 'textbook')?.cover?.image ?? null; if (!cover) await sleep(300); }
   const coverImg = cover ? await fetch(`${base}${cover}`) : null;
   const coverBuf = coverImg?.ok ? Buffer.from(await coverImg.arrayBuffer()) : null;
   const coverShown = await until(`(() => { const i = document.querySelector('.pc[data-tutor="${T}"] .bt-tile[data-tile="textbook"] .cv-book img'); return i && i.complete && i.naturalWidth > 0 ? i.naturalWidth : null; })()`, 5000);
@@ -172,7 +172,7 @@ try {
   ok('孩子先说:只进了门(一条进门),老师没开口', door.length === 1 && door[0].enter === true && !door[0].section, JSON.stringify(door.map((m) => ({ t: m.text, enter: m.enter, r: m.result }))));
   for (let i = 0; i < 40 && (await day()).messages.some((m) => m.result === 'running'); i++) await sleep(250);
   if (process.env.PROBE_DEBUG) console.log('  说之前:', JSON.stringify(await evaluate(`({ voice: document.querySelector('#cv-hold')?.dataset.voice, holdRect: document.querySelector('#cv-hold')?.getBoundingClientRect().toJSON(), top: (() => { const r = document.querySelector('#cv-hold').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? el.id || el.className : null; })() })`)), 'conns', fake.conns.length, Boolean(fake.conns[fake.conns.length - 1]?.session));
-  const homeBook = `(await (await fetch('/api/kid/home')).json()).cards.find(c => c.props.tutor === "${T}").props.tiles.find(t => t.id === 'textbook')`;
+  const homeBook = `(await (await fetch('/api/kid/home')).json()).pages.find(c => c.tutor === "${T}").tiles.find(t => t.id === 'textbook')`;
   const said = await say('我要预习坐井观天');
   ok('孩子按住说「我要预习坐井观天」:收下了', said);
   const landed = await until(`(() => { const d = ${STAGE}; return d && d.querySelector('.bk-board')?.dataset.phase === 'ready' && d.querySelectorAll('.bk-ring').length === 1; })()`, 25000);

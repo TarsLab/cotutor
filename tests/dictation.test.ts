@@ -1,6 +1,6 @@
 /**
- * 听写(不花钱):比对(照 hanzi-writer 的一笔像不像 + 写完一起配对)→ 听写卡的解析与剥字 →
- * 经 app.ts 的 route() 走一遍:首页发布 → 孩子端首页没有字 → 开始 / 接着 → 念(假配音;没音色提示叫家长)→ 一个词一个词交 →
+ * 听写(不花钱):比对(照 hanzi-writer 的一笔像不像 + 写完一起配对)→ 选词和交卷前剥字 →
+ * 经 app.ts 的 route() 走一遍:孩子拍照选词 → 开始 / 接着 → 念(假配音;没音色提示叫家长)→ 一个词一个词交 →
  * 交卷前拿不到字 → 交卷:少一笔、写成别字、空着的问「再写一遍?」,笔顺只记给家长 → 再写一遍 → 对好了 → 家长看 → 首页换了 → 边界。
  * 孩子写的字用 hanzi-writer-data 的中线加抖动模拟(和真笔迹一样是 [x, y, t] 的点列,坐标 1024 见方、y 向上)。
  */
@@ -18,8 +18,6 @@ delete process.env.COTUTOR_WORKSPACE;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { publishHome, checkHome } = await import('../src/runtime/home/store.ts');
-const { parseCard, stripCard } = await import('../src/board/cards/index.ts');
 const { judgeChar, placeNote, strokeFit } = await import('../src/scenes/dictation/match.ts');
 const { LineReader, photoPrompt, recognizePhoto, splitWords } = await import('../src/app/dictation/recognize.ts');
 const { dictationDeps, handleDictation, parseChars, photosIdle } = await import('../src/app/dictation/route.ts');
@@ -75,14 +73,6 @@ const cell = (strokes: InkPoint[][]): { strokes: InkPoint[][]; undos: number } =
   check('数据里没有的字:不判、不问', !rare.judged && !rare.ask);
 }
 
-// ---- 听写卡 ----
-{
-  const p = parseCard('dictation chinese-tutor', '- 春天\n鼓励 鼓励,老师鼓励我的鼓励\n\n叶 树叶的叶');
-  check('听写卡:一行一个词,念法空一格写在后面,列表符号去掉', p.card.kind === 'dictation' && !p.warning && JSON.stringify(p.card.props) === JSON.stringify({ tutor: 'chinese-tutor', words: [{ chars: '春天' }, { chars: '鼓励', say: '鼓励,老师鼓励我的鼓励' }, { chars: '叶', say: '树叶的叶' }] }), JSON.stringify(p));
-  check('听写卡:夹拼音、超过四个字、空的都解析不成', ['鼓励gǔlì', '画蛇添足画', ''].every((b) => parseCard('dictation', b).card.kind === 'text'));
-  const kid = stripCard(p.card);
-  check('孩子端:字与念法都剥掉,只剩几个词', JSON.stringify(kid.props) === JSON.stringify({ tutor: 'chinese-tutor', words: [], count: 3 }));
-}
 
 // ---- 全流程 ----
 const { startFakeTts } = await import('./_fake-tts.ts');
@@ -111,32 +101,24 @@ const parses = (html: string | undefined): boolean => {
     return false;
   }
 };
-const publish = async (md: string): Promise<string> => {
-  writeFileSync(join(root, 'home', 'draft.md'), md);
-  const r = await publishHome(ctx.ws, { force: true, now });
-  return r.home!.id;
-};
-
+const { createPhoto } = await import('../src/scenes/dictation/store.ts');
 try {
-  const { mkdirSync } = await import('node:fs');
-  mkdirSync(join(root, 'home'), { recursive: true });
-  const DRAFT = '```dictation\n春天\n鼓励 鼓励,老师鼓励我的鼓励\n叶 树叶的叶\n雪\n```\n\n## 为什么这么排\n\n第 5 课的生字\n';
-  const homeId = await publish(DRAFT);
-
-  const kh = (await call('GET', '/api/kid/home')).json;
-  const card = kh.cards.find((c: J) => c.kind === 'dictation');
-  check('孩子端首页:听写卡只有几个词,没有字', card && card.props.count === 4 && card.props.words.length === 0 && !JSON.stringify(kh).includes('鼓励'), JSON.stringify(card));
+  const photo = await createPhoto(root, Buffer.from('jpeg'), now);
+  const source = { photo: photo.id, tutor: 'chinese-tutor', words: [{ chars: '春天' }, { chars: '鼓励', say: '鼓励,老师鼓励我的鼓励' }, { chars: '叶', say: '树叶的叶' }, { chars: '雪' }] };
 
   check('GET /dictation 与 /parent/dictation:经 app.ts 的 route() 进来,内联脚本能解析', parses((await call('GET', '/dictation')).html) && parses((await call('GET', '/parent/dictation')).html));
 
   // ---- 开始 ----
-  check('开始:要 {home, n}', (await call('POST', '/api/dictation', { n: 0 })).status === 400 && (await call('POST', '/api/dictation', { home: homeId, n: 1 })).status === 404);
-  const st = await call('POST', '/api/dictation', { home: homeId, n: 0 });
+  const st = await call('POST', '/api/dictation', source);
   const id = st.json.id as string;
   check('开始:201,id 是日期-时分;只给几个字一个词,没有字;语文老师念', st.status === 201 && id === '2026-10-10-1930' && st.json.sizes.join() === '2,2,1,1' && st.json.tutor === '语文老师' && st.json.voice === true && !JSON.stringify(st.json).includes('春') && st.json.answers === null, JSON.stringify(st.json));
+  // 老版本首页听写与照片听写共用此文件格式。读旧记录时保留练习内容，丢掉发布编号。
+  const file = join(root, 'dictation', id + '.json');
+  const legacy = { ...JSON.parse(readFileSync(file, 'utf8')), home: '2026-10-10-1', n: 0 };
+  writeFileSync(file, JSON.stringify(legacy));
+  const old = await call('GET', '/api/dictation/' + id);
+  check('旧听写照样读到原词，不再带首页或牌号', old.status === 200 && old.json.words[0].chars === '春天' && !('home' in old.json) && !('n' in old.json));
   check('dictation/ 整个不进 git', readFileSync(join(root, 'dictation', '.gitignore'), 'utf8').split('\n').includes('*'));
-  const again = await call('POST', '/api/dictation', { home: homeId, n: 0 });
-  check('今天这张卡开过、没对好:再点进来接着那一次', again.status === 200 && again.json.id === id);
 
   // ---- 念 ----
   const say = await call('GET', `/api/dictation/${id}/say/1`);
@@ -179,7 +161,7 @@ try {
   check('家长全量:天的笔顺、鼓少的第 7 笔、自己重写、逐笔看过', full.first[0].judges[1].order === false && full.first[1].judges[0].missing.join() === '6' && full.rewrites.length === 2 && full.rewrites[1].self === true && full.events.some((e: J) => e.kind === 'strokeOrder' && e.word === 1));
 
   // ---- 再听写一次、首页换了 ----
-  const fresh = await call('POST', '/api/dictation', { home: homeId, n: 0, fresh: true });
+  const fresh = await call('POST', '/api/dictation', source);
   check('再听写一次(fresh):另开一次,同一分钟加 -2', fresh.status === 201 && fresh.json.id === '2026-10-10-1930-2');
 
   // ---- 不会写,给答案:看笔顺,照着描红写一遍;事件带孩子端的时刻,录像按它排 ----
@@ -220,8 +202,6 @@ try {
     check('听写页内联了录像(drBuild / drFrameAt / drClock),脚本能解析;录像外壳带录像栏', parses(reelPage) && reelPage.includes('function drBuild(') && reelPage.includes('function drFrameAt(') && reelPage.includes('function drClock(') && !reelPage.includes('/parent') && ((await call('GET', '/parent/dictation/reel')).html ?? '').includes('id="rl-seek"'));
   }
   now = new Date(2026, 9, 10, 20, 0);
-  const home2 = await publish(DRAFT.replace('雪\n', '雪花\n'));
-  check('首页换过了:旧首页的卡 404(页面叫孩子回首页)', home2 !== homeId && (await call('POST', '/api/dictation', { home: homeId, n: 0 })).status === 404 && (await call('POST', '/api/dictation', { home: home2, n: 0 })).status === 201);
 
   // ---- 没有音色:出厂三位不配也有出厂的点读声音(SHIPPED_CARD_VOICES);别的老师才会没有,这里摘掉语文的出厂那项来模拟 ----
   cfg.tutors['chinese-tutor'].voice = undefined;
@@ -238,9 +218,6 @@ try {
     check('听写两页不念浏览器合成声(没音色、合成失败直接提示叫家长;解锁也不碰它)', !/speechSynthesis|SpeechSynthesisUtterance/.test(pages + unlockJs) && (pages.match(/叫爸爸妈妈来看一下/g) ?? []).length === 2);
   }
 
-  // ---- 首页检查 ----
-  const chk = await checkHome(ctx.ws, '```dictation nobody-tutor\n春天\n```\n\n## 为什么这么排\n\n试\n', now);
-  check('首页检查:听写卡写的老师不在 cotutor.json,提醒会换人念', chk.issues.some((x) => x.level === 'note' && x.text.includes('nobody-tutor')), JSON.stringify(chk.issues));
 
   // ---- 拍照认词表:按行收 ----
   {
@@ -342,7 +319,7 @@ try {
     check('开始:词不对 400(空、不是汉字、超过四个字、超过 20 个);照片不在 404', (await hx('POST', '/api/dictation', { photo: pid, words: [] })).status === 400 && (await hx('POST', '/api/dictation', { photo: pid, words: [{ chars: 'pi' }] })).status === 400 && (await hx('POST', '/api/dictation', { photo: pid, words: [{ chars: '画蛇添足啊' }] })).status === 400 && (await hx('POST', '/api/dictation', { photo: pid, words: Array.from({ length: 21 }, () => ({ chars: '皮' })) })).status === 400 && (await hx('POST', '/api/dictation', { photo: '2020-01-01-0000', words: [{ chars: '皮' }] })).status === 404);
     const go = await hx('POST', '/api/dictation', { photo: pid, words: [{ chars: '脑袋', say: '脑袋,小蝌蚪的大脑袋' }, { chars: '宽 大' }, { chars: '皮', say: '皮,肚皮的皮' }] });
     const sx = (await hx('GET', `/api/dictation/${go.json.id}`)).json;
-    check('拍照开始:201,和首页卡一样的孩子端样子(没有字);记下照片与课名,不挂首页', go.status === 201 && go.json.sizes.join() === '2,2,1' && !JSON.stringify(go.json).includes('脑') && sx.photo === pid && sx.lesson === '小蝌蚪找妈妈' && sx.home === null && sx.n === -1 && sx.words[1].chars === '宽大' && sx.words[2].say === '皮,肚皮的皮', JSON.stringify(sx).slice(0, 300));
+    check('拍照开始:201,和首页卡一样的孩子端样子(没有字);记下照片与课名,不挂首页', go.status === 201 && go.json.sizes.join() === '2,2,1' && !JSON.stringify(go.json).includes('脑') && sx.photo === pid && sx.lesson === '小蝌蚪找妈妈' && !('home' in sx) && sx.words[1].chars === '宽大' && sx.words[2].say === '皮,肚皮的皮', JSON.stringify(sx).slice(0, 300));
     const viaMath = await hx('POST', '/api/dictation', { photo: pid, words: [{ chars: '皮' }], tutor: 'math-tutor' });
     const viaNone = await hx('POST', '/api/dictation', { photo: pid, words: [{ chars: '皮' }], tutor: 'nobody' });
     check('拍照开始带 tutor(从哪位老师卡上进来):用他的声音;没有这位老师退回语文老师', (await hx('GET', `/api/dictation/${viaMath.json.id}`)).json.tutor === 'math-tutor' && (await hx('GET', `/api/dictation/${viaNone.json.id}`)).json.tutor === 'chinese-tutor');
@@ -369,13 +346,10 @@ try {
   check('边界:听写的几个目录(app/、ui/、scenes/ 下的 dictation/)之外不引用它们(只有 app.ts 接一行)', offenders.length === 0, offenders.join());
   // ---- 英文单词听写:一个单词一格,不逐字母比,孩子自己对 ----
   {
-    const enHome = await publish('```dictation english-tutor\nred\n🟡 yellow yellow, a yellow bus\n```\n\n## 为什么这么排\n\n英语\n');
-    const kh2 = (await call('GET', '/api/kid/home')).json;
-    const ec = kh2.cards.find((c: J) => c.kind === 'dictation');
-    check('英文听写卡:孩子端带 lang en、几个单词、没有字;归英语老师', ec?.props.lang === 'en' && ec.props.count === 2 && ec.owner === 'english-tutor' && !JSON.stringify(kh2).includes('yellow'), JSON.stringify(ec));
+    const photo = await createPhoto(root, Buffer.from('jpeg'), now, 'en');
     const page = (await call('GET', '/dictation?lang=en')).html;
     check('GET /dictation?lang=en 是英文那页(四线三格),内联脚本能解析;家长页、录像页也能解析', parses(page) && (page ?? '').includes('单词听写') && (page ?? '').includes('EN_LINES') && parses((await call('GET', '/parent/dictation')).html) && parses((await call('GET', '/parent/dictation/reel')).html));
-    const st = await call('POST', '/api/dictation', { home: enHome, n: 0 });
+    const st = await call('POST', '/api/dictation', { photo: photo.id, tutor: 'english-tutor', words: [{ chars: 'red' }, { chars: 'yellow', say: 'yellow, a yellow bus', emoji: '🟡' }] });
     const id = st.json.id as string;
     check('开始:lang en、一个单词一格、交卷前没有字也没有 emoji(只在对一对出)', st.status === 201 && st.json.lang === 'en' && st.json.sizes.join() === '1,1' && !JSON.stringify(st.json).includes('red') && !JSON.stringify(st.json).includes('🟡'), JSON.stringify(st.json));
     const stroke = [[100, 300, 10], [400, 320, 50]];

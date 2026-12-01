@@ -1,7 +1,7 @@
 /**
  * 讲稿解析器(src/board/parse.ts):讲稿一句一行、动作、请他说、尾巴、流式、工具调用、看原文;首页文件的牌(parseHomeBody)。
  */
-import { annotateSource, cleanSpeech, parseBoard, parseHomeBody } from '../src/board/parse.ts';
+import { annotateSource, cleanSpeech, parseBoard } from '../src/board/parse.ts';
 import { check, done } from './_check.ts';
 
 {
@@ -81,11 +81,5 @@ check('讲稿清洗:标题号、列表号、引用号、粗体号去掉;整行�
   check('工具调用:围栏里的不管(围栏整块不上页)', fenced.spans.toolCalls.length === 0 && fenced.spans.fences.length === 1, JSON.stringify(fenced.spans));
   const rows = annotateSource(leak).rows;
   check('看原文:整块是 drop,开头那行点名', rows.every((x) => x.role === 'drop') && rows[0].label === '写成正文的工具调用 · 不念、不上页', JSON.stringify(rows.slice(0, 2)));
-}
-{
-  // 首页文件:围栏还是牌(老师牌、听写牌)
-  const h = parseHomeBody('```tutor math-tutor\n小课堂 2026-09-18-po13-jian-8 13 减 8 怎么拆\n```\n\n```dictation chinese-tutor\n春天\n```\n\n```choice\n问?\n- [x] 对\n```\n\n## 为什么这么排\n- 样例\n');
-  check('首页:老师牌、听写牌照解析;课里的卡放不了 → 退成文字、记一句(fallback)', h.cards.map((c) => c.kind).join() === 'tutor,dictation,text' && h.warnings.length === 1 && h.warnings[0].fallback === true && h.warnings[0].text.includes('choice'), JSON.stringify(h.warnings));
-  check('首页:第一个 H2 起是给家长的「为什么这么排」', h.tail.startsWith('## 为什么这么排'));
 }
 done();

@@ -57,8 +57,6 @@ export interface Workspace {
     skills: string;
     /** 课包(cotutor chalk build 的产物,小课堂与 lecture 卡从这里放;派生物,gitignore) */
     bundles: string;
-    /** 首页:草稿、已发布、历史;publish 时才建,不进骨架 */
-    home: string;
     /** 视频小课堂(第 4 步):lectures/<id>/lecture.md + video.mp4;家长在编程助手里做,不进骨架 */
     lectures: string;
     /** 配音的缓存(.cotutor/tts/,src/media/tts.ts):同一句同一个音色只合成一次;机器文件,gitignore */

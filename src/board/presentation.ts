@@ -6,8 +6,8 @@
  */
 
 // 讲稿的数据类型(进索引、下发孩子端的那份契约)在 src/schema/board.ts;这里只 import type(剥类型时一起没了,内联照样成立)
-import type { BoardCard, Device, BoardLine, BoardSection } from '../schema/board.ts';
-export type { BoardCard, Device, BoardLine, BoardSection };
+import type { Device, BoardLine, BoardSection } from '../schema/board.ts';
+export type { Device, BoardLine, BoardSection };
 
 /** 去掉讲稿一句里的方括号(念的时候不念括号) */
 export function plainLine(line: string): string {

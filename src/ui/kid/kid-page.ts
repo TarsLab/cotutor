@@ -1,12 +1,12 @@
 /**
- * 孩子端 `/`:首页(老师牌 + 家长发布的牌)与老师页。零依赖内联脚本,只走 /api/kid/* 与 /api/audio。
+ * 孩子端 `/`:首页(老师、册和小课堂)与老师页。零依赖内联脚本,只走 /api/kid/* 与 /api/audio。
  * 首页每位老师一页，点册进相应的 activity，同一天可续的话题回到上次的课页。
  * 家长端「记录」(/parent)是自己的一页(parent-page.ts),这里没有家长的分支。
  * 录像里孩子的屏幕(/reel)是同一个页面:__MODE__ 里 reel = true——孩子端的样子,数据是 /reel 给的一个话题,
  * 屏幕由录像的时钟驱动。REEL 的分支只准出现在:声音(用家长页那个 Audio)、chrome(输入条露着、点不动)、
  * 一节课的舞台(只读)、启动与重载,以及录像那一块;别处看到 REEL 就是写错了。
  * 家长端「首页」里的预览(/preview)也是同一个页面:__MODE__ 里 preview = true——孩子端首页本身,在家长页的 iframe 里;点牌上的按钮不跳走,
- * 经 window.parent.cotutorPreview 告诉家长页点了哪颗,家长页经 window.cotutorPreviewSet 换最前那张、塞改着的字;不记「看过了」。PREVIEW 的分支只准出现在首页那几处与启动。
+ * 经 window.parent.cotutorPreview 告诉家长页点了哪颗,家长页经 window.cotutorPreviewSet 换最前那张或刷新入口。PREVIEW 的分支只准出现在首页那几处与启动。
  * 试用(sandbox,__MODE__ 里 trial = true):家长、开发者在电脑上试,吵的地方打字比说快。老师页上直接敲键盘就开输入条(敲的那个字进框,回车也开),
  * Esc 收起;舞台铺满时(课本页、白纸)右下角露一颗「打字」。打出去的字配成孩子的声音(/api/kid/trial/voice,只有 sandbox 有)当麦克风推给嘴,
  * 走的就是孩子说话那条路(转写、请他说、嘴先答、一直听的 VAD),见「试用:打的字当孩子说的」那段。
@@ -95,8 +95,6 @@ ${faviconLinks()}
   @keyframes av-draw { from { stroke-dasharray:0 276.46; stroke-dashoffset:-221.17; } to { stroke-dasharray:221.17 276.46; stroke-dashoffset:0; } }
   @keyframes av-pop { from { opacity:0; transform:scale(.7); } to { opacity:1; transform:scale(1); } }
   @media (prefers-reduced-motion:reduce) { .av .ring circle, .av .face { animation:none !important; transition:none; } }
-  .hcards { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
-  .hcards:empty { display:none; }
   .lbl { font-size:14px; color:var(--dim); }
   #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%); max-width:min(560px,calc(100% - 32px)); padding:12px 18px; border-radius:16px; background:#2b2b2bee; color:#fff; font-size:15px; line-height:1.5; white-space:pre-line; z-index:50; display:none; }
   #toast.on { display:block; }
@@ -136,11 +134,9 @@ ${faviconLinks()}
   #tabs .av .face { inset:0; width:100%; height:100%; }
   #tabs .sub { font-size:17px; font-weight:700; letter-spacing:3px; white-space:nowrap; }
   #home[data-dev="phone"] #tabs .sub { font-size:14px; letter-spacing:2px; }
-  #tabs .dot { position:absolute; top:4px; right:5px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
   /* 家长端预览里正在改的那颗 */
-  #deck .pc .bt.pv-sel { outline:4px solid var(--ink); outline-offset:3px; }
   body.offline #deck .pc, body.gated #deck .pc, body.offline #tabs, body.gated #tabs { pointer-events:none; }
-  /* 给老师换样子(figshot):不是首页发布的卡,是 cotutor.json 配了 figshot 就有的固定入口;figshot 没开着就不出现 */
+  /* 给老师换样子(figshot):cotutor.json 配了 figshot 就有的固定入口;figshot 没开着就不出现 */
   .c.c-figshot { flex-direction:row; align-items:center; gap:16px; text-decoration:none; color:var(--ink); background:#fff3e8; border-color:var(--accent); }
   .c-figshot[hidden] { display:none; }
   .c-figshot .avs { display:flex; flex:none; }
@@ -151,7 +147,7 @@ ${faviconLinks()}
   .c-figshot .tx span { font-size:15px; color:var(--dim); }
   .c-figshot .go { flex:none; height:48px; padding:0 22px; border-radius:24px; background:#c95a22; color:#fff; font-size:17px; font-weight:600; display:flex; align-items:center; }
   body.offline #rest { display:block; }
-  body.offline .c-tutor, body.gated .c-tutor, body.gated .c, body.gated .hcards { pointer-events:none; }
+  body.offline .c-tutor, body.gated .c-tutor, body.gated .c { pointer-events:none; }
   body.offline #tabs .tab, body.gated #tabs .tab { filter:grayscale(1); }
   body.offline #tabs .av, body.gated #tabs .av { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark, body.gated #ct-mark { filter:grayscale(1); opacity:.4; }
@@ -442,14 +438,12 @@ __BRAND_CSS__
   @media (prefers-reduced-motion:reduce) { #st-x, .hz, #sheet label, #ps .tools button, #ps .foot button, .c-tutor .bt, .c-tutor .tt { transition:none; } *:active { transform:none !important; } }
 __VOICE_CSS__
   @media (min-width:900px) and (orientation:landscape) {
-    #home .hcards { grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); }
     body.live.typing #bar { padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); }
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
   }
 </style>
 <div id="home">
   <div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div>
-  <div class="hcards" id="hcards"></div>
   <div class="deck" id="deck" hidden><nav id="tabs" aria-label="老师"></nav><div id="pages"></div></div>
   <p id="rest">老师们休息中</p>
   <p id="gate">老师们还没到<small>叫爸爸妈妈来看一下</small></p>
@@ -611,20 +605,16 @@ ${BOARD_MARK_JS}
   };
   const silence = () => { audioEl.pause(); };
 
-  // ---- 首页:老师卡在上,其余卡照发布的顺序;按钮决定进老师页之后的话题 ----
+  // 首页按老师列册与小课堂，入口决定进门的 activity。
   const pickButton = (t, b) => {
-    const via = { home: S.home.home, button: b.id };
+    const via = { button: b.id };
     // activity 头上写了 listen: open:进去就一直听
     const look = b.listen === 'open' ? { listen: 'open' } : {};
     if (b.kind === 'start') openTutor(t, { via, base: b.base, enter: true, ...look });
     // 小课堂:新话题,页上先铺那堂课;看完才能开口,开口那条带上 via 与看的情况。挂着照片册的看完就进册，第一轮才把看的情况交给老师
     else if (b.kind === 'lecture') openTutor(t, { via, base: b.base || 'lecture', lecture: { bundle: b.bundle, title: b.title || b.label, ms: b.ms || 0, ...(b.video ? { video: true } : {}) }, ...look });
   };
-  // ---- 常驻入口:听写、拍照听写一直在那位老师的卡上,不经首页发布(口语课是方砖) ----
-  /** 听写:一整条,上面一排空格子,几个词几格(最多 6,英文是四线三格),下面「听写 · 几个词」和「去写」 */
-  const dictationBtn = (label, sub, n, en, href) => h('a', { class: 'bt bt-extra bt-x-dictation' + (en ? ' en' : ''), href },
-    h('span', { class: 'dg', 'aria-hidden': 'true' }, ...Array.from({ length: Math.max(1, Math.min(n, en ? 4 : 6)) }, () => h('i'))),
-    h('span', { class: 'dr' }, h('span', { class: 'lb' }, h('span', { class: 'btx' }, label), h('small', { class: 'ln' }, sub)), h('span', { class: 'go' }, '去写')));
+  // ---- 常驻入口:听写、拍照听写一直在那位老师的卡上,按老师的设置显示(口语课是方砖) ----
   /** 语文听写进课本词语表，英语单词本列以前拍过的照片。 */
   const photoBtn = (t) => {
     const en = t.lang === 'en';
@@ -632,17 +622,8 @@ ${BOARD_MARK_JS}
       en ? h('span', { class: 'word-lines', 'aria-hidden': true }, h('i'), h('i'), h('i')) : h('span', { class: 'ta', html: dictationArt() }),
       h('span', { class: 'lb' }, h('span', { class: 'btx' }, en ? '单词本' : '听写'), h('small', { class: 'ln' }, en ? '拍过的单词都在这,听写一遍' : '照课本的词语表')));
   };
-  /** 这位老师卡上「每天都在」那栏:归他的听写卡、常驻的拍照听写 */
-  const extrasFor = (t, H) => {
-    const out = [];
-    const extras = t.extras || [];
-    const all = (Array.isArray(H.cards) ? H.cards : []).filter((x) => x.kind === 'dictation');
-    // 英文单词听写:卡上的词是英文单词,或者英语老师卡上的拍照听写 → /dictation?lang=en
-    for (const c of all) if (c.owner === t.name) { const en = c.props.lang === 'en', n = c.props.count || 0; out.push(dictationBtn(en ? '单词听写' : '听写', n + (en ? ' 个单词' : ' 个词') + ' · 老师念,你来写', n, en, '/dictation?home=' + encodeURIComponent(H.home || '') + '&n=' + all.indexOf(c) + (en ? '&lang=en' : ''))); }
-    if (extras.includes('dictation')) out.push(photoBtn(t));
-    return out;
-  };
-  // 方砖和家长排的按钮共用一份册的封面、预览图和课名。
+  const extrasFor = (t) => t.extras.includes('dictation') ? [photoBtn(t)] : [];
+  // 方砖和册入口共用一份册的封面、预览图和课名。
 ${HOME_TILES_JS}
   // 同一册的按钮和方砖共用渲染结果；换页时异步画完的图只落在它自己的元素上。
   const homePdfPage = (pdf, cover) => {
@@ -677,7 +658,7 @@ ${HOME_TILES_JS}
       entryLabel({ ...x, label }), oral ? h('small', {}, '翻开' + x.cover.title + ',跟老师说英文') : null);
   };
   /**
-   * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 cards/tutor/card.css):
+   * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 assets/home.css):
    * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;照片册 = 学科色 + 册名 + 最近一张和那天;练习册 = 第一页
    */
   const coverArt = (t, c) => {
@@ -718,13 +699,9 @@ ${HOME_TILES_JS}
   const stashFront = (el) => { if (PREVIEW) return; const pc = el && el.closest && el.closest('[data-tutor]'); try { if (pc) sessionStorage.setItem(FRONT_KEY, pc.dataset.tutor); } catch {} };
   const takeFront = () => { if (PREVIEW) return null; let f = null; try { f = sessionStorage.getItem(FRONT_KEY); sessionStorage.removeItem(FRONT_KEY); } catch {} return f; };
   const reduced = () => Boolean(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // 橙点「看过了」记在这台设备上(换了一份首页就清):家长排了东西、孩子还没翻过这一页时亮在页签上
-  const SEEN_KEY = 'kid-home-seen';
-  const seenOf = (home) => { try { const j = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return j.home === home && Array.isArray(j.tutors) ? j.tutors : []; } catch { return []; } };
-  const markSeen = (home, name) => { if (PREVIEW) return; try { const t = seenOf(home); if (!t.includes(name)) localStorage.setItem(SEEN_KEY, JSON.stringify({ home, tutors: [...t, name] })); } catch {} };
   const homeTutorsOf = (H) => {
     const byName = new Map(H.tutors.map((t) => [t.name, t]));
-    return (Array.isArray(H.cards) ? H.cards : []).filter((c) => c.kind === 'tutor' && byName.has(c.props.tutor)).map((c) => ({ t: byName.get(c.props.tutor), card: c }));
+    return H.pages.filter(page => byName.has(page.tutor)).map(page => ({ t: byName.get(page.tutor), page }));
   };
   /** 页签和三排入口的尺寸档位与老师页共用 deviceFor */
   const homeDev = () => {
@@ -734,21 +711,10 @@ ${HOME_TILES_JS}
   // ---- 家长端「首页」里的预览:S.pv = {tutor, sel, edit: {k, kind, label, until} | null},家长页塞进来的,只在预览里 ----
   const pvHost = () => { try { return window.parent !== window && typeof window.parent.cotutorPreview === 'function' ? window.parent : null; } catch { return null; } };
   const pvTell = (ev) => { const host = pvHost(); if (host) host.cotutorPreview(ev); };
-  /** 牌上的按钮换上家长正改着的那颗(字、留到);没在改就是孩子此刻拿到的 */
-  const pvButtons = (n, list) => {
-    const P = PREVIEW && S.pv && S.pv.tutor === n ? S.pv : null;
-    if (!P || !P.edit) return list;
-    const today = S.home && S.home.date;
-    const E = P.edit, gone = E && E.until && today && E.until < today;
-    let out = list.map((b) => (E && b.id === E.k ? { ...b, label: E.label } : b)).filter((b) => !(gone && E && b.id === E.k));
-    if (E && !gone && !out.some((b) => b.id === E.k)) out.push({ kind: 'start', label: E.label, id: E.k });
-    return out;
-  };
   if (PREVIEW) {
     window.cotutorPreviewSet = (o) => {
       if (!o) return;
-      if ('pv' in o) S.pv = o.pv;
-      // 发布了(按钮、先后、开关):重读孩子的首页;在看的那位还在就停在他
+      // 家长调整了顺序或开关:重读孩子的首页;在看的那位还在就停在他
       const show = () => {
         if (!S.home || S.tutor) return;
         if (o.front && K.names.includes(o.front)) K.front = o.front;
@@ -766,23 +732,20 @@ ${HOME_TILES_JS}
       if (!bt) return;
       const bid = bt.dataset.bid;
       if (bt.dataset.tile) pvTell({ act: 'tile', tutor: pc.dataset.tutor, id: bt.dataset.tile });
-      else if (bid !== undefined) pvTell({ act: 'button', tutor: pc.dataset.tutor, id: Number(bid) });
+      else if (bid !== undefined) pvTell({ act: 'button', tutor: pc.dataset.tutor, id: bid });
       else pvTell({ act: 'extra', tutor: pc.dataset.tutor, kind: 'dictation' });
     }, true);
   }
-  /** 每位老师一页，页签上放头像、学科和未翻过的橙点。 */
+  /** 每位老师一页，页签上放头像、学科。 */
   const renderDeck = (H, list) => {
     const pages = $('#pages'), tabs = $('#tabs');
     const front = K.front;
-    const seen = seenOf(H.home);
     for (const [n, el] of K.els) if (!K.names.includes(n)) { el.remove(); K.els.delete(n); }
     for (const [n, el] of K.tabs) if (!K.names.includes(n)) { el.remove(); K.tabs.delete(n); }
-    for (const { t, card } of list) {
+    for (const { t, page } of list) {
       const n = t.name;
-      const buttons = pvButtons(n, Array.isArray(card.props.buttons) ? card.props.buttons : []);
-      const tiles = Array.isArray(card.props.tiles) ? card.props.tiles : [];
-      const owned = (Array.isArray(H.cards) ? H.cards : []).filter((c) => c.kind !== 'tutor' && c.owner === n);
-      const sig = JSON.stringify([t.subject, t.display, t.color, t.mark, buttons, tiles, owned, t.extras, H.home]);
+      const { buttons, tiles } = page;
+      const sig = JSON.stringify([t.subject, t.display, t.color, t.mark, buttons, tiles, t.extras]);
       let el = K.els.get(n);
       if (!el) {
         el = h('div', { class: 'c c-tutor pc', 'data-tutor': n, on: { click: (e) => { if (e.target.closest && e.target.closest('a[href]')) stashFront(el); } } });
@@ -791,10 +754,9 @@ ${HOME_TILES_JS}
       if (el.dataset.sig !== sig) {
         el.dataset.sig = sig;
         el.style.setProperty('--sc', colorOf(t));
-        el.replaceChildren(h('span', { class: 'hmark', 'aria-hidden': true, html: markArt(t) }), cardGrid(t, tiles, buttons, extrasFor(t, H)));
+        el.replaceChildren(h('span', { class: 'hmark', 'aria-hidden': true, html: markArt(t) }), cardGrid(t, tiles, buttons, extrasFor(t)));
       }
       el.classList.toggle('front', n === front);
-      if (PREVIEW) for (const b of el.querySelectorAll('.bt')) b.classList.toggle('pv-sel', Boolean(S.pv && S.pv.tutor === n && S.pv.sel !== null && S.pv.sel !== undefined && String(S.pv.sel) === b.dataset.bid));
       let tb = K.tabs.get(n);
       if (!tb) { tb = h('button', { type: 'button', class: 'tab', 'data-tutor': n, on: { click: () => scrollHome(n, reduced() ? 'instant' : 'smooth') } }); K.tabs.set(n, tb); }
       const tsig = JSON.stringify([t.avatar, t.subject, t.display, t.color]);
@@ -806,8 +768,6 @@ ${HOME_TILES_JS}
       }
       tb.classList.toggle('front', n === front);
       if (n === front) tb.setAttribute('aria-current', 'page'); else tb.removeAttribute('aria-current');
-      const dot = Boolean(card.props.news) && n !== front && !seen.includes(n), had = tb.querySelector('.dot');
-      if (dot && !had) tb.append(h('span', { class: 'dot' })); else if (!dot && had) had.remove();
     }
     // 照家长排的先后摆;先后没变就不动:append 已在页上的元素是摘下来再放回去,图和视频会重新加载(5 秒一轮的刷新时一直闪)
     const place = (parent, els) => { if (parent.children.length !== els.length || els.some((el, i) => parent.children[i] !== el)) parent.append(...els); };
@@ -821,7 +781,6 @@ ${HOME_TILES_JS}
   const selectHome = (n) => {
     if (n !== K.front) {
       K.front = n;
-      markSeen(S.home.home, n);
       renderDeck(S.home, homeTutorsOf(S.home));
       if (PREVIEW) pvTell({ act: 'front', tutor: n });
     }
@@ -867,7 +826,6 @@ ${HOME_TILES_JS}
     const H = S.home;
     document.title = H.title; $('#title').textContent = H.title;
     homeDev();
-    const cards = Array.isArray(H.cards) ? H.cards : [];
     const list = homeTutorsOf(H);
     const names = list.map((x) => x.t.name);
     $('#deck').hidden = !names.length;
@@ -883,10 +841,7 @@ ${HOME_TILES_JS}
       }
       renderDeck(H, list);
       if (reordered) scrollHome(K.front, 'instant');
-      if (deal) markSeen(H.home, K.front);
     }
-    // 公共的听写卡(写在第一张老师卡前面、没写念的老师)在书上面;归了老师的在那位老师的牌里(听写按钮)
-    $('#hcards').replaceChildren(...cards.filter((c) => c.kind !== 'tutor' && !c.owner).map(homeCard));
     renderFigshot(H);
   };
   // 给老师换样子(figshot pick):同一台电脑、同一张证书,所以协议和主机跟着本页走,只换端口。
@@ -915,7 +870,7 @@ ${HOME_TILES_JS}
     COVER.timer = setTimeout(() => wait(() => { COVER.timer = 0; coverDraw(); }), 800);
   };
   /** 首页上所有课本的封面(方砖和 activity 按钮上的) */
-  const bookCovers = () => (S.home && Array.isArray(S.home.cards) ? S.home.cards : []).filter((c) => c.kind === 'tutor').flatMap((c) => [...(Array.isArray(c.props.tiles) ? c.props.tiles : []), ...(Array.isArray(c.props.buttons) ? c.props.buttons : [])]).map((x) => x.cover).filter((c) => c && c.kind === 'book' && typeof c.book === 'string');
+  const bookCovers = () => (S.home?.pages || []).flatMap(page => [...page.tiles, ...page.buttons]).map(x => x.cover).filter(c => c?.kind === 'book');
   const coverDraw = async () => {
     const c = bookCovers().find((x) => !x.image && !COVER.tried.has(x.book));
     if (!c || document.hidden || S.tutor) return;
@@ -1380,16 +1335,6 @@ ${HOME_TILES_JS}
     $('#hwk').classList.remove('on'); lsReset();
     $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
     S.homeDraw = true; loadHome();
-  };
-  // 首页公共的牌(写在第一张老师牌前面的听写牌):点了去 /dictation 听写页;不认得的(首页写错了)只显示原文
-  const homeCard = (c) => {
-    const p = c.props || {};
-    if (c.kind !== 'dictation') return h('div', { class: 'c c-text' }, h('div', { class: 'cb' }, String(p.text || '')));
-    // 卡上没有字,只有几个词。n = 首页里第几张听写卡
-    const all = (S.home && Array.isArray(S.home.cards) ? S.home.cards : []).filter((x) => x.kind === 'dictation');
-    const en = p.lang === 'en';
-    const href = '/dictation?home=' + encodeURIComponent((S.home && S.home.home) || '') + '&n=' + Math.max(0, all.indexOf(c)) + (en ? '&lang=en' : '');
-    return h('a', { class: 'c c-dictation', href }, h('span', { class: 'tg' }, h('i', {}), h('i', {})), h('span', { class: 'tx' }, h('b', {}, en ? '单词听写' : '听写'), h('span', {}, (p.count || 0) + (en ? ' 个单词' : ' 个词') + ' · 老师念,你来写')), h('span', { class: 'go' }, '去写'));
   };
   // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正);
   // 写 = 每一笔的中线用粗线沿着描、外面套这一笔的轮廓做 clipPath,stroke-dashoffset 从头长到尾,和线条笔一个手法;数据没有的字只显示字形不动 ----

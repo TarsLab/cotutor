@@ -254,18 +254,6 @@ export const COMMANDS: readonly CommandSpec[] = [
     examples: ['cotutor add-theme dark'],
   },
   {
-    name: 'home', group: 'custom', summary: '检查和发布孩子端首页',
-    usage: ['cotutor home check [--published] [--json]', 'cotutor home publish [--force] [--from <文件>] [--json]', 'cotutor home show [--json]'],
-    subs: ['check', 'publish', 'show'], subRequired: true, maxArgs: 1, workspace: true, sandbox: true, json: true,
-    flags: [
-      { name: 'published', desc: '查已发布的那份(缺省查草稿 home/draft.md)', subs: ['check'] },
-      { name: 'force', desc: '有要改的卡,丢掉它们照发', subs: ['publish'] },
-      { name: 'from', value: '<文件>', desc: '发另一份(比如历史里的)', subs: ['publish'] },
-    ],
-    notes: ['check 不花钱:孩子会看到哪几张卡、每位老师的按钮、要改的(带行号)', 'publish 先检查,留历史 home/history/,写 home/published.json;孩子端刷新就是新的', 'show:现在发布的是哪份、每个按钮被点了几次'],
-    examples: ['cotutor home check', 'cotutor home publish'],
-  },
-  {
     name: 'activity', group: 'custom', summary: '检查和评测 activity',
     usage: ['cotutor activity check [<老师> [<名>]] [--json]', 'cotutor activity eval <老师> <名> [--runs <n>] [--only <例子>] [--kid-model <模型>] [--json]'],
     subs: ['check', 'eval'], subRequired: true, maxArgs: 3, workspace: true, sandbox: true, json: true,

@@ -1,6 +1,6 @@
 /**
  * 家长端「记录」(/parent):七天日期条、一天一条时间线(话题、听写,最新的在上)、「这一天老师跟你说的」与记账;点一件就是它的录像。
- * 时间线上那颗是孩子端首页那颗按钮原样(cards/tutor/card.css 的 .c-tutor .bt,页面装 /kid/theme.css),只画不点,点的是外面那一整块。
+ * 时间线上那颗是孩子端首页那颗按钮原样(assets/home.css 的 .c-tutor .bt,页面装 /kid/theme.css),只画不点,点的是外面那一整块。
  * 录像:整页盖一层(#rl),上半是孩子的屏幕——孩子端页面以 /reel 开在 iframe 里,下半是录像栏(reel-dock.ts),同听写的录像外壳;
  * iframe 里放的声音用这一页的 Audio(window.__cotutorAudio),家长点那一件时在手势里解锁。退出回清单。
  * 心跳 5 秒读一次清单(录像开着时不读);服务换了代码空下来自己重载,开着录像就带 ?tutor=&date=&thread= 回到那一件。
@@ -121,7 +121,7 @@ ${BRAND_CSS}
     #ptl .hd, #ptl .none { padding-left:0; }
   }
   .pgap { font-size:12px; color:var(--dim); padding:0 0 14px 22px; margin-left:76px; border-left:2px dashed var(--line); }
-  /* 一件事:上半是孩子端那颗(.c-tutor .bt,cards/tutor/card.css,原样),整块点了进录像;下半一条家长才有的 */
+  /* 一件事:上半是孩子端那颗(.c-tutor .bt,assets/home.css,原样),整块点了进录像;下半一条家长才有的 */
   .pent { border-radius:22px; background:var(--card); border:1px solid var(--line); overflow:hidden; }
   .pent > .kid { display:block; width:100%; padding:10px 10px 0; text-align:left; text-decoration:none; color:var(--ink); }
   .pent > .kid .bt { pointer-events:none; }
@@ -297,7 +297,7 @@ ${pageDomJs(4000)}
   const mins = (ms) => Math.max(1, Math.round(ms / 60000)) + ' 分钟';
   /** 听写一格的笔迹:汉字 1024 尺 y 朝上,英文 2048 × 512 y 朝下 */
   const inkSvg = (d, en) => '<svg viewBox="' + (en ? '0 -192 2048 896' : '0 0 1024 1024') + '" aria-hidden="true">' + (d ? (en ? '<path d="' + d + '"></path>' : '<g transform="scale(1,-1) translate(0,-900)"><path d="' + d + '"></path></g>') : '') + '</svg>';
-  /** 孩子端那颗按钮(cards/tutor/card.css 的 .bt,原样),这里只画不点:点的是外面那一整块 */
+  /** 孩子端那颗按钮(assets/home.css 的 .bt,原样),这里只画不点:点的是外面那一整块 */
   const kidLook = (t, th) => {
     const k = th.start ? th.start.kind : 'new';
     if (k === 'new') return h('span', { class: 'bt bt-new', style: '--sc:' + colorOf(t) }, h('span', { class: 'fc', 'aria-hidden': 'true' }, tutorInitial(t)), h('span', { class: 'lb' }, h('span', { class: 'btx' }, '新话题'), h('small', { class: 'ln' }, th.said ? '「' + th.said + '」' : '想问我什么?')), h('span', { class: 'bi', html: ICON.spark }));

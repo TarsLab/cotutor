@@ -51,6 +51,7 @@ export async function buildBundle(scene: ChalkScene, outDir: string, sourceDir?:
     problem: scene.problem,
     model: scene.model,
     template: scene.template,
+    ...(scene.activity ? { activity: scene.activity } : {}),
     ...(scene.subject ? { subject: scene.subject } : {}),
     ...(background ? { background } : {}),
     skeletons,

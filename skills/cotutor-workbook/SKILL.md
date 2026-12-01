@@ -1,6 +1,6 @@
 ---
 name: cotutor-workbook
-description: 给 cotutor 出一册练习册:照教材的一个单元或一课,排几页习题(PNG + workbook.json,可带打印版 PDF),放进 vault 的 练习册/,孩子在 iPad 上用笔直接在页上做,老师看得到题、答案和他写的。家长在 workspace 根开编程助手说「照第 3 单元出一册练习册」「给植物妈妈有办法出几页练习」「练习册的第 5 题答案错了」时用。不是:把练习册挂上首页(→ cotutor-home)、改老师怎么带做练习册(→ cotutor-tune)。
+description: 给 cotutor 出一册练习册:照教材的一个单元或一课,排几页习题(PNG + workbook.json,可带打印版 PDF),放进 vault 的 练习册/,孩子在 iPad 上用笔直接在页上做,老师看得到题、答案和他写的。家长在 workspace 根开编程助手说「照第 3 单元出一册练习册」「给植物妈妈有办法出几页练习」「练习册的第 5 题答案错了」时用。不是:改老师怎么带做练习册(→ cotutor-tune)。
 ---
 
 <!-- 给人看
@@ -24,7 +24,7 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 - **不照搬教材的图和题。** 照这一单元练什么重新编题、自己画简单的插图(圆点、方块、简笔的东西)。教材 PDF 只用来看学什么、用什么说法。
 - **孩子看得到的字不评判:** 不写分数、对错框、「你真棒」。
 - 改 vault 先问。练习册放在家长的 vault 里,写之前说清放哪、几个文件。
-- 不改 agents/、cotutor.json、home/:挂首页走 cotutor-home,改 activity 走 cotutor-tune。
+- 改 activity 走 cotutor-tune。
 - 装东西(Python 包、字体)先问家长。
 
 ## 一、商量出什么
@@ -92,8 +92,7 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 ## 五、挂上去、试一下
 
 - 现在出厂只有数学老师有「做练习册」这个 activity(`agents/math-tutor/activities/做练习册.md`)。语文、英语的册子要用,得先给那位老师加一个 `base: workbook` 的 activity(cotutor-tune 的活,跟家长说一声,别自己加)。
-- 挂首页是 cotutor-home 的活:老师卡上一个按钮 `activity 做练习册 <孩子看到的字>`,下面一行 `练习册: <名>`。发布要家长明说。
-- 想先试,在试用 workspace 里挂:命令都带 `--sandbox`(`cotutor home check --sandbox`、`cotutor home publish --sandbox`、`cotutor serve --sandbox`),不动孩子真的首页;试用 workspace 读的是同一个 vault 的练习册。孩子端点进去开口才起老师,花钱。
+- 完成后按册的学科出现在老师页；该老师需要有可用的练习册 activity。
 
 ## 改一册
 

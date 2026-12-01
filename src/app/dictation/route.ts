@@ -1,9 +1,8 @@
 /**
  * /dictation 与 /api/dictation/*:听写的页面与接口。
- * cotutor 只在 app.ts 的 route() 里接一行、kid-page 画首页那张卡;这里引用 cotutor 的东西,cotutor 别处不引用这里。拆掉 = 删 src/{app,ui,scenes}/dictation/、cards/dictation/ 与那两处。
  * 选词时显示原词。进入听写后，孩子端只拿词数、字数和音频，给答案或交卷后才拿到对应的字。
  *
- *   GET  /dictation?home=<id>&n=<k>          孩子的听写页(从首页的听写卡点进来);常驻入口带 ?tutor=<老师>，英语加 lang=en 打开单词本，语文先翻书后词语表，没有课本就拍照
+ *   GET  /dictation?tutor=<老师>              孩子的听写页，英语加 lang=en 打开单词本，语文先翻书后词语表，没有课本就拍照
  *   GET  /api/dictation/wordbook?tutor=<老师> 英语单词本。每张照片一行，含当时选的词和今天未完成的听写进度
  *   GET  /api/dictation/book?tutor=<老师>     这位老师学科这学期那册书后的词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
  *   GET  /parent/dictation                   家长看结果(家长端)
@@ -11,8 +10,7 @@
  *   POST /api/dictation/photos               {image: data:image/jpeg;base64,…} 拍的照片:存下、后台开始认,回 {id}
  *   GET  /api/dictation/photos/<id>          认的进度:{state, items, lesson, full};页面轮询着一项一项画框
  *   GET  /api/dictation/photos/<id>/image    那张照片
- *   POST /api/dictation                      {home, n, fresh?} 从首页的卡开始;今天这张卡有没写完的就接着(fresh 另开一次)
- *                                            {photo, words: [{chars, say?}], tutor?} 拍照开始:照片上点选的词;tutor = 从哪位老师卡上进来的(用他的声音)
+ *   POST /api/dictation                      {photo, words: [{chars, say?}], tutor?} 拍照开始:照片上点选的词;tutor = 从哪位老师卡上进来的(用他的声音)
  *                                            {row: {id, skip}, tutor} 单词本旧行再听写。按原行取词与念法，划掉的下标不写
  *                                            {book: {table: ci|zi, key, skip?: [第几个]}, tutor} 从课本的表里选一课:词照书上的(服务端现读),skip 是划掉不写的
  *   GET  /api/dictation                      全部听写(家长)
@@ -27,11 +25,10 @@
  *   POST /api/dictation/<id>/done            对好了
  */
 import { join } from 'node:path';
-import { DICTATION_SAY_MAX, DICTATION_WORD_MAX, DICTATION_WORDS_MAX, DictationPropsSchema, dictationEmoji, dictationWordLang, type DictationLang, type DictationProps, type DictationWord } from '../../board/cards/index.ts';
+import { DICTATION_SAY_MAX, DICTATION_WORD_MAX, DICTATION_WORDS_MAX, dictationEmoji, dictationWordLang, type DictationLang, type DictationWord } from '../../schema/dictation.ts';
 import { localDate } from '../../shared/time.ts';
 import { cardVoice } from '../../schema/index.ts';
 import type { AppContext, RouteResult } from '../http/app.ts';
-import { readPublished } from '../../runtime/home/store.ts';
 import { tianzigeData } from '../../ui/kid/tianzige.ts';
 import { synthesize } from '../../media/tts.ts';
 import { judgeChar, type CharJudge, type InkPoint } from '../../scenes/dictation/match.ts';
@@ -56,8 +53,6 @@ export interface DictationDeps {
   /** workspace 根 */
   root: string;
   now(): Date;
-  /** 首页 home 里的第 n 张听写卡(0 起);home 不是现在发布的那份、没有这张 → null */
-  card(home: string | null, n: number): Promise<DictationProps | null>;
   /** 谁念:卡上写的老师在就用他,不然语文老师,再不然第一位配了音色的;都没有 null */
   reader(tutor: string | undefined): string | null;
   /** 老师的显示名(听写页的气泡上) */
@@ -83,20 +78,13 @@ export interface DictationBookTables {
   last: string | null;
 }
 
-/** 真服务的依赖:首页从 home/published.json 读,音色从 cotutor.json,配音缓存在 .cotutor/tts/(和卡的配音同一份) */
+/** 真服务的依赖:音色从 cotutor.json,配音缓存在 .cotutor/tts/(和卡的配音同一份) */
 export function dictationDeps(ctx: AppContext): DictationDeps {
   const ws = (): AppContext['ws'] => ctx.ws;
   const voiced = (t: string): boolean => Boolean(cardVoice(ws().config.tutors, t));
   return {
     root: ctx.ws.root,
     now: ctx.now,
-    async card(home, n) {
-      const { home: pub } = await readPublished(ws());
-      if (!pub || pub.id !== home) return null;
-      const c = pub.cards.filter((x) => x.kind === 'dictation')[n];
-      const r = c ? DictationPropsSchema.safeParse(c.props) : null;
-      return r?.success ? r.data : null;
-    },
     reader(tutor) {
       const tutors = ws().config.tutors;
       if (tutor && tutors[tutor]) return tutor;
@@ -173,7 +161,6 @@ const isOurs = (p: string): boolean => p === '/dictation' || p === '/dictation/'
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bad = (message: string): RouteResult => ({ status: 400, json: { error: 'bad_request', message } });
-const HOME_ID_RE = /^\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?$/;
 
 const MAX_STROKES = 60;
 /** 点与事件的时刻:离开始多少毫秒,一天以内 */
@@ -373,14 +360,10 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
   // 英文单词听写另一页(四线三格写整个单词)
   if (p === '/dictation' || p === '/dictation/') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
-    // 胶囊带上念的老师:听写一定有念的老师——老师牌「拍照听写」带 ?tutor=,首页听写卡上写了谁就是谁、没写的公共卡 reader() 给语文老师;
+    // 胶囊带上念的老师:从对应老师的听写入口带过来。
     // 出页面时就插进去,打开就是他的颜色和首字。录像(?reel=)里胶囊藏着,不用
     const q = url.searchParams;
-    let who: string | null = null;
-    if (!q.get('reel')) {
-      if (q.get('home') !== null) who = deps.reader((await deps.card(q.get('home'), Number(q.get('n')) || 0))?.tutor);
-      else who = deps.reader(q.get('tutor') ?? undefined);
-    }
+    const who = q.get('reel') ? null : deps.reader(q.get('tutor') ?? undefined);
     const page = q.get('lang') === 'en' ? DICTATION_EN_PAGE : DICTATION_PAGE;
     return { status: 200, html: page.replace('__BACK_TUTOR__', () => backTutorJson(deps.face(who))) };
   }
@@ -430,11 +413,11 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
       const { id, skip } = body.row;
       const tutor = deps.reader(typeof body.tutor === 'string' ? body.tutor : undefined);
       const row = typeof id === 'string' ? await readSession(root, id) : null;
-      if (!row?.photo || row.home !== null || row.lang !== 'en' || row.tutor !== tutor) return { status: 404, json: { error: 'no_such_row' } };
+      if (!row?.photo || row.lang !== 'en' || row.tutor !== tutor) return { status: 404, json: { error: 'no_such_row' } };
       if (!Array.isArray(skip) || !skip.every((i) => Number.isInteger(i) && i >= 0 && i < row.words.length)) return bad('skip 要写划掉的单词下标');
       const words = row.words.filter((_w, i) => !skip.includes(i));
       if (!words.length) return bad('至少要选一个单词');
-      const s = await start({ home: null, n: -1, tutor, words, lang: 'en', photo: row.photo, lesson: row.lesson });
+      const s = await start({ tutor, words, lang: 'en', photo: row.photo, lesson: row.lesson });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
     if (isObj(body) && typeof body.photo === 'string') {
@@ -445,7 +428,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
       if (!words) return bad(lang === 'en' ? `要 {photo, words: [{chars, say?}]}:1 到 ${DICTATION_WORDS_MAX} 个英文单词` : `要 {photo, words: [{chars, say?}]}:1 到 ${DICTATION_WORDS_MAX} 个词,每个 1 到 ${DICTATION_WORD_MAX} 个汉字`);
       // 从哪位老师卡上的「拍照听写」进来就用他的声音
       const tutor = deps.reader(typeof body.tutor === 'string' ? body.tutor : undefined);
-      const s = await start({ home: null, n: -1, tutor, words, photo: rec.id, lesson: rec.lesson, ...(lang === 'en' ? { lang } : {}) });
+      const s = await start({ tutor, words, photo: rec.id, lesson: rec.lesson, ...(lang === 'en' ? { lang } : {}) });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
     if (isObj(body) && isObj(body.book)) {
@@ -462,23 +445,10 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
         const say = want.table === 'zi' ? charSay(w, b.tables.ci, row.key) : undefined;
         return { chars: w, ...(say ? { say } : {}) };
       });
-      const s = await start({ home: null, n: -1, tutor, words, lesson: row.lesson, book: { table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } });
+      const s = await start({ tutor, words, lesson: row.lesson, book: { table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
-    if (!isObj(body) || !(body.home === null || (typeof body.home === 'string' && HOME_ID_RE.test(body.home))) || !num(body.n, 0, 99) || !Number.isInteger(body.n)) return bad('要 {home, n}');
-    const home = body.home as string | null;
-    const n = body.n as number;
-    const card = await deps.card(home, n);
-    if (!card || !card.words.length) return { status: 404, json: { error: 'no_such_card', message: '首页换过了,这张听写卡不在了' } };
-    // 今天这张卡开过、还没对好:接着(孩子中途回了首页、页面刷新了)
-    if (body.fresh !== true) {
-      const today = localDate(now);
-      const same = (await listSessions(root)).find((s) => s.home === home && s.n === n && localDate(new Date(s.startedAt)) === today);
-      if (same) return { status: 200, json: kidView(same, deps.display(same.tutor), deps.voiced(same.tutor)) };
-    }
-    const tutor = deps.reader(card.tutor);
-    const s = await start({ home, n, tutor, words: card.words, ...(card.lang ? { lang: card.lang } : {}) });
-    return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
+    return bad('请选择一行词或一张照片');
   }
 
   const m = /^\/api\/dictation\/([^/]+)(?:\/([a-z]+)(?:\/(\d{1,2}))?)?$/.exec(p);

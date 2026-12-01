@@ -2,7 +2,7 @@
  * 工作台改 activity:孩子端首页的护栏(写坏了、参数解析不出的按钮不出);
  * 接口:列、读、边改边查(检查 / 首页按钮 / 预览 / 和出厂比,不落盘)、存(hash 对不上 409)、恢复出厂(留 .bak)、只认列得出的名字。
  */
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check, done } from './_check.ts';
@@ -15,7 +15,6 @@ delete process.env.COTUTOR_WORKSPACE;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { publishHome } = await import('../src/runtime/home/store.ts');
 const { diffHunks, activitySections } = await import('../src/app/http/dev-activities.ts');
 const { DEV_PAGE } = await import('../src/ui/dev/dev-page.ts');
 
@@ -26,24 +25,6 @@ try {
   const ctx = createContext(loadWorkspace(root));
   const file = join(root, 'agents', 'chinese-tutor', 'activities', '练词.md');
   const shipped = readFileSync(file, 'utf8');
-  mkdirSync(join(root, 'home'), { recursive: true });
-  writeFileSync(join(root, 'home', 'draft.md'), '```tutor chinese-tutor\nactivity 练词\nactivity 练词 我来出题\n词: 播种、睡大觉、羞愧\n```\n\n## 为什么这么排\n\n试\n');
-  const pub = await publishHome(ctx.ws, { now: new Date() });
-  check('发布了', pub.ok, JSON.stringify(pub.check.issues));
-  const labels = async (): Promise<string> => {
-    const kid = (await route('GET', '/api/kid/home', ctx)).json as { cards: { props: { tutor?: string; buttons?: { label: string }[] } }[] };
-    return (kid.cards.find((c) => c.props.tutor === 'chinese-tutor')?.props.buttons ?? []).map((b) => b.label).join(',');
-  };
-
-  // ---- 护栏:孩子端只出用得了的 activity 按钮 ----
-  check('好好的:两个按钮都出', (await labels()) === '练词,我来出题', await labels());
-  writeFileSync(file, shipped.replace('最多问: 数,可空', '最多问: 整数,可空'));
-  check('写坏了(检查有要改):两个都不出', (await labels()) === '', await labels());
-  writeFileSync(file, shipped.replace('词: 词表,可空', '词: 数,可空'));
-  check('参数解析不出(「词」改成了数):只有带词的那个不出', (await labels()) === '练词', await labels());
-  writeFileSync(file, shipped);
-  check('改回来:又都出', (await labels()) === '练词,我来出题');
-
   // ---- 纯函数:按行比、节 ----
   check('diffHunks:改一行、加一行、删一行,行号按现在这份', JSON.stringify(diffHunks('a\nb\nc\nd', 'a\nB\nc\nx\nd')) === JSON.stringify([{ at: 2, oldAt: 2, old: ['b'], now: ['B'] }, { at: 4, oldAt: 4, old: [], now: ['x'] }]) && JSON.stringify(diffHunks('a\nb', 'a')) === JSON.stringify([{ at: 2, oldAt: 2, old: ['b'], now: [] }]) && diffHunks('a', 'a').length === 0, JSON.stringify(diffHunks('a\nb\nc\nd', 'a\nB\nc\nx\nd')));
   const secs = activitySections(shipped);
@@ -54,7 +35,7 @@ try {
   const list = (await route('GET', '/api/dev/activities', ctx)).json as Row[];
   const row = (t: string, n: string) => list.find((r) => r.tutor === t && r.name === n);
   check('列:出厂十二个加家长自己加的一份,例子文件不算 activity', list.length === 13 && !list.some((r) => r.name.endsWith('.例子')), JSON.stringify(list.map((r) => r.tutor + '/' + r.name)));
-  check('列:练词 没有出厂记录、首页 2 个按钮、没有例子;看图说话 出厂最新、4 个例子', row('chinese-tutor', '看图说话')?.state === 'latest' && row('chinese-tutor', '看图说话')?.examples === 4 && row('chinese-tutor', '练词')?.state === 'untracked' && row('chinese-tutor', '练词')?.buttons === 2 && row('chinese-tutor', '练词')?.examples === 0, JSON.stringify(row('chinese-tutor', '练词')));
+  check('列:练词 没有出厂记录、一个照片册入口、没有例子;看图说话 出厂最新、4 个例子', row('chinese-tutor', '看图说话')?.state === 'latest' && row('chinese-tutor', '看图说话')?.examples === 4 && row('chinese-tutor', '练词')?.state === 'untracked' && row('chinese-tutor', '练词')?.buttons === 1 && row('chinese-tutor', '练词')?.examples === 0, JSON.stringify(row('chinese-tutor', '练词')));
   check('列:听写不是 activity,不列', !row('chinese-tutor', '听写') && !row('english-tutor', '听写'));
 
   // ---- 读 ----
@@ -71,7 +52,6 @@ try {
   const broken = shipped.replace('最多问: 数,可空', '最多问: 整数,可空');
   const c1 = (await route('POST', own0 + '/check', ctx, { text: broken })).json as Chk;
   check('查:要改的带行号', c1.issues.some((i) => i.level === 'fix' && i.line === 13), JSON.stringify(c1.issues));
-  check('查:首页两个按钮都标孩子端不出', c1.buttons.length === 2 && c1.buttons.every((b) => !b.ok && b.detail.includes('不出')), JSON.stringify(c1.buttons));
   const kline = kantu.split('\n').findIndex((l) => l.includes('说话慢,一次只问一个问题')) + 1;
   const k1 = (await route('POST', base + '/check', ctx, { text: kantu.replace('说话慢,一次只问一个问题', '说话慢,一次只问一件事') })).json as Chk;
   check('查:和出厂比一块,行号对', k1.diff?.length === 1 && k1.diff[0].at === kline && k1.diff[0].now[0].includes('一次只问一件事'), JSON.stringify(k1.diff));
@@ -79,7 +59,6 @@ try {
   const c2 = (await route('POST', own0 + '/check', ctx, { text: shipped, params: { 词: '播种、羞愧' } })).json as Chk;
   const c3 = (await route('POST', own0 + '/check', ctx, { text: shipped })).json as Chk;
   check('预览:填了词那段在,没填不在;注释剥了;不再列卡', (c2.preview.text ?? '').includes('### 用上这周的词') && !(c3.preview.text ?? '').includes('### 用上这周的词') && !(c2.preview.text ?? '').includes('<!--') && !('cards' in c2.preview), JSON.stringify(c2.preview));
-  check('查:按钮解析好的值(没设最多问就不列)', c3.buttons[1].ok && c3.buttons[1].detail.includes('词') && !c3.buttons[1].detail.includes('最多问'), JSON.stringify(c3.buttons));
 
   // ---- 存 ----
   const edited = kantu.replace('说话慢,一次只问一个问题', '说话慢,一次只问一件事');

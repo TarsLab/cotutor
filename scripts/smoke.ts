@@ -42,9 +42,9 @@ need(PACKAGE_INSTALL_MD === join(root, 'INSTALL.md') && existsSync(PACKAGE_INSTA
 need((pkg as { files?: string[] }).files?.includes('INSTALL.md'), 'package.json 的 files 里没有 INSTALL.md,npx cotutor guide 打印不出来');
 
 // 3. 老师定义从 dist 出发要能找到,且随包发出去(init 靠它拷贝)
-const { PACKAGE_AGENTS_DIR } = await import(new URL('../dist/app/cli/skeleton.js', import.meta.url).href) as { PACKAGE_AGENTS_DIR: string };
+const { PACKAGE_AGENTS_DIR, shippedAgents } = await import(new URL('../dist/app/cli/skeleton.js', import.meta.url).href) as typeof import('../src/app/cli/skeleton.ts');
 need(PACKAGE_AGENTS_DIR === join(root, 'grades', 'grade-2', 'agents'), `dist 算出的 agents 目录是 ${PACKAGE_AGENTS_DIR}`);
-const shipped = existsSync(PACKAGE_AGENTS_DIR) ? readdirSync(PACKAGE_AGENTS_DIR).filter((f) => f.endsWith('.md')) : [];
+const shipped = await shippedAgents();
 need(shipped.length >= 3, `agents/ 里只有 ${shipped.length} 份老师定义`);
 // 每个声明的年级都要完整,所有 activity 与对话例子都必须可解析。
 const { gradePacks, PACKAGE_GRADES_DIR } = await import(new URL('../dist/app/cli/grades.js', import.meta.url).href) as typeof import('../src/app/cli/grades.ts');
@@ -62,12 +62,7 @@ for (const pack of packs) {
   }
 }
 need(existsSync(join(root, 'themes', 'default', 'theme.json')) && existsSync(join(root, 'themes', 'default', 'kid.css')), 'themes/default/ 不全(出厂主题:theme.json + kid.css)');
-// 注册了的每种卡都要有协议与样式(包里 cards/<kind>/),从 dist 算出的卡目录找
-const { CARD_KINDS } = await import(new URL('../dist/board/cards/index.js', import.meta.url).href) as typeof import('../src/board/cards/index.ts');
-const { PACKAGE_CARDS_DIR } = await import(new URL('../dist/board/cards/docs.js', import.meta.url).href) as typeof import('../src/board/cards/docs.ts');
-for (const { name } of CARD_KINDS) {
-  need(existsSync(join(PACKAGE_CARDS_DIR, name, 'card.md')) && existsSync(join(PACKAGE_CARDS_DIR, name, 'card.css')), `cards/${name}/ 不全(card.md + card.css)`);
-}
+need(existsSync(join(root, 'assets', '动作怎么写.md')) && existsSync(join(root, 'assets', 'home.css')), '缺课堂动作说明或首页样式');
 
 // 4. 舞台包打过了(dist/stage 不在 git 里;没打的话孩子端重卡舞台开不了)
 const { STAGE_DIR, FONTS_DIR } = await import(new URL('../dist/app/http/stage.js', import.meta.url).href) as { STAGE_DIR: string; FONTS_DIR: string };

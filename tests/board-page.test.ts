@@ -57,13 +57,13 @@ check('照片的宽高只读文件头:jpeg 的 SOF、png 的 IHDR;不是图回 n
   const lesson = async (thread: string): Promise<Lesson | null> => ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson | null }).lesson;
   const history = (thread: string): { user: { images: string[]; boards?: string[] } }[] => readFileSync(join(root, 'conversations', T, `${date}.${thread}.brain.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
-  const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null; cards: { kind: string; props: { tutor?: string; tiles?: { id: string; base?: string }[] } }[] };
-  const tile = h.cards.find((c) => c.props.tutor === T)?.props.tiles?.find((x) => x.id === 'check');
+  const h = (await route('GET', '/api/kid/home', ctx)).json as import('../src/app/http/app.ts').KidHome;
+  const tile = h.pages.find((c) => c.tutor === T)?.tiles?.find((x) => x.id === 'check');
   check('首页的「检查作业」方砖铺作业本', tile?.base === 'homework', JSON.stringify(tile));
   const up = (await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${jpeg(2000, 1500).toString('base64')}` })).json as { path: string; w: number; h: number };
   check('上传照片:回路径和宽高(孩子端照它先铺上照片页)', up.path.startsWith('captures/') && up.w === 2000 && up.h === 1500, JSON.stringify(up));
   const p1 = up.path;
-  const first = await kidSend(ctx, T, { text: '', via: { home: h.home, button: 'check' }, photos: [p1] });
+  const first = await kidSend(ctx, T, { text: '', via: { button: 'check' }, photos: [p1] });
   await wait();
   const job1 = String(first.json.job);
   const thread = String(first.json.thread);

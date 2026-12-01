@@ -21,11 +21,10 @@ Codex 直接读本文件，Claude Code 经 `CLAUDE.md` 引入。通用规矩写�
 | 嘴、通话、交付与播放、请他说、嘴先答、一直听 | [实时通话](docs/dev/实时通话.md) |
 | 脑、运行时、模型历史 | [脑](docs/dev/脑.md) |
 | 首页页签、进门与续话题、方砖、头像与声音、听写 | [首页与听写](docs/dev/首页与听写.md) |
-| 首页牌的协议、加一种牌 | [首页的牌](docs/dev/首页的牌.md) |
 | 页面地址、家长端的锁、工作台、孩子端流水、离线页、录像、CDP 探针 | [页面](docs/dev/页面.md) |
 | 孩子端布局、手势、跨页状态、iPad 真机 | [孩子端页面验收](docs/dev/页面.md#孩子端页面验收)、[iPad 与 iPhone](docs/iPad与iPhone.md) |
 | workspace 解析、安装、后台服务、托盘、端口与证书、doctor、升级发版、百炼故障、备份、诊断 | [安装与机器](docs/dev/安装与机器.md) |
-| 改 `grades/`、`skills/`、`cards/` 下的 Markdown，取名和用词 | [写提示词](docs/写提示词.md)、[词表](docs/词表.md) |
+| 改 `grades/`、`skills/`、`assets/` 下的 Markdown，取名和用词 | [写提示词](docs/写提示词.md)、[词表](docs/词表.md) |
 | 年级教学包的来源、更新和贡献 | [年级教学包](docs/年级教学包.md) |
 | 老师的设置、vault 里的档案与记忆 | [老师与配置](docs/老师与配置.md)、[Obsidian 仓库设计](docs/obsidian仓库设计.md) |
 
@@ -36,7 +35,7 @@ Codex 直接读本文件，Claude Code 经 `CLAUDE.md` 引入。通用规矩写�
 - 一孩一 workspace、一 vault、一服务进程。新装的 vault 与 workspace 分开，不互相嵌套，也不跨孩子共用。一节课的状态归孩子，存在服务端。vault 归家长，老师返回结构化段，由应用写入。
 - 老师名单、展示、声音、启用与隐藏、策略和运行时都从 `cotutor.json` 读取，不按名字后缀区分角色。怎么教只写在 `agents/<老师>/activities/` 的 activity 里。老师自己带课，不派子代理、不互相交活。
 - 教学话题从 activity 进门。孩子开口、交照片或按「给老师看」才有第一轮，只进门就离开的话题不存。记账、整理等系统任务可省 activity，系统提示只给一句人设。新记忆写进该 activity 的笔记，老师自己的记忆供各 activity 只读。
-- 孩子端不显示错误和评判，页上不画对错。听写的字、按钮的讲法等只给老师的内容，要在下发前剥掉。
+- 孩子端不显示错误和评判，页上不画对错。听写的字、练习册答案等只给老师的内容，要在下发前剥掉。
 - 只有开话题时的运行时能续聊和记账（`sameRuntime`）。换运行时后，接着说就开新话题，旧话题仍可查看，家长端说明跳过记账的原因。换脑、换 SDK 编码也遵守这条。删功能要删完整条线，旧记录里的废弃内容在读取时丢弃或不显示，不报错、不迁移。
 - 出厂的 activity、主题、技能由 init 拷进 workspace。refresh 按 `.cotutor/shipped.json` 的 hash 更新，家长改过的保留并报 diff，`machine: true` 的技能每次覆盖。唯一的链接是 `.claude/skills → ../.agents/skills`。
 
@@ -44,7 +43,7 @@ Codex 直接读本文件，Claude Code 经 `CLAUDE.md` 引入。通用规矩写�
 
 - Node ≥ 22.18，仓库里的 bin 直跑源码。常用 `pnpm typecheck`、`pnpm test`、`node bin/cotutor.js --help`。按文件名片段选测用 `pnpm test <片段>...`。每个测试文件独立进程，缺省并行 4 个，`COTUTOR_TEST_JOBS=1` 串行。固定端口、选端口或依赖真实时序的测试列入 `scripts/test.ts` 的 `ALONE`，其他测试用 `listen(0)`。
 - 加命令或旗标先改 `src/app/cli/commands.ts`，帮助、参数检查和技能里的命令参考都从它来。未知旗标、把旗标用在错误的子命令上或多传参数，报一句原因，指向该命令的帮助，退出码为 2。测试跑 `pnpm test main install-doc`。
-- 改命令表、`cards/` 下的 Markdown 或 `src/app/skills/*-doc.ts` 后跑 `pnpm run gen:skills`。改 `src/ui/stage/` 后跑 `pnpm run build:stage`，舞台需要本地打包才能开。
-- 改讲稿解析或首页牌跑 `pnpm test board.test cards.test`。改 activity 或 `src/runtime/activity.ts` 跑 `pnpm test activity`，检查已安装的 activity 用 `cotutor activity check`。其他专项测试和探针见上表。
+- 改命令表、`assets/` 下的 Markdown 或 `src/app/skills/*-doc.ts` 后跑 `pnpm run gen:skills`。改 `src/ui/stage/` 后跑 `pnpm run build:stage`，舞台需要本地打包才能开。
+- 改讲稿解析跑 `pnpm test board.test`，改首页跑 `pnpm test home-flow parent-home`。改 activity 或 `src/runtime/activity.ts` 跑 `pnpm test activity`，检查已安装的 activity 用 `cotutor activity check`。其他专项测试和探针见上表。
 - 手动试功能用 `cotutor serve --sandbox`。新增孩子状态目录时列入 `src/schema/workspace.ts` 的 `SANDBOX_SKIP`，写数据的代码把 sandbox 当普通 workspace。serve 只热重载 `cotutor.json`，改源码要重启。
 - 安装冒烟用临时 workspace，依次跑 `cotutor init <slug> --dir <tmp>`、`cotutor doctor --workspace <tmp> --live`、`cotutor serve --workspace <tmp>`。试跑真实老师用 `cotutor send <老师> --sandbox --activity <名> <消息>`。测试老师与配音用 `tests/_fake-teacher.ts`、`tests/_fake-tts.ts`，测试用的千问 key 经 `tests/_keys.ts` 写进临时 HOME。

@@ -328,8 +328,8 @@ try {
   check('没有入口文件:可选的(2026-10-30),不再每轮提醒;起不来照样记 error', !((dm.index.messages[0] as { warnings?: string[] }).warnings ?? []).some((w) => w.includes('入口文件')) && dm.index.messages[0].result === 'error', JSON.stringify(dm.index.messages[0]));
 
   // ---- 孩子端接口:首页、过滤后的会话、发消息、不限条数、配音文件 ----
-  const home = (await route('GET', '/api/kid/home', ctx)).json as { title: string; tutors: { name: string; hasVoice: boolean }[]; home: string | null; cards: { kind: string; props: { tutor?: string } }[] };
-  check('首页:标题、孩子端老师(无 helper)、没有课程表那一栏;没发布过 = 缺省首页(每位老师一张卡)', home.title === '小明的老师们' && !('timetable' in home) && home.tutors.length === 3 && !home.tutors.some((t) => t.name === 'helper') && home.home === null && home.cards.map((c) => c.props.tutor).join() === 'chinese-tutor,english-tutor,math-tutor', JSON.stringify(home.cards));
+  const home = (await route('GET', '/api/kid/home', ctx)).json as { title: string; tutors: { name: string; hasVoice: boolean }[]; pages: { tutor?: string }[] };
+  check('首页:标题、孩子端老师(无 helper)、没有课程表那一栏;没发布过 = 缺省首页(每位老师一张卡)', home.title === '小明的老师们' && !('timetable' in home) && home.tutors.length === 3 && !home.tutors.some((t) => t.name === 'helper') && home.pages.map((c) => c.tutor).join() === 'chinese-tutor,english-tutor,math-tutor', JSON.stringify(home.pages));
   check('老师带 hasVoice,不带剩几条', home.tutors.find((t) => t.name === 'math-tutor')?.hasVoice === true && home.tutors.every((t) => !('remaining' in t) && !('available' in t)), JSON.stringify(home.tutors));
   const kd = (await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json as { messages: { question: string | null; reply: string | null; audio: string | null }[]; pending: string | null };
   check('孩子视图:系统发的只见回复,搜不到工具、错误、家长尾巴', kd.messages.length === 1 && kd.messages[0].question === null && kd.messages[0].reply === '第一次说:新的一天' && !/工具|error|holdup|handoff|costUsd|Read/.test(JSON.stringify(kd)), JSON.stringify(kd));

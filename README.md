@@ -74,7 +74,7 @@ Windows 的 PowerShell 缺省禁止运行脚本,报这个错时把 `npm`、`cotu
 - **家长端 `/parent`**:「首页」排孩子的首页、扫码、给老师换头像和声音;「记录」按天看讲稿和录像、打星、记账,写进笔记的每一行都能撤回;「课本」可以传教材 PDF、交给编程助手整理、按课看进度和报告；「设置」里有诊断信息。
 - **工作台 `/dev`**:给有技术背景的家长与开发者。和任何一位老师说话、看一轮的原文,改老师怎么带,加新老师。
 
-也可以让编程助手帮你管:在孩子的 cotutor 文件夹(`~/cotutor/<孩子>/`)里打开 Claude Code 或 Codex,带的技能直接能用。`cotutor-home` 排孩子的首页,`cotutor-tune` 调老师的口气和规矩,`cotutor-analyze` 分析某次对话为什么那样答,`cotutor-workbook` 照教材出一册练习册,`cotutor-textbook` 把待整理的课本放好、体检，再逐课分块(哪是一道题、哪格能写、老师怎么叫,建议用 Codex)。
+也可以让编程助手帮你管:在孩子的 cotutor 文件夹(`~/cotutor/<孩子>/`)里打开 Claude Code 或 Codex,带的技能直接能用。`cotutor-tune` 调老师的口气和规矩,`cotutor-analyze` 分析某次对话为什么那样答,`cotutor-workbook` 照教材出一册练习册,`cotutor-textbook` 把待整理的课本放好、体检，再逐课分块(哪是一道题、哪格能写、老师怎么叫,建议用 Codex)。
 
 ## 遇到问题
 
@@ -103,7 +103,7 @@ cotutor update
 | 老师是哪些文件、加一位老师、换头像、年级教学包、用哪个模型、key 放哪 | [老师与配置](docs/老师与配置.md) |
 | 笔记文件夹里放什么、怎么用自己的 Obsidian 库 | [obsidian 仓库设计](docs/obsidian仓库设计.md) |
 | 改老师怎么带、写 activity | [写提示词](docs/写提示词.md)、[词表](docs/词表.md) |
-| 给首页加一种牌(改代码) | [首页的牌](docs/dev/首页的牌.md) |
+| 首页怎样列出册、小课堂和听写 | [首页与听写](docs/dev/首页与听写.md) |
 | 做别的年级的教学包 | [年级教学包](docs/年级教学包.md) |
 
 ## 卸载

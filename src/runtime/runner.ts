@@ -18,7 +18,7 @@ import { addMessage, applyRun, jobId, sameRuntime, sessionFor } from './journal/
 import { localDate, localMinute } from '../shared/time.ts';
 import { conversationFiles, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
-import { actsGuide } from '../board/cards/docs.ts';
+import { actsGuide } from '../board/acts-guide.ts';
 import { activityBase, parseActivity, renderTutorSection } from './activity.ts';
 import { activityFile } from './activities.ts';
 import { readActivity, threadActivity } from './activity-state.ts';
@@ -108,8 +108,6 @@ export interface SendInput {
   lecture?: { bundle: string; watchedMs: number; finished: boolean; pauses: number; again?: boolean; marks?: IncomingMark[]; log?: { t: number; pos: number; play: boolean }[] };
   /** 孩子从首页哪个按钮进来的,记进消息 */
   via?: MessageVia;
-  /** 按钮的字与家长备好的讲法(服务端从发布件查的),进上下文包 home: 段 */
-  home?: { button: string; brief?: string };
   /** 这一轮走实时:讲稿不配音(拍关就就绪)、交给嘴照念;消息记 live,上下文包带 live:(嘴接住时说的、上一轮念到第几句被打断;请他说的那几拍、应用起的这一轮) */
   live?: NonNullable<ContextPack['live']>;
 }
@@ -247,7 +245,7 @@ export const ACTIVITY_IN_SYSTEM = '已在你的系统提示里(这个话题的 a
 /**
  * activity 话题的系统提示(九点五):人设与做法都是 activity 自己的。
  *   body   「老师怎么带」按参数裁好、剥了注释
- *   guide  讲稿与动作怎么写(cards/动作怎么写.md)
+ *   guide  讲稿与动作怎么写(assets/动作怎么写.md)
  *   memory 这个 activity 自己的记忆:agent: <老师>/<activity>,文件名 <老师显示名>·<activity>
  * activity 文件不在、没有「老师怎么带」→ null(系统提示只剩一句「你是这个家的…」)。
  */
@@ -948,7 +946,7 @@ export class Runner {
     if (fresh && !threadRun && input.from === 'kid') throw new UsageError('开新话题要从一个 activity 开始:孩子端点首页的按钮、方砖;cotutor send 加 --activity <名>');
     const act = threadRun ? await activityParts(ws, tutor, threadRun) : null;
     // 取材的查询:孩子这句话,加首页按钮的讲法(系统任务不查)
-    const query = input.from === 'kid' ? [text, input.home?.brief].filter(Boolean).join('\n') : '';
+    const query = input.from === 'kid' ? text : '';
     const gathered = await gatherContext(ws, tutor, { from: input.from, at: now, ...(query ? { query } : {}), ...(act ? { agent: act.memory.agent } : {}) });
     const policy = resolvePolicy(ws.config, tutor);
     const { systemBody, activityInSystem } = await systemParts(ws, tutor, act);
@@ -965,7 +963,6 @@ export class Runner {
     if (seen.length) { pack.photos = seen; pack.photoFiles = seen.map((p) => join(ws.root, p)); }
     const last = index.messages[known.lastIndexOf(thread)];
     if (last?.backMinutes !== undefined && !input.bookkeep) pack.backMinutes = last.backMinutes;
-    if (input.home) pack.home = input.home;
     // 一节课(activity 头上 base:;记在话题第一条):每一轮带页此刻的样子,第一次看到的页带上它印的字
     const first = fresh ? null : index.messages.find((_, i) => known[i] === thread);
     const actDef = threadRun ? await readActivity(ws, tutor, threadRun.name) : null;

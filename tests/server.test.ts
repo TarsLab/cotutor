@@ -43,7 +43,7 @@ try {
   check('板书页 link 主题 css,卡的样式不再内联', (await get('/')).html?.includes('href="/kid/theme.css"') === true && (await get('/')).html?.includes('.mk-marker') === false);
   {
     const css = await get('/kid/theme.css');
-    check('/kid/theme.css 是 text/css,含底色与首页牌的样式', css.status === 200 && css.contentType?.startsWith('text/css') === true && css.html?.includes('--tint-sky-bg') === true && css.html?.includes('cards/tutor/card.css') === true && css.html?.includes(':root') === true);
+    check('/kid/theme.css 是 text/css,含底色与首页牌的样式', css.status === 200 && css.contentType?.startsWith('text/css') === true && css.html?.includes('--tint-sky-bg') === true && css.html?.includes('.bt-cover') === true && css.html?.includes(':root') === true);
     const tj = (await get('/kid/theme.json')).json as { theme: string; source: string; default: string; tints: Record<string, unknown> };
     check('/kid/theme.json 带清单与来源', tj.theme === 'default' && tj.source === 'workspace' && tj.default === 'paper' && 'sky' in tj.tints);
     const cssFile = join(root, 'themes', 'default', 'kid.css');
@@ -149,7 +149,7 @@ try {
     {
       // 首页开场按钮进来的话题:种类 start、按钮字;按钮发出去的那句不算孩子的第一句;有计时就有结束时刻;用完删掉,后面的检查照旧
       let ci = emptyIndex('chinese-tutor', today);
-      ci = addMessage(ci, { job: '1640-1', thread: '1640-1', at: `${today}T16:40`, from: 'kid', text: '我要看图说话', via: { home: null, button: 0, label: '我要看图说话' }, timing: { startedAt: '2026-01-01T08:40:00.000Z', doneMs: 4000 }, result: 'ok', artifacts: [], kidText: '好。', section: b1 });
+      ci = addMessage(ci, { job: '1640-1', thread: '1640-1', at: `${today}T16:40`, from: 'kid', text: '我要看图说话', via: { button: 0, label: '我要看图说话' }, timing: { startedAt: '2026-01-01T08:40:00.000Z', doneMs: 4000 }, result: 'ok', artifacts: [], kidText: '好。', section: b1 });
       await writeIndex(ctx.ws, ci);
       const c0 = ((await get('/api/overview/today')).json as { tutors: { name: string; threads: { start: { kind: string; label: string }; said: string | null; endAt: string | null }[] }[] }).tutors.find((t) => t.name === 'chinese-tutor')?.threads[0];
       check('清单:开场按钮进来的是 start + 按钮字,按钮那句不算孩子的第一句;结束时刻 = 起来 + 老师写完', c0?.start.kind === 'start' && c0.start.label === '我要看图说话' && c0.said === null && c0.endAt === '2026-01-01T08:40:04.000Z', JSON.stringify(c0));

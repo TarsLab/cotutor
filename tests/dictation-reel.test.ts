@@ -17,7 +17,7 @@ const ev = (t: number, kind: string, word: number, more: Record<string, unknown>
 const MIN = 60_000;
 const away = 40000, back = away + 38 * MIN;
 const s = {
-  id: '2026-10-13-1832', home: null, n: -1, tutor: 'chinese-tutor',
+  id: '2026-10-13-1832', tutor: 'chinese-tutor',
   words: [{ chars: '冬天', say: '冬天,寒冷的冬天' }, { chars: '雪白' }, { chars: '鼻子' }],
   startedAt: iso(0),
   first: [

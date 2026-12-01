@@ -7,7 +7,7 @@
  * 配置"在但解析不了"响亮报错,不静默走缺省。
  */
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { ConfigError, UsageError } from '../shared/errors.ts';
 import { expandPath, redactDeep, redactHome } from '../shared/home.ts';
 import { SANDBOX_MARK, SKILLS_DIR, SandboxMarkSchema, type RootSource, type SandboxMark, type Workspace } from '../schema/workspace.ts';
@@ -286,7 +286,6 @@ export function assembleWorkspace(root: string, source: RootSource, config: Cotu
       conversations: join(root, 'conversations'),
       skills: join(root, SKILLS_DIR),
       bundles: join(root, 'bundles'),
-      home: join(root, 'home'),
       lectures: join(root, 'lectures'),
       tts: join(root, '.cotutor', 'tts'),
     },
@@ -370,8 +369,9 @@ export async function patchConfig(ws: Workspace, patch: Record<string, unknown>,
   const r = CotutorConfigSchema.safeParse(merged);
   if (!r.success) throw new ConfigError(ws.files.config, `补丁应用后不合契约,未写入:\n${explainIssues(r.error.issues).map((l) => `  - ${l}`).join('\n')}`);
   const tmp = `${ws.files.config}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(merged, null, 2)}\n`);
-  await rename(tmp, ws.files.config);
+  // 一孩一进程，读配置到替换这几 KB 之间不能交错，否则两个家长操作会盖掉对方的设置。
+  writeFileSync(tmp, `${JSON.stringify(merged, null, 2)}\n`);
+  renameSync(tmp, ws.files.config);
   return r.data;
 }
 

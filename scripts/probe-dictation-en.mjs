@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 英文单词听写的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身):
- * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 把英语老师换到最前 → 点「单词听写」进 /dictation?lang=en → 开始 →
+ * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 把英语老师换到最前 → 点「单词本」进 /dictation?lang=en → 接着写 →
  * 在四线三格里用鼠标写(一个单词一格)→ 第二个点「给答案」:灰单词打底、没写不让过,照着写 → 交上去 → 对一对:三行、蓝字叠着、
  * 没有「再写一遍?」、拿开 / 叠上蓝字 → 自己点「再写一遍」→ 对好了回首页 → 家长页四线三格、录像页一个单词一格。
  * 单词本另走同日两张、跨周、划词重练、续写和册尾选图，在三种视口截图。
@@ -10,7 +10,7 @@
  * 用法:node scripts/probe-dictation-en.mjs [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPhoto, createSession, writeSession } from '../src/scenes/dictation/store.ts';
 import { pageService } from './_page-service.mjs';
@@ -87,12 +87,12 @@ try {
   await send('Page.navigate', { url: `${base}/` });
   await waitFor(`!!document.querySelector('#tabs [data-tutor="english-tutor"]')`);
   await openEnglish();
-  ok('首页:英语老师卡里有「单词听写 · 3 个单词」,看不到字', await waitFor(`!!document.querySelector('#deck .pc.front[data-tutor="english-tutor"] .bt-x-dictation') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('单词听写') && document.querySelector('#deck .pc.front .bt-x-dictation').textContent.includes('3 个单词') && !document.querySelector('#deck .pc.front').textContent.includes('yellow') && document.querySelector('#deck .pc.front .bt-x-dictation').getAttribute('href').endsWith('&lang=en')`));
-  await shot('en-01-home');
-  await tap('#deck .pc.front .bt-x-dictation');
-  ok('进英文那页:开始屏「单词听写 · 3 个单词」', await waitFor(`location.search.includes('lang=en') && document.querySelector('#v-start.on #s-title')?.textContent === '单词听写 · 3 个单词'`));
-  const enUrl = await evaluate('location.href');
-  await tap('#s-go');
+  const root = join(home, 'service', 'ws');
+  const initial = await createPhoto(root, Buffer.from(await evaluate("document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]"), 'base64'), new Date(), 'en');
+  await createSession(root, { tutor: 'english-tutor', photo: initial.id, lang: 'en', words: [{ chars: 'red' }, { chars: 'yellow', say: 'yellow, a yellow bus' }, { chars: 'bus', emoji: '🚌' }] }, new Date());
+  await tap('#deck .pc.front .wordbook-card');
+  await waitFor("!!document.querySelector('.word-row')");
+  await tap('.word-row .word-button.alt');
   ok('写:第 1 个,四线三格(四条线、第三条基线),气泡里没有单词', await waitFor(`document.querySelector('.view.on')?.id === 'v-write' && document.querySelectorAll('#w-pad .enl line').length === 4 && document.querySelectorAll('#w-pad .enl line.base').length === 1 && !document.body.innerText.includes('red')`));
   ok('写字屏不出 emoji', await evaluate(`!document.body.innerText.includes('🚌')`));
   await writeWord('#w-pad');
@@ -173,12 +173,12 @@ try {
   await tap('[data-probe-li]');
   ok('点经过里的「再写一遍」:上面是 red,右上角 ×', await waitFor(`${K}.querySelector('.view.on')?.id === 'v-write' && ${K}.querySelector('#w-model .enm')?.getAttribute('aria-label') === 'red' && !${K}.querySelector('#w-x').hidden`));
   await shot('en-06-reel');
-  // 胶囊打开就是念的老师;放在最后:再开一次那张卡会把录像的开头拉长
-  const capEn = await capsuleBeforeHome(enUrl);
-  ok('挡住 /api/kid/home 时胶囊已经是英语老师的绿(首页听写卡进来)', capEn.held >= 1 && capEn.tinted && !capEn.ini && capEn.bg === 'rgb(31, 138, 76)', JSON.stringify(capEn));
   const capEnPhoto = await capsuleBeforeHome(`${base}/dictation?tutor=english-tutor&lang=en`);
   ok('老师牌上「单词本」进来(?tutor=):打开就是英语老师的颜色', capEnPhoto.held >= 1 && capEnPhoto.tinted && !capEnPhoto.ini && capEnPhoto.bg === 'rgb(31, 138, 76)', JSON.stringify(capEnPhoto));
-  const root = join(home, 'service', 'ws');
+  // 后半段使用独立的单词本样本。
+  for (const row of (await (await fetch(base + '/api/dictation')).json()).sessions) {
+    if (row.photo === initial.id) rmSync(join(root, 'dictation', row.id + '.json'));
+  }
   const groups = [['tiger', 'monkey', 'panda', 'elephant'], ['apple', 'banana', 'orange', 'pear', 'grape', 'peach'], ['father', 'mother', 'brother', 'sister', 'family', 'this']];
   const ids = [];
   const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
@@ -186,7 +186,7 @@ try {
   for (const [i, terms] of groups.entries()) {
     const data = await evaluate(`(() => { const c=document.createElement('canvas'); c.width=360; c.height=260; const g=c.getContext('2d'); g.fillStyle='#fffdf8'; g.fillRect(0,0,360,260); g.fillStyle='#464655'; g.font='24px Georgia'; ${JSON.stringify(terms)}.forEach((w,k)=>g.fillText(w,18,35+k*38)); return c.toDataURL('image/jpeg').split(',')[1]; })()`);
     const photo = await createPhoto(root, Buffer.from(data, 'base64'), dates[i], 'en');
-    const session = await createSession(root, { words:terms.map(chars => ({ chars })), tutor:'english-tutor', home:null, n:-1, photo:photo.id, lang:'en' }, dates[i]);
+    const session = await createSession(root, { words:terms.map(chars => ({ chars })), tutor:'english-tutor', photo:photo.id, lang:'en' }, dates[i]);
     for (let k=0; k<(i===2 ? 2 : terms.length); k++) session.first[k] = { at:session.startedAt, chars:[{strokes:[], undos:0}], judges:[] };
     if (i < 2) session.checkedAt = session.doneAt = session.startedAt;
     await writeSession(root, session); ids.push(session.id);
@@ -200,7 +200,7 @@ try {
   ok('页签停在英语，整张单词本卡可见', await waitFor(`(() => { const r = document.querySelector('${entry}').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
   await shot('wordbook-home'); await tap(entry);
   const row = (i) => '.word-row[data-id="' + ids[i] + '"]';
-  ok('三张照片三行，同日两张分开，周之间有日期条，首页听写卡不在册里', await waitFor(`document.querySelectorAll('.word-row').length === 3 && document.querySelectorAll('.word-week').length === 2 && document.querySelectorAll('.word-day')[2].textContent === '今天'`));
+  ok('三张照片三行，同日两张分开，周之间有日期条', await waitFor(`document.querySelectorAll('.word-row').length === 3 && document.querySelectorAll('.word-week').length === 2 && document.querySelectorAll('.word-day')[2].textContent === '今天'`));
   await tap(row(1) + ' img'); await tap(row(1) + ' .word-list button:nth-child(3)');
   for (const [width,height,tag] of [[1180,820,'landscape'],[820,1180,'portrait'],[390,844,'phone'],[1180,820,'returned']]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});

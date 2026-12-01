@@ -5,7 +5,7 @@
 import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
 import { HomeViaSchema, DeviceSchema, type ActivityValue } from '../schema/index.ts';
-import { BUNDLE_ID_RE } from '../board/cards/kind.ts';
+import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { spokeIn, threads } from '../schema/index.ts';
 import { MARK_MAX, MARK_MAX_POINTS, MARK_MAX_STROKES } from '../board/lecture.ts';
 import type { Workspace } from '../schema/index.ts';
@@ -39,7 +39,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   const today = await readIndex(ws, tutor, date);
   const device = body.device === undefined ? undefined : DeviceSchema.safeParse(body.device);
   if (device && !device.success) return reject(400, 'bad_request');
-  // 首页的按钮:via 只带 id,按钮是什么、讲法是什么都从服务端的发布件查;对不上就 400(孩子端刷新首页)
+  // 首页的按钮:via 只带 id,服务端按当前老师与可用材料解析入口;对不上就 400(孩子端刷新首页)
   const via = body.via === undefined ? undefined : HomeViaSchema.safeParse(body.via);
   if (via && !via.success) return reject(400, 'bad_request');
   const button = via ? await resolveVia(ws, tutor, via.data!) : null;
@@ -48,7 +48,6 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   // 新话题只从首页的按钮(activity、方砖、小课堂)开始(没有自由话题);别的都接着今天的一个话题
   let newThread = false;
   let pick = thread;
-  let home: { button: string; brief?: string } | undefined;
   let activity: { name: string; params: Record<string, ActivityValue> } | undefined;
   // 小课堂:看完才能开口——这一条要带 lecture(哪份课包、看完了、看了多久、停过几次、画过的几处),字是孩子说的;新开话题。
   // 问过以后「再看一遍」:同一话题的下一条带 lecture(新画的、又看的过程;话题得是从这份课包开始的)
@@ -77,7 +76,6 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   }
   if (button?.kind === 'lecture') {
     if (!lecture || lecture.bundle !== button.bundle || !lecture.finished) return reject(400, 'bad_request', '小课堂要看完才能问');
-    home = { button: button.label, ...(button.brief ? { brief: button.brief } : {}) };
     if (button.activity) activity = button.activity;
     if (entering && (!activity || (await readActivity(ws, tutor, activity.name))?.base !== 'homework')) return reject(400, 'bad_request');
     newThread = true;
@@ -86,7 +84,6 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   // activity 按钮(含方砖):新开话题、发按钮上的字;参数是 resolveVia 按 activity 文件解析好的,记在这条消息上
   if (button?.kind === 'activity') {
     text = button.label;
-    home = { button: button.label, ...(button.brief ? { brief: button.brief } : {}) };
     newThread = true;
     pick = undefined;
     activity = { name: button.activity, params: button.params };
@@ -96,16 +93,8 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   if (!newThread) {
     const ths = threads(today.messages);
     if (pick ? !ths.includes(pick) : !ths.length) return reject(400, 'no_thread', '先从首页的按钮开始');
-    // 只进了门的话题(孩子先说):这是他开口的第一条,按钮的字和家长备好的讲法照进门那条补上(进上下文包 home:);首页换过、按钮没了就只带字
-    const th = pick ?? ths[ths.length - 1];
-    const door = spokeIn(today.messages, th) ? null : today.messages.find((m, i) => ths[i] === th && m.enter);
-    const dv = door?.via;
-    if (dv) {
-      const b = await resolveVia(ws, tutor, { home: dv.home, button: dv.button });
-      home = { button: dv.label, ...(b?.brief ? { brief: b.brief } : {}) };
-    }
   }
-  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(home ? { home } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };
+  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };
 }
 
 /** 消息里的 photos[]:都得是 captures/ 里在的文件(相对 workspace 根);不合法 → null */

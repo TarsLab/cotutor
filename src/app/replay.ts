@@ -16,7 +16,6 @@ import { compactDiff, diffLines, type DiffRow } from './diff.ts';
 import { tokenText, type Tokens } from '../shared/tokens.ts';
 import { toolCalls, type ToolCall } from '../brain/transcript.ts';
 import type { ConversationMessage, Timing } from '../schema/index.ts';
-import { homeButtonAt } from '../runtime/home/store.ts';
 import { Runner } from '../runtime/runner.ts';
 import { threadActivity } from '../runtime/activity-state.ts';
 import { readIndex, readRunFile } from '../runtime/journal/store.ts';
@@ -62,8 +61,6 @@ export async function startReplay(ws: Workspace, tutor: string, date: string, jo
   if (m.enter) throw new UsageError('进门那条不是一轮(孩子点了按钮、还没开口),没有可回放的;回放他开口的那一轮');
   const evalWs = evalWorkspace(ws);
   const runner = new Runner(() => evalWs, { now: opts.now, env: opts.env });
-  // 从首页按钮进来的那轮:讲法从当时发布的那份原文取
-  const button = m.via && typeof m.via.button === 'number' ? await homeButtonAt(ws, tutor, m.via) : null;
   // activity 话题里的哪一轮:照话题第一条记的 activity 带(回放是新会话,activity 那段整篇带)
   const activity = threadActivity(index.messages, threads(index.messages)[index.messages.indexOf(m)]);
   const started = await runner.send(tutor, {
@@ -77,7 +74,6 @@ export async function startReplay(ws: Workspace, tutor: string, date: string, jo
     replayOf: job,
     runtime: opts.runtime,
     ...(m.via ? { via: m.via } : {}),
-    ...(m.via ? { home: { button: m.via.label, ...(button?.brief ? { brief: button.brief } : {}) } } : {}),
     ...(activity ? { activity } : {}),
     // 原轮是实时的:回放也按实时写(上下文包带 live:);嘴不在,接住与打断的 caught / cut 不带
     ...(m.live ? { live: {} } : {}),

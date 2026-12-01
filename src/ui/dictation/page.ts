@@ -1,6 +1,5 @@
 /**
- * /dictation:孩子的听写页。三种进来的路:老师卡上常驻的「听写」(?tutor=<老师>,有课本先翻到书后的词语表选一课,没有就拍照)、
- * 首页的听写卡(?home=<首页 id>&n=<第几张>)、在选一课那页点「拍一张」(学校发的单子)。
+ * /dictation 从语文老师页进来，孩子翻课本选一课或拍照选词。
  * iPad 和手机上的中文听写都以书页为主。
  *   选一课:课本书后的词语表 / 写字表照书上的排法铺满屏宽,一课一行,点一行就是这一课,行里点一个词划掉(这次不写);窗停在上次翻到的那一课;
  *   听写:一页听写本,格子照课本「我会写」的青色田字格画,一个词的格子拼成一条;正在写的那格旁边弹一张写字卡(同课本的写字格),「写好了」字缩进那一格;
@@ -47,13 +46,6 @@ ${BTN_CSS}
   .ttl { font-size:22px; font-weight:700; }
   .row { display:flex; gap:12px; flex-wrap:wrap; }
   [hidden] { display:none !important; }
-  /* 开始(首页听写卡进来的) */
-  .grow { flex:1; display:flex; flex-direction:column; justify-content:center; gap:28px; }
-  #v-start .grow { align-items:center; text-align:center; }
-  #v-start .hd { font-size:30px; font-weight:700; }
-  #v-start .sub { color:var(--dim); font-size:18px; }
-  #v-start .acts { display:flex; flex-direction:column; gap:14px; align-items:center; }
-  .av { width:64px; height:64px; border-radius:32px; background:var(--tutor); border:2px solid var(--tutor-line); display:grid; place-items:center; font-size:26px; color:var(--tutor-ink); flex:none; }
 
   /* ---- 书页那两屏共用:顶栏(左边让出胶囊)、滚的那一块、底下的字幕 ---- */
   .bv { height:100vh; height:100dvh; padding:0; gap:0; }
@@ -238,16 +230,6 @@ ${SNAP_CSS}
 ${TUTOR_FACE_CSS}
 </style></head>
 <body>
-<div class="view" id="v-start">
-  <div class="bar"><span class="bk-slot"></span></div>
-  <div class="grow">
-    <div class="av" id="s-av"></div>
-    <div class="hd" id="s-big">听写</div>
-    <div class="sub" id="s-sub"></div>
-    <div class="acts" id="s-acts"></div>
-  </div>
-</div>
-
 <div class="view bv" id="v-book">
   <div class="tb">
     <span class="tt" id="b-title">词语表</span>
@@ -338,7 +320,7 @@ ${BTN_JS}
   var cn = function (n) { return n <= 10 ? CN[n] : n < 20 ? '十' + CN[n - 10] : CN[Math.floor(n / 10)] + '十' + (n % 10 ? CN[n % 10] : ''); };
 
   var q = new URLSearchParams(location.search);
-  var HOME = q.get('home'); var N = Number(q.get('n') || 0); var TUTOR = q.get('tutor');
+  var TUTOR = q.get('tutor');
   /** 家长看录像时,这一页开在录像外壳的 iframe 里:只照记录画,不发事件、不念、点不动 */
   var REEL_ID = q.get('reel');
   // 录像里只记出错,不报打开
@@ -475,39 +457,6 @@ ${BTN_JS}
   };
 
   // ---------- 开始(首页的听写卡进来) ----------
-  var avatarText = function () { return (S.v.tutor || '老师').slice(0, 1); };
-  var renderStart = function () {
-    var v = S.v; var total = v.sizes.length; var wrote = v.written.filter(Boolean).length;
-    $('#s-av').textContent = avatarText();
-    $('#s-big').textContent = '听写 · ' + cn(total) + '个词';
-    var acts = $('#s-acts');
-    if (v.done) {
-      $('#s-sub').textContent = '今天写过了';
-      acts.replaceChildren(h('button', { 'class': 'main', on: { click: function () { start(true); } } }, ico('start'), lbl('再听写一次')), h('button', { 'class': 'tool', on: { click: openCheck } }, ico('look'), lbl('看看写的')));
-    } else if (v.voice === false) {
-      $('#s-sub').textContent = NO_VOICE;
-      acts.replaceChildren(h('button', { 'class': 'main', on: { click: goHome } }, ico('home'), lbl('回首页')));
-    } else if (wrote > 0) {
-      $('#s-sub').textContent = '写到第' + cn(wrote + 1) + '个了';
-      acts.replaceChildren(h('button', { 'class': 'main', on: { click: function () { openListen(); } } }, ico('start'), lbl('接着写')));
-    } else {
-      $('#s-sub').textContent = v.tutor + '念,你在田字格里写';
-      acts.replaceChildren(h('button', { 'class': 'main', on: { click: function () { openListen(); } } }, ico('start'), lbl('开始')));
-    }
-    show('start');
-  };
-  var start = function (fresh) {
-    api('POST', '/api/dictation', { home: HOME, n: N, fresh: Boolean(fresh) }).then(function (v) {
-      setView(v);
-      if (v.checked && !v.done) openCheck(); else renderStart();
-    }, function () {
-      $('#s-big').textContent = '首页换过了';
-      $('#s-sub').textContent = '回首页看看';
-      $('#s-acts').replaceChildren(h('button', { 'class': 'main', on: { click: goHome } }, ico('home'), lbl('回首页')));
-      show('start');
-    });
-  };
-
   // ---------- 选一课:课本书后的词语表 / 写字表 ----------
   /** B.data = /api/dictation/book 回的;tab = ci 词语表 / zi 写字表;pick = 选中那一行的 key;off = 划掉的词(第几个) */
   var B = { data: null, tab: 'ci', pick: null, off: {}, resume: null };
@@ -955,7 +904,7 @@ ${BTN_JS}
       S.v.written[k] = true; S.v.mine[k] = chars;
       closeCard(true);
       openListen();
-    }, function () { start(false); });
+    }, function () { bootTutor(); });
   };
   /** 不会写,给答案:服务端回这一个字(并记下),写了一半的清掉,书上的字一笔一笔写 */
   var reveal = function () {
@@ -1168,7 +1117,7 @@ ${BTN_JS}
   };
 ${REEL_MODE_JS}
   api('GET', '/api/kid/home').then(function (j) { TUTORS = j.tutors || []; showFace(); }, function () {});
-  if (REEL_ID) reelBoot(); else if (HOME) start(false); else bootTutor();
+  if (REEL_ID) reelBoot(); else bootTutor();
 })();
 </script>
 </body></html>`;

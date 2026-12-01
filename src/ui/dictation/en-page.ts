@@ -1,7 +1,7 @@
 /**
  * 英文单词听写(/dictation?lang=en):老师念一个单词(念两遍),孩子在四线三格里写整个单词;
  * 不会写点「给答案」,单词灰灰地打底,照着描一遍;全写完交卷,正确的单词淡淡叠在他写的上面,自己对——不逐字母比、不问「再写一遍?」,
- * 想再写自己点。从首页英语老师卡上的「单词听写」进来(?home=&n=),或者「单词本」(?tutor=&lang=en,从照片行挑词、接着写或拍新的一张)。
+ * 想再写自己点。从英语老师页打开「单词本」(?tutor=&lang=en)，从照片行挑词、接着写或拍新的一张。
  * 接口和汉字的一样(src/app/dictation/route.ts),会话带 lang = en、一个单词一格;笔迹的点记在 2048 × 512 的尺子上(en-box.ts)。
  * 孩子端:没有对错、没有分数、没有报错的字。用 String.raw:脚本里不写反斜杠转义与反引号。
  */
@@ -224,7 +224,7 @@ ${BTN_JS}
   var pathD = function (pts) { var d = 'M' + pts[0][0] + ' ' + pts[0][1]; if (pts.length === 1) d += ' L' + (pts[0][0] + 1) + ' ' + pts[0][1]; for (var i = 1; i < pts.length; i++) d += ' L' + pts[i][0] + ' ' + pts[i][1]; return d; };
 
   var q = new URLSearchParams(location.search);
-  var HOME = q.get('home'); var N = Number(q.get('n') || 0); var TUTOR = q.get('tutor');
+  var TUTOR = q.get('tutor');
   /** 家长看录像时,这一页开在录像外壳的 iframe 里:只照记录画,不发事件、不念、点不动 */
   var REEL_ID = q.get('reel');
   // 录像里只记出错,不报打开
@@ -581,7 +581,6 @@ ${BTN_JS}
   };
 
   if (REEL_ID) reelBoot();
-  else if (HOME) api('POST', '/api/dictation', { home: HOME, n: N }).then(begin, goHome);
   else openWordBook();
 })();
 </script>

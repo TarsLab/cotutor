@@ -180,14 +180,7 @@ ${EN_BOX_JS}
     if (waiting.length) body.append(h('div', { 'class': 'muted', text: '还没写:' + waiting.map(function (r) { return r.w.chars; }).join('、') }));
 
     var again = rows.filter(function (r) { return r.a && (r.shown.length || wrong(r.a) || r.rs.length); }).map(function (r) { return r.w; });
-    if (again.length) {
-      body.append(h('div', { 'class': 'sec', text: '要再练的词:复制进 home/draft.md,下次听写' }));
-      var fence = String.fromCharCode(96, 96, 96);
-      var text = fence + 'dictation' + (s.tutor ? ' ' + s.tutor : '') + String.fromCharCode(10) + again.map(function (w) { return w.chars + (w.say ? ' ' + w.say : ''); }).join(String.fromCharCode(10)) + String.fromCharCode(10) + fence;
-      var ta = h('textarea', { readonly: 'readonly' }); ta.value = text;
-      ta.addEventListener('focus', function () { ta.select(); });
-      body.append(ta);
-    }
+    if (again.length) body.append(h('div', { class: 'sec', text: '再练的词 · ' + again.map(w => w.chars).join('、') }));
   };
 
   var item = function (s, r) {
@@ -223,7 +216,7 @@ ${EN_BOX_JS}
     api('/api/dictation/' + id).then(render);
   };
   api('/api/dictation').then(function (j) {
-    if (!j.sessions.length) { $('#body').replaceChildren(h('div', { 'class': 'empty', text: '还没有听写过。在首页(home/draft.md)放一张听写卡,孩子点开就能写。' })); return; }
+    if (!j.sessions.length) { $('#body').replaceChildren(h('div', { 'class': 'empty', text: '还没有听写过。孩子可以从语文听写或英语单词本开始。' })); return; }
     var box = $('#dates');
     j.sessions.forEach(function (s) {
       var d = new Date(s.startedAt);

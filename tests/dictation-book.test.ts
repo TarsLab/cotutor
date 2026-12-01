@@ -26,7 +26,6 @@ const root = mkdtempSync(join(tmpdir(), 'cotutor-dict-book-'));
 let hasBook = true;
 const deps: Deps = {
   root, now: () => new Date(2026, 10, 22, 19, 30),
-  card: async () => null,
   reader: (x) => x ?? 'chinese-tutor',
   display: () => '语文老师', face: () => null, say: async () => null, voiced: () => true, medians: async () => null,
   recognize: async () => ({ ok: false, items: [], lesson: null, full: [], ms: 0, error: 'no' }) as never,

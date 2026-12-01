@@ -89,7 +89,6 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   check('缺省不是整数', has(fixesAfter('最多问: 数,可空', '最多问: 数,缺省 两'), '不是整数'));
   check('范围反了', has(fixesAfter('最多问: 数,可空', '最多问: 数,可空,4 到 1'), '反了'));
   check('参数写了两次', has(fixesAfter('最多问: 数', '词: 数'), '写了两次', lineOf('最多问:')));
-  check('参数不能叫讲法', has(fixesAfter('最多问: 数', '讲法: 数'), '不能叫「讲法」'));
   check('裁段的名字不是参数', has(fixesAfter('{{有 词}}', '{{有 单词}}'), '「单词」不是这个 activity 的参数', lineOf('{{有 词}}')));
   check('守卫不配对', has(fixesAfter('{{/有}}\n', ''), '没有配对', lineOf('{{有 词}}')));
   check('多一个 {{/有}}', has(fixesAfter('### 怎么收', '{{/有}}\n### 怎么收'), '多了一个'));

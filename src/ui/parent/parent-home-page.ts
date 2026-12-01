@@ -1,8 +1,6 @@
 /**
  * 家长端「首页」(/parent/home):
  * 左边(手机上是上面)是孩子端首页本身——iframe 装 /preview(孩子端页面的预览模式),按孩子设备的尺寸开、等比缩进来,可切 iPad / 手机;
- * 点牌上的按钮在旁边改它(字、讲法、留多久),改字时牌上跟着变;点后面那张牌换老师;听写点了去改这周的词,方砖点了去它的开关。
- * 预览下面一排是老师的先后(按住左右拖)、孩子看不到的按钮;右边是百炼(没配时在最上面)、改着的那颗、这位老师「每天都在」的、在不在首页。
  * 另一个标签「记录」是 /parent。零依赖内联脚本,只走 /api/parent/*;每次现读,改了马上发到孩子的首页(src/app/http/parent-home.ts)。
  * iframe 一挪地方就会重新加载:它在 #pv 里常驻,重画只动 #pv-under 与 #body。
  * 用 String.raw:脚本里的反斜杠原样留着;脚本里不写反引号和 ${。
@@ -100,7 +98,7 @@ ${BRAND_CSS}
   .btns .go { margin-left:auto; height:44px; padding:0 22px; border:0; border-radius:12px; background:var(--ink); color:#fff; font-size:15px; font-weight:600; cursor:pointer; }
   .btns .go:disabled { opacity:.35; }
   .x { height:44px; padding:0 10px; border:0; background:transparent; color:var(--accent); font-size:15px; cursor:pointer; }
-  /* 改一个按钮 / 这周的词(窄屏):整屏盖上 */
+  /* 家长设置(窄屏):整屏盖上 */
   .sheet { position:fixed; inset:0; background:var(--paper); overflow:auto; z-index:10; display:none; }
   .sheet.on { display:block; }
   .nav { display:flex; align-items:center; justify-content:space-between; }
@@ -275,17 +273,9 @@ ${pageDomJs(3200)}
   const TILE_NOTE = { textbook: '翻开这一科的课本:预习新课、复习学过的都在这里,孩子先说想看哪一课', check: '作业写完拍给老师,一次看一处、改一处', talk: '孩子拍今天学的那页,看着页先跟读,再用英文一问一答' };
   const sw = (on, label, click, disabled) => h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, disabled: disabled || null, on: { click } });
   const md = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
-  // 留多久:只今天 = 今天;到周日 = 这周日(今天是周日就是今天);一直 = 不写
-  const sunday = (today) => { const [y, m, d] = today.split('-').map(Number); const t = new Date(y, m - 1, d); t.setDate(t.getDate() + ((7 - t.getDay()) % 7)); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const WIDE = window.matchMedia('(min-width:1000px)');
 
   let D = null; let cur = null;
-  /** 在改哪一个按钮(宽屏右栏):下标;null = 没选 */
-  let sel = null;
-  /** 右栏的表单改了还没发:这时别让心跳重画把字抹掉 */
-  let dirty = false;
-  /** 预览里改着的(只在预览里,发布了才到孩子那边):edit = 改的那颗 {k, kind, label, until},add = 新加那颗的字 */
-  let draft = { edit: null };
 
   // ---- 孩子端首页本身:iframe 装 /preview,按孩子设备的尺寸开,等比缩进来 ----
   const SIZES = { tablet: [1180, 820], phone: [390, 844] };
@@ -301,18 +291,15 @@ ${pageDomJs(3200)}
     for (const b of document.querySelectorAll('#pvdev button')) b.classList.toggle('on', b.dataset.d === dev);
   };
   const pvSet = (o) => { try { const w = $('#pvf').contentWindow; if (w && typeof w.cotutorPreviewSet === 'function') w.cotutorPreviewSet(o); } catch (e) {} };
-  /** 告诉预览:最前那张是谁、在改哪颗、改成什么;reload = 发布了,重读孩子的首页 */
-  const pvSync = (reload) => pvSet({ front: cur, pv: cur ? { tutor: cur, sel, edit: draft.edit } : null, reload: Boolean(reload) });
-  // 预览里点了什么(孩子端页面经 window.parent.cotutorPreview 说):换老师、改哪颗、去改这周的词
+  const pvSync = (reload) => pvSet({ front: cur, reload: Boolean(reload) });
   window.cotutorPreview = (ev) => {
     if (!ev || !D) return;
     if (ev.act === 'ready') { pvSync(); return; }
     const t = D.tutors.find((x) => x.name === ev.tutor);
     if (!t) return;
     if (t.name !== cur) choose(t.name, true);
-    if (ev.act === 'button') { if (typeof ev.id === 'number') pick(ev.id); }
-    else if (ev.act === 'tile') { const el = $('#daily-tile-' + ev.id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-    else if (ev.act === 'extra') editWords(t);
+    const id = ev.act === 'tile' ? 'daily-tile-' + ev.id : ev.act === 'extra' ? 'daily-dictation' : ev.id;
+    if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
   for (const b of document.querySelectorAll('#pvdev button')) b.addEventListener('click', () => { dev = picked = b.dataset.d; try { localStorage.setItem('parent-home-dev', dev); } catch (e) {} fit(); });
   window.addEventListener('resize', fit);
@@ -466,26 +453,18 @@ ${pageDomJs(3200)}
     QR.d = await api('GET', '/api/parent/qr').catch(() => null);
     document.title = D.title + ' · 家长';
     $('#title').textContent = D.title;
-    $('#pub').textContent = D.home ? md(D.home.publishedAt.slice(0, 10)) + ' ' + new Date(D.home.publishedAt).toTimeString().slice(0, 5) + ' 发布 · 改了马上到孩子的首页' : '还没发布过';
-    if (!cur || !D.tutors.some((t) => t.name === cur)) { const first = D.tutors.find((t) => !t.hidden) || D.tutors[0]; cur = first && first.name; sel = null; draft = { edit: null }; }
+    if (!cur || !D.tutors.some((t) => t.name === cur)) { const first = D.tutors.find((t) => !t.hidden) || D.tutors[0]; cur = first && first.name; }
     if (!$('#pvf').getAttribute('src')) $('#pvf').setAttribute('src', '/preview?front=' + encodeURIComponent(cur || ''));
     render();
   };
   const save = async (method, path, body, ok) => {
-    try { const r = await api(method, path, body); if (ok) toast(ok); draft = { edit: null }; return r; }
+    try { const r = await api(method, path, body); if (ok) toast(ok); return r; }
     catch (e) { toast('没改成:' + e.message); return null; }
     finally { await load(); pvSync(true); }
   };
   const tutorOf = () => D.tutors.find((t) => t.name === cur);
   /** 看哪位老师;fromPreview = 预览里换过去的,不用再告诉它 */
-  const choose = (name, fromPreview) => { if (name === cur) return; cur = name; sel = null; lookStop(); LOOK.open = null; dirty = false; draft = { edit: null }; render(); if (!fromPreview) pvSync(); };
-  /** 改第 k 颗(-1 = 加一个):宽屏在右栏,窄屏整屏的表单 */
-  const pick = (k) => {
-    const t = tutorOf(); if (!t) return;
-    if (!WIDE.matches) { editButton(t, k); return; }
-    sel = k; lookStop(); LOOK.open = null; dirty = false; draft = { edit: null }; render();
-    setTimeout(() => { const el = $('#b-label'); if (el) el.focus(); }, 50);
-  };
+  const choose = (name, fromPreview) => { if (name === cur) return; cur = name; lookStop(); LOOK.open = null; render(); if (!fromPreview) pvSync(); };
   const setExtras = (t, kind, on) => {
     const now = t.extras.filter((x) => x !== kind);
     if (on) now.push(kind);
@@ -530,7 +509,7 @@ ${pageDomJs(3200)}
       if (to === from) { for (const r of all) { r.style.transform = ''; r.classList.remove('drag', 'slide'); } return; }
       const names = D.tutors.map((x) => x.name); const n = names.splice(from, 1)[0]; names.splice(to, 0, n);
       // 拖的是谁就看谁:预览里他抽到最前,能看到排过之后的牌堆
-      cur = n; sel = null; dirty = false; draft = { edit: null };
+      cur = n;
       putOrder(names);
     };
     el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
@@ -542,14 +521,10 @@ ${pageDomJs(3200)}
     const off = $('#pvoff');
     off.classList.toggle('on', Boolean(t && t.hidden));
     off.textContent = t && t.hidden ? t.display + '现在不在孩子的首页上(「在孩子的首页上」打开)' : '';
-    // 预览下面:老师的先后、孩子看不到的按钮
+    // 预览下面可以调整老师顺序
     const under = [h('div', {}, h('div', { class: 'gh' }, h('span', {}, '老师的先后 · 按住左右拖,排第一的在最前')), orderRow())];
-    if (t) {
-      const gone = t.buttons.map((b, k) => ({ b, k })).filter((x) => x.b.until && x.b.until < D.today);
-      if (gone.length) under.push(h('div', {}, h('div', { class: 'gh' }, h('span', {}, '孩子现在看不到的按钮(留到的日子过了)')), h('div', { class: 'grp' }, ...gone.map((x) => h('button', { type: 'button', class: 'it', on: { click: () => pick(x.k) } }, h('span', { class: 'tx' }, h('b', {}, x.b.label), x.b.brief ? h('small', {}, '讲法:' + x.b.brief) : null), h('span', { class: 'tag' }, '过了'), h('span', { class: 'chev', html: CHEV }))))));
-    }
     $('#pv-under').replaceChildren(...under);
-    if (!t) { blDraw(); $('#body').replaceChildren(h('div', {}, blEl, h('p', { class: 'note' }, '还没有老师(cotutor.json 里 -tutor 结尾、开着的)'))); return; }
+    if (!t) { blDraw(); $('#body').replaceChildren(h('div', {}, blEl, h('p', { class: 'note' }, '还没有启用的老师'))); return; }
     const wide = WIDE.matches;
     // 每天都在
     const has = (k) => t.extras.includes(k);
@@ -558,8 +533,14 @@ ${pageDomJs(3200)}
     for (const x of t.tiles || []) daily.push(h('div', { class: 'it', id: 'daily-tile-' + x.id }, h('span', { class: 'tx' }, h('b', {}, x.label), h('small', {}, !x.usable ? '「' + x.label + '」那份 activity 文件写坏了,孩子那边先不出(工作台看)' : (x.usingBook ? '在用《' + x.usingBook + '》。' : '') + (x.noBook || (x.usingBook ? '' : TILE_NOTE[x.id])), x.noBook ? h('a', { href: '/parent/books' }, ' 去传 ›') : null)), sw(x.on, x.label, () => save('PATCH', '/api/parent/settings', { tutors: { [t.name]: { tiles: { [x.id]: !x.on } } } }))));
     // 每本照片册各有一项，点开按天导出 PDF。
     for (const book of t.books) daily.push(h('button', { type: 'button', class: 'it', on: { click: () => exportHomework(t, book) } }, h('span', { class: 'tx' }, h('b', {}, book.title), h('small', {}, book.days.length ? book.days.length + ' 天,最近 ' + book.days[book.days.length - 1].title + ' · 点开导出 PDF' : '孩子拍进这本册的照片会按天攒在这里')), h('span', { class: 'chev', html: CHEV })));
-    daily.push(h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '听写'), h('small', {}, t.lang === 'en' ? '打开后有「单词本」，可以拍新词，也可以从拍过的一行再听写。设了这周的词，还会出现「单词听写」。' : '打开后可以选一课或拍照听写。设了这周的词，孩子点「听写」直接写。')), sw(has('dictation'), '听写', () => setExtras(t, 'dictation', !has('dictation')))));
-    if (has('dictation') || t.dictation) daily.push(h('button', { type: 'button', class: 'it', on: { click: () => editWords(t) } }, h('span', { class: 'tx' }, h('b', {}, '这周的词'), h('small', {}, t.dictation && t.dictation.length ? t.dictation.length + ' 个词:' + t.dictation.map((w) => w.chars).join('、') : '还没设')), h('span', { class: 'chev', html: CHEV })));
+    daily.push(h('div', { class: 'it' }, h('span', { class: 'tx' }, h('b', { id: 'daily-dictation' }, '听写'), h('small', {}, t.lang === 'en' ? '打开后有「单词本」，可以拍新词，也可以从拍过的一行再听写。' : '打开后可以选一课或拍照听写。')), sw(has('dictation'), '听写', () => setExtras(t, 'dictation', !has('dictation')))));
+    const lessons = D.lectures.map(lesson => {
+      const select = h('select', { 'aria-label': lesson.title, on: { change: () => save('PUT', '/api/parent/home/lecture', { id: lesson.id, owner: select.value || false }) } },
+        h('option', { value: '' }, '收起'), ...D.tutors.filter(t => lesson.tutors.includes(t.name)).map(t => h('option', { value: t.name }, t.display)));
+      select.value = lesson.tutors.includes(lesson.owner) ? lesson.owner : '';
+      return h('label', { class: 'it', id: 'lecture/' + lesson.id }, h('span', { class: 'tx' }, lesson.title), select);
+    });
+    const classroom = lessons.length ? h('div', {}, h('div', { class: 'gh' }, '小课堂'), h('div', { class: 'grp' }, ...lessons)) : null;
     const extras = h('div', {}, h('div', { class: 'gh' }, h('span', {}, '每天都在 · ' + t.display)), h('div', { class: 'grp' }, ...daily));
     const self = h('div', {}, h('div', { class: 'gh' }, h('span', {}, '这位老师 · ' + t.display)), h('div', { class: 'grp' },
       h('button', { type: 'button', class: 'it', on: { click: () => openLook(t) } }, avatar(t), h('span', { class: 'tx' }, h('b', {}, '样子与声音'), h('small', {}, '说话:' + t.voices.mouth + ' · 点读:' + (t.voices.card || '没配'))), h('span', { class: 'chev', html: CHEV })),
@@ -569,9 +550,7 @@ ${pageDomJs(3200)}
       if (!(await save('PATCH', '/api/parent/settings', { kid: { resumeHours: hours.valueAsNumber } }, '存好了'))) hours.value = String(D.resumeHours);
     });
     const interval = h('label', { class: 'it' }, h('span', { class: 'tx' }, h('b', {}, '隔多久算新的一次'), h('small', {}, '同一天里，孩子和老师都停了这么久，再进来就开新话题。开启自动记账时，也按这个时间等。')), hours, '小时');
-    const pane = !wide ? null : LOOK.open === t.name ? lookPanel() : sel === null || (sel >= 0 && !t.buttons[sel])
-      ? h('div', { class: 'grp hint' }, '点左边牌上的按钮,在这里改它的字和讲法;', h('br'), '改的时候牌上跟着变,点「发布」才到孩子那边。')
-      : inlineForm(t, sel);
+    const pane = wide && LOOK.open === t.name ? lookPanel() : null;
     blDraw();
     qrDraw();
     // 没配、key 或业务空间不对:要改的就是这一块,放最上面、展开,别让家长往下翻
@@ -579,51 +558,9 @@ ${pageDomJs(3200)}
     if (blFix && BL.st.canEdit && !BL.opened) { BL.opened = true; BL.open = true; }
     const blTop = BL.st && (!BL.st.ready || blFix);
     if (wide) $('#qrtop').replaceChildren(); else $('#qrtop').replaceChildren(qrEl);
-    $('#body').replaceChildren(h('div', {}, blTop ? blEl : null, wide ? qrEl : null, pane, extras, self, interval, blTop ? null : blEl));
+    $('#body').replaceChildren(h('div', {}, blTop ? blEl : null, wide ? qrEl : null, pane, extras, classroom, self, interval, blTop ? null : blEl));
   };
 
-  // ---- 改一个按钮的表单(按钮由编程助手排,这里只改字、讲法、留多久):窄屏整屏盖上,宽屏在右栏;预览里那颗跟着变 ----
-  const buttonForm = (t, k, done) => {
-    const b = Object.assign({}, t.buttons[k]);
-    const label = h('input', { class: 'fld', id: 'b-label', maxlength: '40', placeholder: '孩子的口吻,如「我要预习小蝌蚪找妈妈」' }); label.value = b.label;
-    const brief = h('textarea', { class: 'fld', id: 'b-brief', rows: '5', placeholder: '写给老师的:从哪开始、重点是什么、讲到哪收' }); brief.value = b.brief || '';
-    const count = h('span', {});
-    const go = h('button', { type: 'button', class: 'go' }, '发布');
-    const keeps = [['', '一直留着'], [D.today, '只今天'], [sunday(D.today), '到周日']];
-    let keep = !b.until ? '' : b.until === D.today ? D.today : sunday(D.today);
-    if (b.until && b.until !== D.today && b.until !== sunday(D.today)) keeps.push([b.until, '到 ' + md(b.until)]), keep = b.until;
-    const seg = h('div', { class: 'seg' });
-    const drawSeg = () => seg.replaceChildren(...keeps.map(([v, l]) => h('button', { type: 'button', class: v === keep ? 'on' : '', on: { click: () => { keep = v; dirty = true; drawSeg(); tell(); } } }, l)));
-    const sync = () => { const n = Array.from(label.value.trim()).length; count.textContent = n + ' / 16'; count.style.color = n > 16 ? 'var(--red)' : ''; go.disabled = !n || n > 16; };
-    // 预览里的那颗跟着变;只在预览里,发布了才到孩子那边
-    const tell = () => { const lb = label.value.trim(); draft = { edit: { k, kind: b.kind, label: lb || b.label, until: keep || undefined } }; pvSync(); };
-    label.addEventListener('input', () => { dirty = true; sync(); tell(); });
-    brief.addEventListener('input', () => { dirty = true; });
-    drawSeg(); sync(); tell();
-    go.addEventListener('click', async () => {
-      const nb = Object.assign({}, b, { label: label.value.trim(), brief: brief.value.trim() || undefined, until: keep || undefined });
-      const list = t.buttons.map((x, j) => (j === k ? nb : x));
-      go.disabled = true; dirty = false;
-      const r = await save('PUT', '/api/parent/home/tutors/' + encodeURIComponent(t.name) + '/buttons', { buttons: list }, '发布了');
-      if (r) done(k); else go.disabled = false;
-    });
-    const del = h('button', { type: 'button', class: 'del', on: { click: async () => { dirty = false; const r = await save('PUT', '/api/parent/home/tutors/' + encodeURIComponent(t.name) + '/buttons', { buttons: t.buttons.filter((_x, j) => j !== k) }, '删掉了'); if (r) done(null); } } }, '删掉这个按钮');
-    const what = b.kind === 'lecture' ? '小课堂 ' + b.bundle : 'activity ' + b.activity;
-    return {
-      title: t.display + ' · 改按钮', go, del, label,
-      fields: [
-        h('div', { class: 'note' }, what + '(从编程助手排的,这里只改字和讲法)'),
-        h('div', {}, h('div', { class: 'gh' }, h('label', { for: 'b-label' }, '按钮上的字(孩子的口吻)'), count), label),
-        h('div', {}, h('div', { class: 'gh' }, h('label', { for: 'b-brief' }, '讲法(写给老师,孩子看不到)')), brief),
-        h('div', {}, h('div', { class: 'gh' }, h('span', {}, '留多久')), seg),
-      ],
-    };
-  };
-  const inlineForm = (t, k) => {
-    const f = buttonForm(t, k, (next) => { sel = next; render(); });
-    const close = h('button', { type: 'button', class: 'x', on: { click: () => { sel = null; dirty = false; draft = { edit: null }; render(); pvSync(); } } }, '收起');
-    return h('div', { class: 'grp box', id: 'pane' }, h('div', { class: 'row2' }, h('b', { style: 'font-size:17px' }, f.title), close), ...f.fields, h('div', { class: 'btns' }, f.del, f.go));
-  };
   const openSheet = (...kids) => { $('#sheet-in').replaceChildren(...kids); $('#sheet').classList.add('on'); window.scrollTo(0, 0); };
   const closeSheet = () => $('#sheet').classList.remove('on');
 
@@ -637,7 +574,7 @@ ${pageDomJs(3200)}
   const lookDraw = () => { const el = $('#look'); if (el) el.replaceWith(lookPanel()); if (VP.kind) vpPaint(); };
   const openLook = async (t) => {
     lookStop(); vpClose(); LOOK.open = t.name; LOOK.d = null; LOOK.saved = false;
-    if (WIDE.matches) { sel = null; render(); } else openSheet(lookPanel());
+    if (WIDE.matches) { render(); } else openSheet(lookPanel());
     try { LOOK.d = await api('GET', lookUrl(t.name)); } catch (e) { toast('读不到:' + e.message); }
     lookDraw();
   };
@@ -789,27 +726,6 @@ ${pageDomJs(3200)}
         h('div', { class: 'grp' }, cur('mouth', '说话的声音 · 老师开口说话'), cur('card', '点读的声音 · 点读卡、单词卡、听写念词')),
         h('div', { class: 'note' }, '改了说话的声音,下次开口就换;已经配好音的卡,下次点开才换。')));
   }
-  const editButton = (t, k) => {
-    const f = buttonForm(t, k, () => closeSheet());
-    openSheet(h('div', { class: 'nav' }, h('button', { type: 'button', on: { click: () => { dirty = false; draft = { edit: null }; closeSheet(); pvSync(); } } }, '取消'), h('b', {}, f.title), f.go), ...f.fields, f.del ? h('button', { type: 'button', class: 'danger', on: { click: () => f.del.click() } }, '删掉这个按钮') : null);
-    setTimeout(() => f.label.focus(), 50);
-  };
-
-  // ---- 这周的词:一行一个,念法空一格写在后面 ----
-  // ---- 这周的词:一行一个,念法空一格写在后面 ----
-  const editWords = (t) => {
-    const en = t.lang === 'en';
-    const ta = h('textarea', { class: 'fld', id: 'w-text', rows: '10', placeholder: en ? 'red\nyellow yellow, a yellow bus\nice-cream' : '春天\n鼓励 鼓励,老师鼓励我的鼓励\n叶 树叶的叶' });
-    ta.value = (t.dictation || []).map((w) => (w.say ? w.chars + ' ' + w.say : w.chars)).join('\n');
-    const go = h('button', { type: 'button' }, '发布');
-    const parse = () => ta.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\S+)(?:\s+(.+))?$/.exec(l); return m[2] ? { chars: m[1], say: m[2] } : { chars: m[1] }; });
-    go.addEventListener('click', async () => { go.disabled = true; const r = await save('PUT', '/api/parent/home/tutors/' + encodeURIComponent(t.name) + '/dictation', { words: parse() }, '发布了'); if (r) closeSheet(); else go.disabled = false; });
-    openSheet(
-      h('div', { class: 'nav' }, h('button', { type: 'button', on: { click: closeSheet } }, '取消'), h('b', {}, t.display + ' · 这周的词'), go),
-      h('div', {}, h('div', { class: 'gh' }, h('label', { for: 'w-text' }, '一行一个词,念法空一格写在后面')), ta),
-      h('div', { class: 'note' }, en ? '一行一个英文单词,念法空一格写在后面,最多 20 个。孩子点「单词听写」,老师一个一个念,每个念两遍;他在四线三格里写整个单词,写完自己对。清空 = 不要这周的词。' : '一个词一到四个汉字,最多 20 个。孩子点「听写」,老师一个一个念,每个念两遍。清空 = 不要这周的词。想从课本上挑,在孩子的 iPad 上点「拍照听写」。'));
-  };
-
   // ---- 作业本导出:一天一行(新的在上),勾几天,一张照片一页的 PDF;缺省勾最近那一天 ----
   const exportHomework = (t, book) => {
     const days = book.days.slice().reverse();
@@ -833,8 +749,8 @@ ${pageDomJs(3200)}
   };
 
   load();
-  WIDE.addEventListener('change', () => { if (!picked) dev = WIDE.matches ? 'tablet' : 'phone'; if (D) { closeSheet(); sel = null; draft = { edit: null }; render(); pvSync(); } else fit(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet').classList.contains('on') && !dirty) load(); });
+  WIDE.addEventListener('change', () => { if (!picked) dev = WIDE.matches ? 'tablet' : 'phone'; if (D) { closeSheet(); render(); pvSync(); } else fit(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet').classList.contains('on')) load(); });
 })();
 </script>
 </body></html>

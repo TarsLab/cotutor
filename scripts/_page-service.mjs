@@ -53,7 +53,6 @@ async function serve(home, { homePage = false, tutor, dictation = false, sandbox
   const { loadWorkspace } = await import('../src/app/workspace.ts');
   const { createContext, createHandler } = await import('../src/app/http/app.ts');
   const { makeLiveUpgrade } = await import('../src/app/ws/route.ts');
-  const { publishHome } = await import('../src/runtime/home/store.ts');
   const { localDate } = await import('../src/shared/time.ts');
 
   const workspace = await initWorkspace({ slug: 'probe', name: '小明', dir: join(home, 'ws') });
@@ -74,21 +73,12 @@ async function serve(home, { homePage = false, tutor, dictation = false, sandbox
     writeFileSync(join(ctx.ws.paths.textbooks, dictationBook.file), pdf);
     writeFileSync(join(cache, sha + '.json'), JSON.stringify({ ...dictationBook, sha }));
   }
-  if (homePage || dictation) {
-    const md = ['---', 'for: ' + localDate(ctx.now()), '---', ''];
-    if (homePage) {
-      for (const dir of ['bundles', 'lectures']) {
-        cpSync(fileURLToPath(new URL('../tests/fixtures/' + dir, import.meta.url)), join(root, dir), { recursive: true });
-      }
-      md.push('```tutor chinese-tutor', 'activity 看图说话 我要看图说话', '```', '',
-        '```tutor math-tutor', '小课堂 2026-09-18-po13-jian-8 13 减 8 怎么拆', '小课堂 2026-10-06-pingjunfen 平均分怎么分', '```');
-    }
-    if (dictation) md.push('', '```dictation chinese-tutor', '春天', '鼓励', '叶', '```', '',
-      '```dictation english-tutor', 'red', 'yellow yellow, a yellow bus', '🚌 bus', '```');
-    mkdirSync(ctx.ws.dirs.home, { recursive: true });
-    writeFileSync(join(ctx.ws.dirs.home, 'draft.md'), md.join('\n') + '\n');
-    const pub = await publishHome(ctx.ws, { now: ctx.now() });
-    if (!pub.ok) throw new Error(JSON.stringify(pub.check.issues));
+  if (homePage) {
+    for (const dir of ['bundles','lectures']) cpSync(fileURLToPath(new URL('../tests/fixtures/' + dir, import.meta.url)), join(root, dir), { recursive: true });
+    cfg.kid ??= {};
+    cfg.kid.tutorOrder = ['chinese-tutor', 'math-tutor', 'english-tutor'];
+    writeFileSync(cf, JSON.stringify(cfg));
+    await ctx.reload();
   }
   for (const who of tutor ? [tutor] : homePage ? Object.keys(cfg.tutors) : []) {
     const turn = await ctx.runner.send(who, { from: 'kid', text: '看一下作业', activity: { name: '检查作业', params: {} }, newThread: true, live: {} });

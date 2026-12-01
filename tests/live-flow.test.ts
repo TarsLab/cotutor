@@ -4,7 +4,7 @@
  * 念的时候按下 = 打断(清队列,下一轮上下文包带 cut)→ 挂了落录像;两轮之间安静够久了录像切段(电话不挂,一段一轮,家长端的录像跨段照样拼);
  * 没开 / 不在 live.voices 拒升级;嘴连不上告诉孩子端走板书。
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -261,22 +261,19 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
 
 {
   // ---- activity 也走实时(P3.1):首页按钮的开场 → 嘴不先说、脑照 activity 带;上一句念的是问句,孩子再开口嘴也不先说 ----
-  const { publishHome } = await import('../src/runtime/home/store.ts');
-  mkdirSync(join(wsRoot, 'home'), { recursive: true });
   // 小课堂(2026-11-17 起是一节课里的一页):课包拷进来,牌上第二个按钮是它
   cpSync(fileURLToPath(new URL('./fixtures/bundles/2026-09-18-po13-jian-8/', import.meta.url)), join(wsRoot, 'bundles', '2026-09-18-po13-jian-8'), { recursive: true });
-  writeFileSync(join(wsRoot, 'home', 'draft.md'), '```tutor chinese-tutor\nactivity 聊\n小课堂 2026-09-18-po13-jian-8 看课\n```\n\n## 为什么这么排\n\n试实时\n');
-  const pub = await publishHome(ctx.ws, { now: ctx.now() });
+  ctx.ws.config.kid.lectures = { '2026-09-18-po13-jian-8': 'chinese-tutor' };
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
   const k = await connect('chinese-tutor');
   await until(() => has(k, (m) => m.t === 'ready'));
   const c = fake.conns.at(-1)!;
-  k.ws.send(JSON.stringify({ t: 'send', body: { text: '聊', via: { home: pub.home?.id, button: 0 } } }));
+  k.ws.send(JSON.stringify({ t: 'send', body: { text: '聊', via: { button: 'check' } } }));
   const okTurn = await until(() => has(k, (m) => m.t === 'turn'), 10000);
   const turn = k.msgs.find((m) => m.t === 'turn')!;
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
   const m0 = indexOf(localDate(ctx.now())).messages.find((m) => m.job === turn?.job);
-  check('首页按钮开的 activity:嘴不先说(第一次开口就是照念)、脑照 activity 带(消息记 via 与 activity)、实时轮', pub.ok && okTurn && String(c.responses[0]?.instructions).startsWith('把这几句话原样说给孩子听') && m0?.activity?.name === '聊' && m0?.via?.button === 0 && m0?.live === true, JSON.stringify({ ok: pub.ok, r: c.responses[0], activity: m0?.activity, via: m0?.via, live: m0?.live }));
+  check('首页按钮开的 activity:嘴不先说(第一次开口就是照念)、脑照 activity 带(消息记 via 与 activity)、实时轮', okTurn && String(c.responses[0]?.instructions).startsWith('把这几句话原样说给孩子听') && m0?.activity?.name === '检查作业' && m0?.via?.button === 'check' && m0?.live === true, JSON.stringify({ r: c.responses[0], activity: m0?.activity, via: m0?.via, live: m0?.live }));
 
   // 脑这一轮末句是问句,念完了孩子再开口(答问):嘴也不先说
   fake.kidText = '你先问我吧?';
@@ -298,7 +295,7 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
   await sleep(300);
   const np = k.msgs.length;
-  k.ws.send(JSON.stringify({ t: 'send', body: { text: '放课', via: { home: pub.home?.id, button: 1 }, lecture: { bundle: '2026-09-18-po13-jian-8', watchedMs: 46_000, finished: true, pauses: 0 } } }));
+  k.ws.send(JSON.stringify({ t: 'send', body: { text: '放课', via: { button: 'lecture/2026-09-18-po13-jian-8' }, lecture: { bundle: '2026-09-18-po13-jian-8', watchedMs: 46_000, finished: true, pauses: 0 } } }));
   const okPlay = await until(() => k.msgs.slice(np).some((m) => m.t === 'read' && m.play === true), 15000);
   const playRead = k.msgs.slice(np).find((m) => m.t === 'read' && m.play === true);
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);

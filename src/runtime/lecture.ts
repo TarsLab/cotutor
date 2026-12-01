@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUNDLE_ID_RE } from '../board/cards/kind.ts';
+import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { mp4DurationMs } from '../media/mp4.ts';
 import { LECTURE_FILE, LECTURE_VIDEO, MARK_MAX_POINTS, clockLabel, inkHint, lectureAt, lectureClock, markHead, parseLectureDoc, videoClock, type LectureClock, type LectureMark, type LecturePicture } from '../board/lecture.ts';
 import { bakeMatches, BundleError, elementsAtSvgTime, parseBundle, renderFrameSvg, type LessonBundle } from '../chalk/index.ts';
@@ -18,6 +18,7 @@ export interface Lecture {
   problem: string;
   /** 课包的科目(scene.json 的 subject);没写 = null */
   subject: string | null;
+  activity?: string;
   clock: LectureClock;
   /** 画面的语义(课包的 groups、blocks 与 build 时量好的 bounds):画的地方盖着什么靠它说;视频没有 */
   picture: LecturePicture;
@@ -56,7 +57,7 @@ export async function inspectLecture(ws: LectureDirs, id: string): Promise<{ lec
   if (hasVideo && total === null) problems.push(`lectures/${id}/${LECTURE_VIDEO} 读不出时长(要是 mp4)`);
   if (total !== null) for (const c of doc.chapters.filter((x) => x.start >= total)) problems.push(`lectures/${id}/${LECTURE_FILE} 第 ${c.at} 行:${clockLabel(c.start)} 超过了视频的长度 ${clockLabel(total)}`);
   if (problems.length || total === null) return { lecture: null, problems };
-  return { lecture: { id, title: doc.title, problem: '', subject: doc.subject, clock: videoClock(doc.chapters, total), picture: {}, video: true }, problems: [] };
+  return { lecture: { id, title: doc.title, problem: '', subject: doc.subject, activity: doc.activity, clock: videoClock(doc.chapters, total), picture: {}, video: true }, problems: [] };
 }
 
 /** 读课包:拼法与校验是 src/chalk 的 parseBundle;读不出来时 problem 说为什么(不在 = 没有 problem,让给视频) */
@@ -78,8 +79,8 @@ async function readBundleLecture(ws: LectureDirs, id: string): Promise<{ lecture
   const { scene, picture } = bundle;
   if (!scene.steps.length) return { lecture: null, problem: `bundles/${id}/ 的 manifest.json 没有步(小课堂要逐步讲的课包)` };
   const clock = lectureClock(scene.skeletons, scene.steps);
-  const baked = await readFile(join(dir, 'bake.json'), 'utf8').then((t) => bakeMatches(JSON.parse(t), sceneJson as Record<string, unknown>), () => false);
-  return { lecture: { id, title: scene.title, problem: scene.problem, subject: scene.subject ?? null, clock, picture, video: false, baked } };
+  const baked = await readFile(join(dir, 'bake.json'), 'utf8').then((t) => bakeMatches(JSON.parse(t), sceneJson as Record<string, unknown>)).catch(() => false);
+  return { lecture: { id, title: scene.title, problem: scene.problem, subject: scene.subject ?? null, activity: scene.activity, clock, picture, video: false, baked } };
 }
 
 /** 孩子看完带来的:看了多久、看完没、停过几次;again = 问过以后「再看一遍」又画了(这条只为带画的) */

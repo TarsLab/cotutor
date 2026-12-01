@@ -91,18 +91,12 @@ body.offline .c-tutor .tls .ta, body.gated .c-tutor .tls .ta, body.offline .c-tu
 .c-tutor .wordbook-card .word-lines { align-self:center; display:grid; gap:8px; }
 .c-tutor .word-lines i { display:block; height:18px; border-block:1px solid #9cc59a; background:linear-gradient(#fff 32%,#e8f2e6 32% 66%,#fff 66%); }
 .c-tutor .wordbook-card .ln { display:block; font-size:14px; color:#4f4b45; }
-/* 家长排的听写:一排空格子,几个词几格(最多四格;英文是四线三格,最多两格;家长端时间线上那颗就是这样,一字一格)。
-   首页的竖框里排成两列田字格(最多六格),英文一条一行(最多三条) */
+/* 家长端的听写记录展示手写格。 */
 .c-tutor .bt-x-dictation .dg { display:flex; justify-content:center; align-items:center; gap:4px; padding:0 14px; }
 .c-tutor .bt-x-dictation .dg i { flex:0 1 calc(var(--col) * .19); aspect-ratio:1; border:1.5px solid #d9b97a; background:linear-gradient(var(--tint-sand-line), var(--tint-sand-line)) center / 1px 100% no-repeat, linear-gradient(var(--tint-sand-line), var(--tint-sand-line)) center / 100% 1px no-repeat, #fff; }
 .c-tutor .bt-x-dictation .dg i:nth-child(n+5) { display:none; }
 .c-tutor .bt-x-dictation.en .dg i { flex-basis:calc(var(--col) * .38); aspect-ratio:2; background:linear-gradient(to bottom, #fff 32%, var(--tint-sand-line) 32% 34%, #fff 34% 65%, var(--tint-sand-line) 65% 67%, #fff 67%); }
 .c-tutor .bt-x-dictation.en .dg i:nth-child(n+3) { display:none; }
-.c-tutor .tls > .bt-x-dictation .dg { display:grid; grid-template-columns:repeat(2, 30%); justify-content:center; align-content:center; gap:calc(var(--col) * .05); padding:0; }
-.c-tutor .tls > .bt-x-dictation .dg i:nth-child(-n+6) { display:block; }
-.c-tutor .tls > .bt-x-dictation.en .dg { grid-template-columns:72%; }
-.c-tutor .tls > .bt-x-dictation.en .dg i { aspect-ratio:3.2; }
-.c-tutor .tls > .bt-x-dictation.en .dg i:nth-child(n+4) { display:none; }
 .c-tutor .bt-x-dictation .dr { display:flex; flex-direction:column; align-items:flex-start; }
 .c-tutor .bt-x-dictation .go { display:none; }
 @media (max-width:560px) {

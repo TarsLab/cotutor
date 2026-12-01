@@ -73,8 +73,6 @@ export const ACTIVITY_REPLIES: Readonly<Record<string, string>> = {
 /** 应用认的节标题;工具人那节是 `<工具人>收到什么` */
 export const ACTIVITY_SECTIONS = { params: '家长填的', tutor: '老师怎么带' } as const;
 export const ACTIVITY_TOOL_SECTION_RE = /^(.+?)收到什么$/;
-/** 首页按钮下面已经占用的行名,参数不能叫这些 */
-export const ACTIVITY_RESERVED_PARAMS = ['讲法', '留到'] as const;
 
 export const ActivityParamSchema = z.object({
   name: z.string().min(1),

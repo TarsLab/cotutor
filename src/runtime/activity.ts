@@ -8,7 +8,6 @@ import {
   ACTIVITY_LISTENS,
   ACTIVITY_REPLIES,
   ACTIVITY_PARAM_TYPES,
-  ACTIVITY_RESERVED_PARAMS,
   ACTIVITY_SECTIONS,
   ACTIVITY_SLOT,
   ACTIVITY_TOOLS,
@@ -242,7 +241,6 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   for (const p of a.params) {
     if (names.has(p.name)) fix(`参数「${p.name}」写了两次(第 ${names.get(p.name)} 行已有)`, p.line);
     names.set(p.name, p.line);
-    if ((ACTIVITY_RESERVED_PARAMS as readonly string[]).includes(p.name)) fix(`参数不能叫「${p.name}」:首页按钮下面这一行已经有别的意思`, p.line);
     if (p.min !== undefined && p.type !== '数') fix(`参数「${p.name}」是${p.type},不能写范围`, p.line);
     if (p.min !== undefined && p.max !== undefined && p.min > p.max) fix(`参数「${p.name}」的范围 ${p.min} 到 ${p.max} 反了`, p.line);
     if (p.default !== undefined) {
@@ -320,7 +318,7 @@ export function renderTutorSection(a: Activity, opts: { params?: Record<string, 
 }
 
 /**
- * 首页按钮下面家长填的参数(原文)→ 按 activity 文件的「家长填的」解析成值:按声明的顺序、补缺省、按类型转。
+ * 入口或命令传入的参数(原文)→ 按 activity 文件的「家长填的」解析成值:按声明的顺序、补缺省、按类型转。
  * 写了没有的参数、要填的没填、类型不对,进 issues(一条一句,给首页检查);值里只留解析得了的。
  */
 export function resolveParams(a: Activity, raw: Readonly<Record<string, string>>): { values: Record<string, ActivityValue>; issues: string[] } {

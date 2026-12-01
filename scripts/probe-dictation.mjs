@@ -3,7 +3,7 @@
  * 听写的浏览器回归(按需运行,要本机 Chrome;走真实服务与本地模型替身;课本索引取 tests/_dictation-book.ts):
  * 起临时 workspace 的真实服务,Chrome 开孩子端首页(iPad 横屏 1180×820)→ 语文老师卡上的「听写」→ 选一课(词语表,识字 1《场景歌》,划掉三个)→
  * 听写本上写:照 hanzi-writer-data 的中线用鼠标在写字卡里写,树叶写对、叶子的叶写成页 → 对一对:课本那一行别在页顶、叶子问「再写一遍?」→
- * 点一格看笔顺 → 再写一遍:描红那条、空格那条各写一遍 → 对好了回首页 → 首页听写卡那条路 → 手机宽度 → 家长看录像。没抛异常。
+ * 点一格看笔顺 → 再写一遍:描红那条、空格那条各写一遍 → 对好了回首页 → 拍照和课本之间切换 → 手机宽度 → 家长看录像。没抛异常。
  * 手指走 CDP 的 Input.dispatchMouseEvent(经命中判定),不用 dispatchEvent。
  *
  * 用法:node scripts/probe-dictation.mjs [--out <截图目录>]
@@ -147,14 +147,13 @@ try {
   await tap('#c-done');
   ok('对好了:回首页', await waitFor(`location.pathname === '/'`));
 
-  // ---- 首页的听写卡:开始屏 → 听写本 ----
-  await waitFor(`!!document.querySelector('#tabs [data-tutor="chinese-tutor"]')`);
-  await tap('#tabs [data-tutor="chinese-tutor"]');
-  await waitFor(`!!document.querySelector('#deck .pc.front .bt-x-dictation')`);
-  await tap('#deck .pc.front .bt-x-dictation');
-  ok('首页听写卡:开始屏「听写 · 三个词」', await waitFor(`!!document.querySelector('#v-start.on') && document.querySelector('#s-big').textContent === '听写 · 三个词'`));
-  await tapText('开始');
-  ok('开始:听写本三个词(2、2、1 格),页头没有课名', await waitFor(`[...document.querySelectorAll('#n-nb .wd')].map((w) => w.querySelectorAll('.padbox').length).join() === '2,2,1' && document.querySelector('.nb-hd b').textContent === '听写 · 听写本'`));
+  await waitFor("!!document.querySelector('#tabs [data-tutor=chinese-tutor]')");
+  await tap('#tabs [data-tutor=chinese-tutor]');
+  await tap('#deck .pc.front .bt-x-photo');
+  await waitFor("!!document.querySelector('#v-book.on .bk-row')");
+  await tap('#b-pg .bk-row[data-key=阅读1]');
+  await tap('#b-start');
+  await waitFor("!!document.querySelector('#v-page.on .card')");
   await tapText('不会写,给答案');
   ok('不会写,给答案:卡上一笔一笔写,放完换成照着写', await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent.includes('笔')`) && await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent === '照着灰色的写一遍'`, 15000));
   await shot('08-reveal');

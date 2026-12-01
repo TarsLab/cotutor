@@ -7,13 +7,12 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { activityStatusOf, restoreActivity, shippedActivityText, type ActivityStatus } from '../cli/activities.ts';
-import { EXAMPLES_SUFFIX, activityFile, lectureActivity, listActivities } from '../../runtime/activities.ts';
+import { EXAMPLES_SUFFIX, activityFile, listActivities } from '../../runtime/activities.ts';
 import { sha256 } from '../cli/tutors.ts';
 import type { Workspace } from '../../schema/index.ts';
 import { lintActivity, renderTutorSection, resolveParams, type ActivityIssue } from '../../runtime/activity.ts';
-import type { TutorButton } from '../../board/cards/index.ts';
 import { ACTIVITY_SECTIONS, ACTIVITY_TOOLS, ACTIVITY_TOOL_SECTION_RE, type Activity } from '../../schema/index.ts';
-import { readPublished } from '../../runtime/home/store.ts';
+import { activityEntries } from '../../runtime/home/store.ts';
 
 export interface DevActivityRow {
   tutor: string;
@@ -23,7 +22,7 @@ export interface DevActivityRow {
   basedOn?: string;
   fixes: number;
   notes: number;
-  /** 已发布的首页上用到它的按钮几个(小课堂按钮挂的也算) */
+  /** 首页上用到它的按钮几个(小课堂按钮挂的也算) */
   buttons: number;
   /** <名>.例子.md 里几个例子 */
   examples: number;
@@ -33,7 +32,7 @@ export interface DevActivityRow {
 export interface DevActivityButton {
   label: string;
   kind: 'activity' | 'lecture';
-  /** 按钮下面写的参数原文 */
+  /** 该入口打开时传入的参数 */
   params: Record<string, string>;
   ok: boolean;
   /** 解析出的值(补了缺省)或解析不出的原因 */
@@ -53,19 +52,9 @@ const exampleCount = async (file: string): Promise<number> => {
   return text === null ? 0 : (text.match(/^## /gm) ?? []).length;
 };
 
-/** 已发布首页上这位老师用到这个 activity 的按钮 */
+/** 首页上这位老师用到这个 activity 的按钮 */
 async function homeButtons(ws: Workspace, tutor: string, name: string): Promise<{ label: string; kind: 'activity' | 'lecture'; params: Record<string, string> }[]> {
-  const { home } = await readPublished(ws);
-  const out: { label: string; kind: 'activity' | 'lecture'; params: Record<string, string> }[] = [];
-  const lecture = await lectureActivity(ws.root, tutor);
-  for (const c of home?.cards ?? []) {
-    if (c.kind !== 'tutor' || c.props.tutor !== tutor) continue;
-    for (const b of (c.props.buttons ?? []) as TutorButton[]) {
-      if (b.kind === 'activity' && b.activity === name) out.push({ label: b.label, kind: 'activity', params: b.params });
-      else if (b.kind === 'lecture' && (b.activity ?? lecture) === name) out.push({ label: b.label, kind: 'lecture', params: {} });
-    }
-  }
-  return out;
+  return (await activityEntries(ws, tutor)).filter(b => b.activity === name);
 }
 
 /** 按老师(cotutor.json 的顺序)列 workspace 里的 activity */
@@ -73,7 +62,9 @@ export async function listDevActivities(ws: Workspace): Promise<DevActivityRow[]
   const order = Object.keys(ws.config.tutors);
   const refs = (await listActivities(join(ws.root, 'agents'))).sort((a, b) => ((order.indexOf(a.tutor) + 1 || 999) - (order.indexOf(b.tutor) + 1 || 999)) || a.name.localeCompare(b.name, 'zh'));
   const rows: DevActivityRow[] = [];
+  const entries = new Map<string, Awaited<ReturnType<typeof activityEntries>>>();
   for (const r of refs) {
+    if (!entries.has(r.tutor)) entries.set(r.tutor, await activityEntries(ws, r.tutor));
     const text = await readFile(r.file, 'utf8').catch(() => '');
     const { activity, issues } = lintActivity(text, { fileName: r.name });
     const st = await activityStatusOf(ws.root, r.tutor, r.name);
@@ -85,7 +76,7 @@ export async function listDevActivities(ws: Workspace): Promise<DevActivityRow[]
       ...(st.basedOn ? { basedOn: st.basedOn } : {}),
       fixes: issues.filter((i) => i.level === 'fix').length,
       notes: issues.filter((i) => i.level === 'note').length,
-      buttons: (await homeButtons(ws, r.tutor, r.name)).length,
+      buttons: entries.get(r.tutor)!.filter(b => b.activity === r.name).length,
       examples: await exampleCount(r.file),
     });
   }

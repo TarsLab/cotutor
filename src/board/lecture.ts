@@ -153,6 +153,7 @@ export interface LectureDocIssue {
 export interface LectureDoc {
   title: string;
   subject: string | null;
+  activity?: string;
   /** 一句一条:在视频里的起点(毫秒)与原话 */
   chapters: { start: number; line: string; at: number }[];
   issues: LectureDocIssue[];
@@ -166,6 +167,7 @@ export function parseLectureDoc(md: string): LectureDoc {
   const lines = md.replace(/<!--[\s\S]*?-->/g, (c) => '\n'.repeat(c.split('\n').length - 1)).split(/\r?\n/);
   const issues: LectureDocIssue[] = [];
   let start = 0;
+  let activity: string | undefined;
   let subject: string | null = null;
   if (/^---\s*$/.test(lines[0] ?? '')) {
     const close = lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
@@ -174,7 +176,8 @@ export function parseLectureDoc(md: string): LectureDoc {
       for (let i = 1; i < close; i++) {
         const m = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(lines[i]);
         if (m?.[1] === 'subject' && m[2].trim()) subject = m[2].trim();
-        else if (lines[i].trim()) issues.push({ level: 'note', line: i + 1, text: `frontmatter 只认 subject:${lines[i].trim()}` });
+        else if (m?.[1] === 'activity' && m[2].trim()) activity = m[2].trim();
+        else if (lines[i].trim()) issues.push({ level: 'note', line: i + 1, text: `frontmatter 只认 subject 和 activity:${lines[i].trim()}` });
       }
       start = close + 1;
     }
@@ -197,7 +200,7 @@ export function parseLectureDoc(md: string): LectureDoc {
   if (!title) issues.push({ level: 'fix', line: start + 1, text: '要有一行 # 标题(孩子首页按钮上、老师上下文包里的课名)' });
   if (!chapters.length) issues.push({ level: 'fix', text: '一句都没有:一行一句写「分:秒 原话」,老师靠它知道课里讲了什么、孩子停在哪' });
   else if (chapters[0].start !== 0) issues.push({ level: 'note', line: chapters[0].at, text: `第一句从 ${clockLabel(chapters[0].start)} 起,前面那段老师不知道在讲什么` });
-  return { title, subject, chapters, issues };
+  return { title, subject, ...(activity ? { activity } : {}), chapters, issues };
 }
 
 /** 视频的时钟:一句一段(起点到下一句的起点,最后一句到视频末尾);没有画面元素,SVG 那几个数都是 0 */

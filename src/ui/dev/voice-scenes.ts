@@ -16,7 +16,7 @@ export interface VoiceScene {
 
 export const VOICE_SCENES: VoiceScene[] = [
   { group: '老师这边', name: '刚进页', note: '进页那 5 秒签还没淡:头像整张,气泡「按住我,跟我说话!」', input: { fresh: true }, tutor: 'chinese', expect: 'enter' },
-  { group: '老师这边', name: '安静 · 淡着', note: '进页 5 秒后或按过一次:闲着时头像三成,加一圈 C 环', input: {}, tutor: 'chinese', expect: 'idle' },
+  { group: '老师这边', name: '安静 · 淡着', note: '进页 5 秒后或按过一次:闲着时头像和 C 环一起淡到三成', input: {}, tutor: 'chinese', expect: 'idle' },
   { group: '老师这边', name: '正在叫老师', note: '刚进老师页、换连接,嘴还没连上(一两秒);头像发灰', input: { ready: false }, tutor: 'chinese', expect: 'connecting' },
   { group: '老师这边', name: '老师在说', note: '头像整张、不画环、没有泡泡;说的话在页底字幕条', input: { status: 'mouth' }, tutor: 'chinese', expect: 'tutor' },
   { group: '老师这边', name: '老师在想', note: '思考泡泡:一串小圆圈从头像冒上去', input: { pending: true }, tutor: 'chinese', expect: 'think' },

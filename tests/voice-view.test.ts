@@ -14,7 +14,7 @@ check('每一格的名字不重', new Set(VOICE_SCENES.map((s) => s.group + s.na
 
 const V = (p: Partial<VoiceIn>) => voiceView(voiceIn(p));
 
-// 签上只有头像:闲着才淡(三成 + C 环),别的时候整张,靠泡泡
+// 签上只有头像:闲着才淡(头像和 C 环一起三成),别的时候整张,靠泡泡
 check('闲着才淡:安静、小课堂、点读、关着麦', [{}, { status: 'lecture' }, { status: 'reading' }, { open: true, muted: true }].every((p) => V(p as Partial<VoiceIn>).rest));
 check('不闲着不淡:老师在说、在想、按着、刚进页、有提示', [{ status: 'mouth' }, { pending: true }, { status: 'holding' }, { fresh: true }, { hint: 'stop' }, { turn: true }].every((p) => !V(p as Partial<VoiceIn>).rest));
 check('淡着时没有泡泡', VOICE_SCENES.every((s) => !V(s.input).rest || !V(s.input).bubble));

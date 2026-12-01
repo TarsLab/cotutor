@@ -34,6 +34,6 @@ check('样张的内联脚本能解析', parses);
 check('场景表每一格都在样张里', VOICE_SCENES.every((s) => VOICE_GALLERY_PAGE.includes(s.name)));
 check('气泡的字体内联在页面里(孩子端不连外网)', /@font-face \{ font-family:'CotutorBubble'; src:url\(data:font\/woff2;base64,/.test(VOICE_CSS) && !/fonts\.(googleapis|gstatic)\.com/.test(kid));
 check('泡泡的尖角从边框起、平头,不伸进气泡里', VOICE_JS.includes('stroke-linecap="butt"') && VOICE_CSS.includes('.vb-tail { position:absolute; top:100%;'));
-check('C 环只在淡着、闲着时画', VOICE_CSS.includes('.vb.ghost.vb-rest .vb-av .ring { opacity:.85; }') && VOICE_CSS.includes('.vb-av .ring { opacity:0;'));
+check('C 环只在淡着、闲着时画', VOICE_CSS.includes('.vb.ghost.vb-rest .vb-av .ring, .vb.ghost.vb-rest .vb-av .face { opacity:.3; }') && VOICE_CSS.includes('.vb-av .ring { opacity:0;'));
 check('减弱动态效果时泡泡不弹、不晃', VOICE_CSS.includes('prefers-reduced-motion:reduce'));
 done();

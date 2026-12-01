@@ -1,6 +1,6 @@
 /**
  * 老师签和它的泡泡的样子，孩子端和 /dev/voice 共用(设计稿「老师签 · 漫画对白」,2026-12-01 定)。
- * 签上只有头像:闲着、淡下去以后(.ghost,页面定)头像三成加一圈 C 环,别的时候整张、不画环;签说的话靠泡泡。
+ * 签上只有头像:闲着、淡下去以后(.ghost,页面定)头像和外面一圈 C 环一起淡到三成(整张签一样淡,环不比头像抢眼),别的时候整张、不画环;签说的话靠泡泡。
  * 泡泡:黑粗边白底、一点错开的硬影子;字是站酷快乐体的子集(src/ui/kid/bubble-font.ts),大、离边框远,给孩子看。
  */
 import { inlineScript } from '../shared/inline-lib.ts';
@@ -15,8 +15,7 @@ export const VOICE_CSS = `
   .vb-av > .av .face { left:12%; top:12%; right:auto; bottom:auto; width:76%; height:76%; }
   .vb-av .ring { opacity:0; transition:opacity .25s; }
   .vb-av .face { transition:opacity .25s; }
-  .vb.ghost.vb-rest .vb-av .ring { opacity:.85; }
-  .vb.ghost.vb-rest .vb-av .face { opacity:.3; }
+  .vb.ghost.vb-rest .vb-av .ring, .vb.ghost.vb-rest .vb-av .face { opacity:.3; }
   .vb-dim .vb-av .face { filter:grayscale(.85); }
   .vb .vb-flag { position:absolute; right:0; bottom:1px; background:#fff; color:#435747; border:1px solid #8b998a; border-radius:5px; padding:0 3px; font:700 11px/1.4 sans-serif; }
   .vb [hidden] { display:none; }

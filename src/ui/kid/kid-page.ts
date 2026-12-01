@@ -1474,7 +1474,7 @@ __WORD_DRAW_JS__
   /** ghostT = 进页后几秒把老师的签淡下去(CV_GHOST_MS;按过一次就直接淡) */
   const CV = { capT: 0, give: null, ghostT: 0 };
   const CV_GHOST_MS = 5000;
-  /** 老师的签淡下去(on)/ 回到照常:没淡的那 5 秒签旁边是「按住我,跟我说话!」;淡了以后闲着时头像三成加一圈 C 环(voice-ui.ts 的 .ghost.vb-rest) */
+  /** 老师的签淡下去(on)/ 回到照常:没淡的那 5 秒签旁边是「按住我,跟我说话!」;淡了以后闲着时头像和一圈 C 环一起三成(voice-ui.ts 的 .ghost.vb-rest) */
   const cvGhost = (on) => { clearTimeout(CV.ghostT); CV.ghostT = 0; $('#cv-hold').classList.toggle('ghost', on); voiceSync(); };
   /** 课页与录像共用字幕位置，课页只在可见文字改变时记一笔。cut = 孩子打断了这句:字变淡、后面加「……」 */
   const drawStageCaption = (text, cut) => {

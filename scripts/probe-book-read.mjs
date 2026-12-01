@@ -13,6 +13,8 @@
  *  六之二、停着点一截,还在读这一截时按 ▶:不停,接着往下读。
  *  七、点「朗读中」退出:顶栏回到课名,老师的签回来;告诉服务端 mode 关;底色收掉。
  *  八、孩子再说一句:那一轮的上下文包「孩子做的」里有「自己点了课文听(点读的配音,0.75 倍速)」。
+ *  八之二、快切不留麦克风(getUserMedia 包一层,拿到后多等 1 秒,当 iPad 冷开):退出朗读、200ms 后再进,开到一半的那一路放掉、只开过一次;
+ *      再退出麦克风开回来;麦克风没开着时点「朗读」,按下去那一下不先开麦克风。
  *  九、正常读不记流水;再进朗读、把页面看到的播放进度冻住(假装播放器进度乱了)按 ▶:流水记一行 stall,放完记一行 early(.cotutor/kid-log/)。
  * iPad 横屏各截一张。
  * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--out <截图目录>]
@@ -296,6 +298,34 @@ try {
   const run = JSON.parse(readFileSync(join(wsRoot, 'conversations', T, `${(await day()).date}.${last.job}.run.json`), 'utf8'));
   const pr = run.prompt.slice(run.prompt.indexOf('  board:'), run.prompt.indexOf('  board:') + 2500);
   ok('下一轮的上下文包:孩子做的里有点读', pr.includes('自己点了课文听(点读的配音,0.75 倍速)'), pr);
+
+  // 八之二、快切不留麦克风
+  await evaluate(`(() => { const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md); window.__gum = { calls: 0, tracks: [], delay: 0 }; md.getUserMedia = async (c) => { const g = window.__gum; g.calls++; const st = await orig(c); g.tracks.push(...st.getTracks()); if (g.delay) await new Promise((r) => setTimeout(r, g.delay)); return st; }; })()`);
+  const gum = () => evaluate(`(() => { const g = window.__gum; return { calls: g.calls, live: g.tracks.filter((t) => t.readyState === 'live').length }; })()`);
+  const readTap = async () => { const p = await center('#st-read'); await tapAt(p.x, p.y); };
+  await readTap();
+  await sleep(500);
+  ok('进朗读(麦克风本来开着):不新开', (await topBar()).on && (await gum()).calls === 0, JSON.stringify(await gum()));
+  const nf4 = frames.length;
+  await evaluate(`window.__gum.delay = 1000`);
+  await readTap();
+  await sleep(200);
+  await readTap();
+  await sleep(2200);
+  const g1 = await gum(), modes = frames.slice(nf4).filter((f) => f.t === 'mode').map((f) => f.reading);
+  ok('退出、200ms 后再进(麦克风开到一半):还在朗读,开过一次,开到的那一路放掉了', (await topBar()).on && g1.calls === 1 && g1.live === 0 && modes.join() === 'false,true', JSON.stringify({ g1, modes }));
+  await evaluate(`window.__gum.delay = 0`);
+  await readTap();
+  ok('再退出:麦克风开回来', Boolean(await until(`window.__gum.tracks.some((t) => t.readyState === 'live')`, 8000)) && !(await topBar()).on, JSON.stringify(await gum()));
+  const g2 = await gum();
+  await evaluate(`window.__gum.tracks.forEach((t) => t.stop())`);
+  await readTap();
+  await sleep(1500);
+  const g3 = await gum();
+  ok('麦克风没开着时点「朗读」:按下去不先开', (await topBar()).on && g3.calls === g2.calls && g3.live === 0, JSON.stringify({ g2, g3 }));
+  await readTap();
+  await until(`window.__gum.tracks.some((t) => t.readyState === 'live')`, 8000);
+  await evaluate(`delete navigator.mediaDevices.getUserMedia`);
 
   // 九、流水:正常读不记;进度冻住记 stall、early
   const flows = () => { try { return readFileSync(join(wsRoot, '.cotutor', 'kid-log', `${new Date().toLocaleDateString('sv')}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.k === 'read'); } catch { return []; } };

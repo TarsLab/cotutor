@@ -2130,17 +2130,25 @@ __REEL_DOCK_JS__
       if (mic.ac.state === 'suspended') { const r = mic.ac.resume().catch(() => {}); if (mic.ac !== liveCtx()) await r; }
     } catch { mic.an = null; }
   };
-  /** 要一路有声的麦克风:hot(本来就开着)/ open(新开的,自检过)/ dead(重开 3 回还是哑的)/ none(浏览器没有);同时只开一次 */
+  /** 这会儿该不该开着:朗读模式里不开(iPad 开着麦克风放声走通话那一路),页面在后台不开 */
+  const micWant = () => !RM.on && !document.hidden;
+  /** 要一路有声的麦克风:hot(本来就开着)/ open(新开的,自检过)/ dead(重开 3 回还是哑的)/ none(浏览器没有)/ off(不该开);同时只开一次。
+   *  冷开要 1 秒多,开到一半孩子可能已经进了朗读模式(退出后马上又点「朗读」):每一步等完都再看一眼 micWant,不该开了就放掉,麦克风只跟着最后的状态走 */
   const micOpen = () => {
+    if (!micWant()) return Promise.resolve('off');
     if (micLive()) return Promise.resolve('hot');
     if (mic.opening) return mic.opening;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve('none');
     const t0 = Date.now(), ev = [], mark = (k, v) => ev.push(v === undefined ? [k, Date.now() - t0] : [k, Date.now() - t0, v]);
+    const off = () => { micDrop(); mark('off'); return 'off'; };
     const job = (async () => {
       for (let i = 0; i < 4; i++) {
         micDrop(); if (i) { mark('retry', i); await wait(400 * i); }
+        if (!micWant()) return off();
         await micOpenOnce(); mark('open'); mark('aec', String(mic.aec));
+        if (!micWant()) return off();
         mic.ok = await micProbe(); mark(mic.ok ? 'alive' : 'dead');
+        if (!micWant()) return off();
         if (mic.ok) return 'open';
       }
       return 'dead';
@@ -2157,7 +2165,8 @@ __REEL_DOCK_JS__
     micOpen().catch(() => {});
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!mic.opening) micDrop(); } else micWarm(); });
-  document.addEventListener('pointerdown', micWarm, true);
+  // 按「朗读」不先热麦克风:点下去就进朗读模式,热了也是白开一回(iPad 上关了再开常开到哑的)
+  document.addEventListener('pointerdown', (e) => { if (e.target instanceof Element && e.target.closest('#st-read')) return; micWarm(); }, true);
   document.addEventListener('touchstart', () => {}, { passive: true }); // iOS Safari:没有触摸监听时 :active 不一定触发,按压反馈靠它
   // 按着时话筒开上了没有(没开上时说的话进不去,开上了气泡里才有音量条)
   const hold = { audio: false };

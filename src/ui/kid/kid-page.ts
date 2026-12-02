@@ -48,6 +48,7 @@ const INLINE = {
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
   reel: new URL('./reel.ts', import.meta.url),
+  outbox: new URL('./play-outbox.ts', import.meta.url),
   'live-board': new URL('../../runtime/delivery/player.ts', import.meta.url),
   'voice-view': new URL('./voice-view.ts', import.meta.url),
 } as const;
@@ -490,6 +491,7 @@ __BOARD_JS__
 __LESSON_JS__
 __PHOTO_JS__
 __REEL_JS__
+__PLAY_OUTBOX_JS__
 __LIVE_JS__
 __AUDIO_JS__
 __VOICE_VIEW_JS__
@@ -501,7 +503,7 @@ __BRAND_JS__
   /** 舞台包的版本(src/app/http/stage.ts stageVersion):iframe 的地址带上它,打包过一次就换一个地址,不用浏览器缓存里的旧舞台 */
   const STAGE_V = '__STAGE_V__';
   /** 这份页面的版本(源码的 hash):孩子端记进实录,录像对不上时标「画法已更新」 */
-  const PAGE_V = '__PAGE_V__';
+  const PAGE_V = '__PAGE_V__', THEME_V = '__THEME_V__';
   const stageUrl = (card) => '/stage/?v=' + STAGE_V + '&card=' + encodeURIComponent(card);
   /** 录像里孩子的屏幕(/reel):孩子端的样子,数据是 /reel 给的一个话题;只读、不记、点不动,由录像的时钟驱动 */
   const REEL = MODE.reel === true;
@@ -916,12 +918,14 @@ ${HOME_TILES_JS}
    */
   const openTutor = (t, intent) => {
     unlock();
+    playLeave();
     const visit = ++tutorVisit;
     if (S.stage) closeStage();
     S.tutor = t; S.day = null; S.date = intent.date || null; S.sections = []; S.pending = false;
     S.thread = intent.thread || null; S.newThread = !S.thread;
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
-    BP.base = intent.base; BP.toc = null; BP.entering = Boolean(intent.enter); BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; S.door = intent.thread || null; lsReset();
+    BP.base = intent.base; BP.toc = null; BP.entering = Boolean(intent.enter); BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null; S.door = intent.thread || null; lsReset();
+    PLAY.active = true; PLAY.skew = null; PLAY.reelId = null;
     // 麦克风的自检和通话共用 liveOpen 建的 AudioContext。
     liveOpen(intent);
     renderBar();
@@ -1007,15 +1011,13 @@ ${HOME_TILES_JS}
     return out;
   };
   /** 顶栏:窗停在哪一天(今天写「今天」,以前写「星期五」加小字日子) */
-  const hwTitle = (p) => {
-    const d = BP.dayView || p.day;
+  const hwTitle = (p, d) => {
     $('#st-ttl').replaceChildren(...(d === p.day ? [h('b', {}, '今天')] : [h('b', {}, weekday(d)), h('small', {}, dayTitle(d))]));
   };
   /** 作业本的目录:一周一排(老的在上,这一周在最下;进来停在最下),一天一张小卡(那天第一张的缩图,多张的叠一张),卡下写星期几;点了滚到那一天 */
   const hwToc = async () => {
     const p = LS.l && lessonPage(LS.l);
     if (!p || p.kind !== 'photo' || !p.day) return;
-    const cur = BP.dayView || p.day, weeks = [];
     const visit = tutorVisit;
     const loaded = hwDays(p).map((d) => ({ day: d.day, n: d.photos.length, image: d.photos.length ? '/api/kid/image?p=' + encodeURIComponent(d.photos[0].src) : null }));
     const old = p.older ? await api('GET', hwUrl('days')).catch(() => null) : null;
@@ -1023,7 +1025,16 @@ ${HOME_TILES_JS}
     const archived = (old?.days || []).filter((d) => d.day < loaded[0].day).map((d) => ({
       day: d.day, n: d.n, image: '/api/kid/homework/photo?' + new URLSearchParams({ tutor: S.tutor.name, book: p.title, day: d.day, f: d.first })
     }));
-    for (const d of [...archived, ...loaded]) { const w = weekOf(d.day), last = weeks[weeks.length - 1]; if (last && last.w === w) last.days.push(d); else weeks.push({ w, days: [d] }); }
+    BP.menu = [...archived, ...loaded];
+    lsShow();
+  };
+  const hwMenu = (p, cur, days) => {
+    const box = $('#hwk');
+    if (!days) { box.classList.remove('on'); BP.shown = null; return; }
+    if (BP.shown === days) return;
+    BP.shown = days;
+    const weeks = [];
+    for (const d of days) { const w = weekOf(d.day), last = weeks[weeks.length - 1]; if (last && last.w === w) last.days.push(d); else weeks.push({ w, days: [d] }); }
     const card = (d) => h('button', { type: 'button', class: 'c' + (d.n > 1 ? ' many' : '') + (d.n ? '' : ' none') + (d.day === cur ? ' cur' : ''), 'aria-label': weekday(d.day) + ' ' + dayTitle(d.day) + (d.n ? '' : ',还没拍'), on: { click: () => hwGoDay(d.day) } },
       h('span', { class: 'th' }, d.n ? h('img', { src: d.image, alt: '', loading: 'lazy' }) : h('span', {}, '还没拍')),
       h('b', {}, d.day === p.day ? '今天' : weekday(d.day)));
@@ -1034,10 +1045,10 @@ ${HOME_TILES_JS}
     const ls = $('#hwk .ls'); ls.scrollTop = ls.scrollHeight;
   };
   $('#hwk-x').innerHTML = ICON.close;
-  $('#hwk-x').addEventListener('click', () => $('#hwk').classList.remove('on'));
+  $('#hwk-x').addEventListener('click', () => { BP.menu = null; lsShow(); });
   /** 目录上点了一天:收起目录,舞台滚到那一天的分割线(停下来照挪窗报给服务端) */
   const hwGoDay = async (day) => {
-    $('#hwk').classList.remove('on');
+    BP.menu = null; lsShow();
     pickHide();
     const jump = ++BP.jump;
     let p = lessonPage(LS.l);
@@ -1076,7 +1087,7 @@ ${HOME_TILES_JS}
     for (const src of srcs) { cache.requested.add(src); q.append('src', src); }
     api('GET', hwUrl('past') + '&' + q).then((j) => {
       if (BP.past !== cache) return;
-      Object.assign(cache.marks, j.past);
+      cache.marks = { ...cache.marks, ...j.past };
       lsShow();
     }, () => { for (const src of srcs) cache.requested.delete(src); });
   };
@@ -1111,10 +1122,14 @@ ${HOME_TILES_JS}
       LS.l = lessonStep(lessonActs(LS.l, unsaid ? acts.filter((a) => !LESSON_CAPS.LINE_MARKS.includes(a.do.k)) : acts), { t: 'said' });
     }
   };
+  const lsReplyPaper = (job) => {
+    if (!REEL && LV.jobs.has(job) && LS.l?.at && lessonPage(LS.l)?.kind !== 'lecture') LS.paper = { job, page: LS.l.at };
+  };
   /** 这一节都落完了:记下来,不再看它;unsaid = true 是声音被掐了,没念到的句子不画圈、划、加点 */
   const lsFinish = (unsaid) => {
     if (!LS.job) return;
     lsApply(Infinity, unsaid === true);
+    lsReplyPaper(LS.job);
     LS.seen.add(LS.job); LS.l = lessonDone(LS.l, LS.job); LS.job = null; LS.lead = 0; LS.lines = 0;
     clearTimeout(LS.idleT); LS.idleT = 0;
     lsShow();
@@ -1129,7 +1144,7 @@ ${HOME_TILES_JS}
       if (!(sec.acts && sec.acts.some((a) => a && a.do)) && !sec.lines.some((x) => x.acts && x.acts.some((a) => a && a.do))) {
         if (LS.job) lsFinish();
         LS.l = lessonStep(LS.l, { t: 'round', job: sec.job });
-        if (!sec.partial) LS.seen.add(sec.job);
+        if (!sec.partial) { LS.seen.add(sec.job); lsReplyPaper(sec.job); }
         continue;
       }
       if (LS.job) lsFinish();
@@ -1152,8 +1167,28 @@ ${HOME_TILES_JS}
     if (done) lsIdle();
     lsShow();
   };
-  /** 这节课此刻的样子发给舞台(变了才发);录像记一份(停一下再记,只记变了的) */
-  const lsShow = () => {
+  /** 课页和录像共用的控件状态。旧录像只从纸面本身恢复能确定的部分。 */
+  const lsDesk = (p, hwp) => {
+    const toc = p?.kind === 'book' && BP.toc?.page.src === p.src ? BP.toc : null;
+    const inBook = Boolean(toc && p.title !== '目录');
+    BP.nb = inBook && S.thread ? bpNeighbors(p) : null;
+    return { ...(LS.material && LS.material.page === p?.id ? { material: LS.material.revision } : {}), hand: document.body.classList.contains('hand-left') ? 'left' : 'right', give: penInk(),
+      toc: Boolean(hwp || inBook), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
+      ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
+      day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
+      reading: RM.on, readable: readOk(), read: readView(), rate: RD.rate, one: RM.one };
+  };
+  /** 翻页、圈画、交给老师、老师落笔马上记。滚动和连续写合并，停手或离开时补最后一份。 */
+  const lsCapture = () => {
+    clearTimeout(LS.recT); LS.recT = 0;
+    if (!LS.on || !LS.l || REEL) return;
+    const past = BP.past?.marks;
+    if (LS.l === LS.recorded && past === LS.recordedPast) return;
+    LS.recorded = LS.l; LS.recordedPast = past;
+    const key = JSON.stringify([LS.l, past]);
+    if (key !== LS.recKey) { LS.recKey = key; playRec({ k: 'lesson', l: LS.l, ...(past && Object.keys(past).length ? { past } : {}) }); }
+  };
+  const lsShow = (continuous = false) => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) { LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0); }
@@ -1162,34 +1197,34 @@ ${HOME_TILES_JS}
     if (LS.lookKey !== lookKey) { if (LS.lookKey) pickHide(); LS.lookKey = lookKey; }
     // 作业本(检查作业):顶栏写窗停在哪一天,没有前后的箭头;「目录」是一周一排的小卡
     const hwp = p && p.kind === 'photo' && p.day ? p : null;
-    const hwNav = Boolean(hwp && !REEL);
+    if (!REEL && ((RD.at && RD.at !== LS.l.at) || (ZR.at && ZR.at !== LS.l.at))) readForget();
+    const d = (REEL && S.reel?.f?.desk) || lsDesk(p, hwp);
+    if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
-    if (hwp) hwTitle(hwp); else $('#st-ttl').textContent = p && p.kind === 'book' && p.title !== '目录' ? p.title : '';
-    // 课本的目录:能点的那几项交给舞台;一课里顶栏有「目录」回去(这本书读出了目录才有)
-    const tocOf = p && p.kind === 'book' && BP.toc && BP.toc.page && BP.toc.page.src === p.src && !REEL;
-    const tocOn = tocOf && p.title === '目录';
-    $('#st-toc').hidden = !(tocOf && p.title !== '目录') && !hwNav;
-    // 上一课、下一课:一课里才有(目录上没有);下一课也交给舞台,在这一课最后一页下面摆一行
-    const nb = tocOf && p.title !== '目录' && S.thread ? bpNeighbors(p) : { prev: null, next: null };
-    BP.nb = nb;
-    $('#st-nav').classList.toggle('on', Boolean((tocOf && p.title !== '目录') || hwp));
-    $('#st-prev').hidden = !nb.prev; $('#st-next').hidden = !nb.next;
-    if (nb.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + nb.prev.title);
-    if (nb.next) $('#st-next').setAttribute('aria-label', '下一课:' + nb.next.title);
-    const past = hwp ? BP.past?.marks : null;
+    if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
+    hwMenu(hwp, d.day, hwp && d.menu);
+    $('#st-toc').hidden = !d.toc;
+    $('#st-nav').classList.toggle('on', d.toc);
+    $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
+    if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
+    if (d.next) $('#st-next').setAttribute('aria-label', '下一课:' + d.next);
+    const past = hwp ? (REEL ? S.reel?.f?.past : BP.past?.marks) : null;
     const go = hwp && BP.go ? BP.go : null;
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
     $('#stage').classList.toggle('lcp', Boolean(p && p.kind === 'lecture'));
-    // 翻走了:这一页的点读作废
-    if ((RD.at && RD.at !== LS.l.at) || (ZR.at && ZR.at !== LS.l.at)) readForget();
-    const read = readView();
-    rmUi();
-    const key = JSON.stringify(LS.l) + (tocOn ? '|toc' : '') + '|' + JSON.stringify(read) + '|' + (nb.next ? nb.next.title : '') + '|' + (past ? Object.keys(past).length : '') + '|' + (go ? go.n : '');
-    renderGo();
+    rmUi(d); renderGo(d.give);
+    if (!REEL) {
+      const controls = JSON.stringify(d);
+      const changed = controls !== LS.deskKey;
+      if (changed) { LS.deskKey = controls; playRec({ k: 'desk', d }); }
+      if (!changed && continuous === true && LS.recorded?.at === LS.l.at) { if (!LS.recT) LS.recT = setTimeout(lsCapture, 350); }
+      else lsCapture();
+    }
+    const key = JSON.stringify([LS.l, d.hand, d.entries, d.next, d.read, past, go, LS.playN, LS.paper]);
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: document.body.classList.contains('hand-left') ? 'left' : 'right', color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(tocOn ? { toc: { color: tutorColor(), entries: BP.toc.entries.map((e) => ({ title: e.title, box: e.box })) } } : {}), ...(nb.next ? { next: { title: nb.next.title } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(read ? { read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
-    if (!REEL) { clearTimeout(LS.recT); LS.recT = setTimeout(() => { const k = JSON.stringify(LS.l); if (k !== LS.recKey) { LS.recKey = k; playRec({ k: 'lesson', l: LS.l }); } }, 1500); }
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+
   };
   /** 页铺满:舞台开一次,之后只换状态 */
   const lsOpenStage = () => {
@@ -1198,11 +1233,11 @@ ${HOME_TILES_JS}
     $('#st-ttl').classList.remove('open');
     $('#stage').classList.add('on');
     if (!REEL) playRec({ k: 'caption', text: '' });
-    cvGhost(false); CV.ghostT = setTimeout(() => cvGhost(true), CV_GHOST_MS);
+    if (!REEL) { cvGhost(false); CV.ghostT = setTimeout(() => cvGhost(true), CV_GHOST_MS); }
     frame = h('iframe', { id: 'st-frame', title: 'stage', src: stageUrl(S.stage.id) });
     $('#stage .top').after(frame);
     LS.key = '';
-    rmUi(); renderGo();
+    if (!LS.l) { rmUi({}); renderGo(false); }
   };
   /** 进一节课:回到的(有话题)照服务端记的,新开的铺目录(课本)、照片页或白纸(作业);没有课本就空着,老师会说 */
   const lsStart = (l, jobs) => {
@@ -1212,7 +1247,7 @@ ${HOME_TILES_JS}
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { rmExit(true); readForget(); clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.key = ''; LS.recKey = ''; LS.playN = 0; };
+  const lsReset = () => { rmExit(true); readForget(); clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1220,7 +1255,7 @@ ${HOME_TILES_JS}
     LS.l = lessonStep(LS.l, ev);
     if (ev.t === 'stroke') LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
     if (ev.t === 'wipe') LS.inkAt = Math.min(LS.inkAt, lsInk());
-    lsShow();
+    lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
   /** 「给老师看」能不能按:这一轮以后落了新的笔(课本上的、白纸条上的) */
@@ -1228,6 +1263,8 @@ ${HOME_TILES_JS}
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
+    if (m.type === 'material' && m.page === LS.l?.at) { LS.material = m; if (!REEL) lsShow(); return; }
+    if (REEL) return;
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
     if (m.type === 'marks') { if (S.lecture && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
     if (m.type === 'watch') { if (S.lecture && !REEL && S.lecture.log.length < 500) S.lecture.log.push({ at: m.at, pos: m.pos, play: m.play }); return; }
@@ -1261,17 +1298,21 @@ ${HOME_TILES_JS}
     // 目录上点了一项:自己先翻过去,再报给服务端(它照样翻、记下,不叫老师);还没进门(话题还没有)的不翻
     if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) { pickHide(); lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title }); } return; }
     // 朗读模式里点了一截:点读
-    if (m.type === 'readParts') { readPartsSet(m); rmUi(); return; }
+    if (m.type === 'readParts') { readPartsSet(m); lsShow(); return; }
     if (m.type === 'read') { pickHide(); readTap(m); return; }
     if (m.type === 'hear') { pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box }, { k: 'view', box: m.box }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, image: m.image } }); return; }
+    if (m.type === 'paper' && LS.paper?.job === m.job && m.page === LS.l?.at) {
+      LS.paper = null; playRec({ k: 'paper', when: 'reply', job: m.job, image: m.image }); return;
+    }
     if (m.type === 'submit') {
       // 「给老师看」:窗里的图舞台已经先交了;轻点的直接发这一条,按住说的(CV.give)等松手那一下一起发
       const done = CV.give; CV.give = null;
       const patch = { action: 'submit' };
-      LS.inkAt = lsInk(); renderGo();
+      if (m.image) { patch.paperAt = Date.now(); CV.sent.set(patch.paperAt, m.image); }
+      LS.inkAt = lsInk(); lsShow();
       if (done) done(patch); else send('', patch);
       return;
     }
@@ -1326,12 +1367,12 @@ ${HOME_TILES_JS}
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
   const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#ebe4d4' : '#faf9f4'; };
   const closeTutor = () => {
-    playFlush(true); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
+    playLeave(); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
     liveDispatch({ type: 'reset' }); liveClose(); S.lecture = null; reelStop();
     if (S.stage) closeStage();
     clearTimeout(S.pollTimer); silence(); psClose();
     S.tutor = null; S.via = null;
-    BP.base = null; BP.toc = null; BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null;
+    BP.base = null; BP.toc = null; BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null;
     $('#hwk').classList.remove('on'); lsReset();
     $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
     S.homeDraw = true; loadHome();
@@ -1472,7 +1513,7 @@ __WORD_DRAW_JS__
   // ---- 舞台:一节课的页(舞台包画),点字弹的格子浮在页上 ----
   // ---- 铺满的舞台(一节课的页):「给老师看」轻点只交窗里的图、按住说 = 图和这句话一起给脑;嘴说的话浮在页底 ----
   /** ghostT = 进页后几秒把老师的签淡下去(CV_GHOST_MS;按过一次就直接淡) */
-  const CV = { capT: 0, give: null, ghostT: 0 };
+  const CV = { capT: 0, give: null, ghostT: 0, sent: new Map() };
   const CV_GHOST_MS = 5000;
   /** 老师的签淡下去(on)/ 回到照常:没淡的那 5 秒签旁边是「按住我,跟我说话!」;淡了以后闲着时头像和一圈 C 环一起三成(voice-ui.ts 的 .ghost.vb-rest) */
   const cvGhost = (on) => { clearTimeout(CV.ghostT); CV.ghostT = 0; $('#cv-hold').classList.toggle('ghost', on); voiceSync(); };
@@ -1482,7 +1523,7 @@ __WORD_DRAW_JS__
     if (el.classList.contains('on') === on && (!on || (el.textContent === shown && el.classList.contains('cut') === Boolean(cut)))) return;
     if (on) { el.textContent = shown; el.classList.toggle('cut', Boolean(cut)); }
     el.classList.toggle('on', on);
-    if (!REEL) playRec({ k: 'caption', text: shown });
+    if (!REEL) playRec({ k: 'caption', text, ...(cut ? { cut: true } : {}) });
   };
   const CAP_LINGER_MS = 4000;
   /** 被打断的那句变淡以后多久收掉(照常是说完留 CAP_LINGER_MS,留着像老师还在说) */
@@ -1522,9 +1563,7 @@ __WORD_DRAW_JS__
     setTimeout(() => { if (CV.give === resolve) { CV.give = null; resolve(null); } }, 8000);
   });
   /** 老师签下面这一颗:这一轮以后落了新的笔才能「给老师看」。 */
-  const renderGo = () => {
-    if (!S.stage) return;
-    const show = penInk();
+  const renderGo = (show) => {
     $('#st-act').hidden = !show;
     $('#st-go').disabled = !show;
   };
@@ -1632,13 +1671,22 @@ __WORD_DRAW_JS__
     voiceSync();
   };
 
-  // ---- 录像的实录(只在孩子端):孩子看到、听到、做了什么,攒着每 10 秒一批发给服务端(页面退到后台时 sendBeacon)。
-  //      只记孩子端的话题。发不出去就丢,不重试 ----
-  const PLAY = { buf: [] };
+  // 第一轮前只在当前页面暂存，离开即丢；拿到真实轮次后才按话题交付。
+  const outbox = !REEL && !PREVIEW ? playOutbox() : null;
+  const PLAY = { buf: [], active: false, spoke: false, skew: null, reelId: null, timer: 0 };
   const playRec = (r) => {
-    if (!S.tutor || REEL) return;
-    PLAY.buf.push({ visit: tutorVisit, tutor: S.tutor.name, thread: S.newThread ? null : S.thread, rec: { at: Date.now(), ...r } });
-    if (PLAY.buf.length > 600) PLAY.buf.splice(0, PLAY.buf.length - 600);
+    if (!outbox || !S.tutor || !PLAY.active) return;
+    // 久未开口的一次访问只留有限前情。截断时把当时的纸面、控件和声音位置带到新起点。
+    if (!PLAY.spoke && PLAY.buf.length >= 1024) {
+      const older = PLAY.buf.splice(0, 512), at = PLAY.buf[0].at, states = new Map();
+      for (const row of older) if (['view', 'lesson', 'desk', 'sign', 'caption', 'reader', 'visible'].includes(row.k)) {
+        const pos = row.k === 'reader' && row.audio ? Math.round(row.pos + (at - row.at) * row.rate) : undefined;
+        states.set(row.k, { ...row, at, ...(pos !== undefined ? { pos } : {}) });
+      }
+      PLAY.buf.unshift(...states.values());
+    }
+    PLAY.buf.push({ at: Date.now(), ...r });
+    if (PLAY.spoke && !PLAY.timer) PLAY.timer = setTimeout(() => playFlush(false), 600);
   };
   // ---- 实录补记:孩子看到什么记什么——屏幕多大(键盘弹起来多高)、按住说话的每一步、输入框里的字、发照片屏、自己翻到哪 ----
   /** 屏幕尺寸、键盘高(iOS 键盘弹起来只缩 visualViewport)、页面版本;变了才记,转屏、键盘起落停手 300 毫秒记一次 */
@@ -1650,7 +1698,7 @@ __WORD_DRAW_JS__
     const key = innerWidth + 'x' + innerHeight + '/' + kb;
     if (key === viewKey) return;
     viewKey = key;
-    playRec({ k: 'view', w: Math.max(100, Math.min(4000, innerWidth)), h: Math.max(100, Math.min(4000, innerHeight)), kb, v: PAGE_V });
+    playRec({ k: 'view', w: Math.max(100, Math.min(4000, innerWidth)), h: Math.max(100, Math.min(4000, innerHeight)), kb, v: PAGE_V, stage: STAGE_V, theme: THEME_V });
   };
   const viewSoon = () => { clearTimeout(viewTimer); viewTimer = setTimeout(viewNote, 300); };
   window.addEventListener('resize', viewSoon);
@@ -1674,37 +1722,37 @@ __WORD_DRAW_JS__
   /** 打字:点进输入框 / 值变了(300 毫秒一次)/ 发了 / 收起 */
   const typeHeard = throttled(300, (v) => playRec({ k: 'type', e: 'v', v: v.slice(0, 400) }));
   const typeRec = (e) => { if (e === 'focus') typeHeard.reset(); else typeHeard.flush(); playRec({ k: 'type', e }); };
-  /** 按老师和话题成批发送实录，离开页面时用 sendBeacon。 */
-  const playFlush = (beacon) => {
-    if (!PLAY.buf.length) return;
-    const groups = new Map(), keep = [];
-    for (const x of PLAY.buf) {
-      // 新话题发出第一句之前还没有话题 id:等有了再发
-      if (!x.thread && x.visit !== tutorVisit) continue;
-      const th = x.thread || S.thread;
-      if (!th) { keep.push(x); continue; }
-      const k = x.tutor + ' ' + th;
-      if (!groups.has(k)) groups.set(k, { tutor: x.tutor, thread: th, records: [] });
-      groups.get(k).records.push(x.rec);
+  const playFlush = (leaving) => {
+    if (!outbox) return;
+    clearTimeout(PLAY.timer); PLAY.timer = 0;
+    if (PLAY.active && PLAY.spoke && S.tutor && S.thread && S.date && PLAY.buf.length) {
+      const rows = PLAY.buf.splice(0).map(r => ({ ...r, at: r.at + (PLAY.skew || 0) }));
+      outbox.queue(S.tutor.name, S.date, S.thread, rows, PLAY.reelId);
     }
-    PLAY.buf = keep.slice(-200);
-    for (const g of groups.values()) {
-      const url = '/api/kid/conversations/' + g.tutor + '/play';
-      for (let i = 0; i < g.records.length; i += 400) {
-        const body = JSON.stringify({ thread: g.thread, sentAt: Date.now(), records: g.records.slice(i, i + 400) });
-        if (beacon && navigator.sendBeacon) { try { if (navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }))) continue; } catch {} }
-        try { fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {}); } catch {}
-      }
-    }
+    outbox.flush(leaving);
   };
-  setInterval(() => playFlush(false), 10000);
-  window.addEventListener('pagehide', () => playFlush(true));
-  document.addEventListener('visibilitychange', () => { playRec({ k: 'visible', on: !document.hidden }); if (document.hidden) playFlush(true); });
+  const playLeave = () => {
+    if (!PLAY.active) return;
+    typeHeard.flush(); lsCapture(); playReaderStop();
+    playRec({ k: 'visible', on: false });
+    playFlush(false);
+    PLAY.active = false; PLAY.spoke = false; PLAY.buf = [];
+  };
+  if (outbox) {
+    outbox.flush(false);
+    setInterval(() => playFlush(false), 10000);
+    window.addEventListener('online', () => playFlush(false));
+    window.addEventListener('pagehide', () => { lsCapture(); typeHeard.flush(); playFlush(true); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { lsCapture(); typeHeard.flush(); }
+      playRec({ k: 'visible', on: !document.hidden }); playFlush(document.hidden);
+    });
+  }
   // 轮询与进门可能同时取讲稿，较早的响应不能盖过已经收到的定稿。
   let dayRequest = 0, appliedDay = 0;
   const loadDay = async () => {
     if (!S.tutor || S.reel) return;
-    const visit = tutorVisit, request = ++dayRequest;
+    const visit = tutorVisit, request = ++dayRequest, before = Date.now();
     try {
       const d = await api('GET', CONV + S.tutor.name + '/today');
       if (visit !== tutorVisit || request < appliedDay) return;
@@ -1715,6 +1763,12 @@ __WORD_DRAW_JS__
       if (S.thread && !S.date) S.date = d.date;
       // 只取当前话题的讲稿与动作。新话题发出第一句才有记录。
       const mine = S.newThread ? [] : d.messages.filter((m) => m.thread === S.thread);
+      if (PLAY.skew === null && Number.isFinite(d.serverAt)) {
+        const lo = d.serverAt - Date.now(), hi = (d.receivedAt ?? d.serverAt) - before;
+        PLAY.skew = lo <= 0 && hi >= 0 ? 0 : Math.round((lo + hi) / 2);
+      }
+      if (mine.length) PLAY.reelId = mine.find(m => m.job === S.thread)?.reelId ?? null;
+      if (!PLAY.spoke && mine.some(m => !m.enter)) { PLAY.spoke = true; playFlush(false); }
       const entries = sectionsFromMessages(mine);
       if (S.sections.some((s) => s.partial && !entries.some((e) => e.job === s.job))) silence();
       S.sections = entries;
@@ -1795,9 +1849,8 @@ __WORD_DRAW_JS__
     const R = S.reel;
     $('#rl-caption').hidden = Boolean(f.lesson);
     if (f.lesson) {
-      const key = JSON.stringify(f.lesson);
-      if (R.lessonKey === key && S.stage) return;
-      R.lessonKey = key;
+      if (R.lesson === f.lesson && R.desk === f.desk && R.past === f.past && S.stage) return;
+      R.lesson = f.lesson; R.desk = f.desk; R.past = f.past;
       LS.on = true; LS.l = f.lesson; LS.job = null;
       lsOpenStage(); lsShow();
       return;
@@ -1822,7 +1875,7 @@ __WORD_DRAW_JS__
     const line = R.cap[i];
     const fallback = line && t < line.to + CAP_LINGER_MS ? line.text : '';
     const caption = f.caption ?? fallback;
-    drawStageCaption(S.stage ? caption : '');
+    drawStageCaption(S.stage ? caption : '', f.cut);
     if (!S.stage) {
       const el = $('#rl-caption'), text = f.clip?.kind === 'voice' && f.clip.text ? f.clip.text : caption;
       if (el.textContent !== text) el.textContent = text;
@@ -1837,9 +1890,9 @@ __WORD_DRAW_JS__
     const rh = f.hold ? { phase: f.hold.phase } : c ? { phase: c.offset < 900 ? 'wait' : 'live' } : null;
     if (JSON.stringify(rh) !== JSON.stringify(VB.reelHold)) {
       VB.reelHold = rh; voiceSync();
-      // 录像没记音量:按着时气泡里的音量条摆一个中间的样子
-      teacherButton.level(rh && rh.phase !== 'wait' ? 0.5 : 0);
     }
+    if (R.sign !== f.sign || R.signHand !== f.desk?.hand) { R.sign = f.sign; R.signHand = f.desk?.hand; voiceSync(); }
+    teacherButton.level(rh && rh.phase !== 'wait' ? (f.hold?.lv ? Number(f.hold.lv.slice(-1)) / 9 : 0.5) : 0);
   };
   /** 输入条:在打字就是输入框里那一刻的字;没听清那 2.5 秒是「没听清,再按住说一次」;别的时候是占位字 */
   const reelInput = (f) => {
@@ -1871,17 +1924,25 @@ __WORD_DRAW_JS__
     if (!im) { im = h('img', { id: 'rl-ps-img', alt: '' }); $('#ps .view').append(im); }
     if (p.photo) im.src = '/api/kid/image?p=' + encodeURIComponent(p.photo); else im.removeAttribute('src');
     im.hidden = !p.photo;
-    for (const [id, t] of [['#ps-t-crop', 'crop'], ['#ps-t-pen', 'pen'], ['#ps-t-rot', 'rot']]) $(id).classList.toggle('on', p.tool === t);
+    psTools(p.tool === 'pen' || p.tool === 'crop' ? p.tool : 'view');
+    psRecipient();
   };
   /** 声音:换了一句(或孩子按住说的那一段)就从这一刻的偏移放那个文件 */
   const reelVoice = (f) => {
     const R = S.reel;
-    const cur = f.saying ? 's:' + f.saying.job + '/' + f.saying.line : f.clip ? 'c:' + f.clip.kind + ':' + f.clip.job + '/' + f.clip.seek : '';
+    const rd = f.reader?.audio ? f.reader : null;
+    const cur = rd ? 'r:' + rd.at + '/' + rd.audio + '/' + rd.pos + '/' + rd.rate : f.saying ? 's:' + f.saying.job + '/' + f.saying.line : f.clip ? 'c:' + f.clip.kind + ':' + f.clip.job + '/' + f.clip.seek : '';
     if (cur === R.voice) return;
     R.voice = cur;
     silence();
     const x = f.saying || f.clip;
-    if (!R.playing || R.seeking || !x || !x.audio) return;
+    if (!R.playing || R.seeking) return;
+    if (rd) {
+      const sec = (rd.pos + (R.t - rd.at) * rd.rate) / 1000;
+      audioEl.src = readingAudio(rd.audio) + '#t=' + sec.toFixed(3);
+      readRate(R.speed * rd.rate); audioEl.play().catch(() => {}); return;
+    }
+    if (!x?.audio) return;
     audioEl.onended = null; audioEl.onerror = null; audioEl.onplaying = null;
     // seek:实时的轮整次通话是一条声音,这句 / 这段在里面从哪开始
     const off = (x.seek || 0) + x.offset;
@@ -1900,6 +1961,7 @@ __WORD_DRAW_JS__
     if (f.unclear) return { text: '🎙 没发出去:没认出字', cls: 'miss' };
     if (f.typing) return { text: '⌨ 孩子在打字', cls: 'kid' };
     if (f.photoScreen) return { text: '📷 发照片屏' + ({ crop: ' · 在裁剪', pen: ' · 在圈画', rot: ' · 转了一下' }[f.photoScreen.tool] || ''), cls: 'kid' };
+    if (f.desk?.read?.mode === 'playing') return { text: '正在听读 · ' + f.desk.rate + '×', cls: 'line' };
     if (f.lecture) return { text: (f.lecture.playing ? '▷ 在看小课堂 ' : '⏸ 小课堂停在 ') + lcClock(f.lecture.pos) + (f.gap ? ' · 停了 ' + reelDuration(f.gap.ms) : ''), cls: f.lecture.playing ? 'line' : 'gap' };
     if (f.clip && f.clip.kind === 'voice') return { text: '🎙 孩子按住说话 · 认成「' + (f.clip.text || '') + '」', cls: 'kid' };
     if (f.clip && f.clip.kind === 'mouth') return { text: '🔊 老师接住:「' + (f.clip.text || '') + '」', cls: 'line' };
@@ -1946,16 +2008,27 @@ __WORD_DRAW_JS__
     let d = null;
     try { d = await api('GET', '/api/conversations/' + encodeURIComponent(S.tutor.name) + '/' + encodeURIComponent(R.d.date) + '/threads/' + encodeURIComponent(R.d.thread) + '/reel'); } catch {}
     if (!d || S.reel !== R || R.seeking || R.p < R.clock.total - 300) return;
-    const grew = d.reel.endAt !== R.d.reel.endAt || d.kid.length !== R.d.kid.length || JSON.stringify(d.kid.map((m) => [m.job, m.result])) !== JSON.stringify(R.d.kid.map((m) => [m.job, m.result]));
+    const before = R.d.reel;
+    const grew = d.reel.recordCount !== before.recordCount || d.reel.endAt !== before.endAt ||
+      d.reel.says.length !== before.says.length || d.reel.clips.length !== before.clips.length ||
+      d.kid.length !== R.d.kid.length || d.kid.some((m, i) => m.pending !== R.d.kid[i].pending);
     if (!grew) return;
-    R.d = d;
+    R.d = d; R.version = (R.version || 0) + 1;
     R.clock = reelClock(d.reel, R.real); R.p = R.clock.total;
     if (!d.live) { clearInterval(R.liveTimer); R.liveTimer = 0; }
     reelTick();
   };
   /** 孩子屏幕的把手:录像栏只经它说话(家长页上隔着 iframe 直接调) */
   const reelApi = {
-    get: () => { const R = S.reel; if (!R) return null; return { p: R.p, total: R.clock.total, wall: R.t || R.clock.toWall(R.p), playing: R.playing, speed: R.speed, real: R.real, cap: R.f ? reelCaption(R.f) : { text: '', cls: '' }, size: R.f && R.f.view ? [R.f.view.w, R.f.view.h] : R.size, stale: R.d.reel.views.some((v) => v.v && v.v !== PAGE_V) }; },
+    get: () => {
+      const R = S.reel; if (!R) return null;
+      const material = R.f?.desk?.material;
+      const changed = material && LS.material?.page === LS.l?.at && LS.material?.revision !== material;
+      const stale = Boolean(changed) || R.d.reel.views.some(v => (v.v && v.v !== PAGE_V) || (v.stage && v.stage !== STAGE_V) || (v.theme && v.theme !== THEME_V));
+      return { version: R.version || 0, stale, p: R.p, total: R.clock.total, wall: R.t || R.clock.toWall(R.p),
+        playing: R.playing, speed: R.speed, real: R.real, cap: R.f ? reelCaption(R.f) : { text: '', cls: '' },
+        size: R.f?.view ? [R.f.view.w, R.f.view.h] : R.size };
+    },
     marks: () => { const R = S.reel; return R ? R.d.reel.marks.map((m) => ({ kind: m.kind, label: m.label, at: m.at, p: R.clock.toPlay(m.at), ...(m.to ? { pTo: R.clock.toPlay(m.to) } : {}) })) : []; },
     play: (on) => reelPlay(on),
     seek: (p) => reelSeek(p),
@@ -1985,10 +2058,18 @@ __WORD_DRAW_JS__
         else if (m.kind === 'miss') add(m.at, 'miss', '没发出去', m.label.replace('按住说话没发出去 · ', '按住说话 · '));
         else if (m.kind === 'misses') add(m.at - 1, 'miss', '⚠ 连着', m.label);
       }
+      for (const im of rl.papers || []) {
+        const title = im.when === 'sent' ? '提交时的纸面原图' : '老师回应时的纸面原图';
+        const image = '/api/conversations/' + encodeURIComponent(S.tutor.name) + '/' + R.d.date + '/threads/' + R.d.thread + '/paper/' + im.job + '/' + im.when;
+        out.push({ at: im.at, p: R.clock.toPlay(im.at), kind: 'card', chip: '原图', text: title, image });
+      }
       for (const w of rl.waits) if (w.to - w.from >= 3000) add(w.from + 1, 'wait', '等老师', reelDuration(w.to - w.from));
       for (const g of rl.gaps) if (g.kind === 'think') add(g.from, 'wait', g.cont ? '又过了' : '孩子想了', reelDuration(g.ms));
       for (const x of rl.types) add(x.from, 'said', '打字', (x.vals.length ? x.vals[x.vals.length - 1].v : '') + (x.sent ? '' : ' · 没发'));
-      for (const x of rl.photoScreens) add(x.from, 'said', '拍照', x.sent ? '发了照片' : '打开又取消了');
+      for (const x of rl.photoScreens) {
+        out.push({ at: x.from, p: R.clock.toPlay(x.from), kind: 'said', chip: '拍照', text: x.sent ? '发了照片' : '打开又取消了',
+          ...(x.photo ? { image: '/api/kid/image?p=' + encodeURIComponent(x.photo) } : {}) });
+      }
       // 节尾的旁注(给家长的、记住了):不插在板上,在这里
       for (const n of rl.notes) {
         const pm = msgOf(n.job); if (!pm) continue;
@@ -2011,7 +2092,7 @@ __WORD_DRAW_JS__
     /** 拖着进度条:不出声,画面跟着;松手走 seek */
     drag: (p) => { const R = S.reel; if (!R) return; R.seeking = true; R.p = Math.max(0, Math.min(R.clock.total, p)); R.voice = null; reelTick(); },
     real: (on) => { const R = S.reel; if (!R) return; R.real = on; reelSetClock(); R.voice = null; reelTick(); },
-    speed: (x) => { const R = S.reel; if (!R) return; R.speed = x; audioEl.defaultPlaybackRate = x; audioEl.playbackRate = x; },
+    speed: (x) => { const R = S.reel; if (!R) return; R.speed = x; readRate(x * (R.f?.reader?.audio ? R.f.reader.rate : 1)); },
     stop: () => reelStop(),
   };
   /** 孩子的屏幕开起来:要 /reel 的数据,孩子端的样子铺好(只读、点不动),停在开头;家长页在等就把把手交过去 */
@@ -2023,7 +2104,7 @@ __WORD_DRAW_JS__
     let d = null;
     try { d = await api('GET', '/api/conversations/' + encodeURIComponent(tutor) + '/' + encodeURIComponent(date) + '/threads/' + encodeURIComponent(thread) + '/reel'); } catch {}
     if (!d) { if (host) { try { host.cotutorReelFail(); } catch {} } else document.body.append(h('div', { class: 'blank' }, h('b', {}, '这个话题没有录像'))); return; }
-    document.body.classList.add('rlk');
+    document.body.classList.add('rlk'); document.body.classList.toggle('live', d.realtime);
     S.tutor = d.face; S.thread = d.thread;
     liveFace(S.tutor); tintBack(S.tutor);
     $('#tutor').classList.add('on'); pageTheme(false);
@@ -2239,7 +2320,14 @@ __REEL_DOCK_JS__
     if (!S.pending) VB.photo = false;
     const side = document.body.classList.contains('hand-left') ? 'right' : 'left';
     if (VB.side !== side) { VB.side = side; teacherButton.side(side); }
-    const v = voiceView(voiceNow());
+    const sign = REEL && S.reel?.f?.sign;
+    const v = sign ? sign.v : voiceView(voiceNow());
+    const el = $('#cv-hold');
+    if (sign) el.classList.toggle('ghost', sign.ghost);
+    if (!REEL && S.stage) {
+      const ghost = el.classList.contains('ghost'), key = JSON.stringify([v, ghost]);
+      if (key !== LS.signKey) { LS.signKey = key; playRec({ k: 'sign', v, ghost }); }
+    }
     teacherButton.set(v, $('#st-go'));
     const ph = $('#ph');
     if (LV.model.status === 'holding') { ph.textContent = v.say; ph.dataset.holding = '1'; }
@@ -2286,7 +2374,17 @@ __REEL_DOCK_JS__
   /** 这一页能不能点读:实时老师页、这位老师有点读的声音、语文课本的一课(不是目录) */
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && p.kind === 'book' && p.layout !== 'math' && p.title !== '目录'); };
   const readUrl = (audio) => { const p = lessonPage(LS.l); return new URL('/api/kid/textbook/read?tutor=' + encodeURIComponent(S.tutor.name) + '&b=' + encodeURIComponent(p.src) + '&p=' + p.pages[0] + '-' + p.pages[p.pages.length - 1] + (audio ? '&audio=1' : ''), location.href).href; };
-  const readMode = (m) => { if (RD.mode === m) return; RD.mode = m; lsShow(); };
+  const readingAudio = (id) => '/api/kid/reading/' + id + '.mp3';
+  const playReaderStop = () => {
+    if (!PLAY.reader) return;
+    PLAY.reader = false; playRec({ k: 'reader', audio: null, pos: 0, rate: 1 });
+  };
+  const playReaderStart = (audio, rate) => {
+    if (!audio) return;
+    PLAY.reader = true;
+    playRec({ k: 'reader', audio, rate, pos: Math.round((audioEl.currentTime || 0) * 1000) });
+  };
+  const readMode = (m) => { if (RD.mode === m) return; RD.mode = m; if (m === 'playing') playReaderStart(RD.audio, RD.rate); else playReaderStop(); lsShow(); };
   /** 读到哪停的报给服务端(一回一条);done = 读到了课文最后 */
   const readReport = (done) => {
     const from = RD.nos[RD.from], to = RD.nos[Math.max(0, Math.min(RD.k, RD.nos.length - 1))];
@@ -2297,11 +2395,12 @@ __REEL_DOCK_JS__
   /** 整篇每句的时间:有了直接给;没有叫服务端合成(第一次要等整篇);块数、句数对不上 = 读不了 */
   const readLoad = async () => {
     if (RD.times) return true;
+    const at = RD.at, req = RD.req;
     const r = await fetch(readUrl(false), { cache: 'no-store' }).catch(() => null);
     const j = r && r.ok ? await r.json().catch(() => null) : null;
     const t = j && Array.isArray(j.times) ? j.times : null;
-    if (!t || t.length !== RD.parts.length || t.some((x, k) => !Array.isArray(x) || x.length !== RD.parts[k])) return false;
-    RD.times = t;
+    if (RD.at !== at || RD.req !== req || !t || t.length !== RD.parts.length || t.some((x, k) => !Array.isArray(x) || x.length !== RD.parts[k])) return false;
+    RD.audio = j.audio; RD.times = t;
     RD.end = (Number(j.end) || 0) / 1000;
     return true;
   };
@@ -2416,6 +2515,7 @@ __REEL_DOCK_JS__
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下) */
   const readForget = () => {
+    playReaderStop(); RD.audio = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.at = ''; ZR.mode = '';
     readQuiet(); RD.req++; RD.at = ''; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RM.one = false; RM.resume = false;
@@ -2435,16 +2535,19 @@ __REEL_DOCK_JS__
     return new URL(u, location.href).href;
   };
   const hearMode = (m) => { if (ZR.mode === m) return; ZR.mode = m; lsShow(); };
-  const hearEnd = () => { ZR.id = ''; ZR.label = ''; ZR.mode = ''; lsShow(); };
+  const hearEnd = () => { playReaderStop(); ZR.id = ''; ZR.label = ''; ZR.mode = ''; lsShow(); };
   /** 放这一块(playRead 转过来的) */
-  const hearPlay = () => {
+  const hearPlay = async () => {
     const req = ++ZR.req, a = audioEl;
     const end = () => { if (req !== ZR.req) return; hearEnd(); liveDispatch({ type: 'readEnded' }); };
-    hearMode('loading');
+    playReaderStop(); hearMode('loading');
+    const meta = await api('GET', hearUrl(ZR.id) + '&meta=1').catch(() => null);
+    if (req !== ZR.req) return;
+    if (!meta?.audio) { end(); return; }
     a.onended = end; a.onerror = end;
-    a.onplaying = () => { if (req === ZR.req) hearMode('playing'); };
+    a.onplaying = () => { if (req === ZR.req) { playReaderStart(meta.audio, 1); hearMode('playing'); } };
     readRate(1);
-    a.src = hearUrl(ZR.id);
+    a.src = readingAudio(meta.audio);
     const pr = a.play(); if (pr && pr.catch) pr.catch((e) => { if (!(e && e.name === 'AbortError')) end(); });
   };
   /** 舞台报的:单击了一块。在念的那一块 = 停;别的块 = 念它(在读课文的先停在那儿) */
@@ -2491,28 +2594,28 @@ __REEL_DOCK_JS__
     micWarm(); renderSubtitle(); lsShow();
   };
   /** 顶栏:能点读的一课有「朗读」;模式里是「朗读中 ×」,课名那一块换成 ▶/❚❚ 和倍速(目录页上只留「朗读中 ×」) */
-  const rmUi = () => {
+  const rmUi = (d) => {
     if (!S.stage) return;
-    const can = readOk();
-    $('#stage').classList.toggle('reading', RM.on);
-    $('#stage').classList.toggle('rdplay', RM.on && can);
+    const can = d.readable;
+    $('#stage').classList.toggle('reading', d.reading);
+    $('#stage').classList.toggle('rdplay', d.reading && can);
     const rb = $('#st-read');
-    rb.hidden = !(RM.on || can);
-    rb.classList.toggle('on', RM.on);
-    rb.setAttribute('aria-pressed', String(RM.on));
-    rb.setAttribute('aria-label', RM.on ? '退出朗读' : '朗读');
-    rb.querySelector('b').textContent = RM.on ? '朗读中' : '朗读';
-    $('#st-play').hidden = !(RM.on && can);
+    rb.hidden = !(d.reading || can);
+    rb.classList.toggle('on', d.reading);
+    rb.setAttribute('aria-pressed', String(d.reading));
+    rb.setAttribute('aria-label', d.reading ? '退出朗读' : '朗读');
+    rb.querySelector('b').textContent = d.reading ? '朗读中' : '朗读';
+    $('#st-play').hidden = !(d.reading && can);
     // 停着点一截只读那一截:顶栏的钮不跟着变(不转圈、不变 ❚❚),这时按 ▶ 就从这一截接着往下读
-    const here = can && RD.at === LS.l.at && RD.k >= 0 && !RM.one;
-    const st = here && RD.mode === 'loading' ? 'wait' : here && RD.mode === 'playing' ? 'on' : 'off';
+    const here = can && d.read?.k >= 0 && !d.one;
+    const st = here && d.read.mode === 'loading' ? 'wait' : here && d.read.mode === 'playing' ? 'on' : 'off';
     const pp = $('#st-pp');
     if (pp.dataset.s !== st) { pp.dataset.s = st; pp.classList.toggle('on', st === 'on'); pp.innerHTML = st === 'wait' ? ICON.ppSpin : st === 'on' ? ICON.ppPause : ICON.ppPlay; pp.setAttribute('aria-label', st === 'off' ? '读下去' : '停下'); }
-    const r = $('#st-rate'), tx = RD.rate + '×';
+    const r = $('#st-rate'), tx = (d.rate || 1) + '×';
     if (r.textContent !== tx) r.textContent = tx;
-    r.classList.toggle('odd', RD.rate !== 1);
+    r.classList.toggle('odd', (d.rate || 1) !== 1);
     r.setAttribute('aria-label', '读得快慢,现在 ' + tx);
-    if (!(RM.on && can)) rateClose();
+    if (!(d.reading && can)) rateClose();
   };
   const rateClose = () => { $('#cv-rates').hidden = true; $('#cv-rates-x').hidden = true; $('#st-rate').setAttribute('aria-expanded', 'false'); };
   /** 小卡片从倍速钮下面落下来,和它居中对齐(贴不下就靠边) */
@@ -2530,7 +2633,7 @@ __REEL_DOCK_JS__
   $('#st-pp').addEventListener('click', () => {
     if (!RM.on || !readOk()) return;
     unlock();
-    if (LV.model.status === 'reading' && !ZR.id && RM.one) { RM.one = false; RM.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); rmUi(); return; }
+    if (LV.model.status === 'reading' && !ZR.id && RM.one) { RM.one = false; RM.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); lsShow(); return; }
     if (LV.model.status === 'reading' && !ZR.id) { liveDispatch({ type: 'readStop' }); RM.resume = true; return; }
     if (ZR.id) { ZR.req++; hearEnd(); }
     if (RD.at !== LS.l.at || !RD.parts.length) return;
@@ -2545,8 +2648,8 @@ __REEL_DOCK_JS__
     const t = e.target.closest('button[data-r]');
     if (!t) return;
     const r = Number(t.dataset.r);
-    if (READ_RATES.includes(r)) { RD.rate = r; if (LV.model.status === 'reading' && !ZR.id) readRate(r); }
-    rateClose(); rmUi();
+    if (READ_RATES.includes(r)) { RD.rate = r; if (LV.model.status === 'reading' && !ZR.id) { readRate(r); if (RD.mode === 'playing') playReaderStart(RD.audio, r); } }
+    rateClose(); lsShow();
   });
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿);zone = 在念分块里的哪一块(舞台铺它);reading = 朗读模式(单击选截) */
   const readView = () => {
@@ -2584,7 +2687,7 @@ __REEL_DOCK_JS__
   /** 按头像没说出话,服务端当没按(空的转写):不等老师,头像晃一下「再说一次」;一起交出去的笔老师没看到,「给老师看」回来 */
   const holdDropped = () => {
     S.pending = false; VB.photo = false;
-    if (LV.inkWas !== null) { LS.inkAt = Math.min(LS.inkAt, LV.inkWas); LV.inkWas = null; renderGo(); }
+    if (LV.inkWas !== null) { LS.inkAt = Math.min(LS.inkAt, LV.inkWas); LV.inkWas = null; lsShow(); }
     voiceHint('unclear', '没听清,再按住说一次');
     renderSubtitle();
   };
@@ -2593,7 +2696,13 @@ __REEL_DOCK_JS__
     if (m.job) { LV.jobs.add(m.job); LV.turnJob = m.job; }
     LV.inkWas = null;
     if (S.lecture?.sending) lectureSent();
-    if (m.thread) { S.thread = m.thread; S.date = S.date || S.day?.date; }
+    if (m.thread) {
+      if (S.thread && S.thread !== m.thread && PLAY.spoke) playFlush(false);
+      S.thread = m.thread; S.date = m.date || S.date || S.day?.date; PLAY.reelId = m.reelId ?? null;
+      const image = CV.sent.get(m.paperAt);
+      if (image) { playRec({ k: 'paper', when: 'sent', job: m.job, image, at: m.paperAt }); CV.sent.delete(m.paperAt); }
+      PLAY.spoke = true; playFlush(false);
+    }
     S.newThread = false; S.via = null;
     // 课本做底:老师开了新的一轮,上一节没落完的都落上;从这一轮起数新落的笔
     if (LS.on) {
@@ -2836,6 +2945,7 @@ __REEL_DOCK_JS__
     silence();
     const body = { text, device: S.device };
     if (opts.action) body.action = opts.action;
+    if (opts.paperAt) body.paperAt = opts.paperAt;
     if (opts.photos && opts.photos.length) body.photos = opts.photos;
     // 新话题只由按钮开(via,服务端定);别的接着这个话题
     if (!S.newThread && S.thread) body.thread = S.thread;
@@ -3093,14 +3203,18 @@ __REEL_DOCK_JS__
     const n = psCur() ? psCur().edit.strokes.length : 0;
     $('#ps-p-undo').disabled = !n; $('#ps-p-clear').disabled = !n;
   };
-  const psMode = (mode) => {
-    const it = psCur(); if (!it) return;
-    if (mode === 'crop') { const f = rotatedSize(it.edit); PS.work = it.edit.crop || { x: 0, y: 0, w: f.w, h: f.h }; }
-    PS.mode = mode; PS.drag = null; PS.pen = null;
+  const psTools = (mode) => {
     psEl.classList.toggle('ps-drawing', mode === 'pen');
     cropEl.hidden = mode !== 'crop';
     $('#ps-tools').hidden = mode !== 'view'; $('#ps-crop-bar').hidden = mode !== 'crop'; $('#ps-pen-bar').hidden = mode !== 'pen';
     $('#ps-foot').hidden = mode !== 'view';
+  };
+  const psMode = (mode) => {
+    const it = psCur(); if (!it) return;
+    if (mode === 'crop') { const f = rotatedSize(it.edit); PS.work = it.edit.crop || { x: 0, y: 0, w: f.w, h: f.h }; }
+    if (mode !== PS.mode) playRec({ k: 'ps', e: 'tool', tool: mode });
+    PS.mode = mode; PS.drag = null; PS.pen = null;
+    psTools(mode);
     psUi(); psRender();
   };
   /** 改了这张:之前传上去的不作数 */
@@ -3118,20 +3232,23 @@ __REEL_DOCK_JS__
     PS.at = Math.min(PS.at > i ? PS.at - 1 : PS.at, PS.items.length - 1);
     psUi(); psRender();
   };
+  const psRecipient = () => {
+    $('#ps-to').replaceChildren(avatarEl(S.tutor), h('span', {}, h('small', {}, '发给 '), h('b', {}, S.tutor.display)));
+    $('#ps-go').textContent = '发给' + S.tutor.display; $('#ps-go').style.background = colorOf(S.tutor);
+  };
   const psOpen = async (files) => {
     if (!files.length || !S.tutor || !canSend() || S.pending) return;
     const items = (await Promise.all(files.map(psItem))).filter(Boolean);
     if (!items.length || !S.tutor) return;
     psReset(); PS.items = items;
     psEl.classList.add('on');
-    $('#ps-to').replaceChildren(avatarEl(S.tutor), h('span', {}, h('small', {}, '发给 '), h('b', {}, S.tutor.display)));
-    $('#ps-go').textContent = '发给' + S.tutor.display; $('#ps-go').style.background = colorOf(S.tutor);
+    psRecipient();
     playRec({ k: 'ps', e: 'open' });
     psMode('view');
   };
   for (const f of document.querySelectorAll('input[type=file]')) wireFile(f);
-  $('#ps-t-crop').addEventListener('click', () => { playRec({ k: 'ps', e: 'tool', tool: 'crop' }); psMode('crop'); });
-  $('#ps-t-pen').addEventListener('click', () => { playRec({ k: 'ps', e: 'tool', tool: 'pen' }); psMode('pen'); });
+  $('#ps-t-crop').addEventListener('click', () => psMode('crop'));
+  $('#ps-t-pen').addEventListener('click', () => psMode('pen'));
   $('#ps-t-rot').addEventListener('click', () => { playRec({ k: 'ps', e: 'tool', tool: 'rot' }); psEdit(rotateEdit(psCur().edit)); psRender(); });
   $('#ps-c-full').addEventListener('click', () => { PS.work = { x: 0, y: 0, w: PS.R.w, h: PS.R.h }; psCropFrame(); });
   $('#ps-c-ok').addEventListener('click', () => { const e = setCrop(psCur().edit, PS.work); if (JSON.stringify(e.crop) !== JSON.stringify(psCur().edit.crop)) psEdit(e); psMode('view'); });
@@ -3180,7 +3297,7 @@ __REEL_DOCK_JS__
     }
     const photos = PS.items.map((it) => it.path);
     const sized = PS.items.map((it) => ({ path: it.path, w: it.w, h: it.h }));
-    playRec({ k: 'ps', e: 'send' });
+    playRec({ k: 'ps', e: 'send', photo: photos[PS.at] });
     psClose();
     // 只发照片(2026-10-21 撤了配一句话:孩子一次都没用过;实时老师先说「我看一看图片」,孩子接着说就行)
     if (S.tutor && S.tutor.name === name) { send('', { photos }); bpPhotos(sized); }
@@ -3225,7 +3342,7 @@ __REEL_DOCK_JS__
 </html>
 `;
 
-const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BACK_LOGO__', () => BACK_LOGO).replace('__BRAND_JS__', () => BRAND_JS)
+const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BACK_LOGO__', () => BACK_LOGO).replace('__BRAND_JS__', () => BRAND_JS)
   .replace('__CAMERA_22__', () => JSON.stringify(cameraSvg(22))).replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 
@@ -3239,6 +3356,6 @@ export interface KidPageMode {
 }
 
 /** 孩子端页面(录像、预览也是它):标题(已转义)填进去;mode 见 KidPageMode,不给 = 孩子端 */
-export function kidPage(title: string, mode: KidPageMode = {}, stageV = '0'): string {
-  return KID_PAGE.replaceAll('__TITLE__', title).replace('__SHORT__', title).replace('__MODE__', JSON.stringify(mode)).replace('__STAGE_V__', stageV);
+export function kidPage(title: string, mode: KidPageMode = {}, stageV = '0', themeV = '0'): string {
+  return KID_PAGE.replaceAll('__TITLE__', title).replace('__SHORT__', title).replace('__MODE__', JSON.stringify(mode)).replace('__STAGE_V__', stageV).replace('__THEME_V__', themeV);
 }

@@ -84,6 +84,9 @@ export function deriveKidView(t: Transcript, policy: { replyMaxChars: number }):
 
 /** 孩子端的一条:自己问的话(别人问的不显示)+ 老师给孩子的话 + 配音;出错的运行什么都不出现(问句还在) */
 export interface KidMessage {
+  reelId?: string;
+  /** 只是进门，不能当作录像的第一轮。 */
+  enter?: true;
   job: string;
   /** 话题 id(话题第一条的 job) */
   thread: string;
@@ -132,7 +135,7 @@ export function kidConversation(index: { messages: readonly ConversationMessage[
     const pending = m.result === 'running';
     if (question === null && reply === null && !pending) continue;
     const section = m.result === 'ok' && m.section ? m.section : undefined;
-    out.push({ job: m.job, thread: ths[i], at: m.at, question, reply, pending, artifacts: reply ? [...m.artifacts] : [], ...(section ? { section } : {}), ...(question !== null && m.photos?.length ? { photos: [...m.photos] } : {}), ...(m.lecture ? { lecture: lectureView(m.lecture, false) } : {}), ...(question !== null && m.action ? { action: m.action } : {}), ...(m.live ? { live: true as const } : {}), ...(m.base ? { base: m.base } : {}), ...(m.listen ? { listen: m.listen } : {}) });
+    out.push({ job: m.job, thread: ths[i], at: m.at, ...(m.reelId ? { reelId: m.reelId } : {}), ...(m.enter ? { enter: true as const } : {}), question, reply, pending, artifacts: reply ? [...m.artifacts] : [], ...(section ? { section } : {}), ...(question !== null && m.photos?.length ? { photos: [...m.photos] } : {}), ...(m.lecture ? { lecture: lectureView(m.lecture, false) } : {}), ...(question !== null && m.action ? { action: m.action } : {}), ...(m.live ? { live: true as const } : {}), ...(m.base ? { base: m.base } : {}), ...(m.listen ? { listen: m.listen } : {}) });
   }
   return out;
 }

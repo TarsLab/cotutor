@@ -10,6 +10,46 @@ import { lineDurationMs } from '../../board/presentation.ts';
 import type { BoardSection } from '../../board/presentation.ts';
 import type { RunEvent } from '../../schema/index.ts';
 import type { ConversationMessage } from '../../schema/conversation.ts';
+import type { StageRead, ToStage } from '../stage/protocol.ts';
+import type { VoiceView } from './voice-view.ts';
+
+type ReelPast = NonNullable<Extract<ToStage, { type: 'lesson' }>['past']>;
+
+/** 孩子当时看到的课页控件。一次变动通常只有几百字节，不必重存整本纸。 */
+export interface ReelDesk {
+  hand: 'left' | 'right';
+  material?: string;
+  give: boolean;
+  toc: boolean;
+  prev: string;
+  next: string;
+  day: string;
+  entries?: { title: string; box: [number, number, number, number] }[];
+  menu?: { day: string; n: number; image: string | null }[];
+  reading: boolean;
+  readable: boolean;
+  one: boolean;
+  rate: number;
+  read: StageRead | null;
+}
+
+function reelDeskOk(d: ReelDesk): boolean {
+  const day = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const title = (s: unknown) => typeof s === 'string' && s.length <= 512;
+  const r = d?.read;
+  return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.reading, d.readable, d.one].every(x => typeof x === 'boolean')
+    && title(d.prev) && title(d.next) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
+    && (r === null || (r && Number.isSafeInteger(r.k) && (r.s === undefined || Number.isSafeInteger(r.s)) && ['', 'playing', 'paused', 'loading'].includes(r.mode) && (r.zone === undefined || title(r.zone))))
+    && (!d.entries || (Array.isArray(d.entries) && d.entries.every(e => e && title(e.title) && Array.isArray(e.box) && e.box.length === 4 && e.box.every(Number.isFinite))))
+    && (!d.menu || (Array.isArray(d.menu) && d.menu.every(e => e && day(e.day) && Number.isSafeInteger(e.n) && (e.image === null || (typeof e.image === 'string' && /^\/api\/kid\/(image|homework\/photo)\?/.test(e.image)))))));
+}
+
+function reelSignOk(v: VoiceView): boolean {
+  return Boolean(v && typeof v.key === 'string' && /^[a-z-]{1,32}$/.test(v.key)
+    && [v.say, v.sub, v.label].every(s => typeof s === 'string' && s.length <= 400)
+    && ['', 'say', 'think'].includes(v.bubble) && ['sign', 'give'].includes(v.at) && ['', '开', '关'].includes(v.mic)
+    && [v.rest, v.bars, v.dim, v.photo, v.shake].every(x => typeof x === 'boolean') && ['hold', 'toggle', 'hint'].includes(v.press));
+}
 
 /** 嘴念一句的时段;audio = 那次通话的声音(相对 conversations/<老师>/),seek = 这句在里面从哪开始(毫秒) */
 export interface ReelSay {
@@ -25,7 +65,7 @@ export interface ReelSay {
 export type ReelHoldResult = 'sent' | 'unclear' | 'cancel';
 
 /**
- * 实录(第二期):孩子端记下的一条,落 <日期>.<job>.play.jsonl。at 是服务端的墙钟(路由按发来时两边的钟差校过)。
+ * 实录按话题分批落盘，旧版是每轮一个 play.jsonl。at 是校过双方钟差的服务端时刻。
  * visible = 页面切到后台 / 回来(以前的记录里还有 stage、card、scroll:读到就丢)。
  * 改版(孩子看到什么记什么):view = 孩子屏幕的 CSS 尺寸、键盘高、页面版本;
  * hold = 按住说话的一步(down 按下 / audio 话筒开了 / up 松手,cancel = 不是孩子松的手、是系统抢走了触摸(pointercancel,iPadOS 底部手势),照旧当松手 / end 收尾,r 见 ReelHoldResult,lv = 按下起每 100 毫秒一位的音量 0–9;
@@ -36,12 +76,16 @@ export type ReelHoldResult = 'sent' | 'unclear' | 'cancel';
  */
 export type PlayRecord = { at: number } & (
   | { k: 'visible'; on: boolean }
-  | { k: 'view'; w: number; h: number; kb: number; v: string }
+  | { k: 'view'; w: number; h: number; kb: number; v: string; stage?: string; theme?: string }
   | { k: 'hold'; e: 'down' | 'audio' | 'up' | 'end'; r?: ReelHoldResult; lv?: string; cancel?: true }
   | { k: 'type'; e: 'focus' | 'v' | 'send' | 'blur'; v?: string }
-  | { k: 'ps'; e: 'open' | 'tool' | 'send' | 'cancel'; tool?: string }
-  | { k: 'caption'; text: string }
-  | { k: 'lesson'; l: unknown }
+  | { k: 'ps'; e: 'open' | 'tool' | 'send' | 'cancel'; tool?: string; photo?: string }
+  | { k: 'caption'; text: string; cut?: true }
+  | { k: 'desk'; d: ReelDesk }
+  | { k: 'sign'; v: VoiceView; ghost: boolean }
+  | { k: 'paper'; job: string; when: 'sent' | 'reply'; image?: string }
+  | { k: 'reader'; audio: string | null; pos: number; rate: number }
+  | { k: 'lesson'; l: unknown; past?: ReelPast }
 );
 
 /** 一条实录的形状对不对(服务端收、读 play.jsonl 时用;坏的丢掉) */
@@ -53,13 +97,20 @@ export function playRecordOk(x: unknown): x is PlayRecord {
   if (typeof r.at !== 'number' || !Number.isFinite(r.at)) return false;
   switch (r.k) {
     case 'visible': return typeof r.on === 'boolean';
-    case 'view': return px(r.w, 100, 4000) && px(r.h, 100, 4000) && px(r.kb, 0, 2000) && typeof r.v === 'string' && r.v.length <= 16;
+    case 'view': return px(r.w, 100, 4000) && px(r.h, 100, 4000) && px(r.kb, 0, 2000) && typeof r.v === 'string' && r.v.length <= 16 && [r.stage, r.theme].every(x => x === undefined || (typeof x === 'string' && /^[a-z0-9]{1,20}$/.test(x)));
     case 'hold': return ['down', 'audio', 'up', 'end'].includes(r.e as string) && (r.r === undefined || ['sent', 'unclear', 'cancel'].includes(r.r as string)) && (r.lv === undefined || (typeof r.lv === 'string' && /^[0-9]{0,600}$/.test(r.lv))) && (r.cancel === undefined || r.cancel === true);
     case 'type': return ['focus', 'v', 'send', 'blur'].includes(r.e as string) && text(r.v);
-    case 'caption': return typeof r.text === 'string' && r.text.length <= 8192;
-    case 'ps': return ['open', 'tool', 'send', 'cancel'].includes(r.e as string) && (r.tool === undefined || (typeof r.tool === 'string' && r.tool.length <= 12));
+    case 'caption': return typeof r.text === 'string' && r.text.length <= 8192 && (r.cut === undefined || r.cut === true);
+    case 'desk': return reelDeskOk(r.d as ReelDesk);
+    case 'sign': return typeof r.ghost === 'boolean' && reelSignOk(r.v as VoiceView);
+    case 'paper': return typeof r.job === 'string' && /^\d{4}-\d+$/.test(r.job) && (r.when === 'sent' || r.when === 'reply') && (r.image === undefined || typeof r.image === 'string');
+    case 'reader': return (r.audio === null || (typeof r.audio === 'string' && /^[a-f0-9]{24}$/.test(r.audio))) && px(r.pos, 0, 86_400_000) && [0.5, 0.75, 1, 1.25].includes(r.rate as number);
+    case 'ps': return ['open', 'tool', 'send', 'cancel'].includes(r.e as string) && (r.tool === undefined || (typeof r.tool === 'string' && r.tool.length <= 12)) && (r.photo === undefined || (typeof r.photo === 'string' && r.photo.length <= 512));
     // 一节课的样子:形状照 src/schema/lesson.ts(这里只看个大概;舞台画不出来的不画)
-    case 'lesson': { const l = r.l as Record<string, unknown> | null; return Boolean(l) && typeof l === 'object' && l!.v === 1 && Array.isArray(l!.pages) && JSON.stringify(l).length <= 400_000; }
+    case 'lesson': { const l = r.l as Record<string, unknown> | null; return Boolean(l) && typeof l === 'object' && l!.v === 1 && Array.isArray(l!.pages)
+      && (r.past === undefined || (r.past !== null && typeof r.past === 'object' && Object.values(r.past as ReelPast).every(p =>
+        p && Array.isArray(p.ink) && p.ink.every(st => Array.isArray(st) && st.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(Number.isFinite))) &&
+        Array.isArray(p.marks) && p.marks.every(m => m && typeof m.text === 'string' && typeof m.k === 'string' && Array.isArray(m.box) && m.box.length === 4 && m.box.every(Number.isFinite))))); }
     default: return false;
   }
 }
@@ -158,6 +209,8 @@ export interface ReelPhotoScreen {
 }
 
 export interface Reel {
+  /** 在末尾等候家长查看时，先前时刻的离线批次也可能刚补到。 */
+  recordCount?: number;
   startAt: number;
   endAt: number;
   tracks: ReelTrack[];
@@ -169,15 +222,19 @@ export interface Reel {
   gaps: ReelGap[];
   marks: ReelMark[];
   /** 一节课(铺着页的 activity):孩子端记的每一份样子 */
-  lessons?: { at: number; l: unknown }[];
+  lessons?: { at: number; l: unknown; past?: ReelPast }[];
   /** 孩子课页上实际显示的字幕，空串表示收起。 */
-  captions?: { at: number; text: string }[];
+  captions?: { at: number; text: string; cut?: true }[];
+  desks?: Extract<PlayRecord, { k: 'desk' }>[];
+  signs?: Extract<PlayRecord, { k: 'sign' }>[];
+  papers?: { job: string; when: 'sent' | 'reply'; at: number }[];
+  readers?: Extract<PlayRecord, { k: 'reader' }>[];
   /** 实录:页面切到后台的段 */
   aways: { from: number; to: number }[];
   /** 看小课堂的几段(没有 = 这个话题不是从小课堂开始的,或那时还不记) */
   lectures: ReelLecture[];
   /** 改版补记的:孩子屏幕尺寸、按住说话、打字、发照片屏;连着没发出去的几串 */
-  views: { at: number; w: number; h: number; kb: number; v: string }[];
+  views: { at: number; w: number; h: number; kb: number; v: string; stage?: string; theme?: string }[];
   holds: ReelHold[];
   types: ReelType[];
   photoScreens: ReelPhotoScreen[];
@@ -214,7 +271,7 @@ export interface ReelInput {
   /** job → 那轮的事件(没有 events.jsonl 的轮不在) */
   events: Readonly<Record<string, readonly RunEvent[]>>;
   now: number;
-  /** 实录(第二期):这个话题各轮的 play.jsonl 合在一起 */
+  /** 话题里的实录，合并批次与旧文件 */
   plays?: readonly PlayRecord[];
   /** 实时的轮所在的通话;没有通话录像的实时轮当不是实时的(写完那一刻铺上) */
   calls?: readonly ReelCall[];
@@ -289,7 +346,7 @@ export function reelMissRuns(holds: readonly ReelHold[], sentAt: readonly number
  * 按写完的时刻排应答(staticTrack)。孩子第一次开口之前的轮(系统起的)也一样,从它自己的时刻起。
  */
 export function buildReel(input: ReelInput): Reel | null {
-  const turns = input.messages.filter((m) => !m.bookkeep && !m.tidy);
+  const turns = input.messages.filter((m) => !m.enter && !m.bookkeep && !m.tidy);
   if (!turns.length) return null;
   const firstKid = turns.findIndex((m) => m.from === 'kid');
   const pre = firstKid < 0 ? [] : turns.slice(0, firstKid);
@@ -453,13 +510,17 @@ export function buildReel(input: ReelInput): Reel | null {
     else {
       ps.sent = r.e === 'send';
       // 发出去的那条:这一刻之后最近的、带照片的那次开口
-      if (ps.sent) { const k = live.findIndex((m, i) => liveStarts[i] >= r.at - 2000 && m.photos?.length); if (k >= 0) ps.photo = live[k].photos![0]; }
+      if (ps.sent) {
+        const photo = r.photo;
+        if (photo) ps.photo = live.some(m => m.photos?.includes(photo)) ? photo : null;
+        else { const k = live.findIndex((m, i) => liveStarts[i] >= r.at - 2000 && m.photos?.length); if (k >= 0) ps.photo = live[k].photos![0]; }
+      }
       photoScreens.push(ps); ps = null;
     }
   }
   if (ps) photoScreens.push({ ...ps, to: ps.to + 1000 });
   const views: Reel['views'] = [];
-  for (const r of plays) if (r.k === 'view') views.push({ at: r.at, w: r.w, h: r.h, kb: r.kb, v: r.v });
+  for (const r of plays) if (r.k === 'view') views.push({ at: r.at, w: r.w, h: r.h, kb: r.kb, v: r.v, ...(r.stage ? { stage: r.stage } : {}), ...(r.theme ? { theme: r.theme } : {}) });
   // 没发出去的按住:每次一个淡点;连着 REEL_MISS_STREAK 次以上(中间孩子一句也没发成:开口或打字发出去)标成一串
   const MISS_LABEL: Record<ReelHoldResult, string> = { sent: '', unclear: '没听清', cancel: '作废了' };
   for (const x of holds) if (x.result !== 'sent') marks.push({ kind: 'miss', at: x.from, job: '', label: '按住说话没发出去' + (x.result ? ' · ' + MISS_LABEL[x.result] : '') });
@@ -472,7 +533,10 @@ export function buildReel(input: ReelInput): Reel | null {
 
   // ---- 起止与空白 ----
   // 孩子开口前和老师说完后都可能转屏或翻页，这些画面也在时间线上。
-  const frames = plays.filter((r) => r.k === 'view' || r.k === 'lesson' || r.k === 'caption');
+  const desks = plays.filter(r => r.k === 'desk');
+  const signs = plays.filter(r => r.k === 'sign');
+  const readers = plays.filter(r => r.k === 'reader');
+  const frames = plays.filter((r) => ['view', 'lesson', 'caption', 'desk', 'sign', 'reader', 'paper', 'visible'].includes(r.k));
   const points = [...rings.map((r) => r.at), ...tracks.map((t) => t.at), ...speakAt, ...clips.map((c) => c.from), ...lectures.map((x) => x.from), ...holds.map((x) => x.from), ...types.map((x) => x.from), ...photoScreens.map((x) => x.from)].filter((x) => Number.isFinite(x));
   const startAt = Math.min(frames[0]?.at ?? Infinity, ...points);
   const running = live.some((m) => m.result === 'running');
@@ -483,6 +547,7 @@ export function buildReel(input: ReelInput): Reel | null {
   // 忙的时段(有人在说、老师在写、孩子在录):两段之间超过 REEL_THINK_MIN_MS 的空当压成 think。
   // 空当里孩子在小课堂上画了一处:前后各留 1 秒照真实时间放(压缩时不会一闪而过),空当被切开,后一段标 cont
   const busy: [number, number][] = [
+    ...readers.flatMap((r, i): [number, number][] => r.audio ? [[r.at, readers[i + 1]?.at ?? lastAt]] : []),
     ...frames.map((f): [number, number] => [f.at, f.at]),
     ...waits.map((w): [number, number] => [w.from, w.to]),
     ...tracks.map((t): [number, number] => [t.at, t.doneAt]),
@@ -515,9 +580,10 @@ export function buildReel(input: ReelInput): Reel | null {
     reach = Math.max(reach, to);
   }
   gaps.sort((a, b) => a.from - b.from);
-  const lessons = plays.flatMap((r) => (r.k === 'lesson' ? [{ at: r.at, l: r.l }] : [])).sort((a, b) => a.at - b.at);
-  const captions = plays.flatMap((r) => r.k === 'caption' ? [{ at: r.at, text: r.text }] : []);
-  return { startAt, endAt, tracks, says, clips, notes, waits, gaps, marks, aways, lectures, views, holds, types, photoScreens, misses, ...(lessons.length ? { lessons } : {}), ...(captions.length ? { captions } : {}) };
+  const lessons = plays.flatMap((r) => (r.k === 'lesson' ? [{ at: r.at, l: r.l, ...(r.past ? { past: r.past } : {}) }] : [])).sort((a, b) => a.at - b.at);
+  const papers = plays.flatMap(r => r.k === 'paper' ? [{ at: r.at, job: r.job, when: r.when }] : []);
+  const captions = plays.flatMap((r) => r.k === 'caption' ? [{ at: r.at, text: r.text, ...(r.cut ? { cut: r.cut } : {}) }] : []);
+  return { recordCount: plays.length, startAt, endAt, tracks, says, clips, notes, waits, gaps, marks, aways, lectures, views, holds, types, photoScreens, misses, ...(lessons.length ? { lessons } : {}), ...(captions.length ? { captions } : {}), ...(papers.length ? { papers } : {}), ...(desks.length ? { desks } : {}), ...(signs.length ? { signs } : {}), ...(readers.length ? { readers } : {}) };
 }
 
 /** 课里的「分:秒」(同 lecture.ts 的 clockLabel;这份文件只准从 board/presentation.ts 取运行时的东西) */
@@ -565,6 +631,10 @@ export interface ReelFrame {
   clip: { kind: ReelClip['kind']; job: string; offset: number; audio: string; text?: string; seek?: number } | null;
   /** 此刻的课页字幕。没有实录时按通话里的念句时段还原。 */
   caption: string | null;
+  cut: boolean;
+  desk: ReelDesk | null;
+  sign: NonNullable<Reel['signs']>[number] | null;
+  reader: NonNullable<Reel['readers']>[number] | null;
   /** 开口了、老师还没出声:等了多久 */
   wait: { job: string; ms: number } | null;
   gap: ReelGap | null;
@@ -572,6 +642,7 @@ export interface ReelFrame {
   asking: boolean;
   /** 一节课(铺着页的 activity)这一刻的样子;不是这种话题 = null */
   lesson: unknown;
+  past: ReelPast | null;
   /** 孩子切到别处了(页面在后台) */
   away: boolean;
   /** 在看小课堂:看的是哪一课、停在课里的哪一刻、在不在放、到这一刻画过的几处 */
@@ -593,10 +664,22 @@ export interface ReelFrame {
   miss: { n: number; k: number } | null;
 }
 
+/** 取时刻之前最后一条，同一毫秒的记录照孩子端顺序。拖回去也从这份记录重画。 */
+function reelLast<T extends { at: number }>(rows: readonly T[] | undefined, t: number): T | null {
+  if (!rows?.length) return null;
+  let lo = 0, hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (rows[mid].at <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo ? rows[lo - 1] : null;
+}
+
 export function reelFrameAt(reel: Reel, t: number): ReelFrame {
   let saying: ReelFrame['saying'] = null;
-  let caption: string | null = null;
-  for (const c of reel.captions ?? []) { if (c.at > t) break; caption = c.text; }
+  const cap = reelLast(reel.captions, t);
+  const caption = cap?.text ?? null;
   for (const x of reel.says) {
     if (x.from > t) break;
     saying = t < x.to ? { job: x.job, line: x.line, offset: t - x.from, audio: x.audio, ...(x.seek !== undefined ? { seek: x.seek } : {}) } : null;
@@ -627,13 +710,12 @@ export function reelFrameAt(reel: Reel, t: number): ReelFrame {
   for (const x of reel.views ?? []) { if (x.at > t && view) break; view = { w: x.w, h: x.h, kb: x.at <= t ? x.kb : 0 }; }
   const ms = (reel.misses ?? []).find((x) => x.from <= t && t < x.to);
   const miss = ms ? { n: ms.n, k: (reel.holds ?? []).filter((x) => x.result !== 'sent' && x.from >= ms.from && x.from <= t).length } : null;
-  let lesson: unknown = null;
-  for (const x of reel.lessons ?? []) { if (x.at > t) break; lesson = x.l; }
-  if (!lesson && reel.lessons?.length) lesson = reel.lessons[0].l;
+  const sheet = reelLast(reel.lessons, t) ?? (!reel.desks?.length ? reel.lessons?.[0] : undefined);
+  let lesson: unknown = sheet?.l ?? null;
   const lecture = reelLectureAt(reel.lectures ?? [], t);
   // 在看小课堂:页上是那堂课(第一遍看的时候第一条还没发,孩子端还没记一节课的样子,照这堂课铺一页)
   if (lecture && lesson) lesson = lectureLesson(lesson, lecture);
-  return { saying, clip, caption, wait: w ? { job: w.job, ms: t - w.from } : null, gap, asking, lesson, away, lecture, hold, unclear, typing, photoScreen, view, miss };
+  return { saying, clip, caption, past: sheet?.past ?? null, cut: Boolean(cap?.cut), desk: reelLast(reel.desks, t)?.d ?? null, sign: reelLast(reel.signs, t), reader: reelLast(reel.readers, t), wait: w ? { job: w.job, ms: t - w.from } : null, gap, asking, lesson, away, lecture, hold, unclear, typing, photoScreen, view, miss };
 }
 
 /** 看小课堂时翻到实录中的小课堂页。讲解后接照片册时，观看记录可能早于第一份照片册快照。 */

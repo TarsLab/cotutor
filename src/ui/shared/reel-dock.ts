@@ -5,7 +5,7 @@
  * 把手(iframe 起来后 parent.cotutorReelReady(把手, {size}),同源直接调):
  *   get()        → {p, total, wall, playing, speed, real, cap: {text, cls}, size?, stale?};p、total 是录像里的毫秒(跳过空白开着时是压过的),wall 是这一刻的墙钟
  *   marks()      → [{kind, label, p, pTo?}] 进度条上的点(kind 当类名)
- *   events()     → [{p, kind, chip, text}] 经过,一条一行
+ *   events()     → [{p, kind, chip, text, image?}] 经过,一条一行
  *   chapters?()  → [{p, title, end?}] 章(话题一轮、听写一个词);进度条上断开一点,说明那行左边写在哪一章;
  *                  end = 章尾(上一章 / 下一章落在这里),没给就是下一章开头之前,最后一章是末尾
  *   speeds?      → 倍速轮哪几档,缺省 1 / 1.5 / 2
@@ -184,7 +184,7 @@ export const REEL_DOCK_JS = `
     const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
     const pct = (p, total) => (100 * p / Math.max(1, total)).toFixed(2) + '%';
     const li = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
-    let RE = null, O = {}, timer = 0, real = null, playing = null, dragging = false, ev = [], cur = -2, chaps = [], lands = [], size = null, speeds = [1, 1.5, 2];
+    let RE = null, O = {}, timer = 0, real = null, playing = null, dragging = false, ev = [], eventVersion = null, timelineVersion = null, cur = -2, chaps = [], lands = [], size = null, speeds = [1, 1.5, 2];
     /** 上半:孩子的屏幕按它的尺寸等比缩到铺满,窗口不够高才按高度缩 */
     const fit = () => {
       const sc = q('#rl-screen'), fr = q('#rl-frame');
@@ -195,9 +195,21 @@ export const REEL_DOCK_JS = `
     };
     /** 经过:跟着录像的钟亮当前那条;展开着才滚 */
     const log = (st) => {
-      if (st.real !== real || !ev.length) {
+      if (st.real !== real || !ev.length || st.version !== eventVersion) {
+        eventVersion = st.version;
         ev = RE.events(); cur = -2;
-        q('#rl-log ol').replaceChildren(...ev.map((e) => { const x = document.createElement('li'); x.append(li('rl-c', pos(e.p)), li('rl-k ' + e.kind, e.chip), li('rl-t', e.text)); x.addEventListener('click', () => { if (RE) RE.seek(e.p + 1); }); return x; }));
+        q('#rl-log ol').replaceChildren(...ev.map(e => {
+          const x = document.createElement('li');
+          const label = li('rl-t', e.text);
+          if (e.image) {
+            const a = document.createElement('a'); a.href = e.image; a.target = '_blank'; a.rel = 'noopener';
+            a.textContent = '查看原图'; a.setAttribute('aria-label', e.text); a.style.marginLeft = '0.8em';
+            a.addEventListener('click', event => { event.stopPropagation(); if (RE) { RE.play(false); RE.seek(e.p); } });
+            label.append(a);
+          }
+          x.append(li('rl-c', pos(e.p)), li('rl-k ' + e.kind, e.chip), label);
+          x.addEventListener('click', () => { if (RE) RE.seek(e.p + 1); }); return x;
+        }));
       }
       let c = -1; ev.forEach((e, i) => { if (e.p <= st.p + 1) c = i; });
       if (c === cur) return;
@@ -222,8 +234,8 @@ export const REEL_DOCK_JS = `
     const render = () => {
       const st = RE && RE.get(); if (!st) return;
       log(st);
-      if (st.real !== real) {
-        real = st.real;
+      if (st.real !== real || st.version !== timelineVersion) {
+        real = st.real; timelineVersion = st.version;
         q('#rl-seek').max = String(Math.max(1, Math.round(st.total)));
         q('#rl-marks').replaceChildren(...RE.marks().map((m) => {
           const i = document.createElement('i'); i.className = m.kind; i.title = pos(m.p) + ' ' + m.label;
@@ -334,7 +346,7 @@ export const REEL_DOCK_JS = `
     q('#rl-play').addEventListener('click', toggle);
     q('#rl-mplay').addEventListener('click', toggle);
     q('#rl-x').addEventListener('click', () => { if (O.exit) O.exit(); });
-    q('#rl-ver').addEventListener('click', () => { if (O.toast) O.toast('这段是旧版孩子端录的,现在用新版的样子画:孩子做了什么照旧,样子可能和孩子当时看到的不一样'); });
+    q('#rl-ver').addEventListener('click', () => { if (O.toast) O.toast('页面、舞台、主题或教材已更新。这里用当前版本重画，有纸面原图的时刻可以在「经过」查看。'); });
     q('#rl-more').addEventListener('click', () => more(q('#rl-log').hidden));
     q('#rl-fold').addEventListener('click', () => fold(true));
     q('#rl-unfold').addEventListener('click', () => fold(false));

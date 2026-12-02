@@ -22,7 +22,7 @@ export interface TurnsDeps {
   /** 发给孩子端 */
   send(o: Record<string, unknown>): void;
   /** 脑开始写这一轮 */
-  started(s: SendStarted): void;
+  started(s: SendStarted, paperAt?: number): void;
   /** 一轮写完了,正式的那一节的讲稿(流式时没发出来的由调用方按序号补) */
   lines(job: string, lines: { i: number; text: string; play?: boolean; echo?: Echo }[]): void;
   /** 一轮没成(脑报错、断流、进程没了):why 是记在话题里的原因(api:HTTP 403 …),不知道是空串 */
@@ -85,7 +85,7 @@ export class Turns {
       return;
     }
     this.running = started;
-    this.deps.started(started);
+    this.deps.started(started, body.action === 'submit' && typeof body.paperAt === 'number' ? body.paperAt : undefined);
     this.last = started.thread;
     const job = started.job;
     void started.done

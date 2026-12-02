@@ -6,7 +6,7 @@
  * 课本的目录上点了一课(boardEvent 回 open):替他起一轮,消息带 open。
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -207,7 +207,7 @@ await settle();
 // ---- 孩子先说:点了砖只进门(记一条、铺好页、不叫老师);点回首页没开口的删掉;开口那条才是第一轮,接在进门的话题上 ----
 {
   await settle();
-  type Ix = { messages: { job: string; thread?: string; text: string; enter?: true; base?: string }[] };
+  type Ix = { messages: { job: string; thread?: string; text: string; enter?: true; base?: string; via?: { button: string } }[] };
   const ix = (): Ix => JSON.parse(readFileSync(join(convDir, `${today}.json`), 'utf8')) as Ix;
   const turns = msgs.filter((m) => m.t === 'turn').length;
   start = new Date(2026, 10, 16, 15);
@@ -218,6 +218,8 @@ await settle();
   check('进门:回话题 id,索引里记一条进门(带 base),不起一轮', door.status === 200 && m2?.enter === true && m2.thread === t2 && m2.base === 'homework' && msgs.filter((m) => m.t === 'turn').length === turns, JSON.stringify([door, m2]));
   const lesson2 = (await api('GET', `/api/kid/lesson?tutor=${T}&date=${today}&thread=${t2}`)).json?.lesson as { at?: string } | null;
   check('进门就铺好页(作业本)', lesson2?.at === '作业', JSON.stringify(lesson2));
+  const idle = await api('POST', '/api/kid/conversations/' + T + '/play', { thread: t2, date: today, batch: 'visit-0123456789abcdef-000001', records: [{ k: 'visible', on: true, at: start.getTime() }] });
+  check('只进门的访问没有录像，客户端也不能为它写批次', idle.status === 410 && (await api('GET', '/api/conversations/' + T + '/' + today + '/threads/' + t2 + '/reel')).status === 404 && !existsSync(join(convDir, today + '.' + t2 + '.play')));
   const left = await api('POST', `/api/kid/leave?tutor=${T}`, { thread: t2 });
   check('没开口就点回首页:这个话题删掉(不存)', left.json?.gone === true && !ix().messages.some((m) => m.thread === t2 || m.job === t2), JSON.stringify(left));
   const t3 = String((await api('POST', `/api/kid/enter?tutor=${T}`, { via: { home: home0.home, button: 'check' } })).json?.thread ?? '');
@@ -226,7 +228,7 @@ await settle();
   const turn = msgs.filter((m) => m.t === 'turn').slice(-1)[0];
   await settle();
   const prompt = (JSON.parse(readFileSync(join(convDir, `${today}.${turn.job}.run.json`), 'utf8')) as { prompt: string }).prompt;
-  check('开口那条是第一轮:接在进门的话题上,上下文包带着首页按钮', started && turn.thread === t3 && turn.job !== t3 && prompt.includes('home:') && prompt.includes('检查作业'), prompt.slice(0, 300));
+  check('开口那条是第一轮:接在首页那块砖进的话题上,上下文包带着它的 activity', started && turn.thread === t3 && turn.job !== t3 && ix().messages.find(m => m.job === t3)?.via?.button === 'check' && prompt.includes('  activity:\n    name: "检查作业"'), prompt.slice(0, 300));
   check('开过口的不删', (await api('POST', `/api/kid/leave?tutor=${T}`, { thread: t3 })).json?.gone === false && ix().messages.some((m) => m.job === t3));
   start = new Date(2026, 10, 16, 18);
   const t4 = String((await api('POST', `/api/kid/enter?tutor=${T}`, { via: { home: home0.home, button: 'check' } })).json?.thread ?? '');

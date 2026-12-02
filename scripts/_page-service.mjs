@@ -38,7 +38,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, tutor, dictation = false, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, tutor, dictation = false, textbook = false, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -60,8 +60,33 @@ async function serve(home, { homePage = false, tutor, dictation = false, sandbox
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
   cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
+  if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(cf, JSON.stringify(cfg));
-  const ctx = createContext(loadWorkspace(root));
+  const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
+  const ctx = createContext(loadWorkspace(root), textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
+  if (textbook) {
+    // 用测试书的同一批字和坐标画 PDF，放入临时教材库。PDF 与分块都不需要家里的教材。
+    const { pages, bookIndexOf } = await import('../tests/_book.ts');
+    const { jpegPdf } = await import('../src/shared/pdf.ts');
+    const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
+    const { createRequire } = await import('node:module');
+    const { createHash } = await import('node:crypto');
+    const require = createRequire(import.meta.url);
+    const { createCanvas } = createRequire(require.resolve('pdfjs-dist/package.json'))('@napi-rs/canvas');
+    const pdf = jpegPdf(pages.map(pg => {
+      const canvas = createCanvas(pg.w, pg.h), g = canvas.getContext('2d');
+      g.fillStyle = 'white'; g.fillRect(0, 0, pg.w, pg.h); g.fillStyle = 'black';
+      for (const i of pg.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
+      return canvas.toBuffer('image/jpeg');
+    }));
+    const sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+    const index = { ...bookIndexOf(), sha, file: cfg.tutors['chinese-tutor'].book };
+    const cache = join(root, '.cotutor', 'textbooks');
+    mkdirSync(cache, { recursive: true }); mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
+    writeFileSync(join(ctx.ws.paths.textbooks, index.file), pdf);
+    writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
+    await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
+  }
   if (dictation) {
     const { dictationBook } = await import('../tests/_dictation-book.ts');
     const { createHash } = await import('node:crypto');

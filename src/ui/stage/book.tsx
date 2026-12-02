@@ -76,8 +76,10 @@ export interface BookStageProps {
   /** 孩子擦掉了自己画的 */
   onWipe(): void;
   /** 「给老师看」:窗里的图先交(onShot),再说交了 */
-  onSubmit(): void;
-  /** 课本的目录上能点的那几项(场景坐标)和按下去铺的颜色;不是目录页、只读的不用 */
+  onSubmit(image?: string): void;
+  paper?: { job: string; page: string };
+  onPaper?(job: string, page: string, image: string): void;
+  /** 课本的目录上能点的那几项(场景坐标)和按下去铺的颜色，录像照样铺 */
   toc?: { color: string; entries: { title: string; box: Box }[] } | null;
   /** 这一课后面还有一课(页面照目录算的):最后一页下面摆一行「下一课」 */
   next?: { title: string; k?: string } | null;
@@ -118,6 +120,7 @@ export interface BookStageProps {
   onShot?(box: [number, number, number, number], image: string): void;
   /** 首页半开的内页。课本交窗中央的物理页码，其他页交画好的窗图。 */
   onPreview?(preview: StagePreview): void;
+  onMaterial?(page: string, revision: string): void;
   onError(message: string): void;
 }
 
@@ -358,7 +361,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onPen, onTurn, onWipe, onSubmit, onPick, onPickAt, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onPen, onTurn, onWipe, onSubmit, onPick, onPickAt, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -403,11 +406,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   latest.current = lesson;
   const open = page?.open ?? [];
   /** 课本的目录:只能滚和点一项翻过去 */
-  const tocOn = !readonly && page?.kind === 'book' && page.title === BOOK_TOC && Boolean(toc?.entries.length);
+  const tocOn = page?.kind === 'book' && page.title === BOOK_TOC && Boolean(toc?.entries.length);
   const tocNow = useRef<{ on: boolean; color: string; areas: ReturnType<typeof tocAreas> }>({ on: false, color: '', areas: [] });
   tocNow.current = { on: tocOn, color: toc?.color ?? '#1c7ed6', areas: tocOn && toc ? tocAreas(toc.entries) : [] };
-  // 一课最后一页下面的「下一课」:课本的一课、孩子能动手的时候才有
-  const nextOn = !readonly && page?.kind === 'book' && page.title !== BOOK_TOC && Boolean(next?.title);
+  // 一课最后一页下面的「下一课」随这节课的导航显示
+  const nextOn = page?.kind === 'book' && page.title !== BOOK_TOC && Boolean(next?.title);
   const nextNow = useRef(false);
   nextNow.current = nextOn;
   const nextEl = useRef<HTMLDivElement>(null);
@@ -430,10 +433,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   const canTurn = open.includes('转');
   /** 点读:页面给了 read、语文课本的一课(不是目录) */
-  const readOn = !readonly && Boolean(read) && page?.kind === 'book' && page.layout !== 'math' && page.title !== BOOK_TOC;
+  const readOn = Boolean(read) && page?.kind === 'book' && page.layout !== 'math' && page.title !== BOOK_TOC;
   const readNow = useRef<{ on: boolean; read: StageRead | null; hear: boolean; reading: boolean }>({ on: false, read: null, hear: false, reading: false });
   /** 点读一块:页面给了 read、课本的一课(不是目录;数学、科学也有)或练习册,分块里写了念法的块能点 */
-  const hearOn = !readonly && Boolean(read) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
+  const hearOn = Boolean(read) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
   readNow.current = { on: readOn, read: read ?? null, hear: hearOn, reading: readOn && read?.reading === true };
   /** 这一课写了念法的块(场景坐标;分块拉下来才有) */
   const sayZones = useRef<SayZone[]>([]);
@@ -659,7 +662,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const dayTold = useRef('');
   const dayNow = (): void => {
     const g = geo.current, hw = g?.hw, p = lessonPage(latest.current);
-    if (!g || !hw || p?.kind !== 'photo' || g.key !== sourceKey(p, 0)) return;
+    if (readonly || !g || !hw || p?.kind !== 'photo' || g.key !== sourceKey(p, 0)) return;
     const cy = cam.current.cy, [, vh] = vsize(), half = vh / 2 / cam.current.s;
     let d = hw.days[0]?.day ?? hw.today;
     for (const x of hw.days) if (x.top <= cy) d = x.day;
@@ -888,7 +891,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       for (const k of slotSkeletons(slot, deg)) { const e = skeletonEl(k); if (e) g.append(e); }
       out.push(g);
       // 方向盘:右边一颗转的钮(请了转才有)
-      if (slot.scene?.turns.length && canTurnRef.current && !readonly) {
+      if (slot.scene?.turns.length && canTurnRef.current) {
         const r = 34, cx = Math.min(BOOK_W - r - 8, slot.box[2] + r + 12), cy = slot.box[1] + r + 8;
         const b = el('g', { class: 'bk-turn', 'data-item': `${st.key}#${slot.n}`, 'data-deg': String(deg), 'data-x': String(cx), 'data-y': String(cy), 'data-r': String(r) });
         b.append(el('circle', { cx: String(cx), cy: String(cy), r: String(r), fill: '#fff4d6', stroke: '#e0a800', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }));
@@ -900,7 +903,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     for (const stroke of sInk.current) out.push(el('path', { d: pathD(stroke), ...common }));
     layer.replaceChildren(...out);
     setMarks(ink.current.length + sInk.current.length);
-  }, [readonly]);
+  }, []);
   const canTurnRef = useRef(canTurn);
   canTurnRef.current = canTurn;
 
@@ -1049,13 +1052,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 点字要的行和字:课本照 PDF 的文字层,照片照认出来的(认完以前一直是空的,等一会儿再拉)
       if (p.kind === 'book') {
         const r = await fetch(`/api/kid/textbook/lines?b=${encodeURIComponent(p.src)}&p=${p.pages[0]}-${p.pages[p.pages.length - 1]}`, { cache: 'no-store' }).catch(() => null);
-        const j = r?.ok ? ((await r.json()) as { pages?: BookPage[]; zones?: ZonePage[] }) : null;
+        const j = r?.ok ? ((await r.json()) as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string }) : null;
         if (cancelled || geo.current?.key !== geoKey) return;
+        if (j?.revision) onMaterial?.(p.id, j.revision);
         if (Array.isArray(j?.pages)) geo.current.lines = j!.pages!;
         if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
         geo.current.linesDone = true;
         // 点读的几块:同服务端合成时一样的行、一样的分法(bookReadTexts),第几块第几句对得上
         readParts.current = p.layout !== 'math' && p.title !== BOOK_TOC ? bookReadParts(geo.current.lines, geo.current.sheets, zoneBlocks(geo.current.lines, geo.current.zones ?? [], p.layout)) : [];
+        // 文字层晚于 PDF 铺好。分句到齐时再渲染一次，顶栏才能收到 readParts。
+        setGeoRev((n) => n + 1);
         sayZones.current = p.title !== BOOK_TOC ? bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []) : [];
         paintCells();
         paintLook(false);
@@ -1094,7 +1100,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // ---- 点读:课文切好了告诉页面(它的 ▶ 没点过截也能读);页面说在读哪一块哪一截就铺那一截;读到窗外的一截,孩子一会儿没动手就把窗挪过去(动过就不抢) ----
   const partsKey = readOn && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no)]) : '';
   useEffect(() => {
-    if (!partsKey || !readParts.current.length) return;
+    if (readonly || !partsKey || !readParts.current.length) return;
     onReadParts?.(readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partsKey]);
@@ -1105,7 +1111,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const r = readNow.current.read, prev = readPrevK.current;
     const now = readOn && r && r.k >= 0 ? `${r.k}.${r.s ?? 0}` : '';
     readPrevK.current = now;
-    if (!readOn || !r || r.k < 0 || now === prev || r.mode === 'paused') return;
+    if (readonly || !readOn || !r || r.k < 0 || now === prev || r.mode === 'paused') return;
     const say = readParts.current[r.k]?.says[r.s ?? 0] ?? [];
     if (!say.length || performance.now() - lastHand.current < READ_IDLE_MS) return;
     const top = Math.min(...say.map((b) => b[1])), bottom = Math.max(...say.map((b) => b[3]));
@@ -1120,7 +1126,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const teacherNow = JSON.stringify([page?.teacher, revealedKey, lesson.said ?? 0]);
   const ringsNow = JSON.stringify(page?.kid.rings?.map((r) => [r.id, r.old]));
   useEffect(() => { scheduleShot(); }, [ringsNow]);
-  const inkNow = page?.kid.ink.length ?? 0;
+  // 回拖会在两份笔画数相同、位置不同的快照之间跳转。
+  const inkNow = readonly ? JSON.stringify(page?.kid.ink) : page?.kid.ink.length;
+  const stripInk = strip ? page?.kid.stripInk[strip.key] : undefined;
+  const stripNow = JSON.stringify([strip, readonly ? stripInk : stripInk?.length, page?.kid.turns, canTurn]);
   const cellsNow = JSON.stringify(page?.kid.cells ?? {});
   const cellsKey = useRef('');
   useEffect(() => {
@@ -1129,7 +1138,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (teacherKey.current !== teacherNow) { teacherKey.current = teacherNow; paintTeacher(lesson); scheduleShot(); }
     if (cellsKey.current !== cellsNow) { cellsKey.current = cellsNow; cellsRev.current++; paintCells(); scheduleShot(); }
     const want = page?.kid.ink ?? [];
-    if (want.length !== ink.current.length || want.some((st, i) => st.length !== ink.current[i]?.length)) { ink.current = want.map((st) => st.slice()); paintInk(); scheduleShot(); }
+    if (readonly || want.length !== ink.current.length || want.some((st, i) => st.length !== ink.current[i]?.length)) { ink.current = want.map((st) => st.slice()); paintInk(); scheduleShot(); }
     // 白纸条:换了一条、东西变了、孩子在上面画的变了就重摆
     const sk = JSON.stringify([strip, strip ? page?.kid.stripInk[strip.key] ?? [] : [], page?.kid.turns, canTurn]);
     const opened = (strip?.key ?? '') !== stripKeyRef.current.split('|')[0];
@@ -1151,7 +1160,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     // 录像:孩子的窗跟着
     if (readonly && lesson.view) moveTo(camFor(lesson.view), false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teacherNow, inkNow, cellsNow, lesson.look?.n, lesson.view?.join(','), phase, geoKey, JSON.stringify([strip, strip ? page?.kid.stripInk[strip.key]?.length : 0, page?.kid.turns, canTurn])]);
+  }, [teacherNow, inkNow, cellsNow, lesson.look?.n, lesson.view?.join(','), phase, geoKey, stripNow]);
 
   // 作业本:以前的记号到了、换了一天就重画(只看,和这一节的状态无关)
   const pastNow = page?.kind === 'photo' && page.day ? JSON.stringify(page.photos.map((ph) => past?.[ph.src] ?? null)) : '';
@@ -1627,8 +1636,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [readonly, paintInk, paintStrip, onWipe]);
 
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
-  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts: { crop?: Box; rings?: NonNullable<LessonPage['kid']['rings']>; side?: number } = {}): string | undefined => {
-    const { crop, rings = lessonPage(latest.current)?.kid.rings ?? [], side = SHOT_SIDE } = opts;
+  const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts: { crop?: Box; rings?: NonNullable<LessonPage['kid']['rings']>; side?: number; asSeen?: boolean } = {}): string | undefined => {
+    const { crop, asSeen, rings = lessonPage(latest.current)?.kid.rings ?? [], side = SHOT_SIDE } = opts;
     const g = geo.current;
     if (!g) return undefined;
     try {
@@ -1651,18 +1660,33 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 老师的圈、划、加点:只画新的(淡了的画进去,老师会以为还圈着)
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
+      if (asSeen) {
+        for (const rect of svg.current?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-say rect') ?? []) {
+          ctx.globalAlpha = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
+          ctx.fillStyle = getComputedStyle(rect).fill;
+          ctx.fillRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value);
+        }
+      }
       ctx.fillStyle = KID_INK; ctx.strokeStyle = KID_INK; ctx.lineWidth = 2 / cam.current.s;
-      for (const ring of rings.filter(ringFresh)) {
+      for (const ring of rings) {
+        const fresh = ringFresh(ring);
+        if (!asSeen && !fresh) continue;
+        const opacity = fresh ? 1 : 0.35;
         for (const d of outlinePaths(ring.outline)) {
           const path = new Path2D(d);
-          ctx.globalAlpha = 0.08; ctx.fill(path); ctx.globalAlpha = 1;
+          ctx.globalAlpha = opacity * 0.08; ctx.fill(path); ctx.globalAlpha = opacity;
           if ('boxes' in ring.outline) ctx.stroke(path);
         }
       }
       ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
-      for (const e of Array.from(svg.current?.querySelectorAll<SVGPathElement>('.bk-teacher path.bk-mark:not(.bk-old):not(.bk-gone)') ?? [])) ctx.stroke(new Path2D(e.getAttribute('d') ?? ''));
-      for (const c of Array.from(svg.current?.querySelectorAll<SVGCircleElement>('.bk-teacher .bk-dots:not(.bk-old):not(.bk-gone) circle') ?? [])) { ctx.beginPath(); ctx.arc(Number(c.getAttribute('cx')), Number(c.getAttribute('cy')), Number(c.getAttribute('r')), 0, Math.PI * 2); ctx.fill(); }
-      // 作业本上以前的记号(只画没淡的;孩子的笔照画)
+      for (const mark of svg.current?.querySelectorAll<SVGElement>('.bk-teacher .bk-mark:not(.bk-gone)') ?? []) {
+        if (!asSeen && mark.classList.contains('bk-old')) continue;
+        ctx.globalAlpha = asSeen ? Number(getComputedStyle(mark).opacity) : 1;
+        if (mark instanceof SVGPathElement) ctx.stroke(new Path2D(mark.getAttribute('d') ?? ''));
+        else for (const dot of mark.querySelectorAll('circle')) { ctx.beginPath(); ctx.arc(dot.cx.baseVal.value, dot.cy.baseVal.value, dot.r.baseVal.value, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.globalAlpha = 1;
+      // 窗图留着孩子看到的淡记号；交给老师看的图只画新记号。
       const pp = lessonPage(latest.current);
       if (pp?.kind === 'photo' && pp.day) pp.photos.forEach((ph, i) => {
         const got = pastRef.current?.[ph.src];
@@ -1672,11 +1696,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         ctx.translate(0, top);
         ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
         for (const m of got.marks) {
-          if (m.old) continue;
+          if (!asSeen && m.old) continue;
+          ctx.globalAlpha = asSeen ? (m.old ? 0.3 : 0.85) : 1;
           if (m.k === '加点') { for (const d of dotSpots(m.box, m.text)) { ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.fill(); } continue; }
           ctx.stroke(new Path2D(pathD(m.k === '圈' ? ringPath(m.box, seedOf(m.text)) : underPath(m.box))));
         }
-        ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
+        ctx.globalAlpha = 1; ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
         for (const st of got.ink) { ctx.beginPath(); st.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
         ctx.restore();
       });
@@ -1751,13 +1776,28 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return { ring: true, ringId: id, outline, ...(crop ? { crop } : {}) };
   }
 
+  const paperDone = useRef('');
+  useEffect(() => {
+    if (readonly || !requestPaper || requestPaper.job === paperDone.current || requestPaper.page !== page?.id || phase !== 'ready') return;
+    let timer = 0, tries = 0;
+    const capture = () => {
+      const g = geo.current;
+      if (!g || g.key !== geoKey || latest.current.at !== requestPaper.page) return;
+      if (!visibleDrawn(g, viewBox())) { if (++tries < 20) timer = window.setTimeout(capture, 150); return; }
+      const image = snapshot('image/jpeg', { asSeen: true });
+      if (image) { paperDone.current = requestPaper.job; onPaper?.(requestPaper.job, requestPaper.page, image); }
+    };
+    timer = window.setTimeout(capture, GLIDE_MS + 50);
+    return () => window.clearTimeout(timer);
+  }, [requestPaper?.job, requestPaper?.page, page?.id, phase, geoKey, readonly, onPaper, snapshot]);
+
   useImperativeHandle(ref, () => ({
     submit() {
       // 「给老师看」:窗里的图这时就交(不等停下来),老师这一轮看到的是他刚写完的样子
       const g = geo.current;
       const image = g && onShot && !readonly ? snapshot('image/jpeg') : undefined;
       if (image) { const b = viewBox().map((v) => Math.round(v)) as Box; shotKey.current = shotKeyOf(g!, b); onShot!(b, image); }
-      onSubmit();
+      onSubmit(g && !readonly && visibleDrawn(g, viewBox()) ? snapshot('image/jpeg', { asSeen: true }) : undefined);
     },
     peek,
     unpick() { unpickHere(false); },
@@ -1790,7 +1830,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                 <div className="dy"><i /><span>{dayLabel(d.day, geo.current!.hw!.today)}</span><i /></div>
               </div>
             )) : null}
-            {phase === 'ready' && geo.current?.hw && !readonly ? (
+            {phase === 'ready' && geo.current?.hw ? (
               <div className="bk-blank" style={{ top: `${captureTop(geo.current.hw)}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
                   {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
@@ -1811,7 +1851,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {readonly || !canMark || !marks || phase !== 'ready' ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
+        {!canMark || !marks || phase !== 'ready' ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
         {pad ? <CellPad key={pad.id} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'} w={pad.box[2] - pad.box[0]} h={pad.box[3] - pad.box[1]} strokes={lessonPage(lesson)?.kid.cells?.[pad.id] ?? []} color={color ?? TEACHER_INK} onSave={savePad} onClose={closePad} onDirty={(d) => { padDirty.current = d; }} /> : null}
       </div>

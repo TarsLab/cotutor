@@ -1,5 +1,5 @@
 /**
- * 录像的实录(假老师,不花钱):孩子端报上来的一批 → 按钟差校到服务端时刻、落在话题末条 job 的 play.jsonl;
+ * 录像收录、确认与重送(本地假老师)。检验旧页面按钟差写轮次文件，以及新页面分批、过夜、删除的边界。
  * 坏的、不再记的(卡的改动、弹窗、翻板书、播放位置,课里的卡 2026-11-17 删了)丢掉;录像接口带上切到后台的一段;删话题一起删。
  */
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -70,9 +70,32 @@ try {
   check('录像:切到后台一段、打字一段', rl.reel.aways.length === 1 && rl.reel.types.length === 1, JSON.stringify(rl.reel));
   check('孩子端接口不带实录', !JSON.stringify((await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json).includes('"visible"'));
 
+  // Chrome 的 keepalive 交不了这一份。新版前台批次在确认前可能重复到达。
+  const api = '/api/kid/conversations/math-tutor/play';
+  const large = { v: 1, pages: [{ id: '白纸', kind: 'white', kid: { ink: Array.from({ length: 80 }, () => Array.from({ length: 120 }, (_, n) => [n * 10.1, n * 3.4])) } }], at: '白纸' };
+  const now = Date.now();
+  const kid = (await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json as { messages: { job: string; reelId?: string }[] };
+  const reelId = kid.messages.find(m => m.job === job)?.reelId;
+  const batch = { thread: job, date, reelId, batch: 'visit-0123456789abcdef-000001', sentAt: now, records: [{ k: 'lesson', at: now, l: large }, { k: 'caption', at: now + 1, text: '先看这里', cut: true }] };
+  const receipts = await Promise.all([route('POST', api, ctx, batch), route('POST', api, ctx, batch)]);
+  const after = (await route('GET', '/api/conversations/math-tutor/' + date + '/threads/' + job + '/reel', ctx)).json as { reel: { lessons: { l: unknown }[]; captions: { cut?: boolean }[] } };
+  check('大于 64 KiB 的快照并发重送，两次确认同一编号，拖回去只有一份完整原文', Buffer.byteLength(JSON.stringify(batch)) > 65_536 &&
+    receipts.every(r => r.status === 200 && (r.json as typeof batch).batch === batch.batch) && after.reel.lessons.length === 1 &&
+    JSON.stringify(after.reel.lessons[0].l) === JSON.stringify(large) && after.reel.captions.length === 1 && after.reel.captions[0].cut === true);
+  const conflict = await route('POST', api, ctx, { ...batch, records: [{ k: 'caption', text: '另一批', at: now }] });
+  const reused = await route('POST', api, ctx, { ...batch, reelId: '11b6a319-97de-4819-8131-b69d4db60a72' });
+  check('编号重用时只认原话题与原批内容', Boolean(reelId) && conflict.status === 409 && reused.status === 410);
+  const broken = { ...batch, batch: 'visit-0123456789abcdef-000002', records: [...batch.records, { k: 'bad', at: now }] };
+  check('批中有坏记录不确认，也不留下半批', (await route('POST', api, ctx, broken)).status === 400 &&
+    !existsSync(join(dir, date + '.' + job + '.play', broken.batch + '.jsonl')));
+  const tomorrow = new Date(now + 86_400_000);
+  const nextDay = await route('POST', api, { ...ctx, now: () => tomorrow }, { ...batch, sentAt: tomorrow.getTime() });
+  check('过夜重送仍归原话题', nextDay.status === 200 && (nextDay.json as typeof batch).batch === batch.batch);
+
   // ---- 删话题:实录一起删 ----
   const del = await route('DELETE', `/api/conversations/math-tutor/${date}/threads/${job}`, ctx);
-  check('删话题:play.jsonl 一起删', del.status === 200 && !existsSync(play));
+  check('删话题:play.jsonl 一起删', del.status === 200 && !existsSync(play) && !existsSync(join(dir, date + '.' + job + '.play')));
+  check('删除话题后到达的重送不会恢复录像', (await route('POST', api, ctx, batch)).status === 410);
 } finally {
   await teacher.close();
 }

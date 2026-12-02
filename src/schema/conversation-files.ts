@@ -11,12 +11,16 @@ export interface ConversationFiles {
   events: (job: string) => string;
   /** 录像的实录 <date>.<job>.play.jsonl:孩子端报上来的记在话题当时的末条 job 上;删话题一起删 */
   play: (job: string) => string;
+  /** 已经确认的录像批次，每批一个文件。 */
+  playDir: (thread: string) => string;
   /** API 运行时这个话题的模型历史 <date>.<话题>.brain.jsonl(src/brain/api.ts;话题 id 就是第一轮的 job,删话题按 <date>.<job>.* 一起删) */
   brain: (thread: string) => string;
   /** 一节课里板的日志 <date>.<话题>.board.jsonl(src/runtime/journal/board-log.ts):孩子在板上做的事一件一行,应用记的(交给老师到哪了)也在;删话题按 <date>.<job>.* 一起删 */
   board: (thread: string) => string;
   /** 课本做底时窗里最新的那张图 <date>.<话题>.shot.jpg;交给老师的那一轮挪成 shot(job) 那张 <date>.<job>.shot.jpg(附给脑的就是它) */
   shot: (threadOrJob: string) => string;
+  /** 孩子端在提交、老师回应时留的纸面原图。 */
+  paper: (job: string, when: 'sent' | 'reply') => string;
   /** 圈附近的图:没交时在话题旁边,交出去收进对应轮次。 */
   ringCrop: (job: string, id: string, pending?: boolean) => string;
   /** 话题的预览图 <date>.<话题>.preview.jpg:孩子端板停下来时舞台导的一张小图,首页续着的册用它;只留最新一张 */
@@ -35,9 +39,11 @@ export function conversationFiles(conversationsDir: string, tutor: string, date:
     run: (job) => `${base}.${job}.run.json`,
     events: (job) => `${base}.${job}.events.jsonl`,
     play: (job) => `${base}.${job}.play.jsonl`,
+    playDir: (thread) => `${base}.${thread}.play`,
     brain: (thread) => `${base}.${thread}.brain.jsonl`,
     board: (thread) => `${base}.${thread}.board.jsonl`,
     shot: (id) => `${base}.${id}.shot.jpg`,
+    paper: (job, when) => `${base}.${job}.paper-${when}.jpg`,
     ringCrop: (job, id, pending) => `${base}.${job}.${pending ? 'pending-ring' : 'ring'}.${id}.jpg`,
     preview: (thread) => `${base}.${thread}.preview.jpg`,
     lesson: (thread) => `${base}.${thread}.lesson.json`,

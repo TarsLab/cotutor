@@ -250,11 +250,11 @@ export class LiveCall {
       deviceId: deps.deviceId,
       live: (body) => this.liveOf(body),
       send: (o) => this.send(o),
-      started: (st) => {
+      started: (st, paperAt) => {
         this.d.begin(st.job);
         this.reply = st.reply === 'mouth';
         this.replyMiss = 0;
-        this.send({ t: 'turn', job: st.job, thread: st.thread, ...(st.rings ? { rings: st.rings } : {}) });
+        this.send({ t: 'turn', job: st.job, thread: st.thread, date: st.date, ...(st.reelId ? { reelId: st.reelId } : {}), ...(paperAt ? { paperAt } : {}), ...(st.rings ? { rings: st.rings } : {}) });
       },
       lines: (job, lines) => { if (this.d.job === job) this.d.lines(lines); },
       failed: (job, why) => this.brainFailed(job, why),
@@ -544,9 +544,9 @@ export class LiveCall {
     if (idle || long) this.saveTake(this.rec.cut());
   }
 
-  /** 落一段录像(排在前面那几段后面):没动静的、只有连上那两条的不落 */
+  /** 落一段录像(排在前面那几段后面):只有形成了教学轮次的通话段才落盘 */
   private saveTake(raw: RawTake): void {
-    if (!raw.stirred || raw.msgs.length <= 2) return;
+    if (!raw.stirred || !raw.msgs.some(([, dir, msg]) => dir === 'o' && msg.t === 'turn')) return;
     const { ctx, tutor } = this.deps;
     this.saving = this.saving.then(async () => {
       const take = await renderTake(raw);

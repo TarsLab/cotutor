@@ -32,6 +32,8 @@ const MessageObjectSchema = z.object({
   job: z.string().min(1),
   /** 话题 id = 话题第一条消息的 job(一个话题 = 一段连续问答 = 老师的一个会话;一天可多个) */
   thread: z.string().min(1),
+  /** 话题首条的录像编号。分钟内删掉又进门可能重用 job，离线录像仍只交回原话题。 */
+  reelId: z.string().uuid().optional(),
   at: z.string().min(1),
   /** 谁发的:孩子(孩子端、工作台、cotutor send 都算)或应用派的任务 */
   from: z.enum(MESSAGE_FROM),

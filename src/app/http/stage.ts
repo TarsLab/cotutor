@@ -3,6 +3,7 @@
  * 字体由 build:stage 拷进 dist/stage/fonts/,npm 装的包里没有 excalidraw(它只在打包时用);开发时没打包就从 node_modules 现取。
  * 没打包(开发时没跑 pnpm run build:stage)→ null,页面开重卡舞台时什么都不出现,doctor 点名。
  */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -75,13 +76,19 @@ export async function fileUnder(root: string, rel: string): Promise<StaticFile |
   return { file, contentType: type };
 }
 
-/**
- * 舞台包的版本:stage.js 的改动时间(打包一次变一次)。拼进孩子端 iframe 的地址与 index.html 里的 stage.js / stage.css:
- * 舞台包的文件缓存一天,名字又不变,不带版本的话 iPad 上更新后一整天还在跑旧的舞台(2026-10-06 修了的毛病真机上还在)
- */
+let versionCache: { stamp: string; hash: string } | null = null;
+
+/** 将实际 JS、CSS 的内容版本放进舞台地址和录像；文件未动时只检查元数据。 */
 export async function stageVersion(): Promise<string> {
-  const st = await stat(join(STAGE_DIR, 'stage.js')).catch(() => null);
-  return st ? Math.round(st.mtimeMs).toString(36) : '0';
+  const files = ['stage.js', 'stage.css'].map(name => join(STAGE_DIR, name));
+  const stats = await Promise.all(files.map(f => stat(f).catch(() => null)));
+  if (!stats[0]) return '0';
+  const stamp = stats.map(s => s && [s.size, s.mtimeMs].join('/')).join('|');
+  if (versionCache?.stamp === stamp) return versionCache.hash;
+  const hash = createHash('sha256');
+  for (const [i, file] of files.entries()) if (stats[i]) hash.update(await readFile(file));
+  versionCache = { stamp, hash: hash.digest('hex').slice(0, 12) };
+  return versionCache.hash;
 }
 
 /** /stage/ 的 index.html,stage.js / stage.css 带上版本;调用方当 html 发(不缓存)。没打包 → null */

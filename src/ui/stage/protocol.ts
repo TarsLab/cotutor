@@ -20,6 +20,8 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'lesson'; id: string; lesson: unknown; readonly?: boolean; hand?: 'left' | 'right';
     /** 试用(sandbox):电脑上没有 Apple Pencil,能落笔时鼠标就是笔 */
     mousePen?: boolean;
+    /** 这一轮的回应已经落到纸上，纸画好以后取一次原图。 */
+    paper?: { job: string; page: string };
     /** 现在这一页是小课堂:课包 / 视频在哪、孩子手上还没交的画、录像跟着放(follow);play = 页面要放老师那一段了(look 的 n,变了就放) */
     lecture?: { url: string; marks: unknown[]; follow?: boolean; play?: number };
     /** 现在这一页是课本的目录:能点的那几项(课名、印在哪一行,场景坐标)、按下去那一行铺的颜色(老师的学科色);点中了回 open */
@@ -77,7 +79,9 @@ export type FromStage =
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
   /** 「给老师看」(窗里的图已经先交了,shot) */
-  | { source: typeof STAGE_SOURCE; type: 'submit' }
+  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string }
+  | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
+  | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }
   /** 一节课:笔落下了(孩子写着,应用不替他交给老师;抬笔就是下面的 stroke) */
   | { source: typeof STAGE_SOURCE; type: 'pen' }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */

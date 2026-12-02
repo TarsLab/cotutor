@@ -6,8 +6,9 @@
  * 用法:node scripts/probe-play.mjs
  */
 import { probeDir, spawn } from './_guard.mjs';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkLessonPlayback } from './_probe-reel-lessons.mjs';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
@@ -19,7 +20,12 @@ const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond 
 
 // 拦下发出去的实录(fetch 与 sendBeacon 两条路都拦)
 const TAP = `(() => {
-  window.__play = [];
+  window.__play = []; window.__stageNotes = []; window.__paper = {};
+  window.addEventListener('message', e => { const m = e.data; if (m?.source === 'cotutor-stage' && ['submit','paper'].includes(m.type) && m.image) window.__paper[m.type === 'submit' ? 'sent' : m.job] = m.image; });
+  window.addEventListener('message', e => { if (e.data?.type === 'lesson') window.__lastSheet = e.data.lesson; });
+  window.addEventListener('message', e => { if (e.data?.source === 'cotutor-stage' && ['material','readParts','read'].includes(e.data.type)) window.__stageNotes.push(e.data); });
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function() { window.__playingAudio = this; return play.call(this); };
   const f = window.fetch;
   window.fetch = (url, init) => { if (String(url).endsWith('/play') && init && init.body) window.__play.push(JSON.parse(init.body)); return f(url, init); };
   const b = navigator.sendBeacon ? navigator.sendBeacon.bind(navigator) : null;
@@ -27,7 +33,7 @@ const TAP = `(() => {
 })();`;
 
 const tmp = probeDir('cotutor-probe-play-');
-const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, audioMs: 600 });
+const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, transcript: '讲题', audioMs: 850 });
 const { base } = service;
 
 let browser = null;
@@ -42,7 +48,7 @@ try {
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
   const send = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
   const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails)); return r.result?.result?.value; };
-  const until = async (expr, n = 40) => { for (let i = 0; i < n; i++) { if (await evaluate(expr)) return true; await sleep(250); } return false; };
+  const until = async (expr, n = 40) => { for (let i = 0; i < n; i++) { if (await evaluate('Boolean(' + expr + ')')) return true; await sleep(250); } return false; };
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: TAP });
@@ -62,6 +68,17 @@ try {
     const m = new DOMMatrix(paper.style.transform); return [m.a, m.e, m.f]; })()`;
   const childCamera = readCamera(paper);
   ok('试用课页显示打字按钮', await until(`document.querySelector('#cv-type')?.getBoundingClientRect().width > 0 && Boolean(${paper})`));
+  const homework = doc => `(() => { const d = ${doc}, bk = d.querySelector('#st-frame')?.contentDocument;
+    const text = sel => bk?.querySelector(sel)?.innerText ?? '';
+    return [text('.bk-blank b'), text('[data-go=camera]'), text('[data-go=album]'), !d.querySelector('#st-toc').hidden]; })()`;
+  await until("document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-blank b')");
+  const blank = await evaluate(homework('document'));
+  await tap('#st-toc');
+  await until("document.querySelector('#hwk.on .row button')");
+  await sleep(60);
+  const menuAt = await evaluate('Date.now()');
+  await sleep(250);
+  await tap('#hwk-x');
   await tap('#cv-type');
   await until(`document.activeElement?.id === 'typed'`);
   await send('Input.insertText', { text: '画蛇' });
@@ -98,7 +115,7 @@ try {
   await evaluate(`window.dispatchEvent(new Event('pagehide'))`);
   await sleep(500);
   const sent = await evaluate(`window.__play`);
-  const recs = sent.flatMap((b) => b.records);
+  const recs = [...new Map(sent.map(b => [b.batch, b])).values()].flatMap(b => b.records);
   const thread = await evaluate(`(async () => (await (await fetch('/api/kid/conversations/chinese-tutor/today')).json()).thread)()`);
   ok('发出去了:话题是当前话题,带 sentAt', sent.length > 0 && sent.every((b) => b.thread === thread && typeof b.sentAt === 'number'), JSON.stringify(sent.map((b) => ({ thread: b.thread, n: b.records.length }))));
   ok('不再记播放位置(讲稿不念了)', !recs.some((r) => r.k === 'play' || r.k === 'autoplay'), JSON.stringify(recs.map((r) => r.k)));
@@ -119,6 +136,9 @@ try {
   const sizeIs = (w, h) => `${screen}.cotutorReel && ${screen}.innerWidth === ${w} && ${screen}.innerHeight === ${h}`;
   ok('录像最后一帧还原孩子的竖屏', await until(sizeIs(820, 1180)));
   const seek = (wall) => evaluate(`${screen}.cotutorReel.seekWall(${wall})`);
+  await seek(menuAt);
+  ok('作业本的拍照、相册、目录与孩子端相同；倒回打开目录的时刻看到当天的卡片', blank[1] === '拍照' && blank[2] === '从相册选' && blank[3] &&
+    await until(`JSON.stringify(${homework(screen + '.document')}) === ${JSON.stringify(JSON.stringify(blank))} && ${screen}.document.querySelector('#hwk.on .row button')`), JSON.stringify({ blank, shown: await evaluate(homework(screen + '.document')), menu: await evaluate(screen + ".document.querySelector('#hwk').className") }));
   for (const [orientation, expected] of [['横屏', input], ['竖屏', portraitInput]]) {
     const entered = types.find((r) => r.e === 'v' && r.v === expected.text);
     if (entered) await seek(entered.at + 100);
@@ -162,11 +182,13 @@ try {
   ok('家长看录像时孩子端不写实录', (await evaluate(`${screen}.__play.length`)) === 0);
   // 在这个临时 sandbox 里做一段只有通话和时间线的录像。重新走家长入口读取落盘的数据。
   const dir = join(tmp, 'service', '.sandbox', 'ws', 'conversations', 'chinese-tutor');
-  for (const file of readdirSync(dir).filter((n) => n.endsWith('.play.jsonl'))) {
-    const path = join(dir, file);
-    const rows = readFileSync(path, 'utf8').trim().split('\n').filter(Boolean);
-    writeFileSync(path, rows.filter((line) => !['lesson', 'caption'].includes(JSON.parse(line).k)).join('\n') + '\n');
-  }
+  const date = (await (await fetch(base + '/api/kid/conversations/chinese-tutor/today')).json()).date;
+  const batches = join(dir, date + '.' + thread + '.play');
+  const legacy = readdirSync(batches).filter(n => n.endsWith('.jsonl')).sort().flatMap(n =>
+    readFileSync(join(batches, n), 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+  ).filter(r => ['view','visible','type','hold','ps'].includes(r.k)).map(({ stage, theme, ...row }) => JSON.stringify(row));
+  writeFileSync(join(dir, date + '.' + thread + '.play.jsonl'), legacy.join('\n') + '\n');
+  rmSync(batches, { recursive: true });
   await send('Page.navigate', { url: base + '/parent' });
   await until("document.querySelector('.pev .kid')");
   await tap('.pev .kid');
@@ -181,6 +203,7 @@ try {
   await tap('#rl-play');
   ok('这段录像可以播放原声和查看时间线', await until("window.__cotutorAudio.currentSrc.includes('.wav') && window.__cotutorAudio.currentTime > 0") &&
     await evaluate(`${screen}.cotutorReel.events().length > 0`));
+  await checkLessonPlayback({ base, send, tap, evaluate, until, ok, tmp });
   console.log(bad ? `${bad} 项没过` : '全过');
 } finally {
   await service.close(browser);

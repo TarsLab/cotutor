@@ -5,14 +5,15 @@
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { trialVoice } from './trial-voice.ts';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { foldRuns, type TranscriptRow } from '../../brain/transcript.ts';
 import { RuntimeError } from '../../brain/index.ts';
 import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
-import { currentThread, lastJobOf, sameRuntime } from '../../runtime/journal/conversation.ts';
+import { currentThread, sameRuntime } from '../../runtime/journal/conversation.ts';
 import { resumeAt } from '../../runtime/resume.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
@@ -24,7 +25,8 @@ import { pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } fr
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
-import { buildReel, playRecordOk, reelHolds, reelMissRuns, type PlayRecord, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
+import { paperFile, readPlays, savePlays, withPlayThread } from './play.ts';
+import { buildReel, reelHolds, reelMissRuns, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
 import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { Device } from '../../board/presentation.ts';
@@ -253,6 +255,8 @@ export async function kidHome(ctx: AppContext, now: Date): Promise<KidHome> {
 }
 
 export interface KidDay {
+  receivedAt: number;
+  serverAt: number;
   tutor: string;
   date: string;
   messages: KidMessage[];
@@ -263,6 +267,7 @@ export interface KidDay {
 }
 
 export async function kidDay(ctx: AppContext, tutor: string, date: string): Promise<KidDay> {
+  const receivedAt = ctx.now().getTime();
   const index = await readIndex(ctx.ws, tutor, date);
   const active = ctx.runner.running(tutor);
   const messages = kidConversation(index);
@@ -272,7 +277,7 @@ export async function kidDay(ctx: AppContext, tutor: string, date: string): Prom
     const m = messages.find((x) => x.job === active!.job);
     if (m) m.section = partial;
   }
-  return { tutor, date, messages, pending: active && active.date === date ? active.job : null, thread: currentThread(index) };
+  return { receivedAt, serverAt: ctx.now().getTime(), tutor, date, messages, pending: active && active.date === date ? active.job : null, thread: currentThread(index) };
 }
 
 /** 家长端「记录」的一天:形状同 KidDay;答案不剥,系统发的也在 */
@@ -294,23 +299,6 @@ export async function parentDay(ctx: AppContext, tutor: string, date: string): P
     if (m) m.section = partial;
   }
   return { tutor, date, messages, pending: active && active.date === date ? active.job : null, thread: currentThread(index) };
-}
-
-/** 一天里各轮的实录(<日期>.<job>.play.jsonl;jobs 给了就只读这几轮),合在一起按时刻排;坏行丢掉 */
-async function readPlays(ws: Workspace, tutor: string, date: string, jobs?: ReadonlySet<string>): Promise<PlayRecord[]> {
-  const dir = join(ws.dirs.conversations, tutor);
-  const out: PlayRecord[] = [];
-  const names = await readdir(dir).catch(() => [] as string[]);
-  for (const name of names) {
-    const m = new RegExp(`^${date}\\.(\\d{4}-\\d+)\\.play\\.jsonl$`).exec(name);
-    if (!m || (jobs && !jobs.has(m[1]))) continue;
-    const text = await readFile(join(dir, name), 'utf8').catch(() => '');
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue;
-      try { const r = JSON.parse(line) as unknown; if (playRecordOk(r)) out.push(r); } catch { /* 坏行丢掉 */ }
-    }
-  }
-  return out.sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -336,7 +324,7 @@ export async function parentReel(ctx: AppContext, tutor: string, date: string, t
   const index = await readIndex(ctx.ws, tutor, date);
   const ths = threads(index.messages);
   const mine = index.messages.filter((_m, i) => ths[i] === thread);
-  if (!mine.length) return null;
+  if (!spokeIn(index.messages, thread)) return null;
   const files = conversationFiles(ctx.ws.dirs.conversations, tutor, date);
   const events: Record<string, RunEvent[]> = {};
   for (const m of mine) {
@@ -346,7 +334,12 @@ export async function parentReel(ctx: AppContext, tutor: string, date: string, t
   const jobs = new Set(mine.map((m) => m.job));
   const plays = await readPlays(ctx.ws, tutor, date, jobs);
   const calls = mine.some((m) => m.live) ? await liveCalls(ctx, tutor, date, jobs) : [];
-  const rings = boardRings(await readBoard(ctx.ws, tutor, date, thread));
+  const board = await readBoard(ctx.ws, tutor, date, thread);
+  const rings = boardRings(board);
+  const sent = new Set(plays.flatMap(r => r.k === 'paper' && r.when === 'sent' ? [r.job] : []));
+  for (const e of board) if (e.k === 'turn' && jobs.has(e.job) && !sent.has(e.job) && await paperFile(ctx.ws, tutor, date, thread, e.job, 'sent')) {
+    plays.push({ k: 'paper', job: e.job, when: 'sent', at: Date.parse(e.at) });
+  }
   const reel = buildReel({ messages: mine, events, now: ctx.now().getTime(), plays, calls, rings });
   if (!reel) return null;
   const day = await parentDay(ctx, tutor, date);
@@ -769,26 +762,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const t = ws.config.tutors[tutor];
       if (!t || !t.enabled || t.hidden) return { status: 404, json: { error: 'no_such_tutor' } };
       const date = localDate(ctx.now());
-      // 录像的实录:孩子端每 10 秒一批 {thread, sentAt, records};时刻按 sentAt 把两边的钟差校到服务端;
-      // 形状不对的、不是这个话题的、太旧太新的丢掉,卡的改动只认服务端自己记的;不回错(孩子端不报错)。记在话题当时的末条 job 上,删话题一起删
       if (tail === 'play' && method === 'POST') {
-        if (!isObj(body) || typeof body.thread !== 'string' || !Array.isArray(body.records) || body.records.length > 400) return { status: 400, json: { error: 'bad_request' } };
-        const index = await readIndex(ws, tutor, date);
-        const ths = threads(index.messages);
-        const jobs = new Set(index.messages.filter((_m, i) => ths[i] === body.thread).map((m) => m.job));
-        const last = jobs.size ? lastJobOf(index, body.thread) : null;
-        if (!last) return { status: 200, json: { kept: 0 } };
-        const now = ctx.now().getTime();
-        const skew = typeof body.sentAt === 'number' && Math.abs(now - body.sentAt) < 86_400_000 ? now - body.sentAt : 0;
-        const rows: string[] = [];
-        for (const x of body.records as unknown[]) {
-          if (!playRecordOk(x)) continue;
-          const at = Math.round(x.at + skew);
-          if (at > now + 60_000 || at < now - 86_400_000) continue;
-          rows.push(JSON.stringify({ ...x, at }));
-        }
-        if (rows.length) await appendFile(conversationFiles(ws.dirs.conversations, tutor, date).play(last), `${rows.join('\n')}\n`).catch(() => {});
-        return { status: 200, json: { kept: rows.length } };
+        return isObj(body) ? savePlays(ws, tutor, ctx.now(), body) : { status: 400, json: { error: 'bad_request' } };
       }
       // 作业照片(R5):先传图拿 path,再连 path 一起发消息;不起老师、不计上限
       if (tail === 'photos') return method === 'POST' ? uploadPhoto(ws, body, ctx.now()) : { status: 405, json: { error: 'method_not_allowed' } };
@@ -895,7 +870,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!voice || !text) return { status: 404, json: { error: 'not_found' } };
         const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
         if (!r.file) { console.error(`点读一块(练习册):「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
-        return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+        if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
+      return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       }
       return { status: 404, json: { error: 'not_found' } };
     }
@@ -988,7 +964,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const want = bookPages(url.searchParams.get('p') ?? '');
       const book = want.length ? await bookOpen(ws, url.searchParams.get('b') ?? '') : null;
       if (!book) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, json: { pages: book.index.pages.filter((x) => want.includes(x.n)).map(({ cells: _c, ...pg }) => pg), zones: pickBookZones(book.index, book.zones, want).pages.map(zonesKidPage) } };
+      const pages = book.index.pages.filter(x => want.includes(x.n)).map(({ cells: _c, ...pg }) => pg);
+      const zones = pickBookZones(book.index, book.zones, want).pages.map(zonesKidPage);
+      const revision = createHash('sha256').update(book.index.sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
+      return { status: 200, json: { pages, zones, revision } };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
@@ -1007,7 +986,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const r = await synthesizeTimed({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
-      return { status: 200, json: readTimes(texts, r.words) };
+      return { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') } };
     }
     // 点读一块(分块里有念法 say 的块,docs/dev/课本.md):用这位老师「点读的声音」合成那一块的念法(有缓存,同一块同一个音色只合成一次),回声音。
     // 念法由服务端照这一课挑好的分块现取,孩子端只给块的 id;没配声音、没有这一块、合成失败 404
@@ -1022,6 +1001,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!text) return { status: 404, json: { error: 'not_found' } };
       const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
+      if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
     }
     // 照片页的点字:这张作业照片上认出的字词与行框(认是 runner 在后台起的,流式落在照片旁边;舞台轮询)。只认 captures/ 里在的照片
@@ -1029,6 +1009,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const rel = url.searchParams.get('p') ?? '';
       if (!(await capturePathOk(ws, rel))) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, json: kidWords(await readWords(join(ws.root, rel))) };
+    }
+    const reading = /^\/api\/kid\/reading\/([0-9a-f]{24})\.mp3$/.exec(p);
+    if (reading && method === 'GET') {
+      const file = join(ws.dirs.tts, reading[1] + '.mp3');
+      return (await stat(file).catch(() => null))?.isFile() ? { status: 200, file, contentType: 'audio/mpeg' } : { status: 404, json: { error: 'not_found' } };
     }
     const audio = /^\/api\/audio\/([a-z0-9][a-z0-9-]*)\/(.+)$/.exec(p);
     if (audio && method === 'GET') {
@@ -1064,6 +1049,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         return { status: 404, json: { error: 'no_such_thread', message: err instanceof Error ? err.message : String(err) } };
       }
     }
+    // 家长录像的纸面原图，先核对轮次和话题，地址永远不接收文件路径。
+    const paper = /^\/api\/conversations\/([a-z0-9][a-z0-9-]*)\/(\d{4}-\d{2}-\d{2})\/threads\/(\d{4}-\d+)\/paper\/(\d{4}-\d+)\/(sent|reply)$/.exec(p);
+    if (paper && method === 'GET') {
+      const [, tutor, date, thread, job, when] = paper;
+      const owned = ws.config.tutors[tutor] && (await readIndex(ws, tutor, date)).messages.some(m => m.thread === thread && m.job === job && !m.enter);
+      const file = owned && await paperFile(ws, tutor, date, thread, job, when as 'sent' | 'reply');
+      return file ? { status: 200, file, contentType: 'image/jpeg', cacheControl: 'no-store' } : { status: 404, json: { error: 'not_found' } };
+    }
     // 看录像:一个话题按时间排好的轨道;没有孩子开口的话题 404
     const reel = /^\/api\/conversations\/([a-z0-9][a-z0-9-]*)\/(today|\d{4}-\d{2}-\d{2})\/threads\/([^/]+)\/reel$/.exec(p);
     if (reel && method === 'GET') {
@@ -1088,7 +1081,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (i >= 0 && threads(idx.messages)[i] === thread) return { status: 409, json: { error: 'busy', message: '老师还在写这个话题,等它写完再删' } };
       }
       try {
-        const { index, undo } = await deleteThread(target, tutor, date, thread);
+        const { index, undo } = await withPlayThread(target, tutor, date, thread, () => deleteThread(target, tutor, date, thread));
         return { status: 200, json: { tutor, date, thread, threadsLeft: new Set(threads(index.messages)).size, undo } };
       } catch (err) {
         if (err instanceof IndexError) return { status: 404, json: { error: 'no_such_thread', message: err.message } };
@@ -1232,7 +1225,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     const fav = faviconResponse(p);
     if (fav) return { status: 200, ...fav, cacheControl: 'no-cache' };
     // 试用(--sandbox):孩子端多一条键盘打字(kid-page.ts 的 TRIAL)
-    if (p === '/') return { status: 200, html: kidPage(esc(ws.config.title), ws.sandbox ? { trial: true } : {}, await stageVersion()) };
+    if (p === '/') return { status: 200, html: kidPage(esc(ws.config.title), ws.sandbox ? { trial: true } : {}, await stageVersion(), (await themeFiles(ws.root, ws.config.kid.theme)).version) };
     // 家长端:也是孩子端页面本身,数据走家长接口(答案在、家长的话在),卡锁着;自己的清单,加到主屏幕才不会拿到孩子端那份
     if (p === '/parent') return { status: 200, html: parentPage(esc(ws.config.title)) };
     // 家长端「首页」(设孩子的首页与几项常改的设置)
@@ -1243,8 +1236,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)
     if (p === '/parent/qr') return ctx.listen ? { status: 200, html: qrPage(ws.config.title, ctx.listen(), url.searchParams.get('via') === 'ip' ? 'ip' : 'name', url.searchParams.get('to') === 'parent' ? 'parent' : 'kid') } : { status: 404, json: { error: 'not_listening' } };
     // 录像里孩子的屏幕:家长端录像时开在 iframe 里;直接打开也能看(调试),?tutor=&date=&thread=[&at=时:分:秒]
-    if (p === '/reel') return { status: 200, html: kidPage(esc(ws.config.title), { reel: true, trial: Boolean(ws.sandbox) }, await stageVersion()) };
-    if (p === '/preview') return { status: 200, html: kidPage(esc(ws.config.title), { preview: true }, await stageVersion()) };
+    if (p === '/reel') return { status: 200, html: kidPage(esc(ws.config.title), { reel: true, trial: Boolean(ws.sandbox) }, await stageVersion(), (await themeFiles(ws.root, ws.config.kid.theme)).version) };
+    if (p === '/preview') return { status: 200, html: kidPage(esc(ws.config.title), { preview: true }, await stageVersion(), (await themeFiles(ws.root, ws.config.kid.theme)).version) };
     if (p === '/parent/manifest.webmanifest') return { status: 200, json: webManifest(`${ws.config.title} · 家长`, { startUrl: '/parent', scope: '/parent' }), contentType: 'application/manifest+json; charset=utf-8' };
     return { status: 404, json: { error: 'not_found', path: p } };
   } catch (err) {

@@ -2,7 +2,7 @@
  * activity 文件:孩子从首页一个按钮进去的一种做法。一个 activity 一个文件,归一位老师,
  * 放在老师的家 `agents/<老师>/activities/<名>.md`(仓里在 grades/grade-<n>/ 下同一个相对位置,init 拷进去,hash 记 shipped.json)。
  *
- * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答);正文按 `## ` 节分读者,标题就是读者:
+ * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答)/ `cards`(字卡);正文按 `## ` 节分读者,标题就是读者:
  *   ## 家长填的       ```参数    一行一个:`名: 类型[,可空][,缺省 X][,A 到 B] —— 说明`
  *   ## 老师怎么带     给老师;参数不插值,只用 `{{有 名}}` … `{{/有}}` 裁段
  *   ## <工具人>收到什么  ```<工具人> 一段模板,`{{插槽}}` 由应用填;```<工具人>不要 可选
@@ -70,6 +70,15 @@ export const ACTIVITY_REPLIES: Readonly<Record<string, string>> = {
   mouth: '嘴先答:最后一句请他说的,他答了嘴先接(说中了接一句,没说中提示一下)',
 };
 
+/**
+ * 头上的 `cards:`:老师能在当天的照片册上摆哪种字卡([[摆 字卡 …]])。只和 base: homework 一起写。
+ * pinyin = 拼音字卡:孩子问字的拼音,应用按教材注音和本地词典核音,核准才出卡,卡记进当天的册。
+ * 没写 = 这个 activity 不出字卡,老师写了也只得到一句提醒。
+ */
+export const ACTIVITY_CARDS: Readonly<Record<string, string>> = {
+  pinyin: '拼音字卡:孩子问字的拼音,核音后在当天的册上摆卡',
+};
+
 /** 应用认的节标题;工具人那节是 `<工具人>收到什么` */
 export const ACTIVITY_SECTIONS = { params: '家长填的', tutor: '老师怎么带' } as const;
 export const ACTIVITY_TOOL_SECTION_RE = /^(.+?)收到什么$/;
@@ -114,6 +123,8 @@ export const ActivitySchema = z.object({
   listen: z.string().optional(),
   /** 头上的 `reply:`:孩子作答以后谁先答(见 ACTIVITY_REPLIES);没写 = 脑 */
   reply: z.string().optional(),
+  /** 头上的 `cards:`:能摆哪种字卡(见 ACTIVITY_CARDS);没写 = 不出字卡 */
+  cards: z.string().optional(),
   /** 「老师怎么带」那节的原文(没剥注释、没裁);没有这节就是 null(要改:activity 都起老师。听写不是 activity,读的也是这个形状,只用认字那节) */
   tutor: z.object({ text: z.string(), line: z.number().int() }).nullable(),
   tools: z.array(ActivityToolSchema),

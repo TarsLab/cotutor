@@ -57,7 +57,7 @@ import { cropPhotoDetail } from '../media/photo-detail.ts';
 import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonPhotoText, type LessonSource } from '../board/lesson-fit.ts';
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
-import { homeworkBookPage, keepPhotos, photoBook } from './homework.ts';
+import { homeworkBookPage, keepPhotos, photoBook, type PhotoBook } from './homework.ts';
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings } from '../memory/card-readings.ts';
@@ -147,7 +147,7 @@ interface Active {
   /** 这一轮走实时:讲稿不配音 */
   live?: boolean;
   /** 一节课(activity 头上写了 base:):页的文字层从哪来,和这一轮开始时这节课的样子(讲稿里的动作照它落到页上,src/board/lesson-fit.ts) */
-  lesson?: { base: ActivityBase; src: LessonSource; at: Lesson; archiveCards?: boolean };
+  lesson?: { base: ActivityBase; src: LessonSource; at: Lesson; cardBook?: PhotoBook };
 }
 
 export type { PackReport } from '../memory/context.ts';
@@ -1013,13 +1013,13 @@ export class Runner {
     const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
     if (les && pageBase) {
-      const chineseHomework = pageBase === 'homework' && threadRun?.name === '检查作业'
-        && photoBook(ws, tutor, bookTitle).title === '作业本' && canonicalSubject(ws.config.tutors[tutor]?.subject) === '语文';
-      if (chineseHomework) {
+      // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
+      const cardBook = pageBase === 'homework' && actDef?.cards === 'pinyin' ? photoBook(ws, tutor, bookTitle) : null;
+      if (cardBook) {
         const { book } = await this.bookOf(ws, tutor, now);
         les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(book?.index ?? null) };
       }
-      active.lesson = { base: pageBase, src: les.src, at: les.lesson, archiveCards: chineseHomework && !input.eval && !input.replayOf };
+      active.lesson = { base: pageBase, src: les.src, at: les.lesson, ...(cardBook && !input.eval && !input.replayOf ? { cardBook } : {}) };
     }
     const math = pageBase === 'homework' && canonicalSubject(t.subject) === '数学';
     const photoPage = les && lessonPage(les.lesson);
@@ -1236,10 +1236,10 @@ export class Runner {
       // 这一节落好的动作照先后落进这节课的状态(先收上一轮的圈、划、加点,一句一句落、记念完几句,同孩子端);落的是现在的样子(这一轮写着的时候孩子可能又画了、揭了)
       if (active.lesson) {
         const acts = sectionActs(fit.section);
-        if (active.lesson.archiveCards) {
-          const book = photoBook(ws, tutor);
+        const cardBook = active.lesson.cardBook;
+        if (cardBook) {
           for (const a of acts) if (a.k === '字卡') {
-            try { await keepHomeworkCard(book.dir, book.subject, a.card); }
+            try { await keepHomeworkCard(cardBook.dir, cardBook.subject, a.card); }
             catch (error) { kidView.warnings.push(`字卡「${a.card.char}」当天清单写入失败：${error instanceof Error ? error.message : String(error)}`); }
           }
         }

@@ -4,6 +4,7 @@
  */
 import {
   ACTIVITY_BASES,
+  ACTIVITY_CARDS,
   PHOTO_BOOK_NAME,
   ACTIVITY_LISTENS,
   ACTIVITY_REPLIES,
@@ -171,6 +172,7 @@ export function parseActivity(text: string): ParsedActivity {
     ...(book !== undefined ? { book } : {}),
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
+    ...(frontmatter.cards?.trim() ? { cards: frontmatter.cards.trim() } : {}),
     params: [],
     tutor: null,
     tools: [],
@@ -258,6 +260,8 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');
   if (a.listen !== undefined && !ACTIVITY_LISTENS[a.listen]) fix(`头上 listen 写的「${a.listen}」不认得:只有 ${Object.keys(ACTIVITY_LISTENS).join('、')}(不写 = 照老师的,缺省按住说)`);
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);
+  if (a.cards !== undefined && !ACTIVITY_CARDS[a.cards]) fix(`头上 cards 写的「${a.cards}」不认得:只有 ${Object.keys(ACTIVITY_CARDS).join('、')}`);
+  else if (a.cards !== undefined && activityBase(a) !== 'homework') fix('cards 要和 base: homework 一起写:字卡摆在当天的照片册上');
   if (!a.tutor) fix('没有「## 老师怎么带」:这一节是老师的系统提示,activity 都要有');
   else {
     const rows = a.tutor.text.split('\n');

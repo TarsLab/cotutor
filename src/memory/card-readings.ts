@@ -1,5 +1,6 @@
 /**
- * 语文检查作业给老师核音。教材用实际印在同一个词上的音，词表按整个词查。
+ * 拼音字卡给老师核音（activity 头上 cards: pinyin）。教材用实际印在同一个词上的音，词表按整个词查。
+ * 词表不收很多透明组合（2026-12-02 查过「石桥」「喝水」都没有），整个词查不到时退回单字：单字只有一个读音才算核准，多音字交回老师问清。
  * CC-CEDICT 的发布包随应用安装，直到第一次用拼音字卡才读进内存。
  */
 import type { BookIndex } from '../schema/textbook.ts';
@@ -23,10 +24,6 @@ function localWords(): Promise<Map<string, string>> {
       if (!was) words.set(e.simplified, value);
       else if (!was.split('|').includes(value)) words.set(e.simplified, was + '|' + value);
     }
-    // 作业本里的常用组词，有些透明组合在这份词典里没有单设词条。
-    for (const [word, value] of Object.entries({ 石桥: 'shi2 qiao2', 柳树: 'liu3 shu4', 红花: 'hong2 hua1', 喝水: 'he1 shui3' })) {
-      if (!words.has(word)) words.set(word, value);
-    }
     return words;
   });
 }
@@ -49,13 +46,22 @@ export async function cardReadings(book: BookIndex | null): Promise<(char: strin
         }
       }
     }
-    for (const value of words.get(word || char)?.split('|') ?? []) {
-      const syllables = value.split(/\s+/);
-      if (syllables.length !== letters.length) continue;
-      for (const [i, c] of letters.entries()) if (c === char) {
-        const py = marked(syllables[i]);
-        if (py) found.add(py);
+    const listed = (text: string) => {
+      const out = new Set<string>(), chars = [...text];
+      for (const value of words.get(text)?.split('|') ?? []) {
+        const syllables = value.split(/\s+/);
+        if (syllables.length !== chars.length) continue;
+        for (const [i, c] of chars.entries()) if (c === char) {
+          const py = marked(syllables[i]);
+          if (py) out.add(py);
+        }
       }
+      return out;
+    };
+    for (const py of listed(word || char)) found.add(py);
+    if (!found.size && word && letters.includes(char)) {
+      const alone = listed(char);
+      if (alone.size === 1) for (const py of alone) found.add(py);
     }
     const values = [...found];
     cache.set(key, values);

@@ -213,7 +213,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
   if (!p) return { why: '页上还没有东西' };
   switch (parts.name) {
     case '字卡': {
-      if (p.kind !== 'photo' || !p.day || !src.cards) return { why: '字卡用在语文检查作业的当前作业本上' };
+      if (p.kind !== 'photo' || !p.day || !src.cards) return { why: '字卡只摆在头上写了 cards: pinyin 的 activity 的当天照片册上' };
       const { char, reading, word } = parts;
       const question = src.cards.question?.replace(/[「」“”『』\s]/gu, '') || '';
       const hasPointer = p.kid.picked.length > 0 || !!p.kid.rings?.length;

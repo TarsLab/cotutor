@@ -31,6 +31,8 @@ for (const [char, word, py] of [['桥', '大桥', 'qiáo'], ['桥', '石桥', 'q
   check(word + '的' + char + '只核出 ' + py, readings(char, word).join() === py);
 }
 check('孤立的行有几种音，未知词不借用别的组词', readings('行', '').length > 1 && !readings('行', '桥雪行柳').length);
+check('词表没收的组合退回单字：单音字核出，多音字交回老师问清，词里没有这个字不算',
+  readings('水', '喝水').join() === 'shuǐ' && !readings('喝', '喝水').length && !readings('桥', '大门').length);
 const book: BookIndex = { v: 1, file: '课本', sha: '', title: '课本', layout: 'prose', toc: [], lessons: [], problems: [],
   pages: [{ n: 1, printed: 1, w: 100, h: 100, lines: [{
     text: '银行', x1: 0, x2: 20, y1: 0, y2: 10, z: 10, f: '', chars: [{ c: '银', x1: 0, x2: 10 }, { c: '行', x1: 10, x2: 20, py: 'xíng' }],

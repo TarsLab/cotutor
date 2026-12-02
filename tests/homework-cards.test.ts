@@ -76,6 +76,10 @@ try {
   const one = paper(first.lesson), card = one.cards[0]?.card;
   check('零照片从检查作业方砖进，动作随首句，第二句标调', first.msg.section?.lines[0].acts?.[0].do?.k === '字卡' && first.msg.kidText?.includes('标在 a 上') && one.boxes.length === 0 && first.lesson.look?.card?.first);
   check('卡记录来源话题、轮次和当天；首卡占一个格', card?.thread === thread && card.job === first.msg.job && card.day === firstDay && one.cards.length === 1 && one.headers.length === 1);
+  const [left, top, right, bottom] = one.cards[0].box;
+  const width = right - left, height = bottom - top;
+  check('作业本首张拼音字卡采用小档 120 的常竖格',
+    Math.abs(Math.sqrt(width * height) - 120) < 1e-6 && Math.abs(height / width - Math.SQRT2) < 1e-6);
   const delivered = lessonSection(start, first.msg.section as BoardSection, first.msg.job);
   check('逐句回放与服务端定稿坐标相同', isDeepStrictEqual(paper(delivered), one), JSON.stringify(paper(delivered)));
   check('同一轮再次完整交付，仍只有一张卡', paper(lessonSection(delivered, first.msg.section!, first.msg.job)).cards.length === 1);

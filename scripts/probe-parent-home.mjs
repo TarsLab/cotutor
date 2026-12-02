@@ -78,7 +78,7 @@ try {
   // 预览里的东西(iframe 同源,直接读它的 DOM);点预览里的东西用 CDP 鼠标(iframe 缩着,坐标照缩放算)
   const pv = (expr) => `(() => { const d = document.querySelector('#pvf').contentDocument; return d ? (${expr}) : null; })()`;
   const tapPv = async (expr) => {
-    const r = await evaluate(`(() => { const f = document.querySelector('#pvf'), d = f.contentDocument, el = ${expr}; f.scrollIntoView({ block: 'center' }); const fr = f.getBoundingClientRect(), k = fr.width / f.offsetWidth, b = el.getBoundingClientRect(); return { x: fr.left + (b.left + b.width / 2) * k, y: fr.top + (b.top + b.height / 2) * k }; })()`);
+    const r = await evaluate(`(() => { const f = document.querySelector('#pvf'), d = f.contentDocument, el = ${expr}; el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); f.scrollIntoView({ block: 'center', behavior: 'instant' }); const fr = f.getBoundingClientRect(), k = fr.width / f.offsetWidth, b = el.getBoundingClientRect(); return { x: fr.left + (b.left + b.width / 2) * k, y: fr.top + (b.top + b.height / 2) * k }; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
     await sleep(200);
   };
@@ -102,6 +102,19 @@ try {
     return ready && pages.filter(p => p.buttons.some(b => b.kind === 'lecture')).map(p => p.tutor).join() === owner;
   };
   ok('家长可收起和恢复这堂课', await setLesson('') && await setLesson('math-tutor'));
+  // 预览走实际点击，把入口身份交给原有家长设置。名字相似的格也要选对。
+  await evaluate(`(() => { const receive = window.cotutorPreview; window.cotutorPreview = e => { window.lastPreview = e; receive(e); }; })()`);
+  for (const [selector, act, key] of [['[data-tile=check]', 'tile', 'check'], ['.bt-x-photo', 'extra', 'dictation'], ['.home-album', 'button', 'activity/看图说话']]) {
+    await tapPv(`d.querySelector('.pc.front ${selector}')`);
+    ok('预览点格传回 ' + key, await until(`window.lastPreview?.act === '${act}' && (lastPreview.id || lastPreview.kind) === '${key}' && lastPreview.tutor === 'chinese-tutor' && ${pv("!d.querySelector('#tutor.on')")}`));
+  }
+  await tapPv("d.querySelector('#tab-math-tutor')");
+  await until(`${front} === 'math-tutor' && ${pv("Math.abs(d.querySelector('.pc.front').getBoundingClientRect().left - d.querySelector('#pages').getBoundingClientRect().left) < 2")}`);
+  await tapPv("d.querySelector('.pc.front .bt-lecture')");
+  ok('数学小课堂对到同一个家长设置项', await until("lastPreview?.act === 'button' && lastPreview.tutor === 'math-tutor' && !!document.getElementById(lastPreview.id)?.querySelector('select')"));
+  await tapPv("d.querySelector('#tab-chinese-tutor')");
+  await until(`${front} === 'chinese-tutor'`);
+
 
   // ---- 数学调到第一:一排里按住数学往左拖两格 ----
   const order0 = await evaluate(`[...document.querySelectorAll('.ord .ch')].map((c) => c.dataset.tutor).join()`);

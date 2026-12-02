@@ -56,6 +56,7 @@ const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
+process.env.COTUTOR_LIVE_ENDPOINT = fake.endpoint;
 const wsRoot = join(tmp, 'ws');
 await initWorkspace({ slug: 'ray', name: 'Ray', dir: wsRoot });
 const cfgFile = join(wsRoot, 'cotutor.json');
@@ -145,7 +146,7 @@ try {
   ok('首页有语文的「课本」方砖', Boolean(tile));
   // 首页课本那张卡的封面:一开始没有,首页空闲时画第 1 页交上来、直接换上(长边 480 的 jpeg),不用先进课本
   let cover = null;
-  for (let t = 0; t < 20000 && !cover; t += 300) { const h = await (await fetch(`${base}/api/kid/home`)).json(); cover = h.cards.find((c) => c.kind === 'tutor' && c.props.tutor === T)?.tiles?.find((x) => x.id === 'textbook')?.cover?.image ?? null; if (!cover) await sleep(300); }
+  for (let t = 0; t < 20000 && !cover; t += 300) { const h = await (await fetch(`${base}/api/kid/home`)).json(); cover = h.pages.find((p) => p.tutor === T)?.tiles?.find((x) => x.id === 'textbook')?.cover?.image ?? null; if (!cover) await sleep(300); }
   const coverImg = cover ? await fetch(`${base}${cover}`) : null;
   const coverBuf = coverImg?.ok ? Buffer.from(await coverImg.arrayBuffer()) : null;
   const coverShown = await until(`(() => { const i = document.querySelector('.pc[data-tutor="${T}"] .bt-tile[data-tile="textbook"] .cv-book img'); return i && i.complete && i.naturalWidth > 0 ? i.naturalWidth : null; })()`, 5000);
@@ -196,7 +197,7 @@ try {
   await mouse('mouseMoved', sign.x, sign.y);
   await mouse('mousePressed', sign.x, sign.y);
   await sleep(300);
-  const bub = await evaluate(`(() => { const b = document.querySelector('.vb-say:not([hidden])'), a = document.querySelector('#cv-hold .vb-av'); if (!b) return null; const r = b.getBoundingClientRect(), q = a.getBoundingClientRect(); return { text: b.querySelector('b').textContent, bottom: r.bottom, left: r.left, top: q.top, right: q.right, bent: document.querySelectorAll('.paper-light, .paper-folded').length }; })()`);
+  const bub = await evaluate(`(() => { const b = document.querySelector('.vb-say:not([hidden])'), a = document.querySelector('#cv-hold .vb-av .face'); if (!b) return null; const r = b.getBoundingClientRect(), q = a.getBoundingClientRect(); return { text: b.querySelector('b').textContent, bottom: r.bottom, left: r.left, top: q.top, right: q.right, bent: document.querySelectorAll('.paper-light, .paper-folded').length }; })()`);
   await mouse('mouseReleased', sign.x, sign.y);
   ok('按住签:泡泡「嗯,我在听!」出在头像右上方(手指挡不住),页面不变形', Boolean(bub) && bub.text === '嗯，我在听！' && bub.bottom <= bub.top && bub.left >= bub.right - 12 && bub.bent === 0, JSON.stringify(bub));
 
@@ -404,7 +405,8 @@ try {
     switchGate = new Promise((r) => { release = r; });
     try {
       await tap(book);
-      const shell = await until(`document.querySelector('#stage.on #st-x')?.textContent.includes('数')`);
+      const math = (await (await fetch(base + '/api/kid/home')).json()).tutors.find(t => t.name === 'math-tutor');
+      const shell = await until(`document.querySelector('#stage.on #st-x')?.getAttribute('aria-label') === ${JSON.stringify('回首页(' + math.display + ')')}`);
       const waiting = await evaluate(`({
         pages: document.querySelector('#st-frame')?.contentDocument?.querySelectorAll('.bk-page').length,
         title: document.querySelector('#st-ttl').textContent, toc: !document.querySelector('#st-toc').hidden,

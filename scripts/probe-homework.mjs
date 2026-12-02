@@ -167,7 +167,7 @@ try {
   await evaluate(`document.querySelector('#tabs .tab[data-tutor="${T}"]').click(), true`);
   await until(`document.querySelector('.pc[data-tutor="${T}"]').classList.contains('front')`, 5000);
   await sleep(800);
-  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry} .cv-hw'); const img = c && c.querySelector('.hp img'); return img && img.complete && img.naturalWidth ? { day: c.querySelector('.hd')?.textContent, label: c.querySelector('.hl b')?.textContent } : null; })()`);
+  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry}'); const img = c?.querySelector('.cv-hw img'); return img?.complete && img.naturalWidth ? { day: c.querySelector('.caption-detail')?.textContent, label: c.querySelector('.lesson-title')?.textContent || c.querySelector('.btx').textContent } : null; })()`);
   ok(bookTitle + '的封面带着最近那一张和那天', hwCover?.label === bookTitle && hwCover?.day === '11月20日', JSON.stringify(hwCover));
   console.log('  ', await shot('0-首页.png'));
   const tile = await until(`(() => { const b = document.querySelector('[data-tutor="${T}"] ${entry}'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);

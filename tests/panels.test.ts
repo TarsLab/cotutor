@@ -1,10 +1,10 @@
 /**
- * 分格的四张样纸、逐件续排和固定画幅。基准取自 2026-12-02 的设计稿；
+ * 分格的四张样纸、逐件续排、固定画幅和漫画首页。基准取自 2026-12-02 的设计稿；
  * 把样例和格组尺寸留在这里，干净检出仓库也能验证。30 件的实耗时由跑手单独测。
  */
 import { isDeepStrictEqual as equal } from 'node:util';
 import {
-  PANEL_SHAPES, panelFrame, panelSheet,
+  PANEL_SHAPES, panelFrame, panelNearSeam, panelSheet, panelSpread,
   type PanelCell, type PanelItem, type PanelLayout, type PanelPaper,
 } from '../src/shared/panels.ts';
 import { check, done } from './_check.ts';
@@ -166,5 +166,76 @@ const wide: PanelPaper = { width: 1000, gap: 11, margin: 0 };
   }
   check('纸再长也放不下的最小短边可定位到件', panelSheet([{ ...square, minShort: 100 }], { width: 60, margin: 0 }).reason === 'min-short-side');
   check('页边占完纸宽时交还首件', panelFrame([band], { width: 32, height: 100 }).reason === 'paper-width');
+}
+{
+  function group(shapes: NonNullable<PanelItem['shape']>[], tiers: PanelItem['tier'][]): PanelItem[] {
+    return shapes.map((shape, i) => ({ id: String.fromCharCode(65 + i), shape, tier: tiers[i], minShort: 76 }));
+  }
+  const tierIndex = { 小: 0, 中: 1, 大: 2 };
+  const english = group(['常竖','常竖','长横','常横'], ['中','中','中','小']);
+  const math = group(['常竖','常竖','长横','长横'], ['大','中','中','中']);
+  const chinese = group(['常竖','常竖','常横','方'], ['大','中','中','小']);
+  const astra = group(['条横','常横','常横','方','长竖'], ['中','小','小','大','中']);
+  function home(width: number, height: number, gap = 18) {
+    const sizes: [number, number, number] = width < 500 ? [120,145,195] : width < 840 ? [120,190,275] : [120,250,325];
+    return { width, height, gap, margin: 0, sizes };
+  }
+  for (const gap of [0,18]) for (const [width, height] of [[344,510],[644,848],[981,440]]) {
+    const frame = home(width, height, gap);
+    for (const [subject, items] of Object.entries({ 语文: chinese, 数学: math, 英语: english })) {
+      const layout = panelSpread(items, frame), cells = cellsOf(layout), rects = cells.map(c => c.rect);
+      const label = subject + ' ' + width + ' 宽、' + gap + ' 缝';
+      check(label + ' 全部按上沿和左沿读到', !layout.reason && equal(ids(cells), items.map(c => c.id)) &&
+        equal(ids([...cells].sort((a,b) => near(a.rect.y, b.rect.y) ? a.rect.x-b.rect.x : a.rect.y-b.rect.y)), ids(cells)));
+      check(label + ' 保持格框比例、档、最小短边和白缝', cells.every(({ item, rect: r }, i) => {
+        const scale = Math.sqrt(r.w * r.h) / frame.sizes[tierIndex[item.tier]];
+        return near(r.w / r.h, PANEL_SHAPES[item.shape as keyof typeof PANEL_SHAPES]) && Math.min(r.w,r.h) >= 76 - 1e-8 &&
+          scale >= .7 - 1e-8 && scale <= 1.5 + 1e-8 && r.x >= 0 && r.y >= 0 && r.x+r.w <= width+1e-8 &&
+          r.y+r.h <= layout.height+1e-8 && rects.slice(i+1).every(b =>
+            r.x+r.w+gap <= b.x+1e-8 || b.x+b.w+gap <= r.x+1e-8 || r.y+r.h+gap <= b.y+1e-8);
+      }));
+      check(label + ' 没有将通未通的格线', !panelNearSeam(rects, gap));
+    }
+  }
+  const wide = home(981,440);
+  const oldEn = panelSpread(english, wide, 'original'), newEn = panelSpread(english, wide);
+  const [a,b,c,d] = cellsOf(newEn).map(c => c.rect);
+  check('横屏英语以两册贯通上下，右栏共左沿，末行的空白比单词本独占一行小',
+    panelNearSeam(cellsOf(oldEn).map(c => c.rect),18) && a.y === b.y && near(b.y,c.y) && near(c.x,d.x)
+    && near(a.h,b.h) && near(d.y+d.h,a.h) && near(c.x+c.w,wide.width) && c.w-d.w > 100 && wide.width-d.x-d.w < 210);
+  const [m,n,u,v] = cellsOf(panelSpread(math,wide)).map(c => c.rect);
+  check('横屏数学满宽，两段视频左、右边贯通，横缝止在书边', m.y === n.y && n.y === u.y && near(u.x,v.x) &&
+    near(u.x+u.w,wide.width) && near(v.x+v.w,wide.width) && near(u.y+u.h+18,v.y) && near(m.h,v.y+v.h));
+  const originalFive = cellsOf(panelSpread(astra,home(981,736))).map(c => c.rect);
+  const [main, upper, lower, square, portrait] = originalFive;
+  check('Astra 五格共外沿，B/C 精确共线，和 E 的左边明显错开', near(upper.x,lower.x) && near(main.x,square.x)
+    && near(main.y+main.h,lower.y+lower.h) && near(square.y,portrait.y) && near(lower.x+lower.w,portrait.x+portrait.w)
+    && upper.x-portrait.x > 100 && !panelNearSeam(originalFive,18));
+  const nearFive = group(['常竖','方','方','常竖','长竖'], ['中','小','小','大','中']);
+  const rectsOf = (layout: PanelLayout) => cellsOf(layout).map(c => c.rect);
+  check('旧五格交界处的近缝在整排后消失',
+    panelNearSeam(rectsOf(panelSheet(nearFive,wide)),18) && !panelNearSeam(rectsOf(panelSpread(nearFive,wide)),18));
+  const seven = Object.entries(PANEL_SHAPES).map(([shape, ratio]) => ({ id: shape, tier: '中' as const, ratio }));
+  for (const gap of [0,18]) {
+    const layout = panelSpread(seven,home(644,848,gap));
+    check('七种天然比例全部保留在可见格框，缝宽 ' + gap, cellsOf(layout).length === 7 && cellsOf(layout).every(c =>
+      c.shape === c.item.id && near(c.rect.w / c.rect.h,c.item.ratio!) && near(c.fill,1)));
+  }
+  const transposed = (rs: typeof originalFive) => rs.map(r => ({ x:r.y, y:r.x, w:r.h, h:r.w }));
+  for (const gap of [0,18]) {
+    const cuts = (offset: number) => [{ x:0,y:0,w:120,h:120 },{ x:120+gap,y:0,w:120,h:120 },
+      { x:0,y:120+gap,w:120+offset,h:120 },{ x:120+gap+offset,y:120+gap,w:120-offset,h:120 }];
+    for (const turn of [(rs: typeof originalFive) => rs, transposed]) {
+      check('横竖切口同判，准许贯通和明确错开，能找出 5.27px 近缝，缝宽 ' + gap,
+        !panelNearSeam(turn(cuts(0)),gap) && panelNearSeam(turn(cuts(5.27)),gap) && !panelNearSeam(turn(cuts(49)),gap));
+    }
+  }
+  const hard: PanelItem = { id: '大于档的小方', shape: '方', tier: '小', minShort: 290 };
+  const stopped = panelSpread([english[0],hard,english[1]], wide);
+  check('已知件整排遇到硬尺寸矛盾时按读序交回余件', stopped.reason === 'min-short-side' && equal(stopped.remaining,[hard,english[1]]));
+  const dense = Array.from({length:36}, (_,i) => ({ ...english[i%4], id:String(i) }));
+  const long = panelSpread(dense,home(344,320));
+  check('长纸收下全部入口，转回原尺寸逐格复现', long.height > 320 && equal(ids(cellsOf(long)),dense.map(c=>c.id))
+    && equal(long,panelSpread(cellsOf(panelSpread(dense,wide)).map(c=>c.item),home(344,320))));
 }
 done();

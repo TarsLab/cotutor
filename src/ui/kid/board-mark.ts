@@ -1,4 +1,4 @@
-/** 首页老师页签的学科底纹。字形由 board-mark-art.ts 提供，页面直接画轮廓。 */
+/** 首页册封面的学科底纹。字形由 board-mark-art.ts 提供，页面直接画轮廓。 */
 import { canonicalSubject } from '../../schema/config.ts';
 import { BOARD_MARK_ART } from './board-mark-art.ts';
 
@@ -11,7 +11,7 @@ export function boardMarkOf(subject: string | null | undefined): BoardMarkId | n
   return BY_SUBJECT[canonicalSubject(subject) ?? ''] ?? null;
 }
 
-/** 首页纸页上的位置、浓淡和高度比例。 */
+/** 学科字在首页封面上的位置、浓淡和高度比例。 */
 export const BOARD_MARK_PLACE: Readonly<Record<BoardMarkId, { right: number; o: number; home: number }>> = {
   yuwen: { right: -0.07, o: 0.065, home: 0.75 },
   shuxue: { right: -0.07, o: 0.05, home: 0.62 },
@@ -31,7 +31,7 @@ const MARKS_JSON = JSON.stringify(
   ),
 );
 
-/** markArt 给首页页签生成学科字形。 */
+/** markArt 给缺图的册封面生成学科字形。 */
 export const BOARD_MARK_JS = `
   var BOARD_MARKS = ${MARKS_JSON};
   var markArt = function (t) {

@@ -44,6 +44,8 @@ import { HOME_TILES_JS } from './home-tiles.ts';
 
 /** 内联进页面的那几份纯文件(仓库里是 .ts,npm 包里是 dist 的 .js;inline-lib 剥类型、去 export,变成能内联的普通脚本) */
 const INLINE = {
+  panels: new URL('../../shared/panels.ts', import.meta.url),
+  'home-panels': new URL('./home-panels.ts', import.meta.url),
   'kid-board': new URL('../../board/presentation.ts', import.meta.url),
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
@@ -64,7 +66,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="__SHORT__">
-<meta name="theme-color" content="#ebe4d4">
+<meta name="theme-color" content="#e9e4d7">
 <link rel="manifest" href="/manifest.webmanifest">
 ${faviconLinks()}
 <link rel="stylesheet" href="/kid/theme.css">
@@ -105,37 +107,44 @@ ${faviconLinks()}
   #gate small { display:block; font-size:15px; }
   body.gated #gate { display:block; }
   body.gated #rest { display:none; }
-  /* 一位老师一张纸，#pages 横滚停靠，纸里的入口独自竖滚。桌面底部给名牌和安全区留位。 */
-  #home { --kai:"Kaiti SC","STKaiti","KaiTi","Songti SC",serif; --sheet:#fffdf8; --desk:#ebe4d4; --side:48px; --page-gap:16px; --peek:32px; --desk-bottom:42px; --page-pad:44px 50px; --book:232px; --small:128px; --lecture:210px; --row-gap:32px; --col-gap:32px; --section-gap:46px; --tab-left:88px; --tab-gap:14px; --tab-top:14px; --tab-on:60px; --tab-off:50px; --tab-pad:0 22px 6px 12px; --tab-in:10px; --tab-av:34px; --join:4px; position:fixed; inset:0 0 auto; display:flex; flex-direction:column; box-sizing:border-box; height:100vh; height:100svh; padding:env(safe-area-inset-top) 0 calc(var(--desk-bottom) + env(safe-area-inset-bottom)); overflow-x:clip; }
-  #home[data-dev="portrait"] { --side:24px; --page-gap:12px; --peek:44px; --page-pad:40px 32px; --book:196px; --lecture:200px; --row-gap:28px; --col-gap:28px; --section-gap:40px; --tab-left:48px; --tab-gap:12px; --tab-pad:0 20px 6px 12px; }
-  #home[data-dev="phone"] { --side:12px; --page-gap:10px; --peek:28px; --desk-bottom:36px; --page-pad:24px 18px; --book:136px; --small:88px; --lecture:140px; --row-gap:22px; --col-gap:20px; --section-gap:30px; --tab-left:20px; --tab-gap:6px; --tab-top:10px; --tab-on:46px; --tab-off:38px; --tab-pad:0 12px 4px 7px; --tab-in:6px; --tab-av:24px; --join:2px; }
-  body:has(#home) { background:#ebe4d4; }
-  #ttl { position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 15px); justify-content:center; gap:7px; color:#8f856f; white-space:nowrap; }
-  #ttl h1 { font-family:var(--kai); font-size:17px; font-weight:400; letter-spacing:1px; color:inherit; }
-  #ttl #ct-mark { color:inherit; }
-  #ttl .ct-logo { width:18px; height:18px; }
-  #home[data-dev="phone"] #ttl { bottom:calc(env(safe-area-inset-bottom) + 10px); gap:6px; }
-  #home[data-dev="phone"] #ttl h1 { font-size:14px; }
-  #home[data-dev="phone"] #ttl .ct-logo { width:15px; height:15px; }
-  #deck { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; padding-top:var(--tab-top); }
-  #deck[hidden] { display:none; }
-  #pages { --left:max(var(--side), env(safe-area-inset-left)); --right:max(calc(var(--page-gap) + var(--peek)), env(safe-area-inset-right)); position:relative; display:flex; flex:1; gap:var(--page-gap); min-height:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scroll-padding-inline:var(--left) var(--right); padding:0 var(--right) 8px var(--left); }
-  #tabs, #pages, #deck .pc { scrollbar-width:none; }
-  #tabs::-webkit-scrollbar, #pages::-webkit-scrollbar, #deck .pc::-webkit-scrollbar { display:none; }
-  #deck .pc { position:relative; display:block; isolation:isolate; flex:0 0 100%; min-width:0; height:100%; padding:var(--page-pad) 60px; overflow-x:hidden; overflow-y:auto; scroll-snap-align:center; border:0; border-radius:6px; background:var(--sheet); box-shadow:0 1px 0 #ddd3bd, 0 3px 0 #f4ecda, 0 4px 0 #ddd3bd, 0 6px 6px -2px #46371e1f; -webkit-user-select:none; user-select:none; }
-  #deck .hmark { position:absolute; inset:0; overflow:hidden; color:#4a3f2e; pointer-events:none; }
-  #deck .hmark svg { position:absolute; display:block; bottom:30px; height:calc(min(640px, 100% - 96px) * var(--bm-k, 1)); width:auto; aspect-ratio:var(--bm-w) / var(--bm-h); right:calc(330px * var(--bm-right)); opacity:var(--bm-o); }
-  #home[data-dev="portrait"] .hmark svg { height:calc(min(560px, 100% - 96px) * var(--bm-k, 1)); }
-  #home[data-dev="phone"] .hmark svg { bottom:18px; height:calc(min(380px, 100% - 56px) * var(--bm-k, 1)); right:calc(200px * var(--bm-right)); }
-  #tabs { position:relative; z-index:1; display:flex; flex:none; align-items:flex-end; gap:var(--tab-gap); height:var(--tab-on); margin:0 max(var(--side), env(safe-area-inset-right)) calc(-1 * var(--join)) max(var(--tab-left), env(safe-area-inset-left)); overflow-x:auto; }
-  #tabs .tab { position:relative; display:flex; align-items:center; flex:none; gap:var(--tab-in); height:var(--tab-off); padding:var(--tab-pad); border-radius:12px 12px 0 0; background:color-mix(in srgb, var(--sc) 82%, var(--desk)); box-shadow:inset 0 -6px 8px -6px #0003; color:white; }
-  #tabs .tab.front { height:var(--tab-on); color:var(--sc); background:var(--sheet); box-shadow:0 -2px 6px #46371e1a; }
-  #tabs .av { width:var(--tab-av); height:var(--tab-av); }
+  /* 纸面宽度由桌面边距和纸内留白决定。横翻属于 #pages，每位老师的竖滚属于自己的 .pc。 */
+  #home { --sheet:#fdfaf1; --desk:#e9e4d7; --song:"Songti SC","STSong","Noto Serif CJK SC",serif; --paper-width:min(93.8%,1220px); --pad:clamp(24px,3.6vw,44px); position:fixed; inset:0 0 auto; display:flex; flex-direction:column; align-items:center; height:100vh; height:100svh; padding:env(safe-area-inset-top) env(safe-area-inset-right) max(8px,env(safe-area-inset-bottom)) env(safe-area-inset-left); overflow:clip; background:repeating-linear-gradient(5deg,transparent 0 3px,#71623d05 3px 4px),var(--desk); }
+  body:has(#home) { background:#e9e4d7; }
+  #home-head { width:var(--paper-width); padding:clamp(20px,4vw,48px) clamp(13px,2.1vw,25px) 0; display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+  #ttl { min-width:0; margin:0 0 15px; gap:10px; color:#303c35; }
+  #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:600 clamp(21px,3.1vw,37px)/1.2 var(--song); letter-spacing:.025em; }
+  #ttl #ct-mark { flex:none; color:#a44f31; }
+  #ttl .ct-logo { width:clamp(22px,3.2vw,38px); height:auto; }
+  #tabs { position:relative; z-index:1; display:flex; align-items:flex-end; gap:7px; max-width:70%; min-width:0; padding-top:3px; overflow-x:auto; scrollbar-width:none; }
+  #tabs .tab { flex:none; display:flex; align-items:center; justify-content:center; gap:9px; min-width:96px; height:54px; padding:6px 16px; border:1px solid #514c391c; border-bottom:0; border-radius:11px 11px 0 0; background:color-mix(in srgb,var(--sc) 16%,var(--sheet)); color:color-mix(in srgb,var(--sc) 70%,#25362a); }
+  #tabs .tab.front { height:66px; background:var(--sheet); box-shadow:inset 0 3px var(--sc); }
+  #tabs .tab:focus-visible { outline-offset:-4px; }
+  #tabs .av { width:36px; height:36px; }
   #tabs .av .ring { display:none; }
   #tabs .av .face { inset:0; width:100%; height:100%; }
-  #tabs .sub { font-size:17px; font-weight:700; letter-spacing:3px; white-space:nowrap; }
-  #home[data-dev="phone"] #tabs .sub { font-size:14px; letter-spacing:2px; }
-  /* 家长端预览里正在改的那颗 */
+  #tabs .sub { font-size:18px; font-weight:650; letter-spacing:.08em; white-space:nowrap; }
+  #deck { position:relative; isolation:isolate; width:var(--paper-width); flex:1; min-height:0; margin-bottom:7px; }
+  #deck[hidden], #home-dots[hidden] { display:none; }
+  #deck::before, #deck::after { content:""; position:absolute; inset:3px 3px -4px; z-index:-1; border:1px solid #c7bfae; border-radius:6px; background:#f5f0e3; box-shadow:0 3px 3px #51463315; }
+  #deck::after { inset:4px 6px -7px; z-index:-2; background:#eee7d7; }
+  #pages { position:absolute; inset:0; display:flex; gap:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; border-radius:6px; box-shadow:0 0 0 1px #342e241c,0 3px 14px #65503a0e; background:var(--sheet); }
+  #tabs::-webkit-scrollbar, #pages::-webkit-scrollbar, #deck .pc::-webkit-scrollbar { display:none; }
+  #deck .pc { position:relative; display:block; flex:0 0 100%; min-width:0; height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; overflow-anchor:none; scrollbar-width:none; scroll-snap-align:start; scroll-snap-stop:always; padding:var(--pad) var(--pad) 38px; border:0; border-radius:0; box-shadow:none; background:radial-gradient(#a18b6511 .6px,transparent .8px) 0 0/5px 5px,var(--sheet); }
+  #home-dots { height:clamp(20px,2.4vw,32px); flex:none; display:flex; justify-content:center; align-items:center; gap:6px; }
+  #home-dots i { width:5px; height:5px; border-radius:6px; background:#b8af9b; }
+  #home-dots .on { width:16px; background:var(--sc); }
+  .home-empty { margin:0; min-height:200px; display:grid; place-items:center; color:#696559; font:500 clamp(16px,2vw,21px)/1.6 var(--song); }
+  .home-empty[hidden] { display:none; }
+  #home[data-dev="phone"] { --paper-width:calc(100% - 20px); --pad:13px; }
+  #home[data-dev="phone"] #home-head { display:block; padding:16px 3px 0; }
+  #home[data-dev="phone"] #ttl { margin:0 5px 10px; gap:7px; }
+  #home[data-dev="phone"] #ttl h1 { font-size:23px; }
+  #home[data-dev="phone"] #tabs { max-width:100%; gap:4px; }
+  #home[data-dev="phone"] #tabs .tab { min-width:76px; height:44px; gap:5px; padding:4px 10px; }
+  #home[data-dev="phone"] #tabs .tab.front { height:48px; }
+  #home[data-dev="phone"] #tabs .av { width:26px; height:26px; }
+  #home[data-dev="phone"] #tabs .sub { font-size:15px; }
+  #home[data-dev="phone"] #deck .pc { padding-block:17px 22px; }
   body.offline #deck .pc, body.gated #deck .pc, body.offline #tabs, body.gated #tabs { pointer-events:none; }
   /* 给老师换样子(figshot):cotutor.json 配了 figshot 就有的固定入口;figshot 没开着就不出现 */
   .c.c-figshot { flex-direction:row; align-items:center; gap:16px; text-decoration:none; color:var(--ink); background:#fff3e8; border-color:var(--accent); }
@@ -445,8 +454,9 @@ __VOICE_CSS__
   }
 </style>
 <div id="home">
-  <div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div>
-  <div class="deck" id="deck" hidden><nav id="tabs" aria-label="老师"></nav><div id="pages"></div></div>
+  <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
+  <div class="deck" id="deck" hidden><div id="pages"></div></div>
+  <div id="home-dots" aria-hidden="true" hidden></div>
   <p id="rest">老师们休息中</p>
   <p id="gate">老师们还没到<small>叫爸爸妈妈来看一下</small></p>
   <a class="c c-figshot" id="figshot" hidden><span class="avs"></span><span class="tx"><b>给老师们换个样子</b><span>帽子、脸、衣服,都由你来挑</span></span><span class="go">去搭</span></a>
@@ -563,7 +573,7 @@ ${BACK_TINT_JS}
     backTint($('#st-x'), { color: colorOf(t), display: t.display });
     $('#stage').style.setProperty('--bk', colorOf(t));
   };
-  // 板的底纹的学科字(三门主科):老师换了跟着换,别的老师不写字
+  // 缺课本封面时，底下纸封上的学科字随老师的设置变化。
 ${BOARD_MARK_JS}
   /** 老师头像:学科色的 C 形开口环 + 白底圆里的图或字(样子见 .av 的样式);cls 'draw' = 一笔画出来,delay 是错开的秒数 */
   const AV_RING = '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"></circle></svg>';
@@ -617,76 +627,54 @@ ${BOARD_MARK_JS}
     // 小课堂:新话题,页上先铺那堂课;看完才能开口,开口那条带上 via 与看的情况。挂着照片册的看完就进册，第一轮才把看的情况交给老师
     else if (b.kind === 'lecture') openTutor(t, { via, base: b.base || 'lecture', lecture: { bundle: b.bundle, title: b.title || b.label, ms: b.ms || 0, ...(b.video ? { video: true } : {}) }, ...look });
   };
+  const HomePaper = (() => {
+${libSource('panels')}
+${libSource('home-panels')}
+    return HomePaper;
+  })();
   // ---- 常驻入口:听写、拍照听写一直在那位老师的卡上,按老师的设置显示(口语课是方砖) ----
   /** 语文听写进课本词语表，英语单词本列以前拍过的照片。 */
   const photoBtn = (t) => {
-    const en = t.lang === 'en';
-    return h('a', { class: 'bt bt-extra bt-x-photo' + (en ? ' wordbook-card' : ''), href: '/dictation?tutor=' + encodeURIComponent(t.name) + (en ? '&lang=en' : ''), style: '--sc:' + colorOf(t) },
-      en ? h('span', { class: 'word-lines', 'aria-hidden': true }, h('i'), h('i'), h('i')) : h('span', { class: 'ta', html: dictationArt() }),
-      h('span', { class: 'lb' }, h('span', { class: 'btx' }, en ? '单词本' : '听写'), h('small', { class: 'ln' }, en ? '拍过的单词都在这,听写一遍' : '照课本的词语表')));
+    const en = t.lang === 'en', label = en ? '单词本' : '听写';
+    const art = en ? h('span', { class: 'word-lines' }, h('i'), h('i'), h('i')) : h('span', { class: 'ta', html: dictationArt() });
+    return h('a', { class: 'bt bt-extra bt-x-photo' + (en ? ' wordbook-card' : ''), title: label, 'aria-description': en ? '拍过的单词都在这，听写一遍' : '照课本的词语表', href: '/dictation?tutor=' + encodeURIComponent(t.name) + (en ? '&lang=en' : '') },
+      homeFace(art), homeCaption(label));
   };
-  const extrasFor = (t) => t.extras.includes('dictation') ? [photoBtn(t)] : [];
-  // 方砖和册入口共用一份册的封面、预览图和课名。
 ${HOME_TILES_JS}
-  // 同一册的按钮和方砖共用渲染结果；换页时异步画完的图只落在它自己的元素上。
-  const homePdfPage = (pdf, cover) => {
-    const img = h('img', { class: 'pdf-page', alt: '', decoding: 'async' });
-    const revision = cover?.image?.startsWith('/') ? cover.image : '';
-    import('/stage/cover.js?v=' + STAGE_V).then((mod) => mod.bookPage(pdf.book, pdf.page, revision, pdf.cut)).then((src) => {
-      if (src) img.src = src;
-    }).catch(() => {});
-    return img;
+  const homeFace = (art, live) => {
+    if (live) art.append(h('i', { class: 'home-ribbon' }));
+    return h('span', { class: 'home-face', 'aria-hidden': 'true' }, art);
   };
-  const entryFace = (t, b, art) => {
-    const cover = b.cover && coverArt(t, b.cover);
-    const live = b.live;
-    if (!live) return cover || art;
-    const image = live.pdf ? homePdfPage(live.pdf, b.cover) : live.image ? h('img', { src: live.image, alt: '', loading: 'lazy', decoding: 'async' }) : null;
-    if (cover) return h('span', { class: 'open-book' }, h('span', { class: 'book-page' }, image), cover);
-    return image ? h('span', { class: 'live-page' }, image) : art;
-  };
-  const entryLabel = (b) => h('span', { class: 'btx' }, b.label,
-    b.cover && b.cover.kind === 'book' && b.live && b.live.lesson ? h('small', { class: 'lesson-title' }, b.live.lesson) : null);
-  const tutorButton = (t, b) => {
-    const on = { click: () => pickButton(t, b) };
-    if (b.kind === 'lecture') return h('button', { type: 'button', class: 'bt bt-lecture', 'data-bid': String(b.id), on }, lecturePic(b), entryLabel(b));
-    return h('button', { type: 'button', class: 'bt bt-' + b.kind + ' bt-act' + (b.cover ? ' bt-cover' : ''), 'data-bid': String(b.id), on },
-      entryFace(t, b, b.cover ? null : h('span', { class: 'ta', html: actArt(b.base) })), entryLabel(b));
-  };
-  const tileButton = (t, x) => {
-    const oral = x.id === 'talk' && x.cover?.kind === 'homework';
-    const label = x.id === 'textbook' && x.cover?.kind === 'homework' ? x.cover.title : x.label;
-    return h('button', { type: 'button', class: 'bt bt-tile' + (oral ? ' bt-oral' : x.cover ? ' bt-cover' : ''), 'data-tile': x.id, style: '--sc:' + colorOf(t), on: { click: () => pickButton(t, { ...x, kind: 'start' }) } },
-      oral ? h('span', { class: 'oral-book', 'aria-hidden': true }) : entryFace(t, x, x.cover ? null : h('span', { class: 'ta', html: tileArt(t.mark, x.id) })),
-      entryLabel({ ...x, label }), oral ? h('small', {}, '翻开' + x.cover.title + ',跟老师说英文') : null);
-  };
-  /**
-   * 册的卡铺封面(服务端给的 cover,src/runtime/home/home.ts 的 KidCover;样式 .cv 在 assets/home.css):
-   * 课本 = 画好的第 1 页,还没有(或取不到)就是底下那层学科色 + 书名的占位;照片册 = 学科色 + 册名 + 最近一张和那天;练习册 = 第一页
-   */
+  const homeCaption = (label, live, subtitle, detail) => h('span', { class: 'home-caption' },
+    h('span', { class: 'home-number' }), h('span', { class: 'caption-words' }, h('span', { class: 'btx' }, label),
+      subtitle ? h('small', { class: 'lesson-title' }, subtitle) : null),
+    live || detail ? h('span', { class: 'caption-meta' }, live ? h('small', { class: 'resume-mark' }, '接着') : null,
+      detail ? h('small', { class: 'caption-detail' }, detail) : null) : null);
   const coverArt = (t, c) => {
-    const img = (src, box) => h('img', { src, alt: '', loading: 'lazy', decoding: 'async', on: { error: () => box.classList.add('nopic') } });
-    if (c.kind === 'book') { const box = h('span', { class: 'cv cv-book' }, h('b', {}, c.title), c.sub ? h('small', {}, c.sub) : null); if (c.image) box.append(img(c.image, box)); return box; }
-    if (c.kind === 'homework') {
-      const box = h('span', { class: 'cv cv-hw' + (c.image ? '' : ' nopic') }, h('span', { class: 'hl' }, h('b', {}, c.title), h('small', {}, c.subject)));
-      if (c.image) box.append(h('span', { class: 'hp' }, img(c.image, box)), c.day ? h('small', { class: 'hd' }, Number(c.day.slice(5, 7)) + '月' + Number(c.day.slice(8, 10)) + '日') : null);
-      return box;
-    }
-    const box = h('span', { class: 'cv cv-wb' });
-    box.append(img(c.image, box));
+    const box = h('span', { class: 'cv cv-' + (c.kind === 'homework' ? 'hw' : c.kind === 'workbook' ? 'wb' : 'book') });
+    if (c.kind !== 'homework') box.append(h('span', { class: 'cover-mark', html: markArt(t) }));
+    if (c.image) box.append(h('img', { src: c.image, alt: '', loading: 'lazy', decoding: 'async',
+      on: { error: () => box.classList.add('nopic') } }));
+    else box.classList.add('nopic');
     return box;
   };
-  /** 每排里保留首页的顺序，整页共用一个序号。 */
-  const cardGrid = (t, tiles, buttons, extras) => {
-    const rows = [[], [], []];
-    for (const card of [...tiles.map((x) => tileButton(t, x)), ...buttons.map((b) => tutorButton(t, b)), ...extras]) {
-      const row = card.classList.contains('bt-cover') ? 0 : card.classList.contains('bt-lecture') ? 2 : 1;
-      rows[row].push(card);
-    }
-    for (const [i, card] of rows.flat().entries()) card.querySelector('.btx').dataset.number = String(i + 1);
-    return h('div', { class: 'home-rows' }, ...rows.map((row, i) => row.length ? h('div', { class: 'tls ' + ['book-row', 'small-row', 'lecture-row'][i], 'data-row': i }, ...row) : null));
+  // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。
+  const entryFace = (t, b, art) => {
+    const cover = art || coverArt(t, b.cover);
+    const live = b.live;
+    if (!live?.pdf && !live?.image) return homeFace(cover, live);
+    const spread = h('span', { class: 'open-book' });
+    const img = h('img', { class: live.pdf ? 'pdf-page' : '', alt: '', decoding: 'async', on: {
+      load: () => spread.classList.add('has-page'), error: () => spread.classList.remove('has-page'),
+    } });
+    spread.append(h('span', { class: 'book-page' }, img), cover);
+    if (live.pdf) {
+      const pdf = live.pdf, revision = b.cover?.image?.startsWith('/') ? b.cover.image : '';
+      import('/stage/cover.js?v=' + STAGE_V).then(mod => mod.bookPage(pdf.book, pdf.page, revision, pdf.cut))
+        .then(src => { if (src || live.image) img.src = src || live.image; }).catch(() => { if (live.image) img.src = live.image; });
+    } else img.src = live.image;
+    return homeFace(spread, live);
   };
-  /** 小课堂海报的图:课包画最后一帧(frame.svg,没烤好时 404 就只留底色和播放键),视频停在末尾前一点 */
   const lecturePic = (b) => {
     const box = h('span', { class: 'lp' });
     if (b.video) { if (b.ms) box.append(lcVideoStill(b.bundle, b.ms)); }
@@ -694,19 +682,83 @@ ${HOME_TILES_JS}
     box.append(h('span', { class: 'pl', html: ICON.play }));
     return box;
   };
+  const homeButton = (t, b, tile, kind) => {
+    const label = tile && b.id === 'textbook' && b.cover?.kind === 'homework' ? b.cover.title : b.label;
+    const lesson = b.cover?.kind === 'book' ? b.live?.lesson : null;
+    const lecture = b.kind === 'lecture', oral = kind === 'oral';
+    const cover = !oral && b.cover;
+    const subtitle = lesson || (cover?.title && cover.title !== label ? cover.title : cover?.sub);
+    const day = cover?.image && cover.day;
+    const detail = lecture && b.ms ? lcClock(b.ms) : day ? Number(day.slice(5, 7)) + '月' + Number(day.slice(8, 10)) + '日' : null;
+    const art = lecture || (b.cover && !oral) ? null : h('span', { class: 'ta', html: tile ? tileArt(t.mark, b.id) : actArt(b.base) });
+    const enter = () => {
+      const current = S.home?.tutors.find(teacher => teacher.name === t.name);
+      if (current) pickButton(current, tile ? { ...b, kind: 'start' } : b);
+    };
+    return h('button', { type: 'button', class: 'bt ' + (tile ? 'bt-tile' : lecture ? 'bt-lecture' : 'bt-act') +
+      (oral ? ' bt-oral' : b.cover ? ' bt-cover' : '') + ' home-' + kind,
+      title: [label, subtitle].filter(Boolean).join(' · '),
+      'aria-description': lecture ? '小课堂' + (b.ms ? '，时长 ' + lcClock(b.ms) : '') : oral && b.cover ? '打开' + b.cover.title : null,
+      [tile ? 'data-tile' : 'data-bid']: b.id, on: { click: enter } },
+      lecture ? homeFace(lecturePic(b)) : entryFace(t, b, art), homeCaption(label, b.live, subtitle, detail));
+  };
+  // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
+  const homeEntries = (t, tiles, buttons) => {
+    const books = [], other = [], lectures = [];
+    const add = (b, tile) => {
+      const cover = b.cover?.kind;
+      let group = other, kind = 'action', tier = '小', shape = '方';
+      if (b.kind === 'lecture') { group = lectures; kind = 'lecture'; tier = '中'; shape = '长横'; }
+      else if (tile && b.id === 'talk') { kind = 'oral'; tier = '中'; shape = '长横'; }
+      else if (cover) {
+        group = books;
+        kind = cover === 'book' ? 'textbook' : !tile && cover === 'homework' ? 'album' : 'notebook';
+        tier = kind === 'textbook' ? '大' : '中';
+        shape = kind === 'album' ? '常横' : '常竖';
+      }
+      group.push({ id: (tile ? 'tile/' : 'button/') + b.id, tier, shape,
+        stamp: JSON.stringify([b, t.mark]), make: () => homeButton(t, b, tile, kind) });
+    };
+    for (const tile of tiles) add(tile, true);
+    for (const button of buttons) add(button, false);
+    if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '小', shape: t.lang === 'en' ? '常横' : '方',
+      stamp: t.lang, make: () => photoBtn(t) });
+    return [...books, ...other, ...lectures];
+  };
 
   // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
-  const K = { front: null, step: 0, scrollMode: null, names: [], els: new Map(), tabs: new Map() };
-  // 从牌上去了别的页(听写、拍照听写),回来是整页重开、K.front 没了:走之前记下是哪位的牌,下一次进首页读一次就删(「回来停在刚才那位」;刷新照旧回家长排的)
+  const K = { front: null, step: 0, scrollMode: null, names: [], papers: new Map(), tabs: new Map(), dots: new Map(), entered: null };
   const FRONT_KEY = 'kid-home-front';
-  const stashFront = (el) => { if (PREVIEW) return; const pc = el && el.closest && el.closest('[data-tutor]'); try { if (pc) sessionStorage.setItem(FRONT_KEY, pc.dataset.tutor); } catch {} };
-  const takeFront = () => { if (PREVIEW) return null; let f = null; try { f = sessionStorage.getItem(FRONT_KEY); sessionStorage.removeItem(FRONT_KEY); } catch {} return f; };
+  const stashFront = () => {
+    if (PREVIEW || !K.entered) return;
+    const positions = [];
+    for (const [tutor, paper] of K.papers) {
+      const anchor = paper.readAnchor();
+      if (anchor) positions.push([tutor, anchor]);
+    }
+    try { sessionStorage.setItem(FRONT_KEY, JSON.stringify({ ...K.entered, positions })); } catch {}
+  };
+  const takeFront = () => {
+    if (PREVIEW) return null;
+    try {
+      const saved = sessionStorage.getItem(FRONT_KEY);
+      sessionStorage.removeItem(FRONT_KEY);
+      if (saved) return saved.startsWith('{') ? JSON.parse(saved) : { tutor: saved };
+    } catch {}
+    return null;
+  };
+  $('#pages').addEventListener('click', (e) => {
+    const card = e.target.closest('.bt[data-entry]'), tutor = card?.closest('.pc')?.dataset.tutor;
+    if (!tutor || PREVIEW || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    K.entered = { tutor, id: card.dataset.entry };
+    if (card.matches('a[href]')) stashFront();
+  }, true);
   const reduced = () => Boolean(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const homeTutorsOf = (H) => {
     const byName = new Map(H.tutors.map((t) => [t.name, t]));
     return H.pages.filter(page => byName.has(page.tutor)).map(page => ({ t: byName.get(page.tutor), page }));
   };
-  /** 页签和三排入口的尺寸档位与老师页共用 deviceFor */
+  /** 桌面的设备档位与老师页共用 deviceFor，格子按实际可用纸宽排 */
   const homeDev = () => {
     const home = $('#home'), d = debug.get('device') || deviceFor(home.clientWidth, home.clientHeight);
     home.dataset.dev = d === 'phone' ? 'phone' : d === 'tablet-portrait' ? 'portrait' : 'landscape';
@@ -740,42 +792,54 @@ ${HOME_TILES_JS}
     }, true);
   }
   /** 每位老师一页，页签上放头像、学科。 */
-  const renderDeck = (H, list) => {
-    const pages = $('#pages'), tabs = $('#tabs');
-    const front = K.front;
-    for (const [n, el] of K.els) if (!K.names.includes(n)) { el.remove(); K.els.delete(n); }
-    for (const [n, el] of K.tabs) if (!K.names.includes(n)) { el.remove(); K.tabs.delete(n); }
-    for (const { t, page } of list) {
-      const n = t.name;
-      const { buttons, tiles } = page;
-      const sig = JSON.stringify([t.subject, t.display, t.color, t.mark, buttons, tiles, t.extras]);
-      let el = K.els.get(n);
-      if (!el) {
-        el = h('div', { class: 'c c-tutor pc', 'data-tutor': n, on: { click: (e) => { if (e.target.closest && e.target.closest('a[href]')) stashFront(el); } } });
-        K.els.set(n, el);
-      }
-      if (el.dataset.sig !== sig) {
-        el.dataset.sig = sig;
-        el.style.setProperty('--sc', colorOf(t));
-        el.replaceChildren(h('span', { class: 'hmark', 'aria-hidden': true, html: markArt(t) }), cardGrid(t, tiles, buttons, extrasFor(t)));
-      }
-      el.classList.toggle('front', n === front);
-      let tb = K.tabs.get(n);
-      if (!tb) { tb = h('button', { type: 'button', class: 'tab', 'data-tutor': n, on: { click: () => scrollHome(n, reduced() ? 'instant' : 'smooth') } }); K.tabs.set(n, tb); }
-      const tsig = JSON.stringify([t.avatar, t.subject, t.display, t.color]);
-      if (tb.dataset.sig !== tsig) {
-        tb.dataset.sig = tsig;
-        tb.style.setProperty('--sc', colorOf(t));
-        tb.setAttribute('aria-label', t.display);
-        tb.replaceChildren(avatarEl(t), h('span', { class: 'sub' }, t.subject || t.display));
-      }
-      tb.classList.toggle('front', n === front);
-      if (n === front) tb.setAttribute('aria-current', 'page'); else tb.removeAttribute('aria-current');
+  const renderDeck = (list) => {
+    const pages = $('#pages'), tabs = $('#tabs'), dots = $('#home-dots');
+    for (const [n, paper] of K.papers) if (!K.names.includes(n)) {
+      paper.page.remove(); K.papers.delete(n);
+      K.tabs.get(n).remove(); K.tabs.delete(n);
+      K.dots.get(n).remove(); K.dots.delete(n);
     }
-    // 照家长排的先后摆;先后没变就不动:append 已在页上的元素是摘下来再放回去,图和视频会重新加载(5 秒一轮的刷新时一直闪)
-    const place = (parent, els) => { if (parent.children.length !== els.length || els.some((el, i) => parent.children[i] !== el)) parent.append(...els); };
-    place(tabs, K.names.map((n) => K.tabs.get(n)));
-    place(pages, K.names.map((n) => K.els.get(n)));
+    for (const [i, { t, page }] of list.entries()) {
+      const n = t.name, active = n === K.front;
+      let paper = K.papers.get(n), tab = K.tabs.get(n), dot = K.dots.get(n);
+      if (!paper) {
+        const id = encodeURIComponent(n);
+        const el = h('section', { class: 'c c-tutor pc', 'data-tutor': n, id: 'paper-' + id, role: 'tabpanel', 'aria-labelledby': 'tab-' + id });
+        paper = new HomePaper(el);
+        tab = h('button', { type: 'button', class: 'tab', 'data-tutor': n, id: 'tab-' + id, role: 'tab', 'aria-controls': el.id,
+          on: { click: () => scrollHome(n, reduced() ? 'instant' : 'smooth') } });
+        dot = h('i');
+        K.papers.set(n, paper); K.tabs.set(n, tab); K.dots.set(n, dot);
+      }
+      const el = paper.page, { buttons, tiles } = page;
+      const sig = JSON.stringify([t.mark, t.lang, buttons, tiles, t.extras]);
+      if (paper.signature !== sig) {
+        paper.set(homeEntries(t, tiles, buttons));
+        paper.signature = sig;
+      }
+      el.style.setProperty('--sc', colorOf(t));
+      el.classList.toggle('front', active);
+      el.inert = !active;
+      const tsig = JSON.stringify([t.avatar, t.display, t.subject, t.color]);
+      if (tab.dataset.sig !== tsig) {
+        tab.dataset.sig = tsig;
+        tab.style.setProperty('--sc', colorOf(t));
+        tab.setAttribute('aria-label', t.display);
+        tab.replaceChildren(avatarEl(t), h('span', { class: 'sub' }, t.subject || t.display));
+        dot.style.setProperty('--sc', colorOf(t));
+      }
+      tab.classList.toggle('front', active);
+      tab.tabIndex = active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(active));
+      if (active) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+      dot.classList.toggle('on', active);
+      // 只挪次序变了的页；把旧页重新 append 会重载里面的视频。
+      for (const [parent, node] of [[pages, el], [tabs, tab], [dots, dot]]) {
+        if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] || null);
+      }
+    }
+    dots.hidden = list.length < 2;
+    for (const paper of K.papers.values()) paper.arrange();
   };
   const pageStep = () => {
     const pages = $('#pages'), page = pages.firstElementChild;
@@ -784,7 +848,7 @@ ${HOME_TILES_JS}
   const selectHome = (n) => {
     if (n !== K.front) {
       K.front = n;
-      renderDeck(S.home, homeTutorsOf(S.home));
+      renderDeck(homeTutorsOf(S.home));
       if (PREVIEW) pvTell({ act: 'front', tutor: n });
     }
     const tab = K.tabs.get(n), tabs = $('#tabs');
@@ -800,6 +864,7 @@ ${HOME_TILES_JS}
   };
   const alignHome = () => {
     homeDev();
+    for (const paper of K.papers.values()) paper.arrange();
     if (K.front && pageStep() !== K.step) {
       scrollHome(K.front, 'instant');
       K.scrollMode = 'align';
@@ -824,7 +889,17 @@ ${HOME_TILES_JS}
   });
   // 孩子自己翻页时，从手下这一页接着走，即使之前点页签的横滚还没结束。
   for (const ev of ['pointerdown', 'wheel', 'keydown', 'focusin']) $('#pages').addEventListener(ev, () => { K.scrollMode = null; }, { passive: true });
+  $('#tabs').addEventListener('keydown', (e) => {
+    const i = K.names.indexOf(K.front), count = K.names.length;
+    if (!count) return;
+    const index = { ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1 }[e.key];
+    if (index === undefined) return;
+    e.preventDefault();
+    scrollHome(K.names[index], 'instant');
+    K.tabs.get(K.front).focus({ preventScroll: true });
+  });
   window.addEventListener('resize', alignHome);
+  new ResizeObserver(alignHome).observe($('#pages'));
   const renderHome = () => {
     const H = S.home;
     document.title = H.title; $('#title').textContent = H.title;
@@ -832,18 +907,17 @@ ${HOME_TILES_JS}
     const list = homeTutorsOf(H);
     const names = list.map((x) => x.t.name);
     $('#deck').hidden = !names.length;
-    if (names.length) {
-      const deal = S.homeDraw; S.homeDraw = false;
-      if (deal) ctReplay(ctMark, 'ct-draw'); // 打开首页、从老师页回来:logo 一笔写出来
-      // 老师变了(开了、关了、换了先后)照家长排的重来,排第一的那章摊开;刚从牌上去了别的页回来的停在那位
-      const reordered = names.join() !== K.names.join();
-      if (reordered) {
-        const f = K.front && names.includes(K.front) ? K.front : takeFront();
-        K.names = names;
-        K.front = f && names.includes(f) ? f : names[0];
-      }
-      renderDeck(H, list);
-      if (reordered) scrollHome(K.front, 'instant');
+    const reordered = names.length !== K.names.length || names.some((n, i) => n !== K.names[i]);
+    const back = names.length && !K.names.length ? takeFront() : null;
+    K.names = names;
+    if (!names.includes(K.front)) K.front = names.includes(back?.tutor) ? back.tutor : names[0] || null;
+    if (names.length && S.homeDraw) { S.homeDraw = false; ctReplay(ctMark, 'ct-draw'); }
+    renderDeck(list);
+    if (reordered && K.front) scrollHome(K.front, 'instant');
+    if (back && back.tutor === K.front && back.id) {
+      for (const [tutor, anchor] of back.positions || []) K.papers.get(tutor)?.restoreAnchor(anchor);
+      K.papers.get(K.front).returnTo(back.id);
+      K.entered = back;
     }
     renderFigshot(H);
   };
@@ -900,6 +974,7 @@ ${HOME_TILES_JS}
     if (S.gated === on) return;
     S.gated = on;
     document.body.classList.toggle('gated', on);
+    $('#pages').inert = $('#tabs').inert = on || S.offline;
     if (on && S.tutor) closeTutor();
   };
   const setOffline = (off) => {
@@ -908,6 +983,7 @@ ${HOME_TILES_JS}
     // 断了多久记一笔流水(kid-log.ts):断着发不出去,通了再报
     kidLog.offline(off);
     document.body.classList.toggle('offline', off);
+    $('#pages').inert = $('#tabs').inert = off || S.gated;
     if (off && S.tutor) closeTutor();
   };
 
@@ -937,6 +1013,7 @@ ${HOME_TILES_JS}
     if (intent.lesson) { lcAdopt(intent.lesson); lsStart(intent.lesson); }
     else if (S.lecture) lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: lcPage(S.lecture) } }));
     else lsOpenStage();
+    $('#home').inert = true;
     $('#tutor').classList.add('on'); pageTheme(false);
     setBar('idle');
     loadDay().then(() => {
@@ -1384,7 +1461,7 @@ ${HOME_TILES_JS}
     lvSend({ t: 'board', body: { k: 'open', title: '目录', thread: S.thread, base } });
   });
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
-  const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#ebe4d4' : '#faf9f4'; };
+  const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#e9e4d7' : '#faf9f4'; };
   const closeTutor = () => {
     playLeave(); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
     liveDispatch({ type: 'reset' }); liveClose(); S.lecture = null; reelStop();
@@ -1394,6 +1471,9 @@ ${HOME_TILES_JS}
     BP.base = null; BP.toc = null; BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null;
     $('#hwk').classList.remove('on'); lsReset();
     $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
+    $('#home').inert = REEL;
+    if (K.entered && !S.offline && !S.gated && K.front === K.entered.tutor) K.papers.get(K.front)?.returnTo(K.entered.id);
+    K.entered = null;
     S.homeDraw = true; loadHome();
   };
   // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正);
@@ -3355,7 +3435,7 @@ __REEL_DOCK_JS__
   if (!REEL && !PREVIEW && window.isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden) (S.tutor ? loadDay() : loadHome()); });
   // 刷新只续这一次访问的日期和话题。
-  if (!REEL && !PREVIEW) window.addEventListener('pagehide', () => { try { if (S.tutor && S.thread && S.date && LS.on) sessionStorage.setItem('kid-resume', JSON.stringify({ tutor: S.tutor.name, date: S.date, thread: S.thread })); else sessionStorage.removeItem('kid-resume'); } catch {} });
+  if (!REEL && !PREVIEW) window.addEventListener('pagehide', () => { if (S.tutor) stashFront(); try { if (S.tutor && S.thread && S.date && LS.on) sessionStorage.setItem('kid-resume', JSON.stringify({ tutor: S.tutor.name, date: S.date, thread: S.thread })); else sessionStorage.removeItem('kid-resume'); } catch {} });
 })();
 </script>
 </html>

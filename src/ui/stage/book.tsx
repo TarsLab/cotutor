@@ -1264,14 +1264,28 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   useEffect(() => {
     let previous: [number, number] | undefined;
+    // 转走前那个方向的窗。转过去以后窗没再被孩子或老师挪过(cam 还是转屏时摆的那个)，转回来就照原样还原。
+    let back: { wide: boolean; from: Cam; after: Cam; key: string | undefined } | null = null;
+    const same = (a: Cam, b: Cam) => Math.abs(a.cx - b.cx) < 1e-6 && Math.abs(a.cy - b.cy) < 1e-6 && Math.abs(a.s - b.s) < 1e-9;
     const ro = new ResizeObserver(() => {
       const size = vsize();
       if (readonly && latest.current.view) {
         moveTo(camFor(latest.current.view), false);
       } else {
         const c = cam.current, hw = geo.current?.hw;
+        const flipped = !!previous && (size[0] > size[1]) !== (previous[0] > previous[1]);
+        const untouched = !!back && same(c, back.after) && back.key === geo.current?.key;
+        if (flipped && untouched && back!.wide === size[0] > size[1]) {
+          cam.current = clamp(back!.from);
+          back = null;
+          apply();
+          moved.current = true;
+          settled();
+          previous = size;
+          return;
+        }
         let anchor: Box | undefined;
-        if (previous && hw?.cards.length && (size[0] > size[1]) !== (previous[0] > previous[1])) {
+        if (previous && hw?.cards.length && flipped) {
           const halfW = previous[0] / (2 * c.s), halfH = previous[1] / (2 * c.s);
           const visible = hw.cards.filter(({ box: b }) => b[0] < c.cx + halfW && b[2] > c.cx - halfW && b[1] < c.cy + halfH && b[3] > c.cy - halfH);
           const look = latest.current.look;
@@ -1282,6 +1296,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           }
         }
         cam.current = anchor ? cardCam(anchor, false) : clamp(c);
+        // 同一方向里窗大小又变(Safari 工具栏收放)，没被挪过就接着记；转了方向就记下转走前的窗
+        if (flipped) back = { wide: previous![0] > previous![1], from: { ...c }, after: { ...cam.current }, key: geo.current?.key };
+        else if (back && untouched) back = { ...back, after: { ...cam.current } };
+        else back = null;
         apply();
         if (previous && !readonly && geo.current) { moved.current = true; settled(); }
         else scheduleSharp();

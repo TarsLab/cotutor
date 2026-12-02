@@ -80,6 +80,7 @@
   },
   "dependencies": {
     "@ai-sdk/alibaba": "2.0.78",
+    "@leonsilicon/cc-cedict": "0.0.0",
     "ai": "7.0.155",
     "hanzi-writer-data": "2.0.1",
     "typescript": "^5.6.0",

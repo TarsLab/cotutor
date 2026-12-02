@@ -310,6 +310,7 @@ ${BACK_TINT_CSS.replaceAll('#back', '#st-x.st-back')}
   #hwk .c.cur { background:color-mix(in srgb, var(--bk) 8%, #fff); box-shadow:inset 0 0 0 2.5px var(--bk); }
   #hwk .th { position:relative; width:78%; aspect-ratio:3 / 4; }
   #hwk .th img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:top; background:#f6f3ea; border:1px solid #e3ddd0; border-radius:4px; box-shadow:0 2px 6px #46371e1a; }
+  #hwk .th .glyph { position:absolute; inset:0; display:grid; place-items:center; border:1px solid #b6c9bd; border-radius:4px; background:#fffdf8; font:36px 'Kaiti SC',STKaiti,KaiTi,serif; }
   #hwk .c.many .th::before { content:''; position:absolute; inset:0; background:#f1eee5; border:1px solid #e3ddd0; border-radius:4px; transform:translate(6px, -3px) rotate(4deg); }
   #hwk .c.none .th > span { position:absolute; inset:0; display:grid; place-items:center; border:2px dashed color-mix(in srgb, var(--bk) 45%, #fff); border-radius:6px; background:color-mix(in srgb, var(--bk) 4%, #fff); font-size:14px; color:var(--bk); }
   #hwk .c b { font-family:'Kaiti SC', STKaiti, KaiTi, serif; font-size:26px; font-weight:400; letter-spacing:3px; line-height:1.2; }
@@ -1005,10 +1006,15 @@ ${HOME_TILES_JS}
   const weekName = (day) => { const a = dateUTC(weekOf(day)), b = new Date(a.getTime() + 6 * 86400000); return (a.getUTCMonth() + 1) + '月' + a.getUTCDate() + '日 – ' + (b.getUTCMonth() === a.getUTCMonth() ? '' : (b.getUTCMonth() + 1) + '月') + b.getUTCDate() + '日'; };
   /** 作业本的几天(从早到晚):哪天、那天的照片;今天还没拍也有一天(空的) */
   const hwDays = (p) => {
-    const out = [];
-    for (const ph of p.photos) { const d = photoDay(ph, p.day), last = out[out.length - 1]; if (last && last.day === d) last.photos.push(ph); else out.push({ day: d, photos: [ph] }); }
-    if (!out.length || out[out.length - 1].day !== p.day) out.push({ day: p.day, photos: [] });
-    return out;
+    const days = new Map();
+    const get = (day) => {
+      if (!days.has(day)) days.set(day, { day, photos: [], char: '' });
+      return days.get(day);
+    };
+    get(p.day);
+    for (const ph of p.photos) get(photoDay(ph, p.day)).photos.push(ph);
+    for (const run of p.cardRuns || []) if (run.cards.length) get(run.day).char ||= run.cards[0].char;
+    return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
   };
   /** 顶栏:窗停在哪一天(今天写「今天」,以前写「星期五」加小字日子) */
   const hwTitle = (p, d) => {
@@ -1019,11 +1025,11 @@ ${HOME_TILES_JS}
     const p = LS.l && lessonPage(LS.l);
     if (!p || p.kind !== 'photo' || !p.day) return;
     const visit = tutorVisit;
-    const loaded = hwDays(p).map((d) => ({ day: d.day, n: d.photos.length, image: d.photos.length ? '/api/kid/image?p=' + encodeURIComponent(d.photos[0].src) : null }));
+    const loaded = hwDays(p).map((d) => ({ day: d.day, n: d.photos.length, char: d.char, image: d.photos.length ? '/api/kid/image?p=' + encodeURIComponent(d.photos[0].src) : null }));
     const old = p.older ? await api('GET', hwUrl('days')).catch(() => null) : null;
     if (visit !== tutorVisit || lessonPage(LS.l)?.title !== p.title) return;
     const archived = (old?.days || []).filter((d) => d.day < loaded[0].day).map((d) => ({
-      day: d.day, n: d.n, image: '/api/kid/homework/photo?' + new URLSearchParams({ tutor: S.tutor.name, book: p.title, day: d.day, f: d.first })
+      day: d.day, n: d.n, char: d.char, image: d.first ? '/api/kid/homework/photo?' + new URLSearchParams({ tutor: S.tutor.name, book: p.title, day: d.day, f: d.first }) : null
     }));
     BP.menu = [...archived, ...loaded];
     lsShow();
@@ -1035,8 +1041,8 @@ ${HOME_TILES_JS}
     BP.shown = days;
     const weeks = [];
     for (const d of days) { const w = weekOf(d.day), last = weeks[weeks.length - 1]; if (last && last.w === w) last.days.push(d); else weeks.push({ w, days: [d] }); }
-    const card = (d) => h('button', { type: 'button', class: 'c' + (d.n > 1 ? ' many' : '') + (d.n ? '' : ' none') + (d.day === cur ? ' cur' : ''), 'aria-label': weekday(d.day) + ' ' + dayTitle(d.day) + (d.n ? '' : ',还没拍'), on: { click: () => hwGoDay(d.day) } },
-      h('span', { class: 'th' }, d.n ? h('img', { src: d.image, alt: '', loading: 'lazy' }) : h('span', {}, '还没拍')),
+    const card = (d) => h('button', { type: 'button', class: 'c' + (d.n > 1 ? ' many' : '') + (d.n || d.char ? '' : ' none') + (d.day === cur ? ' cur' : ''), 'aria-label': weekday(d.day) + ' ' + dayTitle(d.day) + (d.n ? '' : d.char ? '，' + d.char : ',还没拍'), on: { click: () => hwGoDay(d.day) } },
+      h('span', { class: 'th' }, d.n ? h('img', { src: d.image, alt: '', loading: 'lazy' }) : h('span', { class: d.char ? 'glyph' : '' }, d.char || '还没拍')),
       h('b', {}, d.day === p.day ? '今天' : weekday(d.day)));
     $('#hwk .hd b').textContent = p.title + ' · 目录';
     $('#hwk').style.setProperty('--bk', tutorColor());
@@ -1071,7 +1077,9 @@ ${HOME_TILES_JS}
       if (!page || page.older !== cursor) return false;
       const known = new Set(page.photos.map((ph) => ph.src));
       const photos = [...batch.photos.filter((ph) => !known.has(ph.src)), ...page.photos];
-      LS.l = { ...LS.l, pages: LS.l.pages.map((x) => x === page ? { ...page, photos, older: batch.older, origin: batch.origin } : x) };
+      const loaded = page.cardRuns || [];
+      const cardRuns = [...(batch.cardRuns || []).filter(r => !loaded.some(current => current.day === r.day && current.after === r.after)), ...loaded];
+      LS.l = { ...LS.l, pages: LS.l.pages.map((x) => x === page ? { ...page, photos, ...(cardRuns.length ? { cardRuns } : {}), older: batch.older, origin: batch.origin } : x) };
       lsShow();
       return true;
     }).catch(() => false).finally(() => { if (visit === tutorVisit && thread === S.thread) BP.loading = null; });
@@ -1102,7 +1110,7 @@ ${HOME_TILES_JS}
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1151,11 +1159,16 @@ ${HOME_TILES_JS}
       LS.l = lessonStep(LS.l, { t: 'round', job: sec.job });
       LS.job = sec.job; LS.lead = 0; LS.lines = 0;
     }
-    if (LS.job) lsApply(0);
+    if (LS.job) lsApply(LS.heard?.job === LS.job ? LS.heard.line : 0);
     lsTick();
   };
   /** 这一句开始放了:它前面那几句念完了,落它们的动作 */
-  const lsRead = (job, line) => { if (LS.on && LS.job === job) { lsApply(line); lsShow(); } };
+  const lsRead = (job, line) => {
+    if (!LS.on || LS.seen.has(job)) return;
+    LS.heard = { job, line };
+    if (LS.job === job) { lsApply(line); lsShow(); }
+    else if (line === 0) void loadDay();
+  };
   /** 嘴不在说了:这一节写完了、最后一句也放过了,就都落上;不在实时里、只读的马上落;嘴静下来久了也落(念不出来的那几句) */
   const lsTick = () => {
     if (!LS.on || !LS.job) { lsShow(); return; }
@@ -1220,10 +1233,16 @@ ${HOME_TILES_JS}
       if (!changed && continuous === true && LS.recorded?.at === LS.l.at) { if (!LS.recT) LS.recT = setTimeout(lsCapture, 350); }
       else lsCapture();
     }
-    const key = JSON.stringify([LS.l, d.hand, d.entries, d.next, d.read, past, go, LS.playN, LS.paper]);
+    // 语音签压在舞台上。把实际占住的窗传下去，出卡时字和声调才能避开它。
+    let avatar;
+    if (hwp?.cardRuns?.length && !REEL) {
+      const face = $('#cv-hold .vb-av').getBoundingClientRect(), frame = $('#st-frame').getBoundingClientRect();
+      if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
+    }
+    const key = JSON.stringify([LS.l, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper]);
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
 
   };
   /** 页铺满:舞台开一次,之后只换状态 */
@@ -1247,7 +1266,7 @@ ${HOME_TILES_JS}
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { rmExit(true); readForget(); clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
+  const lsReset = () => { rmExit(true); readForget(); clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
     if (!LS.on || !LS.l || REEL) return;

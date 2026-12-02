@@ -28,7 +28,14 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-div .dy { height: 76px; flex: none; display: flex; align-items: center; justify-content: center; gap: 18px; }
 .bk-div .dy i { width: 100px; height: 1px; background: #b8b0a0; }
 .bk-div .dy span { font-family: 'Kaiti SC', STKaiti, KaiTi, serif; font-size: max(24px, calc(15px * var(--inv, 1))); letter-spacing: 4px; color: #2b2b2b; white-space: nowrap; }
-/* 作业本最后那张白纸:拍照、从相册选(点中由舞台照位置认,book.tsx 的 blankHit);--bk-c 是老师的学科色;手机上照 --inv 放大到按得着 */
+/* 字卡纸头及重问时原卡的短暂提亮，位置由课状态给出。 */
+.bk-card-header { position:absolute; left:16px; width:968px; height:56px; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e8e1d5; color:#302e29; font:22px 'Kaiti SC',STKaiti,KaiTi,serif; }
+.bk-card-header button { padding:6px 12px; border:0; background:transparent; color:#8c3c50; font:18px sans-serif; cursor:pointer; }
+.bk-card-header button + button { margin-left:14px; }
+.bk-pinyin-card { position:absolute; pointer-events:none; }
+.bk-pinyin-card.again { animation:bk-card-again 1.25s ease-out; }
+@keyframes bk-card-again { from { background-color:#f5dfaf; } to { background-color:transparent; } }
+/* 作业本末页拍照区。手机上按 --inv 放大按钮。 */
 .bk-blank { position: absolute; left: 0; width: 1000px; background: #fffdf8; box-shadow: 0 1px 6px rgba(0, 0, 0, .10); display: flex; justify-content: center; }
 .bk-blank .in { margin-top: 64px; display: flex; flex-direction: column; align-items: center; gap: 16px; transform-origin: top center; transform: scale(max(1, calc(var(--inv, 1) * .9))); color: #2b2b2b; }
 .bk-blank .in > svg { width: 60px; height: 60px; color: var(--bk-c, #2c6bd6); stroke-width: 1.6; }

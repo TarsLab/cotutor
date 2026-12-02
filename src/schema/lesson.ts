@@ -84,6 +84,11 @@ export interface Strip { key: string; box: Box; items: StripItem[] }
  * day = 作业本里这一张是哪天拍的(YYYY-MM-DD);作业本的照片页上天与天、周与周之间空得多(src/board/lesson.ts 的 photoTops),以前没写的当是页的 day
  */
 export interface PagePhoto { src: string; w: number; h: number; day?: string }
+/** 一张卡首次收进册的出处。同一册同一天按字、读音和提问词认回原卡。 */
+export interface HomeworkCard { char: string; reading: string; word: string; day: string; tutor: string; thread: string; job: string }
+/** 照片之间的一段字卡。格子用相对于这段纸的坐标，after 是前一张照片的 src，日首为 null。 */
+export interface CardGroup { state: 'open' | 'sealed' | 'gap'; box: Box; cells: { box: Box; content: Box }[] }
+export interface CardRun { day: string; after: string | null; cards: HomeworkCard[]; groups: CardGroup[]; closed?: CardGroup }
 /** 照片页、白纸页、小课堂页的 id(一节课各只有一页;课本的一课是「册子#课名」;作业本就是照片页) */
 export const PHOTO_PAGE = '作业';
 /** 照片册未指定名字时沿用的册名，也是原有作业本的页名。 */
@@ -119,7 +124,7 @@ export type PageSource =
     /** 孩子能不能点字看笔顺(语文能,数学的课本上点的是数和算式,不弹) */
     pick: boolean;
   }
-  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string; older?: string; origin?: number }
+  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
   | {
     /** 练习册#<目录名> */
     id: string;
@@ -175,7 +180,7 @@ export interface Lesson {
   at: string | null;
   /** 老师最后让看的那一处;n 每「看」一次加一(同一处再看一遍,窗也再移过去);at = 小课堂上放的那一段(课里的毫秒,起止);
    *  rows = 这一块的字行各自的框(课本、照片上找到的;舞台照它一行一行刷荧光,没有就照框里的字行) */
-  look: { label: string; box: Box; n: number; at?: [number, number]; rows?: Box[] } | null;
+  look: { label: string; box: Box; n: number; at?: [number, number]; rows?: Box[]; card?: { first: boolean; repeat: boolean } } | null;
   /** 孩子的窗最后停在哪(场景坐标) */
   view: Box | null;
   /** 课本窗中央的 PDF 物理页码，供首页直接画原页。翻到另一课时清空。 */
@@ -199,6 +204,7 @@ export type LessonAct =
   | { k: MarkName; spots: { text: string; box: Box }[] }
   | { k: '写'; text: string; size: Size }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
+  | { k: '字卡'; card: HomeworkCard; run?: CardRun }
   | { k: '擦'; all: boolean }
   | { k: '请'; ops: AskName[] };
 
@@ -237,6 +243,17 @@ const StripItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('shape'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
 ]);
 const DaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const HomeworkCardSchema = z.object({
+  char: z.string().regex(/^\p{Script=Han}$/u), reading: z.string().min(1).max(12), word: z.string().max(32),
+  day: DaySchema, tutor: z.string().min(1), thread: z.string().min(1), job: z.string().min(1),
+});
+export const HomeworkDaySchema = z.object({ v: z.literal(1), day: DaySchema,
+  entries: z.array(z.union([z.object({ photo: z.string() }), z.object({ card: HomeworkCardSchema })])) });
+export type HomeworkEntry = z.infer<typeof HomeworkDaySchema>['entries'][number];
+const CardGroupSchema = z.object({ state: z.enum(['open', 'sealed', 'gap']), box: BoxSchema,
+  cells: z.array(z.object({ box: BoxSchema, content: BoxSchema })).min(1).max(9) });
+const CardRunSchema = z.object({ day: DaySchema, after: z.string().nullable(), cards: z.array(HomeworkCardSchema),
+  groups: z.array(CardGroupSchema), closed: CardGroupSchema.optional() });
 const PhotoSchema = z.object({ src: z.string().min(1), w: z.number().int().positive(), h: z.number().int().positive(), day: DaySchema.optional() });
 const BookSourceSchema = z.object({
   id: z.string().min(1),
@@ -249,7 +266,7 @@ const BookSourceSchema = z.object({
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
-const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional() });
+const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
 const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.boolean() });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });
@@ -285,7 +302,7 @@ export const LessonSchema = z.object({
   v: z.literal(1),
   pages: z.array(LessonPageSchema).max(LESSON_PAGES_MAX),
   at: z.string().nullable(),
-  look: z.object({ label: z.string(), box: BoxSchema, n: z.number().int().nonnegative(), at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional() }).nullable(),
+  look: z.object({ label: z.string(), box: BoxSchema, n: z.number().int().nonnegative(), at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional(), card: z.object({ first: z.boolean(), repeat: z.boolean() }).optional() }).nullable(),
   view: BoxSchema.nullable(),
   pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
@@ -298,6 +315,7 @@ export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), spots: z.array(z.object({ text: z.string().min(1), box: BoxSchema })) }),
   z.object({ k: z.literal('写'), text: z.string().min(1), size: SizeSchema }),
   z.object({ k: z.literal('摆'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
+  z.object({ k: z.literal('字卡'), card: HomeworkCardSchema, run: CardRunSchema.optional() }),
   z.object({ k: z.literal('擦'), all: z.boolean() }),
   z.object({ k: z.literal('请'), ops: z.array(AskSchema) }),
 ]);

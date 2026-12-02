@@ -48,3 +48,10 @@ Version 1.1 (https://openfontlicense.org):
 
   ZCOOL KuaiLe: Copyright 2018 The ZCOOL KuaiLe Project Authors
     (https://github.com/googlefonts/zcool-kuaile)
+
+
+The offline word pronunciations for homework cards use CC-CEDICT by the
+CC-CEDICT editors and contributors, from the installed @leonsilicon/cc-cedict
+package. The dictionary is available under CC BY-SA 4.0.
+https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+https://creativecommons.org/licenses/by-sa/4.0/

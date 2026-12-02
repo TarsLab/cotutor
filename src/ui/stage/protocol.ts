@@ -20,6 +20,8 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'lesson'; id: string; lesson: unknown; readonly?: boolean; hand?: 'left' | 'right';
     /** 试用(sandbox):电脑上没有 Apple Pencil,能落笔时鼠标就是笔 */
     mousePen?: boolean;
+    /** 语音签占住的窗，占舞台宽高的比例。作业本出卡时避开它。 */
+    avatar?: [number, number, number, number];
     /** 这一轮的回应已经落到纸上，纸画好以后取一次原图。 */
     paper?: { job: string; page: string };
     /** 现在这一页是小课堂:课包 / 视频在哪、孩子手上还没交的画、录像跟着放(follow);play = 页面要放老师那一段了(look 的 n,变了就放) */

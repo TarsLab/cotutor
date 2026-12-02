@@ -13,7 +13,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ALONE = new Set(['port.test.ts', 'probe.test.ts', 'play.test.ts']);
+const ALONE = new Set(['port.test.ts', 'probe.test.ts', 'play.test.ts', 'panels.test.ts']);
 
 const dir = fileURLToPath(new URL('../tests/', import.meta.url));
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-'));

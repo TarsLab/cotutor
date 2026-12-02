@@ -9,6 +9,7 @@
  *   写 6×4=24(白纸条里写一行字,最多 24 个字;前后可带 大 / 中 / 小)
  *   擦(擦掉自己上一样)/ 擦 全部(整条白纸条)
  *   摆 点阵 6 行 6 个 / 摆 方向盘 上 东(白纸条里摆一个图形;可带 大 / 中 / 小)
+ *   摆 字卡 桥 qiáo 大桥(语文作业本。末项是提问里的词，能确定单字读音时可省)
  *   请 圈 / 请 写、圈(开放哪些作答:写、圈、点、涂、切、转、说、添)
  *   请 说 duck / 请 说 The ducks are under the bus(请孩子说出这一句:念完停下等他说,应用比转写,说了接着念下一句)
  *   翻 6的乘法口诀 / 翻 目录(换一课)/ 翻 白纸 / 翻 作业 / 翻 小课堂
@@ -47,6 +48,7 @@ export type ActParts =
   | { name: '写'; text: string; size: Size }
   | { name: '擦'; all: boolean }
   | { name: '摆'; kit: string; params: Record<string, string>; size: Size }
+  | { name: '字卡'; char: string; reading: string; word: string }
   /** say = 请 说 后面写的那一句(要孩子说出来的;没写 = 只是开放说,他说什么都交给老师) */
   | { name: '请'; ops: AskName[]; dropped: string[]; say?: string };
 
@@ -103,6 +105,13 @@ export function actParts(act: LineAct): ActParts {
       throw new Error('擦 不带参数是擦掉你上一样;擦 全部 是擦掉整条白纸条');
     }
     case '摆': {
+      if (/^字卡(?:\s|$)/u.test(arg)) {
+        const [, char = '', raw = '', word = '', ...extra] = arg.split(/\s+/u);
+        const reading = raw.normalize('NFC').toLowerCase();
+        if (extra.length || !/^\p{Script=Han}$/u.test(char) || !/^[a-zāáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜńňǹḿ]{1,12}$/u.test(reading)
+          || (word && (!/^\p{Script=Han}{1,16}$/u.test(word) || !word.includes(char)))) throw new Error('字卡写一个字、完整音节和含这个字的提问词，如 摆 字卡 桥 qiáo 大桥');
+        return { name: '字卡', char, reading, word };
+      }
       const { size, rest } = sizeOf(arg);
       const [name, ...more] = rest.split(/\s+/);
       const kit = (SHAPES as readonly string[]).includes(name ?? '') ? kitOf(name) : undefined;

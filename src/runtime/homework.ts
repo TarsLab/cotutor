@@ -8,10 +8,11 @@ import { createHash } from 'node:crypto';
 import { UsageError } from '../shared/errors.ts';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
-import { dayTitle, markFresh, photoSheetBox } from '../board/lesson.ts';
+import { dayTitle, homeworkPaper, markFresh, photoSheetBox } from '../board/lesson.ts';
+import { appendHomeworkCard } from '../board/card-run.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
-import { homeworkDates, homeworkDays, homeworkFile, homeworkPhotos, keepHomework } from '../memory/homework.ts';
-import { DATE_RE, HOMEWORK_TITLE, PHOTO_BOOK_NAME, LINE_MARKS, LessonSchema, PHOTO_PAGE, canonicalSubject, type Box, type Lesson, type PagePhoto, type PageSource, type Workspace } from '../schema/index.ts';
+import { homeworkDates, homeworkDays, homeworkEntries, homeworkFile, homeworkPhotos, keepHomework } from '../memory/homework.ts';
+import { DATE_RE, HOMEWORK_TITLE, PHOTO_BOOK_NAME, LINE_MARKS, LessonSchema, PHOTO_PAGE, canonicalSubject, type Box, type CardRun, type Lesson, type PagePhoto, type PageSource, type Workspace } from '../schema/index.ts';
 import { imageSize, jpegInfo } from '../shared/jpeg.ts';
 import { jpegPdf } from '../shared/pdf.ts';
 
@@ -32,7 +33,7 @@ function captureDay(ws: Workspace, rel: string): { day: string; name: string } |
 
 /** 作业本有哪几天(从早到晚)、每天几张、章名 */
 export async function homeworkDaysOf(book: PhotoBook): Promise<{ day: string; n: number; title: string }[]> {
-  return (await homeworkDays(book.dir, book.subject)).map(({ day, n }) => ({ day, n, title: dayTitle(day) }));
+  return (await homeworkDays(book.dir, book.subject)).filter(d => d.n > 0).map(({ day, n }) => ({ day, n, title: dayTitle(day) }));
 }
 
 /** 照片册的话题收到的照片：照原名抄进这本册的那一天(照片落在 captures 的哪一天就是哪一天);抄不进去的不管(照片还在 captures) */
@@ -44,9 +45,17 @@ export async function keepPhotos(ws: Workspace, book: PhotoBook, photos: readonl
 }
 
 /** 作业本里一天的照片(照 vault 里的先后,day 记着那一天);captures 里没有的先从 vault 抄回去,抄不回来、读不出宽高的跳过 */
-async function dayPhotos(ws: Workspace, book: PhotoBook, day: string): Promise<PagePhoto[]> {
-  const photos: PagePhoto[] = [];
-  for (const name of await homeworkPhotos(book.dir, book.subject, day)) {
+async function homeworkDayPage(ws: Workspace, book: PhotoBook, day: string) {
+  const photos: PagePhoto[] = [], cardRuns: CardRun[] = [];
+  for (const entry of await homeworkEntries(book.dir, book.subject, day)) {
+    if ('card' in entry) {
+      if (entry.card.day !== day) continue;
+      const after = photos.at(-1)?.src ?? null, last = cardRuns.at(-1);
+      const previous = last?.after === after ? cardRuns.pop() : undefined;
+      cardRuns.push(appendHomeworkCard(previous, after, entry.card));
+      continue;
+    }
+    const name = entry.photo;
     const from = await homeworkFile(book.dir, book.subject, day, name);
     if (!from) continue;
     const bytes = await readFile(from).catch(() => null);
@@ -70,23 +79,27 @@ async function dayPhotos(ws: Workspace, book: PhotoBook, day: string): Promise<P
     }
     photos.push({ src: relative(ws.root, file).split(sep).join('/'), ...size, day });
   }
-  return photos;
+  return { photos, cardRuns };
 }
 
 /** 首批以今天为末日，之后从未铺的最近日期再取十四个日历日。跨过空档，末页上方始终能看到最近一次拍的图。 */
 async function photoBatch(ws: Workspace, book: PhotoBook, end: string) {
   const days = (await homeworkDates(book.dir, book.subject)).filter((d) => d <= end);
-  const photos: PagePhoto[] = [];
+  const photos: PagePhoto[] = [], cardRuns: CardRun[] = [];
   let endTime = Date.parse(end + 'T00:00:00Z');
   while (days.length) {
     const start = new Date(endTime - 13 * 86_400_000).toISOString().slice(0, 10);
     const at = days.findIndex((d) => d >= start);
     const batch = at < 0 ? [] : days.splice(at);
-    for (const day of batch) photos.push(...await dayPhotos(ws, book, day));
-    if (photos.length || !days.length) break;
+    for (const day of batch) {
+      const items = await homeworkDayPage(ws, book, day);
+      photos.push(...items.photos);
+      cardRuns.push(...items.cardRuns);
+    }
+    if (photos.length || cardRuns.length || !days.length) break;
     endTime = Date.parse(days.at(-1)! + 'T00:00:00Z');
   }
-  return { photos, older: days.at(-1) };
+  return { photos, ...(cardRuns.length ? { cardRuns } : {}), older: days.at(-1) };
 }
 
 export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean): Promise<Extract<PageSource, { kind: 'photo' }>> {
@@ -105,16 +118,16 @@ export async function earlierPhotos(ws: Workspace, tutor: string, date: string, 
       const p = album(l);
       if (p?.kind !== 'photo' || !p.day || p.older !== cursor) return l;
       const photos = [...batch.photos, ...p.photos];
-      let origin = p.origin ?? 0;
-      if (batch.photos.length && p.photos.length) {
-        origin += photoSheetBox(p.photos, 0, p.day)[1] - photoSheetBox(photos, batch.photos.length, p.day)[1];
-      }
-      return { ...l, pages: l.pages.map((x) => x === p ? { ...p, photos, origin, older: batch.older } : x) };
+      const cardRuns = [...(batch.cardRuns ?? []), ...(p.cardRuns ?? [])];
+      const first = homeworkPaper(p.photos, p.day!, p.origin, p.cardRuns).dividers[0];
+      const placed = homeworkPaper(photos, p.day!, 0, cardRuns).dividers.find(d => d.day === first.day)!;
+      const origin = first.top + first.h - placed.top - placed.h;
+      return { ...l, pages: l.pages.map((x) => x === p ? { ...p, photos, ...(cardRuns.length ? { cardRuns } : {}), origin, older: batch.older } : x) };
     });
     page = album(lesson);
   }
   if (page?.kind !== 'photo') return null;
-  return { photos: page.photos.filter((ph) => (ph.day ?? page.day!) <= cursor), origin: page.origin ?? 0, older: page.older };
+  return { photos: page.photos.filter((ph) => (ph.day ?? page.day!) <= cursor), cardRuns: page.cardRuns?.filter(r => r.day <= cursor), origin: page.origin ?? 0, older: page.older };
 }
 
 /** 以前的记号:一张照片上别的话题留下的(这张照片自己的坐标:宽 1000,左上角起) */
@@ -166,7 +179,7 @@ export async function homeworkPast(ws: Workspace, book: PhotoBook, srcs: readonl
       const fresh = markFresh(lesson, p);
       p.photos.forEach((ph, i) => {
         if (!want.has(ph.src)) return;
-        const [, top, , bottom] = photoSheetBox(p.photos, i, p.day, p.origin);
+        const [, top, , bottom] = photoSheetBox(p.photos, i, p.day, p.origin, p.cardRuns);
         p.teacher.marks.forEach((mk, j) => {
           const cy = (mk.box[1] + mk.box[3]) / 2;
           if (!(LINE_MARKS as readonly string[]).includes(mk.k) || cy < top || cy > bottom) return;

@@ -18,7 +18,8 @@ import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, book
 import { LECTURE_PAGE, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
-import { dayTitle, lessonPage, lessonStep, photoDay, photoGaps } from './lesson.ts';
+import { dayTitle, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
+import { appendHomeworkCard } from './card-run.ts';
 
 /** 一课(或目录)铺哪几页(最多 BOOK_MAX_PAGES 页,数学一个小节能有十几页);认不出 = null。title 是这一课在页上的名字(同名的带编号,lessonName) */
 export function bookLesson(index: BookIndex, name: string | null): { title: string; pages: BookPage[] } | null {
@@ -33,6 +34,7 @@ export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
+  cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
   photos?: Readonly<Record<string, PhotoText>>;
   /** 小课堂页的那堂课(src/runtime/lecture.ts 读的):每一句的起点、段长、原话;读不出来、没有小课堂是 null */
   lecture?: { bundle: string; clock: Pick<LectureClock, 'segments' | 'total'> } | null;
@@ -80,7 +82,7 @@ export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[];
   if (p.kind === 'photo') {
     const layers = p.photos.map((ph, i) => photoBookPage(i + 1, ph, src.photos?.[ph.src] ?? null));
     const pages = layers.map((x) => x.page);
-    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [] };
+    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day, p.cardRuns), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [] };
   }
   if (p.kind === 'workbook') {
     const wb = src.workbooks?.[p.src];
@@ -112,7 +114,7 @@ export function homeworkLabels(p: PhotoPage): { day: string; k: number; label: s
 function homeworkDay(p: PhotoPage, name: string): string | null {
   const t = name.replace(/\s/g, '');
   if (t === '今天' || t === PHOTO_PAGE) return p.day ?? null;
-  const days = [...new Set(p.photos.map((ph) => photoDay(ph, p.day ?? '')))];
+  const days = [...new Set([...p.photos.map((ph) => photoDay(ph, p.day ?? '')), ...(p.cardRuns ?? []).map(r => r.day)])];
   return days.find((d) => d === t || dayTitle(d) === t) ?? null;
 }
 
@@ -123,6 +125,10 @@ function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: stri
   if (!m || (!m[1] && !m[2])) return bookTarget(t.pages, t.sheets, t.blocks, what);
   const day = m[1] ? homeworkDay(p, m[1]) : (p.day ?? null);
   if (!day) return null;
+  if (!m[2] && p.day && p.cardRuns?.some(r => r.day === day && !r.after)) {
+    const first = homeworkPaper(p.photos, p.day, p.origin, p.cardRuns).cards.find(c => c.card.day === day);
+    if (first) return { label: day === p.day ? '今天' : dayTitle(day), box: first.box };
+  }
   const labels = homeworkLabels(p);
   const i = labels.findIndex((x) => x.day === day && x.k === (m[2] ? Number(m[2]) : 1));
   const sh = i >= 0 ? t.sheets.find((x) => x.n === i + 1) : undefined;
@@ -137,13 +143,16 @@ function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: stri
 export function photoView(p: PhotoPage, t: ReturnType<typeof pageText>, box: Box): string {
   const said = bookView(t.pages, t.sheets, t.blocks, box, '张');
   if (!p.day) return said;
+  const visible = p.cardRuns?.length ? homeworkPaper(p.photos, p.day, p.origin, p.cardRuns).cards.filter(({ box: b }) =>
+    b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]) : [];
+  const words = visible.length ? '问过的字：' + visible.slice(0, 24).map(({ card: c }) => [c.char, c.reading, c.word].filter(Boolean).join('／')).join('、') : '';
   const labels = homeworkLabels(p);
   const shown = t.sheets.filter((s) => s.top < box[3] && s.top + s.height > box[1]).map((s) => labels[s.n - 1]).filter(Boolean);
   const rest = said.replace(/^第 [\d–]+ 张:?/, '').replace(/^空白处$/, '');
-  if (!shown.length) return `${p.title}最后那张白纸(拍照的地方)`;
+  if (!shown.length) return words || (p.cardRuns?.some(r => r.day === p.day) ? p.title + '的空白处' : `${p.title}最后那张白纸(拍照的地方)`);
   const days = [...new Set(shown.map((x) => x.day))];
   const where = days.length > 1 ? `${shown[0].label}到${shown[shown.length - 1].label}` : shown.length > 1 ? `${shown[0].label}–${shown[shown.length - 1].k}张` : shown[0].label;
-  return [where, rest].filter(Boolean).join(':');
+  return [where, rest, words].filter(Boolean).join(':');
 }
 
 /** 「看」照片页、练习册:第几张(页)、第几张(页)的第几题;别的同课本 */
@@ -201,6 +210,25 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
   const p = lessonPage(l);
   if (!p) return { why: '页上还没有东西' };
   switch (parts.name) {
+    case '字卡': {
+      if (p.kind !== 'photo' || !p.day || !src.cards) return { why: '字卡用在语文检查作业的当前作业本上' };
+      const { char, reading, word } = parts;
+      const question = src.cards.question?.replace(/[「」“”『』\s]/gu, '') || '';
+      const hasPointer = p.kid.picked.length > 0 || !!p.kid.rings?.length;
+      const empty = !p.photos.length && !p.cardRuns?.length && !hasPointer;
+      const unclear = /^(?:老师[，,、]?)?(?:这|那)(?:个|一)字/u.test(question) && !question.includes(char);
+      if ((empty && unclear) || (word && question.includes('的' + char) && !question.includes(word))
+        || (empty && word && question.includes(char) && !question.includes(word))) return { why: '孩子还没指清这个字或提问里的词' };
+      const readings = src.cards.readings(char, word);
+      if (readings.length !== 1 || readings[0] !== reading) return { why: '提问词和读音尚未核对，请先问清' };
+      const { tutor, thread, job } = src.cards;
+      const card = { char, reading, word, tutor, thread, job, day: p.day };
+      const existing = p.cardRuns?.flatMap(r => r.cards).find(c => sameHomeworkCard(c, card));
+      if (existing) return { do: { k: '字卡', card: existing } };
+      const after = p.photos.filter(ph => photoDay(ph, p.day!) === p.day).at(-1)?.src ?? null;
+      const previous = p.cardRuns?.find(r => r.day === p.day && r.after === after);
+      return { do: { k: '字卡', card, run: (src.cards.place ?? appendHomeworkCard)(previous, after, card) } };
+    }
     case '看': {
       if (p.kind === 'white') return { why: '白纸页上没有可看的,直接摆、写' };
       if (p.kind === 'lecture') {
@@ -275,7 +303,9 @@ export function sectionActs(section: BoardSection): LessonAct[] {
 }
 
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
-export function fitSection(section: BoardSection, l: Lesson, src: LessonSource): { section: BoardSection; why: string[] } {
+export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, warnings: readonly string[] = []): { section: BoardSection; why: string[] } {
+  const clarify = (): BoardSection => ({ ...section, acts: undefined, lines: [{ text: '你问的是哪个词里的字？请把整个词说给我听，或者指给我看。', ask: true }] });
+  if (src.cards && warnings.some(w => /\[\[摆\s+字卡(?:\s|\])/.test(w))) return { section: clarify(), why: [] };
   if (!section.acts?.length && !section.lines.some((x) => x.acts?.length)) return { section, why: [] };
   const why: string[] = [];
   let s = l;
@@ -288,6 +318,13 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource):
   };
   const lead = run(section.acts);
   const lines = section.lines.map((x) => (x.acts?.length ? { ...x, acts: run(x.acts) } : x));
+  if (src.cards && [...(lead ?? []), ...lines.flatMap(line => line.acts ?? [])].some(a => a.name === '摆' && /^字卡(?:\s|$)/.test(a.arg) && !a.do)) {
+    return { section: clarify(), why };
+  }
+  for (const line of lines) {
+    const card = line.acts?.find(a => a.do?.k === '字卡')?.do;
+    if (card?.k === '字卡') line.text = `${card.card.char}，读 ${card.card.reading}。`;
+  }
   return { section: { ...section, lines, ...(lead ? { acts: lead } : {}) }, why };
 }
 

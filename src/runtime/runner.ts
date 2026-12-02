@@ -55,7 +55,10 @@ import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageTex
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos, photoBook } from './homework.ts';
-import { dayTitle, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, photoSheetBox } from '../board/lesson.ts';
+import { keepHomeworkCard } from '../memory/homework.ts';
+import { turnCardLayout } from '../board/card-run.ts';
+import { cardReadings } from '../memory/card-readings.ts';
+import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText, type PhotoText } from '../chalk/index.ts';
 import { bookIndex, listBooks, pickBook } from '../memory/textbook-pdf.ts';
@@ -141,7 +144,7 @@ interface Active {
   /** 这一轮走实时:讲稿不配音 */
   live?: boolean;
   /** 一节课(activity 头上写了 base:):页的文字层从哪来,和这一轮开始时这节课的样子(讲稿里的动作照它落到页上,src/board/lesson-fit.ts) */
-  lesson?: { base: ActivityBase; src: LessonSource; at: Lesson };
+  lesson?: { base: ActivityBase; src: LessonSource; at: Lesson; archiveCards?: boolean };
 }
 
 export type { PackReport } from '../memory/context.ts';
@@ -551,9 +554,9 @@ export class Runner {
   }
 
   /** 讲稿里的动作落到页上(src/board/lesson-fit.ts):照这一轮开始时这节课的样子一个一个落;不铺页的原样 */
-  private fitBoard(section: BoardSection, active: Active): { section: BoardSection; why: string[] } {
+  private fitBoard(section: BoardSection, active: Active, warnings: readonly string[]): { section: BoardSection; why: string[] } {
     if (!active.lesson) return { section, why: [] };
-    return fitSection(section, active.lesson.at, active.lesson.src);
+    return fitSection(section, active.lesson.at, active.lesson.src, warnings);
   }
 
   /** 这位老师学科、这学期的那一册课本:索引;教材目录下没有、读不了回 problem(给老师的底、家长端) */
@@ -696,12 +699,18 @@ export class Runner {
       const wait = reads ? today.filter((i) => x.running.includes(page.photos[i].src) || !x.src.photos?.[page.photos[i].src]).map((i) => labels[i].k) : [];
       const note = wait.length ? `;第 ${wait.join('、')} 张${opts.fresh.length ? '刚拍来、图附在这一轮,字' : '的字'}还在认` : !reads && today.length ? `;这节课不认照片上的字${opts.fresh.length ? ',图附在这一轮' : ''}` : '';
       const n = today.length;
-      const days = [...new Set(page.photos.map((ph) => photoDay(ph, page.day!)))].filter((d) => d !== page.day);
-      const recent = days.slice(-HOMEWORK_TURN_DAYS).map((d) => `${dayTitle(d)}(${labels.filter((l) => l.day === d).length} 张)`);
-      const more = recent.length ? `;往前还有 ${recent.join('、')}${days.length > recent.length ? ` 等 ${days.length} 天` : ''}(窗移到那天写 [[翻 ${dayTitle(days[days.length - 1])}]],看那天的一张写 [[看 ${dayTitle(days[days.length - 1])}第1张]];以前的照片上留着那时的记号,只看,孩子擦不掉、也写不上)` : '';
-      show = `${page.title}(拍的照片按天攒成一本,老的在上、新拍的接在后面,最后一张白纸是拍照的地方):今天${n ? `拍了 ${n} 张(第 1${n > 1 ? `–${n}` : ''} 张)${note}` : '还没拍'}${more}`;
+      const cards = (page.cardRuns ?? []).flatMap(r => r.cards);
+      const days = [...new Set([...page.photos.map((ph) => photoDay(ph, page.day!)), ...cards.map(c => c.day)])].filter(d => d !== page.day).sort();
+      const todayCards = cards.filter(c => c.day === page.day);
+      const recent = days.slice(-HOMEWORK_TURN_DAYS).map(d => `${dayTitle(d)}(${labels.filter(l => l.day === d).length} 张${cards.some(c => c.day === d) ? '，有字卡' : ''})`);
+      const lastPhotoDay = labels.filter(l => l.day !== page.day).at(-1)?.day;
+      const photoExample = lastPhotoDay ? `,看那天的一张写 [[看 ${dayTitle(lastPhotoDay)}第1张]]` : '';
+      const more = recent.length ? `;往前还有 ${recent.join('、')}${days.length > recent.length ? ` 等 ${days.length} 天` : ''}(窗移到那天写 [[翻 ${dayTitle(days[days.length - 1])}]]${photoExample};以前的照片上留着那时的记号,只看,孩子擦不掉、也写不上)` : '';
+      show = `${page.title}(拍的照片按天攒成一本,老的在上、新拍的接在后面,${todayCards.length ? '在「问过的字」旁拍照' : '最后一张白纸是拍照的地方'}):今天${n ? `拍了 ${n} 张(第 1${n > 1 ? `–${n}` : ''} 张)${note}` : '还没拍'}${more}`;
       // 孩子眼前那几张(窗停在以前那天)也给字
-      const near = (b: Box | null | undefined): number[] => (b ? page.photos.flatMap((_, i) => { const [, y1, , y2] = photoSheetBox(page.photos, i, page.day, page.origin); return y1 < b[3] && y2 > b[1] ? [i] : []; }) : []);
+      if (todayCards.length) show += '。今天问过的字：' + todayCards.slice(-20).map(c => [c.char, c.reading, c.word].filter(Boolean).join('／')).join('、') + '。';
+      const positions = homeworkPaper(page.photos, page.day, page.origin, page.cardRuns).boxes;
+      const near = (b: Box | null | undefined): number[] => b ? positions.flatMap((p, i) => p[1] < b[3] && p[3] > b[1] ? [i] : []) : [];
       for (const i of [...new Set([...today, ...near(x.lesson.view), ...near(x.lesson.look?.box)])].sort((a, b) => a - b)) {
         const ph = page.photos[i];
         const id = `${PHOTO_PAGE}#${ph.src}`;
@@ -982,7 +991,15 @@ export class Runner {
     const bookTitle = fresh ? actDef?.book : first?.book;
     const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
-    if (les && pageBase) active.lesson = { base: pageBase, src: les.src, at: les.lesson };
+    if (les && pageBase) {
+      const chineseHomework = pageBase === 'homework' && threadRun?.name === '检查作业'
+        && photoBook(ws, tutor, bookTitle).title === '作业本' && canonicalSubject(ws.config.tutors[tutor]?.subject) === '语文';
+      if (chineseHomework) {
+        const { book } = await this.bookOf(ws, tutor, now);
+        les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(book?.index ?? null) };
+      }
+      active.lesson = { base: pageBase, src: les.src, at: les.lesson, archiveCards: chineseHomework && !input.eval && !input.replayOf };
+    }
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, { compact, fresh: photos, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [], reads: !actDef || actDef.tools.some((t) => t.tool === '认字') }) : null;
     if (slate) {
       pack.slate = slate.slate;
@@ -1150,7 +1167,8 @@ export class Runner {
       if (!dirty) return;
       dirty = false;
       // 先剥「## 记账」再解析,和定稿的 deriveKidView 同一条路;不剥的话固定段写在前面的那轮流式时什么都出不来(2026-09-13 控制台里看见的)
-      const section = this.fitBoard(parseBoard(parseSections(brainRun.text()).body, { partial: true }).section, active).section;
+      const parsed = parseBoard(parseSections(brainRun.text()).body, { partial: true });
+      const section = this.fitBoard(parsed.section, active, parsed.warnings.map(w => w.text)).section;
       const lines = section.lines.map((l) => ({ ...l, text: truncateReply(l.text, replyMaxChars).text }));
       active.partial = lines.length || section.acts?.length ? { lines, partial: true, ...(section.acts ? { acts: section.acts } : {}) } : null;
       if (lines.length) speak();
@@ -1176,12 +1194,20 @@ export class Runner {
     if (kidView.section) {
       // 这一轮写着的时候后台可能刚认完字:定稿前再读一遍
       if (active.lesson) active.lesson = { ...active.lesson, src: { ...active.lesson.src, photos: (await this.photoTexts(ws, active.lesson.at)).photos } };
-      const fit = this.fitBoard(kidView.section, active);
+      const fit = this.fitBoard(kidView.section, active, kidView.warnings);
       kidView.section = fit.section;
+      kidView.kidText = fit.section.lines.map(line => line.text).join('\n') || null;
       kidView.warnings.push(...fit.why);
       // 这一节落好的动作照先后落进这节课的状态(先收上一轮的圈、划、加点,一句一句落、记念完几句,同孩子端);落的是现在的样子(这一轮写着的时候孩子可能又画了、揭了)
       if (active.lesson) {
         const acts = sectionActs(fit.section);
+        if (active.lesson.archiveCards) {
+          const book = photoBook(ws, tutor);
+          for (const a of acts) if (a.k === '字卡') {
+            try { await keepHomeworkCard(book.dir, book.subject, a.card); }
+            catch (error) { kidView.warnings.push(`字卡「${a.card.char}」当天清单写入失败：${error instanceof Error ? error.message : String(error)}`); }
+          }
+        }
         await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) ? l : lessonDone(lessonSection(l, fit.section, job), job)));
         // 老师翻到了课本的一课:记下这本书翻到哪了(下次目录停在这一课)
         const went = [...acts].reverse().find((a): a is Extract<LessonAct, { k: '翻' }> => a.k === '翻');

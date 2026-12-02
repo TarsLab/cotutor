@@ -11,6 +11,9 @@ importers:
       '@ai-sdk/alibaba':
         specifier: 2.0.78
         version: 2.0.78(zod@4.5.4)
+      '@leonsilicon/cc-cedict':
+        specifier: 0.0.0
+        version: 0.0.0
       ai:
         specifier: 7.0.155
         version: 7.0.155(zod@4.5.4)
@@ -299,6 +302,9 @@ packages:
 
   '@iconify/utils@3.1.7':
     resolution: {integrity: sha512-JZHlwdID+dy+lTgbYC8NEC4zeugqeYsc6jewvzb4c58kHauJn+X7rNwQjxz5p2qSjqaEeQoLkCIQ9v/H4PK0/w==}
+
+  '@leonsilicon/cc-cedict@0.0.0':
+    resolution: {integrity: sha512-/37VlZYJZYMlOZOdd+daxQT2NHszziYc+TvUwCM2rAVXL3twAqZ5LRG54ciIcWxycM2fCozkvMjtnN2bdamMlQ==}
 
   '@mermaid-js/parser@0.6.3':
     resolution: {integrity: sha512-lnjOhe7zyHjc+If7yT4zoedx2vo4sHaTmtkl1+or8BRTnCtDmcTpAjpzDSfCZrshM5bCoz0GyidzadJAH1xobA==}
@@ -1669,6 +1675,8 @@ snapshots:
       '@antfu/install-pkg': 2.0.1
       '@iconify/types': 2.0.0
       import-meta-resolve: 4.2.0
+
+  '@leonsilicon/cc-cedict@0.0.0': {}
 
   '@mermaid-js/parser@0.6.3':
     dependencies:

@@ -2,7 +2,7 @@
  * 讲稿解析器:老师的回复正文(已剥掉「记账」段)→ 一节 BoardSection(讲稿一句一行 + 动作)。
  * 规则:普通行 = 讲稿一句,[[名 参数]] 在 ./acts.ts 读——老师的动作(看、圈…)记在这句上、念完生效;只有动作的一行跟着上一句,第一句前面的记在这一节上、马上生效;
  * `[[请 说 词]]` 另外记成这句的 echo(念完等孩子说)。写错的、不认得的丢掉,记一行 warning。第一个 H2 起是给家长的尾巴。
- * 课里没有卡:老师写了围栏,整块不上页、不念,记一行 warning。
+ * 老师写了围栏,整块不上页、不念,记一行 warning。
  * partial 模式给流式用:没闭合的围栏和没换行结束的最后一行压着不算,下次整段重解析自然补上。永不抛错。
  * spans 是「这句话 / 这块围栏是原文哪几行」,家长端「看原文」据此在原文旁边标出解析器怎么读的;孩子端的 BoardSection 不带它。
  */
@@ -205,8 +205,8 @@ export function parseBoard(text: string, opts: ParseBoardOptions = {}): ParsedBo
   const partial = opts.partial === true;
   const sc = scan(text, partial);
   const warnings = [...sc.warnings];
-  // 课里没有卡:围栏整块不上页、不念,给家长记一行
-  for (const f of sc.fences) warnings.push({ text: `老师写了一块围栏(${f.tag || '无标签'}),课里没有卡,不上页、不念:对页做什么写在讲稿的句子后面`, line: f.span[0] });
+  // 围栏整块不上页、不念,给家长记一行
+  for (const f of sc.fences) warnings.push({ text: `老师写了一块围栏(${f.tag || '无标签'}),不上页、不念:对页做什么写在讲稿的句子后面`, line: f.span[0] });
   const raws = sc.says.map((x) => rawLine(x.text, x.line));
   // 写错的动作:丢掉,给家长记一行
   for (const r of raws) for (const b of r.bad) warnings.push({ text: b, line: r.line });

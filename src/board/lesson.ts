@@ -12,12 +12,13 @@
  *  - said:老师念完一句,said 加一;round:老师开始说新的一轮,各页上老师的圈、划、加点都收掉。
  *    圈、划、加点什么时候是新的、旧的(淡)由 markFresh 算(舞台画、交给老师的窗图都照它);遮、盖留到孩子揭开
  *  - 写、摆:落进「看」着的那道题的白纸条(没有就开一条,紧贴题的下沿);白纸页上整页就是一条(从页顶摆起);课本、照片上没在看哪一道题就不做
+ *  - 摆 字卡:作业本照服务端给的格组落卡，同词同音重问时看回原处。
  *  - 擦:白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
  * 内联进孩子端页面(剥类型),所以这里只 import type;上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { Box, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import type { Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -104,8 +105,74 @@ export function weekOf(day: string): string {
 /** 作业本里一张是哪天拍的:照片记着的,没记(以前的)当是页的 day */
 export const photoDay = (ph: PagePhoto, pageDay: string): string => ph.day ?? pageDay;
 
+export const sameHomeworkCard = (a: HomeworkCard, b: HomeworkCard): boolean =>
+  a.day === b.day && a.char === b.char && a.reading === b.reading && a.word === b.word;
+
+/** 给照片、日期和已排好的字卡接上同一段纸面。格组内的坐标只从课状态读。 */
+export function homeworkPaper(photos: readonly PagePhoto[], today: string, origin = 0, runs: readonly CardRun[] = []) {
+  const days = new Map<string, number[]>();
+  for (const [i, ph] of photos.entries()) {
+    const day = photoDay(ph, today);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day)!.push(i);
+  }
+  const byDay = new Map<string, Map<string | null, CardRun>>();
+  for (const run of runs) {
+    if (!byDay.has(run.day)) byDay.set(run.day, new Map());
+    byDay.get(run.day)!.set(run.after, run);
+    if (!days.has(run.day)) days.set(run.day, []);
+  }
+  if (!days.has(today)) days.set(today, []);
+  const dividers: { day: string; top: number; h: number }[] = [];
+  const headers: { day: string; top: number }[] = [];
+  const cards: { card: HomeworkCard; box: Box; content: Box }[] = [];
+  const boxes: Box[] = [];
+  let y = origin, previous = '', tail = origin;
+  for (const day of [...days.keys()].sort()) {
+    const indices = days.get(day)!;
+    const h = !previous || weekOf(day) !== weekOf(previous) ? LS_WEEK_GAP : LS_DAY_GAP;
+    dividers.push({ day, top: y, h });
+    y += h;
+    let printed = false, hasHeader = false;
+    const addRun = (after: string | null, followed: boolean) => {
+      const run = byDay.get(day)?.get(after);
+      if (!run?.groups.length) return;
+      if (printed) y += LS_GAP;
+      if (!hasHeader) { headers.push({ day, top: y }); y += 56; hasHeader = true; }
+      let i = 0, bottom = 0;
+      const shift = (b: Box): Box => [b[0], b[1] + y, b[2], b[3] + y];
+      for (const [j, group] of run.groups.entries()) {
+        const g = j === run.groups.length - 1 && (followed || day !== today) ? run.closed ?? group : group;
+        for (const c of g.cells) {
+          const card = run.cards[i++];
+          if (card) cards.push({ card, box: shift(c.box), content: shift(c.content) });
+        }
+        bottom = g.box[3];
+      }
+      y += bottom + 16;
+      printed = true;
+    };
+    addRun(null, indices.length > 0);
+    for (const [n, i] of indices.entries()) {
+      if (printed) y += LS_GAP;
+      const ph = photos[i], top = y;
+      y += LS_W * ph.h / ph.w;
+      boxes[i] = [0, top, LS_W, y];
+      printed = true;
+      addRun(ph.src, n + 1 < indices.length);
+    }
+    previous = day;
+    tail = y + (printed ? LS_GAP : 0);
+  }
+  return { dividers, headers, cards, boxes, tail };
+}
+
 /** 照片页上每张照片上面空多少(第一张上面的也算):不是作业本(pageDay 没有)的第一张贴着顶、之后都空 LS_GAP;作业本照 PHOTO_GAPS */
-export function photoGaps(photos: readonly PagePhoto[], pageDay?: string): number[] {
+export function photoGaps(photos: readonly PagePhoto[], pageDay?: string, runs?: readonly CardRun[]): number[] {
+  if (pageDay && runs?.length) {
+    const { boxes } = homeworkPaper(photos, pageDay, 0, runs);
+    return boxes.map((b, i) => b[1] - (i ? boxes[i - 1][3] : 0));
+  }
   return photos.map((ph, i) => {
     if (!pageDay) return i ? LS_GAP : 0;
     if (!i) return LS_WEEK_GAP;
@@ -115,7 +182,8 @@ export function photoGaps(photos: readonly PagePhoto[], pageDay?: string): numbe
 }
 
 /** 照片页上第 i 张(从 0 起)在场景里的框:一张宽 1000,高照宽高比,从上往下连着,中间空的照 photoGaps(pageDay = 作业本的页的 day) */
-export function photoSheetBox(photos: readonly PagePhoto[], i: number, pageDay?: string, origin = 0): Box {
+export function photoSheetBox(photos: readonly PagePhoto[], i: number, pageDay?: string, origin = 0, runs?: readonly CardRun[]): Box {
+  if (pageDay && runs?.length) return homeworkPaper(photos, pageDay, origin, runs).boxes[i];
   const gaps = photoGaps(photos, pageDay);
   let top = origin;
   for (let k = 0; k < i; k++) top += gaps[k] + (LS_W * photos[k].h) / photos[k].w;
@@ -153,6 +221,19 @@ const emptyLayers = (): Pick<LessonPage, 'teacher' | 'kid' | 'open'> => ({ teach
 
 function lessonAct(l: Lesson, a: LessonAct): Lesson {
   switch (a.k) {
+    case '字卡': {
+      const p = lessonPage(l);
+      if (p?.kind !== 'photo' || p.day !== a.card.day) return l;
+      const old = p.cardRuns ?? [];
+      const repeat = old.some(r => r.cards.some(c => sameHomeworkCard(c, a.card)));
+      const run = a.run;
+      const cardRuns = run && !repeat ? [...old.filter(r => r.day !== run.day || r.after !== run.after), run] : old;
+      const slot = homeworkPaper(p.photos, a.card.day, p.origin, cardRuns).cards.find(c => sameHomeworkCard(c.card, a.card));
+      if (!slot) return l;
+      const first = !old.some(r => r.day === p.day);
+      return { ...l, pages: l.pages.map(page => page === p ? { ...dropLineMarks(p), cardRuns } : page), strip: null,
+        look: { label: a.card.word || a.card.char, box: slot.box, n: (l.look?.n ?? 0) + 1, card: { first, repeat } } };
+    }
     case '翻': {
       const had = l.pages.find((p) => p.id === a.page.id);
       const fresh: LessonPage = { ...a.page, ...emptyLayers() };
@@ -302,7 +383,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const pages = had ? l.pages.map((p) => (p === had ? page : p)) : [...l.pages, page].slice(-LS_PAGES_MAX);
       // 窗移到新拍的第一张的顶上(当老师「看」了它:舞台照 look.n 移窗);作业本里是今天的第几张
       const first = old.length;
-      const b = photoSheetBox(photos, first, page.day, page.origin);
+      const b = photoSheetBox(photos, first, page.day, page.origin, page.cardRuns);
       const nth = page.kind === 'photo' && page.day ? photos.filter((x) => photoDay(x, page.day!) === page.day).length - add.length : first;
       return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, view: null, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
     }

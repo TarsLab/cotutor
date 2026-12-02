@@ -55,10 +55,10 @@ try {
       const id = type + '/' + e.id;
       if (e.kind === 'lecture') lessons.push({ id, shape: '长横', tier: '中' });
       else if (type === 'tile' && e.id === 'talk') actions.push({ id, shape: '长横', tier: '中' });
-      else if (e.cover) books.push({ id, shape: type === 'button' && e.cover.kind === 'homework' ? '常横' : '常竖', tier: e.cover.kind === 'book' ? '大' : '中' });
+      else if (e.cover) books.push({ id, shape: type === 'button' && e.cover.kind === 'homework' ? '常横' : '常竖', tier: e.cover.kind === 'book' || (type === 'tile' && e.cover.kind === 'homework') ? '大' : '中' });
       else actions.push({ id, shape: '方', tier: '小' });
     }
-    if (tutor.extras.includes('dictation')) actions.push({ id: 'extra/dictation', shape: tutor.lang === 'en' ? '常横' : '方', tier: '小' });
+    if (tutor.extras.includes('dictation')) actions.push({ id: 'extra/dictation', shape: '常横', tier: '中' });
     return [...books, ...actions, ...lessons];
   }
   const geometry = (sheet, items) => {
@@ -67,7 +67,7 @@ try {
       sizes: w < 500 ? [120,145,195] : w < 840 ? [120,190,275] : [120,250,325] });
     return layout.groups.flatMap(g => g.cells).every(({ item, rect }, i) => {
       const cell = sheet.cells[i];
-      return cell?.id === item.id && cell.num === String(i + 1) && ['x','y','w','h'].every(k => Math.abs(rect[k] - cell[k]) < 1);
+      return cell?.id === item.id && ['x','y','w','h'].every(k => Math.abs(rect[k] - cell[k]) < 1);
     }) && sheet.cells.length === items.length;
   };
   for (const [file, w, h, who] of [
@@ -84,29 +84,26 @@ try {
         titleBottom: bounds('#ttl').bottom, right: bounds('#pages').right, nextLeft: sheets[1].getBoundingClientRect().left,
         sheets: sheets.map(el => ({ tutor: el.dataset.tutor, width: el.querySelector('.home-panels').clientWidth,
           height: el.clientHeight - parseFloat(getComputedStyle(el).paddingTop) - parseFloat(getComputedStyle(el).paddingBottom),
-          cells: [...el.querySelectorAll('.bt')].map(bt => ({ id:bt.dataset.entry, num:bt.querySelector('.home-number').textContent,
+          cells: [...el.querySelectorAll('.bt')].map(bt => ({ id:bt.dataset.entry,
             x:bt.offsetLeft, y:bt.offsetTop, w:bt.offsetWidth, h:bt.offsetHeight })) })),
         bound: [...pages.querySelectorAll('.bt')].every(bt => {
-          const frame = bt.getBoundingClientRect(), face = bt.querySelector('.home-face').getBoundingClientRect(), cap = bt.querySelector('.home-caption').getBoundingClientRect();
-          const cloth = bt.matches('.bt-cover:has(.cv.nopic):not(:has(.has-page))');
-          return cap.width > 0 && cap.height > 0 && face.height > 0 && cap.left >= frame.left + 8.9 && cap.right <= frame.right - 8.9 &&
-            Math.abs(frame.bottom - cap.bottom - 9) < .1 && (cloth ? cap.top >= face.top + 8.9 : face.bottom <= cap.top + .1);
+          const frame = bt.getBoundingClientRect(), cap = bt.querySelector('.home-caption').getBoundingClientRect();
+          return cap.width > 0 && cap.height > 0 && Math.abs(cap.left - frame.left) < .1 && Math.abs(cap.bottom - frame.bottom) < .1 &&
+            cap.right <= frame.right - 11.9 && cap.top > frame.top;
         }),
         edges: [...pages.querySelectorAll('.bt')].every(bt => {
-          const frame = bt.getBoundingClientRect(), face = bt.querySelector('.home-face').getBoundingClientRect(), style = getComputedStyle(bt);
-          const inset = bt.matches('.bt-cover:has(.cv.nopic):not(:has(.has-page))') ? 0 : 9;
-          return ['paddingLeft','paddingRight','paddingTop','paddingBottom'].every(k => parseFloat(style[k]) === 9) &&
-            Math.abs(face.left - frame.left - inset) < .1 && Math.abs(frame.right - face.right - inset) < .1 &&
-            bt.title.includes(bt.querySelector('.btx').textContent) && bt.querySelectorAll('.home-caption').length === 1;
+          const frame = bt.getBoundingClientRect(), face = bt.querySelector('.home-face').getBoundingClientRect();
+          return ['left','right','top','bottom'].every(k => Math.abs(face[k] - frame[k]) < .1) && getComputedStyle(bt).boxShadow.includes('inset') === false &&
+            bt.title.includes(bt.querySelector('.btx').textContent) && bt.querySelectorAll('.home-caption').length === 1 && !bt.querySelector('.home-number');
         }),
         resumes: sheets.every(el => el.querySelector('[data-tile=check] .resume-mark') && el.querySelector('[data-tile=check] .home-ribbon')),
         bodyW: document.scrollingElement.scrollWidth, bodyH: document.scrollingElement.scrollHeight };
     })()`);
     ok(file + ' 原生横翻和页内竖滚，一次露出一张纸', metrics.snap === 'x mandatory' && metrics.native === 'auto' && metrics.page === 'auto' && Math.abs(metrics.nextLeft - metrics.right) <= 1);
     ok(file + ' 名牌和页签在纸上沿', metrics.active === 'chinese-tutor' && Math.abs(metrics.tabBottom - metrics.top) < 2 && metrics.titleBottom <= metrics.top);
-    ok(file + ' 三位老师每一格的读序、序号、坐标与分格一致', metrics.sheets.every(sheet => geometry(sheet, expected(home.tutors.find(t => t.name === sheet.tutor), home.pages.find(p => p.tutor === sheet.tutor)))));
-    ok(file + ' 自绘布面铺到格边，预览和单张题签共用 9px 内距', metrics.edges);
-    ok(file + ' 续册有书签和接着，格内图和题签互相让出空间', metrics.resumes && metrics.bound);
+    ok(file + ' 三位老师每一格的读序、坐标与分格一致', metrics.sheets.every(sheet => geometry(sheet, expected(home.tutors.find(t => t.name === sheet.tutor), home.pages.find(p => p.tutor === sheet.tutor)))));
+    ok(file + ' 件铺满整格、不描格框、没有序号，每格一张题签', metrics.edges);
+    ok(file + ' 续册有书签和接着，题签是叠在左下角的角签', metrics.resumes && metrics.bound);
     ok(file + ' 屏幕自身没有溢出', metrics.bodyW === w && metrics.bodyH <= h + 1);
     if (who !== 'chinese-tutor') await pick(who);
     await evaluate(`Promise.all(document.querySelector('#ct-mark').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))`);
@@ -197,7 +194,7 @@ try {
     keptCell === ${boxOf(first)} && Math.abs(document.querySelector('${dense}').scrollTop - ${scrollToCard.scroll}) < 2`) && await (async () => {
     const sheet = await evaluate(`(() => { const el = document.querySelector('${dense}'), s = getComputedStyle(el);
       return { width:el.querySelector('.home-panels').clientWidth, height:el.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom),
-        cells:[...el.querySelectorAll('.bt')].map(b => ({id:b.dataset.entry,num:b.querySelector('.home-number').textContent,x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight})), page:testPaper }; })()`);
+        cells:[...el.querySelectorAll('.bt')].map(b => ({id:b.dataset.entry,x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight})), page:testPaper }; })()`);
     return geometry(sheet, expected(home.tutors.find(t => t.name === 'math-tutor'), sheet.page));
   })());
   await pick('english-tutor');

@@ -43,7 +43,7 @@ try {
   check('板书页 link 主题 css,卡的样式不再内联', (await get('/')).html?.includes('href="/kid/theme.css"') === true && (await get('/')).html?.includes('.mk-marker') === false);
   {
     const css = await get('/kid/theme.css');
-    check('/kid/theme.css 是 text/css,含底色与首页牌的样式', css.status === 200 && css.contentType?.startsWith('text/css') === true && css.html?.includes('--tint-sky-bg') === true && css.html?.includes('.bt-cover') === true && css.html?.includes(':root') === true);
+    check('/kid/theme.css 是 text/css,含底色与首页牌的样式', css.status === 200 && css.contentType?.startsWith('text/css') === true && css.html?.includes('--tint-sky-bg') === true && css.html?.includes('.home-panels') === true && css.html?.includes(':root') === true);
     const tj = (await get('/kid/theme.json')).json as { theme: string; source: string; default: string; tints: Record<string, unknown> };
     check('/kid/theme.json 带清单与来源', tj.theme === 'default' && tj.source === 'workspace' && tj.default === 'paper' && 'sky' in tj.tints);
     const cssFile = join(root, 'themes', 'default', 'kid.css');

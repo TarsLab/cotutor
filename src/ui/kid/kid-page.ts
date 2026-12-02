@@ -111,10 +111,10 @@ ${faviconLinks()}
   #home { --sheet:#fdfaf1; --desk:#e9e4d7; --song:"Songti SC","STSong","Noto Serif CJK SC",serif; --paper-width:min(93.8%,1220px); --pad:clamp(24px,3.6vw,44px); position:fixed; inset:0 0 auto; display:flex; flex-direction:column; align-items:center; height:100vh; height:100svh; padding:env(safe-area-inset-top) env(safe-area-inset-right) max(8px,env(safe-area-inset-bottom)) env(safe-area-inset-left); overflow:clip; background:repeating-linear-gradient(5deg,transparent 0 3px,#71623d05 3px 4px),var(--desk); }
   body:has(#home) { background:#e9e4d7; }
   #home-head { width:var(--paper-width); padding:clamp(20px,4vw,48px) clamp(13px,2.1vw,25px) 0; display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
-  #ttl { min-width:0; margin:0 0 15px; gap:10px; color:#303c35; }
-  #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:600 clamp(21px,3.1vw,37px)/1.2 var(--song); letter-spacing:.025em; }
+  #ttl { min-width:0; margin:0 0 17px; gap:9px; color:#6b6253; }
+  #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:500 clamp(17px,1.8vw,21px)/1.2 var(--song); letter-spacing:.05em; }
   #ttl #ct-mark { flex:none; color:#a44f31; }
-  #ttl .ct-logo { width:clamp(22px,3.2vw,38px); height:auto; }
+  #ttl .ct-logo { width:clamp(18px,1.9vw,23px); height:auto; }
   #tabs { position:relative; z-index:1; display:flex; align-items:flex-end; gap:7px; max-width:70%; min-width:0; padding-top:3px; overflow-x:auto; scrollbar-width:none; }
   #tabs .tab { flex:none; display:flex; align-items:center; justify-content:center; gap:9px; min-width:96px; height:54px; padding:6px 16px; border:1px solid #514c391c; border-bottom:0; border-radius:11px 11px 0 0; background:color-mix(in srgb,var(--sc) 16%,var(--sheet)); color:color-mix(in srgb,var(--sc) 70%,#25362a); }
   #tabs .tab.front { height:66px; background:var(--sheet); box-shadow:inset 0 3px var(--sc); }
@@ -138,7 +138,7 @@ ${faviconLinks()}
   #home[data-dev="phone"] { --paper-width:calc(100% - 20px); --pad:13px; }
   #home[data-dev="phone"] #home-head { display:block; padding:16px 3px 0; }
   #home[data-dev="phone"] #ttl { margin:0 5px 10px; gap:7px; }
-  #home[data-dev="phone"] #ttl h1 { font-size:23px; }
+  #home[data-dev="phone"] #ttl h1 { font-size:17px; }
   #home[data-dev="phone"] #tabs { max-width:100%; gap:4px; }
   #home[data-dev="phone"] #tabs .tab { min-width:76px; height:44px; gap:5px; padding:4px 10px; }
   #home[data-dev="phone"] #tabs .tab.front { height:48px; }
@@ -636,7 +636,7 @@ ${libSource('home-panels')}
   /** 语文听写进课本词语表，英语单词本列以前拍过的照片。 */
   const photoBtn = (t) => {
     const en = t.lang === 'en', label = en ? '单词本' : '听写';
-    const art = en ? h('span', { class: 'word-lines' }, h('i'), h('i'), h('i')) : h('span', { class: 'ta', html: dictationArt() });
+    const art = en ? h('span', { class: 'word-lines' }, h('i'), h('i'), h('i')) : h('span', { class: 'ta ta-dict', html: dictationArt() });
     return h('a', { class: 'bt bt-extra bt-x-photo' + (en ? ' wordbook-card' : ''), title: label, 'aria-description': en ? '拍过的单词都在这，听写一遍' : '照课本的词语表', href: '/dictation?tutor=' + encodeURIComponent(t.name) + (en ? '&lang=en' : '') },
       homeFace(art), homeCaption(label));
   };
@@ -645,11 +645,12 @@ ${HOME_TILES_JS}
     if (live) art.append(h('i', { class: 'home-ribbon' }));
     return h('span', { class: 'home-face', 'aria-hidden': 'true' }, art);
   };
-  const homeCaption = (label, live, subtitle, detail) => h('span', { class: 'home-caption' },
-    h('span', { class: 'home-number' }), h('span', { class: 'caption-words' }, h('span', { class: 'btx' }, label),
-      subtitle ? h('small', { class: 'lesson-title' }, subtitle) : null),
-    live || detail ? h('span', { class: 'caption-meta' }, live ? h('small', { class: 'resume-mark' }, '接着') : null,
-      detail ? h('small', { class: 'caption-detail' }, detail) : null) : null);
+  // 角签:叠在件的左下角，不另占格子的高度。第二行只写一样：接着学到哪、册名，或日期、时长。
+  const homeCaption = (label, live, lesson, bookName, detail) => h('span', { class: 'home-caption' },
+    h('span', { class: 'btx' }, label),
+    live ? h('small', { class: 'resume-mark' }, lesson ? '接着 · ' + lesson : '接着')
+      : bookName ? h('small', { class: 'lesson-title' }, bookName)
+      : detail ? h('small', { class: 'caption-detail' }, detail) : null);
   const coverArt = (t, c) => {
     const box = h('span', { class: 'cv cv-' + (c.kind === 'homework' ? 'hw' : c.kind === 'workbook' ? 'wb' : 'book') });
     if (c.kind !== 'homework') box.append(h('span', { class: 'cover-mark', html: markArt(t) }));
@@ -687,7 +688,9 @@ ${HOME_TILES_JS}
     const lesson = b.cover?.kind === 'book' ? b.live?.lesson : null;
     const lecture = b.kind === 'lecture', oral = kind === 'oral';
     const cover = !oral && b.cover;
-    const subtitle = lesson || (cover?.title && cover.title !== label ? cover.title : cover?.sub);
+    // 课本的封面自己印着书名、学科在页签上，不再写；照片册的册名和入口名不同时才写
+    const bookName = cover?.kind === 'homework' && cover.title !== label ? cover.title : null;
+    const subtitle = lesson || bookName;
     const day = cover?.image && cover.day;
     const detail = lecture && b.ms ? lcClock(b.ms) : day ? Number(day.slice(5, 7)) + '月' + Number(day.slice(8, 10)) + '日' : null;
     const art = lecture || (b.cover && !oral) ? null : h('span', { class: 'ta', html: tile ? tileArt(t.mark, b.id) : actArt(b.base) });
@@ -700,7 +703,7 @@ ${HOME_TILES_JS}
       title: [label, subtitle].filter(Boolean).join(' · '),
       'aria-description': lecture ? '小课堂' + (b.ms ? '，时长 ' + lcClock(b.ms) : '') : oral && b.cover ? '打开' + b.cover.title : null,
       [tile ? 'data-tile' : 'data-bid']: b.id, on: { click: enter } },
-      lecture ? homeFace(lecturePic(b)) : entryFace(t, b, art), homeCaption(label, b.live, subtitle, detail));
+      lecture ? homeFace(lecturePic(b)) : entryFace(t, b, art), homeCaption(label, b.live, lesson, bookName, detail));
   };
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
   const homeEntries = (t, tiles, buttons) => {
@@ -713,7 +716,8 @@ ${HOME_TILES_JS}
       else if (cover) {
         group = books;
         kind = cover === 'book' ? 'textbook' : !tile && cover === 'homework' ? 'album' : 'notebook';
-        tier = kind === 'textbook' ? '大' : '中';
+        // 课本和作业本天天用，同在大档
+        tier = kind === 'textbook' || (tile && cover === 'homework') ? '大' : '中';
         shape = kind === 'album' ? '常横' : '常竖';
       }
       group.push({ id: (tile ? 'tile/' : 'button/') + b.id, tier, shape,
@@ -721,7 +725,7 @@ ${HOME_TILES_JS}
     };
     for (const tile of tiles) add(tile, true);
     for (const button of buttons) add(button, false);
-    if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '小', shape: t.lang === 'en' ? '常横' : '方',
+    if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '中', shape: '常横',
       stamp: t.lang, make: () => photoBtn(t) });
     return [...books, ...other, ...lectures];
   };

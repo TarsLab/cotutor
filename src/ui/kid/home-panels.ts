@@ -56,8 +56,6 @@ export class HomePaper {
         this.cards.set(entry.id, next);
         node = next;
       }
-      const number = node.querySelector<HTMLElement>('.home-number')!;
-      if (number.textContent !== String(index + 1)) number.textContent = String(index + 1);
       if (this.grid.children[index] !== node) this.grid.insertBefore(node, this.grid.children[index] ?? null);
     });
     this.empty.hidden = entries.length > 0;

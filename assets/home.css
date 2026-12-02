@@ -20,31 +20,27 @@
 .c-tutor .nl > .bt-new { flex:1 1 260px; width:auto; }
 /* 新话题打头的名字首字:平板横着叠时后面的牌露出来的那一格就是它;右边一道竖线隔开「新话题」 */
 .c-tutor .bt-new .fc { flex:none; width:40px; padding-right:14px; border-right:2px solid rgba(255,255,255,.45); font-size:38px; font-weight:800; line-height:44px; text-align:center; box-sizing:content-box; }
-/* 格框外沿就是 panelSpread 的矩形。白缝由坐标留出，9px 内距只管图文。 */
+/* 格子就是 panelSpread 的矩形，比例严格。不描格框：件铺满整格，带一层轻阴影，像摆在桌上；题签是叠在左下角的角签，不另占高度。 */
 .home-panels { position:relative; width:100%; --panel-inset:9px; }
-.home-panels > .bt { position:absolute; container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; align-items:stretch; gap:0; min-height:0; margin:0; padding:var(--panel-inset); appearance:none; border:0; border-radius:4px; background:#fbf8ee; box-shadow:inset 0 0 0 1px #69614b60; color:#303c35; text-decoration:none; text-align:start; }
+.home-panels > .bt { position:absolute; container-type:inline-size; display:block; min-height:0; margin:0; padding:0; appearance:none; border:0; overflow:hidden; border-radius:3px 5px 5px 3px; background:#fffdf6; box-shadow:0 1px 2px #46321624, 0 10px 22px #46321617; color:#2f2a25; text-decoration:none; text-align:start; }
 .home-panels > .bt:focus-visible { outline:2px solid var(--sc); outline-offset:3px; }
-.home-face { position:relative; display:flex; min-width:0; min-height:0; overflow:hidden; border-radius:2px; pointer-events:none; }
+.home-face { position:absolute; inset:0; display:flex; overflow:hidden; border-radius:inherit; pointer-events:none; }
 body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5; }
-.home-caption { position:relative; display:flex; align-items:center; gap:6px; min-width:0; padding-top:5px; font-size:clamp(14px,8cqw,18px); font-weight:620; line-height:1.18; }
-.home-number { flex:none; display:grid; place-items:center; min-width:1.48em; height:1.48em; padding:0 .14em; border:1px solid #c8c0a9; border-radius:100px; color:color-mix(in srgb,var(--sc) 68%,#29372e); font:600 11px/1 ui-monospace,Menlo,monospace; }
-.caption-words { min-width:0; }
-.home-caption .btx, .home-caption .lesson-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-.home-caption .lesson-title { -webkit-line-clamp:1; margin-top:2px; font-size:.75em; font-weight:500; color:#665e4e; }
-.caption-meta { display:grid; flex:none; justify-items:end; align-content:center; margin-inline-start:auto; gap:2px; }
-.resume-mark { color:#89462f; border-bottom:1px solid #c89a84; font-size:clamp(10px,5cqw,13px); font-weight:550; }
-.caption-detail { color:#52594c; font:600 11px/1.25 ui-monospace,Menlo,monospace; }
+.home-caption { position:absolute; z-index:3; left:0; bottom:0; display:flex; flex-direction:column; align-items:flex-start; gap:1px; max-width:calc(100% - 12px); padding:8px 15px 9px 12px; border-radius:0 10px 0 0; background:#fdf6e3; box-shadow:1px -1px 0 #d6c8ab; font-size:clamp(14px,7cqw,18px); font-weight:650; line-height:1.2; letter-spacing:.08em; }
+.home-caption .btx { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; max-width:100%; overflow:hidden; overflow-wrap:anywhere; }
+.home-caption small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(10px,4.6cqw,12px); font-weight:500; letter-spacing:.04em; color:#7a6e5c; }
+.home-caption .resume-mark { color:#8b4a33; }
 .home-ribbon { position:absolute; z-index:2; top:0; left:9%; width:clamp(8px,5cqw,15px); height:clamp(16px,11cqw,33px); background:#aa503a; clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%); }
 /* 自绘封面以纹理铺满格框，唯一的题签贴在布面上。原图和半开的内页在题签上方独占一栏。 */
 .home-panels .cv, .home-panels .open-book { position:relative; display:block; width:100%; height:100%; }
 .home-panels .cv { overflow:hidden; border-radius:inherit; background:color-mix(in srgb,var(--sc) 17%,#f6eddd); }
 .home-panels .cv.nopic { background-color:color-mix(in srgb,var(--sc) 76%,#867765); background-image:linear-gradient(90deg,#2e302324,transparent 3%,#fff6 3.7%,transparent 5%),repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#392e2517 0 1px,transparent 1px 4px); }
 .home-panels .cv > img, .home-panels .book-page img, .home-panels .lp img, .home-panels .lp video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; background:#fffdf6; }
+/* 封面和照片铺满整格：格型就是按它们的比例挑的，差一点就裁掉一点，不留白边 */
+.home-panels .cv > img { object-fit:cover; }
 .home-panels .cv.nopic img, .home-panels .lp.nopic img { display:none; }
 .cover-mark { position:absolute; inset:var(--panel-inset); pointer-events:none; }
 .cover-mark svg { position:absolute; top:4%; right:calc(14% * var(--bm-right)); width:auto; height:calc(54% * var(--bm-k)); opacity:var(--bm-o); }
-.bt-cover:has(.cv.nopic):not(:has(.has-page)) > .home-face { position:absolute; inset:0; border-radius:inherit; }
-.bt-cover:has(.cv.nopic):not(:has(.has-page)) > .home-caption { position:absolute; inset:auto var(--panel-inset) var(--panel-inset); align-items:flex-start; min-height:calc(2.2em + var(--panel-inset) + var(--panel-inset)); padding:var(--panel-inset); border-radius:2px; background:#fff4d9; box-shadow:inset 0 0 0 1px #beaf90,inset 0 0 0 4px #fff4d9,inset 0 0 0 5px #d6c8ab; }
 .home-panels .book-page { display:none; position:absolute; inset:0; overflow:hidden; border:1px solid #46371e35; border-radius:3px; background:#fffdf6; }
 .home-panels .open-book > .cv { position:absolute; inset:0; width:100%; }
 /* 书脊有自己的窄栏，左边缘的字卡、照片和课本页码也要完整露出。 */
@@ -52,8 +48,10 @@ body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5
 .home-panels .has-page .cv { transform-origin:left center; transform:scaleX(.10) skewY(-3deg); }
 .home-panels .has-page .home-ribbon { left:2%; width:6%; max-width:12px; }
 .home-panels .has-page .ta { visibility:hidden; }
-.home-panels .ta, .home-panels .lp, .home-panels .word-lines { position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden; border:1px solid #394a402b; border-radius:4px; background:color-mix(in srgb,var(--sc) 12%,#f6edda); color:var(--sc); }
+.home-panels .ta, .home-panels .lp, .home-panels .word-lines { position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden; background:color-mix(in srgb,var(--sc) 12%,#f6edda); color:var(--sc); }
 .home-panels .ta svg { height:95%; width:95%; }
+.home-panels .ta-dict { background:#fffdf7; }
+.home-panels .ta-dict svg { width:100%; height:100%; }
 .home-panels .word-lines { align-content:center; gap:8%; padding:6% 12%; background:#e6ecde; }
 .word-lines i { display:block; width:100%; height:clamp(8px,7cqw,18px); border-block:1px solid #87a289; background:repeating-linear-gradient(to bottom,transparent 0 28%,#a2b5a3 28% 34%,transparent 34% 65%,#a2b5a3 65% 71%,transparent 71%); }
 .home-panels .lp { background:#e6e5d4; }
@@ -61,8 +59,7 @@ body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5
 .home-panels .pl { position:relative; display:grid; place-items:center; width:clamp(25px,13cqw,48px); aspect-ratio:1; border-radius:50%; color:#355047; background:#fffaf0ef; box-shadow:0 1px 5px #36382438; }
 .home-panels .pl svg { width:42%; height:42%; }
 @media (max-width:560px) {
-  .home-caption { gap:4px; font-size:clamp(13px,8cqw,16px); }
-  .home-number { font-size:10px; }
+  .home-caption { padding:6px 12px 7px 10px; font-size:clamp(13px,7cqw,16px); }
 }
 /* 家长端的记录沿用话题海报和听写手写格。 */
 .pent .bt-lecture .lp { position:relative; display:block; overflow:hidden; border-radius:5px; background:#fff3e8; }

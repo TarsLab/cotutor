@@ -57,17 +57,20 @@ export const ACT_ART: Readonly<Record<'textbook' | 'talk' | 'workbook' | 'homewo
   homework: check('', '', 0, ROUND),
 };
 
-/** 语文听写入口：两列田字格和一支学科色的笔。 */
-const DICT_ART = '<g fill="#fff" stroke="#d9b97a" stroke-width="1.5"><rect x="34" y="34" width="38" height="38"></rect><rect x="78" y="34" width="38" height="38"></rect><rect x="34" y="78" width="38" height="38"></rect><rect x="78" y="78" width="38" height="38"></rect><rect x="34" y="122" width="38" height="38"></rect><rect x="78" y="122" width="38" height="38"></rect></g>' +
-    '<path d="M53 34 V72 M34 53 H72 M97 34 V72 M78 53 H116 M53 78 V116 M34 97 H72 M97 78 V116 M78 97 H116 M53 122 V160 M34 141 H72 M97 122 V160 M78 141 H116" stroke="#ecdcb8" stroke-width="1" stroke-dasharray="3 3"></path>' +
-    '<path d="M98 184 L130 152 L138 160 L106 192 L96 194 Z" fill="#fff" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path><path d="M124 158 L132 166" stroke="currentColor" stroke-width="2"></path>';
+/** 语文听写入口：一张常横的田字格听写纸，学科色的页眉和格线，两格写着字，一支笔。 */
+const DICT_ART = '<rect width="296" height="209" fill="#fffdf7"></rect><rect width="296" height="18" fill="currentColor" opacity=".16"></rect>' +
+    '<g fill="#fff" stroke="currentColor" stroke-opacity=".55" stroke-width="1.4"><rect x="28" y="34" width="52" height="52"></rect><rect x="92" y="34" width="52" height="52"></rect><rect x="156" y="34" width="52" height="52"></rect><rect x="220" y="34" width="52" height="52"></rect>' +
+    '<rect x="28" y="100" width="52" height="52"></rect><rect x="92" y="100" width="52" height="52"></rect><rect x="156" y="100" width="52" height="52"></rect><rect x="220" y="100" width="52" height="52"></rect></g>' +
+    '<path d="M54 34 V86 M28 60 H80 M118 34 V86 M92 60 H144 M182 34 V86 M156 60 H208 M246 34 V86 M220 60 H272 M54 100 V152 M28 126 H80 M118 100 V152 M92 126 H144 M182 100 V152 M156 126 H208 M246 100 V152 M220 126 H272" stroke="currentColor" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 3"></path>' +
+    '<text x="54" y="72" text-anchor="middle" font-size="34" fill="#3a3a3a" font-family="Kaiti SC,STKaiti,KaiTi,serif">春</text><text x="118" y="72" text-anchor="middle" font-size="34" fill="#3a3a3a" font-family="Kaiti SC,STKaiti,KaiTi,serif">风</text>' +
+    '<g transform="translate(214 120) rotate(-38)"><rect x="0" y="-5" width="74" height="10" rx="2" fill="#e9b949"></rect><path d="M74 -5 L88 0 L74 5 Z" fill="#f3d9a6"></path><path d="M83 -2 L88 0 L83 2 Z" fill="#3a3a3a"></path><rect x="-9" y="-5" width="10" height="10" rx="2" fill="currentColor"></rect></g>';
 
-/** 内联进孩子端页面:tileArt(mark, id)、actArt(base)、dictationArt() → 整个 <svg>(aria-hidden,字在框下的 .btx 里) */
+/** 内联进孩子端页面:tileArt(mark, id)、actArt(base)、dictationArt() → 整个 <svg>(aria-hidden,字在左下角签的 .btx 里) */
 export const HOME_TILES_JS = `
   var ART_SVG = function (body) { return '<svg viewBox="0 0 150 210" aria-hidden="true" focusable="false">' + body + '</svg>'; };
   var TILE_ART = ${JSON.stringify(TILE_ART)};
   var tileArt = function (mark, id) { var set = TILE_ART[mark] || TILE_ART.plain; return ART_SVG(set[id] || ''); };
   var ACT_ART = ${JSON.stringify(ACT_ART)};
   var actArt = function (base) { return ART_SVG(ACT_ART[base] || ACT_ART.talk); };
-  var dictationArt = function () { return ART_SVG(${JSON.stringify(DICT_ART)}); };
+  var dictationArt = function () { return '<svg viewBox="0 0 296 209" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">' + ${JSON.stringify(DICT_ART)} + '</svg>'; };
 `;

@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { UsageError } from '../../workspace.ts';
+import { UsageError } from '../../../shared/errors.ts';
 
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PATH_NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
@@ -19,6 +19,13 @@ const WIN_BROWSERS = [['Google', 'Chrome', 'Application', 'chrome.exe'], ['Micro
 const WIN_ROOTS = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'];
 /** 一条 CDP 命令最多等多久 */
 const SEND_MS = 60_000;
+
+/** 课包、录像和页面探针都用临时 Chrome。macOS 即使另设 profile 也会请求登录钥匙串，验收时用模拟钥匙串即可。 */
+export function quietChromeArgs(sound = false, platform: NodeJS.Platform = process.platform): string[] {
+  const args = sound ? [] : ['--mute-audio'];
+  if (platform === 'darwin') args.push('--use-mock-keychain');
+  return args;
+}
 
 /** 本机 Chrome(Windows 上没有 Chrome 就是 Edge)的可执行文件;找不到 null */
 export function chromePath(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
@@ -107,7 +114,7 @@ export async function withBrowser<T>(fn: (page: Page) => Promise<T>, opts: { wid
   const width = opts.width ?? 1280;
   const height = opts.height ?? 960;
   const profile = await mkdtemp(join(tmpdir(), 'cotutor-chalk-'));
-  const chrome = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', `--user-data-dir=${profile}`, '--remote-debugging-port=0', `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', ...quietChromeArgs(), '--hide-scrollbars', `--user-data-dir=${profile}`, '--remote-debugging-port=0', `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   try {
     const cdp = await connect(await devtoolsUrl(chrome));
     try {

@@ -2,7 +2,7 @@
  * 烤好的画面(src/chalk/paint.ts):样本是 13 − 8 那份课包烤出来的 bake.json(浏览器里烤,这里不开浏览器)。
  * 某一刻的 SVG 字符串:没开始的不出、画到一半的按描边揭示、字按裁剪框露、全画完不带揭示的属性;笔尖只在真画着时出现;
  * 一个元素的画法(paintElement):描边按长度首尾相接、实心填充最后淡入、虚线轮到它才出现;画面指纹变了要重烤。
- * 烤画面用的浏览器在哪(chromePath):Windows 上 Chrome、Edge 不在 PATH 里,按装的位置找。
+ * 临时浏览器在 macOS 上用模拟钥匙串。Windows 上 Chrome、Edge 不在 PATH 里，按装的位置找。
  */
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frameAt, lessonClock, paintElement, pictureHash, renderFrameSvg, type BakedElement, type BakedLesson } from '../src/chalk/index.ts';
 import { bakeIsFresh } from '../src/app/cli/chalk/bake.ts';
-import { chromePath } from '../src/app/cli/chalk/browser.ts';
+import { chromePath, quietChromeArgs } from '../src/app/cli/chalk/browser.ts';
 import type { ChalkSkeleton, ChalkStep } from '../src/chalk/types.ts';
 import { check, done as finish } from './_check.ts';
 
@@ -83,6 +83,14 @@ check('笔尖沿轨迹插值', JSON.stringify(paintElement(el, 0.25).pointer) ==
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+{
+  const muted = quietChromeArgs(false, 'darwin');
+  const audible = quietChromeArgs(true, 'darwin');
+  check('macOS 临时 Chrome 静音和开声都用模拟钥匙串', muted.includes('--use-mock-keychain') && audible.includes('--use-mock-keychain'));
+  check('探针开声只关掉静音', muted.includes('--mute-audio') && !audible.includes('--mute-audio'));
+  check('模拟钥匙串开关只给 macOS', !quietChromeArgs(false, 'linux').includes('--use-mock-keychain') && !quietChromeArgs(false, 'win32').includes('--use-mock-keychain'));
 }
 
 {

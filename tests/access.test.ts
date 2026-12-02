@@ -48,6 +48,10 @@ try {
   try { await setPin('12'); } catch (e) { threw = (e as Error).message; }
   check('PIN 要 4–8 位数字', threw.includes('4 到 8 位'));
   await setPin('2468');
+  for (const path of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']) {
+    const icon = await anon('GET', path);
+    check(`设了 PIN，孩子的 iPad 仍可取 ${path}`, icon.status === 200 && icon.contentType === 'image/png');
+  }
   check('设了:孩子端白名单照旧开', (await Promise.all(['/', '/api/kid/home', '/api/kid/conversations/math-tutor/today', '/api/health', '/dictation', '/api/dictation', '/api/live/chinese-tutor/ws', '/stage/', '/kid/theme.css', '/favicon.svg', '/icon-180.png', '/manifest.webmanifest'].map((p) => anon('GET', p)))).every((r) => r.status !== 401));
   for (const [method, path] of [['GET','/parent/books'], ['GET','/api/parent/books'], ['GET','/api/parent/books/result'], ['GET','/api/parent/books/lesson'], ['POST','/api/parent/books/say'], ['POST','/api/parent/books/upload'], ['PUT','/api/parent/books/use'], ['PUT','/api/parent/books/move'], ['DELETE','/api/parent/books/file'], ['DELETE','/api/parent/books/stale'], ['DELETE','/api/parent/books/inbox']]) {
     check('课本设 PIN 后要求凭证 ' + path, (await anon(method, path)).status === 401);

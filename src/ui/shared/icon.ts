@@ -1,12 +1,14 @@
 /**
- * 主屏幕图标与 web app manifest:iPad / iPhone「添加到主屏幕」用(主屏幕从 manifest 取图标,页面不写 apple-touch-icon)。
+ * 主屏幕图标与 web app manifest，供 iPad / iPhone 等设备「添加到主屏幕」时取用。
+ * Safari 也会在站点根目录找图标。HTML 里只声明网页图标和清单，Safari 标签可以继续用小尺寸的网页图标。
  * 图标是 cotutor 的双 C:陶土色底、白线,同工作台页头那块;不透明(iOS 的图标不该有透明)。
  * 按尺寸现画(src/ui/shared/favicon.ts),同一尺寸只画一次,之后走缓存。
  */
 import { homeScreenPng } from './favicon.ts';
 
-/** 给得出的尺寸:192 / 512 进 manifest;180 是 apple-touch-icon 的尺寸,页面不再引,路由留着给老的主屏幕快捷方式 */
+/** 192 和 512 像素图标进清单，180 像素图标供 Safari 从站点根目录取用。 */
 export const ICON_SIZES = [180, 192, 512] as const;
+export const APPLE_TOUCH_ICON_PATHS: readonly string[] = ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'];
 
 const cache = new Map<number, Buffer>();
 

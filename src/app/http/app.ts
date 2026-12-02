@@ -35,7 +35,7 @@ import { UsageError } from '../../shared/errors.ts';
 import { redactHome } from '../../shared/home.ts';
 import type { Workspace } from '../../schema/index.ts';
 import { configGapsOf, upgradeConfig } from '../cli/migrate.ts';
-import { ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
+import { APPLE_TOUCH_ICON_PATHS, ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
 import { faviconResponse } from '../../ui/shared/favicon.ts';
 import { cookieOf, createAccess, gatePage, isKidPath, type Access, type Who } from './access.ts';
 import { factoryAvatarFile, shownAvatar } from './avatars.ts';
@@ -1212,13 +1212,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/dev') return { status: 200, html: DEV_PAGE };
     // 按钮样张:老师页那颗「头像 + 按住说话」的每一种样子,调动画时看这一页
     if (p === '/dev/voice') return { status: 200, html: VOICE_GALLERY_PAGE };
-    // 主屏幕(iPad「添加到主屏幕」):清单与图标都按标题现生成,没有静态资源
+    // 主屏幕清单用 workspace 的标题，图标共用 cotutor 的双 C。
     if (p === '/manifest.webmanifest') return { status: 200, json: webManifest(ws.config.title), contentType: 'application/manifest+json; charset=utf-8' };
     // 孩子端的离线页(offline-sw.ts):平板打开时电脑关了、睡着了,给「老师们还没到」,不给浏览器的报错
     if (p === '/sw.js') return { status: 200, body: Buffer.from(KID_SW_JS), contentType: 'text/javascript; charset=utf-8', cacheControl: 'no-cache' };
     const icon = /^\/icon-(\d{2,4})\.png$/.exec(p);
-    if (icon) {
-      const n = Number(icon[1]);
+    if (icon || APPLE_TOUCH_ICON_PATHS.includes(p)) {
+      const n = icon ? Number(icon[1]) : 180;
       if (!(ICON_SIZES as readonly number[]).includes(n)) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, body: appIconPng(n), contentType: 'image/png' };
     }

@@ -104,7 +104,7 @@ function crc32(buf: Buffer): number {
   const page = (await get('/')).html ?? '';
   check('页面没留占位符', !page.includes('__TITLE__') && !page.includes('__SHORT__'));
   check('主屏幕三件套 meta 都在', page.includes('name="apple-mobile-web-app-capable" content="yes"') && page.includes('apple-mobile-web-app-status-bar-style') && page.includes('name="apple-mobile-web-app-title" content="小明的老师们"'));
-  // 页面只引清单;主屏幕图标从清单里取。不写 apple-touch-icon:Safari 标签有它就不用网页图标(见 favicon.test)
+  // Safari 标签会优先用页面声明的 apple-touch-icon，主屏幕的备用图标放在站点根目录。
   check('页面没有 apple-touch-icon', !page.includes('apple-touch-icon'));
   for (const href of ['/manifest.webmanifest', '/icon-180.png', '/icon-192.png']) {
     if (href === '/manifest.webmanifest') check(`页面引了 ${href}`, page.includes(`href="${href}"`));
@@ -112,6 +112,10 @@ function crc32(buf: Buffer): number {
     check(`${href} 给得出`, r.status === 200, JSON.stringify(r.status));
     if (href.endsWith('.png')) check(`${href} 是 PNG`, r.contentType === 'image/png' && Buffer.from(r.body!).subarray(1, 4).toString('ascii') === 'PNG');
     else check('清单的 content-type', (r.contentType ?? '').startsWith('application/manifest+json'));
+  }
+  for (const path of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']) {
+    const icon = await get(path);
+    check(`Safari 从 ${path} 取到 180 像素的双 C`, icon.status === 200 && icon.contentType === 'image/png' && icon.body && Buffer.from(icon.body).equals(appIconPng(180)));
   }
   check('没登记的尺寸 404', (await get('/icon-64.png')).status === 404);
   rmSync(home, { recursive: true, force: true });

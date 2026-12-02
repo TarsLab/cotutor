@@ -17,7 +17,7 @@ import { currentThread, sameRuntime } from '../../runtime/journal/conversation.t
 import { resumeAt } from '../../runtime/resume.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
-import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook } from '../../runtime/homework.ts';
+import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, resumePhotoBook } from '../../runtime/homework.ts';
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
@@ -953,7 +953,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const first = mine[0];
         const runtime = ws.config.tutors[tutor].runtime ?? ws.config.runtimes.default;
         if (!first?.base || !first.activity || first.from === 'system' || first.eval || await resumeAt(ws, index, thread, mine, now, runtime) === null) return home;
-        const lesson = await readLesson(ws, tutor, date, thread);
+        const lesson = first.base === 'homework'
+          ? await resumePhotoBook(ws, tutor, date, thread) : await readLesson(ws, tutor, date, thread);
         return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
       }
       const l = await readLesson(ws, tutor, date, thread);

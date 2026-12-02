@@ -22,6 +22,8 @@ export interface WordsRecord {
   lines?: PhotoLine[];
   /** 每道题的框(作业照片,分题);认的时候要了行框才有 */
   questions?: PhotoQuestion[];
+  /** 已按栏目识别过题号。旧照片保留词框，只在问到题时补取分栏题框。 */
+  sectionQuestions?: true;
   /** 数学作业已补认。partial 留着首遍可用的部分，老师可直接看原图。 */
   mathReview?: 'partial' | 'supplemented';
   error?: string;
@@ -67,22 +69,35 @@ export function missingMathText(p: { questions?: readonly { box: readonly number
   return questions.length >= 2 && !questions.some(q => p.lines?.some(l => lineInQuestion(l.box, q.box)));
 }
 
-interface WordsOptions { now?: () => Date; mathRetry?: Recognize }
-const active = new Set<string>();
+/** 旧认字结果可能只有第一栏的题框。正文仍有两个印着的栏目时，按需从原图补认，原来的词框继续供点读。 */
+export function missingPhotoSections(p: WordsRecord): boolean {
+  if (p.sectionQuestions || !p.questions?.length || p.questions.some(q => q.section)) return false;
+  const heads = new Set<string>();
+  for (const line of p.lines ?? []) {
+    const m = /^([A-Z])(?:[.、:：)]\s*|\s+(?=[A-Z])|$)|^([一二三四五六七八九十]+)、/.exec(line.text.trim());
+    if (m) heads.add(m[1] ?? m[2]);
+  }
+  return heads.size > 1;
+}
+
+interface WordsOptions { now?: () => Date; mathRetry?: Recognize; waitForActive?: boolean }
+type WordsJob = { done: Promise<void> };
+const active = new Map<string, Promise<WordsJob | null>>();
 
 /** 抢到这张图才读旧进度，避免两轮同时触发同一份补认。 */
-export async function startWords(photoFile: string, recognize: Recognize, opts: WordsOptions = {}): Promise<{ done: Promise<void> } | null> {
-  if (active.has(photoFile)) return null;
-  active.add(photoFile);
-  try {
-    const job = await prepareWords(photoFile, recognize, opts);
+export async function startWords(photoFile: string, recognize: Recognize, opts: WordsOptions = {}): Promise<WordsJob | null> {
+  const existing = active.get(photoFile);
+  if (existing) return opts.waitForActive ? existing : null;
+  const started = prepareWords(photoFile, recognize, opts).then(job => {
     if (job) return { done: job.done.finally(() => active.delete(photoFile)) };
-  } catch (err) {
+    active.delete(photoFile);
+    return null;
+  }, err => {
     active.delete(photoFile);
     throw err;
-  }
-  active.delete(photoFile);
-  return null;
+  });
+  active.set(photoFile, started);
+  return started;
 }
 
 async function prepareWords(photoFile: string, recognize: Recognize, { now = () => new Date(), mathRetry }: WordsOptions): Promise<{ done: Promise<void> } | null> {
@@ -93,11 +108,20 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
     return null;
   }
   const repair = had && mathRetry && !had.mathReview && missingMathText(had);
-  if (had && had.state !== 'running' && !repair) return null;
+  const sections = had?.state === 'done' && missingPhotoSections(had);
+  if (had && had.state !== 'running' && !repair && !sections) return null;
   const data = await readFile(photoFile).catch(() => null);
   if (!data) return null;
   const at = now().toISOString();
   const image = { data, mime: data.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71])) || /\.png$/i.test(photoFile) ? 'image/png' : 'image/jpeg' };
+  if (sections) {
+    return { done: recognize(image, () => {}).then(async r => {
+      if (!r.ok || !r.questions?.some(q => q.section)) return;
+      const found = new Set(r.questions.map(q => q.no));
+      const kept = had.questions?.filter(q => !found.has(q.no)) ?? [];
+      await writeWords(photoFile, { ...had, questions: [...r.questions, ...kept], sectionQuestions: true });
+    }).catch(() => {}) };
+  }
   let last: PhotoProgress = { items: [], lesson: null, full: [] };
   const initial: WordsRecord = { ...(repair ? had : last), at, state: 'running', ...(repair ? { mathReview: 'partial' } : {}) };
   await writeWords(photoFile, initial);
@@ -109,7 +133,7 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
     else {
       const r = await recognize(image, p => { last = p; put({ at, state: 'running', ...p }); })
         .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err), ...last, ms: 0 }));
-      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions,
+      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions, sectionQuestions: true,
         ms: r.ms, ...(r.ok ? { model: r.model } : { error: r.error }) };
     }
     if (mathRetry && missingMathText(record)) {
@@ -119,10 +143,10 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
       await writeWords(photoFile, { ...record, state: 'running' });
       const more = await mathRetry(image, () => {}).catch(() => null);
       if (more?.ok) {
-        const questions = [...(more.questions ?? []), ...(record.questions ?? []).filter(q => !more.questions?.some(x => x.no === q.no))];
+        const questions = [...(more.questions ?? []), ...(record.questions ?? []).filter(q => !more.questions?.some(x => x.no === q.no && x.section === q.section))];
         if (!missingMathText({ questions, lines: more.lines })) {
           const complete = questions.every(q => more.lines?.some(l => lineInQuestion(l.box, q.box)));
-          record = { at, state: 'done', mathReview: complete ? 'supplemented' : 'partial', full: more.full, lines: more.lines, questions,
+          record = { at, state: 'done', mathReview: complete ? 'supplemented' : 'partial', full: more.full, lines: more.lines, questions, sectionQuestions: true,
             items: more.items.length ? more.items : record.items, lesson: more.lesson ?? record.lesson, model: more.model, ms: (record.ms ?? 0) + more.ms };
         }
       }

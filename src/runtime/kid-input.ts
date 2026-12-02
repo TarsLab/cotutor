@@ -4,7 +4,7 @@
  */
 import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
-import { HomeViaSchema, DeviceSchema, type ActivityValue } from '../schema/index.ts';
+import { HomeViaSchema, DeviceSchema, KID_IMAGE_LIMIT, type ActivityValue } from '../schema/index.ts';
 import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { spokeIn, threads } from '../schema/index.ts';
 import { MARK_MAX, MARK_MAX_POINTS, MARK_MAX_STROKES } from '../board/lecture.ts';
@@ -55,7 +55,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   if (lecture === null) return reject(400, 'bad_request');
   if (lecture) {
     const shots = lecture.marks.flatMap((k) => (k.image ? [k.image] : []));
-    if (shots.length + (photos?.length ?? 0) > 9) return reject(400, 'bad_request', '照片和画的截图一共最多 9 张');
+    if (shots.length + (photos?.length ?? 0) > KID_IMAGE_LIMIT) return reject(400, 'bad_request', `照片和画的截图一共最多 ${KID_IMAGE_LIMIT} 张`);
     for (const x of shots) if (!(await capturePathOk(ws, x))) return reject(400, 'bad_request');
   }
   if (lecture && button?.kind !== 'lecture') {
@@ -100,7 +100,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
 /** 消息里的 photos[]:都得是 captures/ 里在的文件(相对 workspace 根);不合法 → null */
 export async function photosOf(ws: Workspace, v: unknown): Promise<string[] | null | undefined> {
   if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.length > 9 || !v.every((p): p is string => typeof p === 'string')) return null;
+  if (!Array.isArray(v) || v.length > KID_IMAGE_LIMIT || !v.every((p): p is string => typeof p === 'string')) return null;
   for (const p of v) if (!(await capturePathOk(ws, p))) return null;
   return v;
 }

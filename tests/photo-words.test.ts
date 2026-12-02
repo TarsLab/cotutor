@@ -64,6 +64,24 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   check('给孩子端的还有正文的行(点正文里任意一个字用)', kid.lines.length === 1 && kid.lines[0].text.startsWith('我会变。') && JSON.stringify(kidWords(null).lines) === '[]');
   check('给孩子端的只有带框的项:字、框、默认选不选;念法、哪一栏不发', kid.state === 'done' && kid.items.length === 3 && JSON.stringify(kid.items[1]) === '{"text":"海洋","box":[203,836,300,857],"pick":true}' && kid.items[2].pick === false, JSON.stringify(kid));
   check('认过的不再认', (await startWords(photo, async () => { throw new Error('不该再认'); })) === null);
+  const old = join(home, 'old-sections.jpg');
+  writeFileSync(old, JPG);
+  const box = [10, 10, 90, 90] as [number, number, number, number];
+  const legacy = { ...end!, sectionQuestions: undefined, questions: [{ no: '4', box }], lines: ['C Listen and circle.', 'D Read, check, and write.'].map(text => ({ text, box })) };
+  writeFileSync(wordsFile(old), JSON.stringify(legacy));
+  await (await startWords(old, async () => { throw new Error('暂时离线'); }))?.done;
+  check('旧分栏照片补认失败仍有原词框和题框', JSON.stringify(await readWords(old)) === JSON.stringify(legacy));
+  await (await startWords(old, async () => ({ ...legacy, ok: true, model: 'm', ms: 1 })))?.done;
+  check('补认只返回裸题号时保留旧记录，下次还能补认栏目', JSON.stringify(await readWords(old)) === JSON.stringify(legacy));
+  const [repair, same] = await Promise.all([
+    startWords(old, async () => ({ ...legacy, ok: true, model: 'm', ms: 1, questions: ['C','D'].map(section => ({ section, no: '4', box })) })),
+    startWords(old, async () => { throw new Error('不应另起一次识图'); }, { waitForActive: true }),
+  ]);
+  check('两个话题同时问题时，共用这次补认结果', !!repair && same?.done === repair.done);
+  await repair?.done;
+  const repaired = await readWords(old);
+  check('旧分栏照片下次读题补框一次，原点读词框保留', repaired?.questions?.map(q => q.section).join() === 'C,D' && JSON.stringify(repaired.items) === JSON.stringify(legacy.items)
+    && !await startWords(old, async () => { throw new Error('重复补认'); }));
 
   const bad = join(home, 'b.jpg');
   writeFileSync(bad, JPG);
@@ -90,6 +108,12 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   q.push('{"full": "1. 18 ÷ 3 =", "box": [50, 100, 500, 130]}\n{"question": "1", "box": [40, 90, 960, 300]}\n{"question": "第2题", "box": [40, 310, 960, 600]}\n{"question": "1", "box": [0, 0, 10, 10]}\n{"question": "x", "box": [0, 0, 10, 10]}\n');
   q.end();
   check('分题:每道题一行,题号只留数字;同一题号只留第一个,没题号的不要;照片板的格式里要了题', JSON.stringify(q.questions) === '[{"no":"1","box":[40,90,960,300]},{"no":"2","box":[40,310,960,600]}]' && FORMAT_BOXED.includes('"question": "3"') && FORMAT_EN_BOXED.includes('"question": "3"') && !FORMAT.includes('"question"'), JSON.stringify(q.questions));
+  const sections = new LineReader();
+  for (const question of [{ question: 'C4' }, { section: 'D', question: '4' }, { question: 'Ｄ部分第４题' }]) {
+    sections.push(JSON.stringify({ ...question, box: [10, 20, 900, 80] }) + '\n');
+  }
+  sections.end();
+  check('跨栏同号都留下，同一栏重复框只留一次', sections.questions.map(q => q.section + q.no).join() === 'C4,D4' && FORMAT_EN_BOXED.includes('"section": "D"'));
   check('英文的行照原样留着空格(按词点要它)', r.items[0]?.text === 'yellow' && r.lines[0]?.text === 'What colour is it?' && r.full[0] === 'What colour is it', JSON.stringify([r.lines, r.full]));
 }
 

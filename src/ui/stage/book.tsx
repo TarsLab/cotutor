@@ -991,11 +991,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     (async () => {
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
-      const dims: { n: number; w: number; h: number }[] = [];
+      // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
+      const photoPages = p.kind === 'photo' ? p.photos.map((ph, i) => photoBookPage(i + 1, ph, null).page) : [];
+      const dims: { n: number; w: number; h: number }[] = [...photoPages];
       if (p.kind === 'book' && doc) for (const n of p.pages) { const pg = await doc.getPage(n); const vp = pg.getViewport({ scale: 1 }); dims.push({ n, w: vp.width, h: vp.height }); }
-      else if (p.kind === 'photo') p.photos.forEach((ph, i) => dims.push({ n: i + 1, w: ph.w, h: ph.h }));
       else if (p.kind === 'workbook') p.sheets.forEach((sh, i) => dims.push({ n: i + 1, w: sh.w, h: sh.h }));
-      else dims.push({ n: 1, w: BOOK_W, h: whiteH });
+      else if (p.kind !== 'photo') dims.push({ n: 1, w: BOOK_W, h: whiteH });
       if (cancelled) return;
       // 每页底下不铺的那一条(课本;应用照这一册算好的,bookCut):有它页和页就直接连着;作业本照天、周分开
       const cut = p.kind === 'book' ? p.cut : 0;
@@ -1020,9 +1021,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         host.prepend(cv);
         base.set(sh.n, cv);
       }
-      // 照片页的字行先占好位(一张一页,认出来的后到)
-      const blank = p.kind === 'photo' ? p.photos.map((ph, i) => photoBookPage(i + 1, ph, null).page) : [];
-      const g: Geo = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: blank, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
+      const g: Geo = { key: geoKey, pdf: pdfUrl, sheets, height, aspect, base, drawn: new Set(), lines: photoPages, linesDone: p.kind !== 'book' && p.kind !== 'photo' && p.kind !== 'workbook', hw };
       const sameBook = hw && geo.current?.hw?.today === hw.today;
       const preceding = hw && geo.current?.hw && hw.origin < geo.current.hw.origin;
       geo.current = g;

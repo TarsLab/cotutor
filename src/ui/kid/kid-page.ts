@@ -31,6 +31,7 @@ import { NEUTRAL_COLOR } from '../shared/tutor-color.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock.ts';
 import { inlineScript } from '../shared/inline-lib.ts';
+import { KID_IMAGE_LIMIT } from '../../schema/conversation.ts';
 import { BACK_LOGO, BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
 import { albumSvg, cameraSvg } from './photo-ui.ts';
 import { AUDIO_CLIENT_JS } from './audio-client.ts';
@@ -394,11 +395,14 @@ __BRAND_CSS__
   #ps-crop .ne { left:100%; top:0; } #ps-crop .ne::after { border-width:4px 4px 0 0; left:6px; top:20px; }
   #ps-crop .sw { left:0; top:100%; } #ps-crop .sw::after { border-width:0 0 4px 4px; left:20px; top:6px; }
   #ps-crop .se { left:100%; top:100%; } #ps-crop .se::after { border-width:0 4px 4px 0; left:6px; top:6px; }
-  #ps-strip { display:flex; gap:10px; justify-content:center; padding:6px 16px; }
+  #ps-strip { display:flex; gap:10px; overflow-x:auto; padding:12px 16px; }
+  #ps-strip .t:first-child { margin-left:auto; }
+  #ps-strip .t:last-child { margin-right:auto; }
+  #ps-count { margin-left:auto; }
   #ps-strip:empty { display:none; }
-  #ps-strip .t { position:relative; width:56px; height:56px; border-radius:10px; border:2px solid transparent; }
+  #ps-strip .t { position:relative; flex:0 0 56px; height:56px; border-radius:10px; border:2px solid transparent; }
   #ps-strip .t.on { border-color:#fff; }
-  #ps-strip .t img { width:100%; height:100%; object-fit:cover; border-radius:8px; display:block; }
+  #ps-strip .t canvas { width:100%; height:100%; object-fit:cover; border-radius:8px; display:block; }
   #ps-strip .x { position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:12px; background:#fff; color:#1d1c1a; display:grid; place-items:center; }
   #ps-strip .x::before { content:""; position:absolute; inset:-8px; }
   #ps .tools { display:flex; gap:10px; justify-content:center; padding:8px 16px; }
@@ -479,12 +483,12 @@ __VOICE_CSS__
     </div>
     __REEL_DOCK_HTML__
   </div>
-  <div id="sheet"><div class="dimmer"></div><div class="panel"><div class="grab"></div><div class="opts">
+  <div id="sheet"><div class="dimmer"></div><div class="panel"><div class="grab"></div><span id="sheet-note" role="status" hidden></span><div class="opts">
     <label><span class="ic" id="ic-album"></span>相册<input type="file" accept="image/*" multiple></label>
     <label><span class="ic" id="ic-cam2"></span>拍照<input type="file" accept="image/*" capture="environment"></label>
   </div></div></div>
   <div id="ps">
-    <div id="ps-top"><span id="ps-to"></span></div>
+    <div id="ps-top"><span id="ps-to"></span><span id="ps-count" role="status"></span></div>
     <div class="view"><div class="cv"><canvas id="ps-cv"></canvas><div id="ps-crop" hidden><div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="dim"></div><div class="fr" data-g="move"><span class="g nw" data-g="nw"></span><span class="g ne" data-g="ne"></span><span class="g sw" data-g="sw"></span><span class="g se" data-g="se"></span></div></div></div></div>
     <div id="ps-strip"></div>
     <div class="tools" id="ps-tools"><button type="button" id="ps-t-crop">裁剪</button><button type="button" id="ps-t-pen">圈画</button><button type="button" id="ps-t-rot">转 90°</button></div>
@@ -1599,9 +1603,9 @@ __WORD_DRAW_JS__
     }
     else if (L.watch) L.rewatch = { watchedMs: m.watchedMs, finished: m.finished, pauses: m.pauses };
   };
-  /** 拿起相机老师就停;拍完 / 选完进发照片屏。相册最多 4 张,多的只取前 4 张。输入条、加号面板、册尾白纸都走这里 */
+  /** 输入条、加号面板、册尾白纸都把完整的选择交给发照片屏。 */
   const wireFile = (f) => {
-    f.addEventListener('change', () => { $('#sheet').classList.remove('on'); const files = Array.from(f.files || []).slice(0, f.multiple ? PHOTO_ALBUM_MAX : 1); f.value = ''; psOpen(files); });
+    f.addEventListener('change', () => { $('#sheet').classList.remove('on'); const files = Array.from(f.files || []); f.value = ''; psOpen(files); });
   };
   const avListen = () => document.body.classList.toggle('listening', S.bar === 'holding' || (LV.on && LV.model.open && LV.model.hearing));
   /** 换端(转屏)或窗口变了:记下端;录像里孩子的屏幕整块重画 */
@@ -2263,7 +2267,7 @@ __REEL_DOCK_JS__
   // 输入法选字的那下回车不算发(Safari 先 compositionend 再 keydown,isComposing 已是假,只剩 keyCode 229 认得出)
   typed.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('#go').click(); } });
   typed.addEventListener('blur', () => { if (!typed.value.trim()) setBar(barNext(S.bar, 'blur')); });
-  $('#plus').addEventListener('click', () => $('#sheet').classList.add('on'));
+  $('#plus').addEventListener('click', () => { $('#sheet-note').hidden = true; $('#sheet').classList.add('on'); });
   $('#sheet .dimmer').addEventListener('click', () => $('#sheet').classList.remove('on'));
 
   // 中间那段:点 = 打字;实时老师页上按住 150ms = 说话(推给嘴),松手发
@@ -3231,20 +3235,24 @@ __REEL_DOCK_JS__
 
   // ---- 发照片屏:拍 / 选了先到这里——看一眼、裁剪 / 圈画 / 转 90°、配一句话,再一条消息发出去 ----
   // 坐标都在 photo-edit(内联在上面),这里只管画和点。原图只留 objectURL,导出时再解一次(几张 12MP 常驻内存 iPad 吃不消)
-  const PS = { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, sc: 1, R: null, raf: 0 };
+  const PS = { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, sc: 1, R: null, raf: 0, preview: null };
   const psEl = $('#ps'), cv = $('#ps-cv'), cropEl = $('#ps-crop');
   const loadImg = (url) => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error('图读不出')); im.src = url; });
-  /** 一张:解一次拿宽高,留一张长边 ≤ 2048 的显示用底图;解不出 → null(不进缩略图条,不当成不通) */
+  const psScaled = (im, side) => {
+    const w = im.naturalWidth, hh = im.naturalHeight, k = Math.min(1, side / Math.max(w, hh));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(hh * k));
+    canvas.getContext('2d').drawImage(im, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
+  /** 一批照片只常驻小缩略图，编辑哪张才解那张大图。 */
   const psItem = async (file) => {
     const url = URL.createObjectURL(file);
     try {
       const im = await loadImg(url);
       const w = im.naturalWidth, hh = im.naturalHeight;
       if (!w || !hh) throw new Error('空图');
-      const k = Math.min(1, 2048 / Math.max(w, hh));
-      const disp = document.createElement('canvas'); disp.width = Math.max(1, Math.round(w * k)); disp.height = Math.max(1, Math.round(hh * k));
-      disp.getContext('2d').drawImage(im, 0, 0, disp.width, disp.height);
-      return { url, disp, edit: newEdit(w, hh), path: null };
+      return { url, thumb: psScaled(im, 112), edit: newEdit(w, hh), path: null };
     } catch { URL.revokeObjectURL(url); return null; }
   };
   const drawStrokes = (ctx, strokes) => {
@@ -3294,15 +3302,24 @@ __REEL_DOCK_JS__
     const pw = Math.round(dw * dpr), ph = Math.round(dh * dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pw, ph);
-    paintEdit(ctx, it.disp, e, R, sc * dpr);
+    if (PS.preview?.item !== it) {
+      const preview = PS.preview = { item: it, image: it.thumb };
+      loadImg(it.url).then(im => {
+        if (PS.preview === preview) { preview.image = psScaled(im, 2048); psRender(); }
+      }).catch(() => {});
+    }
+    paintEdit(ctx, PS.preview.image, e, R, sc * dpr);
     if (PS.mode === 'crop') psCropFrame();
   };
   const psDraw = () => { if (!PS.raf) PS.raf = requestAnimationFrame(() => { PS.raf = 0; psRender(); }); };
+  const photoSlots = () => ${KID_IMAGE_LIMIT} - (S.lecture?.marks.filter(k => k.image && !S.lecture.done.includes(lcKey(k))).length || 0);
   const psUi = () => {
     const strip = $('#ps-strip');
-    strip.replaceChildren(...(PS.items.length > 1 ? PS.items.map((it, i) => h('div', { class: 't' + (i === PS.at ? ' on' : ''), on: { click: () => { if (PS.busy || i === PS.at) return; PS.at = i; psUi(); psRender(); } } }, h('img', { src: it.url, alt: '' }), h('button', { type: 'button', class: 'x', 'aria-label': '去掉这张', html: ICON.closeSm, on: { click: (e) => { e.stopPropagation(); psDrop(i); } } }))) : []));
+    strip.replaceChildren(...(PS.items.length > 1 ? PS.items.map((it, i) => h('div', { class: 't' + (i === PS.at ? ' on' : ''), on: { click: () => { if (PS.busy || i === PS.at) return; PS.at = i; psUi(); psRender(); } } }, it.thumb, h('button', { type: 'button', class: 'x', 'aria-label': '去掉这张', html: ICON.closeSm, on: { click: (e) => { e.stopPropagation(); psDrop(i); } } }))) : []));
     strip.style.display = PS.mode === 'view' && PS.items.length > 1 ? '' : 'none';
-    $('#ps-go').disabled = PS.busy;
+    const limit = photoSlots();
+    $('#ps-count').textContent = PS.items.length > 1 ? '已选 ' + PS.items.length + ' 张' + (PS.items.length > limit ? '，这次最多发 ' + limit + ' 张' : '') : '';
+    $('#ps-go').disabled = PS.busy || PS.items.length > limit;
     const n = psCur() ? psCur().edit.strokes.length : 0;
     $('#ps-p-undo').disabled = !n; $('#ps-p-clear').disabled = !n;
   };
@@ -3324,7 +3341,7 @@ __REEL_DOCK_JS__
   const psEdit = (e) => { const it = psCur(); it.edit = e; it.path = null; };
   const psReset = () => {
     for (const it of PS.items) URL.revokeObjectURL(it.url);
-    Object.assign(PS, { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null });
+    Object.assign(PS, { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, preview: null });
   };
   const psClose = () => { psReset(); psEl.classList.remove('on'); };
   const psDrop = (i) => {
@@ -3341,8 +3358,20 @@ __REEL_DOCK_JS__
   };
   const psOpen = async (files) => {
     if (!files.length || !S.tutor || !canSend() || S.pending) return;
-    const items = (await Promise.all(files.map(psItem))).filter(Boolean);
-    if (!items.length || !S.tutor) return;
+    const chooseAgain = (note) => { $('#sheet-note').textContent = note; $('#sheet-note').hidden = false; $('#sheet').classList.add('on'); };
+    const limit = photoSlots();
+    if (files.length > limit) { chooseAgain('选了 ' + files.length + ' 张，这次最多发 ' + limit + ' 张。请从相册选出这次要发的照片。'); return; }
+    const visit = tutorVisit, items = [];
+    // 逐张解原图，避免 iPad 同时解开一批相机照片。
+    for (const file of files) {
+      const it = await psItem(file);
+      if (it) items.push(it);
+      if (visit !== tutorVisit || !it) {
+        for (const item of items) URL.revokeObjectURL(item.url);
+        if (visit === tutorVisit) chooseAgain('有一张照片打不开，请重新选择这次要发的照片。');
+        return;
+      }
+    }
     psReset(); PS.items = items;
     psEl.classList.add('on');
     psRecipient();
@@ -3387,7 +3416,7 @@ __REEL_DOCK_JS__
   $('#ps-cancel').addEventListener('click', () => { if (!PS.busy) { playRec({ k: 'ps', e: 'cancel' }); psClose(); } });
   // 发:逐张导出(转 → 裁 → 画 → 缩到长边 PHOTO_MAX_SIDE)上传拿 path,全拿到再发一条 {text, photos};传不上去屏不关、编辑留着,再点一次只传没传上的
   $('#ps-go').addEventListener('click', async () => {
-    if (PS.busy || !PS.items.length) return;
+    if (PS.busy || !PS.items.length || PS.items.length > photoSlots()) return;
     if (!S.tutor || !canSend() || S.pending) return;
     PS.busy = true; psUi();
     const name = S.tutor.name;

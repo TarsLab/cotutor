@@ -103,7 +103,7 @@ check('给老师的那一句', gread(G, [vline(GX(3)), vline(GX(6))]) === '画�
   const { page, blocks } = photoBookPage(1, { w: 2000, h: 1500 }, T);
   check('一张照片当一页:宽 1000,高照宽高比;行框竖的乘高宽比;挑出的字词也当一行(放在前面)', page.w === 1000 && page.h === 750 && page.printed === null && page.lines.length === 4 && page.lines[0].text === '开兴' && page.lines[1].y1 === 150 && page.lines[1].y2 === 180, JSON.stringify(page.lines[1]));
   check('行里的字照字数等分', page.lines[2].chars.length === 5 && page.lines[2].chars[0].x1 === 300 && page.lines[2].chars[1].x1 === 360, JSON.stringify(page.lines[2].chars.slice(0, 2)));
-  check('题:题号、题框(竖的乘高宽比)、框里的那几行;同一题号只留第一个', blocks.length === 2 && blocks[0].no === 3 && JSON.stringify(blocks[0].area) === '{"n":1,"box":[80,135,920,375]}' && blocks[0].refs.map((r) => r.i).join() === '1,2' && blocks[1].refs.map((r) => r.i).join() === '3', JSON.stringify(blocks));
+  check('题号、题框和框内字行在同一张纸上，同栏的重复题框只留第一个', blocks.length === 2 && blocks[0].no === 3 && JSON.stringify(blocks[0].area) === '{"n":1,"box":[80,135,920,375]}' && blocks[0].refs.map((r) => r.i).join() === '1,2' && blocks[1].refs.map((r) => r.i).join() === '3', JSON.stringify(blocks));
   check('给老师的正文:一行一句,有题号的行前面带题号,挑出的字词不重复', JSON.stringify(photoText(page, blocks)) === '["第3题 3.看拼音写词语。","开兴 快乐","第4题 4.What colour is it?"]', JSON.stringify(photoText(page, blocks)));
   const p2 = photoBookPage(2, { w: 1000, h: 1000 }, null);
   const sheets = bookSheets([page, p2.page]);
@@ -118,4 +118,10 @@ check('给老师的那一句', gread(G, [vline(GX(3)), vline(GX(6))]) === '画�
   check('能弹出来的:一到四个汉字、一个英文单词', pickable('变') && pickable('灌溉田地') && pickable('yellow') && pickEnglish("It's") && !pickEnglish('变') && !pickable('小蝌蚪找妈妈') && !pickable('123') && !pickable(''));
 }
 
+for (const w of [768, 1536]) {
+  const { page } = photoBookPage(1, { w, h: w * 4 / 3 }, { items: [{ text: 'jam', box: [571,702,668,743] }], lines: [], questions: [] });
+  const sheets = bookSheets([page], undefined, 0, [190]);
+  const pick = (x: number, y: number) => bookPick([page], sheets, x * 1000, 190 + y * page.h);
+  check('不同分辨率的果酱词框命中印字，右下的水坝不触发', pick(.62,.72)?.c === 'jam' && !pick(.807,.94));
+}
 done();

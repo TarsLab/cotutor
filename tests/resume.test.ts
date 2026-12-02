@@ -11,7 +11,7 @@ const fake = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = fake.baseURL;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
-const { createContext } = await import('../src/app/http/app.ts');
+const { createContext, route } = await import('../src/app/http/app.ts');
 const { parentHomeRoute } = await import('../src/app/http/parent-home.ts');
 const { readIndex, writeIndex, readRunFile } = await import('../src/runtime/journal/store.ts');
 const { appendBoard } = await import('../src/runtime/journal/board-log.ts');
@@ -25,8 +25,8 @@ let now = new Date(2026, 10, 28, 10);
 const ctx = createContext(loadWorkspace(root), { now: () => now });
 const tutor = 'english-tutor';
 const enter = (name: string, params: Record<string, string> = {}) => ctx.runner.enter(tutor, { from: 'kid', text: name, activity: { name, params } });
-const say = async (thread: string) => {
-  const run = await ctx.runner.send(tutor, { from: 'kid', text: '这一题怎么做', thread });
+const say = async (thread: string, photos?: string[]) => {
+  const run = await ctx.runner.send(tutor, { from: 'kid', text: '这一题怎么做', thread, photos });
   await run.done;
   return (await readRunFile(ctx.ws, tutor, run.date, run.job))!.prompt;
 };
@@ -52,11 +52,37 @@ try {
   await say(lecture.thread);
   check('小课堂每次新开', (await enter('小课堂')).thread !== lecture.thread);
   const book = await enter('课本');
-  await say(book.thread);
+  const upload = async () => {
+    const image = 'data:image/jpeg;base64,' + Buffer.from('ffd8ffc00011080300024003012200021101031101ffd9', 'hex').toString('base64');
+    const r = await route('POST', '/api/kid/conversations/' + tutor + '/photos', ctx, { image });
+    return (r.json as { path: string }).path;
+  };
+  const originals: string[] = [];
+  for (let i = 0; i < 5; i++) originals.push(await upload());
+  await say(book.thread, originals);
+  const points = [[100, 350], [130, 410]];
+  await ctx.runner.boardEvent(tutor, book.date, { thread: book.thread, base: '作业', k: 'stroke', pts: points });
+  await ctx.runner.boardEvent(tutor, book.date, { thread: book.thread, base: '作业', k: 'view', box: [30, 300, 900, 890] });
+  const lesson = async (refresh = false) => {
+    const url = '/api/kid/lesson?' + new URLSearchParams({ tutor, date: book.date, thread: book.thread });
+    return ((await route('GET', url + (refresh ? '&resume=1' : ''), ctx)).json as { lesson: import('../src/schema/index.ts').Lesson }).lesson;
+  };
+  const pages = (l: Awaited<ReturnType<typeof lesson>>) => l.pages.flatMap(p => p.kind === 'photo' ? p.photos.map(ph => ph.src) : []);
+  const saved = await lesson();
   const oral = await enter('口语课');
-  await say(oral.thread);
+  const sixth = await upload();
+  await say(oral.thread, [sixth]);
+  check('回看原话题仍是当时的五张', pages(await lesson()).join() === originals.join());
   const oralBack = await enter('口语课');
   check('共用英语书，各自续回自己的话题', oralBack.resumed && oralBack.thread === oral.thread && oral.thread !== book.thread && (await enter('课本')).thread === book.thread);
+  const resumed = await lesson();
+  check('续课补入第六张，原阅读位置、老师的记号和孩子的笔都保留', pages(resumed).join() === [...originals, sixth].join()
+    && JSON.stringify(saved.view) === JSON.stringify(resumed.view) && JSON.stringify(saved.look) === JSON.stringify(resumed.look)
+    && JSON.stringify(resumed.pages[0].kid.ink.at(-1)) === JSON.stringify(points) && JSON.stringify(saved.pages[0].teacher) === JSON.stringify(resumed.pages[0].teacher));
+  const seventh = await upload();
+  await say(oral.thread, [seventh]);
+  const refreshed = await Promise.all([lesson(true), lesson(true)]);
+  check('两台设备刷新也能补页，重复恢复不会多铺一次', refreshed.every(l => pages(l).join() === [...originals, sixth, seventh].join()));
   const idx = await readIndex(ctx.ws, tutor, oral.date);
   const changed = { ...idx, sessions: { ...idx.sessions, [oral.thread]: { ...idx.sessions[oral.thread], runtime: '以前的运行时' } } };
   await writeIndex(ctx.ws, changed);

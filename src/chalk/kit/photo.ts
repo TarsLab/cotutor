@@ -17,7 +17,7 @@ export interface PhotoWord { text: string; box: readonly [number, number, number
 /** 照片上正文的一行:字照原样带标点,框是这一行的位置(千分比) */
 export interface PhotoLine { text: string; box: readonly [number, number, number, number] }
 /** 照片上的一道题:题号(数字)与框住整道题的框(千分比) */
-export interface PhotoQuestion { no: string; box: readonly [number, number, number, number] }
+export interface PhotoQuestion { no: string; section?: string; box: readonly [number, number, number, number] }
 /** 一张照片认出的字(还没认完的也行:有多少给多少) */
 export interface PhotoText { items: readonly PhotoWord[]; lines: readonly PhotoLine[]; questions: readonly PhotoQuestion[] }
 
@@ -47,18 +47,24 @@ export function photoBookPage(n: number, photo: { w: number; h: number }, text: 
   const blocks: BookBlock[] = [];
   for (const q of text?.questions ?? []) {
     const no = Number(q.no);
-    if (!Number.isInteger(no) || no <= 0 || seen.has(q.no)) continue;
-    seen.add(q.no);
+    const key = (q.section ?? '') + '#' + no;
+    if (!Number.isInteger(no) || no <= 0 || seen.has(key)) continue;
+    seen.add(key);
     const box: Box = [q.box[0], r1(q.box[1] * k), q.box[2], r1(q.box[3] * k)];
     const refs = page.lines.flatMap((l, i) => l.f !== PHOTO_ITEM && lineInQuestion([l.x1, l.y1, l.x2, l.y2], box) ? [{ n, i }] : []);
-    blocks.push({ kind: 'problem', no, text: refs.map((r) => page.lines[r.i].text).join(' '), refs, area: { n, box } });
+    blocks.push({ kind: 'problem', no, ...(q.section ? { head: q.section + '部分' } : {}), text: refs.map((r) => page.lines[r.i].text).join(' '), refs, area: { n, box } });
   }
   return { page, blocks };
 }
 
 /** 照片页的正文给老师看(一行一句,挑出的字词不重复;有题号的行前面带题号) */
 export function photoText(page: BookPage, blocks: readonly BookBlock[]): string[] {
-  const head = new Map<number, number>();
-  for (const b of blocks) if (b.refs.length && !head.has(b.refs[0].i)) head.set(b.refs[0].i, b.no!);
-  return page.lines.flatMap((l, i) => (l.f === PHOTO_ITEM ? [] : [head.has(i) ? `第${head.get(i)}题 ${l.text}` : l.text]));
+  const head = new Map<number, string>();
+  const pictures: string[] = [];
+  for (const b of blocks) {
+    const label = `${b.head ?? ''}第${b.no}题`;
+    if (!b.refs.length) pictures.push(label);
+    else if (!head.has(b.refs[0].i)) head.set(b.refs[0].i, label);
+  }
+  return [...page.lines.flatMap((l, i) => (l.f === PHOTO_ITEM ? [] : [head.has(i) ? `${head.get(i)} ${l.text}` : l.text])), ...pictures];
 }

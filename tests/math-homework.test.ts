@@ -34,6 +34,9 @@ check('恢复没有纸条位置的旧窗或收起纸条时，窗中心还在原�
 const questions: PhotoQuestion[] = [{ no: '1', box: [50, 80, 950, 220] }, { no: '2', box: [50, 245, 950, 485] }];
 const text = { items: [], lines: [], questions };
 const words = { one: text, two: text, three: text };
+const divided = { two: { ...text, questions: questions.map((q, i) => ({ ...q, no: '4', section: ['C','D'][i] })) } };
+check('核对分栏题裁出孩子点名的那栏，不猜同号的另一栏', homeworkQuestion(page, divided, '第二张D部分第四题', win, null)?.box.join() === questions[1].box.join()
+  && !homeworkQuestion(page, divided, '第二张第四题', win, null));
 check('手动翻到第二张，上一张的「看」不会选错原图', homeworkQuestion(page, words, '第二张，计数器那道，我写的数看清了吗', win, lesson.look)?.label === '第2张第2题');
 check('点名张和题可跨窗核对，点名不存在或多道题时不猜', homeworkQuestion(page, words, '看第三张第1题', win, lesson.look)?.src === 'three'
   && !homeworkQuestion(page, words, '第四张第2题', win, lesson.look) && !homeworkQuestion(page, words, '第一题和第二题', win, lesson.look)

@@ -17,6 +17,7 @@
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type PhotoText } from '../chalk/index.ts';
 import { LECTURE_PAGE, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
+import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
 import { dayTitle, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
@@ -31,7 +32,7 @@ export function bookLesson(index: BookIndex, name: string | null): { title: stri
 /** 课本做底:这一册的文件名、索引与分块(规则出的、vault 里改好的;src/memory/textbook-zones.ts) */
 export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 
-export type LessonPhotoText = PhotoText & { mathReview?: 'partial' | 'supplemented' };
+export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPending?: true; mathReview?: 'partial' | 'supplemented' };
 
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
@@ -74,7 +75,7 @@ export function bookPageOf(book: LessonBook, name: string | null): Extract<PageS
 export const whitePage = (): PageSource => ({ id: WHITE_PAGE, kind: 'white', title: WHITE_PAGE, pick: false });
 
 /** 一页的文字层:几页(课本的 PDF 页、照片一张一页)、在场景里的位置、分好的块;白纸、对不上的课本是空的 */
-export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[]; sheets: BookSheet[]; blocks: BookBlock[]; zones: ZonePage[] } {
+export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[]; sheets: BookSheet[]; blocks: BookBlock[]; zones: ZonePage[]; pendingQuestionPages?: number[] } {
   if (p.kind === 'book') {
     if (!src.book || p.src !== src.book.file) return { pages: [], sheets: [], blocks: [], zones: [] };
     const pages = src.book.index.pages.filter((x) => p.pages.includes(x.n));
@@ -84,7 +85,11 @@ export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[];
   if (p.kind === 'photo') {
     const layers = p.photos.map((ph, i) => photoBookPage(i + 1, ph, src.photos?.[ph.src] ?? null));
     const pages = layers.map((x) => x.page);
-    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day, p.cardRuns), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [] };
+    const pendingQuestionPages = p.photos.flatMap((ph, i) => {
+      const text = src.photos?.[ph.src];
+      return !text || text.questionsPending ? [i + 1] : [];
+    });
+    return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day, p.cardRuns), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [], pendingQuestionPages };
   }
   if (p.kind === 'workbook') {
     const wb = src.workbooks?.[p.src];
@@ -96,9 +101,21 @@ export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[];
 }
 
 /** 照片页上的「第 2 张」「第 2 张第 3 题」,练习册上的「第 2 页」「第 2 页第 3 题」 */
-const SHEET = { 张: /^第?\s*(\d{1,2})\s*张(?:\s*的?\s*第?\s*(\d{1,2})\s*题)?$/, 页: /^第?\s*(\d{1,2})\s*页(?:\s*的?\s*第?\s*(\d{1,2})\s*题)?$/ } as const;
+const SHEET = { 张: /^第?(\d+)张(?:照片)?的?(.*)$/, 页: /^第?(\d+)页(?:的?第?(\d{1,2})题)?$/ } as const;
 
 type PhotoPage = Extract<PageSource, { kind: 'photo' }>;
+
+/** 照片可按栏目和号找题。省略的栏或张数只有一种可能才移动，课本、练习册仍按自己的分块规则找。 */
+function photoBlockTarget(t: ReturnType<typeof pageText>, what: string, sheet?: number) {
+  const id = photoQuestionId(what);
+  if (!id) return sheet === undefined ? bookTarget(t.pages, t.sheets, t.blocks, what) : null;
+  const blocks = t.blocks.filter(b => (sheet === undefined || b.area?.n === sheet) && b.no === Number(id.no) && (!id.section || b.head === id.section + '部分'));
+  if (blocks.length !== 1) return null;
+  // 同张可能还会流出另一栏的 4，没指明张数时别张也可能有 C4。
+  const unfinished = t.pendingQuestionPages?.filter(n => sheet === undefined || n === sheet);
+  if (unfinished?.some(n => !id.section || n !== blocks[0].area?.n)) return null;
+  return bookTarget(t.pages, t.sheets, blocks, '第' + id.no + '题');
+}
 
 /** 作业本里每一张:哪天拍的、是那天的第几张(从 1 起)、给老师看的名字(今天的「第2张」,以前的「11月20日第2张」) */
 export function homeworkLabels(p: PhotoPage): { day: string; k: number; label: string }[] {
@@ -123,8 +140,8 @@ function homeworkDay(p: PhotoPage, name: string): string | null {
 /** 作业本上「看」:「11月20日」(那天的第一张)、「第 2 张」(今天的)、「11月20日第 2 张」、「…第 3 题」;别的同课本 */
 function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: string): { label: string; box: Box; rows?: Box[] } | null {
   const w = what.replace(/\s/g, '');
-  const m = /^(今天|\d{1,2}月\d{1,2}日|\d{4}-\d{2}-\d{2})?的?(?:第?(\d{1,2})张(?:的?第?(\d{1,2})题)?)?$/.exec(w);
-  if (!m || (!m[1] && !m[2])) return bookTarget(t.pages, t.sheets, t.blocks, what);
+  const m = /^(今天|\d{1,2}月\d{1,2}日|\d{4}-\d{2}-\d{2})?的?(?:第?(\d+)张(?:照片)?的?(.*))?$/.exec(w);
+  if (!m || (!m[1] && !m[2])) return photoBlockTarget(t, what);
   const day = m[1] ? homeworkDay(p, m[1]) : (p.day ?? null);
   if (!day) return null;
   if (!m[2] && p.day && p.cardRuns?.some(r => r.day === day && !r.after)) {
@@ -137,7 +154,7 @@ function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: stri
   if (!sh) return null;
   const name = m[2] ? labels[i].label : day === p.day ? '今天' : dayTitle(day);
   if (!m[3]) return { label: name, box: [0, sh.top, 1000, sh.top + sh.height] };
-  const hit = bookTarget(t.pages, t.sheets, t.blocks.filter((b) => b.area?.n === i + 1), `第${m[3]}题`);
+  const hit = photoBlockTarget(t, m[3], i + 1);
   return hit ? { label: `${name}${hit.label}`, box: hit.box, rows: hit.rows } : null;
 }
 
@@ -160,11 +177,11 @@ export function photoView(p: PhotoPage, t: ReturnType<typeof pageText>, box: Box
 /** 「看」照片页、练习册:第几张(页)、第几张(页)的第几题;别的同课本 */
 function photoTarget(t: ReturnType<typeof pageText>, what: string, unit: keyof typeof SHEET = '张'): { label: string; box: Box; rows?: Box[] } | null {
   const m = SHEET[unit].exec(what.replace(/\s/g, ''));
-  if (!m) return bookTarget(t.pages, t.sheets, t.blocks, what);
+  if (!m) return unit === '张' ? photoBlockTarget(t, what) : bookTarget(t.pages, t.sheets, t.blocks, what);
   const n = Number(m[1]), sh = t.sheets.find((x) => x.n === n);
   if (!sh) return null;
   if (!m[2]) return { label: `第${n}${unit}`, box: [0, sh.top, 1000, sh.top + sh.height] };
-  const hit = bookTarget(t.pages, t.sheets, t.blocks.filter((b) => b.area?.n === n), `第${m[2]}题`);
+  const hit = unit === '张' ? photoBlockTarget(t, m[2], n) : bookTarget(t.pages, t.sheets, t.blocks.filter((b) => b.area?.n === n), `第${m[2]}题`);
   return hit ? { label: `第${n}${unit}${hit.label}`, box: hit.box, rows: hit.rows } : null;
 }
 
@@ -241,7 +258,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
       }
       const t = pageText(p, src);
       const hit = p.kind === 'photo' ? (p.day ? homeworkTarget(p, t, parts.target) : photoTarget(t, parts.target)) : p.kind === 'workbook' ? photoTarget(t, parts.target, '页') : bookTarget(t.pages, t.sheets, t.blocks, parts.target);
-      return hit ? { do: { k: '看', label: hit.label, box: hit.box, ...(hit.rows?.length ? { rows: hit.rows.slice(0, LOOK_ROWS_MAX) } : {}) } } : { why: `「${parts.target}」在《${p.title}》里找不到${p.kind === 'photo' ? '(照片上认出的题没有它,或者还没认完)' : ''}` };
+      return hit ? { do: { k: '看', label: hit.label, box: hit.box, ...(hit.rows?.length ? { rows: hit.rows.slice(0, LOOK_ROWS_MAX) } : {}) } } : { why: `「${parts.target}」在《${p.title}》里找不到${p.kind === 'photo' ? '(照片上认出的题要能确定到一道，同号题请注明哪一张、哪一栏)' : ''}` };
     }
     case '圈':
     case '划':

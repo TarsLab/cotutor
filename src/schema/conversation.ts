@@ -11,6 +11,8 @@ import { ActivityRunSchema } from './activity.ts';
 import { MemoryLineSchema, MemoryProposalSchema, PendingCommitSchema } from './memory.ts';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 一轮里孩子选的照片与小课堂新画的截图合计上限。 */
+export const KID_IMAGE_LIMIT = 9;
 /** 孩子端设备的编号:服务端种的 cookie,随机 12 位十六进制 */
 export const DEVICE_ID_RE = /^[0-9a-f]{12}$/;
 

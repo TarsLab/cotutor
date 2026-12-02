@@ -1,5 +1,6 @@
 /** 数学作业核对手写时，从孩子点名的题、当前窗和老师看的题选出一块原照片。位置有歧义时由老师请孩子指题。 */
 import type { Box, Lesson, PageSource } from '../schema/index.ts';
+import { photoQuestionId } from '../shared/photo-box.ts';
 import { homeworkLabels, type LessonSource } from './lesson-fit.ts';
 import { dayTitle, homeworkPaper } from './lesson.ts';
 
@@ -32,15 +33,19 @@ export function homeworkQuestion(p: PhotoPage, words: LessonSource['photos'], sp
     const y = bounds[1] + (q.box[1] + q.box[3]) / 2000 * (bounds[3] - bounds[1]);
     return inside(view, (q.box[0] + q.box[2]) / 2, y);
   };
-  let matches = nos.length ? questions.filter(q => Number(q.no) === nos[0]) : [];
-  if (!nos.length) {
-    const looked = look && /第\s*(\d+)\s*题$/.exec(look.label);
-    if (look && looked && inside(bounds, center(look.box, 0), center(look.box, 1))) matches = questions.filter(q => q.no === looked[1] && seen(q));
+  const section = speech.match(/([a-z])\s*(?:部分|区|栏|组)/i)?.[1].toUpperCase();
+  const short = speech.match(/\b([A-Za-z])\s*(\d{1,3})\b/);
+  const number = nos[0] ?? (short ? Number(short[2]) : undefined);
+  const head = section ?? short?.[1].toUpperCase();
+  let matches = number ? questions.filter(q => Number(q.no) === number && (!head || q.section === head)) : [];
+  if (!number) {
+    const looked = look && photoQuestionId(look.label.split('张').at(-1) ?? '');
+    if (look && looked && inside(bounds, center(look.box, 0), center(look.box, 1))) matches = questions.filter(q => q.no === looked.no && (!looked.section || q.section === looked.section) && seen(q));
     if (!matches.length && view && view[3] > view[1] && view[3] - view[1] < (bounds[3] - bounds[1]) * 0.8) {
       const x = center(view, 0), y = (center(view, 1) - bounds[1]) * 1000 / (bounds[3] - bounds[1]);
       matches = questions.filter(({ box: b }) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
     }
   }
   const q = matches.length === 1 ? matches[0] : null;
-  return q ? { src: ph.src, label: labels[index].label + '第' + q.no + '题', box: [...q.box] } : null;
+  return q ? { src: ph.src, label: labels[index].label + (q.section ? q.section + '部分' : '') + '第' + q.no + '题', box: [...q.box] } : null;
 }

@@ -1,5 +1,6 @@
 /** 讲稿里的动作落到页上(src/board/lesson-fit.ts):照页的文字层找框、先翻再看、落不了的记一句;铺着页的一节卡都不上页。书是 tests/_math-book.ts 造的,照片认出的字写在这里。 */
-import { bookPageOf, fitActs, fitSection, lessonOpen, sectionActs, whitePage } from '../src/board/lesson-fit.ts';
+import { bookPageOf, fitActs, fitSection, lessonOpen, pageText, sectionActs, whitePage } from '../src/board/lesson-fit.ts';
+import { photoText } from '../src/chalk/index.ts';
 import { lessonInit, lessonPage, lessonStep, lessonStrip } from '../src/board/lesson.ts';
 import { parseBoard } from '../src/board/parse.ts';
 import type { Lesson, LineAct } from '../src/schema/index.ts';
@@ -93,5 +94,28 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
   check('翻 白纸:加一张白纸页;白纸上不用先看就能写;白纸上没有可看的;翻 作业 回到照片', w.acts[0].do?.k === '翻' && w.acts[1].do?.k === '写' && !w.acts[2].do && w.acts[3].do?.k === '翻' && w.lesson.at === '作业' && w.lesson.pages.length === 2, JSON.stringify(w.why));
   check('白纸页上写的落在白纸条上', lessonStrip(fitActs(withPhoto, [A('翻', '白纸'), A('写', '23 + 18 =')], { book: null }).lesson)?.items[0].kind === 'write' && whitePage().kind === 'white');
   check('还没拍照片:翻 作业 落不了', !fitActs(lessonInit(), [A('翻', '作业')], { book: null }).acts[0].do);
+}
+{
+  const ph = { src: 'captures/2026-11-16/1900-2.jpg', w: 768, h: 1024 };
+  const photos = { [ph.src]: { items: [], questions: [
+    { section: 'C', no: '4', box: [790, 70, 990, 240] as const },
+    { section: 'D', no: '4', box: [70, 650, 960, 720] as const },
+  ], lines: [{ text: 'can fan cat', box: [300, 670, 690, 700] as const }] } };
+  for (const day of [undefined, '2026-11-16']) {
+    const lesson = lessonStep(lessonInit(), { t: 'photo', photos: [{ ...ph, src: 'first.jpg' }, ph], pick: true, day });
+    const src = { book: null, photos };
+    const { acts } = fitActs(lesson, [A('看', '第2张C4'), A('看', '第2张的 D部分第4题'), A('看', '第2张第4题'), A('看', '第4题'), A('看', '第1张D4')], src);
+    const [pan, fan] = acts.map(a => a.do);
+    check('同一张照片上下两栏都可定位，未写栏目或张数写错就不移动', pan?.k === '看' && fan?.k === '看' && pan.box[3] < fan.box[1] && fan.label === '第2张D部分第4题' && acts.slice(2).every(a => !a.do));
+    const t = pageText(lessonPage(lesson)!, src);
+    const notes = photoText(t.pages[1], t.blocks);
+    check('给老师的页文字标出风扇题，有图无字的平底锅题也有叫法', notes.includes('D部分第4题 can fan cat') && notes.includes('C部分第4题'));
+    const partial = { ...photos[ph.src], questions: photos[ph.src].questions.slice(0, 1), questionsPending: true as const };
+    const first = fitActs(lesson, [A('看', '第2张第4题'), A('看', '第2张C4')], { book: null, photos: { [ph.src]: partial } });
+    check('还在认这一张时，只认出 C4 也不会把没写栏的第四题跳到 C4', !first.acts[0].do && first.acts[1].do?.k === '看');
+    const waiting = fitActs(lesson, [A('看', 'C4')], src);
+    const complete = fitActs(lesson, [A('看', 'C4')], { book: null, photos: { ...photos, 'first.jpg': { items: [], lines: [], questions: [] } } });
+    check('省略张数时，等其他照片也认完，能唯一找到 C4 才移窗', !waiting.acts[0].do && complete.acts[0].do?.k === '看');
+  }
 }
 done();

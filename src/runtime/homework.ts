@@ -106,6 +106,26 @@ export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: st
   return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, day: today };
 }
 
+/** 续同一天的课时，把别的入口新收的照片接到册尾。旧页、窗、笔迹和已翻开的历史批次都沿用话题里的坐标。 */
+export async function resumePhotoBook(ws: Workspace, tutor: string, date: string, thread: string): Promise<Lesson> {
+  const lesson = await readLesson(ws, tutor, date, thread);
+  const album = lesson.pages.find(p => p.kind === 'photo' && p.day === date);
+  if (!album) return lesson;
+  const { photos } = await homeworkDayPage(ws, photoBook(ws, tutor, album.title), date);
+  return updateLesson(ws, tutor, date, thread, l => {
+    const page = l.pages.find(p => p.id === album.id);
+    if (page?.kind !== 'photo' || page.day !== date || page.title !== album.title) return l;
+    const known = new Set(page.photos.map(ph => ph.src));
+    const added: PagePhoto[] = [];
+    for (const ph of photos) if (!known.has(ph.src)) {
+      added.push(ph);
+      known.add(ph.src);
+    }
+    if (!added.length) return l;
+    return { ...l, pages: l.pages.map(p => p === page ? { ...page, photos: [...page.photos, ...added] } : p) };
+  });
+}
+
 /** 目录跳转和滚到顶共用。旧照片往负坐标排，孩子眼前的照片、已存的笔和同时到的老师动作都保留原坐标。
  * cursor 是客户已经看到的上一批边界。同一批重试或在两台设备上打开，回到同一个已落盘的位置。 */
 export async function earlierPhotos(ws: Workspace, tutor: string, date: string, thread: string, cursor: string) {

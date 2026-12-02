@@ -13,6 +13,7 @@ import { DICTATION_PROMPT_DEFAULT, DICTATION_PROMPT_EN_DEFAULT, DICTATION_DEFAUL
 import { fillSlots } from '../../schema/index.ts';
 import { DICTATION_SAY_MAX, dictationEmoji, dictationWordLang, type DictationLang } from '../../schema/dictation.ts';
 import type { Look } from '../look.ts';
+import { photoQuestionId } from '../../shared/photo-box.ts';
 
 export const VISION_TIMEOUT_MS = 120_000;
 
@@ -47,6 +48,7 @@ export interface PhotoLine {
 /** 一道题:题号与它在照片上的框(0–1000) */
 export interface PhotoQuestion {
   no: string;
+  section?: string;
   box: [number, number, number, number];
 }
 
@@ -85,7 +87,7 @@ const FULL_RULE_BOXED = `3. 最后是全文:照片上的正文一行写一行,�
    - full:这一行的字照原样,带标点;照片上在哪儿换行就在哪儿断,不把两行并成一行。
    - box:这一行汉字在照片上的位置(不含上面的拼音),同样的千分比,紧贴着字。`;
 /** 照片页还要每道题在哪(老师「看 第 3 题」照它移,白纸条贴着题框的下沿);接在全文后面,有题号才写 */
-const QUESTION_RULE = `4. 照片上有题号的(作业、练习),每道题一行 {"question": "3", "box": [左, 上, 右, 下]}:question 写题号的数字;box 框住这一整道题(题号、题目、图、要填的空、孩子写的答案都在里面),同样的千分比。大题里的小题不单列。没有题号不写。`;
+const QUESTION_RULE = `4. 逐栏找有题号的练习，每道编号的题一行 {"question": "3", "box": [左, 上, 右, 下]}，框住这道题的题号、图、字、空格和手写答案，用整张照片的千分比。有栏目编号时加 "section": "D"，照抄印着的栏目编号。例如 C 栏和 D 栏各有 1–4 题就给八个框，C 的 4 和 D 的 4 分别框在各自那一栏。没有栏目编号就省略 section。没有题号不写。`;
 export const FORMAT_BOXED = `${FORMAT.replace(FULL_RULE, FULL_RULE_BOXED)}\n${QUESTION_RULE}`;
 
 /** 英文单词的格式:一项一个单词;kind 只分 word(单词表、要会写的)与 read(会认就行)、other */
@@ -199,10 +201,10 @@ export class LineReader implements PhotoProgress {
     }
     if (!isObj(v)) return;
     if ('question' in v && !('text' in v)) {
-      const no = String(v.question ?? '').replace(/[^0-9]/g, '');
+      const id = photoQuestionId(String(v.question ?? ''), str(v.section) ?? undefined);
       const box = boxOf(v.box);
-      if (!no || !box || this.questions.some((q) => q.no === no)) return;
-      this.questions.push({ no, box });
+      if (!id || !box || this.questions.some(q => q.no === id.no && q.section === id.section)) return;
+      this.questions.push({ ...id, box });
     } else if ('lesson' in v && !('text' in v)) {
       this.lesson = str(v.lesson);
     } else if ('full' in v && !('text' in v)) {

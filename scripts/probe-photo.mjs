@@ -83,8 +83,9 @@ try {
 
   // ---- 发照片屏:相册选 2 张 → 第一张裁掉右边、画一笔 → 打一句 → 发一条 ----
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; if (d && !d.pending && d.messages.every((m) => !m.pending)) break; await sleep(250); }
-  const picks = [192, 512].map((n) => join(home, `pick-${n}.png`));
-  for (const [i, n] of [192, 512].entries()) writeFileSync(picks[i], Buffer.from(await (await fetch(`${base}/icon-${n}.png`)).arrayBuffer()));
+  const icons = await Promise.all([192, 512].map(async n => Buffer.from(await (await fetch(`${base}/icon-${n}.png`)).arrayBuffer())));
+  const picks = Array.from({ length: 10 }, (_, i) => join(home, `pick-${i}.png`));
+  picks.forEach((file, i) => writeFileSync(file, icons[i % 2]));
   await send('Page.navigate', { url: base });
   await until(`document.querySelector('#tabs [data-tutor="math-tutor"]')?.offsetWidth`);
   await tapControl(send, evaluate, '#tabs [data-tutor="math-tutor"]');
@@ -102,9 +103,13 @@ try {
   const docNode = await send('DOM.getDocument', { depth: -1 });
   const inputNode = await send('DOM.querySelector', { nodeId: docNode.result.root.nodeId, selector: 'body > input[type=file][multiple]' });
   await send('DOM.setFileInputFiles', { nodeId: inputNode.result.nodeId, files: picks });
+  ok('选十张时说明数量和上限，可以重新选，尚未进入发送', await until("document.querySelector('#sheet.on #sheet-note')?.textContent.includes('选了 10 张，这次最多发 9 张') && !document.querySelector('#ps.on')"));
+  await tapControl(send, evaluate, '#sheet .opts label:first-child');
+  const retry = await send('DOM.querySelector', { nodeId: docNode.result.root.nodeId, selector: '#sheet input[multiple]' });
+  await send('DOM.setFileInputFiles', { nodeId: retry.result.nodeId, files: picks.slice(0, 6) });
   let opened = null;
   for (let i = 0; i < 40 && !opened; i++) { opened = await evaluate(`(() => { const ps = document.querySelector('#ps'); return ps.classList.contains('on') && document.querySelector('#ps-cv').width > 0 ? { strip: document.querySelectorAll('#ps-strip .t').length } : null; })()`); if (!opened) await sleep(250); }
-  ok('相册选 2 张 → 发照片屏开、缩略图条两张', opened?.strip === 2, JSON.stringify(opened));
+  ok('相册选六张，预览与已选数量都是六张', opened?.strip === 6 && await evaluate("document.querySelector('#ps-count').textContent === '已选 6 张'"), JSON.stringify(opened));
   const shot = async (name) => { if (!shots) return; const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `ps-${name}.png`), Buffer.from(r.result.data, 'base64')); };
   await shot('view');
   const tap = (sel) => tapControl(send, evaluate, sel);
@@ -130,9 +135,9 @@ try {
   let mine = null;
   for (let i = 0; i < 80 && !mine; i++) { const d = (await api('GET', '/api/kid/conversations/math-tutor/today')).json; const m = d?.messages[before]; if (m && !m.pending) mine = m; else await sleep(250); }
   const closed = await evaluate(`!document.querySelector('#ps').classList.contains('on')`);
-  ok('发出去:屏关、一条消息、只有照片(问句是「拍了 2 张」)、两张照片都是 jpg', closed && mine?.question === '(拍了 2 张)' && mine?.photos?.length === 2 && mine.photos.every((p) => /^captures\/\d{4}-\d{2}-\d{2}\/\d{4}-\d+\.jpg$/.test(p)), JSON.stringify({ closed, q: mine?.question, photos: mine?.photos }));
+  ok('六张按一条消息发送并全部落盘', closed && mine?.question === '(拍了 6 张)' && new Set(mine.photos).size === 6 && mine.photos.every((p) => /^captures\/\d{4}-\d{2}-\d{2}\/\d{4}-\d+\.jpg$/.test(p)), JSON.stringify({ closed, q: mine?.question, photos: mine?.photos }));
   const sizes = await evaluate(`Promise.all(${JSON.stringify(mine?.photos ?? [])}.map((p) => new Promise((r) => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.onerror = () => r(null); im.src = '/api/kid/image?p=' + encodeURIComponent(p); })))`);
-  ok('第一张是裁过的(宽 < 高)、第二张没改(512 见方,不放大)', sizes?.[0] && sizes[0][0] < sizes[0][1] && sizes[0][1] === 192 && sizes?.[1]?.[0] === 512 && sizes[1][1] === 512, JSON.stringify(sizes));
+  ok('只有第一张裁过，六张仍照选择顺序', sizes?.[0] && sizes[0][0] < sizes[0][1] && sizes[0][1] === 192 && sizes.slice(1).every(([w,h], i) => w === h && w === [512,192][i % 2]), JSON.stringify(sizes));
   ws.close();
 } catch (err) {
   console.error('✗ 探针出错:', err instanceof Error ? err.message : err);

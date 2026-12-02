@@ -552,7 +552,7 @@ function blocksBox(pages: readonly BookPage[], sheets: readonly BookSheet[], bs:
 const RANGE = /^第?\s*(\d{1,2})\s*(?:[-–—~～到至]\s*第?\s*(\d{1,2}))?\s*(?:自然)?段$/;
 const PAGE = /^第?\s*(\d{1,3})\s*页$/;
 const EXAMPLE = /^例\s*(\d{1,2})$/;
-const PROBLEM = /^(做一做|练一练|试一试|整理和复习)?\s*的?\s*第?\s*(\d{1,2})\s*(?:题|小题)$/;
+const PROBLEM = /^(做一做|练一练|试一试|整理和复习)?\s*的?\s*第?\s*(\d{1,3})\s*(?:题|小题)$/;
 
 /**
  * 老师的「看」→ 那一块(场景坐标)与给人看的名字。认这几种写法(下面几种认不出的,先照分块的叫法 label 找,再认栏目名、原话):

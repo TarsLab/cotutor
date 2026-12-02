@@ -34,6 +34,7 @@ const { startFakeTeacher } = await import(join(repo, 'tests', '_fake-teacher.ts'
 
 // 假看图:这一张认出一道第 3 题(框住整张)和 (1) 那一行
 const LINES = [
+  '{"text":"jam","kind":"word","box":[555,420,625,460],"pick":true}',
   '{"full": "2.下面是某小学一层安全疏散示意图。", "box": [50, 45, 540, 90]}',
   '{"full": "(1)心理辅导室的东面有(美术教室)和(楼梯)。", "box": [64, 638, 700, 686]}',
   '{"question": "3", "box": [40, 30, 980, 900]}',
@@ -154,6 +155,44 @@ try {
   // 「请 圈」写在第二句后面:那一句念完(或嘴静下来 5 秒)才落,笔这时才落得下
   await sleep(6000);
   console.log('  ', await shot('3-看第3题.png'));
+
+  // 直接从显示出来的照片量落点，才能抓到舞台把原图像素又套在千分比词框上的回归。
+  const photoPoint = (x, y) => stageEval(`(d, f) => {
+      const r = [...d.querySelectorAll('.bk-page')].map(e => e.getBoundingClientRect()).sort((a,b) => a.top - b.top).at(-1);
+      return { x: f.x + r.x + r.width * ${x}, y: f.y + r.y + r.height * ${y} };
+  }`);
+  const tapPhoto = async (x, y) => {
+    let pt = await photoPoint(x, y);
+    if (pt.y < 90 || pt.y > 720) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: 400, deltaX: 0, deltaY: Math.round(pt.y - 400) });
+      await sleep(500); pt = await photoPoint(x, y);
+    }
+    await tapAt(pt.x, pt.y);
+  };
+  await tapPhoto(.59, .44);
+  const hit = await until("document.querySelector('#st-pick:not([hidden]) .pk-wd')?.dataset.w === 'jam'", 2500);
+  ok('按显示尺寸点在词框里，弹出对应英文词卡', hit);
+  if (hit) await tap('#st-pick-x');
+  await tapPhoto(.80, .53);
+  await sleep(350);
+  ok('点词旁的空白处保持收卡', await evaluate("document.querySelector('#st-pick').hidden"));
+  const doubleTap = async pt => {
+    for (let i = 0; i < 2; i++) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(65);
+    }
+    await sleep(420);
+  };
+  const width = () => stageEval("d => d.querySelector('.bk-page').getBoundingClientRect().width");
+  const originalWidth = await width();
+  await doubleTap(await photoPoint(.59, .44));
+  const enlarged = await width();
+  await tapPhoto(.59, .44);
+  const zoomHit = await until("document.querySelector('#st-pick:not([hidden]) .pk-wd')?.dataset.w === 'jam'", 2500);
+  ok('双击放大两倍后，原图上的同一个词仍能点读', enlarged > originalWidth * 1.9 && zoomHit);
+  if (zoomHit) await tap('#st-pick-x');
+  await doubleTap(await photoPoint(.59, .44));
 
   // 四、笔画一道,给老师看:先交窗里的图,再发交了
   const pen = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen' });

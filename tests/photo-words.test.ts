@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import jpeg from 'jpeg-js';
 import { join } from 'node:path';
 import { check, done } from './_check.ts';
 import { kidSend } from './_kid-send.ts';
@@ -103,7 +104,8 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   const now = new Date(2026, 10, 13, 19, 5);
   asked.length = 0;
-  const ctx = createContext(loadWorkspace(root), { now: () => now, look: fakeLook() });
+  let look = fakeLook();
+  const ctx = createContext(loadWorkspace(root), { now: () => now, look: o => look(o) });
   const wait = async (tutor: string): Promise<void> => { for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25)); };
   const upload = async (tutor: string): Promise<string> => ((await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: `data:image/jpeg;base64,${JPG.toString('base64')}` })).json as { path: string }).path;
   const words = async (path: string): Promise<{ status: number; json: { state?: string; items?: { text: string }[]; lines?: { text: string }[] } }> => route('GET', `/api/kid/photo-words?p=${encodeURIComponent(path)}`, ctx) as never;
@@ -132,6 +134,37 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   check('没有「认字收到什么」的话题里发照片:不认(不花这个钱)', asked.length === 1 && (await words(p2)).json.state === 'none');
 
   check('不是 captures/ 里的文件、越界的路径:404', (await words('cotutor.json')).status === 404 && (await words('../x.jpg')).status === 404 && (await words('captures/没有.jpg')).status === 404);
+  // 从真实交图入口送入上下两块不同颜色的照片。窗图用另一张，解码局部后核对它取自哪块原纸。
+  const pixels = Buffer.alloc(100 * 150 * 4, 255);
+  for (let y = 70; y < 150; y++) for (let x = 0; x < 100; x++) {
+    const i = (y * 100 + x) * 4; pixels[i] = 16; pixels[i + 1] = 32;
+  }
+  const image = jpeg.encode({ width: 100, height: 150, data: pixels }, 92).data;
+  const math = 'math-tutor';
+  const photo = ((await route('POST', '/api/kid/conversations/math-tutor/photos', ctx, { image: 'data:image/jpeg;base64,' + image.toString('base64') })).json as { path: string }).path;
+  const questions = [{ question: '1', box: [40, 100, 960, 420] }, { question: '2', box: [60, 520, 940, 850] }];
+  let attempts = 0;
+  look = async o => {
+    const rows = attempts++ ? [{ full: '58+1=', box: [90, 140, 350, 180] }, { full: '写作68', box: [160, 650, 330, 720] }] : [{ full: '每日一练', box: [80, 10, 940, 50] }];
+    const text = [...rows, ...questions].map(row => JSON.stringify(row)).join('\n');
+    o.onDelta?.(text + '\n');
+    return { ok: true, text, ms: 1 };
+  };
+  const entered = await kidSend(ctx, math, { text: '', via: { button: 'check' }, photos: [photo] });
+  await wait(math); await ctx.runner.flush();
+  const thread = String(entered.json.thread), date = String(entered.json.date);
+  const run = (job: unknown): { prompt: string; boards?: string[] } => JSON.parse(readFileSync(join(root, 'conversations', math, `${date}.${job}.run.json`), 'utf8'));
+  await ctx.runner.boardEvent(math, date, { thread, base: '作业', k: 'shot', box: [0, 1000, 1000, 1340], image: 'data:image/jpeg;base64,' + JPG.toString('base64') });
+  const answer = await kidSend(ctx, math, { thread, text: '第一张第二题，我写的数看清了吗？' });
+  await wait(math);
+  const sentRun = run(answer.json.job), boards = sentRun.boards ?? [];
+  const detail = boards[1] ? jpeg.decode(readFileSync(join(root, boards[1]))) : null;
+  check('数学作业补认后的题文、当轮窗图和原图裁出的那一道一并交给老师', attempts === 2 && sentRun.prompt.includes('写作68') && sentRun.prompt.includes('第1张第2题的原照片局部')
+    && boards.length === 2 && boards[0].endsWith('.shot.jpg') && detail?.width === 90 && detail.height < 60 && detail.data[2] > 235 && detail.data[0] < 40, JSON.stringify(boards));
+  const again = await kidSend(ctx, math, { thread, text: '好' });
+  await wait(math);
+  const later = run(again.json.job);
+  check('普通接话时不再附原图局部，补过的页文字也只交一次', !later.boards?.length && !later.prompt.includes('写作68') && attempts === 2);
   await teacher.close();
 }
 

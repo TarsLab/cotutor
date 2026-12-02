@@ -1321,8 +1321,8 @@ ${HOME_TILES_JS}
     if (m.type === 'read') { pickHide(); readTap(m); return; }
     if (m.type === 'hear') { pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
-    if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box }, { k: 'view', box: m.box }); previewSoon(PV_HAND_MS); return; }
-    if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, image: m.image } }); return; }
+    if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box, space: m.space }, { k: 'view', box: m.box, space: m.space }); previewSoon(PV_HAND_MS); return; }
+    if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, space: m.space, image: m.image } }); return; }
     if (m.type === 'paper' && LS.paper?.job === m.job && m.page === LS.l?.at) {
       LS.paper = null; playRec({ k: 'paper', when: 'reply', job: m.job, image: m.image }); return;
     }

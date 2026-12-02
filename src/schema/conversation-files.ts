@@ -23,6 +23,8 @@ export interface ConversationFiles {
   paper: (job: string, when: 'sent' | 'reply') => string;
   /** 圈附近的图:没交时在话题旁边,交出去收进对应轮次。 */
   ringCrop: (job: string, id: string, pending?: boolean) => string;
+  /** 数学作业这一轮核对手写的题目，取自上传的原图。 */
+  question: (job: string) => string;
   /** 话题的预览图 <date>.<话题>.preview.jpg:孩子端板停下来时舞台导的一张小图,首页续着的册用它;只留最新一张 */
   preview: (thread: string) => string;
   /** 一节课的状态 <date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts):页集、窗、每页老师的一层、孩子的一层、开放的 */
@@ -45,6 +47,7 @@ export function conversationFiles(conversationsDir: string, tutor: string, date:
     shot: (id) => `${base}.${id}.shot.jpg`,
     paper: (job, when) => `${base}.${job}.paper-${when}.jpg`,
     ringCrop: (job, id, pending) => `${base}.${job}.${pending ? 'pending-ring' : 'ring'}.${id}.jpg`,
+    question: (job) => `${base}.${job}.question.jpg`,
     preview: (thread) => `${base}.${thread}.preview.jpg`,
     lesson: (thread) => `${base}.${thread}.lesson.json`,
   };

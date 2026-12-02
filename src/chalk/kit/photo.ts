@@ -6,6 +6,7 @@
  * 行里一个字多宽照行框按字数等分(课文正文差不多等宽、标点占一格);挑出的字词框更紧,也各当一行放在前面(找字先找到它)。
  * 手拍的歪照片上行框是正的、字是斜的,等分出来的位置只是大概(scripts/probe-photo-boxes.mjs 的结论)。
  */
+import { lineInQuestion } from '../../shared/photo-box.ts';
 import type { BookLine, BookPage } from '../../schema/index.ts';
 import type { BookBlock } from './book.ts';
 
@@ -49,7 +50,7 @@ export function photoBookPage(n: number, photo: { w: number; h: number }, text: 
     if (!Number.isInteger(no) || no <= 0 || seen.has(q.no)) continue;
     seen.add(q.no);
     const box: Box = [q.box[0], r1(q.box[1] * k), q.box[2], r1(q.box[3] * k)];
-    const refs = page.lines.flatMap((l, i) => { const cx = (l.x1 + l.x2) / 2, cy = (l.y1 + l.y2) / 2; return l.f !== PHOTO_ITEM && cx >= box[0] && cx <= box[2] && cy >= box[1] && cy <= box[3] ? [{ n, i }] : []; });
+    const refs = page.lines.flatMap((l, i) => l.f !== PHOTO_ITEM && lineInQuestion([l.x1, l.y1, l.x2, l.y2], box) ? [{ n, i }] : []);
     blocks.push({ kind: 'problem', no, text: refs.map((r) => page.lines[r.i].text).join(' '), refs, area: { n, box } });
   }
   return { page, blocks };

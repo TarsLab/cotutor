@@ -31,7 +31,7 @@ import { deriveKidView, truncateReply } from './kid-view.ts';
 import { parseSections } from '../board/sections.ts';
 import { threadDigest } from './context/thread-digest.ts';
 import { type RunEvent, type RunEventEnvelope, type RunEventInput } from '../schema/index.ts';
-import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PEN_ASKS, PHOTO_PAGE, type ActivityBase, type Box, type Lesson, type LessonAct, type LessonEvent, type PagePhoto, canonicalSubject, subjectLang, MEMORY_MAX_PER_TURN, MEMORY_TIDY_CAP, VAULT_PACK_ROLES, resolvePolicy, type ContextPack, type ConversationIndex, type MemoryProposal, type PendingMemory, type ActivityRun, type ConversationMessage, type MessageFrom, type MessageVia, type Policy, type Timing, type Workbook } from '../schema/index.ts';
+import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PEN_ASKS, PHOTO_PAGE, PhotoSpaceSchema, type ActivityBase, type Box, type Lesson, type LessonAct, type LessonEvent, type PagePhoto, canonicalSubject, subjectLang, MEMORY_MAX_PER_TURN, MEMORY_TIDY_CAP, VAULT_PACK_ROLES, resolvePolicy, type ContextPack, type ConversationIndex, type MemoryProposal, type PendingMemory, type ActivityRun, type ConversationMessage, type MessageFrom, type MessageVia, type Policy, type Timing, type Workbook } from '../schema/index.ts';
 import { UsageError } from '../shared/errors.ts';
 import type { Workspace } from '../schema/index.ts';
 import { deleteThread, readIndex, snapshotSources, writeIndex, writeRunFile } from './journal/store.ts';
@@ -46,12 +46,15 @@ import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import type { Look } from '../scenes/look.ts';
-import { photoPromptFrom, recognizeWith } from '../scenes/photo-words/recognize.ts';
-import { readWords, startWords } from '../scenes/photo-words/store.ts';
+import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
+import { missingMathText, readWords, startWords } from '../scenes/photo-words/store.ts';
 import { activityKey, canResume, resumableThreads } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonSource } from '../board/lesson-fit.ts';
+import { photoWindow } from '../board/photo-strip.ts';
+import { homeworkQuestion } from '../board/homework-question.ts';
+import { cropPhotoDetail } from '../media/photo-detail.ts';
+import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonPhotoText, type LessonSource } from '../board/lesson-fit.ts';
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos, photoBook } from './homework.ts';
@@ -60,7 +63,7 @@ import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings } from '../memory/card-readings.ts';
 import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
-import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText, type PhotoText } from '../chalk/index.ts';
+import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex, listBooks, pickBook } from '../memory/textbook-pdf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
@@ -521,17 +524,19 @@ export class Runner {
       if (shot && page.kind === 'book' && (page.layout === 'prose' || page.title === BOOK_TOC) && !wrote) return null;
       const src = await this.lessonSource(ws, tutor, page.kind === 'book', lesson);
       const t = pageText(page, src);
-      const text = (page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, box) : bookView(t.pages, t.sheets, t.blocks, box)).slice(0, 80);
+      const space = page.kind === 'photo' && page.day && b.space ? PhotoSpaceSchema.safeParse(b.space).data : undefined;
+      const photoBox = page.kind === 'photo' && page.day ? photoWindow(space ?? null, box) : undefined;
+      const text = (photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box)).slice(0, 80);
       if (shot) {
         const file = conversationFiles(ws.dirs.conversations, tutor, date).shot(thread);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(`${file}.tmp`, shot);
         await rename(`${file}.tmp`, file);
-        await appendBoard(ws, tutor, date, thread, { at, k: 'shot', text, base });
+        await appendBoard(ws, tutor, date, thread, { at, k: 'shot', text, base, ...(photoBox ? { photoBox } : {}) });
         return { thread, say: null, shot: true };
       }
-      await appendBoard(ws, tutor, date, thread, { at, k: 'view', text, base });
-      await step({ t: 'view', box });
+      await appendBoard(ws, tutor, date, thread, { at, k: 'view', text, base, ...(photoBox ? { photoBox } : {}) });
+      await step({ t: 'view', box, space });
       // 这一册翻到哪、窗停在哪(下次进门摆回来);目录不记
       if (page.kind === 'book' && page.title !== BOOK_TOC) await rememberBook(ws, page.src, page.title, new Date(at), box);
       else if (page.kind === 'workbook') await rememberBook(ws, workbookPageId(page.src), page.title, new Date(at), box);
@@ -572,8 +577,8 @@ export class Runner {
   }
 
   /** 照片页上每张认出的字(还没认、没认成的没有);running = 还在认的那几张 */
-  private async photoTexts(ws: Workspace, l: Lesson): Promise<{ photos: Record<string, PhotoText>; running: string[] }> {
-    const photos: Record<string, PhotoText> = {};
+  private async photoTexts(ws: Workspace, l: Lesson): Promise<{ photos: Record<string, LessonPhotoText>; running: string[] }> {
+    const photos: Record<string, LessonPhotoText> = {};
     const running: string[] = [];
     for (const p of l.pages) {
       if (p.kind !== 'photo') continue;
@@ -581,7 +586,7 @@ export class Runner {
         const rec = await readWords(join(ws.root, ph.src));
         if (!rec) continue;
         if (rec.state === 'running') running.push(ph.src);
-        photos[ph.src] = { items: rec.items.flatMap((x) => (x.box ? [{ text: x.text, box: x.box }] : [])), lines: rec.lines ?? [], questions: rec.questions ?? [] };
+        photos[ph.src] = { items: rec.items.flatMap((x) => (x.box ? [{ text: x.text, box: x.box }] : [])), lines: rec.lines ?? [], questions: rec.questions ?? [], ...(rec.mathReview ? { mathReview: rec.mathReview } : {}) };
       }
     }
     return { photos, running };
@@ -669,7 +674,7 @@ export class Runner {
    * 上一轮以后舞台交过窗里的图(shot)就挪成这一轮的(<date>.<job>.shot.jpg),shot 是它的绝对路径,随这一轮附给老师。
    * told = 这一轮给了哪几页的字(收尾记进板的日志,以后不重给)
    */
-  private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string, x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: { compact: boolean; fresh: readonly string[]; /** 孩子这一条带来的、页上状态里没有的(小课堂看的情况、画的几处) */ did?: readonly string[]; /** 这节课认不认照片上的字(activity 有「认字收到什么」);false 时不说「还在认」 */ reads?: boolean }): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; boards: string[] }> {
+  private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string, x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: { compact: boolean; math: boolean; verify: string | null; fresh: readonly string[]; /** 孩子这一条带来的、页上状态里没有的(小课堂看的情况、画的几处) */ did?: readonly string[]; /** 这节课认不认照片上的字(activity 有「认字收到什么」);false 时不说「还在认」 */ reads?: boolean }): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; boards: string[] }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -684,6 +689,9 @@ export class Runner {
     let teacher: string[] = [];
     /** 课本、练习册格子的名字(分块的作答区):孩子在格里写了哪几格,照名字说 */
     let cellLabels: Record<string, string> | undefined;
+    const lastWindow = [...events].reverse().find(e => (e.k === 'view' || e.k === 'shot') && e.base === page?.id);
+    const photoViewBox = lastWindow && (lastWindow.k === 'view' || lastWindow.k === 'shot') && lastWindow.photoBox
+      || (page?.kind === 'photo' && x.lesson.view ? photoWindow(x.lesson.viewSpace ?? null, x.lesson.view) : null);
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
     let show = '还没有页';
     if (page?.kind === 'book') {
@@ -711,13 +719,14 @@ export class Runner {
       if (todayCards.length) show += '。今天问过的字：' + todayCards.slice(-20).map(c => [c.char, c.reading, c.word].filter(Boolean).join('／')).join('、') + '。';
       const positions = homeworkPaper(page.photos, page.day, page.origin, page.cardRuns).boxes;
       const near = (b: Box | null | undefined): number[] => b ? positions.flatMap((p, i) => p[1] < b[3] && p[3] > b[1] ? [i] : []) : [];
-      for (const i of [...new Set([...today, ...near(x.lesson.view), ...near(x.lesson.look?.box)])].sort((a, b) => a - b)) {
-        const ph = page.photos[i];
-        const id = `${PHOTO_PAGE}#${ph.src}`;
-        const t = x.src.photos?.[ph.src];
+      for (const i of [...new Set([...today, ...near(photoViewBox), ...near(x.lesson.look?.box)])].sort((a, b) => a - b)) {
+        const ph = page.photos[i], t = x.src.photos?.[ph.src];
+        const id = `${PHOTO_PAGE}#${ph.src}${t?.mathReview ? '#' + t.mathReview : ''}`;
         if (!t || x.running.includes(ph.src) || told.has(id)) continue;
         const layer = photoBookPage(i + 1, ph, t);
-        notes.push({ id, name: labels[i].label, text: clipNote(photoText(layer.page, layer.blocks)) });
+        const lines = photoText(layer.page, layer.blocks);
+        if (t.mathReview === 'partial' || (opts.math && missingMathText(t))) lines.unshift('部分题框里的文字没认全，读题请看照片。');
+        notes.push({ id, name: labels[i].label, text: clipNote(lines) });
       }
     } else if (page?.kind === 'photo') {
       const n = page.photos.length;
@@ -776,13 +785,21 @@ export class Runner {
     const fresh = page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
     const shot = fresh ? await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined) : undefined;
     const did = [...(opts.did ?? []), ...inked];
-    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
     const boards = shot ? [shot] : [];
     for (const ring of page?.kid.rings ?? []) {
       if (ring.job !== job) continue;
       const crop = files.ringCrop(job, ring.id);
       if (await access(crop).then(() => true, () => false)) boards.push(crop);
     }
+    if (opts.verify && page?.kind === 'photo' && page.day) {
+      const q = homeworkQuestion(page, x.src.photos, opts.verify, photoViewBox, x.lesson.look);
+      const dest = files.question(job);
+      if (q && await cropPhotoDetail({ photo: join(ws.root, q.src), box: q.box, dest }).catch(() => false)) {
+        boards.push(dest);
+        teacher.push(`最后一张附图是${q.label}的原照片局部。纸上的手写看这张，刚在屏幕上写的看窗图。辨不清的数字请孩子读一遍。`);
+      } else teacher.push('核对手写时请直接看照片或窗图。拿不准哪道题、哪个数字，请孩子指题或读一遍。');
+    }
+    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
     return { slate, notes, told: notes.map((n) => n.id), boards };
   }
 
@@ -914,18 +931,22 @@ export class Runner {
    * 不等它:起了就回,认的过程一行一行落盘;activity 没有那一节就不认。
    */
   private async startPhotoWords(ws: Workspace, tutor: string, activity: string, photos: readonly string[]): Promise<void> {
-    const tool = (await readActivity(ws, tutor, activity))?.tools.find((x) => x.tool === '认字');
+    const def = await readActivity(ws, tutor, activity);
+    const tool = def?.tools.find(x => x.tool === '认字');
     if (!tool) return;
     // 全文的每一行也要框:正文里没被挑出来的字,孩子也能点
     // 认中文还是英文:照这位老师的学科(英语老师认单词)
     const lang = subjectLang(ws.config.tutors[tutor]?.subject);
     const text = photoPromptFrom(tool.prompt, lang, { boxed: true });
     const model = ws.config.dictation.model;
+    const read = (prompt: string): Recognize => (image, progress) => recognizeWith(this.look, image, progress, { model, text: prompt, lang });
+    const mathRetry = def && activityBase(def) === 'homework' && canonicalSubject(ws.config.tutors[tutor]?.subject) === '数学'
+      ? read(text + '\n刚才只找到了题框。请逐题读框里的算式、题目和图上能看清的字，每一行都给 full 和 box。空着的答案留空。') : undefined;
     for (const rel of photos) {
-      const bg = (await startWords(join(ws.root, rel), (image, onProgress) => recognizeWith(this.look, image, onProgress, { model, text, lang }), { now: this.opts.now }))?.done;
+      const bg = (await startWords(join(ws.root, rel), read(text), { now: this.opts.now, mathRetry }))?.done;
       if (!bg) continue;
       this.background.add(bg);
-      void bg.finally(() => this.background.delete(bg));
+      void bg.then(() => this.background.delete(bg), () => this.background.delete(bg));
     }
   }
 
@@ -1000,7 +1021,23 @@ export class Runner {
       }
       active.lesson = { base: pageBase, src: les.src, at: les.lesson, archiveCards: chineseHomework && !input.eval && !input.replayOf };
     }
-    const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, { compact, fresh: photos, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [], reads: !actDef || actDef.tools.some((t) => t.tool === '认字') }) : null;
+    const math = pageBase === 'homework' && canonicalSubject(t.subject) === '数学';
+    const photoPage = les && lessonPage(les.lesson);
+    if (threadRun && input.from === 'kid' && !input.replayOf && !input.eval) {
+      const read = new Set(photos);
+      if (math && les && photoPage?.kind === 'photo' && photoPage.day) {
+        const view = les.lesson.view ? photoWindow(les.lesson.viewSpace ?? null, les.lesson.view) : les.lesson.look?.box;
+        const positions = homeworkPaper(photoPage.photos, photoPage.day, photoPage.origin, photoPage.cardRuns).boxes;
+        photoPage.photos.forEach((ph, i) => {
+          if (photoDay(ph, date) !== date && !(view && positions[i][1] < view[3] && positions[i][3] > view[1])) return;
+          const words = les.src.photos?.[ph.src];
+          if (les.running.includes(ph.src) || (words && !words.mathReview && missingMathText(words))) read.add(ph.src);
+        });
+      }
+      if (read.size) await this.startPhotoWords(ws, tutor, threadRun.name, [...read]).catch(() => undefined);
+    }
+    const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /写|填|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
+    const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, { compact, math, verify, fresh: photos, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [], reads: !actDef || actDef.tools.some((t) => t.tool === '认字') }) : null;
     if (slate) {
       pack.slate = slate.slate;
       if (slate.notes.length) pack.pageNotes = slate.notes;
@@ -1024,8 +1061,6 @@ export class Runner {
     await writeIndex(ws, started);
     // 板的日志记一笔:这一轮把板交给了老师(下一轮「孩子做的」从这之后算;给了全文的下一轮写「未变」)
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job, ...(slate.told.length ? { told: slate.told } : {}) });
-    // 照片上的字词:activity 写了「认字收到什么」就在后台认(和老师写讲稿同时),照片页的文字层(看题、圈字、点字)用;回放、eval 不认(要花钱)
-    if (photos.length && activityRun && input.from === 'kid' && !input.replayOf && !input.eval) await this.startPhotoWords(ws, tutor, activityRun.name, photos).catch(() => undefined);
     // 运行记录:除了系统提示的来源(activity 文件)与技能,还记这轮带进上下文的每篇笔记、替老师查的每个文件,事后重建得出老师看到的是哪一版
     const notesSent = (pack.notes ?? []).map((n) => ({ role: n.role, path: n.path, hash: textHash(n.text), chars: n.text.length, ...(n.cut ? { cut: true as const } : {}) }));
     await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, sources: { ...(await snapshotSources(ws, threadRun ? activityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved } });

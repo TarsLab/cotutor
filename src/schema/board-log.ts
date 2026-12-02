@@ -5,6 +5,7 @@
  * 底(这块板垫的照片)不记在这里:就是这个话题里孩子最近发的那张照片(索引里有)。课本做底时 base 是「册子的文件名#课名」(目录是「#目录」)。
  */
 import { z } from 'zod';
+import { BoxSchema } from './lesson.ts';
 
 /** 点的一项最多几个字符(田字格一张最多四个字;英文单词最多 20 个字母) */
 export const BOARD_PICK_CHARS = 20;
@@ -17,12 +18,12 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   /** 应用把页交给老师的那一轮(上下文包里有 board: 的那条);told = 这一轮把哪几页印的字给了老师(页的笔记的 id) */
   z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional() }),
   /** 课本做底:孩子自己挪了、放大了窗,停下来的地方(应用照课本说成一句:「第 55 页:第 7 段」);base = 「册子#课」 */
-  z.object({ at: z.string().min(1), k: z.literal('view'), text: z.string().min(1).max(80), base: z.string().min(1) }),
+  z.object({ at: z.string().min(1), k: z.literal('view'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /**
    * 课本做底:窗停下来以后舞台交来的一张窗里的图(老师移完、孩子挪完、落了笔;src/ui/stage/book.tsx 的 shoot),text 是那一块的名字(同 view)。
    * 图只留最新一张(<date>.<话题>.shot.jpg);下一轮交给老师时挪成那一轮的(<date>.<job>.shot.jpg)、附给脑
    */
-  z.object({ at: z.string().min(1), k: z.literal('shot'), text: z.string().min(1).max(80), base: z.string().min(1) }),
+  z.object({ at: z.string().min(1), k: z.literal('shot'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /** 一节课(课本):孩子落了一笔;text 是圈住的块、字或图的叫法;wipe = 擦掉了自己画的(笔画本身在一节课的状态里,这里只记几时、在哪一页) */
   z.object({ at: z.string().min(1), k: z.literal('ink'), base: z.string().min(1), text: z.string().optional(), wipe: z.literal(true).optional() }),
   /** 课本做底:孩子在一个田字格里写好了(放好);id = 哪一格(<PDF 页>.<作答区 id>;以前的记录没有);text = 照着写的那个字(格前面没有范字的没有);blank = 写的是填空(算式里的□、括号);clear = 把那一格擦干净了(笔画在一节课的状态里) */

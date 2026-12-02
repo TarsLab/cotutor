@@ -4,7 +4,7 @@
  * 这份文件不能有运行时 import(页面那边不用它,只照着写;这里是包的真相)。
  */
 
-import type { RingOutline } from '../../schema/index.ts';
+import type { Box, PhotoSpace, RingOutline } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
 
@@ -73,9 +73,9 @@ export type FromStage =
   /** 点开了一块盖住的(老师写的「遮」「盖」) */
   | { source: typeof STAGE_SOURCE; type: 'reveal'; text: string }
   /** 一节课:孩子自己挪了窗、放大了,停下来的地方(场景坐标 [左, 上, 右, 下]);页面报给服务端说成一句给老师 */
-  | { source: typeof STAGE_SOURCE; type: 'view'; box: [number, number, number, number] }
+  | { source: typeof STAGE_SOURCE; type: 'view'; box: Box; space?: PhotoSpace }
   /** 一节课:窗停下来以后窗里那一块的图(jpeg data URL,长边 1024);页面交给服务端,下一轮附给老师 */
-  | { source: typeof STAGE_SOURCE; type: 'shot'; box: [number, number, number, number]; image: string }
+  | { source: typeof STAGE_SOURCE; type: 'shot'; box: Box; image: string; space?: PhotoSpace }
   /** 作业本:窗停在哪一天(YYYY-MM-DD;最后那张白纸是今天);页面顶栏写它 */
   | { source: typeof STAGE_SOURCE; type: 'day'; day: string; visible: string[]; older?: string }
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */

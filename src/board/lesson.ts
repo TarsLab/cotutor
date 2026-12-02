@@ -242,7 +242,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
       const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
-      return { ...l, pages: left, at: a.page.id, look: null, view: null, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white };
+      return { ...l, pages: left, at: a.page.id, look: null, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white };
     }
     case '看': {
       const p = lessonPage(l);
@@ -343,7 +343,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
     case 'pick':
       return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, picked: [...p.kid.picked, ev.text].slice(-LS_PICK_MAX) } }));
     case 'view':
-      return lessonPage(l) ? { ...l, view: ev.box } : l;
+      return lessonPage(l) ? { ...l, view: ev.box, viewSpace: ev.space } : l;
     case 'cell': {
       if (!ev.id) return l;
       return onLessonPage(l, (p) => {
@@ -385,7 +385,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const first = old.length;
       const b = photoSheetBox(photos, first, page.day, page.origin, page.cardRuns);
       const nth = page.kind === 'photo' && page.day ? photos.filter((x) => photoDay(x, page.day!) === page.day).length - add.length : first;
-      return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, view: null, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
+      return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, view: null, viewSpace: undefined, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
     }
   }
 }

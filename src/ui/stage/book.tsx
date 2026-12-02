@@ -44,9 +44,10 @@ import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
-import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, photoSheetBox, weekOf } from '../../board/lesson.ts';
+import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
+import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, type StripSlot } from '../../board/strip.ts';
-import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookPage, type Lesson, type LessonPage, type RingOutline, type ZonePage } from '../../schema/index.ts';
+import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import type { StagePreview, StageRead, StageRing } from './protocol.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
@@ -117,9 +118,9 @@ export interface BookStageProps {
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
   onHear?(id: string, label: string): void;
   /** 孩子挪完窗停下来的地方(场景坐标 [左, 上, 右, 下]) */
-  onView?(box: [number, number, number, number]): void;
+  onView?(box: Box, space?: PhotoSpace): void;
   /** 窗停下来以后(老师移完、孩子挪完、落了笔、刚铺好)窗里那一块的图(jpeg data URL):老师下一轮看得见孩子眼前的课本 */
-  onShot?(box: [number, number, number, number], image: string): void;
+  onShot?(box: Box, image: string, space?: PhotoSpace): void;
   /** 首页半开的内页。课本交窗中央的物理页码，其他页交画好的窗图。 */
   onPreview?(preview: StagePreview): void;
   onMaterial?(page: string, revision: string): void;
@@ -234,6 +235,8 @@ interface Geo {
 const HW_PAPER_H = 760;
 /** 照片册已经铺到的上边缘(origin)、末页白纸的位置(tail)、分割线与每天的起点。 */
 interface HwGeo {
+  paper: ReturnType<typeof homeworkPaper>;
+  space: PhotoSpace | null;
   origin: number;
   today: string;
   tail: number;
@@ -256,11 +259,14 @@ function weekLabel(day: string): string {
   return `${m1}月${a.getUTCDate()}日 – ${m2 === m1 ? '' : `${m2}月`}${b.getUTCDate()}日`;
 }
 /** 日期、纸头、字卡和照片共用课状态里的纸面位置。 */
-function hwGeo(p: Extract<LessonPage, { kind: 'photo' }>): HwGeo {
+function hwGeo(p: Extract<LessonPage, { kind: 'photo' }>, paper: ReturnType<typeof homeworkPaper>, space: PhotoSpace | null): HwGeo {
   const today = p.day!;
-  const { dividers, headers, cards, tail } = homeworkPaper(p.photos, today, p.origin, p.cardRuns);
+  const y = (v: number): number => v + paperOffset(space, v);
+  const dividers = paper.dividers.map(d => ({ ...d, top: y(d.top) }));
+  const headers = paper.headers.map(h => ({ ...h, top: y(h.top) }));
+  const cards = paper.cards.map(c => ({ ...c, box: paperBox(space, c.box), content: paperBox(space, c.content) }));
   return {
-    today, origin: p.origin ?? 0, tail, headers, cards,
+    today, origin: p.origin ?? 0, paper, space, tail: y(paper.tail), headers, cards,
     shot: p.photos.some(ph => photoDay(ph, today) === today), hasCards: headers.some(header => header.day === today),
     dividers: dividers.map(d => d.h === PHOTO_GAPS.week ? { ...d, week: weekLabel(d.day) } : d), days: dividers,
   };
@@ -421,10 +427,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const geoKey = sourceKey(page, whiteH);
   const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
   latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
-  // 图下的白纸条可以越过最后一张照片。末页的按钮和可滚动范围都从白纸条下沿之后算。
-  const captureTop = (hw: HwGeo): number => {
-    const strip = latestStrip.current;
-    return strip ? Math.max(hw.tail, strip.lay.rect[3] + PHOTO_GAPS.same) : hw.tail;
+  const photoSpace = (paper: ReturnType<typeof homeworkPaper>): PhotoSpace | null => {
+    const open = lessonStrip(latest.current), layout = latestStrip.current;
+    return open && layout ? photoStripSpace(paper.boxes, open.box, layout.lay.rect[3]) : null;
   };
   const canTurn = open.includes('转');
   /** 点读:页面给了 read、语文课本的一课(不是目录) */
@@ -453,7 +458,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const s = (vw / BOOK_W) * zoom.current;
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const h = g?.hw ? captureTop(g.hw) + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0);
+    const h = g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0);
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
   };
@@ -578,7 +583,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const [vw, vh] = vsize();
     const w = b[2] - b[0], h = b[3] - b[1];
     if (w <= 0 || h <= 0) return clamp(cam.current);
-    const c = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, s: Math.min(vw / w, vh / h) };
+    const cy = restorePhotoY((b[1] + b[3]) / 2, latest.current.viewSpace ?? null, geo.current?.hw?.space ?? null);
+    const c = { cx: (b[0] + b[2]) / 2, cy, s: Math.min(vw / w, vh / h) };
     return readonly ? c : clamp(c);
   };
   /** 老师的「看」:窗大小不变,滚到那一块——放得下就摆在窗中间,放不下就块顶贴着窗顶(让过顶栏) */
@@ -680,7 +686,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 作业本一进来:页宽铺满,白纸的顶在窗中间(上半是最近拍的那一张,下半是白纸) */
   const hwStart = (hw: HwGeo): Cam => {
     const [vw] = vsize();
-    return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: captureTop(hw) });
+    return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: hw.tail });
   };
   /** 窗中间在哪一天;最后那张白纸露出来过半截窗就是今天(手机竖着窗高,白纸在下面露着时中间还在前一天);变了告诉页面 */
   const dayTold = useRef('');
@@ -690,7 +696,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const cy = cam.current.cy, [, vh] = vsize(), half = vh / 2 / cam.current.s;
     let d = hw.days[0]?.day ?? hw.today;
     for (const x of hw.days) if (x.top <= cy) d = x.day;
-    if (captureTop(hw) <= cy + half * 0.5) d = hw.today;
+    if (hw.tail <= cy + half * 0.5) d = hw.today;
     const visible = g.sheets.filter((sh) => sh.top < cy + half && sh.top + sh.height > cy - half).map((sh) => p.photos[sh.n - 1].src);
     const older = !readonly && moved.current && cy - half <= hw.origin + 1 ? p.older : undefined;
     const key = JSON.stringify([d, visible, older]);
@@ -760,7 +766,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const image = snapshot('image/jpeg');
     if (!image) return;
     shotKey.current = key;
-    onShot(box, image);
+    onShot(box, image, g.hw?.space ?? undefined);
   };
   const drawSharp = async (): Promise<void> => {
     const g = geo.current, cv = sharp.current;
@@ -832,7 +838,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const r = k === '遮' ? [box[0] - h * 0.1, box[1] - h * 0.95, box[2] - box[0] + h * 0.2, h * 0.9, h * 0.15] : [box[0] - h * 0.25, box[1] - h * 0.2, box[2] - box[0] + h * 0.5, h * 1.4, h * 0.2];
       return el('rect', { x: String(r[0]), y: String(r[1]), width: String(r[2]), height: String(r[3]), rx: String(r[4]), fill: '#f1e6c8', stroke: '#d9c9a3', 'stroke-width': '1', 'vector-effect': 'non-scaling-stroke', class: 'bk-cover', 'data-cover': text });
     };
-    p.teacher.marks.forEach(({ k, text, box }, i) => {
+    p.teacher.marks.forEach(({ k, text, box: raw }, i) => {
+      const box = paperBox(geo.current?.hw?.space ?? null, raw);
       if ((k === '遮' || k === '盖') && opened.has(text)) return;
       const key = `${k}|${text}|${box.join(',')}`;
       let e = have.get(key);
@@ -860,7 +867,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       p.photos.forEach((ph, i) => {
         const got = pastRef.current?.[ph.src];
         if (!got) return;
-        const top = photoSheetBox(p.photos, i, p.day, p.origin, p.cardRuns)[1];
+        const top = geo.current!.sheets[i].top;
         const g = el('g', { transform: `translate(0 ${top})` });
         const line = { fill: 'none', stroke: TEACHER_INK, 'stroke-width': '3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' };
         for (const m of got.marks) {
@@ -885,7 +892,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const layer = svg.current?.querySelector('.bk-ink');
     if (!layer) return;
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
-    const out = ink.current.map((st) => el('path', { d: pathD(st), ...common }));
+    const out = ink.current.map(st => el('path', { d: pathD(st), transform: `translate(0 ${paperOffset(geo.current?.hw?.space ?? null, st[0][1])})`, ...common }));
     layer.replaceChildren(...out, ...(pen.current ? [pen.current.el] : []));
     setMarks(ink.current.length + sInk.current.length);
   }, []);
@@ -931,11 +938,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const canTurnRef = useRef(canTurn);
   canTurnRef.current = canTurn;
 
-  /** 一张照片认出的字(换成课本的样子);done = 认完了(没在认) */
-  const photoWords = async (ph: { src: string; w: number; h: number }, i: number): Promise<{ page: BookPage; done: boolean }> => {
+  /** 一张照片的文字层和认字进度，供点字与「看」的荧光使用 */
+  const photoWords = async (ph: { src: string; w: number; h: number }, i: number): Promise<{ page: BookPage; state?: string; mayRetry?: boolean }> => {
     const r = await fetch(`/api/kid/photo-words?p=${encodeURIComponent(ph.src)}`, { cache: 'no-store' }).catch(() => null);
-    const j = r?.ok ? ((await r.json()) as { state?: string; items?: PhotoWord[]; lines?: PhotoLine[] }) : null;
-    return { page: photoBookPage(i + 1, ph, j ? { items: j.items ?? [], lines: j.lines ?? [], questions: [] } : null).page, done: j?.state !== 'running' };
+    const j = r?.ok ? ((await r.json()) as { state?: string; items?: PhotoWord[]; lines?: PhotoLine[]; mayRetry?: boolean }) : null;
+    return { page: photoBookPage(i + 1, ph, j ? { items: j.items ?? [], lines: j.lines ?? [], questions: [] } : null).page, state: j?.state, mayRetry: j?.mayRetry };
   };
   /** 照片页正在画的、拉过字的几张(键带这一页的 key,换页作废) */
   const drawing = useRef(new Set<string>());
@@ -993,8 +1000,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 每页底下不铺的那一条(课本;应用照这一册算好的,bookCut):有它页和页就直接连着;作业本照天、周分开
       const cut = p.kind === 'book' ? p.cut : 0;
       const sheets = bookSheets(dims, undefined, cut, p.kind === 'photo' ? photoGaps(p.photos, p.day, p.cardRuns) : undefined, p.kind === 'photo' ? p.origin : 0).map((sh, i) => ({ ...sh, w: dims[i].w, h: dims[i].h }));
-      const hw = p.kind === 'photo' && p.day ? hwGeo(p) : null;
-      const height = hw?.cards.length ? hw.tail : sheets.length ? sheets[sheets.length - 1].top + sheets[sheets.length - 1].height : p.kind === 'photo' ? 0 : BOOK_W;
+      const layout = p.kind === 'photo' && p.day ? homeworkPaper(p.photos, p.day, p.origin, p.cardRuns) : null;
+      const hw = p.kind === 'photo' && layout ? hwGeo(p, layout, photoSpace(layout)) : null;
+      if (hw) sheets.forEach((sh, i) => { sh.top = paperBox(hw.space, hw.paper.boxes[i])[1]; });
+      const height = hw ? hw.tail : sheets.length ? sheets[sheets.length - 1].top + sheets[sheets.length - 1].height : p.kind === 'photo' ? 0 : BOOK_W;
       const aspect = dims.length ? Math.round((dims[0].h / dims[0].w) * 10000) / 10000 : BOOK_ASPECT;
       const [vw] = vsize();
       const px = Math.min(BASE_PX, Math.round(vw * (window.devicePixelRatio || 1)));
@@ -1036,7 +1045,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const keepCam = sameBook && (preceding || !!L?.card);
       if (!keepCam) zoom.current = hw && saved && saved[2] - saved[0] <= BOOK_W * 0.55 ? 2 : 1;
       lookedN.current = L?.n ?? -1;
-      if (readonly && saved) cam.current = camFor(saved);
+      if (saved && (readonly || (hw && !sameBook))) {
+        cam.current = camFor(saved);
+        // 带着白纸条回到这节课，只重画它；孩子上次可能已经滚到了下一张。
+        if (hw && latestStrip.current) stripKeyRef.current = latestStrip.current.key + '|';
+      }
       else if (freshCard && L?.card) cam.current = cardCam(L.box, L.card.first);
       else if (keepCam) cam.current = clamp(cam.current);
       else if (L && !L.card) cam.current = lookAt(frameBox(L.box, sheets));
@@ -1111,14 +1124,20 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       } else if (p.kind === 'photo') {
         // 认出的字:作业本只等今天拍的(以前的照片到了窗附近再拉一次,drawNear),别的照片页等全部
         const want = p.photos.flatMap((ph, i) => (!p.day || photoDay(ph, p.day) === p.day ? [i] : []));
-        for (let round = 0; round < 40 && !cancelled; round++) {
-          const got = await Promise.all(want.map((i) => photoWords(p.photos[i], i)));
-          if (cancelled || geo.current?.key !== geoKey) return;
-          got.forEach((x, k) => { geo.current!.lines[want[k]] = x.page; });
-          if (got.every((x) => x.done)) geo.current.linesDone = true;
+        const pending = new Set(want);
+        // 刚上传时可能还没开始认；连续几次都没有任务就停。已开工的照片留出两次看图的时间。
+        for (let round = 0; round < 180 && !cancelled; round++) {
+          const indices = [...pending];
+          const got = await Promise.all(indices.map(i => photoWords(p.photos[i], i)));
+          if (cancelled || geo.current !== g) return;
+          got.forEach(({ page, state, mayRetry }, k) => {
+            if (state) g.lines[indices[k]] = page;
+            if ((state === 'done' && !(p.day && !p.pick && mayRetry)) || state === 'failed' || (state === 'none' && round >= 4)) pending.delete(indices[k]);
+          });
+          g.linesDone = !pending.size;
           paintLook(false);
-          if (geo.current.linesDone) break;
-          await new Promise((r) => window.setTimeout(r, 1500));
+          if (g.linesDone) break;
+          await new Promise(r => window.setTimeout(r, 1500));
         }
       }
     })().catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
@@ -1164,6 +1183,28 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     const g = geo.current;
     if (!g || g.key !== geoKey || phase !== 'ready') return;
+    if (g.hw && page?.kind === 'photo') {
+      const prev = g.hw.space, nextSpace = photoSpace(g.hw.paper);
+      if (prev?.after !== nextSpace?.after || prev?.height !== nextSpace?.height) {
+        const paper = g.hw.paper;
+        g.hw = hwGeo(page, paper, nextSpace);
+        g.height = g.hw.tail;
+        g.sheets.forEach((sh, i) => {
+          sh.top = paperBox(nextSpace, paper.boxes[i])[1];
+          g.base.get(sh.n)!.style.top = `${sh.top}px`;
+        });
+        const top = g.hw.origin, height = g.height - top;
+        svg.current?.setAttribute('viewBox', `0 ${top} ${BOOK_W} ${height}`);
+        if (svg.current) svg.current.style.height = `${height}px`;
+        cam.current = clamp({ ...cam.current, cy: restorePhotoY(cam.current.cy, prev, nextSpace) });
+        svg.current?.querySelector('.bk-teacher')?.replaceChildren();
+        paintTeacher(lesson);
+        paintPast();
+        paintInk();
+        setGeoRev(n => n + 1);
+        apply();
+      }
+    }
     if (teacherKey.current !== teacherNow) { teacherKey.current = teacherNow; paintTeacher(lesson); scheduleShot(); }
     if (cellsKey.current !== cellsNow) { cellsKey.current = cellsNow; cellsRev.current++; paintCells(); scheduleShot(); }
     const want = page?.kid.ink ?? [];
@@ -1267,7 +1308,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!moved.current) return;
     moved.current = false;
     window.clearTimeout(reportTimer.current);
-    reportTimer.current = window.setTimeout(() => { const b = viewBox(); onView?.([Math.round(b[0]), Math.round(b[1]), Math.round(b[2]), Math.round(b[3])]); }, SETTLE_MS);
+    reportTimer.current = window.setTimeout(() => { const b = viewBox(); onView?.([Math.round(b[0]), Math.round(b[1]), Math.round(b[2]), Math.round(b[3])], geo.current?.hw?.space ?? undefined); }, SETTLE_MS);
   };
   const reportTimer = useRef(0);
 
@@ -1530,12 +1571,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
       const p = toScene(e.clientX, e.clientY);
       const path = el('path', { d: pathD([p]), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' });
-      const ok = canMark && inkHere(p[1]);
+      const stripBox = latestStrip.current?.lay.rect;
+      const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
+      const ok = canMark && inkHere(onStrip && strip ? (strip.box[1] + strip.box[3]) / 2 : p[1]);
       if (ok) { svg.current?.querySelector('.bk-ink')?.append(path); onPen?.(); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
       const eligible = page?.kind === 'book' ? page.layout !== 'prose' && page.title !== BOOK_TOC :
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
-      const stripBox = latestStrip.current?.lay.rect;
-      const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
       const ringPage = ok && eligible && !onStrip && !open.some((o) => PEN_ASKS.includes(o)) ? page!.id : null;
       pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, ok, ringPage };
       return;
@@ -1625,10 +1666,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         paintStrip();
         onStroke(pts, st.key);
       } else {
-        ink.current = [...ink.current, pts];
+        const space = geo.current?.hw?.space;
+        const onPhoto = space && pts[0][1] >= space.after + space.height ? pts.map(([x, y]): [number, number] => [x, Math.round(y - space.height)]) : pts;
+        ink.current = [...ink.current, onPhoto];
         paintInk();
         const ring = e.type === 'pointerup' && p.ringPage && p.ringPage === latest.current.at ? recognize(pts) : undefined;
-        onStroke(pts, undefined, ring);
+        onStroke(onPhoto, undefined, ring);
       }
       settled();
       return;
@@ -1741,7 +1784,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (pp?.kind === 'photo' && pp.day) pp.photos.forEach((ph, i) => {
         const got = pastRef.current?.[ph.src];
         if (!got) return;
-        const top = photoSheetBox(pp.photos, i, pp.day, pp.origin, pp.cardRuns)[1];
+        const top = g.sheets[i].top;
         ctx.save();
         ctx.translate(0, top);
         ctx.strokeStyle = TEACHER_INK; ctx.fillStyle = TEACHER_INK; ctx.lineWidth = 3 / k;
@@ -1768,7 +1811,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         for (const st of cellPaths(c, written[c.id])) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (st.length === 1) ctx.lineTo(st[0][0] + 0.1, st[0][1]); ctx.stroke(); }
       }
       ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
-      for (const st of ink.current) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+      for (const st of ink.current) {
+        const dy = paperOffset(g.hw?.space ?? null, st[0][1]);
+        ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy))); ctx.stroke();
+      }
       // 白纸条:白纸、摆的图形、写的字、孩子在上面画的
       const strip = latestStrip.current, p = lessonPage(latest.current);
       if (strip && p) {
@@ -1846,7 +1892,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 「给老师看」:窗里的图这时就交(不等停下来),老师这一轮看到的是他刚写完的样子
       const g = geo.current;
       const image = g && onShot && !readonly ? snapshot('image/jpeg') : undefined;
-      if (image) { const b = viewBox().map((v) => Math.round(v)) as Box; shotKey.current = shotKeyOf(g!, b); onShot!(b, image); }
+      if (image) { const b = viewBox().map((v) => Math.round(v)) as Box; shotKey.current = shotKeyOf(g!, b); onShot!(b, image, g!.hw?.space ?? undefined); }
       onSubmit(g && !readonly && visibleDrawn(g, viewBox()) ? snapshot('image/jpeg', { asSeen: true }) : undefined);
     },
     peek,
@@ -1892,7 +1938,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               return <PrintedCard key={JSON.stringify([card.day, card.char, card.reading, card.word, again && lesson.look?.n])} card={card} box={content} again={again} />;
             })}
             {phase === 'ready' && geo.current?.hw && !geo.current.hw.hasCards ? (
-              <div className="bk-blank" style={{ top: `${captureTop(geo.current.hw)}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
+              <div className="bk-blank" style={{ top: `${geo.current.hw.tail}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
                   {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
                   <b>{geo.current.hw.shot ? '接着拍下一页' : blankText[0]}</b>

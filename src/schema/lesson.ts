@@ -37,6 +37,8 @@ export interface LineAct {
 
 /** 场景坐标的一块:[左, 上, 右, 下](课本:一页宽 1000,几页从上往下连着;src/chalk/kit/book.ts) */
 export type Box = [number, number, number, number];
+/** 作业本展开白纸条时，在原纸面 after 处增加的高度。 */
+export interface PhotoSpace { after: number; height: number }
 /** 一节课最多留几页(课本的几课、照片页、白纸页)、孩子的笔最多几笔、一笔最多几个点、点过的最多记几个、老师的记号最多几个、一条白纸条最多几样 */
 export const LESSON_PAGES_MAX = 8;
 export const LESSON_INK_MAX = 160;
@@ -183,6 +185,8 @@ export interface Lesson {
   look: { label: string; box: Box; n: number; at?: [number, number]; rows?: Box[]; card?: { first: boolean; repeat: boolean } } | null;
   /** 孩子的窗最后停在哪(场景坐标) */
   view: Box | null;
+  /** 记窗时展开的临时纸面。旧记录和收起白纸条的窗直接用原纸面坐标。 */
+  viewSpace?: PhotoSpace;
   /** 课本窗中央的 PDF 物理页码，供首页直接画原页。翻到另一课时清空。 */
   pdfPage?: number;
   /** 开着的白纸条(Strip.key);没开 = null */
@@ -222,7 +226,7 @@ export type LessonEvent =
   /** 点开看了一个字词(弹了田字格) */
   | { t: 'pick'; text: string }
   /** 窗停在了哪 */
-  | { t: 'view'; box: Box }
+  | { t: 'view'; box: Box; space?: PhotoSpace }
   /** 白纸条里的图形转到了多少度 */
   | { t: 'turn'; item: string; deg: number }
   /** 在课本的一个田字格里写好了(放好):这一格的笔画整个换成这些;空的 = 这一格擦干净了 */
@@ -235,6 +239,7 @@ export type LessonEvent =
   | { t: 'round'; job?: string };
 
 const num = z.number().finite();
+export const PhotoSpaceSchema = z.object({ after: num, height: num.positive() });
 export const BoxSchema = z.tuple([num, num, num, num]);
 const SizeSchema = z.enum(SIZES);
 const AskSchema = z.enum(ASK_NAMES);
@@ -304,6 +309,7 @@ export const LessonSchema = z.object({
   at: z.string().nullable(),
   look: z.object({ label: z.string(), box: BoxSchema, n: z.number().int().nonnegative(), at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional(), card: z.object({ first: z.boolean(), repeat: z.boolean() }).optional() }).nullable(),
   view: BoxSchema.nullable(),
+  viewSpace: PhotoSpaceSchema.optional(),
   pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),

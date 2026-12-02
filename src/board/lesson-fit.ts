@@ -31,11 +31,13 @@ export function bookLesson(index: BookIndex, name: string | null): { title: stri
 /** 课本做底:这一册的文件名、索引与分块(规则出的、vault 里改好的;src/memory/textbook-zones.ts) */
 export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 
+export type LessonPhotoText = PhotoText & { mathReview?: 'partial' | 'supplemented' };
+
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
-  photos?: Readonly<Record<string, PhotoText>>;
+  photos?: Readonly<Record<string, LessonPhotoText>>;
   /** 小课堂页的那堂课(src/runtime/lecture.ts 读的):每一句的起点、段长、原话;读不出来、没有小课堂是 null */
   lecture?: { bundle: string; clock: Pick<LectureClock, 'segments' | 'total'> } | null;
   /** 这节课铺过的练习册(名字 → 读出来的那一册;src/memory/workbook.ts);读不出来的没有 */

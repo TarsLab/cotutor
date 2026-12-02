@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
-import type { Lesson } from '../../schema/index.ts';
+import type { Box, Lesson, PhotoSpace } from '../../schema/index.ts';
 import { STAGE_SOURCE, type FromStage, type StagePreview, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
 
@@ -62,10 +62,10 @@ function App(): JSX.Element {
   const onRead = useCallback((k: number, s: number, parts: number[], nos: number[]) => post({ type: 'read', k, s, parts, nos }), []);
   const onReadParts = useCallback((parts: number[], nos: number[]) => post({ type: 'readParts', parts, nos }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
-  const onBookView = useCallback((box: [number, number, number, number]) => post({ type: 'view', box }), []);
+  const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }), []);
   const onMaterial = useCallback((page: string, revision: string) => post({ type: 'material', page, revision }), []);
   const onPreview = useCallback((preview: StagePreview) => post({ type: 'peek', ...preview }), []);
-  const onBookShot = useCallback((box: [number, number, number, number], image: string) => post({ type: 'shot', box, image }), []);
+  const onBookShot = useCallback((box: Box, image: string, space?: PhotoSpace) => post({ type: 'shot', box, image, space }), []);
   const onLessonSubmit = useCallback((image?: string) => post({ type: 'submit', image }), []);
   const onPaper = useCallback((job: string, page: string, image: string) => post({ type: 'paper', job, page, image }), []);
   const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }), []);

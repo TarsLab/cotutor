@@ -1,11 +1,12 @@
 /**
- * 作业照片上认出的字词,存在照片旁边:`captures/<日期>/<HHMM>-<n>.jpg.words.json`(认的进度与结果,一张照片只认一次)。
+ * 作业照片上认出的字词,存在照片旁边:`captures/<日期>/<HHMM>-<n>.jpg.words.json`(认的进度与结果,数学作业漏掉整页题文时可补认一次)。
  * 谁用:一节课的照片页——这里认出的换成课本的样子(src/chalk/kit/photo.ts),老师的看、圈照它找框,孩子点字舞台照它在本地算出是哪个字,不等老师。
  * 什么时候认:孩子在写了「认字收到什么」的 activity 里发照片,runner 那一轮一开始就在后台认(和老师写讲稿同时),流式,一行一项地落盘;
  * 板开着时页面轮询这份文件,框一个一个出来。听写页自己的照片(dictation/photos/)不走这里。
  * 认的规则(提示词怎么拼、一行一段怎么解析)在 ./recognize.ts;看图的请求由调用的那层交进来(场景不引 media)。
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
+import { lineInQuestion } from '../../shared/photo-box.ts';
 import { VISION_TIMEOUT_MS, type PhotoItem, type PhotoLine, type PhotoProgress, type PhotoQuestion, type Recognize } from './recognize.ts';
 
 export interface WordsRecord {
@@ -21,6 +22,8 @@ export interface WordsRecord {
   lines?: PhotoLine[];
   /** 每道题的框(作业照片,分题);认的时候要了行框才有 */
   questions?: PhotoQuestion[];
+  /** 数学作业已补认。partial 留着首遍可用的部分，老师可直接看原图。 */
+  mathReview?: 'partial' | 'supplemented';
   error?: string;
   model?: string;
   ms?: number;
@@ -29,6 +32,8 @@ export interface WordsRecord {
 /** 给孩子端的样子:认到哪了、带框的字词(没框的点不了,不发) */
 export interface KidWords {
   state: WordsRecord['state'] | 'none';
+  /** 旧的数学作业可能在这次开口后补认，舞台可再取文字层。 */
+  mayRetry?: true;
   items: { text: string; box: [number, number, number, number]; pick: boolean }[];
   /** 正文的行:字与框 */
   lines: PhotoLine[];
@@ -56,27 +61,74 @@ async function writeWords(photoFile: string, r: WordsRecord): Promise<void> {
 /** 正在认的那份多久没认完算丢了(服务中途重起):比看图的超时长一点,过了就重认 */
 const STALE_MS = VISION_TIMEOUT_MS + 15_000;
 
-/**
- * 认这张照片(后台,流式落盘);认过、正在认的不再认。回那个后台的活(done;没起就是 null);出错、超时都不抛,记成 failed。
- * 没认成的不自动重认:孩子再发同一张不会,发新拍的那张是新文件。
- */
-export async function startWords(photoFile: string, recognize: Recognize, opts: { now?: () => Date } = {}): Promise<{ done: Promise<void> } | null> {
-  const now = opts.now ?? (() => new Date());
+/** 至少两道题都没有一行正文落在框内。没有编号的图片和只有一道图形题的照片照常使用。 */
+export function missingMathText(p: { questions?: readonly { box: readonly number[] }[]; lines?: readonly { box: readonly number[] }[] }): boolean {
+  const questions = p.questions ?? [];
+  return questions.length >= 2 && !questions.some(q => p.lines?.some(l => lineInQuestion(l.box, q.box)));
+}
+
+interface WordsOptions { now?: () => Date; mathRetry?: Recognize }
+const active = new Set<string>();
+
+/** 抢到这张图才读旧进度，避免两轮同时触发同一份补认。 */
+export async function startWords(photoFile: string, recognize: Recognize, opts: WordsOptions = {}): Promise<{ done: Promise<void> } | null> {
+  if (active.has(photoFile)) return null;
+  active.add(photoFile);
+  try {
+    const job = await prepareWords(photoFile, recognize, opts);
+    if (job) return { done: job.done.finally(() => active.delete(photoFile)) };
+  } catch (err) {
+    active.delete(photoFile);
+    throw err;
+  }
+  active.delete(photoFile);
+  return null;
+}
+
+async function prepareWords(photoFile: string, recognize: Recognize, { now = () => new Date(), mathRetry }: WordsOptions): Promise<{ done: Promise<void> } | null> {
   const had = await readWords(photoFile);
-  if (had && (had.state !== 'running' || now().getTime() - Date.parse(had.at) < STALE_MS)) return null;
+  if (had?.state === 'running' && now().getTime() - Date.parse(had.at) < STALE_MS) return null;
+  if (had?.mathReview && had.state === 'running') {
+    await writeWords(photoFile, { ...had, state: 'done' });
+    return null;
+  }
+  const repair = had && mathRetry && !had.mathReview && missingMathText(had);
+  if (had && had.state !== 'running' && !repair) return null;
   const data = await readFile(photoFile).catch(() => null);
   if (!data) return null;
   const at = now().toISOString();
+  const image = { data, mime: data.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71])) || /\.png$/i.test(photoFile) ? 'image/png' : 'image/jpeg' };
   let last: PhotoProgress = { items: [], lesson: null, full: [] };
-  await writeWords(photoFile, { at, state: 'running', ...last });
-  // 落盘排着队:流式回调一行一次,前一次没写完后一次接着写,文件里总是最新的那份
-  let queue: Promise<void> = Promise.resolve();
+  const initial: WordsRecord = { ...(repair ? had : last), at, state: 'running', ...(repair ? { mathReview: 'partial' } : {}) };
+  await writeWords(photoFile, initial);
+  let queue = Promise.resolve();
   const put = (r: WordsRecord): void => { queue = queue.then(() => writeWords(photoFile, r)).catch(() => undefined); };
-  const mime = /\.png$/i.test(photoFile) ? 'image/png' : 'image/jpeg';
-  const done = (async (): Promise<void> => {
-    const r = await recognize({ data, mime }, (p) => { last = p; put({ at, state: 'running', ...p }); }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err), ...last, ms: 0 }));
-    put({ at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, ...(r.lines?.length ? { lines: r.lines } : {}), ...(r.questions?.length ? { questions: r.questions } : {}), ms: r.ms, ...(r.ok ? { model: r.model } : { error: r.error }) });
+  const done = (async () => {
+    let record: WordsRecord;
+    if (repair) record = { ...had, at };
+    else {
+      const r = await recognize(image, p => { last = p; put({ at, state: 'running', ...p }); })
+        .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err), ...last, ms: 0 }));
+      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions,
+        ms: r.ms, ...(r.ok ? { model: r.model } : { error: r.error }) };
+    }
+    if (mathRetry && missingMathText(record)) {
+      // 先持久化首遍的题框。补认进行中和中途断电都不会把它们冲掉。
+      record = { ...record, state: 'done', mathReview: 'partial' };
+      await queue;
+      await writeWords(photoFile, { ...record, state: 'running' });
+      const more = await mathRetry(image, () => {}).catch(() => null);
+      if (more?.ok) {
+        const questions = [...(more.questions ?? []), ...(record.questions ?? []).filter(q => !more.questions?.some(x => x.no === q.no))];
+        if (!missingMathText({ questions, lines: more.lines })) {
+          const complete = questions.every(q => more.lines?.some(l => lineInQuestion(l.box, q.box)));
+          record = { at, state: 'done', mathReview: complete ? 'supplemented' : 'partial', full: more.full, lines: more.lines, questions,
+            items: more.items.length ? more.items : record.items, lesson: more.lesson ?? record.lesson, model: more.model, ms: (record.ms ?? 0) + more.ms };
+        }
+      }
+    }
     await queue;
+    await writeWords(photoFile, record);
   })();
   return { done };
 }
@@ -84,5 +136,5 @@ export async function startWords(photoFile: string, recognize: Recognize, opts: 
 /** 孩子端要的那一份:只有带框的项,念法、哪一栏不发 */
 export function kidWords(r: WordsRecord | null): KidWords {
   if (!r) return { state: 'none', items: [], lines: [] };
-  return { state: r.state, items: r.items.flatMap((it) => (it.box ? [{ text: it.text, box: it.box, pick: it.pick }] : [])), lines: r.lines ?? [] };
+  return { state: r.state, ...(r.state === 'done' && !r.mathReview && missingMathText(r) ? { mayRetry: true as const } : {}), items: r.items.flatMap((it) => (it.box ? [{ text: it.text, box: it.box, pick: it.pick }] : [])), lines: r.lines ?? [] };
 }

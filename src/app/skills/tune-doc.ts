@@ -9,7 +9,7 @@ import { POLICY_DEFAULTS, PolicySchema, TutorSchema } from '../../schema/config.
 
 export const TUNE_SKILL = 'cotutor-tune';
 
-const TUNE_COMMANDS = ['add', 'add-theme', 'refresh', 'reset', 'doctor', 'pack', 'replay', 'compare', 'show'];
+const TUNE_COMMANDS = ['add', 'add-theme', 'member', 'refresh', 'reset', 'doctor', 'pack', 'replay', 'compare', 'show'];
 
 function unwrap(s: z.ZodTypeAny): z.ZodTypeAny {
   let cur = s;

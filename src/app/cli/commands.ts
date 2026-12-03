@@ -66,6 +66,20 @@ const OPEN_QR: FlagSpec = { name: 'open-qr', desc: '--open 的旧名', hidden: t
 export const COMMANDS: readonly CommandSpec[] = [
   // ---- 安装与设置 ----
   {
+    name: 'member', group: 'daily', summary: '激活家庭会员、为这个孩子查目录和下载一套内容',
+    usage: ['cotutor member activate <激活码>', 'cotutor member status | forget', 'cotutor member list', 'cotutor member pull <编号或标题> [--force]'],
+    subs: ['activate', 'status', 'forget', 'list', 'pull'], subRequired: true, maxArgs: 2,
+    subMaxArgs: { status: 1, forget: 1, list: 1 }, workspace: true, sandbox: true, json: true,
+    flags: [{ name: 'force', desc: '先备份再替换家长改过的文件', subs: ['pull'] }],
+    notes: ['激活、查看状态和忘记激活码都在本机完成。一家共用激活码，只有 list 和 pull 选择 workspace。', '查目录和下载时会发送激活码、cotutor 版本、要查的册名或年级学期，以及要下哪一套。'],
+    examples: ['cotutor member list', 'cotutor member pull 火车观察站'],
+  },
+  {
+    name: 'lecture', group: 'custom', summary: '检查成品视频小课堂的讲稿和视频',
+    usage: ['cotutor lecture check <视频目录> [--json]'], subs: ['check'], subRequired: true,
+    maxArgs: 2, json: true, examples: ['cotutor lecture check lectures/train-views'],
+  },
+  {
     name: 'guide', group: 'setup', summary: '给 AI 助手的安装说明(新电脑先跑这条)',
     usage: ['cotutor guide'], maxArgs: 0,
     notes: ['打印随包发的 INSTALL.md,和这个版本对得上', '还没装 cotutor 时:npx cotutor@latest guide', '第一行只用 ASCII:中文成了乱码,照它说的直接按 UTF-8 读文件'],
@@ -275,8 +289,9 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'workbook', group: 'custom', summary: '检查练习册;描写格子的字母笔顺',
-    usage: ['cotutor workbook check [<名>] [--json]', 'cotutor workbook glyph <字母>'],
+    usage: ['cotutor workbook check [<名>] [--dir <练习册目录>] [--json]', 'cotutor workbook glyph <字母>'],
     subs: ['check', 'glyph'], subRequired: true, maxArgs: 2, workspace: true, sandbox: true, json: ['check'],
+    flags: [{ name: 'dir', value: '<练习册目录>', desc: '直接检查成品所在的练习册目录', subs: ['check'] }],
     notes: [
       '练习册放在 vault 的 练习册/<名>/(cotutor.json 的 paths.workbooks 能改),<名> 是文件夹名',
       'check 不花钱:不给名字查每一册;列出全部要改的(形状、块与 id、叫法重名、框、答案引用、页图在不在、宽高与 sha256),都对了退出码 0',
@@ -317,7 +332,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'chalk', group: 'custom', summary: '做小课堂的课包、给视频讲稿配音',
     usage: [
-      'cotutor chalk check <scene.ts|目录> [--no-types] [--json]',
+      'cotutor chalk check <scene.ts|场景目录|成品课包目录> [--no-types] [--json]',
       'cotutor chalk build <scene.ts|目录> [--out <目录>] [--json]',
       'cotutor chalk bake <scene.ts|课包 id> [--bundles <目录>] [--json]',
       'cotutor chalk snap <scene.ts|课包 id> [--step <n>] [--no-cursor] [--out <目录>] [--bundles <目录>] [--json]',

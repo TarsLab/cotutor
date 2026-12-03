@@ -8,6 +8,8 @@
  *   dub   <逐句稿.json|lecture.md> [--tutor <老师>] [--out <dir>]   视频逐句配音，输出 MP3 和 timeline.json
  * 给 .ts 的 bake / snap / dub 先 check + build;给课包 id 的直接用 bundles 里那份。--json 机器可读,路径脱敏。
  */
+import { readFile } from 'node:fs/promises';
+import { checkBundleProduct } from './check-product.ts';
 import { dirname, join, resolve } from 'node:path';
 import { checkScene, type Finding } from '../../../chalk/check.ts';
 import type { ChalkScene } from '../../../chalk/types.ts';
@@ -86,6 +88,17 @@ export async function chalkCommand(args: string[], flags: Flags, opts: { workspa
     switch (sub) {
       case 'check': {
         const input = await resolveSceneInput(file);
+        if (input.kind === 'files') {
+          const header = await readFile(join(input.dir, 'scene.json'), 'utf8').then(t => { try { return JSON.parse(t)?.schema; } catch { return undefined; } }, () => undefined);
+          const manifest = await readFile(join(input.dir, 'manifest.json'), 'utf8').then(() => true, () => false);
+          if (header === 'chalk-scene' || manifest) {
+            const { findings, files } = await checkBundleProduct(input.dir);
+            const ok = !findings.some(f => f.level === 'error');
+            report(json, { command: 'check', file, ok, findings, files });
+            if (!ok) process.exitCode = 1;
+            return;
+          }
+        }
         // 类型先跑,错了也往下:一次拿全各层的问题;场景目录是 JSON,没有类型层
         const types = flags['no-types'] === true || input.kind === 'files' ? { ran: false, findings: [] } : await typecheckScene(file);
         let exportName: string | undefined;

@@ -46,6 +46,12 @@ export async function inspectLecture(ws: LectureDirs, id: string): Promise<{ lec
   if (bundle.problem) return { lecture: null, problems: [bundle.problem] };
   if (!ws.dirs.lectures) return { lecture: null, problems: [`bundles/${id}/ 不在或读不出来(要有 scene.json 与带步的 manifest.json)`] };
   const dir = join(ws.dirs.lectures, id);
+  return inspectVideo(dir, id);
+}
+
+/** 给首页和成品检查共用。显式检查视频目录时不会被同编号的动画课包遮住。 */
+export async function inspectVideo(dir: string, id: string): Promise<{ lecture: Lecture | null; problems: string[] }> {
+  if (!BUNDLE_ID_RE.test(id)) return { lecture: null, problems: ['视频目录需要小写字母、数字或连字符的编号'] };
   const md = await readFile(join(dir, LECTURE_FILE), 'utf8').catch(() => null);
   const hasVideo = Boolean((await stat(join(dir, LECTURE_VIDEO)).catch(() => null))?.isFile());
   if (md === null && !hasVideo) return { lecture: null, problems: [`bundles/${id}/ 与 lectures/${id}/ 都没有(课包要有 scene.json 与带步的 manifest.json;视频要有 ${LECTURE_VIDEO} 与 ${LECTURE_FILE})`] };

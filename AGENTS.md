@@ -27,6 +27,7 @@ Codex 直接读本文件，Claude Code 经 `CLAUDE.md` 引入。通用规矩写�
 | workspace 解析、安装、后台服务、托盘、端口与证书、doctor、升级发版、百炼故障、备份、诊断 | [安装与机器](docs/dev/安装与机器.md) |
 | 改 `grades/`、`skills/`、`assets/` 下的 Markdown，取名和用词 | [写提示词](docs/写提示词.md)、[词表](docs/词表.md) |
 | 年级教学包的来源、更新和贡献 | [年级教学包](docs/年级教学包.md) |
+| 会员激活、目录、内容上架、安装更新与来源记录 | [会员服务](docs/dev/会员服务.md) |
 | 老师的设置、vault 里的档案与记忆 | [老师与配置](docs/老师与配置.md)、[Obsidian 仓库设计](docs/obsidian仓库设计.md) |
 
 ## 约定

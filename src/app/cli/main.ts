@@ -70,7 +70,7 @@ function parseArgs(argv: string[], valued: readonly string[]): Parsed {
     const a = argv[i];
     if (a.startsWith('--')) {
       const key = a.slice(2);
-      if (valued.includes(key)) {
+      if (valued.includes(key) && !(cmd === 'member' && key === 'force')) {
         const next = argv[i + 1];
         // --force 的值可省:upgrade --force <老师>(旧名)
         if ((next === undefined || next.startsWith('--')) && key === 'force') {
@@ -142,6 +142,10 @@ export async function main(argv: string[]): Promise<void> {
     const wrong = checkArgs(spec, positionals, flags);
     if (wrong) throw new ArgError(wrong);
     if ((cmd === 'refresh' || cmd === 'upgrade') && flags['dry-run'] === true && flags.config !== true) throw new ArgError('--dry-run 要和 --config 一起用');
+    if (cmd === 'member') {
+      if (['activate', 'pull'].includes(positionals[0]) && !positionals[1]) throw new ArgError(`member ${positionals[0]} 需要${positionals[0] === 'pull' ? '编号或标题' : '激活码'}`);
+      if (!['list', 'pull'].includes(positionals[0]) && ['workspace', 'sandbox', 'fresh'].some(k => flags[k] !== undefined)) throw new ArgError('只有 member list 和 pull 需要选择孩子的 workspace');
+    }
     // --sandbox:要 workspace 的命令都换到它的试用副本(src/app/cli/sandbox.ts),下面照常把它当 --workspace
     if (flags.fresh === true && flags.sandbox !== true) throw new UsageError('--fresh 只跟 --sandbox 一起用:cotutor serve --sandbox --fresh 重新分出试用 workspace');
     if (cmd === 'prune' && flags.fresh === true) throw new ArgError('prune 清理现有记录，不能同时用 --fresh 重建试用目录');
@@ -156,6 +160,20 @@ export async function main(argv: string[]): Promise<void> {
       }
     }
     switch (cmd) {
+      case 'member': {
+        const { memberCommand } = await import('../member/client.ts');
+        await memberCommand(positionals, { workspace, json, force: flags.force === true, version: version() });
+        return;
+      }
+      case 'lecture': {
+        if (!positionals[1]) throw new ArgError('lecture check 要给视频目录');
+        const { inspectVideo } = await import('../../runtime/lecture.ts');
+        const dir = resolve(positionals[1]);
+        const result = await inspectVideo(dir, basename(dir));
+        process.stdout.write(json ? JSON.stringify({ ok: !!result.lecture, problems: result.problems, workbook: result.lecture?.workbook, subject: result.lecture?.subject }) + '\n' : (result.problems.join('\n') || '视频小课堂通过检查') + '\n');
+        if (!result.lecture) process.exitCode = 1;
+        return;
+      }
       case 'guide': {
         process.stdout.write(guideText(version()));
         return;
@@ -695,11 +713,11 @@ export async function main(argv: string[]): Promise<void> {
           if (g.unknown.length) process.exitCode = 1;
           return;
         }
-        const ws = loadWorkspace(workspace);
-        const results = await checkWorkbooks(ws.paths.workbooks, arg);
-        if (!results.length) throw new UsageError(`${redactHome(ws.paths.workbooks)} 下还没有练习册(一册一个文件夹,里面有 workbook.json)`);
+        const dir = typeof flags.dir === 'string' ? resolve(flags.dir) : loadWorkspace(workspace).paths.workbooks;
+        const results = await checkWorkbooks(dir, arg);
+        if (!results.length) throw new UsageError(`${redactHome(dir)} 下还没有练习册(一册一个文件夹,里面有 workbook.json)`);
         const fixes = results.reduce((n, r) => n + r.problems.length, 0);
-        if (json) process.stdout.write(`${JSON.stringify(redactDeep({ ok: fixes === 0, dir: ws.paths.workbooks, workbooks: results }), null, 2)}\n`);
+        if (json) process.stdout.write(`${JSON.stringify(redactDeep({ ok: fixes === 0, dir, workbooks: results }), null, 2)}\n`);
         else {
           for (const r of results) {
             process.stdout.write(`${r.problems.length ? '✗' : '✓'} ${r.name}${r.title ? `  ${r.title}(${r.subject},${r.pages} 页 ${r.questions} 题)` : ''}\n`);

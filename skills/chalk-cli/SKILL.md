@@ -42,6 +42,8 @@ description: 制作小课堂时用 cotutor chalk 检查和生成板书课包，�
 - **snap 会顺手烤**:没烤过或画面改过才烤。走完反馈阶梯,课包就是烤好的;截图用的就是孩子端那套渲染。
 - **只改了讲稿、配音,不用重烤**;改了画面(元素、背景图)要重烤,不重烤应用会当它没烤过(服务端发现了会在后台补烤)。
 
+成品交付前运行 `cotutor chalk check bundles/<id> --json`，核对画面、烘焙结果和引用文件。视频小课堂用 `cotutor lecture check lectures/<id> --json` 核对讲稿、MP4 时长与每句的起点。
+
 ## 配音 dub
 
 做小课堂时直接运行 `cotutor chalk dub`。用 `--tutor` 指定带这堂课的老师，CLI 从孩子的 workspace 取家长选的「点读的声音」。家长明确要另一个音色时可用 `--voice`，语气可用 `--instruction`。

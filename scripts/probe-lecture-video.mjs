@@ -7,6 +7,7 @@
  * 点记号回去擦掉,只留第一处 → 放到结尾 → 能开口了 →
  * 问一句:截图先传进 captures/、消息带着它 → 讲稿 [[看 0:05–0:11]]:念完那句页上放视频那一段、停在 0:11 前、接着念;
  * 家长端那条的画写着「截图附在这一轮(第 1 张图)」;家长看录像点「画了一处」停在那一刻、画着三笔。iPad 横屏,每步截图。
+ * 给同一部视频配上练习册后，片尾翻练习，作答时请老师回看片段，播完才翻回原题。
  *
  * 用法:node scripts/probe-lecture-video.mjs [--shots <目录>]
  */
@@ -15,6 +16,7 @@ import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageService } from './_page-service.mjs';
+import { PRACTICE_VIDEO } from '../tests/_lecture-workbook.ts';
 import { QUIET_ARGS } from './_quiet.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -26,7 +28,7 @@ const ok = (name, cond, detail = '') => {
   console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`);
 };
 const tmp = probeDir('cotutor-probe-lecture-video-');
-const service = await pageService(tmp, { homePage: true, sandbox: true, transcript: '放视频片段' });
+const service = await pageService(tmp, { homePage: true, lectureWorkbook: true, sandbox: true, transcript: ['放视频片段', '回看第一题'] });
 const { base } = service;
 const shots = arg('--shots') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -66,10 +68,10 @@ try {
   await until(`document.querySelectorAll('.bt-lecture').length > 1`);
   const F = `document.querySelector('#st-frame')`;
   const D = `${F}.contentDocument`;
-  const BTN = `[...document.querySelectorAll('.bt-lecture')].find((b) => b.textContent.includes('平均分'))`;
+  const BTN = `document.querySelector('.bt-lecture[data-bid="lecture/2026-10-06-pingjunfen"]')`;
 
-  const btn = await evaluate(`${BTN}?.textContent`);
-  ok('首页:数学老师卡上的视频小课堂海报,标题和视频预览', btn === '平均分怎么分' && await evaluate(`Boolean(${BTN}.querySelector('.lp video'))`), btn);
+  const btn = await evaluate(`${BTN}?.querySelector('.btx')?.textContent`);
+  ok('首页:数学老师卡上的视频小课堂海报,标题和视频预览', btn === '平均分:一个一个轮着分' && await evaluate(`Boolean(${BTN}.querySelector('.lp video'))`), btn);
 
   await evaluate(`${BTN}.click()`);
   const opened = await until(`document.querySelector('#stage').classList.contains('lcp') && Boolean(${D}?.querySelector('.lc-start')) && Boolean(${D}?.querySelector('video.lc-video'))`);
@@ -164,6 +166,24 @@ try {
   ok('家长看录像:点「画了一处」,页上的课也停在画的那一刻、画着那三笔', reelOn && rr.t > 12 && rr.t < 13.5 && rr.ink === 3 && rr.sub.startsWith('⏸ 小课堂停在 0:1'), JSON.stringify(rr));
   await shot('video-reel.png');
   ok('家长端:画带着那段话(那时在讲哪句、截图是这一轮附的第 1 张图)、三笔与截图路径', /^0:1\d 画的,那时在讲『分完了/.test(pm?.text ?? '') && pm.text.endsWith('截图附在这一轮(第 1 张图)') && pm.strokes?.length === 3 && /^captures\//.test(pm.image ?? ''), JSON.stringify(pm));
+  await send('Page.navigate', { url: base });
+  await until(`!!document.querySelector('#tabs [data-tutor="math-tutor"]')`);
+  await evaluate(`document.querySelector('#tabs [data-tutor="math-tutor"]').click()`);
+  const practice = `document.querySelector('#deck .pc.front [data-bid="lecture/${PRACTICE_VIDEO}"]')`;
+  await until(`Boolean(${practice})`);
+  await evaluate(`${practice}.click()`);
+  const video = `${D}?.querySelector('video.lc-video')`;
+  const workbook = `${D}?.querySelector('.bk-board[data-phase="ready"]')`;
+  await until(`Boolean(${D}?.querySelector('.lc-start'))`);
+  await evaluate(`${D}.querySelector('.lc-start').click(); (${video}).currentTime = (${video}).duration - 0.75`);
+  ok('样课片尾自动打开练习', await until(`Boolean(${workbook})`));
+  const { segments } = await (await fetch(`${base}/api/kid/lectures/${PRACTICE_VIDEO}/lecture.json`)).json();
+  const sharing = segments.find(s => s.line.startsWith('一个一个轮着分'));
+  const from = sharing.start / 1000, to = (sharing.start + sharing.len) / 1000;
+  await typeOnLesson(send, evaluate, '回看第一题');
+  const started = await until(`(${video})?.currentTime >= ${from} && (${video}).currentTime < ${from + 2}`);
+  const nearEnd = started && await until(`(${video})?.currentTime >= ${to - 1} && (${video}).currentTime < ${to}`);
+  ok('课后回看轮着分的片段再回练习', nearEnd && await until(`Boolean(${workbook})`), `${from}–${to} 秒`);
 } finally {
   await service.close(browser);
 }

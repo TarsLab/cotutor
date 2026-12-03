@@ -19,6 +19,7 @@ export interface Lecture {
   /** 课包的科目(scene.json 的 subject);没写 = null */
   subject: string | null;
   activity?: string;
+  workbook?: string;
   clock: LectureClock;
   /** 画面的语义(课包的 groups、blocks 与 build 时量好的 bounds):画的地方盖着什么靠它说;视频没有 */
   picture: LecturePicture;
@@ -57,7 +58,7 @@ export async function inspectLecture(ws: LectureDirs, id: string): Promise<{ lec
   if (hasVideo && total === null) problems.push(`lectures/${id}/${LECTURE_VIDEO} 读不出时长(要是 mp4)`);
   if (total !== null) for (const c of doc.chapters.filter((x) => x.start >= total)) problems.push(`lectures/${id}/${LECTURE_FILE} 第 ${c.at} 行:${clockLabel(c.start)} 超过了视频的长度 ${clockLabel(total)}`);
   if (problems.length || total === null) return { lecture: null, problems };
-  return { lecture: { id, title: doc.title, problem: '', subject: doc.subject, activity: doc.activity, clock: videoClock(doc.chapters, total), picture: {}, video: true }, problems: [] };
+  return { lecture: { id, title: doc.title, problem: '', subject: doc.subject, activity: doc.activity, workbook: doc.workbook, clock: videoClock(doc.chapters, total), picture: {}, video: true }, problems: [] };
 }
 
 /** 读课包:拼法与校验是 src/chalk 的 parseBundle;读不出来时 problem 说为什么(不在 = 没有 problem,让给视频) */

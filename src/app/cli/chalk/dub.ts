@@ -12,7 +12,7 @@ import type { ChalkScene } from '../../../chalk/types.ts';
 import type { LessonManifest } from '../../../chalk/manifest.ts';
 import { stretchToAudio, type StretchInfo } from '../../../chalk/timeline.ts';
 import { mp3DurationMs } from '../../../media/mp3.ts';
-import { synthesize, ttsModelOf } from '../../../media/tts.ts';
+import { estimateTtsCharacters, synthesize, ttsModelOf } from '../../../media/tts.ts';
 
 /** 讲稿 hash:build 用它判断 audio/ 里的音频是否仍对应当前讲稿(讲稿改了 = 音频失效,不回填) */
 export function lineHash(line: string): string {
@@ -52,8 +52,6 @@ export interface DubResult {
   manifestUpdated: boolean;
 }
 
-const estimate = (text: string): number => [...text].reduce((n, ch) => n + (/\p{Script=Han}/u.test(ch) ? 2 : 1), 0);
-
 async function exists(p: string): Promise<boolean> {
   return access(p).then(() => true, () => false);
 }
@@ -75,7 +73,7 @@ export async function dubBundle(o: DubOptions): Promise<DubResult> {
   for (const s of o.scene.steps) {
     const file = `step-${s.step}.mp3`;
     const prev = sameVoice ? old.steps.find((x) => x.step === s.step && x.textHash === lineHash(s.line)) : undefined;
-    const characters = estimate(s.line);
+    const characters = estimateTtsCharacters(s.line);
     if (prev && (await exists(join(audioDir, prev.file)))) {
       steps.push({ step: s.step, file: prev.file, kept: true, characters, durationMs: prev.durationMs });
       continue;

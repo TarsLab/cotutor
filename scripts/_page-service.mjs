@@ -38,11 +38,12 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, tutor, dictation = false, textbook = false, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
-  if (transcript) mouth.kidText = transcript;
+  if (Array.isArray(transcript)) mouth.kidTexts = transcript;
+  else if (transcript) mouth.kidText = transcript;
   if (audioMs) mouth.audioMs = audioMs;
   const tts = await startFakeTts({ tone: true });
   process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
@@ -104,6 +105,11 @@ async function serve(home, { homePage = false, tutor, dictation = false, textboo
     cfg.kid.tutorOrder = ['chinese-tutor', 'math-tutor', 'english-tutor'];
     writeFileSync(cf, JSON.stringify(cfg));
     await ctx.reload();
+  }
+  if (lectureWorkbook) {
+    const { writePracticeLecture, writePracticeWorkbook } = await import('../tests/_lecture-workbook.ts');
+    writePracticeLecture(ctx.ws.dirs.lectures);
+    writePracticeWorkbook(ctx.ws.paths.workbooks);
   }
   for (const who of tutor ? [tutor] : homePage ? Object.keys(cfg.tutors) : []) {
     const turn = await ctx.runner.send(who, { from: 'kid', text: '看一下作业', activity: { name: '检查作业', params: {} }, newThread: true, live: {} });

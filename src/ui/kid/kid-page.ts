@@ -1227,8 +1227,10 @@ ${HOME_TILES_JS}
     clearTimeout(LS.idleT); LS.idleT = 0;
     lsShow();
   };
-  /** 写完了还没落完的一节:5 秒后嘴静着就都落上,还在说再等一回。已经在等就不重来(每次派发都会经过 lsTick) */
-  const lsIdle = () => { if (LS.idleT) return; LS.idleT = setTimeout(() => { LS.idleT = 0; if (!LS.job) return; if (LV.model.status === 'mouth') lsIdle(); else lsFinish(); }, 5000); };
+  /** 念讲稿或放老师指定的视频片段时，后一句的翻页要等这一段结束。 */
+  const lsPresenting = () => LV.model.status === 'mouth' || LV.model.status === 'lecture';
+  /** 写完了还没落完的一节:5 秒后空下来就都落上。已经在等就不重来(每次派发都会经过 lsTick) */
+  const lsIdle = () => { if (LS.idleT) return; LS.idleT = setTimeout(() => { LS.idleT = 0; if (!LS.job) return; if (lsPresenting()) lsIdle(); else lsFinish(); }, 5000); };
   /** 新的一节(还没落进来的):上一节没落完的先都落上,从这一节第一句前面的动作起 */
   const lsFeed = () => {
     if (!LS.on || !LS.l) return;
@@ -1260,7 +1262,7 @@ ${HOME_TILES_JS}
     const sec = lsSection(LS.job);
     const done = sec && !sec.partial;
     if (!LV.on || REEL) { lsFinish(); return; }
-    if (done && LV.model.status !== 'mouth' && (LS.lines >= sec.lines.length - 1 || !sec.lines.length)) { lsFinish(); return; }
+    if (done && !lsPresenting() && (LS.lines >= sec.lines.length - 1 || !sec.lines.length)) { lsFinish(); return; }
     // 写完了还没落完:嘴静下来 5 秒就都落上;那时嘴还在说就再等一回(嘴说完不一定再经过这里)
     if (done) lsIdle();
     lsShow();
@@ -1594,7 +1596,7 @@ __WORD_DRAW_JS__
     if (!L || REEL) return;
     if (m.event === 'finished' && m.finished && !L.watch) {
       L.watch = { watchedMs: m.watchedMs, finished: true, pauses: m.pauses };
-      if (BP.base === 'homework' && S.newThread) {
+      if ((BP.base === 'homework' || BP.base === 'workbook') && S.newThread) {
         BP.entering = true;
         const visit = tutorVisit;
         uploadLectureMarks(L).then(() => bpEnter(visit));
@@ -2832,7 +2834,7 @@ __REEL_DOCK_JS__
       case 'vad': {
         if (m.on) {
           const body = liveBody();
-          if (S.lecture?.watch && BP.base === 'homework') {
+          if (S.lecture?.watch && (BP.base === 'homework' || BP.base === 'workbook')) {
             const lecture = lectureData(S.lecture);
             if (lecture) body.lecture = lecture;
           }

@@ -68,7 +68,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
       lecture = { ...lecture, again: true };
     } else {
       const door = mine[0];
-      if (!door?.enter || door.base !== 'homework' || !lecture.finished || spokeIn(mine, thread)) return reject(400, 'bad_request');
+      if (!door?.enter || (door.base !== 'homework' && door.base !== 'workbook') || !lecture.finished || spokeIn(mine, thread)) return reject(400, 'bad_request');
       const bundle = lecture.bundle;
       const lesson = await readLesson(ws, tutor, date, thread);
       if (!lesson.pages.some((p) => p.kind === 'lecture' && p.bundle === bundle)) return reject(400, 'bad_request');
@@ -77,7 +77,10 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   if (button?.kind === 'lecture') {
     if (!lecture || lecture.bundle !== button.bundle || !lecture.finished) return reject(400, 'bad_request', '小课堂要看完才能问');
     if (button.activity) activity = button.activity;
-    if (entering && (!activity || (await readActivity(ws, tutor, activity.name))?.base !== 'homework')) return reject(400, 'bad_request');
+    if (entering) {
+      const base = activity && (await readActivity(ws, tutor, activity.name))?.base;
+      if (base !== 'homework' && base !== 'workbook') return reject(400, 'bad_request');
+    }
     newThread = true;
     pick = undefined;
   }

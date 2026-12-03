@@ -5,6 +5,7 @@
  *   bake  <scene.ts|课包 id> [--bundles <dir>]                  画面烤成 bake.json(本机 Chrome 里跑一次 excalidraw)
  *   snap  <scene.ts|课包 id> [--step <n>] [--no-cursor] [--out <dir>] [--bundles <dir>]   每步画完那一刻截图 + index.json,缺省 bundles 旁边的 snaps/<id>/;画面没烤顺手烤
  *   dub   <scene.ts|课包 id> [--voice <音色>] [--tutor <老师>] [--instruction <语气>] [--dry-run] [--bundles <dir>]   每步讲稿配音,回填 manifest
+ *   dub   <逐句稿.json|lecture.md> [--tutor <老师>] [--out <dir>]   视频逐句配音，输出 MP3 和 timeline.json
  * 给 .ts 的 bake / snap / dub 先 check + build;给课包 id 的直接用 bundles 里那份。--json 机器可读,路径脱敏。
  */
 import { dirname, join, resolve } from 'node:path';
@@ -78,7 +79,7 @@ export async function chalkCommand(args: string[], flags: Flags, opts: { workspa
     process.stdout.write(CHALK_HELP());
     return;
   }
-  if (!file) throw new UsageError(`cotutor chalk ${sub} 要一个场景文件(或课包 id)。${SEE_HELP}`);
+  if (!file) throw new UsageError(`cotutor chalk ${sub} 要给${sub === 'dub' ? '视频讲稿、场景文件或课包 id' : '场景文件或课包 id'}。${SEE_HELP}`);
   if (extra.length) throw new UsageError(`多余的参数 '${extra[0]}'。${SEE_HELP}`);
   const bundlesOf = (): string => (str(flags.bundles) ? resolve(str(flags.bundles)!) : loadWorkspace(opts.workspace).dirs.bundles);
   try {
@@ -149,15 +150,28 @@ export async function chalkCommand(args: string[], flags: Flags, opts: { workspa
         return;
       }
       case 'dub': {
+        const video = /\.(json|md)$/i.test(file);
+        if (video && flags.bundles) throw new UsageError(`--bundles 用于板书课包，视频配音目录用 --out。${SEE_HELP}`);
+        if (!video && flags.out) throw new UsageError(`dub 的 --out 用于视频讲稿，板书课包目录用 --bundles。${SEE_HELP}`);
         const ws = loadWorkspace(opts.workspace);
-        const bundlesDir = str(flags.bundles) ? resolve(str(flags.bundles)!) : ws.dirs.bundles;
         const tutor = str(flags.tutor) ?? 'math-tutor';
         const voice = str(flags.voice) ?? cardVoice(ws.config.tutors, tutor);
         if (!voice) throw new UsageError(`没有音色:--voice <音色>,或 --tutor <老师>(缺省 math-tutor)在 cotutor.json 里配了卡的音色(家长端首页「样子与声音」挑)`);
+        const options = { voice, instruction: str(flags.instruction), dryRun: flags['dry-run'] === true, cacheDir: ws.dirs.tts };
+        if (video) {
+          const { dubVideo } = await import('./video-dub.ts');
+          const r = await dubVideo(file, { ...options, out: str(flags.out) });
+          if (json) process.stdout.write(JSON.stringify(redactDeep({ command: 'dub', ok: true, file, ...r }), null, 2) + '\n');
+          else if (r.dryRun) process.stdout.write(`${voice}，${r.lines.length} 句，需要合成 ${r.pending} 句，约 ${r.characters} 个计费字符\n`);
+          else process.stdout.write(`${voice}，${r.lines.length} 句，${r.totalMs / 1000} 秒 → ${redactHome(join(r.out, r.index))}\n`);
+          return;
+        }
+        const bundles = str(flags.bundles);
+        const bundlesDir = bundles ? resolve(bundles) : ws.dirs.bundles;
         const s = await sceneOrBundle('dub', file, bundlesDir, json);
         if (!s) return;
         const { dubBundle } = await import('./dub.ts');
-        const r = await dubBundle({ scene: s.scene, bundleDir: join(bundlesDir, s.scene.id), voice, instruction: str(flags.instruction), dryRun: flags['dry-run'] === true, cacheDir: ws.dirs.tts });
+        const r = await dubBundle({ ...options, scene: s.scene, bundleDir: join(bundlesDir, s.scene.id) });
         if (json) process.stdout.write(`${JSON.stringify(redactDeep({ command: 'dub', file, scene: s.scene.id, voice, findings: s.findings, ...r }), null, 2)}\n`);
         else {
           const failed = r.steps.filter((x) => x.error).length;

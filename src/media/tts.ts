@@ -1,5 +1,5 @@
 /**
- * 配音:听写念的词、课包配音、点读课文与家长端的试听;讲稿不配音,由实时的嘴照念。
+ * 配音:听写念词、课包和视频讲稿、课文点读与家长端试听。实时上课时由嘴照念老师的讲稿。
  * 百炼 Qwen-Audio-TTS 的非实时合成:POST 回一个 24 小时有效的音频地址,马上下载。
  * 走哪条线按模型定(src/shared/qianwen.ts):Token Plan 有这个模型就走它;否则百炼按量,端点是业务空间的域名(2026-08-07 实测,公网域名不认)。
  * 模型:id 带前缀的看前缀(以前选的 3.0 基础音色 qwen-audio-3.0-tts-plus-xxx;flash 的音色给 plus 回 400);3.1 的 id 不带前缀,照音色表(tts-voices.ts)的 model;
@@ -8,11 +8,11 @@
  * 声音一块一块(base64)、字的时间在 output.sentence.words 里;时间戳只有流式给(非流式不给,WebSocket 也给但要另写一套任务协议)。
  * 2026-11-25 实测:3.0-plus 的基础音色、3.1-plus 龙安灵心都回字级时间戳;《坐井观天》整篇 199 字 SSE 10.9 秒收完;一次最多多少字文档没写。
  * 缓存:按「模型 + 音色 + 字 + 格式(+ 语气)」寻址,放在调用方给的目录(workspace 的 .cotutor/tts/);同一句同一个音色合成过就直接给那个文件,不再花钱。
- * 语气(instruction)只有课包配音用(cotutor chalk dub --instruction),别的不带。
+ * 小课堂的课包与视频都可用 cotutor chalk dub --instruction 指定语气。
  * 失败不抛、不响:结果带原因(不含 key),调用方写进 err.log 或回给家长端;孩子端点了不出声。
  * 测试与探针:COTUTOR_TTS_ENDPOINT 指到假百炼(tests/_fake-tts.ts)。
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { bailianWorkspaceId, qianwenKeys, qianwenLine, ttsUrl, workspaceHost } from '../shared/qianwen.ts';
@@ -47,6 +47,9 @@ const MODEL_OF = new Map(TTS_VOICES.map((v) => [v.voice, v.model]));
 export function ttsModelOf(voice: string): string {
   return /^(qwen-audio-[\d.]+-tts-[a-z]+)-/.exec(voice)?.[1] ?? MODEL_OF.get(voice) ?? TTS_MODEL;
 }
+
+/** 课包和视频逐句稿试算使用相同的口径，汉字约两个计费字符。 */
+export const estimateTtsCharacters = (text: string): number => [...text].reduce((n, ch) => n + (/\p{Script=Han}/u.test(ch) ? 2 : 1), 0);
 
 /** 这个模型发到哪、带哪把 key;两把 key 都用不上、按量又没有业务空间 id → 原因 */
 export function ttsTarget(model: string, env: NodeJS.ProcessEnv = process.env): { url: string; key: string; plan: boolean } | { error: string } {
@@ -161,19 +164,37 @@ export interface TimedResult { file: string | null; words: TtsWord[]; error: str
 
 const timedInflight = new Map<string, Promise<TimedResult>>();
 
+type TimedSay = Pick<Say, 'text' | 'voice' | 'instruction'>;
+
+function timedKey(say: TimedSay, cacheDir: string): string {
+  const model = ttsModelOf(say.voice);
+  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice, words: true })).digest('hex').slice(0, 24);
+  return join(cacheDir, key);
+}
+
+/** 只查本 workspace 的音频与字词时间，用于试算，也让合成时复用同一份缓存。 */
+export async function cachedTimed(say: TimedSay, cacheDir: string): Promise<TimedResult | null> {
+  const key = timedKey(say, cacheDir);
+  const meta = await readFile(key + '.words.json', 'utf8').then(JSON.parse).catch(() => null);
+  const words = Array.isArray(meta) ? meta : meta?.words;
+  if (!Array.isArray(words) || !words.every(w => w && typeof w.text === 'string' && Number.isFinite(w.begin_time) && Number.isFinite(w.end_time))) return null;
+  // 早期缓存只有词表，旁边同名的 MP3 仍可复用。新词表指到不可变的音频，并发重配也能取回配套的一对。
+  if (!Array.isArray(meta) && (typeof meta?.audio !== 'string' || !/^[0-9a-f]{24}\.mp3$/.test(meta.audio))) return null;
+  const file = Array.isArray(meta) ? key + '.mp3' : join(cacheDir, meta.audio);
+  return (await stat(file).catch(() => null))?.size ? { file, words, error: null } : null;
+}
+
 /**
- * 合成一大段(点读整篇课文)并要每个字的时间:缓存 <key>.mp3 + <key>.words.json,同一段同一个音色只合成一次。
+ * 合成一段并取字词时间。音频按内容命名，再按请求的 key 发布词表。整篇点读和视频逐句配音共用。
  * 失败不抛,结果带原因
  */
-export async function synthesizeTimed(say: { text: string; voice: string }, opts: TtsOptions): Promise<TimedResult> {
-  const model = ttsModelOf(say.voice);
-  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice, words: true })).digest('hex').slice(0, 24);
-  const audio = join(opts.cacheDir, `${key}.${FORMAT}`), meta = join(opts.cacheDir, `${key}.words.json`);
-  const had = await readFile(meta, 'utf8').then((t) => JSON.parse(t) as TtsWord[]).catch(() => null);
-  if (had && (await stat(audio).catch(() => null))?.size) return { file: audio, words: had, error: null };
+export async function synthesizeTimed(say: TimedSay, opts: TtsOptions): Promise<TimedResult> {
+  const had = await cachedTimed(say, opts.cacheDir);
+  if (had) return had;
+  const key = timedKey(say, opts.cacheDir);
   let p = timedInflight.get(key);
   if (!p) {
-    p = fetchTimed(model, say, audio, meta, opts).finally(() => timedInflight.delete(key));
+    p = fetchTimed(ttsModelOf(say.voice), say, key + '.words.json', opts).finally(() => timedInflight.delete(key));
     timedInflight.set(key, p);
   }
   return p;
@@ -185,7 +206,7 @@ interface SseEvent {
   output?: { audio?: { data?: string }; sentence?: { index?: number; words?: (TtsWord & { begin_index?: number })[] } };
 }
 
-async function fetchTimed(model: string, say: { text: string; voice: string }, file: string, meta: string, opts: TtsOptions): Promise<TimedResult> {
+async function fetchTimed(model: string, say: TimedSay, meta: string, opts: TtsOptions): Promise<TimedResult> {
   const fail = (error: string): TimedResult => ({ file: null, words: [], error });
   const target = ttsTarget(model, opts.env ?? process.env);
   if ('error' in target) return fail(target.error);
@@ -197,7 +218,7 @@ async function fetchTimed(model: string, say: { text: string; voice: string }, f
       const res = await fetch(target.url, {
         method: 'POST',
         headers: { authorization: `Bearer ${target.key}`, 'content-type': 'application/json', 'X-DashScope-SSE': 'enable' },
-        body: JSON.stringify({ model, input: { text: say.text, voice: say.voice, format: FORMAT, sample_rate: SAMPLE_RATE, word_timestamp_enabled: true } }),
+        body: JSON.stringify({ model, input: { text: say.text, voice: say.voice, format: FORMAT, sample_rate: SAMPLE_RATE, word_timestamp_enabled: true, ...(say.instruction ? { instruction: say.instruction } : {}) } }),
         signal: AbortSignal.timeout(timeoutMs),
       });
       const raw = await res.text();
@@ -226,15 +247,19 @@ async function fetchTimed(model: string, say: { text: string; voice: string }, f
         }
       }
       const bytes = Buffer.concat(chunks);
-      if (bad && !bytes.length) return fail(`合成被拒(${bad})`);
+      if (bad) return fail(`合成被拒(${bad})`);
       if (!bytes.length) return fail('百炼给的音频是空的');
+      const audio = createHash('sha256').update(bytes).digest('hex').slice(0, 24) + '.mp3';
+      const file = join(opts.cacheDir, audio);
+      const wordList = [...words.values()];
       await mkdir(opts.cacheDir, { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
+      const tmp = `${file}.${randomUUID()}.tmp`;
       await writeFile(tmp, bytes);
       await rename(tmp, file);
-      await writeFile(`${meta}.${process.pid}.tmp`, JSON.stringify([...words.values()]));
-      await rename(`${meta}.${process.pid}.tmp`, meta);
-      return { file, words: [...words.values()], error: null };
+      const metaTmp = `${meta}.${randomUUID()}.tmp`;
+      await writeFile(metaTmp, JSON.stringify({ audio, words: wordList }));
+      await rename(metaTmp, meta);
+      return { file, words: wordList, error: null };
     } catch (err) {
       last = err instanceof Error && err.name === 'TimeoutError' ? `等了 ${timeoutMs / 1000} 秒没合成完` : `连不上百炼:${err instanceof Error ? err.message : String(err)}`;
     }

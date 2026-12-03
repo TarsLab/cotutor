@@ -4,7 +4,7 @@
  * 带 X-DashScope-SSE: enable(点读整篇,src/media/tts.ts 的 synthesizeTimed):回 text/event-stream,一个事件带整份音频(base64)和每个字的时间
  * (一个字 WORD_MS,从 WORD_MS 起;空白不算),内容同上;tone 时 WAV 照字数一样长(不封顶)。
  * 音色是 fail 时回 400 InvalidParameter「音色不存在」;requests 记每次合成(看缓存省没省;sse 标出走的哪种)。
- * tone = true 时音频是解得开的 WAV(24k 单声道,一段 300Hz 的音,字越多越长):浏览器要真解码的探针用(试用把打的字配成声音推给嘴)。
+ * tone = true 时音频是解得开的 WAV(24k 单声道,一段 300Hz 的音,字越多越长):浏览器要真解码的探针用。视频配音测试给 mp3 样本量时长，rejectText 模拟逐句制作中断。
  */
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -24,8 +24,10 @@ function toneWav(text: string, sec?: number): Buffer {
   return b;
 }
 
-export async function startFakeTts(opts: { tone?: boolean } = {}): Promise<{ url: string; requests: { model: string; voice: string; text: string; sse?: boolean }[]; close(): Promise<void> }> {
-  const requests: { model: string; voice: string; text: string; sse?: boolean }[] = [];
+interface RecordedSay { model: string; voice: string; text: string; instruction?: string; sse?: boolean }
+
+export async function startFakeTts(opts: { tone?: boolean; mp3?: Buffer; rejectText?: string } = {}): Promise<{ url: string; requests: RecordedSay[]; close(): Promise<void> }> {
+  const requests: RecordedSay[] = [];
   const audio = new Map<string, Buffer>();
   const server = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url?.startsWith('/audio/')) {
@@ -36,20 +38,20 @@ export async function startFakeTts(opts: { tone?: boolean } = {}): Promise<{ url
     }
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(Buffer.from(c));
-    const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { model?: string; input?: { text?: string; voice?: string } };
+    const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { model?: string; input?: { text?: string; voice?: string; instruction?: string } };
     const voice = body.input?.voice ?? '';
     const text = body.input?.text ?? '';
     const sse = req.headers['x-dashscope-sse'] === 'enable';
-    requests.push({ model: body.model ?? '', voice, text, ...(sse ? { sse: true } : {}) });
+    requests.push({ model: body.model ?? '', voice, text, ...(body.input?.instruction ? { instruction: body.input.instruction } : {}), ...(sse ? { sse: true } : {}) });
     res.setHeader('content-type', 'application/json');
-    if (voice === 'fail') {
+    if (voice === 'fail' || text === opts.rejectText) {
       res.writeHead(400).end(JSON.stringify({ request_id: 'r-fail', code: 'InvalidParameter', message: '音色不存在' }));
       return;
     }
     if (sse) {
       const cs = Array.from(text).filter((c) => !/\s/.test(c));
       const words = cs.map((c, i) => ({ text: c, begin_index: i, end_index: i + 1, begin_time: WORD_MS * (i + 1), end_time: WORD_MS * (i + 2) }));
-      const bytes = opts.tone ? toneWav(text, (WORD_MS * (cs.length + 2)) / 1000) : Buffer.from(`fake-mp3:${voice}:${text}`);
+      const bytes = opts.mp3 ?? (opts.tone ? toneWav(text, (WORD_MS * (cs.length + 2)) / 1000) : Buffer.from(`fake-mp3:${voice}:${text}`));
       const ev = { request_id: `r-${requests.length}`, output: { type: 'sentence-end', audio: { data: bytes.toString('base64') }, sentence: { index: 0, words } }, usage: { characters: cs.length } };
       res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`id:1\nevent:result\ndata:${JSON.stringify(ev)}\n\n`);
       return;

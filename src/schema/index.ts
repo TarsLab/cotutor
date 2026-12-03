@@ -16,6 +16,7 @@
  *  editions      教材版本表:各科有哪些版本,册名里的版本照它认
  *  lesson        一节课:讲稿里的动作、一节课的状态
  *  workbook      练习册:每页的图、文字层、块(同课本的分块:作答区与物件、给老师的答案)
+ *  video-script  视频小课堂的逐句讲稿、配音文件与镜头时间
  *  regions       作答区、物件、答案(练习册和课本的分块共用)
  *  zones         课本的分块:一页一份,块、作答区、念法、给老师的话
  * 运行时校验用 zod,失败信息经 explainIssues 变成修复指南。
@@ -42,5 +43,6 @@ export * from './textbook.ts';
 export * from './editions.ts';
 export * from './lesson.ts';
 export * from './workbook.ts';
+export * from './video-script.ts';
 export * from './regions.ts';
 export * from './zones.ts';

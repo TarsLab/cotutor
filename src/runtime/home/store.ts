@@ -141,19 +141,21 @@ export async function parentLectureChoices(ws: Workspace, now: Date) {
   const lectures = await homeLectures(ws);
   const rows = lectures.map(({ lesson, owner }) => ({ id: lesson.id, title: lesson.title, subject: lesson.subject, owner, tutors: [] as string[] }));
   if (!rows.length) return rows;
+  const books = await homeWorkbooks(ws);
   for (const tutor of tutorOrder(ws)) {
     const config = ws.config.tutors[tutor];
     if (!config.enabled || config.hidden) continue;
     const names = new Set((await listActivities(join(ws.root, 'agents'), tutor)).map(ref => ref.name));
     const fallback = await lectureActivity(ws.root, tutor);
-    const available = new Set<string>();
+    const available = new Map<string, Activity>();
     for (const name of new Set(lectures.map(({ lesson }) => lesson.activity ?? fallback))) {
       if (!name || !names.has(name)) continue;
       const act = await openableActivity(ws, tutor, name, now);
-      if (act && !resolveParams(act, {}).issues.length) available.add(name);
+      if (act) available.set(name, act);
     }
     lectures.forEach(({ lesson }, i) => {
-      if (available.has(lesson.activity ?? fallback ?? '')) rows[i].tutors.push(tutor);
+      const act = available.get(lesson.activity ?? fallback ?? '');
+      if (act && lectureParams(act, lesson, books, config.subject)) rows[i].tutors.push(tutor);
     });
   }
   return rows;
@@ -166,6 +168,17 @@ async function homeWorkbooks(ws: Workspace) {
     if ('wb' in r) books.push({ name, subject: r.wb.subject, title: r.wb.title });
   }
   return books;
+}
+
+/** 家长端选归属、孩子端列材料和进门共用，册名照这位老师的参数名填。 */
+function lectureParams(act: Activity, lesson: { workbook?: string }, books: Awaited<ReturnType<typeof homeWorkbooks>>, subject: string | undefined) {
+  const param = act.params.find(p => p.type === '练习册');
+  if (lesson.workbook && (act.base !== 'workbook' || !param)) return null;
+  const supplied = lesson.workbook && param ? { [param.name]: lesson.workbook } : {};
+  const params = resolveParams(act, supplied);
+  if (params.issues.length) return null;
+  if (act.base === 'workbook' && (!param || !books.some(b => b.name === params.values[param.name] && b.subject === canonicalSubject(subject)))) return null;
+  return params.values;
 }
 
 type ResolvedVia =
@@ -206,10 +219,10 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
     }
     for (const { lesson, owner } of lectures) {
       if (owner !== tutor || (lesson.activity ?? defaultLecture) !== name) continue;
-      const params = resolveParams(act, {});
-      if (params.issues.length) continue;
+      const params = lectureParams(act, lesson, books, config.subject);
+      if (!params) continue;
       const id = 'lecture/' + lesson.id;
-      routes.set(id, { kind: 'lecture', label: lesson.title, bundle: lesson.id, activity: { name, params: params.values } });
+      routes.set(id, { kind: 'lecture', label: lesson.title, bundle: lesson.id, activity: { name, params } });
       buttons.push({ kind: 'lecture', id, label: lesson.title, title: lesson.title, bundle: lesson.id, ms: lesson.clock.total, ...(lesson.video ? { video: true } : {}), ...look });
       if (preview && !lesson.video && !lesson.baked) bakeSoon(ws.dirs.bundles, lesson.id);
     }
@@ -246,7 +259,7 @@ export async function kidHomeView(ws: Workspace, now: Date) {
 export async function resolveVia(ws: Workspace, tutor: string, via: HomeVia, now = new Date()): Promise<ResolvedVia | null> {
   const config = ws.config.tutors[tutor];
   if (!config?.enabled || config.hidden) return null;
-  const books = via.button.startsWith('workbook/') ? await homeWorkbooks(ws) : [];
+  const books = via.button.startsWith('workbook/') || via.button.startsWith('lecture/') ? await homeWorkbooks(ws) : [];
   const lectures = via.button.startsWith('lecture/') ? await homeLectures(ws) : [];
   return (await tutorEntries(ws, tutor, now, books, lectures, false)).routes.get(via.button) ?? null;
 }

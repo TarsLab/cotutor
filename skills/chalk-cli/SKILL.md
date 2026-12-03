@@ -1,6 +1,6 @@
 ---
 name: chalk-cli
-description: 做课包的命令 cotutor chalk 怎么用:反馈阶梯(check / snap)与 index.json 契约、build 出课包、烤画面 bake、配音 dub、在舞台上预览。跑工具、自检截图、配音、预览时读。不是:这道题怎么讲(→ chalk-teaching)、场景怎么写(→ chalk-scene)、截图怎么评(→ chalk-verify)。
+description: 制作小课堂时用 cotutor chalk 检查和生成板书课包，或给视频逐句配音、对齐画面、字幕和练习回看。讲法见 chalk-teaching，板书场景见 chalk-scene。
 ---
 
 # 工具用法
@@ -44,8 +44,35 @@ description: 做课包的命令 cotutor chalk 怎么用:反馈阶梯(check / sna
 
 ## 配音 dub
 
-`cotutor chalk dub <id>`:音色用 `--voice <音色 id>`,或 `--tutor <老师>`(缺省 math-tutor)在 cotutor.json 里配的卡的音色;
-语气 `--instruction <一句话>` 可选。先 `--dry-run` 算账;讲稿与音色都没变的步不重配。
+做小课堂时直接运行 `cotutor chalk dub`。用 `--tutor` 指定带这堂课的老师，CLI 从孩子的 workspace 取家长选的「点读的声音」。家长明确要另一个音色时可用 `--voice`，语气可用 `--instruction`。
+
+### 视频逐句稿
+
+先给每个镜头取一个固定的 `id`，在 `text` 写孩子会听到的话。需要孩子猜一猜时，`pauseAfterMs` 写这句之后至少留多少毫秒。
+
+```json
+{"lines":[
+  {"id":"share","text":"把六块饼干平均分给两个人，每人能分到几块？","pauseAfterMs":2500},
+  {"id":"count","text":"数数你分到的饼干，一、二、三。"}
+]}
+```
+
+在孩子的 workspace 里运行下面两条命令。在别处制作时可用 `--workspace <孩子的目录>` 指定配音设置来自哪里。
+
+```sh
+cotutor chalk dub 逐句稿.json --tutor math-tutor --out 配音 --dry-run --json
+cotutor chalk dub 逐句稿.json --tutor math-tutor --out 配音 --json
+```
+
+1. 试算列出缓存命中和待合成的字符。正式命令成功后读 `配音/timeline.json`，每个 `file` 是相对这份表的原声 MP3。
+2. 从每句的 `startMs` 放原声、切镜头、显示 `text` 字幕。`durationMs` 是实测音长，`pauseAfterMs` 是实际留白，含补齐下一整秒的余量。`words` 有字词时间时，把句内 `startMs` 加在镜头起点上，再画数数或指物的动作。
+3. 用同一份表写成片的 `lecture.md`。每道练习挑好起止镜头，用它们的起点写回看时间。逐题从练习页回放一次，听最后一句有没有放完。
+
+给已有视频重新配音也可直接传原来的 `lecture.md`。CLI 按原句生成 `line-1`、`line-2` 等编号，照新音轨计时。要保留思考停顿时用带镜头名的 JSON 逐句稿。
+
+### 板书课包
+
+`cotutor chalk dub <课包 id> --tutor <老师>` 按步配音。先用 `--dry-run` 试算，讲稿与音色都没变的步沿用已有录音。
 dub 会报每步"音 X s / 画 Y s → 拉伸 ×n":播放器把该步笔画拉伸到
 讲稿长度(只拉不缩,封顶 5 倍),"一边画一边数"就真的一个一个出来;超过 5 倍怎么办是讲法问题,
 口径在 chalk-teaching 讲稿套路。

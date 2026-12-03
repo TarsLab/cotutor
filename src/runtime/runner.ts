@@ -762,7 +762,11 @@ export class Runner {
     else if (page?.kind === 'lecture') {
       const c = x.src.lecture && x.src.lecture.bundle === page.bundle ? x.src.lecture.clock : null;
       show = `小课堂《${page.title}》(${page.video ? '视频' : '课包'},${clockLabel(page.ms)};放课里一段写 [[看 0:19–0:30]])${c ? '' : ';课读不出来了,放不了'}`;
-      if (c && !told.has(page.id)) notes.push({ id: page.id, name: `小课堂《${page.title}》`, text: clipNote(lectureLines(c)) });
+    }
+    // 配套练习第一页就交给老师课里的原话与时刻，他可以照题的提示放一段再翻回原题。
+    const film = page?.kind === 'workbook' ? x.lesson.pages.find(p => p.kind === 'lecture') : page;
+    if (film?.kind === 'lecture' && x.src.lecture?.bundle === film.bundle && !told.has(film.id)) {
+      notes.push({ id: film.id, name: `小课堂《${film.title}》`, text: clipNote(lectureLines(x.src.lecture.clock)) });
     }
     if (!page && x.problem) show = `课本:${x.problem}(请家长放进 vault 的教材文件夹)`;
     const others = x.lesson.pages.filter((p) => p !== page).map((p) => (p.kind === 'book' ? `《${p.title}》` : p.kind === 'photo' ? (p.day ? p.title : `作业照片(${p.photos.length} 张)`) : p.kind === 'lecture' ? `小课堂《${p.title}》` : p.kind === 'workbook' ? `练习册《${p.title}》` : '白纸'));

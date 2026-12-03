@@ -154,13 +154,15 @@ export interface LectureDoc {
   title: string;
   subject: string | null;
   activity?: string;
+  /** 课后打开的练习册目录名，填入 activity 的练习册参数。 */
+  workbook?: string;
   /** 一句一条:在视频里的起点(毫秒)与原话 */
   chapters: { start: number; line: string; at: number }[];
   issues: LectureDocIssue[];
 }
 
 /**
- * lecture.md:frontmatter(subject 可写)+ `# 标题` + 一行一句「分:秒 原话」(这一句在视频里的起点)。
+ * lecture.md:frontmatter(subject、activity、workbook 可写)+ `# 标题` + 一行一句「分:秒 原话」(这一句在视频里的起点)。
  * 别的行不认(给人看的话写在注释里);永不抛,问题带行号。时长不在这里查(要读 mp4),由调用方对。
  */
 export function parseLectureDoc(md: string): LectureDoc {
@@ -168,6 +170,7 @@ export function parseLectureDoc(md: string): LectureDoc {
   const issues: LectureDocIssue[] = [];
   let start = 0;
   let activity: string | undefined;
+  let workbook: string | undefined;
   let subject: string | null = null;
   if (/^---\s*$/.test(lines[0] ?? '')) {
     const close = lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
@@ -177,7 +180,8 @@ export function parseLectureDoc(md: string): LectureDoc {
         const m = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(lines[i]);
         if (m?.[1] === 'subject' && m[2].trim()) subject = m[2].trim();
         else if (m?.[1] === 'activity' && m[2].trim()) activity = m[2].trim();
-        else if (lines[i].trim()) issues.push({ level: 'note', line: i + 1, text: `frontmatter 只认 subject 和 activity:${lines[i].trim()}` });
+        else if (m?.[1] === 'workbook' && m[2].trim()) workbook = m[2].trim();
+        else if (lines[i].trim()) issues.push({ level: 'note', line: i + 1, text: `frontmatter 只认 subject、activity 和 workbook:${lines[i].trim()}` });
       }
       start = close + 1;
     }
@@ -200,7 +204,7 @@ export function parseLectureDoc(md: string): LectureDoc {
   if (!title) issues.push({ level: 'fix', line: start + 1, text: '要有一行 # 标题(孩子首页按钮上、老师上下文包里的课名)' });
   if (!chapters.length) issues.push({ level: 'fix', text: '一句都没有:一行一句写「分:秒 原话」,老师靠它知道课里讲了什么、孩子停在哪' });
   else if (chapters[0].start !== 0) issues.push({ level: 'note', line: chapters[0].at, text: `第一句从 ${clockLabel(chapters[0].start)} 起,前面那段老师不知道在讲什么` });
-  return { title, subject, ...(activity ? { activity } : {}), chapters, issues };
+  return { title, subject, ...(activity ? { activity } : {}), ...(workbook ? { workbook } : {}), chapters, issues };
 }
 
 /** 视频的时钟:一句一段(起点到下一句的起点,最后一句到视频末尾);没有画面元素,SVG 那几个数都是 0 */

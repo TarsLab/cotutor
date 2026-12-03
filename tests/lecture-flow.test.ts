@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { check, done } from './_check.ts';
 import { kidSend } from './_kid-send.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
+import { PRACTICE_BOOK, PRACTICE_VIDEO, writePracticeLecture, writePracticeWorkbook } from './_lecture-workbook.ts';
+import { clockLabel, type LectureClock } from '../src/board/lecture.ts';
+import type { Lesson } from '../src/schema/index.ts';
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'cotutor-lecture-flow-')));
 process.env.HOME = home;
@@ -133,6 +136,33 @@ try {
   const kd4 = (await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json as { messages: { job: string; lecture?: { video?: boolean; marks?: { image?: string; text?: string }[] } }[] };
   const kl4 = kd4.messages.find((x) => x.job === j4)?.lecture;
   check('孩子端那一条带 video 与截图路径(画的卡画这张),不带那段话', kl4?.video === true && kl4.marks?.[0].image === shotPath && !kl4.marks[0].text);
+
+  // 给同一部测试影片配一页练习。只翻页时老师不出声，首轮能同时读到题和刚才的视频。
+  const film = PRACTICE_VIDEO, name = PRACTICE_BOOK, filmVia = { button: 'lecture/' + film };
+  writePracticeLecture(ctx.ws.dirs.lectures);
+  const listed = async () => (await kidHome(ctx, now)).pages.some(p => p.buttons.some(b => b.id === filmVia.button));
+  check('视频指定的练习册尚未放好时，不列出入口', !(await listed()));
+  writePracticeWorkbook(ctx.ws.paths.workbooks);
+  check('练习册放好后出现同一节视频', await listed());
+  const clock = (await route('GET', '/api/kid/lectures/' + film + '/lecture.json', ctx)).json as LectureClock;
+  check('配上练习册后，影片时长、逐句字幕和起点与原片一致', clock.total === lj.total && clock.segments.length === lj.segments.length &&
+    lj.segments.every((line, i) => line.start === clock.segments[i].start && line.line === clock.segments[i].line));
+  const sharing = clock.segments[1];
+  const clip = clockLabel(sharing.start) + '–' + clockLabel(sharing.start + sharing.len);
+  const seen = { bundle: film, watchedMs: clock.total, finished: true, pauses: 0 };
+  const enter = (finished: boolean) => route('POST', '/api/kid/enter?tutor=math-tutor', ctx, { via: filmVia, lecture: { ...seen, finished } });
+  check('样课没有看完时，不能从视频进练习册', (await enter(false)).status === 400);
+  const calls = teacher.requests.length;
+  const door = (await enter(true)).json as { thread: string };
+  const laid = (await route('GET', `/api/kid/lesson?tutor=math-tutor&date=${date}&thread=${door.thread}`, ctx)).json as { lesson: Lesson };
+  check('从视频静默翻到指定练习册，原片留在页集', laid.lesson?.at === '练习册#' + name && laid.lesson.pages.some(p => p.kind === 'lecture' && p.bundle === film) && teacher.requests.length === calls);
+  const layer = (await route('GET', '/api/kid/workbook/lines?w=' + encodeURIComponent(name), ctx)).json;
+  check('练习册的答案与回看提示只给老师', !JSON.stringify(layer).includes('需要时回看') && !JSON.stringify(layer).includes('"answers"'));
+  const practice = await send({ text: '回看第一题', thread: door.thread, lecture: seen });
+  await wait();
+  const practiceJob = (practice.json as { job: string }).job;
+  const practicePrompt = (await readRunFile(ctx.ws, 'math-tutor', date, practiceJob))?.prompt ?? '';
+  check('练习册第一问接着同一课，老师同时得到讲稿时间和该题的提示', practice.status === 202 && practicePrompt.includes('<page id="小课堂"') && practicePrompt.includes(sharing.line) && practicePrompt.includes('需要时回看小课堂 ' + clip) && practicePrompt.includes('圈出分给一个小朋友的饼干'), practicePrompt.slice(-1500));
 } finally {
   await teacher.close();
   rmSync(home, { recursive: true, force: true });

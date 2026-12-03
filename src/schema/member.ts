@@ -78,7 +78,7 @@ export const MemberDownloadSchema = z.strictObject({
 }, '文件清单、部件或总大小不一致');
 export type MemberDownload = z.infer<typeof MemberDownloadSchema>;
 export const MemberSourcesSchema = z.strictObject({
-  items: z.record(MemberId, z.strictObject({ version: z.number().int().positive(), pulledAt: z.iso.datetime({ offset: true }), files: z.record(z.string(), Digest) })),
+  items: z.record(MemberId, z.strictObject({ title: short.optional(), version: z.number().int().positive(), pulledAt: z.iso.datetime({ offset: true }), files: z.record(z.string(), Digest) })),
 });
 export type MemberSources = z.infer<typeof MemberSourcesSchema>;
 

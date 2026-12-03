@@ -24,6 +24,7 @@ import { shownAvatar } from './avatars.ts';
 import { qrNotes, qrSvg } from '../../ui/shared/qr-svg.ts';
 import { readDevices } from '../../runtime/journal/kid-log.ts';
 import { parentSetupRoute } from './parent-setup.ts';
+import { readMemberSources } from '../member/install.ts';
 import { rootCaFile } from '../cli/root-ca.ts';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -159,7 +160,13 @@ export async function parentHomeRoute(method: string, p: string, ctx: AppContext
   }
   if (p === '/api/parent/settings') {
     // 设置页(/parent/settings)读的:孩子的平板上按住说话那一栏放哪边(kid.hand;缺省 right = 栏在左边)
-    if (method === 'GET') return { status: 200, json: { title: ctx.ws.config.title, hand: ctx.ws.config.kid.hand ?? 'right' } };
+    if (method === 'GET') {
+      const sources = await readMemberSources(ctx.ws).catch(() => null);
+      const installed = Object.values(sources?.items ?? {});
+      const kid = ctx.ws.config.kid;
+      return { status: 200, json: { title: ctx.ws.config.title, kid: kid.name?.trim() || kid.slug, hand: kid.hand ?? 'right',
+        member: { count: installed.length, title: installed.length === 1 ? installed[0].title : undefined } } };
+    }
     if (method !== 'PATCH') return { status: 405, json: { error: 'method_not_allowed' } };
     if (!isObj(body)) return bad('要一个 JSON 对象');
     const patch: Record<string, unknown> = {};

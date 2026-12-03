@@ -244,13 +244,13 @@ export async function activityEntries(ws: Workspace, tutor: string) {
   }));
 }
 
-export async function kidHomeView(ws: Workspace, now: Date) {
+export async function kidHomeView(ws: Workspace, now: Date, preview = true) {
   const [books, lessons] = await Promise.all([homeWorkbooks(ws), homeLectures(ws)]);
   const pages = [];
   for (const tutor of tutorOrder(ws)) {
     const t = ws.config.tutors[tutor];
     if (!t.enabled || t.hidden) continue;
-    const { buttons, tiles } = await tutorEntries(ws, tutor, now, books, lessons, true);
+    const { buttons, tiles } = await tutorEntries(ws, tutor, now, books, lessons, preview);
     pages.push({ tutor, buttons, tiles });
   }
   return pages;

@@ -161,7 +161,7 @@ export async function main(argv: string[]): Promise<void> {
     }
     switch (cmd) {
       case 'member': {
-        const { memberCommand } = await import('../member/client.ts');
+        const { memberCommand } = await import('./member.ts');
         await memberCommand(positionals, { workspace, json, force: flags.force === true, version: version() });
         return;
       }

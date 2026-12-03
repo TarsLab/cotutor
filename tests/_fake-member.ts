@@ -19,8 +19,8 @@ export async function fakeMember() {
     calls.push({ store, url: req.url!, auth: req.headers.authorization, method: req.method, body: Buffer.concat(chunks).toString() });
   }
   const item: MemberItem = { id: 'train', title: '火车', grade: 2, term: '上', subject: '数学', source: { edition: '人教版' }, summary: '', minCotutor: '0.5.0', version: 1, size: 0, parts: [{ kind:'lecture', name:'train' }, { kind:'workbook', name:'火车' }] };
-  const content: Record<string,string> = { 'lectures/train/lecture.md': '第一版', 'lectures/train/video.mp4': '影片', 'workbooks/火车/workbook.json': '习题' };
-  const state: { error: number; corrupt: string; badPath: boolean; onObject?: (path: string) => Promise<void> } = { error: 0, corrupt: '', badPath: false };
+  const content: Record<string,string | Buffer> = { 'lectures/train/lecture.md': '第一版', 'lectures/train/video.mp4': '影片', 'workbooks/火车/workbook.json': '习题' };
+  const state: { error: number; reason?: string; empty?: boolean; corrupt: string; badPath: boolean; onObject?: (path: string) => Promise<void> } = { error: 0, corrupt: '', badPath: false };
   const listen = async (server: ReturnType<typeof createServer>) => {
     await new Promise<void>(yes=>server.listen(0,'127.0.0.1', yes));
     return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
@@ -43,9 +43,9 @@ export async function fakeMember() {
   const api = createServer(async (req,res) => {
     await record(req, false);
     res.setHeader('content-type', 'application/json');
-    if (state.error) { res.writeHead(state.error).end(JSON.stringify({ reason:'refused', message:'服务端拒绝这次下载。' })); return; }
+    if (state.error) { res.writeHead(state.error).end(JSON.stringify({ reason:state.reason || 'refused', message:state.reason === 'revoked' ? '这张激活码已被吊销。' : '服务端拒绝这次下载。' })); return; }
     const m = manifest();
-    res.end(JSON.stringify(req.url?.startsWith('/v1/catalog?') ? { items: [m.item] } : m));
+    res.end(JSON.stringify(req.url?.startsWith('/v1/catalog?') ? { items: state.empty ? [] : [m.item] } : m));
   });
   const url = await listen(api);
   return { keys, issue, calls, state, url, item, content, manifest, close: async () => {

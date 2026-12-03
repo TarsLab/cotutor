@@ -64,6 +64,8 @@ import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
 import { sayBookPreview } from './book-preview.ts';
 import { parentBooksRoute } from './parent-books.ts';
 import { parentHomeRoute } from './parent-home.ts';
+import { parentMemberRoute } from './parent-member.ts';
+import { PARENT_MEMBER_PAGE } from '../../ui/parent/parent-member-page.ts';
 import { parentLookRoute } from './parent-look.ts';
 import { bailianRoute, createBailian, type Bailian } from '../machine/bailian.ts';
 import { PARENT_HOME_PAGE } from '../../ui/parent/parent-home-page.ts';
@@ -1201,6 +1203,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return f ? { status: 200, file: f.file, contentType: f.contentType } : { status: 404, json: { error: 'not_found' } };
     }
     // 家长端「首页」的接口(/api/parent/*)
+    if (p === '/api/parent/member' || p.startsWith('/api/parent/member/')) return await parentMemberRoute(method, url, ctx, body);
     if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;
@@ -1234,6 +1237,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/parent/books') return { status: 200, html: PARENT_BOOKS_PAGE };
     // 家长端「设置」(设一次就不常动的:孩子的平板上按住说话那一栏放哪边)
     if (p === '/parent/settings') return { status: 200, html: PARENT_SETTINGS_PAGE };
+    if (p === '/parent/member') return { status: 200, html: PARENT_MEMBER_PAGE };
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)
     if (p === '/parent/qr') return ctx.listen ? { status: 200, html: qrPage(ws.config.title, ctx.listen(), url.searchParams.get('via') === 'ip' ? 'ip' : 'name', url.searchParams.get('to') === 'parent' ? 'parent' : 'kid') } : { status: 404, json: { error: 'not_listening' } };
     // 录像里孩子的屏幕:家长端录像时开在 iframe 里;直接打开也能看(调试),?tutor=&date=&thread=[&at=时:分:秒]
@@ -1278,7 +1282,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     void (async () => {
       let r: RouteResult;
       try {
-        const upload = req.method === 'POST' && new URL(req.url ?? '/', 'http://x').pathname === '/api/parent/books/upload' ? req : undefined;
+        const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+        if (pathname.startsWith('/api/parent/member/') && ['POST', 'PUT', 'DELETE'].includes(req.method ?? '') &&
+          (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
+          throw new UsageError('请从家长端的会员页面操作。');
+        }
+        const upload = req.method === 'POST' && pathname === '/api/parent/books/upload' ? req : undefined;
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });

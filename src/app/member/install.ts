@@ -87,6 +87,28 @@ function sourcePrefix(ws: Workspace, kind: MemberPart['kind']): string {
   return 'vault:' + (dir ? dir + '/' : '');
 }
 
+export async function readMemberSources(ws: Workspace): Promise<MemberSources> {
+  const record = await readOptional(join(meta(ws), 'member-items.json'));
+  return MemberSourcesSchema.parse(record === undefined ? { items: {} } : record);
+}
+
+/** 来源记录只存相对文件名。老安装也能用它找回视频、动画和实际练习册目录中的部件。 */
+export function recordedMemberParts(ws: Workspace, files: Record<string, string>): MemberPart[] {
+  const parts: MemberPart[] = [];
+  for (const kind of Object.keys(MEMBER_DIRS) as MemberPart['kind'][]) {
+    const prefix = sourcePrefix(ws, kind);
+    const names = new Set<string>();
+    for (const key of Object.keys(files)) {
+      if (!key.startsWith(prefix)) continue;
+      const rel = key.slice(prefix.length);
+      if (!memberRelativePath(rel) || !rel.includes('/')) throw new Error('来源记录中的路径不合规。');
+      names.add(rel.split('/')[0]);
+    }
+    for (const name of names) parts.push({ kind, name });
+  }
+  return parts;
+}
+
 /** 下载其他部件时家长仍可能编辑原目录。换入前重对目录树，连自添的文件也要保留。 */
 async function treeStamp(root: string): Promise<string | null> {
   if (!(await fileStat(root))) return null;
@@ -133,11 +155,11 @@ async function localFile(base: string, rel: string): Promise<string | null> {
   return st ? digest(path) : null;
 }
 
-interface Difference { local: string | null; incoming: string | null; lines?: string[] }
+export interface MemberDifference { local: string | null; incoming: string | null; lines?: string[] }
 
 /** 二进制和长 JSON 只比摘要。短讲稿与练习册沿用 refresh 的逐行差异。 */
-async function difference(dest: string, incoming: string, local: string | null, file?: MemberDownload['files'][number]): Promise<Difference> {
-  const result: Difference = { local, incoming: file?.sha256 ?? null };
+async function difference(dest: string, incoming: string, local: string | null, file?: MemberDownload['files'][number]): Promise<MemberDifference> {
+  const result: MemberDifference = { local, incoming: file?.sha256 ?? null };
   if (!local || !file || !/\.(md|json)$/i.test(dest) || file.size > 65536 || (await fileStat(dest))!.size > 65536) return result;
   const [a, b] = await Promise.all([readFile(dest, 'utf8'), readFile(incoming, 'utf8')]);
   if (a.split('\n').length * b.split('\n').length <= 250000) result.lines = lineDiff(a, b).slice(0, 40);
@@ -148,20 +170,13 @@ export async function installMemberItem(ws: Workspace, manifest: MemberDownload,
   return locked(ws, async () => {
     const { item, files } = manifest;
     if (item.parts.some(p => p.kind === 'workbook') || ws.sandbox) await isolateWorkbooks(ws);
-    const record = await readOptional(join(meta(ws), 'member-items.json'));
-    const sources: MemberSources = MemberSourcesSchema.parse(record === undefined ? { items: {} } : record);
+    const sources = await readMemberSources(ws);
     const previous = sources.items[item.id];
     if (previous && previous.version > item.version) throw new Error('这里已经装了更新的版本。');
     const before = previous?.files ?? {};
     const parts = [...item.parts];
-    for (const kind of Object.keys(MEMBER_DIRS) as MemberPart['kind'][]) {
-      const prefix = sourcePrefix(ws, kind);
-      for (const key of Object.keys(before).filter(k => k.startsWith(prefix))) {
-        const rel = key.slice(prefix.length);
-        if (!memberRelativePath(rel) || !rel.includes('/')) throw new Error('来源记录中的路径不合规。');
-        const name = rel.split('/')[0];
-        if (!parts.some(p => p.kind === kind && p.name === name)) parts.push({ kind, name });
-      }
+    for (const old of recordedMemberParts(ws, before)) {
+      if (!parts.some(p => p.kind === old.kind && p.name === old.name)) parts.push(old);
     }
     const stamps = new Map<string, string | null>();
     const txn: MemberTransaction = { tx: randomUUID(), phase: 'preparing', entries: [] };
@@ -187,7 +202,7 @@ export async function installMemberItem(ws: Workspace, manifest: MemberDownload,
     }
     txn.entries.push({ kind: 'sources', name: 'member-items.json', existed: !!await fileStat(join(meta(ws), 'member-items.json')) });
     const kept: string[] = [], backups: string[] = [];
-    const differences: Record<string, Difference> = {};
+    const differences: Record<string, MemberDifference> = {};
     const hashes: Record<string, string> = {};
     await writeJson(journalFile(ws), txn);
     try {
@@ -195,7 +210,7 @@ export async function installMemberItem(ws: Workspace, manifest: MemberDownload,
         const { target, scratch, staged } = locations(ws, txn.tx, entry, index);
         await mkdir(scratch);
         if (entry.kind === 'sources') {
-          sources.items[item.id] = { version: item.version, pulledAt: new Date().toISOString(), files: hashes };
+          sources.items[item.id] = { title: item.title, version: item.version, pulledAt: new Date().toISOString(), files: hashes };
           await writeJson(staged, sources);
           continue;
         }

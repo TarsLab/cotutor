@@ -6,7 +6,8 @@
  * 用 String.raw:脚本里的反斜杠原样留着;脚本里不写反引号和 ${。
  */
 import { faviconLinks } from '../shared/favicon.ts';
-import { BRAND_CSS, BRAND_FOOTER, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
+import { SETTINGS_CSS, SETTINGS_HEADER, MEMBER_ICON } from './settings-shell.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 
 export const PARENT_SETTINGS_PAGE = String.raw`<!doctype html>
@@ -17,21 +18,7 @@ export const PARENT_SETTINGS_PAGE = String.raw`<!doctype html>
 ${faviconLinks()}
 <title>家长 · 设置</title>
 <style>
-  :root { --paper:#f6f5f1; --ink:#2b2b2b; --dim:#6b675f; --mute:#8a8781; --line:#efece5; --card:#fff; --accent:#b4531f; }
-  * { box-sizing:border-box; }
-  html,body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif; -webkit-text-size-adjust:100%; }
-  button { font:inherit; color:inherit; }
-  .wrap { max-width:640px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 40px); display:flex; flex-direction:column; gap:16px; }
-  .top { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; }
-  .top b { font-size:20px; }
-  .top .ttl { display:inline-flex; align-items:center; gap:10px; }
-  #ct-mark { display:flex; }
-${BRAND_CSS}
-  .devl { flex:none; display:inline-flex; align-items:center; gap:4px; height:32px; padding:0 10px; border:1px solid #e2dfd6; border-radius:10px; background:#fff; color:var(--dim); font-size:13px; text-decoration:none; margin-left:auto; }
-  .top .seg { order:3; flex:1 0 100%; }
-  .seg { display:flex; padding:3px; border-radius:12px; background:#e9e6de; }
-  .seg > * { flex:1; height:36px; border-radius:9px; font-size:15px; color:var(--dim); display:flex; align-items:center; justify-content:center; text-decoration:none; }
-  .seg > .on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+${SETTINGS_CSS}
   .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
   .acts { display:flex; flex-wrap:wrap; gap:8px; padding:0 3px 12px; }
   .act { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border:0; border-radius:10px; background:var(--paper, transparent); box-shadow:0 0 0 1px var(--line); color:inherit; font-size:15px; text-decoration:none; cursor:pointer; }
@@ -39,6 +26,10 @@ ${BRAND_CSS}
   #rep-text { margin:0 3px 12px; padding:10px 12px; max-height:320px; overflow:auto; border-radius:10px; box-shadow:0 0 0 1px var(--line); font:12px/1.55 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   .grp { background:var(--card); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:12px; }
   .q { font-size:16px; font-weight:500; padding:0 2px; }
+  .grp.member-entry { flex-direction:row; align-items:center; gap:12px; color:inherit; text-decoration:none; }
+  .member-entry .icon { flex:none; display:grid; place-items:center; width:42px; height:42px; color:var(--accent); background:#f6e9dd; border-radius:11px; }
+  .member-entry .note { display:block; }
+  .member-entry .arrow { margin-left:auto; color:var(--dim); font-size:22px; }
   .hands { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .hand { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 10px 12px; border:2px solid var(--line); border-radius:14px; background:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .hand svg { display:block; width:100%; height:auto; }
@@ -53,13 +44,11 @@ ${BRAND_CSS}
   #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px); transform:translateX(-50%); max-width:min(560px,calc(100% - 32px)); padding:12px 18px; border-radius:16px; background:#2b2b2bee; color:#fff; font-size:15px; display:none; z-index:20; white-space:pre-line; }
   #toast.on { display:block; }
   @media (min-width:1000px) {
-    .wrap { padding-top:calc(env(safe-area-inset-top) + 22px); gap:20px; }
-    .top .seg { order:0; flex:0 0 260px; }
     .gh { padding:8px 6px 6px; }
   }
 </style></head><body>
 <div class="wrap">
-  <div class="top"><span class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><b id="title">家长</b></span><nav class="seg"><a href="/parent/home">首页</a><a href="/parent">记录</a><a href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a class="on" href="/parent/settings">设置</a></nav><a class="devl" href="/dev" target="_blank" title="工作台:细调 activity(新窗口)">工作台<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 2h6v6"/><path d="M10 2 3 9"/></svg></a></div>
+  ${SETTINGS_HEADER}
   <div>
     <div class="gh">孩子的平板</div>
     <div class="grp">
@@ -67,6 +56,10 @@ ${BRAND_CSS}
       <div class="hands" id="hands" role="radiogroup" aria-labelledby="hand-q"></div>
       <div class="note">平板横着用的时候,老师页上那一栏(老师的头像、按住说话)放在这边,另一边留给写字;板上那一列工具也跟着放这边。孩子下次进老师页就换过来。</div>
     </div>
+  </div>
+  <div>
+    <div class="gh">学习内容</div>
+    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b><small class="note" id="member-note">用家庭激活码给当前孩子下载小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
   </div>
   <div>
     <div class="gh">备份</div>
@@ -143,7 +136,11 @@ ${pageDomJs(3200)}
   };
   const load = async () => {
     try { S = await api('GET', '/api/parent/settings'); } catch (e) { toast('读不到:' + e.message); }
-    if (S) { document.title = S.title + ' · 家长 · 设置'; $('#title').textContent = S.title; }
+    if (S) {
+      document.title = S.title + ' · 家长 · 设置'; $('#title').textContent = S.title;
+      const kid = S.kid || '当前孩子';
+      $('#member-note').textContent = S.member?.count ? kid + '已装好' + (S.member.title ? '「' + S.member.title + '」' : S.member.count + ' 套内容') + '。' : '用家庭激活码给' + kid + '下载小课堂和练习册。';
+    }
     draw();
   };
   // 备份:只读和「现在备一份」;恢复要停服务,在终端里做,这里说怎么做

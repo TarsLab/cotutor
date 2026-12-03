@@ -1,0 +1,143 @@
+/** 家长端在临时家庭的真实 HTTP 接口。验证主动联网、旧安装的首页路径、按孩子安装和更新后保留讲稿。 */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fakeMember } from './_fake-member.ts';
+import { writePracticeWorkbook, PRACTICE_BOOK } from './_lecture-workbook.ts';
+
+const home = await realpath(await mkdtemp(join(tmpdir(), 'cotutor-parent-member-')));
+process.env.HOME = process.env.USERPROFILE = home;
+delete process.env.COTUTOR_WORKSPACE;
+const member = await fakeMember();
+process.env.COTUTOR_MEMBER_URL = member.url;
+process.env.COTUTOR_MEMBER_TEST_KEYS = join(home, 'test-public.json');
+await writeFile(process.env.COTUTOR_MEMBER_TEST_KEYS, JSON.stringify(member.keys));
+const { initWorkspace } = await import('../src/app/cli/init.ts');
+const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { createContext, createHandler, route } = await import('../src/app/http/app.ts');
+const { setPin } = await import('../src/app/http/access.ts');
+const { root } = await initWorkspace({ slug:'test-child', name:'小禾', grade:2 });
+const ctx = createContext(loadWorkspace(root));
+const server = createServer(createHandler(ctx));
+await new Promise<void>(r=>server.listen(0, '127.0.0.1', r));
+const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+const api = async (method: string, path = '', body?: unknown, status = 200) => {
+  const res = await fetch(base + '/api/parent/member' + path, {
+    method, headers: { 'content-type':'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json();
+  assert.equal(res.status, status, method + ' ' + path + ' ' + JSON.stringify(data));
+  assert(!JSON.stringify(data).includes('CM1.'), 'API 不可回传激活码');
+  return data;
+};
+const code = member.issue();
+const pull = (status = 200) => api('POST','/pull',{id:'train'}, status);
+const configFile = join(root,'cotutor.json');
+const cfg = JSON.parse(await readFile(configFile,'utf8'));
+try {
+  cfg.tutors['math-tutor'].display = '林老师';
+  await writeFile(configFile,JSON.stringify(cfg));
+  await mkdir(ctx.ws.paths.textbooks,{recursive:true});
+  await writeFile(join(ctx.ws.paths.textbooks,'小禾的私人资料.pdf'),'私有');
+  const settings = await (await fetch(base+'/parent/settings')).text();
+  assert(settings.indexOf('孩子的平板') < settings.indexOf('id="member-entry"') && settings.indexOf('id="member-entry"') < settings.indexOf('id="bk-go"'));
+  const page = await (await fetch(base+'/parent/member')).text();
+  assert(page.includes('会发出去什么') && !page.includes('填入示例码'));
+  await setPin('5680');
+  assert.equal((await route('GET','/parent/member',ctx,undefined,'anon')).status,401);
+  assert.equal((await route('POST','/api/parent/member/catalog',ctx,{},'anon')).status,401);
+  assert.equal((await route('GET','/api/parent/member',ctx,undefined,'parent')).status,200);
+
+  assert.equal((await api('GET')).license.active,false);
+  assert.equal((await api('PUT','/activation',{code})).tail,'test');
+  await api('PUT','/activation',{code:'不是激活码'},400);
+  assert.equal((await api('GET')).license.active,true);
+  await api('GET','/catalog',undefined,405);
+  await api('POST','/catalog',{books:['私有']},400);
+  await api('POST','/pull',{id:'train',force:true},400);
+  assert.equal((await fetch(base+'/api/parent/member/catalog',{method:'POST',body:'{}'})).status,400);
+  assert.equal(member.calls.length,0);
+  const byGrade = await api('POST','/catalog',{});
+  assert(byGrade.match.grade && byGrade.match.term && !byGrade.match.books.length);
+  assert.deepEqual([...new URL(member.calls.at(-1)!.url,member.url).searchParams.keys()].sort(),['cotutor','grade','term']);
+  await writeFile(join(ctx.ws.paths.textbooks,'数学二年级上册-人教版.pdf'),'家庭课本');
+  member.state.empty = true;
+  const empty = await api('POST','/catalog',{});
+  assert.deepEqual(empty.items,[]); assert.deepEqual(empty.match.books,['数学二年级上册-人教版']);
+  member.state.empty = false;
+  const fixtures = join(home,'fixtures');
+  writePracticeWorkbook(fixtures);
+  const movie = new URL('./fixtures/lectures/2026-10-06-pingjunfen/',import.meta.url);
+  member.content['lectures/train/lecture.md'] = (await readFile(new URL('lecture.md',movie),'utf8')).replace('subject: 数学','subject: 数学\nactivity: 做练习册\nworkbook: 火车');
+  member.content['lectures/train/video.mp4'] = await readFile(new URL('video.mp4',movie));
+  member.content['workbooks/火车/workbook.json'] = await readFile(join(fixtures,PRACTICE_BOOK,'workbook.json'),'utf8');
+  member.content['workbooks/火车/01.png'] = await readFile(join(fixtures,PRACTICE_BOOK,'01.png'));
+  member.item.title = '上架的一整套';
+  member.state.corrupt = 'lectures/train/video.mp4';
+  await pull(400);
+  assert.deepEqual((await api('GET')).installed,[]);
+  member.state.corrupt = '';
+  const result = await pull();
+  assert.equal(result.item.title,member.item.title);
+  assert(!JSON.stringify(result).includes(member.url));
+  const view = (await api('GET')).installed[0];
+  assert.equal(view.title, member.item.title);
+  assert.deepEqual(view.openings,[{kind:'lecture',tutor:'林老师',label:'平均分:一个一个轮着分'}]);
+  const sibling = await initWorkspace({slug:'sibling',name:'小楠',grade:2});
+  const siblingCtx = createContext(loadWorkspace(sibling.root));
+  const other = (await route('GET','/api/parent/member',siblingCtx)).json as { license:{active:boolean}; installed:unknown[] };
+  assert(other.license.active && !other.installed.length);
+
+  const recordFile = join(root,'.cotutor/member-items.json');
+  const records = JSON.parse(await readFile(recordFile,'utf8'));
+  delete records.items.train.title;
+  await writeFile(recordFile,JSON.stringify(records));
+  let count = member.calls.length;
+  assert.equal((await api('GET')).installed[0].title,view.openings[0].label);
+  cfg.kid.lectures = { train: false };
+  await writeFile(configFile,JSON.stringify(cfg));
+  const bookOnly = (await api('GET')).installed[0];
+  assert(bookOnly.lectureUnavailable && bookOnly.openings.some((o: {kind:string})=>o.kind === 'workbook'));
+  delete cfg.kid.lectures;
+  cfg.tutors['math-tutor'].hidden = true;
+  await writeFile(configFile,JSON.stringify(cfg));
+  assert.deepEqual((await api('GET')).installed[0].openings,[]);
+  cfg.tutors['math-tutor'].hidden = false;
+  await writeFile(configFile,JSON.stringify(cfg));
+  assert.equal(member.calls.length,count);
+
+  const lecture = join(root,'lectures/train/lecture.md');
+  await writeFile(lecture,(await readFile(lecture,'utf8')).replace('12 块饼干','家长改的饼干'));
+  member.item.version = 2;
+  member.content['lectures/train/lecture.md'] = String(member.content['lectures/train/lecture.md']).replace('12 块饼干','新版的饼干');
+  const updated = await pull();
+  assert.deepEqual(updated.kept,['lectures/train/lecture.md']);
+  assert(updated.differences[updated.kept[0]].lines.join('\n').includes('新版的饼干'));
+  assert((await readFile(lecture,'utf8')).includes('家长改的饼干'));
+  member.state.error = 401; member.state.reason = 'revoked';
+  assert.equal((await api('GET')).license.active,true);
+  assert.equal((await api('POST','/catalog',{},401)).error,'revoked');
+  await api('DELETE','/activation',{});
+  const file = join(home,'.config','cotutor','member.json');
+  await writeFile(file,JSON.stringify({code:member.issue({exp:'2025-02-01'})}));
+  count = member.calls.length;
+  assert.equal((await api('GET')).license.active,false);
+  assert.equal((await api('POST','/catalog',{},401)).error,'expired');
+  await writeFile(file,'CM1.invalid-partial-record');
+  assert((await api('GET')).license.problem);
+  await api('DELETE','/activation',{});
+  assert.equal((await api('GET')).installed[0].version,2);
+  assert.equal(member.calls.length,count);
+  for (const c of member.calls) {
+    assert(!(c.url+c.body).includes('小禾'));
+    if (c.store) assert.equal(c.auth,undefined);
+    else assert.equal(c.auth,'Bearer '+code);
+  }
+  console.log('家长页的权限、主动联网、家庭共码、旧安装入口与更新差异通过');
+} finally {
+  await new Promise<void>(r=>server.close(()=>r()));
+  await member.close(); await rm(home,{recursive:true,force:true});
+}

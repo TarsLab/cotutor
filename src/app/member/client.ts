@@ -1,8 +1,8 @@
-/** 家长主动调用的会员命令。仅目录和下载清单使用 Bearer，取对象存储的文件另发请求。 */
+/** CLI 和家长端主动调用的家庭会员操作。仅目录和下载清单使用 Bearer，取对象存储的文件另发请求。 */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import { MEMBER_LOCAL_URL, MEMBER_PUBLIC_KEYS, MemberActivationSchema, MemberCatalogSchema, MemberDownloadSchema, MemberErrorSchema, MemberId, memberBook, memberCompatible } from '../../schema/member.ts';
+import { MEMBER_LOCAL_URL, MEMBER_PUBLIC_KEYS, MemberActivationSchema, MemberCatalogSchema, MemberDownloadSchema, MemberErrorSchema, MemberId, type MemberPayload, memberBook, memberCompatible } from '../../schema/member.ts';
 import { EDITIONS } from '../../schema/editions.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import { listBooks, bookHalf } from '../../memory/textbook-pdf.ts';
@@ -10,7 +10,6 @@ import { scanVault } from '../../memory/vault.ts';
 import { pickNotes } from '../../memory/vault-notes.ts';
 import { gradeOfSemester } from '../../memory/grade.ts';
 import { localDate } from '../../shared/time.ts';
-import { loadWorkspace, UsageError } from '../workspace.ts';
 import { verifyMemberCode, memberDay } from './code.ts';
 import { readOptional, writeJson } from './files.ts';
 import { installMemberItem } from './install.ts';
@@ -30,94 +29,110 @@ async function publicKeys(): Promise<Readonly<Record<string, string>>> {
   return keys as Record<string, string>;
 }
 
-async function catalogParams(ws: Workspace, version: string): Promise<URLSearchParams> {
+/** 只读本机已认出的册名和缺科时的年级学期。页面上的匹配依据与真正发出的查询共用这份结果。 */
+export async function memberBooks(ws: Workspace, now = new Date()) {
   const names = await listBooks(ws.paths.textbooks, null);
   const books = names.map(memberBook).filter(b => b !== null);
-  const params = new URLSearchParams({ cotutor: version });
-  if (books.length) params.set('books', [...new Set(books.map(b => b.name))].join(','));
+  const match = { books: [...new Set(books.map(b => b.name))], grade: 0, term: '' };
   if (new Set(books.map(b => b.subject)).size < Object.keys(EDITIONS).length) {
     const vault = await scanVault(ws);
-    const now = new Date();
     const semester = pickNotes(vault.notes, vault.files, { date: localDate(now) }).semester;
     const grade = gradeOfSemester(semester);
     if (grade) {
-      params.set('grade', String(grade));
-      params.set('term', semester?.endsWith('下') ? '下' : semester?.endsWith('上') ? '上' : bookHalf(now)[0]);
+      match.grade = grade;
+      match.term = semester?.endsWith('下') ? '下' : semester?.endsWith('上') ? '上' : bookHalf(now)[0];
     }
   }
-  return params;
+  return match;
 }
 
-export async function memberCommand(args: string[], opts: { workspace?: string; json: boolean; force: boolean; version: string }): Promise<void> {
-  const [sub, argument] = args;
-  const output = (data: unknown, message: string) => process.stdout.write((opts.json ? JSON.stringify(data) : message) + '\n');
-  const file = join(homedir(), '.config', 'cotutor', 'member.json');
-  try {
-    if (sub === 'forget') {
-      await rm(file, { force: true });
-      output({ ok: true }, '本机已忘记激活码。');
-      return;
-    }
-    const saved = sub === 'activate' ? { code: argument } : await readOptional(file);
-    if (saved === undefined && sub === 'status') { output({ active: false }, '本机还没有激活码。'); return; }
-    if (saved === undefined) throw new Error('请先用 cotutor member activate 激活。');
-    const activation = MemberActivationSchema.safeParse(saved);
-    if (!activation.success) throw new Error('激活码记录读不出来，请重新激活。');
-    const { code } = activation.data;
-    const keys = await publicKeys();
-    const verify = () => verifyMemberCode(code, keys);
-    const p = sub === 'status' ? verifyMemberCode(code, keys, new Date(), false) : verify();
-    if (sub === 'activate' || sub === 'status') {
-      if (sub === 'activate') await writeJson(file, { code, activatedAt: new Date().toISOString() });
-      output({ active: memberDay() <= p.exp, tail: p.id.slice(-4), tier: p.tier, exp: p.exp }, `编号尾号 ${p.id.slice(-4)}，等级 ${p.tier}，会员有效期到 ${p.exp}。`);
-      return;
-    }
-    const ws = loadWorkspace(opts.workspace);
-    const base = memberHttpUrl(process.env.COTUTOR_MEMBER_URL || MEMBER_LOCAL_URL);
-    async function request(path: string, body?: unknown) {
-      verify();
-      const res = await fetch(new URL(path, base), { method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30_000),
-        headers: { Authorization: 'Bearer ' + code, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-      const reply: unknown = await res.json();
-      if (!res.ok) {
-        const err = MemberErrorSchema.safeParse(reply);
-        throw Object.assign(new Error(err.success ? err.data.message : '会员服务暂时没有返回结果。'), { status: res.status });
-      }
-      return reply;
-    }
-    const catalog = async () => MemberCatalogSchema.parse(await request('/v1/catalog?' + await catalogParams(ws, opts.version))).items;
-    if (sub === 'list') {
-      const items = await catalog();
-      output({ items }, items.map(i => i.title + '（' + i.id + '，第 ' + i.version + ' 版）').join('\n') || '当前教材还没有能下载的内容。');
-      return;
-    }
-    const byTitle = async () => {
-      const hits = (await catalog()).filter(i => i.title === argument);
-      if (hits.length !== 1) throw new Error(hits.length ? '有几套同名内容，请用目录里的编号下载。' : '目录中没有这一套。');
-      return hits[0].id;
-    };
-    const download = async (id: string) => MemberDownloadSchema.parse(await request('/v1/items/' + id + '/download', { cotutor: opts.version }));
-    const looksLikeId = MemberId.safeParse(argument).success;
-    let id = looksLikeId ? argument : await byTitle();
-    let manifest;
-    try { manifest = await download(id); }
-    catch (e) {
-      if (!looksLikeId || (e as { status?: number }).status !== 404) throw e;
-      id = await byTitle();
-      manifest = await download(id);
-    }
-    if (!memberCompatible(opts.version, manifest.item.minCotutor)) throw new Error('这一套需要 cotutor ' + manifest.item.minCotutor + '。');
-    if (manifest.item.id !== id) throw new Error('下载清单与请求的编号不符。');
-    const result = await installMemberItem(ws, manifest, opts.force, async url => {
-      verify();
-      return fetch(memberHttpUrl(url), { redirect: 'error', signal: AbortSignal.timeout(300_000) });
-    });
-    const lines = ['已装好「' + manifest.item.title + '」第 ' + manifest.item.version + ' 版。', ...result.kept.flatMap(n => {
-      const d = result.differences[n];
-      return ['保留家长改过的文件 ' + n, ...(d.lines?.length ? d.lines : ['本机 ' + (d.local ?? '已删去') + '，上架版 ' + (d.incoming ?? '已删去')])];
-    }), ...result.backups.map(n => '已备份 ' + n)];
-    output({ id, version: manifest.item.version, ...result }, lines.join('\n'));
-  } catch (e) {
-    throw new UsageError(e instanceof Error && e.name !== 'ZodError' ? e.message : '会员服务的清单或本机的来源记录格式不对。');
+const activationFile = () => join(homedir(), '.config', 'cotutor', 'member.json');
+function statusOf(payload: MemberPayload) {
+  return { active: memberDay() <= payload.exp, tail: payload.id.slice(-4), tier: payload.tier, exp: payload.exp };
+}
+async function savedCode() {
+  const saved = await readOptional(activationFile()).catch(e => {
+    if (e instanceof SyntaxError) throw new Error('激活码记录读不出来，请重新激活。');
+    throw e;
+  });
+  if (saved === undefined) return null;
+  const result = MemberActivationSchema.safeParse(saved);
+  if (!result.success) throw new Error('激活码记录读不出来，请重新激活。');
+  return result.data.code;
+}
+export async function memberStatus() {
+  const code = await savedCode();
+  return code ? statusOf(verifyMemberCode(code, await publicKeys(), new Date(), false)) : { active: false } as const;
+}
+export async function activateMember(code: string) {
+  const payload = verifyMemberCode(code, await publicKeys());
+  await writeJson(activationFile(), { code, activatedAt: new Date().toISOString() });
+  return statusOf(payload);
+}
+export const forgetMember = () => rm(activationFile(), { force: true });
+
+export class MemberRequestError extends Error {
+  status: number;
+  reason: string;
+  constructor(status: number, reason: string, message: string) {
+    super(message);
+    this.status = status;
+    this.reason = reason;
   }
+}
+export function memberMessage(error: unknown): string {
+  if (error instanceof Error && (error.message === 'terminated' || ['TimeoutError', 'AbortError'].includes(error.name))) {
+    return '下载中断，请检查网络后重试。';
+  }
+  if (error instanceof Error && error.name !== 'ZodError') return error.message;
+  return '会员服务的清单或本机的来源记录格式不对。';
+}
+
+/** 每次主动联网操作重新读家庭电脑上的码。地址和鉴权只在服务进程或 CLI 使用。 */
+export async function memberSession(version: string) {
+  const code = await savedCode();
+  if (!code) throw new MemberRequestError(401, 'missing_code', '本机还没有激活码，请先激活。');
+  const keys = await publicKeys();
+  const payload = verifyMemberCode(code, keys, new Date(), false);
+  const checkDate = () => {
+    if (memberDay() > payload.exp) throw new MemberRequestError(401, 'expired', '会员有效期到 ' + payload.exp + '。');
+  };
+  checkDate();
+  const base = memberHttpUrl(process.env.COTUTOR_MEMBER_URL || MEMBER_LOCAL_URL);
+  async function request(path: string, body?: unknown) {
+    checkDate();
+    let res: Response;
+    try {
+      res = await fetch(new URL(path, base), { method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30_000),
+        headers: { Authorization: 'Bearer ' + code, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    } catch { throw new MemberRequestError(503, 'network', '连不上会员服务，请检查网络后重试。'); }
+    const reply: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = MemberErrorSchema.safeParse(reply);
+      throw new MemberRequestError(res.status, err.success ? err.data.reason : 'service', err.success ? err.data.message : '会员服务暂时没有返回结果。');
+    }
+    return reply;
+  }
+  async function catalog(ws: Workspace, now?: Date) {
+    const match = await memberBooks(ws, now);
+    const params = new URLSearchParams({ cotutor: version });
+    if (match.books.length) params.set('books', match.books.join(','));
+    if (match.grade) { params.set('grade', String(match.grade)); params.set('term', match.term); }
+    const { items } = MemberCatalogSchema.parse(await request('/v1/catalog?' + params));
+    return { items, match };
+  }
+  async function pull(ws: Workspace, id: string, force = false) {
+    MemberId.parse(id);
+    const manifest = MemberDownloadSchema.parse(await request('/v1/items/' + id + '/download', { cotutor: version }));
+    if (manifest.item.id !== id) throw new Error('下载清单与请求的编号不符。');
+    if (!memberCompatible(version, manifest.item.minCotutor)) throw new Error('这一套需要 cotutor ' + manifest.item.minCotutor + '。');
+    const result = await installMemberItem(ws, manifest, force, async value => {
+      checkDate();
+      const url = memberHttpUrl(value);
+      try { return await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(300_000) }); }
+      catch { throw new MemberRequestError(503, 'network', '文件下载中断，请检查网络后重试。'); }
+    });
+    return { item: manifest.item, ...result };
+  }
+  return { catalog, pull };
 }

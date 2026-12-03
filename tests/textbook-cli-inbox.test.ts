@@ -18,7 +18,7 @@ const { inboxCommand, adoptCommand } = await import('../src/app/cli/textbook-inb
 const { bookReady } = await import('../src/runtime/home/store.ts');
 const { listBooks, bookIndex } = await import('../src/memory/textbook-pdf.ts');
 const { bookZones, readZoneBook, readZoneDir, removeZonePages, vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
-const { pickZones, ZONE_FORMAT } = await import('../src/schema/index.ts');
+const { pickZones, ZONE_FORMAT, matchEdition } = await import('../src/schema/index.ts');
 
 /** 每个数组是一页，从上往下一行一个英文词；PDF 偏移按 ASCII 字节。 */
 function makePdf(pages: string[][]): Buffer {
@@ -70,7 +70,17 @@ check('校验来源、册名、年级、版本与实际铺课本的老师',
   !!await refuse('../下载 (2).pdf', title) && !!await refuse('链接.pdf', title) && !!await refuse(original, '数学二上册')
   && !!await refuse(original, '数学零年级上册-版本') && !!await refuse(original, '数学二年级上册-')
   && (await refuse(original, '英语二年级上册-版本')).includes('没有铺课本'));
+// 版本表:英语同一个简称对着几套书,要写全;写全、别名、半角括号、省掉「主编」都认;表里没有的照样放,只提醒。
+const named = (subject: string, written: string) => { const m = matchEdition(subject, written); return m.kind === 'known' ? m.edition.name : m.kind; };
+check('版本表认全名、别名、简称、半角括号和省掉主编', named('数学', '人教版') === '人教版' && named('语文', '人教统编版') === '统编版'
+  && named('英语', '人教版(主编:吴欣)') === '人教版（主编：吴欣）' && named('英语', '人教版（吴欣）') === '人教版（主编：吴欣）'
+  && named('英语', '教科版') === '教科版（主编：龚亚夫）' && named('科学', '教科版') === '教科版'
+  && named('英语', '人教版') === 'ambiguous' && named('数学', '试验版') === 'unknown' && named('道德与法治', '统编版') === 'no-table');
+const ambiguous = await refuse(original, '英语三年级上册-外研社版');
+check('英语简称对着几套书就不放,列出几套、让照主编写全', ambiguous.includes('3 套') && ambiguous.includes('外研社版（主编：孙有中）') && ambiguous.includes('主编')
+  && (await refuse(original, '英语三年级上册-人教版')).includes('人教版（主编：苗兴伟）'));
 const put = await adoptCommand(ws, original, title, { ocr: true }, date);
+check('表里没有的版本照样放好,提醒照平台的写法核对', !!put.editionNote?.includes('试验版') && put.editionNote.includes('北师大版'));
 const dir = vaultZonesDir(books, put.sha);
 const meta = await readZoneBook(dir);
 check('用目标册名建索引、记原文件名/OCR/时间，收件移走', put.sha === createHash('sha1').update(bytes).digest('hex').slice(0, 16)

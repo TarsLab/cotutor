@@ -1,6 +1,7 @@
 /**
  * 家长的编程助手用 inbox 认待整理的 PDF，用 adopt 放好一本。收到时只翻前几页，
  * 放好前用目标册名建索引；旧 PDF 和已改的分块在确认替换前都要留着。
+ * 册名里的版本照 src/schema/editions.ts 认：一个简称对着几套书（英语人教版、外研社版）的不放，表里没有的放好后提醒核对。
  */
 import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { scanVault } from '../../memory/vault.ts';
 import { pickNotes } from '../../memory/vault-notes.ts';
 import { listActivities } from '../../runtime/activities.ts';
 import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
-import { HOME_TILES, tutorTiles, canonicalSubject, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { HOME_TILES, tutorTiles, canonicalSubject, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { localDate } from '../../shared/time.ts';
 import { UsageError } from '../workspace.ts';
 
@@ -113,6 +114,10 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
   const name = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   const parts = /^(.+?)(十一|十二|[一二三四五六七八九十])年级([上下])册-(\S(?:.*\S)?)$/u.exec(name.slice(0, -4));
   if (!parts || !SAFE.test(name) || /\p{Cc}/u.test(name)) throw new UsageError('册名写成「学科＋几年级＋上册或下册-版本」，如 数学二年级上册-人教版');
+  const edition = matchEdition(canonicalSubject(parts[1]) ?? parts[1], parts[4]);
+  if (edition.kind === 'ambiguous') {
+    throw new UsageError(`${parts[1]}的「${parts[4]}」有 ${edition.choices.length} 套：${edition.choices.map((e) => e.name).join('、')}。看封面或版权页上的主编，把版本写全`);
+  }
   if (!(await bookTeachers(ws)).some((t) => t.subject === parts[1])) throw new UsageError(`没有铺课本的「${parts[1]}」老师；用 cotutor textbook inbox 看学科`);
 
   const root = ws.paths.textbooks;
@@ -149,5 +154,9 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
     catch (e) { await unlink(dest); throw e; }
     await unlink(source);
   }
-  return { file: name, sha: index.sha, from, health: bookHealth(index) };
+  // 表里没有的版本照样放(旧书、地方版),只请助手和家长核对一下写法。
+  const editionNote = edition.kind === 'unknown'
+    ? `版本「${parts[4]}」不在${canonicalSubject(parts[1])}的版本表里，照国家中小学智慧教育平台的写法核对：${edition.editions.map((e) => e.name).join('、')}`
+    : null;
+  return { file: name, sha: index.sha, from, health: bookHealth(index), editionNote };
 }

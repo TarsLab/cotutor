@@ -13,6 +13,7 @@
  *  activity      activity 文件(agents/<老师>/activities/<名>.md:家长填的、老师怎么带、工具人收到什么)
  *  board-log     一节课里板的日志(一件事一行)
  *  textbook      课本:vault 里教材 PDF 的索引(字、行、拼音、目录、页码)
+ *  editions      教材版本表:各科有哪些版本,册名里的版本照它认
  *  lesson        一节课:讲稿里的动作、一节课的状态
  *  workbook      练习册:每页的图、文字层、块(同课本的分块:作答区与物件、给老师的答案)
  *  regions       作答区、物件、答案(练习册和课本的分块共用)
@@ -38,6 +39,7 @@ export * from './home.ts';
 export * from './activity.ts';
 export * from './board-log.ts';
 export * from './textbook.ts';
+export * from './editions.ts';
 export * from './lesson.ts';
 export * from './workbook.ts';
 export * from './regions.ts';

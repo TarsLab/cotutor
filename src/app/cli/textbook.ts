@@ -595,6 +595,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
       say(`已放好《${r.file}》；原名 ${r.from.file}${r.from.ocr ? '（已加文字层）' : ''}`);
       say(`体检：${h.pages} 页中 ${h.textPages} 页有字，目录 ${h.lessons} 课，${h.numberedPages} 页有页码，${h.pinyin} 个字有拼音，${h.writableCells} 个能写的格`);
       for (const p of h.problems) say(`  要留意：${p}`);
+      if (r.editionNote) say(`  ${r.editionNote}`);
     }
     if (r.health.problems.length) process.exitCode = 1;
     return;

@@ -303,7 +303,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: 'out', value: '<目录>', desc: '摊开到哪(缺省 .cotutor/zones-work/<册名>/)', subs: ['prep'] },
     ],
     notes: [
-      'inbox 看待整理 PDF 的前几页和各位铺课本的老师；adopt 的册名写成「数学二年级上册-人教版」，可带 .pdf',
+      'inbox 看待整理 PDF 的前几页和各位铺课本的老师；adopt 的册名写成「数学二年级上册-人教版」，可带 .pdf；版本照国家中小学智慧教育平台的写法，英语同名的几套要带主编，如「人教版（主编：吴欣）」',
       '<册> 是 vault 教材/ 里课本 PDF 的文件名或其中一段(如 数学);分块的协议在技能 cotutor-textbook 的 references/格式.md',
       'list 列每一课在 PDF 的哪几页、现在用规则出的还是 vault 里改好的',
       'prep 出 book.md(页名、目录、样式表),每页出 004.md(页面数据:行号、离页顶、样式、离上一行的空、字;能写的格)、004.png、空着的 004.json',

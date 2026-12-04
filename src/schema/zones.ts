@@ -108,7 +108,7 @@ export const ZonePageSchema = z.object({
   zones: z.array(ZoneSchema),
   /** 不在哪一块里的作答区(块外面的田字格) */
   regions: z.array(ZoneRegionSchema).optional(),
-  /** 候选里不是孩子要写的格(装饰的框、图里的格):列它们的 id,cotutor textbook check 不再说漏了 */
+  /** 候选里不是孩子要写的格(装饰的框、图里的格):列它们的 id,textbook-zone check 不再说漏了 */
   ignore: z.array(z.string().min(1)).optional(),
 });
 export type ZonePage = z.infer<typeof ZonePageSchema>;
@@ -116,7 +116,7 @@ export type ZonePage = z.infer<typeof ZonePageSchema>;
 /** 课本目录里的一页:协议版本、页名、种类都要写 */
 export const ZoneFileSchema = ZonePageSchema.extend({ v: z.literal(ZONE_FORMAT), name: pageName, kind: z.enum(PAGE_KINDS) });
 
-/** 每页最后是谁写的:rules 规则出的、agent 编程助手经 cotutor textbook push、workbench 工作台 */
+/** 每页最后是谁写的:rules 规则出的、agent 为旧助手稿、workbench 工作台、pack 来自分块包 */
 export const ZONE_WRITERS = ['rules', 'agent', 'workbench', 'pack'] as const;
 export type ZoneWriter = (typeof ZONE_WRITERS)[number];
 
@@ -242,7 +242,7 @@ function partZones(page: ZonePage, entry: BookLesson): ZonePage {
   return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)) };
 }
 
-/** 编程助手在草稿里写的行号:一行「L4」,一行里隔开的第二截「L4.2」(cotutor textbook prep 的页面数据) */
+/** 编程助手在草稿里写的行号:一行「L4」,一行里隔开的第二截「L4.2」(textbook-zone prep 的页面数据) */
 export const LINE_REF = /^L(\d+)(?:\.(\d+))?$/;
 
 /**

@@ -81,6 +81,9 @@ try {
   v = await bookZones(shelf, cold, reloaded);
   assert.deepEqual(v.rules, {}); assert.equal(await stat(cold).then(() => true, () => false), false);
   assert.equal((await readZoneBook(vdir))?.pages['1'].by, 'pack');
+  await rm(join(vdir, '.packages', await pointer(), '002.json'));
+  await installZonePack(shelf, expected);
+  assert.equal((await view()).vault[2].zones[0].say, 'BIRCH', '同一份包可修复缺页');
   process.env.COTUTOR_ZONES_URL = await serve(remote);
   const fetched = await fetchZonePack(ws, file, 'community'); assert.equal(fetched.sha256, id.sha256);
   const before = await pointer(); corrupt = true;

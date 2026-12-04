@@ -2,12 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { zoneFile, type BookIndex, type ZoneRelease } from '../schema/index.ts';
 import { activeZoneDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { buildBookIndex } from './textbook-index.ts';
 import { materializePack, parseZonePack } from './textbook-pack.ts';
 import { pdfIdentity, readPdfPages, textbookFiles } from './textbook-pdf.ts';
-import { readZoneBook, writeZonePages, zonePageFiles } from './textbook-zones.ts';
+import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
 export async function installZonePack(books: string, data: string, expected?: ZoneRelease) {
   const pack = parseZonePack(data), c = pack.content;
@@ -28,15 +29,22 @@ export async function installZonePack(books: string, data: string, expected?: Zo
       const active = await activeZoneDir(root);
       const meta = await readZoneBook(active);
       if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
-      if (meta?.pack?.digest === pack.sha256 && pages.every(p => meta.pages[p.name!]?.by === 'pack')) return;
+      const replaced = new Set(pages.map(p => p.page));
+      const stored = active === root ? null : await readFile(join(active, '.index.json'), 'utf8')
+        .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
+      const previous = stored?.sha256 === id.sha256 && stored.index?.v === index.v && stored.index.pages?.length === index.pages.length ? stored.index : null;
+      if (previous && meta?.pack?.digest === pack.sha256 && pages.every(p => meta.pages[p.name!]?.by === 'pack')) {
+        const saved = await readZoneDir(active);
+        if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
+          pages.every(p => isDeepStrictEqual(saved.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+      }
       const generation = randomUUID(), target = join(root, '.packages', generation);
       const pointer = join(root, '.' + generation + '.tmp');
       await mkdir(target, { recursive: true });
       try {
-        const replaced = new Set(pages.map(p => p.page));
         if (active !== root && replaced.size < index.pages.length) {
-          const old = JSON.parse(await readFile(join(active, '.index.json'), 'utf8')) as { index: BookIndex };
-          index.pages = index.pages.map(p => replaced.has(p.n) ? p : old.index.pages[p.n - 1]);
+          if (!previous) throw new Error('已安装分块的索引无法读取，请导入完整的分块包');
+          index.pages = index.pages.map(p => replaced.has(p.n) ? p : previous.pages[p.n - 1]);
         }
         if (pages.some(p => meta?.pages[p.name!] && !replaced.has(meta.pages[p.name!].pdf))) {
           throw new Error('新页名与本地保留的其他页重名');

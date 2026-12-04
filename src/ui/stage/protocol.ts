@@ -4,6 +4,7 @@
  * 这份文件不能有运行时 import(页面那边不用它,只照着写;这里是包的真相)。
  */
 
+import type { ReadPartInfo } from '../../chalk/index.ts';
 import type { Box, PhotoSpace, RingOutline } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -12,7 +13,7 @@ export const STAGE_SOURCE = 'cotutor-stage';
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);
  * zone = 在念分块里的哪一块(块的 id;舞台铺它);reading = 朗读模式(课本页顶栏「朗读」):手指单击选截、不点字
  */
-export interface StageRead { k: number; s?: number; mode: string; zone?: string; reading?: boolean }
+export interface StageRead { k: number; s?: number; mode: string; zone?: string; reading?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
 export type ToStage =
@@ -65,9 +66,9 @@ export type FromStage =
   /** 课本的目录上点了一项(toc 里的课名):页面自己先翻过去,再报给服务端 */
   | { source: typeof STAGE_SOURCE; type: 'open'; title: string }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
-  | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[] }
+  | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 朗读模式里点中了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; parts: number[]; nos: number[] }
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */

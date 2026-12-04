@@ -11,7 +11,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, isTongbianChinese, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { layoutOf } from './textbook-index.ts';
 import { bookFingerprint, textbookFiles } from './textbook-pdf.ts';
 import { ruleZones } from './textbook-zones-rules.ts';
 
@@ -134,30 +135,31 @@ export async function staleZoneDirs(textbooksDir: string): Promise<{ sha: string
   return dirs.filter((d) => !now.has(d.sha));
 }
 
-const ruled = new Map<string, Promise<Record<number, ZonePage>>>();
+const ruled = new Map<string, { profile: string; job: Promise<Record<number, ZonePage>> }>();
+const rulesProfile = (title: string): string => isTongbianChinese(title) ? '统编语文' : layoutOf(title);
 
 /** 规则出的这一册:目录里有、版本对就读;不然现出、写进去 */
 export function ruleZonesOf(cacheDir: string, index: BookIndex): Promise<Record<number, ZonePage>> {
   const key = `${cacheDir}|${index.sha}`;
-  let hit = ruled.get(key);
-  if (!hit) {
-    hit = (async () => {
-      const dir = ruleZonesDir(cacheDir, index.sha);
-      const meta = await readZoneBook(dir);
-      if (meta?.rules?.v === ZONES_RULES_VERSION && meta.rules.index === index.v && meta.sha === index.sha) {
-        const got = await readZoneDir(dir);
-        if (!got.bad.length && index.pages.every((p) => got.pages[p.n])) return got.pages;
-      }
-      const pages = ruleZones(index);
-      // 换了规则、换了协议:整个目录重出,旧文件名的不留
-      await rm(dir, { recursive: true, force: true });
-      await writeZonePages(dir, index, pages, 'rules');
-      return Object.fromEntries(pages.map((p) => [p.page, p]));
-    })();
-    ruled.set(key, hit);
-    hit.catch(() => ruled.delete(key));
-  }
-  return hit;
+  const prev = ruled.get(key), profile = rulesProfile(index.title);
+  if (prev?.profile === profile) return prev.job;
+  const job = (async () => {
+    // 两个名字指向同一份 PDF 时，按用到的版式依次写同一个规则缓存。
+    if (prev) await prev.job.catch(() => undefined);
+    const dir = ruleZonesDir(cacheDir, index.sha);
+    const meta = await readZoneBook(dir);
+    if (meta?.rules?.v === ZONES_RULES_VERSION && meta.rules.index === index.v && meta.sha === index.sha && rulesProfile(meta.title) === profile) {
+      const got = await readZoneDir(dir);
+      if (!got.bad.length && index.pages.every((p) => got.pages[p.n])) return got.pages;
+    }
+    const pages = ruleZones(index);
+    await rm(dir, { recursive: true, force: true });
+    await writeZonePages(dir, index, pages, 'rules');
+    return Object.fromEntries(pages.map((p) => [p.page, p]));
+  })();
+  ruled.set(key, { profile, job });
+  job.catch(() => { if (ruled.get(key)?.job === job) ruled.delete(key); });
+  return job;
 }
 
 /**

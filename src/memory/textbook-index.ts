@@ -19,7 +19,8 @@
  *  - 拼音是标准 Unicode,一个音节一段,只是 g 印成 ɡ、轻声的 a 印成 ɑ。
  *  - 目录是「第1单元 空气和水 / 1」「第1课 认识空气 / 2」:页码前一道斜杠,单元也带页码(单元页),课号写成「第1课」。
  */
-import { BOOK_INDEX_VERSION, bodySize, mathHeading, type Box, type BookCell, type BookChar, type BookIndex, type PdfCell, type BookLayout, type BookLesson, type BookLine, type BookPage, type PdfItem, type PdfPage } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, bodySize, bookChrome, isTongbianChinese, mathHeading, type Box, type BookCell, type BookChar, type BookIndex, type PdfCell, type BookLayout, type BookLesson, type BookLine, type BookPage, type PdfItem, type PdfPage } from '../schema/index.ts';
+import { FIRST_CHINESE, firstGradePinyin } from './textbook-pinyin.ts';
 
 /** 自造拼音字体的大写字母 → 带调的韵母 */
 export const PINYIN_TONES: Readonly<Record<string, string>> = {
@@ -28,7 +29,7 @@ export const PINYIN_TONES: Readonly<Record<string, string>> = {
   U: 'ī', I: 'í', J: 'ǐ', K: 'ì',
   T: 'ō', Y: 'ó', G: 'ǒ', H: 'ò',
   O: 'ū', P: 'ú', L: 'ǔ', M: 'ù',
-  V: 'ǚ', C: 'ǜ',
+  N: 'ǖ', B: 'ǘ', V: 'ǚ', C: 'ǜ',
 };
 const TONED = 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü';
 // 广东版科学的拼音是标准 Unicode,只是 g 印成 ɡ(U+0261)、轻声的 a 印成 ɑ(U+0251)
@@ -85,12 +86,20 @@ export function splitItem(i: PdfItem): Glyph[] {
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
+// 2026-12-04 对照六年级两册。《爸爸的计划》《学弈》《两小儿辩日》这四行的旁注与正文在同一条基线上，中间只隔一个字宽。
+const REVIEWED_GUTTERS: Record<string, Record<number, {x:number;y:number}>> = {
+  '1935212f90196050': {83:{x:135,y:309},103:{x:317,y:200}},
+  'af2cdab93300b594': {85:{x:325,y:227},86:{x:348,y:142}},
+};
+
 /** 一页的字分成行,拼音配到字上;解不出的拼音记进 bad */
-export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
+export function pageLines(page: PdfPage, bad: string[] = [], gutter?: {x:number;y:number}): BookLine[] {
   const items = page.items.filter((i) => i.s.trim());
   const hanZ = items.filter((i) => HAN.test(i.s)).map((i) => i.z).sort((a, b) => a - b);
   const med = hanZ.length ? hanZ[Math.floor(hanZ.length / 2)] : 12;
-  const isPy = (i: PdfItem): boolean => RAW_PINYIN.test(i.s.trim()) && !ALL_CAPS.test(i.s.trim()) && i.z < 0.75 * Math.max(med, i.z * 1.4);
+  // 四上识字表「茉」上印 mò，这种拼音字体的文字层把顿号附在同一项末尾（2026-12-04 原页核对）。
+  const pyText = (i: PdfItem): string => /HanyuXi/i.test(i.f) ? i.s.trim().replace(/、$/, '') : i.s.trim();
+  const isPy = (i: PdfItem): boolean => RAW_PINYIN.test(pyText(i)) && !ALL_CAPS.test(pyText(i)) && i.z < 0.75 * Math.max(med, i.z * 1.4);
   const pys = items.filter(isPy);
   const dots = items.filter((i) => KENTEN.test(i.f)).flatMap(splitItem);
   const glyphs = items.filter((i) => !isPy(i) && !KENTEN.test(i.f)).flatMap(splitItem).sort((a, b) => a.y - b.y || a.x1 - b.x1);
@@ -106,7 +115,8 @@ export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
     const gs = [...b.g].sort((p, q) => p.x1 - q.x1);
     let cur: Glyph[] = [];
     for (const g of gs) {
-      if (cur.length && g.x1 - cur[cur.length - 1].x2 > 2 * Math.max(g.z, b.z)) { rows.push(cur); cur = []; }
+      const previous = cur.at(-1);
+      if (previous && (g.x1 - previous.x2 > 2 * Math.max(g.z, b.z) || (gutter && Math.abs(g.y-gutter.y)<4 && previous.x1<gutter.x && g.x1>=gutter.x))) { rows.push(cur); cur = []; }
       cur.push(g);
     }
     if (cur.length) rows.push(cur);
@@ -143,7 +153,7 @@ export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
   }
   // 拼音:字的正上方,中心对得上(差不到字号的 0.6),基线在字的基线上面两个字号以内
   for (const p of pys) {
-    const raw = p.s.trim();
+    const raw = pyText(p);
     const py = decodePinyin(raw.replace(/ɡ/g, 'g').replace(/ɑ/g, 'a'));
     if (!py || !SYLLABLE.test(py)) { bad.push(raw); continue; }
     const cx = p.x + p.w / 2;
@@ -213,8 +223,10 @@ function tocLines(glyphs: readonly Glyph[]): TocLine[] {
  * 中间是一道斜杠(「认识空气 / 2」)也算隔开。
  * 序号:开头的 ◎,开头隔开的一两位数(「11 坐井观天」;「1～6 的表内乘法」的 1 和后面挨着,是课名的一部分),或「第1课」
  */
-function tocHit(line: TocLine): TocHit | null {
-  const gs = line.g;
+function tocHit(line: TocLine, tongbian: boolean): TocHit | null {
+  // 四上目录的左栏页码后也有排版用的句点（「颐和园……77.」）。
+  const trailing = tongbian ? /\d(\.+)$/.exec(line.text)?.[1].length : 0;
+  const gs = trailing ? line.g.slice(0,-trailing) : line.g;
   let k = gs.length;
   while (k > 0 && DIGIT.test(gs[k - 1].c)) k--;
   const digits = gs.length - k;
@@ -223,7 +235,8 @@ function tocHit(line: TocLine): TocHit | null {
   while (j > 0 && LEADER.test(gs[j - 1].c)) j--;
   const slash = j === k && j > 0 && SLASH.test(gs[j - 1].c);
   if (slash) j--;
-  const body = gs.slice(0, j);
+  // 三、四年级有的印次用半角点填满课号、栏目和缩进之间的空白。中点仍是词牌名的一部分。
+  const body = gs.slice(0, j).filter((g) => !tongbian || g.c !== '.');
   if (!body.length) return null;
   const z = Math.max(...body.map((g) => g.z));
   if (!slash && k - j < 3 && gs[k].x1 - body[body.length - 1].x2 < 1.5 * z) return null;
@@ -233,9 +246,10 @@ function tocHit(line: TocLine): TocHit | null {
   else {
     let d = 0;
     while (d < body.length && d < 2 && DIGIT.test(body[d].c)) d++;
-    if (d && d < body.length && body[d].x1 - body[d - 1].x2 > 0.4 * z) { mark = body.slice(0, d).map((g) => g.c).join(''); i = d; }
+    if (d && d < body.length && (tongbian || body[d].x1 - body[d - 1].x2 > 0.4 * z)) { mark = body.slice(0, d).map((g) => g.c).join(''); i = d; }
   }
   let words = body.slice(i);
+  if (tongbian && mark && /^[*＊]$/.test(words[0]?.c ?? '')) words = words.slice(1);
   const ord = mark ? null : LESSON_NO.exec(words.map((g) => g.c).join(''));
   if (ord) { mark = ord[1]; words = words.slice(Array.from(ord[0]).length - Array.from(ord[2]).length); }
   const title = words.map((g) => g.c).join('').replace(/[.．·…]+$/, '');
@@ -263,14 +277,14 @@ function tocSplits(page: PdfPage, glyphs: readonly Glyph[]): Glyph[][][] {
 }
 
 /** 读一页目录:一栏一栏、从上到下的项;大号的单元序号单独成行的,配给它右边差不多高的那一项 */
-function tocPage(page: PdfPage): { cols: { lines: TocLine[]; hits: Map<TocLine, TocHit>; marks: Map<TocLine, Glyph[]> }[]; count: number } {
+function tocPage(page: PdfPage, tongbian: boolean): { cols: { lines: TocLine[]; hits: Map<TocLine, TocHit>; marks: Map<TocLine, Glyph[]> }[]; count: number } {
   const glyphs = page.items.filter((i) => i.s.trim()).flatMap(splitItem);
   let best: ReturnType<typeof tocPage> = { cols: [], count: 0 };
   for (const split of tocSplits(page, glyphs)) {
     const cols = split.map((gs) => {
       const lines = tocLines(gs).filter((l) => !HEADING.test(flat(l.text)));
       const hits = new Map<TocLine, TocHit>();
-      for (const l of lines) { const h = tocHit(l); if (h) hits.set(l, h); }
+      for (const l of lines) { const h = tocHit(l, tongbian); if (h) hits.set(l, h); }
       const marks = new Map<TocLine, Glyph[]>();
       for (const l of lines) {
         if (hits.has(l) || !BIG_MARK.test(flat(l.text))) continue;
@@ -298,10 +312,10 @@ const rising = (xs: readonly number[]): boolean => xs.every((x, i) => i === 0 ||
  *  - 没序号的:课名左对齐的目录里比这一栏缩进的是上一课下面的一首(古诗二首 → 登鹳雀楼),不缩进的是附录(识字表,other);
  *    课名居中的目录(人教数学)不看缩进,没序号的是单元之间的综合实践(校园小导游,garden)
  */
-export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: number[] } {
+export function parseToc(pages: readonly PdfPage[], tongbian = false): { rows: TocRow[]; pages: number[] } {
   const read: { n: number; p: ReturnType<typeof tocPage> }[] = [];
   for (const pg of pages) {
-    const p = tocPage(pg);
+    const p = tocPage(pg, tongbian);
     const nums = ordered(p);
     const prev = read.length ? ordered(read[read.length - 1].p) : [];
     if (read.length) {
@@ -321,7 +335,7 @@ export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: nu
       const spread = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);
       const centered = hs.length >= 3 && spread(hs.map((h) => (h.tx + h.tx2) / 2)) < 0.5 * spread(hs.map((h) => h.tx));
       for (const l of col.lines) {
-        const t = flat(l.text);
+        const t = flat(tongbian ? l.text.replace(/\./g, '') : l.text);
         const h = col.hits.get(l);
         if (!h) {
           if (UNIT.test(t)) { unit = t; lastLesson = null; }
@@ -354,7 +368,7 @@ export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: nu
           lastLesson = null;
           continue;
         }
-        if (!centered && lastLesson && l.g[0].x1 - base > 0.8 * h.z) { out.push({ title, unit, no: null, kind: 'lesson', parent: lastLesson, from: h.from, at }); continue; }
+        if (!centered && lastLesson && (tongbian ? h.tx : l.g[0].x1) - base > 0.8 * h.z) { out.push({ title, unit, no: null, kind: 'lesson', parent: lastLesson, from: h.from, at }); continue; }
         out.push({ title, unit: null, no: null, kind: centered ? 'garden' : 'other', from: h.from, at });
         lastLesson = null;
       }
@@ -435,6 +449,33 @@ function lessonsOf(rows: readonly TocRow[], pages: readonly BookPage[]): BookLes
     out.push({ title: r.title, unit: r.unit, no: r.no, kind: r.kind, ...(r.parent ? { parent: r.parent } : {}), from: r.from, to, pages: [a, b], ...(r.at ? { toc: r.at } : {}) });
   });
   return out;
+}
+
+/** 2026-12-04 核对统编语文合篇课。用目录的篇题对正文题名行，同页下一篇的题名也是上一篇的下界。 */
+function locateWorks(lessons: BookLesson[], pages: readonly BookPage[]): void {
+  const title = (s: string): string => s.replace(/[\s①-⑳]/gu, '').normalize('NFKC');
+  for (const [i, lesson] of lessons.entries()) {
+    const prose = /^(?:寓言二则|文言文二则|人物描写一组|金字塔)$/.test(lesson.title);
+    const count = prose ? (lesson.title === '人物描写一组' ? '三' : '二') : /诗.*([二两三])首$/.exec(lesson.title)?.[1];
+    if (lesson.parent || !count) continue;
+    const works = lessons.slice(i + 1, i + 1 + (count === '三' ? 3 : 2));
+    const located = works.flatMap((work) => {
+      if (work.parent !== lesson.title) return [];
+      const p = pages.find((pg) => pg.n === work.pages[0]);
+      const heading = p?.lines.findIndex((row) => title(row.text) === title(work.title)) ?? -1;
+      return p && heading >= 0 ? [{ work, heading, top: Math.floor(p.lines[heading].y1 * 1000 / p.h) }] : [];
+    });
+    // 题名不全、并排排版时，保留通用分块，不拿部分匹配划整课的界线。
+    if (located.length !== (count === '三' ? 3 : 2) || located.some((x, k) => k && works[k - 1].pages[0] === x.work.pages[0] && x.top <= located[k - 1].top)) continue;
+    located.forEach(({ work, heading, top }, k) => {
+      const next = located[k + 1];
+      if (prose && next) {
+        const sheet=pages.find(p=>p.n===next.work.pages[0])!;
+        if (sheet.lines.slice(0,next.heading).some(l=>!bookChrome(sheet,l) && /[，。！？]/u.test(l.text) && l.z>=13)) work.pages[1]=sheet.n;
+      }
+      work.part = { heading, top, ...(prose ? {prose:true} : {}), ...(next?.work.pages[0] === work.pages[1] ? { bottom: next.top } : {}) };
+    });
+  }
 }
 
 /**
@@ -650,6 +691,22 @@ export function underlineCells(p: PdfPage, known: readonly BookCell[]): BookCell
 /** 一册怎么分块:文件名带「数学」的是 math,带「科学」的是 science */
 export const layoutOf = (title: string): BookLayout => (title.includes('数学') ? 'math' : title.includes('科学') ? 'science' : 'prose');
 
+/** 《他们那时候多有趣啊》两个竖排分数。将分数的读法放回原句的横坐标，逐字点读仍落在纸上的分数内。 */
+function inlineFractions(page: PdfPage): PdfPage {
+  const middle = page.items.find(i => i.s === '“我们把');
+  if (!middle) return page;
+  const replaced = new Set<PdfItem>();
+  const words: PdfItem[] = [];
+  for (const numerator of page.items.filter(i => i.f === 'Times-Roman' && i.s === '1' && i.y < middle.y && middle.y-i.y < middle.z)) {
+    const denominator = page.items.find(i => i.f === numerator.f && i.x === numerator.x && i.y > middle.y && i.y-middle.y < middle.z);
+    if (!denominator || !['2','4'].includes(denominator.s)) continue;
+    replaced.add(numerator);
+    replaced.add(denominator);
+    words.push({...numerator,f:middle.f,y:middle.y,s:denominator.s==='2'?'二分之一':'四分之一'});
+  }
+  return words.length===2 ? {...page,items:[...page.items.filter(i=>!replaced.has(i)),...words]} : page;
+}
+
 export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sha: string; title: string }): BookIndex {
   const bad: string[] = [];
   const pages: BookPage[] = raw.map((p) => {
@@ -661,9 +718,67 @@ export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sh
     const numbered = [...ticked, ...equalsCells(p, ticked)];
     const formulas = [...numbered, ...formulaCells(p, numbered)];
     const cells = [...formulas, ...underlineCells(p, formulas)];
-    return { n: p.n, printed: printedOf(p), w: r2(p.w), h: r2(p.h), lines: pageLines(p, bad), ...(cells.length ? { cells } : {}), ...(tb.tables.length ? { tables: tb.tables } : {}) };
+    const practice = meta.sha === FIRST_CHINESE ? firstGradePinyin(p, decodePinyin) : undefined;
+    const textPage = (meta.sha === '1935212f90196050' && p.n === 110) || (meta.sha === 'af2cdab93300b594' && p.n === 97) ? inlineFractions(p) : p;
+    const gutter = REVIEWED_GUTTERS[meta.sha]?.[p.n];
+    const lines = pageLines(practice?.page ?? textPage, bad, gutter);
+    if (practice?.lines.length) {
+      lines.push(...practice.lines);
+      lines.sort((a,b) => a.y1-b.y1 || a.x1-b.x1);
+    }
+    return { n: p.n, printed: printedOf(p), w: r2(p.w), h: r2(p.h), lines, ...(cells.length ? { cells } : {}), ...(tb.tables.length ? { tables: tb.tables } : {}) };
   });
-  const toc = parseToc(raw);
+  const tongbian = isTongbianChinese(meta.title);
+  // 六下「古诗词诵读」的版心用半角点占据行首、行末或上下阕之间的空白。保留印刷标点和每个字的原坐标。
+  if (meta.sha === 'af2cdab93300b594') for (const page of pages) {
+    if (page.printed === null || page.printed < 111 || page.printed > 120) continue;
+    for (const line of page.lines) if (line.z >= 16 && /FZKT/.test(line.f) && line.text.includes('.')) {
+      line.chars = line.chars.filter(c => c.c !== '.');
+      line.text = line.chars.map(c => c.c).join('');
+    }
+  }
+  // 此印次三下印刷第 112 页「略」的 lüè 只在页图上，PDF 没有这段文字（2026-12-04 对照原页）。
+  if (tongbian && meta.sha === 'd7efc40e1a24b929') {
+    const row = pages.find((p) => p.printed === 112)?.lines.find((l) => l.text.includes('芒略劲'));
+    const glyph = row?.chars.find((c) => c.c === '略');
+    if (glyph && !glyph.py) glyph.py = 'lüè';
+  }
+  // 二上此印次在园地六的九个拼音空格里铺了白色占位字。纸上只有括号和拼音，不能把占位字送给孩子或老师。
+  if (tongbian && meta.sha === '79f90d0a8dcebe62') {
+    const exercise = pages.find(p => p.printed === 78);
+    if (exercise) exercise.lines = exercise.lines.flatMap(l => {
+      if (!l.text.includes('（峰）')) return [l];
+      const chars = l.chars.filter((c, i, cs) => !(c.c === '峰' && cs[i - 1]?.c === '（' && cs[i + 1]?.c === '）'));
+      const cut = chars[1].x1 - chars[0].x2 > l.z ? 1 : chars.findIndex(c => c.c === '）') + 1;
+      const groups = cut > 0 ? [chars.slice(0, cut), chars.slice(cut)] : [chars];
+      return groups.map(cs => ({ ...l, x1: cs[0].x1, x2: cs.at(-1)!.x2, chars: cs, text: cs.map(c => c.c).join('') }));
+    });
+    // 重叠描边的页码在文字层成了 3300、3311、4422。只去除原位的同一数字。
+    for (const p of pages) for (const l of p.lines) {
+      if (l.y1 < p.h - 70 || !/^\d{4}$/.test(l.text)) continue;
+      const chars = l.chars.filter((c, i, cs) => !cs.slice(0, i).some(o => o.c === c.c && Math.abs(o.x1 - c.x1) < 0.5));
+      if (chars.map(c => c.c).join('') === String(p.printed)) { l.chars = chars; l.text = String(p.printed); }
+    }
+  }
+  // 一上写字表的两栏各有自己的课程顺序。有一行连排到右栏的课号，以两个栏头判栏界。
+  if (tongbian) for (const p of pages) {
+    if (!p.lines.some(l => l.text === '写字表')) continue;
+    const headers = p.lines.filter(l => /^(识字|阅读)$/.test(l.text));
+    const right = headers.find(h => headers.some(left => Math.abs(left.y2 - h.y2) < 2 && h.x1 - left.x1 > p.w * .3));
+    if (!right) continue;
+    const margin = right.x1 - right.z;
+    p.lines = p.lines.flatMap(l => {
+      if (l.x1 >= margin || l.x2 <= margin || !l.chars.some(c => /\d/.test(c.c) && c.x1 >= margin)) return [l];
+      const i = l.chars.findIndex(c => c.x1 >= margin);
+      if (i < 1) return [l];
+      return [l.chars.slice(0, i), l.chars.slice(i)].map(chars => ({ ...l, chars, x1: chars[0].x1, x2: chars.at(-1)!.x2, text: chars.map(c => c.c).join('') }));
+    });
+  }
+  const toc = parseToc(raw, tongbian);
+  if (meta.sha === FIRST_CHINESE) {
+    const initials = toc.rows.find(r => r.from === 32 && r.title === 'gh');
+    if (initials) initials.title = 'gkh';
+  }
   const layout = layoutOf(meta.title);
   // 目录可以自己从 1 编页,正文再从 1 开始。目录的页脚仍在字行里,查正文页码时跳过。
   const tocEnd = toc.pages.at(-1);
@@ -676,6 +791,24 @@ export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sh
   }
   const rows = layout === 'math' ? mathRows(toc.rows, pages) : layout === 'science' ? scienceRows(toc.rows, pages) : toc.rows;
   const lessons = lessonsOf(rows, pages);
+  if (tongbian) locateWorks(lessons, pages);
+  if (meta.sha === '1935212f90196050') {
+    // 六上两篇习作例文在第 79 页交接，目录分别列题，没有共同的母课。
+    const essays = ['爸爸的计划','小站'].map(title => lessons.find(e => e.title === title));
+    const [first, second] = essays;
+    if (first && second) {
+      for (const essay of [first, second]) {
+        const page = pages[essay.pages[0]-1];
+        const heading = page.lines.findIndex(l => l.text === essay.title);
+        if (heading >= 0) essay.part = {heading,top:Math.floor(page.lines[heading].y1*1000/page.h),prose:true};
+      }
+      if (first.part && second.part) {
+        first.pages[1] = second.pages[0];
+        first.to = second.from;
+        first.part.bottom = second.part.top;
+      }
+    }
+  }
   const decoded = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.filter((c) => c.py).length, 0), 0);
   const problems: string[] = [];
   const chars = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.length, 0), 0);

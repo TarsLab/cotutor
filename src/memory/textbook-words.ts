@@ -10,7 +10,7 @@
  *     照上下位置认:和园地那行竖着重叠的那行就是它的字,不当上一课的接续。
  * 编号照栏各自起(阅读 1–3,识字 1–4,阅读 4…),所以一课 = 栏 + 编号,对目录里单元名带这个栏、编号一样的那一课。
  */
-import type { BookIndex, BookLesson, BookLine } from '../schema/index.ts';
+import { splitBookWords, type BookIndex, type BookLesson, type BookLine } from '../schema/index.ts';
 
 export interface WordRow {
   /** 栏 + 编号(「阅读3」「识字2」),园地是它的名字;一张表里不重 */
@@ -42,21 +42,6 @@ const SECTIONS = /^(阅读|识字|课文)$/;
 const GARDEN = /^语文园地[一二三四五六七八九十]+$/;
 const HAN = /^\p{Script=Han}$/u;
 const DIGIT = /^\d$/;
-
-/** 一行里的词:字和字之间空过字号的三成就断开;不是汉字的(标点)丢掉。each = 一个字一项(写字表) */
-function splitWords(chars: BookLine['chars'], z: number, each: boolean): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let prev: BookLine['chars'][number] | null = null;
-  for (const c of chars) {
-    if (!HAN.test(c.c)) { if (cur) out.push(cur); cur = ''; prev = null; continue; }
-    if (each || (prev && c.x1 - prev.x2 > z * 0.3)) { if (cur) out.push(cur); cur = ''; }
-    cur += c.c;
-    prev = c;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 
 const hanOnly = (l: BookLine): boolean => l.chars.length > 0 && l.chars.every((c) => HAN.test(c.c));
 
@@ -91,7 +76,7 @@ function readTable(ix: BookIndex, title: '词语表' | '写字表'): WordTable |
       if (SECTIONS.test(text)) { sec = text; cur = null; return; }
       if (GARDEN.test(text)) {
         const j = partner.get(i) ?? -1;
-        const words = j >= 0 ? splitWords(lines[j].chars, lines[j].z, zi) : [];
+        const words = j >= 0 ? splitBookWords(lines[j].chars, lines[j].z, zi) : [];
         if (words.length) rows.push({ key: text, sec: null, no: text, lesson: text, words, garden: true });
         cur = null;
         return;
@@ -100,7 +85,7 @@ function readTable(ix: BookIndex, title: '词语表' | '写字表'): WordTable |
       while (k < l.chars.length && DIGIT.test(l.chars[k].c)) k++;
       if (k > 0 && k <= 2) {
         const no = l.chars.slice(0, k).map((c) => c.c).join('');
-        const words = splitWords(l.chars.slice(k), l.z, zi);
+        const words = splitBookWords(l.chars.slice(k), l.z, zi);
         if (!words.length) return;
         const key = `${sec ?? ''}${no}`;
         if (rows.some((r) => r.key === key)) { cur = null; return; }
@@ -108,7 +93,7 @@ function readTable(ix: BookIndex, title: '词语表' | '写字表'): WordTable |
         rows.push(cur);
         return;
       }
-      if (cur && hanOnly(l)) cur.words.push(...splitWords(l.chars, l.z, zi));
+      if (cur && hanOnly(l)) cur.words.push(...splitBookWords(l.chars, l.z, zi));
     });
   }
   return rows.length ? { title, printed: pages[0].printed, rows } : null;

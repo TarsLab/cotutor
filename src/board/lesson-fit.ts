@@ -15,7 +15,7 @@
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type PhotoText } from '../chalk/index.ts';
-import { LECTURE_PAGE, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
+import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
@@ -23,10 +23,12 @@ import { dayTitle, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, s
 import { appendHomeworkCard } from './card-run.ts';
 
 /** 一课(或目录)铺哪几页(最多 BOOK_MAX_PAGES 页,数学一个小节能有十几页);认不出 = null。title 是这一课在页上的名字(同名的带编号,lessonName) */
-export function bookLesson(index: BookIndex, name: string | null): { title: string; pages: BookPage[] } | null {
+export function bookLesson(index: BookIndex, name: string | BookLesson | null): { title: string; pages: BookPage[]; entry?: BookLesson } | null {
   if (!name || name === BOOK_TOC) return index.toc.length ? { title: BOOK_TOC, pages: index.pages.filter((p) => index.toc.includes(p.n)) } : null;
-  const l = findLesson(index.lessons, name);
-  return l ? { title: lessonName(index.lessons, l), pages: index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).slice(0, BOOK_MAX_PAGES) } : null;
+  // 一上第 5 课的 k 是矢量字形。旧书签存的是缺字的课名或目录键。
+  if (index.sha === 'e00717adad51e15a' && (name === 'gh@37' || name === 'gh')) name = 'gkh@37';
+  const l = typeof name !== 'string' ? name : name.includes('@') ? index.lessons.find((e) => bookLessonKey(e) === name) : findLesson(index.lessons, name);
+  return l ? { title: lessonName(index.lessons, l), pages: index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).slice(0, BOOK_MAX_PAGES), entry: l } : null;
 }
 
 /** 课本做底:这一册的文件名、索引与分块(规则出的、vault 里改好的;src/memory/textbook-zones.ts) */
@@ -65,10 +67,13 @@ export function lectureTarget(clock: Pick<LectureClock, 'segments' | 'total'>, w
 }
 
 /** 一课(或目录)当一页铺:页的样子(老师的一层、孩子的一层由 lessonStep 补) */
-export function bookPageOf(book: LessonBook, name: string | null): Extract<PageSource, { kind: 'book' }> | null {
+export function bookPageOf(book: LessonBook, name: string | BookLesson | null): Extract<PageSource, { kind: 'book' }> | null {
   const at = bookLesson(book.index, name);
   if (!at || !at.pages.length) return null;
-  return { id: `${book.file}#${at.title}`, kind: 'book', src: book.file, title: at.title, pages: at.pages.map((p) => p.n), cut: bookCut(book.index.pages), layout: book.index.layout, pick: book.index.layout === 'prose' };
+  const { entry, pages } = at;
+  return { id: `${book.file}#${at.title}`, kind: 'book', src: book.file, title: at.title, pages: pages.map((p) => p.n),
+    ...(entry ? { entry: bookLessonKey(entry) } : {}), ...(entry?.part ? { startY: r1(entry.part.top * pages[0].h / pages[0].w) } : {}),
+    cut: bookCut(book.index.pages), layout: book.index.layout, pick: book.index.layout === 'prose' };
 }
 
 /** 白纸页(一节课只有一张,翻回来原来摆的都在) */
@@ -78,8 +83,9 @@ export const whitePage = (): PageSource => ({ id: WHITE_PAGE, kind: 'white', tit
 export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[]; sheets: BookSheet[]; blocks: BookBlock[]; zones: ZonePage[]; pendingQuestionPages?: number[] } {
   if (p.kind === 'book') {
     if (!src.book || p.src !== src.book.file) return { pages: [], sheets: [], blocks: [], zones: [] };
-    const pages = src.book.index.pages.filter((x) => p.pages.includes(x.n));
-    const zones = pickBookZones(src.book.index, src.book.zones, p.pages).pages;
+    const entry = bookLesson(src.book.index, p.entry ?? p.title)?.entry;
+    const pages = src.book.index.pages.filter((x) => p.pages.includes(x.n)).map((pg) => bookPartPage(pg, entry));
+    const zones = pickBookZones(src.book.index, src.book.zones, p.pages, entry).pages;
     return { pages, sheets: bookSheets(pages, undefined, p.cut), blocks: zoneBlocks(pages, zones, p.layout), zones };
   }
   if (p.kind === 'photo') {
@@ -208,7 +214,11 @@ function turnTo(l: Lesson, name: string, src: LessonSource): { page: PageSource 
     return { page };
   }
   if (!src.book) return { why: `这节课没有课本,翻不了「${name}」(能翻的:白纸、作业${l.pages.some((x) => x.kind === 'workbook') ? '、练习册' : ''})` };
-  const page = bookPageOf(src.book, name === BOOK_TOC ? null : name);
+  const current = lessonPage(l);
+  const unit = name === '语文园地' && current?.kind === 'book' && current.src === src.book.file
+    ? bookLesson(src.book.index, current.entry ?? current.title)?.entry?.unit : null;
+  const garden = unit ? src.book.index.lessons.find((x) => x.unit === unit && /^语文园地[一二三四五六七八九]?$/.test(x.title)) : null;
+  const page = bookPageOf(src.book, garden ?? (name === BOOK_TOC ? null : name));
   return page ? { page } : { why: `课本里没有「${name}」这一课` };
 }
 
@@ -358,11 +368,10 @@ export function tocEntries(book: LessonBook): { page: Extract<PageSource, { kind
   const entries: TocEntry[] = [];
   for (const l of book.index.lessons) {
     const sh = l.toc ? sheets.find((x) => x.n === l.toc!.n) : undefined;
-    const name = lessonName(book.index.lessons, l);
-    const to = sh ? bookPageOf(book, name) : null;
-    if (!sh || !to || to.title !== name) continue;
+    const to = sh ? bookPageOf(book, l) : null;
+    if (!sh || !to) continue;
     const [x1, y1, x2, y2] = l.toc!.box;
-    entries.push({ title: name, box: [r1(x1 * sh.s), r1(sh.top + y1 * sh.s), r1(x2 * sh.s), r1(sh.top + y2 * sh.s)], page: to });
+    entries.push({ title: to.title, box: [r1(x1 * sh.s), r1(sh.top + y1 * sh.s), r1(x2 * sh.s), r1(sh.top + y2 * sh.s)], page: to });
   }
   return { page, entries };
 }
@@ -372,12 +381,12 @@ const r1 = (n: number): number => Math.round(n * 10) / 10;
  * 还没有页的一节课(课本做底):want = 家长在按钮上填的范围(找得到这一课就直接铺它),再是 last = 这本书上次翻到的那一课(直接铺它,窗摆回上次停的地方);
  * 都没有(或找不到)铺目录,窗停在目录上 last 那一行
  */
-export function lessonOpen(l: Lesson, book: LessonBook, last?: string | { title: string; view?: Box } | null, want?: string | null): Lesson {
+export function lessonOpen(l: Lesson, book: LessonBook, last?: string | { title: string; entry?: string; view?: Box } | null, want?: string | null): Lesson {
   if (l.at) return l;
   const spot = typeof last === 'string' ? { title: last } : (last ?? null);
   const asked = want ? bookPageOf(book, want) : null;
   if (asked && asked.title !== BOOK_TOC) return lessonStep(l, { t: 'act', act: { k: '翻', page: asked } });
-  const back = spot ? bookPageOf(book, spot.title) : null;
+  const back = spot ? bookPageOf(book, spot.entry ?? spot.title) : null;
   if (back && back.title !== BOOK_TOC) {
     const s = lessonStep(l, { t: 'act', act: { k: '翻', page: back } });
     return spot?.view ? lessonStep(s, { t: 'view', box: spot.view }) : s;

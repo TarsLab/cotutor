@@ -432,7 +432,7 @@ export class Runner {
       // 目录上点一课;一课里回目录,或翻到上一课、下一课(目录上的另一项);同一课、目录上点目录不翻
       if (!book || book.file !== cur.src || b.title === cur.title) return null;
       const entries = tocEntries(book)?.entries ?? [];
-      const page = toc ? bookPageOf(book, null) : (entries.find((e) => e.title === b.title)?.page ?? null);
+      const page = toc ? bookPageOf(book, null) : (entries.find((e) => b.entry ? e.page.entry === b.entry : e.title === b.title)?.page ?? null);
       if (!page) return null;
       const back = toc ? entries.find((e) => e.title === cur.title)?.box : undefined;
       let ok = false;
@@ -444,7 +444,7 @@ export class Runner {
       });
       if (!ok) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'open', text: page.title, base: page.id });
-      if (!toc) await rememberBook(ws, book.file, page.title, now);
+      if (!toc) await rememberBook(ws, book.file, page.title, now, undefined, page.entry);
       return { thread, say: null };
     }
     // 点读了一回:只记一笔(读到哪停的),不念、不叫老师——他在听课文
@@ -538,7 +538,7 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'view', text, base, ...(photoBox ? { photoBox } : {}) });
       await step({ t: 'view', box, space });
       // 这一册翻到哪、窗停在哪(下次进门摆回来);目录不记
-      if (page.kind === 'book' && page.title !== BOOK_TOC) await rememberBook(ws, page.src, page.title, new Date(at), box);
+      if (page.kind === 'book' && page.title !== BOOK_TOC) await rememberBook(ws, page.src, page.title, new Date(at), box, page.entry);
       else if (page.kind === 'workbook') await rememberBook(ws, workbookPageId(page.src), page.title, new Date(at), box);
       return { thread, say: null };
     }
@@ -702,8 +702,8 @@ export class Runner {
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
     let show = '还没有页';
     if (page?.kind === 'book') {
-      const at = x.src.book && page.src === x.src.book.file ? bookLesson(x.src.book.index, page.title) : null;
-      const parts = at && x.src.book ? bookSlateParts(x.src.book.index, at, pickBookZones(x.src.book.index, x.src.book.zones, at.pages.map((p) => p.n)).pages, page.title === BOOK_TOC ? await bookLast(ws, x.src.book.file) : null) : null;
+      const at = x.src.book && page.src === x.src.book.file ? bookLesson(x.src.book.index, page.entry ?? page.title) : null;
+      const parts = at && x.src.book ? bookSlateParts(x.src.book.index, at, paper?.zones ?? pickBookZones(x.src.book.index, x.src.book.zones, at.pages.map((p) => p.n)).pages, page.title === BOOK_TOC ? await bookLast(ws, x.src.book.file) : null) : null;
       show = parts?.show ?? `课本《${page.src}》读不出来`;
       if (parts && !told.has(page.id)) notes.push({ id: page.id, name: page.title === BOOK_TOC ? '目录' : `《${page.title}》`, text: clipNote(parts.text) });
     } else if (page?.kind === 'photo' && page.day) {
@@ -1271,7 +1271,7 @@ export class Runner {
         await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) ? l : lessonDone(lessonSection(l, fit.section, job), job)));
         // 老师翻到了课本的一课:记下这本书翻到哪了(下次目录停在这一课)
         const went = [...acts].reverse().find((a): a is Extract<LessonAct, { k: '翻' }> => a.k === '翻');
-        if (went?.page.kind === 'book' && went.page.title !== BOOK_TOC) await rememberBook(ws, went.page.src, went.page.title, (this.opts.now ?? (() => new Date()))());
+        if (went?.page.kind === 'book' && went.page.title !== BOOK_TOC) await rememberBook(ws, went.page.src, went.page.title, (this.opts.now ?? (() => new Date()))(), undefined, went.page.entry);
       }
     }
     // 整块出的(没走流式):句子这时才第一次见到,也发一遍

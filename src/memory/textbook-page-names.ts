@@ -61,7 +61,7 @@ export function bookPageNames(index: Pick<BookIndex, 'pages' | 'toc' | 'lessons'
     const text = p.lines.map((l) => l.text).join('');
     const kind: PageKind = index.toc.includes(p.n) ? '目录'
       : p.n === 1 ? '封面'
-      : /^后\s*记/.test(text) && p.n > last ? '后记'
+      : /^后[\s.]*记/.test(text) && p.n > last ? '后记'
       : p.n === lastN && p.n > last ? '封底'
       : !text.trim() ? '空白'
       : COPYRIGHT.test(text) ? '版权'

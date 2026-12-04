@@ -43,7 +43,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, type StripSlot } from '../../board/strip.ts';
@@ -112,9 +112,9 @@ export interface BookStageProps {
   /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;zone = 在念分块里的哪一块;reading = 朗读模式,单击选截);不给 = 不点读 */
   read?: StageRead | null;
   /** 朗读模式里点中了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
-  onRead?(k: number, s: number, parts: number[], nos: number[]): void;
+  onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
-  onReadParts?(parts: number[], nos: number[]): void;
+  onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
   onHear?(id: string, label: string): void;
   /** 孩子挪完窗停下来的地方(场景坐标 [左, 上, 右, 下]) */
@@ -283,7 +283,7 @@ const PHOTO_PX = 2000;
 /** 一页怎么铺:几张(各自的宽高,PDF 的点或照片的像素)、几号;白纸的高跟着白纸条 */
 function sourceKey(p: LessonPage | null, whiteH: number): string {
   if (!p) return '';
-  if (p.kind === 'book') return `book|${p.src}|${p.pages.join(',')}|${p.cut}`;
+  if (p.kind === 'book') return JSON.stringify(['book', p.id, p.entry, p.pages, p.cut, p.startY]);
   if (p.kind === 'photo') return JSON.stringify(['photo', p.day, p.origin, p.photos.map(ph => ph.src), p.cardRuns?.map(r => [r.day, r.after, r.cards.map(c => [c.char, c.reading, c.word])])]);
   if (p.kind === 'workbook') return `workbook|${p.src}|${p.sheets.length}`;
   return `white|${Math.ceil(whiteH / 400)}`;
@@ -678,10 +678,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     flashLook(q);
   };
   /** 老师没写「看」:页宽铺满窗、第一页的顶贴着窗顶(2026-11-14:原来整页塞进窗,横屏两边各空一大块;顶栏浮在上面,不占地方) */
-  const pageTop = (): Cam => {
+  const pageTop = (startY = 0): Cam => {
     const [vw, vh] = vsize();
     const s = vw / BOOK_W;
-    return clamp({ s, cx: BOOK_W / 2, cy: vh / 2 / s });
+    return clamp({ s, cx: BOOK_W / 2, cy: Math.max(0, startY - LOOK_TOP_PX / s) + vh / 2 / s });
   };
   /** 作业本一进来:页宽铺满,白纸的顶在窗中间(上半是最近拍的那一张,下半是白纸) */
   const hwStart = (hw: HwGeo): Cam => {
@@ -1053,7 +1053,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       else if (keepCam) cam.current = clamp(cam.current);
       else if (L && !L.card) cam.current = lookAt(frameBox(L.box, sheets));
       else if (saved) cam.current = camFor(saved);
-      else cam.current = hw ? hwStart(hw) : pageTop();
+      else cam.current = hw ? hwStart(hw) : pageTop(p.kind === 'book' ? p.startY : 0);
       apply();
       if (freshCard && !readonly) { moved.current = true; settled(); }
       if (L && !L.card && !readonly && !preceding) flashLook(L.box, L.rows);
@@ -1092,7 +1092,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       scheduleSharp();
       // 点字要的行和字:课本照 PDF 的文字层,照片照认出来的(认完以前一直是空的,等一会儿再拉)
       if (p.kind === 'book') {
-        const r = await fetch(`/api/kid/textbook/lines?b=${encodeURIComponent(p.src)}&p=${p.pages[0]}-${p.pages[p.pages.length - 1]}`, { cache: 'no-store' }).catch(() => null);
+        const q = new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) });
+        const r = await fetch(`/api/kid/textbook/lines?${q}`, { cache: 'no-store' }).catch(() => null);
         const j = r?.ok ? ((await r.json()) as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string }) : null;
         if (cancelled || geo.current?.key !== geoKey) return;
         if (j?.revision) onMaterial?.(p.id, j.revision);
@@ -1145,10 +1146,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [geoKey]);
 
   // ---- 点读:课文切好了告诉页面(它的 ▶ 没点过截也能读);页面说在读哪一块哪一截就铺那一截;读到窗外的一截,孩子一会儿没动手就把窗挪过去(动过就不抢) ----
-  const partsKey = readOn && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no)]) : '';
+  const partsKey = readOn && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
   useEffect(() => {
-    if (readonly || !partsKey || !readParts.current.length) return;
-    onReadParts?.(readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no));
+    if (readonly || !page || !partsKey || !readParts.current.length) return;
+    onReadParts?.(readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no), page.id, readParts.current.map((pt) => pt.info));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partsKey]);
   const readKey = JSON.stringify([readOn, hearOn, read ?? null]);
@@ -1156,10 +1157,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (phase !== 'ready') return;
     paintRead();
     const r = readNow.current.read, prev = readPrevK.current;
-    const now = readOn && r && r.k >= 0 ? `${r.k}.${r.s ?? 0}` : '';
+    const now = readOn && r && r.k >= 0 ? `${r.k}.${r.s ?? 0}.${r.pdfPage ?? ''}` : '';
     readPrevK.current = now;
     if (readonly || !readOn || !r || r.k < 0 || now === prev || r.mode === 'paused') return;
-    const say = readParts.current[r.k]?.says[r.s ?? 0] ?? [];
+    const say = speakingBoxes(r);
     if (!say.length || performance.now() - lastHand.current < READ_IDLE_MS) return;
     const top = Math.min(...say.map((b) => b[1])), bottom = Math.max(...say.map((b) => b[3]));
     const vb = viewBox(), h = vb[3] - vb[1];
@@ -1333,6 +1334,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 铺着的那一行(一次只铺一行):按着的、悬着的 */
   // ---- 点读:正在读的那一截铺一层学科色;朗读模式里手指按着的那一截描一圈 ----
   /** 照页面给的 read 铺正在读的那一截(点读一块时是那一块),按着的那一截描一圈;没变不重画,收掉的淡出 */
+  function speakingBoxes(r: StageRead): Box[] {
+    const boxes = readParts.current[r.k]?.says[r.s ?? 0] ?? [];
+    const sheets = geo.current?.sheets;
+    if (!sheets || !boxes.length) return boxes;
+    const n = r.pdfPage ?? (r.mode === 'loading' ? bookPageAt(sheets, (boxes[0][1] + boxes[0][3]) / 2) : undefined);
+    return n ? boxes.filter((b) => bookPageAt(sheets, (b[1] + b[3]) / 2) === n) : boxes;
+  }
   const paintRead = (): void => {
     const layer = svg.current?.querySelector('.bk-read'), sayer = svg.current?.querySelector('.bk-say');
     if (!layer || !sayer) return;
@@ -1342,7 +1350,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const press = readNow.current.reading && readPress.current && parts[readPress.current.k] ? readPress.current : null;
     // 正在读(等合成、暂停)的那一截;点读一块时是那一块(跨页的两页上各一个框)
     const zr = readNow.current.hear && r?.zone && (r.mode === 'playing' || r.mode === 'loading') ? r.zone : '';
-    const lit = zr ? sayZones.current.filter((z) => z.id === zr).map((z) => z.box) : active && (active.mode === 'playing' || active.mode === 'loading' || active.mode === 'paused') ? parts[active.k].says[active.s ?? 0] ?? [] : [];
+    const lit = zr ? sayZones.current.filter((z) => z.id === zr).map((z) => z.box) : active && (active.mode === 'playing' || active.mode === 'loading' || active.mode === 'paused') ? speakingBoxes(active) : [];
     const key = JSON.stringify([active, press, parts.length, zr, lit.length]);
     if (key === readPainted.current) return;
     readPainted.current = key;
@@ -1351,7 +1359,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     layer.replaceChildren();
     if (press) for (const b of parts[press.k].says[press.s] ?? []) layer.append(el('rect', { x: String(b[0] - SAY_PAD), y: String(b[1] - SAY_PAD), width: String(b[2] - b[0] + SAY_PAD * 2), height: String(b[3] - b[1] + SAY_PAD * 2), rx: '8', fill: c, 'fill-opacity': '0.06', stroke: c, 'stroke-opacity': '0.55', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }));
     // 截框:换了截旧的淡出、新的淡入;同一截只改深浅(暂停淡一半)
-    const sayKey = lit.length && zr ? `z.${zr}` : lit.length && active ? `${active.k}.${active.s ?? 0}` : '';
+    const sayKey = lit.length && zr ? `z.${zr}` : lit.length && active ? `${active.k}.${active.s ?? 0}.${active.pdfPage ?? ''}` : '';
     const cur = sayer.querySelector<SVGGElement>('g:not(.bk-gone)');
     if (cur && cur.dataset.say !== sayKey) { cur.classList.add('bk-gone'); window.setTimeout(() => cur.remove(), MARK_GONE_MS); }
     if (!sayKey) return;
@@ -1404,10 +1412,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const readTap = (k: number, sn: number): void => {
     window.clearTimeout(readPressTimer.current);
     readPress.current = null;
+    // 点句子是在选起读位置，紧接着读到下页时可以跟过去。手动滚页或缩放仍保留视口。
+    lastHand.current = -Infinity;
     paintRead();
     unpickHere(true);
     const ps = readParts.current;
-    onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no));
+    if (page) onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no), page.id, ps.map((pt) => pt.info));
   };
   const tocShown = useRef<{ title: string; mode: 'press' | 'hover' } | null>(null);
   const tocPressTimer = useRef(0);

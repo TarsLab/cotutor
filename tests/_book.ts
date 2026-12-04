@@ -91,6 +91,45 @@ export const pages: PdfPage[] = [
 /** 这本小书的索引(文件名「语文一年级下册.pdf」) */
 export const bookIndexOf = (): BookIndex => buildBookIndex(pages, { file: '语文一年级下册.pdf', sha: 'abc', title: '语文一年级下册' });
 
+/** 同名园地与同页双诗。两首诗、旁注和认字栏共用一张纸，检验朗读取到的实际字行。 */
+export function tongbianSample(title: string, sha: string): BookIndex {
+  const row = (s: string, p: number, y: number, x?: number) => entry('', s, p, y, x).map((item) => item.s === String(p) ? { ...item, x: 365 } : item);
+  const raw = [
+    { n: 1, w: W, h: H, items: [
+      ...line('第一单元', 45, 70, 14, 'toc'),
+      ...row('.1*.古诗两首', 1, 100), ...row('...山路', 1, 130, 84), ...row('...春雨', 1, 160, 84),
+      ...row('.◎.语文园地', 2, 190), ...line('第二单元', 45, 230, 14, 'toc'),
+      ...row('.◎.语文园地', 3, 260), ...row('识字表', 4, 290, 30), ...row('词语表', 6, 320, 30),
+    ] },
+    page(2, [
+      ...line('1古诗两首', 120, 50, 21, 'title'), ...line('山路', 145, 110, 18, 'title'),
+      ...line('[唐]林青', 145, 140, 12, 'author'), ...line('石径绕山来，', 95, 177, 18, 'verse'),
+      ...line('注释', 335, 180, 10, 'note'), ...line('松间开紫花。', 95, 207, 18, 'verse'),
+      ...line('春雨', 145, 405, 18, 'title'), ...line('[宋]方禾', 145, 435, 12, 'author'),
+      ...line('细雨过南墙，', 95, 475, 18, 'verse'), ...line('①〔南墙〕南边的墙。', 335, 486, 10, 'note'),
+      ...line('新芽满小塘。', 95, 507, 18, 'verse'), ...line('墙塘', 148, 578, 18, 'verse', ['qiáng', 'táng']),
+    ]),
+    page(3, [...line('语文园地', 140, 90, 21, 'title'), ...line('字词句运用', 50, 130, 16, 'section'),
+      ...line('比较每组词的意思。', 65, 180, 16, 'prompt'),
+      ...line('推开', 80, 215, 16, 'body'), ...line('拿起', 210, 215, 16, 'body'),
+      ...line('合上', 80, 248, 16, 'body'), ...line('放下', 210, 248, 16, 'body'),
+      ...line('读一读，试着说一句。', 65, 300, 16, 'prompt'),
+      ...line('◇风从河面来。', 75, 345, 16, 'body'), ...line('◇雨往河里落。', 75, 390, 16, 'body'),
+      ...line('书写提示', 50, 445, 16, 'section'), ...line('写稳。', 80, 480, 16, 'body')]),
+    page(4, line('语文园地', 140, 90, 21, 'title')),
+    page(5, [...line('识字表', 140, 90, 21, 'title'), ...line('阅读', 52, 135, 14, 'heading'),
+      ...line('1教花', 60, 178, 18, 'chars', ['', 'jiāo', 'huā']),
+      ...line('叶', 78, 212, 18, 'chars', ['yè']),
+      ...line('2教', 60, 260, 18, 'chars', ['', 'jiào'])]),
+    page(6, [...line('种', 78, 90, 18, 'chars', ['zhǒng']), ...line('（共五个字）', 60, 140, 12, 'note')]),
+    page(7, [...line('词语表', 140, 90, 21, 'title'), ...line('阅读', 52, 135, 14, 'heading'),
+      ...line('1春雨', 60, 178, 16, 'words'), ...line('小石桥', 124, 178, 16, 'words')]),
+    page(8, [...line('四面八方', 76, 90, 16, 'words'), ...line('2学校', 60, 135, 16, 'words'),
+      ...line('（共4个词）', 230, 180, 12, 'note')]),
+  ];
+  return buildBookIndex(raw, { title, file: title + '.pdf', sha });
+}
+
 /** 一册当课本做底(src/board/lesson-fit.ts 的 LessonBook):分块照规则出,vault 里没有改好的 */
 export const lessonBookOf = (file: string, index: BookIndex): LessonBook => ({ file, index, zones: { rules: Object.fromEntries(ruleZones(index).map((z) => [z.page, z])), vault: {} } });
 

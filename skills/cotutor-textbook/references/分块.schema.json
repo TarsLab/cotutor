@@ -235,6 +235,20 @@
       "other"
      ]
     },
+    "role": {
+     "type": "string",
+     "enum": [
+      "poem",
+      "passage",
+      "literacy",
+      "writing",
+      "characters",
+      "models",
+      "vocabulary",
+      "pinyin",
+      "exercise"
+     ]
+    },
     "label": {
      "type": "string",
      "minLength": 1

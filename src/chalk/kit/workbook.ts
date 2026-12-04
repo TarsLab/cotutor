@@ -42,7 +42,7 @@ export function workbookText(blocks: readonly BookBlock[], n: number): string[] 
     const pad = '  '.repeat(ends.length);
     if (b.kids) ends.push(k + b.kids);
     if (b.area?.n !== n) return;
-    if (b.kind === 'group' || !b.text) { if (b.label) out.push(`${pad}〔${b.label}〕`); return; }
+    if (!b.text) { if (b.label) out.push(`${pad}〔${b.label}〕`); return; }
     const label = b.label && !flat(b.text).startsWith(flat(b.label)) ? `${b.label} ` : '';
     out.push(`${pad}${label}${b.text}`);
   });

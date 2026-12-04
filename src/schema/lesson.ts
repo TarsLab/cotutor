@@ -120,6 +120,9 @@ export type PageSource =
     title: string;
     /** 铺 PDF 的哪几页 */
     pages: number[];
+    /** 目录项的键；旧课记录只有课名、页号。startY 是作品题名距第一页顶的场景坐标。 */
+    entry?: string;
+    startY?: number;
     /** 每页底下裁掉多少(场景坐标;src/chalk/kit/book.ts 的 bookCut) */
     cut: number;
     layout: BookLayout;
@@ -266,6 +269,8 @@ const BookSourceSchema = z.object({
   src: z.string().min(1),
   title: z.string().min(1),
   pages: z.array(z.number().int().positive()).min(1),
+  entry: z.string().min(1).optional(),
+  startY: z.number().finite().nonnegative().optional(),
   cut: z.number().finite().min(0),
   layout: z.enum(['prose', 'math', 'science']),
   pick: z.boolean(),

@@ -21,7 +21,7 @@ import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, r
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -78,11 +78,11 @@ import { bookZones } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookReadTexts, numberedPinyin, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -360,6 +360,21 @@ async function bookOpen(ws: Workspace, name: string): Promise<LessonBook | null>
   if (!index) return null;
   const zones = await bookZones(ws.paths.textbooks, cache, index).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
   return zones ? { file: name, index, zones } : null;
+}
+
+/** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
+async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
+  const want = bookPages(q.get('p') ?? '');
+  const book = want.length ? await bookOpen(ws, q.get('b') ?? '') : null;
+  if (!book) return null;
+  const key = q.get('e');
+  const at = bookLesson(book.index, key ?? q.get('l'));
+  const matches = at?.pages.length === want.length && at.pages.every((p, i) => p.n === want[i]);
+  if (key !== null && (!key.includes('@') || !at?.entry || !matches)) return null;
+  const entry = matches ? at?.entry : undefined;
+  const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
+  const zones = pickBookZones(book.index, book.zones, want, entry).pages;
+  return { index: book.index, pages, zones };
 }
 
 /**
@@ -964,43 +979,57 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
-      const want = bookPages(url.searchParams.get('p') ?? '');
-      const book = want.length ? await bookOpen(ws, url.searchParams.get('b') ?? '') : null;
+      const book = await kidBookMaterial(ws, url.searchParams);
       if (!book) return { status: 404, json: { error: 'not_found' } };
-      const pages = book.index.pages.filter(x => want.includes(x.n)).map(({ cells: _c, ...pg }) => pg);
-      const zones = pickBookZones(book.index, book.zones, want).pages.map(zonesKidPage);
+      const pages = book.pages.map(({ cells: _c, ...pg }) => pg);
+      const zones = book.zones.map(zonesKidPage);
       const revision = createHash('sha256').update(book.index.sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
       return { status: 200, json: { pages, zones, revision } };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
-    // 字由服务端照课本现取,孩子端只给页。没配声音、合成失败 404(孩子端停下,不出错)
+    // 课文按目录项取稿。unit 指向园地的一题或附表的一课，item 指向附表中的一个字或一个完整词。
     if (p === '/api/kid/textbook/read' && method === 'GET') {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
-      const want = bookPages(q.get('p') ?? '');
-      if (!voice || !want.length) return { status: 404, json: { error: 'not_found' } };
-      const book = await bookOpen(ws, q.get('b') ?? '');
-      if (!book || book.index.layout === 'math') return { status: 404, json: { error: 'not_found' } };
-      const pages = book.index.pages.filter((x) => want.includes(x.n));
-      const texts = bookReadTexts(pages, zoneBlocks(pages, pickBookZones(book.index, book.zones, want).pages, book.index.layout));
+      const book = voice ? await kidBookMaterial(ws, q) : null;
+      if (!voice || !book || book.index.layout === 'math') return { status: 404, json: { error: 'not_found' } };
+      const { pages, zones } = book;
+      let texts = bookReadTexts(pages, zoneBlocks(pages, zones, book.index.layout));
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
+      const pronunciation: Record<string, string> = {};
+      if (texts[0].label) {
+        const unit = q.get('unit') ?? '0', item = q.get('item');
+        const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
+        if (!part || (item !== null && (!part.list || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
+        const sents = item === null ? part.sents : [part.sents[Number(item)]];
+        if (part.phonics) {
+          if (item === null) Object.assign(pronunciation, part.phonics);
+          else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];
+        }
+        const readings = item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
+        if (readings) for (const [i, c] of sents.entries()) {
+          const py = numberedPinyin(readings[i]);
+          if (!py || (pronunciation[c] && pronunciation[c] !== py)) return { status: 404, json: { error: 'no_reading' } };
+          pronunciation[c] = py;
+        }
+        texts = [{ ...part, sents, readings }];
+      }
       const text = readLessonText(texts);
-      const r = await synthesizeTimed({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+      const r = await synthesizeTimed({ text, voice, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env });
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
-      return { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') } };
+      return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };
     }
     // 点读一块(分块里有念法 say 的块,docs/dev/课本.md):用这位老师「点读的声音」合成那一块的念法(有缓存,同一块同一个音色只合成一次),回声音。
     // 念法由服务端照这一课挑好的分块现取,孩子端只给块的 id;没配声音、没有这一块、合成失败 404
     if (p === '/api/kid/textbook/say' && method === 'GET') {
       const q = url.searchParams, tutor = q.get('tutor') ?? '', id = q.get('z') ?? '';
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
-      const want = bookPages(q.get('p') ?? '');
-      if (!voice || !want.length || !id) return { status: 404, json: { error: 'not_found' } };
-      const book = await bookOpen(ws, q.get('b') ?? '');
+      if (!voice || !id) return { status: 404, json: { error: 'not_found' } };
+      const book = await kidBookMaterial(ws, q);
       let text = '';
-      if (book) for (const zp of pickBookZones(book.index, book.zones, want).pages) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
+      if (book) for (const zp of book.zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
       if (!text) return { status: 404, json: { error: 'not_found' } };
       const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }

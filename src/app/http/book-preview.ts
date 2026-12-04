@@ -10,6 +10,7 @@ import { synthesize } from '../../media/tts.ts';
 import { bookSlateParts, clipNote } from '../../runtime/context/board-pack.ts';
 import {
   canonicalSubject,
+  bookPartPage,
   cardVoice,
   pickBookZones,
   walkZones,
@@ -19,7 +20,7 @@ import {
   type Zone,
   type ZonePage
 } from '../../schema/index.ts';
-import { loadBook, workGroups } from '../cli/textbook.ts';
+import { loadBook, previewLessons } from '../cli/textbook.ts';
 import type { RouteResult } from './app.ts';
 
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });
@@ -35,15 +36,15 @@ function matchingTutor(ws: Workspace, file: string, requested?: string | null) {
 
 async function pickedLesson(ws: Workspace, file: string, key: string | null) {
   const book = await loadBook(ws, file);
-  const group = book && workGroups(book).find((g) => g.title && g.key === key);
+  const group = book && previewLessons(book).find((g) => g.key === key);
   if (!book || !group?.title) return null;
-  const pages = book.index.pages.filter((p) => group.pages.includes(p.n));
-  const picked = pickBookZones(book.index, book.zones, group.pages);
+  const pages = book.index.pages.filter((p) => group.pages.includes(p.n)).map((p) => bookPartPage(p, group.entry));
+  const picked = pickBookZones(book.index, book.zones, group.pages, group.entry);
   const version = createHash('sha256')
     .update(book.index.sha + JSON.stringify(picked))
     .digest('hex')
     .slice(0, 16);
-  return { book, title: group.title, pages, picked, version };
+  return { book, title: group.title, pages, picked, version, start: group.entry.part?.top };
 }
 
 export async function sayBookPreview(ws: Workspace, body: Record<string, unknown> | null): Promise<RouteResult> {
@@ -152,7 +153,7 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, pros
 export async function bookPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
   const got = await pickedLesson(ws, file, q.get('lesson'));
   if (!got) return error(404, '找不到这一课，请回目录重新选择');
-  const { book, title, pages, picked, version } = got;
+  const { book, title, pages, picked, version, start } = got;
   const tutor = matchingTutor(ws, file, q.get('tutor'));
   const voice = tutor && cardVoice(ws.config.tutors, tutor);
   if (['page', 'x', 'y'].some((key) => q.has(key))) {
@@ -172,6 +173,7 @@ export async function bookPreview(ws: Workspace, file: string, q: URLSearchParam
   const continuations = new Map<string, string>();
   return ok({
     title,
+    start,
     which: picked.which,
     tutor,
     version,

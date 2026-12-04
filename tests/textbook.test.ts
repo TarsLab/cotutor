@@ -154,6 +154,11 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
 {
   const sh = bookSheets(fish, undefined, bookCut(ix.pages));
   const parts = bookReadParts(fish, sh, blocks);
+  const texts = bookReadTexts(fish, blocks), spoken = readLessonText(texts);
+  const clock = [...spoken].map((text, i) => ({ text, begin_time: i * 100, end_time: (i + 1) * 100 }));
+  const turns = readTimes(texts, clock, fish).turns ?? [];
+  const boundary = (spoken.indexOf('泡泡飞呀飞') + '泡泡飞呀'.length) * 100;
+  check('跨页的一截连着配音，到下一页第一个「飞」的字音才切页', turns.length === 2 && turns[0].printed === 1 && turns[1].printed === 2 && turns[1].at === boundary, JSON.stringify(turns));
   const t = parts.find((x) => x.no === 0)!;
   check('点读的几块:和服务端合成的一样分(标题、每一段都在,不看段首有没有缩进)', parts.map((x) => `${x.no}:${x.sents.length}`).join() === bookReadTexts(fish, blocks).map((x) => `${x.no}:${x.sents.length}`).join(), JSON.stringify(parts.map((x) => x.no)));
   // 正在读的那一截铺在哪:一截一行一个框,从这截第一个字到最后一个字,连着头上的拼音

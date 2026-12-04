@@ -84,6 +84,8 @@ export interface BookChar {
 
 /** 一行:同一基线、同一字号连着的字。y1、y2 是字的上下边(不含拼音);f 字体的真名(去掉子集前缀的 FZKTRJK--GBK1-0,整册一样;读不到时是 pdf.js 的页内编号);text 不带空格(隔开的地方看字的 sp,spacedText) */
 export interface BookLine {
+  /** 拼音本身是孩子要读的材料。范写和描红仍保留位置，分块时另归写字格。 */
+  pinyin?: true;
   text: string;
   x1: number;
   x2: number;
@@ -125,11 +127,33 @@ export interface BookLesson {
   from: number;
   to: number;
   pages: [number, number];
+  /** 合篇课中独立作品的题名行（首页，索引从 0 起）。top、bottom 是首页起点和末页下一篇的起点，按页高千分比。 */
+  part?: { heading: number; top: number; bottom?: number; prose?: true };
   toc?: { n: number; box: [number, number, number, number] };
 }
 
+/** 一册里的目录项，工作台原有的键。同名园地有各自的起页，同页作品有各自的篇题。 */
+export const bookLessonKey = (l: BookLesson): string => `${l.title}@${l.pages[0]}`;
+
+/** 单首作品占这一页的哪一截，按页高千分比。整页可用时省掉裁切。 */
+export function bookPartBounds(entry: BookLesson | undefined, page: number): [number, number] | null {
+  if (!entry?.part) return null;
+  const top = page === entry.pages[0] ? entry.part.top : 0;
+  const bottom = page === entry.pages[1] ? entry.part.bottom ?? 1000 : 1000;
+  return top === 0 && bottom === 1000 ? null : [top, bottom];
+}
+
+/** 保留原页尺寸和字在原纸上的位置。选中一首后，老师圈词、孩子点字和朗读共用篇内的行。 */
+export function bookPartPage(p: BookPage, entry?: BookLesson): BookPage {
+  const bounds = bookPartBounds(entry, p.n);
+  return bounds ? { ...p, lines: p.lines.filter((l) => {
+    const y = (l.y1 + l.y2) * 500 / p.h;
+    return y >= bounds[0] && y < bounds[1];
+  }) } : p;
+}
+
 /** 索引的版本:取字、分行的规则改了就加一,旧缓存重做 */
-export const BOOK_INDEX_VERSION = 14;
+export const BOOK_INDEX_VERSION = 19;
 
 /**
  * 一册怎么分块(出分块的规则 src/memory/textbook-zones-rules.ts):prose = 课文(自然段、语文园地的栏目);
@@ -192,6 +216,11 @@ export function mathHeading(l: BookLine, pageW: number, body: number): 'section'
 
 /** 页脚:页码;和页码同一条基线的小字(数学的页脚是「16 1～6的表内乘法」、偶数页另起的单元名) */
 function bookFooter(p: BookPage, l: BookLine): boolean {
+  if (p.printed !== null && /CenturyGothic/.test(l.f) && l.z <= 12.5 && l.y1 > p.h - 90) {
+    // 数字的同位描边偶尔抽成「9944」，少数原页在旧版心和新版心各留一个页码。
+    const no = String(p.printed);
+    if (new RegExp('^'+[...no].map(c=>c+'{1,2}').join('')+'$').test(l.text)) return true;
+  }
   if (l.y1 <= p.h - 70) return false;
   if (/^\d{1,3}$/.test(l.text)) return true;
   if (p.printed === null || l.z > 12.5) return false;
@@ -208,6 +237,21 @@ export const bookChrome = (p: BookPage, l: BookLine): boolean => (l.y1 < 45 && (
 /** 一行的字,隔开的地方(字的 sp)留一个空格:「灌溉田地 发动机器」;sep 换掉空格(念的时候用顿号) */
 export function spacedText(l: Pick<BookLine, 'chars'>, sep = ' ', f: (c: BookChar) => string = (c) => c.c): string {
   return l.chars.map((c, k) => (k && c.sp ? sep : '') + f(c)).join('');
+}
+
+/** 一行里的词:字和字之间空过字号的三成就断开;不是汉字的(标点)丢掉。each = 一个字一项(写字表) */
+export function splitBookWords(chars: BookLine['chars'], z: number, each: boolean): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let prev: BookLine['chars'][number] | null = null;
+  for (const c of chars) {
+    if (!/^\p{Script=Han}$/u.test(c.c)) { if (cur) out.push(cur); cur = ''; prev = null; continue; }
+    if (each || (prev && c.x1 - prev.x2 > z * 0.3)) { if (cur) out.push(cur); cur = ''; }
+    cur += c.c;
+    prev = c;
+  }
+  if (cur) out.push(cur);
+  return out;
 }
 
 /** 一行短的、几乎每个字都带拼音的(认字栏、识字加油站的词):给老师看时带上读音「观(guān)沿(yán)」;别的只给字(隔开的地方留空格) */

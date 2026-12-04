@@ -339,6 +339,10 @@ async function openPreview() {
       pages.append(el);
       observer.observe(el);
     }
+    if (lesson.start != null) {
+      const first = pages.querySelector('.pv-page');
+      if (first) pages.scrollTop = first.offsetHeight * lesson.start / 1000;
+    }
   } catch (e) {
     view.replaceChildren(h('a', { class: 'pv-name', href: '/parent/books' }, '‹ 课本'), block('warn', e.message));
     view.setAttribute('aria-busy', 'false');

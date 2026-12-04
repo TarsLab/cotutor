@@ -285,6 +285,8 @@ ${faviconLinks()}
   }
   #st-pp { display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 2px var(--bk, var(--accent)), 0 3px 10px #46371e24; color:var(--bk, var(--accent)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
   #st-pp.on { background:var(--bk, var(--accent)); color:#fff; box-shadow:0 4px 12px #46371e40; }
+  #st-pp:disabled { opacity:.45; cursor:default; }
+  #st-read-place:not([hidden]) { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:4px; border-radius:12px; background:#fffffff5; padding:3px 10px; color:var(--ink); font-size:13px; white-space:nowrap; pointer-events:none; }
   #st-pp .spin { animation:st-spin .8s linear infinite; }
   @keyframes st-spin { to { transform:rotate(360deg); } }
   #st-rate { width:64px; height:44px; padding:0; border:0; border-radius:22px; background:#fff; box-shadow:inset 0 0 0 1px #e2dfd6, 0 2px 10px #00000014; font:inherit; font-size:17px; font-weight:700; letter-spacing:-.2px; color:#4f4b45; cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -470,7 +472,7 @@ __VOICE_CSS__
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-read" aria-pressed="false" hidden></button><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页"><i class="bk-ic"></i>__BACK_LOGO__</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button><span id="st-read-place" hidden></span></span><button type="button" id="st-read" aria-pressed="false" hidden></button><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页"><i class="bk-ic"></i>__BACK_LOGO__</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1276,7 +1278,7 @@ ${HOME_TILES_JS}
       toc: Boolean(hwp || inBook), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
       ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
       day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
-      reading: RM.on, readable: readOk(), read: readView(), rate: RD.rate, one: RM.one };
+      reading: RM.on, readable: readOk(), place: readPlace(p), read: readView(), rate: RD.rate, one: RM.one };
   };
   /** 翻页、圈画、交给老师、老师落笔马上记。滚动和连续写合并，停手或离开时补最后一份。 */
   const lsCapture = () => {
@@ -1402,7 +1404,7 @@ ${HOME_TILES_JS}
     }
     if (m.type === 'capture') { bpPick(m.camera === true); return; }
     // 目录上点了一项:自己先翻过去,再报给服务端(它照样翻、记下,不叫老师);还没进门(话题还没有)的不翻
-    if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) { pickHide(); lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title }); } return; }
+    if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) bpGo(e); return; }
     // 朗读模式里点了一截:点读
     if (m.type === 'readParts') { readPartsSet(m); lsShow(); return; }
     if (m.type === 'read') { pickHide(); readTap(m); return; }
@@ -1433,7 +1435,12 @@ ${HOME_TILES_JS}
   const bpNeighbors = (p) => {
     const es = (BP.toc && BP.toc.entries) || [];
     const first = (e) => e.page.pages[0], last = (pages) => Math.max(...pages);
-    const nextOf = (i, end) => { for (let k = i + 1; k < es.length; k++) if (first(es[k]) > end) return k; return -1; };
+    const nextOf = (i, end) => {
+      for (let k = i + 1; k < es.length; k++) {
+        if (first(es[k]) > end || (first(es[k]) === end && es[i]?.page.startY != null && es[k].page.startY != null)) return k;
+      }
+      return -1;
+    };
     let i = es.findIndex((e) => e.title === p.title);
     if (i < 0) {
       for (let k = 0; k < es.length; k++) if (first(es[k]) <= p.pages[0]) i = k;
@@ -1450,7 +1457,7 @@ ${HOME_TILES_JS}
   const bpGo = (e) => {
     if (!e || !LS.on || !LS.l || REEL || !S.thread) return;
     pickHide();
-    lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title });
+    lsKid({ t: 'act', act: { k: '翻', page: e.page } }, { k: 'open', title: e.title, entry: e.page.entry });
   };
   $('#st-prev').innerHTML = ICON.prev; $('#st-next').innerHTML = ICON.next;
   $('#st-prev').addEventListener('click', () => bpGo(BP.nb && BP.nb.prev));
@@ -2473,7 +2480,7 @@ __REEL_DOCK_JS__
   /** at = 这几块属于哪一页;k / s = 第几块第几截;mode = playing 在读、loading 在等合成、paused 停着;from = 这一回从哪一块读起;
    *  times = 这一页整篇的声音里第 k 块第 s 句从第几毫秒起(拿到才有),end = 最后一个字读完是第几秒;req = 第几回要(停了、翻走了,晚到的作废);
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了 */
-  const RD = { at: '', nos: [], parts: [], k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false };
+  const RD = { at: '', nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false };
   /** 倍速(rate):朗读模式里顶栏那颗钮选,换课留着、退出朗读回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
@@ -2482,7 +2489,14 @@ __REEL_DOCK_JS__
   const ZR = { id: '', label: '', at: '', mode: '', req: 0 };
   /** 这一页能不能点读:实时老师页、这位老师有点读的声音、语文课本的一课(不是目录) */
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && p.kind === 'book' && p.layout !== 'math' && p.title !== '目录'); };
-  const readUrl = (audio) => { const p = lessonPage(LS.l); return new URL('/api/kid/textbook/read?tutor=' + encodeURIComponent(S.tutor.name) + '&b=' + encodeURIComponent(p.src) + '&p=' + p.pages[0] + '-' + p.pages[p.pages.length - 1] + (audio ? '&audio=1' : ''), location.href).href; };
+  const bookQuery = (p) => new URLSearchParams({ b: p.src, p: p.pages[0] + '-' + p.pages[p.pages.length - 1], ...(p.entry ? { e: p.entry } : { l: p.title }) }).toString();
+  const readUrl = (audio) => {
+    const p = lessonPage(LS.l), q = new URLSearchParams(bookQuery(p));
+    q.set('tutor', S.tutor.name);
+    if (RD.info[RD.k]?.label) { q.set('unit', RD.k); if (RM.one) q.set('item', RD.s); }
+    if (audio) q.set('audio', '1');
+    return new URL('/api/kid/textbook/read?' + q, location.href).href;
+  };
   const readingAudio = (id) => '/api/kid/reading/' + id + '.mp3';
   const playReaderStop = () => {
     if (!PLAY.reader) return;
@@ -2499,17 +2513,31 @@ __REEL_DOCK_JS__
     const from = RD.nos[RD.from], to = RD.nos[Math.max(0, Math.min(RD.k, RD.nos.length - 1))];
     const ok = RD.from >= 0 && S.thread && LS.l && RD.at === LS.l.at && from !== undefined && to !== undefined;
     RD.from = -1;
-    if (ok) lvSend({ t: 'board', body: { k: 'read', thread: S.thread, base: RD.at, from, to, ...(done ? { done: true } : {}), ...(RD.rate !== 1 ? { rate: RD.rate } : {}) } });
+    if (ok && RD.info[RD.k]?.label) {
+      const part = RD.info[RD.k], text = part.label + (part.list ? (RM.one ? '第' + (RD.s + 1) + (part.list === '词语表' ? '个词' : part.list === '汉语拼音' ? '项' : '个字') : '的' + part.list) : '');
+      lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: RD.at, text } });
+    } else if (ok) lvSend({ t: 'board', body: { k: 'read', thread: S.thread, base: RD.at, from, to, ...(done ? { done: true } : {}), ...(RD.rate !== 1 ? { rate: RD.rate } : {}) } });
   };
   /** 整篇每句的时间:有了直接给;没有叫服务端合成(第一次要等整篇);块数、句数对不上 = 读不了 */
   const readLoad = async () => {
-    if (RD.times) return true;
-    const at = RD.at, req = RD.req;
-    const r = await fetch(readUrl(false), { cache: 'no-store' }).catch(() => null);
+    const url = readUrl(false);
+    if (RD.times && RD.loaded === url) return true;
+    const at = RD.at, req = RD.req, k = RD.k, s = RD.s;
+    const unit = RD.info[k]?.label, single = unit && RM.one;
+    const r = await fetch(url, { cache: 'no-store' }).catch(() => null);
     const j = r && r.ok ? await r.json().catch(() => null) : null;
     const t = j && Array.isArray(j.times) ? j.times : null;
-    if (RD.at !== at || RD.req !== req || !t || t.length !== RD.parts.length || t.some((x, k) => !Array.isArray(x) || x.length !== RD.parts[k])) return false;
-    RD.audio = j.audio; RD.times = t;
+    if (RD.at !== at || RD.req !== req || !t) return false;
+    if (unit) {
+      if (t.length !== 1 || !Array.isArray(t[0]) || t[0].length !== (single ? 1 : RD.parts[k])) return false;
+      RD.times = []; RD.times[k] = [];
+      if (single) RD.times[k][s] = t[0][0]; else RD.times[k] = t[0];
+    } else {
+      if (t.length !== RD.parts.length || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
+      RD.times = t;
+    }
+    RD.audio = j.audio; RD.loaded = url;
+    RD.turns = Array.isArray(j.turns) ? j.turns.map((t) => unit ? { ...t, k } : t) : [];
     RD.end = (Number(j.end) || 0) / 1000;
     return true;
   };
@@ -2518,6 +2546,10 @@ __REEL_DOCK_JS__
     const a = audioEl;
     kidLog.read(what, { tutor: S.tutor ? S.tutor.name : '', thread: S.thread || '', base: RD.at, block: RD.nos[RD.k], line: RD.s, pos: a.currentTime, seen: RD.seen, end: RD.end, dur: a.duration, ready: a.readyState, paused: a.paused, rate: RD.rate });
   };
+  const readTurn = (k, s, ms) => {
+    const edges = RD.turns.filter((t) => t.k === k && t.s === s);
+    return edges.filter((t) => t.at <= ms).at(-1) || edges[0] || null;
+  };
   /** 放到第几秒 → 在读哪一块哪一句(只往后走:从一块起读时先放的那一点不算回到上一句) */
   const readTick = () => {
     if (LV.model.status !== 'reading' || !RD.times || RD.k < 0) return;
@@ -2525,11 +2557,18 @@ __REEL_DOCK_JS__
     if (pos !== RD.seen) { RD.seen = pos; RD.moved = Date.now(); RD.stalled = false; }
     else if (!RD.stalled && Date.now() - RD.moved >= READ_STALL_MS) { RD.stalled = true; readOdd('stall'); }
     // 只读一截:底色不往后走,读到下一截第一个字前停
-    if (RM.one) { if (RM.stopAt !== null && pos * 1000 >= RM.stopAt - READ_ONE_EARLY_MS) { RM.one = false; liveDispatch({ type: 'readStop' }); } return; }
-    const t = pos * 1000 + READ_LEAD_MS * RD.rate;
+    if (RM.one) {
+      const turn = readTurn(RD.k, RD.s, pos * 1000);
+      if (RD.turn !== turn) { RD.turn = turn; lsShow(); }
+      if (RM.stopAt !== null && pos * 1000 >= RM.stopAt - READ_ONE_EARLY_MS) { RM.one = false; liveDispatch({ type: 'readStop' }); }
+      return;
+    }
+    const crosses = RD.turns.some((t) => t.k === RD.k && t.s === RD.s);
+    const t = pos * 1000 + (crosses ? 0 : READ_LEAD_MS * RD.rate);
     let k = RD.k, s = RD.s;
     RD.times.forEach((x, kk) => x.forEach((ms, ss) => { if (ms <= t && (kk > k || (kk === k && ss > s))) { k = kk; s = ss; } }));
-    if (k !== RD.k || s !== RD.s) { RD.k = k; RD.s = s; lsShow(); }
+    const turn = readTurn(k, s, pos * 1000);
+    if (k !== RD.k || s !== RD.s || RD.turn !== turn) { RD.k = k; RD.s = s; RD.turn = turn; lsShow(); }
   };
   const readQuiet = () => { clearInterval(RD.tick); RD.tick = 0; };
   /** 从第 sec 秒起看着放到哪了 */
@@ -2539,9 +2578,13 @@ __REEL_DOCK_JS__
     readQuiet();
     if (LV.model.status !== 'reading' || RD.k < 0) return;
     if (RD.end - RD.seen > READ_EARLY_S) readOdd('early');
+    const unit = RD.info[RD.k]?.label, single = RM.one;
     readReport(true);
     RM.one = false; RM.resume = false;
-    RD.k = -1; RD.s = 0; readMode('');
+    RD.turn = null;
+    if (!unit) RD.k = -1;
+    if (!unit || !single) RD.s = 0;
+    readMode(unit ? 'paused' : '');
     liveDispatch({ type: 'readEnded' });
   };
   /** 读不下去了(没配声音、合成失败、放不出来):停下,钮收起,不出错 */
@@ -2557,16 +2600,19 @@ __REEL_DOCK_JS__
    *  2026-11-26 iPad(Safari 27.2)整篇读完后点段首、跳回去放,几秒就报读完、之后几回底色停在第一截(推断是播放进度乱了,电脑上没复现);
    *  2026-11-27 Mac 的 WKWebView 实测:放着的时候直接跳不再发 playing,钮会一直转圈 */
   const readFrom = () => {
-    const a = audioEl, src = readUrl(true), sec = Math.max(0, ((RD.times[RD.k][RD.s] ?? RD.times[RD.k][0]) - READ_LEAD_MS * RD.rate) / 1000);
+    const a = audioEl, src = readUrl(true), unit = RD.info[RD.k]?.label, req = RD.req;
+    const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0];
+    const sec = unit && (RM.one || !RD.s) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
+    RD.turn = readTurn(RD.k, RD.s, sec * 1000);
     const next = RD.times[RD.k][RD.s + 1] ?? (RD.times[RD.k + 1] ? RD.times[RD.k + 1][0] : null);
     RM.stopAt = RM.one ? next : null;
     readRate(RD.rate);
-    a.onended = () => readDone();
-    a.onerror = () => readFail();
-    a.onplaying = () => readMode('playing');
+    a.onended = () => { if (req === RD.req) readDone(); };
+    a.onerror = () => { if (req === RD.req) readFail(); };
+    a.onplaying = () => { if (req === RD.req) readMode('playing'); };
     a.src = src + '#t=' + sec.toFixed(2);
     readRate(RD.rate);
-    const pr = a.play(); if (pr && pr.catch) pr.catch((e) => { if (!(e && e.name === 'AbortError')) readFail(); });
+    const pr = a.play(); if (pr && pr.catch) pr.catch((e) => { if (req === RD.req && !(e && e.name === 'AbortError')) readFail(); });
     readWatch(sec);
   };
   /** playRead:点读一块的念那一块;❚❚ 停在一截中间的就从那一秒接着读,不然从 RD.k 块 RD.s 截起读 */
@@ -2604,8 +2650,10 @@ __REEL_DOCK_JS__
   };
   /** 舞台报的:这一课课文切好了(每块几截、各是第几段)。换了页、切法变了就从头记(倍速留着);对不上 = false */
   const readPartsSet = (m) => {
-    if (!readOk() || !Array.isArray(m.parts) || !Array.isArray(m.nos) || !m.parts.length || m.parts.length !== m.nos.length) return false;
-    if (RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join()) return true;
+    if (!readOk() || (m.page && m.page !== LS.l.at) || !Array.isArray(m.parts) || !Array.isArray(m.nos) || !m.parts.length || m.parts.length !== m.nos.length) return false;
+    const info = Array.isArray(m.info) ? m.info : [];
+    if (RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join() && JSON.stringify(RD.info) === JSON.stringify(info)) return true;
+    RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RM.one = false; RM.resume = false;
     return true;
@@ -2618,13 +2666,19 @@ __REEL_DOCK_JS__
     const going = LV.model.status === 'reading' && !ZR.id && !RM.one;
     // 在念分块里的一块:换成读课文
     if (ZR.id) { ZR.req++; hearEnd(); }
-    if (LV.model.status === 'reading' && RD.k >= 0) { readReport(false); RD.req++; readQuiet(); }
-    RD.k = m.k; RD.s = m.s; RD.from = -1; RM.resume = false; RM.one = !going;
+    if (LV.model.status === 'reading' && RD.k >= 0) {
+      readReport(false); RD.req++; readQuiet(); playReaderStop();
+      audioEl.onended = audioEl.onerror = audioEl.onplaying = null; audioEl.pause();
+    }
+    RD.turn = null;
+    const part = RD.info[m.k], exercise = part?.label && !part.list;
+    RD.k = m.k; RD.s = exercise ? 0 : m.s; RD.from = -1; RM.resume = false;
+    RM.one = part?.label ? Boolean(part.list) : !going;
     liveDispatch({ type: 'read' });
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下) */
   const readForget = () => {
-    playReaderStop(); RD.audio = null;
+    playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.at = ''; ZR.mode = '';
     readQuiet(); RD.req++; RD.at = ''; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RM.one = false; RM.resume = false;
@@ -2640,7 +2694,7 @@ __REEL_DOCK_JS__
   const hearUrl = (id) => {
     const p = lessonPage(LS.l), t = encodeURIComponent(S.tutor.name), z = encodeURIComponent(id);
     const u = p.kind === 'workbook' ? '/api/kid/workbook/say?tutor=' + t + '&w=' + encodeURIComponent(p.src) + '&z=' + z
-      : '/api/kid/textbook/say?tutor=' + t + '&b=' + encodeURIComponent(p.src) + '&p=' + p.pages[0] + '-' + p.pages[p.pages.length - 1] + '&z=' + z;
+      : '/api/kid/textbook/say?tutor=' + t + '&' + bookQuery(p) + '&z=' + z;
     return new URL(u, location.href).href;
   };
   const hearMode = (m) => { if (ZR.mode === m) return; ZR.mode = m; lsShow(); };
@@ -2703,9 +2757,16 @@ __REEL_DOCK_JS__
     micWarm(); renderSubtitle(); lsShow();
   };
   /** 顶栏:能点读的一课有「朗读」;模式里是「朗读中 ×」,课名那一块换成 ▶/❚❚ 和倍速(目录页上只留「朗读中 ×」) */
+  const readPlace = (p) => {
+    if (!RM.on || !p || RD.at !== p.id) return '';
+    const k = Math.max(0, RD.k), info = RD.info[k], page = RD.turn?.printed ?? info?.printed?.[Math.max(0, RD.s)];
+    const first = info?.printed?.[0]?.split('–')[0], later = page && first && String(page).split('–')[0] !== first;
+    return [page ? '第' + page + '页' : '', (info?.label || (RD.nos[k] ? '第' + RD.nos[k] + '段' : '')) + (later ? '（续）' : '')].filter(Boolean).join(' · ');
+  };
   const rmUi = (d) => {
     if (!S.stage) return;
     const can = d.readable;
+    const place = $('#st-read-place'); place.hidden = !d.place; place.textContent = d.place || '';
     $('#stage').classList.toggle('reading', d.reading);
     $('#stage').classList.toggle('rdplay', d.reading && can);
     const rb = $('#st-read');
@@ -2719,6 +2780,7 @@ __REEL_DOCK_JS__
     const here = can && d.read?.k >= 0 && !d.one;
     const st = here && d.read.mode === 'loading' ? 'wait' : here && d.read.mode === 'playing' ? 'on' : 'off';
     const pp = $('#st-pp');
+    pp.disabled = !REEL && (RD.at !== LS.l?.at || !RD.parts.length);
     if (pp.dataset.s !== st) { pp.dataset.s = st; pp.classList.toggle('on', st === 'on'); pp.innerHTML = st === 'wait' ? ICON.ppSpin : st === 'on' ? ICON.ppPause : ICON.ppPlay; pp.setAttribute('aria-label', st === 'off' ? '读下去' : '停下'); }
     const r = $('#st-rate'), tx = (d.rate || 1) + '×';
     if (r.textContent !== tx) r.textContent = tx;
@@ -2742,7 +2804,12 @@ __REEL_DOCK_JS__
   $('#st-pp').addEventListener('click', () => {
     if (!RM.on || !readOk()) return;
     unlock();
-    if (LV.model.status === 'reading' && !ZR.id && RM.one) { RM.one = false; RM.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); lsShow(); return; }
+    if (LV.model.status === 'reading' && !ZR.id && RM.one) {
+      if (RD.info[RD.k]?.label) {
+        readStop(); RM.one = false; RM.resume = false; readPlay();
+      } else { RM.one = false; RM.stopAt = null; if (RD.mode === 'playing') readWatch(audioEl.currentTime); lsShow(); }
+      return;
+    }
     if (LV.model.status === 'reading' && !ZR.id) { liveDispatch({ type: 'readStop' }); RM.resume = true; return; }
     if (ZR.id) { ZR.req++; hearEnd(); }
     if (RD.at !== LS.l.at || !RD.parts.length) return;
@@ -2764,7 +2831,7 @@ __REEL_DOCK_JS__
   const readView = () => {
     const rm = RM.on ? { reading: true } : {};
     if (hearOk() && ZR.id && ZR.at === LS.l.at) return { k: -1, mode: ZR.mode || 'loading', zone: ZR.id, ...rm };
-    if (readOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.s, mode: RD.mode } : { k: -1, mode: '' }), ...rm };
+    if (readOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.s, mode: RD.mode, ...(RD.turn ? { pdfPage: RD.turn.n } : {}) } : { k: -1, mode: '' }), ...rm };
     return hearOk() ? { k: -1, mode: '' } : null;
   };
   const liveSay = (text) => { if (text) { LV.cap.cur = text; renderSubtitle(); } };

@@ -28,7 +28,7 @@ interface ZnList { books: ZnBook[]; unreadable: string[]; workbooks?: ZnWbRow[] 
 interface ZnLine { id: string; text: string; box: Box; chrome?: true; ch?: [number, number][] }
 interface ZnCell { id: string; kind: string; box: Box; ch?: string; m?: string; row?: number; col?: number; table?: string }
 interface ZnPage { n: number; name: string; printed: number | null; w: number; h: number; zones: ZonePage; cand: { lines: ZnLine[]; cells: ZnCell[]; tables: { id: string; box: Box }[] }; by?: ZoneWriter; at?: string }
-interface ZnLesson { kind?: 'workbook'; file: string; title: string; sha: string; layout: string; lessons: { title: string; pages: [number, number] }[]; which: 'vault' | 'rules' | 'mixed' | 'workbook'; version: string; pages: ZnPage[]; check?: { problems: string[]; notes: string[] }; says?: number; at?: string }
+interface ZnLesson { kind?: 'workbook'; tongbian?: boolean; file: string; title: string; sha: string; layout: string; lessons: { title: string; pages: [number, number] }[]; focus?: { page: number; top: number; title: string }; which: 'vault' | 'rules' | 'mixed' | 'workbook'; version: string; pages: ZnPage[]; check?: { problems: string[]; notes: string[] }; says?: number; at?: string }
 type ZnSel = { kind: 'zone' | 'region'; id: string } | null;
 interface ZnHit { x: number; y: number; tint: Box | null; tiers: { title: string; detail: string; win: boolean }[]; says: { label: string; say: string }[] }
 interface ZnDrag { mode: 'move' | 'size' | 'add' | 'click'; x0: number; y0: number; box0: Box; edges: string; moved: boolean; snap: string | null }
@@ -629,10 +629,16 @@ function znSelectField<K extends string>(label: string, id: string, names: Recor
 function znZoneForm(z: Zone, f: NonNullable<ReturnType<typeof znFind>>): HTMLElement[] {
   const out: HTMLElement[] = [];
   const sayBtn = h('button', { type: 'button', class: 'btn small', style: 'height:34px', on: { click: (e: Event) => { if (z.say) void znSay(z.say, e.currentTarget as HTMLElement); } } }, '▶ 念一遍');
+  const roles: Partial<Record<NonNullable<Zone['role']> | '', string>> = { '': '按块的种类' };
+  if (z.kind === 'group') Object.assign(roles, { poem: '独立的诗', passage: '合篇中的文章', literacy: '识字表的一课', writing: '写字表的一课', vocabulary: '词语表的一课', pinyin: '拼音练习', characters: '认字栏', models: '范字和描红' });
+  if (z.kind === 'problem') roles.exercise = '读完即停的一题';
   out.push(h('div', { class: 'zn-sec' },
     h('div', { class: 'zn-row2' },
-      znSelectField('种类', 'zn-kind', ZN_KIND, z.kind, (v) => { z.kind = v; }),
+      znSelectField('种类', 'zn-kind', ZN_KIND, z.kind, (v) => { if (z.kind !== v) delete z.role; z.kind = v; }),
       znField('叫法', z.label, (v) => { z.label = v; }, { id: 'zn-label', hint: z.kind === 'sub' ? '同一组里不重名' : '一课里不重名' })),
+    ...(ZN.data?.tongbian && Object.keys(roles).length > 1 ? [znSelectField('朗读用途', 'zn-role', roles as Record<string, string>, z.role ?? '', (v) => {
+      if (v) z.role = v as Zone['role']; else delete z.role;
+    })] : []),
     znField('念法', z.say ?? '', (v) => { if (v.trim()) z.say = v; else delete z.say; }, { id: 'zn-say', hint: '照印的念,空着的念「几」', extra: sayBtn }),
     h('div', { class: 'zn-ids' }, h('span', {}, 'id ', h('span', { class: 'num' }, z.id)), h('span', {}, '框 ', h('span', { class: 'num' }, z.box.map((v) => Math.round(v)).join(' '))))));
   if (z.regions?.length) {
@@ -995,9 +1001,11 @@ async function znOpen(book: string, key: string, n?: number): Promise<void> {
   ZN.work = new Map(d.pages.map((p) => [p.n, JSON.parse(JSON.stringify(p.zones)) as ZonePage]));
   ZN.orig = new Map(d.pages.map((p) => [p.n, JSON.stringify(p.zones)]));
   ZN.undo = []; ZN.check = null; ZN.hit = null; ZN.pop = null; ZN.adding = false; ZN.guide = []; ZN.ghost = null;
-  ZN.n = n && d.pages.some((p) => p.n === n) ? n : d.pages[0].n;
-  ZN.sel = keepSel && znFind(keepSel) ? keepSel : null;
+  ZN.n = n && d.pages.some((p) => p.n === n) ? n : (d.focus?.page ?? d.pages[0].n);
+  const work = ZN.n === d.focus?.page ? znWork()?.zones.find((z) => z.role === 'poem' && z.label === d.focus?.title) : undefined;
+  ZN.sel = keepSel && znFind(keepSel) ? keepSel : work ? { kind: 'zone', id: work.id } : null;
   znPaint();
+  if (!n && d.focus && ZN.el.page?.parentElement) ZN.el.page.parentElement.scrollTop = znH() * d.focus.top / 1000;
   void znRunCheck();
 }
 

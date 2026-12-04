@@ -19,11 +19,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { findLesson, lessonName } from '../../chalk/index.ts';
 import { bookPageNames, type PageName } from '../../memory/textbook-page-names.ts';
 import { bookIndex, bookFile, listBooks } from '../../memory/textbook-pdf.ts';
 import { linePermille } from '../../memory/textbook-zones-rules.ts';
 import { bookZones, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
-import { LINE_REF, ZONE_FORMAT, ZoneFileSchema, bookChrome, needsZones, resolveDraft, lineStyle, pickBookZones, pickZones, spacedText, styleOf, walkZones, zonePageProblems, zoneStem, type BookIndex, type BookLesson, type BookLine, type BookPage, type BookZones, type PermilleBox, type Workspace, type Zone, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
+import { LINE_REF, ZONE_FORMAT, ZoneFileSchema, bookChrome, bookLessonKey, needsZones, resolveDraft, lineStyle, pickBookZones, pickZones, spacedText, styleOf, walkZones, zonePageProblems, zoneStem, type BookIndex, type BookLesson, type BookLine, type BookPage, type BookZones, type PermilleBox, type Workspace, type Zone, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
 import { decodePng, encodePng } from '../../ui/shared/png.ts';
 import { adoptCommand, inboxCommand } from './textbook-inbox.ts';
 import { UsageError, loadWorkspace, redactDeep, redactHome } from '../workspace.ts';
@@ -92,7 +93,7 @@ export function wholeLessons(index: BookIndex, want: readonly number[]): { lesso
     if (!index.pages.some((p) => p.n === n)) continue;
     const l = leafOf(index, n);
     if (!l) { pages.add(n); continue; }
-    lessons.set(`${l.title}@${l.pages[0]}`, { title: l.title, pages: l.pages });
+    lessons.set(bookLessonKey(l), { title: lessonName(index.lessons, l), pages: l.pages });
     for (let k = l.pages[0]; k <= l.pages[1]; k++) if (index.pages.some((p) => p.n === k)) pages.add(k);
   }
   return { lessons: [...lessons.values()], pages: [...pages].sort((a, b) => a - b) };
@@ -105,12 +106,22 @@ export function workGroups(b: Pick<Book, 'index' | 'names'>, only?: readonly num
   for (const p of b.index.pages) {
     if (only && !only.includes(p.n)) continue;
     const l = leafOf(b.index, p.n);
-    const key = l ? `${l.title}@${l.pages[0]}` : b.names.get(p.n)!.name;
-    const g = out.get(key) ?? { key, title: l?.title ?? null, pages: [] };
+    const key = l ? bookLessonKey(l) : b.names.get(p.n)!.name;
+    const g = out.get(key) ?? { key, title: l ? lessonName(b.index.lessons, l) : null, pages: [] };
     g.pages.push(p.n);
     out.set(key, g);
   }
   return [...out.values()];
+}
+
+/** 家长逐课预览。同页两篇各列一项，工作稿仍按物理页保存一份。 */
+export function previewLessons(book: Pick<Book, 'index' | 'names'>) {
+  const physical = new Map(workGroups(book).map((g) => [g.key, g.pages]));
+  return book.index.lessons.flatMap((entry) => {
+    const key = bookLessonKey(entry);
+    const pages = entry.part ? book.index.pages.filter((p) => p.n >= entry.pages[0] && p.n <= entry.pages[1]).map((p) => p.n) : physical.get(key);
+    return pages ? [{ key, entry, title: lessonName(book.index.lessons, entry), pages }] : [];
+  });
 }
 
 /** 一行里隔开的几截(字的 sp):两截以上才有;框是那几个字的左右、这一行的上下 */
@@ -234,7 +245,7 @@ export function bookMd(b: Book, done: ReadonlySet<string>): string {
   out.push('', '## 课', '', '目录上最里一层的一课一组,一组一起写、一起 push。', '', '| 课 | 印的页 | PDF 页 | 页名 | 存了 |', '|---|---|---|---|---|');
   for (const g of workGroups(b)) {
     if (!g.title) continue;
-    const l = b.index.lessons.find((x) => `${x.title}@${x.pages[0]}` === g.key)!;
+    const l = b.index.lessons.find((x) => bookLessonKey(x) === g.key)!;
     out.push(`| ${g.title} | ${l.from}–${l.to} | ${g.pages[0]}–${g.pages[g.pages.length - 1]} | ${g.pages.map((n) => b.names.get(n)!.name).join('、')} | ${done.has(g.key) ? '✓' : ''} |`);
   }
   const styles = new Map<string, { chars: number; pages: Set<number>; ex: string[] }>();
@@ -264,7 +275,7 @@ export async function listCommand(ws: Workspace, name?: string): Promise<{ books
       file: b.file, sha: b.index.sha, layout: b.index.layout, pages: b.index.pages.length, vaultPages: Object.keys(b.zones.vault).length,
       lessons: b.index.lessons.map((l) => {
         const ns = Array.from({ length: l.pages[1] - l.pages[0] + 1 }, (_, k) => l.pages[0] + k);
-        return { title: l.title, printed: [l.from, l.to] as [number, number], pages: l.pages, zones: pickBookZones(b.index, b.zones, ns).which, depth: depth(l) };
+        return { title: lessonName(b.index.lessons, l), printed: [l.from, l.to] as [number, number], pages: l.pages, zones: pickBookZones(b.index, b.zones, ns).which, depth: depth(l) };
       }),
     });
   }
@@ -275,7 +286,7 @@ export async function listCommand(ws: Workspace, name?: string): Promise<{ books
 
 /** --lesson 取目录项的页段。单元导入单列一页的课本,选单元名只取那一页。 */
 function lessonPages(b: Book, want: string): number[] {
-  const l = b.index.lessons.find((x) => x.title === want) ?? b.index.lessons.find((x) => x.title.includes(want));
+  const l = want.includes('@') ? b.index.lessons.find((x) => bookLessonKey(x) === want) : findLesson(b.index.lessons, want);
   if (!l) throw new UsageError(`《${b.file}》里没有「${want}」这一课(cotutor textbook list 看有哪些)`);
   return b.index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).map((p) => p.n);
 }

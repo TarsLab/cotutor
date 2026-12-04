@@ -16,11 +16,11 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
-import type { BookIndex } from './textbook.ts';
+import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
 
 /** 规则出分块的版本:规则改了就加一,旧的重出(同 BOOK_INDEX_VERSION) */
-export const ZONES_RULES_VERSION = 4;
+export const ZONES_RULES_VERSION = 10;
 
 /** 分块文件的协议版本:课本的一页、book.json 都写着(练习册的分块跟着 workbook.json,不写) */
 export const ZONE_FORMAT = 3;
@@ -56,6 +56,8 @@ export type ZoneRegion = z.infer<typeof ZoneRegionSchema>;
 export interface Zone {
   id: string;
   kind: ZoneKind;
+  /** 合篇中的一首、附表中的一课、课内认字栏或写字格、园地可独立朗读的一题。 */
+  role?: 'poem' | 'passage' | 'literacy' | 'writing' | 'characters' | 'models' | 'vocabulary' | 'pinyin' | 'exercise';
   /** 老师和孩子怎么叫它:书上印的号(「例 1」「练一练第 3 题」「第 3 段」),没号的从上往下数;一课里不重名 */
   label: string;
   box: PermilleBox;
@@ -81,6 +83,7 @@ export type ZoneTeacher = z.infer<typeof ZoneTeacherSchema>;
 export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => z.object({
   id: zoneId,
   kind: z.enum(ZONE_KINDS),
+  role: z.enum(['poem', 'passage', 'literacy', 'writing', 'characters', 'models', 'vocabulary', 'pinyin', 'exercise']).optional(),
   label: z.string().min(1),
   box: PermilleBoxSchema,
   cont: zoneId.optional(),
@@ -162,6 +165,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     const w = `${at}「${z.label}」`;
     if (ids.has(z.id)) out.push(`${w}:id「${z.id}」重复`);
     ids.add(z.id);
+    if (z.role && z.kind !== (z.role === 'exercise' ? 'problem' : 'group')) out.push(`${w}的朗读用途与分块种类不符`);
     flat(w, z.box);
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来
@@ -176,7 +180,7 @@ export function zonePageProblems(p: ZonePage): string[] {
 export function zonesKidPage(p: ZonePage): ZonePage {
   const region = (r: ZoneRegion): ZoneRegion => ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
   const zone = (z: Zone): Zone => ({
-    id: z.id, kind: z.kind, label: z.label, box: z.box,
+    id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.regions?.length ? { regions: z.regions.map(region) } : {}),
     ...(z.children?.length ? { children: z.children.map(zone) } : {}),
@@ -201,7 +205,7 @@ export function pickZones(z: BookZones, pages: readonly number[]): { which: 'vau
  * 铺着的几页挑分块:照目录上最里一层的课分开挑(每一课 pickZones,一课里不混),不在课里的页(目录、封面)一页一挑。
  * 数学一个单元铺开时,编程助手改好的那一课用 vault 的,没改的课用规则出的。which:都是 vault 的、都是规则出的,还是 mixed
  */
-export function pickBookZones(index: Pick<BookIndex, 'lessons'>, z: BookZones, pages: readonly number[]): { which: 'vault' | 'rules' | 'mixed'; pages: ZonePage[] } {
+export function pickBookZones(index: Pick<BookIndex, 'lessons'>, z: BookZones, pages: readonly number[], entry?: BookLesson): { which: 'vault' | 'rules' | 'mixed'; pages: ZonePage[] } {
   const leaf = (n: number): string => {
     const l = index.lessons.filter((x) => n >= x.pages[0] && n <= x.pages[1]).sort((a, b) => a.pages[1] - a.pages[0] - (b.pages[1] - b.pages[0]))[0];
     return l ? `${l.title}@${l.pages[0]}` : `p${n}`;
@@ -213,9 +217,28 @@ export function pickBookZones(index: Pick<BookIndex, 'lessons'>, z: BookZones, p
   for (const ns of groups.values()) {
     const r = pickZones(z, ns);
     whiches.add(r.which);
-    for (const p of r.pages) got.set(p.page, p);
+    for (const p of r.pages) got.set(p.page, entry?.part ? partZones(p, entry) : p);
   }
   return { which: whiches.size > 1 ? 'mixed' : whiches.has('vault') ? 'vault' : 'rules', pages: pages.flatMap((n) => (got.has(n) ? [got.get(n)!] : [])) };
+}
+
+/** 原页和保存的精修稿都完整保留。选读一篇时，按它在首页、末页的边界取块和行。 */
+function partZones(page: ZonePage, entry: BookLesson): ZonePage {
+  const bounds = bookPartBounds(entry, page.page);
+  if (!bounds) return page;
+  const [top, bottom] = bounds;
+  const inside = (b: PermilleBox): boolean => (b[1] + b[3]) / 2 >= top && (b[1] + b[3]) / 2 < bottom;
+  function cut(z: Zone): Zone[] {
+    if (z.box[3] <= top || z.box[1] >= bottom) return [];
+    if (z.box[1] >= top && z.box[3] <= bottom) return [z];
+    const rows = z.rows?.filter(inside), children = z.children?.flatMap(cut);
+    const regions = z.regions?.filter((r) => inside(r.box)), objects = z.objects?.filter((o) => inside(o.box));
+    if (rows && !rows.length && !children?.length && !regions?.length && !objects?.length) return [];
+    // 人工块横跨两首时，原块的整段念法不能套在截出的半块上。
+    const { say: _say, teacher: _teacher, ...rest } = z;
+    return [{ ...rest, box: [z.box[0], Math.max(top, z.box[1]), z.box[2], Math.min(bottom, z.box[3])], rows, children, regions, objects }];
+  }
+  return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)) };
 }
 
 /** 编程助手在草稿里写的行号:一行「L4」,一行里隔开的第二截「L4.2」(cotutor textbook prep 的页面数据) */

@@ -19,7 +19,7 @@ import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../m
 import type { Workspace } from '../../schema/index.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
 import { bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
-import { leafOf, workGroups } from '../cli/textbook.ts';
+import { previewLessons } from '../cli/textbook.ts';
 import { isInside, patchConfig, redactHome, UsageError } from '../workspace.ts';
 import type { AppContext, RouteResult } from './app.ts';
 
@@ -122,10 +122,9 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   const progress = working ? await readJson<{ done?: Record<string, { at: string }> }>(join(work, 'progress.json')) : null;
   const report = working && withReport ? await readFile(join(work, '报告.md'), 'utf8').catch(() => null) : null;
   const names = new Map(bookPageNames(index).pages.map((p) => [p.n, p]));
-  const lessons = workGroups({ index, names })
-    .filter((g) => g.title)
+  const lessons = previewLessons({ index, names })
     .map((g) => {
-      const l = leafOf(index, g.pages[0])!;
+      const l = g.entry;
       const printed = g.pages.map(n => index.pages.find(p => p.n === n)?.printed).filter((n): n is number => n != null);
       const done = g.pages.every((p) => zones.pages[p]?.name === names.get(p)!.name);
       const writers = g.pages
@@ -140,7 +139,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
           .at(-1);
       return {
         key: g.key,
-        title: l.title,
+        title: g.title,
         unit: l.unit ?? l.parent,
         from: printed[0] ?? l.from,
         to: printed.at(-1) ?? l.to,

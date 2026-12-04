@@ -207,7 +207,7 @@ export function bookSlateParts(index: BookIndex, at: { title: string; pages: rea
     const pad = '  '.repeat(ends.length);
     if (b.kids) ends.push(k + b.kids);
     // 没有字行的块(表格、插图、一组口诀)只列叫法:里面的字在它的小块、外面那块里
-    if (b.kind === 'group') { if (b.label) add(`${pad}〔${b.label}〕`); return; }
+    if (b.kind === 'group' && !b.refs.length) { if (b.label) add(`${pad}〔${b.label}〕`); return; }
     const n = b.refs[0]?.n ?? null;
     const pr = at.pages.find((p) => p.n === n)?.printed ?? null;
     if (n !== page && page !== null && pr !== null) text.push(`—— 第 ${pr} 页 ——`);

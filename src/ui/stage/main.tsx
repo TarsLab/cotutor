@@ -5,6 +5,7 @@
  * 界面上没有错误文案:装不上就发 error,什么都不显示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReadPartInfo } from '../../chalk/index.ts';
 import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
@@ -59,8 +60,8 @@ function App(): JSX.Element {
   const onPickAt = useCallback((at: [number, number, number, number] | null) => post({ type: 'pickAt', at }), []);
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[]) => post({ type: 'read', k, s, parts, nos }), []);
-  const onReadParts = useCallback((parts: number[], nos: number[]) => post({ type: 'readParts', parts, nos }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'read', k, s, parts, nos, page, info }), []);
+  const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }), []);
   const onMaterial = useCallback((page: string, revision: string) => post({ type: 'material', page, revision }), []);

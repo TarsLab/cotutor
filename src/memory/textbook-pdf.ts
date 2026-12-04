@@ -11,7 +11,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BOOK_INDEX_VERSION, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, isTongbianChinese, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
 import { opsCells } from './textbook-cells.ts';
 import { buildBookIndex, layoutOf } from './textbook-index.ts';
 
@@ -174,7 +174,7 @@ export async function indexBookFile(file: string, cacheDir: string, name: string
   const cache = join(cacheDir, `${sha}.json`);
   const title = name.replace(/\.pdf$/i, '');
   const old = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as BookIndex).catch(() => null);
-  if (old?.v === BOOK_INDEX_VERSION && old.sha === sha && old.layout === layoutOf(title)) return { ...old, file: name, title };
+  if (old?.v === BOOK_INDEX_VERSION && old.sha === sha && old.layout === layoutOf(title) && isTongbianChinese(old.title) === isTongbianChinese(title)) return { ...old, file: name, title };
   const index = buildBookIndex(await readPdfPages(file), { file: name, sha, title });
   await mkdir(cacheDir, { recursive: true });
   const tmp = `${cache}.${randomUUID()}.tmp`;

@@ -92,3 +92,15 @@ export function matchEdition(subject: string, written: string): EditionMatch {
   if (short.length > 1) return { kind: 'ambiguous', choices: short };
   return { kind: 'unknown', editions };
 }
+
+/** 已放好的小学课本，按同一张版本表认学科、学期和版本别名。 */
+export function bookEdition(name: string) {
+  const m = /^(语文|数学|英语|科学)([一二三四五六])年级([上下])册-(.+)$/u.exec(name.replace(/\.pdf$/i, ''));
+  if (!m) return null;
+  const edition = matchEdition(m[1], m[4]);
+  if (edition.kind !== 'known') return null;
+  return { name: m[1] + m[2] + '年级' + m[3] + '册-' + edition.edition.name, subject: m[1],
+    grade: '一二三四五六'.indexOf(m[2]) + 1, term: m[3], edition: edition.edition.name };
+}
+
+export const isTongbianChinese = (name: string): boolean => bookEdition(name)?.edition === '统编版' && name.startsWith('语文');

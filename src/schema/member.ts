@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { isNewer, isPlainVersion } from '../shared/upgrade.ts';
 import { BUNDLE_ID_RE } from './home.ts';
-import { EDITIONS, matchEdition } from './editions.ts';
+import { EDITIONS, bookEdition } from './editions.ts';
 
 export const memberCompatible = (installed: string, minimum: string): boolean => isPlainVersion(installed) && isPlainVersion(minimum) && !isNewer(minimum, installed);
 export const MEMBER_PUBLIC_KEYS: Readonly<Record<string, string>> = Object.freeze({});
@@ -48,14 +48,7 @@ export const MemberItemSchema = z.strictObject({
 export type MemberItem = z.infer<typeof MemberItemSchema>;
 
 /** 从家里只发已认出的规范册名。自由命名的 PDF 和歧义简称走年级学期兜底。 */
-export function memberBook(name: string) {
-  const m = /^(语文|数学|英语|科学)([一二三四五六])年级([上下])册-(.+)$/u.exec(name.replace(/\.pdf$/i, ''));
-  if (!m) return null;
-  const edition = matchEdition(m[1], m[4]);
-  if (edition.kind !== 'known') return null;
-  return { name: m[1] + m[2] + '年级' + m[3] + '册-' + edition.edition.name, subject: m[1],
-    grade: '一二三四五六'.indexOf(m[2]) + 1, term: m[3], edition: edition.edition.name };
-}
+export const memberBook = bookEdition;
 export const MemberQuerySchema = z.strictObject({
   cotutor: MemberVersion, books: z.array(z.string().refine(s => memberBook(s)?.name === s)).max(256),
   grade: Grade.optional(), term: Term.optional(),

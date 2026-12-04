@@ -24,7 +24,7 @@ function toneWav(text: string, sec?: number): Buffer {
   return b;
 }
 
-interface RecordedSay { model: string; voice: string; text: string; instruction?: string; sse?: boolean }
+interface RecordedSay { model: string; voice: string; text: string; instruction?: string; pronunciation?: Record<string, string>[]; sse?: boolean }
 
 export async function startFakeTts(opts: { tone?: boolean; mp3?: Buffer; rejectText?: string } = {}): Promise<{ url: string; requests: RecordedSay[]; close(): Promise<void> }> {
   const requests: RecordedSay[] = [];
@@ -38,11 +38,12 @@ export async function startFakeTts(opts: { tone?: boolean; mp3?: Buffer; rejectT
     }
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(Buffer.from(c));
-    const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { model?: string; input?: { text?: string; voice?: string; instruction?: string } };
+    const body = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { model?: string; input?: { text?: string; voice?: string; instruction?: string; hot_fix?: { pronunciation?: Record<string, string>[] } } };
     const voice = body.input?.voice ?? '';
     const text = body.input?.text ?? '';
     const sse = req.headers['x-dashscope-sse'] === 'enable';
-    requests.push({ model: body.model ?? '', voice, text, ...(body.input?.instruction ? { instruction: body.input.instruction } : {}), ...(sse ? { sse: true } : {}) });
+    const pronunciation = body.input?.hot_fix?.pronunciation;
+    requests.push({ model: body.model ?? '', voice, text, ...(body.input?.instruction ? { instruction: body.input.instruction } : {}), ...(pronunciation ? { pronunciation } : {}), ...(sse ? { sse: true } : {}) });
     res.setHeader('content-type', 'application/json');
     if (voice === 'fail' || text === opts.rejectText) {
       res.writeHead(400).end(JSON.stringify({ request_id: 'r-fail', code: 'InvalidParameter', message: '音色不存在' }));
@@ -51,7 +52,7 @@ export async function startFakeTts(opts: { tone?: boolean; mp3?: Buffer; rejectT
     if (sse) {
       const cs = Array.from(text).filter((c) => !/\s/.test(c));
       const words = cs.map((c, i) => ({ text: c, begin_index: i, end_index: i + 1, begin_time: WORD_MS * (i + 1), end_time: WORD_MS * (i + 2) }));
-      const bytes = opts.mp3 ?? (opts.tone ? toneWav(text, (WORD_MS * (cs.length + 2)) / 1000) : Buffer.from(`fake-mp3:${voice}:${text}`));
+      const bytes = opts.mp3 ?? (opts.tone ? toneWav(text, (WORD_MS * (cs.length + 2)) / 1000) : Buffer.from(`fake-mp3:${voice}:${text}${pronunciation ? JSON.stringify(pronunciation) : ''}`));
       const ev = { request_id: `r-${requests.length}`, output: { type: 'sentence-end', audio: { data: bytes.toString('base64') }, sentence: { index: 0, words } }, usage: { characters: cs.length } };
       res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`id:1\nevent:result\ndata:${JSON.stringify(ev)}\n\n`);
       return;

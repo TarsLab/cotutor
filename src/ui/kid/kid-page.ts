@@ -1760,6 +1760,7 @@ __WORD_DRAW_JS__
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (!frame || e.source !== frame.contentWindow || !m || m.source !== STAGE_SOURCE || !S.stage) return;
+    liveRevive('stage');
     lsStageMsg(m);
   });
   const closeStage = () => {
@@ -2971,6 +2972,7 @@ __REEL_DOCK_JS__
     if (!LV.audio) {
       LV.audio = makeAudio();
       LV.audio.muted = false;
+      LV.audio.onStall = (s) => liveStallDiag(s);
       // 按着才推;一直听时推不推看 liveGate(关麦、小课堂时不推)
       // 松了手、还在等板(给老师看在导出上传):状态还是按着,声音不再推
       // 试用推着配音时麦克风那路不推(按住说、一直听都是)
@@ -3029,6 +3031,17 @@ __REEL_DOCK_JS__
     LV.audio.close();
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) liveAudioDrop(); else liveMicOn(); });
+  /** 放音那一路被系统停了(iPad 拍照后常这样,2026-12-04 真机一整轮没声音):孩子点哪儿都顺手接回来(makeAudio 的 revive,在跑着就什么都不做)。
+   *  点按是手势,停着的 resume 在手势里最稳;舞台在 iframe 里,它报上来的点、挪也试一次 */
+  const liveRevive = (by) => { if (LV.on && LV.audio) LV.audio.revive(by); };
+  document.addEventListener('touchend', () => liveRevive('tap'), { capture: true, passive: true });
+  document.addEventListener('click', () => liveRevive('tap'), true);
+  /** 停着的那一段记一行诊断(where: audio):停了多久、从什么状态、最后是谁接回来的;一下子就起来的(刚起的那个在等 resume)不记 */
+  const liveStallDiag = (s) => {
+    if (s.ok && s.ms < 300) return;
+    const row = { where: 'audio', tutor: S.tutor ? S.tutor.name : null, ua: navigator.userAgent, ...s };
+    try { fetch('/api/kid/voice-diag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(row), keepalive: true }).catch(() => {}); } catch {}
+  };
   // 输入条里的麦克风(一直听时):关麦 / 开麦
   $('#lv-mic').addEventListener('click', (e) => { e.stopPropagation(); if (LV.on) liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); });
   /** 收:告诉服务端挂了、关连接、清嘴的声音、关实时那个 AudioContext;页面回到没连嘴的样子(按着的那一下作废) */

@@ -57,8 +57,8 @@ const INJECT = `(() => {
   window.addEventListener('unhandledrejection', (e) => window.__err.push(String(e.reason && e.reason.message || e.reason)));
   const AC = window.AudioContext || window.webkitAudioContext;
   // 页面自己起了几个 AudioContext(假麦克风用的不算):实时时只该一个——iPad 上同一路麦克风接进两个,先接的那个就只读到 0
-  window.__ctx = 0;
-  const Counted = class extends AC { constructor(...a) { super(...a); window.__ctx++; } };
+  window.__ctx = 0; window.__ctxs = [];
+  const Counted = class extends AC { constructor(...a) { super(...a); window.__ctx++; window.__ctxs.push(this); } };
   window.AudioContext = Counted; if (window.webkitAudioContext) window.webkitAudioContext = Counted;
   const orig = AC.prototype.createBufferSource;
   AC.prototype.createBufferSource = function () { const s = orig.call(this); const st = s.start; s.start = function () { window.__played++; return st.apply(this, arguments); }; return s; };
@@ -105,6 +105,12 @@ try {
   ok('松手:嘴不先说,讲稿第一句上字幕;嘴的声音排进 AudioContext 放(照念)', firstLine && played && st.played >= 2, JSON.stringify(st));
   const sp = await page.evaluate(() => ({ voice: document.querySelector('#cv-hold').dataset.voice, ring: +getComputedStyle(document.querySelector('#cv-hold .ring')).opacity, face: +getComputedStyle(document.querySelector('#cv-hold .face')).opacity, bubble: Boolean(document.querySelector('.vb-say:not([hidden]), .vb-think:not([hidden])')) }));
   ok('讲解时头像整张、不画 C 环、没有泡泡', sp.voice === 'tutor' && sp.ring === 0 && sp.face === 1 && !sp.bubble, JSON.stringify(sp));
+
+  // 放到一半被停下(2026-12-04 真机:iPad 拍照后 AudioContext 停着不回来,一整轮没声音):不点不按,它自己接回来,后面的声音照样放
+  const stopped = await page.evaluate(async () => { const c = window.__ctxs.at(-1); await c.suspend(); return { state: c.state, t: c.currentTime }; });
+  const back0 = await page.waitForFunction((t) => { const c = window.__ctxs.at(-1); return c.state === 'running' && c.currentTime > t + 0.5; }, stopped.t, { timeout: 8000 }).then(() => true, () => false);
+  const st0 = await page.evaluate(() => ({ state: window.__ctxs.at(-1).state, ctx: window.__ctx, err: window.__err }));
+  ok('放到一半 AudioContext 被停下:不点不按自己接回来、接着放,还是那一个', stopped.state === 'suspended' && back0 && st0.ctx === 1 && st0.err.length === 0, JSON.stringify({ stopped, ...st0 }));
   await page.waitForFunction(() => document.querySelector('#cv-cap.on')?.textContent.startsWith('第一次说'), null, { timeout: 20000 }).catch(() => {});
   const end = await page.evaluate(() => ({ cap: document.querySelector('#cv-cap.on')?.textContent, gum: window.__gum, err: window.__err }));
   ok('讲稿念到最后一句;从头到尾只 getUserMedia 一次;页面没报错', end.cap.startsWith('第一次说') && end.gum === 1 && end.err.length === 0, JSON.stringify(end));

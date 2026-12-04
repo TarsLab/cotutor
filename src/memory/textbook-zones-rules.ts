@@ -8,13 +8,11 @@
  * 跨页的同一块,下一页那一截写 cont。封面、目录这些不是正文的页不分块。
  * 一课里的块(RuleBlock)照下面三种分法(语文 prose、数学 math、科学 science),再换成一页一份的树:栏目下面记着它的题、段(head)的成它的小块;
  * 每块记下它那几行字的框(rows,照读的先后),读回来照框对上索引里的行,和这里分的一行不差。
- * 页上画的格(索引的 BookPage.cells)成作答区,id 里是它在这一页的第几格(和 cotutor textbook prep 给的候选编号一样),挂在框住它中心的最里面那块上,没有就挂在页上;
+ * 页上画的格(索引的 BookPage.cells)成作答区,id 里是它在这一页的第几格(和 textbook-zone prep 给的候选编号一样),挂在框住它中心的最里面那块上,没有就挂在页上;
  * 表格成一块(kind table,不带字行),它的空格挂在它上面;打勾的小方框是 tick 作答区。语文正文后面的块写上点了念什么(say)。
  */
-import { gardenBlocks, tongbianLessonBlocks } from './textbook-tongbian.ts';
-import { reviewedBlocks, groupPassages } from './textbook-reviewed.ts';
 import { bookPageNames } from './textbook-page-names.ts';
-import { ZONE_FORMAT, MATH_COLUMNS, bodySize, bookChrome, isTongbianChinese, needsZones, mathHeading, scienceColumn, spacedText, splitBookWords, styleOf, walkZones, withPinyin, type BookIndex, type BookLayout, type BookLesson, type BookLine, type BookPage, type PermilleBox, type Zone, type ZonePage, type ZoneRegion } from '../schema/index.ts';
+import { ZONE_FORMAT, MATH_COLUMNS, bodySize, bookChrome, needsZones, mathHeading, scienceColumn, spacedText, styleOf, walkZones, withPinyin, type BookIndex, type BookLayout, type BookLine, type BookPage, type PermilleBox, type Zone, type ZonePage, type ZoneRegion } from '../schema/index.ts';
 
 /**
  * 一课里的一块:标题、一段(no 从 1 起)、一个栏目(head)、别的(认字栏、写字栏、课后题、注释)。
@@ -42,7 +40,7 @@ export interface RuleBlock {
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 export const linePermille = (p: BookPage, l: { x1: number; y1: number; x2: number; y2: number }): PermilleBox =>
   [r1(Math.max(0, (l.x1 / p.w) * 1000)), r1(Math.max(0, (l.y1 / p.h) * 1000)), r1(Math.min(1000, (l.x2 / p.w) * 1000)), r1(Math.min(1000, (l.y2 / p.h) * 1000))];
-const union = (bs: readonly PermilleBox[]): PermilleBox | null => (bs.length ? [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] : null);
+export const union = (bs: readonly PermilleBox[]): PermilleBox | null => (bs.length ? [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] : null);
 const clip = (t: string, n: number): string => { const cs = Array.from(t.replace(/\s+/g, ' ').trim()); return cs.length > n ? `${cs.slice(0, n).join('')}…` : cs.join(''); };
 
 /** 老师怎么叫它(docs/dev/课本.md 的叫法):第 3 段、例 2、练一练第 3 题、栏目名;标题、别的字是开头那几个字 */
@@ -58,7 +56,7 @@ function ruleLabel(b: RuleBlock): string {
 
 const KIND = { title: 'title', para: 'para', section: 'column', poem: 'group', note: 'note', other: 'other', example: 'example', problem: 'problem', group: 'group', bubble: 'bubble', figure: 'figure', table: 'table' } as const;
 /** 页下的注(「① 本文选自……」)、题注:注释,点了不念;正文里单独一个「②」是注的标号,不算 */
-const NOTE = /^\s*[①-⑳]\s*\S/;
+export const NOTE = /^\s*[①-⑳]\s*\S/;
 
 /** 一组页(一课)的块换成一页一份的树:栏目后面紧跟着、记着它(head)的题、段、别的字成它的小块 */
 function groupZones(pages: readonly BookPage[], blocks: readonly RuleBlock[], group: number, layout: BookLayout): Map<number, Zone[]> {
@@ -111,8 +109,8 @@ function otherSay(p: BookPage, lines: readonly BookLine[]): string {
   return parts.join('');
 }
 
-/** 注释的叫法:注号接开头几个字(「注①:本文选自」;一课里常有好几个注①,光写注号会重名),同技能 cotutor-textbook 的规范 */
-const noteLabel = (t: string): string => { const m = /([①-⑳])\s*(.*)$/.exec(t.trim()); return `注${m?.[1] ?? ''}:${clip((m?.[2] ?? t).replace(/\s+/g, ''), 5).replace(/…$/, '')}`; };
+/** 注释的叫法:注号接开头几个字(「注①:本文选自」;一课里常有好几个注①,光写注号会重名),与制作技能共用 */
+export const noteLabel = (t: string): string => { const m = /([①-⑳])\s*(.*)$/.exec(t.trim()); return `注${m?.[1] ?? ''}:${clip((m?.[2] ?? t).replace(/\s+/g, ''), 5).replace(/…$/, '')}`; };
 
 /** 句前的记号,不念 */
 const MARKS = /[◇◆●○■□▲△★☆]/;
@@ -185,91 +183,16 @@ function cellRegions(p: BookPage, zones: Zone[]): ZoneRegion[] {
 }
 
 /** 一组页(一课、目录)出分块:一页一份 */
-export function ruleLessonZones(pages: readonly BookPage[], layout: BookLayout, poems: readonly BookLesson[] = [], garden = false): ZonePage[] {
-  if (!pages.length) return [];
-  const blocks = poems.length ? poemBlocks(pages, poems) : ruleBlocks(pages, layout, garden);
-  return pagesOfBlocks(pages, layout, blocks);
+export function ruleLessonZones(pages: readonly BookPage[], layout: BookLayout): ZonePage[] {
+  return pages.length ? pagesOfBlocks(pages, layout, ruleBlocks(pages, layout)) : [];
 }
 
-function pagesOfBlocks(pages: readonly BookPage[], layout: BookLayout, blocks: RuleBlock[]): ZonePage[] {
+export function pagesOfBlocks(pages: readonly BookPage[], layout: BookLayout, blocks: RuleBlock[]): ZonePage[] {
   const zones = groupZones(pages, blocks, pages[0].n, layout);
   return pages.map((p) => {
     const zs = zones.get(p.n) ?? [];
     const loose = cellRegions(p, zs);
     return { page: p.n, zones: zs, ...(loose.length ? { regions: loose } : {}) };
-  });
-}
-
-/** 统编附表按印刷课号收字词。横排的园地名和字可分属两行，右栏从自己的栏头开始，跨页续行接上一课。 */
-function appendixZones(pages: readonly BookPage[], name: '识字表' | '写字表' | '词语表'): ZonePage[] {
-  const role = name === '词语表' ? 'vocabulary' : name === '写字表' ? 'writing' : 'literacy';
-  const heading = (s: string) => /^(识字|阅读|课文|汉语拼音)$/.test(s);
-  const repeatedHeads = new Map<string, number>();
-  const isEntry = (l: BookLine) => role === 'literacy' ? l.chars.some(c => c.py) :
-    !heading(l.text) && l.text !== name && !/^[(（①-⑳]|^语文园地|^共\d/.test(l.text) && /\p{Script=Han}/u.test(l.text);
-  let section = '', label = '', id = '', next = 0;
-  const gardenNames = new Set<string>();
-  return pages.map((p) => {
-    const zones: Zone[] = [];
-    const gardens = p.lines.filter((l) => /^语文园地[一二三四五六七八九]?$/.test(l.text));
-    const gardenOf = (row: BookLine) => gardens.filter(g => g.x2 <= row.x1 + row.z && row.x1 - g.x2 < row.z * 3 &&
-      Math.abs(g.y2 - row.y2) < row.z * .7).sort((a, b) => b.x2 - a.x2)[0];
-    const found = new Set<BookLine>();
-    for (const l of p.lines) {
-      if (!isEntry(l)) continue;
-      const g = gardenOf(l);
-      if (g) found.add(g);
-    }
-    const headers = p.lines.filter(l => heading(l.text));
-    const right = headers.find(h => headers.some(left => Math.abs(left.y2 - h.y2) < 2 && h.x1 - left.x1 > p.w * .3));
-    const entries = [...p.lines.entries()];
-    if (right) entries.sort(([, a], [, b]) => Number(a.x1 >= right.x1 - right.z) - Number(b.x1 >= right.x1 - right.z));
-    else if (role === 'literacy') {
-      // 同一栏目内的小课号有时排成两栏。两个园地标签之间按印刷课号读，跨过栏目重新计数。
-      const lessonNo = (line: BookLine) => isEntry(line) ? Number(/^(\d{1,2})/.exec(line.text)?.[1]) : NaN;
-      for (let start = 0; start < entries.length;) {
-        let end = start;
-        while (end < entries.length && Number.isFinite(lessonNo(entries[end][1]))) end++;
-        const run = entries.slice(start,end);
-        if (run.some(([,a]) => run.some(([,b]) => Math.abs(a.y2-b.y2)<2 && b.x1-a.x1>p.w*.25))) {
-          entries.splice(start,run.length,...run.sort(([,a],[,b]) => lessonNo(a)-lessonNo(b)));
-        }
-        start = end+1;
-      }
-    }
-    for (const [i, l] of entries) {
-      if (bookChrome(p, l) || found.has(l)) continue;
-      const box = linePermille(p, l);
-      if (!isEntry(l)) {
-        const header = heading(l.text);
-        if (header) section = l.text;
-        const kind = l.text === name ? 'title' : header ? 'column' : 'note';
-        const rowLabel = header ? `${section}（第${p.printed ?? p.n}页）` : l.text;
-        const times = (repeatedHeads.get(rowLabel) ?? 0) + 1;
-        repeatedHeads.set(rowLabel, times);
-        zones.push({ id: `附表行-${p.n}-${i}`, kind, label: times === 1 ? rowLabel : `${rowLabel}之${times}`, box, rows: [box] });
-        continue;
-      }
-      const no = /^[.．]*(\d{1,2})/.exec(l.text)?.[1], garden = gardenOf(l);
-      if (no || garden || !id) {
-        label = no ? `${section}第${no}课` : garden?.text ?? `第${p.printed ?? p.n}页的字`;
-        if (garden && (label === '语文园地' || gardenNames.has(label))) {
-          const first = splitBookWords(l.chars, l.z, role !== 'vocabulary')[0];
-          label += `（${first}等${role === 'vocabulary' ? '词' : '字'}）`;
-        }
-        if (garden) gardenNames.add(label);
-        id = `${name}-课-${++next}`;
-      }
-      let group = zones.find((z) => z.id === id);
-      if (!group) {
-        group = { id, kind: 'group', role, label, box, rows: [] };
-        zones.push(group);
-      }
-      if (garden) group.rows!.push(linePermille(p, garden));
-      group.rows!.push(box);
-      group.box = union(group.rows!)!;
-    }
-    return { page: p.n, zones };
   });
 }
 
@@ -280,7 +203,11 @@ function appendixZones(pages: readonly BookPage[], name: '识字表' | '写字�
  *  - 语文、科学:目录上最里一层一组(已定位的合篇诗优先归整课，共享页内各首分别建组),外面那课剩下没分到的页再一组;
  *  - 目录页一组,别的连着的页一组。一页落在两组里归先分到的那组
  */
-export function ruleZones(index: BookIndex): ZonePage[] {
+export function ruleZones(
+  index: BookIndex,
+  split: (pages: readonly BookPage[], layout: BookLayout) => ZonePage[] = ruleLessonZones,
+  preferred: readonly [number, number][] = [],
+): ZonePage[] {
   const owner = new Map<number, number>();
   const groups: number[][] = [];
   const claim = (ns: number[]): void => {
@@ -291,21 +218,7 @@ export function ruleZones(index: BookIndex): ZonePage[] {
   };
   const span = (l: { pages: [number, number] }): number[] => Array.from({ length: l.pages[1] - l.pages[0] + 1 }, (_, k) => l.pages[0] + k);
   claim(index.toc);
-  // 合篇课按整课分。这样两首共用的一张纸只写一次，第二首仍有自己的标题和正文。
-  const poems = index.lessons.filter((l) => l.part);
-  const tongbian = isTongbianChinese(index.title);
-  const literacy = tongbian ? index.lessons.find((l) => l.title === '识字表') : undefined;
-  const gardens = tongbian ? index.lessons.filter((l) => /^语文园地/.test(l.title)) : [];
-  for (const [i, entry] of poems.entries()) {
-    const next = poems[i+1];
-    if (entry.part?.prose && !entry.parent && next?.part?.prose && !next.parent && entry.pages[1]===next.pages[0]) {
-      claim(span({pages:[entry.pages[0],next.pages[1]]}));
-    }
-  }
-  for (const l of index.lessons) {
-    const parts=poems.filter(p=>p.parent===l.title && p.pages[0]>=l.pages[0] && p.pages[0]<=l.pages[1]);
-    if (parts.some((p,i)=>!p.part?.prose || i>0 && parts[i-1].pages[1]===p.pages[0])) claim(span(l));
-  }
+  for (const pages of preferred) claim(span({ pages }));
   const parents = new Set(index.lessons.flatMap((l) => (l.parent ? [l.parent] : [])));
   const order = index.layout === 'math' ? index.lessons.filter((l) => !l.parent) : [...index.lessons.filter((l) => !parents.has(l.title)), ...index.lessons.filter((l) => parents.has(l.title))];
   for (const l of order) claim(span(l));
@@ -324,21 +237,7 @@ export function ruleZones(index: BookIndex): ZonePage[] {
     for (let k = 1; k <= pages.length; k++) {
       if (k < pages.length && pages[k].n === pages[k - 1].n + 1) continue;
       const run = pages.slice(from, k);
-      const works = poems.filter((l) => l.pages[0] >= run[0].n && l.pages[0] <= run[run.length - 1].n);
-      const list = literacy && run[0].n >= literacy.pages[0] && run[run.length - 1].n <= literacy.pages[1];
-      const garden = gardens.some((l) => run[0].n >= l.pages[0] && run[run.length - 1].n <= l.pages[1]);
-      const entry = index.lessons.find(l => !l.part && l.pages[0] === run[0].n) ?? works[0]
-        ?? (tongbian ? index.lessons.find(l => l.pages[0] < run[0].n && l.pages[1] >= run.at(-1)!.n) : undefined);
-      let result: ZonePage[];
-      if (list || (tongbian && (entry?.title === '词语表' || entry?.title === '写字表'))) {
-        result = appendixZones(run, list ? '识字表' : entry!.title as '词语表' | '写字表');
-      } else if (tongbian && entry) {
-        const verses = works.filter(w => !w.part?.prose);
-        const base = verses.length ? poemBlocks(run, verses) : ruleBlocks(run, index.layout);
-        const blocks = garden ? gardenBlocks(run, index.sha) : tongbianLessonBlocks(run, entry, base, index.sha);
-        const reviewed = reviewedBlocks(run, blocks.length ? blocks : base, index.sha);
-        result = pagesOfBlocks(run, index.layout, groupPassages(reviewed, works.filter(w => w.part?.prose)));
-      } else result = ruleLessonZones(run, index.layout, works, garden);
+      const result = split(run, index.layout);
       for (const z of result) out.set(z.page, z);
       from = k;
     }
@@ -347,7 +246,7 @@ export function ruleZones(index: BookIndex): ZonePage[] {
 }
 
 /** 照页名起 id、写 cont、页名和种类(见文件头);分块时的 id(`<组>-<第几>`、`<页>-表<第几>`、作答区是第几格)只在这里换掉 */
-function renameZones(index: BookIndex, pages: ZonePage[]): ZonePage[] {
+export function renameZones(index: BookIndex, pages: ZonePage[]): ZonePage[] {
   const names = new Map(bookPageNames(index).pages.map((x) => [x.n, x]));
   const last = new Map<string, Zone>();
   return pages.map((zp) => {
@@ -376,56 +275,6 @@ const SECTION_NAMES: readonly string[] = ['识字加油站', '字词句运用', 
 
 interface At { p: BookPage; l: BookLine; i: number }
 
-/** 2026-12-04 核对统编语文合篇课。题名取目录在原页对上的行，朝代署名与诗行分开。两旁的小字注释、认写栏和课后练习保留为独立分块。 */
-function poemBlocks(pages: readonly BookPage[], poems: readonly BookLesson[]): RuleBlock[] {
-  const all = pages.flatMap((p) => p.lines.map((l, i) => ({ p, l, i })).filter((x) => !bookChrome(p, x.l)));
-  const ref = (x: At) => ({ n: x.p.n, i: x.i });
-  const at = poems.map((p) => all.findIndex((x) => x.p.n === p.pages[0] && x.i === p.part!.heading));
-  const loose = (xs: At[], work: string): RuleBlock[] => xs.map((x) => {
-    const t = x.l.text;
-    if (t === '注释' || /^[①-⑳]$/.test(t) || NOTE.test(t)) {
-      const label = t === '注释' ? '注释' : t.length === 1 ? '注号' + t : noteLabel(t);
-      return { kind: 'note', text: `《${work}》${label}`, refs: [ref(x)] };
-    }
-    return { kind: 'other', text: withPinyin(x.l), refs: [ref(x)] };
-  });
-  const out: RuleBlock[] = [];
-  if (at[0] > 0) {
-    const intro = all.slice(0, at[0]);
-    const name = poems[0].parent!;
-    const heading = intro.find((x) => x.l.text.replace(/^[\d.＊*]+/, '') === name);
-    if (heading) out.push({ kind: 'title', text: name, refs: [ref(heading)] });
-    out.push(...loose(intro.filter((x) => x !== heading), poems[0].title));
-  }
-  poems.forEach((work, k) => {
-    const rows = all.slice(at[k], at[k + 1] ?? all.length);
-    const heading = rows[0];
-    if (!heading) return;
-    const head = work.title, title = [heading], verse: At[] = [];
-    const rest: At[] = [];
-    let ended = false;
-    for (const x of rows.slice(1)) {
-      const { l } = x;
-      if (!verse.length && (/^[\[〔［【].{1,5}[\]〕］】]/u.test(l.text) || /^(?:北朝|南朝|汉)民歌$/.test(l.text))) { title.push(x); continue; }
-      const first = verse[0]?.l;
-      const inText = /\p{Script=Han}/u.test(l.text) && l.z >= heading.l.z * 0.78 && l.z <= heading.l.z * 1.12;
-      // 认字栏往往沿用诗句字体。有的只有两个字（四下「漫 涛」），看实际字距和整行注音。
-      const letters = l.chars.filter((c) => c.c !== '.');
-      const letterRow = letters.length >= 2 && letters.every((c) => /\p{Script=Han}/u.test(c.c)) &&
-        (letters.every((c) => c.py) || (l.x2 - l.x1) / letters.length > l.z * 1.3);
-      if (inText && !letterRow && !ended && (!first || (first.f === l.f && first.z === l.z))) verse.push(x);
-      else {
-        if (first && /\p{Script=Han}/u.test(l.text) && l.z >= first.z * 0.77 && l.x1 < first.x2 && l.x2 > first.x1) ended = true;
-        rest.push(x);
-      }
-    }
-    out.push({ kind: 'poem', head, text: head, refs: [] }, { kind: 'title', head, text: head, refs: title.map(ref) });
-    if (verse.length) out.push({ kind: 'para', head, no: 1, text: verse.map((x) => x.l.text).join(''), refs: verse.map(ref) });
-    out.push(...loose(rest, head));
-  });
-  return out;
-}
-
 const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 const headOf = (t: string): string | null => { const s = t.replace(/^◎/, '').replace(/\s/g, ''); return SECTION_NAMES.find((h) => h.replace(/,/g, '，') === s || h === s) ?? null; };
 
@@ -434,13 +283,9 @@ const headOf = (t: string): string | null => { const s = t.replace(/^◎/, '').r
  * (段首比这一栏的左边缩进一个字以上);一行都很短(诗)就一行一段。别的行(认字栏、写字栏、课后题)各成一块 other。
  * 数学、科学课本另有分法,见 mathBlocks、scienceBlocks。
  */
-export function ruleBlocks(pages: readonly BookPage[], layout: BookLayout = 'prose', garden = false): RuleBlock[] {
+export function ruleBlocks(pages: readonly BookPage[], layout: BookLayout = 'prose'): RuleBlock[] {
   if (layout === 'math') return mathBlocks(pages);
   if (layout === 'science') return scienceBlocks(pages);
-  if (garden) {
-    const sections = gardenBlocks(pages, '');
-    if (sections.length) return sections;
-  }
   const all: At[] = pages.flatMap((p) => p.lines.map((l, i) => ({ p, l, i })).filter((x) => !bookChrome(x.p, x.l)));
   const ref = (x: At) => ({ n: x.p.n, i: x.i });
   const heads = all.filter((x) => headOf(x.l.text));

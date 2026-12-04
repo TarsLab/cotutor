@@ -121,7 +121,7 @@ async function openPreview() {
     for (const l of b.lessons) {
       if (l.unit && l.unit !== unit) dir.append(h('h3', {}, l.unit));
       unit = l.unit;
-      const who = l.done ? (l.by === 'workbench' ? '工作台' : '助手') : '规则';
+      const who = l.done ? (l.by === 'pack' ? '分块包' : l.by === 'workbench' ? '工作台' : '助手') : '规则';
       const day = l.at ? new Date(l.at).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }).replace('/', '-') : '';
       dir.append(
         h(
@@ -154,19 +154,7 @@ async function openPreview() {
       h('p', {}, '这里列出老师读到的课本文字。上课时，孩子点「给老师看」，老师还可以看到孩子眼前的画面。'),
       lines
     );
-    const refine = () =>
-      handoff(
-        '用 cotutor-textbook 技能，重分《' +
-          b.title +
-          '》的「' +
-          row.title +
-          '」（印刷第 ' +
-          row.from +
-          '–' +
-          row.to +
-          ' 页）。核对这一课的框、叫法和念法，检查通过后按课存回。',
-        '逐页对照课本，调整这一课的分块、叫法和念法。检查通过后存回这一课，你可以在这里再看。'
-      );
+    const importPack = () => $('#packPicker').click();
     const toggleText = btn('老师读到的这一课', () => {
       const on = side.classList.toggle('show-text');
       toggleText.textContent = on ? '当孩子点' : '老师读到的这一课';
@@ -176,7 +164,7 @@ async function openPreview() {
       side.classList.remove('sheet', 'show-text');
       toggleText.textContent = '老师读到的这一课';
     };
-    side.append(hitPanel, teacher, block('pv-phone', toggleText, btn('交给助手', refine), btn('收起', dismiss, 'pv-dismiss')));
+    side.append(hitPanel, teacher, block('pv-phone', toggleText, btn('导入分块包', importPack), btn('收起', dismiss, 'pv-dismiss')));
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('#modal').open) dismiss();
     });
@@ -185,12 +173,12 @@ async function openPreview() {
       { class: 'btn pv-workbench', href: '/dev#zones?' + new URLSearchParams({ b: file, l: row.key }), target: '_blank', rel: 'noopener' },
       '在工作台改 ↗'
     );
-    const who = lesson.which === 'rules' ? '照规则分的块' : row.by === 'workbench' ? '工作台存过这一课' : '助手分过这一课';
+    const who = lesson.which === 'rules' ? '照规则分的块' : row.by === 'pack' ? '使用已安装的分块包' : row.by === 'workbench' ? '工作台存过这一课' : '助手分过这一课';
     const subject = b.teachers.find((t) => t.tutor === tutor)?.subject;
     head.lastElementChild.textContent = [subject, head.lastElementChild.textContent, lesson.pages.length + ' 页', who]
       .filter(Boolean)
       .join(' · ');
-    view.append(block('pv-foot', h('small', {}, who), work, btn('交给助手精修', refine, 'primary')));
+    view.append(block('pv-foot', h('small', {}, who), work, btn('导入分块包', importPack, 'primary')));
     grid.append(pages, side);
     dir.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
     let seq = 0,

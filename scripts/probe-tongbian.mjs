@@ -1,27 +1,28 @@
 /**
- * 给统编语文分块的维护者做本地基线。用教材库的原件、cotutor 的索引和规则，
+ * 给统编语文分块的维护者做本地基线。用教材库的原件和已经导入的制作端分块包，
  * 核对目录跳转、同页选篇、识字表的字音与字框、园地题的读序。原件留在本地教材库。
- * 真书不进测试仓库。此脚本只读原件，在内存里分块，不使用家庭已有的精修结果。
+ * 真书不进测试仓库。在临时教材目录从正常导入入口打开分块包。
  */
 import { checkGradeTwo } from './probe-tongbian-grade2.mjs';
 import { checkFirstGrade, checkReviewed } from './probe-tongbian-reviewed.mjs';
 import { createHash } from 'node:crypto';
-import { checkZonePages } from '../src/app/cli/textbook.ts';
+import { checkZonePages } from '../src/app/textbook-editor.ts';
 import { bookPageNames } from '../src/memory/textbook-page-names.ts';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { basename, resolve } from 'node:path';
 import { bookPageOf, pageText, tocEntries } from '../src/board/lesson-fit.ts';
 import { BOOK_MAX_PAGES, bookReadParts, bookReadTexts, lessonName, numberedPinyin, readLessonText, readTimes, zoneBlocks } from '../src/chalk/kit/book.ts';
-import { buildBookIndex } from '../src/memory/textbook-index.ts';
-import { bookFingerprint, readPdfPages } from '../src/memory/textbook-pdf.ts';
-import { ruleZones } from '../src/memory/textbook-zones-rules.ts';
+import { bookIndex } from '../src/memory/textbook-pdf.ts';
+import { bookZones } from '../src/memory/textbook-zones.ts';
+import { installZonePack } from '../src/memory/textbook-install.ts';
 import { walkZones } from '../src/schema/zones.ts';
 import { bookLessonKey } from '../src/schema/textbook.ts';
 
-const [library, select] = process.argv.slice(2);
-if (!library || process.argv.length > 4 || (select && !/^[一二三四五六][上下]$/.test(select))) {
-  console.error('用法：node scripts/probe-tongbian.mjs <cotutor-textbook 目录> [册次，如一上]');
+const [library, packs, select] = process.argv.slice(2);
+if (!library || !packs || process.argv.length > 5 || (select && !/^[一二三四五六][上下]$/.test(select))) {
+  console.error('用法：node scripts/probe-tongbian.mjs <cotutor-textbook 目录> <分块包目录> [册次，如一上]');
   process.exit(2);
 }
 
@@ -40,22 +41,35 @@ const wordLists = new Map([
   ['b9451ec369978511', '2712c7f5685d7a2e'], ['02e4016282fe0437', '2382accb7e8a5a4e'],
   ['1935212f90196050', '04fc86c2f4dba3ac'], ['af2cdab93300b594', '3da62f0a6bc548cc'],
 ]);
+// 来自拆仓前人工验收的结果，包含每个目录项的字音、框和跨页位置。
+const baseline = JSON.parse(await readFile(new URL('./tongbian-review/分块包摘要.json',import.meta.url),'utf8'));
+const digest = value => createHash('sha256').update(JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map(k => [k,v[k]])) : v)).digest('hex');
 const totals = { tasks: 0, vocabulary: 0, vocabularyGroups: 0, words: 0, entries: 0, gardens: 0, works: 0, shared: 0, lists: 0, units: 0, characters: 0 };
 for (const book of books.filter(b => !select || b.file.includes(select[0]+'年级'+select[1]))) {
   const path = resolve(library, book.file);
   const file = basename(path);
-  const index = buildBookIndex(await readPdfPages(path), {
-    file, title: basename(file, '.pdf'), sha: await bookFingerprint(path),
-  });
-  const pagesOfZones = ruleZones(index);
-  const rules = Object.fromEntries(pagesOfZones.map(page => [page.page, page]));
-  const material = { file, index, zones: { rules, vault: {} } }, toc = tocEntries(material);
+  const shelf = await mkdtemp(resolve(tmpdir(), 'cotutor-tongbian-'));
+  let index, zones;
+  try {
+    await symlink(path, resolve(shelf, file));
+    const bytes = await readFile(resolve(packs, book.sha256 + '.zones.json'), 'utf8');
+    await installZonePack(shelf, bytes);
+    index = await bookIndex(shelf, resolve(shelf, 'cache'), file);
+    zones = await bookZones(shelf, resolve(shelf, 'cache'), index);
+  } finally { await rm(shelf, {recursive:true,force:true}); }
+  const pagesOfZones = Object.values(zones.vault);
+  const rules = zones.vault;
+  const material = { file, index, zones }, toc = tocEntries(material);
   const read = (entry) => pageText(bookPageOf(material, entry), { book: material });
   assert.equal(new Set(index.lessons.map(bookLessonKey)).size, index.lessons.length, file);
   for (const e of index.lessons) {
     assert.equal(bookPageOf(material, lessonName(index.lessons, e)).entry, bookLessonKey(e), file + e.title);
     assert.equal(toc.entries.find(t => t.page.entry === bookLessonKey(e))?.page.pages[0], e.pages[0], file + e.title);
   }
+  const expected = baseline[book.sha256];
+  assert.equal(digest(pagesOfZones),expected.zones,file + ' 与核定的逐页分块不同');
+  assert.equal(digest(index.lessons.map(e => {const t=read(e); return bookReadParts(t.pages,t.sheets,t.blocks);})),expected.reading,file+' 朗读与核定稿不同');
   const works = index.lessons.filter(l => l.part);
   for (const e of works) {
     const t = read(e), parts = bookReadParts(t.pages, t.sheets, t.blocks);

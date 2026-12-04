@@ -17,7 +17,7 @@
  *      再退出麦克风开回来;麦克风没开着时点「朗读」,按下去那一下不先开麦克风。
  *  九、正常读不记流水;再进朗读、把页面看到的播放进度冻住(假装播放器进度乱了)按 ▶:流水记一行 stall,放完记一行 early(.cotutor/kid-log/)。
  * iPad 横屏各截一张。
- * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--out <截图目录>]
+ * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--zones <分块包>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -74,6 +74,10 @@ const wsx = loadWorkspace(wsRoot);
 mkdirSync(wsx.paths.textbooks, { recursive: true });
 const name = basename(pdf);
 symlinkSync(resolve(pdf), join(wsx.paths.textbooks, name));
+if (opt('--zones')) {
+  const { installZonePack } = await import('../src/memory/textbook-install.ts');
+  await installZonePack(wsx.paths.textbooks, readFileSync(opt('--zones'), 'utf8'));
+}
 const ctx = createContext(wsx);
 await ctx.reload();
 const upgrade = makeLiveUpgrade({ endpoint: fake.endpoint });
@@ -141,8 +145,8 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   const day = async () => (await (await fetch(`${base}/api/kid/conversations/${T}/today`)).json());
   const idle = async () => { for (let i = 0; i < 80 && (await day()).messages?.some((m) => m.result === 'running'); i++) await sleep(250); };
-  const lit = () => stageEval(`(d) => [...d.querySelectorAll('.bk-say g:not(.bk-gone)')].map((g) => ({ say: g.dataset.say, soft: g.classList.contains('bk-soft'), ys: [...g.querySelectorAll('rect')].map((r) => +r.getAttribute('y')) }))`);
-  const litSay = (want) => `(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-say g:not(.bk-gone)'); return g && g.dataset.say === ${JSON.stringify(want)} ? true : null; })()`;
+  const lit = () => stageEval(`(d) => [...d.querySelectorAll('.bk-say g:not(.bk-gone)')].map((g) => ({ say: g.dataset.say.split('.').slice(0, 2).join('.'), soft: g.classList.contains('bk-soft'), ys: [...g.querySelectorAll('rect')].map((r) => +r.getAttribute('y')) }))`);
+  const litSay = (want) => `(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-say g:not(.bk-gone)'); return g && g.dataset.say.split('.').slice(0, 2).join('.') === ${JSON.stringify(want)} ? true : null; })()`;
   const yellow = () => stageEval(`(d) => d.querySelectorAll('.bk-look rect').length`);
   const pp = () => evaluate(`document.querySelector('#st-pp')?.dataset.s ?? null`);
   const topBar = () => evaluate(`(() => ({ read: !document.querySelector('#st-read').hidden, on: document.querySelector('#st-read').classList.contains('on'), label: document.querySelector('#st-read b')?.textContent ?? '', play: !document.querySelector('#st-play').hidden && getComputedStyle(document.querySelector('#st-play')).display !== 'none', nav: getComputedStyle(document.querySelector('#st-nav')).display !== 'none' && !!document.querySelector('#st-ttl').getBoundingClientRect().width, hold: getComputedStyle(document.querySelector('#cv-hold')).display, rate: document.querySelector('#st-rate').textContent }))()`);
@@ -164,7 +168,7 @@ try {
   await until(`document.querySelector('#cv-hold').classList.contains('vb-rest')`, 20000);
   await sleep(400);
   const ghost = await evaluate(`(() => { const b = document.querySelector('#cv-hold'); const ring = b.querySelector('.ring'), face = b.querySelector('.face'); return { ghost: b.classList.contains('ghost'), rest: b.classList.contains('vb-rest'), ring: ring ? +getComputedStyle(ring).opacity : null, face: face ? +getComputedStyle(face).opacity : null, bubble: Boolean(document.querySelector('.vb-say:not([hidden]), .vb-think:not([hidden])')), w: b.getBoundingClientRect().width }; })()`);
-  ok('按过一次签、老师说完:淡成三成的头像加一圈 C 环,没有泡泡,能按的宽度不变', ghost.ghost && ghost.rest && ghost.ring > 0.8 && ghost.face < 0.35 && !ghost.bubble && ghost.w > 80, JSON.stringify(ghost));
+  ok('按过一次签、老师说完:淡成三成的头像加一圈 C 环,没有泡泡,能按的宽度不变', ghost.ghost && ghost.rest && Math.abs(ghost.ring - 0.3) < 0.05 && Math.abs(ghost.face - 0.3) < 0.05 && !ghost.bubble && ghost.w > 80, JSON.stringify(ghost));
   await idle();
   await sleep(2500);
   const ix = await bookIndex(wsx.paths.textbooks, join(tmp, 'cache'), name);

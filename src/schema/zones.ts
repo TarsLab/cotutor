@@ -20,7 +20,7 @@ import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
 
 /** 规则出分块的版本:规则改了就加一,旧的重出(同 BOOK_INDEX_VERSION) */
-export const ZONES_RULES_VERSION = 10;
+export const ZONES_RULES_VERSION = 11;
 
 /** 分块文件的协议版本:课本的一页、book.json 都写着(练习册的分块跟着 workbook.json,不写) */
 export const ZONE_FORMAT = 3;
@@ -80,7 +80,7 @@ export interface Zone {
 export const ZoneTeacherSchema = TeacherSchema.partial({ goal: true, answers: true }).extend({ note: z.string().min(1).optional() });
 export type ZoneTeacher = z.infer<typeof ZoneTeacherSchema>;
 
-export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => z.object({
+export const ZoneFieldsSchema = z.object({
   id: zoneId,
   kind: z.enum(ZONE_KINDS),
   role: z.enum(['poem', 'passage', 'literacy', 'writing', 'characters', 'models', 'vocabulary', 'pinyin', 'exercise']).optional(),
@@ -93,8 +93,8 @@ export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => z.object({
   regions: z.array(ZoneRegionSchema).optional(),
   objects: z.array(RegionObjectSchema).optional(),
   teacher: ZoneTeacherSchema.optional(),
-  children: z.array(ZoneSchema).optional(),
-}));
+});
+export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => ZoneFieldsSchema.extend({ children: z.array(ZoneSchema).optional() }));
 
 export const ZonePageSchema = z.object({
   /** 协议版本(课本的写 ZONE_FORMAT;练习册的不写) */
@@ -117,7 +117,7 @@ export type ZonePage = z.infer<typeof ZonePageSchema>;
 export const ZoneFileSchema = ZonePageSchema.extend({ v: z.literal(ZONE_FORMAT), name: pageName, kind: z.enum(PAGE_KINDS) });
 
 /** 每页最后是谁写的:rules 规则出的、agent 编程助手经 cotutor textbook push、workbench 工作台 */
-export const ZONE_WRITERS = ['rules', 'agent', 'workbench'] as const;
+export const ZONE_WRITERS = ['rules', 'agent', 'workbench', 'pack'] as const;
 export type ZoneWriter = (typeof ZONE_WRITERS)[number];
 
 export const ZoneBookSchema = z.object({
@@ -127,6 +127,7 @@ export const ZoneBookSchema = z.object({
   /** PDF 的指纹 */
   sha: z.string().regex(/^[0-9a-f]{16}$/),
   /** 规则出的:规则的版本(ZONES_RULES_VERSION)、照哪一版索引出的(BOOK_INDEX_VERSION) */
+  pack: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), revision: z.int().positive(), digest: z.string().regex(/^[a-f0-9]{64}$/).optional() }).optional(),
   rules: z.object({ v: z.number().int(), index: z.number().int() }).optional(),
   /** 每页(页名)是 PDF 第几页、最后是谁写的、什么时候 */
   pages: z.record(pageName, z.object({ pdf: z.number().int().min(1), by: z.enum(ZONE_WRITERS), at: z.string().min(1) })),

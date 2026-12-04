@@ -2,10 +2,14 @@
  * 家长端课本。列表和结果从教材、分块与助手的工作目录现读，孩子端和家长端用同一条选书规则。
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
+ * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
+ * POST /api/parent/books/import：家长选择的分块包，按 PDF 指纹安装。
  * POST /api/parent/books/upload?file：原始 PDF 流，每次一本；同名保留两份
  * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、选用这一册
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
+import { fetchZonePack } from '../textbook-download.ts';
+import { installZonePack } from '../../memory/textbook-install.ts';
 import { bookPreview } from './book-preview.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +23,7 @@ import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../m
 import type { Workspace } from '../../schema/index.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
 import { bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
-import { previewLessons } from '../cli/textbook.ts';
+import { previewLessons } from '../textbook-editor.ts';
 import { isInside, patchConfig, redactHome, UsageError } from '../workspace.ts';
 import type { AppContext, RouteResult } from './app.ts';
 
@@ -165,6 +169,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     title: titleOf(file),
     sha: index.sha,
     from: meta?.from ?? null,
+    communityZones: !!process.env.COTUTOR_ZONES_URL,
     health: { ...health, problems: health.problems.map(familyProblem) },
     lessons,
     done,
@@ -234,6 +239,20 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const path = url.pathname.slice('/api/parent/books'.length);
   const file = url.searchParams.get('file') ?? '';
   if (path === '' && method === 'GET') return ok(await shelf(ws, ctx.now()));
+  if (path === '/import' && method === 'POST') {
+    if (!req || req.headers['content-type']?.split(';')[0] !== 'application/json') return error(415, '请选择分块包文件');
+    let bytes = 0;
+    const chunks: Buffer[] = [];
+    try {
+      for await (const chunk of req.iterator({destroyOnReturn: false})) {
+        bytes += chunk.length;
+        if (bytes > 64 * 1024 * 1024) return error(413, '分块包超过 64 MiB');
+        chunks.push(Buffer.from(chunk));
+      }
+      if (!req.complete) return error(400, '上传中断');
+      return ok(await installZonePack(ws.paths.textbooks, Buffer.concat(chunks).toString('utf8')));
+    } catch (e) { return error(400, e instanceof Error ? e.message : '分块包读不出来'); }
+  }
   if (path === '/upload' && method === 'POST') {
     if (!req || req.headers['content-type']?.split(';')[0] !== 'application/pdf') return error(415, '请用 PDF 文件上传');
     return receiveBook(ws, file, req);
@@ -257,6 +276,12 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const source = join(ws.paths.textbooks, file);
   const saved = await fileStat(source);
   if (!saved?.isFile() && !saved?.isSymbolicLink()) return missing();
+  if (path === '/fetch' && method === 'POST') {
+    const source = url.searchParams.get('source');
+    if (source !== 'community' && source !== 'member') return error(400, '请选择一个分块包来源');
+    try { return ok(await fetchZonePack(ws, file, source)); }
+    catch (e) { return error(400, e instanceof Error ? e.message : '分块包未下载'); }
+  }
   if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);
   if (path === '/result' && method === 'GET') {
     const book = await result(ws, file, ctx.now());

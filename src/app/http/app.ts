@@ -1316,7 +1316,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
           (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
           throw new UsageError('请从家长端的会员页面操作。');
         }
-        const upload = req.method === 'POST' && pathname === '/api/parent/books/upload' ? req : undefined;
+        const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import') ? req : undefined;
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });

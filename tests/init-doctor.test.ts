@@ -32,7 +32,7 @@ try {
   check('产物账本空文件在', existsSync(join(ws, 'ledger', 'artifacts.jsonl')));
   const retired = join(ws, '.agents', 'skills', 'cotutor-home');
   check('新装无需首页目录和排首页技能', !existsSync(join(ws, 'home')) && !existsSync(retired));
-  const { upgradeSkills } = await import('../src/app/cli/skills.ts');
+  const { upgradeSkills, dirHash } = await import('../src/app/cli/skills.ts');
   mkdirSync(retired);
   writeFileSync(join(retired, 'SKILL.md'), '自建技能');
   await upgradeSkills(ws);
@@ -43,6 +43,20 @@ try {
   writeFileSync(manifestFile, JSON.stringify(oldManifest));
   await upgradeSkills(ws);
   check('刷新旧安装会移除退役的出厂技能和清单记录', !existsSync(retired) && !('cotutor-home' in JSON.parse(readFileSync(manifestFile, 'utf8')).skills));
+  const textbookSkill = join(ws, '.agents', 'skills', 'cotutor-textbook');
+  for (const customize of [false, true]) {
+    mkdirSync(textbookSkill);
+    const file = join(textbookSkill, 'SKILL.md');
+    writeFileSync(file, '旧的出厂教材技能');
+    const shipped = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    shipped.skills['cotutor-textbook'] = { hash: await dirHash(textbookSkill), version: '0.5.0' };
+    writeFileSync(manifestFile, JSON.stringify(shipped));
+    if (customize) writeFileSync(file, '家里自己的教材工作法');
+    await upgradeSkills(ws);
+    check(customize ? '保留改过的旧教材技能' : '撤下原样的旧教材技能', existsSync(file) === customize);
+    check('教材制作技能退出出厂清单', !('cotutor-textbook' in JSON.parse(readFileSync(manifestFile, 'utf8')).skills));
+  }
+
   const skillMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8');
   check('分析技能出厂(机器件):SKILL.md 有 frontmatter、和包里 skills/ 一致,references/ 有命令说明', skillMd.startsWith('---\nname: cotutor-analyze\ndescription: ') && existsSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'references', '命令与文件.md')) && skillMd === readFileSync(join(PACKAGE_SKILLS_DIR, 'cotutor-analyze', 'SKILL.md'), 'utf8'));
   const analyzeMd = readFileSync(join(ws, '.agents', 'skills', 'cotutor-analyze', 'SKILL.md'), 'utf8');
@@ -162,7 +176,7 @@ try {
     check('doctor:嘴的音色写错提示(不认的点名、说去哪换、不算必需);写对了报谁用什么;都没写报出厂的', lv?.ok === false && !lv.required && lv.detail.includes('math-tutor 的「Bella」') && !lv.detail.includes('Serena」') && Boolean(lv.fix) && lv2?.ok === true && lv2.detail.includes('math-tutor 用 Theo Calm') && lv0?.ok === true && lv0.detail.includes('english-tutor 用 Theo Calm') && lv0.detail.includes('math-tutor 用 Andre'), JSON.stringify([lv, lv2, lv0]));
   }
   check('doctor 查主题:清单过契约、出厂件最新', d1.checks.some((c) => c.name === 'theme.manifest' && c.ok) && d1.checks.some((c) => c.name === 'theme.default.origin' && c.ok));
-  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 10 && d1.checks.some((c) => c.name === 'skill.cotutor-vault' && c.required) && d1.checks.some((c) => c.name === 'skill.cotutor-analyze' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
+  check('doctor 查 skill 与做课包的 Chrome', d1.checks.filter((c) => c.name.startsWith('skill.') && c.ok).length === 9 && !d1.checks.some(c => c.name === 'skill.cotutor-textbook') && d1.checks.some((c) => c.name === 'skill.cotutor-vault' && c.required) && d1.checks.some((c) => c.name === 'skill.cotutor-analyze' && c.required) && !d1.checks.some((c) => c.name === 'skill.cotutor-prep') && d1.checks.filter((c) => c.name.startsWith('skill.chalk-') && !c.required).length === 4 && !d1.checks.some((c) => c.name === 'drawtell') && d1.checks.some((c) => c.name === 'chalk.chrome' && !c.required), JSON.stringify(d1.checks.filter((c) => c.name.startsWith('skill.') || c.name.startsWith('chalk')).map((c) => [c.name, c.ok])));
   check('不再查 .qwen 链', !d1.checks.some((c) => c.name.endsWith('.qwen')));
   check('git 是建议', d1.checks.some((c) => c.name === 'git' && !c.ok && !c.required));
 

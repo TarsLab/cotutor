@@ -7,7 +7,6 @@ import { dirname, join, relative } from 'node:path';
 import { ANALYZE_SKILL, analyzeSkillGeneratedFiles } from '../src/app/skills/analyze-doc.ts';
 import { TUNE_SKILL, tuneSkillGeneratedFiles } from '../src/app/skills/tune-doc.ts';
 import { WORKBOOK_SKILL, workbookSkillGeneratedFiles } from '../src/app/skills/workbook-doc.ts';
-import { TEXTBOOK_SKILL, textbookSkillGeneratedFiles } from '../src/app/skills/textbook-doc.ts';
 import { commandsReference } from '../src/app/cli/usage.ts';
 import { PACKAGE_SKILLS_DIR } from '../src/app/cli/skills.ts';
 
@@ -15,7 +14,6 @@ export const GENERATED: Record<string, () => Record<string, string>> = {
   [ANALYZE_SKILL]: analyzeSkillGeneratedFiles,
   [TUNE_SKILL]: tuneSkillGeneratedFiles,
   [WORKBOOK_SKILL]: workbookSkillGeneratedFiles,
-  [TEXTBOOK_SKILL]: textbookSkillGeneratedFiles,
   'cotutor-vault': () => ({ 'references/命令.md': `# 检查笔记（由命令表生成）\n\n\`\`\`\n${commandsReference(['vault'])}\n\`\`\`\n` }),
 };
 

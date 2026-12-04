@@ -47,3 +47,4 @@ export * from './workbook.ts';
 export * from './video-script.ts';
 export * from './regions.ts';
 export * from './zones.ts';
+export * from './zone-pack.ts';

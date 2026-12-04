@@ -7,7 +7,7 @@
  *     「加一块」画框,落进框住它的最里面那块;点没人认领的候选:认成作答区 / 不是要写的(进 ignore)。
  *     当孩子点:不画,点一下照孩子端的先后(能写的格、语文的字、有念法的最小的块)说落到哪、会做什么。
  *   右边:面包屑、改种类叫法念法和给老师的(练什么、怎么引、答案、备注)、这一页的块的树(拖到一行上 = 放进去,两行之间 = 排在那里)、检查。
- * 一课一起存:改了就现查(同 cotutor textbook check),有要改的不让存;规则出的那一课存的时候整课写进 vault,问一次。
+ * 一课一起存:改了就现查(同 textbook-zone check),有要改的不让存;规则出的那一课存的时候整课写进 vault,问一次。
  * 练习册(左边课本下面那一组;ZN.src = 'workbook')只看不改:块是排版脚本写的,这里改了脚本一重跑就没了。页是那一册的 PNG,没有候选那一层、
  * 没有加一块、拉手、存、还原;右边的字段只读,底下「复制这一句」(册名、题、小题)给家长补上要改成什么,贴给编程助手(docs/dev/练习册.md)。
  */
@@ -35,7 +35,7 @@ interface ZnDrag { mode: 'move' | 'size' | 'add' | 'click'; x0: number; y0: numb
 
 const ZN_KIND: Record<ZoneKind, string> = { title: '课题', column: '栏目', example: '例题', problem: '题', sub: '小题', group: '一组', para: '自然段', table: '表格', figure: '插图', note: '注释', bubble: '泡泡', other: '别的字' };
 const ZN_RKIND: Record<RegionKind, string> = { write: '写', circle: '圈', draw: '画', link: '连线', underline: '画线', trace: '描写', tick: '打勾' };
-const ZN_WHO: Record<ZoneWriter, string> = { rules: '规则出的', agent: '编程助手', workbench: '工作台' };
+const ZN_WHO: Record<ZoneWriter, string> = { rules: '规则出的', agent: '编程助手', workbench: '工作台', pack: '分块包' };
 const ZN_WRITABLE = new Set(['trace', 'empty', 'blank', 'table', 'tick']);
 /** 拖、拉多近吸上去(屏幕像素) */
 const ZN_SNAP_PX = 6;
@@ -1086,11 +1086,11 @@ function znShell(): void {
     main.replaceChildren(h('div', { class: 'wrap zn-wrap' }, head, h('p', { class: 'note' }, ZN.list ? 'vault 的 教材/ 里还没有课本 PDF,练习册/ 里也还没有练习册。' : '在读……')));
     return;
   }
-  // 课本:让编程助手照 cotutor-textbook 改这一课;练习册:照 cotutor-workbook 改这一册的排版脚本重跑
+  // 课本:让编程助手用 textbook-zone 改这一课;练习册:照 cotutor-workbook 改这一册的排版脚本重跑
   const cp = h('button', { type: 'button', class: 'btn soft', title: '贴进编程助手(Codex 这类)', on: { click: (e: Event) => {
     if (znWb()) { copy('练习册' + znWbTitle() + '(练习册/' + ZN.book + '/)要改:(这里写要改什么)。改排版脚本重跑,再 cotutor workbook check(用 cotutor-workbook 技能)', e.currentTarget as HTMLElement); return; }
     const l = ZN.list?.books.find((b) => b.file === ZN.book)?.lessons.find((x) => x.key === ZN.key);
-    copy('把课本《' + ZN.book.replace(/\.pdf$/i, '') + '》里' + (l ? '《' + l.title + '》' : '') + '的分块改好(用 cotutor-textbook 技能)', e.currentTarget as HTMLElement);
+    copy('把课本《' + ZN.book.replace(/\.pdf$/i, '') + '》里' + (l ? '《' + l.title + '》' : '') + '的分块改好(用独立的 textbook-zone 制作技能)', e.currentTarget as HTMLElement);
   } } }, '复制给编程助手的一句');
   head.append(h('div', { class: 'right' }, cp));
   const bar = h('div', { class: 'zn-bar', hidden: true });

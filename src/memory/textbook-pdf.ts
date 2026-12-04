@@ -11,7 +11,8 @@ import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BOOK_INDEX_VERSION, isTongbianChinese, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
+import { activeZoneDir, indexGeneration, vaultZonesDir } from './textbook-disk.ts';
 import { opsCells } from './textbook-cells.ts';
 import { buildBookIndex, layoutOf } from './textbook-index.ts';
 
@@ -117,11 +118,16 @@ export async function sampleBook(file: string): Promise<{ pages: number; hasText
   }
 }
 
-export async function bookFingerprint(file: string): Promise<string> {
-  const hash = createHash('sha1');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest('hex').slice(0, 16);
+/** 同一次读原件得到 v3 的本地目录键及 v4 完整指纹。 */
+export async function pdfIdentity(file: string) {
+  const short = createHash('sha1'), full = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of createReadStream(file)) {
+    short.update(chunk); full.update(chunk); bytes += chunk.length;
+  }
+  return { sha: short.digest('hex').slice(0, 16), sha256: full.digest('hex'), bytes };
 }
+export async function bookFingerprint(file: string): Promise<string> { return (await pdfIdentity(file)).sha; }
 
 /**
  * 读 PDF 每一页的文字(PdfItem:基线从页顶量)和页上画的田字格、填空、表格、小方框(./textbook-cells.ts;画图的指令读不出就当没有)。
@@ -174,7 +180,7 @@ export async function indexBookFile(file: string, cacheDir: string, name: string
   const cache = join(cacheDir, `${sha}.json`);
   const title = name.replace(/\.pdf$/i, '');
   const old = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as BookIndex).catch(() => null);
-  if (old?.v === BOOK_INDEX_VERSION && old.sha === sha && old.layout === layoutOf(title) && isTongbianChinese(old.title) === isTongbianChinese(title)) return { ...old, file: name, title };
+  if (old?.v === BOOK_INDEX_VERSION && old.sha === sha && old.layout === layoutOf(title)) return { ...old, file: name, title };
   const index = buildBookIndex(await readPdfPages(file), { file: name, sha, title });
   await mkdir(cacheDir, { recursive: true });
   const tmp = `${cache}.${randomUUID()}.tmp`;
@@ -190,6 +196,7 @@ export async function indexBookFile(file: string, cacheDir: string, name: string
 
 /** 同一个文件(路径 + 大小 + 改动时间)这个进程里只读一次 */
 const memo = new Map<string, Promise<BookIndex | null>>();
+const identities = new Map<string, Promise<Awaited<ReturnType<typeof pdfIdentity>>>>();
 
 /**
  * 一册的索引:缓存里有、版本对、指纹对就用;不然读 PDF 现做,写进缓存。文件不在 = null;PDF 读不了抛(调用的那层给家长说一句)。
@@ -199,10 +206,33 @@ export async function bookIndex(dir: string, cacheDir: string, name: string): Pr
   const file = await bookFile(dir, name);
   if (!file) return null;
   const st = await stat(file);
-  const key = `${file}|${st.ino}|${st.size}|${st.ctimeMs}`;
+  const stamp = [file, st.ino, st.size, st.ctimeMs].join('|');
+  let identity = identities.get(stamp);
+  if (!identity) {
+    identity = pdfIdentity(file);
+    identities.set(stamp, identity);
+    identity.catch(() => identities.delete(stamp));
+  }
+  const id = await identity;
+  const root = vaultZonesDir(dir, id.sha);
+  const active = await activeZoneDir(root);
+  const key = [stamp, cacheDir, active].join('|');
   let hit = memo.get(key);
   if (!hit) {
-    hit = indexBookFile(file, cacheDir, name);
+    hit = (async () => {
+      if (active !== root) {
+        const stored = await readFile(join(active, '.index.json'), 'utf8')
+          .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
+        if (stored?.sha256 === id.sha256 && stored.index?.v === BOOK_INDEX_VERSION) {
+          const index = { ...stored.index, file: name, title: name.replace(/\.pdf$/i, '') };
+          indexGeneration.set(index, active);
+          return index;
+        }
+      }
+      const index = await indexBookFile(file, cacheDir, name);
+      indexGeneration.set(index, root);
+      return index;
+    })();
     memo.set(key, hit);
     hit.catch(() => memo.delete(key));
   }
@@ -212,4 +242,5 @@ export async function bookIndex(dir: string, cacheDir: string, name: string): Pr
 /** 测试用:清掉进程里记着的 */
 export function forgetBooks(): void {
   memo.clear();
+  identities.clear();
 }

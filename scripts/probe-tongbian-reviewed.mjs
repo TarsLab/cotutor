@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bookPageOf, pageText } from '../src/board/lesson-fit.ts';
 import { bookReadParts, bookReadTexts, bookTarget, readClauseAt } from '../src/chalk/kit/book.ts';
-import { checkZonePages } from '../src/app/cli/textbook.ts';
+import { checkZonePages } from '../src/app/textbook-editor.ts';
 import { bookPageNames } from '../src/memory/textbook-page-names.ts';
 import { linePermille } from '../src/memory/textbook-zones-rules.ts';
 import { bookChrome, needsZones, walkZones } from '../src/schema/index.ts';

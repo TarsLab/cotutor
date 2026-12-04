@@ -163,12 +163,15 @@ try {
     assert.ok((await dev.locator('#zones.on').innerText()).includes(title));
     await dev.close();
   }
-  await page.getByRole('button', { name: phone ? '交给助手' : '交给助手精修', exact: true }).click();
-  assert.ok((await page.locator('#modal .prompt').innerText()).includes(title));
-  assert.ok((await page.locator('#modal').innerText()).includes('.sandbox/ray'));
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: '导入分块包', exact: true }).filter({visible: true}).click(),
+  ]);
+  assert.equal(await chooser.element().getAttribute('accept'), '.zones.json,application/json');
+  await chooser.setFiles([]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
-  console.log(engine, size, file, title, kind, hit.label, 'PDF、课堂文字、助手、出口验证通过' + (listen ? '，已播放试听' : ''));
+  console.log(engine, size, file, title, kind, hit.label, 'PDF、课堂文字、分块包入口、出口验证通过' + (listen ? '，已播放试听' : ''));
 } finally {
   await browser.close();
 }

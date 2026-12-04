@@ -92,7 +92,7 @@ export const pages: PdfPage[] = [
 export const bookIndexOf = (): BookIndex => buildBookIndex(pages, { file: '语文一年级下册.pdf', sha: 'abc', title: '语文一年级下册' });
 
 /** 同名园地与同页双诗。两首诗、旁注和认字栏共用一张纸，检验朗读取到的实际字行。 */
-export function tongbianSample(title: string, sha: string): BookIndex {
+export function tongbianPages(): PdfPage[] {
   const row = (s: string, p: number, y: number, x?: number) => entry('', s, p, y, x).map((item) => item.s === String(p) ? { ...item, x: 365 } : item);
   const raw = [
     { n: 1, w: W, h: H, items: [
@@ -127,7 +127,7 @@ export function tongbianSample(title: string, sha: string): BookIndex {
     page(8, [...line('四面八方', 76, 90, 16, 'words'), ...line('2学校', 60, 135, 16, 'words'),
       ...line('（共4个词）', 230, 180, 12, 'note')]),
   ];
-  return buildBookIndex(raw, { title, file: title + '.pdf', sha });
+  return raw;
 }
 
 /** 一册当课本做底(src/board/lesson-fit.ts 的 LessonBook):分块照规则出,vault 里没有改好的 */

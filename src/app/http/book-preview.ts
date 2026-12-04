@@ -20,7 +20,7 @@ import {
   type Zone,
   type ZonePage
 } from '../../schema/index.ts';
-import { loadBook, previewLessons } from '../cli/textbook.ts';
+import { loadBook, previewLessons } from '../textbook-editor.ts';
 import type { RouteResult } from './app.ts';
 
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });

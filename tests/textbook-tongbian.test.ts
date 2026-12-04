@@ -2,10 +2,13 @@
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tongbianSample, lessonBookOf } from './_book.ts';
+import { tongbianPages } from './_book.ts';
+import { buildBookIndex } from '../src/memory/textbook-index.ts';
+import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { writeZonePages, vaultZonesDir } from '../src/memory/textbook-zones.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { writeKeys } from './_keys.ts';
 import { bookPageOf, fitAct, lessonOpen, pageText, tocEntries } from '../src/board/lesson-fit.ts';
@@ -25,8 +28,11 @@ try {
   const { root } = await initWorkspace({ slug: 'reader', dir: join(home, 'ws') });
   const ws = loadWorkspace(root), ctx = createContext(ws);
   const pdf = Buffer.from('%PDF-1.4 synthetic anthology');
-  const index = tongbianSample('语文四年级下册-部编版', createHash('sha1').update(pdf).digest('hex').slice(0, 16));
-  const book = lessonBookOf(index.file, index);
+  const title = '语文四年级下册-部编版', sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  const base = buildBookIndex(tongbianPages(), {title, sha, file:title+'.pdf'});
+  const pack = parseZonePack(await readFile(new URL('fixtures/anthology.zones.json',import.meta.url),'utf8'));
+  const {index,pages: packed} = materializePack(pack,base);
+  const book = {file:index.file,index,zones:{rules:{},vault:Object.fromEntries(packed.map(p=>[p.page,p]))}};
   // 单独印出的音节各有自己的字行。四声和声母随实际朗读项传给配音。
   const sample = index.pages.find(p=>p.lines.length)!;
   const tokens = ['k','ā','á','ǎ','à','ǜ'];
@@ -35,7 +41,7 @@ try {
   const phonics = bookReadTexts([phonicsPage],[{kind:'group',role:'pinyin',label:'拼读',text:'',refs:tokens.map((_,i)=>({n:sample.n,i}))}]);
   assert.deepEqual(phonics[0].sents,tokens);
   assert.deepEqual(phonics[0].phonics,{k:'ke5',ā:'a1',á:'a2',ǎ:'a3',à:'a4',ǜ:'yu4'});
-  assert.equal(tongbianSample('语文四年级下册-其他版', 'abc').lessons.some((l) => l.part), false);
+  assert.equal(base.lessons.some((l) => l.part), false);
   const gardens = tocEntries(book)!.entries.filter((e) => e.title.includes('语文园地'));
   assert.deepEqual(gardens.map((e) => e.page.pages), [[3], [4]]);
   assert.equal(bookPageOf(book, '第2单元的语文园地')?.id, gardens[1].page.id);
@@ -52,7 +58,7 @@ try {
   assert.deepEqual(parts.map((p) => p.sents), [['春雨', '宋,方禾'], ['细雨过南墙，', '新芽满小塘。']]);
   assert.ok(parts.every((p) => p.says.every((boxes) => boxes.length && boxes.every((b) => b[1] >= second.startY!))));
   const entry = index.lessons.find((l) => bookLessonKey(l) === second.entry)!;
-  const full: ZonePage = { page: 2, zones: [{ id: '1-1', kind: 'group', label: '合篇', box: [0, 0, 1000, 1000], say: '整页念法', children: book.zones.rules[2].zones }] };
+  const full: ZonePage = { page: 2, zones: [{ id: '1-1', kind: 'group', label: '合篇', box: [0, 0, 1000, 1000], say: '整页念法', children: book.zones.vault[2].zones }] };
   const picked = pickBookZones(index, { rules: {}, vault: { 2: full } }, [2], entry);
   assert.equal(picked.which, 'vault');
   assert.equal(picked.pages[0].zones[0].say, undefined);
@@ -81,6 +87,7 @@ try {
   await mkdir(cache, { recursive: true });
   await writeFile(join(ws.paths.textbooks, index.file), pdf);
   await writeFile(join(cache, index.sha + '.json'), JSON.stringify(index));
+  await writeZonePages(vaultZonesDir(ws.paths.textbooks,index.sha),index,packed,'pack');
   const get = (path: string, q: Record<string, string>) => route('GET', path + '?' + new URLSearchParams(q), ctx);
   const read = (e: string, p = '2-2') => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p, e });
   const one = await read(first.entry!), two = await read(second.entry!);

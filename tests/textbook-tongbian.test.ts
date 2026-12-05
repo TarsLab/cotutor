@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tongbianPages } from './_book.ts';
+import { partPages } from './_read-pages.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { writeZonePages, vaultZonesDir } from '../src/memory/textbook-zones.ts';
@@ -70,7 +71,7 @@ try {
     ['阅读第1课', ['教', '花', '叶'], ['jiāo', 'huā', 'yè']], ['阅读第2课', ['教', '种'], ['jiào', 'zhǒng']],
   ]);
   const listParts = bookReadParts(list.pages, list.sheets, list.blocks);
-  assert.deepEqual(listParts[1].info.printed, ['4', '5']);
+  assert.deepEqual(partPages(list.pages, list.sheets, listParts[1]), ['4', '5']);
   assert.ok(listParts.every((p) => p.says.every((s) => s.length === 1)));
   assert.deepEqual(['lǘ', 'lüè', 'de'].map(numberedPinyin), ['lv2', 'lve4', 'de5']);
   const gardenText = pageText(gardens[0].page, { book }), taskBlocks = gardenText.blocks.filter((b) => b.role === 'exercise');
@@ -130,7 +131,7 @@ try {
   const writing = { ...marked, role: 'writing' as const, label: '阅读第2课' };
   const lent = bookReadTexts(lendSounds(bare, [writing], sounds, null), [writing]);
   assert.deepEqual([lent[0].sents, lent[0].readings], [['教'], ['jiào']]);
-  assert.deepEqual(wordParts[0].info.printed, ['6', '6', '7']);
+  assert.deepEqual(partPages(wordPage.pages, wordPage.sheets, wordParts[0]), ['6', '6', '7']);
   assert.ok(wordParts.every(p => p.info.list === '词语表' && p.says.every(box => box.length === 1)));
   const word = (item?: string) => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '7-8',
     e: vocabulary.entry!, unit: '0', ...(item === undefined ? {} : { item }) });

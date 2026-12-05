@@ -288,12 +288,14 @@ ${faviconLinks()}
   #stage.cv.bp.bk.lcp #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 132px); }
   #stage.bp #st-go.holding { background:#3d7fd9; }
   /* 点读(课本页顶栏右边,「目录」左边):平时一颗「▶ 朗读」;读过一次(按了它、轻点了一截)展开成 ▶/❚❚ · ⏭ · 倍速(.rdon),翻课、回首页才收回。
-     ⏭ 只画图标(同看视频的下一个)。老师的签、「给老师看」、打字一直在。页的下半部不放钮:手在那里滚页、翻页,容易碰到 */
+     ⏭ 只画图标(同看视频的下一个)。三颗之间、和「目录」之间空 20(10 太挤,孩子的手指容易按到旁边那颗;顶栏本身的间距是 12,「目录」再让 8)。
+     老师的签、「给老师看」、打字一直在。页的下半部不放钮:手在那里滚页、翻页,容易碰到 */
   #st-play, #st-read { display:none; }
   #stage.bp.bk #st-read:not([hidden]) { margin-left:auto; display:flex; align-items:center; gap:4px; flex:none; height:40px; padding:0 16px 0 10px; border:0; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; font:inherit; font-size:16px; font-weight:600; color:var(--ink); cursor:pointer; }
   #st-read svg { color:var(--bk, var(--accent)); }
   #st-read b { font-weight:inherit; }
-  #stage.bp.bk #st-play:not([hidden]) { position:relative; margin-left:auto; flex:none; height:48px; display:flex; align-items:center; gap:10px; }
+  #stage.bp.bk #st-play:not([hidden]) { margin-left:auto; flex:none; height:48px; display:flex; align-items:center; gap:20px; }
+  #stage.bp.bk :is(#st-read, #st-play):not([hidden]) ~ #st-toc:not([hidden]) { margin-left:8px; }
   /* 竖屏放不下课名:展开时「目录」只留图标;手机上课名也收起,首页、目录只留图标 */
   @media (max-width:900px) {
     #stage.bp.bk.rdon #st-toc span { display:none; }
@@ -307,7 +309,6 @@ ${faviconLinks()}
   #st-pp.on { background:var(--bk, var(--accent)); color:#fff; box-shadow:0 4px 12px #46371e40; }
   #st-nx { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:22px; background:#fff; box-shadow:inset 0 0 0 1px #e2dfd6, 0 2px 10px #00000014; color:#4f4b45; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   #st-nx:disabled { opacity:.4; cursor:default; }
-  #st-read-place:not([hidden]) { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:4px; border-radius:12px; background:#fffffff5; padding:3px 10px; color:var(--ink); font-size:13px; white-space:nowrap; pointer-events:none; }
   #st-pp .spin { animation:st-spin .8s linear infinite; }
   @keyframes st-spin { to { transform:rotate(360deg); } }
   #st-rate { width:64px; height:44px; padding:0; border:0; border-radius:22px; background:#fff; box-shadow:inset 0 0 0 1px #e2dfd6, 0 2px 10px #00000014; font:inherit; font-size:17px; font-weight:700; letter-spacing:-.2px; color:#4f4b45; cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -492,7 +493,7 @@ __VOICE_CSS__
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button><span id="st-read-place" hidden></span></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页"><i class="bk-ic"></i>__BACK_LOGO__</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页"><i class="bk-ic"></i>__BACK_LOGO__</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1308,7 +1309,7 @@ ${HOME_TILES_JS}
       toc: Boolean(hwp || inBook), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
       ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
       day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
-      readable: readReady(), shown: RD.shown, place: readPlace(p), read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
+      readable: readReady(), shown: RD.shown, read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
   };
   /** 翻页、圈画、交给老师、老师落笔马上记。滚动和连续写合并，停手或离开时补最后一份。 */
   const lsCapture = () => {
@@ -2945,13 +2946,6 @@ __REEL_DOCK_JS__
     ZR.id = ''; ZR.label = ''; ZR.say = { t, py: typeof py === 'string' ? py : '' }; ZR.at = LS.l.at; ZR.mode = '';
     readGo();
   };
-  /** 读的时候顶栏点读那一组下面写读到哪:第几页 · 叫法或第几段 */
-  const readPlace = (p) => {
-    if (!RD.shown || !p || RD.at !== p.id || RD.k < 0) return '';
-    const k = RD.k, info = RD.info[k], page = RD.turn?.printed ?? info?.printed?.[Math.max(0, RD.s)];
-    const first = info?.printed?.[0]?.split('–')[0], later = page && first && String(page).split('–')[0] !== first;
-    return [page ? '第' + page + '页' : '', (info?.label || (RD.nos[k] ? '第' + RD.nos[k] + '段' : '')) + (later ? '（续）' : '')].filter(Boolean).join(' · ');
-  };
   /** 顶栏右边(「目录」左边):能读的一课平时是「▶ 朗读」;读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回。
    *  录像里照记的画;旧录像记的是 reading(当展开) */
   const rdUi = (d) => {
@@ -2960,7 +2954,6 @@ __REEL_DOCK_JS__
     $('#stage').classList.toggle('rdon', shown);
     $('#st-read').hidden = !can || shown;
     $('#st-play').hidden = !shown;
-    const place = $('#st-read-place'); place.hidden = !(shown && d.place); place.textContent = d.place || '';
     // 只读一截、只念一项:钮不跟着变(不转圈、不变 ❚❚),这时按 ▶ 从它接着往下读
     const r0 = d.read && !d.read.zone && d.read.k >= 0 && !d.one ? d.read : null;
     const st = r0 && r0.mode === 'loading' ? 'wait' : r0 && r0.mode === 'playing' ? 'on' : 'off';

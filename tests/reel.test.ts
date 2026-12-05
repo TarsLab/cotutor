@@ -150,7 +150,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
 }
 {
   const desk = { hand: 'right', give: false, toc: true, prev: '', next: '', day: '', readable: true, one: false, rate: 1, read: null };
-  check('顶栏的记录:展开的(shown)、旧录像的朗读模式(reading)都收;读到哪、⏭ 的读屏名收字;两样都没有的丢',
+  check('顶栏的记录:展开的(shown)、旧录像的朗读模式(reading)都收;⏭ 的读屏名收字,旧录像的读到哪照收;两样都没有的丢',
     playRecordOk({ at: 1, k: 'desk', d: { ...desk, shown: true, place: '第 12 页 · 第 2 段', next1: '下一题', again: '这一题再听一遍' } }) && playRecordOk({ at: 1, k: 'desk', d: { ...desk, reading: false } }) &&
     !playRecordOk({ at: 1, k: 'desk', d: desk }) && !playRecordOk({ at: 1, k: 'desk', d: { ...desk, shown: true, next1: 3 } }));
 }

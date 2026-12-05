@@ -10,6 +10,7 @@ import { bookPageNames } from '../src/memory/textbook-page-names.ts';
 import { linePermille } from '../src/memory/textbook-zones-rules.ts';
 import { bookWordTables } from '../src/memory/textbook-words.ts';
 import { bookChrome, needsZones, walkZones } from '../src/schema/index.ts';
+import { partPages } from '../tests/_read-pages.ts';
 
 const reviewed = `
 3 characters:7-8 models:9-16
@@ -117,7 +118,7 @@ export function checkGradeTwo(book, pagesOfZones) {
       const [col] = p.info.label.split('第');
       columns.set(col, 1 + (columns.get(col) ?? 0));
       assert.ok(bookTarget(t.pages, t.sheets, t.blocks, p.info.label), e.title + p.info.label);
-      assert.ok(p.info.printed.every(Boolean) && p.says.every(boxes => boxes.length), e.title + p.info.label);
+      assert.ok(partPages(t.pages, t.sheets, p).every(Boolean) && p.says.every(boxes => boxes.length), e.title + p.info.label);
       const [x, y, x2, y2] = p.says[0][0];
       assert.equal(readClauseAt(parts, (x + x2) / 2, (y + y2) / 2, 0)?.k, k, e.title + p.info.label);
     }
@@ -125,8 +126,8 @@ export function checkGradeTwo(book, pagesOfZones) {
     const byLabel = Object.fromEntries(texts.map(x => [x.label, readLessonText([x])]));
     assert.doesNotMatch(Object.values(byLabel).join(''), /本文(?:作者|根据|选自)|仅供个人|[◇◎①]/);
     spoken.push(byLabel);
-    if (i === 0) assert.deepEqual([...new Set(parts.find(p => p.info.label === '字词句运用第 2 题').info.printed)], ['11', '12']);
-    if (i === 3) assert.deepEqual([...new Set(parts.at(-1).info.printed)], ['52', '53']);
+    if (i === 0) assert.deepEqual([...new Set(partPages(t.pages, t.sheets, parts.find(p => p.info.label === '字词句运用第 2 题')))], ['11', '12']);
+    if (i === 3) assert.deepEqual([...new Set(partPages(t.pages, t.sheets, parts.at(-1)))], ['52', '53']);
   }
   assert.match(spoken[0]['字词句运用第 1 题'], /迎上去、追上去。穿衣裳、披红袍。/);
   assert.match(spoken[0]['字词句运用第 2 题'], /开大会。$/);

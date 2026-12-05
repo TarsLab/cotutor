@@ -15,6 +15,7 @@ import { basename, resolve } from 'node:path';
 import { bookPageOf, pageText, tocEntries } from '../src/board/lesson-fit.ts';
 import { BOOK_MAX_PAGES, bookReadParts, bookReadTexts, lessonName, numberedPinyin, readLessonText, readTimes, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { bookIndex } from '../src/memory/textbook-pdf.ts';
+import { partPages } from '../tests/_read-pages.ts';
 import { bookZones } from '../src/memory/textbook-zones.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { walkZones } from '../src/schema/zones.ts';
@@ -121,7 +122,7 @@ for (const book of books.filter(b => !select || b.file.includes(select[0]+'年�
     const pages = index.pages.filter(p => p.n >= entry.pages[0] && p.n <= entry.pages[1]).slice(0, BOOK_MAX_PAGES);
     const blocks = zoneBlocks(pages, pages.map(p => rules[p.n]), index.layout);
     const t = read(entry), parts = bookReadParts(t.pages, t.sheets, blocks);
-    assert.ok(parts.length && parts.every(p => p.info.label && p.info.printed.every(Boolean) && p.says.every(rects => rects.length)), file + title);
+    assert.ok(parts.length && parts.every(p => p.info.label && partPages(t.pages, t.sheets, p).every(Boolean) && p.says.every(rects => rects.length)), file + title);
     withText++; tasks += parts.length;
   }
   if (index.title.includes('二年级上')) {
@@ -146,7 +147,7 @@ for (const book of books.filter(b => !select || b.file.includes(select[0]+'年�
     const spoken = readLessonText(texts), pos = spoken.indexOf('色味双美');
     assert.ok(pos >= 0);
     const words = [...spoken].map((text, i) => ({ text, begin_time: i * 100, end_time: (i + 1) * 100 }));
-    assert.ok(readTimes(texts, words, t.pages).turns.some(turn => turn.printed === 3 && turn.at === (pos + 3) * 100));
+    assert.ok(readTimes(texts, words, t.pages).turns.some(turn => t.pages.find(p => p.n === turn.n)?.printed === 3 && turn.at === (pos + 3) * 100));
   }
   for (const page of pagesOfZones) {
     walkZones(page.zones, zone => {

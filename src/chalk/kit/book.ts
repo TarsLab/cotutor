@@ -662,7 +662,7 @@ function phoneticWords(tokens: string[], isolated: boolean): Record<string, stri
   return sounds;
 }
 
-interface ReadTurn { k: number; s: number; at: number; n: number; printed: number | null }
+interface ReadTurn { k: number; s: number; at: number; n: number }
 
 /** 跨页的段按原书字行认出每个字在哪张纸，与声音中同一个字的起点配对。 */
 function pageLetters(x: ReadText, pages: readonly BookPage[]) {
@@ -681,21 +681,37 @@ function pageLetters(x: ReadText, pages: readonly BookPage[]) {
   };
 }
 
+/** 合成时给了读音的字,回来的不是字,是一段一段拼音(「[zh]」「[ǎng]」,标点照样粘在前面) */
+const SOUND_PIECE = /^(\p{P}*)\[[^\]]*\]$/u;
+
 /**
  * 整篇的声音里每一句从第几毫秒起(times[k][s]):把合成回来的字(一个字一条,标点粘在后一个字前面)连成一串,
  * 句里的字(不算标点、空白)照先后一个一个对上去,句的起点 = 对上的第一个字的起点;一个字都没对上的句照前一句。
  * 句子开头的字对不上时(页上印「1928年」,合成回来是「一九二八年」),起点往前取到对上的那个字之前最近的停顿后的第一个字,
  * 没有停顿就取上一句对完的下一个字——不然从这一句起读会跳过开头的数。
+ * 给了读音的字(识字表、写字表每个字都给)回来是连着的几段拼音,时间是照段数平摊的(2026-12-06 实测:不给读音回真字和真时间,
+ * 给了的只回「[j][ī]、[f][ēi]」);连着的几段(中间没标点)并成一个占位,它前面是哪个字就对哪个字:只对正好轮到的那个,
+ * 停顿后的占位只给一句的头一个字(一个词整个给了读音时只回一组,不让词的第二个字吃掉下一项的那组)。
  * end = 最后一个字读完
  */
 export function readTimes(texts: readonly ReadText[], words: readonly { text: string; begin_time: number; end_time: number }[], pages: readonly BookPage[] = []): { times: number[][]; end: number; turns?: ReadTurn[] } {
-  // pause = 这个字前面粘着标点:一个停顿后的第一个字
-  const chars: { c: string; t: number; pause: boolean }[] = [];
-  let pause = false;
-  for (const w of words) for (const c of Array.from(w.text)) {
-    if (PUNCT.test(c)) { pause = true; continue; }
-    chars.push({ c, t: w.begin_time, pause });
-    pause = false;
+  // pause = 这个字前面粘着标点:一个停顿后的第一个字;sound = 给了读音的字回来的那组拼音的占位
+  const chars: { c: string; t: number; pause: boolean; sound?: true }[] = [];
+  let pause = false, inSound = false;
+  for (const w of words) {
+    const piece = SOUND_PIECE.exec(w.text);
+    if (piece) {
+      if (piece[1]) pause = true;
+      if (!inSound || piece[1]) chars.push({ c: '', t: w.begin_time, pause, sound: true });
+      pause = false; inSound = true;
+      continue;
+    }
+    inSound = false;
+    for (const c of Array.from(w.text)) {
+      if (PUNCT.test(c)) { pause = true; continue; }
+      chars.push({ c, t: w.begin_time, pause });
+      pause = false;
+    }
   }
   let at = 0, prev = 0;
   const turns: ReadTurn[] = [], sources = texts.map((x) => pageLetters(x, pages));
@@ -706,14 +722,15 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
       if (PUNCT.test(c)) continue;
       const pg = sources[k]?.(c);
       let j = at;
-      while (j < chars.length && j < at + SAY_LOOK && chars[j].c !== c) j++;
-      if (j >= chars.length || chars[j].c !== c) { if (start === null) missed = true; continue; }
+      const sound = chars[at]?.sound && (start === null || !chars[at].pause);
+      if (!sound) while (j < chars.length && j < at + SAY_LOOK && chars[j].c !== c) j++;
+      if (!sound && (j >= chars.length || chars[j].c !== c)) { if (start === null) missed = true; continue; }
       if (start === null) {
         let from = j;
         if (missed) while (from > at && !chars[from].pause) from--;
         start = chars[from].t;
       }
-      if (pg && pg.n !== edges.at(-1)?.n) edges.push({ k, s, at: chars[j].t, n: pg.n, printed: pg.printed });
+      if (pg && pg.n !== edges.at(-1)?.n) edges.push({ k, s, at: chars[j].t, n: pg.n });
       at = j + 1;
     }
     if (edges.length > 1) turns.push(...edges);
@@ -724,10 +741,10 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
 }
 
 /**
- * 每截对应的印刷页，跨页用起止页码。label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
+ * label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
-export interface ReadPartInfo { printed: string[]; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
+export interface ReadPartInfo { label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
 
 /**
  * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
@@ -741,12 +758,8 @@ export function bookReadParts(pages: readonly BookPage[], sheets: readonly BookS
 export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookSheet[], texts: readonly ReadText[]): ReadPart[] {
   return texts.map((x) => {
     const says = readSays(pages, sheets, x);
-    const printed = says.map((boxes) => {
-      const nums = boxes.map((b) => pages.find((p) => p.n === bookPageAt(sheets, (b[1] + b[3]) / 2))?.printed).filter((n): n is number => typeof n === 'number');
-      return nums.length ? [...new Set([nums[0], nums[nums.length - 1]])].join('–') : '';
-    });
     const box = union(says.flat());
-    return { no: x.no, sents: x.sents, says, info: { printed, ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
+    return { no: x.no, sents: x.sents, says, info: { ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 
@@ -824,57 +837,68 @@ function blockBox(pages: readonly BookPage[], sheets: readonly BookSheet[], b: B
 }
 
 const PUNCT = /[\s\p{P}\p{S}]/u;
+const LATIN = /[A-Za-z]/;
 
-/** 一课的字连成一串(照行的先后),每个字记着它在哪页哪行第几个 */
-function stream(pages: readonly BookPage[]): { c: string; n: number; i: number; k: number }[] {
-  return pages.flatMap((p) => p.lines.flatMap((l, i) => (bookChrome(p, l) ? [] : l.chars.flatMap((ch, k) => (PUNCT.test(ch.c) ? [] : [{ c: ch.c, n: p.n, i, k }])))));
+/** 照阅读顺序找字。英文词界照印着的空格、PDF 的字距和分开的文字框。 */
+function stream(pages: readonly BookPage[]) {
+  return pages.flatMap((p) => p.lines.flatMap((l, i) => bookChrome(p, l) ? [] : l.chars.flatMap((ch, k) => {
+    if (PUNCT.test(ch.c)) return [];
+    const prev = l.chars[k - 1];
+    const wordStart = !prev || !LATIN.test(prev.c) || ch.sp === true || ch.x1 - prev.x2 > l.z * 0.2;
+    return [{ c: ch.c, n: p.n, i, k, wordStart }];
+  })));
 }
 
-/** 一段原文在哪:不管标点、空格、换行;找到第一处(在一行里的优先,给了 within 再先找和它挨着的),回这几个字所在的行与字 */
-function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null): { refs: { n: number; i: number }[]; box: Box; rows: Box[]; py: boolean } | null {
-  const q = Array.from(text).filter((c) => !PUNCT.test(c)).join('');
-  if (!q) return null;
+/** 一段原文在哪。英文明确分开的词要对上词界(「r d」不能命中 words)，其余原文仍可略过标点、换行。 */
+function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null) {
+  const spacedEnglish = /[A-Za-z][\s_]+[A-Za-z]/.test(text);
+  const q = Array.from(text).flatMap((c, i, cs) => PUNCT.test(c) ? [] : [{ c, wordStart: !i || !LATIN.test(cs[i - 1]) }]);
+  if (!q.length) return null;
   const s = stream(pages);
-  const hay = s.map((x) => x.c).join('');
   const hits: number[] = [];
-  for (let at = hay.indexOf(q); at >= 0; at = hay.indexOf(q, at + 1)) hits.push(at);
+  for (let at = 0; at <= s.length - q.length; at++) {
+    if (s[at].c !== q[0].c) continue;
+    if (!q.every((ch, k) => ch.c === s[at + k].c && (!spacedEnglish || !LATIN.test(ch.c) || ch.wordStart === s[at + k].wordStart))) continue;
+    const next = s[at + q.length];
+    if (spacedEnglish && LATIN.test(q[q.length - 1].c) && next && LATIN.test(next.c) && !next.wordStart) continue;
+    hits.push(at);
+  }
   if (!hits.length) return null;
-  const boxOf = (at: number): { refs: { n: number; i: number }[]; box: Box; rows: Box[]; py: boolean } => {
+  const boxOf = (at: number) => {
     const xs = s.slice(at, at + q.length);
     let py = false;
-    // 一行一截(这几个字在这一行的那一段):「看」一句原话时舞台照它刷
-    const perLine = new Map<string, Box[]>();
-    const boxes = xs.map((x) => {
+    const refs: { n: number; i: number }[] = [];
+    const pieces: Box[] = [];
+    for (const x of xs) {
       const p = pages.find((pp) => pp.n === x.n)!, sh = sheetOf(sheets, x.n)!, l = p.lines[x.i], ch = l.chars[x.k];
       const b = toScene(sh, ch.x1, l.y1, ch.x2, l.y2);
       if (ch.py) py = true;
-      const key = `${x.n}.${x.i}`;
-      perLine.set(key, [...(perLine.get(key) ?? []), b]);
-      return b;
-    });
-    const refs = [...new Map(xs.map((x) => [`${x.n}.${x.i}`, { n: x.n, i: x.i }])).values()];
-    return { refs, box: union(boxes)!, rows: [...perLine.values()].map((bs) => union(bs)!), py };
+      const prev = refs.at(-1);
+      if (prev?.n === x.n && prev.i === x.i) pieces[pieces.length - 1] = union([pieces[pieces.length - 1], b])!;
+      else { refs.push({ n: x.n, i: x.i }); pieces.push(b); }
+    }
+    // 填字格两侧常是两个文字框，印在同一行就合起来；真正换行仍各画一截。
+    const rows: Box[] = [];
+    for (const [i, b] of pieces.entries()) {
+      const last = rows.at(-1);
+      if (last && refs[i - 1].n === refs[i].n && b[0] >= last[2]
+        && Math.min(last[3], b[3]) - Math.max(last[1], b[1]) >= Math.max(last[3] - last[1], b[3] - b[1]) / 2) {
+        rows[rows.length - 1] = union([last, b])!;
+      } else rows.push(b);
+    }
+    const local = within && pieces.every(b => b[0] < within[2] && b[2] > within[0] && b[1] < within[3] && b[3] > within[1]);
+    return { refs, rows, py, local };
   };
-  // 在一行里的那几处优先:短的(盖: 12)跨行拼出来的多半是巧合(表头末尾的 1 接下一格的 2);长的原话跨行时还是找得到
   const found = hits.map(boxOf);
-  const all = found.some((h) => h.refs.length === 1) ? found.filter((h) => h.refs.length === 1) : found;
-  if (within) {
-    const inside = all.find((h) => h.box[0] < within[2] && h.box[2] > within[0] && h.box[1] < within[3] && h.box[3] > within[1]);
-    if (inside) return inside;
-  }
-  return all[0];
+  const local = found.filter(h => h.local);
+  const candidates = local.length ? local : found;
+  // 同一范围里先取单个文字框，再取同一行。表头末尾的 1 和下一格的 2 也可能拼出「12」。
+  return candidates.find(h => h.refs.length === 1) ?? candidates.find(h => h.rows.length === 1) ?? candidates[0];
 }
 
 /** 一个字词在哪(圈、遮用):只要这几个字的框;跨了行只取第一行那一截 */
 export function bookFind(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null): Box | null {
-  const hit = findText(pages, sheets, text, within);
-  if (!hit) return null;
-  if (hit.refs.length === 1) return hit.box;
-  const first = hit.refs[0];
-  const p = pages.find((x) => x.n === first.n)!, l = p.lines[first.i];
-  const sh = sheetOf(sheets, first.n)!;
-  const y1 = sh.top + l.y1 * sh.s;
-  return [hit.box[0] < l.x2 * sh.s ? hit.box[0] : r1(l.x1 * sh.s), r1(y1), r1(l.x2 * sh.s), r1(sh.top + l.y2 * sh.s)];
+  return findText(pages, sheets, text, within)?.rows[0] ?? null;
 }
 
 /**
@@ -883,8 +907,7 @@ export function bookFind(pages: readonly BookPage[], sheets: readonly BookSheet[
  */
 export function bookSpot(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null): { box: Box; rows: Box[]; py: boolean } | null {
   const hit = findText(pages, sheets, text, within);
-  const box = hit ? bookFind(pages, sheets, text, within) : null;
-  return hit && box ? { box, rows: hit.rows, py: hit.py } : null;
+  return hit ? { box: hit.rows[0], rows: hit.rows, py: hit.py } : null;
 }
 
 /** 一块连着它里面的那几块(kids);照片、练习册的块没有 kids,只是它自己 */

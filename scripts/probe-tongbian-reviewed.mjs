@@ -7,6 +7,7 @@ import { checkZonePages } from '../src/app/textbook-editor.ts';
 import { bookPageNames } from '../src/memory/textbook-page-names.ts';
 import { linePermille } from '../src/memory/textbook-zones-rules.ts';
 import { bookChrome, needsZones, walkZones } from '../src/schema/index.ts';
+import { partPages } from '../tests/_read-pages.ts';
 
 export function checkReviewed(book, pages, slug, expected) {
   const names = new Map(bookPageNames(book.index).pages.map((p) => [p.n, p]));
@@ -192,11 +193,11 @@ export function checkFirstGrade(book, pages) {
   for (const g of gardens)
     for (const p of g.parts) {
       assert.ok(bookTarget(g.pages, g.sheets, g.blocks, p.info.label), p.info.label);
-      assert.ok(p.info.printed.every(Boolean) && p.says.every((rs) => rs.length));
+      assert.ok(partPages(g.pages, g.sheets, p).every(Boolean) && p.says.every((rs) => rs.length));
     }
   const spelling = gardens[3].texts.find((t) => t.label === '用拼音第 4 题');
   assert.equal(Object.keys(spelling.phonics).length, 63);
   assert.match(spelling.sents.join(''), /n、l、g、k、h、j/);
-  assert.deepEqual([...new Set(gardens[1].parts.at(-1).info.printed)], ['30', '31']);
+  assert.deepEqual([...new Set(partPages(gardens[1].pages, gardens[1].sheets, gardens[1].parts.at(-1)))], ['30', '31']);
   console.log('一上核准 40 页 245 行，14 课拼音逐项可点，识字表 284 字次、8 个园地 56 道题。');
 }

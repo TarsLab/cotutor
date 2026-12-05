@@ -17,7 +17,7 @@
  *  九、翻到下一课:顶栏收回成「▶ 朗读」。
  *  十(给 --math-pdf 时):回首页进数学课本,孩子说「我要预习6的乘法口诀」(老师看例 4);按「▶ 朗读」读窗里那一道题:假配音只收到这一道(算式念成话),
  *      读完停、整道题淡淡留着,▶ 的读屏名「这一题再听一遍」;⏭(读屏名「下一题」)读下一道;按住题里的一个字弹田字格。
- * iPad 横屏各截一张。
+ * iPad 横屏各截一张;❚❚ 停下时另核对展开的一组在横屏、竖屏、手机上的间距(竖屏、手机也截)。
  * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--math-pdf <数学课本 PDF>] [--zones <分块包>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
@@ -266,6 +266,18 @@ try {
   const lp = await lit(), rf = frames.slice(nf2).find((f) => f.t === 'board' && f.body?.k === 'read');
   ok('按 ❚❚:停下,底色淡一半留着;报 read 到第 7 段、0.75 倍速', (await pp()) === 'off' && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
   console.log('  ', await shot('3-暂停.png'));
+  // 展开的那一组横屏、竖屏、手机:▶ · ⏭ · 倍速 · 目录之间空 20,和首页、课名谁也不压谁,都在屏里;钮下面不写读到第几页
+  for (const [w, h, name] of [[1180, 820, '横屏'], [744, 1133, '竖屏'], [390, 844, '手机']]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    const bar = await evaluate(`(() => { const r = (x) => { const e = document.querySelector(x); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.left), Math.round(b.right)] : null; };
+      return { x: r('#st-x'), nav: r('#st-nav'), pp: r('#st-pp'), nx: r('#st-nx'), rate: r('#st-rate'), toc: r('#st-toc'), place: Boolean(document.querySelector('#st-read-place')) }; })()`);
+    const row = [bar.x, bar.nav, bar.pp, bar.nx, bar.rate, bar.toc].filter(Boolean);
+    const gaps = bar.pp && bar.nx && bar.rate && bar.toc ? [[bar.pp, bar.nx], [bar.nx, bar.rate], [bar.rate, bar.toc]].map(([a, b]) => b[0] - a[1]) : [];
+    ok(`${name}(${w} 宽)展开的一组空 20、不压首页和课名、都在屏里,钮下面不写第几页`, gaps.length === 3 && gaps.every((g) => Math.abs(g - 20) <= 1) && row.every((b, i) => i === 0 || row[i - 1][1] <= b[0]) && row[0][0] >= 0 && row.at(-1)[1] <= w && !bar.place, JSON.stringify({ gaps, ...bar }));
+    if (w !== 1180) console.log('  ', await shot(`3-暂停-${name}.png`));
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
   const log = await readBoard(wsx, T, (await day()).date, (await day()).messages.slice(-1)[0].thread);
   ok('服务端记进板的日志', log.some((e) => e.k === 'read' && e.to === 7), JSON.stringify(log.slice(-3)));

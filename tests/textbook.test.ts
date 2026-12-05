@@ -150,6 +150,13 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
   check('点读整篇的时间:一截开头是数字,从读这个数的第一个字起(不从「年」起)', a.times[1][0] === 500 && a.times[1][1] === 1000, JSON.stringify(a));
   const b = readTimes(say(['生于28。', '9岁。']), timed(['生', '于', '二', '十', '八', '。九', '岁', '。']));
   check('点读整篇的时间:上一截结尾、这一截开头都是数字,从停顿后的第一个字起', b.times[0][0] === 0 && b.times[0][1] === 500, JSON.stringify(b));
+  // 识字表、写字表每个字都给了读音:回来的是一段段拼音,时间摊平(2026-12-06 实测)
+  const c = readTimes(say(['机', '飞', '吹']), timed(['[j]', '[ī]', '、[f]', '[ēi]', '、[ch]', '[uī]']));
+  check('点读整篇的时间:每个字都给了读音,一个字的拼音段对一个字', JSON.stringify(c.times) === '[[0,200,400]]', JSON.stringify(c));
+  const d = readTimes(say(['春', '长', '花']), timed(['春', '、[zh]', '[ǎng]', '、花']));
+  check('点读整篇的时间:只有一个字给了读音,别的字照字对', JSON.stringify(d.times) === '[[0,100,300]]', JSON.stringify(d));
+  const e = readTimes(say(['长大', '认真', '花']), timed(['[zh]', '[ǎng]', '[d]', '[à]', '、[r]', '[èn]', '[zh]', '[ēn]', '、花']));
+  check('点读整篇的时间:一个词整个给了读音,从这一段拼音起', JSON.stringify(e.times) === '[[0,400,800]]', JSON.stringify(e));
 }
 {
   const sh = bookSheets(fish, undefined, bookCut(ix.pages));
@@ -158,7 +165,7 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
   const clock = [...spoken].map((text, i) => ({ text, begin_time: i * 100, end_time: (i + 1) * 100 }));
   const turns = readTimes(texts, clock, fish).turns ?? [];
   const boundary = (spoken.indexOf('泡泡飞呀飞') + '泡泡飞呀'.length) * 100;
-  check('跨页的一截连着配音，到下一页第一个「飞」的字音才切页', turns.length === 2 && turns[0].printed === 1 && turns[1].printed === 2 && turns[1].at === boundary, JSON.stringify(turns));
+  check('跨页的一截连着配音，到下一页第一个「飞」的字音才切页', turns.length === 2 && fish.find((p) => p.n === turns[0].n)?.printed === 1 && fish.find((p) => p.n === turns[1].n)?.printed === 2 && turns[1].at === boundary, JSON.stringify(turns));
   const t = parts.find((x) => x.no === 0)!;
   check('点读的几块:和服务端合成的一样分(标题、每一段都在,不看段首有没有缩进)', parts.map((x) => `${x.no}:${x.sents.length}`).join() === bookReadTexts(fish, blocks).map((x) => `${x.no}:${x.sents.length}`).join(), JSON.stringify(parts.map((x) => x.no)));
   // 正在读的那一截铺在哪:一截一行一个框,从这截第一个字到最后一个字,连着头上的拼音

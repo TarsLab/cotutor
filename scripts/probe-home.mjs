@@ -211,14 +211,26 @@ try {
     testPaper.buttons.reverse(); redrawHome();
   })()`);
   ok('中途重排以入口身份恢复原位置和键盘读序', await until(`document.querySelector('${dense} .bt-lecture')?.dataset.bid === testPaper.buttons.find(b => b.kind === 'lecture').id`) && await anchored(beforeOrder));
-  const beforeLive = await visibleAnchor();
-  await evaluate(`(() => { window.held = ${boxOf(first)};
-    testPaper.tiles.find(t => t.id === 'check').live.image = document.querySelector('#tab-math-tutor img').getAttribute('src');
+  // 照片册续着只挂书签、不半开(服务端不给续页的图);半开的续页留给练习册，这里先在纸上加一册练习册，再只让它续上
+  ok('照片册续着只挂书签和「接着」，不半开', await evaluate(`(() => {
+    const c = document.querySelector('${dense} [data-tile=check]');
+    return Boolean(c?.querySelector('.home-ribbon') && c.querySelector('.resume-mark') && !c.querySelector('.open-book'));
+  })()`));
+  await evaluate(`(() => { const src = document.querySelector('#tab-math-tutor img').getAttribute('src');
+    testPaper.buttons.unshift({ kind: 'start', id: 'workbook/probe', label: '练习册', base: 'workbook', cover: { kind: 'workbook', image: src } });
     redrawHome();
   })()`);
-  ok('只更新续册时，其他格中的海报继续沿用', await until(`document.querySelector('${dense} [data-tile=check] .has-page .book-page img')?.naturalWidth && held === ${boxOf(first)}`) && await anchored(beforeLive));
-  ok('翻盖和书签都让出整张续页，照片保持原比例', await evaluate(`(() => {
-    const spread = document.querySelector('${dense} [data-tile=check] .has-page');
+  await until(`document.querySelector('${dense} [data-bid="workbook/probe"]')`);
+  await sleep(300);
+  const beforeLive = await visibleAnchor();
+  await evaluate(`(() => { window.held = ${boxOf(first)}; window.heldCheck = document.querySelector('${dense} [data-tile=check]');
+    const wb = testPaper.buttons.find(b => b.id === 'workbook/probe');
+    wb.live = { thread: '1200-1', image: wb.cover.image };
+    redrawHome();
+  })()`);
+  ok('只更新续册时，其他格中的海报继续沿用', await until(`document.querySelector('${dense} [data-bid="workbook/probe"] .has-page .book-page img')?.naturalWidth && held === ${boxOf(first)} && heldCheck === document.querySelector('${dense} [data-tile=check]')`) && await anchored(beforeLive));
+  ok('翻盖和书签都让出整张续页，续页保持原比例', await evaluate(`(() => {
+    const spread = document.querySelector('${dense} [data-bid="workbook/probe"] .has-page');
     if (!spread) return false;
     const img = spread.querySelector('.book-page img'), start = img.getBoundingClientRect().left;
     return getComputedStyle(img).objectFit === 'contain' && ['.cv','.home-ribbon'].every(s => spread.querySelector(s).getBoundingClientRect().right <= start + 1);

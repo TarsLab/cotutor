@@ -49,6 +49,7 @@ import { kidPage } from '../../ui/kid/kid-page.ts';
 import { KID_SW_JS } from '../../ui/kid/offline-sw.ts';
 import { parentPage } from '../../ui/parent/parent-page.ts';
 import { photoBookNames, kidHomeView } from '../../runtime/home/store.ts';
+import { photoCoverFile } from '../../runtime/home/photo-cover.ts';
 import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
@@ -899,16 +900,18 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       return { status: 404, json: { error: 'not_found' } };
     }
-    // 照片册：GET photo 是封面与目录缩图；GET days 是目录；GET past 只取窗里的 src。
+    // 照片册：GET photo 是目录缩图(原图)；GET cover 是首页封面上那张(裁好、缩好，v 是指纹)；GET days 是目录；GET past 只取窗里的 src。
     // POST earlier 按话题、游标向前接两周，不开老师的一轮。
     if (p.startsWith('/api/kid/homework/')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const t = ws.config.tutors[tutor];
       if (!t) return { status: 404, json: { error: 'not_found' } };
-      if (p === '/api/kid/homework/photo' && method === 'GET') {
+      if ((p === '/api/kid/homework/photo' || p === '/api/kid/homework/cover') && method === 'GET') {
         const book = photoBook(ws, tutor, q.get('book') ?? undefined);
         if (!(await photoBookNames(ws, tutor)).includes(book.title)) return { status: 404, json: { error: 'not_found' } };
-        const file = await homeworkFile(book.dir, book.subject, q.get('day') ?? '', q.get('f') ?? '');
+        const day = q.get('day') ?? '', name = q.get('f') ?? '';
+        const photo = await homeworkFile(book.dir, book.subject, day, name);
+        const file = photo && p === '/api/kid/homework/cover' ? await photoCoverFile(ws, photo, day, name) : photo;
         return file ? { status: 200, file, contentType: IMAGE_TYPES[extname(file).slice(1).toLowerCase()] } : { status: 404, json: { error: 'not_found' } };
       }
       const date = q.get('date') ?? '', thread = q.get('thread') ?? '';

@@ -34,11 +34,20 @@ body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5
 /* 自绘封面以纹理铺满格框，唯一的题签贴在布面上。原图和半开的内页在题签上方独占一栏。 */
 .home-panels .cv, .home-panels .open-book { position:relative; display:block; width:100%; height:100%; }
 .home-panels .cv { overflow:hidden; border-radius:inherit; background:color-mix(in srgb,var(--sc) 17%,#f6eddd); }
-.home-panels .cv.nopic { background-color:color-mix(in srgb,var(--sc) 76%,#867765); background-image:linear-gradient(90deg,#2e302324,transparent 3%,#fff6 3.7%,transparent 5%),repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#392e2517 0 1px,transparent 1px 4px); }
+.home-panels .cv.nopic, .home-panels .cv-hw { background-color:color-mix(in srgb,var(--sc) 76%,#867765); background-image:linear-gradient(90deg,#2e302324,transparent 3%,#fff6 3.7%,transparent 5%),repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,#392e2517 0 1px,transparent 1px 4px); }
+/* 照片册：布面封面上贴一张冲印的照片，白边、微斜、顶上一条胶带。照片(服务端裁到字、缩好的)照自己的比例放，横竖都行；角签和书签不压它 */
+.home-panels .cv-hw { container-type:size; }
+.home-panels .cv-hw .print { position:absolute; left:50%; top:44%; padding:max(5px,2.8cqw); background:#fffefa; translate:-50% -50%; rotate:-2deg; box-shadow:0 1px 2px #1e080e52, 0 12px 22px #1e080e4d; opacity:0; transition:opacity .2s; }
+.home-panels .cv-hw.pic .print { opacity:1; }
+.home-panels .cv-hw .print img { display:block; width:auto; height:auto; max-width:74cqw; max-height:66cqh; filter:brightness(1.06) contrast(1.08); }
+.home-panels .cv-hw .print::after { content:''; position:absolute; left:50%; top:max(-13px,-5cqw); width:max(40px,26cqw); height:max(14px,7.5cqw); translate:-50% 0; rotate:-4deg; background:#faf1d8dc; box-shadow:0 1px 1px #0000001a; }
 .home-panels .cv > img, .home-panels .book-page img, .home-panels .lp img, .home-panels .lp video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; background:#fffdf6; }
 /* 封面和照片铺满整格：格型就是按它们的比例挑的，差一点就裁掉一点，不留白边 */
 .home-panels .cv > img { object-fit:cover; }
 .home-panels .cv.nopic img, .home-panels .lp.nopic img { display:none; }
+/* 图下完才露出来：平板上首页一打开要拉好几兆，没下完的 JPEG 只画出上面一截(2026-12-05 iPad 截图)，先露底下的学科色和记号 */
+.home-panels .cv > img, .home-panels .lp > img { opacity:0; transition:opacity .2s; }
+.home-panels .cv.pic > img, .home-panels .lp.pic > img { opacity:1; }
 .cover-mark { position:absolute; inset:var(--panel-inset); pointer-events:none; }
 .cover-mark svg { position:absolute; top:4%; right:calc(14% * var(--bm-right)); width:auto; height:calc(54% * var(--bm-k)); opacity:var(--bm-o); }
 .home-panels .book-page { display:none; position:absolute; inset:0; overflow:hidden; border:1px solid #46371e35; border-radius:3px; background:#fffdf6; }

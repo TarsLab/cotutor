@@ -674,15 +674,24 @@ ${HOME_TILES_JS}
     live ? h('small', { class: 'resume-mark' }, lesson ? '接着 · ' + lesson : '接着')
       : bookName ? h('small', { class: 'lesson-title' }, bookName)
       : detail ? h('small', { class: 'caption-detail' }, detail) : null);
+  // 照片册是布面封面上贴一张冲印的照片(白边、微斜、一条胶带):孩子拍的照片灰、斜、皱，铺满整格不好看
   const coverArt = (t, c) => {
     const box = h('span', { class: 'cv cv-' + (c.kind === 'homework' ? 'hw' : c.kind === 'workbook' ? 'wb' : 'book') });
     if (c.kind !== 'homework') box.append(h('span', { class: 'cover-mark', html: markArt(t) }));
-    if (c.image) box.append(h('img', { src: c.image, alt: '', loading: 'lazy', decoding: 'async',
-      on: { error: () => box.classList.add('nopic') } }));
-    else box.classList.add('nopic');
+    const img = c.image && whole(box, h('img', { src: c.image, alt: '', loading: 'lazy', decoding: 'async' }));
+    if (!img) box.classList.add('nopic');
+    else box.append(c.kind === 'homework' ? h('span', { class: 'print' }, img) : img);
     return box;
   };
-  // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。
+  /** 图整张下完才露(盒子加 pic,assets/home.css):没下完的 JPEG 只画出上面一截;取不到就是 nopic */
+  const whole = (box, img) => {
+    const done = () => { if (img.naturalWidth) box.classList.add('pic'); else box.classList.add('nopic'); };
+    img.addEventListener('load', done);
+    img.addEventListener('error', () => box.classList.add('nopic'));
+    if (img.complete && img.naturalWidth) box.classList.add('pic');
+    return img;
+  };
+  // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。照片册不翻开(服务端也不给续页的图)，续着只挂书签。
   const entryFace = (t, b, art) => {
     const cover = art || coverArt(t, b.cover);
     const live = b.live;
@@ -702,7 +711,7 @@ ${HOME_TILES_JS}
   const lecturePic = (b) => {
     const box = h('span', { class: 'lp' });
     if (b.video) { if (b.ms) box.append(lcVideoStill(b.bundle, b.ms)); }
-    else box.append(h('img', { alt: '', src: lcBundleUrl(b.bundle) + 'frame.svg?svg=end', on: { error: () => box.classList.add('nopic') } }));
+    else box.append(whole(box, h('img', { alt: '', src: lcBundleUrl(b.bundle) + 'frame.svg?svg=end' })));
     box.append(h('span', { class: 'pl', html: ICON.play }));
     return box;
   };

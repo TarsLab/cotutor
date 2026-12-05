@@ -183,8 +183,8 @@ try {
   await evaluate(`document.querySelector('#tabs .tab[data-tutor="${T}"]').click(), true`);
   await until(`document.querySelector('.pc[data-tutor="${T}"]').classList.contains('front')`, 5000);
   await sleep(800);
-  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry}'); const img = c?.querySelector('.cv-hw img'); return img?.complete && img.naturalWidth ? { day: c.querySelector('.caption-detail')?.textContent, label: c.querySelector('.lesson-title')?.textContent || c.querySelector('.btx').textContent } : null; })()`);
-  ok(bookTitle + '的封面带着最近那一张和那天', hwCover?.label === bookTitle && hwCover?.day === '11月20日', JSON.stringify(hwCover));
+  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry}'); const img = c?.querySelector('.cv-hw.pic .print img'); return img?.complete && img.naturalWidth ? { day: new URL(img.src).searchParams.get('day'), long: Math.max(img.naturalWidth, img.naturalHeight), label: c.querySelector('.lesson-title')?.textContent || c.querySelector('.btx').textContent } : null; })()`);
+  ok(bookTitle + '的封面贴着最近那一张(缩好的)', hwCover?.label === bookTitle && hwCover?.day === '2026-11-20' && hwCover.long <= 640, JSON.stringify(hwCover));
   console.log('  ', await shot('0-首页.png'));
   const tile = await until(`(() => { const b = document.querySelector('[data-tutor="${T}"] ${entry}'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await tapAt(tile.x, tile.y);
@@ -291,7 +291,7 @@ try {
     await tapSel('#st-x');
     await until("!document.querySelector('#tutor').classList.contains('on')");
     const homeEntry = `.pc.front[data-tutor="${T}"] ${entry}`;
-    await until(`document.querySelector(${JSON.stringify(homeEntry + ' .open-book')})`);
+    await until(`document.querySelector(${JSON.stringify(homeEntry + ' .home-ribbon')})`);
     const hit = await tapSel(homeEntry);
     const back = await until(strip + " === '小狗抬头看着男孩。'", 12000);
     const today = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json;

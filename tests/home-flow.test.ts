@@ -99,9 +99,9 @@ try {
   const { writeIndex } = await import('../src/runtime/journal/store.ts');
   await writeIndex(ctx.ws, { ...index, messages: index.messages.map((m) => m.job === mt?.job ? { ...m, photos: [photo] } : m) });
   const checkLive = async () => tilesOf(await kidHome(), 'english-tutor').find((x) => x.id === 'check')?.live;
-  check('没有舞台预览时用最后发的照片', (await checkLive())?.image === '/api/kid/image?p=' + encodeURIComponent(photo));
   const preview = await route('PUT', '/api/kid/conversations/english-tutor/preview', ctx, { thread: mt?.thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
-  check('舞台预览优先，并带话题和日期', preview.status === 200 && (await checkLive())?.image?.includes('preview?thread=' + mt?.thread + '&date=2026-09-17'));
+  const cl = await checkLive();
+  check('照片册续着只给话题，不给续页的图(发过照片、有舞台预览都一样，首页只挂书签)', preview.status === 200 && cl?.thread === mt?.thread && cl?.image === null, JSON.stringify(cl));
   withTutor('english-tutor', { tiles: { check: false } });
   check('关掉的方砖不出', tilesOf(await kidHome(), 'english-tutor').map((x) => x.id).join() === 'textbook,talk');
   check('关掉的方砖点了 400(孩子端刷新首页)', (await kidSend('english-tutor', { text: '', via: { button: 'check' } })).status === 400);
@@ -165,6 +165,23 @@ try {
     const dvk = (await route('GET', '/api/kid/conversations/math-tutor/today', ctx)).json as { messages: { job: string; question: string | null }[] };
     const gone = [(await route('POST', `/api/conversations/math-tutor/${day}/threads/${dvm?.thread}/lesson/hand`, ctx, { label: 'x' })).status, (await route('GET', '/api/lessons', ctx)).status];
     check('工作台发的:记 from kid,孩子端看得到问句;家长端没有备课与交给孩子的接口', dv.status === 202 && dvm?.from === 'kid' && dvk.messages.find((m) => m.job === dvm.job)?.question === '工作台问一句' && gone.every((x) => x >= 400), JSON.stringify({ dvm, gone }));
+  }
+  {
+    // 练习册续着照旧半开：没有舞台预览用最后发的照片，有了用预览
+    const { writePracticeWorkbook } = await import('./_lecture-workbook.ts');
+    writePracticeWorkbook(ctx.ws.paths.workbooks);
+    const wbOf = async () => (await kidHome()).pages.find(p => p.tutor === 'math-tutor')?.buttons.find(b => b.id.startsWith('workbook/'));
+    const wbId = (await wbOf())?.id ?? '';
+    const sWb = await kidSend('math-tutor', { text: '', via: { button: wbId } });
+    await wait('math-tutor');
+    const wi = await readIndex(ctx.ws, 'math-tutor', '2026-09-17');
+    const wm = wi.messages.find((m) => m.job === (sWb.json as { job: string }).job);
+    const shot = 'captures/2026-09-17/1931-1.jpg';
+    await writeIndex(ctx.ws, { ...wi, messages: wi.messages.map((m) => m.job === wm?.job ? { ...m, photos: [shot] } : m) });
+    const wLive = async () => { const b = await wbOf(); return b && 'live' in b ? b.live : undefined; };
+    check('练习册续着、没有舞台预览时用最后发的照片', Boolean(wbId) && (await wLive())?.image === '/api/kid/image?p=' + encodeURIComponent(shot), JSON.stringify([wbId, sWb.status, await wLive()]));
+    const wp = await route('PUT', '/api/kid/conversations/math-tutor/preview', ctx, { thread: wm?.thread, image: 'data:image/jpeg;base64,/9j/2Q==' });
+    check('练习册续着、舞台预览优先，并带话题和日期', wp.status === 200 && Boolean((await wLive())?.image?.includes('preview?thread=' + wm?.thread + '&date=2026-09-17')));
   }
   const activity = join(root, 'agents', 'math-tutor', 'activities');
   writeFileSync(join(activity, '检查作业.md'), readFileSync(join(activity, '小课堂.md'), 'utf8').replace('name: 小课堂', 'name: 检查作业'));

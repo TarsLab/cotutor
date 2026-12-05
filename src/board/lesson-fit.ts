@@ -1,6 +1,6 @@
 /**
  * 讲稿里的动作落到页上(纯函数,runner 在流式与定稿时都过一遍):老师写的是页上印的字,应用照页的文字层找到它在哪。
- *  - 翻 课名 / 翻 目录:照课本目录找到这一课铺哪几页;翻 白纸:加一张白纸页(有了就回到它);翻 作业(今天):回到孩子拍的照片页(作业本);
+ *  - 翻 课名 / 翻 目录:照课本目录找到这一课铺哪几页;翻 白纸:加一张白纸页(有了就回到它),这节课铺着照片册时是回到册末拍照的那张白纸;翻 作业(今天):回到孩子拍的照片页(作业本);
  *    翻 小课堂:回到那堂课;翻 练习册(或册名):回到铺过的那一册。
  *    作业本是一整本连着滚的一页(老的在上):在作业本上「翻 11月20日」「翻 今天」就是窗移到那一天(落成「看」);在别的页上翻回作业本
  *  - 看 第 3 题 / 例 2 / 原话…:照这一页的分块(课本是这一课挑好的分块文件,src/schema/zones.ts)找到那一块的框(src/chalk/kit/book.ts 的 bookTarget);照片页还认「第 2 张」「第 2 张第 3 题」,练习册「第 2 页」「第 2 页第 3 题」;
@@ -194,7 +194,16 @@ function photoTarget(t: ReturnType<typeof pageText>, what: string, unit: keyof t
 
 /** 翻到哪:白纸、照片页(作业、照片)、课本的一课或目录 */
 function turnTo(l: Lesson, name: string, src: LessonSource): { page: PageSource } | { why: string } {
-  if (name === WHITE_PAGE || name === '白板' || name === '白纸页') return { page: whitePage() };
+  const hwBook = l.pages.find((x): x is Extract<typeof x, { kind: 'photo' }> => x.kind === 'photo' && Boolean(x.day));
+  if (name === WHITE_PAGE || name === '白板' || name === '白纸页') {
+    // 照片册的课里,上下文包和 activity 管册末拍照的那张叫「白纸」,老师照着写 [[翻 白纸]] 是让孩子去拍照。
+    // 另开的白纸页上没有拍照钮、也没有回册上的入口,孩子困在一张空白页上(2026-12-05 检查作业实测),所以回到册上:从别的页翻回来,舞台把窗停在拍照处
+    if (hwBook) {
+      const { teacher: _t, kid: _k, open: _o, ...page } = hwBook;
+      return { page };
+    }
+    return { page: whitePage() };
+  }
   if (name === LECTURE_PAGE || name === '课' || name === '视频') {
     const p = l.pages.find((x) => x.kind === 'lecture');
     if (!p) return { why: '这节课没有小课堂' };
@@ -202,7 +211,6 @@ function turnTo(l: Lesson, name: string, src: LessonSource): { page: PageSource 
     return { page };
   }
   // 作业本的一天(「11月20日」「2026-11-20」)也是回到作业本那一页
-  const hwBook = l.pages.find((x): x is Extract<typeof x, { kind: 'photo' }> => x.kind === 'photo' && Boolean(x.day));
   if (name === PHOTO_PAGE || name === '照片' || name === '作业照片' || name === '今天' || (hwBook && (name === hwBook.title || homeworkDay(hwBook, name)))) {
     const p = l.pages.find((x) => x.kind === 'photo');
     if (!p) return { why: '孩子还没拍照片,没有照片页可翻' };

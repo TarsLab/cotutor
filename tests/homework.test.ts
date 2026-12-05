@@ -141,6 +141,15 @@ function pdfPages(buf: Buffer): number | null {
   const miss = fitAct(onBook, { name: '翻', arg: '11月19日' }, { book: null });
   check('作业本上 [[翻 11月20日]] 落成看那一天;「第 1 张」是今天的,以前的写日子;没有的那天落不了', fit.do?.k === '看' && fit.do.label === '11月20日' && look1.do?.k === '看' && look1.do.box[1] === photoSheetBox(bookPage.photos, 1, bookPage.day)[1] && look20.do?.k === '看' && look20.do.label === '11月20日第1张' && !miss.do, JSON.stringify({ fit, look1, look20, miss }));
   check('在白纸页上 [[翻 11月20日]] 回到作业本', (() => { const w = lessonStep(onBook, { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }); const r = fitAct(w, { name: '翻', arg: '11月20日' }, { book: null }); return r.do?.k === '翻' && r.do.page.id === '作业'; })());
+  // 2026-12-05:老师照上下文包「最后一张白纸是拍照的地方」写 [[翻 白纸]],另开的白纸页上没有拍照钮、也翻不回来,孩子看着一张白屏
+  const toWhite = ['白纸', '白板', '白纸页'].map((arg) => fitAct(onBook, { name: '翻', arg }, { book: null }));
+  check('铺着作业本时 [[翻 白纸]](白板、白纸页)回到作业本,不另开白纸页', toWhite.every((r) => r.do?.k === '翻' && r.do.page.id === '作业' && r.do.page.kind === 'photo'), JSON.stringify(toWhite));
+  const fromLecture = lessonStep(onBook, { t: 'act', act: { k: '翻', page: { id: '小课堂', kind: 'lecture', title: '小课堂', bundle: 'b', video: false, ms: 0, pick: false } } });
+  const backFromLecture = fitAct(fromLecture, { name: '翻', arg: '白纸' }, { book: null });
+  const afterBack = backFromLecture.do ? lessonStep(fromLecture, { t: 'act', act: backFromLecture.do }) : null;
+  check('在别的页上 [[翻 白纸]]:回到作业本那一页,窗不带旧位置(舞台停在拍照处),不多铺一张白纸页', afterBack?.at === '作业' && afterBack.view === null && afterBack.look === null && !afterBack.pages.some((p) => p.kind === 'white'), JSON.stringify(afterBack && { at: afterBack.at, view: afterBack.view, pages: afterBack.pages.map((p) => p.id) }));
+  const noBook = fitAct(lessonInit(), { name: '翻', arg: '白纸' }, { book: null });
+  check('没铺照片册的课 [[翻 白纸]] 照旧另开白纸页', noBook.do?.k === '翻' && noBook.do.page.kind === 'white', JSON.stringify(noBook));
 
   // ---- 家长端:列几天、导出 ----
   const parent = (await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; books: { title: string; days: { day: string; n: number }[] }[] }[] };

@@ -41,7 +41,7 @@ export const ACTIVITY_TOOLS: Readonly<Record<string, { slots: readonly string[] 
  *   题框、能写的格子、给老师的答案都在那一册的 workbook.json 里,不认字。
  * homework = 照片册：进门铺一整本，照片按天攒进 vault 的 <册名>/<学科>/<日期>/，册名由 book 指定，默认「作业本」。
  *   先铺最近两周，往上翻再取更早的照片，末页白纸上拍照。同科同册的旧记号在照片进窗时取。
- * 哪种页上老师都能 [[翻 白纸]] 加一张白纸页。
+ * 老师 [[翻 白纸]] 加一张白纸页;照片册的课里是回到册末拍照的那张白纸(src/board/lesson-fit.ts 的 turnTo)。
  */
 export const ACTIVITY_BASES: Readonly<Record<string, string>> = {
   textbook: '课本:vault 的教材/ 下这一科的 PDF,不拍照',

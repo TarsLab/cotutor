@@ -205,7 +205,7 @@ const ix = bookIndexOf();
   ]);
   const lCell = ((await route('GET', `/api/kid/lesson?tutor=${T}&date=${date}&thread=${thread}`, ctx)).json as { lesson: Lesson }).lesson;
   const cellLog = (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'cell');
-  check('田字格里写好了:状态里这一格两笔,日志记照着哪个字写的;老师请着用笔(上一轮请了圈)就替他交', cell?.say === null && cell.asked === true && lessonPage(lCell)!.kid.cells?.['2.0']?.length === 2 && cellLog.length === 1 && cellLog[0].k === 'cell' && cellLog[0].text === '泡', JSON.stringify([cell, lessonPage(lCell)!.kid.cells, cellLog]));
+  check('田字格里写好了:状态里这一格两笔,日志记照着哪个字写的;请着用笔也不替他交', cell?.say === null && !('asked' in cell) && lessonPage(lCell)!.kid.cells?.['2.0']?.length === 2 && cellLog.length === 1 && cellLog[0].k === 'cell' && cellLog[0].text === '泡', JSON.stringify([cell, lessonPage(lCell)!.kid.cells, cellLog]));
   check('田字格:id 不对、坐标出格、笔画不是数组都不收', badCells.every((x) => x === null), JSON.stringify(badCells));
   // 点读了两回:从标题读到第 2 段停了;第 3 段 0.75 倍速读到了最后。不叫老师,下一轮老师在「孩子做的」里看到
   const read1 = await ctx.runner.boardEvent(T, date, { k: 'read', thread, base, from: 0, to: 2 });

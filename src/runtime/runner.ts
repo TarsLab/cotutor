@@ -119,8 +119,8 @@ export interface SendInput {
   live?: NonNullable<ContextPack['live']>;
 }
 
-/** 页上一件事记下以后回通话的:say = 嘴照念的(点字的念法);shot = 窗图;asked = 老师请着用笔时落的(收笔替他交) */
-export type BoardDone = { thread: string; say: string | null; shot?: true; asked?: true };
+/** 页上一件事记下以后回通话的:say = 嘴照念的(点字的念法);shot = 窗图 */
+export type BoardDone = { thread: string; say: string | null; shot?: true };
 
 export interface SendStarted {
   tutor: string;
@@ -380,7 +380,7 @@ export class Runner {
   /**
    * 一节课里孩子在页上做了一件事(实时那条连接报来的,src/runtime/live/call.ts 的 {t:'board'}):验过、落进这节课的状态、记进板的日志,不起老师。
    * base 是孩子那头现在铺的那一页(页的 id);和这节课现在的页对不上(他那头还没换过来)就不落。
-   *  - 落一笔 {k:'stroke', pts, strip?}、擦掉 {k:'wipe'}、白纸条里的方向盘转了 {k:'turn', item, deg}:不念、不催;落的一笔是老师请着用笔时落的回 asked(收笔照它替他交)
+   *  - 落一笔 {k:'stroke', pts, strip?}、擦掉 {k:'wipe'}、白纸条里的方向盘转了 {k:'turn', item, deg}:不念、不催,他按「给老师看」或开口时随那一轮交
    *  - 窗停下来 {k:'view', box}:照页的文字层说成一句(「第 55 页:第 7 段」「第 1 张:第 3 题」)记下
    *  - 窗里的图 {k:'shot', box, image}(jpeg data URL):只留最新一张,下一轮附给老师;不算孩子动了手
    *  - 点字 {k:'pick', text}:回这个字词的念法(照片上认字时模型写好的「傍,傍晚的傍」,嘴照念;没有就念它自己);揭开 {k:'reveal', text}:嘴不念
@@ -500,11 +500,9 @@ export class Runner {
       const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' && b.strip.length <= 60 ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
       if (!after) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
-      // 老师请着用笔(写、圈…)时落的:收笔替他交;没请他自己画的不交,随下一轮走
-      const asked = b.k === 'stroke' && (lessonPage(after)?.open ?? []).some((o) => PEN_ASKS.includes(o));
-      return { thread, say: null, ...(asked ? { asked: true as const } : {}) };
+      return { thread, say: null };
     }
-    // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了);请着用笔时同落笔一样替他交
+    // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了)
     if (b.k === 'cell') {
       const strokes = Array.isArray(b.strokes) ? b.strokes : null;
       const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= CELL_UNIT);
@@ -513,8 +511,7 @@ export class Runner {
       if (!after) return null;
       const model = typeof b.text === 'string' && b.text.length <= 4 && b.text.trim() ? b.text.trim() : undefined;
       await appendBoard(ws, tutor, date, thread, { at, k: 'cell', base, id: b.id, ...(model ? { text: model } : {}), ...(b.blank === true ? { blank: true as const } : {}), ...(strokes.length ? {} : { clear: true as const }) });
-      const asked = strokes.length > 0 && (lessonPage(after)?.open ?? []).some((o) => PEN_ASKS.includes(o));
-      return { thread, say: null, ...(asked ? { asked: true as const } : {}) };
+      return { thread, say: null };
     }
     if (b.k === 'view' || b.k === 'shot') {
       const box = Array.isArray(b.box) && b.box.length === 4 && b.box.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (b.box as [number, number, number, number]) : null;
@@ -667,7 +664,7 @@ export class Runner {
       // 练习册:这一册还没铺过才铺(铺过的翻回来原样在)
       // 第一次铺这一册:窗摆回上次停的地方
       if (workbook && wbRead && 'wb' in wbRead && !s.pages.some((p) => p.kind === 'workbook' && p.src === workbook)) {
-        s = lessonStep(s, { t: 'act', act: { k: '翻', page: workbookPage(workbook, wbRead.wb, pick) } });
+        s = lessonStep(s, { t: 'act', act: { k: '翻', page: workbookPage(workbook, wbRead.wb) } });
         if (wbLast?.view) s = lessonStep(s, { t: 'view', box: wbLast.view });
       }
       if (hwBook && !s.pages.some((p) => p.id === PHOTO_PAGE)) s = lessonStep(s, { t: 'act', act: { k: '翻', page: hwBook } });

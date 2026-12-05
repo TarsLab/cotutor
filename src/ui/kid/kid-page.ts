@@ -1453,7 +1453,6 @@ ${HOME_TILES_JS}
       if (done) done(patch); else send('', patch);
       return;
     }
-    if (m.type === 'pen' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'pen', thread: S.thread, base: LS.l.at } }); return; }
     if (m.type === 'close' || m.type === 'error') { /* 页铺不出来:舞台留着,老师会说 */ }
   };
 
@@ -2828,7 +2827,7 @@ __REEL_DOCK_JS__
   };
   // ---- 朗读模式(课本页顶栏「朗读」,docs/dev/课本.md):孩子只听课文、停下自己读,不和老师说话。进的时候老师在说、在想就停下这一轮;
   //      老师的签、「给老师看」、打字收起,按住说不接;麦克风关掉(iPad 的 Safari 开着麦克风时放声走通话那一路,孩子跟读一出声,放的声音就被压低);
-  //      告诉服务端(mode)这时不收笔。顶栏课名那一块换成 ▶/❚❚ 和倍速;换课(目录、上一课下一课)留在模式里;回首页、关老师页退出 ----
+  //      顶栏课名那一块换成 ▶/❚❚ 和倍速;换课(目录、上一课下一课)留在模式里;回首页、关老师页退出 ----
   /** on = 在朗读模式;one = 这一回只读一截;stopAt = 只读一截时读到第几毫秒停(null = 读到课文最后);resume = ❚❚ 停在一截中间,▶ 从那一秒接着读 */
   const RM = { on: false, one: false, stopAt: null, resume: false };
   /** Safari 17 起有:只放声音时说 playback,声音不走通话那一路 */
@@ -2843,7 +2842,6 @@ __REEL_DOCK_JS__
     S.pending = false;
     RD.k = -1; RD.s = 0; RD.mode = '';
     pickHide();
-    lvSend({ t: 'mode', reading: true });
     micDrop(); audioSession('playback');
     renderSubtitle(); lsShow();
   };
@@ -2855,7 +2853,6 @@ __REEL_DOCK_JS__
     RD.k = -1; RD.s = 0; RD.mode = ''; RD.rate = 1; rateClose();
     audioSession('auto');
     if (quiet) return;
-    lvSend({ t: 'mode', reading: false });
     micWarm(); renderSubtitle(); lsShow();
   };
   /** 顶栏:能点读的一课有「朗读」;模式里是「朗读中 ×」,课名那一块换成 ▶/❚❚ 和倍速(目录页上只留「朗读中 ×」) */
@@ -3103,7 +3100,7 @@ __REEL_DOCK_JS__
     ws.binaryType = 'arraybuffer';
     LV.ws = ws;
     let wsOpenAt = 0;
-    ws.onopen = () => { wsOpenAt = Date.now(); if (LV.ws === ws) { lvSend({ t: 'view', w: innerWidth, h: innerHeight }); if (RM.on) lvSend({ t: 'mode', reading: true }); } };
+    ws.onopen = () => { wsOpenAt = Date.now(); if (LV.ws === ws) { lvSend({ t: 'view', w: innerWidth, h: innerHeight }); } };
     ws.onmessage = (e) => {
       if (LV.ws !== ws) return;
       // 朗读模式里老师不出声:进模式前那一轮还在路上的声音丢掉

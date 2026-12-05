@@ -12,13 +12,12 @@
  *   {t:'hush'} 停下不开新一轮(轻点老师的签、按得太短、麦克风没开上、触摸被系统收走):嘴在出就掐、孩子端清了、没念的丢掉,脑在写的那一轮写完也不念
  *   {t:'send', body} 不是说的(打字、拍照、「给老师看」、首页按钮):body 是那一条(text / thread / via / photos…,runner.accept 验) · {t:'view', w, h} 屏幕多大 · {t:'bye'}
  *   {t:'staged'} 放小课堂一段的那句([[看 0:19–0:30]])那一段放完了(或放不了、被关):后面的讲稿接着交给嘴
- *   {t:'mode', reading} 进出朗读模式(课本页顶栏「朗读」):朗读时孩子只听课文、自己读,不和老师说话;这时落笔不收(老师请着写也不替他交),页上的事照常记
  *   {t:'board', body} 一节课里孩子在页上做了一件事(点字 {k:'pick', thread, text, base};课本上挪了窗 {k:'view', thread, base, box}):记进板的日志(Runner.boardEvent),不起脑;
  *     自己翻页 {k:'open', thread, base, title}(目录上点了一课、按「目录」回去)、作业本翻到一天 {k:'day', thread, base, day}:同样只记下,下一轮「孩子做的」带给老师;
  *     课本的窗停下来以后舞台交的图 {k:'shot', thread, base, box, image} 也走这里:存下来等下一轮附给脑,不算孩子动了手;
  *     课本上落的一笔 {k:'stroke', thread, base, pts}、擦掉 {k:'wipe'} 落进一节课的状态;报来的一件一件排着记,交给脑之前先等记完;
  *   安静时嘴照念这个字词的念法(认字时写好的「傍,傍晚的傍」),老师正在说就不念;再点下一个,上一句掐掉。点了不叫老师,他开口时随那一轮带给老师
- *   一节课里落笔 {k:'pen'}、抬笔(stroke 收下了)走收笔(./pen.ts 的 turnStep):抬笔停 live.pen 的秒数没再落笔,替他交一轮(app: pen,嘴先说「我看看你写的」);他先开口了就不交
+ *   页上写画都不替他交:写完由他按「给老师看」或开口,那一轮带着页上的样子
  * 这里 → 孩子端:二进制帧 = PCM16 24k 嘴的声音;文本帧 = JSON
  *   {t:'ready'} 嘴连上了 · {t:'down', why} 连不上(孩子端回到「正在叫老师」,过一会儿重连)· {t:'kid', text, keep?} 孩子那句的转写(空的 = 当没按;keep = 老师在想时按住没说出话,那一轮照常念)· {t:'tutor', of, delta} / {t:'tutor', of, done} 嘴的字(of:catch 接住 / read 照念)
  *   {t:'turn', job, thread} 脑开始写这一轮 · {t:'read', job, line, text, play?} 讲稿这一句开始放(play = 念完放小课堂那一段;一句一个,按孩子端放到的时刻发:一段里第一句在段首,
@@ -46,7 +45,6 @@ import { MouthEvents, type MouthEvent } from '../journal/mouth.ts';
 import { lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../journal/lesson-store.ts';
 import { Turns } from './turns.ts';
-import { penInit, turnStep, type PenEvent, type PenTimes } from './pen.ts';
 
 /** 孩子端那条 WebSocket 里一次通话用得上的(app/ws/ws.ts 的 ServerSocket 满足它) */
 export interface KidSocket {
@@ -80,8 +78,6 @@ export interface LiveDeps {
   idleSwapMs?: number;
   /** 测试:请他说的那句念完等孩子多久 */
   echoWaitMs?: number;
-  /** 测试:收笔的秒数(缺省照 cotutor.json 的 live.pen) */
-  pen?: Partial<PenTimes>;
   /** 测试:要嘴说了多久一个字没出算卡住 */
   stallMs?: number;
   /** 测试:录像这一段多久没动静、录了多久就切(心跳时看) */
@@ -224,12 +220,6 @@ export class LiveCall {
   private sayingPick = false;
   /** 板上报来的事(Runner.boardEvent)排成一条 */
   private boards: Promise<void> = Promise.resolve();
-  /** 孩子在朗读模式里(孩子端报的 mode):不收笔 */
-  private reading = false;
-  /** 收笔(./pen.ts):笔在不在页上、什么时候替他交;那一个计时 */
-  private pen = penInit();
-  private penTimer: NodeJS.Timeout | null = null;
-  private penThread: string | null = null;
   private offEvents: (() => void) | null = null;
   /** 录像一段一段排着落盘(按顺序、一次混一段);挂了等它们都落完 */
   private saving: Promise<void> = Promise.resolve();
@@ -652,16 +642,9 @@ export class LiveCall {
       }
       // 孩子端放完了小课堂那一段(或放不了、被关):后面的讲稿接着交给嘴
       case 'staged': this.d.step({ e: 'staged' }); break;
-      // 进出朗读模式:进的时候等着替他交的那次取消
-      case 'mode': {
-        if (typeof m.reading !== 'boolean') break;
-        this.reading = m.reading;
-        if (m.reading) this.penStep({ e: 'turn' });
-        break;
-      }
       // 孩子在页上点了一个字
       // 一件一件排着记(「给老师看」前舞台先交的那张窗图要先落下,交给脑那一轮在 toBrain 里等它)
-      case 'board': { const body = m.body, seq = this.turnSeq; this.boards = this.boards.then(() => this.board(body, seq)).catch(() => undefined); break; }
+      case 'board': { const body = m.body; this.boards = this.boards.then(() => this.board(body)).catch(() => undefined); break; }
       // 一直听:孩子端开口时报的上下文(收下时当松手的 body)
       case 'ctx': if (isObj(m.body)) this.ctxBody = m.body; break;
       // 一直听:孩子端停推(关麦、卡的声音、录音、小课堂)/ 接着推;停的时候孩子正说到一半,那一句作废
@@ -695,12 +678,11 @@ export class LiveCall {
   }
 
   /**
-   * 一轮开始:多半嘴不出声,等脑的第一句(孩子端左栏头像在想);拍照、收笔这几种才先说一句(src/realtime/cues.ts;上一次回答被掐了还没回 done 就等它回了再说)。
+   * 一轮开始:多半嘴不出声,等脑的第一句(孩子端左栏头像在想);拍照、没听清这几种才先说一句(src/realtime/cues.ts;上一次回答被掐了还没回 done 就等它回了再说)。
    * 说的等转写回来再交给脑,不是说的直接交
    */
   private turn(kind: CatchKind, body: Record<string, unknown>, text?: string, cueOverride?: string): void {
     const seq = ++this.turnSeq;
-    if (kind !== 'pen') this.penStep({ e: 'turn' });
     this.caught = '';
     this.d.note({ e: 'release' });
     // 按住说的等转写回来(heard);一直听的转写已经有了(text)
@@ -916,7 +898,7 @@ export class LiveCall {
       ...(cut !== undefined ? { cut } : {}),
       ...(this.warm.length ? { echo: echoLines(this.warm) } : {}),
       ...(this.mouthLog.length ? { mouth: this.mouthLog.splice(0) } : {}),
-      ...(app === 'quiet' || app === 'pen' ? { app: app as 'quiet' | 'pen' } : {}),
+      ...(app === 'quiet' ? { app } : {}),
     };
   }
 
@@ -1044,7 +1026,6 @@ export class LiveCall {
   private appTurn(text: string, app: 'quiet'): void {
     const seq = ++this.turnSeq;
     const thread = this.turns.thread;
-    this.penStep({ e: 'turn' });
     this.caught = '';
     this.caughtDone = true;
     this.pendingVoice = [];
@@ -1058,18 +1039,13 @@ export class LiveCall {
    * 孩子在页上点了一个字(孩子端已经弹了田字格)。验过记进板的日志;安静时嘴照念它的念法,
    * 嘴正在念上一个字就掐掉换这个;老师在说(照念讲稿、接住、脑在写、孩子在说)不念。不叫老师:他在自己读
    */
-  private async board(body: unknown, seq: number): Promise<void> {
+  private async board(body: unknown): Promise<void> {
     const { ctx, tutor } = this.deps;
     const b = isObj(body) ? body : {};
     // 窗停下来以后舞台交的图:嘴先答时交给嘴的就是它(只留最新一张;落盘、附给脑照旧在 runner)
     if (b.k === 'shot') { const j = jpegOf(b.image); if (j) this.shotJpeg = j; }
-    // 笔落在页上:等着替他交的那次取消(写字不打断老师,不进板的日志)
-    if (b.k === 'pen') { this.lastActive = Date.now(); this.penStep({ e: 'down', at: Date.now() }); return; }
     const r = await ctx.runner.boardEvent(tutor, localDate(ctx.now()), body).catch(() => null);
     if (!r || this.ended || r.shot) return;
-    // 抬笔(这一笔收下了):老师请着用笔(asked)时,停一会儿没再落笔就替他交给老师;没请他自己画的不交,随下一轮走
-    // 这一笔报来以后孩子已经开口、开了一轮(seq 是报来那一刻的):这一笔随那一轮走了,不再等
-    if ((b.k === 'stroke' || b.k === 'cell') && r.asked && seq === this.turnSeq && !this.reading) { this.penThread = r.thread; this.penStep({ e: 'up', at: Date.now(), strip: typeof b.strip === 'string' }); }
     this.lastActive = Date.now();
     if (!r.say) return;
     const say = r.say;
@@ -1086,26 +1062,6 @@ export class LiveCall {
     }
     if (this.playing()) { this.d.flush(); this.send({ t: 'flush' }); }
     if (!this.said) go();
-  }
-
-  /** 收笔的秒数:测试给的,不然照 cotutor.json 的 live.pen */
-  private penTimes(): PenTimes {
-    const cfg = this.deps.ctx.runner.ws.config.live.pen;
-    return { blankMs: this.deps.pen?.blankMs ?? cfg.blankMs, stripMs: this.deps.pen?.stripMs ?? cfg.stripMs, retryMs: this.deps.pen?.retryMs ?? 1000 };
-  }
-
-  /** 收笔的一件事(./pen.ts 的 turnStep):照它起、停计时;到点交一轮(嘴先说「我看看你写的」,带着窗里的图) */
-  private penStep(ev: PenEvent): void {
-    const r = turnStep(this.pen, ev, this.penTimes());
-    this.pen = r.s;
-    for (const d of r.do) {
-      if (d.k === 'cancel' || d.k === 'arm') { if (this.penTimer) clearTimeout(this.penTimer); this.penTimer = null; }
-      if (d.k === 'arm') this.penTimer = setTimeout(() => { this.penTimer = null; this.penStep({ e: 'due', at: Date.now(), busy: !this.quiet() || this.playing() || Boolean(this.pendingVoice.length || this.draft || this.echoing || this.holding || this.vadOn) }); }, Math.max(0, d.at - Date.now()));
-      if (d.k === 'send' && !this.ended) {
-        const text = '(孩子在页上写完了,停了笔)';
-        this.turn('pen', { text, app: 'pen', ...(this.penThread ?? this.turns.thread ? { thread: this.penThread ?? this.turns.thread } : {}), ...(this.ctxBody.device ? { device: this.ctxBody.device } : {}) }, text);
-      }
-    }
   }
 
   /** 孩子端的一块声音:按着才推,一直听时一直推;嘴在现连时按着说的先攒着(最多一分钟),一直听的只留最近 10 秒 */
@@ -1147,7 +1103,6 @@ export class LiveCall {
     for (const t of this.timers) { clearTimeout(t); clearInterval(t); }
     this.d.stop();
     if (this.echoing?.timer) clearTimeout(this.echoing.timer);
-    if (this.penTimer) clearTimeout(this.penTimer);
     this.offEvents?.();
     const s = this.session;
     this.session = null;

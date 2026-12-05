@@ -89,8 +89,6 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string }
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }
-  /** 一节课:笔落下了(孩子写着,应用不替他交给老师;抬笔就是下面的 stroke) */
-  | { source: typeof STAGE_SOURCE; type: 'pen' }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */
   | ({ source: typeof STAGE_SOURCE; type: 'stroke'; pts: [number, number][]; strip?: string } & Partial<StageRing>)
   /** 一节课:在课本的一个田字格(或填空:blank)里写好了(放好):格的 id(<PDF 第几页>.<第几格>)、笔画(格里的坐标,长边 0–1000)、照着写的字;空的笔画 = 擦干净了 */

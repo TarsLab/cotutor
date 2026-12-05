@@ -17,7 +17,7 @@ export type ActName = (typeof ACT_NAMES)[number];
 /** 请孩子做的(开放哪些作答):写、圈、点(点字)、涂、切、转、说、添(点阵上添一个) */
 export const ASK_NAMES = ['写', '圈', '点', '涂', '切', '转', '说', '添'] as const;
 export type AskName = (typeof ASK_NAMES)[number];
-/** 用笔的请(点是点字,转、说不用笔):请着这些时孩子抬笔停一会儿,应用替他交给老师(收笔);课本页上没请也能画,只是不替他交 */
+/** 用笔的请(点是点字,转、说不用笔):白纸页上请了这些才能落笔;请着这些时画的圈是作答,不当「圈着问」认圈住了什么。写完都由孩子按「给老师看」或开口交 */
 export const PEN_ASKS: readonly AskName[] = ['写', '圈', '涂', '切', '添'];
 
 /** 白纸条里的东西多大:档,不写坐标(老师看不见图,位置由应用排) */
@@ -140,7 +140,8 @@ export type PageSource =
     title: string;
     /** 每页的宽高:宽 1000、高照页图的宽高比;题框、文字层、能写的格子都在这套坐标里(src/chalk/kit/workbook.ts) */
     sheets: { w: number; h: number }[];
-    pick: boolean;
+    /** 练习册上不点字:笔是主角,笔尖轻碰也算点,写着写着老师就念起来(2026-12-05 家长定的)。老师 [[请 点]] 时照样能点 */
+    pick: false;
   }
   | { id: string; kind: 'white'; title: string; pick: boolean }
   | {
@@ -289,7 +290,7 @@ const BookSourceSchema = z.object({
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
 const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
-const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.boolean() });
+const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.literal(false).catch(false) });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });
 export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);

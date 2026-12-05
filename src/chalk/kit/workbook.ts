@@ -14,9 +14,9 @@ const r1 = (n: number): number => Math.round(n * 10) / 10;
 /** 一节课里练习册那一页的 id */
 export const workbookPageId = (name: string): string => `练习册#${name}`;
 
-/** 一册铺成一节课的一页(几页从上往下连着);pick = 能不能点字看笔顺(数学的不弹,同课本) */
-export function workbookPage(name: string, wb: Pick<Workbook, 'title' | 'pages'>, pick: boolean): Extract<PageSource, { kind: 'workbook' }> {
-  return { id: workbookPageId(name), kind: 'workbook', src: name, title: wb.title, sheets: wb.pages.map((p) => ({ w: 1000, h: r1((1000 * p.image.h) / p.image.w) })), pick };
+/** 一册铺成一节课的一页(几页从上往下连着);哪一科都不点字(PageSource 的 workbook) */
+export function workbookPage(name: string, wb: Pick<Workbook, 'title' | 'pages'>): Extract<PageSource, { kind: 'workbook' }> {
+  return { id: workbookPageId(name), kind: 'workbook', src: name, title: wb.title, sheets: wb.pages.map((p) => ({ w: 1000, h: r1((1000 * p.image.h) / p.image.w) })), pick: false };
 }
 
 /** 一册的几页、每页的分块(page 是第几页,从 1 起)、读回来的块 */

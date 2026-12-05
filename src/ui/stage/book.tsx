@@ -75,8 +75,6 @@ export interface BookStageProps {
   mousePen?: boolean;
   /** 孩子落了一笔(场景坐标);strip = 落在开着的白纸条上 */
   onStroke(pts: [number, number][], strip?: string, ring?: StageRing): void;
-  /** 笔落下了(写着,应用不替他交给老师;抬笔就是 onStroke) */
-  onPen?(): void;
   /** 白纸条里的方向盘转了一格(键 <白纸条>#<第几样>,转到多少度) */
   onTurn?(item: string, deg: number): void;
   /** 孩子擦掉了自己画的 */
@@ -369,7 +367,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onPen, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onTap, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onTap, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -1632,7 +1630,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const stripBox = latestStrip.current?.lay.rect;
       const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
       const ok = canMark && inkHere(onStrip && strip ? (strip.box[1] + strip.box[3]) / 2 : p[1]);
-      if (ok) { svg.current?.querySelector('.bk-ink')?.append(path); onPen?.(); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
+      if (ok) { svg.current?.querySelector('.bk-ink')?.append(path); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
       const eligible = page?.kind === 'book' ? page.layout !== 'prose' && page.title !== BOOK_TOC :
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
       const ringPage = ok && eligible && !onStrip && !open.some((o) => PEN_ASKS.includes(o)) ? page!.id : null;

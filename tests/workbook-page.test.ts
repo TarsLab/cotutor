@@ -20,7 +20,7 @@ const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 
 const { readWorkbook, workbookImageFile, listWorkbooks } = await import('../src/memory/workbook.ts');
-const { bookCellsOf, bookRegions, bookRingAt, bookRingLine, bookSheets, bookTeacherLines, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
+const { bookCellsOf, bookRegions, bookRingAt, bookRingLine, bookSheets, bookTeacherLines, bookView, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
 const { fitSection } = await import('../src/board/lesson-fit.ts');
 const { lessonInit, lessonPage, lessonStep } = await import('../src/board/lesson.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
@@ -95,7 +95,7 @@ put('题号重了', dup);
 // ---- 几页换成课本的样子:行、块、能写的格子;给老师的 <page> 与窗里的「给老师的」 ----
 {
   const wb = WB();
-  const src = workbookPage('表内乘法', wb, false);
+  const src = workbookPage('表内乘法', wb);
   check('铺成一页:id、每页宽 1000、高照图的高宽比', src.id === '练习册#表内乘法' && src.kind === 'workbook' && src.sheets.map((s) => `${s.w}x${s.h}`).join() === '1000x1400,1000x1400', JSON.stringify(src));
   const layer = workbookLayer(wb);
   const sheets = bookSheets(layer.pages);
@@ -104,6 +104,10 @@ put('题号重了', dup);
   const q2 = layer.blocks.find((b) => b.label === '第 2 题');
   check('块读回来:第 2 题是题(no 2),框住的行、带自己的框;小题跟在后面', q2?.kind === 'problem' && q2.no === 2 && q2.text.includes('乘法算式') && q2.area?.n === 2 && q2.kids === 1 && layer.blocks[layer.blocks.indexOf(q2) + 1]?.label === '写「乘」', JSON.stringify(layer.blocks));
   check('挑出的字词那几行不归给块(不重说)', !layer.blocks.some((b) => b.text.includes('一盘 ') || b.text.startsWith('一盘')), JSON.stringify(layer.blocks.map((b) => b.text)));
+  // 练习册的例句、段落不编号(英语册的「Can you spell blue?」):窗里说它的叫法,不说「第 undefined 段」
+  const unnumbered = [{ ...q2!, kind: 'example' as const, no: undefined, label: 'Can you spell blue?' }, { ...q2!, kind: 'para' as const, no: undefined, label: '换词问喜好' }];
+  const seenText = bookView(layer.pages, sheets, unnumbered, [0, 1430, 1000, 2830]);
+  check('窗里是哪:不编号的例句、段落说叫法', seenText === 'Can you spell blue?、换词问喜好', seenText);
   const text = workbookText(layer.blocks, 2).join('\n');
   check('给老师的 <page>:这一页的块,叫法和印着的字,小题缩进;没有答案、练什么', text === '第 2 题 圈出一盘草莓,再写乘法算式。 乘法算式 □ × □\n  〔写「乘」〕', text);
   const t2 = bookTeacherLines(layer.pages, sheets, layer.blocks, [[0, 1430, 1000, 2830]]).join('\n');
@@ -147,7 +151,7 @@ const ring = (cx: number, cy: number, rx: number, ry: number, open = false): [nu
 // ---- 讲稿里的动作落到练习册上 ----
 {
   const wb = WB();
-  const l0 = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('表内乘法', wb, false) } });
+  const l0 = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('表内乘法', wb) } });
   const src = { book: null, workbooks: { 表内乘法: wb } };
   const fit = fitSection({ lines: [
     { text: '看第 2 题。', ask: false, acts: [{ name: '看', arg: '第 2 题' }, { name: '圈', arg: '一盘' }] },
@@ -230,9 +234,9 @@ try {
   const pg2 = lessonPage(l2)!;
   check('做题:看着第 2 题,「一盘」圈上了,请了写', l2.look?.label === '第2题' && pg2.teacher.marks.some((m) => m.k === '圈' && m.text === '一盘') && pg2.open.join() === '写', JSON.stringify({ look: l2.look, marks: pg2.teacher.marks, open: pg2.open }));
   check('第二轮不重给页的字', !(await prompt(String(t2.json.job))).includes('<page id="练习册#表内乘法#1"'));
-  // 在第 2 页乘号左边那格写了 3(填空):请着写,替他交;下一轮说一句
+  // 在第 2 页乘号左边那格写了 3(填空):请着写也不替他交;下一轮说一句
   const cell = await ctx.runner.boardEvent(M, DATE, { k: 'cell', thread, base: '练习册#表内乘法', id: '2.q2-a', strokes: [[[300, 100], [300, 900]]], blank: true });
-  check('写进格子:落进孩子那一层,请着写就替他交', cell?.asked === true && (lessonPage(await lessonNow())!.kid.cells?.['2.q2-a']?.length ?? 0) === 1, JSON.stringify(cell));
+  check('写进格子:落进孩子那一层,请着写也不替他交', cell !== null && !('asked' in cell) && (lessonPage(await lessonNow())!.kid.cells?.['2.q2-a']?.length ?? 0) === 1, JSON.stringify(cell));
   // 直接在页上圈(第 1 页的积木)
   await ctx.runner.boardEvent(M, DATE, { k: 'stroke', thread, base: '练习册#表内乘法', pts: ring(130, 294, 50, 60) });
   const t3 = await kidSend(ctx, M, { text: '我写好了', thread });
@@ -247,7 +251,7 @@ try {
   const th2 = String((door.json as { thread?: string }).thread ?? '');
   const lDoor = ((await route('GET', `/api/kid/lesson?tutor=${M}&date=${DATE}&thread=${th2}`, ctx)).json as { lesson: Lesson }).lesson;
   const bp = lessonPage(lDoor);
-  check('数学进门铺练习册，关闭点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false);
+  check('进门铺练习册，关闭点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false);
   check('再进门:铺这一册,窗摆回上次停的地方', door.status === 200 && lDoor.at === '练习册#表内乘法' && JSON.stringify(lDoor.view) === '[0,1400,1000,2100]', JSON.stringify([door.status, lDoor.at, lDoor.view]));
   // 第二页的图不在当前窗里。这一轮只因孩子指了它,老师才拿到这块的提示。
   const science = WB();

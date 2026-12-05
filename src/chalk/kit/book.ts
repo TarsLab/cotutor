@@ -896,9 +896,10 @@ export function bookView(pages: readonly BookPage[], sheets: readonly BookSheet[
   // 照片一张一张数(第 2 张),课本照印的页码
   const printed = unit === '张' ? shown.map((s) => s.n) : [...new Set(shown.map((s) => pages.find((p) => p.n === s.n)?.printed).filter((n): n is number => typeof n === 'number'))];
   const where = printed.length ? `第 ${printed.length > 1 ? `${printed[0]}–${printed[printed.length - 1]}` : printed[0]} ${unit}` : '';
-  const paras = blocks.filter((b) => b.kind === 'para' && seen(b.refs)).map((b) => b.no!);
-  // 数学:例几、栏目;栏目名没露出来、只露出下面的题,说是哪个栏目第几题
-  const named = blocks.filter((b) => (b.kind === 'section' || b.kind === 'example') && seen(b.refs)).map((b) => (b.kind === 'example' ? `例${b.no}` : b.head!));
+  const paras = blocks.filter((b) => b.kind === 'para' && b.no !== undefined && seen(b.refs)).map((b) => b.no!);
+  // 数学:例几、栏目;栏目名没露出来、只露出下面的题,说是哪个栏目第几题。练习册的例句、段落不编号,说它的叫法
+  const named = blocks.filter((b) => (b.kind === 'section' || b.kind === 'example' || (b.kind === 'para' && b.no === undefined)) && seen(b.refs))
+    .map((b) => (b.kind === 'section' ? b.head : b.no !== undefined ? `例${b.no}` : b.label)).filter((s): s is string => Boolean(s));
   const probs = new Map<string, number[]>();
   for (const b of blocks) {
     if (b.role === 'exercise' || b.role === 'vocabulary' || b.role === 'literacy' || b.role === 'writing' || b.role === 'pinyin') {

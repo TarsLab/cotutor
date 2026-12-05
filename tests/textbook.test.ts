@@ -7,7 +7,7 @@
  * 数学(2026-11-15)用 tests/_math-book.ts 照人教版数学排的那本:目录没有点线、单元下面的小节和课题从页里读、例题、栏目和题。
  * 科学(2026-11-24)用 tests/_science-book.ts 照广东版科学排的那本:Unicode 拼音、目录的「/ 页码」和带页码的单元、栏目下面分段。
  */
-import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, readClauseAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
+import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, mathSay, readClauseAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
 import { spacedText, withPinyin, type BookLine, type BookPage } from '../src/schema/index.ts';
 import { bookLesson, fitActs, lessonOpen, tocEntries } from '../src/board/lesson-fit.ts';
 import { lessonInit } from '../src/board/lesson.ts';
@@ -168,7 +168,7 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
   const says2 = p2.says[4] ?? [];
   check('点读的框:第 2 段第 5 截从「泡泡飞呀」的第一个字起,跨页的照行分框', p2.says.length === 6 && says2.length === 2 && says2[1][1] > flySh.top + flySh.height && Math.abs(says2[0][0] - fly.l.chars[flyAt].x1 * flySh.s) < 1 && says2[0][1] < (flySh.top + fly.l.y1 * flySh.s), JSON.stringify(p2.says));
   check('点读的句框:标题那一句只框课名(不框课号),每块每句都有框', Math.abs(t.says[0][0][0] - fish[0].lines.find((l) => l.text === '小鱼吹泡泡')!.x1 * sh[0].s) < 1 && parts.every((x) => x.says.length === x.sents.length && x.says.every((b) => b.length > 0)), JSON.stringify(parts.map((x) => x.says)));
-  // 朗读模式里点中哪一截:点在截的框里(四周放宽一点);框外远了不算
+  // 轻点中哪一截:点在截的框里(四周放宽一点);框外远了不算
   const k2 = parts.indexOf(p2), mid = (b: number[]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   const hitFly = readClauseAt(parts, ...mid(says2[0]));
   const hitTitle = readClauseAt(parts, ...mid(t.says[0][0]));
@@ -238,6 +238,9 @@ const B = (k: string, no?: number) => mb.find((b) => b.kind === k && (no === und
 check('例题号和题目同一行(空开一截)、单独一行都认;题目数字起头的(4 + 18袋饼干)也分得开;「17世纪」挨着字的不是例题', B('example', 4).text === '18袋饼干，每2袋一份。' && B('example', 1).text.startsWith('（1）小飞机里共有多少人？') && B('example', 2).text.startsWith('5×1=5') && B('section').text === '17世纪开始使用的乘号。', JSON.stringify(mb.map((b) => b.text)));
 check('题号比题目低一点也算这道题的;页顶的题号不当页码;并排的两道题各管各的那一栏', B('problem', 1).text === '算一算，说一说口诀。' && B('problem', 3).text === '填一填。 5×2=' && B('problem', 4).text === '连一连。 3×5=', JSON.stringify(mb.filter((b) => b.kind === 'problem').map((b) => b.text)));
 check('页脚(页码、挨着的单元名)不进任何一块;单元页上的引导语、图里的字另成一块,不并进标题', !mb.some((b) => b.text.includes('的表内乘法') && b.kind !== 'title') && mb[1].kind === 'other' && mb[1].text === '便利店 请提出用加法解决的问题，写出算式。', JSON.stringify(mb.slice(0, 2)));
+const mr = bookReadTexts(unit, mb, 'math');
+check('数学点读:一道题一块(例题、栏目下的题),只读题目、不读课题和栏目名;算式念成话(5×2= 念「5乘2等于几」);例题号挨着题目的去掉', mr.map((x) => `${x.label}:${x.sents.join('/')}`).join('|') === '例 1:（1）小飞机里共有多少人？/3加3加3加3加3等于15。/上面的加法算式有什么共同特点？|例 2:5乘1等于5。/一五得五。|练一练第 1 题:算一算，/说一说口诀。|练一练第 2 题:照样子连一连，/再说一说。|练一练第 3 题:填一填。/5乘2等于几？|练一练第 4 题:连一连。/3乘5等于几？|例 3:一共坐了多少人？/想一想怎样算。|例 4:18袋饼干，/每2袋一份。' && mr.every((x) => !x.column && !x.list), JSON.stringify(mr.map((x) => [x.label, x.sents])));
+check('算式的念法:等号后面空着念「等于几」,口诀的空念「得几」,别处的括号、方框照念;文字层丢了的空照位置补方框', ['6×4=□', '一六得（）', '6只（）条腿', '3×6−7=', '12÷3=', '□+3=8', '9×=', '5>3'].map(mathSay).join('|') === '6乘4等于几|一六得几|6只括号条腿|3乘6减7等于几|12除以3等于几|方框加3等于8|9乘方框等于几|5大于3');
 const ms = bookSheets(unit);
 const look = (q: string) => bookTarget(unit, ms, mb, q);
 check('看:例 2、练一练第 4 题、只写第 3 题(这一课第一个第 3 题)', look('例 2')?.label === '例2' && look('练一练第 4 题')?.label === '练一练第4题' && look('第3题')?.label === '练一练第3题' && look('做一做第 1 题') === null && look('例 7') === null);
@@ -277,7 +280,8 @@ check('科学:和正文并排的安全提示不打断这一段;跨页的栏目�
 const ss = bookSheets(air);
 const ex1 = bookTarget(air, ss, sb, '探索与实践1');
 check('看栏目(空格可有可无):连着这个栏目下的段、提示、表,到下一个栏目为止', ex1?.label === '探索与实践 1' && ex1.rows.length === 7 && bookTarget(air, ss, sb, '探索与实践 1')?.rows.length === 7, JSON.stringify(ex1));
-check('科学点读:标题读课名(去掉「第1课」),一段一块', bookReadTexts(air, sb).map((x) => `${x.no}:${x.sents.join('/')}`).slice(0, 2).join('|') === '0:认识空气|1:雨后的公园里，/他们在说什么？', JSON.stringify(bookReadTexts(air, sb)));
+const sr = bookReadTexts(air, sb, 'science');
+check('科学点读:一个栏目一块(读到栏末停),课题不念;开头那段自成一块;安全提示照读,图里的字、表里的字不读', sr.every((x) => x.column) && sr.map((x) => `${x.label}:${x.sents.join('/')}`).join('|') === '第 1 段:雨后的公园里，/他们在说什么？|问题与想法 1:空气在哪里？|探索与实践 1:准备一个保鲜袋，/观察袋内是否有东西。/不要被牙签扎到。/将袋口打开，/抖动几下。|讨论与发现 1:从上述现象中，/你发现了什么？|思考与练习:1.空气有什么特征呢？', JSON.stringify(sr.map((x) => [x.label, x.sents])));
 const sp = bookSlate(sx, '认识空气');
 check('给老师的科学课:栏目、段、图里的字', sp.text.includes('【探索与实践 1】') && sp.text.includes('  第 3 段 准备一个保鲜袋，观察袋内是否有东西。') && sp.text.includes('空气在哪里？'), JSON.stringify(sp));
 check('给老师的科学目录:一个单元一行,单元页也是一项', bookSlate(sx, null).text.join('|') === '第1单元 空气和水:空气和水(1)、1 认识空气(2)、2 观察水(4)', JSON.stringify(bookSlate(sx, null).text));

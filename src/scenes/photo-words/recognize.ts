@@ -52,13 +52,20 @@ export interface PhotoQuestion {
   box: [number, number, number, number];
 }
 
-/** 认到这时为止的全部:挑出的字词、课名、全文(一行一个字符串,词之间空一格);要了行框的(FORMAT_BOXED)多一份带框的行、每道题的框 */
+/** 英语课本页上印着栏目名的一块(Let's talk、Let's learn):栏目名与框住整块的框(0–1000);朗读照它一块一块读 */
+export interface PhotoPart {
+  name: string;
+  box: [number, number, number, number];
+}
+
+/** 认到这时为止的全部:挑出的字词、课名、全文(一行一个字符串,词之间空一格);要了行框的(FORMAT_BOXED)多一份带框的行、每道题的框,英文的还有栏目 */
 export interface PhotoProgress {
   items: PhotoItem[];
   lesson: string | null;
   full: string[];
   lines?: PhotoLine[];
   questions?: PhotoQuestion[];
+  parts?: PhotoPart[];
 }
 
 export type Recognized = ({ ok: true; model: string } | { ok: false; error: string }) & PhotoProgress & { ms: number };
@@ -104,11 +111,14 @@ export const FORMAT_EN = `回答的格式:一行一段 JSON,不要别的字、�
    - emoji:能画出来的东西配一个 emoji(👵 🚌 🍎);抽象的词(like、the、is)不写这一栏。孩子写完对答案时才看到。
 3. 最后是全文:照片上的正文照原样一行写一行 {"full": "What colour is it? It's yellow."};不要页码、栏目名。`;
 
-/** 英文的全文也带框(照片页上点课文里任意一个单词):FORMAT_EN 的第 3 条换成这一条 */
+/** 英语课本页的栏目(孩子按 ▶ 朗读时一个栏目一块,读完停):印着栏目名的才写,作业、练习没有就不写 */
+const PART_RULE = `5. 课本页上印着栏目名的一块(Let's talk、Let's learn、Let's chant、Let's sing 这种),一块一行 {"part": "Let's talk", "box": [左, 上, 右, 下]}，从上到下写。part 照抄印着的栏目名；box 框住栏目名和它下面的对话、单词、chant 与图，到下一个栏目名之前为止，用整张照片的千分比。没有印栏目名的不写。`;
+
+/** 英文的全文也带框(照片页上点课文里任意一个单词):FORMAT_EN 的第 3 条换成这一条,后面接题框与栏目 */
 const FULL_RULE_EN = '3. 最后是全文:照片上的正文照原样一行写一行 {"full": "What colour is it? It\'s yellow."};不要页码、栏目名。';
 export const FORMAT_EN_BOXED = FORMAT_EN.replace(FULL_RULE_EN, `3. 最后是全文:照片上的正文一行写一行,从上到下 {"full": "What colour is it? It's yellow.", "box": [左, 上, 右, 下]};不要页码、栏目名。
    - full:这一行的字照原样,带标点和空格;照片上在哪儿换行就在哪儿断,不把两行并成一行。
-   - box:这一行在照片上的位置,同样的千分比,紧贴着字。\n${QUESTION_RULE}`);
+   - box:这一行在照片上的位置,同样的千分比,紧贴着字。\n${QUESTION_RULE}\n${PART_RULE}`);
 
 /** 交给模型的整段(没有听写.md 时):出厂的要求 + 格式 */
 export function photoPrompt(prompt?: readonly string[], lang: DictationLang = 'zh'): string {
@@ -167,6 +177,7 @@ export class LineReader implements PhotoProgress {
   full: string[] = [];
   lines: PhotoLine[] = [];
   questions: PhotoQuestion[] = [];
+  parts: PhotoPart[] = [];
   private buf = '';
   private seen = new Set<string>();
   private onProgress: (p: PhotoProgress) => void;
@@ -188,7 +199,7 @@ export class LineReader implements PhotoProgress {
     this.buf = '';
   }
   snapshot(): PhotoProgress {
-    return { items: [...this.items], lesson: this.lesson, full: [...this.full], ...(this.lines.length ? { lines: [...this.lines] } : {}), ...(this.questions.length ? { questions: [...this.questions] } : {}) };
+    return { items: [...this.items], lesson: this.lesson, full: [...this.full], ...(this.lines.length ? { lines: [...this.lines] } : {}), ...(this.questions.length ? { questions: [...this.questions] } : {}), ...(this.parts.length ? { parts: [...this.parts] } : {}) };
   }
   private line(raw: string): void {
     const s = raw.trim().replace(/,$/, '');
@@ -205,6 +216,10 @@ export class LineReader implements PhotoProgress {
       const box = boxOf(v.box);
       if (!id || !box || this.questions.some(q => q.no === id.no && q.section === id.section)) return;
       this.questions.push({ ...id, box });
+    } else if ('part' in v && !('text' in v)) {
+      const name = str(v.part)?.replace(/\s+/g, ' ').trim(), box = boxOf(v.box);
+      if (!name || name.length > 40 || !box || this.parts.some(x => x.name === name && x.box.join() === box.join())) return;
+      this.parts.push({ name, box });
     } else if ('lesson' in v && !('text' in v)) {
       this.lesson = str(v.lesson);
     } else if ('full' in v && !('text' in v)) {

@@ -352,10 +352,16 @@ export interface ReadText {
   readings?: string[];
   /** 纸上独立印出的拼音与配音接口所用的数字标调。 */
   phonics?: Record<string, string>;
-  list?: '识字表' | '写字表' | '词语表' | '汉语拼音';
+  list?: '识字表' | '写字表' | '词语表' | '汉语拼音' | '单词';
+  /** 科学的一栏、英语课本的一个栏目:读到栏末停,轻点同课文(停着只读一截) */
+  column?: boolean;
+  /** 英文(拍的英语书,src/chalk/kit/photo.ts 的 photoReadTexts):合成时句与句空一格,单词之间逗号 */
+  lang?: 'en';
 }
-export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookBlock[]): ReadText[] {
+export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookBlock[], layout: BookLayout = 'prose'): ReadText[] {
   const lineOf = (r: { n: number; i: number }): BookLine | undefined => pages.find((p) => p.n === r.n)?.lines[r.i];
+  if (layout === 'math') return mathReads(lineOf, blocks);
+  if (layout === 'science') return scienceReads(blocks);
   const unit = (b: BookBlock) => b.role === 'literacy' || b.role === 'writing' || b.role === 'vocabulary' || b.role === 'exercise' || b.role === 'pinyin';
   if (blocks.some(unit)) {
     const out: ReadText[] = [];
@@ -421,10 +427,11 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       return l && !/^语文园地/.test(l.text) && (b.role === 'vocabulary' || b.role === 'writing' || l.chars.some(c => c.py));
     });
     const list = b.role === 'vocabulary' ? '词语表' : b.role === 'writing' ? '写字表' : '识字表';
-    const chars = rows.flatMap(r => lineOf(r)!.chars.filter(c => /^\p{Script=Han}$/u.test(c.c)));
-    const readings = b.role !== 'vocabulary' && chars.every(c => c.py) ? chars.map(c => c.py!) : undefined;
-    // 写字表常只印汉字。孤立的多音字需要本课的读音，带逐字注音的组才能点读。
-    if (b.role === 'writing' && !readings) return [];
+    // 写字表常只印汉字。孤立的多音字需要本课的读音:没印的借识字表同一组印的(say,lendSounds 填),借不到的字不念
+    const all = rows.flatMap(r => lineOf(r)!.chars.filter(c => /^\p{Script=Han}$/u.test(c.c)));
+    const chars = b.role === 'writing' ? all.filter(c => c.py ?? c.say) : all;
+    const readings = b.role === 'writing' ? chars.map(c => (c.py ?? c.say)!) : b.role !== 'vocabulary' && chars.every(c => c.py) ? chars.map(c => c.py!) : undefined;
+    if (b.role === 'writing' && !chars.length) return [];
     const sents = b.role === 'vocabulary' ? rows.flatMap(r => { const l = lineOf(r)!; return splitBookWords(l.chars, l.z, false); }) : chars.map(c => c.c);
     return sents.length ? [{ no: i + 1, sents, readings, list, label: b.label, line: rows[0], rows }] : [];
   }
@@ -471,8 +478,159 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
   return out;
 }
 
+/**
+ * 数学的算式、题里的空换成念法(合成照它念,页上铺色照数对回去):6×4=□ 念「6乘4等于几」,口诀「一六得（）」念「一六得几」;
+ * ÷ 除以,− 减,> 大于,别处的（）念括号,□ 方框,○ 圆圈
+ * 文字层里丢了的空照位置补回(两个运算号挨着、运算号收尾)
+ */
+export function mathSay(text: string): string {
+  const blank = '(?:□|[（(][）)])';
+  return text.replace(/\s+/g, '')
+    // 文字层丢了的空:两个运算号挨着、运算号收尾(9×=、8×+8)补一个方框;口诀的括号缺半边
+    .replace(/(?<=[×÷+＋−])(?=[=＝×÷+＋−]|$)/g, '□').replace(/[（(]$/, '（）')
+    .replace(new RegExp(`[=＝]${blank}?$`), '等于几').replace(new RegExp(`得${blank}$`), '得几')
+    .replace(/−/g, '减').replace(/(?<=[\d)）□○])[-－](?=[\d(（□○])/g, '减')
+    .replace(/[×✕]/g, '乘').replace(/÷/g, '除以').replace(/[+＋]/g, '加').replace(/[=＝]/g, '等于').replace(/[>＞]/g, '大于').replace(/[<＜]/g, '小于')
+    .replace(/[（(][）)]/g, '括号').replace(/□/g, '方框').replace(/[○◯]/g, '圆圈');
+}
+
+/** 题的第一行开头印着的题号(叫法里的「第 N 题」「例 N」):单独一行的整行去掉,粘在字前面的去掉 */
+const dropNo = (b: BookBlock, text: string): string => {
+  // 例题号照分块时一样按位数去掉(「4」后面紧跟「18袋饼干」也分得开);题号后面紧跟数的不去
+  if (b.kind === 'example' && b.no !== undefined) return text.replace(new RegExp(`^\\s*(?:例\\s*)?${b.no}[.．、]?\\s*`), '');
+  const n = /第\s*(\d+)\s*题$/.exec(b.label ?? '')?.[1];
+  return n ? text.replace(new RegExp(`^\\s*${n}(?!\\d|[.．]\\d)[.．、]?\\s*`), '') : text;
+};
+/** 一截末尾没有停顿就补一个(连着合成不粘在一起):问几的补问号 */
+const endStop = (t: string): string => (/[。！？!?…；;，、：:]$/.test(t) ? t : t + (/几$/.test(t) ? '？' : '。'));
+
+/**
+ * 数学点读:一道题一块(例题、做一做、练一练的一道),叫法是这一块的;只读题目:题干的行、小题和算式(sub),
+ * 不读课题、栏目名、图里的字(group 自己的行、插图、泡泡、表格)和答案。一行里没有两个连着的汉字、也不是算式的(图上的「1只」「？支」)不读,题干折行的那一截除外;
+ * 算式一个一截,照 mathSay 念;小题的叫法画着○□(文字层里丢了)就念叫法
+ */
+function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined, blocks: readonly BookBlock[]): ReadText[] {
+  const skip = new Set<BookBlock['kind']>(['table', 'bubble', 'figure', 'note', 'title', 'section']);
+  // 算式,和带空的一句口诀(「三六（）」「一六得（）」):一个一截
+  const formula = (t: string) => (/^[\d（(□○]/.test(t) && /\d/.test(t) && /[×÷+＋−=＝]/.test(t) && !/\p{Script=Han}{2}/u.test(t)) ||
+    /^[一二三四五六七八九]{2}得?(?:[（(][）)]?|□)$/u.test(t);
+  const sayable = (t: string) => /\p{Script=Han}{2}/u.test(t) || formula(t);
+  const out: ReadText[] = [];
+  blocks.forEach((b, i) => {
+    if (b.kind !== 'example' && b.kind !== 'problem') return;
+    const segs: string[] = [], rows: { n: number; i: number }[] = [];
+    let prose = '', proseRows: { n: number; i: number }[] = [];
+    const flush = () => { if (prose) { segs.push(endStop(mathSay(prose))); rows.push(...proseRows); } prose = ''; proseRows = []; };
+    for (let j = i, end = i + (b.kids ?? 0); j <= end; j++) {
+      const x = blocks[j];
+      if (j > i && (x.kind === 'example' || x.kind === 'problem' || skip.has(x.kind))) { j += x.kids ?? 0; continue; }
+      if (x.kind === 'group') continue;
+      const refs = x.refs.filter((r) => lineOf(r));
+      if (x.kind === 'sub') {
+        flush();
+        // 问句后面单印的「=（）」是写算式的空,不念
+        const raw = /[○□]/.test(x.label ?? '') ? x.label! : refs.map((r) => lineOf(r)!.text).join('').replace(/\s+/g, '').replace(/(?<=[。！？])[=＝](?:□|[（(][）)])?$/, '');
+        if (sayable(raw.replace(/\s+/g, ''))) { segs.push(endStop(mathSay(raw))); rows.push(...refs); }
+        continue;
+      }
+      // 图上一样的小字(一排「酸奶」)一块里印了好几回,不念
+      const short = refs.map((r) => lineOf(r)!.text.replace(/\s+/g, '')).filter((t) => /^\p{Script=Han}{1,3}$/u.test(t));
+      refs.forEach((r, k) => {
+        const t = (j === i && k === 0 ? dropNo(b, lineOf(r)!.text) : lineOf(r)!.text).replace(/\s+/g, '');
+        if (short.filter((u) => u === t).length > 1) return;
+        // 题干折到下一行的那一截(「或“×”。」)接着读;不接着的要像句话
+        if (!(sayable(t) || (prose && !/[。！？]$/.test(prose) && /\p{Script=Han}/u.test(t)))) return;
+        if (formula(t)) { flush(); segs.push(endStop(mathSay(t))); rows.push(r); return; }
+        prose += t; proseRows.push(r);
+      });
+      flush();
+    }
+    const sents = readSentences(segs.join('')).filter((t) => /[\p{L}\p{N}]/u.test(t));
+    if (sents.length) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line: rows[0] });
+  });
+  return out;
+}
+
+/**
+ * 科学点读:一个栏目一块(聚焦、探索、研讨、拓展,问题与想法……;叫法是栏目名,column),读段、题、资料和科学词汇的框、安全提醒和提示,
+ * 不读课题、栏目名、图注、人物说的泡泡、记录表;栏目前面的开头几段自成一块。题第一行的题号去掉。
+ * 没精修的书(规则分块)图里的字、表里的字也是 other:只读栏目下面一整句的(「不要被牙签扎到。」)
+ */
+function scienceReads(blocks: readonly BookBlock[]): ReadText[] {
+  const read = (b: BookBlock, head: string | undefined): boolean =>
+    ['para', 'problem', 'example', 'sub', 'group'].includes(b.kind) || (b.kind === 'bubble' && /^(?:安全|提示)/.test(b.label ?? '')) ||
+    (b.kind === 'other' && Boolean(head) && /[。！？]$/.test(b.text.trim()));
+  const out: ReadText[] = [];
+  const up: { end: number; head?: string; skip: boolean }[] = [];
+  let cur: ReadText | null = null, at: string | undefined;
+  blocks.forEach((b, i) => {
+    while (up.length && up[up.length - 1].end < i) up.pop();
+    const outer = up[up.length - 1], head = b.head ?? outer?.head;
+    const skip = Boolean(outer?.skip) || !read(b, head);
+    if (b.kids) up.push({ end: i + b.kids, head, skip: skip && b.kind !== 'section' && b.kind !== 'title' });
+    if (skip) return;
+    // 框的小标题(资料、安全提醒、科学词汇)单成一行,后面停一下
+    const text = b.kind === 'group' || b.kind === 'bubble' ? b.text.replace(/^(\p{Script=Han}{2,4})\s+/u, '$1，') : b.text;
+    const sents = readSentences(dropNo(b, text)).filter((t) => /[\p{L}\p{N}]/u.test(t));
+    if (!sents.length) return;
+    if (!cur || head !== at) {
+      at = head;
+      cur = { no: out.length + 1, label: head ?? b.label ?? `第${b.no ?? out.length + 1}段`, column: true, sents: [], rows: [], line: b.refs[0] };
+      out.push(cur);
+    }
+    cur.sents.push(...sents); cur.rows.push(...b.refs);
+  });
+  return out;
+}
+
+/** 识字表一册读回来的组:叫法(课号、园地名)→ 字 → 印的读音。写字表、词语表、课文借读音用(lendSounds) */
+export function literacySounds(pages: readonly BookPage[], blocks: readonly BookBlock[]): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const t of bookReadTexts(pages, blocks)) {
+    if (t.list !== '识字表' || !t.readings || !t.label) continue;
+    const m = (out[t.label] ??= {});
+    t.sents.forEach((c, i) => { if (t.readings![i] && !m[c]) m[c] = t.readings![i]; });
+  }
+  return out;
+}
+
+/** 这一课在识字表里是哪一组:园地照园地名;课照「<单元的种类>第<课号>课」(单元写「第一单元·阅读」),对不上种类时课号只对上一组也算 */
+export function literacyLabel(list: Readonly<Record<string, unknown>>, lesson: { title: string; unit: string | null; no: string | null }): string | null {
+  if (list[lesson.title]) return lesson.title;
+  if (!lesson.no) return null;
+  const kind = lesson.unit?.split('·').pop() ?? '';
+  const exact = `${kind}第${lesson.no}课`;
+  if (kind && list[exact]) return exact;
+  const ends = Object.keys(list).filter((k) => k.endsWith(`第${lesson.no}课`) || k === lesson.no);
+  return ends.length === 1 ? ends[0] : null;
+}
+
+/**
+ * 没印拼音的字借读音(填 BookChar 的 say,回新的页,传进来的不改):写字表、词语表的一组取识字表同一叫法那组印的;
+ * 别的字先取这一课在识字表那一组(own)印的,再取这一课几页里别处印的同一个字。借不到的不填(田字格不写拼音,念的时候照合成的)
+ */
+export function lendSounds(pages: readonly BookPage[], blocks: readonly BookBlock[], list: Readonly<Record<string, Record<string, string>>>, own: string | null): BookPage[] {
+  const printed: Record<string, string> = {};
+  for (const p of pages) for (const l of p.lines) for (const c of l.chars) if (c.py && !printed[c.c]) printed[c.c] = c.py;
+  const byLine = new Map<string, Record<string, string>>();
+  for (const b of blocks) {
+    if ((b.role !== 'writing' && b.role !== 'vocabulary') || !b.label || !list[b.label]) continue;
+    for (const r of b.refs) byLine.set(`${r.n}.${r.i}`, list[b.label]);
+  }
+  const mine = own ? list[own] ?? {} : {};
+  return pages.map((p) => ({ ...p, lines: p.lines.map((l, i) => {
+    const group = byLine.get(`${p.n}.${i}`);
+    if (!l.chars.some((c) => !c.py && /^\p{Script=Han}$/u.test(c.c))) return l;
+    return { ...l, chars: l.chars.map((c) => {
+      if (c.py || !/^\p{Script=Han}$/u.test(c.c)) return c;
+      const say = group ? group[c.c] : mine[c.c] ?? printed[c.c];
+      return say ? { ...c, say } : c;
+    }) };
+  }) }));
+}
+
 /** 点读整篇一次合成的字:一块一行(标题、一段、诗的一节),块里的句连着;服务端照它合成,照 readTimes 对回块和句 */
-export const readLessonText = (texts: readonly ReadText[]): string => texts.map((x) => x.sents.join(x.list || x.readings ? '、' : x.no === 0 ? '，' : '')).join('\n');
+export const readLessonText = (texts: readonly ReadText[]): string => texts.map((x) => x.sents.join(x.lang === 'en' ? (x.list ? ', ' : ' ') : x.list || x.readings ? '、' : x.no === 0 ? '，' : '')).join('\n');
 
 /** 页上标声调的拼音转为带数字的音节。轻声用 5，ü 用 v，ɡ、ɑ 按拼音字母读。 */
 export function numberedPinyin(s: string): string | null {
@@ -565,26 +723,34 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
   return { times, end: words.length ? words[words.length - 1].end_time : 0, ...(turns.length ? { turns } : {}) };
 }
 
-/** 每截对应的印刷页，跨页用起止页码。label 是独立播放单元的叫法。 */
-export interface ReadPartInfo { printed: string[]; label?: string; list?: ReadText['list'] }
+/**
+ * 每截对应的印刷页，跨页用起止页码。label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
+ * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
+ */
+export interface ReadPartInfo { printed: string[]; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
 
 /**
  * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
- * says[s] = 第 s 截在页上的框,一行一个(从这截第一个字到最后一个字,连着头上的拼音)。朗读模式里孩子点哪一截照它认(readClauseAt),正在读的那一截舞台照它铺一层学科色
+ * says[s] = 第 s 截在页上的框,一行一个(从这截第一个字到最后一个字,连着头上的拼音)。孩子轻点哪一截照它认(readClauseAt),正在读的那一截舞台照它铺一层学科色
  */
 export interface ReadPart { no: number; sents: string[]; says: Box[][]; info: ReadPartInfo }
-export function bookReadParts(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[]): ReadPart[] {
-  return bookReadTexts(pages, blocks).map((x) => {
+export function bookReadParts(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[], layout: BookLayout = 'prose'): ReadPart[] {
+  return readPartsOf(pages, sheets, bookReadTexts(pages, blocks, layout));
+}
+/** 切好的几块摆进场景(课本照 bookReadTexts,拍的英语书照 photoReadTexts) */
+export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookSheet[], texts: readonly ReadText[]): ReadPart[] {
+  return texts.map((x) => {
     const says = readSays(pages, sheets, x);
     const printed = says.map((boxes) => {
       const nums = boxes.map((b) => pages.find((p) => p.n === bookPageAt(sheets, (b[1] + b[3]) / 2))?.printed).filter((n): n is number => typeof n === 'number');
       return nums.length ? [...new Set([nums[0], nums[nums.length - 1]])].join('–') : '';
     });
-    return { no: x.no, sents: x.sents, says, info: { printed, ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}) } };
+    const box = union(says.flat());
+    return { no: x.no, sents: x.sents, says, info: { printed, ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 
-/** 朗读模式里手指点中的那一截:点在截的框里(四周放宽 pad,手指点不准);几截都挨得上取离框最近的;都不在 = null */
+/** 手指点中的那一截:点在截的框里(四周放宽 pad,手指点不准);几截都挨得上取离框最近的;都不在 = null */
 export function readClauseAt(parts: readonly ReadPart[], x: number, y: number, pad = 8): { k: number; s: number } | null {
   let best: { k: number; s: number } | null = null, d = Infinity;
   parts.forEach((pt, k) => pt.says.forEach((boxes, s) => boxes.forEach((b) => {
@@ -836,7 +1002,7 @@ export function bookPick(pages: readonly BookPage[], sheets: readonly BookSheet[
         const cx = (ch.x1 + ch.x2) / 2 * sh.s;
         const d = Math.abs(cx - x) + Math.abs((y1 + y2) / 2 - y) * 0.5;
         if (best && d >= best.d) continue;
-        if (han) { best = { c: ch.c, ...(ch.py ? { py: ch.py } : {}), box: toScene(sh, ch.x1, l.y1, ch.x2, l.y2), d }; continue; }
+        if (han) { const py = ch.py ?? ch.say; best = { c: ch.c, ...(py ? { py } : {}), box: toScene(sh, ch.x1, l.y1, ch.x2, l.y2), d }; continue; }
         // 英文:点中一个字母就是它所在的那个词(英语课本、英语作业的照片)
         let a = k, b = k;
         while (a > 0 && /[A-Za-z'-]/.test(l.chars[a - 1].c)) a--;

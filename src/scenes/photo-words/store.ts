@@ -7,7 +7,7 @@
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { lineInQuestion } from '../../shared/photo-box.ts';
-import { VISION_TIMEOUT_MS, type PhotoItem, type PhotoLine, type PhotoProgress, type PhotoQuestion, type Recognize } from './recognize.ts';
+import { VISION_TIMEOUT_MS, type PhotoItem, type PhotoLine, type PhotoPart, type PhotoProgress, type PhotoQuestion, type Recognize } from './recognize.ts';
 
 export interface WordsRecord {
   /** 开始认的时刻 */
@@ -22,6 +22,8 @@ export interface WordsRecord {
   lines?: PhotoLine[];
   /** 每道题的框(作业照片,分题);认的时候要了行框才有 */
   questions?: PhotoQuestion[];
+  /** 英语课本页印着栏目名的块(朗读一块一块读);认英文、要了行框才有 */
+  parts?: PhotoPart[];
   /** 已按栏目识别过题号。旧照片保留词框，只在问到题时补取分栏题框。 */
   sectionQuestions?: true;
   /** 数学作业已补认。partial 留着首遍可用的部分，老师可直接看原图。 */
@@ -39,6 +41,8 @@ export interface KidWords {
   items: { text: string; box: [number, number, number, number]; pick: boolean }[];
   /** 正文的行:字与框 */
   lines: PhotoLine[];
+  /** 英语课本页的栏目(朗读的块);没有不发 */
+  parts?: PhotoPart[];
 }
 
 export const wordsFile = (photoFile: string): string => `${photoFile}.words.json`;
@@ -133,7 +137,7 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
     else {
       const r = await recognize(image, p => { last = p; put({ at, state: 'running', ...p }); })
         .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err), ...last, ms: 0 }));
-      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions, sectionQuestions: true,
+      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions, ...(r.parts ? { parts: r.parts } : {}), sectionQuestions: true,
         ms: r.ms, ...(r.ok ? { model: r.model } : { error: r.error }) };
     }
     if (mathRetry && missingMathText(record)) {
@@ -157,8 +161,8 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
   return { done };
 }
 
-/** 孩子端要的那一份:只有带框的项,念法、哪一栏不发 */
+/** 孩子端要的那一份:只有带框的项,念法、哪一栏不发;英语课本页的栏目给舞台切朗读的块 */
 export function kidWords(r: WordsRecord | null): KidWords {
   if (!r) return { state: 'none', items: [], lines: [] };
-  return { state: r.state, ...(r.state === 'done' && !r.mathReview && missingMathText(r) ? { mayRetry: true as const } : {}), items: r.items.flatMap((it) => (it.box ? [{ text: it.text, box: it.box, pick: it.pick }] : [])), lines: r.lines ?? [] };
+  return { state: r.state, ...(r.state === 'done' && !r.mathReview && missingMathText(r) ? { mayRetry: true as const } : {}), items: r.items.flatMap((it) => (it.box ? [{ text: it.text, box: it.box, pick: it.pick }] : [])), lines: r.lines ?? [], ...(r.parts?.length ? { parts: r.parts } : {}) };
 }

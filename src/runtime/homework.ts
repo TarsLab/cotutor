@@ -102,8 +102,9 @@ async function photoBatch(ws: Workspace, book: PhotoBook, end: string) {
   return { photos, ...(cardRuns.length ? { cardRuns } : {}), older: days.at(-1) };
 }
 
-export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean): Promise<Extract<PageSource, { kind: 'photo' }>> {
-  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, day: today };
+/** read = 这个 activity 头上写了 read: aloud,孩子能在册上按 ▶ 朗读 */
+export async function homeworkBookPage(ws: Workspace, book: PhotoBook, today: string, pick: boolean, read = false): Promise<Extract<PageSource, { kind: 'photo' }>> {
+  return { id: PHOTO_PAGE, kind: 'photo', title: book.title, ...await photoBatch(ws, book, today), pick, ...(read ? { read: true } : {}), day: today };
 }
 
 /** 续同一天的课时，把别的入口新收的照片接到册尾。旧页、窗、笔迹和已翻开的历史批次都沿用话题里的坐标。 */

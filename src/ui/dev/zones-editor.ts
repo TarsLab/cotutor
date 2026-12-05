@@ -5,7 +5,7 @@
  *   中间:pdf.js 画页(同舞台,/stage/pdf/),上面叠四层:块(最外一层实线带叫法、里面一层虚线、再里面不画)、作答区、没人认领的候选、字行。
  *     选块:单击落最里面(作答区先),同一处再点往外一层,Esc 回外一层;拖框、拉边吸到候选和字行(6px 以内,画参考线说吸到哪);
  *     「加一块」画框,落进框住它的最里面那块;点没人认领的候选:认成作答区 / 不是要写的(进 ignore)。
- *     当孩子点:不画,点一下照孩子端的先后(能写的格、语文的字、有念法的最小的块)说落到哪、会做什么。
+ *     当孩子点:不画,点一下照孩子端轻点的先后(能写的格、有念法的最小的块;课文的字轻点是点读那一截,不在这页上算)说落到哪、会做什么,点中字的说一句按住它弹点字卡。
  *   右边:面包屑、改种类叫法念法和给老师的(练什么、怎么引、答案、备注)、这一页的块的树(拖到一行上 = 放进去,两行之间 = 排在那里)、检查。
  * 一课一起存:改了就现查(同 textbook-zone check),有要改的不让存;规则出的那一课存的时候整课写进 vault,问一次。
  * 练习册(左边课本下面那一组;ZN.src = 'workbook')只看不改:块是排版脚本写的,这里改了脚本一重跑就没了。页是那一册的 PNG,没有候选那一层、
@@ -346,18 +346,19 @@ function znClick(x: number, y: number): void {
   znPaint();
 }
 
-/** 当孩子点:能写的格开写字卡、语文的字点字、再是框住这一点的有念法的最小的块 */
+/** 当孩子点:能写的格开写字卡、再是框住这一点的有念法的最小的块;按住一个字(哪一科都行)才点字 */
 function znKidHit(x: number, y: number): void {
   const p = znPage(), zp = znWork();
   if (!p || !zp) return;
   const hit: ZnHit = { x, y, tint: null, tiers: [], says: [] };
   const write = znAllRegions(zp).map((v) => v.r).filter((r) => r.kind === 'write' && znIn(x, y, r.box)).sort((a, b) => znArea(a.box) - znArea(b.box))[0];
   hit.tiers.push(write
-    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 照常点字' : '写 → 开写字卡', win: true }
+    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 按住点字' : '写 → 开写字卡', win: write.cell !== 'model' }
     : { title: '作答区', detail: '这里没有能写的格(打勾、圈、连的格手指点不开卡)', win: false });
+  const writes = Boolean(write && write.cell !== 'model');
   if (write) hit.tint = write.box;
   let ch = '';
-  if (ZN.data?.layout === 'prose') {
+  {
     for (const l of p.cand.lines) {
       const pad = (l.box[3] - l.box[1]) * 0.2;
       if (!l.ch || y < l.box[1] - pad || y > l.box[3] + pad || x < l.box[0] - pad || x > l.box[2] + pad) continue;
@@ -365,13 +366,12 @@ function znKidHit(x: number, y: number): void {
       if (k >= 0) { ch = (l.text.match(/\p{Script=Han}/gu) ?? [])[k] ?? ''; if (!hit.tint) hit.tint = [l.ch[k][0], l.box[1], l.ch[k][1], l.box[3]]; break; }
     }
   }
-  const second = !write && Boolean(ch);
-  hit.tiers.push(ZN.data?.layout === 'prose' ? { title: ch ? '字「' + ch + '」' : '字', detail: ch ? '→ 点字卡' : '这里没有字', win: second } : { title: '字', detail: '只有语文的页上点字', win: false });
+  hit.tiers.push({ title: ch ? '字「' + ch + '」' : '字', detail: ch ? '按住 → 点字卡(轻点不点字)' : '这里没有字', win: false });
   const says: { z: Zone; a: number }[] = [];
   znWalk(zp.zones, (z) => { if (z.say && znIn(x, y, z.box)) says.push({ z, a: znArea(z.box) }); });
   says.sort((a, b) => a.a - b.a);
   hit.says = says.map((v) => ({ label: v.z.label, say: v.z.say! }));
-  const third = !write && !ch && says.length > 0;
+  const third = !writes && says.length > 0;
   hit.tiers.push(says.length ? { title: '有念法的块「' + says[0].z.label + '」', detail: '念「' + says[0].z.say + '」', win: third } : { title: '有念法的块', detail: '这一点不在哪块有念法的块里', win: false });
   if (third) hit.tint = says[0].z.box;
   ZN.hit = hit;

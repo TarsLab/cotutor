@@ -129,7 +129,8 @@ export type PageSource =
     /** 孩子能不能点字看笔顺(语文能,数学的课本上点的是数和算式,不弹) */
     pick: boolean;
   }
-  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
+  /** 照片页;read = 孩子能按 ▶ 朗读(activity 头上 read: aloud,拍的英语书) */
+  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; read?: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
   | {
     /** 练习册#<目录名> */
     id: string;
@@ -289,7 +290,7 @@ const BookSourceSchema = z.object({
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
-const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
+const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), read: z.boolean().optional(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
 const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.literal(false).catch(false) });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });

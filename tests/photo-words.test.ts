@@ -104,6 +104,12 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   const r = new LineReader(() => {}, 'en');
   r.push('{"lesson": "Unit 3 Colours"}\n{"text": "yellow", "kind": "word", "pick": true, "box": [600, 836, 700, 857], "say": "yellow, a yellow bus"}\n{"full": "What colour  is it?", "box": [100, 500, 740, 540]}\n');
   r.end();
+  const parts = new LineReader(() => {}, 'en');
+  parts.push('{"part": "Let’s  talk", "box": [40, 60, 960, 420]}\n{"part": "Let’s talk", "box": [40, 60, 960, 420]}\n{"part": "", "box": [0, 0, 9, 9]}\n{"part": "Let\'s learn", "box": [40, 430, 960, 700]}\n');
+  parts.end();
+  check('英语课本页的栏目:一块一行,栏目名照抄(空白并成一个),一样的只留一个,没名字的不要;英文照片板的格式里要了栏目',
+    JSON.stringify(parts.parts) === JSON.stringify([{ name: 'Let’s talk', box: [40, 60, 960, 420] }, { name: "Let's learn", box: [40, 430, 960, 700] }]) && FORMAT_EN_BOXED.includes('"part": "Let\'s talk"') && !FORMAT_BOXED.includes('"part"') &&
+    JSON.stringify(kidWords({ at: '', state: 'done', items: [], lesson: null, full: [], parts: parts.parts }).parts) === JSON.stringify(parts.parts) && !('parts' in kidWords({ at: '', state: 'done', items: [], lesson: null, full: [] })));
   const q = new LineReader(() => {}, 'zh');
   q.push('{"full": "1. 18 ÷ 3 =", "box": [50, 100, 500, 130]}\n{"question": "1", "box": [40, 90, 960, 300]}\n{"question": "第2题", "box": [40, 310, 960, 600]}\n{"question": "1", "box": [0, 0, 10, 10]}\n{"question": "x", "box": [0, 0, 10, 10]}\n');
   q.end();

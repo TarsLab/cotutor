@@ -5,6 +5,7 @@
 import {
   ACTIVITY_BASES,
   ACTIVITY_CARDS,
+  ACTIVITY_READS,
   PHOTO_BOOK_NAME,
   ACTIVITY_LISTENS,
   ACTIVITY_REPLIES,
@@ -173,6 +174,7 @@ export function parseActivity(text: string): ParsedActivity {
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
     ...(frontmatter.cards?.trim() ? { cards: frontmatter.cards.trim() } : {}),
+    ...(frontmatter.read?.trim() ? { read: frontmatter.read.trim() } : {}),
     params: [],
     tutor: null,
     tools: [],
@@ -262,6 +264,9 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);
   if (a.cards !== undefined && !ACTIVITY_CARDS[a.cards]) fix(`头上 cards 写的「${a.cards}」不认得:只有 ${Object.keys(ACTIVITY_CARDS).join('、')}`);
   else if (a.cards !== undefined && activityBase(a) !== 'homework') fix('cards 要和 base: homework 一起写:字卡摆在当天的照片册上');
+  if (a.read !== undefined && !ACTIVITY_READS[a.read]) fix(`头上 read 写的「${a.read}」不认得:只有 ${Object.keys(ACTIVITY_READS).join('、')}`);
+  else if (a.read !== undefined && activityBase(a) !== 'homework') fix('read 要和 base: homework 一起写:▶ 读的是照片册上拍的页(课本 PDF 一直能读)');
+  else if (a.read !== undefined && a.listen === 'open') fix('read 不和 listen: open 一起写:一直听开着回声消除,朗读的声音会被压低;跟读让老师带');
   if (!a.tutor) fix('没有「## 老师怎么带」:这一节是老师的系统提示,activity 都要有');
   else {
     const rows = a.tutor.text.split('\n');

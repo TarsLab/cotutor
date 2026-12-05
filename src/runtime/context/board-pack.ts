@@ -118,7 +118,7 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
   if (cells.some((e) => e.clear)) did.push('擦掉了格子里写的');
-  // 点读:朗读模式里听课文(放的是录好的配音,不是你说的);一回一句,最多说最后三回
+  // 点读:孩子按 ▶ 朗读、轻点一句听课文(放的是录好的配音,不是老师说的);一回一句,最多说最后三回
   const part = (n: number): string => (n === 0 ? '标题' : `第 ${n} 段`);
   const reads = since.filter((e): e is BoardEvent & { k: 'read' } => e.k === 'read' && e.base === base);
   // 点读一块:点了哪几块听(照先后,同一块只说一次,最多说最后五块)

@@ -10,9 +10,10 @@
  *  - Apple Pencil(pointerType = pen)写画,手指永远不落笔;笔在纸上时别的手指(手掌)不算。课本页、练习册、照片页上随时能画(预习时自己圈生字、标段,练习册就是拿笔做的,
  *    作业照片上圈出要问的;作业本以前那天的照片只看);白纸页上老师请了写、圈…才能画。请没请只管抬笔后替不替他交(服务端照 open 判)。
  *    试用(mousePen,电脑上没有笔):能落笔时鼠标当笔(课本页上一直是,拖不动页,用滚轮),不能落笔时鼠标还是手指;滚轮照常滚。
- *  - 轻点(手指或笔;手指的等一下看是不是双击)一个字:本地照课本的行和字算出是哪个字(bookPick),告诉页面(pick,带它在屏幕上的框)弹田字格,那个字一直标着;
- *    页挪了就告诉页面它挪到哪(pickAt,卡跟着字走),字出了窗、点了页上别处(不是字)、落笔就告诉页面收卡(pickAt null);页面自己收了卡发 unpick。点在盖住的拼音上就揭开(reveal)。
- *    课本上点中的字印着拼音就一起给(py,卡上显示)。
+ *  - 手指按住一个字 LONG_MS 不挪(长按,同 iOS):本地照课本的行和字算出是哪个字(bookPick;英文是那个词),告诉页面(pick,带它在屏幕上的框)弹田字格、念一遍,那个字一直标着;
+ *    轻点不弹(2026-12-05 家长:点一下就弹容易误碰;轻点是听,见下面点读)。老师请着点([[请 点]])时轻点照旧点字。笔不长按,照旧写画。
+ *    页挪了就告诉页面它挪到哪(pickAt,卡跟着字走),字出了窗、点了页上别处、落笔就告诉页面收卡(pickAt null);页面自己收了卡发 unpick。点在盖住的拼音上就揭开(reveal)。
+ *    字印着拼音就一起给(py,卡上显示、照它念);没印的给服务端借来的读音(BookChar 的 say:这一课识字表印的、课文里别处印的)。
  *  - 老师写的田字格(lesson.hanzi):卡在页面上,舞台只告诉页面它贴着的那一处此刻在屏幕上哪(hanziAt,出了窗是 null,卡回到角上);
  *    手指轻点页上别处(不是字、不是写字的格)告诉页面(tap,页面收卡),落笔不收。
  *  - 孩子挪完、切完大小停下来:把窗(场景坐标)告诉页面(view),页面报给服务端说成一句「第 55 页:第 7 段」给老师。
@@ -32,13 +33,14 @@
  * 课本、练习册上的格(分块里能写的作答区;课本的规则照索引认的格出,练习册的是排版时记下的):点空格、描红格开写字格(./cell-pad.tsx),贴着那一格、页挪了跟着走;放好了告诉页面(cell),
  * 字照格里的坐标缩进那一格(铅笔色,.bk-cells),写字格挪到同一排下一个空格,没有了就收。范字格照常点字看笔顺。写了没放好时点页上别处、落笔不收它。
  * 点读一块(分块里写了念法 say 的块,课本的一课、练习册都有,数学、科学也是):单击落到框住那一点的最小的一块
- * (能写的格、语文能点的字先;笔不点块),告诉页面(hear);不画范围,手指按住一会儿、鼠标或悬着的笔移上去浅浅铺一层学科色(.bk-zone-hint),
+ * (能写的格、点读的截先;笔不点块),告诉页面(hear);不画范围,手指按住一会儿、鼠标或悬着的笔移上去浅浅铺一层学科色(.bk-zone-hint),
  * 页面念的时候(read.zone)那一块铺一层学科色(同课文点读的句框),念完淡掉。
  * 能写的格平时不画;鼠标、悬着的笔移上去浅浅铺一层学科色,手指按住一会儿(TOC_PRESS_MS,刚滚起来的不算)深一点(同目录;.bk-cell-hint)。
- * 点读(语文课文、科学正文,页面给了 read):页上不画钮。课文切成一块一块(标题、一段、诗的一节)、每块一截一截(一个停顿一截,bookReadParts 和服务端合成时同一份分法),
- * 算好就告诉页面(readParts:每块几截、各是第几段)。朗读模式(read.reading,课本页顶栏「朗读」)里手指单击照截的框认点中哪一截(readClauseAt;不等双击),告诉页面(read k s),
- * 不点字、不开写字格;按住一会儿那一截描一圈学科色(.bk-read),滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
- * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;别的不刷不画。
+ * 点读(课本的一课,页面给了 read.clauses):页上不画钮。一课切成一块一块(课文的标题、一段、诗的一节;园地一题、字词表一组、数学一道、科学一栏)、
+ * 每块一截一截(一个停顿一截,bookReadParts 和服务端合成时同一份分法),算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
+ * 手指轻点(等一下看是不是双击)照截的框认点中哪一截(readClauseAt),告诉页面(read k s);能写的格先;按住一会儿那一截描一圈学科色(.bk-read),到 LONG_MS 换成那个字,
+ * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
+ * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;一块整块读完了(read.whole)整块淡淡铺着;别的不刷不画。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 类名带 bk-(舞台页也装孩子端的 theme.css);没有工具那一栏(课本铺满屏宽):只有一颗「擦掉」浮在屏幕边上(.bk-wipe)。
  */
@@ -46,7 +48,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, type StripSlot } from '../../board/strip.ts';
@@ -114,9 +116,9 @@ export interface BookStageProps {
   color?: string;
   /** 点开了一块盖住的(遮、盖) */
   onReveal?(text: string): void;
-  /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;zone = 在念分块里的哪一块;reading = 朗读模式,单击选截);不给 = 不点读 */
+  /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;whole = 整块读完了;zone = 在念分块里的哪一块;clauses = 轻点一截能读);不给 = 不点读 */
   read?: StageRead | null;
-  /** 朗读模式里点中了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
+  /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
   onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
@@ -155,6 +157,8 @@ const READ_IDLE_MS = 4000;
 const SAY_PAD = 3;
 /** 动了多少像素以内算轻点 */
 const TAP_PX = 10;
+/** 手指按住一个字这么久不挪 = 长按(弹田字格);同 iOS 的长按 */
+const LONG_MS = 500;
 /** 停下来多久才算挪完(报给老师、重画清楚的那一块) */
 const SETTLE_MS = 700;
 /** 窗滑过去多久;远过三屏直接到 */
@@ -234,6 +238,9 @@ interface Geo {
   linesDone: boolean;
   /** 作业本:分割线、最后那张白纸 */
   hw: HwGeo | null;
+  /** 照片页:每张认出的栏目(拍的英语书朗读一个栏目一块;认到了才有)、认完了的那几张(认完才切块,认的时候块不跟着变) */
+  parts?: (PhotoPart[] | undefined)[];
+  done?: Set<number>;
 }
 
 /** 作业本最后那张白纸多高(场景坐标) */
@@ -425,7 +432,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
    * 照片页原先也要老师请了才能画,孩子拿笔在自己的作业上圈、画,落下去全成了点字(2026-12-05 检查作业实测)
    */
   const canMark = !tocOn && (page?.kind === 'book' || page?.kind === 'workbook' || page?.kind === 'photo' || open.some((o) => PEN_ASKS.includes(o)));
-  const canPick = !tocOn && (Boolean(page?.pick) || open.includes('点'));
+  /** 轻点一个字就点中它:只在老师请着点([[请 点]])时;平时要长按(canLong:目录、小课堂以外都行,数学、科学、练习册、照片也是) */
+  const canPick = !tocOn && open.includes('点');
+  const canLong = !tocOn && Boolean(page) && page?.kind !== 'lecture';
   const revealedKey = (page?.kid.revealed ?? []).join('\n');
   /** 开着的白纸条:排好的样子;孩子在上面画的、转的 */
   const strip = lessonStrip(lesson);
@@ -440,15 +449,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return open && layout ? photoStripSpace(paper.boxes, open.box, layout.lay.rect[3]) : null;
   };
   const canTurn = open.includes('转');
-  /** 点读:页面给了 read、语文课本的一课(不是目录) */
-  const readOn = Boolean(read) && page?.kind === 'book' && page.layout !== 'math' && page.title !== BOOK_TOC;
-  const readNow = useRef<{ on: boolean; read: StageRead | null; hear: boolean; reading: boolean }>({ on: false, read: null, hear: false, reading: false });
+  /** 点读:页面给了 read.clauses(这位老师有点读的声音)、课本的一课(不是目录)或能朗读的照片页(拍的英语书) */
+  const readOn = Boolean(read?.clauses) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || (page?.kind === 'photo' && page.read === true));
+  const readNow = useRef<{ on: boolean; read: StageRead | null; hear: boolean }>({ on: false, read: null, hear: false });
   /** 点读一块:页面给了 read、课本的一课(不是目录;数学、科学也有)或练习册,分块里写了念法的块能点 */
   const hearOn = Boolean(read) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
-  readNow.current = { on: readOn, read: read ?? null, hear: hearOn, reading: readOn && read?.reading === true };
+  readNow.current = { on: readOn, read: read ?? null, hear: hearOn };
   /** 这一课写了念法的块(场景坐标;分块拉下来才有) */
   const sayZones = useRef<SayZone[]>([]);
-  /** 这一课点读的几块(场景坐标;文字层拉下来才有);朗读模式里手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
+  /** 这一课点读的几块(场景坐标;文字层拉下来才有);手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
   const readParts = useRef<ReadPart[]>([]);
   const readPress = useRef<{ k: number; s: number } | null>(null);
   const readPressTimer = useRef(0);
@@ -559,6 +568,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 能写的格:悬着(鼠标、笔)浅浅铺一层,手指按住深一点;开着写字格的那一格不铺 */
   const cellHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);
   const cellPressTimer = useRef(0);
+  /** 长按:到 LONG_MS 还按着没挪就点那个字;fired = 点中了,松手不再算轻点 */
+  const longTimer = useRef(0);
+  const longFired = useRef(false);
   const cellHint = (c: SceneCell | null, mode: 'press' | 'hover'): void => {
     const hl = svg.current?.querySelector('.bk-hl');
     if (!c || c.id === padCell.current?.id) {
@@ -964,10 +976,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   canTurnRef.current = canTurn;
 
   /** 一张照片的文字层和认字进度，供点字与「看」的荧光使用 */
-  const photoWords = async (ph: { src: string; w: number; h: number }, i: number): Promise<{ page: BookPage; state?: string; mayRetry?: boolean }> => {
+  const photoWords = async (ph: { src: string; w: number; h: number }, i: number): Promise<{ page: BookPage; parts?: PhotoPart[]; state?: string; mayRetry?: boolean }> => {
     const r = await fetch(`/api/kid/photo-words?p=${encodeURIComponent(ph.src)}`, { cache: 'no-store' }).catch(() => null);
-    const j = r?.ok ? ((await r.json()) as { state?: string; items?: PhotoWord[]; lines?: PhotoLine[]; mayRetry?: boolean }) : null;
-    return { page: photoBookPage(i + 1, ph, j ? { items: j.items ?? [], lines: j.lines ?? [], questions: [] } : null).page, state: j?.state, mayRetry: j?.mayRetry };
+    const j = r?.ok ? ((await r.json()) as { state?: string; items?: PhotoWord[]; lines?: PhotoLine[]; parts?: PhotoPart[]; mayRetry?: boolean }) : null;
+    return { page: photoBookPage(i + 1, ph, j ? { items: j.items ?? [], lines: j.lines ?? [], questions: [] } : null).page, parts: j?.parts, state: j?.state, mayRetry: j?.mayRetry };
+  };
+  /**
+   * 拍的英语书(照片页 read):认完的几张照片按栏目切块(photoReadTexts,服务端合成同一份),照片的先后连起来;
+   * 每块记着哪张照片、是那张的第几块(孩子端照它要声音)。以前那天的照片晚到,块会多出来,孩子端照照片认回正在读的那块
+   */
+  const photoParts = (g: Geo, p: Extract<LessonPage, { kind: 'photo' }>): void => {
+    if (!p.read) return;
+    readParts.current = p.photos.flatMap((ph, i) => {
+      const page = g.lines[i];
+      if (!page?.lines.length || !g.done?.has(i)) return [];
+      return readPartsOf(g.lines, g.sheets, photoReadTexts(page, g.parts?.[i] ?? [])).map((pt, u) => ({ ...pt, info: { ...pt.info, photo: { src: ph.src, u } } }));
+    }).map((pt, k) => ({ ...pt, no: k + 1 }));
+    setGeoRev((n) => n + 1);
+    paintRead();
   };
   /** 照片页正在画的、拉过字的几张(键带这一页的 key,换页作废) */
   const drawing = useRef(new Set<string>());
@@ -1001,7 +1027,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       });
       if (p.day && photoDay(ph, p.day) !== p.day && !worded.current.has(k)) {
         worded.current.add(k);
-        void photoWords(ph, sh.n - 1).then((x) => { if (geo.current === g) g.lines[sh.n - 1] = x.page; });
+        void photoWords(ph, sh.n - 1).then((x) => {
+          if (geo.current !== g) return;
+          g.lines[sh.n - 1] = x.page;
+          if (x.state === 'done') { (g.parts ??= [])[sh.n - 1] = x.parts; (g.done ??= new Set()).add(sh.n - 1); photoParts(g, p); }
+        });
       }
     }
   };
@@ -1126,7 +1156,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
         geo.current.linesDone = true;
         // 点读的几块:同服务端合成时一样的行、一样的分法(bookReadTexts),第几块第几句对得上
-        readParts.current = p.layout !== 'math' && p.title !== BOOK_TOC ? bookReadParts(geo.current.lines, geo.current.sheets, zoneBlocks(geo.current.lines, geo.current.zones ?? [], p.layout)) : [];
+        readParts.current = p.title !== BOOK_TOC ? bookReadParts(geo.current.lines, geo.current.sheets, zoneBlocks(geo.current.lines, geo.current.zones ?? [], p.layout), p.layout) : [];
         // 文字层晚于 PDF 铺好。分句到齐时再渲染一次，顶栏才能收到 readParts。
         setGeoRev((n) => n + 1);
         sayZones.current = p.title !== BOOK_TOC ? bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []) : [];
@@ -1155,11 +1185,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           const indices = [...pending];
           const got = await Promise.all(indices.map(i => photoWords(p.photos[i], i)));
           if (cancelled || geo.current !== g) return;
-          got.forEach(({ page, state, mayRetry }, k) => {
+          got.forEach(({ page, parts, state, mayRetry }, k) => {
             if (state) g.lines[indices[k]] = page;
+            if (state === 'done') { (g.parts ??= [])[indices[k]] = parts; (g.done ??= new Set()).add(indices[k]); }
             if ((state === 'done' && !(p.day && !p.pick && mayRetry)) || state === 'failed' || (state === 'none' && round >= 4)) pending.delete(indices[k]);
           });
           g.linesDone = !pending.size;
+          if (got.some((x) => x.state === 'done')) photoParts(g, p);
           paintLook(false);
           if (g.linesDone) break;
           await new Promise(r => window.setTimeout(r, 1500));
@@ -1359,7 +1391,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   // ---- 目录:点一项翻过去 ----
   /** 铺着的那一行(一次只铺一行):按着的、悬着的 */
-  // ---- 点读:正在读的那一截铺一层学科色;朗读模式里手指按着的那一截描一圈 ----
+  // ---- 点读:正在读的那一截铺一层学科色;手指按着的那一截描一圈 ----
   /** 照页面给的 read 铺正在读的那一截(点读一块时是那一块),按着的那一截描一圈;没变不重画,收掉的淡出 */
   function speakingBoxes(r: StageRead): Box[] {
     const boxes = readParts.current[r.k]?.says[r.s ?? 0] ?? [];
@@ -1374,10 +1406,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const { on, read: r } = readNow.current;
     const parts = readParts.current;
     const active = on && r && r.k >= 0 && r.mode && parts[r.k] ? r : null;
-    const press = readNow.current.reading && readPress.current && parts[readPress.current.k] ? readPress.current : null;
+    const press = readNow.current.on && readPress.current && parts[readPress.current.k] ? readPress.current : null;
     // 正在读(等合成、暂停)的那一截;点读一块时是那一块(跨页的两页上各一个框)
     const zr = readNow.current.hear && r?.zone && (r.mode === 'playing' || r.mode === 'loading') ? r.zone : '';
-    const lit = zr ? sayZones.current.filter((z) => z.id === zr).map((z) => z.box) : active && (active.mode === 'playing' || active.mode === 'loading' || active.mode === 'paused') ? speakingBoxes(active) : [];
+    const lit = zr ? sayZones.current.filter((z) => z.id === zr).map((z) => z.box) : active?.whole ? parts[active.k].says.flat() : active && (active.mode === 'playing' || active.mode === 'loading' || active.mode === 'paused') ? speakingBoxes(active) : [];
     const key = JSON.stringify([active, press, parts.length, zr, lit.length]);
     if (key === readPainted.current) return;
     readPainted.current = key;
@@ -1386,7 +1418,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     layer.replaceChildren();
     if (press) for (const b of parts[press.k].says[press.s] ?? []) layer.append(el('rect', { x: String(b[0] - SAY_PAD), y: String(b[1] - SAY_PAD), width: String(b[2] - b[0] + SAY_PAD * 2), height: String(b[3] - b[1] + SAY_PAD * 2), rx: '8', fill: c, 'fill-opacity': '0.06', stroke: c, 'stroke-opacity': '0.55', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }));
     // 截框:换了截旧的淡出、新的淡入;同一截只改深浅(暂停淡一半)
-    const sayKey = lit.length && zr ? `z.${zr}` : lit.length && active ? `${active.k}.${active.s ?? 0}.${active.pdfPage ?? ''}` : '';
+    const sayKey = lit.length && zr ? `z.${zr}` : lit.length && active ? `${active.k}.${active.whole ? 'all' : active.s ?? 0}.${active.pdfPage ?? ''}` : '';
     const cur = sayer.querySelector<SVGGElement>('g:not(.bk-gone)');
     if (cur && cur.dataset.say !== sayKey) { cur.classList.add('bk-gone'); window.setTimeout(() => cur.remove(), MARK_GONE_MS); }
     if (!sayKey) return;
@@ -1400,11 +1432,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   // ---- 点读一块(分块里写了念法的块):不画范围,按住、悬着才铺一层浅的学科色,单击念 ----
   const zoneHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);
-  /** 单击这一点会念哪一块:点读一块开着、不是能写的格、不是能点的字(那两样先),框住它的最小的一块 */
+  /** 单击这一点会念哪一块:点读一块开着、不是能写的格、不是点读的一截(那两样先),框住它的最小的一块 */
   const zoneAt = (sx: number, sy: number): SayZone | null => {
     if (!readNow.current.hear || !sayZones.current.length || cellAt(sx, sy)) return null;
-    const g = geo.current;
-    if (g && canPick && bookPick(g.lines, g.sheets, sx, sy)) return null;
+    if (readNow.current.on && readClauseAt(readParts.current, sx, sy)) return null;
     return sayZoneAt(sayZones.current, sx, sy);
   };
   const zoneHint = (z: SayZone | null, mode: 'press' | 'hover'): void => {
@@ -1422,9 +1453,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     unpickHere(true);
     onHear?.(z.id, z.label);
   };
-  /** 朗读模式里手指点中的那一截;不是朗读模式、没点在截上 = null */
+  /** 手指点中的那一截;这一页不点读、没点在截上 = null */
   const clauseAt = (x: number, y: number): { k: number; s: number } | null => {
-    if (!readNow.current.reading) return null;
+    if (!readNow.current.on) return null;
     const [sx, sy] = toScene(x, y);
     return readClauseAt(readParts.current, sx, sy);
   };
@@ -1435,7 +1466,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     readPress.current = h;
     paintRead();
   };
-  /** 朗读模式里点中了第 k 块第 s 截:告诉页面(它读、跳过去) */
+  /** 轻点了第 k 块第 s 截:告诉页面(它读、跳过去) */
   const readTap = (k: number, sn: number): void => {
     window.clearTimeout(readPressTimer.current);
     readPress.current = null;
@@ -1507,12 +1538,37 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     onOpen?.(next.title);
     return true;
   };
-  /** 轻点:先看是不是盖住的拼音,再看是不是一个字 */
+  /** 点中了一个字(长按到了、老师请着点时轻点):那个字一直标着(卡收了才拿掉),告诉页面弹卡 */
+  const pickHit = (hit: { c: string; py?: string; box: Box }): void => {
+    const hl = svg.current?.querySelector('.bk-hl');
+    if (hl) {
+      const r = el('rect', { x: String(hit.box[0] - 3), y: String(hit.box[1] - 3), width: String(hit.box[2] - hit.box[0] + 6), height: String(hit.box[3] - hit.box[1] + 6), rx: '5', class: 'bk-hit' });
+      hl.querySelector('.bk-hit')?.remove();
+      hl.append(r);
+    }
+    picked.current = hit.box;
+    onPick?.(hit.c, screenOf(hit.box), hit.py);
+  };
+  /** 长按到了:按着的是一个字(英文是一个词)就点中它;能写的格照旧(松手开写字卡),标点、数字不算(松手照轻点)。true = 点中了,松手不再算轻点 */
+  const longPick = (x: number, y: number): boolean => {
+    if (!canLong || readonly) return false;
+    const [sx, sy] = toScene(x, y);
+    if (cellAt(sx, sy)) return false;
+    const g = geo.current;
+    const hit = g ? bookPick(g.lines, g.sheets, sx, sy) : null;
+    if (!hit) return false;
+    window.clearTimeout(readPressTimer.current); readPressShow(null);
+    if (cellHinted.current?.mode === 'press') cellHint(null, 'press');
+    if (zoneHinted.current?.mode === 'press') zoneHint(null, 'press');
+    if (padCell.current && !padDirty.current) closePad();
+    lastTap.current && window.clearTimeout(lastTap.current.timer);
+    lastTap.current = null;
+    pickHit(hit);
+    return true;
+  };
+  /** 轻点:盖住的拼音揭开 → 能写的格开写字卡 → (老师请着点时)点字 → 一截(读) → 写了念法的一块(念);都不是就收卡。笔不选截、不点块、不点字 */
   const tap = (x: number, y: number, byPen = false): void => {
     if (nextHit(x, y) || blankHit(x, y)) return;
-    // 朗读模式:点中一截就读它(笔不选截)
-    const reading = readNow.current.reading;
-    if (reading && !byPen) { const h = clauseAt(x, y); if (h) { readTap(h.k, h.s); return; } }
     const [sx, sy] = toScene(x, y);
     // 白纸条里方向盘的转钮:一下转一格(90°)
     for (const b of Array.from(svg.current?.querySelectorAll<SVGGElement>('.bk-strip .bk-turn') ?? [])) {
@@ -1530,38 +1586,22 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         return;
       }
     }
-    // 朗读模式:不点字、不开写字格;落在写了念法的块上照旧念它
-    if (reading) {
-      unpickHere(true);
-      if (!byPen) tapRef.current?.();
-      const z = byPen || !readNow.current.hear ? null : sayZoneAt(sayZones.current, sx, sy);
-      if (z) zoneTap(z);
-      return;
-    }
     // 田字格:点空格、描红格开写字格;写了没放好时点页上别处不收它
     if (padCell.current && padDirty.current) return;
     const cell = cellAt(sx, sy);
     if (cell) { openPad(cell); return; }
     if (padCell.current) closePad();
+    // 老师请着点([[请 点]]):轻点一个字照旧点中它
     const g = geo.current;
-    const hit = g && canPick && !readonly ? bookPick(g.lines, g.sheets, sx, sy) : null;
-    // 点了页上别处(不是字):开着的卡收起来;落在写了念法的块上就念它(笔不点块,照旧写画)
-    if (!hit) {
-      unpickHere(true);
-      if (!byPen) tapRef.current?.();
-      const z = byPen ? null : zoneAt(sx, sy);
-      if (z) zoneTap(z);
-      return;
-    }
-    // 点中的字一直标着,卡收了才拿掉
-    const hl = svg.current?.querySelector('.bk-hl');
-    if (hl) {
-      const r = el('rect', { x: String(hit.box[0] - 3), y: String(hit.box[1] - 3), width: String(hit.box[2] - hit.box[0] + 6), height: String(hit.box[3] - hit.box[1] + 6), rx: '5', class: 'bk-hit' });
-      hl.querySelector('.bk-hit')?.remove();
-      hl.append(r);
-    }
-    picked.current = hit.box;
-    onPick?.(hit.c, screenOf(hit.box), hit.py);
+    const asked = !byPen && canPick && !readonly && g ? bookPick(g.lines, g.sheets, sx, sy) : null;
+    if (asked) { pickHit(asked); return; }
+    // 一截:读它(笔不选截)
+    if (!byPen) { const h = clauseAt(x, y); if (h) { readTap(h.k, h.s); return; } }
+    // 页上别处:开着的卡收起来;落在写了念法的块上就念它(笔不点块,照旧写画)
+    unpickHere(true);
+    if (!byPen) tapRef.current?.();
+    const z = byPen ? null : zoneAt(sx, sy);
+    if (z) zoneTap(z);
   };
 
   /** 手指轻点:等一下看是不是双击;双击切窗的大小,不是双击就照轻点 */
@@ -1643,15 +1683,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     touchId.current = e.pointerId;
     gesture.current = { kind: 'tap', x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
     trail.current = [];
-    // 能写的格:按住一会儿还没滚起来,铺上按着的那一格
+    // 按住一会儿还没滚起来:能写的格铺上那一格,不然点读的那一截描一圈,不然写了念法的那一块铺一层
     if (!tocNow.current.on) {
       window.clearTimeout(cellPressTimer.current);
-      cellPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touchId.current === null) return; const [sx, sy] = toScene(g.x0, g.y0); if (readNow.current.reading) return; const c = cellAt(sx, sy); if (c) { cellHint(c, 'press'); return; } const z = zoneAt(sx, sy); if (z) zoneHint(z, 'press'); }, TOC_PRESS_MS);
-    }
-    // 朗读模式:按住一会儿还没滚起来,那一截描一圈
-    if (readNow.current.reading) {
-      window.clearTimeout(readPressTimer.current);
-      readPressTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touchId.current === null) return; readPressShow(clauseAt(g.x0, g.y0)); }, TOC_PRESS_MS);
+      cellPressTimer.current = window.setTimeout(() => {
+        const g = gesture.current;
+        if (g?.kind !== 'tap' || touchId.current === null) return;
+        const [sx, sy] = toScene(g.x0, g.y0);
+        const c = cellAt(sx, sy);
+        if (c) { cellHint(c, 'press'); return; }
+        const h = clauseAt(g.x0, g.y0);
+        if (h) { readPressShow(h); return; }
+        const z = zoneAt(sx, sy);
+        if (z) zoneHint(z, 'press');
+      }, TOC_PRESS_MS);
+      // 长按:到时候还按着、没滚起来,就点那个字(那一截的圈换成这个字)
+      longFired.current = false;
+      window.clearTimeout(longTimer.current);
+      longTimer.current = window.setTimeout(() => { const g = gesture.current; if (g?.kind !== 'tap' || touchId.current === null) return; if (longPick(g.x0, g.y0)) longFired.current = true; }, LONG_MS);
     }
     // 目录:按住一会儿还没滚起来,铺上按着的那一项
     if (tocNow.current.on && !tocGoing.current) {
@@ -1740,11 +1789,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (cellHinted.current?.mode === 'press') cellHint(null, 'press');
     if (zoneHinted.current?.mode === 'press') zoneHint(null, 'press');
     window.clearTimeout(readPressTimer.current);
-    // 目录、朗读模式里的截不等双击:点一下就是点一项
-    const rk = g?.kind === 'tap' && e.type === 'pointerup' && !tocNow.current.on ? clauseAt(e.clientX, e.clientY) : null;
-    if (!rk && readPress.current) readPressShow(null);
-    if (g?.kind === 'tap' && e.type === 'pointerup' && nextHit(e.clientX, e.clientY)) { /* 翻到下一课 */ }
-    else if (rk) readTap(rk.k, rk.s);
+    window.clearTimeout(longTimer.current);
+    if (readPress.current) readPressShow(null);
+    // 长按点中了字:松手不再算轻点(卡留着)
+    const long = longFired.current;
+    longFired.current = false;
+    if (long) { /* 长按了一个字 */ }
+    else if (g?.kind === 'tap' && e.type === 'pointerup' && nextHit(e.clientX, e.clientY)) { /* 翻到下一课 */ }
+    // 目录不等双击:点一下就是点一项;别的等一下看是不是双击
     else if (g?.kind === 'tap' && e.type === 'pointerup') { if (tocNow.current.on) tocTap(e.clientX, e.clientY); else fingerTap(e.clientX, e.clientY); }
     else if (tocNow.current.on && !tocGoing.current) { window.clearTimeout(tocPressTimer.current); tocShow(null, 'press'); }
     if (g?.kind === 'pan' && e.type === 'pointerup' && fling()) return;

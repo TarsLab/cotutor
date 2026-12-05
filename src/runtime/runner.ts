@@ -457,11 +457,11 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'read', base, from: b.from, to: b.to, ...(b.done === true ? { done: true as const } : {}), ...(rate ? { rate } : {}) });
       return { thread, say: null };
     }
-    // 点读一块:孩子点了分块里的一块听它的念法(声音孩子端自己放),记一笔,不叫老师
+    // 点读一块:孩子点了分块里的一块听它的念法、按 ▶ 读完一个单元(课本的一题一组一栏、拍的英语书的一个栏目;声音孩子端自己放),记一笔,不叫老师
     if (b.k === 'hear') {
       if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > 60) return null;
       const cur = lessonPage(await readLesson(ws, tutor, date, thread));
-      if (!cur || cur.id !== base || cur.kind !== 'book') return null;
+      if (!cur || cur.id !== base || (cur.kind !== 'book' && !(cur.kind === 'photo' && cur.read))) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'hear', base, text: b.text.trim() });
       return { thread, say: null };
     }
@@ -642,7 +642,7 @@ export class Runner {
    * 练习册还没有页就铺一张白纸页。落盘,回页的文字层从哪来、这节课现在的样子。
    * 孩子端照同样的规矩先落在自己那一份上(拍的照片发出去就铺、不等老师)
    */
-  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; bookTitle?: string; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
+  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; bookTitle?: string; read?: boolean; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
     const { workbook, bookTitle, want = null } = material;
     const got = base === 'textbook' ? await this.bookOf(ws, tutor, now) : { book: null };
     const { book } = got;
@@ -656,7 +656,7 @@ export class Runner {
     const pick = canonicalSubject(ws.config.tutors[tutor]?.subject) !== '数学';
     // 作业本(这一条的照片抄进去之前的;这节课铺过就不再读)
     const hw = base === 'homework' ? photoBook(ws, tutor, bookTitle) : null;
-    const hwBook = hw && !(await readLesson(ws, tutor, date, thread)).pages.some((p) => p.id === PHOTO_PAGE) ? await homeworkBookPage(ws, hw, date, pick) : null;
+    const hwBook = hw && !(await readLesson(ws, tutor, date, thread)).pages.some((p) => p.id === PHOTO_PAGE) ? await homeworkBookPage(ws, hw, date, pick, material.read === true) : null;
     const lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       // 小课堂(孩子端点了按钮就铺上、先看完才开口;服务端收到第一条时照同样的规矩铺)
       let s = lecture && !l.pages.some((p) => p.kind === 'lecture') ? lessonStep(l, { t: 'act', act: { k: '翻', page: lecturePage(lecture) } }) : l;
@@ -855,7 +855,7 @@ export class Runner {
       const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
       const lecture = input.lecture ? await readLecture(ws, input.lecture.bundle) : null;
       if (input.lecture && !lecture) throw new UsageError('小课堂没有可播放的课');
-      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle: actDef.book, want: base === 'textbook' ? param(ENTER_RANGE) : null });
+      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle: actDef.book, read: actDef.read === 'aloud', want: base === 'textbook' ? param(ENTER_RANGE) : null });
       const msg = addMessage(index, { job, thread: job, reelId: randomUUID(), at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...(base === 'homework' && actDef.book ? { book: actDef.book } : {}), ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
       await writeIndex(ws, msg);
       return { tutor, date, thread: job };
@@ -1037,7 +1037,7 @@ export class Runner {
     const wbParam = actDef?.params.find((p) => p.type === '练习册');
     const wbName = wbParam ? String(threadRun?.params?.[wbParam.name] ?? wbParam.default ?? '').trim() || null : null;
     const bookTitle = fresh ? actDef?.book : first?.book;
-    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, archive: !input.eval && !input.replayOf }) : null;
+    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, read: actDef?.read === 'aloud', archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
     if (les && pageBase) {
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册

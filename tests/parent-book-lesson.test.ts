@@ -122,9 +122,15 @@ try {
   assert.equal(write.selected, '1-1.1');
   const unfilled = structuredClone(first);
   unfilled.zones[0].children![0].regions![0].cell = 'model';
-  assert.equal(previewTap(p, unfilled, x, y, true, true).kind, 'char', '范字格仍点字');
-  assert.equal(previewTap(p, unfilled, x, y, false, true).kind, 'say', '数学页不点字');
-  assert.equal(previewTap(p, unfilled, x, y, false, false).kind, 'none', '没有点读声时不声称会念');
+  const model = previewTap(p, unfilled, x, y, 'prose', true);
+  assert.equal(model.kind, 'say', '范字格不开卡,轻点念它所在的块');
+  assert.match(model.detail, /按住「鱼」打开点字卡/, '点字要按住');
+  assert.equal(previewTap(p, unfilled, x, y, 'math', true).kind, 'say');
+  assert.equal(previewTap(p, unfilled, x, y, 'prose', false).kind, 'none', '没有点读声时不声称会念');
+  const para: ZonePage = { v: 3, page: 2, name: '1', kind: '正文', zones: [{ id: '1-1', kind: 'para', label: '第 1 段', box: [0, 0, 1000, 1000] }] };
+  const read = previewTap(p, para, x, y, 'prose', true);
+  assert.equal(read.kind, 'read', '轻点课文读那一截');
+  assert.match(read.detail, /读这一截「[^」]*鱼/);
   const say = await tap(900, 900);
   assert.equal(say.kind, 'say');
   assert.equal(say.reading?.text, '里层');

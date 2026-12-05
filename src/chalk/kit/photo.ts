@@ -8,7 +8,7 @@
  */
 import { lineInQuestion } from '../../shared/photo-box.ts';
 import type { BookLine, BookPage } from '../../schema/index.ts';
-import type { BookBlock } from './book.ts';
+import type { BookBlock, ReadText } from './book.ts';
 
 type Box = [number, number, number, number];
 
@@ -18,8 +18,10 @@ export interface PhotoWord { text: string; box: readonly [number, number, number
 export interface PhotoLine { text: string; box: readonly [number, number, number, number] }
 /** 照片上的一道题:题号(数字)与框住整道题的框(千分比) */
 export interface PhotoQuestion { no: string; section?: string; box: readonly [number, number, number, number] }
+/** 英语课本页上印着栏目名的一块(Let's talk):栏目名与框住整块的框(千分比) */
+export interface PhotoPart { name: string; box: readonly [number, number, number, number] }
 /** 一张照片认出的字(还没认完的也行:有多少给多少) */
-export interface PhotoText { items: readonly PhotoWord[]; lines: readonly PhotoLine[]; questions: readonly PhotoQuestion[] }
+export interface PhotoText { items: readonly PhotoWord[]; lines: readonly PhotoLine[]; questions: readonly PhotoQuestion[]; parts?: readonly PhotoPart[] }
 
 /** 挑出的字词那几行的字体名(给老师的正文不重复它们) */
 export const PHOTO_ITEM = 'item';
@@ -67,4 +69,53 @@ export function photoText(page: BookPage, blocks: readonly BookBlock[]): string[
     else if (!head.has(b.refs[0].i)) head.set(b.refs[0].i, label);
   }
   return [...page.lines.flatMap((l, i) => (l.f === PHOTO_ITEM ? [] : [head.has(i) ? `${head.get(i)} ${l.text}` : l.text])), ...pictures];
+}
+
+/** 英文按句切:. ? ! 后面(连着引号、括号)接空白或到头就是一句;空白照原样留一个(合成要它) */
+export function enSentences(text: string): string[] {
+  return (text.replace(/\s+/g, ' ').trim().match(/[^.?!]+(?:[.?!]+["'”’)\]]*|$)/g) ?? []).map((x) => x.trim()).filter((x) => /[A-Za-z0-9]/.test(x));
+}
+
+/** 单词那一行:没有句读、不是大写开头(句子开头、人名的对话行都带标点或大写),几个词摆成一排 */
+const wordLine = (t: string): boolean => !/[.?!,;:"“”]/.test(t) && !/^[A-Z]/.test(t) && t.split(' ').length <= 6;
+
+/**
+ * 拍的英语书朗读的块(V8,docs/dev/照片页.md):一个栏目(认字给的 part)一块,读完停;没认出栏目的照片整张一块。
+ * 块里的行照认出的先后:对话、chant 的句连起来按 . ? ! 切句;单词那一行一个词一截(念的时候词后停一下)。
+ * 整块都是单词 = 单词表(轻点只念这一个词);别的同科学一栏(停着轻点只读一句,在读跳过去)。
+ * 舞台照它切块铺底色(底色铺在句子落的那几行的行框上,手拍的歪照片上只是大概),服务端照同一份合成。
+ */
+export function photoReadTexts(page: BookPage, parts: readonly PhotoPart[] = []): ReadText[] {
+  const k = page.h / page.w;
+  const used = new Set<number>();
+  const english = (i: number): boolean => page.lines[i].f !== PHOTO_ITEM && /[A-Za-z]/.test(page.lines[i].text) && !used.has(i);
+  const blocks: { label: string; rows: number[] }[] = parts.map((part) => {
+    const box: Box = [part.box[0], r1(part.box[1] * k), part.box[2], r1(part.box[3] * k)];
+    const name = part.name.replace(/[’‘]/g, "'").toLowerCase();
+    const rows = page.lines.flatMap((l, i) => (english(i) && lineInQuestion([l.x1, l.y1, l.x2, l.y2], box) && l.text.replace(/[’‘]/g, "'").trim().toLowerCase() !== name ? [i] : []));
+    for (const i of rows) used.add(i);
+    return { label: part.name, rows };
+  });
+  if (!parts.length) blocks.push({ label: '整页', rows: page.lines.flatMap((_, i) => (english(i) ? [i] : [])) });
+  const out: ReadText[] = [];
+  for (const b of blocks) {
+    if (!b.rows.length) continue;
+    const cuts: { t: string; word: boolean }[] = [];
+    let prose = '';
+    const flush = (): void => { for (const t of enSentences(prose)) cuts.push({ t, word: false }); prose = ''; };
+    for (const i of b.rows) {
+      const t = page.lines[i].text.replace(/\s+/g, ' ').trim();
+      if (!prose && wordLine(t)) { for (const w of t.split(' ')) cuts.push({ t: w, word: true }); continue; }
+      prose = prose ? `${prose} ${t}` : t;
+      if (/[.?!]["'”’)\]]*$/.test(t)) flush();
+    }
+    flush();
+    if (!cuts.length) continue;
+    const rows = b.rows.map((i) => ({ n: page.n, i }));
+    const base = { no: out.length + 1, label: b.label, rows, line: rows[0], lang: 'en' as const };
+    if (cuts.every((c) => c.word)) { out.push({ ...base, list: '单词', sents: cuts.map((c) => c.t) }); continue; }
+    // 夹在句子中间的单词后面加个逗号、一串的最后一个加句号,合成时停一下(对字、对时间都不看标点)
+    out.push({ ...base, column: true, sents: cuts.map((c, j) => (c.word ? c.t + (cuts[j + 1]?.word ? ',' : '.') : c.t)) });
+  }
+  return out;
 }

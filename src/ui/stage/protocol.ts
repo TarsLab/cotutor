@@ -10,10 +10,10 @@ import type { Box, PhotoSpace, RingOutline } from '../../schema/index.ts';
 export const STAGE_SOURCE = 'cotutor-stage';
 
 /**
- * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);
- * zone = 在念分块里的哪一块(块的 id;舞台铺它);reading = 朗读模式(课本页顶栏「朗读」):手指单击选截、不点字
+ * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了(整块淡淡铺着);
+ * zone = 在念分块里的哪一块(块的 id;舞台铺它);clauses = 这一页能点读(这位老师有点读的声音):舞台切截、手指轻点一截告诉页面(read)
  */
-export interface StageRead { k: number; s?: number; mode: string; zone?: string; reading?: boolean; pdfPage?: number }
+export interface StageRead { k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
 export type ToStage =
@@ -71,7 +71,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'open'; title: string }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
-  /** 朗读模式里点中了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
+  /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
   | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }

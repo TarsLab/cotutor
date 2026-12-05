@@ -202,17 +202,20 @@ try {
   ok('按住签:泡泡「嗯,我在听!」出在头像右上方(手指挡不住),页面不变形', Boolean(bub) && bub.text === '嗯，我在听！' && bub.bottom <= bub.top && bub.left >= bub.right - 12 && bub.bent === 0, JSON.stringify(bub));
 
 
-  // 三、点一个字
+  // 三、按住一个字(轻点只读那一截,不弹田字格)
   // 窗里的那个「朋」(第一个「朋」在第 4 段,不在窗里)
   const ch = bookFind(at.pages, sheets, '朋', v);
   const sx = cam.left + cam.tx + ((ch[0] + ch[2]) / 2) * cam.s, sy = cam.top + cam.ty + ((ch[1] + ch[3]) / 2) * cam.s;
   const nPick = frames.length;
-  await tapAt(sx, sy);
+  await mouse('mouseMoved', sx, sy);
+  await mouse('mousePressed', sx, sy);
+  await sleep(700);
+  await mouse('mouseReleased', sx, sy);
   await sleep(800);
   const pickFrame = frames.slice(nPick).find((f) => f.t === 'board' && f.body?.k === 'pick');
   const tzg = await evaluate(`(() => { const p = document.querySelector('#st-pick'); return p && !p.hidden ? p.textContent : null; })()`);
-  ok('点「朋」:田字格浮出来,报 pick(底是「册子#坐井观天」)', pickFrame?.body?.text === '朋' && pickFrame.body.base === `${name}#坐井观天` && Boolean(tzg), JSON.stringify({ pickFrame, tzg }));
-  console.log('  ', await shot('3-点字.png'));
+  ok('按住「朋」:田字格浮出来,报 pick(底是「册子#坐井观天」)', pickFrame?.body?.text === '朋' && pickFrame.body.base === `${name}#坐井观天` && Boolean(tzg), JSON.stringify({ pickFrame, tzg }));
+  console.log('  ', await shot('3-按住字.png'));
   await evaluate(`document.querySelector('#st-pick') && (document.querySelector('#st-pick').hidden = true), true`);
 
   // 四、手指拖着往下看

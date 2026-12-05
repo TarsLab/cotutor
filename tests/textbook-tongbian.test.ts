@@ -13,7 +13,7 @@ import { startFakeTts } from './_fake-tts.ts';
 import { writeKeys } from './_keys.ts';
 import { bookPageOf, fitAct, lessonOpen, pageText, tocEntries } from '../src/board/lesson-fit.ts';
 import { lessonInit, lessonPage } from '../src/board/lesson.ts';
-import { bookFind, bookReadParts, bookReadTexts, numberedPinyin } from '../src/chalk/index.ts';
+import { bookFind, bookReadParts, bookReadTexts, lendSounds, literacyLabel, literacySounds, numberedPinyin } from '../src/chalk/index.ts';
 import { bookLessonKey, pickBookZones, type ZonePage } from '../src/schema/index.ts';
 
 const home = await mkdtemp(join(tmpdir(), 'cotutor-tongbian-test-'));
@@ -121,6 +121,15 @@ try {
   assert.deepEqual(bookReadTexts(wordPage.pages, [{ ...unmarked, role: 'writing' }]), []);
   const marked = list.blocks.find(b => b.role === 'literacy')!;
   assert.deepEqual(bookReadTexts(list.pages, [{ ...marked, role: 'writing' }])[0].readings, ['jiāo', 'huā', 'yè']);
+  // 写字表只印字:同一叫法的那组借识字表印的读音(多音字照这一课),那组没有的字不念
+  const sounds = literacySounds(list.pages, list.blocks);
+  assert.deepEqual(sounds, { 阅读第1课: { 教: 'jiāo', 花: 'huā', 叶: 'yè' }, 阅读第2课: { 教: 'jiào', 种: 'zhǒng' } });
+  assert.equal(literacyLabel(sounds, { title: '种子', unit: '第一单元·阅读', no: '2' }), '阅读第2课');
+  assert.equal(literacyLabel(sounds, { title: '种子', unit: null, no: '9' }), null);
+  const bare = list.pages.map((p) => ({ ...p, lines: p.lines.map((l) => ({ ...l, chars: l.chars.map(({ py: _py, ...c }) => c) })) }));
+  const writing = { ...marked, role: 'writing' as const, label: '阅读第2课' };
+  const lent = bookReadTexts(lendSounds(bare, [writing], sounds, null), [writing]);
+  assert.deepEqual([lent[0].sents, lent[0].readings], [['教'], ['jiào']]);
   assert.deepEqual(wordParts[0].info.printed, ['6', '6', '7']);
   assert.ok(wordParts.every(p => p.info.list === '词语表' && p.says.every(box => box.length === 1)));
   const word = (item?: string) => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '7-8',
@@ -139,7 +148,31 @@ try {
   assert.equal(work.status, 200);
   assert.deepEqual((work.json as { pages: { n: number }[] }).pages.map((p) => p.n), [2]);
   assert.ok(JSON.stringify(work.json).includes('石径绕山来'));
-  console.log('目录定位、分篇朗读、按课识字、园地逐题点读、家长预览及共享页精修通过');
+  // 长按一个字念它:照这一处的读音念;只收一个汉字或一个英文词
+  const say = (q: Record<string, string>) => get('/api/kid/say', { tutor: 'chinese-tutor', meta: '1', ...q });
+  assert.equal((await say({ t: '种', py: 'zhòng' })).status, 200);
+  assert.deepEqual([fake.requests.at(-1)?.text, fake.requests.at(-1)?.pronunciation], ['种', [{ 种: 'zhong4' }]]);
+  assert.equal((await say({ t: 'tall' })).status, 200);
+  assert.equal(fake.requests.at(-1)?.text, 'tall');
+  assert.deepEqual(await Promise.all([say({ t: '教花' }), say({ t: 'a b' }), say({ t: '教', tutor: 'nobody' })]).then((r) => r.map((x) => x.status)), [404, 404, 404]);
+  // 拍的英语书朗读:照这张照片认出的行和栏目切块,一块一块合成;单词表能只念一个词;不在 captures/ 下、没认完、块号不对 404
+  const shot = 'captures/2026-12-05/0900-1.jpg', png = Buffer.alloc(32);
+  png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1000, 16); png.writeUInt32BE(1300, 20);
+  await mkdir(join(root, 'captures', '2026-12-05'), { recursive: true });
+  await writeFile(join(root, shot), png);
+  const row = (text: string, y: number) => ({ text, box: [100, y, 400, y + 25] });
+  await writeFile(join(root, shot + '.words.json'), JSON.stringify({ at: '', state: 'done', items: [], lesson: null, full: [],
+    lines: [row('Hello! I am Mia.', 100), row('Nice to meet you.', 140), row('tall short', 400)],
+    parts: [{ name: "Let's talk", box: [50, 50, 950, 300] }, { name: "Let's learn", box: [50, 380, 950, 600] }] }));
+  const photoRead = (q: Record<string, string>) => get('/api/kid/photo/read', { tutor: 'english-tutor', p: shot, ...q });
+  const talk = await photoRead({ unit: '0' });
+  assert.equal(talk.status, 200);
+  assert.equal(fake.requests.at(-1)?.text, 'Hello! I am Mia. Nice to meet you.');
+  assert.equal((talk.json as { times: number[][] }).times[0].length, 3);
+  assert.equal((await photoRead({ unit: '1', item: '1' })).status, 200);
+  assert.equal(fake.requests.at(-1)?.text, 'short');
+  assert.deepEqual(await Promise.all([photoRead({ unit: '2' }), photoRead({ unit: '0', item: '0' }), photoRead({ unit: '1', item: '2' }), photoRead({ unit: '0', p: 'vault/x.jpg' }), photoRead({ unit: '0', tutor: 'nobody' })]).then((r) => r.map((x) => x.status)), [404, 404, 404, 404, 404]);
+  console.log('目录定位、分篇朗读、按课识字、写字表借读音、长按念字、园地逐题点读、拍的英语书一块一块朗读、家长预览及共享页精修通过');
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

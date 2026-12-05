@@ -2,7 +2,7 @@
 /**
  * 老师写给孩子看的田字格浮层(一节课的 hanzi,docs/dev/一节课.md)在孩子端的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身)。
  * 作业本拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处收起，刷新也不回来;
- * 「写算式」照旧写在白纸条上、不弹卡;「白纸写鼓」翻到白纸，卡在页顶居中。横屏和手机各截一张。
+ * 「写算式」照旧写在白纸条上、不弹卡;回首页进课本的课,「白纸写鼓」翻到白纸，卡在页顶居中(作业本这类照片册里 [[翻 白纸]] 回到册上，不开白纸页)。横屏和手机各截一张。
  *
  * 用法:node scripts/probe-hanzi-card.mjs [--out <截图目录>]
  */
@@ -105,7 +105,13 @@ try {
   const strip = `[...(${stage}?.contentDocument?.querySelectorAll('.bk-strip-text') || [])].map(el => el.textContent).join(' ')`;
   ok('算式写在白纸条上、不弹卡', await until(`${strip}.includes('23 + 18 =')`, 40) && !(await evaluate(teacherCard)), await evaluate(strip));
 
-  // ---- 白纸写鼓:白纸页上卡在页顶居中，下面留给他写 ----
+  // ---- 白纸写鼓:换到课本的课(照片册里 [[翻 白纸]] 回到册上),白纸页上卡在页顶居中，下面留给他写 ----
+  await tap('#st-x');
+  await until(`!document.querySelector('#tutor.on') && document.querySelector('.pc[data-tutor="chinese-tutor"]')?.classList.contains('front')`, 40);
+  await sleep(800);
+  await tap('.pc.front [data-tile="textbook"]');
+  ok('回首页进课本的课', await until(`document.querySelector('#tutor.on') && ${stage}?.contentDocument?.querySelector('.bk-board')?.dataset.phase === 'ready' && !${stage}?.contentDocument?.querySelector('.bk-blank') && document.querySelector('#cv-type')?.getBoundingClientRect().width > 0`, 60));
+  await sleep(800);
   await say('白纸写鼓');
   ok('翻到白纸写「鼓」弹卡', await until(`${teacherCard} && ${card}.classList.contains('free')`, 120), JSON.stringify(await evaluate(cardInfo)));
   await settled();

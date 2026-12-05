@@ -7,8 +7,8 @@
  *    字行是服务端找「看」的那一块时一起给的(look.rows,跨页的段不会把中间的脚注带进来);没给的(照片的第几张、新拍的照片)照框在文字层里挑,
  *    文字层还没拉下来就等它,白纸、照片没认出字的整块铺一层。没看就不动——他眼前的就是老师要讲的。
  *  - 录像按记录的窗定位和缩放(camFor)，画面只随录像时钟变化。
- *  - Apple Pencil(pointerType = pen)写画,手指永远不落笔;笔在纸上时别的手指(手掌)不算。课本页、练习册上随时能画(预习时自己圈生字、标段,练习册就是拿笔做的);
- *    照片、白纸页上老师请了写、圈…才能画。请没请只管抬笔后替不替他交(服务端照 open 判)。
+ *  - Apple Pencil(pointerType = pen)写画,手指永远不落笔;笔在纸上时别的手指(手掌)不算。课本页、练习册、照片页上随时能画(预习时自己圈生字、标段,练习册就是拿笔做的,
+ *    作业照片上圈出要问的;作业本以前那天的照片只看);白纸页上老师请了写、圈…才能画。请没请只管抬笔后替不替他交(服务端照 open 判)。
  *    试用(mousePen,电脑上没有笔):能落笔时鼠标当笔(课本页上一直是,拖不动页,用滚轮),不能落笔时鼠标还是手指;滚轮照常滚。
  *  - 轻点(手指或笔;手指的等一下看是不是双击)一个字:本地照课本的行和字算出是哪个字(bookPick),告诉页面(pick,带它在屏幕上的框)弹田字格,那个字一直标着;
  *    页挪了就告诉页面它挪到哪(pickAt,卡跟着字走),字出了窗、点了页上别处(不是字)、落笔就告诉页面收卡(pickAt null);页面自己收了卡发 unpick。点在盖住的拼音上就揭开(reveal)。
@@ -422,8 +422,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const nextNow = useRef(false);
   nextNow.current = nextOn;
   const nextEl = useRef<HTMLDivElement>(null);
-  /** 能落笔:课本页上随时(目录除外);别的页老师请了用笔才能 */
-  const canMark = !tocOn && (page?.kind === 'book' || page?.kind === 'workbook' || open.some((o) => PEN_ASKS.includes(o)));
+  /**
+   * 能落笔:课本、练习册、照片页上随时(目录除外;作业本以前那天的照片只看,inkHere 管);白纸页老师请了用笔才能。
+   * 照片页原先也要老师请了才能画,孩子拿笔在自己的作业上圈、画,落下去全成了点字(2026-12-05 检查作业实测)
+   */
+  const canMark = !tocOn && (page?.kind === 'book' || page?.kind === 'workbook' || page?.kind === 'photo' || open.some((o) => PEN_ASKS.includes(o)));
   const canPick = !tocOn && (Boolean(page?.pick) || open.includes('点'));
   const revealedKey = (page?.kid.revealed ?? []).join('\n');
   /** 开着的白纸条:排好的样子;孩子在上面画的、转的 */

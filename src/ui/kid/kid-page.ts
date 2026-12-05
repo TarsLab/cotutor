@@ -21,6 +21,7 @@
  * 「给老师看」= 舞台先交窗里的图,再发一条 {text:'', action:'submit'};按住说 = 图和这句话一起给老师。
  * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。卡贴着那个字(放在那一行上面或下面空大的一边、小尖角指着它),页滚了跟着走;
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
+ * 老师写的田字格(一节课的 hanzi)也在 #st-pick:跟着这节课的状态开、收(tcSync),贴着舞台报的那一处(hanziAt);孩子 ×、轻点页上别处(tap)、点别的字收了报 unhanzi,落笔不收(docs/dev/一节课.md)。
  * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。
  * 流式:老师还在写时 pending 条目带 partial 讲稿;整轮跑完那节换成正式的,不重播。
  * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(见文末启动):`?tutor=` 只管这一次打开哪位老师;`?device=` 一直留着。
@@ -198,6 +199,22 @@ ${faviconLinks()}
   .hz .grid .mid { stroke-dasharray:24 18; }
   .hz .ghost { fill:#d9d5cc; }
   .hz .ghost.done { fill:var(--ink); }
+  /* 课本上点的字印着拼音:格子上面一行(字卡的拼音色) */
+  #st-pick .pk-col { display:flex; flex-direction:column; align-items:center; }
+  #st-pick .pk-py { height:40px; line-height:40px; font:500 29px Arial, Helvetica, sans-serif; color:#8c3c50; white-space:nowrap; }
+  /* 老师写的田字格(一节课的 hanzi):字卡的绿格子,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
+     格边 --side 由 tcLayout 算(最大 168,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
+  #st-pick .tc-rows { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #st-pick .tc-row { display:flex; gap:16px; justify-content:center; align-items:flex-start; }
+  #st-pick .tc-word { display:flex; }
+  #st-pick .tc-cell { display:flex; flex-direction:column; align-items:center; }
+  #st-pick .tc-cell + .tc-cell { margin-left:-1.5px; }
+  #st-pick .tc-py { height:calc(var(--pyf) * 1.4); line-height:calc(var(--pyf) * 1.4); font:500 var(--pyf) Arial, Helvetica, sans-serif; color:#8c3c50; white-space:nowrap; }
+  #st-pick .tc .hz { width:var(--side); height:var(--side); box-sizing:border-box; border:1.5px solid #84a499; background:#fffefb; }
+  #st-pick .tc .hz .grid rect { display:none; }
+  #st-pick .tc .hz .grid .mid { stroke:#c1d0c6; }
+  #st-pick .tc.multi .hz .n { display:none; }
+  #st-pick.anch.free::before { display:none; }
   .hz .ink { stroke:var(--ink); stroke-width:200; fill:none; stroke-linecap:round; stroke-linejoin:round; }
   .hz .n { position:absolute; right:6px; bottom:2px; font-size:13px; color:#8a857c; line-height:1; }
   /* 点字弹的四线三格:英文单词写一遍 */
@@ -1296,7 +1313,8 @@ ${HOME_TILES_JS}
     if (LS.inkPage !== LS.l.at) { LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0); }
     // 老师「看」了别处、翻了页:点字的卡收起来
     const lookKey = (LS.l.look ? LS.l.look.n : 0) + '|' + LS.l.at;
-    if (LS.lookKey !== lookKey) { if (LS.lookKey) pickHide(); LS.lookKey = lookKey; }
+    if (LS.lookKey !== lookKey) { if (LS.lookKey && tcOpen() === null) pickHide(); LS.lookKey = lookKey; }
+    tcSync();
     // 作业本(检查作业):顶栏写窗停在哪一天,没有前后的箭头;「目录」是一周一排的小卡
     const hwp = p && p.kind === 'photo' && p.day ? p : null;
     if (!REEL && ((RD.at && RD.at !== LS.l.at) || (ZR.at && ZR.at !== LS.l.at))) readForget();
@@ -1393,7 +1411,9 @@ ${HOME_TILES_JS}
     // 课本的田字格里写好了一个字(放好):落进孩子的一层、报给服务端(请着写的时候它替他交)
     if (m.type === 'cell' && typeof m.id === 'string' && Array.isArray(m.strokes)) { const model = typeof m.model === 'string' ? m.model : ''; lsKid({ t: 'cell', id: m.id, strokes: m.strokes }, { k: 'cell', id: m.id, strokes: m.strokes, ...(model ? { text: model } : {}), ...(m.blank === true ? { blank: true } : {}) }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'pickAt') { if (!$('#st-pick').hidden) { if (Array.isArray(m.at)) pickPlace(m.at); else pickHide(true); } return; }
-    if (m.type === 'pick') { pickShow(m.text, Array.isArray(m.at) ? m.at : null); lsKid({ t: 'pick', text: String(m.text || '') }, { k: 'pick', text: m.text }); return; }
+    if (m.type === 'pick') { pickShow(m.text, Array.isArray(m.at) ? m.at : null, m.py); lsKid({ t: 'pick', text: String(m.text || '') }, { k: 'pick', text: m.text }); return; }
+    if (m.type === 'hanziAt') { tcPlace(m.n, m.at); return; }
+    if (m.type === 'tap') { if (tcOpen() !== null) pickHide(); return; }
     // 作业本:窗停在哪一天(顶栏跟着写);最后那张白纸上按了拍照、从相册选
     if (m.type === 'day' && typeof m.day === 'string') {
       if (!LS.l || lessonPage(LS.l)?.kind !== 'photo') return;
@@ -1507,7 +1527,7 @@ ${HOME_TILES_JS}
     const grid = sv('g', { class: 'grid' });
     grid.append(sv('rect', { x: 8, y: 8, width: 1008, height: 1008, rx: 36 }), sv('line', { class: 'mid', x1: 512, y1: 8, x2: 512, y2: 1016 }), sv('line', { class: 'mid', x1: 8, y1: 512, x2: 1016, y2: 512 }));
     svg.append(grid);
-    const el = h('div', { class: 'hz', 'data-ch': ch, on: { click: (e) => { e.stopPropagation(); tianzigePlay(el.closest('.pk-hz'), el); } } }, svg);
+    const el = h('div', { class: 'hz', 'data-ch': ch, on: { click: (e) => { e.stopPropagation(); tianzigePlay(el.closest('.pk-hz, .tc'), el); } } }, svg);
     tianzigeData(ch).then((d) => {
       if (!d) { const t = sv('text', { x: 512, y: 512, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 720, class: 'ghost done' }); t.textContent = ch; svg.append(t); return; }
       const g = sv('g', { class: 'ghost' + (el._want || el._queued ? '' : ' done'), transform: HZ_T }); // 排着队等写的,数据到了也先淡着
@@ -1688,10 +1708,16 @@ __WORD_DRAW_JS__
   const pickHide = (fromStage) => {
     const box = $('#st-pick');
     const was = !box.hidden;
+    const teacher = was && box.dataset.kind === 'teacher' ? Number(box.dataset.n) : null;
     for (const b of box.querySelectorAll('.hz')) tianzigeReset(b);
-    box.replaceChildren(); box.hidden = true; box.classList.remove('anch', 'above', 'below'); box.style.left = ''; box.style.top = '';
+    box.replaceChildren(); box.hidden = true; box.classList.remove('anch', 'above', 'below', 'free'); box.style.left = ''; box.style.top = '';
+    delete box.dataset.kind; delete box.dataset.n;
+    // 老师写的那张:孩子自己收的(×、点了页上别处、点了别的字)记进这节课,舞台没在跟着字
+    if (teacher !== null) { if (fromStage !== true) lsKid({ t: 'hanziOff', n: teacher }, { k: 'unhanzi', n: teacher }); return; }
     if (was && fromStage !== true) postStage({ type: 'control', action: 'unpick' });
   };
+  /** 现在开着的是老师写的那张(第几张);不是 = null */
+  const tcOpen = () => { const box = $('#st-pick'); return !box.hidden && box.dataset.kind === 'teacher' ? Number(box.dataset.n) : null; };
   /** 卡贴着那个字(at:舞台 iframe 里的屏幕框):放在那一行下面,下面放不下、上面空大就放上面;左右照字居中、不出边 */
   const pickPlace = (at) => {
     const box = $('#st-pick'), st = $('#stage').getBoundingClientRect(), fr = frame.getBoundingClientRect();
@@ -1711,8 +1737,72 @@ __WORD_DRAW_JS__
    */
   const FLOATS = [
     { kind: 'word', fits: (t) => /^[A-Za-z][A-Za-z'-]*$/.test(t), make: (t) => { const grid = wordGrid(t, null, { stage: true }); return { el: h('div', { class: 'pk-wd', 'data-w': t }, grid), play: () => wordWrite(grid, false, null, () => {}) }; } },
-    { kind: 'tianzige', fits: (t) => /^[\u3400-\u9fff]{1,4}$/.test(t), make: (t) => { const el = h('div', { class: 'pk-hz', 'data-ch': t }); for (const ch of Array.from(t)) el.append(tianzigeBox(ch)); return { el, play: () => tianzigePlay(el) }; } },
+    { kind: 'tianzige', fits: (t) => /^[\u3400-\u9fff]{1,4}$/.test(t), make: (t, py) => {
+      const el = h('div', { class: 'pk-hz', 'data-ch': t });
+      // 课本上印着拼音的字(一个字):拼音写在格子上面;照片上的字不写
+      if (py && Array.from(t).length === 1) el.append(h('div', { class: 'pk-col' }, h('div', { class: 'pk-py' }, py), tianzigeBox(t)));
+      else for (const ch of Array.from(t)) el.append(tianzigeBox(ch));
+      return { el, play: () => tianzigePlay(el) };
+    } },
   ];
+  // ---- 老师写的田字格(一节课的 hanzi;src/board/lesson.ts 的 hanziRows 排行):卡跟着这节课的状态开、收(tcSync),
+  //      贴着舞台报来的那一处(hanziAt),拼音现查 /api/kid/pinyin/<老师>/<词>(核不准的是空的),拼音先出来、字再一个接一个写 ----
+  const TCPY = new Map();
+  const tcPinyin = (word) => {
+    const tutor = S.tutor ? S.tutor.name : '';
+    if (!tutor) return Promise.resolve([]);
+    const key = tutor + '/' + word;
+    if (!TCPY.has(key)) TCPY.set(key, fetch('/api/kid/pinyin/' + encodeURIComponent(tutor) + '/' + encodeURIComponent(word)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.py) ? d.py : [])).catch(() => []));
+    return TCPY.get(key);
+  };
+  /** 几行词 → 格边:一行的格子和词间的空摆得下,最大 168、两行时 120;窄屏小于 64 就一个词一行 */
+  const tcLayout = (rows) => {
+    const avail = Math.max(200, $('#stage').getBoundingClientRect().width - 140);
+    const fit = (rs) => Math.min(rs.length > 1 ? 120 : 168, ...rs.map((r) => { const n = r.reduce((k, w) => k + Array.from(w).length, 0); return Math.floor((avail - 16 * (r.length - 1) + 1.5 * (n - 1)) / n); }));
+    let side = fit(rows);
+    if (side < 64 && rows.some((r) => r.length > 1)) { rows = rows.flat().map((w) => [w]); side = fit(rows); }
+    return { rows, side: Math.max(40, side) };
+  };
+  const tcCard = (hz) => {
+    const { rows, side } = tcLayout(hanziRows(hz.text) || [hz.text.split(' ')]);
+    const many = Array.from(hz.text.split(' ').join('')).length > 1;
+    const el = h('div', { class: 'tc' + (many ? ' multi' : ''), style: '--side:' + side + 'px;--pyf:' + Math.max(13, Math.round(side * 0.17)) + 'px' });
+    const list = h('div', { class: 'tc-rows' });
+    const asked = [];
+    for (const r of rows) {
+      const row = h('div', { class: 'tc-row' });
+      for (const w of r) {
+        const word = h('div', { class: 'tc-word' });
+        const pys = Array.from(w).map((ch) => { const py = h('div', { class: 'tc-py' }); word.append(h('div', { class: 'tc-cell' }, py, tianzigeBox(ch))); return py; });
+        asked.push(tcPinyin(w).then((got) => { pys.forEach((py, i) => { py.textContent = got[i] || ''; }); }));
+        row.append(word);
+      }
+      list.append(row);
+    }
+    el.append(list);
+    // 拼音一起先出来(查得慢就不等,最多 800 毫秒),字再一个接一个写
+    const ready = Promise.race([Promise.all(asked), new Promise((r) => setTimeout(r, 800))]);
+    return { el, play: () => { void ready.then(() => { if (el.isConnected) tianzigePlay(el); }); } };
+  };
+  /** 照这节课的状态开、收老师写的那张(写了新的一张就换) */
+  const tcSync = () => {
+    const hz = LS.l && LS.l.hanzi;
+    const open = tcOpen();
+    if (!hz) { if (open !== null) pickHide(true); return; }
+    if (open === hz.n) return;
+    if (open !== null) pickHide(true); else if (!$('#st-pick').hidden) pickHide();
+    floatShow({ kind: 'teacher', ...tcCard(hz) });
+    const box = $('#st-pick');
+    box.dataset.n = String(hz.n);
+    box.classList.toggle('free', lessonPage(LS.l)?.kind === 'white');
+  };
+  /** 舞台报来那一处在屏幕上哪:贴着它;出了窗、没贴着哪就回到角上 */
+  const tcPlace = (n, at) => {
+    if (tcOpen() !== n) return;
+    if (Array.isArray(at)) { pickPlace(at); return; }
+    const box = $('#st-pick');
+    box.classList.remove('anch', 'above', 'below'); box.style.left = ''; box.style.top = '';
+  };
   const floatShow = (card) => {
     // 换一张卡:舞台已经在跟着新点的字了,不叫它 unpick
     pickHide(true);
@@ -1721,11 +1811,13 @@ __WORD_DRAW_JS__
     $('#st-pick').hidden = false;
     card.play();
   };
-  const pickShow = (text, at) => {
+  const pickShow = (text, at, py) => {
     const t = String(text || '').trim();
     const f = FLOATS.find((x) => x.fits(t));
     if (!f) return;
-    floatShow({ kind: f.kind, ...f.make(t) });
+    // 老师写的那张开着:孩子点了别的字,那张算他收了
+    if (tcOpen() !== null) pickHide();
+    floatShow({ kind: f.kind, ...f.make(t, typeof py === 'string' ? py : '') });
     if (at) pickPlace(at);
   };
   const STAGE_SOURCE = 'cotutor-stage';

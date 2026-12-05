@@ -95,11 +95,11 @@ try {
   ok('打字按钮打开输入框', await until("document.activeElement?.id === 'typed'"));
   await send('Input.insertText', { text: '写两行' });
   await tap('#go');
-  ok('第一句的动作先在课页上写下小熊', await until(`${words} === '小熊'`, 64));
-  ok('下一句再写西瓜，两行各出现一次', await until(`${words} === '小熊 西瓜' && !document.body.classList.contains('pending')`, 64));
+  ok('第一句的动作先在课页上写下小熊', await until(`${words} === '小熊。'`, 64));
+  ok('下一句再写西瓜，两行各出现一次', await until(`${words} === '小熊。 西瓜。' && !document.body.classList.contains('pending')`, 64));
   await evaluate('window.beforeLessonReload = true');
   await send('Page.reload');
-  ok('刷新续课后仍是这两行，各只写了一次', await until(`!window.beforeLessonReload && ${words} === '小熊 西瓜'`));
+  ok('刷新续课后仍是这两行，各只写了一次', await until(`!window.beforeLessonReload && ${words} === '小熊。 西瓜。'`));
   console.log('  ', await shot('layout-live.png'));
 
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));

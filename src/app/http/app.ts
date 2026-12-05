@@ -820,6 +820,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const d = await tianzigeData(decodeURIComponent(hz[1]));
       return d ? { status: 200, json: d, cacheControl: 'max-age=86400' } : { status: 404, json: { error: 'not_found' } };
     }
+    // 老师写的田字格的拼音:这位老师课本上的、词表里的(核不准的是空的;src/memory/card-readings.ts 的 wordPinyin)。只认汉字
+    const pyw = /^\/api\/kid\/pinyin\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/.exec(p);
+    if (pyw && method === 'GET') {
+      const word = decodeURIComponent(pyw[2]);
+      if (!ws.config.tutors[pyw[1]] || !/^\p{Script=Han}{1,8}$/u.test(word)) return { status: 404, json: { error: 'not_found' } };
+      return { status: 200, json: { py: await ctx.runner.pinyin(pyw[1], word) }, cacheControl: 'no-cache' };
+    }
     // 英文单词的笔顺:词里每个字母的点序列(src/chalk/glyphs 现采);写不出的词 404(页面退成字体的字)
     const lt = /^\/api\/kid\/letters\/([^/]+)$/.exec(p);
     if (lt && method === 'GET') {

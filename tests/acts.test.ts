@@ -67,6 +67,15 @@ check('圈 没写字', Boolean(bad('圈')));
 }
 check('遮 一处太长', Boolean(bad('遮 一二三四五六七八九十一二三')));
 check('写 没写字', Boolean(bad('写')));
+{
+  // 只有汉字的写弹田字格:不认大小,顺手带的拼音音节数对得上就丢掉(读音由应用配)
+  const w = (raw: string) => parts(raw) as { name: string; text: string; size: string } | null;
+  check('写 闪电 shǎn diàn:拼音丢掉,只留字', w('写 闪电 shǎn diàn')?.text === '闪电' && w('写 闪电 shan3 dian4')?.text === '闪电', JSON.stringify(w('写 闪电 shǎn diàn')));
+  check('写 又大又红的 苹果:词和词之间留一个空格', w('写 又大又红的   苹果')?.text === '又大又红的 苹果');
+  check('写 大 小:只有汉字时大、小也是字,不当字号', w('写 大 小')?.text === '大 小' && w('写 大 小')?.size === '中');
+  check('音节数对不上:原样(有字母,写在白纸条上)', w('写 闪电 shǎn')?.text === '闪电 shǎn');
+  check('不是只有汉字的照旧摘字号', w('写 It is big. 大')?.text === 'It is big.' && w('写 It is big. 大')?.size === '大' && w('写 6×6=36 小')?.size === '小');
+}
 check('写 太长', Boolean(bad('写 一二三四五六七八九十一二三四五六七八九十一二三四五')));
 check('擦 带了认不出的参数', Boolean(bad('擦 第3题')));
 check('摆 不认得的图形', Boolean(bad('摆 数轴 0 到 10')));

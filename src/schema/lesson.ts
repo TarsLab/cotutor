@@ -198,8 +198,18 @@ export interface Lesson {
   jobs: string[];
   /** 老师念完了几句(带动作的那几轮里的句子;一句念完、它的动作落完加一):指着字的记号照它变旧。没有 = 0 */
   said?: number;
+  /**
+   * 老师写进田字格浮层的那张(写的只有汉字、HANZI_MAX 个字以内,src/board/lesson.ts 的 hanziRows):text 是老师写的,词和词之间一个空格;
+   * box = 卡贴着哪一处(场景坐标:这一轮最后圈、划、加点的那一处,没有就是看着的那一块;白纸页上是页顶;没有 = 放在角上);
+   * n 每写一张加一(同样的字再写一遍也重写一遍)。收了(老师看别处、翻页、擦,孩子关了)= 没有。拼音孩子端现查(/api/kid/pinyin)
+   */
+  hanzi?: { text: string; box: Box | null; n: number } | null;
 }
 export const LESSON_JOBS_MAX = 60;
+/** 田字格浮层最多几个字、一行最多几格、最多几行(docs/dev/一节课.md「写」) */
+export const HANZI_MAX = 8;
+export const HANZI_ROW = 5;
+export const HANZI_ROWS = 2;
 /** 「看」的那一块最多带几行的框(一整页课本二三十行;再多的不刷,只滚过去) */
 export const LOOK_ROWS_MAX = 60;
 
@@ -228,6 +238,8 @@ export type LessonEvent =
   | { t: 'reveal'; text: string }
   /** 点开看了一个字词(弹了田字格) */
   | { t: 'pick'; text: string }
+  /** 孩子收了老师写的那张田字格(×、点了页上别处、点了别的字);n = 收的是哪一张(收之前老师又写了一张就不算) */
+  | { t: 'hanziOff'; n: number }
   /** 窗停在了哪 */
   | { t: 'view'; box: Box; space?: PhotoSpace }
   /** 白纸条里的图形转到了多少度 */
@@ -319,6 +331,7 @@ export const LessonSchema = z.object({
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),
+  hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),
 });
 export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('翻'), page: PageSourceSchema }),

@@ -8,7 +8,8 @@
  *  - 看 0:19–0:30 / 0:19 / 课里的一句原话(小课堂页):放那一段,对齐到句(src/board/lecture.ts 的 lectureRange);只写起点放到那一句的末尾
  *  - 圈、划、加点、遮、盖 字词:照字找到框;先在「看」着的那一块里找(找不到的那一处不做)。
  *    圈的框连着字头上的拼音(圈住整个字块,不切拼音那一行);划一句跨了行就一行一截;一句里圈、划、加点最多做 3 处,多写的给家长记一句
- *  - 写、摆:落进「看」着的那道题的白纸条;白纸页上整页就是一条;课本、照片上没在看哪一道题就不做
+ *  - 写、摆:落进「看」着的那道题的白纸条;白纸页上整页就是一条;课本、照片上没在看哪一道题就不做。
+ *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
@@ -19,7 +20,7 @@ import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
-import { dayTitle, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
+import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
 
 /** 一课(或目录)铺哪几页(最多 BOOK_MAX_PAGES 页,数学一个小节能有十几页);认不出 = null。title 是这一课在页上的名字(同名的带编号,lessonName) */
@@ -299,7 +300,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
     case '写':
     case '摆':
       if (p.kind === 'lecture') return { why: `小课堂上${parts.name}不了:[[翻 白纸]] 再${parts.name}` };
-      if (!l.look && p.kind !== 'white') return { why: `${parts.name}要先「看」一道题(白纸条贴着那道题的下沿),或 [[翻 白纸]]` };
+      if (!l.look && p.kind !== 'white' && !(parts.name === '写' && hanziRows(parts.text))) return { why: `${parts.name}要先「看」一道题(白纸条贴着那道题的下沿),或 [[翻 白纸]]` };
       return { do: parts.name === '写' ? { k: '写', text: parts.text, size: parts.size } : { k: '摆', kit: parts.kit, params: parts.params, size: parts.size } };
     case '擦':
       return { do: { k: '擦', all: parts.all } };

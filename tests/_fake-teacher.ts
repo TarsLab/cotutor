@@ -11,6 +11,7 @@
  * 记账任务回固定形状的「## 记账」(「记账坏」或 FAKE_BOOKKEEP_BAD=1 少写 name;FAKE_BOOKKEEP_ASKED 里 | 分开的几句当 asked);
  * 上下文包有 photos 段就「看图」:请求带了工具先 read_file 那张照片,再回一句看到了;铺着照片页的一节课(board: 底是作业照片)里含「讲题」回讲稿里的动作(看第 3 题、圈、请圈);
  * 铺着练习册的一节课(board: 底是练习册)里含「做题」回看第 2 题、圈「一盘」、请写。
+ * 照片页上含「写给我看」看第 3 题、圈、写 闪电(弹田字格)、请写;含「写算式」写 23 + 18 =(白纸条);含「白纸写鼓」翻白纸写 鼓。
  */
 import { startFakeChat, type ChatBody, type FakeReply } from './_fake-bailian-chat.ts';
 
@@ -61,7 +62,8 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('不存在的课')) parts.push('我们翻到这一课。[[翻 坐井观天]]');
   if (msg.includes('热身') || msg.includes('口语课') || (prompt.includes('口语课') && prompt.includes('底: "英语书') && prompt.includes('刚拍来'))) parts.push('我们先热热身!我先来:duck! [[请 说 duck]]\n\n小声一点:duck… [[请 说 duck]]\n\n你先说:鸭子英文怎么说? [[请 说 duck]]\n\n热身好啦!接下来老师用英文问你。');
   if (prompt.includes('底: "看图说话本') && msg.includes('小狗抬头看着男孩')) parts.push('小狗抬头看着男孩。[[看 第 1 张]] [[圈 小狗]] [[写 小狗抬头看着男孩。]]\n男孩手里拿着什么呀？');
-  if (msg.includes('写两行')) parts.push('先写小熊。[[写 小熊]]\n再写西瓜。[[写 西瓜]]');
+  // 带句号写在白纸条上(只有汉字的几个字会弹田字格,见「写给我看」)
+  if (msg.includes('写两行')) parts.push('先写小熊。[[写 小熊。]]\n再写西瓜。[[写 西瓜。]]');
   if (msg.includes('整段')) parts.push('我们连起来。[[擦 全部]] [[写 小熊种西瓜。]] [[写 小猴睡大觉。]] [[写 西瓜熟了。]]\n你看着连起来说一遍?');
   if (msg.includes('板书')) parts.push('先看三角形。[[看 例 2]]\n\n三角形有几个角?' + (msg.includes('围栏') ? '\n\n```choice\n没选项\n```' : ''));
   const ps = listAfter(prompt, 'photos');
@@ -73,6 +75,10 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (prompt.includes('底: "练习册《') && msg.includes('做题')) parts.push('我们做第 2 题。[[看 第 2 题]] [[圈 一盘]]\n你先写第一格。[[请 写]]');
   // 作业本(tests/homework.test.ts):翻到以前那一天
   if (prompt.includes('底: "作业本') && msg.includes('翻那天')) parts.push('我们看那天的作业。[[翻 11月20日]]\n你还记得这一题吗?');
+  // 老师写给他看(tests/board-page.test.ts、scripts/probe-hanzi-card.mjs):圈了再写几个汉字弹田字格;「写算式」写在白纸条上;「白纸写鼓」翻到白纸写
+  if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写给我看')) parts.push('闪电，就这样写。[[看 第 3 题]] [[圈 心理辅导室]] [[写 闪电]]\n你照着写进括号里。[[请 写]]');
+  if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写算式')) parts.push('我们列个算式。[[看 第 3 题]] [[写 23 + 18 =]]\n你算一算。');
+  if (msg.includes('白纸写鼓')) parts.push('鼓是这样写的。[[翻 白纸]] [[写 鼓]]\n你照着写一个。[[请 写]]');
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本') || prompt.includes('底: "英语书')) && msg.includes('讲题')) parts.push('我们看第 3 题。[[看 第 3 题]] [[圈 心理辅导室]]\n你把东面的两间圈出来。[[请 圈]]');
   parts.push(`${resumed ? '接着说:' : '第一次说:'}${lastLine}`);
   // 请他说的那句是这一轮最后一句(回显那句后面):他说了交给老师

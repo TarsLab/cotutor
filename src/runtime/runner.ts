@@ -60,7 +60,7 @@ import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBook } from './homework.ts';
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
-import { cardReadings } from '../memory/card-readings.ts';
+import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
 import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
@@ -464,6 +464,11 @@ export class Runner {
       if (!cur || cur.id !== base || cur.kind !== 'book') return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'hear', base, text: b.text.trim() });
       return { thread, say: null };
+    }
+    // 孩子收了老师写的那张田字格(×、点了页上别处):不记板的日志,不叫老师
+    if (b.k === 'unhanzi') {
+      if (typeof b.n !== 'number' || !Number.isInteger(b.n) || b.n < 0) return null;
+      return (await step({ t: 'hanziOff', n: b.n })) ? { thread, say: null } : null;
     }
     if (b.k === 'turn') {
       if (typeof b.item !== 'string' || b.item.length > 60 || typeof b.deg !== 'number' || !Number.isFinite(b.deg)) return null;
@@ -905,6 +910,16 @@ export class Runner {
       }
     }
   }
+
+  /** 老师写的田字格上一个词每个字的拼音(核不准的空着;src/memory/card-readings.ts 的 wordPinyin),先查这位老师这学期的课本 */
+  async pinyin(tutor: string, word: string): Promise<string[]> {
+    const ws = this.getWs();
+    const { book } = await this.bookOf(ws, tutor, (this.opts.now ?? (() => new Date()))());
+    const key = book?.index.sha ?? '';
+    if (this.pinyinOf?.key !== key) this.pinyinOf = { key, read: wordPinyin(book?.index ?? null) };
+    return (await this.pinyinOf.read)(word);
+  }
+  private pinyinOf: { key: string; read: Promise<(word: string) => string[]> } | null = null;
 
   /** 正在回的那条已经出来的讲稿(流式);没在跑或还没出来 → null */
   partial(tutor: string): BoardSection | null {

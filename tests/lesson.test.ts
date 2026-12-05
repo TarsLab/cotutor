@@ -1,6 +1,6 @@
 /** 一节课的状态(src/board/lesson.ts 的 lessonStep):老师的动作、孩子的事各自怎么改它。 */
-import { LESSON_CAPS, lessonActs, lessonSection, markFresh, photoGaps, photoSheetBox, weekOf, lessonDone, lessonInit, lessonPage, lessonStep, lessonStrip } from '../src/board/lesson.ts';
-import { LESSON_CELLS_MAX, LESSON_CELL_STROKES, LINE_MARKS, MARKS_NEW_MAX, MARK_FRESH_LINES, LESSON_JOBS_MAX, LESSON_INK_MAX, LESSON_INK_POINTS, LESSON_MARKS_MAX, LESSON_PAGES_MAX, LESSON_PICK_MAX, LessonSchema, HOMEWORK_TITLE, PHOTO_PAGE, STRIP_ITEMS_MAX, WHITE_PAGE, type Box, type Lesson, type LessonAct, type LessonEvent, type PageSource } from '../src/schema/index.ts';
+import { LESSON_CAPS, hanziRows, lessonActs, lessonSection, markFresh, photoGaps, photoSheetBox, weekOf, lessonDone, lessonInit, lessonPage, lessonStep, lessonStrip } from '../src/board/lesson.ts';
+import { HANZI_MAX, HANZI_ROW, HANZI_ROWS, LESSON_CELLS_MAX, LESSON_CELL_STROKES, LINE_MARKS, MARKS_NEW_MAX, MARK_FRESH_LINES, LESSON_JOBS_MAX, LESSON_INK_MAX, LESSON_INK_POINTS, LESSON_MARKS_MAX, LESSON_PAGES_MAX, LESSON_PICK_MAX, LessonSchema, HOMEWORK_TITLE, PHOTO_PAGE, STRIP_ITEMS_MAX, WHITE_PAGE, type Box, type Lesson, type LessonAct, type LessonEvent, type PageSource } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
 const page = (title: string, extra: Partial<Extract<PageSource, { kind: 'book' }>> = {}): Extract<PageSource, { kind: 'book' }> => ({ id: `数学.pdf#${title}`, kind: 'book', src: '数学.pdf', title, pages: [50, 51], cut: 40, layout: 'math', pick: false, ...extra });
@@ -10,7 +10,7 @@ const B1: Box = [80, 300, 900, 420];
 const B2: Box = [80, 700, 900, 820];
 const valid = (l: Lesson): boolean => LessonSchema.safeParse(l).success;
 
-check('上限和 schema 一样', LESSON_CAPS.PAGES_MAX === LESSON_PAGES_MAX && LESSON_CAPS.INK_MAX === LESSON_INK_MAX && LESSON_CAPS.INK_POINTS === LESSON_INK_POINTS && LESSON_CAPS.PICK_MAX === LESSON_PICK_MAX && LESSON_CAPS.MARKS_MAX === LESSON_MARKS_MAX && LESSON_CAPS.STRIP_ITEMS_MAX === STRIP_ITEMS_MAX && LESSON_CAPS.JOBS_MAX === LESSON_JOBS_MAX && LESSON_CAPS.PHOTO_PAGE === PHOTO_PAGE && LESSON_CAPS.WHITE_PAGE === WHITE_PAGE && LESSON_CAPS.HOMEWORK_TITLE === HOMEWORK_TITLE && LESSON_CAPS.LINE_MARKS.join() === LINE_MARKS.join() && LESSON_CAPS.MARKS_NEW_MAX === MARKS_NEW_MAX && LESSON_CAPS.MARK_FRESH_LINES === MARK_FRESH_LINES && LESSON_CAPS.CELLS_MAX === LESSON_CELLS_MAX && LESSON_CAPS.CELL_STROKES === LESSON_CELL_STROKES);
+check('上限和 schema 一样', LESSON_CAPS.HANZI_MAX === HANZI_MAX && LESSON_CAPS.HANZI_ROW === HANZI_ROW && LESSON_CAPS.HANZI_ROWS === HANZI_ROWS && LESSON_CAPS.PAGES_MAX === LESSON_PAGES_MAX && LESSON_CAPS.INK_MAX === LESSON_INK_MAX && LESSON_CAPS.INK_POINTS === LESSON_INK_POINTS && LESSON_CAPS.PICK_MAX === LESSON_PICK_MAX && LESSON_CAPS.MARKS_MAX === LESSON_MARKS_MAX && LESSON_CAPS.STRIP_ITEMS_MAX === STRIP_ITEMS_MAX && LESSON_CAPS.JOBS_MAX === LESSON_JOBS_MAX && LESSON_CAPS.PHOTO_PAGE === PHOTO_PAGE && LESSON_CAPS.WHITE_PAGE === WHITE_PAGE && LESSON_CAPS.HOMEWORK_TITLE === HOMEWORK_TITLE && LESSON_CAPS.LINE_MARKS.join() === LINE_MARKS.join() && LESSON_CAPS.MARKS_NEW_MAX === MARKS_NEW_MAX && LESSON_CAPS.MARK_FRESH_LINES === MARK_FRESH_LINES && LESSON_CAPS.CELLS_MAX === LESSON_CELLS_MAX && LESSON_CAPS.CELL_STROKES === LESSON_CELL_STROKES);
 
 // ——— 还没有页 ———
 {
@@ -101,6 +101,44 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const many = run(look1, ...Array.from({ length: LESSON_CAPS.CELLS_MAX + 2 }, (_, i): LessonEvent => ({ t: 'cell', id: `1.${i}`, strokes: st })));
   check('写满了丢最早写的那一格', Object.keys(lessonPage(many)!.kid.cells ?? {}).length === LESSON_CAPS.CELLS_MAX && !('1.0' in (lessonPage(many)!.kid.cells ?? {})));
   check('一格最多几笔', lessonPage(run(look1, { t: 'cell', id: '1.1', strokes: Array.from({ length: LESSON_CELL_STROKES + 5 }, () => st[0]) }))!.kid.cells?.['1.1']?.length === LESSON_CELL_STROKES);
+}
+
+// ——— 写的只有汉字、8 个字以内:弹田字格浮层,不进白纸条(docs/dev/一节课.md「写」) ———
+{
+  const rows = (t: string): string => JSON.stringify(hanziRows(t));
+  check('进田字格:只有汉字,词和词之间空一格,一行最多 5 格、两行,只在词之间换行',
+    rows('闪电') === '[["闪电"]]' && rows('闪电 打雷') === '[["闪电","打雷"]]' && rows('又大又红的 苹果') === '[["又大又红的"],["苹果"]]' && rows('一心一意 三心二意') === '[["一心一意"],["三心二意"]]' && rows(' 鼓 ') === '[["鼓"]]');
+  check('不进田字格:有数字、算式、字母、标点,超过 8 个字,一个词长过一行,排不下两行',
+    [ '6×6=36', '23 + 18 =', 'apple', 'It is big.', '图上有一个男孩和小狗。', '东面:卫生保健室', '又大又红的苹果', '一二三四五六七八九', '一二 三四五六 七八', ''].every((t) => hanziRows(t) === null),
+    ['又大又红的苹果', '一二 三四五六 七八'].map(rows).join(' '));
+  check('八个单字:两行排得下', rows('一 二 三 四 五 六 七 八') === '[["一","二","三","四","五"],["六","七","八"]]');
+  const w = (text: string): LessonEvent => A({ k: '写', text, size: '中' });
+  const h1 = run(look1, w('闪电'));
+  check('写 闪电:弹田字格,贴着看的那一块;不开白纸条', h1.hanzi?.text === '闪电' && h1.hanzi.n === 1 && JSON.stringify(h1.hanzi.box) === JSON.stringify(B1) && h1.strip === null && lessonPage(h1)!.teacher.strips.length === 0 && valid(h1), JSON.stringify(h1.hanzi));
+  const ringed = run(look1, A({ k: '圈', spots: [{ text: '闪', box: B2 }] }), w('闪电'));
+  check('这一轮圈过一处:卡贴着最后圈的那一处', JSON.stringify(ringed.hanzi?.box) === JSON.stringify(B2));
+  const h2 = run(h1, w('打雷'));
+  check('再写一张:换掉,n 加一', h2.hanzi?.text === '打雷' && h2.hanzi.n === 2);
+  check('写算式:照旧进白纸条,田字格还开着', (() => { const x = run(h1, w('23 + 18 =')); return lessonStrip(x)?.items.length === 1 && x.hanzi?.n === 1; })());
+  const filled = run(look1, w('图上有一个男孩和小狗。'), w('在公园里'));
+  check('那一处的白纸条上已经有东西:只有汉字的也接着写在白纸条上', !filled.hanzi && lessonStrip(filled)?.items.length === 2 && (lessonStrip(filled)!.items[1] as { text: string }).text === '在公园里');
+  const shaped = run(look1, A({ k: '摆', kit: '点阵', params: { 行: '2', 每行: '3' }, size: '中' }), w('长方形'));
+  check('先摆了图形再写名字:写在图形下面', !shaped.hanzi && lessonStrip(shaped)?.items.length === 2);
+  check('没在看哪道题:卡放在角上(box 是 null)', (() => { const x = run(lesson, w('闪电')); return x.hanzi?.box === null && x.hanzi.text === '闪电' && valid(x); })());
+  check('同一处再看一遍:卡留着;看别处、翻页:收起来', run(h1, A({ k: '看', label: '例4', box: B1 })).hanzi?.n === 1
+    && run(h1, A({ k: '看', label: '练一练第1题', box: B2 })).hanzi === null && run(h1, A({ k: '翻', page: page('7的乘法口诀') })).hanzi === null);
+  const both = run(look1, w('6×6=36'), A({ k: '看', label: '练一练第1题', box: B2 }), w('闪电'));
+  const e1 = run(both, A({ k: '擦', all: false }));
+  check('擦:田字格开着先收它,别的不动', e1.hanzi === null && lessonPage(e1)!.teacher.strips.length === 1);
+  const withStrip = run(look1, w('6×6=36'), A({ k: '看', label: '例4', box: B1 }));
+  const e2 = run({ ...withStrip, hanzi: { text: '闪电', box: B1, n: 3 } }, A({ k: '擦', all: true }));
+  check('擦 全部:收田字格,白纸条也整条收掉', e2.hanzi === null && e2.strip === null && lessonPage(e2)!.teacher.strips.length === 0);
+  check('孩子收了这一张:hanziOff 带对了第几张才收', run(h2, { t: 'hanziOff', n: 2 }).hanzi === null && run(h2, { t: 'hanziOff', n: 1 }).hanzi?.n === 2);
+  check('每一轮开口:田字格不跟着收(孩子还照着写)', run(h1, { t: 'round' }).hanzi?.n === 1);
+  const white = run(lesson, A({ k: '翻', page: { id: WHITE_PAGE, kind: 'white', title: WHITE_PAGE, pick: false } }), w('鼓'));
+  check('白纸页上:卡贴着页顶,白纸里不写', JSON.stringify(white.hanzi?.box) === JSON.stringify([0, 0, 1000, 0]) && !lessonStrip(white)?.items.length);
+  check('拍了新照片:收起来', run(h1, { t: 'photo', photos: [{ src: 'a.jpg', w: 1000, h: 1400 }], pick: true }).hanzi === null);
+  check('以前的记录没有 hanzi:照样合 schema', valid({ ...h1, hanzi: undefined }) && !LessonSchema.safeParse({ ...h1, hanzi: { text: '', box: null, n: 1 } }).success);
 }
 
 // ——— 白纸条:写、摆、擦,一道题一条 ———

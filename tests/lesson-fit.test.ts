@@ -93,6 +93,7 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
   const w = fitActs(withPhoto, [A('翻', '白纸'), A('写', '23 + 18 ='), A('看', '第 3 题'), A('翻', '作业')], { book: null, photos });
   check('翻 白纸:加一张白纸页;白纸上不用先看就能写;白纸上没有可看的;翻 作业 回到照片', w.acts[0].do?.k === '翻' && w.acts[1].do?.k === '写' && !w.acts[2].do && w.acts[3].do?.k === '翻' && w.lesson.at === '作业' && w.lesson.pages.length === 2, JSON.stringify(w.why));
   check('白纸页上写的落在白纸条上', lessonStrip(fitActs(withPhoto, [A('翻', '白纸'), A('写', '23 + 18 =')], { book: null }).lesson)?.items[0].kind === 'write' && whitePage().kind === 'white');
+  check('照片页上没看哪道题:只有汉字的写照样弹田字格(卡在角上),算式要先看', (() => { const f = fitActs({ ...withPhoto, look: null }, [A('写', '闪电'), A('写', '23 + 18 =')], { book: null, photos }); return f.acts[0].do?.k === '写' && f.lesson.hanzi?.text === '闪电' && f.lesson.hanzi.box === null && !f.acts[1].do; })());
   check('还没拍照片:翻 作业 落不了', !fitActs(lessonInit(), [A('翻', '作业')], { book: null }).acts[0].do);
 }
 {

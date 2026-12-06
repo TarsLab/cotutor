@@ -107,4 +107,10 @@ const sweptAnswer: Point[] = overrun.map(([x, y]) => [120 + x, 432 + y]);
 f.expect('作答区里扫满且圈口靠近', sweptAnswer, 'answer');
 const sweptInk = bookZoneInk([{ ...f.regions[0], objects }], [f.scene(sweptAnswer)]);
 check('作答区同样按截出的一圈数积木', sweptInk[0] === ink[0], sweptInk.join());
+// 英语册「Listen and circle」:一排名字只圈一个,说圈住的是谁,不拿第一个物件的名字当「几个什么」
+const names = objects.map((o, i) => ({ ...o, label: i === 0 ? 'Suzy' : 'Stella' }));
+const nameInk = bookZoneInk([{ ...f.regions[0], objects: names }], [f.scene(answer)]);
+check('物件不同名:说圈住了哪个', nameInk[0] === '在「圈积木」圈了 1 圈,围住 Suzy(写成什么样看图)', nameInk.join());
+const twoInk = bookZoneInk([{ ...f.regions[0], objects: names }], [f.scene(answer), f.scene(sweptAnswer)]);
+check('物件不同名、圈了两圈:一圈一句', twoInk[0] === '在「圈积木」圈了 2 圈:第 1 圈围住 Suzy,第 2 圈围住 Suzy(写成什么样看图)', twoInk.join());
 done();

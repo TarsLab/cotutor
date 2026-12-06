@@ -108,6 +108,23 @@ put('题号重了', dup);
   const unnumbered = [{ ...q2!, kind: 'example' as const, no: undefined, label: 'Can you spell blue?' }, { ...q2!, kind: 'para' as const, no: undefined, label: '换词问喜好' }];
   const seenText = bookView(layer.pages, sheets, unnumbered, [0, 1430, 1000, 2830]);
   check('窗里是哪:不编号的例句、段落说叫法', seenText === 'Can you spell blue?、换词问喜好', seenText);
+  // 回顾页上没有题(英语册的家庭图、一组数字):窗里说最外层那几块的叫法,不说「空白处」;小块不说
+  const review = WB();
+  review.pages = [{
+    image: { file: '01.png', w: 2000, h: 2000, sha256: 'c'.repeat(64) },
+    lines: [{ text: 'The Star family', box: [80, 60, 400, 90] }, { text: 'Stella', box: [100, 200, 200, 230] }, { text: 'Numbers', box: [80, 500, 300, 530] }, { text: 'one', box: [100, 600, 160, 630] }],
+    terms: [],
+    zones: [
+      { id: 'family', kind: 'figure', label: 'Star 家庭图', box: [60, 40, 940, 400], children: [{ id: 'p-1', kind: 'sub', label: 'Stella', box: [90, 190, 210, 240] }] },
+      { id: 'numbers', kind: 'group', label: '从一到十', box: [60, 480, 940, 700], children: [{ id: 'n-1', kind: 'sub', label: 'one', box: [90, 590, 170, 640] }] },
+    ],
+  }];
+  const rl = workbookLayer(review), rs = bookSheets(rl.pages);
+  const reviewSeen = bookView(rl.pages, rs, rl.blocks, [0, 0, 1000, 1000], '页', { labels: true });
+  check('窗里是哪:回顾页说家庭图、一组数字的叫法', reviewSeen === 'Star 家庭图、从一到十', reviewSeen);
+  const numbersOnly = bookView(rl.pages, rs, rl.blocks, [0, 560, 1000, 1000], '页', { labels: true });
+  check('窗里是哪:标题行出了窗,框露出一半以上也算', numbersOnly === '从一到十', numbersOnly);
+  check('课本照旧:不带 labels 不说插图、一组的叫法', bookView(rl.pages, rs, rl.blocks, [0, 0, 1000, 1000]) === '空白处');
   const text = workbookText(layer.blocks, 2).join('\n');
   check('给老师的 <page>:这一页的块,叫法和印着的字,小题缩进;没有答案、练什么', text === '第 2 题 圈出一盘草莓,再写乘法算式。 乘法算式 □ × □\n  〔写「乘」〕', text);
   const t2 = bookTeacherLines(layer.pages, sheets, layer.blocks, [[0, 1430, 1000, 2830]]).join('\n');

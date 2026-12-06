@@ -1064,8 +1064,11 @@ export function bookRows(pages: readonly BookPage[], sheets: readonly BookSheet[
   return out.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
 }
 
-/** 窗里看得见什么(给老师的一句):哪几页、哪几段 / 哪几个栏目;一行露出一半以上才算 */
-export function bookView(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[], box: Box, unit: '页' | '张' = '页'): string {
+/**
+ * 窗里看得见什么(给老师的一句):哪几页、哪几段 / 哪几个栏目;一行露出一半以上才算。
+ * 练习册(labels):题外最外层的块(家庭图、一组数字、字母表)都说叫法,框露出一半以上或有一行露出就算;不然孩子停在回顾页上,老师只收到「空白处」(2026-12-06 英语册)
+ */
+export function bookView(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[], box: Box, unit: '页' | '张' = '页', opts: { labels?: boolean } = {}): string {
   const seen = (refs: readonly { n: number; i: number }[], b?: BookBlock): boolean => (b?.area ? areaSeen(b.area) : false) || refs.some((r) => {
     const p = pages.find((x) => x.n === r.n), sh = sheetOf(sheets, r.n), l = p?.lines[r.i];
     if (!p || !sh || !l) return false;
@@ -1087,7 +1090,8 @@ export function bookView(pages: readonly BookPage[], sheets: readonly BookSheet[
   const where = printed.length ? `第 ${printed.length > 1 ? `${printed[0]}–${printed[printed.length - 1]}` : printed[0]} ${unit}` : '';
   const paras = blocks.filter((b) => b.kind === 'para' && b.no !== undefined && seen(b.refs)).map((b) => b.no!);
   // 数学:例几、栏目;栏目名没露出来、只露出下面的题,说是哪个栏目第几题。练习册的例句、段落不编号,说它的叫法
-  const named = blocks.filter((b) => (b.kind === 'section' || b.kind === 'example' || (b.kind === 'para' && b.no === undefined)) && seen(b.refs))
+  const outer = (b: BookBlock): boolean => Boolean(opts.labels && b.label && !b.parent && b.kind !== 'problem' && b.kind !== 'section' && seen(b.refs, b));
+  const named = blocks.filter((b) => ((b.kind === 'section' || b.kind === 'example' || (b.kind === 'para' && b.no === undefined)) && seen(b.refs)) || outer(b))
     .map((b) => (b.kind === 'section' ? b.head : b.no !== undefined ? `例${b.no}` : b.label)).filter((s): s is string => Boolean(s));
   const probs = new Map<string, number[]>();
   for (const b of blocks) {
@@ -1405,11 +1409,12 @@ export function bookRingLine(r: BookRingResult): string {
 
 /**
  * 孩子在页上落的笔(场景坐标)照分块的作答区(bookRegions)说成几句:一笔七成五以上的点落在哪个作答区里(几个都框住取最小的)就归它。
- * 圈的:一圈围住了区里几个物件(压着圈线的另说),没有物件的只数圈;画的:框里几个合拢的形状;打勾的、写的:几笔。没落在哪个作答区的数一句。
+ * 圈的:一圈围住了区里几个物件(压着圈线的另说),没有物件的只数圈;区里的物件不同名(英语册圈 Stella、Suzy、Simon 里的一个)说每圈围住了哪几个;
+ * 画的:框里几个合拢的形状;打勾的、写的:几笔。没落在哪个作答区的数一句。
  * 合没合拢、算不算围住只是大概(2026-11-20 练习册样题上核过:每排圈一圈各围住 4 个,圈到边上的、没合拢的说拿不准),写成什么样还是看窗图。最多 8 句
  */
 export function bookZoneInk(regions: readonly Pick<SceneRegion, 'label' | 'kind' | 'box' | 'objects'>[], ink: readonly (readonly (readonly [number, number])[])[]): string[] {
-  type Got = { r: (typeof regions)[number]; strokes: number; rings: { in: number; edge: number }[]; shapes: number; open: number };
+  type Got = { r: (typeof regions)[number]; strokes: number; rings: { in: string[]; edge: string[] }[]; shapes: number; open: number };
   const got = new Map<string, Got>();
   let loose = 0;
   for (const st of ink) {
@@ -1423,22 +1428,31 @@ export function bookZoneInk(regions: readonly Pick<SceneRegion, 'label' | 'kind'
     const loop = closedStroke(st, LOOP_MIN_SIDE);
     if ('kind' in loop) { g.open++; continue; }
     if (hit.kind === 'draw') { g.shapes++; continue; }
-    let n = 0, edge = 0;
+    const ring: Got['rings'][number] = { in: [], edge: [] };
     for (const o of hit.objects ?? []) {
       const dx = (o.box[2] - o.box[0]) * 0.3, dy = (o.box[3] - o.box[1]) * 0.3;
       const points: Point[] = [o.c, [o.c[0] - dx, o.c[1]], [o.c[0] + dx, o.c[1]], [o.c[0], o.c[1] - dy], [o.c[0], o.c[1] + dy]];
       const hits = points.map((p) => insidePolygon(loop.poly, p));
-      if (hits.every(Boolean)) n++; else if (hits.some(Boolean)) edge++;
+      if (hits.every(Boolean)) ring.in.push(o.label); else if (hits.some(Boolean)) ring.edge.push(o.label);
     }
-    g.rings.push({ in: n, edge });
+    g.rings.push(ring);
   }
   const out: string[] = [];
   for (const g of got.values()) {
     const at = `在「${g.r.label}」`, open = g.open ? `,还有 ${g.open} 笔没合拢` : '';
     if (g.r.kind === 'circle' && g.rings.length) {
+      const names = new Set((g.r.objects ?? []).map((o) => o.label));
+      const edges = [...new Set(g.rings.flatMap((x) => x.edge))];
+      if (names.size > 1) {
+        // 物件不同名:说每圈围住了谁,不说「几个」(只说第一个物件的名字,老师会当成圈的是它)
+        const one = (x: Got['rings'][number]): string => x.in.length ? `围住 ${x.in.join('、')}` : '没围住哪个';
+        const rings = g.rings.length === 1 ? `,${one(g.rings[0])}` : `:${g.rings.map((x, i) => `第 ${i + 1} 圈${one(x)}`).join(',')}`;
+        out.push(`${at}圈了 ${g.rings.length} 圈${rings}${edges.length ? `(${edges.join('、')}压着圈线)` : ''}${open}`);
+        continue;
+      }
       const what = g.r.objects?.[0]?.label;
-      const edge = g.rings.reduce((n, x) => n + x.edge, 0);
-      out.push(`${at}圈了 ${g.rings.length} 圈${what ? `,各围住 ${g.rings.map((x) => x.in).join('、')} 个${what}` : ''}${edge ? `(另有 ${edge} 个压着圈线)` : ''}${open}`);
+      const edge = g.rings.reduce((n, x) => n + x.edge.length, 0);
+      out.push(`${at}圈了 ${g.rings.length} 圈${what ? `,各围住 ${g.rings.map((x) => x.in.length).join('、')} 个${what}` : ''}${edge ? `(另有 ${edge} 个压着圈线)` : ''}${open}`);
     } else if (g.r.kind === 'draw') out.push(`${at}画了 ${g.shapes} 个合拢的形状${open}`);
     else if (g.r.kind === 'tick') out.push(`${at}画了 ${g.strokes} 笔(打勾的方框)`);
     else out.push(`${at}${g.r.kind === 'write' ? '写' : '画'}了 ${g.strokes} 笔`);

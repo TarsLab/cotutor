@@ -528,7 +528,7 @@ export class Runner {
       const t = pageText(page, src);
       const space = page.kind === 'photo' && page.day && b.space ? PhotoSpaceSchema.safeParse(b.space).data : undefined;
       const photoBox = page.kind === 'photo' && page.day ? photoWindow(space ?? null, box) : undefined;
-      const text = (photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box)).slice(0, 80);
+      const text = (photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box, '页', { labels: page.kind === 'workbook' })).slice(0, 80);
       if (shot) {
         const file = conversationFiles(ws.dirs.conversations, tutor, date).shot(thread);
         await mkdir(dirname(file), { recursive: true });

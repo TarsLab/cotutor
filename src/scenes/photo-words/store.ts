@@ -7,7 +7,7 @@
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { lineInQuestion } from '../../shared/photo-box.ts';
-import { VISION_TIMEOUT_MS, type PhotoItem, type PhotoLine, type PhotoPart, type PhotoProgress, type PhotoQuestion, type Recognize } from './recognize.ts';
+import { VISION_TIMEOUT_MS, type PhotoCell, type PhotoItem, type PhotoLine, type PhotoPart, type PhotoProgress, type PhotoQuestion, type Recognize } from './recognize.ts';
 
 export interface WordsRecord {
   /** 开始认的时刻 */
@@ -24,6 +24,8 @@ export interface WordsRecord {
   questions?: PhotoQuestion[];
   /** 英语课本页印着栏目名的块(朗读一块一块读);认英文、要了行框才有 */
   parts?: PhotoPart[];
+  /** 看拼音写词语的格:印的拼音、孩子实际写的(只给老师和找框,孩子端不要);要了行框才有 */
+  cells?: PhotoCell[];
   /** 已按栏目识别过题号。旧照片保留词框，只在问到题时补取分栏题框。 */
   sectionQuestions?: true;
   /** 数学作业已补认。partial 留着首遍可用的部分，老师可直接看原图。 */
@@ -137,7 +139,7 @@ async function prepareWords(photoFile: string, recognize: Recognize, { now = () 
     else {
       const r = await recognize(image, p => { last = p; put({ at, state: 'running', ...p }); })
         .catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err), ...last, ms: 0 }));
-      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions, ...(r.parts ? { parts: r.parts } : {}), sectionQuestions: true,
+      record = { at, state: r.ok ? 'done' : 'failed', items: r.items, lesson: r.lesson, full: r.full, lines: r.lines, questions: r.questions, ...(r.parts ? { parts: r.parts } : {}), ...(r.cells ? { cells: r.cells } : {}), sectionQuestions: true,
         ms: r.ms, ...(r.ok ? { model: r.model } : { error: r.error }) };
     }
     if (mathRetry && missingMathText(record)) {

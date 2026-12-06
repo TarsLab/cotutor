@@ -10,7 +10,7 @@ import { dots } from './dots.ts';
 import type { Kit } from './types.ts';
 
 export { BOOK_ASPECT, BOOK_GAP, BOOK_MAX_PAGES, BOOK_TOC, BOOK_W, PICK_CHARS, bookCut, bookCellsOf, bookFind, bookSpot, bookFrame, bookHeight, bookPages, bookPick, bookReadParts, readPartsOf, readClauseAt, bookReadTexts, lendSounds, literacyLabel, literacySounds, mathSay, numberedPinyin, bookRows, bookPageAt, bookSheets, bookTarget, bookView, findLesson, lessonName, zoneBlocks, bookTeacherLines, bookRegions, bookRing, bookRingAt, RING_ZONE_LIMIT, bookRingPage, bookRingLine, bookZoneInk, bookSayZones, sayZoneAt, TEACHER_LINES_MAX, lineBox, pickEnglish, pickable, readLessonText, readSentences, readTimes, type BookBlock, type BookSheet, type ReadPart, type ReadPartInfo, type ReadText, type SayZone, type SceneCell, type BookRingResult, type SceneRegion } from './book.ts';
-export { PHOTO_ITEM, photoBookPage, photoReadTexts, enSentences, photoText, type PhotoLine, type PhotoPart, type PhotoQuestion, type PhotoText, type PhotoWord } from './photo.ts';
+export { PHOTO_ITEM, PHOTO_PY, PHOTO_CELL, photoBookPage, photoReadTexts, enSentences, photoText, type PhotoCell, type PhotoLine, type PhotoPart, type PhotoQuestion, type PhotoText, type PhotoWord } from './photo.ts';
 export { workbookLayer, workbookPage, workbookPageId, workbookText, type WorkbookLayer } from './workbook.ts';
 export type { Kit, KitParam, KitScene, KitState, KitTurn } from './types.ts';
 export { kitMarks, markPhrases, turnOf, turnPoint, turnedSkeletons, type KitMark } from './marks.ts';

@@ -119,6 +119,40 @@ check('给老师的那一句', gread(G, [vline(GX(3)), vline(GX(6))]) === '画�
   check('能弹出来的:一到四个汉字、一个英文单词', pickable('变') && pickable('灌溉田地') && pickable('yellow') && pickEnglish("It's") && !pickEnglish('变') && !pickable('小蝌蚪找妈妈') && !pickable('123') && !pickable(''));
 }
 
+// ---- 看拼音写词语的格:拼音挂在格上面能找,写的以格为准,给老师的一格写「拼音(他写的)」 ----
+{
+  const T = {
+    items: [],
+    lines: [
+      { text: '3.看拼音写词语。', box: [100, 100, 600, 130] as const },
+      { text: '(失去)(丢失)(主要)', box: [100, 250, 700, 290] as const },
+      { text: '写话:我爱妈妈。', box: [100, 500, 600, 530] as const },
+    ],
+    questions: [{ no: '3', box: [80, 80, 920, 320] as const }],
+    cells: [
+      { py: 'shī qù', wrote: '是去', box: [100, 250, 280, 290] as const },
+      { py: 'diū shī', wrote: '丢失', box: [300, 250, 480, 290] as const },
+      { py: 'zhǔ yào', wrote: '', box: [500, 250, 700, 290] as const },
+    ],
+  };
+  const { page, blocks } = photoBookPage(1, { w: 1000, h: 1000 }, T);
+  const sheets = bookSheets([page]);
+  check('全文里落在格子里的那行不要,写的字以格为准(全文认成了「失去」,格里是「是去」)', !page.lines.some((l) => l.text.includes('失去')) && page.lines.filter((l) => l.f === 'cell').map((l) => l.text).join() === '是去,丢失', JSON.stringify(page.lines.map((l) => l.text)));
+  check('拼音一行挂在格子上面、和格子一样高,音节开头记着', JSON.stringify(page.lines[0]) === JSON.stringify({ pinyin: true, text: 'shīqù', x1: 100, x2: 280, y1: 210, y2: 250, z: 40, f: 'cell-py', chars: [{ c: 's', x1: 100, x2: 136 }, { c: 'h', x1: 136, x2: 172 }, { c: 'ī', x1: 172, x2: 208 }, { c: 'q', x1: 208, x2: 244, sp: true }, { c: 'ù', x1: 244, x2: 280 }] }), JSON.stringify(page.lines[0]));
+  check('给老师的:一格「拼音(他写的)」,空着是「( )」;题号挂在题目那句', JSON.stringify(photoText(page, blocks)) === '["第3题 3.看拼音写词语。","shī qù(是去)　diū shī(丢失)　zhǔ yào( )","写话:我爱妈妈。"]', JSON.stringify(photoText(page, blocks)));
+  check('老师写拼音能找到那一格(空着的也能),写的错字也圈得到', JSON.stringify(bookFind([page], sheets, 'zhǔ yào')) === '[500,210,700,250]' && JSON.stringify(bookFind([page], sheets, '是去')) === '[100,250,280,290]' && JSON.stringify(bookTarget([page], sheets, blocks, 'zhǔ yào')?.box) === '[500,210,700,250]',
+    JSON.stringify([bookFind([page], sheets, 'zhǔ yào'), bookFind([page], sheets, '是去'), bookTarget([page], sheets, blocks, 'zhǔ yào')]));
+  const plain = photoBookPage(1, { w: 1000, h: 1000 }, { ...T, cells: [] });
+  check('没有格:全文照旧', plain.page.lines.length === 3 && JSON.stringify(photoText(plain.page, plain.blocks)) === '["第3题 3.看拼音写词语。","(失去)(丢失)(主要)","写话:我爱妈妈。"]');
+  // 2026-12-06 一张拍斜的(左边低):第二行最左那格和第三行中间那格上下叠着,格也有高有矮
+  const tilted = photoBookPage(1, { w: 1000, h: 1000 }, { items: [], lines: [], questions: [], cells: [
+    { py: 'dú zì', wrote: '独自', box: [18, 288, 93, 386] }, { py: 'yīn tiān', wrote: '阴天', box: [120, 253, 271, 348] },
+    { py: 'guāng yīn', wrote: '光阴', box: [301, 233, 477, 310] }, { py: 'yě cǎo', wrote: '野草', box: [15, 381, 86, 480] },
+    { py: 'dī tóu', wrote: '低头', box: [129, 367, 261, 461] }, { py: 'gāo dī', wrote: '', box: [303, 348, 444, 400] },
+  ] });
+  check('拍斜了也按行排:只跟这一行左右挨着的格比', JSON.stringify(photoText(tilted.page, tilted.blocks)) === '["dú zì(独自)　yīn tiān(阴天)　guāng yīn(光阴)","yě cǎo(野草)　dī tóu(低头)　gāo dī( )"]', JSON.stringify(photoText(tilted.page, tilted.blocks)));
+}
+
 for (const w of [768, 1536]) {
   const { page } = photoBookPage(1, { w, h: w * 4 / 3 }, { items: [{ text: 'jam', box: [571,702,668,743] }], lines: [], questions: [] });
   const sheets = bookSheets([page], undefined, 0, [190]);

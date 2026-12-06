@@ -590,7 +590,7 @@ export class Runner {
         if (rec.state === 'running') running.push(ph.src);
         const needsSections = rec.state === 'done' && missingPhotoSections(rec);
         photos[ph.src] = {
-          items: rec.items.flatMap((x) => (x.box ? [{ text: x.text, box: x.box }] : [])), lines: rec.lines ?? [],
+          items: rec.items.flatMap((x) => (x.box ? [{ text: x.text, box: x.box }] : [])), lines: rec.lines ?? [], ...(rec.cells?.length ? { cells: rec.cells } : {}),
           questions: needsSections ? [] : rec.questions ?? [],
           ...((rec.state !== 'done' && !rec.mathReview) || needsSections ? { questionsPending: true } : {}),
           ...(needsSections ? { needsSections: true } : {}), ...(rec.mathReview ? { mathReview: rec.mathReview } : {}),

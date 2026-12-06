@@ -1,6 +1,7 @@
 /**
  * 拍照认词表:孩子端拍课本(课文、写字、词语、识字)或老师发的听写单,交给百炼的视觉模型,一次回齐:
- * 挑出的字词(是什么、哪一栏、在照片上的哪儿、默认选不选、认没认准、老师怎么念),再是正文全文(分好词,孩子端能点着加)。
+ * 挑出的字词(是什么、哪一栏、在照片上的哪儿、默认选不选、认没认准、老师怎么念),再是正文全文(分好词,孩子端能点着加);
+ * 照片页还要题框和看拼音写词语的格(印的拼音 + 孩子实际写的,PhotoCell)。
  * 「认哪些、默认选哪些、怎么念」在老师家里听写.md 的「认字收到什么」(照片页的认字在 activity 的同名一节)(`{{格式}}` 插槽由这里的 FORMAT 填);
  * workspace 里没有听写.md 时照出厂的要求(DICTATION_PROMPT_DEFAULT / EN),FORMAT 接在后面。改要求不会把解析改坏。
  * 流式:模型一行一段地吐,收到一行就交出到这时为止认出的全部,孩子端轮询着一个一个画框,不用干等整张认完。
@@ -58,6 +59,16 @@ export interface PhotoPart {
   box: [number, number, number, number];
 }
 
+/**
+ * 看拼音写词语的一格:印的拼音、孩子在格里实际写的字(空着是 "")、让他写的括号或格子的框(0–1000,不含拼音)。
+ * 拼音就是题,所以要单独认;写的字照他写的,老师才看得出哪格空、哪格错(2026-12-06 全文里只有「该写的词」时,空格认成了答案、「是去」认成了「失去」)
+ */
+export interface PhotoCell {
+  py: string;
+  wrote: string;
+  box: [number, number, number, number];
+}
+
 /** 认到这时为止的全部:挑出的字词、课名、全文(一行一个字符串,词之间空一格);要了行框的(FORMAT_BOXED)多一份带框的行、每道题的框,英文的还有栏目 */
 export interface PhotoProgress {
   items: PhotoItem[];
@@ -66,6 +77,7 @@ export interface PhotoProgress {
   lines?: PhotoLine[];
   questions?: PhotoQuestion[];
   parts?: PhotoPart[];
+  cells?: PhotoCell[];
 }
 
 export type Recognized = ({ ok: true; model: string } | { ok: false; error: string }) & PhotoProgress & { ms: number };
@@ -92,10 +104,17 @@ export const FORMAT = `回答的格式:一行一段 JSON,不要别的字、不�
 const FULL_RULE = '3. 最后是全文:照片上的正文照原样一行写一行 {"full": "冬天来啦!一场大雪过后"};不要拼音、页码、栏目名。';
 const FULL_RULE_BOXED = `3. 最后是全文:照片上的正文一行写一行,从上到下 {"full": "冬天来啦!一场大雪过后", "box": [左, 上, 右, 下]};不要拼音、页码、栏目名。
    - full:这一行的字照原样,带标点;照片上在哪儿换行就在哪儿断,不把两行并成一行。
+   - 孩子手写的照他实际写的写:写错的照错的写,空着的括号、格子就空着,不照拼音或题目替他补上。
    - box:这一行汉字在照片上的位置(不含上面的拼音),同样的千分比,紧贴着字。`;
 /** 照片页还要每道题在哪(老师「看 第 3 题」照它移,白纸条贴着题框的下沿);接在全文后面,有题号才写 */
 const QUESTION_RULE = `4. 逐栏找有题号的练习，每道编号的题一行 {"question": "3", "box": [左, 上, 右, 下]}，框住这道题的题号、图、字、空格和手写答案，用整张照片的千分比。有栏目编号时加 "section": "D"，照抄印着的栏目编号。例如 C 栏和 D 栏各有 1–4 题就给八个框，C 的 4 和 D 的 4 分别框在各自那一栏。没有栏目编号就省略 section。没有题号不写。`;
-export const FORMAT_BOXED = `${FORMAT.replace(FULL_RULE, FULL_RULE_BOXED)}\n${QUESTION_RULE}`;
+/** 看拼音写词语:一格一行,拼音照抄、写的照他写的(PhotoCell);接在题框后面,只有这类题才写 */
+const CELL_RULE = `5. 看拼音写词语这类题(印着拼音,下面的括号或格子让孩子写),每一格一行 {"cell": "zhǔ yào", "wrote": "主西", "box": [左, 上, 右, 下]},从上到下、从左到右。没有这类题不写。
+   - cell:照抄这一格上面印的拼音,带声调,音节之间空一格。
+   - wrote:孩子在这一格里实际写的字。写错的照错的写,涂掉的不算;空着写 ""。不要照拼音写出该填的词。
+   - box:这一格让孩子写的括号或格子,不含上面的拼音,同样的千分比。`;
+
+export const FORMAT_BOXED = `${FORMAT.replace(FULL_RULE, FULL_RULE_BOXED)}\n${QUESTION_RULE}\n${CELL_RULE}`;
 
 /** 英文单词的格式:一项一个单词;kind 只分 word(单词表、要会写的)与 read(会认就行)、other */
 export const FORMAT_EN = `回答的格式:一行一段 JSON,不要别的字、不要代码块。按这个顺序写:
@@ -154,6 +173,22 @@ function boxOf(v: unknown): [number, number, number, number] | null {
   return b && b[2] > b[0] && b[3] > b[1] ? (b as [number, number, number, number]) : null;
 }
 
+/** 印的拼音:拉丁字母(带调)按音节空一格;不是拼音的样子 → null */
+const PINYIN = /^\p{Script=Latin}+(?: \p{Script=Latin}+)*$/u;
+const pinyinOf = (v: unknown): string | null => {
+  const s = str(v)?.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+  return s && s.length <= 40 && PINYIN.test(s) ? s : null;
+};
+
+/** 模型的一行 → 一格;没有拼音、没有框 → null。写的字去掉空白和括号,别的照模型认的留着(写错的就是要它) */
+export function parseCell(v: unknown): PhotoCell | null {
+  if (!isObj(v)) return null;
+  const py = pinyinOf(v.cell), box = boxOf(v.box);
+  if (!py || !box) return null;
+  const wrote = typeof v.wrote === 'string' ? v.wrote.replace(/[\s()（）[\]［］_＿]/g, '') : '';
+  return { py, wrote: Array.from(wrote).length <= 8 ? wrote : '', box };
+}
+
 /** 模型的一行 → 一项;不是一项(形状不对、不是汉字、超过四个字;lang = en:不是一个英文单词)→ null */
 export function parseItem(v: unknown, lang: DictationLang = 'zh'): PhotoItem | null {
   if (!isObj(v)) return null;
@@ -178,6 +213,7 @@ export class LineReader implements PhotoProgress {
   lines: PhotoLine[] = [];
   questions: PhotoQuestion[] = [];
   parts: PhotoPart[] = [];
+  cells: PhotoCell[] = [];
   private buf = '';
   private seen = new Set<string>();
   private onProgress: (p: PhotoProgress) => void;
@@ -199,7 +235,7 @@ export class LineReader implements PhotoProgress {
     this.buf = '';
   }
   snapshot(): PhotoProgress {
-    return { items: [...this.items], lesson: this.lesson, full: [...this.full], ...(this.lines.length ? { lines: [...this.lines] } : {}), ...(this.questions.length ? { questions: [...this.questions] } : {}), ...(this.parts.length ? { parts: [...this.parts] } : {}) };
+    return { items: [...this.items], lesson: this.lesson, full: [...this.full], ...(this.lines.length ? { lines: [...this.lines] } : {}), ...(this.questions.length ? { questions: [...this.questions] } : {}), ...(this.parts.length ? { parts: [...this.parts] } : {}), ...(this.cells.length ? { cells: [...this.cells] } : {}) };
   }
   private line(raw: string): void {
     const s = raw.trim().replace(/,$/, '');
@@ -220,6 +256,10 @@ export class LineReader implements PhotoProgress {
       const name = str(v.part)?.replace(/\s+/g, ' ').trim(), box = boxOf(v.box);
       if (!name || name.length > 40 || !box || this.parts.some(x => x.name === name && x.box.join() === box.join())) return;
       this.parts.push({ name, box });
+    } else if ('cell' in v && !('text' in v)) {
+      const c = parseCell(v);
+      if (!c || this.cells.some(x => x.py === c.py && x.box.join() === c.box.join())) return;
+      this.cells.push(c);
     } else if ('lesson' in v && !('text' in v)) {
       this.lesson = str(v.lesson);
     } else if ('full' in v && !('text' in v)) {
@@ -255,6 +295,6 @@ export async function recognizeWith(
   const r = await look({ image, prompt: opts.text ?? photoPrompt(opts.prompt, opts.lang), model, params: { temperature: 0.1, enable_thinking: false }, timeoutMs: opts.timeoutMs ?? VISION_TIMEOUT_MS, env: opts.env, endpoint: opts.endpoint, onDelta: (d) => reader.push(d) });
   if (!r.ok) return fail(r.error);
   reader.end();
-  if (!reader.items.length && !reader.full.length) return fail('nothing');
+  if (!reader.items.length && !reader.full.length && !reader.cells.length) return fail('nothing');
   return { ok: true, model, ...reader.snapshot(), ms: ms() };
 }

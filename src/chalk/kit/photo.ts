@@ -5,9 +5,11 @@
  * 一张照片当一页:宽 1000(BOOK_W),高 1000 × 高宽比,几张从上往下连着(同 src/board/lesson.ts 的 photoSheetBox)。
  * 行里一个字多宽照行框按字数等分(课文正文差不多等宽、标点占一格);挑出的字词框更紧,也各当一行放在前面(找字先找到它)。
  * 手拍的歪照片上行框是正的、字是斜的,等分出来的位置只是大概(scripts/probe-photo-boxes.mjs 的结论)。
+ * 看拼音写词语的格:拼音当一行(PHOTO_PY,挂在格子上面,老师写 [[看 zhǔ yào]] 照它找),孩子写的当一行(PHOTO_CELL);
+ * 全文里被这些格盖住的行不要(同一处只留格,写的字以格为准)。给老师的正文一格写成「拼音(他写的)」。
  */
 import { lineInQuestion } from '../../shared/photo-box.ts';
-import type { BookLine, BookPage } from '../../schema/index.ts';
+import { spacedText, type BookLine, type BookPage } from '../../schema/index.ts';
 import type { BookBlock, ReadText } from './book.ts';
 
 type Box = [number, number, number, number];
@@ -20,11 +22,17 @@ export interface PhotoLine { text: string; box: readonly [number, number, number
 export interface PhotoQuestion { no: string; section?: string; box: readonly [number, number, number, number] }
 /** 英语课本页上印着栏目名的一块(Let's talk):栏目名与框住整块的框(千分比) */
 export interface PhotoPart { name: string; box: readonly [number, number, number, number] }
+/** 看拼音写词语的一格:印的拼音(音节空一格)、孩子写的(空着是 "")、让他写的括号或格子的框(千分比,不含拼音) */
+export interface PhotoCell { py: string; wrote: string; box: readonly [number, number, number, number] }
 /** 一张照片认出的字(还没认完的也行:有多少给多少) */
-export interface PhotoText { items: readonly PhotoWord[]; lines: readonly PhotoLine[]; questions: readonly PhotoQuestion[]; parts?: readonly PhotoPart[] }
+export interface PhotoText { items: readonly PhotoWord[]; lines: readonly PhotoLine[]; questions: readonly PhotoQuestion[]; parts?: readonly PhotoPart[]; cells?: readonly PhotoCell[] }
 
 /** 挑出的字词那几行的字体名(给老师的正文不重复它们) */
 export const PHOTO_ITEM = 'item';
+/** 格上印的拼音那一行的字体名 */
+export const PHOTO_PY = 'cell-py';
+/** 格里孩子写的那一行的字体名(紧跟在它的拼音那一行后面) */
+export const PHOTO_CELL = 'cell';
 
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -36,6 +44,25 @@ function lineOf(text: string, b: PhotoLine['box'], k: number, f: string): BookLi
   return { text, x1: b[0], x2: b[2], y1: r1(b[1] * k), y2: r1(b[3] * k), z: r1((b[3] - b[1]) * k), f, chars: cs.map((c, i) => ({ c, x1: r1(b[0] + i * w), x2: r1(b[0] + (i + 1) * w) })) };
 }
 
+/** 一格的拼音 → 一行:摆在格子上面、和格子一样高(认字只框了格子),字母照个数等分,音节开头记 sp */
+function pyLineOf(py: string, b: PhotoCell['box'], k: number): BookLine | null {
+  const cs = py.split(' ').filter(Boolean).flatMap((s, j) => Array.from(s).map((c, i) => ({ c, sp: j > 0 && i === 0 })));
+  if (!cs.length || !(b[2] > b[0]) || !(b[3] > b[1])) return null;
+  const top = Math.max(0, b[1] - (b[3] - b[1])), bottom = b[1] > top ? b[1] : b[3];
+  const w = (b[2] - b[0]) / cs.length;
+  return { pinyin: true, text: cs.map((x) => x.c).join(''), x1: b[0], x2: b[2], y1: r1(top * k), y2: r1(bottom * k), z: r1((bottom - top) * k), f: PHOTO_PY,
+    chars: cs.map((x, i) => ({ c: x.c, x1: r1(b[0] + i * w), x2: r1(b[0] + (i + 1) * w), ...(x.sp ? { sp: true as const } : {}) })) };
+}
+
+/** 上下重叠过一半算同一行 */
+const sameRow = (a: readonly number[], b: readonly number[]): boolean => Math.min(a[3], b[3]) - Math.max(a[1], b[1]) >= Math.min(a[3] - a[1], b[3] - b[1]) / 2;
+
+/** 全文的这一行一半以上落在格子里:是格里写的字,以格为准 */
+function inCells(b: PhotoLine['box'], cells: readonly PhotoCell[]): boolean {
+  const cover = cells.reduce((s, c) => s + (sameRow(b, c.box) ? Math.max(0, Math.min(b[2], c.box[2]) - Math.max(b[0], c.box[0])) : 0), 0);
+  return cover >= (b[2] - b[0]) / 2;
+}
+
 /**
  * 第 n 张照片(从 1 起;宽高是像素)的文字层:页(BookPage,印的页码没有)和题(problem 块,no 是题号;area 是题框,
  * refs 是框里的那几行)。还没认出来(text = null)就是一页空的
@@ -43,8 +70,10 @@ function lineOf(text: string, b: PhotoLine['box'], k: number, f: string): BookLi
 export function photoBookPage(n: number, photo: { w: number; h: number }, text: PhotoText | null): { page: BookPage; blocks: BookBlock[] } {
   const k = photo.h / photo.w;
   const items = (text?.items ?? []).flatMap((x) => { const l = lineOf(x.text, x.box, k, PHOTO_ITEM); return l ? [l] : []; });
-  const lines = (text?.lines ?? []).flatMap((x) => { const l = lineOf(x.text, x.box, k, ''); return l ? [l] : []; });
-  const page: BookPage = { n, printed: null, w: 1000, h: r1(1000 * k), lines: [...items, ...lines] };
+  const cells = text?.cells ?? [];
+  const cellLines = cells.flatMap((c) => { const py = pyLineOf(c.py, c.box, k); const w = py && c.wrote ? lineOf(c.wrote, c.box, k, PHOTO_CELL) : null; return py ? (w ? [py, w] : [py]) : []; });
+  const lines = (text?.lines ?? []).flatMap((x) => { const l = cells.length && inCells(x.box, cells) ? null : lineOf(x.text, x.box, k, ''); return l ? [l] : []; });
+  const page: BookPage = { n, printed: null, w: 1000, h: r1(1000 * k), lines: [...items, ...cellLines, ...lines] };
   const seen = new Set<string>();
   const blocks: BookBlock[] = [];
   for (const q of text?.questions ?? []) {
@@ -59,16 +88,45 @@ export function photoBookPage(n: number, photo: { w: number; h: number }, text: 
   return { page, blocks };
 }
 
-/** 照片页的正文给老师看(一行一句,挑出的字词不重复;有题号的行前面带题号) */
+/**
+ * 照片页的正文给老师看(一行一句,挑出的字词不重复;有题号的行前面带题号)。
+ * 看拼音写词语的格按行排,一格写「拼音(他写的)」,空着是「( )」,格与格之间一个全角空格;插在全文里它上下该在的地方
+ */
 export function photoText(page: BookPage, blocks: readonly BookBlock[]): string[] {
   const head = new Map<number, string>();
   const pictures: string[] = [];
   for (const b of blocks) {
     const label = `${b.head ?? ''}第${b.no}题`;
-    if (!b.refs.length) pictures.push(label);
-    else if (!head.has(b.refs[0].i)) head.set(b.refs[0].i, label);
+    // 格的几行排在全文前面:题号先挂在题里全文的第一行(题目那句),全是格才挂在格上
+    const first = b.refs.find((r) => page.lines[r.i].f !== PHOTO_PY && page.lines[r.i].f !== PHOTO_CELL) ?? b.refs[0];
+    if (!first) pictures.push(label);
+    else if (!head.has(first.i)) head.set(first.i, label);
   }
-  return [...page.lines.flatMap((l, i) => (l.f === PHOTO_ITEM ? [] : [head.has(i) ? `${head.get(i)} ${l.text}` : l.text])), ...pictures];
+  // 按格本身分行(拼音行是照格高往上推的,格高不一样,拿它比会串行)。拍斜了一行越往边上越低,只跟这一行里左右离它最近的那格比,
+  // 上下重叠过一半就接进来:2026-12-06 一张斜照片,拿整行任一格比,第三行的格接到了第二行最左边那格上
+  const rows: { y: number; boxes: number[][]; cells: { x: number; s: string; i: number[] }[] }[] = [];
+  page.lines.forEach((l, i) => {
+    if (l.f !== PHOTO_PY) return;
+    const w = page.lines[i + 1]?.f === PHOTO_CELL ? page.lines[i + 1] : null;
+    const box = [l.x1, l.y2, l.x2, l.y2 + l.y2 - l.y1];
+    const cell = { x: l.x1, s: `${spacedText(l)}(${w?.text ?? ' '})`, i: w ? [i, i + 1] : [i] };
+    const mid = (b: readonly number[]): number => (b[0] + b[2]) / 2;
+    const row = rows.find((r) => sameRow(r.boxes.reduce((a, b) => (Math.abs(mid(b) - mid(box)) < Math.abs(mid(a) - mid(box)) ? b : a)), box));
+    if (row) { row.cells.push(cell); row.boxes.push(box); row.y = Math.min(row.y, l.y1); }
+    else rows.push({ y: l.y1, boxes: [box], cells: [cell] });
+  });
+  rows.sort((a, b) => a.y - b.y);
+  const rowText = (r: (typeof rows)[number]): string => {
+    const label = r.cells.flatMap((c) => c.i).map((i) => head.get(i)).find(Boolean);
+    return (label ? `${label} ` : '') + [...r.cells].sort((a, b) => a.x - b.x).map((c) => c.s).join('　');
+  };
+  const out: string[] = [];
+  page.lines.forEach((l, i) => {
+    if (l.f === PHOTO_ITEM || l.f === PHOTO_PY || l.f === PHOTO_CELL) return;
+    while (rows.length && rows[0].y < l.y1) out.push(rowText(rows.shift()!));
+    out.push(head.has(i) ? `${head.get(i)} ${l.text}` : l.text);
+  });
+  return [...out, ...rows.map(rowText), ...pictures];
 }
 
 /** 英文按句切:. ? ! 后面(连着引号、括号)接空白或到头就是一句;空白照原样留一个(合成要它) */

@@ -542,6 +542,9 @@ try {
   // 数学老师有记忆:记完账该接一轮整理(2026-09-18)
   const mathMem = join(root, 'vault', '记忆', '数学老师.md');
   writeFileSync(mathMem, '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-01 凑十他懂\n家长写的别出选择题\n- 2026-09-02 讲角用手指比划\n');
+  // 这天的话题都是「聊」开的,新记的进 数学老师·聊 那篇:记完账它也整理一轮(2026-12-06)
+  const mathActMem = join(root, 'vault', '记忆', '数学老师·聊.md');
+  writeFileSync(mathActMem, '---\ncotutor: memory\nagent: math-tutor/聊\n---\n\n- 2026-09-08 凑十他懂\n- 2026-09-08 家长写的别出选择题\n- 2026-09-08 爱用手指数\n');
   const bk = await route('POST', '/api/conversations/math-tutor/2026-09-09/bookkeep', ctx, {});
   check('记账:两个话题都排上(都有孩子的话)', bk.status === 202 && ((bk.json as { queued: string[] }).queued.length === 2), JSON.stringify(bk.json));
   await ctx.runner.flush();
@@ -551,12 +554,18 @@ try {
   const bkMsgs = booked.index.messages.filter((m) => m.bookkeep);
   check('索引:booked 记了两个话题;记账那轮 from: system、落在原话题里、bookkeeping 物化', Object.keys(booked.index.booked).length === 2 && bkMsgs.length === 2 && bkMsgs.every((m) => m.from === 'system' && m.thread === m.bookkeep!.thread && m.result === 'ok' && m.bookkeeping), JSON.stringify(bkMsgs));
   check('孩子端看不到记账那轮', ((await route('GET', todayUrl, ctx)).json as { messages: unknown[] }).messages.length === kidBefore);
-  const tidyMsgs = booked.index.messages.filter((m) => (m as { tidy?: true }).tidy) as { job: string; from: string; thread?: string; remembered?: string[]; warnings?: string[] }[];
-  check('整理记忆:记完账起一轮(from: system、自成新话题),改 / 删(家长手写的也删)/ 加落盘,找不到的进提醒,不受每轮两条的上限', tidyMsgs.length === 1 && tidyMsgs[0].from === 'system' && tidyMsgs[0].thread === tidyMsgs[0].job && readFileSync(mathMem, 'utf8') === '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-09 凑十熟练了\n- 2026-09-02 讲角用手指比划\n- 2026-09-09 整理时新记的\n' && tidyMsgs[0].remembered?.length === 3 && tidyMsgs[0].warnings?.some((w) => w.includes('没有这句话')) === true && !tidyMsgs[0].warnings?.some((w) => w.includes('一轮最多')), JSON.stringify(tidyMsgs) + readFileSync(mathMem, 'utf8'));
+  const tidyMsgs = booked.index.messages.filter((m) => (m as { tidy?: unknown }).tidy) as { job: string; from: string; thread?: string; tidy?: true | { activity: string }; base?: string; remembered?: string[]; warnings?: string[] }[];
+  check('整理记忆:记完账起一轮(from: system、自成新话题),改 / 删(家长手写的也删)/ 加落盘,找不到的进提醒,不受每轮两条的上限', tidyMsgs.length === 2 && tidyMsgs[0].tidy === true && tidyMsgs[0].from === 'system' && tidyMsgs[0].thread === tidyMsgs[0].job && readFileSync(mathMem, 'utf8') === '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-09 凑十熟练了\n- 2026-09-02 讲角用手指比划\n- 2026-09-09 整理时新记的\n' && tidyMsgs[0].remembered?.length === 3 && tidyMsgs[0].warnings?.some((w) => w.includes('没有这句话')) === true && !tidyMsgs[0].warnings?.some((w) => w.includes('一轮最多')), JSON.stringify(tidyMsgs) + readFileSync(mathMem, 'utf8'));
   const tidyRun = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `2026-09-09.${tidyMsgs[0].job}.run.json`), 'utf8')) as { prompt: string };
   check('整理记忆:新会话、带记忆原文与条数、指到今天的日记', tidyRun.prompt.includes('<vault-note role="memory" path="记忆/数学老师.md">') && tidyRun.prompt.includes('现在 2 条') && tidyRun.prompt.includes(join('日记', '2026-09-09.md')), tidyRun.prompt.slice(-600));
+  const actTidy = tidyMsgs[1];
+  check('整理记忆:这天用过的 activity 那篇也整理一轮(自成新话题、不铺页),改删加落回那篇,老师自己那篇不再动', typeof actTidy.tidy === 'object' && actTidy.tidy.activity === '聊' && actTidy.from === 'system' && actTidy.thread === actTidy.job && actTidy.base === undefined && readFileSync(mathActMem, 'utf8') === '---\ncotutor: memory\nagent: math-tutor/聊\n---\n\n- 2026-09-09 凑十熟练了\n- 2026-09-08 爱用手指数\n- 2026-09-09 整理时新记的\n' && actTidy.remembered?.length === 3 && readFileSync(mathMem, 'utf8').endsWith('- 2026-09-09 整理时新记的\n') && !readFileSync(mathMem, 'utf8').includes('爱用手指数'), JSON.stringify(actTidy) + readFileSync(mathActMem, 'utf8'));
+  const actRun = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `2026-09-09.${actTidy.job}.run.json`), 'utf8')) as { prompt: string };
+  check('整理 activity 那篇:上下文包带的是那篇原文与条数(老师自己那篇照旧只读带着)、指到今天的日记', actRun.prompt.includes('<vault-note role="memory" path="记忆/数学老师·聊.md">') && actRun.prompt.includes('<vault-note role="teacherMemory" path="记忆/数学老师.md">') && actRun.prompt.includes('现在 3 条') && actRun.prompt.includes(join('日记', '2026-09-09.md')), actRun.prompt.slice(-600));
   rmSync(mathMem);
-  check('没有记忆就不起整理轮', (await ctx.runner.tidyMemory('math-tutor', '2026-09-09')) === null);
+  check('activity 那篇还有条目:只整理它', (await ctx.runner.tidyMemory('math-tutor', '2026-09-09')).join() === 'math-tutor/聊');
+  rmSync(mathActMem);
+  check('没有记忆就不起整理轮', (await ctx.runner.tidyMemory('math-tutor', '2026-09-09')).length === 0);
   const bkAgain = (await route('POST', '/api/conversations/math-tutor/2026-09-09/bookkeep', ctx, {})).json as { queued: string[]; skipped: { why: string; oldRuntime?: string }[] };
   check('再记一次:都跳过(记过了;流式那个话题是另一个运行时的,说接不上)', bkAgain.queued.length === 0 && bkAgain.skipped.every((s) => s.why.includes('记过了') || (s.oldRuntime === 'stream' && s.why.includes('接不上'))) && bkAgain.skipped.some((s) => s.oldRuntime === 'stream'), JSON.stringify(bkAgain));
   // 写完日记、还没写进索引就断了(《运行层行为设计》§5,2026-10-30):索引上只有 pending,没有 booked 与 diaryBlock;再点记账先对照日记补记,不记第二遍

@@ -101,15 +101,19 @@ try {
 
   // ---- 第二天:昨天的补上、整理一次记忆;今天刚说的不记;前天的不管 ----
   writeFileSync(join(root, 'vault', '记忆', '数学老师.md'), '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-10-20 凑十他懂\n');
+  // 昨天的话题都是「聊」开的,新记的在 数学老师·聊 那篇:它也整理一轮
+  const actMem = join(root, 'vault', '记忆', '数学老师·聊.md');
+  writeFileSync(actMem, '---\ncotutor: memory\nagent: math-tutor/聊\n---\n\n- 2026-10-20 凑十他懂\n- 2026-10-20 爱用手指数\n');
   now = at(29, 8, 0);
   const e = await say('今天早上的话题');
   now = at(29, 9, 0);
   const r4 = await tick();
   const i4 = await readIndex(ctx.ws, 'math-tutor', '2026-10-28');
   const tidies = i4.messages.filter((m) => m.tidy);
-  check('第二天:昨天整理一次记忆(落在昨天的索引里);今天刚说的(1 小时)不记', r4.length === 1 && r4[0].date === '2026-10-28' && r4[0].tidied && tidies.length === 1 && !(await readIndex(ctx.ws, 'math-tutor', '2026-10-29')).booked[e], JSON.stringify(r4));
+  check('第二天:昨天整理一次记忆(落在昨天的索引里);今天刚说的(1 小时)不记', r4.length === 1 && r4[0].date === '2026-10-28' && r4[0].tidied && tidies.length === 2 && !(await readIndex(ctx.ws, 'math-tutor', '2026-10-29')).booked[e], JSON.stringify(r4));
+  check('整理记忆:老师自己那篇一轮,昨天用过的「聊」那篇一轮,改删落回那篇', tidies[0].tidy === true && typeof tidies[1].tidy === 'object' && tidies[1].tidy.activity === '聊' && readFileSync(actMem, 'utf8').endsWith('\n\n- 2026-10-28 凑十熟练了\n- 2026-10-20 爱用手指数\n- 2026-10-28 整理时新记的\n'), JSON.stringify(tidies.map((m) => m.tidy)) + readFileSync(actMem, 'utf8'));
   now = at(29, 9, 30);
-  check('整理过的不再整理', (await tick()).length === 0 && (await readIndex(ctx.ws, 'math-tutor', '2026-10-28')).messages.filter((m) => m.tidy).length === 1);
+  check('整理过的不再整理', (await tick()).length === 0 && (await readIndex(ctx.ws, 'math-tutor', '2026-10-28')).messages.filter((m) => m.tidy).length === 2);
   check('前天的话题:自动记账不补', !(await readIndex(ctx.ws, 'math-tutor', '2026-10-26')).booked[old] && !diary('2026-10-26'));
 
   cfg.kid = { ...(cfg.kid as object), resumeHours: 0.1 };

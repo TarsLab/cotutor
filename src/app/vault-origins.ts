@@ -83,7 +83,8 @@ async function readDay(ws: Workspace, s: Source): Promise<Day> {
   for (const m of messages) {
     const thread = m.bookkeep?.thread ?? m.thread;
     const origin = { tutor: s.tutor, date: s.date, thread, title: titles.get(thread) ?? thread };
-    const activity = activities.get(thread);
+    // 整理某个 activity 那篇的轮自成话题,改的是那篇
+    const activity = typeof m.tidy === 'object' ? m.tidy.activity : activities.get(thread);
     for (const [owner, lines] of [
       [activity ? s.tutor + '/' + activity : s.tutor, m.memoryLines],
       ['all', m.childLines]

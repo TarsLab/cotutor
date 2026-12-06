@@ -28,10 +28,10 @@ export interface ThreadUndo {
  */
 export async function undoThreadVault(v: Vault, tutor: string, date: string, gone: readonly ConversationMessage[]): Promise<ThreadUndo> {
   const undo: ThreadUndo = { memory: 0, diary: 0, misses: [] };
-  // activity 话题写的是 activity 自己的记忆(agent: <老师>/<activity>);孩子的记忆大家共用一篇
-  const run = gone.find((m) => m.activity)?.activity;
+  // activity 话题写的是 activity 自己的记忆(agent: <老师>/<activity>),整理某个 activity 那篇的轮也是;孩子的记忆大家共用一篇
+  const activity = gone.find((m) => m.activity)?.activity?.name ?? gone.flatMap((m) => (typeof m.tidy === 'object' ? [m.tidy.activity] : []))[0];
   const files = [
-    { agent: run ? `${tutor}/${run.name}` : tutor, edits: gone.flatMap((m) => m.memoryLines ?? []), name: '记忆' },
+    { agent: activity ? `${tutor}/${activity}` : tutor, edits: gone.flatMap((m) => m.memoryLines ?? []), name: '记忆' },
     { agent: CHILD_MEMORY_AGENT, edits: gone.flatMap((m) => m.childLines ?? []), name: '孩子的记忆' },
   ].filter((f) => f.edits.length);
   const notes = files.length ? (await scanVault(v)).notes : [];

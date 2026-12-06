@@ -103,8 +103,8 @@ export interface SendInput {
   date?: string;
   /** 这轮是记账任务(《obsidian仓库设计.md》§6):resume 那个话题的会话,老师回「## 记账」段,应用写日记 */
   bookkeep?: { thread: string };
-  /** 这轮是记账后整理记忆:新会话,「## 记忆」段不受每轮条数上限,孩子端看不到 */
-  tidy?: boolean;
+  /** 这轮是记账后整理记忆:新会话,「## 记忆」段不受每轮条数上限,孩子端看不到。true = 老师自己那篇;{ activity } = 那个 activity 那篇 */
+  tidy?: true | { activity: string };
   /** 这条带的作业照片(相对 workspace 根,已由路由验过在 captures/ 里;R5):进上下文包 photos: 段,老师自己 Read 看图;文字可以空 */
   photos?: string[];
   /** 这条是回放(app/replay.ts):原轮的 job,记进消息;调用方已经把 Runner 指到 evals/ */
@@ -267,9 +267,11 @@ export async function activityParts(ws: Workspace, tutor: string, run: ActivityR
   const a = await readActivity(ws, tutor, run.name);
   if (!a?.tutor) return null;
   const body = renderTutorSection(a, { params: run.params }) ?? '';
-  const display = ws.config.tutors[tutor]?.display ?? tutor;
-  return { body, guide: actsGuide(), memory: { agent: `${tutor}/${run.name}`, display: `${display}·${run.name}` } };
+  return { body, guide: actsGuide(), memory: activityMemory(ws, tutor, run.name) };
 }
+
+/** 一个 activity 自己那篇记忆认谁:agent: <老师>/<activity>,文件名 <老师显示名>·<activity> */
+export const activityMemory = (ws: Workspace, tutor: string, activity: string): { agent: string; display: string } => ({ agent: `${tutor}/${activity}`, display: `${ws.config.tutors[tutor]?.display ?? tutor}·${activity}` });
 
 /**
  * 系统提示:activity 话题 = 它的「老师怎么带」+ 讲稿与动作怎么写,上下文包只写一行「已在系统提示里」。
@@ -993,9 +995,11 @@ export class Runner {
     // 新话题都从一个 activity 开始(没有自由话题);系统任务(记账、整理记忆)不在此列
     if (fresh && !threadRun && input.from === 'kid') throw new UsageError('开新话题要从一个 activity 开始:孩子端点首页的按钮、方砖;cotutor send 加 --activity <名>');
     const act = threadRun ? await activityParts(ws, tutor, threadRun) : null;
+    // 记忆认谁:activity 话题是它自己那篇;整理某个 activity 那篇的轮(不是 activity 话题,不铺页)带的也是那篇
+    const memoryAgent = act?.memory.agent ?? (typeof input.tidy === 'object' ? activityMemory(ws, tutor, input.tidy.activity).agent : undefined);
     // 取材的查询:孩子这句话,加首页按钮的讲法(系统任务不查)
     const query = input.from === 'kid' ? text : '';
-    const gathered = await gatherContext(ws, tutor, { from: input.from, at: now, ...(query ? { query } : {}), ...(act ? { agent: act.memory.agent } : {}) });
+    const gathered = await gatherContext(ws, tutor, { from: input.from, at: now, ...(query ? { query } : {}), ...(memoryAgent ? { agent: memoryAgent } : {}) });
     const policy = resolvePolicy(ws.config, tutor);
     const { systemBody, activityInSystem } = await systemParts(ws, tutor, act);
     const activityRun = input.bookkeep ? null : threadRun;
@@ -1082,7 +1086,7 @@ export class Runner {
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发
-    const started = addMessage(index, { job, thread, ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: true as const } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && pageBase === 'homework' && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
+    const started = addMessage(index, { job, thread, ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: input.tidy } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && pageBase === 'homework' && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
     await writeIndex(ws, started);
     // 板的日志记一笔:这一轮把板交给了老师(下一轮「孩子做的」从这之后算;给了全文的下一轮写「未变」)
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job, ...(slate.told.length ? { told: slate.told } : {}) });
@@ -1147,11 +1151,10 @@ export class Runner {
           /* 这条记不了(老师忙 / 起不来),下一条照记;索引里没记 booked,再点一次记账会重试 */
         }
       }
-      // 账记完,这位老师整理一遍自己的记忆(新会话,结果直接落盘;《obsidian仓库设计.md》§8)
+      // 账记完,这位老师整理一遍记忆:自己那篇和这天用过的 activity 那几篇(新会话,结果直接落盘;《obsidian仓库设计.md》§8)
       if (opts.tidy === false) return;
       try {
-        const tidy = await this.tidyMemory(tutor, date);
-        if (tidy) await tidy.done;
+        await this.tidyMemory(tutor, date);
       } catch {
         /* 整理不了(老师忙 / 起不来)不影响记账;下次记账再整理 */
       }
@@ -1162,15 +1165,27 @@ export class Runner {
   }
 
   /**
-   * 记账后整理记忆:这位老师有记忆文件、里面有条目才起一轮(新会话、from: system、tidy);没有就返回 null。
-   * 老师回的「## 记忆」段照单落盘(settleMemory 不限条数)。
+   * 记账后整理记忆:老师自己那篇(agent: <老师>),和这天话题里用过的每个 activity 那篇(agent: <老师>/<activity>),
+   * 有条目的各起一轮(新会话、from: system、tidy),一篇跑完再下一篇;回整理了哪几篇(agent),一篇都没有回 []。
+   * 新记忆都进 activity 那篇,不整理它们就只会越攒越多。老师回的「## 记忆」段照单落回那一篇(planMemoryOf 不限条数)。
+   * 起不来(老师忙)就抛,前面整理完的照算
    */
-  async tidyMemory(tutor: string, date: string): Promise<SendStarted | null> {
+  async tidyMemory(tutor: string, date: string): Promise<string[]> {
     const ws = this.getWs();
-    const memory = (await scanVault(ws)).notes.find((n) => n.props.cotutor === 'memory' && n.props.agent?.trim() === tutor);
-    const count = memory ? memoryCount(memory.text) : 0;
-    if (!count) return null;
-    return this.send(tutor, { from: 'system', text: tidyMemoryPrompt({ date, count, cap: MEMORY_TIDY_CAP, diaryFile: join(ws.paths.diary, `${date}.md`) }), date, tidy: true });
+    const index = await readIndex(ws, tutor, date);
+    const used = [...new Set(index.messages.flatMap((m) => (m.activity ? [m.activity.name] : [])))];
+    const targets: { agent: string; tidy: true | { activity: string } }[] = [{ agent: tutor, tidy: true }, ...used.map((activity) => ({ agent: activityMemory(ws, tutor, activity).agent, tidy: { activity } }))];
+    const memories = (await scanVault(ws)).notes.filter((n) => n.props.cotutor === 'memory');
+    const tidied: string[] = [];
+    for (const { agent, tidy } of targets) {
+      const note = memories.find((n) => n.props.agent?.trim() === agent);
+      const count = note ? memoryCount(note.text) : 0;
+      if (!count) continue;
+      const started = await this.send(tutor, { from: 'system', text: tidyMemoryPrompt({ date, count, cap: MEMORY_TIDY_CAP, diaryFile: join(ws.paths.diary, `${date}.md`) }), date, tidy });
+      await started.done;
+      tidied.push(agent);
+    }
+    return tidied;
   }
 
   /**
@@ -1290,7 +1305,9 @@ export class Runner {
     const asked = latest.messages.find((m) => m.job === job);
     // 老师不直接写 vault,回的段由应用落盘;写了什么、没写成为什么都在这条的 warnings 里(家长视图看 remembered 与提醒)
     // 「## 记忆」段:每条是建议,证据对不上孩子说过的不记;其余增 / 改 / 删落进这位 agent 的记忆文件,memoryLines 留给删话题时撤
-    const memory = kidView.memory.length ? await this.planMemoryOf(ws, tutor, date, kidView.memory, asked, kidSaid(latest.messages, asked?.tidy ? null : thread), policy.contextPack.entryChars, actFile && run ? { agent: `${tutor}/${run.name}`, display: `${ws.config.tutors[tutor]?.display ?? tutor}·${run.name}` } : undefined) : null;
+    // 记进哪篇:整理某个 activity 那篇的轮落回那篇;activity 话题进它自己那篇;别的(整理老师自己那篇)进老师那篇
+    const owner = typeof asked?.tidy === 'object' ? activityMemory(ws, tutor, asked.tidy.activity) : actFile && run ? activityMemory(ws, tutor, run.name) : undefined;
+    const memory = kidView.memory.length ? await this.planMemoryOf(ws, tutor, date, kidView.memory, asked, kidSaid(latest.messages, asked?.tidy ? null : thread), policy.contextPack.entryChars, owner) : null;
     if (memory?.proposals.length) patch((m) => ({ ...m, memoryProposals: memory.proposals }));
     // 记账那轮:「## 记账」段 → 这个话题在日记里的一段;写进去的原文记在这轮上,删话题时从日记里摘掉(memory/vault.ts 的 undoThreadVault)
     const bookThread = asked?.bookkeep?.thread;

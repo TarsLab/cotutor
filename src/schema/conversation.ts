@@ -93,8 +93,11 @@ const MessageObjectSchema = z.object({
   deviceId: z.string().regex(DEVICE_ID_RE).optional(),
   /** 这轮是给某个话题记账的任务(from: system,resume 那个话题的会话);跑完老师回的「## 记账」段经应用落进日记 */
   bookkeep: z.object({ thread: z.string().min(1) }).optional(),
-  /** 这轮是记账后整理记忆的任务(from: system,新会话):老师回「## 记忆」段的一串增 / 改 / 删,不受每轮条数上限;孩子端看不到 */
-  tidy: z.literal(true).optional(),
+  /**
+   * 这轮是记账后整理记忆的任务(from: system,新会话):老师回「## 记忆」段的一串增 / 改 / 删,不受每轮条数上限;孩子端看不到。
+   * true = 整理老师自己那篇;{ activity } = 整理那个 activity 那篇(agent: <老师>/<activity>),上下文包带的、改删落回的都是它
+   */
+  tidy: z.union([z.literal(true), z.object({ activity: z.string().min(1) })]).optional(),
   /** 这一轮整段压缩过(API 运行时,上一轮结束时上下文过了 32k):之前的模型历史不再发,前情由应用照索引拼(src/runtime/context/thread-digest.ts) */
   compacted: z.literal(true).optional(),
   /** 最终文本里剥出来的「## 记账」段(物化;日记已按它写好);null = 这轮没有 */

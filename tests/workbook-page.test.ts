@@ -183,6 +183,35 @@ const ring = (cx: number, cy: number, rx: number, ry: number, open = false): [nu
   check('翻白纸、再翻回练习册', c!.acts?.[0]?.do?.k === '翻' && (c!.acts?.[1]?.do as { page?: { id: string } } | undefined)?.page?.id === '练习册#表内乘法' && fit.why.length === 0, JSON.stringify([c!.acts, fit.why]));
 }
 
+// 英语补字母：先看第 3 题，再圈老师照着纸面念的两截字母。参照 2026-12-06 的课堂记录。
+{
+  const wb = WB();
+  wb.subject = '英语';
+  wb.pages = [{
+    image: { ...wb.pages[0].image, w: 1000, h: 1000 }, terms: [],
+    lines: [
+      { text: 'r d', box: [20, 80, 80, 110] },
+      { text: 'r', box: [100, 410, 115, 431] }, { text: 'd', box: [175, 402, 195, 430] },
+      { text: 'bl', box: [400, 402, 430, 430] }, { text: 'e', box: [492, 410, 512, 431] },
+      { text: 'p', box: [700, 410, 720, 439] }, { text: 'nk', box: [785, 402, 819, 430] },
+      { text: 'Sort the words.', box: [70, 550, 370, 580] },
+      { text: 'table', box: [70, 630, 170, 660] },
+    ],
+    zones: [{ id: 'q3', kind: 'problem', label: '第 3 题', box: [60, 370, 910, 470] }],
+  }];
+  const l = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('补字母', wb) } });
+  const fit = fitSection({ lines: [
+    { text: '看这道题。', ask: false, acts: [{ name: '看', arg: '第 3 题' }] },
+    { text: '拼一拼。', ask: false, acts: [{ name: '圈', arg: 'r d、bl e、p nk' }, { name: '划', arg: 'p nk' }, { name: '盖', arg: 'r _ d' }] },
+    { text: '找字母。', ask: false, acts: [{ name: '圈', arg: 'o r' }] },
+  ] }, l, { book: null, workbooks: { 补字母: wb } });
+  const [ring, line, cover] = fit.section.lines[1].acts!.map(a => a.do);
+  const boxes = [[100, 402, 195, 431], [400, 402, 512, 431], [700, 402, 819, 439]];
+  check('在当前题圈全三组字母，框从空格左边的字母跨到右边', ring?.k === '圈' && JSON.stringify(ring.spots.map(s => s.box)) === JSON.stringify(boxes), JSON.stringify(ring));
+  check('同一行的两截字母只划一条线，写成下划线的空格也能盖住', line?.k === '划' && JSON.stringify(line.spots.map(s => s.box)) === JSON.stringify([boxes[2]]) && cover?.k === '盖' && JSON.stringify(cover.spots[0].box) === JSON.stringify(boxes[0]));
+  check('找不到分开的 o 和 r 时，不在 Sort 的词中间画圈', !fit.section.lines[2].acts![0].do && fit.why.length === 1, JSON.stringify(fit.why));
+}
+
 // ---- 首页挂练习册、孩子端的接口、全流程 ----
 const { root } = await initWorkspace({ slug: 'ming', name: '小明' });
 const cfgFile = join(root, 'cotutor.json');

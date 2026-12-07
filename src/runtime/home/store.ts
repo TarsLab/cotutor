@@ -14,7 +14,8 @@ import { activityLook, type KidCover, type KidHomeButton, type KidHomeTile, type
 import { readIndex } from '../journal/store.ts';
 import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
-import { bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
+import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
@@ -28,20 +29,16 @@ export async function usableActivity(ws: Workspace, tutor: string, name: string)
   return issues.some((i) => i.level === 'fix') ? null : activity;
 }
 
-/**
- * 这位老师有没有课本可铺:vault 的教材下有这一科这学期那一册(和进门铺页的 runner.bookOf 同一个挑法;读不读得出不管,进来以后老师的底会说)。
- * 铺课本的 activity(base: textbook)没有课本,孩子端的方砖、按钮都不出:点进去只有一句「请爸爸妈妈放课本」
- */
+type Shelf = Awaited<ReturnType<typeof tutorBooks>>;
+
+/** 只有教材文件存在才出入口。PDF 的索引按需读取。 */
 export async function bookReady(ws: Workspace, tutor: string, now: Date): Promise<boolean> {
-  const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  return pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book) !== null;
+  return Boolean((await tutorBooks(ws, tutor, now)).active);
 }
 
-/** 课本那张卡的封面:这学期那一册,画好的封面(没有 image = 孩子端先画占位、空闲时画第 1 页交上来);没有课本 = null */
-async function bookCover(ws: Workspace, tutor: string, now: Date): Promise<KidCover | null> {
+/** 首页先给册名和已存封面，没画过的由孩子端空闲时画 PDF 第一页。 */
+async function bookCover(ws: Workspace, tutor: string, book: string): Promise<KidCover> {
   const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-  const book = pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book);
-  if (!book) return null;
   const got = await readCover(ws.paths.textbooks, join(ws.root, '.cotutor', 'covers'), book);
   return { kind: 'book', book, ...coverText(book, subject ?? null), ...(got ? { image: `/api/kid/textbook/cover?b=${encodeURIComponent(book)}&v=${got.key}` } : {}) };
 }
@@ -190,10 +187,10 @@ function lectureParams(act: Activity, lesson: { workbook?: string }, books: Awai
 }
 
 type ResolvedVia =
-  | { kind: 'activity'; label: string; activity: string; params: ActivityRun['params'] }
+  | { kind: 'activity'; label: string; activity: string; params: ActivityRun['params']; textbook?: string }
   | { kind: 'lecture'; label: string; bundle: string; activity: ActivityRun };
 
-async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awaited<ReturnType<typeof homeWorkbooks>>, lectures: Awaited<ReturnType<typeof homeLectures>>, preview: boolean) {
+async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awaited<ReturnType<typeof homeWorkbooks>>, lectures: Awaited<ReturnType<typeof homeLectures>>, preview: boolean, shelf?: Shelf) {
   const buttons: KidHomeButton[] = [];
   const tiles: KidHomeTile[] = [];
   const routes = new Map<string, ResolvedVia>();
@@ -202,20 +199,29 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
   const refs = await listActivities(join(ws.root, 'agents'), tutor);
   const defaultLecture = lectures.some(({ lesson, owner }) => owner === tutor && !lesson.activity) ? await lectureActivity(ws.root, tutor) : null;
   for (const { name } of refs) {
-    const act = await openableActivity(ws, tutor, name, now);
+    const act = await usableActivity(ws, tutor, name);
     if (!act) continue;
+    if (act.base === 'textbook') shelf ??= await tutorBooks(ws, tutor, now);
     const look = activityLook(act);
-    const add = (entry: HomeEntry, raw: Record<string, string>) => {
+    const add = (entry: HomeEntry, raw: Record<string, string>, textbook?: string) => {
       const params = resolveParams(act, raw);
       if (params.issues.length) return;
-      routes.set(entry.id, { kind: 'activity', label: entry.label, activity: name, params: params.values });
-      if (canResume(act)) live.set(entry, activityKey({ name, params: params.values }, act));
+      routes.set(entry.id, { kind: 'activity', label: entry.label, activity: name, params: params.values, ...(textbook ? { textbook } : {}) });
+      if (canResume(act)) live.set(entry, activityKey({ name, params: params.values }, textbook ? { base: act.base, book: textbook } : act));
       if ('kind' in entry) buttons.push(entry); else tiles.push(entry);
     };
     const tile = HOME_TILES.find(t => t.activity === name);
     if (tile && tutorTiles(config).includes(tile.id) && act.base !== 'lecture' && act.base !== 'workbook') {
-      const cover = !preview ? null : act.base === 'textbook' ? await bookCover(ws, tutor, now) : act.base === 'homework' ? await homeworkCover(ws, tutor, act.book) : null;
-      add({ id: tile.id, label: name, ...look, ...(cover ? { cover } : {}) }, {});
+      if (act.base === 'textbook') {
+        for (const { file, label } of shelf!.choices) {
+          const cover = preview ? await bookCover(ws, tutor, file) : undefined;
+          if (file === shelf!.active) add({ id: tile.id, label: name, ...look, cover }, {}, file);
+          else add({ kind: 'start', id: 'textbook/' + tile.id + '/' + encodeURIComponent(file), label, ...look, cover }, {}, file);
+        }
+      } else {
+        const cover = preview && act.base === 'homework' ? await homeworkCover(ws, tutor, act.book) : undefined;
+        add({ id: tile.id, label: name, ...look, cover }, {});
+      }
     } else if (!tile && act.base === 'homework') {
       const cover = preview ? await homeworkCover(ws, tutor, act.book) : undefined;
       add({ kind: 'start', id: 'activity/' + name, label: act.book ?? name, ...look, cover }, {});
@@ -225,6 +231,7 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
         add({ kind: 'start', id: 'workbook/' + encodeURIComponent(name) + '/' + encodeURIComponent(book.name), label: book.title, workbook: book.name, ...look, cover: { kind: 'workbook', image: '/api/kid/workbook/image?w=' + encodeURIComponent(book.name) + '&p=1' } }, { [param.name]: book.name });
       }
     }
+    if (act.base === 'textbook' && !shelf?.active) continue;
     for (const { lesson, owner } of lectures) {
       if (owner !== tutor || (lesson.activity ?? defaultLecture) !== name) continue;
       const params = lectureParams(act, lesson, books, config.subject);
@@ -255,10 +262,11 @@ export async function activityEntries(ws: Workspace, tutor: string) {
 export async function kidHomeView(ws: Workspace, now: Date, preview = true) {
   const [books, lessons] = await Promise.all([homeWorkbooks(ws), homeLectures(ws)]);
   const pages = [];
+  const shelf = await bookShelf(ws, now);
   for (const tutor of tutorOrder(ws)) {
     const t = ws.config.tutors[tutor];
     if (!t.enabled || t.hidden) continue;
-    const { buttons, tiles } = await tutorEntries(ws, tutor, now, books, lessons, preview);
+    const { buttons, tiles } = await tutorEntries(ws, tutor, now, books, lessons, preview, shelf(tutor));
     pages.push({ tutor, buttons, tiles });
   }
   return pages;
@@ -269,7 +277,10 @@ export async function resolveVia(ws: Workspace, tutor: string, via: HomeVia, now
   if (!config?.enabled || config.hidden) return null;
   const books = via.button.startsWith('workbook/') || via.button.startsWith('lecture/') ? await homeWorkbooks(ws) : [];
   const lectures = via.button.startsWith('lecture/') ? await homeLectures(ws) : [];
-  return (await tutorEntries(ws, tutor, now, books, lectures, false)).routes.get(via.button) ?? null;
+  const entry = (await tutorEntries(ws, tutor, now, books, lectures, false)).routes.get(via.button);
+  // 常驻「课本」的 id 不变，若轮询间隙家长换了在学，不把旧封面带到新册。
+  if (via.book && (entry?.kind !== 'activity' || entry.textbook !== via.book)) return null;
+  return entry ?? null;
 }
 
 export function messageVia(via: HomeVia, entry: ResolvedVia): MessageVia {

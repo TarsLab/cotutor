@@ -14,7 +14,7 @@ import { foldRuns, type TranscriptRow } from '../../brain/transcript.ts';
 import { RuntimeError } from '../../brain/index.ts';
 import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
 import { currentThread, sameRuntime } from '../../runtime/journal/conversation.ts';
-import { resumeAt } from '../../runtime/resume.ts';
+import { lessonTextbook, resumeAt } from '../../runtime/resume.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
 import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, resumePhotoBook } from '../../runtime/homework.ts';
@@ -28,7 +28,7 @@ import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { paperFile, readPlays, savePlays, withPlayThread } from './play.ts';
 import { buildReel, reelHolds, reelMissRuns, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
-import { DATE_RE, canonicalSubject, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
+import { DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
@@ -74,7 +74,8 @@ import { PARENT_SETTINGS_PAGE } from '../../ui/parent/parent-settings-page.ts';
 import { dictationRoute } from '../dictation/route.ts';
 import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
-import { bookFile, bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
+import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
+import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookZones } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
@@ -882,11 +883,17 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const got = await readCover(ws.paths.textbooks, covers, url.searchParams.get('b') ?? '');
       return got ? { status: 200, file: got.file, contentType: 'image/jpeg' } : { status: 404, json: { error: 'not_found' } };
     }
-    // 课本做底:这位老师学科、这学期那一册的目录当一页(孩子端新开一节课先铺它,老师翻到哪一课再换)和目录上能点的那几项(回到一节课时也要);没有课本 = lesson: null
+    // 进门与刷新取已铺课本的目录。没有话题的预览使用在学册。
     if (p === '/api/kid/textbook/base' && method === 'GET') {
-      const t = ws.config.tutors[url.searchParams.get('tutor') ?? ''];
-      if (!t) return { status: 404, json: { error: 'not_found' } };
-      const name = pickBook(await listBooks(ws.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now(), t.book);
+      const q = url.searchParams, tutor = q.get('tutor') ?? '';
+      if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
+      let name: string | null;
+      if (q.has('thread') || q.has('date')) {
+        const thread = q.get('thread') ?? '', date = q.get('date') ?? '';
+        if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
+        const lesson = await readLesson(ws, tutor, date, thread);
+        name = lessonTextbook(lesson) ?? null;
+      } else name = (await tutorBooks(ws, tutor, ctx.now())).active;
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
     }
@@ -997,6 +1004,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!first?.base || !first.activity || first.from === 'system' || first.eval || await resumeAt(ws, index, thread, mine, now, runtime) === null) return home;
         const lesson = first.base === 'homework'
           ? await resumePhotoBook(ws, tutor, date, thread) : await readLesson(ws, tutor, date, thread);
+        if (first.base === 'textbook') {
+          const book = first.book ?? lessonTextbook(lesson);
+          if (!book || !(await bookFile(ws.paths.textbooks, book))) return home;
+        }
         return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
       }
       const l = await readLesson(ws, tutor, date, thread);

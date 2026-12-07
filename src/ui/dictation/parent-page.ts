@@ -159,7 +159,7 @@ ${EN_BOX_JS}
       : s.checkedAt
       ? (s.asked.length ? '问了「再写一遍」的 ' + s.asked.length + ' 个,重写后写全的 ' + fixed + ' 个。' : '没有要问「再写一遍」的。') + '孩子自己点重写的 ' + selfs.length + ' 个。' + (s.doneAt ? '' : '还没点「对好了」。')
       : '';
-    if (s.book) body.append(h('div', { 'class': 'src' }, h('span', { text: '课本' + (s.book.table === 'zi' ? '写字表' : '词语表') + (s.book.printed ? '(' + s.book.printed + ' 页)' : '') + ' · ' + (s.book.key.indexOf('语文园地') === 0 ? s.lesson : s.book.no + '《' + s.lesson + '》') })));
+    if (s.book) body.append(h('div', { 'class': 'src' }, h('span', { text: (s.book.file ? s.book.file.slice(0, -4) + ' · ' : '课本') + (s.book.table === 'zi' ? '写字表' : '词语表') + (s.book.printed ? '(' + s.book.printed + ' 页)' : '') + ' · ' + (s.book.key.indexOf('语文园地') === 0 ? s.lesson : s.book.no + '《' + s.lesson + '》') })));
     if (s.photo) body.append(h('div', { 'class': 'src' }, h('img', { src: '/api/dictation/photos/' + s.photo + '/image', alt: '拍的照片' }), h('span', { text: '拍照听写' + (s.lesson ? ' · ' + s.lesson : '') })));
     body.append(h('a', { 'class': 'reel', href: '/parent/dictation/reel?id=' + encodeURIComponent(s.id) }, '看录像:这次是怎么写的 ›'));
     body.append(h('div', { 'class': 'sum' }, h('b', { text: head }), h('span', { text: (when.getMonth() + 1) + ' 月 ' + when.getDate() + ' 日 ' + String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0') + ' 开始。' + line })));

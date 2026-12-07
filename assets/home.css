@@ -30,6 +30,10 @@ body.offline .home-face, body.gated .home-face { filter:grayscale(1); opacity:.5
 .home-caption .btx { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; max-width:100%; overflow:hidden; overflow-wrap:anywhere; }
 .home-caption small { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(10px,4.6cqw,12px); font-weight:500; letter-spacing:.04em; color:#7a6e5c; }
 .home-caption .resume-mark { color:#8b4a33; }
+/* 手机一排能摆三册。给「一年级下册」留足一行，长版本名仍能折行。 */
+@container (max-width:145px) {
+  .home-textbook.bt-act .home-caption { padding:7px 9px; font-size:13px; letter-spacing:0; }
+}
 .home-ribbon { position:absolute; z-index:2; top:0; left:9%; width:clamp(8px,5cqw,15px); height:clamp(16px,11cqw,33px); background:#aa503a; clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%); }
 /* 自绘封面以纹理铺满格框，唯一的题签贴在布面上。原图和半开的内页在题签上方独占一栏。 */
 .home-panels .cv, .home-panels .open-book { position:relative; display:block; width:100%; height:100%; }

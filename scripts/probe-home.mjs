@@ -3,7 +3,7 @@
 import { panelSpread } from '../src/shared/panels.ts';
 import { typeOnLesson } from './_kid-controls.mjs';
 import { probeDir, spawn } from './_guard.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageService } from './_page-service.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -300,6 +300,36 @@ try {
   ok('原课页已撤掉，刷新留在首页', await until(`!window.beforeRefresh && document.querySelector('.pc.front')?.getBoundingClientRect().width && !document.querySelector('#tutor.on') && !location.search`));
   await sleep(450);
   ok('没有误开同一位老师的另一节课', await evaluate("!document.querySelector('#st-frame') && !document.body.classList.contains('live')"));
+  // 同一份测试书改两个册名。未打开开关时，前面的三档布局仍按单册验。
+  const books = join(tmp, 'service', '.sandbox', 'ws', 'vault', '教材');
+  for (const file of ['语文二年级下册.pdf', '语文一年级下册.pdf']) {
+    copyFileSync(join(books, '语文二年级上册.pdf'), join(books, file));
+    const q = new URLSearchParams({ tutor:'chinese-tutor', file, on:'1' });
+    ok('家长摆出' + file, (await fetch(base + '/api/parent/books/shelf?' + q, { method:'PUT' })).ok);
+  }
+  await pick('chinese-tutor');
+  await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  const extra = '.pc.front .home-textbook[data-bid]';
+  ok('小封面按学期排在听写后，窄屏上年级和上下册同一行', await until(`(() => {
+    const covers = [...document.querySelectorAll('${extra}')];
+    const daily = document.querySelector('.pc.front .bt-x-photo');
+    return covers.length === 2 && covers.map(b => b.querySelector('.btx').textContent).join('/') === '一年级下册/二年级下册' &&
+      covers.every(b => b.offsetTop >= daily.offsetTop + daily.offsetHeight && b.offsetHeight > b.offsetWidth && b.querySelector('.btx').offsetHeight < 21);
+  })()`));
+  await tap(extra);
+  const oldBookOpen = `(async () => {
+    const frame = document.querySelector('#tutor.on #stage.on #st-frame');
+    if (!frame?.contentDocument?.querySelector('.bk-page')) return false;
+    // 新进门时舞台先以 lesson:new 打开，课本目录请求才带有服务端分配的话题。
+    const req = performance.getEntriesByType('resource').findLast(r => r.name.includes('/api/kid/textbook/base?'));
+    if (!req) return false;
+    const {toc} = await (await fetch(req.name)).json();
+    return toc?.page.src === '语文一年级下册.pdf';
+  })()`;
+  ok('点一年级下册直接铺这一册', await until(oldBookOpen));
+  await evaluate('window.beforeRefresh = true');
+  await send('Page.reload');
+  ok('刷新仍在一年级下册', await until('!window.beforeRefresh && ' + oldBookOpen));
   ok('页面没抛异常', errors.length === 0, errors.join(' | '));
   ws.close();
   console.log(bad ? `${bad} 项没过` : '全过');

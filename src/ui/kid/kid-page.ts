@@ -648,7 +648,7 @@ ${BOARD_MARK_JS}
 
   // 首页按老师列册与小课堂，入口决定进门的 activity。
   const pickButton = (t, b) => {
-    const via = { button: b.id };
+    const via = { button: b.id, ...(b.cover?.kind === 'book' ? { book: b.cover.book } : {}) };
     // activity 头上写了 listen: open:进去就一直听
     const look = b.listen === 'open' ? { listen: 'open' } : {};
     if (b.kind === 'start') openTutor(t, { via, base: b.base, enter: true, ...look });
@@ -699,6 +699,8 @@ ${HOME_TILES_JS}
   // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。照片册不翻开(服务端也不给续页的图)，续着只挂书签。
   const entryFace = (t, b, art) => {
     const cover = art || coverArt(t, b.cover);
+    // 其他学期靠整张封面认书，续到哪一课只写在角签上。
+    if (b.kind === 'start' && b.cover?.kind === 'book') return homeFace(cover);
     const live = b.live;
     if (!live?.pdf && !live?.image) return homeFace(cover, live);
     const spread = h('span', { class: 'open-book' });
@@ -744,12 +746,13 @@ ${HOME_TILES_JS}
   };
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
   const homeEntries = (t, tiles, buttons) => {
-    const books = [], other = [], lectures = [];
+    const books = [], other = [], shelf = [], lectures = [];
     const add = (b, tile) => {
       const cover = b.cover?.kind;
       let group = other, kind = 'action', tier = '小', shape = '方';
       if (b.kind === 'lecture') { group = lectures; kind = 'lecture'; tier = '中'; shape = '长横'; }
       else if (tile && b.id === 'talk') { kind = 'oral'; tier = '中'; shape = '长横'; }
+      else if (!tile && cover === 'book') { group = shelf; kind = 'textbook'; tier = '中'; shape = '常竖'; }
       else if (cover) {
         group = books;
         kind = cover === 'book' ? 'textbook' : !tile && cover === 'homework' ? 'album' : 'notebook';
@@ -758,13 +761,14 @@ ${HOME_TILES_JS}
         shape = kind === 'album' ? '常横' : '常竖';
       }
       group.push({ id: (tile ? 'tile/' : 'button/') + b.id, tier, shape,
+        section: group === shelf ? 'shelf' : group === lectures ? 'lecture' : undefined,
         stamp: JSON.stringify([b, t.mark]), make: () => homeButton(t, b, tile, kind) });
     };
     for (const tile of tiles) add(tile, true);
     for (const button of buttons) add(button, false);
     if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '中', shape: '常横',
       stamp: t.lang, make: () => photoBtn(t) });
-    return [...books, ...other, ...lectures];
+    return [...books, ...other, ...shelf, ...lectures];
   };
 
   // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
@@ -1048,9 +1052,6 @@ ${HOME_TILES_JS}
     liveOpen(intent);
     renderBar();
     tintBack(t);
-    if (BP.base === 'textbook') api('GET', '/api/kid/textbook/base?tutor=' + encodeURIComponent(t.name)).then((j) => {
-      if (visit === tutorVisit) { BP.toc = j.toc; lsShow(); }
-    }).catch(() => {});
     if (intent.lesson) { lcAdopt(intent.lesson); lsStart(intent.lesson); }
     else if (S.lecture) lsStart(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: lcPage(S.lecture) } }));
     else lsOpenStage();
@@ -1384,6 +1385,13 @@ ${HOME_TILES_JS}
     LS.on = true; LS.l = l; LS.seen = new Set(jobs || (l && l.jobs) || []); LS.job = null; LS.lead = 0; LS.lines = 0; LS.key = '';
     LS.inkPage = null;
     if (!l) return;
+    if (BP.base === 'textbook' && !REEL && S.thread && S.date && !BP.toc) {
+      const visit = tutorVisit, thread = S.thread;
+      const q = new URLSearchParams({ tutor: S.tutor.name, date: S.date, thread });
+      api('GET', '/api/kid/textbook/base?' + q).then(j => {
+        if (visit === tutorVisit && thread === S.thread) { BP.toc = j.toc; lsShow(); }
+      }).catch(() => {});
+    }
     lsOpenStage();
     lsFeed();
   };

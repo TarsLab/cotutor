@@ -10,7 +10,8 @@ import { localDate } from '../shared/time.ts';
 import { extractObservations, recentDiaryDates } from './diary.ts';
 import { isoWeek, parsePlan, planLinesFor } from './plan.ts';
 import { currentSlot, parseTimetable, slotLabel } from './timetable.ts';
-import { clipNote, missingEntry, pickNotes } from './vault-notes.ts';
+import { bookMemory, clipNote, missingEntry, pickNotes } from './vault-notes.ts';
+import { bookTitle, volume } from './textbook-shelf.ts';
 import { lookup, type Retrieved } from './retrieval.ts';
 import type { ContextPack } from '../schema/index.ts';
 import { readDiaries, scanVault, type Vault } from './vault.ts';
@@ -31,6 +32,7 @@ export interface PackReport {
 export interface LearningContext {
   slot?: string;
   semester?: string;
+  textbook?: string;
   /** 档案、孩子的记忆、入口文件、记忆的原文(截过) */
   notes: NonNullable<ContextPack['notes']>;
   /** 上下文包里那几行:路径(截了注明)或「缺:…」「还没有」 */
@@ -58,7 +60,7 @@ export interface LearningContext {
  */
 export async function learningContext(
   v: Vault,
-  o: { at: Date; agent: string; subject?: string; display?: string; teacher: boolean; query?: string; limits: { entryChars: number; planLines: number; recent: number } },
+  o: { at: Date; agent: string; subject?: string; display?: string; teacher: boolean; query?: string; textbook?: string; limits: { entryChars: number; planLines: number; recent: number } },
   report?: PackReport,
 ): Promise<LearningContext> {
   const out: LearningContext = { notes: [], profile: '', memory: '', plan: [], recent: [], lookup: [], retrieved: [] };
@@ -72,15 +74,25 @@ export async function learningContext(
     /* 没有课程表:不带 slot */
   }
   const { notes, files } = await scanVault(v);
-  const pick = pickNotes(notes, files, { date: localDate(o.at), subject: o.subject, agent: o.agent });
+  const book = o.textbook && bookTitle(o.textbook);
+  const info = book ? volume(book) : null;
+  const pick = pickNotes(notes, files, { date: localDate(o.at), subject: o.subject, agent: o.agent,
+    textbook: book && info ? { title: book, term: info.term } : undefined });
+  if (book && info) {
+    const current = pick.semester?.replace(/暑假$/, '下').replace(/寒假$/, '上');
+    const now = current ? volume(current + '册') : null;
+    const relation = !now?.term || !info.term ? '' : info.order < now.order ? '，这是以前学期的课本' : info.order > now.order ? '，这是以后学期的课本' : '，这是同学期的课本';
+    out.textbook = '这册是《' + book + '》' + (pick.semester ? '，孩子现在读' + pick.semester : '') + relation;
+  }
   const limit = o.limits.entryChars;
   if (pick.semester) out.semester = pick.semester;
   const labels: Partial<Record<'profile' | 'child' | 'entry' | 'teacherMemory' | 'memory', string>> = {};
   for (const [role, n] of [['profile', pick.profile], ['child', o.teacher ? pick.child : null], ['entry', pick.entry], ['teacherMemory', pick.teacherMemory], ['memory', pick.memory]] as const) {
     if (!n) continue;
     const tail = role === 'memory' || role === 'child' || role === 'teacherMemory';
-    const clip = clipNote(n.text, limit, tail ? 'tail' : 'head');
-    labels[role] = clip.cut ? `${n.path}(原文 ${n.text.length} 字,${tail ? `只带最近 ${limit}` : `截到 ${limit}`})` : n.path;
+    const text = role === 'memory' ? bookMemory(n.text, book) : n.text;
+    const clip = clipNote(text, limit, tail ? 'tail' : 'head');
+    labels[role] = clip.cut ? `${n.path}(原文 ${text.length} 字,${tail ? `只带最近 ${limit}` : `截到 ${limit}`})` : n.path;
     out.notes.push({ role, path: n.path, text: clip.text, ...(clip.cut ? { cut: true as const } : {}) });
   }
   out.profile = labels.profile ?? '缺:vault 里没有 cotutor: profile 的档案';
@@ -107,7 +119,7 @@ export async function learningContext(
   if (o.teacher && o.query?.trim() && pick.textbooks.length) {
     const diaryRel = (date: string): string => relative(v.paths.vault, join(v.paths.diary, `${date}.md`)).split(sep).join('/');
     const old = (await readDiaries(v, recentDiaryDates(localDate(o.at), 30))).map((d) => ({ ...d, path: diaryRel(d.date) }));
-    const r = lookup({ query: o.query, textbooks: pick.textbooks, diaries: old });
+    const r = lookup({ query: o.query, book, textbooks: pick.textbooks, diaries: old });
     out.lookup = r.lines;
     out.retrieved = r.retrieved;
     if (r.caliber) {
@@ -117,7 +129,7 @@ export async function learningContext(
   }
   const dates = recentDiaryDates(localDate(o.at), 14);
   const diaries = await readDiaries(v, dates);
-  out.recent = extractObservations(diaries, { subject: o.subject, n: o.limits.recent });
-  if (report) report.recent = { dir: v.paths.diary, days: dates.length, filesFound: diaries.map((d) => d.date).sort(), total: extractObservations(diaries, { subject: o.subject, n: MANY }).length, kept: out.recent.length, limit: o.limits.recent, subject: o.subject ?? null };
+  out.recent = extractObservations(diaries, { subject: o.subject, book, n: o.limits.recent });
+  if (report) report.recent = { dir: v.paths.diary, days: dates.length, filesFound: diaries.map((d) => d.date).sort(), total: extractObservations(diaries, { subject: o.subject, book, n: MANY }).length, kept: out.recent.length, limit: o.limits.recent, subject: o.subject ?? null };
   return out;
 }

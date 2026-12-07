@@ -28,7 +28,7 @@ const reject = (status: KidReject['status'], error: KidReject['error'], message?
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
-export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false): Promise<KidAccept> {
+export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false, now = new Date()): Promise<KidAccept> {
   if (!isObj(body) || typeof body.text !== 'string') return reject(400, 'bad_request');
   const action = body.action === undefined ? undefined : body.action === 'submit' ? ('submit' as const) : null;
   if (action === null) return reject(400, 'bad_request');
@@ -39,10 +39,10 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
   const today = await readIndex(ws, tutor, date);
   const device = body.device === undefined ? undefined : DeviceSchema.safeParse(body.device);
   if (device && !device.success) return reject(400, 'bad_request');
-  // 首页的按钮:via 只带 id,服务端按当前老师与可用材料解析入口;对不上就 400(孩子端刷新首页)
+  // 首页的按钮:via 带入口标识和可选的封面册名,服务端按当前老师与可用材料解析入口;对不上就 400(孩子端刷新首页)
   const via = body.via === undefined ? undefined : HomeViaSchema.safeParse(body.via);
   if (via && !via.success) return reject(400, 'bad_request');
-  const button = via ? await resolveVia(ws, tutor, via.data!) : null;
+  const button = via ? await resolveVia(ws, tutor, via.data!, now) : null;
   if (via && !button) return reject(400, 'bad_via');
   let text = body.text;
   // 新话题只从首页的按钮(activity、方砖、小课堂)开始(没有自由话题);别的都接着今天的一个话题
@@ -97,7 +97,7 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     const ths = threads(today.messages);
     if (pick ? !ths.includes(pick) : !ths.length) return reject(400, 'no_thread', '先从首页的按钮开始');
   }
-  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(activity ? { activity } : {}), ...(lecture ? { lecture } : {}) } };
+  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(activity ? { activity } : {}), ...(button?.kind === 'activity' && button.textbook ? { textbook: button.textbook } : {}), ...(lecture ? { lecture } : {}) } };
 }
 
 /** 消息里的 photos[]:都得是 captures/ 里在的文件(相对 workspace 根);不合法 → null */

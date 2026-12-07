@@ -6,6 +6,7 @@
  *  - 抽取:`extractObservations` 从最近几天的日记抽「- 观察:」行(按 H2 的学科过滤)。
  *  - 老师(LLM)不直接写 vault 文件;`bookkeepingPrompt` 是记账任务的消息正文,教材目录(册#节)列在里面让它原样挑。
  */
+import { bookMark } from './vault-notes.ts';
 import type { Bookkeeping, BookkeepingEntry, ConversationMessage } from '../schema/index.ts';
 import { threads } from '../schema/index.ts';
 
@@ -74,18 +75,19 @@ export function threadBundles(messages: readonly Pick<ConversationMessage, 'job'
 export function diaryTopic(
   index: { messages: readonly Pick<ConversationMessage, 'job' | 'from' | 'thread' | 'text' | 'action' | 'artifacts'>[]; ratings: Record<string, number> },
   entry: BookkeepingEntry,
-  opts: { subject: string; keepScore: number; questions?: string[] },
+  opts: { book?: string; subject: string; keepScore: number; questions?: string[] },
 ): DiaryTopic {
   const rating = index.ratings[entry.thread];
   const keep = rating !== undefined && rating >= opts.keepScore;
+  const link = entry.textbook?.trim().replace(/^\[\[|\]\]$/g, '');
   return {
     subject: opts.subject,
-    name: entry.name.trim(),
+    name: (opts.book ? bookMark(opts.book) + ' ' : '') + entry.name.trim(),
     questions: opts.questions ?? kidQuestions(index.messages, entry.thread),
     rating,
     ...(keep && entry.summary ? { summary: entry.summary.trim() } : {}),
     ...(keep && entry.steps ? { steps: entry.steps.trim() } : {}),
-    ...(keep && entry.textbook ? { textbook: entry.textbook.trim().replace(/^\[\[|\]\]$/g, '') } : {}),
+    ...(keep && link && (!opts.book || link.startsWith(opts.book + '#')) ? { textbook: link } : {}),
     bundles: keep ? threadBundles(index.messages, entry.thread) : [],
     observations: entry.observations.map((o) => o.trim()).filter(Boolean),
   };
@@ -127,25 +129,34 @@ export function appendDiary(existing: string | null, block: string): string {
 const H2 = /^##\s+(.+?)\s*$/;
 const OBS = /^-\s*观察[:：]\s*(.+?)\s*$/;
 
+/** 日记里明确写了别册的段落，最近观察和同名课的讲法都要跳过。 */
+export function otherTextbook(heading: string, book?: string): boolean {
+  const mark = /^## .*? · (【课本·[^】]+】)/.exec(heading)?.[1];
+  return Boolean(book && mark && mark !== bookMark(book));
+}
+
 /**
  * 上下文包的 recent:最近几天日记里的「- 观察:」行,按日期升序取最后 n 条。
  * 段的 H2 是「学科 · 名」时按学科过滤(subject 没配 → 全量);不在任何 H2 下的(家长写在文件头的)总是算。
  */
-export function extractObservations(diaries: readonly { date: string; text: string }[], opts: { subject?: string; n: number }): { date: string; claim: string }[] {
+export function extractObservations(diaries: readonly { date: string; text: string }[], opts: { subject?: string; book?: string; n: number }): { date: string; claim: string }[] {
   const out: { date: string; claim: string }[] = [];
   for (const d of [...diaries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
     let subject: string | null = null;
+    let otherBook = false;
     let fence = false;
     for (const line of d.text.split('\n')) {
       if (/^\s*```/.test(line)) fence = !fence;
       if (fence) continue;
       const h = H2.exec(line);
       if (h) {
+        otherBook = otherTextbook(line, opts.book);
         subject = h[1].split(/\s+·\s+/)[0].trim();
         continue;
       }
       const m = OBS.exec(line);
       if (!m) continue;
+      if (otherBook) continue;
       if (opts.subject && subject !== null && subject !== opts.subject) continue;
       out.push({ date: d.date, claim: m[1] });
     }
@@ -186,13 +197,14 @@ export function recentDiaryDates(today: string, days: number): string[] {
  * memory = 这个话题记进记忆还在的几行、记满了没记上的几条(commit.ts 的 threadMemory):有就请老师对一遍,
  * 后来聊的推翻了的删、改。2026-12-06 孩子说「妈妈打我」,十几分钟后说「我在表演」,前面记的那条没人回头改。
  */
-export function bookkeepingPrompt(opts: { thread: string; rating?: number; keepScore: number; headings: string[]; /** 这个话题里孩子拍了几张作业照片(R5):有就让摘要把图上的东西写成文字 */ photos?: number; memory?: { lines: readonly string[]; over: readonly string[] } }): string {
+export function bookkeepingPrompt(opts: { book?: string; thread: string; rating?: number; keepScore: number; headings: string[]; /** 这个话题里孩子拍了几张作业照片(R5):有就让摘要把图上的东西写成文字 */ photos?: number; memory?: { lines: readonly string[]; over: readonly string[] } }): string {
   const keep = opts.rating !== undefined && opts.rating >= opts.keepScore;
   const graded = opts.rating === undefined ? '家长还没打分' : `家长打了 ${opts.rating} 星${keep ? '' : `(不到 ${opts.keepScore} 星,摘要不进日记)`}`;
   const review = Boolean(opts.memory?.lines.length);
   const lines = [
     `学习结束,给刚才这个话题记账(话题 ${opts.thread},${graded})。${review ? '回一段「## 记账」,记忆要删、要改再加一段「## 记忆」' : '只回一段「## 记账」'},别的一个字都不用写,不用工具:`,
     '',
+    ...(opts.book ? ['这次用《' + opts.book + '》，只记这一册的课和进度。'] : []),
     '## 记账',
     `- thread: ${opts.thread}`,
     '  name: 这个话题叫什么(不超过 12 字,像日记里的小标题)',

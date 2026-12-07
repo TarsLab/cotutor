@@ -4,7 +4,7 @@
  *
  *   GET  /dictation?tutor=<老师>              孩子的听写页，英语加 lang=en 打开单词本，语文先翻书后词语表，没有课本就拍照
  *   GET  /api/dictation/wordbook?tutor=<老师> 英语单词本。每张照片一行，含当时选的词和今天未完成的听写进度
- *   GET  /api/dictation/book?tutor=<老师>     这位老师学科这学期那册书后的词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
+ *   GET  /api/dictation/book?tutor=<老师>&file=<册>    默认在学，可选首页摆出的册。回可选册、未完成的听写 id、词语表、写字表(一课一行)与上次翻到的那一课那一行;没有课本 {book: null}
  *   GET  /parent/dictation                   家长看结果(家长端)
  *   GET  /parent/dictation/reel?id=<id>      家长看录像(家长端;上半 iframe 开 /dictation?reel=<id>)
  *   POST /api/dictation/photos               {image: data:image/jpeg;base64,…} 拍的照片:存下、后台开始认,回 {id}
@@ -12,7 +12,7 @@
  *   GET  /api/dictation/photos/<id>/image    那张照片
  *   POST /api/dictation                      {photo, words: [{chars, say?}], tutor?} 拍照开始:照片上点选的词;tutor = 从哪位老师卡上进来的(用他的声音)
  *                                            {row: {id, skip}, tutor} 单词本旧行再听写。按原行取词与念法，划掉的下标不写
- *                                            {book: {table: ci|zi, key, skip?: [第几个]}, tutor} 从课本的表里选一课:词照书上的(服务端现读),skip 是划掉不写的
+ *                                            {book: {file?, table: ci|zi, key, skip?: [第几个]}, tutor} 从课本的表里选一课:词照书上的(服务端现读),skip 是划掉不写的
  *   GET  /api/dictation                      全部听写(家长)
  *   GET  /api/dictation/<id>                 一次听写的全部(家长)
  *   GET  /api/dictation/<id>/kid             孩子端的样子(交卷前没有字)
@@ -34,8 +34,9 @@ import { synthesize } from '../../media/tts.ts';
 import { judgeChar, type CharJudge, type InkPoint } from '../../scenes/dictation/match.ts';
 import { photoPromptFrom, recognizePhoto, type Recognize } from './recognize.ts';
 import { readFile } from 'node:fs/promises';
-import { canonicalSubject } from '../../schema/index.ts';
-import { bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
+import { tutorTiles } from '../../schema/index.ts';
+import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { bookTitle, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookWordTables, charSay, lessonOfRow, type WordTables } from '../../memory/textbook-words.ts';
 import { findLesson } from '../../chalk/kit/book.ts';
 import { bookLast } from '../../runtime/journal/book-last.ts';
@@ -67,11 +68,13 @@ export interface DictationDeps {
   medians(ch: string): Promise<number[][][] | null>;
   /** 认一张照片(流式,每认出一项回调一次);lang = en 认英文单词 */
   recognize: Recognize;
-  /** 这位老师学科这学期那册书后的词语表、写字表,和上次翻到的那一课在表里是哪一行(key);没有课本、表读不出 → null */
-  book(tutor: string | null): Promise<DictationBookTables | null>;
+  /** 孩子选的那册书后的词语表、写字表,和上次翻到的那一课在表里是哪一行(key);没有课本、表读不出 → null */
+  book(tutor: string | null, file?: string): Promise<DictationBookTables | null>;
 }
 
 export interface DictationBookTables {
+  file?: string;
+  choices?: { file: string; label: string }[];
   /** 册名 */
   title: string;
   tables: WordTables;
@@ -116,21 +119,22 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
       const tpl = await dictationTemplate(ws().root, lang ?? 'zh');
       return recognizePhoto(image, onProgress, { model: ws().config.dictation.model, lang, ...(tpl ? { text: photoPromptFrom(tpl, lang) } : {}) });
     },
-    async book(tutor) {
+    async book(tutor, file) {
       const t = tutor ? ws().config.tutors[tutor] : undefined;
-      if (!t) return null;
-      const w = ws();
-      const name = pickBook(await listBooks(w.paths.textbooks, canonicalSubject(t.subject) || null), ctx.now(), t.book);
-      const ix = name ? await bookIndex(w.paths.textbooks, join(w.root, '.cotutor', 'textbooks'), name).catch(() => null) : null;
-      if (!name || !ix) return null;
-      const tables = bookWordTables(ix);
-      if (!tables.ci && !tables.zi) return null;
+      if (!tutor || !t) return null;
+      const w = ws(), shelf = await tutorBooks(w, tutor, ctx.now());
+      const choices = shelf.choices.filter(c => c.file === shelf.active || tutorTiles(t).includes('textbook'));
+      const name = file ?? shelf.active ?? choices[0]?.file;
+      if (!name || !choices.some(c => c.file === name)) return null;
+      const ix = await bookIndex(w.paths.textbooks, join(w.root, '.cotutor', 'textbooks'), name).catch(() => null);
+      const tables = ix ? bookWordTables(ix) : { ci: null, zi: null };
+      if (!ix || (!tables.ci && !tables.zi)) return choices.length > 1 ? { file: name, title: bookTitle(name), choices, tables, last: null } : null;
       // 上次翻到的那一课(课本里孩子翻的、老师翻的)→ 表里那一行
       const lastName = await bookLast(w, name);
       const l = lastName ? findLesson(ix.lessons, lastName) : null;
       const rows = [...(tables.ci?.rows ?? []), ...(tables.zi?.rows ?? [])];
       const hit = l ? rows.find((r) => (r.garden ? r.key === l.title : lessonOfRow(ix.lessons, r.sec, r.no) === l)) : undefined;
-      return { title: ix.title, tables, last: hit?.key ?? null };
+      return { file: name, choices, title: ix.title, tables, last: hit?.key ?? null };
     },
   };
 }
@@ -401,8 +405,12 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
   if (p === '/api/dictation/book') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
     const tutor = deps.reader(url.searchParams.get('tutor') ?? undefined);
-    const b = await deps.book(tutor).catch(() => null);
-    return { status: 200, json: b ? { book: b.title, last: b.last, ci: b.tables.ci, zi: b.tables.zi } : { book: null } };
+    const b = await deps.book(tutor, url.searchParams.get('file') ?? undefined).catch(() => null);
+    if (!b) return { status: 200, json: { book: null } };
+    const today = localDate(now);
+    const resume = (await listSessions(root)).find(s => s.tutor === tutor && s.book && !s.doneAt &&
+      s.book.file === b.file && localDate(new Date(s.startedAt)) === today);
+    return { status: 200, json: { book: b.title, file: b.file, choices: b.choices, resume: resume?.id, last: b.last, ci: b.tables.ci, zi: b.tables.zi } };
   }
 
   if (p === '/api/dictation') {
@@ -434,7 +442,8 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
     if (isObj(body) && isObj(body.book)) {
       const want = body.book;
       const tutor = deps.reader(typeof body.tutor === 'string' ? body.tutor : undefined);
-      const b = await deps.book(tutor).catch(() => null);
+      if (want.file !== undefined && typeof want.file !== 'string') return bad('请从课本选一课');
+      const b = await deps.book(tutor, want.file).catch(() => null);
       const table = want.table === 'zi' ? b?.tables.zi : want.table === 'ci' ? b?.tables.ci : null;
       const row = table?.rows.find((r) => r.key === want.key);
       if (!b || !table || !row) return { status: 404, json: { error: 'no_such_row', message: '课本里没有这一行' } };
@@ -445,7 +454,7 @@ export async function handleDictation(method: string, url: URL, deps: DictationD
         const say = want.table === 'zi' ? charSay(w, b.tables.ci, row.key) : undefined;
         return { chars: w, ...(say ? { say } : {}) };
       });
-      const s = await start({ tutor, words, lesson: row.lesson, book: { table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } });
+      const s = await start({ tutor, words, lesson: row.lesson, book: { ...(b.file ? { file: b.file } : {}), table: want.table === 'zi' ? 'zi' : 'ci', key: row.key, no: row.no, printed: table.printed } });
       return { status: 201, json: kidView(s, deps.display(tutor), deps.voiced(tutor)) };
     }
     return bad('请选择一行词或一张照片');

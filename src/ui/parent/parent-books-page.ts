@@ -38,6 +38,11 @@ dialog{color:var(--ink);background:white;border:0;border-radius:16px;padding:0;w
 ${BRAND_CSS}
 ${LESSON_CSS}
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
+.chip.active{background:var(--ink);color:#fff}.semester{background:var(--soft);padding-block:8px;font-size:14px}.other .cover{width:36px;height:51px;font-size:9px;padding:3px}.other .actions{gap:10px}.other .meta{margin-bottom:0}.other b{font-size:15px}
+.choice{margin:0 18px 12px;padding:6px 12px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:14px}.choice button{flex:none}.toggle{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;min-height:40px;white-space:nowrap}
+.toggle input{appearance:none;-webkit-appearance:none;cursor:pointer;width:44px;height:26px;border-radius:15px;background:#d9d4c9;margin:0;flex:none;padding:3px}.toggle input::before{display:block;content:"";height:20px;width:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}.toggle input:checked{background:var(--ok)}.toggle input:checked::before{transform:translateX(18px)}.toggle input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.cover span{display:block}.cover:not(:has(img)){justify-content:center;align-items:center;text-align:center;line-height:1.3}
+@media(max-width:760px){.other{flex-wrap:wrap;gap:8px}.other .actions{width:100%;justify-content:flex-end;gap:7px}.other .grow{min-width:65%}.choice{margin:0 12px 10px;font-size:13px}.semester{flex-wrap:wrap}.intro{flex-wrap:wrap;align-items:center}.intro:not(.result-head) p{display:none}.intro button{padding-inline:10px}.other .btn,.other button{padding-inline:6px}.cover{padding:3px}.other .cover{padding:2px}.other .toggle{margin-right:auto}}
 </style></head><body><main>
 <header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div id="view" aria-busy="true">正在读课本…</div></main>
@@ -324,12 +329,13 @@ document.addEventListener('drop', (e) => {
   void enqueue([...e.dataTransfer.files]);
 });
 function cover(b, t) {
+  const term = title(b.file).match(/([一二三四五六七八九十]+年级)([上下]册)/);
   return h(
     'div',
     { class: 'cover', style: 'background:' + (t?.color || '#6b675f') + (b.cover ? ';padding:0' : '') },
     b.cover
       ? h('img', { src: b.cover, alt: '' })
-      : [t?.subject || '课本', h('span', {}, title(b.file).match(/[一二三四五六七八九十]+年级[上下]册/)?.[0] || '')]
+      : [t?.subject || '课本', term && h('span', {}, term[1]), term && h('span', {}, term[2])]
   );
 }
 function shelfPage(data) {
@@ -340,7 +346,7 @@ function shelfPage(data) {
       block(
         'grow',
         h('h1', {}, '课本'),
-        h('p', {}, '把课本 PDF 传上来就行，不用改名、不用分科。放好后孩子就能打开。有分块包的课本还能按题、按字词朗读。')
+        h('p', {}, '每位老师在学一册。打开「首页摆出来」，孩子还能从首页直接翻到那一册。')
       ),
       btn('传课本', showUploads, 'primary'),
       btn('导入分块包', () => $('#packPicker').click())
@@ -383,6 +389,22 @@ function shelfPage(data) {
       btn('删掉旧分块', () => confirmDelete('stale', s.sha, s.title || s.sha), 'quiet')
     );
   for (const t of teachers) {
+    const save = async (part, file, on) => {
+      const q = new URLSearchParams({ tutor: t.tutor });
+      if (file) q.set('file', file);
+      if (on !== undefined) q.set('on', on ? '1' : '0');
+      await api('PUT', base + '/' + part + '?' + q);
+      await refresh();
+    };
+    const toggle = (file) => h('label', { class: 'toggle' },
+      h('input', { type: 'checkbox', role: 'switch', checked: t.extra.includes(file),
+        'aria-label': title(file) + '，首页摆出来', on: { change: async (e) => {
+          const el = e.currentTarget;
+          el.disabled = true;
+          try { await save('shelf', file, el.checked); }
+          catch (err) { el.checked = !el.checked; notice(err.message); }
+          finally { el.disabled = false; }
+        } } }), '首页摆出来');
     const lines = [
       block(
         'head',
@@ -399,8 +421,9 @@ function shelfPage(data) {
           cover(b, t),
           block(
             'grow',
-            h('b', {}, title(b.file)),
-            h('span', { class: 'meta' }, b.problem || b.pages + ' 页 · ' + b.total + ' 课 · 孩子现在用这本'),
+            block('row', h('b', {}, title(b.file)), chip(t.chosen ? '在学 · 你选的' : '在学', 'active')),
+            h('span', { class: 'meta' }, b.problem || b.pages + ' 页 · ' + b.total + ' 课' +
+              (t.chosen ? '' : t.term && t.books.includes(b.file) ? ' · 照档案算的这学期' : t.all.length === 1 ? ' · 只有这一册' : '')),
             !b.problem &&
               block(
                 'tags',
@@ -440,32 +463,26 @@ function shelfPage(data) {
         )
       );
     }
-    if (!t.books.length)
-      lines.push(
-        fileLine('还没有这学期的' + (t.subject || '') + '课本', [t.grade, t.half].filter(Boolean).join(''), btn('传课本', showUploads))
-      );
-    for (const other of books.filter((v) => t.subject && v.file.includes(t.subject) && v.file !== t.active)) {
-      const current = t.books.includes(other.file);
-      lines.push(
-        fileLine(
-          title(other.file),
-          current ? '这学期的另一册，没在用' : '其他册，没在用',
-          !other.problem && resultLink(other.file, '看结果 ›', t.tutor),
-          other.total ? lessonLink(other.file, '', '看一课', t.tutor) : null,
-          current &&
-            btn(
-              '用这本',
-              async () => {
-                await api('PUT', path('use', other.file) + '&tutor=' + encodeURIComponent(t.tutor));
-                await refresh();
-                toast('下次翻课本用这本');
-              },
-              'quiet'
-            ),
-          other.problem && btn('删掉', () => confirmDelete('file', other.file, other.file), 'quiet')
-        )
-      );
+    if (t.chosen) lines.push(block('choice warn',
+      h('span', { class: 'grow' }, (t.term ? '这学期是' + t.term + '册。' : '') + '换学期后，回到照档案算的那一册，优先用同一版本。'),
+      btn('改回这学期', () => save('auto'), 'quiet')));
+    if (!b && t.all.length) lines.push(block('line', note('请选择一册，点「在学这本」。')));
+    const others = t.all.filter(file => file !== t.active);
+    if (others.length) lines.push(block('line semester', h('b', {}, '别的学期'), note('打开的按年级排在孩子首页的日常入口后面。')));
+    for (const file of others) {
+      const other = books.find(v => v.file === file);
+      if (!other) continue;
+      lines.push(block('line other', cover(other, t),
+        block('grow', block('row', h('b', {}, title(file)), t.term && t.books.includes(file) && chip('这学期')),
+          h('span', { class: 'meta' }, other.problem || other.pages + ' 页 · ' + other.total + ' 课 · 分块 ' + other.done + '/' + other.total + ' 课')),
+        block('actions', !other.problem && toggle(file),
+          !other.problem && btn('在学这本', () => save('use', file), 'quiet'),
+          !other.problem && resultLink(file, '看结果 ›', t.tutor),
+          other.total ? lessonLink(file, '', '看一课', t.tutor) : null,
+          other.problem && btn('删掉', () => confirmDelete('file', file, file), 'quiet'))));
     }
+    const missing = !t.books.length && t.term ? '还没有' + (t.subject || '') + t.term + '册。' : '';
+    lines.push(block('line', block('grow', note(missing + (t.all.length ? '想加别的学期，把 PDF 传进来，再交给助手放好。' : '把课本 PDF 传进来，再交给助手放好。'))), btn('传课本', showUploads)));
     for (const s of stale.filter((s) => t.subject && s.title?.includes(t.subject))) lines.push(oldLine(s));
     elements.push(block('card', ...lines));
   }
@@ -493,6 +510,7 @@ function shelfPage(data) {
 }
 function resultPage(b) {
   const used = b.teachers.filter((t) => t.active === b.file);
+  const shown = b.teachers.some(t => t.extra.includes(b.file));
   const complete = b.state === 'complete';
   const ocr = '给《' + b.title + '》加一层字，用 cotutor textbook adopt --ocr 放好并体检。';
   const card = (label, ...kids) => block('card', block('head', h('h2', {}, label)), ...kids);
@@ -506,7 +524,7 @@ function resultPage(b) {
       block(
         'grow',
         h('h1', {}, b.title),
-        h('p', {}, b.health.pages + ' 页 · ' + b.total + ' 课 · ' + (used.length ? '孩子现在用这本' : '这本没在用'))
+        h('p', {}, b.health.pages + ' 页 · ' + b.total + ' 课 · ' + (used.length ? '孩子现在用这本' : shown ? '首页已摆出' : '这本没在用'))
       ),
       chip(
         complete ? '✓ 分块完成' : b.done ? '部分课已分好' : '照规则',
@@ -526,7 +544,7 @@ function resultPage(b) {
       ...b.teachers.map((t) =>
         fileLine(
           '给谁用',
-          t.display + '的「' + t.activities.join('」「') + '」 · ' + (t.active === b.file ? '这学期用它' : '现在没用这本')
+          t.display + '的「' + t.activities.join('」「') + '」 · ' + (t.active === b.file ? '在学' : t.extra.includes(b.file) ? '首页已摆出' : '现在没用这本')
         )
       ),
       b.from && fileLine('放好', when(b.from.at) + ' · ' + (b.from.ocr ? '助手加了一层字' : '原件已有文字层或未做加字'))

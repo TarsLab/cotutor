@@ -5,7 +5,8 @@
  * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
  * POST /api/parent/books/import：家长选择的分块包，按 PDF 指纹安装。
  * POST /api/parent/books/upload?file：原始 PDF 流，每次一本；同名保留两份
- * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、选用这一册
+ * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、设为在学
+ * PUT /api/parent/books/auto?tutor、/api/parent/books/shelf?file&tutor&on=1|0：改回这学期、首页开关
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
 import { fetchZonePack } from '../textbook-download.ts';
@@ -17,6 +18,7 @@ import type { IncomingMessage } from 'node:http';
 import { copyFile, link, lstat, mkdir, open, readFile, rm, unlink } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { bookIndex, bookFingerprint, SAFE, sourceName, textbookFiles } from '../../memory/textbook-pdf.ts';
+import { bookTitle as titleOf } from '../../memory/textbook-shelf.ts';
 import { readCover } from '../../memory/textbook-cover.ts';
 import { bookPageNames } from '../../memory/textbook-page-names.ts';
 import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../memory/textbook-zones.ts';
@@ -35,7 +37,6 @@ const fileStat = (path: string) =>
     if (e.code === 'ENOENT') return null;
     throw e;
   });
-const titleOf = (file: string) => file.replace(/\.pdf$/i, '');
 function locations(ws: Workspace) {
   const display = (p: string) =>
     redactHome(p)
@@ -234,11 +235,37 @@ async function shelf(ws: Workspace, now: Date) {
   };
 }
 
+// 连点不同册的开关会同时改同一份 shelf。等前一次写入并重读配置，再取下一次的清单。
+const pendingChoices = new WeakMap<AppContext, Promise<void>>();
+async function chooseBook(ctx: AppContext, path: string, url: URL, file: string) {
+  const ws = ctx.ws;
+  const t = (await bookNeeds(ws, ctx.now())).find(n => n.tutor === url.searchParams.get('tutor'));
+  if (!t || !t.subject || (path !== '/auto' && !t.all.includes(file))) throw new UsageError('请选择这位老师学科里的课本');
+  let patch;
+  if (path === '/shelf') {
+    const on = url.searchParams.get('on');
+    if (on !== '1' && on !== '0') throw new UsageError('请选择是否在首页摆出来');
+    if (file === t.active) throw new UsageError('在学这本已经摆在首页了');
+    const shelf = new Set(ctx.ws.config.tutors[t.tutor].shelf?.map(titleOf));
+    if (on === '1') shelf.add(titleOf(file));
+    else shelf.delete(titleOf(file));
+    patch = { shelf: shelf.size ? [...shelf] : null };
+  } else patch = path === '/auto' ? { book: null, bookTerm: null } : { book: titleOf(file), bookTerm: t.season };
+  await patchConfig(ws, { tutors: { [t.tutor]: patch } });
+  await ctx.reload();
+}
+
 export async function parentBooksRoute(method: string, url: URL, ctx: AppContext, req?: IncomingMessage): Promise<RouteResult> {
   const ws = ctx.ws;
   const path = url.pathname.slice('/api/parent/books'.length);
   const file = url.searchParams.get('file') ?? '';
   if (path === '' && method === 'GET') return ok(await shelf(ws, ctx.now()));
+  if (method === 'PUT' && (path === '/auto' || path === '/use' || path === '/shelf')) {
+    const save = (pendingChoices.get(ctx) ?? Promise.resolve()).catch(() => {}).then(() => chooseBook(ctx, path, url, file));
+    pendingChoices.set(ctx, save);
+    try { await save; } finally { if (pendingChoices.get(ctx) === save) pendingChoices.delete(ctx); }
+    return ok({ ok: true });
+  }
   if (path === '/import' && method === 'POST') {
     if (!req || req.headers['content-type']?.split(';')[0] !== 'application/json') return error(415, '请选择分块包文件');
     let bytes = 0;
@@ -301,15 +328,8 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
     if (cover) await rm(cover.file, { force: true });
     return ok({ ok: true });
   }
-  if (method === 'PUT' && (path === '/use' || path === '/move')) {
+  if (method === 'PUT' && path === '/move') {
     const needs = await bookNeeds(ws, ctx.now());
-    if (path === '/use') {
-      const t = needs.find((n) => n.tutor === url.searchParams.get('tutor') && n.books.includes(file));
-      if (!t) throw new UsageError('只能选这位老师这学期的册子');
-      await patchConfig(ws, { tutors: { [t.tutor]: { book: titleOf(file) } } });
-      await ctx.reload();
-      return ok({ ok: true });
-    }
     if (claimed(file, needs)) throw new UsageError('这本已经对上老师，请在这一科里查看');
     const dir = await inboxDir(ws);
     await mkdir(dir, { recursive: true });

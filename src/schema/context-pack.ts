@@ -19,6 +19,8 @@ export const ContextPackSchema = z.object({
   rules: z.string().optional(),
   /** 当前学期(档案的 school_start 按日期算,或档案 semester 覆盖),如「二年级上」;算不出不写 */
   semester: z.string().optional(),
+  /** 本话题绑定的课本和它与孩子当前学期的关系，记账轮也带。 */
+  textbook: z.string().optional(),
   /** 档案(vault 里 `cotutor: profile` 的那篇):相对 vault 根的路径 + 状态(未变 / 截断 / 缺);原文在 notes */
   profile: z.string().optional(),
   /** 这位老师的入口文件(`cotutor: subject`,subject 与学期对上的那篇):路径 + 状态;原文在 notes(《obsidian仓库设计.md》2026-09-17) */

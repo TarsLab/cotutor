@@ -50,7 +50,7 @@ try {
     await tap('#tabs [data-tutor="english-tutor"]');
     const settled = await waitFor(`(() => {
       const pages = document.querySelector('#pages'), page = pages.querySelector('.pc.front[data-tutor="english-tutor"]');
-      return page && Math.abs(page.getBoundingClientRect().left - parseFloat(getComputedStyle(pages).paddingLeft)) <= 1;
+      return page && Math.abs(page.getBoundingClientRect().left - pages.getBoundingClientRect().left) <= 1;
     })()`);
     if (!settled) throw new Error('英语页签没有停靠到位');
   };
@@ -196,7 +196,7 @@ try {
   await waitFor(`!!document.querySelector('#tabs [data-tutor="english-tutor"]')`);
   await openEnglish();
   const entry = '#deck .pc.front .wordbook-card';
-  ok('英语首页单词本横卡露出说明', await waitFor(`document.querySelector('${entry}')?.innerText.includes('拍过的单词都在这,听写一遍')`));
+  ok('英语首页单词本有角签和读屏说明', await waitFor(`document.querySelector('${entry} .btx')?.textContent === '单词本' && document.querySelector('${entry}').getAttribute('aria-description') === '拍过的单词都在这，听写一遍'`));
   ok('页签停在英语，整张单词本卡可见', await waitFor(`(() => { const r = document.querySelector('${entry}').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`));
   await shot('wordbook-home'); await tap(entry);
   const row = (i) => '.word-row[data-id="' + ids[i] + '"]';

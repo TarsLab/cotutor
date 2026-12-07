@@ -1,12 +1,12 @@
 /**
  * vault 里家长写的笔记按 frontmatter 定位(《obsidian仓库设计.md》):
- * `cotutor: profile | subject | textbook`,不认文件名与目录——家长会改名、挪位置。
+ * `cotutor: profile | subject | textbook` 定笔记类型，家长可以改名、挪位置。
  *  - profile:孩子档案,一个 vault 一个;`school_start: YYYY-MM` 算当前学期,`semester` 可覆盖
  *  - subject:一科一学期一个,就是这位老师的**入口文件**,原文整篇进上下文包
- *  - textbook:可以没有、可以多本;只给路径,老师要用自己 Read
+ *  - textbook:用 book 或同名文件认出对应的 PDF，读这一册的讲法与生字表
  *  - memory:一个 agent 一篇(`agent: <name>`),老师在回复里写「## 记忆」、应用追加;家长可读可改,原文整篇进上下文包。
  *    `agent: all` 那篇是孩子的记忆:关于孩子本人、换一科也成立的,所有老师共用,老师写 `孩子:` 开头的行进这里
- * 程序读的键用英文(cotutor / subject / semester / school_start / agent),中文键是给人看的描述,这里不读。
+ * 程序读的键用英文(cotutor / subject / semester / school_start / agent / book),中文键是给人看的描述,这里不读。
  */
 
 import type { MemoryLine } from '../schema/index.ts';
@@ -24,7 +24,7 @@ export interface VaultNote {
 
 const PROPERTY = /^([^\s:#][^:]*?)\s*:\s*(.*)$/;
 const COTUTOR_KEY = /^\s*cotutor(?=\s|[:：]|$)/;
-const MANAGED_KEY = /^\s*(cotutor|agent|subject|semester|school_start)(?=\s|[:：]|$)/;
+const MANAGED_KEY = /^\s*(cotutor|agent|subject|semester|school_start|book)(?=\s|[:：]|$)/;
 
 /** 只认平铺的 key: value。检查时同时解释读不进来的文件头；普通 Obsidian 笔记可以使用其他 YAML 属性。 */
 export function frontmatter(md: string, problems?: string[]): Record<string, string> {
@@ -62,6 +62,7 @@ export function frontmatter(md: string, problems?: string[]): Record<string, str
 }
 
 const CN_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+export const gradeNumber = (numeral: string) => CN_DIGITS.indexOf(numeral);
 
 /** 现在读 grade 年级的孩子,读一年级是哪年 9 月(学年从 9 月算,同下面的 semesterAt;7、8 月算刚读完的那个年级) */
 export function schoolStartFor(grade: number, now: Date): string {
@@ -138,7 +139,7 @@ export interface VaultPick {
   teacherMemory: VaultNote | null;
   /** 参考资料的路径:这科这学期的教材 + 档案与入口文件里的 [[链接]](去重,不含它俩自己) */
   refs: string[];
-  /** 这科这学期的教材(取材用,memory/retrieval.ts) */
+  /** 打开的这一册或这科这学期的教材(取材用,memory/retrieval.ts) */
   textbooks: VaultNote[];
 }
 
@@ -148,7 +149,7 @@ export const byNotePath = (a: VaultNote, b: VaultNote): number => a.path.localeC
  * 从扫出来的笔记里挑一位老师要的:档案、当前学期、入口文件、参考路径。
  * `files` 是 vault 里所有文件的相对路径(解析 [[链接]] 用,不限 .md)。subject 没配 → 没有入口文件。
  */
-export function pickNotes(notes: readonly VaultNote[], files: readonly string[], opts: { date: string; subject?: string; agent?: string }): VaultPick {
+export function pickNotes(notes: readonly VaultNote[], files: readonly string[], opts: { date: string; subject?: string; agent?: string; textbook?: { title: string; term: string | null } }): VaultPick {
   const of = (k: NoteKind): VaultNote[] => notes.filter((n) => n.props.cotutor === k).sort(byNotePath);
   // 不止一篇时先要写了学期信息的那篇
   const dated = (n: VaultNote): number => (n.props.semester?.trim() || n.props.school_start?.trim() ? 0 : 1);
@@ -162,13 +163,23 @@ export function pickNotes(notes: readonly VaultNote[], files: readonly string[],
   const child = of('memory').find((n) => n.props.agent?.trim() === CHILD_MEMORY_AGENT) ?? null;
   const teacher = opts.agent?.includes('/') ? opts.agent.split('/')[0] : null;
   const teacherMemory = teacher ? (of('memory').find((n) => n.props.agent?.trim() === teacher) ?? null) : null;
-  const textbooks = of('textbook').filter(same);
+  // 档案和家长的课程要求跟孩子走，查字、课文和讲法跟打开的册走。
+  const book = opts.textbook;
+  const materials = of('textbook');
+  let textbooks = materials.filter(same);
+  if (book) {
+    const subject = materials.filter(n => n.props.subject?.trim() === opts.subject);
+    const title = (n: VaultNote) => n.props.book?.trim() || n.path.split('/').at(-1)!.replace(/\.md$/, '');
+    textbooks = subject.filter(n => title(n) === book.title);
+    if (!textbooks.length && book.term) textbooks = subject.filter(n =>
+      n.props.semester?.trim() === book.term && !n.props.book && !/年级[上下]册-/.test(title(n)));
+  }
   const refs: string[] = textbooks.map((n) => n.path);
   for (const n of [profile, entry]) {
     if (!n) continue;
     for (const l of wikilinks(n.text)) {
       const p = resolveLink(l, files);
-      if (p) refs.push(p);
+      if (p && !(book && materials.some(n => n.path === p && !textbooks.includes(n)))) refs.push(p);
     }
   }
   const self = new Set([profile?.path, entry?.path]);
@@ -270,6 +281,15 @@ export function parseMemoryOp(item: string): MemoryOp {
 /** 一行记忆去掉列表点与日期前缀后的原话(比对用) */
 const bareLine = (l: string): string => l.replace(/^\s*[-*]\s+/, '').replace(/^\d{4}-\d{2}-\d{2}\s+/, '').replace(/\s+/g, ' ').trim();
 
+// 同一篇 activity 笔记里带册名的行只给本册，家长写的通用行仍可读。
+export const bookMark = (book: string) => '【课本·' + book + '】';
+const markedBook = (line: string) => /^【课本·[^】]+】/.exec(bareLine(line))?.[0];
+export function bookMemory(text: string, book?: string): string {
+  if (!book) return text;
+  const mark = bookMark(book);
+  return text.split('\n').filter(l => !markedBook(l) || markedBook(l) === mark).join('\n');
+}
+
 /** 一行改动给家长看的样子:新增的原话、「改:旧 → 新」、「删:旧」(家长端「记录」的「记住了」) */
 export function memoryLineText(l: MemoryLine): string {
   if (l.before === null) return bareLine(l.after ?? '');
@@ -310,7 +330,7 @@ export type { MemoryLine };
  * 改过的列表行换成 `- <今天> 新的`(新的自己带着日期就去掉,不写两个日期);不是列表的行整行换成新的。strict:改、删只认一字不差的原话;cap:新增后最多几条(先删后加,删掉的腾出地方)。
  * 改有几种切法(parseMemoryOp 的 alt)时:先挑原话一字不差的那种;都不是再模糊找,原话长的先(短的是长的前缀,会把原话后半截切进新的里)。
  */
-export function applyMemoryOps(existing: string, ops: readonly MemoryOp[], date: string, opts: { strict?: boolean; cap?: number } = {}): MemoryApplied {
+export function applyMemoryOps(existing: string, ops: readonly MemoryOp[], date: string, opts: { strict?: boolean; cap?: number; book?: string } = {}): MemoryApplied {
   const lines = existing.split('\n');
   const fm = /^\uFEFF?---\s*$/.test(lines[0] ?? '') ? lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l)) : -1;
   const bodyStart = fm > 0 ? fm + 1 : 0;
@@ -318,15 +338,18 @@ export function applyMemoryOps(existing: string, ops: readonly MemoryOp[], date:
   const misses: string[] = [];
   const edits: MemoryLine[] = [];
   const gone = new Set<number>();
+  const mark = opts.book && bookMark(opts.book);
+  const tagged = (s: string, prefix = mark) => prefix ? prefix + ' ' + bareLine(s).replace(/^【课本·[^】]+】\s*/, '') : s;
   const locate = (o: Exclude<MemoryOp, { op: 'add' }>): { i: number; to: string } => {
-    const cuts = o.op === 'change' ? [{ from: o.from, to: o.to }, ...(o.alt ?? [])] : [{ from: o.from, to: '' }];
+    const cuts = (o.op === 'change' ? [{ from: o.from, to: o.to }, ...(o.alt ?? [])] : [{ from: o.from, to: '' }])
+      .filter(c => !mark || !markedBook(c.from) || markedBook(c.from) === mark);
     const free = (i: number): boolean => i >= 0 && !gone.has(i);
     for (const c of cuts) {
-      const i = findMemoryLine(lines, c.from, bodyStart, false);
+      const i = findMemoryLine(lines, tagged(c.from), bodyStart, false);
       if (free(i)) return { i, to: c.to };
     }
     if (!opts.strict) for (const c of [...cuts].reverse()) {
-      const i = findMemoryLine(lines, c.from, bodyStart, true);
+      const i = findMemoryLine(mark ? lines.map(l => markedBook(l) === mark ? l : '') : lines, c.from, bodyStart, true);
       if (free(i)) return { i, to: c.to };
     }
     return { i: -1, to: '' };
@@ -346,14 +369,14 @@ export function applyMemoryOps(existing: string, ops: readonly MemoryOp[], date:
     } else {
       const bullet = /^(\s*[-*]\s+)/.exec(lines[i]);
       const before = lines[i];
-      const fresh = to.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
+      const fresh = tagged(to.replace(/^\d{4}-\d{2}-\d{2}\s+/, ''), mark || markedBook(old));
       lines[i] = bullet ? `${bullet[1]}${date} ${fresh}` : fresh;
       changes.push(`改:${old} → ${fresh}`);
       edits.push({ before, after: lines[i] });
     }
   }
   const kept = lines.filter((_, i) => !gone.has(i)).join('\n');
-  const adds = ops.flatMap((o) => (o.op === 'add' ? [o.text] : []));
+  const adds = ops.flatMap((o) => (o.op === 'add' ? [tagged(o.text)] : []));
   const r = appendMemory(kept, adds, date, opts.cap);
   return { text: r.text, changes: [...changes, ...r.added], misses, full: r.full, lines: [...edits, ...r.added.map((after) => ({ before: null, after }))] };
 }
@@ -399,6 +422,7 @@ export function tidyMemoryPrompt(opts: { date: string; count: number; cap: numbe
   return [
     `学习结束、账记完了,把你的记忆整理一遍。记忆文件的原文在上下文包的 <vault-note role="memory">(现在 ${opts.count} 条;截了就自己用 read_file 读全文),今天(${opts.date})的日记在 ${opts.diaryFile},读你这一科的几段对照一下。`,
     '',
+    '带【课本·册名】的进度逐册整理，保留开头的册名，不合并两册的进度。',
     '只回一段「## 记忆」,一行一条,别的一个字都不用写:',
     '',
     '## 记忆',

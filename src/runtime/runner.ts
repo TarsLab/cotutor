@@ -48,7 +48,7 @@ import { lookAt } from '../media/vision.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
 import { missingMathText, missingPhotoSections, readWords, startWords } from '../scenes/photo-words/store.ts';
-import { activityKey, canResume, resumableThreads } from './resume.ts';
+import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { photoWindow } from '../board/photo-strip.ts';
@@ -64,7 +64,8 @@ import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
 import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
-import { bookIndex, listBooks, pickBook } from '../memory/textbook-pdf.ts';
+import { bookIndex } from '../memory/textbook-pdf.ts';
+import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
 /** 课本做底的 activity:家长在按钮上填的这个参数说的是哪一课,进门直接铺它(出厂的课本叫「范围」) */
@@ -82,6 +83,8 @@ export class BusyError extends Error {
 }
 
 export interface SendInput {
+  /** 服务端核过首页入口的 PDF 文件名。 */
+  textbook?: string;
   from: MessageFrom;
   /** 从首页的 activity 按钮起的新话题(或 cotutor send --activity):哪个 activity、点的那一刻的参数;记在这条消息上,话题后面每条照它带 */
   activity?: ActivityRun;
@@ -139,6 +142,7 @@ export interface SendStarted {
 }
 
 interface Active {
+  textbook?: string;
   job: string;
   date: string;
   done: Promise<ConversationIndex>;
@@ -187,14 +191,15 @@ function dueCompact(messages: readonly ConversationMessage[], ths: readonly stri
  * + 参考路径 + 本周计划里本老师的行 + 最近 14 天日记里本学科的「- 观察:」行。
  * 守则与笔记原文总是带上;同一话题里没改过的由 send 换成「未变」。
  */
-export async function gatherContext(ws: Workspace, tutor: string, input: { from: MessageFrom; at: Date; agent?: string; query?: string }, report?: PackReport): Promise<ContextPack & { retrieved: Retrieved[] }> {
+export async function gatherContext(ws: Workspace, tutor: string, input: { from: MessageFrom; at: Date; agent?: string; query?: string; textbook?: string }, report?: PackReport): Promise<ContextPack & { retrieved: Retrieved[] }> {
   const t = ws.config.tutors[tutor];
   const policy = resolvePolicy(ws.config, tutor);
   const pack: ContextPack = { at: localMinute(input.at), plan: [], recent: [] };
   // vault 那几段(src/memory/context.ts):activity 话题的记忆是它自己的(agent: <老师>/<activity>);档案、入口文件、日记观察照旧共用
-  const mem = await learningContext(ws, { at: input.at, agent: input.agent ?? tutor, subject: t?.subject, display: t?.display, teacher: Boolean(t), ...(input.query ? { query: input.query } : {}), limits: { entryChars: policy.contextPack.entryChars, planLines: policy.contextPack.planLines, recent: policy.contextPack.recent } }, report);
+  const mem = await learningContext(ws, { at: input.at, textbook: input.textbook, agent: input.agent ?? tutor, subject: t?.subject, display: t?.display, teacher: Boolean(t), ...(input.query ? { query: input.query } : {}), limits: { entryChars: policy.contextPack.entryChars, planLines: policy.contextPack.planLines, recent: policy.contextPack.recent } }, report);
   if (mem.slot) pack.slot = mem.slot;
   if (mem.semester) pack.semester = mem.semester;
+  if (mem.textbook) pack.textbook = mem.textbook;
   pack.notes = [];
   // 老师的公共守则:机器技能 cotutor-tutor 的原文,排在家长笔记前面(不截;同一话题没改过由 send 换成「未变」)
   try {
@@ -317,7 +322,9 @@ export async function packDryRun(ws: Workspace, tutor: string, input: { from: Me
   if (!t) throw new UsageError(`没有叫 ${tutor} 的老师;cotutor.json 的 tutors 里有:${Object.keys(ws.config.tutors).join('、')}`);
   const report = {} as PackReport;
   const act = input.activity ? await activityParts(ws, tutor, input.activity) : null;
-  const pack = await gatherContext(ws, tutor, { from: input.from, at: input.at, ...(input.from === 'kid' ? { query: input.text } : {}), ...(act ? { agent: act.memory.agent } : {}) }, report);
+  const def = input.activity && await readActivity(ws, tutor, input.activity.name);
+  const textbook = def?.base === 'textbook' ? (await tutorBooks(ws, tutor, input.at)).active ?? undefined : undefined;
+  const pack = await gatherContext(ws, tutor, { from: input.from, at: input.at, textbook, ...(input.from === 'kid' ? { query: input.text } : {}), ...(act ? { agent: act.memory.agent } : {}) }, report);
   const policy = resolvePolicy(ws.config, tutor);
   // 和 send 同一条规矩:孩子的话不带工具时,只有工具才用得上的路径不进包
   if (policy.tools !== 'on' && input.from === 'kid') { delete pack.refs; delete pack.vault; }
@@ -376,7 +383,7 @@ export class Runner {
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */
   accept(tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false): Promise<KidAccept> {
-    return kidInput(this.getWs(), tutor, body, date, deviceId, entering);
+    return kidInput(this.getWs(), tutor, body, date, deviceId, entering, this.opts.now?.() ?? new Date());
   }
 
   /**
@@ -429,7 +436,7 @@ export class Runner {
       const cur = lessonPage(await readLesson(ws, tutor, date, thread));
       if (!cur || cur.id !== base || cur.kind !== 'book') return null;
       const now = (this.opts.now ?? (() => new Date()))();
-      const { book } = await this.bookOf(ws, tutor, now);
+      const { book } = await this.bookOf(ws, tutor, now, cur.src);
       const toc = b.title === BOOK_TOC;
       // 目录上点一课;一课里回目录,或翻到上一课、下一课(目录上的另一项);同一课、目录上点目录不翻
       if (!book || book.file !== cur.src || b.title === cur.title) return null;
@@ -568,10 +575,10 @@ export class Runner {
     return fitSection(section, active.lesson.at, active.lesson.src, warnings);
   }
 
-  /** 这位老师学科、这学期的那一册课本:索引;教材目录下没有、读不了回 problem(给老师的底、家长端) */
-  private async bookOf(ws: Workspace, tutor: string, now: Date): Promise<{ book: LessonBook | null; problem?: string }> {
+  /** 话题绑定的课本。只有没指定册的场景才取在学册;教材目录下没有、读不了回 problem(给老师的底、家长端) */
+  private async bookOf(ws: Workspace, tutor: string, now: Date, file?: string | null): Promise<{ book: LessonBook | null; problem?: string }> {
     const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
-    const name = pickBook(await listBooks(ws.paths.textbooks, subject || null), now, ws.config.tutors[tutor]?.book);
+    const name = file === undefined ? (await tutorBooks(ws, tutor, now)).active : file;
     if (!name) return { book: null, problem: `教材文件夹里没有${subject || '这一科'}的课本 PDF` };
     const index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), name).catch((e: unknown) => { void e; return null; });
     if (!index) return { book: null, problem: `课本《${name}》读不出来` };
@@ -604,7 +611,8 @@ export class Runner {
 
   /** 页的文字层从哪来(找框、说窗里是哪):课本(要的话)、照片认出的字、小课堂的每一句、铺过的练习册 */
   private async lessonSource(ws: Workspace, tutor: string, withBook: boolean, l: Lesson): Promise<LessonSource> {
-    const book = withBook ? (await this.bookOf(ws, tutor, (this.opts.now ?? (() => new Date()))())).book : null;
+    const page = withBook && lessonPage(l);
+    const book = page && page.kind === 'book' ? (await this.bookOf(ws, tutor, this.opts.now?.() ?? new Date(), page.src)).book : null;
     return { book, photos: (await this.photoTexts(ws, l)).photos, lecture: await this.lectureOf(ws, l), workbooks: await this.workbooksOf(ws, l) };
   }
 
@@ -646,7 +654,7 @@ export class Runner {
    */
   private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; bookTitle?: string; read?: boolean; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
     const { workbook, bookTitle, want = null } = material;
-    const got = base === 'textbook' ? await this.bookOf(ws, tutor, now) : { book: null };
+    const got = base === 'textbook' ? await this.bookOf(ws, tutor, now, bookTitle ?? null) : { book: null };
     const { book } = got;
     let problem = 'problem' in got ? got.problem : undefined;
     const wbRead = base === 'workbook' ? (workbook ? await readWorkbook(ws.paths.workbooks, workbook) : { why: '这个 activity 没给练习册参数' }) : null;
@@ -841,8 +849,10 @@ export class Runner {
       const job = jobId(now, index.messages.length + 1);
       const actDef = await readActivity(ws, tutor, input.activity.name);
       if (!actDef) throw new UsageError(`${t.display} 家里没有「${input.activity.name}」这个 activity`);
+      const base = activityBase(actDef);
+      const bookTitle = base === 'textbook' ? input.textbook ?? (await tutorBooks(ws, tutor, now)).active ?? undefined : actDef.book;
       if (!input.eval && !input.lecture && canResume(actDef)) {
-        const key = activityKey(input.activity, actDef);
+        const key = activityKey(input.activity, { base, book: bookTitle });
         const match = (await resumableThreads(ws, index, now, new Set([key]), input.runtime ?? t.runtime)).get(key);
         if (match) {
           if (activityBase(actDef) === 'homework') await resumePhotoBook(ws, tutor, date, match.thread);
@@ -851,14 +861,13 @@ export class Runner {
           return { tutor, date, thread: match.thread, resumed: true };
         }
       }
-      const base = activityBase(actDef);
       const wbParam = actDef.params.find((p) => p.type === '练习册');
       const param = (name: string | undefined): string | null => (name ? String(input.activity?.params?.[name] ?? '').trim() || null : null);
       const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
       const lecture = input.lecture ? await readLecture(ws, input.lecture.bundle) : null;
       if (input.lecture && !lecture) throw new UsageError('小课堂没有可播放的课');
-      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle: actDef.book, read: actDef.read === 'aloud', want: base === 'textbook' ? param(ENTER_RANGE) : null });
-      const msg = addMessage(index, { job, thread: job, reelId: randomUUID(), at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...(base === 'homework' && actDef.book ? { book: actDef.book } : {}), ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
+      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle, read: actDef.read === 'aloud', want: base === 'textbook' ? param(ENTER_RANGE) : null });
+      const msg = addMessage(index, { job, thread: job, reelId: randomUUID(), at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...((base === 'textbook' || base === 'homework') && bookTitle ? { book: bookTitle } : {}), ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
       await writeIndex(ws, msg);
       return { tutor, date, thread: job };
     } finally { this.active.delete(tutor); }
@@ -996,6 +1005,7 @@ export class Runner {
     // 话题只属于开它的那种运行时:会话是别的运行时的(换过运行时)就接不上,这条开新话题,不把两种会话混在一个话题里;记账在 bookkeep 里先跳过了
     // 换了运行时开的新话题照旧是原来那个话题的 activity(话题从 activity 开始)
     const carried = thread !== job && !input.bookkeep && !sameRuntime(index, thread, runtimeName) ? threadActivity(index.messages, thread) : undefined;
+    const original = thread;
     if (carried !== undefined) thread = job;
     const fresh = thread === job;
     const reelId = fresh ? randomUUID() : index.messages.find(m => m.job === thread)?.reelId;
@@ -1009,9 +1019,14 @@ export class Runner {
     const act = threadRun ? await activityParts(ws, tutor, threadRun) : null;
     // 记忆认谁:activity 话题是它自己那篇;整理某个 activity 那篇的轮(不是 activity 话题,不铺页)带的也是那篇
     const memoryAgent = act?.memory.agent ?? (typeof input.tidy === 'object' ? activityMemory(ws, tutor, input.tidy.activity).agent : undefined);
+    const first = index.messages.find((_, i) => known[i] === original);
+    const actDef = threadRun ? await readActivity(ws, tutor, threadRun.name) : null;
+    // 记账、换运行时后的新话题也沿用原册。旧话题认不出时，绝不用现在的在学册代替。
+    active.textbook = first ? await threadTextbook(ws, index, original, first)
+      : actDef?.base === 'textbook' ? input.textbook ?? (await tutorBooks(ws, tutor, now)).active ?? undefined : undefined;
     // 取材的查询:孩子这句话,加首页按钮的讲法(系统任务不查)
     const query = input.from === 'kid' ? text : '';
-    const gathered = await gatherContext(ws, tutor, { from: input.from, at: now, ...(query ? { query } : {}), ...(memoryAgent ? { agent: memoryAgent } : {}) });
+    const gathered = await gatherContext(ws, tutor, { from: input.from, at: now, textbook: active.textbook, ...(query ? { query } : {}), ...(memoryAgent ? { agent: memoryAgent } : {}) });
     const policy = resolvePolicy(ws.config, tutor);
     const { systemBody, activityInSystem } = await systemParts(ws, tutor, act);
     const activityRun = input.bookkeep ? null : threadRun;
@@ -1028,8 +1043,6 @@ export class Runner {
     const last = index.messages[known.lastIndexOf(thread)];
     if (last?.backMinutes !== undefined && !input.bookkeep) pack.backMinutes = last.backMinutes;
     // 一节课(activity 头上 base:;记在话题第一条):每一轮带页此刻的样子,第一次看到的页带上它印的字
-    const first = fresh ? null : index.messages.find((_, i) => known[i] === thread);
-    const actDef = threadRun ? await readActivity(ws, tutor, threadRun.name) : null;
     // 小课堂:课包现读;读不出来(删了、坏了)就不带,这条照发,家长端提醒
     const lecture = input.lecture ? await readLecture(ws, input.lecture.bundle) : null;
     const marks = input.lecture?.marks?.length ? storedMarks(lecture, input.lecture.marks, photos.length) : [];
@@ -1040,7 +1053,7 @@ export class Runner {
     // 练习册:这个 activity 里类型是「练习册」的那个参数(家长在首页按钮上填的,话题第一条记着)
     const wbParam = actDef?.params.find((p) => p.type === '练习册');
     const wbName = wbParam ? String(threadRun?.params?.[wbParam.name] ?? wbParam.default ?? '').trim() || null : null;
-    const bookTitle = fresh ? actDef?.book : first?.book;
+    const bookTitle = pageBase === 'textbook' ? active.textbook : fresh ? actDef?.book : first?.book;
     const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, read: actDef?.read === 'aloud', archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
     if (les && pageBase) {
@@ -1098,7 +1111,7 @@ export class Runner {
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发
-    const started = addMessage(index, { job, thread, ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: input.tidy } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && pageBase === 'homework' && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
+    const started = addMessage(index, { job, thread, ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: input.tidy } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && (pageBase === 'homework' || pageBase === 'textbook') && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
     await writeIndex(ws, started);
     // 板的日志记一笔:这一轮把板交给了老师(下一轮「孩子做的」从这之后算;给了全文的下一轮写「未变」)
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job, ...(slate.told.length ? { told: slate.told } : {}) });
@@ -1134,7 +1147,9 @@ export class Runner {
     if (recovered.changed) await writeIndex(ws, recovered.index);
     const index = recovered.index;
     // 整理记忆那轮自成一个话题,不是学的东西,不记账
-    const all = [...new Set(threads(index.messages).filter((_, i) => !index.messages[i].tidy))];
+    const ids = threads(index.messages);
+    const all = [...new Set(ids.filter((_, i) => !index.messages[i].tidy))];
+    const titles = new Map<string, string>();
     const queued: string[] = [];
     const skipped: { thread: string; why: string; oldRuntime?: string }[] = [];
     const runtimeName = t.runtime ?? ws.config.runtimes.default;
@@ -1144,7 +1159,16 @@ export class Runner {
       // 换过运行时:老师接不上那时的对话,硬记就是编(2026-10-31 副本上试过,还被整理进了记忆)
       else if (!sameRuntime(index, th, runtimeName)) skipped.push({ thread: th, why: `这个话题是在「${index.sessions[th].runtime}」下聊的,老师现在用「${runtimeName}」,接不上那时的对话,不记账`, oldRuntime: index.sessions[th].runtime });
       else if (!only && !kidQuestions(index.messages, th).length && index.ratings[th] === undefined) skipped.push({ thread: th, why: '没有孩子的话也没打分' });
-      else queued.push(th);
+      else {
+        const first = index.messages[ids.indexOf(th)];
+        const file = await threadTextbook(ws, index, th, first);
+        if (first.base === 'textbook' && !file) {
+          skipped.push({ thread: th, why: '旧话题里认不出是哪一册课本，保留原记录，跳过记账' });
+          continue;
+        }
+        if (file) titles.set(th, volumeTitle(file));
+        queued.push(th);
+      }
     }
     if (!queued.length) return { queued, skipped, done: Promise.resolve() };
     const busy = this.active.get(tutor);
@@ -1156,8 +1180,9 @@ export class Runner {
           const idx = await readIndex(ws, tutor, date);
           // 话题里有照片:提示词多一句,让 summary 把册子 / 页 / 题号 / 题面写成文字(日记不存图,《obsidian仓库设计.md》§5)
           const ths = threads(idx.messages);
+          const title = titles.get(th);
           const photos = idx.messages.reduce((n, m, i) => n + (ths[i] === th ? (m.photos?.length ?? 0) : 0), 0);
-          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, headings, photos, memory: threadMemory(idx.messages, th) }), thread: th, date, bookkeep: { thread: th } });
+          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, book: title, headings: title ? headings.filter(h => h.startsWith(title + '#')) : headings, photos, memory: threadMemory(idx.messages, th) }), thread: th, date, bookkeep: { thread: th } });
           await started.done;
         } catch {
           /* 这条记不了(老师忙 / 起不来),下一条照记;索引里没记 booked,再点一次记账会重试 */
@@ -1207,7 +1232,7 @@ export class Runner {
    * 证据对孩子在这个话题里说过的话(整理轮自成话题,对这一天的);老师写的 `孩子:` 进孩子的记忆。
    * seen = 这轮上下文包里老师看到的那两篇的版本(消息的 notes.memory / notes.child,`路径@hash`)
    */
-  private async planMemoryOf(ws: Workspace, tutor: string, date: string, items: string[], asked: ConversationMessage | undefined, said: readonly string[], threadDone: number | null, clip: number, owner?: { agent: string; display: string }): Promise<{ proposals: MemoryProposal[]; plan: MemoryPlan | null; child: MemoryPlan | null; warnings: string[] }> {
+  private async planMemoryOf(ws: Workspace, tutor: string, date: string, items: string[], asked: ConversationMessage | undefined, said: readonly string[], threadDone: number | null, clip: number, owner?: { agent: string; display: string }, book?: string): Promise<{ proposals: MemoryProposal[]; plan: MemoryPlan | null; child: MemoryPlan | null; warnings: string[] }> {
     if (asked?.replayOf || asked?.eval) return { proposals: [], plan: null, child: null, warnings: [asked.eval ? 'eval 不写记忆' : '回放不写记忆'] };
     const seenOf = (v: string | undefined): { path: string; hash: string; clip: number } | undefined => {
       const at = v?.lastIndexOf('@') ?? -1;
@@ -1216,7 +1241,7 @@ export class Runner {
     const seen = seenOf(asked?.notes?.memory);
     const childSeen = seenOf(asked?.notes?.child);
     const shared = Boolean(ws.config.tutors[tutor]);
-    return planMemory(ws, { agent: owner?.agent ?? tutor, display: owner?.display ?? ws.config.tutors[tutor]?.display ?? tutor, items, max: asked?.tidy ? null : asked?.bookkeep ? MEMORY_MAX_PER_THREAD : MEMORY_MAX_PER_TURN, ...(asked?.tidy || threadDone === null ? {} : { thread: { done: threadDone, max: MEMORY_MAX_PER_THREAD } }), date, said, shared, ...(seen ? { seen } : {}), ...(childSeen ? { childSeen } : {}) });
+    return planMemory(ws, { book, agent: owner?.agent ?? tutor, display: owner?.display ?? ws.config.tutors[tutor]?.display ?? tutor, items, max: asked?.tidy ? null : asked?.bookkeep ? MEMORY_MAX_PER_THREAD : MEMORY_MAX_PER_TURN, ...(asked?.tidy || threadDone === null ? {} : { thread: { done: threadDone, max: MEMORY_MAX_PER_THREAD } }), date, said, shared, ...(seen ? { seen } : {}), ...(childSeen ? { childSeen } : {}) });
   }
 
   private async spawn(ws: Workspace, tutor: string, date: string, job: string, thread: string, req: BrainRequest, plan: RunPlan, policy: Policy, active: Active): Promise<ConversationIndex> {
@@ -1321,12 +1346,13 @@ export class Runner {
     // 「## 记忆」段:每条是建议,证据对不上孩子说过的不记;其余增 / 改 / 删落进这位 agent 的记忆文件,memoryLines 留给删话题时撤
     // 记进哪篇:整理某个 activity 那篇的轮落回那篇;activity 话题进它自己那篇;别的(整理老师自己那篇)进老师那篇
     const owner = typeof asked?.tidy === 'object' ? activityMemory(ws, tutor, asked.tidy.activity) : actFile && run ? activityMemory(ws, tutor, run.name) : undefined;
-    const memory = kidView.memory.length ? await this.planMemoryOf(ws, tutor, date, kidView.memory, asked, kidSaid(latest.messages, asked?.tidy ? null : thread), asked?.tidy ? null : threadMemoryAdds(latest.messages, thread, job), policy.contextPack.entryChars, owner) : null;
+    const book = active.textbook && volumeTitle(active.textbook);
+    const memory = kidView.memory.length ? await this.planMemoryOf(ws, tutor, date, kidView.memory, asked, kidSaid(latest.messages, asked?.tidy ? null : thread), asked?.tidy ? null : threadMemoryAdds(latest.messages, thread, job), policy.contextPack.entryChars, owner, book) : null;
     if (memory?.proposals.length) patch((m) => ({ ...m, memoryProposals: memory.proposals }));
     // 记账那轮:「## 记账」段 → 这个话题在日记里的一段;写进去的原文记在这轮上,删话题时从日记里摘掉(memory/vault.ts 的 undoThreadVault)
     const bookThread = asked?.bookkeep?.thread;
     const t = ws.config.tutors[tutor];
-    const diary = bookThread ? planDiary({ date, index: next, thread: bookThread, bookkeeping: kidView.bookkeeping, subject: t?.subject ?? t?.display ?? tutor, keepScore: ws.config.vault.keepScore }) : null;
+    const diary = bookThread ? planDiary({ date, book, index: next, thread: bookThread, bookkeeping: kidView.bookkeeping, subject: t?.subject ?? t?.display ?? tutor, keepScore: ws.config.vault.keepScore }) : null;
     const vaultWarnings = [...(memory?.warnings ?? []), ...(diary ? ('warning' in diary ? [diary.warning] : diary.notes) : [])];
     // 先在索引上记一笔 pending,再写 vault,写完换成结果(《运行层行为设计》§5):中间断了,下次记账、删话题前由 recoverPending 对照文件补
     const mp = memory?.plan;

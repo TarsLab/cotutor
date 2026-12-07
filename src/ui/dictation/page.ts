@@ -70,6 +70,11 @@ ${BTN_CSS}
   .seg2 button[aria-pressed="true"] { background:#fff; box-shadow:0 1px 3px rgba(70,55,30,.18); }
 
   /* ---- 选一课:书后的表,照书上的排法(栏名带框、行首编号、词空一格) ---- */
+  #b-volumes { display:flex; flex:none; gap:8px; overflow-x:auto; padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); border-bottom:1px solid #ece3cf; scrollbar-width:none; }
+  #b-volumes[hidden] { display:none; }
+  #b-volumes button { flex:none; min-height:44px; padding:6px 14px; border:0; border-radius:12px; background:transparent; font:inherit; font-size:17px; white-space:nowrap; }
+  #b-volumes button[aria-pressed="true"] { background:color-mix(in srgb,var(--sc) 12%,white); color:var(--tutor-ink); font-weight:650; }
+  #v-snap #b-volumes { margin-top:58px; }
   #v-book.zi { --bk-bg:#fbf7ee; --bk-line:#e3c98f; --bk-ink:#9a6a16; }
   .bk-pg { position:relative; max-width:1000px; margin:22px auto 160px; padding:34px 56px 40px; background:var(--bk-bg); border:3px solid var(--bk-line); border-radius:4px; }
   .bk-pg h2 { margin:0 0 18px; text-align:center; font:400 38px/1.3 var(--kai); letter-spacing:18px; text-indent:18px; color:var(--bk-ink); }
@@ -237,6 +242,7 @@ ${TUTOR_FACE_CSS}
     <div class="seg2" role="group" aria-label="哪一张表"><button type="button" data-tab="zi" aria-pressed="false">写字表</button><button type="button" data-tab="ci" aria-pressed="true">词语表</button></div>
     ${btn('tool sm', 'camera', '拍一张', 'id="b-snap" aria-label="拍一张"')}
   </div>
+  <div id="b-volumes" role="group" aria-label="选课本" hidden></div>
   <div class="scr" id="b-scr"><div class="bk-pg" id="b-pg"></div></div>
   <div class="sub-bar say-only" id="b-say"><span class="st">今天听写哪一课?点那一行。</span></div>
   <div class="bk-go" id="b-go" hidden><span class="t"><b id="b-go-t"></b><small id="b-go-s"></small></span>${btn('main', 'start', '开始听写', 'id="b-start"')}</div>
@@ -330,7 +336,9 @@ ${BTN_JS}
   var now = function () { return Math.max(0, Date.now() - S.base); };
   var setView = function (v) { var fresh = !S.v || S.v.id !== v.id; S.v = v; S.base = Date.parse(v.startedAt) || S.base; showFace(); if (fresh) { S.vw = 0; S.redo = []; sendView(); } };
 
-  var show = function (name) { var vs = document.querySelectorAll('.view'); for (var i = 0; i < vs.length; i++) vs[i].classList.toggle('on', vs[i].id === 'v-' + name); window.scrollTo(0, 0); if (!REEL_ID) guard(); };
+  // 离开选课页时，刚才点的另一册即使读完也不能把孩子从拍照或听写本拉回来。
+  var bookRequest = 0;
+  var show = function (name) { bookRequest++; var vs = document.querySelectorAll('.view'); for (var i = 0; i < vs.length; i++) vs[i].classList.toggle('on', vs[i].id === 'v-' + name); window.scrollTo(0, 0); if (!REEL_ID) guard(); };
   // 孩子端不往浏览器历史里加东西(kid-nav.ts):回首页是替换当前页
   ${KID_NAV_JS}
   var goHome = function () { stopSay(); kidGo('/'); };
@@ -512,13 +520,14 @@ ${BTN_JS}
     bkScrollTo(B.pick || B.data.last);
     findBookResume();
   };
-  /** 今天这位老师没对好(没点「对好了」)的书上听写:顶栏给「接着写」 */
+  /** 只取当前册未完成的那一次。换册前发出的请求即使晚到也不能替换新册。 */
   var findBookResume = function () {
-    var today = ymdOf(new Date());
-    api('GET', '/api/dictation').then(function (j) {
-      var x = (j.sessions || []).filter(function (s) { return s.book && !s.done && (!TUTOR || s.tutor === TUTOR) && ymdOf(new Date(s.startedAt)) === today; })[0];
-      if (!x) return;
-      return api('GET', '/api/dictation/' + x.id + '/kid').then(function (v) { B.resume = v; $('#b-resume').hidden = false; });
+    var data = B.data;
+    B.resume = null; $('#b-resume').hidden = true;
+    if (!data.resume) return;
+    api('GET', '/api/dictation/' + data.resume + '/kid').then(function (v) {
+      if (B.data !== data || v.done || !v.book || v.book.file !== data.file) return;
+      B.resume = v; $('#b-resume').hidden = false;
     }).catch(function () {});
   };
   $('#b-resume').addEventListener('click', function () { var v = B.resume; if (!v) return; setView(v); if (v.checked) openCheck(); else openListen(); });
@@ -526,17 +535,39 @@ ${BTN_JS}
   $('#snap-book').addEventListener('click', function () { if (B.data) openBook(); });
   $('#b-start').addEventListener('click', function () {
     var r = bkRow(); if (!r) return;
+    bookRequest++;
     var skip = []; r.words.forEach(function (w, k) { if (B.off[B.tab + r.key + ':' + k]) skip.push(k); });
-    persist('POST', '/api/dictation', { book: { table: B.tab, key: r.key, skip: skip }, tutor: TUTOR }, $('#b-start')).then(function (v) { setView(v); openListen(); }, function () { renderBook(); });
+    persist('POST', '/api/dictation', { book: { file: B.data.file, table: B.tab, key: r.key, skip: skip }, tutor: TUTOR }, $('#b-start')).then(function (v) { setView(v); openListen(); }, function () { bootTutor(); });
   });
-  /** 进来:老师卡上的「听写」先看有没有课本,有就翻到表上,没有就拍照 */
-  var bootTutor = function () {
-    api('GET', '/api/dictation/book?tutor=' + encodeURIComponent(TUTOR || '')).then(function (j) {
-      if (!j || !j.book || (!j.ci && !j.zi)) { openSnap(); return; }
-      B.data = j; B.tab = j.ci ? 'ci' : 'zi';
-      $('#snap-book').hidden = false;
-      openBook();
-    }, function () { openSnap(); });
+  /** 初次看在学册。每册的表、选行和划掉的词一起换，只有一册时沿用原来的页面。 */
+  var bootTutor = function (file) {
+    var request = ++bookRequest, query = new URLSearchParams({ tutor: TUTOR || '' });
+    if (file) query.set('file', file);
+    api('GET', '/api/dictation/book?' + query).then(function (j) {
+      if (request !== bookRequest) return;
+      if ((!j || !j.book) && file) { bootTutor(); return; }
+      var available = Boolean(j && (j.ci || j.zi)), choices = j && j.choices || [];
+      B.data = available ? j : null; B.pick = null; B.off = {}; B.resume = null;
+      $('#snap-book').hidden = !available;
+      var bar = $('#b-volumes');
+      bar.hidden = choices.length < 2;
+      bar.replaceChildren();
+      if (!bar.hidden) {
+        choices.forEach(function (c) {
+          var selected = c.file === j.file;
+          bar.append(h('button', { 'class': 'book-volume', type: 'button', text: c.label, 'aria-pressed': String(selected),
+            on: { click: function () { if (!selected) bootTutor(c.file); else bookRequest++; } } }));
+        });
+      }
+      if (!available) { $('#v-snap').prepend(bar); openSnap(); }
+      else {
+        $('#v-book').insertBefore(bar, $('#b-scr'));
+        B.tab = j.ci ? 'ci' : 'zi';
+        openBook();
+      }
+      var active = bar.querySelector('[aria-pressed="true"]');
+      if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, function () { if (request === bookRequest && !file) openSnap(); });
   };
 
   // ---------- 拍照开始:拍 → 传 → 一项一项认出来 → 点选 → 开始 ----------

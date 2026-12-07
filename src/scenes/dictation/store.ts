@@ -83,6 +83,8 @@ export interface Session {
 }
 
 export interface DictationBook {
+  /** 选课时服务端核对过的 PDF 文件名。旧听写没有册名。 */
+  file?: string;
   table: 'ci' | 'zi';
   key: string;
   no: string;

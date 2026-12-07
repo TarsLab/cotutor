@@ -7,7 +7,7 @@ import type { Dirent } from 'node:fs';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { removeDiaryBlock } from './diary.ts';
-import { CHILD_MEMORY_AGENT, CHILD_MEMORY_CAP, CHILD_MEMORY_PATH, applyMemoryOps, childMemoryTemplate, clipNote, frontmatter, memoryPath, memoryTemplate, parseMemoryOp, textHash, undoMemoryLines, type MemoryLine, type VaultNote } from './vault-notes.ts';
+import { CHILD_MEMORY_AGENT, CHILD_MEMORY_CAP, CHILD_MEMORY_PATH, applyMemoryOps, bookMemory, childMemoryTemplate, clipNote, frontmatter, memoryPath, memoryTemplate, parseMemoryOp, textHash, undoMemoryLines, type MemoryLine, type VaultNote } from './vault-notes.ts';
 import type { ConversationMessage, PathRole } from '../schema/index.ts';
 
 /** vault 在哪:workspace 的 paths(vault、diary、plans、textbooks…);传整个 workspace 也行 */
@@ -169,14 +169,14 @@ export interface MemoryPlan {
  * 改、删只认一字不差的原话,找不到的不改——按「包含」找会把家长刚补上的半句一起盖掉。
  * 孩子的记忆(agent: all)最多 CHILD_MEMORY_CAP 条,满了新增的不进,提醒家长删几条。
  */
-export async function planVaultMemory(v: Vault, o: { agent: string; display: string; items: readonly string[]; date: string; seen?: { path: string; hash: string; clip: number } }): Promise<{ plan: MemoryPlan | null; warnings: string[] }> {
+export async function planVaultMemory(v: Vault, o: { agent: string; display: string; items: readonly string[]; date: string; book?: string; seen?: { path: string; hash: string; clip: number } }): Promise<{ plan: MemoryPlan | null; warnings: string[] }> {
   const found = (await scanVault(v)).notes.find((n) => n.props.cotutor === 'memory' && n.props.agent?.trim() === o.agent);
   const child = o.agent === CHILD_MEMORY_AGENT;
   const file = found?.path ?? (child ? CHILD_MEMORY_PATH : memoryPath(o.display));
   if (!found && (await stat(join(v.paths.vault, file)).catch(() => null)) !== null) return { plan: null, warnings: [`记忆没写:${file} 已经有了但没有 cotutor: memory / agent: ${o.agent} 属性;加上属性,或挪开它`] };
   const base = found?.text ?? null;
-  const strict = base !== null && o.seen?.path === file && textHash(clipNote(base, o.seen.clip, 'tail').text) !== o.seen.hash;
-  const r = applyMemoryOps(base ?? (child ? childMemoryTemplate() : memoryTemplate(o.agent, o.display)), o.items.map(parseMemoryOp), o.date, { strict, ...(child ? { cap: CHILD_MEMORY_CAP } : {}) });
+  const strict = base !== null && o.seen?.path === file && textHash(clipNote(bookMemory(base, o.book), o.seen.clip, 'tail').text) !== o.seen.hash;
+  const r = applyMemoryOps(base ?? (child ? childMemoryTemplate() : memoryTemplate(o.agent, o.display)), o.items.map(parseMemoryOp), o.date, { strict, ...(child ? { cap: CHILD_MEMORY_CAP } : { book: o.book }) });
   const name = child ? '孩子的记忆' : '记忆';
   const warnings = !r.misses.length ? [] : strict ? [`${name}:这轮里家长改过记忆文件,找不到原话的没改(不盖掉家长改的):${r.misses.join(';')}`] : [`${name}:找不到原话,没改:${r.misses.join(';')}`];
   if (r.full.length) warnings.push(`孩子的记忆满了(${CHILD_MEMORY_CAP} 条),这几条没记:${r.full.join(';')};在 Obsidian 里删几条才有地方`);

@@ -2,9 +2,10 @@
  * 孩子首页里每位老师的纸面，按入口身份保留格子和滚动位置。家长预览内联同一份。
  * 图和续页会随轮询变化，只有可用纸幅或件的读序、格型、档变化才交给分格重排。
  */
-import { panelSpread, type PanelCell, type PanelFrame, type PanelItem, type PanelLayout } from '../../shared/panels.ts';
+import { panelSpread, type PanelCell, type PanelFrame, type PanelItem } from '../../shared/panels.ts';
 
 export interface HomeEntry extends PanelItem {
+  section?: 'shelf' | 'lecture';
   stamp: string;
   make: () => HTMLElement;
 }
@@ -18,7 +19,7 @@ export class HomePaper {
   entries: readonly HomeEntry[] = [];
   placed: readonly HomeEntry[] = [];
   cards = new Map<string, HTMLElement>();
-  layout?: PanelLayout<PanelFrame>;
+  paper?: PanelFrame;
   cells: PanelCell[] = [];
   anchor: HomeAnchor | null = null;
 
@@ -30,7 +31,7 @@ export class HomePaper {
     page.append(this.grid, this.empty);
     page.addEventListener('scroll', () => {
       // 转屏时浏览器可能先夹紧旧滚动位置，等新纸幅排好再记。
-      if (this.layout?.paper.width === this.grid.clientWidth && this.layout.paper.height === this.visibleHeight()) {
+      if (this.paper?.width === this.grid.clientWidth && this.paper.height === this.visibleHeight()) {
         this.anchor = this.readAnchor();
       }
     }, { passive: true });
@@ -70,25 +71,39 @@ export class HomePaper {
     const width = this.grid.clientWidth;
     const height = this.visibleHeight();
     if (!width || height <= 0) return;
-    const sameFrame = this.layout?.paper.width === width && this.layout.paper.height === height;
+    const sameFrame = this.paper?.width === width && this.paper.height === height;
     if (sameFrame && this.placed === this.entries) return;
     const sameEntries = this.placed.length === this.entries.length && this.placed.every((old, i) => {
       const next = this.entries[i];
-      return old.id === next.id && old.shape === next.shape && old.tier === next.tier;
+      return old.id === next.id && old.shape === next.shape && old.tier === next.tier && old.section === next.section;
     });
     if (sameFrame && sameEntries) {
       this.placed = this.entries;
       return;
     }
     const items = this.entries.map(({ id, tier, shape }) => ({ id, tier, shape, minShort: Math.min(76, width / 2) }));
-    const layout = panelSpread(items, { width, height, margin: 0, gap: 18,
-      sizes: width < 500 ? [120, 145, 195] : width < 840 ? [120, 190, 275] : [120, 250, 325] });
+    const paper: PanelFrame = { width, height, margin: 0, gap: 18,
+      sizes: width < 500 ? [120, 145, 195] : width < 840 ? [120, 190, 275] : [120, 250, 325] };
     this.placed = this.entries;
     const previous = this.cells;
     const anchor = sameFrame ? this.readAnchor() : this.anchor;
-    this.layout = layout;
-    this.cells = layout.groups.flatMap(group => group.cells);
-    this.grid.style.height = layout.height + 'px';
+    this.paper = paper;
+    // 没有别的学期时仍整张纸一起排。小封面另起一行，避免挤小在学册。
+    const start = this.entries.findIndex(e => e.section === 'shelf');
+    const end = this.entries.findIndex(e => e.section === 'lecture');
+    const parts = start < 0 ? [items] : [items.slice(0, start), items.slice(start, end < 0 ? undefined : end), end < 0 ? [] : items.slice(end)];
+    let top = 0;
+    this.cells = [];
+    parts.forEach((part, i) => {
+      if (!part.length) return;
+      const layout = panelSpread(part, i === 1 ? { ...paper, scaleRange: [0.7, 1] } : paper);
+      if (top) top += paper.gap!;
+      for (const group of layout.groups) for (const cell of group.cells) {
+        this.cells.push({ ...cell, rect: { ...cell.rect, y: cell.rect.y + top }, content: { ...cell.content, y: cell.content.y + top } });
+      }
+      top += layout.height;
+    });
+    this.grid.style.height = top + 'px';
     for (const { item, rect } of this.cells) {
       const node = this.cards.get(item.id)!;
       Object.assign(node.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.w + 'px', height: rect.h + 'px' });

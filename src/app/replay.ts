@@ -18,6 +18,7 @@ import { toolCalls, type ToolCall } from '../brain/transcript.ts';
 import type { ConversationMessage, Timing } from '../schema/index.ts';
 import { Runner } from '../runtime/runner.ts';
 import { threadActivity } from '../runtime/activity-state.ts';
+import { threadTextbook } from '../runtime/resume.ts';
 import { readIndex, readRunFile } from '../runtime/journal/store.ts';
 
 export const EVALS_DIR = 'evals';
@@ -62,7 +63,12 @@ export async function startReplay(ws: Workspace, tutor: string, date: string, jo
   const evalWs = evalWorkspace(ws);
   const runner = new Runner(() => evalWs, { now: opts.now, env: opts.env });
   // activity 话题里的哪一轮:照话题第一条记的 activity 带(回放是新会话,activity 那段整篇带)
-  const activity = threadActivity(index.messages, threads(index.messages)[index.messages.indexOf(m)]);
+  const ids = threads(index.messages);
+  const thread = ids[index.messages.indexOf(m)];
+  const activity = threadActivity(index.messages, thread);
+  const first = index.messages[ids.indexOf(thread)];
+  const textbook = await threadTextbook(ws, index, thread, first);
+  if (first.base === 'textbook' && !textbook) throw new UsageError('原话题里认不出是哪一册课本，无法回放这一轮');
   const started = await runner.send(tutor, {
     from: m.from,
     text: m.text,
@@ -73,6 +79,7 @@ export async function startReplay(ws: Workspace, tutor: string, date: string, jo
     date,
     replayOf: job,
     runtime: opts.runtime,
+    textbook,
     ...(m.via ? { via: m.via } : {}),
     ...(activity ? { activity } : {}),
     // 原轮是实时的:回放也按实时写(上下文包带 live:);嘴不在,接住与打断的 caught / cut 不带

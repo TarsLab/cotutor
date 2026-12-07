@@ -5,14 +5,12 @@
  */
 import { link, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SAFE, bookFingerprint, bookHalf, pickBook, indexBookFile, listBooks, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
+import { SAFE, bookFingerprint, indexBookFile, sampleBook, sourceName } from '../../memory/textbook-pdf.ts';
 import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textbook-zones.ts';
-import { scanVault } from '../../memory/vault.ts';
-import { pickNotes } from '../../memory/vault-notes.ts';
+import { bookShelf } from '../../memory/textbook-shelf.ts';
 import { listActivities } from '../../runtime/activities.ts';
 import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
 import { HOME_TILES, tutorTiles, canonicalSubject, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
-import { localDate } from '../../shared/time.ts';
 import { UsageError } from '../workspace.ts';
 
 const INBOX = '待整理';
@@ -74,15 +72,8 @@ export async function inboxFiles(ws: Workspace) {
 }
 
 export async function bookNeeds(ws: Workspace, now = new Date()) {
-  const vault = await scanVault(ws);
-  const semester = pickNotes(vault.notes, vault.files, { date: localDate(now) }).semester;
-  const grade = semester?.match(/^(.+年级)/)?.[1] ?? null;
-  const half = semester?.endsWith('下') ? '下册' : semester?.endsWith('上') ? '上册' : bookHalf(now);
-  const installed = await listBooks(ws.paths.textbooks, null);
-  return (await bookTeachers(ws)).map((t) => ({
-    ...t, grade, half, active: pickBook(installed.filter((f) => !t.subject || f.includes(t.subject)), now, ws.config.tutors[t.tutor]?.book),
-    books: installed.filter((f) => t.subject && f.includes(t.subject) && (grade ? f.match(/[一二三四五六七八九十]+年级[上下]册/)?.[0] === grade + half : f.includes(half))),
-  }));
+  const [shelf, teachers] = await Promise.all([bookShelf(ws, now), bookTeachers(ws)]);
+  return teachers.map(t => ({ ...t, ...shelf(t.tutor) }));
 }
 
 export async function inboxCommand(ws: Workspace, now = new Date()) {

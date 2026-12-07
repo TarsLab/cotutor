@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 打断老师在 Safari(WebKit)上走一遍:课页左边老师的签,轻点 = 停(老师在说、在想都停下这一轮,不开新的),
+ * 在 Safari(WebKit)上走一遍老师签的打断和按住说话提示。轻点 = 停(老师在说、在想都停下这一轮,不开新的),
  * 老师在想时按住 = 接着说(不再被「老师在想」挡回去;那一轮压着,他说了才丢,下一轮上下文包 cut: 0);按着往上滑也照样发(没有上滑取消)。
  * 起因是 11-30《雪孩子》:孩子松手早了马上再按,4 次被挡回去,只好把老师答那半句的话听完;老师在说时点签什么都不发生。
  * 本进程起服务(临时 workspace,语文老师开实时,脑是假老师、嘴是 tests/_fake-realtime.ts,声音拉长好在说着时点),WebKit 的麦克风换成振荡器(同 probe-live-webkit.mjs)。
@@ -58,9 +58,9 @@ const INJECT = `(() => {
   const AC = window.AudioContext || window.webkitAudioContext;
   const orig = AC.prototype.createBufferSource;
   AC.prototype.createBufferSource = function () { const s = orig.call(this); const st = s.start; s.start = function () { window.__played++; return st.apply(this, arguments); }; return s; };
-  MediaDevices.prototype.getUserMedia = async () => { const ctx = new AC(); const osc = ctx.createOscillator(); osc.frequency.value = 440; const dst = ctx.createMediaStreamDestination(); osc.connect(dst); osc.start(); ctx.resume().catch(() => {}); return dst.stream; };
+  MediaDevices.prototype.getUserMedia = async () => { const ctx = new AC(); const osc = ctx.createOscillator(); osc.frequency.value = 440; const dst = ctx.createMediaStreamDestination(); const gain = window.__gain = ctx.createGain(); osc.connect(gain); gain.connect(dst); osc.start(); ctx.resume().catch(() => {}); return dst.stream; };
   const OW = window.WebSocket;
-  window.WebSocket = class extends OW { constructor(...a) { super(...a); this.addEventListener('message', (e) => { if (typeof e.data === 'string') { try { window.__in.push(JSON.parse(e.data)); } catch {} } }); } };
+  window.WebSocket = class extends OW { constructor(...a) { super(...a); window.__socket = this; this.addEventListener('message', (e) => { if (typeof e.data === 'string') { try { window.__in.push(JSON.parse(e.data)); } catch {} } }); } };
 })();`;
 
 const today = localDate(ctx.now());
@@ -87,6 +87,7 @@ try {
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(at.x, at.y);
   const voice = () => page.evaluate(() => document.querySelector('#cv-hold').dataset.voice);
+  const gain = (v) => page.evaluate((v) => { window.__gain.gain.value = v; }, v);
   /** 签旁边泡泡里的那句(没有泡泡是空的) */
   const bubble = () => page.evaluate(() => document.querySelector('.vb-say:not([hidden]) b, .vb-think:not([hidden]) b')?.textContent ?? '');
   const inbox = () => page.evaluate(() => window.__in.length);
@@ -151,13 +152,38 @@ try {
   await settled(); await sleep(1500);
   fake.kidText = '往上滑了也算';
   n = await inbox();
+  await gain(0.01); await sleep(400);
   await page.mouse.move(at.x, at.y);
-  await page.mouse.down(); await sleep(600);
-  await page.mouse.move(at.x, at.y - 150, { steps: 6 }); await sleep(600);
+  await page.mouse.down(); await sleep(950);
+  await page.mouse.move(at.x, at.y - 150, { steps: 6 }); await gain(0); await sleep(3600);
+  ok('轻声说话再停顿超过 3 秒:仍显示我在听和音量条', await voice() === 'hold' && await page.locator('.vb-say:not([hidden]) .vb-bars').isVisible(), await bubble());
   await page.mouse.up();
   const jobD = await turnSince(n);
   await page.mouse.move(at.x, at.y);
   ok('按着往上滑 150 点再松手:照样交给老师', Boolean(jobD) && (await since(n, 'kid')).some((m) => String(m.text).includes('往上滑了也算')), JSON.stringify({ jobD }));
+
+  // 5) 新的一下从头算。全零才提醒,采到一点信号就收回。只有这次确实转写为空才提示重说。
+  await settled(); await sleep(1500);
+  fake.kidText = '';
+  n = await inbox();
+  await page.mouse.down(); await sleep(3650);
+  ok('整段采音都是零:3 秒后提示没有声音', await voice() === 'hold-silent', await bubble());
+  await gain(0.01); await sleep(600);
+  ok('收到微弱信号就收回提示', await voice() === 'hold', await bubble());
+  await page.mouse.up(); await sleep(300);
+  const empty = (await since(n, 'kid'))[0];
+  ok('这次确实没认出字才说没听清', empty?.drop === 'unclear' && await voice() === 'unclear', JSON.stringify(empty));
+  await hold(300);
+  ok('按得太短:提示按住,不说没听清', await voice() === 'tap', await bubble());
+
+  // 6) 新的一下已经松手,前一句的空结果才到,不能把这次的等待清掉。
+  fake.mute = 1;
+  await hold(800); await sleep(100);
+  await page.evaluate((m) => window.__socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(m) })), empty);
+  ok('旧的空转写晚到:仍等着新一句', await voice() === 'think', await bubble());
+  fake.conns.at(-1).sock.sendText(JSON.stringify({ type: 'conversation.item.input_audio_transcription.failed' }));
+  await sleep(300);
+  ok('转写服务报错:提示重试,不说没听清', await voice() === 'retry', await bubble());
 
   const err = await page.evaluate(() => window.__err);
   ok('页面没报错', err.length === 0, JSON.stringify(err));

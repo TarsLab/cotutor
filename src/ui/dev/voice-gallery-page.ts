@@ -119,7 +119,7 @@ function finish(cancelled) {
     else { display({ hint:'tap' }); button.shake(); }
     timer = setTimeout(() => display({}), 2000); return;
   }
-  if (performance.now() - started < 400) { display({ hint:'unclear' }); button.shake(); timer = setTimeout(() => display({}), 2000); return; }
+  if (performance.now() - started < 400) { display({ hint:'tap' }); button.shake(); timer = setTimeout(() => display({}), 2000); return; }
   display({ pending:true });
   timer = setTimeout(() => {
     display({ status:'mouth' });

@@ -6,10 +6,10 @@
 /** 按下去:hold 按住说话 · toggle 点一下开 / 关麦(一直听)· hint 不接、晃一下说为什么 */
 export type VoicePress = 'hold' | 'toggle' | 'hint';
 /**
- * 刚才那一下的提示(页面留 2 秒):busy 不在实时、老师在想时按了 · connecting 嘴还没连上时按了 · unclear 太短 / 没听清 ·
+ * 刚才那一下的提示(页面留 2 秒):busy 不在实时、老师在想时按了 · connecting 嘴还没连上时按了 · unclear 确认转写为空 · retry 采音或转写没完成 ·
  * tap 点一下没按住(老师没在说)· stop 点一下让老师停下了 · mute / unmute 一直听时点签关、开麦
  */
-export type VoiceHint = '' | 'busy' | 'connecting' | 'unclear' | 'tap' | 'stop' | 'mute' | 'unmute';
+export type VoiceHint = '' | 'busy' | 'connecting' | 'unclear' | 'retry' | 'tap' | 'stop' | 'mute' | 'unmute';
 
 export interface VoiceIn {
   /** liveStep 的状态(src/runtime/delivery/player.ts 的 LiveStatus) */
@@ -26,8 +26,8 @@ export interface VoiceIn {
   photo: boolean;
   /** 嘴连上了(页面的 LV.ready) */
   ready: boolean;
-  /** 按着:麦克风开上了没有、多久没声音(毫秒) */
   holdAudio: boolean;
+  /** 从麦克风开好起一直没采到非零信号的时长(毫秒)。这一下只要有过信号就一直是 0 */
   silentMs: number;
   /** 按着的是「给老师看」(按住它说):气泡出在它上方 */
   give: boolean;
@@ -59,7 +59,7 @@ export interface VoiceView {
   label: string;
 }
 
-/** 按着多久没声音,泡泡换成「没听到」(麦克风坏了也看得出) */
+/** 麦克风开好后一直没信号才提醒。音量大小和说话间的停顿都不作判断 */
 export const VOICE_SILENT_MS = 3000;
 
 /** 签说的每一句:[主句, 小句]。改了要跑 pnpm run gen:bubble-font(气泡的字体只取这些字) */
@@ -70,11 +70,12 @@ export const VOICE_SAYS = {
   listen: ['嗯，我在听！', ''],
   more: ['好，你接着说！', ''],
   give: ['我边看边听，你说！', ''],
-  silent: ['咦？我没听到声音', '靠近一点，大声说'],
+  silent: ['咦？我没听到声音', ''],
   think: ['嗯……让我想想', ''],
   look: ['让我看看……', ''],
   stop: ['好，我先停下。', '想说话，就按住我'],
   unclear: ['刚才没听清，再说一遍？', ''],
+  retry: ['再按住我试试吧！', ''],
   tap: ['想跟我说话吗？', '按住我说'],
   turn: ['轮到你啦！', '按住我说'],
   turnOpen: ['轮到你啦！', '直接说吧'],
@@ -119,6 +120,7 @@ export function voiceView(i: VoiceIn): VoiceView {
   if (i.open && i.muted) return look('muted', { rest: true });
   if (i.turn) return say(i.open ? 'turn' : 'turn-hold', i.open ? S.turnOpen : S.turn);
   if (!i.open && i.hint === 'unclear') return say('unclear', S.unclear, { shake: true });
+  if (!i.open && i.hint === 'retry') return say('retry', S.retry, { shake: true });
   if (!i.open && i.hint === 'tap') return say('tap', S.tap, { shake: true });
   if (i.fresh) return say(i.open ? 'open-enter' : 'enter', i.open ? S.enterOpen : S.enter);
   return look(i.open ? 'open' : i.status === 'quiet' ? 'idle' : i.status, { rest: true });

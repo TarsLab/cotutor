@@ -627,11 +627,11 @@ ${BOARD_MARK_JS}
   const TV = { feeding: false, wait: null };
   const LV = { on: false, ready: false, ws: null, audio: null, model: initialLive(), cap: { cur: '', catching: false }, jobs: new Set(), hushed: new Set(), turnJob: null, drain: 0, holdAt: 0, diag: null, queued: null, playLine: null, endLine: null, gateOn: false, retries: 0, retryTimer: 0, inkWas: null };
   /** 按住说话的老师签:样子是 voice-view.ts 的 voiceView 给的、画法在 voice-ui.ts(签上只有头像,签说的话是签旁边的泡泡),
-   *  这里只在一处(voiceSync)把按住、开麦、播放和等待状态交给老师签。hint = 刚才那一下的提示(留 2 秒);photo = 这一轮发的是照片;loudAt = 按着时最近一次有声音;
+   *  这里只在一处(voiceSync)把按住、开麦、播放和等待状态交给老师签。hint = 刚才那一下的提示(留 2 秒);photo = 这一轮发的是照片;
    *  reelHold / reelSpeak = 录像里孩子的屏幕这一刻(按着没有、嘴在不在出声) */
   /** 课页老师签显示实时或录像中的通话状态 */
   const teacherButton = voiceButton($('#cv-hold'));
-  const VB = { hint: '', hintT: 0, loudAt: 0, photo: false, silentT: 0, side: 'left', reelHold: null, reelSpeak: false };
+  const VB = { hint: '', hintT: 0, photo: false, silentT: 0, side: 'left', reelHold: null, reelSpeak: false };
 
   // ---- 声音:共享 Audio,首个手势解锁(iOS);不用浏览器合成声(老师配了音色,机械声孩子不习惯) ----
   // 录像里孩子的屏幕在家长页的 iframe 里:用家长页那个 Audio(家长点「看录像」时在手势里解锁过),声音才放得出来
@@ -2483,8 +2483,8 @@ __REEL_DOCK_JS__
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!mic.opening) micDrop(); } else micWarm(); });
   document.addEventListener('pointerdown', () => micWarm(), true);
   document.addEventListener('touchstart', () => {}, { passive: true }); // iOS Safari:没有触摸监听时 :active 不一定触发,按压反馈靠它
-  // 按着时话筒开上了没有(没开上时说的话进不去,开上了气泡里才有音量条)
-  const hold = { audio: false };
+  // 这次按住的编号、话筒何时开好、有没有采到过非零信号。松手后的提示只认本次编号。
+  const hold = { id: 0, audioAt: 0, signal: false };
   let phTimer = 0;
   // ---- 实时的老师:嘴是 realtime,讲稿由它照念,声音从 WebSocket /api/live/<老师>/ws 下来,
   //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
@@ -2497,10 +2497,10 @@ __REEL_DOCK_JS__
     LV.model = r.model;
     for (const f of r.effects) {
       switch (f.kind) {
-        case 'hold': LV.playLine = null; LV.endLine = null; lvSend({ t: 'hold' }); break;
+        case 'hold': LV.playLine = null; LV.endLine = null; lvSend({ t: 'hold', holdId: ++hold.id }); break;
         case 'release': lvSend({ t: 'release', body: data }); break;
-        case 'hush': lvSend({ t: 'hush' }); break;
-        case 'send': lvSend({ t: 'send', body: data }); break;
+        case 'hush': hold.id++; lvSend({ t: 'hush' }); break;
+        case 'send': hold.id++; clearVoiceHint(); lvSend({ t: 'send', body: data }); break;
         case 'enqueue': if (LV.audio) LV.audio.play(data); liveDrainWatch(); break;
         case 'flush': LV.playLine = null; LV.endLine = null; if (LV.audio) LV.audio.flush(); lsFinish(true); break;
         case 'openLecture': liveLecture(); break;
@@ -2548,9 +2548,11 @@ __REEL_DOCK_JS__
     const m = LV.model, holding = m.status === 'holding';
     // fresh:进页那 5 秒签还没淡,旁边是「按住我,跟我说话!」(录像里不出)
     const fresh = Boolean(S.stage) && !$('#cv-hold').classList.contains('ghost');
-    return voiceIn({ status: m.status, open: m.open, hearing: m.hearing, ducked: m.ducked, muted: m.muted, turn: m.turn, pending: S.pending, photo: VB.photo, ready: LV.ready, holdAudio: holding && hold.audio, silentMs: holding && hold.audio ? Date.now() - Math.max(VB.loudAt, LV.holdAt) : 0, give: holding && LV.holdKind === 'give', fresh, hint: VB.hint });
+    const holdAudio = holding && Boolean(hold.audioAt);
+    const silentMs = holdAudio && !hold.signal ? Date.now() - hold.audioAt : 0;
+    return voiceIn({ status: m.status, open: m.open, hearing: m.hearing, ducked: m.ducked, muted: m.muted, turn: m.turn, pending: S.pending, photo: VB.photo, ready: LV.ready, holdAudio, silentMs, give: holding && LV.holdKind === 'give', fresh, hint: VB.hint });
   };
-  /** 课页老师签跟着通话状态显示。按着没声音满 3 秒换提示。 */
+  /** 课页老师签跟着通话状态显示。麦克风开好满 3 秒还没采到信号才换提示。 */
   function voiceSync() {
     if (!S.pending) VB.photo = false;
     const side = document.body.classList.contains('hand-left') ? 'right' : 'left';
@@ -2568,8 +2570,12 @@ __REEL_DOCK_JS__
     if (LV.model.status === 'holding') { ph.textContent = v.say; ph.dataset.holding = '1'; }
     else if (ph.dataset.holding) { delete ph.dataset.holding; ph.textContent = PH_IDLE(); }
     clearTimeout(VB.silentT);
-    if (v.bars && LV.model.status === 'holding') { const left = VOICE_SILENT_MS - (Date.now() - Math.max(VB.loudAt, LV.holdAt)); if (left > 0) VB.silentT = setTimeout(voiceSync, left + 30); }
+    if (v.bars && LV.model.status === 'holding' && !hold.signal) VB.silentT = setTimeout(voiceSync, Math.max(0, VOICE_SILENT_MS - (Date.now() - hold.audioAt)) + 30);
   }
+  const clearVoiceHint = () => {
+    clearTimeout(VB.hintT); VB.hint = '';
+    clearTimeout(phTimer); $('#ph').textContent = PH_IDLE();
+  };
   /** 刚才那一下的提示:泡泡里的话留 2 秒、晃一下(每按一次都晃;停下了、开关麦不晃);ph = 手机输入条上那行字 */
   const voiceHint = (k, ph) => {
     VB.hint = k; clearTimeout(VB.hintT); VB.hintT = setTimeout(() => { VB.hint = ''; voiceSync(); }, 2000);
@@ -3033,11 +3039,14 @@ __REEL_DOCK_JS__
     // 字幕换成这句(这句的动作由 lsTick 落到页上)
     liveSay(text);
   };
-  /** 按头像没说出话,服务端当没按(空的转写):不等老师,头像晃一下「再说一次」;一起交出去的笔老师没看到,「给老师看」回来 */
-  const holdDropped = () => {
+  /** 这一下最终没交给老师:不再等,还原「给老师看」。已经开始下一次操作就不碰它的等待状态和笔。 */
+  const holdDropped = (m) => {
+    if (m.holdId !== hold.id || LV.model.status === 'holding') return;
+    hold.id++;
     S.pending = false; VB.photo = false;
     if (LV.inkWas !== null) { LS.inkAt = Math.min(LS.inkAt, LV.inkWas); LV.inkWas = null; lsShow(); }
-    voiceHint('unclear', '没听清,再按住说一次');
+    if (m.drop === 'unclear') voiceHint('unclear', '没听清,再按住说一次');
+    else voiceHint('retry', VOICE_SAYS.retry[0]);
     renderSubtitle();
   };
   /** 脑开始写这一轮:话题定下来,拉今天(讲稿与动作从那里来) */
@@ -3096,8 +3105,8 @@ __REEL_DOCK_JS__
         LV.cap.cur += m.delta; renderSubtitle();
         break;
       case 'read': liveRead(String(m.job || ''), Number(m.line), String(m.text || ''), m.play === true, m.echo === true); break;
-      // 按头像没说出话:服务端当没按,不会有这一轮(holdDropped);keep = 老师在想时按的,那一轮照常念,接着等
-      case 'kid': if (m.keep) break; if (!String(m.text || '').trim()) holdDropped(); else if (LV.model.open) { S.pending = true; if (!S.waitSince) S.waitSince = Date.now(); renderSubtitle(); } break;
+      // 空转写也可能和前一句并在一起交给老师。只有服务端明确说这一下没交才收掉等待。
+      case 'kid': if (m.drop) holdDropped(m); else if (LV.model.open && m.text) { S.pending = true; if (!S.waitSince) S.waitSince = Date.now(); renderSubtitle(); } break;
       case 'turn': liveTurn(m); break;
       case 'flush': liveDispatch({ type: 'flush' }); break;
       case 'err': S.pending = false; renderSubtitle(); break;
@@ -3154,8 +3163,11 @@ __REEL_DOCK_JS__
           const lv = Math.min(1, v * 4);
           holdLvRec(lv);
           teacherButton.level(lv);
-          // 有声音了:3 秒没声音那句小字收回
-          if (lv > 0.12) { VB.loudAt = Date.now(); if (teacherButton.el.dataset.voice === 'hold-silent') voiceSync(); }
+          // 2026-12-06 iPad:峰值 RMS 只有 0.01 的长句也能完整转写。和 micProbe 一样只查纯零。
+          if (v > 0 && !hold.signal) {
+            hold.signal = true; clearTimeout(VB.silentT);
+            if (teacherButton.el.dataset.voice === 'hold-silent') voiceSync();
+          }
           if (LV.diag && v > LV.diag.peak) LV.diag.peak = v;
           return;
         }
@@ -3221,7 +3233,7 @@ __REEL_DOCK_JS__
     if (ws) { ws.onclose = null; try { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'bye' })); ws.close(); } catch {} }
     liveAudioDrop();
     clearInterval(LV.drain); LV.drain = 0;
-    clearTimeout(VB.hintT); clearTimeout(VB.silentT); VB.hint = ''; VB.photo = false; VB.loudAt = 0;
+    clearVoiceHint(); clearTimeout(VB.silentT); VB.photo = false;
     if (press && !press.held) { clearTimeout(press.timer); press = null; }
     if (!LV.on) return;
     LV.on = false;
@@ -3242,27 +3254,29 @@ __REEL_DOCK_JS__
     $('#st-go').classList.toggle('holding', LV.holdKind === 'give');
     setBar(barNext(S.bar, 'holdStart'));
     silence();
-    hold.audio = false; voiceSync();
+    clearVoiceHint(); hold.audioAt = 0; hold.signal = Boolean(fed); voiceSync();
     holdRec('down');
     LV.holdAt = Date.now();
     const gesture = press;
     const d = LV.diag = liveDiagOf();
     liveDispatch({ type: 'press' });
     renderSubtitle();
-    if (fed) { d.mark('fed'); hold.audio = true; voiceSync(); holdRec('audio'); return; }
-    micOpen().then((how) => { d.mark('mic', how); return mic.stream && LV.audio ? LV.audio.use(mic.stream) : Promise.reject(new Error('no mic')); }).then(() => { d.mark('audio', LV.audio.ctx ? LV.audio.ctx.state : ''); if (press === gesture && press?.live) { hold.audio = true; voiceSync(); holdRec('audio'); } }, (e) => d.mark('fail', String(e && (e.name || e.message))));
+    const ready = () => { hold.audioAt = Date.now(); voiceSync(); holdRec('audio'); };
+    if (fed) { d.mark('fed'); ready(); return; }
+    micOpen().then((how) => { d.mark('mic', how); return mic.stream && LV.audio ? LV.audio.use(mic.stream) : Promise.reject(new Error('no mic')); }).then(() => { d.mark('audio', LV.audio.ctx ? LV.audio.ctx.state : ''); if (press === gesture && press?.live) ready(); }, (e) => d.mark('fail', String(e && (e.name || e.message))));
   };
-  /** 松手:告诉服务端 release(嘴马上接住);太短(不到 0.4 秒)、麦克风没开上、aborted(触摸被收走、切走、关页)= 作废(hush)——麦克风没开上时说「没听清」,不能什么都不出(2026-10-19 真机:按了几次都没反应)。
+  /** 松手:告诉服务端 release。太短(不到 0.4 秒)、麦克风没开上、aborted(触摸被收走、切走、关页)都作废(hush),没交转写就不说没听清。
    *  没有上滑取消:签在屏幕边的正中,往上只是沿着边走、还压到「给老师看」(2026-12-01 实测:一周里孩子上滑取消的 49 次几乎都没出声,说长句时手指一偏整段就丢)。
    *  sys = 不是孩子松的手,是系统抢走了这次触摸(pointercancel:iPadOS 底部手势等);行为照旧发出去,voice-diag 记 cancel 不记 up,好分清 */
   const liveRelease = (aborted, sys) => {
     const long = Date.now() - LV.holdAt >= 400;
-    const keep = !aborted && hold.audio && long;
+    const keep = !aborted && Boolean(hold.audioAt) && long;
+    clearTimeout(VB.silentT); hold.audioAt = 0;
     const kind = LV.holdKind; LV.holdKind = null;
     $('#st-go').classList.remove('holding');
     const d = LV.diag; LV.diag = null;
     if (d) { d.mark(sys ? 'cancel' : 'up', keep ? 'sent' : aborted ? 'abort' : !long ? 'short' : 'nomic'); liveDiagSend(d); }
-    holdEnd(keep ? 'sent' : aborted ? 'cancel' : 'unclear');
+    holdEnd(keep ? 'sent' : 'cancel');
     setBar(barNext(S.bar, keep ? 'holdEnd' : 'holdCancel'));
     if (LV.audio) LV.audio.wake().catch(() => {});
     if (!LV.on) return;
@@ -3270,7 +3284,7 @@ __REEL_DOCK_JS__
       liveDispatch({ type: 'cancel' });
       // 按住「给老师看」没说出话(太短、麦克风没开上):照轻点交画;作废的不交
       if (kind === 'give' && !aborted) { giveTap(); renderSubtitle(); return; }
-      if (!aborted) voiceHint('unclear', long ? '没听清,再按住说一次' : '');
+      if (!aborted) voiceHint(long ? 'retry' : 'tap', long ? VOICE_SAYS.retry[0] : '');
       renderSubtitle();
       return;
     }

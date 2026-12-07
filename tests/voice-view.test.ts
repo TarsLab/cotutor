@@ -33,9 +33,11 @@ check('看图时再按一次，仍能看到眼睛', V({ pending: true, photo: tr
 check('下一句出声立即结束等待', V({ status: 'mouth', pending: true, hint: 'busy' }).bubble === '');
 check('嘴在说时脑还在写:照「老师在说」(嘴的声音优先)', V({ status: 'mouth', pending: true }).key === 'tutor');
 
-// 按着没声音:3 秒后给出提示
-check('按着没声音不满 3 秒:还是「按着在说」', V({ status: 'holding', holdAudio: true, silentMs: VOICE_SILENT_MS - 1 }).key === 'hold');
-check('按着没声音满 3 秒:「咦?我没听到声音」', V({ status: 'holding', holdAudio: true, silentMs: VOICE_SILENT_MS }).say === VOICE_SAYS.silent[0]);
+// 开麦等待不计入无信号时间。轻声、停顿和采音全零走 probe-live-stop.mjs 的模拟麦克风。
+check('麦克风还在开:不提示没听到声音', V({ status: 'holding', silentMs: VOICE_SILENT_MS }).key === 'hold-wait');
+check('麦克风开好后无信号不满 3 秒:继续显示音量条', V({ status: 'holding', holdAudio: true, silentMs: VOICE_SILENT_MS - 1 }).bars);
+check('开好 3 秒仍无信号:提醒没听到声音,不要求大声说', V({ status: 'holding', holdAudio: true, silentMs: VOICE_SILENT_MS }).say === VOICE_SAYS.silent[0] && !VOICE_SAYS.silent[1]);
+check('采音或转写没完成:提示重试,不说没听清', V({ hint: 'retry' }).say === VOICE_SAYS.retry[0] && !VOICE_SAYS.retry[0].includes('没听清'));
 check('没有「往上滑,松手就不算」(签在屏幕边的正中)', !VOICE_SCENES.some((s) => s.expect === 'cancel') && !Object.values(VOICE_SAYS).flat().some((x) => /不算/.test(x)));
 
 // 接不接按
@@ -45,7 +47,7 @@ check('一直听:都是开关麦', VOICE_SCENES.filter((s) => s.input.open).ever
 check('一直听时点一下没按住的提示不出(点一下就是开关麦)', V({ open: true, hint: 'tap' }).key === 'open');
 
 // 提示:晃一下;平时不晃
-check('提示都晃一下', (['busy', 'connecting', 'unclear', 'tap'] as const).every((h) => V({ hint: h, pending: h === 'busy' }).shake));
+check('提示都晃一下', (['busy', 'connecting', 'unclear', 'retry', 'tap'] as const).every((h) => V({ hint: h, pending: h === 'busy' }).shake));
 check('没提示时不晃', VOICE_SCENES.filter((s) => !s.input.hint).every((s) => !V(s.input).shake));
 check('忙时轻点仍只显示「老师在想」', V({ pending: true, hint: 'busy' }).say === VOICE_SAYS.think[0] && !V({ pending: true, hint: 'busy' }).sub);
 

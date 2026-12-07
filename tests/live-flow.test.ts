@@ -173,38 +173,41 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
 
   // ---- 按头像没说出话当没按(2026-11-30 孩子边读边划,笔碰到头像):嘴不出声、不交给脑,孩子端收到空的转写 ----
   // 转写是空的;页上有新画的(带着板松手)也一样不交;按住「给老师看」没说出话照交板
-  const silent = async (body: Record<string, unknown>, voice: boolean): Promise<{ ok: boolean; why: string }> => {
+  const silent = async (body: Record<string, unknown>, voice: boolean, drop: 'unclear' | 'retry'): Promise<{ ok: boolean; why: string }> => {
     await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
     const n = k.msgs.length, r = c.responses.length, cm = c.commits;
-    k.ws.send(JSON.stringify({ t: 'hold' }));
+    k.ws.send(JSON.stringify({ t: 'hold', holdId: 101 }));
     if (voice) k.ws.send(loud());
     k.ws.send(JSON.stringify({ t: 'release', body }));
     const heard = await until(() => k.msgs.slice(n).some((m) => m.t === 'kid'));
     await sleep(600);
-    const ok = heard && c.responses.length === r && has({ msgs: k.msgs.slice(n) }, (m) => m.t === 'kid' && m.text === '') && !k.msgs.slice(n).some((m) => m.t === 'turn') && (voice || c.commits === cm);
+    const ok = heard && c.responses.length === r && has({ msgs: k.msgs.slice(n) }, (m) => m.t === 'kid' && m.text === '' && m.drop === drop && m.holdId === 101) && !k.msgs.slice(n).some((m) => m.t === 'turn') && (voice || c.commits === cm);
     return { ok, why: JSON.stringify({ commits: c.commits - cm, r: c.responses.slice(r), msgs: k.msgs.slice(n) }) };
   };
   fake.kidText = '';
   {
-    const a = await silent({}, true);
-    check('转写空的:嘴不出声(不说没听清)、孩子端收到空的转写、不交给脑', a.ok, a.why);
-    const b = await silent({ action: 'submit', give: false }, true);
+    const a = await silent({}, true, 'unclear');
+    check('转写确实为空:只提示本次按住没听清、不交给脑', a.ok, a.why);
+    const b = await silent({ action: 'submit', give: false }, true, 'unclear');
     check('页上有新画的、按头像没说出话:板也不交', b.ok, b.why);
   }
 
   // ---- 按着一块声音都没到(2026-10-19 iPad 麦克风没开):不 commit,同样当没按 ----
   {
     fake.kidText = '不该有这句';
-    const a = await silent({}, false);
-    check('按着没声音:不 commit、嘴不出声、孩子端收到空的转写、不交给脑', a.ok, a.why);
+    const a = await silent({}, false, 'retry');
+    check('没采到音频:不 commit、不交给脑,提醒重试而不说没听清', a.ok, a.why);
   }
 
-  // ---- commit 没收下(百炼回 buffer too small):照转写空的办 ----
+  // ---- commit 没收下或转写报错:不能说没听清 ----
   {
     fake.failCommit = true;
-    const a = await silent({}, true);
+    const a = await silent({}, true, 'retry');
     fake.failCommit = false;
     check('commit 没收下:嘴不出声、不交给脑', a.ok, a.why);
+    fake.failTranscript = true;
+    const b = await silent({}, true, 'retry');
+    check('转写服务报错:不说没听清', b.ok, b.why);
   }
 
   // ---- 按住「给老师看」没说出话:板照交 ----
@@ -358,6 +361,30 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
 }
 
 {
+  // 松手后等转写的几秒也在用音频缓冲。心跳的静音和 clear 不该插进来,断线就补这句。
+  liveDeps.heartbeatMs = 80;
+  const k = await connect('chinese-tutor');
+  await until(() => has(k, (m) => m.t === 'ready'));
+  delete liveDeps.heartbeatMs;
+  const c = fake.conns.at(-1)!;
+  fake.kidText = '断线后补上';
+  fake.mute = 1;
+  k.ws.send(JSON.stringify({ t: 'hold', holdId: 33 }));
+  k.ws.send(loud());
+  k.ws.send(JSON.stringify({ t: 'release', body: {} }));
+  await until(() => c.commits === 1);
+  const audio = c.audio, clears = c.clears;
+  await sleep(300);
+  check('等转写时不推心跳、不清缓冲', c.audio === audio && c.clears === clears);
+  c.sock.close();
+  const recovered = await until(() => has(k, (m) => m.t === 'turn'), 10000);
+  check('等转写时断线:自动重推一次,没提示重说', recovered && fake.conns.at(-1)?.commits === 1 && has(k, (m) => m.t === 'kid' && m.text === fake.kidText) && !k.msgs.some((m) => m.drop), JSON.stringify(k.msgs));
+  await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
+  k.ws.send(JSON.stringify({ t: 'bye' }));
+  await until(() => k.closed !== null);
+}
+
+{
   // ---- 转写卡住(2026-12-06 真百炼:一通里从第 15 分钟起一句要 5–28 秒,孩子等了 58.7 秒):换一条连接,把那一下的声音重推要转写 ----
   liveDeps.heardWaitMs = 400;
   const k = await connect('chinese-tutor');
@@ -373,16 +400,16 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   const fresh = fake.conns[n0];
   check('转写卡住:旧连接关掉、换一条,那一下的声音推到新连接上 commit;孩子端收到转写、这一轮照常开;没收到 end / down', okTurn && c.closed && fresh !== undefined && fresh.commits === 1 && fresh.audio === 3200 && has(k, (m) => m.t === 'kid' && m.text === '转写卡住了也要听到') && !k.msgs.some((m) => m.t === 'end' || m.t === 'down'), JSON.stringify({ okTurn, oldClosed: c.closed, conns: fake.conns.length - n0, commits: fresh?.commits, audio: fresh?.audio, kid: k.msgs.filter((m) => m.t === 'kid') }));
   await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
-  // 重推了还卡:不再推,照转写是空的办(头像晃一下「再说一次」),不开新的一轮
+  // 重推了还卡:不再推,提示重试,不开新的一轮
   const n1 = fake.conns.length;
   const nk = k.msgs.length;
   fake.mute = 2;
   k.ws.send(JSON.stringify({ t: 'hold' }));
   k.ws.send(loud());
   k.ws.send(JSON.stringify({ t: 'release', body: {} }));
-  const okEmpty = await until(() => k.msgs.slice(nk).some((m) => m.t === 'kid' && m.text === ''), 5000);
+  const okEmpty = await until(() => k.msgs.slice(nk).some((m) => m.t === 'kid' && m.drop === 'retry'), 5000);
   await sleep(600);
-  check('重推了还卡:不再推,孩子端收到空的转写,不开新的一轮;电话不挂', okEmpty && fake.conns.length === n1 + 1 && fake.conns[n1].commits === 1 && !k.msgs.slice(nk).some((m) => m.t === 'turn' || m.t === 'end' || m.t === 'down') && k.closed === null, JSON.stringify({ okEmpty, conns: fake.conns.length - n1, msgs: k.msgs.slice(nk).map((m) => m.t) }));
+  check('重推了还卡:只提示重试,不说没听清,不开新的一轮;电话不挂', okEmpty && fake.conns.length === n1 + 1 && fake.conns[n1].commits === 1 && !k.msgs.slice(nk).some((m) => m.drop === 'unclear' || m.t === 'turn' || m.t === 'end' || m.t === 'down') && k.closed === null, JSON.stringify({ okEmpty, conns: fake.conns.length - n1, msgs: k.msgs.slice(nk).map((m) => m.t) }));
   fake.mute = 0;
   delete liveDeps.heardWaitMs;
   k.ws.send(JSON.stringify({ t: 'bye' }));
@@ -476,15 +503,32 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   await sleep(1200);
 
   n = k.msgs.length;
-  fake.kidTexts = ['雪孩子最后到', '天上去了'];
-  say('');
-  say('');
+  fake.kidTexts = ['', '雪孩子最后到', '天上去了', ''];
+  for (let i = 0; i < 4; i++) say('');
   const jobD = await turnAfter(n);
   await settled();
   await sleep(300);
   const msgD = indexOf(today).messages.find((m) => m.job === jobD);
+  const kids = k.msgs.slice(n).filter((m) => m.t === 'kid');
+  check('连按时前后两下为空,中间有字:不提示重说,不清掉等待', kids.length === 4 && kids[0].keep && kids[3].keep && !kids.some((m) => m.drop), JSON.stringify(kids));
   check('松手后马上又按住说、前一句还没交给脑 → 两句并成一条交给老师(只开一轮)', msgD?.text === '雪孩子最后到\n天上去了' && k.msgs.slice(n).filter((m) => m.t === 'turn').length === 1, JSON.stringify({ text: msgD?.text, turns: k.msgs.slice(n).filter((m) => m.t === 'turn').length }));
   fake.kidTexts = [];
+
+  // 前一句的结果在下一次按下和松手之间才回来,下一次松手转写为空,不能把刚交给老师的那句丢掉。
+  n = k.msgs.length;
+  const c = fake.conns.at(-1)!;
+  const commits = c.commits;
+  fake.mute = 1;
+  say('');
+  k.ws.send(JSON.stringify({ t: 'hold' }));
+  k.ws.send(loud());
+  await until(() => c.commits > commits && k.msgs.slice(n).filter((m) => m.t === 'state' && m.holding).length >= 2);
+  c.sock.sendText(JSON.stringify({ type: 'conversation.item.input_audio_transcription.completed', transcript: '还有个问题' }));
+  const jobE = await turnAfter(n);
+  k.ws.send(JSON.stringify({ t: 'release', body: {} }));
+  const resumed = await until(() => readsOf(jobE) > 0, 10000);
+  check('前一句在后一句按着时认出字、后一句为空:照常回答,不提示重说', resumed && k.msgs.slice(n).some((m) => m.t === 'kid' && m.keep) && !k.msgs.slice(n).some((m) => m.drop), JSON.stringify(k.msgs.slice(n).filter((m) => m.t === 'kid')));
+  await settled();
   k.ws.send(JSON.stringify({ t: 'bye' }));
   await until(() => k.closed !== null);
 }

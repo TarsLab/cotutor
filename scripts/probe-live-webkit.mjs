@@ -133,6 +133,7 @@ try {
   writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   await ctx.reload();
   const nc = fake.conns.length;
+  await page.locator('#st-x').click();
   await page.locator('#tabs [data-tutor="chinese-tutor"]').click();
   await page.locator('.pc.front [data-tile="check"]').click();
   await page.waitForSelector('#stage.on #cv-hold');

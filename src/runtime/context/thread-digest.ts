@@ -2,18 +2,34 @@
  * 长话题的前情(API 运行时整段压缩的那一轮用,src/runtime/runner.ts):照索引按先后拼——
  * 孩子的原话(「给老师看」、拍照、看小课堂各写成一句)、老师说的讲稿。
  * 不交给模型去摘:不花钱、不用等、不会编出孩子没说过的话(要一句句攒孩子原话的话题,原话一个字不能动)。
+ * 老师说的只有最近 FULL_TURNS 轮原样给,更早的只留开头一句:每次压缩都从头拼,原样全给前情只会越拼越长,
+ * 2026-12-06 检查作业一个话题压了 15 次,前情拼到 1.8 万字(老师说的占 1.3 万),两次压缩之间从 15 轮缩到 5 轮。
+ * 拿那个话题照现在这样拼:最后一次前情约 8 千字,估下来压 11 次,两次之间稳在 12–15 轮。
  * 铺着页的一节课最后加一段「讲到哪了」(lessonProgress):照讲稿里落到页上的动作数,翻过哪几页、看过哪几处、现在在哪,不让模型自己总结。
  */
 import type { ConversationMessage } from '../../schema/index.ts';
 
-export const DIGEST_HEAD = '(应用注:这个话题前面聊得长了,之前的对话不再原样给你。下面是前面的经过,按先后:孩子的原话、你说过的话。接着往下教,讲过的、做过的别再重复。)';
+export const DIGEST_HEAD = '(应用注:这个话题前面聊得长了,之前的对话不再原样给你。下面是前面的经过,按先后:孩子的原话、你说过的话(早的只留你开头那一句)。接着往下教,讲过的、做过的别再重复。)';
+
+/** 老师说的:最近这么多轮原样给 */
+const FULL_TURNS = 20;
+/** 更早的只留开头一句,最多这么多字 */
+const HEAD_CHARS = 40;
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** 开头一句(到第一个句号、问号、叹号);后面还有话就带「…」 */
+export function firstSentence(s: string): string {
+  const t = s.trim();
+  const head = /^.*?[。！？!?]+[」”』）)]*/su.exec(t)?.[0] ?? t;
+  if (head.length > HEAD_CHARS) return `${head.slice(0, HEAD_CHARS)}…`;
+  return head.length < t.length ? `${head}…` : head;
+}
 
 /** messages:这个话题里这一轮之前的消息,按先后 */
 export function threadDigest(messages: readonly ConversationMessage[]): string {
   const out = [DIGEST_HEAD];
-  messages.forEach((m) => {
+  messages.forEach((m, i) => {
     if (m.backMinutes !== undefined) { out.push(`应用:孩子离开了 ${m.backMinutes} 分钟，刚回来`); return; }
     if (m.bookkeep) out.push('应用:(记账)');
     else {
@@ -29,7 +45,7 @@ export function threadDigest(messages: readonly ConversationMessage[]): string {
       return;
     }
     const said = (m.section?.lines ?? []).map((l) => l.text).join(' ') || m.kidText || '';
-    out.push(`老师:${said}`);
+    out.push(`老师:${i >= messages.length - FULL_TURNS ? said : firstSentence(said)}`);
   });
   const at = lessonProgress(messages);
   if (at) out.push(at);

@@ -849,8 +849,15 @@ function stream(pages: readonly BookPage[]) {
   })));
 }
 
+/**
+ * 同一段原文页上有好几处时先取哪处:near 里的框按先后,哪个框里有就只在那个框里挑;都没有就全部里挑。
+ * latest:页号大的在前(照片按拍的先后排,新拍的在后)。同一份作业拍了几次,印的字每张都有,
+ * 2026-12-06 老师圈「主要」落在最早那张上,孩子正看着最新那张,看不到圈。
+ */
+export interface FindPrefer { near?: readonly Box[]; latest?: boolean }
+
 /** 一段原文在哪。英文明确分开的词要对上词界(「r d」不能命中 words)，其余原文仍可略过标点、换行。 */
-function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null) {
+function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, prefer: FindPrefer = {}) {
   const spacedEnglish = /[A-Za-z][\s_]+[A-Za-z]/.test(text);
   const q = Array.from(text).flatMap((c, i, cs) => PUNCT.test(c) ? [] : [{ c, wordStart: !i || !LATIN.test(cs[i - 1]) }]);
   if (!q.length) return null;
@@ -886,27 +893,33 @@ function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text
         rows[rows.length - 1] = union([last, b])!;
       } else rows.push(b);
     }
-    const local = within && pieces.every(b => b[0] < within[2] && b[2] > within[0] && b[1] < within[3] && b[3] > within[1]);
-    return { refs, rows, py, local };
+    return { refs, rows, py, pieces };
   };
   const found = hits.map(boxOf);
-  const local = found.filter(h => h.local);
-  const candidates = local.length ? local : found;
+  const inside = (h: (typeof found)[number], w: Box): boolean => h.pieces.every(b => b[0] < w[2] && b[2] > w[0] && b[1] < w[3] && b[3] > w[1]);
   // 同一范围里先取单个文字框，再取同一行。表头末尾的 1 和下一格的 2 也可能拼出「12」。
-  return candidates.find(h => h.refs.length === 1) ?? candidates.find(h => h.rows.length === 1) ?? candidates[0];
+  const pick = (cs: typeof found) => {
+    const o = prefer.latest ? [...cs].sort((a, b) => b.refs[0].n - a.refs[0].n) : cs;
+    return o.find(h => h.refs.length === 1) ?? o.find(h => h.rows.length === 1) ?? o[0];
+  };
+  for (const w of prefer.near ?? []) {
+    const local = found.filter(h => inside(h, w));
+    if (local.length) return pick(local);
+  }
+  return pick(found);
 }
 
 /** 一个字词在哪(圈、遮用):只要这几个字的框;跨了行只取第一行那一截 */
-export function bookFind(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null): Box | null {
-  return findText(pages, sheets, text, within)?.rows[0] ?? null;
+export function bookFind(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, prefer?: FindPrefer): Box | null {
+  return findText(pages, sheets, text, prefer)?.rows[0] ?? null;
 }
 
 /**
  * 指着字的记号落在哪(圈、划、加点用):box 同 bookFind;rows = 一行一截(划一句跨行时一行一条);
  * py = 这几个字头上有没有印拼音(圈要把拼音一起圈进去,不切拼音那一行)
  */
-export function bookSpot(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, within?: Box | null): { box: Box; rows: Box[]; py: boolean } | null {
-  const hit = findText(pages, sheets, text, within);
+export function bookSpot(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, prefer?: FindPrefer): { box: Box; rows: Box[]; py: boolean } | null {
+  const hit = findText(pages, sheets, text, prefer);
   return hit ? { box: hit.rows[0], rows: hit.rows, py: hit.py } : null;
 }
 
@@ -933,9 +946,9 @@ const PROBLEM = /^(做一做|练一练|试一试|整理和复习)?\s*的?\s*第?
  *  数学:例 2 · 练一练第 3 题(只写「第 3 题」是这一课里第一个第 3 题)。同名的栏目、例题有几处取第一处,要别的那处写原话
  *  科学:栏目名带序号(探索与实践 2,连着这个栏目下的段、表、图里的字;只写「探索与实践」是第一个)
  * rows = 这一块的字行各自的框(一句原话是每行那一截;舞台照它刷荧光,不按框去猜——跨页的框会把中间的脚注罩进去)。
- * 认不出 = null(应用不动窗,给家长端记一行)。
+ * 认不出 = null(应用不动窗,给家长端记一行)。prefer = 一句原话页上有几处时先取哪处(FindPrefer)。
  */
-export function bookTarget(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[], what: string): { label: string; box: Box; rows: Box[] } | null {
+export function bookTarget(pages: readonly BookPage[], sheets: readonly BookSheet[], blocks: readonly BookBlock[], what: string, prefer?: FindPrefer): { label: string; box: Box; rows: Box[] } | null {
   const q = what.trim().replace(/[「」『』《》""“”]/g, '');
   const r = RANGE.exec(q);
   if (r) {
@@ -995,7 +1008,7 @@ export function bookTarget(pages: readonly BookPage[], sheets: readonly BookShee
     const box = refsBox(pages, sheets, refs);
     return box ? { label: sec.head!, box, rows: refsRows(pages, sheets, refs) } : null;
   }
-  const hit = findText(pages, sheets, q);
+  const hit = findText(pages, sheets, q, prefer);
   if (!hit) return null;
   return { label: q.length > 12 ? `${Array.from(q).slice(0, 12).join('')}…` : q, box: refsBox(pages, sheets, hit.refs)!, rows: hit.rows };
 }

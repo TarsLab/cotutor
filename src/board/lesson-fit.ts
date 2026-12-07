@@ -15,13 +15,14 @@
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
-import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type PhotoText } from '../chalk/index.ts';
+import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
 import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
 import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
+import { photoWindow } from './photo-strip.ts';
 
 /** 一课(或目录)铺哪几页(最多 BOOK_MAX_PAGES 页,数学一个小节能有十几页);认不出 = null。title 是这一课在页上的名字(同名的带编号,lessonName) */
 export function bookLesson(index: BookIndex, name: string | BookLesson | null): { title: string; pages: BookPage[]; entry?: BookLesson } | null {
@@ -113,9 +114,9 @@ const SHEET = { 张: /^第?(\d+)张(?:照片)?的?(.*)$/, 页: /^第?(\d+)页(?:
 type PhotoPage = Extract<PageSource, { kind: 'photo' }>;
 
 /** 照片可按栏目和号找题。省略的栏或张数只有一种可能才移动，课本、练习册仍按自己的分块规则找。 */
-function photoBlockTarget(t: ReturnType<typeof pageText>, what: string, sheet?: number) {
+function photoBlockTarget(t: ReturnType<typeof pageText>, what: string, sheet?: number, prefer?: FindPrefer) {
   const id = photoQuestionId(what);
-  if (!id) return sheet === undefined ? bookTarget(t.pages, t.sheets, t.blocks, what) : null;
+  if (!id) return sheet === undefined ? bookTarget(t.pages, t.sheets, t.blocks, what, prefer) : null;
   const blocks = t.blocks.filter(b => (sheet === undefined || b.area?.n === sheet) && b.no === Number(id.no) && (!id.section || b.head === id.section + '部分'));
   if (blocks.length !== 1) return null;
   // 同张可能还会流出另一栏的 4，没指明张数时别张也可能有 C4。
@@ -145,10 +146,10 @@ function homeworkDay(p: PhotoPage, name: string): string | null {
 }
 
 /** 作业本上「看」:「11月20日」(那天的第一张)、「第 2 张」(今天的)、「11月20日第 2 张」、「…第 3 题」;别的同课本 */
-function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: string): { label: string; box: Box; rows?: Box[] } | null {
+function homeworkTarget(p: PhotoPage, t: ReturnType<typeof pageText>, what: string, prefer?: FindPrefer): { label: string; box: Box; rows?: Box[] } | null {
   const w = what.replace(/\s/g, '');
   const m = /^(今天|\d{1,2}月\d{1,2}日|\d{4}-\d{2}-\d{2})?的?(?:第?(\d+)张(?:照片)?的?(.*))?$/.exec(w);
-  if (!m || (!m[1] && !m[2])) return photoBlockTarget(t, what);
+  if (!m || (!m[1] && !m[2])) return photoBlockTarget(t, what, undefined, prefer);
   const day = m[1] ? homeworkDay(p, m[1]) : (p.day ?? null);
   if (!day) return null;
   if (!m[2] && p.day && p.cardRuns?.some(r => r.day === day && !r.after)) {
@@ -182,9 +183,9 @@ export function photoView(p: PhotoPage, t: ReturnType<typeof pageText>, box: Box
 }
 
 /** 「看」照片页、练习册:第几张(页)、第几张(页)的第几题;别的同课本 */
-function photoTarget(t: ReturnType<typeof pageText>, what: string, unit: keyof typeof SHEET = '张'): { label: string; box: Box; rows?: Box[] } | null {
+function photoTarget(t: ReturnType<typeof pageText>, what: string, unit: keyof typeof SHEET = '张', prefer?: FindPrefer): { label: string; box: Box; rows?: Box[] } | null {
   const m = SHEET[unit].exec(what.replace(/\s/g, ''));
-  if (!m) return unit === '张' ? photoBlockTarget(t, what) : bookTarget(t.pages, t.sheets, t.blocks, what);
+  if (!m) return unit === '张' ? photoBlockTarget(t, what, undefined, prefer) : bookTarget(t.pages, t.sheets, t.blocks, what, prefer);
   const n = Number(m[1]), sh = t.sheets.find((x) => x.n === n);
   if (!sh) return null;
   if (!m[2]) return { label: `第${n}${unit}`, box: [0, sh.top, 1000, sh.top + sh.height] };
@@ -231,8 +232,19 @@ function turnTo(l: Lesson, name: string, src: LessonSource): { page: PageSource 
   return page ? { page } : { why: `课本里没有「${name}」这一课` };
 }
 
-/** 一个动作落到页上;落不了回 why(给家长的一句) */
-export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAct; why?: string } | { why: string; do?: undefined } {
+/**
+ * 看、圈、划、加点、遮、盖找一段原文,页上有好几处时先找哪儿(FindPrefer):
+ * 这一节里老师刚看过的那一块(窗正要移过去);没看过就孩子的窗停在的地方,再是以前看过的那一块;都不在,照片从最新拍的那张往前找。
+ * 这一节里看过 = look 换了(lessonStep 每看一次换一个新的);start 是这一节落动作之前的状态
+ */
+function findPrefer(l: Lesson, start: Lesson, photo: boolean): FindPrefer {
+  if (l.look && l.look !== start.look) return { near: [l.look.box], latest: photo };
+  const view = l.view ? (photo ? photoWindow(l.viewSpace ?? null, l.view) : l.view) : null;
+  return { near: [view, l.look?.box ?? null].filter((b): b is Box => b !== null), latest: photo };
+}
+
+/** 一个动作落到页上;落不了回 why(给家长的一句)。start = 这一节落动作之前的状态(findPrefer) */
+export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson = l): { do: LessonAct; why?: string } | { why: string; do?: undefined } {
   let parts;
   try { parts = actParts(a); } catch (e) { return { why: e instanceof Error ? e.message : String(e) }; }
   if (parts.name === '翻') {
@@ -276,7 +288,8 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
         return hit ? { do: { k: '看', label: hit.label, box: [0, 0, 0, 0], at: hit.at } } : { why: `「${parts.target}」在小课堂《${p.title}》里找不到(写 0:19–0:30,或课里一句原话)` };
       }
       const t = pageText(p, src);
-      const hit = p.kind === 'photo' ? (p.day ? homeworkTarget(p, t, parts.target) : photoTarget(t, parts.target)) : p.kind === 'workbook' ? photoTarget(t, parts.target, '页') : bookTarget(t.pages, t.sheets, t.blocks, parts.target);
+      const prefer = findPrefer(l, start, p.kind === 'photo');
+      const hit = p.kind === 'photo' ? (p.day ? homeworkTarget(p, t, parts.target, prefer) : photoTarget(t, parts.target, '张', prefer)) : p.kind === 'workbook' ? photoTarget(t, parts.target, '页', prefer) : bookTarget(t.pages, t.sheets, t.blocks, parts.target, prefer);
       return hit ? { do: { k: '看', label: hit.label, box: hit.box, ...(hit.rows?.length ? { rows: hit.rows.slice(0, LOOK_ROWS_MAX) } : {}) } } : { why: `「${parts.target}」在《${p.title}》里找不到${p.kind === 'photo' ? '(照片上认出的题要能确定到一道，同号题请注明哪一张、哪一栏)' : ''}` };
     }
     case '圈':
@@ -286,11 +299,11 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
     case '盖': {
       if (p.kind === 'lecture') return { why: `小课堂上${parts.name}不了:请孩子停住了自己画` };
       const t = pageText(p, src);
-      const within = l.look?.box ?? null;
+      const prefer = findPrefer(l, start, p.kind === 'photo');
       const name = parts.name;
       const spots = parts.spots.flatMap((text): { text: string; box: Box }[] => {
-        if (name === '遮' || name === '盖') { const box = bookFind(t.pages, t.sheets, text, within); return box ? [{ text, box }] : []; }
-        const hit = bookSpot(t.pages, t.sheets, text, within);
+        if (name === '遮' || name === '盖') { const box = bookFind(t.pages, t.sheets, text, prefer); return box ? [{ text, box }] : []; }
+        const hit = bookSpot(t.pages, t.sheets, text, prefer);
         if (!hit) return [];
         if (name === '划') return hit.rows.map((box) => ({ text, box }));
         const [x1, y1, x2, y2] = hit.box;
@@ -321,12 +334,12 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource): { do: LessonAc
 }
 
 /** 一串动作照先后落;回落好的(带 do 的)、到这里时这节课的样子、落不了的那几句 */
-export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource): { acts: LineAct[]; lesson: Lesson; why: string[] } {
+export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, start: Lesson = l): { acts: LineAct[]; lesson: Lesson; why: string[] } {
   const why: string[] = [];
   let s = l;
   const out = acts.map((a) => {
     const { do: _old, ...bare } = a;
-    const r = fitAct(s, bare, src);
+    const r = fitAct(s, bare, src, start);
     if (!r.do) { why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 没做:${r.why}`); return bare; }
     if (r.why) why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 做了一部分:${r.why}`);
     s = lessonStep(s, { t: 'act', act: r.do });
@@ -349,7 +362,7 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, 
   let s = l;
   const run = (acts: LineAct[] | undefined): LineAct[] | undefined => {
     if (!acts?.length) return acts;
-    const r = fitActs(s, acts, src);
+    const r = fitActs(s, acts, src, l);
     s = r.lesson;
     why.push(...r.why);
     return r.acts;

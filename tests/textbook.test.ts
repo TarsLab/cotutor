@@ -194,7 +194,7 @@ check('看栏目名;认不出 = null', bookTarget(lp('语文园地一'), bookShe
 const well = bookFind(fish, sheets, '井沿');
 const hitWell = well ? bookPick(fish, sheets, (well[0] + well[2]) / 2, (well[1] + well[3]) / 2) : null;
 check('圈字找到的框,点它中间就是那个字(带拼音)', Boolean(well) && hitWell?.c === '井' && hitWell.py === 'jǐng', JSON.stringify({ well, hitWell }));
-const twice = bookFind(fish, sheets, '井沿', [0, sheets[1].top + 150, 1000, sheets[1].top + 450]);
+const twice = bookFind(fish, sheets, '井沿', { near: [[0, sheets[1].top + 150, 1000, sheets[1].top + 450]] });
 check('同一个词出现两处:先找挨着窗的那一处(认字栏里的)', Boolean(twice && well && twice[1] > well[1] + 100), JSON.stringify({ twice, well }));
 check('点在空白处、点到标点:不算', bookPick(fish, sheets, 5, 5) === null);
 const rows13 = bookRows(fish, sheets, t13!.box);

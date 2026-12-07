@@ -15,7 +15,7 @@
  *    页挪了就告诉页面它挪到哪(pickAt,卡跟着字走),字出了窗、点了页上别处、落笔就告诉页面收卡(pickAt null);页面自己收了卡发 unpick。点在盖住的拼音上就揭开(reveal)。
  *    字印着拼音就一起给(py,卡上显示、照它念);没印的给服务端借来的读音(BookChar 的 say:这一课识字表印的、课文里别处印的)。
  *  - 老师写的田字格(lesson.hanzi):卡在页面上,舞台只告诉页面它贴着的那一处此刻在屏幕上哪(hanziAt,出了窗是 null,卡回到角上);
- *    手指轻点页上别处(不是字、不是写字的格)告诉页面(tap,页面收卡),落笔不收。
+ *    轻点页上别处、落笔都不收它(2026-12-07:孩子手指碰一下页面卡就没了,开了 1.1 秒),孩子点 × 才收。
  *  - 孩子挪完、切完大小停下来:把窗(场景坐标)告诉页面(view),页面报给服务端说成一句「第 55 页:第 7 段」给老师。
  *  - 课本的目录(页面给了 toc:能点的那几项):只能上下滚和点一项翻过去,不点字、不落笔、不双击放大(笔、鼠标在这里都当手指)。
  *    范围是那一行从序号到页码,上下撑到和邻行之间的中线(最多再宽两成行高);平时不画,手指按住一会儿(TOC_PRESS_MS,刚滚起来的不算)、
@@ -106,8 +106,6 @@ export interface BookStageProps {
   onPick?(text: string, at: Box | null, py?: string): void;
   /** 老师写的田字格(lesson.hanzi 的第 n 张)贴着的那一处在屏幕上挪到了哪;null = 出了窗(或没有贴着哪) */
   onHanziAt?(n: number, at: Box | null): void;
-  /** 手指轻点了页上别处(不是字、不是写字的格):页面收老师写的田字格 */
-  onTap?(): void;
   /** 点中的那个字在屏幕上挪到了哪;null = 卡该收了 */
   onPickAt?(at: Box | null): void;
   /** 在田字格(或填空)里写好了(放好):格的 id、笔画(格里的坐标)、照着写的字、是不是填空 */
@@ -374,7 +372,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onTap, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -776,8 +774,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   pickAtRef.current = onPickAt;
   const hanziAtRef = useRef(onHanziAt);
   hanziAtRef.current = onHanziAt;
-  const tapRef = useRef(onTap);
-  tapRef.current = onTap;
   /** 上一次告诉页面的老师田字格贴在哪(没变不再说) */
   const hanziSaid = useRef('');
   const scheduleShot = (): void => {
@@ -1599,7 +1595,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!byPen) { const h = clauseAt(x, y); if (h) { readTap(h.k, h.s); return; } }
     // 页上别处:开着的卡收起来;落在写了念法的块上就念它(笔不点块,照旧写画)
     unpickHere(true);
-    if (!byPen) tapRef.current?.();
     const z = byPen ? null : zoneAt(sx, sy);
     if (z) zoneTap(z);
   };

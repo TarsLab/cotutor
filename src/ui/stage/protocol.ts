@@ -63,8 +63,6 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'pick'; text: string; at?: [number, number, number, number]; /** 课本上这个字印着的拼音 */ py?: string }
   /** 老师写的田字格(lesson.hanzi 的第 n 张)贴着的那一处在屏幕上的框;null = 出了窗、没贴着哪(卡回到角上) */
   | { source: typeof STAGE_SOURCE; type: 'hanziAt'; n: number; at: [number, number, number, number] | null }
-  /** 手指轻点了页上别处(不是字、不是写字的格):页面收老师写的田字格(落笔不收) */
-  | { source: typeof STAGE_SOURCE; type: 'tap' }
   /** 点中的那个字挪了(页滚了、换了大小):卡跟着它;null = 卡该收了(字出了窗、点了页上别处、落笔) */
   | { source: typeof STAGE_SOURCE; type: 'pickAt'; at: [number, number, number, number] | null }
   /** 课本的目录上点了一项(toc 里的课名):页面自己先翻过去,再报给服务端 */

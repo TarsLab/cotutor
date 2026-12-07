@@ -21,7 +21,7 @@
  * 「给老师看」= 舞台先交窗里的图,再发一条 {text:'', action:'submit'};按住说 = 图和这句话一起给老师。
  * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。卡贴着那个字(放在那一行上面或下面空大的一边、小尖角指着它),页滚了跟着走;
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
- * 老师写的田字格(一节课的 hanzi)也在 #st-pick:跟着这节课的状态开、收(tcSync),贴着舞台报的那一处(hanziAt);孩子 ×、轻点页上别处(tap)、点别的字收了报 unhanzi,落笔不收(docs/dev/一节课.md)。
+ * 老师写的田字格(一节课的 hanzi)也在 #st-pick:跟着这节课的状态开、收(tcSync),贴着舞台报的那一处(hanziAt);孩子 ×、长按了别的字收了报 unhanzi;轻点页上别处、点读、落笔不收(docs/dev/一节课.md)。
  * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。
  * 流式:老师还在写时 pending 条目带 partial 讲稿;整轮跑完那节换成正式的,不重播。
  * __TITLE__ / __SHORT__(主屏幕图标下的名字)由路由替换。调试参数(见文末启动):`?tutor=` 只管这一次打开哪位老师;`?device=` 一直留着。
@@ -1428,7 +1428,6 @@ ${HOME_TILES_JS}
     // 长按了一个字:田字格(英文词是四线三格)贴着它,念一遍(在读的先停在这一秒)
     if (m.type === 'pick') { pickShow(m.text, Array.isArray(m.at) ? m.at : null, m.py); pickSay(m.text, m.py); lsKid({ t: 'pick', text: String(m.text || '') }, { k: 'pick', text: m.text }); return; }
     if (m.type === 'hanziAt') { tcPlace(m.n, m.at); return; }
-    if (m.type === 'tap') { if (tcOpen() !== null) pickHide(); return; }
     // 作业本:窗停在哪一天(顶栏跟着写);最后那张白纸上按了拍照、从相册选
     if (m.type === 'day' && typeof m.day === 'string') {
       if (!LS.l || lessonPage(LS.l)?.kind !== 'photo') return;
@@ -1442,8 +1441,9 @@ ${HOME_TILES_JS}
     if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) bpGo(e); return; }
     // 点读:这一课切好了、轻点了一截
     if (m.type === 'readParts') { readPartsSet(m); lsShow(); return; }
-    if (m.type === 'read') { pickHide(); readTap(m); return; }
-    if (m.type === 'hear') { pickHide(); hearTap(m); return; }
+    // 点读一截、一块:收孩子点字的卡,老师写的那张不收
+    if (m.type === 'read') { if (tcOpen() === null) pickHide(); readTap(m); return; }
+    if (m.type === 'hear') { if (tcOpen() === null) pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box, space: m.space }, { k: 'view', box: m.box, space: m.space }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, space: m.space, image: m.image } }); return; }
@@ -1727,7 +1727,7 @@ __PHONICS_JS__
     for (const b of box.querySelectorAll('.hz')) tianzigeReset(b);
     box.replaceChildren(); box.hidden = true; box.classList.remove('anch', 'above', 'below', 'free'); box.style.left = ''; box.style.top = '';
     delete box.dataset.kind; delete box.dataset.n;
-    // 老师写的那张:孩子自己收的(×、点了页上别处、点了别的字)记进这节课,舞台没在跟着字
+    // 老师写的那张:孩子自己收的(×、长按了别的字、翻页)记进这节课,舞台没在跟着字
     if (teacher !== null) { if (fromStage !== true) lsKid({ t: 'hanziOff', n: teacher }, { k: 'unhanzi', n: teacher }); return; }
     if (was && fromStage !== true) postStage({ type: 'control', action: 'unpick' });
   };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 老师写给孩子看的田字格浮层(一节课的 hanzi,docs/dev/一节课.md)在孩子端的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身)。
- * 作业本拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处收起，刷新也不回来;
+ * 作业本拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处不收，点 × 收起，刷新也不回来;
  * 「写算式」照旧写在白纸条上、不弹卡;回首页进课本的课,「白纸写鼓」翻到白纸，卡在页顶居中(作业本这类照片册里 [[翻 白纸]] 回到册上，不开白纸页)。横屏和手机各截一张。
  *
  * 用法:node scripts/probe-hanzi-card.mjs [--out <截图目录>]
@@ -90,9 +90,12 @@ try {
   ok('卡在舞台里、不出屏', first && first.box[0] >= 0 && first.box[1] >= 0 && first.box[0] + first.box[2] <= first.stage[0] && first.box[1] + first.box[3] <= first.stage[1], JSON.stringify(first?.box));
   console.log('  ', await shot('hanzi-photo.png'));
 
-  // 轻点页上别处(舞台左下角,没有字的地方)收起，刷新不回来
+  // 轻点页上别处(舞台左下角,没有字的地方)不收;点 × 收起，刷新不回来
   await click(await evaluate(`(() => { const r = ${stage}.getBoundingClientRect(); return { x: r.left + 30, y: r.bottom - 30 }; })()`));
-  ok('轻点页上别处，卡收起', await until(`${card}.hidden`, 20));
+  await sleep(800);
+  ok('轻点页上别处，老师写的卡还在', await evaluate(teacherCard));
+  await tap('#st-pick-x');
+  ok('点 × 收起', await until(`${card}.hidden`, 20));
   await sleep(600);
   await send('Page.reload');
   await until(`${stage}?.contentDocument?.querySelector('.bk-board')?.dataset.phase === 'ready'`, 60);

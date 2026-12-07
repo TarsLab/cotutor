@@ -465,7 +465,7 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'hear', base, text: b.text.trim() });
       return { thread, say: null };
     }
-    // 孩子收了老师写的那张田字格(×、点了页上别处):不记板的日志,不叫老师
+    // 孩子收了老师写的那张田字格(×、长按了别的字、翻页):不记板的日志,不叫老师
     if (b.k === 'unhanzi') {
       if (typeof b.n !== 'number' || !Number.isInteger(b.n) || b.n < 0) return null;
       return (await step({ t: 'hanziOff', n: b.n })) ? { thread, say: null } : null;

@@ -240,7 +240,7 @@ export type LessonEvent =
   | { t: 'reveal'; text: string }
   /** 点开看了一个字词(弹了田字格) */
   | { t: 'pick'; text: string }
-  /** 孩子收了老师写的那张田字格(×、点了页上别处、点了别的字);n = 收的是哪一张(收之前老师又写了一张就不算) */
+  /** 孩子收了老师写的那张田字格(×、长按了别的字、翻页);n = 收的是哪一张(收之前老师又写了一张就不算) */
   | { t: 'hanziOff'; n: number }
   /** 窗停在了哪 */
   | { t: 'view'; box: Box; space?: PhotoSpace }

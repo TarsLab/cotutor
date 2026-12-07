@@ -183,12 +183,15 @@ export function recentDiaryDates(today: string, days: number): string[] {
 /**
  * 记账任务的消息正文(上下文包由 runner 照常拼在前面;这轮 resume 那个话题的会话,老师记得聊了什么)。
  * 打分够:要 name / textbook / asked / summary / steps / observations;不够或没打:只要 name / textbook / asked / observations。
+ * memory = 这个话题记进记忆还在的几行、记满了没记上的几条(commit.ts 的 threadMemory):有就请老师对一遍,
+ * 后来聊的推翻了的删、改。2026-12-06 孩子说「妈妈打我」,十几分钟后说「我在表演」,前面记的那条没人回头改。
  */
-export function bookkeepingPrompt(opts: { thread: string; rating?: number; keepScore: number; headings: string[]; /** 这个话题里孩子拍了几张作业照片(R5):有就让摘要把图上的东西写成文字 */ photos?: number }): string {
+export function bookkeepingPrompt(opts: { thread: string; rating?: number; keepScore: number; headings: string[]; /** 这个话题里孩子拍了几张作业照片(R5):有就让摘要把图上的东西写成文字 */ photos?: number; memory?: { lines: readonly string[]; over: readonly string[] } }): string {
   const keep = opts.rating !== undefined && opts.rating >= opts.keepScore;
   const graded = opts.rating === undefined ? '家长还没打分' : `家长打了 ${opts.rating} 星${keep ? '' : `(不到 ${opts.keepScore} 星,摘要不进日记)`}`;
+  const review = Boolean(opts.memory?.lines.length);
   const lines = [
-    `学习结束,给刚才这个话题记账(话题 ${opts.thread},${graded})。只回一段「## 记账」,别的一个字都不用写,不用工具:`,
+    `学习结束,给刚才这个话题记账(话题 ${opts.thread},${graded})。${review ? '回一段「## 记账」,记忆要删、要改再加一段「## 记忆」' : '只回一段「## 记账」'},别的一个字都不用写,不用工具:`,
     '',
     '## 记账',
     `- thread: ${opts.thread}`,
@@ -201,6 +204,24 @@ export function bookkeepingPrompt(opts: { thread: string; rating?: number; keepS
     '    - 关于孩子、值得别的老师下次知道的一句话(0–3 条;没有就不写 observations)。孩子的话是机器听写的:同音字、听岔的词是机器的错,不写「他把某字说成某字」「同音字分不清」这类',
   ];
   if (opts.headings.length) lines.push('', '教材目录:', ...opts.headings.map((h) => `- ${h}`));
+  if (review) {
+    lines.push('', '这个话题记进了记忆:', ...opts.memory!.lines.map((l) => `- ${l}`));
+    if (opts.memory!.over.length) lines.push('', '记满了、没记上的:', ...opts.memory!.over.map((l) => `- ${l}`));
+    lines.push(
+      '',
+      '对一遍记进去的。后来聊的推翻了哪条,就删掉或改掉:',
+      '- 后来说是演的、开玩笑的。',
+      '- 照片认错了,或者你看错了页。',
+      '- 只凭一两句就说「他会……」。',
+      ...(opts.memory!.over.length ? ['没记上的哪条更要紧,就把记了的一条改成它。'] : []),
+      '',
+      '## 记忆',
+      '- 删:原话',
+      '- 改:原话 → 新的',
+      '',
+      '原话照上面那一行抄。孩子的记忆那几行带着「孩子:」,写成 `- 孩子:删:原话`。都对就不写「## 记忆」。',
+    );
+  }
   return lines.join('\n');
 }
 

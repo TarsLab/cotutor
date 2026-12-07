@@ -24,8 +24,11 @@ export const BOOKKEEPING_HEADING = '记账';
 /**
  * 「## 记忆」段(能改能删):任何一轮都能写,一行一条 `- …`:缺省新增(应用加日期追加),
  * `- 改:原话 → 新的` 改一行,`- 删:原话` 删一行(按原话找,任何一行都能动);落进 vault 里这位 agent 的记忆文件(`cotutor: memory`),
- * 家长在 Obsidian 里读、改、删。讲课的轮每轮最多 MEMORY_MAX_PER_TURN 条,多的丢并提醒;记账后的整理轮不限,整理完不超过 MEMORY_TIDY_CAP 条。老师不直接写文件。
+ * 家长在 Obsidian 里读、改、删。讲课的轮每轮最多 MEMORY_MAX_PER_TURN 条,一个话题(连它的记账轮)新增最多 MEMORY_MAX_PER_THREAD 条,
+ * 改、删不算;多的丢并提醒。记账后的整理轮不限,整理完不超过 MEMORY_TIDY_CAP 条。老师不直接写文件。
+ * 一个话题的上限:2026-12-06 一个检查作业话题记了 26 条,多是把孩子一次的表演、玩笑记成「他会……」,还有两条是看错了页记下的。
  */
 export const MEMORY_HEADING = '记忆';
 export const MEMORY_MAX_PER_TURN = 2;
+export const MEMORY_MAX_PER_THREAD = 3;
 export const MEMORY_TIDY_CAP = 30;

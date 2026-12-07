@@ -58,6 +58,11 @@ check('最近几天(含今天,跨月)', recentDiaryDates('2026-09-02', 3).join()
   check('打分不够:不要 summary / steps,说明不到几星', !low.includes('summary:') && low.includes('不到 4 星') && !low.includes('教材目录'), low);
   check('没打分', bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [] }).includes('还没打分'));
   check('打没打分都要 asked:照孩子原话挑 1–3 句(2026-10-30)', keep.includes('  asked:\n    - 孩子在这个话题里问的、说的,挑 1–3 句') && low.includes('  asked:'));
+  const review = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], memory: { lines: ['孩子:说妈妈打我', '收尾时会说困了'], over: ['他会演急救来收尾'] } });
+  check('这个话题记进了记忆:列出来请老师对一遍,推翻了的写「## 记忆」删、改;记满了没记上的也列', review.includes('记忆要删、要改再加一段「## 记忆」') && review.includes('这个话题记进了记忆:\n- 孩子:说妈妈打我\n- 收尾时会说困了') && review.includes('记满了、没记上的:\n- 他会演急救来收尾') && review.includes('把记了的一条改成它') && review.includes('`- 孩子:删:原话`'), review);
+  const noOver = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], memory: { lines: ['收尾时会说困了'], over: [] } });
+  check('没有记满的:不提换', !noOver.includes('记满了') && !noOver.includes('改成它'), noOver);
+  check('这个话题没记进记忆:照旧只回「## 记账」', bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], memory: { lines: [], over: ['他会演急救来收尾'] } }).includes('只回一段「## 记账」') && !low.includes('## 记忆'));
   check('有照片:打分够时 summary 那行要求把册子 / 页 / 题号 / 题面写成文字、不写路径;打分不够没有 summary 也就不提', bookkeepingPrompt({ thread: 'x', rating: 5, keepScore: 4, headings: [], photos: 2 }).includes('有 2 张作业照片') && !bookkeepingPrompt({ thread: 'x', rating: 2, keepScore: 4, headings: [], photos: 2 }).includes('作业照片') && !keep.includes('作业照片'));
 }
 check('记账段里挑话题:对上的;只有一条且 thread 写错也认;多条都不对 → null', entryFor({ entries: [{ ...entry, thread: 'a' }, { ...entry, thread: 'b' }] }, 'b')?.thread === 'b' && entryFor({ entries: [{ ...entry, thread: 'wrong' }] }, 'b')?.thread === 'b' && entryFor({ entries: [{ ...entry, thread: 'a' }, { ...entry, thread: 'c' }] }, 'b') === null);

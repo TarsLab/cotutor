@@ -5,10 +5,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkEvidence, childItem, kidSaid, parseProposal, proposalsOf } from '../src/memory/proposals.ts';
+import { checkEvidence, childItem, claimsMisread, kidSaid, parseProposal, proposalsOf } from '../src/memory/proposals.ts';
 import { applyMemoryOps, clipNote, parseMemoryOp, textHash } from '../src/memory/vault-notes.ts';
 import { planVaultMemory, writeVaultMemory, type Vault } from '../src/memory/vault.ts';
-import { memoryLanded, planMemory, recoverPending } from '../src/memory/commit.ts';
+import { memoryLanded, planMemory, recoverPending, threadMemory, threadMemoryAdds } from '../src/memory/commit.ts';
 import { emptyIndex } from '../src/runtime/journal/conversation.ts';
 import type { ConversationIndex, ConversationMessage } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
@@ -45,6 +45,11 @@ check('老师自己讲的当证据 → rejected', checkEvidence('我们一起数
 check('整理轮(thread = null):这一天所有话题里孩子说的', kidSaid(messages, null).join('|') === '我数成35了|另一个话题里说的');
 const ps = proposalsOf(['阵列题先伸手指定行数。证据:「我数成35了」', '他会竖式了。证据:「我会竖式」', '讲慢点'], s1);
 check('一批建议各自带 check', ps.map((p) => p.check).join() === 'verified,rejected,unverified' && ps[0].item === '阵列题先伸手指定行数。', JSON.stringify(ps));
+
+// ---- 说孩子念错、说错的必须带证据(2026-12-06「极乱」那条) ----
+check('念成、说成、读错、拼错算;「读成语」、删不算', claimsMisread('他念拼音念成近音词（jí máng→「极乱」）') && claimsMisread('孩子:会把挨打说成「我在表演」') && claimsMisread('改:读得慢 → 长句常读错') && claimsMisread('拼错声调') && !claimsMisread('他爱读成语故事') && !claimsMisread('删:他把 jí máng 念成极乱') && !claimsMisread('讲慢点他跟得上'));
+const mis = proposalsOf(['他念拼音念成近音词（jí máng→「极乱」）', '他把「主要」读成「只要」。证据:「只要」', '讲慢点他跟得上'], ['这个是只要吗']);
+check('没带证据 → missing;带了、对上了照常;不说念错的没证据照旧 unverified', mis.map((p) => p.check).join() === 'missing,verified,unverified', JSON.stringify(mis));
 
 // ---- 这轮里家长改过:改、删只认一字不差的原话 ----
 const mem = '---\ncotutor: memory\nagent: math-tutor\n---\n\n- 2026-09-01 讲慢点他跟得上,周末例外\n- 2026-09-01 爱用手指数\n';
@@ -104,8 +109,32 @@ try {
   await writeVaultMemory(v, split.child!);
   const cr = await recoverPending(v, { ...emptyIndex('math-tutor', '2026-10-30'), messages: [msg({ job: '1800-1', thread: '1800-1', from: 'kid', text: '我不会', pending: { child: { file: split.child!.file, base: null, hash: textHash(split.child!.text), changes: split.child!.changes, lines: split.child!.lines } } })] });
   check('孩子的记忆写到一半断了:补 childLines,remembered 里标着孩子的记忆', JSON.stringify(cr.index.messages[0].childLines) === JSON.stringify(split.child!.lines) && cr.index.messages[0].remembered?.join() === '孩子的记忆:- 2026-10-30 卡住先说我不会。' && !cr.index.messages[0].memoryLines, JSON.stringify(cr.index.messages[0]));
+
+  // ---- 一个话题新增最多几条(2026-12-06 一个话题记了 26 条);说孩子念错没带证据的不记 ----
+  const capped = await planMemory(v, { agent: 'math-tutor', display: '数学老师', items: ['删:讲慢点他跟得上', '先画图再列式', '分步写竖式'], max: 3, thread: { done: 2, max: 3 }, date: '2026-12-06', said: [], shared: true });
+  check('话题已经新增了 2 条、最多 3 条:新增的第一条记,第二条 over 不写;删不占名额', capped.plan?.changes.join() === '删:讲慢点他跟得上,周末例外,- 2026-12-06 先画图再列式' && capped.proposals.map((p) => p.over ?? false).join() === 'false,false,true' && capped.warnings.some((w) => w.includes('已经新增了 3 条') && w.includes('分步写竖式')), JSON.stringify(capped));
+  const full = await planMemory(v, { agent: 'math-tutor', display: '数学老师', items: ['孩子:着急时会拍桌子'], max: 2, thread: { done: 3, max: 3 }, date: '2026-12-06', said: [], shared: true });
+  check('满了:孩子的记忆那条也不写', full.plan === null && full.child === null && full.proposals[0].over === true, JSON.stringify(full));
+  const tidyAll = await planMemory(v, { agent: 'math-tutor', display: '数学老师', items: ['先画图再列式', '分步写竖式', '数位对齐'], max: null, date: '2026-12-06', said: [], shared: true });
+  check('整理轮不给 thread:不限', tidyAll.proposals.every((p) => !p.over) && tidyAll.plan?.changes.length === 3, JSON.stringify(tidyAll.plan?.changes));
+  const noQuote = await planMemory(v, { agent: 'math-tutor', display: '数学老师', items: ['他把 jí máng 念成极乱'], max: 2, thread: { done: 0, max: 3 }, date: '2026-12-06', said: [], shared: true });
+  check('说孩子念错没带证据:不写,也不占名额,提醒里说为什么', noQuote.plan === null && noQuote.proposals[0].check === 'missing' && !noQuote.proposals[0].over && noQuote.warnings.some((w) => w.includes('没带孩子的原话')), JSON.stringify(noQuote));
 } finally {
   rmSync(root, { recursive: true, force: true });
+}
+
+// ---- 一个话题记了什么:新增占名额,记账那轮列给老师对 ----
+{
+  const add = (after: string) => ({ before: null, after });
+  const ms = [
+    msg({ job: '1150-1', thread: '1150-1', from: 'kid', text: '写完了', memoryLines: [add('- 2026-12-06 写完会问能不能看视频')], childLines: [add('- 2026-12-06 说妈妈打我')] }),
+    msg({ job: '1200-2', thread: '1200-2', from: 'kid', text: '另一个话题', memoryLines: [add('- 2026-12-06 别的话题记的')] }),
+    msg({ job: '1210-3', thread: '1150-1', from: 'kid', text: '我在表演', memoryLines: [{ before: '- 2026-09-01 讲慢点他跟得上', after: '- 2026-12-06 讲慢点才跟得上' }], childLines: [{ before: '- 2026-12-06 说妈妈打我', after: '- 2026-12-06 说妈妈打我,后来说是表演' }], memoryProposals: [{ item: '他会演急救来收尾', target: 'tutor', check: 'unverified', over: true }] }),
+    msg({ job: '1220-4', thread: '1150-1', from: 'kid', text: '再见', memoryLines: [add('- 2026-12-06 收尾时会说困了'), { before: '- 2026-12-06 写完会问能不能看视频', after: null }] }),
+  ];
+  check('前面几轮新增了几条:只数这个话题、只数新增,这一轮不算', threadMemoryAdds(ms, '1150-1', '1220-4') === 2 && threadMemoryAdds(ms, '1150-1', 'x') === 3 && threadMemoryAdds(ms, '1200-2', 'x') === 1);
+  const tm = threadMemory(ms, '1150-1');
+  check('记账时列给老师:还在的(改过的照改后的,删了的不列;孩子的带「孩子:」),和记满了没记上的;话题外改的行不列', JSON.stringify(tm) === JSON.stringify({ lines: ['孩子:说妈妈打我,后来说是表演', '收尾时会说困了'], over: ['他会演急救来收尾'] }), JSON.stringify(tm));
 }
 
 done();

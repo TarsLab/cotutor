@@ -1,8 +1,9 @@
 /**
  * 老师回的结构化段落进 vault:老师(LLM)不直接写 vault,回结构化段由应用落盘,
  * 写了什么、没写成为什么都回给调用方,进这一轮的提醒。
- * - 「## 记忆」:每条先成建议、证据对孩子说过的话(proposals.ts),对不上的不记;其余增 / 改 / 删落进这位 agent 的记忆文件,
- *   `孩子:` 开头的落进孩子的记忆(agent: all,所有老师共用);讲课的轮每轮最多 max 条,多的丢(整理轮 max = null 不限)
+ * - 「## 记忆」:每条先成建议、证据对孩子说过的话(proposals.ts),对不上的、说孩子念错却没带证据的不记;其余增 / 改 / 删落进这位 agent 的记忆文件,
+ *   `孩子:` 开头的落进孩子的记忆(agent: all,所有老师共用);讲课的轮每轮最多 max 条,多的丢(整理轮 max = null 不限);
+ *   一个话题新增最多 thread.max 条(改、删不算),满了的记 over、不写,记账那轮列给老师(threadMemory)
  * - 「## 记账」:这个话题在日记里的一段(打分不够只留孩子问与观察),追加到当天日记
  * 只算不写(planMemory、planDiary):调用方先在这一轮的索引上记 pending,再写(writeVaultMemory、writeDiaryBlock),
  * 写完把 pending 换成 memoryLines / diaryBlock / booked。中间断了由 recoverPending 补。
@@ -11,27 +12,70 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appendDiary, diaryTopic, entryFor, kidQuestions, renderDiaryBlock, tidyQuestions } from './diary.ts';
 import { checkEvidence, childItem, proposalsOf } from './proposals.ts';
-import { CHILD_MEMORY_AGENT, textHash, type MemoryLine } from './vault-notes.ts';
-import type { Bookkeeping, ConversationIndex, ConversationMessage, MemoryProposal, PendingMemory } from '../schema/index.ts';
+import { CHILD_MEMORY_AGENT, memoryLineText, parseMemoryOp, textHash, type MemoryLine } from './vault-notes.ts';
+import { threads, type Bookkeeping, type ConversationIndex, type ConversationMessage, type MemoryProposal, type PendingMemory } from '../schema/index.ts';
 import { planVaultMemory, writeDiary, type MemoryPlan, type Vault } from './vault.ts';
 
 type Seen = { path: string; hash: string; clip: number };
 
+/** 新增的那条(不是改、删) */
+const isAdd = (item: string): boolean => parseMemoryOp(childItem(item)).op === 'add';
+
+/** 这个话题(连它的记账轮)前面几轮新增进记忆的行数,老师自己的和孩子的都算;改、删不算,job 这一轮不算 */
+export function threadMemoryAdds(messages: readonly ConversationMessage[], thread: string, job: string): number {
+  const ths = threads(messages);
+  return messages.reduce((n, m, i) => (ths[i] === thread && m.job !== job ? n + [...(m.memoryLines ?? []), ...(m.childLines ?? [])].filter((l) => l.before === null && l.after !== null).length : n), 0);
+}
+
+/**
+ * 这个话题记进记忆、到现在还在的几行(话题里后来改过的照改后的,删了的不列;孩子的记忆前面写 `孩子:`),
+ * 和新增记满了没记上的几条(over)。记账那轮列给老师对:后来聊的推翻了哪条,就删、改
+ */
+export function threadMemory(messages: readonly ConversationMessage[], thread: string): { lines: string[]; over: string[] } {
+  const ths = threads(messages);
+  const live: { line: string; child: boolean }[] = [];
+  const over: string[] = [];
+  messages.forEach((m, i) => {
+    if (ths[i] !== thread) return;
+    for (const [lines, child] of [[m.memoryLines, false], [m.childLines, true]] as const) {
+      for (const l of lines ?? []) {
+        const at = l.before === null ? -1 : live.findIndex((x) => x.child === child && x.line === l.before);
+        if (at >= 0) live.splice(at, 1, ...(l.after === null ? [] : [{ line: l.after, child }]));
+        else if (l.before === null && l.after !== null) live.push({ line: l.after, child });
+      }
+    }
+    over.push(...(m.memoryProposals ?? []).filter((p) => p.over).map((p) => p.item));
+  });
+  return { lines: live.map((x) => `${x.child ? '孩子:' : ''}${memoryLineText({ before: null, after: x.line })}`), over };
+}
+
 /**
  * 「## 记忆」段 → 建议与要怎么改(不写)。said = 孩子说过的话(proposals.ts 的 kidSaid),证据拿它对;
+ * thread = 这个话题前面已经新增了几条(threadMemoryAdds)、最多几条;整理轮不给,不限;
  * shared = 这位是老师,`孩子:` 的那几条进孩子的记忆(不是的照旧进自己的,前缀留着);
  * seen / childSeen = 这轮上下文包里老师看到的两篇的版本(见 planVaultMemory)。写不进(vault 不在、同名文件没属性)进提醒,不影响这一轮
  */
 export async function planMemory(
   v: Vault,
-  o: { agent: string; display: string; items: readonly string[]; max: number | null; date: string; said: readonly string[]; shared: boolean; seen?: Seen; childSeen?: Seen },
+  o: { agent: string; display: string; items: readonly string[]; max: number | null; thread?: { done: number; max: number }; date: string; said: readonly string[]; shared: boolean; seen?: Seen; childSeen?: Seen },
 ): Promise<{ proposals: MemoryProposal[]; plan: MemoryPlan | null; child: MemoryPlan | null; warnings: string[] }> {
   const warnings: string[] = [];
   if (o.max !== null && o.items.length > o.max) warnings.push(`记忆:一轮最多记 ${o.max} 条,丢了 ${o.items.length - o.max} 条:${o.items.slice(o.max).join(';')}`);
-  const proposals = proposalsOf(o.max === null ? o.items : o.items.slice(0, o.max), o.said);
-  const rejected = proposals.filter((p) => p.check === 'rejected');
+  const checked = proposalsOf(o.max === null ? o.items : o.items.slice(0, o.max), o.said);
+  const rejected = checked.filter((p) => p.check === 'rejected');
   if (rejected.length) warnings.push(`记忆:证据对不上孩子说过的话,没记:${rejected.map((p) => `${p.item}(证据「${p.quote}」)`).join(';')}`);
-  const kept = proposals.filter((p) => p.check !== 'rejected');
+  const missing = checked.filter((p) => p.check === 'missing');
+  if (missing.length) warnings.push(`记忆:说孩子念错、说错的没带孩子的原话,没记:${missing.map((p) => p.item).join(';')}`);
+  // 新增的照写的先后占这个话题剩下的名额;不记的、改、删不占
+  let room = o.thread ? Math.max(0, o.thread.max - o.thread.done) : Infinity;
+  const proposals = checked.map((p): MemoryProposal => {
+    if (p.check === 'rejected' || p.check === 'missing' || !isAdd(p.item)) return p;
+    if (room > 0) { room--; return p; }
+    return { ...p, over: true };
+  });
+  const over = proposals.filter((p) => p.over);
+  if (over.length && o.thread) warnings.push(`记忆:这个话题已经新增了 ${o.thread.max} 条,这几条没记(记账时老师可以拿它换掉一条):${over.map((p) => p.item).join(';')}`);
+  const kept = proposals.filter((p) => p.check !== 'rejected' && p.check !== 'missing' && !p.over);
   const toChild = (p: MemoryProposal): boolean => o.shared && p.target === 'child';
   const plans: { plan: MemoryPlan | null; child: MemoryPlan | null } = { plan: null, child: null };
   for (const [key, agent, display, items, seen] of [

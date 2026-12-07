@@ -53,6 +53,9 @@ try {
   await say('记孩子 我不会');
   const bk = await ctx.runner.bookkeep('math-tutor', DATE, [thread], { tidy: false });
   await bk.done;
+  const bkJob = (await readIndex(ctx.ws, 'math-tutor', DATE)).messages.find((m) => m.bookkeep?.thread === thread)!.job;
+  const bkPrompt = (JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', `${DATE}.${bkJob}.run.json`), 'utf8')) as { prompt: string }).prompt;
+  check('记账那轮的消息列出这个话题新增进记忆的几行,请老师对一遍(改的是话题外的行,不列;孩子的带「孩子:」)', bkPrompt.includes('这个话题记进了记忆:\n- 阵列题先伸手指定行数,再一行点一个。\n- 讲角用手指比划\n- 孩子:卡住时会先说我不会,先肯定他做对的部分。\n') && bkPrompt.includes('记忆要删、要改再加一段「## 记忆」'), bkPrompt.slice(-900));
   const w0 = await writes();
   check('概览:这个话题写进 vault 的每一笔——改、删、带证据的新增、孩子的记忆、日记那段', w0.map((w) => `${w.kind}:${w.text}`).join('|') === 'memory:改:讲慢点他跟得上 → 讲慢点才跟得上|memory:删:爱用手指数|memory:阵列题先伸手指定行数,再一行点一个。|memory:讲角用手指比划|child:孩子的记忆:卡住时会先说我不会,先肯定他做对的部分。|diary:日记:数学 · 三角形的角', JSON.stringify(w0));
   check('对上了孩子原话的带 quote(记忆、孩子的记忆);没证据的没有', w0[2].quote === '我数成35了' && w0[4].quote === '我不会' && !w0[0].quote && !w0[3].quote, JSON.stringify(w0.map((w) => w.quote)));

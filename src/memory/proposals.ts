@@ -2,8 +2,11 @@
  * 「## 记忆」段的一条 → 建议(schema/memory.ts):拆出行首 `孩子:` 与行末 `证据:「…」`,
  * 再拿证据对孩子说过的话。只认孩子发来的消息(diary.ts 的 kidQuestions:from: kid、不是首页按钮上的字、不是「给老师看」的动作);
  * 老师自己讲的、应用派的任务都不算——生成了五道题不等于孩子做完了五道题。
+ * 说孩子念错、说错的必须带证据:孩子的话是听写出来的,老师也会看错页。2026-12-06 老师看着照片的另一面,
+ * 把孩子照页念对的「jí luàn」记成了「把 jí máng 念成极乱」,没带证据,照记了。
  */
 import { kidQuestions } from './diary.ts';
+import { parseMemoryOp } from './vault-notes.ts';
 import { threads, type ConversationMessage, type EvidenceCheck, type MemoryProposal } from '../schema/index.ts';
 
 const CHILD = /^孩子\s*[:：]/;
@@ -39,10 +42,20 @@ export function checkEvidence(quote: string | undefined, said: readonly string[]
   return said.some((s) => norm(s).includes(q)) ? 'verified' : 'rejected';
 }
 
-/** 「## 记忆」段的几条 → 建议,各自带证据对没对上 */
+/** 说孩子念错、说错(念成、读错、说成、拼错……);「读成语」不算 */
+const MISREAD = /[念读说拼](?:成(?!语)|错)/;
+
+/** 这条新增或改成的话里说孩子念错、说错了;删不算 */
+export function claimsMisread(item: string): boolean {
+  const op = parseMemoryOp(childItem(item));
+  return op.op === 'add' ? MISREAD.test(op.text) : op.op === 'change' ? MISREAD.test(op.to) : false;
+}
+
+/** 「## 记忆」段的几条 → 建议,各自带证据对没对上;说孩子念错、说错却没带证据的记 missing */
 export function proposalsOf(items: readonly string[], said: readonly string[]): MemoryProposal[] {
   return items.map((raw) => {
     const p = parseProposal(raw);
-    return { ...p, check: checkEvidence(p.quote, said) };
+    const check = checkEvidence(p.quote, said);
+    return { ...p, check: check === 'unverified' && claimsMisread(p.item) ? 'missing' : check };
   });
 }

@@ -212,6 +212,10 @@ try {
     const mm = i1.messages.find((m) => m.job === s1.job)!;
     const text1 = readFileSync(memFile, 'utf8');
     check('记忆:没有就建 记忆/<显示名>.md,带属性,两条带日期,第三条丢掉并提醒', text1.startsWith('---\ncotutor: memory\nagent: helper\n---\n') && text1.endsWith('- 2026-09-08 讲角用手指比划他马上懂\n- 2026-09-08 家长说别出选择题\n') && !text1.includes('第三条') && mm.remembered?.length === 2 && mm.warnings?.some((w) => w.includes('丢了 1 条')) === true && !mm.parentText?.includes('记忆'), JSON.stringify({ text1, mm }));
+    // 一个话题新增最多三条(2026-12-06):同一话题再记,前一轮记了两条,只剩一个名额;记账那轮列出这个话题记了什么
+    const s1b = await ctx.runner.send('helper', { from: 'system', text: '记住它', thread: s1.job, runtime: 'fake' });
+    const m1b = (await s1b.done).messages.find((m) => m.job === s1b.job)!;
+    check('一个话题新增满三条:多的标 over、不写,提醒里说', m1b.memoryProposals?.map((p) => p.over ?? false).join() === 'false,true' && m1b.warnings?.some((w) => w.includes('已经新增了 3 条') && w.includes('家长说别出选择题')) === true && readFileSync(memFile, 'utf8') === text1, JSON.stringify(m1b));
     writeFileSync(memFile, text1.replace('- 2026-09-08 家长说别出选择题\n', '- 家长改过:可以出选择题\n'));
     const s2 = await ctx.runner.send('helper', { from: 'system', text: '记住它', newThread: true, runtime: 'fake' });
     const i2 = await s2.done;

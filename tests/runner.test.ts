@@ -94,6 +94,7 @@ try {
     // 讲稿与动作写法随 activity 进系统提示。
     const mRules = r.pack.notes?.find((n) => n.role === 'rules')?.text ?? '';
     check('守则:有「想要小课堂」、记忆;不讲卡、没有守卫行', mRules.includes('## 想要小课堂') && mRules.includes('## 记忆') && !mRules.includes('卡宁缺毋滥') && !mRules.includes('{{'), mRules.slice(0, 200));
+    check('守则:「记给家长」怎么写(2026-12-06 说了 22 次没写过一回):讲稿后面写 ## 家长,收的那轮写全', mRules.includes('## 给家长') && mRules.includes('```\n## 家长\n') && mRules.includes('收的那一轮,没核对的、还错着的一次写全'), mRules.slice(mRules.indexOf('## 给家长'), mRules.indexOf('## 给家长') + 300));
     const rs = await ctx.runner.send('science-tutor', { from: 'kid', text: '你好', newThread: true, activity: CHAT_RUN });
     await wait('science-tutor');
     const sysS = String(teacher.requests.at(-1)?.messages.find((m) => m.role === 'system')?.content ?? '');

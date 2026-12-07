@@ -1,24 +1,20 @@
 /**
- * 课本的分块文件(形状在 src/schema/zones.ts):读、写、一课挑哪份。
- *   规则出的  `<workspace>/.cotutor/textbooks/zones/<指纹>/`:建索引后接着出(./textbook-zones-rules.ts),规则或索引的版本变了重出;能重做,不进备份
- *   改好的    `<vault>/教材/.zones/<指纹>/`:编程助手(cotutor textbook push)、工作台写的;点开头,Obsidian 里不显示,备份照样带上
- * 一页一份,文件名照页名(`004.json`、`封面.json`)外加 `book.json`(每页是 PDF 第几页、最后是谁写的);写的时候先写临时文件再改名,写坏了只坏一页。
- * 读不过形状的那一页当没有(给家长端报一行);旧版的(`p078.json`,没写协议版本)读进来就丢,也报一行。
- * 运行时一课挑一份(schema 的 pickZones):这一课的页在 vault 里都有就用 vault 的,不然用规则出的。工作台「还原成规则出的」删掉 vault 里那一课的页(removeZonePages)。
- * 规则出一整册约几十毫秒(人教数学二上 126 页),第一次用到这一册时出完,不分先后。
- * 家长换了课本 PDF(指纹变了),vault 里旧指纹的分块用不上了:staleZoneDirs 列出来,家长端课本页能删、doctor 说一句。
+ * 课堂按整课选用家庭的逐页分块，完整性由 schema 的 pickZones 判断。
+ * 教材/.zones/<指纹> 兼容原 v3 文件；安装 v4 包后，当前代包含已绑定原 PDF 的页和索引。
+ * 工作台写入当前代。缺少完整分块的课用工作区缓存的通用规则；完整包无需生成规则缓存。
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { activeZoneDir, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
+export { vaultZonesDir } from './textbook-disk.ts';
+import { layoutOf } from './textbook-index.ts';
 import { bookFingerprint, textbookFiles } from './textbook-pdf.ts';
 import { ruleZones } from './textbook-zones-rules.ts';
 
 /** 规则出的放哪:cacheDir = `<workspace>/.cotutor/textbooks` */
 export const ruleZonesDir = (cacheDir: string, sha: string): string => join(cacheDir, 'zones', sha);
-/** 改好的放哪:textbooksDir = vault 的 `教材/` */
-export const vaultZonesDir = (textbooksDir: string, sha: string): string => join(textbooksDir, '.zones', sha);
 
 const BOOK = 'book.json';
 
@@ -34,19 +30,27 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 }
 
 export async function readZoneBook(dir: string): Promise<ZoneBook | null> {
-  const raw = await readFile(join(dir, BOOK), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => null);
+  const raw = await readFile(join(await activeZoneDir(dir), BOOK), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => null);
   const r = ZoneBookSchema.safeParse(raw);
   return r.success ? r.data : null;
 }
 
 /** 目录里一页一份的那些文件(book.json、临时文件不算) */
-export const zonePageFiles = async (dir: string): Promise<string[]> => (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith('.json') && x !== BOOK && !x.startsWith('.')).sort();
+const pageFiles = async (dir: string): Promise<string[]> => (await readdir(dir).catch(() => [] as string[])).filter((x) => x.endsWith('.json') && x !== BOOK && !x.startsWith('.')).sort();
+
+export async function zonePageFiles(dir: string): Promise<string[]> {
+  return pageFiles(await activeZoneDir(dir));
+}
 
 /** 一个目录里的分块:PDF 页号 → 那一页;bad = 读不过形状的文件名;old = 旧版的(没写协议版本,读进来就丢) */
 export async function readZoneDir(dir: string): Promise<{ pages: Record<number, ZonePage>; bad: string[]; old: string[] }> {
+  return readPages(await activeZoneDir(dir));
+}
+
+async function readPages(dir: string) {
   const pages: Record<number, ZonePage> = {};
   const bad: string[] = [], old: string[] = [];
-  for (const f of await zonePageFiles(dir)) {
+  for (const f of await pageFiles(dir)) {
     const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => undefined);
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }
     const r = ZoneFileSchema.safeParse(raw);
@@ -60,7 +64,14 @@ export async function readZoneDir(dir: string): Promise<{ pages: Record<number, 
  * 写几页分块进一个目录(每页要带页名:文件名照它起),book.json 记每页是 PDF 第几页、谁写的、什么时候(别的页的记录不动)。
  * rules 给了就是规则出的那份(记规则与索引的版本);styles 给了记进 book.json 的样式表
  */
-export async function writeZonePages(dir: string, book: Pick<ZoneBook, 'title' | 'sha' | 'from'>, pages: readonly ZonePage[], by: ZoneWriter, now = new Date(), styles?: Record<string, string>): Promise<void> {
+export async function writeZonePages(dir: string, book: Pick<ZoneBook, 'title' | 'sha' | 'from'>, pages: readonly ZonePage[], by: ZoneWriter, now = new Date(), styles?: Record<string, string>, beforeWrite?: () => Promise<void>): Promise<void> {
+  await withZoneWrite(dir, async () => {
+    await beforeWrite?.();
+    await writePages(await activeZoneDir(dir), book, pages, by, now, styles);
+  });
+}
+
+async function writePages(dir: string, book: Pick<ZoneBook, 'title' | 'sha' | 'from'>, pages: readonly ZonePage[], by: ZoneWriter, now: Date, styles?: Record<string, string>): Promise<void> {
   await mkdir(dir, { recursive: true });
   const old = await readZoneBook(dir);
   const at = now.toISOString();
@@ -70,6 +81,7 @@ export async function writeZonePages(dir: string, book: Pick<ZoneBook, 'title' |
     title: book.title,
     sha: book.sha,
     ...(by === 'rules' ? { rules: { v: ZONES_RULES_VERSION, index: BOOK_INDEX_VERSION } } : old?.rules ? { rules: old.rules } : {}),
+    ...(same && old.pack ? { pack: old.pack } : {}),
     from: book.from ?? (same ? old.from : undefined),
     pages: { ...(same ? old.pages : {}) },
     ...(styles ? { styles } : same && old.styles ? { styles: old.styles } : {}),
@@ -84,6 +96,10 @@ export async function writeZonePages(dir: string, book: Pick<ZoneBook, 'title' |
 
 /** 删掉几页(PDF 页号;工作台「还原成规则出的」):页的文件和 book.json 里那几页的记录;一页都不剩且没有入库来历就删掉整个目录。回删了几页 */
 export async function removeZonePages(dir: string, pages: readonly number[]): Promise<number> {
+  return withZoneWrite(dir, async () => removePages(await activeZoneDir(dir), pages));
+}
+
+async function removePages(dir: string, pages: readonly number[]): Promise<number> {
   const meta = await readZoneBook(dir);
   const got = await readZoneDir(dir);
   let gone = 0;
@@ -91,7 +107,7 @@ export async function removeZonePages(dir: string, pages: readonly number[]): Pr
     const name = got.pages[n]?.name;
     if (name && (await unlink(join(dir, zoneFile(name))).then(() => true, () => false))) { gone++; if (meta) delete meta.pages[name]; }
   }
-  if (!meta?.from && !(await zonePageFiles(dir)).length) { await rm(dir, { recursive: true, force: true }); return gone; }
+  if (!meta?.from && !meta?.pack && !(await zonePageFiles(dir)).length) { await rm(dir, { recursive: true, force: true }); return gone; }
   if (meta) await writeAtomic(join(dir, BOOK), `${JSON.stringify(meta, null, 1)}\n`);
   return gone;
 }
@@ -104,7 +120,7 @@ export async function vaultZoneDirs(textbooksDir: string): Promise<{ sha: string
     const dir = join(root, sha);
     const pages = (await zonePageFiles(dir)).length;
     // 册名只为给家长认:旧版的 book.json 过不了形状,也照它的 title 说
-    const raw = await readFile(join(dir, BOOK), 'utf8').then((x) => JSON.parse(x) as { title?: unknown }).catch(() => null);
+    const raw = await readFile(join(await activeZoneDir(dir), BOOK), 'utf8').then((x) => JSON.parse(x) as { title?: unknown }).catch(() => null);
     out.push({ sha, title: typeof raw?.title === 'string' ? raw.title : null, pages });
   }
   return out;
@@ -134,30 +150,32 @@ export async function staleZoneDirs(textbooksDir: string): Promise<{ sha: string
   return dirs.filter((d) => !now.has(d.sha));
 }
 
-const ruled = new Map<string, Promise<Record<number, ZonePage>>>();
+const partialRules = new WeakMap<BookIndex, Record<number, ZonePage>>();
+const ruled = new Map<string, { profile: string; job: Promise<Record<number, ZonePage>> }>();
+const rulesProfile = (title: string): string => layoutOf(title);
 
 /** 规则出的这一册:目录里有、版本对就读;不然现出、写进去 */
 export function ruleZonesOf(cacheDir: string, index: BookIndex): Promise<Record<number, ZonePage>> {
   const key = `${cacheDir}|${index.sha}`;
-  let hit = ruled.get(key);
-  if (!hit) {
-    hit = (async () => {
-      const dir = ruleZonesDir(cacheDir, index.sha);
-      const meta = await readZoneBook(dir);
-      if (meta?.rules?.v === ZONES_RULES_VERSION && meta.rules.index === index.v && meta.sha === index.sha) {
-        const got = await readZoneDir(dir);
-        if (!got.bad.length && index.pages.every((p) => got.pages[p.n])) return got.pages;
-      }
-      const pages = ruleZones(index);
-      // 换了规则、换了协议:整个目录重出,旧文件名的不留
-      await rm(dir, { recursive: true, force: true });
-      await writeZonePages(dir, index, pages, 'rules');
-      return Object.fromEntries(pages.map((p) => [p.page, p]));
-    })();
-    ruled.set(key, hit);
-    hit.catch(() => ruled.delete(key));
-  }
-  return hit;
+  const prev = ruled.get(key), profile = rulesProfile(index.title);
+  if (prev?.profile === profile) return prev.job;
+  const job = (async () => {
+    // 两个名字指向同一份 PDF 时，按用到的版式依次写同一个规则缓存。
+    if (prev) await prev.job.catch(() => undefined);
+    const dir = ruleZonesDir(cacheDir, index.sha);
+    const meta = await readZoneBook(dir);
+    if (meta?.rules?.v === ZONES_RULES_VERSION && meta.rules.index === index.v && meta.sha === index.sha && rulesProfile(meta.title) === profile) {
+      const got = await readZoneDir(dir);
+      if (!got.bad.length && index.pages.every((p) => got.pages[p.n])) return got.pages;
+    }
+    const pages = ruleZones(index);
+    await rm(dir, { recursive: true, force: true });
+    await writeZonePages(dir, index, pages, 'rules');
+    return Object.fromEntries(pages.map((p) => [p.page, p]));
+  })();
+  ruled.set(key, { profile, job });
+  job.catch(() => { if (ruled.get(key)?.job === job) ruled.delete(key); });
+  return job;
 }
 
 /**
@@ -165,9 +183,24 @@ export function ruleZonesOf(cacheDir: string, index: BookIndex): Promise<Record<
  * problems = vault 里读不过形状的页(给家长端报一行)
  */
 export async function bookZones(textbooksDir: string, cacheDir: string, index: BookIndex): Promise<BookZones & { problems: string[] }> {
-  const rules = await ruleZonesOf(cacheDir, index);
-  const v = await readZoneDir(vaultZonesDir(textbooksDir, index.sha));
-  return { rules, vault: v.pages, problems: [...v.bad.map((f) => `教材/.zones/${index.sha}/${f} 读不出来,这一页的分块照规则出的`), ...(v.old.length ? [`教材/.zones/${index.sha}/ 里有 ${v.old.length} 页是旧版的分块(${v.old.slice(0, 3).join('、')}${v.old.length > 3 ? '…' : ''}),用不上了,照规则出的;要重新分块`] : [])] };
+  const root = vaultZonesDir(textbooksDir, index.sha);
+  const dir = indexGeneration.get(index) ?? await activeZoneDir(root);
+  const v = await readPages(dir);
+  const problems = [...v.bad.map((f) => `教材/.zones/${index.sha}/${f} 读不出来,这一页的分块照规则出的`), ...(v.old.length ? [`教材/.zones/${index.sha}/ 里有 ${v.old.length} 页是旧版的分块(${v.old.slice(0, 3).join('、')}${v.old.length > 3 ? '…' : ''}),用不上了,照规则出的;要重新分块`] : [])];
+  if (index.pages.every(p => v.pages[p.n])) return { rules: {}, vault: v.pages, problems };
+  if (dir === root) return { rules: await ruleZonesOf(cacheDir, index), vault: v.pages, problems };
+  // 局部交付的包也先读已有的课。pickZones 首次选到缺页的一课才需要这份默认分块。
+  return {
+    vault: v.pages, problems,
+    get rules() {
+      let rules = partialRules.get(index);
+      if (!rules) {
+        rules = Object.fromEntries(ruleZones(index).map(p => [p.page, p]));
+        partialRules.set(index, rules);
+      }
+      return rules;
+    },
+  };
 }
 
 /** 测试用:清掉进程里记着的 */

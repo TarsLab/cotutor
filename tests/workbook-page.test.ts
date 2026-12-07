@@ -20,7 +20,7 @@ const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 
 const { readWorkbook, workbookImageFile, listWorkbooks } = await import('../src/memory/workbook.ts');
-const { bookCellsOf, bookRegions, bookRingAt, bookRingLine, bookSheets, bookTeacherLines, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
+const { bookCellsOf, bookRegions, bookRingAt, bookRingLine, bookSheets, bookTeacherLines, bookView, bookZoneInk, workbookLayer, workbookPage, workbookText } = await import('../src/chalk/index.ts');
 const { fitSection } = await import('../src/board/lesson-fit.ts');
 const { lessonInit, lessonPage, lessonStep } = await import('../src/board/lesson.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
@@ -95,7 +95,7 @@ put('题号重了', dup);
 // ---- 几页换成课本的样子:行、块、能写的格子;给老师的 <page> 与窗里的「给老师的」 ----
 {
   const wb = WB();
-  const src = workbookPage('表内乘法', wb, false);
+  const src = workbookPage('表内乘法', wb);
   check('铺成一页:id、每页宽 1000、高照图的高宽比', src.id === '练习册#表内乘法' && src.kind === 'workbook' && src.sheets.map((s) => `${s.w}x${s.h}`).join() === '1000x1400,1000x1400', JSON.stringify(src));
   const layer = workbookLayer(wb);
   const sheets = bookSheets(layer.pages);
@@ -104,6 +104,27 @@ put('题号重了', dup);
   const q2 = layer.blocks.find((b) => b.label === '第 2 题');
   check('块读回来:第 2 题是题(no 2),框住的行、带自己的框;小题跟在后面', q2?.kind === 'problem' && q2.no === 2 && q2.text.includes('乘法算式') && q2.area?.n === 2 && q2.kids === 1 && layer.blocks[layer.blocks.indexOf(q2) + 1]?.label === '写「乘」', JSON.stringify(layer.blocks));
   check('挑出的字词那几行不归给块(不重说)', !layer.blocks.some((b) => b.text.includes('一盘 ') || b.text.startsWith('一盘')), JSON.stringify(layer.blocks.map((b) => b.text)));
+  // 练习册的例句、段落不编号(英语册的「Can you spell blue?」):窗里说它的叫法,不说「第 undefined 段」
+  const unnumbered = [{ ...q2!, kind: 'example' as const, no: undefined, label: 'Can you spell blue?' }, { ...q2!, kind: 'para' as const, no: undefined, label: '换词问喜好' }];
+  const seenText = bookView(layer.pages, sheets, unnumbered, [0, 1430, 1000, 2830]);
+  check('窗里是哪:不编号的例句、段落说叫法', seenText === 'Can you spell blue?、换词问喜好', seenText);
+  // 回顾页上没有题(英语册的家庭图、一组数字):窗里说最外层那几块的叫法,不说「空白处」;小块不说
+  const review = WB();
+  review.pages = [{
+    image: { file: '01.png', w: 2000, h: 2000, sha256: 'c'.repeat(64) },
+    lines: [{ text: 'The Star family', box: [80, 60, 400, 90] }, { text: 'Stella', box: [100, 200, 200, 230] }, { text: 'Numbers', box: [80, 500, 300, 530] }, { text: 'one', box: [100, 600, 160, 630] }],
+    terms: [],
+    zones: [
+      { id: 'family', kind: 'figure', label: 'Star 家庭图', box: [60, 40, 940, 400], children: [{ id: 'p-1', kind: 'sub', label: 'Stella', box: [90, 190, 210, 240] }] },
+      { id: 'numbers', kind: 'group', label: '从一到十', box: [60, 480, 940, 700], children: [{ id: 'n-1', kind: 'sub', label: 'one', box: [90, 590, 170, 640] }] },
+    ],
+  }];
+  const rl = workbookLayer(review), rs = bookSheets(rl.pages);
+  const reviewSeen = bookView(rl.pages, rs, rl.blocks, [0, 0, 1000, 1000], '页', { labels: true });
+  check('窗里是哪:回顾页说家庭图、一组数字的叫法', reviewSeen === 'Star 家庭图、从一到十', reviewSeen);
+  const numbersOnly = bookView(rl.pages, rs, rl.blocks, [0, 560, 1000, 1000], '页', { labels: true });
+  check('窗里是哪:标题行出了窗,框露出一半以上也算', numbersOnly === '从一到十', numbersOnly);
+  check('课本照旧:不带 labels 不说插图、一组的叫法', bookView(rl.pages, rs, rl.blocks, [0, 0, 1000, 1000]) === '空白处');
   const text = workbookText(layer.blocks, 2).join('\n');
   check('给老师的 <page>:这一页的块,叫法和印着的字,小题缩进;没有答案、练什么', text === '第 2 题 圈出一盘草莓,再写乘法算式。 乘法算式 □ × □\n  〔写「乘」〕', text);
   const t2 = bookTeacherLines(layer.pages, sheets, layer.blocks, [[0, 1430, 1000, 2830]]).join('\n');
@@ -147,7 +168,7 @@ const ring = (cx: number, cy: number, rx: number, ry: number, open = false): [nu
 // ---- 讲稿里的动作落到练习册上 ----
 {
   const wb = WB();
-  const l0 = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('表内乘法', wb, false) } });
+  const l0 = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('表内乘法', wb) } });
   const src = { book: null, workbooks: { 表内乘法: wb } };
   const fit = fitSection({ lines: [
     { text: '看第 2 题。', ask: false, acts: [{ name: '看', arg: '第 2 题' }, { name: '圈', arg: '一盘' }] },
@@ -160,6 +181,35 @@ const ring = (cx: number, cy: number, rx: number, ry: number, open = false): [nu
   check('圈:照第 2 页的字词找到', a!.acts?.[1]?.do?.k === '圈', JSON.stringify(a!.acts?.[1]));
   check('看第 1 页:整页', (b!.acts?.[0]?.do as { label?: string } | undefined)?.label === '第1页', JSON.stringify(b!.acts));
   check('翻白纸、再翻回练习册', c!.acts?.[0]?.do?.k === '翻' && (c!.acts?.[1]?.do as { page?: { id: string } } | undefined)?.page?.id === '练习册#表内乘法' && fit.why.length === 0, JSON.stringify([c!.acts, fit.why]));
+}
+
+// 英语补字母：先看第 3 题，再圈老师照着纸面念的两截字母。参照 2026-12-06 的课堂记录。
+{
+  const wb = WB();
+  wb.subject = '英语';
+  wb.pages = [{
+    image: { ...wb.pages[0].image, w: 1000, h: 1000 }, terms: [],
+    lines: [
+      { text: 'r d', box: [20, 80, 80, 110] },
+      { text: 'r', box: [100, 410, 115, 431] }, { text: 'd', box: [175, 402, 195, 430] },
+      { text: 'bl', box: [400, 402, 430, 430] }, { text: 'e', box: [492, 410, 512, 431] },
+      { text: 'p', box: [700, 410, 720, 439] }, { text: 'nk', box: [785, 402, 819, 430] },
+      { text: 'Sort the words.', box: [70, 550, 370, 580] },
+      { text: 'table', box: [70, 630, 170, 660] },
+    ],
+    zones: [{ id: 'q3', kind: 'problem', label: '第 3 题', box: [60, 370, 910, 470] }],
+  }];
+  const l = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: workbookPage('补字母', wb) } });
+  const fit = fitSection({ lines: [
+    { text: '看这道题。', ask: false, acts: [{ name: '看', arg: '第 3 题' }] },
+    { text: '拼一拼。', ask: false, acts: [{ name: '圈', arg: 'r d、bl e、p nk' }, { name: '划', arg: 'p nk' }, { name: '盖', arg: 'r _ d' }] },
+    { text: '找字母。', ask: false, acts: [{ name: '圈', arg: 'o r' }] },
+  ] }, l, { book: null, workbooks: { 补字母: wb } });
+  const [ring, line, cover] = fit.section.lines[1].acts!.map(a => a.do);
+  const boxes = [[100, 402, 195, 431], [400, 402, 512, 431], [700, 402, 819, 439]];
+  check('在当前题圈全三组字母，框从空格左边的字母跨到右边', ring?.k === '圈' && JSON.stringify(ring.spots.map(s => s.box)) === JSON.stringify(boxes), JSON.stringify(ring));
+  check('同一行的两截字母只划一条线，写成下划线的空格也能盖住', line?.k === '划' && JSON.stringify(line.spots.map(s => s.box)) === JSON.stringify([boxes[2]]) && cover?.k === '盖' && JSON.stringify(cover.spots[0].box) === JSON.stringify(boxes[0]));
+  check('找不到分开的 o 和 r 时，不在 Sort 的词中间画圈', !fit.section.lines[2].acts![0].do && fit.why.length === 1, JSON.stringify(fit.why));
 }
 
 // ---- 首页挂练习册、孩子端的接口、全流程 ----
@@ -230,9 +280,9 @@ try {
   const pg2 = lessonPage(l2)!;
   check('做题:看着第 2 题,「一盘」圈上了,请了写', l2.look?.label === '第2题' && pg2.teacher.marks.some((m) => m.k === '圈' && m.text === '一盘') && pg2.open.join() === '写', JSON.stringify({ look: l2.look, marks: pg2.teacher.marks, open: pg2.open }));
   check('第二轮不重给页的字', !(await prompt(String(t2.json.job))).includes('<page id="练习册#表内乘法#1"'));
-  // 在第 2 页乘号左边那格写了 3(填空):请着写,替他交;下一轮说一句
+  // 在第 2 页乘号左边那格写了 3(填空):请着写也不替他交;下一轮说一句
   const cell = await ctx.runner.boardEvent(M, DATE, { k: 'cell', thread, base: '练习册#表内乘法', id: '2.q2-a', strokes: [[[300, 100], [300, 900]]], blank: true });
-  check('写进格子:落进孩子那一层,请着写就替他交', cell?.asked === true && (lessonPage(await lessonNow())!.kid.cells?.['2.q2-a']?.length ?? 0) === 1, JSON.stringify(cell));
+  check('写进格子:落进孩子那一层,请着写也不替他交', cell !== null && !('asked' in cell) && (lessonPage(await lessonNow())!.kid.cells?.['2.q2-a']?.length ?? 0) === 1, JSON.stringify(cell));
   // 直接在页上圈(第 1 页的积木)
   await ctx.runner.boardEvent(M, DATE, { k: 'stroke', thread, base: '练习册#表内乘法', pts: ring(130, 294, 50, 60) });
   const t3 = await kidSend(ctx, M, { text: '我写好了', thread });
@@ -247,7 +297,7 @@ try {
   const th2 = String((door.json as { thread?: string }).thread ?? '');
   const lDoor = ((await route('GET', `/api/kid/lesson?tutor=${M}&date=${DATE}&thread=${th2}`, ctx)).json as { lesson: Lesson }).lesson;
   const bp = lessonPage(lDoor);
-  check('数学进门铺练习册，关闭点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false);
+  check('进门铺练习册，关闭点字', bp?.kind === 'workbook' && bp.src === '表内乘法' && bp.pick === false);
   check('再进门:铺这一册,窗摆回上次停的地方', door.status === 200 && lDoor.at === '练习册#表内乘法' && JSON.stringify(lDoor.view) === '[0,1400,1000,2100]', JSON.stringify([door.status, lDoor.at, lDoor.view]));
   // 第二页的图不在当前窗里。这一轮只因孩子指了它,老师才拿到这块的提示。
   const science = WB();

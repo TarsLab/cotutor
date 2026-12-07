@@ -1,0 +1,86 @@
+{
+  "f8a9bba537d1925c16eced2ff79c6a2ae28804a12caf3ea362c5bbe51062013b": {
+    "grade": "一上",
+    "pages": 118,
+    "lessons": 49,
+    "zones": "b4c4ccee505699525fb80e27dae0679ffaf0bca234f43bea8fe9a3fd12a1fba7",
+    "reading": "1a58c910274d8e9511ae6b25f393b6a01a81ad78e410ba9d5822e7665a9e6ea9"
+  },
+  "a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269": {
+    "grade": "一下",
+    "pages": 127,
+    "lessons": 42,
+    "zones": "d4dd43df80e20e709d0514139c8c2f20a4fda32500dfc36b622dbad411382cef",
+    "reading": "183dc1519bac9801d26a556744d4411e93d4ee139eccbd6314a7d5391ddf7b80"
+  },
+  "0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a": {
+    "grade": "二上",
+    "pages": 126,
+    "lessons": 43,
+    "zones": "94793d1fae3aabcebacccc835c1165af90f3cf2daff959ab73909a66ced78eb0",
+    "reading": "af9340791d14a7737ca7f9cd2b98ec173133bef05d22a368271bfcbfe2c72d8b"
+  },
+  "86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19": {
+    "grade": "二下",
+    "pages": 130,
+    "lessons": 46,
+    "zones": "f94cfe6f1291b914eee0a9ef69ca7aa3a282e720db195b686e0641b3bb3ee88a",
+    "reading": "fec1edd96578532141da87e59860aded4b054ee00c258772adea213ffc2c5db0"
+  },
+  "35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3": {
+    "grade": "三上",
+    "pages": 123,
+    "lessons": 65,
+    "zones": "e79014c8e5f276c54712acf0230a2a0aca2afe00bc900b592ba5cdf20b437f9d",
+    "reading": "28b040b0810177c9c5c1af818d246ad62fbe84d2e06e360cc54bd37f8e33d067"
+  },
+  "af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141": {
+    "grade": "三下",
+    "pages": 126,
+    "lessons": 66,
+    "zones": "76bdf5ef6488dd0057ff1a50c47d0feb6c08d5468947138b8754342d01b18b2d",
+    "reading": "fcc98c046af2406ab9c7f0744bfcc11060d41922c2a4c13a405dd273217ba2d7"
+  },
+  "a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981": {
+    "grade": "四上",
+    "pages": 138,
+    "lessons": 68,
+    "zones": "914cff7c5c1365e14a3f4b521a63d502b7c628b8d4ef61199f430321f0556ab4",
+    "reading": "9bc1d0f8b4a552b3ef6b633e04a0d368b4e87f41f470bccb3b5e3dc5036fe62e"
+  },
+  "b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1": {
+    "grade": "四下",
+    "pages": 151,
+    "lessons": 72,
+    "zones": "71e5d46a855fa1b96b9dfbf35ef8a7e4661350672a05a73e01953da4a3fb2019",
+    "reading": "aca46c2df01f84662c9684086233246c318deb224d922e63c2893ff237109abc"
+  },
+  "86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438": {
+    "grade": "五上",
+    "pages": 130,
+    "lessons": 63,
+    "zones": "11fadb9f3466a3585961e30eb279d7097a93801d273f145515c7296339616e75",
+    "reading": "480c0ac129c10be2e4cbbb418213894e30585d5cc9d93abb544efa12e1243cb8"
+  },
+  "8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47": {
+    "grade": "五下",
+    "pages": 131,
+    "lessons": 68,
+    "zones": "3237ae0558bc95a9b97a52220df4e0efe015c3b6be4a30eeb3549000dd5defb5",
+    "reading": "1eaec055bb9d59eaae4180460f39b0ad87b29c638227cd798b6288167738f34f"
+  },
+  "e148a13518a9f081d1faa296c88f349ebceb81d426aa3d357958e93cbe752bd4": {
+    "grade": "六上",
+    "pages": 138,
+    "lessons": 65,
+    "zones": "5b8137d3136e510ebd602247489c408ce16391ccdfa11bba460a54ba80b30ba5",
+    "reading": "aec099c52d9d65aff454b401bbabae7bfcc691699454b5fbf1998c79bbe7ccda"
+  },
+  "878f8d7fba64b1f1277be9a5729952ecccbe1cb2c4ba135f9eb668724d20a683": {
+    "grade": "六下",
+    "pages": 130,
+    "lessons": 61,
+    "zones": "6c888621106fb71ac8106d2f59fa212f67ff0f9e023d7338aa2e34bb5b84f930",
+    "reading": "41d23538b5413550123493104246711599b39792c1860efe9bc2e2b2e1bbcc0d"
+  }
+}

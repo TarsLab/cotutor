@@ -42,6 +42,7 @@ ${LESSON_CSS}
 <header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
+<input id="packPicker" type="file" accept=".zones.json,application/json" hidden>
 <dialog id="modal"><header class="head"><h2 id="dialogTitle" class="grow"></h2><button id="close" aria-label="关上">关上</button></header><div class="body" id="modalBody"></div></dialog>
 <div id="toast" role="status"></div><script>
 ${pageDomJs(3200)}
@@ -49,7 +50,7 @@ ${BRAND_JS}
 const base = '/api/parent/books';
 let inboxPath = '教材/待整理/',
   lastState = '';
-const initPrompt = () => '用 cotutor-textbook 技能，把 ' + inboxPath + ' 里的课本放好、初始化。';
+const initPrompt = () => '用 cotutor textbook inbox 和 adopt 把 ' + inboxPath + ' 里的课本放好，核对册名和体检结果。';
 let workspace = '',
   snapshot = '',
   revision = 0,
@@ -114,7 +115,7 @@ async function copy(s) {
   $('#modalBody').append(status);
   setTimeout(() => status.remove(), 1500);
 }
-function handoff(words = initPrompt(), task = '看封面和目录，认出学科、年级和版本。扫描本先加一层字，再放好、体检。同名会先问你。分块按课存，存好一课孩子就能用。') {
+function handoff(words = initPrompt(), task = '看封面和目录，认出学科、年级和版本。扫描本先加一层字，再放好、体检。同名会先问你。有分块包时可在课本页直接导入。') {
   const step = (name, ...kids) => block('step', h('h3', {}, name), ...kids);
   const shellQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
   modal(
@@ -280,6 +281,19 @@ async function enqueue(files) {
     if (modalKind === 'upload') showUploads();
   }
 }
+$('#packPicker').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  modal('pack', '导入分块包', h('p', {role:'status'}, '正在核对原件和分块…'));
+  try {
+    const response = await fetch(base + '/import', {method:'POST', headers:{'Content-Type':'application/json'}, body:file});
+    const r = await response.json();
+    if (!response.ok) throw new Error(r.message || '导入失败');
+    modal('pack', '已导入分块包', h('p', {}, '《' + title(r.file) + '》已更新 ' + r.pages + ' 页。'));
+    await refresh();
+  } catch (e) { modal('pack', '分块包未导入', h('p', {}, e.message)); }
+};
 $('#picker').onchange = (e) => {
   void enqueue([...e.target.files]);
   e.target.value = '';
@@ -326,9 +340,10 @@ function shelfPage(data) {
       block(
         'grow',
         h('h1', {}, '课本'),
-        h('p', {}, '把课本 PDF 传上来就行，不用改名、不用分科。编程助手认出是哪一本，放好、分块，结果在这里看。')
+        h('p', {}, '把课本 PDF 传上来就行，不用改名、不用分科。放好后孩子就能打开。有分块包的课本还能按题、按字词朗读。')
       ),
-      btn('传课本', showUploads, 'primary')
+      btn('传课本', showUploads, 'primary'),
+      btn('导入分块包', () => $('#packPicker').click())
     )
   ];
   if (inbox.length)
@@ -408,7 +423,7 @@ function shelfPage(data) {
                   note('扫描本能铺页，老师读不到字。'),
                   btn(
                     '让助手加字',
-                    () => handoff('用 cotutor-textbook 技能，给《' + title(b.file) + '》加一层字，核对后放好、体检。'),
+                    () => handoff('给《' + title(b.file) + '》加一层字，核对后放好、体检。'),
                     'quiet'
                   )
                 )
@@ -417,7 +432,7 @@ function shelfPage(data) {
           block(
             'actions',
             b.problem
-              ? btn('交给助手', () => handoff('用 cotutor-textbook 技能，检查《' + title(b.file) + '》这份 PDF。'))
+              ? btn('交给助手', () => handoff('检查《' + title(b.file) + '》这份 PDF。'))
               : resultLink(b.file, b.state === 'working' ? '看进度 ›' : '看结果 ›', t.tutor),
             b.total ? lessonLink(b.file, '', '看一课', t.tutor) : null,
             b.problem ? btn('删掉', () => confirmDelete('file', b.file, b.file), 'quiet') : null
@@ -479,8 +494,7 @@ function shelfPage(data) {
 function resultPage(b) {
   const used = b.teachers.filter((t) => t.active === b.file);
   const complete = b.state === 'complete';
-  const resume = '用 cotutor-textbook 技能，接着分《' + b.title + '》，先核对已经存好的课，从还没分的接着做。';
-  const ocr = '用 cotutor-textbook 技能，给《' + b.title + '》加一层字，核对后放好、体检，再初始化。';
+  const ocr = '给《' + b.title + '》加一层字，用 cotutor textbook adopt --ocr 放好并体检。';
   const card = (label, ...kids) => block('card', block('head', h('h2', {}, label)), ...kids);
   const section = (label, ...kids) =>
     h('details', { class: 'card detail', 'data-section': label, open: !complete }, h('summary', {}, label), ...kids);
@@ -495,7 +509,7 @@ function resultPage(b) {
         h('p', {}, b.health.pages + ' 页 · ' + b.total + ' 课 · ' + (used.length ? '孩子现在用这本' : '这本没在用'))
       ),
       chip(
-        complete ? '✓ 分块完成' : b.state === 'working' ? '助手在分块' : b.state === 'stalled' ? '像是停了' : '照规则',
+        complete ? '✓ 分块完成' : b.done ? '部分课已分好' : '照规则',
         complete ? 'ok' : 'warm'
       )
     )
@@ -544,26 +558,10 @@ function resultPage(b) {
       progress(b.done, b.total)
     )
   ];
-  if (b.state === 'stalled')
-    rows.push(
-      block(
-        'line warm',
-        block('grow', '一个小时没存新的一课，像是停了。分好的会保留。'),
-        btn('让助手接着做', () => handoff(resume))
-      )
-    );
-  else if (!complete && a.textPages)
-    rows.push(
-      fileLine(
-        b.state === 'working' ? '助手在分块，存好一课就会打勾。' : '还没分的课照规则，孩子照样能用。',
-        '',
-        btn('交给助手', () => handoff(resume), 'quiet')
-      )
-    );
+  if (!complete && a.textPages) rows.push(note('没有分块包的课可以照常打开，使用基础分块。'));
   const units = block('units');
   let sectionRows;
   let unit;
-  let marked = false;
   for (const l of b.lessons) {
     if (!sectionRows || l.unit !== unit) {
       unit = l.unit;
@@ -571,23 +569,31 @@ function resultPage(b) {
       units.append(sectionRows);
       if (unit) sectionRows.append(h('h3', { class: 'group' }, unit));
     }
-    const next = !l.done && !marked && b.state === 'working';
-    if (next) marked = true;
     sectionRows.append(
       block(
         'line',
         block('grow', lessonLink(b.file, l.key, l.title)),
         l.done && note(when(l.at)),
-        chip(l.done ? (l.by === 'workbench' ? '✓ 工作台' : '✓ 分好') : next ? '在分' : '照规则', l.done ? 'ok' : next ? 'warm' : '')
+        chip(l.done ? (l.by === 'pack' ? '✓ 分块包' : l.by === 'workbench' ? '✓ 工作台' : '✓ 分好') : '照规则', l.done ? 'ok' : '')
       )
     );
   }
+  const getPack = async (source) => {
+    modal('pack','获取分块包',h('p', {role:'status'},'正在按 PDF 指纹查找…'));
+    try {
+      const r = await api('POST', path('fetch',b.file) + '&source=' + source);
+      modal('pack','已导入分块包', h('p', {}, '《'+title(r.file)+'》已更新 '+r.pages+' 页。'));
+      await refresh();
+    } catch (e) { modal('pack','分块包未导入',h('p',{},e.message)); }
+  };
+  rows.push(fileLine('按 PDF 指纹查找分块包', '只发送原件指纹和兼容版本。有新包时覆盖其中的课。',
+    block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
   els.push(card('分块', ...rows, units));
   if (!complete && report) els.push(report);
   els.push(
     block(
       'actions',
-      btn('交给助手精修', () => handoff('用 cotutor-textbook 技能，复核《' + b.title + '》的分块，先看报告里拿不准的地方。')),
+      btn('导入分块包', () => $('#packPicker').click()),
       btn('删掉这本', () => confirmDelete('file', b.file, b.file), 'quiet')
     )
   );

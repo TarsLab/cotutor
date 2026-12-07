@@ -3,9 +3,10 @@
  * 方向盘照 2026-11-10 那次检查作业:「早晨面向太阳,前面是东,后面、左面、右面各是什么」;
  * 点阵照「分一分」:18 个贴纸平均分给 2 个、3 个、6 个小朋友。孩子的笔画不归整,读数只是大概。
  */
-import { KID_INK, KITS, bookFind, bookPick, bookSheets, bookTarget, bookView, elementBounds, kitMarks, kitOf, kitParams, photoBookPage, photoText, pickEnglish, pickable, readKitLines, turnPoint, turnedSkeletons, type KitState } from '../src/chalk/index.ts';
+import { KID_INK, KITS, bookFind, bookPick, bookSheets, bookTarget, bookView, elementBounds, kitMarks, kitOf, kitParams, photoBookPage, photoReadTexts, enSentences, readLessonText, readPartsOf, readClauseAt, photoText, pickEnglish, pickable, readKitLines, turnPoint, turnedSkeletons, type KitState } from '../src/chalk/index.ts';
 import { sceneSchema } from '../src/chalk/scene-schema.ts';
 import { check, done } from './_check.ts';
+import { phonicsParts } from '../src/shared/phonics.ts';
 
 const kit = kitOf('方向盘')!;
 const grid = kitOf('点阵')!;
@@ -118,10 +119,67 @@ check('给老师的那一句', gread(G, [vline(GX(3)), vline(GX(6))]) === '画�
   check('能弹出来的:一到四个汉字、一个英文单词', pickable('变') && pickable('灌溉田地') && pickable('yellow') && pickEnglish("It's") && !pickEnglish('变') && !pickable('小蝌蚪找妈妈') && !pickable('123') && !pickable(''));
 }
 
+// ---- 看拼音写词语的格:拼音挂在格上面能找,写的以格为准,给老师的一格写「拼音(他写的)」 ----
+{
+  const T = {
+    items: [],
+    lines: [
+      { text: '3.看拼音写词语。', box: [100, 100, 600, 130] as const },
+      { text: '(失去)(丢失)(主要)', box: [100, 250, 700, 290] as const },
+      { text: '写话:我爱妈妈。', box: [100, 500, 600, 530] as const },
+    ],
+    questions: [{ no: '3', box: [80, 80, 920, 320] as const }],
+    cells: [
+      { py: 'shī qù', wrote: '是去', box: [100, 250, 280, 290] as const },
+      { py: 'diū shī', wrote: '丢失', box: [300, 250, 480, 290] as const },
+      { py: 'zhǔ yào', wrote: '', box: [500, 250, 700, 290] as const },
+    ],
+  };
+  const { page, blocks } = photoBookPage(1, { w: 1000, h: 1000 }, T);
+  const sheets = bookSheets([page]);
+  check('全文里落在格子里的那行不要,写的字以格为准(全文认成了「失去」,格里是「是去」)', !page.lines.some((l) => l.text.includes('失去')) && page.lines.filter((l) => l.f === 'cell').map((l) => l.text).join() === '是去,丢失', JSON.stringify(page.lines.map((l) => l.text)));
+  check('拼音一行挂在格子上面、和格子一样高,音节开头记着', JSON.stringify(page.lines[0]) === JSON.stringify({ pinyin: true, text: 'shīqù', x1: 100, x2: 280, y1: 210, y2: 250, z: 40, f: 'cell-py', chars: [{ c: 's', x1: 100, x2: 136 }, { c: 'h', x1: 136, x2: 172 }, { c: 'ī', x1: 172, x2: 208 }, { c: 'q', x1: 208, x2: 244, sp: true }, { c: 'ù', x1: 244, x2: 280 }] }), JSON.stringify(page.lines[0]));
+  check('给老师的:一格「拼音(他写的)」,空着是「( )」;题号挂在题目那句', JSON.stringify(photoText(page, blocks)) === '["第3题 3.看拼音写词语。","shī qù(是去)　diū shī(丢失)　zhǔ yào( )","写话:我爱妈妈。"]', JSON.stringify(photoText(page, blocks)));
+  check('老师写拼音能找到那一格(空着的也能),写的错字也圈得到', JSON.stringify(bookFind([page], sheets, 'zhǔ yào')) === '[500,210,700,250]' && JSON.stringify(bookFind([page], sheets, '是去')) === '[100,250,280,290]' && JSON.stringify(bookTarget([page], sheets, blocks, 'zhǔ yào')?.box) === '[500,210,700,250]',
+    JSON.stringify([bookFind([page], sheets, 'zhǔ yào'), bookFind([page], sheets, '是去'), bookTarget([page], sheets, blocks, 'zhǔ yào')]));
+  const plain = photoBookPage(1, { w: 1000, h: 1000 }, { ...T, cells: [] });
+  check('没有格:全文照旧', plain.page.lines.length === 3 && JSON.stringify(photoText(plain.page, plain.blocks)) === '["第3题 3.看拼音写词语。","(失去)(丢失)(主要)","写话:我爱妈妈。"]');
+  // 2026-12-06 一张拍斜的(左边低):第二行最左那格和第三行中间那格上下叠着,格也有高有矮
+  const tilted = photoBookPage(1, { w: 1000, h: 1000 }, { items: [], lines: [], questions: [], cells: [
+    { py: 'dú zì', wrote: '独自', box: [18, 288, 93, 386] }, { py: 'yīn tiān', wrote: '阴天', box: [120, 253, 271, 348] },
+    { py: 'guāng yīn', wrote: '光阴', box: [301, 233, 477, 310] }, { py: 'yě cǎo', wrote: '野草', box: [15, 381, 86, 480] },
+    { py: 'dī tóu', wrote: '低头', box: [129, 367, 261, 461] }, { py: 'gāo dī', wrote: '', box: [303, 348, 444, 400] },
+  ] });
+  check('拍斜了也按行排:只跟这一行左右挨着的格比', JSON.stringify(photoText(tilted.page, tilted.blocks)) === '["dú zì(独自)　yīn tiān(阴天)　guāng yīn(光阴)","yě cǎo(野草)　dī tóu(低头)　gāo dī( )"]', JSON.stringify(photoText(tilted.page, tilted.blocks)));
+}
+
 for (const w of [768, 1536]) {
   const { page } = photoBookPage(1, { w, h: w * 4 / 3 }, { items: [{ text: 'jam', box: [571,702,668,743] }], lines: [], questions: [] });
   const sheets = bookSheets([page], undefined, 0, [190]);
   const pick = (x: number, y: number) => bookPick([page], sheets, x * 1000, 190 + y * page.h);
   check('不同分辨率的果酱词框命中印字，右下的水坝不触发', pick(.62,.72)?.c === 'jam' && !pick(.807,.94));
+}
+// ---- 拍的英语书朗读(V8):一个栏目一块,对话按 . ? ! 切句,单词那一行一个词一截;整块单词 = 单词表 ----
+{
+  const L = (text: string, y: number) => ({ text, box: [100, y, 400, y + 25] as [number, number, number, number] });
+  const lines = [L("Let's talk", 60), L('Hello! I am Mia.', 100), L('Hi, Mia! I am Ben. Nice to', 140), L('meet you.', 180), L('tall short thin fat', 400), L('Look! That giraffe is tall.', 440), L('tall short', 640)];
+  const parts = [{ name: 'Let’s talk', box: [50, 50, 950, 300] }, { name: "Let's learn", box: [50, 380, 950, 600] }, { name: 'Words', box: [50, 620, 950, 760] }] as const;
+  const { page } = photoBookPage(1, { w: 1000, h: 1300 }, { items: [{ text: 'tall', box: [100, 400, 140, 425] }], lines, questions: [], parts });
+  const t = photoReadTexts(page, parts);
+  check('栏目一块:栏目名那一行不读;句子跨行接上再切;单词夹在句子前面加停顿;整块单词是单词表',
+    JSON.stringify(t.map((x) => [x.label, x.list ?? (x.column ? 'column' : ''), x.sents])) === JSON.stringify([
+      ['Let’s talk', 'column', ['Hello!', 'I am Mia.', 'Hi, Mia!', 'I am Ben.', 'Nice to meet you.']],
+      ["Let's learn", 'column', ['tall,', 'short,', 'thin,', 'fat.', 'Look!', 'That giraffe is tall.']],
+      ['Words', '单词', ['tall', 'short']]]) && t.every((x) => x.lang === 'en'), JSON.stringify(t.map((x) => x.sents)));
+  check('合成的稿:句与句空一格,单词表逗号隔开', readLessonText([t[0]]) === 'Hello! I am Mia. Hi, Mia! I am Ben. Nice to meet you.' && readLessonText([t[2]]) === 'tall, short');
+  check('没认出栏目:整张一块', JSON.stringify(photoReadTexts(page).map((x) => [x.label, x.sents.length])) === '[["整页",13]]');
+  const sheets = bookSheets([page], undefined, 0, [0]);
+  const rp = readPartsOf([page], sheets, t);
+  const hello = rp[0].says[0][0];
+  check('底色铺在句子落的那一行上,轻点那一截认得出来', hello[1] === 100 * 1.3 && readClauseAt(rp, (hello[0] + hello[2]) / 2, (hello[1] + hello[3]) / 2)?.s === 0 && rp[2].says.length === 2 && rp[2].says[1][0][0] > rp[2].says[0][0][2]);
+  check('英文按句切:标点连着引号算一句,只有标点的不要', JSON.stringify(enSentences('He said, "Hi!" OK?  Yes. ...')) === JSON.stringify(['He said, "Hi!"', 'OK?', 'Yes.']));
+  check('词卡的自然拼读拆分:规则词拆开,高频不规则词、带撇号的、一个字母的不拆',
+    ['tall', 'short', 'thin', 'nice', 'meet', 'hello', 'light', 'watch'].map((w) => phonicsParts(w).join('·')).join(' ') === 't·all sh·or·t th·i·n n·i·ce m·ee·t h·e·ll·o l·igh·t w·a·tch' &&
+    ['the', 'you', "It's", 'I', 'a'].every((w) => !phonicsParts(w).length) && phonicsParts('Ben').join('·') === 'B·e·n');
 }
 done();

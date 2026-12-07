@@ -28,8 +28,8 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
     await sleep(180);
   };
   const listen = async () => {
-    await tap('#st-read'); await tap('#st-pp');
-    await wait("document.querySelector('#st-pp').dataset.s === 'on' && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
+    await tap('#st-read');
+    await wait("document.querySelector('#st-pp').dataset.s.startsWith('on|') && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
   };
   const getReel = async (th, date = 'today') => (await fetch(base + '/api/conversations/' + tutor + '/' + date + '/threads/' + th + '/reel')).json();
   const paperRows = (r, when) => r.reel?.papers?.filter(p => p.when === when) || [];
@@ -80,9 +80,9 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
   const playing = await inspect('课本朗读时显示暂停键，正在读的句子与实况一致', here());
   await tap('#st-rate'); await tap('#cv-rates button[data-r="0.75"]');
   await tap('#st-pp');
-  await wait("document.querySelector('#st-pp').dataset.s === 'off' && " + stage + "?.querySelector('.bk-say .bk-soft')");
+  await wait("document.querySelector('#st-pp').dataset.s.startsWith('off|') && " + stage + "?.querySelector('.bk-say .bk-soft')");
   const reading = await inspect('课本朗读停在同一截，倍速、按钮和高亮与实况一致', here());
-  await tap('#st-read'); await stroke(); await wait(give);
+  await stroke(); await wait(give);
   const hand = await inspect('课本圈画后的笔迹和「给老师看」都留在提交前', '[' + give + ',' + stage + '?.querySelector(".bk-ink")?.childElementCount]');
   await tap('#st-go'); await wait("document.querySelector('#cv-cap.on') && document.body.classList.contains('speaking')");
   await tap('#cv-hold');

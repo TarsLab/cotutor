@@ -3,12 +3,12 @@
  * 建索引后接着出(src/memory/textbook-zones.ts 的 ruleZones),存 `.cotutor/textbooks/zones/<指纹>/`,规则改了加 ZONES_RULES_VERSION 重出。
  * 运行时不调这里:读分块文件(src/chalk/kit/book.ts 的 zoneBlocks)。
  *
- * 按课出(ruleZones 怎么分组):数学一个单元一组,语文、科学目录上最里一层的一课一组;段号、例题号一组里连着数。
+ * 按课出(ruleZones 怎么分组):数学一个单元一组,语文合篇课整课一组，识字表按附表课号收字，其余语文和科学按目录最里一层分组;段号、例题号一组里连着数。
  * 最后照协议版本 3 起 id(页名照 ./textbook-page-names.ts):块 `<页名>-<第几块>`、小块 `<外面那块>.<第几>`、作答区 `<页名>-格<这一页第几格>`;
  * 跨页的同一块,下一页那一截写 cont。封面、目录这些不是正文的页不分块。
  * 一课里的块(RuleBlock)照下面三种分法(语文 prose、数学 math、科学 science),再换成一页一份的树:栏目下面记着它的题、段(head)的成它的小块;
  * 每块记下它那几行字的框(rows,照读的先后),读回来照框对上索引里的行,和这里分的一行不差。
- * 页上画的格(索引的 BookPage.cells)成作答区,id 里是它在这一页的第几格(和 cotutor textbook prep 给的候选编号一样),挂在框住它中心的最里面那块上,没有就挂在页上;
+ * 页上画的格(索引的 BookPage.cells)成作答区,id 里是它在这一页的第几格(和 textbook-zone prep 给的候选编号一样),挂在框住它中心的最里面那块上,没有就挂在页上;
  * 表格成一块(kind table,不带字行),它的空格挂在它上面;打勾的小方框是 tick 作答区。语文正文后面的块写上点了念什么(say)。
  */
 import { bookPageNames } from './textbook-page-names.ts';
@@ -21,8 +21,12 @@ import { ZONE_FORMAT, MATH_COLUMNS, bodySize, bookChrome, needsZones, mathHeadin
  * text 只在这里分块时用;分块文件不存字,读回来照行重拼(src/chalk/kit/book.ts 的 zoneBlocks)
  */
 export interface RuleBlock {
-  kind: 'title' | 'para' | 'section' | 'other' | 'example' | 'problem';
+  kind: 'title' | 'para' | 'section' | 'poem' | 'note' | 'other' | 'example' | 'problem' | 'group' | 'bubble' | 'figure' | 'table';
   no?: number;
+  role?: Zone['role'];
+  label?: string;
+  children?: RuleBlock[];
+  tap?: boolean;
   head?: string;
   text: string;
   /** 哪几行:页号 + 那一页的第几行(照读的先后) */
@@ -36,47 +40,53 @@ export interface RuleBlock {
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 export const linePermille = (p: BookPage, l: { x1: number; y1: number; x2: number; y2: number }): PermilleBox =>
   [r1(Math.max(0, (l.x1 / p.w) * 1000)), r1(Math.max(0, (l.y1 / p.h) * 1000)), r1(Math.min(1000, (l.x2 / p.w) * 1000)), r1(Math.min(1000, (l.y2 / p.h) * 1000))];
-const union = (bs: readonly PermilleBox[]): PermilleBox | null => (bs.length ? [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] : null);
+export const union = (bs: readonly PermilleBox[]): PermilleBox | null => (bs.length ? [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] : null);
 const clip = (t: string, n: number): string => { const cs = Array.from(t.replace(/\s+/g, ' ').trim()); return cs.length > n ? `${cs.slice(0, n).join('')}…` : cs.join(''); };
 
 /** 老师怎么叫它(docs/dev/课本.md 的叫法):第 3 段、例 2、练一练第 3 题、栏目名;标题、别的字是开头那几个字 */
 function ruleLabel(b: RuleBlock): string {
+  if (b.label) return b.label;
   if (b.kind === 'para') return `第 ${b.no} 段`;
   if (b.kind === 'example') return `例 ${b.no}`;
   if (b.kind === 'problem') return `${b.head ?? ''}第 ${b.no} 题`;
-  if (b.kind === 'section') return b.head!;
+  if (b.kind === 'section' || b.kind === 'poem') return b.head!;
+  if (b.kind === 'note') return b.text;
   return clip(b.text, 16) || (b.kind === 'title' ? '标题' : '别的字');
 }
 
-const KIND = { title: 'title', para: 'para', section: 'column', other: 'other', example: 'example', problem: 'problem' } as const;
+const KIND = { title: 'title', para: 'para', section: 'column', poem: 'group', note: 'note', other: 'other', example: 'example', problem: 'problem', group: 'group', bubble: 'bubble', figure: 'figure', table: 'table' } as const;
 /** 页下的注(「① 本文选自……」)、题注:注释,点了不念;正文里单独一个「②」是注的标号,不算 */
-const NOTE = /^\s*[①-⑳]\s*\S/;
+export const NOTE = /^\s*[①-⑳]\s*\S/;
 
 /** 一组页(一课)的块换成一页一份的树:栏目后面紧跟着、记着它(head)的题、段、别的字成它的小块 */
 function groupZones(pages: readonly BookPage[], blocks: readonly RuleBlock[], group: number, layout: BookLayout): Map<number, Zone[]> {
   interface Node { b: RuleBlock; id: string; kids: Node[] }
   const top: Node[] = [];
   let col: Node | null = null;
-  blocks.forEach((b, k) => {
-    const node: Node = { b, id: `${group}-${k + 1}`, kids: [] };
-    if (b.kind === 'section') { col = node; top.push(node); return; }
+  let next = 0;
+  const tree = (b: RuleBlock): Node => ({ b, id: `${group}-${++next}`, kids: b.children?.map(tree) ?? [] });
+  blocks.forEach((b) => {
+    const node = tree(b);
+    if (b.kind === 'section' || b.kind === 'poem') { col = node; top.push(node); return; }
     if (col && b.head !== undefined && b.head === col.b.head) { col.kids.push(node); return; }
     col = null;
     top.push(node);
   });
   const byN = new Map(pages.map((p) => [p.n, p]));
   // 一块在第 n 页上的那一截:它在这页的行、这页上有它的小块;都没有 = null
-  const onPage = (node: Node, n: number): Zone | null => {
+  const onPage = (node: Node, n: number, poem?: string): Zone | null => {
     const p = byN.get(n)!;
     const mine = node.b.refs.filter((r) => r.n === n).map((r) => p.lines[r.i]);
     const rows = mine.map((l) => linePermille(p, l));
-    const kids = node.kids.map((x) => onPage(x, n)).filter((z): z is Zone => z !== null);
+    const kids = node.kids.map((x) => onPage(x, n, node.b.kind === 'poem' ? node.b.head : undefined)).filter((z): z is Zone => z !== null);
     const box = union([...rows, ...kids.map((z) => z.box)]);
     if (!box) return null;
-    const say = layout === 'prose' && node.b.kind === 'other' ? otherSay(p, node.b.refs.filter((r) => r.n === n).map((r) => p.lines[r.i])) : '';
+    const say = layout === 'prose' && (node.b.kind === 'other' || node.b.tap) ? otherSay(p, node.b.refs.filter((r) => r.n === n).map((r) => p.lines[r.i])) : '';
     const style = styleOf(mine);
     const kind = node.b.kind === 'other' && mine[0] && NOTE.test(mine[0].text) ? 'note' : KIND[node.b.kind];
-    return { id: node.id, kind, label: kind === 'note' ? noteLabel(mine[0].text) : ruleLabel(node.b), box, ...(style ? { style } : {}), rows, ...(say ? { say } : {}), ...(kids.length ? { children: kids } : {}) };
+    const label = poem ? `《${poem}》${kind === 'title' ? '题名' : '诗句'}` : kind === 'note' && node.b.kind === 'other' ? noteLabel(mine[0].text) : ruleLabel(node.b);
+    const role = node.b.kind === 'poem' ? 'poem' : node.b.role;
+    return { id: node.id, kind, ...(role ? { role } : {}), label, box, ...(style ? { style } : {}), rows, ...(say ? { say } : {}), ...(kids.length ? { children: kids } : {}) };
   };
   const out = new Map<number, Zone[]>();
   for (const p of pages) out.set(p.n, top.map((x) => onPage(x, p.n)).filter((z): z is Zone => z !== null));
@@ -99,8 +109,8 @@ function otherSay(p: BookPage, lines: readonly BookLine[]): string {
   return parts.join('');
 }
 
-/** 注释的叫法:注号接开头几个字(「注①:本文选自」;一课里常有好几个注①,光写注号会重名),同技能 cotutor-textbook 的规范 */
-const noteLabel = (t: string): string => { const m = /([①-⑳])\s*(.*)$/.exec(t.trim()); return `注${m?.[1] ?? ''}:${clip((m?.[2] ?? t).replace(/\s+/g, ''), 5).replace(/…$/, '')}`; };
+/** 注释的叫法:注号接开头几个字(「注①:本文选自」;一课里常有好几个注①,光写注号会重名),与制作技能共用 */
+export const noteLabel = (t: string): string => { const m = /([①-⑳])\s*(.*)$/.exec(t.trim()); return `注${m?.[1] ?? ''}:${clip((m?.[2] ?? t).replace(/\s+/g, ''), 5).replace(/…$/, '')}`; };
 
 /** 句前的记号,不念 */
 const MARKS = /[◇◆●○■□▲△★☆]/;
@@ -174,8 +184,11 @@ function cellRegions(p: BookPage, zones: Zone[]): ZoneRegion[] {
 
 /** 一组页(一课、目录)出分块:一页一份 */
 export function ruleLessonZones(pages: readonly BookPage[], layout: BookLayout): ZonePage[] {
-  if (!pages.length) return [];
-  const zones = groupZones(pages, ruleBlocks(pages, layout), pages[0].n, layout);
+  return pages.length ? pagesOfBlocks(pages, layout, ruleBlocks(pages, layout)) : [];
+}
+
+export function pagesOfBlocks(pages: readonly BookPage[], layout: BookLayout, blocks: RuleBlock[]): ZonePage[] {
+  const zones = groupZones(pages, blocks, pages[0].n, layout);
   return pages.map((p) => {
     const zs = zones.get(p.n) ?? [];
     const loose = cellRegions(p, zs);
@@ -187,10 +200,14 @@ export function ruleLessonZones(pages: readonly BookPage[], layout: BookLayout):
  * 一册出分块,每页一份(没有块的页也有,zones 空着)。按课分组,段号、例题号一组里连着数:
  *  - 数学:目录上最外一层(单元)一组,整个页码范围(不截 BOOK_MAX_PAGES):正文的字号、跨页接着的栏目要整个单元一起看
  *    (人教数学二上第 26 页的「做一做」接着上一页,单看这一页会把下面的 1、2 认成例题);小节、课题读单元分好的;
- *  - 语文、科学:目录上最里一层一组(一课下面的诗一首一组,各自分段、点读),外面那课剩下没分到的页再一组;
+ *  - 语文、科学:目录上最里一层一组(已定位的合篇诗优先归整课，共享页内各首分别建组),外面那课剩下没分到的页再一组;
  *  - 目录页一组,别的连着的页一组。一页落在两组里归先分到的那组
  */
-export function ruleZones(index: BookIndex): ZonePage[] {
+export function ruleZones(
+  index: BookIndex,
+  split: (pages: readonly BookPage[], layout: BookLayout) => ZonePage[] = ruleLessonZones,
+  preferred: readonly [number, number][] = [],
+): ZonePage[] {
   const owner = new Map<number, number>();
   const groups: number[][] = [];
   const claim = (ns: number[]): void => {
@@ -201,6 +218,7 @@ export function ruleZones(index: BookIndex): ZonePage[] {
   };
   const span = (l: { pages: [number, number] }): number[] => Array.from({ length: l.pages[1] - l.pages[0] + 1 }, (_, k) => l.pages[0] + k);
   claim(index.toc);
+  for (const pages of preferred) claim(span({ pages }));
   const parents = new Set(index.lessons.flatMap((l) => (l.parent ? [l.parent] : [])));
   const order = index.layout === 'math' ? index.lessons.filter((l) => !l.parent) : [...index.lessons.filter((l) => !parents.has(l.title)), ...index.lessons.filter((l) => parents.has(l.title))];
   for (const l of order) claim(span(l));
@@ -218,7 +236,9 @@ export function ruleZones(index: BookIndex): ZonePage[] {
     let from = 0;
     for (let k = 1; k <= pages.length; k++) {
       if (k < pages.length && pages[k].n === pages[k - 1].n + 1) continue;
-      for (const z of ruleLessonZones(pages.slice(from, k), index.layout)) out.set(z.page, z);
+      const run = pages.slice(from, k);
+      const result = split(run, index.layout);
+      for (const z of result) out.set(z.page, z);
       from = k;
     }
   }
@@ -226,7 +246,7 @@ export function ruleZones(index: BookIndex): ZonePage[] {
 }
 
 /** 照页名起 id、写 cont、页名和种类(见文件头);分块时的 id(`<组>-<第几>`、`<页>-表<第几>`、作答区是第几格)只在这里换掉 */
-function renameZones(index: BookIndex, pages: ZonePage[]): ZonePage[] {
+export function renameZones(index: BookIndex, pages: ZonePage[]): ZonePage[] {
   const names = new Map(bookPageNames(index).pages.map((x) => [x.n, x]));
   const last = new Map<string, Zone>();
   return pages.map((zp) => {
@@ -275,7 +295,8 @@ export function ruleBlocks(pages: readonly BookPage[], layout: BookLayout = 'pro
     if (before.length) out.push({ kind: 'title', text: before.map((x) => x.l.text).join(' '), refs: before.map(ref) });
     heads.forEach((h, k) => {
       const body = all.slice(all.indexOf(h) + 1, k + 1 < heads.length ? all.indexOf(heads[k + 1]) : all.length);
-      out.push({ kind: 'section', head: headOf(h.l.text)!, text: body.map((x) => withPinyin(x.l)).join(' '), refs: [ref(h), ...body.map(ref)] });
+      const head = headOf(h.l.text)!;
+      out.push({ kind: 'section', head, text: body.map(x => withPinyin(x.l)).join(' '), refs: [ref(h), ...body.map(ref)] });
     });
     return out;
   }

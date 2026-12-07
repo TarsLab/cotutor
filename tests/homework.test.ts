@@ -141,6 +141,15 @@ function pdfPages(buf: Buffer): number | null {
   const miss = fitAct(onBook, { name: '翻', arg: '11月19日' }, { book: null });
   check('作业本上 [[翻 11月20日]] 落成看那一天;「第 1 张」是今天的,以前的写日子;没有的那天落不了', fit.do?.k === '看' && fit.do.label === '11月20日' && look1.do?.k === '看' && look1.do.box[1] === photoSheetBox(bookPage.photos, 1, bookPage.day)[1] && look20.do?.k === '看' && look20.do.label === '11月20日第1张' && !miss.do, JSON.stringify({ fit, look1, look20, miss }));
   check('在白纸页上 [[翻 11月20日]] 回到作业本', (() => { const w = lessonStep(onBook, { t: 'act', act: { k: '翻', page: { id: '白纸', kind: 'white', title: '白纸', pick: false } } }); const r = fitAct(w, { name: '翻', arg: '11月20日' }, { book: null }); return r.do?.k === '翻' && r.do.page.id === '作业'; })());
+  // 2026-12-05:老师照上下文包「最后一张白纸是拍照的地方」写 [[翻 白纸]],另开的白纸页上没有拍照钮、也翻不回来,孩子看着一张白屏
+  const toWhite = ['白纸', '白板', '白纸页'].map((arg) => fitAct(onBook, { name: '翻', arg }, { book: null }));
+  check('铺着作业本时 [[翻 白纸]](白板、白纸页)回到作业本,不另开白纸页', toWhite.every((r) => r.do?.k === '翻' && r.do.page.id === '作业' && r.do.page.kind === 'photo'), JSON.stringify(toWhite));
+  const fromLecture = lessonStep(onBook, { t: 'act', act: { k: '翻', page: { id: '小课堂', kind: 'lecture', title: '小课堂', bundle: 'b', video: false, ms: 0, pick: false } } });
+  const backFromLecture = fitAct(fromLecture, { name: '翻', arg: '白纸' }, { book: null });
+  const afterBack = backFromLecture.do ? lessonStep(fromLecture, { t: 'act', act: backFromLecture.do }) : null;
+  check('在别的页上 [[翻 白纸]]:回到作业本那一页,窗不带旧位置(舞台停在拍照处),不多铺一张白纸页', afterBack?.at === '作业' && afterBack.view === null && afterBack.look === null && !afterBack.pages.some((p) => p.kind === 'white'), JSON.stringify(afterBack && { at: afterBack.at, view: afterBack.view, pages: afterBack.pages.map((p) => p.id) }));
+  const noBook = fitAct(lessonInit(), { name: '翻', arg: '白纸' }, { book: null });
+  check('没铺照片册的课 [[翻 白纸]] 照旧另开白纸页', noBook.do?.k === '翻' && noBook.do.page.kind === 'white', JSON.stringify(noBook));
 
   // ---- 家长端:列几天、导出 ----
   const parent = (await route('GET', '/api/parent/home', ctx)).json as { tutors: { name: string; books: { title: string; days: { day: string; n: number }[] }[] }[] };
@@ -165,6 +174,40 @@ function pdfPages(buf: Buffer): number | null {
   for (const [id, title, src] of [['check', '作业本', p3], ['textbook', '观察本', otherPhoto]]) {
     const cover = covers?.find((x) => x.id === id)?.cover;
     check(title + '的封面是自己最后一张，取图地址能打开', cover?.kind === 'homework' && cover.title === title && !!cover.image && (await route('GET', cover.image, ctx)).file === join(title === '作业本' ? ws.paths.homework : join(ws.paths.vault, title), '数学', '2026-11-23', src.split('/').pop()!));
+  }
+  {
+    // 首页封面上那张：裁到认出字的那一片、缩到长边 640，比例夹在 0.62–1.6；认完字换一张(指纹变了)
+    const { coverBox } = await import('../src/shared/photo-box.ts');
+    const { photoCoverFile, photoCoverKey } = await import('../src/runtime/home/photo-cover.ts');
+    const { imageSize } = await import('../src/shared/jpeg.ts');
+    const { default: jpegJs } = await import('jpeg-js');
+    check('封面裁的框：认出的框连起来、四边留 25；不到整张三成不裁', coverBox([]) === null && coverBox([[100, 850, 400, 900]]) === null
+      && JSON.stringify(coverBox([[100, 100, 900, 300], [120, 320, 880, 800]])) === '[75,75,925,825]');
+    const real = (w: number, h: number): Buffer => jpegJs.encode({ width: w, height: h, data: Buffer.alloc(w * h * 4, 200) }, 80).data;
+    // 放在册外的目录：不改作业本有哪几天
+    const put = (day: string, name: string, bytes: Buffer): string => {
+      const file = join(root, 'cover-probe', day, name);
+      mkdirSync(join(root, 'cover-probe', day), { recursive: true });
+      mkdirSync(join(ws.paths.captures, day), { recursive: true });
+      writeFileSync(join(ws.paths.captures, day, name), bytes);
+      writeFileSync(file, bytes);
+      return file;
+    };
+    const sizeOf = (f: string | null) => f ? imageSize(readFileSync(f)) : null;
+    const wide = put('2026-11-02', '0900-1.jpg', real(1200, 1600));
+    const before = await photoCoverKey(ws, wide, '2026-11-02', '0900-1.jpg');
+    const whole = await photoCoverFile(ws, wide, '2026-11-02', '0900-1.jpg');
+    writeFileSync(join(ws.paths.captures, '2026-11-02', '0900-1.jpg.words.json'), JSON.stringify({ at: '', state: 'done', items: [], lesson: null, full: [], lines: [{ text: '组词', box: [100, 100, 900, 600] }] }));
+    const after = await photoCoverKey(ws, wide, '2026-11-02', '0900-1.jpg');
+    const cropped = await photoCoverFile(ws, wide, '2026-11-02', '0900-1.jpg');
+    check('没认字的整张缩到长边 640；认完字裁到字那一片，指纹换了', JSON.stringify(sizeOf(whole)) === '{"w":480,"h":640}' && before?.box === null
+      && JSON.stringify(after?.box) === '[75,75,925,625]' && after?.key !== before?.key && cropped !== whole && cropped!.includes(join('.cotutor', 'photo-covers'))
+      && sizeOf(cropped)?.w === 640 && Math.abs(sizeOf(cropped)!.h - 552) <= 1, JSON.stringify([sizeOf(whole), after, sizeOf(cropped)]));
+    const tall = put('2026-11-03', '0900-1.jpg', real(600, 1600));
+    const t = sizeOf(await photoCoverFile(ws, tall, '2026-11-03', '0900-1.jpg'));
+    check('太高的照片从底下截到 0.62', t?.h === 640 && Math.abs(t.w / t.h - 0.62) < 0.01, JSON.stringify(t));
+    const odd = put('2026-11-04', '0900-1.jpg', Buffer.from('不是图'));
+    check('解不开的照片封面给原图', await photoCoverFile(ws, odd, '2026-11-04', '0900-1.jpg') === odd);
   }
   const otherPdf = await route('GET', `/api/parent/homework/pdf?tutor=${T}&book=观察本&days=2026-11-23`, ctx);
   check('家长按册导出，只带该册选中日期的照片', otherPdf.download === '观察本-数学-11月23日.pdf' && pdfPages(Buffer.from(otherPdf.body!)) === 1 && Buffer.from(otherPdf.body!).includes(jpeg(1200, 1100)));

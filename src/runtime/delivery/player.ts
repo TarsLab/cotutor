@@ -5,7 +5,8 @@
  * 一直听(全双工):孩子不用按,服务端的 VAD 判开口 / 说完;推不推孩子的声音是状态的函数(liveGate),一变就告诉服务端 gate。
  * 请孩子说:讲稿的 [[请 说 …]] 那句放完,轮到他说(turn:按钮呼吸)。
  * 老师的签:轻点 = 停(嘴在说、放小课堂、脑在写都停下这一轮,不开新的);按住 = 说,脑在写时也接(服务端先把那一轮压着,他说了才丢)。
- * 点读:朗读模式里孩子点了课文的一截、按了 ▶,孩子端一截一截放这一课的配音(docs/dev/课本.md);是孩子点的,嘴(告诉服务端 hush)、小课堂都让它;孩子开口、交东西、嘴又出声就停。
+ * 点读:孩子点了课本的一截、按了顶栏的 ▶,孩子端一截一截放这一课的配音(docs/dev/课本.md);是孩子点的,嘴(告诉服务端 hush)、小课堂、脑在写的那一轮都让它;
+ * 读的时候老师不出声(停下那一轮以前已经在路上的嘴的声音丢掉);孩子开口、交东西、轻点老师的签就停。
  */
 
 /** quiet 安静 · holding 孩子按着说话 · mouth 嘴的声音在放(或还在来)· lecture 在放页上小课堂的那一段(讲稿的 [[看 0:19–0:30]])· reading 在点读课文 */
@@ -30,8 +31,8 @@ export interface LiveModel {
  * echo:刚念完的是请他说的那句 [[请 说 …]])· lectureDone 小课堂那一段放完 / 孩子关了;
  * 服务端的:flush 清播放队列 · drop 连不上 / 断了;页面的:reset 换老师、关老师页;
  * 一直听:listen 进老师页时开或关(activity 头上 listen: open、live.listen) · mute / unmute 点麦克风胶囊 · vad 服务端说孩子开口 / 说完 · duck / unduck 服务端让嘴的声音压低 / 恢复;
- * 点读:read 朗读模式里点了一截、按了 ▶(开始读、接着读、跳过去)· readStop 按了 ❚❚、只读的那一截读完了 · readEnded 读到课文最后、或读不下去了(没配声音、合成失败);
- * quiet 进了朗读模式(老师不出声;pending = 脑在写这一轮)· stop 轻点老师的签(pending 同上)
+ * 点读:read 点了一截、按了 ▶ 或 ⏭(开始读、接着读、跳过去;pending = 脑在写这一轮)· readStop 按了 ❚❚、只读的那一截读完了、长按一个字 · readEnded 读到该停的地方、或读不下去了(没配声音、合成失败);
+ * stop 轻点老师的签(pending 同上)
  */
 export type LiveEvent =
   | { type: 'press' }
@@ -50,10 +51,9 @@ export type LiveEvent =
   | { type: 'vad'; on: boolean }
   | { type: 'duck' }
   | { type: 'unduck' }
-  | { type: 'read' }
+  | { type: 'read'; pending: boolean }
   | { type: 'readStop' }
   | { type: 'readEnded' }
-  | { type: 'quiet'; pending: boolean }
   | { type: 'stop'; pending: boolean };
 
 /**
@@ -128,10 +128,9 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
       to('quiet');
       break;
     case 'audio':
-      // 按着:按下前已经在路上的那几块丢掉
-      if (m.status === 'holding') break;
+      // 按着:按下前已经在路上的那几块丢掉;在读:读的时候老师不出声(按 ▶ 时停下的那一轮还在路上的几块)
+      if (m.status === 'holding' || m.status === 'reading') break;
       if (m.status === 'lecture') fx.push({ kind: 'stopLecture' });
-      if (m.status === 'reading') fx.push({ kind: 'stopRead' });
       fx.push({ kind: 'enqueue' });
       if (m.status !== 'mouth') { to('mouth', { cut: false, turn: false }); fx.push({ kind: 'render' }); }
       break;
@@ -202,11 +201,11 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
       fx.push({ kind: 'unduck' });
       break;
     case 'read':
-      // 孩子点的:按着说话时不接;在读就换一段读;嘴在说、在放小课堂就掐掉(告诉服务端停下这一轮,不开新的)
+      // 孩子点的:按着说话时不接;在读就换一段读;嘴在说、在放小课堂、脑在写就掐掉(告诉服务端停下这一轮,不开新的)
       if (m.status === 'holding') break;
       if (m.status === 'reading') { fx.push({ kind: 'playRead' }); break; }
       hushLocal(m, fx);
-      if (m.status === 'mouth' || m.status === 'lecture') fx.push({ kind: 'hush' });
+      if (m.status === 'mouth' || m.status === 'lecture' || ev.pending) fx.push({ kind: 'hush' });
       fx.push({ kind: 'playRead' });
       to('reading', { cut: m.status === 'mouth', turn: false });
       fx.push({ kind: 'render' });
@@ -222,18 +221,12 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
       to('quiet');
       fx.push({ kind: 'render' });
       break;
-    case 'quiet':
-      // 进了朗读模式:在响的都停;嘴在说、在放小课堂、脑在写就告诉服务端停下这一轮(不开新的)
-      if (m.status === 'holding') break;
-      hushLocal(m, fx);
-      if (m.status === 'mouth' || m.status === 'lecture' || ev.pending) fx.push({ kind: 'hush' });
-      to('quiet', { cut: m.status === 'mouth', turn: false });
-      fx.push({ kind: 'render' });
-      break;
     case 'stop':
-      // 轻点老师的签:嘴在说、在放小课堂那一段、脑在写 → 停下这一轮(告诉服务端,不开新的);别的时候不接,页面照旧晃「按住说话」。
-      // 11-30《雪孩子》:老师在说、在想时孩子不知道怎么停,点一下什么都不发生;按住要满 150 毫秒
-      if (m.open || !(m.status === 'mouth' || m.status === 'lecture' || (m.status === 'quiet' && ev.pending))) break;
+      // 轻点老师的签:嘴在说、在放小课堂那一段、脑在写 → 停下这一轮(告诉服务端,不开新的);在点读 → 读停下(停在那一秒,▶ 接着读);
+      // 别的时候不接,页面照旧晃「按住说话」。11-30《雪孩子》:老师在说、在想时孩子不知道怎么停,点一下什么都不发生;按住要满 150 毫秒
+      if (m.open) break;
+      if (m.status === 'reading') { fx.push({ kind: 'stopRead' }); to('quiet'); fx.push({ kind: 'render' }); break; }
+      if (!(m.status === 'mouth' || m.status === 'lecture' || (m.status === 'quiet' && ev.pending))) break;
       hushLocal(m, fx);
       fx.push({ kind: 'hush' });
       to('quiet', { cut: m.status === 'mouth', turn: false });

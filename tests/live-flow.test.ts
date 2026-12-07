@@ -49,7 +49,7 @@ for (const t of Object.keys(ctx.ws.config.tutors)) await (await ctx.runner.send(
 await ctx.reload();
 const finished: [string, string][] = [];
 // 心跳缺省 30 秒,前面几段跑不到;断线那段改短
-const liveDeps: { endpoint: string; heartbeatMs?: number; keepAliveMs?: number; swapTokens?: number; idleSwapMs?: number; echoWaitMs?: number; stallMs?: number; idleCutMs?: number; maxTakeMs?: number; onFinished: (tutor: string, why: string) => void } = { endpoint: fake.endpoint, onFinished: (tutor, why) => finished.push([tutor, why]) };
+const liveDeps: { endpoint: string; heartbeatMs?: number; keepAliveMs?: number; swapTokens?: number; idleSwapMs?: number; echoWaitMs?: number; stallMs?: number; heardWaitMs?: number; idleCutMs?: number; maxTakeMs?: number; onFinished: (tutor: string, why: string) => void } = { endpoint: fake.endpoint, onFinished: (tutor, why) => finished.push([tutor, why]) };
 const liveUpgrade = makeLiveUpgrade(liveDeps);
 const server = createServer(createHandler(ctx));
 server.on('upgrade', (req, socket, head) => { void liveUpgrade(req, socket, head, ctx).then((took) => { if (!took) socket.destroy(); }); });
@@ -353,6 +353,38 @@ const indexOf = (date: string) => JSON.parse(readFileSync(join(wsRoot, 'conversa
   const said = fake.conns.slice(n0).flatMap((x) => x.responses.map((r) => quoted(r?.instructions))).join('');
   check('嘴卡住:那段一个字没出 → 旧连接关掉、换一条;从卡住的那句接着念,每句亮一次,念的拼起来就是讲稿;孩子端没收到 end / down', okAll && lines.length >= 2 && c.closed && fake.conns.length > n0 && reads.join() === lines.map((_l, i) => i).join() && said === lines.join('') && !k.msgs.some((m) => m.t === 'end' || m.t === 'down'), JSON.stringify({ reads, lines, said, conns: fake.conns.length - n0, oldClosed: c.closed }));
   delete liveDeps.stallMs;
+  k.ws.send(JSON.stringify({ t: 'bye' }));
+  await until(() => k.closed !== null);
+}
+
+{
+  // ---- 转写卡住(2026-12-06 真百炼:一通里从第 15 分钟起一句要 5–28 秒,孩子等了 58.7 秒):换一条连接,把那一下的声音重推要转写 ----
+  liveDeps.heardWaitMs = 400;
+  const k = await connect('chinese-tutor');
+  await until(() => has(k, (m) => m.t === 'ready'));
+  const n0 = fake.conns.length;
+  const c = fake.conns[n0 - 1];
+  fake.kidText = '转写卡住了也要听到';
+  fake.mute = 1;
+  k.ws.send(JSON.stringify({ t: 'hold' }));
+  k.ws.send(loud());
+  k.ws.send(JSON.stringify({ t: 'release', body: {} }));
+  const okTurn = await until(() => has(k, (m) => m.t === 'turn'), 10000);
+  const fresh = fake.conns[n0];
+  check('转写卡住:旧连接关掉、换一条,那一下的声音推到新连接上 commit;孩子端收到转写、这一轮照常开;没收到 end / down', okTurn && c.closed && fresh !== undefined && fresh.commits === 1 && fresh.audio === 3200 && has(k, (m) => m.t === 'kid' && m.text === '转写卡住了也要听到') && !k.msgs.some((m) => m.t === 'end' || m.t === 'down'), JSON.stringify({ okTurn, oldClosed: c.closed, conns: fake.conns.length - n0, commits: fresh?.commits, audio: fresh?.audio, kid: k.msgs.filter((m) => m.t === 'kid') }));
+  await until(() => ctx.runner.running('chinese-tutor') === null, 15000);
+  // 重推了还卡:不再推,照转写是空的办(头像晃一下「再说一次」),不开新的一轮
+  const n1 = fake.conns.length;
+  const nk = k.msgs.length;
+  fake.mute = 2;
+  k.ws.send(JSON.stringify({ t: 'hold' }));
+  k.ws.send(loud());
+  k.ws.send(JSON.stringify({ t: 'release', body: {} }));
+  const okEmpty = await until(() => k.msgs.slice(nk).some((m) => m.t === 'kid' && m.text === ''), 5000);
+  await sleep(600);
+  check('重推了还卡:不再推,孩子端收到空的转写,不开新的一轮;电话不挂', okEmpty && fake.conns.length === n1 + 1 && fake.conns[n1].commits === 1 && !k.msgs.slice(nk).some((m) => m.t === 'turn' || m.t === 'end' || m.t === 'down') && k.closed === null, JSON.stringify({ okEmpty, conns: fake.conns.length - n1, msgs: k.msgs.slice(nk).map((m) => m.t) }));
+  fake.mute = 0;
+  delete liveDeps.heardWaitMs;
   k.ws.send(JSON.stringify({ t: 'bye' }));
   await until(() => k.closed !== null);
 }

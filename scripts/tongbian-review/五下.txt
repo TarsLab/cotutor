@@ -1,0 +1,71 @@
+1 note:4 problem:5-6
+2 note:33
+3 characters:15 models:16 problem:17-18 group:19-25 column:26 problem:27
+4 note:20
+6 models:19-20
+7 problem:0-2 group:3-7 problem:8-9 column:10 exercise:11-24 note:25
+8 note:22
+10 note:21
+14 group:4-12 problem:13-17
+17 problem:4-5
+18 note:20
+20 models:19-20
+21 problem:0-2 group:3-4 bubble:5-6 problem:7-9 column:10 exercise:11-19 note:20
+22 note:21
+27 models:2-3 problem:4-5 table:6-9 problem:10-11 group:12-14 column:15 exercise:16-19 figure:20-24
+28 note:13 chrome:14
+31 para:5-7 para:9-14 para:16-22 note:23
+32 para:1-11
+33 para:0-9 column:11 exercise:12-21
+34 exercise:0-26 note:27
+42 group:4 group:7 group:10 para:13-15
+43 bubble:13-34
+44 column:0 title:1 problem:9-14
+45 title:0 problem:1-5 title:6 problem:7-11 title:12 problem:13-15
+46 title:0 problem:1-27 note:28
+48 note:20
+49 title:7 para:8-12 para:14 para:16-19 figure:20-23 note:24
+50 title:0 figure:1-4 title:6 para:7-10
+51 bubble:0 title:1 bubble:2-3 problem:4-5 bubble:6 problem:7 bubble:8 problem:9-12 bubble:13 problem:14 bubble:15 problem:16-17 table:18-22 bubble:23-24 table:25-33 bubble:34
+52 table:0-11 problem:12-16 bubble:17-18 problem:19 bubble:20 problem:21-24 bubble:25-26
+54 note:7-8 note:12 note:15 note:18 note:23 note:25 note:28 note:34 note:39
+55 note:14 note:17 models:24 problem:25-27 group:28-33
+56 para:5-12 note:13 chrome:14
+57 para:0-2 title:3 para:4-12 chrome:13
+58 para:0-9 models:11-12 problem:13-18
+59 note:21
+61 characters:4 models:5-6 problem:7-9 group:10-14 problem:15-16 column:17 title:18 group:19-21
+62 group:0-26 note:27
+63 note:24
+65 group:7-10 problem:11 group:12-14 problem:15-16
+71 para:18
+72 bubble:12
+73 models:13-14 problem:15-18
+74 note:20
+76 models:12-13 problem:14-15
+77 column:0 group:1-15 column:16 problem:17-19
+78 bubble:4 bubble:6 bubble:8 bubble:19 bubble:21 note:29
+79 bubble:9-10 bubble:12
+80 bubble:1 bubble:3 bubble:5 problem:10-11 title:12 para:13-17 bubble:18-20 para:21 bubble:22-24 para:25-30 note:31
+81 para:0-1 bubble:2-3 para:4 bubble:5 para:6-11 problem:12-14
+82 group:7-21 bubble:22-24 problem:25-26
+84 note:7 note:17 characters:18 models:19 problem:20-21 group:22-24 problem:25-26
+85 note:20
+86 characters:8 models:9 problem:10-14 table:15-20 column:21 problem:22-23
+87 note:20
+88 models:12-13 problem:14-15 group:16-18 problem:19-21
+89 group:6-12 problem:13-14 group:15-26 problem:27-30 bubble:31-32
+95 para:0-8 models:10-11 problem:12-14 group:15-16 problem:17-18
+96 column:0 exercise:1-12 note:13 exercise:14-25 note:26
+97 note:17 chrome:18
+98 bubble:8-9 models:13-14 problem:15-19
+100 bubble:14-15 bubble:17 para:18 bubble:19-20 para:21-23
+101 para:0 bubble:1-2 para:3 bubble:4 para:5-6 bubble:7 para:8 column:9 para:10 bubble:11-12 para:13 bubble:14 para:15-20 bubble:21-22 para:23
+102 para:0-3 bubble:4-6
+104 group:6-23 problem:24-25
+108 note:18 characters:19 models:20 problem:21 group:22-24 problem:25
+109 note:20
+111 models:6-7 problem:8-11 column:12 problem:13
+112 note:20 chrome:21
+113 chrome:18
+116 figure:4-6 problem:8-9 group:10-19 problem:20-21

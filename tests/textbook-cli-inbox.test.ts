@@ -20,25 +20,7 @@ const { listBooks, bookIndex } = await import('../src/memory/textbook-pdf.ts');
 const { bookZones, readZoneBook, readZoneDir, removeZonePages, vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
 const { pickZones, ZONE_FORMAT, matchEdition } = await import('../src/schema/index.ts');
 
-/** 每个数组是一页，从上往下一行一个英文词；PDF 偏移按 ASCII 字节。 */
-function makePdf(pages: string[][]): Buffer {
-  const numbers = pages.map((_, i) => 4 + 2 * i);
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${numbers.map((n) => `${n} 0 R`).join(' ')}] /Count ${pages.length} >>`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  for (const [i, lines] of pages.entries()) {
-    const content = lines.map((line, j) => `BT /F 12 Tf 10 ${150 - j * 20} Td (${line}) Tj ET`).join('\n');
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F 3 0 R >> >> /Contents ${numbers[i] + 1} 0 R >>`,
-      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
-  }
-  let body = '%PDF-1.4\n';
-  const offsets = objects.map((obj, i) => { const pos = body.length; body += `${i + 1} 0 obj\n${obj}\nendobj\n`; return pos; });
-  const xref = body.length;
-  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(body);
-}
+import { makePdf } from './_text-pdf.ts';
 
 const date = new Date(2026, 10, 30, 10);
 const { root } = await initWorkspace({ slug: 'shu', grade: 2, dir: join(process.env.HOME, 'ws') });

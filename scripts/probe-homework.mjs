@@ -7,6 +7,8 @@
  *  二、手指往下拖(往上滚):顶栏换成「星期五 11月20日」。
  *  三、目录:一周一排、老的在上,卡下只写星期几、今天还没拍是虚线框;点 13 日那张:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端(「11月13日第1张」)。
  *  四、目录点「今天」回到白纸;白纸上按「从相册选」,选一张、发给老师:照片接在后面,白纸上写「接着拍下一页」。
+ *  笔(pointerType = pen):以前那天的照片上画一道不留笔;今天拍的照片上老师没请也能画,留下一笔、报给服务端。
+ *  服务是试用(sandbox),能落笔的页上鼠标就是笔,所以往上滚用手指(触摸)拖。
  * --picture-book 走看图说话按钮，再验今天的白纸条与返回续话题，并在同一节课里转屏截图。
  * 用法:node scripts/probe-homework.mjs [--picture-book] [--photo <照片>] [--out <截图目录>]
  */
@@ -159,7 +161,21 @@ try {
 
   const ttl = () => evaluate(`document.querySelector('#st-ttl').textContent`);
   const inStage = (sel) => evaluate(`(() => { const f = document.querySelector('#st-frame'), d = f?.contentDocument; const el = d?.querySelector(${JSON.stringify(sel)}); if (!el) return null; const a = f.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: a.left + r.left + r.width / 2, y: a.top + r.top + r.height / 2, top: a.top + r.top }; })()`);
-  const drag = async (x, y0, y1) => { await mouse('mouseMoved', x, y0); await mouse('mousePressed', x, y0); for (let k = 1; k <= 12; k++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y0 + ((y1 - y0) * k) / 12, button: 'left', buttons: 1 }); await sleep(30); } await sleep(150); await mouse('mouseReleased', x, y1); };
+  // 手指拖(试用里能落笔的页上鼠标是笔,拖不动页)
+  const drag = async (x, y0, y1) => {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+    for (let k = 1; k <= 12; k++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + ((y1 - y0) * k) / 12 }] }); await sleep(30); }
+    await sleep(150);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  // 笔画一道(Apple Pencil 是 pointerType = pen)
+  const pen = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen' });
+  const penStroke = async ({ x, y }) => { await pen('mousePressed', x, y); for (let k = 1; k <= 14; k++) { await pen('mouseMoved', x + k * 12, y + (k % 2) * 12); await sleep(16); } await pen('mouseReleased', x + 168, y); await sleep(400); };
+  const inkPaths = () => evaluate(`${STAGE}?.querySelectorAll('.bk-ink path').length ?? -1`);
+  /** 作业本里一张照片(按上下排,which = 0 最上、-1 最下)露在窗里的那块的左中:落笔的地方;露得太少回 null */
+  const photoSpot = (which) => evaluate(`(() => { const f = document.querySelector('#st-frame'), d = f?.contentDocument; const pages = [...(d?.querySelectorAll('.bk-page') ?? [])].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)); const el = pages.at(${which}); if (!el) return null; const a = f.getBoundingClientRect(), r = el.getBoundingClientRect(); const top = Math.max(a.top + r.top, a.top + 90), bottom = Math.min(a.top + r.bottom, a.top + a.height - 90); return bottom - top > 80 ? { x: a.left + Math.max(r.left, 0) + 160, y: Math.round((top + bottom) / 2) } : null; })()`);
+  const serverInk = () => fetch(`${base}/api/kid/conversations/${T}/today`).then((r) => r.json()).then((j) => { const th = j.messages?.at(-1)?.thread; return th ? fetch(`${base}/api/kid/lesson?tutor=${T}&date=2026-11-23&thread=${th}`).then((r) => r.json()).then((x) => x.lesson?.pages.find((pg) => pg.id === '作业')?.kid.ink.length ?? -1) : -1; });
 
   // 一、首页点数学的「检查作业」:直接铺一整本,窗停在最后那张白纸
   await send('Page.navigate', { url: `${base}/` });
@@ -167,8 +183,8 @@ try {
   await evaluate(`document.querySelector('#tabs .tab[data-tutor="${T}"]').click(), true`);
   await until(`document.querySelector('.pc[data-tutor="${T}"]').classList.contains('front')`, 5000);
   await sleep(800);
-  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry}'); const img = c?.querySelector('.cv-hw img'); return img?.complete && img.naturalWidth ? { day: c.querySelector('.caption-detail')?.textContent, label: c.querySelector('.lesson-title')?.textContent || c.querySelector('.btx').textContent } : null; })()`);
-  ok(bookTitle + '的封面带着最近那一张和那天', hwCover?.label === bookTitle && hwCover?.day === '11月20日', JSON.stringify(hwCover));
+  const hwCover = await until(`(() => { const c = document.querySelector('[data-tutor="${T}"] ${entry}'); const img = c?.querySelector('.cv-hw.pic .print img'); return img?.complete && img.naturalWidth ? { day: new URL(img.src).searchParams.get('day'), long: Math.max(img.naturalWidth, img.naturalHeight), label: c.querySelector('.lesson-title')?.textContent || c.querySelector('.btx').textContent } : null; })()`);
+  ok(bookTitle + '的封面贴着最近那一张(缩好的)', hwCover?.label === bookTitle && hwCover?.day === '2026-11-20' && hwCover.long <= 640, JSON.stringify(hwCover));
   console.log('  ', await shot('0-首页.png'));
   const tile = await until(`(() => { const b = document.querySelector('[data-tutor="${T}"] ${entry}'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await tapAt(tile.x, tile.y);
@@ -214,6 +230,9 @@ try {
   ok('点 13 日:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端', Boolean(at13) && Array.isArray(viewed) && viewed[1] < 400, JSON.stringify({ ttl: await ttl(), viewed }));
   await sleep(800);
   console.log('  ', await shot('4-11月13日.png'));
+  const spot13 = await photoSpot(0);
+  if (spot13) await penStroke(spot13);
+  ok('笔在以前那天(13 日)的照片上画一道:不留笔', Boolean(spot13) && (await inkPaths()) === 0, JSON.stringify({ spot13, ink: await inkPaths() }));
 
   if (picture) {
     await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 590, y: 360, deltaX: 0, deltaY: -150 });
@@ -247,6 +266,12 @@ try {
   const msgs = (await (await fetch(`${base}/api/kid/conversations/${T}/today`)).json()).messages?.map((m) => ({ t: m.text, p: m.photos?.length, enter: m.enter })) ?? null;
   ok('发了一张:接在后面(今天那道宽条还在),白纸上写「接着拍下一页」,顶栏「今天」', got === (picture ? 4 : 3) && (await ttl()) === '今天', JSON.stringify({ got, ttl: await ttl(), why, msgs }));
   console.log('  ', await shot('5-今天拍了.png'));
+  const spotToday = await photoSpot(-1);
+  if (spotToday) await penStroke(spotToday);
+  const inkToday = await until(`${STAGE}?.querySelectorAll('.bk-ink path').length === 1`, 4000);
+  const inkSaved = await (async () => { for (let i = 0; i < 20; i++) { const n = await serverInk(); if (n === 1) return n; await sleep(200); } return serverInk(); })();
+  ok('笔在今天拍的照片上画一道(老师没请):留下一笔,报给服务端,有「擦掉」', Boolean(spotToday) && Boolean(inkToday) && inkSaved === 1 && Boolean(await evaluate(`Boolean(${STAGE}?.querySelector('.bk-wipe'))`)), JSON.stringify({ spotToday, ink: await inkPaths(), inkSaved }));
+  console.log('  ', await shot('6-今天画了一笔.png'));
   if (picture) {
     const strip = `Array.from(${STAGE}?.querySelectorAll('.bk-strip-text') || [], el => el.textContent).join(' ')`;
     const before = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json.messages.at(-1).thread;
@@ -266,7 +291,7 @@ try {
     await tapSel('#st-x');
     await until("!document.querySelector('#tutor').classList.contains('on')");
     const homeEntry = `.pc.front[data-tutor="${T}"] ${entry}`;
-    await until(`document.querySelector(${JSON.stringify(homeEntry + ' .open-book')})`);
+    await until(`document.querySelector(${JSON.stringify(homeEntry + ' .home-ribbon')})`);
     const hit = await tapSel(homeEntry);
     const back = await until(strip + " === '小狗抬头看着男孩。'", 12000);
     const today = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json;

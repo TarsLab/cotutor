@@ -1,0 +1,40 @@
+4 figure:2 para:3-4
+5 figure:0-1 para:2-3
+6 para:7-10
+10 models:1 models:5 bubble:7-8 problem:9 figure:10 bubble:11-12 figure:14
+12 problem:7
+13 exercise:2-9
+14 models:3-4 problem:5 group:6
+25 exercise:27-28 characters:29
+27 title:6 group:7-10
+32 models:32 models:34
+33 title:7 group:8-13
+34 models:22 models:24 models:26
+35 title:6 group:7-10
+37 title:6 group:7-12
+39 title:6 group:7-12
+41 title:7 group:8-13
+45 models:47
+46 exercise:3-5 title:9 group:10-16
+48 group:8-13
+50 title:6 group:7-10
+53 title:2
+55 title:7 group:8-13
+61 models:4 problem:5-6 bubble:7-8 problem:9 group:11-14
+65 problem:7-8
+66 para:6-11
+67 para:0-2 models:8 problem:10
+73 models:11
+75 group:8-9 problem:10 group:11-14
+77 problem:6-7 group:9
+84 models:11
+85 group:2 bubble:4 group:5-7
+86 para:7-10
+87 problem:6
+89 problem:12-13
+95 para:7-12
+96 para:0-2 problem:9 group:10-11 note:12-13 group:14
+97 para:11-12
+98 para:1-2
+100 group:7 problem:8 group:9-11
+110 table:1-64

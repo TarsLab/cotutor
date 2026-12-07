@@ -4,22 +4,24 @@
  * POST /api/parent/books/say。家长按 {b,lesson,zone,tutor,version} 念已存的块，工作台用 {b|w,text} 试听草稿。
  */
 import { createHash } from 'node:crypto';
-import { bookCellsOf, bookPick, bookRegions, bookSayZones, bookSheets, sayZoneAt } from '../../chalk/index.ts';
+import { bookCellsOf, bookPick, bookReadParts, bookRegions, bookSayZones, bookSheets, readClauseAt, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
 import { synthesize } from '../../media/tts.ts';
 import { bookSlateParts, clipNote } from '../../runtime/context/board-pack.ts';
 import {
   canonicalSubject,
+  bookPartPage,
   cardVoice,
   pickBookZones,
   walkZones,
+  type BookLayout,
   type BookPage,
   type PermilleBox,
   type Workspace,
   type Zone,
   type ZonePage
 } from '../../schema/index.ts';
-import { loadBook, workGroups } from '../cli/textbook.ts';
+import { loadBook, previewLessons } from '../textbook-editor.ts';
 import type { RouteResult } from './app.ts';
 
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'book_preview', message } });
@@ -35,15 +37,15 @@ function matchingTutor(ws: Workspace, file: string, requested?: string | null) {
 
 async function pickedLesson(ws: Workspace, file: string, key: string | null) {
   const book = await loadBook(ws, file);
-  const group = book && workGroups(book).find((g) => g.title && g.key === key);
+  const group = book && previewLessons(book).find((g) => g.key === key);
   if (!book || !group?.title) return null;
-  const pages = book.index.pages.filter((p) => group.pages.includes(p.n));
-  const picked = pickBookZones(book.index, book.zones, group.pages);
+  const pages = book.index.pages.filter((p) => group.pages.includes(p.n)).map((p) => bookPartPage(p, group.entry));
+  const picked = pickBookZones(book.index, book.zones, group.pages, group.entry);
   const version = createHash('sha256')
     .update(book.index.sha + JSON.stringify(picked))
     .digest('hex')
     .slice(0, 16);
-  return { book, title: group.title, pages, picked, version };
+  return { book, title: group.title, pages, picked, version, start: group.entry.part?.top };
 }
 
 export async function sayBookPreview(ws: Workspace, body: Record<string, unknown> | null): Promise<RouteResult> {
@@ -113,8 +115,11 @@ function frames(zones: Zone[], continuations: Map<string, string>): Frame[] {
 const contains = (b: PermilleBox, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 const area = (b: PermilleBox) => (b[2] - b[0]) * (b[3] - b[1]);
 
-/** 点击只看未落笔的课本底页。格、语文字、能念的块均调舞台使用的同一组函数。 */
-export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, prose: boolean, hear: boolean) {
+/**
+ * 点击只看未落笔的课本底页,照孩子端轻点的先后:能写的格开写字卡、点读的一截(有点读的声音才读)、写了念法的最小的块。
+ * 点字要按住(长按),点中字的一并说一句。格、截、字、能念的块均调舞台使用的同一组函数(截只照这一页切,跨页的段从这一页起算)
+ */
+export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layout: BookLayout, hear: boolean) {
   const pages = [p],
     sheets = bookSheets(pages),
     zones = [zp];
@@ -123,8 +128,11 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, pros
   const blocks = frames(zp.zones, new Map());
   const under = blocks.filter((z) => contains(z.box, x, y)).sort((a, b) => area(a.box) - area(b.box));
   const writable = bookCellsOf(pages, sheets, zones).find((c) => c.kind !== 'model' && contains(c.box, sx, sy));
-  const letter = !writable && prose ? bookPick(pages, sheets, sx, sy) : null;
-  const speak = hear ? sayZoneAt(bookSayZones(pages, sheets, zones), sx, sy) : null;
+  const letter = bookPick(pages, sheets, sx, sy);
+  const hold = letter ? '按住「' + letter.c + '」打开点字卡。' : '';
+  const parts = hear && !writable ? bookReadParts(pages, sheets, zoneBlocks(pages, zones, layout), layout) : [];
+  const clause = parts.length ? readClauseAt(parts, sx, sy) : null;
+  const speak = hear && !clause ? sayZoneAt(bookSayZones(pages, sheets, zones), sx, sy) : null;
   let reading: { id: string; label: string; text: string } | undefined;
   let owner: string | undefined;
   function visit(z: Zone) {
@@ -133,7 +141,7 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, pros
     z.children?.forEach(visit);
   }
   zp.zones.forEach(visit);
-  const selected = owner ?? (!writable && !letter && speak ? speak.id : under[0]?.id);
+  const selected = owner ?? (!writable && speak ? speak.id : under[0]?.id);
   if (writable) {
     const name = bookRegions(pages, sheets, zones).find((r) => r.id === writable.id)?.label;
     return {
@@ -144,15 +152,20 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, pros
       reading
     };
   }
-  if (letter) return { kind: 'char', selected, label: letter.c, detail: '打开「' + letter.c + '」的点字卡。', reading };
-  if (reading) return { kind: 'say', selected, label: reading.label, detail: '念「' + reading.text + '」。', reading };
-  return { kind: 'none', selected, label: under[0]?.label, detail: '孩子轻点这里没有回应。' };
+  if (clause) {
+    const part = parts[clause.k], info = part.info;
+    const unit = info.label && !info.list && !info.column;
+    const detail = unit ? '从头读完「' + info.label + '」。' : info.list ? '念「' + part.sents[clause.s] + '」。' : '读这一截「' + part.sents[clause.s] + '」,在读时跳到这里接着读。';
+    return { kind: 'read', selected, label: info.label ?? (part.no ? '第 ' + part.no + ' 段' : '标题'), detail: detail + hold };
+  }
+  if (reading) return { kind: 'say', selected, label: reading.label, detail: '念「' + reading.text + '」。' + hold, reading };
+  return { kind: 'none', selected, label: under[0]?.label, detail: '孩子轻点这里没有回应。' + hold };
 }
 
 export async function bookPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
   const got = await pickedLesson(ws, file, q.get('lesson'));
   if (!got) return error(404, '找不到这一课，请回目录重新选择');
-  const { book, title, pages, picked, version } = got;
+  const { book, title, pages, picked, version, start } = got;
   const tutor = matchingTutor(ws, file, q.get('tutor'));
   const voice = tutor && cardVoice(ws.config.tutors, tutor);
   if (['page', 'x', 'y'].some((key) => q.has(key))) {
@@ -163,7 +176,7 @@ export async function bookPreview(ws: Workspace, file: string, q: URLSearchParam
     const page = pages.find((p) => p.n === n),
       zp = picked.pages.find((p) => p.page === n);
     if (!page || !zp) return error(404, '这页不在这一课里');
-    return ok({ version, ...previewTap(page, zp, x, y, book.index.layout === 'prose', !!voice) });
+    return ok({ version, ...previewTap(page, zp, x, y, book.index.layout, !!voice) });
   }
   const ids: string[] = [];
   const slate = bookSlateParts(book.index, { title, pages }, picked.pages, null, (line, id) => {
@@ -172,6 +185,7 @@ export async function bookPreview(ws: Workspace, file: string, q: URLSearchParam
   const continuations = new Map<string, string>();
   return ok({
     title,
+    start,
     which: picked.which,
     tutor,
     version,

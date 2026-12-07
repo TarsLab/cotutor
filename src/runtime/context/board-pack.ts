@@ -4,7 +4,7 @@
  *   页的文字层  这一页(课本的一课、照片的一张)印的字:第一次看到那一页时当一条笔记给(<page>),之后不重给;压缩以后重给现在这一页
  *   board:      每轮会变的——
  *     底       现在铺的是哪一页(课本《册》:《课》第几页 / 作业照片几张 / 白纸);这节课铺过几页就列出来(页集)
- *     你画的   看哪里、遮 / 盖了什么、白纸条里摆着什么(应用找的框不说;圈、划、加点不说,上一轮的这一轮一开口就收)
+ *     你画的   看哪里、遮 / 盖了什么、白纸条里摆着什么、写的田字格还开着没有(应用找的框不说;圈、划、加点不说,上一轮的这一轮一开口就收)
  *     开放     现在孩子能做的(点字是页自带的,别的是你请的)
  *     孩子做的 从上一轮到现在孩子在页上做的,合并过(自己翻到了哪一页、点开看了哪几个字、写画了几笔、擦过没有、在田字格里写了几个字、揭了哪些、白纸条上的图形)
  *     最近点的 30 秒内点的最后一项(孩子说「这个」时指它)
@@ -73,7 +73,7 @@ export function stripItemLine(it: StripItem): string {
 /**
  * 一节课现在这一页上:你画的(看哪里、遮 / 盖了什么、白纸条里摆着什么,应用找的框不说)、开放的(点字是页自带的,别的是你请的)。
  * 圈、划、加点不说:这时候页上还有的都是上一轮的,老师这一轮一开口(round)就收掉,说了老师会以为还圈着;要接着看得再圈。
- * 白纸条收着的(讲别的题时)不说,回到那道题才说
+ * 白纸条收着的(讲别的题时)不说,回到那道题才说。老师写的田字格还开着就说(收了不说:老师看别处、翻页、擦,孩子关了)
  */
 export function lessonSlateBits(l: Lesson): LessonBits {
   const p = lessonPage(l);
@@ -84,6 +84,7 @@ export function lessonSlateBits(l: Lesson): LessonBits {
     ...(l.look ? [`看 ${l.look.label}`] : []),
     ...(['遮', '盖'] as const).flatMap((k) => (of(k).length ? [`${k} ${of(k).join('、')}`] : [])),
     ...(strip?.items.length ? [`${p.kind === 'white' ? '白纸上' : '白纸条'}:${strip.items.map(stripItemLine).join('、')}`] : []),
+    ...(l.hanzi ? [`田字格还开着:${l.hanzi.text}`] : []),
   ];
   const asked = p.open.map((o) => (o === '点' ? '点字' : o));
   const onStrip = strip ? stripRead(strip, p.kid.stripInk[strip.key] ?? [], p.kid.turns) : [];
@@ -117,7 +118,7 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
   if (cells.some((e) => e.clear)) did.push('擦掉了格子里写的');
-  // 点读:朗读模式里听课文(放的是录好的配音,不是你说的);一回一句,最多说最后三回
+  // 点读:孩子按 ▶ 朗读、轻点一句听课文(放的是录好的配音,不是老师说的);一回一句,最多说最后三回
   const part = (n: number): string => (n === 0 ? '标题' : `第 ${n} 段`);
   const reads = since.filter((e): e is BoardEvent & { k: 'read' } => e.k === 'read' && e.base === base);
   // 点读一块:点了哪几块听(照先后,同一块只说一次,最多说最后五块)
@@ -207,7 +208,7 @@ export function bookSlateParts(index: BookIndex, at: { title: string; pages: rea
     const pad = '  '.repeat(ends.length);
     if (b.kids) ends.push(k + b.kids);
     // 没有字行的块(表格、插图、一组口诀)只列叫法:里面的字在它的小块、外面那块里
-    if (b.kind === 'group') { if (b.label) add(`${pad}〔${b.label}〕`); return; }
+    if (b.kind === 'group' && !b.refs.length) { if (b.label) add(`${pad}〔${b.label}〕`); return; }
     const n = b.refs[0]?.n ?? null;
     const pr = at.pages.find((p) => p.n === n)?.printed ?? null;
     if (n !== page && page !== null && pr !== null) text.push(`—— 第 ${pr} 页 ——`);

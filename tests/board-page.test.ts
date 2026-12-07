@@ -21,7 +21,7 @@ const { readBoard } = await import('../src/runtime/journal/board-log.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { lessonPage } = await import('../src/board/lesson.ts');
+const { lessonPage, lessonStrip } = await import('../src/board/lesson.ts');
 type BoardSection = import('../src/schema/index.ts').BoardSection;
 type Lesson = import('../src/schema/index.ts').Lesson;
 type Look = import('../src/scenes/look.ts').Look;
@@ -101,6 +101,25 @@ check('照片的宽高只读文件头:jpeg 的 SOF、png 的 IHDR;不是图回 n
   const s2 = index().messages.find((m) => m.job === job2)?.section;
   const l2 = await lesson(thread);
   check('动作落到页上:看第 3 题是认出的题框、圈照认出的行找到、请圈', s2?.lines[0].acts?.map((a) => a.do?.k).join() === '看,圈' && s2.lines[1].acts?.[0].do?.k === '请' && l2?.look?.label === '第3题' && JSON.stringify(l2.look.box) === '[80,610,920,865]' && lessonPage(l2!)!.teacher.marks[0]?.text === '心理辅导室' && lessonPage(l2!)!.open.join() === '圈', JSON.stringify(l2));
+  // 老师写给他看:只有汉字的几个字弹田字格,贴着圈的那一处;孩子收了记进这节课;拼音孩子端现查
+  await kidSend(ctx, T, { text: '写给我看', thread });
+  await wait();
+  const lh = await lesson(thread);
+  const ringBox = lessonPage(lh!)?.teacher.marks.at(-1)?.box;
+  check('写 闪电:弹田字格,贴着圈的那一处,不进白纸条', lh?.hanzi?.text === '闪电' && JSON.stringify(lh.hanzi.box) === JSON.stringify(ringBox) && !lessonPage(lh)!.teacher.strips.some((x) => x.items.length), JSON.stringify(lh?.hanzi));
+  const n = lh!.hanzi!.n;
+  await ctx.runner.boardEvent(T, date, { k: 'unhanzi', thread, base: '作业', n: n + 5 });
+  const kept = (await lesson(thread))?.hanzi?.n === n;
+  await ctx.runner.boardEvent(T, date, { k: 'unhanzi', thread, base: '作业', n });
+  check('孩子收了这一张(unhanzi 带对了第几张):记进这节课;对不上的不收', kept && !(await lesson(thread))?.hanzi);
+  const py = await route('GET', `/api/kid/pinyin/${T}/${encodeURIComponent('闪电')}`, ctx);
+  check('拼音现查:/api/kid/pinyin/<老师>/<词>;不是汉字、没有这位老师 404', (py.json as { py: string[] }).py.join() === 'shǎn,diàn'
+    && (await route('GET', `/api/kid/pinyin/${T}/abc`, ctx)).status === 404 && (await route('GET', `/api/kid/pinyin/nobody/${encodeURIComponent('闪电')}`, ctx)).status === 404);
+  await kidSend(ctx, T, { text: '写算式', thread });
+  await wait();
+  const ls = await lesson(thread);
+  check('写算式:照旧写在白纸条上', !ls?.hanzi && lessonStrip(ls!)?.items.some((x) => x.kind === 'write' && x.text === '23 + 18 ='));
+
   // 第三轮:字不重给;再拍一张接在后面
   now = new Date(2026, 10, 16, 19, 8);
   const p2 = ((await route('POST', `/api/kid/conversations/${T}/photos`, ctx, { image: `data:image/jpeg;base64,${jpeg(1000, 1000).toString('base64')}` })).json as { path: string }).path;

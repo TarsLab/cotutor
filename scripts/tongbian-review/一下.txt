@@ -1,0 +1,42 @@
+2 exercise:7
+3 exercise:4
+4 para:8-12
+5 bubble:8 problem:9 bubble:10 group:11-18 problem:19
+7 group:9-14
+8 bubble:4-5
+9 bubble:0 bubble:2-3 problem:15 bubble:17-19
+17 group:9-14
+18 note:16
+19 group:9-20
+20 para:7-10
+21 group:9-13 problem:14
+28 group:9-12
+29 bubble:4 bubble:6
+30 group:13-20 bubble:21-23
+31 para:8-11
+32 para:0-11
+33 group:9-14 column:15 bubble:16 bubble:18-19
+40 para:7-10
+41 group:9-12
+43 problem:12
+49 group:9-10
+50 para:6-13
+51 group:9-12
+53 problem:8-9
+54 para:7-10
+55 group:9-12
+61 title:2
+63 group:9-14
+65 group:11-14
+68 problem:8 group:9-16 group:18-21
+70 bubble:7-8
+72 problem:9 group:11-17
+80 group:9-11
+83 problem:9 group:10-22 problem:23 group:25-30
+89 bubble:2-3 problem:14-15
+92 problem:9-11 group:12-17 column:18 bubble:19 bubble:21
+101 problem:1-2 group:3-6 group:8-13
+106 para:4-7
+107 para:0-5
+108 problem:8-9 bubble:13
+120 table:1-78

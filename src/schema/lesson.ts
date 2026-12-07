@@ -17,7 +17,7 @@ export type ActName = (typeof ACT_NAMES)[number];
 /** 请孩子做的(开放哪些作答):写、圈、点(点字)、涂、切、转、说、添(点阵上添一个) */
 export const ASK_NAMES = ['写', '圈', '点', '涂', '切', '转', '说', '添'] as const;
 export type AskName = (typeof ASK_NAMES)[number];
-/** 用笔的请(点是点字,转、说不用笔):请着这些时孩子抬笔停一会儿,应用替他交给老师(收笔);课本页上没请也能画,只是不替他交 */
+/** 用笔的请(点是点字,转、说不用笔):白纸页上请了这些才能落笔;请着这些时画的圈是作答,不当「圈着问」认圈住了什么。写完都由孩子按「给老师看」或开口交 */
 export const PEN_ASKS: readonly AskName[] = ['写', '圈', '涂', '切', '添'];
 
 /** 白纸条里的东西多大:档,不写坐标(老师看不见图,位置由应用排) */
@@ -120,13 +120,17 @@ export type PageSource =
     title: string;
     /** 铺 PDF 的哪几页 */
     pages: number[];
+    /** 目录项的键；旧课记录只有课名、页号。startY 是作品题名距第一页顶的场景坐标。 */
+    entry?: string;
+    startY?: number;
     /** 每页底下裁掉多少(场景坐标;src/chalk/kit/book.ts 的 bookCut) */
     cut: number;
     layout: BookLayout;
     /** 孩子能不能点字看笔顺(语文能,数学的课本上点的是数和算式,不弹) */
     pick: boolean;
   }
-  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
+  /** 照片页;read = 孩子能按 ▶ 朗读(activity 头上 read: aloud,拍的英语书) */
+  | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; read?: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
   | {
     /** 练习册#<目录名> */
     id: string;
@@ -137,7 +141,8 @@ export type PageSource =
     title: string;
     /** 每页的宽高:宽 1000、高照页图的宽高比;题框、文字层、能写的格子都在这套坐标里(src/chalk/kit/workbook.ts) */
     sheets: { w: number; h: number }[];
-    pick: boolean;
+    /** 练习册上不点字:笔是主角,笔尖轻碰也算点,写着写着老师就念起来(2026-12-05 家长定的)。老师 [[请 点]] 时照样能点 */
+    pick: false;
   }
   | { id: string; kind: 'white'; title: string; pick: boolean }
   | {
@@ -195,8 +200,18 @@ export interface Lesson {
   jobs: string[];
   /** 老师念完了几句(带动作的那几轮里的句子;一句念完、它的动作落完加一):指着字的记号照它变旧。没有 = 0 */
   said?: number;
+  /**
+   * 老师写进田字格浮层的那张(写的只有汉字、HANZI_MAX 个字以内,src/board/lesson.ts 的 hanziRows):text 是老师写的,词和词之间一个空格;
+   * box = 卡贴着哪一处(场景坐标:这一轮最后圈、划、加点的那一处,没有就是看着的那一块;白纸页上是页顶;没有 = 放在角上);
+   * n 每写一张加一(同样的字再写一遍也重写一遍)。收了(老师看别处、翻页、擦,孩子关了)= 没有。拼音孩子端现查(/api/kid/pinyin)
+   */
+  hanzi?: { text: string; box: Box | null; n: number } | null;
 }
 export const LESSON_JOBS_MAX = 60;
+/** 田字格浮层最多几个字、一行最多几格、最多几行(docs/dev/一节课.md「写」) */
+export const HANZI_MAX = 8;
+export const HANZI_ROW = 5;
+export const HANZI_ROWS = 2;
 /** 「看」的那一块最多带几行的框(一整页课本二三十行;再多的不刷,只滚过去) */
 export const LOOK_ROWS_MAX = 60;
 
@@ -225,6 +240,8 @@ export type LessonEvent =
   | { t: 'reveal'; text: string }
   /** 点开看了一个字词(弹了田字格) */
   | { t: 'pick'; text: string }
+  /** 孩子收了老师写的那张田字格(×、长按了别的字、翻页);n = 收的是哪一张(收之前老师又写了一张就不算) */
+  | { t: 'hanziOff'; n: number }
   /** 窗停在了哪 */
   | { t: 'view'; box: Box; space?: PhotoSpace }
   /** 白纸条里的图形转到了多少度 */
@@ -266,13 +283,15 @@ const BookSourceSchema = z.object({
   src: z.string().min(1),
   title: z.string().min(1),
   pages: z.array(z.number().int().positive()).min(1),
+  entry: z.string().min(1).optional(),
+  startY: z.number().finite().nonnegative().optional(),
   cut: z.number().finite().min(0),
   layout: z.enum(['prose', 'math', 'science']),
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
-const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
-const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.boolean() });
+const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), read: z.boolean().optional(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
+const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.literal(false).catch(false) });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });
 export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
@@ -314,6 +333,7 @@ export const LessonSchema = z.object({
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),
+  hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),
 });
 export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('翻'), page: PageSourceSchema }),

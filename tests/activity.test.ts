@@ -60,6 +60,9 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
   const withCards = lintActivity(text.replace('base: homework', 'base: homework\ncards: pinyin'), { fileName: '练词' });
   const cardsOn = (base: string, cards: string) => lintActivity(text.replace('base: homework', `base: ${base}\ncards: ${cards}`), { fileName: '练词' }).issues.some((i) => i.level === 'fix' && i.text.includes('cards'));
   check('头上 cards: pinyin 只和照片册一起，写错的值要改', withCards.activity.cards === 'pinyin' && !cardsOn('homework', 'pinyin') && cardsOn('homework', '字卡') && cardsOn('textbook', 'pinyin'));
+  const readOn = (head: string) => lintActivity(text.replace('base: homework', head), { fileName: '练词' }).issues.some((i) => i.level === 'fix' && i.text.includes('read'));
+  check('头上 read: aloud 只和照片册一起、不和一直听一起，写错的值要改', lintActivity(text.replace('base: homework', 'base: homework\nread: aloud'), { fileName: '练词' }).activity.read === 'aloud' &&
+    !readOn('base: homework\nread: aloud') && readOn('base: homework\nread: 朗读') && readOn('base: textbook\nread: aloud') && readOn('base: homework\nlisten: open\nread: aloud'));
   const { activity: a } = parseActivity(text);
   check('头:name、description、base', a.name === '练词' && a.description.length > 0 && a.base === 'homework');
   const [ci, most] = a.params;

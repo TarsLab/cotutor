@@ -93,6 +93,7 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
   const w = fitActs(withPhoto, [A('翻', '白纸'), A('写', '23 + 18 ='), A('看', '第 3 题'), A('翻', '作业')], { book: null, photos });
   check('翻 白纸:加一张白纸页;白纸上不用先看就能写;白纸上没有可看的;翻 作业 回到照片', w.acts[0].do?.k === '翻' && w.acts[1].do?.k === '写' && !w.acts[2].do && w.acts[3].do?.k === '翻' && w.lesson.at === '作业' && w.lesson.pages.length === 2, JSON.stringify(w.why));
   check('白纸页上写的落在白纸条上', lessonStrip(fitActs(withPhoto, [A('翻', '白纸'), A('写', '23 + 18 =')], { book: null }).lesson)?.items[0].kind === 'write' && whitePage().kind === 'white');
+  check('照片页上没看哪道题:只有汉字的写照样弹田字格(卡在角上),算式要先看', (() => { const f = fitActs({ ...withPhoto, look: null }, [A('写', '闪电'), A('写', '23 + 18 =')], { book: null, photos }); return f.acts[0].do?.k === '写' && f.lesson.hanzi?.text === '闪电' && f.lesson.hanzi.box === null && !f.acts[1].do; })());
   check('还没拍照片:翻 作业 落不了', !fitActs(lessonInit(), [A('翻', '作业')], { book: null }).acts[0].do);
 }
 {
@@ -117,5 +118,28 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
     const complete = fitActs(lesson, [A('看', 'C4')], { book: null, photos: { ...photos, 'first.jpg': { items: [], lines: [], questions: [] } } });
     check('省略张数时，等其他照片也认完，能唯一找到 C4 才移窗', !waiting.acts[0].do && complete.acts[0].do?.k === '看');
   }
+}
+// ——— 同一份作业拍了几张:印的拼音每张都有。先找这一节老师刚看的那块,再找孩子眼前那张,再从最新拍的往前(2026-12-06) ———
+{
+  const day = '2026-12-06';
+  const shots = ['1150-1', '1152-1', '1318-1'].map((n) => ({ src: `captures/${day}/${n}.jpg`, w: 1000, h: 1000 }));
+  const sheet = { items: [], lines: [], questions: [], cells: [{ py: 'shī qù', wrote: '是去', box: [100, 250, 280, 290] as const }, { py: 'zhǔ yào', wrote: '', box: [500, 250, 700, 290] as const }] };
+  const photos = Object.fromEntries(shots.map((ph) => [ph.src, sheet]));
+  const src = { book: null, photos };
+  const lesson = lessonStep(lessonInit(), { t: 'photo', photos: shots, pick: true, day });
+  const t = pageText(lessonPage(lesson)!, src);
+  const on = (box: readonly number[] | undefined): number | undefined => (box ? t.sheets.find((sh) => box[1] >= sh.top && box[3] <= sh.top + sh.height)?.n : undefined);
+  const spot = (r: ReturnType<typeof fitActs>, k: number): readonly number[] | undefined => { const d = r.acts[k].do; return d?.k === '圈' ? d.spots[0].box : d?.k === '看' ? d.box : undefined; };
+  const sh2 = t.sheets.find((sh) => sh.n === 2)!;
+  const view: [number, number, number, number] = [0, sh2.top, 1000, sh2.top + 600];
+  const bare = fitActs({ ...lesson, look: null, view: null }, [A('圈', 'zhǔ yào'), A('看', 'shī qù')], src);
+  check('没看过、不知道孩子在看哪:圈、看都落在最新拍的那张(以前落在第 1 张)', on(spot(bare, 0)) === 3 && on(spot(bare, 1)) === 3, JSON.stringify(bare.acts));
+  const looking = fitActs({ ...lesson, view }, [A('圈', 'zhǔ yào'), A('看', 'zhǔ yào')], src);
+  check('孩子的窗停在第 2 张:圈、看都落在第 2 张,不管以前看过的第 1 张', on(spot(looking, 0)) === 2 && on(spot(looking, 1)) === 2, JSON.stringify(looking.acts));
+  const fresh = fitActs({ ...lesson, view }, [A('看', '第3张'), A('圈', 'zhǔ yào')], src);
+  check('这一节老师刚看了第 3 张(窗正要移过去):圈落在第 3 张,不照孩子原来的窗', on(spot(fresh, 1)) === 3, JSON.stringify(fresh.acts));
+  const section = fitSection({ lines: [{ text: '看这张。', ask: false, acts: [A('看', '第1张')] }, { text: '这一格。', ask: false, acts: [A('圈', 'zhǔ yào')] }] }, { ...lesson, view }, src);
+  check('一节里前一句看了、后一句圈:圈跟着这一节看的那块', on((section.section.lines[1].acts?.[0].do as { spots: { box: number[] }[] } | undefined)?.spots[0].box) === 1, JSON.stringify(section.section.lines[1].acts));
+  check('没看过、窗没记下:以前看过的那块里有就在那块(拍完照窗移到第 1 张)', on(spot(fitActs({ ...lesson, view: null }, [A('圈', 'zhǔ yào')], src), 0)) === 1);
 }
 done();

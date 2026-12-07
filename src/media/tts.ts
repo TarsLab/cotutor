@@ -164,11 +164,17 @@ export interface TimedResult { file: string | null; words: TtsWord[]; error: str
 
 const timedInflight = new Map<string, Promise<TimedResult>>();
 
-type TimedSay = Pick<Say, 'text' | 'voice' | 'instruction'>;
+type TimedSay = Pick<Say, 'text' | 'voice' | 'instruction'> & { pronunciation?: Record<string, string> };
+
+/** 识字表保留原字。百炼的 hot_fix.pronunciation 用带调号数字的拼音，同一字在不同课的两个音各自缓存。 */
+function printedPronunciation(say: TimedSay) {
+  const pairs = Object.entries(say.pronunciation ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return pairs.length ? { hot_fix: { pronunciation: pairs.map(([c, py]) => ({ [c]: py })) } } : {};
+}
 
 function timedKey(say: TimedSay, cacheDir: string): string {
   const model = ttsModelOf(say.voice);
-  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice, words: true })).digest('hex').slice(0, 24);
+  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), ...printedPronunciation(say), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice, words: true })).digest('hex').slice(0, 24);
   return join(cacheDir, key);
 }
 
@@ -218,7 +224,7 @@ async function fetchTimed(model: string, say: TimedSay, meta: string, opts: TtsO
       const res = await fetch(target.url, {
         method: 'POST',
         headers: { authorization: `Bearer ${target.key}`, 'content-type': 'application/json', 'X-DashScope-SSE': 'enable' },
-        body: JSON.stringify({ model, input: { text: say.text, voice: say.voice, format: FORMAT, sample_rate: SAMPLE_RATE, word_timestamp_enabled: true, ...(say.instruction ? { instruction: say.instruction } : {}) } }),
+        body: JSON.stringify({ model, input: { text: say.text, voice: say.voice, format: FORMAT, sample_rate: SAMPLE_RATE, word_timestamp_enabled: true, ...printedPronunciation(say), ...(say.instruction ? { instruction: say.instruction } : {}) } }),
         signal: AbortSignal.timeout(timeoutMs),
       });
       const raw = await res.text();

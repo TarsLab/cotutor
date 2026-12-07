@@ -22,7 +22,7 @@ const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
 const { homeworkPaper, lessonPage, lessonSection } = await import('../src/board/lesson.ts');
-const { cardReadings } = await import('../src/memory/card-readings.ts');
+const { cardReadings, wordPinyin } = await import('../src/memory/card-readings.ts');
 const { homeworkDays, homeworkEntries, keepHomework, keepHomeworkCard } = await import('../src/memory/homework.ts');
 const { LessonSchema } = await import('../src/schema/lesson.ts');
 
@@ -38,6 +38,11 @@ const book: BookIndex = { v: 1, file: '课本', sha: '', title: '课本', layout
     text: '银行', x1: 0, x2: 20, y1: 0, y2: 10, z: 10, f: '', chars: [{ c: '银', x1: 0, x2: 10 }, { c: '行', x1: 10, x2: 20, py: 'xíng' }],
   }] }] };
 check('同词教材注音与词典冲突时保留两音供交付层澄清', (await cardReadings(book))('行', '银行').length === 2);
+// 老师写的田字格:每个字一个读音,教材在先;哪一步有两个读音就空着
+const pinyin = await wordPinyin(null);
+check('田字格配拼音:词表整个词、单字只有一个读音', pinyin('闪电').join() === 'shǎn,diàn' && pinyin('长大').join() === 'zhǎng,dà' && pinyin('五颜六色').join() === 'wǔ,yán,liù,sè');
+check('田字格配拼音:多音字核不准空着', pinyin('喝水').join() === ',shuǐ' && pinyin('的').join() === '');
+check('田字格配拼音:教材印在同一个词上的音为准', (await wordPinyin(book))('银行').join() === 'yín,xíng');
 
 let script = '';
 const teacher = await startFakeChat({ reply: () => ({ text: script, lineMs: 60 }) });

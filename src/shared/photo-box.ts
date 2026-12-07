@@ -13,3 +13,17 @@ export function photoQuestionId(value: string, section?: string): { no: string; 
   const head = raw.replace(/^(?:part|section)\s+/i, '').replace(/(?:部分|栏|区|组|[.、])$/, '').trim();
   return { no: String(Number(m[3])), ...(head ? { section: /^[a-z]$/i.test(head) ? head.toUpperCase() : head } : {}) };
 }
+
+/**
+ * 照片册首页封面裁哪一片(千分比 [左, 上, 右, 下]):认出的行、题、字词框的外沿，四边各留 25。
+ * 认出的框连起来不到整张的三成就不裁(null):绘本、课本插图上只有零星几行字，裁到字会丢掉画。
+ */
+export function coverBox(boxes: readonly (readonly number[])[]): [number, number, number, number] | null {
+  if (!boxes.length) return null;
+  const pad = 25, clamp = (v: number) => Math.round(Math.min(1000, Math.max(0, v)));
+  const box: [number, number, number, number] = [
+    clamp(Math.min(...boxes.map((b) => b[0])) - pad), clamp(Math.min(...boxes.map((b) => b[1])) - pad),
+    clamp(Math.max(...boxes.map((b) => b[2])) + pad), clamp(Math.max(...boxes.map((b) => b[3])) + pad),
+  ];
+  return (box[2] - box[0]) * (box[3] - box[1]) >= 300_000 ? box : null;
+}

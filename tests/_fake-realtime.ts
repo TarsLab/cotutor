@@ -7,6 +7,7 @@
  *   kidTexts 排着的先用(一段一句),vadReject > 0 这一段回「not accepted by semantic turn detection」(没有 committed),failTranscript 回转写失败
  *   long = true 时回答只出一半、不 done(等 cancel);cancel 在有回答时回 done:cancelled,没有就报错
  *   stuck > 0:接下来几次回答只回 created,声音、字幕、done 都不出(2026-10-31 真百炼卡住的样子;cancel 也当没有回答)
+ *   mute > 0:接下来几段只回 committed,转写一直不回(2026-12-06 真百炼转写卡住的样子)
  *   response.create 带 response.instructions(实时老师):记进 responses;指令里有「说完就停:「…」」(照念)就把引号里的当字幕说,别的照旧
  */
 import { createServer, type Server } from 'node:http';
@@ -51,6 +52,8 @@ export interface FakeRealtime {
   failTranscript: boolean;
   /** commit 一律回「buffer too small」 */
   failCommit: boolean;
+  /** 接下来几段 commit 了不回转写 */
+  mute: number;
   /** 每次回答的声音多长(毫秒,24k 单声道);探针拉长了好在嘴说着时按下 */
   audioMs: number;
   close(): void;
@@ -58,7 +61,7 @@ export interface FakeRealtime {
 
 export async function startFakeRealtime(): Promise<FakeRealtime> {
   const server: Server = createServer((_req, res) => { res.writeHead(404); res.end(); });
-  const fake: FakeRealtime = { endpoint: '', conns: [], long: false, stuck: 0, failUpdate: false, dropEarly: false, createDelayMs: 0, kidText: "It's a red car.", kidTexts: [], vadReject: 0, failTranscript: false, failCommit: false, audioMs: 100, close: () => { for (const c of fake.conns) c.sock.close(); server.close(); } };
+  const fake: FakeRealtime = { endpoint: '', conns: [], long: false, stuck: 0, failUpdate: false, dropEarly: false, createDelayMs: 0, kidText: "It's a red car.", kidTexts: [], vadReject: 0, failTranscript: false, failCommit: false, mute: 0, audioMs: 100, close: () => { for (const c of fake.conns) c.sock.close(); server.close(); } };
   server.on('upgrade', (req, socket, head) => {
     if (!isUpgrade(req)) { socket.destroy(); return; }
     let active = 0;
@@ -86,6 +89,7 @@ export async function startFakeRealtime(): Promise<FakeRealtime> {
     };
     const transcribe = (): void => {
       send({ type: 'input_audio_buffer.committed' });
+      if (fake.mute > 0) { fake.mute--; return; }
       if (fake.failTranscript) { fake.failTranscript = false; send({ type: 'conversation.item.input_audio_transcription.failed', error: { message: 'asr failed' } }); return; }
       send({ type: 'conversation.item.input_audio_transcription.completed', transcript: ` ${fake.kidTexts.length ? fake.kidTexts.shift() : fake.kidText} ` });
     };

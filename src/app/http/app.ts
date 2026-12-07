@@ -21,7 +21,7 @@ import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, r
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { pickBookZones, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, walkZones, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookZones, type Lesson, type RunEvent, type ZonePage } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -49,6 +49,7 @@ import { kidPage } from '../../ui/kid/kid-page.ts';
 import { KID_SW_JS } from '../../ui/kid/offline-sw.ts';
 import { parentPage } from '../../ui/parent/parent-page.ts';
 import { photoBookNames, kidHomeView } from '../../runtime/home/store.ts';
+import { photoCoverFile } from '../../runtime/home/photo-cover.ts';
 import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
@@ -78,11 +79,11 @@ import { bookZones } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { bookPages, bookReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookReadTexts, lendSounds, literacyLabel, literacySounds, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -360,6 +361,36 @@ async function bookOpen(ws: Workspace, name: string): Promise<LessonBook | null>
   if (!index) return null;
   const zones = await bookZones(ws.paths.textbooks, cache, index).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
   return zones ? { file: name, index, zones } : null;
+}
+
+/** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
+async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
+  const want = bookPages(q.get('p') ?? '');
+  const book = want.length ? await bookOpen(ws, q.get('b') ?? '') : null;
+  if (!book) return null;
+  const key = q.get('e');
+  const at = bookLesson(book.index, key ?? q.get('l'));
+  const matches = at?.pages.length === want.length && at.pages.every((p, i) => p.n === want[i]);
+  if (key !== null && (!key.includes('@') || !at?.entry || !matches)) return null;
+  const entry = matches ? at?.entry : undefined;
+  const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
+  const zones = pickBookZones(book.index, book.zones, want, entry).pages;
+  return { index: book.index, pages: lentPages(book, pages, zones, entry), zones };
+}
+
+/**
+ * 语文课本里没印拼音的字借读音(BookChar 的 say,src/chalk/kit/book.ts 的 lendSounds):这一册识字表读回来的组,写字表、词语表的组照叫法借,
+ * 一课的正文照这一课在识字表的那一组借、再借这一课别处印的。孩子端的文字层(田字格的拼音)和点读(写字表只印汉字的组)用同一份。没有识字表就只借这一课别处印的
+ */
+function lentPages(book: { index: BookIndex; zones: BookZones }, pages: BookPage[], zones: ZonePage[], entry: BookLesson | undefined): BookPage[] {
+  if (book.index.layout !== 'prose') return pages;
+  const at = bookLesson(book.index, '识字表');
+  let list: Record<string, Record<string, string>> = {};
+  if (at?.entry && at.pages.length && at.entry !== entry) {
+    const lp = at.pages.map((p) => bookPartPage(p, at.entry));
+    list = literacySounds(lp, zoneBlocks(lp, pickBookZones(book.index, book.zones, at.pages.map((p) => p.n), at.entry).pages, book.index.layout));
+  }
+  return lendSounds(pages, zoneBlocks(pages, zones, book.index.layout), list, entry ? literacyLabel(list, entry) : null);
 }
 
 /**
@@ -805,6 +836,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const d = await tianzigeData(decodeURIComponent(hz[1]));
       return d ? { status: 200, json: d, cacheControl: 'max-age=86400' } : { status: 404, json: { error: 'not_found' } };
     }
+    // 老师写的田字格的拼音:这位老师课本上的、词表里的(核不准的是空的;src/memory/card-readings.ts 的 wordPinyin)。只认汉字
+    const pyw = /^\/api\/kid\/pinyin\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/.exec(p);
+    if (pyw && method === 'GET') {
+      const word = decodeURIComponent(pyw[2]);
+      if (!ws.config.tutors[pyw[1]] || !/^\p{Script=Han}{1,8}$/u.test(word)) return { status: 404, json: { error: 'not_found' } };
+      return { status: 200, json: { py: await ctx.runner.pinyin(pyw[1], word) }, cacheControl: 'no-cache' };
+    }
     // 英文单词的笔顺:词里每个字母的点序列(src/chalk/glyphs 现采);写不出的词 404(页面退成字体的字)
     const lt = /^\/api\/kid\/letters\/([^/]+)$/.exec(p);
     if (lt && method === 'GET') {
@@ -877,16 +915,18 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       return { status: 404, json: { error: 'not_found' } };
     }
-    // 照片册：GET photo 是封面与目录缩图；GET days 是目录；GET past 只取窗里的 src。
+    // 照片册：GET photo 是目录缩图(原图)；GET cover 是首页封面上那张(裁好、缩好，v 是指纹)；GET days 是目录；GET past 只取窗里的 src。
     // POST earlier 按话题、游标向前接两周，不开老师的一轮。
     if (p.startsWith('/api/kid/homework/')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const t = ws.config.tutors[tutor];
       if (!t) return { status: 404, json: { error: 'not_found' } };
-      if (p === '/api/kid/homework/photo' && method === 'GET') {
+      if ((p === '/api/kid/homework/photo' || p === '/api/kid/homework/cover') && method === 'GET') {
         const book = photoBook(ws, tutor, q.get('book') ?? undefined);
         if (!(await photoBookNames(ws, tutor)).includes(book.title)) return { status: 404, json: { error: 'not_found' } };
-        const file = await homeworkFile(book.dir, book.subject, q.get('day') ?? '', q.get('f') ?? '');
+        const day = q.get('day') ?? '', name = q.get('f') ?? '';
+        const photo = await homeworkFile(book.dir, book.subject, day, name);
+        const file = photo && p === '/api/kid/homework/cover' ? await photoCoverFile(ws, photo, day, name) : photo;
         return file ? { status: 200, file, contentType: IMAGE_TYPES[extname(file).slice(1).toLowerCase()] } : { status: 404, json: { error: 'not_found' } };
       }
       const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
@@ -964,30 +1004,64 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
-      const want = bookPages(url.searchParams.get('p') ?? '');
-      const book = want.length ? await bookOpen(ws, url.searchParams.get('b') ?? '') : null;
+      const book = await kidBookMaterial(ws, url.searchParams);
       if (!book) return { status: 404, json: { error: 'not_found' } };
-      const pages = book.index.pages.filter(x => want.includes(x.n)).map(({ cells: _c, ...pg }) => pg);
-      const zones = pickBookZones(book.index, book.zones, want).pages.map(zonesKidPage);
+      const pages = book.pages.map(({ cells: _c, ...pg }) => pg);
+      const zones = book.zones.map(zonesKidPage);
       const revision = createHash('sha256').update(book.index.sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
       return { status: 200, json: { pages, zones, revision } };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
-    // 字由服务端照课本现取,孩子端只给页。没配声音、合成失败 404(孩子端停下,不出错)
+    // 课文按目录项取稿。有叫法的块一个一个合成:unit = 园地的一题、附表的一组、数学的一道、科学的一栏;item = 附表里的一个字或一个完整词。
     if (p === '/api/kid/textbook/read' && method === 'GET') {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
-      const want = bookPages(q.get('p') ?? '');
-      if (!voice || !want.length) return { status: 404, json: { error: 'not_found' } };
-      const book = await bookOpen(ws, q.get('b') ?? '');
-      if (!book || book.index.layout === 'math') return { status: 404, json: { error: 'not_found' } };
-      const pages = book.index.pages.filter((x) => want.includes(x.n));
-      const texts = bookReadTexts(pages, zoneBlocks(pages, pickBookZones(book.index, book.zones, want).pages, book.index.layout));
+      const book = voice ? await kidBookMaterial(ws, q) : null;
+      if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
+      const { pages, zones } = book;
+      let texts = bookReadTexts(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
+      const pronunciation: Record<string, string> = {};
+      if (texts[0].label) {
+        const unit = q.get('unit') ?? '0', item = q.get('item');
+        const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
+        if (!part || (item !== null && (!part.list || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
+        const sents = item === null ? part.sents : [part.sents[Number(item)]];
+        if (part.phonics) {
+          if (item === null) Object.assign(pronunciation, part.phonics);
+          else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];
+        }
+        const readings = item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
+        if (readings) for (const [i, c] of sents.entries()) {
+          const py = numberedPinyin(readings[i]);
+          if (!py || (pronunciation[c] && pronunciation[c] !== py)) return { status: 404, json: { error: 'no_reading' } };
+          pronunciation[c] = py;
+        }
+        texts = [{ ...part, sents, readings }];
+      }
+      const text = readLessonText(texts);
+      const r = await synthesizeTimed({ text, voice, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env });
+      if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
+      if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+      return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };
+    }
+    // 拍的英语书朗读(activity 头上 read: aloud,docs/dev/照片页.md):p = 哪张照片,unit = 那张的第几块(栏目),item = 单词表里的第几个词;
+    // 照这张照片认出的行和栏目切块(photoReadTexts,舞台同一份),用这位老师「点读的声音」合成那一块,回的形状同上面的课本
+    if (p === '/api/kid/photo/read' && method === 'GET') {
+      const q = url.searchParams, tutor = q.get('tutor') ?? '', rel = q.get('p') ?? '', unit = q.get('unit') ?? '', item = q.get('item');
+      const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
+      if (!voice || !/^\d+$/.test(unit) || (item !== null && !/^\d+$/.test(item)) || !(await capturePathOk(ws, rel))) return { status: 404, json: { error: 'not_found' } };
+      const file = join(ws.root, rel);
+      const [words, size] = await Promise.all([readWords(file), readFile(file).then(imageSize, () => null)]);
+      if (!words || !size) return { status: 404, json: { error: 'not_found' } };
+      const { page } = photoBookPage(1, size, { items: [], lines: words.lines ?? [], questions: [], parts: words.parts ?? [] });
+      const part = photoReadTexts(page, words.parts ?? [])[Number(unit)];
+      if (!part || (item !== null && (!part.list || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
+      const texts = [{ ...part, sents: item === null ? part.sents : [part.sents[Number(item)]] }];
       const text = readLessonText(texts);
       const r = await synthesizeTimed({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
-      if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
+      if (!r.file) { console.error(`朗读照片:${rel} 第 ${Number(unit) + 1} 块没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       return { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') } };
     }
@@ -996,15 +1070,26 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/say' && method === 'GET') {
       const q = url.searchParams, tutor = q.get('tutor') ?? '', id = q.get('z') ?? '';
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
-      const want = bookPages(q.get('p') ?? '');
-      if (!voice || !want.length || !id) return { status: 404, json: { error: 'not_found' } };
-      const book = await bookOpen(ws, q.get('b') ?? '');
+      if (!voice || !id) return { status: 404, json: { error: 'not_found' } };
+      const book = await kidBookMaterial(ws, q);
       let text = '';
-      if (book) for (const zp of pickBookZones(book.index, book.zones, want).pages) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
+      if (book) for (const zp of book.zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
       if (!text) return { status: 404, json: { error: 'not_found' } };
       const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
+      return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+    }
+    // 长按一个字(英文是一个词)念一遍:用这位老师「点读的声音」;py = 这一处印的、借来的读音(带调号的拼音,一个汉字时照它念,多音字不念错)。
+    // 只收一个汉字或一个英文词(孩子在页上按到的),合成有缓存;回 {audio}(meta=1)或那份声音
+    if (p === '/api/kid/say' && method === 'GET') {
+      const q = url.searchParams, tutor = q.get('tutor') ?? '', t = (q.get('t') ?? '').trim(), py = q.get('py') ?? '';
+      const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
+      if (!voice || !(/^\p{Script=Han}$/u.test(t) || /^[A-Za-z][A-Za-z'’-]{0,29}$/.test(t))) return { status: 404, json: { error: 'not_found' } };
+      const tone = py && /^\p{Script=Han}$/u.test(t) ? numberedPinyin(py) : null;
+      const r = await synthesizeTimed({ text: t, voice, ...(tone ? { pronunciation: { [t]: tone } } : {}) }, { cacheDir: ws.dirs.tts, env: process.env });
+      if (!r.file) { console.error(`念一个字:「${t}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
+      if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
     }
     // 照片页的点字:这张作业照片上认出的字词与行框(认是 runner 在后台起的,流式落在照片旁边;舞台轮询)。只认 captures/ 里在的照片
@@ -1287,7 +1372,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
           (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
           throw new UsageError('请从家长端的会员页面操作。');
         }
-        const upload = req.method === 'POST' && pathname === '/api/parent/books/upload' ? req : undefined;
+        const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import') ? req : undefined;
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });

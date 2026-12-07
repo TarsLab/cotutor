@@ -28,7 +28,7 @@ export const PINYIN_TONES: Readonly<Record<string, string>> = {
   U: 'ī', I: 'í', J: 'ǐ', K: 'ì',
   T: 'ō', Y: 'ó', G: 'ǒ', H: 'ò',
   O: 'ū', P: 'ú', L: 'ǔ', M: 'ù',
-  V: 'ǚ', C: 'ǜ',
+  N: 'ǖ', B: 'ǘ', V: 'ǚ', C: 'ǜ',
 };
 const TONED = 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü';
 // 广东版科学的拼音是标准 Unicode,只是 g 印成 ɡ(U+0261)、轻声的 a 印成 ɑ(U+0251)
@@ -86,11 +86,13 @@ export function splitItem(i: PdfItem): Glyph[] {
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** 一页的字分成行,拼音配到字上;解不出的拼音记进 bad */
-export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
+export function pageLines(page: PdfPage, bad: string[] = [], gutter?: {x:number;y:number}): BookLine[] {
   const items = page.items.filter((i) => i.s.trim());
   const hanZ = items.filter((i) => HAN.test(i.s)).map((i) => i.z).sort((a, b) => a - b);
   const med = hanZ.length ? hanZ[Math.floor(hanZ.length / 2)] : 12;
-  const isPy = (i: PdfItem): boolean => RAW_PINYIN.test(i.s.trim()) && !ALL_CAPS.test(i.s.trim()) && i.z < 0.75 * Math.max(med, i.z * 1.4);
+  // 四上识字表「茉」上印 mò，这种拼音字体的文字层把顿号附在同一项末尾（2026-12-04 原页核对）。
+  const pyText = (i: PdfItem): string => /HanyuXi/i.test(i.f) ? i.s.trim().replace(/、$/, '') : i.s.trim();
+  const isPy = (i: PdfItem): boolean => RAW_PINYIN.test(pyText(i)) && !ALL_CAPS.test(pyText(i)) && i.z < 0.75 * Math.max(med, i.z * 1.4);
   const pys = items.filter(isPy);
   const dots = items.filter((i) => KENTEN.test(i.f)).flatMap(splitItem);
   const glyphs = items.filter((i) => !isPy(i) && !KENTEN.test(i.f)).flatMap(splitItem).sort((a, b) => a.y - b.y || a.x1 - b.x1);
@@ -106,7 +108,8 @@ export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
     const gs = [...b.g].sort((p, q) => p.x1 - q.x1);
     let cur: Glyph[] = [];
     for (const g of gs) {
-      if (cur.length && g.x1 - cur[cur.length - 1].x2 > 2 * Math.max(g.z, b.z)) { rows.push(cur); cur = []; }
+      const previous = cur.at(-1);
+      if (previous && (g.x1 - previous.x2 > 2 * Math.max(g.z, b.z) || (gutter && Math.abs(g.y-gutter.y)<4 && previous.x1<gutter.x && g.x1>=gutter.x))) { rows.push(cur); cur = []; }
       cur.push(g);
     }
     if (cur.length) rows.push(cur);
@@ -143,7 +146,7 @@ export function pageLines(page: PdfPage, bad: string[] = []): BookLine[] {
   }
   // 拼音:字的正上方,中心对得上(差不到字号的 0.6),基线在字的基线上面两个字号以内
   for (const p of pys) {
-    const raw = p.s.trim();
+    const raw = pyText(p);
     const py = decodePinyin(raw.replace(/ɡ/g, 'g').replace(/ɑ/g, 'a'));
     if (!py || !SYLLABLE.test(py)) { bad.push(raw); continue; }
     const cx = p.x + p.w / 2;
@@ -213,8 +216,10 @@ function tocLines(glyphs: readonly Glyph[]): TocLine[] {
  * 中间是一道斜杠(「认识空气 / 2」)也算隔开。
  * 序号:开头的 ◎,开头隔开的一两位数(「11 坐井观天」;「1～6 的表内乘法」的 1 和后面挨着,是课名的一部分),或「第1课」
  */
-function tocHit(line: TocLine): TocHit | null {
-  const gs = line.g;
+function tocHit(line: TocLine, numberedToc: boolean): TocHit | null {
+  // 四上目录的左栏页码后也有排版用的句点（「颐和园……77.」）。
+  const trailing = numberedToc ? /\d(\.+)$/.exec(line.text)?.[1].length : 0;
+  const gs = trailing ? line.g.slice(0,-trailing) : line.g;
   let k = gs.length;
   while (k > 0 && DIGIT.test(gs[k - 1].c)) k--;
   const digits = gs.length - k;
@@ -223,7 +228,8 @@ function tocHit(line: TocLine): TocHit | null {
   while (j > 0 && LEADER.test(gs[j - 1].c)) j--;
   const slash = j === k && j > 0 && SLASH.test(gs[j - 1].c);
   if (slash) j--;
-  const body = gs.slice(0, j);
+  // 三、四年级有的印次用半角点填满课号、栏目和缩进之间的空白。中点仍是词牌名的一部分。
+  const body = gs.slice(0, j).filter((g) => !numberedToc || g.c !== '.');
   if (!body.length) return null;
   const z = Math.max(...body.map((g) => g.z));
   if (!slash && k - j < 3 && gs[k].x1 - body[body.length - 1].x2 < 1.5 * z) return null;
@@ -233,9 +239,10 @@ function tocHit(line: TocLine): TocHit | null {
   else {
     let d = 0;
     while (d < body.length && d < 2 && DIGIT.test(body[d].c)) d++;
-    if (d && d < body.length && body[d].x1 - body[d - 1].x2 > 0.4 * z) { mark = body.slice(0, d).map((g) => g.c).join(''); i = d; }
+    if (d && d < body.length && (numberedToc || body[d].x1 - body[d - 1].x2 > 0.4 * z)) { mark = body.slice(0, d).map((g) => g.c).join(''); i = d; }
   }
   let words = body.slice(i);
+  if (numberedToc && mark && /^[*＊]$/.test(words[0]?.c ?? '')) words = words.slice(1);
   const ord = mark ? null : LESSON_NO.exec(words.map((g) => g.c).join(''));
   if (ord) { mark = ord[1]; words = words.slice(Array.from(ord[0]).length - Array.from(ord[2]).length); }
   const title = words.map((g) => g.c).join('').replace(/[.．·…]+$/, '');
@@ -263,14 +270,14 @@ function tocSplits(page: PdfPage, glyphs: readonly Glyph[]): Glyph[][][] {
 }
 
 /** 读一页目录:一栏一栏、从上到下的项;大号的单元序号单独成行的,配给它右边差不多高的那一项 */
-function tocPage(page: PdfPage): { cols: { lines: TocLine[]; hits: Map<TocLine, TocHit>; marks: Map<TocLine, Glyph[]> }[]; count: number } {
+function tocPage(page: PdfPage, numberedToc: boolean): { cols: { lines: TocLine[]; hits: Map<TocLine, TocHit>; marks: Map<TocLine, Glyph[]> }[]; count: number } {
   const glyphs = page.items.filter((i) => i.s.trim()).flatMap(splitItem);
   let best: ReturnType<typeof tocPage> = { cols: [], count: 0 };
   for (const split of tocSplits(page, glyphs)) {
     const cols = split.map((gs) => {
       const lines = tocLines(gs).filter((l) => !HEADING.test(flat(l.text)));
       const hits = new Map<TocLine, TocHit>();
-      for (const l of lines) { const h = tocHit(l); if (h) hits.set(l, h); }
+      for (const l of lines) { const h = tocHit(l, numberedToc); if (h) hits.set(l, h); }
       const marks = new Map<TocLine, Glyph[]>();
       for (const l of lines) {
         if (hits.has(l) || !BIG_MARK.test(flat(l.text))) continue;
@@ -298,10 +305,10 @@ const rising = (xs: readonly number[]): boolean => xs.every((x, i) => i === 0 ||
  *  - 没序号的:课名左对齐的目录里比这一栏缩进的是上一课下面的一首(古诗二首 → 登鹳雀楼),不缩进的是附录(识字表,other);
  *    课名居中的目录(人教数学)不看缩进,没序号的是单元之间的综合实践(校园小导游,garden)
  */
-export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: number[] } {
+export function parseToc(pages: readonly PdfPage[], numberedToc = false): { rows: TocRow[]; pages: number[] } {
   const read: { n: number; p: ReturnType<typeof tocPage> }[] = [];
   for (const pg of pages) {
-    const p = tocPage(pg);
+    const p = tocPage(pg, numberedToc);
     const nums = ordered(p);
     const prev = read.length ? ordered(read[read.length - 1].p) : [];
     if (read.length) {
@@ -321,7 +328,7 @@ export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: nu
       const spread = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);
       const centered = hs.length >= 3 && spread(hs.map((h) => (h.tx + h.tx2) / 2)) < 0.5 * spread(hs.map((h) => h.tx));
       for (const l of col.lines) {
-        const t = flat(l.text);
+        const t = flat(numberedToc ? l.text.replace(/\./g, '') : l.text);
         const h = col.hits.get(l);
         if (!h) {
           if (UNIT.test(t)) { unit = t; lastLesson = null; }
@@ -354,7 +361,7 @@ export function parseToc(pages: readonly PdfPage[]): { rows: TocRow[]; pages: nu
           lastLesson = null;
           continue;
         }
-        if (!centered && lastLesson && l.g[0].x1 - base > 0.8 * h.z) { out.push({ title, unit, no: null, kind: 'lesson', parent: lastLesson, from: h.from, at }); continue; }
+        if (!centered && lastLesson && (numberedToc ? h.tx : l.g[0].x1) - base > 0.8 * h.z) { out.push({ title, unit, no: null, kind: 'lesson', parent: lastLesson, from: h.from, at }); continue; }
         out.push({ title, unit: null, no: null, kind: centered ? 'garden' : 'other', from: h.from, at });
         lastLesson = null;
       }
@@ -650,7 +657,16 @@ export function underlineCells(p: PdfPage, known: readonly BookCell[]): BookCell
 /** 一册怎么分块:文件名带「数学」的是 math,带「科学」的是 science */
 export const layoutOf = (title: string): BookLayout => (title.includes('数学') ? 'math' : title.includes('科学') ? 'science' : 'prose');
 
-export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sha: string; title: string }): BookIndex {
+/** 制作端可在生成分块包前校对这些位置。家庭默认提取使用同一套读字、候选格和页码算法。 */
+export interface IndexProfile {
+  numberedToc?: boolean;
+  lines?(page: PdfPage, bad: string[]): BookLine[];
+  pages?(pages: BookPage[]): void;
+  toc?(toc: ReturnType<typeof parseToc>): void;
+  lessons?(lessons: BookLesson[], pages: BookPage[]): void;
+}
+
+export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sha: string; title: string }, profile: IndexProfile = {}): BookIndex {
   const bad: string[] = [];
   const pages: BookPage[] = raw.map((p) => {
     const blanks = blankCells(p);
@@ -661,9 +677,12 @@ export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sh
     const numbered = [...ticked, ...equalsCells(p, ticked)];
     const formulas = [...numbered, ...formulaCells(p, numbered)];
     const cells = [...formulas, ...underlineCells(p, formulas)];
-    return { n: p.n, printed: printedOf(p), w: r2(p.w), h: r2(p.h), lines: pageLines(p, bad), ...(cells.length ? { cells } : {}), ...(tb.tables.length ? { tables: tb.tables } : {}) };
+    const lines = profile.lines ? profile.lines(p, bad) : pageLines(p, bad);
+    return { n: p.n, printed: printedOf(p), w: r2(p.w), h: r2(p.h), lines, ...(cells.length ? { cells } : {}), ...(tb.tables.length ? { tables: tb.tables } : {}) };
   });
-  const toc = parseToc(raw);
+  profile.pages?.(pages);
+  const toc = parseToc(raw, profile.numberedToc);
+  profile.toc?.(toc);
   const layout = layoutOf(meta.title);
   // 目录可以自己从 1 编页,正文再从 1 开始。目录的页脚仍在字行里,查正文页码时跳过。
   const tocEnd = toc.pages.at(-1);
@@ -676,6 +695,7 @@ export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sh
   }
   const rows = layout === 'math' ? mathRows(toc.rows, pages) : layout === 'science' ? scienceRows(toc.rows, pages) : toc.rows;
   const lessons = lessonsOf(rows, pages);
+  profile.lessons?.(lessons, pages);
   const decoded = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.filter((c) => c.py).length, 0), 0);
   const problems: string[] = [];
   const chars = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.length, 0), 0);

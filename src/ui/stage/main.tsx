@@ -5,6 +5,7 @@
  * 界面上没有错误文案:装不上就发 error,什么都不显示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReadPartInfo } from '../../chalk/index.ts';
 import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
@@ -55,12 +56,13 @@ function App(): JSX.Element {
   });
 
   const onError = useCallback((message: string) => post({ type: 'error', message }), []);
-  const onPick = useCallback((text: string, at: [number, number, number, number] | null) => post({ type: 'pick', text, ...(at ? { at } : {}) }), []);
+  const onPick = useCallback((text: string, at: [number, number, number, number] | null, py?: string) => post({ type: 'pick', text, ...(at ? { at } : {}), ...(py ? { py } : {}) }), []);
+  const onHanziAt = useCallback((n: number, at: [number, number, number, number] | null) => post({ type: 'hanziAt', n, at }), []);
   const onPickAt = useCallback((at: [number, number, number, number] | null) => post({ type: 'pickAt', at }), []);
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[]) => post({ type: 'read', k, s, parts, nos }), []);
-  const onReadParts = useCallback((parts: number[], nos: number[]) => post({ type: 'readParts', parts, nos }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'read', k, s, parts, nos, page, info }), []);
+  const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }), []);
   const onMaterial = useCallback((page: string, revision: string) => post({ type: 'material', page, revision }), []);
@@ -72,7 +74,6 @@ function App(): JSX.Element {
   const onTurn = useCallback((item: string, deg: number) => post({ type: 'turn', item, deg }), []);
   const onCell = useCallback((id: string, strokes: [number, number][][], model: string | null, blank: boolean) => post({ type: 'cell', id, strokes, model, ...(blank ? { blank } : {}) }), []);
   const onWipe = useCallback(() => post({ type: 'wipe' }), []);
-  const onPen = useCallback(() => post({ type: 'pen' }), []);
   const onDay = useCallback((day: string, visible: string[], older?: string) => post({ type: 'day', day, visible, older }), []);
   const onCapture = useCallback((camera: boolean) => post({ type: 'capture', camera }), []);
   const onLectureDone = useCallback((w: LectureWatch) => post({ type: 'lecture', event: 'finished', ...w }), []);
@@ -89,7 +90,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onPen={onPen} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

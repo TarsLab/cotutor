@@ -7,13 +7,15 @@
  *    (离开的那一页上老师指着字的记号收掉:圈、划、加点跟着话走,不跟着去)
  *  - 孩子拍来了照片(photo):接在照片页后面(没有就开一页,张数不限;带 day 的是作业本今天拍的,照片记着这一天),换到照片页,窗移到新拍的第一张的顶上
  *  - 看:窗移到那一处;那一处有白纸条就打开它(回到这道题,原来摆的还在),没有就收起开着的;小课堂上是放那一段(at)。
- *    看的是别处:这一页上老师的圈、划、加点收掉
+ *    看的是别处:这一页上老师的圈、划、加点收掉,老师写的田字格也收
  *  - 圈、划、加点、遮、盖:记号加在这一页上(同一处不重复;再圈一遍算新的)。圈、划、加点记下画它时念完了几句(at)
  *  - said:老师念完一句,said 加一;round:老师开始说新的一轮,各页上老师的圈、划、加点都收掉。
  *    圈、划、加点什么时候是新的、旧的(淡)由 markFresh 算(舞台画、交给老师的窗图都照它);遮、盖留到孩子揭开
  *  - 写、摆:落进「看」着的那道题的白纸条(没有就开一条,紧贴题的下沿);白纸页上整页就是一条(从页顶摆起);课本、照片上没在看哪一道题就不做
+ *  - 写的只有汉字、8 个字以内(hanziRows)、那一处的白纸条上还没东西:不进白纸条,弹田字格浮层(hanzi),贴着这一轮最后圈的那一处、没圈就贴着看的那一块;
+ *    再写一张换掉它。老师看别处、翻页、擦(擦 全部 连白纸条一起)、孩子关了(hanziOff)、孩子拍了照片就收
  *  - 摆 字卡:作业本照服务端给的格组落卡，同词同音重问时看回原处。
- *  - 擦:白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
+ *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
  * 内联进孩子端页面(剥类型),所以这里只 import type;上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
@@ -41,8 +43,12 @@ const LS_FRESH_LINES = 2;
 /** 田字格(同 src/schema/lesson.ts 的 LESSON_CELLS_MAX、LESSON_CELL_STROKES) */
 const LS_CELLS_MAX = 120;
 const LS_CELL_STROKES = 40;
+/** 田字格浮层(同 src/schema/lesson.ts 的 HANZI_MAX、HANZI_ROW、HANZI_ROWS) */
+const LS_HANZI_MAX = 8;
+const LS_HANZI_ROW = 5;
+const LS_HANZI_ROWS = 2;
 /** 上限与几个名字(测试拿去和 schema、chalk 比) */
-export const LESSON_CAPS = { PAGES_MAX: LS_PAGES_MAX, INK_MAX: LS_INK_MAX, INK_POINTS: LS_INK_POINTS, PICK_MAX: LS_PICK_MAX, MARKS_MAX: LS_MARKS_MAX, STRIP_ITEMS_MAX: LS_STRIP_MAX, JOBS_MAX: LS_JOBS_MAX, PHOTO_PAGE: LS_PHOTO_PAGE, WHITE_PAGE: LS_WHITE_PAGE, HOMEWORK_TITLE: LS_HOMEWORK, W: LS_W, GAP: LS_GAP, LINE_MARKS: LS_LINE_MARKS, MARKS_NEW_MAX: LS_NEW_MAX, MARK_FRESH_LINES: LS_FRESH_LINES, CELLS_MAX: LS_CELLS_MAX, CELL_STROKES: LS_CELL_STROKES };
+export const LESSON_CAPS = { HANZI_MAX: LS_HANZI_MAX, HANZI_ROW: LS_HANZI_ROW, HANZI_ROWS: LS_HANZI_ROWS, PAGES_MAX: LS_PAGES_MAX, INK_MAX: LS_INK_MAX, INK_POINTS: LS_INK_POINTS, PICK_MAX: LS_PICK_MAX, MARKS_MAX: LS_MARKS_MAX, STRIP_ITEMS_MAX: LS_STRIP_MAX, JOBS_MAX: LS_JOBS_MAX, PHOTO_PAGE: LS_PHOTO_PAGE, WHITE_PAGE: LS_WHITE_PAGE, HOMEWORK_TITLE: LS_HOMEWORK, W: LS_W, GAP: LS_GAP, LINE_MARKS: LS_LINE_MARKS, MARKS_NEW_MAX: LS_NEW_MAX, MARK_FRESH_LINES: LS_FRESH_LINES, CELLS_MAX: LS_CELLS_MAX, CELL_STROKES: LS_CELL_STROKES };
 
 /** 圈是否还要画进窗图。只有交出去的那一轮实际播放第二句才变旧。 */
 export const ringFresh = (r: { old?: true }): boolean => !r.old;
@@ -194,6 +200,25 @@ export function photoSheetBox(photos: readonly PagePhoto[], i: number, pageDay?:
 /** 作业本里一天:「11月20日」(YYYY-MM-DD;老师 [[翻 11月20日]]、给老师的底、孩子在看哪一天都照它) */
 export const dayTitle = (day: string): string => `${Number(day.slice(5, 7))}月${Number(day.slice(8, 10))}日`;
 
+/**
+ * 老师写的这一行进不进田字格浮层:只有汉字(词和词之间可以空一格)、一共 LS_HANZI_MAX 个字以内,
+ * 一行最多 LS_HANZI_ROW 格、最多 LS_HANZI_ROWS 行,只在词和词之间换行。进 = 一行一行的词;不进(有数字、字母、标点,太长,一个词长过一行)= null,写在白纸条上
+ */
+export function hanziRows(text: string): string[][] | null {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length || !words.every((w) => /^\p{Script=Han}+$/u.test(w))) return null;
+  const len = (w: string): number => Array.from(w).length;
+  if (words.reduce((k, w) => k + len(w), 0) > LS_HANZI_MAX) return null;
+  const rows: string[][] = [];
+  let used = 0;
+  for (const w of words) {
+    if (len(w) > LS_HANZI_ROW) return null;
+    if (rows.length && used + len(w) <= LS_HANZI_ROW) { rows[rows.length - 1].push(w); used += len(w); }
+    else { rows.push([w]); used = len(w); }
+  }
+  return rows.length <= LS_HANZI_ROWS ? rows : null;
+}
+
 /** 白纸页上的白纸条:整页就是一条,从页顶摆起(Strip.box 是它上面那道「题」,白纸页上是页顶一条线) */
 const WHITE_LOOK = { label: LS_WHITE_PAGE, box: [0, 0, LS_W, 0] as Box };
 
@@ -231,7 +256,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       const slot = homeworkPaper(p.photos, a.card.day, p.origin, cardRuns).cards.find(c => sameHomeworkCard(c.card, a.card));
       if (!slot) return l;
       const first = !old.some(r => r.day === p.day);
-      return { ...l, pages: l.pages.map(page => page === p ? { ...dropLineMarks(p), cardRuns } : page), strip: null,
+      return { ...l, pages: l.pages.map(page => page === p ? { ...dropLineMarks(p), cardRuns } : page), strip: null, hanzi: null,
         look: { label: a.card.word || a.card.char, box: slot.box, n: (l.look?.n ?? 0) + 1, card: { first, repeat } } };
     }
     case '翻': {
@@ -242,13 +267,15 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
       const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
-      return { ...l, pages: left, at: a.page.id, look: null, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white };
+      return { ...l, pages: left, at: a.page.id, look: null, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white, hanzi: null };
     }
     case '看': {
       const p = lessonPage(l);
       const strip = p?.teacher.strips.some((s) => s.key === a.label) ? a.label : null;
       const base = l.look && l.look.label !== a.label ? onLessonPage(l, dropLineMarks) : l;
-      return { ...base, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
+      // 看的是别处:老师写的田字格收起来(还看着那一处的留着)
+      const hanzi = l.look?.label === a.label ? l.hanzi : null;
+      return { ...base, hanzi, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
     }
     case '圈':
     case '划':
@@ -265,8 +292,16 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       });
     case '写':
     case '摆': {
-      const look = lessonPage(l)?.kind === 'white' ? WHITE_LOOK : l.look;
-      if (!look || !lessonPage(l)) return l;
+      const page = lessonPage(l);
+      const look = page?.kind === 'white' ? WHITE_LOOK : l.look;
+      // 只有汉字的几个字:白纸条上还没东西就弹田字格,贴着这一轮最后圈的那一处(圈、划、加点每轮一开口就收,留着的都是这一轮的)
+      const rows = a.k === '写' ? hanziRows(a.text) : null;
+      if (page && rows && !(look && page.teacher.strips.some((s) => s.key === look.label && s.items.length))) {
+        const mark = [...page.teacher.marks].reverse().find((m) => LS_LINE_MARKS.includes(m.k));
+        const box = page.kind === 'white' ? WHITE_LOOK.box : mark?.box ?? l.look?.box ?? null;
+        return { ...l, hanzi: { text: rows.map((r) => r.join(' ')).join(' '), box, n: (l.hanzi?.n ?? 0) + 1 } };
+      }
+      if (!look || !page) return l;
       const item = a.k === '写' ? { kind: 'write' as const, text: a.text, size: a.size } : { kind: 'shape' as const, kit: a.kit, params: a.params, size: a.size };
       const next = onLessonPage(l, (p) => {
         const had = p.teacher.strips.find((s) => s.key === look.label);
@@ -276,6 +311,9 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       return { ...next, strip: look.label };
     }
     case '擦': {
+      // 田字格开着:擦先收它;擦 全部 连白纸条(或老师的记号)一起
+      if (l.hanzi && !a.all) return { ...l, hanzi: null };
+      if (l.hanzi) l = { ...l, hanzi: null };
       const open = lessonStrip(l);
       if (open) {
         const items = a.all ? [] : open.items.slice(0, -1);
@@ -342,6 +380,8 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       return onLessonPage(l, (p) => (p.kid.revealed.includes(ev.text) ? p : { ...p, kid: { ...p.kid, revealed: [...p.kid.revealed, ev.text] } }));
     case 'pick':
       return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, picked: [...p.kid.picked, ev.text].slice(-LS_PICK_MAX) } }));
+    case 'hanziOff':
+      return l.hanzi && l.hanzi.n === ev.n ? { ...l, hanzi: null } : l;
     case 'view':
       return lessonPage(l) ? { ...l, view: ev.box, viewSpace: ev.space } : l;
     case 'cell': {
@@ -385,7 +425,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const first = old.length;
       const b = photoSheetBox(photos, first, page.day, page.origin, page.cardRuns);
       const nth = page.kind === 'photo' && page.day ? photos.filter((x) => photoDay(x, page.day!) === page.day).length - add.length : first;
-      return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, view: null, viewSpace: undefined, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
+      return { ...l, pages, at: LS_PHOTO_PAGE, strip: null, hanzi: null, view: null, viewSpace: undefined, look: { label: `第${nth + 1}张`, box: [b[0], b[1], b[2], Math.min(b[3], b[1] + LS_W * 0.6)], n: (l.look?.n ?? 0) + 1 } };
     }
   }
 }

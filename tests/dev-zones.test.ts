@@ -63,7 +63,7 @@ const dup = structuredClone(pages);
 const firstTwo: { label: string }[] = [];
 walkZones(dup[0].zones, (z, d) => { if (d === 0 && firstTwo.length < 2) firstTwo.push(z); });
 firstTwo[1].label = firstTwo[0].label;
-check('查:一课里叫法重名,说出来(同 cotutor textbook check)', (await chk(dup)).problems.some((p) => p.includes('都叫「' + firstTwo[0].label + '」')), JSON.stringify((await chk(dup)).problems));
+check('查:一课里叫法重名,说出来(同 textbook-zone check)', (await chk(dup)).problems.some((p) => p.includes('都叫「' + firstTwo[0].label + '」')), JSON.stringify((await chk(dup)).problems));
 check('查:少交一页,说一课的页要一起存', (await chk([pages[0]])).problems.some((p) => p.includes('第 3 页') && p.includes('一起存')));
 
 // ---- 存:查出要改的不存 ----

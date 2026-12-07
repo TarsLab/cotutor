@@ -4,6 +4,7 @@
  * 一个文件的输出攒着,跑完整段打出来,几个文件的行不会搅在一起。
  * ALONE 里的排在最后一个一个跑:port 占着真端口、断言选中了哪个端口,旁边有别的测试在试绑端口(每次 init 都试)就会看错;
  * probe 起真实服务与固定调试端口的 Chrome;play 看真时钟(几十毫秒的先后),机器忙的时候会差出去(8 个一起跑时红过一次)。
+ * live-board 掐真时间(通话那一路的先后靠几百毫秒的等),2026-12-04 四文件并行时两次错过时间窗口,单跑通过。
  * 加测试 = 放一个文件进 tests/,不用登记;占固定端口、掐真时间的才进 ALONE。
  * 只跑几个:pnpm test <名字里的一段>...(如 pnpm test live board)。
  */
@@ -13,7 +14,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ALONE = new Set(['port.test.ts', 'probe.test.ts', 'play.test.ts', 'panels.test.ts']);
+const ALONE = new Set(['port.test.ts', 'probe.test.ts', 'play.test.ts', 'panels.test.ts', 'live-board.test.ts']);
 
 const dir = fileURLToPath(new URL('../tests/', import.meta.url));
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-'));

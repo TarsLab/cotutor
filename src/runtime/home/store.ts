@@ -16,8 +16,9 @@ import { bakeSoon, readLecture } from '../lecture.ts';
 import { listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { bookIndex, listBooks, pickBook } from '../../memory/textbook-pdf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
-import { latestHomework } from '../../memory/homework.ts';
+import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
+import { photoCoverKey } from './photo-cover.ts';
 
 /** 孩子端能不能用这个 activity:文件在、检查没有「要改」(提醒不算);用不了 → null */
 export async function usableActivity(ws: Workspace, tutor: string, name: string): Promise<Activity | null> {
@@ -55,11 +56,15 @@ export async function photoBookNames(ws: Workspace, tutor: string): Promise<stri
   return [...names];
 }
 
-/** 照片册的封面:最近的一张照片和那天(一张都没有就只有字) */
+/** 照片册的封面:最近的一张照片(裁好、缩好的那张,./photo-cover.ts)和那天(一张都没有就只有字) */
 async function homeworkCover(ws: Workspace, tutor: string, name?: string): Promise<KidCover> {
   const { dir, subject, title } = photoBook(ws, tutor, name);
   const last = await latestHomework(dir, subject);
-  return { kind: 'homework', title, subject, ...(last ? { image: `/api/kid/homework/photo?tutor=${encodeURIComponent(tutor)}&book=${encodeURIComponent(title)}&day=${last.day}&f=${encodeURIComponent(last.name)}`, day: last.day } : {}) };
+  const file = last && await homeworkFile(dir, subject, last.day, last.name);
+  const got = file && await photoCoverKey(ws, file, last.day, last.name);
+  if (!last || !got) return { kind: 'homework', title, subject };
+  const q = new URLSearchParams({ tutor, book: title, day: last.day, f: last.name, v: got.key });
+  return { kind: 'homework', title, subject, image: `/api/kid/homework/cover?${q}`, day: last.day };
 }
 
 /** 还没有课本时给家长的一句(家长端首页、doctor) */
@@ -83,8 +88,11 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
   const index = await readIndex(ws, tutor, date).catch(() => null);
   if (!index) return;
   const matches = await resumableThreads(ws, index, now, new Set(entries.values()));
+  // 照片册续着只挂书签，不半开：窗图和封面上那张是同一张照片
+  const photoBooks = new Set([...entries].filter(([entry]) => entry.cover?.kind === 'homework').map(([, key]) => key));
   const live = new Map<string, KidHomeLive>();
   for (const [key, { thread, photo }] of matches) {
+    if (photoBooks.has(key)) { live.set(key, { thread, image: null }); continue; }
     const lesson = await readLesson(ws, tutor, date, thread);
     const page = lessonPage(lesson);
     if (page?.kind === 'book') {

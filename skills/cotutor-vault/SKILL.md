@@ -1,6 +1,6 @@
 ---
 name: cotutor-vault
-description: 家长要改孩子的档案、课程、记忆、周计划、日记或教材目录笔记，或问老师为什么读不到某一篇时用。课本 PDF 初始化用 cotutor-textbook，练习册排版用 cotutor-workbook。
+description: 家长要改孩子的档案、课程、记忆、周计划、日记或教材目录笔记，或问老师为什么读不到某一篇时用。课本 PDF 从家长端「课本」放入，练习册排版用 cotutor-workbook。
 ---
 
 <!-- 给人看

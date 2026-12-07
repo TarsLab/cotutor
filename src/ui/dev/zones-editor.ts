@@ -5,9 +5,9 @@
  *   中间:pdf.js 画页(同舞台,/stage/pdf/),上面叠四层:块(最外一层实线带叫法、里面一层虚线、再里面不画)、作答区、没人认领的候选、字行。
  *     选块:单击落最里面(作答区先),同一处再点往外一层,Esc 回外一层;拖框、拉边吸到候选和字行(6px 以内,画参考线说吸到哪);
  *     「加一块」画框,落进框住它的最里面那块;点没人认领的候选:认成作答区 / 不是要写的(进 ignore)。
- *     当孩子点:不画,点一下照孩子端的先后(能写的格、语文的字、有念法的最小的块)说落到哪、会做什么。
+ *     当孩子点:不画,点一下照孩子端轻点的先后(能写的格、有念法的最小的块;课文的字轻点是点读那一截,不在这页上算)说落到哪、会做什么,点中字的说一句按住它弹点字卡。
  *   右边:面包屑、改种类叫法念法和给老师的(练什么、怎么引、答案、备注)、这一页的块的树(拖到一行上 = 放进去,两行之间 = 排在那里)、检查。
- * 一课一起存:改了就现查(同 cotutor textbook check),有要改的不让存;规则出的那一课存的时候整课写进 vault,问一次。
+ * 一课一起存:改了就现查(同 textbook-zone check),有要改的不让存;规则出的那一课存的时候整课写进 vault,问一次。
  * 练习册(左边课本下面那一组;ZN.src = 'workbook')只看不改:块是排版脚本写的,这里改了脚本一重跑就没了。页是那一册的 PNG,没有候选那一层、
  * 没有加一块、拉手、存、还原;右边的字段只读,底下「复制这一句」(册名、题、小题)给家长补上要改成什么,贴给编程助手(docs/dev/练习册.md)。
  */
@@ -28,14 +28,14 @@ interface ZnList { books: ZnBook[]; unreadable: string[]; workbooks?: ZnWbRow[] 
 interface ZnLine { id: string; text: string; box: Box; chrome?: true; ch?: [number, number][] }
 interface ZnCell { id: string; kind: string; box: Box; ch?: string; m?: string; row?: number; col?: number; table?: string }
 interface ZnPage { n: number; name: string; printed: number | null; w: number; h: number; zones: ZonePage; cand: { lines: ZnLine[]; cells: ZnCell[]; tables: { id: string; box: Box }[] }; by?: ZoneWriter; at?: string }
-interface ZnLesson { kind?: 'workbook'; file: string; title: string; sha: string; layout: string; lessons: { title: string; pages: [number, number] }[]; which: 'vault' | 'rules' | 'mixed' | 'workbook'; version: string; pages: ZnPage[]; check?: { problems: string[]; notes: string[] }; says?: number; at?: string }
+interface ZnLesson { kind?: 'workbook'; tongbian?: boolean; file: string; title: string; sha: string; layout: string; lessons: { title: string; pages: [number, number] }[]; focus?: { page: number; top: number; title: string }; which: 'vault' | 'rules' | 'mixed' | 'workbook'; version: string; pages: ZnPage[]; check?: { problems: string[]; notes: string[] }; says?: number; at?: string }
 type ZnSel = { kind: 'zone' | 'region'; id: string } | null;
 interface ZnHit { x: number; y: number; tint: Box | null; tiers: { title: string; detail: string; win: boolean }[]; says: { label: string; say: string }[] }
 interface ZnDrag { mode: 'move' | 'size' | 'add' | 'click'; x0: number; y0: number; box0: Box; edges: string; moved: boolean; snap: string | null }
 
 const ZN_KIND: Record<ZoneKind, string> = { title: '课题', column: '栏目', example: '例题', problem: '题', sub: '小题', group: '一组', para: '自然段', table: '表格', figure: '插图', note: '注释', bubble: '泡泡', other: '别的字' };
 const ZN_RKIND: Record<RegionKind, string> = { write: '写', circle: '圈', draw: '画', link: '连线', underline: '画线', trace: '描写', tick: '打勾' };
-const ZN_WHO: Record<ZoneWriter, string> = { rules: '规则出的', agent: '编程助手', workbench: '工作台' };
+const ZN_WHO: Record<ZoneWriter, string> = { rules: '规则出的', agent: '编程助手', workbench: '工作台', pack: '分块包' };
 const ZN_WRITABLE = new Set(['trace', 'empty', 'blank', 'table', 'tick']);
 /** 拖、拉多近吸上去(屏幕像素) */
 const ZN_SNAP_PX = 6;
@@ -346,18 +346,19 @@ function znClick(x: number, y: number): void {
   znPaint();
 }
 
-/** 当孩子点:能写的格开写字卡、语文的字点字、再是框住这一点的有念法的最小的块 */
+/** 当孩子点:能写的格开写字卡、再是框住这一点的有念法的最小的块;按住一个字(哪一科都行)才点字 */
 function znKidHit(x: number, y: number): void {
   const p = znPage(), zp = znWork();
   if (!p || !zp) return;
   const hit: ZnHit = { x, y, tint: null, tiers: [], says: [] };
   const write = znAllRegions(zp).map((v) => v.r).filter((r) => r.kind === 'write' && znIn(x, y, r.box)).sort((a, b) => znArea(a.box) - znArea(b.box))[0];
   hit.tiers.push(write
-    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 照常点字' : '写 → 开写字卡', win: true }
+    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 按住点字' : '写 → 开写字卡', win: write.cell !== 'model' }
     : { title: '作答区', detail: '这里没有能写的格(打勾、圈、连的格手指点不开卡)', win: false });
+  const writes = Boolean(write && write.cell !== 'model');
   if (write) hit.tint = write.box;
   let ch = '';
-  if (ZN.data?.layout === 'prose') {
+  {
     for (const l of p.cand.lines) {
       const pad = (l.box[3] - l.box[1]) * 0.2;
       if (!l.ch || y < l.box[1] - pad || y > l.box[3] + pad || x < l.box[0] - pad || x > l.box[2] + pad) continue;
@@ -365,13 +366,12 @@ function znKidHit(x: number, y: number): void {
       if (k >= 0) { ch = (l.text.match(/\p{Script=Han}/gu) ?? [])[k] ?? ''; if (!hit.tint) hit.tint = [l.ch[k][0], l.box[1], l.ch[k][1], l.box[3]]; break; }
     }
   }
-  const second = !write && Boolean(ch);
-  hit.tiers.push(ZN.data?.layout === 'prose' ? { title: ch ? '字「' + ch + '」' : '字', detail: ch ? '→ 点字卡' : '这里没有字', win: second } : { title: '字', detail: '只有语文的页上点字', win: false });
+  hit.tiers.push({ title: ch ? '字「' + ch + '」' : '字', detail: ch ? '按住 → 点字卡(轻点不点字)' : '这里没有字', win: false });
   const says: { z: Zone; a: number }[] = [];
   znWalk(zp.zones, (z) => { if (z.say && znIn(x, y, z.box)) says.push({ z, a: znArea(z.box) }); });
   says.sort((a, b) => a.a - b.a);
   hit.says = says.map((v) => ({ label: v.z.label, say: v.z.say! }));
-  const third = !write && !ch && says.length > 0;
+  const third = !writes && says.length > 0;
   hit.tiers.push(says.length ? { title: '有念法的块「' + says[0].z.label + '」', detail: '念「' + says[0].z.say + '」', win: third } : { title: '有念法的块', detail: '这一点不在哪块有念法的块里', win: false });
   if (third) hit.tint = says[0].z.box;
   ZN.hit = hit;
@@ -629,10 +629,16 @@ function znSelectField<K extends string>(label: string, id: string, names: Recor
 function znZoneForm(z: Zone, f: NonNullable<ReturnType<typeof znFind>>): HTMLElement[] {
   const out: HTMLElement[] = [];
   const sayBtn = h('button', { type: 'button', class: 'btn small', style: 'height:34px', on: { click: (e: Event) => { if (z.say) void znSay(z.say, e.currentTarget as HTMLElement); } } }, '▶ 念一遍');
+  const roles: Partial<Record<NonNullable<Zone['role']> | '', string>> = { '': '按块的种类' };
+  if (z.kind === 'group') Object.assign(roles, { poem: '独立的诗', passage: '合篇中的文章', literacy: '识字表的一课', writing: '写字表的一课', vocabulary: '词语表的一课', pinyin: '拼音练习', characters: '认字栏', models: '范字和描红' });
+  if (z.kind === 'problem') roles.exercise = '读完即停的一题';
   out.push(h('div', { class: 'zn-sec' },
     h('div', { class: 'zn-row2' },
-      znSelectField('种类', 'zn-kind', ZN_KIND, z.kind, (v) => { z.kind = v; }),
+      znSelectField('种类', 'zn-kind', ZN_KIND, z.kind, (v) => { if (z.kind !== v) delete z.role; z.kind = v; }),
       znField('叫法', z.label, (v) => { z.label = v; }, { id: 'zn-label', hint: z.kind === 'sub' ? '同一组里不重名' : '一课里不重名' })),
+    ...(ZN.data?.tongbian && Object.keys(roles).length > 1 ? [znSelectField('朗读用途', 'zn-role', roles as Record<string, string>, z.role ?? '', (v) => {
+      if (v) z.role = v as Zone['role']; else delete z.role;
+    })] : []),
     znField('念法', z.say ?? '', (v) => { if (v.trim()) z.say = v; else delete z.say; }, { id: 'zn-say', hint: '照印的念,空着的念「几」', extra: sayBtn }),
     h('div', { class: 'zn-ids' }, h('span', {}, 'id ', h('span', { class: 'num' }, z.id)), h('span', {}, '框 ', h('span', { class: 'num' }, z.box.map((v) => Math.round(v)).join(' '))))));
   if (z.regions?.length) {
@@ -995,9 +1001,11 @@ async function znOpen(book: string, key: string, n?: number): Promise<void> {
   ZN.work = new Map(d.pages.map((p) => [p.n, JSON.parse(JSON.stringify(p.zones)) as ZonePage]));
   ZN.orig = new Map(d.pages.map((p) => [p.n, JSON.stringify(p.zones)]));
   ZN.undo = []; ZN.check = null; ZN.hit = null; ZN.pop = null; ZN.adding = false; ZN.guide = []; ZN.ghost = null;
-  ZN.n = n && d.pages.some((p) => p.n === n) ? n : d.pages[0].n;
-  ZN.sel = keepSel && znFind(keepSel) ? keepSel : null;
+  ZN.n = n && d.pages.some((p) => p.n === n) ? n : (d.focus?.page ?? d.pages[0].n);
+  const work = ZN.n === d.focus?.page ? znWork()?.zones.find((z) => z.role === 'poem' && z.label === d.focus?.title) : undefined;
+  ZN.sel = keepSel && znFind(keepSel) ? keepSel : work ? { kind: 'zone', id: work.id } : null;
   znPaint();
+  if (!n && d.focus && ZN.el.page?.parentElement) ZN.el.page.parentElement.scrollTop = znH() * d.focus.top / 1000;
   void znRunCheck();
 }
 
@@ -1078,11 +1086,11 @@ function znShell(): void {
     main.replaceChildren(h('div', { class: 'wrap zn-wrap' }, head, h('p', { class: 'note' }, ZN.list ? 'vault 的 教材/ 里还没有课本 PDF,练习册/ 里也还没有练习册。' : '在读……')));
     return;
   }
-  // 课本:让编程助手照 cotutor-textbook 改这一课;练习册:照 cotutor-workbook 改这一册的排版脚本重跑
+  // 课本:让编程助手用 textbook-zone 改这一课;练习册:照 cotutor-workbook 改这一册的排版脚本重跑
   const cp = h('button', { type: 'button', class: 'btn soft', title: '贴进编程助手(Codex 这类)', on: { click: (e: Event) => {
     if (znWb()) { copy('练习册' + znWbTitle() + '(练习册/' + ZN.book + '/)要改:(这里写要改什么)。改排版脚本重跑,再 cotutor workbook check(用 cotutor-workbook 技能)', e.currentTarget as HTMLElement); return; }
     const l = ZN.list?.books.find((b) => b.file === ZN.book)?.lessons.find((x) => x.key === ZN.key);
-    copy('把课本《' + ZN.book.replace(/\.pdf$/i, '') + '》里' + (l ? '《' + l.title + '》' : '') + '的分块改好(用 cotutor-textbook 技能)', e.currentTarget as HTMLElement);
+    copy('把课本《' + ZN.book.replace(/\.pdf$/i, '') + '》里' + (l ? '《' + l.title + '》' : '') + '的分块改好(用独立的 textbook-zone 制作技能)', e.currentTarget as HTMLElement);
   } } }, '复制给编程助手的一句');
   head.append(h('div', { class: 'right' }, cp));
   const bar = h('div', { class: 'zn-bar', hidden: true });

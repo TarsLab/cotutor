@@ -134,5 +134,6 @@ export async function memberSession(version: string) {
     });
     return { item: manifest.item, ...result };
   }
-  return { catalog, pull };
+  const zoneRelease = (key: string) => request('/v1/zones/' + key);
+  return { catalog, pull, zoneRelease };
 }

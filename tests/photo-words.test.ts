@@ -104,6 +104,12 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   const r = new LineReader(() => {}, 'en');
   r.push('{"lesson": "Unit 3 Colours"}\n{"text": "yellow", "kind": "word", "pick": true, "box": [600, 836, 700, 857], "say": "yellow, a yellow bus"}\n{"full": "What colour  is it?", "box": [100, 500, 740, 540]}\n');
   r.end();
+  const parts = new LineReader(() => {}, 'en');
+  parts.push('{"part": "Let’s  talk", "box": [40, 60, 960, 420]}\n{"part": "Let’s talk", "box": [40, 60, 960, 420]}\n{"part": "", "box": [0, 0, 9, 9]}\n{"part": "Let\'s learn", "box": [40, 430, 960, 700]}\n');
+  parts.end();
+  check('英语课本页的栏目:一块一行,栏目名照抄(空白并成一个),一样的只留一个,没名字的不要;英文照片板的格式里要了栏目',
+    JSON.stringify(parts.parts) === JSON.stringify([{ name: 'Let’s talk', box: [40, 60, 960, 420] }, { name: "Let's learn", box: [40, 430, 960, 700] }]) && FORMAT_EN_BOXED.includes('"part": "Let\'s talk"') && !FORMAT_BOXED.includes('"part"') &&
+    JSON.stringify(kidWords({ at: '', state: 'done', items: [], lesson: null, full: [], parts: parts.parts }).parts) === JSON.stringify(parts.parts) && !('parts' in kidWords({ at: '', state: 'done', items: [], lesson: null, full: [] })));
   const q = new LineReader(() => {}, 'zh');
   q.push('{"full": "1. 18 ÷ 3 =", "box": [50, 100, 500, 130]}\n{"question": "1", "box": [40, 90, 960, 300]}\n{"question": "第2题", "box": [40, 310, 960, 600]}\n{"question": "1", "box": [0, 0, 10, 10]}\n{"question": "x", "box": [0, 0, 10, 10]}\n');
   q.end();
@@ -115,6 +121,24 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   sections.end();
   check('跨栏同号都留下，同一栏重复框只留一次', sections.questions.map(q => q.section + q.no).join() === 'C4,D4' && FORMAT_EN_BOXED.includes('"section": "D"'));
   check('英文的行照原样留着空格(按词点要它)', r.items[0]?.text === 'yellow' && r.lines[0]?.text === 'What colour is it?' && r.full[0] === 'What colour is it', JSON.stringify([r.lines, r.full]));
+}
+
+// ---- 看拼音写词语按格认:拼音照抄、写的照他写的;只给老师和找框,孩子端不要 ----
+{
+  const r = new LineReader();
+  r.push([
+    '{"cell": "Shī  qù", "wrote": "( 是去 )", "box": [100, 250, 280, 290]}',
+    '{"cell": "zhǔ yào", "wrote": "", "box": [500, 250, 700, 290]}',
+    '{"cell": "zhǔ yào", "wrote": "主要", "box": [500, 250, 700, 290]}',
+    '{"cell": "12", "wrote": "十二", "box": [0, 0, 10, 10]}',
+    '{"cell": "bì yǎn", "wrote": "闭眼"}',
+  ].join('\n') + '\n');
+  r.end();
+  check('一格一行:拼音小写、空白并成一个;写的去掉括号和空白,空着就是 "";同一格只留第一个,不是拼音、没框的不要',
+    JSON.stringify(r.cells) === '[{"py":"shī qù","wrote":"是去","box":[100,250,280,290]},{"py":"zhǔ yào","wrote":"","box":[500,250,700,290]}]', JSON.stringify(r.cells));
+  check('照片板的格式里要了格,写明照他写的、不替他补;听写和英文的不要', FORMAT_BOXED.includes('{"cell": "zhǔ yào", "wrote": "主西"') && FORMAT_BOXED.includes('不要照拼音写出该填的词') && FORMAT_BOXED.includes('写错的照错的写,空着的括号、格子就空着') && !FORMAT.includes('"cell"') && !FORMAT_EN_BOXED.includes('"cell"'));
+  check('只有格也算认出来了', (await recognizeWith(async (o) => { o.onDelta?.('{"cell": "lùn wén", "wrote": "", "box": [10, 10, 90, 40]}\n'); return { ok: true, text: '', ms: 1 }; }, { data: JPG, mime: 'image/jpeg' })).ok);
+  check('孩子端拿不到格(拼音和他写的只给老师)', !('cells' in kidWords({ at: '', state: 'done', items: [], lesson: null, full: [], cells: r.cells })));
 }
 
 // ---- 全流程:检查作业里发照片 → 后台认 → 孩子端问得到;别的话题不认 ----

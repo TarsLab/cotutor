@@ -1,17 +1,20 @@
 ---
 name: cotutor-workbook
-description: 给 cotutor 出一册练习册:照教材的一个单元或一课,排几页习题(PNG + workbook.json,可带打印版 PDF),放进 vault 的 练习册/,孩子在 iPad 上用笔直接在页上做,老师看得到题、答案和他写的。家长在 workspace 根开编程助手说「照第 3 单元出一册练习册」「给植物妈妈有办法出几页练习」「练习册的第 5 题答案错了」时用。不是:改老师怎么带做练习册(→ cotutor-tune)。
+description: 出练习册的共用规矩:商量出什么、排版脚本、workbook.json 怎么记框、检查、改一册。家长在 workspace 根开编程助手说「练习册的第 5 题答案错了」「第 2 页的格子太小」、出科学练习册,或说出练习册却没说哪一科时用。出语文、数学、英语的新册先用 cotutor-workbook-chinese、cotutor-workbook-math、cotutor-workbook-english,它们会让你读这一份。不是:改老师怎么带做练习册(→ cotutor-tune)。
 ---
 
 <!-- 给人看
-谁读:家长在 workspace 根开的编程助手
+谁读:家长在 workspace 根开的编程助手;三个分科技能开头让它先读这一份
 能改:机器件,refresh 覆盖;references/格式.md 手写(里面那份 workbook.json 例子由 tests/workbook.test.ts 过形状与检查,字段名照 src/schema/workbook.ts 查全),references/命令.md 由 src/app/skills/workbook-doc.ts 生成
+三科都守的写这里;只有一科的写进那一科的技能,别两处都写
 改了:在试用 workspace 里开编程助手说一句「照表内乘法出两页练习册」(《写提示词.md》§一)
 -->
 
 # 出练习册
 
 你在一个 cotutor workspace 的根目录(有 cotutor.json)。
+
+这一份是三科共用的。出语文、数学、英语的册,同时照那一科的技能做:`../cotutor-workbook-chinese/SKILL.md`、`../cotutor-workbook-math/SKILL.md`、`../cotutor-workbook-english/SKILL.md`。科学的册只照这一份。
 
 练习册是照教材一个单元(或一课)编的几页习题。孩子点首页上的按钮,舞台铺这一册,他用 Apple Pencil 直接在页上写、圈、画。
 应用不认字:哪里是一道题、哪一格能写、圈里该有几个、点一道题念什么,全靠 workbook.json 里排版时记下的框。框准,孩子落的笔才归得到题,老师才说得对。
@@ -47,7 +50,7 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 <!-- 2026-12-05 英语册第 4 题的四个词,第 2 页已照答案分好两栏;孩子全对,练到的只是抄。 -->
 - 一种题第一次出现,先印一个做好的例子。例子不是作答区。
 <!-- 没有例子时,老师为了示范把答案写进了孩子要写的格子(2026-12-05)。 -->
-- 要孩子说一句话的题,同时印一个句框,如 `My favourite colour is ____.`,空处是 `write`。
+- 要孩子说一句话的题,同时印一个句框,如「我喜欢____。」,空处是 `write`。
 <!-- 不开口的孩子也写得出;写完老师请他念自己写的,比空着请他说容易开口。 -->
 - 页上的字都写给孩子看。「请老师读」「准备一支笔」这种给大人的话写进 `teacher`。
 
@@ -60,17 +63,14 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 - 每画一样东西就记下它的框:按页图的宽、高各换成 0–1000 的千分比(`[左, 上, 右, 下]`,横的按宽、竖的按高,所以同样大的方格,竖向的千分数比横向的小)。
 - 字的框用字体量出来的(Pillow 的 `textbbox`、浏览器的 `getBoundingClientRect`),不要按字号估。
 - 写完图算 sha256、记宽高,一起进 workbook.json。重画了图,json 一定要一起重出。
-- 工具不限。现成的样子:Python + Pillow 画 PNG、ReportLab 出 PDF;macOS 的系统字体 Songti(宋体)、Kaiti(楷体,写字、识字用)、Hiragino Sans GB(数字、算式)。Pillow 没装要先问家长(`python3 -m pip install --user pillow reportlab`)。
+- 工具不限。现成的样子:Python + Pillow 画 PNG、ReportLab 出 PDF;macOS 的系统字体 Songti(宋体)、Kaiti(楷体)、Hiragino Sans GB,哪儿用哪个看那一科的技能。Pillow 没装要先问家长(`python3 -m pip install --user pillow reportlab`)。
 
 ### 页上怎么排
 
 - 页眉一行:年级册次、单元名;题号用一个色块圆圈,题面跟在后面。
 - 能写的格子要够大,孩子用笔写。下面的尺寸都按页宽的千分比算。
 - 填一个数字、一个字或一个字母:宽至少 45、高至少 40。
-- 田字格 65–70 见方。
-- 四线三格:中间一格高 40 左右,四条线共高 120 左右。
-- 写一个英文词的四线三格,按每个字母宽 50 留。
-<!-- 2026-12-05 二年级孩子在 iPad 上写英文词,小写字母高约 40,game、lake 写出了高 75 的方框。 -->
+- 田字格、四线三格多大,看那一科的技能。
 - 格子画成浅底色带边框,一眼看得出能写。格子之间留空,别挨着(孩子的笔会出界,落进旁边那格就归错了)。
 - 圈的东西(积木、读音、词)之间留出空当,一圈能只圈住想圈的几个。
 - 圈的作答区比要圈的那排东西,上下各多出一个字高。
@@ -102,16 +102,9 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 | 在短文里画出句子 | `underline` | 暂时只看图 |
 | 描字母 | `trace` + `fourLine` + `model` | 暂时只看图 |
 
-- 数学多用 `write`、`circle`、`draw`:老师拿得到孩子做了什么的句子。连线、画线、描写老师只能看图,一页别太多。
+- 连线、画线、描写老师只能看图,一页别太多。
 - 写话、编题这种长的,作答区加 `say: true`:老师可以请他说着答。
-- 描写区的 `model.strokes` 是那个字母的参考笔顺,照 `cotutor workbook glyph <字母>` 给的换到页上(说明在 references/格式.md)。
-
-### 英语的册子
-
-- 写词、写句都用四线三格(`fourLine`),不用方框。
-- 听力题的朗读稿写进那一小题的 `teacher.note`,一条一条写。
-- 听力题的页上和 `say` 只有题面,不念线索。
-- colour 还是 color,照孩子学校的教材。一册里统一,拿不准问家长。
+- 每一科常用哪几种、怎么排,看那一科的技能。
 
 ## 四、检查
 
@@ -123,8 +116,9 @@ description: 给 cotutor 出一册练习册:照教材的一个单元或一课,�
 
 ## 五、挂上去、试一下
 
-- 现在出厂只有数学老师有「做练习册」这个 activity(`agents/math-tutor/activities/做练习册.md`)。语文、英语的册子要用,得先给那位老师加一个 `base: workbook` 的 activity(cotutor-tune 的活,跟家长说一声,别自己加)。
-- 完成后按册的学科出现在老师页；该老师需要有可用的练习册 activity。
+- 语文、数学、英语老师出厂都有「做练习册」这个 activity(`agents/<老师>/activities/做练习册.md`)。
+- 放好后,这一册按 `subject` 出现在那一科老师的首页上。
+- 别的老师(比如科学)要用,得先给他加一个 `base: workbook` 的 activity。这是 cotutor-tune 的活,跟家长说一声,别自己加。
 
 ## 改一册
 

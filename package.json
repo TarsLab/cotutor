@@ -87,6 +87,7 @@
   "dependencies": {
     "@ai-sdk/alibaba": "2.0.78",
     "@leonsilicon/cc-cedict": "0.0.0",
+    "@napi-rs/canvas": "1.1.1",
     "ai": "7.0.155",
     "hanzi-writer-data": "2.0.1",
     "jpeg-js": "0.4.4",

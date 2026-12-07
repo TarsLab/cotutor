@@ -22,6 +22,7 @@
  * 运行时校验用 zod,失败信息经 explainIssues 变成修复指南。
  */
 export * from './issues.ts';
+export * from './courseware.ts';
 export * from './config.ts';
 export * from './workspace.ts';
 export * from './context-pack.ts';

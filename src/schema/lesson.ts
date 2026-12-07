@@ -131,6 +131,7 @@ export type PageSource =
   }
   /** 照片页;read = 孩子能按 ▶ 朗读(activity 头上 read: aloud,拍的英语书) */
   | { id: string; kind: 'photo'; title: string; photos: PagePhoto[]; pick: boolean; read?: boolean; day?: string; older?: string; origin?: number; cardRuns?: CardRun[] }
+  | { id: string; kind: 'courseware'; tutor: string; title: string; src: string; revision: string; sheets: { n: number; w: number; h: number }[]; pick: false }
   | {
     /** 练习册#<目录名> */
     id: string;
@@ -192,6 +193,8 @@ export interface Lesson {
   view: Box | null;
   /** 记窗时展开的临时纸面。旧记录和收起白纸条的窗直接用原纸面坐标。 */
   viewSpace?: PhotoSpace;
+  /** 孩子暂时跳过的课件原页上的笔，页内坐标。只在服务端保存。 */
+  courseInk?: Record<string, [number, number][][]>;
   /** 课本窗中央的 PDF 物理页码，供首页直接画原页。翻到另一课时清空。 */
   pdfPage?: number;
   /** 开着的白纸条(Strip.key);没开 = null */
@@ -291,10 +294,15 @@ const BookSourceSchema = z.object({
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */
 const PhotoSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('photo'), title: z.string().min(1), photos: z.array(PhotoSchema), pick: z.boolean(), read: z.boolean().optional(), day: DaySchema.optional(), older: DaySchema.optional(), origin: num.optional(), cardRuns: z.array(CardRunSchema).optional() });
+const CourseSourceSchema = z.object({
+  id: z.string().min(1), kind: z.literal('courseware'), tutor: z.string().min(1), src: z.string().uuid(), title: z.string().min(1),
+  revision: z.string().min(1), pick: z.literal(false),
+  sheets: z.array(z.object({ n: z.number().int().positive(), w: z.number().positive(), h: z.number().positive() })).min(1),
+});
 const WorkbookSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('workbook'), src: z.string().min(1), title: z.string().min(1), sheets: z.array(z.object({ w: z.number().positive(), h: z.number().positive() })).min(1).max(BOOK_MAX_SHEETS), pick: z.literal(false).catch(false) });
 const WhiteSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('white'), title: z.string().min(1), pick: z.boolean() });
 const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('lecture'), title: z.string().min(1), bundle: z.string().min(1), video: z.boolean(), ms: z.number().nonnegative(), pick: z.boolean() });
-export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
+export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, CourseSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
 const RangeSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
 const StrokeSchema = z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS);
 export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
@@ -321,7 +329,7 @@ const Layers = {
   }),
   open: z.array(AskSchema),
 };
-export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(Layers), PhotoSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
+export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(Layers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({
   v: z.literal(1),
   pages: z.array(LessonPageSchema).max(LESSON_PAGES_MAX),
@@ -329,6 +337,7 @@ export const LessonSchema = z.object({
   look: z.object({ label: z.string(), box: BoxSchema, n: z.number().int().nonnegative(), at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional(), card: z.object({ first: z.boolean(), repeat: z.boolean() }).optional() }).nullable(),
   view: BoxSchema.nullable(),
   viewSpace: PhotoSpaceSchema.optional(),
+  courseInk: z.record(z.string(), z.array(StrokeSchema).max(LESSON_INK_MAX)).optional(),
   pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),

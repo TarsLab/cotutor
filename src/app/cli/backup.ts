@@ -18,7 +18,7 @@ const META = 'backup.json';
 const VAULT_DIR = '_vault';
 const TOP_SKIP = new Set(['.git', '.claude', '.sandbox', 'evals', 'node_modules']);
 /** .cotutor 里能重新生成的缓存;别的(设备表、孩子端流水、出厂 hash)留着 */
-const COTUTOR_SKIP = new Set(['qwen', 'live-preview', 'qr', 'board', 'textbooks']);
+const COTUTOR_SKIP = new Set(['qwen', 'live-preview', 'qr', 'board', 'textbooks', 'courseware']);
 const SKIP_EXT = /\.(wav|mp4|tmp)$/i;
 /** vault 里除了 .md 只带课本改好的分块(教材/.zones/<指纹>/,src/memory/textbook-zones.ts):编程助手改一课要花钱花时间 */
 const ZONE_FILE = /(?:^|\/)\.zones\/[0-9a-f]{16}\/(?:p\d{3,4}|book)\.json$/;

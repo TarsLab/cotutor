@@ -20,7 +20,7 @@ const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
 
 /** 带内联脚本的页面:孩子端(家长端、录像、预览是同一份)、家长端、工作台、听写、舞台 */
-const PAGES = ['/', '/preview', '/reel', '/parent', '/parent/home', '/parent/books', '/parent/notes', '/parent/settings', '/parent/member', '/dev', '/dev/voice', '/dictation', '/dictation?lang=en', '/parent/dictation', '/stage/'];
+const PAGES = ['/', '/preview', '/reel', '/parent', '/parent/home', '/parent/books', '/parent/courseware', '/parent/notes', '/parent/settings', '/parent/member', '/dev', '/dev/voice', '/dictation', '/dictation?lang=en', '/parent/dictation', '/stage/'];
 
 try {
   const { root } = await initWorkspace({ slug: 'ming', name: '小明' });

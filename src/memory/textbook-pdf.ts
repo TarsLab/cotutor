@@ -62,7 +62,7 @@ let pdfjs: Promise<Pdfjs> | null = null;
 /** pdf.js:先找打包好的(dist/stage/pdf/;npm 包里这个文件在 dist/memory/,仓库里在 src/memory/),没有再找 node_modules */
 export function loadPdfjs(): Promise<Pdfjs> {
   pdfjs ??= (async () => {
-    // 载入时 pdf.js 想给画图补 DOMMatrix、Path2D(要 @napi-rs/canvas,没装),打几行 Warning:只取文字用不上,别混进服务的日志
+    // 载入时 pdf.js 想给画图补 DOMMatrix、Path2D(要 @napi-rs/canvas),打几行 Warning:只取文字用不上,别混进服务的日志
     const log = console.log, warn = console.warn;
     const quiet = (f: typeof console.log) => (...a: unknown[]) => { if (!(typeof a[0] === 'string' && a[0].startsWith('Warning: Cannot'))) f(...a); };
     console.log = quiet(log); console.warn = quiet(warn);

@@ -3,6 +3,7 @@ import { HOMEWORK_TITLE, spokeIn, threads, type ActivityRun, type ConversationIn
 import { localDate } from '../shared/time.ts';
 import { sameRuntime } from './journal/conversation.ts';
 import { readLesson } from './journal/lesson-store.ts';
+import { courseLesson } from './courseware.ts';
 import { lastBoardAt } from './journal/board-log.ts';
 
 export function activityKey(a: ActivityRun, source: { base?: string; book?: string }): string {
@@ -30,6 +31,7 @@ export function lastActivityAt(messages: readonly ConversationMessage[], boardAt
 /** 同一天仍在续课时限内的最后活动时刻。刷新可以接回孩子正在看的那一页，包括尚未开口的课。 */
 export async function resumeAt(ws: Workspace, index: ConversationIndex, thread: string, mine: ConversationMessage[], now: Date, runtime: string): Promise<number | null> {
   if (index.date !== localDate(now) || index.booked[thread] || !sameRuntime(index, thread, runtime)) return null;
+  if (mine[0]?.base === 'courseware' && !await courseLesson(ws, index.tutor, index.date, thread)) return null;
   const at = lastActivityAt(mine, await lastBoardAt(ws, index.tutor, index.date, thread));
   return now.getTime() - at < ws.config.kid.resumeHours * 3_600_000 ? at : null;
 }
@@ -60,4 +62,4 @@ export async function resumableThreads(ws: Workspace, index: ConversationIndex, 
   return matches;
 }
 
-export const canResume = (a: { base?: string }): boolean => a.base === 'textbook' || a.base === 'workbook' || a.base === 'homework';
+export const canResume = (a: { base?: string }): boolean => a.base === 'textbook' || a.base === 'workbook' || a.base === 'courseware' || a.base === 'homework';

@@ -91,6 +91,11 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     pick = undefined;
     activity = { name: button.activity, params: button.params };
   }
+  if (photos?.length) {
+    const ids = threads(today.messages);
+    const door = today.messages.find((_, i) => ids[i] === (thread ?? ids.at(-1)));
+    if (button ? button.kind === 'activity' && button.activity === '看课件' : door?.base === 'courseware') return reject(400, 'bad_request');
+  }
   if (!entering && !text.trim() && !action && !photos?.length) return reject(400, 'bad_request');
   // 不开新话题的:要接着今天的一个话题(写了 thread 就是它,没写是最后那个);一个也没有 → 400,孩子端回首页从按钮开始
   if (!newThread) {

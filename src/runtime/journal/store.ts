@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { privateCoursePath } from '../../memory/courseware.ts';
 import { emptyIndex } from './conversation.ts';
 import { localDate } from '../../shared/time.ts';
 import { conversationFiles, threads } from '../../schema/index.ts';
@@ -99,6 +100,7 @@ export async function writeCapture(ws: Workspace, at: Date, data: Buffer, ext: '
 export async function capturePathOk(ws: Workspace, rel: string): Promise<boolean> {
   if (!rel || rel.startsWith('/') || rel.includes('..') || rel.includes('\\')) return false;
   const file = join(ws.root, rel);
+  if (await privateCoursePath(ws, file)) return false;
   if (!(file === ws.paths.captures || file.startsWith(ws.paths.captures + sep))) return false;
   return (await stat(file).catch(() => null))?.isFile() ?? false;
 }

@@ -19,6 +19,8 @@ import { bookShelf, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { coverText, readCover } from '../../memory/textbook-cover.ts';
 import { homeworkFile, latestHomework } from '../../memory/homework.ts';
 import { photoBook } from '../homework.ts';
+import { recentCourses } from '../../memory/courseware.ts';
+import { courseAt } from '../courseware.ts';
 import { photoCoverKey } from './photo-cover.ts';
 
 /** 孩子端能不能用这个 activity:文件在、检查没有「要改」(提醒不算);用不了 → null */
@@ -85,13 +87,17 @@ async function fillLive(ws: Workspace, tutor: string, now: Date, entries: Map<Ho
   const index = await readIndex(ws, tutor, date).catch(() => null);
   if (!index) return;
   const matches = await resumableThreads(ws, index, now, new Set(entries.values()));
-  // 照片册续着只挂书签，不半开：窗图和封面上那张是同一张照片
+  // 照片册续着只挂书签。课件用第一张许可页作封面，续页只报原页号。
   const photoBooks = new Set([...entries].filter(([entry]) => entry.cover?.kind === 'homework').map(([, key]) => key));
   const live = new Map<string, KidHomeLive>();
   for (const [key, { thread, photo }] of matches) {
     if (photoBooks.has(key)) { live.set(key, { thread, image: null }); continue; }
     const lesson = await readLesson(ws, tutor, date, thread);
     const page = lessonPage(lesson);
+    if (page?.kind === 'courseware') {
+      live.set(key, { thread, image: null, lesson: '第 ' + courseAt(page, lesson) + ' 页' });
+      continue;
+    }
     if (page?.kind === 'book') {
       let n = lesson.pdfPage;
       if (!n || !page.pages.includes(n)) {
@@ -195,6 +201,7 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
   const tiles: KidHomeTile[] = [];
   const routes = new Map<string, ResolvedVia>();
   const live = new Map<HomeEntry, string>();
+  let album = false;
   const config = ws.config.tutors[tutor];
   const refs = await listActivities(join(ws.root, 'agents'), tutor);
   const defaultLecture = lectures.some(({ lesson, owner }) => owner === tutor && !lesson.activity) ? await lectureActivity(ws.root, tutor) : null;
@@ -210,6 +217,15 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
       if (canResume(act)) live.set(entry, activityKey({ name, params: params.values }, textbook ? { base: act.base, book: textbook } : act));
       if ('kind' in entry) buttons.push(entry); else tiles.push(entry);
     };
+    if (act.base === 'courseware') {
+      if (name !== '看课件') continue;
+      album = ws.config.kid.coursewareAlbum !== false;
+      for (const c of await recentCourses(ws, tutor)) {
+        const image = '/api/kid/courseware/thumb?' + new URLSearchParams({ id: c.id, tutor, p: String(c.pages[0]), v: c.revision });
+        add({ kind: 'start', id: 'courseware/' + c.id, label: c.name, courseware: c.id, ...look, cover: { kind: 'courseware', image } }, { 课件: c.id });
+      }
+      continue;
+    }
     const tile = HOME_TILES.find(t => t.activity === name);
     if (tile && tutorTiles(config).includes(tile.id) && act.base !== 'lecture' && act.base !== 'workbook') {
       if (act.base === 'textbook') {
@@ -244,7 +260,7 @@ async function tutorEntries(ws: Workspace, tutor: string, now: Date, books: Awai
   }
   tiles.sort((a, b) => HOME_TILES.findIndex(t => t.id === a.id) - HOME_TILES.findIndex(t => t.id === b.id));
   if (preview) await fillLive(ws, tutor, now, live);
-  return { buttons, tiles, routes };
+  return { buttons, tiles, routes, album };
 }
 
 export async function activityEntries(ws: Workspace, tutor: string) {
@@ -266,8 +282,8 @@ export async function kidHomeView(ws: Workspace, now: Date, preview = true) {
   for (const tutor of tutorOrder(ws)) {
     const t = ws.config.tutors[tutor];
     if (!t.enabled || t.hidden) continue;
-    const { buttons, tiles } = await tutorEntries(ws, tutor, now, books, lessons, preview, shelf(tutor));
-    pages.push({ tutor, buttons, tiles });
+    const { buttons, tiles, album } = await tutorEntries(ws, tutor, now, books, lessons, preview, shelf(tutor));
+    pages.push({ tutor, buttons, tiles, ...(album ? { album } : {}) });
   }
   return pages;
 }

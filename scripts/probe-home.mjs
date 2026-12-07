@@ -52,6 +52,7 @@ try {
   function expected(tutor, page) {
     const books = [], actions = [], lessons = [];
     for (const [type, list] of [['tile', page.tiles], ['button', page.buttons]]) for (const e of list) {
+      if (e.courseware) continue;
       const id = type + '/' + e.id;
       if (e.kind === 'lecture') lessons.push({ id, shape: '长横', tier: '中' });
       else if (type === 'tile' && e.id === 'talk') actions.push({ id, shape: '长横', tier: '中' });
@@ -59,6 +60,7 @@ try {
       else actions.push({ id, shape: '方', tier: '小' });
     }
     if (tutor.extras.includes('dictation')) actions.push({ id: 'extra/dictation', shape: '常横', tier: '中' });
+    if (page.album || page.buttons.some(b => b.courseware)) actions.push({ id: 'extra/courseware', shape: '常横', tier: '中' });
     return [...books, ...actions, ...lessons];
   }
   const geometry = (sheet, items) => {
@@ -235,7 +237,7 @@ try {
     const img = spread.querySelector('.book-page img'), start = img.getBoundingClientRect().left;
     return getComputedStyle(img).objectFit === 'contain' && ['.cv','.home-ribbon'].every(s => spread.querySelector(s).getBoundingClientRect().right <= start + 1);
   })()`));
-  await evaluate(`(() => { testPaper.buttons = []; testPaper.tiles = []; redrawHome(); })()`);
+  await evaluate(`(() => { testPaper.buttons = []; testPaper.tiles = []; testPaper.album = false; redrawHome(); })()`);
   ok('没有入口的老师仍然有自己的空纸', await until(`!document.querySelector('${dense} .bt') && !document.querySelector('${dense} .home-empty').hidden`));
   await evaluate('resetHome()');
   await until(`document.querySelector('${dense} .bt-lecture')`);
@@ -310,10 +312,12 @@ try {
   await pick('chinese-tutor');
   await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
   const extra = '.pc.front .home-textbook[data-bid]';
-  ok('小封面按学期排在听写后，窄屏上年级和上下册同一行', await until(`(() => {
+  ok('小封面按学期排在课件夹后，窄屏上年级和上下册同一行', await until(`(() => {
     const covers = [...document.querySelectorAll('${extra}')];
-    const daily = document.querySelector('.pc.front .bt-x-photo');
-    return covers.length === 2 && covers.map(b => b.querySelector('.btx').textContent).join('/') === '一年级下册/二年级下册' &&
+    const dictation = document.querySelector('.pc.front .bt-x-photo');
+    const daily = document.querySelector('.pc.front .home-courseware');
+    return daily && dictation && !!(dictation.compareDocumentPosition(daily) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      covers.length === 2 && covers.map(b => b.querySelector('.btx').textContent).join('/') === '一年级下册/二年级下册' &&
       covers.every(b => b.offsetTop >= daily.offsetTop + daily.offsetHeight && b.offsetHeight > b.offsetWidth && b.querySelector('.btx').offsetHeight < 21);
   })()`));
   await tap(extra);

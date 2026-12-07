@@ -46,12 +46,13 @@ export const ACTIVITY_TOOLS: Readonly<Record<string, { slots: readonly string[] 
 export const ACTIVITY_BASES: Readonly<Record<string, string>> = {
   textbook: '课本:vault 的教材/ 下这一科的 PDF,不拍照',
   lecture: '小课堂:首页小课堂按钮给的那堂课(课包或视频),先看完再问',
+  courseware: '课件，孩子打开这位老师课件夹里的一份，按原页号选页',
   workbook: '练习册:vault 的练习册/ 下的一册(参数「练习册」),孩子用笔在页上做',
   homework: '照片册：最后一张白纸上拍照。book 指定册名，缺省为作业本。同科同名共用一册',
 };
 /** 册名是 vault 下的单个目录名，也用在 PDF 文件名里。 */
 export const PHOTO_BOOK_NAME = /^(?![. ])(?!.*[. ]$)[^/\\:*?"<>|\x00-\x1f]{1,80}$/u;
-export type ActivityBase = 'textbook' | 'lecture' | 'workbook' | 'homework';
+export type ActivityBase = 'textbook' | 'lecture' | 'workbook' | 'courseware' | 'homework';
 
 /**
  * 头上的 `listen:`:孩子怎么说话。open = 一直听:不用按,孩子开口就听(一问一答多的、请他说的多的);

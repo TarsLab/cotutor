@@ -127,6 +127,14 @@ async function fork(real: string, box: string, opts: SandboxOptions): Promise<st
       if (await exists(join(tmp, SANDBOX_VAULT))) throw new UsageError(`workspace 根下已经有 ${SANDBOX_VAULT},外面的 vault 拷不进 sandbox;把它改个名再分`);
       await cp(vault, join(tmp, SANDBOX_VAULT), { recursive: true, verbatimSymlinks: true, filter: keep });
     }
+    const courses = ws.paths.courseware;
+    const linkedCourses = (await lstat(courses).catch(() => null))?.isSymbolicLink();
+    if ((linkedCourses || (!inside(courses, vault) && !inside(courses, real))) && await exists(courses)) {
+      (config.paths as Record<string, string>).courseware = '课件-试用';
+      const target = join(tmp, inside(vault, real) ? relative(real, vault) : SANDBOX_VAULT, '课件-试用');
+      if (await exists(target)) throw new UsageError('试用副本里已有同名的课件-试用目录');
+      await cp(await realpath(courses), target, { recursive: true, verbatimSymlinks: true });
+    }
     for (const d of DIRS) await mkdir(join(tmp, d), { recursive: true });
     for (const f of LEDGER_FILES) await writeFile(join(tmp, f), '');
     await writeFile(join(tmp, CONFIG_FILE), `${JSON.stringify(config, null, 2)}\n`);
@@ -151,7 +159,7 @@ async function fork(real: string, box: string, opts: SandboxOptions): Promise<st
 /**
  * sandbox 的 cotutor.json:在真的那份原文上改(_note 这些机器不认识的键照留)。
  * 标题加「试用 · 」、端口 +1、证书改绝对路径、自动记账关掉;paths 里每个配过的角色照它在真 workspace 里落在哪,改成指 sandbox 里对应的那处(写相对的,sandbox 挪了也不断)。
- * 落在 workspace 与 vault 外面的:教材拷进本副本，只读的材料照旧指那份,captures 改回缺省,其余会写的拦下——试用写进去的会混进真的。
+ * 落在 workspace 与 vault 外面的:教材和课件拷进本副本，只读的材料照旧指那份,captures 改回缺省,其余会写的拦下——试用写进去的会混进真的。
  */
 export function sandboxConfig(raw: Record<string, unknown>, ws: Workspace, box: string, notes: string[]): Record<string, unknown> {
   const real = ws.root;
@@ -185,6 +193,9 @@ export function sandboxConfig(raw: Record<string, unknown>, ws: Workspace, box: 
     } else if (role === 'textbooks') {
       paths[role] = abs;
       notes.push('paths.textbooks 在外面，教材单独拷进试用副本');
+    } else if (role === 'courseware') {
+      paths[role] = '课件-试用';
+      notes.push('paths.courseware 在外面，课件单独拷进试用副本');
     } else if (READ_ONLY_ROLES.includes(role)) {
       paths[role] = abs;
       notes.push(`paths.${role} 在 workspace 与 vault 外面(${redactHome(abs)}):只读,照旧用那份`);

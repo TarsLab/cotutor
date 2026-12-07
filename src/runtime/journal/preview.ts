@@ -18,6 +18,7 @@ export async function writePreview(ws: Workspace, tutor: string, date: string, t
   if (!thread) return false;
   const index = await readIndex(ws, tutor, date).catch(() => null);
   if (!index || !threads(index.messages).includes(thread)) return false;
+  if (index.messages[threads(index.messages).indexOf(thread)]?.base === 'courseware') return false;
   if ('pdfPage' in preview) {
     const { pdfPage: n, page } = preview;
     if (typeof n !== 'number' || !Number.isInteger(n) || typeof page !== 'string') return false;

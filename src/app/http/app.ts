@@ -19,6 +19,9 @@ import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
 import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, resumePhotoBook } from '../../runtime/homework.ts';
 import { kidConversation, parentConversation, type KidMessage, type ParentMessage } from '../../runtime/kid-view.ts';
+import { coursewareRoute } from './courseware.ts';
+import { privateCoursePath } from '../../memory/courseware.ts';
+import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
 import { bookPartPage, pickBookZones, walkZones, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookZones, type Lesson, type RunEvent, type ZonePage } from '../../schema/index.ts';
@@ -61,6 +64,7 @@ import { BusyError, Runner } from '../../runtime/runner.ts';
 import { sendFile } from './send-file.ts';
 import { PARENT_NOTES_PAGE } from '../../ui/parent/parent-notes-page.ts';
 import { parentVaultRoute } from './parent-vault.ts';
+import { PARENT_COURSEWARE_PAGE } from '../../ui/parent/parent-courseware-page.ts';
 import { PARENT_BOOKS_PAGE } from '../../ui/parent/parent-books-page.ts';
 import { sayBookPreview } from './book-preview.ts';
 import { parentBooksRoute } from './parent-books.ts';
@@ -274,7 +278,13 @@ export async function kidDay(ctx: AppContext, tutor: string, date: string): Prom
   const receivedAt = ctx.now().getTime();
   const index = await readIndex(ctx.ws, tutor, date);
   const active = ctx.runner.running(tutor);
-  const messages = kidConversation(index);
+  const views = new Map<string, string | null>();
+  for (const m of index.messages) if (m.base === 'courseware') {
+    const thread = m.thread ?? m.job;
+    views.set(thread, (await courseLesson(ctx.ws, tutor, date, thread))?.lesson.at ?? null);
+  }
+  const stamps = new Map(index.messages.map(m => [m.job, m.courseView]));
+  const messages = kidConversation(index).filter(m => !views.has(m.thread) || (!!views.get(m.thread) && (m.enter || stamps.get(m.job) === views.get(m.thread))));
   // 流式:正在回的那条带上已经出来的讲稿(partial)
   const partial = active && active.date === date ? ctx.runner.partial(tutor) : null;
   if (partial) {
@@ -620,11 +630,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: r.retryMs ? 429 : 401, json: { error: r.retryMs ? 'locked' : 'pin', ...(r.retryMs ? { retryMs: r.retryMs } : {}) } };
     }
     const vaultRequest = p === '/api/parent/vault' || p.startsWith('/api/parent/vault/');
-    if (who !== 'local' && !isKidPath(p) && (who === 'anon' || vaultRequest)) {
+    const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware');
+    if (who !== 'local' && !isKidPath(p) && (who === 'anon' || privateRequest)) {
       const pin = await ctx.access.pinSet();
-      if (vaultRequest && !pin) return { status: 403, json: { error: 'local_only' } };
+      if (privateRequest && !pin) return { status: 403, json: { error: 'local_only' } };
       if (pin && who === 'anon') return method === 'GET' && !p.startsWith('/api/') ? { status: 401, html: gatePage(ws.config.title) } : { status: 401, json: { error: 'auth', message: '要家长 PIN:在 /parent 或 /dev 上输一次' } };
     }
+    if (/^\/api\/(kid|parent)\/courseware(?:\/|$)/.test(p)) return await coursewareRoute(method, url, ctx, body, client.upload);
     if (vaultRequest) return await parentVaultRoute(method, url, ctx, who === 'local');
     if (p === '/parent/notes' && method === 'GET') return { status: 200, html: PARENT_NOTES_PAGE };
     // 工作台概览:近七天的轮数、今天各老师、用量、要看一眼的轮次;体检 = doctor 不带 --live(不花钱)
@@ -827,7 +839,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const rel = ws.config.tutors[av[1]]?.avatar ?? '';
       const file = resolve(ws.root, rel);
       const ext = IMAGE_EXT.exec(rel)?.[1]?.toLowerCase() ?? '';
-      if (!rel || isAbsolute(rel) || !file.startsWith(ws.root + sep) || !IMAGE_TYPES[ext]) return { status: 404, json: { error: 'not_found' } };
+      if (!rel || isAbsolute(rel) || !file.startsWith(ws.root + sep) || !IMAGE_TYPES[ext] || await privateCoursePath(ws, file)) return { status: 404, json: { error: 'not_found' } };
       if (!(await stat(file).catch(() => null))?.isFile()) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, file, contentType: IMAGE_TYPES[ext], cacheControl: 'no-cache' };
     }
@@ -863,7 +875,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const rel = url.searchParams.get('p') ?? '';
       const file = resolve(ws.root, rel);
       const ext = IMAGE_EXT.exec(rel)?.[1]?.toLowerCase() ?? '';
-      if (!rel || isAbsolute(rel) || !file.startsWith(ws.root + sep) || !IMAGE_TYPES[ext]) return { status: 404, json: { error: 'not_found' } };
+      if (!rel || isAbsolute(rel) || !file.startsWith(ws.root + sep) || !IMAGE_TYPES[ext] || await privateCoursePath(ws, file)) return { status: 404, json: { error: 'not_found' } };
       if (!(await stat(file).catch(() => null))?.isFile()) return { status: 404, json: { error: 'not_found' } };
       return { status: 200, file, contentType: IMAGE_TYPES[ext] };
     }
@@ -1002,6 +1014,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const first = mine[0];
         const runtime = ws.config.tutors[tutor].runtime ?? ws.config.runtimes.default;
         if (!first?.base || !first.activity || first.from === 'system' || first.eval || await resumeAt(ws, index, thread, mine, now, runtime) === null) return home;
+        if (first.base === 'courseware') {
+          const state = await courseLesson(ws, tutor, date, thread);
+          return state ? { status: 200, json: { lesson: publicLesson(state.lesson), base: first.base, listen: first.listen } } : home;
+        }
         const lesson = first.base === 'homework'
           ? await resumePhotoBook(ws, tutor, date, thread) : await readLesson(ws, tutor, date, thread);
         if (first.base === 'textbook') {
@@ -1011,6 +1027,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         return lessonPage(lesson) ? { status: 200, json: { lesson, base: first.base, listen: first.listen } } : home;
       }
       const l = await readLesson(ws, tutor, date, thread);
+      if (l.pages.some(p => p.kind === 'courseware')) {
+        const state = await courseLesson(ws, tutor, date, thread);
+        return { status: 200, json: { lesson: state ? publicLesson(state.lesson) : null } };
+      }
       return { status: 200, json: { lesson: lessonPage(l) ? l : null } };
     }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
@@ -1330,6 +1350,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/parent') return { status: 200, html: parentPage(esc(ws.config.title)) };
     // 家长端「首页」(设孩子的首页与几项常改的设置)
     if (p === '/parent/home') return { status: 200, html: PARENT_HOME_PAGE };
+    if (p === '/parent/courseware') return { status: 200, html: PARENT_COURSEWARE_PAGE };
     if (p === '/parent/books') return { status: 200, html: PARENT_BOOKS_PAGE };
     // 家长端「设置」(设一次就不常动的:孩子的平板上按住说话那一栏放哪边)
     if (p === '/parent/settings') return { status: 200, html: PARENT_SETTINGS_PAGE };
@@ -1383,7 +1404,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
           (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
           throw new UsageError('请从家长端的会员页面操作。');
         }
-        const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import') ? req : undefined;
+        const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import' || pathname === '/api/parent/courseware/upload' || pathname === '/api/kid/courseware/upload') ? req : undefined;
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);
         // HEAD 照 GET 走路由;Node 对 HEAD 的响应本来就不发正文
         r = await route(req.method === 'HEAD' ? 'GET' : (req.method ?? 'GET'), req.url ?? '/', ctx, body, await ctx.access.whoOf(req), { upload, device: cookieOf(req.headers.cookie, DEVICE_COOKIE), ip: req.socket.remoteAddress });

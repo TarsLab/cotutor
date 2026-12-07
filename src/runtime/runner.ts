@@ -62,6 +62,10 @@ import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
 import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
+import { courseAt, courseLesson } from './courseware.ts';
+import { courseSource, findCourse, openedCourse } from '../memory/courseware.ts';
+import { courseLines, courseImage } from '../memory/course-pages.ts';
+import { courseRange } from '../shared/courseware.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
@@ -407,7 +411,9 @@ export class Runner {
     const thread = b.thread;
     const index = await readIndex(ws, tutor, date);
     const ths = threads(index.messages);
-    if (!index.messages.find((_, i) => ths[i] === thread)?.base) return null;
+    const first = index.messages.find((_, i) => ths[i] === thread);
+    if (!first?.base) return null;
+    if (first.base === 'courseware' && (await courseLesson(ws, tutor, date, thread))?.lesson.at !== b.base) return null;
     return this.boardStep(ws, tutor, date, thread, b.base, b);
   }
 
@@ -533,12 +539,13 @@ export class Runner {
       // 语文课本上孩子在田字格里写了字也要(写成什么样只有图上有)
       const wrote = Object.keys(page.kid.cells ?? {}).length > 0;
       if (shot && page.kind === 'book' && (page.layout === 'prose' || page.title === BOOK_TOC) && !wrote) return null;
-      const src = await this.lessonSource(ws, tutor, page.kind === 'book', lesson);
+      const src = page.kind === 'courseware' ? { book: null } : await this.lessonSource(ws, tutor, page.kind === 'book', lesson);
       const t = pageText(page, src);
       const space = page.kind === 'photo' && page.day && b.space ? PhotoSpaceSchema.safeParse(b.space).data : undefined;
       const photoBox = page.kind === 'photo' && page.day ? photoWindow(space ?? null, box) : undefined;
-      const text = (photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box, '页', { labels: page.kind === 'workbook' })).slice(0, 80);
+      const text = (page.kind === 'courseware' ? '第 ' + courseAt(page, { ...lesson, view: box }) + ' 页' : photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box, '页', { labels: page.kind === 'workbook' })).slice(0, 80);
       if (shot) {
+        if (page.kind === 'courseware' && !await step({ t: 'view', box })) return null;
         const file = conversationFiles(ws.dirs.conversations, tutor, date).shot(thread);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(`${file}.tmp`, shot);
@@ -652,7 +659,13 @@ export class Runner {
    * 练习册还没有页就铺一张白纸页。落盘,回页的文字层从哪来、这节课现在的样子。
    * 孩子端照同样的规矩先落在自己那一份上(拍的照片发出去就铺、不等老师)
    */
-  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; bookTitle?: string; read?: boolean; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
+  private async lessonOn(ws: Workspace, tutor: string, now: Date, date: string, thread: string, base: ActivityBase, photos: readonly string[], lecture: Lecture | null, material: { workbook: string | null; course?: string | null; bookTitle?: string; read?: boolean; want?: string | null; archive?: boolean }): Promise<{ src: LessonSource; lesson: Lesson; problem?: string; running: string[] }> {
+    if (base === 'courseware') {
+      if (photos.length || lecture || !material.course) throw new UsageError('请从课件夹打开课件');
+      const state = await courseLesson(ws, tutor, date, thread, { open: material.course, now });
+      if (!state) throw new UsageError('这份课件现在看不了');
+      return { src: { book: null }, lesson: state.lesson, running: [] };
+    }
     const { workbook, bookTitle, want = null } = material;
     const got = base === 'textbook' ? await this.bookOf(ws, tutor, now, bookTitle ?? null) : { book: null };
     const { book } = got;
@@ -698,8 +711,8 @@ export class Runner {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
     });
-    const events = await readBoard(ws, tutor, date, thread);
     const page = lessonPage(x.lesson);
+    const events = (await readBoard(ws, tutor, date, thread)).filter(e => page?.kind !== 'courseware' || e.k === 'turn' || ('base' in e && e.base === page.id));
     const told = new Set(opts.compact ? [] : events.flatMap((e) => (e.k === 'turn' && e.told ? e.told : [])));
     const notes: PageNote[] = [];
     /** 课本、练习册上孩子用笔写、圈、画的,照作答区说成几句(上一轮以后落过笔才说) */
@@ -713,7 +726,26 @@ export class Runner {
       || (page?.kind === 'photo' && x.lesson.view ? photoWindow(x.lesson.viewSpace ?? null, x.lesson.view) : null);
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
     let show = '还没有页';
-    if (page?.kind === 'book') {
+    if (page?.kind === 'courseware') {
+      const item = await findCourse(ws, page.src, tutor);
+      const n = courseAt(page, x.lesson);
+      if (!item || item.record.revision !== page.revision || !item.record.pages.includes(n)) throw new UsageError('课件已更新');
+      show = '课件《' + page.title + '》，要看第 ' + courseRange(page.sheets.map(s => s.n)) + ' 页，眼前是第 ' + n + ' 页';
+      const source = await courseSource(ws, item);
+      const lines = await courseLines(source, n).catch(() => []);
+      if (lines.length) x.src.course = { n, text: { lines, questions: [], items: [] } };
+      else if (opts.reads) {
+        const file = await courseImage(source, n, false);
+        if ((await courseLesson(ws, tutor, date, thread))?.lesson.at !== page.id) throw new UsageError('课件已更新');
+        await this.startPhotoWords(ws, tutor, '看课件', [relative(ws.root, file)], true).catch(() => {});
+        const rec = await readWords(file);
+        if (rec) x.src.course = { n, text: { lines: rec.lines ?? [], questions: rec.questions ?? [], items: [] } };
+      }
+      if (x.src.course) {
+        const layer = photoBookPage(n, page.sheets.find(s => s.n === n)!, x.src.course.text);
+        notes.push({ id: page.id + '#' + n, name: '第 ' + n + ' 页', text: clipNote(photoText(layer.page, layer.blocks)) });
+      }
+    } else if (page?.kind === 'book') {
       const at = x.src.book && page.src === x.src.book.file ? bookLesson(x.src.book.index, page.entry ?? page.title) : null;
       const parts = at && x.src.book ? bookSlateParts(x.src.book.index, at, paper?.zones ?? pickBookZones(x.src.book.index, x.src.book.zones, at.pages.map((p) => p.n)).pages, page.title === BOOK_TOC ? await bookLast(ws, x.src.book.file) : null) : null;
       show = parts?.show ?? `课本《${page.src}》读不出来`;
@@ -805,7 +837,9 @@ export class Runner {
       }
     }
     const files = conversationFiles(ws.dirs.conversations, tutor, date);
-    const fresh = page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
+    const fresh = page?.kind === 'courseware'
+      ? lastWindow?.k === 'shot' && events.indexOf(lastWindow) >= from
+      : page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
     const shot = fresh ? await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined) : undefined;
     const did = [...(opts.did ?? []), ...inked];
     const boards = shot ? [shot] : [];
@@ -855,6 +889,7 @@ export class Runner {
         const key = activityKey(input.activity, { base, book: bookTitle });
         const match = (await resumableThreads(ws, index, now, new Set([key]), input.runtime ?? t.runtime)).get(key);
         if (match) {
+          if (base === 'courseware') await openedCourse(ws, String(input.activity.params.课件), now);
           if (activityBase(actDef) === 'homework') await resumePhotoBook(ws, tutor, date, match.thread);
           const backMinutes = Math.max(0, Math.round((now.getTime() - match.at) / 60_000));
           await writeIndex(ws, addMessage(index, { job, thread: match.thread, at: localMinute(now), from: 'kid', text: '', backMinutes, result: 'ok', artifacts: [] }));
@@ -866,7 +901,7 @@ export class Runner {
       const wbName = wbParam ? param(wbParam.name) ?? (wbParam.default !== undefined ? String(wbParam.default) : null) : null;
       const lecture = input.lecture ? await readLecture(ws, input.lecture.bundle) : null;
       if (input.lecture && !lecture) throw new UsageError('小课堂没有可播放的课');
-      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, bookTitle, read: actDef.read === 'aloud', want: base === 'textbook' ? param(ENTER_RANGE) : null });
+      const les = await this.lessonOn(ws, tutor, now, date, job, base, [], lecture, { workbook: wbName, course: param('课件'), bookTitle, read: actDef.read === 'aloud', want: base === 'textbook' ? param(ENTER_RANGE) : null });
       const msg = addMessage(index, { job, thread: job, reelId: randomUUID(), at: localMinute(now), from: 'kid', text: input.text.trim() || input.activity.name, enter: true, ...(input.via ? { via: input.via } : {}), ...(input.eval ? { eval: true as const } : {}), activity: input.activity, base, ...((base === 'textbook' || base === 'homework') && bookTitle ? { book: bookTitle } : {}), ...(actDef.listen === 'open' ? { listen: 'open' as const } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(les.problem ? { warnings: [les.problem] } : {}), result: 'ok', artifacts: [], kidText: null });
       await writeIndex(ws, msg);
       return { tutor, date, thread: job };
@@ -1009,9 +1044,13 @@ export class Runner {
     if (carried !== undefined) thread = job;
     const fresh = thread === job;
     const reelId = fresh ? randomUUID() : index.messages.find(m => m.job === thread)?.reelId;
-    const session = fresh ? null : sessionFor(index, thread);
+    const first = index.messages.find((_, i) => known[i] === original);
+    const course = !fresh && first?.base === 'courseware' ? await courseLesson(ws, tutor, date, thread) : undefined;
+    if (course === null) throw new UsageError('这份课件现在看不了');
+    const previous = course && index.messages.filter((m, i) => known[i] === thread && m.courseView && m.result === 'ok').at(-1);
+    const session = fresh || (course && previous?.courseView !== course.lesson.at) ? null : sessionFor(index, thread);
     // 长话题整段压缩(API 运行时):之前的模型历史不再发,前情照索引拼;这一轮笔记带全文,不写「未变」(原文所在的那几轮不发了)
-    const compact = !fresh && dueCompact(index.messages, known, thread);
+    const compact = !fresh && (!course || !!session) && dueCompact(index.messages, known, thread);
     // activity:新话题照这条带的,续话题照话题第一条记的。系统提示、卡、记忆都是它的(记账轮也是,接着同一个会话);上下文包的 activity 段记账轮不带
     const threadRun = fresh ? (input.activity ?? carried ?? null) : threadActivity(index.messages, thread);
     // 新话题都从一个 activity 开始(没有自由话题);系统任务(记账、整理记忆)不在此列
@@ -1019,7 +1058,6 @@ export class Runner {
     const act = threadRun ? await activityParts(ws, tutor, threadRun) : null;
     // 记忆认谁:activity 话题是它自己那篇;整理某个 activity 那篇的轮(不是 activity 话题,不铺页)带的也是那篇
     const memoryAgent = act?.memory.agent ?? (typeof input.tidy === 'object' ? activityMemory(ws, tutor, input.tidy.activity).agent : undefined);
-    const first = index.messages.find((_, i) => known[i] === original);
     const actDef = threadRun ? await readActivity(ws, tutor, threadRun.name) : null;
     // 记账、换运行时后的新话题也沿用原册。旧话题认不出时，绝不用现在的在学册代替。
     active.textbook = first ? await threadTextbook(ws, index, original, first)
@@ -1037,7 +1075,7 @@ export class Runner {
     // 这轮带不带工具(policy.tools):孩子说的话缺省不带,只凭上下文包答;带照片的(要 Read 看图)、
     // 系统任务带只读的(以前是整份白名单,照片里一句话就能让老师拿 Bash 读写 workspace 外);policy.tools: on 的老师总是整份。
     // 不带的那轮,只有工具才用得上的路径(refs / vault)不进包
-    const tools: ToolSet = policy.tools === 'on' ? 'on' : input.from !== 'kid' || seen.length > 0 ? 'read' : 'off';
+    const tools: ToolSet = course || actDef?.base === 'courseware' ? 'off' : policy.tools === 'on' ? 'on' : input.from !== 'kid' || seen.length > 0 ? 'read' : 'off';
     if (tools === 'off') { delete pack.refs; delete pack.vault; }
     if (seen.length) { pack.photos = seen; pack.photoFiles = seen.map((p) => join(ws.root, p)); }
     const last = index.messages[known.lastIndexOf(thread)];
@@ -1054,7 +1092,7 @@ export class Runner {
     const wbParam = actDef?.params.find((p) => p.type === '练习册');
     const wbName = wbParam ? String(threadRun?.params?.[wbParam.name] ?? wbParam.default ?? '').trim() || null : null;
     const bookTitle = pageBase === 'textbook' ? active.textbook : fresh ? actDef?.book : first?.book;
-    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, bookTitle, read: actDef?.read === 'aloud', archive: !input.eval && !input.replayOf }) : null;
+    const les = pageBase ? await this.lessonOn(ws, tutor, now, date, thread, pageBase, photos, lecture, { workbook: wbName, course: String(threadRun?.params.课件 ?? ''), bookTitle, read: actDef?.read === 'aloud', archive: !input.eval && !input.replayOf }) : null;
     if (les?.problem) activityWarn.push(les.problem);
     if (les && pageBase) {
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
@@ -1106,12 +1144,14 @@ export class Runner {
       const l = input.live;
       pack.live = { ...(l.caught ? { caught: l.caught } : {}), ...(l.cut !== undefined ? { cut: l.cut } : {}), ...(l.echo?.length ? { echo: l.echo } : {}), ...(l.mouth?.length ? { mouth: l.mouth } : {}), ...(l.app ? { app: l.app } : {}) };
     }
+    const courseView = pageBase === 'courseware' ? les?.lesson.at : course?.lesson.at;
+    if (courseView && ((course && course.lesson.at !== courseView) || (await courseLesson(ws, tutor, date, thread))?.lesson.at !== courseView)) throw new UsageError('课件已更新');
     const prompt = buildContextPack(pack, text, policy.contextPack);
-    const req: BrainRequest = { agent: tutor, prompt, systemBody, runtime: input.runtime ?? t.runtime, effort: policy.effort, tools, readDirs: readDirsOf(ws), session, ...(compact ? { compact: { digest: threadDigest(index.messages.filter((_, i) => known[i] === thread)) } } : {}), ...(images.length ? { images } : {}), ...(slate?.boards.length ? { boards: slate.boards } : {}) };
+    const req: BrainRequest = { agent: tutor, prompt, systemBody, runtime: input.runtime ?? t.runtime, effort: policy.effort, tools, readDirs: readDirsOf(ws), session, ...(compact ? { compact: { digest: threadDigest(index.messages.filter((m, i) => known[i] === thread && (!courseView || m.courseView === courseView))) } } : {}), ...(images.length ? { images } : {}), ...(slate?.boards.length ? { boards: slate.boards } : {}) };
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发
-    const started = addMessage(index, { job, thread, ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: input.tidy } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && (pageBase === 'homework' || pageBase === 'textbook') && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
+    const started = addMessage(index, { job, thread, ...(courseView ? { courseView } : {}), ...(fresh ? { reelId } : {}), at: pack.at, from: input.from, text, ...(input.action ? { action: input.action } : {}), ...(photos.length ? { photos } : {}), ...(input.device ? { device: input.device } : {}), ...(input.deviceId ? { deviceId: input.deviceId } : {}), ...(input.bookkeep ? { bookkeep: input.bookkeep } : {}), ...(input.tidy ? { tidy: input.tidy } : {}), ...(input.replayOf ? { replayOf: input.replayOf } : {}), ...(input.eval ? { eval: true as const } : {}), ...(input.live ? { live: true as const } : {}), ...(input.via ? { via: input.via } : {}), ...(input.lecture ? { lecture: { bundle: input.lecture.bundle, title: lecture?.title ?? input.lecture.bundle, watchedMs: input.lecture.watchedMs, finished: input.lecture.finished, pauses: input.lecture.pauses, ...(input.lecture.again ? { again: true as const } : {}), ...(lecture?.video ? { video: true as const } : {}), ...(marks.length ? { marks } : {}), ...(input.lecture.log?.length ? { log: input.lecture.log } : {}) } } : {}), ...(Object.keys(notes).length ? { notes } : {}), ...(fresh && activityRun ? { activity: activityRun } : {}), ...(fresh && pageBase ? { base: pageBase } : {}), ...(fresh && (pageBase === 'homework' || pageBase === 'textbook') && bookTitle ? { book: bookTitle } : {}), ...(fresh && actDef?.listen === 'open' ? { listen: 'open' as const } : {}), ...(compact ? { compacted: true as const } : {}), ...(lectureWarn.length || activityWarn.length ? { warnings: [...lectureWarn, ...activityWarn] } : {}), result: 'running', artifacts: [], runtime: plan.runtime });
     await writeIndex(ws, started);
     // 板的日志记一笔:这一轮把板交给了老师(下一轮「孩子做的」从这之后算;给了全文的下一轮写「未变」)
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job, ...(slate.told.length ? { told: slate.told } : {}) });
@@ -1161,6 +1201,13 @@ export class Runner {
       else if (!only && !kidQuestions(index.messages, th).length && index.ratings[th] === undefined) skipped.push({ thread: th, why: '没有孩子的话也没打分' });
       else {
         const first = index.messages[ids.indexOf(th)];
+        if (first.base === 'courseware') {
+          const state = await courseLesson(ws, tutor, date, th);
+          if (!state || !index.messages.some((m, i) => ids[i] === th && m.courseView === state.lesson.at && m.result === 'ok')) {
+            skipped.push({ thread: th, why: '课件已变更，当前选页还没有可记的对话' });
+            continue;
+          }
+        }
         const file = await threadTextbook(ws, index, th, first);
         if (first.base === 'textbook' && !file) {
           skipped.push({ thread: th, why: '旧话题里认不出是哪一册课本，保留原记录，跳过记账' });
@@ -1181,8 +1228,10 @@ export class Runner {
           // 话题里有照片:提示词多一句,让 summary 把册子 / 页 / 题号 / 题面写成文字(日记不存图,《obsidian仓库设计.md》§5)
           const ths = threads(idx.messages);
           const title = titles.get(th);
+          const scope = idx.messages[ths.indexOf(th)]?.base === 'courseware' ? (await courseLesson(ws, tutor, date, th))?.lesson.at : undefined;
+          const history = scope ? idx.messages.filter((m, i) => ths[i] === th && m.courseView === scope) : idx.messages;
           const photos = idx.messages.reduce((n, m, i) => n + (ths[i] === th ? (m.photos?.length ?? 0) : 0), 0);
-          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, book: title, headings: title ? headings.filter(h => h.startsWith(title + '#')) : headings, photos, memory: threadMemory(idx.messages, th) }), thread: th, date, bookkeep: { thread: th } });
+          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, book: title, headings: title ? headings.filter(h => h.startsWith(title + '#')) : headings, photos, memory: threadMemory(history, th) }), thread: th, date, bookkeep: { thread: th } });
           await started.done;
         } catch {
           /* 这条记不了(老师忙 / 起不来),下一条照记;索引里没记 booked,再点一次记账会重试 */
@@ -1322,7 +1371,7 @@ export class Runner {
             catch (error) { kidView.warnings.push(`字卡「${a.card.char}」当天清单写入失败：${error instanceof Error ? error.message : String(error)}`); }
           }
         }
-        await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) ? l : lessonDone(lessonSection(l, fit.section, job), job)));
+        await updateLesson(ws, tutor, date, thread, (l) => (l.jobs.includes(job) || (active.lesson?.base === 'courseware' && l.at !== active.lesson.at.at) ? l : lessonDone(lessonSection(l, fit.section, job), job)));
         // 老师翻到了课本的一课:记下这本书翻到哪了(下次目录停在这一课)
         const went = [...acts].reverse().find((a): a is Extract<LessonAct, { k: '翻' }> => a.k === '翻');
         if (went?.page.kind === 'book' && went.page.title !== BOOK_TOC) await rememberBook(ws, went.page.src, went.page.title, (this.opts.now ?? (() => new Date()))(), undefined, went.page.entry);

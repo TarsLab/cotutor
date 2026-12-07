@@ -15,7 +15,7 @@
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
-import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
+import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
 import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
@@ -41,6 +41,7 @@ export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPendi
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
+  course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
   photos?: Readonly<Record<string, LessonPhotoText>>;
   /** 小课堂页的那堂课(src/runtime/lecture.ts 读的):每一句的起点、段长、原话;读不出来、没有小课堂是 null */
@@ -98,6 +99,10 @@ export function pageText(p: PageSource, src: LessonSource): { pages: BookPage[];
       return !text || text.questionsPending ? [i + 1] : [];
     });
     return { pages, sheets: bookSheets(pages, undefined, 0, photoGaps(p.photos, p.day, p.cardRuns), p.origin), blocks: layers.flatMap((x) => x.blocks), zones: [], pendingQuestionPages };
+  }
+  if (p.kind === 'courseware') {
+    const layers = p.sheets.map(s => photoBookPage(s.n, s, src.course?.n === s.n ? src.course.text : null));
+    return { pages: layers.map(x => x.page), sheets: courseSheets(p.sheets), blocks: layers.flatMap(x => x.blocks), zones: [] };
   }
   if (p.kind === 'workbook') {
     const wb = src.workbooks?.[p.src];
@@ -254,6 +259,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
       const hit = homeworkTarget(cur, pageText(cur, src), parts.lesson);
       if (hit) return { do: { k: '看', label: hit.label, box: hit.box } };
     }
+    if (cur?.kind === 'courseware') return { why: '课件由孩子在目录里选页，指一页用「看 第几页」' };
     const r = turnTo(l, parts.lesson, src);
     return 'page' in r ? { do: { k: '翻', page: r.page } } : { why: r.why };
   }
@@ -289,7 +295,7 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
       }
       const t = pageText(p, src);
       const prefer = findPrefer(l, start, p.kind === 'photo');
-      const hit = p.kind === 'photo' ? (p.day ? homeworkTarget(p, t, parts.target, prefer) : photoTarget(t, parts.target, '张', prefer)) : p.kind === 'workbook' ? photoTarget(t, parts.target, '页', prefer) : bookTarget(t.pages, t.sheets, t.blocks, parts.target, prefer);
+      const hit = p.kind === 'photo' ? (p.day ? homeworkTarget(p, t, parts.target, prefer) : photoTarget(t, parts.target, '张', prefer)) : p.kind === 'workbook' || p.kind === 'courseware' ? photoTarget(t, parts.target, '页', prefer) : bookTarget(t.pages, t.sheets, t.blocks, parts.target, prefer);
       return hit ? { do: { k: '看', label: hit.label, box: hit.box, ...(hit.rows?.length ? { rows: hit.rows.slice(0, LOOK_ROWS_MAX) } : {}) } } : { why: `「${parts.target}」在《${p.title}》里找不到${p.kind === 'photo' ? '(照片上认出的题要能确定到一道，同号题请注明哪一张、哪一栏)' : ''}` };
     }
     case '圈':

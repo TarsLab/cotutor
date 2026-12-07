@@ -17,6 +17,11 @@ import { BOOK_W, bookPageHeight } from './book-size.ts';
 export { BOOK_W };
 /** 页和页之间空多少(没裁页底的;裁了的直接连着) */
 export const BOOK_GAP = 30;
+
+/** 课件的原页号不连续时，空出写「跳过第几页」的位置。 */
+export function courseSheets(pages: readonly { n: number; w: number; h: number }[]) {
+  return bookSheets(pages, undefined, 0, pages.map((p, i) => !i ? 0 : p.n === pages[i - 1].n + 1 ? BOOK_GAP : 64));
+}
 /** 没量过高宽比时取的数:16 开的课本(人教版 521.6 × 737 pt) */
 export const BOOK_ASPECT = 1.413;
 /** 刚进来、还没定哪一课时板上铺的那几页 */

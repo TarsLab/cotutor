@@ -15,7 +15,7 @@ export interface KidHomeLive {
 
 export type KidHomeButton =
   /** workbook = 挂的练习册(base: workbook 的 activity;孩子端点了就先铺那一册) */
-  | ({ id: string; kind: 'start'; label: string; workbook?: string; live?: KidHomeLive; cover?: KidCover } & ActivityLook)
+  | ({ id: string; kind: 'start'; label: string; workbook?: string; courseware?: string; live?: KidHomeLive; cover?: KidCover } & ActivityLook)
   /** 小课堂:title / ms(课名、课长)由服务端读课包后补;base、listen 是看完照着聊的那个 activity 的(base 没写 = lecture) */
   | ({ id: string; kind: 'lecture'; label: string; bundle: string; title?: string; ms?: number; video?: true } & ActivityLook);
 
@@ -27,7 +27,8 @@ export type KidHomeButton =
 export type KidCover =
   | { kind: 'book'; book: string; title: string; sub: string; image?: string }
   | { kind: 'homework'; title: string; subject: string; image?: string; day?: string }
-  | { kind: 'workbook'; image: string };
+  | { kind: 'workbook'; image: string }
+  | { kind: 'courseware'; image: string };
 
 /** 孩子端老师卡上常驻的一块方砖(HOME_TILES):label = activity 的名字 */
 export interface KidHomeTile {
@@ -45,4 +46,4 @@ export interface KidHomeTile {
 /** activity 头上孩子端进去前就要知道的:铺哪种页、一直听不听(方砖、activity 按钮、小课堂按钮都带) */
 export interface ActivityLook { base?: ActivityBase; listen?: 'open' }
 /** activity 文件头 → 孩子端要的那两样 */
-export const activityLook = (a: { base?: string; listen?: string } | null | undefined): ActivityLook => ({ ...(a?.base === 'textbook' || a?.base === 'lecture' || a?.base === 'workbook' || a?.base === 'homework' ? { base: a.base } : {}), ...(a?.listen === 'open' ? { listen: 'open' as const } : {}) });
+export const activityLook = (a: { base?: string; listen?: string } | null | undefined): ActivityLook => ({ ...(a?.base === 'textbook' || a?.base === 'lecture' || a?.base === 'workbook' || a?.base === 'courseware' || a?.base === 'homework' ? { base: a.base } : {}), ...(a?.listen === 'open' ? { listen: 'open' as const } : {}) });

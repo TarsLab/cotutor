@@ -44,7 +44,7 @@ ${LESSON_CSS}
 .cover span{display:block}.cover:not(:has(img)){justify-content:center;align-items:center;text-align:center;line-height:1.3}
 @media(max-width:760px){.other{flex-wrap:wrap;gap:8px}.other .actions{width:100%;justify-content:flex-end;gap:7px}.other .grow{min-width:65%}.choice{margin:0 12px 10px;font-size:13px}.semester{flex-wrap:wrap}.intro{flex-wrap:wrap;align-items:center}.intro:not(.result-head) p{display:none}.intro button{padding-inline:10px}.other .btn,.other button{padding-inline:6px}.cover{padding:3px}.other .cover{padding:2px}.other .toggle{margin-right:auto}}
 </style></head><body><main>
-<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
+<header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
 <input id="packPicker" type="file" accept=".zones.json,application/json" hidden>

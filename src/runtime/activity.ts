@@ -230,7 +230,7 @@ export interface CheckOptions {
 
 /** activity 铺的页；没指定时铺照片册。 */
 export const activityBase = (a: Pick<Activity, 'base'>): ActivityBase =>
-  a.base === 'textbook' || a.base === 'lecture' || a.base === 'workbook' ? a.base : 'homework';
+  a.base === 'textbook' || a.base === 'lecture' || a.base === 'workbook' || a.base === 'courseware' ? a.base : 'homework';
 
 /** 对注册表查:参数、裁段的名字、插槽、第一句与收 */
 export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIssue[] {
@@ -259,6 +259,7 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
 
   if (a.base !== undefined && !ACTIVITY_BASES[a.base]) fix(`头上 base 写的「${a.base}」不认得:只有 ${Object.keys(ACTIVITY_BASES).join('、')}`);
   if (a.book !== undefined && (a.base !== 'homework' || !PHOTO_BOOK_NAME.test(a.book))) fix('book 要和 base: homework 一起写，值是照片册的单个目录名');
+  if (a.base === 'courseware' && !a.params.some(p => p.name === '课件' && p.type === '字')) fix('看课件要有一个名为「课件」、类型是「字」的参数');
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');
   if (a.listen !== undefined && !ACTIVITY_LISTENS[a.listen]) fix(`头上 listen 写的「${a.listen}」不认得:只有 ${Object.keys(ACTIVITY_LISTENS).join('、')}(不写 = 照老师的,缺省按住说)`);
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);

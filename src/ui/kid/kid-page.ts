@@ -39,6 +39,7 @@ import { AUDIO_CLIENT_JS } from './audio-client.ts';
 import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
+import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_TINT_CSS, BACK_TINT_JS } from './tutor-face.ts';
 import { BOARD_MARK_JS } from './board-mark.ts';
@@ -479,6 +480,7 @@ __VOICE_CSS__
     body.live.typing #bar { padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); }
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
   }
+${COURSE_CSS}
 </style>
 <div id="home">
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
@@ -745,7 +747,8 @@ ${HOME_TILES_JS}
       lecture ? homeFace(lecturePic(b)) : entryFace(t, b, art), homeCaption(label, b.live, lesson, bookName, detail));
   };
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
-  const homeEntries = (t, tiles, buttons) => {
+${COURSE_JS}
+  const homeEntries = (t, tiles, buttons, album) => {
     const books = [], other = [], shelf = [], lectures = [];
     const add = (b, tile) => {
       const cover = b.cover?.kind;
@@ -765,9 +768,11 @@ ${HOME_TILES_JS}
         stamp: JSON.stringify([b, t.mark]), make: () => homeButton(t, b, tile, kind) });
     };
     for (const tile of tiles) add(tile, true);
-    for (const button of buttons) add(button, false);
+    const courses = buttons.filter(b => b.courseware);
+    for (const button of buttons) if (!button.courseware) add(button, false);
     if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '中', shape: '常横',
       stamp: t.lang, make: () => photoBtn(t) });
+    if (courses.length || album) other.push(cwEntry(t, courses, album));
     return [...books, ...other, ...shelf, ...lectures];
   };
 
@@ -857,9 +862,9 @@ ${HOME_TILES_JS}
         K.papers.set(n, paper); K.tabs.set(n, tab); K.dots.set(n, dot);
       }
       const el = paper.page, { buttons, tiles } = page;
-      const sig = JSON.stringify([t.mark, t.lang, buttons, tiles, t.extras]);
+      const sig = JSON.stringify([t.mark, t.lang, buttons, tiles, t.extras, page.album]);
       if (paper.signature !== sig) {
-        paper.set(homeEntries(t, tiles, buttons));
+        paper.set(homeEntries(t, tiles, buttons, page.album));
         paper.signature = sig;
       }
       el.style.setProperty('--sc', colorOf(t));
@@ -958,6 +963,7 @@ ${HOME_TILES_JS}
     if (!names.includes(K.front)) K.front = names.includes(back?.tutor) ? back.tutor : names[0] || null;
     if (names.length && S.homeDraw) { S.homeDraw = false; ctReplay(ctMark, 'ct-draw'); }
     renderDeck(list);
+    if (CW.owner) cwOpen(CW.owner);
     if (reordered && K.front) scrollHome(K.front, 'instant');
     if (back && back.tutor === K.front && back.id) {
       for (const [tutor, anchor] of back.positions || []) K.papers.get(tutor)?.restoreAnchor(anchor);
@@ -1307,7 +1313,7 @@ ${HOME_TILES_JS}
     const inBook = Boolean(toc && p.title !== '目录');
     BP.nb = inBook && S.thread ? bpNeighbors(p) : null;
     return { ...(LS.material && LS.material.page === p?.id ? { material: LS.material.revision } : {}), hand: document.body.classList.contains('hand-left') ? 'left' : 'right', give: penInk(),
-      toc: Boolean(hwp || inBook), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
+      toc: Boolean(hwp || inBook || p?.kind === 'courseware'), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
       ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
       day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
       readable: readReady(), shown: RD.shown, read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
@@ -1337,6 +1343,7 @@ ${HOME_TILES_JS}
     if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
     if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
+    cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
     $('#st-toc').hidden = !d.toc;
     $('#st-nav').classList.toggle('on', d.toc);
@@ -1344,7 +1351,7 @@ ${HOME_TILES_JS}
     if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
     if (d.next) $('#st-next').setAttribute('aria-label', '下一课:' + d.next);
     const past = hwp ? (REEL ? S.reel?.f?.past : BP.past?.marks) : null;
-    const go = hwp && BP.go ? BP.go : null;
+    const go = (hwp || p?.kind === 'courseware') && BP.go ? BP.go : null;
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
     $('#stage').classList.toggle('lcp', Boolean(p && p.kind === 'lecture'));
     rdUi(d); renderGo(d.give);
@@ -1410,6 +1417,7 @@ ${HOME_TILES_JS}
   const lsInk = () => { const p = LS.l && lessonPage(LS.l); return p ? p.kid.ink.length + Object.values(p.kid.stripInk || {}).reduce((n, x) => n + x.length, 0) + Object.values(p.kid.cells || {}).reduce((n, x) => n + x.length, 0) : 0; };
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
+    if (m.courseView && m.courseView !== LS.l?.at) return;
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
     if (m.type === 'material' && m.page === LS.l?.at) { LS.material = m; if (!REEL) lsShow(); return; }
     if (REEL) return;
@@ -1438,6 +1446,8 @@ ${HOME_TILES_JS}
     if (m.type === 'hanziAt') { tcPlace(m.n, m.at); return; }
     // 作业本:窗停在哪一天(顶栏跟着写);最后那张白纸上按了拍照、从相册选
     if (m.type === 'day' && typeof m.day === 'string') {
+      const course = cwPage();
+      if (course) { if (course.sheets.some(s => s.n === Number(m.day))) { CW.n = Number(m.day); cwTitle(course); } return; }
       if (!LS.l || lessonPage(LS.l)?.kind !== 'photo') return;
       BP.dayView = m.day;
       hwPast(m.visible);
@@ -1508,6 +1518,7 @@ ${HOME_TILES_JS}
   $('#st-toc').innerHTML = ICON.toc + '<span>目录</span>';
   $('#st-toc').addEventListener('click', () => {
     const p0 = LS.l && lessonPage(LS.l);
+    if (p0?.kind === 'courseware') { cwDirectory(); return; }
     if (p0 && p0.kind === 'photo' && p0.day) { if (!REEL) hwToc(); return; }
     if (!LS.on || !LS.l || !BP.toc || REEL || !S.thread) return;
     const p = lessonPage(LS.l), base = LS.l.at;
@@ -1522,6 +1533,8 @@ ${HOME_TILES_JS}
   /** 浏览器的主题色跟着这一页的底色:首页桌面色,老师页纸色 */
   const pageTheme = (home) => { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = home ? '#e9e4d7' : '#faf9f4'; };
   const closeTutor = () => {
+    const folder = BP.base === 'courseware' && S.tutor?.name;
+    cwReset();
     playLeave(); tutorVisit++; bpLeave(); clearTimeout(PV.timer);
     liveDispatch({ type: 'reset' }); liveClose(); S.lecture = null; reelStop();
     if (S.stage) closeStage();
@@ -1533,7 +1546,7 @@ ${HOME_TILES_JS}
     $('#home').inert = REEL;
     if (K.entered && !S.offline && !S.gated && K.front === K.entered.tutor) K.papers.get(K.front)?.returnTo(K.entered.id);
     K.entered = null;
-    S.homeDraw = true; loadHome();
+    S.homeDraw = true; loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
   };
   // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正);
   // 写 = 每一笔的中线用粗线沿着描、外面套这一笔的轮廓做 clipPath,stroke-dashoffset 从头长到尾,和线条笔一个手法;数据没有的字只显示字形不动 ----
@@ -3593,7 +3606,7 @@ __REEL_DOCK_JS__
     strip.replaceChildren(...(PS.items.length > 1 ? PS.items.map((it, i) => h('div', { class: 't' + (i === PS.at ? ' on' : ''), on: { click: () => { if (PS.busy || i === PS.at) return; PS.at = i; psUi(); psRender(); } } }, it.thumb, h('button', { type: 'button', class: 'x', 'aria-label': '去掉这张', html: ICON.closeSm, on: { click: (e) => { e.stopPropagation(); psDrop(i); } } }))) : []));
     strip.style.display = PS.mode === 'view' && PS.items.length > 1 ? '' : 'none';
     const limit = photoSlots();
-    $('#ps-count').textContent = PS.items.length > 1 ? '已选 ' + PS.items.length + ' 张' + (PS.items.length > limit ? '，这次最多发 ' + limit + ' 张' : '') : '';
+    $('#ps-count').textContent = PS.items.length > 1 ? '已选 ' + PS.items.length + ' 张' + (PS.items.length > limit ? (PS.owner ? '，一次最多放 ' : '，这次最多发 ') + limit + ' 张' : '') : '';
     $('#ps-go').disabled = PS.busy || PS.items.length > limit;
     const n = psCur() ? psCur().edit.strokes.length : 0;
     $('#ps-p-undo').disabled = !n; $('#ps-p-clear').disabled = !n;
@@ -3618,7 +3631,10 @@ __REEL_DOCK_JS__
     for (const it of PS.items) URL.revokeObjectURL(it.url);
     Object.assign(PS, { items: [], at: 0, mode: 'view', busy: false, work: null, drag: null, pen: null, preview: null });
   };
-  const psClose = () => { psReset(); psEl.classList.remove('on'); };
+  const psClose = () => {
+    psReset(); psEl.classList.remove('on');
+    if (PS.owner) { $('#tutor').append(psEl); PS.owner = null; $('#ps-t-pen').hidden = false; }
+  };
   const psDrop = (i) => {
     if (PS.busy) return;
     URL.revokeObjectURL(PS.items[i].url);
@@ -3628,14 +3644,20 @@ __REEL_DOCK_JS__
     psUi(); psRender();
   };
   const psRecipient = () => {
+    if (PS.owner) {
+      $('#ps-to').replaceChildren(avatarEl(PS.owner), h('b', {}, PS.owner.display + '的课件夹'));
+      $('#ps-go').textContent = '放进课件'; $('#ps-go').style.background = colorOf(PS.owner);
+      $('#ps-t-pen').hidden = true;
+      return;
+    }
     $('#ps-to').replaceChildren(avatarEl(S.tutor), h('span', {}, h('small', {}, '发给 '), h('b', {}, S.tutor.display)));
     $('#ps-go').textContent = '发给' + S.tutor.display; $('#ps-go').style.background = colorOf(S.tutor);
   };
-  const psOpen = async (files) => {
-    if (!files.length || !S.tutor || !canSend() || S.pending) return;
+  const psOpen = async (files, owner = null) => {
+    if (!files.length || (!owner && (!S.tutor || !canSend() || S.pending))) return;
     const chooseAgain = (note) => { $('#sheet-note').textContent = note; $('#sheet-note').hidden = false; $('#sheet').classList.add('on'); };
     const limit = photoSlots();
-    if (files.length > limit) { chooseAgain('选了 ' + files.length + ' 张，这次最多发 ' + limit + ' 张。请从相册选出这次要发的照片。'); return; }
+    if (!owner && files.length > limit) { chooseAgain('选了 ' + files.length + ' 张，这次最多发 ' + limit + ' 张。请从相册选出这次要发的照片。'); return; }
     const visit = tutorVisit, items = [];
     // 逐张解原图，避免 iPad 同时解开一批相机照片。
     for (const file of files) {
@@ -3643,11 +3665,20 @@ __REEL_DOCK_JS__
       if (it) items.push(it);
       if (visit !== tutorVisit || !it) {
         for (const item of items) URL.revokeObjectURL(item.url);
-        if (visit === tutorVisit) chooseAgain('有一张照片打不开，请重新选择这次要发的照片。');
+        if (!owner && visit === tutorVisit) chooseAgain('有一张照片打不开，请重新选择这次要发的照片。');
         return;
       }
     }
     psReset(); PS.items = items;
+    if (owner) {
+      if (CW.owner !== owner.name) { psReset(); return; }
+      PS.owner = owner;
+      PS.key = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const n = crypto.getRandomValues(new Uint8Array(1))[0] & 15;
+        return (c === 'x' ? n : (n & 3) | 8).toString(16);
+      });
+      document.body.append(psEl);
+    }
     psEl.classList.add('on');
     psRecipient();
     playRec({ k: 'ps', e: 'open' });
@@ -3692,6 +3723,7 @@ __REEL_DOCK_JS__
   // 发:逐张导出(转 → 裁 → 画 → 缩到长边 PHOTO_MAX_SIDE)上传拿 path,全拿到再发一条 {text, photos};传不上去屏不关、编辑留着,再点一次只传没传上的
   $('#ps-go').addEventListener('click', async () => {
     if (PS.busy || !PS.items.length || PS.items.length > photoSlots()) return;
+    if (PS.owner) { await cwPut(); return; }
     if (!S.tutor || !canSend() || S.pending) return;
     PS.busy = true; psUi();
     const name = S.tutor.name;

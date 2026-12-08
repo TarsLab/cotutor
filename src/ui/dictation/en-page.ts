@@ -89,9 +89,7 @@ ${CHECK_FOOT_CSS}
   .add input { flex:1; min-width:0; min-height:48px; padding:0 14px; border-radius:14px; border:1.5px solid var(--line); font-size:18px; -webkit-user-select:text; user-select:text; }
   .tool svg { width:22px; height:22px; flex:none; }
   #v-book { height:100vh; height:100dvh; max-width:none; gap:18px; padding:calc(env(safe-area-inset-top) + 14px) env(safe-area-inset-right) 0 env(safe-area-inset-left); background:#e9e5dc; }
-  #v-book h1 { margin:0 0 0 96px; align-self:flex-start; padding:0 20px; height:44px; line-height:44px; border-radius:24px; background:#fff; box-shadow:0 2px 10px #0001; font-size:17px; }
-  body:has(#v-book.on) #back { left:calc(env(safe-area-inset-left) + 16px); top:calc(env(safe-area-inset-top) + 14px); height:44px; }
-  body:has(#v-book.on) #back.tinted .ct-logo { display:none; }
+  #v-book h1 { margin:0 0 0 108px; align-self:flex-start; padding:0 20px; height:44px; line-height:44px; border-radius:24px; background:#fff; box-shadow:0 2px 10px #0001; font-size:17px; }
   .word-paper { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; width:min(100%,1000px); margin:auto; background:#fffdf8; box-shadow:0 6px 24px #3c2d1424; padding:26px 40px max(24px,env(safe-area-inset-bottom)); }
   .word-week { display:grid; place-items:center; min-height:34px; margin:0 0 14px; border-radius:6px; background:#f1ece2; color:#6b6455; font-size:15px; font-weight:600; }
   .word-row { display:flex; align-items:center; gap:20px; padding:14px 18px; margin-bottom:14px; border:1.5px solid #e6e0d4; border-radius:14px; background:white; cursor:pointer; }

@@ -33,7 +33,7 @@ import { faviconLinks } from '../shared/favicon.ts';
 import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock.ts';
 import { inlineScript } from '../shared/inline-lib.ts';
 import { KID_IMAGE_LIMIT } from '../../schema/conversation.ts';
-import { BACK_LOGO, BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
 import { albumSvg, cameraSvg } from './photo-ui.ts';
 import { AUDIO_CLIENT_JS } from './audio-client.ts';
 import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
@@ -41,7 +41,7 @@ import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { KID_LOG_JS } from './kid-log.ts';
-import { BACK_TINT_CSS, BACK_TINT_JS } from './tutor-face.ts';
+import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
 import { BOARD_MARK_JS } from './board-mark.ts';
 import { HOME_TILES_JS } from './home-tiles.ts';
 
@@ -257,8 +257,8 @@ ${faviconLinks()}
   #stage.cv #cv-cap { display:block !important; position:absolute; z-index:2; top:calc(env(safe-area-inset-top) + 68px); left:50%; translate:-50% 0; width:max-content; max-width:min(720px, calc(100% - 200px)); box-sizing:border-box; padding:10px 18px; border-radius:16px; background:#fffffff2; box-shadow:0 4px 18px #0000001f; font-size:20px; line-height:1.45; font-weight:600; color:var(--ink); opacity:0; pointer-events:none; transition:opacity .3s; }
   #stage.cv #cv-cap.on { opacity:1; }
   /* 板铺到顶,顶栏是浮在板上的一层(只有按钮收触摸;顶上不垫纸色渐隐:它会把课本头两行罩虚,几颗钮各自垫实底);
-     左上的老师胶囊回首页;老师板卡的题目有字才露,垫白底 */
-  #stage.bp .top { position:absolute; left:0; right:0; top:0; z-index:4; min-height:0; border:0; background:none; padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 24px calc(env(safe-area-inset-left) + 16px); pointer-events:none; }
+     左上的老师胶囊回上一层;老师板卡的题目有字才露,垫白底 */
+  #stage.bp .top { position:absolute; left:0; right:0; top:0; z-index:4; min-height:0; border:0; background:none; padding:var(--back-top) calc(env(safe-area-inset-right) + 16px) 24px var(--back-left); pointer-events:none; }
   #stage.bp .top > * { pointer-events:auto; }
   #stage.bp .top .ttl { flex:0 1 auto; }
   #stage.bp .top .ttl:empty { display:none; }
@@ -297,14 +297,18 @@ ${faviconLinks()}
   #st-read b { font-weight:inherit; }
   #stage.bp.bk #st-play:not([hidden]) { margin-left:auto; flex:none; height:48px; display:flex; align-items:center; gap:20px; }
   #stage.bp.bk :is(#st-read, #st-play):not([hidden]) ~ #st-toc:not([hidden]) { margin-left:8px; }
-  /* 竖屏放不下课名:展开时「目录」只留图标;手机上课名也收起,首页、目录只留图标 */
+  /* 竖屏放不下课名:展开时「目录」只留图标;手机上课名也收起，返回胶囊保留完整 */
   @media (max-width:900px) {
     #stage.bp.bk.rdon #st-toc span { display:none; }
     #stage.bp.bk.rdon #st-toc:not([hidden]) { padding:0 10px; }
   }
   @media (max-width:600px) {
     #stage.bp.bk.rdon #st-nav { display:none; }
-    #stage.bp.bk.rdon #st-x.st-back .ct-logo { display:none; }
+  }
+  /* 朗读三颗钮与目录之间各留 20 点。窄屏先收紧倍速钮，实在放不下只让目录换行。 */
+  @media (max-width:379px) {
+    #stage.bp.bk.rdon .top { flex-wrap:wrap; justify-content:flex-end; row-gap:8px; padding-right:calc(env(safe-area-inset-right) + 8px); }
+    #stage.bp.bk.rdon #st-rate { width:52px; font-size:15px; }
   }
   #st-pp { display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 2px var(--bk, var(--accent)), 0 3px 10px #46371e24; color:var(--bk, var(--accent)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
   #st-pp.on { background:var(--bk, var(--accent)); color:#fff; box-shadow:0 4px 12px #46371e40; }
@@ -325,10 +329,7 @@ ${faviconLinks()}
   #stage.cv.bp.bk #cv-cap { top:auto; bottom:calc(env(safe-area-inset-bottom) + 20px); padding:12px 22px; border-radius:18px; background:#2b2b2beb; color:#fff; }
   #stage.cv #cv-cap.cut { color:#2b2b2b66; }
   #stage.cv.bp.bk #cv-cap.cut { color:#ffffff66; }
-  #st-x.st-back { display:flex; align-items:center; gap:2px; width:auto; height:48px; padding:0 4px 0 8px; border-radius:24px; background:#fffffff0; border:1px solid var(--line); box-shadow:0 4px 16px #46371e2e; color:var(--ink); }
-  #st-x.st-back .bk-ic { width:24px; height:24px; color:var(--dim); display:grid; place-items:center; }
-  #st-x.st-back .ct-logo { color:var(--ink); margin:0 8px 0 4px; }
-${BACK_TINT_CSS.replaceAll('#back', '#st-x.st-back')}
+${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back)')}
   /* 作业本的目录:一张纸,一周一排(老的在上),周的那一行写日子;一天一张竖的小卡(那天第一张的缩图,多张的叠一张),卡下写星期几;窗停在的那一天描学科色 */
   #hwk { position:fixed; inset:0; z-index:40; background:#fffdf8; display:none; flex-direction:column; }
   #hwk.on { display:flex; }
@@ -443,7 +444,7 @@ __BRAND_CSS__
   /* ---- 按压反馈(全局关了系统的点击高亮,这里统一补):三种手感,按下快(60ms)、松开慢(200ms)。
      圆钮与胶囊:缩到 94% + 暗一档;深色屏上的钮:缩 + 变淡;大块面:缩到 98.5% + 暗一点;行内文字:变淡。
      板书里的卡在滚动容器里,按下延迟 80ms 才显(不然一滑整屏都在闪);卡里的小钮按着时卡自己不动。交互不是皮肤,写在页面里,主题不用跟 ---- */
-  #st-x, #st-go, #pill .ic, #go, .c-tutor .bt,
+  #st-go, #pill .ic, #go, .c-tutor .bt,
   #ps .tools button, #ps .foot button, #ps-strip .x,
   #sheet label, .hz, .c-tutor .tt, #ps-strip .t { transition:transform .2s ease-out, filter .2s ease-out, opacity .2s ease-out, background-color .2s ease-out; }
   /* ---- 弹层进出场:遮罩淡入,面板按来的方向动(菜单从右上角放大、相册面板从底下滑上来、卡的弹窗与看大图轻轻放大、发照片屏上浮)。
@@ -467,14 +468,14 @@ __BRAND_CSS__
   }
   @media (prefers-reduced-motion:reduce) { #sheet, #ps, #stage, #sheet .dimmer, #sheet .panel { transition:none; } }
   @media (hover:hover) {
-    #st-x:hover, #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover { filter:brightness(.97); }
+    #pill .ic:hover, #sheet label:hover, .c-tutor .bt:hover { filter:brightness(.97); }
   }
-  #st-x:active, #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
+  #st-go:active, #pill .ic:active, #go:active, .c-tutor .bt:active { transform:scale(.94); filter:brightness(.92); transition-duration:.06s; }
   #ps .tools button:active, #ps .foot button:active, #ps-strip .x:active { transform:scale(.94); opacity:.65; transition-duration:.06s; }
   #sheet label:active, .hz:active, .c-tutor .tt:active, #ps-strip .t:active { transform:scale(.985); filter:brightness(.95); transition-duration:.06s; }
   button:disabled { opacity:.35; }
   button:disabled:active { transform:none; filter:none; }
-  @media (prefers-reduced-motion:reduce) { #st-x, .hz, #sheet label, #ps .tools button, #ps .foot button, .c-tutor .bt, .c-tutor .tt { transition:none; } *:active { transform:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .hz, #sheet label, #ps .tools button, #ps .foot button, .c-tutor .bt, .c-tutor .tt { transition:none; } *:active { transform:none !important; } }
 __VOICE_CSS__
   @media (min-width:900px) and (orientation:landscape) {
     body.live.typing #bar { padding:10px calc(env(safe-area-inset-right) + 40px) 10px calc(env(safe-area-inset-left) + 40px); }
@@ -495,7 +496,7 @@ ${COURSE_CSS}
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页"><i class="bk-ic"></i>__BACK_LOGO__</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -561,7 +562,6 @@ __BRAND_JS__
 ${pageDomJs(4000)}
   const SVG =(paths, size, sw) => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   const ICON = {
-    back: SVG('<path d="M15 5l-7 7 7 7"></path>', 28, 2.2),
     // 相机、相册同拍照听写那几屏(photo-ui.ts);加号面板里两个一样大
     camera: __CAMERA_22__,
     cameraLg: __CAMERA_28__,
@@ -598,7 +598,7 @@ ${pageDomJs(4000)}
   // 学科色:服务端定好随老师下发(t.color,src/ui/shared/tutor-color.ts);不归哪位老师的块用中性的灰
   const colorOf = (t) => (t && t.color) || __NEUTRAL_COLOR__;
   // 回首页胶囊带上老师(backTint 填颜色;tutorInitial 是首页牌上的首字)
-${BACK_TINT_JS}
+${BACK_CAPSULE_JS}
   const tintBack = (t) => {
     backTint($('#st-x'), { color: colorOf(t), display: t.display });
     $('#stage').style.setProperty('--bk', colorOf(t));
@@ -1906,7 +1906,6 @@ __PHONICS_JS__
     $('#st-toc').hidden = $('#st-prev').hidden = $('#st-next').hidden = true;
     renderSubtitle();
   };
-  $('#st-x .bk-ic').innerHTML = ICON.back;
   $('#st-x').addEventListener('click', () => { if (!REEL) closeTutor(); });
   /** 「给老师看」点一下:舞台先交窗里的图,再说交了(lsStageMsg 的 submit);按住说在 bindGive(按住说话那几颗旁边) */
   const giveTap = () => { if (penInk()) postStage({ type: 'control', action: 'submit' }); };
@@ -3781,7 +3780,7 @@ __REEL_DOCK_JS__
 </html>
 `;
 
-const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BACK_LOGO__', () => BACK_LOGO).replace('__BRAND_JS__', () => BRAND_JS)
+const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
   .replace('__CAMERA_22__', () => JSON.stringify(cameraSvg(22))).replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 

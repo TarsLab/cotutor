@@ -242,17 +242,33 @@ try {
   await evaluate('resetHome()');
   await until(`document.querySelector('${dense} .bt-lecture')`);
   await device(390, 844, 2, true);
+  // 同一位老师的左上角返回键，在课件夹、听写和课页之间切换时不挪位置、不换图标。
+  const backStyle = (selector) => evaluate(`(() => {
+    const el = document.querySelector('${selector}'), r = el.getBoundingClientRect(), css = getComputedStyle(el);
+    const icons = [...el.querySelectorAll('svg')].map(svg => [svg.getBoundingClientRect().width, getComputedStyle(svg).color]);
+    return { x:r.x, y:r.y, w:r.width, h:r.height, bg:css.backgroundColor, radius:css.borderRadius, icons };
+  })()`);
+  const backs = new Map();
   for (const [teacher, en] of [['chinese-tutor', false], ['english-tutor', true]]) {
     await pick(teacher);
+    await tap('.pc.front .home-courseware');
+    await until(`document.querySelector('#cw-folder:not([hidden]) #cw-back.tinted')`);
+    const folder = await backStyle('#cw-back');
+    backs.set(teacher, folder);
+    await tap('#cw-back');
+    ok(teacher + ' 从课件夹返回原来的老师', await until(`document.querySelector('#cw-folder').hidden && !document.querySelector('#home').inert && document.querySelector('.pc.front')?.dataset.tutor === '${teacher}'`));
     await tap('.pc.front .bt-x-photo');
     ok(teacher + ' 打开对应的听写页', await until(`location.pathname === '/dictation' && new URLSearchParams(location.search).get('tutor') === '${teacher}' && (new URLSearchParams(location.search).get('lang') === 'en') === ${en}`));
-    await until("document.querySelector('#back')");
+    await until("document.querySelector('#back.tinted')");
+    const dictation = await backStyle('#back');
+    ok(teacher + ' 课件夹和听写的返回键位置、学科色和图标一致', folder.icons.length === 2 && folder.icons.every(([w]) => w > 0) && JSON.stringify(folder) === JSON.stringify(dictation), JSON.stringify({ folder, dictation }));
     await tap('#back');
     ok(teacher + ' 跨页返回时找回老师和入口焦点', await until(`location.pathname === '/' && document.querySelector('.pc.front')?.dataset.tutor === '${teacher}' && document.activeElement?.dataset.entry === 'extra/dictation'`));
   }
   await pick('chinese-tutor');
   await tap('.pc.front .bt-act[data-bid="activity/看图说话"]');
   ok('看图说话进门就能在末页拍图', await until(`document.querySelector('#stage.on #st-frame')?.contentDocument?.querySelector('.bk-blank b')?.textContent === '把要说的那幅图拍进来'`));
+  ok('课页和课件夹的返回键一致', await until(`document.querySelector('#stage').getBoundingClientRect().x === 0`) && JSON.stringify(await backStyle('#st-x')) === JSON.stringify(backs.get('chinese-tutor')));
   await tap('#st-x');
   await until(`!document.querySelector('#tutor.on')`);
   ok('从看图说话本返回时焦点回到原入口', await until("document.activeElement?.dataset.bid === 'activity/看图说话'"));

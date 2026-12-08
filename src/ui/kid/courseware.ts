@@ -12,10 +12,12 @@ export const COURSE_CSS = String.raw`
   .cw-layer[hidden],#cw-all[hidden],#ps-t-pen[hidden]{display:none!important}
   .cw-layer button,#cw-all {font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .cw-bar {display:flex;align-items:center;gap:12px;padding:18px 2%;max-width:1300px;width:100%;box-sizing:border-box;margin:auto;flex:none}
+  #cw-folder {padding:var(--back-top) calc(env(safe-area-inset-right) + 16px) env(safe-area-inset-bottom) var(--back-left)}
+  #cw-folder .cw-bar {max-width:none;padding:0 0 20px}
   .cw-bar .av {width:44px;height:44px}.cw-bar .av .ring{display:none}.cw-bar .av .face{inset:0;width:100%;height:100%}
   .cw-bar strong {font-size:24px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cw-bar button,#cw-all {display:inline-flex;align-items:center;justify-content:center;background:#fff;height:44px;border-radius:24px;padding:0 19px;box-shadow:0 2px 6px #47341415;font-size:17px;font-weight:600;white-space:nowrap}
-  .cw-bar .cw-primary {background:var(--sc);color:white}.cw-bar button:disabled{opacity:.38}.cw-bar .cw-back{font-size:26px;width:44px;padding:0}
+  .cw-bar .cw-primary {background:var(--sc);color:white}.cw-bar button:disabled{opacity:.38}
   .cw-list {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 30px;padding:22px 4% 60px;width:100%;max-width:1300px;box-sizing:border-box;margin:auto;min-height:0;flex:1;align-content:start;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
   .cw-list button {position:relative;background:none;display:block;padding:0;min-width:0;text-align:left}
   .cw-list img,.cw-add {display:block;box-sizing:border-box;width:100%;aspect-ratio:3/4;object-fit:contain;object-position:top;background:#fff;border-radius:9px;box-shadow:0 4px 10px #65491320,0 1px 2px #65491329}
@@ -31,8 +33,8 @@ export const COURSE_CSS = String.raw`
   #cw-all{font-size:15px;height:40px;flex:none;color:var(--sc);padding:0 14px}
   #stage.cw-reading #st-ttl {display:flex;align-items:center}.cw-name{min-width:0;overflow:hidden;text-overflow:ellipsis}#st-ttl .cw-num{white-space:nowrap;flex:none;font-size:15px}
   @media (orientation:portrait){#cw-folder .cw-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
-  @media(max-width:680px){.cw-layer{padding-inline:12px}.cw-bar{gap:7px;padding:14px 0}.cw-bar strong{font-size:18px}.cw-bar button{font-size:15px;padding:0 12px}.cw-bar .cw-back{width:38px}.cw-list,#cw-folder .cw-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;padding-inline:5px}.cw-label,.cw-list .cw-add{font-size:16px}.cw-pages{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 10px}.cw-pages [aria-pressed]:after{width:22px;height:22px;line-height:22px}
-    #stage.bp.cw-reading .top{gap:6px;padding-inline:8px;flex-wrap:wrap}#stage.bp.bk.cw-reading #st-nav.on{flex:1 1 0}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #st-nav.on{flex:1 0 calc(100% - 86px)}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #cw-all{margin-left:76px}#stage.bp.bk.cw-reading #st-ttl:not(:empty){font-size:15px;padding-inline:9px}#stage.bp.bk.cw-reading #st-toc:not([hidden]){padding-inline:10px}#stage.cw-reading #st-toc svg{display:none}#cw-all{font-size:13px;padding-inline:10px}#st-ttl .cw-num{font-size:14px}
+  @media(max-width:680px){.cw-layer{padding-inline:12px}.cw-bar{gap:7px;padding:14px 0}.cw-bar strong{font-size:18px}.cw-bar button{font-size:15px;padding:0 12px}#cw-folder .cw-bar{padding-bottom:12px}.cw-list,#cw-folder .cw-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;padding-inline:5px}.cw-label,.cw-list .cw-add{font-size:16px}.cw-pages{grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 10px}.cw-pages [aria-pressed]:after{width:22px;height:22px;line-height:22px}
+    #stage.bp.cw-reading .top{gap:6px;flex-wrap:wrap}#stage.bp.bk.cw-reading #st-nav.on{flex:1 1 0}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #st-nav.on{flex:1 0 calc(100% - 86px)}#stage.bp.bk.cw-reading:has(#cw-all:not([hidden])) #cw-all{margin-left:76px}#stage.bp.bk.cw-reading #st-ttl:not(:empty){font-size:15px;padding-inline:9px}#stage.bp.bk.cw-reading #st-toc:not([hidden]){padding-inline:10px}#stage.cw-reading #st-toc svg{display:none}#cw-all{font-size:13px;padding-inline:10px}#st-ttl .cw-num{font-size:14px}
   }
 `;
 
@@ -49,18 +51,19 @@ export const COURSE_JS = String.raw`
   const cwClose = () => {
     CW.owner=null;CW.signature='';cwFolder.hidden=true;$('.cw-list',cwFolder).replaceChildren();$('#home').inert=!!S.tutor || REEL;
   };
+  const cwBack = backCapsule(cwClose, 'cw-back');
   const cwEnter = (t,b) => { if (!b) return; cwClose(); pickButton(t,b); };
   const cwOpen = name => {
     if (PREVIEW || REEL || S.tutor) return;
     const t = S.home?.tutors.find(t=>t.name===name), page = S.home?.pages.find(p=>p.tutor===name);
     const books = page?.buttons.filter(b=>b.courseware) || [];
     if (!t || !books.length && !page?.album) {cwClose();return;}
-    const sig=JSON.stringify([name,books,page.album,t.display]);
+    const sig=JSON.stringify([name,books,page.album,t.display,t.color]);
     if (sig===CW.signature) return;
     CW.signature=sig;CW.owner=name;cwFolder.hidden=false;$('#home').inert=true;
     cwFolder.style.setProperty('--sc',colorOf(t));
-    const back=cwButton('‹',cwClose,'cw-back');back.setAttribute('aria-label','回首页');
-    $('.cw-bar',cwFolder).replaceChildren(back,avatarEl(t),h('strong',{},t.display+'的课件夹'));
+    cwBack.set(t);
+    $('.cw-bar',cwFolder).replaceChildren(cwBack.el,avatarEl(t),h('strong',{},t.display+'的课件夹'));
     const list=$('.cw-list',cwFolder);
     list.replaceChildren(...books.map(b=>h('button',{type:'button','data-course':b.courseware,on:{click:()=>cwEnter(t,b)}},
       h('img',{alt:'',src:b.cover.image,loading:'lazy',decoding:'async'}),h('span',{class:'cw-label'},h('span',{},b.label),b.live && h('small',{},'接着 · '+b.live.lesson)))));
@@ -91,7 +94,8 @@ export const COURSE_JS = String.raw`
   const cwShow = p => {
     const on=p?.kind==='courseware';
     $('#stage').classList.toggle('cw-reading',on);
-    $('#st-x').setAttribute('aria-label',on?'回课件夹':'回首页');
+    if (on) $('#st-x').setAttribute('aria-label','回课件夹');
+    else if (CW.base) backTint($('#st-x'),S.tutor);
     if (!on) { if (CW.base) cwReset(); return; }
     if (CW.base!==p.id) {
       CW.base=p.id;CW.n=null;

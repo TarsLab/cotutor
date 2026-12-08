@@ -51,7 +51,7 @@ for (const p of ['/', '/reel', '/preview']) {
 }
 // 回首页的胶囊「‹ logo」:老师页、听写、小课堂舞台同一颗单色 logo,不放老师头像、不动
 const { BACK_LOGO } = await import('../src/ui/shared/brand.ts');
-const { TUTOR_FACE_JS } = await import('../src/ui/kid/tutor-face.ts');
+const { BACK_CONTENT, BACK_CAPSULE_CSS, BACK_CAPSULE_JS, TUTOR_FACE_JS } = await import('../src/ui/kid/tutor-face.ts');
 check('胶囊的 logo 单色、不挂动作', BACK_LOGO.includes('stroke="currentColor"') && !BACK_LOGO.includes(LOGO_CLAY) && !/ct-(draw|nod|hover)/.test(BACK_LOGO));
 const backOf = (h: string): string => /<button id="st-x"[^>]*>([\s\S]*?)<\/button>/.exec(h)?.[1] ?? '';
 for (const p of ['/', '/reel']) {
@@ -65,7 +65,8 @@ const { SUBJECT_COLORS } = await import('../src/ui/shared/tutor-color.ts');
 check('胶囊着色:填老师的颜色加 .tinted,不接首字', !BACK_TINT_JS.includes('bk-ini') && !BACK_TINT_CSS.includes('bk-ini') && BACK_TINT_JS.includes("classList.toggle('tinted'") && BACK_TINT_CSS.includes('#back.tinted { background:var(--bk)') && BACK_TINT_CSS.includes('#back.tinted .ct-logo { color:#fff; }'));
 check('听写的胶囊用同一份着色(set 走 backTint)', TUTOR_FACE_JS.includes(BACK_TINT_JS) && TUTOR_FACE_CSS.includes(BACK_TINT_CSS) && /set: function \(t\) \{ backTint\(el, t\); \}/.test(TUTOR_FACE_JS));
 const kidHtml = await html('/');
-check('老师页的胶囊用同一份着色,首页牌上的首字也用 tutorInitial(取首字只有着色里那一处)', kidHtml.includes(BACK_TINT_JS.trim()) && kidHtml.includes(BACK_TINT_CSS.replaceAll('#back', '#st-x.st-back').trim()) && (kidHtml.match(/Array\.from\(t\.display \|\| ''\)\[0\]/g) ?? []).length === 1);
+check('课页、课件夹与听写共用返回键的箭头、标志、样式和按压反馈', backOf(kidHtml) === BACK_CONTENT && kidHtml.includes(BACK_CAPSULE_JS.trim()) && TUTOR_FACE_JS.includes(BACK_CAPSULE_JS) && TUTOR_FACE_CSS.includes(BACK_CAPSULE_CSS) && kidHtml.includes(BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back)').trim()));
+check('首页牌上的首字用 tutorInitial，取首字只有一处', (kidHtml.match(/Array\.from\(t\.display \|\| ''\)\[0\]/g) ?? []).length === 1);
 /** 服务端插进页面的那位老师(BACK_TUTOR) */
 const backTutor = (h: string): { color: string; initial?: string } | null => { const m = /BACK_TUTOR = (null|\{[^;]*\});/.exec(h); return m ? JSON.parse(m[1]) : null; };
 const zh = backTutor(await html('/dictation?tutor=chinese-tutor')), en = backTutor(await html('/dictation?lang=en&tutor=english-tutor')), dflt = backTutor(await html('/dictation'));

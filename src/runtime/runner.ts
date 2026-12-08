@@ -76,6 +76,7 @@ import { bookZones } from '../memory/textbook-zones.ts';
 const ENTER_RANGE = '范围';
 /** 给老师的底里列作业本最近这么多天(再早的也在本子里,老师写那天的日子就翻得到) */
 const HOMEWORK_TURN_DAYS = 14;
+const isMathHomework = (base: ActivityBase | null | undefined, subject?: string): boolean => base === 'homework' && canonicalSubject(subject) === '数学';
 
 /** 今天只进了门、没开口的话题(不存:进门时、点回首页时删) */
 const quietThreads = (index: { messages: readonly ConversationMessage[] }): string[] => [...new Set(threads(index.messages))].filter((th) => !spokeIn(index.messages, th));
@@ -717,7 +718,7 @@ export class Runner {
     const notes: PageNote[] = [];
     /** 课本、练习册上孩子用笔写、圈、画的,照作答区说成几句(上一轮以后落过笔才说) */
     let inked: string[] = [];
-    /** 课本、练习册的窗、老师看的块、孩子圈的块里只给老师的话(分块的 teacher) */
+    /** 只给老师的分块提示和照片来源说明 */
     let teacher: string[] = [];
     /** 课本、练习册格子的名字(分块的作答区):孩子在格里写了哪几格,照名字说 */
     let cellLabels: Record<string, string> | undefined;
@@ -752,6 +753,9 @@ export class Runner {
       if (parts && !told.has(page.id)) notes.push({ id: page.id, name: page.title === BOOK_TOC ? '目录' : `《${page.title}》`, text: clipNote(parts.text) });
     } else if (page?.kind === 'photo' && page.day) {
       // 作业本:一整本连着滚(老的在上);今天拍的几张、以前那几天、孩子在看哪儿。字只给今天的和孩子眼前那几张
+      if (opts.math && page.photos.length && !opts.fresh.length) {
+        teacher.push('本轮没有新照片。原图、局部和补认的文字只反映拍照时的纸面。窗图能看到屏幕上的笔迹，看不到拍照后在纸上做的修改。');
+      }
       const labels = homeworkLabels(page);
       const today = page.photos.flatMap((ph, i) => (photoDay(ph, page.day!) === page.day ? [i] : []));
       const reads = opts.reads !== false;
@@ -848,13 +852,13 @@ export class Runner {
       const crop = files.ringCrop(job, ring.id);
       if (await access(crop).then(() => true, () => false)) boards.push(crop);
     }
-    if (opts.verify && page?.kind === 'photo' && page.day) {
+    if (opts.verify && page?.kind === 'photo' && page.day && page.photos.length) {
       const q = homeworkQuestion(page, x.src.photos, opts.verify, photoViewBox, x.lesson.look);
       const dest = files.question(job);
       if (q && await cropPhotoDetail({ photo: join(ws.root, q.src), box: q.box, dest }).catch(() => false)) {
         boards.push(dest);
-        teacher.push(`最后一张附图是${q.label}的原照片局部。纸上的手写看这张，刚在屏幕上写的看窗图。辨不清的数字请孩子读一遍。`);
-      } else teacher.push('核对手写时请直接看照片或窗图。拿不准哪道题、哪个数字，请孩子指题或读一遍。');
+        teacher.push(`最后一张附图是${q.label}的原照片局部。辨不清的数字请孩子读一遍。`);
+      } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
     const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
     return { slate, notes, told: notes.map((n) => n.id), boards };
@@ -1010,7 +1014,7 @@ export class Runner {
     const text = photoPromptFrom(tool.prompt, lang, { boxed: true });
     const model = ws.config.dictation.model;
     const read = (prompt: string): Recognize => (image, progress) => recognizeWith(this.look, image, progress, { model, text: prompt, lang });
-    const mathRetry = def && activityBase(def) === 'homework' && canonicalSubject(ws.config.tutors[tutor]?.subject) === '数学'
+    const mathRetry = def && isMathHomework(activityBase(def), ws.config.tutors[tutor]?.subject)
       ? read(text + '\n刚才只找到了题框。请逐题读框里的算式、题目和图上能看清的字，每一行都给 full 和 box。空着的答案留空。') : undefined;
     const pending = [];
     for (const rel of photos) {
@@ -1103,7 +1107,7 @@ export class Runner {
       }
       active.lesson = { base: pageBase, src: les.src, at: les.lesson, ...(cardBook && !input.eval && !input.replayOf ? { cardBook } : {}) };
     }
-    const math = pageBase === 'homework' && canonicalSubject(t.subject) === '数学';
+    const math = isMathHomework(pageBase, t.subject);
     const photoPage = les && lessonPage(les.lesson);
     if (threadRun && input.from === 'kid' && !input.replayOf && !input.eval) {
       const read = new Set(photos);
@@ -1128,7 +1132,8 @@ export class Runner {
         }
       }
     }
-    const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /写|填|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
+    // 只说「写完了」「填好了」时，旧题的裁图不能用来核对刚改的纸面。
+    const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /[写填](?!好|完)|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, { compact, math, verify, fresh: photos, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [], reads: !actDef || actDef.tools.some((t) => t.tool === '认字') }) : null;
     if (slate) {
       pack.slate = slate.slate;
@@ -1228,10 +1233,11 @@ export class Runner {
           // 话题里有照片:提示词多一句,让 summary 把册子 / 页 / 题号 / 题面写成文字(日记不存图,《obsidian仓库设计.md》§5)
           const ths = threads(idx.messages);
           const title = titles.get(th);
-          const scope = idx.messages[ths.indexOf(th)]?.base === 'courseware' ? (await courseLesson(ws, tutor, date, th))?.lesson.at : undefined;
+          const base = idx.messages[ths.indexOf(th)]?.base;
+          const scope = base === 'courseware' ? (await courseLesson(ws, tutor, date, th))?.lesson.at : undefined;
           const history = scope ? idx.messages.filter((m, i) => ths[i] === th && m.courseView === scope) : idx.messages;
           const photos = idx.messages.reduce((n, m, i) => n + (ths[i] === th ? (m.photos?.length ?? 0) : 0), 0);
-          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, book: title, headings: title ? headings.filter(h => h.startsWith(title + '#')) : headings, photos, memory: threadMemory(history, th) }), thread: th, date, bookkeep: { thread: th } });
+          const started = await this.send(tutor, { from: 'system', text: bookkeepingPrompt({ thread: th, rating: idx.ratings[th], keepScore: ws.config.vault.keepScore, book: title, headings: title ? headings.filter(h => h.startsWith(title + '#')) : headings, photos, mathHomework: isMathHomework(base, t.subject), memory: threadMemory(history, th) }), thread: th, date, bookkeep: { thread: th } });
           await started.done;
         } catch {
           /* 这条记不了(老师忙 / 起不来),下一条照记;索引里没记 booked,再点一次记账会重试 */

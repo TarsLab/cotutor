@@ -202,17 +202,33 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   await wait(math); await ctx.runner.flush();
   const thread = String(entered.json.thread), date = String(entered.json.date);
   const run = (job: unknown): { prompt: string; boards?: string[] } => JSON.parse(readFileSync(join(root, 'conversations', math, `${date}.${job}.run.json`), 'utf8'));
+  check('数学作业刚收到照片时不提示旧图', !run(entered.json.job).prompt.includes('本轮没有新照片'));
   await ctx.runner.boardEvent(math, date, { thread, base: '作业', k: 'shot', box: [0, 1000, 1000, 1340], image: 'data:image/jpeg;base64,' + JPG.toString('base64') });
   const answer = await kidSend(ctx, math, { thread, text: '第一张第二题，我写的数看清了吗？' });
   await wait(math);
   const sentRun = run(answer.json.job), boards = sentRun.boards ?? [];
   const detail = boards[1] ? jpeg.decode(readFileSync(join(root, boards[1]))) : null;
-  check('数学作业补认后的题文、当轮窗图和原图裁出的那一道一并交给老师', attempts === 2 && sentRun.prompt.includes('写作68') && sentRun.prompt.includes('第1张第2题的原照片局部')
+  check('数学作业补认、裁图和窗图到齐，仍说明纸面只到拍照时为止', attempts === 2 && sentRun.prompt.includes('写作68') && sentRun.prompt.includes('第1张第2题的原照片局部')
+    && sentRun.prompt.includes('本轮没有新照片') && sentRun.prompt.includes('看不到拍照后在纸上做的修改')
     && boards.length === 2 && boards[0].endsWith('.shot.jpg') && detail?.width === 90 && detail.height < 60 && detail.data[2] > 235 && detail.data[0] < 40, JSON.stringify(boards));
   const again = await kidSend(ctx, math, { thread, text: '好' });
   await wait(math);
   const later = run(again.json.job);
   check('普通接话时不再附原图局部，补过的页文字也只交一次', !later.boards?.length && !later.prompt.includes('写作68') && attempts === 2);
+  const finished = await kidSend(ctx, math, { thread, text: '第一张第二题我在纸上写完了。' });
+  await wait(math);
+  const oral = run(finished.json.job);
+  check('口头报写完，即使能定位题目，也不拿旧裁图验收', oral.prompt.includes('本轮没有新照片') && !oral.boards?.length && !oral.prompt.includes('原照片局部'));
+  await ctx.runner.boardEvent(math, date, { thread, base: '作业', k: 'stroke', pts: [[300, 1100], [330, 1120]] });
+  await ctx.runner.boardEvent(math, date, { thread, base: '作业', k: 'shot', box: [0, 1000, 1000, 1340], image: 'data:image/jpeg;base64,' + JPG.toString('base64') });
+  const submitted = await kidSend(ctx, math, { thread, text: '', action: 'submit' });
+  await wait(math);
+  const screen = run(submitted.json.job);
+  check('在屏幕上落笔后按给老师看，仍附本轮窗图和新笔迹说明', screen.boards?.[0]?.endsWith('.shot.jpg') === true && screen.prompt.includes('屏幕上的笔迹') && screen.prompt.includes('在页上写画了 1 笔'));
+  const { readIndex } = await import('../src/runtime/journal/store.ts');
+  await (await ctx.runner.bookkeep(math, date, [thread], { tidy: false })).done;
+  const booked = (await readIndex(ctx.ws, math, date)).messages.find(m => m.bookkeep?.thread === thread);
+  check('未打分的数学作业记账也提醒分清口答和纸面，不从旧图推断习惯', Boolean(booked?.text.includes('分清口答和纸面') && booked.text.includes('旧照片看不到后来的修改')));
   await teacher.close();
 }
 

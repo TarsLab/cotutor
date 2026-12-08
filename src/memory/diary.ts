@@ -197,7 +197,12 @@ export function recentDiaryDates(today: string, days: number): string[] {
  * memory = 这个话题记进记忆还在的几行、记满了没记上的几条(commit.ts 的 threadMemory):有就请老师对一遍,
  * 后来聊的推翻了的删、改。2026-12-06 孩子说「妈妈打我」,十几分钟后说「我在表演」,前面记的那条没人回头改。
  */
-export function bookkeepingPrompt(opts: { book?: string; thread: string; rating?: number; keepScore: number; headings: string[]; /** 这个话题里孩子拍了几张作业照片(R5):有就让摘要把图上的东西写成文字 */ photos?: number; memory?: { lines: readonly string[]; over: readonly string[] } }): string {
+export function bookkeepingPrompt(opts: {
+  book?: string; thread: string; rating?: number; keepScore: number; headings: string[];
+  /** 照片数用于摘要；数学作业还可能接着以前的照片做口头订正。 */
+  photos?: number; mathHomework?: boolean;
+  memory?: { lines: readonly string[]; over: readonly string[] };
+}): string {
   const keep = opts.rating !== undefined && opts.rating >= opts.keepScore;
   const graded = opts.rating === undefined ? '家长还没打分' : `家长打了 ${opts.rating} 星${keep ? '' : `(不到 ${opts.keepScore} 星,摘要不进日记)`}`;
   const review = Boolean(opts.memory?.lines.length);
@@ -205,6 +210,7 @@ export function bookkeepingPrompt(opts: { book?: string; thread: string; rating?
     `学习结束,给刚才这个话题记账(话题 ${opts.thread},${graded})。${review ? '回一段「## 记账」,记忆要删、要改再加一段「## 记忆」' : '只回一段「## 记账」'},别的一个字都不用写,不用工具:`,
     '',
     ...(opts.book ? ['这次用《' + opts.book + '》，只记这一册的课和进度。'] : []),
+    ...(opts.mathHomework ? ['观察和记忆里分清口答和纸面。旧照片看不到后来的修改，不能据此说孩子没改、归为习惯或建议重拍。'] : []),
     '## 记账',
     `- thread: ${opts.thread}`,
     '  name: 这个话题叫什么(不超过 12 字,像日记里的小标题)',

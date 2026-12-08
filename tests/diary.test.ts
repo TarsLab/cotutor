@@ -57,6 +57,9 @@ check('最近几天(含今天,跨月)', recentDiaryDates('2026-09-02', 3).join()
   check('记账提示词:打分够要 summary / steps,教材目录列在后面', keep.includes('- thread: 1620-1') && keep.includes('summary:') && keep.includes('steps:') && keep.includes('- 人教数学一下#4 100以内数的认识') && keep.includes('家长打了 4 星'), keep);
   check('打分不够:不要 summary / steps,说明不到几星', !low.includes('summary:') && low.includes('不到 4 星') && !low.includes('教材目录'), low);
   check('没打分', bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [] }).includes('还没打分'));
+  const math = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], mathHomework: true });
+  const other = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], photos: 1 });
+  check('数学作业接着旧图口答也提醒记账，其他照片话题不带订正提示', math.includes('旧照片看不到后来的修改') && !other.includes('旧照片看不到后来的修改'));
   check('打没打分都要 asked:照孩子原话挑 1–3 句(2026-10-30)', keep.includes('  asked:\n    - 孩子在这个话题里问的、说的,挑 1–3 句') && low.includes('  asked:'));
   const review = bookkeepingPrompt({ thread: 'x', keepScore: 4, headings: [], memory: { lines: ['孩子:说妈妈打我', '收尾时会说困了'], over: ['他会演急救来收尾'] } });
   check('这个话题记进了记忆:列出来请老师对一遍,推翻了的写「## 记忆」删、改;记满了没记上的也列', review.includes('记忆要删、要改再加一段「## 记忆」') && review.includes('这个话题记进了记忆:\n- 孩子:说妈妈打我\n- 收尾时会说困了') && review.includes('记满了、没记上的:\n- 他会演急救来收尾') && review.includes('把记了的一条改成它') && review.includes('`- 孩子:删:原话`'), review);

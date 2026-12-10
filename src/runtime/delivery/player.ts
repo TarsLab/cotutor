@@ -43,7 +43,7 @@ export type LiveEvent =
   | { type: 'lectureDone' }
   | { type: 'flush' }
   | { type: 'send' }
-  | { type: 'drop' }
+  | { type: 'drop'; guide?: boolean }
   | { type: 'reset' }
   | { type: 'listen'; open: boolean }
   | { type: 'mute' }
@@ -160,12 +160,16 @@ function liveTransition(model: LiveModel, ev: LiveEvent): { model: LiveModel; ef
       to('quiet', { cut: m.status === 'mouth', turn: false });
       fx.push({ kind: 'render' });
       break;
-    case 'drop':
-      fx.push({ kind: 'flush' }, { kind: 'stopLecture' }, { kind: 'stopRead' }, { kind: 'retry' });
+    case 'drop': {
+      fx.push({ kind: 'flush' }, { kind: 'stopLecture' });
+      // 随书讲解由孩子端播放。重连实时老师时保留它的时钟和暂停位置。
+      if (!ev.guide) fx.push({ kind: 'stopRead' });
+      fx.push({ kind: 'retry' });
       if (m.ducked) fx.push({ kind: 'unduck' });
       // 一直听是孩子选的说话方式,不是声音的状态:清了也留着
-      m = { ...initialLive(), open: m.open };
+      m = { ...initialLive(), open: m.open, status: ev.guide && m.status === 'reading' ? 'reading' : 'quiet' };
       break;
+    }
     case 'reset':
       fx.push({ kind: 'flush' }, { kind: 'stopLecture' }, { kind: 'stopRead' });
       if (m.ducked) fx.push({ kind: 'unduck' });

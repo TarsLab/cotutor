@@ -42,6 +42,7 @@ check('没有「往上滑,松手就不算」(签在屏幕边的正中)', !VOICE_
 
 // 接不接按
 check('实时老师在想时按住照样接(按住 = 接着说)', V({ pending: true }).press === 'hold');
+check('本地讲解期间重连，老师签让出书面，按签仍能看到连接状态', !V({ ready: false, guide: true, status: 'reading' }).bubble && V({ ready: false, guide: true, hint: 'connecting' }).key === 'connecting');
 check('嘴还没连上:不接(不掉进板书的识别)', V({ ready: false }).press === 'hint' && V({ ready: false, status: 'mouth' }).key === 'connecting');
 check('一直听:都是开关麦', VOICE_SCENES.filter((s) => s.input.open).every((s) => V(s.input).press === 'toggle'));
 check('一直听时点一下没按住的提示不出(点一下就是开关麦)', V({ open: true, hint: 'tap' }).key === 'open');

@@ -1,0 +1,132 @@
+/** 验人教数学二上的随书讲解。直接读可导入的资源包，核对覆盖范围、示范格、原图分组和孩子提问时的上下文。 */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseZonePack } from '../src/memory/textbook-pack.ts';
+import { kidBookLines } from '../src/memory/textbook-zones.ts';
+import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
+import { BookGuidePositionSchema, explanationProblems, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
+import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
+import { check, done } from './_check.ts';
+
+const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的乘法口诀.zones.json', import.meta.url);
+const { content } = parseZonePack(readFileSync(file, 'utf8'));
+const page = content.pages.find(p => p.page === 81 && p.printed === 76)!;
+const questions = page.zones[0].children!;
+const scripts = questions.map(q => q.explanation!);
+assert.equal(questions.length, 5);
+for (const [i, q] of questions.entries()) {
+  assert.deepEqual(explanationProblems(scripts[i], q.regions ?? []), []);
+}
+const [formulas, piano, shapes, groups, sequence] = scripts.map(s => s.methods[0].steps);
+const answers = (steps: typeof formulas) => steps.flatMap(s => s.write?.map(w => w.text) ?? []);
+assert.deepEqual(answers(formulas), ['14', '35', '42', '40', '28', '49', '24', '64', '21', '42', '40', '32']);
+assert.equal(formulas.filter(s => s.hit).length, 12);
+assert.deepEqual(piano.flatMap(s => s.paper ?? []), ['白键　7 × 7 = 49（个）', '黑键　5 × 7 = 35（个）']);
+assert.equal(scripts[1].targets!.黑键.length, 7 * 5);
+assert.deepEqual(answers(shapes), ['32', '32', '25']);
+assert.deepEqual(answers(groups), ['3', '5', '6', '7', '6']);
+assert.deepEqual(answers(sequence), ['28', '35', '42', '49', '56', '48', '40', '32', '24', '16', '8']);
+check('原件中的五道题逐题可播，示范各写进自己的位置', true);
+
+const stairs = scripts[2].grids!.右图, cut = stairs.cut!;
+const cells = stairs.rows.flatMap(([start, n], y) => Array.from({ length: n }, (_, i) => [start + i, y]));
+const cutAt = shapes.findIndex(s => s.hit === '右图');
+assert.deepEqual(shapes.slice(cutAt).map(s => s.grid?.cut), ['line', 'move', 'joined', 'joined']);
+assert.deepEqual(cut.line, [[4, 1], [4, 5]]);
+assert.deepEqual(cut.cells, cells.flatMap(([x], i) => x < 4 ? [i] : []));
+assert.equal(cut.cells.length, 10);
+assert.equal(cut.quarters, -1);
+const joined = cells.map(([x, y], i) => cut.cells.includes(i)
+  ? [cut.to[0] + (y + .5 - cut.pivot[1]) - .5, cut.to[1] - (x + .5 - cut.pivot[0]) - .5] : [x, y]);
+const square = Array.from({ length: 25 }, (_, i) => [4 + i % 5, Math.floor(i / 5)]);
+assert.deepEqual(new Set(joined.map(p => p.join())), new Set(square.map(p => p.join())));
+assert.deepEqual(answers(scripts[2].methods[1].steps), ['25']);
+check('第三幅图切下整块，转四分之一圈后 25 格正好铺满 5×5', true);
+
+const bad = structuredClone(scripts[2]);
+bad.grids!.右图.cut!.to = [6, 2];
+assert.ok(explanationProblems(bad, questions[2].regions!).some(s => s.includes('重叠')));
+bad.methods[0].steps[0].hit = '没有这幅图';
+assert.ok(explanationProblems(bad, questions[2].regions!).some(s => s.includes('位置')));
+
+const q = questions[2];
+const privateExercise: Zone = {
+  id: q.id, kind: q.kind, label: '第 3 题', box: q.box, explanation: scripts[2], regions: q.regions,
+  teacher: { goal: '观察小正方形', answers: [{ at: [q.regions![0].id], ok: ['老师私用答案'] }] },
+};
+const projected = zonesKidPage({ page: 81, zones: [privateExercise] }).zones[0];
+assert.deepEqual(projected.explanation, scripts[2]);
+assert.ok(!JSON.stringify(projected).includes('老师私用答案'));
+check('重叠和失效触点会报出，给老师的答案保留在服务端', true);
+
+const base = '数学二上#7～9的乘法口诀', sha = content.source.sha256;
+const pages = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
+const zones = [{ page: 81, zones: [privateExercise] }];
+const revision = kidBookLines(sha, pages, zones).revision;
+const cursor: BookGuidePosition = { base, revision, page: 81, id: q.id, method: '切拼', from: cutAt, step: cutAt + 1, fraction: .4, done: false, audio: false };
+const context = (p: Partial<BookGuidePosition> = {}) => bookGuideContext({ ...cursor, ...p }, base, sha, pages, zones);
+assert.ok(BookGuidePositionSchema.safeParse(cursor).success);
+assert.ok(!BookGuidePositionSchema.safeParse({ ...cursor, step: 0 }).success);
+const mid = context()!;
+assert.equal(mid.note.text.length, shapes.length + 1);
+assert.ok(mid.note.text.join('').includes('五五二十五'));
+assert.ok(!mid.note.text.join('').includes('首尾') && !mid.note.text.join('').includes('老师私用答案'));
+assert.match(mid.progress.join(''), /从第 6 步（右图）点入，停在第 7 步/u);
+assert.match(mid.progress.join(''), /只显示字幕。.*整块正在转动/u);
+assert.doesNotMatch(mid.progress.join(''), /25|二十五|32|左图|中图|写入/u);
+assert.match(context({ fraction: 1 })!.progress.join(''), /已转到拼合位置/u);
+assert.match(context({ from: 2, step: 4, fraction: .2 })!.progress.join(''), /中图的方格已移到位/u);
+assert.match(context({ closed: true })!.progress.join(''), /已收起讲解.*收起前的字幕.*收起前的示范/u);
+const last = context({ step: shapes.length - 1, fraction: 1, done: true, audio: true })!;
+assert.match(last.progress.join(''), /已播完.*播放了配音.*第 3 格已示范写入 25/u);
+assert.doesNotMatch(last.progress.join(''), /写入 32/u);
+const other = context({ method: '配十', from: 0, step: 1, fraction: 1 })!;
+assert.match(other.progress.join(''), /右图首尾配十.*三格配七格/u);
+assert.equal(other.note.text.length, 4);
+assert.doesNotMatch(other.note.text.join(''), /切一刀/u);
+for (const bad of [{ revision: '1111111111111111' }, { base: '另一本' }, { page: 82 }, { id: '别题' }, { method: '别的讲法' }, { step: 50 }, { done: true }]) assert.equal(context(bad), undefined);
+assert.equal(bookGuideContext(cursor, base, '另一印次', pages, zones), undefined);
+const edited = structuredClone(zones);
+edited[0].zones[0].explanation!.methods[0].steps[0].say += '看看。';
+assert.equal(bookGuideContext(cursor, base, sha, pages, edited), undefined);
+check('按住时只报本次看到的步骤，完整稿按讲法取。换页、改包与旧进度不会串题', true);
+
+const full = parseZonePack(readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8')).content;
+const guided = new Map<string, NonNullable<PackedZone['explanation']>>();
+const counts = full.pages.map(p => {
+  let count = 0;
+  function visit(z: PackedZone) {
+    if (z.explanation) {
+      assert.deepEqual(explanationProblems(z.explanation, z.regions ?? []), [], z.id);
+      count++; guided.set(z.id, z.explanation);
+    }
+    z.children?.forEach(visit);
+  }
+  p.zones.forEach(visit);
+  assert.equal(p.printed, p.page - 5);
+  assert.equal(Boolean(p.fallback), p.printed! > 83);
+  return count;
+});
+assert.deepEqual(counts, [1,4,2,5,1,3,4,5,4,4,1,0,0,0,0,0,0,0]);
+assert.deepEqual(full.pages.find(p => p.printed === 76)?.zones, page.zones);
+const links = guided.get('74-1.3')!.methods[0].steps.at(-1)!.links!;
+assert.equal(links.length, 5);
+assert.equal(new Set(links.flat()).size, 10);
+const plum = guided.get('77-1')!;
+assert.equal(plum.methods[0].steps.filter(s => s.tint).at(-1)?.tint!.flatMap(k => plum.targets![k]).length, 81);
+const tree = guided.get('80-1.1')!.methods[0].steps.at(-1)!;
+assert.equal(tree.light?.length, 9);
+assert.deepEqual(answers([tree]), ['5','9','45','米']);
+const wheel = guided.get('83-1')!;
+const poses = wheel.methods[0].steps.map(s => s.light ?? []);
+assert.ok(poses.some(l => l.filter(k => k.startsWith('轿厢')).length === 3));
+assert.ok(poses.some(l => l.filter(k => k.startsWith('碰碰车')).length === 6));
+assert.ok(wheel.methods[0].steps.some(s => s.say.includes('十二人里有几组两人')));
+const onlyFigure: Zone = { id: '游戏', label: '数学游戏', kind: 'column', box: [100,200,900,800], explanation: wheel };
+const figureZones = [{page: 81, zones: [onlyFigure]}];
+const figureParts = bookReadParts(pages, bookSheets(pages), zoneBlocks(pages, figureZones, 'math'), 'math');
+assert.equal(figureParts[0].info.guide?.id, '游戏');
+assert.equal(figureParts[0].info.guide?.page, 81);
+assert.ok(figureParts[0].info.box);
+check('十一页共三十四处可点，原页连线、花瓣、树间距、两种坐法与纯图游戏都有对应讲稿', true);
+done();

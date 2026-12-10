@@ -28,6 +28,8 @@ const lesson = z.object({
 });
 const page = ZoneFileSchema.omit({ v: true, zones: true }).extend({
   zones: z.array(zone), base: hash, printed: z.int().nullable(), lines: z.array(z.union([uint, line])).optional(),
+  /** 随整课补齐的底页。家庭已有该页的分块时沿用家庭稿。 */
+  fallback: z.literal(true).optional(),
 });
 export const ZonePackContentSchema = z.object({
   source: z.object({ sha256: hash, bytes: positive, pages: positive }),

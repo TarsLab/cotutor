@@ -37,6 +37,12 @@ function App(): JSX.Element {
       const m = e.data;
       if (!m || m.source !== STAGE_SOURCE) return;
       if (m.type === 'lesson') setLesson(m);
+      else if (m.type === 'guideShot' && e.source === window.parent && e.ports[0]) {
+        const port = e.ports[0];
+        Promise.resolve(book.current?.guideShot(m.position)).catch(() => undefined).then(image => {
+          port.postMessage(image); port.close();
+        });
+      }
       else if (m.type === 'follow') { if (lecture.current) lecture.current.follow(m.ms, m.playing, m.rate, m.marks as StageMark[]); else pendingFollow.current = m; }
       else if (m.type === 'control') {
         if (m.action === 'submit') book.current?.submit();
@@ -65,7 +71,7 @@ function App(): JSX.Element {
   const onPickAt = useCallback((at: [number, number, number, number] | null) => post({ type: 'pickAt', at }), []);
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'read', k, s, parts, nos, page, info }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number) => post({ type: 'read', k, s, parts, nos, page, info, guideStep }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);

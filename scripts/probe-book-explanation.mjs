@@ -1,0 +1,319 @@
+#!/usr/bin/env node
+/**
+ * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
+ * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
+ * Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
+ */
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { pageService } from './_page-service.mjs';
+import { probeDir } from './_guard.mjs';
+
+const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process.argv[i + 1] : undefined; };
+const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', out = opt('--out');
+if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const pack = readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const material = JSON.parse(pack).content.pages;
+const questions = material.find(p => p.page === 81).zones[0].children;
+const temp = probeDir('cotutor-probe-math-book-');
+const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript: '老师，为什么要除以二', audioMs: 180 });
+let browser;
+try {
+  const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: pack });
+  assert.equal(imported.status, 200, await imported.text());
+  browser = await playwright[engine].launch(engine === 'chromium'
+    ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'] } : {});
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    localStorage.setItem('kid-mic-ok', '1');
+    let mic;
+    const wakeMic = () => { mic ??= new AudioContext(); mic.resume().catch(() => {}); };
+    document.addEventListener('pointerdown', wakeMic, true);
+    document.addEventListener('touchend', wakeMic, true);
+    MediaDevices.prototype.getUserMedia = async () => {
+      wakeMic();
+      const ac = mic, osc = ac.createOscillator(), dst = ac.createMediaStreamDestination();
+      osc.connect(dst); osc.start(); ac.resume().catch(() => {}); return dst.stream;
+    };
+    window.guideTurns = []; window.guideTrace = []; window.guideBytes = 0;
+    window.WebSocket = class extends WebSocket {
+      send(data) {
+        if (typeof data !== 'string') window.guideBytes += data.byteLength || 0;
+        else {
+          const m = JSON.parse(data);
+          if (m.t === 'hold' || m.t === 'release') window.guideTrace.push([m.t, m.body?.guide?.step, Boolean(m.body?.image)]);
+        }
+        super.send(data);
+      }
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', e => {
+          if (typeof e.data === 'string') {
+            const m = JSON.parse(e.data);
+            if (m.t === 'turn') window.guideTurns.push(m);
+            if (['turn','err','ready','kid','holdDropped','end'].includes(m.t)) window.guideTrace.push([m.t, m.error ?? m.why]);
+          }
+        });
+      }
+    };
+  });
+  const failures = [], heard = new Set();
+  page.on('pageerror', e => failures.push(e.message));
+  page.on('response', r => {
+    const url = new URL(r.url());
+    if (r.ok() && url.searchParams.has('guide')) heard.add(url.searchParams.get('guide'));
+  });
+  const stage = page.frameLocator('#st-frame'), guide = stage.locator('.bk-guide');
+  async function shot(label) {
+    if (!out) return;
+    mkdirSync(out, { recursive: true });
+    await page.screenshot({ path: join(out, engine + '-' + label + '.png') });
+  }
+  async function ask(label, closed = false, cutGrid = true) {
+    const count = await page.evaluate(() => window.guideTurns.length);
+    const button = await page.locator('#cv-hold').boundingBox();
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    const before = await page.evaluate(() => window.guideBytes);
+    await page.mouse.down();
+    let tiles;
+    try {
+      await page.waitForFunction(n => window.guideBytes >= n + 19200, before, { timeout: 9000 });
+      tiles = await stage.locator('.bk-view').evaluate(view => {
+        const r = view.getBoundingClientRect();
+        return [...view.querySelectorAll('.bk-guide [data-tile]')].map(tile => {
+          const area = tile.getBoundingClientRect();
+          return { x: (area.x + area.width / 2 - r.x) / r.width, y: (area.y + area.height / 2 - r.y) / r.height, lit: tile.children.length > 1 };
+        }).filter(({x,y}) => x > 0 && x < 1 && y > 0 && y < 1);
+      });
+    } finally { await page.mouse.up(); }
+    await page.waitForFunction(n => window.guideTurns.length > n, count, { timeout: 15000 }).catch(async e => {
+      throw new Error(label + ' ' + JSON.stringify(await page.evaluate(() => ({ events: window.guideTrace, bytes: window.guideBytes, voice: document.querySelector('#cv-hold').dataset.voice }))), { cause: e });
+    });
+    const turn = await page.evaluate(() => window.guideTurns.at(-1));
+    const root = join(temp, 'service', '.sandbox', 'ws');
+    const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    assert.ok(run.prompt.includes(closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。'), run.prompt);
+    const image = join(root, run.boards[0]);
+    const jpeg = readFileSync(image);
+    assert.equal(jpeg.readUInt16BE(0), 0xffd8);
+    if (!closed && cutGrid) {
+      // 检查真正交给老师的像素。原页是蓝格，这些随旋转移动的格心在附图里应当是金色。
+      assert.ok(tiles.length);
+      const colors = await page.evaluate(async ({ data, tiles }) => {
+        const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
+        return tiles.map(({x,y}) => {
+          const [r,g,b] = ctx.getImageData(Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1).data;
+          return r > b + 14 && g > b + 10 ? '亮' : b > r + 20 && g > r + 10 ? '原格' : '其他';
+        });
+      }, { data: jpeg.toString('base64'), tiles });
+      assert.ok(tiles.every((tile, i) => !tile.lit || colors[i] === '亮'), label + '附图要保留书上每一格的高亮与位置');
+      assert.ok(colors.filter(c => c === '原格').length >= tiles.filter(t => !t.lit).length * .8, label + '附图要保留 PDF 原格的颜色');
+    }
+    if (out) { mkdirSync(out, { recursive: true }); copyFileSync(image, join(out, engine + '-' + label + '.jpg')); }
+    return run.prompt;
+  }
+  await page.goto(service.base);
+  const tile = '.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]';
+  await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
+  await page.waitForFunction(selector => {
+    const el = document.querySelector(selector), r = el?.getBoundingClientRect();
+    return r && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }, tile);
+  const materialSent = Promise.withResolvers(), allowMaterial = Promise.withResolvers();
+  await page.route('**/api/kid/textbook/lines?*', async route => {
+    const response = await route.fetch();
+    assert.ok(response.ok());
+    materialSent.resolve(await response.json());
+    await allowMaterial.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await page.locator(tile).tap();
+  const { pages } = await materialSent.promise;
+  let index = pages.findIndex(p => p.n === 81);
+  assert.ok(index >= 0);
+  let aspect = pages[index].h / pages[index].w;
+  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+
+  // 用 PDF 整页的长宽投点，舞台的底图已裁掉页脚；纸张顺序按书上的位置。
+  async function tapBox(box) {
+    const point = () => page.evaluate(({ index, aspect, box }) => {
+      const frame = document.querySelector('#st-frame'), offset = frame.getBoundingClientRect();
+      const sheets = [...frame.contentDocument.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+      const r = sheets[index].getBoundingClientRect();
+      const x = offset.x + r.x + r.width * (box[0] + box[2]) / 2000;
+      const y = offset.y + r.y + r.width * aspect * (box[1] + box[3]) / 2000;
+      return { x, y, onPaper: document.elementFromPoint(x, y) === frame };
+    }, { index, aspect, box });
+    let pos = await point();
+    const height = page.viewportSize().height;
+    // iPad mini 竖屏时左边的说话键能盖住题号；把原题滚到手指点得到的地方。
+    for (let attempt = 0; attempt < 5 && (!pos.onPaper || pos.y < 95 || pos.y > height - 85); attempt++) {
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: pos.y - height * .3 });
+      pos = await point();
+    }
+    assert.ok(pos.onPaper, '手指能点到这道原题');
+    await page.touchscreen.tap(pos.x, pos.y);
+  }
+  const shape = questions[2], methods = shape.explanation.methods;
+  const start = methods[0].steps.findIndex(s => s.hit === '右图');
+  const voice = page.waitForResponse(r => /\/api\/kid\/reading\/[^/]+\.mp3$/.test(new URL(r.url()).pathname) && r.ok());
+  // iPad 上首屏原题比整课的点播数据先出现。只点这一次，数据到齐应从孩子点的右图开始。
+  await tapBox(shape.explanation.grids.右图.box);
+  await page.waitForTimeout(400);
+  assert.equal(await guide.count(), 0);
+  allowMaterial.resolve();
+  await stage.locator('.bk-guide[data-method="切拼"][data-step="' + start + '"]').waitFor();
+  await guide.locator('.bk-guide-cut').waitFor({ state: 'attached' });
+  assert.equal(await guide.locator('pattern image').count(), 1);
+  await voice;
+  await page.locator('#st-pp.on').waitFor();
+  await shot('切线');
+  await page.locator('#st-pp').tap();
+  const paused = await guide.getAttribute('data-step');
+  await page.waitForTimeout(350);
+  assert.equal(await guide.getAttribute('data-step'), paused);
+  const first = await ask('首次追问');
+  assert.match(first, /课本第 76 页，PDF 第 81 张，练一练第 3 题/u);
+  assert.ok(first.includes('从第 ' + (start + 1) + ' 步（右图）点入') && first.includes('的完整备课讲稿') && first.includes('这一步播放了配音。'));
+  assert.ok(!first.includes('三格配七格'));
+  await page.locator('#st-pp').tap();
+  await guide.locator('[data-region="76-格2"]').waitFor();
+  assert.equal(await guide.locator('[data-region]').textContent(), '25');
+  const positions = await guide.locator('[data-tile]').evaluateAll(nodes => nodes.map(g => {
+    const r = g.querySelector('rect'), p = new DOMPoint(r.x.baseVal.value + .5, r.y.baseVal.value + .5).matrixTransform(r.getCTM());
+    return [Math.round(p.x * 10), Math.round(p.y * 10)];
+  }));
+  assert.equal(positions.length, 25);
+  assert.equal(new Set(positions.map(p => p[0])).size, 5);
+  assert.equal(new Set(positions.map(p => p[1])).size, 5);
+  assert.equal(new Set(positions.map(p => p.join())).size, 25);
+  assert.equal(await guide.locator('[data-cut-piece] [data-tile]').count(), 10);
+  await shot('五五二十五');
+  await page.locator('#st-guide-other').tap();
+  await stage.locator('.bk-guide[data-method="配十"]').waitFor();
+  const other = await ask('配十追问');
+  assert.ok(other.includes('右图首尾配十') && other.includes('三格配七格') && !other.includes('直直切一刀'));
+  const again = await ask('同一讲法再问');
+  assert.ok(again.includes('右图首尾配十') && !again.includes('的完整备课讲稿'));
+  await page.locator('#st-guide-other').tap();
+  await stage.locator('.bk-guide[data-method="切拼"][data-step="' + start + '"]').waitFor();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await guide.waitFor();
+  assert.equal(await guide.getAttribute('data-zone'), shape.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => {
+    const grid = document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-guide-grid');
+    const r = grid?.getBoundingClientRect(), controls = document.querySelector('#st-guide-tools')?.getBoundingClientRect();
+    return r?.width > 125 && r.x >= 0 && r.right <= innerWidth && controls?.width > 0 && controls.right <= innerWidth;
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForFunction(() => {
+    const paper = document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-page');
+    return paper && Math.abs(paper.getBoundingClientRect().width - innerWidth) < 2;
+  });
+  await page.locator('#st-guide-close').tap();
+  await guide.waitFor({ state: 'detached' });
+
+  await tapBox(questions[1].box);
+  const paper = guide.locator('.bk-guide-paper text');
+  await paper.nth(1).waitFor({ timeout: 45000 });
+  assert.deepEqual(await paper.allTextContents(), ['白键　7 × 7 = 49（个）', '黑键　5 × 7 = 35（个）']);
+  await shot('琴键');
+  await page.locator('#st-guide-close').tap();
+  await guide.waitFor({ state: 'detached' });
+  const last = questions[0].explanation.targets['12'][0];
+  await tapBox(last);
+  await guide.locator('[data-region="76-格20"]').waitFor();
+  assert.deepEqual(await guide.locator('[data-region]').allTextContents(), ['32']);
+  const answer = guide.locator('[data-region="76-格20"]'), blankY = Number(await answer.getAttribute('y'));
+  await page.locator('#st-guide-close').tap();
+  await guide.waitFor({ state: 'detached' });
+  await tapBox(questions[0].regions.find(r => r.id === '76-格20').box);
+  const pad = stage.locator('.bk-pad-grid');
+  await pad.waitFor();
+  const r = await pad.boundingBox();
+  await page.mouse.move(r.x + .4 * r.width, r.y + .3 * r.height);
+  await page.mouse.down();
+  await page.mouse.move(r.x + .6 * r.width, r.y + .7 * r.height, { steps: 4 });
+  await page.mouse.up();
+  await stage.locator('.bk-pad-btns .pri').tap();
+  const ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
+  await ink.waitFor({ state: 'attached' });
+  const stroke = await ink.getAttribute('d');
+  assert.deepEqual(heard, new Set(questions.slice(0, 3).map(q => q.id)));
+
+  // 配音不可用时字幕仍走完。再讲写过的格，示范放在手写字上面，两份内容各自保留。
+  let unavailable = 0;
+  await page.route(/\/api\/kid\/textbook\/read\?/, route => { unavailable++; return route.fulfill({ status: 503, body: '' }); });
+  await tapBox(shape.explanation.grids.右图.box);
+  await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
+  assert.ok((await page.locator('#cv-cap').innerText()).includes('转'));
+  const silent = await ask('切拼旋转中');
+  assert.ok(silent.includes('切下的整块正在转动') && silent.includes('这一步只显示字幕。') && silent.includes('的完整备课讲稿'), silent);
+  await page.locator('#st-guide-close').tap();
+  await guide.waitFor({ state: 'detached' });
+  const closed = await ask('收起后追问', true);
+  assert.ok(closed.includes('孩子已收起讲解。') && closed.includes('收起前的字幕') && !closed.includes('的完整备课讲稿'));
+  await tapBox(last);
+  await answer.waitFor();
+  assert.ok(Number(await answer.getAttribute('y')) < blankY);
+  assert.equal(await ink.getAttribute('d'), stroke);
+  for (const q of questions.slice(1)) {
+    await page.locator('#st-nx').tap();
+    await stage.locator('.bk-guide[data-zone="' + q.id + '"]').waitFor();
+  }
+  await guide.locator('.bk-guide-jump').waitFor();
+  const closeGuide = async () => {
+    await page.locator('#st-guide-close').tap();
+    await guide.waitFor({ state: 'detached' });
+  };
+  await closeGuide();
+  // 从第五单元点印在 PDF 上的题号或栏目图标，跨页打开图中的小题。
+  await page.setViewportSize({ width: 744, height: 1133 });
+  const taps = [
+    [73, ['73-4',130,338]], [74, ['74-1.1',108,136], ['74-1.2',108,233], ['74-1.3',108,444], ['74-2',122,679]],
+    [75, ['75-1',130,75], ['75-2',132,732]], [77, ['77-1',130,75]],
+    [78, ['78-1.1',108,136], ['78-1.2',108,327], ['78-2',123,478]],
+    [79, ['79-1.1',116,158], ['79-1.2',116,350], ['79-1.3',116,651], ['79-1.4',116,792]],
+    [80, ['80-1.1',108,67], ['80-1.2',108,243], ['80-1.3',108,416], ['80-1.4',108,553], ['80-1.5',108,618]],
+    [81, ['81-2',131,157], ['81-3.1',116,458], ['81-3.2',116,638], ['81-3.3',116,839]],
+    [82, ['82-1',122,76], ['82-2.1',108,337], ['82-2.2',108,458], ['82-3',122,640]],
+    [83, ['83-1',131,86]]
+  ];
+  for (const [printed, ...zones] of taps) {
+    index = pages.findIndex(p => p.n === printed + 5);
+    assert.ok(index >= 0);
+    aspect = pages[index].h / pages[index].w;
+    for (const [id,x,y] of zones) {
+      await tapBox([x,y,x,y]);
+      await stage.locator('.bk-guide[data-zone="' + id + '"]').waitFor({timeout: 8000});
+      if (id === '77-1') assert.equal(await guide.locator('.bk-guide-tint').count(), 9);
+      await closeGuide();
+    }
+    if (printed === 74) {
+      await tapBox([825,614,825,614]);
+      await guide.locator('.bk-guide-link').nth(4).waitFor();
+      await shot('荷叶连线');
+      await closeGuide();
+    }
+  }
+  await tapBox([642,357,642,357]);
+  await stage.locator('.bk-guide[data-zone="83-1"][data-step="4"]').waitFor();
+  const cars = await ask('为什么要除以二', false, false);
+  assert.match(cars, /课本第 83 页，PDF 第 88 张，例 6/u);
+  assert.ok(cars.includes('为什么要除以二') && cars.includes('十二人里有几组两人') && cars.includes('的完整备课讲稿'), cars);
+  await page.locator('#st-x').tap();
+  await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  assert.ok(unavailable > 0);
+  assert.deepEqual(failures, []);
+  console.log(engine + ' 通过。十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问。');
+} finally {
+  await browser?.close();
+  await service.close();
+}

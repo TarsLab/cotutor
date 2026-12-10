@@ -74,6 +74,16 @@ try {
   assert.equal((await view()).vault[3].zones[0].say, 'WILLOW');
   await writeZonePages(vdir, index, [old[1]], 'workbench');
   assert.equal((await view()).vault[2].zones[0].label, '原稿');
+  const guided = build([perPage[0], { ...perPage[1], fallback: true }], 3);
+  await installZonePack(shelf, guided);
+  assert.equal((await view()).vault[2].zones[0].label, '原稿', '整课补齐的底页保留已有家庭稿');
+  assert.equal((await readZoneBook(vdir))?.pages['2'].by, 'workbench');
+  const saved = await pointer();
+  await installZonePack(shelf, guided);
+  assert.equal(await pointer(), saved);
+  await rm(join(vdir, '.packages', saved, '002.json'));
+  await installZonePack(shelf, guided);
+  assert.equal((await view()).vault[2].zones[0].say, 'BIRCH', '没有已有页时安装随包底页');
   const base = await serve(server);
   const res = await fetch(base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: expected });
   assert.equal(res.status, 200, await res.text()); assert.equal((await view()).vault[2].zones[0].label, '新稿');

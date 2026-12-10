@@ -3,15 +3,23 @@
  * 教材/.zones/<指纹> 兼容原 v3 文件；安装 v4 包后，当前代包含已绑定原 PDF 的页和索引。
  * 工作台写入当前代。缺少完整分块的课用工作区缓存的通用规则；完整包无需生成规则缓存。
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, type BookIndex, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
 import { activeZoneDir, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 export { vaultZonesDir } from './textbook-disk.ts';
 import { layoutOf } from './textbook-index.ts';
 import { bookFingerprint, textbookFiles } from './textbook-pdf.ts';
 import { ruleZones } from './textbook-zones-rules.ts';
+
+/** 舞台与追问共用孩子拿到的这一版。相同 PDF 上改过题区或讲法也会换版本。 */
+export function kidBookLines(sha: string, source: readonly BookPage[], picked: readonly ZonePage[]) {
+  const pages = source.map(({ cells: _cells, ...page }) => page);
+  const zones = picked.map(zonesKidPage);
+  const revision = createHash('sha256').update(sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
+  return { pages, zones, revision };
+}
 
 /** 规则出的放哪:cacheDir = `<workspace>/.cotutor/textbooks` */
 export const ruleZonesDir = (cacheDir: string, sha: string): string => join(cacheDir, 'zones', sha);

@@ -84,7 +84,7 @@ export function materializePack(pack: ZonePack, base: BookIndex): { index: BookI
   if (c.extractor !== BOOK_INDEX_VERSION || c.source.pages !== base.pages.length || c.layout !== base.layout) throw new Error('分块包与本机教材提取版本或页数不符');
   checkCoverage(c);
   const corrected = [...base.pages];
-  const pages = c.pages.map(({ base: expected, printed, lines, zones, ...p }) => {
+  const pages = c.pages.map(({ base: expected, printed, lines, zones, fallback: _fallback, ...p }) => {
     const original = base.pages[p.page - 1];
     if (original.n !== p.page || jsonDigest(original) !== expected) throw new Error('分块包的原页位置与本机不同：' + p.page);
     const source = pageSource(original);

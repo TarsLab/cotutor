@@ -29,14 +29,17 @@ export async function installZonePack(books: string, data: string, expected?: Zo
       const active = await activeZoneDir(root);
       const meta = await readZoneBook(active);
       if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
-      const replaced = new Set(pages.map(p => p.page));
+      const fallback = new Set(c.pages.filter(p => p.fallback).map(p => p.page));
+      const saved = fallback.size ? await readZoneDir(active) : undefined;
+      const applying = pages.filter(p => !fallback.has(p.page) || !saved?.pages[p.page]);
+      const replaced = new Set(applying.map(p => p.page));
       const stored = active === root ? null : await readFile(join(active, '.index.json'), 'utf8')
         .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
       const previous = stored?.sha256 === id.sha256 && stored.index?.v === index.v && stored.index.pages?.length === index.pages.length ? stored.index : null;
-      if (previous && meta?.pack?.digest === pack.sha256 && pages.every(p => meta.pages[p.name!]?.by === 'pack')) {
-        const saved = await readZoneDir(active);
+      if (previous && meta?.pack?.digest === pack.sha256 && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
+        const installed = saved ?? await readZoneDir(active);
         if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
-          pages.every(p => isDeepStrictEqual(saved.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+          applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
       }
       const generation = randomUUID(), target = join(root, '.packages', generation);
       const pointer = join(root, '.' + generation + '.tmp');
@@ -46,7 +49,7 @@ export async function installZonePack(books: string, data: string, expected?: Zo
           if (!previous) throw new Error('已安装分块的索引无法读取，请导入完整的分块包');
           index.pages = index.pages.map(p => replaced.has(p.n) ? p : previous.pages[p.n - 1]);
         }
-        if (pages.some(p => meta?.pages[p.name!] && !replaced.has(meta.pages[p.name!].pdf))) {
+        if (applying.some(p => meta?.pages[p.name!] && !replaced.has(meta.pages[p.name!].pdf))) {
           throw new Error('新页名与本地保留的其他页重名');
         }
         const stale = new Set(Object.entries(meta?.pages ?? {}).filter(([, p]) => replaced.has(p.pdf)).map(([name]) => zoneFile(name)));
@@ -55,7 +58,7 @@ export async function installZonePack(books: string, data: string, expected?: Zo
           meta.pages = Object.fromEntries(Object.entries(meta.pages).filter(([, p]) => !replaced.has(p.pdf)));
           await writeFile(join(target, 'book.json'), JSON.stringify(meta));
         }
-        await writeZonePages(target, index, pages, 'pack');
+        await writeZonePages(target, index, applying, 'pack');
         const updated = (await readZoneBook(target))!;
         updated.pack = { sha256: id.sha256, revision: c.revision, digest: pack.sha256 };
         await writeFile(join(target, 'book.json'), JSON.stringify(updated));

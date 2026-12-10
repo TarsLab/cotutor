@@ -5,7 +5,6 @@
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { trialVoice } from './trial-voice.ts';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -80,7 +79,7 @@ import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
-import { bookZones } from '../../memory/textbook-zones.ts';
+import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
@@ -1037,10 +1036,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
       const book = await kidBookMaterial(ws, url.searchParams);
       if (!book) return { status: 404, json: { error: 'not_found' } };
-      const pages = book.pages.map(({ cells: _c, ...pg }) => pg);
-      const zones = book.zones.map(zonesKidPage);
-      const revision = createHash('sha256').update(book.index.sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
-      return { status: 200, json: { pages, zones, revision } };
+      return { status: 200, json: kidBookLines(book.index.sha, book.pages, book.zones) };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
@@ -1058,7 +1054,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const unit = q.get('unit') ?? '0', item = q.get('item');
         const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
         if (!part || (item !== null && (!part.list || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
-        const sents = item === null ? part.sents : [part.sents[Number(item)]];
+        const guide = q.get('guide'), method = q.get('method');
+        const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
+        if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
+        const sents = preset ? preset.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
         if (part.phonics) {
           if (item === null) Object.assign(pronunciation, part.phonics);
           else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];

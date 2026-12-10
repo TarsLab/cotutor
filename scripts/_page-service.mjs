@@ -1,7 +1,7 @@
 /** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。模型和配音只连本机测试端点。 */
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { spawn } from './_guard.mjs';
 import { fileURLToPath } from 'node:url';
 import { startFakeTeacher } from '../tests/_fake-teacher.ts';
@@ -38,7 +38,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, mathTextbook, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -61,6 +61,12 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
   cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
+  if (mathTextbook) {
+    const { writeKeys } = await import('../tests/_keys.ts');
+    writeKeys(home, { payg: 'local-probe' });
+    cfg.tutors['math-tutor'].book = basename(mathTextbook);
+    cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, 'math-tutor': 'Serena' } };
+  }
   if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
@@ -87,6 +93,19 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     writeFileSync(join(ctx.ws.paths.textbooks, index.file), pdf);
     writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
     await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
+  }
+  if (mathTextbook) {
+    const { bookIndex } = await import('../src/memory/textbook-pdf.ts');
+    const { bookLesson } = await import('../src/board/lesson-fit.ts');
+    const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
+    const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
+    const file = basename(mathTextbook), title = '7～9的表内乘、除法';
+    mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
+    cpSync(mathTextbook, join(ctx.ws.paths.textbooks, file));
+    const index = await bookIndex(ctx.ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file);
+    const lesson = bookLesson(index, title);
+    const sheet = bookSheets(lesson.pages, undefined, bookCut(index.pages)).find(s => s.n === 81);
+    await rememberBook(ctx.ws, file, title, new Date(), [0, sheet.top + 230, 1000, sheet.top + 930]);
   }
   if (dictation) {
     const { dictationBook } = await import('../tests/_dictation-book.ts');

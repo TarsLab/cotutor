@@ -168,6 +168,7 @@ export function lessonName(lessons: readonly BookLesson[], l: BookLesson): strin
  * 课本、练习册的块从分块读回来(zoneBlocks;练习册的块都带 area);照片的题由 ./photo.ts 换成同样的块(带 area)
  */
 export interface BookBlock {
+  guide?: { id: string; script: NonNullable<Zone['explanation']> };
   /** group 可包含成组的材料行，也可只包住小块或作答区。 */
   kind: 'title' | 'para' | 'section' | 'other' | 'example' | 'problem' | 'group' | 'bubble' | 'note' | 'figure' | 'sub' | 'table';
   role?: Zone['role'];
@@ -272,8 +273,8 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
     for (const node of ns) {
       const at = out.length;
       opts.onBlock?.(at, node.z.id);
-      const more = { ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
-      if (node.refs.length) { const area = opts.area ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
+      const more = { ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
+      if (node.refs.length) { const area = opts.area || node.z.explanation ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }
       walk(node.kids);
       if (out.length - at > 1) out[at].kids = out.length - at - 1;
@@ -349,6 +350,8 @@ const titleSay = (t: string): string => t.replace(/^[\s*＊]*(?:第\s*\d{1,2}\s*
  * 服务端照它整篇合成(/api/kid/textbook/read,readLessonText、readTimes),舞台照它认孩子点中哪一截、铺正在读的那一截(bookReadParts),两边拿同一份行,所以块和截对得上。
  */
 export interface ReadText {
+  guide?: BookBlock['guide'];
+  area?: BookBlock['area'];
   no: number;
   sents: string[];
   line: { n: number; i: number };
@@ -522,7 +525,7 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
   const sayable = (t: string) => /\p{Script=Han}{2}/u.test(t) || formula(t);
   const out: ReadText[] = [];
   blocks.forEach((b, i) => {
-    if (b.kind !== 'example' && b.kind !== 'problem') return;
+    if (!b.guide && b.kind !== 'example' && b.kind !== 'problem') return;
     const segs: string[] = [], rows: { n: number; i: number }[] = [];
     let prose = '', proseRows: { n: number; i: number }[] = [];
     const flush = () => { if (prose) { segs.push(endStop(mathSay(prose))); rows.push(...proseRows); } prose = ''; proseRows = []; };
@@ -551,7 +554,10 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
       flush();
     }
     const sents = readSentences(segs.join('')).filter((t) => /[\p{L}\p{N}]/u.test(t));
-    if (sents.length) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line: rows[0] });
+    // 原图独占的一题或数学游戏也能点播。图中没有可朗读的字时，仍用真实页框定位。
+    if (!sents.length && b.guide) sents.push(b.label ?? b.guide.script.methods[0].name);
+    const line = rows[0] ?? b.refs[0] ?? (b.guide && b.area ? { n: b.area.n, i: -1 } : undefined);
+    if (sents.length && line) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line, ...(b.guide ? { guide: b.guide, area: b.area } : {}) });
   });
   return out;
 }
@@ -749,7 +755,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  * label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
-export interface ReadPartInfo { label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
+export interface ReadPartInfo { guide?: { id: string; page: number; methods: { id: string; name: string; captions: string[]; moving: number[] }[] }; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
 
 /**
  * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
@@ -763,8 +769,12 @@ export function bookReadParts(pages: readonly BookPage[], sheets: readonly BookS
 export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookSheet[], texts: readonly ReadText[]): ReadPart[] {
   return texts.map((x) => {
     const says = readSays(pages, sheets, x);
-    const box = union(says.flat());
-    return { no: x.no, sents: x.sents, says, info: { ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
+    const sheet = x.area && sheetOf(sheets, x.area.n);
+    const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
+    const guide = x.guide && { id: x.guide.id, page: x.line.n, methods: x.guide.script.methods.map(m => ({
+      id: m.id, name: m.name, captions: m.steps.map(s => s.caption ?? s.say), moving: m.steps.flatMap((s, i) => s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []),
+    })) };
+    return { no: x.no, sents: x.sents, says, info: { ...(guide ? { guide } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
 

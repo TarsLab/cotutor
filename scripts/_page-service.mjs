@@ -52,6 +52,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const { initWorkspace } = await import('../src/app/cli/init.ts');
   const { openSandbox } = await import('../src/app/cli/sandbox.ts');
   const { loadWorkspace } = await import('../src/app/workspace.ts');
+  const { createBailian } = await import('../src/app/machine/bailian.ts');
   const { createContext, createHandler } = await import('../src/app/http/app.ts');
   const { makeLiveUpgrade } = await import('../src/app/ws/route.ts');
   const { localDate } = await import('../src/shared/time.ts');
@@ -63,7 +64,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
   if (mathTextbook) {
     const { writeKeys } = await import('../tests/_keys.ts');
-    writeKeys(home, { payg: 'local-probe' });
+    writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
     cfg.tutors['math-tutor'].book = basename(mathTextbook);
     cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, 'math-tutor': 'Serena' } };
   }
@@ -71,6 +72,8 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   const ctx = createContext(loadWorkspace(root), textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
+  // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。
+  if (mathTextbook) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });
   if (textbook) {
     // 用测试书的同一批字和坐标画 PDF，放入临时教材库。PDF 与分块都不需要家里的教材。
     const { pages, bookIndexOf } = await import('../tests/_book.ts');

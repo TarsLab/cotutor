@@ -31,9 +31,10 @@ export const SCHOOL_JS = `
   const schoolDraw = (v, message) => {
     const { entries, title, state } = v.data;
     const marked = entries.find(e => e.key === state.current?.entry);
-    const saved = marked?.pages.find(p => p.page === state.current.page);
+    const saved = state.current;
+    const label = saved && (saved.title ? '《' + saved.title + '》' : '') + (saved.printed ? '第 ' + saved.printed + ' 页' : 'PDF 第 ' + saved.page + ' 页');
     $('#school-book').textContent = title;
-    $('#school-current').textContent = (message || '') + (saved ? '已学到《' + marked.title + '》第 ' + saved.printed + ' 页' : '还没有标记学校进度');
+    $('#school-current').textContent = (message || '') + (saved ? '已学到' + label : '还没有标记学校进度');
     schoolEntry.replaceChildren(...entries.map(e => new Option(entries.some(other => other.key !== e.key && other.title === e.title) ? e.title + '（第 ' + e.pages[0].printed + ' 页）' : e.title, e.key)));
     const here = entries.find(e => e.key === v.entry);
     schoolEntry.value = (here || marked || entries[0])?.key || '';
@@ -63,7 +64,7 @@ export const SCHOOL_JS = `
     if (!v?.data || v.busy || v.thread !== S.thread) return;
     v.busy = true; $('#school-mark').disabled = $('#school-undo').disabled = true;
     try {
-      const edit = undo ? {undo:true} : {mark:{entry:schoolEntry.value, page:Number(schoolPage.value)}};
+      const edit = undo ? {undo:true} : {mark:{page:Number(schoolPage.value)}};
       const state = await api('PUT', v.url, {source:v.data.source, revision:v.data.state.revision, ...edit});
       if (schoolVisit === v) { v.data.state = state; v.entry = state.current?.entry; v.page = state.current?.page; schoolDraw(v); }
     } catch (e) {

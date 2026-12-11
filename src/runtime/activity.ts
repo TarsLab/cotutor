@@ -173,6 +173,7 @@ export function parseActivity(text: string): ParsedActivity {
     ...(book !== undefined ? { book } : {}),
     ...(frontmatter.listen?.trim() ? { listen: frontmatter.listen.trim() } : {}),
     ...(frontmatter.reply?.trim() ? { reply: frontmatter.reply.trim() } : {}),
+    ...(frontmatter.schoolProgress?.trim() ? { schoolProgress: frontmatter.schoolProgress.trim() } : {}),
     ...(frontmatter.cards?.trim() ? { cards: frontmatter.cards.trim() } : {}),
     ...(frontmatter.read?.trim() ? { read: frontmatter.read.trim() } : {}),
     params: [],
@@ -232,6 +233,9 @@ export interface CheckOptions {
 export const activityBase = (a: Pick<Activity, 'base'>): ActivityBase =>
   a.base === 'textbook' || a.base === 'lecture' || a.base === 'workbook' || a.base === 'courseware' ? a.base : 'homework';
 
+export const usesSchoolProgress = (a: Activity | null | undefined): boolean =>
+  a?.base === 'textbook' || (a?.base === 'homework' && a.schoolProgress === 'active');
+
 /** 对注册表查:参数、裁段的名字、插槽、第一句与收 */
 export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIssue[] {
   const issues: ActivityIssue[] = [];
@@ -263,6 +267,8 @@ export function checkActivity(a: Activity, opts: CheckOptions = {}): ActivityIss
   if (a.base === 'workbook' && !a.params.some((x) => x.type === '练习册')) fix('头上写了 base: workbook,「家长填的」里要有一个类型是「练习册」的参数(做哪一册)');
   if (a.listen !== undefined && !ACTIVITY_LISTENS[a.listen]) fix(`头上 listen 写的「${a.listen}」不认得:只有 ${Object.keys(ACTIVITY_LISTENS).join('、')}(不写 = 照老师的,缺省按住说)`);
   if (a.reply !== undefined && !ACTIVITY_REPLIES[a.reply]) fix(`头上 reply 写的「${a.reply}」不认得:只有 ${Object.keys(ACTIVITY_REPLIES).join('、')}(不写 = 脑先答)`);
+  if (a.schoolProgress !== undefined && (a.base !== 'homework' || a.schoolProgress !== 'active'))
+    fix('照片册按在学课本取学校进度时，头上写 base: homework 和 schoolProgress: active');
   if (a.cards !== undefined && !ACTIVITY_CARDS[a.cards]) fix(`头上 cards 写的「${a.cards}」不认得:只有 ${Object.keys(ACTIVITY_CARDS).join('、')}`);
   else if (a.cards !== undefined && activityBase(a) !== 'homework') fix('cards 要和 base: homework 一起写:字卡摆在当天的照片册上');
   if (a.read !== undefined && !ACTIVITY_READS[a.read]) fix(`头上 read 写的「${a.read}」不认得:只有 ${Object.keys(ACTIVITY_READS).join('、')}`);

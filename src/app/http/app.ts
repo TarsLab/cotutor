@@ -79,7 +79,7 @@ import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
-import { schoolEntries, SchoolChangeSchema } from '../../schema/school-progress.ts';
+import { schoolEntries, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
@@ -896,6 +896,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const got = await readCover(ws.paths.textbooks, covers, url.searchParams.get('b') ?? '');
       return got ? { status: 200, file: got.file, contentType: 'image/jpeg' } : { status: 404, json: { error: 'not_found' } };
     }
+    // 自己看课本时没有通话连接。翻页、书写、挪窗与通话中共用同一份课状态。
+    if (p === '/api/kid/textbook/board' && method === 'POST') {
+      const tutor = url.searchParams.get('tutor') ?? '', date = localDate(ctx.now());
+      if (!ws.config.tutors[tutor] || url.searchParams.get('date') !== date || !isObj(body) ||
+        typeof body.thread !== 'string' || !/^\d{4}-\d+$/.test(body.thread)) return { status: 400, json: { error: 'bad_request' } };
+      const page = lessonPage(await readLesson(ws, tutor, date, body.thread));
+      if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
+      return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
+    }
     // 目录预览可取在学册，读写学校进度须绑定孩子打开的课本。
     const progress = p === '/api/kid/textbook/progress';
     if ((p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
@@ -916,7 +925,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           return change.success ? await changeSchoolProgress(ws.root, index, change.data) : { status: 400, json: { error: 'bad_request' } };
         }
         return { status: 200, json: { title: index.title, source: index.sha256, entries: schoolEntries(index),
-          state: await readSchoolProgress(ws.root, index.sha256) } };
+          state: schoolView(index, await readSchoolProgress(ws.root, index.sha256)) } };
       }
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
@@ -1060,6 +1069,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const book = voice ? await kidBookMaterial(ws, q) : null;
       if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
       const { pages, zones } = book;
+      if ((q.has('guide') || q.has('method')) && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
+        return { status: 409, json: { error: 'material_changed' } };
       let texts = bookReadTexts(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
       const pronunciation: Record<string, string> = {};

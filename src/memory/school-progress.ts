@@ -3,7 +3,7 @@ import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { BookIndex } from '../schema/textbook.ts';
-import { schoolLocation, SchoolProgressSchema, type SchoolChange, type SchoolProgress } from '../schema/school-progress.ts';
+import { schoolView, SchoolProgressSchema, type SchoolChange, type SchoolProgress } from '../schema/school-progress.ts';
 import { withFileLock } from './textbook-disk.ts';
 
 function progressFile(root: string, source: string): string {
@@ -29,17 +29,17 @@ export async function readSchoolProgress(root: string, source: string): Promise<
 
 export async function changeSchoolProgress(root: string, index: BookIndex, edit: SchoolChange) {
   if (index.sha256 !== edit.source) return { status: 409, json: { error: 'book_changed' } };
-  if ('mark' in edit && !schoolLocation(index, edit.mark)) return { status: 400, json: { error: 'unknown_page' } };
+  if ('mark' in edit && !index.pages.some(p => p.n === edit.mark.page)) return { status: 400, json: { error: 'unknown_page' } };
   const file = progressFile(root, edit.source);
   return withFileLock(file + '.sqlite', async () => {
     const old = await readSchoolProgress(root, edit.source);
     if (old.revision !== edit.revision) return { status: 409, json: { error: 'progress_changed' } };
     let next: SchoolProgress;
     if ('mark' in edit) {
-      if (old.current?.entry === edit.mark.entry && old.current.page === edit.mark.page) return { status: 200, json: old };
+      if (old.current?.page === edit.mark.page) return { status: 200, json: schoolView(index, old) };
       next = { revision: old.revision + 1, current: edit.mark, previous: old.current };
     } else {
-      if (old.previous === undefined) return { status: 200, json: old };
+      if (old.previous === undefined) return { status: 200, json: schoolView(index, old) };
       next = { revision: old.revision + 1, current: old.previous };
     }
     const temp = file + '.' + randomUUID();
@@ -47,6 +47,6 @@ export async function changeSchoolProgress(root: string, index: BookIndex, edit:
       await writeFile(temp, JSON.stringify(next) + '\n');
       await rename(temp, file);
     } finally { await rm(temp, { force: true }); }
-    return { status: 200, json: next };
+    return { status: 200, json: schoolView(index, next) };
   });
 }

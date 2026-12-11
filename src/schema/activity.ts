@@ -2,7 +2,7 @@
  * activity 文件:孩子从首页一个按钮进去的一种做法。一个 activity 一个文件,归一位老师,
  * 放在老师的家 `agents/<老师>/activities/<名>.md`(仓里在 grades/grade-<n>/ 下同一个相对位置,init 拷进去,hash 记 shipped.json)。
  *
- * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答)/ `cards`(字卡)/ `read`(朗读);正文按 `## ` 节分读者,标题就是读者:
+ * 头上平铺 `name` / `description` / `base`(铺哪种页)/ `book`(照片册名)/ `listen`(一直听)/ `reply`(谁先答)/ `cards`(字卡)/ `read`(朗读) / `schoolProgress`(在学册页码);正文按 `## ` 节分读者,标题就是读者:
  *   ## 家长填的       ```参数    一行一个:`名: 类型[,可空][,缺省 X][,A 到 B] —— 说明`
  *   ## 老师怎么带     给老师;参数不插值,只用 `{{有 名}}` … `{{/有}}` 裁段
  *   ## <工具人>收到什么  ```<工具人> 一段模板,`{{插槽}}` 由应用填;```<工具人>不要 可选
@@ -135,6 +135,8 @@ export const ActivitySchema = z.object({
   reply: z.string().optional(),
   /** 头上的 `cards:`:能摆哪种字卡(见 ACTIVITY_CARDS);没写 = 不出字卡 */
   cards: z.string().optional(),
+  /** 检查作业照在学册取学校进度时写 active。课本自动照绑定册取。 */
+  schoolProgress: z.string().optional(),
   /** 头上的 `read:`:照片册上能不能按 ▶ 朗读(见 ACTIVITY_READS);没写 = 不能 */
   read: z.string().optional(),
   /** 「老师怎么带」那节的原文(没剥注释、没裁);没有这节就是 null(要改:activity 都起老师。听写不是 activity,读的也是这个形状,只用认字那节) */

@@ -150,7 +150,7 @@ ${faviconLinks()}
   #home[data-dev="phone"] #tabs .av { width:26px; height:26px; }
   #home[data-dev="phone"] #tabs .sub { font-size:15px; }
   #home[data-dev="phone"] #deck .pc { padding-block:17px 22px; }
-  body.offline #deck .pc, body.gated #deck .pc, body.offline #tabs, body.gated #tabs { pointer-events:none; }
+  body.offline #deck .pc, body.gated:not(.local-books) #deck .pc, body.offline #tabs, body.gated:not(.local-books) #tabs { pointer-events:none; }
   /* 给老师换样子(figshot):cotutor.json 配了 figshot 就有的固定入口;figshot 没开着就不出现 */
   .c.c-figshot { flex-direction:row; align-items:center; gap:16px; text-decoration:none; color:var(--ink); background:#fff3e8; border-color:var(--accent); }
   .c-figshot[hidden] { display:none; }
@@ -162,12 +162,13 @@ ${faviconLinks()}
   .c-figshot .tx span { font-size:15px; color:var(--dim); }
   .c-figshot .go { flex:none; height:48px; padding:0 22px; border-radius:24px; background:#c95a22; color:#fff; font-size:17px; font-weight:600; display:flex; align-items:center; }
   body.offline #rest { display:block; }
-  body.offline .c-tutor, body.gated .c-tutor, body.gated .c { pointer-events:none; }
-  body.offline #tabs .tab, body.gated #tabs .tab { filter:grayscale(1); }
-  body.offline #tabs .av, body.gated #tabs .av { filter:grayscale(1); opacity:.4; }
+  body.offline .c-tutor, body.gated:not(.local-books) .c, body.gated .c-figshot { pointer-events:none; }
+  body.gated .home-panels > [inert] { filter:grayscale(1); opacity:.45; pointer-events:none; }
+  body.offline #tabs .tab, body.gated:not(.local-books) #tabs .tab { filter:grayscale(1); }
+  body.offline #tabs .av, body.gated:not(.local-books) #tabs .av { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark, body.gated #ct-mark { filter:grayscale(1); opacity:.4; }
   body.offline #ct-mark .ct-go, body.offline #ct-mark .ct-gi, body.gated #ct-mark .ct-go, body.gated #ct-mark .ct-gi { transform:rotate(90deg); }
-  body.offline .c-tutor .nm, body.offline .c-tutor .bt, body.gated .c-tutor .nm, body.gated .c-tutor .bt { color:var(--dim); }
+  body.offline .c-tutor .nm, body.offline .c-tutor .bt, body.gated:not(.local-books) .c-tutor .nm, body.gated:not(.local-books) .c-tutor .bt { color:var(--dim); }
   /* ---- 老师页 ---- */
   #tutor { position:fixed; inset:0; background:var(--paper); display:none; z-index:10; }
   #tutor.on { display:flex; }
@@ -238,7 +239,7 @@ ${faviconLinks()}
   @media (max-width: 760px) { .hz { width:112px; height:112px; } }
   #st-go.holding { background:#3d7fd9; border-color:#3d7fd9; color:#fff; }
   #cv-hold, #cv-cap { display:none !important; }
-  body.live #stage.cv #cv-hold { display:flex !important; position:absolute; z-index:2; left:calc(env(safe-area-inset-left) + 4px); bottom:calc(env(safe-area-inset-bottom) + 20px); }
+  body.live:not(.gated) #stage.cv #cv-hold { display:flex !important; position:absolute; z-index:2; left:calc(env(safe-area-inset-left) + 4px); bottom:calc(env(safe-area-inset-bottom) + 20px); }
   body.live.hand-left #stage.cv #cv-hold { left:auto; right:calc(env(safe-area-inset-right) + 4px); }
   /* 试用(TRIAL):舞台铺满时的「打字」,在按住说话的另一头;在打字、只能看时不露 */
   #cv-type { display:none; }
@@ -253,8 +254,8 @@ ${faviconLinks()}
   body.live.hand-left #stage.cv.bp #cv-hold { left:auto; right:env(safe-area-inset-right); }
   /* 签的泡泡(voice-button.ts 插在 #cv-hold 后面):签在才在 */
   #stage .vb-say, #stage .vb-think { display:none !important; }
-  body.live #stage.cv .vb-say:not([hidden]) { display:flex !important; }
-  body.live #stage.cv .vb-think:not([hidden]) { display:block !important; }
+  body.live:not(.gated) #stage.cv .vb-say:not([hidden]) { display:flex !important; }
+  body.live:not(.gated) #stage.cv .vb-think:not([hidden]) { display:block !important; }
   #stage.cv #cv-cap { display:block !important; position:absolute; z-index:2; top:calc(env(safe-area-inset-top) + 68px); left:50%; translate:-50% 0; width:max-content; max-width:min(720px, calc(100% - 200px)); box-sizing:border-box; padding:10px 18px; border-radius:16px; background:#fffffff2; box-shadow:0 4px 18px #0000001f; font-size:20px; line-height:1.45; font-weight:600; color:var(--ink); opacity:0; pointer-events:none; transition:opacity .3s; }
   #stage.cv #cv-cap.on { opacity:1; }
   /* 板铺到顶,顶栏是浮在板上的一层(只有按钮收触摸;顶上不垫纸色渐隐:它会把课本头两行罩虚,几颗钮各自垫实底);
@@ -662,6 +663,7 @@ ${BOARD_MARK_JS}
 
   // 首页按老师列册与小课堂，入口决定进门的 activity。
   const pickButton = (t, b) => {
+    if (S.offline || (S.gated && !(b.base === 'textbook' && b.cover?.kind === 'book' && b.kind === 'start'))) return;
     const via = { button: b.id, ...(b.cover?.kind === 'book' ? { book: b.cover.book } : {}) };
     // activity 头上写了 listen: open:进去就一直听
     const look = b.listen === 'open' ? { listen: 'open' } : {};
@@ -754,6 +756,7 @@ ${HOME_TILES_JS}
     return h('button', { type: 'button', class: 'bt ' + (tile ? 'bt-tile' : lecture ? 'bt-lecture' : 'bt-act') +
       (oral ? ' bt-oral' : b.cover ? ' bt-cover' : '') + ' home-' + kind,
       title: [label, subtitle].filter(Boolean).join(' · '),
+      'data-local-book': b.base === 'textbook' && b.cover?.kind === 'book' && !lecture,
       'aria-description': lecture ? '小课堂' + (b.ms ? '，时长 ' + lcClock(b.ms) : '') : oral && b.cover ? '打开' + b.cover.title : null,
       [tile ? 'data-tile' : 'data-bid']: b.id, on: { click: enter } },
       lecture ? homeFace(lecturePic(b)) : entryFace(t, b, art), homeCaption(label, b.live, lesson, bookName, detail));
@@ -883,6 +886,7 @@ ${SCHOOL_JS}
       el.style.setProperty('--sc', colorOf(t));
       el.classList.toggle('front', active);
       el.inert = !active;
+      for (const card of paper.cards.values()) card.inert = Boolean(S.gated && !card.hasAttribute('data-local-book'));
       const tsig = JSON.stringify([t.avatar, t.display, t.subject, t.color]);
       if (tab.dataset.sig !== tsig) {
         tab.dataset.sig = tsig;
@@ -976,6 +980,7 @@ ${SCHOOL_JS}
     if (!names.includes(K.front)) K.front = names.includes(back?.tutor) ? back.tutor : names[0] || null;
     if (names.length && S.homeDraw) { S.homeDraw = false; ctReplay(ctMark, 'ct-draw'); }
     renderDeck(list);
+    homeAccess();
     if (CW.owner) cwOpen(CW.owner);
     if (reordered && K.front) scrollHome(K.front, 'instant');
     if (back && back.tutor === K.front && back.id) {
@@ -1028,18 +1033,30 @@ ${SCHOOL_JS}
     COVER.busy = false;
     coverSoon();
   };
-  /** 嘴连不上时:要家长动手的(欠费、key 失效,服务端的 ready 变 false)回首页说「叫爸爸妈妈」,别的(网络抖)留在原地接着重连 */
+  const homeAccess = () => {
+    const books = Boolean($('#pages [data-local-book]'));
+    document.body.classList.toggle('local-books', books);
+    $('#pages').inert = $('#tabs').inert = Boolean(S.offline || (S.gated && !books));
+    $('#gate small').textContent = books ? '可以先打开课本自己学' : '叫爸爸妈妈来看一下';
+  };
+  /** 家庭服务在线时，课本和随书字幕可以在本机播放。实时老师恢复后，在原页接回通话。 */
   const gateCheck = async () => {
     if (REEL) return;
-    try { const d = await api('GET', '/api/kid/home'); if (d.ready === false) { S.home = d; setGated(true); renderHome(); } } catch {}
+    const visit = tutorVisit;
+    try {
+      const home = await api('GET', '/api/kid/home');
+      if (visit !== tutorVisit || S.offline) return;
+      S.home = home; setGated(home.ready === false); renderHome();
+    } catch {}
   };
-  /** 百炼没配、欠费、key 失效:首页的老师灰着点不进去;在老师页上就回首页。家长弄好了下一次读首页自己就好 */
   const setGated = (on) => {
     if (S.gated === on) return;
     S.gated = on;
     document.body.classList.toggle('gated', on);
-    $('#pages').inert = $('#tabs').inert = on || S.offline;
-    if (on && S.tutor) closeTutor();
+    if (!S.tutor) return;
+    if (on && BP.base !== 'textbook') { closeTutor(); return; }
+    if (on) liveClose(); else liveOpen({ listen: BP.listen }, Boolean(RD.guide));
+    renderBar(); lsShow();
   };
   const setOffline = (off) => {
     if (S.offline === off) return;
@@ -1047,7 +1064,7 @@ ${SCHOOL_JS}
     // 断了多久记一笔流水(kid-log.ts):断着发不出去,通了再报
     kidLog.offline(off);
     document.body.classList.toggle('offline', off);
-    $('#pages').inert = $('#tabs').inert = off || S.gated;
+    homeAccess();
     if (off && S.tutor) closeTutor();
   };
 
@@ -1065,10 +1082,10 @@ ${SCHOOL_JS}
     S.tutor = t; S.day = null; S.date = intent.date || null; S.sections = []; S.pending = false;
     S.thread = intent.thread || null; S.newThread = !S.thread;
     S.via = intent.via || null; S.lecture = intent.lecture ? { ...intent.lecture, watch: null, sent: false, marks: [], done: [], log: [] } : null;
-    BP.base = intent.base; BP.toc = null; BP.entering = Boolean(intent.enter); BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null; S.door = intent.thread || null; lsReset();
+    BP.base = intent.base; BP.listen = intent.listen; BP.toc = null; BP.entering = Boolean(intent.enter); BP.past = null; BP.loading = null; BP.jump++; BP.dayView = ''; BP.go = null; BP.menu = null; BP.shown = null; S.door = intent.thread || null; lsReset();
     PLAY.active = true; PLAY.skew = null; PLAY.reelId = null;
     // 麦克风的自检和通话共用 liveOpen 建的 AudioContext。
-    liveOpen(intent);
+    if (S.gated) liveFace(t); else liveOpen(intent);
     renderBar();
     tintBack(t);
     if (intent.lesson) { lcAdopt(intent.lesson); lsStart(intent.lesson); }
@@ -1110,7 +1127,7 @@ ${SCHOOL_JS}
   const bpLeave = () => {
     const t = S.tutor, th = S.door;
     S.door = null;
-    if (t && th) api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th }).catch(() => {});
+    if (t && th) bookBoardQueue.then(() => api('POST', '/api/kid/leave?tutor=' + encodeURIComponent(t.name), { thread: th })).catch(() => {});
   };
   /** 拍照 / 相册:一个现做的 file input(和输入条的相机同一套 wireFile),拍完进发照片屏;发出去时铺上照片页(ps-go) */
   const bpPick = (camera) => {
@@ -1369,7 +1386,7 @@ ${SCHOOL_JS}
     const go = (hwp || p?.kind === 'courseware') && BP.go ? BP.go : null;
     // 小课堂那一页:播放器有自己的课名、进度条、画一画,页面的「给老师看」不出
     $('#stage').classList.toggle('lcp', Boolean(p && p.kind === 'lecture'));
-    rdUi(d); renderGo(d.give);
+    rdUi(d); renderGo(d.give && !S.gated);
     if (!REEL) {
       const controls = JSON.stringify(d);
       const changed = controls !== LS.deskKey;
@@ -1565,7 +1582,7 @@ ${SCHOOL_JS}
     $('#hwk').classList.remove('on'); lsReset();
     $('#tutor').classList.remove('on'); pageTheme(true); document.body.classList.remove('pending', 'speaking');
     $('#home').inert = REEL;
-    if (K.entered && !S.offline && !S.gated && K.front === K.entered.tutor) K.papers.get(K.front)?.returnTo(K.entered.id);
+    if (K.entered && !S.offline && K.front === K.entered.tutor) K.papers.get(K.front)?.returnTo(K.entered.id);
     K.entered = null;
     S.homeDraw = true; loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
   };
@@ -2061,7 +2078,7 @@ __PHONICS_JS__
       setOffline(true);
     }
   };
-  const canSend = () => !BP.entering && !REEL && !(S.lecture && !S.lecture.watch);
+  const canSend = () => !S.gated && !BP.entering && !REEL && !(S.lecture && !S.lecture.watch);
   const renderBar = () => { $('#pill').hidden = !canSend() && !REEL; document.body.classList.toggle('nosend', !canSend() && !REEL); voiceSync(); };
   /**
    * 小课堂:看完后的第一条带看的情况与画的;问过以后再看一遍又画了,下一条带新画的。
@@ -2537,7 +2554,13 @@ __REEL_DOCK_JS__
   //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
-  const lvSend = (o) => { if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o)); };
+  let bookBoardQueue = Promise.resolve();
+  const lvSend = (o) => {
+    if (S.gated && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
+      const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
+      bookBoardQueue = bookBoardQueue.then(() => api('POST', url, o.body)).catch(() => {});
+    } else if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o));
+  };
   /** 实时时改「谁出声」的事都走这里,页面里不许再直接改 LV.model(tests/live-player.test.ts 数着)。data = release / send 的 body、audio 的那块声音 */
   const liveDispatch = (ev, data) => {
     const r = liveStep(LV.model, ev.type === 'drop' ? { ...ev, guide: Boolean(RD.guide) && !zrOn() } : ev);
@@ -2656,7 +2679,7 @@ __REEL_DOCK_JS__
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了;
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
    *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块;shown = 这一课读过了,顶栏展开成 ▶/❚❚ · ⏭ · 倍速(翻课、回首页才收回) */
-  const RD = { guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
+  const RD = { guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
   /** 倍速(rate):顶栏那颗钮选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
@@ -2675,7 +2698,7 @@ __REEL_DOCK_JS__
     const info = RD.info[RD.k]?.guide, material = LS.material;
     if (!guideOk() || zrOn() || material?.page !== RD.at || RD.at !== LS.l.at) return null;
     if (!RD.guide) return RD.closedGuide?.revision === material.revision ? RD.closedGuide : null;
-    if (!info || !RD.mode) return null;
+    if (!info || !RD.mode || RD.revision !== material.revision) return null;
     const { id, method, from, fraction } = RD.guide;
     return { base: RD.at, revision: material.revision, page: info.page, id, method, from,
       step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done };
@@ -2715,7 +2738,10 @@ __REEL_DOCK_JS__
     q.set('tutor', S.tutor.name);
     const kind = readKind(RD.k);
     if (kind) { q.set('unit', ph ? ph.u : RD.k); if (RD.one && kind === 'list') q.set('item', RD.s); }
-    if (RD.guide) { q.set('guide', RD.guide.id); q.set('method', RD.guide.method); }
+    if (RD.guide) {
+      q.set('guide', RD.guide.id); q.set('method', RD.guide.method);
+      if (RD.revision) q.set('revision', RD.revision);
+    }
     if (audio) q.set('audio', '1');
     return new URL((ph ? '/api/kid/photo/read?' : '/api/kid/textbook/read?') + q, location.href).href;
   };
@@ -2878,7 +2904,7 @@ __REEL_DOCK_JS__
     if (RD.from < 0) RD.from = RD.k;
     const a = audioEl, resume = RD.resume && RD.mode === 'paused' && RD.pausedAt > 0;
     RD.resume = false;
-    if (RD.guide && ((!S.tutor.hasVoice) || (resume && RD.clock))) { silentGuide(resume ? RD.pausedAt : 0); return; }
+    if (RD.guide && (S.gated || !S.tutor.hasVoice || (resume && RD.clock))) { silentGuide(resume ? RD.pausedAt : 0); return; }
     RD.clock = null;
     if (resume && RD.times && RD.loaded === readUrl(false) && a.src.split('#')[0] === readAudioUrl() && Math.abs(a.currentTime - RD.pausedAt) < 0.5 && !a.ended) {
       const req = ++RD.req;
@@ -2931,7 +2957,8 @@ __REEL_DOCK_JS__
   const readPartsSet = (m) => {
     if ((!readOk() && !guideOk()) || (m.page && m.page !== LS.l.at) || !Array.isArray(m.parts) || !Array.isArray(m.nos) || m.parts.length !== m.nos.length) return false;
     const info = Array.isArray(m.info) ? m.info : [];
-    if (RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join() && JSON.stringify(RD.info) === JSON.stringify(info)) return true;
+    const revision = LS.material?.page === LS.l.at ? LS.material.revision : null;
+    if (RD.revision === revision && RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join() && JSON.stringify(RD.info) === JSON.stringify(info)) return true;
     // 拍的英语书:以前那天的照片认完晚到,块多出来、往后挪;照哪张照片第几块认回正在读的那块,接着读
     const same = (x, y) => Boolean(x && y && x.src === y.src && x.u === y.u);
     const was = RD.at === LS.l.at && RD.k >= 0 ? RD.info[RD.k]?.photo : null;
@@ -2946,7 +2973,7 @@ __REEL_DOCK_JS__
     }
     if (RD.guide) { readHalt(); clearGuide(); if (LV.model.status === 'reading') liveDispatch({ type: 'readEnded' }); }
     RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
-    RD.at = LS.l.at; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
+    RD.at = LS.l.at; RD.revision = revision; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
   };
@@ -3016,7 +3043,7 @@ __REEL_DOCK_JS__
     clearGuide(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.at = ''; ZR.mode = '';
-    readQuiet(); RD.req++; RD.at = ''; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
+    readQuiet(); RD.req++; RD.at = ''; RD.revision = null; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.pausedAt = 0; RD.done = false; RD.shown = false;
     rateClose();
     if (was) setTimeout(() => { if (LV.model.status === 'reading' && RD.k < 0 && !zrOn()) liveDispatch({ type: 'readStop' }); }, 0);
@@ -3289,9 +3316,9 @@ __REEL_DOCK_JS__
     $('#tutor').style.setProperty('--tc', colorOf(t));
     teacherButton.avatar(avatarEl(t));
   };
-  const liveOpen = (intent) => {
+  const liveOpen = (intent, keepGuide = false) => {
     if (LV.ws) liveClose();
-    liveDispatch({ type: 'reset' });
+    if (!keepGuide) liveDispatch({ type: 'reset' });
     LV.gateOn = false;
     liveDispatch({ type: 'listen', open: Boolean(intent && intent.listen === 'open') || Boolean(S.tutor && S.tutor.listen === 'open') });
     LV.on = true; LV.ready = false; LV.cap = { cur: '', catching: false }; LV.jobs = new Set(); LV.hushed = new Set(); LV.turnJob = null;
@@ -3879,13 +3906,13 @@ __REEL_DOCK_JS__
     // 留着的话刷新(或 Safari 自己重载、服务重启后的自动重载)永远回到地址栏里那位(2026-10-08 真机:在数学小课堂刷新跳到语文老师)
     try { const q = new URLSearchParams(); if (debug.get('device')) q.set('device', debug.get('device')); const rest = q.toString(); if (location.search !== (rest ? '?' + rest : '')) history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); } catch {}
     const t = S.home?.tutors.find((x) => x.name === tutor);
-    if (!t || S.gated || S.offline || tutorVisit) return;
+    if (!t || S.offline || tutorVisit) return;
     const visit = tutorVisit;
     const restore = async () => {
       const ref = debug.get('tutor') ? await api('GET', CONV + t.name + '/today') : saved;
       if (!ref?.thread || !ref.date || visit !== tutorVisit) return;
       const page = await api('GET', lessonUrl(t.name, ref.date, ref.thread) + '&resume=1');
-      if (page.lesson && visit === tutorVisit && !S.gated && !S.offline) openTutor(t, { ...page, thread: ref.thread, date: ref.date });
+      if (page.lesson && visit === tutorVisit && (!S.gated || page.base === 'textbook') && !S.offline) openTutor(t, { ...page, thread: ref.thread, date: ref.date });
     };
     restore().catch(() => {});
   });
@@ -3895,7 +3922,7 @@ __REEL_DOCK_JS__
     if (press || S.pending || S.stage || S.bar !== 'idle' || psEl.classList.contains('on')) return;
     location.reload();
   };
-  setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(); } else loadHome(); }, 5000);
+  setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(); if (S.gated) gateCheck(); } else loadHome(); }, 5000);
   // 离线页(offline-sw.ts):电脑关了、睡着了时,点开主屏幕图标看到「老师们还没到」,不是浏览器的报错。只在 https(或 localhost)上有;回放、预览里不装
   if (!REEL && !PREVIEW && window.isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden) (S.tutor ? loadDay() : loadHome()); });

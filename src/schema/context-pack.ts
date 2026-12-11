@@ -21,7 +21,7 @@ export const ContextPackSchema = z.object({
   semester: z.string().optional(),
   /** 本话题绑定的课本和它与孩子当前学期的关系，记账轮也带。 */
   textbook: z.string().optional(),
-  /** 孩子标记的学校进度，含册名、课名和印刷页码，供课本和作业 activity 读取。 */
+  /** 孩子标记的学校页码，供课本和启用 schoolProgress 的照片册读取。 */
   schoolProgress: z.string().optional(),
   /** 档案(vault 里 `cotutor: profile` 的那篇):相对 vault 根的路径 + 状态(未变 / 截断 / 缺);原文在 notes */
   profile: z.string().optional(),

@@ -6,7 +6,7 @@ import type { BookSheet } from '../../chalk/index.ts';
 import type { StageGuide } from './protocol.ts';
 
 interface PageGuide {
-  id: string; page: number; top: number; sy: number; box: Box;
+  id: string; depth: number; page: number; top: number; sy: number; box: Box;
   script: BookExplanation; regions: ZoneRegion[]; images: Record<string, string>;
   detail(id: string): Promise<string | undefined>;
 }
@@ -14,7 +14,7 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
   return zones.flatMap(p => {
     const sh = sheets.find(s => s.n === p.page);
     const result: PageGuide[] = [];
-    if (sh) walkZones(p.zones, z => {
+    if (sh) walkZones(p.zones, (z, depth) => {
       if (!z.explanation) return;
       const sy = sh.h * sh.s / 1000, images: Record<string, string> = {};
       const paper = canvases.get(p.page);
@@ -48,9 +48,11 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
         details.set(id, task);
         return task;
       };
-      result.push({ id: z.id, page: p.page, top: sh.top, sy, box: z.box, script: z.explanation, regions: z.regions ?? [], images, detail });
+      result.push({ id: z.id, depth, page: p.page, top: sh.top, sy, box: z.box, script: z.explanation, regions: z.regions ?? [], images, detail });
     });
-    return result;
+    // 内题优先，同层命中较小的题区；相同框沿用编排顺序。
+    const area = (g: PageGuide) => (g.box[2] - g.box[0]) * (g.box[3] - g.box[1]);
+    return result.sort((a, b) => b.depth - a.depth || area(a) - area(b));
   });
 }
 const inside = (b: Box, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
@@ -65,9 +67,19 @@ export function guideHit(guides: PageGuide[], x: number, sceneY: number) {
 }
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
-const groupHeight = 50;
+/** 白纸铺满书宽。先排一张卡里的圆点，再把卡换行，绘图和窗口共用同一份尺寸。 */
+function groupLayout(g: NonNullable<Cue['groups']>, left: number) {
+  const dots = g.each <= 8 ? Math.min(4, g.each) : Math.ceil(Math.sqrt(g.each));
+  const pitch = 13, gap = 9, inset = 10;
+  const width = 2 * inset + (dots - 1) * pitch, height = 2 * inset + (Math.ceil(g.each / dots) - 1) * pitch;
+  const count = Math.max(g.from, g.to);
+  const columns = Math.min(count, Math.floor((1000 - 48 + gap) / (width + gap)));
+  const start = Math.min(left + 30, 1000 - 24 - (columns * (width + gap) - gap));
+  const rows = Math.ceil(count / columns);
+  return { dots, pitch, inset, width, height, columns, start, gap, count, paperHeight: rows * (height + gap) };
+}
 const paperWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 12 : 23), 0);
-export function guideNotes(steps: Cue[], from: number, end: number) {
+export function guideNotes(steps: Cue[], from: number, end: number, left: number) {
   const rows: string[][] = [];
   for (const s of steps.slice(from, end + 1)) {
     if (!s.paper) continue;
@@ -75,7 +87,9 @@ export function guideNotes(steps: Cue[], from: number, end: number) {
     if (last?.length === 1 && paperWidth(last[0]) < 390 && paperWidth(s.paper) < 390) last.push(s.paper);
     else rows.push([s.paper]);
   }
-  return { rows, height: rows.length ? rows.length * lineHeight + 1 : steps[end]?.groups ? groupHeight : 0 };
+  const g = steps[end]?.groups, groups = g && groupLayout(g, left);
+  const paperHeight = rows.length ? rows.length * lineHeight + 1 : 0;
+  return { rows, groups, paperHeight, height: (groups?.paperHeight ?? 0) + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
   return [g.box[0], g.top + g.box[1] * g.sy, g.box[2], g.top + g.box[3] * g.sy + paperHeight + 1];
@@ -86,6 +100,7 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
   const whole = guideFrame(g, paperHeight);
   if (!cue) return whole;
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
+  if (cue.groups) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
   const boxes = g.regions.filter(r => written.has(r.id)).map(r => r.box);
   if (!boxes.length) {
@@ -195,7 +210,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
   if (!method || !cue) return null;
   const shown = method.steps.slice(play.from, step + 1), writes = new Map<string, string>();
   for (const s of shown) for (const w of s.write ?? []) writes.set(w.at, w.text);
-  const bottom = guide.box[3] * guide.sy + 1;
+  const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
+  const paperTop = bottom + (groups?.paperHeight ?? 0);
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
     {cue.tint?.flatMap(k => guide.script.targets?.[k] ?? []).map(([l, t, r, b], i) =>
       <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
@@ -221,14 +237,17 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
         <text x={(x + to) / 2} y={y - 12} fontSize={15} textAnchor="middle">{cue.jump.label}</text>
       </g>;
     })()}
-    {cue.groups && <g className="bk-guide-groups">
-      <rect x={0} y={bottom} width={1000} height={groupHeight} fill="white" />
-      {Array.from({ length: Math.max(cue.groups.from, cue.groups.to) }, (_, i) => {
-        const g = cue.groups!, x = guide.box[0] + 30 + i * 69, removed = i >= g.to, added = i >= g.from;
+    {groups && cue.groups && <g className="bk-guide-groups">
+      <rect x={0} y={bottom} width={1000} height={groups.paperHeight} fill="white" />
+      {Array.from({ length: groups.count }, (_, i) => {
+        const g = cue.groups!, removed = i >= g.to, added = i >= g.from;
+        const x = groups.start + (i % groups.columns) * (groups.width + groups.gap);
+        const y = bottom + 4 + Math.floor(i / groups.columns) * (groups.height + groups.gap);
         return <g key={i} opacity={removed ? .46 : 1}>
-          <rect x={x} y={bottom + 3} width={60} height={43} rx={6} stroke={added || removed ? '#b85822' : '#8b9a9f'} fill={added ? '#ffe6ab' : '#f5f8f8'} />
-          {Array.from({ length: g.each }, (_, j) => <circle key={j} cx={x + 10 + j % 4 * 13} cy={bottom + 16 + Math.floor(j / 4) * 15} r={4} fill="#436570" />)}
-          {removed && <path d={`M${x + 4} ${bottom + 42}l52 -35`} stroke="#a44a23" strokeWidth={3} />}
+          <rect x={x} y={y} width={groups.width} height={groups.height} rx={6} stroke={added || removed ? '#b85822' : '#8b9a9f'} fill={added ? '#ffe6ab' : '#f5f8f8'} />
+          {Array.from({ length: g.each }, (_, j) => <circle key={j} cx={x + groups.inset + j % groups.dots * groups.pitch}
+            cy={y + groups.inset + Math.floor(j / groups.dots) * groups.pitch} r={4} fill="#436570" />)}
+          {removed && <line x1={x + 4} y1={y + groups.height - 4} x2={x + groups.width - 4} y2={y + 4} stroke="#a44a23" strokeWidth={3} />}
         </g>;
       })}
     </g>}
@@ -243,8 +262,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
         fill="#a44a23" fontSize={size} textAnchor="middle">{text}</text>;
     })}
     {notes.rows.length > 0 && <g className="bk-guide-paper">
-      <rect x={0} y={bottom} width={1000} height={notes.height} fill="white" />
-      {notes.rows.flatMap((row, i) => row.map((text, j) => <text key={i + '-' + j} x={guide.box[0] + 32 + j * 405} y={bottom + 22 + i * lineHeight}
+      <rect x={0} y={paperTop} width={1000} height={notes.paperHeight} fill="white" />
+      {notes.rows.flatMap((row, i) => row.map((text, j) => <text key={i + '-' + j} x={Math.max(24, Math.min(guide.box[0] + 32, 976 - (row.length - 1) * 405 - paperWidth(row.at(-1)!))) + j * 405} y={paperTop + 22 + i * lineHeight}
         fill="#8c4020" fontSize={23}>{text}</text>))}
     </g>}
   </g>;

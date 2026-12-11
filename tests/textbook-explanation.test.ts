@@ -8,7 +8,7 @@ import { BookGuidePositionSchema, explanationProblems, zonesKidPage, type BookGu
 import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { check, done } from './_check.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的乘法口诀.zones.json', import.meta.url);
+const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const { content } = parseZonePack(readFileSync(file, 'utf8'));
 const page = content.pages.find(p => p.page === 81 && p.printed === 76)!;
 const questions = page.zones[0].children!;
@@ -91,9 +91,8 @@ edited[0].zones[0].explanation!.methods[0].steps[0].say += '看看。';
 assert.equal(bookGuideContext(cursor, base, sha, pages, edited), undefined);
 check('按住时只报本次看到的步骤，完整稿按讲法取。换页、改包与旧进度不会串题', true);
 
-const full = parseZonePack(readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8')).content;
 const guided = new Map<string, NonNullable<PackedZone['explanation']>>();
-const counts = full.pages.map(p => {
+const counts = content.pages.map(p => {
   let count = 0;
   function visit(z: PackedZone) {
     if (z.explanation) {
@@ -108,7 +107,6 @@ const counts = full.pages.map(p => {
   return count;
 });
 assert.deepEqual(counts, [1,4,2,5,1,3,4,5,4,4,1,0,0,0,0,0,0,0]);
-assert.deepEqual(full.pages.find(p => p.printed === 76)?.zones, page.zones);
 const links = guided.get('74-1.3')!.methods[0].steps.at(-1)!.links!;
 assert.equal(links.length, 5);
 assert.equal(new Set(links.flat()).size, 10);

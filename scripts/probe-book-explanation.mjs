@@ -5,9 +5,11 @@
  * Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { bookReadTexts, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 
@@ -62,10 +64,12 @@ try {
     };
   });
   const failures = [], heard = new Set();
+  let voiceUrl, linesUrl;
   page.on('pageerror', e => failures.push(e.message));
   page.on('response', r => {
     const url = new URL(r.url());
-    if (r.ok() && url.searchParams.has('guide')) heard.add(url.searchParams.get('guide'));
+    if (r.ok() && url.searchParams.has('guide')) { heard.add(url.searchParams.get('guide')); voiceUrl ??= url; }
+    if (r.ok() && url.pathname === '/api/kid/textbook/lines') linesUrl ??= url;
   });
   const stage = page.frameLocator('#st-frame'), guide = stage.locator('.bk-guide');
   async function shot(label) {
@@ -319,17 +323,89 @@ try {
   const cars = await ask('为什么要除以二', false, false);
   assert.match(cars, /课本第 83 页，PDF 第 88 张，例 6/u);
   assert.ok(cars.includes('为什么要除以二') && cars.includes('十二人里有几组两人') && cars.includes('的完整备课讲稿'), cars);
-  assert.ok(cars.includes('〈7～9的表内乘、除法〉第75页。'), cars);
+  assert.ok(cars.includes('〈7～9的乘法口诀〉第75页。'), cars);
   await page.locator('#st-school').tap();
   await status.filter({ hasText: '第 75 页' }).waitFor();
   await school.locator('#school-undo').tap();
   await status.filter({ hasText: '还没有标记学校进度' }).waitFor();
   await school.locator('#school-close').tap();
+  // 同一册、同一道题、同样多的步骤，在孩子仍开着旧书页时换稿。
+  const updated = JSON.parse(pack), parent = updated.content.pages.find(p => p.page === 81).zones[0];
+  const newSay = '现在请看新版讲法。';
+  parent.children[2].explanation.methods[0].steps[0].say = newSay;
+  const counts = [1, 9, 16, 32];
+  parent.explanation = { methods: counts.map(n => ({ id: '分组' + n, name: '分组' + n,
+    steps: [{ say: '观察每一组的圆点。', groups: { each: n, from: n, to: n === 1 ? 1 : n - 1 }, paper: '看图数一数。' }] })) };
+  updated.content.revision++; updated.sha256 = jsonDigest(updated.content);
+  const install = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(updated) });
+  assert.equal(install.status, 200, await install.text());
+  assert.match(voiceUrl.searchParams.get('revision') ?? '', /^[0-9a-f]{16}$/);
+  assert.equal((await fetch(voiceUrl)).status, 409);
+  const staleAudio = new URL(voiceUrl); staleAudio.searchParams.set('audio', '1');
+  assert.equal((await fetch(staleAudio)).status, 409);
+  staleAudio.searchParams.delete('revision');
+  assert.equal((await fetch(staleAudio)).status, 409);
+  const fresh = await (await fetch(linesUrl)).json();
+  assert.notEqual(fresh.revision, voiceUrl.searchParams.get('revision'));
+  const units = bookReadTexts(fresh.pages, zoneBlocks(fresh.pages, fresh.zones, 'math'), 'math');
+  const k = units.findIndex(u => u.guide?.id === shape.id);
+  assert.equal(units[k].guide.script.methods[0].steps[0].say, newSay);
+  const freshVoice = new URL(voiceUrl);
+  for (const [key, val] of Object.entries({ unit: k, guide: shape.id, method: methods[0].id, revision: fresh.revision })) freshVoice.searchParams.set(key, val);
+  const timing = await (await fetch(freshVoice)).json();
+  assert.equal(timing.times[0].length, methods[0].steps.length);
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  // 只撤下临时家庭的假 key。首页、目录、原页点播和白纸走真实服务与触屏。
+  const keyFile = join(temp, 'service', '.config', 'cotutor', 'bailian.json');
+  renameSync(keyFile, keyFile + '.held');
+  assert.equal((await (await fetch(service.base + '/api/kid/home')).json()).ready, false);
+  let sockets = 0, speechRequests = 0;
+  page.on('websocket', ws => { if (ws.url().includes('/api/live/')) sockets++; });
+  page.on('request', req => { if (req.url().includes('/api/kid/textbook/read?')) speechRequests++; });
+  await page.reload();
+  await page.locator('body.gated.local-books').waitFor();
+  await page.locator('#tabs .tab[data-tutor="math-tutor"]').tap();
+  assert.ok(await page.locator('.pc.front [data-entry]:not([data-local-book])').evaluateAll(els => els.length > 0 && els.every(e => e.inert)));
+  const localLayer = page.waitForResponse(r => r.url().includes('/api/kid/textbook/lines?') && r.ok());
+  await page.locator(tile).tap(); await localLayer;
+  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+  index = fresh.pages.findIndex(p => p.n === 81); aspect = fresh.pages[index].h / fresh.pages[index].w;
+  await tapBox(shape.explanation.grids.右图.box);
+  await guide.locator('.bk-guide-cut').waitFor({ state: 'attached' });
+  await page.locator('#cv-cap.on').waitFor();
+  assert.equal(await guide.getAttribute('data-zone'), shape.id);
+  assert.equal(await page.locator('#cv-hold').isVisible(), false);
+  await closeGuide();
+  await tapBox([250,98,250,98]);
+  await stage.locator('.bk-guide[data-zone="' + parent.id + '"]').waitFor();
+  for (const n of counts) {
+    if (n > 1) await page.locator('#st-guide-other').tap();
+    const frame = stage.locator('.bk-guide[data-method="分组' + n + '"]');
+    await frame.waitFor();
+    const sizes = await frame.evaluate(root => {
+      const group = root.querySelector('.bk-guide-groups'), strip = group.firstElementChild.getBBox();
+      const items = [...group.querySelectorAll(':scope > g')], paper = root.querySelector('.bk-guide-paper rect').getBBox();
+      const fits = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+      return { cards: items.length, dots: items[0].querySelectorAll('circle').length, removed: group.querySelectorAll('line').length,
+        fits: items.every(card => { const box = card.querySelector('rect').getBBox(); return fits(box, strip) && [...card.querySelectorAll('circle')].every(dot => fits(dot.getBBox(), box)); }),
+        separate: paper.y >= strip.y + strip.height, rows: new Set(items.map(card => card.querySelector('rect').getBBox().y)).size };
+    });
+    assert.deepEqual({ ...sizes, rows: undefined }, { cards: n, dots: n, removed: n > 1 ? 1 : 0, fits: true, separate: true, rows: undefined });
+    if (n >= 16) assert.ok(sizes.rows > 1);
+  }
+  await closeGuide();
+  const turned = page.waitForResponse(r => r.url().includes('/api/kid/textbook/board?') && r.request().postDataJSON()?.title === '目录');
+  await page.locator('#st-toc').tap();
+  assert.equal((await (await turned).json()).saved, true);
+  assert.equal(speechRequests, 0); assert.equal(sockets, 0);
+  renameSync(keyFile + '.held', keyFile);
+  await page.locator('body:not(.gated) #cv-hold').waitFor();
+  assert.ok(sockets > 0);
+  await page.locator('#st-x').tap();
   assert.ok(unavailable > 0);
   assert.deepEqual(failures, []);
-  console.log(engine + ' 通过。十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问。');
+  console.log(engine + ' 通过。十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
 } finally {
   await browser?.close();
   await service.close();

@@ -432,6 +432,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   tocNow.current = { on: tocOn, color: toc?.color ?? '#1c7ed6', areas: tocOn && toc ? tocAreas(toc.entries) : [] };
   // 一课最后一页下面的「下一课」随这节课的导航显示
   const nextOn = page?.kind === 'book' && page.title !== BOOK_TOC && Boolean(next?.title);
+  const guideBottom = useRef(0);
   const nextNow = useRef(false);
   nextNow.current = nextOn;
   const nextEl = useRef<HTMLDivElement>(null);
@@ -483,7 +484,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const s = (vw / BOOK_W) * zoom.current;
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const h = g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : (g?.height ?? BOOK_W) + (nextNow.current ? NEXT_H : 0);
+    const h = g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
   };
@@ -1236,7 +1237,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [partsKey]);
   const playingGuide = page?.kind === 'book' && read?.guide ? geo.current?.guides?.find(g => g.id === read.guide!.id) : undefined;
   const guidedSteps = playingGuide?.script.methods.find(m => m.id === read?.guide?.method)?.steps;
-  const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0);
+  const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, playingGuide?.box[0] ?? 0);
+  guideBottom.current = playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : 0;
   const guideCue = guidedSteps?.[read?.s ?? 0];
   const figure = guideCue?.grid;
   const figureBox = figure && playingGuide?.script.grids?.[figure.id]?.box;
@@ -2172,7 +2174,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               </div>
             ) : null}
             {nextOn && phase === 'ready' && geo.current ? (
-              <div className="bk-next" ref={nextEl} style={{ left: `${BOOK_W / 2}px`, top: `${geo.current.height + NEXT_GAP}px` }}>
+              <div className="bk-next" ref={nextEl} style={{ left: `${BOOK_W / 2}px`, top: `${Math.max(geo.current.height, guideBottom.current) + NEXT_GAP}px` }}>
                 <span className="k">{next!.k ?? '下一课'}</span><span className="t">{next!.title}</span>{icon('<path d="M9 5l7 7-7 7"></path>')}
               </div>
             ) : null}

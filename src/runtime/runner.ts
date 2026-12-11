@@ -20,7 +20,7 @@ import { localDate, localMinute } from '../shared/time.ts';
 import { conversationFiles, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
 import { actsGuide } from '../board/acts-guide.ts';
-import { activityBase, parseActivity, renderTutorSection } from './activity.ts';
+import { activityBase, usesSchoolProgress, parseActivity, renderTutorSection } from './activity.ts';
 import { activityFile } from './activities.ts';
 import { readActivity, threadActivity } from './activity-state.ts';
 import { createBrain, getRuntime, type BrainExecutor, type BrainRequest, type RunPlan, type ToolSet } from '../brain/index.ts';
@@ -354,7 +354,7 @@ async function attachSchool(ws: Workspace, file: string, pack: ContextPack, opts
       : null;
     const title = index?.title ?? volumeTitle(file);
     pack.schoolProgress = at
-      ? `孩子标记《${title}》〈${at.title}〉第${at.printed}页。`
+      ? `孩子标记《${title}》${at.title ? '〈' + at.title + '〉' : ''}${at.printed ? '第' + at.printed : 'PDF第' + at.page}页。`
       : `《${title}》尚未标记学校进度。`;
     return { index };
   } catch {
@@ -370,7 +370,7 @@ export async function packDryRun(ws: Workspace, tutor: string, input: { from: Me
   const report = {} as PackReport;
   const act = input.activity ? await activityParts(ws, tutor, input.activity) : null;
   const def = input.activity && await readActivity(ws, tutor, input.activity.name);
-  const file = def?.base === 'textbook' || def?.base === 'homework' ? (await tutorBooks(ws, tutor, input.at)).active : null;
+  const file = usesSchoolProgress(def) ? (await tutorBooks(ws, tutor, input.at)).active : null;
   const textbook = def?.base === 'textbook' ? file ?? undefined : undefined;
   const pack = await gatherContext(ws, tutor, { from: input.from, at: input.at, textbook, ...(input.from === 'kid' ? { query: input.text } : {}), ...(act ? { agent: act.memory.agent } : {}) }, report);
   if (file && input.from === 'kid') await attachSchool(ws, file, pack, { readOnly: true });
@@ -1158,10 +1158,13 @@ export class Runner {
     if (les && pageBase) {
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
       const cardBook = pageBase === 'homework' && actDef?.cards === 'pinyin' ? photoBook(ws, tutor, bookTitle) : null;
-      const file = pageBase === 'homework' ? (await tutorBooks(ws, tutor, now)).active : pageBase === 'textbook' ? bookTitle : null;
+      const file = pageBase === 'homework' && usesSchoolProgress(actDef) ? (await tutorBooks(ws, tutor, now)).active : pageBase === 'textbook' ? bookTitle : null;
       const school = file ? await attachSchool(ws, file, pack, { index: les.src.book?.index, needIndex: Boolean(cardBook) }) : null;
       if (school?.problem) activityWarn.push(school.problem);
-      if (cardBook) les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(school?.index ?? null) };
+      if (cardBook) {
+        const index = school ? school.index : (await this.bookOf(ws, tutor, now)).book?.index;
+        les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(index ?? null) };
+      }
       active.lesson = { base: pageBase, src: les.src, at: les.lesson, ...(cardBook && !input.eval && !input.replayOf ? { cardBook } : {}) };
     }
     const math = isMathHomework(pageBase, t.subject);

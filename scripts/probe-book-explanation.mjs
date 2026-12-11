@@ -210,7 +210,9 @@ try {
   await page.waitForFunction(() => {
     const grid = document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-guide-grid');
     const r = grid?.getBoundingClientRect(), controls = document.querySelector('#st-guide-tools')?.getBoundingClientRect();
-    return r?.width > 125 && r.x >= 0 && r.right <= innerWidth && controls?.width > 0 && controls.right <= innerWidth;
+    const school = document.querySelector('#st-school').getBoundingClientRect();
+    return r?.width > 125 && r.x >= 0 && r.right <= innerWidth && controls?.width > 0 && controls.right <= innerWidth
+      && school.width > 0 && school.x >= 0 && school.right <= innerWidth;
   });
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.waitForFunction(() => {
@@ -303,11 +305,26 @@ try {
       await closeGuide();
     }
   }
+  // 在临时孩子端读到第83页，再主动标记学校教到第75页。下一轮同时收到读到的题和学校进度。
+  const school = page.locator('#school-panel'), status = school.locator('#school-current');
+  await page.locator('#st-school').tap();
+  await status.filter({ hasText: '还没有标记学校进度' }).waitFor();
+  await school.locator('#school-entry').selectOption({ label: '7～9的表内乘、除法' });
+  await school.locator('#school-page').selectOption({ label: '第 75 页' });
+  await school.locator('#school-mark').tap();
+  await status.filter({ hasText: '第 75 页' }).waitFor();
+  await school.locator('#school-close').tap();
   await tapBox([642,357,642,357]);
   await stage.locator('.bk-guide[data-zone="83-1"][data-step="4"]').waitFor();
   const cars = await ask('为什么要除以二', false, false);
   assert.match(cars, /课本第 83 页，PDF 第 88 张，例 6/u);
   assert.ok(cars.includes('为什么要除以二') && cars.includes('十二人里有几组两人') && cars.includes('的完整备课讲稿'), cars);
+  assert.ok(cars.includes('〈7～9的表内乘、除法〉第75页') && cars.includes('每组8个的花扣'), cars);
+  await page.locator('#st-school').tap();
+  await status.filter({ hasText: '第 75 页' }).waitFor();
+  await school.locator('#school-undo').tap();
+  await status.filter({ hasText: '还没有标记学校进度' }).waitFor();
+  await school.locator('#school-close').tap();
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
   assert.ok(unavailable > 0);

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "eight-one-more",
+    "source": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
+    "printed": 75,
+    "page": 80,
+    "guide": "第75页用每组8个的花扣和数线串起8的乘法口诀。可以从孩子记得的口诀添一组或少一组。"
+  },
+  {
+    "id": "praise-bench",
+    "source": "0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a",
+    "printed": 95,
+    "page": 100,
+    "guide": "第95页《称赞》的第一幅图画的是小刺猬拿起板凳。读到“拿”时可以联系画中的动作。"
+  },
+  {
+    "id": "lantern-groups",
+    "source": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
+    "printed": 36,
+    "page": 41,
+    "guide": "第36页用实物分组，区别每组放几个和平均分成几组。可以用数和分说明结果。"
+  },
+  {
+    "id": "division-sign",
+    "source": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
+    "printed": 37,
+    "page": 42,
+    "guide": "第37页用12个竹笋、每4个装一盘引出除号，可以用除法算式表示分组的结果。"
+  },
+  {
+    "id": "ruler-centimetres",
+    "source": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
+    "printed": 56,
+    "page": 61,
+    "guide": "第56页以1厘米为长度单位，先把刻度0对准纸条一端，再读另一端的刻度。"
+  }
+]

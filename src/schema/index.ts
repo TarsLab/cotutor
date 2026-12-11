@@ -41,6 +41,7 @@ export * from './home.ts';
 export * from './activity.ts';
 export * from './board-log.ts';
 export * from './textbook.ts';
+export * from './school-progress.ts';
 export * from './editions.ts';
 export * from './member.ts';
 export * from './lesson.ts';

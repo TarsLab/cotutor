@@ -78,6 +78,8 @@ import { dictationRoute } from '../dictation/route.ts';
 import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
+import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
+import { schoolEntries, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
@@ -894,17 +896,28 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const got = await readCover(ws.paths.textbooks, covers, url.searchParams.get('b') ?? '');
       return got ? { status: 200, file: got.file, contentType: 'image/jpeg' } : { status: 404, json: { error: 'not_found' } };
     }
-    // 进门与刷新取已铺课本的目录。没有话题的预览使用在学册。
-    if (p === '/api/kid/textbook/base' && method === 'GET') {
+    // 目录预览可取在学册，读写学校进度须绑定孩子打开的课本。
+    const progress = p === '/api/kid/textbook/progress';
+    if ((p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
       let name: string | null;
-      if (q.has('thread') || q.has('date')) {
+      if (progress || q.has('thread') || q.has('date')) {
         const thread = q.get('thread') ?? '', date = q.get('date') ?? '';
         if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
         const lesson = await readLesson(ws, tutor, date, thread);
         name = lessonTextbook(lesson) ?? null;
       } else name = (await tutorBooks(ws, tutor, ctx.now())).active;
+      if (progress) {
+        const index = name && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), name);
+        if (!index || !index.sha256) return { status: 404, json: { error: 'not_found' } };
+        if (method === 'PUT') {
+          const change = SchoolChangeSchema.safeParse(body);
+          return change.success ? await changeSchoolProgress(ws.root, index, change.data) : { status: 400, json: { error: 'bad_request' } };
+        }
+        return { status: 200, json: { title: index.title, source: index.sha256, entries: schoolEntries(index),
+          state: await readSchoolProgress(ws.root, index.sha256) } };
+      }
       const base = name ? await bookBase(ws, name) : null;
       return { status: 200, json: { lesson: base?.lesson ?? null, toc: base?.toc ?? null } };
     }

@@ -71,6 +71,8 @@ import { courseRange } from '../shared/courseware.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
+import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress.ts';
+import { schoolTeaching } from '../memory/textbook-methods.ts';
 import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
@@ -339,6 +341,29 @@ export function readDirsOf(ws: Workspace): string[] {
   return [...new Set([ws.root, ws.paths.vault])];
 }
 
+/** 课堂和干跑都从同一册取进度。干跑即使需要重建索引也不写缓存。 */
+async function attachSchool(ws: Workspace, file: string, pack: ContextPack, opts: { index?: LessonBook['index']; readOnly?: boolean; needIndex?: boolean } = {}) {
+  let index = opts.index;
+  try {
+    if (!index && (opts.needIndex || await hasSchoolProgress(ws.root))) {
+      index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), file, opts.readOnly) ?? undefined;
+      if (!index) throw new Error('课本暂时读不到');
+    }
+    if (index?.sha256) {
+      const state = await readSchoolProgress(ws.root, index.sha256);
+      const teaching = schoolTeaching(index, state.current);
+      pack.schoolProgress = teaching.progress;
+      pack.bookMethods = teaching.guides;
+      return { index };
+    }
+    pack.schoolProgress = `《${volumeTitle(file)}》尚未标记学校进度。`;
+    return { index };
+  } catch {
+    pack.schoolProgress = `《${volumeTitle(file)}》的学校进度暂时读不到。`;
+    return { index, problem: pack.schoolProgress };
+  }
+}
+
 /** 干跑:现在给这位老师发这句话,上下文包会是什么样、每段从哪来、截了多少;不起模型、不写盘 */
 export async function packDryRun(ws: Workspace, tutor: string, input: { from: MessageFrom; at: Date; text: string; activity?: ActivityRun }): Promise<{ prompt: string; pack: ContextPack; report: PackReport }> {
   const t = ws.config.tutors[tutor];
@@ -346,8 +371,10 @@ export async function packDryRun(ws: Workspace, tutor: string, input: { from: Me
   const report = {} as PackReport;
   const act = input.activity ? await activityParts(ws, tutor, input.activity) : null;
   const def = input.activity && await readActivity(ws, tutor, input.activity.name);
-  const textbook = def?.base === 'textbook' ? (await tutorBooks(ws, tutor, input.at)).active ?? undefined : undefined;
+  const file = def?.base === 'textbook' || def?.base === 'homework' ? (await tutorBooks(ws, tutor, input.at)).active : null;
+  const textbook = def?.base === 'textbook' ? file ?? undefined : undefined;
   const pack = await gatherContext(ws, tutor, { from: input.from, at: input.at, textbook, ...(input.from === 'kid' ? { query: input.text } : {}), ...(act ? { agent: act.memory.agent } : {}) }, report);
+  if (file && input.from === 'kid') await attachSchool(ws, file, pack, { readOnly: true });
   const policy = resolvePolicy(ws.config, tutor);
   // 和 send 同一条规矩:孩子的话不带工具时,只有工具才用得上的路径不进包
   if (policy.tools !== 'on' && input.from === 'kid') { delete pack.refs; delete pack.vault; }
@@ -1132,10 +1159,10 @@ export class Runner {
     if (les && pageBase) {
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
       const cardBook = pageBase === 'homework' && actDef?.cards === 'pinyin' ? photoBook(ws, tutor, bookTitle) : null;
-      if (cardBook) {
-        const { book } = await this.bookOf(ws, tutor, now);
-        les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(book?.index ?? null) };
-      }
+      const file = pageBase === 'homework' ? (await tutorBooks(ws, tutor, now)).active : pageBase === 'textbook' ? bookTitle : null;
+      const school = file ? await attachSchool(ws, file, pack, { index: les.src.book?.index, needIndex: Boolean(cardBook) }) : null;
+      if (school?.problem) activityWarn.push(school.problem);
+      if (cardBook) les.src.cards = { tutor, thread, job, question: input.text, place: turnCardLayout(), readings: await cardReadings(school?.index ?? null) };
       active.lesson = { base: pageBase, src: les.src, at: les.lesson, ...(cardBook && !input.eval && !input.replayOf ? { cardBook } : {}) };
     }
     const math = isMathHomework(pageBase, t.subject);

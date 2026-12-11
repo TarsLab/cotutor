@@ -40,6 +40,7 @@ import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
+import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_HTML, SCHOOL_JS } from './school-progress.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
 import { BOARD_MARK_JS } from './board-mark.ts';
@@ -492,6 +493,7 @@ __VOICE_CSS__
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
   }
 ${COURSE_CSS}
+${SCHOOL_CSS}
 </style>
 <div id="home">
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
@@ -506,7 +508,7 @@ ${COURSE_CSS}
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button><button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${SCHOOL_HTML}<div id="st-guide-tools" hidden><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -758,6 +760,7 @@ ${HOME_TILES_JS}
   };
   // 入口首先由它打开的内容分类。老师、activity 显示名和读序都可以由家长改。
 ${COURSE_JS}
+${SCHOOL_JS}
   const homeEntries = (t, tiles, buttons, album) => {
     const books = [], other = [], shelf = [], lectures = [];
     const add = (b, tile) => {
@@ -1356,6 +1359,8 @@ ${COURSE_JS}
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
     $('#st-toc').hidden = !d.toc;
+    $('#st-school').hidden = REEL || PREVIEW || !S.thread || BP.base !== 'textbook' || p?.kind !== 'book';
+    if (schoolVisit && ($('#st-school').hidden || schoolVisit.thread !== S.thread)) schoolClose();
     $('#st-nav').classList.toggle('on', d.toc);
     $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
     if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
@@ -1916,7 +1921,7 @@ __PHONICS_JS__
     lsStageMsg(m);
   });
   const closeStage = () => {
-    S.stage = null; pickHide(true);
+    S.stage = null; schoolClose(); $('#st-school').hidden = true; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();
     $('#stage').classList.remove('on', 'hw', 'lcp', 'rdon');

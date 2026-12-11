@@ -319,7 +319,7 @@ try {
   const cars = await ask('为什么要除以二', false, false);
   assert.match(cars, /课本第 83 页，PDF 第 88 张，例 6/u);
   assert.ok(cars.includes('为什么要除以二') && cars.includes('十二人里有几组两人') && cars.includes('的完整备课讲稿'), cars);
-  assert.ok(cars.includes('〈7～9的表内乘、除法〉第75页') && cars.includes('每组8个的花扣'), cars);
+  assert.ok(cars.includes('〈7～9的表内乘、除法〉第75页。'), cars);
   await page.locator('#st-school').tap();
   await status.filter({ hasText: '第 75 页' }).waitFor();
   await school.locator('#school-undo').tap();

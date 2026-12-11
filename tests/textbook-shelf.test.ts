@@ -138,9 +138,14 @@ try {
   assert.ok(other.includes('《' + bookTitle(current) + '》尚未标记学校进度'));
   const currentUrl = '/api/kid/textbook/progress?' + new URLSearchParams({ tutor, date, thread: b.thread });
   const otherSource = (await getProgress(currentUrl)).source;
+  const homeworkContext = () => packDryRun(ctx.ws, tutor, {
+    from: 'kid', at: now, text: '这个字怎么写', activity: { name: '检查作业', params: {} },
+  });
+  const { pack: unmarked } = await homeworkContext();
+  assert.equal(unmarked.schoolProgress, `《${bookTitle(current)}》尚未标记学校进度。`);
   assert.equal((await route('PUT', currentUrl, ctx, { source: otherSource, revision: 0, mark })).status, 200);
-  const dryHomework = await packDryRun(ctx.ws, tutor, { from:'kid', at:now, text:'这个字怎么写', activity:{ name:'检查作业', params:{} } });
-  assert.ok(dryHomework.pack.schoolProgress?.includes('孩子标记《' + bookTitle(current) + '》〈小鱼吹泡泡〉第1页'));
+  const { pack: marked } = await homeworkContext();
+  assert.deepEqual(marked, { ...unmarked, schoolProgress: `孩子标记《${bookTitle(current)}》〈小鱼吹泡泡〉第1页。` });
   const homework = await ctx.runner.send(tutor, { from: 'kid', newThread: true, activity: { name: '检查作业', params: {} }, text: '这个字怎么写' });
   await homework.done;
   assert.ok((await readRunFile(ctx.ws, tutor, date, homework.job))!.prompt.includes('孩子标记《' + bookTitle(current) + '》〈小鱼吹泡泡〉第1页'));

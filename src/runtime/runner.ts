@@ -72,7 +72,7 @@ import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
 import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress.ts';
-import { schoolTeaching } from '../memory/textbook-methods.ts';
+import { schoolLocation } from '../schema/school-progress.ts';
 import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
@@ -349,14 +349,13 @@ async function attachSchool(ws: Workspace, file: string, pack: ContextPack, opts
       index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), file, opts.readOnly) ?? undefined;
       if (!index) throw new Error('课本暂时读不到');
     }
-    if (index?.sha256) {
-      const state = await readSchoolProgress(ws.root, index.sha256);
-      const teaching = schoolTeaching(index, state.current);
-      pack.schoolProgress = teaching.progress;
-      pack.bookMethods = teaching.guides;
-      return { index };
-    }
-    pack.schoolProgress = `《${volumeTitle(file)}》尚未标记学校进度。`;
+    const at = index?.sha256
+      ? schoolLocation(index, (await readSchoolProgress(ws.root, index.sha256)).current)
+      : null;
+    const title = index?.title ?? volumeTitle(file);
+    pack.schoolProgress = at
+      ? `孩子标记《${title}》〈${at.title}〉第${at.printed}页。`
+      : `《${title}》尚未标记学校进度。`;
     return { index };
   } catch {
     pack.schoolProgress = `《${volumeTitle(file)}》的学校进度暂时读不到。`;

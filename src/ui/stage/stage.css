@@ -21,6 +21,29 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-next .t { font-family: 'Kaiti SC', STKaiti, KaiTi, serif; font-size: 24px; letter-spacing: 3px; }
 .bk-next svg { width: 20px; height: 20px; color: var(--bk-next, #6b6455); }
 .bk-wipe:active { transform: scale(.94); }
+/* ---- 书签(学校进度,book.tsx):夹着的那一页右边距一条红丝带,从页顶垂到页底、分叉的尾巴伸进下一页;在场景里摆,宽和字乘 --inv 照屏幕大小。手机窄一些、贴边近一些 ---- */
+.bk-paper { --rb-w: 26px; --rb-in: 40px; --rb-red: linear-gradient(90deg, #b9352c, #e0594e 45%, #d8453b 70%, #a9302a); }
+@media (max-width: 599px) { .bk-paper { --rb-w: 16px; --rb-in: 14px; } }
+.bk-ribbon { position: absolute; left: calc(1000px - (var(--rb-in) + var(--rb-w)) * var(--inv, 1)); width: calc(var(--rb-w) * var(--inv, 1)); background: var(--rb-red); box-shadow: calc(1px * var(--inv, 1)) 0 calc(3px * var(--inv, 1)) rgba(60, 20, 10, .22); pointer-events: none; transition: top .3s ease, height .3s ease; }
+.bk-ribbon .fold { position: absolute; left: calc(-3px * var(--inv, 1)); right: calc(-3px * var(--inv, 1)); top: 0; height: calc(8px * var(--inv, 1)); border-radius: 0 0 calc(2px * var(--inv, 1)) calc(2px * var(--inv, 1)); background: #8e2720; }
+.bk-ribbon .tail { position: absolute; left: 0; right: 0; top: 100%; height: calc(36px * var(--inv, 1)); background: var(--rb-red); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+.bk-ribbon .lb { position: absolute; left: 0; right: 0; top: 0; display: block; padding: calc(6px * var(--inv, 1)) 0; writing-mode: vertical-rl; text-orientation: upright; color: #fff; font-size: calc(14px * var(--inv, 1)); font-weight: 600; line-height: calc(var(--rb-w) * var(--inv, 1)); letter-spacing: calc(2px * var(--inv, 1)); transition: opacity .2s; }
+@media (max-width: 599px) { .bk-ribbon .lb { font-size: calc(12px * var(--inv, 1)); letter-spacing: calc(1px * var(--inv, 1)); } }
+.bk-ribbon.dim .lb { opacity: .35; }
+.bk-ribbon.drop { animation: bk-rb-drop .35s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes bk-rb-drop { from { clip-path: polygon(-50% 0, 150% 0, 150% 0, -50% 0); } to { clip-path: polygon(-50% 0, 150% 0, 150% 120%, -50% 120%); } }
+/* 目录上书签落在的那一行:右端挂一截短书签,写着印刷页码 */
+.bk-toc-ribbon { position: absolute; width: calc(28px * var(--inv, 1)); height: max(var(--row), calc(44px * var(--inv, 1))); box-sizing: border-box; padding-bottom: calc(5px * var(--inv, 1)); display: flex; align-items: flex-end; justify-content: center; background: var(--rb-red); color: #fff; pointer-events: none; }
+.bk-toc-ribbon b { font-size: calc(13px * var(--inv, 1)); font-weight: 700; line-height: 1; }
+.bk-toc-ribbon .tail { position: absolute; left: 0; right: 0; top: 100%; height: calc(12px * var(--inv, 1)); background: var(--rb-red); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 60%, 0 100%); }
+/* 「放错了」(刚夹下,五秒后淡出)、点书签冒出的那一句:都在书签左边,照屏幕摆(placeRibbon) */
+.bk-rb-undo { position: absolute; z-index: 4; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 20px; background: #ffffff; box-shadow: 0 3px 12px rgba(70, 55, 30, .2); font: inherit; font-size: 16px; font-weight: 600; color: #2b2b2b; cursor: pointer; -webkit-tap-highlight-color: transparent; animation: bk-say-in .2s both; transition: opacity .3s; }
+.bk-rb-undo svg { width: 18px; height: 18px; }
+.bk-rb-undo.out { opacity: 0; pointer-events: none; }
+.bk-rb-tip { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: #ffffff; box-shadow: 0 4px 16px rgba(70, 55, 30, .22); pointer-events: none; white-space: nowrap; animation: bk-say-in .15s both; }
+.bk-rb-tip b { font-size: 16px; color: #2b2b2b; }
+.bk-rb-tip span { font-size: 14px; color: #55524a; }
+@media (prefers-reduced-motion: reduce) { .bk-ribbon { transition: none; } .bk-ribbon.drop, .bk-rb-undo, .bk-rb-tip { animation: none; } .bk-rb-undo { transition: none; } }
 /* 作业本:天与周的分割线(在照片之间空出来的那一截里,场景坐标);字在手机上缩得太小就照 --inv(窗的倍数的倒数,book.tsx 的 apply 设)放大 */
 .bk-div { position: absolute; left: 0; width: 1000px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .bk-div .wk { flex: 1; max-height: 80px; margin: 14px 0 8px; background: #dcd5c6; display: flex; align-items: center; justify-content: center; }

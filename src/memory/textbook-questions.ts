@@ -1,0 +1,61 @@
+/** 安装时将公开的逐题动作存成不可变对象，每一代只记录页号、题区与对象摘要。舞台点题时再取原稿。 */
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { walkZones, type BookIndex, type ZonePage } from '../schema/index.ts';
+import { guideObjectsDir, indexGeneration } from './textbook-disk.ts';
+
+type Entries = Record<string, string>;
+const indexes = new WeakMap<BookIndex, Promise<Entries | null>>();
+const key = (page: number, id: string) => JSON.stringify([page, id]);
+const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+export async function indexQuestions(workspace: string, source: string, generation: string, pages: readonly ZonePage[]) {
+  const dir = join(guideObjectsDir(workspace, source), 'questions');
+  const entries: Entries = {};
+  const objects = new Map<string, string>();
+  for (const page of pages)
+    walkZones(page.zones, (zone) => {
+      if (!zone.explanation) return;
+      const json = JSON.stringify(zone.explanation),
+        digest = hash(json);
+      entries[key(page.page, zone.id)] = digest;
+      objects.set(digest, json);
+    });
+  if (objects.size) await mkdir(dir, { recursive: true });
+  for (const [digest, json] of objects) {
+    const path = join(dir, digest + '.json');
+    if ((await readFile(path, 'utf8').catch(() => null)) === json) continue;
+    const tmp = path + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(tmp, json);
+      await rename(tmp, path);
+    } finally {
+      await rm(tmp, { force: true });
+    }
+  }
+  await writeFile(join(generation, '.questions.json'), JSON.stringify(entries));
+}
+
+export function questionIndex(index: BookIndex) {
+  let pending = indexes.get(index);
+  if (!pending) {
+    const dir = indexGeneration.get(index);
+    pending = dir
+      ? readFile(join(dir, '.questions.json'), 'utf8')
+          .then((text) => JSON.parse(text) as Entries)
+          .catch(() => null)
+      : Promise.resolve(null);
+    indexes.set(index, pending);
+  }
+  return pending;
+}
+
+export async function questionText(workspace: string, index: BookIndex, page: number, id: string) {
+  const digest = (await questionIndex(index))?.[key(page, id)];
+  if (!index.sha256 || !digest || !/^[a-f0-9]{64}$/.test(digest)) return null;
+  const json = await readFile(join(guideObjectsDir(workspace, index.sha256), 'questions', digest + '.json'), 'utf8').catch(
+    () => null
+  );
+  return json && hash(json) === digest ? json : null;
+}

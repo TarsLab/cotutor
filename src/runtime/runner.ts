@@ -72,8 +72,9 @@ import { readLesson, updateLesson } from './journal/lesson-store.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
 import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress.ts';
-import { schoolLocation } from '../schema/school-progress.ts';
+import { schoolDay, schoolLocation } from '../schema/school-progress.ts';
 import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
+import { generationId } from '../memory/textbook-disk.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 
 /** 课本做底的 activity:家长在按钮上填的这个参数说的是哪一课,进门直接铺它(出厂的课本叫「范围」) */
@@ -354,7 +355,7 @@ async function attachSchool(ws: Workspace, file: string, pack: ContextPack, opts
       : null;
     const title = index?.title ?? volumeTitle(file);
     pack.schoolProgress = at
-      ? `孩子标记《${title}》${at.title ? '〈' + at.title + '〉' : ''}${at.printed ? '第' + at.printed : 'PDF第' + at.page}页。`
+      ? `孩子标记《${title}》${at.title ? '〈' + at.title + '〉' : ''}${at.printed ? '第' + at.printed : 'PDF第' + at.page}页${at.on ? '（' + schoolDay(at.on) + '标记）' : ''}。`
       : `《${title}》尚未标记学校进度。`;
     return { index };
   } catch {
@@ -628,11 +629,11 @@ export class Runner {
   }
 
   /** 话题绑定的课本。只有没指定册的场景才取在学册;教材目录下没有、读不了回 problem(给老师的底、家长端) */
-  private async bookOf(ws: Workspace, tutor: string, now: Date, file?: string | null): Promise<{ book: LessonBook | null; problem?: string }> {
+  private async bookOf(ws: Workspace, tutor: string, now: Date, file?: string | null, generation?: string): Promise<{ book: LessonBook | null; problem?: string }> {
     const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
     const name = file === undefined ? (await tutorBooks(ws, tutor, now)).active : file;
     if (!name) return { book: null, problem: `教材文件夹里没有${subject || '这一科'}的课本 PDF` };
-    const index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), name).catch((e: unknown) => { void e; return null; });
+    const index = await bookIndex(ws.paths.textbooks, join(ws.root, BOOK_CACHE), name, false, generation).catch((e: unknown) => { void e; return null; });
     if (!index) return { book: null, problem: `课本《${name}》读不出来` };
     const zones = await bookZones(ws.paths.textbooks, join(ws.root, BOOK_CACHE), index);
     const problems = [...index.problems, ...zones.problems];
@@ -772,8 +773,14 @@ export class Runner {
     const lastWindow = [...events].reverse().find(e => (e.k === 'view' || e.k === 'shot') && e.base === page?.id);
     const photoViewBox = lastWindow && (lastWindow.k === 'view' || lastWindow.k === 'shot') && lastWindow.photoBox
       || (page?.kind === 'photo' && x.lesson.view ? photoWindow(x.lesson.viewSpace ?? null, x.lesson.view) : null);
+    if (opts.guide?.generation && page?.kind === 'book' && opts.guide.base === page.id &&
+        x.src.book && generationId(x.src.book.index) !== opts.guide.generation) {
+      const pinned = await this.bookOf(ws, tutor, now, page.src, opts.guide.generation);
+      if (pinned.book) x.src = { ...x.src, book: pinned.book };
+    }
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
     const guide = opts.guide && page?.kind === 'book' && page.layout === 'math' && x.src.book && paper
+      && (!opts.guide.generation || opts.guide.generation === generationId(x.src.book.index))
       ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, paper.pages, paper.zones) : undefined;
     let show = '还没有页';
     if (page?.kind === 'courseware') {

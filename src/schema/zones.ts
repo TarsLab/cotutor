@@ -131,7 +131,8 @@ export const ZoneBookSchema = z.object({
   /** PDF 的指纹 */
   sha: z.string().regex(/^[0-9a-f]{16}$/),
   /** 规则出的:规则的版本(ZONES_RULES_VERSION)、照哪一版索引出的(BOOK_INDEX_VERSION) */
-  pack: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), revision: z.int().positive(), digest: z.string().regex(/^[a-f0-9]{64}$/).optional() }).optional(),
+  pack: z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), revision: z.int().positive(), digest: z.string().regex(/^[a-f0-9]{64}$/).optional(), commit: z.string().regex(/^[a-f0-9]{40}$/).optional(),
+    units: z.array(z.object({ id: z.string(), title: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })).optional() }).optional(),
   rules: z.object({ v: z.number().int(), index: z.number().int() }).optional(),
   /** 每页(页名)是 PDF 第几页、最后是谁写的、什么时候 */
   pages: z.record(pageName, z.object({ pdf: z.number().int().min(1), by: z.enum(ZONE_WRITERS), at: z.string().min(1) })),

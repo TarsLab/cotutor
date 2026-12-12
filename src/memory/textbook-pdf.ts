@@ -9,10 +9,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BOOK_INDEX_VERSION, type BookIndex, type PdfItem, type PdfPage } from '../schema/index.ts';
-import { activeZoneDir, indexGeneration, vaultZonesDir } from './textbook-disk.ts';
+import { activeZoneDir, indexGeneration, installedZonesDir, vaultZonesDir } from './textbook-disk.ts';
 import { opsCells } from './textbook-cells.ts';
 import { buildBookIndex, layoutOf } from './textbook-index.ts';
 
@@ -175,8 +175,8 @@ export async function readPdfPages(data: Uint8Array | string, opts: { cells?: bo
 }
 
 /** file 可以是待整理文件；索引按放好后的册名判断数学、科学的版式。 */
-export async function indexBookFile(file: string, cacheDir: string, name: string, readOnly = false): Promise<BookIndex> {
-  const sha = await bookFingerprint(file);
+export async function indexBookFile(file: string, cacheDir: string, name: string, readOnly = false, knownFingerprint?: string): Promise<BookIndex> {
+  const sha = knownFingerprint ?? await bookFingerprint(file);
   const cache = join(cacheDir, `${sha}.json`);
   const title = name.replace(/\.pdf$/i, '');
   const old = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as BookIndex).catch(() => null);
@@ -203,7 +203,7 @@ const identities = new Map<string, Promise<Awaited<ReturnType<typeof pdfIdentity
  * 一册的索引:缓存里有、版本对、指纹对就用;不然读 PDF 现做,写进缓存。文件不在 = null;PDF 读不了抛(调用的那层给家长说一句)。
  * cacheDir = `<workspace>/.cotutor/textbooks`
  */
-export async function bookIndex(dir: string, cacheDir: string, name: string, readOnly = false): Promise<BookIndex | null> {
+export async function bookIndex(dir: string, cacheDir: string, name: string, readOnly = false, generation?: string): Promise<BookIndex | null> {
   const file = await bookFile(dir, name);
   if (!file) return null;
   const st = await stat(file);
@@ -215,8 +215,19 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
     identity.catch(() => identities.delete(stamp));
   }
   const id = await identity;
-  const root = vaultZonesDir(dir, id.sha);
-  const active = await activeZoneDir(root);
+  const legacy = vaultZonesDir(dir, id.sha);
+  const installed = installedZonesDir(dirname(dirname(cacheDir)), id.sha256);
+  let root = installed, active: string;
+  if (generation) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(generation)) return null;
+    active = join(installed, '.packages', generation);
+  } else {
+    active = await activeZoneDir(installed);
+    if (active === installed) {
+      root = legacy;
+      active = await activeZoneDir(legacy);
+    }
+  }
   const key = [stamp, cacheDir, active, readOnly].join('|');
   let hit = memo.get(key);
   if (!hit) {
@@ -230,6 +241,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
           return index;
         }
       }
+      if (generation) return null;
       const index = { ...await indexBookFile(file, cacheDir, name, readOnly), sha256: id.sha256 };
       indexGeneration.set(index, root);
       return index;

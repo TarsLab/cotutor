@@ -6,11 +6,7 @@
  *                                         练习册只看不改:块是排版脚本写的,这里改了脚本一重跑就没了,要改复制一句给编程助手(docs/dev/练习册.md)
  *   GET    /api/dev/zones/lesson?b&l      一课(l = 「课名@PDF 头一页」,目录上最里一层;给的课里的页落在别的课里的,那几课一起带上,同 wholeLessons)
  *                                         每页挑好的分块(全的,给老师的、答案都在)、候选(文字层的行、能写的格、表格;语文带每个字的左右,当孩子点用)
- *                                         和 version(vault 里这几页现在的样子;存的时候带回来,对不上 409)
- *   POST   /api/dev/zones/check {b,l,pages}          边改边查,同 textbook-zone check(checkZonePages),不落盘
- *   PUT    /api/dev/zones/lesson {b,l,version,pages} 一课一起存:查干净才写 vault 的 教材/.zones/<指纹>/,写之前吸到候选上(同 push),book.json 记 workbench;
- *                                         规则出的那一课也是整课写进去(没改的页照规则出的抄一份)
- *   DELETE /api/dev/zones/lesson?b&l      还原成规则出的:删掉 vault 里这一课的页
+ *                                         和当前页版本。
  *   念一遍与家长端课本共用 src/app/http/book-preview.ts 的声音接口。
  * 只认 教材/ 里列得出的册名和目录里有的课,不拼路径;课本 PDF 不动。
  */
@@ -18,13 +14,13 @@ import { isTongbianChinese } from '../../schema/editions.ts';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { candidatesOf, checkZonePages, lessonDraft, loadBook, snapZonePage, wholeLessons, workGroups, type Book, type Candidates } from '../textbook-editor.ts';
+import { candidatesOf, lessonDraft, loadBook, wholeLessons, workGroups, type Book, type Candidates } from '../textbook-editor.ts';
 import { checkWorkbook } from '../cli/workbook.ts';
 import { WORKBOOK_FILE, listWorkbooks, readWorkbook } from '../../memory/workbook.ts';
 import { lessonName, workbookLayer } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
 import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
-import { bookZones, readZoneBook, removeZonePages, vaultZonesDir, writeZonePages } from '../../memory/textbook-zones.ts';
+import { bookZones, readZoneBook, vaultZonesDir } from '../../memory/textbook-zones.ts';
 import { ZONE_FORMAT, bookLessonKey, pickBookZones, workbookZonePage, zoneFile, type BookLayout, type BookLesson, type Workspace, type ZonePage, type ZoneWriter } from '../../schema/index.ts';
 
 export interface DevZoneLessonRow {
@@ -82,7 +78,7 @@ export async function listDevZones(ws: Workspace): Promise<{ books: DevZoneBook[
   for (const file of await listBooks(ws.paths.textbooks, null)) {
     const b = await loadBook(ws, file).catch(() => null);
     if (!b) { unreadable.push(file); continue; }
-    const meta = await readZoneBook(vaultZonesDir(ws.paths.textbooks, b.index.sha));
+    const meta = await readZoneBook(indexGeneration.get(b.index) ?? vaultZonesDir(ws.paths.textbooks, b.index.sha));
     const all = b.index.lessons;
     const depth = (l: BookLesson, seen = 0): number => { const up = l.parent ? all.find((x) => x.title === l.parent) : undefined; return up && seen < 6 ? 1 + depth(up, seen + 1) : 0; };
     const zones = await bookZones(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b.index);
@@ -146,7 +142,7 @@ export interface DevZonePage {
 export async function readDevZoneLesson(ws: Workspace, ref: LessonRef): Promise<{ file: string; title: string; sha: string; layout: string; tongbian: boolean; lessons: LessonRef['lessons']; focus?: LessonRef['focus']; which: 'vault' | 'rules' | 'mixed'; version: string; pages: DevZonePage[] }> {
   const { book } = ref;
   const draft = lessonDraft(book, ref);
-  const meta = await readZoneBook(vaultZonesDir(ws.paths.textbooks, book.index.sha));
+  const meta = await readZoneBook(indexGeneration.get(book.index) ?? vaultZonesDir(ws.paths.textbooks, book.index.sha));
   const which = pickBookZones(book.index, book.zones, ref.pages).which;
   const pages = ref.pages.map((n): DevZonePage => {
     const p = book.index.pages.find((x) => x.n === n)!;
@@ -186,34 +182,3 @@ export async function readDevWorkbook(ws: Workspace, name: string): Promise<{ ki
 }
 
 /** 页面交上来的几页 → 页号 → 原样(没交的那页记一句) */
-function rawPages(ref: LessonRef, pages: unknown): Map<number, unknown> {
-  const list = Array.isArray(pages) ? pages : [];
-  const out = new Map<number, unknown>();
-  for (const n of ref.pages) out.set(n, list.find((p) => p && typeof p === 'object' && (p as { page?: unknown }).page === n) ?? { __bad: '没交上来(一课的页要一起存)' });
-  return out;
-}
-
-export function checkDevZoneLesson(ref: LessonRef, pages: unknown): { problems: string[]; notes: string[] } {
-  const r = checkZonePages(ref.book, ref.lessons, rawPages(ref, pages));
-  return { problems: r.problems, notes: r.notes };
-}
-
-export class ZonesConflict extends Error {}
-
-/** 一课一起存:version 对不上(别处改过)抛 ZonesConflict;查出要改的不存,回 problems */
-export async function saveDevZoneLesson(ws: Workspace, ref: LessonRef, version: string, pages: unknown, now = new Date()): Promise<{ ok: boolean; wrote: number; problems: string[]; notes: string[] }> {
-  const checkVersion = async () => {
-    if ((await vaultVersion(ws, ref)) !== version) throw new ZonesConflict('这一课的分块在别处改过了');
-  };
-  await checkVersion();
-  const r = checkZonePages(ref.book, ref.lessons, rawPages(ref, pages));
-  if (r.problems.length) return { ok: false, wrote: 0, problems: r.problems, notes: r.notes };
-  const out = ref.pages.map((n) => snapZonePage(r.parsed.get(n)!, ref.book.index.pages.find((p) => p.n === n)!));
-  await writeZonePages(vaultZonesDir(ws.paths.textbooks, ref.book.index.sha), { title: ref.book.index.title, sha: ref.book.index.sha }, out, 'workbench', now, undefined, checkVersion);
-  return { ok: true, wrote: out.length, problems: [], notes: r.notes };
-}
-
-/** 还原成规则出的:删掉 vault 里这一课的页 */
-export async function restoreDevZoneLesson(ws: Workspace, ref: LessonRef): Promise<{ removed: number }> {
-  return { removed: await removeZonePages(vaultZonesDir(ws.paths.textbooks, ref.book.index.sha), ref.pages) };
-}

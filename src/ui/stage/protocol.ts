@@ -32,8 +32,11 @@ export type ToStage =
     paper?: { job: string; page: string };
     /** 现在这一页是小课堂:课包 / 视频在哪、孩子手上还没交的画、录像跟着放(follow);play = 页面要放老师那一段了(look 的 n,变了就放) */
     lecture?: { url: string; marks: unknown[]; follow?: boolean; play?: number };
-    /** 现在这一页是课本的目录:能点的那几项(课名、印在哪一行,场景坐标)、按下去那一行铺的颜色(老师的学科色);点中了回 open */
-    toc?: { color: string; entries: { title: string; box: [number, number, number, number] }[] };
+    /** 现在这一页是课本的目录:能点的那几项(课名、印在哪一行,场景坐标)、按下去那一行铺的颜色(老师的学科色);点中了回 open。
+     *  mark = 书签落在哪一行:那一行右端挂一截短书签,写着印刷页码;点它回 open,舞台翻过去后停在那一页 */
+    toc?: { color: string; entries: { title: string; box: [number, number, number, number] }[]; mark?: { title: string; page: number; printed: number } };
+    /** 这一册的书签(学校进度):夹在哪一页(PDF 页序号)、印着的页码、哪天夹的;n 变了 = 孩子刚夹下(落下来、出「放错了」)。没夹 = 不给 */
+    bookmark?: StageBookmark;
     /** 现在这一页是课本的一课、目录上还有下一项:这一课最后一页下面摆一行「下一课」,点中了回 open */
     next?: { title: string; k?: string };
     /** 作业本:滚到那一天(页面的目录上点的);n 变了才滚 */
@@ -44,8 +47,9 @@ export type ToStage =
     color?: string;
     /** 点读(课本的一课,这位老师有点读的声音):给了舞台才切课文、认分块里写了念法的块 */
     read?: StageRead }
-  /** peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它) */
-  | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' }
+  /** peek = 取课本的页码或板上的小图(话题的预览图,首页入口用;回 peek);unpick = 页面把点字的卡收了(舞台不再跟着那个字、不再标着它);
+   *  bookmark = 孩子在书签那一页又按了「学到这儿」:书签旁出一句夹在哪、哪天夹的 */
+  | { source: typeof STAGE_SOURCE; type: 'control'; action: 'toggle' | 'next' | 'prev' | 'play' | 'pause' | 'submit' | 'peek' | 'unpick' | 'bookmark' }
   /** 家长看录像时的小课堂(lesson 的 lecture.follow):录像这一刻停在课里的哪儿、在不在放、倍速、到这一刻画过的几处;页面每 100 毫秒发一次 */
   | { source: typeof STAGE_SOURCE; type: 'follow'; ms: number; playing: boolean; rate: number; marks: unknown[] };
 
@@ -55,6 +59,9 @@ export interface StageRing {
   outline: RingOutline;
   crop?: string;
 }
+
+/** 课本里的书签(学校进度)。printed = 0:那一页没印页码(旧标记) */
+export interface StageBookmark { page: number; printed: number; on?: string; n?: number }
 
 /** 首页半开的内页取 PDF 页码或舞台窗图。 */
 export type StagePreview = { page: string; pdfPage: number } | { page: string; image: string };
@@ -72,6 +79,8 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'pickAt'; at: [number, number, number, number] | null }
   /** 课本的目录上点了一项(toc 里的课名):页面自己先翻过去,再报给服务端 */
   | { source: typeof STAGE_SOURCE; type: 'open'; title: string }
+  /** 刚夹下书签旁边的「放错了」:回到上一次夹的地方(第一次夹的就拿掉) */
+  | { source: typeof STAGE_SOURCE; type: 'bookmark'; action: 'undo' }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
@@ -89,7 +98,7 @@ export type FromStage =
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
   /** 「给老师看」(窗里的图已经先交了,shot) */
-  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string }
+  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */

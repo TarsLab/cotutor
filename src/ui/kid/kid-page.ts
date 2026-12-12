@@ -40,7 +40,7 @@ import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
-import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_HTML, SCHOOL_JS } from './school-progress.ts';
+import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_JS } from './school-progress.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
 import { BOARD_MARK_JS } from './board-mark.ts';
@@ -509,7 +509,7 @@ ${SCHOOL_CSS}
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div>${SCHOOL_HTML}<div id="st-guide-tools" hidden><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -713,7 +713,13 @@ ${HOME_TILES_JS}
     return img;
   };
   // 等真正的图解出来再翻开封面。取不到 PDF 或照片时仍能认出册名。照片册不翻开(服务端也不给续页的图)，续着只挂书签。
+  // 夹着书签(学校进度)的课本:封面下沿露一截红尾巴，只表示里面夹着书签
   const entryFace = (t, b, art) => {
+    const face = bookFace(t, b, art);
+    if (b.cover?.kind === 'book' && b.cover.school) face.append(h('i', { class: 'home-school' }));
+    return face;
+  };
+  const bookFace = (t, b, art) => {
     const cover = art || coverArt(t, b.cover);
     // 其他学期靠整张封面认书，续到哪一课只写在角签上。
     if (b.kind === 'start' && b.cover?.kind === 'book') return homeFace(cover);
@@ -1376,8 +1382,7 @@ ${SCHOOL_JS}
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
     $('#st-toc').hidden = !d.toc;
-    $('#st-school').hidden = REEL || PREVIEW || !S.thread || BP.base !== 'textbook' || p?.kind !== 'book';
-    if (schoolVisit && ($('#st-school').hidden || schoolVisit.thread !== S.thread)) schoolClose();
+    bmLoad(p); bmButton(p);
     $('#st-nav').classList.toggle('on', d.toc);
     $('#st-prev').hidden = !d.prev; $('#st-next').hidden = !d.next;
     if (d.prev) $('#st-prev').setAttribute('aria-label', '上一课:' + d.prev);
@@ -1400,10 +1405,11 @@ ${SCHOOL_JS}
       const face = $('#cv-hold .vb-av').getBoundingClientRect(), frame = $('#st-frame').getBoundingClientRect();
       if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
     }
-    const key = JSON.stringify([LS.l, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper]);
+    const bm = bmStage(p);
+    const key = JSON.stringify([LS.l, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, bm]);
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries } } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries, ...(bm.tocMark ? { mark: bm.tocMark } : {}) } } : {}), ...(bm.bookmark ? { bookmark: bm.bookmark } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
 
   };
   /** 页铺满:舞台开一次,之后只换状态 */
@@ -1462,6 +1468,7 @@ ${SCHOOL_JS}
     if (m.type === 'error' && S.lecture && !S.lecture.watch && !REEL) { closeTutor(); return; }
     if (m.type === 'peek') {
       if (LS.l?.at === m.page) {
+        if (m.pdfPage) bmCenter(m.pdfPage);
         if (RD.closedGuide && m.pdfPage && m.pdfPage !== RD.closedGuide.page) RD.closedGuide = null;
         previewGot(m);
       }
@@ -1494,6 +1501,7 @@ ${SCHOOL_JS}
     }
     if (m.type === 'capture') { bpPick(m.camera === true); return; }
     // 目录上点了一项:自己先翻过去,再报给服务端(它照样翻、记下,不叫老师);还没进门(话题还没有)的不翻
+    if (m.type === 'bookmark') { if (m.action === 'undo') bmUndo(); return; }
     if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) bpGo(e); return; }
     // 点读:这一课切好了、轻点了一截
     if (m.type === 'readParts') { readPartsSet(m); lsShow(); return; }
@@ -1938,7 +1946,7 @@ __PHONICS_JS__
     lsStageMsg(m);
   });
   const closeStage = () => {
-    S.stage = null; schoolClose(); $('#st-school').hidden = true; pickHide(true);
+    S.stage = null; bmReset(); $('#st-mark').hidden = true; pickHide(true);
     frame.remove(); frame = null;
     stageClosed();
     $('#stage').classList.remove('on', 'hw', 'lcp', 'rdon');
@@ -2700,7 +2708,7 @@ __REEL_DOCK_JS__
     if (!RD.guide) return RD.closedGuide?.revision === material.revision ? RD.closedGuide : null;
     if (!info || !RD.mode || RD.revision !== material.revision) return null;
     const { id, method, from, fraction } = RD.guide;
-    return { base: RD.at, revision: material.revision, page: info.page, id, method, from,
+    return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from,
       step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done };
   };
   /** 书页与讲法按这一下定格。单次回信端口把图绑在同一个问题上，松手前翻页或转写晚到也不会串图。 */
@@ -2741,6 +2749,7 @@ __REEL_DOCK_JS__
     if (RD.guide) {
       q.set('guide', RD.guide.id); q.set('method', RD.guide.method);
       if (RD.revision) q.set('revision', RD.revision);
+      if (LS.material?.generation && LS.material.revision === RD.revision) q.set('generation', LS.material.generation);
     }
     if (audio) q.set('audio', '1');
     return new URL((ph ? '/api/kid/photo/read?' : '/api/kid/textbook/read?') + q, location.href).href;

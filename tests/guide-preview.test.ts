@@ -1,0 +1,117 @@
+/** 讲稿预览：剧本视图的短语、估时、体检、两版对照和待复核；家长试听整种讲法合成一条、回每一步的起点，再取同一份缓存。 */
+import './_check.ts';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makePdf } from './_text-pdf.ts';
+import { startFakeTts } from './_fake-tts.ts';
+import { BOOK_INDEX_VERSION, type BookExplanation, type ZonePack, type Zone } from '../src/schema/index.ts';
+import { askedThenAnswered, estimateTimes, methodChecks, pendingSteps, questionChecks, sayDiff, shortLabel, stepWords } from '../src/chalk/kit/guide-script.ts';
+
+// ---- 剧本视图 ----
+const steps = [
+  { say: '先指一指，哪句话能算出人数？', light: ['题干'] },
+  { say: '四乘三等于十二。', write: [{ at: '格1', text: '12' }], hit: '算式' },
+  { say: '为什么要除以二？' },
+];
+assert.deepEqual(askedThenAnswered(steps), [true, false, false], '最后一句以问句收尾不算问了就答');
+assert.deepEqual(askedThenAnswered([{ say: '你说呢？我来告诉你。' }]), [true], '同一句问完马上接上');
+const t = estimateTimes(steps);
+assert.equal(t.times[0], 0);
+assert.equal(t.times[1], Math.round((14 / 4.5) * 1000));
+assert.ok(t.end > t.times[2]);
+assert.equal(methodChecks({ id: 'm', name: '讲法', steps }).count, 1);
+assert.equal(methodChecks({ id: 'm', name: '讲法', steps: [{ say: '一'.repeat(300) }] }).long, true, '超过 60 秒');
+assert.deepEqual(questionChecks({ methods: [{ id: 'm', name: '讲法', steps }] }), []);
+assert.deepEqual(questionChecks({ methods: [{ id: 'm', name: '讲法', steps: [{ say: '看。' }] }] }), ['没有「从这里开始」的触点']);
+assert.deepEqual(stepWords(steps[0]), ['亮 题干']);
+assert.deepEqual(stepWords({ say: 'x', jump: { from: 'a', to: 'b', label: '+2' }, grid: { id: '右图', cut: 'move' } }), ['跳 a → b（+2）', '转动右图切下的一块']);
+assert.deepEqual(sayDiff('三格配七格，又是十个。', '第二排有三个，合起来也是十个。').filter((p) => p.op !== '=').length > 0, true);
+assert.equal(sayDiff('十个', '十个').length, 1);
+assert.deepEqual(
+  sayDiff('abc', 'axc').map((p) => p.op + p.text),
+  ['=a', '-b', '+x', '=c']
+);
+assert.equal(shortLabel('例 3'), '例3');
+assert.equal(shortLabel('练一练第 2 题'), '2');
+assert.equal(shortLabel('数学游戏'), '数学');
+
+// 待复核：改一步只那一步；步数变了整种；题区改了整题
+const script = (say: string, more: Partial<BookExplanation> = {}): Zone => ({
+  id: '1-1',
+  kind: 'problem',
+  label: '第 1 题',
+  box: [0, 0, 1000, 500],
+  explanation: { methods: [{ id: 'a', name: '甲', steps: [{ say: '一。' }, { say }] }, { id: 'b', name: '乙', steps: [{ say: '乙。' }] }], ...more },
+});
+const was = script('二。');
+assert.equal(pendingSteps(was, script('二。')).size, 0);
+assert.deepEqual([...pendingSteps(was, script('改了。'))], [['a', [1]]]);
+const longer = script('二。');
+longer.explanation!.methods[0].steps.push({ say: '三。' });
+assert.deepEqual([...pendingSteps(was, longer)], [['a', [0, 1, 2]]]);
+assert.deepEqual([...pendingSteps(was, { ...script('二。'), box: [0, 0, 1000, 600] })], [['a', [0, 1]], ['b', [0]]]);
+assert.deepEqual([...pendingSteps(undefined, script('二。'))].length, 2, '新题整题待复核');
+
+// ---- 家长试听：一种讲法整条合成 ----
+const home = await mkdtemp(join(tmpdir(), 'guide-preview-'));
+process.env.HOME = home;
+const fake = await startFakeTts();
+try {
+  process.env.COTUTOR_TTS_ENDPOINT = fake.url;
+  const { initWorkspace } = await import('../src/app/cli/init.ts');
+  const { loadWorkspace } = await import('../src/app/workspace.ts');
+  const { createContext, route } = await import('../src/app/http/app.ts');
+  const { bookIndex, pdfIdentity } = await import('../src/memory/textbook-pdf.ts');
+  const { jsonDigest } = await import('../src/memory/textbook-pack.ts');
+  const { installZonePack } = await import('../src/memory/textbook-install.ts');
+  const { root } = await initWorkspace({ slug: 'guide', dir: join(home, 'ws') });
+  const ws = loadWorkspace(root),
+    ctx = createContext(ws);
+  await mkdir(ws.paths.textbooks, { recursive: true });
+  const file = '数学二年级上册-试验版.pdf',
+    pdf = join(ws.paths.textbooks, file);
+  await writeFile(pdf, makePdf([['MAPLE 7x3'], ['BIRCH']]));
+  const id = await pdfIdentity(pdf),
+    index = (await bookIndex(ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file))!;
+  const explanation: BookExplanation = { methods: [{ id: 'count', name: '数一数', steps: [{ say: '先看第一排。' }, { say: '七乘三等于二十一。' }] }] };
+  const content: ZonePack['content'] = {
+    source: { sha256: id.sha256, bytes: id.bytes, pages: 2 },
+    extractor: BOOK_INDEX_VERSION,
+    revision: 1,
+    layout: 'math',
+    toc: [],
+    lessons: [{ title: '甲', from: 1, to: 2, pages: [1, 2], unit: null, no: null, kind: 'lesson' }],
+    pages: index.pages.map((p) => ({
+      page: p.n,
+      name: String(p.n),
+      kind: '正文',
+      printed: p.n,
+      base: jsonDigest(p),
+      zones: [{ id: p.n + '-1', kind: 'problem', label: '第 1 题', box: [0, 0, 1000, 1000], ...(p.n === 1 ? { explanation } : {}) }],
+    })),
+  };
+  await installZonePack(ws, JSON.stringify({ v: 4, sha256: jsonDigest(content), content }));
+  const read = (q: Record<string, string>) => route('GET', '/api/parent/books/guide-read?' + new URLSearchParams({ file, lesson: '甲@1', zone: '1-1', method: 'count', ...q }), ctx);
+  const got = await read({});
+  assert.equal(got.status, 200, JSON.stringify(got.json));
+  const body = got.json as { times: number[]; end: number; audio: string };
+  assert.equal(body.times.length, 2, '每一步一个起点');
+  assert.ok(body.times[1] > body.times[0] && body.end > body.times[1]);
+  assert.equal(fake.requests.length, 1);
+  assert.equal(fake.requests[0].sse, true, '带字的时间整条合成');
+  assert.equal(fake.requests[0].text, '先看第一排。七乘三等于二十一。');
+  const audio = await read({ audio: '1' });
+  assert.equal(audio.status, 200);
+  assert.equal(audio.contentType, 'audio/mpeg');
+  assert.equal(fake.requests.length, 1, '取声音用同一份缓存');
+  assert.equal((await read({ method: '没有' })).status, 404);
+  assert.equal((await read({ zone: '2-1' })).status, 404);
+  const model = await route('GET', '/api/parent/books/guides?' + new URLSearchParams({ file, lesson: '甲@1' }), ctx);
+  assert.equal((model.json as { lesson: string }).lesson, '甲@1', '页面靠它取整条配音');
+} finally {
+  await fake.close();
+  await rm(home, { recursive: true, force: true });
+}
+console.log('剧本短语、估时、体检、对照、待复核与家长整条试听通过');

@@ -1,13 +1,12 @@
 /**
  * 课堂按整课选用家庭的逐页分块，完整性由 schema 的 pickZones 判断。
- * 教材/.zones/<指纹> 兼容原 v3 文件；安装 v4 包后，当前代包含已绑定原 PDF 的页和索引。
- * 工作台写入当前代。缺少完整分块的课用工作区缓存的通用规则；完整包无需生成规则缓存。
+ * 已安装的页按 workspace 里的生效版本读取。未安装的家庭仍可使用 vault 旧目录和规则分块。
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
-import { activeZoneDir, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
+import { activeZoneDir, generationId, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 export { vaultZonesDir } from './textbook-disk.ts';
 import { layoutOf } from './textbook-index.ts';
 import { bookFingerprint, textbookFiles } from './textbook-pdf.ts';
@@ -55,10 +54,10 @@ export async function readZoneDir(dir: string): Promise<{ pages: Record<number, 
   return readPages(await activeZoneDir(dir));
 }
 
-async function readPages(dir: string) {
+async function readPages(dir: string, files?: readonly string[]) {
   const pages: Record<number, ZonePage> = {};
   const bad: string[] = [], old: string[] = [];
-  for (const f of await pageFiles(dir)) {
+  for (const f of files ?? await pageFiles(dir)) {
     const raw = await readFile(join(dir, f), 'utf8').then((s) => JSON.parse(s) as unknown).catch(() => undefined);
     if (raw && typeof raw === 'object' && !('v' in raw)) { old.push(f); continue; }
     const r = ZoneFileSchema.safeParse(raw);
@@ -187,15 +186,18 @@ export function ruleZonesOf(cacheDir: string, index: BookIndex): Promise<Record<
 }
 
 /**
- * 这一册的分块:规则出的(没有就现出)和 vault 里改好的。vault 的每次现读(编程助手、工作台随时会写;一册最多百来个小文件);
+ * 已安装的册按请求页号读。旧 vault 的逐页文件允许外部改动，兼容读取时重新核对。
  * problems = vault 里读不过形状的页(给家长端报一行)
  */
-export async function bookZones(textbooksDir: string, cacheDir: string, index: BookIndex): Promise<BookZones & { problems: string[] }> {
+export async function bookZones(textbooksDir: string, cacheDir: string, index: BookIndex, wanted?: readonly number[]): Promise<BookZones & { problems: string[] }> {
   const root = vaultZonesDir(textbooksDir, index.sha);
   const dir = indexGeneration.get(index) ?? await activeZoneDir(root);
-  const v = await readPages(dir);
+  const immutable = generationId(index);
+  const meta = immutable && wanted ? await readZoneBook(dir) : null;
+  const files = meta && wanted ? Object.keys(meta.pages).filter(name => wanted.includes(meta.pages[name].pdf)).map(zoneFile) : undefined;
+  const v = await readPages(dir, files);
   const problems = [...v.bad.map((f) => `教材/.zones/${index.sha}/${f} 读不出来,这一页的分块照规则出的`), ...(v.old.length ? [`教材/.zones/${index.sha}/ 里有 ${v.old.length} 页是旧版的分块(${v.old.slice(0, 3).join('、')}${v.old.length > 3 ? '…' : ''}),用不上了,照规则出的;要重新分块`] : [])];
-  if (index.pages.every(p => v.pages[p.n])) return { rules: {}, vault: v.pages, problems };
+  if (wanted ? wanted.every(n => v.pages[n]) : index.pages.every(p => v.pages[p.n])) return { rules: {}, vault: v.pages, problems };
   if (dir === root) return { rules: await ruleZonesOf(cacheDir, index), vault: v.pages, problems };
   // 局部交付的包也先读已有的课。pickZones 首次选到缺页的一课才需要这份默认分块。
   return {

@@ -1,4 +1,4 @@
-/** 孩子端课本面板是唯一写入口，两台设备用版本号确认看到的是同一次标记。老师和阅读器只读。 */
+/** 孩子端课本顶栏的「学到这儿」是唯一写入口，两台设备用版本号确认看到的是同一次标记。老师和阅读器只读。 */
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -27,7 +27,8 @@ export async function readSchoolProgress(root: string, source: string): Promise<
   }
 }
 
-export async function changeSchoolProgress(root: string, index: BookIndex, edit: SchoolChange) {
+/** on = 今天(本地日期)，夹书签时记下。 */
+export async function changeSchoolProgress(root: string, index: BookIndex, edit: SchoolChange, on: string) {
   if (index.sha256 !== edit.source) return { status: 409, json: { error: 'book_changed' } };
   if ('mark' in edit && !index.pages.some(p => p.n === edit.mark.page)) return { status: 400, json: { error: 'unknown_page' } };
   const file = progressFile(root, edit.source);
@@ -37,7 +38,7 @@ export async function changeSchoolProgress(root: string, index: BookIndex, edit:
     let next: SchoolProgress;
     if ('mark' in edit) {
       if (old.current?.page === edit.mark.page) return { status: 200, json: schoolView(index, old) };
-      next = { revision: old.revision + 1, current: edit.mark, previous: old.current };
+      next = { revision: old.revision + 1, current: { page: edit.mark.page, on }, previous: old.current };
     } else {
       if (old.previous === undefined) return { status: 200, json: schoolView(index, old) };
       next = { revision: old.revision + 1, current: old.previous };

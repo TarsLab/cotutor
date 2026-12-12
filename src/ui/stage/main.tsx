@@ -48,6 +48,7 @@ function App(): JSX.Element {
         if (m.action === 'submit') book.current?.submit();
         else if (m.action === 'unpick') book.current?.unpick();
         else if (m.action === 'peek') book.current?.peek();
+        else if (m.action === 'bookmark') book.current?.bookmarkTip();
         else lecture.current?.control(m.action);
       }
     };
@@ -71,11 +72,12 @@ function App(): JSX.Element {
   const onPickAt = useCallback((at: [number, number, number, number] | null) => post({ type: 'pickAt', at }), []);
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
+  const onBookmarkUndo = useCallback(() => post({ type: 'bookmark', action: 'undo' }), []);
   const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number) => post({ type: 'read', k, s, parts, nos, page, info, guideStep }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);
-  const onMaterial = useCallback((page: string, revision: string) => post({ type: 'material', page, revision }), []);
+  const onMaterial = useCallback((page: string, revision: string, generation?: string) => post({ type: 'material', page, revision, generation }), []);
   const onPreview = useCallback((preview: StagePreview) => post({ type: 'peek', ...preview }), []);
   const onBookShot = useCallback((box: Box, image: string, space?: PhotoSpace) => post({ type: 'shot', box, image, space }, courseView), [courseView]);
   const onLessonSubmit = useCallback((image?: string) => post({ type: 'submit', image }, courseView), [courseView]);
@@ -98,7 +100,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} bookmark={lesson.bookmark ?? null} onBookmarkUndo={onBookmarkUndo} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onRead={onRead} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

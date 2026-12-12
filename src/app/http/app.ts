@@ -56,7 +56,7 @@ import { photosOf } from '../../runtime/kid-input.ts';
 import { DEV_PAGE } from '../../ui/dev/dev-page.ts';
 import { devOverview } from './dev-overview.ts';
 import { ActivityConflict, checkDevActivity, findDevActivity, listDevActivities, readDevActivity, restoreDevActivity, saveDevActivity } from './dev-activities.ts';
-import { ZonesConflict, checkDevZoneLesson, devZoneLesson, listDevZones, readDevWorkbook, readDevZoneLesson, restoreDevZoneLesson, saveDevZoneLesson } from './dev-zones.ts';
+import { devZoneLesson, listDevZones, readDevWorkbook, readDevZoneLesson } from './dev-zones.ts';
 import { doctorWorkspace } from '../cli/doctor.ts';
 import { VOICE_GALLERY_PAGE } from '../../ui/dev/voice-gallery-page.ts';
 import { BusyError, Runner } from '../../runtime/runner.ts';
@@ -79,8 +79,10 @@ import { kidWords, readWords } from '../../scenes/photo-words/store.ts';
 import { imageSize } from '../../shared/jpeg.ts';
 import { bookFile, bookIndex } from '../../memory/textbook-pdf.ts';
 import { changeSchoolProgress, readSchoolProgress } from '../../memory/school-progress.ts';
-import { schoolEntries, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
+import { schoolPages, schoolView, SchoolChangeSchema } from '../../schema/school-progress.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
+import { questionIndex, questionText } from '../../memory/textbook-questions.ts';
+import { generationId } from '../../memory/textbook-disk.ts';
 import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
@@ -367,18 +369,18 @@ export async function parentReel(ctx: AppContext, tutor: string, date: string, t
 }
 
 /** 一册课本:索引和分块(src/memory/textbook-zones.ts;规则出的第一次用到时出);读不出 = null */
-async function bookOpen(ws: Workspace, name: string): Promise<LessonBook | null> {
+async function bookOpen(ws: Workspace, name: string, wanted?: number[], generation?: string): Promise<LessonBook | null> {
   const cache = join(ws.root, '.cotutor', 'textbooks');
-  const index = await bookIndex(ws.paths.textbooks, cache, name).catch(() => null);
+  const index = await bookIndex(ws.paths.textbooks, cache, name, false, generation).catch(() => null);
   if (!index) return null;
-  const zones = await bookZones(ws.paths.textbooks, cache, index).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
+  const zones = await bookZones(ws.paths.textbooks, cache, index, index.layout === 'math' ? wanted : undefined).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
   return zones ? { file: name, index, zones } : null;
 }
 
 /** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
 async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
   const want = bookPages(q.get('p') ?? '');
-  const book = want.length ? await bookOpen(ws, q.get('b') ?? '') : null;
+  const book = want.length ? await bookOpen(ws, q.get('b') ?? '', want, q.get('generation') ?? undefined) : null;
   if (!book) return null;
   const key = q.get('e');
   const at = bookLesson(book.index, key ?? q.get('l'));
@@ -689,24 +691,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return got ? { status: 200, json: got } : { status: 404, json: { error: 'no_such_workbook' } };
     }
     if (p === '/api/parent/books/say' && method === 'POST') return await sayBookPreview(ws, isObj(body) ? body : null);
-    if (p === '/api/dev/zones/lesson' || p === '/api/dev/zones/check') {
-      const src = method === 'GET' || method === 'DELETE' ? { b: url.searchParams.get('b'), l: url.searchParams.get('l') } : isObj(body) ? body : {};
-      if (typeof src.b !== 'string' || typeof src.l !== 'string') return { status: 400, json: { error: 'bad_request', message: '要 b(册名)和 l(课)' } };
-      const ref = await devZoneLesson(ws, src.b, src.l);
-      if (!ref) return { status: 404, json: { error: 'no_such_lesson' } };
-      if (p === '/api/dev/zones/check' && method === 'POST') return { status: 200, json: checkDevZoneLesson(ref, isObj(body) ? body.pages : null) };
-      if (p === '/api/dev/zones/lesson' && method === 'GET') return { status: 200, json: await readDevZoneLesson(ws, ref) };
-      if (p === '/api/dev/zones/lesson' && method === 'DELETE') return { status: 200, json: await restoreDevZoneLesson(ws, ref) };
-      if (p === '/api/dev/zones/lesson' && method === 'PUT') {
-        if (!isObj(body) || typeof body.version !== 'string') return { status: 400, json: { error: 'bad_request', message: '要 {b, l, version, pages}' } };
-        try {
-          return { status: 200, json: await saveDevZoneLesson(ws, ref, body.version, body.pages) };
-        } catch (err) {
-          if (err instanceof ZonesConflict) return { status: 409, json: { error: 'conflict', message: err.message } };
-          throw err;
-        }
-      }
-      return { status: 405, json: { error: 'method_not_allowed' } };
+    if (p === '/api/dev/zones/lesson' && method === 'GET') {
+      const ref = await devZoneLesson(ws, url.searchParams.get('b') ?? '', url.searchParams.get('l') ?? '');
+      return ref ? { status: 200, json: await readDevZoneLesson(ws, ref) } : { status: 404, json: { error: 'no_such_lesson' } };
     }
     if (p === '/api/workspace' && method === 'GET') return { status: 200, json: workspaceReport(ws) };
     if (p === '/api/config') {
@@ -905,7 +892,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
       return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
     }
-    // 目录预览可取在学册，读写学校进度须绑定孩子打开的课本。
+    // 目录预览可取在学册，读写书签(学校进度)须绑定孩子打开的课本。pages = 能夹的页(印着页码的)。
     const progress = p === '/api/kid/textbook/progress';
     if ((p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
@@ -922,9 +909,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!index || !index.sha256) return { status: 404, json: { error: 'not_found' } };
         if (method === 'PUT') {
           const change = SchoolChangeSchema.safeParse(body);
-          return change.success ? await changeSchoolProgress(ws.root, index, change.data) : { status: 400, json: { error: 'bad_request' } };
+          return change.success ? await changeSchoolProgress(ws.root, index, change.data, localDate(ctx.now())) : { status: 400, json: { error: 'bad_request' } };
         }
-        return { status: 200, json: { title: index.title, source: index.sha256, entries: schoolEntries(index),
+        return { status: 200, json: { source: index.sha256, pages: schoolPages(index),
           state: schoolView(index, await readSchoolProgress(ws.root, index.sha256)) } };
       }
       const base = name ? await bookBase(ws, name) : null;
@@ -1058,7 +1045,31 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
       const book = await kidBookMaterial(ws, url.searchParams);
       if (!book) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, json: kidBookLines(book.index.sha, book.pages, book.zones) };
+      const material = kidBookLines(book.index.sha, book.pages, book.zones);
+      const generation = generationId(book.index);
+      if (url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index)) {
+        const moving: Record<string, number[][]> = Object.create(null);
+        for (const pg of material.zones) walkZones(pg.zones, z => {
+          const script = z.explanation;
+          if (!script) return;
+          const hits = new Set(script.methods[0].steps.map(step => step.hit));
+          moving[z.id] = script.methods.map(m => m.steps.flatMap((step, i) => step.grid?.moves?.length || step.grid?.cut === 'move' ? [i] : []));
+          z.explanation = {
+            targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
+            methods: script.methods.map(m => ({ id: m.id, name: m.name, steps: m.steps.map(step => ({
+              say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
+            })) })),
+          };
+        });
+        return { status: 200, json: { ...material, generation, moving } };
+      }
+      return { status: 200, json: { ...material, generation } };
+    }
+    if (p === '/api/kid/textbook/guide' && method === 'GET') {
+      const q = url.searchParams, generation = q.get('generation');
+      const index = generation && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), q.get('b') ?? '', false, generation);
+      const json = index && await questionText(ws.root, index, Number(q.get('page')), q.get('id') ?? '');
+      return json ? { status: 200, body: Buffer.from(json), contentType: 'application/json' } : { status: 404, json: { error: 'not_found' } };
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
@@ -1343,6 +1354,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 家长端「首页」的接口(/api/parent/*)
     if (p === '/api/parent/member' || p.startsWith('/api/parent/member/')) return await parentMemberRoute(method, url, ctx, body);
+    if (p === '/parent/book-guides' && method === 'GET') {
+      const model = '/api/parent/books/guides?' + new URLSearchParams({ file: url.searchParams.get('file') ?? '', lesson: url.searchParams.get('lesson') ?? '' });
+      return { status: 200, html: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>随书讲稿</title><link rel="stylesheet" href="/stage/guide-review.css"><div id="root" data-model="${esc(model)}"></div><script type="module" src="/stage/guide-review.js"></script></html>` };
+    }
     if (p === '/api/parent/books' || p.startsWith('/api/parent/books/')) return await parentBooksRoute(method, url, ctx, client.upload);
     const phr = await parentHomeRoute(method, p, ctx, body); if (phr) return phr;
     const plr = await parentLookRoute(method, p, url, ctx, body); if (plr) return plr;

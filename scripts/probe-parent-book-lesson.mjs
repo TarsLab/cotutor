@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 在运行中的试用服务从家长书架选课，核对 PDF、分块、课堂文字、助手和工作台出口。
+ * 在运行中的试用服务从家长书架选课，核对 PDF、分块、课堂文字和原页试听。
  * PLAYWRIGHT_CORE=<已有 node_modules/playwright-core 的目录> node scripts/probe-parent-book-lesson.mjs
  *   --base <试用地址> --book 数学 --lesson 7～9的乘法口诀 [--engine chromium|webkit] [--phone]
- *   [--tap write|char|say] [--listen] [--shots <目录>]。--listen 会点「念一遍」，可给试用服务配 tests/_fake-tts.ts。
+ *   [--tap write|char|say|guide] [--listen] [--shots <目录>]。--listen 会播放选到的念法或讲稿，可给试用服务配 tests/_fake-tts.ts。
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -54,6 +54,15 @@ const ctx = await browser.newContext({
 const page = await ctx.newPage(),
   errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
+if (listen) await page.addInitScript(() => {
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    this.addEventListener('playing', () => {
+      if (this.currentSrc.startsWith('blob:') || this.currentSrc.includes('/api/parent/books/guide-read')) document.body.dataset.previewPlayed = 'yes';
+    }, { once: true });
+    return play.call(this);
+  };
+});
 const shot = async (name) => {
   if (shots) {
     await mkdir(shots, { recursive: true });
@@ -139,29 +148,11 @@ try {
     await page.getByRole('button', { name: '当孩子点', exact: true }).click();
     await shot('点块说明');
   }
-  if (listen) {
-    await page.evaluate(() => {
-      const play = HTMLMediaElement.prototype.play;
-      HTMLMediaElement.prototype.play = function () {
-        this.addEventListener('playing', () => (document.body.dataset.previewPlayed = 'yes'), { once: true });
-        return play.call(this);
-      };
-    });
+  if (listen && !hit.guide) {
     const audio = page.waitForResponse((r) => r.url().endsWith('/api/parent/books/say'));
     await page.getByRole('button', { name: '念一遍', exact: false }).click();
     assert.equal((await audio).status(), 200);
     await page.waitForFunction(() => document.body.dataset.previewPlayed === 'yes');
-  }
-  if (phone) assert.equal(await page.locator('.pv-workbench:visible').count(), 0);
-  else {
-    const popup = page.waitForEvent('popup');
-    await page.locator('.pv-workbench').click();
-    const dev = await popup;
-    await dev.waitForURL('**/dev#zones?**');
-    assert.equal(new URLSearchParams(new URL(dev.url()).hash.split('?')[1]).get('l'), row.key);
-    await dev.locator('#zones.on .zn-page canvas').first().waitFor({ timeout: 30000 });
-    assert.ok((await dev.locator('#zones.on').innerText()).includes(title));
-    await dev.close();
   }
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
@@ -170,6 +161,23 @@ try {
   assert.equal(await chooser.element().getAttribute('accept'), '.zones.json,application/json');
   await chooser.setFiles([]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.getByRole('link', { name: hit.guide ? '预览这道题' : '试听讲稿', exact: true }).click();
+  await page.locator('.steps .step, .script .empty').first().waitFor();
+  const at = new URL(page.url()).searchParams;
+  assert.equal(at.get('page'), String(p.n));
+  if (hit.guide) {
+    assert.equal(at.get('zone'), hit.selected);
+    assert.equal(at.get('method'), hit.guide.method);
+    assert.equal(at.get('step'), String(hit.guide.step));
+    await page.locator('.bk-guide').waitFor();
+    assert.ok(await page.locator('.steps .step.cur .say').innerText());
+    if (listen) {
+      const audio = page.waitForResponse((r) => r.url().includes('/api/parent/books/guide-read') && r.url().includes('audio=1'));
+      await page.getByRole('button', { name: '从这一步放', exact: true }).click();
+      assert.ok([200, 206].includes((await audio).status()));
+      await page.waitForFunction(() => document.body.dataset.previewPlayed === 'yes');
+    }
+  }
   assert.deepEqual(errors, []);
   console.log(engine, size, file, title, kind, hit.label, 'PDF、课堂文字、分块包入口、出口验证通过' + (listen ? '，已播放试听' : ''));
 } finally {

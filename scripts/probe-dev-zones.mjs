@@ -1,14 +1,7 @@
 #!/usr/bin/env node
 /**
  * 工作台「分块」页的手动验收(不进 pnpm test;要本机 Chrome、一个跑着的 serve,vault 的 教材/ 里放了课本 PDF;舞台包要打过,页图才画得出)。
- * 会写 vault 的 教材/.zones/(存一课、再还原),拿试用 workspace 跑:cotutor serve --sandbox --http --port <n>。
- * 在工作台的分块页依次验收这些操作。
- *   看(页图画出来、最外一层的块带叫法)→ 选中套在里面的一块(单击落最里面、同一处再点往外一层、面包屑)→ 改念法(顶上出「没存」那条)→
- *   拉边(吸到候选、画参考线)→ 当孩子点(说落到哪)→ 存规则出的那一课(问一次、整课进 vault)→ 还原(问一次、回到规则出的);每屏截一张。
- *
- * 用法:node scripts/probe-dev-zones.mjs --base http://127.0.0.1:47123 [--book 数学] [--lesson <课名>] [--shots <目录>](没给课:挑第一课规则出的、检查干净的)
- * 练习册(只看):--workbook <练习册/ 下的文件夹名>:页图出来、题带叫法、没有加一块和候选;单击落到小题、再点往外一层;
- * 右边只读、有「复制这一句」;当孩子点落到能写的格。不写 vault。
+ * 验证目录、逐页分块、内外层题区、模拟孩子轻点与练习册预览。试用服务用 cotutor serve --sandbox --http。
  */
 import { spawn } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -41,17 +34,15 @@ if (wbWant) {
 } else {
   list = await (await fetch(`${base}/api/dev/zones`)).json();
   book = list.books.find((b) => b.file.includes(bookWant));
-  /** 没给 --lesson:挑第一课规则出的、检查干净的(规则出的常有同名的「做一做」,那种要先改叫法才存得了) */
+  /** 未选课时取有题区可点的一课。 */
   for (const l of book?.lessons ?? []) {
-    if (!l.leaf || (lessonWant ? !l.title.includes(lessonWant) : l.which !== 'rules')) continue;
+    if (!l.leaf || (lessonWant && !l.title.includes(lessonWant))) continue;
     if (lessonWant) { lesson = l; break; }
     const d = await (await fetch(`${base}/api/dev/zones/lesson?b=${encodeURIComponent(book.file)}&l=${encodeURIComponent(l.key)}`)).json();
-    const c = await (await fetch(`${base}/api/dev/zones/check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ b: book.file, l: l.key, pages: d.pages.map((p) => p.zones) }) })).json();
-    if (!c.problems.length && d.pages.some((p) => p.zones.zones.some((z) => z.children?.length))) { lesson = l; break; }
+    if (d.pages.some((p) => p.zones.zones.some((z) => z.children?.length))) { lesson = l; break; }
   }
-  if (!book || !lesson) { console.error(`找不到《${bookWant}》${lessonWant ? `的「${lessonWant}」` : '里检查干净、规则出的一课'}`); process.exit(2); }
+  if (!book || !lesson) { console.error(`找不到《${bookWant}》${lessonWant ? `的「${lessonWant}」` : '里有题区的一课'}`); process.exit(2); }
   console.log(`《${book.file}》「${lesson.title}」`);
-  if (lesson.which !== 'rules') { console.error(`「${lesson.title}」现在用的不是规则出的(${lesson.which}),先在工作台还原再跑`); process.exit(2); }
   L = `${base}/api/dev/zones/lesson?b=${encodeURIComponent(book.file)}&l=${encodeURIComponent(lesson.key)}`;
   data = await (await fetch(L)).json();
   page = data.pages[0];
@@ -134,7 +125,7 @@ try {
     await mouse('mouseMoved', p1.x, p1.y); await mouse('mousePressed', p1.x, p1.y);
     for (let k = 1; k <= 5; k++) { await mouse('mouseMoved', p1.x + k * 8, p1.y + k * 4); await sleep(20); }
     await mouse('mouseReleased', p1.x + 40, p1.y + 20);
-    ok('拖不动:没有「没存」那一条', await evaluate(`document.querySelector('.zn-bar').hidden`) && before === JSON.stringify(sub.box));
+    ok('拖不动:没有「没存」那一条', await evaluate(`!document.querySelector('.zn-bar')`) && before === JSON.stringify(sub.box));
     // ---- ⑨ 当孩子点:点到能写的格 ----
     await clickEl(byText('.zn-tool .seg button', '当孩子点'));
     const write = regs.find((r) => r.kind === 'write');
@@ -174,27 +165,7 @@ try {
     }
     await shot('2-select.png');
 
-    // ---- ③ 改念法:顶上出「没存」那条 ----
-    await clickEl(`document.querySelector('#zn-say')`);
-    await send('Input.insertText', { text: '(试)' });
-    ok('改了念法:顶上一条「改了 1 处,没存」', await waitFor(`!document.querySelector('.zn-bar').hidden && /改了 1 处/.test(document.querySelector('.zn-bar').textContent)`));
-
-    // ---- ④ 拉边:拖选中的那块的右边,靠近一条字行的右边就吸上去 ----
-    const b = deep.z.box;
-    const e1 = await at(b[2], (b[1] + b[3]) / 2);
-    await mouse('mouseMoved', e1.x, e1.y);
-    await mouse('mousePressed', e1.x, e1.y);
-    const targets = [...page.cand.lines.map((l) => l.box[2]), ...page.cand.cells.map((c) => c.box[2])].filter((v) => v > b[2] + 8 && v < b[2] + 120).sort((x, y) => x - y);
-    const tx = targets[0] ?? b[2] + 30;
-    const e2 = await at(tx + 3, (b[1] + b[3]) / 2);
-    for (let k = 1; k <= 6; k++) { await mouse('mouseMoved', e1.x + (e2.x - e1.x) * k / 6, e1.y); await sleep(30); }
-    ok('拉边:吸上去时画参考线、说吸到哪', !targets.length || await waitFor(`/吸到/.test(document.querySelector('.zn-ov .zn-gl')?.textContent || '')`), targets.length ? '' : '旁边没有能吸的边');
-    await shot('4-drag.png');
-    await mouse('mouseReleased', e2.x, e2.y);
-    ok('松手:改了 2 处', await waitFor(`/改了 2 处/.test(document.querySelector('.zn-bar').textContent)`));
-    await clickEl(byText('.zn-bar button', '撤销'));
-    ok('撤销:回到 1 处', await waitFor(`/改了 1 处/.test(document.querySelector('.zn-bar').textContent)`));
-
+    ok('分块只能查看', await evaluate("!document.querySelector('#zn-say, .zn-bar button.primary')"));
     // ---- ⑤ 当孩子点 ----
     await clickEl(byText('.zn-tool .seg button', '当孩子点'));
     const write = regs.find((r) => r.kind === 'write');
@@ -204,23 +175,6 @@ try {
     await shot('3-kid.png');
     await clickEl(byText('.zn-tool .seg button', '选块'));
 
-    // ---- ⑥ 存规则出的那一课:问一次,整课进 vault ----
-    ok('检查过了,能存', await waitFor(`!document.querySelector('.zn-bar button.primary')?.disabled`));
-    await clickEl(`document.querySelector('.zn-bar button.primary')`);
-    ok('存:问一次,列每页是改的还是照规则出的抄', await waitFor(`/一起写进 vault/.test(document.querySelector('.modal')?.textContent || '') && /你改的/.test(document.querySelector('.modal').textContent)`));
-    await shot('5-save.png');
-    await clickEl(byText('.modal button', '存这一课'));
-    ok('存完:这一课用 vault 的,标工作台', await waitFor(`/工作台/.test(document.querySelector('.zn-ls.on')?.textContent || '') && document.querySelector('.zn-bar').hidden`));
-    const after = await (await fetch(L)).json();
-    ok('vault 里整课都在,记 workbench', after.which === 'vault' && after.pages.every((p) => p.by === 'workbench'));
-
-    // ---- 还原 ----
-    await clickEl(byText('.zn-left button', '还原成规则出的'));
-    ok('还原:问一次', await waitFor(`/还原成规则出的/.test(document.querySelector('.modal')?.textContent || '')`));
-    await shot('6-restore.png');
-    await clickEl(byText('.modal button', '删掉,还原'));
-    ok('还原完:回到规则出的', await waitFor(`/规则/.test(document.querySelector('.zn-ls.on')?.textContent || '')`));
-    ok('vault 里这一课没了', (await (await fetch(L)).json()).which === 'rules');
   }
   ok('页面没有脚本报错', errors.length === 0, errors.join(' | '));
 } finally {

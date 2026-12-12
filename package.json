@@ -1,10 +1,9 @@
 {
   "name": "cotutor",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "releaseNotes": [
-    "家长可以导入分块包，或按教材指纹从社区和会员获取。没有分块包的课继续照常使用",
-    "统编语文的园地按题朗读，识字表按字点读，词语表按词点读，跨页时跟随声音翻页",
-    "教材分块制作工具和技能移入独立的 textbook-zone 项目"
+    "孩子可以在数学课本原页点题听讲解，切换讲法，并就正在看的步骤追问",
+    "家长可以从会员服务更新随书讲稿，在书架查看已装单元并试听讲稿"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

@@ -25,7 +25,7 @@ button:hover,.btn:hover{background:var(--soft)}button:focus-visible,a:focus-visi
 .quiet,.link{background:transparent;color:var(--accent);border:0;padding:5px 4px}.dev{margin-left:auto;min-height:32px;font-size:13px;padding:4px 10px;color:var(--dim)}
 .card{background:white;border-radius:14px;overflow:hidden;margin-bottom:14px}.head,.book,.line{padding:12px 18px}.head{border-bottom:1px solid var(--line);gap:9px}.line+.line,.book+.line,.head+.line{border-top:1px solid #efece6}
 .book{gap:16px;padding-block:15px}.cover{width:56px;height:76px;border-radius:4px;flex:none;overflow:hidden;color:white;padding:6px;display:flex;flex-direction:column;justify-content:flex-end;font-weight:650;font-size:11px;line-height:1.4;box-shadow:inset 4px 0 #0001,0 1px 3px #0002}.cover img{width:100%;height:100%;object-fit:cover}
-.dot{width:10px;height:10px;border-radius:50%;flex:none}.meta,small,.sub{font-size:13px;color:var(--dim);font-weight:400}.meta{display:block;margin:3px 0}.tags,.actions,.row{flex-wrap:wrap;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}.meta,small,.sub{font-size:13px;color:var(--dim);font-weight:400}.meta{display:block;margin:3px 0}.school-mark{display:flex;align-items:center;gap:6px;color:#8f2a22}.school-mark::before{content:'';flex:none;width:7px;height:13px;background:#d8453b;clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%)}.tags,.actions,.row{flex-wrap:wrap;gap:6px}
 .chip{display:inline-block;background:#efece6;color:#5f5b54;border-radius:7px;font-size:13px;padding:3px 8px}.ok{background:#e5f4ea;color:var(--ok)}.warm{background:#f7e8de;color:#8f3f14}.warn{color:#99412b;background:#fcf1eb}
 .inbox{outline:2px solid #e7c7b2}.inbox .head{background:var(--warm)}.paper-icon{font-size:11px;border:1px solid #d8d2c6;border-radius:4px;color:var(--dim);padding:7px 3px}.section-label{margin:18px 10px 6px;color:var(--dim);font-size:14px}
 .drop{padding:14px;border:1px dashed #cfc7b9;border-radius:10px;margin:12px 18px;color:var(--dim);text-align:center;font-size:14px}.dragging::after{content:"松开放进待整理";position:fixed;inset:10px;z-index:8;border:3px dashed var(--accent);border-radius:16px;background:#fbf1eaed;display:grid;place-content:center;color:var(--accent);font-size:24px;pointer-events:none}
@@ -338,6 +338,9 @@ function cover(b, t) {
       : [t?.subject || '课本', term && h('span', {}, term[1]), term && h('span', {}, term[2])]
   );
 }
+/** 孩子在课本里夹的书签(学校进度):家长只看，不在这里挪 */
+const schoolMark = (b) => (b.school && !b.problem ? h('span', { class: 'meta school-mark' }, b.school) : null);
+
 function shelfPage(data) {
   const { inbox, teachers, books, stale, extra } = data;
   const elements = [
@@ -424,6 +427,7 @@ function shelfPage(data) {
             block('row', h('b', {}, title(b.file)), chip(t.chosen ? '在学 · 你选的' : '在学', 'active')),
             h('span', { class: 'meta' }, b.problem || b.pages + ' 页 · ' + b.total + ' 课' +
               (t.chosen ? '' : t.term && t.books.includes(b.file) ? ' · 照档案算的这学期' : t.all.length === 1 ? ' · 只有这一册' : '')),
+            schoolMark(b),
             !b.problem &&
               block(
                 'tags',
@@ -474,7 +478,8 @@ function shelfPage(data) {
       if (!other) continue;
       lines.push(block('line other', cover(other, t),
         block('grow', block('row', h('b', {}, title(file)), t.term && t.books.includes(file) && chip('这学期')),
-          h('span', { class: 'meta' }, other.problem || other.pages + ' 页 · ' + other.total + ' 课 · 分块 ' + other.done + '/' + other.total + ' 课')),
+          h('span', { class: 'meta' }, other.problem || other.pages + ' 页 · ' + other.total + ' 课 · 分块 ' + other.done + '/' + other.total + ' 课'),
+          schoolMark(other)),
         block('actions', !other.problem && toggle(file),
           !other.problem && btn('在学这本', () => save('use', file), 'quiet'),
           !other.problem && resultLink(file, '看结果 ›', t.tutor),
@@ -606,6 +611,8 @@ function resultPage(b) {
   };
   rows.push(fileLine('按 PDF 指纹查找分块包', '只发送原件指纹和兼容版本。有新包时覆盖其中的课。',
     block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
+  if (b.guideUnits?.length) rows.push(h('p', {}, '已装讲稿　' + b.guideUnits.map(u => u.title).join('、')));
+  if (b.hasLegacy) rows.push(h('a', { class:'btn', href:path('legacy', b.file), download:'textbook-zones.json' }, '导出原有分块'));
   els.push(card('分块', ...rows, units));
   if (!complete && report) els.push(report);
   els.push(

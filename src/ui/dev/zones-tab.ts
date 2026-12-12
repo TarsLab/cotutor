@@ -31,10 +31,6 @@ export const ZONES_CSS = `
   .zn-th small { font:11px var(--mono); color:var(--muted); }
   .zn-th .dot { position:absolute; right:2px; top:-3px; background:var(--warn-dot); box-shadow:0 0 0 2px var(--surface); }
 
-  .zn-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:10px 14px; border-radius:12px; background:var(--warn-soft); color:var(--warn); font-size:13px; }
-  .zn-bar[hidden] { display:none; }
-  .zn-bar b { font-size:13.5px; }
-  .zn-bar .acts { margin-left:auto; display:flex; gap:8px; }
 
   .zn-mid { display:flex; flex-direction:column; gap:10px; min-width:0; }
   .zn-tool { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; }

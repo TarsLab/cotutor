@@ -126,6 +126,18 @@ try {
   assert.equal(model.kind, 'say', '范字格不开卡,轻点念它所在的块');
   assert.match(model.detail, /按住「鱼」打开点字卡/, '点字要按住');
   assert.equal(previewTap(p, unfilled, x, y, 'math', true).kind, 'say');
+  const guided = structuredClone(first);
+  guided.zones[0].explanation = { methods: [{ id: 'whole', name: '整题', steps: [{ say: '看整题。' }] }] };
+  guided.zones[0].children![0].explanation = {
+    targets: { 右图: [[800, 800, 950, 950]] },
+    methods: [{ id: 'cut', name: '切拼', steps: [{ say: '看题目。' }, { hit: '右图', say: '转动右图。' }] }],
+  };
+  const figure = previewTap(p, guided, 900, 900, 'math', true);
+  assert.equal(figure.kind, 'guide');
+  assert.equal(figure.selected, '1-1.1', '课中小题优先于外层题区');
+  assert.deepEqual(figure.guide, { method: 'cut', step: 2 });
+  assert.deepEqual(previewTap(p, guided, 10, 10, 'math', false).guide, { method: 'cut', step: 1 }, '从题干可看无声字幕与动作');
+  assert.equal(previewTap(p, guided, x, y, 'math', true).kind, 'write', '可写格仍优先打开写字卡');
   assert.equal(previewTap(p, unfilled, x, y, 'prose', false).kind, 'none', '没有点读声时不声称会念');
   const para: ZonePage = { v: 3, page: 2, name: '1', kind: '正文', zones: [{ id: '1-1', kind: 'para', label: '第 1 段', box: [0, 0, 1000, 1000] }] };
   const read = previewTap(p, para, x, y, 'prose', true);

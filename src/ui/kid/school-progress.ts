@@ -1,85 +1,99 @@
-/** 课本顶栏的学校进度面板。翻书只提供初选页，点确认才保存；换话题后忽略上一本的迟到响应。 */
+/**
+ * 课本里的书签(学校进度)。顶栏最右「学到这儿」把书签夹在窗正中那一页(舞台 peek 报的页码);在书签那一页再按 = 舞台冒出夹在哪、哪天夹的。
+ * 先夹上再存:没存上书签滑回原处、不出字;两台设备撞了(409)重读一次再夹(后按的算),不问孩子。
+ * 「放错了」在舞台上(book.tsx),回 bookmark undo。翻页、目录、老师的「翻」都不挪书签。
+ */
 export const SCHOOL_CSS = `
-  #st-school { display:none; }
-  #stage.bp.bk #st-school:not([hidden]) { display:flex; align-items:center; gap:6px; height:40px; flex:none; padding:0 12px; font:600 16px/1 system-ui; border:0; border-radius:50%; background:white; color:var(--ink); box-shadow:0 2px 10px #0002; cursor:pointer; }
-  @media(max-width:650px) { #st-school span { display:none; } #stage.bp.bk #st-school:not([hidden]) { padding:0 10px; } }
-  #st-school svg { width:21px; height:21px; }
-  #school-panel { width:min(340px,calc(100vw - 48px)); box-sizing:border-box; border:0; border-radius:18px; padding:20px; color:var(--ink); background:var(--paper,#fffdf7); }
-  #school-panel::backdrop { background:#28261f55; }
-  #school-panel header, #school-panel footer { display:flex; gap:8px; align-items:center; justify-content:space-between; }
-  #school-panel h2 { margin:0; font-size:21px; }
-  #school-panel label { display:grid; gap:5px; margin:12px 0; font-size:14px; }
-  #school-panel select, #school-panel button { font:inherit; border:1px solid #c9c5b9; border-radius:9px; min-height:40px; padding:5px 10px; color:inherit; background:white; }
-  #school-panel #school-mark { background:#235943; color:white; border-color:#235943; }
+  #st-mark { display:none; }
+  #stage.bp.bk #st-mark:not([hidden]) { display:flex; align-items:center; gap:6px; flex:none; height:40px; padding:0 16px 0 12px; border:0; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; font:inherit; font-size:16px; font-weight:600; color:var(--ink); cursor:pointer; -webkit-tap-highlight-color:transparent; transition:background-color .2s, color .2s; }
+  #st-mark svg { width:20px; height:20px; fill:none; stroke:#d8453b; stroke-width:2; stroke-linejoin:round; transition:fill .2s; }
+  #stage.bp.bk #st-mark.on:not([hidden]) { background:#fbe4e1; color:#8f2a22; }
+  #st-mark.on svg { fill:#d8453b; }
+  #stage.bp.bk #st-mark:active { transform:scale(.96); }
+  @media (max-width:900px) {
+    #stage.bp.bk.rdon #st-mark span { display:none; }
+    #stage.bp.bk.rdon #st-mark:not([hidden]) { padding:0 10px; }
+  }
+  @media (max-width:599px) {
+    #st-mark span { display:none; }
+    #stage.bp.bk #st-mark:not([hidden]) { padding:0 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #st-mark, #st-mark svg { transition:none; } }
 `;
-export const SCHOOL_BUTTON = '<button type="button" id="st-school" title="学校进度" aria-label="学校进度" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/><path d="m9 9 2 2 4-4"/></svg><span>学校进度</span></button>';
-export const SCHOOL_HTML = `<dialog id="school-panel" aria-labelledby="school-title">
-  <header><h2 id="school-title">学校进度</h2><button id="school-close" type="button">关闭</button></header>
-  <p id="school-book"></p><p id="school-current" role="status"></p>
-  <label>学到哪一课<select id="school-entry"></select></label><label>课本页码<select id="school-page"></select></label>
-  <footer><button id="school-undo" type="button" hidden>撤销上次标记</button><button id="school-mark" type="button">我学到这里了</button></footer>
-</dialog>`;
+export const SCHOOL_BUTTON = '<button type="button" id="st-mark" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span>学到这儿</span></button>';
 export const SCHOOL_JS = `
-  const schoolPanel = $('#school-panel'), schoolEntry = $('#school-entry'), schoolPage = $('#school-page');
-  let schoolVisit = null;
-  const schoolClose = () => { schoolVisit = null; if (schoolPanel.open) schoolPanel.close(); };
-  const schoolPages = (preferred) => {
-    const entry = schoolVisit?.data?.entries.find(e => e.key === schoolEntry.value);
-    schoolPage.replaceChildren(...(entry?.pages || []).map(p => new Option('第 ' + p.printed + ' 页', p.page)));
-    if (entry?.pages.some(p => p.page === preferred)) schoolPage.value = String(preferred);
+  /** v = 这一册这一个话题(换了话题、关了课本就作废,迟到的回信不算);saved = 服务端认的;shown = 先夹上、还没存好的(undefined = 照 saved);n = 孩子夹过几次(舞台照它落下来、出「放错了」) */
+  const BM = { v: null, saved: null, shown: undefined, n: 0, seq: 0, ok: 0, chain: Promise.resolve(), center: 0, at: '' };
+  const bmToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const bmNow = () => BM.shown !== undefined ? BM.shown : BM.saved?.current || null;
+  /** 这一页能不能夹(印着页码的才行) */
+  const bmPrinted = (n) => BM.v?.pages?.get(n) || 0;
+  const bmReset = () => { BM.v = null; BM.saved = null; BM.shown = undefined; BM.center = 0; BM.at = ''; BM.chain = Promise.resolve(); };
+  /** 课本的一课里才有书签;录像、预览不夹 */
+  const bmHere = (p) => !REEL && !PREVIEW && S.thread && BP.base === 'textbook' && p?.kind === 'book' && p.title !== '目录';
+  const bmTake = (v, j) => { v.source = j.source; v.pages = new Map(j.pages.map(x => [x.page, x.printed])); BM.saved = j.state; };
+  /** 进了课本(目录也算:目录那一行要挂短书签)就取一次;话题变了重取 */
+  const bmLoad = (p) => {
+    if (REEL || PREVIEW || !S.thread || !S.date || BP.base !== 'textbook' || p?.kind !== 'book') return;
+    const key = S.tutor.name + '/' + S.thread;
+    if (BM.v?.key === key) return;
+    bmReset();
+    const v = BM.v = { key, url: '/api/kid/textbook/progress?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date, thread: S.thread }) };
+    api('GET', v.url).then(j => { if (BM.v === v) { bmTake(v, j); lsShow(); } }).catch(() => {});
   };
-  const schoolDraw = (v, message) => {
-    const { entries, title, state } = v.data;
-    const marked = entries.find(e => e.key === state.current?.entry);
-    const saved = state.current;
-    const label = saved && (saved.title ? '《' + saved.title + '》' : '') + (saved.printed ? '第 ' + saved.printed + ' 页' : 'PDF 第 ' + saved.page + ' 页');
-    $('#school-book').textContent = title;
-    $('#school-current').textContent = (message || '') + (saved ? '已学到' + label : '还没有标记学校进度');
-    schoolEntry.replaceChildren(...entries.map(e => new Option(entries.some(other => other.key !== e.key && other.title === e.title) ? e.title + '（第 ' + e.pages[0].printed + ' 页）' : e.title, e.key)));
-    const here = entries.find(e => e.key === v.entry);
-    schoolEntry.value = (here || marked || entries[0])?.key || '';
-    schoolPages(here && v.page || (schoolEntry.value === marked?.key ? saved?.page : null));
-    $('#school-mark').disabled = !schoolPage.value;
-    $('#school-undo').hidden = state.previous === undefined;
-    $('#school-undo').disabled = false;
+  /** 顶栏的「学到这儿」:窗正中那一页能夹才出;正夹着这一页是实心浅红 */
+  const bmButton = (p) => {
+    const b = $('#st-mark'), mark = bmNow();
+    const show = Boolean(bmHere(p) && BM.v?.pages && BM.at === LS.l?.at && bmPrinted(BM.center));
+    b.hidden = !show;
+    const on = show && mark?.page === BM.center;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-label', on ? '书签夹在这一页' : '学到这儿：把书签夹在这一页');
   };
-  const schoolLoad = async (v, message) => {
-    const data = await api('GET', v.url);
-    if (schoolVisit !== v) return;
-    v.data = data; schoolDraw(v, message);
-  };
-  const schoolOpen = async () => {
-    const p = LS.l && lessonPage(LS.l);
-    if (REEL || PREVIEW || !S.thread || p?.kind !== 'book') return;
-    const url = '/api/kid/textbook/progress?' + new URLSearchParams({ tutor:S.tutor.name, date:S.date, thread:S.thread });
-    const key = S.tutor.name + '/' + S.thread + '/' + p.id;
-    const page = PV.threadKey === key && Number.isInteger(PV.last) ? PV.last : LS.l.pdfPage;
-    const v = { url, thread:S.thread, entry:p.entry, page };
-    schoolVisit = v;
-    try { await schoolLoad(v); if (schoolVisit === v && !schoolPanel.open) schoolPanel.showModal(); }
-    catch { if (schoolVisit === v) { schoolClose(); toast('稍后再看看学校进度'); } }
-  };
-  const schoolSave = async (undo) => {
-    const v = schoolVisit;
-    if (!v?.data || v.busy || v.thread !== S.thread) return;
-    v.busy = true; $('#school-mark').disabled = $('#school-undo').disabled = true;
-    try {
-      const edit = undo ? {undo:true} : {mark:{page:Number(schoolPage.value)}};
-      const state = await api('PUT', v.url, {source:v.data.source, revision:v.data.state.revision, ...edit});
-      if (schoolVisit === v) { v.data.state = state; v.entry = state.current?.entry; v.page = state.current?.page; schoolDraw(v); }
-    } catch (e) {
-      if (schoolVisit === v) {
-        schoolDraw(v);
-        if (e.status === 409) {
-          try { await schoolLoad(v, '进度已更新。'); } catch { if (schoolVisit === v) toast('稍后再看看学校进度'); }
-        } else toast('稍后再标记一次');
+  /** 舞台报了窗正中是哪一页 */
+  const bmCenter = (n) => { if (BM.center === n && BM.at === LS.l?.at) return; BM.center = n; BM.at = LS.l?.at || ''; bmButton(LS.l && lessonPage(LS.l)); };
+  /** 存一次;撞了(409)重读,夹的再存一次,放错了就不撤了(那边已经改过) */
+  const bmPut = async (v, edit, seq) => {
+    for (let tries = 0; tries < 2; tries++) {
+      try {
+        const state = await api('PUT', v.url, { source: v.source, revision: BM.saved.revision, ...edit });
+        if (BM.v !== v) return;
+        BM.saved = state; if (edit.mark) BM.ok = seq;
+        break;
+      } catch (e) {
+        if (BM.v !== v || e.status !== 409 || tries) break;
+        try { const j = await api('GET', v.url); if (BM.v !== v) return; bmTake(v, j); } catch { break; }
+        if (!edit.mark || !bmPrinted(edit.mark.page)) break;
       }
-    } finally { v.busy = false; }
+    }
+    if (BM.v === v && BM.seq === seq) { BM.shown = undefined; lsShow(); }
   };
-  $('#st-school').onclick = schoolOpen;
-  $('#school-close').onclick = schoolClose;
-  schoolPanel.addEventListener('close', () => { if (!schoolPanel.open) schoolVisit = null; });
-  schoolEntry.onchange = () => schoolPages();
-  $('#school-mark').onclick = () => schoolSave(false);
-  $('#school-undo').onclick = () => schoolSave(true);
+  $('#st-mark').addEventListener('click', () => {
+    const v = BM.v, p = LS.l && lessonPage(LS.l), n = BM.center, printed = bmPrinted(n);
+    if (!v?.pages || !bmHere(p) || !printed) return;
+    if (bmNow()?.page === n) { postStage({ type: 'control', action: 'bookmark' }); return; }
+    const seq = ++BM.seq;
+    BM.shown = { page: n, printed, on: bmToday() }; BM.n++;
+    lsShow();
+    BM.chain = BM.chain.then(() => bmPut(v, { mark: { page: n } }, seq));
+  });
+  /** 舞台上刚夹下的书签旁按了「放错了」:书签回到上一次的地方;那一次没存上就不用撤 */
+  const bmUndo = () => {
+    const v = BM.v, mark = BM.seq;
+    if (!v?.pages) return;
+    const seq = ++BM.seq;
+    BM.shown = BM.saved?.current?.page === bmNow()?.page && BM.ok === mark ? (BM.saved.previous ?? null) : BM.saved?.current || null;
+    lsShow();
+    BM.chain = BM.chain.then(() => BM.ok === mark && BM.v === v ? bmPut(v, { undo: true }, seq) : (BM.seq === seq && (BM.shown = undefined, lsShow())));
+  };
+  /** 给舞台的:这一课上的书签;目录上书签落在的那一行(包着那一页的最小的一项) */
+  const bmStage = (p) => {
+    const mark = bmNow();
+    if (!mark || REEL || PREVIEW || p?.kind !== 'book') return {};
+    const printed = mark.printed || bmPrinted(mark.page);
+    if (p.title !== '目录') return { bookmark: { page: mark.page, printed, ...(mark.on ? { on: mark.on } : {}), n: BM.n } };
+    const row = (BP.toc?.entries || []).filter(e => Math.min(...e.page.pages) <= mark.page && mark.page <= Math.max(...e.page.pages))
+      .sort((a, b) => (Math.max(...a.page.pages) - Math.min(...a.page.pages)) - (Math.max(...b.page.pages) - Math.min(...b.page.pages)))[0];
+    return row && printed ? { tocMark: { title: row.title, page: mark.page, printed } } : {};
+  };
 `;

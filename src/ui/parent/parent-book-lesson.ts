@@ -18,13 +18,13 @@ body.preview .top{display:none}body.preview #view{display:flex;flex:1;min-height
 .pv-box span{position:absolute;top:-10px;left:4px;max-width:95%;overflow:hidden;white-space:nowrap;background:#596b83;color:white;font:11px/17px sans-serif;padding:0 4px;border-radius:4px}
 .pv-box.active{border-color:#b4531f;border-width:2px;background:#b4531f0b}.pv-box.inner{border-style:dashed;border-color:#b4531f}.pv-box.active span,.pv-box.inner span{background:#b4531f}
 .pv-cell{border:1px solid #df8b3b;background:#e7a05222;border-radius:2px}.pv-point{width:19px;height:19px;transform:translate(-50%,-50%);border:2px solid #292827;border-radius:50%;background:#fff9}
-.pv-side{display:flex;min-height:0;flex-direction:column;gap:14px}.pv-panel{padding-bottom:12px}.pv-panel p{font-size:14px;color:var(--dim);margin:10px 14px}.pv-summary{margin:8px 14px;padding:10px;background:var(--soft);border-radius:9px;font-size:15px}.pv-summary b{display:block}.pv-summary button{margin-top:6px}
+.pv-side{display:flex;min-height:0;flex-direction:column;gap:14px}.pv-panel{padding-bottom:12px}.pv-panel p{font-size:14px;color:var(--dim);margin:10px 14px}.pv-summary{margin:8px 14px;padding:10px;background:var(--soft);border-radius:9px;font-size:15px}.pv-summary b{display:block}.pv-summary .btn{margin-top:6px}
 .pv-text{flex:1;min-height:0;overflow:auto}.pv-lines{margin:10px;font-size:14px}.pv-lines div{white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 5px;border-radius:4px}.pv-lines .active{background:#f7e8dd}
 .pv-phone{display:none}.pv-page-error{position:absolute;inset:15% 10% auto;background:white;z-index:2;padding:8px}.pv-name{font-weight:550;text-decoration:none}.pv-name:hover{text-decoration:underline}
 @media(max-width:720px){
  body.preview main{padding:0}.pv-head{background:var(--ground);padding:12px 16px 8px;gap:3px;align-items:flex-start;flex-direction:column}.pv-head small:first-of-type{display:none}
  body.preview #view{gap:0}.pv-grid{display:flex;flex-direction:column;gap:0}.pv-dir{border-radius:0;flex:1}.pv-dir .pv-link{min-height:44px}
- .pv-pages,.pv-side,.pv-foot,.pv-workbench{display:none}.pv-open .pv-dir{display:none}.pv-open .pv-pages{display:block;flex:1;width:100%;border-radius:0;padding:14px 18px}
+ .pv-pages,.pv-side,.pv-foot{display:none}.pv-open .pv-dir{display:none}.pv-open .pv-pages{display:block;flex:1;width:100%;border-radius:0;padding:14px 18px}
  .pv-open .pv-side{display:none}.pv-open .pv-side.sheet{display:flex;max-height:48dvh;background:white;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0002;position:relative;gap:0;padding:9px 0 max(10px,env(safe-area-inset-bottom))}
  .sheet:before{content:'';display:block;min-height:4px;width:40px;margin:0 auto 4px;background:#d6d1c6;border-radius:4px}.sheet .pv-panel{border-radius:0}.sheet .pv-panel h2{border:0;padding:4px 16px}.sheet .pv-panel p{margin:4px 16px}
  .sheet .pv-text{display:none}.sheet.show-text .pv-text{display:block;flex:1 1 auto}.sheet.show-text .pv-hit{display:none}.pv-phone{display:flex;gap:8px;align-items:center;padding:4px 14px}.pv-phone button{min-height:42px}.pv-dismiss{margin-left:auto}
@@ -168,17 +168,15 @@ async function openPreview() {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('#modal').open) dismiss();
     });
-    const work = h(
-      'a',
-      { class: 'btn pv-workbench', href: '/dev#zones?' + new URLSearchParams({ b: file, l: row.key }), target: '_blank', rel: 'noopener' },
-      '在工作台改 ↗'
-    );
+    const guidesHref = '/parent/book-guides?' + new URLSearchParams({ file, lesson: row.key });
     const who = lesson.which === 'rules' ? '照规则分的块' : row.by === 'pack' ? '使用已安装的分块包' : row.by === 'workbench' ? '工作台存过这一课' : '助手分过这一课';
     const subject = b.teachers.find((t) => t.tutor === tutor)?.subject;
     head.lastElementChild.textContent = [subject, head.lastElementChild.textContent, lesson.pages.length + ' 页', who]
       .filter(Boolean)
       .join(' · ');
-    view.append(block('pv-foot', h('small', {}, who), work, btn('导入分块包', importPack, 'primary')));
+    const guideLink = h('a', { class: 'btn', href: guidesHref }, '试听讲稿');
+    head.append(guideLink);
+    view.append(block('pv-foot', h('small', {}, who), btn('导入分块包', importPack, 'primary')));
     grid.append(pages, side);
     dir.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
     let seq = 0,
@@ -263,6 +261,14 @@ async function openPreview() {
         summary.replaceChildren(hit.label ? '点在「' + hit.label + '」' : '点在这里', h('b', {}, hit.detail));
         summary.hidden = false;
         summary.dataset.kind = hit.kind;
+        const at = new URLSearchParams({ page: String(p.n) });
+        if (hit.guide) {
+          at.set('zone', hit.selected);
+          at.set('method', hit.guide.method);
+          at.set('step', String(hit.guide.step));
+        }
+        guideLink.href = guidesHref + '&' + at;
+        if (hit.guide) summary.append(h('a', { class: 'btn', href: guideLink.href }, '预览这道题'));
         if (hit.reading) {
           const play = btn('▶ 念一遍', () => listen(hit.reading, play));
           play.title = hit.reading.text;

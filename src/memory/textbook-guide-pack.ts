@@ -1,0 +1,73 @@
+/** 制作工具和会员上架器从同一份逐题源稿重建单元。题区、原页和示范格改变后须重新核定位置。 */
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { GuideSourceSchema, explanationProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
+
+export function guideAnchor(page: PackedPage, zone: PackedZone): string {
+  return jsonDigest({ page: page.base, id: zone.id, box: zone.box, rows: zone.rows, regions: zone.regions });
+}
+
+export async function buildGuideUnit(dir: string) {
+  const files = (await readdir(join(dir, 'questions'))).filter((f) => f.endsWith('.json')).sort();
+  const questions = await Promise.all(
+    files.map(async (name) => ({ name, text: await readFile(join(dir, 'questions', name), 'utf8') }))
+  );
+  return compileGuideUnit(await readFile(join(dir, 'base.zones.json'), 'utf8'), questions);
+}
+
+export function compileGuideUnit(base: string, questions: readonly { name: string; text: string }[]) {
+  const pack = parseZonePack(base);
+  checkCoverage(pack.content);
+  const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
+  function visit(page: PackedPage, zone: PackedZone) {
+    if (zone.explanation || anchors.has(zone.id)) throw new Error('底页夹带讲稿或题区重复：' + zone.id);
+    anchors.set(zone.id, { page, zone });
+    for (const child of zone.children ?? []) visit(page, child);
+  }
+  for (const page of pack.content.pages) for (const zone of page.zones) visit(page, zone);
+  for (const { name: file, text } of questions) {
+    try {
+      const q = GuideSourceSchema.parse(JSON.parse(text));
+      const target = anchors.get(q.zone);
+      if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone))
+        throw new Error('原页或题区已改变，请核对定位');
+      if (target.zone.explanation) throw new Error('同一题有两份源文件');
+      const errors = explanationProblems(q.explanation, target.zone.regions ?? []);
+      if (errors.length) throw new Error(errors.join('，'));
+      target.zone.explanation = q.explanation;
+    } catch (e) {
+      throw new Error(file + '：' + (e as Error).message);
+    }
+  }
+  pack.sha256 = jsonDigest(pack.content);
+  return pack;
+}
+
+/** 多个单元可交付同一课的底页。实编页优先，两个实编页相互冲突时整册原样保留。 */
+export function combineGuideUnits(
+  packs: readonly ReturnType<typeof parseZonePack>[],
+  source: string,
+  extractor: number,
+  revision: number
+) {
+  if (!packs.length) throw new Error('讲稿清单缺少单元');
+  const first = packs[0].content;
+  const catalogue = (c: typeof first) => jsonDigest([c.source, c.layout, c.toc, c.lessons]);
+  const shared = catalogue(first);
+  const pages = new Map<number, PackedPage>();
+  for (const { content } of packs) {
+    if (content.source.sha256 !== source || content.extractor !== extractor || catalogue(content) !== shared)
+      throw new Error('单元与这册原件、目录或提取版本不符');
+    checkCoverage(content);
+    for (const page of content.pages) {
+      const old = pages.get(page.page);
+      if (!old || (old.fallback && !page.fallback)) pages.set(page.page, page);
+      else if (!!old.fallback === !!page.fallback && jsonDigest(page) !== jsonDigest(old))
+        throw new Error('多个单元交付了冲突的页：' + page.page);
+    }
+  }
+  const content = { ...first, revision, pages: [...pages.values()].sort((a, b) => a.page - b.page) };
+  checkCoverage(content);
+  return { v: 4 as const, sha256: jsonDigest(content), content };
+}

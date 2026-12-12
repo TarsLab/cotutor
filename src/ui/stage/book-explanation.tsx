@@ -1,24 +1,24 @@
 /** 课本点题讲解的示范层。原图、答案格和触点共用 PDF 页坐标，回放任一步都从原图及已念到的字幕重建。 */
 import { useEffect, useId, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { walkZones, type BookExplanation, type Box, type LessonPage, type ZonePage, type ZoneRegion } from '../../schema/index.ts';
+import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import type { BookSheet } from '../../chalk/index.ts';
+import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
 
-interface PageGuide {
-  id: string; depth: number; page: number; top: number; sy: number; box: Box;
-  script: BookExplanation; regions: ZoneRegion[]; images: Record<string, string>;
+interface PageGuide extends BookGuideArea {
+  images: Record<string, string>;
   detail(id: string): Promise<string | undefined>;
 }
 export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number })[], canvases: Map<number, HTMLCanvasElement>, doc: PDFDocumentProxy | null): PageGuide[] {
   return zones.flatMap(p => {
     const sh = sheets.find(s => s.n === p.page);
-    const result: PageGuide[] = [];
-    if (sh) walkZones(p.zones, (z, depth) => {
-      if (!z.explanation) return;
-      const sy = sh.h * sh.s / 1000, images: Record<string, string> = {};
+    if (!sh) return [];
+    const sy = sh.h * sh.s / 1000;
+    return bookGuideAreas(p, sh.top, sy).map(g => {
+      const images: Record<string, string> = {};
       const paper = canvases.get(p.page);
-      if (paper?.width) for (const [id, grid] of Object.entries(z.explanation.grids ?? {})) {
+      if (paper?.width) for (const [id, grid] of Object.entries(g.script.grids ?? {})) {
         const [l, t, r, b] = grid.box, scale = paper.width / 1000;
         const thumb = document.createElement('canvas');
         thumb.width = Math.max(1, Math.round((r - l) * scale));
@@ -30,7 +30,7 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
         }
       }
       // 双击放大时只为正在讲的方格重画高清原件。每幅图整课共用一份，转到下一步不再开 PDF。
-      const grids = z.explanation.grids, details = new Map<string, Promise<string | undefined>>();
+      const grids = g.script.grids, details = new Map<string, Promise<string | undefined>>();
       const detail = (id: string) => {
         const cached = details.get(id);
         if (cached) return cached;
@@ -48,22 +48,9 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
         details.set(id, task);
         return task;
       };
-      result.push({ id: z.id, depth, page: p.page, top: sh.top, sy, box: z.box, script: z.explanation, regions: z.regions ?? [], images, detail });
+      return { ...g, images, detail };
     });
-    // 内题优先，同层命中较小的题区；相同框沿用编排顺序。
-    const area = (g: PageGuide) => (g.box[2] - g.box[0]) * (g.box[3] - g.box[1]);
-    return result.sort((a, b) => b.depth - a.depth || area(a) - area(b));
   });
-}
-const inside = (b: Box, x: number, y: number) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
-export function guideHit(guides: PageGuide[], x: number, sceneY: number) {
-  for (const g of guides) {
-    const y = (sceneY - g.top) / g.sy;
-    if (!inside(g.box, x, y)) continue;
-    const start = g.script.methods[0].steps.findIndex(s => s.hit && g.script.targets?.[s.hit]?.some(b => inside(b, x, y)));
-    return { id: g.id, start: Math.max(start, 0) };
-  }
-  return null;
 }
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;

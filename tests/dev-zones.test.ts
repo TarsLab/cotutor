@@ -4,7 +4,7 @@
  * 页面里内联的分块脚本能解析。书是 tests/_book.ts 造的那本(第 2 页加两格当候选),PDF 是假文件、指纹对上事先写好的索引缓存。
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bookIndexOf } from './_book.ts';
@@ -17,8 +17,7 @@ delete process.env.COTUTOR_WORKSPACE;
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { readZoneBook, vaultZonesDir } = await import('../src/memory/textbook-zones.ts');
-const { walkZones } = await import('../src/schema/index.ts');
+const { vaultZonesDir } = await import('../src/memory/textbook-zones.ts');
 const { DEV_PAGE } = await import('../src/ui/dev/dev-page.ts');
 type ZonePage = import('../src/schema/index.ts').ZonePage;
 
@@ -54,48 +53,10 @@ check('读一课:2–3 页、规则出的分块、候选(能写的格编号同�
 check('读一课:语文的行带每个字的左右(当孩子点认字)', one.layout === 'prose' && one.pages[0].cand.lines.some((l) => (l.ch?.length ?? 0) > 1));
 check('认不出的课 404', (await get('/api/dev/zones/lesson?b=' + encodeURIComponent(FILE) + '&l=没有这课@9')).status === 404 && (await get('/api/dev/zones/lesson?b=../x.pdf&l=小鱼吹泡泡@2')).status === 404);
 
-// ---- 边改边查 ----
-const pages = one.pages.map((p) => structuredClone(p.zones));
-const body = (ps: ZonePage[]) => ({ b: FILE, l: '小鱼吹泡泡@2', pages: ps });
-const chk = async (ps: ZonePage[]): Promise<{ problems: string[]; notes: string[] }> => (await route('POST', '/api/dev/zones/check', ctx, body(ps))).json as { problems: string[]; notes: string[] };
-check('查:原样是干净的', (await chk(pages)).problems.length === 0, JSON.stringify((await chk(pages)).problems));
-const dup = structuredClone(pages);
-const firstTwo: { label: string }[] = [];
-walkZones(dup[0].zones, (z, d) => { if (d === 0 && firstTwo.length < 2) firstTwo.push(z); });
-firstTwo[1].label = firstTwo[0].label;
-check('查:一课里叫法重名,说出来(同 textbook-zone check)', (await chk(dup)).problems.some((p) => p.includes('都叫「' + firstTwo[0].label + '」')), JSON.stringify((await chk(dup)).problems));
-check('查:少交一页,说一课的页要一起存', (await chk([pages[0]])).problems.some((p) => p.includes('第 3 页') && p.includes('一起存')));
-
-// ---- 存:查出要改的不存 ----
-const bad = (await route('PUT', '/api/dev/zones/lesson', ctx, { ...body(dup), version: one.version })).json as { ok: boolean; problems: string[] };
-check('存:有要改的不存', !bad.ok && bad.problems.length > 0 && !existsSync(vaultZonesDir(ws.paths.textbooks, sha)));
-
-// ---- 存:规则出的那一课整课写进 vault,记 workbench ----
-const mine = structuredClone(pages);
-let said = '';
-walkZones(mine[0].zones, (z) => { if (!said && z.kind === 'para') { z.say = '小鱼吹泡泡。'; z.teacher = { goal: '读通第 1 段' }; said = z.id; } });
-const ok = (await route('PUT', '/api/dev/zones/lesson', ctx, { ...body(mine), version: one.version })).json as { ok: boolean; wrote: number; problems: string[] };
-const vdir = vaultZonesDir(ws.paths.textbooks, sha);
-const meta = await readZoneBook(vdir);
-check('存:没改的第 3 页也照规则出的抄进去,一课凑齐;book.json 记工作台', ok.ok && ok.wrote === 2 && existsSync(join(vdir, '001.json')) && existsSync(join(vdir, '002.json')) && meta?.pages['1']?.by === 'workbench' && meta?.pages['1']?.pdf === 2 && meta?.pages['2']?.by === 'workbench', JSON.stringify(ok));
-const saved = JSON.parse(readFileSync(join(vdir, '001.json'), 'utf8')) as ZonePage;
-let got = '';
-walkZones(saved.zones, (z) => { if (z.id === said) got = (z.say ?? '') + '|' + (z.teacher?.goal ?? ''); });
-check('存:念法、给老师的写进去了', got === '小鱼吹泡泡。|读通第 1 段', got);
-const after = (await get<Lesson>(L)).json;
-const row = (await get<List>('/api/dev/zones')).json.books[0].lessons.find((l) => l.key === '小鱼吹泡泡@2');
-check('存完:这一课用 vault 的,每页记着谁存的;列表上也标工作台', after.which === 'vault' && after.pages.every((p) => p.by === 'workbench') && row?.which === 'vault' && row.by === 'workbench', JSON.stringify(row));
-
-// ---- 别处改过:409 ----
-const stale = (await route('PUT', '/api/dev/zones/lesson', ctx, { ...body(mine), version: one.version }));
-check('存:拿着旧的 version(别处改过了)409', stale.status === 409, String(stale.status));
-const again = (await route('PUT', '/api/dev/zones/lesson', ctx, { ...body(after.pages.map((p) => p.zones)), version: after.version })).json as { ok: boolean };
-check('存:拿新的 version 能接着存', again.ok);
-
-// ---- 还原成规则出的 ----
-const del = (await route('DELETE', L, ctx)).json as { removed: number };
-const back = (await get<Lesson>(L)).json;
-check('还原:删掉 vault 里这一课的两页,回到规则出的', del.removed === 2 && back.which === 'rules' && !existsSync(join(vdir, '001.json')), JSON.stringify(del));
+for (const method of ['PUT', 'DELETE']) {
+  const res = await route(method, L, ctx, { b: FILE, l: fish?.key, pages: [] });
+  check('家庭课本分块只读 ' + method, res.status >= 400 && !existsSync(vaultZonesDir(ws.paths.textbooks, sha)));
+}
 
 // ---- 课本换过:旧指纹的分块 ----
 const old = vaultZonesDir(ws.paths.textbooks, 'abcdef0123456789');

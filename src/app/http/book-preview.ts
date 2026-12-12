@@ -2,13 +2,19 @@
  * 家长「看一课」按课堂实际挑中的页和分块给预览，点的位置换成课堂坐标后判断。
  * GET /api/parent/books/lesson?file&lesson[&tutor]。加 page、x、y（页上千分比）取这一下的结果。
  * POST /api/parent/books/say。家长按 {b,lesson,zone,tutor,version} 念已存的块，工作台用 {b|w,text} 试听草稿。
+ * GET /api/parent/books/guide-read?file&lesson&zone&method[&tutor][&audio=1]。一种讲法整条合成，取文与孩子端点读讲稿同一份（同一条缓存）。
  */
 import { createHash } from 'node:crypto';
-import { bookCellsOf, bookPick, bookReadParts, bookRegions, bookSayZones, bookSheets, readClauseAt, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
+import { bookGuideAreas, guideHit } from '../../chalk/kit/book-guide.ts';
+import { basename } from 'node:path';
+import { bookCellsOf, bookPick, bookReadParts, bookReadTexts, bookRegions, bookSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
-import { synthesize } from '../../media/tts.ts';
+import { indexGeneration } from '../../memory/textbook-disk.ts';
+import { readZoneBook } from '../../memory/textbook-zones.ts';
+import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { bookSlateParts, clipNote } from '../../runtime/context/board-pack.ts';
 import {
+  zonesKidPage,
   canonicalSubject,
   bookPartPage,
   cardVoice,
@@ -128,6 +134,14 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
   const blocks = frames(zp.zones, new Map());
   const under = blocks.filter((z) => contains(z.box, x, y)).sort((a, b) => area(a.box) - area(b.box));
   const writable = bookCellsOf(pages, sheets, zones).find((c) => c.kind !== 'model' && contains(c.box, sx, sy));
+  if (!writable && layout === 'math') {
+    const hit = guideHit(bookGuideAreas(zp), x, y);
+    if (hit) return {
+      kind: 'guide', selected: hit.id, label: hit.label,
+      detail: '从「' + hit.name + '」第 ' + (hit.start + 1) + ' 步开始讲解。',
+      guide: { method: hit.method, step: hit.start + 1 },
+    };
+  }
   const letter = bookPick(pages, sheets, sx, sy);
   const hold = letter ? '按住「' + letter.c + '」打开点字卡。' : '';
   const parts = hear && !writable ? bookReadParts(pages, sheets, zoneBlocks(pages, zones, layout), layout) : [];
@@ -202,4 +216,37 @@ export async function bookPreview(ws: Workspace, file: string, q: URLSearchParam
       return { n: p.n, w: p.w, h: p.h, printed: p.printed, blocks: frames(z?.zones ?? [], continuations), cells };
     })
   });
+}
+
+/** 审稿器与家庭试听共用逐页数据，家庭预览显示该册已安装的修订。 */
+export async function guidePreview(ws: Workspace, file: string, lesson: string | null): Promise<RouteResult> {
+  const got = await pickedLesson(ws, file, lesson);
+  if (!got) return error(404, '找不到这一课');
+  const { book, title, pages, picked } = got;
+  const generation = indexGeneration.get(book.index);
+  const meta = generation && await readZoneBook(generation);
+  return ok({ title, family: true, file, lesson, source: book.index.sha256, pdf: '/api/kid/textbook/pdf?' + new URLSearchParams({ b: file }),
+    revision: meta ? meta.pack?.revision : undefined, commit: meta ? meta.pack?.commit : undefined,
+    pages: pages.map(p => ({ ...zonesKidPage(picked.pages.find(z => z.page === p.n) ?? { page: p.n, zones: [] }), printed: p.printed })),
+  });
+}
+
+/** 家长试听按孩子听到的放：整种讲法一条配音，回每一步从第几毫秒起；没配点读声或合成失败 404，页面改用估时。 */
+export async function guideReadPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
+  const got = await pickedLesson(ws, file, q.get('lesson'));
+  if (!got) return error(404, '找不到这一课');
+  const tutor = matchingTutor(ws, file, q.get('tutor'));
+  const voice = tutor && cardVoice(ws.config.tutors, tutor);
+  if (!voice) return error(404, '没有配点读的声音');
+  const { book, pages, picked } = got;
+  const texts = bookReadTexts(pages, zoneBlocks(pages, picked.pages, book.index.layout), book.index.layout);
+  const part = texts.find((t) => t.guide?.id === q.get('zone'));
+  const preset = part?.guide?.script.methods.find((m) => m.id === q.get('method'));
+  if (!part || !preset) return error(404, '这道题没有这种讲法');
+  const read = [{ ...part, sents: preset.steps.map((s) => s.say) }];
+  const r = await synthesizeTimed({ text: readLessonText(read), voice, pronunciation: { ...part.phonics } }, { cacheDir: ws.dirs.tts, env: process.env });
+  if (!r.file) return error(404, r.error ?? '没合成出来');
+  if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
+  const { times, end } = readTimes(read, r.words, pages);
+  return ok({ times: times[0], end, audio: basename(r.file, '.mp3') });
 }

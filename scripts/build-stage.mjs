@@ -29,7 +29,7 @@ await mkdir(out, { recursive: true });
 const t0 = Date.now();
 const r = await build({
   // cover.js:孩子端首页画课本封面用的那一小块(src/ui/stage/pdf.ts),不带 React、excalidraw
-  entryPoints: { stage: join(root, 'src', 'ui', 'stage', 'main.tsx'), cover: join(root, 'src', 'ui', 'stage', 'pdf.ts') },
+  entryPoints: { 'guide-review': join(root, 'src', 'ui', 'stage', 'guide-review.tsx'), stage: join(root, 'src', 'ui', 'stage', 'main.tsx'), cover: join(root, 'src', 'ui', 'stage', 'pdf.ts') },
   bundle: true,
   outdir: out,
   entryNames: '[name]',

@@ -7,9 +7,10 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { bookReadTexts, zoneBlocks } from '../src/chalk/kit/book.ts';
+import { walkZones } from '../src/schema/zones.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 
@@ -17,7 +18,7 @@ const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process
 const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', out = opt('--out');
 if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-const pack = readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const pack = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
 const material = JSON.parse(pack).content.pages;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
@@ -28,6 +29,36 @@ try {
   assert.equal(imported.status, 200, await imported.text());
   browser = await playwright[engine].launch(engine === 'chromium'
     ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'] } : {});
+  // 同一份原页模拟只有前两步的上版，核对两版并排、待复核和退出对照后停的步。
+  const review = await browser.newPage();
+  await review.route('**/api/parent/books/guides?*', async route => {
+    const response = await route.fetch();
+    const model = await response.json(), previous = structuredClone(model.pages);
+    walkZones(previous.find(p => p.page === 81).zones, z => {
+      if (z.id !== '76-1.3') return;
+      const method = z.explanation.methods.find(m => m.id === '配十');
+      method.steps = method.steps.slice(0, 2);
+      method.steps[1] = { ...method.steps[1], say: '上版第二步。', caption: '上版第二步。' };
+    });
+    await route.fulfill({ json: { ...model, family: false, previous } });
+  });
+  const at = new URLSearchParams({ file: basename(file), lesson: '7～9的乘法口诀@78', page: '81', zone: '76-1.3', method: '配十', step: '2' });
+  await review.goto(service.base + '/parent/book-guides?' + at);
+  const second = review.locator('.bk-guide[data-zone="76-1.3"][data-method="配十"][data-step="1"]');
+  await second.waitFor();
+  const compare = review.getByRole('button', { name: '对照上版' });
+  await compare.click();
+  assert.equal(await review.locator('.side.before .cap-line').innerText(), '上版第二步。');
+  assert.notEqual(await review.locator('.side.now .cap-line').innerText(), '上版第二步。');
+  assert.match(await review.locator('.steps .step.cur .say del').first().innerText(), /上版第二步/);
+  assert.match(await review.locator('.steps .step[data-step="1"] .tags').innerText(), /待复核/);
+  assert.match(await review.locator('.rail .change').first().innerText(), /待复核/);
+  await review.locator('.steps .step[data-step="2"]').click();
+  assert.equal(await review.locator('.side.before .cap-line').innerText(), '上版没有第 3 步');
+  assert.equal(await review.getByRole('button', { name: '先上版再本次' }).isDisabled(), true);
+  await compare.click();
+  await review.locator('.bk-guide[data-zone="76-1.3"][data-method="配十"][data-step="2"]').waitFor();
+  await review.close();
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   await page.addInitScript(() => {
     if (window !== window.top) return;
@@ -214,9 +245,9 @@ try {
   await page.waitForFunction(() => {
     const grid = document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-guide-grid');
     const r = grid?.getBoundingClientRect(), controls = document.querySelector('#st-guide-tools')?.getBoundingClientRect();
-    const school = document.querySelector('#st-school').getBoundingClientRect();
+    const mark = document.querySelector('#st-mark').getBoundingClientRect();
     return r?.width > 125 && r.x >= 0 && r.right <= innerWidth && controls?.width > 0 && controls.right <= innerWidth
-      && school.width > 0 && school.x >= 0 && school.right <= innerWidth;
+      && mark.width > 0 && mark.x >= 0 && mark.right <= innerWidth;
   });
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.waitForFunction(() => {
@@ -279,6 +310,31 @@ try {
     await page.locator('#st-guide-close').tap();
     await guide.waitFor({ state: 'detached' });
   };
+  // 窗正中停在这一页，按「学到这儿」夹书签；「放错了」撤回，再夹一次。
+  const markHere = async (printed) => {
+    const off = () => page.evaluate(({ index }) => {
+      const frame = document.querySelector('#st-frame'), offset = frame.getBoundingClientRect();
+      const sheets = [...frame.contentDocument.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+      const r = sheets[index].getBoundingClientRect();
+      return r.y + r.height / 2 - offset.height / 2;
+    }, { index });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const dy = await off();
+      if (Math.abs(dy) < 40) break;
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: dy });
+    }
+    const mark = page.locator('#st-mark'), ribbon = stage.locator('.bk-ribbon');
+    await mark.waitFor();
+    await mark.tap();
+    await ribbon.waitFor();
+    await stage.locator('.bk-rb-undo').tap();
+    await ribbon.waitFor({ state: 'detached' });
+    await mark.tap();
+    await ribbon.waitFor();
+    await page.waitForFunction(() => document.querySelector('#st-mark').classList.contains('on'));
+    await mark.tap();
+    await stage.locator('.bk-rb-tip').filter({ hasText: '第 ' + printed + ' 页' }).waitFor();
+  };
   await closeGuide();
   // 从第五单元点印在 PDF 上的题号或栏目图标，跨页打开图中的小题。
   await page.setViewportSize({ width: 744, height: 1133 });
@@ -302,6 +358,7 @@ try {
       if (id === '77-1') assert.equal(await guide.locator('.bk-guide-tint').count(), 9);
       await closeGuide();
     }
+    if (printed === 75) await markHere(printed);
     if (printed === 74) {
       await tapBox([825,614,825,614]);
       await guide.locator('.bk-guide-link').nth(4).waitFor();
@@ -309,26 +366,16 @@ try {
       await closeGuide();
     }
   }
-  // 在临时孩子端读到第83页，再主动标记学校教到第75页。下一轮同时收到读到的题和学校进度。
-  const school = page.locator('#school-panel'), status = school.locator('#school-current');
-  await page.locator('#st-school').tap();
-  await status.filter({ hasText: '还没有标记学校进度' }).waitFor();
-  await school.locator('#school-entry').selectOption({ label: '7～9的表内乘、除法' });
-  await school.locator('#school-page').selectOption({ label: '第 75 页' });
-  await school.locator('#school-mark').tap();
-  await status.filter({ hasText: '第 75 页' }).waitFor();
-  await school.locator('#school-close').tap();
+  // 书签夹在第75页，再读到第83页。下一轮同时收到读到的题和学校进度。
   await tapBox([642,357,642,357]);
   await stage.locator('.bk-guide[data-zone="83-1"][data-step="4"]').waitFor();
   const cars = await ask('为什么要除以二', false, false);
   assert.match(cars, /课本第 83 页，PDF 第 88 张，例 6/u);
   assert.ok(cars.includes('为什么要除以二') && cars.includes('十二人里有几组两人') && cars.includes('的完整备课讲稿'), cars);
-  assert.ok(cars.includes('〈7～9的乘法口诀〉第75页。'), cars);
-  await page.locator('#st-school').tap();
-  await status.filter({ hasText: '第 75 页' }).waitFor();
-  await school.locator('#school-undo').tap();
-  await status.filter({ hasText: '还没有标记学校进度' }).waitFor();
-  await school.locator('#school-close').tap();
+  assert.match(cars, /〈7～9的乘法口诀〉第75页（\d+月\d+日标记）。/u);
+  // 书签还夹在第75页；窗正中是第83页，「学到这儿」是空心的。
+  assert.equal(await stage.locator('.bk-ribbon').count(), 1);
+  assert.ok(!(await page.locator('#st-mark').getAttribute('class'))?.includes('on'));
   // 同一册、同一道题、同样多的步骤，在孩子仍开着旧书页时换稿。
   const updated = JSON.parse(pack), parent = updated.content.pages.find(p => p.page === 81).zones[0];
   const newSay = '现在请看新版讲法。';
@@ -336,22 +383,31 @@ try {
   const counts = [1, 9, 16, 32];
   parent.explanation = { methods: counts.map(n => ({ id: '分组' + n, name: '分组' + n,
     steps: [{ say: '观察每一组的圆点。', groups: { each: n, from: n, to: n === 1 ? 1 : n - 1 }, paper: '看图数一数。' }] })) };
+  const car = updated.content.pages.find(p => p.page === 88).zones.find(z => z.id === '83-1');
+  car.explanation.methods[0].steps[4].say = '这句话只会出现在下一版。';
   updated.content.revision++; updated.sha256 = jsonDigest(updated.content);
   const install = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(updated) });
   assert.equal(install.status, 200, await install.text());
+  await tapBox([642,357,642,357]);
+  await stage.locator('.bk-guide[data-zone="83-1"][data-step="4"]').waitFor();
+  const afterUpdate = await ask('安装新版后追问旧讲法', false, false);
+  assert.match(afterUpdate, /课本第 83 页，PDF 第 88 张/u);
+  assert.ok(!afterUpdate.includes('这句话只会出现在下一版。'));
   assert.match(voiceUrl.searchParams.get('revision') ?? '', /^[0-9a-f]{16}$/);
-  assert.equal((await fetch(voiceUrl)).status, 409);
+  assert.ok(voiceUrl.searchParams.get('generation'), '播放绑定安装时生效的版本');
+  assert.equal((await fetch(voiceUrl)).status, 200);
   const staleAudio = new URL(voiceUrl); staleAudio.searchParams.set('audio', '1');
-  assert.equal((await fetch(staleAudio)).status, 409);
+  assert.equal((await fetch(staleAudio)).status, 200);
   staleAudio.searchParams.delete('revision');
   assert.equal((await fetch(staleAudio)).status, 409);
+  linesUrl.searchParams.delete('summary');
   const fresh = await (await fetch(linesUrl)).json();
   assert.notEqual(fresh.revision, voiceUrl.searchParams.get('revision'));
   const units = bookReadTexts(fresh.pages, zoneBlocks(fresh.pages, fresh.zones, 'math'), 'math');
   const k = units.findIndex(u => u.guide?.id === shape.id);
   assert.equal(units[k].guide.script.methods[0].steps[0].say, newSay);
   const freshVoice = new URL(voiceUrl);
-  for (const [key, val] of Object.entries({ unit: k, guide: shape.id, method: methods[0].id, revision: fresh.revision })) freshVoice.searchParams.set(key, val);
+  for (const [key, val] of Object.entries({ unit: k, guide: shape.id, method: methods[0].id, revision: fresh.revision, generation: fresh.generation })) freshVoice.searchParams.set(key, val);
   const timing = await (await fetch(freshVoice)).json();
   assert.equal(timing.times[0].length, methods[0].steps.length);
   await page.locator('#st-x').tap();

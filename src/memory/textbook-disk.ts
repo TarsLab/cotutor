@@ -19,7 +19,7 @@ export async function activeZoneDir(root: string): Promise<string> {
 
 /** SQLite 的文件锁由系统在进程退出时释放。等待时让出事件循环，CLI 和正在运行的工作台可以共用。 */
 export async function withZoneWrite<T>(root: string, write: () => Promise<T>): Promise<T> {
-  if (basename(dirname(root)) !== '.zones') return write();
+  if (!['.zones', 'textbook-zones'].includes(basename(dirname(root)))) return write();
   return withFileLock(join(dirname(root), '.locks', basename(root) + '.sqlite'), write);
 }
 
@@ -39,3 +39,11 @@ export async function withFileLock<T>(file: string, write: () => Promise<T>): Pr
     return await write();
   } finally { db.close(); }
 }
+
+/** 分块安装目录与机器缓存分开，旧 vault 保留作首次安装的底稿。 */
+export const installedZonesDir = (workspace: string, sha256: string) => join(workspace, 'textbook-zones', sha256);
+export const guideObjectsDir = (workspace: string, sha256: string) => join(workspace, 'textbook-guides', sha256);
+export const generationId = (index: BookIndex) => {
+  const dir = indexGeneration.get(index);
+  return dir && basename(dirname(dir)) === '.packages' && /^[0-9a-f]{64}$/.test(basename(dirname(dirname(dir)))) ? basename(dir) : undefined;
+};

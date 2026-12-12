@@ -9,20 +9,22 @@
  * PUT /api/parent/books/auto?tutor、/api/parent/books/shelf?file&tutor&on=1|0：改回这学期、首页开关
  * DELETE /api/parent/books/inbox?file、/api/parent/books/file?file、/api/parent/books/stale?sha
  */
+import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
 import { fetchZonePack } from '../textbook-download.ts';
 import { installZonePack } from '../../memory/textbook-install.ts';
-import { bookPreview } from './book-preview.ts';
+import { bookPreview, guidePreview, guideReadPreview } from './book-preview.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { copyFile, link, lstat, mkdir, open, readFile, rm, unlink } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, open, readFile, readdir, rm, unlink } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { bookIndex, bookFingerprint, SAFE, sourceName, textbookFiles } from '../../memory/textbook-pdf.ts';
 import { bookTitle as titleOf } from '../../memory/textbook-shelf.ts';
 import { readCover } from '../../memory/textbook-cover.ts';
 import { bookPageNames } from '../../memory/textbook-page-names.ts';
 import { readZoneBook, readZoneDir, staleZoneDirs, vaultZonesDir } from '../../memory/textbook-zones.ts';
-import type { Workspace } from '../../schema/index.ts';
+import { schoolDay, schoolLocation, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { readSchoolProgress } from '../../memory/school-progress.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
 import { bookHealth, bookNeeds, inboxDir, inboxFiles } from '../cli/textbook-inbox.ts';
 import { previewLessons } from '../textbook-editor.ts';
@@ -111,18 +113,26 @@ function familyProblem(s: string) {
   return s;
 }
 
+/** 孩子在课本里夹的书签(学校进度),家长只看:「学校学到第 74 页 · 12月12日」;没夹、读不到 = null */
+async function schoolLine(ws: Workspace, index: BookIndex): Promise<string | null> {
+  const at = index.sha256 ? schoolLocation(index, (await readSchoolProgress(ws.root, index.sha256).catch(() => null))?.current ?? null) : null;
+  if (!at) return null;
+  return '学校学到' + (at.printed ? '第 ' + at.printed : 'PDF 第 ' + at.page) + ' 页' + (at.on ? ' · ' + schoolDay(at.on) : '');
+}
+
 async function result(ws: Workspace, file: string, now: Date, withReport = true) {
   const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file);
   if (!index) return null;
-  const dir = vaultZonesDir(ws.paths.textbooks, index.sha);
+  const dir = indexGeneration.get(index) ?? vaultZonesDir(ws.paths.textbooks, index.sha);
   const work = join(ws.root, '.cotutor', 'zones-work', titleOf(file));
   const prepFile = join(work, 'prep.json');
-  const [meta, zones, prep, cover] = await Promise.all([
+  const [meta, prep, cover, school] = await Promise.all([
     readZoneBook(dir),
-    readZoneDir(dir),
     readJson<{ sha: string }>(prepFile),
-    coverOf(ws, file)
+    coverOf(ws, file),
+    schoolLine(ws, index)
   ]);
+  const zones = meta?.pack ? null : await readZoneDir(dir);
   const working = prep?.sha === index.sha;
   const progress = working ? await readJson<{ done?: Record<string, { at: string }> }>(join(work, 'progress.json')) : null;
   const report = working && withReport ? await readFile(join(work, '报告.md'), 'utf8').catch(() => null) : null;
@@ -131,7 +141,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     .map((g) => {
       const l = g.entry;
       const printed = g.pages.map(n => index.pages.find(p => p.n === n)?.printed).filter((n): n is number => n != null);
-      const done = g.pages.every((p) => zones.pages[p]?.name === names.get(p)!.name);
+      const done = g.pages.every(p => zones ? zones.pages[p]?.name === names.get(p)!.name : meta?.pages[names.get(p)!.name]?.pdf === p);
       const writers = g.pages
         .map((p) => meta?.pages[names.get(p)!.name])
         .filter((v) => !!v)
@@ -160,12 +170,14 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
       .sort()
       .at(-1) ?? null;
   const activityAt = last ?? (working ? (await fileStat(prepFile))?.mtime.toISOString() : null);
+  const legacy = await activeZoneDir(vaultZonesDir(ws.paths.textbooks, index.sha));
+  const hasLegacy = (await readdir(legacy, { withFileTypes: true }).catch(() => [])).some(f => f.isFile() && !f.name.startsWith('.') && f.name !== 'book.json' && f.name.endsWith('.json'));
   const complete = lessons.length > 0 && done === lessons.length;
   let state = 'rules';
   if (complete) state = 'complete';
   else if (working && lessons.length) state = activityAt && now.getTime() - Date.parse(activityAt) > 3600_000 ? 'stalled' : 'working';
   const health = bookHealth(index);
-  return {
+  return { hasLegacy, guideUnits: meta?.pack?.units,
     file,
     title: titleOf(file),
     sha: index.sha,
@@ -179,6 +191,7 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
     last,
     report,
     reportHtml: report ? renderMarkdown(report) : null,
+    school,
     cover: cover ? '/api/kid/textbook/cover?b=' + encodeURIComponent(file) + '&v=' + cover.key : null
   };
 }
@@ -206,7 +219,8 @@ async function shelf(ws: Workspace, now: Date) {
           problems: b.health.problems.length,
           total: b.total,
           done: b.done,
-          state: b.state
+          state: b.state,
+          school: b.school
         });
     } catch {
       books.push({ file, problem: '这份 PDF 读不出来，请核对原件或交给助手。' });
@@ -259,6 +273,22 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const ws = ctx.ws;
   const path = url.pathname.slice('/api/parent/books'.length);
   const file = url.searchParams.get('file') ?? '';
+  if (path === '/guides' && method === 'GET') return guidePreview(ws, file, url.searchParams.get('lesson'));
+  if (path === '/guide-read' && method === 'GET') return guideReadPreview(ws, file, url.searchParams);
+  if (path === '/legacy' && method === 'GET') {
+    const index = await bookIndex(ws.paths.textbooks, cacheOf(ws), file);
+    if (!index) return missing();
+    const legacy = vaultZonesDir(ws.paths.textbooks, index.sha);
+    const dir = await activeZoneDir(legacy);
+    const files: Record<string, string> = {};
+    for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      if (entry.isFile() && entry.name.endsWith('.json') && !entry.name.startsWith('.')) {
+        files[entry.name] = await readFile(join(dir, entry.name), 'utf8');
+      }
+    }
+    if (!Object.keys(files).length) return error(404, '没有旧分块');
+    return { status: 200, body: Buffer.from(JSON.stringify({ source: index.sha256, files })), contentType: 'application/json', download: 'textbook-zones.json' };
+  }
   if (path === '' && method === 'GET') return ok(await shelf(ws, ctx.now()));
   if (method === 'PUT' && (path === '/auto' || path === '/use' || path === '/shelf')) {
     const save = (pendingChoices.get(ctx) ?? Promise.resolve()).catch(() => {}).then(() => chooseBook(ctx, path, url, file));
@@ -277,7 +307,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
         chunks.push(Buffer.from(chunk));
       }
       if (!req.complete) return error(400, '上传中断');
-      return ok(await installZonePack(ws.paths.textbooks, Buffer.concat(chunks).toString('utf8')));
+      return ok(await installZonePack(ws, Buffer.concat(chunks).toString('utf8')));
     } catch (e) { return error(400, e instanceof Error ? e.message : '分块包读不出来'); }
   }
   if (path === '/upload' && method === 'POST') {

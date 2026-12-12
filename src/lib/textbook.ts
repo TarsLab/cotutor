@@ -9,3 +9,5 @@ export { snapZonePage, checkZonePages, candidatesOf, workGroups, leafOf, SNAP, W
 export { lessonName, findLesson } from '../chalk/index.ts';
 export { decodePng, encodePng } from '../ui/shared/png.ts';
 export { withFileLock } from '../memory/textbook-disk.ts';
+export { buildGuideUnit, compileGuideUnit, guideAnchor } from '../memory/textbook-guide-pack.ts';
+export { combineGuideUnits } from '../memory/textbook-guide-pack.ts';

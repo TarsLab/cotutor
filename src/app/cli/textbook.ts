@@ -50,7 +50,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
   }
   if (sub === 'import') {
     if (!arg) throw new UsageError('textbook import 要一个分块包文件');
-    const r = await installZonePack(ws.paths.textbooks, await readFile(resolve(arg), 'utf8'));
+    const r = await installZonePack(ws, await readFile(resolve(arg), 'utf8'));
     say(o.json ? JSON.stringify(r) : `已为《${r.file}》导入 ${r.pages} 页分块，修订 ${r.revision}`);
     return;
   }

@@ -10,7 +10,7 @@
 import type { DictationLang } from '../../schema/dictation.ts';
 import { existsSync } from 'node:fs';
 import { localDate } from '../../shared/time.ts';
-import { AGENT_NAME_RE, HOME_TILES, HOME_TILE_IDS, TUTOR_EXTRAS, cardVoice, mouthVoice, subjectLang, tutorExtras, tutorTiles, type CotutorConfig, type HomeTileId } from '../../schema/index.ts';
+import { listTutors, AGENT_NAME_RE, HOME_TILES, HOME_TILE_IDS, TUTOR_EXTRAS, cardVoice, mouthVoice, subjectLang, tutorExtras, tutorTiles, type CotutorConfig, type HomeTileId } from '../../schema/index.ts';
 import { activityFile } from '../../runtime/activities.ts';
 import { REALTIME_VOICES } from '../../realtime/voices.ts';
 import { TTS_VOICES } from '../../media/tts.ts';
@@ -20,7 +20,7 @@ import { parentLectureChoices, tutorOrder, photoBookNames, noBookNote, usableAct
 import { patchConfig } from '../workspace.ts';
 import { homeworkDaysOf, photoBook } from '../../runtime/homework.ts';
 import { tutorColors } from '../../ui/shared/tutor-color.ts';
-import { shownAvatar } from './avatars.ts';
+import { currentAvatar, shownAvatar } from './avatars.ts';
 import { qrNotes, qrSvg } from '../../ui/shared/qr-svg.ts';
 import { readDevices } from '../../runtime/journal/kid-log.ts';
 import { parentSetupRoute } from './parent-setup.ts';
@@ -159,12 +159,15 @@ export async function parentHomeRoute(method: string, p: string, ctx: AppContext
     return { status: 200, json: { ok: true } };
   }
   if (p === '/api/parent/settings') {
-    // 设置页(/parent/settings)读的:孩子的平板上按住说话那一栏放哪边(kid.hand;缺省 right = 栏在左边)
+    // 设置页(/parent/settings)读的:课页上老师站哪边(kid.hand;缺省 right = 站左边)。tutor 是首页第一位,示意图上画他的头像
     if (method === 'GET') {
       const sources = await readMemberSources(ctx.ws).catch(() => null);
       const installed = Object.values(sources?.items ?? {});
       const kid = ctx.ws.config.kid;
+      const shown = listTutors(ctx.ws.config, { kidOnly: true });
+      const first = tutorOrder(ctx.ws).flatMap((n) => shown.filter((t) => t.name === n))[0];
       return { status: 200, json: { title: ctx.ws.config.title, kid: kid.name?.trim() || kid.slug, hand: kid.hand ?? 'right',
+        tutor: first ? { name: first.name, avatar: currentAvatar(first) } : null,
         member: { count: installed.length, title: installed.length === 1 ? installed[0].title : undefined } } };
     }
     if (method !== 'PATCH') return { status: 405, json: { error: 'method_not_allowed' } };

@@ -1,28 +1,23 @@
 /**
  * 家长端「样子与声音」(家长端首页点一位老师的那一行):头像、说话的声音(嘴,全部 56 个)、点读的声音(配音,3.1 的 plus 与 flash,src/media/tts-voices.ts),点了就存。
  * 以前选的、不在表里的(3.0 的基础音色)排最前、标「以前选的」,照样能用。
- * 声音全给,页面上点「换一个」开弹窗挑:搜、按男女 / 口音 / 中英 / 年纪 / 场景筛;现在用的排最前、出厂的那个标出来。头像与声音只在这里改(工作台不重复);别的头像直接写 cotutor.json。
+ * 声音全给,页面上点「换一个」开弹窗挑:搜、按男女 / 口音 / 中英 / 年纪 / 场景筛;现在用的排最前、出厂的那个标出来。声音只在这里改,头像孩子在首页「我的」里也能换(kid-mine.ts);工作台都不重复。别的头像直接写 cotutor.json。
  *
  *   GET  /api/parent/tutors/<老师>/look                          现在用的与可选的(头像、嘴、配音)
  *   PUT  /api/parent/tutors/<老师>/look                          {avatar?: string | null, mouth?: string, voice?: string};回 GET 那份
- *   GET  /api/parent/tutors/<老师>/look/avatar?k=factory|image   选项里那两张图:包里的出厂头像、workspace 里 figshot 画的
  *   GET  /api/parent/tutors/<老师>/look/preview?kind=mouth|card&voice=…   试听,念的句子服务端定(./voice-preview.ts,有缓存)
  *
- * 头像只收选项里的值(不让页面往 cotutor.json 写任意路径);avatar null = 用出厂的(三门主科是木钉娃娃,别的显示学科首字)。
+ * 头像有哪些可挑、怎么写见 avatars.ts;avatar null = 用出厂的(三门主科是木钉娃娃,别的显示学科首字)。
  * 挑回出厂的那个声音就删掉那一项,cotutor.json 里不留和缺省一样的值。
  */
-import { existsSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
 import { REALTIME_VOICES, isRealtimeVoice } from '../../realtime/voices.ts';
 import { TTS_VOICES } from '../../media/tts.ts';
 import { SHIPPED_CARD_VOICES, SHIPPED_MOUTHS, canonicalSubject, cardVoice, mouthVoice, type CotutorConfig } from '../../schema/index.ts';
 import { patchConfig } from '../workspace.ts';
 import type { AppContext, RouteResult } from './app.ts';
-import { subjectAvatarFile } from './avatars.ts';
+import { avatarChoices, avatarPatch } from './avatars.ts';
 import { cardPreview, mouthPreview } from './voice-preview.ts';
 
-const EMOJI = ['📖', '✏️', '🌱', '🦉', '🐼', '⭐'];
-const IMAGE_RE = /\.(png|jpe?g|webp)$/i;
 /** 试听念的句子:学科的口吻 */
 const MOUTH_SAMPLE: Readonly<Record<string, string>> = { 语文: '你好呀,今天我们读哪一课?', 数学: '你好呀,今天想算点什么?', 英语: 'Hello! 今天我们学哪几个单词?' };
 const CARD_SAMPLE: Readonly<Record<string, string>> = { 语文: '小蝌蚪找妈妈', 数学: '二十八加十五等于四十三', 英语: 'apple, banana, orange' };
@@ -63,33 +58,16 @@ function cardOptions(c: CotutorConfig, name: string): VoiceOption[] {
   }));
 }
 
-/** figshot 画的图:现在用着的那张,或 workspace 里 avatars/<老师>.png 之类(换回别的以后还能选回来) */
-function imageAvatar(ctx: AppContext, name: string): string | null {
-  const own = ctx.ws.config.tutors[name].avatar;
-  if (own && IMAGE_RE.test(own)) return own;
-  for (const ext of ['png', 'webp', 'jpg']) if (existsSync(join(ctx.ws.root, 'avatars', `${name}.${ext}`))) return `avatars/${name}.${ext}`;
-  return null;
-}
-
-function avatarOptions(ctx: AppContext, name: string): AvatarOption[] {
-  const t = ctx.ws.config.tutors[name];
-  const base = `/api/parent/tutors/${name}/look/avatar`;
-  const out: AvatarOption[] = [];
-  if (subjectAvatarFile(t.subject)) out.push({ value: null, label: '木钉娃娃', img: `${base}?k=factory` });
-  const img = imageAvatar(ctx, name);
-  if (img) out.push({ value: img, label: 'figshot 画的', img: `${base}?k=image` });
-  const ch = (t.subject || t.display || '?').slice(0, 1);
-  out.push({ value: ch, label: '学科字', text: ch });
-  for (const e of EMOJI) out.push({ value: e, label: '', text: e });
-  return out;
-}
+const avatarOptions = (ctx: AppContext, name: string): AvatarOption[] => avatarChoices(ctx.ws, name).map((o) => ({
+  value: o.value, label: o.label, ...(o.image ? { img: `/api/kid/avatar/${name}?a=${encodeURIComponent(o.shown)}` } : { text: o.shown }),
+}));
 
 function look(ctx: AppContext, name: string): Record<string, unknown> {
   const c = ctx.ws.config;
   const t = c.tutors[name];
   return {
     tutor: { name, display: t.display },
-    // 没写的、写的值不在选项里(cotutor.json 里手填的)都照实给,页面只是哪格都不亮
+    // 没写、也没有出厂图的给 null,页面哪格都不亮
     avatar: { current: t.avatar || null, options: avatarOptions(ctx, name) },
     mouth: { current: mouthVoice(c.live, name), options: mouthOptions(c, name) },
     card: { current: cardVoice(c.tutors, name) ?? null, options: cardOptions(c, name) },
@@ -97,24 +75,12 @@ function look(ctx: AppContext, name: string): Record<string, unknown> {
 }
 
 export async function parentLookRoute(method: string, p: string, url: URL, ctx: AppContext, body: unknown): Promise<RouteResult | null> {
-  const m = /^\/api\/parent\/tutors\/([a-z0-9][a-z0-9-]*)\/look(?:\/(avatar|preview))?$/.exec(p);
+  const m = /^\/api\/parent\/tutors\/([a-z0-9][a-z0-9-]*)\/look(?:\/(preview))?$/.exec(p);
   if (!m) return null;
   const [, name, sub] = m;
   const t = ctx.ws.config.tutors[name];
   if (!t) return { status: 404, json: { error: 'no_such_tutor' } };
   const subject = canonicalSubject(t.subject) ?? '';
-  if (sub === 'avatar') {
-    if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
-    if (url.searchParams.get('k') === 'factory') {
-      const file = subjectAvatarFile(t.subject);
-      return file ? { status: 200, file, contentType: 'image/webp', cacheControl: 'max-age=86400' } : { status: 404, json: { error: 'not_found' } };
-    }
-    const rel = imageAvatar(ctx, name);
-    const file = rel ? resolve(ctx.ws.root, rel) : '';
-    if (!rel || !file.startsWith(ctx.ws.root + sep) || !existsSync(file)) return { status: 404, json: { error: 'not_found' } };
-    const ext = (IMAGE_RE.exec(rel)?.[1] ?? '').toLowerCase();
-    return { status: 200, file, contentType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg', cacheControl: 'no-cache' };
-  }
   if (sub === 'preview') {
     if (method !== 'GET') return { status: 405, json: { error: 'method_not_allowed' } };
     const voice = url.searchParams.get('voice')?.trim() ?? '';
@@ -126,9 +92,9 @@ export async function parentLookRoute(method: string, p: string, url: URL, ctx: 
   const tutor: Record<string, unknown> = {};
   const patch: Record<string, unknown> = { tutors: { [name]: tutor } };
   if ('avatar' in body) {
-    const ok = avatarOptions(ctx, name).some((o) => o.value === body.avatar);
-    if (!ok) return bad('头像只能从给的几个里挑;别的(图片路径、别的 emoji)直接写 cotutor.json');
-    tutor.avatar = body.avatar;
+    const face = avatarPatch(ctx.ws, name, body.avatar);
+    if (!face) return bad('头像只能从给的几个里挑;别的(图片路径、别的 emoji)直接写 cotutor.json');
+    Object.assign(tutor, face);
   }
   if (body.mouth !== undefined) {
     if (typeof body.mouth !== 'string' || !isRealtimeVoice(body.mouth)) return bad(`说话的声音不认「${String(body.mouth)}」`);

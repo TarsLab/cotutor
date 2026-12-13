@@ -76,7 +76,8 @@ export const COURSE_JS = String.raw`
       add.append(h('b',{'aria-hidden':true},'＋'),'从相册加');list.append(add);
     }
   };
-  const cwEntry = (t,books,album) => ({id:'extra/courseware',tier:'中',shape:'常横',stamp:JSON.stringify([books,album,t.mark]),make:()=>{
+  // 空夹子用小档，别在首页上盖过课本
+  const cwEntry = (t,books,album) => ({id:'extra/courseware',tier:books.length?'中':'小',shape:'常横',stamp:JSON.stringify([books,album,t.mark]),make:()=>{
     const live=books.find(b=>b.live);
     const art=h('span',{class:'cw-art'},books.slice(0,3).reverse().map(b=>h('img',{alt:'',src:b.cover.image,decoding:'async'})));
     return h('button',{class:'bt bt-act bt-cover home-courseware',title:'课件',type:'button','data-bid':'courseware',on:{click:()=>cwOpen(t.name)}},homeFace(art),homeCaption('课件',live,live?.label));

@@ -48,7 +48,7 @@ try {
   check('首页按配置生成，空的看图说话本也能打开', h0.pages.length === 3 && picture?.label === '看图说话本');
   check('孩子端页面:不是预览', ((await route('GET', '/', ctx)).html ?? '').includes('const MODE = {};'));
 
-  // 给老师换样子(figshot):cotutor.json 没配就没有入口;配了首页带端口(缺省 8477),页面自己探它开没开
+  // 「我的」里「自己搭一个」(figshot):cotutor.json 没配就没有;配了首页带端口(缺省 8477),页面自己探它开没开
   check('没配 figshot:首页不带入口', h0.figshot === null, JSON.stringify(h0.figshot));
   const withFigshot = (patch: unknown): void => {
     const c = JSON.parse(readFileSync(cfgFile, 'utf8')) as Record<string, unknown>;
@@ -60,7 +60,7 @@ try {
   check('配了 figshot 没写端口:缺省 8477', (await kidHome()).figshot?.port === 8477);
   withFigshot({ port: 8490 });
   check('配了端口就用那个', (await kidHome()).figshot?.port === 8490);
-  check('孩子端页面有入口卡,缺省藏着(探到 figshot 开着才露)', /<a class="c c-figshot" id="figshot" hidden>/.test((await route('GET', '/', ctx)).html ?? ''));
+  check('孩子端页面有「自己搭一个」,缺省藏着(探到 figshot 开着才露)', /<a id="mine-build" hidden>/.test((await route('GET', '/', ctx)).html ?? ''));
   withFigshot(undefined);
   check('去掉配置入口就没了', (await kidHome()).figshot === null);
 

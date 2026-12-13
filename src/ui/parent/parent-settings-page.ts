@@ -1,7 +1,7 @@
 /**
- * 家长端「设置」(/parent/settings):设一次就不常动的。备份和诊断信息也放这(parent-setup.ts)。孩子的平板上,按住说话那一栏放哪边(cotutor.json 的 kid.hand)。
- * 两张示意图(不是截图,页面现画的 SVG):横着的平板,窄的一栏是老师头像 + 按住说话,宽的一边是写字的白纸;点一张就存。
- * 孩子端首页的接口带着它(/api/kid/home 的 hand),孩子下次进老师页就换过来;板上那一列工具跟着一起挪。
+ * 家长端「设置」(/parent/settings):设一次就不常动的。备份和诊断信息也放这(parent-setup.ts)。课页上老师站哪边(cotutor.json 的 kid.hand)。
+ * 两张示意图和孩子首页「我的」里的是同一张(shared/side-art.ts),点一张就存,改的也是同一个设置:哪边改了,另一边都跟着变。
+ * 孩子端首页的接口带着它(/api/kid/home 的 hand),孩子下次进课页就换过来。
  * 零依赖内联脚本,只走 /api/parent/settings(GET 读,PATCH {kid: {hand}} 改)。
  * 用 String.raw:脚本里的反斜杠原样留着;脚本里不写反引号和 ${。
  */
@@ -9,6 +9,7 @@ import { faviconLinks } from '../shared/favicon.ts';
 import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
 import { SETTINGS_CSS, SETTINGS_HEADER, MEMBER_ICON } from './settings-shell.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
+import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
 
 export const PARENT_SETTINGS_PAGE = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -19,7 +20,7 @@ ${faviconLinks()}
 <title>家长 · 设置</title>
 <style>
 ${SETTINGS_CSS}
-  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
+${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
   .acts { display:flex; flex-wrap:wrap; gap:8px; padding:0 3px 12px; }
   .act { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border:0; border-radius:10px; background:var(--paper, transparent); box-shadow:0 0 0 1px var(--line); color:inherit; font-size:15px; text-decoration:none; cursor:pointer; }
   .act[disabled] { opacity:.5; }
@@ -30,11 +31,10 @@ ${SETTINGS_CSS}
   .member-entry .icon { flex:none; display:grid; place-items:center; width:42px; height:42px; color:var(--accent); background:#f6e9dd; border-radius:11px; }
   .member-entry .note { display:block; }
   .member-entry .arrow { margin-left:auto; color:var(--dim); font-size:22px; }
-  .hands { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .hands { --w:min(212px,34vw); display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .hand { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 10px 12px; border:2px solid var(--line); border-radius:14px; background:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-  .hand svg { display:block; width:100%; height:auto; }
+  .side-face img { width:100%; height:100%; object-fit:cover; }
   .hand .lb { font-size:15px; color:var(--dim); }
-  .hand .lb small { display:block; font-size:12px; color:var(--mute); text-align:center; }
   .hand.on { border-color:var(--accent); }
   .hand.on .lb { color:var(--ink); font-weight:600; }
   .hand .ck { position:absolute; top:-9px; right:-9px; width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; display:none; place-items:center; }
@@ -52,9 +52,9 @@ ${SETTINGS_CSS}
   <div>
     <div class="gh">孩子的平板</div>
     <div class="grp">
-      <div class="q" id="hand-q">按住说话那一栏放哪边</div>
+      <div class="q" id="hand-q">老师站哪边</div>
       <div class="hands" id="hands" role="radiogroup" aria-labelledby="hand-q"></div>
-      <div class="note">平板横着用的时候,老师页上那一栏(老师的头像、按住说话)放在这边,另一边留给写字;板上那一列工具也跟着放这边。孩子下次进老师页就换过来。</div>
+      <div class="note">上课的时候,老师的头像贴在这一边,孩子按着他说话,另一边留给写字。用右手写字的孩子,老师站左边顺手。孩子在首页右下角「我的」里也能换。下次进课页就换过来。</div>
     </div>
   </div>
   <div>
@@ -86,51 +86,22 @@ ${BRAND_JS}
   // $ / h / toast / api(page-dom.ts,几页共用)
 ${pageDomJs(3200)}
   const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
-  /** 示意图:横着的平板;col = 窄的那一栏在哪边('left' / 'right')。窄栏里是老师的头像与按住说话的胶囊,宽的一边是白纸上写着几行字 */
-  const sketch = (col) => {
-    const W = 240, H = 168, sx = 10, sy = 10, sw = 220, sh = 148, cw = 66;
-    const cx = col === 'left' ? sx : sx + sw - cw;
-    const px = col === 'left' ? sx + cw + 12 : sx + 12;
-    const pw = sw - cw - 24;
-    const mid = cx + cw / 2;
-    const id = 'scr-' + col;
-    const lines = [0.78, 0.6, 0.7].map((k, i) => '<path d="M' + (px + 12) + ' ' + (sy + 30 + i * 15) + 'h' + Math.round((pw - 24) * k) + '" stroke="#ddd8cc" stroke-width="4" stroke-linecap="round"></path>').join('');
-    const wx = px + 14, wy = sy + 104;
-    const ink = '<path d="M' + wx + ' ' + wy + 'c6-14 12-14 14 0s8 14 14 0 8-14 14 0 8 14 14 0" fill="none" stroke="#7a4fc9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>';
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">'
-      + '<defs><clipPath id="' + id + '"><rect x="' + sx + '" y="' + sy + '" width="' + sw + '" height="' + sh + '" rx="9"></rect></clipPath></defs>'
-      + '<rect x="2" y="2" width="' + (W - 4) + '" height="' + (H - 4) + '" rx="16" fill="#34312c"></rect>'
-      + '<g clip-path="url(#' + id + ')">'
-      + '<rect x="' + sx + '" y="' + sy + '" width="' + sw + '" height="' + sh + '" fill="#f4f1ea"></rect>'
-      + '<rect x="' + cx + '" y="' + sy + '" width="' + cw + '" height="' + sh + '" fill="#fffdf8"></rect>'
-      + '<path d="M' + (col === 'left' ? cx + cw : cx) + ' ' + sy + 'v' + sh + '" stroke="#e6e1d6" stroke-width="1.5"></path>'
-      + '</g>'
-      + '<rect x="' + px + '" y="' + (sy + 12) + '" width="' + pw + '" height="' + (sh - 24) + '" rx="6" fill="#fff" stroke="#e6e1d6"></rect>'
-      + lines + ink
-      + '<circle cx="' + mid + '" cy="' + (sy + 62) + '" r="18" fill="#f6e6da" stroke="#b4531f" stroke-width="3"></circle>'
-      + '<circle cx="' + (mid - 6) + '" cy="' + (sy + 59) + '" r="2.2" fill="#6b4a36"></circle><circle cx="' + (mid + 6) + '" cy="' + (sy + 59) + '" r="2.2" fill="#6b4a36"></circle>'
-      + '<path d="M' + (mid - 6) + ' ' + (sy + 67) + 'q6 5 12 0" fill="none" stroke="#6b4a36" stroke-width="2" stroke-linecap="round"></path>'
-      + '<rect x="' + (mid - 24) + '" y="' + (sy + 96) + '" width="48" height="20" rx="10" fill="#b4531f"></rect>'
-      + '<rect x="' + (mid - 3) + '" y="' + (sy + 100) + '" width="6" height="9" rx="3" fill="#fff"></rect>'
-      + '<path d="M' + (mid - 6) + ' ' + (sy + 106) + 'a6 6 0 0 0 12 0M' + mid + ' ' + (sy + 112) + 'v2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"></path>'
-      + '</svg>';
-  };
-  // hand(cotutor.json 的键)→ 那一栏在哪边:right(缺省)= 栏在左边;left = 栏在右边
-  const CHOICES = [{ hand: 'right', col: 'left', label: '在左边', sub: '缺省' }, { hand: 'left', col: 'right', label: '在右边', sub: '' }];
+${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:right(缺省)= 左边
+  const CHOICES = [{ hand: 'right', side: 'left', label: '左边' }, { hand: 'left', side: 'right', label: '右边' }];
+  const face = () => { const t = S && S.tutor; return !t ? '' : /[.](png|jpe?g|webp|svg)$/i.test(t.avatar) ? h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '' }) : t.avatar; };
   let S = null; let busy = false;
   const draw = () => {
     const box = $('#hands');
     box.replaceChildren(...CHOICES.map((c) => {
       const on = S && S.hand === c.hand;
-      return h('button', { type: 'button', class: 'hand' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false', 'aria-label': '按住说话' + c.label, disabled: busy || !S, on: { click: () => pick(c) } },
-        h('span', { class: 'ck', html: CHECK }), h('span', { style: 'display:block;width:100%', html: sketch(c.col) }),
-        h('span', { class: 'lb' }, '按住说话' + c.label, c.sub ? h('small', {}, c.sub) : null));
+      return h('button', { type: 'button', class: 'hand' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false', disabled: busy || !S, on: { click: () => pick(c) } },
+        h('span', { class: 'ck', html: CHECK }), sideArt(c.side, face()), h('span', { class: 'lb' }, c.label));
     }));
   };
   const pick = async (c) => {
     if (!S || busy || S.hand === c.hand) return;
     busy = true; draw();
-    try { await api('PATCH', '/api/parent/settings', { kid: { hand: c.hand } }); S.hand = c.hand; toast('存好了:按住说话' + c.label + '。孩子下次进老师页就换过来'); }
+    try { await api('PATCH', '/api/parent/settings', { kid: { hand: c.hand } }); S.hand = c.hand; toast('存好了:老师站' + c.label + '。孩子下次进课页就换过来'); }
     catch (e) { toast('没改成:' + e.message); }
     busy = false; draw();
   };

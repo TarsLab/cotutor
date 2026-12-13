@@ -40,7 +40,9 @@ import { configGapsOf, upgradeConfig } from '../cli/migrate.ts';
 import { APPLE_TOUCH_ICON_PATHS, ICON_SIZES, appIconPng, webManifest } from '../../ui/shared/icon.ts';
 import { faviconResponse } from '../../ui/shared/favicon.ts';
 import { cookieOf, createAccess, gatePage, isKidPath, type Access, type Who } from './access.ts';
-import { factoryAvatarFile, shownAvatar } from './avatars.ts';
+import { avatarChoices, avatarFile, currentAvatar, shownAvatar } from './avatars.ts';
+import { IMAGE_EXT, IMAGE_TYPES } from './image-types.ts';
+import { kidMineRoute } from './kid-mine.ts';
 import { deviceCookie, newDeviceId, parseKidLog, readDevices, recordKidLog, renameDevice, validDevice } from '../../runtime/journal/kid-log.ts';
 import { DEVICE_COOKIE } from '../../schema/kid-device.ts';
 import { BUILD, codeChanged, headNow, shortCommit } from '../build.ts';
@@ -233,13 +235,16 @@ export interface KidTutor {
   extras: TutorExtra[];
   /** 实时老师页缺省怎么说话(live.listen):hold 按住说、open 一直听;孩子切过的记在设备上,以那个为准 */
   listen: 'hold' | 'open';
+  /** 孩子在「我的」里能给他挑的样子(avatars.ts);shown 就是换上以后的 avatar,on = 现在这张 */
+  faces: { value: string | null; shown: string; label: string; on: boolean }[];
 }
 
 export async function kidTutors(ctx: AppContext): Promise<KidTutor[]> {
   const out: KidTutor[] = [];
   const colors = tutorColors(ctx.ws.config.tutors);
   for (const t of listTutors(ctx.ws.config, { kidOnly: true })) {
-    out.push({ name: t.name, display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: Boolean(cardVoice(ctx.ws.config.tutors, t.name)), extras: t.extras, listen: ctx.ws.config.live.listen });
+    out.push({ name: t.name, display: t.display, avatar: shownAvatar(t), subject: t.subject ?? null, color: colors[t.name], mark: boardMarkOf(t.subject), lang: subjectLang(t.subject), hasVoice: Boolean(cardVoice(ctx.ws.config.tutors, t.name)), extras: t.extras, listen: ctx.ws.config.live.listen,
+      faces: avatarChoices(ctx.ws, t.name).map(({ value, shown, label }) => ({ value, shown, label, on: shown === currentAvatar(t) })) });
   }
   return out;
 }
@@ -249,9 +254,9 @@ export interface KidHome {
   date: string;
   tutors: KidTutor[];
   pages: Awaited<ReturnType<typeof kidHomeView>>;
-  /** 「给老师们换个样子」的入口(figshot pick 在这台电脑的哪个端口);cotutor.json 没配 figshot 就是 null */
+  /** 「我的」里「自己搭一个」去哪(figshot pick 在这台电脑的哪个端口);cotutor.json 没配 figshot 就是 null */
   figshot: { port: number } | null;
-  /** 按住说话那一栏在哪边(cotutor.json 的 kid.hand,家长端设置页改;缺省 right = 在左边):left = 平板横屏实时老师页的那一栏挪到右边 */
+  /** 哪只手写字(cotutor.json 的 kid.hand):缺省 right,课页上老师站左边;left 站右边。家长端设置页和孩子首页「我的」都能改 */
   hand: 'right' | 'left';
   /** 百炼配好了:没配孩子端只出「老师们还没到」,家长端配 */
   ready: boolean;
@@ -582,8 +587,6 @@ export async function overview(ctx: AppContext, date: string): Promise<Overview>
 /** 实时老师一次通话的声音(两边混好的,src/runtime/live/call.ts):<日期>.live/<时分秒>.wav;录像里实时的轮从这里放 */
 const LIVE_CALL_RE = /^\d{4}-\d{2}-\d{2}\.live\/\d{6}\.wav$/;
 /** 图片文件的扩展名(头像、照片、课本页) */
-const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i;
-const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
 
 /** 作业照片一张最多这么大(解码后;页面先缩到长边 PHOTO_MAX_SIDE 的 jpeg,通常几百 KB) */
 export const PHOTO_MAX_BYTES = 3_000_000;
@@ -771,6 +774,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
 
     // ---- 孩子端:过滤在服务端做,永远不带工具 / 错误 / 评判 ----
     if (p === '/api/kid/home' && method === 'GET') return { status: 200, json: await kidHome(ctx, ctx.now()) };
+    const mine = await kidMineRoute(method, p, ctx, body); if (mine) return mine;
     // 孩子端的流水:一次打开、页面脚本出错;没有设备 cookie 就种一枚
     if (p === '/api/kid/log' && method === 'POST') {
       const row = parseKidLog(body);
@@ -817,19 +821,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       // 孩子端发一条只走实时那条连接(/api/live/<老师>/ws,src/runtime/live/turns.ts);没有 HTTP 的发
       return { status: 405, json: { error: 'method_not_allowed' } };
     }
-    // 老师头像(R5b):cotutor.json 里 avatar 是图片相对路径时(figshot 写的 avatars/<老师>.png)从这里取;
-    // 没写头像的三门主科给包里的出厂头像(avatars.ts);
-    // emoji 头像、越界、不是图、不存在都 404(孩子端退回显示 emoji / 首字)。no-cache:figshot 换了脸孩子端要马上见到
+    // 老师头像:现在用的,或 ?a= 指定的那张(avatars.ts)。emoji、越界、不是图、不在都 404,孩子端退回显示 emoji / 首字。no-cache:figshot 换了脸孩子端要马上见到
     const av = /^\/api\/kid\/avatar\/([a-z0-9][a-z0-9-]*)$/.exec(p);
     if (av && method === 'GET') {
-      const factory = ws.config.tutors[av[1]] ? factoryAvatarFile(ws.config.tutors[av[1]]) : null;
-      if (factory) return { status: 200, file: factory, contentType: 'image/webp', cacheControl: 'no-cache' };
-      const rel = ws.config.tutors[av[1]]?.avatar ?? '';
-      const file = resolve(ws.root, rel);
-      const ext = IMAGE_EXT.exec(rel)?.[1]?.toLowerCase() ?? '';
-      if (!rel || isAbsolute(rel) || !file.startsWith(ws.root + sep) || !IMAGE_TYPES[ext] || await privateCoursePath(ws, file)) return { status: 404, json: { error: 'not_found' } };
-      if (!(await stat(file).catch(() => null))?.isFile()) return { status: 404, json: { error: 'not_found' } };
-      return { status: 200, file, contentType: IMAGE_TYPES[ext], cacheControl: 'no-cache' };
+      const img = await avatarFile(ws, av[1], url.searchParams.get('a'));
+      return img ? { status: 200, ...img, cacheControl: 'no-cache' } : { status: 404, json: { error: 'not_found' } };
     }
     // 写字卡的笔顺:一个汉字一份 JSON,数据包里现读;不是汉字 / 没有这个字 404(页面只显示字形不动)
     const hz = /^\/api\/kid\/tianzige\/([^/]+)$/.exec(p);
@@ -1390,7 +1386,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     if (p === '/parent/home') return { status: 200, html: PARENT_HOME_PAGE };
     if (p === '/parent/courseware') return { status: 200, html: PARENT_COURSEWARE_PAGE };
     if (p === '/parent/books') return { status: 200, html: PARENT_BOOKS_PAGE };
-    // 家长端「设置」(设一次就不常动的:孩子的平板上按住说话那一栏放哪边)
+    // 家长端「设置」(设一次就不常动的:课页上老师站哪边)
     if (p === '/parent/settings') return { status: 200, html: PARENT_SETTINGS_PAGE };
     if (p === '/parent/member') return { status: 200, html: PARENT_MEMBER_PAGE };
     // 二维码的打印页:家长端「扫码打开」的「打印 ›」开它(不在孩子端的入口里)

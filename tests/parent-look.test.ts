@@ -36,7 +36,7 @@ try {
 
   // ---- 读 ----
   const l0 = await get();
-  check('头像:没写(用出厂的);第一格木钉娃娃(值 null),有学科字与几个 emoji;还没有 figshot 画的', l0.avatar.current === null && l0.avatar.options[0].value === null && l0.avatar.options[0].img?.endsWith('?k=factory') === true && l0.avatar.options.some((o) => o.value === '语' && o.label === '学科字') && l0.avatar.options.some((o) => o.value === '📖') && !l0.avatar.options.some((o) => o.label === 'figshot 画的'), JSON.stringify(l0.avatar));
+  check('头像:没写(用出厂的);第一格木钉娃娃(值 null),有学科字与几个 emoji;还没有 figshot 画的', l0.avatar.current === null && l0.avatar.options[0].value === null && l0.avatar.options[0].img === '/api/kid/avatar/chinese-tutor?a=factory%3Achinese.webp' && l0.avatar.options.some((o) => o.value === '语' && o.label === '学科字') && l0.avatar.options.some((o) => o.value === '📖') && !l0.avatar.options.some((o) => o.label === 'figshot 画的'), JSON.stringify(l0.avatar));
   check('说话的声音:全部 56 个;现在是出厂的苏瑶(Serena),排第一、标出厂', l0.mouth.current === 'Serena' && l0.mouth.options.length === 56 && l0.mouth.options[0].voice === 'Serena' && l0.mouth.options[0].shipped && l0.mouth.options[0].name === '苏瑶' && l0.mouth.options.filter((o) => o.shipped).length === 1, JSON.stringify(l0.mouth.options[0]));
   const tina = l0.mouth.options.find((o) => o.voice === 'Tina');
   const sichuan = l0.mouth.options.find((o) => o.voice === 'Sunny');
@@ -73,10 +73,10 @@ try {
   writeFileSync(join(root, 'avatars', 'chinese-tutor.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5G8AAAAASUVORK5CYII=', 'base64'));
   const l1 = await get();
   const fig = l1.avatar.options.find((o) => o.label === 'figshot 画的');
-  check('figshot 画的那张多一格,值是 workspace 里的相对路径', fig?.value === 'avatars/chinese-tutor.png' && fig.img?.endsWith('?k=image') === true, JSON.stringify(fig));
+  check('figshot 画的那张多一格,值是 workspace 里的相对路径', fig?.value === 'avatars/chinese-tutor.png' && fig.img === '/api/kid/avatar/chinese-tutor?a=avatars%2Fchinese-tutor.png', JSON.stringify(fig));
   check('选它就存那个路径', ((await call('PUT', '/api/parent/tutors/chinese-tutor/look', { avatar: 'avatars/chinese-tutor.png' })).json as Look).avatar.current === 'avatars/chinese-tutor.png');
-  const imgF = await call('GET', '/api/parent/tutors/chinese-tutor/look/avatar?k=factory');
-  const imgI = await call('GET', '/api/parent/tutors/chinese-tutor/look/avatar?k=image');
+  const imgF = await call('GET', '/api/kid/avatar/chinese-tutor?a=factory%3Achinese.webp');
+  const imgI = await call('GET', fig?.img ?? '');
   check('两张图都取得到:出厂的 webp、figshot 的 png', imgF.status === 200 && imgF.contentType === 'image/webp' && imgI.status === 200 && imgI.contentType === 'image/png');
 
   // ---- 试听:念服务端定的句子(学科的口吻),不收页面给的字 ----

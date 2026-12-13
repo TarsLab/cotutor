@@ -86,6 +86,8 @@ export const TutorSchema = z.object({
   subject: z.string().optional().describe('学科:与课程表的学科列、观察的 subject、vault 入口文件的 subject 属性对齐即归到这位老师'),
   /** 头像:一个 emoji 或图片相对路径 */
   avatar: z.string().optional().describe('头像:一个 emoji,或 workspace 根以内的图片相对路径(如 avatars/math-tutor.png;figshot pick --workspace 会写这个);不写 = 语文、数学、英语用出厂头像,其余显示学科首字'),
+  /** 家长自己填的头像(挑选表里没有的);换走时应用记下来,好换回去 */
+  avatarOwn: z.string().optional().describe('家长自己填过、挑选表里没有的头像。换成别的时应用自动记在这里,家长端和孩子首页「我的」里还能换回来;不用手写'),
   /** 学科色:头像的环、牌的边、新话题气泡(白字压在上面)、听写页的按钮;不写 = 自动(src/ui/shared/tutor-color.ts) */
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, '要 #rrggbb').optional().describe('学科色 #rrggbb:头像的环、牌的边、新话题气泡(白字压在上面,要够深,doctor 会查)、听写页的按钮;不写 = 语文粉、数学蓝、英语绿,其余按先后自动分、不撞色'),
   /** 卡的配音音色 id(src/media/tts-voices.ts);没有 = 卡不配音 */
@@ -267,8 +269,8 @@ export const CotutorConfigSchema = z
       grade: z.string().optional(),
       /** 孩子端用哪个主题(themes/<name>/);缺省 default(出厂主题,init 拷进 workspace) */
       theme: z.string().regex(AGENT_NAME_RE).default('default').describe('孩子端的主题:themes/<名字>/(theme.json + kid.css);cotutor add-theme <名字> 拷一份出厂的来改'),
-      /** 按住说话那一栏放哪边:left = 平板横屏实时老师页的那一栏(与画板那列工具)挪到右边,写字的在左边;缺省 right(那一栏在左边),不写进文件 */
-      hand: z.enum(['right', 'left']).optional().describe('按住说话那一栏放哪边:left = 平板横屏实时老师页的那一栏挪到右边;缺省 right(在左边)。家长端设置页能切'),
+      /** 哪只手写字,课页上老师站另一边:缺省 right(老师站左边),不写进文件 */
+      hand: z.enum(['right', 'left']).optional().describe('孩子用哪只手写字。课页上老师的头像站另一边:缺省 right,老师站左边;left,老师站右边。家长端「设置」和孩子首页「我的」都能换'),
     }),
     server: z.object({
       port: z.number().int().min(1).max(65535).describe('端口。cotutor init 选一次写在这里(443 优先);改了平板要重新扫码、重加主屏幕图标'),
@@ -283,7 +285,7 @@ export const CotutorConfigSchema = z
     figshot: z
       .object({ port: z.number().int().min(1).max(65535).default(8477) })
       .optional()
-      .describe('给老师换样子(figshot pick):它在这台电脑的哪个端口(缺省 8477)。配了孩子端首页多一张「给老师们换个样子」,figshot 没开着就不出现;不配就没有这张卡'),
+      .describe('给老师换样子(figshot pick):它在这台电脑的哪个端口(缺省 8477)。配了孩子首页「我的」里多一颗「自己搭一个」,figshot 没开着就不出现;不配就没有'),
     dictation: DictationSchema.default(DICTATION_DEFAULT).describe('听写(/dictation):拍照认词表用的模型(改了不用重起服务);挑词的要求在老师家里听写.md 的「认字收到什么」'),
     live: LiveSchema.default(LIVE_DEFAULT).describe('实时老师:老师都由 realtime 模型开口、脑在后面写讲稿(讲稿不配音、嘴照念);voices 挑嘴的音色;要百炼按量 key 与业务空间 id'),
   })

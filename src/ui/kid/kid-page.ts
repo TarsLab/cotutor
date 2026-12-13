@@ -40,6 +40,8 @@ import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
+import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
+import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
 import { SCHOOL_BUTTON, SCHOOL_CSS, SCHOOL_JS } from './school-progress.ts';
 import { KID_LOG_JS } from './kid-log.ts';
 import { BACK_CAPSULE_CSS, BACK_CAPSULE_JS, BACK_CONTENT } from './tutor-face.ts';
@@ -120,7 +122,8 @@ ${faviconLinks()}
   #ttl h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font:500 clamp(17px,1.8vw,21px)/1.2 var(--song); letter-spacing:.05em; }
   #ttl #ct-mark { flex:none; color:#a44f31; }
   #ttl .ct-logo { width:clamp(18px,1.9vw,23px); height:auto; }
-  #tabs { position:relative; z-index:1; display:flex; align-items:flex-end; gap:7px; max-width:70%; min-width:0; padding-top:3px; overflow-x:auto; scrollbar-width:none; }
+  /* 页签先占位，标题让着它，最少留 100px。iPad mini 竖屏的四科页签要 492px，曾限在七成宽，末一科被切掉 */
+  #tabs { position:relative; z-index:1; flex:none; display:flex; align-items:flex-end; gap:7px; max-width:calc(100% - 116px); min-width:0; padding-top:3px; overflow-x:auto; scrollbar-width:none; }
   #tabs .tab { flex:none; display:flex; align-items:center; justify-content:center; gap:9px; min-width:96px; height:54px; padding:6px 16px; border:1px solid #514c391c; border-bottom:0; border-radius:11px 11px 0 0; background:color-mix(in srgb,var(--sc) 16%,var(--sheet)); color:color-mix(in srgb,var(--sc) 70%,#25362a); }
   #tabs .tab.front { height:66px; background:var(--sheet); box-shadow:inset 0 3px var(--sc); }
   #tabs .tab:focus-visible { outline-offset:-4px; }
@@ -135,7 +138,7 @@ ${faviconLinks()}
   #pages { position:absolute; inset:0; display:flex; gap:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; border-radius:6px; box-shadow:0 0 0 1px #342e241c,0 3px 14px #65503a0e; background:var(--sheet); }
   #tabs::-webkit-scrollbar, #pages::-webkit-scrollbar, #deck .pc::-webkit-scrollbar { display:none; }
   #deck .pc { position:relative; display:block; flex:0 0 100%; min-width:0; height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; overflow-anchor:none; scrollbar-width:none; scroll-snap-align:start; scroll-snap-stop:always; padding:var(--pad) var(--pad) 38px; border:0; border-radius:0; box-shadow:none; background:radial-gradient(#a18b6511 .6px,transparent .8px) 0 0/5px 5px,var(--sheet); }
-  #home-dots { height:clamp(20px,2.4vw,32px); flex:none; display:flex; justify-content:center; align-items:center; gap:6px; }
+  #home-dots { display:flex; justify-content:center; align-items:center; gap:6px; }
   #home-dots i { width:5px; height:5px; border-radius:6px; background:#b8af9b; }
   #home-dots .on { width:16px; background:var(--sc); }
   .home-empty { margin:0; min-height:200px; display:grid; place-items:center; color:#696559; font:500 clamp(16px,2vw,21px)/1.6 var(--song); }
@@ -145,24 +148,14 @@ ${faviconLinks()}
   #home[data-dev="phone"] #ttl { margin:0 5px 10px; gap:7px; }
   #home[data-dev="phone"] #ttl h1 { font-size:17px; }
   #home[data-dev="phone"] #tabs { max-width:100%; gap:4px; }
-  #home[data-dev="phone"] #tabs .tab { min-width:76px; height:44px; gap:5px; padding:4px 10px; }
+  #home[data-dev="phone"] #tabs .tab { min-width:76px; height:44px; gap:5px; padding:4px 8px; }
   #home[data-dev="phone"] #tabs .tab.front { height:48px; }
   #home[data-dev="phone"] #tabs .av { width:26px; height:26px; }
   #home[data-dev="phone"] #tabs .sub { font-size:15px; }
   #home[data-dev="phone"] #deck .pc { padding-block:17px 22px; }
   body.offline #deck .pc, body.gated:not(.local-books) #deck .pc, body.offline #tabs, body.gated:not(.local-books) #tabs { pointer-events:none; }
-  /* 给老师换样子(figshot):cotutor.json 配了 figshot 就有的固定入口;figshot 没开着就不出现 */
-  .c.c-figshot { flex-direction:row; align-items:center; gap:16px; text-decoration:none; color:var(--ink); background:#fff3e8; border-color:var(--accent); }
-  .c-figshot[hidden] { display:none; }
-  .c-figshot .avs { display:flex; flex:none; }
-  .c-figshot .avs .av { width:52px; height:52px; font-size:24px; }
-  .c-figshot .avs .av + .av { margin-left:-14px; }
-  .c-figshot .tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-  .c-figshot .tx b { font-size:19px; }
-  .c-figshot .tx span { font-size:15px; color:var(--dim); }
-  .c-figshot .go { flex:none; height:48px; padding:0 22px; border-radius:24px; background:#c95a22; color:#fff; font-size:17px; font-weight:600; display:flex; align-items:center; }
   body.offline #rest { display:block; }
-  body.offline .c-tutor, body.gated:not(.local-books) .c, body.gated .c-figshot { pointer-events:none; }
+  body.offline .c-tutor, body.gated:not(.local-books) .c { pointer-events:none; }
   body.gated .home-panels > [inert] { filter:grayscale(1); opacity:.45; pointer-events:none; }
   body.offline #tabs .tab, body.gated:not(.local-books) #tabs .tab { filter:grayscale(1); }
   body.offline #tabs .av, body.gated:not(.local-books) #tabs .av { filter:grayscale(1); opacity:.4; }
@@ -495,14 +488,15 @@ __VOICE_CSS__
   }
 ${COURSE_CSS}
 ${SCHOOL_CSS}
-</style>
+${SIDE_ART_CSS}${MINE_CSS}</style>
 <div id="home">
   <header id="home-head"><div id="ttl"><span id="ct-mark" class="ct-draw">${titleLogo(false)}</span><h1 id="title">__TITLE__</h1></div><nav id="tabs" role="tablist" aria-label="选择老师"></nav></header>
   <div class="deck" id="deck" hidden><div id="pages"></div></div>
-  <div id="home-dots" aria-hidden="true" hidden></div>
+  <div id="home-foot"><div id="home-dots" aria-hidden="true" hidden></div>
+    ${MINE_HTML}</div>
+  <div id="mine-scrim" hidden></div>
   <p id="rest">老师们休息中</p>
   <p id="gate">老师们还没到<small>叫爸爸妈妈来看一下</small></p>
-  <a class="c c-figshot" id="figshot" hidden><span class="avs"></span><span class="tx"><b>给老师们换个样子</b><span>帽子、脸、衣服,都由你来挑</span></span><span class="go">去搭</span></a>
 </div>
 <div id="toast"></div>
 <section id="tutor">
@@ -624,7 +618,7 @@ ${BOARD_MARK_JS}
     const el = h('span', { class: 'av ' + (cls || ''), style: 'color:' + colorOf(t) + (delay ? ';--d:' + delay + 's' : '') });
     el.innerHTML = AV_RING;
     const face = h('span', { class: 'face' });
-    if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) face.append(h('img', { src: '/api/kid/avatar/' + t.name, alt: '', draggable: 'false' }));
+    if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) face.append(h('img', { src: '/api/kid/avatar/' + t.name + '?a=' + encodeURIComponent(t.avatar), alt: '', draggable: 'false' }));
     else face.textContent = t.avatar || (t.subject || t.display || '?').slice(0, 1);
     el.append(face);
     return el;
@@ -794,8 +788,9 @@ ${SCHOOL_JS}
     for (const button of buttons) if (!button.courseware) add(button, false);
     if (t.extras.includes('dictation')) other.push({ id: 'extra/dictation', tier: '中', shape: '常横',
       stamp: t.lang, make: () => photoBtn(t) });
-    if (courses.length || album) other.push(cwEntry(t, courses, album));
-    return [...books, ...other, ...shelf, ...lectures];
+    // 空夹子里只有「从相册加」，排在这一页最后，不把小课堂挤到下一屏
+    const folder = courses.length || album ? [cwEntry(t, courses, album)] : [];
+    return courses.length ? [...books, ...other, ...folder, ...shelf, ...lectures] : [...books, ...other, ...shelf, ...lectures, ...folder];
   };
 
   // 页与页签常驻，轮询只在内容变化时更新，保留每页的竖滚位置。
@@ -994,21 +989,16 @@ ${SCHOOL_JS}
       K.papers.get(K.front).returnTo(back.id);
       K.entered = back;
     }
-    renderFigshot(H);
   };
-  // 给老师换样子(figshot pick):同一台电脑、同一张证书,所以协议和主机跟着本页走,只换端口。
-  // 先探一下它开没开 —— 没开时点进去是 Safari 的「无法连接」,孩子不该看到;no-cors 只看连不连得上
-  const renderFigshot = (H) => {
-    const el = $('#figshot');
-    if (!H.figshot) { el.hidden = true; return; }
-    const url = location.protocol + '//' + location.hostname + ':' + H.figshot.port + '/';
-    el.href = url;
-    el.querySelector('.avs').replaceChildren(...H.tutors.slice(0, 3).map((t) => avatarEl(t)));
-    fetch(url + 'api/health', { mode: 'no-cors', cache: 'no-store' }).then(() => { el.hidden = false; }, () => { el.hidden = true; });
-  };
-  const loadHome = async () => {
-    try { S.home = await api('GET', '/api/kid/home'); setOffline(false); document.body.classList.toggle('hand-left', S.home.hand === 'left'); setGated(!REEL && S.home.ready === false); renderHome(); phIdle(); coverSoon(); }
-    catch { setOffline(true); }
+${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
+    const turn = MINE.turn;
+    try {
+      const home = await api('GET', '/api/kid/home');
+      setOffline(false);
+      // 「我的」里刚换的还没存完:这一份可能是换之前的,存完会再读
+      if (MINE.jobs || turn !== MINE.turn) return;
+      S.home = MINE.saved = home; mineHand(); setGated(!REEL && S.home.ready === false); renderHome(); phIdle(); coverSoon();
+    } catch { setOffline(true); }
   };
   /**
    * 课本封面:首页上有一册还没有封面(cover 没有 image,底下是学科色 + 书名的占位),空闲时在本页画第 1 页交上来(PUT /api/kid/textbook/cover),
@@ -1044,6 +1034,7 @@ ${SCHOOL_JS}
     document.body.classList.toggle('local-books', books);
     $('#pages').inert = $('#tabs').inert = Boolean(S.offline || (S.gated && !books));
     $('#gate small').textContent = books ? '可以先打开课本自己学' : '叫爸爸妈妈来看一下';
+    mineAccess();
   };
   /** 家庭服务在线时，课本和随书字幕可以在本机播放。实时老师恢复后，在原页接回通话。 */
   const gateCheck = async () => {
@@ -1052,7 +1043,7 @@ ${SCHOOL_JS}
     try {
       const home = await api('GET', '/api/kid/home');
       if (visit !== tutorVisit || S.offline) return;
-      S.home = home; setGated(home.ready === false); renderHome();
+      S.home = MINE.saved = home; setGated(home.ready === false); renderHome();
     } catch {}
   };
   const setGated = (on) => {
@@ -3928,7 +3919,7 @@ __REEL_DOCK_JS__
   /** 服务换了新代码:孩子手上没事时重载,回到原来那位老师。正按着、在打字、在等老师、老师正在念、舞台或发照片屏开着,都先不动 */
   const staleReload = () => {
     if (!stale || document.hidden || REEL) return;
-    if (press || S.pending || S.stage || S.bar !== 'idle' || psEl.classList.contains('on')) return;
+    if (press || S.pending || S.stage || S.bar !== 'idle' || !mineEl.hidden || psEl.classList.contains('on')) return;
     location.reload();
   };
   setInterval(() => { staleReload(); if (S.tutor) { if (!S.pending) loadDay(); if (S.gated) gateCheck(); } else loadHome(); }, 5000);

@@ -2,6 +2,7 @@
  * 服务的路由层:route(method, path, ctx, body) → {status, json|html},测试不用起端口。
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
+ * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { trialVoice } from './trial-voice.ts';
@@ -946,6 +947,21 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!DATE_RE.test(cursor)) return { status: 400, json: { error: 'bad_request' } };
         const batch = await earlierPhotos(ws, tutor, date, thread, cursor);
         return batch ? { status: 200, json: batch } : { status: 404, json: { error: 'not_found' } };
+      }
+      if (p === '/api/kid/homework/example' && method === 'GET') {
+        const job = q.get('job') ?? '', slot = q.get('slot') ?? '';
+        const empty = { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
+        if (!/^\d{4}-\d+$/.test(job) || !/^[12]$/.test(slot)) return empty;
+        const clip = await ctx.runner.homeworkExample(tutor, date, thread, job, Number(slot)).catch(() => null);
+        if (!clip) return empty;
+        if (q.get('audio') !== '1') return { status: 200, json: clip, cacheControl: 'no-store' };
+        // 和课本点读用同一个声音、读音与字时间。只合成这几步，拖动音频也听不到后续解法。
+        const voice = cardVoice(ws.config.tutors, tutor);
+        const guide = clip.zonePage.zones[0]?.explanation;
+        if (!voice || !guide) return empty;
+        const texts = [{ no: 1, line: { n: clip.zonePage.page, i: -1 }, rows: [], sents: guide.methods[0].steps.map(s => s.say) }];
+        const r = await synthesizeTimed({ text: readLessonText(texts), voice, pronunciation: guidePronunciation(guide.methods) }, { cacheDir: ws.dirs.tts, env: process.env });
+        return r.file ? { status: 200, json: { ...readTimes(texts, r.words), audio: basename(r.file, '.mp3') }, cacheControl: 'no-store' } : empty;
       }
       if (p === '/api/kid/homework/illustration' && method === 'GET') {
         const word = q.get('word') ?? '';

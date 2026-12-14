@@ -36,7 +36,7 @@ import { type RunEvent, type RunEventEnvelope, type RunEventInput } from '../sch
 import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PEN_ASKS, PHOTO_PAGE, PhotoSpaceSchema, type ActivityBase, type Box, type Lesson, type LessonAct, type LessonEvent, type PagePhoto, canonicalSubject, subjectLang, MEMORY_MAX_PER_TURN, MEMORY_MAX_PER_THREAD, MEMORY_TIDY_CAP, VAULT_PACK_ROLES, resolvePolicy, type ContextPack, type ConversationIndex, type MemoryProposal, type PendingMemory, type ActivityRun, type ConversationMessage, type MessageFrom, type MessageVia, type Policy, type Timing, type Workbook } from '../schema/index.ts';
 import { UsageError } from '../shared/errors.ts';
 import type { Workspace } from '../schema/index.ts';
-import { deleteThread, readIndex, snapshotSources, writeIndex, writeRunFile } from './journal/store.ts';
+import { deleteThread, readIndex, readRunFile, snapshotSources, writeIndex, writeRunFile } from './journal/store.ts';
 import { readTextbooks, scanVault, writeVaultMemory, type MemoryPlan } from '../memory/vault.ts';
 import { learningContext, type PackReport } from '../memory/context.ts';
 import { childChanges, planDiary, planMemory, recoverPending, threadMemory, threadMemoryAdds, writeDiaryBlock } from '../memory/commit.ts';
@@ -54,7 +54,7 @@ import { activityKey, canResume, resumableThreads, threadTextbook } from './resu
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { bookGuideContext, practiceContext } from './context/book-explanation.ts';
-import { attachHomeworkMethods } from './context/homework-methods.ts';
+import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { BookPracticeSchema, type BookGuidePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
@@ -85,6 +85,12 @@ const ENTER_RANGE = '范围';
 /** 给老师的底里列作业本最近这么多天(再早的也在本子里,老师写那天的日子就翻得到) */
 const HOMEWORK_TURN_DAYS = 14;
 const isMathHomework = (base: ActivityBase | null | undefined, subject?: string): boolean => base === 'homework' && canonicalSubject(subject) === '数学';
+
+/** 讲稿只给本轮选中的一条开入口。请求与回报都从定稿读回出处，孩子端不能指定课本和题区。 */
+function offeredExample(last: ConversationMessage | undefined, job: unknown, slot: unknown) {
+  if (!last || last.job !== job || last.from !== 'kid' || last.result !== 'ok' || !last.section || last.eval || last.replayOf) return;
+  return sectionActs(last.section).find((a): a is Extract<LessonAct, { k: '演示' }> => a.k === '演示' && a.slot === slot);
+}
 
 /** 今天只进了门、没开口的话题(不存:进门时、点回首页时删) */
 const quietThreads = (index: { messages: readonly ConversationMessage[] }): string[] => [...new Set(threads(index.messages))].filter((th) => !spokeIn(index.messages, th));
@@ -493,6 +499,13 @@ export class Runner {
     const first = index.messages.find((_, i) => ths[i] === thread);
     if (!first?.base) return null;
     if (first.base === 'courseware' && (await courseLesson(ws, tutor, date, thread))?.lesson.at !== b.base) return null;
+    if (b.k === 'example') {
+      const act = offeredExample(index.messages[ths.lastIndexOf(thread)], b.job, b.slot);
+      if (first.base !== 'homework' || b.base !== PHOTO_PAGE || !act) return null;
+      const at = (this.opts.now ?? (() => new Date()))().toISOString();
+      await appendBoard(ws, tutor, date, thread, { at, k: 'example', base: b.base, printed: act.printed, name: act.name, done: b.done === true });
+      return null;
+    }
     return this.boardStep(ws, tutor, date, thread, b.base, b);
   }
 
@@ -1113,6 +1126,23 @@ export class Runner {
     return recallPicture(ws, tutor, (this.opts.now ?? (() => new Date()))(), word);
   }
 
+  /** 数学作业里的课本演示。换题、切册、换包或不再用学校进度，都要重新取材。 */
+  async homeworkExample(tutor: string, date: string, thread: string, job: string, slot: number) {
+    const ws = this.getWs();
+    if (!isMathHomework('homework', ws.config.tutors[tutor]?.subject)) return null;
+    const { messages } = await readIndex(ws, tutor, date);
+    const act = offeredExample(messages[threads(messages).lastIndexOf(thread)], job, slot);
+    if (!act) return null;
+    const activity = threadActivity(messages, thread);
+    const def = activity && await readActivity(ws, tutor, activity.name);
+    if (def?.base !== 'homework' || !usesSchoolProgress(def)) return null;
+    const page = lessonPage(await readLesson(ws, tutor, date, thread));
+    if (page?.kind !== 'photo' || !page.day) return null;
+    const source = (await readRunFile(ws, tutor, date, job))?.sources?.bookMethods?.[slot - 1];
+    if (!source?.demoSteps || source.name !== act.name || source.printed !== act.printed) return null;
+    return homeworkExample(ws, tutor, (this.opts.now ?? (() => new Date()))(), source);
+  }
+
   /** 正在回的那条已经出来的讲稿(流式);没在跑或还没出来 → null */
   partial(tutor: string): BoardSection | null {
     return this.active.get(tutor)?.partial ?? null;
@@ -1300,6 +1330,9 @@ export class Runner {
       index: school.index, mark: school.mark, at: now, activity: activityRun, speech: input.text, photos: clues, notes: gathered.notes,
       pending: photos.some(src => !les?.src.photos?.[src] || les.running.includes(src)),
     }) : undefined;
+    if (active.lesson && bookMethods && !input.eval && !input.replayOf) {
+      active.lesson.src.examples = bookMethods.flatMap((m, i) => m.demoSteps ? [{ slot: i + 1, name: m.name, printed: m.printed }] : []);
+    }
     if (slate) {
       pack.slate = slate.slate;
       if (slate.notes.length) pack.pageNotes = slate.notes;

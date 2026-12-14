@@ -8,8 +8,10 @@ import { matchHomework } from '../src/scenes/math-homework.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { bookSheets, bookTeacherLines, zoneBlocks } from '../src/chalk/kit/book.ts';
-import { zonesKidPage, zonePageProblems, type GuideMethod, type PackedZone } from '../src/schema/index.ts';
+import { cardVoice, PHOTO_PAGE, zonesKidPage, zonePageProblems, type BookExplanation, type GuideMethod, type PackedZone } from '../src/schema/index.ts';
+import { homeworkDemo, homeworkExample } from '../src/runtime/context/homework-methods.ts';
 import { FAKE_RUNTIMES, startFakeTeacher } from './_fake-teacher.ts';
+import { startFakeTts } from './_fake-tts.ts';
 import { writeKeys } from './_keys.ts';
 import { makePdf } from './_text-pdf.ts';
 import { check, done } from './_check.ts';
@@ -29,6 +31,29 @@ for (const p of content.pages) {
   p.zones.forEach(visit);
 }
 assert.equal(methods.length, 39);
+const flowers = content.pages.find(p => p.printed === 75)!.zones.find(z => z.id === '75-1')!.explanation!;
+const jump = flowers.methods.find(m => m.id === '跳八')!;
+const firstSteps = homeworkDemo(flowers, jump.id, jump.name)!.methods[0].steps;
+assert.deepEqual(firstSteps.map(s => s.say), jump.steps.slice(0, 3).map(s => s.say));
+assert.equal(firstSteps[2].jump?.label, '+8');
+const tiles = content.pages.find(p => p.printed === 73)!.zones.find(z => z.id === '73-4')!.explanation!;
+const added = homeworkDemo(tiles, '添七', tiles.methods[0].name)!.methods[0].steps;
+assert.equal(added.length, 3);
+assert.deepEqual(added[2].light, ['拼图一', '拼图二']);
+assert.equal(homeworkDemo({ ...flowers, practiceBottom: 350 }, jump.id, jump.name), null);
+const trySteps = (...steps: BookExplanation['methods'][number]['steps']) =>
+  homeworkDemo({ methods: [{ id: '摆', name: '摆一摆', steps }] }, '摆', '摆一摆')?.methods[0].steps;
+const move = { say: '再摆一组。', groups: { each: 8, from: 1, to: 2 } }, askNext = { say: '一共有几个？' }, answer = { say: '一共有十六个。' };
+assert.deepEqual(trySteps({ ...move, hintSteps: 1, partSteps: 3 }, askNext, answer), [move]);
+assert.deepEqual(trySteps(move, askNext, answer), [move, askNext]);
+assert.equal(trySteps(move, answer), undefined);
+assert.equal(trySteps(askNext, answer), undefined);
+assert.equal(trySteps(move, askNext), undefined);
+assert.equal(trySteps(move, { say: askNext.say + answer.say }, answer), undefined);
+assert.equal(trySteps({ ...move, write: [{ at: '格', text: '16' }] }, askNext, answer), undefined);
+assert.equal(trySteps({ ...move, paper: '16' }, askNext, answer), undefined);
+assert.equal(trySteps({ ...move, partSteps: 2 }, askNext, answer), undefined);
+check('跳八只演前三步，作者提示优先，无动画、越过试做下沿或已经答出都不演示', true);
 const mark = content.pages.find(p => p.printed === 76)!.page;
 const reading = { page: mark + 5, pages: [mark + 5, mark + 14] as [number, number] };
 const ask = (speech: string, list = methods) => matchHomework(content, list, { speech, mark, reading }).map(x => x.item.method);
@@ -81,7 +106,8 @@ check('同数两问分别找按份圈和轮流摆，最近翻阅只给相关的�
 const home = await mkdtemp(join(tmpdir(), 'cotutor-homework-methods-'));
 process.env.HOME = home;
 writeKeys(home, { payg: 'sk-test' });
-const fake = await startFakeTeacher();
+const fake = await startFakeTeacher(), tts = await startFakeTts();
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 process.env.COTUTOR_BRAIN_ENDPOINT = fake.baseURL;
 try {
   const { initWorkspace } = await import('../src/app/cli/init.ts');
@@ -119,8 +145,11 @@ try {
   const pages = parseZonePack(base).content.pages;
   const sources = pages.map((p, i) => {
     const m = guides[i], zone = p.zones[0];
-    const q = { page: p.page, zone: zone.id, anchor: guideAnchor(p, zone), prep: m.prep && [m.prep],
-      explanation: { methods: [{ id: m.method, name: m.name, steps: [{ say: m.speech.slice(0, 170) + '示范稿完整答案。' }] }] } };
+    const full = { say: m.speech.slice(0, 170) + '示范稿完整答案。' };
+    const explanation = m === sample ? { targets: flowers.targets, practiceBottom: 500, methods: [
+      { ...jump, steps: [...jump.steps.slice(0, 3), full] }, { id: '别法', name: '别的讲法', steps: [answer] },
+    ] } : { methods: [{ id: m.method, name: m.name, steps: [full] }] };
+    const q = { page: p.page, zone: zone.id, anchor: guideAnchor(p, zone), prep: m.prep && [m.prep], explanation };
     return { name: zone.id, text: JSON.stringify(q) };
   });
   const bad = JSON.parse(sources[2].text);
@@ -138,7 +167,9 @@ try {
   assert.match(zonePageProblems({ page: 3, zones: [{ ...zone, teacher: { prep: repeated } }] }).join(), /重复/);
   await installZonePack(ws, JSON.stringify(pack));
   const installed = (await bookIndex(dir, cache, book))!;
-  assert.ok((await dry(oral)).bookMethods?.[0].includes(sample.name));
+  const unmarked = (await dry(oral)).bookMethods!;
+  assert.ok(unmarked[0].includes(sample.name));
+  assert.doesNotMatch(unmarked.join(), /可演示/);
   await writeFile(join(dir, book.replace('.pdf', '.md')), '---\ncotutor: textbook\nsubject: 数学\nsemester: 二年级上\n---\n## 8的乘法口诀\n### 口径\n用花瓣做示范。\n');
   const change = await changeSchoolProgress(root, installed, { source: id.sha256, revision: 0, mark: { page: 4 } }, date);
   assert.equal(change.status, 200);
@@ -149,9 +180,14 @@ try {
   assert.match(out.readingPosition!, /第81页/);
   assert.equal(out.textbook, undefined);
   assert.match(out.bookMethods![0], /第75页.*数轴跳八.*等孩子算下一格/);
+  assert.match(out.bookMethods![0], /可演示 1.*原例前3步.*从八再跳八/);
   assert.match(out.bookMethods![1], /第76页.*添一组/);
+  assert.doesNotMatch(out.bookMethods![1], /可演示/);
   assert.doesNotMatch(out.bookMethods!.join(), /完整答案|私用整题|七八五十六|求商/);
-  assert.match((await dry('帮我看看', { 范围: '8的乘法口诀' })).bookMethods![0], /第75页/);
+  const scope = (await dry('帮我看看', { 范围: '8的乘法口诀' })).bookMethods!;
+  assert.match(scope[0], /第75页/);
+  assert.doesNotMatch(scope.join(), /可演示/);
+  assert.doesNotMatch((await dry('我忘了乘法口诀')).bookMethods!.join(), /可演示/);
   assert.equal((await dry(oral, {}, 'system')).bookMethods, undefined);
   assert.equal((await dry('全对了', { 范围: '8的乘法口诀' })).bookMethods, undefined);
   assert.equal((await dry('先停一下')).bookMethods, undefined);
@@ -179,6 +215,7 @@ try {
   const pending = (await readRunFile(ws, tutor, date, turn.job))!;
   assert.match(pending.prompt, /仅按进度备选.*第75页/);
   assert.equal(pending.sources?.bookMethods?.length, 1);
+  assert.equal(pending.sources!.bookMethods![0].demoSteps, undefined);
   assert.equal(reads, 1);
   assert.equal(fake.requests.length, 1);
   release();
@@ -198,6 +235,27 @@ try {
   assert.equal(run.sources!.bookMethods![0].source, id.sha256);
   assert.equal(run.sources!.bookMethods![0].page, 3);
   assert.equal(run.sources!.bookMethods![0].printed, 75);
+  const source = run.sources!.bookMethods![0];
+  assert.equal(source.demoSteps, 3);
+  assert.equal(run.sources!.bookMethods![1].demoSteps, undefined);
+  const example = await homeworkExample(ws, tutor, now, source);
+  assert.equal(example?.file, book);
+  assert.equal(example?.name, jump.name);
+  assert.equal(example?.printed, 75);
+  assert.equal(example?.zonePage.page, 3);
+  assert.equal(example?.zonePage.zones.length, 1);
+  const clip = example!.zonePage.zones[0].explanation!;
+  assert.equal(clip.practiceBottom, 500);
+  assert.equal(clip.methods.length, 1);
+  assert.deepEqual(clip.methods[0].steps, firstSteps);
+  assert.deepEqual(zonePageProblems(example!.zonePage), []);
+  assert.doesNotMatch(JSON.stringify(example), /teacher|私用整题|示范稿完整答案|别的讲法|落在五十六|七八五十六/);
+  for (const edit of [{ demoSteps: 4 }, { demoSteps: undefined }, { page: 2 }, { printed: 3 }, { zone: 'q1' }, { method: '别法' },
+    { name: '别的讲法' }, { source: 'a'.repeat(64) }, { generation: '旧' }, { file: '别册.pdf' }]) {
+    assert.equal(await homeworkExample(ws, tutor, now, { ...source, ...edit }), null);
+  }
+  assert.equal(await homeworkExample(ws, 'chinese-tutor', now, source), null);
+  check('读取时复核讲稿出处和可放步数，只留单题单讲法及用到的动画位置', true);
   const dev = await route('GET', '/api/conversations/' + tutor + '/' + date + '/raw/' + job, ctx);
   assert.equal(dev.status, 200);
   assert.ok(JSON.stringify(dev.json).includes('书签往前1课'));
@@ -210,6 +268,38 @@ try {
   assert.equal((await follow('先停一下')).run.sources!.bookMethods, undefined);
   assert.equal(reads, 1);
   assert.equal(fake.requests.length, 6);
+  const getExample = (job: string, slot = 1, thread = turn.thread, audio = false) =>
+    route('GET', '/api/kid/homework/example?' + new URLSearchParams({ tutor, date, job, slot: String(slot), thread, audio: audio ? '1' : '0' }), ctx);
+  const silentOffer = await follow('第一题怎么查？');
+  assert.equal(silentOffer.run.sources!.bookMethods![0].demoSteps, 3);
+  assert.equal((await getExample(silentOffer.job)).status, 204);
+  const offered = await follow(oral + '想看数花瓣');
+  const current = offered.job;
+  assert.equal((await getExample(current, 2)).status, 204);
+  assert.equal((await getExample(current, 1, '1234-99')).status, 204);
+  assert.equal((await getExample(current, 3, turn.thread, true)).status, 204);
+  assert.equal((await getExample('../' + current)).status, 204);
+  assert.equal(tts.requests.length, 0);
+  const meta = await getExample(current);
+  assert.equal(meta.status, 200);
+  assert.deepEqual(meta.json, example);
+  const audio = await getExample(current, 1, turn.thread, true);
+  assert.equal(audio.status, 200);
+  assert.equal((audio.json as { times: number[][] }).times[0].length, 3);
+  assert.equal(tts.requests.length, 1);
+  assert.equal(tts.requests[0].voice, cardVoice(ws.config.tutors, tutor));
+  assert.equal(tts.requests[0].text, firstSteps.map(s => s.say).join(''));
+  const report = { k: 'example', base: PHOTO_PAGE, thread: turn.thread, job: current, slot: 1, done: true };
+  await ctx.runner.boardEvent(tutor, date, report);
+  await ctx.runner.boardEvent(tutor, date, { ...report, slot: 2, name: '别法', done: false });
+  const back = await follow('我想接着算');
+  assert.match(back.run.prompt, /课本第75页「.*数轴跳八.*」的演示已放完，已回到作业/);
+  assert.doesNotMatch(back.run.prompt, /中途收起|示范稿完整答案/);
+  assert.equal((await getExample(current)).status, 204);
+  const again = await follow(oral + '想看数花瓣');
+  await ctx.runner.boardEvent(tutor, date, { ...report, job: again.job, done: false });
+  assert.match((await follow('还想试试')).run.prompt, /演示中途收起了/);
+  check('只有老师选中的当轮例题可播，配音停在原例的提问，放完与收起分别带回作业', true);
   const kid = await route('GET', '/api/kid/lesson?tutor=' + tutor + '&date=' + date + '&thread=' + turn.thread, ctx);
   assert.equal(kid.status, 200);
   assert.match(JSON.stringify(kid.json), /作业本/);
@@ -218,6 +308,13 @@ try {
   assert.deepEqual(await lastSpot(ws, book), before);
   check('原图先交付，认字不另起一轮，点名时只取所在题，工作台能查出处，作业本、翻阅和书签不动', true);
 
+  assert.equal((await changeSchoolProgress(root, installed, { source: id.sha256, revision: 1, mark: { page: 2 } }, date)).status, 200);
+  assert.equal(await homeworkExample(ws, tutor, now, source), null);
+  const ahead = (await dry(oral)).bookMethods!;
+  assert.match(ahead[0], /书签以后/);
+  assert.doesNotMatch(ahead.join(), /可演示/);
+  assert.equal((await changeSchoolProgress(root, installed, { source: id.sha256, revision: 2, mark: { page: 4 } }, date)).status, 200);
+  assert.ok(await homeworkExample(ws, tutor, now, source));
   await rememberBook(ws, book, titles[2], new Date(now.getTime() - 15 * 86400_000), undefined, titles[2] + '@3', id.sha256);
   assert.equal((await dry(oral)).readingPosition, undefined);
   await rememberBook(ws, book, titles[2], now, undefined, titles[2] + '@3', id.sha256);
@@ -229,6 +326,7 @@ try {
   updated.content.pages[2].zones[0].explanation!.methods[0].name = '从数轴跳八开始';
   updated.sha256 = jsonDigest(updated.content);
   await installZonePack(ws, JSON.stringify(updated));
+  assert.equal(await homeworkExample(ws, tutor, now, source), null);
   assert.match((await dry(oral)).bookMethods![0], /从数轴跳八开始/);
   await writeFile(join(dir, book), makePdf([['ANOTHER']]));
   const revised = await dry(oral);
@@ -237,7 +335,7 @@ try {
   assert.match(revised.schoolProgress!, /尚未标记/);
   check('旧翻阅过期，同课重访刷新，重装讲稿即时切换，同名换版不沿用讲法', true);
 } finally {
-  await fake.close();
+  await Promise.all([fake.close(), tts.close()]);
   await rm(home, { recursive: true, force: true });
 }
 done();

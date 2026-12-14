@@ -11,7 +11,7 @@ import type { BookLayout } from './textbook.ts';
  * 讲稿里的动作有哪些(《底层设计》第五节):
  * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
  */
-export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻'] as const;
+export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
 
 /** 请孩子做的(开放哪些作答):写、圈、点(点字)、涂、切、转、说、添(点阵上添一个) */
@@ -242,6 +242,8 @@ export type LessonAct =
   | { k: '写'; text: string; size: Size }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
+  /** 作业本借课本例题。slot 指这一轮备课里的序号，题目和步骤由服务端另取。 */
+  | { k: '演示'; slot: number; name: string; printed: number }
   | { k: '擦'; all: boolean }
   | { k: '请'; ops: AskName[] };
 
@@ -393,6 +395,7 @@ export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('写'), text: z.string().min(1), size: SizeSchema }),
   z.object({ k: z.literal('摆'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
   z.object({ k: z.literal('字卡'), card: HomeworkCardSchema, run: CardRunSchema.optional() }),
+  z.object({ k: z.literal('演示'), slot: z.number().int().min(1).max(2), name: z.string().min(1), printed: z.number().int().positive() }),
   z.object({ k: z.literal('擦'), all: z.boolean() }),
   z.object({ k: z.literal('请'), ops: z.array(AskSchema) }),
 ]);

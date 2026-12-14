@@ -39,6 +39,7 @@ import { AUDIO_CLIENT_JS } from './audio-client.ts';
 import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
+import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
@@ -499,6 +500,7 @@ __VOICE_CSS__
     body.live #cam, body.live #plus, body.live #lv-mic { display:none !important; }
   }
 ${READER_CSS}
+${EXAMPLE_CSS}
 ${COURSE_CSS}
 ${SCHOOL_CSS}
 ${SIDE_ART_CSS}${MINE_CSS}</style>
@@ -516,7 +518,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-full" type="button" hidden>讲一讲</button><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div>${READER_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-full" type="button" hidden>讲一讲</button><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1303,6 +1305,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.job) return;
     lsApply(Infinity, unsaid === true);
     lsReplyPaper(LS.job);
+    if (!unsaid && LS.job === LV.turnJob) exampleOffer(lsSection(LS.job));
     LS.seen.add(LS.job); LS.l = lessonDone(LS.l, LS.job); LS.job = null; LS.lead = 0; LS.lines = 0;
     clearTimeout(LS.idleT); LS.idleT = 0;
     lsShow();
@@ -1466,7 +1469,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
+  const lsReset = () => { exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1518,6 +1521,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       }
       return;
     }
+    if (exampleCard && (m.type === 'stroke' || m.type === 'pick')) exampleBubble(false);
     if (m.type === 'stroke' && Array.isArray(m.pts)) {
       const stroke = { pts: m.pts, ...(typeof m.strip === 'string' ? { strip: m.strip } : {}) };
       const ring = m.ring === true && !stroke.strip && typeof m.ringId === 'string' && m.outline ? { id: m.ringId, outline: m.outline } : null;
@@ -2694,8 +2698,8 @@ __REEL_DOCK_JS__
         case 'listen': lvSend({ t: 'listen', open: LV.model.open }); micWarm(); break;
         case 'gate': liveGateSync(); break;
         case 'duck': case 'unduck': if (LV.audio) LV.audio.duck(f.kind === 'duck' ? 0.3 : 1); break;
-        case 'playRead': readPlay(); break;
-        case 'stopRead': readStop(); break;
+        case 'playRead': if (examplePlayer) examplePlay(); else readPlay(); break;
+        case 'stopRead': if (examplePlayer) examplePause(); else readStop(); break;
       }
     }
     // 课本做底:嘴说完了,这一节没落的动作落上
@@ -2932,15 +2936,19 @@ __REEL_DOCK_JS__
   };
   // 没有配音时，字幕也能走完全题。暂停与倍速都用同一支钟。
   const guideSeconds = () => RD.clock ? RD.clock.sec + (RD.mode === 'playing' ? (performance.now() - RD.clock.at) / 1000 * RD.rate : 0) : audioEl.currentTime;
+  const captionTimes = captions => {
+    let end = 0;
+    const times = captions.map(text => {
+      const start = end; end += Math.max(850, 400 + [...text].length * 220); return start;
+    });
+    return { times, end };
+  };
   const silentGuide = (from) => {
     const m = guideMethod();
     if (!m) return;
-    let end = 0;
     const offset = RD.guide.clip ? RD.guide.from : 0;
-    RD.times = []; RD.times[RD.k] = [];
-    m.captions.slice(offset, offset + (RD.guide.count ?? m.captions.length)).forEach((text, i) => {
-      RD.times[RD.k][offset + i] = end; end += Math.max(850, 400 + [...text].length * 220);
-    });
+    const { times, end } = captionTimes(m.captions.slice(offset, offset + (RD.guide.count ?? m.captions.length)));
+    RD.times = []; RD.times[RD.k] = new Array(offset).concat(times);
     RD.end = end / 1000; RD.loaded = ''; RD.audio = null;
     const sec = from > 0 ? from : RD.times[RD.k][RD.s] / 1000;
     RD.clock = { sec, at: performance.now() }; readMode('playing'); readWatch(sec);
@@ -3335,6 +3343,7 @@ __REEL_DOCK_JS__
     if (t) chooseRate(Number(t.dataset.r));
   });
 ${READER_JS}
+${EXAMPLE_JS}
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿),whole = 这一块整块读完了(整块淡淡铺着);
    *  zone = 在念分块里的哪一块(舞台铺它);clauses = 轻点一截能读(舞台算截、认点中哪一截) */
   const readView = () => {
@@ -3381,6 +3390,7 @@ ${READER_JS}
   };
   /** 脑开始写这一轮:话题定下来,拉今天(讲稿与动作从那里来) */
   const liveTurn = (m) => {
+    exampleClear();
     if (m.job) { LV.jobs.add(m.job); LV.turnJob = m.job; }
     LV.inkWas = null;
     if (S.lecture?.sending) lectureSent();
@@ -3579,6 +3589,7 @@ ${READER_JS}
   /** 按满 150 毫秒:嘴、小课堂那一段停(liveStep),告诉服务端 hold,开始推声音(常开那路麦克风接到采音节点上,第一次要等它开好);
    *  fed = 试用推的是配音,不开麦克风 */
   const liveHold = (fed) => {
+    if (exampleCard) exampleBubble(false);
     readerClose();
     if ($('#st-pick').classList.contains('book-bubble')) pickHide();
     // 按的是「给老师看」= 板和这句话给脑
@@ -3794,7 +3805,7 @@ ${READER_JS}
     }
   };
   bindHold(mid, () => setBar(barNext(S.bar, 'tap')));
-  /** 轻点老师签：一直听开关麦，语文正文开合朗读气泡，老师在说、在想或其他页在读就停下。 */
+  /** 轻点老师签可开关一直听的麦克风、开合朗读或作业例题气泡，老师在说、在想或其他页在读就停下。 */
   const holdTap = () => {
     if (LV.on && LV.model.open) { liveDispatch({ type: LV.model.muted ? 'unmute' : 'mute' }); voiceHint(LV.model.muted ? 'mute' : 'unmute'); return; }
     if (RD.menu) { readerClose(); return; }
@@ -3802,6 +3813,7 @@ ${READER_JS}
       pickHide();
       if (readerTapOk()) return;
     }
+    if (exampleTapOk()) { exampleBubble($('#hw-offer').hidden); return; }
     if (readerTapOk()) { readerOpen(); return; }
     if (LV.on && LV.ready && liveStop()) return;
     voiceHint('tap');

@@ -16,6 +16,11 @@ check('看 不空格也认(看例2)', JSON.stringify(parts('看例2')) === '{"na
 check('看 一句原话,引号去掉', (parts('看 「小鸟回答说」') as { target: string } | null)?.target === '小鸟回答说');
 check('翻 课名', JSON.stringify(parts('翻 6的乘法口诀')) === '{"name":"翻","lesson":"6的乘法口诀"}');
 check('翻 目录', (parts('翻 目录') as { lesson: string } | null)?.lesson === '目录');
+check('演示只取本轮的序号', [1, 2].every(slot => {
+  const p = parts(`演示 ${slot}`);
+  return p?.name === '演示' && p.slot === slot;
+}));
+check('演示不认页码、题名或多个序号', ['', '0', '-1', '3', '01', '2.0', '75', '跳八', '1 2', '1、2'].every(arg => bad(`演示 ${arg}`)));
 check('圈 一处', JSON.stringify(parts('圈 心理辅导室')) === '{"name":"圈","spots":["心理辅导室"]}');
 check('圈 几处用顿号', JSON.stringify((parts('圈 井沿、无边无际') as { spots: string[] }).spots) === '["井沿","无边无际"]');
 check('遮 几处', (parts('遮 傍晚,晒') as { spots: string[] }).spots.length === 2);

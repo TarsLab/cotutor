@@ -118,8 +118,8 @@ export interface RunSources {
   notes?: { role: string; path: string; hash: string; chars: number; cut?: true }[];
   /** 替老师查的(memory/retrieval.ts):文件(相对 vault 根)、整篇的 hash、为什么查 */
   retrieved?: { path: string; hash: string; why: string }[];
-  /** 数学作业带给老师的讲法。保留安装代、题区、讲法和入选理由，不另存孩子的题目和逐步解答。 */
-  bookMethods?: { file: string; source: string; generation: string; page: number; printed: number; zone: string; method: string; name: string; why: string }[];
+  /** 数学作业带给老师的讲法。只有可演示的原例才记开头几步能放，重放时再核对教材和进度。 */
+  bookMethods?: { file: string; source: string; generation: string; page: number; printed: number; zone: string; method: string; name: string; why: string; demoSteps?: number }[];
 }
 
 export interface RunFile {

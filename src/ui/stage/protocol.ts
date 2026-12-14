@@ -6,9 +6,15 @@
 
 import type { ReadPartInfo } from '../../chalk/index.ts';
 import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
-import type { Box, PhotoSpace, RingOutline } from '../../schema/index.ts';
+import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
+
+/** 作业本里的课本例题单独挂一个同源舞台。父页只发这一题和要演的步骤，声音、字幕和时钟都留在父页。 */
+export type ToExample =
+  | { source: typeof STAGE_SOURCE; type: 'exampleLoad'; file: string; zonePage: ZonePage }
+  | { source: typeof STAGE_SOURCE; type: 'exampleFrame'; step: number; fraction: number };
+export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 
 /**
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了(整块淡淡铺着);

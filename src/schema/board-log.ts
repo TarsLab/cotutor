@@ -36,6 +36,8 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
    * rate = 孩子选的倍速(左下角那颗钮;1× 不写)
    */
   z.object({ at: z.string().min(1), k: z.literal('read'), base: z.string().min(1), from: z.number().int().min(0).max(999), to: z.number().int().min(0).max(999), done: z.literal(true).optional(), rate: z.union([z.literal(0.5), z.literal(0.75), z.literal(1.25)]).optional() }),
+  /** 作业本借看的课本片段。done 只指放完了这段提示。 */
+  z.object({ at: z.string().min(1), k: z.literal('example'), base: z.string().min(1), printed: z.number().int().positive(), name: z.string().min(1).max(80), done: z.boolean() }),
   /** 课本做底:孩子点了分块里的一块听它的念法(点读一块,docs/dev/课本.md);text = 那一块的叫法(「二七」「练一练第 3 题」) */
   z.object({ at: z.string().min(1), k: z.literal('hear'), base: z.string().min(1), text: z.string().min(1).max(60) }),
 ]);

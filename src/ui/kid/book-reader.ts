@@ -85,6 +85,13 @@ export const READER_JS = String.raw`
   const readerTapOk = () => readerPage() && readReady() && !S.pending && (LV.model.status === 'quiet' || LV.model.status === 'reading');
   const readerSign = () => {
     const b = $('#cv-hold');
+    if (exampleTapOk()) {
+      b.dataset.reader = '例题';
+      b.setAttribute('aria-label', '老师，轻点' + ($('#hw-offer').hidden ? '打开' : '收起') + '例题，按住说话');
+      b.setAttribute('aria-controls', 'hw-offer');
+      b.setAttribute('aria-expanded', String(!$('#hw-offer').hidden));
+      return;
+    }
     if (!readerTapOk()) {
       if (!b.hasAttribute('data-reader')) return;
       b.setAttribute('aria-label', voiceView(voiceNow()).label);

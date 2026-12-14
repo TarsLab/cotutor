@@ -1,6 +1,7 @@
 /**
  * 舞台包入口(打成 dist/stage/stage.js,页面在 iframe 里装 /stage/?card=<id>):照页面发来的一节课的状态画现在那一页——
  * 课本、作业照片(作业本)、白纸 = book.tsx;小课堂 = lecture.tsx。所有对外说话都走 postMessage(protocol.ts)。
+ * ?homeworkExample=1 只画作业本上借看的课本例题，不接收或改写一节课的状态。
  * ?bundle=<课包 URL> 不用页面也能开小课堂(调试、截图);?chalk=bake|snap 是做课包时 CDP 开的(chalk/tool.ts),不是孩子端。
  * 界面上没有错误文案:装不上就发 error,什么都不显示。
  */
@@ -9,6 +10,7 @@ import type { ReadPartInfo } from '../../chalk/index.ts';
 import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
+import { HomeworkExample } from './homework-example.tsx';
 import type { Box, Lesson, PhotoSpace } from '../../schema/index.ts';
 import { STAGE_SOURCE, type FromStage, type StagePreview, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
@@ -107,4 +109,4 @@ function App(): JSX.Element {
 // 做课包(cotutor chalk bake / snap):?chalk=bake|snap 不装舞台,只烤画面或停在某一步给 CDP 截图(./chalk/tool.ts,按需装)
 const tool = new URLSearchParams(location.search);
 if (tool.get('chalk')) void import('./chalk/tool.ts').then((m) => m.runTool(tool));
-else createRoot(document.getElementById('root')!).render(<App />);
+else createRoot(document.getElementById('root')!).render(tool.get('homeworkExample') === '1' ? <HomeworkExample /> : <App />);

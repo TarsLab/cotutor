@@ -15,6 +15,7 @@
  *  - 写的只有汉字、8 个字以内(hanziRows)、那一处的白纸条上还没东西:不进白纸条,弹田字格浮层(hanzi),贴着这一轮最后圈的那一处、没圈就贴着看的那一块;
  *    再写一张换掉它。老师看别处、翻页、擦(擦 全部 连白纸条一起)、孩子关了(hanziOff)、孩子拍了照片就收
  *  - 摆 字卡:作业本照服务端给的格组落卡，同词同音重问时看回原处。
+ *  - 演示只在本轮讲稿上留下入口，孩子点开课本例题时作业本仍在原处。
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
@@ -246,6 +247,7 @@ const emptyLayers = (): Pick<LessonPage, 'teacher' | 'kid' | 'open'> => ({ teach
 
 function lessonAct(l: Lesson, a: LessonAct): Lesson {
   switch (a.k) {
+    case '演示': return l;
     case '字卡': {
       const p = lessonPage(l);
       if (p?.kind !== 'photo' || p.day !== a.card.day) return l;

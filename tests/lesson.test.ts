@@ -1,6 +1,8 @@
 /** 一节课的状态(src/board/lesson.ts 的 lessonStep):老师的动作、孩子的事各自怎么改它。 */
 import { LESSON_CAPS, hanziRows, lessonActs, lessonSection, markFresh, photoGaps, photoSheetBox, weekOf, lessonDone, lessonInit, lessonPage, lessonStep, lessonStrip } from '../src/board/lesson.ts';
-import { HANZI_MAX, HANZI_ROW, HANZI_ROWS, LESSON_CELLS_MAX, LESSON_CELL_STROKES, LINE_MARKS, MARKS_NEW_MAX, MARK_FRESH_LINES, LESSON_JOBS_MAX, LESSON_INK_MAX, LESSON_INK_POINTS, LESSON_MARKS_MAX, LESSON_PAGES_MAX, LESSON_PICK_MAX, LessonSchema, HOMEWORK_TITLE, PHOTO_PAGE, STRIP_ITEMS_MAX, WHITE_PAGE, type Box, type Lesson, type LessonAct, type LessonEvent, type PageSource } from '../src/schema/index.ts';
+import { fitSection, sectionActs } from '../src/board/lesson-fit.ts';
+import { parseBoard } from '../src/board/parse.ts';
+import { HANZI_MAX, HANZI_ROW, HANZI_ROWS, LESSON_CELLS_MAX, LESSON_CELL_STROKES, LINE_MARKS, MARKS_NEW_MAX, MARK_FRESH_LINES, LESSON_JOBS_MAX, LESSON_INK_MAX, LESSON_INK_POINTS, LESSON_MARKS_MAX, LESSON_PAGES_MAX, LESSON_PICK_MAX, BoardSectionSchema, LessonActSchema, LessonSchema, HOMEWORK_TITLE, PHOTO_PAGE, STRIP_ITEMS_MAX, WHITE_PAGE, type Box, type Lesson, type LessonAct, type LessonEvent, type PageSource } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
 const page = (title: string, extra: Partial<Extract<PageSource, { kind: 'book' }>> = {}): Extract<PageSource, { kind: 'book' }> => ({ id: `数学.pdf#${title}`, kind: 'book', src: '数学.pdf', title, pages: [50, 51], cut: 40, layout: 'math', pick: false, ...extra });
@@ -231,6 +233,27 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
 {
   const l = lessonActs(lesson, [{ do: { k: '看', label: '例4', box: B1 } }, {}, { do: { k: '摆', kit: '点阵', params: { 行: '6', 每行: '6' }, size: '中' } }]);
   check('lessonActs:带 do 的照先后落,没落上的跳过', l.look?.label === '例4' && lessonStrip(l)?.items.length === 1);
+}
+// ——— 作业本上的课本例题 ———
+{
+  const photo = { src: 'captures/a.jpg', w: 1000, h: 1500 };
+  const hw = run(lessonInit(), { t: 'photo', photos: [photo], pick: false, day: '2026-11-23' }, { t: 'view', box: B1 });
+  const plain = run(lessonInit(), { t: 'photo', photos: [photo], pick: false });
+  const src = { book: null, examples: [{ slot: 2, name: '跳八', printed: 75 }] };
+  const { section } = parseBoard('先看课本上这道题。[[演示 1]][[演示 2]]\n看一看。[[演示 2]]');
+  const result = fitSection(section, hw, src);
+  const acts = sectionActs(result.section), a = acts[0];
+  check('演示只认本轮标出的序号，前面没选上的不占名额', result.why.length === 2 && acts.length === 1 &&
+    a?.k === '演示' && a.slot === 2 && a.name === '跳八' && a.printed === 75 &&
+    result.section.lines[0].acts?.[1].do === a && BoardSectionSchema.safeParse(result.section).success);
+  check('演示不翻页、不动窗，动作记录也不认越界序号', run(hw, A(a)) === hw && !LessonActSchema.safeParse({ ...a, slot: 3 }).success);
+  check('普通照片页、课本页、没有本轮候选的作业本都不演示，旧的 do 也丢掉', [fitSection(section, plain, src), fitSection(section, lesson, src),
+    fitSection(result.section, hw, { book: null })].every(r => !sectionActs(r.section).length && r.why.length === 3));
+  const lead = parseBoard('[[演示 2]]\n一起看。[[演示 1]][[演示 2]]').section;
+  const both = { ...src, examples: [...src.examples, { slot: 1, name: '添七', printed: 73 }] };
+  const first = fitSection(lead, hw, both);
+  check('第一句前已选过，同一节后面换题或重选都跳过', first.section.acts?.[0].do?.k === '演示' &&
+    sectionActs(first.section).length === 1 && first.why.length === 2 && !sectionActs(lead).length);
 }
 // ——— 照片页、白纸页(阶段 3) ———
 {

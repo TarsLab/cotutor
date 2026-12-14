@@ -11,6 +11,7 @@
  *  - 写、摆:落进「看」着的那道题的白纸条;白纸页上整页就是一条;课本、照片上没在看哪一道题就不做。
  *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
+ *  - 演示:作业本上只认本轮给老师的可演示序号，一节讲稿至多选一道。
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
@@ -41,6 +42,7 @@ export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPendi
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
+  examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
   photos?: Readonly<Record<string, LessonPhotoText>>;
@@ -284,6 +286,13 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
   const p = lessonPage(l);
   if (!p) return { why: '页上还没有东西' };
   switch (parts.name) {
+    case '演示': {
+      if (p.kind !== 'photo' || !p.day) return { why: '课本例题只在作业本上演示' };
+      const { slot } = parts;
+      const example = src.examples?.find(e => e.slot === slot);
+      if (!example) return { why: '这一轮没有这个序号的可演示例题' };
+      return { do: { k: '演示', slot, name: example.name, printed: example.printed } };
+    }
     case '字卡': {
       if (p.kind !== 'photo' || !p.day || !src.cards) return { why: '字卡只摆在头上写了 cards: pinyin 的 activity 的当天照片册上' };
       const { char, reading, word } = parts;
@@ -360,42 +369,47 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
 /** 一串动作照先后落;回落好的(带 do 的)、到这里时这节课的样子、落不了的那几句 */
 export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, start: Lesson = l): { acts: LineAct[]; lesson: Lesson; why: string[] } {
   const why: string[] = [];
+  let offered = false;
   let s = l;
   const out = acts.map((a) => {
     const { do: _old, ...bare } = a;
+    if (a.name === '演示' && offered) {
+      why.push(`[[演示 ${a.arg}]] 没做:一轮只演示一道课本例题`);
+      return bare;
+    }
     const r = fitAct(s, bare, src, start);
     if (!r.do) { why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 没做:${r.why}`); return bare; }
     if (r.why) why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 做了一部分:${r.why}`);
+    if (r.do.k === '演示') offered = true;
     s = lessonStep(s, { t: 'act', act: r.do });
     return { ...bare, do: r.do };
   });
   return { acts: out, lesson: s, why };
 }
 
-/** 一节里落好的动作,照孩子看到的先后:第一句前面的,再一句一句(定稿时 runner 照它把这一节落进一节课的状态) */
+/** 一节的动作照孩子看到的先后排，第一句前面的，再一句一句。 */
+const orderedActs = (section: BoardSection): LineAct[] => [...(section.acts ?? []), ...section.lines.flatMap(l => l.acts ?? [])];
+
+/** 一节里落好的动作，定稿时 runner 照它把这一节落进一节课的状态。 */
 export function sectionActs(section: BoardSection): LessonAct[] {
-  return [...(section.acts ?? []), ...section.lines.flatMap((l) => l.acts ?? [])].flatMap((a) => (a.do ? [a.do] : []));
+  return orderedActs(section).flatMap((a) => (a.do ? [a.do] : []));
 }
 
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
 export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, warnings: readonly string[] = []): { section: BoardSection; why: string[] } {
   const clarify = (): BoardSection => ({ ...section, acts: undefined, lines: [{ text: '你问的是哪个词里的字？请把整个词说给我听，或者指给我看。', ask: true }] });
   if (src.cards && warnings.some(w => /\[\[摆\s+字卡(?:\s|\])/.test(w))) return { section: clarify(), why: [] };
-  if (!section.acts?.length && !section.lines.some((x) => x.acts?.length)) return { section, why: [] };
-  const why: string[] = [];
-  let s = l;
-  const run = (acts: LineAct[] | undefined): LineAct[] | undefined => {
-    if (!acts?.length) return acts;
-    const r = fitActs(s, acts, src, l);
-    s = r.lesson;
-    why.push(...r.why);
-    return r.acts;
-  };
-  const lead = run(section.acts);
-  const lines = section.lines.map((x) => (x.acts?.length ? { ...x, acts: run(x.acts) } : x));
-  if (src.cards && [...(lead ?? []), ...lines.flatMap(line => line.acts ?? [])].some(a => a.name === '摆' && /^字卡(?:\s|$)/.test(a.arg) && !a.do)) {
+  const all = orderedActs(section);
+  if (!all.length) return { section, why: [] };
+  const { acts, why } = fitActs(l, all, src);
+  if (src.cards && acts.some(a => a.name === '摆' && /^字卡(?:\s|$)/.test(a.arg) && !a.do)) {
     return { section: clarify(), why };
   }
+  // 一节共用一次演示机会。落完再照原位置分回各句，落不了的也保留原文。
+  let at = 0;
+  const next = () => acts[at++];
+  const lead = section.acts?.map(next);
+  const lines = section.lines.map(x => x.acts?.length ? { ...x, acts: x.acts.map(next) } : x);
   for (const line of lines) {
     const card = line.acts?.find(a => a.do?.k === '字卡')?.do;
     if (card?.k === '字卡') line.text = `${card.card.char}，读 ${card.card.reading}。`;

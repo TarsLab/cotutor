@@ -6,7 +6,7 @@ import type { BookIndex, GuideMethod } from '../schema/index.ts';
 
 export interface HomeworkClue { label: string; text: string }
 export interface ReadingPlace { pages: [number, number]; page?: number }
-interface Match { item: GuideMethod; why: string; score: number; provisional?: boolean }
+interface Match { item: GuideMethod; why: string; score: number; provisional?: boolean; referenceOnly?: boolean }
 interface Topic {
   name: string;
   score: (title: string, words: string) => number;
@@ -168,7 +168,8 @@ export function matchHomework(index: Pick<BookIndex, 'lessons'>, methods: readon
       if (item.kind === 'example') why.push('课本例题');
       const score = fit + (future ? -5 : offset >= 0 ? 4 - offset : 0) + (recent ? 2 : 0) +
         (item.kind === 'example' ? 2 : 0) + (prep ? 1 : 0);
-      ranked.push({ item, score, why: why.join('，') });
+      // 泛问「口诀」或只有活动范围时，书签加分可能也很高，只给老师作文字参考。
+      ranked.push({ item, score, why: why.join('，'), ...(clue.label === '本次范围' || fit < 10 ? { referenceOnly: true } : {}) });
     }
     // 能听清孩子在问哪种题就不混入照片上的另一题。
     if (clue.label === '口述' && (topic || ranked.length)) break;

@@ -1,4 +1,4 @@
-/** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。模型和配音只连本机测试端点。 */
+/** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题验收可单独启用真脑。 */
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -9,9 +9,13 @@ import { startFakeRealtime } from '../tests/_fake-realtime.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
 
 export async function pageService(dir, options = {}) {
+  if (options.liveMathBrain && !(process.argv.includes('--live-brain') && options.sandbox && options.mathTextbook && process.env.HOME))
+    throw new Error('真脑验收仅限 --live-brain 指定的数学课本沙盒');
   const home = join(dir, 'service');
   mkdirSync(home);
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), home, JSON.stringify(options)], {
+  const args = [fileURLToPath(import.meta.url), home, JSON.stringify(options)];
+  if (options.liveMathBrain) args.push(process.env.HOME);
+  const child = spawn(process.execPath, args, {
     env: { ...process.env, HOME: home, USERPROFILE: home },
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
@@ -38,15 +42,15 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
-  const teacher = await startFakeTeacher();
+  const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
   if (Array.isArray(transcript)) mouth.kidTexts = transcript;
   else if (transcript) mouth.kidText = transcript;
   if (audioMs) mouth.audioMs = audioMs;
   const tts = await startFakeTts({ tone: true });
-  process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
+  if (teacher) process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
   process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;
   process.env.COTUTOR_TTS_ENDPOINT = tts.url;
   const { initWorkspace } = await import('../src/app/cli/init.ts');
@@ -61,7 +65,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const root = sandbox ? (await openSandbox(workspace.root)).root : workspace.root;
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
-  cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
+  if (teacher) cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
   const guideFile = mathTextbook ?? chineseTextbook;
   if (guideFile) {
     const { writeKeys } = await import('../tests/_keys.ts');
@@ -73,7 +77,9 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
-  const ctx = createContext(loadWorkspace(root), textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
+  // 单独给 runner 选线。临时 HOME、通话和配音仍用测试配置，不把真实密钥放进测试目录或交给本机替身。
+  const ctx = createContext(loadWorkspace(root), brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
+    : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
   // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。
   if (guideFile) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });
   if (textbook) {
@@ -172,13 +178,13 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     async close() {
       mouth.close();
       server.closeAllConnections();
-      await Promise.all([teacher.close(), tts.close(), new Promise((r) => server.close(r))]);
+      await Promise.all([teacher?.close(), tts.close(), new Promise((r) => server.close(r))]);
     },
   };
 }
 
 if (process.send && process.argv[1] === fileURLToPath(import.meta.url)) {
-  const server = await serve(process.argv[2], JSON.parse(process.argv[3]));
+  const server = await serve(process.argv[2], JSON.parse(process.argv[3]), process.argv[4]);
   process.once('disconnect', async () => { await server.close(); process.exit(0); });
   process.send(server.base);
 }

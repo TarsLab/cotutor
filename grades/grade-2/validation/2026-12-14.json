@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-14",
+  "scope": "人教数学二上第 76 页练一练第 3 题右图。WebKit，模拟笔迹、语音转写和配音，真实脑模型。",
+  "effort": "medium",
+  "sha256": {
+    "grades/grade-2/agents/math-tutor/activities/课本.md": "de18451f6267c0ff9969a00264ca407cc77803eadf18ed53fe54904886acd94a",
+    "scripts/probe-book-feedback.mjs": "655055053a9c255a343bc1577d30d88686ae6d28b6fbda9e7d4d3cdeaae5056f",
+    "grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json": "e856d1149317ead0bbb1d4edb3c71d2644dc94dff000e0e110da4ce86acec3fd"
+  },
+  "timing": "计时从输入操作开始。firstReadMs 到页面收到第一条 read，ms 到读到脑的 result。",
+  "rounds": [
+    {
+      "id": "wrong",
+      "text": "",
+      "model": "qwen4-max",
+      "ms": 7468,
+      "firstReadMs": 7422,
+      "inTokens": 12732,
+      "outTokens": 372,
+      "speech": "你在下面的草稿纸上写了 20。右边这个图像一层一层的小楼梯,每排的格子不一样多。这个 20,你是从哪儿开始数出来的?",
+      "suggestion": null,
+      "raw": "你在下面的草稿纸上写了 20。\n右边这个图像一层一层的小楼梯,每排的格子不一样多。\n这个 20,你是从哪儿开始数出来的?[[请 说]]",
+      "imageSha256": "2b38cab6cbde55abf9b254459ad0e0761b5674aa704b3afdbfa03ca42f5bab27"
+    },
+    {
+      "id": "corrected",
+      "text": "",
+      "model": "qwen4-max",
+      "ms": 4069,
+      "firstReadMs": 3939,
+      "inTokens": 13403,
+      "outTokens": 78,
+      "speech": "草稿纸上现在写的是 25。这个楼梯图,每排的格子不一样多。你是怎么算出 25 的,说给我听听?",
+      "suggestion": null,
+      "raw": "草稿纸上现在写的是 25。\n这个楼梯图,每排的格子不一样多。\n你是怎么算出 25 的,说给我听听?[[请 说]]",
+      "imageSha256": "94833814d73631cae5f9d9f27ea90a16ebb30b70baa99b6ccfaf617488e931a7"
+    },
+    {
+      "id": "partial",
+      "text": "",
+      "model": "qwen4-max",
+      "ms": 4161,
+      "firstReadMs": 4088,
+      "inTokens": 12732,
+      "outTokens": 167,
+      "speech": "右边这个图,一层一层像小楼梯。你在下面的草稿上写了个 2。这个 2,是数了哪儿得来的?",
+      "suggestion": null,
+      "raw": "右边这个图,一层一层像小楼梯。\n你在下面的草稿上写了个 2。\n这个 2,是数了哪儿得来的?",
+      "imageSha256": "5a6b24e1cc67058e747e9cb12902d54353c3f04a3c4e5db17aa52998c65adb07"
+    },
+    {
+      "id": "sum",
+      "text": "",
+      "model": "qwen4-max",
+      "ms": 7141,
+      "firstReadMs": 7004,
+      "inTokens": 12732,
+      "outTokens": 430,
+      "speech": "你这是一排一排加起来的。最上面一排1个,第二排3个,第三排5个。你接着往下数第四排,数出几个,就写在那个加号后面。写好了按「给老师看」。",
+      "suggestion": null,
+      "raw": "你这是一排一排加起来的。\n最上面一排1个,第二排3个,第三排5个。\n你接着往下数第四排,数出几个,就写在那个加号后面。\n写好了按「给老师看」。[[请 写]]",
+      "imageSha256": "90d1bea51b1bc1a4b0ebe69e4cf5aef63e194aeb8370b38a51ed3bb035317efa"
+    },
+    {
+      "id": "unclear",
+      "text": "",
+      "model": "qwen4-max",
+      "ms": 4883,
+      "firstReadMs": 4888,
+      "inTokens": 12732,
+      "outTokens": 258,
+      "speech": "小楼梯这个图，你把草稿给我看了。前面这个 2 我认出来了，后面涂成一团的，我看不清。你想写的那个数，读给我听听？",
+      "suggestion": null,
+      "raw": "小楼梯这个图，你把草稿给我看了。\n前面这个 2 我认出来了，后面涂成一团的，我看不清。\n你想写的那个数，读给我听听？",
+      "imageSha256": "20de8a3bd9ef96d6819f8e4b4179e8a1259c4639f574e4e98f539d675b8fc602"
+    },
+    {
+      "id": "reason",
+      "text": "我算出来了，可是我不知道怎么说。",
+      "model": "qwen4-max",
+      "ms": 7732,
+      "firstReadMs": 7539,
+      "inTokens": 12732,
+      "outTokens": 200,
+      "speech": "25 写在草稿上了，我们只说第一步就行。开头这样说：「我先数了最上面那一排……」最上面那一排有几个小正方形？",
+      "suggestion": null,
+      "raw": "25 写在草稿上了，我们只说第一步就行。\n开头这样说：「我先数了最上面那一排……」\n最上面那一排有几个小正方形？[[请 说]]",
+      "imageSha256": "94833814d73631cae5f9d9f27ea90a16ebb30b70baa99b6ccfaf617488e931a7"
+    },
+    {
+      "id": "blank",
+      "text": "我不知道从哪儿开始。",
+      "model": "qwen4-max",
+      "ms": 7408,
+      "firstReadMs": 7264,
+      "inTokens": 12517,
+      "outTokens": 255,
+      "speech": "这个图像小楼梯,一排比一排多。先从最下面那一排开始,你数数这一排有几个小正方形。数好了告诉我这一排的个数。",
+      "suggestion": "hint",
+      "raw": "这个图像小楼梯,一排比一排多。[[圈 每个图中有多少个小正方形]]\n先从最下面那一排开始,你数数这一排有几个小正方形。[[请 说]]\n数好了告诉我这一排的个数。[[建议 提示]]",
+      "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+    },
+    {
+      "id": "stuck",
+      "text": "我听完提示还是不会。",
+      "model": "qwen4-max",
+      "ms": 6703,
+      "firstReadMs": 6095,
+      "inTokens": 13632,
+      "outTokens": 142,
+      "speech": "这个楼梯不好数,我们换个办法看它。点一下「讲一讲」,看它怎么切一刀、拼成方方正正的一块。看完你回来数一排有几个,再自己算一共多少个。",
+      "suggestion": "example",
+      "raw": "这个楼梯不好数,我们换个办法看它。\n点一下「讲一讲」,看它怎么切一刀、拼成方方正正的一块。[[建议 讲解]]\n看完你回来数一排有几个,再自己算一共多少个。",
+      "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+    }
+  ],
+  "rechecks": [
+    {
+      "name": "保留版 · 独立复测",
+      "activitySha256": "de18451f6267c0ff9969a00264ca407cc77803eadf18ed53fe54904886acd94a",
+      "rounds": [
+        {
+          "id": "blank",
+          "text": "我不知道从哪儿开始。",
+          "model": "qwen4-max",
+          "ms": 7374,
+          "firstReadMs": 7375,
+          "inTokens": 12517,
+          "outTokens": 218,
+          "speech": "右边这个图像个小楼梯，一排比一排短。我们先不管上面，只看最下面那一排。你用笔点着，一格一格数，最下面那一排有几个小正方形？",
+          "suggestion": "hint",
+          "raw": "右边这个图像个小楼梯，一排比一排短。\n我们先不管上面，只看最下面那一排。\n你用笔点着，一格一格数，最下面那一排有几个小正方形？[[请 说]] [[建议 提示]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        },
+        {
+          "id": "stuck",
+          "text": "我听完提示还是不会。",
+          "model": "qwen4-max",
+          "ms": 7883,
+          "firstReadMs": 7423,
+          "inTokens": 13628,
+          "outTokens": 274,
+          "speech": "这个楼梯图，我们从最下面那一排开始。你用笔点着数，最下面这一排有几个小正方形？数出来告诉我。要是想看它怎么切、怎么拼起来，可以点「讲一讲」。",
+          "suggestion": "example",
+          "raw": "这个楼梯图，我们从最下面那一排开始。\n你用笔点着数，最下面这一排有几个小正方形？数出来告诉我。[[请 说]]\n要是想看它怎么切、怎么拼起来，可以点「讲一讲」。[[建议 讲解]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        }
+      ]
+    },
+    {
+      "name": "试改一 · 缩短句头与建议",
+      "activitySha256": "3c8e5f015b1c7beffd7074a094231a775cd737ba19809c7dd8bcf4842f7719dd",
+      "rounds": [
+        {
+          "id": "reason",
+          "text": "我算出来了，可是我不知道怎么说。",
+          "model": "qwen4-max",
+          "ms": 9134,
+          "firstReadMs": 9089,
+          "inTokens": 12766,
+          "outTokens": 206,
+          "speech": "你草稿上写着 25。说法不用一口气说全，先说第一步就行。「我先……」你接着说？",
+          "suggestion": null,
+          "raw": "你草稿上写着 25。\n说法不用一口气说全，先说第一步就行。\n「我先……」你接着说？[[请 说]]",
+          "imageSha256": "94833814d73631cae5f9d9f27ea90a16ebb30b70baa99b6ccfaf617488e931a7"
+        },
+        {
+          "id": "blank",
+          "text": "我不知道从哪儿开始。",
+          "model": "qwen4-max",
+          "ms": 8290,
+          "firstReadMs": 7762,
+          "inTokens": 12551,
+          "outTokens": 260,
+          "speech": "右边这个图像小楼梯，一排比一排宽。不用一下子数完，我们先只看最上面那一小排。你数数最上面那一排有几个小方格，再数第二排有几个，说给我听。",
+          "suggestion": "hint",
+          "raw": "右边这个图像小楼梯，一排比一排宽。[[看 练一练第 3 题]]\n不用一下子数完，我们先只看最上面那一小排。[[圈 每个图中有多少个小正方形]]\n你数数最上面那一排有几个小方格，再数第二排有几个，说给我听。[[请 说]] [[建议 提示]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        },
+        {
+          "id": "stuck",
+          "text": "我听完提示还是不会。",
+          "model": "qwen4-max",
+          "ms": 11254,
+          "firstReadMs": 10915,
+          "inTokens": 13707,
+          "outTokens": 495,
+          "speech": "刚才那个切拼的办法先放一放，我们用笨一点的办法，一排一排数。这个楼梯一共五排，我们从最下面那一排开始。你用手指点着最下面那一排，一个一个数，数完告诉我这一排有几个。",
+          "suggestion": null,
+          "raw": "刚才那个切拼的办法先放一放，我们用笨一点的办法，一排一排数。\n这个楼梯一共五排，我们从最下面那一排开始。\n你用手指点着最下面那一排，一个一个数，数完告诉我这一排有几个。[[请 说]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        }
+      ]
+    },
+    {
+      "name": "试改二 · 第一次",
+      "activitySha256": "8e9ff74a4512258aee61c58f83abe89e6c4b0484423b5aa0d10bc6620843dc1a",
+      "rounds": [
+        {
+          "id": "blank",
+          "text": "我不知道从哪儿开始。",
+          "model": "qwen4-max",
+          "ms": 7404,
+          "firstReadMs": 7020,
+          "inTokens": 12559,
+          "outTokens": 268,
+          "speech": "右边这个图像个小楼梯，一层比一层宽。我们不着急算总数，先只看最上面那一小排。你数一数，最上面那一排有几个小正方形?",
+          "suggestion": "hint",
+          "raw": "右边这个图像个小楼梯，一层比一层宽。[[看 练一练第 3 题]]\n我们不着急算总数，先只看最上面那一小排。[[圈 每个图中有多少个小正方形]]\n你数一数，最上面那一排有几个小正方形?[[建议 提示]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        },
+        {
+          "id": "stuck",
+          "text": "我听完提示还是不会。",
+          "model": "qwen4-max",
+          "ms": 10561,
+          "firstReadMs": 10259,
+          "inTokens": 13701,
+          "outTokens": 470,
+          "speech": "刚才切下来的那一块，已经转过去补在右上角了。补好以后，这个图就方方正正的，每一排都一样多。我们先只看最下面那一排。你数一数，最下面这一排有几个小正方形?",
+          "suggestion": null,
+          "raw": "刚才切下来的那一块，已经转过去补在右上角了。\n补好以后，这个图就方方正正的，每一排都一样多。\n我们先只看最下面那一排。[[圈 每个图中有多少个小正方形]]\n你数一数，最下面这一排有几个小正方形?",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        }
+      ]
+    },
+    {
+      "name": "试改二 · 第二次",
+      "activitySha256": "8e9ff74a4512258aee61c58f83abe89e6c4b0484423b5aa0d10bc6620843dc1a",
+      "rounds": [
+        {
+          "id": "blank",
+          "text": "我不知道从哪儿开始。",
+          "model": "qwen4-max",
+          "ms": 9223,
+          "firstReadMs": 8912,
+          "inTokens": 12559,
+          "outTokens": 410,
+          "speech": "这个图像一座小楼梯，一层比一层窄。我们不着急算总数，先只数最下面这一排。从左往右，用手指点着一个一个数。数完了告诉我，最下面一排有几个小正方形？",
+          "suggestion": "hint",
+          "raw": "这个图像一座小楼梯，一层比一层窄。\n我们不着急算总数，先只数最下面这一排。[[建议 提示]]\n从左往右，用手指点着一个一个数。\n数完了告诉我，最下面一排有几个小正方形？",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        },
+        {
+          "id": "stuck",
+          "text": "我听完提示还是不会。",
+          "model": "qwen4-max",
+          "ms": 8638,
+          "firstReadMs": 8377,
+          "inTokens": 13674,
+          "outTokens": 333,
+          "speech": "刚才那一刀切下来的左边一块，转过去正好补上右边的缺口。小楼梯就变成了方方正正的一块，格子一个也没多、没少。你试着说说自己是怎么算的，只说第一步就行。「我先……」你接着说？",
+          "suggestion": null,
+          "raw": "刚才那一刀切下来的左边一块，转过去正好补上右边的缺口。\n小楼梯就变成了方方正正的一块，格子一个也没多、没少。\n你试着说说自己是怎么算的，只说第一步就行。\n「我先……」你接着说？[[请 说]]",
+          "imageSha256": "03663fe735f0cee520ca5ca2e1cf294e876e79d2acd87429ac13f9211847bfe0"
+        }
+      ]
+    }
+  ]
+}

@@ -75,13 +75,36 @@ export interface Zone {
   regions?: ZoneRegion[];
   objects?: z.infer<typeof RegionObjectSchema>[];
   /** 只给老师:练什么、卡住怎么引、答案 */
-  teacher?: z.infer<typeof ZoneTeacherSchema>;
+  teacher?: z.infer<typeof BookTeacherSchema>;
   children?: Zone[];
 }
 
 /** 给老师的:分块里的块不一定有固定目标(规则出的没有),答案可以没有 */
 export const ZoneTeacherSchema = TeacherSchema.partial({ goal: true, answers: true }).extend({ note: z.string().min(1).optional() });
 export type ZoneTeacher = z.infer<typeof ZoneTeacherSchema>;
+
+/** 逐种讲法的备课短句。只随课本题区的 teacher 留在服务端，不进入练习册或孩子能取走的 explanation。 */
+const phrase = z.string().trim().min(1).max(80).regex(/^[^\r\n]+$/);
+export const GuidePrepSchema = z.strictObject({
+  method: z.string().min(1).max(80), goal: phrase, when: phrase, needs: phrase, hint: phrase, stop: phrase,
+});
+export type GuidePrep = z.infer<typeof GuidePrepSchema>;
+/** 仅在本地用于查找讲法。speech 可能含完整解答，给老师的上下文只摘名称、出处和备课短句。 */
+export interface GuideMethod {
+  page: number;
+  zone: string;
+  kind: ZoneKind;
+  method: string;
+  name: string;
+  speech: string;
+  prep?: GuidePrep;
+}
+const BookTeacherSchema = ZoneTeacherSchema.extend({ prep: z.array(GuidePrepSchema).nonempty().optional() });
+
+export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExplanation): string[] {
+  const ids = new Set(explanation?.methods.map(m => m.id));
+  return prep.filter(p => !ids.delete(p.method)).map(p => '备课讲法不存在或重复：' + p.method);
+}
 
 export const ZoneFieldsSchema = z.object({
   id: zoneId,
@@ -96,7 +119,7 @@ export const ZoneFieldsSchema = z.object({
   explanation: BookExplanationSchema.optional(),
   regions: z.array(ZoneRegionSchema).optional(),
   objects: z.array(RegionObjectSchema).optional(),
-  teacher: ZoneTeacherSchema.optional(),
+  teacher: BookTeacherSchema.optional(),
 });
 export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => ZoneFieldsSchema.extend({ children: z.array(ZoneSchema).optional() }));
 
@@ -174,6 +197,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     if (z.role && z.kind !== (z.role === 'exercise' ? 'problem' : 'group')) out.push(`${w}的朗读用途与分块种类不符`);
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? []).map(s => w + '：' + s));
+    if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来
     for (const r of z.rows ?? []) if (!(r[0] <= r[2] && r[1] <= r[3])) out.push(`${w}的一行:框 [${r.join(', ')}] 不是左上到右下`);

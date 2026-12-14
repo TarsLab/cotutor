@@ -267,7 +267,9 @@ export class LineReader implements PhotoProgress {
       if (!f) return;
       this.full.push(splitWords(f, this.lang));
       const box = boxOf(v.box);
-      if (box) this.lines.push({ text: this.lang === 'en' ? f.replace(/\s+/g, ' ').trim() : f.replace(/\s+/g, ''), box });
+      // 同一行口算的空格可能隔开两道题。去掉它会把前一题的得数和后一题的乘数拼成一个数。
+      const separate = this.lang === 'en' || /[=＝]\s*\d+\s+\d+\s*[×xX*÷+\-]/.test(f.normalize('NFKC'));
+      if (box) this.lines.push({ text: f.replace(/\s+/g, separate ? ' ' : '').trim(), box });
     } else {
       const it = parseItem(v, this.lang);
       if (!it) return;

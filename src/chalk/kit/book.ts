@@ -232,7 +232,11 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
         byId.set(z.id, node);
         for (const r of z.regions ?? []) node.regions.push({ id: r.id, label: r.label });
         for (const o of z.objects ?? []) node.objects.push({ id: o.id, label: o.label });
-        node.teacher ??= z.teacher;
+        // 作业备课只在按题检索时取。只有备课的块不占用跨页题的提示，也不生成空的答案行。
+        if (!node.teacher && z.teacher) {
+          const { prep: _prep, ...teacher } = z.teacher;
+          if (teacher.goal || teacher.hint || teacher.note || teacher.answers?.length) node.teacher = teacher;
+        }
         if (z.rows) {
           for (const row of z.rows) {
             let best = -1, score = 0.5;

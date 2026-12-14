@@ -202,8 +202,10 @@ const identities = new Map<string, Promise<Awaited<ReturnType<typeof pdfIdentity
 /**
  * 一册的索引:缓存里有、版本对、指纹对就用;不然读 PDF 现做,写进缓存。文件不在 = null;PDF 读不了抛(调用的那层给家长说一句)。
  * cacheDir = `<workspace>/.cotutor/textbooks`
+ * installed 只读安装时写好的索引，检查作业查讲法不为此现拆一册 PDF。
  */
-export async function bookIndex(dir: string, cacheDir: string, name: string, readOnly = false, generation?: string): Promise<BookIndex | null> {
+export async function bookIndex(dir: string, cacheDir: string, name: string, readOnly: boolean | 'installed' = false, generation?: string): Promise<BookIndex | null> {
+  if (readOnly === 'installed' && !existsSync(join(dirname(dirname(cacheDir)), 'textbook-zones'))) return null;
   const file = await bookFile(dir, name);
   if (!file) return null;
   const st = await stat(file);
@@ -224,6 +226,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
   } else {
     active = await activeZoneDir(installed);
     if (active === installed) {
+      if (readOnly === 'installed') return null;
       root = legacy;
       active = await activeZoneDir(legacy);
     }
@@ -241,7 +244,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
           return index;
         }
       }
-      if (generation) return null;
+      if (generation || readOnly === 'installed') return null;
       const index = { ...await indexBookFile(file, cacheDir, name, readOnly), sha256: id.sha256 };
       indexGeneration.set(index, root);
       return index;

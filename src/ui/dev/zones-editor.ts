@@ -398,6 +398,11 @@ function znZoneView(z: Zone, f: NonNullable<ReturnType<typeof znFind>>): HTMLEle
   for (const a of t.answers ?? []) rows.push(['答案', h('span', {}, a.at.map(name).join('、') + ':', h('b', {}, [...(a.ok ? [a.ok.join(' 或 ')] : []), ...(a.links ? [a.links.map(([l, r]) => thing(l) + '—' + thing(r)).join('、')] : []), ...(a.note ? [a.note] : [])].join(';')))]);
   if (t.note) rows.push(['备注', t.note]);
   if (rows.length) out.push(h('div', { class: 'zn-sec' }, h('span', { class: 'zn-lab' }, '给老师的 · 不给孩子'), znDl(rows)));
+  for (const prep of t.prep ?? []) {
+    const method = z.explanation?.methods.find(m => m.id === prep.method);
+    if (method) out.push(h('div', { class: 'zn-sec' }, h('span', { class: 'zn-lab' }, '检查作业备课 · ' + method.name),
+      znDl([['练什么', prep.goal], ['何时用', prep.when], ['先会什么', prep.needs], ['怎么引', prep.hint], ['在哪停', prep.stop]])));
+  }
   if (znWb()) out.push(znAskAgent(f));
   out.push(h('div', { class: 'zn-sec', style: 'flex-direction:row' },
     h('button', { type: 'button', class: 'btn small', disabled: !f.host, on: { click: () => { if (f.host) { ZN.sel = { kind: 'zone', id: f.host.id }; znPaint(); } } } }, '往外一层')));

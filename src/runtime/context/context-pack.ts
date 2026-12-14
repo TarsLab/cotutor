@@ -21,6 +21,11 @@ export function renderContextPack(pack: ContextPack): string {
   if (p.semester) out.push(`  semester: ${yamlScalar(p.semester)}`);
   if (p.textbook) out.push(`  textbook: ${yamlScalar(p.textbook)}`);
   if (p.schoolProgress) out.push(`  schoolProgress: ${yamlScalar(p.schoolProgress)}`);
+  if (p.readingPosition) out.push(`  readingPosition: ${yamlScalar(p.readingPosition)}`);
+  if (p.bookMethods?.length) {
+    out.push('  bookMethods:');
+    for (const m of p.bookMethods) out.push(`    - ${yamlScalar(m)}`);
+  }
   if (p.profile) out.push(`  profile: ${yamlScalar(p.profile)}`);
   if (p.child) out.push(`  child: ${yamlScalar(p.child)}`);
   if (p.entry) out.push(`  entry: ${yamlScalar(p.entry)}`);

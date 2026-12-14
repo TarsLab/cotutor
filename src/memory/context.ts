@@ -60,7 +60,7 @@ export interface LearningContext {
  */
 export async function learningContext(
   v: Vault,
-  o: { at: Date; agent: string; subject?: string; display?: string; teacher: boolean; query?: string; textbook?: string; limits: { entryChars: number; planLines: number; recent: number } },
+  o: { at: Date; agent: string; subject?: string; display?: string; teacher: boolean; query?: string; textbook?: string; referenceBook?: string; limits: { entryChars: number; planLines: number; recent: number } },
   report?: PackReport,
 ): Promise<LearningContext> {
   const out: LearningContext = { notes: [], profile: '', memory: '', plan: [], recent: [], lookup: [], retrieved: [] };
@@ -75,9 +75,11 @@ export async function learningContext(
   }
   const { notes, files } = await scanVault(v);
   const book = o.textbook && bookTitle(o.textbook);
-  const info = book ? volume(book) : null;
+  // 作业查口径也要对上在学版本，作业本的记忆和观察仍归原话题。
+  const material = book || (o.referenceBook && bookTitle(o.referenceBook));
+  const info = material ? volume(material) : null;
   const pick = pickNotes(notes, files, { date: localDate(o.at), subject: o.subject, agent: o.agent,
-    textbook: book && info ? { title: book, term: info.term } : undefined });
+    textbook: material && info ? { title: material, term: info.term } : undefined });
   if (book && info) {
     const current = pick.semester?.replace(/暑假$/, '下').replace(/寒假$/, '上');
     const now = current ? volume(current + '册') : null;
@@ -119,7 +121,7 @@ export async function learningContext(
   if (o.teacher && o.query?.trim() && pick.textbooks.length) {
     const diaryRel = (date: string): string => relative(v.paths.vault, join(v.paths.diary, `${date}.md`)).split(sep).join('/');
     const old = (await readDiaries(v, recentDiaryDates(localDate(o.at), 30))).map((d) => ({ ...d, path: diaryRel(d.date) }));
-    const r = lookup({ query: o.query, book, textbooks: pick.textbooks, diaries: old });
+    const r = lookup({ query: o.query, book: material, textbooks: pick.textbooks, diaries: old });
     out.lookup = r.lines;
     out.retrieved = r.retrieved;
     if (r.caliber) {

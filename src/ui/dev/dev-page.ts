@@ -944,7 +944,10 @@ ${pageDomJs(4000)}
     const s = state.station;
     if (s === 'pack') {
       if (!raw.pack) return h('div', { class: 'dsec' }, h('p', { class: 'hintline' }, '这一轮没有保存上下文包。'));
+      const methods = raw.pack.sources?.bookMethods || [];
       return h('div', { class: 'dsec' },
+        ...(methods.length ? [h('h5', {}, '作业参考的课本讲法'), ...methods.map(m => h('p', { class: 'hintline' },
+          m.file + ' 第' + m.printed + '页 · ' + m.name + '（' + m.zone + ' / ' + m.method + '） · ' + m.why))] : []),
         h('h5', {}, '发给老师的(消息正文在最后)'),
         h('pre', {}, raw.pack.prompt),
         ...(raw.pack.boards?.length ? [h('h5', {}, '随这一轮交给老师的图 · ' + raw.pack.boards.length + ' 张'), h('pre', {}, raw.pack.boards.join('\\n'))] : []),

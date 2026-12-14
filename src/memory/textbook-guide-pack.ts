@@ -1,7 +1,7 @@
 /** 制作工具和会员上架器从同一份逐题源稿重建单元。题区、原页和示范格改变后须重新核定位置。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GuideSourceSchema, explanationProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { GuideSourceSchema, explanationProblems, prepProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
 export function guideAnchor(page: PackedPage, zone: PackedZone): string {
@@ -34,8 +34,10 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
         throw new Error('原页或题区已改变，请核对定位');
       if (target.zone.explanation) throw new Error('同一题有两份源文件');
       const errors = explanationProblems(q.explanation, target.zone.regions ?? []);
+      if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
+      if (q.prep) target.zone.teacher = { ...target.zone.teacher, prep: q.prep };
     } catch (e) {
       throw new Error(file + '：' + (e as Error).message);
     }

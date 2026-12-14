@@ -23,6 +23,10 @@ export const ContextPackSchema = z.object({
   textbook: z.string().optional(),
   /** 孩子标记的学校页码，供课本和启用 schoolProgress 的照片册读取。 */
   schoolProgress: z.string().optional(),
+  /** 同一册最近翻到哪。和学校书签独立，不说明已经学会。 */
+  readingPosition: z.string().optional(),
+  /** 数学检查作业可借用的课本讲法，逐条带出处。 */
+  bookMethods: z.array(z.string()).max(2).optional(),
   /** 档案(vault 里 `cotutor: profile` 的那篇):相对 vault 根的路径 + 状态(未变 / 截断 / 缺);原文在 notes */
   profile: z.string().optional(),
   /** 这位老师的入口文件(`cotutor: subject`,subject 与学期对上的那篇):路径 + 状态;原文在 notes(《obsidian仓库设计.md》2026-09-17) */

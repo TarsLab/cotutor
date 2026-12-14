@@ -2,8 +2,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { walkZones, type BookIndex, type ZonePage } from '../schema/index.ts';
-import { guideObjectsDir, indexGeneration } from './textbook-disk.ts';
+import { walkZones, type BookIndex, type ZonePage, type GuideMethod } from '../schema/index.ts';
+import { generationId, guideObjectsDir, indexGeneration } from './textbook-disk.ts';
+import { readZoneDir } from './textbook-zones.ts';
 
 type Entries = Record<string, string>;
 const indexes = new WeakMap<BookIndex, Promise<Entries | null>>();
@@ -58,4 +59,36 @@ export async function questionText(workspace: string, index: BookIndex, page: nu
     () => null
   );
   return json && hash(json) === digest ? json : null;
+}
+
+/** 同一代只读一次。旧讲稿也能按讲法名和讲解内容查找，不用重装或在干跑时补写索引。 */
+const methods = new WeakMap<BookIndex, Promise<GuideMethod[]>>();
+export function bookMethods(index: BookIndex): Promise<GuideMethod[]> {
+  let pending = methods.get(index);
+  if (!pending) {
+    pending = readMethods(index);
+    methods.set(index, pending);
+    pending.catch(() => methods.delete(index));
+  }
+  return pending;
+}
+
+async function readMethods(index: BookIndex): Promise<GuideMethod[]> {
+  const dir = indexGeneration.get(index);
+  if (!dir || !generationId(index) || index.layout !== 'math') return [];
+  const entries = await questionIndex(index);
+  if (!entries || !Object.keys(entries).length) return [];
+  const out: GuideMethod[] = [];
+  const { pages } = await readZoneDir(dir);
+  for (const p of Object.values(pages)) {
+    walkZones(p.zones, z => {
+      if (!z.explanation || entries[key(p.page, z.id)] !== hash(JSON.stringify(z.explanation))) return;
+      for (const m of z.explanation.methods) {
+        const prep = z.teacher?.prep?.find(t => t.method === m.id);
+        out.push({ page: p.page, zone: z.id, kind: z.kind, method: m.id, name: m.name,
+          speech: m.steps.map(s => s.say).join(' '), ...(prep ? { prep } : {}) });
+      }
+    });
+  }
+  return out;
 }

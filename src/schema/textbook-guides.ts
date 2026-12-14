@@ -1,6 +1,7 @@
 /** 随书讲稿从私仓到家庭的契约。册清单完整列出本版单元，文件摘要对应实际下载字节。 */
 import { z } from 'zod';
 import { BookExplanationSchema } from './book-explanation.ts';
+import { GuidePrepSchema } from './zones.ts';
 import { MemberId, MemberVersion } from './member.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -12,6 +13,7 @@ export const GuideSourceSchema = z.strictObject({
   zone: title,
   anchor: hash,
   explanation: BookExplanationSchema,
+  prep: z.array(GuidePrepSchema).nonempty().optional(),
 });
 // 只取发布所需的源清单字段，旧稿里的制作备注留在内容仓。
 export const GuideBookSchema = z

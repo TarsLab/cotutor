@@ -1,23 +1,10 @@
 #!/usr/bin/env node
 /**
- * 点读课文(语文课本的一课,docs/dev/课本.md)的孩子端整条线手动验收:不进 pnpm test,要本机 Chrome 和一本语文课本 PDF;假百炼 + 假老师 + 假配音,不花钱。
- * 搭法同 scripts/probe-book-page.mjs(本进程起服务,临时 workspace 的 教材/ 里链着给的 PDF):
- *  一、首页点语文的「课本」,孩子说「我要预习坐井观天」:翻到这一课;老师的签按过一次就淡成只剩头像。
- *  一之二、平时:页上不画点读的钮;顶栏有「▶ 朗读」、没有 ▶/❚❚ 那一组;老师的签在;课本页的麦克风关着回声消除。
- *  二、停着点第 6 段第 1 截:只读这一截——假配音收到整篇(一次,SSE 带字的时间),那一截铺一层学科色,页上不刷黄、不弹田字格;顶栏的钮一直是 ▶;
- *      顶栏「▶ 朗读」展开成 ▶ · ⏭(只画图标)· 倍速,课名还在,老师的签还在;读到下一截起点停下,底色淡一半留着;报 {k:'read', from: 6, to: 6}。
- *  三、按 ▶:从这一截读下去,底色挪到第二截;不再合成。顶栏的倍速点开落一张小卡片,选 0.75×:钮写 0.75×、卡片收起,接着读。读的时候麦克风开着、不重开。
- *  四、在读时点第 7 段的一截:跳过去接着往下读。
- *  五、按 ❚❚:停在那一秒,底色淡一半;报 read 到第 7 段、0.75 倍速,服务端记进板的日志;再按 ▶ 接着读(不重装、不再合成),再 ❚❚。
- *  五之二、停着点一截,还在读这一截时按 ▶:不停,接着往下读。
- *  六、⏭:读下一段(从它第一截起);轻点老师的签:读停下,泡泡「好,我先停下。」。
- *  六之二、在读时按住一个字:读停在那一秒,田字格浮出来,念这个字(假配音收到这一个字);再按 ▶ 从停下的那一秒接着读,不再合成这一课。
- *  七、孩子再说一句:那一轮的上下文包「孩子做的」里有「自己点了课文听(点读的配音,0.75 倍速)」。
- *  八、正常读不记流水;把页面看到的播放进度冻住(假装播放器进度乱了)按 ▶:流水记一行 stall,放完记一行 early(.cotutor/kid-log/)。
- *  九、翻到下一课:顶栏收回成「▶ 朗读」。
- *  十(给 --math-pdf 时):回首页进数学课本,孩子说「我要预习6的乘法口诀」(老师看例 4);按「▶ 朗读」读窗里那一道题:假配音只收到这一道(算式念成话),
- *      读完停、整道题淡淡留着,▶ 的读屏名「这一题再听一遍」;⏭(读屏名「下一题」)读下一道;按住题里的一个字弹田字格。
- * iPad 横屏各截一张;❚❚ 停下时另核对展开的一组在横屏、竖屏、手机上的间距(竖屏、手机也截)。
+ * 课文点读的手动验收。临时 workspace 链接传入的教材，本机 Chrome 配合假老师、假嘴和假配音，不进 pnpm test。
+ * 从首页打开语文课本，按住老师签说「我要预习坐井观天」，再用纸面和签操作。
+ * 核对单句和整篇配音、标题整行、气泡开合、倍速、切段、暂停与停止、长按查字、课页高亮、麦克风和老师拿到的记录。
+ * 横屏、竖屏和手机分别验气泡的位置和按钮。冻结播放器进度检查 stall、early 两条流水。翻课收起气泡。
+ * 给 --math-pdf 时再进《6的乘法口诀》，验证顶栏朗读、下一题和长按查字。
  * 用法:node scripts/probe-book-read.mjs --pdf <语文课本 PDF> [--math-pdf <数学课本 PDF>] [--zones <分块包>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
@@ -41,6 +28,9 @@ const tmp = probeDir('cotutor-probe-book-read-');
 const shots = opt('--out') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 delete process.env.COTUTOR_WORKSPACE;
+process.env.HOME = tmp;
+const { writeKeys } = await import('../tests/_keys.ts');
+writeKeys(tmp, { payg: 'local-probe', workspaceId: 'local-probe' });
 
 const { initWorkspace } = await import(join(repo, 'src', 'app', 'cli', 'init.ts'));
 const { loadWorkspace } = await import(join(repo, 'src', 'app', 'workspace.ts'));
@@ -59,9 +49,10 @@ const { startFakeTts } = await import(join(repo, 'tests', '_fake-tts.ts'));
 const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
-// 点读的声音:假配音给一段解得开的 WAV(字越多越长,最长 4 秒),浏览器真放、放完真有 ended
+// 假配音给一段按字数计时的 WAV，浏览器实际解码，放完有 ended。
 const tts = await startFakeTts({ tone: true });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
+process.env.COTUTOR_LIVE_ENDPOINT = fake.endpoint;
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 const wsRoot = join(tmp, 'ws');
 await initWorkspace({ slug: 'ray', name: 'Ray', dir: wsRoot });
@@ -69,6 +60,8 @@ const cfgFile = join(wsRoot, 'cotutor.json');
 const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
 cfg.runtimes = { default: 'stream', stream: { api: 'bailian', model: 'fake-stream' } };
 for (const t of Object.values(cfg.tutors)) delete t.runtime;
+cfg.tutors['chinese-tutor'].book = basename(pdf);
+if (mathPdf) cfg.tutors['math-tutor'].book = basename(mathPdf);
 cfg.live = { voices: { 'chinese-tutor': 'Serena', 'math-tutor': 'Serena' } };
 writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
 const wsx = loadWorkspace(wsRoot);
@@ -91,7 +84,7 @@ const T = 'chinese-tutor';
 
 let browser = null;
 try {
-  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--no-sandbox', '--hide-scrollbars', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
+  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--mute-audio', '--hide-scrollbars', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
   let wsUrl = null;
   for (let i = 0; i < 40 && !wsUrl; i++) { try { wsUrl = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
   if (!wsUrl) throw new Error('Chrome 没起来');
@@ -150,6 +143,8 @@ try {
   const lit = () => stageEval(`(d) => [...d.querySelectorAll('.bk-say g:not(.bk-gone)')].map((g) => ({ say: g.dataset.say.split('.').slice(0, 2).join('.'), soft: g.classList.contains('bk-soft'), ys: [...g.querySelectorAll('rect')].map((r) => +r.getAttribute('y')) }))`);
   const litSay = (want) => `(() => { const d = ${STAGE}; const g = d && d.querySelector('.bk-say g:not(.bk-gone)'); return g && g.dataset.say.split('.').slice(0, 2).join('.') === ${JSON.stringify(want)} ? true : null; })()`;
   const yellow = () => stageEval(`(d) => d.querySelectorAll('.bk-look rect').length`);
+  const mode = "document.querySelector('#cv-hold').dataset.reader";
+  const reading = mode + " === '朗读中'";
   /** 顶栏那颗钮:off ▶ / wait 转圈 / on ❚❚(dataset.s 后面带着读完一块后的读屏名) */
   const pp = () => evaluate(`document.querySelector('#st-pp')?.dataset.s?.split('|')[0] ?? null`);
   const topBar = () => evaluate(`(() => { const q = (x) => document.querySelector(x), shown = (x) => !q(x).hidden && getComputedStyle(q(x)).display !== 'none'; return { read: shown('#st-read'), label: q('#st-read b')?.textContent ?? '', play: shown('#st-play'), nav: getComputedStyle(q('#st-nav')).display !== 'none' && !!q('#st-ttl').getBoundingClientRect().width, hold: getComputedStyle(q('#cv-hold')).display, rate: q('#st-rate').textContent, next: q('#st-nx').getAttribute('aria-label'), nextText: q('#st-nx').textContent.trim() }; })()`);
@@ -197,9 +192,20 @@ try {
     return null;
   };
 
-  // 一之二、平时
+  // 高亮在 loading 时就能出现。音频真正起播时再核对段首，不能只等第一个绘制帧。
+  const started = (k, s = 0) => until(litSay(k + '.' + s) + ' && ' + reading, 5000);
+  const press = async sel => {
+    const p = await center(sel);
+    if (!p) throw new Error('找不到 ' + sel + ' ' + errors.join(' '));
+    await tapAt(p.x, p.y);
+  };
+  const reader = "document.querySelector('#st-reader')";
+  const open = async () => {
+    if (await evaluate(reader + '.hidden')) await press('#cv-hold');
+    if (!await until('!' + reader + '.hidden', 3000)) throw new Error('朗读气泡没打开');
+  };
   const t0 = await topBar(), g0 = await gum();
-  ok('平时:页上不画点读的钮;顶栏有「▶ 朗读」,没有 ▶/❚❚ 那一组;老师的签在', t0.read && t0.label === '朗读' && !t0.play && t0.nav && t0.hold !== 'none' && (await stageEval(`(d) => d.querySelectorAll('.bk-read *').length`)) === 0, JSON.stringify(t0));
+  ok('正文顶栏只留导航，老师签能打开朗读', !t0.read && !t0.play && t0.nav && t0.hold !== 'none' && await evaluate("document.querySelector('#cv-hold').dataset.reader === '朗读'"), JSON.stringify(t0));
   ok('课本页的麦克风关着回声消除(开着放会被压低)', g0.live > 0 && JSON.parse(g0.last ?? '{}').audio?.echoCancellation === false, JSON.stringify(g0));
   console.log('  ', await shot('0-进来.png'));
 
@@ -208,11 +214,12 @@ try {
   const c60 = await clausePt(k6, 0);
   ok('第 6 段第 1 截在窗里', Boolean(c60));
   await tapAt(c60.x, c60.y);
-  // 只读一截:顶栏的钮一直是 ▶(不转圈、不变 ❚❚);读完那一截底色淡一半
-  const ppSeen = new Set(), litSeen = [];
+  // 只读一截不弹气泡，读完底色淡一半
+  let opened = false;
+  const litSeen = [];
   let l0 = null;
   for (let t = 0; t < 25000; t += 100) {
-    ppSeen.add(await pp());
+    opened ||= await evaluate('!' + reader + '.hidden');
     const l = await lit();
     if (l.length && !l[0].soft && !l0) { l0 = l; console.log('  ', await shot('1-只读一截.png')); }
     if (l.length) litSeen.push(`${l[0].say}${l[0].soft ? '~' : ''}`);
@@ -222,96 +229,100 @@ try {
   const sent = tts.requests.slice(n0);
   ok('点第 6 段第 1 截:假配音收到整篇一次(SSE,里面有第 6 段)', sent.length === 1 && sent[0].sse && sent[0].text.split('\n').includes(parts[k6].sents.join('')), JSON.stringify({ sent, want: parts[k6].sents }));
   ok('那一截铺一层;页上不刷黄、不弹田字格', l0?.length === 1 && l0[0].say === `${k6}.0` && (await yellow()) === 0 && (await evaluate(`document.querySelector('#st-pick').hidden`)), JSON.stringify(l0));
-  ok('只读一截时顶栏的钮一直是 ▶(不转圈、不变 ❚❚)', [...ppSeen].join() === 'off', JSON.stringify([...ppSeen]));
+  ok('只读一截不自动弹气泡', !opened);
   const t1 = await topBar();
-  ok('读过一次:顶栏「▶ 朗读」展开成 ▶ · ⏭ · 倍速,⏭ 只画图标(读屏名「下一段」);课名、老师的签还在', !t1.read && t1.play && t1.nav && t1.hold !== 'none' && t1.rate === '1×' && t1.nextText === '' && t1.next === '下一段', JSON.stringify(t1));
+  ok('只读一截后，顶栏仍保留课名和导航', !t1.read && !t1.play && t1.nav && t1.hold !== 'none', JSON.stringify(t1));
   const stopped = litSeen.at(-1) === `${k6}.0~`;
   const l0b = await lit(), rf0 = frames.slice(nf1).find((f) => f.t === 'board' && f.body?.k === 'read');
   ok('只读这一截:读到下一截起点停下,底色淡一半留在这一截;报 read 第 6 段到第 6 段', Boolean(stopped) && l0b.length === 1 && l0b[0].soft && l0b[0].say === `${k6}.0` && rf0?.body?.from === 6 && rf0.body.to === 6, JSON.stringify({ l0b, rf0 }));
 
   // 三、▶ 从这一截读下去;倍速;读的时候麦克风开着
   const gBefore = await gum();
-  const p1 = await center('#st-pp');
-  await tapAt(p1.x, p1.y);
+  await open();
+  await press('#reader-play');
   if (parts[k6].sents.length > 1) ok('按 ▶:从这一截读下去,底色挪到第二截', Boolean(await until(litSay(`${k6}.1`), 20000)));
   ok('接着读不再合成', tts.requests.length === n0 + 1);
   const gReading = await gum();
   ok('读的时候麦克风开着,不重开', gReading.live > 0 && gReading.calls === gBefore.calls, JSON.stringify({ gBefore, gReading }));
-  const rb = await center('#st-rate');
-  ok('倍速在顶栏,写 1×', Boolean(rb) && rb.y < 90, JSON.stringify(rb));
-  await tapAt(rb.x, rb.y);
-  await sleep(300);
-  const opts = await evaluate(`[...document.querySelectorAll('#cv-rates:not([hidden]) button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : ''))`);
-  const card = await evaluate(`(() => { const r = document.querySelector('#cv-rates').getBoundingClientRect(); return { top: r.top, cx: r.left + r.width / 2 }; })()`);
-  ok('点开:从倍速下面落一张小卡片,四档,1× 是现在这档', opts.join() === '1.25×,1×*,0.75×,0.5×' && card.top > rb.y && Math.abs(card.cx - rb.x) < 4, JSON.stringify({ opts, card, rb }));
+  const opts = await evaluate(`[...document.querySelectorAll('#reader-speeds button')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''))`);
+  ok('气泡里有四档倍速，1× 选中', opts.join() === '0.5×,0.75×,1×*,1.25×', JSON.stringify(opts));
+  await press('#reader-speeds button[data-r="0.75"]');
+  await sleep(200);
+  ok('调到 0.75× 继续读，不再合成', await evaluate(`document.querySelector('#reader-speeds button[aria-pressed=true]').dataset.r === '0.75'`) && await evaluate(reading) && tts.requests.length === n0 + 1);
   console.log('  ', await shot('2-倍速.png'));
-  const o75 = await center('#cv-rates button[data-r="0.75"]');
-  await tapAt(o75.x, o75.y);
-  await sleep(300);
-  const r75 = await evaluate(`(() => ({ tx: document.querySelector('#st-rate').textContent, odd: document.querySelector('#st-rate').classList.contains('odd'), closed: document.querySelector('#cv-rates').hidden }))()`);
-  ok('选 0.75×:钮写 0.75×、学科色,卡片收起;还在读', r75.tx === '0.75×' && r75.odd && r75.closed && (await pp()) === 'on', JSON.stringify(r75));
+  await press('#cv-hold');
+  ok('再次点签只收起，不停读', await evaluate(reader + '.hidden') && await evaluate(reading));
 
   // 四、在读时点第 7 段的一截:跳过去接着读
   const s7 = parts[k7].sents.length > 1 ? 1 : 0;
   const c7 = await clausePt(k7, s7);
   await tapAt(c7.x, c7.y);
-  ok('在读时点第 7 段的一截:跳过去,接着读', Boolean(await until(litSay(`${k7}.${s7}`), 15000)) && (await pp()) === 'on');
+  ok('在读时点第 7 段的一截:跳过去,接着读', Boolean(await started(k7, s7)));
   if (parts[k7].sents.length > s7 + 1) ok('接着往下读', Boolean(await until(litSay(`${k7}.${s7 + 1}`), 20000)));
 
   // 五、❚❚ 停在那一秒;▶ 接着读
   const nf2 = frames.length;
-  const p2 = await center('#st-pp');
-  await tapAt(p2.x, p2.y);
+  await open();
+  await press('#reader-play');
   await sleep(700);
   const lp = await lit(), rf = frames.slice(nf2).find((f) => f.t === 'board' && f.body?.k === 'read');
-  ok('按 ❚❚:停下,底色淡一半留着;报 read 到第 7 段、0.75 倍速', (await pp()) === 'off' && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
+  ok('按 ❚❚:停下,底色淡一半留着;报 read 到第 7 段、0.75 倍速', (await evaluate(mode)) === '继续读' && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
   console.log('  ', await shot('3-暂停.png'));
-  // 展开的那一组横屏、竖屏、手机:▶ · ⏭ · 倍速 · 目录之间空 20,和首页、课名谁也不压谁,都在屏里;钮下面不写读到第几页
-  for (const [w, h, name] of [[1180, 820, '横屏'], [744, 1133, '竖屏'], [390, 844, '手机']]) {
+  // 同一节课换方向、换执笔手。不能压到说话的签，每一颗钮的中心都能点。
+  for (const [w, h, name, left] of [[1133, 744, '横屏', false], [744, 1133, '竖屏', true], [390, 844, '手机', false]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await evaluate(`document.body.classList.toggle('hand-left', ${left})`);
     await sleep(400);
-    const bar = await evaluate(`(() => { const r = (x) => { const e = document.querySelector(x); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.left), Math.round(b.right)] : null; };
-      return { x: r('#st-x'), nav: r('#st-nav'), pp: r('#st-pp'), nx: r('#st-nx'), rate: r('#st-rate'), toc: r('#st-toc'), place: Boolean(document.querySelector('#st-read-place')) }; })()`);
-    const row = [bar.x, bar.nav, bar.pp, bar.nx, bar.rate, bar.toc].filter(Boolean);
-    const gaps = bar.pp && bar.nx && bar.rate && bar.toc ? [[bar.pp, bar.nx], [bar.nx, bar.rate], [bar.rate, bar.toc]].map(([a, b]) => b[0] - a[1]) : [];
-    ok(`${name}(${w} 宽)展开的一组空 20、不压首页和课名、都在屏里,钮下面不写第几页`, gaps.length === 3 && gaps.every((g) => Math.abs(g - 20) <= 1) && row.every((b, i) => i === 0 || row[i - 1][1] <= b[0]) && row[0][0] >= 0 && row.at(-1)[1] <= w && !bar.place, JSON.stringify({ gaps, ...bar }));
-    if (w !== 1180) console.log('  ', await shot(`3-暂停-${name}.png`));
+    const fits = await evaluate(`(() => {
+      const box = ${reader}, r = box.getBoundingClientRect(), face = document.querySelector('#cv-hold').getBoundingClientRect();
+      const controls = [...box.querySelectorAll('button')].filter(b => b.offsetWidth);
+      return r.left > 0 && r.right < innerWidth && r.top > 0 && r.bottom < innerHeight && (${left} ? face.left >= r.right : face.right <= r.left) &&
+        controls.length === 9 && controls.every(b => {
+          const p = b.getBoundingClientRect();
+          return p.height >= 44 && p.width >= 44 && b.contains(document.elementFromPoint(p.x + p.width/2, p.y + p.height/2));
+        });
+    })()`);
+    ok(name + '气泡在屏内，不挡住头像，九颗按钮都能点', fits);
+    console.log('  ', await shot('3-暂停-' + name + '.png'));
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
   const log = await readBoard(wsx, T, (await day()).date, (await day()).messages.slice(-1)[0].thread);
   ok('服务端记进板的日志', log.some((e) => e.k === 'read' && e.to === 7), JSON.stringify(log.slice(-3)));
   const n1 = tts.requests.length, lpSay = lp[0]?.say;
-  await tapAt(p2.x, p2.y);
-  ok('再按 ▶:从停下的那一秒接着读(底色还在那一截,不再合成)', Boolean(await until(`document.querySelector('#st-pp').dataset.s.startsWith('on')`, 8000)) && (await lit())[0]?.say === lpSay && tts.requests.length === n1);
-  await tapAt(p2.x, p2.y);
+  await press('#reader-play');
+  ok('再按 ▶:从停下的那一秒接着读(底色还在那一截,不再合成)', Boolean(await until(reading, 8000)) && (await lit())[0]?.say === lpSay && tts.requests.length === n1);
+  await press('#reader-play');
   await sleep(500);
 
-  // 五之二、停着点一截,还在读这一截时按 ▶:不停,接着往下读
-  if (parts[k6].sents.length > 2) {
-    const c61 = await clausePt(k6, 1);
-    await tapAt(c61.x, c61.y);
-    await until(litSay(`${k6}.1`), 10000);
-    const p4 = await center('#st-pp');
-    await tapAt(p4.x, p4.y);
-    ok('只读一截时按 ▶:不停,接着往下读(钮变 ❚❚)', Boolean(await until(litSay(`${k6}.2`), 20000)) && (await pp()) === 'on');
-  }
-
-  // 六、⏭ 读下一段;轻点签停下
-  const nx = await center('#st-nx');
-  await tapAt(nx.x, nx.y);
-  ok('⏭:读下一段,从它第一截起', Boolean(await until(litSay(`${k6 + 1}.0`), 15000)) && (await pp()) === 'on');
-  const sign = await center('#cv-hold .vb-av');
-  await tapAt(sign.x, sign.y);
-  await sleep(500);
-  const stopSay = await evaluate(`document.querySelector('.vb-say:not([hidden]) b')?.textContent ?? null`);
-  ok('轻点老师的签:读停下,泡泡「好,我先停下。」', (await pp()) === 'off' && Boolean(stopSay?.includes('停下')), JSON.stringify({ stopSay }));
+  // 六、前后换段、停止。选题名那一行的空白处，先调速再听。
+  await press('#reader-prev');
+  ok('上一段从段首起读', Boolean(await started(k6)), JSON.stringify(await lit()));
+  await press('#reader-next');
+  ok('下一段从段首起读', Boolean(await started(k7)), JSON.stringify(await lit()));
+  await press('#reader-stop');
+  await sleep(300);
+  ok('停止收起气泡并清掉底色', await evaluate(reader + '.hidden') && (await evaluate(mode)) === '朗读' && !(await lit()).length);
+  const titlePt = await clausePt(0, 0), cam = await camera();
+  await tapAt(cam.left + cam.tx + 820 * cam.s, titlePt.y);
+  ok('标题行空白处打开朗读，选速前不出声', Boolean(await until('!' + reader + '.hidden', 3000)) && (await evaluate(mode)) === '朗读');
+  ok('开读前只有朗读、倍速和收起', !await center('#reader-next') && !await center('#reader-stop') && Boolean(await center('#reader-play')));
+  await press('#reader-speeds button[data-r="0.5"]');
+  ok('开读前也能调速', await evaluate(`document.querySelector('#reader-speeds button[aria-pressed=true]').dataset.r === '0.5'`) && (await evaluate(mode)) === '朗读');
+  console.log('  ', await shot('4-标题.png'));
+  await press('#reader-play');
+  ok('朗读从标题开始，气泡让出纸面', Boolean(await started(0)) && await evaluate(reader + '.hidden'));
+  await open();
+  await press('#reader-speeds button[data-r="0.75"]');
+  await tapAt(titlePt.x, titlePt.y);
+  await sleep(400);
+  ok('点纸面收起，没有停读或跳段', await evaluate(reader + '.hidden') && await evaluate(reading) && (await lit())[0]?.say === '0.0');
+  await open();
+  await press('#reader-next');
+  await started(1);
+  await press('#reader-close');
 
   // 六之二、在读时按住一个字
-  const p5 = await center('#st-pp');
-  await tapAt(p5.x, p5.y);
-  await until(`document.querySelector('#st-pp').dataset.s.startsWith('on')`, 8000);
-  await sleep(600);
   const now = (await lit())[0]?.say ?? `${k6 + 1}.0`, [hk, hs] = now.split('.').map(Number);
   const hp = await clausePt(hk, hs);
   const n2 = tts.requests.length;
@@ -321,21 +332,23 @@ try {
   await mouse('mouseReleased', hp.x, hp.y);
   await sleep(1200);
   const said = tts.requests.slice(n2);
-  ok('在读时按住一个字:读停下,田字格浮出来,念这一个字', !(await evaluate(`document.querySelector('#st-pick').hidden`)) && said.length === 1 && /^\p{Script=Han}$/u.test(said[0].text) && (await pp()) === 'off', JSON.stringify({ said: said.map((r) => r.text) }));
+  ok('在读时按住一个字:读停下,田字格浮出来,念这一个字', !(await evaluate(`document.querySelector('#st-pick').hidden`)) && said.length === 1 && /^\p{Script=Han}$/u.test(said[0].text) && (await evaluate(mode)) === '继续读', JSON.stringify({ said: said.map((r) => r.text) }));
   console.log('  ', await shot('4-按住字.png'));
   const held = (await lit())[0]?.say;
-  await evaluate(`document.querySelector('#st-pick').hidden = true, true`);
-  await sleep(2500);
+  ok('田字格在老师气泡里', await evaluate("document.querySelector('#st-pick').classList.contains('book-bubble') && !document.querySelector('#st-pick .hz').hidden"));
+  await press('#st-pick-x');
+  await sleep(1600);
   const n3 = tts.requests.length;
-  await tapAt(p5.x, p5.y);
-  const resumed = Boolean(await until(`document.querySelector('#st-pp').dataset.s.startsWith('on')`, 8000)), litNow = await lit();
+  await open();
+  await press('#reader-play');
+  const resumed = Boolean(await until(reading, 8000)), litNow = await lit();
   ok('再按 ▶:从停下的那一秒接着读这一课,不再合成', resumed && Boolean(held) && litNow[0]?.say === held && tts.requests.length === n3, JSON.stringify({ resumed, held, litNow, said: tts.requests.slice(n3).map((r) => r.text) }));
-  await tapAt(p5.x, p5.y);
+  await press('#reader-play');
   await sleep(500);
 
   // 七、再说一句:老师看到
   await idle();
-  await say('我读完了');
+  ok('朗读气泡开着时按住签仍能说话，气泡收起', await say('我读完了') && await evaluate(reader + '.hidden'));
   await sleep(800);
   await idle();
   const last = (await day()).messages.slice(-1)[0];
@@ -347,21 +360,26 @@ try {
   const flows = () => { try { return readFileSync(join(wsRoot, '.cotutor', 'kid-log', `${new Date().toLocaleDateString('sv')}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.k === 'read'); } catch { return []; } };
   ok('正常读不记流水', flows().length === 0, JSON.stringify(flows()));
   await evaluate(`(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); window.__ct = d; Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get() { return 0.5; }, set(v) { d.set.call(this, v); } }); })()`);
-  const p3 = await center('#st-pp');
-  await tapAt(p3.x, p3.y);
+  await open();
+  await press('#reader-next');
+  await sleep(300);
+  await press('#reader-close');
+  const cLast = await clausePt(k7, 0);
+  await tapAt(cLast.x, cLast.y);
   const rows = await (async () => { for (let t = 0; t < 60000; t += 300) { const r = flows(); if (r.some((x) => x.what === 'early')) return r; await sleep(300); } return flows(); })();
   await evaluate(`Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', window.__ct)`);
   const st = rows.find((r) => r.what === 'stall'), early = rows.find((r) => r.what === 'early');
   ok('进度冻住:记一行 stall、放完记一行 early,带哪一课、看到第几秒', rows.length === 2 && st?.seen === 0.5 && early?.seen === 0.5 && early.end > 3 && early.base.includes('#坐井观天') && early.tutor === T && Boolean(early.thread), JSON.stringify(rows));
 
-  // 九、翻到下一课:顶栏收回
+  // 九、翻到下一课收起气泡
+  await open();
   const nextLesson = await center('#st-next');
   if (nextLesson) {
     await tapAt(nextLesson.x, nextLesson.y);
     await until(`document.querySelector('#st-ttl').textContent !== '坐井观天'`, 15000);
     await sleep(1500);
     const t9 = await topBar();
-    ok('翻到下一课:顶栏收回成「▶ 朗读」', t9.read && !t9.play, JSON.stringify(t9));
+    ok('翻到下一课收起气泡，顶栏不留播放控件', !t9.read && !t9.play && await evaluate(reader + '.hidden'), JSON.stringify(t9));
   }
 
   // 十、数学:一道题一块

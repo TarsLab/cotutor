@@ -5,7 +5,7 @@
  *  〇、首页不进课本,课本那张就换上封面(首页空闲时画了第 1 页交上来)。
  *  一、首页点语文的「课本」方砖:直接上板,板上是课本的目录(舞台 book.tsx 铺好两页);板的顶栏没有拍照、相册;只进门(记一条进门),老师不开口。
  *  二、孩子说「我要预习坐井观天」:老师的课本卡落下,板换成这一课(两页),窗对着第 6–7 段,「井沿」圈上了。
- *  三、手指点板上的一个字:田字格浮出来;经实时那条连接报 {k:'pick', base:'<册子>#坐井观天'};服务端记进板的日志。
+ *  三、手指按住板上的一个字，老师签旁出现田字格;经实时那条连接报 {k:'pick', base:'<册子>#坐井观天'};服务端记进板的日志。
  *  四、手指拖着往下看:报 {k:'view', box};服务端说成一句(「第 55 页:…」)记进板的日志。
  *  五、孩子再说一句:那一轮的上下文包里有这一课分好段的全文、他点了什么、「孩子在看」。
  *  六、笔画一道:「擦掉」贴着屏幕边出现、「给老师看」出现;擦掉了都收起。
@@ -204,7 +204,7 @@ try {
 
   // 三、按住一个字(轻点只读那一截,不弹田字格)
   // 窗里的那个「朋」(第一个「朋」在第 4 段,不在窗里)
-  const ch = bookFind(at.pages, sheets, '朋', v);
+  const ch = bookFind(at.pages, sheets, '朋', { near: [v] });
   const sx = cam.left + cam.tx + ((ch[0] + ch[2]) / 2) * cam.s, sy = cam.top + cam.ty + ((ch[1] + ch[3]) / 2) * cam.s;
   const nPick = frames.length;
   await mouse('mouseMoved', sx, sy);
@@ -213,10 +213,11 @@ try {
   await mouse('mouseReleased', sx, sy);
   await sleep(800);
   const pickFrame = frames.slice(nPick).find((f) => f.t === 'board' && f.body?.k === 'pick');
-  const tzg = await evaluate(`(() => { const p = document.querySelector('#st-pick'); return p && !p.hidden ? p.textContent : null; })()`);
-  ok('按住「朋」:田字格浮出来,报 pick(底是「册子#坐井观天」)', pickFrame?.body?.text === '朋' && pickFrame.body.base === `${name}#坐井观天` && Boolean(tzg), JSON.stringify({ pickFrame, tzg }));
+  const tzg = await evaluate(`document.querySelector('#st-pick.book-bubble:not([hidden]) .pk-hz')?.dataset.ch`);
+  ok('按住「朋」:田字格浮出来,报 pick(底是「册子#坐井观天」)', pickFrame?.body?.text === '朋' && pickFrame.body.base === `${name}#坐井观天` && tzg === '朋', JSON.stringify({ pickFrame, tzg }));
   console.log('  ', await shot('3-按住字.png'));
-  await evaluate(`document.querySelector('#st-pick') && (document.querySelector('#st-pick').hidden = true), true`);
+  const closePick = await center('#st-pick-x');
+  if (closePick) await tapAt(closePick.x, closePick.y);
 
   // 四、手指拖着往下看
   const nView = frames.length;

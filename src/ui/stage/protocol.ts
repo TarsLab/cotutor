@@ -12,11 +12,12 @@ export const STAGE_SOURCE = 'cotutor-stage';
 
 /**
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了(整块淡淡铺着);
+ * reader = 课文由老师气泡控制朗读，open 时点纸面先收起气泡。舞台报 reader 带 k 打开题名，不带 k 收起。
  * zone = 在念分块里的哪一块(块的 id;舞台铺它);clauses = 这一页能点读(这位老师有点读的声音):舞台切截、手指轻点一截告诉页面(read)
  */
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
 export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: 'hint' | 'part' }
-export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; guidesOnly?: boolean; pdfPage?: number }
+export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; reader?: { open: boolean; title?: number }; guidesOnly?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
 export type ToStage =
@@ -82,6 +83,7 @@ export type FromStage =
   /** 刚夹下书签旁边的「放错了」:回到上一次夹的地方(第一次夹的就拿掉) */
   | { source: typeof STAGE_SOURCE; type: 'bookmark'; action: 'undo' }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
+  | { source: typeof STAGE_SOURCE; type: 'reader'; page: string; k?: number }
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
   | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }

@@ -792,6 +792,16 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
   });
 }
 
+/** 语文正文的题名整行都能唤出朗读。合篇各有起点，只认正题，署名仍按截点读。
+ * 同行有正文或署名时，点在那些字上优先读字。园地等整块读的栏目有 label。 */
+export function readTitleAt(parts: readonly ReadPart[], x: number, y: number): number | null {
+  if (x < 0 || x > BOOK_W) return null;
+  const k = parts.findIndex(pt => pt.no === 0 && !pt.info.label && pt.says[0]?.some(b => y >= b[1] - 8 && y <= b[3] + 8));
+  if (k < 0) return null;
+  const direct = readClauseAt(parts, x, y, 0);
+  return !direct || (direct.k === k && direct.s === 0) ? k : null;
+}
+
 /** 手指点中的那一截:点在截的框里(四周放宽 pad,手指点不准);几截都挨得上取离框最近的;都不在 = null */
 export function readClauseAt(parts: readonly ReadPart[], x: number, y: number, pad = 8): { k: number; s: number } | null {
   let best: { k: number; s: number } | null = null, d = Infinity;

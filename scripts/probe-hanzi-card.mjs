@@ -4,6 +4,7 @@
  * 作业本拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处不收，点 × 收起，刷新也不回来;
  * 「写算式」照旧写在白纸条上、不弹卡;回首页进课本的课,「白纸写鼓」翻到白纸，卡在页顶居中(作业本这类照片册里 [[翻 白纸]] 回到册上，不开白纸页)。横屏和手机各截一张。
  *
+ * 在自造课本《小鱼吹泡泡》上也验题名、朗读和查字，避免要求测试机安装真教材。
  * 用法:node scripts/probe-hanzi-card.mjs [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
@@ -115,6 +116,35 @@ try {
   await tap('.pc.front [data-tile="textbook"]');
   ok('回首页进课本的课', await until(`document.querySelector('#tutor.on') && ${stage}?.contentDocument?.querySelector('.bk-board')?.dataset.phase === 'ready' && !${stage}?.contentDocument?.querySelector('.bk-blank') && document.querySelector('#cv-type')?.getBoundingClientRect().width > 0`, 60));
   await sleep(800);
+  // 《小鱼吹泡泡》第一张纸的题名和正文位置见 tests/_book.ts。试用里鼠标当笔，手指单独发。
+  const controls = "document.querySelector('#st-reader')";
+  const sign = "document.querySelector('#cv-hold')";
+  const touch = async (x, y, ms = 50) => {
+    const p = await evaluate(`(() => {
+      // 原页从前面插入，按纸面位置找第一张。页脚被裁掉，两轴都照纸宽换算。
+      const f = ${stage}, a = f.getBoundingClientRect();
+      const b = [...f.contentDocument.querySelectorAll('canvas.bk-page')].map(c => c.getBoundingClientRect()).sort((u, v) => u.top - v.top)[0];
+      return {x:a.x + b.x + b.width * ${x} / 520, y:a.y + b.y + b.width * ${y} / 520};
+    })()`);
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] });
+    await sleep(ms);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await touch(400, 87);
+  ok('点题名同行的空白处打开气泡，课文不自动读', await until(`!${controls}.hidden && ${sign}.dataset.reader === '朗读'`, 12));
+  await tap('#reader-play');
+  ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && document.querySelector('#st-play').hidden`, 20));
+  await tap('#cv-hold');
+  ok('轻点头像打开播放控制', await until(`!${controls}.hidden && document.querySelector('#reader-play').textContent === '暂停'`, 8));
+  await tap('#reader-play');
+  await touch(230, 174);
+  await sleep(500);
+  ok('气泡外点正文只收起，保留暂停位置', await evaluate(`${controls}.hidden && ${sign}.dataset.reader === '继续读'`));
+  await touch(145, 174, 650);
+  ok('长按字在签旁出田字格和注音', await until(`${card}.classList.contains('book-bubble') && ${card}.querySelector('.pk-py')?.textContent === 'zài'`, 10));
+  if (await evaluate("!!document.querySelector('#st-pick-x')")) await tap('#st-pick-x');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await say('白纸写鼓');
   ok('翻到白纸写「鼓」弹卡', await until(`${teacherCard} && ${card}.classList.contains('free')`, 120), JSON.stringify(await evaluate(cardInfo)));
   await settled();

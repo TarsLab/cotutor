@@ -48,7 +48,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
@@ -126,9 +126,10 @@ export interface BookStageProps {
   onReveal?(text: string): void;
   /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;whole = 整块读完了;zone = 在念分块里的哪一块;clauses = 轻点一截能读);不给 = 不点读 */
   read?: StageRead | null;
-  /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onPractice?(page: string, question?: BookPractice): void;
   onEditInk?(page: string, target: string, op: 'undo' | 'clear' | 'restore'): void;
+  onReader?(page: string, k?: number): void;
+  /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
   onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
@@ -398,7 +399,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReader, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -414,7 +415,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sharpTask = useRef<{ cancel(): void } | null>(null);
   /** 跟踪第一根手指，用按下的位置区分轻点与拖动 */
   const touchId = useRef<number | null>(null);
-  const gesture = useRef<{ kind: 'tap' | 'pan'; x0: number; y0: number; cam0: Cam } | null>(null);
+  const gesture = useRef<{ kind: 'tap' | 'pan'; dismiss: boolean; x0: number; y0: number; cam0: Cam } | null>(null);
   const moved = useRef(false);
   /** 窗的大小:页宽铺满(1)、两倍(2) */
   const zoom = useRef<1 | 2>(1);
@@ -425,7 +426,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 手指轻点了一下,等着看是不是双击 */
   const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
   /** 笔:正在画的一笔 */
-  const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; ok: boolean; ringPage: string | null; temporary?: SVGGElement | null } | null>(null);
+  const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean; ringPage: string | null; temporary?: SVGGElement | null } | null>(null);
   /** 孩子手上动着的时候老师的新窗先记着,手停了再去(白纸条开着的另记,照 goStrip 去) */
   const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean } } | null>(null);
   const pendingStrip = useRef<Box | null>(null);
@@ -1429,6 +1430,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const now = readOn && r && r.k >= 0 ? `${r.k}.${r.s ?? 0}.${r.pdfPage ?? ''}` : '';
     readPrevK.current = now;
     if (readonly || !readOn || !r || r.guide || r.k < 0 || now === prev || r.mode === 'paused') return;
+    // 主动从题名开读或换段要带到起点。播放中自己滚动仍留给孩子看。
+    if (r.reader && r.mode === 'loading') lastHand.current = -Infinity;
     const say = speakingBoxes(r);
     if (!say.length || performance.now() - lastHand.current < READ_IDLE_MS) return;
     const top = Math.min(...say.map((b) => b[1])), bottom = Math.max(...say.map((b) => b[3]));
@@ -1816,7 +1819,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (padCell.current) closePad();
     // 老师请着点([[请 点]]):轻点一个字照旧点中它
     const g = geo.current;
-    if (g && !g.linesDone && !byPen && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
+    if (g && !g.linesDone && !byPen && !readonly && guideOn && page?.kind === 'book' && (page.layout === 'math' || readNow.current.read?.reader !== undefined)) {
       g.pendingBookTap = { x: sx, y: sy, hand: lastHand.current };
       return;
     }
@@ -1833,6 +1836,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         } else readTap(k, 0, hit.start);
         return;
       }
+    }
+    if (!byPen && !readonly && page?.kind === 'book' && readNow.current.read?.reader !== undefined) {
+      const k = readTitleAt(readParts.current, sx, sy);
+      if (k !== null) { unpickHere(true); onReader?.(page.id, k); return; }
     }
     // 一截:读它(笔不选截)
     if (!byPen) { const h = clauseAt(x, y); if (h) { readTap(h.k, h.s); return; } }
@@ -1899,6 +1906,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     cancelAnimationFrame(glide.current);
     if (tip) setTip(false);
     lastHand.current = performance.now();
+    // 气泡外落手先收起。轻点不跳读，拖动、长按查字和落笔仍交给这次手势。
+    const dismiss = readNow.current.read?.reader?.open === true;
+    if (dismiss && page) onReader?.(page.id);
     // 目录上笔、鼠标都当手指(只滚和点一项)
     if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark))) {
       // 笔:写画(开放了圈、画);点一下当轻点
@@ -1915,14 +1925,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
       const ringPage = ok && eligible && !onStrip && !open.some((o) => PEN_ASKS.includes(o)) ? page!.id : null;
       const temporary = example && p[1] >= exampleTop ? svg.current?.querySelector<SVGGElement>('.bk-example-ink') : null;
-      pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, ok, ringPage, temporary };
+      pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, dismiss, ok, ringPage, temporary };
       return;
     }
     // 笔在纸上:别的手(手掌)不算;孩子的窗不两指缩放,第二根手指不算
     if (pen.current || touchId.current !== null) return;
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 同上 */ }
     touchId.current = e.pointerId;
-    gesture.current = { kind: 'tap', x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
+    gesture.current = { kind: 'tap', dismiss, x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
     trail.current = [];
     // 按住一会儿还没滚起来:能写的格铺上那一格,不然点读的那一截描一圈,不然写了念法的那一块铺一层
     if (!tocNow.current.on && !(practice && toScene(e.clientX, e.clientY)[1] > practice.box[3])) {
@@ -2001,7 +2011,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       setDrawing(false);
       p.el.remove();
       const tiny = Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < TAP_PX && p.pts.length < 6;
-      if (tiny || !p.ok) { if (tiny && !ribbonHit(e.clientX, e.clientY)) tap(e.clientX, e.clientY, e.pointerType === 'pen'); settled(); return; }
+      if (tiny || !p.ok) { if (tiny && !p.dismiss && !ribbonHit(e.clientX, e.clientY)) tap(e.clientX, e.clientY, e.pointerType === 'pen'); settled(); return; }
       // 讲解纸上的涂画只随这次演示显示，不能写到底下那道题里。
       if (p.temporary) { p.temporary.append(p.el); settled(); return; }
       const step = Math.ceil(p.pts.length / LESSON_INK_POINTS);
@@ -2039,6 +2049,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const long = longFired.current;
     longFired.current = false;
     if (long) { /* 长按了一个字 */ }
+    else if (g?.kind === 'tap' && g.dismiss) { /* 只收起气泡，不跳读 */ }
     else if (g?.kind === 'tap' && e.type === 'pointerup' && nextHit(e.clientX, e.clientY)) { /* 翻到下一课 */ }
     else if (g?.kind === 'tap' && e.type === 'pointerup' && ribbonHit(e.clientX, e.clientY)) { /* 书签 */ }
     // 目录不等双击:点一下就是点一项;别的等一下看是不是双击

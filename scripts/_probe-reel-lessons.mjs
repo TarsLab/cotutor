@@ -10,26 +10,28 @@ import { inlineScript } from '../src/ui/shared/inline-lib.ts';
 export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok, tmp }) {
   const wait = async (expr, n = 60) => {
     if (await until('Boolean(' + expr + ')', n)) return;
-    assert.fail(expr + ' ' + await evaluate('JSON.stringify({url:location.pathname, title:document.querySelector("#st-ttl")?.textContent, stage:document.querySelector("#stage")?.className, read: document.querySelector("#st-read")?.hidden, phase:document.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-board")?.dataset.phase, button:document.querySelector("#st-pp")?.dataset.s, audio:window.__playingAudio?.currentSrc, notes:window.__stageNotes?.slice(-3), requests:performance.getEntriesByType("resource").filter(e=>e.name.includes("/read?")).map(e=>e.responseStatus), body:document.body.className})'));
+    assert.fail(expr + ' ' + await evaluate('JSON.stringify({url:location.pathname, title:document.querySelector("#st-ttl")?.textContent, stage:document.querySelector("#stage")?.className, read: document.querySelector("#cv-hold")?.dataset.reader, phase:document.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-board")?.dataset.phase, button:document.querySelector("#reader-play")?.textContent, audio:window.__playingAudio?.currentSrc, notes:window.__stageNotes?.slice(-3), requests:performance.getEntriesByType("resource").filter(e=>e.name.includes("/read?")).map(e=>e.responseStatus), body:document.body.className})'));
   };
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const tutor = 'chinese-tutor', today = '/api/kid/conversations/' + tutor + '/today';
   const day = () => fetch(base + today).then(r => r.json());
   const book = '.pc[data-tutor="chinese-tutor"] [data-tile="textbook"]';
   const stage = "document.querySelector('#st-frame')?.contentDocument";
-  const here = (doc = 'document') => '(() => {const d = ' + doc + ', g = d.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-say g:not(.bk-gone)"); return [d.querySelector("#st-read b").textContent, d.querySelector("#st-rate").textContent, d.querySelector("#st-pp").dataset.s, g?.dataset.say, !!g?.classList.contains("bk-soft")];})()';
+  const here = (doc = 'document') => '(() => {const d = ' + doc + ', g = d.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-say g:not(.bk-gone)"); return [d.querySelector("#st-reader").hidden, d.querySelector("#reader-speeds [aria-pressed=true]")?.dataset.r, d.querySelector("#reader-play").textContent, g?.dataset.say, !!g?.classList.contains("bk-soft")];})()';
   const inspect = async (label, get) => { await sleep(90); const value = await evaluate(get); const at = await evaluate('Date.now()'); await sleep(180); return { label, value, at, get }; };
   const navigate = url => send('Page.navigate', { url: base + url });
   const goBook = async () => {
     await wait('document.querySelector(' + JSON.stringify(book) + ')');
     await evaluate('document.querySelector(' + JSON.stringify(book) + ').click()');
-    await wait("document.querySelector('#st-ttl').textContent === '小鱼吹泡泡' && !document.querySelector('#st-read').hidden && " + stage + "?.querySelector('.bk-board[data-phase=ready]')");
+    await wait("document.querySelector('#st-ttl').textContent === '小鱼吹泡泡' && document.querySelector('#cv-hold[data-reader]') && " + stage + "?.querySelector('.bk-board[data-phase=ready]')");
     await wait("window.__stageNotes.some(n => n.type === 'readParts')");
     await sleep(180);
   };
   const listen = async () => {
-    await tap('#st-read');
-    await wait("document.querySelector('#st-pp').dataset.s.startsWith('on|') && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
+    await tap('#cv-hold');
+    await wait("!document.querySelector('#st-reader').hidden");
+    await tap('#reader-play');
+    await wait("document.querySelector('#cv-hold').dataset.reader === '朗读中' && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
   };
   const getReel = async (th, date = 'today') => (await fetch(base + '/api/conversations/' + tutor + '/' + date + '/threads/' + th + '/reel')).json();
   const paperRows = (r, when) => r.reel?.papers?.filter(p => p.when === when) || [];
@@ -77,12 +79,15 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
     !soloCheck.posted && !soloCheck.listed && !soloCheck.disk.length && !soloCheck.newSounds && soloCheck.left, JSON.stringify(soloCheck));
 
   await goBook(); await listen();
-  const playing = await inspect('课本朗读时显示暂停键，正在读的句子与实况一致', here());
-  await tap('#st-rate'); await tap('#cv-rates button[data-r="0.75"]');
-  await tap('#st-pp');
-  await wait("document.querySelector('#st-pp').dataset.s.startsWith('off|') && " + stage + "?.querySelector('.bk-say .bk-soft')");
+  await tap('#cv-hold');
+  await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-play').textContent === '暂停'");
+  const playing = await inspect('课本朗读气泡显示暂停键，正在读的句子与实况一致', here());
+  await tap('#reader-speeds button[data-r="0.75"]');
+  await tap('#reader-play');
+  await wait("document.querySelector('#reader-play').textContent === '继续' && " + stage + "?.querySelector('.bk-say .bk-soft')");
   const reading = await inspect('课本朗读停在同一截，倍速、按钮和高亮与实况一致', here());
   await stroke(); await wait(give);
+  await wait("document.querySelector('#st-reader').hidden");
   const hand = await inspect('课本圈画后的笔迹和「给老师看」都留在提交前', '[' + give + ',' + stage + '?.querySelector(".bk-ink")?.childElementCount]');
   await tap('#st-go'); await wait("document.querySelector('#cv-cap.on') && document.body.classList.contains('speaking')");
   await tap('#cv-hold');

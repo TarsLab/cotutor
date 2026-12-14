@@ -45,6 +45,7 @@ function reelDeskOk(d: ReelDesk): boolean {
   return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.shown ?? d.reading, d.readable, d.one].every(x => typeof x === 'boolean')
     && title(d.prev) && title(d.next) && [d.next1, d.again].every(s => s === undefined || title(s)) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
     && (r === null || (r && Number.isSafeInteger(r.k) && (r.s === undefined || Number.isSafeInteger(r.s)) && ['', 'playing', 'paused', 'loading'].includes(r.mode) && (r.zone === undefined || title(r.zone))))
+    && (r?.reader === undefined || (typeof r.reader?.open === 'boolean' && (r.reader.title === undefined || (Number.isSafeInteger(r.reader.title) && r.reader.title >= 0))))
     && (!d.entries || (Array.isArray(d.entries) && d.entries.every(e => e && title(e.title) && Array.isArray(e.box) && e.box.length === 4 && e.box.every(Number.isFinite))))
     && (!d.menu || (Array.isArray(d.menu) && d.menu.every(e => e && day(e.day) && Number.isSafeInteger(e.n) && (e.image === null || (typeof e.image === 'string' && /^\/api\/kid\/(image|homework\/photo)\?/.test(e.image)))))));
 }

@@ -79,18 +79,17 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   if (textbook) {
     // 用测试书的同一批字和坐标画 PDF，放入临时教材库。PDF 与分块都不需要家里的教材。
     const { pages, bookIndexOf } = await import('../tests/_book.ts');
-    const { jpegPdf } = await import('../src/shared/pdf.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-    const { createRequire } = await import('node:module');
     const { createHash } = await import('node:crypto');
-    const require = createRequire(import.meta.url);
-    const { createCanvas } = createRequire(require.resolve('pdfjs-dist/package.json'))('@napi-rs/canvas');
-    const pdf = jpegPdf(pages.map(pg => {
-      const canvas = createCanvas(pg.w, pg.h), g = canvas.getContext('2d');
-      g.fillStyle = 'white'; g.fillRect(0, 0, pg.w, pg.h); g.fillStyle = 'black';
+    const { PDFDocument } = await import('@napi-rs/canvas');
+    // 文字层按测试书的原始点数排。作业本的 A4 页边会把画面缩进一圈，点中的字就错位了。
+    const doc = new PDFDocument();
+    for (const pg of pages) {
+      const g = doc.beginPage(pg.w, pg.h);
       for (const i of pg.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
-      return canvas.toBuffer('image/jpeg');
-    }));
+      doc.endPage();
+    }
+    const pdf = doc.close();
     const sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
     const index = { ...bookIndexOf(), sha, file: cfg.tutors['chinese-tutor'].book };
     const cache = join(root, '.cotutor', 'textbooks');

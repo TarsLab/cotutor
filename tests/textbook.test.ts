@@ -7,7 +7,7 @@
  * 数学(2026-11-15)用 tests/_math-book.ts 照人教版数学排的那本:目录没有点线、单元下面的小节和课题从页里读、例题、栏目和题。
  * 科学(2026-11-24)用 tests/_science-book.ts 照广东版科学排的那本:Unicode 拼音、目录的「/ 页码」和带页码的单元、栏目下面分段。
  */
-import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, mathSay, readClauseAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
+import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, mathSay, readClauseAt, readTitleAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
 import { spacedText, withPinyin, type BookLine, type BookPage } from '../src/schema/index.ts';
 import { bookLesson, fitActs, lessonOpen, tocEntries } from '../src/board/lesson-fit.ts';
 import { lessonInit } from '../src/board/lesson.ts';
@@ -177,6 +177,11 @@ check('点读:语文园地(按栏目分)不点读', bookReadTexts(lp('语文园�
   check('点读的句框:标题那一句只框课名(不框课号),每块每句都有框', Math.abs(t.says[0][0][0] - fish[0].lines.find((l) => l.text === '小鱼吹泡泡')!.x1 * sh[0].s) < 1 && parts.every((x) => x.says.length === x.sents.length && x.says.every((b) => b.length > 0)), JSON.stringify(parts.map((x) => x.says)));
   // 轻点中哪一截:点在截的框里(四周放宽一点);框外远了不算
   const k2 = parts.indexOf(p2), mid = (b: number[]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const titleY = mid(t.says[0][0])[1], kt = parts.indexOf(t);
+  check('点课号、标题行两侧空白都找得到课名，正文、页外和园地不触发', readTitleAt(parts, 5, titleY) === kt && readTitleAt(parts, 995, titleY) === kt &&
+    readTitleAt(parts, 1005, titleY) === null && readTitleAt(parts, ...mid(says2[0])) === null && readTitleAt([{ ...t, info: { label: '我爱阅读' } }], 5, titleY) === null);
+  const poem: typeof t = { ...t, says: [[[300, 500, 700, 550]], [[400, 556, 600, 580]]] };
+  check('合篇点第二首从第二首起，署名靠得近也留给点读', readTitleAt([t, poem], 960, 520) === 1 && readTitleAt([poem], 500, 557) === null && readTitleAt([poem], 960, 570) === null);
   const hitFly = readClauseAt(parts, ...mid(says2[0]));
   const hitTitle = readClauseAt(parts, ...mid(t.says[0][0]));
   const edge = readClauseAt(parts, t.says[0][0][0] - 4, mid(t.says[0][0])[1]);

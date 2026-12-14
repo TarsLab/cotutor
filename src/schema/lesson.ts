@@ -11,8 +11,24 @@ import type { BookLayout } from './textbook.ts';
  * 讲稿里的动作有哪些(《底层设计》第五节):
  * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
  */
-export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示', '建议'] as const;
+export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示', '建议', '气泡'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
+
+/** 老师只选一类现成的动作。按钮的顺序、样式和此刻能不能点由孩子端决定。 */
+const MATH_ACTIONS = ['给点提示', '讲一讲', '换个讲法', '再听一遍'] as const;
+const HANZI_ACTIONS = ['听读音', '看笔顺', '学过的课文'] as const;
+export const BubbleActSchema = z.strictObject({
+  k: z.literal('气泡'),
+  text: z.string().refine(t => [...t].length <= 12 && /[\p{L}\p{N}]/u.test(t) && !/[\s<>\[\]\p{C}]|[。！？!?.]./u.test(t)),
+  actions: z.array(z.enum([...MATH_ACTIONS, ...HANZI_ACTIONS])).min(1).max(3)
+    .refine(a => new Set(a).size === a.length),
+  char: z.string().regex(/^\p{Script=Han}$/u).optional(),
+  py: z.string().regex(/^[a-zāáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜńňǹḿ]{1,6}$/u).optional(),
+}).refine(({ actions, char, py }) => {
+  const allowed: readonly string[] = char ? HANZI_ACTIONS : MATH_ACTIONS;
+  return (!py || !!char) && actions.every(a => allowed.includes(a));
+});
+export type BubbleAct = z.infer<typeof BubbleActSchema>;
 
 /** 请孩子做的(开放哪些作答):写、圈、点(点字)、涂、切、转、说、添(点阵上添一个) */
 export const ASK_NAMES = ['写', '圈', '点', '涂', '切', '转', '说', '添'] as const;
@@ -245,6 +261,7 @@ export type LessonAct =
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
   /** 试写交题后的本轮建议。key 只认这道题的当前小问，点哪个按钮仍由孩子选。 */
   | { k: '建议'; key: string; help: 'hint' | 'example' }
+  | BubbleAct
   /** 作业本借课本例题。slot 指这一轮备课里的序号，题目和步骤由服务端另取。 */
   | { k: '演示'; slot: number; name: string; printed: number }
   | { k: '擦'; all: boolean }
@@ -400,6 +417,7 @@ export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('摆'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
   z.object({ k: z.literal('字卡'), card: HomeworkCardSchema, run: CardRunSchema.optional() }),
   z.object({ k: z.literal('建议'), key: z.string().min(1).max(160), help: z.enum(['hint', 'example']) }),
+  BubbleActSchema,
   z.object({ k: z.literal('演示'), slot: z.number().int().min(1).max(2), name: z.string().min(1), printed: z.number().int().positive() }),
   z.object({ k: z.literal('擦'), all: z.boolean() }),
   z.object({ k: z.literal('请'), ops: z.array(AskSchema) }),

@@ -40,7 +40,8 @@
  * 每块一截一截(一个停顿一截,bookReadParts 和服务端合成时同一份分法),算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
  * 手指轻点(等一下看是不是双击)照截的框认点中哪一截(readClauseAt),告诉页面(read k s);能写的格先;按住一会儿那一截描一圈学科色(.bk-read),到 LONG_MS 换成那个字,
  * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
- * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;一块整块读完了(read.whole)整块淡淡铺着;别的不刷不画。
+ * 选好或正在读的一组(read.reader.preview)在书上淡铺学科色(.bk-read-preview)，不改变播放位置。
+ * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;一块整块读完了(read.whole)整块淡淡铺着。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 有讲解的数学题，手指点题展开孩子的草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
  */
@@ -159,6 +160,20 @@ function outlinePaths(outline: RingOutline): string[] {
   });
 }
 const paddedBox = ([l, t, r, b]: Box, pad: number): Box => [l - pad, t - pad, r + pad, b + pad];
+
+/** 一组字词或一段课文合成一片底色。续页在各页分别合框，避开中间的页脚和页眉。 */
+function readPreviewBoxes(part: ReadPart | undefined, sheets: readonly BookSheet[]): Box[] {
+  if (!part) return [];
+  const pages = new Map<number, Box>();
+  for (const [l, t, r, b] of part.says.flat()) {
+    const n = bookPageAt(sheets, (t + b) / 2);
+    if (n === undefined) continue;
+    const box = pages.get(n);
+    pages.set(n, box ? [Math.min(l, box[0]), Math.min(t, box[1]), Math.max(r, box[2]), Math.max(b, box[3])] : [l, t, r, b]);
+  }
+  return [...pages.values()].map(box => paddedBox(box, 8));
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** 老师的线:朱橙(红圈在孩子眼里是「错了」;数学的学科色和孩子的蓝笔同色,也不用) */
 const TEACHER_INK = '#e8590c';
@@ -1911,7 +1926,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (tip) setTip(false);
     lastHand.current = performance.now();
     // 气泡外落手先收起。轻点不跳读，拖动、长按查字和落笔仍交给这次手势。
-    const dismiss = readNow.current.read?.reader?.open === true;
+    const r = readNow.current.read;
+    const dismiss = r?.reader?.open === true || r?.dismiss === true;
     if (dismiss && page) onReader?.(page.id);
     // 目录上笔、鼠标都当手指(只滚和点一项)
     if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark))) {
@@ -2145,7 +2161,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
       if (asSeen) {
-        for (const rect of svg.current?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-say rect') ?? []) {
+        for (const rect of svg.current?.querySelectorAll<SVGRectElement>('.bk-look rect, .bk-read-preview rect, .bk-say rect') ?? []) {
           ctx.globalAlpha = rect.parentElement ? Number(getComputedStyle(rect.parentElement).opacity) : 1;
           ctx.fillStyle = getComputedStyle(rect).fill;
           ctx.fillRect(rect.x.baseVal.value, rect.y.baseVal.value, rect.width.baseVal.value, rect.height.baseVal.value);
@@ -2381,6 +2397,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
   const activePart = question ? readParts.current.findIndex(pt => pt.info.guide?.id === question.zone) : -1;
   const practiceMethod = readParts.current[activePart]?.info.guide?.methods[0];
+  const preview = readOn && read?.reader?.preview !== undefined && geo.current?.key === geoKey
+    ? readPreviewBoxes(readParts.current[read.reader.preview], geo.current.sheets) : [];
   const edit = (target: string, op: 'undo' | 'clear' | 'restore') => {
     if (notebook) onEditInk?.(notebook.id, target, op);
   };
@@ -2397,6 +2415,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             <canvas className="bk-sharp" ref={sharp} />
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>
               <g className="bk-hl" />
+              {preview.length > 0 && <g className="bk-read-preview" fill={color ?? TEACHER_INK}>
+                {preview.map(([l, t, r, b], i) =>
+                  <rect key={i} x={l} y={t} width={r - l} height={b - t} rx={16} />)}
+              </g>}
               <g className="bk-say" />
               <g className="bk-past" />
               <g className="bk-kid-rings">

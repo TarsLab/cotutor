@@ -10,10 +10,13 @@ import { bookIndexOf, lessonBookOf, tongbianPages } from './_book.ts';
 import { dictationBook } from './_dictation-book.ts';
 import { startFakeChat } from './_fake-bailian-chat.ts';
 import { writeKeys } from './_keys.ts';
+import { lessonInit } from '../src/board/lesson.ts';
+import { lessonOpen } from '../src/board/lesson-fit.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { ZonePageSchema, zonesKidPage } from '../src/schema/zones.ts';
 import { lookupTextbook, recallInBook, recallMatches } from '../src/runtime/textbook-recall.ts';
+import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { textbookIllustration } from '../src/memory/textbook-illustration.ts';
 import { packDryRun } from '../src/runtime/runner.ts';
 
@@ -100,6 +103,37 @@ try {
   const matches = (word: string) => recallMatches(ws, tutor, now, word);
   assert.deepEqual(await matches('井沿'), []);
   mkdirSync(join(root, 'school-progress'), { recursive: true });
+  const ctx = createContext(ws, { env: { ...process.env, COTUTOR_BRAIN_ENDPOINT: fake.baseURL }, now: () => now });
+  // 孩子从字表找课文，只按话题绑定册的书签。跨册查词的推断、附表和插图不给孩子。
+  const reading = '1400-101';
+  const open = (title: string) => updateLesson(ws, tutor, date, reading,
+    () => lessonOpen(lessonInit(), lessonBookOf(old, { ...ix, file: old }), null, title));
+  const recall = (char: string, params: Record<string, string> = {}) => route('GET', '/api/kid/textbook/recall?' +
+    new URLSearchParams({ tutor, date, thread: reading, char, ...params }), ctx);
+  const fish = { title: '小鱼吹泡泡', entry: '小鱼吹泡泡@2' }, poem = { title: '静夜思', entry: '静夜思@4' };
+  await open('识字表');
+  mark(current, 5);
+  assert.deepEqual((await recall('月', { b: current })).json, { lessons: [] });
+  assert.equal((await recall('月亮')).status, 400);
+  assert.equal((await recall('月', { thread: '' })).status, 400);
+  mark(old, 2);
+  assert.deepEqual((await recall('月')).json, { lessons: [fish] });
+  assert.deepEqual((await recall('井')).json, { lessons: [] }); // 同课下一页
+  mark(old, 6);
+  const found = await recall('月');
+  assert.equal(found.cacheControl, 'no-store');
+  assert.deepEqual(found.json, { lessons: [poem, fish] });
+  assert.deepEqual((await recall('静')).json, { lessons: [poem] }); // 题名
+  assert.deepEqual((await recall('地')).json, { lessons: [poem] }); // 不收园地
+  assert.deepEqual((await recall('月', { tutor: 'math-tutor' })).json, { lessons: [] });
+  await open('静夜思');
+  assert.deepEqual((await recall('静')).json, { lessons: [poem] }); // 已学的当前课也可以回顾
+  mark(old, 999);
+  assert.deepEqual((await recall('静')).json, { lessons: [] });
+  mark(old, null);
+  assert.deepEqual((await recall('月')).json, { lessons: [] });
+  rmSync(marks.get(old)!);
+  assert.equal(existsSync(join(cache, 'zones')), false);
   mark(current, 2); mark(next, 3); mark(other, 3);
   const activity = { name: '检查作业', params: {} };
   const dry = await packDryRun(ws, tutor, { from: 'kid', at: now, text: '井沿怎么写', activity });
@@ -120,7 +154,6 @@ try {
   assert.match(answer, /一年级下册.*第2页/);
   assert.doesNotMatch(answer, /二年级|另一版|\.pdf|\.zones/);
   assert.equal(await textbookIllustration(dir, old, { page: 2, box: [0, 0, 1000, 1000], automatic: true }), null);
-  const ctx = createContext(ws, { env: { ...process.env, COTUTOR_BRAIN_ENDPOINT: fake.baseURL }, now: () => now });
   const ask = async (name: string) => {
     const started = await ctx.runner.send(tutor, { from: 'kid', text: '井沿怎么写', newThread: true, activity: { name, params: {} } });
     const index = await started.done;
@@ -129,7 +162,7 @@ try {
   await ask('检查作业');
   assert.equal(fake.requests[0].tools, undefined);
   assert.ok(JSON.stringify(fake.requests[0].messages).includes('按学校进度查「井沿」'));
-  ws.config.tutors[tutor].policy = { tools: 'on' };
+  ctx.ws.config.tutors[tutor].policy = { tools: 'on' };
   const { thread, message } = await ask('检查作业');
   assert.equal(message.result, 'ok');
   assert.equal(message.tools?.[0]?.name, 'lookup_textbook');

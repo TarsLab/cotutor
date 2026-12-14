@@ -1,10 +1,10 @@
 /**
- * 语文老师查已学字词、作业本田字格配图共用。按课选分块，再按书签裁页，防止半篇课文
+ * 语文老师查字词、作业本田字格配图和孩子认字找课文共用。按课选分块，再按书签裁页，防止半篇课文
  * 带出下一页。只在查词时打开旧册，查到哪一课和插图位置都不写进孩子的课状态。
  */
 import { join } from 'node:path';
-import { bookPartBounds, bookPartPage, canonicalSubject, pickBookZones, splitBookWords, TextbookWordSchema, type BookIndex, type BookLesson, type BookZones, type PermilleBox, type Workspace } from '../schema/index.ts';
-import { literacyLabel, literacySounds, zoneBlocks } from '../chalk/index.ts';
+import { bookLessonKey, bookPartBounds, bookPartPage, canonicalSubject, pickBookZones, splitBookWords, TextbookWordSchema, type BookIndex, type BookLesson, type BookZones, type PermilleBox, type Workspace } from '../schema/index.ts';
+import { lessonName, literacyLabel, literacySounds, zoneBlocks } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
 import { bookWordTables, lessonOfRow } from '../memory/textbook-words.ts';
@@ -14,6 +14,8 @@ import { textbookIllustration, type Illustration } from '../memory/textbook-illu
 
 interface Match {
   file: string;
+  entry: BookLesson;
+  inText: boolean;
   lesson: string;
   page: string;
   source: string;
@@ -113,10 +115,24 @@ export function recallInBook(index: BookIndex, zones: BookZones, through: number
         picture = { page: at, box, automatic: true };
       }
     }
-    hits.push({ file: index.file, lesson: lesson.title, page, source: source ?? (title ? '题名' : '正文'), excerpt,
+    hits.push({ file: index.file, entry: lesson, inText: at !== undefined, lesson: lesson.title, page, source: source ?? (title ? '题名' : '正文'), excerpt,
       rank: (source ? 4 : 0) + (linked ? 2 : 0) + Number(title), picture });
   }
   return hits;
+}
+
+/** 认字时请老师口头回顾。只认话题绑定册的书签，字只出现在生字栏或附表里不算。 */
+export async function learnedLessons(ws: Workspace, tutor: string, file: string, char: string) {
+  if (canonicalSubject(ws.config.tutors[tutor]?.subject) !== '语文' || !await hasSchoolProgress(ws.root)) return [];
+  const cache = join(ws.root, '.cotutor', 'textbooks');
+  const index = await bookIndex(ws.paths.textbooks, cache, file, true);
+  if (!index?.sha256 || index.layout !== 'prose') return [];
+  const mark = (await readSchoolProgress(ws.root, index.sha256)).current?.page;
+  if (!mark || !index.pages.some(p => p.n === mark && (p.printed ?? 0) > 0)) return [];
+  const zones = await bookZones(ws.paths.textbooks, cache, index, undefined, true);
+  return recallInBook(index, zones, mark, char)
+    .filter(hit => hit.inText && hit.entry.kind === 'lesson')
+    .slice(-3).reverse().map(({ entry }) => ({ entry: bookLessonKey(entry), title: lessonName(index.lessons, entry) }));
 }
 
 /** 在学册有书签才推定同版的更早学期已学完。旧册自己有标记时仍以它为界，撤销到空也尊重。 */

@@ -42,7 +42,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, openMic = false, sandbox = false, transcript, audioMs }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -66,14 +66,16 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
   if (teacher) cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
-  const guideFile = mathTextbook ?? chineseTextbook;
+  const guideFile = mathTextbook ?? chineseTextbook ?? scienceTextbook;
   if (guideFile) {
     const { writeKeys } = await import('../tests/_keys.ts');
     writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
     const who = mathTextbook ? 'math-tutor' : 'chinese-tutor';
     cfg.tutors[who].book = basename(guideFile);
+    if (scienceTextbook) cfg.tutors[who].subject = '科学';
     cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [who]: 'Serena' } };
   }
+  if (openMic) cfg.live = { ...cfg.live, listen:'open' };
   if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
@@ -133,13 +135,15 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     const { bookLesson } = await import('../src/board/lesson-fit.ts');
     const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-    const file = basename(guideFile), title = mathTextbook ? '7～9的表内乘、除法' : '语文园地一';
+    const file = basename(guideFile), title = mathTextbook ? '7～9的表内乘、除法' : scienceTextbook ? '认识空气' : '语文园地一';
     mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
     cpSync(guideFile, join(ctx.ws.paths.textbooks, file));
     const index = await bookIndex(ctx.ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file);
     const lesson = bookLesson(index, title);
-    const sheet = bookSheets(lesson.pages, undefined, bookCut(index.pages)).find(s => s.n === (mathTextbook ? 81 : 16));
-    const y = sheet.top + (mathTextbook ? 230 : 560);
+    const sheets = bookSheets(lesson.pages, undefined, bookCut(index.pages));
+    const target = mathTextbook ? 81 : scienceTextbook ? 7 : 16;
+    const sheet = sheets.find(s => s.n === target) ?? sheets[0];
+    const y = sheet.top + (mathTextbook ? 230 : scienceTextbook ? 0 : 560);
     await rememberBook(ctx.ws, file, title, new Date(), [0, y, 1000, y + 700]);
   }
   if (dictation) {

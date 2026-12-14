@@ -153,11 +153,18 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
   const readerDesk = (reader: unknown) => playRecordOk({ at: 1, k: 'desk', d: { ...desk, shown: true, read: { k: 1, s: 0, mode: 'paused', reader } } });
   check('语文朗读气泡记下开合和所选篇目，旧记录没有气泡也能看', readerDesk(undefined) && readerDesk({ open: false }) &&
     readerDesk({ open: true, title: 0 }) && readerDesk({ open: true, title: 3 }) && !readerDesk({ open: 'yes' }) && !readerDesk({ open: true, title: -1 }));
+  check('朗读气泡收分组预览、前后不同的叫法，不收负数、未知状态或任意按钮名',
+    readerDesk({ open:true, state:'waiting', preview:0, prev:'', next:'下一组' }) && readerDesk({ open:true, state:'done', preview:4, prev:'上一段', next:'下一题' })
+    && !readerDesk({ open:true, state:'bad' }) && !readerDesk({ open:true, preview:-1 }) && !readerDesk({ open:true, next:'换一课' }));
+  const choiceDesk = (actions: string[]) => playRecordOk({ at:1, k:'desk', d:{ ...desk, shown:false, choice:{ text:'想先怎么做？', actions } } });
+  check('选择气泡只记一到三个已知按钮', choiceDesk(['给点提示','讲一讲']) && !choiceDesk([]) && !choiceDesk(['不存在'])
+    && !choiceDesk(['给点提示','讲一讲','换个讲法','再听一遍']));
   check('顶栏的记录:展开的(shown)、旧录像的朗读模式(reading)都收;⏭ 的读屏名收字,旧录像的读到哪照收;两样都没有的丢',
     playRecordOk({ at: 1, k: 'desk', d: { ...desk, shown: true, place: '第 12 页 · 第 2 段', next1: '下一题', again: '这一题再听一遍' } }) && playRecordOk({ at: 1, k: 'desk', d: { ...desk, reading: false } }) &&
     !playRecordOk({ at: 1, k: 'desk', d: desk }) && !playRecordOk({ at: 1, k: 'desk', d: { ...desk, shown: true, next1: 3 } }));
 }
 check('实录的形状:好的收、坏的丢;播放位置、喇叭、弹窗、卡、翻板书的记录不再收', playRecordOk({ at: 1, k: 'visible', on: true }) && !playRecordOk({ at: 1, k: 'stage', job: '1620-1', card: 2, open: true }) && !playRecordOk({ at: 1, k: 'scroll', job: '1620-1', card: 0, dy: 3 }) && !playRecordOk({ at: 1, k: 'play', job: '1620-1', line: 0, status: 'playing' }) && !playRecordOk({ at: 1, k: 'autoplay', on: true }) && !playRecordOk({ at: 1, k: 'stage', job: '../x', card: 2, open: true }) && !playRecordOk({ at: 'x', k: 'visible', on: true }) && !playRecordOk({ at: 1, k: 'eval', on: true }) && !playRecordOk(null));
+check('回顾按钮在进度条上只显示孩子点的动作', reelSaid({ text:'自动附上的课名', action:'recall' }) === '学过的课文');
 check('进度条上怎么写孩子这句', reelSaid({ text: '', action: 'submit', via: { button: 0, label: '6 的口诀' } }) === '给老师看' && reelSaid({ text: 'x', via: { button: 0, label: '开场' } }) === '开场' && reelSaid({ text: '原话' }) === '原话');
 check('时长的写法', reelDuration(23400) === '23 秒' && reelDuration(130000) === '2 分 10 秒' && reelDuration(120000) === '2 分' && reelDuration(3_900_000) === '1 小时 5 分');
 

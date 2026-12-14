@@ -1,6 +1,6 @@
 /**
  * 讲稿里的 `[[名 参数]]` 都在这里读:
- *  - 老师的动作:看、圈、划、加点、遮、盖、写、擦、摆、请、翻、演示、建议(src/schema/lesson.ts 的 ACT_NAMES),写在句子后面,这句念完才生效;
+ *  - 老师的动作:看、圈、划、加点、遮、盖、写、擦、摆、请、翻、演示、建议、气泡(src/schema/lesson.ts 的 ACT_NAMES),写在句子后面,这句念完才生效;
  * 纯函数,永不抛:不认得的、写错的回 bad(解析器丢掉它、给家长记一行)。
  * 每种动作的写法(也是给老师的说明,见 ACT_GUIDE):
  *   看 第 3 题 / 例 2 / 练一练第 3 题 / 第 55 页 / 栏目名 / 课本上的一句原话;小课堂上 0:19–0:30 / 0:19 / 课里一句原话(放那一段)
@@ -15,11 +15,12 @@
  *   请 说 duck / 请 说 The ducks are under the bus(请孩子说出这一句:念完停下等他说,应用比转写,说了接着念下一句)
  *   翻 6的乘法口诀 / 翻 目录(换一课)/ 翻 白纸 / 翻 作业 / 翻 小课堂
  *   建议 提示 / 建议 讲解（数学课本上标出本小问已有的按钮）
+ *   气泡 想先怎么做？ 给点提示、讲一讲 / 气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 桥 qiáo（语文最后的拼音可省）
  *   演示 1 / 演示 2（作业本上选这一轮可演示的课本例题）
  */
 import { kitOf, readKitLines } from '../chalk/index.ts';
 import { hanziRows } from './lesson.ts';
-import { ACT_NAMES, ASK_NAMES, MARKS_NEW_MAX, SIZES, type ActName, type AskName, type LineAct, type MarkName, type Size } from '../schema/index.ts';
+import { ACT_NAMES, ASK_NAMES, BubbleActSchema, MARKS_NEW_MAX, SIZES, type ActName, type AskName, type BubbleAct, type LineAct, type MarkName, type Size } from '../schema/index.ts';
 
 /** [[...]] 里的一处读成什么 */
 export type Mark =
@@ -48,6 +49,7 @@ export type ActParts =
   | { name: '看'; target: string }
   | { name: '翻'; lesson: string }
   | { name: '建议'; help: 'hint' | 'example' }
+  | ({ name: '气泡' } & Omit<BubbleAct, 'k'>)
   | { name: '演示'; slot: number }
   /** over = 写多了没做的那几处(圈、划、加点一句最多 3 处) */
   | { name: MarkName; spots: string[]; over?: string[] }
@@ -92,6 +94,16 @@ export function actParts(act: LineAct): ActParts {
     case '建议':
       if (arg !== '提示' && arg !== '讲解') throw new Error('建议 后面只写 提示 或 讲解');
       return { name: '建议', help: arg === '提示' ? 'hint' : 'example' };
+    case '气泡': {
+      const [text, buttons = '', char, py, ...extra] = arg.split(/\s+/u);
+      const bubble = BubbleActSchema.safeParse({
+        k: '气泡', text, actions: buttons.split(/[、,，]/u),
+        ...(char ? { char } : {}), ...(py ? { py: py.normalize('NFC').toLowerCase() } : {}),
+      });
+      if (extra.length || !bubble.success) throw new Error('气泡写一句话（含标点最多 12 字）和同一类的 1 至 3 个动作，认字时还要写一个汉字，拼音可省');
+      const { k: name, ...fields } = bubble.data;
+      return { name, ...fields };
+    }
     case '演示':
       if (arg !== '1' && arg !== '2') throw new Error('演示 后面只写这一轮可演示的序号 1 或 2');
       return { name: '演示', slot: Number(arg) };

@@ -40,6 +40,9 @@ const tmp = probeDir('cotutor-probe-book-page-');
 const shots = opt('--out') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 delete process.env.COTUTOR_WORKSPACE;
+process.env.HOME = tmp;
+const { writeKeys } = await import('../tests/_keys.ts');
+writeKeys(tmp, { payg: 'local-probe', workspaceId: 'local-probe' });
 
 const { initWorkspace } = await import(join(repo, 'src', 'app', 'cli', 'init.ts'));
 const { loadWorkspace } = await import(join(repo, 'src', 'app', 'workspace.ts'));
@@ -55,6 +58,9 @@ const { bookCut, bookFind, bookSheets } = await import(join(repo, 'src', 'chalk'
 const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
+const { startFakeTts } = await import('../tests/_fake-tts.ts');
+const tts = await startFakeTts({ tone: true });
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 process.env.COTUTOR_LIVE_ENDPOINT = fake.endpoint;
 const wsRoot = join(tmp, 'ws');
@@ -216,8 +222,9 @@ try {
   const tzg = await evaluate(`document.querySelector('#st-pick.book-bubble:not([hidden]) .pk-hz')?.dataset.ch`);
   ok('按住「朋」:田字格浮出来,报 pick(底是「册子#坐井观天」)', pickFrame?.body?.text === '朋' && pickFrame.body.base === `${name}#坐井观天` && tzg === '朋', JSON.stringify({ pickFrame, tzg }));
   console.log('  ', await shot('3-按住字.png'));
-  const closePick = await center('#st-pick-x');
-  if (closePick) await tapAt(closePick.x, closePick.y);
+  ok('签旁的查字卡没有关闭按钮', !await center('#st-pick-x'));
+  await tapAt(sign.x, sign.y);
+  ok('轻点老师收起查字卡，不打开朗读', await until("document.querySelector('#st-pick').hidden && document.querySelector('#st-reader').hidden", 2000));
 
   // 四、手指拖着往下看
   const nView = frames.length;
@@ -431,6 +438,7 @@ try {
 } finally {
   browser?.kill();
   server.close();
+  await tts.close();
   await teacher.close();
   await fake.close?.();
 }

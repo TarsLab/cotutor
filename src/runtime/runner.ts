@@ -107,10 +107,10 @@ export interface SendInput {
   from: MessageFrom;
   /** 从首页的 activity 按钮起的新话题(或 cotutor send --activity):哪个 activity、点的那一刻的参数;记在这条消息上,话题后面每条照它带 */
   activity?: ActivityRun;
-  /** 带 action 时可以是空的:给老师看(窗里的图)→ 「(给老师看,没说话)」 */
+  /** 给老师看(窗里的图)时可以是空的 → 「(给老师看,没说话)」 */
   text: string;
-  /** 孩子端的动作:「给老师看」(窗里的图已经交了) */
-  action?: 'submit';
+  /** 孩子端的动作:「给老师看」或「学过的课文」 */
+  action?: ConversationMessage['action'];
   /** 随书讲解在孩子开口那刻的位置及同一帧的 JPEG，随这条问题交付。 */
   guide?: BookGuidePosition;
   guideImage?: string;
@@ -790,7 +790,8 @@ export class Runner {
     const wbLast = workbook ? await lastSpot(ws, workbookPageId(workbook)) : null;
     const sizes = await this.photoSizes(ws, photos);
     // 数学的照片上点的是数和算式,不弹田字格(同数学课本)
-    const pick = canonicalSubject(ws.config.tutors[tutor]?.subject) !== '数学';
+    const subject = canonicalSubject(ws.config.tutors[tutor]?.subject);
+    const pick = subject !== '数学';
     // 作业本(这一条的照片抄进去之前的;这节课铺过就不再读)
     const hw = base === 'homework' ? photoBook(ws, tutor, bookTitle) : null;
     const hwBook = hw && !(await readLesson(ws, tutor, date, thread)).pages.some((p) => p.id === PHOTO_PAGE) ? await homeworkBookPage(ws, hw, date, pick, material.read === true) : null;
@@ -812,7 +813,7 @@ export class Runner {
     // 本话题先按交照片的动作移窗，再让其他入口从共用册看到新页。刷新补页不会抢先把这批当成已有照片。
     if (hw && photos.length && material.archive) await keepPhotos(ws, hw, photos);
     const texts = await this.photoTexts(ws, lesson);
-    return { src: { book, photos: texts.photos, lecture: await this.lectureOf(ws, lesson), workbooks: await this.workbooksOf(ws, lesson) }, lesson, running: texts.running, ...(problem ? { problem } : {}) };
+    return { src: { book, bookSubject: subject, photos: texts.photos, lecture: await this.lectureOf(ws, lesson), workbooks: await this.workbooksOf(ws, lesson) }, lesson, running: texts.running, ...(problem ? { problem } : {}) };
   }
 
   /**
@@ -965,6 +966,9 @@ export class Runner {
         for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
       }
       teacher = opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes);
+      if (guide?.choices.length && page.kind === 'book' && page.layout === 'math') {
+        teacher.unshift('讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。');
+      }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
       const q = x.lesson.practice;
       if (q && page.kind === 'book' && page.layout === 'math' && page.notebook) {
@@ -982,8 +986,8 @@ export class Runner {
             + practiceProgress(started, done));
           if (matching && answer) {
             const offer = practiceOffer(opts.practiceText, context.hint, started, done);
-            practiceHelp = { base: page.id, key, ...offer };
-            teacher = [practiceOfferNote(offer), context.reference, ...context.prep];
+            practiceHelp = { base: page.id, key, hint: context.hint, ...offer };
+            teacher = [practiceOfferNote(offer, context.hint), context.reference, ...context.prep];
           } else teacher.unshift(...context.prep);
         }
       }
@@ -1289,6 +1293,7 @@ export class Runner {
     const file = pageBase === 'homework' && usesSchoolProgress(actDef) ? (await tutorBooks(ws, tutor, now)).active : pageBase === 'textbook' ? bookTitle : null;
     const school = file && les ? await schoolContext(ws, file, { index: les.src.book?.index, needIndex: pageBase === 'homework' && actDef?.cards === 'pinyin', methods }) : null;
     if (les && pageBase) {
+      if (input.action === 'recall') les.src.recallOnly = true;
       // 出不出字卡只看 activity 头上的 cards:(src/schema/activity.ts),卡记进这个话题的那本册
       const cardBook = pageBase === 'homework' && actDef?.cards === 'pinyin' ? photoBook(ws, tutor, bookTitle) : null;
       if (cardBook) {
@@ -1361,7 +1366,10 @@ export class Runner {
       active.lesson.src.examples = bookMethods.flatMap((m, i) => m.demoSteps ? [{ slot: i + 1, name: m.name, printed: m.printed }] : []);
     }
     if (slate) {
-      if (active.lesson && slate.practiceHelp && !input.eval && !input.replayOf) active.lesson.src.practiceHelp = slate.practiceHelp;
+      if (active.lesson && !input.eval && !input.replayOf) {
+        if (slate.practiceHelp) active.lesson.src.practiceHelp = slate.practiceHelp;
+        else if (slate.guide && input.guide && !input.guide.closed) active.lesson.src.guidePage = input.guide.base;
+      }
       pack.slate = slate.slate;
       if (slate.notes.length) pack.pageNotes = slate.notes;
       // 附给老师的图只有一条路:这一轮新拍的照片附整张(读题,images),窗里的那一块附这一轮(孩子眼前的样子,boards,以后换成一句占位);照片在页上,不进 photos:

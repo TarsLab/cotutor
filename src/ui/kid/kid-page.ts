@@ -19,7 +19,7 @@
  * 老师对页做什么是讲稿里的动作,嘴念到哪句落哪句的。今天能说话的话题都走实时(body.live):嘴照念脑的讲稿、声音从 WebSocket 下来,孩子端不念;
  * 谁出声谁停走 ../../runtime/delivery/player.ts 的 liveStep(同样剥类型内联);连不上、断了回到「正在叫老师」再连。
  * 「给老师看」= 舞台先交窗里的图,再发一条 {text:'', action:'submit'};按住说 = 图和这句话一起给老师。
- * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。语文课文里的查字卡和朗读控制在老师签旁，其余卡贴着那个字，页滚了跟着走。
+ * 页上点字:汉字弹田字格、英文单词弹四线三格,写一遍(#st-pick)。朗读页的单字查字卡和朗读控制在老师签旁，其余卡贴着那个字，页滚了跟着走。
  * 收卡:×、点页上别处、那个字出了窗、孩子落笔(舞台报 pickAt null)、老师「看」别处或翻页;不按时间收(docs/dev/课本.md)。
  * 老师写的田字格(一节课的 hanzi)也在 #st-pick:跟着这节课的状态开、收(tcSync),贴着舞台报的那一处(hanziAt);孩子 ×、长按了别的字收了报 unhanzi;轻点页上别处、点读、落笔不收(docs/dev/一节课.md)。
  * 作业照片:相机 / 相册先进发照片屏(裁剪、圈画、转 90°,坐标在 src/ui/kid/photo-edit.ts),再一条 {text, photos}。
@@ -40,6 +40,7 @@ import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
 import { KID_NAV_JS } from './kid-nav.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { EXAMPLE_CSS, EXAMPLE_HTML, EXAMPLE_JS } from './homework-example.ts';
+import { CHOICES_JS } from './book-choices.ts';
 import { READER_CSS, READER_HTML, READER_JS } from './book-reader.ts';
 import { COURSE_CSS, COURSE_JS } from './courseware.ts';
 import { MINE_CSS, MINE_HTML, MINE_JS } from './mine.ts';
@@ -183,6 +184,7 @@ ${faviconLinks()}
   #stage.cv .top .ttl.open { white-space:normal; }
   /* 页上点字:孩子点中的字词,田字格浮在页上面(右手时在右上,左手时在左上) */
   #st-pick { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 72px); right:calc(env(safe-area-inset-right) + 16px); padding:54px 14px 12px; background:#fff; border-radius:24px; box-shadow:0 10px 36px rgba(60,50,30,.22), 0 0 0 1px rgba(60,50,30,.06); animation:st-pick-in .22s cubic-bezier(.2,.8,.2,1); }
+  #st-pick.book-bubble { padding:14px; }
   #st-pick[hidden] { display:none; }
   body.hand-left #st-pick { right:auto; left:calc(env(safe-area-inset-left) + 16px); }
   /* 贴着字(舞台给了那个字在哪):left / top 由 pickPlace 摆;小尖角指着字,--ax 是它离卡左边多远 */
@@ -1278,7 +1280,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1309,6 +1311,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!unsaid && LS.job === LV.turnJob && !LV.hushed.has(LS.job)) {
       const section = lsSection(LS.job);
       exampleOffer(section);
+      void choiceOffer(section);
       if (section && !section.partial && LS.answer?.job === LS.job) {
         const suggestion = [section, ...section.lines].flatMap(x => lsActs(x.acts)).find(a => a.do.k === '建议')?.do;
         if (suggestion && suggestion.key === LS.answer.key) LS.answer.suggestion = suggestion.help;
@@ -1367,7 +1370,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       toc: Boolean(hwp || inBook || p?.kind === 'courseware'), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
       ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
       day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
-      readable: readReady(), shown: RD.shown, read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
+      ...choiceView(), readable: readReady() && (p?.layout !== 'math' || Boolean(RD.guide)), shown: RD.shown, read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
   };
   /** 翻页、圈画、交给老师、老师落笔马上记。滚动和连续写合并，停手或离开时补最后一份。 */
   const lsCapture = () => {
@@ -1406,7 +1409,13 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     // 老师「看」了别处、翻了页:点字的卡收起来
     const lookKey = (LS.l.look ? LS.l.look.n : 0) + '|' + LS.l.at;
-    if (LS.lookKey !== lookKey) { if (LS.lookKey && tcOpen() === null) pickHide(); LS.lookKey = lookKey; }
+    if (LS.lookKey !== lookKey) {
+      // 老师带看不产生孩子的滚页记录。先用目标框，窗图到达后换成实际视口。
+      LS.readWindow = LS.l.look?.box ?? LS.l.view;
+      const changed = LS.lookKey;
+      LS.lookKey = lookKey;
+      if (changed && tcOpen() === null) pickHide();
+    }
     tcSync();
     // 作业本(检查作业):顶栏写窗停在哪一天,没有前后的箭头;「目录」是一周一排的小卡
     const hwp = p && p.kind === 'photo' && p.day ? p : null;
@@ -1477,14 +1486,17 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; };
+  const lsReset = () => { exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
     if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at;
     LS.l = lessonStep(LS.l, ev);
     // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
-    if (LS.answer && ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) LS.answer = null;
+    if (['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
+      LS.answer = null;
+      choiceClear();
+    }
     const key = LS.l.practice && draftKey(LS.l.practice);
     if (key && ((ev.t === 'stroke' && ev.strip === '@' + key) || (ev.t === 'editInk' && ev.target === key))) {
       if (lessonPage(LS.l).kid.drafts?.[key]?.length) LS.dirtyDrafts.add(key);
@@ -1563,7 +1575,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'bookmark') { if (m.action === 'undo') bmUndo(); return; }
     if (m.type === 'open') { const e = BP.toc && S.thread ? BP.toc.entries.find((x) => x.title === m.title) : null; if (e) bpGo(e); return; }
     if (m.type === 'reader') {
-      if (LS.l?.at === m.page && !REEL) { if (m.k === undefined) readerClose(); else readerOpen(m.k); }
+      if (LS.l?.at !== m.page || REEL) return;
+      if (m.k !== undefined) readerOpen(m.k);
+      else if (choices.open) { choiceClear(); lsShow(); }
+      else if (!$('#hw-offer').hidden) exampleBubble(false);
+      else if ($('#st-pick').classList.contains('book-bubble')) pickHide();
+      else readerClose();
       return;
     }
     // 点读:这一课切好了、轻点了一截
@@ -1572,6 +1589,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'read') { if (tcOpen() === null) pickHide(); readTap(m); return; }
     if (m.type === 'hear') { if (tcOpen() === null) pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
+    if ((m.type === 'view' || m.type === 'shot') && Array.isArray(m.box) && m.box.length === 4) LS.readWindow = m.box;
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box, space: m.space }, { k: 'view', box: m.box, space: m.space }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, space: m.space, image: m.image } }); return; }
     if (m.type === 'paper' && LS.paper?.job === m.job && m.page === LS.l?.at) {
@@ -1853,18 +1871,19 @@ __PHONICS_JS__
     $('#st-act').hidden = !show;
     $('#st-go').disabled = !show;
   };
-  /** 页上点字:孩子点中了一个字词 → 田字格浮在页上,一笔一笔写一遍(点格子再写一遍);再点别的字换成那个,× 收起来。老师不开口 */
+  /** 孩子查字时田字格一笔一笔写，点格子重写。签旁的卡点老师或纸面收起。 */
   /** 收卡;fromStage = 舞台叫收的(它已经不标那个字了),页面自己收的要告诉舞台 */
   const pickHide = (fromStage) => {
     const box = $('#st-pick');
-    const was = !box.hidden;
+    const was = !box.hidden, beside = box.classList.contains('book-bubble');
     const teacher = was && box.dataset.kind === 'teacher' ? Number(box.dataset.n) : null;
     for (const b of box.querySelectorAll('.hz')) tianzigeReset(b);
     box.replaceChildren(); box.hidden = true; box.classList.remove('anch', 'above', 'below', 'free', 'book-bubble'); box.style.removeProperty('--shift'); box.style.left = ''; box.style.top = '';
     delete box.dataset.kind; delete box.dataset.n;
     // 老师写的那张:孩子自己收的(×、长按了别的字、翻页)记进这节课,舞台没在跟着字
     if (teacher !== null) { if (fromStage !== true) lsKid({ t: 'hanziOff', n: teacher }, { k: 'unhanzi', n: teacher }); return; }
-    if (was && !REEL && S.stage) readerSign();
+    if (beside && !REEL && S.stage) lsShow();
+    else if (was && !REEL && S.stage) readerSign();
     if (was && fromStage !== true) postStage({ type: 'control', action: 'unpick' });
   };
   /** 现在开着的是老师写的那张(第几张);不是 = null */
@@ -1876,10 +1895,10 @@ __PHONICS_JS__
     const w = box.offsetWidth, hgt = box.offsetHeight, gap = 16, edge = 12;
     if (box.classList.contains('book-bubble')) {
       // 往选中字的另一侧让，尖角仍朝向签。短屏没有足够空间时优先保住整张卡。
-      const mid = st.height / 2, max = Math.max(0, mid - hgt / 2 - edge);
+      const sign = $('#cv-hold').getBoundingClientRect(), mid = sign.top + sign.height / 2 - st.top;
       const dx = box.getBoundingClientRect().left - st.left;
       const shift = x2 < dx || x1 > dx + w ? 0 : y1 + y2 < 2 * mid ? Math.max(0, y2 + gap - mid + hgt / 2) : Math.min(0, y1 - gap - mid - hgt / 2);
-      box.style.setProperty('--shift', Math.max(-max, Math.min(max, shift)) + 'px');
+      box.style.setProperty('--shift', Math.max(edge + hgt / 2 - mid, Math.min(st.height - edge - hgt / 2 - mid, shift)) + 'px');
       return;
     }
     const below = st.height - y2 - gap - edge, above = y1 - gap - edge;
@@ -2022,8 +2041,11 @@ __PHONICS_JS__
     readerClose();
     floatShow({ kind: f.kind, ...f.make(t, typeof py === 'string' ? py : '') });
     if (f.kind === 'tianzige' && readerPage() && Array.from(t).length === 1) {
-      $('#st-pick').classList.add('book-bubble');
-      cvGhost(true);
+      const box = $('#st-pick');
+      $('#st-pick-x').remove();
+      box.classList.add('book-bubble');
+      bubbleTail(box);
+      cvGhost(true); lsShow();
     }
     if (at) pickPlace(at);
   };
@@ -2745,7 +2767,7 @@ __REEL_DOCK_JS__
     const fresh = Boolean(S.stage) && !$('#cv-hold').classList.contains('ghost');
     const holdAudio = holding && Boolean(hold.audioAt);
     const silentMs = holdAudio && !hold.signal ? Date.now() - hold.audioAt : 0;
-    return voiceIn({ status: m.status, open: m.open, hearing: m.hearing, ducked: m.ducked, muted: m.muted, turn: m.turn, pending: S.pending, photo: VB.photo, ready: LV.ready, guide: Boolean(RD.guide), holdAudio, silentMs, give: holding && LV.holdKind === 'give', fresh, hint: VB.hint });
+    return voiceIn({ status: m.status, open: m.open, hearing: m.hearing, ducked: m.ducked, muted: m.muted, turn: m.turn, pending: S.pending, photo: VB.photo, ready: LV.ready, guide: Boolean(RD.guide), readWait: RD.wait === 'direct', holdAudio, silentMs, give: holding && LV.holdKind === 'give', fresh, hint: VB.hint });
   };
   /** 课页老师签跟着通话状态显示。麦克风开好满 3 秒还没采到信号才换提示。 */
   function voiceSync() {
@@ -2793,19 +2815,20 @@ __REEL_DOCK_JS__
   //      第一次要等合成完;照放到第几秒告诉舞台在读哪一块哪一截。
   //      读到哪停看页的种类(readKind):课文读到篇末;园地一题、数学一道、字词表一组、科学一栏读完停,整块淡淡留着,▶ 再听这一块。
   //      轻点:课文、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;园地、数学 = 从头读完这一块;字词表 = 只念这一项。
-  //      语文正文点标题或老师签开气泡，其余页顶栏「▶ 朗读」读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回;⏭ = 下一块。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
+  //      语文、科学和拍照英语书点老师签开气泡，一直听时顶栏「▶ 朗读」读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回;⏭ = 下一块。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
   //      谁让谁在 liveStep(reading:按 ▶ 时老师在说、在想就停下这一轮,读的时候老师不出声);这里只取、放,告诉舞台在读哪一截(lsShow 的 read) ----
   const READ_TICK_MS = 100, READ_GUIDE_TICK_MS = 45, READ_LEAD_MS = 120;
   /** 只读一截:看进度看得勤一点,在下一截第一个字前这么多毫秒停 */
   const READ_ONE_TICK_MS = 30, READ_ONE_EARLY_MS = 60;
   /** 记流水的两条线:在读、放到第几秒这么久没变 = 进度不动;报读完时看到的进度离课文最后一个字还差这么多秒 = 提前读完 */
   const READ_STALL_MS = 3000, READ_EARLY_S = 2;
-  /** at = 这几块属于哪一页;k / s = 第几块第几截;mode = playing 在读、loading 在等合成、paused 停着;from = 这一回从哪一块读起;
+  /** menu 记气泡入口，intent 记出声后是否保留气泡，byButton 限定读完提示，finish 是重听起点。
+   *  at = 这几块属于哪一页;k / s = 第几块第几截;mode = playing 在读、loading 在等合成、paused 停着;from = 这一回从哪一块读起;
    *  times = 这一页的声音里第 k 块第 s 句从第几毫秒起(拿到才有),end = 最后一个字读完是第几秒;req = 第几回要(停了、翻走了,晚到的作废);
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了;
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
    *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块;shown = 这一课读过了,顶栏展开成 ▶/❚❚ · ⏭ · 倍速(翻课、回首页才收回) */
-  const RD = { menu: null, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
+  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
   /** 倍速(rate):老师气泡或顶栏选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
@@ -2905,6 +2928,8 @@ __REEL_DOCK_JS__
     lsKid({ t: 'guided', ...event }, { k: 'guided', ...event });
   };
   const readMode = (m) => {
+    readerMode(m);
+    if (m === 'playing' && RD.from < 0) RD.from = RD.k;
     if (RD.guide && m !== 'paused') RD.guideAudio = m === 'playing' && !RD.clock;
     if (m === 'playing' && RD.guide) recordGuide(false);
     if (RD.mode === m) return;
@@ -3021,8 +3046,14 @@ __REEL_DOCK_JS__
     RD.turn = null;
     if (!kind) { RD.k = -1; RD.s = 0; }
     else if (!single) { RD.s = RD.guide ? (RD.guide.clip ? RD.guide.from + RD.guide.count : guideMethod().captions.length) - 1 : 0; RD.done = true; if (RD.guide) RD.guide.fraction = 1; }
+    if (RD.byButton && !single && readerPage() && !press && !S.pending) {
+      RD.finish = kind ? RD.k : 0;
+      RD.menu = {};
+    }
+    RD.byButton = false;
     readMode(kind ? 'paused' : '');
     liveDispatch({ type: 'readEnded' });
+    if (RD.guide && choiceAvailable()) choiceShow(mathChoice());
   };
   /** 读不下去了(没配声音、合成失败、放不出来):停下,底色收起,不出错 */
   const readFail = () => {
@@ -3064,7 +3095,6 @@ __REEL_DOCK_JS__
   const readPlay = () => {
     if (zrOn()) { hearPlay(); return; }
     if (RD.k < 0) { setTimeout(() => liveDispatch({ type: 'readEnded' }), 0); return; }
-    if (RD.from < 0) RD.from = RD.k;
     const a = audioEl, resume = RD.resume && RD.mode === 'paused' && RD.pausedAt > 0;
     RD.resume = false;
     if (RD.guide && (S.gated || !S.tutor.hasVoice || (resume && RD.clock))) { silentGuide(resume ? RD.pausedAt : 0); return; }
@@ -3111,6 +3141,7 @@ __REEL_DOCK_JS__
   const readGo = () => {
     const pending = S.pending;
     RD.closedGuide = null; LS.answer = null;
+    if (!ZR.say) choiceClear();
     if (!zrOn()) RD.shown = true;
     const fx = liveDispatch({ type: 'read', pending });
     if (pending && fx.some((f) => f.kind === 'hush')) { if (LV.turnJob) LV.hushed.add(LV.turnJob); S.pending = false; renderSubtitle(); }
@@ -3135,7 +3166,7 @@ __REEL_DOCK_JS__
       return true;
     }
     if (RD.guide) { readHalt(); clearGuide(); if (LV.model.status === 'reading') liveDispatch({ type: 'readEnded' }); }
-    RD.menu = null; RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
+    readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.revision = revision; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
@@ -3151,6 +3182,7 @@ __REEL_DOCK_JS__
     if (m.hint && !method?.clips?.[m.guideStep]?.hint) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
+    readerReset();
     readHalt();
     clearGuide();
     if (method) {
@@ -3163,11 +3195,11 @@ __REEL_DOCK_JS__
     RD.one = kind === 'list' ? true : kind === 'unit' ? false : !going;
     readGo();
   };
-  /** 没读过时 ▶ 从哪一块起:课文从标题;一块一块的页(园地、字词表、数学、科学)从窗里那一块(舞台报的块框对窗框 LS.l.view):
+  /** 首次点朗读取窗内一块（块框对 LS.l.view）。一直听用顶栏时，正文仍从题名起。
    *  盖住窗上面三分之一的那块,没有就是上沿在窗里的头一块,都没有从第一块 */
   const readSpot = () => {
-    const v = LS.l && LS.l.view;
-    if (!readKind(0) || !Array.isArray(v)) return 0;
+    const v = (readerPage() && LS.readWindow) || LS.l?.view;
+    if (!Array.isArray(v) || (!readerPage() && !readKind(0))) return 0;
     const boxes = RD.info.map((i) => (i && Array.isArray(i.box) ? i.box : null)), vh = v[3] - v[1];
     const cover = boxes.findIndex((b) => b && b[1] < v[1] && b[3] > v[1] + vh / 3);
     if (cover >= 0) return cover;
@@ -3212,7 +3244,7 @@ __REEL_DOCK_JS__
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下),顶栏收回 */
   const readForget = () => {
-    RD.menu = null; clearGuide(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
+    choiceClear(); readerReset(); clearGuide(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.at = ''; ZR.mode = '';
     readQuiet(); RD.req++; RD.at = ''; RD.revision = null; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
@@ -3236,8 +3268,8 @@ __REEL_DOCK_JS__
       : '/api/kid/textbook/say?tutor=' + t + '&' + bookQuery(p) + '&z=' + z;
     return new URL(u, location.href).href;
   };
-  const hearMode = (m) => { if (ZR.mode === m) return; ZR.mode = m; lsShow(); };
-  const hearEnd = () => { playReaderStop(); ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.mode = ''; lsShow(); };
+  const hearMode = (m) => { if (ZR.mode === m) return; ZR.mode = m; readerWait(m === 'loading' ? ZR : null); lsShow(); };
+  const hearEnd = () => { readerWait(null); playReaderStop(); ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.mode = ''; lsShow(); };
   /** 放这一块、这个字(playRead 转过来的) */
   const hearPlay = async () => {
     const req = ++ZR.req, a = audioEl;
@@ -3256,6 +3288,7 @@ __REEL_DOCK_JS__
   const hearTap = (m) => {
     if (!hearOk() || typeof m.id !== 'string' || !m.id || m.id.length > 80 || typeof m.label !== 'string') return;
     unlock();
+    readerReset();
     const reading = LV.model.status === 'reading';
     if (reading && ZR.id === m.id) { liveDispatch({ type: 'readStop' }); return; }
     if (reading && !zrOn()) { readHalt(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.one = false; RD.done = false; }
@@ -3289,6 +3322,7 @@ __REEL_DOCK_JS__
     $('#st-guide-other').hidden = !guided || guided.clip === 'hint' || guideChoices().length < 2;
     $('#st-guide-full').hidden = guided?.clip !== 'hint';
     $('#st-guide-close').textContent = LS.l?.practice ? '我来试试' : '收起';
+    choiceUi(d.choice);
     readerUi(d);
     const can = Boolean(d.readable) && d.read?.reader === undefined, shown = can && Boolean(d.shown ?? d.reading);
     $('#stage').classList.toggle('rdon', shown);
@@ -3346,7 +3380,7 @@ __REEL_DOCK_JS__
     if (!RD.guide || REEL) return;
     if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
     const last = guidePosition();
-    clearGuide(); RD.closedGuide = last && { ...last, closed: true };
+    choiceClear(); clearGuide(); RD.closedGuide = last && { ...last, closed: true };
     RD.k = -1; RD.s = 0; RD.mode = ''; RD.resume = RD.done = false; lsShow();
   });
   $('#st-nx').innerHTML = ICON.ppNext;
@@ -3370,15 +3404,18 @@ __REEL_DOCK_JS__
   });
 ${READER_JS}
 ${EXAMPLE_JS}
+${CHOICES_JS}
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿),whole = 这一块整块读完了(整块淡淡铺着);
    *  zone = 在念分块里的哪一块(舞台铺它);clauses = 轻点一截能读(舞台算截、认点中哪一截) */
   const readView = () => {
-    const cl = readOk() ? { clauses: true, ...(readerPage() ? { reader: RD.menu || { open: false } } : {}) } : guideOk() ? { guidesOnly: true } : {};
+    if (!$('#hw-offer').hidden) return { k:-1, mode:'', dismiss:true };
+    const cl = readOk() ? { clauses: true, ...(readerPage() ? { reader: readerView() } : {}) } : guideOk() ? { guidesOnly: true } : {};
+    if ((choices.open && choiceCurrent()) || $('#st-pick').classList.contains('book-bubble')) cl.dismiss = true;
     const a = LS.answer, q = LS.l?.practice;
     if (a?.suggestion && q && !RD.guide && a.base === LS.l.at && a.revision === LS.material?.revision
         && a.generation === LS.material?.generation && a.key === practiceKey(q)) cl.suggestion = a.suggestion;
     if (hearOk() && ZR.id && ZR.at === LS.l.at) return { k: -1, mode: ZR.mode || 'loading', zone: ZR.id, ...cl };
-    if (readOk() || guideOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.s, mode: RD.mode, ...(RD.guide ? { guide: { ...RD.guide } } : {}), ...(RD.done ? { whole: true } : {}), ...(RD.turn ? { pdfPage: RD.turn.n } : {}) } : { k: -1, mode: '' }), ...cl };
+    if (readOk() || guideOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.finish !== null && RD.done ? RD.parts[RD.k] - 1 : RD.s, mode: RD.mode, ...(RD.guide ? { guide: { ...RD.guide } } : {}), ...(RD.done && RD.finish === null ? { whole: true } : {}), ...(RD.turn ? { pdfPage: RD.turn.n } : {}) } : { k: -1, mode: '' }), ...cl };
     return hearOk() ? { k: -1, mode: '' } : null;
   };
   const liveSay = (text) => { if (text) { LV.cap.cur = text; renderSubtitle(); } };
@@ -3434,6 +3471,8 @@ ${EXAMPLE_JS}
     // 课本做底:老师开了新的一轮,上一节没落完的都落上;从这一轮起数新落的笔
     if (LS.on) {
       lsFinish();
+      choiceClear();
+      choices.turn = { job:m.job, key:choiceKey() };
       const ids = m.rings?.base === LS.l.at ? m.rings.ids : [];
       LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
       if (LS.answer && !LS.answer.job) LS.answer.job = m.job;
@@ -3620,6 +3659,7 @@ ${EXAMPLE_JS}
    *  fed = 试用推的是配音,不开麦克风 */
   const liveHold = (fed) => {
     if (exampleCard) exampleBubble(false);
+    choiceClear();
     readerClose();
     if ($('#st-pick').classList.contains('book-bubble')) pickHide();
     // 按的是「给老师看」= 板和这句话给脑
@@ -3687,6 +3727,7 @@ ${EXAMPLE_JS}
   };
   /** 打字、拍照、给老师看:同说了一句,脑写(liveStep 的 send) */
   const liveSendNow = (text, opts) => {
+    choiceClear();
     silence();
     const body = { text, ...liveBody() }, ws = LV.ws;
     if (opts.action) body.action = opts.action;
@@ -3843,6 +3884,9 @@ ${EXAMPLE_JS}
       pickHide();
       if (readerTapOk()) return;
     }
+    if (choices.open) { choiceClose(); return; }
+    const card = choiceCurrent();
+    if (card) { choiceShow(card); return; }
     if (exampleTapOk()) { exampleBubble($('#hw-offer').hidden); return; }
     if (readerTapOk()) { readerOpen(); return; }
     if (LV.on && LV.ready && liveStop()) return;

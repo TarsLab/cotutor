@@ -50,15 +50,33 @@ try {
   });
   await page.goto(service.base + '/?tutor=' + tutor);
   const original = await page.locator('#st-frame').elementHandle();
+  const bubble = page.locator('#hw-offer'), teacher = page.locator('#cv-hold[data-reader="例题"]');
   const offer = page.locator('#hw-watch'), play = page.locator('#hw-play'), back = page.locator('#hw-back');
   const layer = page.frameLocator('#hw-scene iframe').locator('.bk-guide');
   await page.locator('#cv-type').tap();
   await page.locator('#typed').fill(transcript);
   await page.locator('#go').tap();
   await offer.waitFor();
-  assert.match(await offer.textContent(), /第75页/);
+  assert.equal(await bubble.locator('.bubble-say').textContent(), '课本里有一道像的。');
+  assert.deepEqual(await bubble.locator('button').allTextContents(), ['看例题']);
+  assert.equal(await offer.locator('svg').count(), 1);
+  for (const size of [{ width: 744, height: 1133 }, { width: 375, height: 812 }, landscape]) {
+    await page.setViewportSize(size);
+    const r = await bubble.boundingBox(), b = await offer.boundingBox();
+    assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= size.width - 10 && r.y + r.height <= size.height);
+    assert.equal(b.height, size.width < 600 ? 52 : 58);
+  }
+  await page.frameLocator('#st-frame').locator('.bk-view').tap({ position: { x: 680, y: 160 } });
+  await bubble.waitFor({ state: 'hidden' });
+  await teacher.tap();
+  await offer.waitFor();
+  await teacher.tap();
+  await bubble.waitFor({ state: 'hidden' });
+  await teacher.tap();
   const meta = page.waitForResponse(r => r.url().includes('/homework/example?') && r.url().includes('audio=1'));
   await offer.tap();
+  assert.ok(!await bubble.isVisible());
+  assert.match(await page.locator('#hw-title').textContent(), /第75页/);
   assert.equal((await meta).status(), 200);
   await page.locator('#hw-play:not(:disabled)').waitFor();
   await layer.waitFor();
@@ -82,7 +100,7 @@ try {
   await back.tap();
   assert.ok(await original.evaluate(el => el.isConnected));
   assert.ok(!await offer.isVisible());
-  await page.locator('#cv-hold[data-reader="例题"]').tap();
+  await teacher.tap();
   await page.route('**/api/kid/homework/example?**&audio=1', r => r.fulfill({ status: 204 }));
   await offer.tap();
   await layer.locator('.bk-guide-jump circle').waitFor();
@@ -90,7 +108,7 @@ try {
   assert.deepEqual((await readSchoolProgress(ws.root, book.sha256)).current, { ...mark, on: today });
   assert.deepEqual(await lastSpot(ws, book.file), spot);
   assert.deepEqual(errors, []);
-  console.log(engine, '作业例题、点读配音、暂停转屏、重播、无声播放、作业原页和书签全过');
+  console.log(engine, '例题气泡、点纸面和老师收起、点读配音、暂停转屏、重播、无声播放、作业原页和书签全过');
 } finally {
   await browser?.close();
   await service.close();

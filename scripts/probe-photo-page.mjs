@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 英语书和口语课的浏览器验收。临时家里放一张以前拍的页，以假老师、假看图和假百炼验末页拍照、
- * 认字圈题、给老师看、▶ 朗读一个栏目一块(读完停、⏭ 下一块、按住单词看拆开的词卡)，再从口语课打开同一本(没有 ▶)，翻旧页、开口练习与拍新页热身。
+ * 认字圈题、给老师看、老师签旁的朗读气泡（读完一块、换下一块、按住单词看词卡），再从口语课打开同一本（没有朗读），翻旧页、开口练习与拍新页热身。
  * 用法:node scripts/probe-photo-page.mjs [--photo <作业照片>] [--out <截图目录>]
  */
 import { probeDir, spawn } from './_guard.mjs';
@@ -24,6 +24,9 @@ const tmp = probeDir('cotutor-probe-photo-page-');
 const shots = opt('--out') ?? join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 delete process.env.COTUTOR_WORKSPACE;
+process.env.HOME = tmp;
+const { writeKeys } = await import('../tests/_keys.ts');
+writeKeys(tmp, { payg: 'local-probe', workspaceId: 'local-probe' });
 
 const { initWorkspace } = await import(join(repo, 'src', 'app', 'cli', 'init.ts'));
 const { loadWorkspace } = await import(join(repo, 'src', 'app', 'workspace.ts'));
@@ -54,6 +57,7 @@ const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
+process.env.COTUTOR_LIVE_ENDPOINT = fake.endpoint;
 const wsRoot = join(tmp, 'ws');
 await initWorkspace({ slug: 'ray', name: 'Ray', dir: wsRoot });
 const cfgFile = join(wsRoot, 'cotutor.json');
@@ -221,16 +225,26 @@ try {
   const sendAt = after.findIndex((f) => f.t === 'send' && f.body?.action === 'submit');
   ok('给老师看:先交窗里的图(base 作业),再发一条交了', shotAt >= 0 && sendAt > shotAt && after[shotAt].body.base === '作业', JSON.stringify(after.map((f) => `${f.t}:${f.body?.k ?? f.body?.action ?? ''}`)));
 
-  // 五、▶ 朗读(英语「课本」头上 read: aloud):一个栏目一块,读完这一块停;⏭ 下一块;按住单词看词卡,按自然拼读拆开
+  // 五、英语「课本」头上 read: aloud。一个栏目一块，读完在老师签旁选下一块。
   await idle();
-  ok('英语书顶上有「▶ 朗读」', await until(`!document.querySelector('#st-read').hidden`));
-  const ppOn = `document.querySelector('#st-pp').dataset.s.startsWith('on|')`;
-  await tap('#st-read');
-  ok('▶ 读「Let\'s talk」这一块:合成那一块的句子,底色铺在读的那句上', await until(`${ppOn} && ${STAGE}?.querySelector('.bk-say g:not(.bk-gone)')`) && tts.requests.at(-1)?.text === 'Hello! I am Mia.', JSON.stringify(tts.requests.at(-1)));
-  ok('读完这一块停:整块淡淡留着,▶ 再听这一块,⏭ 是下一块', await until(`document.querySelector('#st-pp').dataset.s === 'off|这一块再听一遍' && document.querySelector('#st-nx').getAttribute('aria-label') === '下一块'`, 20000));
-  await tap('#st-nx');
-  ok('⏭ 读下一块:单词一个一个念', await until(ppOn) && tts.requests.at(-1)?.text === 'tall, short', JSON.stringify(tts.requests.at(-1)));
-  await until(`document.querySelector('#st-pp').dataset.s.startsWith('off|')`, 20000);
+  const noTop = "!document.querySelector('#st-read')?.offsetWidth && !document.querySelector('#st-play')?.offsetWidth";
+  const mode = "document.querySelector('#cv-hold').dataset.reader";
+  const reader = "document.querySelector('#st-reader')";
+  const playing = `${mode} === '朗读中' && ${reader}.hidden`;
+  const done = `!${reader}.hidden && ${reader}.querySelector('.bubble-say')?.textContent === '读完啦！' &&
+    document.querySelector('#reader-again')?.offsetWidth && !document.querySelector('#reader-speeds')?.offsetWidth`;
+  ok('英语书从老师签打开朗读，顶栏不放播放控制', await until(`${noTop} && ${mode} === '朗读'`));
+  await tap('#cv-hold');
+  ok('朗读两边的箭头读作「上一块」「下一块」', await until(`!${reader}.hidden && document.querySelector('#reader-prev')?.getAttribute('aria-label') === '上一块' && document.querySelector('#reader-next')?.getAttribute('aria-label') === '下一块'`));
+  await tap('#reader-play');
+  ok('读「Let\'s talk」这一块，底色铺在读的那句上', await until(`${playing} && !!${STAGE}?.querySelector('.bk-say g:not(.bk-gone)')`) && tts.requests.at(-1)?.text === 'Hello! I am Mia.', JSON.stringify(tts.requests.at(-1)));
+  ok('读完这一块整块淡淡留着，可以再听一遍或读下一块', await until(`${done} && ${STAGE}?.querySelector('.bk-say g.bk-soft:not(.bk-gone)') && document.querySelector('#reader-next')?.innerText.trim() === '下一块'`, 20000));
+  await sleep(450);
+  console.log('  ', await shot('4a-读完一块.png'));
+  await tap('#reader-next');
+  ok('读下一块，单词一个一个念', await until(playing) && tts.requests.at(-1)?.text === 'tall, short', JSON.stringify(tts.requests.at(-1)));
+  ok('读完最后一块只给「再听一遍」', await until(`${done} && !document.querySelector('#reader-next')?.offsetWidth`, 20000));
+  await tap('#cv-hold');
   await holdPhoto(.09, .82);
   ok('按住 tall:词卡下面按自然拼读拆成 t · all', await until(`[...document.querySelectorAll('#st-pick:not([hidden]) .pk-ph span')].map(x => x.textContent).join('·') === 't·all'`, 3000), await evaluate(`document.querySelector('#st-pick')?.innerText`));
   console.log('  ', await shot('4b-朗读词卡.png'));
@@ -247,7 +261,7 @@ try {
   await tap('.pc.front [data-tile="talk"]');
   ok('口语课打开同一本，两张照片都在', await until(`${paper} && ${STAGE}.querySelectorAll('.bk-page').length === 2`));
   await sleep(1600);
-  ok('口语课没有 ▶ 朗读(跟读老师带)', await evaluate(`document.querySelector('#st-read').hidden && document.querySelector('#st-play').hidden`));
+  ok('口语课没有朗读入口，跟读由老师带', await evaluate(`${noTop} && !${mode} && ${reader}.hidden`));
   const oral = (await day()).thread;
   const replies = async () => (await day()).messages.filter((m) => m.thread === oral && m.reply);
   await tap('#st-toc');

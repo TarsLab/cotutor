@@ -239,7 +239,7 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const book = page('拼方格', { notebook: { source: 'a'.repeat(64), tops: [0, 1000] } });
   const question = { page: 50, zone: '格', start: 3, box: B1 };
   const sheet = run(lessonInit(), A({ k: '翻', page: book }), { t: 'practice', question });
-  const help = { base: book.id, key: '50.格/3', next: 'hint' as const, automatic: false };
+  const help = { base: book.id, key: '50.格/3', hint: true, next: 'hint' as const, automatic: false };
   const src = { book: null, practiceHelp: help };
   const { section } = parseBoard('[[建议 提示]]\n想一想往哪移。[[建议 讲解]]');
   const result = fitSection(section, sheet, src);
@@ -270,6 +270,33 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
     fitSection(result.section, sheet, { book: null, practiceHelp: { ...help, base: '别课' } }),
     fitSection(result.section, run(sheet, { t: 'practice' }), src),
   ].every(r => !sectionActs(r.section).length));
+  const choose = '[[气泡 想先怎么做？ 给点提示、讲一讲]]';
+  const mark = parseBoard('[[气泡 这个字呢？ 听读音 鸟]]\n一起看。' + choose + '\n看这一排。[[气泡 再来一次？ 再听一遍]][[建议 讲解]]').section;
+  const picked = fitSection(mark, sheet, auto), [bubble, extra] = sectionActs(picked.section);
+  check('只在末句放首个适用的气泡，省去老师写的建议和自动建议，动作不改课页或播放进度', !extra &&
+    picked.why.length === 2 && !picked.section.acts?.length && !picked.section.lines[0].acts?.length &&
+    !picked.section.lines.at(-1)?.acts?.some(a => a.name === '建议') && bubble?.k === '气泡' &&
+    bubble.actions.join() === '给点提示,讲一讲' && bubble.text === '想先怎么做？' && run(sheet, A(bubble)) === sheet &&
+    BoardSectionSchema.safeParse(picked.section).success && !LessonActSchema.safeParse({ ...bubble, actions: ['评分'] }).success &&
+    !LessonActSchema.safeParse({ ...bubble, icon: 'star' }).success);
+  check('写错气泡、学科不符或选的动作此刻都用不了，仍照原来的办法给建议', [
+    fitSection(parseBoard('一起看。[[气泡 读吗？ 听读音 鸟]]').section, sheet, auto),
+    fitSection(parseBoard('一起看。[[气泡 看看？ 看答案]]').section, sheet, auto),
+    fitSection(parseBoard('一起看。[[气泡 换个讲法？ 换个讲法、再听一遍]][[建议 讲解]]').section, sheet, { book: null, practiceHelp: { ...help, next: 'example' } }),
+    fitSection(parseBoard('一起看。[[气泡 要提示吗？ 给点提示]]').section, sheet, { book: null, practiceHelp: { ...auto.practiceHelp, hint: false } }),
+  ].every(r => {
+    const [a, extra] = sectionActs(r.section);
+    return !extra && a?.k === '建议' && a.help === 'example';
+  }));
+  const offer = parseBoard('一起看。' + choose).section;
+  check('未定稿、只有动作、换小问、翻离原题和没有交题或讲解的页都不出气泡', [
+    fitSection({ ...offer, partial: true }, sheet, auto), fitSection(parseBoard(choose).section, sheet, auto),
+    fitSection(offer, changed, src), fitSection(parseBoard('一起看。' + choose + '[[翻 白纸]]').section, sheet, auto),
+    fitSection(offer, sheet, { book: null }), fitSection(offer, sheet, { book: null, guidePage: '别课' }),
+  ].every(r => !sectionActs(r.section).some(a => a.k === '气泡')));
+  const guide = parseBoard('换个角度看。[[气泡 要不要换个讲法？ 换个讲法、再听一遍]]').section;
+  const [again] = sectionActs(fitSection(guide, run(sheet, { t: 'practice' }), { book: null, guidePage: book.id }).section);
+  check('核过位置的随书讲解也能给选择，不必交草稿', again?.k === '气泡' && again.actions.join() === '换个讲法,再听一遍');
 }
 // ——— 作业本上的课本例题 ———
 {
@@ -284,6 +311,9 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
     a?.k === '演示' && a.slot === 2 && a.name === '跳八' && a.printed === 75 &&
     result.section.lines[0].acts?.[1].do === a && BoardSectionSchema.safeParse(result.section).success);
   check('演示不翻页、不动窗，动作记录也不认越界序号', run(hw, A(a)) === hw && !LessonActSchema.safeParse({ ...a, slot: 3 }).success);
+  const mixed = fitSection(parseBoard('先看一道题。[[演示 2]][[气泡 先听听？ 给点提示]]').section, hw, src);
+  check('作业本只认演示，误写的课本气泡不影响看例题', sectionActs(mixed.section).length === 1 &&
+    sectionActs(mixed.section)[0]?.k === '演示' && mixed.why.length === 1);
   check('普通照片页、课本页、没有本轮候选的作业本都不演示，旧的 do 也丢掉', [fitSection(section, plain, src), fitSection(section, lesson, src),
     fitSection(result.section, hw, { book: null })].every(r => !sectionActs(r.section).length && r.why.length === 3));
   const lead = parseBoard('[[演示 2]]\n一起看。[[演示 1]][[演示 2]]').section;

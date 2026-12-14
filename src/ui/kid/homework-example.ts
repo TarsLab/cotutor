@@ -2,17 +2,15 @@
  * 内联进孩子页。老师讲完才露出课本例题，孩子点开时借用点读的声音和通话开关。
  * 单独的舞台只画一道题。作业本留在原来的 iframe，笔迹、缩放和给老师看的窗图都不动。
  */
+import { EXAMPLE_OFFER } from './bubble-actions.ts';
+
 export const EXAMPLE_CSS = String.raw`
-  #hw-offer, #hw-example { --tone:color-mix(in srgb, var(--bk, var(--accent)) 74%, #24221f); }
-  #hw-offer:not([hidden]) { display:flex; align-items:center; padding:8px; }
-  #hw-offer button { position:relative; }
   #stage:has(#st-pick:not([hidden])) #hw-offer { visibility:hidden; }
-  #hw-offer button, #hw-example button { display:flex; align-items:center; justify-content:center; gap:6px; height:46px; padding:0 16px;
+  #hw-example button { display:flex; align-items:center; justify-content:center; gap:6px; height:46px; padding:0 16px;
     border:0; border-radius:23px; background:var(--tone); color:white; white-space:nowrap; font-size:17px; font-weight:650; }
-  #hw-offer svg { width:21px; height:21px; }
-  #hw-offer #hw-dismiss { width:44px; padding:0; color:var(--ink); background:transparent; }
-  #hw-offer button:active, #hw-example button:active { scale:.96; }
-  #hw-example { border:0; padding:0; margin:auto; width:min(950px,94vw); height:min(780px,91dvh); border-radius:24px;
+  #hw-example button:active { scale:.96; }
+  #hw-example { --tone:color-mix(in srgb, var(--bk, var(--accent)) 74%, #24221f);
+    border:0; padding:0; margin:auto; width:min(950px,94vw); height:min(780px,91dvh); border-radius:24px;
     background:#fff; color:var(--ink); box-shadow:0 14px 56px #201a1330; }
   #hw-example::backdrop { background:#231f1966; }
   #hw-example[open] { display:flex; flex-direction:column; }
@@ -30,26 +28,22 @@ export const EXAMPLE_CSS = String.raw`
   #hw-example #hw-play { min-width:90px; }
   #hw-example #hw-play:disabled { visibility:hidden; }
   @media (max-width:650px) {
-    #hw-offer:not([hidden]) { padding:6px; }
     #hw-title span { display:block; font-size:14px; color:var(--dim); }
     #hw-title span::after { content:none; }
     #hw-example strong { line-height:1.35; }
-  }
-  @media (max-width:380px) {
-    #hw-offer span { display:none; }
   }
   @media (max-width:550px), (max-height:450px) {
     #hw-example { width:96vw; height:min(94dvh, calc(84vw + 140px)); border-radius:16px; }
     #hw-example header, #hw-example footer { padding:6px 10px; gap:8px; min-height:0; }
     #hw-example strong { font-size:16px; }
-    #hw-example button, #hw-offer button { font-size:16px; padding:0 12px; }
+    #hw-example button { font-size:16px; padding:0 12px; }
   }
 `;
 
 export const EXAMPLE_HTML = `
-  <div id="hw-offer" class="book-bubble" role="group" aria-label="课本例题" hidden>
-    <button type="button" id="hw-watch"></button>
-    <button type="button" id="hw-dismiss" aria-label="收起课本例题"></button>
+  <div id="hw-offer" class="book-bubble action-bubble" role="group" aria-label="课本例题" hidden>
+    <div class="bubble-say" aria-live="polite">${EXAMPLE_OFFER}</div>
+    <button class="bubble-action primary" id="hw-watch" type="button"></button>
   </div>
   <dialog id="hw-example" aria-labelledby="hw-title">
     <header><strong id="hw-title"></strong><button type="button" id="hw-back">回到作业</button></header>
@@ -62,15 +56,18 @@ export const EXAMPLE_HTML = `
 export const EXAMPLE_JS = String.raw`
   let exampleCard = null, examplePlayer = null;
   const exampleTapOk = () => exampleCard && !LV.model.open && LV.model.status === 'quiet' && !S.pending && LV.turnJob === exampleCard.job;
-  const exampleBubble = show => { $('#hw-offer').hidden = !show; readerSign(); };
+  const exampleBubble = show => {
+    const offer = $('#hw-offer');
+    if (offer.hidden === !show) return readerSign();
+    offer.hidden = !show;
+    // 舞台在落指时记下气泡是否展开，轻点只收气泡，写画仍交给纸面。
+    lsShow();
+  };
   const exampleBox = $('#hw-example'), exampleButton = $('#hw-play');
   const exampleOffer = (section) => {
     if (!section || section.partial || REEL || LV.hushed.has(section.job) || !S.thread || !S.day || !lessonPage(LS.l)?.day) return;
     const act = [section, ...section.lines].flatMap(x => lsActs(x.acts)).find(a => a.do.k === '演示')?.do;
     if (!act) return;
-    const button = $('#hw-watch');
-    button.innerHTML = ICON.play;
-    button.append('看课本例题', h('span', {}, '第' + act.printed + '页'));
     exampleCard = { job: section.job, act };
     exampleBubble(true);
   };
@@ -102,12 +99,13 @@ export const EXAMPLE_JS = String.raw`
     examplePlayer = null;
     exampleBox.close();
     p.frame.remove();
-    if (!LV.model.open) exampleBubble(false);
+    // 一直听时轻点老师管麦克风，回到作业要保留例题入口。
+    if (LV.model.open && exampleCard) exampleBubble(true);
   };
   const exampleClear = () => {
     if (!exampleCard) return;
-    exampleClose();
     exampleCard = null;
+    exampleClose();
     exampleBubble(false);
   };
   // 用同一只 Audio 和通话的 reading 状态。暂停留下当前帧，音频不可用时按字幕时长走。
@@ -157,6 +155,7 @@ export const EXAMPLE_JS = String.raw`
   const exampleOpen = async (job, act) => {
     if (examplePlayer || S.pending || LV.model.status !== 'quiet' || LV.turnJob !== job) return;
     unlock();
+    exampleBubble(false);
     const url = hwUrl('example') + '&job=' + encodeURIComponent(job) + '&slot=' + act.slot;
     const scene = h('iframe', { title:'课本例题', tabindex:'-1', src:'/stage/?homeworkExample=1' });
     const p = examplePlayer = { job, slot:act.slot, base:LS.l.at, thread:S.thread, frame:scene, ms:0, watched:false };
@@ -200,9 +199,8 @@ export const EXAMPLE_JS = String.raw`
     unlock();
     liveDispatch({ type: examplePlayer.playing ? 'readStop' : 'read' });
   };
-  $('#hw-dismiss').innerHTML = ICON.close;
+  bubbleButton($('#hw-watch'), '看例题');
   $('#hw-watch').onclick = () => { if (exampleCard) exampleOpen(exampleCard.job, exampleCard.act); };
-  $('#hw-dismiss').onclick = () => exampleBubble(false);
   $('#hw-back').onclick = exampleClose;
   exampleBox.oncancel = ev => { ev.preventDefault(); exampleClose(); };
   document.addEventListener('visibilitychange', () => {

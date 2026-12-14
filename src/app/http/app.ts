@@ -3,6 +3,7 @@
  * 三端的页面与接口都从这里走:孩子端 `/`(kidPage)与 /api/kid/*(首页:课程表 + 老师牌 + 家长发布的牌;对话:服务端过滤后的孩子视图)、
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
+ * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { trialVoice } from './trial-voice.ts';
@@ -15,6 +16,7 @@ import { RuntimeError } from '../../brain/index.ts';
 import { PHOTO_MAX_SIDE } from '../../ui/kid/photo-edit.ts';
 import { currentThread, sameRuntime } from '../../runtime/journal/conversation.ts';
 import { lessonTextbook, resumeAt } from '../../runtime/resume.ts';
+import { learnedLessons } from '../../runtime/textbook-recall.ts';
 import { localDate, weekOf } from '../../shared/time.ts';
 import { cardVoice, conversationFiles, threads } from '../../schema/index.ts';
 import { earlierPhotos, homeworkPast, homeworkPdf, homeworkPdfName, photoBook, resumePhotoBook } from '../../runtime/homework.ts';
@@ -876,17 +878,24 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (page?.kind !== 'book' || page.id !== body.base) return { status: 409, json: { error: 'page_changed' } };
       return { status: 200, json: { saved: Boolean(await ctx.runner.boardEvent(tutor, date, body)) } };
     }
-    // 目录预览可取在学册，读写书签(学校进度)须绑定孩子打开的课本。pages = 能夹的页(印着页码的)。
+    // 目录预览可取在学册，读写书签和查学过的课文须绑定孩子打开的课本。pages = 能夹的页(印着页码的)。
     const progress = p === '/api/kid/textbook/progress';
-    if ((p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
+    const recall = p === '/api/kid/textbook/recall' && method === 'GET';
+    if (recall || (p === '/api/kid/textbook/base' && method === 'GET') || (progress && (method === 'GET' || method === 'PUT'))) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       if (!ws.config.tutors[tutor]) return { status: 404, json: { error: 'not_found' } };
       let name: string | null;
-      if (progress || q.has('thread') || q.has('date')) {
+      if (progress || recall || q.has('thread') || q.has('date')) {
         const thread = q.get('thread') ?? '', date = q.get('date') ?? '';
         if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return { status: 400, json: { error: 'bad_request' } };
         const lesson = await readLesson(ws, tutor, date, thread);
         name = lessonTextbook(lesson) ?? null;
+        if (recall) {
+          const char = q.get('char') ?? '';
+          if (!/^\p{Script=Han}$/u.test(char)) return { status: 400, json: { error: 'bad_request' } };
+          const lessons = name ? await learnedLessons(ws, tutor, name, char).catch(() => []) : [];
+          return { status: 200, json: { lessons }, cacheControl: 'no-store' };
+        }
       } else name = (await tutorBooks(ws, tutor, ctx.now())).active;
       if (progress) {
         const index = name && await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), name);

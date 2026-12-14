@@ -1,74 +1,137 @@
 /**
- * 内联进 kid-page。语文正文的朗读和查字共用老师签旁的位置。
- * 气泡只记从哪一个标题打开，进度、暂停位置、合成缓存和语速都沿用页面的 RD。
- * 气泡外的手势在课本 iframe 里分辨，不能拿一块透明遮罩挡住翻页、查字和写画。
+ * 内联进 kid-page。朗读、选择和孩子的查字卡共用老师签旁的位置。声音、断点、倍速仍归 RD。
+ * 纸面手势在舞台分辨，不能拿一块透明遮罩挡住翻页、查字和写画。
  */
+import { BUBBLE_ACTIONS, READ_DONE } from './bubble-actions.ts';
+import { BUBBLE_CHARS } from './bubble-font.ts';
+
 export const READER_CSS = String.raw`
   #stage .book-bubble, #stage #st-pick.book-bubble {
-    --shift:0px; position:absolute; z-index:5; left:calc(env(safe-area-inset-left) + 96px); right:auto;
-    top:50%; translate:0 calc(-50% + var(--shift)); background:#fff; color:#24221f;
-    border:3px solid #24221f; border-radius:26px; box-shadow:4px 5px 0 #1f1f1f24;
+    --shift:0px; --anchor:50%; --edge:106px; position:absolute; z-index:5;
+    left:calc(env(safe-area-inset-left) + var(--edge)); right:auto; top:var(--anchor);
+    translate:0 calc(-50% + var(--shift)); background:#fff; color:#1f1f1f; box-sizing:border-box;
+    border:3.5px solid #1f1f1f; border-radius:30px; box-shadow:4px 5px 0 #1f1f1f24;
+    transform-origin:0 50%; animation:book-pop .22s ease-out;
   }
-  body.hand-left #stage .book-bubble, body.hand-left #stage #st-pick.book-bubble { left:auto; right:calc(env(safe-area-inset-right) + 96px); }
-  #stage .book-bubble::before {
-    content:''; position:absolute; top:clamp(22px, calc(50% - var(--shift) - 10px), calc(100% - 42px)); left:-12px;
-    width:18px; height:18px; border:solid #24221f; border-width:0 0 3px 3px; rotate:45deg; background:white;
+  body.hand-left #stage .book-bubble, body.hand-left #stage #st-pick.book-bubble {
+    left:auto; right:calc(env(safe-area-inset-right) + var(--edge)); transform-origin:100% 50%;
   }
-  body.hand-left #stage .book-bubble::before { left:auto; right:-12px; rotate:225deg; }
-  #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av :is(.face,.ring) { opacity:1; }
+  .book-bubble > .bubble-tail {
+    position:absolute; overflow:visible; pointer-events:none; right:100%;
+    top:clamp(14px, calc(50% - var(--shift) - 22px), calc(100% - 48px));
+  }
+  body.hand-left .book-bubble > .bubble-tail { right:auto; left:100%; transform:scaleX(-1); }
+  @keyframes book-pop { from { transform:scale(.88); } 70% { transform:scale(1.03); } to { transform:scale(1); } }
+  @media (prefers-reduced-motion:reduce) { #stage .book-bubble, #stage #st-pick.book-bubble { animation:none; } }
+  #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av .face { opacity:1; }
+  #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av .ring { opacity:0; }
   body.live:not(.gated) #stage.cv:has(.book-bubble:not([hidden])) :is(.vb-say,.vb-think) { display:none !important; }
   #stage:has(#st-reader:not([hidden])) #st-pick { visibility:hidden; }
   #stage:not(:has(.book-bubble:not([hidden]))) #cv-hold[data-reader].vb-rest::after {
-    content:attr(data-reader); position:absolute; bottom:0; padding:1px 9px; border-radius:14px;
-    background:#fffffff2; color:var(--ink); box-shadow:0 1px 5px #0002; font-size:14px; font-weight:600; white-space:nowrap;
+    content:attr(data-reader); position:absolute; bottom:-4px; font:400 17px/22px 'CotutorBubble','PingFang SC',sans-serif;
+    color:#1f1f1f; white-space:nowrap;
   }
-  #st-reader {
-    --tone:color-mix(in srgb, var(--bk, var(--accent)) 78%, #24221f);
-    width:min(324px, calc(100% - 110px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-    padding:14px; font-size:18px; font-weight:600;
+  #stage .action-bubble {
+    --size:58px; --icon:28px; --gap:14px; --action-font:22px; --say-font:26px; --rate-font:19px;
+    display:flex; flex-direction:column; gap:14px; padding:18px; width:340px;
+    max-width:calc(100% - var(--edge) - 10px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    font-family:'CotutorBubble','PingFang SC',sans-serif; font-weight:400;
   }
-  #st-reader .reader-row[hidden], #st-reader button[hidden], #st-reader[hidden] { display:none; }
-  #st-reader .reader-row { display:flex; gap:8px; align-items:center; }
-  #st-reader .reader-row + .reader-row { margin-top:8px; }
-  #st-reader strong { flex:1; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; padding-left:6px; }
-  #st-reader button { flex:1; min-width:0; height:46px; display:flex; align-items:center; justify-content:center; gap:4px; border-radius:15px; background:#f4f3ef; touch-action:manipulation; }
-  #st-reader button:active { scale:.95; }
-  #st-reader button:disabled { opacity:.36; }
-  #st-reader #reader-close { flex:0 0 44px; height:44px; background:none; }
-  #st-reader #reader-play { color:white; background:var(--tone); }
-  #st-reader #reader-prev svg { scale:-1 1; }
-  #st-reader #reader-speeds { gap:3px; padding:3px; background:#f4f3ef; border-radius:17px; }
-  #st-reader #reader-speeds button { font-size:16px; background:none; height:44px; }
-  #st-reader #reader-speeds button[aria-pressed=true] { color:var(--tone); background:white; box-shadow:0 1px 6px #0002; }
-  @media (max-width:389px), (max-height:400px) {
-    #st-reader { font-size:16px; padding:8px; }
-    #st-reader #reader-speeds { gap:2px; }
-    #st-reader #reader-speeds button { font-size:14px; }
-    #st-reader .reader-row + .reader-row { margin-top:4px; }
+  #stage .action-bubble[hidden], #stage .action-bubble [hidden] { display:none; }
+  .bubble-say { font-size:var(--say-font); line-height:36px; padding:0 4px; overflow-wrap:anywhere; }
+  .bubble-say.system { font-family:system-ui,sans-serif; }
+  .bubble-row { display:flex; gap:var(--gap); }
+  .bubble-row.column { flex-direction:column; gap:12px; }
+  .action-bubble button {
+    margin:0; border:0; padding:0; min-width:0; cursor:pointer; font:inherit; line-height:1;
+    touch-action:manipulation; white-space:nowrap; color:inherit; -webkit-tap-highlight-color:transparent;
+  }
+  .action-bubble .bubble-action {
+    display:flex; align-items:center; justify-content:center; gap:6px; height:var(--size);
+    border-radius:20px; font-size:var(--action-font); background:#eeebe3;
+  }
+  .bubble-action svg { width:var(--icon); height:var(--icon); flex:none; }
+  .bubble-row:not(.column) .bubble-action { flex:1 1 0; }
+  .bubble-row:not(.column) .bubble-action.arrow { flex:none; width:var(--size); }
+  .action-bubble .primary { color:#fff; background:var(--bk,var(--accent)); }
+  .action-bubble button:disabled { cursor:default; color:#bcb6aa; opacity:1; }
+  #reader-speeds { display:flex; gap:4px; padding:5px; background:#eeebe3; border-radius:20px; }
+  #reader-speeds button {
+    flex:1 1 0; height:44px; border-radius:15px; background:transparent;
+    font:600 var(--rate-font) ui-rounded,'SF Pro Rounded','PingFang SC',system-ui,sans-serif;
+  }
+  #reader-speeds button[aria-pressed=true] { color:var(--bk,var(--accent)); background:white; box-shadow:0 1px 6px #0003; }
+  @media (width < 600px) {
+    #stage .book-bubble, #stage #st-pick.book-bubble { --edge:98px; }
+    #stage .action-bubble {
+      width:280px; padding:15px; --size:52px; --icon:24px; --gap:10px;
+      --action-font:20px; --say-font:23px; --rate-font:17px;
+    }
+    .bubble-row.pair { --action-font:18px; }
+    .bubble-row.column { gap:10px; }
+  }
+  @media (max-width:540px) {
+    #stage.book-garden .book-bubble, #stage.book-garden #st-pick.book-bubble {
+      --anchor:calc(100% - env(safe-area-inset-bottom) - 45px); --shift:-48px;
+      /* 园地窄屏的签靠下沿。三行选择或田字格放不下时只把框往上挪，尖角仍指向签。 */
+      translate:0 min(calc(-50% + var(--shift)), calc(35px - 100%));
+    }
+    #stage.book-garden .book-bubble > .bubble-tail {
+      top:clamp(14px, max(calc(50% - var(--shift) - 22px), calc(100% - 54px)), calc(100% - 48px));
+    }
+    #stage.book-garden #cv-hold[data-reader].vb-rest::after { bottom:0; }
   }
 `;
 
 export const READER_HTML = `
-  <div id="st-reader" class="book-bubble" role="group" aria-label="课文朗读" hidden>
-    <div class="reader-row"><strong></strong><button id="reader-close" type="button" aria-label="收起朗读"></button></div>
-    <div class="reader-row">
-      <button id="reader-play" type="button"></button>
-      <button id="reader-stop" type="button" hidden>停止</button>
+  <div id="st-reader" class="book-bubble action-bubble" role="group" aria-label="朗读" hidden>
+    <div class="bubble-say" aria-live="polite" hidden></div>
+    <div class="bubble-row">
+      <button class="bubble-action arrow" id="reader-prev" type="button"></button>
+      <button class="bubble-action primary" id="reader-play" type="button"></button>
+      <button class="bubble-action" id="reader-stop" type="button" hidden></button>
+      <button class="bubble-action" id="reader-again" type="button" hidden></button>
+      <button class="bubble-action arrow" id="reader-next" type="button"></button>
     </div>
-    <div id="reader-skip" class="reader-row" hidden>
-      <button id="reader-prev" type="button"></button>
-      <button id="reader-next" type="button"></button>
-    </div>
-    <div id="reader-speeds" class="reader-row" role="group" aria-label="朗读倍速"></div>
+    <div id="reader-speeds" role="group" aria-label="读得快慢"></div>
+  </div>
+  <div id="st-choice" class="book-bubble action-bubble" role="group" aria-label="老师给的选择" hidden>
+    <div class="bubble-say" aria-live="polite"></div><div class="bubble-row"></div>
   </div>`;
 
 export const READER_JS = String.raw`
-  // 没有老师签或签要开关麦时，沿用顶栏。混排的园地、字词表仍以栏目为单位。
-  const readerPage = () => {
-    if (!readOk() || S.gated || LV.model.open) return false;
-    const p = lessonPage(LS.l);
-    return p.kind === 'book' && p.layout === 'prose' && (RD.at !== p.id || !RD.info.some(i => i.label || i.guide));
+  const bubbleActions = ${JSON.stringify(BUBBLE_ACTIONS)};
+  const bubbleChars = new Set(${JSON.stringify(BUBBLE_CHARS)});
+  const bubbleSay = (box, text) => {
+    const line = box.querySelector('.bubble-say');
+    if (line.textContent !== text) line.textContent = text;
+    line.hidden = !text;
+    line.classList.toggle('system', [...text].some(c => c.trim() && !bubbleChars.has(c)));
   };
+  const bubbleTail = box => box.insertAdjacentHTML('afterbegin',
+    '<svg class="bubble-tail" aria-hidden="true" width="28" height="40" viewBox="0 0 28 40">' +
+    '<path d="M22.7 8.5h7.2v19.5h-7.2z" fill="#fff"/>' +
+    '<path d="M26.25 6.75C17 8 9 16 3 33C10 27.5 17 27.5 26.25 29.75" fill="#fff" stroke="#1f1f1f" stroke-width="3.5" stroke-linejoin="round"/></svg>');
+  document.querySelectorAll('.action-bubble').forEach(bubbleTail);
+  const bubbleButton = (b, action, label = action, arrow = false) => {
+    if (b.dataset.action === action && b.getAttribute('aria-label') === label && b.classList.contains('arrow') === arrow) return;
+    const [fill, line] = bubbleActions[action];
+    b.dataset.action = action;
+    b.setAttribute('aria-label', label);
+    b.classList.toggle('arrow', arrow);
+    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 28 28" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">' +
+      (fill ? '<path fill="currentColor" stroke-width="3" d="' + fill + '"/>' : '') +
+      (line ? '<path fill="none" stroke-width="' + (fill ? 3.4 : 2.6) + '" d="' + line + '"/>' : '') + '</svg>';
+    if (!arrow) b.append(label);
+  };
+
+  // 随书讲解有自己的播放工具。一直听的老师签只开关麦。数学保留轻点听题，不给朗读入口。
+  const readerPage = () => {
+    if (!readOk() || S.gated || LV.model.open || RD.guide) return false;
+    const p = lessonPage(LS.l);
+    return p.kind === 'photo' || (p.kind === 'book' && p.layout !== 'math');
+  };
+  const readerTapOk = () => readerPage() && readReady() && !S.pending && (LV.model.status === 'quiet' || LV.model.status === 'reading');
   const readerClose = () => {
     if (!RD.menu) return;
     RD.menu = null;
@@ -76,13 +139,13 @@ export const READER_JS = String.raw`
   };
   const readerOpen = (title) => {
     if (!readerPage() || !readReady() || LV.model.status === 'holding') return;
-    if (title !== undefined && (!Number.isInteger(title) || title < 0 || RD.nos[title] !== 0)) return;
+    if (title !== undefined && (!Number.isInteger(title) || title < 0 || RD.nos[title] !== 0 || readKind(title))) return;
+    choiceClear();
     if (tcOpen() === null) pickHide();
     clearVoiceHint(); cvGhost(true);
-    RD.menu = { open: true, title };
+    RD.menu = { title, spot:RD.k < 0 ? readSpot() : undefined };
     lsShow();
   };
-  const readerTapOk = () => readerPage() && readReady() && !S.pending && (LV.model.status === 'quiet' || LV.model.status === 'reading');
   const readerSign = () => {
     const b = $('#cv-hold');
     if (exampleTapOk()) {
@@ -92,57 +155,132 @@ export const READER_JS = String.raw`
       b.setAttribute('aria-expanded', String(!$('#hw-offer').hidden));
       return;
     }
+    if (!$('#st-pick').classList.contains('book-bubble') && choiceCurrent()) {
+      b.dataset.reader = '';
+      b.setAttribute('aria-label', '老师，轻点' + (choices.open ? '收起' : '打开') + '选择，按住说话');
+      b.setAttribute('aria-controls', 'st-choice');
+      b.setAttribute('aria-expanded', String(choices.open));
+      return;
+    }
     if (!readerTapOk()) {
       if (!b.hasAttribute('data-reader')) return;
       b.setAttribute('aria-label', voiceView(voiceNow()).label);
       delete b.dataset.reader; b.removeAttribute('aria-expanded'); b.removeAttribute('aria-controls');
       return;
     }
-    b.dataset.reader = RD.mode === 'playing' ? '朗读中' : RD.mode === 'loading' ? '准备中' : RD.mode === 'paused' ? '继续读' : '朗读';
+    b.dataset.reader = RD.mode === 'playing' ? '朗读中' : RD.mode === 'paused' && !RD.done ? '接着读' : '朗读';
     const card = $('#st-pick').classList.contains('book-bubble');
     const action = card ? '收起田字格' : RD.menu ? '收起朗读' : '打开朗读';
     b.setAttribute('aria-label', '老师，轻点' + action + '，按住说话');
     b.setAttribute('aria-controls', card ? 'st-pick' : 'st-reader');
     b.setAttribute('aria-expanded', String(card || Boolean(RD.menu)));
   };
+
+  // 等的是实际出声，包含取时间表和浏览器装载声音。换段、翻页、打断都让上一回的定时器作废。
+  const readerWait = (source) => {
+    clearTimeout(RD.timer);
+    const direct = RD.wait === 'direct';
+    RD.wait = '';
+    if (direct) voiceSync();
+    if (!source || !readOk() || RD.guide || S.gated || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
+    const req = source.req;
+    RD.timer = setTimeout(() => {
+      if (source.req !== req || source.mode !== 'loading' || !readOk() || LV.model.open || LV.model.status !== 'reading') return;
+      RD.wait = RD.intent ? 'button' : 'direct';
+      if (RD.wait === 'direct') voiceSync();
+      else lsShow();
+    }, 350);
+  };
+  const readerMode = m => {
+    readerWait(m === 'loading' ? RD : null);
+    if (m === 'loading') return;
+    if (m === 'playing' && RD.intent) {
+      RD.byButton = true;
+      if (!RD.intent.stay) RD.menu = null;
+    }
+    RD.intent = null;
+  };
+  const readerReset = () => {
+    readerWait(null);
+    RD.intent = null; RD.finish = null; RD.menu = null; RD.byButton = false;
+  };
+  const readerSpot = () => RD.menu?.title ?? RD.finish ?? (RD.k >= 0 ? RD.k : RD.menu?.spot ?? readSpot());
+  const readerState = () => {
+    if (RD.menu?.title !== undefined) return 'title';
+    if (RD.wait === 'button') return 'waiting';
+    if (RD.finish !== null) return 'done';
+    if (RD.intent) return RD.intent.before;
+    if (RD.one || (RD.mode === 'paused' && !RD.done)) return 'paused';
+    return RD.mode === 'playing' ? 'reading' : 'start';
+  };
+  // 前后两边按各自要去的块取名。未开读只预览，不改断点，也不叫舞台滚动。
+  const readerView = () => {
+    const open = Boolean(RD.menu), state = readerState();
+    if (!open && RD.k < 0 && RD.finish === null) return { open };
+    const k = readerSpot(), canNext = k + 1 < RD.parts.length && (state !== 'done' || !!readKind(k));
+    return { open, state, title: RD.menu?.title,
+      ...((open || (!RD.one && (RD.intent || RD.finish !== null || RD.mode))) ? { preview:k } : {}),
+      prev: k > 0 ? readNext(k - 1).replace('下', '上') : '', next: canNext ? readNext(k + 1) : '' };
+  };
   const readerUi = (d) => {
-    const box = $('#st-reader'), r = d.read;
+    const box = $('#st-reader'), r = d.read, v = r?.reader;
     if (!REEL) readerSign();
-    box.hidden = !r?.reader?.open;
-    if (box.hidden) return;
-    const started = r.k >= 0, playing = started && r.mode !== 'paused';
-    const fromTitle = r.reader.title !== undefined;
-    $('#st-reader strong').textContent = $('#st-ttl').textContent;
-    const play = $('#reader-play');
-    const label = !started ? '朗读' : fromTitle ? (r.reader.title ? '从这里读' : '从头读') : d.one ? '接着读' : playing ? '暂停' : '继续';
-    if (play.textContent !== label) play.innerHTML = (label === '暂停' ? ICON.ppPause : ICON.ppPlay) + label;
-    $('#reader-stop').hidden = $('#reader-skip').hidden = !started || fromTitle;
-    $('#reader-prev').disabled = r.k <= 0;
-    $('#reader-next').disabled = !started || !d.next1;
+    if (!v?.open) { box.hidden = true; return; }
+    // 老录像只记了 open、title 和原播放器位置。
+    const state = v.state || (v.title !== undefined ? 'title' : r.k < 0 ? 'start' : d.one || r.mode === 'paused' ? 'paused' : 'reading');
+    const done = state === 'done', wait = state === 'waiting', controls = !done && !wait;
+    const prev = v.prev ?? (r.k > 0 ? '上一段' : ''), next = v.next ?? d.next1;
+    const key = state + (done && next ? next : '');
+    if (box.dataset.content !== key) {
+      box.blockedUntil = box.hidden && !done ? 0 : performance.now() + 400;
+      box.dataset.content = key;
+    }
+    box.hidden = false;
+    bubbleSay(box, wait ? VOICE_SAYS.readWait[0] : done ? '${READ_DONE}' : '');
+    box.querySelector('.bubble-row').classList.toggle('pair', done && !!next);
+    const p = $('#reader-prev'), n = $('#reader-next'), play = $('#reader-play'), again = $('#reader-again');
+    $('#reader-stop').hidden = !wait;
+    p.hidden = play.hidden = $('#reader-speeds').hidden = !controls;
+    n.hidden = wait || (done && !next);
+    again.hidden = !done;
+    p.disabled = !prev; n.disabled = !next;
+    n.classList.toggle('primary', done);
+    again.classList.toggle('primary', !next);
+    if (controls) bubbleButton(play, { start:'朗读', title:'从头读', reading:'停一下', paused:'接着读' }[state]);
+    const fallback = REEL ? next || prev?.replace('上', '下') || '下一段' : readNext(readerSpot());
+    bubbleButton(p, '上一组', prev || fallback.replace('下','上'), true);
+    bubbleButton(n, '下一组', next || fallback, !done);
     for (const b of $('#reader-speeds').children) b.setAttribute('aria-pressed', String(Number(b.dataset.r) === d.rate));
   };
-  $('#reader-close').innerHTML = ICON.close;
-  $('#reader-close').addEventListener('click', readerClose);
-  $('#reader-play').addEventListener('click', () => {
-    if (!RD.menu || !readerPage()) return;
-    const { title } = RD.menu;
-    // 开始新一篇时让出纸面，暂停、调速、换段可以连着按。
-    if (title !== undefined || RD.k < 0) RD.menu = null;
-    if (title !== undefined) readBlock(title);
-    else readToggle();
+  bubbleButton($('#reader-stop'), '不读了');
+  bubbleButton($('#reader-again'), '再听一遍');
+  for (const r of [...READ_RATES].reverse()) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r }, r + '×'));
+  $('#st-reader').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled || !RD.menu || !readerPage() || !readReady() || performance.now() < e.currentTarget.blockedUntil) return;
+    if (b.dataset.r) { chooseRate(Number(b.dataset.r)); return; }
+    const state = readerState(), k = readerSpot();
+    if (state === 'waiting') {
+      if (b.id === 'reader-stop') {
+        liveDispatch({ type:'readStop' });
+        RD.k = k; RD.s = RD.pausedAt = 0; RD.mode = ''; RD.turn = RD.stopAt = null;
+        RD.one = RD.resume = RD.done = false;
+        lsShow();
+      }
+      return;
+    }
+    if (RD.intent) return;
+    if (state === 'reading' && b.id === 'reader-play') { readToggle(); return; }
+    const step = b.id === 'reader-next' ? 1 : b.id === 'reader-prev' ? -1 : 0;
+    RD.intent = { before:state, stay:!!step && (state === 'reading' || state === 'paused') };
+    RD.menu = {}; RD.finish = null;
+    if (step || state !== 'paused') readBlock(k + step);
+    else {
+      readToggle();
+      // 点听的一截正在响，直接取消截尾即可，无须重装声音。
+      if (RD.mode === 'playing' && RD.intent) { readerMode('playing'); lsShow(); }
+    }
   });
-  $('#reader-stop').addEventListener('click', () => {
-    if (!RD.menu || !readerPage()) return;
-    if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
-    RD.k = RD.from = -1; RD.s = RD.pausedAt = 0; RD.mode = ''; RD.turn = RD.stopAt = null;
-    RD.one = RD.resume = RD.done = RD.shown = false;
-    readerClose();
-  });
-  $('#reader-prev').innerHTML = ICON.ppNext + '上一段';
-  $('#reader-next').innerHTML = '下一段' + ICON.ppNext;
-  $('#reader-prev').addEventListener('click', () => readBlock(RD.k - 1));
-  $('#reader-next').addEventListener('click', () => readBlock(RD.k + 1));
-  for (const r of [...READ_RATES].reverse()) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r, on:{ click:() => chooseRate(r) } }, r + '×'));
   document.addEventListener('pointerdown', e => {
     if (RD.menu && !e.target.closest('#st-reader, #cv-hold')) readerClose();
   }, true);

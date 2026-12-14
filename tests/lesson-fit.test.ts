@@ -25,6 +25,23 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
 {
   const zh = lessonBookOf('语文一年级下册.pdf', bookIndexOf());
   const at = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: bookPageOf(zh, '小鱼吹泡泡')! } });
+  const words = parseBoard('小鸟的鸟。[[气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 鸟 niǎo]]').section;
+  const chinese = { book: zh, bookSubject: '语文' };
+  const [choice] = sectionActs(fitSection(words, at, chinese).section);
+  check('语文课本的认字气泡带问的字和可选的拼音，不翻页也不写田字格', choice?.k === '气泡' && choice.char === '鸟' &&
+    choice.py === 'niǎo' && choice.actions.join() === '听读音,看笔顺,学过的课文' && lessonStep(at, { t: 'act', act: choice }) === at);
+  check('认字气泡只在语文课本内页用，数学气泡不进语文课', [
+    fitSection(words, lessonOpen(lessonInit(), zh), chinese), fitSection(words, at, { book: zh, bookSubject: '英语' }),
+    fitSection(parseBoard('看这里。[[气泡 想听吗？ 再听一遍]]').section, at, chinese),
+  ].every(r => !sectionActs(r.section).length));
+  for (const partial of [true, false]) {
+    const raw = parseBoard('[[翻 古诗两首]]\n小鸟的鸟。[[请 说 鸟]][[气泡 认一认？ 看笔顺 鸟]]\n', { partial }).section;
+    const { section, why } = fitSection(raw, at, { ...chinese, recallOnly: true });
+    const line = section.lines[0];
+    check('口头回顾只念讲稿，拦住句前翻页、跟读和新气泡' + (partial ? '（流式）' : '（定稿）'),
+      raw.acts?.[0].name === '翻' && raw.lines[0].echo?.word === '鸟' && !!section.partial === partial && !section.acts &&
+      line.text === '小鸟的鸟。' && !line.acts && !line.echo && why.length === 1);
+  }
   const r = fitActs(at, [A('圈', '小鸟'), A('加点', '小鸟'), A('划', '泡泡圆圆的，像一个个小月亮'), A('圈', '飞呀')], { book: zh });
   const [ring, dot, hua, plain] = r.acts;
   const rb = ring.do?.k === '圈' ? ring.do.spots[0].box : null, db = dot.do?.k === '加点' ? dot.do.spots[0].box : null;

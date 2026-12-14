@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * 用人教数学二上第 76 页的右图验「课本」老师。每组在新沙盒录模拟笔迹，实际教学话术留给人看。
- * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-feedback.mjs --pdf <原件> --out <空目录> [--case correction|partial|sum|unclear|reason|help] [--live-brain]
- * 先 pnpm run build:stage。默认测试替身。--live-brain 用本机千问凭证发送题图与临时家庭的教学上下文，整套八轮，可能按量计费。
+ * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-feedback.mjs --pdf <原件> --out <空目录> [--case correction|partial|sum|unclear|reason|help|bubble] [--live-brain]
+ * 先 pnpm run build:stage。默认测试替身。--live-brain 用本机千问凭证发送题图与临时家庭的教学上下文，整套九轮，可能按量计费。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,8 +15,9 @@ import { pageService } from './_page-service.mjs';
 const { values: opt } = parseArgs({ options: {
   pdf: { type: 'string' }, out: { type: 'string' }, case: { type: 'string', multiple: true }, 'live-brain': { type: 'boolean' },
 } });
-const cases = ['correction', 'partial', 'sum', 'unclear', 'reason', 'help'];
+const cases = ['correction', 'partial', 'sum', 'unclear', 'reason', 'help', 'bubble'];
 // 试用模式打字会先合成语音再转写。替身必须逐轮回传原话，下面还要检查实际发给脑的消息。
+const bubble = '提示和讲解都想看看，能让我选吗？';
 const reason = '我算出来了，可是我不知道怎么说。';
 const blank = '我不知道从哪儿开始。', stuck = '我听完提示还是不会。';
 if (!opt.pdf || !opt.out || !process.env.PLAYWRIGHT_CORE || opt.case?.some(c => !cases.includes(c)))
@@ -32,7 +33,7 @@ const browser = await webkit.launch();
 try {
   for (const name of new Set(opt.case ?? cases)) {
     const dir = probeDir('cotutor-math-feedback-');
-    const transcript = name === 'help' ? (opt['live-brain'] ? [blank, stuck] : [blank, blank, stuck]) : name === 'reason' ? [reason] : [];
+    const transcript = name === 'bubble' ? [bubble] : name === 'help' ? (opt['live-brain'] ? [blank, stuck] : [blank, blank, stuck]) : name === 'reason' ? [reason] : [];
     const service = await pageService(dir, { sandbox: true, mathTextbook: resolve(opt.pdf), liveMathBrain: opt['live-brain'], transcript, audioMs: 180 });
     try {
       const root = join(dir, 'service', '.sandbox', 'ws');
@@ -89,6 +90,37 @@ async function run(page, base, root, name) {
   await page.touchscreen.tap(x, y);
   await stage.locator('.bk-hint').waitFor({ timeout: 8000 });
 
+  const choice = page.locator('#st-choice'), actions = choice.locator('.bubble-action');
+  if (name === 'bubble') {
+    assert.equal(await page.locator('#st-play:visible, #st-read:visible').count(), 0);
+    await page.locator('#cv-hold').tap();
+    await choice.waitFor({ timeout: 5000 });
+    assert.equal(await choice.locator('.bubble-say').textContent(), '想先怎么做？');
+    assert.deepEqual(await actions.allTextContents(), ['给点提示', '讲一讲']);
+    await page.screenshot({ path: join(opt.out, '点老师.png') });
+    await page.locator('#cv-hold').tap();
+    await choice.waitFor({ state:'hidden' });
+    await submit('bubble', bubble);
+    assert.deepEqual(await actions.allTextContents(), ['给点提示', '讲一讲']);
+    assert.equal(await choice.locator('.primary').textContent(), '给点提示');
+    assert.equal(await stage.locator('.bk-hint, .bk-explain').count(), 2);
+    await actions.first().tap();
+    await page.locator('#st-pp.on').waitFor();
+    await page.locator('#st-pp:not(.on)').waitFor();
+    await choice.waitFor();
+    assert.deepEqual(await actions.allTextContents(), ['讲一讲', '再听一遍']);
+    await actions.first().tap();
+    await page.locator('#st-pp.on').waitFor();
+    await page.locator('#st-pp:not(.on)').waitFor({ timeout:60000 });
+    await choice.waitFor();
+    assert.deepEqual(await actions.allTextContents(), ['换个讲法', '再听一遍']);
+    assert.equal(await choice.locator('.bubble-say').textContent(), '要不要换个讲法？');
+    await page.screenshot({ path: join(opt.out, '换个讲法.png') });
+    await actions.first().tap();
+    await stage.locator('.bk-guide[data-method="配十"]').waitFor();
+    assert.equal(await choice.isVisible(), false);
+    return;
+  }
   const ink = stage.locator('.bk-strip > path[stroke-linecap]');
   async function stroke(x, points) {
     const count = await ink.count();
@@ -206,6 +238,11 @@ async function run(page, base, root, name) {
     const firstReadMs = reads.find(e => e.job === job).at - start;
     const result = { id, text, model, ms, firstReadMs, inTokens: final.inTokens, outTokens: final.outTokens, speech: section.lines.map(l => l.text).join(''), suggestion, raw: final.text, warnings: message.warnings };
     console.log(JSON.stringify(result));
+    if (id === 'bubble') {
+      assert.equal(acts.filter(a => a.do?.k === '气泡').length, 1, result.raw);
+      await choice.waitFor({ timeout:15000 });
+      if (!opt['live-brain']) assert.equal(await choice.locator('.bubble-say').textContent(), '先选一种吧！');
+    }
     if (suggestion) await stage.locator((suggestion === 'hint' ? '.bk-hint' : '.bk-explain') + '[data-suggested]').waitFor({ timeout: 15000 });
     await page.waitForTimeout(500);
     assert.equal(await stage.locator('[data-suggested]').count(), suggestion ? 1 : 0);

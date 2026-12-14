@@ -25,6 +25,10 @@ const { lessonSlateBits, slateOf } = await import('../src/runtime/context/board-
 const { renderContextPack } = await import('../src/runtime/context/context-pack.ts');
 const { parseActivity, checkActivity } = await import('../src/runtime/activity.ts');
 const { readBoard } = await import('../src/runtime/journal/board-log.ts');
+const { readIndex } = await import('../src/runtime/journal/store.ts');
+const { readLesson } = await import('../src/runtime/journal/lesson-store.ts');
+const { kidSaid } = await import('../src/memory/proposals.ts');
+const { threadDigest } = await import('../src/runtime/context/thread-digest.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
@@ -341,6 +345,37 @@ const ix = bookIndexOf();
   const backSlate = slateOf({ page: { id: tocId, show: '目录' }, others: [], events: [{ at: '2026-11-14T02:00:00.000Z', k: 'open', text: '目录', base: tocId }], lesson: { ops: [], covers: { 遮: [], 盖: [] }, revealed: [] }, now: Date.parse('2026-11-14T02:00:05.000Z') });
   check('孩子自己按「目录」回去的:孩子做的里说一句', backSlate.did.includes('自己按「目录」翻回了目录'), JSON.stringify(backSlate.did));
   check('课名不是字的 open:收不下', (await kidSend(ctx, T, { text: '', open: 5, thread })).status === 400);
+  now = new Date(2026, 10, 14, 10, 10);
+  const asked = await kidSend(ctx, T, { text: '教我认井字', thread });
+  await wait();
+  const spoken = index().messages.find(m => m.job === asked.json.job)?.section?.lines.at(-1);
+  const word = spoken?.acts?.[0]?.do;
+  check('课本上问一个字，气泡只跟在末句动作里，话里不念按钮名', spoken?.text === '我们看看这个字。' &&
+    word?.k === '气泡' && word.char === '井' && word.py === 'jǐng' && word.actions.join() === '听读音,看笔顺,学过的课文', JSON.stringify(spoken));
+  // 用同一段会让假老师翻页的话，核对只有点按钮的这一轮会拦住翻页，不靠识别请求里的字。
+  const request = '能帮我回想预习小鱼吹泡泡时学的字吗？';
+  const place = join(root, '.cotutor', 'book-last.json');
+  const before = readFileSync(place, 'utf8');
+  now = new Date(2026, 10, 14, 10, 11);
+  const reminder = await kidSend(ctx, T, { text: request, action: 'recall', thread });
+  await wait();
+  const transcript = (await readIndex(ws, T, date)).messages;
+  const recalled = transcript.find(m => m.job === reminder.json.job);
+  check('点学过的课文，老师照常收到文字，孩子只听讲稿，课页和上次阅读位置都不变',
+    recalled?.action === 'recall' && recalled.text === request && promptOf(recalled.job).includes(request) &&
+    recalled.section?.lines[0]?.text.includes('小鱼吹泡泡') && !recalled.section.acts && recalled.section.lines.every(l => !l.acts) &&
+    (await readLesson(ws, T, date, thread)).at === gushiBase && readFileSync(place, 'utf8') === before, JSON.stringify(recalled?.section));
+  check('按钮请求不算孩子说过的话，压缩历史也标明来自应用',
+    !kidSaid(transcript, thread).includes(request) && !kidSaid(transcript, null).includes(request) &&
+    !!recalled && threadDigest([recalled]).includes('应用:' + request));
+  now = new Date(2026, 10, 14, 10, 12);
+  const nextLesson = await kidSend(ctx, T, { text: request, thread });
+  await wait();
+  check('孩子下一轮亲口说同一句话，老师又能翻课',
+    index().messages.find(m => m.job === nextLesson.json.job)?.section?.lines[0].acts?.[0].do?.k === '翻' &&
+    (await readLesson(ws, T, date, thread)).at === base);
+  check('口头回顾必须带文字，不能从首页直接开新话题', (await kidSend(ctx, T, { text: '', action: 'recall', thread })).status === 400 &&
+    (await kidSend(ctx, T, { text: request, action: 'recall', via: { button: 'textbook' } })).status === 400);
 
   // ---- 数学:课本做底、不开点字;窗停下来以后舞台交的图,下一轮附给老师 ----
   const M = 'math-tutor';
@@ -360,6 +395,7 @@ const ix = bookIndexOf();
   const mt1 = await kidSend(ctx, M, { text: '', via: { button: 'textbook' } });
   await mwait();
   const mth = String(mt1.json.thread);
+  check('数学课本不接口头回顾语文课文的动作', (await kidSend(ctx, M, { text: request, action: 'recall', thread: mth })).status === 400);
   const mp1 = mPrompt(String(mt1.json.job));
   check('数学的目录:一个单元一行,后面是小节、课题;没请就什么都不开放(数学课本不开点字)', mp1.includes('二 1～6的表内乘法(3):1.乘法的初步认识(4)、·5的乘法口诀(5)、·6的乘法口诀(6)') && mp1.includes('开放: "无"'), mp1.slice(mp1.indexOf('board:'), mp1.indexOf('board:') + 300));
   now = new Date(2026, 10, 14, 11, 1);
@@ -377,10 +413,10 @@ const ix = bookIndexOf();
   const badShots = await Promise.all([
     ctx.runner.boardEvent(M, date, { k: 'shot', thread: mth, base: mbase, box: [0, 0, 1000, 800], image: 'data:image/png;base64,iVBORw0KGgo=' }),
     ctx.runner.boardEvent(M, date, { k: 'shot', thread: mth, base: mbase, box: [0, 0, 1000, 800] }),
-    ctx.runner.boardEvent(T, date, { k: 'shot', thread, base, box: [0, 0, 1000, 800], image: JPG }),
+    ctx.runner.boardEvent(T, date, { k: 'shot', thread, base: gushiBase, box: [0, 0, 1000, 800], image: JPG }),
     ctx.runner.boardEvent(M, date, { k: 'shot', thread: mth, base: '数学一年级下册.pdf#目录', box: [0, 0, 1000, 800], image: JPG }),
   ]);
-  check('不收:不是 jpeg、没有图;不是现在这一页(目录);语文的课本先不收窗里的图', badShots.every((x) => x === null), JSON.stringify(badShots));
+  check('不收非 JPEG、无图，以及语文、数学课本翻页前的旧窗图', badShots.every((x) => x === null), JSON.stringify(badShots));
   // 圈附近的图和对应的笔一起挤出、擦掉或归到孩子发起的那一轮。
   const ringIds = [1, 2, 3, 4].map((n) => String(n).padStart(32, '0'));
   const addRing = (ringId: string) => ctx.runner.boardEvent(M, date, {
@@ -489,7 +525,7 @@ const ix = bookIndexOf();
     await mwait();
     const section = mIndex().messages.find(m => m.job === sent.json.job)?.section;
     const acts = [...(section?.acts ?? []), ...(section?.lines.flatMap(l => l.acts ?? []) ?? [])];
-    return { ...mRun(String(sent.json.job)), suggestion: acts.find(a => a.do?.k === '建议')?.do };
+    return { ...mRun(String(sent.json.job)), suggestion: acts.find(a => a.do?.k === '建议')?.do, bubble: acts.find(a => a.do?.k === '气泡')?.do };
   };
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question });
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'stroke', strip: '@' + draft, pts: [[10, 30], [50, 35]] });
@@ -498,6 +534,12 @@ const ix = bookIndexOf();
     && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
   check('老师建议听提示，动作绑定本轮小问', sent.suggestion?.k === '建议' && sent.suggestion.help === 'hint'
     && sent.suggestion.key === practice.key, JSON.stringify(sent.suggestion));
+  const choice = await submit(practice, undefined, '提示和讲解都想看看');
+  check('老师按本小问选动作，交给孩子端核对可用的讲法和顺序', !choice.suggestion && choice.bubble?.k === '气泡' &&
+    choice.bubble.text === '先选一种吧！' && choice.bubble.actions.join() === '讲一讲,换个讲法,给点提示' &&
+    choice.prompt.includes('气泡可选「给点提示」「讲一讲」'), JSON.stringify(choice.bubble));
+  const staleChoice = await submit({ ...practice, revision: '0'.repeat(16) }, undefined, '提示和讲解都想看看');
+  check('交题版本失效时，讲稿仍然能听，老师给的气泡不再生效', !staleChoice.bubble && !staleChoice.suggestion && !staleChoice.boards?.length);
   const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };
   await ctx.runner.boardEvent(M, date, guided);
   check('播放完成只认 true', (await ctx.runner.boardEvent(M, date, { ...guided, done: 'true' })) === null);

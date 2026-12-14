@@ -17,7 +17,7 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
   const day = () => fetch(base + today).then(r => r.json());
   const book = '.pc[data-tutor="chinese-tutor"] [data-tile="textbook"]';
   const stage = "document.querySelector('#st-frame')?.contentDocument";
-  const here = (doc = 'document') => '(() => {const d = ' + doc + ', g = d.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-say g:not(.bk-gone)"); return [d.querySelector("#st-reader").hidden, d.querySelector("#reader-speeds [aria-pressed=true]")?.dataset.r, d.querySelector("#reader-play").textContent, g?.dataset.say, !!g?.classList.contains("bk-soft")];})()';
+  const here = (doc = 'document') => '(() => {const d = ' + doc + ', g = d.querySelector("#st-frame")?.contentDocument?.querySelector(".bk-say g:not(.bk-gone)"); return [d.querySelector("#st-reader").hidden, d.querySelector("#reader-speeds [aria-pressed=true]")?.dataset.r, d.querySelector("#reader-play")?.textContent.trim(), g?.dataset.say, !!g?.classList.contains("bk-soft")];})()';
   const inspect = async (label, get) => { await sleep(90); const value = await evaluate(get); const at = await evaluate('Date.now()'); await sleep(180); return { label, value, at, get }; };
   const navigate = url => send('Page.navigate', { url: base + url });
   const goBook = async () => {
@@ -29,9 +29,9 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
   };
   const listen = async () => {
     await tap('#cv-hold');
-    await wait("!document.querySelector('#st-reader').hidden");
+    await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-play')?.textContent.trim() === '朗读'");
     await tap('#reader-play');
-    await wait("document.querySelector('#cv-hold').dataset.reader === '朗读中' && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
+    await wait("document.querySelector('#st-reader').hidden && document.querySelector('#cv-hold').dataset.reader === '朗读中' && " + stage + "?.querySelector('.bk-say g:not(.bk-gone)')");
   };
   const getReel = async (th, date = 'today') => (await fetch(base + '/api/conversations/' + tutor + '/' + date + '/threads/' + th + '/reel')).json();
   const paperRows = (r, when) => r.reel?.papers?.filter(p => p.when === when) || [];
@@ -80,11 +80,12 @@ export async function checkLessonPlayback({ base, send, tap, evaluate, until, ok
 
   await goBook(); await listen();
   await tap('#cv-hold');
-  await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-play').textContent === '暂停'");
-  const playing = await inspect('课本朗读气泡显示暂停键，正在读的句子与实况一致', here());
+  await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-play')?.textContent.trim() === '停一下'");
+  const playing = await inspect('课本朗读气泡显示「停一下」，正在读的句子与实况一致', here());
   await tap('#reader-speeds button[data-r="0.75"]');
+  await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-speeds [aria-pressed=true]')?.dataset.r === '0.75'");
   await tap('#reader-play');
-  await wait("document.querySelector('#reader-play').textContent === '继续' && " + stage + "?.querySelector('.bk-say .bk-soft')");
+  await wait("!document.querySelector('#st-reader').hidden && document.querySelector('#reader-play')?.textContent.trim() === '接着读' && " + stage + "?.querySelector('.bk-say .bk-soft')");
   const reading = await inspect('课本朗读停在同一截，倍速、按钮和高亮与实况一致', here());
   await stroke(); await wait(give);
   await wait("document.querySelector('#st-reader').hidden");

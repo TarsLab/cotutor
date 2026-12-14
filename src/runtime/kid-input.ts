@@ -4,7 +4,7 @@
  */
 import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
-import { HomeViaSchema, DeviceSchema, BookGuidePositionSchema, BookPracticePositionSchema, KID_IMAGE_LIMIT, type ActivityValue } from '../schema/index.ts';
+import { HomeViaSchema, DeviceSchema, BookGuidePositionSchema, BookPracticePositionSchema, KID_IMAGE_LIMIT, canonicalSubject, type ActivityValue } from '../schema/index.ts';
 import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { spokeIn, threads } from '../schema/index.ts';
 import { MARK_MAX, MARK_MAX_POINTS, MARK_MAX_STROKES } from '../board/lecture.ts';
@@ -30,8 +30,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof
 
 export async function kidInput(ws: Workspace, tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false, now = new Date()): Promise<KidAccept> {
   if (!isObj(body) || typeof body.text !== 'string') return reject(400, 'bad_request');
-  const action = body.action === undefined ? undefined : body.action === 'submit' ? ('submit' as const) : null;
-  if (action === null) return reject(400, 'bad_request');
+  const action = body.action;
+  if (action !== undefined && action !== 'submit' && action !== 'recall') return reject(400, 'bad_request');
   const photos = await photosOf(ws, body.photos);
   if (photos === null) return reject(400, 'bad_request');
   const thread = body.thread === undefined ? undefined : typeof body.thread === 'string' && /^\d{4}-\d+$/.test(body.thread) ? body.thread : null;
@@ -96,7 +96,12 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     const door = today.messages.find((_, i) => ids[i] === (thread ?? ids.at(-1)));
     if (button ? button.kind === 'activity' && button.activity === '看课件' : door?.base === 'courseware') return reject(400, 'bad_request');
   }
-  if (!entering && !text.trim() && !action && !photos?.length) return reject(400, 'bad_request');
+  if (!entering && !text.trim() && action !== 'submit' && !photos?.length) return reject(400, 'bad_request');
+  // 「学过的课文」是已有语文课本话题里的口头提问，不接受新入口或交题。
+  if (action === 'recall' && (entering || !thread || button || lecture || photos?.length || body.practice ||
+    canonicalSubject(ws.config.tutors[tutor]?.subject) !== '语文' || today.messages.find(m => m.job === thread)?.base !== 'textbook')) {
+    return reject(400, 'bad_request');
+  }
   // 不开新话题的:要接着今天的一个话题(写了 thread 就是它,没写是最后那个);一个也没有 → 400,孩子端回首页从按钮开始
   if (!newThread) {
     const ths = threads(today.messages);

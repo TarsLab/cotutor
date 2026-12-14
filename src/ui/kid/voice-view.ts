@@ -28,6 +28,8 @@ export interface VoiceIn {
   ready: boolean;
   /** 孩子正在看随书讲解，通话重连时让出书面。 */
   guide?: boolean;
+  /** 轻点纸面后等了 350 毫秒还没有出声。 */
+  readWait?: boolean;
   holdAudio: boolean;
   /** 从麦克风开好起一直没采到非零信号的时长(毫秒)。这一下只要有过信号就一直是 0 */
   silentMs: number;
@@ -70,6 +72,7 @@ export const VOICE_SAYS = {
   enterOpen: ['我在听，直接说吧！', ''],
   connecting: ['我马上就来，等等我！', ''],
   listen: ['嗯，我在听！', ''],
+  readWait: ['等我一下，马上就读！', ''],
   more: ['好，你接着说！', ''],
   give: ['我边看边听，你说！', ''],
   silent: ['咦？我没听到声音', ''],
@@ -111,6 +114,7 @@ export function voiceView(i: VoiceIn): VoiceView {
   if (i.open && i.hearing && !i.muted) return say(i.status === 'mouth' ? 'interrupt' : 'open-kid', S.listen, { bars: true });
   // 老师在说:头像整张,不画环、不出泡泡(说的话在页底字幕条)
   if (i.status === 'mouth') return look(i.open ? (i.muted ? 'muted-tutor' : 'open-tutor') : 'tutor');
+  if (i.status === 'reading' && i.readWait && !i.open) return say('read-wait', S.readWait);
   if (!i.open && (i.status === 'lecture' || i.status === 'reading')) return look(i.status, { rest: true });
   if (i.hint === 'stop') return say('stop', S.stop);
   if (i.pending) {

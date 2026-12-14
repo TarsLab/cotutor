@@ -41,8 +41,8 @@ const MessageObjectSchema = z.object({
   from: z.enum(MESSAGE_FROM),
   /** 消息原文(不含上下文包) */
   text: z.string(),
-  /** 孩子端不打字的动作:「给老师看」(窗里的图已经交了) */
-  action: z.enum(['submit']).optional(),
+  /** 孩子点的按钮。submit 交画，recall 请老师口头回顾学过的课文。按钮文案不算孩子的原话。 */
+  action: z.enum(['submit', 'recall']).optional(),
   /**
    * 进门:孩子点了首页的砖、页铺好了,还没开口。不是一轮:没有转录、没有讲稿,text 是按钮上的字。
    * 记在话题第一条(via、activity、base、listen 都在它上面);孩子说了话、拍照交上来、按「给老师看」才起第一轮。

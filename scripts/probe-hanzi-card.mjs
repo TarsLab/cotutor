@@ -139,6 +139,7 @@ try {
   // 《小鱼吹泡泡》第一张纸的题名和正文位置见 tests/_book.ts。试用里鼠标当笔，手指单独发。
   const controls = "document.querySelector('#st-reader')";
   const sign = "document.querySelector('#cv-hold')";
+  const playLabel = "document.querySelector('#reader-play')?.textContent.trim()";
   const touch = async (x, y, ms = 50) => {
     const p = await evaluate(`(() => {
       // 原页从前面插入，按纸面位置找第一张。页脚被裁掉，两轴都照纸宽换算。
@@ -152,18 +153,24 @@ try {
   };
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await touch(400, 87);
-  ok('点题名同行的空白处打开气泡，课文不自动读', await until(`!${controls}.hidden && ${sign}.dataset.reader === '朗读'`, 12));
+  ok('点题名同行的空白处显示「从头读」，课文不自动读', await until(`!${controls}.hidden && ${sign}.dataset.reader === '朗读' && ${playLabel} === '从头读'`, 12));
   await tap('#reader-play');
   ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && document.querySelector('#st-play').hidden`, 20));
   await tap('#cv-hold');
-  ok('轻点头像打开播放控制', await until(`!${controls}.hidden && document.querySelector('#reader-play').textContent === '暂停'`, 8));
+  ok('轻点头像打开播放控制', await until(`!${controls}.hidden && ${playLabel} === '停一下'`, 8));
   await tap('#reader-play');
+  // 原地连点，不能把刚换上来的「接着读」也按下去。
+  await tap('#reader-play');
+  await sleep(450);
+  ok('连点「停一下」后仍停着，气泡显示「接着读」', await evaluate(`!${controls}.hidden && ${playLabel} === '接着读' && ${sign}.dataset.reader === '接着读'`));
   await touch(230, 174);
   await sleep(500);
-  ok('气泡外点正文只收起，保留暂停位置', await evaluate(`${controls}.hidden && ${sign}.dataset.reader === '继续读'`));
+  ok('气泡外点正文只收起，保留暂停位置', await evaluate(`${controls}.hidden && ${sign}.dataset.reader === '接着读'`));
   await touch(145, 174, 650);
   ok('长按字在签旁出田字格和注音', await until(`${card}.classList.contains('book-bubble') && ${card}.querySelector('.pk-py')?.textContent === 'zài'`, 10));
-  if (await evaluate("!!document.querySelector('#st-pick-x')")) await tap('#st-pick-x');
+  ok('签旁的查字卡没有关闭按钮', await evaluate("!document.querySelector('#st-pick-x')?.offsetWidth"));
+  await touch(400, 174);
+  ok('轻点纸面收起查字卡', await until(`${card}.hidden && ${controls}.hidden`, 8));
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await say('白纸写鼓');
   ok('翻到白纸写「鼓」弹卡', await until(`${teacherCard} && ${card}.classList.contains('free')`, 120), JSON.stringify(await evaluate(cardInfo)));

@@ -105,8 +105,8 @@ export interface KidMessage {
   photos?: string[];
   /** 这条是看完小课堂后的第一条:哪份课包、课名、画过的几处(录像照它画);again = 再看一遍又画的那条 */
   lecture?: KidLecture;
-  /** 孩子按了「给老师看」。 */
-  action?: 'submit';
+  /** 孩子按了「给老师看」或「学过的课文」。 */
+  action?: ConversationMessage['action'];
   /** 这一轮是实时的:讲稿不配音、嘴照念 */
   live?: true;
   /** 话题第一条:这一节课铺哪种页(课本、孩子拍的作业;一节课的样子另取,/api/kid/lesson) */

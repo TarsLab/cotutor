@@ -33,6 +33,7 @@ export interface ReelDesk {
   one: boolean;
   rate: number;
   read: StageRead | null;
+  choice?: { text: string; actions: string[] };
   /** ⏭ 的读屏名、读完一块后 ▶ 的读屏名;旧录像记的读到哪(place)照收,不画 */
   next1?: string;
   again?: string;
@@ -45,7 +46,14 @@ function reelDeskOk(d: ReelDesk): boolean {
   return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.shown ?? d.reading, d.readable, d.one].every(x => typeof x === 'boolean')
     && title(d.prev) && title(d.next) && [d.next1, d.again].every(s => s === undefined || title(s)) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
     && (r === null || (r && Number.isSafeInteger(r.k) && (r.s === undefined || Number.isSafeInteger(r.s)) && ['', 'playing', 'paused', 'loading'].includes(r.mode) && (r.zone === undefined || title(r.zone))))
-    && (r?.reader === undefined || (typeof r.reader?.open === 'boolean' && (r.reader.title === undefined || (Number.isSafeInteger(r.reader.title) && r.reader.title >= 0))))
+    && (d.choice === undefined || (typeof d.choice?.text === 'string' && [...d.choice.text].length <= 12 && Array.isArray(d.choice.actions)
+      && d.choice.actions.length >= 1 && d.choice.actions.length <= 3
+      && d.choice.actions.every(a => ['给点提示','讲一讲','换个讲法','再听一遍','听读音','看笔顺','学过的课文'].includes(a))))
+    && (r?.dismiss === undefined || typeof r.dismiss === 'boolean')
+    && (r?.reader === undefined || (typeof r.reader?.open === 'boolean'
+      && [r.reader.title, r.reader.preview].every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0))
+      && (r.reader.state === undefined || ['start','title','waiting','reading','paused','done'].includes(r.reader.state))
+      && [r.reader.prev, r.reader.next].every(s => s === undefined || (typeof s === 'string' && /^([上下]一[组段题栏块])?$/.test(s)))))
     && (!d.entries || (Array.isArray(d.entries) && d.entries.every(e => e && title(e.title) && Array.isArray(e.box) && e.box.length === 4 && e.box.every(Number.isFinite))))
     && (!d.menu || (Array.isArray(d.menu) && d.menu.every(e => e && day(e.day) && Number.isSafeInteger(e.n) && (e.image === null || (typeof e.image === 'string' && /^\/api\/kid\/(image|homework\/photo)\?/.test(e.image)))))));
 }
@@ -292,6 +300,7 @@ function reelParse(at: string | undefined): number {
 /** 孩子(或家长)这句在进度条上写成什么:给老师看、首页按钮字、原话 */
 export function reelSaid(m: Pick<ConversationMessage, 'text' | 'via' | 'action'>): string {
   if (m.action === 'submit') return '给老师看';
+  if (m.action === 'recall') return '学过的课文';
   if (m.via) return m.via.label;
   return m.text;
 }

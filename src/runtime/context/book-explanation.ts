@@ -38,10 +38,11 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   return { next, automatic: !!next && stuck };
 }
 
-export function practiceOfferNote({ next, automatic }: ReturnType<typeof practiceOffer>): string {
+export function practiceOfferNote({ next, automatic }: ReturnType<typeof practiceOffer>, hint: boolean): string {
   if (!next) return '本轮不标出建议按钮。';
   if (automatic) return '本轮应用会在你说完后标出「' + (next === 'hint' ? '给点提示' : '讲一讲') + '」，孩子点了才放。';
-  return '本小问只可用 [[建议 ' + (next === 'hint' ? '提示' : '讲解') + ']]。';
+  const buttons = hint ? '「给点提示」「讲一讲」' : '「讲一讲」';
+  return '要标出建议，本小问只可用 [[建议 ' + (next === 'hint' ? '提示' : '讲解') + ']]。想让孩子自己选，气泡可选' + buttons + '。';
 }
 
 /** 一条参考答案可跨几格。只取本小问覆盖的整条，没标答案的题从配套示范里摘算式或讲法。 */
@@ -122,7 +123,7 @@ function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): stri
   return words;
 }
 
-export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[] } | undefined {
+export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[]; choices: string[] } | undefined {
   const sheet = pages.find(pg => pg.n === p.page);
   const picked = zones.find(pg => pg.page === p.page);
   if (p.base !== base || !sheet || !picked || kidBookLines(sha, pages, zones).revision !== p.revision) return;
@@ -162,5 +163,11 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     text: ['孩子这次看到的范围以本轮播放进度为准。', ...method.steps.map((s, i) =>
       `第 ${i + 1} 步　${s.say}${s.caption && s.caption !== s.say ? '（字幕「' + s.caption + '」）' : ''}`)],
   };
-  return { note, progress };
+  // 讲法可能只为一道小问编过。按目前讲法所属的组和小问给老师列出选择，孩子端点开时还要再核对。
+  const hit = method.forHit ?? method.steps[p.from].hit;
+  const other = zone.explanation!.methods.some(m => m !== method && m.topic === method.topic && (!m.forHit || m.forHit === hit));
+  const choices = p.closed ? [] : ['再听一遍'];
+  if (!p.closed && p.clip === 'hint') choices.unshift('讲一讲');
+  else if (!p.closed && other) choices.unshift('换个讲法');
+  return { note, progress, choices };
 }

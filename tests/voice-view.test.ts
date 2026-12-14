@@ -4,6 +4,7 @@
 import { check, done } from './_check.ts';
 import { voiceIn, voiceView, VOICE_SAYS, VOICE_SILENT_MS, type VoiceIn } from '../src/ui/kid/voice-view.ts';
 import { VOICE_SCENES } from '../src/ui/dev/voice-scenes.ts';
+import { BUBBLE_ACTIONS, BUBBLE_WORDS } from '../src/ui/kid/bubble-actions.ts';
 import { BUBBLE_CHARS } from '../src/ui/kid/bubble-font.ts';
 
 for (const s of VOICE_SCENES) {
@@ -55,7 +56,11 @@ check('忙时轻点仍只显示「老师在想」', V({ pending: true, hint: 'bu
 // 每一句:老师的口气,短;气泡的字都在字体子集里(改了 VOICE_SAYS 跑 pnpm run gen:bubble-font)
 const lines = Object.values(VOICE_SAYS);
 check('主句不超过 12 个字、小句不超过 10 个字', lines.every(([a, b]) => [...a].length <= 12 && [...b].length <= 10), JSON.stringify(lines.filter(([a, b]) => [...a].length > 12 || [...b].length > 10)));
-const missing = [...new Set(lines.flat().join(''))].filter((c) => c.trim() && !BUBBLE_CHARS.includes(c));
+check('动作表字数、填色和描线路径', Object.entries(BUBBLE_ACTIONS).every(([name, paths]) => [...name].length <= 5 && paths.length === 2 && paths.some(p => p.startsWith('M'))));
+check('轻点书等待只说一句，出声就收，按住或开麦不会抢签', V({ status:'reading', readWait:true }).say === '等我一下，马上就读！'
+  && !V({ status:'reading' }).bubble && V({ status:'holding', readWait:true }).say === VOICE_SAYS.listen[0]
+  && V({ status:'reading', readWait:true, open:true }).press === 'toggle');
+const missing = [...new Set([...lines.flat(), ...BUBBLE_WORDS].join(''))].filter((c) => c.trim() && !BUBBLE_CHARS.includes(c));
 check('气泡的字都在站酷快乐体子集里', missing.length === 0, missing.join(''));
 check('不用「发送」「取消」这种词', !lines.flat().some((x) => /发送|取消/.test(x)));
 

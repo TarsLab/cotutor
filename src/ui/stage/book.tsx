@@ -1169,6 +1169,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const p = latest.current && lessonPage(latest.current);
     if (!p || !geoKey) return;
     if (geo.current?.key === geoKey) return;
+    // 转屏后可能马上交照片。旧页排队的视口上报不能把新照片的页顶记成孩子最后看的位置。
+    window.clearTimeout(reportTimer.current);
     let cancelled = false;
     setPhase('loading');
     (async () => {

@@ -1,5 +1,6 @@
 /**
  * API 脑的只读工具:read_file、glob、grep_search,名字与参数同 qwen 那三样(家长端的工具清单、工具分类照旧认)。
+ * 语文课可另带 lookup_textbook，只交一个字词给运行层，模型不能指定课本或页码。
  * 只读 roots 里的(workspace 根与 vault,runner 的 readDirsOf):真实路径出了 roots 不读(符号链接越界也算),隐藏目录(.cotutor、.git、.obsidian)不读;
  * 单文件、每次返回的字数、查找的文件数都有上限;只读文本(教材、日记、档案),图片读不了——本轮的照片已经附在消息里。
  */
@@ -8,6 +9,7 @@ import { open, readdir, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
+import { TextbookWordSchema } from '../schema/zones.ts';
 
 const TEXT = new Set(['.md', '.txt', '.json', '.csv', '.tsv', '.yaml', '.yml']);
 const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic']);
@@ -67,7 +69,8 @@ const outside = (rel: string): boolean => rel === '..' || rel.startsWith(`..${se
  * 这轮的只读工具。roots[0] 是相对路径的起点(workspace 根);images = 本轮已经附在消息里的照片(绝对路径),老师去读它们时告诉它已经看得到了。
  * 返回类型要写明:推断出的类型引到 pnpm 里 @ai-sdk 的深路径,build 出 .d.ts 时报 TS2742(typecheck 不出 .d.ts,看不见)。
  */
-export function readOnlyTools(roots: readonly string[], opts: { images?: readonly string[] } = {}): ToolSet {
+export function readOnlyTools(roots: readonly string[], opts: { images?: readonly string[]; lookupTextbook?: (word: string) => Promise<string> } = {}): ToolSet {
+  const lookup = opts.lookupTextbook;
   let real: Promise<string[]> | null = null;
   const realRoots = (): Promise<string[]> => (real ??= Promise.all(roots.map((r) => realpath(r).catch(() => null))).then((rs) => [...new Set(rs.filter((r): r is string => r !== null))]));
   const attached = new Set(opts.images ?? []);
@@ -127,6 +130,11 @@ export function readOnlyTools(roots: readonly string[], opts: { images?: readonl
   };
 
   return {
+    ...(lookup ? { lookup_textbook: tool({
+      description: '在孩子学校已学范围内跨册查一个生字或词语，按字面查。返回最相关的几课、页码和原句片段。排第一的课供作业田字格选图。',
+      inputSchema: z.object({ word: TextbookWordSchema.describe('一个字或一个词，只写汉字') }),
+      execute: async ({ word }) => lookup(word),
+    }) } : {}),
     read_file: tool({
       description: '读 workspace 或 vault 里的一个文本文件(教材、日记、档案)。file_path 给绝对路径(上下文包里给的就是);长文件分页,offset 是从第几个字接着读。图片读不了,本轮的照片已经附在消息里。',
       inputSchema: z.object({ file_path: z.string().min(1).max(1000), offset: z.number().int().min(0).max(FILE_MAX).optional() }),

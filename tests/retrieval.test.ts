@@ -1,10 +1,12 @@
 /** 取材(《vault重构方案》§6,2026-10-30):孩子问到的字查生字表、提到的课带口径、日记里查以前讲过的骨架;只做关键词与标题匹配,记来源。 */
-import { askedChars, lookup, parseTextbook } from '../src/memory/retrieval.ts';
+import { askedChars, askedWord, lookup, parseTextbook } from '../src/memory/retrieval.ts';
 import { textHash } from '../src/memory/vault-notes.ts';
 import { check, done } from './_check.ts';
 
 // ---- 孩子在问哪个字(ray 的真话) ----
 check('「X怎么写」:两个字的词也抓;前面的称呼不算', askedChars('老师宇宙怎么写').join() === '宇,宙' && askedChars('海字怎么写').join() === '海');
+check('跨册检索保留原词，泛指「这个字」不查「个」', askedWord('老师，闪电怎么写') === '闪电' && !askedWord('这个字怎么写') && !askedWord('我想问这个字怎么读'));
+check('口头问课名可直接查三字词', askedWord('老师蒲公英是在哪一篇课文学的') === '蒲公英' && askedWord('蒲公英怎么读') === '蒲公英');
 check('「X字的…」「X字不能…」:抓 X', askedChars('嗯，赵字的古古文的字。').join() === '赵' && askedChars('老师，更字不能加一个赢赢吗？').join() === '更' && askedChars('报告，一字的拼音怎么写？').join() === '一');
 check('引号里的:抓', askedChars('一个“一”的组词。').join() === '一' && askedChars('「瀑布」是什么').join() === '瀑,布');
 check('不是在问字:拼音、作文、这道题都不算', askedChars('这篇作文怎么写？').length === 0 && askedChars('这道题怎么做？我不会做。').length === 0 && askedChars('画一幅图').length === 0);

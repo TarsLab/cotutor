@@ -189,7 +189,7 @@ export function ruleZonesOf(cacheDir: string, index: BookIndex): Promise<Record<
  * 已安装的册按请求页号读。旧 vault 的逐页文件允许外部改动，兼容读取时重新核对。
  * problems = vault 里读不过形状的页(给家长端报一行)
  */
-export async function bookZones(textbooksDir: string, cacheDir: string, index: BookIndex, wanted?: readonly number[]): Promise<BookZones & { problems: string[] }> {
+export async function bookZones(textbooksDir: string, cacheDir: string, index: BookIndex, wanted?: readonly number[], readOnly = false): Promise<BookZones & { problems: string[] }> {
   const root = vaultZonesDir(textbooksDir, index.sha);
   const dir = indexGeneration.get(index) ?? await activeZoneDir(root);
   const immutable = generationId(index);
@@ -198,7 +198,7 @@ export async function bookZones(textbooksDir: string, cacheDir: string, index: B
   const v = await readPages(dir, files);
   const problems = [...v.bad.map((f) => `教材/.zones/${index.sha}/${f} 读不出来,这一页的分块照规则出的`), ...(v.old.length ? [`教材/.zones/${index.sha}/ 里有 ${v.old.length} 页是旧版的分块(${v.old.slice(0, 3).join('、')}${v.old.length > 3 ? '…' : ''}),用不上了,照规则出的;要重新分块`] : [])];
   if (wanted ? wanted.every(n => v.pages[n]) : index.pages.every(p => v.pages[p.n])) return { rules: {}, vault: v.pages, problems };
-  if (dir === root) return { rules: await ruleZonesOf(cacheDir, index), vault: v.pages, problems };
+  if (dir === root && !readOnly) return { rules: await ruleZonesOf(cacheDir, index), vault: v.pages, problems };
   // 局部交付的包也先读已有的课。pickZones 首次选到缺页的一课才需要这份默认分块。
   return {
     vault: v.pages, problems,

@@ -8,7 +8,7 @@
  *   瘦法只由那一轮自己的记录定,下一轮发出去的开头和上一轮一样,百炼的缓存接得上;原始记录不动
  * - 整段压缩(runner 在上下文过了 32k 的下一轮给 compact):之前的历史不再发,前情(应用照索引拼的)放在这一轮的消息前头,
  *   最近交的照片带过来;这一轮记 compacted,以后从它算起
- * - 工具:这轮带工具(read / on)就给只读的三样(./api-tools.ts),不带就一样没有;一轮最多来回 maxSteps 次
+ * - 工具:这轮带工具(read / on)就给只读工具(./api-tools.ts，语文课可查已学字词),不带就一样没有;一轮最多来回 maxSteps 次
  * - 思考:三档(low 不想、medium 想一点、high 不限;带工具的轮次至少想一点)。qwen3.8 系列、qwen4 系列发 reasoning_effort(effortOf,两代的档不一样),
  *   别的模型按 thinking_budget 卡;2026-10-31 Ray 上对照过:qwen3.8-max 卡 1024 时有照片的话题每轮想满,首句 18 秒,qwen 运行时 6 秒
  * - .log 落统一事件(一行一条 BrainEvent),孩子端的流式讲稿、家长端看原文、转录、工具清单都走原来那套读法;
@@ -305,7 +305,7 @@ export class ApiBrain {
             model: alibaba(runtime.model),
             ...(req.systemBody ? { system: req.systemBody } : {}),
             messages: [...past, user],
-            ...(req.tools !== 'off' ? { tools: readOnlyTools(req.readDirs, { images }) } : {}),
+            ...(req.tools !== 'off' ? { tools: readOnlyTools(req.readDirs, { images, lookupTextbook: req.lookupTextbook }) } : {}),
             stopWhen: isStepCount(runtime.maxSteps ?? DEFAULT_STEPS),
             maxRetries: 0,
             abortSignal: abort.signal,

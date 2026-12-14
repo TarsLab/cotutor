@@ -78,6 +78,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   // 老师写给他看(tests/board-page.test.ts、scripts/probe-hanzi-card.mjs):圈了再写几个汉字弹田字格;「写算式」写在白纸条上;「白纸写鼓」翻到白纸写
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写给我看')) parts.push('闪电，就这样写。[[看 第 3 题]] [[圈 心理辅导室]] [[写 闪电]]\n你照着写进括号里。[[请 写]]');
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写算式')) parts.push('我们列个算式。[[看 第 3 题]] [[写 23 + 18 =]]\n你算一算。');
+  if (msg.includes('写泡泡')) parts.push('想想水里的小鱼。[[看 第 3 题]] [[圈 心理辅导室]] [[写 泡泡]]');
   if (msg.includes('白纸写鼓')) parts.push('鼓是这样写的。[[翻 白纸]] [[写 鼓]]\n你照着写一个。[[请 写]]');
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本') || prompt.includes('底: "英语书')) && msg.includes('讲题')) parts.push('我们看第 3 题。[[看 第 3 题]] [[圈 心理辅导室]]\n你把东面的两间圈出来。[[请 圈]]');
   parts.push(`${resumed ? '接着说:' : '第一次说:'}${lastLine}`);

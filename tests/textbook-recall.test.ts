@@ -1,0 +1,155 @@
+/** 语文老师查字词和作业本取图要认同一本、同一页。几册故意用同名课，书签前后各有一个词。 */
+import './_check.ts';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFDocument, loadImage } from '@napi-rs/canvas';
+import { bookIndexOf, lessonBookOf, tongbianPages } from './_book.ts';
+import { dictationBook } from './_dictation-book.ts';
+import { startFakeChat } from './_fake-bailian-chat.ts';
+import { writeKeys } from './_keys.ts';
+import { buildBookIndex } from '../src/memory/textbook-index.ts';
+import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { ZonePageSchema, zonesKidPage } from '../src/schema/zones.ts';
+import { lookupTextbook, recallInBook, recallMatches } from '../src/runtime/textbook-recall.ts';
+import { textbookIllustration } from '../src/memory/textbook-illustration.ts';
+import { packDryRun } from '../src/runtime/runner.ts';
+
+const ix = bookIndexOf(), zones = lessonBookOf(ix.file, ix).zones;
+const find = (word: string, n = 2) => recallInBook(ix, zones, n, word);
+assert.equal(find('井沿').length, 0);
+assert.equal(find('飞呀飞').length, 0);
+assert.equal(find('飞呀飞', 3)[0].page, '第2页');
+assert.ok(!find('月亮')[0].excerpt.includes('井沿'));
+assert.equal(find('泡', 3)[0].source, '认字栏');
+assert.equal(find('泡')[0].source, '题名');
+assert.equal(find('圆像', 3).length, 0); // 相邻的两个生字不是词
+assert.equal(find('说一说', 3).length, 0); // 课后题
+assert.equal(find('水')[0].picture, undefined);
+assert.equal(find('小鱼')[0].picture?.automatic, true);
+assert.equal(find('.*').length, 0);
+const tables = lessonBookOf(dictationBook.file, dictationBook).zones;
+assert.equal(recallInBook(dictationBook, tables, 2, '四海为家').length, 0);
+assert.equal(recallInBook(dictationBook, tables, 3, '四海为家')[0].source, '词语表');
+assert.equal(recallInBook(dictationBook, tables, 3, '宽')[0].source, '写字表');
+assert.equal(recallInBook(dictationBook, tables, 9, '花园')[0].lesson, '场景歌');
+
+const page = zones.rules[2];
+page.zones.push({ id: 'fish', label: '插图', kind: 'figure', box: [50, 510, 900, 810] });
+assert.deepEqual(find('小鱼')[0].picture, { page: 2, box: [50, 510, 900, 810] });
+page.illustrations = [{ words: ['月亮'], box: [50, 500, 900, 800] }];
+page.zones[0].teacher = { note: '保密内容' };
+assert.ok(ZonePageSchema.safeParse(page).success);
+assert.ok(!ZonePageSchema.safeParse({ ...page, illustrations: [{ words: ['月亮'], box: [900, 500, 50, 800] }] }).success);
+assert.ok(!JSON.stringify(zonesKidPage(page)).includes('illustrations'));
+assert.ok(!JSON.stringify(find('月亮')).includes('保密内容'));
+assert.equal(find('保密内容').length, 0);
+assert.deepEqual(find('月亮')[0].picture, { page: 2, box: [50, 500, 900, 800] });
+assert.equal(find('小鱼')[0].picture, undefined);
+zones.rules[3].illustrations = [{ words: ['小鱼'], box: [100, 400, 900, 700] }];
+assert.equal(find('小鱼', 3)[0].picture?.page, 3);
+
+const base = buildBookIndex(tongbianPages(), { title: ix.title, file: ix.file, sha: ix.sha });
+const pack = parseZonePack(readFileSync(new URL('fixtures/anthology.zones.json', import.meta.url), 'utf8'));
+const anthology = materializePack(pack, base);
+const poems = { rules: {}, vault: Object.fromEntries(anthology.pages.map(p => [p.page, p])) };
+assert.deepEqual(recallInBook(anthology.index, poems, 2, '松间').map(h => h.lesson), ['山路']);
+poems.vault[2].illustrations = [{ words: ['松间'], box: [100, 700, 900, 940] }];
+assert.equal(recallInBook(anthology.index, poems, 2, '松间')[0].picture, undefined);
+
+const home = mkdtempSync(join(tmpdir(), 'cotutor-recall-'));
+process.env.HOME = home;
+const fake = await startFakeChat({ reply: body => ({
+  ...(body.tools?.some(t => t.function.name === 'lookup_textbook') ? { tool: { name: 'lookup_textbook', args: { word: '井沿' } } } : {}),
+  text: '你想起哪一课了？[[写 井沿]]',
+}) });
+const { initWorkspace } = await import('../src/app/cli/init.ts');
+const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { createContext, route } = await import('../src/app/http/app.ts');
+const tutor = 'chinese-tutor', now = new Date(2026, 11, 7, 14), date = '2026-12-07';
+const current = '语文二年级上册-统编版.pdf', old = '语文一年级下册-人教统编版.pdf';
+const next = '语文二年级下册-统编版.pdf', other = '语文一年级下册-另一版.pdf';
+try {
+  const { root } = await initWorkspace({ slug: 'recall', grade: 2, dir: join(home, 'ws'), now });
+  const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
+  cfg.runtimes.api = { api: 'bailian', model: 'qwen-test' };
+  cfg.tutors[tutor].runtime = 'api';
+  cfg.tutors[tutor].book = current;
+  writeFileSync(config, JSON.stringify(cfg));
+  writeKeys(home, { payg: 'local-recall', workspaceId: 'ws-test' });
+  const ws = loadWorkspace(root), dir = ws.paths.textbooks, cache = join(root, '.cotutor', 'textbooks');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(cache, { recursive: true });
+  const marks = new Map<string, string>();
+  for (const file of [current, old, next, other]) {
+    const doc = new PDFDocument();
+    for (let n = 1; n <= 3; n++) {
+      const g = doc.beginPage(520, 736);
+      g.font = '22px sans-serif'; g.fillText(file, 22, 110);
+      if (n === 3) { g.fillStyle = '#227aba'; g.fillRect(46, 460, 410, 180); }
+      doc.endPage();
+    }
+    const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+    writeFileSync(join(dir, file), pdf);
+    writeFileSync(join(cache, sha + '.json'), JSON.stringify({ ...ix, sha, file }));
+    marks.set(file, join(root, 'school-progress', createHash('sha256').update(pdf).digest('hex') + '.json'));
+  }
+  const mark = (file: string, page: number | null) => writeFileSync(marks.get(file)!, JSON.stringify({ revision: 1, current: page ? { page } : null }));
+  const matches = (word: string) => recallMatches(ws, tutor, now, word);
+  assert.deepEqual(await matches('井沿'), []);
+  mkdirSync(join(root, 'school-progress'), { recursive: true });
+  mark(current, 2); mark(next, 3); mark(other, 3);
+  const activity = { name: '检查作业', params: {} };
+  const dry = await packDryRun(ws, tutor, { from: 'kid', at: now, text: '井沿怎么写', activity });
+  assert.match(dry.pack.lookup?.at(-1) ?? '', /井沿.*一年级下册.*小鱼吹泡泡/);
+  assert.equal(existsSync(join(cache, 'zones')), false);
+  assert.deepEqual((await matches('井沿')).map(m => m.file), [old]);
+  assert.deepEqual((await matches('小鱼')).map(m => m.file), [current, old]);
+  assert.deepEqual(await recallMatches(ws, 'math-tutor', now, '小鱼'), []);
+  mark(old, 2);
+  assert.equal((await matches('井沿')).length, 0);
+  mark(old, null);
+  assert.deepEqual((await matches('小鱼')).map(m => m.file), [current]);
+  mark(old, 3);
+  mark(current, 999);
+  assert.deepEqual((await matches('小鱼')).map(m => m.file), [old]);
+  mark(current, 2);
+  const answer = await lookupTextbook(ws, tutor, now, '井沿');
+  assert.match(answer, /一年级下册.*第2页/);
+  assert.doesNotMatch(answer, /二年级|另一版|\.pdf|\.zones/);
+  assert.equal(await textbookIllustration(dir, old, { page: 2, box: [0, 0, 1000, 1000], automatic: true }), null);
+  const ctx = createContext(ws, { env: { ...process.env, COTUTOR_BRAIN_ENDPOINT: fake.baseURL }, now: () => now });
+  const ask = async (name: string) => {
+    const started = await ctx.runner.send(tutor, { from: 'kid', text: '井沿怎么写', newThread: true, activity: { name, params: {} } });
+    const index = await started.done;
+    return { thread: started.thread, message: index.messages.find(m => m.job === started.job)! };
+  };
+  await ask('检查作业');
+  assert.equal(fake.requests[0].tools, undefined);
+  assert.ok(JSON.stringify(fake.requests[0].messages).includes('按学校进度查「井沿」'));
+  ws.config.tutors[tutor].policy = { tools: 'on' };
+  const { thread, message } = await ask('检查作业');
+  assert.equal(message.result, 'ok');
+  assert.equal(message.tools?.[0]?.name, 'lookup_textbook');
+  assert.equal(message.tools?.[0]?.arg, '井沿');
+  assert.equal(message.tools?.[0]?.ok, true);
+  assert.ok(JSON.stringify(fake.requests.at(-1)?.messages.at(-1)).includes('一年级下册'));
+  const image = (word: string) => route('GET', '/api/kid/homework/illustration?' + new URLSearchParams({ tutor, date, thread, word }), ctx);
+  const art = await image('井沿');
+  assert.equal(art.contentType, 'image/jpeg');
+  assert.equal(art.cacheControl, 'no-store');
+  const result = await loadImage(art.body as Buffer);
+  assert.ok(result.width <= 480 && result.height <= 300 && result.width > result.height);
+  assert.equal((await image('小鱼')).status, 204);
+  assert.equal((await image('../井沿')).status, 204);
+  mark(old, 2);
+  assert.equal((await image('井沿')).status, 204);
+  await ask('看图说话');
+  assert.ok(!fake.requests.at(-1)?.tools?.some(t => t.function.name === 'lookup_textbook'));
+  console.log('按学校书签跨册查字词，老师工具、口头提问和田字格只用已学的课文。');
+} finally {
+  await fake.close();
+  rmSync(home, { recursive: true, force: true });
+}

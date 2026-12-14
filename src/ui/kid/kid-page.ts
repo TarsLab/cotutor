@@ -202,6 +202,11 @@ ${faviconLinks()}
   #st-pick .pk-py { height:40px; line-height:40px; font:500 29px Arial, Helvetica, sans-serif; color:#8c3c50; white-space:nowrap; }
   /* 老师写的田字格(一节课的 hanzi):字卡的绿格子,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
      格边 --side 由 tcLayout 算(最大 168,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
+  #st-pick .tc { display:flex; align-items:center; gap:14px; }
+  #st-pick .tc-art { display:block; flex:none; width:min(208px, 26vw); height:var(--side); object-fit:contain; align-self:flex-end; }
+  #st-pick .tc-art[hidden] { display:none; }
+  #st-pick .tc.stack { flex-direction:column; gap:8px; }
+  #st-pick .tc.stack .tc-art { align-self:center; width:min(240px, 56vw); height:min(108px, 15vh); }
   #st-pick .tc-rows { display:flex; flex-direction:column; align-items:center; gap:10px; }
   #st-pick .tc-row { display:flex; gap:16px; justify-content:center; align-items:flex-start; }
   #st-pick .tc-word { display:flex; }
@@ -1767,6 +1772,7 @@ __PHONICS_JS__
   const relayout = () => {
     S.device = debug.get('device') || deviceFor(innerWidth, innerHeight);
     if (S.reel) reelTick();
+    if (tcOpen() !== null) tcFitArt();
   };
   let relayoutTimer = null;
   window.addEventListener('resize', () => { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(relayout, 150); });
@@ -1863,7 +1869,12 @@ __PHONICS_JS__
     }
     const below = st.height - y2 - gap - edge, above = y1 - gap - edge;
     const down = below >= hgt || below >= above;
-    const left = Math.max(edge, Math.min(st.width - w - edge, (x1 + x2) / 2 - w / 2));
+    const art = box.querySelector('.tc-art:not([hidden])');
+    const sign = art ? $('#cv-hold').getBoundingClientRect() : null;
+    const clear = sign && w + sign.width + edge * 2 <= st.width ? sign.width + edge : edge;
+    const min = sign && sign.left < st.left + st.width / 2 ? clear : edge;
+    const max = sign && sign.left >= st.left + st.width / 2 ? clear : edge;
+    const left = Math.max(min, Math.min(st.width - w - max, (x1 + x2) / 2 - w / 2));
     const top = down ? Math.min(y2 + gap, st.height - hgt - edge) : Math.max(edge, y1 - gap - hgt);
     box.classList.add('anch'); box.classList.toggle('below', down); box.classList.toggle('above', !down);
     box.style.left = left + 'px'; box.style.top = top + 'px';
@@ -1907,6 +1918,34 @@ __PHONICS_JS__
     if (side < 64 && rows.some((r) => r.length > 1)) { rows = rows.flat().map((w) => [w]); side = fit(rows); }
     return { rows, side: Math.max(40, side) };
   };
+  // 只在语文作业本上给单个字词配图。异步取图不挡写字，换卡或收卡后晚到的图不落到下一张。
+  let tcAnchor = null;
+  const tcFitArt = () => {
+    const box = $('#st-pick'), img = box.querySelector('.tc-art');
+    if (!img || !LS.l?.hanzi) return;
+    const el = img.parentElement, st = $('#stage');
+    const { side } = tcLayout([[LS.l.hanzi.text]]);
+    el.style.setProperty('--side', side + 'px');
+    el.style.setProperty('--pyf', Math.max(13, Math.round(side * 0.17)) + 'px');
+    el.classList.remove('stack'); img.hidden = false;
+    if (box.offsetWidth > st.clientWidth - $('#cv-hold').offsetWidth - 24) el.classList.add('stack');
+    if (box.offsetHeight > st.clientHeight - 96) img.hidden = true;
+    if (tcAnchor) pickPlace(tcAnchor);
+  };
+  const tcIllustrate = (hz, el) => {
+    if (REEL || BP.base !== 'homework' || lessonPage(LS.l)?.kind !== 'photo' || !S.day?.date || !S.thread ||
+        !S.tutor || hz.text.includes(' ')) return;
+    const img = new Image();
+    img.className = 'tc-art'; img.alt = '课文插图';
+    img.onload = () => {
+      if (!el.isConnected || tcOpen() !== hz.n) return;
+      el.append(img);
+      cvGhost(true);
+      tcFitArt();
+    };
+    // 书签可以回退。WebKit 同页会复用已解码的图（2026-12-14），同一个词重新开卡时也重新取。
+    img.src = hwUrl('illustration') + '&word=' + encodeURIComponent(hz.text) + '&v=' + Date.now();
+  };
   const tcCard = (hz) => {
     const { rows, side } = tcLayout(hanziRows(hz.text) || [hz.text.split(' ')]);
     const many = Array.from(hz.text.split(' ').join('')).length > 1;
@@ -1935,14 +1974,18 @@ __PHONICS_JS__
     if (!hz) { if (open !== null) pickHide(true); return; }
     if (open === hz.n) return;
     if (open !== null) pickHide(true); else if (!$('#st-pick').hidden) pickHide();
-    floatShow({ kind: 'teacher', ...tcCard(hz) });
+    const card = tcCard(hz);
+    tcAnchor = null;
+    floatShow({ kind: 'teacher', ...card });
     const box = $('#st-pick');
     box.dataset.n = String(hz.n);
     box.classList.toggle('free', lessonPage(LS.l)?.kind === 'white');
+    tcIllustrate(hz, card.el);
   };
   /** 舞台报来那一处在屏幕上哪:贴着它;出了窗、没贴着哪就回到角上 */
   const tcPlace = (n, at) => {
     if (tcOpen() !== n) return;
+    tcAnchor = Array.isArray(at) ? at : null;
     if (Array.isArray(at)) { pickPlace(at); return; }
     const box = $('#st-pick');
     box.classList.remove('anch', 'above', 'below'); box.style.left = ''; box.style.top = '';

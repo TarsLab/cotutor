@@ -23,6 +23,8 @@ import { actsGuide } from '../board/acts-guide.ts';
 import { activityBase, usesSchoolProgress, parseActivity, renderTutorSection } from './activity.ts';
 import { activityFile } from './activities.ts';
 import { readActivity, threadActivity } from './activity-state.ts';
+import { lookupTextbook, recallPicture } from './textbook-recall.ts';
+import { askedWord } from '../memory/retrieval.ts';
 import { createBrain, getRuntime, type BrainExecutor, type BrainRequest, type RunPlan, type ToolSet } from '../brain/index.ts';
 import { lineFlags, parseBoard } from '../board/parse.ts';
 import { clockLabel, lectureLines } from '../board/lecture.ts';
@@ -343,6 +345,14 @@ export function readDirsOf(ws: Workspace): string[] {
   return [...new Set([ws.root, ws.paths.vault])];
 }
 
+/** 不带工具的口头提问，替老师查一个完整字词。教材笔记里的会认、会写分类照旧保留。 */
+async function attachWordRecall(pack: ContextPack, ws: Workspace, tutor: string, now: Date, text: string, readOnly = false) {
+  const word = askedWord(text);
+  if (!word) return;
+  const result = await lookupTextbook(ws, tutor, now, word, readOnly).catch(() => '');
+  if (result) (pack.lookup ??= []).push('按学校进度查「' + word + '」 ' + result);
+}
+
 /** 课堂和干跑都从同一册取进度。干跑即使需要重建索引也不写缓存。 */
 async function schoolContext(ws: Workspace, file: string, opts: { index?: LessonBook['index']; readOnly?: boolean; needIndex?: boolean; methods?: boolean } = {}) {
   let index = opts.index;
@@ -387,6 +397,8 @@ export async function packDryRun(ws: Workspace, tutor: string, input: { from: Me
     });
   }
   const policy = resolvePolicy(ws.config, tutor);
+  if (policy.tools !== 'on' && input.from === 'kid' && usesSchoolProgress(def) && canonicalSubject(t.subject) === '语文')
+    await attachWordRecall(pack, ws, tutor, input.at, input.text, true);
   // 和 send 同一条规矩:孩子的话不带工具时,只有工具才用得上的路径不进包
   if (policy.tools !== 'on' && input.from === 'kid') { delete pack.refs; delete pack.vault; }
   const parts = await systemParts(ws, tutor, act);
@@ -1082,6 +1094,25 @@ export class Runner {
   }
   private pinyinOf: { key: string; read: Promise<(word: string) => string[]> } | null = null;
 
+  /** 只给启用了学校进度的语文作业本取图。实时嘴念到「写」时整轮讲稿可能还没落盘。 */
+  async homeworkIllustration(tutor: string, date: string, thread: string, word: string): Promise<Buffer | null> {
+    const ws = this.getWs();
+    if (canonicalSubject(ws.config.tutors[tutor]?.subject) !== '语文') return null;
+    const { messages } = await readIndex(ws, tutor, date);
+    const activity = threadActivity(messages, thread);
+    const def = activity && await readActivity(ws, tutor, activity.name);
+    if (def?.base !== 'homework' || !usesSchoolProgress(def)) return null;
+    const lesson = await readLesson(ws, tutor, date, thread);
+    if (!lesson.pages.some(p => p.kind === 'photo' && p.day)) return null;
+    if (lesson.hanzi?.text !== word) {
+      const last = messages[threads(messages).lastIndexOf(thread)];
+      const active = this.active.get(tutor);
+      const section = last?.section ?? (active && active.date === date && active.job === last?.job ? active.partial : null);
+      if (!section || !sectionActs(section).some(a => a.k === '写' && a.text === word)) return null;
+    }
+    return recallPicture(ws, tutor, (this.opts.now ?? (() => new Date()))(), word);
+  }
+
   /** 正在回的那条已经出来的讲稿(流式);没在跑或还没出来 → null */
   partial(tutor: string): BoardSection | null {
     return this.active.get(tutor)?.partial ?? null;
@@ -1255,7 +1286,11 @@ export class Runner {
     // 系统任务带只读的(以前是整份白名单,照片里一句话就能让老师拿 Bash 读写 workspace 外);policy.tools: on 的老师总是整份。
     // 不带的那轮,只有工具才用得上的路径(refs / vault)不进包
     const tools: ToolSet = course || actDef?.base === 'courseware' ? 'off' : policy.tools === 'on' ? 'on' : input.from !== 'kid' || seen.length > 0 ? 'read' : 'off';
-    if (tools === 'off') { delete pack.refs; delete pack.vault; }
+    const recall = input.from === 'kid' && !course && usesSchoolProgress(actDef) && canonicalSubject(t.subject) === '语文';
+    if (tools === 'off') {
+      delete pack.refs; delete pack.vault;
+      if (recall) await attachWordRecall(pack, ws, tutor, now, input.text);
+    }
     if (seen.length) { pack.photos = seen; pack.photoFiles = seen.map((p) => join(ws.root, p)); }
     if (last?.backMinutes !== undefined && !input.bookkeep) pack.backMinutes = last.backMinutes;
     if (les?.problem) activityWarn.push(les.problem);
@@ -1283,6 +1318,7 @@ export class Runner {
     if (courseView && ((course && course.lesson.at !== courseView) || (await courseLesson(ws, tutor, date, thread))?.lesson.at !== courseView)) throw new UsageError('课件已更新');
     const prompt = buildContextPack(pack, text, policy.contextPack);
     const req: BrainRequest = { agent: tutor, prompt, systemBody, runtime: input.runtime ?? t.runtime, effort: policy.effort, tools, readDirs: readDirsOf(ws), session, ...(compact ? { compact: { digest: threadDigest(index.messages.filter((m, i) => known[i] === thread && (!courseView || m.courseView === courseView))) } } : {}), ...(images.length ? { images } : {}), ...(slate?.boards.length ? { boards: slate.boards } : {}) };
+    if (recall && tools !== 'off') req.lookupTextbook = word => lookupTextbook(ws, tutor, now, word);
     const plan = this.brain.plan(req);
 
     // 原声:落在这轮旁边(删话题一起删);写不下就当没有,消息照发

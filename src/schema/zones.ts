@@ -123,6 +123,9 @@ export const ZoneFieldsSchema = z.object({
 });
 export const ZoneSchema: z.ZodType<Zone> = z.lazy(() => ZoneFieldsSchema.extend({ children: z.array(ZoneSchema).optional() }));
 
+/** 跨册查字和按字词配图都只认一个字词，长度沿用田字格的总字数上限。 */
+export const TextbookWordSchema = z.string().regex(/^\p{Script=Han}{1,8}$/u);
+
 export const ZonePageSchema = z.object({
   /** 协议版本(课本的写 ZONE_FORMAT;练习册的不写) */
   v: z.literal(ZONE_FORMAT).optional(),
@@ -133,6 +136,11 @@ export const ZonePageSchema = z.object({
   /** 页的种类(课本的写) */
   kind: z.enum(PAGE_KINDS).optional(),
   zones: z.array(ZoneSchema),
+  /** 语文作业回想课文用的插图。独立于点读块，允许重叠。空数组表示这一页不取图，字词和框只留在服务端。 */
+  illustrations: z.array(z.object({
+    words: z.array(TextbookWordSchema).min(1).max(64),
+    box: PermilleBoxSchema.refine(([l, t, r, b]) => l < r && t < b),
+  })).max(32).optional(),
   /** 不在哪一块里的作答区(块外面的田字格) */
   regions: z.array(ZoneRegionSchema).optional(),
   /** 候选里不是孩子要写的格(装饰的框、图里的格):列它们的 id,textbook-zone check 不再说漏了 */
@@ -270,7 +278,8 @@ function partZones(page: ZonePage, entry: BookLesson): ZonePage {
     const { say: _say, teacher: _teacher, ...rest } = z;
     return [{ ...rest, box: [z.box[0], Math.max(top, z.box[1]), z.box[2], Math.min(bottom, z.box[3])], rows, children, regions, objects }];
   }
-  return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)) };
+  return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)),
+    ...(page.illustrations ? { illustrations: page.illustrations.filter(({ box }) => box[1] >= top && box[3] <= bottom) } : {}) };
 }
 
 /** 编程助手在草稿里写的行号:一行「L4」,一行里隔开的第二截「L4.2」(textbook-zone prep 的页面数据) */

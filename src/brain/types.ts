@@ -6,7 +6,7 @@
 export type ToolKind = 'read' | 'search' | 'other';
 export function toolKind(name: string): ToolKind {
   if (name === 'read_file') return 'read';
-  return name === 'glob' || name === 'grep_search' ? 'search' : 'other';
+  return name === 'glob' || name === 'grep_search' || name === 'lookup_textbook' ? 'search' : 'other';
 }
 
 /**

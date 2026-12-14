@@ -30,9 +30,10 @@ export interface Retrieved {
 
 const HAN = '\\p{Script=Han}';
 /** 孩子问字的几种说法;抓到的是要查的字词 */
+const ASK_CHAR = /(\p{Script=Han})(?<![这那哪一]个)字(?=的|是|不|能|要|有|怎|呢)/gu;
 const ASKS = [
   new RegExp(`(${HAN}{1,2}?)(?:这个字|字)?怎么(?:写|读|念|拼|组词)`, 'gu'),
-  new RegExp(`(${HAN})字(?=的|是|不|能|要|有|怎|呢)`, 'gu'),
+  ASK_CHAR,
   new RegExp(`[「“"](${HAN}{1,4})[」”"]`, 'gu'),
 ];
 /** 抓到了也不是在问字的 */
@@ -48,6 +49,16 @@ export function askedChars(text: string): string[] {
     }
   }
   return out.slice(0, 6);
+}
+
+/** 口头查课文时保留整个词，先取引号里指明的字词。家长笔记仍按单字取材。 */
+export function askedWord(text: string): string | null {
+  const quoted = /[「“"](\p{Script=Han}{1,8})[」”"]/u.exec(text)?.[1];
+  if (quoted) return quoted;
+  const question = /(?:^|[，。！？、,?\s])(?:老师)?(?:请问|我想问|我想知道)?(\p{Script=Han}{1,8}?)(?:这个[字词]|字)?(?:怎么(?:写|读|念|拼|组词)|(?:是|是在|在|出自)?哪一?[课篇])/u;
+  const word = question.exec(text)?.[1];
+  if (word && !NOT_WORDS.has(word) && !/(?:哪个|作文|拼音|题目)$/.test(word)) return word;
+  return text.matchAll(ASK_CHAR).next().value?.[1] ?? null;
 }
 
 /** 读一册教材:每个 H2 一课;围栏里的不算 */

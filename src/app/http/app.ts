@@ -23,7 +23,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -926,7 +926,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 404, json: { error: 'not_found' } };
     }
     // 照片册：GET photo 是目录缩图(原图)；GET cover 是首页封面上那张(裁好、缩好，v 是指纹)；GET days 是目录；GET past 只取窗里的 src。
-    // POST earlier 按话题、游标向前接两周，不开老师的一轮。
+    // GET illustration 只取语文作业里这个字词的课文插图。POST earlier 按话题、游标向前接两周，不开老师的一轮。
     if (p.startsWith('/api/kid/homework/')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const t = ws.config.tutors[tutor];
@@ -946,6 +946,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!DATE_RE.test(cursor)) return { status: 400, json: { error: 'bad_request' } };
         const batch = await earlierPhotos(ws, tutor, date, thread, cursor);
         return batch ? { status: 200, json: batch } : { status: 404, json: { error: 'not_found' } };
+      }
+      if (p === '/api/kid/homework/illustration' && method === 'GET') {
+        const word = q.get('word') ?? '';
+        const image = TextbookWordSchema.safeParse(word).success
+          ? await ctx.runner.homeworkIllustration(tutor, date, thread, word).catch(() => null) : null;
+        return image ? { status: 200, body: image, contentType: 'image/jpeg', cacheControl: 'no-store' }
+          : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
       }
       if (method === 'GET') {
         const page = (await readLesson(ws, tutor, date, thread)).pages.find((x) => x.kind === 'photo' && x.day);

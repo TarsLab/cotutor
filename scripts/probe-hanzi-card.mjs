@@ -22,7 +22,7 @@ let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-hanzi-');
-const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, transcript: ['写给我看', '写算式', '白纸写鼓'], audioMs: 600 });
+const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, recall: true, transcript: ['写给我看', '写泡泡', '写算式', '白纸写鼓'], audioMs: 600 });
 const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -85,6 +85,7 @@ try {
   ok('老师写「闪电」弹出田字格(老师的那张)', await until(teacherCard, 120), await evaluate(`(async () => JSON.stringify((await (await fetch('/api/kid/conversations/chinese-tutor/today')).json()).messages.map(m => [m.question, m.reply, m.base])))()`));
   ok('拼音一起出来:shǎn diàn', await until(`[...${card}.querySelectorAll('.tc-py')].map(p => p.textContent).join(' ') === 'shǎn diàn'`, 20), JSON.stringify(await evaluate(cardInfo)));
   await settled();
+  ok('教材没有「闪电」，只出田字格', !(await evaluate(`${card}.querySelector('.tc-art')`)));
   const first = await evaluate(cardInfo);
   ok('一行一个词，两格连着', JSON.stringify(first?.rows) === '[["闪电"]]', JSON.stringify(first));
   ok('贴着圈的那一处(anch,上面或下面有尖角)', /\banch\b/.test(first?.cls ?? '') && /\b(above|below)\b/.test(first?.cls ?? ''), first?.cls);
@@ -102,6 +103,25 @@ try {
   await until(`${stage}?.contentDocument?.querySelector('.bk-board')?.dataset.phase === 'ready'`, 60);
   await sleep(1200);
   ok('刷新后不再弹(孩子收了记进这节课)', !(await evaluate(teacherCard)));
+
+  // 同一课在学校书签以内的「泡泡」带小鱼插图。取图比写字慢，补图后也要贴着原来的位置。
+  await say('写泡泡');
+  ok('写「泡泡」配上课文插图', await until(`${teacherCard} && ${card}.querySelector('.tc-art')?.naturalWidth > 0`, 100));
+  await settled();
+  const art = await evaluate(cardInfo);
+  ok('配图后仍贴题、整张卡留在舞台上', /\banch\b/.test(art?.cls ?? '') && art?.rows?.[0]?.[0] === '泡泡' && art.box[0] >= 0 && art.box[1] >= 0 && art.box[0] + art.box[2] <= art.stage[0] && art.box[1] + art.box[3] <= art.stage[1], JSON.stringify(art));
+  const signFree = `(() => { const s = document.querySelector('#cv-hold').getBoundingClientRect(), b = ${card}.getBoundingClientRect(); return b.left >= s.right || b.right <= s.left || b.top >= s.bottom || b.bottom <= s.top; })()`;
+  ok('配图卡避开老师签', await evaluate(signFree));
+  console.log('  ', await shot('hanzi-illustration.png'));
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(750);
+  const narrow = await evaluate(cardInfo);
+  ok('窄屏配图放在字格下方，仍能按老师签', await evaluate(`${card}.querySelector('.tc.stack .tc-art')?.offsetHeight > 0 && ${signFree}`) && narrow && narrow.box[0] >= 0 && narrow.box[0] + narrow.box[2] <= narrow.stage[0] && narrow.box[1] >= 0 && narrow.box[1] + narrow.box[3] <= narrow.stage[1], JSON.stringify(narrow));
+  console.log('  ', await shot('hanzi-illustration-phone.png'));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+  await sleep(750);
+  if (await evaluate(teacherCard)) await tap('#st-pick-x');
+  ok('收卡时插图一起收', await until(`!${card}.querySelector('.tc-art') && ${card}.hidden`, 20));
 
   // ---- 写算式:有数字和符号，写在白纸条上 ----
   await say('写算式');

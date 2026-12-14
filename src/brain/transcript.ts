@@ -57,7 +57,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}
 const clipPath = (s: string, n: number): string => (s.length > n ? `…${s.slice(-n)}` : s);
 
 export function toolSummary(name: string, input: Record<string, unknown> | undefined): string {
-  for (const k of ['file_path', 'pattern']) {
+  for (const k of ['file_path', 'pattern', 'word']) {
     const v = input?.[k];
     if (typeof v === 'string' && v.trim()) return `${name} · ${k === 'file_path' ? clipPath(v.trim(), 120) : clip(v.trim(), 120)}`;
   }
@@ -79,7 +79,7 @@ export interface ToolCall {
   chars: number;
 }
 
-const ARG_KEYS = ['file_path', 'pattern', 'path'] as const;
+const ARG_KEYS = ['file_path', 'pattern', 'path', 'word'] as const;
 
 export function toolArg(input: Record<string, unknown> | undefined): string {
   if (!input) return '';

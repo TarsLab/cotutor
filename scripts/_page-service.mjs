@@ -38,7 +38,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -86,6 +86,19 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     const doc = new PDFDocument();
     for (const pg of pages) {
       const g = doc.beginPage(pg.w, pg.h);
+      if (recall && pg.n === 2) {
+        // 《小鱼吹泡泡》页下半的配图，单独标在插图表里，不占朗读和点字的块。
+        g.fillStyle = '#e4f7fa'; g.fillRect(75, 358, 370, 204);
+        g.fillStyle = '#f58949';
+        g.beginPath(); g.moveTo(134, 433); g.lineTo(199, 476); g.lineTo(134, 519); g.fill();
+        g.beginPath(); g.ellipse(225, 476, 62, 43, 0, 0, 2 * Math.PI); g.fill();
+        g.fillStyle = '#40312f'; g.beginPath(); g.arc(258, 465, 6, 0, 2 * Math.PI); g.fill();
+        g.strokeStyle = '#52b4d7'; g.lineWidth = 5;
+        for (const [x, y, r] of [[309, 466, 10], [339, 432, 16], [381, 402, 22]]) {
+          g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+        }
+        g.fillStyle = '#000';
+      }
       for (const i of pg.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
       doc.endPage();
     }
@@ -96,6 +109,17 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     mkdirSync(cache, { recursive: true }); mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
     writeFileSync(join(ctx.ws.paths.textbooks, index.file), pdf);
     writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
+    if (recall) {
+      const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
+      const { writeZonePages } = await import('../src/memory/textbook-zones.ts');
+      const { vaultZonesDir } = await import('../src/memory/textbook-disk.ts');
+      const { changeSchoolProgress } = await import('../src/memory/school-progress.ts');
+      const zones = ruleZones(index).filter(p => p.page === 2 || p.page === 3);
+      zones[0].illustrations = [{ words: ['泡泡'], box: [145, 487, 855, 763] }];
+      await writeZonePages(vaultZonesDir(ctx.ws.paths.textbooks, sha), index, zones, 'workbench');
+      const source = createHash('sha256').update(pdf).digest('hex');
+      await changeSchoolProgress(root, { ...index, sha256: source }, { source, revision: 0, mark: { page: 2 } }, localDate(new Date()));
+    }
     await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
   }
   if (guideFile) {

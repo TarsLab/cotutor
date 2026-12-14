@@ -481,11 +481,11 @@ const ix = bookIndexOf();
   const draft = draftKey(question);
   const practice = { base: mbase, key: draft + '/0', revision };
   const answer = Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex');
-  const submit = async (position: typeof practice, image = 'data:image/jpeg;base64,' + answer.toString('base64')) => {
+  const submit = async (position: typeof practice, image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '') => {
     now = new Date(now.getTime() + 60000);
     const window = await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: question.box, image: JPG });
     check('交题前另有一张窗图', window?.shot);
-    const sent = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: position, image });
+    const sent = await kidSend(ctx, M, { ...(!text ? { action: 'submit' } : {}), text, thread: mth, practice: position, image });
     await mwait();
     const section = mIndex().messages.find(m => m.job === sent.json.job)?.section;
     const acts = [...(section?.acts ?? []), ...(section?.lines.flatMap(l => l.acts ?? []) ?? [])];
@@ -498,22 +498,41 @@ const ix = bookIndexOf();
     && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
   check('老师建议听提示，动作绑定本轮小问', sent.suggestion?.k === '建议' && sent.suggestion.help === 'hint'
     && sent.suggestion.key === practice.key, JSON.stringify(sent.suggestion));
-  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'guided', key: practice.key, help: 'hint' });
+  const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };
+  await ctx.runner.boardEvent(M, date, guided);
+  check('播放完成只认 true', (await ctx.runner.boardEvent(M, date, { ...guided, done: 'true' })) === null);
+  const paused = await submit(practice, undefined, '老师，我不会做。');
+  check('刚开始提示就收起，明确求助仍先标提示，老师不用写动作', paused.suggestion?.k === '建议' && paused.suggestion.help === 'hint'
+    && paused.prompt.includes('这个小问已开始过提示') && paused.prompt.includes('说完后标出「给点提示」'));
+  await ctx.runner.boardEvent(M, date, { ...guided, done: true });
   const more = await submit(practice);
-  check('本小问开始过提示后，老师可建议听讲解', more.suggestion?.k === '建议' && more.suggestion.help === 'example'
-    && more.suggestion.key === practice.key, JSON.stringify(more.suggestion));
+  check('播完提示后再交草稿，老师即使重复建议提示，也只标讲解', more.suggestion?.k === '建议' && more.suggestion.help === 'example'
+    && more.suggestion.key === practice.key && more.prompt.includes('这个小问已播完提示') && more.prompt.includes('本小问只可用 [[建议 讲解]]'), JSON.stringify(more.suggestion));
+  const again = await submit(practice, undefined, '我听完提示还是不会。');
+  check('播完提示仍求助，老师漏写建议也会标出讲解', again.suggestion?.k === '建议' && again.suggestion.help === 'example'
+    && again.prompt.includes('说完后标出「讲一讲」'));
+  const reason = await submit(practice, undefined, '我算出来了，可是我不知道怎么说。');
+  check('只想说说做法，继续交图给老师，不标按钮', reason.boards?.length === 1 && !reason.suggestion && reason.prompt.includes('本轮不标出建议按钮'));
   for (const stale of [{ ...practice, key: draft + '/2' }, { ...practice, revision: '0'.repeat(16) }]) {
-    const skipped = await submit(stale);
+    const skipped = await submit(stale, undefined, '我不会。');
     check('小问或教材版本不同，不交图也不沿用上轮建议', !skipped.boards?.length && !skipped.suggestion
-      && skipped.prompt.includes('未附题图') && !skipped.prompt.includes('本小问可用'), JSON.stringify(stale));
+      && skipped.prompt.includes('未附题图') && !skipped.prompt.includes('说完后标出'), JSON.stringify(stale));
   }
-  const broken = await submit(practice, 'data:image/jpeg;base64,YmFk');
+  const broken = await submit(practice, 'data:image/jpeg;base64,YmFk', '我不会。');
   check('题图损坏就明说看不到，不拿窗图顶替，也不把旧笔迹当成本轮新写', !broken.boards?.length && !broken.suggestion
-    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔') && !broken.prompt.includes('本小问可用'));
+    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔') && !broken.prompt.includes('说完后标出'));
+  await ctx.runner.boardEvent(M, date, { ...guided, help: 'example' });
+  await ctx.runner.boardEvent(M, date, { ...guided, help: 'example', done: true });
+  const afterExample = await submit(practice, undefined, '我还是不会。');
+  check('讲解也播完了，仍能提问，不反复标出按钮', !afterExample.suggestion && afterExample.prompt.includes('这个小问已播完示范讲解')
+    && afterExample.prompt.includes('本轮不标出建议按钮') && afterExample.boards?.length === 1);
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
-  const other = await submit({ ...practice, key: draft + '/2' });
-  check('换到没有提示的小问，不沿用刚才的进度', other.prompt.includes('本小问只可用 [[建议 讲解]]')
-    && other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('这个小问已开始过提示') && !other.suggestion);
+  const right = { ...practice, key: draft + '/2' };
+  const other = await submit(right, undefined, '我不会。');
+  check('换到没有提示的小问，先口头引导，不沿用刚才的进度', other.prompt.includes('本轮不标出建议按钮')
+    && other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('这个小问已') && !other.suggestion);
+  const requested = await submit(right, undefined, '给我讲一讲。');
+  check('明确想听讲解时可以直接标出', requested.suggestion?.k === '建议' && requested.suggestion.key === right.key && requested.suggestion.help === 'example');
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));
   await teacher.close();

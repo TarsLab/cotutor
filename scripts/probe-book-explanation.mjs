@@ -78,6 +78,7 @@ try {
         if (typeof data !== 'string') window.guideBytes += data.byteLength || 0;
         else {
           const m = JSON.parse(data);
+          if (m.t === 'board' && m.body?.k === 'guided') window.guideTrace.push(['guided', m.body.key, m.body.help, !!m.body.done]);
           if (m.t === 'hold' || m.t === 'release') window.guideTrace.push([m.t, m.body?.guide?.step, Boolean(m.body?.image)]);
         }
         super.send(data);
@@ -118,7 +119,7 @@ try {
     const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
     assert.match(run.prompt, /孩子选中 PDF 第81张.*右图.*(在草稿上动过笔|改动过草稿)/u);
     assert.ok(run.prompt.includes('本轮第一张附图是选中的题目和孩子的草稿') && run.prompt.includes('本小问备课核对'), run.prompt.slice(-2800));
-    if (suggestion === '.bk-explain') assert.ok(run.prompt.includes('本次只播放提示') && run.prompt.includes('的完整备课讲稿'));
+    if (suggestion === '.bk-explain') assert.ok(run.prompt.includes('本次只播放提示') && run.prompt.includes('这个小问已播完提示') && run.prompt.includes('的完整备课讲稿'));
     if (!suggestion) assert.ok(run.prompt.includes('的完整备课讲稿') && run.prompt.includes('切拼'));
     assert.equal(run.boards.length, 1);
     const image = join(root, run.boards[0]);
@@ -348,7 +349,8 @@ try {
   await page.waitForTimeout(350);
   assert.equal(await guide.getAttribute('data-step'), paused);
   const first = await ask('首次追问');
-  assert.match(first, /孩子选中 PDF 第81张.*右图.*草稿纸上有1笔.*示范讲解/u);
+  assert.match(first, /孩子选中 PDF 第81张.*右图.*草稿纸上有1笔.*已播完提示.*已开始过示范讲解/u);
+  assert.ok(!first.includes('这个小问已播完示范讲解'), '暂停不算播完');
   assert.match(first, /课本第 76 页，PDF 第 81 张，练一练第 3 题/u);
   assert.ok(first.includes('从第 ' + (start + 1) + ' 步（右图）点入') && !first.includes('的完整备课讲稿') && first.includes('这一步播放了配音。'), first.slice(-1800));
   assert.ok(!first.includes('三格配七格'));
@@ -365,9 +367,11 @@ try {
   assert.equal(new Set(positions.map(p => p.join())).size, 25);
   assert.equal(await guide.locator('[data-cut-piece] [data-tile]').count(), 10);
   await shot('五五二十五');
+  await page.locator('#st-pp:not(.on)').waitFor();
   await page.locator('#st-guide-other').tap();
   await stage.locator('.bk-guide[data-method="配十"]').waitFor();
   const other = await ask('配十追问');
+  assert.ok(other.includes('这个小问已播完示范讲解'), '换讲法后仍记得原小问看完了示范');
   assert.ok(other.includes('右图首尾配十') && other.includes('三格配七格') && !other.includes('直直切一刀'));
   const again = await ask('同一讲法再问');
   assert.ok(again.includes('右图首尾配十') && !again.includes('的完整备课讲稿'));
@@ -444,6 +448,11 @@ try {
   await answer.waitFor();
   assert.ok(Number(await answer.getAttribute('y')) < blankY);
   assert.equal(await ink.getAttribute('d'), stroke);
+  await tapBox(questions[0].explanation.targets['11'][0]);
+  await page.locator('#st-pp.on').waitFor();
+  await page.locator('#st-pp:not(.on)').waitFor();
+  const silentEnd = await page.evaluate(() => window.guideTrace.filter(e => e[0] === 'guided').at(-1));
+  assert.deepEqual(silentEnd, ['guided', '81.' + questions[0].id + '/' + questions[0].explanation.methods[0].steps.findIndex(s => s.hit === '11'), 'example', true], '无声字幕走完才报完成');
   for (const q of questions.slice(1)) {
     await page.locator('#st-nx').tap();
     await stage.locator('.bk-guide[data-zone="' + q.id + '"]').waitFor();

@@ -239,17 +239,31 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const book = page('拼方格', { notebook: { source: 'a'.repeat(64), tops: [0, 1000] } });
   const question = { page: 50, zone: '格', start: 3, box: B1 };
   const sheet = run(lessonInit(), A({ k: '翻', page: book }), { t: 'practice', question });
-  const help = { base: book.id, key: '50.格/3', hint: true };
+  const help = { base: book.id, key: '50.格/3', next: 'hint' as const, automatic: false };
   const src = { book: null, practiceHelp: help };
   const { section } = parseBoard('[[建议 提示]]\n想一想往哪移。[[建议 讲解]]');
   const result = fitSection(section, sheet, src);
   const actions = sectionActs(result.section), a = actions[0];
-  check('一节仅标出第一个有效建议，建议不会记成播放，也不改课页', actions.length === 1 && result.why.length === 1 &&
+  check('脑给了两种建议，只在定稿末句标出本轮的一种，不记成播放，也不改课页', actions.length === 1 && !result.why.length &&
+    !result.section.acts?.length && result.section.lines.at(-1)?.acts?.[0].arg === '提示' &&
     a?.k === '建议' && a.key === help.key && a.help === 'hint' && run(sheet, A(a)) === sheet &&
     BoardSectionSchema.safeParse(result.section).success && !LessonActSchema.safeParse({ ...a, help: 'score' }).success);
-  const noHint = fitSection(result.section, sheet, { book: null, practiceHelp: { ...help, hint: false } });
-  const b = sectionActs(noHint.section)[0];
-  check('没有提示就跳过，不占用后一句的讲解建议', noHint.why.length === 1 && !noHint.section.acts?.[0].do && b?.k === '建议' && b.help === 'example');
+  const auto = { book: null, practiceHelp: { ...help, next: 'example' as const, automatic: true } };
+  for (const text of ['想想从哪儿开始。', '想想从哪儿开始。[[建议 提示]]']) {
+    const fitted = fitSection(parseBoard(text).section, sheet, auto);
+    const [b, extra] = sectionActs(fitted.section);
+    check('明确求助时即使漏写或重复提示，也只建议讲解 ' + text, !extra && b?.k === '建议' && b.help === 'example'
+      && fitted.section.lines[0].text === '想想从哪儿开始。' && fitted.section.lines[0].acts?.[0].arg === '讲解');
+  }
+  check('只交草稿时老师没建议就不补，听完示范也不反复推荐', [
+    fitSection(parseBoard('这一步是怎么想的？').section, sheet, src),
+    fitSection(section, sheet, { book: null, practiceHelp: { ...help, next: null } }),
+  ].every(r => !sectionActs(r.section).length));
+  check('还在说、只给动作或已经翻离原题，不显示建议', [
+    fitSection({ ...section, partial: true }, sheet, auto),
+    fitSection(parseBoard('[[建议 讲解]]').section, sheet, auto),
+    fitSection(parseBoard('[[建议 提示]]换一张纸。[[翻 白纸]]').section, sheet, auto),
+  ].every(r => !sectionActs(r.section).some(a => a.k === '建议')));
   const changed = run(sheet, { t: 'practice', question: { ...question, start: 0 } });
   check('小问、课页或轮次变化以后，旧建议都不生效', [
     fitSection(result.section, changed, src), fitSection(result.section, sheet, { book: null }),

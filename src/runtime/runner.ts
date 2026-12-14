@@ -53,7 +53,7 @@ import { missingMathText, missingPhotoSections, readWords, startWords } from '..
 import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookGuideContext, practiceContext } from './context/book-explanation.ts';
+import { bookGuideContext, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { BookPracticeSchema, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
@@ -155,6 +155,7 @@ interface LessonSlateOptions extends Pick<SendInput, 'guide' | 'guideImage' | 'p
   refreshGuide: boolean;
   math: boolean;
   verify: string | null;
+  practiceText: string;
   fresh: readonly string[];
   /** 孩子这条带来的小课堂观看记录。 */
   did?: readonly string[];
@@ -484,7 +485,7 @@ export class Runner {
    *  - 点字 {k:'pick', text}:回这个字词的念法(照片上认字时模型写好的「傍,傍晚的傍」,嘴照念;没有就念它自己);揭开 {k:'reveal', text}:嘴不念
    *  - 自己翻页 {k:'open', title}:目录上点了一课(title 是目录上那一项,tocEntries),在一课里按「目录」回去(title = 目录,窗停在刚才那一课那一行),或翻到上一课、下一课(目录上的另一项)。
    *    照这本书的目录翻过去、记进板的日志;点的是一课就记下这本书翻到哪了(book-last)。不叫老师:下一轮「孩子做的」说他自己翻到了哪
-   *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始 {k:'guided', key, help}，笔迹撤回、清空、恢复 {k:'editInk', target, op}，都不叫老师
+   *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始、播完 {k:'guided', key, help, done?:true}，笔迹撤回、清空、恢复 {k:'editInk', target, op}，都不叫老师
    *  - 点读了一回 {k:'read', from, to, done?, rate?}(rate = 不是 1× 的倍速)(课本上点了标题或段首,孩子端放的配音;读到停下才报):记一笔,不叫老师
    *  作业本是连着滚的一整本:孩子滚到哪天、在目录上点了哪天都是挪窗(view),窗停下来说成「11月20日第 1 张:第 3 题」
    * 话题不是今天的一节课、东西不对:回 null,什么都不记
@@ -589,7 +590,8 @@ export class Runner {
     }
     if (b.k === 'guided') {
       if (typeof b.key !== 'string' || (b.help !== 'hint' && b.help !== 'example')) return null;
-      return await step({ t: 'guided', key: b.key, help: b.help }) ? { thread, say: null } : null;
+      if (b.done !== undefined && b.done !== true) return null;
+      return await step({ t: 'guided', key: b.key, help: b.help, ...(b.done ? { done: true } : {}) }) ? { thread, say: null } : null;
     }
     if (b.k === 'editInk') {
       if (typeof b.target !== 'string' || (b.op !== 'undo' && b.op !== 'clear' && b.op !== 'restore')) return null;
@@ -850,8 +852,8 @@ export class Runner {
       && (!position.generation || position.generation === generationId(x.src.book.index))
       ? lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry) : null;
     const guide = opts.guide && page && x.src.book && paper && material
-      && (!opts.practice || (opts.guide.closed && opts.guide.id === x.lesson.practice?.zone && opts.guide.page === x.lesson.practice.page))
-      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones) : undefined;
+      && (!opts.practice || (x.lesson.practice && opts.practice.key === practiceKey(x.lesson.practice) && opts.practice.revision === opts.guide.revision))
+      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones, opts.practice ? x.lesson.practice : undefined) : undefined;
     const answer = opts.practice && jpegBytes(opts.practice.image);
     let practiceHelp: LessonSource['practiceHelp'];
     let show = '还没有页';
@@ -971,16 +973,17 @@ export class Runner {
           && kidBookLines(x.src.book.index.sha, material, zones).revision === opts.practice.revision;
         const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
         if (context) {
-          const help = page.kid.guidance?.[key];
+          const started = page.kid.guidance?.[key], done = page.kid.guidanceDone?.[key];
           const changes = events.slice(from).flatMap(e => e.k === 'ink' && e.base === page.id && e.draft === key ? [e.edit ?? 'stroke'] : []);
           const wrote = changes.includes('stroke');
           const edited = changes.some(change => change !== 'stroke');
           inked.unshift(context.where + (wrote ? '这一轮选中这个小问时在草稿上动过笔。' : '')
             + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
-            + (help ? '本话题这个小问已开始过' + (help === 'hint' ? '提示' : '示范讲解') + '，不一定看完。' : ''));
+            + practiceProgress(started, done));
           if (matching && answer) {
-            practiceHelp = { base: page.id, key, hint: context.hint };
-            teacher = [context.hint ? '本小问可用 [[建议 提示]] 或 [[建议 讲解]]。' : '本小问只可用 [[建议 讲解]]。', context.reference, ...context.prep];
+            const offer = practiceOffer(opts.practiceText, context.hint, started, done);
+            practiceHelp = { base: page.id, key, ...offer };
+            teacher = [practiceOfferNote(offer), context.reference, ...context.prep];
           } else teacher.unshift(...context.prep);
         }
       }
@@ -1322,6 +1325,7 @@ export class Runner {
     const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /[写填](?!好|完)|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, {
       compact, refreshGuide: compact || !session || last?.result !== 'ok', math, verify, fresh: photos,
+      practiceText: input.from === 'kid' ? input.text : '',
       guide: input.guide, guideImage: input.guideImage, practice: input.practice, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [],
       reads: !actDef || actDef.tools.some(t => t.tool === '认字'),
     }) : null;

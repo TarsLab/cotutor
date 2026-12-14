@@ -187,8 +187,9 @@ export type LessonPage = PageSource & {
     draftStarts?: Record<string, number>;
     erased?: { target: string; strokes: [number, number][][] };
     noted?: boolean;
-    /** 本话题里每个小问已用过的帮助。进新话题时不从书中带过来。 */
+    /** 本话题每个小问开始过、播完过的最完整一段。仅开始不能推断已播完，进新话题时都不从书中带过来。 */
     guidance?: Record<string, 'hint' | 'example'>;
+    guidanceDone?: Record<string, 'hint' | 'example'>;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
@@ -253,7 +254,7 @@ export type LessonAct =
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
   | { t: 'practice'; question?: BookPractice }
-  | { t: 'guided'; key: string; help: 'hint' | 'example' }
+  | { t: 'guided'; key: string; help: 'hint' | 'example'; done?: true }
   | { t: 'editInk'; op: 'undo' | 'restore' | 'clear'; target: string }
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
@@ -373,6 +374,7 @@ const BookLayers = { ...Layers, kid: Layers.kid.extend({
   erased: z.object({ target: z.string(), strokes: BookInkSchema.shape.ink }).optional(),
   noted: z.boolean().optional(),
   guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
+  guidanceDone: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
 }) };
 export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({

@@ -32,7 +32,7 @@ const browser = await webkit.launch();
 try {
   for (const name of new Set(opt.case ?? cases)) {
     const dir = probeDir('cotutor-math-feedback-');
-    const transcript = name === 'help' ? [blank, stuck] : name === 'reason' ? [reason] : [];
+    const transcript = name === 'help' ? (opt['live-brain'] ? [blank, stuck] : [blank, blank, stuck]) : name === 'reason' ? [reason] : [];
     const service = await pageService(dir, { sandbox: true, mathTextbook: resolve(opt.pdf), liveMathBrain: opt['live-brain'], transcript, audioMs: 180 });
     try {
       const root = join(dir, 'service', '.sandbox', 'ws');
@@ -62,6 +62,14 @@ async function run(page, base, root, name) {
       const osc = ac.createOscillator();
       osc.connect(dst); osc.start(); ac.resume().catch(() => {});
       return dst.stream;
+    };
+  });
+  // 只在替身验收中模拟 Safari 提前发 ended，真实脑仍跑相同的两轮求助。
+  if (name === 'help' && !opt['live-brain']) await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('/api/kid/reading/')) window.guideAudio = this;
+      return play.call(this);
     };
   });
   await page.goto(base);
@@ -123,6 +131,16 @@ async function run(page, base, root, name) {
     await submit('reason', reason);
   } else {
     await submit('blank', blank);
+    if (!opt['live-brain']) {
+      await stage.locator('.bk-hint').tap();
+      await page.locator('#st-pp.on').waitFor();
+      await page.waitForFunction(() => window.guideAudio?.currentTime > 0);
+      await page.evaluate(() => window.guideAudio.dispatchEvent(new Event('ended')));
+      await page.waitForTimeout(250);
+      assert.equal(await page.locator('#st-pp.on').count(), 1, '提前结束时仍在走字幕');
+      await page.locator('#st-guide-close').tap();
+      await submit('interrupted', blank);
+    }
     await stage.locator('.bk-hint').tap();
     const start = shape.explanation.methods[0].steps.findIndex(s => s.hit === '右图');
     await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
@@ -154,7 +172,8 @@ async function run(page, base, root, name) {
     assert.equal(sent, text || '(给老师看,没说话)');
     assert.match(run.prompt, /孩子选中 PDF 第81张.*右图/u);
     assert.ok(run.prompt.includes('本小问备课核对') && run.prompt.includes('本轮第一张附图是选中的题目和孩子的草稿'));
-    if (id === 'stuck') assert.ok(run.prompt.includes('本次只播放提示'));
+    if (id === 'interrupted') assert.ok(run.prompt.includes('这个小问已开始过提示') && !run.prompt.includes('这个小问已播完提示'));
+    if (id === 'stuck') assert.ok(run.prompt.includes('本次只播放提示') && run.prompt.includes('这个小问已播完提示'));
     if (id === 'corrected') assert.ok(run.prompt.includes('改动过草稿'));
     assert.equal(run.boards.length, 1);
     copyFileSync(join(root, run.boards[0]), join(opt.out, id + '.jpg'));
@@ -170,7 +189,13 @@ async function run(page, base, root, name) {
     const message = await until(() => read(stem + '.json').messages.find(m => m.job === job && m.section), 125000);
     const section = message.section;
     const acts = [...(section.acts ?? []), ...section.lines.flatMap(l => l.acts ?? [])];
-    const suggestion = acts.find(a => a.do?.k === '建议')?.do.help ?? null;
+    const offers = acts.filter(a => a.do?.k === '建议').map(a => a.do.help);
+    const suggestion = offers[0] ?? null;
+    if (id === 'blank' || id === 'interrupted' || id === 'stuck') {
+      assert.deepEqual(offers, [id === 'stuck' ? 'example' : 'hint'], '按本小问实际播完的进度标出一个按钮');
+      if (!opt['live-brain']) assert.doesNotMatch(final.text, /\[\[建议/u, '替身不写建议，验证应用仍会标出按钮');
+    }
+    if (id === 'reason') assert.deepEqual(offers, [], '说不出做法时不标出讲解');
     const history = readFileSync(stem + '.' + thread + '.brain.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const { model, ok, user } = history.at(-1);
     assert.ok(ok && user.text === run.prompt);

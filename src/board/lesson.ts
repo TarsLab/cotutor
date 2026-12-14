@@ -395,8 +395,14 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
     case 'guided': {
       const key = l.practice && practiceKey(l.practice);
       if (!key || key !== ev.key) return l;
-      return onLessonPage(l, p => p.kid.guidance?.[key] === 'example' ? p : { ...p,
-        kid: { ...p.kid, guidance: { ...p.kid.guidance, [key]: ev.help } } });
+      return onLessonPage(l, p => {
+        const field = ev.done ? 'guidanceDone' : 'guidance';
+        const prior = p.kid[field]?.[key];
+        if (prior === ev.help || prior === 'example') return p;
+        const started = p.kid.guidance?.[key];
+        if (ev.done && started !== ev.help && started !== 'example') return p;
+        return { ...p, kid: { ...p.kid, [field]: { ...p.kid[field], [key]: ev.help } } };
+      });
     }
     case 'editInk':
       return editBookInk(l, ev);

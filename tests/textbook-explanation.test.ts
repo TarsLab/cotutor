@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
-import { bookGuideContext, practiceContext } from '../src/runtime/context/book-explanation.ts';
+import { bookGuideContext, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
 import { BookGuidePositionSchema, explanationProblems, guideEnd, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
 import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { check, done } from './_check.ts';
@@ -91,6 +91,12 @@ assert.doesNotMatch(focused.where, /25|二十五/u);
 check('提示和小问按起点截断，错位进度被拒，选题只给老师这道题的备课', true);
 
 const selection = { zone: q.id, page: 81, box: q.box, start: 0 };
+const closed = { ...cursor, closed: true as const };
+const alternate = { ...closed, method: '配十', from: 0, step: 0 };
+for (const position of [closed, alternate]) {
+  assert.ok(bookGuideContext(position, base, sha, pages, zones, { ...selection, start: cutAt }));
+  assert.equal(bookGuideContext(position, base, sha, pages, zones, selection), undefined, '右图收起后换左图，不附之前的讲解');
+}
 const selected = (start: number, zone = privateExercise) =>
   practiceContext({ ...selection, start }, [{ page: 81, zones: [zone] }], 0);
 const left = selected(0)!;
@@ -107,6 +113,34 @@ assert.equal(practiceContext(selection, [{ page: 81, zones: [privateExercise, pr
 const invalidHint = structuredClone(privateExercise);
 invalidHint.explanation!.methods[0].steps[0].hintSteps = 2;
 assert.equal(selected(0, invalidHint)!.hint, false);
+
+// 老师看图决定是否卡住。只有孩子这句明确求助，才不依赖讲稿动作。
+for (const words of ['我不知道从哪儿开始。', '我不会做这题', '我卡住了', '我不知道该怎么算。', '老师，帮帮我！']) {
+  assert.deepEqual(practiceOffer(words, true), { next: 'hint', automatic: true }, words);
+  assert.deepEqual(practiceOffer(words, true, 'hint'), { next: 'hint', automatic: true }, words);
+  assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: 'example', automatic: true }, words);
+}
+for (const words of ['我算出来了，可是我不知道怎么说。', '我不会说。', '先别讲，我想自己试。', '我不要提示。', '刚才不会，现在我会了。', '今天先到这儿。']) {
+  assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: null, automatic: false }, words);
+}
+for (const words of ['', '会不会是二十五？', '为什么这样移？', '我写了个二。']) {
+  assert.deepEqual(practiceOffer(words, true), { next: 'hint', automatic: false }, words);
+}
+assert.equal(practiceOffer('我不会', false).next, null);
+assert.deepEqual(practiceOffer('老师，我还是不会。', false), { next: 'example', automatic: true });
+assert.deepEqual(practiceOffer('我不要提示，直接给我讲一讲', true), { next: 'example', automatic: true });
+assert.deepEqual(practiceOffer('给点提示，好吗？', true, 'hint', 'hint'), { next: 'hint', automatic: true });
+assert.deepEqual(practiceOffer('提示我听完了，还是不会。', true, 'hint', 'hint'), { next: 'example', automatic: true });
+assert.deepEqual(practiceOffer('请给我一个提示。', true), { next: 'hint', automatic: true });
+assert.equal(practiceOffer('我来讲一讲我的做法。', true).next, null);
+assert.equal(practiceOffer('我听讲解还是不会', true, 'example', 'example').next, null);
+assert.equal(practiceOffer('我刚才看讲解没听懂', true, 'example', 'example').next, null);
+assert.equal(practiceOffer('给点提示', false).next, null);
+assert.deepEqual(practiceOffer('我想看讲法', false), { next: 'example', automatic: true });
+assert.deepEqual(practiceOffer('我还是不会', true, 'example'), { next: 'example', automatic: true });
+assert.equal(practiceOffer('我还是不会', true, 'example', 'example').next, null);
+assert.deepEqual(practiceOffer('再听一遍提示', true, 'example', 'example'), { next: 'hint', automatic: true });
+assert.deepEqual(practiceOffer('老师再讲一遍', true, 'example', 'example'), { next: 'example', automatic: true });
 check('只取当前小问的私用答案和对应讲法，跳过无效触点、重号题区和无效提示', true);
 const mid = context()!;
 assert.equal(mid.note.text.length, shapes.length + 1);

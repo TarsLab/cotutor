@@ -1522,7 +1522,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (m.type === 'practice') {
         if (m.question) cvGhost(true);
         if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
-        if (RD.guide || !m.question || RD.closedGuide?.id !== m.question.zone || RD.closedGuide?.from !== m.question.start) clearGuide();
+        // 备选讲法可以从自己的第 0 步起播，换题要比较两次选择的小问。
+        if (RD.guide || !m.question || !LS.l.practice || practiceKey(LS.l.practice) !== practiceKey(m.question)) clearGuide();
         RD.k = -1; RD.mode = ''; RD.done = RD.resume = false;
         lsKid({ t: 'practice', question: m.question }, { k: 'practice', question: m.question });
       } else {
@@ -2892,14 +2893,20 @@ __REEL_DOCK_JS__
     PLAY.reader = true;
     playRec({ k: 'reader', audio, rate, pos: Math.round((audioEl.currentTime || 0) * 1000) });
   };
+  /** 换讲法可能从新讲稿的第 0 步起播，小问仍以原讲稿的起点为准。 */
+  const recordGuide = (done) => {
+    const q = LS.l?.practice, g = RD.guide;
+    if (!g || !q || RD.at !== LS.l.at || q.page !== RD.info[RD.k]?.guide?.page || q.zone !== g.id || q.start !== g.defaultFrom) return;
+    const help = g.clip === 'hint' ? 'hint' : 'example';
+    const key = practiceKey(q), prior = lessonPage(LS.l)?.kid[done ? 'guidanceDone' : 'guidance']?.[key];
+    LS.answer = null;
+    if (prior === help || prior === 'example') return;
+    const event = { key, help, ...(done ? { done: true } : {}) };
+    lsKid({ t: 'guided', ...event }, { k: 'guided', ...event });
+  };
   const readMode = (m) => {
     if (RD.guide && m !== 'paused') RD.guideAudio = m === 'playing' && !RD.clock;
-    const q = LS.l?.practice;
-    if (m === 'playing' && q && q.zone === RD.guide?.id) {
-      const help = RD.guide.clip === 'hint' ? 'hint' : 'example';
-      const key = practiceKey(q), prior = lessonPage(LS.l)?.kid.guidance?.[key];
-      if (prior !== help && prior !== 'example') lsKid({ t: 'guided', key, help }, { k: 'guided', key, help });
-    }
+    if (m === 'playing' && RD.guide) recordGuide(false);
     if (RD.mode === m) return;
     RD.mode = m; if (m === 'playing') playReaderStart(RD.audio, RD.rate); else playReaderStop(); if (RD.guide) cvCap(); lsShow();
   };
@@ -2908,7 +2915,7 @@ __REEL_DOCK_JS__
     const from = RD.nos[RD.from], to = RD.nos[Math.max(0, Math.min(RD.k, RD.nos.length - 1))];
     const ok = RD.from >= 0 && S.thread && LS.l && RD.at === LS.l.at && from !== undefined && to !== undefined;
     RD.from = -1;
-    if (RD.guide) return;
+    if (RD.guide) { if (done) recordGuide(true); return; }
     if (ok && readKind(RD.k)) {
       const part = RD.info[RD.k], text = part.label + (part.list ? (RD.one ? '第' + (RD.s + 1) + (part.list === '词语表' || part.list === '单词' ? '个词' : part.list === '汉语拼音' ? '项' : '个字') : '的' + part.list) : '');
       lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: RD.at, text } });
@@ -3002,7 +3009,11 @@ __REEL_DOCK_JS__
   const readDone = () => {
     readQuiet();
     if (LV.model.status !== 'reading' || RD.k < 0) return;
-    if (RD.end - RD.seen > READ_EARLY_S) readOdd('early');
+    // 随书讲解若提前报 ended（差两秒以上，短片段按时长的五分之一），从当前步骤接着走字幕。
+    if (RD.guide && !RD.clock && RD.end - Math.max(RD.seen, audioEl.currentTime) > Math.min(READ_EARLY_S, RD.end / 5)) {
+      readOdd('early'); readFail(); return;
+    }
+    if (!RD.guide && RD.end - RD.seen > READ_EARLY_S) readOdd('early');
     RD.clock = null;
     const kind = readKind(RD.k), single = RD.one;
     readReport(true);

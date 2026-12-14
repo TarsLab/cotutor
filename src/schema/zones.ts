@@ -196,7 +196,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     ids.add(z.id);
     if (z.role && z.kind !== (z.role === 'exercise' ? 'problem' : 'group')) out.push(`${w}的朗读用途与分块种类不符`);
     flat(w, z.box);
-    if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? []).map(s => w + '：' + s));
+    if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来

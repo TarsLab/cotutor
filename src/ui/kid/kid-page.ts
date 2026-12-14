@@ -306,6 +306,8 @@ ${faviconLinks()}
     #stage.bp.bk.rdon #st-rate { width:52px; font-size:15px; }
   }
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
+  #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
+  #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
   #st-guide-tools[hidden], #st-guide-tools button[hidden] { display:none; }
   #st-guide-tools button { min-height:44px; padding:0 12px; border:0; border-radius:16px; background:#fff; color:var(--ink); box-shadow:0 2px 8px #46371e26; }
   #st-pp { display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 2px var(--bk, var(--accent)), 0 3px 10px #46371e24; color:var(--bk, var(--accent)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -507,7 +509,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-full" type="button" hidden>讲一讲</button><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div><div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1266,7 +1268,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1359,10 +1361,31 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const key = JSON.stringify([LS.l, past]);
     if (key !== LS.recKey) { LS.recKey = key; playRec({ k: 'lesson', l: LS.l, ...(past && Object.keys(past).length ? { past } : {}) }); }
   };
+  // 翻课时孩子端先铺纸，再取这一课的旧笔。等候期间落下的新笔排在后面，不把翻回来的旧笔当成本轮新作答。
+  let inkLoad = 0;
+  const loadBookInk = async (p, request) => {
+    const notes = await api('GET', '/api/kid/textbook/ink?' + bookQuery(p) + '&source=' + p.notebook.source).catch(() => null);
+    if (!notes || inkLoad !== request || !LS.on || LS.l?.at !== p.id || REEL) return;
+    const cur = lessonPage(LS.l), kid = cur.kid;
+    if (cur.notebook?.source !== p.notebook.source || kid.noted) return;
+    const count = lsInk(), drafts = { ...notes.drafts };
+    for (const [key, strokes] of Object.entries(kid.drafts || {})) drafts[key] = [...(drafts[key] || []), ...strokes];
+    const ink = [...notes.ink, ...kid.ink];
+    const ids = [...notes.ink.map(() => null), ...inkRingIds(kid)];
+    const merged = { ...kid, noted: true, ink, inkRingIds: ids, drafts, draftStarts: { ...notes.draftStarts, ...kid.draftStarts }, cells: { ...notes.cells, ...kid.cells } };
+    LS.l = { ...LS.l, pages: LS.l.pages.map(x => x === cur ? { ...cur, kid: merged } : x) };
+    LS.inkAt += lsInk() - count;
+    lsShow();
+  };
   const lsShow = (continuous = false) => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
-    if (LS.inkPage !== LS.l.at) { LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0); }
+    if (LS.inkPage !== LS.l.at) {
+      LS.dirtyDrafts.clear();
+      LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
+      inkLoad++;
+      if (!REEL && p?.notebook && !p.kid.noted) void loadBookInk(p, inkLoad);
+    }
     // 老师「看」了别处、翻了页:点字的卡收起来
     const lookKey = (LS.l.look ? LS.l.look.n : 0) + '|' + LS.l.at;
     if (LS.lookKey !== lookKey) { if (LS.lookKey && tcOpen() === null) pickHide(); LS.lookKey = lookKey; }
@@ -1442,8 +1465,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at;
     LS.l = lessonStep(LS.l, ev);
-    if (ev.t === 'stroke') LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
-    if (ev.t === 'wipe') LS.inkAt = Math.min(LS.inkAt, lsInk());
+    const key = LS.l.practice && draftKey(LS.l.practice);
+    if (key && ((ev.t === 'stroke' && ev.strip === '@' + key) || (ev.t === 'editInk' && ev.target === key))) {
+      if (lessonPage(LS.l).kid.drafts?.[key]?.length) LS.dirtyDrafts.add(key);
+      else LS.dirtyDrafts.delete(key);
+    } else if (ev.t === 'stroke' || (ev.t === 'cell' && ev.strokes.length) || (ev.t === 'editInk' && ev.op === 'restore')) LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
+    if (ev.t === 'wipe' || ev.t === 'editInk' || ev.t === 'cell') LS.inkAt = Math.min(LS.inkAt, lsInk());
     lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
@@ -1467,6 +1494,20 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
         if (m.pdfPage) bmCenter(m.pdfPage);
         if (RD.closedGuide && m.pdfPage && m.pdfPage !== RD.closedGuide.page) RD.closedGuide = null;
         previewGot(m);
+      }
+      return;
+    }
+    if (m.type === 'practice' || m.type === 'editInk') {
+      if (!LS.l || LS.l.at !== m.page || !lessonPage(LS.l)?.notebook) return;
+      if (m.type === 'practice') {
+        if (m.question) cvGhost(true);
+        if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
+        if (RD.guide || !m.question || RD.closedGuide?.id !== m.question.zone || RD.closedGuide?.from !== m.question.start) clearGuide();
+        RD.k = -1; RD.mode = ''; RD.done = RD.resume = false;
+        lsKid({ t: 'practice', question: m.question }, { k: 'practice', question: m.question });
+      } else {
+        lsKid({ t: 'editInk', target: m.target, op: m.op }, { k: 'editInk', target: m.target, op: m.op });
+        previewSoon(PV_HAND_MS);
       }
       return;
     }
@@ -1515,6 +1556,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       const done = CV.give; CV.give = null;
       const patch = { action: 'submit' };
       if (m.image) { patch.paperAt = Date.now(); CV.sent.set(patch.paperAt, m.image); }
+      if (LS.l?.practice && !RD.guide) LS.dirtyDrafts.delete(draftKey(LS.l.practice));
       LS.inkAt = lsInk(); lsShow();
       if (done) done(patch); else send('', patch);
       return;
@@ -1770,7 +1812,8 @@ __PHONICS_JS__
     }
   };
   /** 页上有孩子这一轮以后新落的笔(还没交给老师):他这时开口,这一句连窗里的图一起交 */
-  const penInk = () => Boolean(S.stage && LS.on && !REEL && lsInk() > LS.inkAt);
+  const penInk = () => Boolean(S.stage && LS.on && !REEL && (lsInk() > LS.inkAt ||
+    (LS.l?.practice && !RD.guide && LS.dirtyDrafts.has(draftKey(LS.l.practice)))));
   /** 「给老师看」:让舞台先交窗里的图;回这一条要带的(交了的 action)。8 秒没回来算了 */
   const stageGive = () => new Promise((resolve) => {
     if (CV.give) { const g = CV.give; CV.give = null; g(null); }
@@ -2560,7 +2603,7 @@ __REEL_DOCK_JS__
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
   let bookBoardQueue = Promise.resolve();
   const lvSend = (o) => {
-    if (S.gated && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
+    if ((S.gated || LV.ws?.readyState !== 1) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
       bookBoardQueue = bookBoardQueue.then(() => api('POST', url, o.body)).catch(() => {});
     } else if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o));
@@ -2701,7 +2744,7 @@ __REEL_DOCK_JS__
   // 同一题可以分组练习。「换个讲法」只在这一组里换。
   const guideChoices = () => {
     const method = guideMethod();
-    return method ? RD.info[RD.k].guide.methods.filter(other => other.topic === method.topic) : [];
+    return method ? RD.info[RD.k].guide.methods.filter(other => other.topic === method.topic && (other.forStep === undefined || other.forStep === RD.guide.defaultFrom)) : [];
   };
   const guidePosition = () => {
     const info = RD.info[RD.k]?.guide, material = LS.material;
@@ -2710,7 +2753,7 @@ __REEL_DOCK_JS__
     if (!info || !RD.mode || RD.revision !== material.revision) return null;
     const { id, method, from, fraction } = RD.guide;
     return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from,
-      step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done };
+      step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done, ...(RD.guide.clip ? { clip: RD.guide.clip } : {}) };
   };
   /** 书页与讲法按这一下定格。单次回信端口把图绑在同一个问题上，松手前翻页或转写晚到也不会串图。 */
   const freezeGuide = () => {
@@ -2749,6 +2792,7 @@ __REEL_DOCK_JS__
     if (kind) { q.set('unit', ph ? ph.u : RD.k); if (RD.one && kind === 'list') q.set('item', RD.s); }
     if (RD.guide) {
       q.set('guide', RD.guide.id); q.set('method', RD.guide.method);
+      if (RD.guide.clip) { q.set('clip', RD.guide.clip); q.set('from', RD.guide.from); }
       if (RD.revision) q.set('revision', RD.revision);
       if (LS.material?.generation && LS.material.revision === RD.revision) q.set('generation', LS.material.generation);
     }
@@ -2768,6 +2812,12 @@ __REEL_DOCK_JS__
   };
   const readMode = (m) => {
     if (RD.guide && m !== 'paused') RD.guideAudio = m === 'playing' && !RD.clock;
+    const q = LS.l?.practice;
+    if (m === 'playing' && q && q.zone === RD.guide?.id) {
+      const help = RD.guide.clip === 'hint' ? 'hint' : 'example';
+      const key = draftKey(q) + '/' + q.start, prior = lessonPage(LS.l)?.kid.guidance?.[key];
+      if (prior !== help && prior !== 'example') lsKid({ t: 'guided', key, help }, { k: 'guided', key, help });
+    }
     if (RD.mode === m) return;
     RD.mode = m; if (m === 'playing') playReaderStart(RD.audio, RD.rate); else playReaderStop(); if (RD.guide) cvCap(); lsShow();
   };
@@ -2793,9 +2843,11 @@ __REEL_DOCK_JS__
     const t = j && Array.isArray(j.times) ? j.times : null;
     if (RD.at !== at || RD.req !== req || !t) return false;
     if (unit) {
-      if (t.length !== 1 || !Array.isArray(t[0]) || t[0].length !== (single ? 1 : guideMethod()?.captions.length ?? RD.parts[k])) return false;
+      if (t.length !== 1 || !Array.isArray(t[0]) || t[0].length !== (single ? 1 : RD.guide?.count ?? guideMethod()?.captions.length ?? RD.parts[k])) return false;
       RD.times = []; RD.times[k] = [];
-      if (single) RD.times[k][s] = t[0][0]; else RD.times[k] = t[0];
+      if (single) RD.times[k][s] = t[0][0];
+      else if (RD.guide?.clip) t[0].forEach((ms, i) => { RD.times[k][i + RD.guide.from] = ms; });
+      else RD.times[k] = t[0];
     } else {
       if (t.length !== RD.parts.length || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
       RD.times = t;
@@ -2820,7 +2872,11 @@ __REEL_DOCK_JS__
     const m = guideMethod();
     if (!m) return;
     let end = 0;
-    RD.times = []; RD.times[RD.k] = m.captions.map(text => { const start = end; end += Math.max(850, 400 + [...text].length * 220); return start; });
+    const offset = RD.guide.clip ? RD.guide.from : 0;
+    RD.times = []; RD.times[RD.k] = [];
+    m.captions.slice(offset, offset + (RD.guide.count ?? m.captions.length)).forEach((text, i) => {
+      RD.times[RD.k][offset + i] = end; end += Math.max(850, 400 + [...text].length * 220);
+    });
     RD.end = end / 1000; RD.loaded = ''; RD.audio = null;
     const sec = from > 0 ? from : RD.times[RD.k][RD.s] / 1000;
     RD.clock = { sec, at: performance.now() }; readMode('playing'); readWatch(sec);
@@ -2867,7 +2923,7 @@ __REEL_DOCK_JS__
     RD.one = false; RD.resume = false; RD.stopAt = null;
     RD.turn = null;
     if (!kind) { RD.k = -1; RD.s = 0; }
-    else if (!single) { RD.s = RD.guide ? guideMethod().captions.length - 1 : 0; RD.done = true; if (RD.guide) RD.guide.fraction = 1; }
+    else if (!single) { RD.s = RD.guide ? (RD.guide.clip ? RD.guide.from + RD.guide.count : guideMethod().captions.length) - 1 : 0; RD.done = true; if (RD.guide) RD.guide.fraction = 1; }
     readMode(kind ? 'paused' : '');
     liveDispatch({ type: 'readEnded' });
   };
@@ -2894,7 +2950,7 @@ __REEL_DOCK_JS__
     const a = audioEl, src = readAudioUrl(), unit = Boolean(readKind(RD.k)), single = readKind(RD.k) === 'list' && RD.one, req = RD.req;
     const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0];
     // 字词表只念一项的声音就是那一项;科学一栏只读一截的在整栏的声音里从那一截起
-    const sec = at > 0 ? at : unit && (single || !RD.s) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
+    const sec = at > 0 ? at : unit && (single || !RD.s || (RD.guide?.clip && RD.s === RD.guide.from)) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
     RD.turn = readTurn(RD.k, RD.s, sec * 1000);
     const next = RD.times[RD.k][RD.s + 1] ?? (RD.times[RD.k + 1] ? RD.times[RD.k + 1][0] : null);
     RD.stopAt = RD.one ? next : null;
@@ -2995,11 +3051,16 @@ __REEL_DOCK_JS__
       ? guide.methods.find(t => t.id === (m.guideMethod ?? guide.methods[0].id)) : null;
     if (m.guideStep !== undefined ? !method || m.guideStep < 0 || m.guideStep >= method.captions.length : !readOk()) return;
     if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
+    if (m.hint && !method?.clips?.[m.guideStep]?.hint) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
     readHalt();
     clearGuide();
-    if (method) RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.guideStep, fraction: 0 };
+    if (method) {
+      const clips = method.clips?.[m.guideStep], clip = m.hint ? 'hint' : clips?.part ? 'part' : '';
+      RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.guideStep, fraction: 0,
+        ...(clip ? { clip, count: clips[clip] } : {}) };
+    }
     const kind = readKind(m.k);
     RD.k = m.k; RD.s = RD.guide?.from ?? (kind === 'unit' ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
     RD.one = kind === 'list' ? true : kind === 'unit' ? false : !going;
@@ -3028,7 +3089,10 @@ __REEL_DOCK_JS__
     }
     if (LV.model.status === 'reading' && !zrOn()) { RD.one = false; RD.stopAt = null; liveDispatch({ type: 'readStop' }); RD.resume = true; lsShow(); return; }
     readHalt();
-    if (RD.k < 0) { RD.k = readSpot(); RD.s = 0; RD.resume = false; }
+    if (RD.k < 0) {
+      const active = LS.l?.practice ? RD.info.findIndex(pt => pt.guide?.id === LS.l.practice.zone) : -1;
+      RD.k = active >= 0 ? active : readSpot(); RD.s = 0; RD.resume = false;
+    }
     if (RD.done) { RD.s = RD.guide?.from ?? 0; RD.resume = false; if (RD.guide) RD.guide.fraction = 0; }
     RD.one = false; RD.done = false; RD.from = -1;
     readGo();
@@ -3042,6 +3106,10 @@ __REEL_DOCK_JS__
     unlock();
     readHalt();
     clearGuide();
+    if (LS.l?.practice) {
+      const question = guide && RD.info[k].box ? { page: guide.page, zone: guide.id, box: RD.info[k].box, start: 0 } : undefined;
+      lsKid({ t: 'practice', question }, { k: 'practice', question });
+    }
     if (guide) RD.guide = { id: guide.id, method: guide.methods[0].id, from: 0, defaultFrom: 0, fraction: 0 };
     RD.k = k; RD.s = 0; RD.one = false; RD.done = false; RD.resume = false; RD.stopAt = null; RD.from = -1;
     readGo();
@@ -3119,8 +3187,11 @@ __REEL_DOCK_JS__
     if (!S.stage) return;
     const guided = d.read?.guide;
     $('#stage').classList.toggle('book-guide', Boolean(guided));
+    $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
     $('#st-guide-tools').hidden = !guided || REEL;
-    $('#st-guide-other').hidden = !guided || guideChoices().length < 2;
+    $('#st-guide-other').hidden = !guided || guided.clip === 'hint' || guideChoices().length < 2;
+    $('#st-guide-full').hidden = guided?.clip !== 'hint';
+    $('#st-guide-close').textContent = LS.l?.practice ? '我来试试' : '收起';
     const can = Boolean(d.readable), shown = can && Boolean(d.shown ?? d.reading);
     $('#stage').classList.toggle('rdon', shown);
     $('#st-read').hidden = !can || shown;
@@ -3158,13 +3229,19 @@ __REEL_DOCK_JS__
   $('#st-read').innerHTML = ICON.ppPlay + '<b>朗读</b>';
   $('#st-read').addEventListener('click', readToggle);
   $('#st-pp').addEventListener('click', readToggle);
+  $('#st-guide-full').addEventListener('click', () => {
+    const g = RD.guide;
+    if (!g || g.clip !== 'hint' || REEL) return;
+    readTap({ k: RD.k, s: 0, page: RD.at, parts: RD.parts, nos: RD.nos, info: RD.info, guideStep: g.from, guideMethod: g.method });
+  });
   $('#st-guide-other').addEventListener('click', () => {
     const g = RD.guide, methods = guideChoices();
     if (!g || !methods?.length || REEL) return;
     unlock(); readHalt();
     const index = methods.findIndex(m => m.id === g.method);
     const selected = (index + 1) % methods.length, from = selected === 0 ? g.defaultFrom : 0;
-    RD.guide = { ...g, method: methods[selected].id, from, fraction: 0 };
+    const count = methods[selected].clips?.[from]?.part;
+    RD.guide = { id: g.id, defaultFrom: g.defaultFrom, method: methods[selected].id, from, fraction: 0, ...(count ? { clip: 'part', count } : {}) };
     RD.s = from; RD.from = -1; RD.done = RD.resume = false; RD.clock = null; readGo();
   });
   $('#st-guide-close').addEventListener('click', () => {
@@ -3248,6 +3325,7 @@ __REEL_DOCK_JS__
       lsFinish();
       const ids = m.rings?.base === LS.l.at ? m.rings.ids : [];
       LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
+      if (LS.l?.practice && !RD.guide) LS.dirtyDrafts.delete(draftKey(LS.l.practice));
       LS.inkAt = lsInk() - (lessonPage(LS.l)?.kid.rings?.some((r) => !r.job) ? 1 : 0); lsShow();
     }
     S.pending = true; if (!S.waitSince) S.waitSince = Date.now();

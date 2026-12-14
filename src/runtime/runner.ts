@@ -51,9 +51,9 @@ import { missingMathText, missingPhotoSections, readWords, startWords } from '..
 import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookGuideContext } from './context/book-explanation.ts';
+import { bookGuideContext, practiceContext } from './context/book-explanation.ts';
 import { attachHomeworkMethods } from './context/homework-methods.ts';
-import type { BookGuidePosition } from '../schema/index.ts';
+import { BookPracticeSchema, type BookGuidePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -64,7 +64,7 @@ import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBoo
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
-import { dayTitle, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
+import { dayTitle, draftKey, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
 import { courseAt, courseLesson } from './courseware.ts';
 import { courseSource, findCourse, openedCourse } from '../memory/courseware.ts';
 import { courseLines, courseImage } from '../memory/course-pages.ts';
@@ -409,6 +409,15 @@ export function vaultPack(paths: Workspace['paths']): NonNullable<ContextPack['v
 
 export class Runner {
   private readonly active = new Map<string, Active>();
+  // 关闭通话和点回首页走两条连接。等已收到的落笔写完，才可清掉没开口的话题。
+  private readonly writing = new Map<string, Set<Promise<void>>>();
+  trackBoard(tutor: string, work: Promise<void>): void {
+    const pending = this.writing.get(tutor) ?? new Set<Promise<void>>();
+    this.writing.set(tutor, pending);
+    pending.add(work);
+    const done = () => { pending.delete(work); if (!pending.size) this.writing.delete(tutor); };
+    void work.then(done, done);
+  }
   /** 还在后台跑的资产生成(测试与关服前 flush) */
   private readonly background = new Set<Promise<void>>();
   private readonly getWs: () => Workspace;
@@ -456,6 +465,7 @@ export class Runner {
    *  - 点字 {k:'pick', text}:回这个字词的念法(照片上认字时模型写好的「傍,傍晚的傍」,嘴照念;没有就念它自己);揭开 {k:'reveal', text}:嘴不念
    *  - 自己翻页 {k:'open', title}:目录上点了一课(title 是目录上那一项,tocEntries),在一课里按「目录」回去(title = 目录,窗停在刚才那一课那一行),或翻到上一课、下一课(目录上的另一项)。
    *    照这本书的目录翻过去、记进板的日志;点的是一课就记下这本书翻到哪了(book-last)。不叫老师:下一轮「孩子做的」说他自己翻到了哪
+   *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始 {k:'guided', key, help}，笔迹撤回、清空、恢复 {k:'editInk', target, op}，都不叫老师
    *  - 点读了一回 {k:'read', from, to, done?, rate?}(rate = 不是 1× 的倍速)(课本上点了标题或段首,孩子端放的配音;读到停下才报):记一笔,不叫老师
    *  作业本是连着滚的一整本:孩子滚到哪天、在目录上点了哪天都是挪窗(view),窗停下来说成「11月20日第 1 张:第 3 题」
    * 话题不是今天的一节课、东西不对:回 null,什么都不记
@@ -546,6 +556,21 @@ export class Runner {
       if (typeof b.item !== 'string' || b.item.length > 60 || typeof b.deg !== 'number' || !Number.isFinite(b.deg)) return null;
       return (await step({ t: 'turn', item: b.item, deg: b.deg })) ? { thread, say: null } : null;
     }
+    if (b.k === 'practice') {
+      const question = b.question == null ? undefined : BookPracticeSchema.safeParse(b.question).data;
+      if (b.question != null && !question) return null;
+      return await step({ t: 'practice', question }) ? { thread, say: null } : null;
+    }
+    if (b.k === 'guided') {
+      if (typeof b.key !== 'string' || (b.help !== 'hint' && b.help !== 'example')) return null;
+      return await step({ t: 'guided', key: b.key, help: b.help }) ? { thread, say: null } : null;
+    }
+    if (b.k === 'editInk') {
+      if (typeof b.target !== 'string' || (b.op !== 'undo' && b.op !== 'clear' && b.op !== 'restore')) return null;
+      if (!await step({ t: 'editInk', op: b.op, target: b.target })) return null;
+      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base });
+      return { thread, say: null };
+    }
     if (b.k === 'stroke' || b.k === 'wipe') {
       const pts = b.k === 'stroke' && Array.isArray(b.pts) ? b.pts.slice(0, LESSON_INK_POINTS) : [];
       const ok = pts.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100_000));
@@ -569,7 +594,8 @@ export class Runner {
         }
       }
       const jpeg = ring && jpegFromDataUrl(b.crop, RING_CROP_B64_MAX);
-      const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' && b.strip.length <= 60 ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
+      if (typeof b.strip === 'string' && b.strip.length > 150) return null;
+      const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
       if (!after) return null;
       await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       return { thread, say: null };
@@ -600,7 +626,7 @@ export class Runner {
       const t = pageText(page, src);
       const space = page.kind === 'photo' && page.day && b.space ? PhotoSpaceSchema.safeParse(b.space).data : undefined;
       const photoBox = page.kind === 'photo' && page.day ? photoWindow(space ?? null, box) : undefined;
-      const text = (page.kind === 'courseware' ? '第 ' + courseAt(page, { ...lesson, view: box }) + ' 页' : photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, box, '页', { labels: page.kind === 'workbook' })).slice(0, 80);
+      const text = (page.kind === 'courseware' ? '第 ' + courseAt(page, { ...lesson, view: box }) + ' 页' : photoBox && photoBox[3] === photoBox[1] ? '题下的白纸条' : page.kind === 'white' ? '白纸' : page.kind === 'photo' ? photoView(page, t, photoBox ?? box) : bookView(t.pages, t.sheets, t.blocks, lesson.practice?.box ?? box, '页', { labels: page.kind === 'workbook' })).slice(0, 80);
       if (shot) {
         if (page.kind === 'courseware' && !await step({ t: 'view', box })) return null;
         const file = conversationFiles(ws.dirs.conversations, tutor, date).shot(thread);
@@ -894,7 +920,7 @@ export class Runner {
       const { pages, sheets, zones, blocks } = paper;
       const regions = bookRegions(pages, sheets, zones);
       cellLabels = Object.fromEntries(regions.map((r) => [r.id, r.label]));
-      const boxes = [x.lesson.view ?? firstSheet(sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
+      const boxes = [x.lesson.practice?.box ?? x.lesson.view ?? firstSheet(sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
       const lines: string[] = [];
       for (const r of page.kid.rings ?? []) {
         if (r.job !== job) continue;
@@ -905,6 +931,15 @@ export class Runner {
       }
       teacher = bookTeacherLines(pages, sheets, blocks, boxes);
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
+      const q = x.lesson.practice;
+      if (q && page.kind === 'book' && page.layout === 'math') {
+        const context = practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
+        if (context) {
+          const help = page.kid.guidance?.[draftKey(q) + '/' + q.start];
+          inked.unshift(context.where + (help ? '本话题这个小问已开始过' + (help === 'hint' ? '提示' : '示范讲解') + '，不一定看完。' : ''));
+          teacher.unshift(...context.prep);
+        }
+      }
       if (events.slice(from).some((e) => e.k === 'ink' && e.base === page.id)) {
         const ids = inkRingIds(page.kid);
         inked.push(...bookZoneInk(regions, page.kid.ink.filter((_, i) => !ids[i])));
@@ -959,6 +994,7 @@ export class Runner {
     const date = localDate(now);
     this.active.set(tutor, { job: '(进门)', date, partial: null, done: new Promise<never>(() => {}) });
     try {
+      await Promise.all(this.writing.get(tutor) ?? []);
       for (const th of quietThreads(await readIndex(ws, tutor, date))) await deleteThread(ws, tutor, date, th).catch(() => undefined);
       const index = await readIndex(ws, tutor, date);
       const job = jobId(now, index.messages.length + 1);
@@ -995,6 +1031,7 @@ export class Runner {
     if (this.active.has(tutor)) return false;
     this.active.set(tutor, { job: '(离开)', date, partial: null, done: new Promise<never>(() => {}) });
     try {
+      await Promise.all(this.writing.get(tutor) ?? []);
       const index = await readIndex(ws, tutor, date);
       if (!quietThreads(index).includes(thread)) return false;
       await deleteThread(ws, tutor, date, thread);

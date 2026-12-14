@@ -42,21 +42,21 @@
  * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
  * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;一块整块读完了(read.whole)整块淡淡铺着;别的不刷不画。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
- * 类名带 bk-(舞台页也装孩子端的 theme.css);没有工具那一栏(课本铺满屏宽):只有一颗「擦掉」浮在屏幕边上(.bk-wipe)。
+ * 有讲解的数学题，手指点题展开孩子的草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
-import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
+import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
-import { stripLayout, type StripSlot } from '../../board/strip.ts';
+import { stripLayout, STRIP_MIN_H, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import type { StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
-import type { BookGuidePosition } from '../../schema/index.ts';
+import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -127,7 +127,9 @@ export interface BookStageProps {
   /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;whole = 整块读完了;zone = 在念分块里的哪一块;clauses = 轻点一截能读);不给 = 不点读 */
   read?: StageRead | null;
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
-  onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string): void;
+  onPractice?(page: string, question?: BookPractice): void;
+  onEditInk?(page: string, target: string, op: 'undo' | 'clear' | 'restore'): void;
+  onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
   onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
@@ -396,7 +398,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -423,7 +425,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 手指轻点了一下,等着看是不是双击 */
   const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
   /** 笔:正在画的一笔 */
-  const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; ok: boolean; ringPage: string | null } | null>(null);
+  const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; ok: boolean; ringPage: string | null; temporary?: SVGGElement | null } | null>(null);
   /** 孩子手上动着的时候老师的新窗先记着,手停了再去(白纸条开着的另记,照 goStrip 去) */
   const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean } } | null>(null);
   const pendingStrip = useRef<Box | null>(null);
@@ -462,11 +464,20 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const canLong = !tocOn && Boolean(page) && page?.kind !== 'lecture';
   const revealedKey = (page?.kid.revealed ?? []).join('\n');
   /** 开着的白纸条:排好的样子;孩子在上面画的、转的 */
-  const strip = lessonStrip(lesson);
+  const practice = page?.kind === 'book' && page.notebook ? lesson.practice : undefined;
+  const question = read?.guide ? undefined : practice;
+  const example = practice && read?.guide?.id === practice.zone ? practice : undefined;
+  const draft = question && draftKey(question);
+  const strip = question ? { key: '@' + draft, box: question.box, items: [] } : lessonStrip(lesson);
   const stripLay = strip ? stripLayout(strip) : null;
+  // 竖屏也要遮住下一题，纸内的落笔坐标不随旋转而变。
+  const paperHeight = Math.max(STRIP_MIN_H, Math.ceil(BOOK_W * window.innerHeight / Math.max(1, window.innerWidth)));
+  if (draft && stripLay) stripLay.rect[3] = stripLay.rect[1] + paperHeight;
   /** 白纸页的高:白纸条摆得比一张纸长就跟着长 */
   const whiteH = Math.max(WHITE_H, (stripLay?.rect[3] ?? 0) + 40);
   const geoKey = sourceKey(page, whiteH);
+  const [paperN, setPaperN] = useState(0);
+  const [writing, setDrawing] = useState(false);
   const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
   latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
 
@@ -575,7 +586,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const s = viewScale(vw, vh);
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const h = g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
+    const h = latest.current.practice && guideBottom.current ? guideBottom.current : g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
   };
@@ -805,9 +816,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const [vw, vh] = vsize();
     const s = (vw / BOOK_W) * zoom.current;
     const top = LOOK_TOP_PX / s, win = vh / s;
-    const y0 = q[3] - q[1] + top <= win * (1 - STRIP_SHOW) ? q[1] - top : q[3] - win * (1 - STRIP_SHOW);
-    moveTo(clamp({ s, cx: BOOK_W / 2, cy: y0 + win / 2 }), true);
-    flashLook(q);
+    const space = latest.current.practice ? Math.min(180 / s, win * STRIP_SHOW) : win * STRIP_SHOW;
+    const y0 = Math.max(q[1] - top, q[3] - win + space);
+    moveTo(clamp({ s, cx: BOOK_W / 2, cy: y0 + win / 2 }), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!latest.current.practice) flashLook(q);
   };
   /** 老师没写「看」:页宽铺满窗、第一页的顶贴着窗顶(2026-11-14:原来整页塞进窗,横屏两边各空一大块;顶栏浮在上面,不占地方) */
   const pageTop = (startY = 0): Cam => {
@@ -1034,7 +1046,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!layer) return;
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     const out = ink.current.map(st => el('path', { d: pathD(st), transform: `translate(0 ${paperOffset(geo.current?.hw?.space ?? null, st[0][1])})`, ...common }));
-    layer.replaceChildren(...out, ...(pen.current ? [pen.current.el] : []));
+    layer.replaceChildren(...out);
     setMarks(ink.current.length + sInk.current.length);
   }, []);
 
@@ -1051,6 +1063,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       el('rect', { x: String(x1), y: String(y1), width: String(x2 - x1), height: String(y2 - y1), fill: STRIP_FILL, class: 'bk-strip-bg' }),
       el('path', { d: `M${x1} ${y1}H${x2}`, stroke: STRIP_EDGE, 'stroke-width': '2', 'stroke-dasharray': '10 8', 'vector-effect': 'non-scaling-stroke', fill: 'none' }),
     ];
+    if (latest.current.practice) {
+      // 淡点只用来对齐数位，交给老师的图仍然是一张白纸。
+      const pattern = el('pattern', { id: 'bk-paper-dot', patternUnits: 'userSpaceOnUse', width: '32', height: '32' });
+      pattern.append(el('circle', { cx: '16', cy: '16', r: '1.6', fill: '#dee6e3' }));
+      out.push(pattern, el('rect', { x: '0', y: String(y1 + 6), width: String(BOOK_W), height: String(y2 - y1 - 6), fill: 'url(#bk-paper-dot)' }));
+    }
     for (const slot of st.lay.slots) {
       if (slot.item.kind === 'write') {
         const t = el('text', { x: String((slot.box[0] + slot.box[2]) / 2), y: String((slot.box[1] + slot.box[3]) / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': String(slot.font), fill: '#1e1e1e', class: 'bk-strip-text' });
@@ -1362,7 +1380,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const guidedMethod = playingGuide?.script.methods.find(m => m.id === read?.guide?.method);
   const guidedSteps = guidedMethod?.steps;
   const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, playingGuide?.box[0] ?? 0);
-  guideBottom.current = playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : 0;
+  // 课本印出的解题过程在提示时仍被纸盖住，主动要求讲解时才露出来。
+  const exampleTop = !example ? 0 : playingGuide && read?.guide?.clip !== 'hint'
+    ? guideFrame(playingGuide, 0)[3] : example.box[3] + 1;
+  guideBottom.current = example ? exampleTop + Math.max(notes.height, paperHeight)
+    : playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : draft && stripLay ? stripLay.rect[3] : 0;
   const guideCue = guidedSteps?.[read?.s ?? 0];
   const figure = guideCue?.grid;
   const figureBox = figure && playingGuide?.script.grids?.[figure.id]?.box;
@@ -1392,7 +1414,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     if (!playingGuide) return;
-    const whole = guideFrame(playingGuide, notes.height), visible = viewBox();
+    const whole = example && read?.guide?.clip === 'hint' ? example.box : guideFrame(playingGuide, notes.height);
+    const visible = viewBox();
     const margin = LOOK_TOP_PX / cam.current.s;
     const frame = whole[3] - whole[1] > visible[3] - visible[1] - 2 * margin
       ? guideFocus(playingGuide, guideCue, notes.height) : whole;
@@ -1422,8 +1445,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => { scheduleShot(); }, [ringsNow]);
   // 回拖会在两份笔画数相同、位置不同的快照之间跳转。
   const inkNow = readonly ? JSON.stringify(page?.kid.ink) : page?.kid.ink.length;
-  const stripInk = strip ? page?.kid.stripInk[strip.key] : undefined;
-  const stripNow = JSON.stringify([strip, readonly ? stripInk : stripInk?.length, page?.kid.turns, canTurn]);
+  const stripInk = draft ? page?.kid.drafts?.[draft] : strip ? page?.kid.stripInk[strip.key] : undefined;
+  const stripNow = JSON.stringify([strip, draft && paperHeight, readonly ? stripInk : stripInk?.length, page?.kid.turns, canTurn]);
   const cellsNow = JSON.stringify(page?.kid.cells ?? {});
   const cellsKey = useRef('');
   useEffect(() => {
@@ -1456,15 +1479,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const want = page?.kid.ink ?? [];
     if (readonly || want.length !== ink.current.length || want.some((st, i) => st.length !== ink.current[i]?.length)) { ink.current = want.map((st) => st.slice()); paintInk(); scheduleShot(); }
     // 白纸条:换了一条、东西变了、孩子在上面画的变了就重摆
-    const sk = JSON.stringify([strip, strip ? page?.kid.stripInk[strip.key] ?? [] : [], page?.kid.turns, canTurn]);
+    const sk = JSON.stringify([strip, draft && paperHeight, stripInk ?? [], page?.kid.turns, canTurn]);
     const opened = (strip?.key ?? '') !== stripKeyRef.current.split('|')[0];
     if (sk !== stripKeyRef.current.slice(stripKeyRef.current.indexOf('|') + 1)) {
       stripKeyRef.current = `${strip?.key ?? ''}|${sk}`;
-      sInk.current = strip ? (page?.kid.stripInk[strip.key] ?? []).map((x) => x.slice()) : [];
+      sInk.current = (stripInk ?? []).map(st => draft && stripLay
+        ? st.map(([x, y]): [number, number] => [x, y + stripLay.rect[1]]) : st.slice());
       paintStrip();
       scheduleShot();
     }
     const L = lesson.look;
+    if (!L) lookedN.current = -1;
     if (L && L.n !== lookedN.current) {
       lookedN.current = L.n;
       // 白纸条开着:题目在上、白纸条在下;没开:那一块摆到窗里
@@ -1657,7 +1682,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     paintRead();
   };
   /** 轻点了第 k 块第 s 截:告诉页面(它读、跳过去) */
-  const readTap = (k: number, sn: number, guideStep?: number, guideMethod?: string): void => {
+  const readTap = (k: number, sn: number, guideStep?: number, guideMethod?: string, hint?: boolean): void => {
     window.clearTimeout(readPressTimer.current);
     readPress.current = null;
     // 点句子是在选起读位置，紧接着读到下页时可以跟过去。手动滚页或缩放仍保留视口。
@@ -1667,7 +1692,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const ps = readParts.current;
     const selected = ps[k]?.info.guide;
     if (selected && guideStep !== undefined) void geo.current?.loadGuide?.(selected.id);
-    if (page) onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no), page.id, ps.map((pt) => pt.info), guideStep, guideMethod);
+    if (page) onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no), page.id, ps.map((pt) => pt.info), guideStep, guideMethod, hint);
   };
   const tocShown = useRef<{ title: string; mode: 'press' | 'hover' } | null>(null);
   const tocPressTimer = useRef(0);
@@ -1785,6 +1810,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const frame = guideFrame(playingGuide, notes.height);
       if (sy > playingGuide.top + playingGuide.box[3] * playingGuide.sy && sy <= frame[3]) return;
     }
+    if ((example && sy >= exampleTop) || (draft && stripLay && sy >= stripLay.rect[1])) return;
     const cell = cellAt(sx, sy);
     if (cell) { openPad(cell); return; }
     if (padCell.current) closePad();
@@ -1799,7 +1825,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!byPen && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
       const hit = guideHit(g?.guides ?? [], sx, sy);
       const k = hit ? readParts.current.findIndex(pt => pt.info.guide?.id === hit.id) : -1;
-      if (hit && k >= 0) { readTap(k, 0, hit.start); return; }
+      if (hit && k >= 0) {
+        const info = readParts.current[k].info;
+        if (page.notebook && onPractice && info.box && info.guide) {
+          unpickHere(true);
+          onPractice(page.id, { page: info.guide.page, zone: hit.id, box: info.box, start: hit.start });
+        } else readTap(k, 0, hit.start);
+        return;
+      }
     }
     // 一截:读它(笔不选截)
     if (!byPen) { const h = clauseAt(x, y); if (h) { readTap(h.k, h.s); return; } }
@@ -1872,15 +1905,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       touchId.current = null; gesture.current = null;
       try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
       const p = toScene(e.clientX, e.clientY);
+      setDrawing(true);
       const path = el('path', { d: pathD([p]), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' });
       const stripBox = latestStrip.current?.lay.rect;
       const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
       const ok = canMark && inkHere(onStrip && strip ? (strip.box[1] + strip.box[3]) / 2 : p[1]);
-      if (ok) { svg.current?.querySelector('.bk-ink')?.append(path); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
+      if (ok) { svg.current?.querySelector('.bk-writing')?.append(path); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
       const eligible = page?.kind === 'book' ? page.layout !== 'prose' && page.title !== BOOK_TOC :
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
       const ringPage = ok && eligible && !onStrip && !open.some((o) => PEN_ASKS.includes(o)) ? page!.id : null;
-      pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, ok, ringPage };
+      const temporary = example && p[1] >= exampleTop ? svg.current?.querySelector<SVGGElement>('.bk-example-ink') : null;
+      pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, ok, ringPage, temporary };
       return;
     }
     // 笔在纸上:别的手(手掌)不算;孩子的窗不两指缩放,第二根手指不算
@@ -1890,7 +1925,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     gesture.current = { kind: 'tap', x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
     trail.current = [];
     // 按住一会儿还没滚起来:能写的格铺上那一格,不然点读的那一截描一圈,不然写了念法的那一块铺一层
-    if (!tocNow.current.on) {
+    if (!tocNow.current.on && !(practice && toScene(e.clientX, e.clientY)[1] > practice.box[3])) {
       window.clearTimeout(cellPressTimer.current);
       cellPressTimer.current = window.setTimeout(() => {
         const g = gesture.current;
@@ -1963,8 +1998,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const p = pen.current;
     if (p && e.pointerId === p.id) {
       pen.current = null;
+      setDrawing(false);
+      p.el.remove();
       const tiny = Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < TAP_PX && p.pts.length < 6;
-      if (tiny || !p.ok) { p.el.remove(); if (tiny && !ribbonHit(e.clientX, e.clientY)) tap(e.clientX, e.clientY, e.pointerType === 'pen'); settled(); return; }
+      if (tiny || !p.ok) { if (tiny && !ribbonHit(e.clientX, e.clientY)) tap(e.clientX, e.clientY, e.pointerType === 'pen'); settled(); return; }
+      // 讲解纸上的涂画只随这次演示显示，不能写到底下那道题里。
+      if (p.temporary) { p.temporary.append(p.el); settled(); return; }
       const step = Math.ceil(p.pts.length / LESSON_INK_POINTS);
       const pts = p.pts.filter((_, i) => i % step === 0 || i === p.pts.length - 1).slice(-LESSON_INK_POINTS).map(([x, y]) => [Math.round(x), Math.round(y)] as [number, number]);
       // 落在开着的白纸条上(中点在白纸条里):跟着白纸条
@@ -1972,10 +2011,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
       const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
       if (st && mx >= st.lay.rect[0] && mx <= st.lay.rect[2] && my >= st.lay.rect[1] && my <= st.lay.rect[3]) {
-        p.el.remove();
         sInk.current = [...sInk.current, pts];
         paintStrip();
-        onStroke(pts, st.key);
+        onStroke(latest.current.practice ? pts.map(([x, y]) => [x, y - st.lay.rect[1]]) : pts, st.key);
       } else {
         const space = geo.current?.hw?.space;
         const onPhoto = space && pts[0][1] >= space.after + space.height ? pts.map(([x, y]): [number, number] => [x, Math.round(y - space.height)]) : pts;
@@ -2027,7 +2065,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   const wipe = useCallback(() => {
     if (readonly || (!ink.current.length && !sInk.current.length)) return;
-    ink.current = [];
+    const p = lessonPage(latest.current);
+    if (p?.kind !== 'book' || !p.notebook) ink.current = [];
     sInk.current = [];
     paintInk();
     paintStrip();
@@ -2119,12 +2158,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       for (const e of Array.from(svg.current?.querySelectorAll<SVGRectElement>('.bk-teacher .bk-cover') ?? [])) ctx.fillRect(Number(e.getAttribute('x')), Number(e.getAttribute('y')), Number(e.getAttribute('width')), Number(e.getAttribute('height')));
       // 随书示范夹在老师记号与孩子笔迹之间。按下瞬间分别定格两层，异步解 SVG 时两层都已固定。
       let below: HTMLCanvasElement | undefined;
+      const mask = svg.current?.querySelector<SVGRectElement>('.bk-example-bg');
+      if (mask) {
+        ctx.fillStyle = STRIP_FILL;
+        ctx.fillRect(0, mask.y.baseVal.value, BOOK_W, mask.height.baseVal.value);
+      }
       if (opts.splitGuide) {
         below = document.createElement('canvas'); below.width = cv.width; below.height = cv.height;
         below.getContext('2d')!.drawImage(cv, 0, 0);
         ctx.save(); ctx.resetTransform(); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore();
       }
       // 孩子在田字格里写的字(铅笔色,线宽跟着格)
+      if (mask) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, BOOK_W, mask.y.baseVal.value); ctx.clip(); }
       const written = lessonPage(latest.current)?.kid.cells ?? {};
       ctx.strokeStyle = WRITE_INK;
       for (const c of cellsHere()) {
@@ -2136,6 +2181,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       for (const st of ink.current) {
         const dy = paperOffset(g.hw?.space ?? null, st[0][1]);
         ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy))); ctx.stroke();
+      }
+      if (mask) {
+        ctx.restore();
+        ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
+        for (const path of svg.current?.querySelectorAll('.bk-example-ink path') ?? []) ctx.stroke(new Path2D(path.getAttribute('d')!));
       }
       // 白纸条:白纸、摆的图形、写的字、孩子在上面画的
       const strip = latestStrip.current, p = lessonPage(latest.current);
@@ -2190,7 +2240,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const g = geo.current, p = lessonPage(latest.current);
     if (readonly || !onPreview || !g || !p || p.kind === 'courseware' || g.key !== sourceKey(p, whiteH)) return;
     if (p.kind === 'book') {
-      const n = bookPageAt(g.sheets, cam.current.cy);
+      const n = latest.current.practice?.page ?? bookPageAt(g.sheets, cam.current.cy);
+      if (p.notebook && n) setPaperN(n);
       if (n && (!onlyChanged || g.pdfPage !== n)) {
         g.pdfPage = n;
         g.previewed = true;
@@ -2251,6 +2302,19 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     bookmarkTip() { if (ribbonNow.current) setTip(true); },
   }));
 
+  const notebook = page?.kind === 'book' && page.notebook && !readonly && !pad && phase === 'ready' ? page : null;
+  const currentSheet = question?.page ?? paperN;
+  const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
+  const activePart = question ? readParts.current.findIndex(pt => pt.info.guide?.id === question.zone) : -1;
+  const practiceMethod = readParts.current[activePart]?.info.guide?.methods[0];
+  const edit = (target: string, op: 'undo' | 'clear' | 'restore') => {
+    if (notebook) onEditInk?.(notebook.id, target, op);
+  };
+  const editButtons = (target: string, hasInk: boolean, name: string) => <>
+    {hasInk && <button type="button" aria-label={'撤回' + name + '最后一笔'} onClick={() => edit(target, 'undo')}>撤回</button>}
+    {notebook?.kid.erased?.target === target && <button type="button" aria-label={'恢复' + name + '笔迹'} onClick={() => edit(target, 'restore')}>恢复</button>}
+    {hasInk && <button type="button" aria-label={'清空' + name} onClick={() => edit(target, 'clear')}>清空</button>}
+  </>;
   return (
     <div className={`kt-wrap${hand === 'left' ? ' kt-hand-left' : ''}`}>
       <div className="kt-board bk-board" data-phase={phase} data-marks={marks}>
@@ -2267,12 +2331,31 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                 </g>)}
               </g>
               <g className="bk-teacher" />
+              {example && <>
+                <rect className="bk-example-bg" y={exampleTop} width={BOOK_W} height={guideBottom.current - exampleTop} fill={STRIP_FILL} />
+                <clipPath id="above-example"><rect width={BOOK_W} height={exampleTop} /></clipPath>
+              </>}
               {playingGuide && read?.guide && <BookExplanationLayer guide={playingGuide} play={read.guide} step={read.s ?? 0} notes={notes} cells={page?.kid.cells} />}
-              <g className="bk-cells" />
+              <g className="bk-cells" clipPath={example ? 'url(#above-example)' : undefined} />
+              <g className="bk-ink" clipPath={example ? 'url(#above-example)' : undefined} />
+              {example && <g className="bk-example-ink" key={example.zone + read?.guide?.method} />}
               <g className="bk-strip" />
-              <g className="bk-ink" />
+              <g className="bk-writing" />
               <g className="bk-read" />
             </svg>
+            {notebook && !read?.guide && !draft && geo.current?.guides?.map(g => {
+              const key = g.page + '.' + g.id;
+              if (!notebook.kid.drafts?.[key]?.length) return null;
+              const saved = notebook.kid.draftStarts?.[key] ?? 0;
+              const start = g.script.methods[0].steps[saved]?.hit ? saved : 0;
+              const info = readParts.current.find(pt => pt.info.guide?.id === g.id)?.info;
+              const box = info?.box;
+              return box && <button key={g.id} type="button" className="bk-noted" aria-label={'打开' + g.label + '的草稿纸'}
+                style={{ top: box[1] + 'px', left: '5%' }} onPointerDown={e => e.stopPropagation()}
+                onClick={() => onPractice?.(notebook.id, { page: g.page, zone: g.id, box, start })}>
+                {icon('<path d="M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h4"/>')}
+              </button>;
+            })}
             {phase === 'ready' && !readonly && !pad && !canPick && guideOn && page?.kind === 'book' && page.layout === 'prose' && !read?.guide &&
               geo.current?.guides?.map(g => {
                 const k = readParts.current.findIndex(p => p.info.guide?.id === g.id);
@@ -2346,7 +2429,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {!canMark || !marks || phase !== 'ready' ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
+        {notebook ? <>
+          {!read?.guide && (sheetInk || notebook.kid.erased?.target === String(currentSheet) || (!draft && stripInk?.length)) ?
+            <div className="bk-ink-tools" data-writing={writing} role="group" aria-label="这页的笔迹">
+              {draft && <span>原页</span>}
+              {editButtons(String(currentSheet), Boolean(sheetInk), '本页笔迹')}
+              {!draft && !!stripInk?.length && <button type="button" onClick={wipe}>擦白纸</button>}
+            </div> : null}
+          {question && draft && <div className="bk-practice" role="group" aria-label="题下草稿纸" data-writing={writing}>
+            <button type="button" className="bk-fold" aria-label="收起草稿纸" onClick={() => onPractice?.(notebook.id)}>
+              {icon('<path d="M6 6l12 12M6 18L18 6"/>')}
+            </button>
+            {editButtons(draft, Boolean(stripInk?.length), '草稿')}
+            {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint"
+              onClick={() => readTap(activePart, 0, question.start, practiceMethod.id, true)}>给点提示</button>}
+            {practiceMethod && <button type="button" className="bk-explain"
+              onClick={() => readTap(activePart, 0, question.start, practiceMethod.id)}>讲一讲</button>}
+          </div>}
+        </> : !canMark || !marks || phase !== 'ready' || readonly ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}
         {ribbonSheet && undo ? <button type="button" ref={undoEl} className={`bk-rb-undo${undo === 2 ? ' out' : ''}`} onClick={() => { undoStop(); setUndo(0); onBookmarkUndo?.(); }}>{icon('<path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>')}放错了</button> : null}
         {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}

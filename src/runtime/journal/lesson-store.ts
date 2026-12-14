@@ -6,6 +6,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
+import { syncBookInk } from './book-ink.ts';
 import { LessonSchema, conversationFiles, type Lesson, type Workspace } from '../../schema/index.ts';
 
 const chains = new Map<string, Promise<unknown>>();
@@ -37,9 +38,10 @@ export function updateLesson(ws: Workspace, tutor: string, date: string, thread:
     .catch(() => undefined)
     .then(async () => {
       const cur = await load(file);
-      const out = f(cur);
-      if (out === cur) return cur;
+      const changed = f(cur);
+      if (changed === cur) return cur;
       try {
+        const out = await syncBookInk(ws.root, cur, changed);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(`${file}.tmp`, JSON.stringify(out));
         await rename(`${file}.tmp`, file);

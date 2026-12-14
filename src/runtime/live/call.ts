@@ -661,7 +661,12 @@ export class LiveCall {
       case 'staged': this.d.step({ e: 'staged' }); break;
       // 孩子在页上点了一个字
       // 一件一件排着记(「给老师看」前舞台先交的那张窗图要先落下,交给脑那一轮在 toBrain 里等它)
-      case 'board': { const body = m.body; this.boards = this.boards.then(() => this.board(body)).catch(() => undefined); break; }
+      case 'board': {
+        const body = m.body;
+        this.boards = this.boards.then(() => this.board(body)).catch(() => undefined);
+        this.deps.ctx.runner.trackBoard(this.deps.tutor, this.boards);
+        break;
+      }
       // 一直听:孩子端开口时报的上下文(收下时当松手的 body)
       case 'ctx': if (isObj(m.body)) this.ctxBody = m.body; break;
       // 一直听:孩子端停推(关麦、卡的声音、录音、小课堂)/ 接着推;停的时候孩子正说到一半,那一句作废

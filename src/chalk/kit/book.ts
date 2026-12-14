@@ -760,7 +760,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  * label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
-export interface ReadPartInfo { guide?: { id: string; page: number; methods: { id: string; name: string; topic?: string; captions: string[]; moving: number[] }[] }; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
+export interface ReadPartInfo { guide?: { id: string; page: number; methods: { id: string; name: string; topic?: string; forStep?: number; captions: string[]; moving: number[]; clips?: Record<number, { hint?: number; part?: number }> }[] }; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
 
 /**
  * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
@@ -776,8 +776,17 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const says = readSays(pages, sheets, x);
     const sheet = x.area && sheetOf(sheets, x.area.n);
     const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
+    const bottom = x.guide?.script.practiceBottom;
+    if (bottom !== undefined && box && sheet) {
+      const p = pages.find(p => p.n === sheet.n);
+      const y = p && r1(sheet.top + bottom * p.h * sheet.s / 1000);
+      if (y && y > box[1] && y < box[3]) box[3] = y;
+    }
     const guide = x.guide && { id: x.guide.id, page: x.line.n, methods: x.guide.script.methods.map(m => ({
+      ...(m.forHit ? { forStep: x.guide!.script.methods[0].steps.findIndex(s => s.hit === m.forHit) } : {}),
       id: m.id, name: m.name, ...(m.topic ? { topic: m.topic } : {}), captions: m.steps.map(s => s.caption ?? s.say), moving: movingSteps(m),
+      ...(m.steps.some(s => s.hintSteps || s.partSteps) ? { clips: Object.fromEntries(m.steps.flatMap((s, i) =>
+        s.hintSteps || s.partSteps ? [[i, { hint: s.hintSteps, part: s.partSteps }]] : [])) } : {}),
     })) };
     return { no: x.no, sents: x.sents, says, info: { ...(guide ? { guide } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });

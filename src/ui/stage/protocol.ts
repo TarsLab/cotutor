@@ -5,7 +5,7 @@
  */
 
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookGuidePosition } from '../../schema/index.ts';
+import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -15,7 +15,7 @@ export const STAGE_SOURCE = 'cotutor-stage';
  * zone = 在念分块里的哪一块(块的 id;舞台铺它);clauses = 这一页能点读(这位老师有点读的声音):舞台切截、手指轻点一截告诉页面(read)
  */
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
-export interface StageGuide { id: string; method: string; from: number; fraction: number }
+export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: 'hint' | 'part' }
 export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; guidesOnly?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
@@ -84,7 +84,7 @@ export type FromStage =
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */
@@ -97,8 +97,11 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'day'; day: string; visible: string[]; older?: string }
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
-  /** 「给老师看」(窗里的图已经先交了,shot) */
+  /** 手指选题或收纸、撤回或恢复自己的笔迹。只改页，不开教学轮次。 */
+  | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
+  | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }
+  /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */

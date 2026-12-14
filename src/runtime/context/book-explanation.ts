@@ -1,9 +1,25 @@
 /** 把随书讲解的定格位置还原成老师本轮能读的讲稿和书页状态。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
-import { walkZones, type BookExplanation, type BookGuidePosition, type BookPage, type Zone, type ZonePage } from '../../schema/index.ts';
+import { guideEnd, walkZones, type BookExplanation, type BookGuidePosition, type BookPage, type BookPractice, type Zone, type ZonePage } from '../../schema/index.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
 
 type Cue = BookExplanation['methods'][number]['steps'][number];
+
+/** 选题只给眼前这道题的备课短句，孩子尚未听讲时不把整篇示范冒充本轮进度。 */
+export function practiceContext(q: BookPractice, zones: readonly ZonePage[], strokes: number) {
+  const sheet = zones.find(pg => pg.page === q.page);
+  if (!sheet) return;
+  const found: Zone[] = [];
+  walkZones(sheet.zones, z => { if (z.id === q.zone) found.push(z); });
+  const zone = found[0], first = zone?.explanation?.methods[0];
+  if (!first?.steps[q.start]) return;
+  const hit = first.steps[q.start].hit;
+  return {
+    where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的「' + hit + '」' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`,
+    prep: (zone.teacher?.prep ?? []).map(t =>
+      `「${t.method}」练${t.goal}，适合${t.when}，需${t.needs}。提示：${t.hint}。留给孩子：${t.stop}。`),
+  };
+}
 
 /** 动画脚本的一帧说成能指着问的动作。移动开始、进行中和落定各自对应屏上不同的图。 */
 function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): string[] {
@@ -42,15 +58,18 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   walkZones(picked.zones, z => { if (z.id === p.id) matches.push(z); });
   const zone = matches[0], method = zone?.explanation?.methods.find(m => m.id === p.method);
   const cue = method?.steps[p.step];
-  if (matches.length !== 1 || !method || !cue || p.from > p.step || (p.done && p.step !== method.steps.length - 1)) return;
+  if (matches.length !== 1 || !method || !cue || p.from > p.step) return;
+  const end = p.clip ? guideEnd(method.steps, p.from, p.clip) : method.steps.length;
+  if (!end || p.step >= end || (p.done && p.step !== end - 1)) return;
   const seen = method.steps.slice(p.from, p.step + 1);
   const entry = seen[0].hit ?? seen[0].grid?.id;
   const where = (sheet.printed === null ? '' : `课本第 ${sheet.printed} 页，`) + `PDF 第 ${p.page} 张，${zone.label}，${method.topic ? method.topic + '，' : ''}讲法「${method.name}」`;
   const progress = [
+    ...(p.clip ? [p.clip === 'hint' ? '本次只播放提示，后面的示范没有播放。' : '本次只播放点中的小问。'] : []),
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}，共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
-  const frame = frameWords(cue, seen.at(-2), p.fraction);
+  const frame = frameWords(p.clip ? { ...cue, links: cue.links?.filter(([from]) => from === entry) } : cue, seen.at(-2), p.fraction);
   const fills = new Map(seen.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;

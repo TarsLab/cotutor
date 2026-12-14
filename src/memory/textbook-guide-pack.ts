@@ -33,7 +33,7 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
       if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone))
         throw new Error('原页或题区已改变，请核对定位');
       if (target.zone.explanation) throw new Error('同一题有两份源文件');
-      const errors = explanationProblems(q.explanation, target.zone.regions ?? []);
+      const errors = explanationProblems(q.explanation, target.zone.regions ?? [], target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;

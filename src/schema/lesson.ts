@@ -120,6 +120,8 @@ export type PageSource =
     title: string;
     /** 铺 PDF 的哪几页 */
     pages: number[];
+    /** 数学课本的笔迹按原件、物理页保存。tops 与 pages 对齐，同一张纸可以从不同目录项进入。 */
+    notebook?: { source: string; tops: number[] };
     /** 目录项的键；旧课记录只有课名、页号。startY 是作品题名距第一页顶的场景坐标。 */
     entry?: string;
     startY?: number;
@@ -176,7 +178,18 @@ export type LessonPage = PageSource & {
    * 揭开了哪些、点开看过哪些字词(先后)、白纸条里的图形转到多少度(键:<白纸条>#<第几样>)、
    * 在课本的田字格里写的字(键:<PDF 第几页>.<这一页第几格>,src/chalk/kit/book.ts 的 bookCellsOf;笔画是格里的坐标 0–CELL_UNIT;以前的状态没有)
    */
-  kid: { ink: [number, number][][]; inkRingIds?: (string | null)[]; rings?: KidRing[]; stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]> };
+  kid: {
+    ink: [number, number][][]; inkRingIds?: (string | null)[]; rings?: KidRing[];
+    stripInk: Record<string, [number, number][][]>; revealed: string[]; picked: string[]; turns: Record<string, number>; cells?: Record<string, [number, number][][]>;
+    /** 草稿坐标从纸顶算，键是 PDF 页序号和题区。撤销只留最近一次移除的笔。 */
+    drafts?: Record<string, [number, number][][]>;
+    /** 从题旁重开草稿时回到上次动笔的小问。 */
+    draftStarts?: Record<string, number>;
+    erased?: { target: string; strokes: [number, number][][] };
+    noted?: boolean;
+    /** 本话题里每个小问已用过的帮助。进新话题时不从书中带过来。 */
+    guidance?: Record<string, 'hint' | 'example'>;
+  };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
 };
@@ -199,6 +212,8 @@ export interface Lesson {
   pdfPage?: number;
   /** 开着的白纸条(Strip.key);没开 = null */
   strip: string | null;
+  /** 手指选中的数学题。start 记点中小问的讲稿起点，选题不播放。 */
+  practice?: BookPractice;
   /** 落进来过的那几轮(老师那一节的 job,最近的 LESSON_JOBS_MAX 个):孩子端回到这节课时照它知道哪几节已经在里面,不再落一遍 */
   jobs: string[];
   /** 老师念完了几句(带动作的那几轮里的句子;一句念完、它的动作落完加一):指着字的记号照它变旧。没有 = 0 */
@@ -233,6 +248,9 @@ export type LessonAct =
 /** 改一节课的事:老师的动作,或孩子在页上做的(实时那条连接报来的) */
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
+  | { t: 'practice'; question?: BookPractice }
+  | { t: 'guided'; key: string; help: 'hint' | 'example' }
+  | { t: 'editInk'; op: 'undo' | 'restore' | 'clear'; target: string }
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
   | { t: 'ringsSent'; job: string; ids: string[] }
@@ -286,6 +304,7 @@ const BookSourceSchema = z.object({
   src: z.string().min(1),
   title: z.string().min(1),
   pages: z.array(z.number().int().positive()).min(1),
+  notebook: z.object({ source: z.string().regex(/^[a-f0-9]{64}$/), tops: z.array(z.number().finite().nonnegative()).min(1) }).optional(),
   entry: z.string().min(1).optional(),
   startY: z.number().finite().nonnegative().optional(),
   cut: z.number().finite().min(0),
@@ -305,6 +324,18 @@ const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('l
 export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, CourseSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
 const RangeSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
 const StrokeSchema = z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS);
+export const BookPracticeSchema = z.object({
+  page: z.int().positive(), zone: z.string().min(1).max(128), box: BoxSchema, start: z.int().min(0).max(159),
+});
+export type BookPractice = z.infer<typeof BookPracticeSchema>;
+/** 原页、草稿、写字格分别保存，老师的示范和指给老师的圈选状态不入册。 */
+export const BookInkSchema = z.object({
+  ink: z.array(StrokeSchema),
+  drafts: z.record(z.string(), z.array(StrokeSchema)),
+  draftStarts: z.record(z.string(), z.int().min(0).max(159)).default({}),
+  cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
+});
+export type BookInk = z.infer<typeof BookInkSchema>;
 export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 export const RingOutlineSchema = z.union([
   z.object({ boxes: z.array(BoxSchema).min(1) }),
@@ -329,7 +360,17 @@ const Layers = {
   }),
   open: z.array(AskSchema),
 };
-export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(Layers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
+// 数学原页随书保存，不能用课堂临时笔迹的上限截掉较早写的题。
+const BookLayers = { ...Layers, kid: Layers.kid.extend({
+  ink: BookInkSchema.shape.ink,
+  inkRingIds: z.array(RingIdSchema.nullable()).optional(),
+  drafts: BookInkSchema.shape.drafts.optional(),
+  draftStarts: BookInkSchema.shape.draftStarts.optional(),
+  erased: z.object({ target: z.string(), strokes: BookInkSchema.shape.ink }).optional(),
+  noted: z.boolean().optional(),
+  guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
+}) };
+export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({
   v: z.literal(1),
   pages: z.array(LessonPageSchema).max(LESSON_PAGES_MAX),
@@ -340,6 +381,7 @@ export const LessonSchema = z.object({
   courseInk: z.record(z.string(), z.array(StrokeSchema).max(LESSON_INK_MAX)).optional(),
   pdfPage: z.number().int().positive().optional(),
   strip: z.string().nullable(),
+  practice: BookPracticeSchema.optional(),
   jobs: z.array(z.string()).max(LESSON_JOBS_MAX).default([]),
   said: z.number().int().nonnegative().optional(),
   hanzi: z.object({ text: z.string().min(1).max(40), box: BoxSchema.nullable(), n: z.number().int().nonnegative() }).nullable().optional(),

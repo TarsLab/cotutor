@@ -74,9 +74,12 @@ export function bookPageOf(book: LessonBook, name: string | BookLesson | null): 
   const at = bookLesson(book.index, name);
   if (!at || !at.pages.length) return null;
   const { entry, pages } = at;
+  const cut = bookCut(book.index.pages);
   return { id: `${book.file}#${at.title}`, kind: 'book', src: book.file, title: at.title, pages: pages.map((p) => p.n),
+    ...(entry && book.index.layout === 'math' && book.index.sha256
+      ? { notebook: { source: book.index.sha256, tops: bookSheets(pages, undefined, cut).map(s => s.top) } } : {}),
     ...(entry ? { entry: bookLessonKey(entry) } : {}), ...(entry?.part ? { startY: r1(entry.part.top * pages[0].h / pages[0].w) } : {}),
-    cut: bookCut(book.index.pages), layout: book.index.layout, pick: book.index.layout === 'prose' };
+    cut, layout: book.index.layout, pick: book.index.layout === 'prose' };
 }
 
 /**

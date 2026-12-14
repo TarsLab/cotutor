@@ -20,7 +20,7 @@
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
  * 内联进孩子端页面(剥类型),所以这里只 import type;上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import type { BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -263,11 +263,17 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       const had = l.pages.find((p) => p.id === a.page.id);
       const fresh: LessonPage = { ...a.page, ...emptyLayers() };
       // 铺过的留着(翻回来原来画的都在);多了丢最早的
-      const pages = had ? l.pages : [...l.pages, fresh].slice(-LS_PAGES_MAX);
+      let pages = had ? l.pages : [...l.pages, fresh].slice(-LS_PAGES_MAX);
+      // 相邻两课可能共用一张原页。重新进这课时按册取最新笔迹，保留老师留在本课的批注。
+      if (had?.kind === 'book' && a.page.kind === 'book' && a.page.notebook) {
+        if (had.notebook?.source !== a.page.notebook.source) pages = pages.map(p => p === had ? fresh : p);
+        else if (l.at !== had.id) pages = pages.map(p => p === had ? { ...had, ...a.page, kid: { ...had.kid,
+          ink: [], inkRingIds: undefined, rings: [], cells: {}, drafts: {}, draftStarts: {}, noted: undefined, erased: undefined } } : p);
+      }
       // 白纸页:整页就是那一条白纸条,翻回来照样开着
       const white = a.page.kind === 'white' && had?.teacher.strips.some((s) => s.key === LS_WHITE_PAGE) ? LS_WHITE_PAGE : null;
       const left = l.at !== a.page.id ? pages.map((p) => (p.id === l.at ? dropRings(dropLineMarks(p)) : p)) : pages;
-      return { ...l, pages: left, at: a.page.id, look: null, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white, hanzi: null };
+      return { ...l, pages: left, at: a.page.id, look: null, practice: undefined, view: null, viewSpace: undefined, pdfPage: l.at === a.page.id ? l.pdfPage : undefined, strip: white, hanzi: null };
     }
     case '看': {
       const p = lessonPage(l);
@@ -275,7 +281,9 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
       const base = l.look && l.look.label !== a.label ? onLessonPage(l, dropLineMarks) : l;
       // 看的是别处:老师写的田字格收起来(还看着那一处的留着)
       const hanzi = l.look?.label === a.label ? l.hanzi : null;
-      return { ...base, hanzi, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
+      const q = l.practice;
+      const same = q && !strip && a.box[3] >= q.box[1] && a.box[1] <= q.box[3];
+      return { ...base, practice: same ? q : undefined, hanzi, look: { label: a.label, box: a.box, n: (l.look?.n ?? 0) + 1, ...(a.at ? { at: a.at } : {}), ...(a.rows?.length ? { rows: a.rows } : {}) }, strip };
     }
     case '圈':
     case '划':
@@ -308,7 +316,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
         const strip: Strip = had ? { ...had, items: [...had.items, item].slice(-LS_STRIP_MAX) } : { key: look.label, box: look.box, items: [item] };
         return { ...p, teacher: { ...p.teacher, strips: had ? p.teacher.strips.map((s) => (s === had ? strip : s)) : [...p.teacher.strips, strip] } };
       });
-      return { ...next, strip: look.label };
+      return { ...next, practice: undefined, strip: look.label };
     }
     case '擦': {
       // 田字格开着:擦先收它;擦 全部 连白纸条(或老师的记号)一起
@@ -335,21 +343,79 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
   }
 }
 
+export const draftKey = (q: BookPractice): string => `${q.page}.${q.zone}`;
+
+/** 一课连着几张原页。撤回或清空只动纸面所指那一张，恢复时不把旧笔重新当作指给老师的圈。 */
+export function inkSheet(p: Extract<LessonPage, { kind: 'book' }>, y: number): number {
+  const tops = p.notebook?.tops;
+  let i = 0;
+  while (tops && i + 1 < tops.length && y >= tops[i + 1]) i++;
+  return p.pages[i];
+}
+
+function editBookInk(l: Lesson, ev: Extract<LessonEvent, { t: 'editInk' }>): Lesson {
+  const { target, op } = ev;
+  return onLessonPage(l, p => {
+    if (p.kind !== 'book' || !p.notebook) return p;
+    const kid = p.kid, draft = l.practice && target === draftKey(l.practice);
+    if (!draft && !p.pages.some(n => target === String(n))) return p;
+    const strokes = draft ? kid.drafts?.[target] ?? [] : kid.ink;
+    const indices = strokes.flatMap((s, i) => draft || String(inkSheet(p, s[0][1])) === target ? [i] : []);
+    const restore = op === 'restore' && kid.erased?.target === target ? kid.erased.strokes : [];
+    if (op === 'restore' ? !restore.length : !indices.length) return p;
+    const remove = new Set(op === 'restore' ? [] : op === 'undo' ? indices.slice(-1) : indices);
+    const kept = strokes.filter((_, i) => !remove.has(i)).concat(restore);
+    const erased = remove.size ? { target, strokes: [...remove].map(i => strokes[i]) } : undefined;
+    if (draft) {
+      const drafts = { ...kid.drafts };
+      if (kept.length) drafts[target] = kept;
+      else delete drafts[target];
+      return { ...p, kid: { ...kid, drafts, erased } };
+    }
+    const ids = inkRingIds(kid).filter((_, i) => !remove.has(i)).concat(restore.map(() => null));
+    return { ...p, kid: { ...kid, ink: kept, erased, inkRingIds: ids, rings: kid.rings?.filter(r => ids.includes(r.id)) } };
+  });
+}
+
 export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
   switch (ev.t) {
     case 'act':
       return lessonAct(l, ev.act);
+    case 'practice': {
+      const p = lessonPage(l), q = ev.question;
+      if (p?.kind !== 'book' || !p.notebook || (q && !p.pages.includes(q.page))) return l;
+      return { ...l, practice: q, strip: null, look: null, hanzi: null };
+    }
+    case 'guided': {
+      const key = l.practice && draftKey(l.practice) + '/' + l.practice.start;
+      if (!key || key !== ev.key) return l;
+      return onLessonPage(l, p => p.kid.guidance?.[key] === 'example' ? p : { ...p,
+        kid: { ...p.kid, guidance: { ...p.kid.guidance, [key]: ev.help } } });
+    }
+    case 'editInk':
+      return editBookInk(l, ev);
     case 'stroke': {
       if (!ev.pts.length) return l;
       const pts = ev.pts.slice(0, LS_INK_POINTS);
+      // 草稿是孩子自己的纸，坐标已经从题下换成纸内坐标。过期的笔不能落到下一题。
+      if (ev.strip?.startsWith('@') && ev.strip !== l.strip) {
+        if (!l.practice || ev.strip !== '@' + draftKey(l.practice)) return l;
+        const key = draftKey(l.practice), start = l.practice.start;
+        return onLessonPage(l, p => ({ ...p, kid: { ...p.kid, erased: undefined,
+          draftStarts: { ...p.kid.draftStarts, [key]: start },
+          drafts: { ...p.kid.drafts, [key]: [...(p.kid.drafts?.[key] ?? []), pts] } } }));
+      }
       // 落在白纸条上的(那一条开着才算):跟着白纸条,收起来就看不见
       const strip = ev.strip && ev.strip === l.strip && lessonStrip(l) ? ev.strip : null;
       if (strip) return onLessonPage(l, (p) => ({ ...p, kid: { ...p.kid, stripInk: { ...p.kid.stripInk, [strip]: [...(p.kid.stripInk[strip] ?? []), pts].slice(-LS_INK_MAX) } } }));
       return onLessonPage(l, (p) => {
-        const ink = [...p.kid.ink, pts].slice(-LS_INK_MAX);
+        const book = p.kind === 'book' && p.notebook;
+        const first = book ? 0 : -LS_INK_MAX;
+        const ink = [...p.kid.ink, pts].slice(first);
+        if (book && p.kid.erased) p = { ...p, kid: { ...p.kid, erased: undefined } };
         const ring = ev.strip ? undefined : ev.ring;
         if (!ring && !p.kid.inkRingIds && !p.kid.rings?.length) return { ...p, kid: { ...p.kid, ink } };
-        const ids = [...inkRingIds(p.kid), ring?.id ?? null].slice(-LS_INK_MAX);
+        const ids = [...inkRingIds(p.kid), ring?.id ?? null].slice(first);
         if (!ring) return { ...p, kid: { ...p.kid, ink, inkRingIds: ids } };
         const rings = p.kid.rings ?? [];
         const pending = [...rings.filter((r) => !r.job), { ...ring, pts }];
@@ -374,6 +440,7 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
         if (!p.kid.ink.length && !open) return p;
         const stripInk = { ...p.kid.stripInk };
         if (open) delete stripInk[open];
+        if (open && p.kind === 'book' && p.notebook) return { ...p, kid: { ...p.kid, stripInk } };
         return { ...p, kid: { ...p.kid, rings: [], inkRingIds: [], ink: [], stripInk } };
       });
     case 'reveal':
@@ -392,9 +459,9 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
         if (!strokes.length && !cells[ev.id]) return p;
         delete cells[ev.id];
         if (strokes.length) {
-          // 写满了丢最早写的那一格
+          // 只有临时纸写满了才丢最早写的那一格
           const keys = Object.keys(cells);
-          if (keys.length >= LS_CELLS_MAX) delete cells[keys[0]];
+          if (keys.length >= LS_CELLS_MAX && !(p.kind === 'book' && p.notebook)) delete cells[keys[0]];
           cells[ev.id] = strokes;
         }
         return { ...p, kid: { ...p.kid, cells } };

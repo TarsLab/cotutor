@@ -423,6 +423,14 @@ const ix = bookIndexOf();
   ]);
   check('落笔:记进一节课的状态,不念、不催;空的、坏的、不是现在这一页的不收', st1?.say === null && st2 !== null && stBad.every((x) => x === null) && lessonPage(((await route('GET', `/api/kid/lesson?tutor=${M}&date=${date}&thread=${mth}`, ctx)).json as { lesson: Lesson }).lesson)!.kid.ink.length === 2, JSON.stringify([st1, stBad]));
   now = new Date(2026, 10, 14, 11, 3, 30);
+  const mathPage = lessonPage(ml2.lesson!);
+  if (mathPage?.kind !== 'book' || !mathPage.notebook || !mathPage.entry) throw new Error('数学课须记录原件和目录项');
+  const inkQuery = new URLSearchParams({ b: mathPage.src, p: mathPage.pages[0] + '-' + mathPage.pages.at(-1),
+    e: mathPage.entry, source: mathPage.notebook.source });
+  const notes = await route('GET', '/api/kid/textbook/ink?' + inkQuery, ctx);
+  check('翻回来按原件和课取两笔，取不到老师的动作', notes.status === 200 && (notes.json as { ink: unknown[] }).ink.length === 2 && !JSON.stringify(notes.json).includes('teacher'));
+  inkQuery.set('source', '0'.repeat(64));
+  check('同名原件换了不能取旧笔', (await route('GET', '/api/kid/textbook/ink?' + inkQuery, ctx)).status === 404);
   const mt35 = await kidSend(ctx, M, { text: '我写好了', thread: mth });
   await mwait();
   check('下一轮:孩子做的里有写画了几笔', mPrompt(String(mt35.json.job)).includes('在页上写画了 2 笔'), mPrompt(String(mt35.json.job)).slice(mPrompt(String(mt35.json.job)).indexOf('孩子做的'), mPrompt(String(mt35.json.job)).indexOf('孩子做的') + 80));

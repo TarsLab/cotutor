@@ -23,7 +23,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, pickBookZones, movingSteps, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -89,7 +89,8 @@ import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { bookLesson, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
@@ -1023,6 +1024,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       }
       return { status: 200, json: { lesson: lessonPage(l) ? l : null } };
     }
+    // 孩子或老师翻到另一课时单独取这一课的笔迹，避免整册笔迹随目录下发。
+    if (p === '/api/kid/textbook/ink' && method === 'GET') {
+      const q = url.searchParams, name = q.get('b') ?? '';
+      const book = await bookOpen(ws, name, bookPages(q.get('p') ?? ''));
+      const page = book && bookPageOf(book, q.get('e'));
+      if (!page?.notebook || page.notebook.source !== q.get('source')) return { status: 404, json: { error: 'not_found' } };
+      return { status: 200, json: await readBookInk(ws.root, page) };
+    }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
       const book = await kidBookMaterial(ws, url.searchParams);
@@ -1038,9 +1047,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           moving[z.id] = script.methods.map(movingSteps);
           z.explanation = {
             ...(script.entry ? { entry: script.entry } : {}),
+            ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
             targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
             methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
               say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
+              ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
             })) })),
           };
         });
@@ -1075,7 +1086,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const guide = q.get('guide'), method = q.get('method');
         const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
         if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
-        const sents = preset ? preset.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
+        const clip = q.get('clip'), offset = q.get('from');
+        const from = offset && /^\d+$/.test(offset) ? Number(offset) : -1;
+        const end = preset && (clip === 'hint' || clip === 'part') && Number.isInteger(from) && from >= 0
+          ? guideEnd(preset.steps, from, clip) : undefined;
+        if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
+        // 提示合成独立的短音频，设备卡顿、倍速播放、拖回开头都听不到下一步的答案。
+        const sents = preset ? (end ? preset.steps.slice(from, end) : preset.steps).map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
         if (part.guide) Object.assign(pronunciation, guidePronunciation(preset ? [preset] : part.guide.script.methods));
         if (!preset && part.phonics) {
           if (item === null) Object.assign(pronunciation, part.phonics);

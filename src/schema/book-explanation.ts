@@ -17,6 +17,9 @@ const grid = z.strictObject({
 });
 const step = z.strictObject({
   say: z.string().min(1).max(240), caption: z.string().min(1).max(240).optional(),
+  /** 从本步点入可单听的提示、当前小问各有几步。只有作者明确标出的片段才能当提示。 */
+  hintSteps: z.int().positive().max(159).optional(),
+  partSteps: z.int().positive().max(160).optional(),
   /** 点中这组框可以从这一步开始。light 只在当前一步描亮。 */
   hit: name.optional(), light: z.array(name).max(64).optional(),
   /** 只描框，不给框内的插图或留白上色。 */
@@ -36,12 +39,21 @@ const step = z.strictObject({
 export const BookExplanationSchema = z.strictObject({
   /** 轻点要读原文的题，在原页空白处放「讲一讲」。同一 topic 的讲法共用选组框。 */
   entry: z.tuple([permille, permille]).optional(),
+  /** 例题印了解答时，试做和提示只露到这一行（相对整页的千分比）。 */
+  practiceBottom: permille.optional(),
   targets: z.record(name, z.array(box).min(1).max(128)).optional(),
   grids: z.record(name, grid).optional(),
   /** fit 是要始终同屏的一块原图，例如同一则故事的全部插图。 */
-  methods: z.array(z.strictObject({ id: name, name, topic: name.optional(), fit: name.optional(), steps: z.array(step).min(1).max(160) })).min(1).max(12),
+  methods: z.array(z.strictObject({ id: name, name, topic: name.optional(), fit: name.optional(), forHit: name.optional(), steps: z.array(step).min(1).max(160) })).min(1).max(12),
 });
 export type BookExplanation = z.infer<typeof BookExplanationSchema>;
+
+/** 同一段的声音、无声字幕、提问时的进度都用同一个结束位置（不含）。 */
+export function guideEnd(steps: BookExplanation['methods'][number]['steps'], from: number, clip: 'hint' | 'part'): number | undefined {
+  const start = steps[from];
+  const n = clip === 'hint' ? start?.hintSteps : start?.partSteps;
+  return n && from + n <= steps.length ? from + n : undefined;
+}
 
 /** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
 export function movingSteps(method: BookExplanation['methods'][number]): number[] {
@@ -53,20 +65,30 @@ export const BookGuidePositionSchema = z.object({
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), page: z.int().positive(), generation: z.uuid().optional(),
   id: name, method: name, from: z.int().min(0).max(159), step: z.int().min(0).max(159),
   fraction: z.number().min(0).max(1), audio: z.boolean(), done: z.boolean(), closed: z.literal(true).optional(),
+  clip: z.enum(['hint', 'part']).optional(),
 }).refine(p => p.from <= p.step);
 export type BookGuidePosition = z.infer<typeof BookGuidePositionSchema>;
 
 /** 文件过了形状检查，再核对它引的原格、图、位置。移格的末帧仍是同一批互不重叠的小方格。 */
-export function explanationProblems(e: BookExplanation, regions: readonly { id: string }[]): string[] {
+export function explanationProblems(e: BookExplanation, regions: readonly { id: string }[], area?: readonly number[]): string[] {
   const errors: string[] = [];
+  if (area && e.practiceBottom !== undefined && (e.practiceBottom <= area[1] || e.practiceBottom >= area[3]))
+    errors.push('试做时露出的下沿须在题区内');
   if (new Set(e.methods.map(m => m.id)).size !== e.methods.length) errors.push('讲法编号重复');
   if (e.methods.some(m => m.topic) && e.methods.some(m => !m.topic || !Object.hasOwn(e.targets ?? {}, m.topic) || e.targets![m.topic].length !== 1))
     errors.push('分组讲解的每种讲法都要指向一个选组框');
   if (e.methods.some(m => m.fit && (!Object.hasOwn(e.targets ?? {}, m.fit) || e.targets![m.fit].length !== 1)))
     errors.push('同屏取景要指向一个原图框');
+  if (e.methods.some((m, i) => m.forHit && (!i || !e.methods[0].steps.some(s => s.hit === m.forHit))))
+    errors.push('备选讲法的小问要对应默认讲法的触点');
   const pronunciations = new Map<string, string>();
   for (const m of e.methods) for (const [i,s] of m.steps.entries()) {
     const problem = (message: string) => errors.push(m.name + '第 ' + (i + 1) + ' 步，' + message);
+    if (s.partSteps && !guideEnd(m.steps, i, 'part')) problem('小问超过讲稿末尾');
+    if (s.hintSteps) {
+      if (s.hintSteps >= (s.partSteps ?? m.steps.length - i)) problem('提示后要留一步给孩子');
+      if (m.steps.slice(i, i + s.hintSteps).some(t => t.write?.length)) problem('提示不能写入示范答案');
+    }
     const targets = [...(s.light ?? []), ...(s.tint ?? []), ...(s.links ?? []).flat(), ...(s.hit ? [s.hit] : []), ...(s.jump ? [s.jump.from, s.jump.to] : [])];
     if (s.outline) targets.push(s.outline);
     if ([s.motion, s.sounds, s.groups].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');

@@ -73,7 +73,7 @@ function App(): JSX.Element {
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
   const onBookmarkUndo = useCallback(() => post({ type: 'bookmark', action: 'undo' }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number) => post({ type: 'read', k, s, parts, nos, page, info, guideStep }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string) => post({ type: 'read', k, s, parts, nos, page, info, guideStep, guideMethod }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);

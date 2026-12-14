@@ -61,6 +61,9 @@ const list = (xs: readonly string[]) => xs.join('、');
 export function stepWords(s: GuideStep): string[] {
   const out: string[] = [];
   if (s.light?.length) out.push('亮 ' + list(s.light));
+  if (s.outline) out.push('描框 ' + s.outline);
+  if (s.sounds) out.push('注音 ' + s.sounds.map(([w, p]) => w + ' ' + p).join('、'));
+  if (s.motion) out.push(s.motion.map(({ label, from, to }) => label + (from === to ? '停在原地' : from < to ? '向右走' : '向左走')).join('，'));
   if (s.tint?.length) out.push('涂红 ' + list(s.tint));
   if (s.links?.length) out.push('连 ' + s.links.map(([a, b]) => a + '—' + b).join('、'));
   if (s.jump) out.push('跳 ' + s.jump.from + ' → ' + s.jump.to + '（' + s.jump.label + '）');
@@ -125,14 +128,14 @@ export function pendingSteps(before: Zone | undefined, after: Zone): Map<string,
   const out = new Map<string, number[]>();
   const methods = after.explanation?.methods ?? [];
   const whole = (m: GuideMethod) => out.set(m.id, m.steps.map((_, i) => i));
-  if (!before?.explanation || base(before) !== base(after) || JSON.stringify(before.explanation.targets ?? null) !== JSON.stringify(after.explanation?.targets ?? null) || JSON.stringify(before.explanation.grids ?? null) !== JSON.stringify(after.explanation?.grids ?? null)) {
+  if (!before?.explanation || base(before) !== base(after) || JSON.stringify(before.explanation.entry) !== JSON.stringify(after.explanation?.entry) || JSON.stringify(before.explanation.targets ?? null) !== JSON.stringify(after.explanation?.targets ?? null) || JSON.stringify(before.explanation.grids ?? null) !== JSON.stringify(after.explanation?.grids ?? null)) {
     methods.forEach(whole);
     return out;
   }
   const old = before.explanation.methods;
   for (const [k, m] of methods.entries()) {
     const was = old.find((o) => o.id === m.id);
-    if (!was || old.indexOf(was) !== k || was.steps.length !== m.steps.length) {
+    if (!was || was.topic !== m.topic || was.fit !== m.fit || old.indexOf(was) !== k || was.steps.length !== m.steps.length) {
       whole(m);
       continue;
     }

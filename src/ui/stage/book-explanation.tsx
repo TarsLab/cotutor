@@ -52,6 +52,28 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
     });
   });
 }
+/** 「讲一讲」在编稿时选好的空白处。先按入口才在原字上铺临时选组框，选好立刻撤掉。 */
+export function GuideEntry({ guide, picking, choose, play }: {
+  guide: PageGuide; picking: boolean; choose(): void; play(method: string): void;
+}) {
+  const { script, box, sy, top } = guide;
+  const [x, y] = script.entry ?? [Math.min(880, box[2]), Math.max(50, box[1] - 26)];
+  const choices = script.methods.filter((m, i, all) => all.findIndex(other => other.topic === m.topic) === i);
+  const several = choices.length > 1;
+  return <>
+    <button type="button" className="bk-guide-entry" style={{ left: x, top: top + y * sy }}
+      aria-label={picking ? '取消选组' : '讲一讲，' + guide.label} aria-expanded={several ? picking : undefined}
+      onPointerDown={e => e.stopPropagation()} onClick={() => several ? choose() : play(choices[0].id)}>
+      {picking ? '选一组 ×' : '讲一讲'}
+    </button>
+    {picking && choices.map(m => {
+      const b = m.topic && script.targets?.[m.topic]?.[0];
+      return b ? <button type="button" className="bk-guide-topic" key={m.id} aria-label={m.topic}
+        style={{ left: (b[0] + b[2]) / 2, top: top + (b[1] + b[3]) / 2 * sy, width: b[2] - b[0], height: (b[3] - b[1]) * sy }}
+        onPointerDown={e => e.stopPropagation()} onClick={() => play(m.id)} /> : null;
+    })}
+  </>;
+}
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
 /** 白纸铺满书宽。先排一张卡里的圆点，再把卡换行，绘图和窗口共用同一份尺寸。 */
@@ -75,11 +97,25 @@ export function guideNotes(steps: Cue[], from: number, end: number, left: number
     else rows.push([s.paper]);
   }
   const g = steps[end]?.groups, groups = g && groupLayout(g, left);
-  const paperHeight = rows.length ? rows.length * lineHeight + 1 : 0;
-  return { rows, groups, paperHeight, height: (groups?.paperHeight ?? 0) + paperHeight };
+  // 注音后的试读词仍放在同一张卡的位置，只留下汉字。
+  const word = rows.length === 1 && rows[0].length === 1 && [...rows[0][0]].length <= 6 && steps.some(s => s.sounds) ? rows[0][0] : undefined;
+  const paperHeight = word ? 48 : rows.length ? rows.length * lineHeight + 1 : 0;
+  const demoHeight = steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
+  return { rows, groups, word, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
   return [g.box[0], g.top + g.box[1] * g.sy, g.box[2], g.top + g.box[3] * g.sy + paperHeight + 1];
+}
+
+/** 听描述时应能同时看到所有候选图。给上下的控制条和字幕留空，只在窄屏放大。 */
+export function guideFit(g: PageGuide, method: BookExplanation['methods'][number] | undefined): Box | undefined {
+  const b = method?.fit && g.script.targets?.[method.fit]?.[0];
+  return b ? [b[0], g.top + b[1] * g.sy, b[2], g.top + b[3] * g.sy] : undefined;
+}
+export function guideFitScale(frame: Box, w: number, h: number) {
+  const narrow = w <= 540, margin = narrow ? 176 : 94;
+  return Math.min((narrow ? 2 : 1) * w / 1000, Math.max(1, w - 48) / (frame[2] - frame[0]),
+    Math.max(h * .48, h - margin * 2) / (frame[3] - frame[1]));
 }
 
 /** 一整道例题比窗口高时，跟到本句正在写的空、接上的白纸或指着的图。 */
@@ -87,11 +123,11 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
   const whole = guideFrame(g, paperHeight);
   if (!cue) return whole;
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
-  if (cue.groups) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
+  if (cue.groups || cue.sounds || cue.motion) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
   const boxes = g.regions.filter(r => written.has(r.id)).map(r => r.box);
   if (!boxes.length) {
-    const names = [...(cue.light ?? []), ...(cue.jump ? [cue.jump.to] : []), ...(cue.tint ?? [])];
+    const names = [...(cue.light ?? []), ...(cue.outline ? [cue.outline] : []), ...(cue.jump ? [cue.jump.to] : []), ...(cue.tint ?? [])];
     boxes.push(...names.flatMap(k => g.script.targets?.[k] ?? []));
   }
   if (!boxes.length) return whole;
@@ -198,7 +234,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
   const shown = method.steps.slice(play.from, step + 1), writes = new Map<string, string>();
   for (const s of shown) for (const w of s.write ?? []) writes.set(w.at, w.text);
   const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
-  const paperTop = bottom + (groups?.paperHeight ?? 0);
+  const paperTop = bottom + (groups?.paperHeight ?? 0) + notes.demoHeight;
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
     {cue.tint?.flatMap(k => guide.script.targets?.[k] ?? []).map(([l, t, r, b], i) =>
       <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
@@ -216,6 +252,35 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
     {cue.light?.flatMap(k => guide.script.targets?.[k] ?? []).map((b, i) =>
       <rect className="bk-guide-light" key={i} x={b[0]} y={b[1] * guide.sy} width={b[2] - b[0]} height={(b[3] - b[1]) * guide.sy}
         fill="#ffc04d" fillOpacity=".24" stroke="#c56a22" strokeWidth="2" rx="2" />)}
+    {cue.outline && guide.script.targets?.[cue.outline]?.map(([l, t, r, b], i) =>
+      <rect className="bk-guide-outline" key={i} x={l - 3} y={t * guide.sy - 3} width={r - l + 6} height={(b - t) * guide.sy + 6}
+        fill="none" stroke="#c56a22" strokeWidth="4" rx="4" />)}
+    {cue.motion && <g className="bk-guide-motion" transform={`translate(0 ${bottom + notes.demoHeight / 2})`}>
+      {cue.motion.map(({ label, from, to }, i) => {
+        const t = play.fraction * play.fraction * (3 - 2 * play.fraction);
+        const start = 160 + from * 6.4, end = 160 + to * 6.4, x = start + (end - start) * t;
+        const color = i ? '#a14423' : '#146b67', sign = Math.sign(to - from);
+        return <g key={i} fill={color}>
+          {sign !== 0 && <path d={`M${start},0 H${end} m${-10 * sign},-7 L${end},0 l${-10 * sign},7`}
+            fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
+          <g transform={`translate(${x} 0)`}>
+            <rect x={-33} y={-17} width={66} height={34} rx={17} />
+            <text y={8} fill="white" fontSize={label.length > 2 ? 19 : 23} textAnchor="middle">{label}</text>
+          </g>
+        </g>;
+      })}
+    </g>}
+    {(cue.sounds || notes.word) && <g className={cue.sounds ? 'bk-guide-sounds' : 'bk-guide-paper'}>
+      {(cue.sounds ?? [[notes.word!, '']]).map(([word, py], i, all) => {
+        const x = 500 + (i - (all.length - 1) / 2) * 350;
+        const size = Math.min(36, 288 / ([...word].length + py.length * .58));
+        const y = (py ? bottom : paperTop) + 24;
+        return <g key={word} transform={`translate(${x} ${y})`}>
+          <rect x={-164} y={-22} width={328} height={44} rx={12} fill="#ecf6f3" />
+          <text y={size * .34} textAnchor="middle" fontSize={size} fill="#203834">{word}{py && <tspan dx={18} fill="#116b63">{py}</tspan>}</text>
+        </g>;
+      })}
+    </g>}
     {cue.jump && (() => {
       const a = guide.script.targets![cue.jump.from][0], b = guide.script.targets![cue.jump.to][0];
       const x = (a[0] + a[2]) / 2, to = (b[0] + b[2]) / 2, y = Math.min(a[1], b[1]) * guide.sy - 1;
@@ -248,7 +313,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells }: {
       return <text key={at} data-region={at} x={(b[0] + b[2]) / 2} y={occupied ? b[1] * guide.sy - 2 : b[1] * guide.sy + h * .78}
         fill="#a44a23" fontSize={size} textAnchor="middle">{text}</text>;
     })}
-    {notes.rows.length > 0 && <g className="bk-guide-paper">
+    {!notes.word && notes.rows.length > 0 && <g className="bk-guide-paper">
       <rect x={0} y={paperTop} width={1000} height={notes.paperHeight} fill="white" />
       {notes.rows.flatMap((row, i) => row.map((text, j) => <text key={i + '-' + j} x={Math.max(24, Math.min(guide.box[0] + 32, 976 - (row.length - 1) * 405 - paperWidth(row.at(-1)!))) + j * 405} y={paperTop + 22 + i * lineHeight}
         fill="#8c4020" fontSize={23}>{text}</text>))}

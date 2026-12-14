@@ -51,7 +51,7 @@ import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { PHOTO_GAPS, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
-import { BookExplanationLayer, drawGuideFrame, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
@@ -127,7 +127,7 @@ export interface BookStageProps {
   /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;whole = 整块读完了;zone = 在念分块里的哪一块;clauses = 轻点一截能读);不给 = 不点读 */
   read?: StageRead | null;
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
-  onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number): void;
+  onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
   onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
@@ -417,7 +417,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 窗的大小:页宽铺满(1)、两倍(2) */
   const zoom = useRef<1 | 2>(1);
   const [narrowBook, setNarrowBook] = useState(false);
-  const beforeGrid = useRef<{ key: string; cam: Cam; zoom: 1 | 2 } | null>(null);
+  const beforeGuide = useRef<{ key: string; cam: Cam; zoom: 1 | 2; fit?: Box } | null>(null);
   /** 拖的最后几个点(松手算惯性) */
   const trail = useRef<{ t: number; x: number; y: number }[]>([]);
   /** 手指轻点了一下,等着看是不是双击 */
@@ -544,9 +544,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const canTurn = open.includes('转');
   /** 点读:页面给了 read.clauses(这位老师有点读的声音)、课本的一课(不是目录)或能朗读的照片页(拍的英语书) */
   const readOn = Boolean(read?.clauses) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || (page?.kind === 'photo' && page.read === true));
+  const guideOn = Boolean(readOn || read?.guidesOnly) && page?.kind === 'book' && page.title !== BOOK_TOC;
+  const [choosing, setChoosing] = useState('');
+  useEffect(() => { setChoosing(''); }, [geoKey, read?.guide?.id, read?.k, guideOn]);
   const readNow = useRef<{ on: boolean; read: StageRead | null; hear: boolean }>({ on: false, read: null, hear: false });
   /** 点读一块:页面给了 read、课本的一课(不是目录;数学、科学也有)或练习册,分块里写了念法的块能点 */
-  const hearOn = Boolean(read) && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
+  const hearOn = Boolean(read) && !read?.guidesOnly && ((page?.kind === 'book' && page.title !== BOOK_TOC) || page?.kind === 'workbook');
   readNow.current = { on: readOn, read: read ?? null, hear: hearOn };
   /** 这一课写了念法的块(场景坐标;分块拉下来才有) */
   const sayZones = useRef<SayZone[]>([]);
@@ -562,10 +565,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // ---- 窗 ----
   /** 窗的大小(CSS 像素) */
   const vsize = (): [number, number] => { const r = view.current?.getBoundingClientRect(); return [r?.width || 1, r?.height || 1]; };
+  const viewScale = (vw: number, vh: number) => {
+    const fit = beforeGuide.current?.key === geo.current?.key && beforeGuide.current?.fit;
+    return fit && zoom.current === 1 ? guideFitScale(fit, vw, vh) : (vw / BOOK_W) * zoom.current;
+  };
   /** 孩子翻页时窗宽由缩放档决定，边缘贴在书页内。 */
   const clamp = (c: Cam): Cam => {
     const [vw, vh] = vsize();
-    const s = (vw / BOOK_W) * zoom.current;
+    const s = viewScale(vw, vh);
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
     const h = g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
@@ -715,7 +722,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 老师的「看」:窗大小不变,滚到那一块——放得下就摆在窗中间,放不下就块顶贴着窗顶(让过顶栏) */
   const lookAt = (b: Box): Cam => {
     const [vw, vh] = vsize();
-    const s = (vw / BOOK_W) * zoom.current;
+    const s = viewScale(vw, vh);
     const fits = (b[3] - b[1]) * s <= vh - LOOK_TOP_PX * 2;
     return clamp({ s, cx: (b[0] + b[2]) / 2, cy: fits ? (b[1] + b[3]) / 2 : b[1] - LOOK_TOP_PX / s + vh / 2 / s });
   };
@@ -1281,7 +1288,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               if (!res.ok) throw new Error('讲稿读取失败');
               const script: BookExplanation = await res.json();
               if (g !== geo.current) return;
-              const zone = { id, kind: 'problem' as const, label: id, box: entry.box, regions: entry.regions, explanation: script };
+              const zone = { id, kind: 'problem' as const, label: entry.label, box: entry.box, regions: entry.regions, explanation: script };
               const [full] = pageGuides([{ page: entry.page, zones: [zone] }], g.sheets, g.base, doc);
               if (full) { Object.assign(entry, full, { depth: entry.depth }); setGeoRev(n => n + 1); }
             }).catch(() => { queries.delete(id); });
@@ -1335,7 +1342,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [geoKey]);
 
   // ---- 点读:课文切好了告诉页面(它的 ▶ 没点过截也能读);页面说在读哪一块哪一截就铺那一截;读到窗外的一截,孩子一会儿没动手就把窗挪过去(动过就不抢) ----
-  const partsKey = readOn && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
+  const partsKey = (readOn || (guideOn && geo.current?.guides?.length)) && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
   useEffect(() => {
     const g = geo.current;
     if (readonly || !page || !partsKey || !g) return;
@@ -1352,7 +1359,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     if (read?.guide) void geo.current?.loadGuide?.(read.guide.id);
   }, [read?.guide?.id, playingGuide, geoKey]);
-  const guidedSteps = playingGuide?.script.methods.find(m => m.id === read?.guide?.method)?.steps;
+  const guidedMethod = playingGuide?.script.methods.find(m => m.id === read?.guide?.method);
+  const guidedSteps = guidedMethod?.steps;
   const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, playingGuide?.box[0] ?? 0);
   guideBottom.current = playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : 0;
   const guideCue = guidedSteps?.[read?.s ?? 0];
@@ -1361,15 +1369,23 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     if (readonly) return;
     const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (playingGuide && narrowBook && figureBox) {
-      beforeGrid.current ??= { key: geoKey, cam: { ...cam.current }, zoom: zoom.current };
-      zoom.current = 2;
-      const [l, t, r, b] = figureBox;
-      moveTo(lookAt([l, playingGuide.top + t * playingGuide.sy, r, playingGuide.top + b * playingGuide.sy + 42]), animate);
+    const fit = playingGuide && guideFit(playingGuide, guidedMethod);
+    if (playingGuide && (fit || (narrowBook && figureBox))) {
+      const prev = beforeGuide.current;
+      if (prev?.key !== geoKey) beforeGuide.current = { key: geoKey, cam: { ...cam.current }, zoom: zoom.current };
+      beforeGuide.current!.fit = fit;
+      if (fit) {
+        zoom.current = 1;
+        moveTo(lookAt(fit), animate);
+      } else if (figureBox) {
+        zoom.current = 2;
+        const [l, t, r, b] = figureBox;
+        moveTo(lookAt([l, playingGuide.top + t * playingGuide.sy, r, playingGuide.top + b * playingGuide.sy + 42]), animate);
+      }
       return;
     }
-    const saved = beforeGrid.current;
-    beforeGrid.current = null;
+    const saved = beforeGuide.current;
+    beforeGuide.current = null;
     if (saved?.key === geoKey) {
       zoom.current = saved.zoom;
       moveTo(playingGuide && narrowBook ? lookAt(guideFrame(playingGuide, notes.height)) : clamp(saved.cam), narrowBook && animate);
@@ -1381,7 +1397,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const frame = whole[3] - whole[1] > visible[3] - visible[1] - 2 * margin
       ? guideFocus(playingGuide, guideCue, notes.height) : whole;
     if (frame[1] < visible[1] + margin || frame[3] > visible[3] - margin) moveTo(lookAt(frame), animate);
-  }, [playingGuide, read?.guide?.method, guideCue, figureBox, notes.height, narrowBook, geoKey, readonly]);
+  }, [playingGuide, guidedMethod, guideCue, figureBox, notes.height, narrowBook, geoKey, readonly]);
   const readKey = JSON.stringify([readOn, hearOn, read ?? null]);
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -1641,7 +1657,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     paintRead();
   };
   /** 轻点了第 k 块第 s 截:告诉页面(它读、跳过去) */
-  const readTap = (k: number, sn: number, guideStep?: number): void => {
+  const readTap = (k: number, sn: number, guideStep?: number, guideMethod?: string): void => {
     window.clearTimeout(readPressTimer.current);
     readPress.current = null;
     // 点句子是在选起读位置，紧接着读到下页时可以跟过去。手动滚页或缩放仍保留视口。
@@ -1650,8 +1666,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     unpickHere(true);
     const ps = readParts.current;
     const selected = ps[k]?.info.guide;
-    if (selected) void geo.current?.loadGuide?.(selected.id);
-    if (page) onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no), page.id, ps.map((pt) => pt.info), guideStep);
+    if (selected && guideStep !== undefined) void geo.current?.loadGuide?.(selected.id);
+    if (page) onRead?.(k, sn, ps.map((pt) => pt.sents.length), ps.map((pt) => pt.no), page.id, ps.map((pt) => pt.info), guideStep, guideMethod);
   };
   const tocShown = useRef<{ title: string; mode: 'press' | 'hover' } | null>(null);
   const tocPressTimer = useRef(0);
@@ -1744,6 +1760,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 轻点:盖住的拼音揭开 → 能写的格开写字卡 → (老师请着点时)点字 → 一截(读) → 写了念法的一块(念);都不是就收卡。笔不选截、不点块、不点字 */
   const tap = (x: number, y: number, byPen = false): void => {
+    if (choosing) { setChoosing(''); return; }
     if (nextHit(x, y) || blankHit(x, y)) return;
     const [sx, sy] = toScene(x, y);
     // 白纸条里方向盘的转钮:一下转一格(90°)
@@ -1773,13 +1790,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (padCell.current) closePad();
     // 老师请着点([[请 点]]):轻点一个字照旧点中它
     const g = geo.current;
-    if (g && !g.linesDone && !byPen && !readonly && readOn && page?.kind === 'book' && page.layout === 'math') {
+    if (g && !g.linesDone && !byPen && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
       g.pendingBookTap = { x: sx, y: sy, hand: lastHand.current };
       return;
     }
     const asked = !byPen && canPick && !readonly && g ? bookPick(g.lines, g.sheets, sx, sy) : null;
     if (asked) { pickHit(asked); return; }
-    if (!byPen && !readonly && readOn && page?.kind === 'book') {
+    if (!byPen && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
       const hit = guideHit(g?.guides ?? [], sx, sy);
       const k = hit ? readParts.current.findIndex(pt => pt.info.guide?.id === hit.id) : -1;
       if (hit && k >= 0) { readTap(k, 0, hit.start); return; }
@@ -1809,7 +1826,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const [ax, ay] = toScene(x, y);
     zoom.current = zoom.current === 1 ? 2 : 1;
     const r = view.current!.getBoundingClientRect();
-    const s = (r.width / BOOK_W) * zoom.current;
+    const s = viewScale(r.width, r.height);
     moveTo(clamp({ s, cx: ax - (x - r.left - r.width / 2) / s, cy: ay - (y - r.top - r.height / 2) / s }), true);
     moved.current = true;
     settled();
@@ -2256,6 +2273,20 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <g className="bk-ink" />
               <g className="bk-read" />
             </svg>
+            {phase === 'ready' && !readonly && !pad && !canPick && guideOn && page?.kind === 'book' && page.layout === 'prose' && !read?.guide &&
+              geo.current?.guides?.map(g => {
+                const k = readParts.current.findIndex(p => p.info.guide?.id === g.id);
+                if (k < 0) return null;
+                return <GuideEntry key={g.id} guide={g} picking={choosing === g.id}
+                  choose={() => {
+                    if (choosing === g.id) { setChoosing(''); return; }
+                    unpickHere(true);
+                    setChoosing(g.id);
+                    zoom.current = 1;
+                    moveTo(lookAt(guideFrame(g, 0)), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                  }}
+                  play={method => { setChoosing(''); readTap(k, 0, 0, method); }} />;
+              })}
             {phase === 'ready' && page?.kind === 'courseware' && geo.current?.sheets.map((s, i, all) => {
               if (i === 0 || s.n === all[i - 1].n + 1) return null;
               const a = all[i - 1].n + 1, b = s.n - 1;

@@ -328,11 +328,15 @@ ${faviconLinks()}
   #stage.cv #cv-cap.cut { color:#2b2b2b66; }
   #stage.cv.bp.bk #cv-cap.cut { color:#ffffff66; }
   @media (max-width:540px) {
+    /* 原字就是选组的位置。窄屏把老师签放到下沿，给词卡和连环画留出整行。 */
+    body.live #stage.cv.bp.book-garden #cv-hold { top:auto; bottom:env(safe-area-inset-bottom); translate:none; height:90px; }
+    #stage.bp.bk.book-garden #st-act { top:auto; bottom:calc(env(safe-area-inset-bottom) + 20px); left:50%; right:auto; translate:-50% 0; }
     #stage.bp.bk.book-guide .top { column-gap:4px; }
     #stage.bp.bk.book-guide #st-play:not([hidden]) { gap:8px; }
     #stage.bp.bk.book-guide #st-play:not([hidden]) ~ #st-toc:not([hidden]) { margin-left:0; }
     #stage.bp.bk.book-guide #st-rate { width:52px; }
     #stage.cv.bp.bk.book-guide #cv-cap { max-width:calc(100% - 28px); bottom:calc(env(safe-area-inset-bottom) + 64px); font-size:18px; padding:9px 14px; }
+    #stage.cv.bp.bk.book-guide.book-garden #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 96px); }
   }
 ${BACK_CAPSULE_CSS.replaceAll('#back', ':is(#st-x, #cw-back)')}
   /* 作业本的目录:一张纸,一周一排(老的在上),周的那一行写日子;一天一张竖的小卡(那天第一张的缩图,多张的叠一张),卡下写星期几;窗停在的那一天描学科色 */
@@ -1369,6 +1373,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const d = (REEL && S.reel?.f?.desk) || lsDesk(p, hwp);
     if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
+    $('#stage').classList.toggle('book-garden', p?.kind === 'book' && p.layout === 'prose' && Boolean(d.read?.guide || RD.info.some(pt => pt?.guide)));
     if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
@@ -2691,8 +2696,13 @@ __REEL_DOCK_JS__
   /** 这一页能不能点读:实时老师页、这位老师有点读的声音、课本的一课(不是目录)或能朗读的照片页(activity 头上 read: aloud,拍的英语书)。
    *  切出来几块是舞台报的(readParts),一块都没有就不出「▶ 朗读」 */
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || (p.kind === 'photo' && p.read))); };
-  const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && p.layout === 'math' && p.title !== '目录'); };
+  const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && (p.layout === 'math' || p.layout === 'prose') && p.title !== '目录'); };
   const guideMethod = () => RD.guide && RD.info[RD.k]?.guide?.methods.find(m => m.id === RD.guide.method);
+  // 同一题可以分组练习。「换个讲法」只在这一组里换。
+  const guideChoices = () => {
+    const method = guideMethod();
+    return method ? RD.info[RD.k].guide.methods.filter(other => other.topic === method.topic) : [];
+  };
   const guidePosition = () => {
     const info = RD.info[RD.k]?.guide, material = LS.material;
     if (!guideOk() || zrOn() || material?.page !== RD.at || RD.at !== LS.l.at) return null;
@@ -2980,18 +2990,16 @@ __REEL_DOCK_JS__
   /** 舞台报的:轻点了第 k 块第 s 截。字词表 = 只念这一项;园地一题、数学一道 = 从头读完这一块;课文、科学一栏:在读 = 跳过去接着读(点正在读的那截 = 从它开头重读),停着 = 只读这一截 */
   const readTap = (m) => {
     if (typeof m.k !== 'number' || typeof m.s !== 'number' || !readPartsSet(m)) return;
-    if (!readOk() && !(guideOk() && Number.isInteger(m.guideStep))) return;
+    const guide = RD.info[m.k]?.guide;
+    const method = Number.isInteger(m.guideStep) && guideOk() && guide
+      ? guide.methods.find(t => t.id === (m.guideMethod ?? guide.methods[0].id)) : null;
+    if (m.guideStep !== undefined ? !method || m.guideStep < 0 || m.guideStep >= method.captions.length : !readOk()) return;
     if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
     readHalt();
     clearGuide();
-    const info = RD.info[m.k]?.guide;
-    if (info && Number.isInteger(m.guideStep)) {
-      const method = info.methods[0], from = m.guideStep;
-      if (from < 0 || from >= method.captions.length) return;
-      RD.guide = { id: info.id, method: method.id, from, defaultFrom: from, fraction: 0 };
-    }
+    if (method) RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.guideStep, fraction: 0 };
     const kind = readKind(m.k);
     RD.k = m.k; RD.s = RD.guide?.from ?? (kind === 'unit' ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
     RD.one = kind === 'list' ? true : kind === 'unit' ? false : !going;
@@ -3029,7 +3037,7 @@ __REEL_DOCK_JS__
   const readNextBlock = () => {
     if (REEL || !readReady()) return;
     const k = Math.max(-1, RD.k) + 1;
-    const guide = RD.guide && RD.info[k]?.guide;
+    const guide = RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide;
     if (k >= RD.parts.length || (!readOk() && !guide)) return;
     unlock();
     readHalt();
@@ -3112,7 +3120,7 @@ __REEL_DOCK_JS__
     const guided = d.read?.guide;
     $('#stage').classList.toggle('book-guide', Boolean(guided));
     $('#st-guide-tools').hidden = !guided || REEL;
-    $('#st-guide-other').hidden = !guided || (RD.info[RD.k]?.guide?.methods.length ?? 0) < 2;
+    $('#st-guide-other').hidden = !guided || guideChoices().length < 2;
     const can = Boolean(d.readable), shown = can && Boolean(d.shown ?? d.reading);
     $('#stage').classList.toggle('rdon', shown);
     $('#st-read').hidden = !can || shown;
@@ -3135,7 +3143,7 @@ __REEL_DOCK_JS__
   const readBar = () => {
     if (!readReady()) return { next1: '', again: '' };
     const k = Math.max(-1, RD.k) + 1;
-    return { next1: k < RD.parts.length && (readOk() || (RD.guide && RD.info[k]?.guide)) ? readNext(k) : '', again: RD.done && RD.k >= 0 ? readAgain(RD.k) : '' };
+    return { next1: k < RD.parts.length && (readOk() || (RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide)) ? readNext(k) : '', again: RD.done && RD.k >= 0 ? readAgain(RD.k) : '' };
   };
   const rateClose = () => { $('#cv-rates').hidden = true; $('#cv-rates-x').hidden = true; $('#st-rate').setAttribute('aria-expanded', 'false'); };
   /** 小卡片从倍速钮下面落下来,和它居中对齐(贴不下就靠边) */
@@ -3151,7 +3159,7 @@ __REEL_DOCK_JS__
   $('#st-read').addEventListener('click', readToggle);
   $('#st-pp').addEventListener('click', readToggle);
   $('#st-guide-other').addEventListener('click', () => {
-    const g = RD.guide, methods = RD.info[RD.k]?.guide?.methods;
+    const g = RD.guide, methods = guideChoices();
     if (!g || !methods?.length || REEL) return;
     unlock(); readHalt();
     const index = methods.findIndex(m => m.id === g.method);
@@ -3181,7 +3189,7 @@ __REEL_DOCK_JS__
   /** 发给舞台的点读:null = 这一页不点读;k = -1 没在读,s = 第几截(舞台铺那一截;一截是一个停顿),whole = 这一块整块读完了(整块淡淡铺着);
    *  zone = 在念分块里的哪一块(舞台铺它);clauses = 轻点一截能读(舞台算截、认点中哪一截) */
   const readView = () => {
-    const cl = readOk() || guideOk() ? { clauses: true } : {};
+    const cl = readOk() ? { clauses: true } : guideOk() ? { guidesOnly: true } : {};
     if (hearOk() && ZR.id && ZR.at === LS.l.at) return { k: -1, mode: ZR.mode || 'loading', zone: ZR.id, ...cl };
     if (readOk() || guideOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.s, mode: RD.mode, ...(RD.guide ? { guide: { ...RD.guide } } : {}), ...(RD.done ? { whole: true } : {}), ...(RD.turn ? { pdfPage: RD.turn.n } : {}) } : { k: -1, mode: '' }), ...cl };
     return hearOk() ? { k: -1, mode: '' } : null;

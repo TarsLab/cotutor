@@ -8,6 +8,12 @@ type Cue = BookExplanation['methods'][number]['steps'][number];
 /** 动画脚本的一帧说成能指着问的动作。移动开始、进行中和落定各自对应屏上不同的图。 */
 function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): string[] {
   const words: string[] = [];
+  if (cue.motion) for (const { label, from, to } of cue.motion) {
+    const direction = from < to ? '向右' : '向左';
+    words.push(label + (from === to ? '停在原地' : fraction === 0 ? '将' + direction + '走' : fraction === 1 ? '已' + direction + '走到位' : '正' + direction + '走'));
+  }
+  if (cue.sounds) words.push('标了读音' + cue.sounds.map(([word, py]) => word + '（' + py + '）').join('、'));
+  if (cue.outline) words.push('描出' + cue.outline + '的边框');
   if (cue.grid) {
     const { id, cut, moves, lit } = cue.grid;
     if (cut === 'line') words.push(id + '已画出切线');
@@ -39,7 +45,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   if (matches.length !== 1 || !method || !cue || p.from > p.step || (p.done && p.step !== method.steps.length - 1)) return;
   const seen = method.steps.slice(p.from, p.step + 1);
   const entry = seen[0].hit ?? seen[0].grid?.id;
-  const where = (sheet.printed === null ? '' : `课本第 ${sheet.printed} 页，`) + `PDF 第 ${p.page} 张，${zone.label}，讲法「${method.name}」`;
+  const where = (sheet.printed === null ? '' : `课本第 ${sheet.printed} 页，`) + `PDF 第 ${p.page} 张，${zone.label}，${method.topic ? method.topic + '，' : ''}讲法「${method.name}」`;
   const progress = [
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}，共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,

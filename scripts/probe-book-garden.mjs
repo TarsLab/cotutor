@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+/**
+ * 拿匹配的统编语文二上原件，在临时家庭验四题的朗读、选组、追问和停点。配音和老师只走本机。
+ * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-garden.mjs --pdf <原件> [--browser webkit|chromium] [--out <截图库>]
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, join, resolve } from 'node:path';
+import { pageService } from './_page-service.mjs';
+import { probeDir } from './_guard.mjs';
+import { QUIET_ARGS } from './_quiet.mjs';
+
+const opt = (key) => {
+  const i = process.argv.indexOf(key);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const file = opt('--pdf'),
+  engine = opt('--browser') ?? 'webkit',
+  out = opt('--out');
+if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
+  throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const pack = readFileSync(new URL('../grades/grade-2/textbooks/统编语文二上-语文园地一五六八-四题.zones.json', import.meta.url), 'utf8');
+const material = JSON.parse(pack).content;
+const temp = probeDir('cotutor-probe-garden-');
+const service = await pageService(temp, { sandbox: true, chineseTextbook: resolve(file), transcript: '这里为什么这样读', audioMs: 180 });
+let browser, page;
+async function shot(label) {
+  if (!out || !page) return;
+  mkdirSync(out, { recursive: true });
+  await page.screenshot({ path: join(out, engine + '-' + label + '.png') });
+}
+try {
+  const imported = await fetch(service.base + '/api/parent/books/import', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: pack,
+  });
+  assert.equal(imported.status, 200, await imported.text());
+  browser = await playwright[engine].launch(
+    engine === 'chromium'
+      ? { executablePath: process.env.CHROME_BIN, args: [...QUIET_ARGS, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }
+      : {}
+  );
+  const landscape = { width: 1024, height: 768 },
+    portrait = { width: 768, height: 1024 };
+  page = await browser.newPage({ viewport: landscape, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  page.setDefaultTimeout(12000);
+  const failures = [],
+    heard = [];
+  page.on('pageerror', (e) => {
+    failures.push(e.message);
+    console.error(e.message);
+  });
+  page.on('response', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === '/api/kid/textbook/read') heard.push([url.searchParams.get('guide'), url.searchParams.get('method'), r.status()]);
+    if (url.pathname.startsWith('/api/kid/textbook/') && r.status() >= 400 && !(r.status() === 503 && url.searchParams.get('method') === 'coat'))
+      failures.push(r.status() + ' ' + url.pathname);
+  });
+  const stage = page.frameLocator('#st-frame'),
+    guide = stage.locator('.bk-guide');
+  const entry = stage.locator('.bk-guide-entry'),
+    choices = stage.locator('.bk-guide-topic');
+  const other = page.locator('#st-guide-other');
+  const state = (method, step) => stage.locator('.bk-guide[data-method="' + method + '"]' + (step === undefined ? '' : '[data-step="' + step + '"]'));
+  const close = async () => {
+    await page.locator('#st-guide-close').tap();
+    await guide.waitFor({ state: 'detached' });
+  };
+  const center = async (locator) => {
+    await locator.waitFor({ state: 'attached' });
+    const r = await locator.boundingBox();
+    const dy = r.y + r.height / 2 - page.viewportSize().height * 0.42;
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: dy });
+    await page.waitForTimeout(240);
+  };
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    localStorage.setItem('kid-mic-ok', '1');
+    let mic;
+    const wakeMic = () => {
+      mic ??= new AudioContext();
+      mic.resume().catch(() => {});
+    };
+    document.addEventListener('pointerdown', wakeMic, true);
+    document.addEventListener('touchend', wakeMic, true);
+    MediaDevices.prototype.getUserMedia = async () => {
+      wakeMic();
+      const ac = mic,
+        osc = ac.createOscillator(),
+        dst = ac.createMediaStreamDestination();
+      osc.connect(dst);
+      osc.start();
+      ac.resume().catch(() => {});
+      return dst.stream;
+    };
+    window.guideTurns = [];
+    window.guideBytes = 0;
+    window.WebSocket = class extends WebSocket {
+      send(data) {
+        if (typeof data !== 'string') window.guideBytes += data.byteLength || 0;
+        super.send(data);
+      }
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', (e) => {
+          if (typeof e.data === 'string') {
+            const m = JSON.parse(e.data);
+            if (m.t === 'turn') window.guideTurns.push(m);
+          }
+        });
+      }
+    };
+  });
+  await page.goto(service.base);
+  const tile = '.pc.front[data-tutor="chinese-tutor"] .bt-tile[data-tile="textbook"]';
+  await page.locator('#tabs .tab[data-tutor="chinese-tutor"]').evaluate((b) => b.click());
+  await page.waitForFunction((selector) => {
+    const el = document.querySelector(selector),
+      r = el?.getBoundingClientRect();
+    return r && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }, tile);
+  const lines = () => page.waitForResponse((r) => r.ok() && r.url().includes('/api/kid/textbook/lines?')).then((r) => r.json());
+  const ready = lines();
+  await page.locator(tile).tap();
+  const first = await ready;
+  const aspect = first.pages[0].h / first.pages[0].w;
+  assert.equal(first.pages[0].n, 16);
+  assert.ok(!JSON.stringify(first.zones).includes('"teacher"'));
+  await center(entry);
+  const at = async (n, x, y) => {
+    return page.evaluate(
+      ({ n, x, y, aspect }) => {
+        const frame = document.querySelector('#st-frame'),
+          off = frame.getBoundingClientRect();
+        const sheets = [...frame.contentDocument.querySelectorAll('canvas.bk-page')].sort(
+          (a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)
+        );
+        const r = sheets[n].getBoundingClientRect();
+        return [off.x + r.x + (x * r.width) / 1000, off.y + r.y + (y * r.width * aspect) / 1000];
+      },
+      { n, x, y, aspect }
+    );
+  };
+  async function select(topic, count, method) {
+    await entry.tap();
+    assert.equal(await choices.count(), count);
+    await shot('选' + topic);
+    await stage.getByRole('button', { name: topic, exact: true }).tap();
+    await state(method).waitFor({ state: 'attached' });
+    await page.locator('#st-pp.on').waitFor();
+    assert.equal(await choices.count(), 0);
+  }
+  await shot('园地一');
+  // 沙盒的鼠标当笔，用触摸指针长按原文。
+  const [tx, ty] = await at(0, 203, 669),
+    offset = await page.locator('#st-frame').boundingBox();
+  const press = { pointerType: 'touch', pointerId: 61, clientX: tx - offset.x, clientY: ty - offset.y };
+  await stage.locator('.bk-view').dispatchEvent('pointerdown', press);
+  await page.locator('#st-pick').waitFor();
+  await stage.locator('.bk-view').dispatchEvent('pointerup', press);
+  await shot('字卡');
+  await page.locator('#st-pick-x').tap();
+  await entry.tap();
+  assert.equal(await choices.count(), 3);
+  await page.touchscreen.tap(...(await at(0, 762, 745)));
+  await choices.first().waitFor({ state: 'detached' });
+  await page.touchscreen.tap(...(await at(0, 234, 669)));
+  await page.locator('#st-pp.on').waitFor();
+  assert.equal(await guide.count(), 0);
+  await shot('朗读');
+  await page.locator('#st-pp').tap();
+  await select('迎和追', 3, 'meet');
+  await guide.locator('.bk-guide-motion').waitFor();
+  await shot('演一演');
+  await state('meet', 1).waitFor();
+  await page.locator('#st-pp').tap();
+  await shot('迎上去');
+  await page.setViewportSize(portrait);
+  await page.waitForTimeout(460);
+  await shot('竖屏');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(460);
+  await other.tap();
+  await state('fingers').waitFor({ state: 'attached' });
+  await shot('换个讲法');
+  await close();
+  assert.deepEqual(
+    heard.filter(([, , status]) => status === 200).map(([, m]) => m),
+    [null, 'meet', 'fingers']
+  );
+  console.log('园地一的朗读、点字、取消选组、换讲法和来回转屏通过');
+  const turnTo = async (title) => {
+    const { toc } = material.lessons.find((l) => l.title === title);
+    await page.locator('#st-toc').tap();
+    await entry.waitFor({ state: 'detached' });
+    await page.locator('#st-toc').waitFor({ state: 'hidden' });
+    await stage.locator('canvas.bk-page').nth(1).waitFor();
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    const [l, t, r, b] = toc.box;
+    const point = () => at(material.toc.indexOf(toc.n), ((l + r) * 500) / first.pages[0].w, ((t + b) * 500) / first.pages[0].h);
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await point())[1] - page.viewportSize().height * 0.34 });
+    await page.waitForTimeout(320);
+    const fresh = lines();
+    await page.touchscreen.tap(...(await point()));
+    const got = await fresh;
+    await page.waitForFunction((t) => document.querySelector('#st-ttl')?.textContent === t, title);
+    await center(entry);
+    await shot(title);
+    return got;
+  };
+  await turnTo('语文园地五');
+  await select('银行和飞行', 10, 'travel');
+  await guide.locator('.bk-guide-sounds').waitFor();
+  await shot('银行');
+  await state('travel', 2).waitFor();
+  await shot('行');
+  await page.locator('#st-pp').tap();
+  assert.deepEqual(await guide.locator('.bk-guide-sounds tspan').allTextContents(), ['yín háng', 'fēi xíng']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(450);
+  await shot('手机读音');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(450);
+  await page.locator('#st-pp').tap();
+  await state('travel', 3).waitFor();
+  assert.equal(await guide.locator('.bk-guide-paper').textContent(), '步行');
+  assert.equal(await guide.locator('.bk-guide-sounds').count(), 0);
+  await shot('试读');
+  await page.locator('#st-pp[data-s^=off]').waitFor();
+  assert.equal(await guide.getAttribute('data-step'), '3');
+  async function ask() {
+    const btn = await page.locator('#cv-hold').boundingBox();
+    const [before, count] = await page.evaluate(() => [window.guideBytes, window.guideTurns.length]);
+    await page.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2);
+    await page.mouse.down();
+    try {
+      await page.waitForFunction((n) => window.guideBytes >= n + 19200, before);
+    } finally {
+      await page.mouse.up();
+    }
+    await page.waitForFunction((n) => window.guideTurns.length > n, count);
+    const turn = await page.evaluate(() => window.guideTurns.at(-1));
+    const root = join(temp, 'service', '.sandbox', 'ws');
+    const run = JSON.parse(readFileSync(join(root, 'conversations', 'chinese-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    assert.equal(readFileSync(join(root, run.boards[0])).readUInt16BE(0), 0xffd8);
+    assert.ok(run.prompt.includes('本轮第一张附图是提问时书上的定格画面。'));
+    return run.prompt;
+  }
+  const prompt = await ask();
+  assert.ok(prompt.includes('银行和飞行') && prompt.includes('已播完'));
+  assert.ok(prompt.includes('题下白纸已写「步行」') && prompt.includes('讲法「放进句子里」') && !prompt.includes('先看开头，一个是银'));
+  await other.tap();
+  await state('clues').waitFor();
+  await shot('看开头');
+  await state('clues', 1).waitFor();
+  const middle = await ask();
+  assert.ok(middle.includes('讲法「先猜意思」') && middle.includes('停在第 2 步'));
+  assert.ok(middle.includes('标了读音银行（yín háng）') && !middle.includes('题下白纸已写「中国银行」'));
+  await close();
+  await select('种子和种地', 10, 'plant');
+  assert.equal(await other.isVisible(), false);
+  await close();
+  console.log('园地五的末组、试读和定格追问通过');
+  await turnTo('语文园地六');
+  await page.touchscreen.tap(...(await at(0, 368, 505)));
+  const pad = stage.locator('.bk-pad-grid');
+  await pad.waitFor();
+  const r = await pad.boundingBox();
+  await page.mouse.move(r.x + 0.4 * r.width, r.y + 0.3 * r.height);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 0.6 * r.width, r.y + 0.7 * r.height, { steps: 4 });
+  await page.mouse.up();
+  await stage.locator('.bk-pad-btns .pri').tap();
+  const ink = stage.locator('.bk-cells [data-cell="83.78-格2"]');
+  await ink.waitFor({ state: 'attached' });
+  const stroke = await ink.getAttribute('d');
+  assert.ok(stroke);
+  await stage.locator('.bk-pad-x').tap();
+  await select('锋、峰、蜂', 3, 'ridge');
+  await state('ridge', 2).waitFor();
+  await shot('山字旁');
+  await page.locator('#st-pp').tap();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(440);
+  await shot('手机偏旁');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(440);
+  await page.locator('#st-pp').tap();
+  await state('ridge', 3).waitFor();
+  assert.equal(await guide.locator('.bk-guide-light').count(), 1);
+  await shot('选字');
+  await close();
+  assert.equal(await ink.getAttribute('d'), stroke);
+  console.log('园地六的局部高亮、留空和手写保留通过');
+  await turnTo('语文园地八');
+  await entry.tap();
+  await state('chairs', 0).waitFor();
+  await page.locator('#st-pp.on').waitFor();
+  await shot('空位');
+  await state('chairs', 5).waitFor({ timeout: 25000 });
+  assert.equal(await guide.locator('.bk-guide-outline').getAttribute('fill'), 'none');
+  await shot('第六幅');
+  await other.tap();
+  await state('listen').waitFor({ state: 'attached' });
+  assert.equal(await guide.locator('*').count(), 0);
+  await page.locator('#st-pp.on').waitFor();
+  await page.waitForTimeout(260);
+  await shot('听一句');
+  const fits = async () => {
+    const top = (await at(2, 196, 202))[1],
+      bottom = (await at(2, 770, 665))[1];
+    const cap = await page.locator('#cv-cap').boundingBox();
+    const hold = await page.locator('#cv-hold').boundingBox();
+    assert.ok(top > 58 && bottom < cap.y, JSON.stringify({ top, bottom, cap }));
+    assert.ok(hold.y >= bottom || hold.x + hold.width < (await at(2, 196, 202))[0], JSON.stringify({ top, bottom, hold }));
+  };
+  await fits();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(440);
+  await shot('手机听一句');
+  await fits();
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(440);
+  await fits();
+  await close();
+  console.log('园地八的留白、无标记听辨和插图取景通过');
+  // 回到园地一，模拟配音暂时不可用，仍能看示范和字幕。
+  await turnTo('语文园地一');
+  let unavailable = 0;
+  await page.route('**/api/kid/textbook/read?*', (route) => {
+    unavailable++;
+    return route.fulfill({ status: 503, body: '' });
+  });
+  await select('穿和披', 3, 'coat');
+  await guide.locator('.bk-guide-light').waitFor();
+  assert.ok(unavailable && !(await other.isVisible()));
+  await shot('只有字幕');
+  await close();
+  const review = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const query = new URLSearchParams({ file: basename(file), lesson: '语文园地五@68', page: '68', zone: '63-3.1', method: 'travel', step: '3' });
+  const voice = review.waitForResponse(
+    (r) => r.ok() && r.url().includes('/api/parent/books/guide-read?') && new URL(r.url()).searchParams.get('method') === 'travel'
+  );
+  await review.goto(service.base + '/parent/book-guides?' + query);
+  await review.locator('.bk-guide[data-method="travel"][data-step="2"]').first().waitFor();
+  assert.equal((await (await voice).json()).times.length, 4);
+  assert.equal(await review.locator('.methods [role=tab]').count(), 11);
+  assert.deepEqual(await review.locator('.bk-guide-sounds tspan').allTextContents(), ['yín háng', 'fēi xíng']);
+  if (out) await review.screenshot({ path: join(out, engine + '-家长试听.png') });
+  await review.close();
+  console.log(engine + ' 无声字幕和家长试听通过');
+  assert.deepEqual(failures, []);
+} catch (e) {
+  await shot('排查');
+  throw e;
+} finally {
+  await browser?.close();
+  await service.close();
+}

@@ -25,7 +25,7 @@ import {
   type GuideStep,
 } from '../../chalk/kit/guide-script.ts';
 import { walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
-import { BookExplanationLayer, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
 import { openPdf } from './pdf.ts';
 import './guide-review.css';
@@ -269,7 +269,11 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   const notes = guideNotes(method.steps, Math.min(spot.from, step), step, guide.box[0]);
   const grid = cue?.grid && guide.script.grids?.[cue.grid.id];
   let frame: Box;
-  if (d.w <= 540 && grid) {
+  const fit = guideFit(guide, method);
+  if (fit) {
+    frame = fit;
+    k = guideFitScale(frame, d.w, d.h);
+  } else if (d.w <= 540 && grid) {
     k *= 2;
     frame = [grid.box[0], guide.top + grid.box[1] * guide.sy, grid.box[2], guide.top + grid.box[3] * guide.sy + 42];
   } else {
@@ -281,12 +285,12 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   const fits = frame[3] - frame[1] <= vh - (2 * LOOK_TOP) / k;
   const cx = (frame[0] + frame[2]) / 2,
     cy = fits ? (frame[1] + frame[3]) / 2 : frame[1] - LOOK_TOP / k + vh / 2;
-  const x0 = Math.max(0, Math.min(1000 - vw, cx - vw / 2));
+  const x0 = vw >= 1000 ? (1000 - vw) / 2 : Math.max(0, Math.min(1000 - vw, cx - vw / 2));
   const y0 = Math.max(Math.min(0, height - vh), Math.min(Math.max(0, height - vh + 200), cy - vh / 2));
   return { k, x0, y0 };
 }
 /** 孩子端字幕条（kid-page.ts 的 #cv-cap）的位置和大小，按字数估。 */
-function captionRect(kind: Device, text: string) {
+function captionRect(kind: Device, text: string, garden: boolean) {
   const d = DEVICES[kind],
     narrow = d.w <= 540;
   const font = narrow ? 18 : 20,
@@ -297,12 +301,12 @@ function captionRect(kind: Device, text: string) {
   const lines = Math.max(1, Math.ceil(textW / (maxW - 2 * padX)));
   const w = Math.min(maxW, textW + 2 * padX),
     h = lines * font * 1.45 + 2 * padY;
-  const bottom = narrow ? 64 : 20;
+  const bottom = narrow ? (garden ? 96 : 64) : 20;
   return { x: (d.w - w) / 2, y: d.h - bottom - h, w, h, font, padX, padY, maxW };
 }
 /** 这一步亮的、写的、指的地方 */
 function litBoxes(guide: Guides[number], cue: GuideStep): Box[] {
-  const names = [...(cue.light ?? []), ...(cue.tint ?? []), ...(cue.jump ? [cue.jump.to] : [])];
+  const names = [...(cue.light ?? []), ...(cue.outline ? [cue.outline] : []), ...(cue.tint ?? []), ...(cue.jump ? [cue.jump.to] : [])];
   const boxes = names.flatMap((n) => guide.script.targets?.[n] ?? []);
   const written = new Set(cue.write?.map((w) => w.at));
   boxes.push(...guide.regions.filter((r) => written.has(r.id)).map((r) => r.box));
@@ -315,7 +319,7 @@ function captionCovers(kind: Device, guide: Guides[number] | undefined, method: 
   if (!guide) return false;
   const cue = method.steps[step];
   const shot = deviceShot(kind, guide, method, { step, from: 0, fraction: 1, version: 'now' }, height);
-  const cap = captionRect(kind, cue.caption ?? cue.say);
+  const cap = captionRect(kind, cue.caption ?? cue.say, !!guide.script.entry);
   return litBoxes(guide, cue).some((b) => {
     const x1 = (b[0] - shot.x0) * shot.k,
       x2 = (b[2] - shot.x0) * shot.k;
@@ -342,7 +346,7 @@ function DeviceFrame(props: {
   const shot = deviceShot(props.kind, guide, props.method, props.spot, props.paper.height);
   const cue = props.method?.steps[Math.min(props.spot.step, props.method.steps.length - 1)];
   const text = cue ? (cue.caption ?? cue.say) : '';
-  const cap = captionRect(props.kind, text);
+  const cap = captionRect(props.kind, text, !!guide?.script.entry);
   return (
     <figure className="device" style={{ width: d.w * scale, height: d.h * scale }}>
       <div className={'screen' + (d.w <= 540 ? ' narrow' : '')} style={{ width: d.w, height: d.h, transform: 'scale(' + scale + ')' }}>
@@ -949,7 +953,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     center = (
       <div className="devices">
         {deviceKinds.map((k) => (
-          <DeviceFrame key={k} kind={k} width={k === 'phone' && deviceKinds.length > 1 ? Math.min(each, 300) : each} paper={paper} guides={guides} page={page} zone={zone} method={method} methods={methods.length} spot={spot} title={model.title} />
+          <DeviceFrame key={k} kind={k} width={k === 'phone' && deviceKinds.length > 1 ? Math.min(each, 300) : each} paper={paper} guides={guides} page={page} zone={zone} method={method} methods={methods.filter(m => m.topic === method?.topic).length} spot={spot} title={model.title} />
         ))}
         <p className="muted">只用来看：不接老师通话，不写孩子的记录，也不算话题。</p>
       </div>
@@ -1134,9 +1138,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
             const changed = zone && pending.get(zone.id)?.get(m.id);
             return (
               <button key={m.id} role="tab" aria-selected={m === method} onClick={() => select(pageNo, zone!.id, m.id)}>
-                <b>{m.name}</b>
+                <b>{m.topic && m.topic + ' · '}{m.name}</b>
                 <small>
-                  {k === 0 && '默认 · '}
+                  {k === 0 && !m.topic && '默认 · '}
                   {m.steps.length} 步 · {about}
                   {clock(t.end)}
                   {reviewing && !comparing && c.count > 0 && ' · ' + c.count + ' 条提示'}
@@ -1177,7 +1181,14 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
   // 正在讲的那一步跟着滚到看得见；原页上这道题也滚进来
   useEffect(() => {
     document.querySelector('.steps .step.cur')?.scrollIntoView({ block: 'nearest' });
-    document.querySelector('.center > .page .zone-frame')?.scrollIntoView({ block: 'nearest' });
+    const frame = document.querySelector('.center > .page .zone-frame');
+    if (frame && zone?.explanation?.entry) {
+      // 题下还有注音和词卡，给底部常驻的播放器留出位置。
+      const center = centerRef.current!;
+      const shown = center.clientHeight - (center.querySelector('.player')?.clientHeight ?? 0);
+      const rect = frame.getBoundingClientRect();
+      center.scrollTop += rect.top - center.getBoundingClientRect().top - Math.max(0, (shown - rect.height - 48) / 2);
+    } else frame?.scrollIntoView({ block: 'nearest' });
   }, [step, method, zone, paper]);
 
   return (

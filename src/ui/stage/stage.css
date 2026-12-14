@@ -11,6 +11,16 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-board { background: #f4f1ea; overflow: hidden; }
 .bk-view { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bk-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.bk-guide-entry, .bk-guide-topic { position: absolute; border: 0; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
+.bk-guide-entry { width: 88px; height: 44px; border-radius: 22px; transform: translate(-50%, -50%) scale(var(--inv, 1)); background: #196963; color: white; font: 650 16px/1 -apple-system, sans-serif; box-shadow: 0 2px 5px #12352c2b; }
+.bk-guide-entry[aria-expanded=true] { color: #145a52; background: #e2f5ed; }
+.bk-guide-topic { box-sizing: border-box; transform: translate(-50%, -50%); border: calc(2px * var(--inv, 1)) solid #197368; background: #2fc89d0a; box-shadow: 0 0 0 calc(2px * var(--inv, 1)) #fff9; border-radius: 16px; }
+.bk-guide-topic:active { background: #2fc89d38; }
+@media (max-width: 599px) {
+  .bk-guide-entry { width: 66px; height: 32px; font-size: 14px; }
+  .bk-guide-entry::before { content: ''; position: absolute; inset: -6px 0; }
+  .bk-guide-topic { min-width: calc(44px * var(--inv, 1)); min-height: calc(44px * var(--inv, 1)); }
+}
 .bk-page { position: absolute; display: block; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); }
 /* 「擦掉」在老师签正下方(签高 124,隔 12 点);「给老师看」在签上方,页面摆(kid-page 的 #st-act),两颗同一个样子 */
 .bk-wipe { position: absolute; z-index: 3; left: env(safe-area-inset-left); top: calc(50% + 62px + 12px); width: 88px; height: 52px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid #e2dfd6; border-left: 0; border-radius: 0 24px 24px 0; background: #ffffff; color: #2b2b2b; font: inherit; font-size: 15px; font-weight: 700; box-shadow: 0 8px 28px rgba(70, 55, 30, .2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s; }

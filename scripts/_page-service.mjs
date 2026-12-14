@@ -38,7 +38,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, mathTextbook, sandbox = false, transcript, audioMs }) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, mathTextbook, chineseTextbook, sandbox = false, transcript, audioMs }) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -62,18 +62,20 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const cf = join(root, 'cotutor.json');
   const cfg = JSON.parse(readFileSync(cf, 'utf8'));
   cfg.runtimes.api = { api: 'bailian', model: 'fake-stream' };
-  if (mathTextbook) {
+  const guideFile = mathTextbook ?? chineseTextbook;
+  if (guideFile) {
     const { writeKeys } = await import('../tests/_keys.ts');
     writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
-    cfg.tutors['math-tutor'].book = basename(mathTextbook);
-    cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, 'math-tutor': 'Serena' } };
+    const who = mathTextbook ? 'math-tutor' : 'chinese-tutor';
+    cfg.tutors[who].book = basename(guideFile);
+    cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [who]: 'Serena' } };
   }
   if (textbook) cfg.tutors['chinese-tutor'].book = '语文二年级上册.pdf';
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   const ctx = createContext(loadWorkspace(root), textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
   // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。
-  if (mathTextbook) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });
+  if (guideFile) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });
   if (textbook) {
     // 用测试书的同一批字和坐标画 PDF，放入临时教材库。PDF 与分块都不需要家里的教材。
     const { pages, bookIndexOf } = await import('../tests/_book.ts');
@@ -97,18 +99,19 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
     await rememberBook(ctx.ws, index.file, '小鱼吹泡泡', new Date());
   }
-  if (mathTextbook) {
+  if (guideFile) {
     const { bookIndex } = await import('../src/memory/textbook-pdf.ts');
     const { bookLesson } = await import('../src/board/lesson-fit.ts');
     const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-    const file = basename(mathTextbook), title = '7～9的表内乘、除法';
+    const file = basename(guideFile), title = mathTextbook ? '7～9的表内乘、除法' : '语文园地一';
     mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
-    cpSync(mathTextbook, join(ctx.ws.paths.textbooks, file));
+    cpSync(guideFile, join(ctx.ws.paths.textbooks, file));
     const index = await bookIndex(ctx.ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file);
     const lesson = bookLesson(index, title);
-    const sheet = bookSheets(lesson.pages, undefined, bookCut(index.pages)).find(s => s.n === 81);
-    await rememberBook(ctx.ws, file, title, new Date(), [0, sheet.top + 230, 1000, sheet.top + 930]);
+    const sheet = bookSheets(lesson.pages, undefined, bookCut(index.pages)).find(s => s.n === (mathTextbook ? 81 : 16));
+    const y = sheet.top + (mathTextbook ? 230 : 560);
+    await rememberBook(ctx.ws, file, title, new Date(), [0, y, 1000, y + 700]);
   }
   if (dictation) {
     const { dictationBook } = await import('../tests/_dictation-book.ts');

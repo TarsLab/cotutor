@@ -263,7 +263,7 @@ async function openPreview() {
         summary.dataset.kind = hit.kind;
         const at = new URLSearchParams({ page: String(p.n) });
         if (hit.guide) {
-          at.set('zone', hit.selected);
+          at.set('zone', hit.guide.zone ?? hit.selected);
           at.set('method', hit.guide.method);
           at.set('step', String(hit.guide.step));
         }

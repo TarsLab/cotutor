@@ -5,7 +5,7 @@
  * GET /api/parent/books/guide-read?file&lesson&zone&method[&tutor][&audio=1]。一种讲法整条合成，取文与孩子端点读讲稿同一份（同一条缓存）。
  */
 import { createHash } from 'node:crypto';
-import { bookGuideAreas, guideHit } from '../../chalk/kit/book-guide.ts';
+import { bookGuideAreas, guideHit, guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { basename } from 'node:path';
 import { bookCellsOf, bookPick, bookReadParts, bookReadTexts, bookRegions, bookSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
@@ -134,14 +134,16 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
   const blocks = frames(zp.zones, new Map());
   const under = blocks.filter((z) => contains(z.box, x, y)).sort((a, b) => area(a.box) - area(b.box));
   const writable = bookCellsOf(pages, sheets, zones).find((c) => c.kind !== 'model' && contains(c.box, sx, sy));
-  if (!writable && layout === 'math') {
-    const hit = guideHit(bookGuideAreas(zp), x, y);
-    if (hit) return {
+  const hit = !writable && guideHit(bookGuideAreas(zp), x, y);
+  if (hit && layout === 'math') {
+    return {
       kind: 'guide', selected: hit.id, label: hit.label,
       detail: '从「' + hit.name + '」第 ' + (hit.start + 1) + ' 步开始讲解。',
       guide: { method: hit.method, step: hit.start + 1 },
     };
   }
+  const extra = hit && layout === 'prose' ? { guide: { zone: hit.id, method: hit.method, step: 1 } } : {};
+  const offer = extra.guide ? '点「讲一讲」可以听讲解。' : '';
   const letter = bookPick(pages, sheets, sx, sy);
   const hold = letter ? '按住「' + letter.c + '」打开点字卡。' : '';
   const parts = hear && !writable ? bookReadParts(pages, sheets, zoneBlocks(pages, zones, layout), layout) : [];
@@ -170,10 +172,10 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
     const part = parts[clause.k], info = part.info;
     const unit = info.label && !info.list && !info.column;
     const detail = unit ? '从头读完「' + info.label + '」。' : info.list ? '念「' + part.sents[clause.s] + '」。' : '读这一截「' + part.sents[clause.s] + '」,在读时跳到这里接着读。';
-    return { kind: 'read', selected, label: info.label ?? (part.no ? '第 ' + part.no + ' 段' : '标题'), detail: detail + hold };
+    return { kind: 'read', selected, label: info.label ?? (part.no ? '第 ' + part.no + ' 段' : '标题'), detail: detail + hold + offer, ...extra };
   }
-  if (reading) return { kind: 'say', selected, label: reading.label, detail: '念「' + reading.text + '」。' + hold, reading };
-  return { kind: 'none', selected, label: under[0]?.label, detail: '孩子轻点这里没有回应。' + hold };
+  if (reading) return { kind: 'say', selected, label: reading.label, detail: '念「' + reading.text + '」。' + hold + offer, reading, ...extra };
+  return { kind: 'none', selected, label: under[0]?.label, detail: '孩子轻点这里没有回应。' + hold + offer, ...extra };
 }
 
 export async function bookPreview(ws: Workspace, file: string, q: URLSearchParams): Promise<RouteResult> {
@@ -244,7 +246,7 @@ export async function guideReadPreview(ws: Workspace, file: string, q: URLSearch
   const preset = part?.guide?.script.methods.find((m) => m.id === q.get('method'));
   if (!part || !preset) return error(404, '这道题没有这种讲法');
   const read = [{ ...part, sents: preset.steps.map((s) => s.say) }];
-  const r = await synthesizeTimed({ text: readLessonText(read), voice, pronunciation: { ...part.phonics } }, { cacheDir: ws.dirs.tts, env: process.env });
+  const r = await synthesizeTimed({ text: readLessonText(read), voice, pronunciation: guidePronunciation([preset]) }, { cacheDir: ws.dirs.tts, env: process.env });
   if (!r.file) return error(404, r.error ?? '没合成出来');
   if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
   const { times, end } = readTimes(read, r.words, pages);

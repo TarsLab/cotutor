@@ -16,7 +16,7 @@ export const STAGE_SOURCE = 'cotutor-stage';
  */
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
 export interface StageGuide { id: string; method: string; from: number; fraction: number }
-export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; pdfPage?: number }
+export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; guidesOnly?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
 export type ToStage =
@@ -84,7 +84,7 @@ export type FromStage =
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */

@@ -23,7 +23,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, pickBookZones, walkZones, zonesKidPage, type BookIndex, type BookLesson, type BookPage, type BookZones, type Lesson, type RunEvent, type ZonePage } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, movingSteps, walkZones, zonesKidPage, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -89,11 +89,12 @@ import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { bookLesson, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
-import { bookPages, bookReadTexts, lendSounds, literacyLabel, literacySounds, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
+import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
+import { bookPages, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -395,21 +396,6 @@ async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
   const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
   const zones = pickBookZones(book.index, book.zones, want, entry).pages;
   return { index: book.index, pages: lentPages(book, pages, zones, entry), zones };
-}
-
-/**
- * 语文课本里没印拼音的字借读音(BookChar 的 say,src/chalk/kit/book.ts 的 lendSounds):这一册识字表读回来的组,写字表、词语表的组照叫法借,
- * 一课的正文照这一课在识字表的那一组借、再借这一课别处印的。孩子端的文字层(田字格的拼音)和点读(写字表只印汉字的组)用同一份。没有识字表就只借这一课别处印的
- */
-function lentPages(book: { index: BookIndex; zones: BookZones }, pages: BookPage[], zones: ZonePage[], entry: BookLesson | undefined): BookPage[] {
-  if (book.index.layout !== 'prose') return pages;
-  const at = bookLesson(book.index, '识字表');
-  let list: Record<string, Record<string, string>> = {};
-  if (at?.entry && at.pages.length && at.entry !== entry) {
-    const lp = at.pages.map((p) => bookPartPage(p, at.entry));
-    list = literacySounds(lp, zoneBlocks(lp, pickBookZones(book.index, book.zones, at.pages.map((p) => p.n), at.entry).pages, book.index.layout));
-  }
-  return lendSounds(pages, zoneBlocks(pages, zones, book.index.layout), list, entry ? literacyLabel(list, entry) : null);
 }
 
 /**
@@ -1048,11 +1034,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         for (const pg of material.zones) walkZones(pg.zones, z => {
           const script = z.explanation;
           if (!script) return;
-          const hits = new Set(script.methods[0].steps.map(step => step.hit));
-          moving[z.id] = script.methods.map(m => m.steps.flatMap((step, i) => step.grid?.moves?.length || step.grid?.cut === 'move' ? [i] : []));
+          const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
+          moving[z.id] = script.methods.map(movingSteps);
           z.explanation = {
+            ...(script.entry ? { entry: script.entry } : {}),
             targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
-            methods: script.methods.map(m => ({ id: m.id, name: m.name, steps: m.steps.map(step => ({
+            methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
               say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
             })) })),
           };
@@ -1089,11 +1076,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
         if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
         const sents = preset ? preset.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
-        if (part.phonics) {
+        if (part.guide) Object.assign(pronunciation, guidePronunciation(preset ? [preset] : part.guide.script.methods));
+        if (!preset && part.phonics) {
           if (item === null) Object.assign(pronunciation, part.phonics);
           else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];
         }
-        const readings = item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
+        const readings = preset ? undefined : item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
         if (readings) for (const [i, c] of sents.entries()) {
           const py = numberedPinyin(readings[i]);
           if (!py || (pronunciation[c] && pronunciation[c] !== py)) return { status: 404, json: { error: 'no_reading' } };

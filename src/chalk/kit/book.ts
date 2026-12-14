@@ -9,7 +9,7 @@
  * 老师的动作落到页上在 src/board/lesson-fit.ts;这里只有课本的几何。
  */
 
-import { bodySize, bookChrome, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
+import { bodySize, bookChrome, movingSteps, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
 import { boundsOfPoints, insidePolygon } from '../geometry.ts';
 import { PHOTO_ITEM } from './photo.ts';
 import { BOOK_W, bookPageHeight } from './book-size.ts';
@@ -432,6 +432,7 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       }
       const spells = rows.map(lineOf).filter(l=>l?.pinyin).map(l=>l!.text);
       return rows.length && sents.length ? [{ no: b.no ?? i + 1, label: b.label, rows, line: rows[0], sents,
+        ...(b.guide ? { guide: b.guide, area: b.area } : {}),
         ...(spells.length ? {phonics:phoneticWords(spells,prompt.includes('记一记'))} : {}) }] : [];
     }
     const rows = b.refs.filter(r => {
@@ -759,7 +760,7 @@ export function readTimes(texts: readonly ReadText[], words: readonly { text: st
  * label 是独立播放单元的叫法;box = 这一块在场景里的范围(▶ 从窗里那一块读起照它找);
  * lang = 英文;photo = 拍的英语书上的一块:哪张照片、是那张的第几块(服务端照这张照片的文字层合成那一块)
  */
-export interface ReadPartInfo { guide?: { id: string; page: number; methods: { id: string; name: string; captions: string[]; moving: number[] }[] }; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
+export interface ReadPartInfo { guide?: { id: string; page: number; methods: { id: string; name: string; topic?: string; captions: string[]; moving: number[] }[] }; label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box }
 
 /**
  * 点读的几块摆在场景里(和服务端合成时一样,照 bookReadTexts 分,第几块第几截对得上):
@@ -776,7 +777,7 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const sheet = x.area && sheetOf(sheets, x.area.n);
     const box = x.area && sheet ? toScene(sheet, ...x.area.box) : union(says.flat());
     const guide = x.guide && { id: x.guide.id, page: x.line.n, methods: x.guide.script.methods.map(m => ({
-      id: m.id, name: m.name, captions: m.steps.map(s => s.caption ?? s.say), moving: m.steps.flatMap((s, i) => s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []),
+      id: m.id, name: m.name, ...(m.topic ? { topic: m.topic } : {}), captions: m.steps.map(s => s.caption ?? s.say), moving: movingSteps(m),
     })) };
     return { no: x.no, sents: x.sents, says, info: { ...(guide ? { guide } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });

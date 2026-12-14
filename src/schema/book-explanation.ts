@@ -8,6 +8,9 @@ const count = z.int().min(1).max(32);
 const cell = z.int().min(0).max(1023);
 const delta = z.int().min(-31).max(31);
 const point = z.tuple([z.number().min(0).max(32), z.number().min(0).max(32)]);
+const permille = z.number().min(0).max(1000);
+const percent = z.number().min(0).max(100);
+const sound = z.tuple([z.string().regex(/^\p{Script=Han}{1,6}$/u), z.string().regex(/^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]{1,6}(?: [a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]{1,6}){0,5}$/)]);
 const grid = z.strictObject({
   box, rows: z.array(z.tuple([z.int().min(0).max(31), count])).min(1).max(32),
   cut: z.strictObject({ line: z.tuple([point, point]), cells: z.array(cell).min(1).max(1024), pivot: point, to: point, quarters: z.int().min(-2).max(2) }).optional(),
@@ -16,6 +19,11 @@ const step = z.strictObject({
   say: z.string().min(1).max(240), caption: z.string().min(1).max(240).optional(),
   /** 点中这组框可以从这一步开始。light 只在当前一步描亮。 */
   hit: name.optional(), light: z.array(name).max(64).optional(),
+  /** 只描框，不给框内的插图或留白上色。 */
+  outline: name.optional(),
+  /** 当前一句的题下演示。两个角色的位置按横向百分比给出，读音按整词给出，音节以空格分开。 */
+  motion: z.array(z.strictObject({ label: z.string().min(1).max(3), from: percent, to: percent })).length(2).optional(),
+  sounds: z.array(sound).min(1).max(2).optional(),
   /** 本步在原页上已经连好的端点，以及涂红的椭圆（如消寒图的花瓣）。 */
   links: z.array(z.tuple([name, name])).max(64).optional(), tint: z.array(name).max(64).optional(),
   write: z.array(z.strictObject({ at: name, text: z.string().min(1).max(40) })).max(32).optional(),
@@ -26,11 +34,19 @@ const step = z.strictObject({
   grid: z.strictObject({ id: name, cut: z.enum(['line', 'move', 'joined']).optional(), lit: z.array(cell).max(1024).optional(), moves: z.array(z.tuple([cell, delta, delta])).max(1024).optional() }).optional(),
 });
 export const BookExplanationSchema = z.strictObject({
+  /** 轻点要读原文的题，在原页空白处放「讲一讲」。同一 topic 的讲法共用选组框。 */
+  entry: z.tuple([permille, permille]).optional(),
   targets: z.record(name, z.array(box).min(1).max(128)).optional(),
   grids: z.record(name, grid).optional(),
-  methods: z.array(z.strictObject({ id: name, name, steps: z.array(step).min(1).max(160) })).min(1).max(12),
+  /** fit 是要始终同屏的一块原图，例如同一则故事的全部插图。 */
+  methods: z.array(z.strictObject({ id: name, name, topic: name.optional(), fit: name.optional(), steps: z.array(step).min(1).max(160) })).min(1).max(12),
 });
 export type BookExplanation = z.infer<typeof BookExplanationSchema>;
+
+/** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
+export function movingSteps(method: BookExplanation['methods'][number]): number[] {
+  return method.steps.flatMap((s, i) => s.motion || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
+}
 
 /** 孩子在书页上提问时定格的位置。讲稿和题面由服务端从同版教材取，客户端只给位置和播放状态。 */
 export const BookGuidePositionSchema = z.object({
@@ -44,9 +60,21 @@ export type BookGuidePosition = z.infer<typeof BookGuidePositionSchema>;
 export function explanationProblems(e: BookExplanation, regions: readonly { id: string }[]): string[] {
   const errors: string[] = [];
   if (new Set(e.methods.map(m => m.id)).size !== e.methods.length) errors.push('讲法编号重复');
+  if (e.methods.some(m => m.topic) && e.methods.some(m => !m.topic || !Object.hasOwn(e.targets ?? {}, m.topic) || e.targets![m.topic].length !== 1))
+    errors.push('分组讲解的每种讲法都要指向一个选组框');
+  if (e.methods.some(m => m.fit && (!Object.hasOwn(e.targets ?? {}, m.fit) || e.targets![m.fit].length !== 1)))
+    errors.push('同屏取景要指向一个原图框');
+  const pronunciations = new Map<string, string>();
   for (const m of e.methods) for (const [i,s] of m.steps.entries()) {
     const problem = (message: string) => errors.push(m.name + '第 ' + (i + 1) + ' 步，' + message);
     const targets = [...(s.light ?? []), ...(s.tint ?? []), ...(s.links ?? []).flat(), ...(s.hit ? [s.hit] : []), ...(s.jump ? [s.jump.from, s.jump.to] : [])];
+    if (s.outline) targets.push(s.outline);
+    if ([s.motion, s.sounds, s.groups].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
+    for (const [word, py] of s.sounds ?? []) {
+      if ([...word].length !== py.split(' ').length || !s.say.includes(word)) problem('读音要与本句示范的整词逐字对应');
+      if (pronunciations.has(word) && pronunciations.get(word) !== py) problem('同一个词标了不同读音');
+      pronunciations.set(word, py);
+    }
     if (targets.some(k => !Object.hasOwn(e.targets ?? {}, k))) problem('讲解找不到原图位置');
     if (s.write?.some(w => !regions.some(r => r.id === w.at))) problem('讲解找不到示范格');
     if (!s.grid) continue;

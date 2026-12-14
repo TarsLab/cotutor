@@ -57,7 +57,7 @@ import type { BookGuidePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
-import { bookLesson, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonPhotoText, type LessonSource } from '../board/lesson-fit.ts';
+import { bookLesson, lentPages, bookPageOf, fitSection, homeworkLabels, lessonOpen, pageText, photoView, sectionActs, tocEntries, whitePage, type LessonBook, type LessonPhotoText, type LessonSource } from '../board/lesson-fit.ts';
 import { readWorkbook } from '../memory/workbook.ts';
 import { bookLast, lastSpot, rememberBook } from './journal/book-last.ts';
 import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBook } from './homework.ts';
@@ -790,9 +790,11 @@ export class Runner {
       if (pinned.book) x.src = { ...x.src, book: pinned.book };
     }
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
-    const guide = opts.guide && page?.kind === 'book' && page.layout === 'math' && x.src.book && paper
+    const guide = opts.guide && page?.kind === 'book' && x.src.book && paper
       && (!opts.guide.generation || opts.guide.generation === generationId(x.src.book.index))
-      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, paper.pages, paper.zones) : undefined;
+      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha,
+          lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry), paper.zones)
+      : undefined;
     let show = '还没有页';
     if (page?.kind === 'courseware') {
       const item = await findCourse(ws, page.src, tutor);

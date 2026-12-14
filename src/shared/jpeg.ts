@@ -1,3 +1,6 @@
+/** 舞台交来的窗图、定格画面和数学题图共用同一个 base64 长度上限。 */
+export const BOOK_SHOT_B64_MAX = 700_000;
+
 /** 页面交来的 jpeg(data:image/jpeg;base64,…)→ 字节;不是 jpeg、base64 长过 maxB64 回 null(挡住塞进来的大文件) */
 export function jpegFromDataUrl(v: unknown, maxB64: number): Buffer | null {
   const m = typeof v === 'string' ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(v) : null;

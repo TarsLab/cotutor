@@ -28,7 +28,9 @@ const { readBoard } = await import('../src/runtime/journal/board-log.ts');
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, route } = await import('../src/app/http/app.ts');
-const { lessonInit, lessonPage } = await import('../src/board/lesson.ts');
+const { draftKey, lessonInit, lessonPage } = await import('../src/board/lesson.ts');
+const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
+const { vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
 type Lesson = import('../src/schema/index.ts').Lesson;
 type BoardSection = import('../src/schema/index.ts').BoardSection;
 
@@ -219,8 +221,6 @@ const ix = bookIndexOf();
   // 编程助手改好了这一课的分块(vault 的 教材/.zones/):第 2 段写了给老师的话、念法,还量了一个自己起名的填空格;孩子在那一格里填了
   let sayId = '';
   {
-    const { ruleZones } = await import('../src/memory/textbook-zones-rules.ts');
-    const { vaultZonesDir, writeZonePages } = await import('../src/memory/textbook-zones.ts');
     const rz = ruleZones({ ...ix, sha });
     const edited = [2, 3].map((n) => {
       const zp = structuredClone(rz.find((z) => z.page === n)!);
@@ -352,7 +352,8 @@ const ix = bookIndexOf();
   const mbase0 = (await route('GET', `/api/kid/textbook/base?tutor=${M}`, ctx)).json as { lesson: Lesson | null };
   const mtoc = mbase0.lesson ? lessonPage(mbase0.lesson) : null;
   check('数学「课本」方砖也铺课本;目录当一页,不开点字、什么都没请', mtile?.base === 'textbook' && mtoc?.kind === 'book' && mtoc.src === '数学一年级下册.pdf' && mtoc.title === '目录' && mtoc.pick === false && mtoc.open.length === 0, JSON.stringify({ mtile, mbase0 }));
-  const mPrompt = (job: string): string => (JSON.parse(readFileSync(join(root, 'conversations', M, `${date}.${job}.run.json`), 'utf8')) as { prompt: string }).prompt;
+  const mRun = (job: string): { prompt: string; boards?: string[] } => JSON.parse(readFileSync(join(root, 'conversations', M, `${date}.${job}.run.json`), 'utf8'));
+  const mPrompt = (job: string): string => mRun(job).prompt;
   const mIndex = (): { messages: { job: string; section?: BoardSection }[] } => JSON.parse(readFileSync(join(root, 'conversations', M, `${date}.json`), 'utf8'));
   const mwait = async (): Promise<void> => { for (let i = 0; i < 200 && ctx.runner.running(M); i++) await new Promise((r) => setTimeout(r, 25)); await ctx.runner.flush(); };
   now = new Date(2026, 10, 14, 11, 0);
@@ -460,6 +461,61 @@ const ix = bookIndexOf();
   await mwait();
   const mp6 = mPrompt(String(mt6.json.job));
   check('下一轮:你画的照这节课的状态(看哪里、盖了什么;课在底里,不写应用填的书、页),孩子做的里有揭开了盖住的', mp6.includes('你画的: "看 例2;盖 5×1=5"') && mp6.includes('揭开了盖住的:5×1=5') && !mp6.includes('书 数学'), mp6.slice(mp6.indexOf('你画的'), mp6.indexOf('你画的') + 160));
+
+  // 给例 2 配两个小问。每次交题前都先送一张普通窗图，确认它不能顶替本轮的题图。
+  const book = { ...mathIndexOf(), sha: msha };
+  const page = ruleZones(book).find(p => p.page === 6)!;
+  const exercise = page.zones.find(z => z.kind === 'example')!;
+  exercise.explanation = {
+    targets: { 左式: [[150, 260, 340, 360]], 右式: [[420, 260, 650, 360]] },
+    methods: [{ id: '口诀', name: '想口诀', steps: [
+      { hit: '左式', say: '一五得几？', hintSteps: 1, partSteps: 2 },
+      { say: '一五得五。', paper: '左式 5 × 1 = 5' },
+      { hit: '右式', say: '二五一十。', paper: '右式 5 × 2 = 10' },
+    ] }],
+  };
+  await writeZonePages(vaultZonesDir(ws.paths.textbooks, msha), book, [page], 'agent');
+  const { revision } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string };
+  const onPage = { thread: mth, base: mbase };
+  const question = { page: page.page, zone: exercise.id, box: ml2.lesson!.look!.box, start: 0 };
+  const draft = draftKey(question);
+  const practice = { base: mbase, key: draft + '/0', revision };
+  const answer = Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex');
+  const submit = async (position: typeof practice, image = 'data:image/jpeg;base64,' + answer.toString('base64')) => {
+    now = new Date(now.getTime() + 60000);
+    const window = await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: question.box, image: JPG });
+    check('交题前另有一张窗图', window?.shot);
+    const sent = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: position, image });
+    await mwait();
+    const section = mIndex().messages.find(m => m.job === sent.json.job)?.section;
+    const acts = [...(section?.acts ?? []), ...(section?.lines.flatMap(l => l.acts ?? []) ?? [])];
+    return { ...mRun(String(sent.json.job)), suggestion: acts.find(a => a.do?.k === '建议')?.do };
+  };
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question });
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'stroke', strip: '@' + draft, pts: [[10, 30], [50, 35]] });
+  const sent = await submit(practice);
+  check('交题只附整题与草稿，备课跟着当前小问', sent.boards?.length === 1 && readFileSync(join(root, sent.boards[0])).equals(answer)
+    && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
+  check('老师建议听提示，动作绑定本轮小问', sent.suggestion?.k === '建议' && sent.suggestion.help === 'hint'
+    && sent.suggestion.key === practice.key, JSON.stringify(sent.suggestion));
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'guided', key: practice.key, help: 'hint' });
+  const more = await submit(practice);
+  check('本小问开始过提示后，老师可建议听讲解', more.suggestion?.k === '建议' && more.suggestion.help === 'example'
+    && more.suggestion.key === practice.key, JSON.stringify(more.suggestion));
+  for (const stale of [{ ...practice, key: draft + '/2' }, { ...practice, revision: '0'.repeat(16) }]) {
+    const skipped = await submit(stale);
+    check('小问或教材版本不同，不交图也不沿用上轮建议', !skipped.boards?.length && !skipped.suggestion
+      && skipped.prompt.includes('未附题图') && !skipped.prompt.includes('本小问可用'), JSON.stringify(stale));
+  }
+  const broken = await submit(practice, 'data:image/jpeg;base64,YmFk');
+  check('题图损坏就明说看不到，不拿窗图顶替，也不把旧笔迹当成本轮新写', !broken.boards?.length && !broken.suggestion
+    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔') && !broken.prompt.includes('本小问可用'));
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
+  const other = await submit({ ...practice, key: draft + '/2' });
+  check('换到没有提示的小问，不沿用刚才的进度', other.prompt.includes('本小问只可用 [[建议 讲解]]')
+    && other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('这个小问已开始过提示') && !other.suggestion);
+  const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
+  check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));
   await teacher.close();
 }
 

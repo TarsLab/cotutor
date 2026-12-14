@@ -84,7 +84,30 @@ const focused = practiceContext({ zone: q.id, page: 81, box: q.box, start: cutAt
 assert.match(focused.where, /右图.*草稿纸上有3笔.*以前的笔迹/u);
 assert.match(focused.prep.join(''), /沿整格剪开一块/u);
 assert.doesNotMatch(focused.where, /独立|对|错|掌握/u);
+assert.equal(focused.hint, true);
+assert.match(focused.reference, /备课核对.*第3格填25/u);
+assert.doesNotMatch(focused.reference + focused.prep.join(''), /左图|中图|32/u);
+assert.doesNotMatch(focused.where, /25|二十五/u);
 check('提示和小问按起点截断，错位进度被拒，选题只给老师这道题的备课', true);
+
+const selection = { zone: q.id, page: 81, box: q.box, start: 0 };
+const selected = (start: number, zone = privateExercise) =>
+  practiceContext({ ...selection, start }, [{ page: 81, zones: [zone] }], 0);
+const left = selected(0)!;
+assert.match(left.reference, /老师私用答案/u);
+assert.doesNotMatch(left.where, /老师私用答案/u);
+assert.doesNotMatch(selected(0, { ...privateExercise, teacher: q.teacher })!.prep.join(''), /配十|右图|25/u);
+const middle = selected(2)!.reference;
+assert.match(middle, /第2格填32/u);
+assert.doesNotMatch(middle, /老师私用答案|左图|右图|第1格|第3格/u);
+assert.equal(selected(1), undefined);
+assert.equal(selected(100), undefined);
+assert.equal(practiceContext({ ...selection, page: 82 }, zones, 0), undefined);
+assert.equal(practiceContext(selection, [{ page: 81, zones: [privateExercise, privateExercise] }], 0), undefined);
+const invalidHint = structuredClone(privateExercise);
+invalidHint.explanation!.methods[0].steps[0].hintSteps = 2;
+assert.equal(selected(0, invalidHint)!.hint, false);
+check('只取当前小问的私用答案和对应讲法，跳过无效触点、重号题区和无效提示', true);
 const mid = context()!;
 assert.equal(mid.note.text.length, shapes.length + 1);
 assert.ok(mid.note.text.join('').includes('五五二十五'));
@@ -133,6 +156,17 @@ assert.equal(plum.methods[0].steps.filter(s => s.tint).at(-1)?.tint!.flatMap(k =
 const tree = guided.get('80-1.1')!.methods[0].steps.at(-1)!;
 assert.equal(tree.light?.length, 9);
 assert.deepEqual(answers([tree]), ['5','9','45','米']);
+const water: Zone = { ...privateExercise, teacher: undefined, regions: undefined, explanation: guided.get('80-1.3') };
+const firstGroup = selected(0, water)!, secondGroup = selected(2, water)!;
+assert.equal(firstGroup.hint, true);
+assert.match(firstGroup.reference, /9 × 7 ＝ 63/u);
+assert.doesNotMatch(firstGroup.reference, /70|第二组/u);
+assert.match(secondGroup.reference, /70/u);
+assert.doesNotMatch(secondGroup.reference, /9 × 7/u);
+const keys = selected(0, { ...water, explanation: scripts[1] })!;
+assert.equal(keys.hint, false);
+assert.match(keys.reference, /白键.*49.*黑键.*35/u);
+check('未标小问长度的题在下一触点前截断，整题只摘题下算式，无提示时不提供提示播放', true);
 const wheel = guided.get('83-1')!;
 const poses = wheel.methods[0].steps.map(s => s.light ?? []);
 assert.ok(poses.some(l => l.filter(k => k.startsWith('轿厢')).length === 3));

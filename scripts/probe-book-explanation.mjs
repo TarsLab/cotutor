@@ -88,6 +88,7 @@ try {
           if (typeof e.data === 'string') {
             const m = JSON.parse(e.data);
             if (m.t === 'turn') window.guideTurns.push(m);
+            if (m.t === 'read') window.guideTrace.push(['read', m.text]);
             if (['turn','err','ready','kid','holdDropped','end'].includes(m.t)) window.guideTrace.push([m.t, m.error ?? m.why]);
           }
         });
@@ -107,6 +108,35 @@ try {
     if (!out) return;
     mkdirSync(out, { recursive: true });
     await page.screenshot({ path: join(out, engine + '-' + label + '.png') });
+  }
+  async function submitDraft(label, suggestion) {
+    const count = await page.evaluate(() => window.guideTurns.length);
+    await page.locator('#st-go').tap({ timeout: 5000 });
+    await page.waitForFunction(n => window.guideTurns.length > n, count, { timeout: 12000 });
+    const turn = await page.evaluate(() => window.guideTurns.at(-1));
+    const root = join(temp, 'service', '.sandbox', 'ws');
+    const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    assert.match(run.prompt, /孩子选中 PDF 第81张.*右图.*(在草稿上动过笔|改动过草稿)/u);
+    assert.ok(run.prompt.includes('本轮第一张附图是选中的题目和孩子的草稿') && run.prompt.includes('本小问备课核对'), run.prompt.slice(-2800));
+    if (suggestion === '.bk-explain') assert.ok(run.prompt.includes('本次只播放提示') && run.prompt.includes('的完整备课讲稿'));
+    if (!suggestion) assert.ok(run.prompt.includes('的完整备课讲稿') && run.prompt.includes('切拼'));
+    assert.equal(run.boards.length, 1);
+    const image = join(root, run.boards[0]);
+    if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
+    if (suggestion) {
+      await stage.locator(suggestion + '[data-suggested]').waitFor({ timeout: 12000 }).catch(async e => {
+        await shot('未显示建议');
+        throw new Error(label + ' ' + JSON.stringify(await page.evaluate(() => window.guideTrace)) + '\n' + run.prompt.slice(-1600), { cause: e });
+      });
+      assert.equal(await stage.locator('[data-suggested]').count(), 1);
+    } else {
+      await page.waitForFunction(() => window.guideTrace.some(([t, s]) => t === 'read' && s.includes('方格一样多')), null, { timeout: 10000 });
+      assert.equal(await stage.locator('[data-suggested]').count(), 0);
+    }
+    assert.equal(await guide.count(), 0, '老师说完不自动播放');
+    if (out) await page.waitForTimeout(350); // 字幕淡入完成再截图。
+    await shot(label);
+    return image;
   }
   async function ask(label, closed = false, cutGrid = true) {
     const count = await page.evaluate(() => window.guideTurns.length);
@@ -140,11 +170,12 @@ try {
     const turn = await page.evaluate(() => window.guideTurns.at(-1));
     const root = join(temp, 'service', '.sandbox', 'ws');
     const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
-    assert.ok(run.prompt.includes(closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。'), run.prompt);
+    assert.ok(run.prompt.includes(closed ? '本轮第一张附图是选中的题目和孩子的草稿' : '本轮第一张附图是提问时书上的定格画面。'), run.prompt);
     const image = join(root, run.boards[0]);
     const jpeg = readFileSync(image);
     assert.equal(jpeg.readUInt16BE(0), 0xffd8);
     if (out) { mkdirSync(out, { recursive: true }); copyFileSync(image, join(out, engine + '-' + label + '.jpg')); }
+    if (closed) assert.ok(jpeg.equals(readFileSync(beforeScroll)), '题干滚出屏幕后，整道题和草稿应与滚动前一致');
     if (!closed && cutGrid) {
       // 检查真正交给老师的像素。原页是蓝格，这些随旋转移动的格心在附图里应当是金色。
       assert.ok(tiles.length >= 16 && tiles.filter(t => !t.lit).length >= 6, '金色切块和未被遮住的原格都要看得见');
@@ -239,7 +270,15 @@ try {
   const padTop = (await stage.locator('.bk-strip-bg').boundingBox()).y;
   await draw(300, padTop - 80);
   await original.waitFor({ state: 'attached' });
-  await draw(360, padTop + 70);
+  const digit = async (x, points) => {
+    const y = (await stage.locator('.bk-strip-bg').boundingBox()).y + 56;
+    await page.mouse.move(x + points[0][0], y + points[0][1]);
+    await page.mouse.down();
+    for (const [dx, dy] of points.slice(1)) await page.mouse.move(x + dx, y + dy, { steps: 3 });
+    await page.mouse.up();
+  };
+  const five = [[24, 0], [3, 0], [2, 16], [12, 13], [22, 17], [24, 26], [17, 35], [7, 36], [0, 32]];
+  await digit(360, [[0, 10], [6, 2], [18, 0], [25, 5], [24, 13], [1, 36], [26, 36]]);
   await draft.waitFor({ state: 'attached' });
   const draftStroke = await draft.getAttribute('d');
   await stage.getByRole('button', { name: '清空草稿' }).tap();
@@ -266,6 +305,21 @@ try {
   await draft.nth(1).waitFor({ state: 'detached' });
   await stage.getByRole('button', { name: '撤回本页笔迹最后一笔' }).tap();
   await original.waitFor({ state: 'detached' });
+  await digit(399, [[12, 0], [3, 6], [0, 22], [5, 34], [15, 36], [23, 29], [24, 13], [20, 2], [11, 0]]);
+  const submitted = await submitDraft('老师建议提示', '.bk-hint');
+  assert.equal(heard.size, 0);
+  await stage.locator('.bk-hint').tap();
+  await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
+  await page.locator('#st-pp:not(.on)').waitFor();
+  await page.locator('#st-guide-close').tap();
+  await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
+  await draft.nth(1).waitFor({ state: 'detached' });
+  assert.equal(await stage.locator('[data-suggested]').count(), 0);
+  const revised = await submitDraft('老师建议讲解', '.bk-explain');
+  assert.ok(!readFileSync(submitted).equals(readFileSync(revised)), '撤回后附图跟着变');
+  await digit(400, five);
+  await stage.locator('[data-suggested]').waitFor({ state: 'detached' });
+  await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
   await stage.locator('.bk-hint').tap();
   await draft.waitFor({ state: 'detached' });
   await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
@@ -296,7 +350,7 @@ try {
   const first = await ask('首次追问');
   assert.match(first, /孩子选中 PDF 第81张.*右图.*草稿纸上有1笔.*示范讲解/u);
   assert.match(first, /课本第 76 页，PDF 第 81 张，练一练第 3 题/u);
-  assert.ok(first.includes('从第 ' + (start + 1) + ' 步（右图）点入') && first.includes('的完整备课讲稿') && first.includes('这一步播放了配音。'));
+  assert.ok(first.includes('从第 ' + (start + 1) + ' 步（右图）点入') && !first.includes('的完整备课讲稿') && first.includes('这一步播放了配音。'), first.slice(-1800));
   assert.ok(!first.includes('三格配七格'));
   await page.locator('#st-pp').tap();
   await guide.locator('[data-region="76-格2"]').waitFor();
@@ -341,6 +395,8 @@ try {
   assert.equal(await draft.getAttribute('d'), draftStroke);
   assert.equal(await draft.count(), 1);
   assert.equal(await stage.locator('.bk-example-ink').count(), 0);
+  await digit(400, five);
+  const beforeScroll = await submitDraft('说说做法', null);
   await tapBox(questions[1].box);
   const paper = guide.locator('.bk-guide-paper text');
   await paper.nth(1).waitFor({ timeout: 45000 });
@@ -376,9 +432,12 @@ try {
   await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
   assert.ok((await page.locator('#cv-cap').innerText()).includes('转'));
   const silent = await ask('切拼旋转中');
-  assert.ok(silent.includes('切下的整块正在转动') && silent.includes('这一步只显示字幕。') && silent.includes('的完整备课讲稿'), silent);
+  assert.ok(silent.includes('切下的整块正在转动') && silent.includes('这一步只显示字幕。') && !silent.includes('的完整备课讲稿'), silent);
   await page.locator('#st-guide-close').tap();
   await guide.waitFor({ state: 'detached' });
+  // 只留题下的草稿在窗里，按住老师签时仍要交出同一张完整的题图。
+  await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: 280 });
+  assert.ok((await stage.locator('.bk-strip-bg').boundingBox()).y < 80);
   const closed = await ask('收起后追问', true);
   assert.ok(closed.includes('孩子已收起讲解。') && closed.includes('收起前的字幕') && !closed.includes('的完整备课讲稿'));
   await tapBox(last);
@@ -565,7 +624,7 @@ try {
   await page.locator('#st-x').tap();
   assert.ok(unavailable > 0);
   assert.deepEqual(failures, []);
-  console.log(engine + ' 通过。先动笔、提示停点、安静退出后找回笔迹、收起讲解回到草稿、十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
+  console.log(engine + ' 通过。先动笔、题干滚出窗后交整题、交题建议提示与讲解、再动笔收回建议、口头追问、提示停点、安静退出后找回笔迹、收起讲解回到草稿、十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
 } finally {
   await browser?.close();
   await service.close();

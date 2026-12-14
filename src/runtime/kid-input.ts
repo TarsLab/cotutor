@@ -4,7 +4,7 @@
  */
 import { readLesson } from './journal/lesson-store.ts';
 import { readActivity } from './activity-state.ts';
-import { HomeViaSchema, DeviceSchema, BookGuidePositionSchema, KID_IMAGE_LIMIT, type ActivityValue } from '../schema/index.ts';
+import { HomeViaSchema, DeviceSchema, BookGuidePositionSchema, BookPracticePositionSchema, KID_IMAGE_LIMIT, type ActivityValue } from '../schema/index.ts';
 import { BUNDLE_ID_RE } from '../schema/home.ts';
 import { spokeIn, threads } from '../schema/index.ts';
 import { MARK_MAX, MARK_MAX_POINTS, MARK_MAX_STROKES } from '../board/lecture.ts';
@@ -103,7 +103,10 @@ export async function kidInput(ws: Workspace, tutor: string, body: unknown, date
     if (pick ? !ths.includes(pick) : !ths.length) return reject(400, 'no_thread', '先从首页的按钮开始');
   }
   const guide = entering || !body.guide ? undefined : BookGuidePositionSchema.safeParse(body.guide).data;
-  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(activity ? { activity } : {}), ...(button?.kind === 'activity' && button.textbook ? { textbook: button.textbook } : {}), ...(lecture ? { lecture } : {}), ...(guide ? { guide, guideImage: typeof body.image === 'string' ? body.image : undefined } : {}) } };
+  const practice = entering || !body.practice || (guide && !guide.closed) ? undefined : BookPracticePositionSchema.safeParse(body.practice).data;
+  if (!entering && body.practice !== undefined && !practice) return reject(400, 'bad_request');
+  const image = typeof body.image === 'string' ? body.image : undefined;
+  return { input: { from: 'kid', text, action, newThread, thread: pick, device: device?.data, ...(validDevice(deviceId) ? { deviceId: deviceId! } : {}), photos, ...(via && button ? { via: messageVia(via.data!, button) } : {}), ...(activity ? { activity } : {}), ...(button?.kind === 'activity' && button.textbook ? { textbook: button.textbook } : {}), ...(lecture ? { lecture } : {}), ...(guide ? { guide, guideImage: practice ? undefined : image } : {}), ...(practice ? { practice: { ...practice, image } } : {}) } };
 }
 
 /** 消息里的 photos[]:都得是 captures/ 里在的文件(相对 workspace 根);不合法 → null */

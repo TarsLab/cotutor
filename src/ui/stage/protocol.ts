@@ -23,12 +23,14 @@ export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 
  */
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
 export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: 'hint' | 'part' }
-export interface StageRead { guide?: StageGuide; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; reader?: { open: boolean; title?: number }; guidesOnly?: boolean; pdfPage?: number }
+export interface StageRead { guide?: StageGuide; suggestion?: 'hint' | 'example'; k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; reader?: { open: boolean; title?: number }; guidesOnly?: boolean; pdfPage?: number }
 
 /** 页面 → 舞台 */
 export type ToStage =
   /** 孩子按下说话。通过这一条消息自带的 MessagePort 回传同一帧的 JPEG。 */
   | { source: typeof STAGE_SOURCE; type: 'guideShot'; position: BookGuidePosition }
+  /** 交题或在草稿上提问。页和小问都对得上，才通过 MessagePort 回传题目与草稿的 JPEG。 */
+  | { source: typeof STAGE_SOURCE; type: 'practiceShot'; base: string; key: string }
   /** 一节课此刻的样子(src/schema/lesson.ts):页面一句一句落好老师的动作、孩子做的事也落上,变了就发;舞台照它画页(book.tsx:课本、作业照片、白纸;lecture.tsx:小课堂) */
   | { source: typeof STAGE_SOURCE; type: 'lesson'; id: string; lesson: unknown; readonly?: boolean; hand?: 'left' | 'right';
     /** 试用(sandbox):电脑上没有 Apple Pencil,能落笔时鼠标就是笔 */

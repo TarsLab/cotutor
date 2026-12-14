@@ -104,7 +104,7 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const turned = [...since].reverse().find((e): e is BoardEvent & { k: 'open' } => e.k === 'open' && e.base === base);
   const did = [...(x.did ?? []), ...(turned ? [turned.text === BOOK_TOC ? '自己按「目录」翻回了目录' : turned.base === PHOTO_PAGE || turned.base.startsWith(`${PHOTO_PAGE}#`) ? `自己翻到了《${turned.text}》` : `自己在目录上点了《${turned.text}》,翻到了这一课`] : []), pickLine(picked.filter((t) => !isEnglish(t)), '笔顺'), pickLine(picked.filter(isEnglish), '单词')].filter((s): s is string => Boolean(s));
   // 页上写画的:几笔(笔画本身看图)、擦没擦过
-  const inks = since.filter((e): e is BoardEvent & { k: 'ink' } => e.k === 'ink' && e.base === base);
+  const inks = since.filter((e): e is BoardEvent & { k: 'ink' } => e.k === 'ink' && e.base === base && !e.edit && !e.draft);
   const wiped = inks.map((e) => Boolean(e.wipe)).lastIndexOf(true);
   const strokes = inks.slice(wiped + 1).length;
   if (wiped >= 0) did.push('擦掉了自己画的');

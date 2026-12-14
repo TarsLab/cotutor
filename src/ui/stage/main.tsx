@@ -39,9 +39,9 @@ function App(): JSX.Element {
       const m = e.data;
       if (!m || m.source !== STAGE_SOURCE) return;
       if (m.type === 'lesson') setLesson(m);
-      else if (m.type === 'guideShot' && e.source === window.parent && e.ports[0]) {
+      else if ((m.type === 'guideShot' || m.type === 'practiceShot') && e.source === window.parent && e.ports[0]) {
         const port = e.ports[0];
-        Promise.resolve(book.current?.guideShot(m.position)).catch(() => undefined).then(image => {
+        Promise.resolve().then(() => m.type === 'practiceShot' ? book.current?.practiceShot(m.base, m.key) : book.current?.guideShot(m.position)).catch(() => undefined).then(image => {
           port.postMessage(image); port.close();
         });
       }

@@ -60,9 +60,16 @@ export function movingSteps(method: BookExplanation['methods'][number]): number[
   return method.steps.flatMap((s, i) => s.motion || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
 }
 
+const bookFrame = {
+  base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
+};
+/** 题下试写交给老师时，只传纸面版本和小问键。题目、备课和允许的讲法由服务端核对。 */
+export const BookPracticePositionSchema = z.object({ ...bookFrame, key: z.string().min(1).max(160) });
+export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;
+
 /** 孩子在书页上提问时定格的位置。讲稿和题面由服务端从同版教材取，客户端只给位置和播放状态。 */
 export const BookGuidePositionSchema = z.object({
-  base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), page: z.int().positive(), generation: z.uuid().optional(),
+  ...bookFrame, page: z.int().positive(),
   id: name, method: name, from: z.int().min(0).max(159), step: z.int().min(0).max(159),
   fraction: z.number().min(0).max(1), audio: z.boolean(), done: z.boolean(), closed: z.literal(true).optional(),
   clip: z.enum(['hint', 'part']).optional(),

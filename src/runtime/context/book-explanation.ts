@@ -5,19 +5,52 @@ import type { PageNote } from './board-pack.ts';
 
 type Cue = BookExplanation['methods'][number]['steps'][number];
 
-/** 选题只给眼前这道题的备课短句，孩子尚未听讲时不把整篇示范冒充本轮进度。 */
+/** 一条参考答案可跨几格。只取本小问覆盖的整条，没标答案的题从配套示范里摘算式或讲法。 */
+function practiceReference(zone: Zone, cues: Cue[], whole: boolean): string {
+  const fills = new Map(cues.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
+  const cell = (id: string) => {
+    const i = zone.regions?.findIndex(r => r.id === id) ?? -1;
+    return i < 0 ? id : '第' + (i + 1) + '格';
+  };
+  const object = (id: string) => zone.objects?.find(o => o.id === id)?.label ?? id;
+  const answers = zone.teacher?.answers?.filter(a => whole || a.at.every(id => fills.has(id)));
+  if (answers?.length) return answers.map(a => {
+    const values = [a.ok?.join(' 或 '), a.links?.map(([l, r]) => object(l) + '连到' + object(r)).join('、'), a.note];
+    return a.at.map(cell).join('、') + '：' + values.filter(Boolean).join('，');
+  }).join('；');
+  const paper = cues.flatMap(s => s.paper ?? []);
+  const words = paper.length ? paper.join('，') : cues.map(s => s.say).join('');
+  return [words, ...Array.from(fills, ([id, value]) => cell(id) + '填' + value)].join('　');
+}
+
+/** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
 export function practiceContext(q: BookPractice, zones: readonly ZonePage[], strokes: number) {
-  const sheet = zones.find(pg => pg.page === q.page);
-  if (!sheet) return;
   const found: Zone[] = [];
-  walkZones(sheet.zones, z => { if (z.id === q.zone) found.push(z); });
-  const zone = found[0], first = zone?.explanation?.methods[0];
-  if (!first?.steps[q.start]) return;
-  const hit = first.steps[q.start].hit;
+  for (const sheet of zones) if (sheet.page === q.page) walkZones(sheet.zones, z => { if (z.id === q.zone) found.push(z); });
+  const zone = found[0], methods = zone?.explanation?.methods, steps = methods?.[0]?.steps;
+  const start = steps?.[q.start];
+  if (found.length !== 1 || !methods || !steps || !start || (q.start !== 0 && !start.hit)) return;
+  const hit = start.hit, next = steps.findIndex((s, i) => i > q.start && s.hit);
+  const end = start.partSteps ? guideEnd(steps, q.start, 'part') : next < 0 ? steps.length : next;
+  if (!end) return;
+  const hintEnd = guideEnd(steps, q.start, 'hint');
+  const hint = !!hintEnd && hintEnd <= end && hintEnd < (start.partSteps ? end : steps.length)
+    && !steps.slice(q.start, hintEnd).some(s => s.write?.length);
+  const reference = practiceReference(zone, steps.slice(q.start, end), !q.start && end === steps.length);
+  const prep = (zone.teacher?.prep ?? []).filter(t => {
+    const method = methods.find(m => m.id === t.method);
+    return method && (!method.forHit || method.forHit === hit);
+  });
   return {
     where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的「' + hit + '」' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`,
-    prep: (zone.teacher?.prep ?? []).map(t =>
-      `「${t.method}」练${t.goal}，适合${t.when}，需${t.needs}。提示：${t.hint}。留给孩子：${t.stop}。`),
+    hint,
+    reference: [
+      '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
+      zone.teacher?.goal && '练习目标：' + zone.teacher.goal,
+      zone.teacher?.hint && '提示：' + zone.teacher.hint,
+      zone.teacher?.note,
+    ].filter(Boolean).join('　').slice(0, 960),
+    prep: prep.map(t => `「${t.method}」练${t.goal}，适合${t.when}，需${t.needs}。提示：${t.hint}。留给孩子：${t.stop}。`),
   };
 }
 

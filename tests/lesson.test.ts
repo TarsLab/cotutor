@@ -234,6 +234,29 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const l = lessonActs(lesson, [{ do: { k: '看', label: '例4', box: B1 } }, {}, { do: { k: '摆', kit: '点阵', params: { 行: '6', 每行: '6' }, size: '中' } }]);
   check('lessonActs:带 do 的照先后落,没落上的跳过', l.look?.label === '例4' && lessonStrip(l)?.items.length === 1);
 }
+// ——— 试写后的建议 ———
+{
+  const book = page('拼方格', { notebook: { source: 'a'.repeat(64), tops: [0, 1000] } });
+  const question = { page: 50, zone: '格', start: 3, box: B1 };
+  const sheet = run(lessonInit(), A({ k: '翻', page: book }), { t: 'practice', question });
+  const help = { base: book.id, key: '50.格/3', hint: true };
+  const src = { book: null, practiceHelp: help };
+  const { section } = parseBoard('[[建议 提示]]\n想一想往哪移。[[建议 讲解]]');
+  const result = fitSection(section, sheet, src);
+  const actions = sectionActs(result.section), a = actions[0];
+  check('一节仅标出第一个有效建议，建议不会记成播放，也不改课页', actions.length === 1 && result.why.length === 1 &&
+    a?.k === '建议' && a.key === help.key && a.help === 'hint' && run(sheet, A(a)) === sheet &&
+    BoardSectionSchema.safeParse(result.section).success && !LessonActSchema.safeParse({ ...a, help: 'score' }).success);
+  const noHint = fitSection(result.section, sheet, { book: null, practiceHelp: { ...help, hint: false } });
+  const b = sectionActs(noHint.section)[0];
+  check('没有提示就跳过，不占用后一句的讲解建议', noHint.why.length === 1 && !noHint.section.acts?.[0].do && b?.k === '建议' && b.help === 'example');
+  const changed = run(sheet, { t: 'practice', question: { ...question, start: 0 } });
+  check('小问、课页或轮次变化以后，旧建议都不生效', [
+    fitSection(result.section, changed, src), fitSection(result.section, sheet, { book: null }),
+    fitSection(result.section, sheet, { book: null, practiceHelp: { ...help, base: '别课' } }),
+    fitSection(result.section, run(sheet, { t: 'practice' }), src),
+  ].every(r => !sectionActs(r.section).length));
+}
 // ——— 作业本上的课本例题 ———
 {
   const photo = { src: 'captures/a.jpg', w: 1000, h: 1500 };

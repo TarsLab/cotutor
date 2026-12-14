@@ -53,6 +53,12 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (msg.includes('预习坐井观天')) parts.push('我们来预习《坐井观天》。[[翻 坐井观天]] [[看 第 6–7 段]] [[圈 井沿]] [[请 圈、写]]\n青蛙和小鸟又说了什么?你读一读这两段。');
   // 数学课本做底(tests/board-book.test.ts):讲稿里写动作——翻到课题、看例 2(没请:数学不开点字)
   // 真数学课本的页面探针(人教版数学二年级上册):6的乘法口诀从例 4 起
+  // 真实课本探针只模拟选哪一种帮助。交上来的像素由探针另验，假老师不读手写。
+  if (prompt.includes('本轮第一张附图是选中的题目和孩子的草稿') && prompt.includes('[[建议 提示]]') && msg.includes('给老师看')) {
+    if (prompt.includes('这个小问已开始过示范讲解')) return { text: '你是怎么知道移动前后方格一样多的？' };
+    if (prompt.includes('这个小问已开始过提示')) return { text: '想看怎么拼，点讲一讲。[[建议 讲解]]' };
+    return { text: '先找找哪一块能移过去。[[建议 提示]]' };
+  }
   if (msg.includes('预习6的乘法口诀')) parts.push('[[翻 6的乘法口诀]]\n我们先看例 4 的图。[[看 例 4]]\n你看到了什么?');
   // 数学课本上动手:例 4 下面摆一个点阵,请他圈;再回到课本上(盖住表里的 12,孩子点开)
   if (msg.includes('摆一摆')) parts.push('这里有 6 串糖葫芦的山楂,我们摆出来。[[看 例 4]] [[摆 点阵 6 行 6 个]]\n你把 6 个圈成一串。[[请 圈]]');

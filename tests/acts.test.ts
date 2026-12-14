@@ -16,6 +16,10 @@ check('看 不空格也认(看例2)', JSON.stringify(parts('看例2')) === '{"na
 check('看 一句原话,引号去掉', (parts('看 「小鸟回答说」') as { target: string } | null)?.target === '小鸟回答说');
 check('翻 课名', JSON.stringify(parts('翻 6的乘法口诀')) === '{"name":"翻","lesson":"6的乘法口诀"}');
 check('翻 目录', (parts('翻 目录') as { lesson: string } | null)?.lesson === '目录');
+check('建议只认提示或讲解，不认打分、答案和任意文案', ['提示', '讲解'].every((arg, i) => {
+  const p = parts('建议 ' + arg);
+  return p?.name === '建议' && p.help === (i ? 'example' : 'hint');
+}) && ['', '提示 讲解', '答案', '满分', '讲一讲'].every(arg => bad('建议 ' + arg)));
 check('演示只取本轮的序号', [1, 2].every(slot => {
   const p = parts(`演示 ${slot}`);
   return p?.name === '演示' && p.slot === slot;

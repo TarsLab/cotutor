@@ -11,6 +11,7 @@
  *  - 写、摆:落进「看」着的那道题的白纸条;白纸页上整页就是一条;课本、照片上没在看哪一道题就不做。
  *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
+ *  - 建议:数学课本上只认交题的这一个小问，一轮至多标出一个现有的按钮。
  *  - 演示:作业本上只认本轮给老师的可演示序号，一节讲稿至多选一道。
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
@@ -21,7 +22,7 @@ import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
-import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
+import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, practiceKey, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
 import { photoWindow } from './photo-strip.ts';
 
@@ -42,6 +43,7 @@ export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPendi
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
+  practiceHelp?: { base: string; key: string; hint: boolean };
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -286,6 +288,13 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
   const p = lessonPage(l);
   if (!p) return { why: '页上还没有东西' };
   switch (parts.name) {
+    case '建议': {
+      const q = l.practice, offer = src.practiceHelp;
+      if (!offer || p.kind !== 'book' || p.layout !== 'math' || !p.notebook || !q ||
+          p.id !== offer.base || practiceKey(q) !== offer.key) return { why: '这一轮没有正在试做的数学小问' };
+      if (parts.help === 'hint' && !offer.hint) return { why: '这个小问没有单独的提示' };
+      return { do: { k: '建议', key: offer.key, help: parts.help } };
+    }
     case '演示': {
       if (p.kind !== 'photo' || !p.day) return { why: '课本例题只在作业本上演示' };
       const { slot } = parts;
@@ -369,10 +378,14 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
 /** 一串动作照先后落;回落好的(带 do 的)、到这里时这节课的样子、落不了的那几句 */
 export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, start: Lesson = l): { acts: LineAct[]; lesson: Lesson; why: string[] } {
   const why: string[] = [];
-  let offered = false;
+  let offered = false, suggested = false;
   let s = l;
   const out = acts.map((a) => {
     const { do: _old, ...bare } = a;
+    if (a.name === '建议' && suggested) {
+      why.push(`[[建议 ${a.arg}]] 没做:一轮只建议一次`);
+      return bare;
+    }
     if (a.name === '演示' && offered) {
       why.push(`[[演示 ${a.arg}]] 没做:一轮只演示一道课本例题`);
       return bare;
@@ -380,6 +393,7 @@ export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, 
     const r = fitAct(s, bare, src, start);
     if (!r.do) { why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 没做:${r.why}`); return bare; }
     if (r.why) why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 做了一部分:${r.why}`);
+    if (r.do.k === '建议') suggested = true;
     if (r.do.k === '演示') offered = true;
     s = lessonStep(s, { t: 'act', act: r.do });
     return { ...bare, do: r.do };
@@ -405,7 +419,7 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, 
   if (src.cards && acts.some(a => a.name === '摆' && /^字卡(?:\s|$)/.test(a.arg) && !a.do)) {
     return { section: clarify(), why };
   }
-  // 一节共用一次演示机会。落完再照原位置分回各句，落不了的也保留原文。
+  // 一节里的演示、建议各限一次。落完再照原位置分回各句，落不了的也保留原文。
   let at = 0;
   const next = () => acts[at++];
   const lead = section.acts?.map(next);

@@ -10,7 +10,7 @@
  * 代码里还叫「进程」的地方指的就是脑这一轮。
  */
 import { randomUUID } from 'node:crypto';
-import { imageSize, jpegFromDataUrl } from '../shared/jpeg.ts';
+import { BOOK_SHOT_B64_MAX, imageSize, jpegFromDataUrl } from '../shared/jpeg.ts';
 import { lectureDid, lecturePage, readLecture, storedMarks, type IncomingMark, type Lecture } from './lecture.ts';
 import { access, appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -55,7 +55,7 @@ import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
 import { bookGuideContext, practiceContext } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
-import { BookPracticeSchema, type BookGuidePosition } from '../schema/index.ts';
+import { BookPracticeSchema, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -66,7 +66,7 @@ import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBoo
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
-import { dayTitle, draftKey, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay } from '../board/lesson.ts';
+import { dayTitle, draftKey, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, practiceKey } from '../board/lesson.ts';
 import { courseAt, courseLesson } from './courseware.ts';
 import { courseSource, findCourse, openedCourse } from '../memory/courseware.ts';
 import { courseLines, courseImage } from '../memory/course-pages.ts';
@@ -78,7 +78,7 @@ import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress
 import { schoolDay, schoolLocation } from '../schema/school-progress.ts';
 import { tutorBooks, bookTitle as volumeTitle } from '../memory/textbook-shelf.ts';
 import { generationId } from '../memory/textbook-disk.ts';
-import { bookZones } from '../memory/textbook-zones.ts';
+import { bookZones, kidBookLines } from '../memory/textbook-zones.ts';
 
 /** 课本做底的 activity:家长在按钮上填的这个参数说的是哪一课,进门直接铺它(出厂的课本叫「范围」) */
 const ENTER_RANGE = '范围';
@@ -114,6 +114,8 @@ export interface SendInput {
   /** 随书讲解在孩子开口那刻的位置及同一帧的 JPEG，随这条问题交付。 */
   guide?: BookGuidePosition;
   guideImage?: string;
+  /** 打开草稿时提问，按这次的小问和教材版本核对题图。 */
+  practice?: BookPracticePosition & { image?: string };
   /** 运行时名,缺省 cotutor.json 的 runtimes.default */
   runtime?: string;
   /** 开新话题:不 resume、不带旧话题卡上的状态;话题 id = 这条的 job */
@@ -147,7 +149,7 @@ export interface SendInput {
 /** 页上一件事记下以后回通话的:say = 嘴照念的(点字的念法);shot = 窗图 */
 export type BoardDone = { thread: string; say: string | null; shot?: true };
 
-interface LessonSlateOptions extends Pick<SendInput, 'guide' | 'guideImage'> {
+interface LessonSlateOptions extends Pick<SendInput, 'guide' | 'guideImage' | 'practice'> {
   compact: boolean;
   /** 新会话、压缩或上一轮失败时，先前的讲稿可能不在老师的历史里。 */
   refreshGuide: boolean;
@@ -190,6 +192,7 @@ interface Active {
 }
 
 export type { PackReport } from '../memory/context.ts';
+export { BOOK_SHOT_B64_MAX };
 
 /** 课本索引的缓存(相对 workspace 根;能重新生成,不进备份) */
 const BOOK_CACHE = '.cotutor/textbooks';
@@ -199,8 +202,6 @@ const CELL_ID = /^\d{1,4}\.[\p{L}\p{N}][\p{L}\p{N}-]{0,40}$/u;
 const BOOK_MARK_CHARS = 12;
 /** 孩子还没挪过窗(舞台挪停了才报 view):当他在看第一页,给老师的照它给 */
 const firstSheet = (sheets: readonly { top: number; height: number }[]): Box | null => (sheets[0] ? [0, sheets[0].top, 1000, sheets[0].top + sheets[0].height] : null);
-/** 窗里的图(舞台导的 jpeg,长边 1024)base64 最多多长:够一张清楚的图,挡住塞进来的大文件 */
-export const BOOK_SHOT_B64_MAX = 700_000;
 const RING_CROP_B64_MAX = 3_800_000; // 原屏像素的局部图;给 4 MiB 的 WS 消息留出笔和框的位置。
 /** 舞台交来的图(data:image/jpeg;base64,…)→ 字节;不是 jpeg、太大回 null */
 const jpegBytes = (v: unknown): Buffer | null => jpegFromDataUrl(v, BOOK_SHOT_B64_MAX);
@@ -592,8 +593,10 @@ export class Runner {
     }
     if (b.k === 'editInk') {
       if (typeof b.target !== 'string' || (b.op !== 'undo' && b.op !== 'clear' && b.op !== 'restore')) return null;
-      if (!await step({ t: 'editInk', op: b.op, target: b.target })) return null;
-      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base });
+      const after = await step({ t: 'editInk', op: b.op, target: b.target });
+      if (!after) return null;
+      const draft = after.practice && b.target === draftKey(after.practice) ? practiceKey(after.practice) : undefined;
+      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, draft, edit: b.op });
       return { thread, say: null };
     }
     if (b.k === 'stroke' || b.k === 'wipe') {
@@ -622,7 +625,8 @@ export class Runner {
       if (typeof b.strip === 'string' && b.strip.length > 150) return null;
       const after = await step(b.k === 'stroke' ? { t: 'stroke', pts: pts as [number, number][], ...(typeof b.strip === 'string' ? { strip: b.strip } : {}), ring } : { t: 'wipe' }, ring && jpeg ? { id: ring.id, jpeg } : undefined);
       if (!after) return null;
-      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
+      const draft = after.practice && b.strip === '@' + draftKey(after.practice) ? practiceKey(after.practice) : undefined;
+      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, draft, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       return { thread, say: null };
     }
     // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了)
@@ -816,7 +820,7 @@ export class Runner {
    */
   private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string,
     x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: LessonSlateOptions,
-  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; boards: string[]; photoViewBox: Box | null }> {
+  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; practiceHelp?: LessonSource['practiceHelp']; boards: string[]; photoViewBox: Box | null }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -835,17 +839,21 @@ export class Runner {
     const lastWindow = [...events].reverse().find(e => (e.k === 'view' || e.k === 'shot') && e.base === page?.id);
     const photoViewBox = lastWindow && (lastWindow.k === 'view' || lastWindow.k === 'shot') && lastWindow.photoBox
       || (page?.kind === 'photo' && x.lesson.view ? photoWindow(x.lesson.viewSpace ?? null, x.lesson.view) : null);
-    if (opts.guide?.generation && page?.kind === 'book' && opts.guide.base === page.id &&
-        x.src.book && generationId(x.src.book.index) !== opts.guide.generation) {
-      const pinned = await this.bookOf(ws, tutor, now, page.src, opts.guide.generation);
+    const position = opts.practice ?? opts.guide;
+    if (position?.generation && page?.kind === 'book' && position.base === page.id &&
+        x.src.book && generationId(x.src.book.index) !== position.generation) {
+      const pinned = await this.bookOf(ws, tutor, now, page.src, position.generation);
       if (pinned.book) x.src = { ...x.src, book: pinned.book };
     }
     const paper = page?.kind === 'workbook' || (page?.kind === 'book' && page.title !== BOOK_TOC) ? pageText(page, x.src) : null;
-    const guide = opts.guide && page?.kind === 'book' && x.src.book && paper
-      && (!opts.guide.generation || opts.guide.generation === generationId(x.src.book.index))
-      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha,
-          lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry), paper.zones)
-      : undefined;
+    const material = position && page?.kind === 'book' && x.src.book && paper && position.base === page.id
+      && (!position.generation || position.generation === generationId(x.src.book.index))
+      ? lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry) : null;
+    const guide = opts.guide && page && x.src.book && paper && material
+      && (!opts.practice || (opts.guide.closed && opts.guide.id === x.lesson.practice?.zone && opts.guide.page === x.lesson.practice.page))
+      ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones) : undefined;
+    const answer = opts.practice && jpegBytes(opts.practice.image);
+    let practiceHelp: LessonSource['practiceHelp'];
     let show = '还没有页';
     if (page?.kind === 'courseware') {
       const item = await findCourse(ws, page.src, tutor);
@@ -954,18 +962,29 @@ export class Runner {
         lines.push(bookRingLine(hit));
         for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
       }
-      teacher = bookTeacherLines(pages, sheets, blocks, boxes);
+      teacher = opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes);
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
       const q = x.lesson.practice;
-      if (q && page.kind === 'book' && page.layout === 'math') {
-        const context = practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
+      if (q && page.kind === 'book' && page.layout === 'math' && page.notebook) {
+        const key = practiceKey(q);
+        const matching = opts.practice && material && x.src.book && opts.practice.key === key
+          && kidBookLines(x.src.book.index.sha, material, zones).revision === opts.practice.revision;
+        const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
         if (context) {
-          const help = page.kid.guidance?.[draftKey(q) + '/' + q.start];
-          inked.unshift(context.where + (help ? '本话题这个小问已开始过' + (help === 'hint' ? '提示' : '示范讲解') + '，不一定看完。' : ''));
-          teacher.unshift(...context.prep);
+          const help = page.kid.guidance?.[key];
+          const changes = events.slice(from).flatMap(e => e.k === 'ink' && e.base === page.id && e.draft === key ? [e.edit ?? 'stroke'] : []);
+          const wrote = changes.includes('stroke');
+          const edited = changes.some(change => change !== 'stroke');
+          inked.unshift(context.where + (wrote ? '这一轮选中这个小问时在草稿上动过笔。' : '')
+            + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
+            + (help ? '本话题这个小问已开始过' + (help === 'hint' ? '提示' : '示范讲解') + '，不一定看完。' : ''));
+          if (matching && answer) {
+            practiceHelp = { base: page.id, key, hint: context.hint };
+            teacher = [context.hint ? '本小问可用 [[建议 提示]] 或 [[建议 讲解]]。' : '本小问只可用 [[建议 讲解]]。', context.reference, ...context.prep];
+          } else teacher.unshift(...context.prep);
         }
       }
-      if (events.slice(from).some((e) => e.k === 'ink' && e.base === page.id)) {
+      if (events.slice(from).some((e) => e.k === 'ink' && e.base === page.id && !e.draft)) {
         const ids = inkRingIds(page.kid);
         inked.push(...bookZoneInk(regions, page.kid.ink.filter((_, i) => !ids[i])));
       }
@@ -974,14 +993,18 @@ export class Runner {
     const fresh = page?.kind === 'courseware'
       ? lastWindow?.k === 'shot' && events.indexOf(lastWindow) >= from
       : page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
-    const frozen = guide && jpegBytes(opts.guideImage);
+    const frozen = guide && !opts.practice && jpegBytes(opts.guideImage);
     let shot: string | undefined;
-    if (frozen) {
-      shot = files.paper(job, 'sent');
+    const image = practiceHelp ? answer : frozen;
+    if (image) {
+      // 试写时录像保留孩子眼前的窗，给脑的整题与草稿另存。演示定格时两者是同一帧。
+      shot = practiceHelp ? files.shot(job) : files.paper(job, 'sent');
       await mkdir(dirname(shot), { recursive: true });
-      await writeFile(shot, frozen);
-    } else if (fresh && !guide) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
+      await writeFile(shot, image);
+    } else if (fresh && !guide && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
     const did = [...(opts.did ?? []), ...(guide?.progress ?? []), ...inked];
+    if (practiceHelp) did.push('本轮第一张附图是选中的题目和孩子的草稿，含屏幕外的笔迹。');
+    else if (opts.practice) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
     if (frozen) did.push(opts.guide?.closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。');
     const boards = shot ? [shot] : [];
     for (const ring of page?.kid.rings ?? []) {
@@ -997,8 +1020,8 @@ export class Runner {
         teacher.push(`最后一张附图是${q.label}的原照片局部。辨不清的数字请孩子读一遍。`);
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
-    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !guide ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
-    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, boards, photoViewBox };
+    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !guide && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
+    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, boards, photoViewBox };
   }
 
   /**
@@ -1299,7 +1322,7 @@ export class Runner {
     const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /[写填](?!好|完)|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, {
       compact, refreshGuide: compact || !session || last?.result !== 'ok', math, verify, fresh: photos,
-      guide: input.guide, guideImage: input.guideImage, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [],
+      guide: input.guide, guideImage: input.guideImage, practice: input.practice, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [],
       reads: !actDef || actDef.tools.some(t => t.tool === '认字'),
     }) : null;
     // 每轮都可用指向的题取材，即便这张照片的文字层在本话题里已经发过。
@@ -1334,6 +1357,7 @@ export class Runner {
       active.lesson.src.examples = bookMethods.flatMap((m, i) => m.demoSteps ? [{ slot: i + 1, name: m.name, printed: m.printed }] : []);
     }
     if (slate) {
+      if (active.lesson && slate.practiceHelp && !input.eval && !input.replayOf) active.lesson.src.practiceHelp = slate.practiceHelp;
       pack.slate = slate.slate;
       if (slate.notes.length) pack.pageNotes = slate.notes;
       // 附给老师的图只有一条路:这一轮新拍的照片附整张(读题,images),窗里的那一块附这一轮(孩子眼前的样子,boards,以后换成一句占位);照片在页上,不进 photos:

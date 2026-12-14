@@ -25,7 +25,9 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
    */
   z.object({ at: z.string().min(1), k: z.literal('shot'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /** 一节课(课本):孩子落了一笔;text 是圈住的块、字或图的叫法;wipe = 擦掉了自己画的(笔画本身在一节课的状态里,这里只记几时、在哪一页) */
-  z.object({ at: z.string().min(1), k: z.literal('ink'), base: z.string().min(1), text: z.string().optional(), wipe: z.literal(true).optional() }),
+  z.object({ at: z.string().min(1), k: z.literal('ink'), base: z.string().min(1), text: z.string().optional(), wipe: z.literal(true).optional(),
+    /** 数学题下按题区记落笔，撤回、清空、恢复不算新写了一笔。 */
+    draft: z.string().optional(), edit: z.enum(['undo', 'clear', 'restore']).optional() }),
   /** 课本做底:孩子在一个田字格里写好了(放好);id = 哪一格(<PDF 页>.<作答区 id>;以前的记录没有);text = 照着写的那个字(格前面没有范字的没有);blank = 写的是填空(算式里的□、括号);clear = 把那一格擦干净了(笔画在一节课的状态里) */
   z.object({ at: z.string().min(1), k: z.literal('cell'), base: z.string().min(1), id: z.string().min(1).max(60).optional(), text: z.string().min(1).max(4).optional(), blank: z.literal(true).optional(), clear: z.literal(true).optional() }),
   /** 课本做底:孩子自己翻了页——在目录上点了一课,或在一课里按「目录」回去;text 是翻到的那一页(课名或「目录」),base = 翻到的那一页 */

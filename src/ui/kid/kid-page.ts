@@ -315,6 +315,7 @@ ${faviconLinks()}
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
+  #stage.cv.bp.bk.book-suggestion #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 118px); max-width:calc(100% - 32px); }
   #st-guide-tools[hidden], #st-guide-tools button[hidden] { display:none; }
   #st-guide-tools button { min-height:44px; padding:0 12px; border:0; border-radius:16px; background:#fff; color:var(--ink); box-shadow:0 2px 8px #46371e26; }
   #st-pp { display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 2px var(--bk, var(--accent)), 0 3px 10px #46371e24; color:var(--bk, var(--accent)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -1277,7 +1278,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '' };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1305,7 +1306,14 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.job) return;
     lsApply(Infinity, unsaid === true);
     lsReplyPaper(LS.job);
-    if (!unsaid && LS.job === LV.turnJob) exampleOffer(lsSection(LS.job));
+    if (!unsaid && LS.job === LV.turnJob && !LV.hushed.has(LS.job)) {
+      const section = lsSection(LS.job);
+      exampleOffer(section);
+      if (section && !section.partial && LS.answer?.job === LS.job) {
+        const suggestion = [section, ...section.lines].flatMap(x => lsActs(x.acts)).find(a => a.do.k === '建议')?.do;
+        if (suggestion && suggestion.key === LS.answer.key) LS.answer.suggestion = suggestion.help;
+      }
+    }
     LS.seen.add(LS.job); LS.l = lessonDone(LS.l, LS.job); LS.job = null; LS.lead = 0; LS.lines = 0;
     clearTimeout(LS.idleT); LS.idleT = 0;
     lsShow();
@@ -1391,7 +1399,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      LS.dirtyDrafts.clear();
+      LS.dirtyDrafts.clear(); LS.answer = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
       if (!REEL && p?.notebook && !p.kid.noted) void loadBookInk(p, inkLoad);
@@ -1475,6 +1483,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at;
     LS.l = lessonStep(LS.l, ev);
+    // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
+    if (LS.answer && ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) LS.answer = null;
     const key = LS.l.practice && draftKey(LS.l.practice);
     if (key && ((ev.t === 'stroke' && ev.strip === '@' + key) || (ev.t === 'editInk' && ev.target === key))) {
       if (lessonPage(LS.l).kid.drafts?.[key]?.length) LS.dirtyDrafts.add(key);
@@ -2228,7 +2238,7 @@ __PHONICS_JS__
     if (!text && !opts.action && !(opts.photos && opts.photos.length)) return;
     if (!S.tutor || !canSend() || !LV.on) return;
     unlock();
-    if ((RD.guide || RD.closedGuide) && !zrOn() && !opts.photos?.length) {
+    if ((RD.guide || RD.closedGuide || LS.l?.practice) && !zrOn() && !opts.photos?.length) {
       if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
       opts = { ...opts, guideFrame: freezeGuide() };
     }
@@ -2823,17 +2833,21 @@ __REEL_DOCK_JS__
     return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from,
       step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done, ...(RD.guide.clip ? { clip: RD.guide.clip } : {}) };
   };
-  /** 书页与讲法按这一下定格。单次回信端口把图绑在同一个问题上，松手前翻页或转写晚到也不会串图。 */
+  /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
   const freezeGuide = () => {
-    const guide = guidePosition();
-    if (!guide) return null;
+    const guide = guidePosition(), q = LS.l?.practice, m = LS.material;
+    const practice = q && !RD.guide && m?.page === LS.l.at && m.revision
+      ? { base: m.page, key: practiceKey(q), revision: m.revision, generation: m.generation } : null;
+    if (!guide && !practice) return null;
+    const position = { ...(guide ? { guide } : {}), ...(practice ? { practice } : {}) };
+    LS.answer = practice && { ...practice, job: null };
     return new Promise(resolve => {
       const { port1, port2 } = new MessageChannel();
-      const finish = image => { clearTimeout(timer); port1.close(); resolve(typeof image === 'string' ? { guide, image } : { guide }); };
+      const finish = image => { clearTimeout(timer); port1.close(); resolve(typeof image === 'string' ? { ...position, image } : position); };
       const timer = setTimeout(() => finish(), 1800);
       port1.onmessage = e => finish(e.data);
-      postStage({ type: 'guideShot', position: guide }, [port2]);
-    }).catch(() => ({ guide }));
+      postStage(practice ? { type: 'practiceShot', base: practice.base, key: practice.key } : { type: 'guideShot', position: guide }, [port2]);
+    }).catch(() => position);
   };
   const clearGuide = () => {
     RD.closedGuide = null;
@@ -2883,7 +2897,7 @@ __REEL_DOCK_JS__
     const q = LS.l?.practice;
     if (m === 'playing' && q && q.zone === RD.guide?.id) {
       const help = RD.guide.clip === 'hint' ? 'hint' : 'example';
-      const key = draftKey(q) + '/' + q.start, prior = lessonPage(LS.l)?.kid.guidance?.[key];
+      const key = practiceKey(q), prior = lessonPage(LS.l)?.kid.guidance?.[key];
       if (prior !== help && prior !== 'example') lsKid({ t: 'guided', key, help }, { k: 'guided', key, help });
     }
     if (RD.mode === m) return;
@@ -3085,7 +3099,7 @@ __REEL_DOCK_JS__
   /** 开读(liveStep 的 read):老师在说、在想就停下这一轮(脑在写的那一轮写完也不念,同轻点签);顶栏展开 */
   const readGo = () => {
     const pending = S.pending;
-    RD.closedGuide = null;
+    RD.closedGuide = null; LS.answer = null;
     if (!zrOn()) RD.shown = true;
     const fx = liveDispatch({ type: 'read', pending });
     if (pending && fx.some((f) => f.kind === 'hush')) { if (LV.turnJob) LV.hushed.add(LV.turnJob); S.pending = false; renderSubtitle(); }
@@ -3259,6 +3273,7 @@ __REEL_DOCK_JS__
     const guided = d.read?.guide;
     $('#stage').classList.toggle('book-guide', Boolean(guided));
     $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
+    $('#stage').classList.toggle('book-suggestion', Boolean(d.read?.suggestion));
     $('#st-guide-tools').hidden = !guided || REEL;
     $('#st-guide-other').hidden = !guided || guided.clip === 'hint' || guideChoices().length < 2;
     $('#st-guide-full').hidden = guided?.clip !== 'hint';
@@ -3348,6 +3363,9 @@ ${EXAMPLE_JS}
    *  zone = 在念分块里的哪一块(舞台铺它);clauses = 轻点一截能读(舞台算截、认点中哪一截) */
   const readView = () => {
     const cl = readOk() ? { clauses: true, ...(readerPage() ? { reader: RD.menu || { open: false } } : {}) } : guideOk() ? { guidesOnly: true } : {};
+    const a = LS.answer, q = LS.l?.practice;
+    if (a?.suggestion && q && !RD.guide && a.base === LS.l.at && a.revision === LS.material?.revision
+        && a.generation === LS.material?.generation && a.key === practiceKey(q)) cl.suggestion = a.suggestion;
     if (hearOk() && ZR.id && ZR.at === LS.l.at) return { k: -1, mode: ZR.mode || 'loading', zone: ZR.id, ...cl };
     if (readOk() || guideOk()) return { ...(RD.at === LS.l.at && RD.k >= 0 && RD.mode ? { k: RD.k, s: RD.s, mode: RD.mode, ...(RD.guide ? { guide: { ...RD.guide } } : {}), ...(RD.done ? { whole: true } : {}), ...(RD.turn ? { pdfPage: RD.turn.n } : {}) } : { k: -1, mode: '' }), ...cl };
     return hearOk() ? { k: -1, mode: '' } : null;
@@ -3407,7 +3425,8 @@ ${EXAMPLE_JS}
       lsFinish();
       const ids = m.rings?.base === LS.l.at ? m.rings.ids : [];
       LS.l = lessonStep(LS.l, { t: 'ringsSent', job: m.job, ids });
-      if (LS.l?.practice && !RD.guide) LS.dirtyDrafts.delete(draftKey(LS.l.practice));
+      if (LS.answer && !LS.answer.job) LS.answer.job = m.job;
+      else LS.answer = null;
       LS.inkAt = lsInk() - (lessonPage(LS.l)?.kid.rings?.some((r) => !r.job) ? 1 : 0); lsShow();
     }
     S.pending = true; if (!S.waitSince) S.waitSince = Date.now();
@@ -3646,7 +3665,7 @@ ${EXAMPLE_JS}
       if (patch) {
         LV.inkWas = kind === 'give' ? null : inkWas;
         Object.assign(body, patch, { give: kind === 'give' });
-        if (patch.paperAt && frame?.image) CV.sent.set(patch.paperAt, frame.image);
+        if (patch.paperAt && frame?.image && !frame.practice) CV.sent.set(patch.paperAt, frame.image);
         VB.photo = true;
       }
       if (frame) Object.assign(body, frame);
@@ -3667,7 +3686,7 @@ ${EXAMPLE_JS}
       if (lb) body.lecture = lb;
       if (frame) {
         Object.assign(body, frame);
-        if (opts.paperAt && frame.image) CV.sent.set(opts.paperAt, frame.image);
+        if (opts.paperAt && frame.image && !frame.practice) CV.sent.set(opts.paperAt, frame.image);
       }
       liveDispatch({ type: 'send' }, body);
       VB.photo = Boolean(body.photos?.length || body.action === 'submit');

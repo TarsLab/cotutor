@@ -30,6 +30,16 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-practice button, .bk-ink-tools button { color: inherit; border: 0; background: transparent; border-radius: 22px; padding: 0 12px; }
 .bk-practice .bk-hint { color: #185e53; background: #e6f4ee; }
 .bk-practice .bk-explain { color: #fff; background: #196963; }
+.bk-practice [data-suggested] { position: relative; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #df982a; }
+.bk-practice [data-suggested]::before {
+  content: '老师建议'; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px);
+  white-space: nowrap; padding: 6px 9px; border-radius: 12px; background: #ffe7ad; color: #764511;
+  font: 650 13px/1 -apple-system, sans-serif; box-shadow: 0 2px 5px #5942271a; pointer-events: none;
+}
+.bk-practice [data-suggested]::after {
+  content: ''; position: absolute; bottom: calc(100% + 4px); left: 50%; margin-left: -6px;
+  border: 6px solid transparent; border-top-color: #ffe7ad; border-bottom: 0; pointer-events: none;
+}
 .bk-practice button:active, .bk-ink-tools button:active, .bk-noted:active { filter: brightness(.92); }
 .bk-fold, .bk-noted { display: grid; place-items: center; }
 .bk-fold svg, .bk-noted svg { width: 20px; height: 20px; }

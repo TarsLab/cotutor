@@ -48,8 +48,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
-import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
+import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
@@ -63,6 +64,7 @@ import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 export interface BookStageHandle {
   submit(): void;
   guideShot(position: BookGuidePosition): Promise<string | undefined>;
+  practiceShot(base: string, key: string): string | undefined;
   peek(): void;
   /** 页面把点字的卡收了:不再跟着那个字、不再标着它 */
   unpick(): void;
@@ -2085,6 +2087,28 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     scheduleShot();
   }, [readonly, paintInk, paintStrip, onWipe]);
 
+  function drawCovers(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = '#f1e6c8';
+    for (const e of svg.current?.querySelectorAll<SVGRectElement>('.bk-teacher .bk-cover') ?? []) ctx.fillRect(e.x.baseVal.value, e.y.baseVal.value, e.width.baseVal.value, e.height.baseVal.value);
+  }
+
+  function drawStroke(ctx: CanvasRenderingContext2D, st: [number, number][]): void {
+    ctx.beginPath();
+    st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (st.length === 1) ctx.lineTo(st[0][0] + 0.1, st[0][1]);
+    ctx.stroke();
+  }
+
+  function drawCells(ctx: CanvasRenderingContext2D): void {
+    const written = lessonPage(latest.current)?.kid.cells ?? {};
+    ctx.strokeStyle = WRITE_INK;
+    for (const c of cellsHere()) {
+      if (!written[c.id]?.length) continue;
+      ctx.lineWidth = cellWidth(c);
+      for (const st of cellPaths(c, written[c.id])) drawStroke(ctx, st);
+    }
+  }
+
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
   const windowCanvas = useCallback((opts: ShotOptions & { splitGuide?: boolean } = {}) => {
     const { crop, asSeen, rings = lessonPage(latest.current)?.kid.rings ?? [], side = SHOT_SIDE } = opts;
@@ -2165,8 +2189,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       });
       ctx.restore();
       // 盖住的(遮、盖):孩子眼前就是盖着的
-      ctx.fillStyle = '#f1e6c8';
-      for (const e of Array.from(svg.current?.querySelectorAll<SVGRectElement>('.bk-teacher .bk-cover') ?? [])) ctx.fillRect(Number(e.getAttribute('x')), Number(e.getAttribute('y')), Number(e.getAttribute('width')), Number(e.getAttribute('height')));
+      drawCovers(ctx);
       // 随书示范夹在老师记号与孩子笔迹之间。按下瞬间分别定格两层，异步解 SVG 时两层都已固定。
       let below: HTMLCanvasElement | undefined;
       const mask = svg.current?.querySelector<SVGRectElement>('.bk-example-bg');
@@ -2181,13 +2204,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       }
       // 孩子在田字格里写的字(铅笔色,线宽跟着格)
       if (mask) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, BOOK_W, mask.y.baseVal.value); ctx.clip(); }
-      const written = lessonPage(latest.current)?.kid.cells ?? {};
-      ctx.strokeStyle = WRITE_INK;
-      for (const c of cellsHere()) {
-        if (!written[c.id]?.length) continue;
-        ctx.lineWidth = cellWidth(c);
-        for (const st of cellPaths(c, written[c.id])) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (st.length === 1) ctx.lineTo(st[0][0] + 0.1, st[0][1]); ctx.stroke(); }
-      }
+      drawCells(ctx);
       ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k;
       for (const st of ink.current) {
         const dy = paperOffset(g.hw?.space ?? null, st[0][1]);
@@ -2221,6 +2238,49 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts?: ShotOptions) =>
     windowCanvas(opts)?.canvas.toDataURL(type, 0.8), [windowCanvas]);
+
+  /** 交题不受窗的位置、缩放和转屏影响。题框沿用点题时的 practiceBottom，原页和格内笔迹只画框内。
+   * 草稿按本题纸内的笔迹单独拼接，不取下方的 PDF，也不取演示时的临时纸。 */
+  function practiceShot(base: string, key: string): string | undefined {
+    const g = geo.current;
+    if (readonly || !question || page?.id !== base || practiceKey(question) !== key || !draft ||
+        phase !== 'ready' || !g || g.key !== geoKey || !g.drawn.has(question.page)) return;
+    const sh = g.sheets.find(s => s.n === question.page), paper = g.base.get(question.page);
+    const box = readParts.current.find(p => p.info.guide?.id === question.zone && p.info.guide.page === question.page)?.info.box;
+    if (!sh || !paper?.width || !box || box.some((v, i) => v !== question.box[i])) return;
+    const [l, t, r, b] = box, pad = 16;
+    const strokes = page.kid.drafts?.[draft] ?? [];
+    const area = unionBounds(strokes.map(boundsOfPoints));
+    const left = Math.min(l, area?.minX ?? l) - pad;
+    const width = Math.max(r, area?.maxX ?? r) + pad - left;
+    const height = b - t + 2 * pad + (area ? area.maxY - area.minY + 2 * pad : 0);
+    const k = Math.min(2, BASE_PX / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width * k); canvas.height = Math.ceil(height * k);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = STRIP_FILL; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(k, 0, 0, k, -left * k, (pad - t) * k);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.save();
+    ctx.beginPath(); ctx.rect(l, t, r - l, b - t); ctx.clip();
+    ctx.drawImage(paper, 0, sh.top, BOOK_W, sh.height);
+    drawCovers(ctx);
+    drawCells(ctx);
+    ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
+    for (const st of page.kid.ink) drawStroke(ctx, st);
+    ctx.restore();
+    if (area) {
+      ctx.fillStyle = STRIP_EDGE; ctx.fillRect(left, b + pad, width, 1);
+      ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
+      ctx.translate(0, b + 2 * pad - area.minY);
+      for (const st of strokes) drawStroke(ctx, st);
+    }
+    for (const quality of [0.86, 0.65]) {
+      const image = canvas.toDataURL('image/jpeg', quality);
+      if (image.startsWith('data:image/jpeg;base64,') && image.length <= BOOK_SHOT_B64_MAX) return image;
+    }
+  }
 
   async function guideShot(position: BookGuidePosition): Promise<string | undefined> {
     if (readonly || latest.current.at !== position.base) return;
@@ -2301,6 +2361,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   useImperativeHandle(ref, () => ({
     guideShot,
+    practiceShot,
     submit() {
       // 「给老师看」:窗里的图这时就交(不等停下来),老师这一轮看到的是他刚写完的样子
       const g = geo.current;
@@ -2452,9 +2513,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               {icon('<path d="M6 6l12 12M6 18L18 6"/>')}
             </button>
             {editButtons(draft, Boolean(stripInk?.length), '草稿')}
-            {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint"
+            {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint" data-suggested={read?.suggestion === 'hint' ? true : undefined}
               onClick={() => readTap(activePart, 0, question.start, practiceMethod.id, true)}>给点提示</button>}
-            {practiceMethod && <button type="button" className="bk-explain"
+            {practiceMethod && <button type="button" className="bk-explain" data-suggested={read?.suggestion === 'example' ? true : undefined}
               onClick={() => readTap(activePart, 0, question.start, practiceMethod.id)}>讲一讲</button>}
           </div>}
         </> : !canMark || !marks || phase !== 'ready' || readonly ? null : <button type="button" className="bk-wipe" onClick={wipe} aria-label="擦掉">{icon(WIPE)}<span>擦掉</span></button>}

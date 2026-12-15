@@ -1524,7 +1524,10 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'peek') {
       if (LS.l?.at === m.page) {
         if (m.pdfPage) bmCenter(m.pdfPage);
-        if (RD.closedGuide && m.pdfPage && m.pdfPage !== RD.closedGuide.page) RD.closedGuide = null;
+        if (RD.closedGuide && m.pdfPage && m.pdfPage !== RD.closedGuide.page) {
+          RD.closedGuide = null;
+          choiceClear();
+        }
         previewGot(m);
       }
       return;
@@ -2828,7 +2831,7 @@ __REEL_DOCK_JS__
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了;
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
    *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块;shown = 这一课读过了,顶栏展开成 ▶/❚❚ · ⏭ · 倍速(翻课、回首页才收回) */
-  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
+  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
   /** 倍速(rate):老师气泡或顶栏选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
@@ -2843,15 +2846,6 @@ __REEL_DOCK_JS__
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || (p.kind === 'photo' && p.read))); };
   const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && (p.layout === 'math' || p.layout === 'prose') && p.title !== '目录'); };
   const guideMethod = () => RD.guide && RD.info[RD.k]?.guide?.methods.find(m => m.id === RD.guide.method);
-  const guidePosition = () => {
-    const info = RD.info[RD.k]?.guide, material = LS.material;
-    if (!guideOk() || zrOn() || material?.page !== RD.at || RD.at !== LS.l.at) return null;
-    if (!RD.guide) return RD.closedGuide?.revision === material.revision ? RD.closedGuide : null;
-    if (!info || !RD.mode || RD.revision !== material.revision) return null;
-    const { id, method, from, fraction } = RD.guide;
-    return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from, origin: RD.guide.defaultFrom,
-      step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done, ...(RD.guide.clip ? { clip: RD.guide.clip } : {}) };
-  };
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
   const freezeGuide = () => {
     const guide = guidePosition(), q = LS.l?.practice, m = LS.material;
@@ -3049,7 +3043,8 @@ __REEL_DOCK_JS__
     RD.byButton = false;
     readMode(kind ? 'paused' : '');
     liveDispatch({ type: 'readEnded' });
-    if (RD.guide && choiceAvailable()) choiceShow(mathChoice());
+    // 园地的停句常在等孩子回答，留出纸面，点老师再看选项。
+    if (RD.guide && choiceAvailable() && lessonPage(LS.l).layout === 'math') choiceShow(guideChoice());
   };
   /** 读不下去了(没配声音、合成失败、放不出来):停下,底色收起,不出错 */
   const readFail = () => {
@@ -3147,8 +3142,9 @@ __REEL_DOCK_JS__
   const readPartsSet = (m) => {
     if ((!readOk() && !guideOk()) || (m.page && m.page !== LS.l.at) || !Array.isArray(m.parts) || !Array.isArray(m.nos) || m.parts.length !== m.nos.length) return false;
     const info = Array.isArray(m.info) ? m.info : [];
-    const revision = LS.material?.page === LS.l.at ? LS.material.revision : null;
-    if (RD.revision === revision && RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join() && JSON.stringify(RD.info) === JSON.stringify(info)) return true;
+    const material = LS.material?.page === LS.l.at ? LS.material : null;
+    const revision = material?.revision ?? null, generation = material?.generation;
+    if (RD.revision === revision && RD.generation === generation && RD.at === LS.l.at && RD.parts.join() === m.parts.join() && RD.nos.join() === m.nos.join() && JSON.stringify(RD.info) === JSON.stringify(info)) return true;
     // 拍的英语书:以前那天的照片认完晚到,块多出来、往后挪;照哪张照片第几块认回正在读的那块,接着读
     const same = (x, y) => Boolean(x && y && x.src === y.src && x.u === y.u);
     const was = RD.at === LS.l.at && RD.k >= 0 ? RD.info[RD.k]?.photo : null;
@@ -3162,8 +3158,9 @@ __REEL_DOCK_JS__
       return true;
     }
     if (RD.guide) { readHalt(); clearGuide(); if (LV.model.status === 'reading') liveDispatch({ type: 'readEnded' }); }
+    RD.closedGuide = null;
     readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
-    RD.at = LS.l.at; RD.revision = revision; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
+    RD.at = LS.l.at; RD.revision = revision; RD.generation = generation; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
   };
@@ -3247,7 +3244,7 @@ __REEL_DOCK_JS__
     choiceClear(); readerReset(); clearGuide(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.at = ''; ZR.mode = '';
-    readQuiet(); RD.req++; RD.at = ''; RD.revision = null; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
+    readQuiet(); RD.req++; RD.at = ''; RD.revision = null; RD.generation = undefined; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.pausedAt = 0; RD.done = false; RD.shown = false;
     rateClose();
     if (was) setTimeout(() => { if (LV.model.status === 'reading' && RD.k < 0 && !zrOn()) liveDispatch({ type: 'readStop' }); }, 0);

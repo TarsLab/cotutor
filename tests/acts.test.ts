@@ -24,6 +24,9 @@ check('建议只认提示或讲解，不认打分、答案和任意文案', ['�
   const math = parts('气泡 想先怎么做？ 给点提示、讲一讲');
   const char = parts('气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 桥 QIÁO');
   const plain = parts('气泡 看看怎么写吧！ 看笔顺 鸟');
+  const short = parts('气泡 给点提示 讲法11');
+  check('带编号的讲解漏了问句时只补一句邀请', short?.name === '气泡' && short.text === '一起看看？' &&
+    short.slot === 11 && short.actions.join() === '给点提示' && !!bad('气泡 讲一讲 讲法13') && !!bad('气泡 听读音 讲法1'));
   check('气泡只取短句、现成的动作和认字时的字音', math?.name === '气泡' && math.text === '想先怎么做？' &&
     math.actions.join() === '给点提示,讲一讲' && !math.char && !math.py && char?.name === '气泡' && char.char === '桥' &&
     char.actions.join() === '听读音,看笔顺,学过的课文' && char.py === 'qiáo' && plain?.name === '气泡' && plain.char === '鸟' && !plain.py);

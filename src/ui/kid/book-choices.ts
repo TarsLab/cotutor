@@ -7,19 +7,41 @@ import { MATH_ASK, MATH_OTHER } from './bubble-actions.ts';
 export const CHOICES_JS = String.raw`
   // key 同时限定所在页、小问和讲法。动笔、换题、再开口，上一轮的异步查询也要作废。
   const choices = { turn:null, card:null, open:false };
-  const choiceKey = () => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.revision, LS.material?.generation,
-    LS.l.practice && practiceKey(LS.l.practice), RD.guide?.id, RD.guide?.method, RD.guide?.defaultFrom, RD.guide?.from, RD.guide?.clip]);
+  // 听单字会清空刚收起的讲解。已打开的认字气泡仍可再选笔顺，讲稿按钮始终核对原定格。
+  const choiceKey = char => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.page, LS.material?.revision, LS.material?.generation,
+    LS.l.practice && practiceKey(LS.l.practice), RD.guide?.id, RD.guide?.method, RD.guide?.defaultFrom, RD.guide?.from,
+    RD.guide?.clip, char ? null : RD.closedGuide]);
   const choiceClear = () => { choices.turn = choices.card = null; choices.open = false; };
-  const choiceClose = () => { choices.open = false; lsShow(); };
+  const choiceClose = () => {
+    choices.open = false;
+    // 园地还在原文时，收起这次讲稿建议，再点老师照常选朗读。
+    if (!RD.guide && choices.card?.target && LS.l && lessonPage(LS.l).layout === 'prose') choices.card = null;
+    lsShow();
+  };
   const choiceAvailable = () => !REEL && LV.on && !S.gated && !LV.model.open && LV.model.status === 'quiet'
     && LS.on && LS.l && !S.pending && !RD.menu && !press && tcOpen() === null;
   const guideHint = g => g?.clip === 'hint' || g?.clip === 'peek';
+  // 舞台给出题和讲法时的教材版本，定格发给老师和孩子按下按钮时都要核对。
+  const guideMaterial = () => {
+    const m = LS.material;
+    return m?.page === RD.at && m.revision && RD.revision === m.revision && RD.generation === m.generation ? m : null;
+  };
+  const guidePosition = () => {
+    const info = RD.info[RD.k]?.guide, material = guideMaterial();
+    if (!guideOk() || zrOn() || !material || RD.at !== LS.l.at) return null;
+    if (!RD.guide) return RD.closedGuide?.base === RD.at && RD.closedGuide.revision === material.revision
+      && RD.closedGuide.generation === material.generation ? RD.closedGuide : null;
+    if (!info || !RD.mode) return null;
+    const { id, method, from, fraction } = RD.guide;
+    return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from, origin: RD.guide.defaultFrom,
+      step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done, ...(RD.guide.clip ? { clip: RD.guide.clip } : {}) };
+  };
   // 选题和记进度用主讲法的起点，播放用本讲法里对应的起点。没有对应的小问就不能换。
-  const guideChoices = (k = RD.k) => {
-    const guide = RD.info[k]?.guide, g = RD.guide, q = LS.l?.practice;
-    if (!guide || (g ? g.id !== guide.id || RD.k !== k : q?.zone !== guide.id || q.page !== guide.page)) return [];
-    const origin = g ? g.defaultFrom : q.start;
-    const current = g ? guide.methods.find(m => m.id === g.method) : guide.methods[0];
+  const guideChoices = (k = RD.k, source) => {
+    const guide = RD.info[k]?.guide, g = RD.guide;
+    if (!guide || (g ? g.id !== guide.id || RD.k !== k : source?.id !== guide.id || source.page !== guide.page)) return [];
+    const origin = g ? g.defaultFrom : source.origin, method = g ? g.method : source.method;
+    const current = method ? guide.methods.find(m => m.id === method) : guide.methods[0];
     if (!current || !guide.methods[0].captions[origin]) return [];
     return guide.methods.flatMap((m, i) => {
       if (m.topic !== current.topic || (m.forStep !== undefined && m.forStep !== origin)) return [];
@@ -34,11 +56,19 @@ export const CHOICES_JS = String.raw`
       guideStep:option.from, guideMethod:option.method, origin:option.origin, hint, peek:hint && peek });
   };
   // 老师只能选本小问备过的讲法，给点提示不能退成整段讲解。未指定讲法时保留手动入口。
-  const mathChoice = (target, reply = false) => {
-    if (!guideOk() || RD.at !== LS.l.at || lessonPage(LS.l).layout !== 'math') return null;
-    const q = LS.l.practice, g = RD.guide;
-    const k = g ? RD.k : q ? RD.info.findIndex(i => i.guide?.id === q.zone && i.guide.page === q.page) : -1;
-    const guide = RD.info[k]?.guide, options = guideChoices(k);
+  const guideChoice = (target, reply = false) => {
+    if (!guideOk() || RD.at !== LS.l.at) return null;
+    const q = LS.l.practice, g = RD.guide, prose = lessonPage(LS.l).layout === 'prose';
+    let source;
+    if (prose) {
+      // 园地没有草稿。首轮由老师给出点名的那组，收起后仍以刚才那组为准，不能改用整题第一种讲法。
+      if (!g && (!reply || !target)) return null;
+      if (!guideMaterial()) return null;
+      source = g || RD.closedGuide ? guidePosition() : target;
+      if (!source || source.origin !== 0 || source.from !== 0 || (target && (target.origin !== 0 || target.from !== 0))) return null;
+    } else if (q) source = { page:q.page, id:q.zone, origin:q.start };
+    const k = g ? RD.k : source ? RD.info.findIndex(i => i.guide?.id === source.id && i.guide.page === source.page) : -1;
+    const guide = RD.info[k]?.guide, options = guideChoices(k, source);
     const option = target ? options.find(o => o.method === target.method && o.from === target.from && o.origin === target.origin)
       : g ? options.find(o => o.method === g.method) : options[0];
     if (!option || (target && (target.page !== guide.page || target.id !== guide.id))) return null;
@@ -56,9 +86,9 @@ export const CHOICES_JS = String.raw`
   const choiceCurrent = () => {
     if (!choiceAvailable()) return null;
     const card = choices.card;
-    if (card && card.key === choiceKey()) return card;
+    if (card && card.key === choiceKey(card.char)) return card;
     if (choices.open) return null;
-    return mathChoice();
+    return guideChoice();
   };
   const choiceShow = card => {
     if (!card || !card.actions.length) return;
@@ -72,8 +102,8 @@ export const CHOICES_JS = String.raw`
     if (!act || !Array.isArray(act.actions) || LV.model.open || S.gated || REEL) return;
     const { text, char, py } = act, wants = a => act.actions.includes(a);
     if (!char) {
-      const card = mathChoice(act.target, true);
-      if (!card || (!RD.guide && LS.answer?.job !== section.job)) return;
+      const card = guideChoice(act.target, true);
+      if (!card || (!RD.guide && lessonPage(LS.l).layout === 'math' && LS.answer?.job !== section.job)) return;
       choiceShow({ ...card, text, actions:card.actions.filter(wants) });
       return;
     }
@@ -89,7 +119,7 @@ export const CHOICES_JS = String.raw`
     if (wants('听读音') && sayOk()) actions.push('听读音');
     if (strokes?.strokes?.length) actions.push('看笔顺');
     if (lessons.length && canSend()) actions.push('学过的课文');
-    choiceShow({ key:turn.key, text, actions, char, py, lessons });
+    choiceShow({ key:choiceKey(char), text, actions, char, py, lessons });
   };
   // 录像只存孩子看见的那句话和排好的按钮，不重做课本查询，也不执行动作。
   const choiceView = () => {
@@ -126,7 +156,7 @@ export const CHOICES_JS = String.raw`
       send('请从学过的' + titles + '里选一篇，帮我回想“' + card.char + '”在课文里怎么用。口头说就好，不翻页。', { action:'recall' });
       return;
     }
-    const now = mathChoice(card.target, card.reply);
+    const now = guideChoice(card.target, card.reply);
     if (!now || now.k !== card.k || !now.actions.includes(action)) return;
     if (action === '换个讲法' && !card.target) { $('#st-guide-other').click(); return; }
     if (action === '再听一遍') {

@@ -12,7 +12,7 @@
  *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
  *  - 建议:数学课本上只认交题的这一个小问，一轮至多标出一个现有的按钮。
- *  - 气泡:语文课本上认一个字，数学课本上接本轮交的小问或讲解。定稿取第一个有效气泡，已有气泡就不再标建议。
+ *  - 气泡:语文认字或园地当前组，数学本轮交的小问或讲解。定稿取第一个有效气泡，已有气泡就不再标建议。
  *  - 演示:作业本上只认本轮给老师的可演示序号，一节讲稿至多选一道。
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
@@ -55,6 +55,8 @@ export interface LessonSource {
   /** 本轮按教材版本、题目和播放位置核过的讲解所在页。 */
   guidePage?: string;
   guideOptions?: GuideOption[];
+  /** 园地只在当前课、当前组给片段。没打开讲解时，必须明确指定编号。 */
+  garden?: { base: string; choices: string[] };
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -301,13 +303,15 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
   const q = l.practice, offer = src.practiceHelp;
   const practice = offer && p.kind === 'book' && p.layout === 'math' && p.notebook && q &&
     p.id === offer.base && practiceKey(q) === offer.key;
+  const garden = p.kind === 'book' && p.layout === 'prose' && src.bookSubject === '语文' &&
+    src.garden?.base === p.id ? src.garden : undefined;
   switch (parts.name) {
     case '气泡': {
       if (p.kind !== 'book' || p.title === BOOK_TOC) return { why: '气泡只放在课本的一课里' };
       if (parts.char) {
         if (src.bookSubject !== '语文' || p.layout !== 'prose') return { why: '认字气泡只在语文课本上用' };
-      } else if (p.layout !== 'math' || (!practice && src.guidePage !== p.id)) {
-        return { why: '这一轮没有正在试做的数学小问或讲解' };
+      } else if (!garden && (p.layout !== 'math' || (!practice && src.guidePage !== p.id))) {
+        return { why: '这一轮没有可选的随书讲解' };
       } else if (parts.slot) {
         const option = src.guideOptions?.find(t => t.slot === parts.slot);
         if (!option || (parts.peek && !option.peek) || (practice && (q.zone !== option.target.id ||
@@ -315,6 +319,10 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
         const actions = parts.actions.filter(a => option.actions.includes(a) && (!parts.peek || a === '给点提示'));
         if (!actions.some(a => a !== '再听一遍')) return { why: '这段讲法没有这项操作' };
         return { do: { k: '气泡', text: parts.text, actions, target: { ...option.target, ...(parts.peek ? { peek: true } : {}) } } };
+      } else if (garden) {
+        const actions = parts.actions.filter(a => garden.choices.includes(a));
+        if (!actions.length) return { why: '这一轮没有这项操作，请按园地当前组指定讲法' };
+        return { do: { k: '气泡', text: parts.text, actions } };
       } else if (practice && !parts.actions.some(a => a === '讲一讲' || (a === '给点提示' && offer.hint))) {
         return { why: '这几个动作在当前小问上都用不了' };
       }
@@ -471,6 +479,18 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, 
   }
   const clarify = (): BoardSection => ({ ...section, acts: undefined, lines: [{ text: '你问的是哪个词里的字？请把整个词说给我听，或者指给我看。', ask: true }] });
   if (src.cards && warnings.some(w => /\[\[摆\s+字卡(?:\s|\])/.test(w))) return { section: clarify(), why: [] };
+  // 园地把选择交给孩子后等待点击。流式与定稿都在同一句停，防止老师把片段的问题接着念出来。
+  // 翻页时由新页重新核对动作。认字、无效编号和普通对话不截断。
+  if (src.garden && section.lines.length > 1 && !section.acts?.some(a => a.name === '翻')) {
+    for (const [i, line] of section.lines.entries()) {
+      if (line.acts?.some(a => a.name === '翻')) break;
+      const bubble = line.acts?.find(a => a.name === '气泡');
+      if (!bubble) continue;
+      const act = fitAct(l, bubble, src).do;
+      if (act?.k === '气泡' && !act.char && line.text.trim()) section = { ...section, lines: section.lines.slice(0, i + 1) };
+      break;
+    }
+  }
   section = finalChoices(section, src.practiceHelp);
   const all = orderedActs(section);
   if (!all.length) return { section, why: [] };

@@ -17,6 +17,7 @@
  *   建议 提示 / 建议 讲解（数学课本上标出本小问已有的按钮）
  *   气泡 想先怎么做？ 给点提示、讲一讲 / 气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 桥 qiáo（语文最后的拼音可省）
  *   气泡 看这两排？ 给点提示 讲法2 / 气泡 看到切线了吗？ 给点提示 观察1（只取当轮列出的讲法或观察段）
+ *   单个讲解动作带明确编号，或只重听当前片段，漏写问句时补一句邀请。仍由本轮菜单校验讲法和动作。
  *   演示 1 / 演示 2（作业本上选这一轮可演示的课本例题）
  */
 import { kitOf, readKitLines } from '../chalk/index.ts';
@@ -96,7 +97,11 @@ export function actParts(act: LineAct): ActParts {
       if (arg !== '提示' && arg !== '讲解') throw new Error('建议 后面只写 提示 或 讲解');
       return { name: '建议', help: arg === '提示' ? 'hint' : 'example' };
     case '气泡': {
-      const [text, buttons = '', char, py, ...extra] = arg.split(/\s+/u);
+      const tokens = arg.split(/\s+/u);
+      if (arg === '再听一遍') tokens.unshift('再听一遍？');
+      if (tokens.length === 2 && /^(给点提示|讲一讲|换个讲法)$/u.test(tokens[0]) &&
+          /^(讲法|观察)\d+$/u.test(tokens[1])) tokens.unshift('一起看看？');
+      const [text, buttons = '', char, py, ...extra] = tokens;
       const pick = !py && char?.match(/^(讲法|观察)([1-9]|1[0-2])$/u);
       const bubble = BubbleActSchema.safeParse({
         k: '气泡', text, actions: buttons.split(/[、,，]/u),

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * 拿匹配的统编语文二上原件，在临时家庭验四题的朗读、选组、追问和停点。配音和老师只走本机。
+ * 园地五从同组第一种讲法切到第二种的短提示，既查实际请求的片段，也查试读时没有标音。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-garden.mjs --pdf <原件> [--browser webkit|chromium] [--out <截图库>]
  */
 import assert from 'node:assert/strict';
@@ -23,6 +24,14 @@ if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(en
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const pack = readFileSync(new URL('../grades/grade-2/textbooks/统编语文二上-语文园地一五六八-四题.zones.json', import.meta.url), 'utf8');
 const material = JSON.parse(pack).content;
+const bank = material.pages.flatMap(p => p.zones.flatMap(z => z.children ?? [])).find(z => z.id === '63-3.1');
+const [travel, clues] = bank.explanation.methods.slice(9);
+assert.deepEqual([travel.id, clues.id], ['travel', 'clues']);
+const stop = clues.steps[0].hintSteps;
+const firstSound = clues.steps.findIndex(s => s.sounds?.[0]?.[0] === '银行');
+assert.ok(stop > 0 && stop <= firstSound && clues.steps.slice(0, stop).every(s => !s.sounds && !s.paper));
+const paired = travel.steps.findIndex(s => s.sounds?.length === 2);
+assert.ok(paired >= 0);
 const temp = probeDir('cotutor-probe-garden-');
 const service = await pageService(temp, { sandbox: true, chineseTextbook: resolve(file), transcript: '这里为什么这样读', audioMs: 180 });
 let browser, page;
@@ -220,26 +229,8 @@ try {
     return got;
   };
   await turnTo('语文园地五');
-  await select('银行和飞行', 10, 'travel');
-  await guide.locator('.bk-guide-sounds').waitFor();
-  await shot('银行');
-  await state('travel', 2).waitFor();
-  await shot('行');
-  await page.locator('#st-pp').tap();
-  assert.deepEqual(await guide.locator('.bk-guide-sounds tspan').allTextContents(), ['yín háng', 'fēi xíng']);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(450);
-  await shot('手机读音');
-  await page.setViewportSize(landscape);
-  await page.waitForTimeout(450);
-  await page.locator('#st-pp').tap();
-  await state('travel', 3).waitFor();
-  assert.equal(await guide.locator('.bk-guide-paper').textContent(), '步行');
-  assert.equal(await guide.locator('.bk-guide-sounds').count(), 0);
-  await shot('试读');
-  await page.locator('#st-pp[data-s^=off]').waitFor();
-  assert.equal(await guide.getAttribute('data-step'), '3');
-  async function ask() {
+  async function ask(phase = '定格', text) {
+    if (text) await service.enqueueTranscript(text);
     const btn = await page.locator('#cv-hold').boundingBox();
     const [before, count] = await page.evaluate(() => [window.guideBytes, window.guideTurns.length]);
     await page.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2);
@@ -253,25 +244,97 @@ try {
     const turn = await page.evaluate(() => window.guideTurns.at(-1));
     const root = join(temp, 'service', '.sandbox', 'ws');
     const run = JSON.parse(readFileSync(join(root, 'conversations', 'chinese-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
-    assert.equal(readFileSync(join(root, run.boards[0])).readUInt16BE(0), 0xffd8);
-    assert.ok(run.prompt.includes('本轮第一张附图是提问时书上的定格画面。'));
+    if (phase !== '开播前') {
+      assert.ok(run.boards?.[0], phase + '时应有书页截图');
+      assert.equal(readFileSync(join(root, run.boards[0])).readUInt16BE(0), 0xffd8);
+      assert.ok(run.prompt.includes(phase === '收起后' ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。'));
+    }
     return run.prompt;
   }
-  const prompt = await ask();
+  const requestHint = async (phase) => {
+    const reads = heard.length;
+    const prompt = await ask(phase, '银行这一组我想先猜意思。');
+    assert.ok(prompt.includes('讲法11') && !prompt.includes('讲法1「'), phase + '时只应给银行和飞行这一组');
+    const choice = page.locator('#st-choice');
+    const hint = choice.getByRole('button', { name: '给点提示' });
+    await hint.waitFor();
+    assert.deepEqual(await choice.locator('.bubble-action').allTextContents(), ['给点提示']);
+    // 未点时仍是原来的讲法或书页。点了只看当前组的短提示，听不到完整示范。
+    assert.equal(heard.length, reads);
+    assert.equal(await guide.count(), phase === '定格' ? 1 : 0);
+    if (phase === '定格') assert.equal(await guide.getAttribute('data-method'), 'travel');
+    await shot(phase + '选提示');
+    const read = page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/kid/textbook/read' && url.searchParams.get('method') === 'clues' && !url.searchParams.has('audio');
+    });
+    await hint.tap();
+    const response = await read;
+    assert.equal(response.status(), 200);
+    const params = new URL(response.url()).searchParams;
+    assert.equal(params.get('guide'), bank.id);
+    assert.equal(params.get('clip'), 'hint');
+    assert.equal(params.get('from'), '0');
+    assert.equal((await response.json()).times[0].length, stop);
+    await state('clues', stop - 1).waitFor();
+    await page.locator('#st-pp[data-s^=off]').waitFor();
+    assert.equal(await guide.getAttribute('data-step'), String(stop - 1));
+    assert.equal(await guide.locator('.bk-guide-sounds, .bk-guide-paper').count(), 0);
+    assert.equal(await other.isVisible(), false);
+    await page.locator('#st-guide-full').waitFor();
+    assert.equal(await choice.isVisible(), false, '提示问完，留出书页让孩子自己试');
+    await shot(phase + '短提示');
+    return prompt;
+  };
+  await requestHint('开播前');
+  await page.locator('#cv-hold').tap();
+  await page.locator('#st-choice').waitFor();
+  assert.deepEqual(await page.locator('#st-choice .bubble-action').allTextContents(), ['讲一讲', '再听一遍']);
+  await shot('提示后点老师');
+  await close();
+  await select('银行和飞行', 10, 'travel');
+  await state('travel', 0).waitFor();
+  assert.equal(await guide.locator('.bk-guide-sounds').count(), 0);
+  await guide.locator('.bk-guide-sounds').waitFor();
+  await shot('银行');
+  await state('travel', paired).waitFor();
+  await shot('行');
+  await page.locator('#st-pp').tap();
+  assert.deepEqual(await guide.locator('.bk-guide-sounds tspan').allTextContents(), ['yín háng', 'fēi xíng']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(450);
+  await shot('手机读音');
+  await page.setViewportSize(landscape);
+  await page.waitForTimeout(450);
+  await page.locator('#st-pp').tap();
+  await state('travel', travel.steps.length - 1).waitFor();
+  assert.equal(await guide.locator('.bk-guide-paper').textContent(), '步行');
+  assert.equal(await guide.locator('.bk-guide-sounds').count(), 0);
+  await shot('试读');
+  await page.locator('#st-pp[data-s^=off]').waitFor();
+  assert.equal(await guide.getAttribute('data-step'), String(travel.steps.length - 1));
+  const prompt = await requestHint('定格');
   assert.ok(prompt.includes('银行和飞行') && prompt.includes('已播完'));
-  assert.ok(prompt.includes('题下白纸已写「步行」') && prompt.includes('讲法「放进句子里」') && !prompt.includes('先看开头，一个是银'));
-  await other.tap();
-  await state('clues').waitFor();
+  assert.ok(prompt.includes('题下白纸已写「步行」') && prompt.includes('讲法「放进句子里」'));
+  const ended = await ask();
+  assert.match(ended, /本次只播放提示.*已播完/s);
+  assert.ok(!ended.includes('题下白纸已写'));
+  await page.locator('#cv-hold[data-voice="idle"]').waitFor();
+  await page.locator('#st-guide-full').tap();
+  await state('clues', firstSound).waitFor();
   await shot('看开头');
-  await state('clues', 1).waitFor();
   const middle = await ask();
-  assert.ok(middle.includes('讲法「先猜意思」') && middle.includes('停在第 2 步'));
-  assert.ok(middle.includes('标了读音银行（yín háng）') && !middle.includes('题下白纸已写「中国银行」'));
+  assert.ok(middle.includes('讲法「先猜意思」') && middle.includes('停在第 ' + (firstSound + 1) + ' 步'));
+  assert.ok(middle.includes('标了读音银行（yín háng）') && !middle.includes('题下白纸已写'));
+  await page.locator('#cv-hold[data-voice="idle"]').waitFor();
+  await close();
+  const closed = await requestHint('收起后');
+  assert.ok(closed.includes('孩子已收起讲解') && closed.includes('讲法「先猜意思」'));
   await close();
   await select('种子和种地', 10, 'plant');
   assert.equal(await other.isVisible(), false);
   await close();
-  console.log('园地五的末组、试读和定格追问通过');
+  console.log('园地五开播前选组、末组定格、气泡换提示、提示停点、同法示范和收起后追问通过');
   await turnTo('语文园地六');
   await page.touchscreen.tap(...(await at(0, 368, 505)));
   const pad = stage.locator('.bk-pad-grid');
@@ -343,18 +406,23 @@ try {
     return route.fulfill({ status: 503, body: '' });
   });
   await select('穿和披', 3, 'coat');
+  // 前两句先让孩子做动作。无配音时按字幕字数计时，逐步确认尚未亮出答案。
+  await state('coat', 1).waitFor({ state: 'attached' });
+  assert.equal(await guide.locator('.bk-guide-light').count(), 0);
+  assert.match(await page.locator('#cv-cap').textContent(), /哪一次是披/);
   await guide.locator('.bk-guide-light').waitFor();
+  assert.equal(await guide.getAttribute('data-step'), '2');
   assert.ok(unavailable && !(await other.isVisible()));
   await shot('只有字幕');
   await close();
   const review = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  const query = new URLSearchParams({ file: basename(file), lesson: '语文园地五@68', page: '68', zone: '63-3.1', method: 'travel', step: '3' });
+  const query = new URLSearchParams({ file: basename(file), lesson: '语文园地五@68', page: '68', zone: bank.id, method: travel.id, step: String(paired + 1) });
   const voice = review.waitForResponse(
     (r) => r.ok() && r.url().includes('/api/parent/books/guide-read?') && new URL(r.url()).searchParams.get('method') === 'travel'
   );
   await review.goto(service.base + '/parent/book-guides?' + query);
-  await review.locator('.bk-guide[data-method="travel"][data-step="2"]').first().waitFor();
-  assert.equal((await (await voice).json()).times.length, 4);
+  await review.locator('.bk-guide[data-method="travel"][data-step="' + paired + '"]').first().waitFor();
+  assert.equal((await (await voice).json()).times.length, travel.steps.length);
   assert.equal(await review.locator('.methods [role=tab]').count(), 11);
   assert.deepEqual(await review.locator('.bk-guide-sounds tspan').allTextContents(), ['yín háng', 'fēi xíng']);
   if (out) await review.screenshot({ path: join(out, engine + '-家长试听.png') });

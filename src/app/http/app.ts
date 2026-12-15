@@ -1125,8 +1125,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           ? guideEnd(preset.steps, from, clip) : undefined;
         if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
         // 提示合成独立的短音频，设备卡顿、倍速播放、拖回开头都听不到下一步的答案。
-        const sents = preset ? (end ? preset.steps.slice(from, end) : preset.steps).map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
-        if (part.guide) Object.assign(pronunciation, guidePronunciation(preset ? [preset] : part.guide.script.methods));
+        const segment = preset && end ? { ...preset, steps: preset.steps.slice(from, end) } : preset;
+        const sents = segment ? segment.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
+        if (part.guide) Object.assign(pronunciation, guidePronunciation(segment ? [segment] : part.guide.script.methods));
         if (!preset && part.phonics) {
           if (item === null) Object.assign(pronunciation, part.phonics);
           else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];

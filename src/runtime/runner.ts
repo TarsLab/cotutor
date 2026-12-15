@@ -53,7 +53,7 @@ import { missingMathText, missingPhotoSections, readWords, startWords } from '..
 import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookGuideContext, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
+import { bookGuideContext, gardenOffer, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { BookPracticeSchema, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
@@ -826,7 +826,7 @@ export class Runner {
    */
   private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string,
     x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: LessonSlateOptions,
-  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; practiceHelp?: LessonSource['practiceHelp']; guideOptions?: LessonSource['guideOptions']; boards: string[]; photoViewBox: Box | null }> {
+  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; practiceHelp?: LessonSource['practiceHelp']; guideOptions?: LessonSource['guideOptions']; garden?: LessonSource['garden']; boards: string[]; photoViewBox: Box | null }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -863,7 +863,7 @@ export class Runner {
       ? oralPractice(opts.kidText) : undefined;
     const guide = oral ? undefined : frame;
     const answer = opts.practice && jpegBytes(opts.practice.image);
-    let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'];
+    let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'], garden: LessonSource['garden'];
     let show = '还没有页';
     if (page?.kind === 'courseware') {
       const item = await findCourse(ws, page.src, tutor);
@@ -975,6 +975,18 @@ export class Runner {
       teacher = oral?.notes ?? (opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes));
       // lookup 可能来自别课。按本课裁过的正文核对单字，免得老师在当前页找旧课的句子。
       if (page.kind === 'book' && page.title !== BOOK_TOC && x.src.bookSubject === '语文' && pages.length) {
+        if (page.layout === 'prose' && (!opts.guide || guide)) {
+          const visible = new Set(sheets.filter(s => boxes.some(b => b[1] < s.top + s.height && b[3] > s.top)).map(s => s.n));
+          const offer = gardenOffer(opts.kidText, zones, visible, guide);
+          if (offer) {
+            // 这道题已按组选好备课，整题提示可能会提前说出纸条上的词。
+            teacher = offer.notes;
+            if (offer.options.length) {
+              guideOptions = offer.options;
+              garden = { base: page.id, choices: offer.choices };
+            }
+          }
+        }
         const word = askedWord(opts.kidText);
         if (word && /^\p{Script=Han}$/u.test(word) && !pages.some(p => p.lines.some(l => l.text.includes(word)))) {
           teacher.unshift(`眼前是《${page.title}》，本课文字里没有「${word}」。lookup 的出处只供口头回想。本页找不到这个字，不能对它或旧课原句用「看」「圈」「划」「加点」。认字可用气泡。`);
@@ -1055,7 +1067,7 @@ export class Runner {
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
     const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !frame && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
-    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, guideOptions, boards, photoViewBox };
+    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, guideOptions, garden, boards, photoViewBox };
   }
 
   /**
@@ -1395,6 +1407,7 @@ export class Runner {
     if (slate) {
       if (active.lesson && !input.eval && !input.replayOf) {
         if (slate.guideOptions) active.lesson.src.guideOptions = slate.guideOptions;
+        if (slate.garden) active.lesson.src.garden = slate.garden;
         if (slate.practiceHelp) active.lesson.src.practiceHelp = slate.practiceHelp;
         else if (slate.guideOptions && slate.guide && input.guide && !input.guide.closed) active.lesson.src.guidePage = input.guide.base;
       }

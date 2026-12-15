@@ -89,7 +89,8 @@ try {
   ok('孩子在横屏课页上看见打的字', input.text === '画蛇' && input.w > 0 && input.h > 0);
   await tap('#go');
   const cap = "document.querySelector('#cv-cap')";
-  ok('孩子课页显示老师正在说的字幕', await until(`${cap}.classList.contains('on') && ${cap}.textContent.length > 0`));
+  // 回放要对照孩子确实看清的一帧。刚加上 on 时还在淡入，取到的可能是透明的起始帧。
+  ok('孩子课页显示老师正在说的字幕', await until(`${cap}.classList.contains('on') && ${cap}.textContent.length > 0 && Number(getComputedStyle(${cap}).opacity) === 1`));
   const caption = await evaluate(`({ text: ${cap}.textContent, at: Date.now() })`);
   ok('说完后孩子课页的字幕收起', await until(`!${cap}.classList.contains('on')`, 80));
   await sleep(150);

@@ -15,11 +15,14 @@ export function practiceProgress(started?: Help, done?: Help): string {
 
 /** 只用孩子这次的原话认明确求助。单交草稿、说得含糊时，是否卡住仍由老师看图判断。
  * 提示没有单独编好时先让老师口头引导。孩子点名要听哪一段，随时可以重听。 */
-export function practiceOffer(text: string, hint: boolean, started?: Help, done?: Help) {
+export function practiceOffer(text: string, hint: boolean, started?: Help, done?: Help): {
+  next: Help | null; automatic: boolean; holdHelp?: true;
+} {
   const words = text.replace(/[\s「」“”]/gu, '');
   const none = { next: null, automatic: false };
   // 只认结尾直接提出的请求。“我来讲一讲”和“听讲解还是不会”都不是让老师重播。
-  const last = words.split(/[，。？！、,.!?～]+/u).filter(s => s && !/^(好吗|可以吗|行吗)$/u.test(s)).at(-1) ?? '';
+  const clauses = words.split(/[，。？！、,.!?～]+/u).filter(s => s && !/^(好吗|可以吗|行吗)$/u.test(s));
+  const last = clauses.at(-1) ?? '';
   const request = last.replace(/^(老师)?(能不能|可不可以|可以|请|能)?你?(直接|只)?再?(给我|帮我|我想要?)?/u, '')
     .replace(/(好吗|可以吗|吧|吗)$/u, '');
   if (/^再?(讲一讲|讲讲|讲一下|讲一遍|讲解|演示一下|看看?(讲法|示范)|[看听放](一遍)?讲解)$/u.test(request)) {
@@ -28,17 +31,24 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   if (/^再?((给我?)?(一?[点个])?提示|提示我?(一下)?|听(一遍)?提示)$/u.test(request)) {
     return hint ? { next: 'hint' as const, automatic: true } : none;
   }
-  const declined = /先别|不要|不用|不想|不需要|别给|别讲|自己(试|想|做|算|讲)|先到这|不做了/u.test(words);
+  // “我自己试试”和“我自己试了，还是不会”对按钮的要求相反。只管这一轮，孩子仍可自己点题下的帮助。
+  const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
+  const solo = /((自己|独立)(先|再|来)?|让我)(来|试(一?试)?看?|想(一?想)?|做(一?做)?|算(一?算)?|讲(一?讲)?)(一下|一会儿?)?[吧呀啊]?$/u.test(intent)
+    && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
+  if (solo || /(?:别|不要|不用|不需要)(?:给我|给)?(?:提示|提醒|讲|帮|告诉)|先到这|不做了/u.test(intent))
+    return { ...none, holdHelp: true as const };
+  const again = /还是(不会|不懂|没懂|不明白|不知道)|仍然不会/u.test(words);
+  const declined = /先别|不要|不用|不想|不需要|别给|别讲|先到这|不做了/u.test(last);
   const explaining = /我来讲|我会了|我懂了|明白了|算出来了|做完了|不会(说|讲|解释)|怎么(说|讲|解释)|说不清|看不清/u.test(words);
   if (done === 'example' || declined || explaining) return none;
-  const again = /还是(不会|不懂|没懂|不明白|不知道)|仍然不会/u.test(words);
   const showExample = done === 'hint' || started === 'example' || (!hint && again);
   const next: Help | null = showExample ? 'example' : hint ? 'hint' : null;
   const stuck = again || /(?<!会)不会(了|做|算|写|呀|啊|呢|[，。？！,.!?]|$)|不知道(从哪|怎么|该怎么)|卡住|想不出来|做不出|算不出|帮帮我/u.test(words);
   return { next, automatic: !!next && stuck };
 }
 
-export function practiceOfferNote({ next, automatic }: ReturnType<typeof practiceOffer>, hint: boolean): string {
+export function practiceOfferNote({ next, automatic, holdHelp }: ReturnType<typeof practiceOffer>, hint: boolean): string {
+  if (holdHelp) return '孩子要自己试或先停下。本轮不弹帮助气泡，不标出建议。';
   if (!next) return '本轮不标出建议按钮。';
   if (automatic) return '本轮应用会在你说完后标出「' + (next === 'hint' ? '给点提示' : '讲一讲') + '」，孩子点了才放。';
   const buttons = hint ? '「给点提示」「讲一讲」' : '「讲一讲」';

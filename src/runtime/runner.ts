@@ -985,12 +985,15 @@ export class Runner {
         const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
         if (context) {
           const started = page.kid.guidance?.[key], done = page.kid.guidanceDone?.[key];
+          // 同一大题的草稿共用，随书帮助分小问记。没有播放记录也可能得到过口头提示。
+          const sibling = !started && !done && Object.keys(page.kid.guidance ?? {}).some(k => k.startsWith(draftKey(q) + '/'));
           const changes = events.slice(from).flatMap(e => e.k === 'ink' && e.base === page.id && e.draft === key ? [e.edit ?? 'stroke'] : []);
           const wrote = changes.includes('stroke');
           const edited = changes.some(change => change !== 'stroke');
           inked.unshift(context.where + (wrote ? '这一轮选中这个小问时在草稿上动过笔。' : '')
             + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
-            + practiceProgress(started, done));
+            + practiceProgress(started, done)
+            + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
           if (matching && answer) {
             const offer = practiceOffer(opts.kidText, context.hint, started, done);
             practiceHelp = { base: page.id, key, hint: context.hint, ...offer };

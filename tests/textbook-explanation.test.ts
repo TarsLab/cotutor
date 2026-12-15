@@ -127,9 +127,23 @@ for (const words of ['我不知道从哪儿开始。', '我不会做这题', '�
   assert.deepEqual(practiceOffer(words, true, 'hint'), { next: 'hint', automatic: true }, words);
   assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: 'example', automatic: true }, words);
 }
-for (const words of ['我算出来了，可是我不知道怎么说。', '我不会说。', '先别讲，我想自己试。', '我不要提示。', '刚才不会，现在我会了。', '今天先到这儿。']) {
+for (const words of ['我算出来了，可是我不知道怎么说。', '我不会说。', '刚才不会，现在我会了。']) {
   assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: null, automatic: false }, words);
 }
+for (const words of [
+  '先别讲，我想自己试。', '我不要提示。', '今天先到这儿。', '这一题我自己来。', '我想自己试一试。', '我想自己先想一想。',
+  '这一小题我想自己试试，你先等等。', '我不会做，让我自己来。',
+]) {
+  assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: null, automatic: false, holdHelp: true }, words);
+}
+for (const words of [
+  '我自己试了，还是不会。', '我自己算不出来。', '我想自己试，给点提示吧', '我自己试了，不会做。',
+  '我自己想了半天，不知道从哪儿开始。', '我刚才不要提示，现在还是不会。',
+]) {
+  assert.deepEqual(practiceOffer(words, true), { next: 'hint', automatic: true }, words);
+}
+assert.equal(practiceOffer('自己算出来了，能换个讲法吗？', true).holdHelp, undefined);
+assert.equal(practiceOffer('我不想自己做。', true).holdHelp, undefined);
 for (const words of ['', '会不会是二十五？', '为什么这样移？', '我写了个二。']) {
   assert.deepEqual(practiceOffer(words, true), { next: 'hint', automatic: false }, words);
 }

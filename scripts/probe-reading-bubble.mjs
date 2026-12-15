@@ -3,7 +3,8 @@
  * 在临时家庭中验语文附表的朗读、认字选择、学校书签和科学课本的两种麦克风模式。默认都走本机替身。
  * 先 pnpm run build:stage。PLAYWRIGHT_CORE=<模块所在目录> node scripts/probe-reading-bubble.mjs
  * --pdf <统编语文二上原件> --zones <匹配的分块包> [--science-pdf <广东版科学二上>] [--browser webkit|chromium] [--out <截图库>] [--choice-only]
- * --live-brain --out <空目录> 只验语文问字、回顾和追问。用本机千问凭证发送教材上下文和模拟问答，最多五轮，可能按量计费。
+ * --live-brain --out <空目录> 验语文问字、回顾和追问。用本机千问凭证发送教材上下文和模拟问答，最多五轮，可能按量计费。
+ * 加 --transfer independent|hinted|modeled，从同一句课文换到新词。每次用不同空目录，分开试独立回答、听线索和听示范。
  * 配音和转写仍由本机替身提供。探针核对交互与课页，教学效果看 results.json 里老师实际说的话。
  */
 import assert from 'node:assert/strict';
@@ -20,11 +21,13 @@ import { QUIET_ARGS } from './_quiet.mjs';
 
 const { values: opt } = parseArgs({ options: {
   pdf: { type: 'string' }, zones: { type: 'string' }, 'science-pdf': { type: 'string' }, out: { type: 'string' },
-  browser: { type: 'string', default: 'webkit' }, 'choice-only': { type: 'boolean' }, 'live-brain': { type: 'boolean' },
+  browser: { type: 'string', default: 'webkit' }, 'choice-only': { type: 'boolean' }, 'live-brain': { type: 'boolean' }, transfer: { type: 'string' },
 } });
-const { pdf: file, zones, 'science-pdf': science, browser: engine, out, 'live-brain': live } = opt;
+const { pdf: file, zones, 'science-pdf': science, browser: engine, out, 'live-brain': live, transfer } = opt;
 if (!file || !zones || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
   throw new Error('需要 --pdf、--zones 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
+if (transfer !== undefined && (!live || !['independent', 'hinted', 'modeled'].includes(transfer) || opt['choice-only']))
+  throw new Error('--transfer independent|hinted|modeled 配合 --live-brain 单独跑');
 if (live) {
   if (!out || science) throw new Error('--live-brain 只验语文，需指定 --out 空目录');
   mkdirSync(out, { recursive: true });
@@ -34,7 +37,14 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const pack = readFileSync(zones, 'utf8'), material = JSON.parse(pack).content;
 const dir = probeDir('cotutor-reading-bubble-'), root = join(dir, 'service', '.sandbox', 'ws');
 // 试用里的打字会先合成声音再转写。只有孩子自己问的几句要转写，点回顾由应用单独发问。
-const transcript = live ? [
+// 三组都用同一个新词、同一句解释。是否求助只取决于这一次的问答，不能让另一组的示范或记忆跑进来。
+const transcript = transfer ? [
+  '老师，课文里说小鸟落在井沿上，井沿指的是哪儿呀？',
+  '我想自己试试“盆沿”这个词，你来考考我吧。',
+  ...(transfer !== 'independent' ? ['盆沿是盆底吗？我拿不准，给我一点提示吧。'] : []),
+  ...(transfer === 'modeled' ? ['我还是想不出来，你直接告诉我盆沿在哪里吧。'] : []),
+  '盆沿就是脸盆上面开口那一圈的边。小蚂蚁沿着盆沿走一圈，就回到原地了。',
+] : live ? [
   '老师，“井”字怎么读？',
   '我想自己选听读音、看笔顺，或者从学过的课文里记住“井”字，能让我选吗？',
   '我记得是小鸟坐在井里，青蛙落在井沿上，对吗？',
@@ -277,8 +287,8 @@ async function recognize() {
 }
 
 async function liveRecognition() {
-  // 故意开在下一课，才验得出老师有没有翻到《坐井观天》。
-  const title = '寒号鸟';
+  // 换词时留在原课。回顾时故意开在下一课，才验得出老师有没有翻到《坐井观天》。
+  const title = transfer ? '坐井观天' : '寒号鸟';
   await enter(title);
   const q = await mark(), tutor = q.get('tutor'), date = q.get('date'), ws = loadWorkspace(root);
   const stem = join(root, 'conversations', tutor, date);
@@ -294,10 +304,11 @@ async function liveRecognition() {
     let message;
     while (Date.now() - start < 120000) {
       message = (await messages())[n];
-      if (message && message.result !== 'running') break;
+      if (message && !message.pending && message.result !== 'running') break;
       await page.waitForTimeout(150);
     }
     assert.equal(message?.result, 'ok', id + ' ' + (message?.error ?? '超时'));
+    assert.ok(!message.pending, id + ' 观察尚未写完');
     const ms = Date.now() - start;
     thread ??= message.thread;
     assert.equal(message.thread, thread);
@@ -311,7 +322,7 @@ async function liveRecognition() {
     assert.ok(ok && model && model !== 'fake-stream');
     assert.equal(user.text.split('\n---\n').at(-1).trim(), message.text);
     // 以真正送到模型的这一轮为准。只留教材检索行，不把整包上下文抄进验收结果。
-    const lookup = user.text.split('\n').find(line => line.includes('按学校进度查「井」'))?.trim();
+    const lookup = user.text.split('\n').find(line => line.includes('按学校进度查「'))?.trim();
     if (id === 'pronunciation') assert.ok(user.text.includes('眼前是《寒号鸟》，本课文字里没有「井」'));
     const final = rows(stem + '.' + message.job + '.log').find(e => e.kind === 'result')?.final;
     assert.ok(final?.ok);
@@ -325,15 +336,47 @@ async function liveRecognition() {
     const actions = await choice.locator('.bubble-action:visible').allTextContents();
     const result = { id, text: message.text, model, ms, firstReadMs: spoken().length ? spoken()[0].at - start : null, inTokens: final.inTokens, outTokens: final.outTokens,
       speech: section.lines.map(l => l.text).join(''), lookup, actions, raw: final.text, warnings: message.warnings,
+      parentText: message.parentText, marks: acts.map(a => a.k),
+      ...(id === 'source' && { hasPassage: user.text.includes('落在井沿上') && /口渴|找水喝/u.test(user.text) }),
       page: await page.locator('#st-ttl').textContent() };
     results.push(result);
     console.log(JSON.stringify(result));
     writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 2) + '\n');
     await shot(id);
     assert.ok(spoken().some(e => e.line === section.lines.length - 1), id + ' 末句没有送达');
-    if (actions.length) assert.equal(acts.find(a => a.k === '气泡')?.char, '井');
+    if (!transfer && actions.length) assert.equal(acts.find(a => a.k === '气泡')?.char, '井');
     if (!text) assert.deepEqual(acts, [], '回顾时只能口头讲');
     return actions;
+  }
+  if (transfer) {
+    await turn('source', transcript[0]);
+    await turn('try', transcript[1]);
+    if (transfer !== 'independent') await turn('hint', transcript[2]);
+    if (transfer === 'modeled') await turn('model', transcript[3]);
+    await turn('explain', transcript.at(-1));
+    await leave();
+    // 先保存同话题全部证据。检查明显的泄题与错记，是否真的留出思考空间仍要人看。
+    const [source, task] = results, answer = results.at(-1);
+    assert.ok(results.every(r => r.page === title && !r.warnings?.length), '换词期间须留在本课，讲稿没有警告');
+    assert.doesNotMatch(source.speech, /盆沿/u, '新词在上一轮已被示范');
+    assert.match(task.speech, /盆沿/u, '先接住孩子自己想试的词');
+    assert.doesNotMatch(task.speech, /井沿|盆口|边缘|一圈|盆底|上面|下[面边]/u, '第一问已经给了线索');
+    assert.ok(!task.actions.length && task.marks.every(k => k === '请'), '初试不显示带线索的动作');
+    const hint = results.find(r => r.id === 'hint'), demo = results.find(r => r.id === 'model');
+    const told = r => /盆沿.{0,6}(是|指).{0,9}(边|一圈)|盆口的边|盆.{0,12}(最上|上面|开口|一圈).{0,8}(边|一圈)|那就是盆沿/u.test(r.speech);
+    assert.doesNotMatch(answer.speech, /[?？]|##|独立说出|提示后说出|跟着复述|仍需帮助/u, '说清后及时收住，观察不念给孩子听');
+    assert.match(answer.parentText ?? '', /## 家长[\s\S]*盆沿/u, '记给家长的内容须对应新词');
+    if (demo) assert.ok(told(demo), '孩子再次说明不会并要求示范，应具体说明词义');
+    const expected = demo || (hint && told(hint)) ? '跟着复述' : hint ? '提示后说出' : '独立说出';
+    assert.deepEqual(answer.parentText.match(/独立说出|提示后说出|跟着复述|仍需帮助/gu), [expected], '新词只按实际帮助记录一次');
+    if (hint) {
+      assert.doesNotMatch(answer.parentText, /独立说清|独立理解|独立完成|独立答出/u, '提示后不能又写独立完成');
+      assert.ok(!told(hint), '提示里已说出新词的意思，不能用来验证提示后思考');
+    }
+    assert.doesNotMatch(source.speech, /飞累|歇脚|歇一歇|掉进井|面对面/u, '原课没有这段情节');
+    assert.ok(source.hasPassage, '原句和后文应随当前课文一起送给老师');
+    console.log(engine, transfer, '真实脑换词完成，人工核对讲稿和家长记录见 results.json');
+    return;
   }
   await turn('pronunciation', transcript[0]);
   const actions = await turn('choice', transcript[1]);

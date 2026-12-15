@@ -48,7 +48,7 @@ export interface LessonSource {
   bookSubject?: string | null;
   /** 点「学过的课文」只听口头回顾。流式首句就可能带翻页动作，要和定稿一起拦。 */
   recallOnly?: true;
-  practiceHelp?: { base: string; key: string; hint: boolean; next: 'hint' | 'example' | null; automatic: boolean };
+  practiceHelp?: { base: string; key: string; hint: boolean; next: 'hint' | 'example' | null; automatic: boolean; holdHelp?: true };
   /** 本轮按教材版本、题目和播放位置核过的讲解所在页。 */
   guidePage?: string;
   examples?: { slot: number; name: string; printed: number }[];
@@ -444,7 +444,7 @@ function finalChoices(section: BoardSection, offer: LessonSource['practiceHelp']
   const keep = (a: LineAct) => a.name !== '气泡' && a.name !== '建议';
   const lines = section.lines.map(line => line.acts ? { ...line, acts: line.acts.filter(keep) } : line);
   const last = lines.at(-1);
-  if (!section.partial && last?.text.trim()) {
+  if (!offer?.holdHelp && !section.partial && last?.text.trim()) {
     if (suggest && offer.next) choices.push({ name: '建议', arg: offer.next === 'hint' ? '提示' : '讲解' });
     if (choices.length) lines[lines.length - 1] = { ...last, acts: [...(last.acts ?? []), ...choices] };
   }

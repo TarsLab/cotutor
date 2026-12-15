@@ -539,6 +539,8 @@ const ix = bookIndexOf();
   check('老师按本小问选动作，交给孩子端核对可用的讲法和顺序', !choice.suggestion && choice.bubble?.k === '气泡' &&
     choice.bubble.text === '先选一种吧！' && choice.bubble.actions.join() === '讲一讲,换个讲法,给点提示' &&
     choice.prompt.includes('气泡可选「给点提示」「讲一讲」'), JSON.stringify(choice.bubble));
+  const solo = await submit(practice, undefined, '提示和讲解都想看看，不过这题先让我自己试。');
+  check('同样的气泡动作，孩子明确先自己试时不主动弹出', !solo.bubble && !solo.suggestion && solo.prompt.includes('本轮不弹帮助气泡'));
   const staleChoice = await submit({ ...practice, revision: '0'.repeat(16) }, undefined, '提示和讲解都想看看');
   check('交题版本失效时，讲稿仍然能听，老师给的气泡不再生效', !staleChoice.bubble && !staleChoice.suggestion && !staleChoice.boards?.length);
   const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };
@@ -573,7 +575,8 @@ const ix = bookIndexOf();
   const right = { ...practice, key: draft + '/2' };
   const other = await submit(right, undefined, '我不会。');
   check('换到没有提示的小问，先口头引导，不沿用刚才的进度', other.prompt.includes('本轮不标出建议按钮')
-    && other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('这个小问已') && !other.suggestion);
+    && other.prompt.includes('右式 5 × 2 = 10') && other.prompt.includes('本小问没有提示或示范的播放记录')
+    && !other.prompt.includes('这个小问已') && !other.suggestion);
   const requested = await submit(right, undefined, '给我讲一讲。');
   check('明确想听讲解时可以直接标出', requested.suggestion?.k === '建议' && requested.suggestion.key === right.key && requested.suggestion.help === 'example');
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });

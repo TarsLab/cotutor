@@ -151,10 +151,12 @@ check('actText 说回原文', actText({ name: '看', arg: '第 3 题' }) === '[[
 }
 // ——— 给老师的那一页(assets/动作怎么写.md):里面写的每个动作都读得成 ———
 {
-  const all = [...actsGuide().matchAll(/\[\[([^\[\]]+)\]\]/g)].map((m) => m[1]);
+  const full = actsGuide('pinyin');
+  const all = [...full.matchAll(/\[\[([^\[\]]+)\]\]/g)].map((m) => m[1]);
   const wrong = all.filter((x) => readMark(x).kind !== 'act');
   check('动作怎么写.md:每个 [[ ]] 都是读得成的动作', all.length >= 15 && !wrong.length, wrong.join(' / '));
   const g = actsGuide();
+  check('只有开了拼音字卡才给老师看摆字卡的例子', full.includes('[[摆 字卡 ') && !g.includes('摆 字卡') && g.includes('[[气泡 '));
   check('递给老师的那一页剥掉了给人看的注释', g.startsWith('# 讲稿与动作怎么写') && !g.includes('给人看'), g.slice(0, 80));
   for (const t of ['math-tutor', 'chinese-tutor']) {
     const text = readFileSync(new URL(`../grades/grade-2/agents/${t}/activities/课本.md`, import.meta.url), 'utf8');

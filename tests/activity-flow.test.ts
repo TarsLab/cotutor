@@ -27,6 +27,7 @@ const { startReplay } = await import('../src/app/replay.ts');
 const { main } = await import('../src/app/cli/main.ts');
 const { renderContextPack } = await import('../src/runtime/context/context-pack.ts');
 const { evalActivity } = await import('../src/app/activity-eval.ts');
+const { activityParts } = await import('../src/runtime/runner.ts');
 const { root } = await initWorkspace({ slug: 'ming', name: '小明' });
 // 家长自己加的一份 activity(tests/_activity-sample.ts):带参数、裁段,多带一种老师没有的卡
 writeFileSync(join(root, 'agents', 'chinese-tutor', 'activities', `${SAMPLE_NAME}.md`), SAMPLE_ACTIVITY);
@@ -66,6 +67,10 @@ const kidSend = (tutor: string, body: unknown) => liveSend(ctx, tutor, body);
 
 try {
   check('样本在老师的家里', readFileSync(join(root, 'agents', 'chinese-tutor', 'activities', '练词.md'), 'utf8').includes('name: 练词'));
+  const book = await activityParts(ctx.ws, 'chinese-tutor', { name: '课本', params: {} });
+  const homework = await activityParts(ctx.ws, 'chinese-tutor', { name: '检查作业', params: {} });
+  check('语文课本问字用气泡，作业本才有摆字卡的例子', !!book && book.guide.includes('[[气泡 ') &&
+    ![book.body, book.guide].some(text => text.includes('摆 字卡')) && !!homework?.guide.includes('[[摆 字卡 '));
 
   const first = await ctx.runner.send('chinese-tutor', { from: 'kid', text: '我来出题', activity: { name: '练词', params: { 词: ['播种','睡大觉','羞愧'] } }, newThread: true });
   await first.done;

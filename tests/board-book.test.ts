@@ -346,8 +346,9 @@ const ix = bookIndexOf();
   check('孩子自己按「目录」回去的:孩子做的里说一句', backSlate.did.includes('自己按「目录」翻回了目录'), JSON.stringify(backSlate.did));
   check('课名不是字的 open:收不下', (await kidSend(ctx, T, { text: '', open: 5, thread })).status === 400);
   now = new Date(2026, 10, 14, 10, 10);
-  const asked = await kidSend(ctx, T, { text: '教我认井字', thread });
+  const asked = await kidSend(ctx, T, { text: '教我认井字，“井”字怎么读？', thread });
   await wait();
+  check('旧课问字，给老师注明本课里找不到原字', typeof asked.json.job === 'string' && promptOf(asked.json.job).includes('本课文字里没有「井」'));
   const spoken = index().messages.find(m => m.job === asked.json.job)?.section?.lines.at(-1);
   const word = spoken?.acts?.[0]?.do;
   check('课本上问一个字，气泡只跟在末句动作里，话里不念按钮名', spoken?.text === '我们看看这个字。' &&

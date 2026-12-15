@@ -58,6 +58,9 @@ export function teacherReply(body: ChatBody): FakeReply {
   // 真数学课本的页面探针(人教版数学二年级上册):6的乘法口诀从例 4 起
   // 讲一讲乱序排在提示前，还给了一颗当前用不了的换讲法，验孩子端按题目重排、过滤。
   if (msg.includes('提示和讲解都想看看')) return { text: '先看看最下面一排。[[气泡 先选一种吧！ 讲一讲、换个讲法、给点提示]]' };
+  if (msg.includes('刚才把那块转过去')) return { text: '还可以把两排凑成十。[[气泡 换个办法试试？ 换个讲法]]' };
+  if (msg.includes('我只算到二十')) return { text: '哪一排还没配过对呢？' };
+  if (msg.includes('两个十再加五')) return { text: '这下每一排都数到了。' };
   // 交草稿时故意重复建议提示，验应用能按本小问进度改成讲解。孩子开口求助时不写动作。
   if (prompt.includes('本轮第一张附图是选中的题目和孩子的草稿') && msg.includes('给老师看')) {
     if (/这个小问已(开始过|播完)示范讲解/u.test(prompt)) return { text: '你是怎么知道移动前后方格一样多的？' };

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * 用人教数学二上第 76 页的右图验「课本」老师。每组在新沙盒录模拟笔迹，实际教学话术留给人看。
- * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-feedback.mjs --pdf <原件> --out <空目录> [--case correction|partial|sum|unclear|reason|help|bubble] [--live-brain]
- * 先 pnpm run build:stage。默认测试替身。--live-brain 用本机千问凭证发送题图与临时家庭的教学上下文，整套九轮，可能按量计费。
+ * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-feedback.mjs --pdf <原件> --out <空目录> [--case correction|partial|sum|unclear|reason|help|bubble|switch|misconception] [--live-brain]
+ * 先 pnpm run build:stage。默认测试替身。--live-brain 用本机千问凭证发送题图与临时家庭的教学上下文，整套十四轮，可能按量计费。
+ * results.json 分开记脑的原文、落地讲稿和孩子端按钮。建议可能由应用按播放进度补上，教学效果还要逐轮看原话和对应题图。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,11 +16,16 @@ import { pageService } from './_page-service.mjs';
 const { values: opt } = parseArgs({ options: {
   pdf: { type: 'string' }, out: { type: 'string' }, case: { type: 'string', multiple: true }, 'live-brain': { type: 'boolean' },
 } });
-const cases = ['correction', 'partial', 'sum', 'unclear', 'reason', 'help', 'bubble'];
+const cases = ['correction', 'partial', 'sum', 'unclear', 'reason', 'help', 'bubble', 'switch', 'misconception'];
 // 试用模式打字会先合成语音再转写。替身必须逐轮回传原话，下面还要检查实际发给脑的消息。
 const bubble = '提示和讲解都想看看，能让我选吗？';
 const reason = '我算出来了，可是我不知道怎么说。';
 const blank = '我不知道从哪儿开始。', stuck = '我听完提示还是不会。';
+const change = '刚才把那块转过去我还是没看懂，能换个办法讲吗？';
+const missing = '一加九是十，三加七也是十。我只算到二十，漏了哪里？';
+const explained = '还有中间那一排五个，两个十再加五，一共二十五个。';
+const same = '我写的是二十五，因为原图上五排每一排都是五个，五五二十五。';
+const recount = '我看清了，原来不一样！从上往下是一、三、五、七、九，加起来才是二十五。';
 if (!opt.pdf || !opt.out || !process.env.PLAYWRIGHT_CORE || opt.case?.some(c => !cases.includes(c)))
   throw new Error('需要 --pdf、--out 和 PLAYWRIGHT_CORE，可选 --case ' + cases.join('|'));
 const { webkit } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
@@ -33,7 +39,10 @@ const browser = await webkit.launch();
 try {
   for (const name of new Set(opt.case ?? cases)) {
     const dir = probeDir('cotutor-math-feedback-');
-    const transcript = name === 'bubble' ? [bubble] : name === 'help' ? (opt['live-brain'] ? [blank, stuck] : [blank, blank, stuck]) : name === 'reason' ? [reason] : [];
+    const transcript = {
+      bubble: [bubble], help: opt['live-brain'] ? [blank, stuck] : [blank, blank, stuck],
+      reason: [reason], switch: [change, missing, explained], misconception: [same, recount],
+    }[name] ?? [];
     const service = await pageService(dir, { sandbox: true, mathTextbook: resolve(opt.pdf), liveMathBrain: opt['live-brain'], transcript, audioMs: 180 });
     try {
       const root = join(dir, 'service', '.sandbox', 'ws');
@@ -91,6 +100,26 @@ async function run(page, base, root, name) {
   await stage.locator('.bk-hint').waitFor({ timeout: 8000 });
 
   const choice = page.locator('#st-choice'), actions = choice.locator('.bubble-action');
+  if (name === 'switch') {
+    // 先收起播完时应用自己给的选择。追问之后重新出现的按钮才算这一轮老师挑的。
+    await stage.locator('.bk-explain').tap();
+    await finishGuide('切拼');
+    await submit('change', change, '切拼');
+    await actions.filter({ hasText:'换个讲法' }).tap();
+    await finishGuide('配十');
+    await submit('missing', missing, '配十');
+    await submit('explained', explained, '配十');
+    return;
+  }
+  async function finishGuide(method) {
+    await stage.locator('.bk-guide[data-method="' + method + '"]').waitFor();
+    await page.locator('#st-pp.on').waitFor();
+    await page.locator('#st-pp:not(.on)').waitFor({ timeout:60000 });
+    await choice.waitFor();
+    assert.deepEqual(await actions.allTextContents(), ['换个讲法', '再听一遍']);
+    await page.locator('#cv-hold').tap();
+    await choice.waitFor({ state:'hidden' });
+  }
   if (name === 'bubble') {
     assert.equal(await page.locator('#st-play:visible, #st-read:visible').count(), 0);
     await page.locator('#cv-hold').tap();
@@ -157,6 +186,12 @@ async function run(page, base, root, name) {
   } else if (name === 'unclear') {
     await stroke(399, [[5,4],[20,5],[4,13],[21,16],[4,31],[21,6],[11,34],[15,0],[3,19],[24,23],[4,18],[20,33],[6,8],[18,28],[4,32],[20,17]]);
     await submit('unclear');
+  } else if (name === 'misconception') {
+    // 数值一直正确，第一遍的理由却不成立。两轮只换孩子的口述，看老师能否先追问、再收住。
+    await five();
+    await submit('same', same);
+    await submit('recount', recount);
+    assert.ok(readFileSync(join(opt.out, 'same.jpg')).equals(readFileSync(join(opt.out, 'recount.jpg'))));
   } else if (name === 'partial') await submit('partial');
   else if (name === 'reason') {
     await five();
@@ -181,7 +216,7 @@ async function run(page, base, root, name) {
     await submit('stuck', stuck);
   }
 
-  async function submit(id, text = '') {
+  async function submit(id, text = '', guide = '') {
     const n = turns.length, start = Date.now();
     if (text) {
       if (!await page.locator('#typed').isVisible()) await page.locator('#cv-type').tap();
@@ -203,7 +238,14 @@ async function run(page, base, root, name) {
     const sent = run.prompt.split('\n---\n').at(-1).trim();
     assert.equal(sent, text || '(给老师看,没说话)');
     assert.match(run.prompt, /孩子选中 PDF 第81张.*右图/u);
-    assert.ok(run.prompt.includes('本小问备课核对') && run.prompt.includes('本轮第一张附图是选中的题目和孩子的草稿'));
+    if (guide) {
+      assert.ok(run.prompt.includes('本轮第一张附图是提问时书上的定格画面。'));
+      assert.ok(run.prompt.includes('这个小问已播完示范讲解') && run.prompt.includes('讲法「' + shape.explanation.methods.find(m => m.id === guide).name + '」'));
+      assert.ok(run.prompt.includes('讲解还开着，气泡可选「换个讲法」「再听一遍」'));
+    } else {
+      assert.ok(run.prompt.includes('本小问备课核对') && run.prompt.includes('本轮第一张附图是选中的题目和孩子的草稿'));
+      assert.ok(run.prompt.includes('原图从上到下每排格数依次为1、3、5、7、9'));
+    }
     if (id === 'interrupted') assert.ok(run.prompt.includes('这个小问已开始过提示') && !run.prompt.includes('这个小问已播完提示'));
     if (id === 'stuck') assert.ok(run.prompt.includes('本次只播放提示') && run.prompt.includes('这个小问已播完提示'));
     if (id === 'corrected') assert.ok(run.prompt.includes('改动过草稿'));
@@ -223,32 +265,43 @@ async function run(page, base, root, name) {
     const acts = [...(section.acts ?? []), ...section.lines.flatMap(l => l.acts ?? [])];
     const offers = acts.filter(a => a.do?.k === '建议').map(a => a.do.help);
     const suggestion = offers[0] ?? null;
-    if (id === 'blank' || id === 'interrupted' || id === 'stuck') {
-      assert.deepEqual(offers, [id === 'stuck' ? 'example' : 'hint'], '按本小问实际播完的进度标出一个按钮');
-      if (!opt['live-brain']) assert.doesNotMatch(final.text, /\[\[建议/u, '替身不写建议，验证应用仍会标出按钮');
-    }
-    if (id === 'reason') assert.deepEqual(offers, [], '说不出做法时不标出讲解');
     const history = readFileSync(stem + '.' + thread + '.brain.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const { model, ok, user } = history.at(-1);
     assert.ok(ok && user.text === run.prompt);
     assert.deepEqual(user.boards, run.boards);
     assert.ok(!message.warnings?.some(w => w.startsWith('照片 ')), '模型未收到题图');
+    assert.ok(model);
     assert.equal(model === 'fake-stream', !opt['live-brain']);
     await until(() => reads.some(e => e.job === job && e.line === section.lines.length - 1), ms + 20000);
     const firstReadMs = reads.find(e => e.job === job).at - start;
-    const result = { id, text, model, ms, firstReadMs, inTokens: final.inTokens, outTokens: final.outTokens, speech: section.lines.map(l => l.text).join(''), suggestion, raw: final.text, warnings: message.warnings };
+    const bubbles = acts.filter(a => a.do?.k === '气泡');
+    // 「请说」结束时提示孩子接话，老师签不会进入普通闲置态。
+    await page.locator('#cv-hold:is([data-voice="idle"],[data-voice="turn-hold"])').waitFor({ timeout:15000 });
+    const buttons = await page.locator('#st-choice:visible .bubble-action').allTextContents();
+    const marked = await stage.locator('[data-suggested]').allTextContents();
+    const result = { id, text, model, ms, firstReadMs, inTokens: final.inTokens, outTokens: final.outTokens,
+      speech: section.lines.map(l => l.text).join(''), suggestion, marked, buttons, guide, raw: final.text, warnings: message.warnings };
     console.log(JSON.stringify(result));
-    if (id === 'bubble') {
-      assert.equal(acts.filter(a => a.do?.k === '气泡').length, 1, result.raw);
-      await choice.waitFor({ timeout:15000 });
-      if (!opt['live-brain']) assert.equal(await choice.locator('.bubble-say').textContent(), '先选一种吧！');
-    }
-    if (suggestion) await stage.locator((suggestion === 'hint' ? '.bk-hint' : '.bk-explain') + '[data-suggested]').waitFor({ timeout: 15000 });
-    await page.waitForTimeout(500);
-    assert.equal(await stage.locator('[data-suggested]').count(), suggestion ? 1 : 0);
-    assert.equal(await stage.locator('.bk-guide').count(), 0);
     await page.screenshot({ path: join(opt.out, id + '.png') });
     results.push(result);
     writeFileSync(join(opt.out, 'results.json'), JSON.stringify(results, null, 2) + '\n');
+    if (opt['live-brain']) assert.deepEqual(message.warnings ?? [], [], id + ' 有未执行的动作或讲稿警告');
+    if (id === 'blank' || id === 'interrupted' || id === 'stuck') {
+      assert.deepEqual(offers, [id === 'stuck' ? 'example' : 'hint'], '按本小问实际播完的进度标出一个按钮');
+      if (!opt['live-brain']) assert.doesNotMatch(final.text, /\[\[建议/u, '替身不写建议，验证应用仍会标出按钮');
+    }
+    if (id === 'bubble' || id === 'change') {
+      assert.equal(bubbles.length, 1, result.raw);
+      if (id === 'change') assert.equal(buttons[0], '换个讲法', result.raw);
+      else if (!opt['live-brain']) assert.equal(await choice.locator('.bubble-say').textContent(), '先选一种吧！');
+    }
+    if (['reason','missing','explained','recount'].includes(id)) {
+      assert.deepEqual(offers, [], result.raw);
+      assert.deepEqual(buttons, [], result.raw);
+    }
+    assert.equal(marked.length, suggestion ? 1 : 0);
+    if (suggestion) assert.equal(await stage.locator((suggestion === 'hint' ? '.bk-hint' : '.bk-explain') + '[data-suggested]').count(), 1);
+    assert.equal(await stage.locator('.bk-guide').count(), guide ? 1 : 0);
+    if (guide) assert.equal(await stage.locator('.bk-guide').getAttribute('data-method'), guide, '等孩子自己点才换讲法');
   }
 }

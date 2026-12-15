@@ -155,7 +155,7 @@ interface LessonSlateOptions extends Pick<SendInput, 'guide' | 'guideImage' | 'p
   refreshGuide: boolean;
   math: boolean;
   verify: string | null;
-  practiceText: string;
+  kidText: string;
   fresh: readonly string[];
   /** 孩子这条带来的小课堂观看记录。 */
   did?: readonly string[];
@@ -309,7 +309,7 @@ export async function activityParts(ws: Workspace, tutor: string, run: ActivityR
   const a = await readActivity(ws, tutor, run.name);
   if (!a?.tutor) return null;
   const body = renderTutorSection(a, { params: run.params }) ?? '';
-  return { body, guide: actsGuide(), memory: activityMemory(ws, tutor, run.name) };
+  return { body, guide: actsGuide(a.cards), memory: activityMemory(ws, tutor, run.name) };
 }
 
 /** 一个 activity 自己那篇记忆认谁:agent: <老师>/<activity>,文件名 <老师显示名>·<activity> */
@@ -966,6 +966,13 @@ export class Runner {
         for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
       }
       teacher = opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes);
+      // lookup 可能来自别课。按本课裁过的正文核对单字，免得老师在当前页找旧课的句子。
+      if (page.kind === 'book' && page.title !== BOOK_TOC && x.src.bookSubject === '语文' && pages.length) {
+        const word = askedWord(opts.kidText);
+        if (word && /^\p{Script=Han}$/u.test(word) && !pages.some(p => p.lines.some(l => l.text.includes(word)))) {
+          teacher.unshift(`眼前是《${page.title}》，本课文字里没有「${word}」。lookup 的出处只供口头回想。本页找不到这个字，不能对它或旧课原句用「看」「圈」「划」「加点」。认字可用气泡。`);
+        }
+      }
       if (guide?.choices.length && page.kind === 'book' && page.layout === 'math') {
         teacher.unshift('讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。');
       }
@@ -985,7 +992,7 @@ export class Runner {
             + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
             + practiceProgress(started, done));
           if (matching && answer) {
-            const offer = practiceOffer(opts.practiceText, context.hint, started, done);
+            const offer = practiceOffer(opts.kidText, context.hint, started, done);
             practiceHelp = { base: page.id, key, hint: context.hint, ...offer };
             teacher = [practiceOfferNote(offer, context.hint), context.reference, ...context.prep];
           } else teacher.unshift(...context.prep);
@@ -1330,7 +1337,7 @@ export class Runner {
     const verify = math && !photos.length && input.from === 'kid' && (input.action === 'submit' || /[写填](?!好|完)|答案|看清|看看|核对|检查|读作|对[吗不]|看得清/.test(text)) ? text : null;
     const slate = les ? await this.lessonSlate(ws, tutor, date, thread, job, les, now, {
       compact, refreshGuide: compact || !session || last?.result !== 'ok', math, verify, fresh: photos,
-      practiceText: input.from === 'kid' ? input.text : '',
+      kidText: input.from === 'kid' ? input.text : '',
       guide: input.guide, guideImage: input.guideImage, practice: input.practice, did: input.lecture ? lectureDid(lecture, input.lecture, marks) : [],
       reads: !actDef || actDef.tools.some(t => t.tool === '认字'),
     }) : null;

@@ -77,6 +77,8 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const hint = !!hintEnd && hintEnd <= end && hintEnd < (start.partSteps ? end : steps.length)
     && !steps.slice(q.start, hintEnd).some(s => s.write?.length);
   const reference = practiceReference(zone, steps.slice(q.start, end), !q.start && end === steps.length);
+  // 从原图的方格数据取各排数量。老师只看切拼后的算式，很容易把原图的相邻两排数差说错。
+  const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
   const prep = (zone.teacher?.prep ?? []).filter(t => {
     const method = methods.find(m => m.id === t.method);
     return method && (!method.forHit || method.forHit === hit);
@@ -86,6 +88,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
     hint,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
+      grid && '原图从上到下每排格数依次为' + grid.rows.map(([, count]) => count).join('、') + '。只供核对，留给孩子数。',
       zone.teacher?.goal && '练习目标：' + zone.teacher.goal,
       zone.teacher?.hint && '提示：' + zone.teacher.hint,
       zone.teacher?.note,

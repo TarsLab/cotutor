@@ -1,4 +1,4 @@
-/** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题验收可单独启用真脑。 */
+/** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题、语文问字验收可单独启用真脑。 */
 import { createServer } from 'node:http';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -9,12 +9,18 @@ import { startFakeRealtime } from '../tests/_fake-realtime.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
 
 export async function pageService(dir, options = {}) {
-  if (options.liveMathBrain && !(process.argv.includes('--live-brain') && options.sandbox && options.mathTextbook && process.env.HOME))
-    throw new Error('真脑验收仅限 --live-brain 指定的数学课本沙盒');
+  const live = options.liveMathBrain || options.liveChineseBrain;
+  if (live) {
+    const math = options.liveMathBrain && options.mathTextbook && !options.liveChineseBrain && !options.chineseTextbook;
+    const chinese = options.liveChineseBrain && options.chineseTextbook && !options.liveMathBrain && !options.mathTextbook;
+    if (!process.argv.includes('--live-brain') || !process.env.HOME || !options.sandbox || !(math || chinese)
+        || options.scienceTextbook || options.textbook || options.homePage || options.tutor)
+      throw new Error('真脑验收仅限 --live-brain 指定的数学交题或语文认字课本沙盒');
+  }
   const home = join(dir, 'service');
   mkdirSync(home);
   const args = [fileURLToPath(import.meta.url), home, JSON.stringify(options)];
-  if (options.liveMathBrain) args.push(process.env.HOME);
+  if (live) args.push(process.env.HOME);
   const child = spawn(process.execPath, args, {
     env: { ...process.env, HOME: home, USERPROFILE: home },
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],

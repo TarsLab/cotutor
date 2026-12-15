@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { PROBE_WAV, QUIET_ARGS } from './_quiet.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const outAt = process.argv.indexOf('--out');
@@ -40,7 +40,8 @@ const { TRIAL_KID_VOICE } = await import(join(repo, 'src', 'app', 'http', 'trial
 
 const fake = await startFakeRealtime();
 fake.audioMs = 600;
-const tts = await startFakeTts({ tone: true });
+// 这里是给语音检测的模拟输入，必须有非零采样。输出由 QUIET_ARGS 静音。
+const tts = await startFakeTts({ wav: PROBE_WAV, vadVoice: TRIAL_KID_VOICE });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 const { startFakeTeacher } = await import(join(repo, 'tests', '_fake-teacher.ts'));
 const teacher = await startFakeTeacher();

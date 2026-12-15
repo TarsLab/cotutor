@@ -356,6 +356,15 @@ main {
   border-radius: 3px;
   background: #e4e1d5;
 }
+/* 除法表有一百多步。短段随时间轴缩小，避免固定间距把末尾挤到剧本栏。 */
+.timeline.dense {
+  gap: 0.15%;
+  min-width: 0;
+}
+.timeline.dense .seg {
+  min-width: 0;
+  border-radius: 0;
+}
 .timeline .seg.past {
   background: #c7d9d2;
 }

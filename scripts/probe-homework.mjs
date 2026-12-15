@@ -17,7 +17,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { PROBE_WAV, QUIET_ARGS } from './_quiet.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -62,7 +62,7 @@ const { root } = await initWorkspace({ slug: 'ray', name: 'Ray', dir: join(tmp, 
 const { openSandbox } = await import('../src/app/cli/sandbox.ts');
 const wsRoot = (await openSandbox(root)).root;
 const { startFakeTts } = await import('../tests/_fake-tts.ts');
-const tts = await startFakeTts({ tone: true });
+const tts = await startFakeTts({ wav: PROBE_WAV });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 const answer = '小狗抬头看着男孩';
 fake.kidText = picture ? answer : '写两行';

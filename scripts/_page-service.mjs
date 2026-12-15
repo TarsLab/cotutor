@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { startFakeTeacher } from '../tests/_fake-teacher.ts';
 import { startFakeRealtime } from '../tests/_fake-realtime.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
+import { PROBE_WAV } from './_quiet.mjs';
 
 export async function pageService(dir, options = {}) {
   const live = options.liveMathBrain || options.liveChineseBrain;
@@ -33,6 +34,24 @@ export async function pageService(dir, options = {}) {
   });
   return {
     base,
+    // 后一句要听了上一轮老师的话才能生成。等临时服务收好这句转写，再从页面按发送。
+    async enqueueTranscript(text) {
+      await new Promise((resolve, reject) => {
+        const finish = error => {
+          clearTimeout(timer);
+          child.off('message', received);
+          child.off('exit', stopped);
+          if (error) reject(error);
+          else resolve();
+        };
+        const received = msg => { if (msg === 'queued') finish(); };
+        const stopped = () => finish(new Error('临时通话已结束'));
+        const timer = setTimeout(() => finish(new Error('模拟转写未确认')), 5000);
+        child.once('exit', stopped);
+        child.on('message', received);
+        child.send({ transcript: text }, error => { if (error) finish(error); });
+      });
+    },
     async close(browser) {
       if (browser && browser.exitCode === null && browser.signalCode === null) {
         const closed = new Promise((resolve) => browser.once('exit', resolve));
@@ -54,8 +73,14 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const mouth = await startFakeRealtime();
   if (Array.isArray(transcript)) mouth.kidTexts = transcript;
   else if (transcript) mouth.kidText = transcript;
+  process.on('message', msg => {
+    if (typeof msg?.transcript !== 'string') return;
+    mouth.kidTexts.push(msg.transcript);
+    process.send('queued');
+  });
   if (audioMs) mouth.audioMs = audioMs;
-  const tts = await startFakeTts({ tone: true });
+  const { TRIAL_KID_VOICE } = await import('../src/app/http/trial-voice.ts');
+  const tts = await startFakeTts({ wav: PROBE_WAV, vadVoice: homePage || openMic ? TRIAL_KID_VOICE : undefined });
   if (teacher) process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
   process.env.COTUTOR_LIVE_ENDPOINT = mouth.endpoint;
   process.env.COTUTOR_TTS_ENDPOINT = tts.url;

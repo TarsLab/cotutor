@@ -2843,18 +2843,13 @@ __REEL_DOCK_JS__
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || (p.kind === 'photo' && p.read))); };
   const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && (p.layout === 'math' || p.layout === 'prose') && p.title !== '目录'); };
   const guideMethod = () => RD.guide && RD.info[RD.k]?.guide?.methods.find(m => m.id === RD.guide.method);
-  // 同一题可以分组练习。「换个讲法」只在这一组里换。
-  const guideChoices = () => {
-    const method = guideMethod();
-    return method ? RD.info[RD.k].guide.methods.filter(other => other.topic === method.topic && (other.forStep === undefined || other.forStep === RD.guide.defaultFrom)) : [];
-  };
   const guidePosition = () => {
     const info = RD.info[RD.k]?.guide, material = LS.material;
     if (!guideOk() || zrOn() || material?.page !== RD.at || RD.at !== LS.l.at) return null;
     if (!RD.guide) return RD.closedGuide?.revision === material.revision ? RD.closedGuide : null;
     if (!info || !RD.mode || RD.revision !== material.revision) return null;
     const { id, method, from, fraction } = RD.guide;
-    return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from,
+    return { base: RD.at, revision: material.revision, generation: material.generation, page: info.page, id, method, from, origin: RD.guide.defaultFrom,
       step: RD.s, fraction, audio: Boolean(RD.guideAudio), done: RD.done, ...(RD.guide.clip ? { clip: RD.guide.clip } : {}) };
   };
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
@@ -2916,15 +2911,16 @@ __REEL_DOCK_JS__
     PLAY.reader = true;
     playRec({ k: 'reader', audio, rate, pos: Math.round((audioEl.currentTime || 0) * 1000) });
   };
-  /** 换讲法可能从新讲稿的第 0 步起播，小问仍以原讲稿的起点为准。 */
+  /** 暂停后继续、音频切到字幕都只算一次。换一种讲法即使同为提示，也要报给老师。 */
+  let startedGuide = null;
   const recordGuide = (done) => {
     const q = LS.l?.practice, g = RD.guide;
     if (!g || !q || RD.at !== LS.l.at || q.page !== RD.info[RD.k]?.guide?.page || q.zone !== g.id || q.start !== g.defaultFrom) return;
-    const help = g.clip === 'hint' ? 'hint' : 'example';
-    const key = practiceKey(q), prior = lessonPage(LS.l)?.kid[done ? 'guidanceDone' : 'guidance']?.[key];
+    if (!done && startedGuide === g) return;
+    startedGuide = done ? null : g;
+    const help = guideHint(g) ? 'hint' : 'example';
     LS.answer = null;
-    if (prior === help || prior === 'example') return;
-    const event = { key, help, ...(done ? { done: true } : {}) };
+    const event = { key: practiceKey(q), help, method: g.method, ...(g.clip === 'peek' ? { peek: true } : {}), ...(done ? { done: true } : {}) };
     lsKid({ t: 'guided', ...event }, { k: 'guided', ...event });
   };
   const readMode = (m) => {
@@ -3179,15 +3175,16 @@ __REEL_DOCK_JS__
       ? guide.methods.find(t => t.id === (m.guideMethod ?? guide.methods[0].id)) : null;
     if (m.guideStep !== undefined ? !method || m.guideStep < 0 || m.guideStep >= method.captions.length : !readOk()) return;
     if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
-    if (m.hint && !method?.clips?.[m.guideStep]?.hint) return;
+    const hint = m.peek ? 'peek' : m.hint ? 'hint' : '';
+    if (hint && !method?.clips?.[m.guideStep]?.[hint]) return;
     unlock();
     const going = LV.model.status === 'reading' && !zrOn() && !RD.one;
     readerReset();
     readHalt();
     clearGuide();
     if (method) {
-      const clips = method.clips?.[m.guideStep], clip = m.hint ? 'hint' : clips?.part ? 'part' : '';
-      RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.guideStep, fraction: 0,
+      const clips = method.clips?.[m.guideStep], clip = hint || (clips?.part ? 'part' : '');
+      RD.guide = { id: guide.id, method: method.id, from: m.guideStep, defaultFrom: m.origin ?? m.guideStep, fraction: 0,
         ...(clip ? { clip, count: clips[clip] } : {}) };
     }
     const kind = readKind(m.k);
@@ -3222,7 +3219,7 @@ __REEL_DOCK_JS__
       const active = LS.l?.practice ? RD.info.findIndex(pt => pt.guide?.id === LS.l.practice.zone) : -1;
       RD.k = active >= 0 ? active : readSpot(); RD.s = 0; RD.resume = false;
     }
-    if (RD.done) { RD.s = RD.guide?.from ?? 0; RD.resume = false; if (RD.guide) RD.guide.fraction = 0; }
+    if (RD.done) { RD.s = RD.guide?.from ?? 0; RD.resume = false; if (RD.guide) { RD.guide.fraction = 0; startedGuide = null; } }
     RD.one = false; RD.done = false; RD.from = -1;
     readGo();
   };
@@ -3235,10 +3232,13 @@ __REEL_DOCK_JS__
     readHalt();
     clearGuide();
     if (LS.l?.practice) {
-      const question = guide && RD.info[k].box ? { page: guide.page, zone: guide.id, box: RD.info[k].box, start: 0 } : undefined;
+      const question = guide && RD.info[k].box ? { page: guide.page, zone: guide.id, box: guide.practiceBoxes?.[0] ?? RD.info[k].box, start: 0 } : undefined;
       lsKid({ t: 'practice', question }, { k: 'practice', question });
     }
-    if (guide) RD.guide = { id: guide.id, method: guide.methods[0].id, from: 0, defaultFrom: 0, fraction: 0 };
+    if (guide) {
+      const first = guide.methods[0], count = first.clips?.[0]?.part;
+      RD.guide = { id: guide.id, method: first.id, from: 0, defaultFrom: 0, fraction: 0, ...(count ? { clip: 'part', count } : {}) };
+    }
     RD.k = k; RD.s = 0; RD.one = false; RD.done = false; RD.resume = false; RD.stopAt = null; RD.from = -1;
     readGo();
   };
@@ -3319,8 +3319,8 @@ __REEL_DOCK_JS__
     $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
     $('#stage').classList.toggle('book-suggestion', Boolean(d.read?.suggestion));
     $('#st-guide-tools').hidden = !guided || REEL;
-    $('#st-guide-other').hidden = !guided || guided.clip === 'hint' || guideChoices().length < 2;
-    $('#st-guide-full').hidden = guided?.clip !== 'hint';
+    $('#st-guide-other').hidden = !guided || guideHint(guided) || guideChoices().length < 2;
+    $('#st-guide-full').hidden = !guideHint(guided);
     $('#st-guide-close').textContent = LS.l?.practice ? '我来试试' : '收起';
     choiceUi(d.choice);
     readerUi(d);
@@ -3363,18 +3363,13 @@ __REEL_DOCK_JS__
   $('#st-pp').addEventListener('click', readToggle);
   $('#st-guide-full').addEventListener('click', () => {
     const g = RD.guide;
-    if (!g || g.clip !== 'hint' || REEL) return;
-    readTap({ k: RD.k, s: 0, page: RD.at, parts: RD.parts, nos: RD.nos, info: RD.info, guideStep: g.from, guideMethod: g.method });
+    if (guideHint(g)) playChoice(RD.k, guideChoices().find(o => o.method === g.method));
   });
   $('#st-guide-other').addEventListener('click', () => {
     const g = RD.guide, methods = guideChoices();
-    if (!g || !methods?.length || REEL) return;
-    unlock(); readHalt();
-    const index = methods.findIndex(m => m.id === g.method);
-    const selected = (index + 1) % methods.length, from = selected === 0 ? g.defaultFrom : 0;
-    const count = methods[selected].clips?.[from]?.part;
-    RD.guide = { id: g.id, defaultFrom: g.defaultFrom, method: methods[selected].id, from, fraction: 0, ...(count ? { clip: 'part', count } : {}) };
-    RD.s = from; RD.from = -1; RD.done = RD.resume = false; RD.clock = null; readGo();
+    if (!g || methods.length < 2) return;
+    const index = methods.findIndex(o => o.method === g.method);
+    if (index >= 0) playChoice(RD.k, methods[(index + 1) % methods.length]);
   });
   $('#st-guide-close').addEventListener('click', () => {
     if (!RD.guide || REEL) return;

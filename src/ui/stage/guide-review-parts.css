@@ -1,0 +1,68 @@
+/* 制作端的备课和片段控件会放在不同宽度的剧本栏内，步骤号和停点一起换行。 */
+.guide-prep {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #c9ded6;
+  background: #f1f7f4;
+  color: #25332e;
+  font-size: 13px;
+}
+.guide-prep summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #164c42;
+}
+.guide-prep summary span {
+  margin-left: 8px;
+  color: #5d6b66;
+  font-size: 12px;
+  font-weight: 400;
+}
+.guide-prep dl,
+.guide-prep dd {
+  margin: 0;
+}
+.guide-prep dl > div {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.guide-prep dt {
+  color: #5d6b66;
+}
+.guide-prep del {
+  display: block;
+  color: #944307;
+  background: #fdf1e8;
+}
+.guide-prep ins {
+  text-decoration: none;
+  color: #164c42;
+  background: #d7ebe4;
+}
+.guide-clips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 5px 0;
+}
+.guide-clips small {
+  width: 100%;
+  color: #944307;
+  font-size: 12px;
+}
+.guide-clips button {
+  font-size: 12px;
+  line-height: 1.5;
+  border: 1px solid #b3cfc5;
+  color: #164c42;
+  background: #fff;
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.guide-clips button:is(:hover, [aria-pressed='true']) {
+  border-color: #1f6b5c;
+  background: #d7ebe4;
+}

@@ -17,7 +17,7 @@ export type ToExample =
 export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
-export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: 'hint' | 'part' }
+export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: BookGuidePosition['clip'] }
 
 /**
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了(整块淡淡铺着);

@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { PROBE_WAV, QUIET_ARGS } from './_quiet.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -53,7 +53,7 @@ const { startFakeTts } = await import(join(repo, 'tests', '_fake-tts.ts'));
 const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
-const tts = await startFakeTts({ tone: true });
+const tts = await startFakeTts({ wav: PROBE_WAV });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;
 const wsRoot = join(tmp, 'ws');

@@ -18,6 +18,8 @@ const grid = z.strictObject({
 const step = z.strictObject({
   say: z.string().min(1).max(240), caption: z.string().min(1).max(240).optional(),
   /** 从本步点入可单听的提示、当前小问各有几步。只有作者明确标出的片段才能当提示。 */
+  /** 观察图形就能再试时，可只播放提示开头的一段。 */
+  peekSteps: z.int().positive().max(158).optional(),
   hintSteps: z.int().positive().max(159).optional(),
   partSteps: z.int().positive().max(160).optional(),
   /** 点中这组框可以从这一步开始。light 只在当前一步描亮。 */
@@ -41,18 +43,54 @@ export const BookExplanationSchema = z.strictObject({
   entry: z.tuple([permille, permille]).optional(),
   /** 例题印了解答时，试做和提示只露到这一行（相对整页的千分比）。 */
   practiceBottom: permille.optional(),
+  /** 同题的追问印在解答下方时，按主讲法触点单独给出试做的上、下沿（整页千分比）。 */
+  practiceRows: z.record(name, z.tuple([permille, permille])).optional(),
   targets: z.record(name, z.array(box).min(1).max(128)).optional(),
   grids: z.record(name, grid).optional(),
   /** fit 是要始终同屏的一块原图，例如同一则故事的全部插图。 */
-  methods: z.array(z.strictObject({ id: name, name, topic: name.optional(), fit: name.optional(), forHit: name.optional(), steps: z.array(step).min(1).max(160) })).min(1).max(12),
+  methods: z.array(z.strictObject({
+    id: name, name, topic: name.optional(), fit: name.optional(), forHit: name.optional(),
+    /** 按主法同名触点换小问。旧稿的触点可能只表示这套讲法自己的取景。 */
+    startsByHit: z.literal(true).optional(), steps: z.array(step).min(1).max(160),
+  })).min(1).max(12),
 });
 export type BookExplanation = z.infer<typeof BookExplanationSchema>;
 
+/** 切换讲法不换题面。没有独立标注的入口继续使用整题的 practiceBottom。 */
+export function guidePracticeRows(script: BookExplanation, method: BookExplanation['methods'][number], from: number) {
+  const rows = script.practiceRows;
+  if (!rows) return;
+  const hit = method.forHit ?? (method.startsByHit || method.id === script.methods[0].id ? method.steps[from]?.hit : undefined);
+  return hit && Object.hasOwn(rows, hit) ? rows[hit] : undefined;
+}
+
 /** 同一段的声音、无声字幕、提问时的进度都用同一个结束位置（不含）。 */
-export function guideEnd(steps: BookExplanation['methods'][number]['steps'], from: number, clip: 'hint' | 'part'): number | undefined {
+export function guideEnd(steps: BookExplanation['methods'][number]['steps'], from: number, clip: 'peek' | 'hint' | 'part'): number | undefined {
   const start = steps[from];
-  const n = clip === 'hint' ? start?.hintSteps : start?.partSteps;
+  const n = clip === 'peek' ? start?.peekSteps : clip === 'hint' ? start?.hintSteps : start?.partSteps;
   return n && from + n <= steps.length ? from + n : undefined;
+}
+
+/** 单播时去掉进入片段之前已经画过的线。反向点莲花要保留到达它的线，等分图形的触点则可以是整张图。 */
+export function guideLinks(steps: BookExplanation['methods'][number]['steps'], from: number, step: number, clip?: 'peek' | 'hint' | 'part') {
+  const links = steps[step]?.links;
+  if (!clip || !from || !links?.length) return links;
+  const entry = steps[from].hit;
+  const prior = steps.slice(0, from).flatMap(s => s.links ?? []);
+  return links.filter(([a, b]) => a === entry || b === entry || !prior.some(([x, y]) => a === x && b === y));
+}
+
+/** 只有标了 startsByHit 才按主法的触点找同一小问。其余备选按整题、forHit 或 topic 选用。 */
+export function guideStarts(script: BookExplanation, method: BookExplanation['methods'][number]): Record<number, number> | undefined {
+  const first = script.methods[0];
+  if (!method.startsByHit) return;
+  const starts: Record<number, number> = {};
+  for (const [i, step] of first.steps.entries()) {
+    if (!step.hit) continue;
+    const from = method.steps.findIndex(s => s.hit === step.hit);
+    if (from >= 0) starts[i] = from;
+  }
+  return starts;
 }
 
 /** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
@@ -72,7 +110,8 @@ export const BookGuidePositionSchema = z.object({
   ...bookFrame, page: z.int().positive(),
   id: name, method: name, from: z.int().min(0).max(159), step: z.int().min(0).max(159),
   fraction: z.number().min(0).max(1), audio: z.boolean(), done: z.boolean(), closed: z.literal(true).optional(),
-  clip: z.enum(['hint', 'part']).optional(),
+  origin: z.int().min(0).max(159).optional(),
+  clip: z.enum(['peek', 'hint', 'part']).optional(),
 }).refine(p => p.from <= p.step);
 export type BookGuidePosition = z.infer<typeof BookGuidePositionSchema>;
 
@@ -81,6 +120,12 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
   const errors: string[] = [];
   if (area && e.practiceBottom !== undefined && (e.practiceBottom <= area[1] || e.practiceBottom >= area[3]))
     errors.push('试做时露出的下沿须在题区内');
+  for (const [hit, [top, bottom]] of Object.entries(e.practiceRows ?? {})) {
+    if (e.methods[0].steps.filter(s => s.hit === hit).length !== 1)
+      errors.push('试做范围须对应唯一的主讲法触点「' + hit + '」');
+    if (top >= bottom || (area && (top < area[1] || bottom > area[3])))
+      errors.push('「' + hit + '」的试做范围须有高度且在题区内');
+  }
   if (new Set(e.methods.map(m => m.id)).size !== e.methods.length) errors.push('讲法编号重复');
   if (e.methods.some(m => m.topic) && e.methods.some(m => !m.topic || !Object.hasOwn(e.targets ?? {}, m.topic) || e.targets![m.topic].length !== 1))
     errors.push('分组讲解的每种讲法都要指向一个选组框');
@@ -88,10 +133,19 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     errors.push('同屏取景要指向一个原图框');
   if (e.methods.some((m, i) => m.forHit && (!i || !e.methods[0].steps.some(s => s.hit === m.forHit))))
     errors.push('备选讲法的小问要对应默认讲法的触点');
+  if (e.methods.some((m, i) => m.startsByHit && (!i || m.topic || m.forHit || !m.steps[0].hit)))
+    errors.push('按触点换法只用于从小问开始的备选讲法，不能再指定选组或单一触点');
   const pronunciations = new Map<string, string>();
   for (const m of e.methods) for (const [i,s] of m.steps.entries()) {
     const problem = (message: string) => errors.push(m.name + '第 ' + (i + 1) + ' 步，' + message);
     if (s.partSteps && !guideEnd(m.steps, i, 'part')) problem('小问超过讲稿末尾');
+    if (s.peekSteps && (!s.hintSteps || s.peekSteps >= s.hintSteps)) problem('观察段须比提示短');
+    if (m.startsByHit && s.hit) {
+      if (e.methods[0].steps.filter(t => t.hit === s.hit).length !== 1 || m.steps.findIndex(t => t.hit === s.hit) !== i)
+        problem('备选讲法的触点要与默认讲法一一对应');
+      const next = m.steps.findIndex((t, j) => j > i && t.hit);
+      if (next >= 0 && (!s.partSteps || i + s.partSteps > next)) problem('备选讲法不能串到下一小问');
+    }
     if (s.hintSteps) {
       if (s.hintSteps >= (s.partSteps ?? m.steps.length - i)) problem('提示后要留一步给孩子');
       if (m.steps.slice(i, i + s.hintSteps).some(t => t.write?.length)) problem('提示不能写入示范答案');

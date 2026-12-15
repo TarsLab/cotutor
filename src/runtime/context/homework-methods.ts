@@ -12,7 +12,7 @@ import { bookMethods, questionText } from '../../memory/textbook-questions.ts';
 import { tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookZones } from '../../memory/textbook-zones.ts';
 import { matchHomework, type HomeworkClue, type ReadingPlace } from '../../scenes/math-homework.ts';
-import { BookExplanationSchema, canonicalSubject, guideEnd, walkZones, type ActivityRun, type BookExplanation, type BookIndex, type ContextPack, type Workspace, type Zone, type ZonePage } from '../../schema/index.ts';
+import { BookExplanationSchema, canonicalSubject, guideEnd, guidePracticeRows, walkZones, type ActivityRun, type BookExplanation, type BookIndex, type ContextPack, type Workspace, type Zone, type ZonePage } from '../../schema/index.ts';
 import { lastSpot } from '../journal/book-last.ts';
 import type { RunSources } from '../journal/store.ts';
 
@@ -25,7 +25,8 @@ function learned(index: BookIndex, mark: number | undefined, page: number) {
 /** 作业只借原例的开头。没有作者标的提示时，停在第一次提问，不能跨过小问、板书或自问自答。 */
 export function homeworkDemo(script: BookExplanation, method: string, name: string): BookExplanation | null {
   const m = script.methods.find(m => m.id === method && m.name === name);
-  if (!m) return null;
+  // 作业借图从整题上沿开始，不能把追问上方的印刷解答带进来。
+  if (!m || guidePracticeRows(script, m, 0)) return null;
   const hint = guideEnd(m.steps, 0, 'hint');
   const end = hint ?? m.steps.findIndex(s => /[？?]/.test(s.say + (s.caption ?? ''))) + 1;
   if (!end || end >= (m.steps[0].partSteps ?? m.steps.length)) return null;
@@ -39,7 +40,7 @@ export function homeworkDemo(script: BookExplanation, method: string, name: stri
   // 不带其他小问的命中框和答案位置。印有解答的题，原图和动画都不能越过试做下沿。
   const { practiceBottom } = script;
   const keys = new Set(m.fit ? [m.fit] : []), diagrams = new Set<string>();
-  const steps = prefix.map(({ partSteps, hintSteps, write, hit, ...s }) => {
+  const steps = prefix.map(({ partSteps, hintSteps, peekSteps, write, hit, ...s }) => {
     for (const k of [...s.light ?? [], ...s.tint ?? [], ...s.links?.flat() ?? []]) keys.add(k);
     if (s.outline) keys.add(s.outline);
     if (s.jump) keys.add(s.jump.from).add(s.jump.to);

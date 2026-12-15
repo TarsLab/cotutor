@@ -541,6 +541,11 @@ const ix = bookIndexOf();
     choice.prompt.includes('气泡可选「给点提示」「讲一讲」'), JSON.stringify(choice.bubble));
   const solo = await submit(practice, undefined, '提示和讲解都想看看，不过这题先让我自己试。');
   check('同样的气泡动作，孩子明确先自己试时不主动弹出', !solo.bubble && !solo.suggestion && solo.prompt.includes('本轮不弹帮助气泡'));
+  const oral = await submit(practice, undefined, '提示和讲解都想看看。这道口头题，三排书从上到下有2、8、7本，给点提示吧。');
+  check('口头题求助不推荐旧题的提示或气泡', !oral.bubble && !oral.suggestion && oral.prompt.includes('本轮不弹帮助气泡')
+    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5'));
+  const backToBook = await submit(practice, undefined, '回到课本，给点提示吧。');
+  check('再问书上的题仍能推荐提示', backToBook.suggestion?.k === '建议' && backToBook.suggestion.help === 'hint');
   const staleChoice = await submit({ ...practice, revision: '0'.repeat(16) }, undefined, '提示和讲解都想看看');
   check('交题版本失效时，讲稿仍然能听，老师给的气泡不再生效', !staleChoice.bubble && !staleChoice.suggestion && !staleChoice.boards?.length);
   const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };

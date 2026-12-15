@@ -9,7 +9,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { PROBE_WAV, QUIET_ARGS } from './_quiet.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -36,7 +36,7 @@ const { startFakeRealtime } = await import(join(repo, 'tests', '_fake-realtime.t
 const { startFakeTeacher } = await import(join(repo, 'tests', '_fake-teacher.ts'));
 const { startFakeTts } = await import(join(repo, 'tests', '_fake-tts.ts'));
 // 假配音:解得开的 WAV,每个字的时间照字数排(朗读的底色照它走)
-const tts = await startFakeTts({ tone: true });
+const tts = await startFakeTts({ wav: PROBE_WAV });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 
 // 假看图:这一张认出一道第 3 题(框住整张)和 (1) 那一行

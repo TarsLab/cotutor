@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { PROBE_WAV, QUIET_ARGS } from './_quiet.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -50,7 +50,7 @@ const fake = await startFakeRealtime();
 fake.audioMs = 300;
 const teacher = await startFakeTeacher();
 // 假配音给一段按字数计时的 WAV，浏览器实际解码，放完有 ended。
-const tts = await startFakeTts({ tone: true });
+const tts = await startFakeTts({ wav: PROBE_WAV });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 process.env.COTUTOR_LIVE_ENDPOINT = fake.endpoint;
 process.env.COTUTOR_BRAIN_ENDPOINT = teacher.baseURL;

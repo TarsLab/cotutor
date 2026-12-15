@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
+import { guideLinks } from '../../schema/book-explanation.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -277,7 +278,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
     {tints.map(([l, t, r, b], i) =>
       <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
         rx={(r - l) / 2} ry={(b - t) / 2 * guide.sy} fill="#c82d40" fillOpacity={.68 * tint(tints[i])} />)}
-    {cue.links?.filter(([from]) => !play.clip || from === shown[0].hit).map(([from, to]) => {
+    {guideLinks(method.steps, play.from, step, play.clip)?.map(([from, to]) => {
       const a = guide.script.targets![from][0], b = guide.script.targets![to][0];
       const start = [(a[0] + a[2]) / 2, (a[1] + a[3]) / 2], end = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
       const dx = end[0] - start[0], dy = end[1] - start[1];

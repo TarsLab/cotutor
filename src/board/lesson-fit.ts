@@ -19,7 +19,7 @@
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
-import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
+import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
@@ -41,6 +41,9 @@ export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 
 export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPending?: true; mathReview?: 'partial' | 'supplemented' };
 
+/** 只供本轮讲稿落动作，随课保存的气泡里没有备课。编号按教材中的讲法顺序。 */
+export type GuideOption = { slot: number; target: GuideTarget; actions: BubbleAct['actions']; peek: boolean };
+
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
@@ -51,6 +54,7 @@ export interface LessonSource {
   practiceHelp?: { base: string; key: string; hint: boolean; next: 'hint' | 'example' | null; automatic: boolean; holdHelp?: true };
   /** 本轮按教材版本、题目和播放位置核过的讲解所在页。 */
   guidePage?: string;
+  guideOptions?: GuideOption[];
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -304,10 +308,17 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
         if (src.bookSubject !== '语文' || p.layout !== 'prose') return { why: '认字气泡只在语文课本上用' };
       } else if (p.layout !== 'math' || (!practice && src.guidePage !== p.id)) {
         return { why: '这一轮没有正在试做的数学小问或讲解' };
+      } else if (parts.slot) {
+        const option = src.guideOptions?.find(t => t.slot === parts.slot);
+        if (!option || (parts.peek && !option.peek) || (practice && (q.zone !== option.target.id ||
+            q.page !== option.target.page || q.start !== option.target.origin))) return { why: '这一轮没有这段讲法' };
+        const actions = parts.actions.filter(a => option.actions.includes(a) && (!parts.peek || a === '给点提示'));
+        if (!actions.some(a => a !== '再听一遍')) return { why: '这段讲法没有这项操作' };
+        return { do: { k: '气泡', text: parts.text, actions, target: { ...option.target, ...(parts.peek ? { peek: true } : {}) } } };
       } else if (practice && !parts.actions.some(a => a === '讲一讲' || (a === '给点提示' && offer.hint))) {
         return { why: '这几个动作在当前小问上都用不了' };
       }
-      const { name: k, ...fields } = parts;
+      const { name: k, slot, peek, ...fields } = parts;
       return { do: { k, ...fields } };
     }
     case '建议': {

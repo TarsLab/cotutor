@@ -79,7 +79,8 @@ export async function startFakeRealtime(): Promise<FakeRealtime> {
       const at = ins.indexOf('说完就停:「');
       const said = at >= 0 && ins.endsWith('」') ? ins.slice(at + '说完就停:「'.length, -1) : "It's a red car.";
       send({ type: 'response.created' });
-      send({ type: 'response.audio.delta', delta: Buffer.alloc(Math.round(fake.audioMs * 48), 1).toString('base64') });
+      // 模拟老师的输出只需保留时长，PCM 置零以免每段起停时产生瞬态声。输入的语音检测仍读实际采样。
+      send({ type: 'response.audio.delta', delta: Buffer.alloc(Math.round(fake.audioMs * 48)).toString('base64') });
       send({ type: 'response.audio_transcript.delta', delta: said.slice(0, 7) });
       if (fake.long) return;
       send({ type: 'response.audio_transcript.delta', delta: said.slice(7) });

@@ -297,6 +297,18 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const guide = parseBoard('换个角度看。[[气泡 要不要换个讲法？ 换个讲法、再听一遍]]').section;
   const [again] = sectionActs(fitSection(guide, run(sheet, { t: 'practice' }), { book: null, guidePage: book.id }).section);
   check('核过位置的随书讲解也能给选择，不必交草稿', again?.k === '气泡' && again.actions.join() === '换个讲法,再听一遍');
+  const target = { method: '配十', origin: 3, from: 0, page: 50, id: '格' };
+  const options = { ...src, guideOptions: [{ target, slot: 2, peek: true, actions: ['给点提示' as const, '讲一讲' as const] }] };
+  const pick = (arg: string, l = sheet) => fitSection(parseBoard('先看这里。[[气泡 看一看？ ' + arg + ']]').section, l, options);
+  const exact = pick('给点提示 观察2');
+  const [short] = sectionActs(exact.section);
+  check('只让模型选号，服务端还原观察段和小问，序号不念给孩子', short?.k === '气泡' && short.target?.method === '配十'
+    && short.target.peek && short.target.origin === 3 && short.target.from === 0 && exact.section.lines[0].text === '先看这里。'
+    && BoardSectionSchema.safeParse(exact.section).success);
+  check('未备的讲法、无效的观察和过期小问不能偷偷退回整题', [
+    pick('给点提示 讲法1'), pick('讲一讲 观察2'), pick('换个讲法 讲法2'), pick('讲一讲 讲法2', changed),
+    pick('讲一讲 讲法13'), pick('再听一遍 讲法2'), pick('给点提示 观察0'),
+  ].every(r => !sectionActs(r.section).length));
 }
 // ——— 作业本上的课本例题 ———
 {

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
-import { bookGuideContext, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
-import { BookGuidePositionSchema, explanationProblems, guideEnd, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
+import { bookGuideContext, oralRowNote, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
+import { BookExplanationSchema, BookGuidePositionSchema, explanationProblems, guideEnd, guideLinks, guidePracticeRows, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
 import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { check, done } from './_check.ts';
 
@@ -27,6 +27,29 @@ assert.deepEqual(answers(shapes), ['32', '32', '25']);
 assert.deepEqual(answers(groups), ['3', '5', '6', '7', '6']);
 assert.deepEqual(answers(sequence), ['28', '35', '42', '49', '56', '48', '40', '32', '24', '16', '8']);
 check('原件中的五道题逐题可播，示范各写进自己的位置', true);
+
+{
+  const script = BookExplanationSchema.parse({
+    targets: { 题干: [[100, 120, 800, 230]], 追问: [[130, 650, 760, 680]] },
+    practiceBottom: 250, practiceRows: { 追问: [646, 693] },
+    methods: [
+      { id: 'a', name: '按份分', steps: [{ say: '分一分。', hit: '题干' }, { say: '再想一想。', hit: '追问' }] },
+      { id: 'b', name: '画图', forHit: '追问', steps: [{ say: '画个圈。' }] },
+      { id: 'c', name: '想口诀', startsByHit: true, steps: [{ say: '换成乘法。', hit: '追问' }] },
+    ],
+  });
+  const [main, alternate, linked] = script.methods;
+  assert.equal(guidePracticeRows(script, main, 0), undefined);
+  for (const [m, i] of [[main, 1], [alternate, 0], [linked, 0]] as const)
+    assert.deepEqual(guidePracticeRows(script, m, i), [646, 693]);
+  const problems = (practiceRows: typeof script.practiceRows) =>
+    explanationProblems({ ...script, practiceRows }, [], [60, 100, 950, 700]);
+  assert.deepEqual(problems(script.practiceRows), []);
+  assert.match(problems({ 别题: [600, 680] }).join(), /主讲法触点/);
+  for (const rows of [[90, 300], [650, 650], [680, 610], [650, 701]] as [number, number][])
+    assert.match(problems({ 追问: rows }).join(), /试做范围/);
+  check('印刷解答下方的追问单独取题面，换法沿用，错触点与越界拒绝', true);
+}
 
 const stairs = scripts[2].grids!.右图, cut = stairs.cut!;
 const cells = stairs.rows.flatMap(([start, n], y) => Array.from({ length: n }, (_, i) => [start + i, y]));
@@ -71,7 +94,14 @@ assert.equal(guideEnd(shapes, cutAt, 'hint'), cutAt + 2);
 assert.equal(guideEnd(shapes, cutAt, 'part'), shapes.length);
 assert.equal(guideEnd(shapes, cutAt + 1, 'hint'), undefined);
 const hint = context({ clip: 'hint', fraction: 1, done: true })!;
-assert.deepEqual(hint.choices, ['讲一讲', '再听一遍']);
+assert.deepEqual(hint.choices, ['讲一讲', '换个讲法', '再听一遍']);
+const peek = context({ clip: 'peek', step: cutAt, done: true })!;
+assert.match(peek.progress.join(''), /只播放观察段.*已画出切线/u);
+assert.doesNotMatch(peek.progress.join(''), /转动|转到|二十五|25/u);
+assert.equal(context({ clip: 'peek' }), undefined);
+assert.equal(context({ origin: 0 }), undefined);
+assert.deepEqual(peek.options.map(o => [o.target.method, o.target.origin, o.target.from, o.peek]),
+  [['切拼', cutAt, cutAt, true], ['配十', cutAt, 0, false]]);
 assert.deepEqual(context()!.choices, ['换个讲法', '再听一遍']);
 assert.deepEqual(context({ from: 2, step: 4 })!.choices, ['再听一遍']);
 assert.deepEqual(context({ closed: true })!.choices, []);
@@ -136,6 +166,18 @@ for (const words of [
 ]) {
   assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: null, automatic: false, holdHelp: true }, words);
 }
+for (const words of ['刚看过书上那道，这道口头题，给点提示吧。', '口头那道题，讲一讲。', '换道口头题，我卡住了。']) {
+  assert.deepEqual(practiceOffer(words, true, 'hint', 'hint'), { next: null, automatic: false, holdHelp: true, oral: true });
+}
+assert.match(oralRowNote('五排从上到下分别有4、2、8、6、7朵花。')!, /第3排（中间）有8.*第5排（最后）有7/u);
+assert.match(oralRowNote('三排书，从上到下有十、十二、十八本')!, /第2排（中间）有十二/u);
+assert.doesNotMatch(oralRowNote('４排小树从上到下有２，２，５，６棵。')!, /中间/u);
+for (const text of [
+  '五排小旗从上到下有一、二、三面', '三排从下到上有1、2、3个', '十三排从上到下有1、2、3个', '第三排从上到下有一、二、三',
+  '三排从上到下有1、2、3个。三排从上到下有4、5、6个。', '三排从上到下有1、2、3.5米', '三排从上到下有一、二、三百本',
+]) {
+  assert.equal(oralRowNote(text), undefined, text);
+}
 for (const words of [
   '我自己试了，还是不会。', '我自己算不出来。', '我想自己试，给点提示吧', '我自己试了，不会做。',
   '我自己想了半天，不知道从哪儿开始。', '我刚才不要提示，现在还是不会。',
@@ -144,6 +186,10 @@ for (const words of [
 }
 assert.equal(practiceOffer('自己算出来了，能换个讲法吗？', true).holdHelp, undefined);
 assert.equal(practiceOffer('我不想自己做。', true).holdHelp, undefined);
+assert.equal(practiceOffer('想看看这段的提示，先别讲完。', true).holdHelp, undefined);
+assert.equal(practiceOffer('只看第一步，别告诉我答案。', true).holdHelp, undefined);
+assert.deepEqual(practiceOffer('口头题我想通了，回到书上，给点提示吧。', true), { next: 'hint', automatic: true });
+assert.deepEqual(practiceOffer('口算题，给点提示。', true), { next: 'hint', automatic: true });
 for (const words of ['', '会不会是二十五？', '为什么这样移？', '我写了个二。']) {
   assert.deepEqual(practiceOffer(words, true), { next: 'hint', automatic: false }, words);
 }
@@ -206,7 +252,29 @@ assert.deepEqual(counts, [1,4,2,5,1,3,4,5,4,4,1,0,0,0,0,0,0,0]);
 const links = guided.get('74-1.3')!.methods[0].steps.at(-1)!.links!;
 assert.equal(links.length, 5);
 assert.equal(new Set(links.flat()).size, 10);
+const lotus = guided.get('74-1.3')!.methods[0].steps;
+for (let i = 0; i < lotus.length; i += 2) {
+  assert.deepEqual(guideLinks(lotus, i, i, 'hint'), [], '从荷叶点入，提示不带旧连线');
+  assert.deepEqual(guideLinks(lotus, i, i + 1, 'part'), [links[i / 2]]);
+}
+const reverse = [...lotus, { hit: links[0][1], say: '从花往回找。', links: [links[0]] }];
+assert.deepEqual(guideLinks(reverse, lotus.length, lotus.length, 'part'), [links[0]]);
+const divided = [
+  { hit: '左图', say: '分两份。', links: [['甲', '乙'] as [string, string]] },
+  { hit: '右图', say: '连两边的点。', links: [['甲', '乙'], ['上', '下'], ['左', '右']] as [string, string][] },
+];
+assert.deepEqual(guideLinks(divided, 1, 1, 'part'), [['上', '下'], ['左', '右']]);
+assert.equal(guideLinks(divided, 1, 1)?.length, 3, '连续讲解保留累积连线');
 const plum = guided.get('77-1')!;
+const mixed = structuredClone(plum);
+mixed.methods[1].steps[0].hit = '第一朵的九瓣';
+delete mixed.methods[1].steps[0].partSteps;
+assert.ok(explanationProblems(mixed, []).some(s => s.includes('串到下一小问')));
+delete mixed.methods[1].startsByHit;
+assert.ok(!explanationProblems(mixed, []).some(s => s.includes('串到下一小问')), '旧稿多讲法各有自己的触点');
+const tooLong = structuredClone(scripts[2]);
+tooLong.methods[0].steps[cutAt].peekSteps = 2;
+assert.ok(explanationProblems(tooLong, []).some(s => s.includes('观察段须比提示短')));
 assert.equal(plum.methods[0].steps.filter(s => s.tint).at(-1)?.tint!.flatMap(k => plum.targets![k]).length, 81);
 const tree = guided.get('80-1.1')!.methods[0].steps.at(-1)!;
 assert.equal(tree.light?.length, 9);
@@ -218,7 +286,10 @@ assert.match(firstGroup.reference, /9 × 7 ＝ 63/u);
 assert.doesNotMatch(firstGroup.reference, /70|第二组/u);
 assert.match(secondGroup.reference, /70/u);
 assert.doesNotMatch(secondGroup.reference, /9 × 7/u);
-const keys = selected(0, { ...water, explanation: scripts[1] })!;
+const legacy = structuredClone(scripts[1]);
+assert.equal(selected(0, { ...water, explanation: legacy })!.hint, true);
+for (const s of legacy.methods[0].steps) { delete s.hintSteps; delete s.partSteps; delete s.peekSteps; }
+const keys = selected(0, { ...water, explanation: legacy })!;
 assert.equal(keys.hint, false);
 assert.match(keys.reference, /白键.*49.*黑键.*35/u);
 check('未标小问长度的题在下一触点前截断，整题只摘题下算式，无提示时不提供提示播放', true);
@@ -235,7 +306,16 @@ assert.equal(figureParts[0].info.guide?.page, 81);
 assert.equal(figureParts[0].info.box?.[3], 520.8);
 assert.ok(explanationProblems(wheel, [], [100, 400, 900, 800]).some(s => s.includes('下沿')));
 assert.equal(scripts[2].methods[1].forHit, '右图');
-assert.equal([...guided.values()].filter(g => g.methods.some(m => m.steps.some(s => s.hintSteps))).length, 5);
-assert.equal([...guided.values()].flatMap(g => g.methods.flatMap(m => m.steps.filter(s => s.hintSteps))).length, 26);
+const methods = [...guided.values()].flatMap(g => g.methods);
+assert.equal(methods.length, 39);
+let entrances = 0;
+for (const m of methods) for (const [i, s] of m.steps.entries()) {
+  if (i && !s.hit) continue;
+  entrances++;
+  const end = guideEnd(m.steps, i, 'hint'), example = guideEnd(m.steps, i, 'part');
+  assert.ok(end && example && end < example, m.id + ' ' + i);
+  assert.ok(!m.steps.slice(i, end).some(step => step.write || step.paper), '提示不能显示题下答案');
+}
+assert.equal(entrances, 181);
 check('十一页共三十四处可点，原页连线、花瓣、树间距、两种坐法与纯图游戏都有对应讲稿', true);
 done();

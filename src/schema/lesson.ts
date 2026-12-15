@@ -17,6 +17,16 @@ export type ActName = (typeof ACT_NAMES)[number];
 /** 老师只选一类现成的动作。按钮的顺序、样式和此刻能不能点由孩子端决定。 */
 const MATH_ACTIONS = ['给点提示', '讲一讲', '换个讲法', '再听一遍'] as const;
 const HANZI_ACTIONS = ['听读音', '看笔顺', '学过的课文'] as const;
+/** 讲法和起止点由应用从当轮教材取，模型只能选编号。 */
+const GuideTargetSchema = z.strictObject({
+  page: z.int().positive(), id: z.string().min(1).max(80), method: z.string().min(1).max(80),
+  origin: z.int().min(0).max(159), from: z.int().min(0).max(159), peek: z.literal(true).optional(),
+});
+export type GuideTarget = z.infer<typeof GuideTargetSchema>;
+const GuideVisitSchema = z.strictObject({
+  method: z.string().min(1).max(80), clip: z.enum(['peek', 'hint', 'example']), done: z.boolean(),
+});
+export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 export const BubbleActSchema = z.strictObject({
   k: z.literal('气泡'),
   text: z.string().refine(t => [...t].length <= 12 && /[\p{L}\p{N}]/u.test(t) && !/[\s<>\[\]\p{C}]|[。！？!?.]./u.test(t)),
@@ -24,9 +34,10 @@ export const BubbleActSchema = z.strictObject({
     .refine(a => new Set(a).size === a.length),
   char: z.string().regex(/^\p{Script=Han}$/u).optional(),
   py: z.string().regex(/^[a-zāáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜńňǹḿ]{1,6}$/u).optional(),
-}).refine(({ actions, char, py }) => {
+  target: GuideTargetSchema.optional(),
+}).refine(({ actions, char, py, target }) => {
   const allowed: readonly string[] = char ? HANZI_ACTIONS : MATH_ACTIONS;
-  return (!py || !!char) && actions.every(a => allowed.includes(a));
+  return (!py || !!char) && (!target || (!char && (!target.peek || actions.includes('给点提示')))) && actions.every(a => allowed.includes(a));
 });
 export type BubbleAct = z.infer<typeof BubbleActSchema>;
 
@@ -206,6 +217,8 @@ export type LessonPage = PageSource & {
     /** 本话题每个小问开始过、播完过的最完整一段。仅开始不能推断已播完，进新话题时都不从书中带过来。 */
     guidance?: Record<string, 'hint' | 'example'>;
     guidanceDone?: Record<string, 'hint' | 'example'>;
+    /** 最近几次播放分开记，换过讲法后不能把先前的播完记在新方法上。 */
+    guideVisits?: Record<string, GuideVisit[]>;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
@@ -271,7 +284,7 @@ export type LessonAct =
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
   | { t: 'practice'; question?: BookPractice }
-  | { t: 'guided'; key: string; help: 'hint' | 'example'; done?: true }
+  | { t: 'guided'; key: string; help: 'hint' | 'example'; method?: string; peek?: true; done?: true }
   | { t: 'editInk'; op: 'undo' | 'restore' | 'clear'; target: string }
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
@@ -392,6 +405,7 @@ const BookLayers = { ...Layers, kid: Layers.kid.extend({
   noted: z.boolean().optional(),
   guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
   guidanceDone: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
+  guideVisits: z.record(z.string(), z.array(GuideVisitSchema).max(6)).optional(),
 }) };
 export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({

@@ -53,6 +53,7 @@ import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, 
 import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
+import { bookPracticeBox } from '../../chalk/kit/book.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_MIN_H, type StripSlot } from '../../board/strip.ts';
@@ -1401,7 +1402,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const guidedSteps = guidedMethod?.steps;
   const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, playingGuide?.box[0] ?? 0);
   // 课本印出的解题过程在提示时仍被纸盖住，主动要求讲解时才露出来。
-  const exampleTop = !example ? 0 : playingGuide && read?.guide?.clip !== 'hint'
+  const showingHint = read?.guide?.clip === 'hint' || read?.guide?.clip === 'peek';
+  const activePart = practice ? readParts.current.findIndex(pt => pt.info.guide?.id === practice.zone && pt.info.guide.page === practice.page) : -1;
+  const practiceInfo = readParts.current[activePart]?.info;
+  const visibleQuestion = question ?? (showingHint ? example : undefined);
+  // 追问有时印在上一问的答案下面。上滑、点字和截取当前窗时也要盖住中间的解法。
+  const cover = visibleQuestion && practiceInfo?.box && visibleQuestion.box[1] > practiceInfo.box[1]
+    ? { top: practiceInfo.box[1], bottom: visibleQuestion.box[1] } : undefined;
+  const covered = (y: number) => cover && y >= cover.top && y < cover.bottom;
+  const exampleTop = !example ? 0 : playingGuide && !showingHint
     ? guideFrame(playingGuide, 0)[3] : example.box[3] + 1;
   guideBottom.current = example ? exampleTop + Math.max(notes.height, paperHeight)
     : playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : draft && stripLay ? stripLay.rect[3] : 0;
@@ -1434,13 +1443,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     if (!playingGuide) return;
-    const whole = example && read?.guide?.clip === 'hint' ? example.box : guideFrame(playingGuide, notes.height);
+    const whole = example && showingHint ? example.box : guideFrame(playingGuide, notes.height);
     const visible = viewBox();
     const margin = LOOK_TOP_PX / cam.current.s;
     const frame = whole[3] - whole[1] > visible[3] - visible[1] - 2 * margin
       ? guideFocus(playingGuide, guideCue, notes.height) : whole;
     if (frame[1] < visible[1] + margin || frame[3] > visible[3] - margin) moveTo(lookAt(frame), animate);
-  }, [playingGuide, guidedMethod, guideCue, figureBox, notes.height, narrowBook, geoKey, readonly]);
+  }, [playingGuide, guidedMethod, guideCue, figureBox, notes.height, showingHint, narrowBook, geoKey, readonly]);
   const readKey = JSON.stringify([readOn, hearOn, read ?? null]);
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -1502,9 +1511,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (readonly || want.length !== ink.current.length || want.some((st, i) => st.length !== ink.current[i]?.length)) { ink.current = want.map((st) => st.slice()); paintInk(); scheduleShot(); }
     // 白纸条:换了一条、东西变了、孩子在上面画的变了就重摆
     const sk = JSON.stringify([strip, draft && paperHeight, stripInk ?? [], page?.kid.turns, canTurn]);
-    const opened = (strip?.key ?? '') !== stripKeyRef.current.split('|')[0];
+    // 同一题的小问共用草稿笔迹，切到另一行题面时仍要重新对准纸的上沿。
+    const stripId = draft && strip ? strip.key + ':' + strip.box.join(',') : strip?.key ?? '';
+    const opened = stripId !== stripKeyRef.current.split('|')[0];
     if (sk !== stripKeyRef.current.slice(stripKeyRef.current.indexOf('|') + 1)) {
-      stripKeyRef.current = `${strip?.key ?? ''}|${sk}`;
+      stripKeyRef.current = `${stripId}|${sk}`;
       sInk.current = (stripInk ?? []).map(st => draft && stripLay
         ? st.map(([x, y]): [number, number] => [x, y + stripLay.rect[1]]) : st.slice());
       paintStrip();
@@ -1792,7 +1803,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const longPick = (x: number, y: number): boolean => {
     if (!canLong || readonly) return false;
     const [sx, sy] = toScene(x, y);
-    if (cellAt(sx, sy)) return false;
+    if (covered(sy) || cellAt(sx, sy)) return false;
     const g = geo.current;
     const hit = g ? bookPick(g.lines, g.sheets, sx, sy) : null;
     if (!hit) return false;
@@ -1810,6 +1821,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (choosing) { setChoosing(''); return; }
     if (nextHit(x, y) || blankHit(x, y)) return;
     const [sx, sy] = toScene(x, y);
+    if (covered(sy)) return;
     // 白纸条里方向盘的转钮:一下转一格(90°)
     for (const b of Array.from(svg.current?.querySelectorAll<SVGGElement>('.bk-strip .bk-turn') ?? [])) {
       const bx = Number(b.dataset.x), by = Number(b.dataset.y), br = Number(b.dataset.r);
@@ -1849,9 +1861,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const k = hit ? readParts.current.findIndex(pt => pt.info.guide?.id === hit.id) : -1;
       if (hit && k >= 0) {
         const info = readParts.current[k].info;
-        if (page.notebook && onPractice && info.box && info.guide) {
+        const box = bookPracticeBox(info, hit.start);
+        if (page.notebook && onPractice && box && info.guide) {
           unpickHere(true);
-          onPractice(page.id, { page: info.guide.page, zone: hit.id, box: info.box, start: hit.start });
+          onPractice(page.id, { page: info.guide.page, zone: hit.id, box, start: hit.start });
         } else readTap(k, 0, hit.start);
         return;
       }
@@ -1939,7 +1952,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const path = el('path', { d: pathD([p]), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' });
       const stripBox = latestStrip.current?.lay.rect;
       const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
-      const ok = canMark && inkHere(onStrip && strip ? (strip.box[1] + strip.box[3]) / 2 : p[1]);
+      const ok = canMark && !covered(p[1]) && inkHere(onStrip && strip ? (strip.box[1] + strip.box[3]) / 2 : p[1]);
       if (ok) { svg.current?.querySelector('.bk-writing')?.append(path); unpickHere(true); if (padCell.current && !padDirty.current) closePad(); }
       const eligible = page?.kind === 'book' ? page.layout !== 'prose' && page.title !== BOOK_TOC :
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
@@ -1955,7 +1968,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     gesture.current = { kind: 'tap', dismiss, x0: e.clientX, y0: e.clientY, cam0: { ...cam.current } };
     trail.current = [];
     // 按住一会儿还没滚起来:能写的格铺上那一格,不然点读的那一截描一圈,不然写了念法的那一块铺一层
-    if (!tocNow.current.on && !(practice && toScene(e.clientX, e.clientY)[1] > practice.box[3])) {
+    const pressY = toScene(e.clientX, e.clientY)[1];
+    if (!tocNow.current.on && !covered(pressY) && !(practice && pressY > practice.box[3])) {
       window.clearTimeout(cellPressTimer.current);
       cellPressTimer.current = window.setTimeout(() => {
         const g = gesture.current;
@@ -2248,6 +2262,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         ctx.strokeStyle = KID_INK; ctx.lineWidth = (KID_INK_WIDTH * 0.7) / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         for (const st of sInk.current) { ctx.beginPath(); st.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
       }
+      const cover = svg.current?.querySelector<SVGRectElement>('.bk-practice-cover');
+      if (cover) {
+        ctx.fillStyle = STRIP_FILL;
+        ctx.fillRect(0, cover.y.baseVal.value, BOOK_W, cover.height.baseVal.value);
+      }
       return { canvas: cv, below, box: [x0, y0, x1, y1] as Box };
     } catch {
       return undefined;
@@ -2257,14 +2276,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const snapshot = useCallback((type: 'image/png' | 'image/jpeg' = 'image/png', opts?: ShotOptions) =>
     windowCanvas(opts)?.canvas.toDataURL(type, 0.8), [windowCanvas]);
 
-  /** 交题不受窗的位置、缩放和转屏影响。题框沿用点题时的 practiceBottom，原页和格内笔迹只画框内。
+  /** 交题不受窗的位置、缩放和转屏影响。题框沿用当前小问的试做范围，原页和格内笔迹只画框内。
    * 草稿按本题纸内的笔迹单独拼接，不取下方的 PDF，也不取演示时的临时纸。 */
   function practiceShot(base: string, key: string): string | undefined {
     const g = geo.current;
     if (readonly || !question || page?.id !== base || practiceKey(question) !== key || !draft ||
         phase !== 'ready' || !g || g.key !== geoKey || !g.drawn.has(question.page)) return;
     const sh = g.sheets.find(s => s.n === question.page), paper = g.base.get(question.page);
-    const box = readParts.current.find(p => p.info.guide?.id === question.zone && p.info.guide.page === question.page)?.info.box;
+    const box = bookPracticeBox(practiceInfo, question.start);
     if (!sh || !paper?.width || !box || box.some((v, i) => v !== question.box[i])) return;
     const [l, t, r, b] = box, pad = 16;
     const strokes = page.kid.drafts?.[draft] ?? [];
@@ -2395,8 +2414,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const notebook = page?.kind === 'book' && page.notebook && !readonly && !pad && phase === 'ready' ? page : null;
   const currentSheet = question?.page ?? paperN;
   const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
-  const activePart = question ? readParts.current.findIndex(pt => pt.info.guide?.id === question.zone) : -1;
-  const practiceMethod = readParts.current[activePart]?.info.guide?.methods[0];
+  const practiceMethod = practiceInfo?.guide?.methods[0];
   const preview = readOn && read?.reader?.preview !== undefined && geo.current?.key === geoKey
     ? readPreviewBoxes(readParts.current[read.reader.preview], geo.current.sheets) : [];
   const edit = (target: string, op: 'undo' | 'clear' | 'restore') => {
@@ -2438,6 +2456,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <g className="bk-strip" />
               <g className="bk-writing" />
               <g className="bk-read" />
+              {cover && <rect className="bk-practice-cover" y={cover.top} width={BOOK_W} height={cover.bottom - cover.top} fill={STRIP_FILL} />}
             </svg>
             {notebook && !read?.guide && !draft && geo.current?.guides?.map(g => {
               const key = g.page + '.' + g.id;
@@ -2445,7 +2464,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               const saved = notebook.kid.draftStarts?.[key] ?? 0;
               const start = g.script.methods[0].steps[saved]?.hit ? saved : 0;
               const info = readParts.current.find(pt => pt.info.guide?.id === g.id)?.info;
-              const box = info?.box;
+              const box = bookPracticeBox(info, start);
               return box && <button key={g.id} type="button" className="bk-noted" aria-label={'打开' + g.label + '的草稿纸'}
                 style={{ top: box[1] + 'px', left: '5%' }} onPointerDown={e => e.stopPropagation()}
                 onClick={() => onPractice?.(notebook.id, { page: g.page, zone: g.id, box, start })}>

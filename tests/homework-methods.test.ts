@@ -41,6 +41,8 @@ const added = homeworkDemo(tiles, '添七', tiles.methods[0].name)!.methods[0].s
 assert.equal(added.length, 3);
 assert.deepEqual(added[2].light, ['拼图一', '拼图二']);
 assert.equal(homeworkDemo({ ...flowers, practiceBottom: 350 }, jump.id, jump.name), null);
+const followUp = { ...jump, steps: [{ ...jump.steps[0], hit: '追问' }, ...jump.steps.slice(1)] };
+assert.equal(homeworkDemo({ ...flowers, methods: [followUp], practiceRows: { 追问: [400, 600] } }, jump.id, jump.name), null);
 const trySteps = (...steps: BookExplanation['methods'][number]['steps']) =>
   homeworkDemo({ methods: [{ id: '摆', name: '摆一摆', steps }] }, '摆', '摆一摆')?.methods[0].steps;
 const move = { say: '再摆一组。', groups: { each: 8, from: 1, to: 2 } }, askNext = { say: '一共有几个？' }, answer = { say: '一共有十六个。' };

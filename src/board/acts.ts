@@ -16,6 +16,7 @@
  *   翻 6的乘法口诀 / 翻 目录(换一课)/ 翻 白纸 / 翻 作业 / 翻 小课堂
  *   建议 提示 / 建议 讲解（数学课本上标出本小问已有的按钮）
  *   气泡 想先怎么做？ 给点提示、讲一讲 / 气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 桥 qiáo（语文最后的拼音可省）
+ *   气泡 看这两排？ 给点提示 讲法2 / 气泡 看到切线了吗？ 给点提示 观察1（只取当轮列出的讲法或观察段）
  *   演示 1 / 演示 2（作业本上选这一轮可演示的课本例题）
  */
 import { kitOf, readKitLines } from '../chalk/index.ts';
@@ -49,7 +50,7 @@ export type ActParts =
   | { name: '看'; target: string }
   | { name: '翻'; lesson: string }
   | { name: '建议'; help: 'hint' | 'example' }
-  | ({ name: '气泡' } & Omit<BubbleAct, 'k'>)
+  | ({ name: '气泡'; slot?: number; peek?: true } & Omit<BubbleAct, 'k' | 'target'>)
   | { name: '演示'; slot: number }
   /** over = 写多了没做的那几处(圈、划、加点一句最多 3 处) */
   | { name: MarkName; spots: string[]; over?: string[] }
@@ -96,13 +97,14 @@ export function actParts(act: LineAct): ActParts {
       return { name: '建议', help: arg === '提示' ? 'hint' : 'example' };
     case '气泡': {
       const [text, buttons = '', char, py, ...extra] = arg.split(/\s+/u);
+      const pick = !py && char?.match(/^(讲法|观察)([1-9]|1[0-2])$/u);
       const bubble = BubbleActSchema.safeParse({
         k: '气泡', text, actions: buttons.split(/[、,，]/u),
-        ...(char ? { char } : {}), ...(py ? { py: py.normalize('NFC').toLowerCase() } : {}),
+        ...(char && !pick ? { char } : {}), ...(py ? { py: py.normalize('NFC').toLowerCase() } : {}),
       });
       if (extra.length || !bubble.success) throw new Error('气泡写一句话（含标点最多 12 字）和同一类的 1 至 3 个动作，认字时还要写一个汉字，拼音可省');
       const { k: name, ...fields } = bubble.data;
-      return { name, ...fields };
+      return { name, ...fields, ...(pick ? { slot: Number(pick[2]), ...(pick[1] === '观察' ? { peek: true as const } : {}) } : {}) };
     }
     case '演示':
       if (arg !== '1' && arg !== '2') throw new Error('演示 后面只写这一轮可演示的序号 1 或 2');

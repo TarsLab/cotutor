@@ -53,7 +53,7 @@ import { missingMathText, missingPhotoSections, readWords, startWords } from '..
 import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookGuideContext, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
+import { bookGuideContext, guideMenu, guideVisitNote, oralRowNote, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { BookPracticeSchema, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
@@ -591,7 +591,10 @@ export class Runner {
     if (b.k === 'guided') {
       if (typeof b.key !== 'string' || (b.help !== 'hint' && b.help !== 'example')) return null;
       if (b.done !== undefined && b.done !== true) return null;
-      return await step({ t: 'guided', key: b.key, help: b.help, ...(b.done ? { done: true } : {}) }) ? { thread, say: null } : null;
+      if (b.method !== undefined && (typeof b.method !== 'string' || !b.method || b.method.length > 80)) return null;
+      if (b.peek !== undefined && (b.peek !== true || !b.method || b.help !== 'hint')) return null;
+      return await step({ t: 'guided', key: b.key, help: b.help, ...(b.method ? { method: b.method } : {}),
+        ...(b.peek ? { peek: true } : {}), ...(b.done ? { done: true } : {}) }) ? { thread, say: null } : null;
     }
     if (b.k === 'editInk') {
       if (typeof b.target !== 'string' || (b.op !== 'undo' && b.op !== 'clear' && b.op !== 'restore')) return null;
@@ -823,7 +826,7 @@ export class Runner {
    */
   private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string,
     x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: LessonSlateOptions,
-  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; practiceHelp?: LessonSource['practiceHelp']; boards: string[]; photoViewBox: Box | null }> {
+  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; practiceHelp?: LessonSource['practiceHelp']; guideOptions?: LessonSource['guideOptions']; boards: string[]; photoViewBox: Box | null }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -856,7 +859,7 @@ export class Runner {
       && (!opts.practice || (x.lesson.practice && opts.practice.key === practiceKey(x.lesson.practice) && opts.practice.revision === opts.guide.revision))
       ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones, opts.practice ? x.lesson.practice : undefined) : undefined;
     const answer = opts.practice && jpegBytes(opts.practice.image);
-    let practiceHelp: LessonSource['practiceHelp'];
+    let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'];
     let show = '还没有页';
     if (page?.kind === 'courseware') {
       const item = await findCourse(ws, page.src, tutor);
@@ -974,7 +977,12 @@ export class Runner {
         }
       }
       if (guide?.choices.length && page.kind === 'book' && page.layout === 'math') {
-        teacher.unshift('讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。');
+        if (practiceOffer(opts.kidText, false).holdHelp) {
+          teacher.unshift('本轮不弹帮助气泡，不标出建议。');
+        } else {
+          guideOptions = guide.options;
+          teacher.unshift('讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。', ...guideMenu(guide.options));
+        }
       }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
       const q = x.lesson.practice;
@@ -986,7 +994,8 @@ export class Runner {
         if (context) {
           const started = page.kid.guidance?.[key], done = page.kid.guidanceDone?.[key];
           // 同一大题的草稿共用，随书帮助分小问记。没有播放记录也可能得到过口头提示。
-          const sibling = !started && !done && Object.keys(page.kid.guidance ?? {}).some(k => k.startsWith(draftKey(q) + '/'));
+          const sibling = !started && !done && !page.kid.guideVisits?.[key]?.length
+            && [...Object.keys(page.kid.guidance ?? {}), ...Object.keys(page.kid.guideVisits ?? {})].some(k => k.startsWith(draftKey(q) + '/'));
           const changes = events.slice(from).flatMap(e => e.k === 'ink' && e.base === page.id && e.draft === key ? [e.edit ?? 'stroke'] : []);
           const wrote = changes.includes('stroke');
           const edited = changes.some(change => change !== 'stroke');
@@ -994,10 +1003,22 @@ export class Runner {
             + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
             + practiceProgress(started, done)
             + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
+          inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
           if (matching && answer) {
-            const offer = practiceOffer(opts.kidText, context.hint, started, done);
+            const { oral, ...offer } = practiceOffer(opts.kidText, context.hint, started, done);
             practiceHelp = { base: page.id, key, hint: context.hint, ...offer };
-            teacher = [practiceOfferNote(offer, context.hint), context.reference, ...context.prep];
+            teacher = [practiceOfferNote(offer, context.hint)];
+            if (oral) {
+              teacher.push('孩子在说口头题，附图仍是书上的题。');
+              const rows = oralRowNote(opts.kidText);
+              if (rows) teacher.push(rows);
+            } else {
+              teacher.push(context.reference, ...context.prep);
+              if (!offer.holdHelp) {
+                guideOptions = context.options;
+                teacher.push(...guideMenu(context.options));
+              }
+            }
           } else teacher.unshift(...context.prep);
         }
       }
@@ -1038,7 +1059,7 @@ export class Runner {
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
     const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !guide && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
-    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, boards, photoViewBox };
+    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, guideOptions, boards, photoViewBox };
   }
 
   /**
@@ -1377,8 +1398,9 @@ export class Runner {
     }
     if (slate) {
       if (active.lesson && !input.eval && !input.replayOf) {
+        if (slate.guideOptions) active.lesson.src.guideOptions = slate.guideOptions;
         if (slate.practiceHelp) active.lesson.src.practiceHelp = slate.practiceHelp;
-        else if (slate.guide && input.guide && !input.guide.closed) active.lesson.src.guidePage = input.guide.base;
+        else if (slate.guideOptions && slate.guide && input.guide && !input.guide.closed) active.lesson.src.guidePage = input.guide.base;
       }
       pack.slate = slate.slate;
       if (slate.notes.length) pack.pageNotes = slate.notes;

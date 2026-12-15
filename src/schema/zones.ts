@@ -215,17 +215,28 @@ export function zonePageProblems(p: ZonePage): string[] {
   return out;
 }
 
-/** 孩子端只拿页上可见的内容、公开的示范讲解和写字卡所需的格型。老师私用的物件与答案留在服务端。 */
-export function zonesKidPage(p: ZonePage): ZonePage {
+/** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐种讲法的备课。 */
+function visiblePage(p: ZonePage, review: boolean): ZonePage {
   const region = (r: ZoneRegion): ZoneRegion => ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
   const zone = (z: Zone): Zone => ({
     id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
+    ...(review && z.teacher?.prep?.length ? { teacher: { prep: z.teacher.prep } } : {}),
     ...(z.regions?.length ? { regions: z.regions.map(region) } : {}),
     ...(z.children?.length ? { children: z.children.map(zone) } : {}),
   });
   return { page: p.page, zones: p.zones.map(zone), ...(p.regions?.length ? { regions: p.regions.map(region) } : {}) };
+}
+
+/** 孩子端和家长试听都不带备课、物件或参考答案。 */
+export function zonesKidPage(p: ZonePage): ZonePage {
+  return visiblePage(p, false);
+}
+
+/** 仅用于本机讲稿制作和审稿。 */
+export function zonesReviewPage(p: ZonePage): ZonePage {
+  return visiblePage(p, true);
 }
 
 /** 一册的分块:规则出的、vault 里改好的(页号 → 那一页) */

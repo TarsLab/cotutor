@@ -1,7 +1,8 @@
 /** 讲稿预览：制作端审稿（textbook-zone guide-review）和家长「试听讲稿」共用一个页面，两种身份。
  *  左栏按印刷页列题，中间原页 + 播放条 + 时间轴，右栏是整种讲法的剧本。原页示范层、取景和整条配音都照孩子端：
  *  画面用舞台的 BookExplanationLayer、guideFrame、guideFocus，家长端的配音和孩子端同一条合成（GET /api/parent/books/guide-read）。
- *  家长看不到体检、意见、对照上版和全部标注。设备框只用来看：不接通话、不写记录、不算话题。
+ *  只有制作端审稿能对照老师备课和小问绑定，按孩子可选的观察、提示、示范片段单独复核停点。
+ *  家长看不到备课、体检、意见、对照上版和全部标注。设备框只用来看：不接通话、不写记录、不算话题。
  *  「已核」「意见」存在本机浏览器，按提案提交号分开；提交审核经 textbook-zone 的 POST /review 用本机 gh 交成 PR 评审。 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -15,6 +16,8 @@ import {
   methodChecks,
   SAY_RATE,
   pendingSteps,
+  practiceChanged,
+  practiceCovers,
   questionChecks,
   sayDiff,
   scriptCheckCount,
@@ -24,11 +27,13 @@ import {
   type GuideMethod,
   type GuideStep,
 } from '../../chalk/kit/guide-script.ts';
-import { walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
+import { guidePracticeRows, walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
 import { BookExplanationLayer, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
+import { ClipButtons, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
 import { openPdf } from './pdf.ts';
 import './guide-review.css';
+import './guide-review-parts.css';
 
 type ReviewPage = ZonePage & { printed: number | null };
 interface Review {
@@ -66,7 +71,9 @@ interface Spot {
   fraction: number;
   version: Version;
   ms?: number;
-  /** 放到了这种讲法的最后 */
+  /** 调速、暂停再放时仍要按这个小问取画面、到约定的步停下。 */
+  clip?: Clip;
+  /** 放到了这次试听的最后 */
   ended?: boolean;
 }
 interface Note {
@@ -197,6 +204,10 @@ function PageView(props: {
   const step = method ? Math.min(spot.step, method.steps.length - 1) : 0;
   const cue = method?.steps[step];
   const sy = paper.height / 1000;
+  const covers = zone && method ? practiceCovers(zone, method, spot.clip) : [];
+  const edges = spot.clip && spot.clip.kind !== 'part'
+    ? covers.map(([a, b]) => a === zone?.box[1] ? b : a)
+    : [zone?.explanation?.practiceBottom];
   return (
     <div className="page">
       <Sheet image={paper.image} />
@@ -210,7 +221,13 @@ function PageView(props: {
           })
         }
       >
+        {covers.map(([a, b]) => (
+          <rect key={a} className="practice-cover" y={a * sy} width={1000} height={(b - a) * sy} fill="#fffcf4" />
+        ))}
         {zone && <rect className="zone-frame" x={zone.box[0]} y={zone.box[1] * sy} width={zone.box[2] - zone.box[0]} height={(zone.box[3] - zone.box[1]) * sy} fill="none" />}
+        {props.annotate && edges.map(y => y !== undefined && (
+          <line key={y} x1={0} x2={1000} y1={y * sy} y2={y * sy} stroke="#1f6b5c" strokeWidth={2} strokeDasharray="8 4" />
+        ))}
         {props.annotate &&
           questionsOf(props.page).map((z) => (
             <g key={z.id} className={'ann ' + (props.annotate!.get(z.id) ?? '')}>
@@ -243,7 +260,7 @@ function PageView(props: {
           <BookExplanationLayer
             guide={guide}
             step={step}
-            play={{ id: guide.id, method: method.id, from: Math.min(spot.from, step), fraction: spot.fraction }}
+            play={{ id: guide.id, method: method.id, from: Math.min(spot.from, step), fraction: spot.fraction, clip: spot.clip?.kind }}
             notes={guideNotes(method.steps, Math.min(spot.from, step), step, guide.box[0])}
             cells={undefined}
           />
@@ -270,7 +287,11 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   const grid = cue?.grid && guide.script.grids?.[cue.grid.id];
   let frame: Box;
   const fit = guideFit(guide, method);
-  if (fit) {
+  // 下方追问没有高亮时，按整道例题取景会让横屏停在遮住的上半页。
+  const rows = spot.clip && spot.clip.kind !== 'part' && guidePracticeRows(guide.script, method, spot.clip.from);
+  if (rows) {
+    frame = [guide.box[0], guide.top + rows[0] * guide.sy, guide.box[2], guide.top + rows[1] * guide.sy];
+  } else if (fit) {
     frame = fit;
     k = guideFitScale(frame, d.w, d.h);
   } else if (d.w <= 540 && grid) {
@@ -355,7 +376,7 @@ function DeviceFrame(props: {
         </div>
         <div className="kid-top">
           <span className="kid-back">‹ {props.title}</span>
-          {d.w > 540 && <span className="kid-chip">▶ 朗读</span>}
+          {d.w > 540 && guide?.script.entry && <span className="kid-chip">▶ 朗读</span>}
           <span className="kid-chip">目录</span>
         </div>
         {cue && (
@@ -389,7 +410,7 @@ function Timeline(props: { track: Track; steps: readonly GuideStep[]; asked: boo
   const here = props.spot.ms ?? track.times[props.spot.step] + props.spot.fraction * ((track.times[props.spot.step + 1] ?? track.end) - track.times[props.spot.step]);
   return (
     <div
-      className="timeline"
+      className={props.steps.length > 32 ? 'timeline dense' : 'timeline'}
       ref={ref}
       role="slider"
       aria-label="时间轴"
@@ -496,7 +517,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
   const comparing = reviewing && compare && !!model.previous;
 
   // 地址跟着走，复制出去能回到同一步
-  useEffect(() => {
+  const reviewSearch = useMemo(() => {
     const q = new URLSearchParams(location.search);
     q.set('page', String(pageNo));
     if (zone) q.set('zone', zone.id);
@@ -504,8 +525,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     if (method) q.set('method', method.id);
     else q.delete('method');
     q.set('step', String(step + 1));
-    history.replaceState(null, '', '?' + q);
+    return '?' + q;
   }, [pageNo, zone, method, step]);
+  useReviewLocation(reviewSearch);
 
   // 家长端：取这种讲法整条配音的每一步时刻
   const trackKey = method && zone ? zone.id + '|' + method.id : '';
@@ -581,21 +603,22 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     setPlaying(null);
     setSpot({ step: s, from: 0, fraction: 1, version: 'now' });
   }
-  function segment(v: Version, z: string, m: GuideMethod, t: Track, from: number, to: number, at?: number): Segment {
+  function segment(v: Version, z: string, m: GuideMethod, t: Track, from: number, to: number, at?: number, clip?: Clip): Segment {
     return {
       steps: m.steps,
       track: t,
       from,
       to,
       at,
-      onStep: (s, fraction, ms) => setSpot({ step: s, from, fraction, version: v, ms }),
+      onStep: (s, fraction, ms) => setSpot({ step: s, from: clip?.from ?? from, clip, fraction, version: v, ms }),
       onDone: (s) => {
         if (v === 'now') setChecked((c) => (c.has(stepKey(z, m.id, s)) ? c : new Set(c).add(stepKey(z, m.id, s))));
+        if (clip && s === to - 1) setSpot({ step: s, from: clip.from, clip, fraction: 1, version: v, ms: t.times[to] ?? t.end });
       },
     };
   }
-  /** 从这一步按孩子听到的放到这种讲法结束。家长端配音时刻还没到时先解锁声音，到了再放。 */
-  function playFrom(s: number, at?: number, z = zone, m = method) {
+  /** 普通试听到讲法末尾。审稿人点片段时，朗读、画面和已核范围都止于这个停点。 */
+  function playFrom(s: number, at?: number, z = zone, m = method, clip?: Clip) {
     if (!z || !m) return;
     const key = z.id + '|' + m.id,
       have = exact[key];
@@ -609,9 +632,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     }
     const t = have && have !== 'none' ? have : { ...estimateTimes(m.steps), exact: false };
     setPlaying('now');
-    setSpot({ step: s, from: s, fraction: 0, version: 'now', ms: at ?? t.times[s] });
+    setSpot({ step: s, from: clip?.from ?? s, clip, fraction: 0, version: 'now', ms: at ?? t.times[s] });
     player.current!.setRate(rate);
-    player.current!.play([segment('now', z.id, m, t, s, m.steps.length, at)]);
+    player.current!.play([segment('now', z.id, m, t, s, clip?.to ?? m.steps.length, at, clip)]);
   }
   useEffect(() => {
     if (!autoplay || exact[autoplay.key] === undefined || autoplay.key !== trackKey) return;
@@ -639,14 +662,16 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     }
     if (!method || !track) return;
     // 上一遍放完了就从头放；暂停在半句就从那一刻接着放
-    if (spot.ended) playFrom(0);
-    else playFrom(step, track.exact && spot.fraction < 1 ? spot.ms : undefined);
+    if (spot.ended) playFrom(spot.clip?.from ?? 0, undefined, zone, method, spot.clip);
+    else playFrom(step, track.exact && spot.fraction < 1 ? spot.ms : undefined, zone, method, spot.clip);
   }
   function seek(ms: number) {
     if (!method || !track) return;
     const s = stepAt(track, ms);
-    if (playing) playFrom(s, track.exact ? ms : undefined);
-    else setSpot({ step: s, from: 0, fraction: 1, version: 'now' });
+    // 拖出片段时只定位，不能从提示越过停点继续念答案。
+    if (spot.clip && (s < spot.clip.from || s >= spot.clip.to)) return park(s);
+    if (playing) playFrom(s, track.exact ? ms : undefined, zone, method, spot.clip);
+    else setSpot({ step: s, from: spot.clip?.from ?? 0, clip: spot.clip, fraction: 1, version: 'now' });
   }
   function tap(x: number, y: number) {
     const hit = guideHit(guides, x, y);
@@ -654,7 +679,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     const m = hit && z?.explanation?.methods.find((mm) => mm.id === hit.method);
     if (hit && z && m) {
       select(pageNo, hit.id, hit.method, hit.start);
-      playFrom(hit.start, undefined, z, m);
+      playFrom(hit.start, undefined, z, m, reviewing ? clipsAt(m, hit.start).find(c => c.kind === 'part') : undefined);
       return;
     }
     const yp = (y * 1000) / paper!.height;
@@ -666,7 +691,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     const r = RATES[(RATES.indexOf(rate) + RATES.length - 1) % RATES.length];
     setRate(r);
     player.current!.setRate(r);
-    if (playing === 'now' && track && !track.exact) playFrom(step);
+    if (playing === 'now' && track && !track.exact) playFrom(step, undefined, zone, method, spot.clip);
   }
 
   const where = (s: number) =>
@@ -764,12 +789,24 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     const z = zoneIn(p, id)!;
     const was = zoneIn(model.previous?.find((o) => o.page === p.page), id);
     const lines = [...pending.get(id)!].map(([m, steps]) => {
-      const name = z.explanation!.methods.find((mm) => mm.id === m)!.name;
+      const current = z.explanation!.methods.find((mm) => mm.id === m)!;
+      const name = current.name;
       const old = was?.explanation?.methods.find((mm) => mm.id === m);
       if (!old) return name + ' · 新增讲法';
-      if (old.steps.length !== z.explanation!.methods.find((mm) => mm.id === m)!.steps.length) return name + ' · 步数改了';
-      return name + ' · 第 ' + steps.map((s) => s + 1).join('、') + ' 步改了';
+      const changes = [
+        old.steps.length !== current.steps.length && '步数',
+        old.name !== name && '名称',
+        (old.forHit !== current.forHit || old.startsByHit !== current.startsByHit || old.topic !== current.topic) && '小问',
+        old.fit !== current.fit && '取景',
+        JSON.stringify(was?.teacher?.prep?.find(x => x.method === m)) !== JSON.stringify(z.teacher?.prep?.find(x => x.method === m)) && '备课',
+      ].filter(Boolean);
+      if (changes.length) return name + ' · ' + changes.join('、') + '改了';
+      return name + ' · ' + (steps.length === current.steps.length ? '整种讲法' : '第 ' + steps.map(s => s + 1).join('、') + ' 步') + '待复核';
     });
+    if (practiceChanged(was?.explanation, z.explanation)) lines.push('试做遮挡改了');
+    for (const old of was?.explanation?.methods ?? []) {
+      if (!z.explanation!.methods.some(m => m.id === old.id)) lines.push('移除讲法 · ' + old.name);
+    }
     const actions = [...pending.get(id)!].some(([m, steps]) => {
       const old = was?.explanation?.methods.find((mm) => mm.id === m);
       return steps.some((s) => stepChange(old?.steps[s], z.explanation!.methods.find((mm) => mm.id === m)!.steps[s]).action);
@@ -785,10 +822,10 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           <b>
             {pageName(c.page)} · {c.zone.label}
           </b>
-          {c.lines.map((l) => (
-            <span key={l}>{l}</span>
+          {c.lines.map((l, index) => (
+            <span key={index}>{l}</span>
           ))}
-          <span>{c.actions ? '动作改了' : '动作未改'}</span>
+          <span>{c.actions ? '动作、触点或停点改了' : '动作、触点和停点未改'}</span>
           <span className={c.left ? 'warn' : 'ok'}>
             待复核 {c.left} 步 · 已核 {c.total - c.left}
           </span>
@@ -797,9 +834,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
       {!changedList.length && <p className="muted">和上版相比，讲稿没有改动。</p>}
       <div className="rules">
         <h3>怎样算「待复核」</h3>
-        <p>讲词或动作改了：那一步。</p>
-        <p>讲法加、删、换顺序：整种讲法。</p>
-        <p>底页的题区或格子改了：引用它的每一题。</p>
+        <p>改了讲词、动作或停点，复核这一步。</p>
+        <p>增删讲法、换顺序、改备课或小问绑定，复核受影响的整种讲法。</p>
+        <p>改了题区、格子或试做遮挡，复核整题。</p>
         <p>每一步放到结束，才算「已核」。待复核的步都核过，「通过」才能点。</p>
       </div>
     </nav>
@@ -865,6 +902,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
       <Timeline track={track} steps={method.steps} asked={reviewing ? asked : []} spot={spot} onSeek={seek} />
       {reviewing && (
         <small className="muted">
+          {spot.clip && <b className="ok">从第 {spot.clip.from + 1} 步起，{clipLabel(spot.clip)}。 </b>}
           一格一步，宽按时长。<b>？</b> 问了孩子，下一句马上接上。
         </small>
       )}
@@ -917,7 +955,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           <button className="primary" onClick={() => playStep(['before', 'now'])} disabled={!cue || !prevCue || prevStep !== step}>
             先上版再本次
           </button>
-          <small className="muted">两版停在同一步。动作没改的，两边画面一样，只换讲词。</small>
+          <small className="muted">两版按步序对照。右栏可以逐个试听本次的片段。</small>
         </div>
         {cue && (
           <div className="frame-diff">
@@ -1018,13 +1056,17 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
                 {hits && <span className="hit">{hits}</span>}
               </p>
             )}
+            {reviewing && (
+              <ClipButtons method={method} previous={comparing ? prevMethod : undefined} from={i} active={spot.clip}
+                onPlay={c => playFrom(c.from, undefined, zone, method, c)} />
+            )}
             {comparing && (
               <p className="delta">
                 {!before ? (
                   <span className="warn">新增的一步</span>
                 ) : (
                   <>
-                    {change!.action ? <span className="warn">动作改了（上版：{phrase(before)}）</span> : '动作未改'}
+                    {change!.action ? <span className="warn">动作、触点或停点改了（上版{before.hit && '点「' + before.hit + '」'}，{phrase(before)}）</span> : '动作、触点和停点未改'}
                     {change!.say && ' · 时长 ' + seconds(([...before.say].length / SAY_RATE) * 1000) + ' → ' + seconds(([...s.say].length / SAY_RATE) * 1000)}
                   </>
                 )}
@@ -1151,6 +1193,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           })}
         </div>
       )}
+      {reviewing && zone && method && (
+        <PrepPanel zone={zone} method={method} previous={prevZone} comparing={comparing} />
+      )}
       {reviewing && !comparing && zone?.explanation && checks && (
         <p className="checks">
           {checks.asked.some(Boolean) && <span className="tag">问了就答 × {checks.asked.filter(Boolean).length}</span>}
@@ -1172,7 +1217,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
         <p className="muted hint">
           {family
             ? '家长只看和听，不改稿。点一行停在这一步，双击从这一步放。每一步都可以提问题，问题带上页、题、讲法、步和修订号。'
-            : '点一行：原页停在这一步做完的样子。双击或 ▶：从这一步按孩子听到的放。在原页上点一下，等于孩子点。'}
+            : '单击讲词看这一步的画面。双击或点 ▶ 从这一步放到讲法末尾。点观察、提示或示范，播放到标明的那一步就停。'}
         </p>
       )}
     </aside>

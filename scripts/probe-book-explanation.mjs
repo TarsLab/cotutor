@@ -78,7 +78,7 @@ try {
         if (typeof data !== 'string') window.guideBytes += data.byteLength || 0;
         else {
           const m = JSON.parse(data);
-          if (m.t === 'board' && m.body?.k === 'guided') window.guideTrace.push(['guided', m.body.key, m.body.help, !!m.body.done]);
+          if (m.t === 'board' && m.body?.k === 'guided') window.guideTrace.push(['guided', m.body.key, m.body.help, !!m.body.done, m.body.method]);
           if (m.t === 'hold' || m.t === 'release') window.guideTrace.push([m.t, m.body?.guide?.step, Boolean(m.body?.image)]);
         }
         super.send(data);
@@ -452,7 +452,7 @@ try {
   await page.locator('#st-pp.on').waitFor();
   await page.locator('#st-pp:not(.on)').waitFor();
   const silentEnd = await page.evaluate(() => window.guideTrace.filter(e => e[0] === 'guided').at(-1));
-  assert.deepEqual(silentEnd, ['guided', '81.' + questions[0].id + '/' + questions[0].explanation.methods[0].steps.findIndex(s => s.hit === '11'), 'example', true], '无声字幕走完才报完成');
+  assert.deepEqual(silentEnd, ['guided', '81.' + questions[0].id + '/' + questions[0].explanation.methods[0].steps.findIndex(s => s.hit === '11'), 'example', true, questions[0].explanation.methods[0].id], '无声字幕走完才报完成');
   for (const q of questions.slice(1)) {
     await page.locator('#st-nx').tap();
     await stage.locator('.bk-guide[data-zone="' + q.id + '"]').waitFor();
@@ -493,7 +493,9 @@ try {
   await page.setViewportSize({ width: 744, height: 1133 });
   const taps = [
     [73, ['73-4',130,338]], [74, ['74-1.1',108,136], ['74-1.2',108,233], ['74-1.3',108,444], ['74-2',122,679]],
-    [75, ['75-1',130,75], ['75-2',132,732]], [77, ['77-1',130,75]],
+    [75, ['75-1',130,75], ['75-2',132,732]],
+    [76, ['76-1.1',108,156], ['76-1.2',108,290], ['76-1.3',108,450], ['76-1.4',108,610], ['76-1.5',108,803]],
+    [77, ['77-1',130,75]],
     [78, ['78-1.1',108,136], ['78-1.2',108,327], ['78-2',123,478]],
     [79, ['79-1.1',116,158], ['79-1.2',116,350], ['79-1.3',116,651], ['79-1.4',116,792]],
     [80, ['80-1.1',108,67], ['80-1.2',108,243], ['80-1.3',108,416], ['80-1.4',108,553], ['80-1.5',108,618]],
@@ -501,16 +503,51 @@ try {
     [82, ['82-1',122,76], ['82-2.1',108,337], ['82-2.2',108,458], ['82-3',122,640]],
     [83, ['83-1',131,86]]
   ];
+  const tapped = new Set();
+  // 备选讲稿可能少了几道小问。每次由同一个原图触点起步，在两套讲稿里分别找到这个小问。
+  const swap = async (id, hit) => {
+    let script;
+    walkZones(material.find(p => p.page === pages[index].n).zones, z => { if (z.id === id) script = z.explanation; });
+    const [first, other] = script.methods;
+    const origin = first.steps.findIndex(s => s.hit === hit), from = other.steps.findIndex(s => s.hit === hit);
+    assert.ok(origin > 0 && from >= 0 && from !== origin);
+    await tapBox(script.targets[hit][0]);
+    for (const [i, [method, start]] of [[first, origin], [other, from], [first, origin]].entries()) {
+      if (i) await page.locator('#st-guide-other').tap();
+      await stage.locator('.bk-guide[data-zone="' + id + '"][data-method="' + method.id + '"][data-from="' + start + '"]').waitFor({ timeout: 6000 });
+      await page.locator('#st-pp.on').waitFor();
+      const event = await page.evaluate(() => window.guideTrace.filter(e => e[0] === 'guided').at(-1));
+      assert.deepEqual(event, ['guided', pages[index].n + '.' + id + '/' + origin, 'example', false, method.id], hit + ' 换法仍报原小问');
+      if (method === other && out) {
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#cv-cap')).opacity === '1');
+        await shot(hit + '-' + method.id);
+      }
+    }
+    await closeGuide();
+  };
   for (const [printed, ...zones] of taps) {
     index = pages.findIndex(p => p.n === printed + 5);
     assert.ok(index >= 0);
     aspect = pages[index].h / pages[index].w;
     for (const [id,x,y] of zones) {
-      await tapBox([x,y,x,y]);
+      await tapBox([x,y,x,y], false);
+      await stage.locator('.bk-explain').waitFor({ timeout: 6000 });
+      assert.equal(await stage.locator('.bk-hint').isVisible(), true, id + ' 起点有提示');
+      assert.equal(await guide.count(), 0, id + ' 点题先试做');
+      await stage.locator('.bk-explain').tap();
       await stage.locator('.bk-guide[data-zone="' + id + '"]').waitFor({timeout: 8000});
+      tapped.add(id);
       if (id === '77-1') assert.equal(await guide.locator('.bk-guide-tint').count(), 9);
+      if (['76-1.3', '77-1', '81-2'].includes(id)) assert.equal(await page.locator('#st-guide-other').isVisible(), false, id + ' 起点没有别的讲法');
+      if (id === '80-1.4' || id === '83-1') {
+        await page.locator('#st-guide-other').tap();
+        const method = id === '80-1.4' ? '分成两份' : '一舱换两辆';
+        await stage.locator('.bk-guide[data-method="' + method + '"][data-from="0"]').waitFor({ timeout: 6000 });
+      }
       await closeGuide();
     }
+    if (printed === 77) await swap('77-1', '七个九');
+    if (printed === 81) await swap('81-2', '五十六除以七');
     if (printed === 75) await markHere(printed);
     if (printed === 74) {
       await tapBox([825,614,825,614]);
@@ -520,6 +557,7 @@ try {
       await closeGuide();
     }
   }
+  assert.equal(tapped.size, 34);
   // 第83页例题在原书上印着完整解法。先做和提示都只露到两条线段图，打开讲解才可以露出下面的算式。
   const bottomOf = selector => stage.locator(selector).evaluate((el, { index, aspect }) => {
     const sheets = [...el.ownerDocument.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
@@ -633,7 +671,7 @@ try {
   await page.locator('#st-x').tap();
   assert.ok(unavailable > 0);
   assert.deepEqual(failures, []);
-  console.log(engine + ' 通过。先动笔、题干滚出窗后交整题、交题建议提示与讲解、再动笔收回建议、口头追问、提示停点、安静退出后找回笔迹、收起讲解回到草稿、十一页三十四处点题、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
+  console.log(engine + ' 通过。先动笔、题干滚出窗后交整题、交题建议提示与讲解、再动笔收回建议、口头追问、提示停点、安静退出后找回笔迹、收起讲解回到草稿、十一页三十四处点题和提示入口、五题换法、七个九与五十六除以七换法保持小问、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
 } finally {
   await browser?.close();
   await service.close();

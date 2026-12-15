@@ -33,6 +33,15 @@ try {
   assert.equal(kid(a).ink.length, 2);
   assert.equal(kid(a).drafts![key].length, 2);
   const hint = { t: 'guided', key: key + '/5', help: 'hint' } as const;
+  const peek = { ...hint, method: '切拼', peek: true } as const;
+  const viewed = await change(await change(a, peek), { ...peek, done: true });
+  assert.equal(kid(viewed).guidanceDone, undefined, '只看切线不能算看过转动');
+  const pair = await change(viewed, { ...hint, method: '配十' });
+  const late = await change(pair, { ...hint, method: '切拼', done: true });
+  assert.deepEqual(kid(late).guideVisits?.[hint.key], [
+    { method: '切拼', clip: 'peek', done: true }, { method: '配十', clip: 'hint', done: false },
+  ], '换法后收到旧完成信号，不把正在看的讲法算成完成');
+  assert.equal(kid(await change(late, { ...hint, method: '配十', done: true })).guideVisits?.[hint.key].at(-1)?.done, true);
   a = await change(a, { ...hint, done: true });
   assert.equal(kid(a).guidanceDone, undefined, '没开始过，单报完成无效');
   a = await change(a, hint);
@@ -50,6 +59,7 @@ try {
   a = await change(a, { t: 'guided', key: key + '/5', help: 'hint' });
   assert.equal(kid(a).guidance?.[key + '/5'], 'example');
   const b = await change(lessonInit(), go(single));
+  assert.equal(kid(b).guideVisits, undefined);
   assert.equal(kid(b).guidance, undefined);
   assert.equal(kid(b).guidanceDone, undefined);
   assert.equal(kid(b).draftStarts![key], 5);

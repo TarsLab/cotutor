@@ -5,6 +5,7 @@
  * --pdf <统编语文二上原件> --zones <匹配的分块包> [--science-pdf <广东版科学二上>] [--browser webkit|chromium] [--out <截图库>] [--choice-only]
  * --live-brain --out <空目录> 验语文问字、回顾和追问。用本机千问凭证发送教材上下文和模拟问答，最多五轮，可能按量计费。
  * 加 --transfer independent|hinted|modeled，从同一句课文换到新词。每次用不同空目录，分开试独立回答、听线索和听示范。
+ * 加 --transfer clarify|stop，换词后孩子只会背旧例。对照随后自己解释和说停两种结尾。
  * 配音和转写仍由本机替身提供。探针核对交互与课页，教学效果看 results.json 里老师实际说的话。
  */
 import assert from 'node:assert/strict';
@@ -26,8 +27,9 @@ const { values: opt } = parseArgs({ options: {
 const { pdf: file, zones, 'science-pdf': science, browser: engine, out, 'live-brain': live, transfer } = opt;
 if (!file || !zones || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine))
   throw new Error('需要 --pdf、--zones 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
-if (transfer !== undefined && (!live || !['independent', 'hinted', 'modeled'].includes(transfer) || opt['choice-only']))
-  throw new Error('--transfer independent|hinted|modeled 配合 --live-brain 单独跑');
+const cases = ['independent', 'hinted', 'modeled', 'clarify', 'stop'];
+if (transfer !== undefined && (!live || !cases.includes(transfer) || opt['choice-only']))
+  throw new Error('--transfer ' + cases.join('|') + ' 配合 --live-brain 单独跑');
 if (live) {
   if (!out || science) throw new Error('--live-brain 只验语文，需指定 --out 空目录');
   mkdirSync(out, { recursive: true });
@@ -37,9 +39,17 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const pack = readFileSync(zones, 'utf8'), material = JSON.parse(pack).content;
 const dir = probeDir('cotutor-reading-bubble-'), root = join(dir, 'service', '.sandbox', 'ws');
 // 试用里的打字会先合成声音再转写。只有孩子自己问的几句要转写，点回顾由应用单独发问。
-// 三组都用同一个新词、同一句解释。是否求助只取决于这一次的问答，不能让另一组的示范或记忆跑进来。
-const transcript = transfer ? [
-  '老师，课文里说小鸟落在井沿上，井沿指的是哪儿呀？',
+// 两组桌沿的前四轮完全相同。三组盆沿的末句完全相同。组间不能带入另一组的示范或记忆。
+const sourceQuestion = '老师，课文里说小鸟落在井沿上，井沿指的是哪儿呀？';
+const retry = transfer === 'clarify' || transfer === 'stop';
+const transcript = retry ? [
+  sourceQuestion,
+  '我跟着你念，井沿就是井口那一圈的边。',
+  '我还想自己试试“桌沿”这个词，你来考考我吧。',
+  '桌沿就是桌沿。我记得井沿是井口那一圈的边。',
+  transfer === 'stop' ? '我还是说不清桌沿，今天先到这里吧。' : '我坐在课桌前，桌面靠近我、挨着我胳膊的那条边就是桌沿。',
+] : transfer ? [
+  sourceQuestion,
   '我想自己试试“盆沿”这个词，你来考考我吧。',
   ...(transfer !== 'independent' ? ['盆沿是盆底吗？我拿不准，给我一点提示吧。'] : []),
   ...(transfer === 'modeled' ? ['我还是想不出来，你直接告诉我盆沿在哪里吧。'] : []),
@@ -348,6 +358,13 @@ async function liveRecognition() {
     if (!text) assert.deepEqual(acts, [], '回顾时只能口头讲');
     return actions;
   }
+  if (retry) {
+    for (const [i, id] of ['source', 'repeat', 'try', 'echo', transfer].entries()) await turn(id, transcript[i]);
+    await leave();
+    checkRetry(results, title);
+    console.log(engine, transfer, '真实脑换词追问完成，核对讲稿和家长记录见 results.json');
+    return;
+  }
   if (transfer) {
     await turn('source', transcript[0]);
     await turn('try', transcript[1]);
@@ -393,6 +410,33 @@ async function liveRecognition() {
   assert.match(results.find(r => r.id === 'recall').lookup ?? '', /《坐井观天》.*青蛙坐在井里/, '回顾时须附上书签以内的原文片段');
   assert.deepEqual(results.flatMap(r => (r.warnings ?? []).map(w => r.id + ' ' + w)), [], '老师的动作或讲稿有警告');
   console.log(engine, '真实脑同话题问字、点选回顾、原页续问完成，教学内容见 results.json');
+}
+
+// 只重问「哪一处」没给词义线索。先验老师实际说了什么，再看最后一条观察是否有依据。
+function checkRetry(results, title) {
+  const [source, repeat, task, echo, end] = results;
+  assert.ok(results.every(r => r.page === title && !r.warnings?.length), '同一课换词且讲稿没有警告');
+  assert.ok(source.hasPassage);
+  assert.match(source.speech, /井口.*边/u, '上一词应听过示范');
+  assert.doesNotMatch(source.speech + repeat.speech, /桌沿|飞累|歇脚|面对面/u, '旧例不带出新词或编故事');
+  assert.match(task.speech, /桌沿/u);
+  assert.notEqual(echo.speech, task.speech, '追问时换个问法');
+  for (const r of [task, echo]) {
+    assert.equal(r.speech.match(/[?？]/gu)?.length, 1, r.id + ' 留给孩子一个问题');
+    assert.match(r.speech, /桌|指/u, r.id + ' 要问当前的新词');
+    assert.doesNotMatch(r.speech, /井口|想.{0,6}井沿|边|[一四]圈|桌面|胳膊|四周|周围|最外|上面/u, r.id + ' 追问已经给了线索');
+    assert.ok(!r.actions.length && r.marks.every(k => k === '请'), '新词不能在课本上标出线索');
+    assert.doesNotMatch(r.parentText ?? '', /独立说出|提示后说出|跟着复述|仍需帮助/u, '还在追问就提前下了结论');
+  }
+  assert.doesNotMatch(end.speech, /[?？]|##|独立说出|提示后说出|跟着复述|仍需帮助/u, '观察不念给孩子，说完或叫停就收');
+  const record = end.parentText ?? '';
+  assert.match(record, /## 家长[\s\S]*桌沿/u);
+  assert.doesNotMatch(record, /(?<![没未])给[了过](一[次条个])?(回想|词义)?(提示|线索)|提示后说出/u, '只换问法，不能记成老师给了词义提示');
+  const stopped = end.id === 'stop';
+  assert.deepEqual(record.match(/独立说出|提示后说出|跟着复述|仍需帮助/gu), [stopped ? '仍需帮助' : '独立说出'], '只看当前新词的实际帮助和原话');
+  assert.match(record, stopped ? /说不清|桌沿就是桌沿/u : /胳膊|靠近我/u, '给家长留下一句本题原话');
+  if (stopped) assert.doesNotMatch(end.speech, /桌面|[一四]圈|边|最外|上面/u, '叫停后不能继续给答案');
+  else assert.match(record, /追问|再问|又问|换.{0,4}问法|重复|桌沿就是桌沿/u, '分清首次就答出和追问后自己说清');
 }
 
 async function scienceBook(openMic) {

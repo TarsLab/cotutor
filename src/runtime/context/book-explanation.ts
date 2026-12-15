@@ -1,5 +1,6 @@
 /** 把随书讲解的定格位置还原成老师本轮能读的讲稿和书页状态。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
-import { guideEnd, walkZones, type BookExplanation, type BookGuidePosition, type BookPage, type BookPractice, type Zone, type ZonePage } from '../../schema/index.ts';
+import { guideEnd, guideLinks, guideStarts, walkZones, type BookExplanation, type BookGuidePosition, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage } from '../../schema/index.ts';
+import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
 
@@ -13,13 +14,35 @@ export function practiceProgress(started?: Help, done?: Help): string {
   return finished + (started && started !== done ? '本话题这个小问已开始过' + name(started) + '，不一定看完。' : '');
 }
 
+/** 只整理孩子报出的顺序。排数、方向或列表对不上时不猜，也不把流程里上一题的备课当作口头题条件。 */
+export function oralRowNote(text: string): string | undefined {
+  const words = text.normalize('NFKC').replace(/\s/gu, '');
+  const rows = /(?<![\d零一二三四五六七八九十百第])([3-9三四五六七八九])排[^,。!?、]{0,10},?从上到下,?(?:分别|依次)?[是有为]([\d零一二三四五六七八九十两、,]+)/gu;
+  const matches = [...words.matchAll(rows)];
+  if (matches.length !== 1) return;
+  const [matched, count, list] = matches[0];
+  const suffix = words.slice(matches[0].index + matched.length);
+  if (/^(?:\.\d|点[零一二三四五六七八九]|分之|[/%~]|百|千|万)/u.test(suffix)) return;
+  const values = list.replace(/,+$/u, '').split(/[、,]/u);
+  if (values.length !== (Number(count) || '零一二三四五六七八九'.indexOf(count))
+    || !values.every(n => /^(?:\d{1,3}|[零一二三四五六七八九两]|[一二三四五六七八九]?十[一二三四五六七八九]?)$/u.test(n))) return;
+  const ordered = values.map((v, i) => {
+    const label = i === values.length - 1 ? '（最后）' : i * 2 + 1 === values.length ? '（中间）' : '';
+    return '第' + (i + 1) + '排' + label + '有' + v;
+  });
+  return '孩子口述的题目从上到下共' + values.length + '排。' + ordered.join('，') + '。';
+}
+
 /** 只用孩子这次的原话认明确求助。单交草稿、说得含糊时，是否卡住仍由老师看图判断。
  * 提示没有单独编好时先让老师口头引导。孩子点名要听哪一段，随时可以重听。 */
 export function practiceOffer(text: string, hint: boolean, started?: Help, done?: Help): {
-  next: Help | null; automatic: boolean; holdHelp?: true;
+  next: Help | null; automatic: boolean; holdHelp?: true; oral?: true;
 } {
   const words = text.replace(/[\s「」“”]/gu, '');
   const none = { next: null, automatic: false };
+  // 口头换题不会改变页面选中的小问。按这句话最后指明的题来处理，不把口头求助标到旧题上。
+  const target = words.match(/口头(?:的|[这那]道)?题|书上|课本|原图/gu)?.at(-1);
+  if (target?.startsWith('口头')) return { ...none, holdHelp: true, oral: true };
   // 只认结尾直接提出的请求。“我来讲一讲”和“听讲解还是不会”都不是让老师重播。
   const clauses = words.split(/[，。？！、,.!?～]+/u).filter(s => s && !/^(好吗|可以吗|行吗)$/u.test(s));
   const last = clauses.at(-1) ?? '';
@@ -35,7 +58,10 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
   const solo = /((自己|独立)(先|再|来)?|让我)(来|试(一?试)?看?|想(一?想)?|做(一?做)?|算(一?算)?|讲(一?讲)?)(一下|一会儿?)?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
-  if (solo || /(?:别|不要|不用|不需要)(?:给我|给)?(?:提示|提醒|讲|帮|告诉)|先到这|不做了/u.test(intent))
+  // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
+  const partial = /(?:别|不要|不用)(?:讲完|讲下去|告诉我(?:答案|结果)|说(?:出)?答案)/u.test(intent)
+    && /(?:想看|想听|给我看|给我听|只看|只听|给点|给个)/u.test(words);
+  if (solo || (!partial && /(?:别|不要|不用|不需要)(?:给我|给)?(?:提示|提醒|讲|帮|告诉)/u.test(intent)) || /先到这|不做了/u.test(intent))
     return { ...none, holdHelp: true as const };
   const again = /还是(不会|不懂|没懂|不明白|不知道)|仍然不会/u.test(words);
   const declined = /先别|不要|不用|不想|不需要|别给|别讲|先到这|不做了/u.test(last);
@@ -48,7 +74,7 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
 }
 
 export function practiceOfferNote({ next, automatic, holdHelp }: ReturnType<typeof practiceOffer>, hint: boolean): string {
-  if (holdHelp) return '孩子要自己试或先停下。本轮不弹帮助气泡，不标出建议。';
+  if (holdHelp) return '本轮不弹帮助气泡，不标出建议。随书播放记录和备课只属于书上选中的小问。';
   if (!next) return '本轮不标出建议按钮。';
   if (automatic) return '本轮应用会在你说完后标出「' + (next === 'hint' ? '给点提示' : '讲一讲') + '」，孩子点了才放。';
   const buttons = hint ? '「给点提示」「讲一讲」' : '「讲一讲」';
@@ -73,6 +99,45 @@ function practiceReference(zone: Zone, cues: Cue[], whole: boolean): string {
   return [words, ...Array.from(fills, ([id, value]) => cell(id) + '填' + value)].join('　');
 }
 
+/** 从同一版讲稿还原每一种能播的入口。给脑看提示停在哪里，不让它编步号。 */
+type Option = GuideOption & { hintStop?: string; peekStop?: string };
+function optionsAt(zone: Zone, page: number, origin: number, playing?: BookGuidePosition): Option[] {
+  const script = zone.explanation!, first = script.methods[0], start = first.steps[origin];
+  if (!start || (origin && !start.hit)) return [];
+  const options: Option[] = [];
+  for (const [i, m] of script.methods.entries()) {
+    if (m.topic !== first.topic || (m.forHit && m.forHit !== start.hit)) continue;
+    const starts = guideStarts(script, m);
+    const from = !i ? origin : starts ? starts[origin] : 0;
+    const step = m.steps[from];
+    if (!step) continue;
+    const actions: GuideOption['actions'] = [];
+    const hint = guideEnd(m.steps, from, 'hint'), peek = guideEnd(m.steps, from, 'peek');
+    if (hint) actions.push('给点提示');
+    if (!playing || (m.id === playing.method && (playing.clip === 'hint' || playing.clip === 'peek'))) actions.push('讲一讲');
+    if (playing && m.id !== playing.method) actions.push('换个讲法');
+    if (playing) actions.push('再听一遍');
+    options.push({ slot: i + 1, target: { page, id: zone.id, method: m.id, origin, from }, actions,
+      peek: !!peek, hintStop: hint ? m.steps[hint - 1].say : undefined, peekStop: peek ? m.steps[peek - 1].say : undefined });
+  }
+  return options;
+}
+
+export function guideMenu(options: Option[]): string[] {
+  if (options.length < 2 && !options.some(o => o.peek)) return [];
+  return ['本小问可指定以下片段。写气泡时把对应编号放在动作后，覆盖默认建议。讲法名、停点只供备课。', ...options.map(o =>
+    '讲法' + o.slot + '「' + o.target.method + '」可用' + o.actions.join('、') +
+    (o.hintStop ? '。提示停在「' + o.hintStop + '」' : '') +
+    (o.peekStop ? '。另有观察' + o.slot + '，只用给点提示，停在「' + o.peekStop + '」' : '') + '。')];
+}
+
+export function guideVisitNote(options: GuideOption[], visits: GuideVisit[] = []): string[] {
+  const clips = { peek: '观察段', hint: '提示', example: '示范' };
+  const seen = visits.filter(v => options.some(o => o.target.method === v.method && (o.peek || v.clip !== 'peek')))
+    .map(v => '「' + v.method + '」' + clips[v.clip] + (v.done ? '播完' : '开始过，未确认播完'));
+  return seen.length ? ['本小问最近播放顺序（不代表已理解）' + seen.join(' → ') + '。'] : [];
+}
+
 /** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
 export function practiceContext(q: BookPractice, zones: readonly ZonePage[], strokes: number) {
   const found: Zone[] = [];
@@ -89,13 +154,11 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const reference = practiceReference(zone, steps.slice(q.start, end), !q.start && end === steps.length);
   // 从原图的方格数据取各排数量。老师只看切拼后的算式，很容易把原图的相邻两排数差说错。
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
-  const prep = (zone.teacher?.prep ?? []).filter(t => {
-    const method = methods.find(m => m.id === t.method);
-    return method && (!method.forHit || method.forHit === hit);
-  });
+  const options = optionsAt(zone, q.page, q.start);
+  const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
     where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的「' + hit + '」' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`,
-    hint,
+    hint, options,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
       grid && '原图从上到下每排格数依次为' + grid.rows.map(([, count]) => count).join('、') + '。只供核对，留给孩子数。',
@@ -136,7 +199,7 @@ function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): stri
   return words;
 }
 
-export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[]; choices: string[] } | undefined {
+export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[]; choices: string[]; options: Option[] } | undefined {
   const sheet = pages.find(pg => pg.n === p.page);
   const picked = zones.find(pg => pg.page === p.page);
   if (p.base !== base || !sheet || !picked || kidBookLines(sha, pages, zones).revision !== p.revision) return;
@@ -145,23 +208,24 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   const zone = matches[0], method = zone?.explanation?.methods.find(m => m.id === p.method);
   const cue = method?.steps[p.step];
   if (matches.length !== 1 || !method || !cue || p.from > p.step) return;
-  if (practice) {
-    const original = zone.explanation?.methods[0];
-    if (!p.closed || p.id !== practice.zone || p.page !== practice.page || !original?.steps[practice.start]) return;
-    if (method === original && p.from !== practice.start) return;
-    if (method.forHit && original.steps[practice.start].hit !== method.forHit) return;
-  }
+  const original = zone.explanation!.methods[0];
+  const hit = method.forHit ?? (method.startsByHit ? method.steps[p.from]?.hit : undefined);
+  const origin = p.origin ?? practice?.start ?? (method === original ? p.from : hit ? original.steps.findIndex(s => s.hit === hit) : 0);
+  if (practice && (!p.closed || p.id !== practice.zone || p.page !== practice.page || origin !== practice.start)) return;
+  const options = optionsAt(zone, p.page, origin, p);
+  if (!method.topic && !options.some(o => o.target.method === method.id && o.target.from === p.from)) return;
   const end = p.clip ? guideEnd(method.steps, p.from, p.clip) : method.steps.length;
   if (!end || p.step >= end || (p.done && p.step !== end - 1)) return;
   const seen = method.steps.slice(p.from, p.step + 1);
   const entry = seen[0].hit ?? seen[0].grid?.id;
   const where = (sheet.printed === null ? '' : `课本第 ${sheet.printed} 页，`) + `PDF 第 ${p.page} 张，${zone.label}，${method.topic ? method.topic + '，' : ''}讲法「${method.name}」`;
   const progress = [
-    ...(p.clip ? [p.clip === 'hint' ? '本次只播放提示，后面的示范没有播放。' : '本次只播放点中的小问。'] : []),
+    ...(p.clip ? [p.clip === 'peek' ? '本次只播放观察段，后面的提示和示范没有播放。' :
+      p.clip === 'hint' ? '本次只播放提示，后面的示范没有播放。' : '本次只播放点中的小问。'] : []),
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}，共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
-  const frame = frameWords(p.clip ? { ...cue, links: cue.links?.filter(([from]) => from === entry) } : cue, seen.at(-2), p.fraction);
+  const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction);
   const fills = new Map(seen.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;
@@ -177,10 +241,9 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
       `第 ${i + 1} 步　${s.say}${s.caption && s.caption !== s.say ? '（字幕「' + s.caption + '」）' : ''}`)],
   };
   // 讲法可能只为一道小问编过。按目前讲法所属的组和小问给老师列出选择，孩子端点开时还要再核对。
-  const hit = method.forHit ?? method.steps[p.from].hit;
-  const other = zone.explanation!.methods.some(m => m !== method && m.topic === method.topic && (!m.forHit || m.forHit === hit));
+  const other = options.some(o => o.target.method !== method.id);
   const choices = p.closed ? [] : ['再听一遍'];
-  if (!p.closed && p.clip === 'hint') choices.unshift('讲一讲');
-  else if (!p.closed && other) choices.unshift('换个讲法');
-  return { note, progress, choices };
+  if (!p.closed && other) choices.unshift('换个讲法');
+  if (!p.closed && (p.clip === 'hint' || p.clip === 'peek')) choices.unshift('讲一讲');
+  return { note, progress, choices, options };
 }

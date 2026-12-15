@@ -397,12 +397,22 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       const key = l.practice && practiceKey(l.practice);
       if (!key || key !== ev.key) return l;
       return onLessonPage(l, p => {
+        let kid = p.kid;
+        if (ev.method) {
+          const visits = kid.guideVisits?.[key] ?? [];
+          const clip = ev.peek ? 'peek' as const : ev.help;
+          const last = visits.at(-1);
+          if (ev.done && (!last || last.done || last.method !== ev.method || last.clip !== clip)) return p;
+          const next = [...(ev.done ? visits.slice(0, -1) : visits.slice(-5)), { method: ev.method, clip, done: !!ev.done }];
+          kid = { ...kid, guideVisits: { ...kid.guideVisits, [key]: next } };
+          // 只看过观察段，下一次仍可请求完整提示。
+          if (ev.peek) return { ...p, kid };
+        }
         const field = ev.done ? 'guidanceDone' : 'guidance';
-        const prior = p.kid[field]?.[key];
-        if (prior === ev.help || prior === 'example') return p;
-        const started = p.kid.guidance?.[key];
-        if (ev.done && started !== ev.help && started !== 'example') return p;
-        return { ...p, kid: { ...p.kid, [field]: { ...p.kid[field], [key]: ev.help } } };
+        const prior = kid[field]?.[key], started = kid.guidance?.[key];
+        if (prior === ev.help || prior === 'example' || (ev.done && started !== ev.help && started !== 'example'))
+          return kid === p.kid ? p : { ...p, kid };
+        return { ...p, kid: { ...kid, [field]: { ...kid[field], [key]: ev.help } } };
       });
     }
     case 'editInk':

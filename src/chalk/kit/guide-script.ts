@@ -1,9 +1,25 @@
 /** 讲稿预览的剧本视图：把一步写成中文短语、估时、体检提示、两版对照和待复核。审稿页与家长试听共用，测试直接调。
- *  体检只提示不拦发布：播放是一整条配音，问了孩子以后下一句马上接上，孩子没有时间答（2026-12-12 人教二上 73–83 页 292 步里 62 处）。 */
-import type { BookExplanation, Zone } from '../../schema/index.ts';
+ *  体检区分连续播放和孩子可以停下来尝试的片段。提示只供审稿人检查，不直接判定教学效果。 */
+import { guidePracticeRows, type BookExplanation, type Zone } from '../../schema/index.ts';
 
 export type GuideMethod = BookExplanation['methods'][number];
 export type GuideStep = GuideMethod['steps'][number];
+
+/** 试听时按片段起点保留题面。翻到同一提示的下一步，仍要遮住上一问印好的解答。 */
+export function practiceCovers(zone: Zone, method: GuideMethod, clip?: { kind: 'peek' | 'hint' | 'part'; from: number }): [number, number][] {
+  const script = zone.explanation;
+  if (!script || !clip || clip.kind === 'part') return [];
+  const [, top, , bottom] = zone.box;
+  const [start, end] = guidePracticeRows(script, method, clip.from) ?? [top, script.practiceBottom ?? bottom];
+  const covers: [number, number][] = [];
+  if (start > top) covers.push([top, start]);
+  if (end < bottom) covers.push([end, bottom]);
+  return covers;
+}
+
+export function practiceChanged(before?: BookExplanation, after?: BookExplanation) {
+  return before?.practiceBottom !== after?.practiceBottom || JSON.stringify(before?.practiceRows) !== JSON.stringify(after?.practiceRows);
+}
 
 /** 没有配音时按每秒 4.5 字估时，和合成出来的老师点读声大致相当。 */
 export const SAY_RATE = 4.5;
@@ -24,13 +40,15 @@ export function estimateTimes(steps: readonly GuideStep[]): { times: number[]; e
 
 /** 讲词里问了孩子，或请他说、指、试。 */
 const ASK = /[？?]|你(先|来|能|想|接|说)|说给我听|指一指|指着|试试|试着|轮到你|换你|想一想/;
-/** 问了之后同一句或下一句马上接上的步。最后一步以问句收尾的不算。 */
+/** 问句落在可单播片段的结尾时，孩子可以在这里停。即使有停点，同一句里自问自答仍要标出。 */
 export function askedThenAnswered(steps: readonly GuideStep[]): boolean[] {
+  const ends = new Set([steps.length - 1]);
+  steps.forEach((s, i) => {
+    for (const n of [s.peekSteps, s.hintSteps, s.partSteps]) if (n) ends.add(i + n - 1);
+  });
   return steps.map((s, i) => {
     if (!ASK.test(s.say)) return false;
-    if (i < steps.length - 1) return true;
-    const last = Math.max(s.say.lastIndexOf('？'), s.say.lastIndexOf('?'));
-    return last >= 0 && s.say.slice(last + 1).trim().length > 0;
+    return !ends.has(i) || /[？?]\s*[^？?\s]/.test(s.say);
   });
 }
 
@@ -123,19 +141,28 @@ export function stepChange(before: GuideStep | undefined, after: GuideStep | und
 
 /** 题区本身（框、行、格），不含讲稿。改了它，引用它的讲法都要重听。 */
 const base = (z: Zone) => JSON.stringify({ box: z.box, rows: z.rows, regions: z.regions });
-/** 本次提案相对上版要重听的步：讲词或动作改了→那一步；讲法增删换序→整种；题区或格子改了→整题。 */
+/** 备课按讲法编号比较。小问绑定和试做遮挡也会改变孩子看到的内容，即使讲词与画面都没变。 */
 export function pendingSteps(before: Zone | undefined, after: Zone): Map<string, number[]> {
   const out = new Map<string, number[]>();
   const methods = after.explanation?.methods ?? [];
   const whole = (m: GuideMethod) => out.set(m.id, m.steps.map((_, i) => i));
-  if (!before?.explanation || base(before) !== base(after) || JSON.stringify(before.explanation.entry) !== JSON.stringify(after.explanation?.entry) || JSON.stringify(before.explanation.targets ?? null) !== JSON.stringify(after.explanation?.targets ?? null) || JSON.stringify(before.explanation.grids ?? null) !== JSON.stringify(after.explanation?.grids ?? null)) {
+  if (!before?.explanation || base(before) !== base(after) ||
+      practiceChanged(before.explanation, after.explanation) ||
+      JSON.stringify(before.explanation.entry) !== JSON.stringify(after.explanation?.entry) ||
+      JSON.stringify(before.explanation.targets ?? null) !== JSON.stringify(after.explanation?.targets ?? null) ||
+      JSON.stringify(before.explanation.grids ?? null) !== JSON.stringify(after.explanation?.grids ?? null)) {
     methods.forEach(whole);
     return out;
   }
   const old = before.explanation.methods;
+  const prep = (z: Zone, id: string) => JSON.stringify(z.teacher?.prep?.find(p => p.method === id));
+  // 移除备选讲法后没有旧步骤可点，复核现在还能选的讲法。
+  const removed = old.some(m => !methods.some(n => n.id === m.id));
   for (const [k, m] of methods.entries()) {
     const was = old.find((o) => o.id === m.id);
-    if (!was || was.topic !== m.topic || was.fit !== m.fit || old.indexOf(was) !== k || was.steps.length !== m.steps.length) {
+    if (!was || removed || was.name !== m.name || was.topic !== m.topic || was.fit !== m.fit ||
+        was.forHit !== m.forHit || was.startsByHit !== m.startsByHit || prep(before, m.id) !== prep(after, m.id) ||
+        old.indexOf(was) !== k || was.steps.length !== m.steps.length) {
       whole(m);
       continue;
     }

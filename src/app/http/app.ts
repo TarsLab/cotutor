@@ -1080,10 +1080,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           z.explanation = {
             ...(script.entry ? { entry: script.entry } : {}),
             ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
+            ...(script.practiceRows ? { practiceRows: script.practiceRows } : {}),
             targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
             methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
               say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
-              ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
+              ...(step.peekSteps ? { peekSteps: step.peekSteps } : {}), ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
             })) })),
           };
         });
@@ -1120,7 +1121,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
         const clip = q.get('clip'), offset = q.get('from');
         const from = offset && /^\d+$/.test(offset) ? Number(offset) : -1;
-        const end = preset && (clip === 'hint' || clip === 'part') && Number.isInteger(from) && from >= 0
+        const end = preset && (clip === 'peek' || clip === 'hint' || clip === 'part') && Number.isInteger(from) && from >= 0
           ? guideEnd(preset.steps, from, clip) : undefined;
         if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
         // 提示合成独立的短音频，设备卡顿、倍速播放、拖回开头都听不到下一步的答案。

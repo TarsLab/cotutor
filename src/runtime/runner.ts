@@ -53,7 +53,7 @@ import { missingMathText, missingPhotoSections, readWords, startWords } from '..
 import { activityKey, canResume, resumableThreads, threadTextbook } from './resume.ts';
 import { appendBoard, readBoard } from './journal/board-log.ts';
 import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } from './context/board-pack.ts';
-import { bookGuideContext, guideMenu, guideVisitNote, oralRowNote, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
+import { bookGuideContext, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
 import { BookPracticeSchema, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
@@ -855,9 +855,13 @@ export class Runner {
     const material = position && page?.kind === 'book' && x.src.book && paper && position.base === page.id
       && (!position.generation || position.generation === generationId(x.src.book.index))
       ? lentPages(x.src.book, paper.pages, paper.zones, bookLesson(x.src.book.index, page.entry ?? page.title)?.entry) : null;
-    const guide = opts.guide && page && x.src.book && paper && material
+    const frame = opts.guide && page && x.src.book && paper && material
       && (!opts.practice || (x.lesson.practice && opts.practice.key === practiceKey(x.lesson.practice) && opts.practice.revision === opts.guide.revision))
       ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones, opts.practice ? x.lesson.practice : undefined) : undefined;
+    // 口头换题时原页仍在屏幕上，保留本轮附图，不再附原题的定格、备课或帮助。
+    const oral = page?.kind === 'book' && page.layout === 'math' && (x.lesson.practice || opts.guide)
+      ? oralPractice(opts.kidText) : undefined;
+    const guide = oral ? undefined : frame;
     const answer = opts.practice && jpegBytes(opts.practice.image);
     let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'];
     let show = '还没有页';
@@ -968,7 +972,7 @@ export class Runner {
         lines.push(bookRingLine(hit));
         for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
       }
-      teacher = opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes);
+      teacher = oral?.notes ?? (opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes));
       // lookup 可能来自别课。按本课裁过的正文核对单字，免得老师在当前页找旧课的句子。
       if (page.kind === 'book' && page.title !== BOOK_TOC && x.src.bookSubject === '语文' && pages.length) {
         const word = askedWord(opts.kidText);
@@ -977,12 +981,9 @@ export class Runner {
         }
       }
       if (guide?.choices.length && page.kind === 'book' && page.layout === 'math') {
-        if (practiceOffer(opts.kidText, false).holdHelp) {
-          teacher.unshift('本轮不弹帮助气泡，不标出建议。');
-        } else {
-          guideOptions = guide.options;
-          teacher.unshift('讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。', ...guideMenu(guide.options));
-        }
+        const offer = playbackOffer(opts.kidText, guide);
+        guideOptions = offer.options;
+        teacher.unshift(...offer.notes);
       }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
       const q = x.lesson.practice;
@@ -991,7 +992,9 @@ export class Runner {
         const matching = opts.practice && material && x.src.book && opts.practice.key === key
           && kidBookLines(x.src.book.index.sha, material, zones).revision === opts.practice.revision;
         const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
-        if (context) {
+        if (context && oral) {
+          if (matching && answer) practiceHelp = { base: page.id, key, hint: context.hint, ...oral.buttons };
+        } else if (context) {
           const started = page.kid.guidance?.[key], done = page.kid.guidanceDone?.[key];
           // 同一大题的草稿共用，随书帮助分小问记。没有播放记录也可能得到过口头提示。
           const sibling = !started && !done && !page.kid.guideVisits?.[key]?.length
@@ -1005,19 +1008,12 @@ export class Runner {
             + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
           inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
           if (matching && answer) {
-            const { oral, ...offer } = practiceOffer(opts.kidText, context.hint, started, done);
+            const offer = practiceOffer(opts.kidText, context.hint, started, done);
             practiceHelp = { base: page.id, key, hint: context.hint, ...offer };
-            teacher = [practiceOfferNote(offer, context.hint)];
-            if (oral) {
-              teacher.push('孩子在说口头题，附图仍是书上的题。');
-              const rows = oralRowNote(opts.kidText);
-              if (rows) teacher.push(rows);
-            } else {
-              teacher.push(context.reference, ...context.prep);
-              if (!offer.holdHelp) {
-                guideOptions = context.options;
-                teacher.push(...guideMenu(context.options));
-              }
+            teacher = [practiceOfferNote(offer, context.hint), context.reference, ...context.prep];
+            if (!offer.holdHelp) {
+              guideOptions = context.options;
+              teacher.push(...guideMenu(context.options));
             }
           } else teacher.unshift(...context.prep);
         }
@@ -1031,7 +1027,7 @@ export class Runner {
     const fresh = page?.kind === 'courseware'
       ? lastWindow?.k === 'shot' && events.indexOf(lastWindow) >= from
       : page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
-    const frozen = guide && !opts.practice && jpegBytes(opts.guideImage);
+    const frozen = frame && !opts.practice && jpegBytes(opts.guideImage);
     let shot: string | undefined;
     const image = practiceHelp ? answer : frozen;
     if (image) {
@@ -1039,7 +1035,7 @@ export class Runner {
       shot = practiceHelp ? files.shot(job) : files.paper(job, 'sent');
       await mkdir(dirname(shot), { recursive: true });
       await writeFile(shot, image);
-    } else if (fresh && !guide && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
+    } else if (fresh && !frame && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
     const did = [...(opts.did ?? []), ...(guide?.progress ?? []), ...inked];
     if (practiceHelp) did.push('本轮第一张附图是选中的题目和孩子的草稿，含屏幕外的笔迹。');
     else if (opts.practice) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
@@ -1058,7 +1054,7 @@ export class Runner {
         teacher.push(`最后一张附图是${q.label}的原照片局部。辨不清的数字请孩子读一遍。`);
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
-    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !guide && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
+    const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !frame && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
     return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, practiceHelp, guideOptions, boards, photoViewBox };
   }
 

@@ -102,6 +102,48 @@ try {
     assert.doesNotMatch(s.prompt, /备课|讲法|气泡|不能透露|hintSteps/);
     assert.equal(s.speech, undefined);
   }
+
+  // 复用上一轮无帮助组时，材料里的对照题仍可逐字比对。播放后追问只测老师。
+  const heardAgain = (trials: unknown[], folder: string, answers?: string[]) => {
+    writeFileSync(path, JSON.stringify({ source, trials }));
+    const out = join(dir, folder);
+    const cmd = [transfer, '--pack', pack, '--cases', path, '--out', out, '--after-only'];
+    if (answers) {
+      writeFileSync(replay, JSON.stringify(answers));
+      cmd.push('--replay', replay);
+    }
+    return execFileSync(process.execPath, cmd, { encoding: 'utf8', stdio: 'pipe' });
+  };
+  const follow = (first: string, method: string, closed: boolean, pausedAt?: number) => ({
+    ...example, hit: '右图', first, fresh: [], played: { method, clip: 'hint', closed, pausedAt },
+  });
+  const partial = follow('只看到切线，想继续看提示。', '切拼', true, 1);
+  const post = [
+    examples[0], follow('接着讲一讲', '配十', true), follow('想再听一遍。', '切拼', false),
+    follow('换个讲法，只看配十开头。', '切拼', false), partial, follow('换个讲法。', '配十', false),
+  ];
+  assert.match(heardAgain(post, 'post', [
+    '看这里。[[气泡 看一下？ 给点提示 讲法2]]', '接着看。[[气泡 接着看？ 讲一讲 讲法2]]',
+    '再看。[[气泡 再听吗？ 再听一遍]]', '换一个。[[气泡 先看看？ 给点提示 讲法2]]',
+    '看提示。[[气泡 接着看？ 给点提示 讲法1]]', '换一个。[[气泡 换个办法？ 换个讲法]]',
+  ]), /计划 8 次/);
+  const next = JSON.parse(readFileSync(join(dir, 'post/materials.json'), 'utf8'));
+  assert.deepEqual(next.trials[0].fresh, material.trials[0].fresh);
+  assert.match(next.trials[1].prompt, /最近播完的片段停在.*最近一次用的是讲法2/s);
+  assert.match(next.trials[4].prompt, /未确认播完/);
+  assert.doesNotMatch(next.trials[4].prompt, /最近播完的片段停在/);
+  const [after, ...playbacks] = JSON.parse(readFileSync(join(dir, 'post/results.json'), 'utf8')).results;
+  assert.deepEqual(after.students.map((s: { group: string }) => s.group), ['after', 'after']);
+  assert.deepEqual(playbacks.map(({ heard }: { heard: { method: string; clip: string } }) => [heard.method, heard.clip]), [
+    ['配十', 'part'], ['切拼', 'hint'], ['配十', 'hint'], ['切拼', 'hint'], ['切拼', 'part'],
+  ]);
+  assert.throws(() => heardAgain([{ ...partial, fresh }], 'mix'), /只测老师/);
+  assert.throws(() => heardAgain([follow('再听。', '切拼', false, 3)], 'past'), /播放位置越界/);
+  heardAgain([true, false].map(closed => follow('换口头题，三排书从上到下有2、8、7本。', '配十', closed)), 'spoken');
+  for (const { prompt } of JSON.parse(readFileSync(join(dir, 'spoken/materials.json'), 'utf8')).trials) {
+    assert.match(prompt, /第3排（最后）有7/);
+    assert.doesNotMatch(prompt, /片段停在|配十|看右图|字幕/);
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

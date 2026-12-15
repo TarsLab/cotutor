@@ -59,8 +59,8 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   const solo = /((自己|独立)(先|再|来)?|让我)(来|试(一?试)?看?|想(一?想)?|做(一?做)?|算(一?算)?|讲(一?讲)?)(一下|一会儿?)?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
   // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
-  const partial = /(?:别|不要|不用)(?:讲完|讲下去|告诉我(?:答案|结果)|说(?:出)?答案)/u.test(intent)
-    && /(?:想看|想听|给我看|给我听|只看|只听|给点|给个)/u.test(words);
+  const partial = /(?:别|不要|不用)(?:讲完|讲下去|(?:告诉我|(?:给我)?(?:说|讲)(?:出)?)(?:答案|结果))/u.test(intent)
+    && /(?<!不)(?:想看|想听|给我看|给我听|只看|只听|给点|给个)/u.test(words);
   if (solo || (!partial && /(?:别|不要|不用|不需要)(?:给我|给)?(?:提示|提醒|讲|帮|告诉)/u.test(intent)) || /先到这|不做了/u.test(intent))
     return { ...none, holdHelp: true as const };
   const again = /还是(不会|不懂|没懂|不明白|不知道)|仍然不会/u.test(words);
@@ -79,6 +79,16 @@ export function practiceOfferNote({ next, automatic, holdHelp }: ReturnType<type
   if (automatic) return '本轮应用会在你说完后标出「' + (next === 'hint' ? '给点提示' : '讲一讲') + '」，孩子点了才放。';
   const buttons = hint ? '「给点提示」「讲一讲」' : '「讲一讲」';
   return '要标出建议，本小问只可用 [[建议 ' + (next === 'hint' ? '提示' : '讲解') + ']]。想让孩子自己选，气泡可选' + buttons + '。';
+}
+
+/** 是否转到口头题只看这次的话。讲解可能还开着，题图也可能没交上来。 */
+export function oralPractice(text: string) {
+  const { oral, ...buttons } = practiceOffer(text, false);
+  if (!oral) return;
+  const notes = [practiceOfferNote(buttons, false), '孩子在说口头题。书页和附图只属于原题。'];
+  const rows = oralRowNote(text);
+  if (rows) notes.push(rows);
+  return { notes, buttons };
 }
 
 /** 一条参考答案可跨几格。只取本小问覆盖的整条，没标答案的题从配套示范里摘算式或讲法。 */
@@ -124,18 +134,46 @@ function optionsAt(zone: Zone, page: number, origin: number, playing?: BookGuide
 }
 
 export function guideMenu(options: Option[]): string[] {
-  if (options.length < 2 && !options.some(o => o.peek)) return [];
-  return ['本小问可指定以下片段。写气泡时把对应编号放在动作后，覆盖默认建议。讲法名、停点只供备课。', ...options.map(o =>
+  // 只有默认提示时也要区分片段的提问与老师自己的话，保留原来的无编号入口。
+  if (options.length === 1 && !options[0].peek) {
+    const stop = options[0].hintStop;
+    return stop && !options[0].actions.includes('再听一遍') ? ['只供备课。点开提示后，讲稿自己会说到「' + stop + '」。'] : [];
+  }
+  const numbered = options.map(o => ({ ...o, actions: o.actions.filter(a => a !== '再听一遍') })).filter(o => o.actions.length);
+  if (!numbered.length) return [];
+  const ids = numbered.flatMap(o => ['讲法' + o.slot, ...(o.peek ? ['观察' + o.slot] : [])]);
+  return ['本小问气泡仅可指定「' + ids.join('」「') + '」。' + (numbered.some(o => o.peek) ? '' : '本小问没有观察段。') +
+    '编号写在动作后，覆盖默认建议。只供备课，停点是孩子点开后讲稿自己会说的话。', ...numbered.map(o =>
     '讲法' + o.slot + '「' + o.target.method + '」可用' + o.actions.join('、') +
     (o.hintStop ? '。提示停在「' + o.hintStop + '」' : '') +
     (o.peekStop ? '。另有观察' + o.slot + '，只用给点提示，停在「' + o.peekStop + '」' : '') + '。')];
 }
 
-export function guideVisitNote(options: GuideOption[], visits: GuideVisit[] = []): string[] {
+/** 讲解还开着时，无编号按钮作用于眼前片段。课堂和模拟用同一份可选动作。 */
+export function playbackOffer(text: string, guide: { choices: string[]; options: Option[] }) {
+  if (practiceOffer(text, false).holdHelp)
+    return { notes: ['本轮不弹帮助气泡，不标出建议。'], options: undefined };
+  return {
+    notes: ['讲解还开着，气泡可选「' + guide.choices.join('」「') + '」。「再听一遍」只重播眼前片段，不写编号。', ...guideMenu(guide.options)],
+    options: guide.options,
+  };
+}
+
+export function guideVisitNote(options: Option[], visits: GuideVisit[] = []): string[] {
   const clips = { peek: '观察段', hint: '提示', example: '示范' };
-  const seen = visits.filter(v => options.some(o => o.target.method === v.method && (o.peek || v.clip !== 'peek')))
+  const match = (v: GuideVisit) => options.find(o => o.target.method === v.method && (v.clip === 'example' ||
+    (v.clip === 'peek' ? o.peek : o.actions.includes('给点提示'))));
+  const seen = visits.filter(match)
     .map(v => '「' + v.method + '」' + clips[v.clip] + (v.done ? '播完' : '开始过，未确认播完'));
-  return seen.length ? ['本小问最近播放顺序（不代表已理解）' + seen.join(' → ') + '。'] : [];
+  if (!seen.length) return [];
+  const notes = ['本小问最近播放顺序（不代表已理解）' + seen.join(' → ') + '。'];
+  // 只取最近一次确实播完的末句。新片段中途收起时不能把前一次的问题当成刚才的问题。
+  const last = visits.at(-1)!;
+  const option = match(last);
+  const stop = last.clip === 'peek' ? option?.peekStop : last.clip === 'hint' ? option?.hintStop : undefined;
+  if (last.done && stop) notes.push('最近播完的片段停在「' + stop + '」。');
+  if (option && option.slot !== 1) notes.push('最近一次用的是讲法' + option.slot + '。回到草稿后，未指定编号的提示和讲解用讲法1。');
+  return notes;
 }
 
 /** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
@@ -157,7 +195,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const options = optionsAt(zone, q.page, q.start);
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
-    where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的「' + hit + '」' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`,
+    where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`,
     hint, options,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
@@ -222,7 +260,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   const progress = [
     ...(p.clip ? [p.clip === 'peek' ? '本次只播放观察段，后面的提示和示范没有播放。' :
       p.clip === 'hint' ? '本次只播放提示，后面的示范没有播放。' : '本次只播放点中的小问。'] : []),
-    `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}，共 ${method.steps.length} 步。`,
+    `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
   const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction);

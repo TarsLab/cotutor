@@ -533,6 +533,7 @@ const ix = bookIndexOf();
   const sent = await submit(practice);
   check('交题只附整题与草稿，备课跟着当前小问', sent.boards?.length === 1 && readFileSync(join(root, sent.boards[0])).equals(answer)
     && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
+  check('单一提示也标明讲稿会问什么，不增加讲法编号', sent.prompt.includes('讲稿自己会说到「一五得几？」') && !sent.prompt.includes('气泡仅可指定'));
   check('老师建议听提示，动作绑定本轮小问', sent.suggestion?.k === '建议' && sent.suggestion.help === 'hint'
     && sent.suggestion.key === practice.key, JSON.stringify(sent.suggestion));
   const choice = await submit(practice, undefined, '提示和讲解都想看看');
@@ -543,9 +544,25 @@ const ix = bookIndexOf();
   check('同样的气泡动作，孩子明确先自己试时不主动弹出', !solo.bubble && !solo.suggestion && solo.prompt.includes('本轮不弹帮助气泡'));
   const oral = await submit(practice, undefined, '提示和讲解都想看看。这道口头题，三排书从上到下有2、8、7本，给点提示吧。');
   check('口头题求助不推荐旧题的提示或气泡', !oral.bubble && !oral.suggestion && oral.prompt.includes('本轮不弹帮助气泡')
-    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5'));
+    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5') && !oral.prompt.includes('讲稿自己会说到'));
   const backToBook = await submit(practice, undefined, '回到课本，给点提示吧。');
   check('再问书上的题仍能推荐提示', backToBook.suggestion?.k === '建议' && backToBook.suggestion.help === 'hint');
+  const frame = { base: mbase, revision, page: question.page, id: exercise.id, method: '口诀', from: 0, origin: 0,
+    step: 0, fraction: 1, audio: false, done: true, clip: 'hint' };
+  const askFrame = async (text: string, closed: boolean, image = JPG) => {
+    now = new Date(now.getTime() + 60000);
+    const sent = await kidSend(ctx, M, { thread: mth, text, image, ...(closed ? { guide: { ...frame, closed }, practice } : { guide: frame }) });
+    await mwait();
+    return mRun(String(sent.json.job));
+  };
+  const oralBook = '换口头题，三排书从上到下有2、8、7本，给点提示。';
+  for (const reply of [await askFrame(oralBook, false), await askFrame(oralBook, true), await askFrame(oralBook, true, '')]) {
+    check('讲解中、收起后或题图未交上，口头题不带旧讲稿和停点', reply.prompt.includes('第3排（最后）有7')
+      && !/一五得几|完整备课讲稿|定格步骤的字幕|收起前的字幕|讲解还开着/u.test(reply.prompt));
+  }
+  const returned = await askFrame('回到书上，刚才问什么？', false);
+  check('回到书上，眼前讲解的停点和重听入口仍在', returned.prompt.includes('定格步骤的字幕「一五得几？」')
+    && returned.prompt.includes('只重播眼前片段，不写编号') && returned.prompt.includes('完整备课讲稿'));
   const staleChoice = await submit({ ...practice, revision: '0'.repeat(16) }, undefined, '提示和讲解都想看看');
   check('交题版本失效时，讲稿仍然能听，老师给的气泡不再生效', !staleChoice.bubble && !staleChoice.suggestion && !staleChoice.boards?.length);
   const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };

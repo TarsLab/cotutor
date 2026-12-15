@@ -491,6 +491,18 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
   return out;
 }
 
+/** 舞台和单独取讲解的配音接口共用播放编号。正文的课后题没有朗读单元，
+ * 只在末尾追加零截的讲解入口。句框留空，轻点和长按仍取原字，整篇合成仍用 bookReadTexts。 */
+export function bookPlaybackTexts(pages: readonly BookPage[], blocks: readonly BookBlock[], layout: BookLayout = 'prose'): ReadText[] {
+  const texts = bookReadTexts(pages, blocks, layout);
+  if (layout === 'prose') for (const b of blocks) {
+    if (!b.guide?.script.entry || b.role || !b.area) continue;
+    texts.push({ guide: b.guide, area: b.area, no: b.no ?? texts.length + 1, label: b.label || b.guide.script.methods[0].name,
+      line: { n: b.area.n, i: -1 }, rows: [], sents: [] });
+  }
+  return texts;
+}
+
 /**
  * 数学的算式、题里的空换成念法(合成照它念,页上铺色照数对回去):6×4=□ 念「6乘4等于几」,口诀「一六得（）」念「一六得几」;
  * ÷ 除以,− 减,> 大于,别处的（）念括号,□ 方框,○ 圆圈
@@ -1326,7 +1338,24 @@ export function bookRingAt(pts: Stroke, pages: readonly BookPage[], sheets: read
   const zp = page && zones.find((z) => z.page === page.n);
   if (!sheet || !page || !zp) return null;
   const geometry = bookRingPage(page, sheet, zp);
-  return { result: bookRing(pts, geometry), charHeight: geometry.charHeight };
+  const result = bookRing(pts, geometry);
+  // 在一排字或图上圈着问时，沿用题边点播的选组框。圈住整题或跨组就留给孩子选。
+  const topics: { zone: string; topic: string }[] = [];
+  if ('cont' in result) {
+    let samples: Point[] | undefined;
+    walkZones(zp.zones, z => {
+      const script = z.explanation;
+      if (!script?.entry || (result.cont.id !== z.id && !z.children?.some(c => c.id === result.cont.id))) return;
+      for (const topic of new Set(script.methods.map(m => m.topic))) {
+        const target = topic && script.targets?.[topic]?.[0];
+        if (!target) continue;
+        const box = zoneSceneBox(page, sheet, target);
+        samples ??= ringSamples(result);
+        if (pointShare(samples, p => inBox(box, p)) >= CONTAINER_SHARE) topics.push({ zone: z.id, topic });
+      }
+    });
+  }
+  return { result, charHeight: geometry.charHeight, topics };
 }
 
 // 合拢、取样和覆盖的数照「圈着问」设计稿里能画的样张。长度都是场景坐标。

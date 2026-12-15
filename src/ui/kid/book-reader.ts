@@ -217,7 +217,7 @@ export const READER_JS = String.raw`
   const readerView = () => {
     const open = Boolean(RD.menu), state = readerState();
     if (!open && RD.k < 0 && RD.finish === null) return { open };
-    const k = readerSpot(), canNext = k + 1 < RD.parts.length && (state !== 'done' || !!readKind(k));
+    const k = readerSpot(), canNext = k + 1 < readCount() && (state !== 'done' || !!readKind(k));
     return { open, state, title: RD.menu?.title,
       ...((open || (!RD.one && (RD.intent || RD.finish !== null || RD.mode))) ? { preview:k } : {}),
       prev: k > 0 ? readNext(k - 1).replace('下', '上') : '', next: canNext ? readNext(k + 1) : '' };

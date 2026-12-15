@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { bookGuideAreas, guideHit, guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { basename } from 'node:path';
-import { bookCellsOf, bookPick, bookReadParts, bookReadTexts, bookRegions, bookSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
+import { bookCellsOf, bookPick, bookReadParts, bookPlaybackTexts, bookRegions, bookSayZones, bookSheets, readClauseAt, readLessonText, readTimes, sayZoneAt, zoneBlocks } from '../../chalk/index.ts';
 import { readWorkbook } from '../../memory/workbook.ts';
 import { indexGeneration } from '../../memory/textbook-disk.ts';
 import { readZoneBook } from '../../memory/textbook-zones.ts';
@@ -241,7 +241,7 @@ export async function guideReadPreview(ws: Workspace, file: string, q: URLSearch
   const voice = tutor && cardVoice(ws.config.tutors, tutor);
   if (!voice) return error(404, '没有配点读的声音');
   const { book, pages, picked } = got;
-  const texts = bookReadTexts(pages, zoneBlocks(pages, picked.pages, book.index.layout), book.index.layout);
+  const texts = bookPlaybackTexts(pages, zoneBlocks(pages, picked.pages, book.index.layout), book.index.layout);
   const part = texts.find((t) => t.guide?.id === q.get('zone'));
   const preset = part?.guide?.script.methods.find((m) => m.id === q.get('method'));
   if (!part || !preset) return error(404, '这道题没有这种讲法');

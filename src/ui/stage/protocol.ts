@@ -103,6 +103,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'bookmark'; action: 'undo' }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'reader'; page: string; k?: number }
+  | { source: typeof STAGE_SOURCE; type: 'chooseTopic'; page: string }
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
   | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }

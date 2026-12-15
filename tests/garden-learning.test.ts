@@ -45,6 +45,23 @@ try {
     assert.doesNotMatch(after.prompt, /备课|讲法\d|提示停在|留给孩子|核对条件/);
   }
   assert.match(part.students[1].prompt, /纸条上写着「步行」/);
+
+  // 已收起的词卡可说明孩子刚看到什么，新题的选法与播放长度独立计算。
+  const fourth = fileURLToPath(new URL('../grades/grade-2/textbooks/统编语文二上-第四单元.zones.json', import.meta.url));
+  const previous = { zone: '49-4', method: 'water', clip: 'part', closed: true };
+  const cross = { zone: '49-6', original: '补全操场上的活动。', first: '第三题，操场上怎么写，给点提示就停。', check, fresh: [], played: previous };
+  const rerun = [script, '--pack', fourth, '--cases', cases, '--out', join(dir, 'cross'), '--replay', replies];
+  writeFileSync(cases, JSON.stringify({ source, trials: [cross] }));
+  writeFileSync(replies, JSON.stringify(['好。[[气泡 给点提示 讲法2]]']));
+  execFileSync(process.execPath, rerun);
+  const row = JSON.parse(readFileSync(join(dir, 'cross', 'results.json'), 'utf8')).results[0];
+  assert.equal(row.heard.method, 'detail');
+  assert.equal(row.heard.end, 2);
+  assert.equal(row.heard.paper, undefined);
+  assert.doesNotMatch(row.heard.piece, /糖分|水分/);
+  previous.closed = false;
+  writeFileSync(cases, JSON.stringify({ source, trials: [cross] }));
+  assert.match(spawnSync(process.execPath, rerun, { encoding: 'utf8' }).stderr, /跨题先收起/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

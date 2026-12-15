@@ -110,14 +110,13 @@ function practiceReference(zone: Zone, cues: Cue[], whole: boolean): string {
 }
 
 /** 从同一版讲稿还原每一种能播的入口。给脑看提示停在哪里，不让它编步号。 */
-type Option = GuideOption & { hintStop?: string; peekStop?: string };
-function optionsAt(zone: Zone, page: number, origin: number, playing?: BookGuidePosition, topic?: string): Option[] {
+function optionsAt(zone: Zone, page: number, origin: number, playing?: BookGuidePosition, topic?: string): GuideOption[] {
   const script = zone.explanation!, first = script.methods[0], start = first.steps[origin];
   if (!start || (origin && !start.hit)) return [];
   // 语文按孩子选中的组换讲法。组里第一种讲法未必排在整题第一位。
   const group = topic ?? (playing ? script.methods.find(m => m.id === playing.method)?.topic : first.topic);
   if (origin && group) return [];
-  const options: Option[] = [];
+  const options: GuideOption[] = [];
   for (const [i, m] of script.methods.entries()) {
     if (m.topic !== group || (m.forHit && m.forHit !== start.hit)) continue;
     const starts = guideStarts(script, m);
@@ -136,65 +135,123 @@ function optionsAt(zone: Zone, page: number, origin: number, playing?: BookGuide
   return options;
 }
 
-/** 园地没有数学草稿。第一次只取孩子说清的一组，未分组的题须在当前视窗中。
- * 已经点过讲稿时，只认本轮核过版本的定格。备课按方法标识取，按钮始终用原题编号。 */
+/** 语文没有数学草稿。先按孩子圈的题或明确说出的题号选，再看组名和备课短语。
+ * 已经点过讲稿时，只认本轮核过版本的定格。自主阅读、口头交流只交给老师，不产生播放入口。 */
 export function gardenOffer(text: string, zones: readonly ZonePage[], visible: ReadonlySet<number>,
-  frame?: ReturnType<typeof bookGuideContext>) {
-  const matches: { zone: Zone; options: Option[]; topic?: string; score: number }[] = [];
-  const words = text.replace(/\s/gu, '');
+  frame?: ReturnType<typeof bookGuideContext>, selections: ReadonlySet<string> = new Set(),
+  pointedTopics: readonly { zone: string; topic: string }[] = []) {
+  const matches: { zone: Zone; options: GuideOption[]; topic?: string; score: number }[] = [];
+  // 续页有时留了新的一组给孩子独立试。只有本处和所属题都没单独备课，才沿续行找上一页。
+  const pointed = new Set(selections);
+  if (selections.size) for (const pg of zones) walkZones(pg.zones, (z, _, parent) => {
+    if (z.cont && selections.has(z.id) && !z.teacher?.cues && !z.explanation && !parent?.teacher?.cues && !parent?.explanation)
+      pointed.add(z.cont);
+  });
+  const words = text.normalize('NFKC').replace(/\s/gu, '').replace(/第([一二三四五六七八九])题/gu,
+    (_, n: string) => '第' + '零一二三四五六七八九'.indexOf(n) + '题');
+  // “我觉得像……”里的“得”属于“觉得”，不能据此选中“冷得像”那一组。
+  const mentions = (word: string) => (word.startsWith('得') ? words.replaceAll('觉得', '觉') : words).includes(word);
   // “银行和飞行我还没有分清”里完整的一组优先。“我没有听清”没有点名词组。
-  const named = (word: string) => word.length > 1 && words.includes(word) &&
+  const named = (word: string) => word.length > 1 && mentions(word) &&
     (!/^(没有|每当|全都|分别|当作)$/u.test(word) || words === word ||
       /^(?:[」”]|这|那|怎么读|读什么|的读音|[，、])/u.test(words.slice(words.indexOf(word) + word.length)));
   for (const pg of zones) walkZones(pg.zones, zone => {
-    const script = zone.explanation;
-    if (!script?.entry || zone.role !== 'exercise' || !zone.teacher?.prep?.length) return;
+    const script = zone.explanation, cues = zone.teacher?.cues;
+    // 查字表下方的认字栏、写字格有自己的备课。指到这些子块时，不同时发整张表的示范。
+    const marked = pointed.has(zone.id) || zone.children?.some(c => pointed.has(c.id) && !c.teacher?.cues && !c.explanation);
+    // “拍10”不同时命中“拍1”。
+    const cue = cues?.filter(c => {
+      const i = words.indexOf(c);
+      return i >= 0 && !(/\d$/u.test(c) && /\d/u.test(words.charAt(i + c.length)));
+    }) ?? [];
+    const score = marked ? 5 : cue.some(c => /^第\d+题$/u.test(c)) ? 4 : cue.length ? (visible.has(pg.page) ? 3 : 2) : 0;
+    if (!script) {
+      if (cues && score) matches.push({ zone, score, options: [] });
+      return;
+    }
+    if (!script.entry || zone.kind !== 'problem' || !zone.teacher?.prep?.length) return;
     const target = frame?.options[0]?.target;
-    if (frame && (target?.id !== zone.id || target.page !== pg.page)) return;
+    const playing = target?.id === zone.id && target.page === pg.page;
     const current = script.methods.find(m => m.id === target?.method)?.topic;
     for (const topic of new Set(script.methods.map(m => m.topic))) {
-      let score = 0;
+      let rank = score;
       if (topic) {
         const parts = topic.split(/[和、]/u);
-        if (parts.every(t => words.includes(t))) score = 2;
-        else if (parts.some(named)) score = 1;
-        else if (!frame || topic !== current) continue;
-      } else if (!frame && !visible.has(pg.page)) continue;
-      // 孩子点名另一组时，不能把刚收起的片段当成那一组重播。
-      const options = frame ? (topic === current ? frame.options : []) : optionsAt(zone, pg.page, 0, undefined, topic);
-      matches.push({ zone, topic, score, options });
+        // “第一句”和“左边那组”只指眼前的题。说出原句或题号，才能从正文找到后页的讲法。
+        const located = visible.has(pg.page) || marked || playing || score === 4;
+        const byCue = zone.teacher.prep.some(p => p.topicCues?.some(c => words.includes(c)
+          && (located || !/^(?:第[一二三四五六七八九\d]+(?:[句行]|个词)|头一句|中间一句|最后一(?:句|个词)|最?[左右]边|[上下]面[那一])/u.test(c)))
+          && script.methods.some(m => m.id === p.method && m.topic === topic));
+        if (pointedTopics.some(t => t.zone === zone.id && t.topic === topic)) rank = 5;
+        else if (byCue || parts.every(mentions)) rank = Math.max(rank, located ? 3 : 2);
+        else if (parts.some(named)) rank = Math.max(rank, 2);
+        else if (!playing || topic !== current) continue;
+        else rank = 1; // 定格仅作兜底。点名另一组时不借当前组的通用线索加分。
+      } else if (!playing && !score && (cues || !visible.has(pg.page))) continue;
+      if (playing && topic === current) rank = Math.max(rank, 1);
+      // 收起后明确选了另一题，从新题开头选讲法。仍在原题时，不能把定格借给别组重播。
+      const nextQuestion = frame && !frame.choices.length && target?.page === pg.page && !playing && rank >= 2;
+      const options = !frame || nextQuestion ? optionsAt(zone, pg.page, 0, undefined, topic)
+        : playing && topic === current ? frame.options : [];
+      matches.push({ zone, topic, score: rank, options });
     }
   });
   const best = Math.max(...matches.map(m => m.score));
   const candidates = matches.filter(m => m.score === best);
   if (candidates.length !== 1) return;
-  const { zone, topic, options } = candidates[0];
+  const { zone, topic } = candidates[0];
+  let { options } = candidates[0];
+  // “我先自己连，可以吗？”在问能否先试。保留“我自己连的对吗？”这类核对请求。
+  const solo = /自己(?:先|再|接着)?(?:挡|猜|读|选|说|来|试|认|查|写|背|拍|填|找|连|演)/u.exec(words);
+  const permission = solo && /^(?:,?(?:可以|行|好)吗|吗)\?$/u.test(words.slice(solo.index + solo[0].length))
+    && !words.slice(0, solo.index).includes('?');
+  const wait = (solo || /我还想接着说|等我读完|先别考我/u.test(words))
+    && (!words.includes('?') || permission)
+    && !/不(?:想|会|能|要|敢|愿意)自己|还是不|没看懂|不会|能不能|给.*提示|帮我|想看|想听/u.test(words);
+  if (wait) return { zone: zone.id, notes: [zone.label + '。孩子要自己试。只答「好，我等你。」就停，不念词、不追问、不做动作。'], options: [], choices: [] };
+  if (!zone.explanation && zone.teacher?.cues) {
+    const { goal, hint, note } = zone.teacher;
+    return { zone: zone.id, notes: [zone.label, goal, hint && '卡住时：' + hint, note, '此任务没有随书演示，不弹讲解气泡。']
+      .filter((s): s is string => !!s), options: [], choices: [] };
+  }
   if (!options.length || !options.every(o => zone.teacher!.prep!.some(t => t.method === o.target.method))) return;
   const name = zone.label + (topic ? '「' + topic + '」' : '');
-  // “请放一遍，别告诉我是哪幅”只拒绝揭底，仍可以点开听辨。
-  const request = words.replace(/([，。！？,!?])(?:先)?(?:别|不要|不用)告诉我(?:是)?哪一?幅[图画]?[。！？!?]*$/u, '$1');
+  // “只看开头，别告诉我答案”拒绝的是揭底，不能因此放宽到整段示范。
+  const request = words.replace(/(?:先)?(?:别|不要|不用|不想)(?:告诉我(?:答案|结果|读音|意思|词义|(?:是)?哪一?幅[图画]?)|讲完|(?:看|听|放)?(?:完整)?示范)(?=[。,!?]|$)/gu, '');
   const hold = practiceOffer(request, false).holdHelp ||
-    /(?<!不(?:想|会|能|要|敢|愿意))自己(?:来|先|再|试)?([读演说找连猜讲选])(?:一\1|一下)?[吧呀啊。！!]*$/u.test(words);
-  if (hold) return { notes: [name + '。本轮不弹随书讲解气泡。'], options: [], choices: [] };
+    (request !== words && !/(?:看一眼|开头|提示|听一遍|放一遍|讲一讲|讲讲|演一遍)/u.test(request)) ||
+    /(?<!不(?:想|会|能|要|敢|愿意))自己(?:来|先|再|试)?([读演说找连猜讲选])(?:一?\1|一下)?(?:,?等我(?:一下|一会儿?)?)?[吧呀啊。！!]*$/u.test(words);
+  if (hold) return { zone: zone.id, notes: [name + '。本轮不弹随书讲解气泡。'], options: [], choices: [] };
+  let only: GuideOption['shortOnly'];
+  if (!frame?.choices.length && !/(?:不想|不要|不用|别|再听|讲完|完整|示范)/u.test(request)) {
+    if (/看一眼|只看(?:个)?开头/u.test(request)) only = 'peek';
+    else if (/提示(?:就停|就好|就行)/u.test(request)) only = 'hint';
+  }
   const choices = frame?.choices ?? [];
   const notes = [
-    '语文园地 ' + name + '。以下只供备课，停句由讲稿在点开后说。给点提示只放开头，讲一讲才放完整示范。' +
+    (zone.role === 'exercise' ? '语文园地 ' : '语文课后题 ') + name + '。以下只供备课。发邀请时只说「好，一起看看。」加气泡就停。别先判断猜想或念下面的停句，没点开不记为已给帮助。给点提示只放开头，讲一讲才放完整示范。' +
       (choices.length ? '讲解还开着，不带编号可选「' + choices.join('」「') + '」。再听一遍只重播眼前片段。'
         : '讲解未打开，气泡动作后须写本轮列出的编号。'),
   ];
+  if (only) {
+    notes[0] += only === 'peek' ? '孩子只想看一眼。只选观察编号。' : '孩子要听到提示就停。选讲法编号，别选观察。';
+    options = options.filter(o => o.actions.includes('给点提示') && (only !== 'peek' || o.peek))
+      .map(o => ({ ...o, shortOnly: only, actions: ['给点提示'] }));
+    if (!options.length) return { zone: zone.id, notes: [name + '。没有这么短的片段，先让孩子自己看看。'], options: [], choices: [] };
+  }
   for (const o of options) {
     const p = zone.teacher!.prep!.find(t => t.method === o.target.method)!;
     const m = zone.explanation!.methods[o.slot - 1];
     const actions = o.actions.filter(a => a !== '再听一遍');
     notes.push('讲法' + o.slot + '「' + m.name + '」' + (actions.length ? '可用' + actions.join('、') : '') +
-      (o.peekStop ? '。观察' + o.slot + '只用给点提示，停在「' + o.peekStop + '」' : '') +
-      (o.hintStop ? '。提示停在「' + o.hintStop + '」' : '') +
+      (o.peekStop && only !== 'hint' ? '。观察' + o.slot + '只用给点提示，停在「' + o.peekStop + '」' : '') +
+      (o.hintStop && only !== 'peek' ? '。提示停在「' + o.hintStop + '」' : '') +
       '。练' + p.goal + '。适合' + p.when + '。需' + p.needs + '。提示：' + p.hint + '。留给孩子：' + p.stop);
   }
-  return { notes, options, choices };
+  return { zone: zone.id, notes, options, choices };
 }
 
-export function guideMenu(options: Option[]): string[] {
+export function guideMenu(options: GuideOption[]): string[] {
   // 只有默认提示时也要区分片段的提问与老师自己的话，保留原来的无编号入口。
   if (options.length === 1 && !options[0].peek) {
     const stop = options[0].hintStop;
@@ -211,7 +268,7 @@ export function guideMenu(options: Option[]): string[] {
 }
 
 /** 讲解还开着时，无编号按钮作用于眼前片段。课堂和模拟用同一份可选动作。 */
-export function playbackOffer(text: string, guide: { choices: string[]; options: Option[] }) {
+export function playbackOffer(text: string, guide: { choices: string[]; options: GuideOption[] }) {
   if (practiceOffer(text, false).holdHelp)
     return { notes: ['本轮不弹帮助气泡，不标出建议。'], options: undefined };
   return {
@@ -220,7 +277,7 @@ export function playbackOffer(text: string, guide: { choices: string[]; options:
   };
 }
 
-export function guideVisitNote(options: Option[], visits: GuideVisit[] = []): string[] {
+export function guideVisitNote(options: GuideOption[], visits: GuideVisit[] = []): string[] {
   const clips = { peek: '观察段', hint: '提示', example: '示范' };
   const match = (v: GuideVisit) => options.find(o => o.target.method === v.method && (v.clip === 'example' ||
     (v.clip === 'peek' ? o.peek : o.actions.includes('给点提示'))));
@@ -298,7 +355,7 @@ function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): stri
   return words;
 }
 
-export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[]; choices: string[]; options: Option[] } | undefined {
+export function bookGuideContext(p: BookGuidePosition, base: string, sha: string, pages: readonly BookPage[], zones: readonly ZonePage[], practice?: BookPractice): { note: PageNote; progress: string[]; choices: string[]; options: GuideOption[] } | undefined {
   const sheet = pages.find(pg => pg.n === p.page);
   const picked = zones.find(pg => pg.page === p.page);
   if (p.base !== base || !sheet || !picked || kidBookLines(sha, pages, zones).revision !== p.revision) return;
@@ -321,7 +378,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   const progress = [
     ...(p.clip ? [p.clip === 'peek' ? '本次只播放观察段，后面的提示和示范没有播放。' :
       p.clip === 'hint' ? '本次只播放提示，后面的示范没有播放。' : '本次只播放点中的小问。'] : []),
-    `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
+    `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完，最后一步是第 ' + (p.step + 1) + ' 步' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
   const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction);

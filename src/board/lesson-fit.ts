@@ -21,6 +21,7 @@
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
 import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
+import { isQuestion } from './presentation.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
 import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, practiceKey, sameHomeworkCard } from './lesson.ts';
@@ -42,7 +43,10 @@ export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPending?: true; mathReview?: 'partial' | 'supplemented' };
 
 /** 只供本轮讲稿落动作，随课保存的气泡里没有备课。编号按教材中的讲法顺序。 */
-export type GuideOption = { slot: number; target: GuideTarget; actions: BubbleAct['actions']; peek: boolean };
+export type GuideOption = {
+  slot: number; target: GuideTarget; actions: BubbleAct['actions']; peek: boolean;
+  shortOnly?: 'peek' | 'hint'; hintStop?: string; peekStop?: string;
+};
 
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
@@ -55,7 +59,7 @@ export interface LessonSource {
   /** 本轮按教材版本、题目和播放位置核过的讲解所在页。 */
   guidePage?: string;
   guideOptions?: GuideOption[];
-  /** 园地只在当前课、当前组给片段。没打开讲解时，必须明确指定编号。 */
+  /** 语文只在当前课、当前题组给片段。没打开讲解时，必须明确指定编号。 */
   garden?: { base: string; choices: string[] };
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
@@ -316,9 +320,11 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
         const option = src.guideOptions?.find(t => t.slot === parts.slot);
         if (!option || (parts.peek && !option.peek) || (practice && (q.zone !== option.target.id ||
             q.page !== option.target.page || q.start !== option.target.origin))) return { why: '这一轮没有这段讲法' };
-        const actions = parts.actions.filter(a => option.actions.includes(a) && (!parts.peek || a === '给点提示'));
+        // 孩子说清只看到哪一步时，由老师选方法，播放长度按孩子的要求。未指定长度照老师的选择。
+        const peek = option.shortOnly ? option.shortOnly === 'peek' : parts.peek;
+        const actions = parts.actions.filter(a => option.actions.includes(a) && (!peek || a === '给点提示'));
         if (!actions.some(a => a !== '再听一遍')) return { why: '这段讲法没有这项操作' };
-        return { do: { k: '气泡', text: parts.text, actions, target: { ...option.target, ...(parts.peek ? { peek: true } : {}) } } };
+        return { do: { k: '气泡', text: parts.text, actions, target: { ...option.target, ...(peek ? { peek: true } : {}) } } };
       } else if (garden) {
         const actions = parts.actions.filter(a => garden.choices.includes(a));
         if (!actions.length) return { why: '这一轮没有这项操作，请按园地当前组指定讲法' };
@@ -470,6 +476,48 @@ function finalChoices(section: BoardSection, offer: LessonSource['practiceHelp']
   return { ...section, acts: section.acts?.filter(keep), lines };
 }
 
+/** 老师偶尔把停点原话夹在邀请和气泡之间。流式先留住可能重复的末句，
+ * 定稿只在有效的指定讲法前去掉逐字重复的段落。没给气泡、另有板书或改说别的话都保留。 */
+function invitation(section: BoardSection, lesson: Lesson, src: LessonSource): BoardSection {
+  if (!src.garden || !section.lines.length || section.acts?.some(a => a.name === '翻')) return section;
+  let lines = section.lines;
+  let choice: LineAct | undefined;
+  let options = src.guideOptions ?? [];
+  for (const [i, line] of lines.entries()) {
+    if (line.acts?.some(a => a.name === '翻')) return section;
+    const bubble = line.acts?.find(a => a.name === '气泡');
+    if (!bubble) continue;
+    const act = fitAct(lesson, bubble, src).do;
+    if (act?.k !== '气泡' || act.char || !line.text.trim()) return section;
+    lines = lines.slice(0, i + 1);
+    choice = bubble;
+    options = options.filter(o => o.target.method === act.target?.method);
+    break;
+  }
+  if (!choice && !section.partial) return section;
+  const stops = options.flatMap(o => [o.hintStop, o.peekStop]).filter((s): s is string => !!s);
+  // 邀请和提示也可能写在同一行。只在完整句界处分开，整行都是提示时不删空。
+  const last = lines.at(-1)!;
+  if (!last.echo && last.acts?.every(a => a === choice) !== false) {
+    const stop = stops.find(s => last.text.endsWith(s));
+    const text = stop && last.text.slice(0, -stop.length).trimEnd();
+    if (text && /[。！？?!]$/u.test(text)) {
+      return { ...section, lines: [...lines.slice(0, -1), { ...last, text, ask: isQuestion(text) }] };
+    }
+  }
+  let tail = '';
+  for (let i = lines.length - 1; i > 0 && stops.length; i--) {
+    if (lines[i].acts?.some(a => a !== choice)) break;
+    tail = lines[i].text.trim() + tail;
+    if (!tail || !stops.some(stop => choice ? stop === tail : stop.startsWith(tail))) continue;
+    lines = lines.slice(0, i);
+    const prev = lines[i - 1];
+    if (choice) lines[i - 1] = { ...prev, acts: [...(prev.acts ?? []), choice] };
+    break;
+  }
+  return { ...section, lines };
+}
+
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
 export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, warnings: readonly string[] = []): { section: BoardSection; why: string[] } {
   if (src.recallOnly) {
@@ -479,19 +527,7 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, 
   }
   const clarify = (): BoardSection => ({ ...section, acts: undefined, lines: [{ text: '你问的是哪个词里的字？请把整个词说给我听，或者指给我看。', ask: true }] });
   if (src.cards && warnings.some(w => /\[\[摆\s+字卡(?:\s|\])/.test(w))) return { section: clarify(), why: [] };
-  // 园地把选择交给孩子后等待点击。流式与定稿都在同一句停，防止老师把片段的问题接着念出来。
-  // 翻页时由新页重新核对动作。认字、无效编号和普通对话不截断。
-  if (src.garden && section.lines.length > 1 && !section.acts?.some(a => a.name === '翻')) {
-    for (const [i, line] of section.lines.entries()) {
-      if (line.acts?.some(a => a.name === '翻')) break;
-      const bubble = line.acts?.find(a => a.name === '气泡');
-      if (!bubble) continue;
-      const act = fitAct(l, bubble, src).do;
-      if (act?.k === '气泡' && !act.char && line.text.trim()) section = { ...section, lines: section.lines.slice(0, i + 1) };
-      break;
-    }
-  }
-  section = finalChoices(section, src.practiceHelp);
+  section = finalChoices(invitation(section, l, src), src.practiceHelp);
   const all = orderedActs(section);
   if (!all.length) return { section, why: [] };
   const { acts, why } = fitActs(l, all, src);

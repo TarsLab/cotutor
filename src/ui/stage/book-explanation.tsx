@@ -62,17 +62,25 @@ export function GuideEntry({ guide, picking, choose, play }: {
   const [x, y] = script.entry ?? [Math.min(880, box[2]), Math.max(50, box[1] - 26)];
   const choices = script.methods.filter((m, i, all) => all.findIndex(other => other.topic === m.topic) === i);
   const several = choices.length > 1;
+  // 选组框和触区同宽高。窄屏相邻两行可能只有二十多像素，扩展触区时各自最多到行间空白的一半。
+  const topics = picking ? choices.flatMap(m => {
+    const box = m.topic && script.targets?.[m.topic]?.[0];
+    return box ? [{ m, box }] : [];
+  }) : [];
   return <>
     <button type="button" className="bk-guide-entry" style={{ left: x, top: top + y * sy }}
       aria-label={picking ? '取消选组' : '讲一讲，' + guide.label} aria-expanded={several ? picking : undefined}
       onPointerDown={e => e.stopPropagation()} onClick={() => several ? choose() : play(choices[0].id)}>
       {picking ? '选一组 ×' : '讲一讲'}
     </button>
-    {picking && choices.map(m => {
-      const b = m.topic && script.targets?.[m.topic]?.[0];
-      return b ? <button type="button" className="bk-guide-topic" key={m.id} aria-label={m.topic}
-        style={{ left: (b[0] + b[2]) / 2, top: top + (b[1] + b[3]) / 2 * sy, width: b[2] - b[0], height: (b[3] - b[1]) * sy }}
-        onPointerDown={e => e.stopPropagation()} onClick={() => play(m.id)} /> : null;
+    {topics.map(({ m, box: b }) => {
+      const gap = Math.min(...topics.filter(t => t.m !== m && t.box[0] < b[2] && t.box[2] > b[0])
+        .map(({ box: other }) => Math.max(0, b[1] - other[3], other[1] - b[3])));
+      const height = (b[3] - b[1]) * sy;
+      const minHeight = Number.isFinite(gap) ? `min(var(--topic-size, 0px), ${height + gap * sy}px - 2px * var(--inv, 1))` : undefined;
+      return <button type="button" className="bk-guide-topic" key={m.id} aria-label={m.topic}
+        style={{ left: (b[0] + b[2]) / 2, top: top + (b[1] + b[3]) / 2 * sy, width: b[2] - b[0], height, minHeight }}
+        onPointerDown={e => e.stopPropagation()} onClick={() => play(m.id)} />;
     })}
   </>;
 }
@@ -118,6 +126,10 @@ export function guideFitScale(frame: Box, w: number, h: number) {
   const narrow = w <= 540, margin = narrow ? 176 : 94;
   return Math.min((narrow ? 2 : 1) * w / 1000, Math.max(1, w - 48) / (frame[2] - frame[0]),
     Math.max(h * .48, h - margin * 2) / (frame[3] - frame[1]));
+}
+/** 末页也要能把指定的取景框滚到窗中央，给多行字幕和底部安全区留空。窗高与框都用场景坐标。 */
+export function guideFitBottom(frame: Box, viewHeight: number) {
+  return (frame[1] + frame[3] + viewHeight) / 2;
 }
 
 /** 一整道例题比窗口高时，跟到本句正在写的空、接上的白纸或指着的图。 */
@@ -270,6 +282,10 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   for (const s of shown) for (const w of s.write ?? []) writes.set(w.at, w.text);
   const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
   const paperTop = bottom + (groups?.paperHeight ?? 0) + notes.demoHeight;
+  // 词卡在原题加点下方。取景框只留了一行窄空白时，注音和试读都用同样的高度，避开下一题。
+  const fit = guideFit(guide, method);
+  const room = fit ? fit[3] - guide.top - bottom : 48;
+  const card = room >= 38 ? Math.min(48, room) : 48;
   const previous = shown.at(-2), fraction = example ? play.fraction : undefined;
   const boxes = (keys?: string[]) => keys?.flatMap(k => guide.script.targets?.[k] ?? []) ?? [];
   const tints = boxes(cue.tint), lights = boxes(cue.light);
@@ -315,10 +331,10 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
     {(cue.sounds || notes.word) && <g className={cue.sounds ? 'bk-guide-sounds' : 'bk-guide-paper'}>
       {(cue.sounds ?? [[notes.word!, '']]).map(([word, py], i, all) => {
         const x = 500 + (i - (all.length - 1) / 2) * 350;
-        const size = Math.min(36, 288 / ([...word].length + py.length * .58));
-        const y = (py ? bottom : paperTop) + 24;
+        const size = Math.min(36, card - 8, 288 / ([...word].length + py.length * .58));
+        const y = (py ? bottom : paperTop) + card / 2;
         return <g key={word} transform={`translate(${x} ${y})`}>
-          <rect x={-164} y={-22} width={328} height={44} rx={12} fill="#ecf6f3" />
+          <rect x={-164} y={2 - card / 2} width={328} height={card - 4} rx={12} fill="#ecf6f3" />
           <text y={size * .34} textAnchor="middle" fontSize={size} fill="#203834">{word}{py && <tspan dx={18} fill="#116b63">{py}</tspan>}</text>
         </g>;
       })}

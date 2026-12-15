@@ -98,7 +98,7 @@ import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
-import { bookPages, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
@@ -1107,12 +1107,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const book = voice ? await kidBookMaterial(ws, q) : null;
       if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
       const { pages, zones } = book;
-      if ((q.has('guide') || q.has('method')) && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
+      const guideRequest = q.has('guide') || q.has('method');
+      if (guideRequest && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
         return { status: 409, json: { error: 'material_changed' } };
-      let texts = bookReadTexts(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
+      // 课文正文照旧整篇合成。只有显式点开讲解，才查正文后面的课后题索引。
+      const read = guideRequest ? bookPlaybackTexts : bookReadTexts;
+      let texts = read(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
       const pronunciation: Record<string, string> = {};
-      if (texts[0].label) {
+      if (texts[0].label || guideRequest) {
         const unit = q.get('unit') ?? '0', item = q.get('item');
         const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
         if (!part || (item !== null && (!part.list || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };

@@ -83,10 +83,14 @@ export interface Zone {
 export const ZoneTeacherSchema = TeacherSchema.partial({ goal: true, answers: true }).extend({ note: z.string().min(1).optional() });
 export type ZoneTeacher = z.infer<typeof ZoneTeacherSchema>;
 
+/** 孩子点题以外，也能说出题中的一处特征。只用制稿时核过的短语缩小范围。 */
+export const GuideCuesSchema = z.array(z.string().trim().min(2).max(24).regex(/^[^\s\[\]]+$/u)).min(1).max(20);
 /** 逐种讲法的备课短句。只随课本题区的 teacher 留在服务端，不进入练习册或孩子能取走的 explanation。 */
 const phrase = z.string().trim().min(1).max(80).regex(/^[^\r\n]+$/);
 export const GuidePrepSchema = z.strictObject({
   method: z.string().min(1).max(80), goal: phrase, when: phrase, needs: phrase, hint: phrase, stop: phrase,
+  /** 例如书上带底色的两排，孩子说「蓝色那排」也能指出一组。 */
+  topicCues: GuideCuesSchema.optional(),
 });
 export type GuidePrep = z.infer<typeof GuidePrepSchema>;
 /** 仅在本地用于查找讲法。speech 可能含完整解答，给老师的上下文只摘名称、出处和备课短句。 */
@@ -99,11 +103,25 @@ export interface GuideMethod {
   speech: string;
   prep?: GuidePrep;
 }
-const BookTeacherSchema = ZoneTeacherSchema.extend({ prep: z.array(GuidePrepSchema).nonempty().optional() });
+const BookTeacherSchema = ZoneTeacherSchema.extend({
+  prep: z.array(GuidePrepSchema).nonempty().optional(),
+  cues: GuideCuesSchema.optional(),
+});
 
 export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExplanation): string[] {
-  const ids = new Set(explanation?.methods.map(m => m.id));
-  return prep.filter(p => !ids.delete(p.method)).map(p => '备课讲法不存在或重复：' + p.method);
+  const topics = new Map(explanation?.methods.map(m => [m.id, m.topic]));
+  const cues = new Map<string, string>();
+  const errors: string[] = [];
+  for (const p of prep) {
+    const topic = topics.get(p.method);
+    if (!topics.delete(p.method)) errors.push('备课讲法不存在或重复：' + p.method);
+    else if (p.topicCues && !topic) errors.push('选组短语缺少对应的组：' + p.method);
+    else if (topic) for (const cue of p.topicCues ?? []) {
+      if (cues.has(cue) && cues.get(cue) !== topic) errors.push('选组短语指向不同组：' + cue);
+      cues.set(cue, topic);
+    }
+  }
+  return errors;
 }
 
 export const ZoneFieldsSchema = z.object({
@@ -215,7 +233,7 @@ export function zonePageProblems(p: ZonePage): string[] {
   return out;
 }
 
-/** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐种讲法的备课。 */
+/** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐法或独立备课。 */
 function visiblePage(p: ZonePage, review: boolean): ZonePage {
   const region = (r: ZoneRegion): ZoneRegion => ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
   const zone = (z: Zone): Zone => ({
@@ -223,6 +241,9 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(review && z.teacher?.prep?.length ? { teacher: { prep: z.teacher.prep } } : {}),
+    ...(review && !z.explanation && z.teacher?.cues?.length ? { teacher: {
+      cues: z.teacher.cues, goal: z.teacher.goal, hint: z.teacher.hint, note: z.teacher.note,
+    } } : {}),
     ...(z.regions?.length ? { regions: z.regions.map(region) } : {}),
     ...(z.children?.length ? { children: z.children.map(zone) } : {}),
   });

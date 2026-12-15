@@ -965,19 +965,26 @@ export class Runner {
       cellLabels = Object.fromEntries(regions.map((r) => [r.id, r.label]));
       const boxes = [x.lesson.practice?.box ?? x.lesson.view ?? firstSheet(sheets), x.lesson.look?.box].filter((b): b is Box => Boolean(b));
       const lines: string[] = [];
+      const pointed = new Set<string>();
+      const pointedTopics: { zone: string; topic: string }[] = [];
       for (const r of page.kid.rings ?? []) {
         if (r.job !== job) continue;
-        const hit = bookRingAt(r.pts, pages, sheets, zones)?.result;
-        if (!hit || !('poly' in hit)) continue;
+        const ring = bookRingAt(r.pts, pages, sheets, zones);
+        if (!ring || !('poly' in ring.result)) continue;
+        const hit = ring.result;
+        pointedTopics.push(...ring.topics);
         lines.push(bookRingLine(hit));
-        for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) boxes.push(z.box);
+        for (const z of ('cont' in hit ? [hit.cont] : hit.zones.slice(0, RING_ZONE_LIMIT))) {
+          boxes.push(z.box);
+          pointed.add(z.id);
+        }
       }
       teacher = oral?.notes ?? (opts.practice ? [] : bookTeacherLines(pages, sheets, blocks, boxes));
       // lookup 可能来自别课。按本课裁过的正文核对单字，免得老师在当前页找旧课的句子。
       if (page.kind === 'book' && page.title !== BOOK_TOC && x.src.bookSubject === '语文' && pages.length) {
         if (page.layout === 'prose' && (!opts.guide || guide)) {
           const visible = new Set(sheets.filter(s => boxes.some(b => b[1] < s.top + s.height && b[3] > s.top)).map(s => s.n));
-          const offer = gardenOffer(opts.kidText, zones, visible, guide);
+          const offer = gardenOffer(opts.kidText, zones, visible, guide, pointed, pointedTopics);
           if (offer) {
             // 这道题已按组选好备课，整题提示可能会提前说出纸条上的词。
             teacher = offer.notes;

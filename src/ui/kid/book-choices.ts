@@ -61,11 +61,12 @@ export const CHOICES_JS = String.raw`
     const q = LS.l.practice, g = RD.guide, prose = lessonPage(LS.l).layout === 'prose';
     let source;
     if (prose) {
-      // 园地没有草稿。首轮由老师给出点名的那组，收起后仍以刚才那组为准，不能改用整题第一种讲法。
+      // 同题收起后仍限刚才那组。老师点名另一题时，先核对旧定格版本，再按新题的入口重新选法。
       if (!g && (!reply || !target)) return null;
       if (!guideMaterial()) return null;
       source = g || RD.closedGuide ? guidePosition() : target;
       if (!source || source.origin !== 0 || source.from !== 0 || (target && (target.origin !== 0 || target.from !== 0))) return null;
+      if (!g && source.closed && target && source.page === target.page && source.id !== target.id) source = target;
     } else if (q) source = { page:q.page, id:q.zone, origin:q.start };
     const k = g ? RD.k : source ? RD.info.findIndex(i => i.guide?.id === source.id && i.guide.page === source.page) : -1;
     const guide = RD.info[k]?.guide, options = guideChoices(k, source);

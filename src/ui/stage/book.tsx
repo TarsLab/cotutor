@@ -37,7 +37,7 @@
  * 页面念的时候(read.zone)那一块铺一层学科色(同课文点读的句框),念完淡掉。
  * 能写的格平时不画;鼠标、悬着的笔移上去浅浅铺一层学科色,手指按住一会儿(TOC_PRESS_MS,刚滚起来的不算)深一点(同目录;.bk-cell-hint)。
  * 点读(课本的一课,页面给了 read.clauses):页上不画钮。一课切成一块一块(课文的标题、一段、诗的一节;园地一题、字词表一组、数学一道、科学一栏)、
- * 每块一截一截(一个停顿一截,bookReadParts 和服务端合成时同一份分法),算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
+ * 每块一截一截(一个停顿一截，bookPlaybackTexts 与服务端共用编号，末尾的课后讲解为零截)，算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
  * 手指轻点(等一下看是不是双击)照截的框认点中哪一截(readClauseAt),告诉页面(read k s);能写的格先;按住一会儿那一截描一圈学科色(.bk-read),到 LONG_MS 换成那个字,
  * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
  * 选好或正在读的一组(read.reader.preview)在书上淡铺学科色(.bk-read-preview)，不改变播放位置。
@@ -49,12 +49,12 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookReadParts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
 import { bookPracticeBox } from '../../chalk/kit/book.ts';
-import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_MIN_H, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
@@ -133,6 +133,7 @@ export interface BookStageProps {
   onPractice?(page: string, question?: BookPractice): void;
   onEditInk?(page: string, target: string, op: 'undo' | 'clear' | 'restore'): void;
   onReader?(page: string, k?: number): void;
+  onChooseTopic?(page: string): void;
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
@@ -417,7 +418,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReader, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -595,17 +596,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // ---- 窗 ----
   /** 窗的大小(CSS 像素) */
   const vsize = (): [number, number] => { const r = view.current?.getBoundingClientRect(); return [r?.width || 1, r?.height || 1]; };
-  const viewScale = (vw: number, vh: number) => {
-    const fit = beforeGuide.current?.key === geo.current?.key && beforeGuide.current?.fit;
-    return fit && zoom.current === 1 ? guideFitScale(fit, vw, vh) : (vw / BOOK_W) * zoom.current;
-  };
+  const viewFit = () => zoom.current === 1 && beforeGuide.current?.key === geo.current?.key && beforeGuide.current?.fit;
+  const viewScale = (vw: number, vh: number, fit = viewFit()) =>
+    fit ? guideFitScale(fit, vw, vh) : (vw / BOOK_W) * zoom.current;
   /** 孩子翻页时窗宽由缩放档决定，边缘贴在书页内。 */
   const clamp = (c: Cam): Cam => {
     const [vw, vh] = vsize();
-    const s = viewScale(vw, vh);
+    const fit = viewFit(), s = viewScale(vw, vh, fit);
     const g = geo.current;
     // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const h = latest.current.practice && guideBottom.current ? guideBottom.current : g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
+    const end = latest.current.practice && guideBottom.current ? guideBottom.current : g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
+    const h = fit ? Math.max(end, guideFitBottom(fit, vh / s)) : end;
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
   };
@@ -1309,8 +1310,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
         geo.current.guides = pageGuides(geo.current.zones ?? [], geo.current.sheets, geo.current.base, doc);
         geo.current.linesDone = true;
-        // 点读的几块:同服务端合成时一样的行、一样的分法(bookReadTexts),第几块第几句对得上
-        readParts.current = p.title !== BOOK_TOC ? bookReadParts(geo.current.lines, geo.current.sheets, zoneBlocks(geo.current.lines, geo.current.zones ?? [], p.layout), p.layout) : [];
+        // 朗读块在前，课后题只有讲解编号，没有可点读的截。位置与服务端合成时共用。
+        const { lines, sheets, zones } = geo.current;
+        const texts = p.title === BOOK_TOC ? [] : bookPlaybackTexts(lines, zoneBlocks(lines, zones ?? [], p.layout), p.layout);
+        readParts.current = readPartsOf(lines, sheets, texts);
         if (j?.generation && j.moving) {
           const queries = new Map<string, Promise<void>>();
           for (const part of readParts.current) {
@@ -1381,10 +1384,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [geoKey]);
 
   // ---- 点读:课文切好了告诉页面(它的 ▶ 没点过截也能读);页面说在读哪一块哪一截就铺那一截;读到窗外的一截,孩子一会儿没动手就把窗挪过去(动过就不抢) ----
-  const partsKey = (readOn || (guideOn && geo.current?.guides?.length)) && phase === 'ready' && geo.current?.linesDone ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
+  // 翻课后新画布尚未装好，上一课也可能仍是 ready。不要给旧分块贴上新课名。
+  const partsReady = phase === 'ready' && geo.current?.key === geoKey && geo.current?.linesDone;
+  const partsKey = partsReady && (readOn || (guideOn && geo.current?.guides?.length))
+    ? JSON.stringify([geoKey, readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => [pt.no, pt.info])]) : '';
   useEffect(() => {
     const g = geo.current;
-    if (readonly || !page || !partsKey || !g) return;
+    if (readonly || !page || !partsKey || !g || g.key !== geoKey) return;
     if (readParts.current.length) onReadParts?.(readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no), page.id, readParts.current.map((pt) => pt.info));
     const pending = g.pendingBookTap;
     delete g.pendingBookTap;
@@ -2479,6 +2485,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
                   choose={() => {
                     if (choosing === g.id) { setChoosing(''); return; }
                     unpickHere(true);
+                    onChooseTopic?.(page.id);
                     setChoosing(g.id);
                     zoom.current = 1;
                     moveTo(lookAt(guideFrame(g, 0)), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);

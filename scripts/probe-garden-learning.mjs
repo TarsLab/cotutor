@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 语文园地试讲。按课堂原话、可见页和定格选组，模拟只点一次气泡。新题对照各开空会话。
+/** 语文试讲。按整课可选题区、原话与定格选备课，模拟只点一次气泡。自主读练和实时交流没有可点片段。
  * --pack 成品 --cases 合成用例 --out 空目录。缺省只检查材料，--replay 老师回复数组可离线复放。
  * --live-brain --max-calls 上限才请求文字模型。复测同一题用 --after-only 复用无帮助组。
  * 纸条只显示，文本不能证明读音、动作或看图表现。 */
@@ -33,7 +33,7 @@ const input = z.strictObject({
     zone: text, original: text, first: text, check: text,
     played: z.strictObject({
       method: text, clip: z.enum(['peek', 'hint', 'part']), closed: z.boolean(),
-      pausedAt: z.int().positive().optional(),
+      pausedAt: z.int().positive().optional(), zone: text.optional(),
     }).optional(),
     fresh: z.array(z.strictObject({ task: text, check: text })),
   })).min(1),
@@ -52,26 +52,39 @@ const student = '模拟小学二年级孩子的第一答。看新题，自己试
 function prepare(t) {
   const matches = [];
   for (const page of unit.content.pages) walkZones(page.zones, zone => {
-    if (zone.id === t.zone && zone.explanation && zone.teacher?.prep) matches.push({ page, zone });
+    if (zone.id === t.zone && (zone.teacher?.cues || zone.teacher?.prep)) matches.push({ page, zone });
   });
   assert.equal(matches.length, 1, '题区缺失或不唯一 ' + t.zone);
   const [{ page, zone }] = matches;
-  const methods = zone.explanation.methods;
-  const book = { id: '语文.pdf#园地', kind: 'book', src: '语文.pdf', title: '语文园地', pages: [page.page],
+  const methods = zone.explanation?.methods ?? [];
+  const lesson = unit.content.lessons.find(l => l.pages[0] <= page.page && page.page <= l.pages[1]);
+  assert(lesson, '找不到题区所在课');
+  const book = { id: '语文.pdf#试讲', kind: 'book', src: '语文.pdf', title: '语文试讲', pages: [page.page],
     layout: 'prose', cut: 40, pick: true };
   const sheet = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: book } });
-  // 只放本题，不引入原页文字、照片、文件路径或家庭档案。
-  const zones = [{ page: page.page, zones: [{ ...zone, label: '第 1 题' }] }];
-  const state = ['语文园地，课本第 ' + page.printed + ' 页。题目「' + t.original + '」'];
+  // 让程序真正在同课的题之间选择，不能先按预期题号缩小范围。用合成题名替代指向原文的索引。
+  const zones = unit.content.pages.filter(p => lesson.pages[0] <= p.page && p.page <= lesson.pages[1]).map(p => {
+    const items = [];
+    walkZones(p.zones, z => {
+      if (z.teacher?.cues || z.teacher?.prep) items.push({ ...z, label: z.kind === 'para' ? '阅读' : '本题', children: undefined });
+    });
+    return { page: p.page, zones: items };
+  });
+  const state = ['语文，课本第 ' + page.printed + ' 页。任务转述「' + t.original + '」。没有原页文字层，不能拿转述当原文定位或圈画。'];
   let frame;
   if (t.played) {
     assert(!t.fresh.length, '播放后追问只测老师');
-    const { method, clip, closed, pausedAt } = t.played;
+    // 同页先听一题再问另一题。只从已收起的旧题还原定格，点开后的讲词仍取新题。
+    const { method, clip, closed, pausedAt, zone: previous = zone.id } = t.played;
+    assert(previous === zone.id || closed, '跨题先收起讲解');
+    const prior = zones.find(p => p.page === page.page)?.zones.find(z => z.id === previous);
+    const played = prior?.explanation?.methods.find(m => m.id === method);
+    assert(played, '这页找不到指定的播放片段');
     const pages = [{ n: page.page, printed: page.printed, w: 1000, h: 1400, lines: [] }];
     const revision = kidBookLines(input.source, pages, zones).revision;
-    const end = guideEnd(methods.find(m => m.id === method).steps, 0, clip);
+    const end = guideEnd(played.steps, 0, clip);
     assert(end && (!pausedAt || pausedAt <= end), '播放位置越界');
-    const pos = BookGuidePositionSchema.parse({ base: book.id, revision, page: page.page, id: zone.id, method,
+    const pos = BookGuidePositionSchema.parse({ base: book.id, revision, page: page.page, id: previous, method,
       clip, closed: closed || undefined, origin: 0, from: 0, audio: false, done: !pausedAt,
       step: pausedAt ? pausedAt - 1 : end - 1, fraction: pausedAt ? 0.5 : 1 });
     frame = bookGuideContext(pos, book.id, input.source, pages, zones);
@@ -79,6 +92,7 @@ function prepare(t) {
     state.push(...frame.progress);
   }
   const offer = gardenOffer(t.first, zones, new Set(book.pages), frame);
+  assert.equal(offer?.zone, t.zone, '题区不匹配：' + t.first);
   const src = { book: null, bookSubject: '语文', guideOptions: offer?.options,
     garden: offer?.options.length ? { base: book.id, choices: offer.choices } : undefined };
   const prompt = [...state, ...(offer?.notes ?? []), '孩子说「' + t.first + '」'].join('\n');

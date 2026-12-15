@@ -1423,7 +1423,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const d = (REEL && S.reel?.f?.desk) || lsDesk(p, hwp);
     if (REEL) document.body.classList.toggle('hand-left', d.hand === 'left');
     $('#stage').classList.toggle('hw', Boolean(hwp));
-    $('#stage').classList.toggle('book-garden', p?.kind === 'book' && p.layout === 'prose' && Boolean(d.read?.guide || RD.info.some(pt => pt?.guide)));
+    // 课后题没有朗读截。要在原页选组时，窄屏上的老师按键仍要让开两侧的词。
+    const needsRoom = RD.info.some((pt, i) => pt?.guide && (RD.parts[i] || pt.guide.methods.some(m => m.topic)));
+    $('#stage').classList.toggle('book-garden', p?.kind === 'book' && p.layout === 'prose' && Boolean(d.read?.guide || needsRoom));
     if (hwp) hwTitle(hwp, d.day || hwp.day); else $('#st-ttl').textContent = p?.kind === 'book' && p.title !== '目录' ? p.title : '';
     cwShow(p);
     hwMenu(hwp, d.day, hwp && d.menu);
@@ -1532,6 +1534,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       }
       return;
     }
+    // 选组时先收起进页的说话提示，给纸面最下方的选项让位置。
+    if (m.type === 'chooseTopic') { if (m.page === LS.l?.at && CV.ghostT) cvGhost(true); return; }
     if (m.type === 'practice' || m.type === 'editInk') {
       if (!LS.l || LS.l.at !== m.page || !lessonPage(LS.l)?.notebook) return;
       if (m.type === 'practice') {
@@ -2866,8 +2870,12 @@ __REEL_DOCK_JS__
     RD.closedGuide = null;
     if (RD.guide) { RD.guide = null; RD.guideAudio = false; RD.clock = null; drawStageCaption(''); }
   };
-  /** 这一页切好了、有能读的块 */
-  const readReady = () => (readOk() || (guideOk() && RD.guide)) && RD.at === LS.l.at && RD.parts.length > 0;
+  /** 课后题的讲解放在所有朗读块后面，零截。朗读的时刻、前后段和起读位置只看前面有截的块。 */
+  const readCount = () => {
+    const end = RD.parts.indexOf(0);
+    return end < 0 ? RD.parts.length : end;
+  };
+  const readReady = () => RD.at === LS.l?.at && (RD.guide ? guideOk() : readOk() && readCount() > 0);
   /** 第 k 块是哪种(舞台报的 info):list = 字词表的一组(轻点只念一项)· unit = 园地一题、数学一道(轻点从头读完)· column = 科学一栏(轻点同课文)· '' = 课文的标题、段(读到篇末)。
    *  有叫法的(list、unit、column)是一个单元:一个一个合成,读完这一块停 */
   const readKind = (k) => { const i = RD.info[k]; return !i?.label ? '' : i.list ? 'list' : i.column ? 'column' : 'unit'; };
@@ -2953,7 +2961,7 @@ __REEL_DOCK_JS__
       else if (RD.guide?.clip) t[0].forEach((ms, i) => { RD.times[k][i + RD.guide.from] = ms; });
       else RD.times[k] = t[0];
     } else {
-      if (t.length !== RD.parts.length || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
+      if (t.length !== readCount() || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
       RD.times = t;
     }
     RD.audio = j.audio; RD.loaded = url;
@@ -3171,7 +3179,7 @@ __REEL_DOCK_JS__
     const method = Number.isInteger(m.guideStep) && guideOk() && guide
       ? guide.methods.find(t => t.id === (m.guideMethod ?? guide.methods[0].id)) : null;
     if (m.guideStep !== undefined ? !method || m.guideStep < 0 || m.guideStep >= method.captions.length : !readOk()) return;
-    if (!(m.k >= 0 && m.k < RD.parts.length && m.s >= 0 && m.s < RD.parts[m.k])) return;
+    if (!(m.k >= 0 && m.k < RD.parts.length && (method ? m.s === 0 : m.s >= 0 && m.s < RD.parts[m.k]))) return;
     const hint = m.peek ? 'peek' : m.hint ? 'hint' : '';
     if (hint && !method?.clips?.[m.guideStep]?.[hint]) return;
     unlock();
@@ -3194,7 +3202,7 @@ __REEL_DOCK_JS__
   const readSpot = () => {
     const v = (readerPage() && LS.readWindow) || LS.l?.view;
     if (!Array.isArray(v) || (!readerPage() && !readKind(0))) return 0;
-    const boxes = RD.info.map((i) => (i && Array.isArray(i.box) ? i.box : null)), vh = v[3] - v[1];
+    const boxes = RD.info.slice(0, readCount()).map((i) => (i && Array.isArray(i.box) ? i.box : null)), vh = v[3] - v[1];
     const cover = boxes.findIndex((b) => b && b[1] < v[1] && b[3] > v[1] + vh / 3);
     if (cover >= 0) return cover;
     const top = boxes.findIndex((b) => b && b[1] >= v[1] && b[1] < v[3]);
@@ -3224,7 +3232,7 @@ __REEL_DOCK_JS__
   const readBlock = (k) => {
     if (REEL || !readReady() || k < 0) return;
     const guide = RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide;
-    if (k >= RD.parts.length || (!readOk() && !guide)) return;
+    if (k >= readCount() || (!readOk() && !guide)) return;
     unlock();
     readHalt();
     clearGuide();
@@ -3343,7 +3351,7 @@ __REEL_DOCK_JS__
   const readBar = () => {
     if (!readReady()) return { next1: '', again: '' };
     const k = Math.max(-1, RD.k) + 1;
-    return { next1: k < RD.parts.length && (readOk() || (RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide)) ? readNext(k) : '', again: RD.done && RD.k >= 0 ? readAgain(RD.k) : '' };
+    return { next1: k < readCount() && (readOk() || (RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide)) ? readNext(k) : '', again: RD.done && RD.k >= 0 ? readAgain(RD.k) : '' };
   };
   const rateClose = () => { $('#cv-rates').hidden = true; $('#cv-rates-x').hidden = true; $('#st-rate').setAttribute('aria-expanded', 'false'); };
   /** 小卡片从倍速钮下面落下来,和它居中对齐(贴不下就靠边) */

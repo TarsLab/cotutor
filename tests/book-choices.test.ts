@@ -31,6 +31,7 @@ function fixture(playing?: Playing, layout: 'math' | 'prose' = 'math') {
   const info = prose ? [
     { guide: { id: chairs.id, page: chairs.page, methods: [short(chairs.method), short('listen')] } },
     { guide: { id: travel.id, page: travel.page, methods: garden } },
+    { guide: { id: '63-3.2', page: travel.page, methods: [short('sum'), short('detail')] } },
   ] : [{ guide: { page, id, methods } }];
   const k = prose && playing?.method !== chairs.method ? 1 : 0;
   const RD = {
@@ -153,6 +154,17 @@ assert.deepEqual(paused.calls, [[travel.method, 0, 0, false, false]]);
 await paused.offer(clues, ['换个讲法']);
 paused.tap('换个讲法');
 assert.deepEqual(paused.calls.at(-1), [clues.method, 0, 0, false, false]);
+// 同页先读词再仿写。当前片段没关不能跨题，收起后只能从指定新题的开头播。
+const other = { ...travel, id: '63-3.2', method: 'detail' };
+const next = fixture({ ...travel, clip: 'part' }, 'prose');
+assert.equal(await next.offer(other, ['给点提示']), undefined);
+next.close();
+assert.equal(await next.offer({ ...other, from: 1 }, ['给点提示']), undefined);
+assert.deepEqual(await next.offer(other, ['给点提示', '换个讲法', '再听一遍']), ['给点提示']);
+next.tap('给点提示');
+assert.deepEqual(next.calls, [['detail', 0, 0, true, false]]);
+next.material.generation = 'g2';
+assert.equal(await next.offer(other, ['给点提示']), undefined);
 for (const state of ['定格', '收起']) {
   if (state === '收起') paused.close();
   for (const wrong of [{ ...clues, method: 'other0' }, chairs]) {

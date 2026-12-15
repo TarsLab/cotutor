@@ -26,18 +26,29 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
     for (const child of zone.children ?? []) visit(page, child);
   }
   for (const page of pack.content.pages) for (const zone of page.zones) visit(page, zone);
+  const written = new Set<string>();
   for (const { name: file, text } of questions) {
     try {
       const q = GuideSourceSchema.parse(JSON.parse(text));
       const target = anchors.get(q.zone);
       if (!target || target.page.page !== q.page || q.anchor !== guideAnchor(target.page, target.zone))
         throw new Error('原页或题区已改变，请核对定位');
-      if (target.zone.explanation) throw new Error('同一题有两份源文件');
+      if (written.has(q.zone)) throw new Error('同一题有两份源文件');
+      written.add(q.zone);
+      if ('coaching' in q) {
+        const { mode, goal, when, needs, hint, stop } = q.coaching;
+        // 沿用课本窗内的教师提示，保留原稿的参考答案。没有动作就不占朗读单元。
+        target.zone.teacher = { ...target.zone.teacher, cues: q.cues,
+          goal: (mode === 'read' ? '自主读练' : '实时交流') + '。' + goal,
+          hint: when + '时，' + hint, note: '已有基础：' + needs + '。停在这里：' + stop };
+        continue;
+      }
       const errors = explanationProblems(q.explanation, target.zone.regions ?? [], target.zone.box);
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
-      if (q.prep) target.zone.teacher = { ...target.zone.teacher, prep: q.prep };
+      if (q.prep || q.cues) target.zone.teacher = { ...target.zone.teacher,
+        ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }) };
     } catch (e) {
       throw new Error(file + '：' + (e as Error).message);
     }

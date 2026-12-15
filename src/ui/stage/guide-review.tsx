@@ -28,9 +28,9 @@ import {
   type GuideStep,
 } from '../../chalk/kit/guide-script.ts';
 import { guidePracticeRows, walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
-import { BookExplanationLayer, guideFit, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
+import { BookExplanationLayer, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
-import { ClipButtons, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
+import { ClipButtons, CoachingPanel, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
 import { openPdf } from './pdf.ts';
 import './guide-review.css';
 import './guide-review-parts.css';
@@ -88,7 +88,7 @@ function questionsOf(page?: ZonePage) {
   const items: Zone[] = [];
   if (page)
     walkZones(page.zones, (z) => {
-      if (z.explanation || z.kind === 'problem') items.push(z);
+      if (z.explanation || z.kind === 'problem' || z.teacher?.cues?.length) items.push(z);
     });
   return items;
 }
@@ -307,7 +307,8 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   const cx = (frame[0] + frame[2]) / 2,
     cy = fits ? (frame[1] + frame[3]) / 2 : frame[1] - LOOK_TOP / k + vh / 2;
   const x0 = vw >= 1000 ? (1000 - vw) / 2 : Math.max(0, Math.min(1000 - vw, cx - vw / 2));
-  const y0 = Math.max(Math.min(0, height - vh), Math.min(Math.max(0, height - vh + 200), cy - vh / 2));
+  const bottom = fit && !rows ? Math.max(height + 200, guideFitBottom(fit, vh)) : height + 200;
+  const y0 = Math.max(Math.min(0, height - vh), Math.min(Math.max(0, bottom - vh), cy - vh / 2));
   return { k, x0, y0 };
 }
 /** 孩子端字幕条（kid-page.ts 的 #cv-cap）的位置和大小，按字数估。 */
@@ -578,9 +579,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
   };
   const totalWaiting = [...pending.keys()].reduce((n, id) => n + waiting(id), 0);
   const stateOf = (z: Zone) =>
-    !z.explanation ? 'missing' : reviewing && pending.has(z.id) ? 'changed' : reviewing && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
+    !z.explanation ? (z.teacher?.cues?.length ? 'ok' : 'missing') : reviewing && pending.has(z.id) ? 'changed' : reviewing && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
   const all = model.pages.flatMap(questionsOf);
-  const covered = all.filter((z) => z.explanation).length;
+  const covered = all.filter((z) => z.explanation || z.teacher?.cues?.length).length;
   const checks = method && track ? methodChecks(method, track.end) : null;
   const asked = method ? askedThenAnswered(method.steps) : [];
   const deviceKinds: Device[] = device === 'both' ? ['ipad-l', 'phone'] : device ? [device] : [];
@@ -855,7 +856,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
                 <button
                   key={z.id}
                   className={'chip ' + stateOf(z) + (z.id === zone?.id && p.page === pageNo ? ' cur' : '')}
-                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : '（缺稿）')}
+                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : z.teacher?.cues ? '（老师备课）' : '（缺稿）')}
                   title={z.label}
                   onClick={() => select(p.page, z.id)}
                 >
@@ -1169,7 +1170,8 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           {text}
         </p>
       )}
-      {zone && !zone.explanation && <p className="empty">{zone.label}还没有讲稿。</p>}
+      {reviewing && <CoachingPanel zone={zone} />}
+      {zone && !zone.explanation && !zone.teacher?.cues && <p className="empty">{zone.label}还没有讲稿。</p>}
       {!zone && <p className="empty">这一页没有认出题。</p>}
       {methods.length > 0 && (
         <div className="methods" role="tablist" aria-label="讲法">

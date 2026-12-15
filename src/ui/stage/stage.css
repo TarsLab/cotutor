@@ -59,7 +59,7 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 @media (max-width: 599px) {
   .bk-guide-entry { width: 66px; height: 32px; font-size: 14px; }
   .bk-guide-entry::before { content: ''; position: absolute; inset: -6px 0; }
-  .bk-guide-topic { min-width: calc(44px * var(--inv, 1)); min-height: calc(44px * var(--inv, 1)); }
+  .bk-guide-topic { --topic-size: calc(44px * var(--inv, 1)); min-width: var(--topic-size); min-height: var(--topic-size); }
 }
 .bk-page { position: absolute; display: block; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); }
 /* 「擦掉」在老师签正下方(签高 124,隔 12 点);「给老师看」在签上方,页面摆(kid-page 的 #st-act),两颗同一个样子 */

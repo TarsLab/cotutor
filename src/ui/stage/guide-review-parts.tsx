@@ -76,10 +76,26 @@ function fields(zone: Zone | undefined, method: GuideMethod | undefined) {
     何时停: prep?.stop,
     换法: binding,
     选组: method?.topic,
+    选组短语: prep?.topicCues?.join('、'),
     同屏: method?.fit,
     试做: script?.practiceBottom !== undefined ? '试做和提示默认只露到整页的 ' + script.practiceBottom + '‰' : undefined,
     特例: rows,
   };
+}
+
+/** 独立备课没有试听轨道。只有制作端能取到这几个字段。 */
+export function CoachingPanel({ zone }: { zone?: Zone }) {
+  const t = zone?.teacher;
+  if (zone?.explanation || !t?.cues?.length) return null;
+  return <details className="guide-prep" open>
+    <summary>老师备课</summary>
+    <dl>
+      <div><dt>练什么</dt><dd>{t.goal}</dd></div>
+      <div><dt>孩子提到</dt><dd>{t.cues.join('、')}</dd></div>
+      <div><dt>卡住时</dt><dd>{t.hint}</dd></div>
+      <div><dt>何时停</dt><dd>{t.note}</dd></div>
+    </dl>
+  </details>;
 }
 
 export function PrepPanel({ zone, method, previous, comparing }: {

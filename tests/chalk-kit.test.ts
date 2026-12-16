@@ -159,6 +159,63 @@ for (const w of [768, 1536]) {
   const pick = (x: number, y: number) => bookPick([page], sheets, x * 1000, 190 + y * page.h);
   check('不同分辨率的果酱词框命中印字，右下的水坝不触发', pick(.62,.72)?.c === 'jam' && !pick(.807,.94));
 }
+
+// 2026-12-15 英语检查作业：只有整行框，题号到正文的空白比词间宽。采样点取原图印字中心。
+{
+  const text = '1. We see three bees sleeping in the green trees.';
+  const { page } = photoBookPage(2, { w: 2000, h: 837 }, {
+    items: [{ text: 'see', box: [473, 221, 513, 275] }],
+    lines: [{ text, box: [70, 522, 685, 585] }], questions: [],
+  });
+  const sheets = bookSheets([page], undefined, 0, [1009]);
+  const points = [[286, 465], [390, 469], [513, 465], [650, 462], [824, 461], [961, 460], [1034, 459], [1154, 458], [1296, 457]];
+  const hits = points.map(([x, y]) => bookPick([page], sheets, x / 2, 1009 + y / 2));
+  check('旧照片编号句的九个词逐个点中', hits.map(h => h?.c).join(' ') === 'We see three bees sleeping in the green trees', JSON.stringify(hits));
+  check('老师在这道题圈词与点词同框，in 不落在 sleeping 里，see 不落到页顶词表',
+    hits.every(h => h && JSON.stringify(bookFind([page], sheets, h.c, { near: [[70, 1227, 685, 1254]] })) === JSON.stringify(h.box)));
+  check('不从单词中间截字母拼成词', !bookFind([page], sheets, 'he') && !bookFind([page], sheets, 'ee'));
+}
+
+{
+  const { page } = photoBookPage(1, { w: 2000, h: 837 }, {
+    items: [{ text: 'tea', box: [578, 334, 615, 394] }, { text: 'teacher', box: [628, 334, 715, 394] }],
+    lines: [{ text: 'ea: eat, heat, mean, meat, please, sea, seat, tea, teacher, weak', box: [65, 331, 838, 397] }], questions: [],
+  });
+  const sheets = bookSheets([page]);
+  const hits = [1155, 1273, 1434].map(x => bookPick([page], sheets, x / 2, 147));
+  check('词表里的独立词框偏到左边时，不抢相邻词', hits.map(h => h?.c).join(' ') === 'seat tea teacher'
+    && hits.every(h => h && JSON.stringify(bookFind([page], sheets, h.c)) === JSON.stringify(h.box)), JSON.stringify(hits));
+}
+
+// 每次出现都保留自己的框，行高覆盖全行，词框只覆盖该词。
+{
+  const { page, blocks } = photoBookPage(1, { w: 2000, h: 1500 }, {
+    items: [{ text: 'red', box: [94, 197, 189, 233] }],
+    lines: [{ text: 'red blue red', box: [100, 200, 800, 290], words: [
+      { text: 'red', box: [100, 190, 185, 230] },
+      { text: 'blue', box: [300, 220, 414, 260] },
+      { text: 'red', box: [670, 260, 800, 300] },
+    ] }], questions: [{ no: '3', box: [80, 160, 850, 320] }],
+  });
+  const sheets = bookSheets([page], undefined, 0, [100]);
+  const a = bookPick([page], sheets, 145, 256), b = bookPick([page], sheets, 735, 312);
+  check('斜行、重词和前一张留下的纸面偏移都保留，挑出的词条不抢位置', a?.c === 'red' && b?.c === 'red'
+    && JSON.stringify(a.box) === '[100,242.5,185,272.5]' && JSON.stringify(b.box) === '[670,295,800,325]');
+  check('圈第二个同词用那一处的框，词组取两词合框', JSON.stringify(bookFind([page], sheets, 'red', { near: [[600, 270, 850, 340]] })) === JSON.stringify(b?.box)
+    && JSON.stringify(bookFind([page], sheets, 'blue red')) === '[300,265,800,325]');
+  check('词间空白和斜行上方不选中最近的单词', !bookPick([page], sheets, 575, 295) && !bookPick([page], sheets, 735, 254));
+  check('题目文字只记一次，朗读高亮跟每个词的坐标走', photoText(page, blocks).join() === '第3题 red blue red'
+    && JSON.stringify(readPartsOf([page], sheets, photoReadTexts(page))[0].says) === JSON.stringify([[a?.box], [[300, 265, 414, 295]], [b?.box]]));
+  const next = photoBookPage(2, { w: 1000, h: 1000 }, {
+    items: [], lines: [{ text: 'tree it’s big', box: [100, 200, 900, 250], words: [
+      { text: 'tree', box: [100, 200, 220, 250] }, { text: 'it’s', box: [325, 200, 450, 250] }, { text: 'big', box: [560, 200, 700, 250] },
+    ] }], questions: [],
+  }).page;
+  const pages = [page, next], both = bookSheets(pages);
+  check('跨照片不拼词，词内的撇号也不拆词', !bookFind(pages, both, 'red tree') && !bookFind(pages, both, 'it')
+    && bookPick(pages, both, 425, both[1].top + 225)?.c === "it's" && !!bookFind(pages, both, "it's"));
+}
+
 // ---- 拍的英语书朗读(V8):一个栏目一块,对话按 . ? ! 切句,单词那一行一个词一截;整块单词 = 单词表 ----
 {
   const L = (text: string, y: number) => ({ text, box: [100, y, 400, y + 25] as [number, number, number, number] });

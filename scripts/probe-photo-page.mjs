@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 英语书和口语课的浏览器验收。临时家里放一张以前拍的页，以假老师、假看图和假百炼验末页拍照、
+ * 英语书、口语课和英语作业的浏览器验收。临时家里放一张以前拍的页，以假老师、假看图和假百炼验末页拍照、
  * 认字圈题、给老师看、老师签旁的朗读气泡（读完一块、换下一块、按住单词看词卡），再从口语课打开同一本（没有朗读），翻旧页、开口练习与拍新页热身。
  * 用法:node scripts/probe-photo-page.mjs [--photo <作业照片>] [--out <截图目录>]
  */
@@ -141,13 +141,13 @@ try {
   await until(`document.querySelector('.pc[data-tutor="english-tutor"]').classList.contains('front')`, 5000);
   await sleep(800);
   const tap = async (selector) => { const at = await center(selector); if (!at) throw new Error(selector); await tapAt(at.x, at.y); };
-  const upload = async () => {
+  const upload = async (file = photo) => {
     const at = await stageEval(`(d, f) => { const r = d.querySelector('.bk-blank [data-go="album"]').getBoundingClientRect(); return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; }`);
     await tapAt(at.x, at.y);
     if (!await until(`document.querySelector('body > input[type=file]:not([capture])') !== null`)) throw new Error('相册没有打开 ' + JSON.stringify(at));
     const doc = await send('DOM.getDocument');
     const input = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'body > input[type=file]:not([capture])' });
-    await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [photo] });
+    await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [file] });
     await until(`document.querySelector('#ps.on #ps-go') && !document.querySelector('#ps-go').disabled`);
     await tap('#ps-go');
   };
@@ -296,6 +296,55 @@ try {
   const next = await (async () => { for (let i = 0; i < 100; i++) { if (said().some((x) => x.includes('小声一点'))) return true; await sleep(200); } return false; })();
   const afterDuck = await day('english-tutor');
   ok('他说了 duck:接着念下一拍,不开新的一轮', next && afterDuck.thread === opening.thread && jobs(afterDuck) === beforeDuck, JSON.stringify(said()));
+
+  // 2026-12-15 检查作业用过的尺寸与动作。交照片后只看着页顶，圈到页尾应当自己跟过去。
+  await tap('#st-x');
+  await until(`!document.querySelector('#tutor.on')`);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1133, height: 712, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`document.querySelector('#tabs [data-tutor="english-tutor"]').click()`);
+  await until(`document.querySelector('.pc[data-tutor="english-tutor"].front')`);
+  await sleep(700);
+  await tap('.pc.front [data-tile="check"]');
+  await until(`Boolean(${paper})`);
+  // 样张故意留大词距。按字数等分行框会圈进左边的空白，同时也能看出有没有串到 an。
+  const sample = join(tmp, 'english.jpg');
+  const jpeg = await evaluate(`(() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = 1000;
+    g.fillStyle = 'white'; g.fillRect(0, 0, 1000, 1000);
+    g.fillStyle = '#212121'; g.font = '54px Arial';
+    g.fillText('an', 100, 940); g.fillText('orange', 400, 940);
+    return c.toDataURL('image/jpeg').split(',')[1];
+  })()`);
+  writeFileSync(sample, Buffer.from(jpeg, 'base64'));
+  LINES.splice(0, LINES.length, '{"full":"an orange","box":[100,909,570,952],"words":[[100,910,160,941],[400,910,570,952]]}');
+  await upload(sample);
+  ok('英语作业第一张拍好，下面留着续拍入口', await until(`${STAGE}?.querySelector('.bk-more b')?.textContent === '接着拍下一页'`));
+  await idle();
+  await sleep(1000);
+  const below = await photoPoint(.485, .93);
+  ok('圈词前目标在屏幕下方', below.y > 712, JSON.stringify(below));
+  ok('请老师圈照片下方的词', await say('圈最下面的词'));
+  await until(`${STAGE}?.querySelector('.bk-ring[data-text="orange"]')`);
+  await sleep(900);
+  const bounds = selector => stageEval(`(d, f) => [...d.querySelectorAll(${JSON.stringify(selector)})].map(el => {
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent, left: r.left + f.x, right: r.right + f.x, top: r.top + f.y, bottom: r.bottom + f.y };
+  })`);
+  const [ring] = await bounds('.bk-ring[data-text="orange"]');
+  const target = await photoPoint(.485, .93);
+  ok('不用孩子手动滚，圈词进入可见区且紧贴对应单词', ring && ring.top > 64 && ring.bottom < 712 - 64 &&
+    Math.abs((ring.left + ring.right) / 2 - target.x) < 10 && Math.abs(ring.right - ring.left - 1133 * .17) < 30 &&
+    ring.top < target.y && target.y < ring.bottom, JSON.stringify({ ring, target }));
+  console.log('  ', await shot('6-作业圈词.png'));
+  await idle();
+  ok('请老师翻白纸写英文问答', await say('写英文问答'));
+  await until(`${STAGE}?.querySelectorAll('.bk-strip text.bk-strip-text').length >= 4`);
+  await sleep(900);
+  const rows = await bounds('.bk-strip text.bk-strip-text');
+  ok('英文整句按词换行，问答都在孩子眼前', rows.map(r => r.text).join(' ') === 'How many teachers are there? There are five thousand teachers.' &&
+    rows.every(r => r.top > 64 && r.bottom < 712 - 64 && r.left >= 0 && r.right <= 1133), JSON.stringify(rows));
+  console.log('  ', await shot('7-作业问答.png'));
   ok('页面没有脚本报错', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log(`\n截图在 ${shots}`);
   ws.close();

@@ -132,6 +132,16 @@ function pdfPages(buf: Buffer): number | null {
   const pg6 = l6 ? lessonPage(l6) : null;
   check('新话题拍了一张:整本(20 日、23 日早些时候的)接上新拍的,窗看的是今天的第 2 张', pg6?.kind === 'photo' && pg6.photos.map((x) => x.src).join() === [p1, p2, p3].join() && l6?.look?.label === '第2张', JSON.stringify(pg6 && pg6.kind === 'photo' ? pg6.photos : null));
 
+  const follow = async (text: string) => {
+    const s = await kidSend(ctx, T, { text, thread: String(s4.json.thread) });
+    await wait();
+    return promptOf('2026-11-23', String(s.json.job));
+  };
+  await follow('圈个生词');
+  const retry = await follow('没有看到');
+  check('只在下一轮提醒老师有动作未显示，不把原诊断给老师', retry.includes('上一轮有些「圈」动作没有显示') &&
+    !retry.includes('[[圈 dinosaur]] 没做') && !(await follow('继续')).includes('上一轮有些「圈」'));
+
   // ---- 老师在作业本上翻一天、看一张(lesson-fit) ----
   const bookPage: PageSource = { id: '作业', kind: 'photo', title: '作业本', photos: [{ src: p1, w: 1000, h: 1400, day: '2026-11-20' }, { src: p2, w: 1000, h: 1300, day: '2026-11-23' }], pick: false, day: '2026-11-23' };
   const onBook = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: bookPage } });

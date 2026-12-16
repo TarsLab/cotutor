@@ -97,7 +97,9 @@ export const MARK_FRESH_LINES = 2;
  */
 export interface TeacherMark { k: MarkName; text: string; box: Box; at?: number }
 
-/** 白纸条里的一样:写的一行字,或摆的一个图形(src/chalk/kit/ 的画法与参数) */
+/** 英文按词换行。一次写下的内容是一个整体，擦掉时一起收。 */
+export const STRIP_TEXT_MAX = 96;
+/** 白纸条里的一样:写的一段字,或摆的一个图形(src/chalk/kit/ 的画法与参数) */
 export type StripItem =
   | { kind: 'write'; text: string; size: Size }
   | { kind: 'shape'; kit: string; params: Record<string, string>; size: Size };
@@ -269,7 +271,8 @@ export type LessonAct =
   /** at:小课堂上放哪一段(课里的毫秒,对齐到句) */
   | { k: '看'; label: string; box: Box; at?: [number, number]; rows?: Box[] }
   | { k: MarkName; spots: { text: string; box: Box }[] }
-  | { k: '写'; text: string; size: Size }
+  /** 照片册里没有先看题时，随写字动作带上原照片上的落点。 */
+  | { k: '写'; text: string; size: Size; anchor?: { label: string; box: Box } }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
   /** 试写交题后的本轮建议。key 只认这道题的当前小问，点哪个按钮仍由孩子选。 */
@@ -317,7 +320,7 @@ export const BoxSchema = z.tuple([num, num, num, num]);
 const SizeSchema = z.enum(SIZES);
 const AskSchema = z.enum(ASK_NAMES);
 const StripItemSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('write'), text: z.string().min(1).max(40), size: SizeSchema }),
+  z.object({ kind: z.literal('write'), text: z.string().min(1).max(STRIP_TEXT_MAX), size: SizeSchema }),
   z.object({ kind: z.literal('shape'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
 ]);
 const DaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -427,7 +430,7 @@ export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('翻'), page: PageSourceSchema }),
   z.object({ k: z.literal('看'), label: z.string(), box: BoxSchema, at: RangeSchema.optional(), rows: z.array(BoxSchema).max(LOOK_ROWS_MAX).optional() }),
   z.object({ k: z.enum(['圈', '划', '加点', '遮', '盖']), spots: z.array(z.object({ text: z.string().min(1), box: BoxSchema })) }),
-  z.object({ k: z.literal('写'), text: z.string().min(1), size: SizeSchema }),
+  z.object({ k: z.literal('写'), text: z.string().min(1), size: SizeSchema, anchor: z.object({ label: z.string(), box: BoxSchema }).optional() }),
   z.object({ k: z.literal('摆'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
   z.object({ k: z.literal('字卡'), card: HomeworkCardSchema, run: CardRunSchema.optional() }),
   z.object({ k: z.literal('建议'), key: z.string().min(1).max(160), help: z.enum(['hint', 'example']) }),

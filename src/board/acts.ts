@@ -6,7 +6,7 @@
  *   看 第 3 题 / 例 2 / 练一练第 3 题 / 第 55 页 / 栏目名 / 课本上的一句原话;小课堂上 0:19–0:30 / 0:19 / 课里一句原话(放那一段)
  *   圈 心理辅导室、井沿 / 划 一句原话 / 加点 迎(一句最多 3 处,多写的只做前 3 处)
  *   遮 傍晚、晒(拼音盖住,最多 8 处)   盖 3×5=15(印好的答案盖住,最多 8 处)
- *   写 6×4=24(白纸条里写一行字,最多 24 个字;前后可带 大 / 中 / 小)
+ *   写 6×4=24(白纸条里写字，中文最多 24 个字，英文可按词换行。前后可带 大 / 中 / 小)
  *   写 闪电 / 写 又大又红的 苹果(只有汉字、8 个字以内:应用弹田字格浮层,不认大小;后面顺手带的拼音音节数对得上就丢掉,读音由应用配)
  *   擦(擦掉自己上一样)/ 擦 全部(整条白纸条)
  *   摆 点阵 6 行 6 个 / 摆 方向盘 上 东(白纸条里摆一个图形;可带 大 / 中 / 小)
@@ -22,7 +22,7 @@
  */
 import { kitOf, readKitLines } from '../chalk/index.ts';
 import { hanziRows } from './lesson.ts';
-import { ACT_NAMES, ASK_NAMES, BubbleActSchema, MARKS_NEW_MAX, SIZES, type ActName, type AskName, type BubbleAct, type LineAct, type MarkName, type Size } from '../schema/index.ts';
+import { ACT_NAMES, ASK_NAMES, BubbleActSchema, MARKS_NEW_MAX, SIZES, STRIP_TEXT_MAX, type ActName, type AskName, type BubbleAct, type LineAct, type MarkName, type Size } from '../schema/index.ts';
 
 /** [[...]] 里的一处读成什么 */
 export type Mark =
@@ -64,6 +64,9 @@ export type ActParts =
 
 const SEP = /[、,,;;]+/;
 const chars = (s: string): number => Array.from(s).length;
+// 英文例句的空格、标点和每个字母都占一个字符。混排时仍限制中文字数。
+const fitsText = (s: string, limit: number): boolean => chars(s) <= limit ||
+  (s.length <= STRIP_TEXT_MAX && /[A-Za-z]/.test(s) && chars(s.replace(/[\x20-\x7e]/g, '')) <= limit);
 const unquote = (s: string): string => s.replace(/[「」『』《》"“”]/g, '').trim();
 
 /** 带调的拼音音节(ü 也写作 v);字卡、写后面顺手带的拼音照它认 */
@@ -129,11 +132,13 @@ export function actParts(act: LineAct): ActParts {
     case '加点':
     case '遮':
     case '盖': {
-      const all = arg.split(SEP).map(unquote).filter(Boolean);
+      const phrase = act.name === '圈' || act.name === '划';
+      const sentence = phrase && /[a-z] +[a-z]/i.test(arg) && /[.?!]/.test(arg);
+      const all = arg.split(sentence ? /[、;；]+/ : SEP).map(unquote).filter(Boolean);
       const max = SPOT_MAX[act.name], most = SPOT_CHARS_OF[act.name];
       const line = LINE_MARK_NAMES.includes(act.name);
       const what = act.name === '划' ? '课本上的一句原话' : '课本上的字词';
-      if (!all.length || (!line && all.length > max) || all.some((s) => chars(s) > most)) throw new Error(`${act.name} 后面写${what}(一处 ${most} 个字以内),几处用顿号隔开,最多 ${max} 处`);
+      if (!all.length || (!line && all.length > max) || all.some((s) => phrase ? !fitsText(s, most) : chars(s) > most)) throw new Error(`${act.name} 后面写${what}(一处 ${most} 个字以内${phrase ? '，英文最多 ' + STRIP_TEXT_MAX + ' 个字符' : ''}),几处用顿号隔开,最多 ${max} 处`);
       const spots = all.slice(0, max), over = all.slice(max);
       return { name: act.name, spots, ...(over.length ? { over } : {}) };
     }
@@ -143,7 +148,7 @@ export function actParts(act: LineAct): ActParts {
       if (hanziRows(bare)) return { name: '写', text: bare.split(/\s+/).filter(Boolean).join(' '), size: '中' };
       const { size, rest } = sizeOf(arg);
       const text = rest.trim();
-      if (!text || chars(text) > WRITE_CHARS) throw new Error(`写 后面写一行字(${WRITE_CHARS} 个字以内),如 写 6×4=24`);
+      if (!text || !fitsText(text, WRITE_CHARS)) throw new Error(`写 后面写一段字(中文 ${WRITE_CHARS} 个字以内，英文最多 ${STRIP_TEXT_MAX} 个字符),如 写 6×4=24`);
       return { name: '写', text, size };
     }
     case '擦': {

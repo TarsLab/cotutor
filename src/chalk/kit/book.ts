@@ -94,6 +94,9 @@ const zoneSceneBox = (p: BookPage, sh: BookSheet, b: Box): Box => toScene(sh, b[
 
 /** 一行在场景里的框 */
 export const lineBox = (sh: BookSheet, l: BookLine): Box => toScene(sh, l.x1, l.y1, l.x2, l.y2);
+/** 照片逐词框里有各自的上下边，课本和没有词框的照片沿用行高。 */
+const charBox = (sh: BookSheet, l: BookLine, ch: BookLine['chars'][number]): Box =>
+  toScene(sh, ch.x1, ch.y1 ?? l.y1, ch.x2, ch.y2 ?? l.y2);
 
 /**
  * 一课几页上能写的格(场景坐标):id = <PDF 第几页>.<作答区的 id>(一节课状态里 kid.cells 的键;课本的作答区 id 是「4-格3」,换协议前写的字对不上就不显示);kind、ch、m 同 BookCell(练习册照着写的字母是 model.glyph)。
@@ -861,19 +864,21 @@ const SAY_LOOK = 6;
  * 对上的字按行并成框;一句没对上一个字 = 空(不铺)
  */
 function readSays(pages: readonly BookPage[], sheets: readonly BookSheet[], x: ReadText): Box[][] {
-  const chars: { c: string; row: number; x1: number; x2: number }[] = [];
-  const rows: { y1: number; y2: number; s: number }[] = [];
-  for (const ref of x.rows) {
+  const chars: { c: string; row: number; box: Box }[] = [];
+  for (const [row, ref] of x.rows.entries()) {
     const p = pages.find((pp) => pp.n === ref.n), sh = sheetOf(sheets, ref.n), l = p?.lines[ref.i];
     if (!p || !sh || !l) continue;
     const [, y1, , y2] = lineBox(sh, l);
-    const top = l.chars.some((c) => c.py) ? y1 - (y2 - y1) * 0.95 : y1;
-    const row = rows.push({ y1: top, y2, s: sh.s }) - 1;
-    for (const ch of l.chars) if (!/\s/.test(ch.c)) chars.push({ c: ch.c, row, x1: ch.x1, x2: ch.x2 });
+    const py = l.chars.some((c) => c.py);
+    for (const ch of l.chars) if (!/\s/.test(ch.c)) {
+      const box = charBox(sh, l, ch);
+      if (py) box[1] = r1(y1 - (y2 - y1) * 0.95);
+      chars.push({ c: ch.c, row, box });
+    }
   }
   let at = 0;
   return x.sents.map((sent) => {
-    const hit = new Map<number, [number, number]>();
+    const hit = new Map<number, Box>();
     for (const c of Array.from(sent.replace(/\s+/g, ''))) {
       let j = at;
       // 合成稿为词组加的顿号、停句用的句号都可能没印在纸上。只在当前位置取标点，
@@ -881,10 +886,10 @@ function readSays(pages: readonly BookPage[], sheets: readonly BookSheet[], x: R
       if (!PUNCT.test(c)) while (j < chars.length && j < at + SAY_LOOK && chars[j].c !== c) j++;
       if (j >= chars.length || chars[j].c !== c) continue;
       const ch = chars[j], had = hit.get(ch.row);
-      hit.set(ch.row, had ? [Math.min(had[0], ch.x1), Math.max(had[1], ch.x2)] : [ch.x1, ch.x2]);
+      hit.set(ch.row, had ? union([had, ch.box])! : ch.box);
       at = j + 1;
     }
-    return [...hit.entries()].sort((a, b) => a[0] - b[0]).map(([row, [a, b]]): Box => [r1(a * rows[row].s), r1(rows[row].y1), r1(b * rows[row].s), r1(rows[row].y2)]);
+    return [...hit.values()];
   });
 }
 
@@ -916,14 +921,17 @@ function blockBox(pages: readonly BookPage[], sheets: readonly BookSheet[], b: B
 
 const PUNCT = /[\s\p{P}\p{S}]/u;
 const LATIN = /[A-Za-z]/;
+/** 词内的撇号、连字符跟前后的字母一起算。 */
+const wordAfter = (prev?: string, before?: string): boolean =>
+  !prev || (!LATIN.test(prev) && !(/['’-]/.test(prev) && before && LATIN.test(before)));
 
 /** 照阅读顺序找字。英文词界照印着的空格、PDF 的字距和分开的文字框。 */
 function stream(pages: readonly BookPage[]) {
   return pages.flatMap((p) => p.lines.flatMap((l, i) => bookChrome(p, l) ? [] : l.chars.flatMap((ch, k) => {
     if (PUNCT.test(ch.c)) return [];
     const prev = l.chars[k - 1];
-    const wordStart = !prev || !LATIN.test(prev.c) || ch.sp === true || ch.x1 - prev.x2 > l.z * 0.2;
-    return [{ c: ch.c, n: p.n, i, k, wordStart }];
+    const wordStart = wordAfter(prev?.c, l.chars[k - 2]?.c) || ch.sp === true || ch.x1 - prev.x2 > l.z * 0.2;
+    return [{ c: ch.c, n: p.n, i, k, wordStart, item: l.f === PHOTO_ITEM }];
   })));
 }
 
@@ -934,18 +942,21 @@ function stream(pages: readonly BookPage[]) {
  */
 export interface FindPrefer { near?: readonly Box[]; latest?: boolean }
 
-/** 一段原文在哪。英文明确分开的词要对上词界(「r d」不能命中 words)，其余原文仍可略过标点、换行。 */
+/** 英文要对上完整词界，单词和词组都不能拼进另一个词、另一张照片或独立挑出的词条。 */
 function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text: string, prefer: FindPrefer = {}) {
-  const spacedEnglish = /[A-Za-z][\s_]+[A-Za-z]/.test(text);
-  const q = Array.from(text).flatMap((c, i, cs) => PUNCT.test(c) ? [] : [{ c, wordStart: !i || !LATIN.test(cs[i - 1]) }]);
+  const english = /[A-Za-z][\s_]+[A-Za-z]/.test(text) || (LATIN.test(text) && /^[A-Za-z0-9\s\p{P}\p{S}]+$/u.test(text));
+  const q = Array.from(text).flatMap((c, i, cs) => PUNCT.test(c) ? [] : [{ c, wordStart: wordAfter(cs[i - 1], cs[i - 2]) }]);
   if (!q.length) return null;
   const s = stream(pages);
   const hits: number[] = [];
   for (let at = 0; at <= s.length - q.length; at++) {
     if (s[at].c !== q[0].c) continue;
-    if (!q.every((ch, k) => ch.c === s[at + k].c && (!spacedEnglish || !LATIN.test(ch.c) || ch.wordStart === s[at + k].wordStart))) continue;
+    const last = s[at + q.length - 1];
+    if ((english || prefer.latest) && last.n !== s[at].n) continue;
+    if (english && s[at].item && last.i !== s[at].i) continue;
+    if (!q.every((ch, k) => ch.c === s[at + k].c && (!english || !LATIN.test(ch.c) || ch.wordStart === s[at + k].wordStart))) continue;
     const next = s[at + q.length];
-    if (spacedEnglish && LATIN.test(q[q.length - 1].c) && next && LATIN.test(next.c) && !next.wordStart) continue;
+    if (english && LATIN.test(q[q.length - 1].c) && next && LATIN.test(next.c) && !next.wordStart) continue;
     hits.push(at);
   }
   if (!hits.length) return null;
@@ -956,7 +967,7 @@ function findText(pages: readonly BookPage[], sheets: readonly BookSheet[], text
     const pieces: Box[] = [];
     for (const x of xs) {
       const p = pages.find((pp) => pp.n === x.n)!, sh = sheetOf(sheets, x.n)!, l = p.lines[x.i], ch = l.chars[x.k];
-      const b = toScene(sh, ch.x1, l.y1, ch.x2, l.y2);
+      const b = charBox(sh, l, ch);
       if (ch.py) py = true;
       const prev = refs.at(-1);
       if (prev?.n === x.n && prev.i === x.i) pieces[pieces.length - 1] = union([pieces[pieces.length - 1], b])!;
@@ -1114,15 +1125,20 @@ export function bookPick(pages: readonly BookPage[], sheets: readonly BookSheet[
         const han = /\p{Script=Han}/u.test(ch.c);
         if (!han && !/[A-Za-z]/.test(ch.c)) continue;
         const cx = (ch.x1 + ch.x2) / 2 * sh.s;
-        const d = Math.abs(cx - x) + Math.abs((y1 + y2) / 2 - y) * 0.5;
+        const box = charBox(sh, l, ch);
+        if (ch.y1 !== undefined) {
+          const margin = (box[3] - box[1]) * 0.2;
+          if (x < box[0] - margin || x > box[2] + margin || y < box[1] - margin || y > box[3] + margin) continue;
+        }
+        const d = Math.abs(cx - x) + Math.abs((box[1] + box[3]) / 2 - y) * 0.5;
         if (best && d >= best.d) continue;
-        if (han) { const py = ch.py ?? ch.say; best = { c: ch.c, ...(py ? { py } : {}), box: toScene(sh, ch.x1, l.y1, ch.x2, l.y2), d }; continue; }
+        if (han) { const py = ch.py ?? ch.say; best = { c: ch.c, ...(py ? { py } : {}), box, d }; continue; }
         // 英文:点中一个字母就是它所在的那个词(英语课本、英语作业的照片)
         let a = k, b = k;
-        while (a > 0 && /[A-Za-z'-]/.test(l.chars[a - 1].c)) a--;
-        while (b < l.chars.length - 1 && /[A-Za-z'-]/.test(l.chars[b + 1].c)) b++;
-        const word = l.chars.slice(a, b + 1).map((c) => c.c).join('').replace(/^['-]+|['-]+$/g, '');
-        if (EN_WORD.test(word)) best = { c: word, box: toScene(sh, l.chars[a].x1, l.y1, l.chars[b].x2, l.y2), d };
+        while (a > 0 && /[A-Za-z'’-]/.test(l.chars[a - 1].c)) a--;
+        while (b < l.chars.length - 1 && /[A-Za-z'’-]/.test(l.chars[b + 1].c)) b++;
+        const word = l.chars.slice(a, b + 1).map((c) => c.c).join('').replace(/’/g, "'").replace(/^['-]+|['-]+$/g, '');
+        if (EN_WORD.test(word)) best = { c: word, box: toScene(sh, l.chars[a].x1, ch.y1 ?? l.y1, l.chars[b].x2, ch.y2 ?? l.y2), d };
       }
     }
     if (best && best.d < (best.box[2] - best.box[0]) * 1.2) { const { d: _d, ...hit } = best; return hit; }
@@ -1325,7 +1341,7 @@ export function bookRingPage(p: BookPage, sh: BookSheet, zp: ZonePage): RingPage
   });
   const lines = p.lines.filter((l) => l.f !== PHOTO_ITEM);
   const chars = lines.flatMap((l, row) => l.chars.filter((c) => c.c.trim()).map((c) => ({
-    ch: c.c, row, box: toScene(sh, c.x1, l.y1, c.x2, l.y2),
+    ch: c.c, row, box: charBox(sh, l, c),
   })));
   return { zones: zp.zones.map(zone), chars, regions: bookRegions([p], [sh], [zp]), charHeight: bodySize(lines) * sh.s };
 }

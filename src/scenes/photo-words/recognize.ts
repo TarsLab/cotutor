@@ -1,7 +1,7 @@
 /**
  * 拍照认词表:孩子端拍课本(课文、写字、词语、识字)或老师发的听写单,交给百炼的视觉模型,一次回齐:
  * 挑出的字词(是什么、哪一栏、在照片上的哪儿、默认选不选、认没认准、老师怎么念),再是正文全文(分好词,孩子端能点着加);
- * 照片页还要题框和看拼音写词语的格(印的拼音 + 孩子实际写的,PhotoCell)。
+ * 照片页还要题框、英语作业正文里每次出现的单词框和看拼音写词语的格(印的拼音 + 孩子实际写的,PhotoCell)。
  * 「认哪些、默认选哪些、怎么念」在老师家里听写.md 的「认字收到什么」(照片页的认字在 activity 的同名一节)(`{{格式}}` 插槽由这里的 FORMAT 填);
  * workspace 里没有听写.md 时照出厂的要求(DICTATION_PROMPT_DEFAULT / EN),FORMAT 接在后面。改要求不会把解析改坏。
  * 流式:模型一行一段地吐,收到一行就交出到这时为止认出的全部,孩子端轮询着一个一个画框,不用干等整张认完。
@@ -14,7 +14,7 @@ import { DICTATION_PROMPT_DEFAULT, DICTATION_PROMPT_EN_DEFAULT, DICTATION_DEFAUL
 import { fillSlots } from '../../schema/index.ts';
 import { DICTATION_SAY_MAX, dictationEmoji, dictationWordLang, type DictationLang } from '../../schema/dictation.ts';
 import type { Look } from '../look.ts';
-import { photoQuestionId } from '../../shared/photo-box.ts';
+import { lineInQuestion, photoEnglishWords, photoQuestionId } from '../../shared/photo-box.ts';
 
 export const VISION_TIMEOUT_MS = 120_000;
 
@@ -39,11 +39,13 @@ export interface PhotoItem {
   emoji?: string;
 }
 
-/** 正文的一行和它在照片上的框(0–1000);照片页上点正文里任意一个字,照这一行按字数等分算是哪个字(src/chalk/kit/photo.ts) */
+/** 正文的一行。行框、行内词框的坐标都按整张照片宽高的千分比。 */
 export interface PhotoLine {
-  /** 这一行的字,照原样带标点(没分词、不带空格) */
+  /** 照原样带标点，英文保留词间空格。 */
   text: string;
   box: [number, number, number, number];
+  /** 英语作业逐词的位置，按原文顺序保留重复词。旧照片和没对齐的行只有行框。 */
+  words?: { text: string; box: [number, number, number, number] }[];
 }
 
 /** 一道题:题号与它在照片上的框(0–1000) */
@@ -106,15 +108,15 @@ const FULL_RULE_BOXED = `3. 最后是全文:照片上的正文一行写一行,�
    - full:这一行的字照原样,带标点;照片上在哪儿换行就在哪儿断,不把两行并成一行。
    - 孩子手写的照他实际写的写:写错的照错的写,空着的括号、格子就空着,不照拼音或题目替他补上。
    - box:这一行汉字在照片上的位置(不含上面的拼音),同样的千分比,紧贴着字。`;
-/** 照片页还要每道题在哪(老师「看 第 3 题」照它移,白纸条贴着题框的下沿);接在全文后面,有题号才写 */
-const QUESTION_RULE = `4. 逐栏找有题号的练习，每道编号的题一行 {"question": "3", "box": [左, 上, 右, 下]}，框住这道题的题号、图、字、空格和手写答案，用整张照片的千分比。有栏目编号时加 "section": "D"，照抄印着的栏目编号。例如 C 栏和 D 栏各有 1–4 题就给八个框，C 的 4 和 D 的 4 分别框在各自那一栏。没有栏目编号就省略 section。没有题号不写。`;
+/** 照片页还要每道题在哪(老师「看 第 3 题」照它移,白纸条贴着题框的下沿) */
+const QUESTION_RULE = `逐栏找有题号的练习，每道编号的题一行 {"question": "3", "box": [左, 上, 右, 下]}，框住这道题的题号、图、字、空格和手写答案，用整张照片的千分比。有栏目编号时加 "section": "D"，照抄印着的栏目编号。例如 C 栏和 D 栏各有 1–4 题就给八个框，C 的 4 和 D 的 4 分别框在各自那一栏。没有栏目编号就省略 section。没有题号不写。`;
 /** 看拼音写词语:一格一行,拼音照抄、写的照他写的(PhotoCell);接在题框后面,只有这类题才写 */
 const CELL_RULE = `5. 看拼音写词语这类题(印着拼音,下面的括号或格子让孩子写),每一格一行 {"cell": "zhǔ yào", "wrote": "主西", "box": [左, 上, 右, 下]},从上到下、从左到右。没有这类题不写。
    - cell:照抄这一格上面印的拼音,带声调,音节之间空一格。
    - wrote:孩子在这一格里实际写的字。写错的照错的写,涂掉的不算;空着写 ""。不要照拼音写出该填的词。
    - box:这一格让孩子写的括号或格子,不含上面的拼音,同样的千分比。`;
 
-export const FORMAT_BOXED = `${FORMAT.replace(FULL_RULE, FULL_RULE_BOXED)}\n${QUESTION_RULE}\n${CELL_RULE}`;
+export const FORMAT_BOXED = `${FORMAT.replace(FULL_RULE, FULL_RULE_BOXED)}\n4. ${QUESTION_RULE}\n${CELL_RULE}`;
 
 /** 英文单词的格式:一项一个单词;kind 只分 word(单词表、要会写的)与 read(会认就行)、other */
 export const FORMAT_EN = `回答的格式:一行一段 JSON,不要别的字、不要代码块。按这个顺序写:
@@ -137,7 +139,15 @@ const PART_RULE = `5. 课本页上印着栏目名的一块(Let's talk、Let's le
 const FULL_RULE_EN = '3. 最后是全文:照片上的正文照原样一行写一行 {"full": "What colour is it? It\'s yellow."};不要页码、栏目名。';
 export const FORMAT_EN_BOXED = FORMAT_EN.replace(FULL_RULE_EN, `3. 最后是全文:照片上的正文一行写一行,从上到下 {"full": "What colour is it? It's yellow.", "box": [左, 上, 右, 下]};不要页码、栏目名。
    - full:这一行的字照原样,带标点和空格;照片上在哪儿换行就在哪儿断,不把两行并成一行。
-   - box:这一行在照片上的位置,同样的千分比,紧贴着字。\n${QUESTION_RULE}\n${PART_RULE}`);
+   - box:这一行在照片上的位置,同样的千分比,紧贴着字。\n4. ${QUESTION_RULE}\n${PART_RULE}`);
+
+/** 作业本先交题框，逐词只给坐标，避免每次出现都重复生成词条和念法。 */
+const FORMAT_EN_HOMEWORK = `回答只写 JSON，每行一个对象。所有框都是整张照片的 [左,上,右,下]，按宽、高分别写 0 到 1000 的整数。按以下顺序写。
+1. ${QUESTION_RULE}
+2. 照片上的正文从上到下一行一个 full，保留题号、标点、空格和手写原样。空着的留空，不替孩子补答案或改拼写。左右分栏、不同题分开写。box 紧贴这一行。
+{"full":"3. Can I? I can.","box":[80,210,480,250],"words":[[124,210,210,245],[226,211,237,246],[310,213,321,248],[340,213,462,250]]}
+   - words 从左到右紧贴每个英文单词，重复词、小词、单个字母都要框，词内的撇号和连字符不拆。数字、标点和空格不单独框。只有一个词且恰好占满行框时省略 words。没有英文或框不准时也省略 words。
+3. 最后写挑出的单词，每个词只写一次。例 {"text":"yellow","kind":"word","box":[210,320,350,358],"say":"yellow, a yellow bus"}。`;
 
 /** 交给模型的整段(没有听写.md 时):出厂的要求 + 格式 */
 export function photoPrompt(prompt?: readonly string[], lang: DictationLang = 'zh'): string {
@@ -145,9 +155,10 @@ export function photoPrompt(prompt?: readonly string[], lang: DictationLang = 'z
   return `${ask.join('\n')}\n\n${lang === 'en' ? FORMAT_EN : FORMAT}`;
 }
 
-/** 交给模型的整段:activity 文件「认字收到什么」的模板填好 {{格式}};boxed = 全文的每一行也要框(照片页) */
-export function photoPromptFrom(template: string, lang: DictationLang = 'zh', opts: { boxed?: boolean } = {}): string {
-  return fillSlots(template, { 格式: lang === 'en' ? (opts.boxed ? FORMAT_EN_BOXED : FORMAT_EN) : opts.boxed ? FORMAT_BOXED : FORMAT });
+/** 交给模型的整段。照片页要行框，英语作业本再要每个单词的位置。 */
+export function photoPromptFrom(template: string, lang: DictationLang = 'zh', opts: { boxed?: boolean; wordBoxes?: boolean } = {}): string {
+  const boxed = lang === 'zh' ? FORMAT_BOXED : opts.wordBoxes ? FORMAT_EN_HOMEWORK : FORMAT_EN_BOXED;
+  return fillSlots(template, { 格式: opts.boxed ? boxed : lang === 'en' ? FORMAT_EN : FORMAT });
 }
 
 
@@ -171,6 +182,22 @@ export function splitWords(line: string, lang: DictationLang = 'zh'): string {
 function boxOf(v: unknown): [number, number, number, number] | null {
   const b = Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as number[]).map((x) => Math.max(0, Math.min(1000, Math.round(x)))) : null;
   return b && b[2] > b[0] && b[3] > b[1] ? (b as [number, number, number, number]) : null;
+}
+
+/** 同一行的框按顺序与正文配对。漏词、串行、框倒序都会使后面的词错位，这时只留原行。 */
+function lineWords(text: string, row: PhotoLine['box'], raw: unknown): PhotoLine['words'] {
+  if (!Array.isArray(raw) || !raw.length) return;
+  const words: NonNullable<PhotoLine['words']> = [];
+  for (const [word] of photoEnglishWords(text)) {
+    const box = boxOf(raw[words.length]);
+    if (!box || !lineInQuestion(box, row)) return;
+    // 至少半个词框落在本行。相邻词可稍有重叠，盖住较窄词的一半就分不清了。
+    if (box[3] - box[1] > 2 * (row[3] - row[1]) || box[2] - box[0] > 2 * (row[2] - row[0])) return;
+    const prev = words.at(-1)?.box;
+    if (prev && prev[2] - box[0] >= Math.min(box[2] - box[0], prev[2] - prev[0]) / 2) return;
+    words.push({ text: word, box });
+  }
+  return words.length === raw.length ? words : undefined;
 }
 
 /** 印的拼音:拉丁字母(带调)按音节空一格;不是拼音的样子 → null */
@@ -269,7 +296,11 @@ export class LineReader implements PhotoProgress {
       const box = boxOf(v.box);
       // 同一行口算的空格可能隔开两道题。去掉它会把前一题的得数和后一题的乘数拼成一个数。
       const separate = this.lang === 'en' || /[=＝]\s*\d+\s+\d+\s*[×xX*÷+\-]/.test(f.normalize('NFKC'));
-      if (box) this.lines.push({ text: f.replace(/\s+/g, separate ? ' ' : '').trim(), box });
+      if (box) {
+        const text = f.replace(/\s+/g, separate ? ' ' : '').trim();
+        const words = this.lang === 'en' ? lineWords(text, box, v.words) : undefined;
+        this.lines.push({ text, box, ...(words ? { words } : {}) });
+      }
     } else {
       const it = parseItem(v, this.lang);
       if (!it) return;

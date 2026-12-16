@@ -8,7 +8,7 @@
  *  - 看 0:19–0:30 / 0:19 / 课里的一句原话(小课堂页):放那一段,对齐到句(src/board/lecture.ts 的 lectureRange);只写起点放到那一句的末尾
  *  - 圈、划、加点、遮、盖 字词:照字找到框;先在「看」着的那一块里找(找不到的那一处不做)。
  *    圈的框连着字头上的拼音(圈住整个字块,不切拼音那一行);划一句跨了行就一行一截;一句里圈、划、加点最多做 3 处,多写的给家长记一句
- *  - 写、摆:落进「看」着的那道题的白纸条;白纸页上整页就是一条;课本、照片上没在看哪一道题就不做。
+ *  - 写、摆:落进「看」着的那道题的白纸条。照片册里写字没指定题时可以贴在当前照片下面。白纸页上整页就是一条。
  *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
  *  - 建议:数学课本上只认交题的这一个小问，一轮至多标出一个现有的按钮。
@@ -19,7 +19,7 @@
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
 import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
-import { LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
+import { HOMEWORK_TITLE, LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { isQuestion } from './presentation.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
@@ -287,6 +287,30 @@ function findPrefer(l: Lesson, start: Lesson, photo: boolean): FindPrefer {
   return { near: [view, l.look?.box ?? null].filter((b): b is Box => b !== null), latest: photo };
 }
 
+/** 末页是拍照入口。老师在照片册上「翻 白纸」后写字，仍贴在刚讲的题或眼前这张下面。
+ * 没有对应题框时用整张照片。今天还没拍时，不能凭空在以前的作业上写。 */
+function photoWriteAnchor(p: PhotoPage, before: Lesson): { label: string; box: Box } | undefined {
+  if (!p.day) return;
+  const boxes = homeworkPaper(p.photos, p.day, p.origin, p.cardRuns).boxes;
+  const labels = homeworkLabels(p);
+  const today = (i: number) => labels[i].day === p.day;
+  const view = before.at === p.id && before.view ? photoWindow(before.viewSpace ?? null, before.view) : null;
+  const look = before.at === p.id && !before.look?.card ? before.look : null;
+  const visible = (b: Box) => !view || (b[1] < view[3] && b[3] > view[1]);
+  if (look && visible(look.box)) {
+    const i = boxes.findIndex((b, i) => today(i) && look.box[1] >= b[1] && look.box[3] <= b[3]);
+    // 刚拍完时「第几张」的看框只含页顶，整张的板书仍要在照片底下。
+    if (i >= 0) return { label: look.label, box: labels[i].label === look.label ? boxes[i] : look.box };
+  }
+  let best = -1, overlap = 0;
+  boxes.forEach((b, i) => {
+    if (!today(i)) return;
+    const height = view ? Math.max(0, Math.min(view[3], b[3]) - Math.max(view[1], b[1])) : 0;
+    if (height >= overlap) { best = i; overlap = height; }
+  });
+  if (best >= 0) return { label: labels[best].label, box: boxes[best] };
+}
+
 /** 一个动作落到页上;落不了回 why(给家长的一句)。start = 这一节落动作之前的状态(findPrefer) */
 export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson = l): { do: LessonAct; why?: string } | { why: string; do?: undefined } {
   let parts;
@@ -388,11 +412,14 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
       const t = pageText(p, src);
       const prefer = findPrefer(l, start, p.kind === 'photo');
       const name = parts.name;
+      // 已经指了某张照片时，没认出词也不能挪去旧照片上圈同一个词。
+      const focus = p.kind === 'photo' && l.look !== start.look && l.look?.box;
+      const pages = focus ? t.pages.filter((_, i) => t.sheets[i].top < focus[3] && t.sheets[i].top + t.sheets[i].height > focus[1]) : t.pages;
       const spots = parts.spots.flatMap((text): { text: string; box: Box }[] => {
-        if (name === '遮' || name === '盖') { const box = bookFind(t.pages, t.sheets, text, prefer); return box ? [{ text, box }] : []; }
-        const hit = bookSpot(t.pages, t.sheets, text, prefer);
+        if (name === '遮' || name === '盖') { const box = bookFind(pages, t.sheets, text, prefer); return box ? [{ text, box }] : []; }
+        const hit = bookSpot(pages, t.sheets, text, prefer);
         if (!hit) return [];
-        if (name === '划') return hit.rows.map((box) => ({ text, box }));
+        if (name === '划' || (name === '圈' && hit.rows.length > 1 && /[A-Za-z]/.test(text))) return hit.rows.map((box) => ({ text, box }));
         const [x1, y1, x2, y2] = hit.box;
         // 拼音印在字的正上方,大约一个字高(同舞台的「遮」)
         return [{ text, box: name === '圈' && hit.py ? [x1, r1(y1 - (y2 - y1) * 0.95), x2, y2] : hit.box }];
@@ -408,6 +435,12 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
     case '写':
     case '摆':
       if (p.kind === 'lecture') return { why: `小课堂上${parts.name}不了:[[翻 白纸]] 再${parts.name}` };
+      if (parts.name === '写' && p.kind === 'photo' && p.day && !hanziRows(parts.text) &&
+        (!l.look || (p.title === HOMEWORK_TITLE && !l.strip && l.look === start.look && !l.look.card))) {
+        const anchor = photoWriteAnchor(p, start);
+        if (anchor) return { do: { k: '写', text: parts.text, size: parts.size, anchor } };
+        return { why: '今天还没拍照片，请先拍一张，再看题写字' };
+      }
       if (!l.look && p.kind !== 'white' && !(parts.name === '写' && hanziRows(parts.text))) return { why: `${parts.name}要先「看」一道题(白纸条贴着那道题的下沿),或 [[翻 白纸]]` };
       return { do: parts.name === '写' ? { k: '写', text: parts.text, size: parts.size } : { k: '摆', kit: parts.kit, params: parts.params, size: parts.size } };
     case '擦':
@@ -425,6 +458,7 @@ export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, 
   const why: string[] = [];
   let offered = false, suggested = false, bubbled = false;
   let s = l;
+  let beforeWhite = start, missedPhoto = false;
   const out = acts.map((a) => {
     const { do: _old, ...bare } = a;
     if (a.name === '气泡' && bubbled) {
@@ -439,12 +473,22 @@ export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, 
       why.push(`[[演示 ${a.arg}]] 没做:一轮只演示一道课本例题`);
       return bare;
     }
-    const r = fitAct(s, bare, src, start);
+    if (missedPhoto && ['写', '摆', '圈', '划', '加点', '盖', '遮'].includes(a.name)) {
+      why.push(`[[${a.name} ${a.arg}]] 没做:刚才指定的位置没找到`);
+      return bare;
+    }
+    const r = fitAct(s, bare, src, a.name === '写' ? beforeWhite : start);
+    // 说错了第几张不能在另一张上画。只报题号时，题框还没认出也能凭原文圈词。
+    if (a.name === '看' && lessonPage(s)?.kind === 'photo') missedPhoto = !r.do && /\d+\s*张/.test(a.arg);
     if (!r.do) { why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 没做:${r.why}`); return bare; }
     if (r.why) why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 做了一部分:${r.why}`);
     if (r.do.k === '建议') suggested = true;
     if (r.do.k === '气泡') bubbled = true;
     if (r.do.k === '演示') offered = true;
+    if (r.do.k === '翻') {
+      missedPhoto = false;
+      if (r.do.page.kind === 'photo') beforeWhite = s.look !== start.look && s.look ? { ...s, view: null } : s;
+    }
     s = lessonStep(s, { t: 'act', act: r.do });
     return { ...bare, do: r.do };
   });

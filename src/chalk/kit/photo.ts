@@ -3,12 +3,12 @@
  * (src/scenes/photo-words/:挑出的字词、正文的行、每道题的框,都是整张照片的千分比)换成课本的样子——行与字(BookPage)、题(BookBlock)。
  * 这样照片页和课本页用同一份找框(bookFind、bookTarget)、点字(bookPick)、说窗里是哪(bookView),圈、遮、盖、点字只有一份实现。
  * 一张照片当一页:宽 1000(BOOK_W),高 1000 × 高宽比,几张从上往下连着(同 src/board/lesson.ts 的 photoSheetBox)。
- * 行里一个字多宽照行框按字数等分(课文正文差不多等宽、标点占一格);挑出的字词框更紧,也各当一行放在前面(找字先找到它)。
- * 手拍的歪照片上行框是正的、字是斜的,等分出来的位置只是大概(scripts/probe-photo-boxes.mjs 的结论)。
+ * 英文行按出现顺序用每个词自己的框；只有行框时，按印刷体的相对字宽估算。其他行按字数等分。
+ * 挑出的字词另当一行放在前面。正文已有逐词框或排成英文词表时只用正文，避免圈词和点字各用一份坐标。
  * 看拼音写词语的格:拼音当一行(PHOTO_PY,挂在格子上面,老师写 [[看 zhǔ yào]] 照它找),孩子写的当一行(PHOTO_CELL);
  * 全文里被这些格盖住的行不要(同一处只留格,写的字以格为准)。给老师的正文一格写成「拼音(他写的)」。
  */
-import { lineInQuestion } from '../../shared/photo-box.ts';
+import { lineInQuestion, photoEnglishWords } from '../../shared/photo-box.ts';
 import { spacedText, type BookLine, type BookPage } from '../../schema/index.ts';
 import type { BookBlock, ReadText } from './book.ts';
 
@@ -17,7 +17,7 @@ type Box = [number, number, number, number];
 /** 照片上认出的一项(挑出的字词):字与它的框,整张照片的千分比 [左, 上, 右, 下] */
 export interface PhotoWord { text: string; box: readonly [number, number, number, number] }
 /** 照片上正文的一行:字照原样带标点,框是这一行的位置(千分比) */
-export interface PhotoLine { text: string; box: readonly [number, number, number, number] }
+export interface PhotoLine { text: string; box: readonly [number, number, number, number]; words?: readonly PhotoWord[] }
 /** 照片上的一道题:题号(数字)与框住整道题的框(千分比) */
 export interface PhotoQuestion { no: string; section?: string; box: readonly [number, number, number, number] }
 /** 英语课本页上印着栏目名的一块(Let's talk):栏目名与框住整块的框(千分比) */
@@ -36,12 +36,60 @@ export const PHOTO_CELL = 'cell';
 
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
-/** 一行字 → 课本的一行:框换成页的坐标(横 = 千分比,竖 = 千分比 × 高宽比),字照字数等分 */
-function lineOf(text: string, b: PhotoLine['box'], k: number, f: string): BookLine | null {
-  const cs = Array.from(text);
-  if (!cs.length || !(b[2] > b[0]) || !(b[3] > b[1])) return null;
-  const w = (b[2] - b[0]) / cs.length;
-  return { text, x1: b[0], x2: b[2], y1: r1(b[1] * k), y2: r1(b[3] * k), z: r1((b[3] - b[1]) * k), f, chars: cs.map((c, i) => ({ c, x1: r1(b[0] + i * w), x2: r1(b[0] + (i + 1) * w) })) };
+/** 没有逐词框时，英文字母、空格与汉字按印刷体的大致比例分行宽。服务端与舞台都不依赖本机字体。 */
+function printWidth(c: string): number {
+  if (/[ilj'’]/.test(c)) return 0.22;
+  if (/[\s.,:;!Ift]/.test(c)) return 0.28;
+  if (/[r()/-]/.test(c)) return 0.34;
+  if (/[cskxyzv]/.test(c)) return 0.5;
+  if (c === 'W') return 0.94;
+  if (c === 'w') return 0.72;
+  if (/[mM]/.test(c)) return 0.83;
+  if (/[A-Z]/.test(c)) return 0.68;
+  return /[a-z0-9?]/.test(c) ? 0.56 : 1;
+}
+
+/** 一行仍只占一个正文位置，保留题号、标点和词间的空白。千分比的纵坐标换成页宽 1000 的坐标。 */
+function lineOf(text: string, b: PhotoLine['box'], k: number, f: string, words?: PhotoLine['words']): BookLine | null {
+  if (!text || !(b[2] > b[0]) || !(b[3] > b[1])) return null;
+  const chars: BookLine['chars'] = [];
+  const english = /[A-Za-z]{2}/.test(text);
+  const span = (s: string, left: number, right: number, word?: PhotoWord) => {
+    if (!s) return;
+    const cs = Array.from(s);
+    const widths = cs.map(c => english ? printWidth(c) : 1);
+    // 编号到正文往往空一格左右，认字会把这一整段间隔缩成一个空格。
+    const gap = /^\d{1,3}[.)]\s(?=[A-Za-z])/.exec(s);
+    if (gap) widths[gap[0].length - 1] = 1.2;
+    const scale = Math.max(0, right - left) / widths.reduce((a, w) => a + w, 0);
+    const y = word && { y1: r1(word.box[1] * k), y2: r1(word.box[3] * k) };
+    let x = left;
+    cs.forEach((c, i) => {
+      const x1 = r1(x);
+      x += widths[i] * scale;
+      chars.push({ c, x1, x2: r1(x), ...y });
+    });
+  };
+  const tokens = words?.length ? [...photoEnglishWords(text)] : [];
+  let from = 0, left = b[0];
+  const bounds: Box = [...b];
+  if (words && tokens.length === words.length && tokens.every((m, i) => m[0] === words[i].text)) {
+    tokens.forEach((m, i) => {
+      const w = words[i];
+      // 斜拍时行框可能只含词的中心，点词的第一道判断要覆盖整个词框。
+      bounds[0] = Math.min(bounds[0], w.box[0]);
+      bounds[1] = Math.min(bounds[1], w.box[1]);
+      bounds[2] = Math.max(bounds[2], w.box[2]);
+      bounds[3] = Math.max(bounds[3], w.box[3]);
+      span(text.slice(from, m.index), left, w.box[0]);
+      span(m[0], w.box[0], w.box[2], w);
+      from = m.index + m[0].length;
+      left = w.box[2];
+    });
+  }
+  span(text.slice(from), left, b[2]);
+  const [x1, top, x2, bottom] = bounds;
+  return { text, x1, x2, y1: r1(top * k), y2: r1(bottom * k), z: r1((bottom - top) * k), f, chars };
 }
 
 /** 一格的拼音 → 一行:摆在格子上面、和格子一样高(认字只框了格子),字母照个数等分,音节开头记 sp */
@@ -69,10 +117,20 @@ function inCells(b: PhotoLine['box'], cells: readonly PhotoCell[]): boolean {
  */
 export function photoBookPage(n: number, photo: { w: number; h: number }, text: PhotoText | null): { page: BookPage; blocks: BookBlock[] } {
   const k = photo.h / photo.w;
-  const items = (text?.items ?? []).flatMap((x) => { const l = lineOf(x.text, x.box, k, PHOTO_ITEM); return l ? [l] : []; });
+  const words = (text?.lines ?? []).flatMap((l): readonly PhotoWord[] => {
+    if (l.words?.length) return l.words;
+    // 2026-12-15 逗号分开的词表，单独挑的词越往右越偏，甚至压在前一个词上。把整排照同一份行框排。
+    if (!/[a-z](?:\s*[,，、]\s*[a-z]+){2}/i.test(l.text)) return [];
+    return Array.from(photoEnglishWords(l.text), ([text]) => ({ text, box: l.box }));
+  });
+  const items = (text?.items ?? []).flatMap((x) => {
+    if (words.some(w => w.text === x.text && sameRow(w.box, x.box) && w.box[0] < x.box[2] && w.box[2] > x.box[0])) return [];
+    const l = lineOf(x.text, x.box, k, PHOTO_ITEM);
+    return l ? [l] : [];
+  });
   const cells = text?.cells ?? [];
   const cellLines = cells.flatMap((c) => { const py = pyLineOf(c.py, c.box, k); const w = py && c.wrote ? lineOf(c.wrote, c.box, k, PHOTO_CELL) : null; return py ? (w ? [py, w] : [py]) : []; });
-  const lines = (text?.lines ?? []).flatMap((x) => { const l = cells.length && inCells(x.box, cells) ? null : lineOf(x.text, x.box, k, ''); return l ? [l] : []; });
+  const lines = (text?.lines ?? []).flatMap((x) => { const l = cells.length && inCells(x.box, cells) ? null : lineOf(x.text, x.box, k, '', x.words); return l ? [l] : []; });
   const page: BookPage = { n, printed: null, w: 1000, h: r1(1000 * k), lines: [...items, ...cellLines, ...lines] };
   const seen = new Set<string>();
   const blocks: BookBlock[] = [];

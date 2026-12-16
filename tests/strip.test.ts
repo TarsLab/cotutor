@@ -14,6 +14,14 @@ const many = stripLayout({ ...strip, items: Array.from({ length: 5 }, () => stri
 check('东西多了白纸条跟着长', many.rect[3] > lay.rect[3]);
 const huge = stripLayout({ ...strip, items: [{ kind: 'write', text: '一二三四五六七八九十一二三四五六', size: '大' }] });
 check('写的字太长:缩小字号,不出页', huge.slots[0].box[0] >= 0 && huge.slots[0].box[2] <= 1000);
+{
+  const sentences = ['How many teachers are there?', 'There are five thousand teachers.'];
+  const { slots } = stripLayout({ ...strip, items: sentences.map(text => ({ kind: 'write', text, size: '中' })) });
+  check('英文问答按词分行，读回来的句子和条目序号不变', slots.length === 4 && sentences.every((text, i) =>
+    slots.filter(s => s.n === i).map(s => s.item.kind === 'write' && s.item.text).join(' ') === text));
+  check('行与行不重叠，每一行都能按原字号居中写全', slots.every((s, i) => s.font === 68 &&
+    s.box[0] >= 40 && s.box[2] <= 960 && (!i || slots[i - 1].box[3] <= s.box[1])));
+}
 
 // 孩子在点阵上圈一圈:页上的一笔换回点阵的坐标,点阵自己算大概
 {

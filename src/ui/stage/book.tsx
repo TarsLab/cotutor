@@ -24,11 +24,11 @@
  * 画面:课本 pdf.js(/stage/pdf/,不打进 stage.js)现画,每页先画一张中等清晰度的(移动、缩放时用它),停下来再把窗里那一块照屏幕的像素重画一张盖上去,放大了字也清楚;
  * 照片照原图画进一张画布(孩子端上传前已缩到长边 2000,够清楚),只画窗附近的几张(作业本攒得多,全画 iPad 的内存不够),远了放掉;白纸是一张白底。
  * 作业本(带 day 的照片页):一整本连着滚,老的在上。天与天之间一行「星期一」(今天写「今天」),周与周之间一道宽条「11月23日 – 29日」(空多少照 src/board/lesson.ts 的 photoGaps);
- * 最后一张白纸,纸上「拍照」「从相册选」(点中了告诉页面 capture);一进来窗停在白纸的顶上(上半是最近拍的,下半是白纸)。以前那天的照片上落不了笔(只看);
+ * 最后一张白纸有「拍照」「从相册选」(点中了告诉页面 capture)。作业本今天拍过以后，续拍区最多占半屏，按钮不跟照片放大。以前那天的照片上落不了笔(只看);
  * 窗停在哪一天告诉页面(day,顶栏写它);页面要去哪一天(go,目录上点的)就滚到那一天的分割线。点字照页的文字层:课本是 PDF 的行和字,照片是认字认出的(src/chalk/kit/photo.ts 换成同样的样子)。
  * 老师的记号(圈、划、加点、盖拼音的块)和孩子的笔画是一层 SVG,和页面在同一个随窗变换的容器里,所以对得齐;孩子的笔画挂在书页上(一节课的状态里),换课再回来还在。
  * 记号的样子(docs/dev/一节课.md 的四条原则):老师的线朱橙、孩子的蓝,都正片叠底(记号不盖字:黑字叠上任何颜色还是黑的);遮、盖是故意挡住的,不透明。
- * 圈、划、加点照 markFresh 分新的(实色)和旧的(淡),收掉的淡出;在页上的记号不重画(圈的一笔画出来只放一次)。交给老师的窗图只画新的。
+ * 圈、划、加点照 markFresh 分新的(实色)和旧的(淡),收掉的淡出;在页上的记号不重画(圈的一笔画出来只放一次)。照片上新指的词出了窗才挪过去，回放照原窗。交给老师的窗图只画新的。
  * 孩子落一笔、擦掉都告诉页面(stroke / wipe),页面照 lessonStep 改状态、报给服务端,再把新的状态发回来。
  * 课本、练习册上的格(分块里能写的作答区;课本的规则照索引认的格出,练习册的是排版时记下的):点空格、描红格开写字格(./cell-pad.tsx),贴着那一格、页挪了跟着走;放好了告诉页面(cell),
  * 字照格里的坐标缩进那一格(铅笔色,.bk-cells),写字格挪到同一排下一个空格,没有了就收。范字格照常点字看笔顺。写了没放好时点页上别处、落笔不收它。
@@ -56,8 +56,8 @@ import { guideHit } from '../../chalk/kit/book-guide.ts';
 import { bookPracticeBox } from '../../chalk/kit/book.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
-import { stripLayout, STRIP_MIN_H, type StripSlot } from '../../board/strip.ts';
-import { CELL_UNIT, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
+import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
+import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import type { StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
@@ -207,6 +207,8 @@ const FLING_KEEP = 0.95;
 const STRIP_SHOW = 0.45;
 /** 老师的「看」滚过去时,那一块上面留多少像素(顶栏浮在板上) */
 const LOOK_TOP_PX = 64;
+/** 照片上新圈的字和新写的末行要在底部字幕上方。 */
+const LOOK_BOTTOM_PX = 86;
 /** 书签顶上压着的那一截深红折边(屏幕像素):「学到这儿」不盖住它 */
 const RIBBON_FOLD_PX = 14;
 /** 「看」刷荧光:窗滚过去以后开始(ms);一行刷多久;下一行晚多少;行多了所有行刷完也不超过多久;刷完停多久;淡掉多久;
@@ -280,7 +282,7 @@ interface Geo {
   done?: Set<number>;
 }
 
-/** 作业本最后那张白纸多高(场景坐标) */
+/** 首拍白纸的高度(场景坐标) */
 const HW_PAPER_H = 760;
 /** 照片册已经铺到的上边缘(origin)、末页白纸的位置(tail)、分割线与每天的起点。 */
 interface HwGeo {
@@ -291,6 +293,8 @@ interface HwGeo {
   tail: number;
   /** 今天拍过了(白纸上的话不一样) */
   shot: boolean;
+  /** 作业本续拍区从照片底边算起，照片间隙也算在里面。 */
+  more: boolean;
   hasCards: boolean;
   headers: ReturnType<typeof homeworkPaper>['headers'];
   cards: ReturnType<typeof homeworkPaper>['cards'];
@@ -314,12 +318,23 @@ function hwGeo(p: Extract<LessonPage, { kind: 'photo' }>, paper: ReturnType<type
   const dividers = paper.dividers.map(d => ({ ...d, top: y(d.top) }));
   const headers = paper.headers.map(h => ({ ...h, top: y(h.top) }));
   const cards = paper.cards.map(c => ({ ...c, box: paperBox(space, c.box), content: paperBox(space, c.content) }));
+  const shot = p.photos.some(ph => photoDay(ph, today) === today);
+  const hasCards = headers.some(header => header.day === today);
   return {
     today, origin: p.origin ?? 0, paper, space, tail: y(paper.tail), headers, cards,
-    shot: p.photos.some(ph => photoDay(ph, today) === today), hasCards: headers.some(header => header.day === today),
+    shot, hasCards, more: p.title === HOMEWORK_TITLE && shot && !hasCards,
     dividers: dividers.map(d => d.h === PHOTO_GAPS.week ? { ...d, week: weekLabel(d.day) } : d), days: dividers,
   };
 }
+
+/** 画拍照区与限制滚动用同一段纸面。续拍区按屏幕像素排，首拍和字卡保留半屏，转回来时仍能停在原处。 */
+const captureTop = (hw: HwGeo): number => hw.more ? hw.tail - PHOTO_GAPS.same : hw.tail;
+function captureHeight(hw: HwGeo, vh: number, scale: number): number {
+  if (hw.more) return Math.min(240, vh / 2) / scale;
+  const half = vh / (2 * scale);
+  return hw.hasCards ? half : Math.max(HW_PAPER_H, half);
+}
+const captureBottom = (hw: HwGeo, vh: number, scale: number): number => captureTop(hw) + captureHeight(hw, vh, scale);
 
 /** 老师要看的那一块 → 窗里留出来的那一块(四周留边、太小放大;src/chalk/kit/book.ts 的 bookFrame) */
 const frameBox = (box: Box, sheets: readonly BookSheet[]): Box => { const f = bookFrame(box, sheets); return [f[0], f[1], f[0] + f[2], f[1] + f[3]]; };
@@ -446,9 +461,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
   /** 笔:正在画的一笔 */
   const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean; ringPage: string | null; temporary?: SVGGElement | null } | null>(null);
-  /** 孩子手上动着的时候老师的新窗先记着,手停了再去(白纸条开着的另记,照 goStrip 去) */
-  const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean } } | null>(null);
-  const pendingStrip = useRef<Box | null>(null);
+  /** 孩子手上动着的时候记着老师最后指的地方，手停了再去。 */
+  const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean }; kind?: 'marks' | 'strip' } | null>(null);
   /** 移过窗的那一次「看」(look.n):同一次不再移 */
   const lookedN = useRef(-1);
   const [phase, setPhase] = useState<'loading' | 'ready'>('loading');
@@ -604,8 +618,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const [vw, vh] = vsize();
     const fit = viewFit(), s = viewScale(vw, vh, fit);
     const g = geo.current;
-    // 转成窄屏时也要能让白纸的顶停在窗中央，否则再转回来会丢掉拍照的位置。
-    const end = latest.current.practice && guideBottom.current ? guideBottom.current : g?.hw ? g.hw.tail + (g.hw.hasCards ? vh / (2 * s) : Math.max(HW_PAPER_H, vh / (2 * s))) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
+    const end = latest.current.practice && guideBottom.current ? guideBottom.current : g?.hw ? captureBottom(g.hw, vh, s) : Math.max(g?.height ?? BOOK_W, guideBottom.current) + (nextNow.current ? NEXT_H : 0);
     const h = fit ? Math.max(end, guideFitBottom(fit, vh / s)) : end;
     const hw = vw / 2 / s, hh = vh / 2 / s, top = g?.hw?.origin ?? 0;
     return { s, cx: hw * 2 >= BOOK_W ? BOOK_W / 2 : Math.min(BOOK_W - hw, Math.max(hw, c.cx)), cy: hh * 2 >= h - top ? top + hh : Math.min(h - hh, Math.max(top + hh, c.cy)) };
@@ -615,7 +628,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const apply = (): void => {
     const [vw, vh] = vsize();
     const c = cam.current;
-    if (paper.current) { paper.current.style.transform = `translate(${vw / 2 - c.cx * c.s}px, ${vh / 2 - c.cy * c.s}px) scale(${c.s})`; paper.current.style.setProperty('--inv', String(1 / c.s)); }
+    if (paper.current) {
+      const style = paper.current.style, hw = geo.current?.hw;
+      style.transform = `translate(${vw / 2 - c.cx * c.s}px, ${vh / 2 - c.cy * c.s}px) scale(${c.s})`;
+      style.setProperty('--inv', String(1 / c.s));
+      if (hw && !hw.hasCards) {
+        style.setProperty('--bk-capture-h', `${captureHeight(hw, vh, c.s)}px`);
+        if (hw.more) style.setProperty('--bk-capture-x', `${c.cx}px`);
+      }
+    }
     drawNear();
     dayNow();
     if (geo.current?.pdf) peek(true);
@@ -760,12 +781,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 新卡在窗里就留在原处。手机第一张先放大，此后的新卡和重问都沿用手选的倍率。 */
   const voiceAvatar = useRef(avatar);
   voiceAvatar.current = avatar;
-  const cardCam = (box: Box, first: boolean): Cam => {
+  const focusCam = (box: Box, first: boolean, bottomPad = 0): Cam => {
     const [vw, vh] = vsize();
     const phoneFirst = first && Math.min(vw, vh) < 600;
     if (phoneFirst) zoom.current = 2;
     let c = clamp(cam.current), visible = viewBox(c);
-    if (phoneFirst || box[0] < visible[0] || box[2] > visible[2] || box[1] < visible[1] + LOOK_TOP_PX / c.s || box[3] > visible[3]) {
+    if (phoneFirst || box[0] < visible[0] || box[2] > visible[2] || box[1] < visible[1] + LOOK_TOP_PX / c.s || box[3] > visible[3] - bottomPad / c.s) {
       c = lookAt(box); visible = viewBox(c);
     }
     const avatar = voiceAvatar.current;
@@ -777,12 +798,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const shifts = [box[3] - top + pad, box[1] - bottom - pad].sort((a, b) => Math.abs(a) - Math.abs(b));
     for (const dy of shifts) {
       const candidate = clamp({ ...c, cy: c.cy + dy });
+      if (bottomPad && (box[1] < visible[1] + dy + LOOK_TOP_PX / c.s || box[3] > visible[3] + dy - bottomPad / c.s)) continue;
       if (Math.abs(candidate.cy - c.cy - dy) < 1) return candidate;
     }
     return c;
   };
   const goCard = (box: Box, first: boolean): void => {
-    moveTo(cardCam(box, first), true);
+    moveTo(focusCam(box, first), true);
     moved.current = true;
     settled();
   };
@@ -828,17 +850,33 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 窗去老师看的那一块(frame = 留了边的,窗照它摆)、刷荧光(raw = 老师给的原框) */
   const goLook = (frame: Box, raw: Box, rows?: Box[]): void => { moveTo(lookAt(frame), true); flashLook(raw, rows); };
+  /** 照片可能比窗高得多，整张的「看」只露出页顶。圈词时按词框带过去，给顶栏和字幕留位置。 */
+  const goMarks = (box: Box): void => {
+    const [vw, vh] = vsize();
+    const s = cam.current.s;
+    if ((box[2] - box[0]) * s > vw || (box[3] - box[1]) * s > vh - LOOK_TOP_PX - LOOK_BOTTOM_PX) zoom.current = 1;
+    const to = focusCam(box, false, LOOK_BOTTOM_PX);
+    if (to.s === s && to.cx === cam.current.cx && to.cy === cam.current.cy) return;
+    moveTo(to, !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    reportMove();
+  };
   /**
    * 白纸条开着:题目顶着窗口最上面,下面是白纸条;题目太高(带一大幅图),白纸条剩不下窗口的 STRIP_SHOW 就往下挪,
    * 让白纸条从窗口中间偏上开始(题目上面那截滚出去,孩子要看再往回拖)
    */
   const goStrip = (q: Box): void => {
     const [vw, vh] = vsize();
+    const slots = geo.current?.hw && latestStrip.current?.lay.slots;
+    const writing = slots && slots.at(-1)?.item.kind === 'write' ? slots : null;
+    // 两倍看题时也要看得全英文问答。字条继续加长时跟到新写的末行。
+    if (writing?.some(slot => slot.box[0] < BOOK_W / 4 || slot.box[2] > BOOK_W * 3 / 4)) zoom.current = 1;
     const s = (vw / BOOK_W) * zoom.current;
     const top = LOOK_TOP_PX / s, win = vh / s;
     const space = latest.current.practice ? Math.min(180 / s, win * STRIP_SHOW) : win * STRIP_SHOW;
-    const y0 = Math.max(q[1] - top, q[3] - win + space);
+    const written = writing?.at(-1)?.box[3];
+    const y0 = Math.max(q[1] - top, q[3] - win + space, written ? written + LOOK_BOTTOM_PX / s - win : -Infinity);
     moveTo(clamp({ s, cx: BOOK_W / 2, cy: y0 + win / 2 }), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (writing && !readonly) reportMove();
     if (!latest.current.practice) flashLook(q);
   };
   /** 老师没写「看」:页宽铺满窗、第一页的顶贴着窗顶(2026-11-14:原来整页塞进窗,横屏两边各空一大块;顶栏浮在上面,不占地方) */
@@ -847,7 +885,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const s = vw / BOOK_W;
     return clamp({ s, cx: BOOK_W / 2, cy: Math.max(0, startY - LOOK_TOP_PX / s) + vh / 2 / s });
   };
-  /** 作业本一进来:页宽铺满,白纸的顶在窗中间(上半是最近拍的那一张,下半是白纸) */
+  /** 进门页宽铺满，首拍白纸从半屏开始，较短的续拍区由 clamp 贴底。 */
   const hwStart = (hw: HwGeo): Cam => {
     const [vw] = vsize();
     return clamp({ s: vw / BOOK_W, cx: BOOK_W / 2, cy: hw.tail });
@@ -1067,6 +1105,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const common = { fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' };
     const out = ink.current.map(st => el('path', { d: pathD(st), transform: `translate(0 ${paperOffset(geo.current?.hw?.space ?? null, st[0][1])})`, ...common }));
     layer.replaceChildren(...out);
+    // 同一行英文在不同设备上用的字体有差别，只有实际超宽时才收紧。
+    for (const line of layer.querySelectorAll<SVGTextElement>(':scope > text.bk-strip-text')) {
+      if (line.getComputedTextLength() > STRIP_TEXT_W) {
+        line.setAttribute('textLength', String(STRIP_TEXT_W));
+        line.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+    }
     setMarks(ink.current.length + sInk.current.length);
   }, []);
 
@@ -1186,6 +1231,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const p = latest.current && lessonPage(latest.current);
     if (!p || !geoKey) return;
     if (geo.current?.key === geoKey) return;
+    pendingFrame.current = null;
     // 转屏后可能马上交照片。旧页排队的视口上报不能把新照片的页顶记成孩子最后看的位置。
     window.clearTimeout(reportTimer.current);
     let cancelled = false;
@@ -1260,7 +1306,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         // 带着白纸条回到这节课，只重画它；孩子上次可能已经滚到了下一张。
         if (hw && latestStrip.current) stripKeyRef.current = latestStrip.current.key + '|';
       }
-      else if (freshCard && L?.card) cam.current = cardCam(L.box, L.card.first);
+      else if (freshCard && L?.card) cam.current = focusCam(L.box, L.card.first);
       else if (keepCam) cam.current = clamp(cam.current);
       else if (L && !L.card) cam.current = lookAt(frameBox(L.box, sheets));
       else if (saved) cam.current = camFor(saved);
@@ -1478,6 +1524,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   // ---- 状态变了(页面落好了老师的动作、孩子做的事):记号、笔画照新的摆;老师新「看」了一处就把窗移过去,孩子手上动着就等他停 ----
   const teacherNow = JSON.stringify([page?.teacher, revealedKey, lesson.said ?? 0]);
+  // 一句里新指的几处合起来看。旧记号变淡、孩子手动挪窗和续课时不再追过去。
+  const pointed = page?.kind === 'photo' ? page.teacher.marks.filter(m => m.at !== undefined) : [];
+  const newest = pointed.filter(m => m.at === pointed.at(-1)?.at);
+  const markKey = JSON.stringify(newest);
+  const lastMark = useRef(markKey);
+  const writingKey = strip && page?.kind === 'photo' && strip.items.at(-1)?.kind === 'write' ? JSON.stringify(strip.items) : '';
+  const lastWriting = useRef({ key: writingKey, count: strip?.items.length ?? 0 });
   const ringsNow = JSON.stringify(page?.kid.rings?.map((r) => [r.id, r.old]));
   useEffect(() => { scheduleShot(); }, [ringsNow]);
   // 回拖会在两份笔画数相同、位置不同的快照之间跳转。
@@ -1528,16 +1581,29 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       scheduleShot();
     }
     const L = lesson.look;
+    const newLook = L && L.n !== lookedN.current;
+    const newMark = markKey !== lastMark.current && newest.length && !readonly;
+    const count = strip?.items.length ?? 0;
+    const newWriting = writingKey && lastWriting.current.key !== writingKey && count >= lastWriting.current.count;
+    lastMark.current = markKey;
+    lastWriting.current = { key: writingKey, count };
+    const busy = touchId.current !== null || pen.current;
+    if ((!newest.length && pendingFrame.current?.kind === 'marks') || (!strip && pendingFrame.current?.kind === 'strip')) pendingFrame.current = null;
     if (!L) lookedN.current = -1;
-    if (L && L.n !== lookedN.current) {
-      lookedN.current = L.n;
-      // 白纸条开着:题目在上、白纸条在下;没开:那一块摆到窗里
-      if (strip && strip.key === L.label) { if (touchId.current !== null || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box); }
-      else if (touchId.current !== null || pen.current) pendingFrame.current = { box: L.box, rows: L.rows, card: L.card };
+    else if (newLook) lookedN.current = L.n;
+    if (strip && ((!readonly && newWriting) || (!newMark && ((newLook && strip.key === L.label) || (!readonly && opened))))) {
+      if (busy) pendingFrame.current = { kind: 'strip', box: strip.box };
+      else goStrip(strip.box);
+    } else if (newMark) {
+      const boxes = newest.map(m => paperBox(g.hw?.space ?? null, m.box));
+      const box: Box = [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])),
+        Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+      if (busy) pendingFrame.current = { kind: 'marks', box };
+      else goMarks(box);
+    } else if (newLook) {
+      if (busy) pendingFrame.current = { box: L.box, rows: L.rows, card: L.card };
       else if (L.card) { if (!readonly) goCard(L.box, L.card.first); }
       else goLook(frameBox(L.box, g.sheets), L.box, L.rows);
-    } else if (strip && opened && !readonly) {
-      if (touchId.current !== null || pen.current) pendingStrip.current = strip.box; else goStrip(strip.box);
     }
     // 录像:孩子的窗跟着
     if (readonly && lesson.view) moveTo(camFor(lesson.view), false);
@@ -1608,9 +1674,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             anchor = visible.sort((a, b) => distance(a.box) - distance(b.box))[0]?.box;
           }
         }
-        cam.current = anchor ? cardCam(anchor, false) : clamp(c);
+        // 在册底转屏仍看得到续拍按钮，读照片时则留在原处。
+        const from = previous && hw?.more && Math.abs((captureBottom(hw, previous[1], c.s) - c.cy) * c.s - previous[1] / 2) < 1
+          ? { ...c, cy: hw.tail } : c;
+        cam.current = anchor ? focusCam(anchor, false) : clamp(from);
         // 同一方向里窗大小又变(Safari 工具栏收放)，没被挪过就接着记；转了方向就记下转走前的窗
-        if (flipped) back = { wide: previous![0] > previous![1], from: { ...c }, after: { ...cam.current }, key: geo.current?.key };
+        if (flipped) back = { wide: previous![0] > previous![1], from: { ...from }, after: { ...cam.current }, key: geo.current?.key };
         else if (back && untouched) back = { ...back, after: { ...cam.current } };
         else back = null;
         apply();
@@ -1634,10 +1703,19 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 挪完了:等一下再报(连着挪就只报最后一次),顺手把窗里那块画清楚;手上动着时老师要看的那块这时去 */
   const settled = (): void => {
     scheduleSharp();
-    if (pendingStrip.current) { const b = pendingStrip.current; pendingStrip.current = null; pendingFrame.current = null; goStrip(b); return; }
-    if (pendingFrame.current && geo.current) { const f = pendingFrame.current; pendingFrame.current = null; if (f.card) goCard(f.box, f.card.first); else goLook(frameBox(f.box, geo.current.sheets), f.box, f.rows); return; }
+    if (pendingFrame.current && geo.current) {
+      const f = pendingFrame.current;
+      pendingFrame.current = null;
+      if (f.kind === 'strip') goStrip(f.box);
+      else if (f.kind === 'marks') goMarks(f.box);
+      else if (f.card) goCard(f.box, f.card.first);
+      else goLook(frameBox(f.box, geo.current.sheets), f.box, f.rows);
+    }
     if (!moved.current) return;
     moved.current = false;
+    reportMove();
+  };
+  const reportMove = (): void => {
     window.clearTimeout(reportTimer.current);
     reportTimer.current = window.setTimeout(() => { const b = viewBox(); onView?.([Math.round(b[0]), Math.round(b[1]), Math.round(b[2]), Math.round(b[3])], geo.current?.hw?.space ?? undefined); }, SETTLE_MS);
   };
@@ -2259,7 +2337,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         const [sx1, sy1, sx2, sy2] = strip.lay.rect;
         ctx.fillStyle = STRIP_FILL; ctx.fillRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
         for (const slot of strip.lay.slots) {
-          if (slot.item.kind === 'write') { ctx.fillStyle = '#1e1e1e'; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(slot.item.text, (slot.box[0] + slot.box[2]) / 2, (slot.box[1] + slot.box[3]) / 2); continue; }
+          if (slot.item.kind === 'write') { ctx.fillStyle = '#1e1e1e'; ctx.font = `${slot.font}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(slot.item.text, (slot.box[0] + slot.box[2]) / 2, (slot.box[1] + slot.box[3]) / 2, STRIP_TEXT_W); continue; }
           ctx.save();
           ctx.transform(slot.scale!, 0, 0, slot.scale!, slot.ox!, slot.oy!);
           for (const sk of slotSkeletons(slot, p.kid.turns[`${strip.key}#${slot.n}`] ?? 0)) skeletonDraw(ctx, sk);
@@ -2518,7 +2596,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               return <PrintedCard key={JSON.stringify([card.day, card.char, card.reading, card.word, again && lesson.look?.n])} card={card} box={content} again={again} />;
             })}
             {phase === 'ready' && geo.current?.hw && !geo.current.hw.hasCards ? (
-              <div className="bk-blank" style={{ top: `${geo.current.hw.tail}px`, height: `max(${HW_PAPER_H}px, calc(50dvh * var(--inv, 1)))`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
+              <div className={geo.current.hw.more ? 'bk-blank bk-more' : 'bk-blank'} style={{ top: `${captureTop(geo.current.hw)}px`, ...(color ? { ['--bk-c' as string]: color } : {}) }}>
                 <div className="in">
                   {icon('<path d="M4 8h3.5l2-3h5l2 3H20v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle>')}
                   <b>{geo.current.hw.shot ? '接着拍下一页' : blankText[0]}</b>

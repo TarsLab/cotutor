@@ -105,6 +105,13 @@ check('写 没写字', Boolean(bad('写')));
   check('不是只有汉字的照旧摘字号', w('写 It is big. 大')?.text === 'It is big.' && w('写 It is big. 大')?.size === '大' && w('写 6×6=36 小')?.size === '小');
 }
 check('写 太长', Boolean(bad('写 一二三四五六七八九十一二三四五六七八九十一二三四五')));
+check('英文整句能写，仍限制总长和混排里的汉字数', !!parts('写 How many teachers are there?') &&
+  !!parts('写 ' + 'a'.repeat(96)) && !!bad('写 ' + 'a'.repeat(97)) && !!bad('写 A ' + '字'.repeat(25)));
+{
+  const q = parts('圈 Can you spell ruler, please?'), words = parts('圈 see、three、green');
+  check('英文整句保留逗号，多个词仍可分开圈', q?.name === '圈' && q.spots.length === 1 && q.spots[0] === 'Can you spell ruler, please?' &&
+    words?.name === '圈' && words.spots.length === 3 && !!bad('圈 ' + 'w'.repeat(97)));
+}
 check('擦 带了认不出的参数', Boolean(bad('擦 第3题')));
 check('摆 不认得的图形', Boolean(bad('摆 数轴 0 到 10')));
 check('摆 没写图形', Boolean(bad('摆')));

@@ -8,6 +8,7 @@
  *  三、目录:一周一排、老的在上,卡下只写星期几、今天还没拍是虚线框;点 13 日那张:目录收起,滚到那一天,顶栏「星期五 11月13日」,窗停下报给服务端(「11月13日第1张」)。
  *  四、目录点「今天」回到白纸;白纸上按「从相册选」,选一张、发给老师:照片接在后面,白纸上写「接着拍下一页」。
  *  笔(pointerType = pen):以前那天的照片上画一道不留笔;今天拍的照片上老师没请也能画,留下一笔、报给服务端。
+ *  五、滚到底、横竖转屏、双击放大再横滚：续拍区不超过半屏，两颗按钮始终在窗内。
  *  服务是试用(sandbox),能落笔的页上鼠标就是笔,所以往上滚用手指(触摸)拖。
  * --picture-book 走看图说话按钮，再验今天的白纸条与返回续话题，并在同一节课里转屏截图。
  * 用法:node scripts/probe-homework.mjs [--picture-book] [--photo <照片>] [--out <截图目录>]
@@ -62,7 +63,9 @@ const { root } = await initWorkspace({ slug: 'ray', name: 'Ray', dir: join(tmp, 
 const { openSandbox } = await import('../src/app/cli/sandbox.ts');
 const wsRoot = (await openSandbox(root)).root;
 const { startFakeTts } = await import('../tests/_fake-tts.ts');
-const tts = await startFakeTts({ wav: PROBE_WAV });
+const { TRIAL_KID_VOICE } = await import('../src/app/http/trial-voice.ts');
+// 看图说话一直听，模拟孩子打字的童声需要有非零采样才能触发开口。
+const tts = await startFakeTts({ wav: PROBE_WAV, vadVoice: picture ? TRIAL_KID_VOICE : undefined });
 process.env.COTUTOR_TTS_ENDPOINT = tts.url;
 const answer = '小狗抬头看着男孩';
 fake.kidText = picture ? answer : '写两行';
@@ -272,6 +275,43 @@ try {
   const inkSaved = await (async () => { for (let i = 0; i < 20; i++) { const n = await serverInk(); if (n === 1) return n; await sleep(200); } return serverInk(); })();
   ok('笔在今天拍的照片上画一道(老师没请):留下一笔,报给服务端,有「擦掉」', Boolean(spotToday) && Boolean(inkToday) && inkSaved === 1 && Boolean(await evaluate(`Boolean(${STAGE}?.querySelector('.bk-wipe'))`)), JSON.stringify({ spotToday, ink: await inkPaths(), inkSaved }));
   console.log('  ', await shot('6-今天画了一笔.png'));
+  if (!picture) {
+    const bottom = (deltaX = 0) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 590, y: 360, deltaX, deltaY: 10000 });
+    const checkCapture = async (name, zoom = 1) => {
+      await sleep(450);
+      const state = await evaluate(`(() => {
+        const d = ${STAGE}, view = d.querySelector('.bk-view').getBoundingClientRect();
+        const last = [...d.querySelectorAll('.bk-page')].map(el => el.getBoundingClientRect()).sort((a, b) => b.bottom - a.bottom)[0];
+        const blank = d.querySelector('.bk-blank').getBoundingClientRect(), buttons = [...d.querySelectorAll('.bk-blank [data-go]')].map(el => el.getBoundingClientRect());
+        const center = (buttons[0].left + buttons[1].right) / 2;
+        return { height: view.height, occupied: view.bottom - last.bottom, end: view.bottom - blank.bottom, zoom: last.width / view.width,
+          centered: Math.abs(center - view.left - view.width / 2) < 1,
+          visible: buttons.length === 2 && buttons.every(b => b.height >= 44 && b.left >= view.left && b.right <= view.right && b.top >= last.bottom && b.bottom <= view.bottom) };
+      })()`);
+      ok(name + '续拍区含间隙不超过半屏，按钮居中且可见', state.occupied <= Math.min(260, state.height / 2) + 1
+        && state.occupied >= Math.min(220, state.height / 2) - 1 && Math.abs(state.end) < 1 && Math.abs(state.zoom - zoom) < .01
+        && state.centered && state.visible && await ttl() === '今天', JSON.stringify(state));
+      await shot('7-续拍-' + name + '.png');
+    };
+    await bottom();
+    await checkCapture('iPad横屏');
+    for (const [name, width, height] of [['iPad竖屏', 820, 1180], ['手机竖屏', 390, 844], ['手机横屏', 844, 390], ['转回iPad横屏', 1180, 820]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await checkCapture(name);
+    }
+    for (let i = 0; i < 2; i++) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 700, y: 300 }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await sleep(750);
+    await bottom(2000);
+    await checkCapture('放大后拖到右下角', 2);
+    for (const [action, attr] of [['camera', 'capture'], ['album', 'multiple']]) {
+      const button = await inStage('.bk-blank [data-go="' + action + '"]');
+      await tapAt(button.x, button.y);
+      ok('放大后点续拍按钮仍能打开 ' + action, await until(`Boolean(document.querySelector('body > input[type=file][${attr}]'))`, 3000));
+    }
+  }
   if (picture) {
     const strip = `Array.from(${STAGE}?.querySelectorAll('.bk-strip-text') || [], el => el.textContent).join(' ')`;
     const before = (await route('GET', `/api/kid/conversations/${T}/today`, ctx)).json.messages.at(-1).thread;

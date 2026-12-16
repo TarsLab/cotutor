@@ -96,6 +96,9 @@ export function teacherReply(body: ChatBody): FakeReply {
   if (prompt.includes('底: "看图说话本') && msg.includes('小狗抬头看着男孩')) parts.push('小狗抬头看着男孩。[[看 第 1 张]] [[圈 小狗]] [[写 小狗抬头看着男孩。]]\n男孩手里拿着什么呀？');
   // 带句号写在白纸条上(只有汉字的几个字会弹田字格,见「写给我看」)
   if (msg.includes('写两行')) parts.push('先写小熊。[[写 小熊。]]\n再写西瓜。[[写 西瓜。]]');
+  if (msg.includes('圈个生词')) parts.push('看这个词。[[圈 dinosaur]]');
+  if (msg.includes('圈最下面的词')) parts.push('看这个词。[[看 第1张]][[圈 orange]]');
+  if (msg.includes('写英文问答')) parts.push('我们写下来。[[翻 白纸]][[写 How many teachers are there?]][[写 There are five thousand teachers.]]');
   if (msg.includes('整段')) parts.push('我们连起来。[[擦 全部]] [[写 小熊种西瓜。]] [[写 小猴睡大觉。]] [[写 西瓜熟了。]]\n你看着连起来说一遍?');
   if (msg.includes('板书')) parts.push('先看三角形。[[看 例 2]]\n\n三角形有几个角?' + (msg.includes('围栏') ? '\n\n```choice\n没选项\n```' : ''));
   const ps = listAfter(prompt, 'photos');

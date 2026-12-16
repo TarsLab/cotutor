@@ -1,4 +1,9 @@
-/** 照片上的行归哪道题。认字完整性检查和给老师的题目文字层都用行框中点，框的单位须一致。 */
+/** 照片上的框。认字、老师找字和孩子点字共用分词和归题规则，避免把框配到另一个词或另一道题。 */
+
+/** 英语作业认字按正文顺序给框。保留重复词和原位置，词内的撇号、连字符不拆。 */
+export const photoEnglishWords = (text: string) => text.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g);
+
+/** 行框的中点落在题框内就归这一题，两个框的单位须一致。 */
 export function lineInQuestion(line: readonly number[], question: readonly number[]): boolean {
   const x = (line[0] + line[2]) / 2, y = (line[1] + line[3]) / 2;
   return x >= question[0] && x <= question[2] && y >= question[1] && y <= question[3];

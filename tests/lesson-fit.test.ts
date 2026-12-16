@@ -1,9 +1,9 @@
 /** 讲稿里的动作落到页上(src/board/lesson-fit.ts):照页的文字层找框、先翻再看、落不了的记一句;铺着页的一节卡都不上页。书是 tests/_math-book.ts 造的,照片认出的字写在这里。 */
 import { bookPageOf, fitActs, fitSection, lessonOpen, pageText, sectionActs, whitePage } from '../src/board/lesson-fit.ts';
 import { photoText } from '../src/chalk/index.ts';
-import { lessonInit, lessonPage, lessonStep, lessonStrip } from '../src/board/lesson.ts';
+import { lessonInit, lessonPage, lessonSection, lessonStep, lessonStrip } from '../src/board/lesson.ts';
 import { parseBoard } from '../src/board/parse.ts';
-import type { Lesson, LineAct } from '../src/schema/index.ts';
+import { LessonSchema, LessonActSchema, type Lesson, type LineAct } from '../src/schema/index.ts';
 import { mathIndexOf } from './_math-book.ts';
 import { bookIndexOf, lessonBookOf } from './_book.ts';
 import { check, done } from './_check.ts';
@@ -135,6 +135,55 @@ check('还没有页:先铺目录;有页就不动', opened.at === '数学二年�
     const complete = fitActs(lesson, [A('看', 'C4')], { book: null, photos: { ...photos, 'first.jpg': { items: [], lines: [], questions: [] } } });
     check('省略张数时，等其他照片也认完，能唯一找到 C4 才移窗', !waiting.acts[0].do && complete.acts[0].do?.k === '看');
   }
+}
+// 2026-12-15 英语检查作业，老师边翻白纸边示范问答；末尾的拍照区与板书共存。
+{
+  const day = '2026-12-15';
+  const photos = ['2016-1', '2020-1'].map(n => ({ src: `captures/${day}/${n}.jpg`, w: 1000, h: 1200 }));
+  const source = { book: null, photos: {
+    [photos[0].src]: { items: [], lines: [
+      { text: 'How many desks', box: [100, 100, 430, 145] as const },
+      { text: 'are there?', box: [100, 160, 360, 200] as const },
+    ], questions: [{ no: '3', box: [80, 80, 860, 240] as const }] },
+    [photos[1].src]: { items: [], lines: [], questions: [] },
+  } };
+  const start = lessonStep(lessonInit(), { t: 'photo', photos, pick: true, day });
+  const { sheets } = pageText(lessonPage(start)!, source);
+  const view: Lesson['view'] = [0, sheets[1].top, 1000, sheets[1].top + 480];
+  const q = 'How many teachers are there?', answer = 'There are five thousand teachers.';
+  const direct = fitActs({ ...start, view }, [A('写', q)], source);
+  check('孩子已经翻到下一张，直接写也跟着当前照片', lessonStrip(direct.lesson)?.key === '第2张');
+  const empty = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+    id: '作业', kind: 'photo', title: '作业本', day, pick: true, photos: [{ ...photos[0], day: '2026-12-14' }],
+  } } });
+  check('今天还没拍，不把板书放到昨天的作业上', !fitActs(empty, [A('写', q)], source).acts[0].do);
+  const raw = parseBoard(`我们写下来。[[翻 白纸]][[写 ${q}]]\n再看回答。[[写 ${answer}]]`);
+  const fitted = fitSection(raw.section, { ...start, view }, source);
+  const acts = sectionActs(fitted.section);
+  const shown = LessonSchema.parse(lessonSection(start, fitted.section));
+  const strip = lessonStrip(shown);
+  check('说完两句，问答在孩子眼前的照片底下，传给舞台的动作也带着落点', !raw.warnings.length && !fitted.why.length &&
+    acts.length === 3 && acts[1].k === '写' && acts[1].anchor?.label === '第2张' && 'anchor' in LessonActSchema.parse(acts[1]) &&
+    shown.pages.length === 1 && strip?.box[3] === sheets[1].top + sheets[1].height &&
+    strip.items.map(it => it.kind === 'write' && it.text).join() === [q, answer].join(), JSON.stringify(fitted.why));
+  const erased = fitActs(shown, [A('擦')], source);
+  check('擦一次移掉整句，哪怕排成多行', lessonStrip(erased.lesson)?.items.length === 1);
+  const over40 = fitActs(erased.lesson, [A('写', 'There are five thousand teachers in this town.')], source);
+  check('长英文板书能随课保存', !over40.why.length && LessonSchema.safeParse(over40.lesson).success);
+  const atQuestion = fitActs({ ...start, view }, [A('看', '第1张第3题'), A('翻', '白纸'), A('写', q)], source);
+  check('刚指了题即使窗还没挪过去，翻白纸也在那道题下面写', !atQuestion.why.length &&
+    lessonStrip(atQuestion.lesson)?.box[3] === sheets[0].top + 288, JSON.stringify(atQuestion.why));
+  const after = fitActs(start, [A('翻', '白纸')], source).lesson;
+  check('只翻白纸仍然留在作业本，没指定哪张就写在今天最后一张下方', !after.look && !lessonStrip(after) &&
+    lessonStrip(fitActs(after, [A('写', q)], source).lesson)?.key === '第2张');
+  const marks = fitActs(start, [A('看', '第1张'), A('圈', 'How many desks are there?'), A('看', '第2张'), A('圈', 'desks')], source);
+  const ring = marks.acts[1].do;
+  check('英文问句跨行分开圈，指定另一张且词没找到时不去第一页圈', ring?.k === '圈' && ring.spots.length === 2 &&
+    !marks.acts[3].do && marks.why.length === 1, JSON.stringify(marks.why));
+  const missing = fitActs(start, [A('看', '第9张'), A('圈', 'desks'), A('写', q), A('看', '第1张'), A('圈', 'desks')], source);
+  check('指定的照片没找到就不在别处标，重新看对后能继续圈', missing.acts.slice(0, 3).every(a => !a.do) && missing.acts[4].do?.k === '圈');
+  const partial = fitActs(start, [A('看', '第9题'), A('圈', 'desks')], source);
+  check('题号没找到，照片上确实有的词仍能圈', !partial.acts[0].do && partial.acts[1].do?.k === '圈');
 }
 // ——— 同一份作业拍了几张:印的拼音每张都有。先找这一节老师刚看的那块,再找孩子眼前那张,再从最新拍的往前(2026-12-06) ———
 {

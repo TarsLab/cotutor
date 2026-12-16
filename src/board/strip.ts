@@ -1,6 +1,6 @@
 /**
  * 白纸条怎么排(纯函数,舞台 book.tsx 照它画,服务端照它把孩子在白纸条上画的说给老师):
- * 白纸条紧贴那道题的下沿(Strip.box 的下边),页宽,从上往下一样一样摆:图形(点阵、方向盘,src/chalk/kit/ 的画法)、写的一行字,居中。
+ * 白纸条紧贴那道题的下沿(Strip.box 的下边),页宽,从上往下一样一样摆:图形(点阵、方向盘,src/chalk/kit/ 的画法)、居中的字。英文长句按词换行。
  * 大小是档(大 / 中 / 小),位置由应用排,老师不写坐标。白纸条至少 STRIP_MIN_H 高(页宽时差不多盖到窗底),东西多就更长。
  * 坐标都是页的场景坐标(一页宽 1000),所以白纸条跟着页一起滚,孩子的笔画和页上的字在同一套坐标里。
  */
@@ -20,6 +20,28 @@ const SHAPE_MAX_H: Record<Size, number> = { 大: 640, 中: 460, 小: 300 };
 const FONT: Record<Size, number> = { 大: 96, 中: 68, 小: 46 };
 /** 手写体里一段字大约多宽(字号的倍数):汉字一个字宽,数字、字母、符号窄一些(同 white.ts) */
 const widthOf = (s: string): number => Array.from(s).reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? 0.62 : 1), 0);
+export const STRIP_TEXT_W = W - 80;
+
+/** 一次写字只占一个条目，舞台与窗图照同一份分行画。长单词单独缩小，不在字母中间断开。 */
+function writeRows(text: string, size: Size): string[] {
+  const fits = (s: string): boolean => widthOf(s) * FONT[size] <= STRIP_TEXT_W;
+  if (!/[A-Za-z]/.test(text) || fits(text)) return [text];
+  const rows: string[] = [];
+  for (const word of text.split(/\s+/)) {
+    const joined = rows.length ? rows.at(-1) + ' ' + word : word;
+    if (rows.length && fits(joined)) rows[rows.length - 1] = joined;
+    else rows.push(word);
+  }
+  // 短短一个词落在末行时，尽量把前一个词也带下来。
+  if (rows.length > 1 && !rows.at(-1)!.includes(' ')) {
+    const prev = rows.at(-2)!.split(' ');
+    const last = prev.at(-1) + ' ' + rows.at(-1);
+    if (prev.length >= 3 && fits(last) && widthOf(last) < widthOf(rows.at(-2)!)) {
+      rows.splice(-2, 2, prev.slice(0, -1).join(' '), last);
+    }
+  }
+  return rows;
+}
 
 /** 一个图形的画面与外框(场景坐标) */
 export function shapeScene(item: Extract<StripItem, { kind: 'shape' }>): { scene: KitScene; frame: Box } | null {
@@ -54,10 +76,13 @@ export function stripLayout(strip: Strip): { rect: Box; slots: StripSlot[] } {
   const slots: StripSlot[] = [];
   strip.items.forEach((item, n) => {
     if (item.kind === 'write') {
-      const font = Math.min(FONT[item.size], (W - 80) / Math.max(1, widthOf(item.text)));
-      const w = widthOf(item.text) * font, h = font * 1.25;
-      slots.push({ item, n, box: [(W - w) / 2, y, (W + w) / 2, y + h], font });
-      y += h + GAP;
+      for (const text of writeRows(item.text, item.size)) {
+        const font = Math.min(FONT[item.size], STRIP_TEXT_W / Math.max(1, widthOf(text)));
+        const w = widthOf(text) * font, h = font * 1.25;
+        slots.push({ item: { ...item, text }, n, box: [(W - w) / 2, y, (W + w) / 2, y + h], font });
+        y += h;
+      }
+      y += GAP;
       return;
     }
     const sh = shapeScene(item);

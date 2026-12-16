@@ -17,7 +17,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { buildContextPack } from './context/context-pack.ts';
 import { addMessage, applyRun, jobId, sameRuntime, sessionFor } from './journal/conversation.ts';
 import { localDate, localMinute } from '../shared/time.ts';
-import { conversationFiles, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
+import { conversationFiles, HOMEWORK_TITLE, pickBookZones, RingIdSchema, RingOutlineSchema, spokeIn, threads } from '../schema/index.ts';
 import { bookkeepingPrompt, kidQuestions, textbookHeadings } from '../memory/diary.ts';
 import { actsGuide } from '../board/acts-guide.ts';
 import { activityBase, usesSchoolProgress, parseActivity, renderTutorSection } from './activity.ts';
@@ -908,7 +908,7 @@ export class Runner {
       const lastPhotoDay = labels.filter(l => l.day !== page.day).at(-1)?.day;
       const photoExample = lastPhotoDay ? `,看那天的一张写 [[看 ${dayTitle(lastPhotoDay)}第1张]]` : '';
       const more = recent.length ? `;往前还有 ${recent.join('、')}${days.length > recent.length ? ` 等 ${days.length} 天` : ''}(窗移到那天写 [[翻 ${dayTitle(days[days.length - 1])}]]${photoExample};以前的照片上留着那时的记号,只看,孩子擦不掉、也写不上)` : '';
-      show = `${page.title}(拍的照片按天攒成一本,老的在上、新拍的接在后面,${todayCards.length ? '在「问过的字」旁拍照' : '最后一张白纸是拍照的地方'}):今天${n ? `拍了 ${n} 张(第 1${n > 1 ? `–${n}` : ''} 张)${note}` : '还没拍'}${more}`;
+      show = `${page.title}(拍的照片按天攒成一本,老的在上、新拍的接在后面,${todayCards.length ? '在「问过的字」旁拍照' : '末尾只供拍照，示范写在题下的白纸条上'}):今天${n ? `拍了 ${n} 张(第 1${n > 1 ? `–${n}` : ''} 张)${note}` : '还没拍'}${more}`;
       // 孩子眼前那几张(窗停在以前那天)也给字
       if (todayCards.length) show += '。今天问过的字：' + todayCards.slice(-20).map(c => [c.char, c.reading, c.word].filter(Boolean).join('／')).join('、') + '。';
       const positions = homeworkPaper(page.photos, page.day, page.origin, page.cardRuns).boxes;
@@ -1258,14 +1258,17 @@ export class Runner {
   private async startPhotoWords(ws: Workspace, tutor: string, activity: string, photos: readonly string[], wait = false): Promise<void> {
     const def = await readActivity(ws, tutor, activity);
     const tool = def?.tools.find(x => x.tool === '认字');
-    if (!tool) return;
+    if (!def || !tool) return;
     // 全文的每一行也要框:正文里没被挑出来的字,孩子也能点
     // 认中文还是英文:照这位老师的学科(英语老师认单词)
     const lang = subjectLang(ws.config.tutors[tutor]?.subject);
-    const text = photoPromptFrom(tool.prompt, lang, { boxed: true });
+    const base = activityBase(def);
+    // 英语书和口语课按栏目朗读，作业本逐词定位。补认旧照片的栏目时只会用到题框。
+    const wordBoxes = !wait && lang === 'en' && base === 'homework' && (def.book ?? HOMEWORK_TITLE) === HOMEWORK_TITLE;
+    const text = photoPromptFrom(tool.prompt, lang, { boxed: true, wordBoxes });
     const model = ws.config.dictation.model;
     const read = (prompt: string): Recognize => (image, progress) => recognizeWith(this.look, image, progress, { model, text: prompt, lang });
-    const mathRetry = def && isMathHomework(activityBase(def), ws.config.tutors[tutor]?.subject)
+    const mathRetry = isMathHomework(base, ws.config.tutors[tutor]?.subject)
       ? read(text + '\n刚才只找到了题框。请逐题读框里的算式、题目和图上能看清的字，每一行都给 full 和 box。空着的答案留空。') : undefined;
     const pending = [];
     for (const rel of photos) {
@@ -1419,6 +1422,17 @@ export class Runner {
         else if (slate.guideOptions && slate.guide && input.guide && !input.guide.closed) active.lesson.src.guidePage = input.guide.base;
       }
       pack.slate = slate.slate;
+      // 只带同一话题上一轮没落下的动作名。不要把诊断、模型原文或家长端的提醒塞进提示词。
+      if (photoPage?.kind === 'photo' && photoPage.day && last?.warnings?.length && !photos.length) {
+        const missed = new Set(last.warnings.flatMap(w => {
+          const m = /^(?:讲稿里的 )?\[\[(写|摆|圈|划|看|加点)(?:\s[^\]]*)?\]\] (?:没做|做了一部分)/u.exec(w);
+          return m ? [m[1]] : [];
+        }));
+        if (missed.size) {
+          const note = `上一轮有些「${[...missed].join('、')}」动作没有显示。以「你画的」和窗图为准。需要示范时先看题再写，别让孩子去拍照处找字。`;
+          pack.slate.teacher = [note, ...(pack.slate.teacher ?? [])];
+        }
+      }
       if (slate.notes.length) pack.pageNotes = slate.notes;
       // 附给老师的图只有一条路:这一轮新拍的照片附整张(读题,images),窗里的那一块附这一轮(孩子眼前的样子,boards,以后换成一句占位);照片在页上,不进 photos:
 

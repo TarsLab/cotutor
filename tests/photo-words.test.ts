@@ -123,6 +123,31 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   check('英文的行照原样留着空格(按词点要它)', r.items[0]?.text === 'yellow' && r.lines[0]?.text === 'What colour is it?' && r.full[0] === 'What colour is it', JSON.stringify([r.lines, r.full]));
 }
 
+// 作业本正文按出现位置给框，词条仍只收一次。错行、错序、缺框时不把后面的框错配给前面的词。
+{
+  const sample = { full: '3. It’s   a cat, a blue-green cat.', box: [40, 50, 955, 125],
+    words: [[120, 52, 209, 92], [220, 56, 235, 95], [250, 51, 315, 93], [500, 70, 515, 116], [530, 74, 800, 119], [830, 80, 943, 124]] };
+  const reader = new LineReader(undefined, 'en');
+  const json = JSON.stringify(sample);
+  reader.push(json.slice(0, -8));
+  reader.push(json.slice(-8) + '\n');
+  const line = reader.snapshot().lines?.[0];
+  check('英文作业带撇号、连字符的词合在一起，小词和重复词各有自己的横纵位置',
+    line?.words?.map(w => w.text).join() === 'It’s,a,cat,a,blue-green,cat' && JSON.stringify(line.words.map(w => w.box)) === JSON.stringify(sample.words));
+  const malformed = [undefined, [sample.words[0]], [...sample.words, sample.words[0]], [...sample.words].reverse(),
+    [[100, 200, 180, 250], ...sample.words.slice(1)], [[201, 55, 170, 88], ...sample.words.slice(1)],
+    [[100, 2, 180, 175], ...sample.words.slice(1)], [[120, 52, 231, 92], ...sample.words.slice(1)]];
+  for (const words of malformed) {
+    reader.push(JSON.stringify({ ...sample, words }) + '\n');
+  }
+  check('没有词框或对不上的行仍有行框', reader.lines.length === malformed.length + 1 && reader.lines.slice(1).every(l => !l.words && l.text === line?.text && l.box.join() === sample.box.join()));
+  const zh = new LineReader();
+  zh.push(json + '\n');
+  check('听写、语数照片及英语课本沿用原格式', !zh.lines[0].words &&
+    photoPromptFrom('{{格式}}', 'zh', { boxed: true, wordBoxes: true }) === FORMAT_BOXED &&
+    photoPromptFrom('{{格式}}', 'en', { wordBoxes: true }) === FORMAT_EN && !FORMAT_EN_BOXED.includes('"words"'));
+}
+
 // ---- 看拼音写词语按格认:拼音照抄、写的照他写的;只给老师和找框,孩子端不要 ----
 {
   const r = new LineReader();
@@ -156,7 +181,7 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   const ctx = createContext(loadWorkspace(root), { now: () => now, look: o => look(o) });
   const wait = async (tutor: string): Promise<void> => { for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise((r) => setTimeout(r, 25)); };
   const upload = async (tutor: string): Promise<string> => ((await route('POST', `/api/kid/conversations/${tutor}/photos`, ctx, { image: `data:image/jpeg;base64,${JPG.toString('base64')}` })).json as { path: string }).path;
-  const words = async (path: string): Promise<{ status: number; json: { state?: string; items?: { text: string }[]; lines?: { text: string }[] } }> => route('GET', `/api/kid/photo-words?p=${encodeURIComponent(path)}`, ctx) as never;
+  const words = async (path: string): Promise<{ status: number; json: import('../src/scenes/photo-words/store.ts').KidWords }> => route('GET', `/api/kid/photo-words?p=${encodeURIComponent(path)}`, ctx) as never;
 
   // 检查作业进门，再发照片
   const h = (await route('GET', '/api/kid/home', ctx)).json as { home: string | null };
@@ -182,6 +207,32 @@ const fakeLook = (gate?: Promise<void>): Look => async (o) => {
   check('没有「认字收到什么」的话题里发照片:不认(不花这个钱)', asked.length === 1 && (await words(p2)).json.state === 'none');
 
   check('不是 captures/ 里的文件、越界的路径:404', (await words('cotutor.json')).status === 404 && (await words('../x.jpg')).status === 404 && (await words('captures/没有.jpg')).status === 404);
+
+  // 英语作业本从交照片到孩子端取框走一次看图。词文来自行内原字，额外字段不交给孩子。
+  const en = 'english-tutor';
+  const calls: string[] = [];
+  look = async o => {
+    calls.push(o.prompt);
+    const text = [
+      { question: '1', section: 'D', box: [40, 50, 940, 170] },
+      { full: '1. fan  can  fan', box: [60, 90, 860, 140], words: [[120, 90, 200, 125], [340, 93, 420, 130], [770, 104, 860, 140]], answer: '隐藏答案' },
+      { text: 'fan', kind: 'read', box: [120, 90, 200, 125], say: '只给老师的念法' },
+    ].map(x => JSON.stringify(x)).join('\n');
+    o.onDelta?.(text);
+    return { ok: true, text, ms: 5 };
+  };
+  const exercise = await upload(en);
+  await kidSend(ctx, en, { text: '', via: { button: 'check' }, photos: [exercise] });
+  await wait(en); await ctx.runner.flush();
+  const saved = await readWords(join(root, exercise)), sentWords = (await words(exercise)).json;
+  check('英语作业先收题框，同行重复词都落盘并传到舞台，题框和念法留在服务端',
+    calls.length === 1 && calls[0].includes('"words"') && calls[0].indexOf('"question"') < calls[0].indexOf('"words"') &&
+    saved?.questions?.[0].section === 'D' && JSON.stringify(saved.lines) === JSON.stringify(sentWords.lines) &&
+    sentWords.lines[0]?.words?.map(w => w.box[0]).join() === '120,340,770' && !/答案|念法|questions/.test(JSON.stringify(sentWords)), JSON.stringify(sentWords));
+  await kidSend(ctx, en, { text: '', via: { button: 'textbook' }, photos: [await upload(en)] });
+  await wait(en); await ctx.runner.flush();
+  check('英语书仍只要栏目和行框', calls.length === 2 && calls[1].endsWith(FORMAT_EN_BOXED));
+
   // 从真实交图入口送入上下两块不同颜色的照片。窗图用另一张，解码局部后核对它取自哪块原纸。
   const pixels = Buffer.alloc(100 * 150 * 4, 255);
   for (let y = 70; y < 150; y++) for (let x = 0; x < 100; x++) {

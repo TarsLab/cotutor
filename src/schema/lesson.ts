@@ -346,7 +346,7 @@ const BookSourceSchema = z.object({
   entry: z.string().min(1).optional(),
   startY: z.number().finite().nonnegative().optional(),
   cut: z.number().finite().min(0),
-  layout: z.enum(['prose', 'math', 'science']),
+  layout: z.enum(['prose', 'math', 'science', 'english']),
   pick: z.boolean(),
 });
 /** 照片页的照片可以一张都没有:作业本(带 day)还没拍过;别的照片页拍了才开 */

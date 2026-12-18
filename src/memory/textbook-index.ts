@@ -653,9 +653,9 @@ export function underlineCells(p: PdfPage, known: readonly BookCell[]): BookCell
   return out.sort((a, b) => a.y2 - b.y2 || a.x1 - b.x1);
 }
 
-/** 整本:每页分行、读页码、认田字格和填空,读目录,自检 */
-/** 一册怎么分块:文件名带「数学」的是 math,带「科学」的是 science */
-export const layoutOf = (title: string): BookLayout => (title.includes('数学') ? 'math' : title.includes('科学') ? 'science' : 'prose');
+/** 英语校外系列沿用「英语-系列名」，即使课名中提到数学或科学也按英语活动读。 */
+export const layoutOf = (title: string): BookLayout => title.startsWith('英语') ? 'english' :
+  title.includes('数学') ? 'math' : title.includes('科学') ? 'science' : 'prose';
 
 /** 制作端可在生成分块包前校对这些位置。家庭默认提取使用同一套读字、候选格和页码算法。 */
 export interface IndexProfile {

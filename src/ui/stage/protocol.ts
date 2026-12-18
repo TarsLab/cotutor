@@ -31,6 +31,8 @@ export interface StageRead {
   reader?: {
     open: boolean;
     state?: 'start' | 'title' | 'waiting' | 'reading' | 'paused' | 'done';
+    /** 等待期间可以取消，英语课本的慢提示另计时。 */
+    quietWait?: boolean;
     title?: number; preview?: number; prev?: string; next?: string;
   };
   dismiss?: boolean;
@@ -86,6 +88,9 @@ export interface StageBookmark { page: number; printed: number; on?: string; n?:
 /** 首页半开的内页取 PDF 页码或舞台窗图。 */
 export type StagePreview = { page: string; pdfPage: number } | { page: string; image: string };
 
+/** 英语点读预备。只交给页面触点和场景坐标，实际念法由服务端按教材版本取。 */
+export type EnglishTarget = { box: Box } & ({ k: number; s: number } | { z: string });
+
 /** 舞台 → 页面 */
 export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'ready' }
@@ -104,7 +109,7 @@ export type FromStage =
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'reader'; page: string; k?: number }
   | { source: typeof STAGE_SOURCE; type: 'chooseTopic'; page: string }
-  | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
+  | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[]; english?: { view: Box; targets: EnglishTarget[] } }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
   | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */

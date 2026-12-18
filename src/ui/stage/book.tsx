@@ -57,8 +57,8 @@ import { bookPracticeBox } from '../../chalk/kit/book.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
-import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
-import type { StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
+import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
+import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
@@ -137,7 +137,7 @@ export interface BookStageProps {
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
   onRead?(k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean): void;
   /** 这一课点读的几块算好了(文字层拉下来以后):各几截、各是第几段;页面的 ▶ 没点过截也能从标题读起 */
-  onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[]): void;
+  onReadParts?(parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: { view: Box; targets: EnglishTarget[] }): void;
   /** 点读一块:单击落到写了念法的一块(分块的 say;id 是块的 id、label 是它的叫法);页面念、停 */
   onHear?(id: string, label: string): void;
   /** 孩子挪完窗停下来的地方(场景坐标 [左, 上, 右, 下]) */
@@ -1437,7 +1437,22 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useEffect(() => {
     const g = geo.current;
     if (readonly || !page || !partsKey || !g || g.key !== geoKey) return;
-    if (readParts.current.length) onReadParts?.(readParts.current.map((pt) => pt.sents.length), readParts.current.map((pt) => pt.no), page.id, readParts.current.map((pt) => pt.info));
+    const parts = readParts.current;
+    let english;
+    if (page.kind === 'book' && page.layout === 'english') {
+      // 跨行句每行都能点中。插图和文字都可能带 say，只给插图另备单词。
+      const targets: EnglishTarget[] = [];
+      parts.forEach((pt, k) => pt.says.forEach((boxes, s) => {
+        if (pt.sents[s].length <= 120) for (const box of boxes) targets.push({ k, s, box });
+      }));
+      const pictures = new Set<string>();
+      for (const pg of g.zones ?? []) walkZones(pg.zones, z => {
+        if (z.kind === 'figure' && z.say && z.say.length <= 120) pictures.add(z.id);
+      });
+      for (const { id, box } of sayZones.current) if (pictures.has(id)) targets.push({ z: id, box });
+      english = { view: viewBox(), targets };
+    }
+    if (parts.length || english) onReadParts?.(parts.map(pt => pt.sents.length), parts.map(pt => pt.no), page.id, parts.map(pt => pt.info), english);
     const pending = g.pendingBookTap;
     delete g.pendingBookTap;
     if (pending && pending.hand === lastHand.current) {
@@ -1742,7 +1757,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     // 正在读(等合成、暂停)的那一截;点读一块时是那一块(跨页的两页上各一个框)
     const zr = readNow.current.hear && r?.zone && (r.mode === 'playing' || r.mode === 'loading') ? r.zone : '';
     const lit = zr ? sayZones.current.filter((z) => z.id === zr).map((z) => z.box) : active?.whole ? parts[active.k].says.flat() : active && (active.mode === 'playing' || active.mode === 'loading' || active.mode === 'paused') ? speakingBoxes(active) : [];
-    const key = JSON.stringify([active, press, parts.length, zr, lit.length]);
+    const waiting = page?.kind === 'book' && page.layout === 'english' && r?.mode === 'loading';
+    const key = JSON.stringify([active, press, parts.length, zr, lit.length, waiting]);
     if (key === readPainted.current) return;
     readPainted.current = key;
     const c = color ?? TEACHER_INK;
@@ -1761,6 +1777,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       sayer.append(g);
     }
     g.classList.toggle('bk-soft', !zr && active?.mode === 'paused');
+    g.classList.toggle('bk-wait', waiting);
   };
   // ---- 点读一块(分块里写了念法的块):不画范围,按住、悬着才铺一层浅的学科色,单击念 ----
   const zoneHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);

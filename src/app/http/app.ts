@@ -4,6 +4,7 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
+ * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { trialVoice } from './trial-voice.ts';
@@ -383,7 +384,9 @@ async function bookOpen(ws: Workspace, name: string, wanted?: number[], generati
   const cache = join(ws.root, '.cotutor', 'textbooks');
   const index = await bookIndex(ws.paths.textbooks, cache, name, false, generation).catch(() => null);
   if (!index) return null;
-  const zones = await bookZones(ws.paths.textbooks, cache, index, index.layout === 'math' ? wanted : undefined).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
+  // 逐句点读只用当前单元的页。语文要跨课借识字表里的读音，仍取全册。
+  const pages = index.layout === 'math' || index.layout === 'english' ? wanted : undefined;
+  const zones = await bookZones(ws.paths.textbooks, cache, index, pages).catch((e: unknown) => { console.error(`课本《${name}》的分块读不出:${e instanceof Error ? e.message : String(e)}`); return null; });
   return zones ? { file: name, index, zones } : null;
 }
 
@@ -1100,15 +1103,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 点读课文(语文课本的一课,docs/dev/课本.md):这一课整篇一次合成(块和句照 bookReadTexts 分,舞台照同一份行摆钮),用这位老师「点读的声音」,
     // 带每个字的时间(有缓存,再读不花钱);回 {times[k][s]: 第 k 块第 s 句从第几毫秒起, end},加 audio=1 回那份声音(同一份缓存,能分段取)。
-    // 课文按目录项取稿。有叫法的块一个一个合成:unit = 园地的一题、附表的一组、数学的一道、科学的一栏;item = 附表里的一个字或一个完整词。
+    // 课文按目录项取稿。有叫法的块一个一个合成:unit = 园地的一题、附表的一组、数学的一道、科学的一栏、英语的一个活动。item 指定附表的一个字词或英语的一句。
     if (p === '/api/kid/textbook/read' && method === 'GET') {
       const q = url.searchParams, tutor = q.get('tutor') ?? '';
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
       const book = voice ? await kidBookMaterial(ws, q) : null;
       if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
       const { pages, zones } = book;
-      const guideRequest = q.has('guide') || q.has('method');
-      if (guideRequest && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
+      const guideRequest = q.has('guide') || q.has('method'), english = book.index.layout === 'english';
+      if ((guideRequest || (english && q.has('revision'))) && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
         return { status: 409, json: { error: 'material_changed' } };
       // 课文正文照旧整篇合成。只有显式点开讲解，才查正文后面的课后题索引。
       const read = guideRequest ? bookPlaybackTexts : bookReadTexts;
@@ -1118,7 +1121,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (texts[0].label || guideRequest) {
         const unit = q.get('unit') ?? '0', item = q.get('item');
         const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
-        if (!part || (item !== null && (!part.list || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
+        // 2026-12-18 英语歌谣实测有连续数十个等长词时间。单句独立配音，避免按下一句的估算起点切掉词尾。
+        const canSelect = part?.list || (english && part?.lang === 'en' && !guideRequest);
+        if (!part || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
         const guide = q.get('guide'), method = q.get('method');
         const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
         if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
@@ -1141,10 +1146,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           if (!py || (pronunciation[c] && pronunciation[c] !== py)) return { status: 404, json: { error: 'no_reading' } };
           pronunciation[c] = py;
         }
-        texts = [{ ...part, sents, readings }];
+        const rows = item === null ? undefined : part.sentenceRows?.[Number(item)];
+        texts = [{ ...part, sents, readings, ...(rows ? { line: rows[0], rows, sentenceRows: [rows] } : {}) }];
       }
       const text = readLessonText(texts);
-      const r = await synthesizeTimed({ text, voice, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env });
+      const r = await synthesizeTimed({ text, voice, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english && q.has('item') });
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };
@@ -1175,10 +1181,14 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const voice = ws.config.tutors[tutor] ? cardVoice(ws.config.tutors, tutor) : undefined;
       if (!voice || !id) return { status: 404, json: { error: 'not_found' } };
       const book = await kidBookMaterial(ws, q);
+      if (!book) return { status: 404, json: { error: 'not_found' } };
+      const english = book.index.layout === 'english';
+      if (english && q.has('revision') && q.get('revision') !== kidBookLines(book.index.sha, book.pages, book.zones).revision)
+        return { status: 409, json: { error: 'material_changed' } };
       let text = '';
-      if (book) for (const zp of book.zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
+      for (const zp of book.zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
       if (!text) return { status: 404, json: { error: 'not_found' } };
-      const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env });
+      const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };

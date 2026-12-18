@@ -28,7 +28,7 @@ export interface VoiceIn {
   ready: boolean;
   /** 孩子正在看随书讲解，通话重连时让出书面。 */
   guide?: boolean;
-  /** 轻点纸面后等了 350 毫秒还没有出声。 */
+  /** 轻点纸面后还没有出声，已到朗读提示的时间。 */
   readWait?: boolean;
   holdAudio: boolean;
   /** 从麦克风开好起一直没采到非零信号的时长(毫秒)。这一下只要有过信号就一直是 0 */

@@ -76,7 +76,7 @@ function App(): JSX.Element {
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
   const onBookmarkUndo = useCallback(() => post({ type: 'bookmark', action: 'undo' }), []);
   const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean) => post({ type: 'read', k, s, parts, nos, page, info, guideStep, guideMethod, hint }), []);
-  const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'readParts', parts, nos, page, info }), []);
+  const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: Extract<FromStage, { type:'readParts' }>['english']) => post({ type: 'readParts', parts, nos, page, info, english }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);
   const onMaterial = useCallback((page: string, revision: string, generation?: string) => post({ type: 'material', page, revision, generation }), []);

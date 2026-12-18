@@ -33,7 +33,7 @@ async function install(ws: Workspace, data: string, pack: ZonePack, opts: { rele
     const id = await pdfIdentity(pdf);
     if (id.sha256 !== c.source.sha256) continue;
     // 版式随包确定，家庭给 PDF 改名也能使用同一组候选格。
-    const title = { prose: '课文', math: '数学', science: '科学' }[c.layout];
+    const title = { prose: '课文', math: '数学', science: '科学', english: '英语' }[c.layout];
     const base = await indexBookFile(pdf, join(ws.root, '.cotutor', 'textbooks', 'original', id.sha256), title, false, id.sha);
     const { index, pages } = materializePack(pack, base);
     index.file = file;

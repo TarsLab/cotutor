@@ -55,6 +55,7 @@ import { HOME_TILES_JS } from './home-tiles.ts';
 const INLINE = {
   panels: new URL('../../shared/panels.ts', import.meta.url),
   'home-panels': new URL('./home-panels.ts', import.meta.url),
+  'english-reading': new URL('./english-reading.ts', import.meta.url),
   'kid-board': new URL('../../board/presentation.ts', import.meta.url),
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
@@ -1591,12 +1592,21 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       return;
     }
     // 点读:这一课切好了、轻点了一截
-    if (m.type === 'readParts') { readPartsSet(m); lsShow(); return; }
+    if (m.type === 'readParts') {
+      if (readPartsSet(m) && englishBook() && m.english) {
+        englishTargets = m.english.targets;
+        prepareEnglish(m.english.view);
+      }
+      lsShow(); return;
+    }
     // 点读一截、一块:收孩子点字的卡,老师写的那张不收
     if (m.type === 'read') { if (tcOpen() === null) pickHide(); readTap(m); return; }
     if (m.type === 'hear') { if (tcOpen() === null) pickHide(); hearTap(m); return; }
     if (m.type === 'reveal') { lsKid({ t: 'reveal', text: String(m.text || '') }, { k: 'reveal', text: m.text }); previewSoon(PV_HAND_MS); return; }
-    if ((m.type === 'view' || m.type === 'shot') && Array.isArray(m.box) && m.box.length === 4) LS.readWindow = m.box;
+    if ((m.type === 'view' || m.type === 'shot') && Array.isArray(m.box) && m.box.length === 4) {
+      LS.readWindow = m.box;
+      prepareEnglish(m.box);
+    }
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box, space: m.space }, { k: 'view', box: m.box, space: m.space }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, space: m.space, image: m.image } }); return; }
     if (m.type === 'paper' && LS.paper?.job === m.job && m.page === LS.l?.at) {
@@ -2821,7 +2831,7 @@ __REEL_DOCK_JS__
   //      孩子轻点一截、按朗读就读;孩子端用共享的 Audio 放这一课的声音(/api/kid/textbook/read:课文整篇一次合成,单元一个一个合成;带每截从第几毫秒起;合成过的有缓存),
   //      第一次要等合成完;照放到第几秒告诉舞台在读哪一块哪一截。
   //      读到哪停看页的种类(readKind):课文读到篇末;园地一题、数学一道、字词表一组、科学一栏读完停,整块淡淡留着,▶ 再听这一块。
-  //      轻点:课文、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;园地、数学 = 从头读完这一块;字词表 = 只念这一项。
+  //      轻点:课文、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;园地、数学 = 从头读完这一块;字词表、英语 PDF = 单独念这一项。
   //      语文、科学和拍照英语书点老师签开气泡，一直听时顶栏「▶ 朗读」读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回;⏭ = 下一块。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
   //      谁让谁在 liveStep(reading:按 ▶ 时老师在说、在想就停下这一轮,读的时候老师不出声);这里只取、放,告诉舞台在读哪一截(lsShow 的 read) ----
   const READ_TICK_MS = 100, READ_GUIDE_TICK_MS = 45, READ_LEAD_MS = 120;
@@ -2886,8 +2896,37 @@ __REEL_DOCK_JS__
   const readNext = (k) => (RD.info[k]?.lang === 'en' ? '下一块' : READ_NEXT[readKind(k)] || '下一段');
   const readAgain = (k) => (RD.info[k]?.lang === 'en' ? '这一块再听一遍' : READ_AGAIN[readKind(k)] || '');
   const bookQuery = (p) => new URLSearchParams({ b: p.src, p: p.pages[0] + '-' + p.pages[p.pages.length - 1], ...(p.entry ? { e: p.entry } : { l: p.title }) }).toString();
+${libSource('english-reading')}
+  const englishBook = () => {
+    const p = LS.on && LS.l && lessonPage(LS.l);
+    return p?.kind === 'book' && p.layout === 'english' && p.title !== '目录';
+  };
+  // 英语整题的词时间可能是均分的。单击用独立声音，只有朗读按钮才从题首放整题。
+  const separateItem = () => RD.one && (readKind(RD.k) === 'list' || englishBook());
+  const englishFromStart = () => englishBook() && RD.k >= 0 && (RD.one || (RD.mode === 'paused' && !RD.resume));
+  const englishUrl = ({ k, s, z }) => {
+    const q = new URLSearchParams(bookQuery(lessonPage(LS.l)));
+    q.set('tutor', S.tutor.name);
+    if (z) { q.set('z', z); q.set('meta', '1'); }
+    else { q.set('unit', k); if (s !== undefined) q.set('item', s); }
+    if (LS.material?.page === LS.l.at) {
+      q.set('revision', LS.material.revision);
+      if (LS.material.generation) q.set('generation', LS.material.generation);
+    }
+    return '/api/kid/textbook/' + (z ? 'say?' : 'read?') + q;
+  };
+  let englishTargets = [];
+  const englishReading = new EnglishReading(url => api('GET', url), () =>
+    !document.hidden && !S.gated && !S.pending && readOk() && englishBook() && RD.at === LS.l.at
+      && LV.model.status === 'quiet' && RD.mode !== 'loading' && !zrOn());
+  const prepareEnglish = view => {
+    if (englishTargets.length && englishBook() && RD.at === LS.l.at)
+      englishReading.prepare(englishVisible(englishTargets, view).map(englishUrl));
+  };
+  const clearEnglish = () => { englishTargets = []; englishReading.clear(); };
   /** 课本照这一课(/api/kid/textbook/read);拍的英语书照那张照片的第几块(/api/kid/photo/read) */
   const readUrl = (audio) => {
+    if (englishBook()) return englishUrl({ k: RD.k, s: RD.one ? RD.s : undefined });
     const ph = RD.info[RD.k]?.photo;
     const q = new URLSearchParams(ph ? { p: ph.src } : bookQuery(lessonPage(LS.l)));
     q.set('tutor', S.tutor.name);
@@ -2903,7 +2942,7 @@ __REEL_DOCK_JS__
     return new URL((ph ? '/api/kid/photo/read?' : '/api/kid/textbook/read?') + q, location.href).href;
   };
   const readingAudio = (id) => '/api/kid/reading/' + id + '.mp3';
-  const readAudioUrl = () => RD.guide && RD.audio ? new URL(readingAudio(RD.audio), location.href).href : readUrl(true);
+  const readAudioUrl = () => (RD.guide || englishBook()) && RD.audio ? new URL(readingAudio(RD.audio), location.href).href : readUrl(true);
   const playReaderStop = () => {
     if (!PLAY.reader) return;
     PLAY.reader = false; playRec({ k: 'reader', audio: null, pos: 0, rate: 1 });
@@ -2949,11 +2988,10 @@ __REEL_DOCK_JS__
     const url = readUrl(false);
     if (RD.times && RD.loaded === url) return true;
     const at = RD.at, req = RD.req, k = RD.k, s = RD.s;
-    const unit = Boolean(readKind(k)), single = readKind(k) === 'list' && RD.one;
-    const r = await fetch(url, { cache: 'no-store' }).catch(() => null);
-    const j = r && r.ok ? await r.json().catch(() => null) : null;
+    const unit = Boolean(readKind(k)), single = separateItem();
+    const j = englishBook() ? await englishReading.load(url) : await api('GET', url).catch(() => null);
     const t = j && Array.isArray(j.times) ? j.times : null;
-    if (RD.at !== at || RD.req !== req || !t) return false;
+    if (RD.at !== at || RD.req !== req || !t || (englishBook() && !j.audio)) return false;
     if (unit) {
       if (t.length !== 1 || !Array.isArray(t[0]) || t[0].length !== (single ? 1 : RD.guide?.count ?? guideMethod()?.captions.length ?? RD.parts[k])) return false;
       RD.times = []; RD.times[k] = [];
@@ -3074,13 +3112,13 @@ __REEL_DOCK_JS__
    *  2026-11-26 iPad(Safari 27.2)整篇读完后点段首、跳回去放,几秒就报读完、之后几回底色停在第一截(推断是播放进度乱了,电脑上没复现);
    *  2026-11-27 Mac 的 WKWebView 实测:放着的时候直接跳不再发 playing,钮会一直转圈 */
   const readFrom = (at) => {
-    const a = audioEl, src = readAudioUrl(), unit = Boolean(readKind(RD.k)), single = readKind(RD.k) === 'list' && RD.one, req = RD.req;
+    const a = audioEl, src = readAudioUrl(), unit = Boolean(readKind(RD.k)), single = separateItem(), req = RD.req;
     const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0];
-    // 字词表只念一项的声音就是那一项;科学一栏只读一截的在整栏的声音里从那一截起
+    // 字词表的一项、英语 PDF 的一句都从独立音频的开头放到自然结束。
     const sec = at > 0 ? at : unit && (single || !RD.s || (RD.guide?.clip && RD.s === RD.guide.from)) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
     RD.turn = readTurn(RD.k, RD.s, sec * 1000);
     const next = RD.times[RD.k][RD.s + 1] ?? (RD.times[RD.k + 1] ? RD.times[RD.k + 1][0] : null);
-    RD.stopAt = RD.one ? next : null;
+    RD.stopAt = RD.one && !single ? next : null;
     readRate(RD.rate);
     a.onended = () => { if (req === RD.req) readDone(); };
     a.onerror = () => { if (req === RD.req) readFail(); };
@@ -3117,7 +3155,7 @@ __REEL_DOCK_JS__
   };
   /** stopRead:停在这一秒,那一截留着淡底色;还在等合成的作废。点读一块、念一个字的直接停(再点从头念) */
   const readStop = () => {
-    if (zrOn()) { ZR.req++; try { audioEl.onended = audioEl.onerror = audioEl.onplaying = null; audioEl.pause(); } catch {} hearEnd(); return; }
+    if (zrOn()) { hearHalt(); return; }
     RD.req++;
     readQuiet();
     const silentAt = RD.clock ? guideSeconds() : 0;
@@ -3129,8 +3167,8 @@ __REEL_DOCK_JS__
   };
   /** 在响的点读先停下(换一处读、切段、点读一块、念一个字):记一笔读到哪,声音停,晚到的作废;停着的不动 */
   const readHalt = () => {
-    if (zrOn()) { ZR.req++; hearEnd(); }
-    if (LV.model.status === 'reading' && RD.k >= 0) {
+    if (zrOn()) hearHalt();
+    else if (LV.model.status === 'reading' && RD.k >= 0) {
       readReport(false); RD.req++; readQuiet(); playReaderStop();
       try { audioEl.onended = audioEl.onerror = audioEl.onplaying = null; audioEl.pause(); } catch {}
     }
@@ -3165,14 +3203,17 @@ __REEL_DOCK_JS__
       RD.k = now;
       return true;
     }
-    if (RD.guide) { readHalt(); clearGuide(); if (LV.model.status === 'reading') liveDispatch({ type: 'readEnded' }); }
+    if (RD.guide || (englishBook() && RD.at && LV.model.status === 'reading')) {
+      readHalt(); clearGuide(); if (LV.model.status === 'reading') liveDispatch({ type: 'readEnded' });
+    }
+    clearEnglish();
     RD.closedGuide = null;
     readerReset(); RD.info = info; RD.loaded = ''; RD.turns = []; RD.turn = null;
     RD.at = LS.l.at; RD.revision = revision; RD.generation = generation; RD.parts = m.parts.slice(); RD.nos = m.nos.slice(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null; RD.end = 0;
     RD.one = false; RD.stopAt = null; RD.resume = false; RD.done = false;
     return RD.parts.length > 0;
   };
-  /** 舞台报的:轻点了第 k 块第 s 截。字词表 = 只念这一项;园地一题、数学一道 = 从头读完这一块;课文、科学一栏:在读 = 跳过去接着读(点正在读的那截 = 从它开头重读),停着 = 只读这一截 */
+  /** 舞台报的:轻点了第 k 块第 s 截。字词表、英语 PDF 只念这一项。园地、数学读整题。课文、科学在读时跳过去接着读，停着只读这一截。 */
   const readTap = (m) => {
     if (typeof m.k !== 'number' || typeof m.s !== 'number' || !readPartsSet(m)) return;
     const guide = RD.info[m.k]?.guide;
@@ -3194,7 +3235,7 @@ __REEL_DOCK_JS__
     }
     const kind = readKind(m.k);
     RD.k = m.k; RD.s = RD.guide?.from ?? (kind === 'unit' ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
-    RD.one = kind === 'list' ? true : kind === 'unit' ? false : !going;
+    RD.one = englishBook() || kind === 'list' || (kind !== 'unit' && !going);
     readGo();
   };
   /** 首次点朗读取窗内一块（块框对 LS.l.view）。一直听用顶栏时，正文仍从题名起。
@@ -3212,6 +3253,7 @@ __REEL_DOCK_JS__
   const readToggle = () => {
     if (REEL || !readReady()) return;
     unlock();
+    if (englishFromStart()) { readBlock(RD.k); return; }
     // 只读一截时按 ▶:不停,接着往下读(字词表只念一项的那份声音只有这一项,换成整组的从这一项起读)
     if (LV.model.status === 'reading' && !zrOn() && RD.one) {
       if (readKind(RD.k) === 'list') { readHalt(); RD.one = false; RD.resume = false; RD.stopAt = null; RD.from = -1; readGo(); }
@@ -3249,6 +3291,7 @@ __REEL_DOCK_JS__
   };
   /** 翻走了、关了老师页:这一页的点读作废(在读的停下),顶栏收回 */
   const readForget = () => {
+    clearEnglish();
     choiceClear(); readerReset(); clearGuide(); playReaderStop(); RD.audio = null; RD.info = []; RD.loaded = ''; RD.turns = []; RD.turn = null;
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.at = ''; ZR.mode = '';
@@ -3275,12 +3318,19 @@ __REEL_DOCK_JS__
   };
   const hearMode = (m) => { if (ZR.mode === m) return; ZR.mode = m; readerWait(m === 'loading' ? ZR : null); lsShow(); };
   const hearEnd = () => { readerWait(null); playReaderStop(); ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.mode = ''; lsShow(); };
+  // 换图或从图切到句子时，新声音可能还在合成。先停掉上一词，迟来的事件也不接。
+  const hearHalt = () => {
+    ZR.req++;
+    try { audioEl.onended = audioEl.onerror = audioEl.onplaying = null; audioEl.pause(); } catch {}
+    hearEnd();
+  };
   /** 放这一块、这个字(playRead 转过来的) */
   const hearPlay = async () => {
     const req = ++ZR.req, a = audioEl;
     const end = () => { if (req !== ZR.req) return; hearEnd(); liveDispatch({ type: 'readEnded' }); };
     playReaderStop(); hearMode('loading');
-    const meta = await api('GET', hearUrl() + '&meta=1').catch(() => null);
+    const meta = ZR.id && englishBook() ? await englishReading.load(englishUrl({ z: ZR.id }))
+      : await api('GET', hearUrl() + '&meta=1').catch(() => null);
     if (req !== ZR.req) return;
     if (!meta?.audio) { end(); return; }
     a.onended = end; a.onerror = end;
@@ -3297,7 +3347,7 @@ __REEL_DOCK_JS__
     const reading = LV.model.status === 'reading';
     if (reading && ZR.id === m.id) { liveDispatch({ type: 'readStop' }); return; }
     if (reading && !zrOn()) { readHalt(); RD.k = -1; RD.s = 0; RD.mode = ''; RD.one = false; RD.done = false; }
-    else if (zrOn()) { ZR.req++; hearEnd(); }
+    else if (zrOn()) hearHalt();
     clearGuide(); ZR.id = m.id; ZR.label = m.label; ZR.say = null; ZR.at = LS.l.at; ZR.mode = '';
     if (S.thread && m.label.trim()) lvSend({ t: 'board', body: { k: 'hear', thread: S.thread, base: LS.l.at, text: m.label.trim().slice(0, 60) } });
     readGo();
@@ -3310,8 +3360,11 @@ __REEL_DOCK_JS__
     const st = LV.model.status;
     if (st === 'mouth' || st === 'lecture' || st === 'holding' || S.pending) return;
     unlock();
-    if (LV.model.status === 'reading' && !zrOn()) { RD.one = false; RD.stopAt = null; liveDispatch({ type: 'readStop' }); RD.resume = true; }
-    else if (zrOn()) { ZR.req++; hearEnd(); if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' }); }
+    if (LV.model.status === 'reading' && !zrOn()) {
+      const resume = !(englishBook() && RD.one);
+      RD.one = false; RD.stopAt = null; liveDispatch({ type: 'readStop' }); RD.resume = resume;
+    }
+    else if (zrOn()) hearHalt();
     ZR.id = ''; ZR.label = ''; ZR.say = { t, py: typeof py === 'string' ? py : '' }; ZR.at = LS.l.at; ZR.mode = '';
     readGo();
   };

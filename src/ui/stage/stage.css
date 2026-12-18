@@ -166,9 +166,11 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 @media (prefers-reduced-motion: reduce) { .bk-kid-rings > g { animation: none; } }
 .bk-say g { opacity: .13; transition: opacity .25s ease; animation: bk-say-in .25s ease-out; }
 .bk-say g.bk-soft { opacity: .07; }
+.bk-say g.bk-wait:not(.bk-gone) { animation: bk-say-wait .85s ease-in-out infinite alternate; }
+@keyframes bk-say-wait { from { opacity: .07; } to { opacity: .17; } }
 .bk-say g.bk-gone { opacity: 0; }
 @keyframes bk-say-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .bk-say g { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bk-say g, .bk-say g.bk-wait:not(.bk-gone) { animation: none; transition: none; } }
 
 /* ---- 小课堂(一节课里的一页):一条竖栏(课名、画一画 / 擦掉),画面占满中间,下面字幕、一行控制(播放、进度条、时间、提示)。
    回首页的胶囊、老师的牌、老师说的话是页面的(kid-page.ts 的 #stage.bp.lcp),浮在舞台上:竖栏在老师牌的对面(右手的老师牌在左,竖栏在右),顶上让出胶囊 ---- */

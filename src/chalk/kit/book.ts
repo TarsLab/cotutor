@@ -171,6 +171,8 @@ export function lessonName(lessons: readonly BookLesson[], l: BookLesson): strin
  * 课本、练习册的块从分块读回来(zoneBlocks;练习册的块都带 area);照片的题由 ./photo.ts 换成同样的块(带 area)
  */
 export interface BookBlock {
+  /** 英语原页可能印着数字、字母或图标，念法从对应的小块取得。 */
+  say?: string;
   guide?: { id: string; script: NonNullable<Zone['explanation']> };
   /** group 可包含成组的材料行，也可只包住小块或作答区。 */
   kind: 'title' | 'para' | 'section' | 'other' | 'example' | 'problem' | 'group' | 'bubble' | 'note' | 'figure' | 'sub' | 'table';
@@ -280,7 +282,7 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
     for (const node of ns) {
       const at = out.length;
       opts.onBlock?.(at, node.z.id);
-      const more = { ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
+      const more = { ...(layout === 'english' && node.z.say ? { say: node.z.say } : {}), ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
       if (node.refs.length) { const area = opts.area || node.z.explanation ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }
       walk(node.kids);
@@ -372,11 +374,31 @@ export interface ReadText {
   column?: boolean;
   /** 英文(拍的英语书,src/chalk/kit/photo.ts 的 photoReadTexts):合成时句与句空一格,单词之间逗号 */
   lang?: 'en';
+  /** 一截对应一组原页行框。英文念法可能不同于印刷字，不能按字母逐一对齐。 */
+  sentenceRows?: BookBlock['refs'][];
 }
+
+/** 英语书读完一个活动停。图上的物件保留单击念法，避免连续播放时重复读标签。 */
+function englishReads(blocks: readonly BookBlock[]): ReadText[] {
+  const out: ReadText[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const first = blocks[i], end = i + (first.kids ?? 0);
+    const items = blocks.slice(i, end + 1).filter(b => b.refs.length && b.kind !== 'figure' &&
+      b.kind !== 'note' && (b.say ?? b.text).trim());
+    i = end;
+    if (!items.length) continue;
+    const rows = items.flatMap(b => b.refs);
+    out.push({ no: out.length + 1, label: first.label || 'Activity ' + (out.length + 1), lang: 'en', column: true,
+      line: rows[0], rows, sentenceRows: items.map(b => b.refs), sents: items.map(b => (b.say ?? b.text).trim()) });
+  }
+  return out;
+}
+
 export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookBlock[], layout: BookLayout = 'prose'): ReadText[] {
   const lineOf = (r: { n: number; i: number }): BookLine | undefined => pages.find((p) => p.n === r.n)?.lines[r.i];
   if (layout === 'math') return mathReads(lineOf, blocks);
   if (layout === 'science') return scienceReads(blocks);
+  if (layout === 'english') return englishReads(blocks);
   const unit = (b: BookBlock) => b.role === 'literacy' || b.role === 'writing' || b.role === 'vocabulary' || b.role === 'exercise' || b.role === 'pinyin';
   if (blocks.some(unit)) {
     const out: ReadText[] = [];
@@ -661,7 +683,13 @@ export function lendSounds(pages: readonly BookPage[], blocks: readonly BookBloc
 }
 
 /** 点读整篇一次合成的字:一块一行(标题、一段、诗的一节),块里的句连着;服务端照它合成,照 readTimes 对回块和句 */
-export const readLessonText = (texts: readonly ReadText[]): string => texts.map((x) => x.sents.join(x.lang === 'en' ? (x.list ? ', ' : ' ') : x.list || x.readings ? '、' : x.no === 0 ? '，' : '')).join('\n');
+export const readLessonText = (texts: readonly ReadText[]): string => texts.map((x) => {
+  // 同一英语活动中，完整指令后面常跟一串无标点的标签，逐项留出停顿。
+  if (x.lang === 'en' && x.sentenceRows) {
+    return x.sents.map((s, i) => i < x.sents.length - 1 && !/[.!?,…]$/.test(s) ? s + ',' : s).join(' ');
+  }
+  return x.sents.join(x.lang === 'en' ? (x.list ? ', ' : ' ') : x.list || x.readings ? '、' : x.no === 0 ? '，' : '');
+}).join('\n');
 
 /** 页上标声调的拼音转为带数字的音节。轻声用 5，ü 用 v，ɡ、ɑ 按拼音字母读。 */
 export function numberedPinyin(s: string): string | null {
@@ -864,6 +892,7 @@ const SAY_LOOK = 6;
  * 对上的字按行并成框;一句没对上一个字 = 空(不铺)
  */
 function readSays(pages: readonly BookPage[], sheets: readonly BookSheet[], x: ReadText): Box[][] {
+  if (x.sentenceRows) return x.sentenceRows.map(rows => refsRows(pages, sheets, rows));
   const chars: { c: string; row: number; box: Box }[] = [];
   for (const [row, ref] of x.rows.entries()) {
     const p = pages.find((pp) => pp.n === ref.n), sh = sheetOf(sheets, ref.n), l = p?.lines[ref.i];

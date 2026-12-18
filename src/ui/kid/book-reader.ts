@@ -168,7 +168,7 @@ export const READER_JS = String.raw`
       delete b.dataset.reader; b.removeAttribute('aria-expanded'); b.removeAttribute('aria-controls');
       return;
     }
-    b.dataset.reader = RD.mode === 'playing' ? '朗读中' : RD.mode === 'paused' && !RD.done ? '接着读' : '朗读';
+    b.dataset.reader = RD.mode === 'playing' ? '朗读中' : RD.mode === 'paused' && !RD.done && !englishFromStart() ? '接着读' : '朗读';
     const card = $('#st-pick').classList.contains('book-bubble');
     const action = card ? '收起田字格' : RD.menu ? '收起朗读' : '打开朗读';
     b.setAttribute('aria-label', '老师，轻点' + action + '，按住说话');
@@ -176,20 +176,33 @@ export const READER_JS = String.raw`
     b.setAttribute('aria-expanded', String(card || Boolean(RD.menu)));
   };
 
-  // 等的是实际出声，包含取时间表和浏览器装载声音。换段、翻页、打断都让上一回的定时器作废。
+  // 等到浏览器开始播放。英语点读常连续换词，先让底色渐变，慢了才说一句。
+  // 按钮发起的朗读仍尽早给「不读了」，取消不受提示间隔影响。
+  const CANCEL_MS = 350, ENGLISH_WAIT_MS = 1500, ENGLISH_NOTICE_GAP_MS = 30000;
+  let nextEnglishNotice = 0;
   const readerWait = (source) => {
     clearTimeout(RD.timer);
     const direct = RD.wait === 'direct';
     RD.wait = '';
     if (direct) voiceSync();
     if (!source || !readOk() || RD.guide || S.gated || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
-    const req = source.req;
-    RD.timer = setTimeout(() => {
-      if (source.req !== req || source.mode !== 'loading' || !readOk() || LV.model.open || LV.model.status !== 'reading') return;
-      RD.wait = RD.intent ? 'button' : 'direct';
+    const req = source.req, english = englishBook(), button = !!RD.intent;
+    const waiting = () => source.req === req && source.mode === 'loading' && readOk() && !LV.model.open && LV.model.status === 'reading';
+    const notice = () => {
+      if (!waiting() || (english && performance.now() < nextEnglishNotice)) return;
+      RD.wait = button ? 'button' : 'direct';
+      if (english) nextEnglishNotice = performance.now() + ENGLISH_NOTICE_GAP_MS;
       if (RD.wait === 'direct') voiceSync();
       else lsShow();
-    }, 350);
+    };
+    if (english && button) {
+      RD.timer = setTimeout(() => {
+        if (!waiting()) return;
+        RD.wait = 'cancel';
+        lsShow();
+        RD.timer = setTimeout(notice, ENGLISH_WAIT_MS - CANCEL_MS);
+      }, CANCEL_MS);
+    } else RD.timer = setTimeout(notice, english ? ENGLISH_WAIT_MS : CANCEL_MS);
   };
   const readerMode = m => {
     readerWait(m === 'loading' ? RD : null);
@@ -207,9 +220,10 @@ export const READER_JS = String.raw`
   const readerSpot = () => RD.menu?.title ?? RD.finish ?? (RD.k >= 0 ? RD.k : RD.menu?.spot ?? readSpot());
   const readerState = () => {
     if (RD.menu?.title !== undefined) return 'title';
-    if (RD.wait === 'button') return 'waiting';
+    if (RD.wait === 'button' || RD.wait === 'cancel') return 'waiting';
     if (RD.finish !== null) return 'done';
     if (RD.intent) return RD.intent.before;
+    if (englishFromStart()) return 'start';
     if (RD.one || (RD.mode === 'paused' && !RD.done)) return 'paused';
     return RD.mode === 'playing' ? 'reading' : 'start';
   };
@@ -218,8 +232,9 @@ export const READER_JS = String.raw`
     const open = Boolean(RD.menu), state = readerState();
     if (!open && RD.k < 0 && RD.finish === null) return { open };
     const k = readerSpot(), canNext = k + 1 < readCount() && (state !== 'done' || !!readKind(k));
-    return { open, state, title: RD.menu?.title,
-      ...((open || (!RD.one && (RD.intent || RD.finish !== null || RD.mode))) ? { preview:k } : {}),
+    const single = RD.one || (!RD.done && englishFromStart());
+    return { open, state, title: RD.menu?.title, ...(RD.wait === 'cancel' ? { quietWait:true } : {}),
+      ...((open || (!single && (RD.intent || RD.finish !== null || RD.mode))) ? { preview:k } : {}),
       prev: k > 0 ? readNext(k - 1).replace('下', '上') : '', next: canNext ? readNext(k + 1) : '' };
   };
   const readerUi = (d) => {
@@ -236,7 +251,7 @@ export const READER_JS = String.raw`
       box.dataset.content = key;
     }
     box.hidden = false;
-    bubbleSay(box, wait ? VOICE_SAYS.readWait[0] : done ? '${READ_DONE}' : '');
+    bubbleSay(box, wait && !v.quietWait ? VOICE_SAYS.readWait[0] : done ? '${READ_DONE}' : '');
     box.querySelector('.bubble-row').classList.toggle('pair', done && !!next);
     const p = $('#reader-prev'), n = $('#reader-next'), play = $('#reader-play'), again = $('#reader-again');
     $('#reader-stop').hidden = !wait;

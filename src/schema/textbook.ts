@@ -164,9 +164,9 @@ export const BOOK_INDEX_VERSION = 20;
 /**
  * 一册怎么分块(出分块的规则 src/memory/textbook-zones-rules.ts):prose = 课文(自然段、语文园地的栏目);
  * math = 数学课本(例题、做一做 / 练一练这些栏目和下面的题);science = 科学课本(问题与想法、探索与实践这些栏目,栏目下面分段)。
- * 照文件名定:带「数学」的是 math,带「科学」的是 science
+ * english = 英语课本，每项活动依次读指令和材料，图块单独点读。版式由 layoutOf 或已安装的分块包决定。
  */
-export type BookLayout = 'prose' | 'math' | 'science';
+export type BookLayout = 'prose' | 'math' | 'science' | 'english';
 
 export interface BookIndex {
   v: number;

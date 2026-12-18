@@ -51,6 +51,7 @@ function reelDeskOk(d: ReelDesk): boolean {
       && d.choice.actions.every(a => ['给点提示','讲一讲','换个讲法','再听一遍','听读音','看笔顺','学过的课文'].includes(a))))
     && (r?.dismiss === undefined || typeof r.dismiss === 'boolean')
     && (r?.reader === undefined || (typeof r.reader?.open === 'boolean'
+      && (r.reader.quietWait === undefined || typeof r.reader.quietWait === 'boolean')
       && [r.reader.title, r.reader.preview].every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0))
       && (r.reader.state === undefined || ['start','title','waiting','reading','paused','done'].includes(r.reader.state))
       && [r.reader.prev, r.reader.next].every(s => s === undefined || (typeof s === 'string' && /^([上下]一[组段题栏块])?$/.test(s)))))

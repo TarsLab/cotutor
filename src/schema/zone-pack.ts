@@ -33,7 +33,7 @@ const page = ZoneFileSchema.omit({ v: true, zones: true }).extend({
 });
 export const ZonePackContentSchema = z.object({
   source: z.object({ sha256: hash, bytes: positive, pages: positive }),
-  extractor: positive, revision: positive, layout: z.enum(['prose', 'math', 'science']),
+  extractor: positive, revision: positive, layout: z.enum(['prose', 'math', 'science', 'english']),
   toc: z.array(positive), lessons: z.array(lesson), pages: z.array(page).nonempty(),
 });
 export const ZonePackSchema = z.strictObject({ v: z.literal(4), sha256: hash, content: ZonePackContentSchema });

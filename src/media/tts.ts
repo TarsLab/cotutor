@@ -17,6 +17,7 @@ import { copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/prom
 import { join } from 'node:path';
 import { bailianWorkspaceId, qianwenKeys, qianwenLine, ttsUrl, workspaceHost } from '../shared/qianwen.ts';
 
+import { mp3DurationMs } from './mp3.ts';
 import { TTS_VOICES } from './tts-voices.ts';
 
 export { TTS_VOICES, type TtsVoice } from './tts-voices.ts';
@@ -39,6 +40,8 @@ export interface TtsOptions {
   cacheDir: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  /** 英语课本独立点读的单词、句子才检查过短的音频。 */
+  englishTap?: boolean;
 }
 
 const MODEL_OF = new Map(TTS_VOICES.map((v) => [v.voice, v.model]));
@@ -74,21 +77,33 @@ export interface Say {
   out?: string;
 }
 
+// 2026-12-18 KB2 的 teacher 整份 MP3 只有 456 毫秒。只对较长的英语词句检查，
+// 短词和读不出时长的文件沿用原音。备用语气有独立缓存，失败后本进程不再为这条声音请求。
+const failedEnglishTaps = new Set<string>();
+const SHORT_ENGLISH_MS = 500;
+async function englishDuration(file: string): Promise<number | null> {
+  const data = await readFile(file).catch(() => null);
+  if (!data || !(data[0] === 0xff || data.toString('latin1', 0, 3) === 'ID3')) return null;
+  return mp3DurationMs(data);
+}
+
+async function withEnglishTap<S extends Say, R extends TtsResult>(
+  say: S, opts: TtsOptions, load: (say: S, opts: TtsOptions, attempts: number) => Promise<R>,
+): Promise<R> {
+  const original = await load(say, opts, ATTEMPTS);
+  if (!opts.englishTap || !original.file || say.instruction || !/^[a-z\s'’.,!?-]+$/i.test(say.text)
+    || say.text.replace(/[^a-z]/gi, '').length < 7) return original;
+  const ms = await englishDuration(original.file);
+  if (!ms || ms >= SHORT_ENGLISH_MS || failedEnglishTaps.has(original.file)) return original;
+  const clear = await load({ ...say, instruction: '用英语慢一点读，读清每个词的尾音。' },
+    { ...opts, timeoutMs: Math.min(3000, opts.timeoutMs ?? 3000) }, 1);
+  if (!clear.file) failedEnglishTaps.add(original.file);
+  return clear.file && (await englishDuration(clear.file) ?? 0) >= SHORT_ENGLISH_MS ? clear : original;
+}
+
 /** 合成一句 */
 export async function synthesize(say: Say, opts: TtsOptions): Promise<TtsResult> {
-  const model = ttsModelOf(say.voice);
-  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice })).digest('hex');
-  const cached = join(opts.cacheDir, `${key.slice(0, 24)}.${FORMAT}`);
-  let r: TtsResult;
-  if ((await stat(cached).catch(() => null))?.size) r = { file: cached, error: null };
-  else {
-    let p = inflight.get(cached);
-    if (!p) {
-      p = fetchAudio(model, say, cached, opts).finally(() => inflight.delete(cached));
-      inflight.set(cached, p);
-    }
-    r = await p;
-  }
+  const r = await withEnglishTap(say, opts, plainAudio);
   if (!r.file || !say.out) return r;
   try {
     await copyFile(r.file, say.out);
@@ -96,6 +111,19 @@ export async function synthesize(say: Say, opts: TtsOptions): Promise<TtsResult>
   } catch (err) {
     return { file: null, error: `合成好了但放不到 ${say.out}:${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+async function plainAudio(say: Say, opts: TtsOptions, attempts: number): Promise<TtsResult> {
+  const model = ttsModelOf(say.voice);
+  const key = createHash('sha256').update(JSON.stringify({ format: FORMAT, ...(say.instruction ? { instruction: say.instruction } : {}), model, sampleRate: SAMPLE_RATE, text: say.text, voice: say.voice })).digest('hex');
+  const cached = join(opts.cacheDir, `${key.slice(0, 24)}.${FORMAT}`);
+  if ((await stat(cached).catch(() => null))?.size) return { file: cached, error: null };
+  let p = inflight.get(cached);
+  if (!p) {
+    p = fetchAudio(model, say, cached, opts, attempts).finally(() => inflight.delete(cached));
+    inflight.set(cached, p);
+  }
+  return p;
 }
 
 interface TtsReply {
@@ -107,13 +135,13 @@ interface TtsReply {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function fetchAudio(model: string, say: Say, file: string, opts: TtsOptions): Promise<TtsResult> {
+async function fetchAudio(model: string, say: Say, file: string, opts: TtsOptions, attempts: number): Promise<TtsResult> {
   const fail = (error: string): TtsResult => ({ file: null, error });
   const target = ttsTarget(model, opts.env ?? process.env);
   if ('error' in target) return fail(target.error);
   const timeoutMs = opts.timeoutMs ?? 60_000;
   let last = '';
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     if (attempt > 1) await sleep(1500 * (attempt - 1));
     try {
       const res = await fetch(target.url, {
@@ -195,12 +223,16 @@ export async function cachedTimed(say: TimedSay, cacheDir: string): Promise<Time
  * 失败不抛,结果带原因
  */
 export async function synthesizeTimed(say: TimedSay, opts: TtsOptions): Promise<TimedResult> {
+  return withEnglishTap(say, opts, timedAudio);
+}
+
+async function timedAudio(say: TimedSay, opts: TtsOptions, attempts: number): Promise<TimedResult> {
   const had = await cachedTimed(say, opts.cacheDir);
   if (had) return had;
   const key = timedKey(say, opts.cacheDir);
   let p = timedInflight.get(key);
   if (!p) {
-    p = fetchTimed(ttsModelOf(say.voice), say, key + '.words.json', opts).finally(() => timedInflight.delete(key));
+    p = fetchTimed(ttsModelOf(say.voice), say, key + '.words.json', opts, attempts).finally(() => timedInflight.delete(key));
     timedInflight.set(key, p);
   }
   return p;
@@ -212,13 +244,13 @@ interface SseEvent {
   output?: { audio?: { data?: string }; sentence?: { index?: number; words?: (TtsWord & { begin_index?: number })[] } };
 }
 
-async function fetchTimed(model: string, say: TimedSay, meta: string, opts: TtsOptions): Promise<TimedResult> {
+async function fetchTimed(model: string, say: TimedSay, meta: string, opts: TtsOptions, attempts: number): Promise<TimedResult> {
   const fail = (error: string): TimedResult => ({ file: null, words: [], error });
   const target = ttsTarget(model, opts.env ?? process.env);
   if ('error' in target) return fail(target.error);
   const timeoutMs = opts.timeoutMs ?? 180_000;
   let last = '';
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     if (attempt > 1) await sleep(1500 * (attempt - 1));
     try {
       const res = await fetch(target.url, {

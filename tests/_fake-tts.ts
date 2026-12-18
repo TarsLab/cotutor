@@ -62,7 +62,7 @@ export async function startFakeTts(opts: { wav?: 'silent' | 'tone'; vadVoice?: s
     }
     const path = `/audio/${requests.length}.mp3`;
     // 一直听的打字探针用 OfflineAudioContext 把这个特定音色解成麦克风输入，纯零无法触发开口。
-    audio.set(path, wav ? testWav(text, tone || voice === opts.vadVoice) : Buffer.from(`fake-mp3:${voice}:${text}`));
+    audio.set(path, opts.mp3 ?? (wav ? testWav(text, tone || voice === opts.vadVoice) : Buffer.from(`fake-mp3:${voice}:${text}`)));
     res.writeHead(200).end(JSON.stringify({ request_id: `r-${requests.length}`, output: { audio: { url: `${base}${path}` } }, usage: { characters: text.length } }));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

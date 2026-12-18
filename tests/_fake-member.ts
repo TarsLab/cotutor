@@ -1,22 +1,20 @@
-/** 会员 CLI 的两个本地 HTTP 对端，分别记录到会员服务和文件存储的请求。每轮测试在临时家里生成钥对。 */
+/** 会员 CLI 的两个本地 HTTP 对端，分别记录到会员服务和文件存储的请求。临时设备凭据与短时浏览器确认分开。 */
 import { createServer, type IncomingMessage } from 'node:http';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import type { MemberDownload, MemberItem, MemberPayload } from '../src/schema/member.ts';
+import type { MemberDownload, MemberItem } from '../src/schema/member.ts';
 
 export async function fakeMember() {
-  const pair = generateKeyPairSync('ed25519');
-  const keys = { test: pair.publicKey.export({ format: 'pem', type: 'spki' }).toString() };
-  const issue = (extra: Partial<MemberPayload> = {}) => {
-    const p = { id: 'm-test', k: 'test', tier: 'basic', iat: '2025-01-01', exp: '2099-01-01', ...extra };
-    const head = 'CM1.' + Buffer.from(JSON.stringify(p)).toString('base64url');
-    return head + '.' + sign(null, Buffer.from(head), pair.privateKey).toString('base64url');
-  };
+  const random = () => randomBytes(32).toString('base64url');
+  const token = random(), secret = random(), ticket = random() + '.' + random(), deviceKey = random() + '.' + random();
+  const profile = { devices: [{ id: randomUUID(), label: '书房电脑', current: true, issued: new Date().toISOString() }],
+    active: true, coverageEnd:'2099-01-01T00:00:00Z', betaEnd:'2099-02-01T00:00:00Z', serverTime:new Date().toISOString() };
+  const login = { waiting: false, badLink: false, loggedIn:false, badToken:false, expired:false, retryAt: '' };
   const calls: { store: boolean; url: string; auth?: string; method?: string; body: string }[] = [];
   async function record(req: IncomingMessage, store: boolean) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    calls.push({ store, url: req.url!, auth: req.headers.authorization, method: req.method, body: Buffer.concat(chunks).toString() });
+    calls.push({ store, url: store ? req.url! : req.url!.replace(/^\/beta/, ""), auth: req.headers.authorization, method: req.method, body: Buffer.concat(chunks).toString() });
   }
   const item: MemberItem = { id: 'train', title: '火车', grade: 2, term: '上', subject: '数学', source: { edition: '人教版' }, summary: '', minCotutor: '0.5.0', version: 1, size: 0, parts: [{ kind:'lecture', name:'train' }, { kind:'workbook', name:'火车' }] };
   const content: Record<string,string | Buffer> = { 'lectures/train/lecture.md': '第一版', 'lectures/train/video.mp4': '影片', 'workbooks/火车/workbook.json': '习题' };
@@ -43,12 +41,34 @@ export async function fakeMember() {
   const api = createServer(async (req,res) => {
     await record(req, false);
     res.setHeader('content-type', 'application/json');
-    if (state.error) { res.writeHead(state.error).end(JSON.stringify({ reason:state.reason || 'refused', message:state.reason === 'revoked' ? '这张激活码已被吊销。' : '服务端拒绝这次下载。' })); return; }
+    const q = calls.at(-1)!;
+    const send = (data: unknown, status = 200) => res.writeHead(status).end(JSON.stringify(data));
+    if (!req.url?.startsWith('/beta/')) return send({reason:'route_missing'},404);
+    if (q.url === '/api/pair') {
+      const { label, client } = JSON.parse(q.body);
+      if (!label || client !== 'cli' || q.auth) return send({reason:'invalid_pair'},400);
+      profile.devices[0].label = label;
+      return send({ticket, secret, deviceKey, check:'A013BC', expires:Math.floor(Date.now()/1000)+(login.expired ? -1 : 120),
+        link:(login.badLink ? url+'/wrong' : url) + '#pair=' + ticket});
+    }
+    if (q.url === '/api/claim') {
+      const data = JSON.parse(q.body);
+      if (q.auth || data.ticket !== ticket || data.secret !== secret) return send({reason:'invalid_pair'},400);
+      if (login.waiting) { login.waiting = false; return send({reason:'waiting'},202); }
+      if (login.retryAt) return send({reason:'switch_limited',message:'switch_limited',retryAt:login.retryAt},429);
+      login.loggedIn = true;
+      return send({...profile, token:login.badToken ? 'invalid' : token});
+    }
+    if (q.auth !== 'Bearer ' + token || !login.loggedIn) return send({reason:'unauthorized'},401);
+    if (state.error) return send({ reason:state.reason || 'refused', message:'服务端拒绝这次下载。' },state.error);
+    if (q.url === '/api/logout') { login.loggedIn = false; return send({loggedOut:true}); }
+    if (q.url === '/v1/me') return send(profile);
+    if (!profile.active) return send({reason:'membership_expired'},403);
     const m = manifest();
-    res.end(JSON.stringify(req.url?.startsWith('/v1/catalog?') ? { items: state.empty ? [] : [m.item] } : m));
+    send(q.url.startsWith('/v1/catalog?') ? { items: state.empty ? [] : [m.item] } : m);
   });
-  const url = await listen(api);
-  return { keys, issue, calls, state, url, item, content, manifest, close: async () => {
+  const url = await listen(api) + '/beta';
+  return { login, token, secret, ticket, deviceKey, profile, calls, state, url, item, content, manifest, close: async () => {
     await Promise.all([api,objects].map(s => new Promise<void>(yes=>s.close(()=>yes()))));
   } };
 }

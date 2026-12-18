@@ -1,4 +1,4 @@
-/** 家长端在临时家庭的真实 HTTP 接口。验证主动联网、旧安装的首页路径、按孩子安装和更新后保留讲稿。 */
+/** 家长端在临时家庭的真实 HTTP 接口。验证浏览器确认、旧安装的首页路径、按孩子安装和更新后保留讲稿。 */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -13,8 +13,6 @@ process.env.HOME = process.env.USERPROFILE = home;
 delete process.env.COTUTOR_WORKSPACE;
 const member = await fakeMember();
 process.env.COTUTOR_MEMBER_URL = member.url;
-process.env.COTUTOR_MEMBER_TEST_KEYS = join(home, 'test-public.json');
-await writeFile(process.env.COTUTOR_MEMBER_TEST_KEYS, JSON.stringify(member.keys));
 const { initWorkspace } = await import('../src/app/cli/init.ts');
 const { loadWorkspace } = await import('../src/app/workspace.ts');
 const { createContext, createHandler, route } = await import('../src/app/http/app.ts');
@@ -26,14 +24,13 @@ await new Promise<void>(r=>server.listen(0, '127.0.0.1', r));
 const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
 const api = async (method: string, path = '', body?: unknown, status = 200) => {
   const res = await fetch(base + '/api/parent/member' + path, {
-    method, headers: { 'content-type':'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers: { 'content-type':'application/json', origin:base }, body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json();
   assert.equal(res.status, status, method + ' ' + path + ' ' + JSON.stringify(data));
-  assert(!JSON.stringify(data).includes('CM1.'), 'API 不可回传激活码');
+  for (const value of [member.secret,member.token,member.deviceKey]) assert(!JSON.stringify(data).includes(value), 'API 不可回传设备凭据或设备标识');
   return data;
 };
-const code = member.issue();
 const pull = (status = 200) => api('POST','/pull',{id:'train'}, status);
 const configFile = join(root,'cotutor.json');
 const cfg = JSON.parse(await readFile(configFile,'utf8'));
@@ -45,16 +42,48 @@ try {
   const settings = await (await fetch(base+'/parent/settings')).text();
   assert(settings.indexOf('孩子的平板') < settings.indexOf('id="member-entry"') && settings.indexOf('id="member-entry"') < settings.indexOf('id="bk-go"'));
   const page = await (await fetch(base+'/parent/member')).text();
-  assert(page.includes('会发出去什么') && !page.includes('填入示例码'));
+  assert(page.includes('会发出去什么') && page.includes('打开登录页') && !page.includes('type="password"'));
+  assert(page.includes('24 小时内最多换机 3 次') && page.includes('30 天内最多 10 次'));
+  assert.equal((await route('POST','/api/parent/member/login/start',ctx,{},'anon')).status,403);
+  for (const origin of ['https://untrusted.invalid', 'null', undefined]) {
+    const r = await fetch(base + '/api/parent/member/login/start', {method:'POST',headers:{'content-type':'application/json',...(origin ? {origin} : {})},body:'{}'});
+    assert.equal(r.status,400);
+  }
+  assert.equal(member.calls.length,0);
   await setPin('5680');
   assert.equal((await route('GET','/parent/member',ctx,undefined,'anon')).status,401);
   assert.equal((await route('POST','/api/parent/member/catalog',ctx,{},'anon')).status,401);
   assert.equal((await route('GET','/api/parent/member',ctx,undefined,'parent')).status,200);
 
-  assert.equal((await api('GET')).license.active,false);
-  assert.equal((await api('PUT','/activation',{code})).tail,'test');
-  await api('PUT','/activation',{code:'不是激活码'},400);
-  assert.equal((await api('GET')).license.active,true);
+  assert.equal((await api('GET')).session.active,false);
+  await api('PUT','/activation',{},404);
+  await api('DELETE','/activation',{},404);
+  await api('POST','/login/start',{password:'invalid'},400);
+  await api('POST','/login/poll',{secret:'invalid'},400);
+  await api('POST','/catalog',{},401);
+  const start = () => api('POST','/login/start',{label:'书房电脑'});
+  const { attemptId } = await start();
+  assert(!('deviceKey' in JSON.parse(member.calls.at(-1)!.body)));
+  await api('POST','/login/cancel',{attemptId});
+  await api('POST','/login/poll',{attemptId},410);
+  member.login.retryAt = '2027-01-01T04:15:10.750Z';
+  const limited = { attemptId: (await start()).attemptId };
+  assert.equal(JSON.parse(member.calls.at(-1)!.body).deviceKey,member.deviceKey);
+  const denied = await api('POST','/login/poll',limited,429);
+  assert.equal(denied.error,'switch_limited');
+  assert.match(denied.message,/换机.*12:15:11.*北京时间.*已登录的电脑仍可使用/);
+  await api('POST','/login/poll',limited,410);
+  member.login.retryAt = '';
+  const second = await start();
+  assert(second.link.includes(member.ticket));
+  const poll = (status = 200) => api('POST','/login/poll',{attemptId:second.attemptId},status);
+  member.login.waiting = true;
+  assert((await poll(202)).waiting);
+  const claimed = await poll();
+  assert(claimed.active && claimed.slots === 1 && claimed.loggedIn);
+  await poll(410);
+  assert.equal((await api('GET')).session.active,true);
+  member.calls.length = 0;
   await api('GET','/catalog',undefined,405);
   await api('POST','/catalog',{books:['私有']},400);
   await api('POST','/pull',{id:'train',force:true},400);
@@ -88,8 +117,8 @@ try {
   assert.deepEqual(view.openings,[{kind:'lecture',tutor:'林老师',label:'平均分:一个一个轮着分'}]);
   const sibling = await initWorkspace({slug:'sibling',name:'小楠',grade:2});
   const siblingCtx = createContext(loadWorkspace(sibling.root));
-  const other = (await route('GET','/api/parent/member',siblingCtx)).json as { license:{active:boolean}; installed:unknown[] };
-  assert(other.license.active && !other.installed.length);
+  const other = (await route('GET','/api/parent/member',siblingCtx)).json as { session:{active:boolean}; installed:unknown[] };
+  assert(other.session.active && !other.installed.length);
 
   const recordFile = join(root,'.cotutor/member-items.json');
   const records = JSON.parse(await readFile(recordFile,'utf8'));
@@ -107,7 +136,7 @@ try {
   assert.deepEqual((await api('GET')).installed[0].openings,[]);
   cfg.tutors['math-tutor'].hidden = false;
   await writeFile(configFile,JSON.stringify(cfg));
-  assert.equal(member.calls.length,count);
+  assert(member.calls.slice(count).every(c=>c.url==='/v1/me'));
 
   const lecture = join(root,'lectures/train/lecture.md');
   await writeFile(lecture,(await readFile(lecture,'utf8')).replace('12 块饼干','家长改的饼干'));
@@ -117,26 +146,34 @@ try {
   assert.deepEqual(updated.kept,['lectures/train/lecture.md']);
   assert(updated.differences[updated.kept[0]].lines.join('\n').includes('新版的饼干'));
   assert((await readFile(lecture,'utf8')).includes('家长改的饼干'));
-  member.state.error = 401; member.state.reason = 'revoked';
-  assert.equal((await api('GET')).license.active,true);
-  assert.equal((await api('POST','/catalog',{},401)).error,'revoked');
-  await api('DELETE','/activation',{});
-  const file = join(home,'.config','cotutor','member.json');
-  await writeFile(file,JSON.stringify({code:member.issue({exp:'2025-02-01'})}));
+  member.state.error = 503;
+  const offline = await api('GET');
+  assert(offline.session.problem && offline.installed[0].version === 2);
+  member.state.error = 0;
+  member.profile.active = false;
+  assert.equal((await api('POST','/catalog',{},403)).error,'membership_expired');
+  assert.equal((await api('GET')).session.loggedIn,true);
+  member.profile.active = true;
+  member.login.loggedIn = false;
+  assert.equal((await api('POST','/catalog',{},401)).error,'unauthorized');
+  assert.equal((await api('GET')).session.loggedIn,false);
+  const again = await start();
+  assert.equal(JSON.parse(member.calls.at(-1)!.body).deviceKey,member.deviceKey);
+  assert((await api('POST','/login/poll',{attemptId:again.attemptId})).loggedIn);
+  await api('POST','/logout',{force:true},400);
+  assert.equal((await api('POST','/logout',{})).loggedIn,false);
+  assert.equal(member.login.loggedIn,false);
   count = member.calls.length;
-  assert.equal((await api('GET')).license.active,false);
-  assert.equal((await api('POST','/catalog',{},401)).error,'expired');
-  await writeFile(file,'CM1.invalid-partial-record');
-  assert((await api('GET')).license.problem);
-  await api('DELETE','/activation',{});
+  assert.equal((await api('POST','/catalog',{},401)).error,'missing_session');
   assert.equal((await api('GET')).installed[0].version,2);
   assert.equal(member.calls.length,count);
   for (const c of member.calls) {
     assert(!(c.url+c.body).includes('小禾'));
-    if (c.store) assert.equal(c.auth,undefined);
-    else assert.equal(c.auth,'Bearer '+code);
+    if (c.url !== '/api/pair') assert(!JSON.stringify(c).includes(member.deviceKey));
+    if (c.store || ['/api/pair','/api/claim'].includes(c.url)) assert.equal(c.auth,undefined);
+    else assert.equal(c.auth,'Bearer '+member.token);
   }
-  console.log('家长页的权限、主动联网、家庭共码、旧安装入口与更新差异通过');
+  console.log('家长页的权限、设备登录、共享会话、旧安装入口与更新差异通过');
 } finally {
   await new Promise<void>(r=>server.close(()=>r()));
   await member.close(); await rm(home,{recursive:true,force:true});

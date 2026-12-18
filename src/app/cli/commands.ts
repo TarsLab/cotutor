@@ -66,13 +66,17 @@ const OPEN_QR: FlagSpec = { name: 'open-qr', desc: '--open 的旧名', hidden: t
 export const COMMANDS: readonly CommandSpec[] = [
   // ---- 安装与设置 ----
   {
-    name: 'member', group: 'daily', summary: '激活家庭会员、为这个孩子查目录和下载一套内容',
-    usage: ['cotutor member activate <激活码>', 'cotutor member status | forget', 'cotutor member list', 'cotutor member pull <编号或标题> [--force]'],
-    subs: ['activate', 'status', 'forget', 'list', 'pull'], subRequired: true, maxArgs: 2,
-    subMaxArgs: { status: 1, forget: 1, list: 1 }, workspace: true, sandbox: true, json: true,
-    flags: [{ name: 'force', desc: '先备份再替换家长改过的文件', subs: ['pull'] }],
-    notes: ['激活、查看状态和忘记激活码都在本机完成。一家共用激活码，只有 list 和 pull 选择 workspace。', '查目录和下载时会发送激活码、cotutor 版本、要查的册名或年级学期，以及要下哪一套。'],
-    examples: ['cotutor member list', 'cotutor member pull 火车观察站'],
+    name: 'member', group: 'daily', summary: '登录家庭会员、为这个孩子查目录和下载一套内容',
+    usage: ['cotutor member login [--label <电脑名称>] [--no-browser]', 'cotutor member status | logout', 'cotutor member list', 'cotutor member pull <编号或标题> [--force]'],
+    subs: ['login', 'status', 'logout', 'list', 'pull'], subRequired: true, maxArgs: 2,
+    subMaxArgs: { login: 1, status: 1, logout: 1, list: 1 }, workspace: true, sandbox: true, json: true,
+    flags: [
+      { name: 'label', value: '<电脑名称>', desc: '登录时给这台电脑起个名字', subs: ['login'] },
+      { name: 'no-browser', desc: '只打印确认登录的网址，手动在浏览器中打开', subs: ['login'] },
+      { name: 'force', desc: '先备份再替换家长改过的文件', subs: ['pull'] },
+    ],
+    notes: ['在浏览器输入用户名和密码，核对电脑名称和核对码后批准登录。请勿在命令行中输入密码。', '每户最多同时登录两台电脑。同一系统用户下的孩子共用登录，退出后可继续使用已装内容。', '只有 list 和 pull 选择 workspace。查目录时发送 cotutor 版本、教材册名或年级学期，下载时发送版本和内容编号。'],
+    examples: ['cotutor member login --label 书房电脑', 'cotutor member list', 'cotutor member pull 火车观察站'],
   },
   {
     name: 'lecture', group: 'custom', summary: '检查成品视频小课堂的讲稿和视频',

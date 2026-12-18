@@ -20,7 +20,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   if (source === 'member') {
     const session = await memberSession(PACKAGE_VERSION);
     const found = await session.guideRelease(key).catch(e => {
-      if (e instanceof MemberRequestError && e.status === 404) return null;
+      if (e instanceof MemberRequestError && e.status === 404 && e.reason === 'guide_missing') return null;
       throw e;
     });
     if (found) {

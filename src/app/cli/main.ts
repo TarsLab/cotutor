@@ -143,7 +143,7 @@ export async function main(argv: string[]): Promise<void> {
     if (wrong) throw new ArgError(wrong);
     if ((cmd === 'refresh' || cmd === 'upgrade') && flags['dry-run'] === true && flags.config !== true) throw new ArgError('--dry-run 要和 --config 一起用');
     if (cmd === 'member') {
-      if (['activate', 'pull'].includes(positionals[0]) && !positionals[1]) throw new ArgError(`member ${positionals[0]} 需要${positionals[0] === 'pull' ? '编号或标题' : '激活码'}`);
+      if (positionals[0] === 'pull' && !positionals[1]) throw new ArgError('member pull 需要编号或标题');
       if (!['list', 'pull'].includes(positionals[0]) && ['workspace', 'sandbox', 'fresh'].some(k => flags[k] !== undefined)) throw new ArgError('只有 member list 和 pull 需要选择孩子的 workspace');
     }
     // --sandbox:要 workspace 的命令都换到它的试用副本(src/app/cli/sandbox.ts),下面照常把它当 --workspace
@@ -162,7 +162,8 @@ export async function main(argv: string[]): Promise<void> {
     switch (cmd) {
       case 'member': {
         const { memberCommand } = await import('./member.ts');
-        await memberCommand(positionals, { workspace, json, force: flags.force === true, version: version() });
+        await memberCommand(positionals, { workspace, json, force: flags.force === true, version: version(),
+          label: typeof flags.label === 'string' ? flags.label : undefined, noBrowser: flags['no-browser'] === true });
         return;
       }
       case 'lecture': {

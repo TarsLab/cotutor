@@ -59,7 +59,7 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
   </div>
   <div>
     <div class="gh">学习内容</div>
-    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b><small class="note" id="member-note">用家庭激活码给当前孩子下载小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
+    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b><small class="note" id="member-note">登录家庭会员，给当前孩子下载小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
   </div>
   <div>
     <div class="gh">备份</div>
@@ -110,7 +110,7 @@ ${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:
     if (S) {
       document.title = S.title + ' · 家长 · 设置'; $('#title').textContent = S.title;
       const kid = S.kid || '当前孩子';
-      $('#member-note').textContent = S.member?.count ? kid + '已装好' + (S.member.title ? '「' + S.member.title + '」' : S.member.count + ' 套内容') + '。' : '用家庭激活码给' + kid + '下载小课堂和练习册。';
+      $('#member-note').textContent = S.member?.count ? kid + '已装好' + (S.member.title ? '「' + S.member.title + '」' : S.member.count + ' 套内容') + '。' : '登录家庭会员，给' + kid + '下载小课堂和练习册。';
     }
     draw();
   };

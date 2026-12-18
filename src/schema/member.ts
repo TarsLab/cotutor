@@ -1,7 +1,7 @@
 /**
- * 家长命令、会员服务和签发工具共用的 v1 契约，从 cotutor/schema 导出。
+ * 家长命令、会员服务和上架工具共用的 v1 契约，从 cotutor/schema 导出。
  * GET /v1/catalog 查目录，POST /v1/items/<id>/download 取文件清单。下载路径第一段是部件类型对应的目录角色。
- * 公钥按 k 轮换。正式发码时加入公钥，开发钥只在显式选择的本地服务中加载。
+ * POST /api/pair 发起浏览器确认，仅在此接口收发设备标识。POST /api/claim 换取设备会话，POST /api/refresh 轮换，GET /v1/me 查状态，POST /api/logout 退出。
  */
 import { z } from 'zod';
 import { isNewer, isPlainVersion } from '../shared/upgrade.ts';
@@ -9,17 +9,27 @@ import { BUNDLE_ID_RE } from './home.ts';
 import { EDITIONS, bookEdition } from './editions.ts';
 
 export const memberCompatible = (installed: string, minimum: string): boolean => isPlainVersion(installed) && isPlainVersion(minimum) && !isNewer(minimum, installed);
-export const MEMBER_PUBLIC_KEYS: Readonly<Record<string, string>> = Object.freeze({});
-export const MEMBER_LOCAL_URL = 'http://127.0.0.1:18783';
 export const MemberId = z.string().regex(BUNDLE_ID_RE);
 export const MemberVersion = z.string().regex(/^(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/);
-export const MemberPayloadSchema = z.strictObject({
-  id: MemberId, tier: MemberId, exp: z.iso.date(), iat: z.iso.date(), k: MemberId,
-}).refine(p => p.iat <= p.exp, '到期日早于签发日');
-export type MemberPayload = z.infer<typeof MemberPayloadSchema>;
-export const MemberActivationSchema = z.strictObject({
-  code: z.string().min(1).max(4096), activatedAt: z.iso.datetime({ offset: true }).optional(),
+export const MemberToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const MemberDeviceKey = z.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/);
+const timestamp = z.iso.datetime({ offset: true });
+export const MemberDeviceSchema = z.object({
+  id: z.uuid(), label: z.string().min(1).max(32), issued: timestamp, current: z.boolean(),
 });
+export const MemberStatusSchema = z.object({
+  devices: z.array(MemberDeviceSchema).min(1).max(2), active: z.boolean(),
+  coverageEnd: timestamp, betaEnd: timestamp, serverTime: timestamp,
+  accessExpiresAt: timestamp.optional(), sessionExpiresAt: timestamp.optional(), sessionMaxEnd: timestamp.optional(),
+});
+export type MemberStatus = z.infer<typeof MemberStatusSchema>;
+export const MemberPairSchema = z.object({
+  ticket: z.string().regex(/^[A-Za-z0-9_-]{1,550}\.[A-Za-z0-9_-]{43}$/), secret: MemberToken,
+  deviceKey: MemberDeviceKey.optional(),
+  check: z.string().regex(/^[A-Z0-9]{6}$/), expires: z.number().int().positive(), link: z.url(),
+});
+export const MemberClaimSchema = MemberStatusSchema.extend({ token: MemberToken, refreshToken: MemberToken.optional() });
+export const MemberRefreshSchema = MemberClaimSchema.extend({ refreshToken: MemberToken });
 
 export function memberPathSegment(s: string): boolean {
   return s.length > 0 && s.length <= 180 && !/^[.]|[. ]$|[<>:"/\\|?*\p{Cc}]/u.test(s)
@@ -55,7 +65,9 @@ export const MemberQuerySchema = z.strictObject({
 }).refine(q => !!q.grade === !!q.term, '年级和学期要一起给');
 export const MemberCatalogSchema = z.strictObject({ items: z.array(MemberItemSchema) }).refine(c => unique(c.items.map(i => i.id)));
 export const MemberDownloadRequest = z.strictObject({ cotutor: MemberVersion });
-export const MemberErrorSchema = z.strictObject({ reason: z.string(), message: z.string().min(1), minCotutor: MemberVersion.optional() });
+export const MemberErrorSchema = z.strictObject({
+  reason: z.string(), message: z.string().min(1).optional(), minCotutor: MemberVersion.optional(), retryAt: timestamp.optional(),
+});
 const Digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 export const MemberFileSchema = z.strictObject({ path: z.string().refine(memberRelativePath), size: z.number().int().nonnegative(), sha256: Digest });
 export const MemberDownloadSchema = z.strictObject({

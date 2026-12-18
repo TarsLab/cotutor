@@ -1,20 +1,41 @@
-/** 会员命令的人读与 JSON 输出。与家长端共用本机验码、查目录、整套安装。 */
+/** 会员命令的人读与 JSON 输出。与家长端共用登录状态、查目录、整套安装。 */
 import { MemberId } from '../../schema/member.ts';
 import { UsageError, loadWorkspace } from '../workspace.ts';
-import { activateMember, forgetMember, memberMessage, MemberRequestError, memberSession, memberStatus } from '../member/client.ts';
+import { memberMessage, MemberRequestError, memberSession } from '../member/client.ts';
+import { startMemberLogin, logoutMember, memberStatus } from '../member/auth.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { openTarget } from './tray.ts';
 
-export async function memberCommand(args: string[], opts: { workspace?: string; json: boolean; force: boolean; version: string }): Promise<void> {
+async function login(label?: string, noBrowser = false) {
+  const { link, check, claim } = await startMemberLogin(label);
+  process.stderr.write('请在浏览器中登录，核对 ' + check + ' 后确认。链接两分钟内有效，取消请按 Ctrl+C。\n' + link + '\n');
+  if (!noBrowser) openTarget(process.platform, link);
+  for (;;) {
+    const state = await claim();
+    if (state) return state;
+    await delay(2000);
+  }
+}
+
+export async function memberCommand(args: string[], opts: { workspace?: string; json: boolean; force: boolean; version: string; label?: string; noBrowser?: boolean }): Promise<void> {
   const [sub, argument] = args;
   const output = (data: unknown, message: string) => process.stdout.write((opts.json ? JSON.stringify(data) : message) + '\n');
   try {
-    if (sub === 'forget') {
-      await forgetMember();
-      output({ ok: true }, '本机已忘记激活码。');
+    if (sub === 'logout') {
+      output(await logoutMember(), '这台电脑已退出，已装的内容仍可使用。');
       return;
     }
-    if (sub === 'activate' || sub === 'status') {
-      const state = sub === 'activate' ? await activateMember(argument) : await memberStatus();
-      output(state, 'exp' in state ? '编号尾号 ' + state.tail + '，等级 ' + state.tier + '，会员有效期到 ' + state.exp + '。' : '本机还没有激活码。');
+    if (sub === 'login' || sub === 'status') {
+      const state = sub === 'login' ? await login(opts.label, opts.noBrowser) : await memberStatus();
+      if (!state.loggedIn) output(state, '本机尚未登录。运行 cotutor member login 登录家庭会员。');
+      else {
+        const date = (value: string) => new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hourCycle: 'h23' });
+        const membership = state.active ? '会员有效至 ' + date(state.coverageEnd) + '（北京时间）。' : '会员已到期，已装的内容仍可使用。';
+        const session = state.sessionExpiresAt ? '\n本机登录有效至 ' + date(state.sessionExpiresAt) + '（北京时间）。'
+          + (state.sessionMaxEnd && Date.parse(state.sessionExpiresAt) < Date.parse(state.sessionMaxEnd)
+            ? '联网使用会员功能会自动延长登录，最迟 ' + date(state.sessionMaxEnd) + ' 需重新登录。' : '届时需重新登录。') : '';
+        output(state, '「' + state.label + '」已登录，电脑名额 ' + state.slots + '/2。' + membership + session);
+      }
       return;
     }
     const session = await memberSession(opts.version);

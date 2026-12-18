@@ -1,4 +1,4 @@
-/** 家长设置里的会员内容页。进页只读家庭电脑，家长主动查找或下载才会联系会员服务。孩子端继续用原有的书架。 */
+/** 家长设置里的会员内容页。登录确认在云端页面进行，家长页只接收确认链接和设备摘要。孩子端继续用原有的书架。 */
 import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
@@ -36,9 +36,10 @@ ${SETTINGS_CSS}
   .secondary { background:#fbfaf7; border:1px solid #d2cabd; }
   button:disabled { background:#eeece6; border-color:#ddd9ce; color:#777268; }
   .text { background:none; border:0; padding:4px 0; min-height:40px; color:var(--accent); font-size:14px; }
-  #code-form,#license-info { margin-top:12px; }
+  #login-form,#login-info { margin-top:12px; }
   label { font-size:14px; font-weight:600; }
-  #code { width:100%; min-height:44px; padding:9px 12px; margin-top:5px; color:var(--ink); background:#fbfaf7; border:1px solid #c6c1b6; border-radius:9px; }
+  #label { width:100%; min-height:44px; padding:9px 12px; margin-top:5px; color:var(--ink); background:#fbfaf7; border:1px solid #c6c1b6; border-radius:9px; }
+  #confirm-link { display:inline-flex; align-items:center; text-decoration:none; }
   .notice,.feedback { margin-top:12px; border-radius:8px; padding:10px 12px; background:#f5f3ef; font-size:14px; }
   .notice.warn,.feedback.warn { background:#fbf1df; }
   .error { display:block; color:#943d31; font-size:14px; margin-top:6px; }
@@ -61,23 +62,29 @@ ${SETTINGS_CSS}
   ${SETTINGS_HEADER}
   <header><a href="/parent/settings" class="back">‹ 返回设置</a><h1>会员内容</h1></header>
   <div id="loading" role="status"><span>正在读取家庭电脑上的信息…</span> <button id="reload" class="secondary" hidden>重新读取</button></div>
-  <section class="card" id="license" aria-labelledby="license-title" hidden>
-    <div class="row"><h2 id="license-title">家庭激活码</h2><span class="state" id="license-state"></span></div>
-    <p class="hint">激活码由运行 cotutor 的家庭电脑保存，这台电脑上的孩子共用。</p>
-    <div id="license-info" hidden><strong id="license-date"></strong><p class="detail" id="license-id"></p></div>
-    <p class="error" id="license-problem" hidden></p>
-    <div class="actions" id="license-tools" hidden><button class="text" id="replace">换一张码</button><button class="text" id="forget">忘记本机的码</button></div>
-    <form id="code-form" autocomplete="off" hidden><label for="code">激活码</label><input id="code" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴完整的激活码" aria-describedby="code-error" required>
-      <p class="error" role="alert" id="code-error" hidden></p>
-      <div class="actions"><button class="primary" id="activate" type="submit">激活这张码</button><button type="button" class="text" id="cancel-code" hidden>取消换码</button></div>
+  <section class="card" id="session" aria-labelledby="session-title" hidden>
+    <div class="row"><h2 id="session-title">家庭会员</h2><span class="state" id="session-state"></span></div>
+    <p class="hint">同一系统用户下的孩子和命令行共用这次登录。每户最多同时登录两台电脑。</p>
+    <div id="login-info" hidden><strong id="computer"></strong><p class="detail" id="expiry"></p><p class="detail" id="login-expiry" hidden></p></div>
+    <p class="error" role="alert" id="login-error" hidden></p>
+    <form id="login-form" hidden>
+      <p class="hint">每户在最近 24 小时内最多换机 3 次，最近 30 天内最多 10 次。在常用电脑上重新登录不计次数。</p>
+      <label for="label">电脑名称</label><input id="label" maxlength="32" autocomplete="off" spellcheck="false" value="家庭电脑" required>
+      <div class="actions"><button class="primary" id="login">登录这台电脑</button></div>
     </form>
-    <div class="notice warn" id="forget-box" hidden><b>忘记这台电脑上的激活码？</b><p>所有孩子共用这张码。已装好的内容仍然可以用，下次下载要重新激活。</p><div class="actions"><button class="secondary" id="cancel-forget">取消</button><button class="text" id="confirm-forget">确认忘记</button></div></div>
+    <div class="notice" id="confirmation" hidden>
+      <b id="check"></b>
+      <p>在新窗口输入内测用户名和密码，核对电脑名称和核对码。确认后回到这里，登录会自动完成。链接两分钟内有效。</p>
+      <div class="actions"><a id="confirm-link" target="_blank" rel="noopener noreferrer" class="primary">打开登录页</a><button class="text" id="cancel-login">取消登录</button></div>
+    </div>
+    <div class="actions" id="session-tools" hidden><button class="secondary" id="refresh">刷新状态</button><button class="text" id="logout">退出这台电脑</button></div>
+    <div class="notice warn" id="logout-box" hidden><b>退出这台电脑？</b><p>这台电脑当前系统用户下的所有孩子都会退出。已装内容仍然可以用，下次下载要重新登录。</p><div class="actions"><button class="secondary" id="cancel-logout">取消</button><button class="text" id="confirm-logout">确认退出</button></div></div>
   </section>
   <section class="card" id="library" aria-labelledby="child" hidden>
     <div class="row"><h2 id="child">给当前孩子的内容</h2><span class="detail" id="grade"></span></div>
     <p class="hint" id="basis"></p>
     <div class="actions"><button class="secondary" id="catalog">查看可下载内容</button></div>
-    <p class="privacy"><b>会发出去什么</b>会员服务会收到激活码和 cotutor 版本，查找时另发教材册名（缺册的学科用年级和学期），下载时另发所选内容的编号。</p>
+    <p class="privacy"><b>会发出去什么</b>会员服务会收到设备凭据和 cotutor 版本，查找时另发教材册名（缺册的学科用年级和学期），下载时另发所选内容的编号。</p>
     <p class="notice" id="catalog-note" hidden></p><div id="items"></div>
   </section>
   ${BRAND_FOOTER}
@@ -92,9 +99,9 @@ ${pageDomJs(3200)}
   const announce = text => write('#announce', text);
   const message = e => e instanceof TypeError ? '连不上家庭电脑，请检查网络后重试。' : e.message;
   const grades = '一二三四五六';
-  let local = null, catalog = null, busy = '', edit = '', refusal = '', codeError = '', catalogNote = '';
+  let local = null, catalog = null, busy = '', edit = '', loginError = '', catalogNote = '', pending = null, timer = 0;
   const reports = new Map();
-  function clearCode() { $('#code').value = ''; codeError = ''; }
+  function clearPair() { clearTimeout(timer); pending = null; $('#confirm-link').removeAttribute('href'); }
   function clearCatalog() { catalog = null; catalogNote = ''; reports.clear(); }
   function partsText(parts) {
     const labels = { lecture: '段视频小课堂', bundle: '个动画小课堂', workbook: '册练习册' };
@@ -128,7 +135,7 @@ ${pageDomJs(3200)}
       offer ? h('p',{class:'detail edition'}, [offer.subject, offer.source.edition + grades[offer.grade - 1] + '年级' + offer.term + '册', offer.source.unit].filter(Boolean).join(' · ')) : null,
       offer?.summary ? h('p',{class:'blurb'},offer.summary) : null,
       h('div',{class:'parts'},parts.map(t => h('span',{},t))));
-    if (available && local.license.active && !refusal) {
+    if (available && local.session.active) {
       const running = busy === 'pull/' + id;
       const label = running ? '正在下载并核对…' : report?.error ? (installed ? '重试更新' : '重试下载') : installed ? '更新这一套' : '下载这一套';
       card.append(h('button',{class:'primary pull',type:'button',disabled:!!busy || !!edit,on:{click:()=>pull(id)}},label));
@@ -149,26 +156,33 @@ ${pageDomJs(3200)}
 
   function draw() {
     if (!local) return;
-    const license = local.license, hasCode = !!(license.exp || license.problem);
-    const active = license.active && !refusal;
-    const expired = license.exp && !license.active;
+    const { loggedIn, active, problem, label, slots, coverageEnd, sessionExpiresAt, sessionMaxEnd } = local.session;
     write('#title',local.title); document.title = local.title + ' · 家长 · 会员内容';
-    show('#license',true); show('#library',true);
-    write('#license-state',refusal || (license.problem ? '需要换码' : expired ? '已到期' : active ? '本机已激活' : '未激活'));
-    $('#license-state').className = 'state' + (active ? ' active' : hasCode ? ' warn' : '');
-    show('#license-info',!!license.exp);
-    const [year, month, day] = (license.exp || '').split('-').map(Number);
-    const date = year + ' 年 ' + month + ' 月 ' + day + ' 日';
-    write('#license-date',license.exp ? (expired ? '有效期已于 ' + date + '结束。' : '有效至 ' + date + '（含当天）') : '');
-    write('#license-id',(license.tier === 'basic' ? '基础会员' : (license.tier || '')) + ' · 编号尾号 ' + (license.tail || ''));
-    show('#license-problem',!!license.problem); write('#license-problem',license.problem || '');
-    show('#license-tools',hasCode && !edit);
-    show('#code-form',!hasCode || edit === 'replace'); show('#cancel-code',edit === 'replace');
-    show('#forget-box',edit === 'forget');
-    for (const id of ['#replace','#forget','#activate','#cancel-code','#confirm-forget','#cancel-forget','#code']) $(id).disabled = !!busy;
-    write('#activate',busy === 'activate' ? '正在激活…' : '激活这张码');
-    write('#code-error',codeError); show('#code-error',!!codeError);
-    $('#code').setAttribute('aria-invalid', String(!!codeError));
+    show('#session',true); show('#library',true);
+    write('#session-state',problem ? '状态待确认' : pending ? '等待确认' : active ? '已登录' : loggedIn ? '会员已到期' : '未登录');
+    $('#session-state').className = 'state' + (active ? ' active' : loggedIn || problem ? ' warn' : '');
+    show('#login-info',!!loggedIn);
+    if (loggedIn) {
+      write('#computer',label + ' · 电脑名额 ' + slots + '/2');
+      const date = value => new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hourCycle:'h23'});
+      write('#expiry',active ? '会员有效至 ' + date(coverageEnd) + '（北京时间）' : '会员已到期，续期后可以重新下载。');
+      show('#login-expiry',!!sessionExpiresAt);
+      if (sessionExpiresAt) {
+        const sliding = sessionMaxEnd && Date.parse(sessionExpiresAt) < Date.parse(sessionMaxEnd);
+        write('#login-expiry','本机登录有效至 ' + date(sessionExpiresAt) + '（北京时间）。' +
+          (sliding ? '联网使用会员功能会自动延长登录，最迟 ' + date(sessionMaxEnd) + ' 需重新登录。' : '届时需重新登录。'));
+      }
+    }
+    show('#login-error',!!(loginError || problem)); write('#login-error',loginError || problem || '');
+    show('#session-tools',!pending && !edit && (!!loggedIn || !!problem));
+    show('#logout',!!loggedIn); show('#logout-box',edit === 'logout');
+    show('#login-form',!loggedIn && !problem && !pending); show('#confirmation',!!pending);
+    if (pending) {
+      write('#check','核对码 ' + pending.check);
+      $('#confirm-link').href = pending.link;
+    }
+    for (const id of ['#refresh','#logout','#label','#login','#cancel-login','#confirm-logout','#cancel-logout']) $(id).disabled = !!busy;
+    write('#login',busy === 'login' ? '正在准备登录…' : '登录这台电脑');
     write('#child','给' + local.child + '的内容');
     const match = local.match;
     const grade = match.grade ? grades[match.grade-1] + '年级' + match.term + '学期' : '';
@@ -177,7 +191,7 @@ ${pageDomJs(3200)}
     write('#basis',basis + (grade ? (basis ? '缺课本的学科按' : '还没有认出的课本，按') + grade + '查找。' : basis ? '' : '家长放好教材或在孩子档案里填好学期后，就能按教材查找。'));
     $('#catalog').disabled = !active || !!busy || !!edit;
     write('#catalog',busy === 'catalog' ? '正在查找…' : catalog === null ? '查看可下载内容' : '重新查看目录');
-    const note = catalogNote || (!active ? (hasCode ? '换一张有效的码就能继续下载。已装的内容可以继续用。' : '激活后可以查看可下载内容。') : catalog?.length === 0 ? '当前教材还没有能下载的内容，以后可以再来查看。' : '');
+    const note = catalogNote || (!active ? (loggedIn || problem ? '已装的内容仍可以使用。' : '登录后可以查找新内容。已装的内容仍可以使用。') : catalog?.length === 0 ? '当前教材还没有能下载的内容，以后可以再来查看。' : '');
     write('#catalog-note',note); show('#catalog-note',!!note);
     const installed = new Map(local.installed.map(i=>[i.id,i]));
     const offers = new Map((catalog || []).map(i=>[i.id,i]));
@@ -193,12 +207,13 @@ ${pageDomJs(3200)}
     catch(e) { show('#loading',true); $('#loading span').textContent = message(e); show('#reload',true); }
   }
   function denied(e) {
-    if (e.status !== 401) return false;
-    const reason = e.body?.error;
-    if (!['revoked','expired','missing_code','code'].includes(reason)) return false;
+    if (e.status === 401 && ['unauthorized','missing_session'].includes(e.body?.error)) {
+      local.session = { loggedIn:false, active:false };
+    } else if (e.status === 403 && e.body?.error === 'membership_expired') {
+      local.session.active = false;
+    } else return false;
     clearCatalog();
-    refusal = reason === 'revoked' ? '已被吊销' : reason === 'expired' ? '已到期' : '需要激活';
-    catalogNote = e.message + ' 已装的内容可以继续用。';
+    catalogNote = e.message + ' 已装的内容仍可以使用。';
     return true;
   }
   async function run(name, task) {
@@ -239,34 +254,50 @@ ${pageDomJs(3200)}
     const row = $('#items [data-item="' + CSS.escape(id) + '"]');
     (row?.querySelector('.path') || row?.querySelector('.pull') || row?.querySelector('.notice'))?.focus();
   }
-  $('#replace').onclick = () => { clearCode(); edit = 'replace'; draw(); $('#code').focus(); };
-  $('#cancel-code').onclick = () => { clearCode(); edit = ''; draw(); $('#replace').focus(); };
-  $('#forget').onclick = () => { edit = 'forget'; draw(); $('#cancel-forget').focus(); };
-  $('#cancel-forget').onclick = () => { edit = ''; draw(); $('#forget').focus(); };
-  $('#confirm-forget').onclick = async () => {
-    await run('forget',async()=>{
+  $('#refresh').onclick = () => run('refresh',async()=>{ loginError = ''; clearCatalog(); await load(); });
+  $('#logout').onclick = () => { edit = 'logout'; draw(); $('#cancel-logout').focus(); };
+  $('#cancel-logout').onclick = () => { edit = ''; draw(); $('#logout').focus(); };
+  $('#confirm-logout').onclick = () => run('logout',async()=>{
+    loginError = '';
+    try {
+      local.session = await api('POST',base+'/logout',{});
+      edit = ''; clearCatalog(); announce('这台电脑已退出。');
+    } catch(e) { loginError = message(e); }
+  });
+  async function poll() {
+    if (!pending) return;
+    const { attemptId } = pending;
+    await run('poll',async()=>{
       try {
-        local.license = await api('DELETE',base+'/activation',{});
-        edit = refusal = ''; clearCatalog(); clearCode(); announce('家庭电脑已忘记这张码。');
-      } catch(e) { catalogNote = message(e); announce(catalogNote); }
+        const result = await api('POST',base+'/login/poll',{attemptId});
+        if (pending?.attemptId !== attemptId) return;
+        if (result.waiting) { timer = setTimeout(poll,2000); return; }
+        local.session = result; clearPair(); clearCatalog(); announce('已登录这台电脑。');
+      } catch(e) {
+        if (pending?.attemptId === attemptId) { clearPair(); loginError = message(e); }
+      }
     });
-    if (!edit) $('#code').focus();
-  };
-  $('#code-form').onsubmit = async event => {
+  }
+  $('#login-form').onsubmit = event => {
     event.preventDefault();
-    const code = $('#code').value.trim();
-    codeError = '';
-    await run('activate',async()=>{
+    run('login',async()=>{
+      loginError = '';
       try {
-        local.license = await api('PUT',base+'/activation',{code});
-        edit = refusal = ''; clearCode(); clearCatalog(); announce('已在家庭电脑激活。');
-      } catch(e) { codeError = message(e); }
+        pending = await api('POST',base+'/login/start',{label:$('#label').value.trim()});
+        timer = setTimeout(poll,2000);
+        announce('请打开登录页，核对 ' + pending.check);
+      } catch(e) { loginError = message(e); await load(); }
     });
-    (codeError ? $('#code') : $('#catalog')).focus();
   };
+  $('#cancel-login').onclick = () => run('cancel',async()=>{
+    const { attemptId } = pending;
+    clearPair();
+    try { await api('POST',base+'/login/cancel',{attemptId}); }
+    catch(e) { if (e.status !== 410) loginError = message(e); }
+  });
   $('#reload').onclick = load;
-  addEventListener('pagehide',clearCode);
-  addEventListener('pageshow',e=>{ if (e.persisted) { clearCatalog(); edit = refusal = ''; load(); } });
+  addEventListener('pagehide',clearPair);
+  addEventListener('pageshow',e=>{ if (e.persisted) { clearCatalog(); edit = loginError = ''; load(); } });
   load();
 })();
 </script></body></html>`;

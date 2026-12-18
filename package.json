@@ -32,10 +32,6 @@
     "*.css"
   ],
   "exports": {
-    "./member-code": {
-      "types": "./dist/app/member/code.d.ts",
-      "default": "./dist/app/member/code.js"
-    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "default": "./dist/schema/index.js"

@@ -629,7 +629,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: r.retryMs ? 429 : 401, json: { error: r.retryMs ? 'locked' : 'pin', ...(r.retryMs ? { retryMs: r.retryMs } : {}) } };
     }
     const vaultRequest = p === '/api/parent/vault' || p.startsWith('/api/parent/vault/');
-    const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware');
+    const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware') || p === '/api/parent/member' || p.startsWith('/api/parent/member/');
     if (who !== 'local' && !isKidPath(p) && (who === 'anon' || privateRequest)) {
       const pin = await ctx.access.pinSet();
       if (privateRequest && !pin) return { status: 403, json: { error: 'local_only' } };
@@ -1486,9 +1486,20 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       let r: RouteResult;
       try {
         const pathname = new URL(req.url ?? '/', 'http://x').pathname;
-        if (pathname.startsWith('/api/parent/member/') && ['POST', 'PUT', 'DELETE'].includes(req.method ?? '') &&
-          (req.headers['sec-fetch-site'] === 'cross-site' || req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
-          throw new UsageError('请从家长端的会员页面操作。');
+        if (pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/')) {
+          const { host, origin } = req.headers;
+          const info = ctx.listen?.();
+          const scheme = info?.https ? 'https' : 'http';
+          const addr = req.socket.localAddress?.replace(/^::ffff:/, '');
+          const hosts = ['127.0.0.1', 'localhost', '[::1]', info && new URL(info.name).hostname, addr?.includes(':') ? '[' + addr + ']' : addr];
+          const here = new URL(scheme + '://' + (host || 'invalid'));
+          const writing = req.method !== 'GET' && req.method !== 'HEAD';
+          if (!host || !hosts.includes(here.hostname) || here.host !== host.toLowerCase() ||
+              Number(here.port || (info?.https ? 443 : 80)) !== req.socket.localPort ||
+              ((origin || writing) && origin !== here.origin) || req.headers['sec-fetch-site'] === 'cross-site' ||
+              (writing && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
+            throw new UsageError('请从家长端的会员页面操作。');
+          }
         }
         const upload = req.method === 'POST' && (pathname === '/api/parent/books/upload' || pathname === '/api/parent/books/import' || pathname === '/api/parent/courseware/upload' || pathname === '/api/kid/courseware/upload') ? req : undefined;
         const body = upload || req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req);

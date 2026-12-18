@@ -133,6 +133,22 @@ const has = (issues: { text: string; line?: number }[], word: string, line?: num
 // ---- 例子与判分(activity eval)----
 {
   const { gradeRun, kidPrompt, parseExamples } = await import('../src/app/activity-eval-rules.ts');
+  {
+    const { parseBoard } = await import('../src/board/parse.ts');
+    const { fitSection } = await import('../src/board/lesson-fit.ts');
+    const { lessonInit, lessonStep, lessonSection, lessonPage } = await import('../src/board/lesson.ts');
+    const empty = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+      id: '作业', kind: 'photo', title: '作业本', day: '2026-12-18', pick: true, photos: [],
+    } } });
+    const reply = (text: string) => fitSection(parseBoard(text).section, empty, { book: null }).section;
+    const passes = (text: string) => gradeRun(['示范写法: 欢送'], [{ kid: '欢送怎么写？', section: reply(text) }])[0].pass;
+    const demo = '[[写 欢送]]\n欢送，我写给你看。';
+    const shown = lessonSection(empty, reply(demo), '1');
+    check('空作业本直接问写法，开口就有田字格，不要求提交', passes(demo) && shown.hanzi?.text === '欢送' && lessonPage(shown)?.open.length === 0);
+    check('示范写法只接受指定字词，拒绝只念、说完才写、长篇讲解和示范后请写', [
+      '欢送，我拆开说。', '欢送。[[写 欢送]]', '[[写 送]]\n送。', demo + '\n先看左边。\n再看右边。', demo + '[[请 写]]',
+    ].every(text => !passes(text)));
+  }
   const ex2 = parseExamples(readFileSync(join(PACKAGE_AGENTS_DIR, 'chinese-tutor', 'activities', '看图说话.例子.md'), 'utf8'));
   check('看图说话的例子:没有要改的;带图的三个,图在包里的 例子图/', ex2.activity === '看图说话' && ex2.issues.length === 0 && ex2.examples.map((e) => e.name).join() === '还没拍图,一幅图,四幅图一口气说,说不出就给两个挑' && ex2.examples.flatMap((e) => e.photos).every((p) => existsSync(join(PACKAGE_AGENTS_DIR, 'chinese-tutor', 'activities', p))), JSON.stringify(ex2.examples.map((e) => [e.name, e.photos])));
   const ph = parseExamples('---\nactivity: x\n---\n## 带图\n照片: a.jpg, b.png\n孩子: 这是我的\n判:\n- 放过整段\n## 光有图\n照片: c.gif\n判:\n- 放过整段\n');

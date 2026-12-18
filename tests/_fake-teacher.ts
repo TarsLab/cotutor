@@ -111,6 +111,7 @@ export function teacherReply(body: ChatBody): FakeReply {
   // 作业本(tests/homework.test.ts):翻到以前那一天
   if (prompt.includes('底: "作业本') && msg.includes('翻那天')) parts.push('我们看那天的作业。[[翻 11月20日]]\n你还记得这一题吗?');
   // 老师写给他看(tests/board-page.test.ts、scripts/probe-hanzi-card.mjs):圈了再写几个汉字弹田字格;「写算式」写在白纸条上;「白纸写鼓」翻到白纸写
+  if (prompt.includes('底: "作业本') && msg.includes('欢送怎么写')) return { text: '[[写 欢送]]\n欢送，我写给你看。' };
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写给我看')) parts.push('闪电，就这样写。[[看 第 3 题]] [[圈 心理辅导室]] [[写 闪电]]\n你照着写进括号里。[[请 写]]');
   if ((prompt.includes('底: "孩子拍的作业照片') || prompt.includes('底: "作业本')) && msg.includes('写算式')) parts.push('我们列个算式。[[看 第 3 题]] [[写 23 + 18 =]]\n你算一算。');
   if (msg.includes('想看数花瓣') && prompt.includes('可演示 1')) return { text: '点开课本例题，看看多一朵花要多跳几格。[[演示 1]]' };

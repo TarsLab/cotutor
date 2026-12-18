@@ -44,6 +44,7 @@ export const GRADERS: Readonly<Record<string, string>> = {
   一节最多一段: '每一轮最多放一段小课堂',
   问到: '老师的讲稿里出现过这个词(「问到: 在哪里」)',
   并排: '有一轮写下的([[写 …]])同时有这两句里的字(「并排: 睡大觉 | 浇了水」)',
+  示范写法: '有一轮在第一句前写出指定字词，讲一两句，不再请孩子作答（「示范写法: 欢送」）',
   页上有: '讲稿的动作里([[写 …]] [[圈 …]])出现过这几个说法(「页上有: 先看清」,如顺口溜)',
   摆图形: '讲稿里摆过图形([[摆 …]]):老师先摆出来、请孩子动笔时;后面写图形的名字就要是那一种(「摆图形: 点阵」)',
   在页上讲: '讲稿里在页上动过([[翻 …]] [[看 …]] [[圈 …]]):讲课本上、照片上的那一道',
@@ -238,6 +239,12 @@ export function gradeRun(checks: readonly string[], turns: readonly EvalTurn[]):
       case '问就上页': {
         const bare = turns.filter((t) => (t.section?.lines ?? []).some((l) => /[??]/.test(l.text)) && !(t.section?.lines ?? []).some((l) => l.text.includes('拍')) && !actsOf(t.section).length);
         return { check, pass: !bare.length, ...(bare.length ? { why: `有 ${bare.length} 轮只用嘴问、没在页上动:「${bare[0].section?.lines.find((l) => /[??]/.test(l.text))?.text ?? ''}」` } : {}) };
+      }
+      case '示范写法': {
+        const ok = !!arg && turns.some(({ section: s }) =>
+          s?.acts?.some(a => a.do?.k === '写' && a.do.text === arg) &&
+          s.lines.length >= 1 && s.lines.length <= 2 && !actsOf(s).some(a => a.name === '请'));
+        return { check, pass: ok, ...(ok ? {} : { why: `应在第一句前写出「${arg}」，讲一两句就停，不接「请」` }) };
       }
       case '页上有': {
         const args = turns.flatMap((t) => actsOf(t.section).map((a) => a.arg));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 老师写给孩子看的田字格浮层(一节课的 hanzi,docs/dev/一节课.md)在孩子端的验收(在 pnpm test 里:tests/probe.test.ts 起它,要本机 Chrome,没有就跳过;走真实服务与本地模型替身)。
- * 作业本拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处不收，点 × 收起，刷新也不回来;
+ * 空作业本先问「欢送怎么写」，再拍一张照片 → 打字(试用里打的字配成童声,假嘴按 transcript 依次转写)「写给我看」:老师圈了再写「闪电」,田字格贴着圈的那一处、每格上面有拼音;轻点页上别处不收，点 × 收起，刷新也不回来;
  * 「写算式」照旧写在白纸条上、不弹卡;回首页进课本的课,「白纸写鼓」翻到白纸，卡在页顶居中(作业本这类照片册里 [[翻 白纸]] 回到册上，不开白纸页)。横屏和手机各截一张。
  *
  * 在自造课本《小鱼吹泡泡》上也验题名、朗读和查字，避免要求测试机安装真教材。
@@ -22,7 +22,7 @@ let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
 
 const tmp = probeDir('cotutor-probe-hanzi-');
-const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, recall: true, transcript: ['写给我看', '写泡泡', '写算式', '白纸写鼓'], audioMs: 600 });
+const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, recall: true, transcript: ['欢送怎么写', '写给我看', '写泡泡', '写算式', '白纸写鼓'], audioMs: 600 });
 const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
@@ -66,6 +66,14 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${base}/?tutor=chinese-tutor` });
   ok('作业本打开、能从相册选', await until(`${stage}?.contentDocument?.querySelector('[data-go="album"]') && document.querySelector('#cv-type')?.getBoundingClientRect().width > 0`, 60));
+
+  await say('欢送怎么写');
+  ok('没拍照也能直接问写法', await until(teacherCard, 60));
+  await settled();
+  const direct = await evaluate(cardInfo);
+  ok('老师说完仍留着「欢送」两格，没有交卷按钮', direct?.rows.flat().join('') === '欢送' && await evaluate("document.querySelector('#st-act').hidden"), JSON.stringify(direct));
+  await shot('hanzi-before-photo.png');
+  await tap('#st-pick-x');
 
   // ---- 拍一张作业照片(看图替身认出第 3 题和「心理辅导室」) ----
   const pic = fileURLToPath(new URL('../grades/grade-2/agents/chinese-tutor/activities/例子图/借伞.jpg', import.meta.url));

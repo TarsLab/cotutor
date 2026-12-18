@@ -193,7 +193,7 @@ export function lessonName(lessons: readonly BookLesson[], l: BookLesson): strin
  * 课本、练习册的块从分块读回来(zoneBlocks;练习册的块都带 area);照片的题由 ./photo.ts 换成同样的块(带 area)
  */
 export interface BookBlock {
-  /** 英语原页可能印着数字、字母或图标，念法从对应的小块取得。 */
+  /** 英语分块和数学小题可用单独的念法描述图标、数字和符号。 */
   say?: string;
   guide?: { id: string; script: NonNullable<Zone['explanation']> };
   /** group 可包含成组的材料行，也可只包住小块或作答区。 */
@@ -304,7 +304,7 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
     for (const node of ns) {
       const at = out.length;
       opts.onBlock?.(at, node.z.id);
-      const more = { ...(layout === 'english' && node.z.say ? { say: node.z.say } : {}), ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
+      const more = { ...((layout === 'english' || (layout === 'math' && node.z.kind === 'sub')) && node.z.say ? { say: node.z.say } : {}), ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
       if (node.refs.length) { const area = opts.area || node.z.explanation ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }
       walk(node.kids);
@@ -412,9 +412,11 @@ export interface ReadText {
   column?: boolean;
   /** 英文(拍的英语书,src/chalk/kit/photo.ts 的 photoReadTexts):合成时句与句空一格,单词之间逗号 */
   lang?: 'en';
-  /** 一截对应一组原页行框。英文念法可能不同于印刷字，不能按字母逐一对齐。 */
-  sentenceRows?: BookBlock['refs'][];
+  /** 读法不同于纸面时直接记录每截原行。同行多句按去空白后的字位取左闭右开区间。 */
+  sentenceRows?: ReadRow[][];
 }
+
+type ReadRow = BookBlock['refs'][number] & { span?: [number, number] };
 
 /** 英语书读完一个活动停。图上的物件保留单击念法，避免连续播放时重复读标签。 */
 function englishReads(blocks: readonly BookBlock[]): ReadText[] {
@@ -584,7 +586,7 @@ export function bookPlaybackTexts(pages: readonly BookPage[], blocks: readonly B
 }
 
 /**
- * 数学的算式、题里的空换成念法(合成照它念,页上铺色照数对回去):6×4=□ 念「6乘4等于几」,口诀「一六得（）」念「一六得几」;
+ * 数学的算式、题里的空换成念法(合成照它念,页上铺色按原行和字位):6×4=□ 念「6乘4等于几」,口诀「一六得（）」念「一六得几」;
  * ÷ 除以,− 减,> 大于,别处的（）念括号,□ 方框,○ 圆圈
  * 文字层里丢了的空照位置补回(两个运算号挨着、运算号收尾)
  */
@@ -594,7 +596,7 @@ export function mathSay(text: string): string {
     // 文字层丢了的空:两个运算号挨着、运算号收尾(9×=、8×+8)补一个方框;口诀的括号缺半边
     .replace(/(?<=[×÷+＋−])(?=[=＝×÷+＋−]|$)/g, '□').replace(/[（(]$/, '（）')
     .replace(new RegExp(`[=＝]${blank}?$`), '等于几').replace(new RegExp(`得${blank}$`), '得几')
-    .replace(/−/g, '减').replace(/(?<=[\d)）□○])[-－](?=[\d(（□○])/g, '减')
+    .replace(/个△/g, '个三角形').replace(/≈/g, '约等于').replace(/−/g, '减').replace(/(?<=[\d)）□○])[-－](?=[\d(（□○])/g, '减')
     .replace(/[×✕]/g, '乘').replace(/÷/g, '除以').replace(/[+＋]/g, '加').replace(/[=＝]/g, '等于').replace(/[>＞]/g, '大于').replace(/[<＜]/g, '小于')
     .replace(/[（(][）)]/g, '括号').replace(/□/g, '方框').replace(/[○◯]/g, '圆圈');
 }
@@ -619,13 +621,44 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
   // 算式,和带空的一句口诀(「三六（）」「一六得（）」):一个一截
   const formula = (t: string) => (/^[\d（(□○]/.test(t) && /\d/.test(t) && /[×÷+＋−=＝]/.test(t) && !/\p{Script=Han}{2}/u.test(t)) ||
     /^[一二三四五六七八九]{2}得?(?:[（(][）)]?|□)$/u.test(t);
-  const sayable = (t: string) => /\p{Script=Han}{2}/u.test(t) || formula(t);
+  const sayable = (t: string) => /\p{Script=Han}{2}|\d\p{L}*○\d/u.test(t) || formula(t);
   const out: ReadText[] = [];
   blocks.forEach((b, i) => {
     if (!b.guide && b.kind !== 'example' && b.kind !== 'problem') return;
-    const segs: string[] = [], rows: { n: number; i: number }[] = [];
+    const segs: string[] = [], rows: BookBlock['refs'] = [], sentenceRows: ReadRow[][] = [];
+    // 先在原行上切出每一句，再用念法配音。换算符、补方框都不会移动下一句的起点。
+    // 分子、分母散在几行时，念的是小题名，整道小题的字行共同高亮。
+    const append = (raw: string, refs: BookBlock['refs']) => {
+      const text = raw.replace(/\s+/g, '');
+      const spoken = endStop(mathSay(text));
+      segs.push(spoken);
+      const cuts = readSentences(spoken);
+      const original = readSentences(text);
+      const lines = refs.map(r => lineOf(r)!.text.replace(/\s+/g, ''));
+      const sizes = lines.map(t => Array.from(t).length);
+      const source = lines.join('');
+      const first = source.indexOf(text);
+      const literal = first >= 0 && cuts.length === original.length;
+      let at = first > 0 ? Array.from(source.slice(0, first)).length : 0;
+      rows.push(...refs);
+      for (const [k, sent] of cuts.entries()) {
+        const start = at;
+        if (literal) at += Array.from(original[k]).length;
+        if (!/[\p{L}\p{N}]/u.test(sent)) continue;
+        if (!literal) { sentenceRows.push(refs); continue; }
+        let offset = 0;
+        const pieces: ReadRow[] = [];
+        for (const [j, r] of refs.entries()) {
+          const size = sizes[j];
+          const a = Math.max(0, start - offset), b = Math.min(size, at - offset);
+          if (a < b) pieces.push({ ...r, span: [a, b] });
+          offset += size;
+        }
+        sentenceRows.push(pieces);
+      }
+    };
     let prose = '', proseRows: { n: number; i: number }[] = [];
-    const flush = () => { if (prose) { segs.push(endStop(mathSay(prose))); rows.push(...proseRows); } prose = ''; proseRows = []; };
+    const flush = () => { if (prose) append(prose, proseRows); prose = ''; proseRows = []; };
     for (let j = i, end = i + (b.kids ?? 0); j <= end; j++) {
       const x = blocks[j];
       if (j > i && (x.kind === 'example' || x.kind === 'problem' || skip.has(x.kind))) { j += x.kids ?? 0; continue; }
@@ -634,8 +667,15 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
       if (x.kind === 'sub') {
         flush();
         // 问句后面单印的「=（）」是写算式的空,不念
-        const raw = /[○□]/.test(x.label ?? '') ? x.label! : refs.map((r) => lineOf(r)!.text).join('').replace(/\s+/g, '').replace(/(?<=[。！？])[=＝](?:□|[（(][）)])?$/, '');
-        if (sayable(raw.replace(/\s+/g, ''))) { segs.push(endStop(mathSay(raw))); rows.push(...refs); }
+        const labeled = /[○□]/.test(x.label ?? '');
+        const raw = labeled ? x.label! : refs.map((r) => lineOf(r)!.text).join('').replace(/\s+/g, '').replace(/(?<=[。！？])[=＝](?:□|[（(][）)])?$/, '');
+        const compact = raw.replace(/\s+/g, '');
+        const spoken = x.say?.trim();
+        // 数字卡片、竖式及以图代数的小题，文字层可能只剩数字或连续的运算符。
+        // 只借用小题的完整念法。自动拼接的数字串、整道题的讲解都不作补读。
+        const fragmented = (/^[=＝]$/.test(compact) && spoken?.endsWith('？')) || (!sayable(compact) && /\d/.test(compact)) || (/[×÷+−=]{2}/.test(compact) && /\p{Script=Han}/u.test(compact));
+        if (!labeled && refs.length && fragmented && spoken && /\p{Script=Han}/u.test(spoken) && /[。！？]$/.test(spoken) && spoken !== mathSay(compact)) append(spoken, refs);
+        else if (sayable(compact)) append(raw, refs);
         continue;
       }
       // 图上一样的小字(一排「酸奶」)一块里印了好几回,不念
@@ -645,7 +685,7 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
         if (short.filter((u) => u === t).length > 1) return;
         // 题干折到下一行的那一截(「或“×”。」)接着读;不接着的要像句话
         if (!(sayable(t) || (prose && !/[。！？]$/.test(prose) && /\p{Script=Han}/u.test(t)))) return;
-        if (formula(t)) { flush(); segs.push(endStop(mathSay(t))); rows.push(r); return; }
+        if (formula(t)) { flush(); append(t, [r]); return; }
         prose += t; proseRows.push(r);
       });
       flush();
@@ -654,7 +694,7 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
     // 原图独占的一题或数学游戏也能点播。图中没有可朗读的字时，仍用真实页框定位。
     if (!sents.length && b.guide) sents.push(b.label ?? b.guide.script.methods[0].name);
     const line = rows[0] ?? b.refs[0] ?? (b.guide && b.area ? { n: b.area.n, i: -1 } : undefined);
-    if (sents.length && line) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line, ...(b.guide ? { guide: b.guide, area: b.area } : {}) });
+    if (sents.length && line) out.push({ no: out.length + 1, label: b.label ?? `第${out.length + 1}题`, sents, rows, line, ...(sentenceRows.length === sents.length ? { sentenceRows } : {}), ...(b.guide ? { guide: b.guide, area: b.area } : {}) });
   });
   return out;
 }
@@ -994,10 +1034,13 @@ function refsBox(pages: readonly BookPage[], sheets: readonly BookSheet[], refs:
 }
 
 /** 那几行在场景里各自的框(照行的先后):老师「看」的那一块,舞台照它一行一行刷 */
-function refsRows(pages: readonly BookPage[], sheets: readonly BookSheet[], refs: readonly { n: number; i: number }[]): Box[] {
+function refsRows(pages: readonly BookPage[], sheets: readonly BookSheet[], refs: readonly ReadRow[]): Box[] {
   return refs.flatMap((r) => {
     const p = pages.find((x) => x.n === r.n), sh = sheetOf(sheets, r.n), l = p?.lines[r.i];
-    return p && sh && l ? [lineBox(sh, l)] : [];
+    if (!sh || !l) return [];
+    if (!r.span) return [lineBox(sh, l)];
+    const chars = l.chars.filter(ch => !/\s/.test(ch.c)).slice(...r.span);
+    return [chars.length ? union(chars.map(ch => charBox(sh, l, ch)))! : lineBox(sh, l)];
   });
 }
 

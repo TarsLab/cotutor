@@ -200,18 +200,18 @@ try {
   const zones = await bookZones(wsx.paths.textbooks, cache, ix);
   const parts = bookReadParts(at.pages, sheets, zoneBlocks(at.pages, pickZones(zones, at.pages.map((p) => p.n)).pages, ix.layout));
   const k6 = parts.findIndex((p) => p.no === 6), k7 = parts.findIndex((p) => p.no === 7);
-  /** 第 k 块第 s 截在屏幕上的中点(窗停稳了再量);不在窗里就滚过去 */
-  const clausePt = async (k, sn, pageParts = parts) => {
+  /** 原页框在屏幕上的中点(窗停稳了再量);不在窗里就滚过去 */
+  const boxPt = async (b) => {
     for (let i = 0; i < 3; i++) {
       let c = await camera();
       for (let j = 0; j < 20; j++) { await sleep(300); const n = await camera(); if (n.ty === c.ty && n.tx === c.tx) break; c = n; }
-      const b = pageParts[k].says[sn][0];
       const x = c.left + c.tx + (b[0] + b[2]) / 2 * c.s, y = c.top + c.ty + (b[1] + b[3]) / 2 * c.s;
       if (y > c.top + 90 && y < c.top + c.h - 60) return { x, y };
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.left + c.w / 2, y: c.top + c.h / 2, deltaX: 0, deltaY: y - (c.top + c.h / 2) });
     }
     return null;
   };
+  const clausePt = (k, sn, pageParts = parts) => boxPt(pageParts[k].says[sn][0]);
 
   // 高亮在 loading 时就能出现。音频真正起播时再核对段首，不能只等第一个绘制帧。
   const started = (k, s = 0) => until(litSay(k + '.' + s) + ' && ' + reading, 5000);
@@ -389,11 +389,14 @@ try {
   await open();
   await sleep(250);
   await press('#reader-speeds button[data-r="0.75"]');
+  const beforePaper = frames.length;
   await tapAt(titlePt.x, titlePt.y);
-  await sleep(400);
-  ok('点纸面收起，没有停读或跳段', await evaluate(reader + '.hidden') && await evaluate(reading) && (await lit())[0]?.say === '0.0');
+  // 收起时核对题名。四个字很快就读完，稍后要看是否报了停读或跳段，底色可以正常往下走。
+  const closedAtTitle = await until(reader + '.hidden && ' + reading + ' && ' + litSay('0.0'), 1000);
   await open();
   await sleep(250);
+  const interrupted = frames.slice(beforePaper).find((f) => f.t === 'board' && f.body?.k === 'read');
+  ok('点纸面收起，没有停读或跳段', Boolean(closedAtTitle) && await evaluate(reading) && !interrupted, JSON.stringify({ closedAtTitle, interrupted }));
   await press('#reader-next');
   await started(1);
   await press('#cv-hold');
@@ -492,17 +495,15 @@ try {
     await hearProblem(0);
     console.log('  ', await shot('6-数学一道题.png'));
     if (mparts.length > 1) await hearProblem(1);
-    // 按住题里的一个汉字:弹田字格
-    const hk = mparts.findIndex((pt) => /\p{Script=Han}{2}/u.test(pt.sents[0]));
-    const c = await camera(), bx = mparts[hk].says[0][0];
-    const cx = c.left + c.tx + (bx[0] + Math.min(bx[2], bx[0] + 24)) / 2 * c.s, cy = c.top + c.ty + (bx[1] + bx[3]) / 2 * c.s;
-    if (cy < c.top + 60 || cy > c.top + c.h - 40) await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.left + c.w / 2, y: c.top + c.h / 2, deltaX: 0, deltaY: cy - (c.top + c.h / 2) });
-    await sleep(800);
-    const c2 = await camera();
-    const hx = c2.left + c2.tx + (bx[0] + Math.min(bx[2], bx[0] + 24)) / 2 * c2.s, hy = c2.top + c2.ty + (bx[1] + bx[3]) / 2 * c2.s;
+    // 算式念成话后也有汉字。按原页「补全口诀」的「补」字框查字。
+    const box = bookFind(mat.pages, msheets, '补');
+    const point = box && await boxPt(box);
+    if (!point) throw new Error('数学课本里找不到「补」字');
+    const { x: hx, y: hy } = point, beforePick = frames.length;
     await mouse('mouseMoved', hx, hy); await mouse('mousePressed', hx, hy); await sleep(700); await mouse('mouseReleased', hx, hy);
     await sleep(800);
-    ok('数学页按住一个字:弹田字格', !(await evaluate(`document.querySelector('#st-pick').hidden`)), JSON.stringify({ hk, first: mparts[hk]?.sents[0] }));
+    const picked = frames.slice(beforePick).find((f) => f.t === 'board' && f.body?.k === 'pick')?.body?.text;
+    ok('数学页按住一个字:弹田字格', picked === '补' && await evaluate(`!!document.querySelector('#st-pick[data-kind="tianzige"]:not([hidden]) .hz')`), JSON.stringify({ picked }));
     console.log('  ', await shot('7-数学按住字.png'));
   }
 

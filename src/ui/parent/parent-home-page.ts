@@ -270,7 +270,7 @@ ${pageDomJs(3200)}
   // 学科色服务端定好随老师下发(src/ui/shared/tutor-color.ts)
   const avatar = (t) => { const el = h('span', { class: 'av', style: 'color:' + t.color }); el.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"></circle></svg>'; const f = h('span', { class: 'face' }); if (t.avatar && /\.(png|jpe?g|webp|svg)$/i.test(t.avatar)) f.append(h('img', { src: '/api/kid/avatar/' + t.name, alt: '' })); else f.textContent = t.avatar || (t.subject || t.display || '?').slice(0, 1); el.append(f); return el; };
   // 方砖在「每天都在」里的那句:点进去老师怎么带(参数都空着,老师先请孩子拍材料)
-  const TILE_NOTE = { textbook: '翻开这一科的课本:预习新课、复习学过的都在这里,孩子先说想看哪一课', check: '作业写完拍给老师,一次看一处、改一处', talk: '孩子拍今天学的那页,看着页先跟读,再用英文一问一答' };
+  const TILE_NOTE = { textbook: '翻开这一科的课本:预习新课、复习学过的都在这里,孩子先说想看哪一课', englishTextbook: '在课本页选好一册英语 PDF，孩子就能点封面翻到一个单元', check: '作业写完拍给老师,一次看一处、改一处', talk: '孩子拍今天学的那页,看着页先跟读,再用英文一问一答' };
   const sw = (on, label, click, disabled) => h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, disabled: disabled || null, on: { click } });
   const md = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
   const WIDE = window.matchMedia('(min-width:1000px)');

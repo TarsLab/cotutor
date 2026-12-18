@@ -3,7 +3,7 @@
  * 册(课本、作业本、练习册)铺封面,不用这里的图(kid-page 的 coverArt);这里是其余入口的图：
  * - 方砖(TILE_ART,按老师的 mark 挑,三门主科各一套,别的老师用不带学科内容的一套):课本 = 书页,
  *   检查作业 = 作业本 + 放大镜(检查作业铺作业本时是封面,这张只给没铺作业本的),口语课 = 说话的气泡 + 孩子;
- *   语数课本有 PDF 才出，英语课本铺英语书。
+ *   英语的「课本」铺照片册「英语书」，「英语课本」和语数课本有 PDF 才出。
  * - 家长排的 activity(ACT_ART):按页底挑课本、照片册或练习册的图，其余用说话的气泡。
  * - 语文听写用两列田字格和一支笔，单词本卡的四线格由 card.css 绘制。
  * 都是 viewBox 0 0 150 210,铺满框;currentColor = 学科色(卡上的 --sc),浅色线是固定的米色 / 灰蓝。学科特色只在图里,点了和 activity 按钮一样(见 kid-page 的 pickButton)。
@@ -39,7 +39,7 @@ const talk = (txt: string, size: number, font: string): string =>
 /** 课本:竖的一页,夹一根学科色的书签(家长排的铺课本的 activity;课本方砖没有封面时兜底) */
 const BOOK_PAGE = '<rect x="30" y="26" width="90" height="140" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"></rect><path d="M44 52 H106 M44 68 H106 M44 84 H100 M44 100 H106 M44 116 H92 M44 132 H106" stroke="#d9b97a" stroke-width="3" stroke-linecap="round"></path><path d="M96 22 V60 L103 53 L110 60 V22" fill="currentColor"></path>';
 
-const set = (c: string, t: string): TileArt => ({ textbook: BOOK_PAGE, check: c, talk: t });
+const set = (c: string, t: string): TileArt => ({ textbook: BOOK_PAGE, englishTextbook: BOOK_PAGE, check: c, talk: t });
 
 export const TILE_ART: Readonly<Record<BoardMarkId | 'plain', TileArt>> = {
   yuwen: set(check('天 地 人', '日 月 水', 14, SONG), talk('你好', 20, SONG)),

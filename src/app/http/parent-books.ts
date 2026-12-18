@@ -264,7 +264,7 @@ async function chooseBook(ctx: AppContext, path: string, url: URL, file: string)
     if (on === '1') shelf.add(titleOf(file));
     else shelf.delete(titleOf(file));
     patch = { shelf: shelf.size ? [...shelf] : null };
-  } else patch = path === '/auto' ? { book: null, bookTerm: null } : { book: titleOf(file), bookTerm: t.season };
+  } else patch = path === '/auto' ? { book: null, bookTerm: null } : { book: titleOf(file), bookTerm: t.series.includes(file) ? null : t.season };
   await patchConfig(ws, { tutors: { [t.tutor]: patch } });
   await ctx.reload();
 }

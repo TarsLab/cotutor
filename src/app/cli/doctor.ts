@@ -345,6 +345,7 @@ export async function doctorWorkspace(
         for (const t of HOME_TILES) {
           if (!tutorTiles(tc).includes(t.id) || (await usableActivity(ws, name, t.activity))?.base !== 'textbook') continue;
           const ready = await bookReady(ws, name, now);
+          if (!ready && 'optionalBook' in t && t.optionalBook) continue;
           push({ name: `tutor.${name}.textbook`, ok: ready, required: false, detail: ready ? `${tc.display}的「${t.activity}」有课本可铺` : `${tc.display}的「${t.activity}」:${noBookNote(tc.subject)}`, fix: ready ? undefined : `教材文件夹在 ${redactHome(ws.paths.textbooks)}` });
         }
       }

@@ -10,7 +10,7 @@ import { vaultZonesDir, writeZonePages, zonePageFiles } from '../../memory/textb
 import { bookShelf } from '../../memory/textbook-shelf.ts';
 import { listActivities } from '../../runtime/activities.ts';
 import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
-import { HOME_TILES, tutorTiles, canonicalSubject, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { HOME_TILES, tutorTiles, canonicalSubject, englishSeriesTitle, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
 import { UsageError } from '../workspace.ts';
 
 const INBOX = '待整理';
@@ -36,9 +36,11 @@ async function bookTeachers(ws: Workspace) {
       activities.push(ref.name);
     }
     if (!activities.length) continue;
-    const onHome = config.enabled && !config.hidden && HOME_TILES.some((t) => activities.includes(t.activity) && tutorTiles(config).includes(t.id));
+    const tiles = HOME_TILES.filter(t => activities.includes(t.activity));
+    const onHome = config.enabled && !config.hidden && tiles.some(t => tutorTiles(config).includes(t.id));
+    const optionalBook = tiles.length > 0 && tiles.every(t => 'optionalBook' in t && t.optionalBook);
     const order = tutorOrder(ws).indexOf(tutor);
-    tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject), activities, onHome, order });
+    tutors.push({ tutor, display: config.display, subject: canonicalSubject(config.subject), activities, onHome, optionalBook, order });
   }
   return tutors.sort((a, b) => (a.order < 0 ? Infinity : a.order) - (b.order < 0 ? Infinity : b.order));
 }
@@ -78,7 +80,7 @@ export async function bookNeeds(ws: Workspace, now = new Date()) {
 
 export async function inboxCommand(ws: Workspace, now = new Date()) {
   const [files, teachers] = await Promise.all([inboxFiles(ws), bookNeeds(ws, now)]);
-  return { files, teachers: teachers.map(({ tutor, display, subject, grade, half, books }) => ({ tutor, display, subject, grade, half, books })) };
+  return { files, teachers: teachers.map(({ tutor, display, subject, grade, half, books, series }) => ({ tutor, display, subject, grade, half, books, series })) };
 }
 
 export function bookHealth(index: BookIndex) {
@@ -104,12 +106,13 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
   if (!sourceName(file)) throw new UsageError('请给待整理里 PDF 的原文件名');
   const name = /\.pdf$/i.test(title) ? title : `${title}.pdf`;
   const parts = /^(.+?)(十一|十二|[一二三四五六七八九十])年级([上下])册-(\S(?:.*\S)?)$/u.exec(name.slice(0, -4));
-  if (!parts || !SAFE.test(name) || /\p{Cc}/u.test(name)) throw new UsageError('册名写成「学科＋几年级＋上册或下册-版本」，如 数学二年级上册-人教版');
-  const edition = matchEdition(canonicalSubject(parts[1]) ?? parts[1], parts[4]);
-  if (edition.kind === 'ambiguous') {
+  const subject = parts?.[1] ?? (englishSeriesTitle(name) ? '英语' : null);
+  if (!subject || !SAFE.test(name) || /\p{Cc}/u.test(name)) throw new UsageError("校内册名写成「学科＋几年级＋上册或下册-版本」，如 数学二年级上册-人教版。校外英语写成「英语-系列名和级别」，如 英语-Kid's Box 2");
+  const edition = parts && matchEdition(canonicalSubject(subject) ?? subject, parts[4]);
+  if (parts && edition?.kind === 'ambiguous') {
     throw new UsageError(`${parts[1]}的「${parts[4]}」有 ${edition.choices.length} 套：${edition.choices.map((e) => e.name).join('、')}。看封面或版权页上的主编，把版本写全`);
   }
-  if (!(await bookTeachers(ws)).some((t) => t.subject === parts[1])) throw new UsageError(`没有铺课本的「${parts[1]}」老师；用 cotutor textbook inbox 看学科`);
+  if (!(await bookTeachers(ws)).some((t) => t.subject === subject)) throw new UsageError(`没有铺课本的「${subject}」老师；用 cotutor textbook inbox 看学科`);
 
   const root = ws.paths.textbooks;
   const source = join(await inboxDir(ws), file);
@@ -146,8 +149,8 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
     await unlink(source);
   }
   // 表里没有的版本照样放(旧书、地方版),只请助手和家长核对一下写法。
-  const editionNote = edition.kind === 'unknown'
-    ? `版本「${parts[4]}」不在${canonicalSubject(parts[1])}的版本表里，照国家中小学智慧教育平台的写法核对：${edition.editions.map((e) => e.name).join('、')}`
+  const editionNote = parts && edition?.kind === 'unknown'
+    ? `版本「${parts[4]}」不在${canonicalSubject(subject)}的版本表里，照国家中小学智慧教育平台的写法核对：${edition.editions.map((e) => e.name).join('、')}`
     : null;
   return { file: name, sha: index.sha, from, health: bookHealth(index), editionNote };
 }

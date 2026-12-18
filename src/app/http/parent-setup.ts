@@ -55,7 +55,7 @@ export async function setupSteps(ctx: AppContext): Promise<SetupStep[]> {
   ];
   if (profile) steps.push({ id: 'semester', done: profile.ok, required: true, title: '告诉老师孩子几年级', detail: profile.ok ? profile.detail : '老师要知道现在是几年级哪个学期,才讲得对。', grades: !profile.ok });
   for (const n of await bookNeeds(ctx.ws, ctx.now())) {
-    if (!n.onHome || n.books.length || steps.some((s) => s.id === 'book-' + n.subject)) continue;
+    if (!n.onHome || n.optionalBook || n.books.length || steps.some((s) => s.id === 'book-' + n.subject)) continue;
     steps.push({ id: 'book-' + n.subject, done: false, required: true, title: '传这学期的' + (n.subject ?? '') + '课本',
       detail: n.active ? '现在用的是《' + n.active.replace(/\.pdf$/i, '') + '》。' : '放好以后，孩子就能跟老师翻课本。',
       link: { href: '/parent/books', text: '去传 ›' } });

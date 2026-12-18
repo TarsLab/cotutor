@@ -76,7 +76,9 @@ export async function parentHome(ctx: AppContext): Promise<Record<string, unknow
       if (!existsSync(activityFile(ctx.ws.root, name, t.activity))) continue;
       const act = await usableActivity(ctx.ws, name, t.activity);
       const need = act?.base === 'textbook' ? needs.find((n) => n.tutor === name) : null;
-      const noBook = need && !need.books.length ? noBookNote(need.subject) : null;
+      let noBook: string | null = null;
+      if (need && !need.books.length && !need.optionalBook) noBook = noBookNote(need.subject);
+      if (need?.optionalBook && !need.all.length) noBook = '放好英语 PDF 后，孩子就能从这里翻书。';
       out.push({ id: t.id, label: t.activity, on: on.includes(t.id), usable: Boolean(act), ...(noBook ? { noBook } : {}), ...(need?.active ? { usingBook: need.active.replace(/\.pdf$/i, '') } : {}) });
     }
     return out;

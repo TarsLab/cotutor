@@ -120,7 +120,7 @@ async function copy(s) {
   $('#modalBody').append(status);
   setTimeout(() => status.remove(), 1500);
 }
-function handoff(words = initPrompt(), task = '看封面和目录，认出学科、年级和版本。扫描本先加一层字，再放好、体检。同名会先问你。有分块包时可在课本页直接导入。') {
+function handoff(words = initPrompt(), task = '看封面和目录，认出学科、年级和版本。校外英语按系列和级别选册。有匹配的分块包时保留原件，其他扫描本先加一层字。同名会先问你。有分块包时可在课本页直接导入。') {
   const step = (name, ...kids) => block('step', h('h3', {}, name), ...kids);
   const shellQuote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
   modal(
@@ -467,17 +467,20 @@ function shelfPage(data) {
         )
       );
     }
-    if (t.chosen) lines.push(block('choice warn',
+    if (t.chosen && t.series.includes(t.active)) lines.push(block('choice',
+      h('span', { class: 'grow' }, '校外系列按级别学，换学期仍用这一本。'),
+      btn('改回自动选书', () => save('auto'), 'quiet')));
+    else if (t.chosen) lines.push(block('choice warn',
       h('span', { class: 'grow' }, (t.term ? '这学期是' + t.term + '册。' : '') + '换学期后，回到照档案算的那一册，优先用同一版本。'),
       btn('改回这学期', () => save('auto'), 'quiet')));
     if (!b && t.all.length) lines.push(block('line', note('请选择一册，点「在学这本」。')));
     const others = t.all.filter(file => file !== t.active);
-    if (others.length) lines.push(block('line semester', h('b', {}, '别的学期'), note('打开的按年级排在孩子首页的日常入口后面。')));
+    if (others.length) lines.push(block('line semester', h('b', {}, '其他课本'), note('打开的排在孩子首页的日常入口后面。')));
     for (const file of others) {
       const other = books.find(v => v.file === file);
       if (!other) continue;
       lines.push(block('line other', cover(other, t),
-        block('grow', block('row', h('b', {}, title(file)), t.term && t.books.includes(file) && chip('这学期')),
+        block('grow', block('row', h('b', {}, title(file)), t.series.includes(file) ? chip('校外系列') : t.term && t.books.includes(file) && chip('这学期')),
           h('span', { class: 'meta' }, other.problem || other.pages + ' 页 · ' + other.total + ' 课 · 分块 ' + other.done + '/' + other.total + ' 课'),
           schoolMark(other)),
         block('actions', !other.problem && toggle(file),
@@ -486,8 +489,8 @@ function shelfPage(data) {
           other.total ? lessonLink(file, '', '看一课', t.tutor) : null,
           other.problem && btn('删掉', () => confirmDelete('file', file, file), 'quiet'))));
     }
-    const missing = !t.books.length && t.term ? '还没有' + (t.subject || '') + t.term + '册。' : '';
-    lines.push(block('line', block('grow', note(missing + (t.all.length ? '想加别的学期，把 PDF 传进来，再交给助手放好。' : '把课本 PDF 传进来，再交给助手放好。'))), btn('传课本', showUploads)));
+    const missing = !t.optionalBook && !t.books.length && t.term ? '还没有' + (t.subject || '') + t.term + '册。' : '';
+    lines.push(block('line', block('grow', note(missing + (t.all.length ? '想加别的课本，把 PDF 传进来，再交给助手放好。' : '把课本 PDF 传进来，再交给助手放好。'))), btn('传课本', showUploads)));
     for (const s of stale.filter((s) => t.subject && s.title?.includes(t.subject))) lines.push(oldLine(s));
     elements.push(block('card', ...lines));
   }

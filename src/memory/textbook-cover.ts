@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { englishSeriesTitle } from '../schema/index.ts';
 import { jpegFromDataUrl } from '../shared/jpeg.ts';
 import { bookFile } from './textbook-pdf.ts';
 
@@ -42,6 +43,8 @@ export async function saveCover(dir: string, cacheDir: string, name: string, ima
 
 /** 占位封面上的字:学科(文件名里有就用它)+「二年级 上册」(文件名「语文二年级上册-人教统编版.pdf」里认的;认不出 = 空) */
 export function coverText(name: string, subject: string | null): { title: string; sub: string } {
+  const series = englishSeriesTitle(name);
+  if (series) return { title: '英语', sub: series };
   const base = name.replace(/\.pdf$/i, '');
   const m = /([一二三四五六七八九]年级)\s*([上下]册)?/.exec(base);
   const title = subject && base.includes(subject) ? subject : (m ? base.slice(0, m.index) : base.split(/[-_ ]/)[0]).trim() || base;

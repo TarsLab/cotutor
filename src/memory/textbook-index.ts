@@ -697,12 +697,18 @@ export function buildBookIndex(raw: readonly PdfPage[], meta: { file: string; sh
   const lessons = lessonsOf(rows, pages);
   profile.lessons?.(lessons, pages);
   const decoded = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.filter((c) => c.py).length, 0), 0);
-  const problems: string[] = [];
-  const chars = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.length, 0), 0);
-  if (chars < raw.length * 20) problems.push('这个 PDF 里几乎没有文字(多半是扫描的图),读不出字的位置');
-  if (!pages.some((p) => p.printed !== null)) problems.push('没读到页脚的页码');
-  if (!lessons.length) problems.push('没读到目录');
+  const problems = indexContentProblems(pages, lessons);
   // 零星几处(儿化单印的 r)不算;多了多半是换了一种拼音字体,点读、遮拼音会不准
   if (bad.length > Math.max(5, decoded * 0.01)) problems.push(`有 ${bad.length} 处拼音解不出(如 ${[...new Set(bad)].slice(0, 5).join('、')})`);
   return { v: BOOK_INDEX_VERSION, file: meta.file, sha: meta.sha, title: meta.title, layout, pages, toc: toc.pages, lessons, problems };
+}
+
+/** 扫描件可由分块包补齐文字、页码和目录，体检以实际给孩子看的索引为准。 */
+export function indexContentProblems(pages: readonly BookPage[], lessons: readonly BookLesson[]): string[] {
+  const problems: string[] = [];
+  const chars = pages.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.chars.length, 0), 0);
+  if (chars < pages.length * 20) problems.push('这个 PDF 里几乎没有文字(多半是扫描的图),读不出字的位置');
+  if (!pages.some((p) => p.printed !== null)) problems.push('没读到页脚的页码');
+  if (!lessons.length) problems.push('没读到目录');
+  return problems;
 }

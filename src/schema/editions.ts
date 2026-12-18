@@ -104,3 +104,10 @@ export function bookEdition(name: string) {
 }
 
 export const isTongbianChinese = (name: string): boolean => bookEdition(name)?.edition === '统编版' && name.startsWith('语文');
+
+/** 校外英语按系列和级别命名。学校课本的版本简称仍须配年级、学期，不能走这条路略过主编。 */
+export function englishSeriesTitle(name: string): string | null {
+  const title = /^英语-([^\s./\\-](?:.*\S)?)$/u.exec(name.replace(/\.pdf$/i, ''))?.[1];
+  if (!title || /年级|[上下]册|[/\\\p{Cc}]/u.test(title) || matchEdition('英语', title).kind !== 'unknown') return null;
+  return title;
+}

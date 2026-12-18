@@ -50,11 +50,11 @@ try {
   await call('PATCH', '/api/parent/settings', { tutors: { 'english-tutor': { extras: null }, 'math-tutor': { hidden: false } } });
   const c2 = JSON.parse(readFileSync(cfgFile, 'utf8')) as { tutors: Record<string, { extras?: string[] }> };
   check('extras null = 回到按学科的缺省(字段删掉)', !('extras' in c2.tutors['english-tutor']));
-  // 方砖:家长端列着三块(老师家里有那个 activity 文件的),开关写回 cotutor.json 的 tiles(只记关掉的)
+  // 方砖:家长端列着常驻入口(老师家里有那个 activity 文件的),开关写回 cotutor.json 的 tiles(只记关掉的)
   type TL = { id: string; label: string; on: boolean; usable: boolean };
   const tilesP = (g: PH, n: string): TL[] => (g.tutors.find((t) => t.name === n) as unknown as { tiles: TL[] }).tiles;
   const row = (n: string): string => tilesP(g3, n).map((x) => `${x.id}:${x.label}:${x.on}:${x.usable}`).join();
-  check('家长端列着方砖:语文、数学课本、检查作业,英语课本、检查作业、口语课;都开着、都用得了', row('chinese-tutor') === 'textbook:课本:true:true,check:检查作业:true:true' && row('math-tutor') === row('chinese-tutor') && row('english-tutor') === 'textbook:课本:true:true,check:检查作业:true:true,talk:口语课:true:true', JSON.stringify(tilesP(g3, 'english-tutor')));
+  check('家长端列着方砖:英语的拍照课本、PDF 课本、检查作业、口语课各自开关;都开着、都用得了', row('chinese-tutor') === 'textbook:课本:true:true,check:检查作业:true:true' && row('math-tutor') === row('chinese-tutor') && row('english-tutor') === 'textbook:课本:true:true,englishTextbook:英语课本:true:true,check:检查作业:true:true,talk:口语课:true:true', JSON.stringify(tilesP(g3, 'english-tutor')));
   const prior = '数学二年级下册-试用.pdf';
   mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
   writeFileSync(join(ctx.ws.paths.textbooks, prior), '%PDF');

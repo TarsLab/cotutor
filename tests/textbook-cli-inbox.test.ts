@@ -42,7 +42,7 @@ check('空白封面继续抽读，扫描的和读坏的分开', before.files.fin
 check('待整理不算已安装，孩子首页没有课本', !(await listBooks(books, null)).length && !(await bookReady(ws, 'math-tutor', date)));
 check('inbox 不建整册索引', !(await lstat(cache).catch(() => null)));
 const teacher = before.teachers.find((t) => t.tutor === 'math-tutor');
-check('只列铺课本的老师，列年级、上下册和当前教材', before.teachers.length === 2 && teacher?.grade === '二年级' && teacher.half === '上册' && !teacher.books.length, JSON.stringify(before.teachers));
+check('只列铺课本的老师，列年级、上下册和当前教材', before.teachers.length === 3 && before.teachers.some(t => t.subject === '英语') && teacher?.grade === '二年级' && teacher.half === '上册' && !teacher.books.length, JSON.stringify(before.teachers));
 
 async function refuse(file: string, dest: string, replace = false) {
   try { await adoptCommand(ws, file, dest, { replace }, date); return ''; }
@@ -51,7 +51,18 @@ async function refuse(file: string, dest: string, replace = false) {
 check('校验来源、册名、年级、版本与实际铺课本的老师',
   !!await refuse('../下载 (2).pdf', title) && !!await refuse('链接.pdf', title) && !!await refuse(original, '数学二上册')
   && !!await refuse(original, '数学零年级上册-版本') && !!await refuse(original, '数学二年级上册-')
-  && (await refuse(original, '英语二年级上册-版本')).includes('没有铺课本'));
+  && (await refuse(original, '科学二年级上册-版本')).includes('没有铺课本'));
+check('校外格式不收空名、路径、年级书名和校内版本简称',
+  !!await refuse(original, '英语-') && !!await refuse(original, '英语-../Level 2')
+  && !!await refuse(original, '英语-二年级上册-人教版') && !!await refuse(original, '英语-外研社版'));
+const extra = "英语-Kid's Box 2.pdf";
+const englishPdf = makePdf([['School', 'Unit 1'], ['Unit 2']]);
+await writeFile(join(inbox, '学生用书.pdf'), englishPdf);
+const english = await adoptCommand(ws, '学生用书.pdf', extra.slice(0, -4), {}, date);
+const englishTutor = (await inboxCommand(ws, date)).teachers.find(t => t.subject === '英语');
+check('校外册保留系列、级别和原件，不归到校内学期，也不提醒主编',
+  english.file === extra && english.editionNote === null && (await readFile(join(books, extra))).equals(englishPdf)
+  && !englishTutor?.books.length && englishTutor?.series.join() === extra && await bookReady(ws, 'english-tutor', date));
 // 版本表:英语同一个简称对着几套书,要写全;写全、别名、半角括号、省掉「主编」都认;表里没有的照样放,只提醒。
 const named = (subject: string, written: string) => { const m = matchEdition(subject, written); return m.kind === 'known' ? m.edition.name : m.kind; };
 check('版本表认全名、别名、简称、半角括号和省掉主编', named('数学', '人教版') === '人教版' && named('语文', '人教统编版') === '统编版'

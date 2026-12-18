@@ -73,7 +73,7 @@ try {
   // 每个新 activity 都能检查、解析例子、填参数并进入独立提示词。
   const refs = await shippedActivities(root);
   // 三科的预习和复习都由「课本」带
-  const common: Record<string, string[]> = { 'chinese-tutor': ['课本', '检查作业'], 'math-tutor': ['课本', '检查作业'], 'english-tutor': ['课本', '检查作业'] };
+  const common: Record<string, string[]> = { 'chinese-tutor': ['课本', '检查作业'], 'math-tutor': ['课本', '检查作业'], 'english-tutor': ['课本', '英语课本', '检查作业'] };
   for (const [tutor, names] of Object.entries(common)) {
     for (const name of names) {
       const file = refs.find((r) => r.tutor === tutor && r.name === name)!.file;

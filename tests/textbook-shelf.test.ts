@@ -42,6 +42,15 @@ assert.equal(selectBooks([early, current], now, bookSeason(now), {}).active, nul
 const math = ['数学三年级上册-人教版.pdf', '数学三年级上册-苏教版.pdf'];
 assert.equal(selectBooks(math, now, bookSeason(now, { semester: '三年级上' }), { book: '数学一年级上册-苏教版', bookTerm: '二年级下' }).active, math[1]);
 
+const series = "英语-Kid's Box 2.pdf", earlierLevel = "英语-Kid's Box 1.pdf", school = '英语二年级上册-试用版.pdf';
+assert.equal(selectBooks([series, earlierLevel], now, season, {}).active, null);
+assert.equal(selectBooks([series, school], now, season, {}).active, school);
+const chosen = selectBooks([series, school], now, season, { book: bookTitle(series), bookTerm: '一年级下' });
+assert.ok(chosen.chosen);
+assert.equal(chosen.active, series);
+assert.deepEqual(chosen.books, [school]);
+assert.deepEqual(chosen.series, [series]);
+
 const { root } = await initWorkspace({ slug: 'shelf', grade: 2, now, dir: join(home, 'ws') });
 const config = join(root, 'cotutor.json');
 const cfg = JSON.parse(readFileSync(config, 'utf8'));
@@ -74,6 +83,49 @@ const start = (file: string) => route('POST', '/api/dictation', ctx, { tutor, bo
 try {
   mkdirSync(dir, { recursive:true });
   mkdirSync(cache, { recursive:true });
+  {
+    // 英语的 PDF、拍照册和口语课各有入口。沿用模拟索引，只验书架选择与进门绑定。
+    const en = 'english-tutor', pdfTile = 'englishTextbook';
+    const englishHome = async (when = now) => (await kidHomeView(ctx.ws, when)).find(p => p.tutor === en)!;
+    const enDoor = (file: string) => route('POST', '/api/kid/enter?tutor=' + en, ctx, { via: { button:pdfTile, book:file } });
+    const enabled = (on: boolean) => route('PATCH', '/api/parent/settings', ctx, { tutors:{ [en]:{ tiles:{ [pdfTile]:on } } } });
+    assert.equal((await enDoor(series)).status, 400);
+    for (const file of [series, school]) {
+      const pdf = '%PDF-Test-' + file;
+      const sha = createHash('sha1').update(pdf).digest('hex').slice(0,16);
+      writeFileSync(join(dir, file), pdf);
+      writeFileSync(join(cache, sha + '.json'), JSON.stringify({ ...bookIndexOf(), layout:'english', sha, file, title:bookTitle(file) }));
+    }
+    const englishBook = async (when = now) => (await englishHome(when)).tiles.find(t => t.id === pdfTile)?.cover;
+    const active = await englishBook();
+    assert.ok(active?.kind === 'book' && active.book === school);
+    assert.equal((await put('shelf', series, '1', en)).status, 200);
+    assert.ok((await englishHome()).buttons.some(b => b.label === "Kid's Box 2" && b.base === 'textbook'));
+    assert.equal((await put('use', series, '1', en)).status, 200);
+    assert.equal(ctx.ws.config.tutors[en].bookTerm, undefined);
+    const newTerm = await englishBook(new Date(2027, 2, 20));
+    assert.ok(newTerm?.kind === 'book' && newTerm.book === series && newTerm.sub === "Kid's Box 2");
+    assert.equal((await enDoor(school)).status, 400);
+    const opened = await enDoor(series);
+    assert.equal(opened.status, 200);
+    const enThread = (opened.json as { thread: string }).thread;
+    const englishPage = lessonPage(await readLesson(ctx.ws, en, date, enThread));
+    assert.ok(englishPage?.kind === 'book' && englishPage.src === series && englishPage.layout === 'english');
+    const message = (await readIndex(ctx.ws, en, date)).messages.find(m => m.thread === enThread);
+    assert.ok(message?.activity?.name === '英语课本' && message.base === 'textbook' && message.book === series);
+    assert.equal((await enabled(false)).status, 200);
+    assert.equal((await englishBook()), undefined);
+    assert.equal((await enDoor(series)).status, 400);
+    for (const id of ['textbook', 'talk']) {
+      const cover = (await englishHome()).tiles.find(t => t.id === id)?.cover;
+      assert.ok(cover?.kind === 'homework' && cover.title === '英语书');
+    }
+    assert.equal((await enabled(true)).status, 200);
+    assert.equal((await put('auto', '', '1', en)).status, 200);
+    const restored = await englishBook();
+    assert.ok(restored?.kind === 'book' && restored.book === school);
+  }
+
   for (const file of [next, current, early, old, alt]) {
     const pdf = '%PDF-测试-' + file;
     const sha = createHash('sha1').update(pdf).digest('hex').slice(0,16);

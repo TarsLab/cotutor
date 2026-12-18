@@ -209,12 +209,15 @@ export function bookSlateParts(index: BookIndex, at: { title: string; pages: rea
     const add = (s: string) => { onLine?.(text.length, ids[k]); text.push(s); };
     const pad = '  '.repeat(ends.length);
     if (b.kids) ends.push(k + b.kids);
-    // 没有字行的块(表格、插图、一组口诀)只列叫法:里面的字在它的小块、外面那块里
+    // 英语活动的标题本身没有字行，先按活动框的位置换页，再列出题号和子项。
+    const n = b.refs[0]?.n ?? (index.layout === 'english' ? b.area?.n : undefined);
+    if (n !== undefined) {
+      const pr = at.pages.find((p) => p.n === n)?.printed ?? null;
+      if (n !== page && page !== null && pr !== null) text.push(`—— 第 ${pr} 页 ——`);
+      page = n;
+    }
+    // 没有字行的块（表格、插图、一组口诀）只列叫法。
     if (b.kind === 'group' && !b.refs.length) { if (b.label) add(`${pad}〔${b.label}〕`); return; }
-    const n = b.refs[0]?.n ?? null;
-    const pr = at.pages.find((p) => p.n === n)?.printed ?? null;
-    if (n !== page && page !== null && pr !== null) text.push(`—— 第 ${pr} 页 ——`);
-    page = n;
     if (b.kind === 'title') { if (math) add(`标题:${b.text}`); return; }
     if (b.kind === 'section') { add(`${pad}【${b.label ?? b.head}】${b.text}`); return; }
     // 叫法就是开头那几个字的(规则出的别的字、编程助手的「7×2」)不重说

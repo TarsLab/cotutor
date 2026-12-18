@@ -64,11 +64,11 @@ export type TutorExtra = (typeof TUTOR_EXTRAS)[number];
 /**
  * 老师卡上常驻的方砖:先后就是牌上的先后。
  * id 记在消息的 via.button;activity 是老师家里同名的文件(agents/<老师>/activities/<名>.md),孩子看到的字也是它。
- * 家里有那个文件才出那一块(语文、数学出厂有课本、检查作业;英语有课本、检查作业、口语课);cotutor.json 的 tiles 只记关掉的,升级来的老 workspace 自动就有。
- * 铺课本的(base: textbook)还要 vault 里有这一科这学期的课本 PDF 才出(src/runtime/home/store.ts 的 bookReady)
+ * 家里有那个文件才出那一块。铺课本的还要有这科的 PDF。英语可继续用照片册，没放 PDF 时不催家长上传。
  */
 export const HOME_TILES = [
   { id: 'textbook', activity: '课本' },
+  { id: 'englishTextbook', activity: '英语课本', optionalBook: true },
   { id: 'check', activity: '检查作业' },
   { id: 'talk', activity: '口语课' },
 ] as const;
@@ -80,8 +80,8 @@ export const TutorSchema = z.object({
   display: z.string().min(1).describe('显示名:孩子端头像下的字,计划文件的 H2 标题'),
   /** 一句介绍(工作台、加老师时) */
   description: z.string().optional().describe('一句介绍:这位老师管什么(工作台显示)'),
-  book: z.string().min(1).optional().describe('家长选的在学册名，换学期优先同版本'),
-  bookTerm: z.string().min(1).optional().describe('选在学那天的课本学期，过期后照档案选'),
+  book: z.string().min(1).optional().describe('家长选的在学册名。校内课本换学期优先同版本，校外英语按所选册继续'),
+  bookTerm: z.string().min(1).optional().describe('选校内课本那天的学期，过期后照档案选'),
   shelf: z.array(z.string().min(1)).optional().describe('首页还摆出的课本册名，在学时不重复摆'),
   subject: z.string().optional().describe('学科:与课程表的学科列、观察的 subject、vault 入口文件的 subject 属性对齐即归到这位老师'),
   /** 头像:一个 emoji 或图片相对路径 */
@@ -100,7 +100,7 @@ export const TutorSchema = z.object({
   runtime: z.string().optional().describe('这位老师用的运行时(runtimes 里的键;不配用 default)——要换模型的老师配自己的'),
   extras: z.array(z.enum(TUTOR_EXTRAS)).optional().describe('老师卡上的常驻入口:dictation 听写;不写按学科给缺省:语文有听写,英语有单词本,其余没有;[] = 都不要'),
   /** 常驻的方砖(HOME_TILES)哪块关掉:只记 false;没写 = 开着(家里有那个 activity 文件才出) */
-  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
+  tiles: z.object(Object.fromEntries(HOME_TILE_IDS.map((id) => [id, z.boolean().optional()])) as Record<HomeTileId, z.ZodOptional<z.ZodBoolean>>).strict().optional().describe('老师卡上常驻的方砖:textbook 课本、englishTextbook 英语课本、check 检查作业、talk 口语课;写 false 关掉,没写 = 开着(老师家里有那个 activity 文件才出;铺 PDF 的课本还要 vault 里有这一科的课本 PDF)'),
 });
 export type Tutor = z.infer<typeof TutorSchema>;
 

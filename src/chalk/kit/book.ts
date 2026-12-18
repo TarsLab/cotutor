@@ -134,6 +134,22 @@ const bare = (s: string): string => s.trim().replace(/^[《「]?第?\s*\d{1,2}\s
 export function findLesson(lessons: readonly BookLesson[], name: string): BookLesson | null {
   const q = bare(name);
   if (!q) return null;
+  // 同系列可以有 Unit 1 和 Unit 10，先完整比单元号。只给英文题名时忽略大小写。
+  const unitName = name.replace(/[《》「」“”\s]/g, '');
+  const ordinal = /^第([一二三四五六七八九十]+)单元$/.exec(unitName)?.[1];
+  const number = ordinal ? ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'].indexOf(ordinal) : -1;
+  const unitNumber = /^(?:unit|u)(\d+)$/i.exec(q)?.[1] ?? /^第(\d+)单元$/.exec(unitName)?.[1] ?? (number > 0 ? String(number) : undefined);
+  if (unitNumber || /[a-z]/i.test(q)) {
+    const englishTitle = (s: string) => bare(s).toLowerCase().replace(/[!?！？]/g, '');
+    const text = englishTitle(q);
+    const match = lessons.find(l => {
+      const entry = /^Unit\s+(\d+)\b(.*)$/i.exec(l.title);
+      if (!entry) return false;
+      if (unitNumber) return entry[1] === unitNumber;
+      return englishTitle(l.title) === text || englishTitle(entry[2]) === text;
+    });
+    if (match || (unitNumber && lessons.some(l => /^Unit\s+\d+/i.test(l.title)))) return match ?? null;
+  }
   const same = lessons.filter((l) => bare(l.title) === q);
   const no = /^[《「]?第?\s*(\d{1,2})\s*(?:课|[.．、]|\s)/.exec(name.trim())?.[1];
   if (same.length) return same.find((l) => no !== undefined && l.no === no) ?? same[0];

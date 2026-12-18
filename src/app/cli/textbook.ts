@@ -63,7 +63,10 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
       if (f.coverLines.length) say(`    封面：${f.coverLines.join(' / ')}`);
     }
     say('铺课本的老师');
-    for (const t of r.teachers) say(`  ${t.display}（${t.subject ?? '学科未填'}） ${t.grade ?? '年级未设'}${t.half} · ${t.books.join('、') || (t.grade ? '还没有这学期的册子' : '学期课本待确认')}`);
+    for (const t of r.teachers) {
+      say(`  ${t.display}（${t.subject ?? '学科未填'}） ${t.grade ?? '年级未设'}${t.half} · ${t.books.join('、') || (t.grade ? '还没有这学期的册子' : '学期课本待确认')}`);
+      if (t.series.length) say(`    校外系列 · ${t.series.join('、')}`);
+    }
     return;
   }
   if (sub === 'adopt') {

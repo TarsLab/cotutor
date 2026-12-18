@@ -2,7 +2,7 @@
  * 家长选在学、首页进门和听写共用的课本清单。一次列全家的 PDF、读一次档案，再按老师取。
  * 书在八月先换，档案里的暑假和课程入口仍留在原年级。配置只记册名，打开的话题认完整文件名。
  */
-import { bookEdition, canonicalSubject, type Workspace } from '../schema/index.ts';
+import { bookEdition, canonicalSubject, englishSeriesTitle, type Workspace } from '../schema/index.ts';
 import { localDate } from '../shared/time.ts';
 import { bookHalf, listBooks, pickBook } from './textbook-pdf.ts';
 import { scanVault } from './vault.ts';
@@ -13,7 +13,7 @@ export const bookTitle = (file: string) => file.replace(/\.pdf$/i, '');
 export function volume(file: string) {
   const name = bookTitle(file);
   const m = /([一二三四五六七八九十]+)年级\s*([上下])册(?:-(.+))?/.exec(name);
-  if (!m || gradeNumber(m[1]) < 1) return { term: null, order: Infinity, label: name, version: '', edition: '' };
+  if (!m || gradeNumber(m[1]) < 1) return { term: null, order: Infinity, label: englishSeriesTitle(name) ?? name, version: '', edition: '' };
   const term = m[1] + '年级' + m[2], version = m[3] ?? '';
   return { term, order: gradeNumber(m[1]) * 2 + Number(m[2] === '下'),
     label: term + '册', version, edition: bookEdition(file)?.edition ?? version };
@@ -37,12 +37,14 @@ type Preference = { book?: string; bookTerm?: string; shelf?: string[] };
 export function selectBooks(files: string[], now: Date, date: ReturnType<typeof bookSeason>, prefs: Preference) {
   const records = files.map(file => ({ file, ...volume(file) })).sort((a, b) => a.order - b.order);
   const all = records.map(r => r.file);
+  const series = all.filter(file => englishSeriesTitle(file) !== null);
   const current = records.filter(r => date.term ? r.term === date.term : r.file.includes(date.half));
   const books = current.map(r => r.file);
   const choice = prefs.book && bookTitle(prefs.book);
   const preferred = choice && all.find(file => bookTitle(file) === choice);
   // 旧配置没有选择日期。有明确的档案学期时，只在这一册仍是当期教材时沿用。
-  const chosen = preferred && (prefs.bookTerm ? prefs.bookTerm === date.season : !date.term || books.includes(preferred));
+  // 校外系列按级别进阶。只要还在书架上，手选这一册就一直有效。
+  const chosen = preferred && (series.includes(preferred) || (prefs.bookTerm ? prefs.bookTerm === date.season : !date.term || books.includes(preferred)));
   const edition = choice && volume(choice).edition;
   const same = edition ? current.filter(r => r.edition === edition) : [];
   const pool = same.length ? same : current;
@@ -58,7 +60,7 @@ export function selectBooks(files: string[], now: Date, date: ReturnType<typeof 
     const clash = visible.some(f => f !== file && labels.get(f)?.label === label);
     return { file, label: clash && version ? label + ' · ' + version : label };
   });
-  return { ...date, all, books, active: active || null, chosen: Boolean(chosen), extra, choices };
+  return { ...date, all, books, series, active: active || null, chosen: Boolean(chosen), extra, choices };
 }
 
 export async function bookShelf(ws: Workspace, now: Date) {

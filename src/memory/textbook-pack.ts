@@ -1,4 +1,5 @@
 /** 分块包两端共用的绑定与校验。正文和点读稿从家庭原件取字，生成包和首次安装都校验同一份页索引。 */
+import { indexContentProblems } from './textbook-index.ts';
 import { createHash } from 'node:crypto';
 import { BOOK_INDEX_VERSION, ZONE_FORMAT, ZonePackSchema, walkZones, zonePageProblems, type BookIndex, type BookPage, type PackedZone, type PackText, type Zone, type ZonePack, type ZonePage } from '../schema/index.ts';
 
@@ -111,5 +112,9 @@ export function materializePack(pack: ZonePack, base: BookIndex): { index: BookI
       positions.set(z.id, page.page);
     });
   }
-  return { index: { ...base, pages: corrected, toc: c.toc, lessons: c.lessons }, pages };
+  // 保留拼音解码等原件告警，只撤销已由校对稿解决的问题。
+  const before = indexContentProblems(base.pages, base.lessons);
+  const after = indexContentProblems(corrected, c.lessons);
+  const problems = base.problems.filter(p => !before.includes(p) || after.includes(p));
+  return { index: { ...base, pages: corrected, toc: c.toc, lessons: c.lessons, problems }, pages };
 }

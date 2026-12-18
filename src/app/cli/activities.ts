@@ -3,7 +3,8 @@
  * 包里的 grades/grade-<n>/agents/<老师>/activities/<名>.md 是出厂件;init 拷进 workspace 同一个位置(老师的家里,会话 cwd 下),这份是家长的;
  * 出厂 hash 记 .cotutor/shipped.json 的 activities(键「老师/名」),据此分 latest / upgradable / custom / untracked / missing,意思见 tutors.ts 的 TutorState。
  */
-import { readFile, mkdir, writeFile, lstat, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, mkdir, writeFile, lstat, unlink, rename } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { lintActivity, type ActivityIssue } from '../../runtime/activity.ts';
 import type { Activity } from '../../schema/index.ts';
@@ -56,13 +57,57 @@ export async function activityStatuses(root: string): Promise<ActivityStatus[]> 
   return Promise.all((await shippedActivities(root)).map((a) => readState(root, a, manifest)));
 }
 
-async function installOne(root: string, a: ActivityRef, manifest: ShippedManifest): Promise<void> {
+async function installOne(root: string, a: ActivityRef, manifest: ShippedManifest, source?: string): Promise<void> {
   const file = refFile(root, a);
   await mkdir(dirname(file), { recursive: true });
-  const text = await readFile(a.file, 'utf8');
-  await writeFile(file, text);
+  const text = source ?? await readFile(a.file, 'utf8');
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, text);
+    await rename(tmp, file);
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
   manifest.activities ??= {};
   manifest.activities[keyOf(a)] = { hash: sha256(text), version: PACKAGE_VERSION };
+}
+
+/** 启动时只补缺和换新，保留自改、读不到的和已停发的教案。备份可能耗时，动笔前再对一次家里的文件。 */
+export async function syncShippedActivities(root: string, backup: () => Promise<void>) {
+  const initial = await readManifest(root);
+  const updated: string[] = [], kept: string[] = [];
+  const sources = [];
+  for (const a of await shippedActivities(root)) {
+    const s = await readState(root, a, initial);
+    if (s.state === 'latest') continue;
+    if (s.state !== 'missing' && s.state !== 'upgradable') {
+      kept.push(s.key);
+      continue;
+    }
+    const text = await readFile(a.file, 'utf8');
+    if (!a.home && !a.name.endsWith(EXAMPLES_SUFFIX)) {
+      const issue = lintActivity(text, { fileName: a.name }).issues.find(i => i.level === 'fix');
+      if (issue) throw new Error(`${keyOf(a)} 的出厂教案有误，${issue.text}`);
+    }
+    sources.push({ a, text });
+  }
+  if (!sources.length) return { updated, kept };
+  await backup();
+  const manifest = await readManifest(root);
+  if (initial.teachingPack.grade !== manifest.teachingPack.grade) throw new Error('备份期间更换了年级教学包');
+  try {
+    for (const { a, text } of sources) {
+      const s = await readState(root, a, manifest);
+      if (s.state !== 'missing' && s.state !== 'upgradable') continue;
+      await installOne(root, a, manifest, text);
+      updated.push(s.key);
+    }
+  } finally {
+    // 某个文件写不进去时，前面已换好的文件仍要有正确的出厂记录。
+    if (updated.length) await writeManifest(root, { ...manifest, version: PACKAGE_VERSION });
+  }
+  return { updated, kept };
 }
 
 /**

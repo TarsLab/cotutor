@@ -22,6 +22,7 @@ import type { ListenInfo } from '../../ui/parent/qr-page.ts';
 import { createContext, createHandler, type AppContext } from '../http/app.ts';
 import { liveUpgrade } from '../ws/route.ts';
 import { startDailyBackups } from './backup.ts';
+import { syncLocalTeaching } from './local-teaching.ts';
 import { BUILD } from '../build.ts';
 import { AUTO_BOOKKEEP_EVERY_MS, autoBookkeep } from '../../runtime/auto-bookkeep.ts';
 import { USER_CERT_DIR, expandPath, loadWorkspace, type ResolveOptions, type Workspace } from '../workspace.ts';
@@ -49,6 +50,7 @@ export interface ServeResult {
   urls: string[];
   /** 家长端首页:在这台电脑上打开的那条(localhost,证书里签了);serve 只打印它,扫码在它里面 */
   parentPage: string;
+  notes: string[];
   warnings: string[];
 }
 
@@ -163,30 +165,42 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
   const ws = loadWorkspace(opts.workspace, opts);
   const { recoverMemberInstall } = await import('../member/install.ts');
   await recoverMemberInstall(ws);
-  // 不探 CLI(起服务不用等它);防火墙要查:平板连不上时这里是家长唯一看得到提醒的地方
-  const report = await doctorWorkspace(ws.root, { ...opts, probeEnv: false, firewall: true });
-  const warnings = report.checks.filter((c) => !c.ok).map((c) => `${c.name}:${c.detail}${c.fix ? `(${c.fix})` : ''}`);
   const port = opts.port ?? ws.config.server.port;
   const ctx = createContext(ws);
   ctx.openCalls = () => liveUpgrade.openCalls();
-  const handler = createHandler(ctx);
+  // 端口确实归本进程后才更新。先到的页面和通话等同一次检查完成，避免同一节课拿到两版资料。
+  const handle = createHandler(ctx);
+  const handler: RequestListener = async (req, res) => {
+    await ready;
+    if (!res.destroyed) handle(req, res);
+  };
   const tls = opts.http ? null : httpsFiles(ws);
   const app = tls ? createHttps({ cert: readFileSync(tls.cert), key: readFileSync(tls.key) }, handler) : createHttp(handler);
   // WebSocket:实时老师的那条线(src/app/ws/);不认就关掉
-  app.on('upgrade', (req, socket, head) => { void liveUpgrade(req, socket, head, ctx).then((took) => { if (!took) socket.destroy(); }, () => socket.destroy()); });
+  app.on('upgrade', async (req, socket, head) => {
+    try {
+      await ready;
+      if (!socket.destroyed && !await liveUpgrade(req, socket, head, ctx)) socket.destroy();
+    } catch { socket.destroy(); }
+  });
   // 用 https 时同一个端口也认 http(给平板装根证书、把 http 的跳过去)
   const caFile = tls ? await rootCaFile() : null;
   const server: NetServer = tls ? httpAndHttps(app, createHttp(plainHandler(() => caFile))) : app;
   // 别的程序只占着 127.0.0.1 时,绑通配地址照样成功:平板连到这边,这台电脑上开 localhost 却到了别的程序。先问一声,当被占处理(main.ts 接)
   if (port !== 0 && (await answersLocally(port))) throw Object.assign(new Error(`port ${port} answers on 127.0.0.1`), { code: 'EADDRINUSE', port });
-  await new Promise<void>((resolveListen, reject) => {
+  const ready = new Promise<void>((resolveListen, reject) => {
     server.once('error', reject);
     server.listen(port, opts.host ?? '0.0.0.0', () => resolveListen());
-  });
+  }).then(() => syncLocalTeaching(ws));
+  const { notes, warnings } = await ready;
   const actual = (server.address() as { port: number }).port;
   const scheme = tls ? 'https' : 'http';
   const urls = [localName(), ...lanAddresses()].map((h) => siteUrl(scheme, h, actual));
   ctx.listen = () => listenInfo(Boolean(tls), actual);
+  // 体检要看到刚装好的教案。不探 CLI，仍查平板连不上时家长需要知道的防火墙设置。
+  const report = await doctorWorkspace(ws.root, { ...opts, probeEnv: false, firewall: true })
+    .catch(err => { server.close(); throw err; });
+  for (const c of report.checks) if (!c.ok) warnings.push(`${c.name}:${c.detail}${c.fix ? `(${c.fix})` : ''}`);
   // 自动记账(cotutor.json vault.autoBookkeep,缺省关;src/runtime/auto-bookkeep.ts):隔一阵看一次,开关跟着 cotutor.json 热重载;上一次没跑完不叠
   let booking = false;
   const timer = setInterval(() => {
@@ -215,7 +229,7 @@ export async function serveWorkspace(opts: ServeOptions = {}): Promise<ServeResu
     server.once('close', stop);
   }
   if (tls && !certCovers(tls.cert, localName())) warnings.push(`证书不含 ${localName()}:多半是电脑名变了(改过名,或局域网里有同名设备时 macOS 会自动加 -2),扫码打开会报「不安全」。重跑 cotutor cert 再重启服务,平板重新扫码`);
-  return { server, ctx, ws, port: actual, https: Boolean(tls), urls, parentPage: siteUrl(scheme, 'localhost', actual, '/parent/home'), warnings };
+  return { server, ctx, ws, port: actual, https: Boolean(tls), urls, parentPage: siteUrl(scheme, 'localhost', actual, '/parent/home'), notes, warnings };
 }
 
 /** 多久看一次有没有事 */

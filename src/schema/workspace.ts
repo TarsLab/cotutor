@@ -11,6 +11,13 @@ import type { CotutorConfig, PathRole } from './config.ts';
  */
 export const SKILLS_DIR = '.agents/skills';
 
+/** 本机备课用，按 workspace 选择开服时同步的来源。试用副本不继承本机路径。 */
+export const LOCAL_TEACHING_FILE = '.cotutor/local-teaching.json';
+export const LocalTeachingSchema = z.strictObject({
+  activities: z.boolean().default(false),
+  guides: z.array(z.string().trim().min(1)).default([]),
+});
+
 /** workspace 是怎么找到的:--workspace / COTUTOR_WORKSPACE / cwd 祖先 / ~/.config/cotutor/config.json / ~/cotutor/ 唯一目录 */
 export type RootSource = 'flag' | 'env' | 'cwd' | 'user-config' | 'home-single';
 

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease } from '../schema/index.ts';
+import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease, type ZonePack } from '../schema/index.ts';
 import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { materializePack, parseZonePack } from './textbook-pack.ts';
 import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
@@ -11,9 +11,22 @@ import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
 export async function installZonePack(ws: Workspace, data: string, expected?: ZoneRelease, release?: GuideRelease) {
-  const books = ws.paths.textbooks;
   const pack = parseZonePack(data), c = pack.content;
   if (expected && (expected.source !== c.source.sha256 || expected.revision !== c.revision || expected.extractor !== c.extractor)) throw new Error('下载内容与清单不符');
+  return install(ws, data, pack, { release });
+}
+
+/** 开服时同一修订也可能改过讲词。摘要相同就省去 PDF 提取，确实要换才在册锁里备份。 */
+export async function updateLocalGuide(ws: Workspace, data: string, backup: () => Promise<void>) {
+  const pack = parseZonePack(data);
+  const root = installedZonesDir(ws.root, pack.content.source.sha256);
+  const active = await activeZoneDir(root);
+  if (active !== root && (await readZoneBook(active))?.pack?.digest === pack.sha256) return null;
+  return install(ws, data, pack, { backup });
+}
+
+async function install(ws: Workspace, data: string, pack: ZonePack, opts: { release?: GuideRelease; backup?: () => Promise<void> }) {
+  const books = ws.paths.textbooks, c = pack.content, { release, backup } = opts;
   for (const file of await textbookFiles(books)) {
     const pdf = join(books, file), before = await stat(pdf);
     if (before.size !== c.source.bytes) continue;
@@ -32,6 +45,11 @@ export async function installZonePack(ws: Workspace, data: string, expected?: Zo
       const active = current === root ? await activeZoneDir(legacy) : current;
       const meta = await readZoneBook(active);
       if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
+      if (backup) {
+        if (active !== legacy && !meta) throw new Error('读不到当前的分块记录');
+        if (meta?.pack && meta.pack.revision > c.revision) throw new Error(`已装第 ${meta.pack.revision} 版，跳过较早的第 ${c.revision} 版`);
+        if (meta?.pack?.commit && meta.pack.revision === c.revision && meta.pack.digest !== pack.sha256) throw new Error('同一修订与已安装的会员讲稿不同');
+      }
       if (release && current !== root && meta?.pack?.commit) {
         if (meta.pack.revision > release.revision) throw new Error('本地已安装更新的讲稿修订');
         if (meta.pack.revision === release.revision && meta.pack.digest !== pack.sha256) throw new Error('同一讲稿修订的内容不一致');
@@ -47,6 +65,10 @@ export async function installZonePack(ws: Workspace, data: string, expected?: Zo
         const installed = saved ?? await readZoneDir(active);
         if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
           applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+      }
+      if (backup) {
+        if (Object.values(meta?.pages ?? {}).some(p => p.by === 'workbench' && replaced.has(p.pdf))) throw new Error('要更新的页在工作台改过，保留这册原稿');
+        await backup();
       }
       const generation = randomUUID(), target = join(root, '.packages', generation);
       const pointer = join(root, '.' + generation + '.tmp');

@@ -83,6 +83,21 @@ const blocks = blocksOf(fish);
 const paras = blocks.filter((b) => b.kind === 'para');
 check('课文按缩进分段:第 2 段跨到下一页接着(下一页第一行顶格)', paras.length === 3 && paras[1].text === '小鱼说：“泡泡圆圆的，像一个个小月亮，飞到天上去。泡泡飞呀飞，飞进了井沿边的小花园。”' && paras[1].refs.map((r) => r.n).join() === '2,2,3', JSON.stringify(paras.map((p) => p.text)));
 check('页眉不算;标题在前;正文后面隔开一截的认字栏、课后题各是一块(认字栏带读音)', blocks[0].kind === 'title' && blocks[0].text === '小鱼吹泡泡' && blocks.some((b) => b.kind === 'other' && b.text === '泡(pào)圆(yuán)像(xiàng)井(jǐng)沿(yán)') && blocks.some((b) => b.kind === 'other' && b.text.startsWith('读一读')));
+{
+  // 正文有阅读链接时，附文单独合成，不能把前面各段也变成按题播放。
+  const extra = { ...paras[0], kind: 'problem' as const, role: 'exercise' as const, label: '阅读链接', no: undefined };
+  const normal = bookReadTexts(fish, blocks);
+  const appended = bookReadTexts(fish, [...blocks, extra]);
+  check('正文与附加材料分开，题名仍能从头朗读', appended.at(-1)?.label === '阅读链接' &&
+    JSON.stringify(appended.slice(0, -1)) === JSON.stringify(normal));
+  const embedded = bookReadTexts(fish, [blocks[0], paras[0], extra, paras[1], paras[2], extra]);
+  check('相邻自然段中间的对照表连着读，表后还有正文', embedded.map(t => t.no).slice(0, 5).join() === '0,1,1,2,3' &&
+    embedded.slice(0, 5).every(t => !t.label) && embedded[5]?.label === '阅读链接');
+  const grouped = bookReadTexts(fish, [extra, ...blocks]);
+  check('从独立题开始的园地保留逐项播放', grouped.every(t => t.label));
+  const unnamed = bookReadTexts(fish, [blocks[0], ...paras.map(b => ({ ...b, no: undefined }))]);
+  check('没有印刷段号的图文块仍报告读到的段', unnamed.map(t => t.no).join() === '0,1,2,3');
+}
 const poem = blocksOf(lp('静夜思'));
 check('诗:一句一段', poem.filter((b) => b.kind === 'para').map((b) => b.text).join('|') === '床前明月光，|疑是地上霜。');
 const garden = blocksOf(lp('语文园地一'));

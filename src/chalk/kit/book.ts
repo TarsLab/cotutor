@@ -94,9 +94,15 @@ const zoneSceneBox = (p: BookPage, sh: BookSheet, b: Box): Box => toScene(sh, b[
 
 /** 一行在场景里的框 */
 export const lineBox = (sh: BookSheet, l: BookLine): Box => toScene(sh, l.x1, l.y1, l.x2, l.y2);
-/** 照片逐词框里有各自的上下边，课本和没有词框的照片沿用行高。 */
-const charBox = (sh: BookSheet, l: BookLine, ch: BookLine['chars'][number]): Box =>
-  toScene(sh, ch.x1, ch.y1 ?? l.y1, ch.x2, ch.y2 ?? l.y2);
+/** 照片可给逐词的上下边。课本里整列字共用左右边的竖排样字，按列内字序分格。 */
+function charBox(sh: BookSheet, l: BookLine, ch: BookLine['chars'][number]): Box {
+  if (ch.y1 === undefined && l.chars.length > 1 && l.y2 - l.y1 > (l.x2 - l.x1) * 1.5 &&
+      l.chars.every(c => c.x1 === ch.x1 && c.x2 === ch.x2)) {
+    const i = l.chars.indexOf(ch), step = (l.y2 - l.y1) / l.chars.length;
+    return toScene(sh, ch.x1, l.y1 + i * step, ch.x2, l.y1 + (i + 1) * step);
+  }
+  return toScene(sh, ch.x1, ch.y1 ?? l.y1, ch.x2, ch.y2 ?? l.y2);
+}
 
 /**
  * 一课几页上能写的格(场景坐标):id = <PDF 第几页>.<作答区的 id>(一节课状态里 kid.cells 的键;课本的作答区 id 是「4-格3」,换协议前写的字对不上就不显示);kind、ch、m 同 BookCell(练习册照着写的字母是 model.glyph)。
@@ -364,6 +370,22 @@ export function readSentences(text: string): string[] {
   return out;
 }
 
+/** 正文里的标点没有独立的语音起点。引号后的逗号、图形之间的顿号随上句高亮，段首的省略号跟着后文。 */
+function proseSentences(text: string): string[] {
+  const out: string[] = [];
+  let prefix = '';
+  for (const sent of readSentences(text)) {
+    if (/^[\p{P}\p{S}]+$/u.test(sent)) {
+      if (out.length) out[out.length - 1] += sent;
+      else prefix += sent;
+    } else {
+      out.push(prefix + sent);
+      prefix = '';
+    }
+  }
+  return out;
+}
+
 /** 标题里的课名:去掉课号和略读课的星号(「5 秋天的信」「*8 古诗二首」「第1课认识空气」→ 课名) */
 const titleSay = (t: string): string => t.replace(/^[\s*＊]*(?:第\s*\d{1,2}\s*课|\d{1,2})[\s.．、]*/, '').replace(/\s+/g, '');
 
@@ -419,9 +441,26 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
   if (blocks.some(unit)) {
     const out: ReadText[] = [];
     let from = 0;
-    // 精修园地可以在独立题目前后保留阅读短文或诗。普通段在原来的位置仍能选到。
+    // 正文从题名起连读，末尾的阅读链接、资料袋仍可单独点播。园地从题目开始，保留逐题模式。
+    let lastParagraph = -1;
     const appendProse = (to: number) => {
-      for (const t of bookReadTexts(pages, blocks.slice(from, to))) out.push({ ...t, label: t.no ? `第${t.no}段` : t.sents[0] });
+      const prose = bookReadTexts(pages, blocks.slice(from, to));
+      if (!prose.length) return;
+      const opening = from === 0 && prose[0].no === 0 && prose.some(t => t.no > 0);
+      // 两个连续自然段中间的对照表属于原文，如《鲁滨逊漂流记》。读完表格继续下一段。
+      const inserts = out.slice(lastParagraph + 1);
+      const resumes = lastParagraph >= 0 && prose[0].no === out[lastParagraph].no + 1 &&
+        inserts.every(t => !t.guide && !t.list && t.label);
+      if (opening || resumes) {
+        for (const t of inserts) {
+          delete t.label;
+          t.no = out[lastParagraph].no;
+        }
+        out.push(...prose);
+        lastParagraph = out.length - 1;
+      } else {
+        for (const t of prose) out.push({ ...t, label: t.no ? `第${t.no}段` : t.sents[0] });
+      }
     };
     blocks.forEach((b, i) => {
       if (i < from || !unit(b)) return;
@@ -519,15 +558,15 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
     let cur: ReadText | null = null;
     ys.forEach((x, k) => {
       const prev = ys[k - 1];
-      if (!cur || !prev || prev.n !== x.n || x.y - prev.y > pitch * 1.3) { cur = { no: x.b.no!, sents: [], line: x.b.refs[0], rows: [] }; out.push(cur); }
-      cur.sents.push(...readSentences(x.b.text));
+      if (!cur || !prev || prev.n !== x.n || x.y - prev.y > pitch * 1.3) { cur = { no: x.b.no ?? k + 1, sents: [], line: x.b.refs[0], rows: [] }; out.push(cur); }
+      cur.sents.push(...proseSentences(x.b.text));
       cur.rows.push(...x.b.refs);
     });
     return out.filter((x) => x.sents.length);
   }
-  for (const b of paras) {
-    const sents = readSentences(b.text);
-    if (sents.length) out.push({ no: b.no!, sents, line: b.refs[0], rows: b.refs });
+  for (const [k, b] of paras.entries()) {
+    const sents = proseSentences(b.text);
+    if (sents.length) out.push({ no: b.no ?? k + 1, sents, line: b.refs[0], rows: b.refs });
   }
   return out;
 }
@@ -739,12 +778,16 @@ function phoneticWords(tokens: string[], isolated: boolean): Record<string, stri
 
 interface ReadTurn { k: number; s: number; at: number; n: number }
 
+/** 写字表跳过没有本课读音的字。高亮和翻页必须跳过同样的字，否则后面的字会错位。 */
+const inReadRows = (x: ReadText, ch: BookLine['chars'][number]): boolean =>
+  x.list !== '写字表' || (Boolean(ch.py ?? ch.say) && /^\p{Script=Han}$/u.test(ch.c));
+
 /** 跨页的段按原书字行认出每个字在哪张纸，与声音中同一个字的起点配对。 */
 function pageLetters(x: ReadText, pages: readonly BookPage[]) {
   if (!pages.length || x.rows.every((r) => r.n === x.line.n)) return null;
   const letters = x.rows.flatMap((r) => {
     const p = pages.find((pg) => pg.n === r.n);
-    return p?.lines[r.i]?.chars.filter((ch) => !PUNCT.test(ch.c)).map((ch) => ({ c: ch.c, page: p })) ?? [];
+    return p?.lines[r.i]?.chars.filter((ch) => inReadRows(x, ch) && !PUNCT.test(ch.c)).map((ch) => ({ c: ch.c, page: p })) ?? [];
   });
   let at = 0;
   return (c: string) => {
@@ -915,7 +958,7 @@ function readSays(pages: readonly BookPage[], sheets: readonly BookSheet[], x: R
     if (!p || !sh || !l) continue;
     const [, y1, , y2] = lineBox(sh, l);
     const py = l.chars.some((c) => c.py);
-    for (const ch of l.chars) if (!/\s/.test(ch.c)) {
+    for (const ch of l.chars) if (inReadRows(x, ch) && !/\s/.test(ch.c)) {
       const box = charBox(sh, l, ch);
       if (py) box[1] = r1(y1 - (y2 - y1) * 0.95);
       chars.push({ c: ch.c, row, box });
@@ -1171,7 +1214,7 @@ export function bookPick(pages: readonly BookPage[], sheets: readonly BookSheet[
         if (!han && !/[A-Za-z]/.test(ch.c)) continue;
         const cx = (ch.x1 + ch.x2) / 2 * sh.s;
         const box = charBox(sh, l, ch);
-        if (ch.y1 !== undefined) {
+        if (ch.y1 !== undefined || box[1] !== y1 || box[3] !== y2) {
           const margin = (box[3] - box[1]) * 0.2;
           if (x < box[0] - margin || x > box[2] + margin || y < box[1] - margin || y > box[3] + margin) continue;
         }

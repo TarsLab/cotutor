@@ -1118,12 +1118,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       let texts = read(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
       const pronunciation: Record<string, string> = {};
-      if (texts[0].label || guideRequest) {
+      // 带附文的课文按题名和各段生成一条音轨。点附文时，unit 仍用整课内的原编号。
+      const firstUnit = texts.findIndex(t => t.label);
+      if (firstUnit > 0 && !guideRequest && !q.has('unit')) texts = texts.slice(0, firstUnit);
+      else if (firstUnit >= 0 || guideRequest) {
         const unit = q.get('unit') ?? '0', item = q.get('item');
         const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
         // 2026-12-18 英语歌谣实测有连续数十个等长词时间。单句独立配音，避免按下一句的估算起点切掉词尾。
         const canSelect = part?.list || (english && part?.lang === 'en' && !guideRequest);
-        if (!part || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
+        if (!part || (!guideRequest && !part.label) || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
         const guide = q.get('guide'), method = q.get('method');
         const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
         if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };

@@ -2999,7 +2999,10 @@ ${libSource('english-reading')}
       else if (RD.guide?.clip) t[0].forEach((ms, i) => { RD.times[k][i + RD.guide.from] = ms; });
       else RD.times[k] = t[0];
     } else {
-      if (t.length !== readCount() || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
+      // 课后独立选读的材料有自己的音轨，不占正文时间。它们仍在前后切换的列表中。
+      const unitStart = RD.info.findIndex(info => info?.label);
+      const proseCount = unitStart < 0 ? readCount() : Math.min(unitStart, readCount());
+      if (t.length !== proseCount || t.some((x, i) => !Array.isArray(x) || x.length !== RD.parts[i])) return false;
       RD.times = t;
     }
     RD.audio = j.audio; RD.loaded = url;

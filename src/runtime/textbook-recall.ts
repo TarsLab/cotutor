@@ -3,7 +3,7 @@
  * 带出下一页。只在查词时打开旧册，查到哪一课和插图位置都不写进孩子的课状态。
  */
 import { join } from 'node:path';
-import { bookLessonKey, bookPartBounds, bookPartPage, canonicalSubject, pickBookZones, splitBookWords, TextbookWordSchema, type BookIndex, type BookLesson, type BookZones, type PermilleBox, type Workspace } from '../schema/index.ts';
+import { bookLessonKey, bookPartPage, canonicalSubject, pickBookZones, splitBookWords, TextbookWordSchema, walkZones, type BookIndex, type BookLesson, type BookZones, type PermilleBox, type Workspace, type Zone, type ZonePage } from '../schema/index.ts';
 import { lessonName, literacyLabel, literacySounds, zoneBlocks } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
 import { bookZones } from '../memory/textbook-zones.ts';
@@ -26,6 +26,42 @@ interface Match {
 
 const inLesson = (lesson: BookLesson, n: number) => lesson.pages[0] <= n && n <= lesson.pages[1];
 const isWord = (word: string) => TextbookWordSchema.safeParse(word).success;
+
+function proseZone(z: Zone): boolean {
+  if (z.kind === 'para' && !z.role) return true;
+  return (z.kind === 'group' || z.kind === 'para') && (z.role === 'poem' || z.role === 'passage');
+}
+
+/** 合篇里的诗句嵌在诗组内。只沿正文往下找，避免把习题内的段落当成课文。 */
+function proseIds(pages: readonly ZonePage[]) {
+  const ids = new Set<string>();
+  function collect(z: Zone) {
+    if (!proseZone(z)) return;
+    ids.add(z.id);
+    z.children?.forEach(collect);
+  }
+  for (const p of pages) if (p.kind === '正文') p.zones.forEach(collect);
+  return ids;
+}
+
+/** 课后题可以和正文同页，甚至把段落和图包在题里。只取正文标过的图，题干以下的图也排除。 */
+function proseIllustration(pages: readonly ZonePage[], word: string): Illustration | undefined {
+  for (const p of pages) {
+    if (p.kind !== '正文' || !p.illustrations?.length || !p.zones.some(proseZone)) continue;
+    for (const { words, box } of p.illustrations) {
+      if (!words.includes(word)) continue;
+      const overlaps = ([l, t, r, b]: PermilleBox) => l < box[2] && t < box[3] && r > box[0] && b > box[1];
+      let blocked = p.regions?.some(r => overlaps(r.box)) ?? false;
+      walkZones(p.zones, z => {
+        // 规则分块会把课后题记成 other，不能只检查 problem 与图框是否重叠。
+        const task = z.kind === 'problem' || z.kind === 'sub' || z.kind === 'example' || z.role === 'exercise' || z.kind === 'other';
+        if (task && box[3] > z.box[1]) blocked = true;
+        if ((!proseZone(z) && z.kind !== 'figure' && overlaps(z.box)) || z.regions?.some(r => overlaps(r.box))) blocked = true;
+      });
+      if (!blocked) return { page: p.page, box };
+    }
+  }
+}
 
 /** 表尾的课号只给已经学完的课补充出处。合篇的字词按单篇正文定位，不把整课的表摊给每一首。 */
 function listedWords(index: BookIndex, zones: BookZones, word: string, through: number) {
@@ -62,10 +98,15 @@ export function recallInBook(index: BookIndex, zones: BookZones, through: number
     const all = index.pages.filter(p => inLesson(lesson, p.n));
     const pages = all.filter(p => p.n <= through).map(p => bookPartPage(p, lesson));
     const chosen = pickBookZones(index, zones, all.map(p => p.n), lesson).pages.filter(p => p.page <= through);
-    const blocks = zoneBlocks(pages, chosen);
+    const art = lesson.kind === 'lesson' ? proseIllustration(chosen, word) : undefined;
+    // 题名、园地和字词表仍可查词，只有正文命中才配图。
+    const body = art && proseIds(chosen);
+    const inBody: boolean[] = [];
+    const blocks = zoneBlocks(pages, chosen, index.layout, body ? { onBlock: (i, id) => { inBody[i] = body.has(id); } } : {});
     let source = listed.get(lesson), excerpt = '', title = false;
     let at: number | undefined, vocabularyAt: number | undefined;
-    for (const b of blocks) {
+    let picture: Illustration | undefined;
+    for (const [i, b] of blocks.entries()) {
       const rows = b.refs.flatMap(r => {
         const line = pages.find(p => p.n === r.n)?.lines[r.i];
         return line ? [{ n: r.n, line }] : [];
@@ -74,6 +115,7 @@ export function recallInBook(index: BookIndex, zones: BookZones, through: number
         // 只拼这个段落实际印出的行，跨行、跨页的词按最后一个字所在页算。
         const text = rows.map(r => r.line.text).join('').replace(/\s/g, '');
         const k = text.indexOf(word);
+        if (k >= 0 && inBody[i]) picture = art;
         if (k < 0 || (at && b.kind === 'title') || excerpt) continue;
         let end = k + word.length;
         at = rows.find(r => (end -= r.line.text.replace(/\s/g, '').length) <= 0)?.n;
@@ -98,25 +140,8 @@ export function recallInBook(index: BookIndex, zones: BookZones, through: number
     const n = at ?? vocabularyAt ?? lesson.pages[0];
     const printed = pages.find(p => p.n === n)?.printed;
     const page = (at || vocabularyAt ? '' : '课文起页') + (printed ? '第' + printed + '页' : 'PDF 第' + n + '页');
-    let picture: Illustration | undefined;
-    for (const p of chosen) {
-      const box = p.illustrations?.find(i => i.words.includes(word))?.box;
-      if (box) { picture = { page: p.page, box }; break; }
-    }
-    const linked = !!picture;
-    // 常用单字偶然在文中出现时不自动配图。精修页写了插图表，只照表取。
-    const printedPage = chosen.find(p => p.page === at);
-    if (!picture && at && printedPage && (source || title || !single) && !printedPage.illustrations) {
-      const figures = printedPage.zones.filter(z => z.kind === 'figure');
-      if (figures.length === 1) picture = { page: at, box: figures[0].box };
-      else if (!figures.length && !printedPage.zones.some(z => z.kind === 'problem' || z.role === 'exercise')) {
-        const [top, bottom] = bookPartBounds(lesson, at) ?? [0, 1000];
-        const box: PermilleBox = [0, top, 1000, bottom];
-        picture = { page: at, box, automatic: true };
-      }
-    }
     hits.push({ file: index.file, entry: lesson, inText: at !== undefined, lesson: lesson.title, page, source: source ?? (title ? '题名' : '正文'), excerpt,
-      rank: (source ? 4 : 0) + (linked ? 2 : 0) + Number(title), picture });
+      rank: (source ? 4 : 0) + (picture ? 2 : 0) + Number(title), picture });
   }
   return hits;
 }

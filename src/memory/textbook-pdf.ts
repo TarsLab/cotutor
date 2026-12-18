@@ -199,6 +199,19 @@ export async function indexBookFile(file: string, cacheDir: string, name: string
 const memo = new Map<string, Promise<BookIndex | null>>();
 const identities = new Map<string, Promise<Awaited<ReturnType<typeof pdfIdentity>>>>();
 
+/** 目录按指纹匹配和打开课本共用，不需要先提取文字。正式安装仍会重新读取原件。 */
+export async function cachedPdfIdentity(file: string) {
+  const st = await stat(file);
+  const stamp = [file, st.ino, st.size, st.ctimeMs].join('|');
+  let identity = identities.get(stamp);
+  if (!identity) {
+    identity = pdfIdentity(file);
+    identities.set(stamp, identity);
+    identity.catch(() => identities.delete(stamp));
+  }
+  return { stamp, ...await identity };
+}
+
 /**
  * 一册的索引:缓存里有、版本对、指纹对就用;不然读 PDF 现做,写进缓存。文件不在 = null;PDF 读不了抛(调用的那层给家长说一句)。
  * cacheDir = `<workspace>/.cotutor/textbooks`
@@ -208,15 +221,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
   if (readOnly === 'installed' && !existsSync(join(dirname(dirname(cacheDir)), 'textbook-zones'))) return null;
   const file = await bookFile(dir, name);
   if (!file) return null;
-  const st = await stat(file);
-  const stamp = [file, st.ino, st.size, st.ctimeMs].join('|');
-  let identity = identities.get(stamp);
-  if (!identity) {
-    identity = pdfIdentity(file);
-    identities.set(stamp, identity);
-    identity.catch(() => identities.delete(stamp));
-  }
-  const id = await identity;
+  const id = await cachedPdfIdentity(file);
   const legacy = vaultZonesDir(dir, id.sha);
   const installed = installedZonesDir(dirname(dirname(cacheDir)), id.sha256);
   let root = installed, active: string;
@@ -231,7 +236,7 @@ export async function bookIndex(dir: string, cacheDir: string, name: string, rea
       active = await activeZoneDir(legacy);
     }
   }
-  const key = [stamp, cacheDir, active, readOnly].join('|');
+  const key = [id.stamp, cacheDir, active, readOnly].join('|');
   let hit = memo.get(key);
   if (!hit) {
     hit = (async () => {

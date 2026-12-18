@@ -10,6 +10,7 @@ import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
 import { SETTINGS_CSS, SETTINGS_HEADER, MEMBER_ICON } from './settings-shell.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { SIDE_ART_CSS, SIDE_ART_JS } from '../shared/side-art.ts';
+import { TEXTBOOK_BADGE_CSS, TEXTBOOK_BADGE_JS } from './parent-textbook-notice.ts';
 
 export const PARENT_SETTINGS_PAGE = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -20,6 +21,7 @@ ${faviconLinks()}
 <title>家长 · 设置</title>
 <style>
 ${SETTINGS_CSS}
+${TEXTBOOK_BADGE_CSS}
 ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; }
   .acts { display:flex; flex-wrap:wrap; gap:8px; padding:0 3px 12px; }
   .act { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border:0; border-radius:10px; background:var(--paper, transparent); box-shadow:0 0 0 1px var(--line); color:inherit; font-size:15px; text-decoration:none; cursor:pointer; }
@@ -59,7 +61,7 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
   </div>
   <div>
     <div class="gh">学习内容</div>
-    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b><small class="note" id="member-note">登录家庭会员，给当前孩子下载小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
+    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b> <span id="textbook-badge" hidden></span><small class="note" id="member-note">登录家庭会员，给当前孩子下载课本分块、小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
   </div>
   <div>
     <div class="gh">备份</div>
@@ -85,6 +87,7 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
 ${BRAND_JS}
   // $ / h / toast / api(page-dom.ts,几页共用)
 ${pageDomJs(3200)}
+${TEXTBOOK_BADGE_JS}
   const CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 ${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:right(缺省)= 左边
   const CHOICES = [{ hand: 'right', side: 'left', label: '左边' }, { hand: 'left', side: 'right', label: '右边' }];
@@ -110,7 +113,7 @@ ${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:
     if (S) {
       document.title = S.title + ' · 家长 · 设置'; $('#title').textContent = S.title;
       const kid = S.kid || '当前孩子';
-      $('#member-note').textContent = S.member?.count ? kid + '已装好' + (S.member.title ? '「' + S.member.title + '」' : S.member.count + ' 套内容') + '。' : '登录家庭会员，给' + kid + '下载小课堂和练习册。';
+      $('#member-note').textContent = S.member?.count ? kid + '已装好' + (S.member.title ? '「' + S.member.title + '」' : S.member.count + ' 套内容') + '。' : '登录家庭会员，给' + kid + '下载课本分块、小课堂和练习册。';
     }
     draw();
   };
@@ -160,6 +163,7 @@ ${SIDE_ART_JS}  // hand(cotutor.json 的键,哪只手写字)→ 老师站哪边:
   draw();
   load();
   bkLoad();
+  watchTextbookBadge();
 })();
 </script>
 </body></html>

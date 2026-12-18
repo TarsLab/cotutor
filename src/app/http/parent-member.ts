@@ -1,5 +1,5 @@
 /**
- * 家长「设置 → 会员内容」。浏览器只与当前孩子的服务通信。目录和下载要由家长主动发起。
+ * 家长「设置 → 会员内容」。浏览器只与当前孩子的服务通信。自动检查不下载课本包。
  * GET    /api/parent/member               设备状态、教材匹配依据、已装的套与实际孩子首页入口
  * POST   /api/parent/member/login/start   {label} 获取短时确认链接和本机请求编号
  * POST   /api/parent/member/login/poll    {attemptId} 由本机向云端领取，等待中返回 202
@@ -7,9 +7,19 @@
  * POST   /api/parent/member/logout        {} 退出当前电脑，覆盖同一系统用户下的所有孩子
  * POST   /api/parent/member/catalog     {} 查询当前孩子可下载的套
  * POST   /api/parent/member/pull        {id} 安装或更新一套，保留家长的修改
+ * POST   /api/parent/member/textbooks   {} 手动刷新目录，在本机比对原件和安装状态
+ * POST   /api/parent/member/textbooks/check {} 检查更新，24 小时内沿用目录，离线可读旧目录
+ * POST   /api/parent/member/textbooks/preview {source,sha256} 只取样课和试听片段，无需原件
+ * POST   /api/parent/member/textbooks/install {source,sha256} 按原件与成品双指纹首次安装
+ * POST   /api/parent/member/textbooks/compare {source,sha256} 比对底稿、现用分块和新版
+ * POST   /api/parent/member/textbooks/update {source,sha256,token,take} 仅在 take 指定的冲突页采用新版
+ * POST   /api/parent/member/textbooks/rollback {source,token} 本机恢复更新前的分块
  */
 import { z } from 'zod';
 import { MemberId } from '../../schema/member.ts';
+import { MemberTextbookSchema } from '../../schema/zone-pack.ts';
+import { compareMemberTextbook, installMemberTextbook, listMemberTextbooks, previewMemberTextbook, updateMemberTextbook } from '../textbook-download.ts';
+import { rollbackBasicZonePack, ZoneInstallConflict, ZoneMergeConflict } from '../../memory/textbook-install.ts';
 import { kidHomeView } from '../../runtime/home/store.ts';
 import { PACKAGE_VERSION } from '../cli/skeleton.ts';
 import { randomUUID } from 'node:crypto';
@@ -23,6 +33,10 @@ const attempt = z.strictObject({ attemptId: z.uuid() });
 type Pair = Awaited<ReturnType<typeof startMemberLogin>>;
 const pending = new WeakMap<AppContext, { id: string; pair: Pair; polling: boolean }>();
 const selection = z.strictObject({ id: MemberId });
+const bookSelection = MemberTextbookSchema.pick({ source: true, sha256: true });
+const token = z.string().regex(/^[0-9a-f]{64}$/);
+const bookUpdate = bookSelection.extend({ token, take: z.array(z.int().positive()).refine(pages => new Set(pages).size === pages.length) });
+const bookRollback = bookSelection.pick({ source: true }).extend({ token });
 const empty = z.strictObject({});
 const bad = (message: string): RouteResult => ({ status: 400, json: { error: 'bad_request', message } });
 
@@ -111,9 +125,34 @@ export async function parentMemberRoute(method: string, url: URL, ctx: AppContex
       const { item, kept, differences } = await service.pull(ctx.ws, input.data.id);
       return { status: 200, json: { item, kept, differences } };
     }
-    if (['', '/login/start', '/login/poll', '/login/cancel', '/logout', '/catalog', '/pull'].includes(path)) return { status: 405, json: { error: 'method_not_allowed' } };
+    if ((path === '/textbooks' || path === '/textbooks/check') && method === 'POST') {
+      if (!empty.safeParse(body).success) return bad('课本目录不接收家庭资料。');
+      return { status: 200, json: await listMemberTextbooks(ctx.ws, ctx.now(), path === '/textbooks/check') };
+    }
+    if (['/textbooks/install', '/textbooks/preview', '/textbooks/compare'].includes(path) && method === 'POST') {
+      const input = bookSelection.safeParse(body);
+      if (!input.success) return bad('请选择目录中的一册基础分块。');
+      if (path === '/textbooks/preview') return { status: 200, json: await previewMemberTextbook(input.data) };
+      if (path === '/textbooks/compare') return { status: 200, json: await compareMemberTextbook(ctx.ws, input.data) };
+      return { status: 200, json: await installMemberTextbook(ctx.ws, input.data) };
+    }
+    if (path === '/textbooks/update' && method === 'POST') {
+      const input = bookUpdate.safeParse(body);
+      if (!input.success) return bad('请确认本次更新，选择要采用新版的冲突页。');
+      return { status: 200, json: await updateMemberTextbook(ctx.ws, input.data) };
+    }
+    if (path === '/textbooks/rollback' && method === 'POST') {
+      const input = bookRollback.safeParse(body);
+      if (!input.success) return bad('请选择要恢复的课本版本。');
+      return { status: 200, json: await rollbackBasicZonePack(ctx.ws, input.data.source, input.data.token) };
+    }
+    if (['', '/login/start', '/login/poll', '/login/cancel', '/logout', '/catalog', '/pull',
+      '/textbooks', '/textbooks/check', '/textbooks/install', '/textbooks/preview', '/textbooks/compare', '/textbooks/update', '/textbooks/rollback',
+    ].includes(path)) return { status: 405, json: { error: 'method_not_allowed' } };
     return { status: 404, json: { error: 'not_found' } };
   } catch (e) {
+    if (e instanceof ZoneMergeConflict) return { status: 409, json: { error: 'textbook_merge', message: e.message } };
+    if (e instanceof ZoneInstallConflict) return { status: 409, json: { error: 'textbook_changed', message: e.message } };
     if (e instanceof MemberRequestError) return { status: e.status, json: { error: e.reason, message: e.message } };
     return { status: 400, json: { error: 'member', message: memberMessage(e) } };
   }

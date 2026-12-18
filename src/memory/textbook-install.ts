@@ -1,12 +1,16 @@
-/** 本地、社区和会员共用的分块包安装。先对原件解引用，整批校验通过后覆盖所交付的页。 */
+/** 本地、社区和会员共用的分块包安装。在册锁内复核手校和版本，校验整册后原子切换。 */
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease, type ZonePack } from '../schema/index.ts';
+import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideRelease, type MemberTextbook, type ZoneBook, type ZonePack } from '../schema/index.ts';
 import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { materializePack, parseZonePack } from './textbook-pack.ts';
+import { combineGuideUnits } from './textbook-guide-pack.ts';
 import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
+import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
+  loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
+export { ZoneInstallConflict, ZoneMergeConflict, rollbackBasicZonePack } from './textbook-update.ts';
 import { indexQuestions } from './textbook-questions.ts';
 import { readZoneBook, readZoneDir, writeZonePages, zonePageFiles } from './textbook-zones.ts';
 
@@ -14,6 +18,98 @@ export async function installZonePack(ws: Workspace, data: string, expected?: Zo
   const pack = parseZonePack(data), c = pack.content;
   if (expected && (expected.source !== c.source.sha256 || expected.revision !== c.revision || expected.extractor !== c.extractor)) throw new Error('下载内容与清单不符');
   return install(ws, data, pack, { release });
+}
+
+// adopt 会在旧目录写入一本没有分块页的 book.json。只有这种登记或完全空白时，才可直接装第一版。
+async function emptyLegacyZones(legacy: string) {
+  const files = await readdir(legacy).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; });
+  if (files.some(name => name === '.current' || (name !== 'book.json' && name.endsWith('.json')))) return false;
+  if (!files.includes('book.json')) return true;
+  const meta = await readZoneBook(legacy);
+  return !!meta && !meta.pack && !Object.keys(meta.pages).length;
+}
+
+type BasicStatus = {
+  state: 'ready' | 'protected' | 'installed' | 'update';
+  localRevision?: number;
+  editedPages?: number;
+  rollback?: { revision:number; token:string };
+};
+
+const sourceCache = (ws: Workspace, source: string) => join(ws.root, '.cotutor', 'textbooks', 'original', source);
+const layoutTitle = (layout: BookIndex['layout']) => ({ prose: '课文', math: '数学', science: '科学', english: '英语' })[layout];
+
+/** 清单只给出远端版本。只有可还原旧包并核对生效页的同一教材才提供更新。 */
+export async function basicZoneStatus(ws: Workspace, book: MemberTextbook, sha: string): Promise<BasicStatus> {
+  const root = installedZonesDir(ws.root, book.source);
+  const protectedState = {state:'protected'} as const;
+  try {
+    const active = await activeZoneDir(root);
+    if (active === root) return {state:await emptyLegacyZones(vaultZonesDir(ws.paths.textbooks, sha)) ? 'ready' : 'protected'};
+    const meta = await readZoneBook(active);
+    if (!meta?.pack?.digest || meta.pack.commit || meta.pack.units || meta.pack.sha256 !== book.source ||
+        meta.pack.revision > book.revision || Object.keys(meta.pages).length !== book.pages) return protectedState;
+    const localRevision = meta.pack.revision;
+    const rollback = await rollbackStatus(active, book.source);
+    const extra = rollback ? {rollback} : {};
+    const original = await readFile(join(sourceCache(ws, book.source), sha + '.json'), 'utf8').then(s => JSON.parse(s) as BookIndex).catch(() => null);
+    // 机器清过提取缓存时，允许从匹配的原件重新核对，不把当前的修订文字当成底稿。
+    const base = original ?? (await findSource(ws, (await originalPack(ws.root, meta)).pack)).base;
+    const old = await loadBaseline(ws,active,meta,base);
+    if (old.pack.content.extractor !== book.extractor) return protectedState;
+    const editedPages = old.edited.size;
+    if (localRevision < book.revision) return {state:'update',localRevision,editedPages,...extra};
+    if (hash(old.raw) !== book.sha256 || Buffer.byteLength(old.raw) !== book.bytes) return protectedState;
+    if (editedPages || Object.values(meta.pages).some(p => p.by !== 'pack'))
+      return {state:rollback ? 'installed' : 'protected',localRevision,editedPages,...extra};
+    return {state:'installed',...extra};
+  } catch { return protectedState; }
+}
+
+export async function installBasicZonePack(ws: Workspace, data: string, book: MemberTextbook) {
+  return install(ws, data, checkedBasic(data, book), { firstOnly: true });
+}
+
+async function findSource(ws: Workspace, pack: ZonePack) {
+  const c = pack.content;
+  for (const file of await textbookFiles(ws.paths.textbooks)) {
+    const pdf = join(ws.paths.textbooks, file), before = await stat(pdf);
+    if (before.size !== c.source.bytes) continue;
+    const id = await pdfIdentity(pdf);
+    if (id.sha256 !== c.source.sha256) continue;
+    const base = await indexBookFile(pdf, sourceCache(ws, id.sha256), layoutTitle(c.layout), false, id.sha);
+    return {file, pdf, id, base, before};
+  }
+  return conflict('教材目录中没有与分块包 SHA-256 相符的 PDF，请核对原件。');
+}
+
+async function review(ws: Workspace, active: string, meta: ZoneBook | null, base: BookIndex, book: MemberTextbook, next: ReturnType<typeof materializePack>) {
+  if (meta?.pack?.sha256 !== book.source) return conflict();
+  try {
+    const stamp = await generationHash(active);
+    const old = await loadBaseline(ws,active,meta,base);
+    return { stamp, old, plan:comparePages(old,next,book,stamp) };
+  } catch (e) {
+    if (e instanceof ZoneInstallConflict) throw e;
+    return conflict('上次安装的原包或本机分块不完整，已保留现有内容。');
+  }
+}
+
+export async function compareBasicZonePack(ws: Workspace, data: string, book: MemberTextbook) {
+  const pack = checkedBasic(data,book);
+  const {base} = await findSource(ws,pack);
+  const next = materializePack(pack,base);
+  const root = installedZonesDir(ws.root, book.source);
+  return withZoneWrite(root, async () => {
+    const active = await activeZoneDir(root);
+    return (await review(ws, active, await readZoneBook(active), base, book, next)).plan;
+  });
+}
+
+export async function updateBasicZonePack(ws: Workspace, data: string, book: MemberTextbook, token: string, take: number[]) {
+  const result = await install(ws, data, checkedBasic(data,book), { update:{book,token,take} });
+  if (!result.rollback) return conflict();
+  return {...result,rollback:result.rollback};
 }
 
 /** 开服时同一修订也可能改过讲词。摘要相同就省去 PDF 提取，确实要换才在册锁里备份。 */
@@ -25,93 +121,177 @@ export async function updateLocalGuide(ws: Workspace, data: string, backup: () =
   return install(ws, data, pack, { backup });
 }
 
-async function install(ws: Workspace, data: string, pack: ZonePack, opts: { release?: GuideRelease; backup?: () => Promise<void> }) {
-  const books = ws.paths.textbooks, c = pack.content, { release, backup } = opts;
-  for (const file of await textbookFiles(books)) {
-    const pdf = join(books, file), before = await stat(pdf);
-    if (before.size !== c.source.bytes) continue;
-    const id = await pdfIdentity(pdf);
-    if (id.sha256 !== c.source.sha256) continue;
-    // 版式随包确定，家庭给 PDF 改名也能使用同一组候选格。
-    const title = { prose: '课文', math: '数学', science: '科学', english: '英语' }[c.layout];
-    const base = await indexBookFile(pdf, join(ws.root, '.cotutor', 'textbooks', 'original', id.sha256), title, false, id.sha);
-    const { index, pages } = materializePack(pack, base);
-    index.file = file;
-    index.title = file.replace(/\.pdf$/i, '');
-    const root = installedZonesDir(ws.root, id.sha256);
-    const legacy = vaultZonesDir(books, id.sha);
-    await withZoneWrite(root, async () => {
-      const current = await activeZoneDir(root);
-      const active = current === root ? await activeZoneDir(legacy) : current;
-      const meta = await readZoneBook(active);
-      if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
-      if (backup) {
-        if (active !== legacy && !meta) throw new Error('读不到当前的分块记录');
-        if (meta?.pack && meta.pack.revision > c.revision) throw new Error(`已装第 ${meta.pack.revision} 版，跳过较早的第 ${c.revision} 版`);
-        if (meta?.pack?.commit && meta.pack.revision === c.revision && meta.pack.digest !== pack.sha256) throw new Error('同一修订与已安装的会员讲稿不同');
+type Options = { release?: GuideRelease; backup?: () => Promise<void>; firstOnly?: boolean;
+  update?: { book:MemberTextbook; token:string; take:number[] } };
+
+async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
+  const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
+  const {file,pdf,before,id,base} = await findSource(ws,pack);
+  const { index, pages } = materializePack(pack, base);
+  index.file = file;
+  index.title = file.replace(/\.pdf$/i, '');
+  const root = installedZonesDir(ws.root, id.sha256);
+  const legacy = vaultZonesDir(books, id.sha);
+  let rollback: BasicStatus['rollback'];
+  let kept = new Set<number>();
+  await withZoneWrite(root, async () => {
+    const current = await activeZoneDir(root);
+    // 下载和提取原件期间可能装进了随书讲稿或手校页，拿到册锁后再核一次。
+    if (opts.firstOnly && (current !== root || !await emptyLegacyZones(legacy))) throw new ZoneInstallConflict('本机已有分块或讲稿，已保留原有内容。');
+    const active = current === root ? await activeZoneDir(legacy) : current;
+    const meta = await readZoneBook(active);
+    if (meta?.pack && meta.pack.sha256 !== id.sha256) throw new Error('本地分块包的指纹与原件不符');
+    if (backup) {
+      if (active !== legacy && !meta) throw new Error('读不到当前的分块记录');
+      if (meta?.pack && meta.pack.revision > c.revision) throw new Error(`已装第 ${meta.pack.revision} 版，跳过较早的第 ${c.revision} 版`);
+      if (meta?.pack?.commit && meta.pack.revision === c.revision && meta.pack.digest !== pack.sha256) throw new Error('同一修订与已安装的会员讲稿不同');
+    }
+    if (release && current !== root && meta?.pack?.commit) {
+      if (meta.pack.revision > release.revision) throw new Error('本地已安装更新的讲稿修订');
+      if (meta.pack.revision === release.revision && meta.pack.digest !== pack.sha256) throw new Error('同一讲稿修订的内容不一致');
+    }
+    const fallback = new Set(c.pages.filter(p => p.fallback).map(p => p.page));
+    const saved = !release && fallback.size ? await readZoneDir(active) : undefined;
+    let restore: { stamp: string; revision: number } | undefined;
+    if (update) {
+      const reviewed = await review(ws, active, meta, base, update.book, {index,pages});
+      if (update.token !== reviewed.plan.token) return conflict();
+      kept = keepLocalPages(reviewed.plan, update.take, reviewed.old, {index,pages});
+      restore = { stamp:reviewed.stamp, revision:reviewed.plan.from };
+    }
+    const applying = pages.filter(p => !kept.has(p.page) && (!fallback.has(p.page) || !saved?.pages[p.page]));
+    const replaced = new Set(applying.map(p => p.page));
+    const stored = active === legacy ? null : await readFile(join(active, '.index.json'), 'utf8')
+      .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
+    const previous = stored?.sha256 === id.sha256 && stored.index?.v === index.v && stored.index.pages?.length === index.pages.length ? stored.index : null;
+    if (!update && current !== root && previous && meta?.pack?.commit === release?.commit && meta?.pack?.digest === pack.sha256 && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
+      const installed = saved ?? await readZoneDir(active);
+      if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
+        applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+    }
+    if (!update && !opts.firstOnly) {
+      restore = await guardReplacement(ws,active,legacy,meta,base,pack,replaced,opts);
+    }
+    if (backup) await backup();
+    const generation = randomUUID(), target = join(root, '.packages', generation);
+    const pointer = join(root, '.' + generation + '.tmp');
+    await mkdir(target, { recursive: true });
+    try {
+      if (!release && active !== legacy && replaced.size < index.pages.length) {
+        if (!previous) throw new Error('已安装分块的索引无法读取，请导入完整的分块包');
+        index.pages = index.pages.map(p => replaced.has(p.n) ? p : previous.pages[p.n - 1]);
       }
-      if (release && current !== root && meta?.pack?.commit) {
-        if (meta.pack.revision > release.revision) throw new Error('本地已安装更新的讲稿修订');
-        if (meta.pack.revision === release.revision && meta.pack.digest !== pack.sha256) throw new Error('同一讲稿修订的内容不一致');
+      if (!release && applying.some(p => meta?.pages[p.name!] && !replaced.has(meta.pages[p.name!].pdf))) {
+        throw new Error('新页名与本地保留的其他页重名');
       }
-      const fallback = new Set(c.pages.filter(p => p.fallback).map(p => p.page));
-      const saved = !release && fallback.size ? await readZoneDir(active) : undefined;
-      const applying = pages.filter(p => !fallback.has(p.page) || !saved?.pages[p.page]);
-      const replaced = new Set(applying.map(p => p.page));
-      const stored = active === legacy ? null : await readFile(join(active, '.index.json'), 'utf8')
-        .then(s => JSON.parse(s) as { sha256: string; index: BookIndex }).catch(() => null);
-      const previous = stored?.sha256 === id.sha256 && stored.index?.v === index.v && stored.index.pages?.length === index.pages.length ? stored.index : null;
-      if (current !== root && previous && meta?.pack?.commit === release?.commit && meta?.pack?.digest === pack.sha256 && applying.every(p => meta.pages[p.name!]?.by === 'pack')) {
-        const installed = saved ?? await readZoneDir(active);
-        if (isDeepStrictEqual(previous.lessons, index.lessons) && isDeepStrictEqual(previous.toc, index.toc) &&
-          applying.every(p => isDeepStrictEqual(installed.pages[p.page], p) && isDeepStrictEqual(previous.pages[p.page - 1], index.pages[p.page - 1]))) return;
+      const stale = new Set(Object.entries(meta?.pages ?? {}).filter(([, p]) => replaced.has(p.pdf)).map(([name]) => zoneFile(name)));
+      for (const f of release ? [] : await zonePageFiles(active)) if (!stale.has(f)) await copyFile(join(active, f), join(target, f));
+      if (meta && !release) {
+        meta.pages = Object.fromEntries(Object.entries(meta.pages).filter(([, p]) => !replaced.has(p.pdf)));
+        for (const p of Object.values(meta.pages)) if (kept.has(p.pdf) && p.by === 'pack') {
+          p.by = 'workbench';
+          delete p.digest;
+        }
+        await writeFile(join(target, 'book.json'), JSON.stringify(meta));
       }
-      if (backup) {
-        if (Object.values(meta?.pages ?? {}).some(p => p.by === 'workbench' && replaced.has(p.pdf))) throw new Error('要更新的页在工作台改过，保留这册原稿');
-        await backup();
+      await writeZonePages(target, index, applying, 'pack');
+      const visible = !release && (await zonePageFiles(target)).length > applying.length
+        ? Object.values((await readZoneDir(target)).pages) : applying;
+      await indexQuestions(ws.root, id.sha256, target, visible);
+      const updated = (await readZoneBook(target))!;
+      updated.pack = { sha256: id.sha256, revision: c.revision, digest: pack.sha256, ...(release ? { commit: release.commit, units: release.units.map(u => ({ id: u.id, title: u.title, sha256: u.sha256 })) } : {}) };
+      await writeFile(join(target, 'book.json'), JSON.stringify(updated));
+      await writeFile(join(target, '.index.json'), JSON.stringify({ sha256: id.sha256, index }));
+      const now = await stat(pdf);
+      if (now.ino !== before.ino || now.ctimeMs !== before.ctimeMs || now.size !== before.size) throw new Error('安装期间 PDF 已更换');
+      if (!release) {
+        const objects = guideObjectsDir(ws.root, id.sha256);
+        await mkdir(objects, { recursive: true });
+        const tmp = join(objects, generation + '.tmp');
+        try { await writeFile(tmp, data); await rename(tmp, join(objects, pack.sha256 + '.zones.json')); }
+        finally { await rm(tmp, { force: true }); }
       }
-      const generation = randomUUID(), target = join(root, '.packages', generation);
-      const pointer = join(root, '.' + generation + '.tmp');
-      await mkdir(target, { recursive: true });
-      try {
-        if (!release && active !== legacy && replaced.size < index.pages.length) {
-          if (!previous) throw new Error('已安装分块的索引无法读取，请导入完整的分块包');
-          index.pages = index.pages.map(p => replaced.has(p.n) ? p : previous.pages[p.n - 1]);
-        }
-        if (!release && applying.some(p => meta?.pages[p.name!] && !replaced.has(meta.pages[p.name!].pdf))) {
-          throw new Error('新页名与本地保留的其他页重名');
-        }
-        const stale = new Set(Object.entries(meta?.pages ?? {}).filter(([, p]) => replaced.has(p.pdf)).map(([name]) => zoneFile(name)));
-        for (const f of release ? [] : await zonePageFiles(active)) if (!stale.has(f)) await copyFile(join(active, f), join(target, f));
-        if (meta && !release) {
-          meta.pages = Object.fromEntries(Object.entries(meta.pages).filter(([, p]) => !replaced.has(p.pdf)));
-          await writeFile(join(target, 'book.json'), JSON.stringify(meta));
-        }
-        await writeZonePages(target, index, applying, 'pack');
-        const visible = !release && (await zonePageFiles(target)).length > applying.length
-          ? Object.values((await readZoneDir(target)).pages) : applying;
-        await indexQuestions(ws.root, id.sha256, target, visible);
-        const updated = (await readZoneBook(target))!;
-        updated.pack = { sha256: id.sha256, revision: c.revision, digest: pack.sha256, ...(release ? { commit: release.commit, units: release.units.map(u => ({ id: u.id, title: u.title, sha256: u.sha256 })) } : {}) };
-        await writeFile(join(target, 'book.json'), JSON.stringify(updated));
-        await writeFile(join(target, '.index.json'), JSON.stringify({ sha256: id.sha256, index }));
-        const now = await stat(pdf);
-        if (now.ino !== before.ino || now.ctimeMs !== before.ctimeMs || now.size !== before.size) throw new Error('安装期间 PDF 已更换');
-        if (!release) {
-          const objects = guideObjectsDir(ws.root, id.sha256);
-          await mkdir(objects, { recursive: true });
-          const tmp = join(objects, generation + '.tmp');
-          try { await writeFile(tmp, data); await rename(tmp, join(objects, pack.sha256 + '.zones.json')); }
-          finally { await rm(tmp, { force: true }); }
-        }
-        await writeFile(pointer, generation);
-        await rename(pointer, join(root, '.current'));
-      } catch (e) {
-        await rm(target, { recursive: true, force: true });
-        throw e;
-      } finally { await rm(pointer, { force: true }); }
-    });
-    return { file, sha256: id.sha256, revision: c.revision, pages: pages.length };
+      // 旧 vault 与 workspace 使用不同的锁。暂存期间旧工具有可能刚写入手校页。
+      if ((opts.firstOnly || active === legacy && !meta?.pack) && !await emptyLegacyZones(legacy))
+        throw new ZoneInstallConflict('本机新增了手校页，已保留原有内容。');
+      if (restore) {
+        rollback = await saveRollback(id.sha256, active, target, restore.revision, restore.stamp);
+        if (await generationHash(active) !== restore.stamp || await activeZoneDir(root) !== active) conflict();
+      }
+      await writeFile(pointer, generation);
+      await rename(pointer, join(root, '.current'));
+    } catch (e) {
+      await rm(target, { recursive: true, force: true });
+      throw e;
+    } finally { await rm(pointer, { force: true }); }
+  });
+  return { file, sha256: id.sha256, revision: c.revision, pages: pages.length, ...(rollback ? {rollback,kept:[...kept]} : {}) };
+}
+
+/** 导入、旧下载和本机同步没有冲突选择步骤。覆盖范围内遇到家庭稿或无法核对的来源时停下。 */
+async function guardReplacement(ws: Workspace, active: string, legacy: string, meta: ZoneBook | null, base: BookIndex,
+  next: ZonePack, replaced: Set<number>, opts: Options) {
+  const stop = () => conflict('要更新的页在工作台改过或无法确认来源，已保留原稿。请到会员内容的课本中心查看更新。');
+  if (!meta) {
+    if (active !== legacy || !await emptyLegacyZones(legacy)) stop();
+    return;
   }
-  throw new Error('教材目录中没有与分块包 SHA-256 相符的 PDF');
+  if (meta.pack?.commit && !opts.release) conflict('本机已有会员讲稿，不能用基础分块覆盖。');
+  const files = new Set(await zonePageFiles(active));
+  if (files.size && !meta.pack) return stop();
+  if (!meta.pack) return;
+  let original: ReturnType<typeof materializePack> | undefined;
+  let restore: { stamp:string; revision:number } | undefined;
+  if (meta.pack.commit && Object.values(meta.pages).some(p => !p.digest)) {
+    // 旧会员讲稿按单元留存。只允许可还原的讲稿之间更新，无法核实的页不能视为原稿。
+    try {
+      const {sha256, units, revision, digest} = meta.pack;
+      const packed = [];
+      for (const unit of units ?? []) {
+        const bytes = await readFile(join(guideObjectsDir(ws.root, sha256), unit.sha256 + '.zones.json'));
+        if (hash(bytes) !== unit.sha256) return stop();
+        packed.push(parseZonePack(bytes.toString('utf8')));
+      }
+      const previous = combineGuideUnits(packed, sha256, base.v, revision);
+      if (previous.sha256 !== digest) return stop();
+      original = materializePack(previous,base);
+    } catch { return stop(); }
+  } else if (!meta.pack.commit) {
+    try {
+      const {pack} = await originalPack(ws.root,meta);
+      original = materializePack(pack,base);
+      if (!opts.backup && !opts.release && wholeBasic(pack.content) && wholeBasic(next.content)) {
+        if (next.content.revision < pack.content.revision) conflict('本机分块更新，请从课本中心回退。');
+        if (next.content.revision === pack.content.revision && next.sha256 !== pack.sha256)
+          conflict('同一版分块的内容不同，已保留本机内容。');
+        if (next.content.revision > pack.content.revision) {
+          if (active === legacy || (await loadBaseline(ws,active,meta,base)).edited.size) return stop();
+          restore = { stamp:await generationHash(active), revision:pack.content.revision };
+        }
+      }
+      if (!opts.backup && !opts.release && !wholeBasic(pack.content) && wholeBasic(next.content) &&
+          pack.content.pages.some(p => p.zones.some(hasGuide))) conflict('本机已有讲稿，不能用基础分块覆盖。');
+    } catch(e) {
+      if (e instanceof ZoneInstallConflict) throw e;
+      return stop();
+    }
+  }
+  let saved: Awaited<ReturnType<typeof readZoneDir>> | undefined;
+  for (const [name,p] of Object.entries(meta.pages)) {
+    const file = zoneFile(name);
+    const exists = files.delete(file);
+    if (!replaced.has(p.pdf) && !opts.release) continue;
+    if (!exists && meta.pack.digest === next.sha256) continue; // 同包可补回缺页
+    if (!exists || p.by !== 'pack') return stop();
+    if (p.digest) {
+      if (hash(await readFile(join(active,file))) !== p.digest) return stop();
+    } else {
+      // 加入页摘要以前安装的包，仍可从留存原包核对实际内容。
+      saved ??= await readZoneDir(active);
+      const before = original?.pages.find(page => page.page === p.pdf);
+      if (!before || !isDeepStrictEqual(saved.pages[p.pdf],before)) return stop();
+    }
+  }
+  if (files.size) return stop();
+  return restore;
 }

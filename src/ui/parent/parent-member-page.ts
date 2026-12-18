@@ -3,6 +3,9 @@ import { BRAND_FOOTER, BRAND_JS } from '../shared/brand.ts';
 import { faviconLinks } from '../shared/favicon.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { MEMBER_ICON, SETTINGS_CSS, SETTINGS_HEADER } from './settings-shell.ts';
+import { TEXTBOOK_PREVIEW_CSS, TEXTBOOK_PREVIEW_HTML, TEXTBOOK_PREVIEW_JS } from './parent-textbook-preview.ts';
+import { TEXTBOOK_BADGE_CSS, TEXTBOOK_NOTICE_JS } from './parent-textbook-notice.ts';
+import { TEXTBOOK_UPDATE_CSS, TEXTBOOK_UPDATE_HTML, TEXTBOOK_UPDATE_JS } from './parent-textbook-update.ts';
 
 export const PARENT_MEMBER_PAGE = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -14,7 +17,7 @@ ${SETTINGS_CSS}
   [hidden] { display:none !important; }
   h1,h2,h3,p,dd { margin:0; }
   a { color:var(--accent); }
-  input,button { font:inherit; }
+  input,button,select { font:inherit; }
   button { cursor:pointer; }
   button:disabled { cursor:default; }
   :focus-visible { outline:3px solid #925122; outline-offset:3px; }
@@ -47,6 +50,7 @@ ${SETTINGS_CSS}
   .privacy b { margin-right:6px; color:var(--ink); }
   .item { border-top:1px solid #e0dbd0; margin-top:16px; padding-top:16px; overflow-wrap:anywhere; }
   .item-title { flex-wrap:nowrap; gap:10px; }
+  .book-actions a { display:inline-flex; align-items:center; min-height:44px; font-size:14px; }
   .icon { flex:none; display:grid; place-items:center; width:39px; height:39px; color:var(--accent); background:#f6e9dd; border-radius:10px; }
   .edition,.parts,.blurb { margin-top:8px; }
   .blurb { font-size:15px; }
@@ -58,6 +62,9 @@ ${SETTINGS_CSS}
   .edits pre { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.6 ui-monospace,Menlo,monospace; background:var(--paper); padding:8px; border-radius:7px; }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   @media(max-width:500px) { .card { padding:14px; } .text { min-height:44px; } }
+${TEXTBOOK_PREVIEW_CSS}
+${TEXTBOOK_BADGE_CSS}
+${TEXTBOOK_UPDATE_CSS}
 </style></head><body><main class="wrap">
   ${SETTINGS_HEADER}
   <header><a href="/parent/settings" class="back">‹ 返回设置</a><h1>会员内容</h1></header>
@@ -80,6 +87,18 @@ ${SETTINGS_CSS}
     <div class="actions" id="session-tools" hidden><button class="secondary" id="refresh">刷新状态</button><button class="text" id="logout">退出这台电脑</button></div>
     <div class="notice warn" id="logout-box" hidden><b>退出这台电脑？</b><p>这台电脑当前系统用户下的所有孩子都会退出。已装内容仍然可以用，下次下载要重新登录。</p><div class="actions"><button class="secondary" id="cancel-logout">取消</button><button class="text" id="confirm-logout">确认退出</button></div></div>
   </section>
+  <section class="card" id="textbook-center" aria-labelledby="textbook-title" hidden>
+    <div class="row"><h2 id="textbook-title">课本中心 <span id="textbook-badge" hidden></span></h2><span class="detail" id="textbook-child"></span></div>
+    <p class="hint">可以先试听样课，无需自备 PDF。安装整册分块时需要匹配的原件，分块包不含 PDF、配音或讲稿。</p>
+    <div class="actions">
+      <button class="secondary" id="textbooks" aria-controls="textbook-list">查看课本目录</button>
+      <select class="secondary" id="textbook-grade" aria-label="按年级筛选课本" aria-controls="textbook-list" hidden></select>
+      <span class="detail" id="textbook-checked"></span>
+    </div>
+    <p class="hint">已登录的会员每天自动检查一次目录，不会自动下载。</p>
+    <p class="privacy"><b>PDF 留在家里</b>查看目录时只核对会员身份，家庭电脑在本机匹配原件。预览时另发分块包指纹，安装或查看更新时另发原件指纹和提取版本。手改内容不会上传。</p>
+    <p class="notice" id="textbook-note" hidden></p><div id="textbook-list"></div>
+  </section>
   <section class="card" id="library" aria-labelledby="child" hidden>
     <div class="row"><h2 id="child">给当前孩子的内容</h2><span class="detail" id="grade"></span></div>
     <p class="hint" id="basis"></p>
@@ -89,6 +108,8 @@ ${SETTINGS_CSS}
   </section>
   ${BRAND_FOOTER}
 </main><div class="sr-only" id="announce" role="status" aria-live="polite" aria-atomic="true"></div>
+${TEXTBOOK_PREVIEW_HTML}
+${TEXTBOOK_UPDATE_HTML}
 <script>
 (() => {
 ${BRAND_JS}
@@ -99,10 +120,24 @@ ${pageDomJs(3200)}
   const announce = text => write('#announce', text);
   const message = e => e instanceof TypeError ? '连不上家庭电脑，请检查网络后重试。' : e.message;
   const grades = '一二三四五六';
+  const gradeFilter = $('#textbook-grade');
+  gradeFilter.onchange = () => draw();
   let local = null, catalog = null, busy = '', edit = '', loginError = '', catalogNote = '', pending = null, timer = 0;
+  let textbooks = null, textbookNote = '', checkedAt = 0, checkGeneration = 0;
   const reports = new Map();
   function clearPair() { clearTimeout(timer); pending = null; $('#confirm-link').removeAttribute('href'); }
-  function clearCatalog() { catalog = null; catalogNote = ''; reports.clear(); }
+  function clearCatalog() {
+    closePreview(); closeUpdate(); checkGeneration++; checkedAt = 0;
+    gradeFilter.value = '';
+    catalog = textbooks = null; catalogNote = textbookNote = ''; reports.clear();
+  }
+${TEXTBOOK_PREVIEW_JS}
+${TEXTBOOK_NOTICE_JS}
+${TEXTBOOK_UPDATE_JS}
+  function sizeText(size) {
+    const [amount, unit] = size >= 1000000 ? [size / 1000000, 'MB'] : size >= 1000 ? [size / 1000, 'KB'] : [size, 'B'];
+    return amount.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' ' + unit;
+  }
   function partsText(parts) {
     const labels = { lecture: '段视频小课堂', bundle: '个动画小课堂', workbook: '册练习册' };
     return Object.entries(labels).flatMap(([kind, label]) => {
@@ -125,11 +160,7 @@ ${pageDomJs(3200)}
     let version = installed ? '已装第 ' + installed.version + ' 版' : '可下载第 ' + offer.version + ' 版';
     if (installed && available) version += ' · 可更新到第 ' + offer.version + ' 版';
     const parts = partsText(item.parts);
-    if (offer) {
-      const size = offer.size;
-      const [amount, unit] = size >= 1000000 ? [size / 1000000, 'MB'] : size >= 1000 ? [size / 1000, 'KB'] : [size, 'B'];
-      parts.push(amount.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' ' + unit);
-    }
+    if (offer) parts.push(sizeText(offer.size));
     const card = h('article', {class:'item', 'data-item':id},
       h('div',{class:'item-title'}, h('span',{class:'icon',html:'${MEMBER_ICON}'},null),h('div',{},h('h3',{},item.title),h('p',{class:'detail version'},version))),
       offer ? h('p',{class:'detail edition'}, [offer.subject, offer.source.edition + grades[offer.grade - 1] + '年级' + offer.term + '册', offer.source.unit].filter(Boolean).join(' · ')) : null,
@@ -154,11 +185,69 @@ ${pageDomJs(3200)}
     return card;
   }
 
+  function textbookCard(book) {
+    const { name, state, source, file } = book;
+    const [label, hint] = {
+      missing: ['缺少原件', (book.preview ? '无需 PDF 即可试听。' : '') + '安装分块前，请先在「课本」页放入这册 PDF，交给助手整理好，再回来刷新课本目录。'],
+      mismatch: ['原件不匹配', '本机同名教材的内容与这份分块不符。请核对版本和印次。'],
+      incompatible: ['版本不兼容', '请更新 cotutor 后再试。'],
+      protected: ['保留已有内容', '本机已有分块或讲稿，课本中心不会覆盖。'],
+      ready: ['原件已匹配', ''],
+      installed: ['已安装', '分块已装好，可以离线使用。'],
+      update: ['有新版', '点「查看更新」下载新版，逐页比较后再决定是否安装。']
+    }[state];
+    const running = busy === 'install/' + source;
+    const disabled = !!busy || !!edit;
+    const active = local.session.active;
+    const installed = state === 'installed';
+    const version = book.localRevision == null && !installed ? '第 ' + book.revision + ' 版'
+      : '本机第 ' + (book.localRevision ?? book.revision) + ' 版' + (state === 'update' ? ' → 新版第 ' + book.revision + ' 版' : '');
+    const card = h('article', {class:'item', 'data-state':state, 'data-source':source},
+      h('div',{class:'row'},h('h3',{},name),h('span',{class:'state ' + (['ready','installed'].includes(state) ? 'active' : 'warn')},label)),
+      h('p',{class:'detail'}, '基础分块 · ' + version + ' · ' + book.pages + ' 页 · ' + sizeText(book.bytes)),
+      book.editedPages != null || installed ? h('p',{class:'detail'},'本机手改 ' + (book.editedPages ?? 0) + ' 页') : null,
+      file && file.replace(/\.pdf$/i,'') !== name ? h('p',{class:'detail'},'本机文件 · ' + file) : null,
+      hint && active ? h('p',{class:'blurb'},hint) : null);
+    const actions = h('div',{class:'actions book-actions'});
+    if (state === 'update' && active) {
+      actions.append(h('button',{class:'primary view-textbook-update',type:'button',disabled,
+        'aria-haspopup':'dialog','aria-controls':'textbook-update',on:{click:()=>compareTextbook(book)}},'查看更新'));
+    }
+    if (book.preview && active) {
+      actions.append(h('button',{class:'secondary preview-textbook',type:'button',disabled,
+        'aria-haspopup':'dialog','aria-controls':'textbook-preview',on:{click:()=>previewTextbook(book)}},'预览分块与试听'));
+    }
+    if (state === 'ready' && active) {
+      actions.append(h('button',{class:'primary install-textbook',type:'button',disabled,
+        on:{click:()=>installTextbook(book)}},running ? '正在下载并核对…' : book.error ? '重试下载并安装' : '下载并安装'));
+    } else if (state !== 'incompatible') {
+      const opened = file && ['installed','protected','update'].includes(state);
+      const href = opened ? '/parent/books?file=' + encodeURIComponent(file) : '/parent/books';
+      actions.append(h('a',{href},opened ? '查看分块' : '前往课本页'));
+    }
+    if (state === 'update' && active) {
+      const deferred = remindLater(book);
+      actions.append(h('button',{class:'text later-textbook',type:'button',disabled,on:{click:()=>{
+        const later = remindLater(book,!deferred);
+        book.feedback = later ? '这版在当前浏览器暂停提醒 24 小时。' : deferred ? '已恢复更新提醒。' : '浏览器无法保存提醒设置。';
+        draw(); announce(book.feedback); focusBook(book);
+      }}},deferred ? '恢复提醒' : '稍后提醒'));
+    }
+    if (book.rollback) {
+      actions.append(h('button',{class:'secondary rollback-textbook',type:'button',disabled,on:{click:()=>rollbackTextbook(book)}},
+        busy === 'rollback/'+source ? '正在回退…' : '回退到第 ' + book.rollback.revision + ' 版'));
+    }
+    if (actions.childElementCount) card.append(actions);
+    if (book.error) card.append(h('p',{class:'feedback warn',role:'alert',tabindex:'-1'},book.error));
+    else if (book.feedback) card.append(h('p',{class:'book-feedback',role:'status',tabindex:'-1'},book.feedback));
+    return card;
+  }
+
   function draw() {
     if (!local) return;
     const { loggedIn, active, problem, label, slots, coverageEnd, sessionExpiresAt, sessionMaxEnd } = local.session;
     write('#title',local.title); document.title = local.title + ' · 家长 · 会员内容';
-    show('#session',true); show('#library',true);
+    show('#session',true); show('#library',true); show('#textbook-center',true);
     write('#session-state',problem ? '状态待确认' : pending ? '等待确认' : active ? '已登录' : loggedIn ? '会员已到期' : '未登录');
     $('#session-state').className = 'state' + (active ? ' active' : loggedIn || problem ? ' warn' : '');
     show('#login-info',!!loggedIn);
@@ -183,6 +272,22 @@ ${pageDomJs(3200)}
     }
     for (const id of ['#refresh','#logout','#label','#login','#cancel-login','#confirm-logout','#cancel-logout']) $(id).disabled = !!busy;
     write('#login',busy === 'login' ? '正在准备登录…' : '登录这台电脑');
+    write('#textbook-child','给' + local.child + '安装');
+    textbookBadge(active && textbooks || []);
+    write('#textbook-checked',checkedAt ? '上次检查 ' + new Date(checkedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '');
+    $('#textbooks').disabled = !active || !!busy || !!edit;
+    write('#textbooks',busy === 'textbooks' ? '正在匹配本机原件…' : textbooks === null ? '查看课本目录' : '刷新课本目录');
+    const inactiveNote = problem ? (textbooks ? '正显示上次保存的目录。' : '') + '请联网后刷新会员状态。' : loggedIn ? '续期后可以查看课本目录。' : '登录家庭会员后可以查看课本目录。';
+    const booksNote = textbookNote || (!active ? inactiveNote : textbooks?.length === 0 ? '暂时没有可用的课本分块。' : '');
+    write('#textbook-note',booksNote); show('#textbook-note',!!booksNote);
+    const visibleBooks = (active || problem) && textbooks ? textbooks : [];
+    const choices = [...grades].map(g => g + '年级').filter(g => visibleBooks.some(b => b.name.includes(g)));
+    const selected = choices.length > 1 && choices.includes(gradeFilter.value) ? gradeFilter.value : '';
+    gradeFilter.hidden = choices.length < 2;
+    gradeFilter.disabled = !!busy || !!edit;
+    gradeFilter.replaceChildren(new Option('全部年级', ''), ...choices.map(g => new Option(g, g)));
+    gradeFilter.value = selected;
+    $('#textbook-list').replaceChildren(...visibleBooks.filter(b => b.name.includes(selected)).map(textbookCard));
     write('#child','给' + local.child + '的内容');
     const match = local.match;
     const grade = match.grade ? grades[match.grade-1] + '年级' + match.term + '学期' : '';
@@ -203,8 +308,23 @@ ${pageDomJs(3200)}
     show('#loading',false);
   }
   async function load() {
-    try { await readLocal(); draw(); }
+    try {
+      await readLocal(); draw(); void checkTextbooks();
+      if (location.hash === '#textbook-center') $('#textbook-center').scrollIntoView();
+    }
     catch(e) { show('#loading',true); $('#loading span').textContent = message(e); show('#reload',true); }
+  }
+  // 检查目录不阻塞登录和原来的内容目录。手动刷新或退出登录后，放弃过期响应。
+  async function checkTextbooks() {
+    if ((!local.session.active && !local.session.problem) || textbooks !== null) return;
+    const generation = ++checkGeneration;
+    const result = await api('POST',base+'/textbooks/check',{}).catch(()=>null);
+    if (generation !== checkGeneration) return;
+    if (result?.checkedAt || result?.books.length) {
+      textbooks = result.books; checkedAt = result.checkedAt || 0;
+      if (local.session.active && checkedAt && Date.now()-checkedAt >= 86400000) textbookNote = '正显示上次保存的目录，请联网后刷新。';
+    } else if (local.session.active) textbookNote = '自动检查未完成，可手动查看课本目录。';
+    draw();
   }
   function denied(e) {
     if (e.status === 401 && ['unauthorized','missing_session'].includes(e.body?.error)) {
@@ -221,6 +341,39 @@ ${pageDomJs(3200)}
     busy = name; draw();
     try { await task(); }
     finally { busy = ''; draw(); }
+  }
+  $('#textbooks').onclick = () => run('textbooks',async()=>{
+    ++checkGeneration; textbookNote = '';
+    try {
+      const result = await api('POST',base+'/textbooks',{});
+      textbooks = result.books;
+      checkedAt = result.checkedAt || Date.now();
+      announce(textbooks.length ? '找到 ' + textbooks.length + ' 册课本分块。' : '暂时没有可用的课本分块。');
+    } catch(e) {
+      if (!denied(e)) textbookNote = message(e) + (textbooks ? ' 正显示上次保存的目录。' : '');
+      announce(message(e));
+    }
+  });
+  async function installTextbook(book) {
+    const { source, sha256 } = book;
+    book.error = '';
+    await run('install/'+source,async()=>{
+      try {
+        const result = await api('POST',base+'/textbooks/install',{source,sha256});
+        book.state = 'installed';
+        book.file = result.file;
+        book.localRevision = result.revision; book.editedPages = 0;
+        announce('已为' + local.child + '安装「' + book.name + '」的基础分块。');
+      } catch(e) {
+        if (e.status === 409) {
+          textbooks = [];
+          textbookNote = message(e);
+        } else if (!denied(e)) book.error = message(e);
+        announce(message(e));
+      }
+    });
+    const row = $('#textbook-list [data-source="' + CSS.escape(source) + '"]');
+    (row?.querySelector('a,.install-textbook') || $('#textbooks')).focus();
   }
   $('#catalog').onclick = async () => {
     catalogNote = '';
@@ -272,7 +425,7 @@ ${pageDomJs(3200)}
         const result = await api('POST',base+'/login/poll',{attemptId});
         if (pending?.attemptId !== attemptId) return;
         if (result.waiting) { timer = setTimeout(poll,2000); return; }
-        local.session = result; clearPair(); clearCatalog(); announce('已登录这台电脑。');
+        local.session = result; clearPair(); clearCatalog(); announce('已登录这台电脑。'); void checkTextbooks();
       } catch(e) {
         if (pending?.attemptId === attemptId) { clearPair(); loginError = message(e); }
       }

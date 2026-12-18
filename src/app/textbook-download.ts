@@ -1,15 +1,120 @@
-/** 根据家庭选中的 PDF 指纹主动查分块包。会员凭据只用于会员清单，两个来源共用文件校验和本地导入。 */
+/** 课本目录与本地状态匹配。只有家长主动操作才下载样课、分块包。 */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberCompatible, ZoneReleaseSchema, zoneCatalogPath, type Workspace } from '../schema/index.ts';
-import { bookFile, pdfIdentity } from '../memory/textbook-pdf.ts';
-import { installZonePack } from '../memory/textbook-install.ts';
+import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, MemberTextbookPreviewSchema, ZoneReleaseSchema, zoneCatalogPath, type MemberTextbook, type Workspace } from '../schema/index.ts';
+import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
+import { basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
 import { guideObjectsDir } from '../memory/textbook-disk.ts';
 import { MemberRequestError, memberHttpUrl, memberSession } from './member/client.ts';
+import { textbookCatalog } from './member/textbooks.ts';
 import { PACKAGE_VERSION } from './cli/skeleton.ts';
+
+/** 课本中心用云端目录在家庭端找原件。留在本机的文件名只用于打开课本、提示同名异版。 */
+async function matchTextbooks(ws: Workspace, books: MemberTextbook[]) {
+  if (!books.length) return [];
+  const files = await listBooks(ws.paths.textbooks, null);
+  const wanted = new Set(books.filter(b => b.extractor === BOOK_INDEX_VERSION).map(b => b.source));
+  const local = new Map<string, { file: string; sha: string }>();
+  for (const file of files) {
+    if (!wanted.size) break;
+    const { sha, sha256 } = await cachedPdfIdentity(join(ws.paths.textbooks, file));
+    if (wanted.delete(sha256)) local.set(sha256, { file, sha });
+  }
+  const rows = [];
+  for (const book of books) {
+    const match = local.get(book.source);
+    if (book.extractor !== BOOK_INDEX_VERSION) rows.push({ ...book, state: 'incompatible' });
+    else if (match) rows.push({ ...book, file: match.file, ...await basicZoneStatus(ws, book, match.sha) });
+    else {
+      const sameName = files.some(f => f.replace(/\.pdf$/i, '') === book.name || memberBook(f)?.name === book.name);
+      rows.push({ ...book, state: sameName ? 'mismatch' : 'missing' });
+    }
+  }
+  return rows;
+}
+
+export async function listMemberTextbooks(ws: Workspace, now: Date, automatic: boolean) {
+  const catalog = await textbookCatalog(ws, now.getTime(), automatic);
+  const books = await matchTextbooks(ws, catalog.books);
+  return automatic && catalog.checkedAt !== undefined ? { books, checkedAt: catalog.checkedAt } : { books };
+}
+
+type TextbookChoice = Pick<MemberTextbook, 'source' | 'sha256'>;
+
+/** 预览不访问家庭教材、配音配置和安装目录。外部文件的签名地址和下载错误只留在本机服务。 */
+export async function previewMemberTextbook(choice: TextbookChoice) {
+  const session = await memberSession(PACKAGE_VERSION);
+  const raw = await session.textbookPreview(choice.sha256).catch(e => {
+    if (e instanceof MemberRequestError) {
+      if (e.status === 401) throw new MemberRequestError(401, 'unauthorized', '请重新登录后试听。');
+      if (e.status === 403 && e.reason === 'membership_expired') throw new MemberRequestError(403, 'membership_expired', '会员已到期。');
+      if (e.status === 403) throw new MemberRequestError(403, 'preview_denied', '当前会员不能试听这册课本。');
+      if (e.status === 404) throw new MemberRequestError(404, 'preview_missing', '这册课本暂时没有可用的样课。');
+    }
+    throw new MemberRequestError(502, 'preview_unavailable', '暂时无法取得样课，请稍后重试。');
+  });
+  const parsed = MemberTextbookPreviewSchema.safeParse(raw);
+  if (!parsed.success) throw new MemberRequestError(502, 'preview_invalid', '样课的分段或配音信息有误。');
+  const { audio, ...preview } = parsed.data;
+  if (preview.source !== choice.source || preview.sha256 !== choice.sha256)
+    throw new MemberRequestError(409, 'textbook_changed', '样课与所选课本不匹配，请刷新课本目录。');
+  const bytes = await download(audio).catch(() => {
+    throw new MemberRequestError(502, 'preview_audio', '试听音频下载或校验失败，请稍后重试。');
+  });
+  return { ...preview, audio: { base64: bytes.toString('base64'), bytes: audio.bytes, sha256: audio.sha256 } };
+}
+
+// 同一册查看差异和确认更新间，仅暂存一份已验过的字节。再用前仍须重新核对权益、目录及清单。
+const candidates = new WeakMap<Workspace, { sha256: string; data: Promise<Buffer>; timer: NodeJS.Timeout }>();
+function candidate(ws: Workspace, release: { url: string; bytes: number; sha256: string }) {
+  const cached = candidates.get(ws);
+  if (cached?.sha256 === release.sha256) return cached.data;
+  clearTimeout(cached?.timer);
+  const data = download(release);
+  const clear = () => { if (candidates.get(ws)?.data === data) candidates.delete(ws); };
+  const timer = setTimeout(clear, 5 * 60_000).unref();
+  candidates.set(ws, { sha256: release.sha256, data, timer });
+  data.catch(() => { clearTimeout(timer); clear(); });
+  return data;
+}
+
+/** 始终由家长选择整册基础分块，不能让讲稿优先的旧获取流程改变这次选择。 */
+async function memberBookPack(ws: Workspace, choice: TextbookChoice, expected: 'ready' | 'update') {
+  const session = await memberSession(PACKAGE_VERSION);
+  const book = (await session.textbooks()).find(b => b.source === choice.source && b.sha256 === choice.sha256);
+  const changed = () => new MemberRequestError(409, 'textbook_changed', '课本目录已变化，请刷新后重新选择。');
+  if (!book) throw changed();
+  const [row] = await matchTextbooks(ws, [book]);
+  if (row.state !== expected) throw new MemberRequestError(409, 'textbook_' + row.state, '请刷新课本目录，核对本机原件和已有分块。');
+  const release = ZoneReleaseSchema.parse(await session.zoneRelease(zoneCatalogPath(book.source, book.extractor)).catch(e => {
+    if (e instanceof MemberRequestError && e.status === 404) throw changed();
+    throw e;
+  }));
+  if (release.source !== book.source || release.extractor !== book.extractor || release.revision !== book.revision ||
+    release.bytes !== book.bytes || release.sha256 !== book.sha256) throw changed();
+  const bytes = await (expected === 'update' ? candidate(ws, release) : download(release));
+  return { data: bytes.toString('utf8'), book };
+}
+
+export async function installMemberTextbook(ws: Workspace, choice: TextbookChoice) {
+  const { data, book } = await memberBookPack(ws, choice, 'ready');
+  const { file, revision, pages } = await installBasicZonePack(ws, data, book);
+  return { file, revision, pages };
+}
+
+export async function compareMemberTextbook(ws: Workspace, choice: TextbookChoice) {
+  const { data, book } = await memberBookPack(ws, choice, 'update');
+  return compareBasicZonePack(ws, data, book);
+}
+
+export async function updateMemberTextbook(ws: Workspace, choice: TextbookChoice & { token: string; take: number[] }) {
+  const { data, book } = await memberBookPack(ws, choice, 'update');
+  const { file, revision, pages, kept, rollback } = await updateBasicZonePack(ws, data, book, choice.token, choice.take);
+  return { file, revision, pages, kept, rollback };
+}
 
 export async function fetchZonePack(ws: Workspace, file: string, source: 'community' | 'member') {
   const pdf = await bookFile(ws.paths.textbooks, file);

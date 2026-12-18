@@ -40,8 +40,20 @@ try {
   await mkdir(ctx.ws.paths.textbooks,{recursive:true});
   await writeFile(join(ctx.ws.paths.textbooks,'小禾的私人资料.pdf'),'私有');
   const settings = await (await fetch(base+'/parent/settings')).text();
+  assert(settings.includes('下载课本分块'));
+  assert(settings.includes('id="textbook-badge"'));
+  const shelf = await (await fetch(base+'/parent/books')).text();
+  assert(shelf.includes('id="textbook-badge"') && shelf.includes('/parent/member#textbook-center'));
+  assert(shelf.includes('回退到第 ') && shelf.includes('/api/parent/member/textbooks/rollback'));
   assert(settings.indexOf('孩子的平板') < settings.indexOf('id="member-entry"') && settings.indexOf('id="member-entry"') < settings.indexOf('id="bk-go"'));
   const page = await (await fetch(base+'/parent/member')).text();
+  assert(page.includes('课本中心') && page.includes('查看课本目录') && page.includes('PDF 留在家里'));
+  assert(page.includes('id="textbook-grade"') && page.includes('按年级筛选课本') && page.includes('全部年级'));
+  assert(page.includes('下载并安装') && page.includes('查看分块') && page.includes('保留已有内容'));
+  assert(page.includes('预览分块与试听') && page.includes('无需自备 PDF') && page.includes('整首试听'));
+  assert(page.includes('无需 PDF 即可试听。'));
+  assert(page.includes('查看更新') && page.includes('稍后提醒') && page.includes('回退到第 '));
+  assert(page.includes('保留我的') && page.includes('采用新版') && page.includes('确认安装'));
   assert(page.includes('会发出去什么') && page.includes('打开登录页') && !page.includes('type="password"'));
   assert(page.includes('24 小时内最多换机 3 次') && page.includes('30 天内最多 10 次'));
   assert.equal((await route('POST','/api/parent/member/login/start',ctx,{},'anon')).status,403);
@@ -53,6 +65,10 @@ try {
   await setPin('5680');
   assert.equal((await route('GET','/parent/member',ctx,undefined,'anon')).status,401);
   assert.equal((await route('POST','/api/parent/member/catalog',ctx,{},'anon')).status,401);
+  for (const path of ['/textbooks','/textbooks/install','/textbooks/preview','/textbooks/check','/textbooks/compare','/textbooks/update','/textbooks/rollback']) {
+    assert.equal((await route('POST','/api/parent/member'+path,ctx,{},'anon')).status,401);
+    assert.equal((await fetch(base+'/api/parent/member'+path,{method:'POST',body:'{}'})).status,400);
+  }
   assert.equal((await route('GET','/api/parent/member',ctx,undefined,'parent')).status,200);
 
   assert.equal((await api('GET')).session.active,false);

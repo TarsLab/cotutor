@@ -1,0 +1,115 @@
+/** 临时家庭和回环服务。自动检查只取目录，检查成功后以查到的时间计一天。 */
+import './_check.ts';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fakeMember } from './_fake-member.ts';
+import { makePdf } from './_text-pdf.ts';
+import { BOOK_INDEX_VERSION } from '../src/schema/index.ts';
+
+const home = await mkdtemp(join(tmpdir(), 'member-check-'));
+process.env.HOME = process.env.USERPROFILE = home;
+delete process.env.COTUTOR_WORKSPACE;
+const member = await fakeMember();
+process.env.COTUTOR_MEMBER_URL = member.url;
+const { initWorkspace } = await import('../src/app/cli/init.ts');
+const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { createContext, route } = await import('../src/app/http/app.ts');
+const { root } = await initWorkspace({ slug: 'check-test', grade: 2 });
+const ws = loadWorkspace(root);
+let now = Date.now();
+const ctx = createContext(ws, { now: () => new Date(now) });
+const book = { name: '语文二年级上册-统编版', pages: 126, extractor: BOOK_INDEX_VERSION, revision: 4,
+  source: 'a'.repeat(64), sha256: 'b'.repeat(64), bytes: 200, preview: true as const };
+member.textbooks.books.push(book);
+async function post(path: string, body: object = {}, status = 200) {
+  const result = await route('POST', '/api/parent/member/' + path, ctx, body);
+  assert.equal(result.status, status, JSON.stringify(result.json));
+  return JSON.parse(JSON.stringify(result.json));
+}
+const check = () => post('textbooks/check');
+const calls = () => member.calls.splice(0).map(c => {
+  assert.equal(c.store, false);
+  assert.equal(c.body, '');
+  assert.equal(c.method, 'GET');
+  assert.equal(c.auth, 'Bearer ' + member.token);
+  return c.url;
+});
+const catalog = '/v1/textbooks?previews=1';
+const cache = join(root, '.cotutor', 'member-textbooks.json');
+try {
+  await post('textbooks/check', { child: 'test' }, 400);
+  assert.deepEqual(await check(), { books: [] });
+  assert.deepEqual(calls(), []);
+  member.login.renewable = true;
+  const { attemptId } = await post('login/start');
+  await post('login/poll', { attemptId });
+  member.calls.length = 0;
+  member.profile.active = false;
+  assert.deepEqual(await check(), { books: [] });
+  assert.deepEqual(calls(), ['/v1/me']);
+  member.profile.active = true;
+  const expected = { checkedAt: now, books: [{ ...book, state: 'missing' }] };
+  for (const value of await Promise.all([check(), check(), check()])) assert.deepEqual(value, expected);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  const day = 86400_000;
+  now += day - 1;
+  book.revision++;
+  assert.deepEqual(await check(), expected);
+  await mkdir(ws.paths.textbooks, { recursive: true });
+  await writeFile(join(ws.paths.textbooks, book.name + '.pdf'), makePdf([['OTHER']]));
+  assert.equal((await check()).books[0].state, 'mismatch');
+  assert.deepEqual(calls(), []);
+  now++;
+  const refreshed = await check();
+  assert.equal(refreshed.books[0].revision, book.revision);
+  assert.equal(refreshed.checkedAt, now);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  now++;
+  book.revision++;
+  const manual = await post('textbooks');
+  assert.deepEqual(manual, { books: [{ ...book, state: 'mismatch' }] });
+  const fresh = { ...manual, checkedAt: now };
+  assert.deepEqual(await check(), fresh);
+  assert.deepEqual(calls(), [catalog]);
+  const stored = await readFile(cache, 'utf8');
+  assert.deepEqual(JSON.parse(stored).catalog, { books: [book] });
+  for (const value of [member.token, member.profile.devices[0].id, member.secret, member.objectUrl, 'check-test', '.pdf', 'mismatch']) assert(!stored.includes(value));
+  member.state.error = 503;
+  now += day;
+  assert.deepEqual(await check(), fresh);
+  await post('textbooks', {}, 503);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  member.state.error = 0;
+  assert.equal((await check()).checkedAt, now);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  await writeFile(cache, '坏缓存');
+  assert.equal((await check()).checkedAt, now);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  member.profile.active = false;
+  await post('textbooks', {}, 403);
+  assert.deepEqual(await check(), { books: [] });
+  assert.deepEqual(calls(), [catalog, '/v1/me']);
+  member.profile.active = true;
+  await check();
+  await post('logout');
+  member.calls.length = 0;
+  assert.deepEqual(await check(), { books: [] });
+  assert.deepEqual(calls(), []);
+  // 同一台电脑换户登录，服务仍签发不同的会话编号。离线时不能复用另一户的目录。
+  member.profile.devices[0].id = randomUUID();
+  await post('login/poll', { attemptId: (await post('login/start')).attemptId });
+  member.calls.length = 0;
+  member.state.error = 503;
+  assert.deepEqual(await check(), { books: [] });
+  assert.deepEqual(calls(), ['/v1/me']);
+  member.state.error = 0;
+  assert.deepEqual((await check()).books, manual.books);
+  assert.deepEqual(calls(), ['/v1/me', catalog]);
+  console.log('会员课本目录自动检查、并发去重、缓存与断网降级通过');
+} finally {
+  await member.close();
+  await rm(home, { recursive: true, force: true });
+}

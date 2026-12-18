@@ -184,7 +184,7 @@ export const ZoneBookSchema = z.object({
     units: z.array(z.object({ id: z.string(), title: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })).optional() }).optional(),
   rules: z.object({ v: z.number().int(), index: z.number().int() }).optional(),
   /** 每页(页名)是 PDF 第几页、最后是谁写的、什么时候 */
-  pages: z.record(pageName, z.object({ pdf: z.number().int().min(1), by: z.enum(ZONE_WRITERS), at: z.string().min(1) })),
+  pages: z.record(pageName, z.object({ pdf: z.number().int().min(1), by: z.enum(ZONE_WRITERS), at: z.string().min(1), digest: z.string().regex(/^[0-9a-f]{64}$/).optional() })),
   /** adopt 放好这本书时的原文件名、是否经 OCR 和时间；页还没分时 pages 是空表 */
   from: z.object({ file: z.string().min(1), ocr: z.boolean(), at: z.string().min(1) }).optional(),
   /** 样式表:每种样式(「宋 16」)在这本书里是什么(「习题的指令」),编程助手写 */

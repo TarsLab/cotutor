@@ -3,7 +3,7 @@ import './_check.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
@@ -11,7 +11,7 @@ import { BOOK_INDEX_VERSION, type ZonePack, type ZonePage } from '../src/schema/
 import { bookIndex, pdfIdentity } from '../src/memory/textbook-pdf.ts';
 import { bookZones, vaultZonesDir, readZoneBook, writeZonePages } from '../src/memory/textbook-zones.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
-import { installZonePack } from '../src/memory/textbook-install.ts';
+import { installZonePack, ZoneInstallConflict } from '../src/memory/textbook-install.ts';
 
 const home = await mkdtemp(join(tmpdir(), 'cotutor-pack-'));
 process.env.HOME = home;
@@ -55,6 +55,12 @@ try {
   const initial = await view(); assert.ok(initial.rules[1]);
   await writeZonePages(vaultZonesDir(shelf, id.sha), index, old, 'workbench');
   const part = build(perPage.slice(0, 2));
+  await assert.rejects(installZonePack(ws, part), ZoneInstallConflict, '旧目录已有家庭稿，导入不能覆盖');
+  assert.equal((await view()).vault[1].zones[0].label, '原稿');
+  // 另装一份有来历的基础包，仍要验证只替换交付的两页，旧稿留在原目录供导出。
+  await rename(vaultZonesDir(shelf, id.sha), join(home,'手校'));
+  await installZonePack(ws, build(perPage.map(p => ({ ...p, zones:old[p.page-1].zones }))));
+  await rename(join(home,'手校'), vaultZonesDir(shelf, id.sha));
   await installZonePack(ws, part);
   let v = await view();
   assert.equal(v.vault[1].zones[0].say, 'MAPLE'); assert.equal(v.vault[2].zones[0].say, 'BIRCH');
@@ -83,7 +89,8 @@ try {
   const sandbox = await (await import('../src/app/cli/sandbox.ts')).openSandbox(root);
   const box = loadWorkspace(sandbox.root);
   const oldPointer = await pointer();
-  await installZonePack(box, build(perPage, 5));
+  await assert.rejects(installZonePack(box, build(perPage, 5)), ZoneInstallConflict);
+  await installZonePack(box, build(perPage.slice(2), 5));
   assert.equal(await pointer(),oldPointer, '试用安装独立于真实 workspace');
   const backupPointer = await readFile(join(snapshot.backupsOf(root),backup.name,'textbook-zones',id.sha256,'.current'),'utf8');
   assert.equal(backupPointer, oldPointer);

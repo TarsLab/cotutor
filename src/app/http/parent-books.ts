@@ -11,7 +11,8 @@
  */
 import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
 import { fetchZonePack } from '../textbook-download.ts';
-import { installZonePack } from '../../memory/textbook-install.ts';
+import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-install.ts';
+import { rollbackStatus } from '../../memory/textbook-update.ts';
 import { bookPreview, guidePreview, guideReadPreview } from './book-preview.ts';
 import { renderMarkdown } from '../../ui/shared/markdown.ts';
 import { randomUUID } from 'node:crypto';
@@ -33,6 +34,10 @@ import type { AppContext, RouteResult } from './app.ts';
 
 const ok = (json: unknown): RouteResult => ({ status: 200, json });
 const error = (status: number, message: string): RouteResult => ({ status, json: { error: 'books', message } });
+function installError(e: unknown, fallback: string) {
+  if (e instanceof ZoneInstallConflict) return error(409, e.message.includes('课本中心') ? e.message : e.message + ' 请在课本中心查看。');
+  return error(400, e instanceof Error ? e.message : fallback);
+}
 const missing = () => error(404, '文件已经移走了，请刷新课本页');
 const fileStat = (path: string) =>
   lstat(path).catch((e: NodeJS.ErrnoException) => {
@@ -177,7 +182,11 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   if (complete) state = 'complete';
   else if (working && lessons.length) state = activityAt && now.getTime() - Date.parse(activityAt) > 3600_000 ? 'stalled' : 'working';
   const health = bookHealth(index);
+  const source = index.sha256;
+  const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
+    ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
   return { hasLegacy, guideUnits: meta?.pack?.units,
+    ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,
     title: titleOf(file),
     sha: index.sha,
@@ -308,7 +317,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
       }
       if (!req.complete) return error(400, '上传中断');
       return ok(await installZonePack(ws, Buffer.concat(chunks).toString('utf8')));
-    } catch (e) { return error(400, e instanceof Error ? e.message : '分块包读不出来'); }
+    } catch (e) { return installError(e, '分块包读不出来'); }
   }
   if (path === '/upload' && method === 'POST') {
     if (!req || req.headers['content-type']?.split(';')[0] !== 'application/pdf') return error(415, '请用 PDF 文件上传');
@@ -337,7 +346,7 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
     const source = url.searchParams.get('source');
     if (source !== 'community' && source !== 'member') return error(400, '请选择一个分块包来源');
     try { return ok(await fetchZonePack(ws, file, source)); }
-    catch (e) { return error(400, e instanceof Error ? e.message : '分块包未下载'); }
+    catch (e) { return installError(e, '分块包未下载'); }
   }
   if (path === '/lesson' && method === 'GET') return bookPreview(ws, file, url.searchParams);
   if (path === '/result' && method === 'GET') {

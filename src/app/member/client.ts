@@ -1,5 +1,6 @@
 /** CLI 和家长端主动调用的家庭会员操作。仅目录和下载清单使用 Bearer，取对象存储的文件另发请求。 */
 import { MemberCatalogSchema, MemberDownloadSchema, MemberId, memberBook, memberCompatible } from '../../schema/member.ts';
+import { MemberTextbooksSchema } from '../../schema/zone-pack.ts';
 import { EDITIONS } from '../../schema/editions.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import { listBooks, bookHalf } from '../../memory/textbook-pdf.ts';
@@ -59,7 +60,16 @@ export async function memberSession(version: string) {
     });
     return { item: manifest.item, ...result };
   }
+  async function textbooks(previews = false) {
+    // 旧服务拒绝查询参数。只有明确拒绝参数时，才重试原来的目录地址。
+    const data = await request(previews ? '/v1/textbooks?previews=1' : '/v1/textbooks').catch(e => {
+      if (previews && e instanceof MemberRequestError && e.status === 400 && e.reason === 'request') return request('/v1/textbooks');
+      throw e;
+    });
+    return MemberTextbooksSchema.parse(data).books;
+  }
+  const textbookPreview = (sha256: string) => request('/v1/textbooks/' + sha256 + '/preview');
   const zoneRelease = (key: string) => request('/v1/zones/' + key);
   const guideRelease = (key: string) => request('/v1/guides/' + key + '?cotutor=' + encodeURIComponent(version));
-  return { catalog, pull, zoneRelease, guideRelease };
+  return { catalog, pull, textbooks, textbookPreview, zoneRelease, guideRelease };
 }

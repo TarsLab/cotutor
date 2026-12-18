@@ -95,8 +95,10 @@ async function writePages(dir: string, book: Pick<ZoneBook, 'title' | 'sha' | 'f
   };
   for (const p of pages) {
     if (!p.name) throw new Error(`第 ${p.page} 页没有页名,写不了`);
-    await writeAtomic(join(dir, zoneFile(p.name)), `${JSON.stringify({ ...p, v: ZONE_FORMAT }, null, 1)}\n`);
-    meta.pages[p.name] = { pdf: p.page, by, at };
+    const text = JSON.stringify({ ...p, v: ZONE_FORMAT }, null, 1) + '\n';
+    await writeAtomic(join(dir, zoneFile(p.name)), text);
+    // 部分交付的包可能没有整册底稿，旧导入入口也要能发现绕开工作台的文件修改。
+    meta.pages[p.name] = { pdf: p.page, by, at, ...(by === 'pack' ? {digest:createHash('sha256').update(text).digest('hex')} : {}) };
   }
   await writeAtomic(join(dir, BOOK), `${JSON.stringify(meta, null, 1)}\n`);
 }

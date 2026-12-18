@@ -6,6 +6,7 @@
  * 块与读序沿用 v3 的 role、rows、cont、children，框为从左上角起的千分比。
  */
 import { z } from 'zod';
+import { bookEdition } from './editions.ts';
 import { ZoneFieldsSchema, ZoneFileSchema, type Zone } from './zones.ts';
 
 const uint = z.int().nonnegative();
@@ -47,3 +48,29 @@ export const ZoneReleaseSchema = z.strictObject({
 });
 export type ZoneRelease = z.infer<typeof ZoneReleaseSchema>;
 export const zoneCatalogPath = (sha256: string, extractor: number): string => 'v4/' + extractor + '/' + sha256 + '.json';
+
+/** GET /v1/textbooks 只列整册基础分块。source 是原件指纹，sha256 是成品文件指纹。加 ?previews=1 时可标记有样课的册。 */
+export const MemberTextbookSchema = ZoneReleaseSchema.omit({ v: true, url: true }).extend({
+  name: z.string().max(160).refine(name => bookEdition(name)?.name === name), pages: positive,
+  preview: z.literal(true).optional(),
+});
+export type MemberTextbook = z.infer<typeof MemberTextbookSchema>;
+export const MemberTextbooksSchema = z.strictObject({ books: z.array(MemberTextbookSchema) })
+  .refine(({ books }) => new Set(books.map(b => b.source + '/' + b.extractor)).size === books.length, '课本目录里有重复的原件和提取版本');
+
+/** GET /v1/textbooks/<成品文件指纹>/preview。样课自带短文字、位置和时间，家长端没有 PDF 也能按段点读。 */
+const previewSegment = z.strictObject({
+  id: z.string().trim().min(1).max(80), kind: z.enum(['title', 'author', 'line']), text: z.string().trim().min(1).max(256),
+  box: box.refine(([x, y, right, bottom]) => x >= 0 && y >= 0 && x < right && y < bottom && right <= 1000 && bottom <= 1000),
+  startMs: uint, endMs: positive,
+});
+export const MemberTextbookPreviewSchema = z.strictObject({
+  v: z.literal(1), source: hash, sha256: hash, title: z.string().trim().min(1).max(100), page: positive, printed: positive,
+  voice: z.literal('龙安灵心'), voiceId: z.literal('longanlingxin_v3.1'), durationMs: positive.max(120_000),
+  segments: z.array(previewSegment).min(1).max(100),
+  audio: z.strictObject({ url: z.string().min(1).max(8192), sha256: hash, bytes: positive.max(2 * 1024 * 1024) }),
+}).refine(({ durationMs, segments }) =>
+  new Set(segments.map(s => s.id)).size === segments.length &&
+  segments.every((s, i) => s.startMs >= (segments[i - 1]?.endMs ?? 0) && s.startMs < s.endMs && s.endMs <= durationMs),
+  '试听片段编号或播放时间有误');
+export type MemberTextbookPreview = z.infer<typeof MemberTextbookPreviewSchema>;

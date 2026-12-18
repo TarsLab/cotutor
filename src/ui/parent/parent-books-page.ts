@@ -6,6 +6,7 @@ import { faviconLinks } from '../shared/favicon.ts';
 import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
 import { LESSON_CSS, LESSON_JS } from './parent-book-lesson.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
+import { TEXTBOOK_BADGE_CSS, TEXTBOOK_BADGE_JS } from './parent-textbook-notice.ts';
 
 export const PARENT_BOOKS_PAGE = String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -37,6 +38,9 @@ dialog{color:var(--ink);background:white;border:0;border-radius:16px;padding:0;w
 @media(max-width:700px){.facts,.units{grid-template-columns:1fr;gap:0}.units{padding:0 12px 12px}.result-head{flex-wrap:wrap}}
 ${BRAND_CSS}
 ${LESSON_CSS}
+${TEXTBOOK_BADGE_CSS}
+#textbook-link { display:inline-flex; gap:8px; align-items:center; color:var(--accent); font-size:14px; margin:0 0 12px; min-height:44px; }
+#textbook-link:has([hidden]) { display:none; }
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
 .chip.active{background:var(--ink);color:#fff}.semester{background:var(--soft);padding-block:8px;font-size:14px}.other .cover{width:36px;height:51px;font-size:9px;padding:3px}.other .actions{gap:10px}.other .meta{margin-bottom:0}.other b{font-size:15px}
 .choice{margin:0 18px 12px;padding:6px 12px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:14px}.choice button{flex:none}.toggle{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;min-height:40px;white-space:nowrap}
@@ -45,12 +49,14 @@ ${LESSON_CSS}
 @media(max-width:760px){.other{flex-wrap:wrap;gap:8px}.other .actions{width:100%;justify-content:flex-end;gap:7px}.other .grow{min-width:65%}.choice{margin:0 12px 10px;font-size:13px}.semester{flex-wrap:wrap}.intro{flex-wrap:wrap;align-items:center}.intro:not(.result-head) p{display:none}.intro button{padding-inline:10px}.other .btn,.other button{padding-inline:6px}.cover{padding:3px}.other .cover{padding:2px}.other .toggle{margin-right:auto}}
 </style></head><body><main>
 <header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
+<a id="textbook-link" href="/parent/member#textbook-center">课本中心 <span id="textbook-badge" hidden></span></a>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
 <input id="packPicker" type="file" accept=".zones.json,application/json" hidden>
 <dialog id="modal"><header class="head"><h2 id="dialogTitle" class="grow"></h2><button id="close" aria-label="关上">关上</button></header><div class="body" id="modalBody"></div></dialog>
 <div id="toast" role="status"></div><script>
 ${pageDomJs(3200)}
+${TEXTBOOK_BADGE_JS}
 ${BRAND_JS}
 const base = '/api/parent/books';
 let inboxPath = '教材/待整理/',
@@ -296,9 +302,15 @@ $('#packPicker').onchange = async (event) => {
     const r = await response.json();
     if (!response.ok) throw new Error(r.message || '导入失败');
     modal('pack', '已导入分块包', h('p', {}, '《' + title(r.file) + '》已更新 ' + r.pages + ' 页。'));
+    void refreshTextbookBadge();
     await refresh();
-  } catch (e) { modal('pack', '分块包未导入', h('p', {}, e.message)); }
+  } catch (e) { packError(e); }
 };
+function packError(e) {
+  modal('pack', '分块包未导入', h('p', {}, e.message),
+    h('p', {}, '要保留手改的页面，请在课本中心查看可用的分块更新。'),
+    h('a', {class:'btn', href:'/parent/member#textbook-center'}, '前往课本中心'));
+}
 $('#picker').onchange = (e) => {
   void enqueue([...e.target.files]);
   e.target.value = '';
@@ -609,11 +621,24 @@ function resultPage(b) {
     try {
       const r = await api('POST', path('fetch',b.file) + '&source=' + source);
       modal('pack','已导入分块包', h('p', {}, '《'+title(r.file)+'》已更新 '+r.pages+' 页。'));
+      void refreshTextbookBadge();
       await refresh();
-    } catch (e) { modal('pack','分块包未导入',h('p',{},e.message)); }
+    } catch (e) { packError(e); }
   };
-  rows.push(fileLine('按 PDF 指纹查找分块包', '只发送原件指纹和兼容版本。有新包时覆盖其中的课。',
+  rows.push(fileLine('按 PDF 指纹查找分块包', '只发送原件指纹和兼容版本。手改过的分块可在课本中心对照更新。',
     block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
+  if (b.rollback) {
+    const {source,token,revision} = b.rollback;
+    const rollback = btn('回退到第 ' + revision + ' 版',async()=>{
+      rollback.disabled = true;
+      try {
+        const r = await api('POST','/api/parent/member/textbooks/rollback',{source,token});
+        toast('已回退到第 ' + r.revision + ' 版。');
+        void refreshTextbookBadge();
+      } finally { await refresh(); rollback.disabled = false; }
+    },'rollback-textbook');
+    rows.push(fileLine('恢复更新前的分块','使用本机备份，无需登录会员。',rollback));
+  }
   if (b.guideUnits?.length) rows.push(h('p', {}, '已装讲稿　' + b.guideUnits.map(u => u.title).join('、')));
   if (b.hasLegacy) rows.push(h('a', { class:'btn', href:path('legacy', b.file), download:'textbook-zones.json' }, '导出原有分块'));
   els.push(card('分块', ...rows, units));
@@ -662,5 +687,5 @@ async function poll() {
   setTimeout(poll, 5000);
 }
 ${LESSON_JS}
-if (previewMode) void openPreview(); else void poll();
+if (previewMode) void openPreview(); else { watchTextbookBadge(); void poll(); }
 </script></body></html>`;

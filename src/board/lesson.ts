@@ -44,7 +44,7 @@ const LS_NEW_MAX = 3;
 const LS_FRESH_LINES = 2;
 /** 田字格(同 src/schema/lesson.ts 的 LESSON_CELLS_MAX、LESSON_CELL_STROKES) */
 const LS_CELLS_MAX = 120;
-const LS_CELL_STROKES = 40;
+const LS_CELL_STROKES = LS_INK_MAX;
 /** 田字格浮层(同 src/schema/lesson.ts 的 HANZI_MAX、HANZI_ROW、HANZI_ROWS) */
 const LS_HANZI_MAX = 8;
 const LS_HANZI_ROW = 5;

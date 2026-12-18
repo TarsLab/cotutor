@@ -671,11 +671,19 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!el || !c || !v) return;
     const at = screenOf(c.box);
     if (!at) { if (!padDirty.current) closePad(); return; }
-    const r = v.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 14, edge = 10;
-    const below = r.bottom - at[3] - gap - edge, above = at[1] - r.top - gap - edge;
+    const r = v.getBoundingClientRect(), gap = 14, edge = 10;
+    // 平板上给老师签和交卷按钮留出一侧，左手模式下控件在右侧。
+    const side = Math.max(edge, Math.min(96, r.width - 520));
+    const left = r.left + (hand === 'left' ? edge : side), right = r.right - (hand === 'left' ? side : edge);
+    el.style.maxWidth = `${right - left}px`;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    // 长横线的写字卡可能横跨整屏，右下角的「放好」要避开试用的「打字」和字幕。
+    const room = Math.max(edge, (r.height - h) / 2);
+    const top = r.top + Math.min(LOOK_TOP_PX, room), bottom = r.bottom - Math.min(LOOK_BOTTOM_PX, room);
+    const below = bottom - at[3] - gap, above = at[1] - top - gap;
     const down = below >= h || below >= above;
-    el.style.left = `${Math.max(r.left + edge, Math.min(r.right - w - edge, (at[0] + at[2]) / 2 - w / 2))}px`;
-    el.style.top = `${down ? Math.min(at[3] + gap, r.bottom - h - edge) : Math.max(r.top + edge, at[1] - gap - h)}px`;
+    el.style.left = `${Math.max(left, Math.min(right - w, (at[0] + at[2]) / 2 - w / 2))}px`;
+    el.style.top = `${down ? Math.min(at[3] + gap, bottom - h) : Math.max(top, at[1] - gap - h)}px`;
   };
   /** 不再跟着点中的那个字;tell = 告诉页面收卡(页面自己收的不用再说) */
   const unpickHere = (tell: boolean): void => {

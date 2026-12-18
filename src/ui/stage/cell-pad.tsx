@@ -61,9 +61,11 @@ function Grid({ w, h, plain }: { w: number; h: number; plain?: boolean }): JSX.E
 export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad({ model, trace, blank, w: cw, h: ch, strokes: initial, color, onSave, onClose, onDirty }, ref) {
   // 长的那一边是 U;卡上的大格照这个比例(宽的括号卡宽些、矮些)
   const big = Math.max(cw, ch, 1), VW = Math.round((U * cw) / big), VH = Math.round((U * ch) / big);
-  // 见方的 220px;宽的(括号)宽一些、矮一些,最宽 360px
-  const ratio = VW / VH, padW = ratio >= 1 ? Math.min(360, 220 * Math.sqrt(ratio)) : 220 * ratio;
-  const sizeCss = { width: Math.round(padW), height: Math.round(ratio >= 1 ? padW / ratio : 220) };
+  // 田字格见方 220px。造句横线比括号长得多，尽量留 96px 高供书写。
+  // 卡片为按钮预留位置，书写区按原页比例等比缩小，避免笔迹回填时变形。
+  const ratio = VW / VH;
+  const padW = ratio >= 1 ? Math.max(Math.min(360, 220 * Math.sqrt(ratio)), 96 * ratio) : 220 * ratio;
+  const sizeCss = { width: Math.round(padW), height: 'auto', minWidth: 0, aspectRatio: VW + ' / ' + VH };
   const [strokes, setStrokes] = useState<[number, number][][]>(initial);
   const [dirty, setDirty] = useState(false);
   const live = useRef<{ id: number; type: string; pts: [number, number][] } | null>(null);
@@ -111,7 +113,7 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
   const ink = { fill: 'none', stroke: WRITE_INK, strokeWidth: Math.min(VW, VH) * WRITE_WIDTH, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
   return (
-    <div className="bk-pad" ref={ref} style={{ ['--sc' as string]: color }} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onWheel={stop}>
+    <div className="bk-pad" ref={ref} style={{ ['--sc' as string]: color, maxWidth: 'calc(100vw - 20px)', boxSizing: 'border-box' }} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onWheel={stop}>
       <button type="button" className="bk-pad-x" aria-label="收起来" onClick={onClose}>
         <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>

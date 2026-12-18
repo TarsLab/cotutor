@@ -73,9 +73,10 @@ export const LESSON_INK_POINTS = 120;
 export const LESSON_PICK_MAX = 30;
 export const LESSON_MARKS_MAX = 24;
 export const STRIP_ITEMS_MAX = 8;
-/** 孩子在课本的田字格里写字:一页最多写多少格、一格最多几笔;笔画的坐标是格里的,0–CELL_UNIT(左上角起) */
+/** 田字格和填空共用写字卡。造句横线一次交整句，笔数上限与一页自由书写相同。 */
 export const LESSON_CELLS_MAX = 120;
-export const LESSON_CELL_STROKES = 40;
+export const LESSON_CELL_STROKES = LESSON_INK_MAX;
+/** 格内坐标从左上角起，长边为 CELL_UNIT。 */
 export const CELL_UNIT = 1000;
 
 /**

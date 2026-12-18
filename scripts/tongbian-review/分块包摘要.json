@@ -4,83 +4,299 @@
     "pages": 118,
     "lessons": 49,
     "zones": "b4c4ccee505699525fb80e27dae0679ffaf0bca234f43bea8fe9a3fd12a1fba7",
-    "reading": "1a58c910274d8e9511ae6b25f393b6a01a81ad78e410ba9d5822e7665a9e6ea9"
+    "reading": "1a58c910274d8e9511ae6b25f393b6a01a81ad78e410ba9d5822e7665a9e6ea9",
+    "proofread": {
+      "zones": "5c70924abef2153236dd7ca71497440c4ca7012345898653a6435c221381a70f",
+      "reading": "6ddee253b10c53d4deab4d66fa3dddf7a09785632101f7bf1652699f9ab72204",
+      "rows": {
+        "13": "group:2-9"
+      }
+    },
+    "playback": {
+      "pack": "51da3d4f2237b34af236efa9d55630772845a6e6666a86c79fa3dcefe38b8874",
+      "zones": "9c3b8298e846728441dd4a9acb39adf5357e086c9a47ae76eac5249340213df2",
+      "reading": "6ddee253b10c53d4deab4d66fa3dddf7a09785632101f7bf1652699f9ab72204"
+    }
   },
   "a503884e543a48d0a9763a42c37425665b7893897662b3f029f368ddb1b92269": {
     "grade": "一下",
     "pages": 127,
     "lessons": 42,
     "zones": "d4dd43df80e20e709d0514139c8c2f20a4fda32500dfc36b622dbad411382cef",
-    "reading": "183dc1519bac9801d26a556744d4411e93d4ee139eccbd6314a7d5391ddf7b80"
+    "reading": "183dc1519bac9801d26a556744d4411e93d4ee139eccbd6314a7d5391ddf7b80",
+    "reviewedZones": "c3ea7fa5815a84a317227aad869fe6caf89952d501cc223dc4322dfcc079080b",
+    "proofread": {
+      "zones": "92986ba6cf958484304e2760774d8b97b5a7846fe49aeb8276adfa40234b060e",
+      "reading": "a6405f2026cfbe585eb729e323993f704a54b963c2cddb8d39911ad9d440161b"
+    }
   },
   "0d1f2132731d53ff3ded1d3c1faee325f527dca1a081b9e18a6256a8d8924b9a": {
     "grade": "二上",
     "pages": 126,
     "lessons": 43,
     "zones": "94793d1fae3aabcebacccc835c1165af90f3cf2daff959ab73909a66ced78eb0",
-    "reading": "af9340791d14a7737ca7f9cd2b98ec173133bef05d22a368271bfcbfe2c72d8b"
+    "reviewedZones": "61a673b459c97bdd34b88d90af7fb99a997dc0b1a81269a2bfab1db42e963041",
+    "reading": "af9340791d14a7737ca7f9cd2b98ec173133bef05d22a368271bfcbfe2c72d8b",
+    "proofread": {
+      "zones": "a444f48de832674b4fdd3eddbfbafd5247c9570d732452b6f26f3482b47078a6",
+      "reading": "af9340791d14a7737ca7f9cd2b98ec173133bef05d22a368271bfcbfe2c72d8b"
+    },
+    "playback": {
+      "pack": "5aa4dfc3ef77ffc90f93ebca65964247e333a9a269f1e8b8990cd422ce453e84",
+      "zones": "7678cf140e3b92a73f81935dae190900753b04d41f164819c62fca707ce45c0e",
+      "reading": "af9340791d14a7737ca7f9cd2b98ec173133bef05d22a368271bfcbfe2c72d8b"
+    }
   },
   "86f5a17b3d3703e7a49c1f44aab3612d58590070753fbe80b6dd09953cf0fa19": {
     "grade": "二下",
     "pages": 130,
     "lessons": 46,
     "zones": "f94cfe6f1291b914eee0a9ef69ca7aa3a282e720db195b686e0641b3bb3ee88a",
-    "reading": "fec1edd96578532141da87e59860aded4b054ee00c258772adea213ffc2c5db0"
+    "reading": "fec1edd96578532141da87e59860aded4b054ee00c258772adea213ffc2c5db0",
+    "proofread": {
+      "zones": "aeeb512fdeeeecaa9d349cef951a87d694e36b2e2120085a6eceb09e84cf6d4f",
+      "reading": "91b4d75961f4e8461e8fb712c1370fb47fbfa5a010cde895c27fe70c55f0da08",
+      "rows": {
+        "102": "problem:13 group:14-22 problem:23"
+      }
+    },
+    "playerReading": {
+      "original": "99dbc6fd75b8267e1bbcca65745edfc965403889bd26a867ab6d4098c733af98",
+      "proofread": "56a72b4b889239639bd3dc091071d68978bb778b8f1b967efaef33e405b74673"
+    },
+    "playback": {
+      "pack": "9b87cba29fe0c29f3bde9a39145da3af7e28c3d742ded8324609ee62117e2cd4",
+      "zones": "aeeb512fdeeeecaa9d349cef951a87d694e36b2e2120085a6eceb09e84cf6d4f",
+      "reading": "081ecb88f3fe46e7a61a2f890a33b0c865b31bb44035f79c61a98fcfc6a67f20"
+    },
+    "cloud": {
+      "pack": "1566ac9f48a56dc1ffca97dc2547b039089245bba2c1c1bb8508ab51a051383a",
+      "zones": "e5bd11ffd1b08b82d43de5701133f27dbec08cee5a61b3b41165b69025ace4f0",
+      "reading": "03923f1cf429abc12a8a6796afa95c45173e82d03724298d08ff9f401d30f67e"
+    }
   },
   "35169d6d9646a87be2ea84ea5b01de38a92774e26338d43810e8d8f22a558ac3": {
     "grade": "三上",
     "pages": 123,
     "lessons": 65,
     "zones": "e79014c8e5f276c54712acf0230a2a0aca2afe00bc900b592ba5cdf20b437f9d",
-    "reading": "28b040b0810177c9c5c1af818d246ad62fbe84d2e06e360cc54bd37f8e33d067"
+    "reading": "28b040b0810177c9c5c1af818d246ad62fbe84d2e06e360cc54bd37f8e33d067",
+    "reviewedZones": "9442c8d9f5100c74a94230ab716a9251d303f91f80bd226d42de32798e04e203",
+    "reviewedReading": "4c5f0a93e2868e0d50e7b5a86d4c4a3a6f4b1bdac7342f4949e40a01931f71fc",
+    "reviewedRows": {
+      "68": "para:0-6 para:7+bubble:23 bubble:8 para:9 bubble:10 para:11 bubble:12 para:13 bubble:14 para:15 problem:16 table:17-21"
+    },
+    "proofread": {
+      "zones": "306abdaa81dbc1fbfa48e9c9bca949de2de04995611210350750798b6450510a",
+      "reading": "3dccc57db1f20ce86683764df48e5675a47917b19dbbc006af1bd60d52de7890",
+      "rows": {
+        "31": "problem:3-4 bubble:5-12 problem:13",
+        "35": "group:0-2 problem:3 bubble:4-8 problem:9 group:10-15",
+        "64": "problem:1 group:2-3 bubble:4 group:5 bubble:6 group:7 bubble:8 group:9-11 bubble:12 group:13 bubble:14 group:15 bubble:16 group:17-18 column:19 problem:20 group:21-30",
+        "87": "problem:7 problem:9 table:10-12",
+        "92": "para:9-13 problem:14-19"
+      }
+    },
+    "playerReading": {
+      "original": "541d395bf62eee0d5129d447139ef9de7c38a9af73275fb90997097a1b37c9f4",
+      "reviewed": "37eea645149568ab6674a2469e034965fcaa5ab2e9126469f76a8c20a50895fb",
+      "proofread": "5e8772b766efe7719b7993928b1684b32a3b684e8c81c65010e8535e6d3edf96"
+    }
   },
   "af911d41b10c46908fd82610ecb0ec0f2c62fa8f609947b9748d00ab0d58e141": {
     "grade": "三下",
     "pages": 126,
     "lessons": 66,
     "zones": "76bdf5ef6488dd0057ff1a50c47d0feb6c08d5468947138b8754342d01b18b2d",
-    "reading": "fcc98c046af2406ab9c7f0744bfcc11060d41922c2a4c13a405dd273217ba2d7"
+    "reading": "fcc98c046af2406ab9c7f0744bfcc11060d41922c2a4c13a405dd273217ba2d7",
+    "reviewedZones": "4bfcea05f1855dcb9f024a2c73f85cd74c398ac8398a6f1bf30659ab3db9649a",
+    "reviewedReading": "8571cca9d99b86732771ab1ce9e7b1e3efa6613c95b417d352c086afb31eaaee",
+    "reviewedRows": {
+      "67": "bubble:5-6 bubble:8 bubble:10 bubble:12 problem:15 title:17 para:18-19 bubble:20-21 para:22 bubble:23 para:24-28",
+      "68": "para:0-6 bubble:7 para:8+bubble:22 bubble:9 para:10 bubble:11 para:12-18 problem:19-20"
+    },
+    "proofread": {
+      "zones": "e8db5d99fd2fec0015383c5ba21a73d9e8a3ccbdba3a58fa3ee436d6e7cecee1",
+      "reading": "5e8f12be32ddeb827e365627d36778b639588d85f0b02c9b9d85c18af0a5af85",
+      "rows": {
+        "2": "column:0 note:18-19 note:21 note:25 note:28 bubble:32",
+        "80": "bubble:13-18 exercise:19-23"
+      }
+    },
+    "playerReading": {
+      "original": "2e0a873d3a9047cf94c3f877ffe03f7536a7bb6c8a50e0ef7143fd0dfffa6f9d",
+      "reviewed": "6194a3caea10d8e00d355797c80852cfc9d8b6f64691b472c77f924db5d54b89",
+      "proofread": "2825b7f73dd97bbe84f9acf4863f9db025685ba628c25bc2a9dfe4ab4bfd9421"
+    },
+    "playback": {
+      "pack": "550b9db77bcfe2a5413c4cad6e4790976bb1f7fe971c7598aee87a9dea91cc70",
+      "zones": "5f2db736eb4eab1f15dfb21bae5398bfc4dbe9c74249f9a11c126780981eccc0",
+      "reading": "2825b7f73dd97bbe84f9acf4863f9db025685ba628c25bc2a9dfe4ab4bfd9421"
+    }
   },
   "a79c9ef08600c799c5fe455c27cf5c79437cbc668a86aec2cce6b15fdf9f7981": {
     "grade": "四上",
     "pages": 138,
     "lessons": 68,
     "zones": "914cff7c5c1365e14a3f4b521a63d502b7c628b8d4ef61199f430321f0556ab4",
-    "reading": "9bc1d0f8b4a552b3ef6b633e04a0d368b4e87f41f470bccb3b5e3dc5036fe62e"
+    "reading": "9bc1d0f8b4a552b3ef6b633e04a0d368b4e87f41f470bccb3b5e3dc5036fe62e",
+    "reviewedZones": "4b7f2c28c1ded5823790e488d5a00fb2575b2d55cc4cfbdc604da767a16d8319",
+    "reviewedReading": "03fe9ac2e5a98fe6e83ca64e9101cb5acb30324249633d995d385b2b9345db4a",
+    "proofread": {
+      "zones": "c2d6eea12ad5510c6f14486d36b371a805af3e983ce72e2d15523e3943104ec5",
+      "reading": "6bfc97f6461aa637fbbb4faee96ac6cd9cba84742d151440deeb5c26a7d81130",
+      "rows": {
+        "18": "characters:0 note:1 problem:4-6 problem:8 bubble:9 group:10 bubble:11 group:12-15 problem:16-17",
+        "21": "bubble:6-7 characters:8 note:9",
+        "22": "problem:0-3 group:4-7 bubble:8-15 problem:16 exercise:17-23 note:24",
+        "29": "characters:17 note:18",
+        "38": "problem:1-2 column:3 group:4-6 figure:7-24 group:25 table:26-38",
+        "49": "characters:5 note:6-7 problem:10-12 column:13 problem:14",
+        "55": "characters:18 note:19",
+        "68": "group:6-13 problem:14 table:15-18 problem:19-20",
+        "119": "note:7 note:9 note:16 note:19 note:21 problem:23-26"
+      }
+    },
+    "playerReading": {
+      "original": "f155ac1a82e6139b1c0a2c9f7f5456779e7b2277f6befd0b49964a8f34d860b5",
+      "reviewed": "e621b265ea8dd3e33a28ad07f6e023b9c1e95cea7f2ff7196edf319f568425ef",
+      "proofread": "1ac46ff396f2c9330ecfd43211fcbf533efdfdbc3a30e27c32d4245c4d987755"
+    }
   },
   "b5fd20a972e18a63c6e1f76ab03f9f189d25b8326ed1b5650358e2cab3e8dac1": {
     "grade": "四下",
     "pages": 151,
     "lessons": 72,
     "zones": "71e5d46a855fa1b96b9dfbf35ef8a7e4661350672a05a73e01953da4a3fb2019",
-    "reading": "aca46c2df01f84662c9684086233246c318deb224d922e63c2893ff237109abc"
+    "reading": "aca46c2df01f84662c9684086233246c318deb224d922e63c2893ff237109abc",
+    "reviewedZones": "ac58dc019e039bd2b986b4a5fa393d836c3dad5f159c31f710f3d736bd95c84c",
+    "reviewedReading": "578f764efb28cabe8caf7273663a9fc171bd6f7c960a88e5a8fab3cce973554e",
+    "proofread": {
+      "zones": "0bf56b82dce879dce63965c28f4b29182962fb842d975f3d4511eddb8e39f525",
+      "reading": "db0efa09b40145c091a486726750930146c6bb287e7b07be78148b5f6d065a86",
+      "rows": {
+        "57": "problem:0 group:1-2 group:3 group:4-5 group:6 problem:7-8 column:9 title:10 group:11-20",
+        "69": "bubble:1-8 column:9 problem:10-11 figure:12-13 bubble:14 figure:15 bubble:16 figure:17-22 problem:23-24"
+      }
+    },
+    "playerReading": {
+      "original": "063990e98098eb9fce4f03c77f789fe62befb51b729829d164f372ecef934118",
+      "reviewed": "2b32d4d84105315c888913953528a1ce84b7a0c1d5579c42cafc42451551e9e4",
+      "proofread": "bb8274961d47874f5852847bd2917b2288afd009f8fe09aa568f7e6b129b34f5"
+    }
   },
   "86303735a78bed9df039cfb2183c354642d93a5bd6faa2366d94e4196a95b438": {
     "grade": "五上",
     "pages": 130,
     "lessons": 63,
     "zones": "11fadb9f3466a3585961e30eb279d7097a93801d273f145515c7296339616e75",
-    "reading": "480c0ac129c10be2e4cbbb418213894e30585d5cc9d93abb544efa12e1243cb8"
+    "reading": "480c0ac129c10be2e4cbbb418213894e30585d5cc9d93abb544efa12e1243cb8",
+    "reviewedZones": "64fca6d2dc6989cc0f49de678ef7ddd39556731d5f3483ba595f5d8992a705a3",
+    "reviewedReading": "0be768ef9be2d0637c75f5c2dd80a250c97b354da63287b5dd8c70f4f364a6b3",
+    "reviewedRows": {
+      "54": "note:3 note:5 note:9-10 note:14 note:17 note:19 note:22 note:26 note:30 note:33"
+    },
+    "proofread": {
+      "zones": "7203c50b4e61606911d68511f8338c4fbcf655c4956e49183d50f6f9e3de152b",
+      "reading": "600ec79a1cb709cb9606ffed0b74835b30837a31d5861e7420a5c46e728efa8d",
+      "rows": {
+        "16": "models:12-13 problem:14 bubble:15-22 problem:23",
+        "20": "models:9-10 problem:11-12 group:13-15 bubble:16-21",
+        "24": "characters:0 models:1 problem:2 bubble:3-12 problem:13 group:14 group:15 problem:16",
+        "29": "models:2-3 problem:4 bubble:5-10 problem:11 column:12 exercise:13-14",
+        "70": "column:0 group:1-10 column:11 problem:12-13 bubble:14-15 figure:16 bubble:17 problem:18",
+        "74": "bubble:6 bubble:8-9 para:11 bubble:14 bubble:16 bubble:18 bubble:20 bubble:22 para:23 para:26 para:28 problem:36",
+        "83": "models:9-10 problem:11-13 group:14-16 group:17 group:18-19 group:20 problem:21",
+        "97": "para:7 models:11 problem:12-13 problem:14 problem:15-16 column:17 exercise:18-19"
+      }
+    },
+    "playerReading": {
+      "original": "c0d22a7c06d870432cc551bfdbf95eb347000a60ccc8e07699b170cf9aae12b6",
+      "reviewed": "c3bdad45e6891e8b358dd4b0dbd9adea9ed41e62c462a0f97996dd00956b457c",
+      "proofread": "49073543d62c76b289a9b728dc8be1c422f74c67fcbf3fb6a5246ea0e27b4e13"
+    },
+    "playback": {
+      "pack": "c1f94f37f4141901b91dc6c7401763d066638a0e8d9731ab03337afa2d89098f",
+      "zones": "9d7187024648490baa9039c1dfe46a44faf1410497afba660620ad50c1e06dbf",
+      "reading": "9cd78676e1e9b0d413aa67a470e325deb88a2f8dd616db9a03868411f2dba435"
+    }
   },
   "8fb0db8d5364c8118eefada554b90182ec7f6de923e43779eaa7c98efca20f47": {
     "grade": "五下",
     "pages": 131,
     "lessons": 68,
     "zones": "3237ae0558bc95a9b97a52220df4e0efe015c3b6be4a30eeb3549000dd5defb5",
-    "reading": "1eaec055bb9d59eaae4180460f39b0ad87b29c638227cd798b6288167738f34f"
+    "reading": "1eaec055bb9d59eaae4180460f39b0ad87b29c638227cd798b6288167738f34f",
+    "reviewedZones": "3ec081860dd64349951298623ecc0f480386049047de714122243c4691dc0dbc",
+    "reviewedReading": "74b0b3329f67ebe3da7757ac740082f17ab434e724eca26370b641989ae5d773",
+    "proofread": {
+      "zones": "2277f5204416301b425d00d4ca25165892a306e5277e6b126bfacd0f5cc6997a",
+      "reading": "57caac3df9786b5941649b0ca981dc703bc561f665f2a149c68b30251833399e",
+      "rows": {
+        "21": "problem:0-2 group:3-4 group:5-6 problem:7-9 column:10 exercise:11-19 note:20",
+        "42": "note:4 note:7 note:10 para:13-15",
+        "43": "group:13-34",
+        "50": "title:0 figure:1 group:2-4 title:6 para:7-10",
+        "51": "bubble:0 title:1 bubble:2-3 problem:4-5 bubble:6 problem:7 bubble:8 problem:9-12 bubble:13 problem:14 bubble:15 problem:16-17 group:18-22 bubble:23-24 group:25-33 note:34",
+        "52": "group:0-11 problem:12-16 bubble:17-18 problem:19 bubble:20 problem:21-24 bubble:25-26",
+        "72": "note:12",
+        "86": "characters:8 models:9 problem:10-12 table:13-14 table:15-20 column:21 problem:22-23",
+        "101": "para:0 bubble:1-2 para:3 bubble:4 para:5-6 bubble:7 para:8 column:9 para:10 bubble:11-12 para:13 para:14 para:15-20 bubble:21-22 para:23"
+      }
+    },
+    "playerReading": {
+      "original": "6d7d615de3fc6f9d08ee806286961e551c57d7dcec99589e5d6b1778ee476253",
+      "reviewed": "3121c2d5c23947af44ab83e879fbb2b7373dbc3cf6b93e7872364da6019e36f3",
+      "proofread": "ea60f264941469db38b91612a7ba0bfca4fa00b6dfba1c67b560cab1da730b8f"
+    },
+    "playback": {
+      "pack": "ed1e6333c44dece19ca7eee4d4ad7d3df381eecb03e917f005e6de9e93b62495",
+      "zones": "220256061a7b37e9f6b135050ac45eea7ba61d9aa4d61cdbe5bf49a6058764cf",
+      "reading": "5f9651d76349dcd5eefd2b592d251f7066edd20c136f6f89715268ae16beca28"
+    }
   },
   "e148a13518a9f081d1faa296c88f349ebceb81d426aa3d357958e93cbe752bd4": {
     "grade": "六上",
     "pages": 138,
     "lessons": 65,
     "zones": "5b8137d3136e510ebd602247489c408ce16391ccdfa11bba460a54ba80b30ba5",
-    "reading": "aec099c52d9d65aff454b401bbabae7bfcc691699454b5fbf1998c79bbe7ccda"
+    "reading": "aec099c52d9d65aff454b401bbabae7bfcc691699454b5fbf1998c79bbe7ccda",
+    "reviewedZones": "a00c02872942102404b24cf37c8154ad709643bbb464144aa1c65ffcc29230ec",
+    "reviewedReading": "5ef8faa0e72e739d3bb5339cc64518d19ae4fc149383a4945dc95570b06284aa",
+    "proofread": {
+      "zones": "e179c724ae41471783908dc983e16d2b3db6036d030f0a94f246663e0e5a9f01",
+      "reading": "22ff9ec6e6bd1096fd4820451bef57d5b3317c8dea578f2870a966f1fcc3a915",
+      "rows": {
+        "38": "bubble:21-22 bubble:24 bubble:26 bubble:27"
+      }
+    },
+    "playerReading": {
+      "original": "fb421c608605c210169796c2ad2f5cf7b5d708bcc64ecf1a2e891a446e4e5790",
+      "reviewed": "10975d2cf50c054d8e143c0117d8cb24289f1845fd4b41e21bd1eac46dcc274f",
+      "proofread": "d964b9710f4817ef473b870419dc313c9aae38f0820cc3747736c062e43ada40"
+    }
   },
   "878f8d7fba64b1f1277be9a5729952ecccbe1cb2c4ba135f9eb668724d20a683": {
     "grade": "六下",
     "pages": 130,
     "lessons": 61,
     "zones": "6c888621106fb71ac8106d2f59fa212f67ff0f9e023d7338aa2e34bb5b84f930",
-    "reading": "41d23538b5413550123493104246711599b39792c1860efe9bc2e2b2e1bbcc0d"
+    "reading": "41d23538b5413550123493104246711599b39792c1860efe9bc2e2b2e1bbcc0d",
+    "proofread": {
+      "zones": "d0f858270df04ee6d77e905504903a02085e1a430ba9df322571dc1cd373cb1e",
+      "reading": "a60bd1a4aaa870d0ae838c0b3662d1a6f68376b5d80dcefcbce8c814cbf411b6",
+      "rows": {
+        "7": "problem:0-3 group:4-6 group:7 group:8-10 problem:11-12 column:13 exercise:14-25 note:26-27"
+      }
+    },
+    "playerReading": {
+      "original": "8c00c57e6a5b073f17fede8e9fbd280db4bfa9689459a7dffbbb0687778f2b02",
+      "proofread": "bbab4de5211136c38cf665fffeb4e918aa2b26d1cd1e227c6977d63e0d92d576"
+    },
+    "playback": {
+      "pack": "d67c6580a82f984dda5bbe6c48802c5fad567a204bacd6ebcb7bdbc3946a1863",
+      "zones": "b11b4e163f9223d0754308b3a307b4536eff204ec2d7ac1fc960a483829e0309",
+      "reading": "bbab4de5211136c38cf665fffeb4e918aa2b26d1cd1e227c6977d63e0d92d576"
+    }
   }
 }

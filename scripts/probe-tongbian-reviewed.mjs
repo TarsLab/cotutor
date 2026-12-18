@@ -9,7 +9,7 @@ import { linePermille } from '../src/memory/textbook-zones-rules.ts';
 import { bookChrome, needsZones, walkZones } from '../src/schema/index.ts';
 import { partPages } from '../tests/_read-pages.ts';
 
-export function checkReviewed(book, pages, slug, expected) {
+export function checkReviewed(book, pages, slug, expected, revisedRows = {}) {
   const names = new Map(bookPageNames(book.index).pages.map((p) => [p.n, p]));
   const byPage = new Map(pages.map((p) => [p.page, p]));
   const report = checkZonePages({ ...book, names }, book.index.lessons, byPage, { strict: true });
@@ -42,7 +42,9 @@ export function checkReviewed(book, pages, slug, expected) {
     .split('\n');
   let count = 0;
   for (const row of ledger) {
-    const [printed, ...runs] = row.split(' ');
+    const [printed, ...original] = row.split(' ');
+    // 分栏校正会改变少数行的归属。替代记录保留原清单的逐页计数。
+    const runs = revisedRows[printed]?.split(' ') ?? original;
     for (const run of runs) {
       if (run.includes('+')) {
         // 原文字层的一行横穿正文和旁批，两部分各自保留坐标，旧余项仍计为一项。
@@ -139,8 +141,8 @@ export function checkReviewed(book, pages, slug, expected) {
   return report;
 }
 
-export function checkFirstGrade(book, pages) {
-  checkReviewed(book, pages, '一上', [40, 245]);
+export function checkFirstGrade(book, pages, rows) {
+  checkReviewed(book, pages, '一上', [40, 245], rows);
   const read = (entry) => {
     const t = pageText(bookPageOf(book, entry), { book });
     return { ...t, parts: bookReadParts(t.pages, t.sheets, t.blocks), texts: bookReadTexts(t.pages, t.blocks) };

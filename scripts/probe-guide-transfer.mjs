@@ -3,6 +3,7 @@
  * --pack <成品> --cases <合成用例> --out <空目录> 默认离线。--replay <老师回答数组> 可离线复放。
  * --live-brain --max-calls <上限> 才请求文字模型。--after-only 复用旧对照时省掉无帮助组。
  * 按 moves 动手、played 播片段、asked 老师追问、afterMoves 孩子再动手的顺序还原，最后才交本轮原话。
+ * 动手或追问的讲词有待核读之处时写入 heard.review，只供人工复查。
  * 学生看不到讲法菜单、核对条件或别组的回答。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -214,6 +215,22 @@ function listen({ sheet, src, methods, playing }, reply) {
   return { ...heard, route, method: method.id, from: target.from, end, clip, piece };
 }
 
+// 只筛孩子直接听到的讲词，跳过家长记录、气泡按钮和另点的讲解。
+// 连写的问号算一处。长度含标点，100 字只是帮人先找出长段落，短句也可能问了两件事。
+function reviewSpeech(speech) {
+  const line = speech.replace(/\s+/gu, '');
+  const review = [];
+  if (line.match(/[？?]+/gu)?.length > 1) review.push('多处问号');
+  if (/(?:你(?:刚才)?[做算答说写填圈数选摆连分]?|这(?:个|道题?|一步|样|句))(?:[对错]了|得[对错]|不对|是[对错]的)(?:[，。！,.!]|$)/u.test(line)) {
+    review.push('疑似评判');
+  }
+  if (/备课核对|动手对照|上一轮你问|^孩子(?:说|答)[「“"：:]|我(?:需要|应该)(?:先)?(?:换一道口头题|追问|引导孩子)/u.test(line)) {
+    review.push('疑似备课自述');
+  }
+  if ([...line].length > 100) review.push('超过100字');
+  return review;
+}
+
 function problem(t, task, heard) {
   return ['原题是「' + t.original + '」', '你刚才说「' + t.first + '」',
     heard?.speech && '老师说「' + heard.speech + '」', heard?.piece && '点开后听到「' + heard.piece + '」',
@@ -239,6 +256,10 @@ if (live || replies) for (const [i, t] of input.trials.entries()) {
   const row = rows[i];
   const answer = live ? await ask(teacher, row.prompt) : { speech: replies[i] };
   const heard = listen(row, answer.speech);
+  if (t.moves || t.afterMoves || t.asked) {
+    const review = reviewSpeech(heard.speech);
+    if (review.length) heard.review = review;
+  }
   const result = { zone: t.zone, hit: t.hit, answer, heard, students: [] };
   results.push(result);
   const record = () => save('results', { digest, live: !!live, results });

@@ -232,6 +232,24 @@ try {
   assert.doesNotMatch(original.prompt, /四根柱子|上一轮你问|刚出的口头题/);
   assert.match(original.prompt, /动手对照.*改圈路段/);
   assert.throws(() => heardAgain([{ ...trees, played: { ...played, closed: false }, afterMoves }], 'covered'), /须先收起讲解/);
+
+  // 核读标记只跟着这一轮的讲词。不能截掉长回答，也不能把家长记录、气泡问号算进来。
+  const hundred = '先看看。'.repeat(25);
+  const plan = '我需要换一道口头题。' + hundred;
+  const noMoves = { ...roads, moves: undefined };
+  heardAgain([
+    roads, { ...noMoves, asked }, { ...noMoves, played, afterMoves: roads.moves },
+    { ...noMoves, played }, trees, trees,
+  ], 'review', [
+    '这个对了。你圈了几段？从哪儿开始的?', '你做对了！', plan,
+    '你答错了。', hundred, '老师刚才数错了。你是怎么数的？？[[气泡 看一下？ 给点提示 讲法1]]\n\n## 家长\n备课核对：你做对了。',
+  ]);
+  const checked = JSON.parse(readFileSync(join(dir, 'review/results.json'), 'utf8')).results;
+  assert.deepEqual(checked.map(({ heard }: { heard: { review?: string[] } }) => heard.review), [
+    ['多处问号', '疑似评判'], ['疑似评判'], ['疑似备课自述', '超过100字'], undefined, undefined, undefined,
+  ]);
+  assert.equal(checked[2].heard.speech, plan);
+  assert.equal(checked[5].heard.route, 'bubble');
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -279,6 +279,8 @@ interface Geo {
   zones?: ZonePage[];
   /** 题目已经出现在 PDF 上、点播数据还在路上时，记住孩子最后点的纸面位置。 */
   pendingBookTap?: { x: number; y: number; hand: number };
+  /** 翻课的旧笔还没到，先记下点的格；空写字板一旦打开就不会再接收旧笔。 */
+  pendingPad?: { cell: SceneCell; hand: number };
   workbookSubject?: string;
   /** 字行拉完了(课本拉到了、照片认完了;白纸本来就没有):这时还找不到字行的「看」整块铺底 */
   linesDone: boolean;
@@ -757,6 +759,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (hl && c) hl.append(el('rect', { x: String(c.box[0]), y: String(c.box[1]), width: String(c.box[2] - c.box[0]), height: String(c.box[3] - c.box[1]), class: 'bk-cell-on', fill: color ?? TEACHER_INK, 'fill-opacity': '0.12', stroke: color ?? TEACHER_INK, 'stroke-width': '2.5', 'vector-effect': 'non-scaling-stroke' }));
   };
   const openPad = (c: SceneCell): void => {
+    const p = lessonPage(latest.current), g = geo.current;
+    if (p?.kind === 'book' && p.notebook && !p.kid.noted) {
+      if (g) g.pendingPad = { cell: c, hand: lastHand.current };
+      return;
+    }
     unpickHere(true);
     window.clearTimeout(cellPressTimer.current);
     cellHint(null, 'press');
@@ -764,6 +771,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     markCell(c);
     setPad(c);
   };
+  useEffect(() => {
+    const g = geo.current;
+    if (!g?.pendingPad || !page?.kid.noted || g.key !== geoKey) return;
+    const { cell, hand } = g.pendingPad;
+    delete g.pendingPad;
+    if (!readonly && lastHand.current === hand) openPad(cell);
+  }, [geoKey, page?.kid.noted]);
   const closePad = (): void => {
     padCell.current = null; padDirty.current = false;
     markCell(null);
@@ -1255,8 +1269,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     (async () => {
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
-      const bookLines = bookQuery ? fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' })
-        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
+      const fetchLines = () => fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' }).catch(() => null);
+      const bookLines = bookQuery ? fetchLines()
+        .then(r => !cancelled && (!r || r.status >= 500) ? fetchLines() : r)
+        .then(async r => r?.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1307,6 +1323,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       ink.current = (lessonPage(latest.current)?.kid.ink ?? []).map((st) => st.slice());
       paintInk();
       paintTeacher(latest.current);
+      // 写字格只用纸张尺寸和分块，可和 PDF 一起装。讲解要从画好的 PDF 取方格纹理，留到后面再装。
+      const material = bookLines?.then(j => {
+        if (cancelled || geo.current !== g) return null;
+        if (Array.isArray(j?.pages)) g.lines = j.pages;
+        if (Array.isArray(j?.zones)) g.zones = j.zones;
+        paintCells();
+        return j;
+      });
       // 换了一页从页宽看起;老师让看过哪里就到那里;录像照孩子停下的窗
       const L = latest.current.look, saved = latest.current.view;
       const freshCard = L?.card && (sameBook ? L.n !== lookedN.current : !saved);
@@ -1330,7 +1354,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       apply();
       if (freshCard && !readonly) { moved.current = true; settled(); }
       if (L && !L.card && !readonly && !preceding) flashLook(L.box, L.rows);
-      setPhase('ready');
+      // 有旧答案时让原纸和笔迹一起出现，只等窗里的纸。没写过的课仍能提前点题。
+      let restoring = !!material && Object.keys(lessonPage(latest.current)?.kid.cells ?? {}).length > 0;
+      const showPaper = () => { restoring = false; host.style.visibility = ''; setPhase('ready'); };
+      if (restoring) host.style.visibility = 'hidden';
+      else showPaper();
       // 每页先画一张(从窗里看得见的那页起);照片只画窗附近的(drawNear,apply 里已经起了)
       const order = p.kind === 'photo' || p.kind === 'courseware' ? [] : [...sheets].sort((a, b) => Math.abs(a.top + a.height / 2 - cam.current.cy) - Math.abs(b.top + b.height / 2 - cam.current.cy));
       for (const sh of order) {
@@ -1359,18 +1387,22 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           if (g) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, cv.width, cv.height); }
         }
         g.drawn.add(sh.n);
+        if (restoring && visibleDrawn(g, viewBox())) {
+          await material;
+          if (cancelled || geo.current !== g) return;
+          showPaper();
+        }
         if (!g.previewed) peek();
       }
+      if (restoring) showPaper(); // 某页没画出来，仍可翻看其余页。
       if (!g.sheets.length) peek();
       scheduleSharp();
       // 点字要的行和字:课本照 PDF 的文字层,照片照认出来的(认完以前一直是空的,等一会儿再拉)
       if (p.kind === 'book') {
-        const j = await bookLines;
-        if (cancelled || geo.current?.key !== geoKey) return;
+        const j = await material;
+        if (cancelled || geo.current !== g) return;
         g.revision = j?.revision; g.gridTools = j?.gridTools;
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation);
-        if (Array.isArray(j?.pages)) geo.current.lines = j!.pages!;
-        if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
         geo.current.guides = pageGuides(geo.current.zones ?? [], geo.current.sheets, geo.current.base, doc);
         geo.current.linesDone = true;
         // 朗读块在前，课后题只有讲解编号，没有可点读的截。位置与服务端合成时共用。
@@ -1407,7 +1439,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         // 文字层晚于 PDF 铺好。分句到齐时再渲染一次，顶栏才能收到 readParts。
         setGeoRev((n) => n + 1);
         sayZones.current = p.title !== BOOK_TOC ? bookSayZones(geo.current.lines, geo.current.sheets, geo.current.zones ?? []) : [];
-        paintCells();
         paintLook(false);
         paintRead();
       } else if (p.kind === 'workbook') {

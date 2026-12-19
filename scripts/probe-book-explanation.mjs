@@ -6,6 +6,7 @@
  * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
+ * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 验第 76 页三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
@@ -293,6 +294,81 @@ async function probe() {
     assert.ok(pos.onPaper, '手指能点到这道原题');
     await page.touchscreen.tap(pos.x, pos.y);
     if (explain) await stage.locator('.bk-explain').tap({ timeout: 6000 });
+  }
+  const cellBox = questions[0].regions.find(r => r.id === '76-格20').box;
+  const pad = stage.locator('.bk-pad-grid'), ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
+  async function writeAnswer() {
+    await pad.waitFor();
+    const r = await pad.boundingBox();
+    await page.mouse.move(r.x + .4 * r.width, r.y + .3 * r.height);
+    await page.mouse.down();
+    await page.mouse.move(r.x + .6 * r.width, r.y + .7 * r.height, { steps: 4 });
+    await page.mouse.up();
+    await stage.locator('.bk-pad-btns .pri').tap();
+    await ink.waitFor({ state: 'attached' });
+    return ink.getAttribute('d');
+  }
+  if (process.argv.includes('--ink')) {
+    await tapBox(cellBox, false);
+    allowMaterial.resolve();
+    const stroke = await writeAnswer();
+    assert.ok(stroke);
+    await page.locator('#st-x').tap();
+    await page.locator('#stage.on').waitFor({ state: 'hidden' });
+    // 从新舞台刚能操作的那一帧取笔迹，不能等到整课的 PDF 都铺好才查。
+    await page.evaluate(index => {
+      const first = () => {
+        const board = document.querySelector('#st-frame')?.contentDocument?.querySelector('.bk-board[data-phase="ready"]');
+        if (!board) return requestAnimationFrame(first);
+        const pages = [...board.querySelectorAll('canvas.bk-page')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top));
+        window.firstCellPaper = pages[index].width > 300 && getComputedStyle(pages[index]).visibility === 'visible';
+        window.firstCellInk = board.querySelector('.bk-cells [data-cell="81.76-格20"]')?.getAttribute('d') ?? null;
+      };
+      requestAnimationFrame(first);
+    }, index);
+    await page.route('**/api/kid/textbook/lines?*', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await page.locator(tile).tap();
+    await page.waitForFunction(() => window.firstCellInk !== undefined, null, { timeout: 7000 }).catch(async e => {
+      await shot('重进课本未就绪');
+      throw new Error('重进课本未就绪 ' + failures.join(' '), { cause: e });
+    });
+    assert.equal(await page.evaluate(() => window.firstCellInk), stroke, '重进课本时首帧就有原来的字');
+    assert.ok(await page.evaluate(() => window.firstCellPaper), '不能先在白纸上孤零零地出现笔画');
+    await shot('重进课本');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await tapBox(cellBox, false);
+    await pad.waitFor();
+    const original = await pad.locator(':scope > path').last().getAttribute('d');
+    await stage.locator('.bk-pad-x').tap();
+    await page.setViewportSize({ width: 1024, height: 768 });
+
+    const title = await page.locator('#st-ttl').textContent();
+    await page.locator('#st-next').tap();
+    await page.waitForFunction(t => document.querySelector('#st-ttl').textContent !== t, title);
+    await ink.waitFor({ state: 'detached' });
+    // 翻回来第一次临时失败；第二次先扣住原答案，在这个空当点同一个格。
+    const release = Promise.withResolvers();
+    let attempts = 0;
+    await page.route('**/api/kid/textbook/ink?*', async route => {
+      if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    });
+    const retried = page.waitForRequest(r => r.url().includes('/api/kid/textbook/ink?') && attempts === 1, { timeout: 6000 });
+    await page.locator('#st-prev').tap();
+    await retried;
+    await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+    await tapBox(cellBox, false);
+    await page.waitForTimeout(400); // 越过轻点等待双击的 280 ms，确保真的处理了这一下。
+    assert.equal(await pad.count(), 0, '不能用空写字板盖掉没取到的答案');
+    release.resolve();
+    await pad.waitFor();
+    assert.equal(await pad.locator(':scope > path').last().getAttribute('d'), original, '旧笔到达后应打开刚才点的格，保留原笔画');
+    assert.equal(await ink.getAttribute('d'), stroke);
+    assert.deepEqual(failures, []);
+    console.log(engine, '第 76 页写字格，放好、重进首帧、转屏、翻课重取和等候点格通过');
+    return;
   }
   const shape = questions[2], methods = shape.explanation.methods;
   const start = methods[0].steps.findIndex(s => s.hit === '右图');
@@ -1287,18 +1363,8 @@ async function probe() {
   const answer = guide.locator('[data-region="76-格20"]'), blankY = Number(await answer.getAttribute('y'));
   await page.locator('#st-guide-close').tap();
   await guide.waitFor({ state: 'detached' });
-  await tapBox(questions[0].regions.find(r => r.id === '76-格20').box, false);
-  const pad = stage.locator('.bk-pad-grid');
-  await pad.waitFor();
-  const r = await pad.boundingBox();
-  await page.mouse.move(r.x + .4 * r.width, r.y + .3 * r.height);
-  await page.mouse.down();
-  await page.mouse.move(r.x + .6 * r.width, r.y + .7 * r.height, { steps: 4 });
-  await page.mouse.up();
-  await stage.locator('.bk-pad-btns .pri').tap();
-  const ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
-  await ink.waitFor({ state: 'attached' });
-  const stroke = await ink.getAttribute('d');
+  await tapBox(cellBox, false);
+  const stroke = await writeAnswer();
   assert.deepEqual(heard, new Set(questions.slice(0, 3).map(q => q.id)));
 
   // 配音不可用时字幕仍走完。再讲写过的格，示范放在手写字上面，两份内容各自保留。

@@ -1395,10 +1395,21 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   // 翻课时孩子端先铺纸，再取这一课的旧笔。等候期间落下的新笔排在后面，不把翻回来的旧笔当成本轮新作答。
   let inkLoad = 0;
   const loadBookInk = async (p, request) => {
-    const notes = await api('GET', '/api/kid/textbook/ink?' + bookQuery(p) + '&source=' + p.notebook.source).catch(() => null);
-    if (!notes || inkLoad !== request || !LS.on || LS.l?.at !== p.id || REEL) return;
+    const url = '/api/kid/textbook/ink?' + bookQuery(p) + '&source=' + p.notebook.source;
+    const waiting = () => {
+      if (inkLoad !== request || !LS.on || LS.l?.at !== p.id || REEL) return false;
+      const cur = lessonPage(LS.l);
+      return cur?.notebook?.source === p.notebook.source && !cur.kid.noted;
+    };
+    // 临时断线不能当成这课没写过。只在当前课等，翻走、换书或服务端已带回旧笔就停。
+    let notes;
+    for (let delay = 400; waiting(); delay = Math.min(delay * 2, 15000)) {
+      try { notes = await api('GET', url); if (notes) break; }
+      catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) return; }
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+    if (!notes || !waiting()) return;
     const cur = lessonPage(LS.l), kid = cur.kid;
-    if (cur.notebook?.source !== p.notebook.source || kid.noted) return;
     const count = lsInk(), drafts = { ...notes.drafts };
     for (const [key, strokes] of Object.entries(kid.drafts || {})) drafts[key] = [...(drafts[key] || []), ...strokes];
     const ink = [...notes.ink, ...kid.ink];

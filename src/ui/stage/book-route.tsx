@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { RouteTool } from '../../schema/book-route.ts';
-import { routePiece } from '../../schema/book-route-moves.ts';
+import { routePiece, routeTurnDelta } from '../../schema/book-route-moves.ts';
 import './book-route.css';
 
 type P = [number, number];
@@ -81,7 +81,7 @@ function board(ctx: CanvasRenderingContext2D, tool: RouteTool, v: number[], pick
       const xy: P = [delta < 0 ? 140 : 960, 592], title = delta < 0 ? '↶ 左转' : '右转 ↷';
       box(xy, 224, 110, '#fff', mint, 52);
       text(xy, title, 43, mint);
-      action(xy, 238, 155, title, [delta]);
+      action(xy, 238, 155, title, [routeTurnDelta(tool, delta)]);
     }
     if (m.kind === 'face') {
       const facing = v[0];

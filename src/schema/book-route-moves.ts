@@ -65,6 +65,12 @@ export function routeValid({ map: m }: RouteTool, v: number[]): boolean {
   }
 }
 
+// 屏幕上左转为 -1、右转为 +1。方向牌存的是上边方位的序号增量，牌左转时原来右边的字转到上边。
+// 点按钮写动作和读动作讲给老师听，都用这个换算。
+export function routeTurnDelta(tool: RouteTool, delta: number) {
+  return tool.map.kind === 'compass' ? -delta : delta;
+}
+
 /** 转向用 ±1；标点、选边或路线传索引；连线传一对端点；摆放传标签和位置。 */
 export function routeMove(tool: RouteTool, v: number[], input: number[]): number[] | undefined {
   const m = tool.map, [a, b, c] = input;
@@ -132,7 +138,7 @@ function routeWalk(points: string[]) {
 }
 export function routeWords(tool: RouteTool, v: number[], input?: number[]): string {
   if (!routeValid(tool, v)) return '';
-  const m = tool.map, turn = input?.length === 1 ? (input[0] > 0 ? '右转' : '左转') + '四分之一圈，' : '';
+  const m = tool.map, turn = input?.length === 1 ? (routeTurnDelta(tool, input[0]) > 0 ? '右转' : '左转') + '四分之一圈，' : '';
   switch (m.kind) {
     case 'face': return turn + '面朝' + m.places[v[0]] + (v[1] < 0 ? '' :
       '，伸出' + (v[1] ? '右' : '左') + '手，指向' + m.places[(v[0] + (v[1] ? 1 : 3)) % 4]);

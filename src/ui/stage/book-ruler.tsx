@@ -194,7 +194,7 @@ function picture(ctx: Ctx, tool: RulerTool, v: number[], x: number, y: number, w
       const start = 550 - (a * 58);
       for (let i = 0; i < a; i++) area(start + i * 116, 284, 114, 94, i < a / 2 ? '#a2d7cd' : '#f5ca95', ink, 10);
       if (a > 1) line(550, 238, 550, 428, orange, 6);
-      button('留下一半', 159, 537, 364, [-1]); button('接回同样长', 574, 537, 364, [1]);
+      button('留下一半', 159, 537, 364, [-1]); button('接回另一半', 574, 537, 364, [1]);
       break;
     }
     case 'estimate': {

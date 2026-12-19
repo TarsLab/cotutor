@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { RouteToolSchema, type RouteTool } from '../src/schema/book-route.ts';
-import { routeMove, routePiece, routeStart, routeTrial, routeValid, routeWords } from '../src/schema/book-route-moves.ts';
+import { routeMove, routePiece, routeStart, routeTrial, routeTurnDelta, routeValid, routeWords } from '../src/schema/book-route-moves.ts';
 import { check, done } from './_check.ts';
 
 const board = (map: RouteTool['map']) => RouteToolSchema.parse({ mode: 'route', instruction: '在图上试一试', map });
@@ -39,6 +39,23 @@ for (const t of [face, compass, plan, homes, walk, join, edges, split, cube]) {
 }
 check('各图均可从空白尝试，拒绝非法状态、越界操作和下发解答', true);
 
+for (const top of [0, 1, 2, 3]) {
+  const card = board({ kind: 'compass', top });
+  const left = [routeTurnDelta(card, -1)], right = [routeTurnDelta(card, 1)];
+  assert.deepEqual(left, [1]);
+  assert.deepEqual(right, [-1]);
+  assert.equal(routeWords(card, run(card, left), left), '左转四分之一圈，上边是' + '东南西北'[top]);
+  assert.equal(routeWords(card, run(card, right), right), '右转四分之一圈，上边是' + '西北东南'[top]);
+  assert.deepEqual(run(card, left, right), routeStart(card));
+}
+const east = board({ kind: 'compass', top: 1 });
+assert.equal(routeWords(east, run(east, [1], [0, 3])), '上边是南，指着左边的东');
+assert.equal(routeWords(east, run(east, [1], [0, 3], [0, 1])), '上边是南，指着右边的西');
+check('方向牌左右转时上边的字与老师读到的转向一致，东在上方的牌左转后东在左、西在右', true);
+
+const faceLeft = [routeTurnDelta(face, -1)], faceRight = [routeTurnDelta(face, 1)];
+assert.equal(routeWords(face, run(face, faceLeft), faceLeft), '左转四分之一圈，面朝石桥');
+assert.equal(routeWords(face, run(face, faceRight), faceRight), '右转四分之一圈，面朝亭子');
 assert.match(routeWords(face, run(face, [1], [0, 0])), /面朝亭子，伸出左手，指向松树/);
 assert.match(routeWords(face, run(face, [-1], [0, 1])), /面朝石桥，伸出右手，指向松树/);
 assert.deepEqual(run(face, [0, 1], [-1]), [3, -1]);

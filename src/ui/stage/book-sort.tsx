@@ -244,7 +244,7 @@ export function SortCanvas({ tool, values, readonly, send, paper, pageRatio }: P
       {tool.rules.length > 1 && <select aria-label="分类标准" disabled={readonly} value={g.rule} onChange={e => move([1, Number(e.target.value)])}>
         {tool.rules.map((r, i) => <option key={i} value={i}>{r.name}</option>)}
       </select>}
-      {tool.rules.map((r, i) => g.rule !== i && <select key={i} aria-label={'只看' + r.name} disabled={readonly} value={values[2 + i]}
+      {tool.rules.map((r, i) => g.rule !== i && g.placements[i].some(k => k >= 0) && <select key={i} aria-label={'只看' + r.name} disabled={readonly} value={values[2 + i]}
         onChange={e => move([4, i, Number(e.target.value)])}>
         <option value={-1}>{r.name} · 全部</option>
         {r.bins.map((b, j) => <option value={j} key={j} disabled={!g.placements[i].includes(j)}>只看{b}</option>)}

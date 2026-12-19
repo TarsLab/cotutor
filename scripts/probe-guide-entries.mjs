@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { cutStateKey, lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
+import { workAt } from '../src/schema/book-work.ts';
+import { isWork, workTrial, workWords } from '../src/schema/book-work-moves.ts';
 import { gridStart } from '../src/chalk/kit/book-cut.ts';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
@@ -14,7 +16,7 @@ import { BookCutActionSchema, LessonSchema, guideEnd, guideLinks, walkZones } fr
 const { values: { pack } } = parseArgs({ options: { pack: { type: 'string' } } });
 assert(pack, '需要 --pack');
 const { content, sha256 } = parseZonePack(readFileSync(pack, 'utf8'));
-const counts = { questions: 0, entries: 0, multiple: 0, options: 0, cells: 0, handsOn: 0 };
+const counts = { questions: 0, entries: 0, multiple: 0, options: 0, cells: 0, handsOn: 0, workMoves: 0 };
 const errors = [], covered = [], outside = [], inspect = [];
 const center = ([x, y, r, b]) => [(x + r) / 2, (y + b) / 2];
 function clip([l, t, r, b], [x, y, u, v]) {
@@ -30,6 +32,7 @@ function subtract(box, block) {
 
 // 每个入口单独进课、动一次、重新载入再撤回。讲稿合规仍可能在课状态校验或小问定位时被拒绝。
 function movement(tool, start) {
+  if (isWork(tool)) return { op: 'work', input: workTrial(tool) };
   switch (tool.mode) {
     case 'groups': return { op: 'group', delta: tool.from >= 12 ? -1 : 1 };
     case 'jump': return { op: 'jump', delta: tool.start + tool.stride > 100 ? -1 : 1 };
@@ -45,7 +48,7 @@ function movement(tool, start) {
     default: throw new Error('未检查的动手方式 ' + tool.mode);
   }
 }
-function tryTool(q, ctx) {
+function tryTool(q, ctx, steps) {
   const tool = ctx.cut, key = practiceKey(q);
   const page = {
     kind: 'book', id: '数学.pdf#' + q.page, src: '数学.pdf', title: '核对动手入口', pages: [q.page],
@@ -73,6 +76,22 @@ function tryTool(q, ctx) {
   assert.ok(cutPracticeNote(changed, tool, ctx.target, false, ctx.options, { moves: changed.moves, open: true }), '缺少给老师的动手过程');
   run({ op: 'undo' });
   assert.deepEqual(state().pose, gridStart(tool));
+  if (!isWork(tool)) return;
+
+  // 把讲稿动作当作孩子逐步操作。每句开头、结尾都和示范对照，换到另一件教具时从新入口另验。
+  const end = guideEnd(steps, q.start, 'part');
+  for (let i = q.start; i < end; i++) {
+    if (i > q.start && steps[i].tool) break;
+    assert.deepEqual(workAt(steps, q.start, i, 0)?.values, state().pose.values, '句首摆法不一致');
+    for (const input of steps[i].workMoves ?? []) {
+      run(BookCutActionSchema.parse({ op: 'work', input }));
+      const words = workWords(tool, state().pose.values, input);
+      assert.ok(words && !words.includes('undefined'), '缺少该步的动作说明');
+      counts.workMoves++;
+    }
+    lesson = LessonSchema.parse(JSON.parse(JSON.stringify(lesson)));
+    assert.deepEqual(workAt(steps, q.start, i, 1)?.values, state().pose.values, '句末摆法不一致');
+  }
 }
 
 for (const page of content.pages) {
@@ -93,7 +112,7 @@ for (const page of content.pages) {
       }
       if (ctx.cut) {
         try {
-          tryTool(q, ctx);
+          tryTool(q, ctx, main.steps);
           counts.handsOn++;
         } catch (error) {
           errors.push([id, start + 1, ctx.cut.mode, error.message]);

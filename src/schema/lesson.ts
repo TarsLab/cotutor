@@ -6,6 +6,8 @@
  */
 import { z } from 'zod';
 import { legacyGrid } from './book-grid-legacy.ts';
+import { WorkInputSchema, WorkPoseSchema } from './book-work.ts';
+import { isWork, workValid, workMove, workStart, sameWork } from './book-work-moves.ts';
 import { BookMathToolSchema, type BookMathTool } from './book-math.ts';
 import type { BookLayout } from './textbook.ts';
 
@@ -33,7 +35,7 @@ export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 /** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals', 'mark']);
+const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals', 'mark', 'sort', 'ruler', 'route', 'cards']);
 const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
 const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
 const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
@@ -46,7 +48,7 @@ const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
 const BookGridPoseSchema = z.union([
-  BookCutPoseSchema,
+  WorkPoseSchema, BookCutPoseSchema,
   z.strictObject({ rows: z.array(gridRow).max(32).refine(rows => new Set(rows).size === rows.length) }),
   z.strictObject({ shift: gridShift }),
   z.strictObject({ groups: z.int().min(0).max(12) }),
@@ -81,6 +83,7 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('link'), leaf: leafIndex, flower: flowerIndex, reverse: z.literal(true).optional() }),
   z.strictObject({ op: z.literal('petal'), flower: plumIndex, petal: plumIndex }),
   z.strictObject({ op: z.literal('bloom'), flower: plumIndex }),
+  z.strictObject({ op: z.literal('work'), input: WorkInputSchema }),
   z.strictObject({ op: z.literal('mark'), indices: markIndices }),
 ]);
 /** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
@@ -88,11 +91,13 @@ type CutInput = z.infer<typeof BookCutActionSchema>;
 export type BookCutAction = Exclude<CutInput, { op: 'open' }> | (Extract<CutInput, { op: 'open' }> & { tool?: BookMathTool });
 const BookCutStateSchema = z.strictObject({
   revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), tool: BookMathToolSchema.optional(), pose: BookGridPoseSchema,
+  /** 遮格游戏从同页已填的除法表开始。此快照不随原题后续修改。 */
+  seed: WorkPoseSchema.optional(),
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
     op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
-      'link', 'petal', 'bloom', 'mark', 'undo', 'reset']), pose: BookGridPoseSchema,
+      'link', 'petal', 'bloom', 'mark', 'work', 'undo', 'reset']), input: WorkInputSchema.optional(), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
     cabin: cabinIndex.optional(), car: carIndex.optional(),
     axis: bandAxis.optional(), index: bandIndex.optional(), indices: markIndices.optional(),
@@ -101,10 +106,11 @@ const BookCutStateSchema = z.strictObject({
     reverse: z.literal(true).optional(), petal: plumIndex.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
-}).refine(({ tool, pose, history, actions }) => {
+}).refine(({ tool, pose, seed, history, actions, moves }) => {
   // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一件教具的动作。
   const source = tool ?? legacyGrid('rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair');
   const same = (p: BookGridPose) => {
+    if (isWork(source)) return 'work' in p && p.work === source.mode && workValid(source, p.values);
     switch (source.mode) {
       case 'rows': return 'rows' in p && p.rows.every(i => i < source.rows.length);
       case 'slide': return 'shift' in p;
@@ -124,7 +130,16 @@ const BookCutStateSchema = z.strictObject({
       }
     }
   };
-  return same(pose) && history.every(same) && actions.every(a => {
+  if (seed && (source.mode !== 'cards' || source.layout.kind !== 'table' || !source.layout.carry ||
+      !same(seed) || seed.values.slice((source.layout.size ?? 9) ** 2).some(Boolean))) return false;
+  if (isWork(source)) {
+    const initial = seed?.values ?? workStart(source), last = actions.at(-1)?.pose;
+    if (!('work' in pose) || actions.length !== Math.min(20, moves) || history.length > moves ||
+        !sameWork(pose.values, last && 'work' in last ? last.values : initial)) return false;
+    if (actions.some(a => a.op === 'reset' && (!('work' in a.pose) || !sameWork(a.pose.values, initial)))) return false;
+  }
+  return same(pose) && history.every(same) && actions.every((a, i) => {
+    if ((a.op === 'work') !== (a.input !== undefined)) return false;
     if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
     if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
     if (a.op !== 'band' && (a.axis !== undefined || a.index !== undefined)) return false;
@@ -138,6 +153,15 @@ const BookCutStateSchema = z.strictObject({
     const directed = a.op === 'group' || a.op === 'jump' || a.op === 'deal';
     if (directed !== (a.delta !== undefined)) return false;
     switch (a.op) {
+      case 'work': {
+        if (!isWork(source) || !('work' in a.pose) || !a.input) return false;
+        // 超过记录上限时首步的前态已被丢弃，其余操作仍须能从前一帧得到。
+        const prev = actions[i - 1]?.pose;
+        if (!prev && moves > actions.length) return true;
+        const prior = prev && 'work' in prev ? prev.values : seed?.values ?? workStart(source);
+        const next = workMove(source, prior, a.input);
+        return !!next && sameWork(next, a.pose.values);
+      }
       case 'row': return source.mode === 'rows' && a.row !== undefined && a.row < source.rows.length;
       case 'slide': return source.mode === 'slide';
       case 'move': case 'turn': return source.mode === 'stair';

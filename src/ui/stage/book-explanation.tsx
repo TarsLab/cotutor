@@ -2,6 +2,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
+import { WorkDemo, workHeight } from './book-work.tsx';
+import { workAt, workEntry } from '../../schema/book-work.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
 import { arrayAt, arrayBands, groupsAt, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
@@ -10,6 +12,8 @@ import type { StageGuide } from './protocol.ts';
 import { drawRide, W as rideWidth, H as rideHeight } from './book-ride-draw.ts';
 
 interface PageGuide extends BookGuideArea {
+  paper?: HTMLCanvasElement;
+  pageRatio: number;
   images: Record<string, string>;
   detail(id: string): Promise<string | undefined>;
 }
@@ -52,7 +56,8 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
         details.set(id, task);
         return task;
       };
-      return { ...g, images, detail };
+      return { ...g, images, detail, pageRatio: sy,
+        get paper() { return crop[0] || crop[1] || crop[2] !== 1000 || crop[3] !== 1000 ? undefined : canvases.get(p.page); } };
     });
   });
 }
@@ -166,8 +171,9 @@ export function guideNotes(steps: Cue[], from: number, end: number, left: number
   // 注音后的试读词仍放在同一张卡的位置，只留下汉字。
   const word = rows.length === 1 && rows[0].length === 1 && [...rows[0][0]].length <= 6 && steps.some(s => s.sounds) ? rows[0][0] : undefined;
   const paperHeight = word ? 48 : rows.length ? rows.length * lineHeight + 1 : 0;
-  const demoHeight = steps[end]?.share ? shareHeight : steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
-  return { rows, groups, word, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
+  const work = !!workEntry(steps, from, end);
+  const demoHeight = work ? workHeight : steps[end]?.share ? shareHeight : steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
+  return { rows, groups, word, work, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
   return [g.box[0], g.top + g.box[1] * g.sy, g.box[2], g.top + g.box[3] * g.sy + paperHeight + 1];
@@ -192,7 +198,7 @@ export function guideFitBottom(frame: Box, viewHeight: number) {
 export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: number): Box {
   const whole = guideFrame(g, paperHeight);
   if (!cue) return whole;
-  if (cue.share) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
+  if (cue.share || cue.workMoves || cue.tool?.kind === 'work') return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
   if (cue.groups || cue.sounds || cue.motion) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
@@ -218,7 +224,7 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
 export async function drawGuideFrame(layer: SVGGElement, canvas: HTMLCanvasElement, box: Box, load: (url: string) => Promise<HTMLImageElement>): Promise<void> {
   const [x, y, r, b] = box, ctx = canvas.getContext('2d')!;
   const grid = layer.querySelector<SVGSVGElement>('.bk-guide-grid');
-  const ride = layer.querySelector<SVGImageElement>('.bk-guide-ride');
+  const ride = layer.querySelector<SVGImageElement>('.bk-guide-ride, .bk-guide-work');
   const before = layer.cloneNode(false) as SVGGElement, after = layer.cloneNode(false) as SVGGElement;
   let group = before;
   for (const child of layer.children) {
@@ -355,7 +361,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const marked = markedLightAt(method, play.from, step, play.fraction);
   // 一句话里先沿原图数完，再把这一问的式子写到书上。之前写过的格子始终保留。
   const count = cue.groups && groupsAt(cue.groups, play.fraction);
-  const counting = count !== cue.groups?.to || (marked && marked.length < (cue.light?.length ?? 0));
+  const work = notes.work && workAt(method.steps, play.from, step, play.fraction);
+  const counting = (work && work.moving) || count !== cue.groups?.to || (marked && marked.length < (cue.light?.length ?? 0));
   for (const s of shown) {
     if (s === cue && counting) continue;
     for (const w of s.write ?? []) writes.set(w.at, w.text);
@@ -416,6 +423,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
     {cue.outline && guide.script.targets?.[cue.outline]?.map(([l, t, r, b], i) =>
       <rect className="bk-guide-outline" key={i} x={l - 3} y={t * guide.sy - 3} width={r - l + 6} height={(b - t) * guide.sy + 6}
         fill="none" stroke="#c56a22" strokeWidth="4" rx="4" />)}
+    {work && <WorkDemo tool={work.tool} values={work.values} paper={guide.paper} pageRatio={guide.pageRatio} top={bottom} />}
     {ride && <RideDemo guide={guide} frame={ride} />}
     {cue.share && <ShareDemo frame={cue.share} piles={shareAt(method.steps, step, play.fraction)} top={bottom} />}
     {cue.motion && <g className="bk-guide-motion" transform={`translate(0 ${bottom + notes.demoHeight / 2})`}>

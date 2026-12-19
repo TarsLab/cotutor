@@ -25,6 +25,7 @@
  */
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
+import { isWork, workMove, sameWork, workValid } from '../schema/book-work-moves.ts';
 import { cutLimits, gridMode, gridStart, markStroke, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
@@ -372,6 +373,7 @@ export function cutStateKey(kid: LessonPage['kid'], q: BookPractice): string {
 
 function sameGridPose(a: BookGridPose, b: BookGridPose) {
   const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
+  if ('work' in a) return 'work' in b && a.work === b.work && sameWork(a.values, b.values);
   if ('marks' in a) return 'marks' in b && same(a.marks, b.marks);
   if ('lines' in a) return 'lines' in b && same(a.lines, b.lines);
   if ('paint' in a) return 'paint' in b && same(a.paint, b.paint);
@@ -388,6 +390,7 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
 
 /** 分物允许不平均，盘里不能为负，也不能超出总数。长条转动时变宽或变高就贴边放回。 */
 function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+  if ('work' in pose) return isWork(tool) && tool.mode === pose.work && workValid(tool, pose.values) ? pose : undefined;
   if ('marks' in pose) {
     if (tool.mode !== 'mark' || tool.items.length < 2 || tool.items.length > 12) return;
     const n = tool.items.length, trees = tool.trees?.length;
@@ -451,6 +454,21 @@ const oldGridTool = (mode: BookMathTool['mode']) => mode === 'rows' || mode === 
 const toggleGridBand = (selected: number[], index: number) =>
   selected.includes(index) ? selected.filter(i => i !== index) : [...selected, index];
 
+/** 从同页同版、预印格相同的表取孩子填的卡。不复制遮盖、十字或操作记录。 */
+function tableSeed(kid: LessonPage['kid'], page: number, revision: string, tool: BookMathTool) {
+  if (tool.mode !== 'cards' || tool.layout.kind !== 'table' || !tool.layout.carry) return;
+  const table = tool.layout, n = (table.size ?? 9) ** 2;
+  for (const [key, cut] of Object.entries(kid.cuts ?? {})) {
+    if (!key.startsWith(page + '.') || cut.revision !== revision || cut.tool?.mode !== 'cards' ||
+        !('work' in cut.pose) || cut.pose.work !== 'cards') continue;
+    const prev = cut.tool.layout;
+    if (prev.kind !== 'table' || prev.carry || prev.form !== table.form || prev.size !== table.size ||
+        prev.fixed.length !== table.fixed.length || !prev.fixed.every(([i,v])=>table.fixed.some(([j,w])=>j===i && w===v))) continue;
+    const values = [...cut.pose.values.slice(0, n), ...Array(n + 1).fill(0)];
+    if (workValid(tool, values)) return { work: tool.mode, values };
+  }
+}
+
 /** 一题可以有几幅图。只更新当前小问可操作的图，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
   const p = lessonPage(l), q = l.practice;
@@ -482,8 +500,9 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     }
     const tool = action.tool ?? oldGridTool(mode);
     if (!tool) return l;
-    const pose = fitGridPose(tool, gridStart(tool));
-    return pose ? save({ revision, open: true, tool, pose, moves: 0, history: [], actions: [] }) : l;
+    const seed = tableSeed(kid, q.page, revision, tool);
+    const pose = fitGridPose(tool, seed ?? gridStart(tool));
+    return pose ? save({ revision, open: true, tool, ...(seed && { seed }), pose, moves: 0, history: [], actions: [] }) : l;
   }
   if (!old?.open || old.revision !== revision) return l;
   if (op === 'close') return save({ ...old, open: false });
@@ -491,6 +510,12 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (!tool || ('delta' in action && action.delta !== 1 && action.delta !== -1)) return l;
   let pose: BookGridPose | undefined;
   switch (op) {
+    case 'work': {
+      if (!isWork(tool) || !('work' in before) || tool.mode !== before.work) return l;
+      const values = workMove(tool, before.values, action.input);
+      if (values) pose = { work: tool.mode, values };
+      break;
+    }
     case 'mark': {
       if (tool.mode !== 'mark' || !('marks' in before)) return l;
       const { indices } = action, n = tool.items.length, limit = n + (tool.trees?.length ?? 0);
@@ -561,7 +586,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     case 'turn': if ('turns' in before) pose = { ...before, turns: (before.turns + 1) % 4 }; break;
     case 'move': if ('turns' in before) pose = { ...before, x: action.x, y: action.y }; break;
     case 'undo': pose = old.history.at(-1); break;
-    case 'reset': pose = gridStart(tool); break;
+    case 'reset': pose = old.seed ?? gridStart(tool); break;
   }
   if (pose) pose = fitGridPose(tool, pose, op === 'turn');
   if (!pose || sameGridPose(pose, before)) return l;
@@ -573,6 +598,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     ...('flower' in action && { flower: action.flower }), ...(op === 'petal' && { petal: action.petal }),
     ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
     ...(op === 'band' && { axis: action.axis, index: action.index }),
+    ...(op === 'work' && { input: action.input.slice() }),
     ...(op === 'mark' && { indices: action.indices.slice() }),
     ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });

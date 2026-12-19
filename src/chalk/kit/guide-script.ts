@@ -89,15 +89,16 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   if (s.groups) out.push('每组 ' + s.groups.each + ' 个，' + s.groups.from + ' 组 → ' + s.groups.to + ' 组');
   if (s.tool) {
     const t = s.tool;
-    const setup = t.kind === 'links' ? t.leaves.length + ' 片荷叶，' + t.flowers.length + ' 朵莲花' :
+    const setup = t.kind === 'work' ? t.board.instruction : t.kind === 'links' ? t.leaves.length + ' 片荷叶，' + t.flowers.length + ' 朵莲花' :
       t.kind === 'mark' ? t.at + '，' + (t.trees ? (t.items.length + 1) + ' 棵树、' + t.items.length + ' 段路' : t.items.length + ' 处可圈') :
       t.kind === 'petals' ? t.flowers.length + ' 朵梅花，书上已染 ' + t.printed + ' 朵' :
       t.kind === 'array' ? (t.each ? '每 ' + t.each + ' 格一组' : '看图求总数') :
       t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
       t.kind === 'ride' ? t.cabins + ' 舱，每舱 ' + t.each + ' 人，每车 ' + t.seats + ' 人' :
       ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');
-    out.push('动手「' + gridLabels[t.kind] + '」' + setup);
+    out.push('动手「' + gridLabels[t.kind === 'work' ? t.board.mode : t.kind] + '」' + setup);
   }
+  if (s.workMoves) out.push('动手示范 ' + s.workMoves.length + ' 步');
   if (s.ride) out.push((s.ride.gathered ? '集中候车' : '从各舱换车') + '，已上车 ' + s.ride.boarded + ' 人');
   if (s.share) out.push('分 ' + s.share.total + ' 个' + (s.share.item === 'cup' ? '杯子' : '圆片') + '，各盘 ' + s.share.piles.join('、') + ' 个');
   if (s.grid) {

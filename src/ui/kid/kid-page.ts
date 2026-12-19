@@ -58,6 +58,11 @@ const INLINE = {
   'english-reading': new URL('./english-reading.ts', import.meta.url),
   'kid-board': new URL('../../board/presentation.ts', import.meta.url),
   'book-grid-legacy': new URL('../../schema/book-grid-legacy.ts', import.meta.url),
+  'book-sort-moves': new URL('../../schema/book-sort-moves.ts', import.meta.url),
+  'book-ruler-moves': new URL('../../schema/book-ruler-moves.ts', import.meta.url),
+  'book-route-moves': new URL('../../schema/book-route-moves.ts', import.meta.url),
+  'book-cards-moves': new URL('../../schema/book-cards-moves.ts', import.meta.url),
+  'book-work-moves': new URL('../../schema/book-work-moves.ts', import.meta.url),
   'book-cut': new URL('../../chalk/kit/book-cut.ts', import.meta.url),
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
@@ -4273,7 +4278,7 @@ ${CHOICES_JS}
 </html>
 `;
 
-const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('book-grid-legacy') + '\n' + libSource('book-cut') + '\n' + libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
+const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => (['book-grid-legacy', 'book-sort-moves', 'book-ruler-moves', 'book-route-moves', 'book-cards-moves', 'book-work-moves', 'book-cut', 'lesson'] as const).map(libSource).join('\n')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
   .replace('__CAMERA_22__', () => JSON.stringify(cameraSvg(22))).replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 

@@ -2,7 +2,7 @@
 /**
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
- * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
+ * --math-tools 验乘法分组、数轴正反跳、分杯子、分圆片和棋盘添层。
  * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
@@ -910,13 +910,28 @@ async function probe() {
       await state('piles', '0');
       await move('plate'); await button('undo').tap(); await state('piles', '0');
       assert.equal(await page.evaluate(() => window.guideTurns.length), 4);
+      if (packRevision >= 14) {
+        const side = n => panel.locator('.bk-work-area[data-values="' + n + '"]').waitFor({ timeout: 5000 });
+        const layer = name => panel.getByRole('button', { name, exact: true }).tap({ timeout: 5000 });
+        await open('80-1.5', 8, '摆一摆');
+        await side(5);
+        await layer('添一层'); await layer('添一层'); await side(7);
+        await play('hint', '.bk-guide-work[data-values="5"]', '棋盘提示');
+        await side(7);
+        await play('example', '.bk-guide-work[data-values="6"]', '棋盘示范');
+        await side(7);
+        await layer('拿走一层'); await side(6);
+        await button('undo').tap(); await side(7);
+        await submit('交棋盘', /卡片与点图，孩子.*添一层.*36颗.*添一层.*49颗.*拿走一层.*36颗.*退一步.*最后的图：棋盘每边7颗，共49颗。/u);
+        assert.equal(await page.evaluate(() => window.guideTurns.length), 5);
+      }
       assert.deepEqual(failures, []);
     } catch (e) {
       await shot('教具中断');
       console.error(key, await page.evaluate(() => window.guideTrace.slice(-10)), failures);
       throw e;
     }
-    console.log(engine + ' 通过。乘法分组、数轴往返、分杯子、添盘分圆片，分步示范、继续、转屏、换问返回、四次交图与过程。');
+    console.log(engine + ' 通过。乘法分组、数轴往返、分杯子、添盘分圆片，分步示范、继续、转屏、换问返回、交图与操作过程。');
     return;
   }
   if (process.argv.includes('--cut')) {

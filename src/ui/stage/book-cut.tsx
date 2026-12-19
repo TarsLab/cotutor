@@ -5,6 +5,8 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { cutLimits, cutTiles, gridFrame, gridLabels, gridStart, slideLimits } from '../../chalk/kit/book-cut.ts';
 import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
+import { isWork, sameWork, workStart } from '../../schema/book-work-moves.ts';
+import { drawWork, WorkCanvas } from './book-work.tsx';
 import { MathCanvas, MathControls, drawMath } from './book-math.tsx';
 import { RideCanvas, RideControls } from './book-ride.tsx';
 import { drawRide } from './book-ride-draw.ts';
@@ -27,7 +29,8 @@ function rowSpan(tool: BookGridTool, pose: BookGridPose, row: number) {
   const lit = 'rows' in pose ? pose.rows.includes(row) : tool.mode === 'slide' && tool.moving.includes(row);
   return { x: lit && 'shift' in pose ? x + pose.shift : x, width, lit };
 }
-function atStart(tool: BookMathTool, p: BookGridPose) {
+function atStart(tool: BookMathTool, p: BookGridPose, seed?: number[]) {
+  if ('work' in p) return isWork(tool) && sameWork(p.values, seed ?? workStart(tool));
   if ('marks' in p) return !p.marks.length;
   if ('lines' in p) return p.lines.every(i => i < 0);
   if ('paint' in p) return tool.mode === 'petals' && !p.paint.slice(tool.printed).some(Boolean);
@@ -42,6 +45,7 @@ function atStart(tool: BookMathTool, p: BookGridPose) {
   return 'turns' in start && p.x === start.x && p.y === start.y && p.turns === start.turns;
 }
 function instruction(tool: BookMathTool, pick?: GardenPick) {
+  if (isWork(tool)) return tool.instruction;
   if (tool.mode === 'mark') return markInstruction(tool);
   if (tool.mode === 'links' || tool.mode === 'petals') return gardenInstruction(tool, pick);
   if (tool.mode === 'array') return gridLabels.array;
@@ -62,7 +66,11 @@ const blue = '#65a4e5', orange = '#f69a43';
 type Turn = { from: BookCutPose; left: number };
 
 /** 题图左上角为 (x,y)，教具共用 11:7 的画布。 */
-export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn, paper?: HTMLCanvasElement, pageRatio?: number) {
+  if (isWork(tool)) {
+    if ('work' in pose && pose.work === tool.mode) drawWork(ctx, tool, pose.values, x, y, width, paper, pageRatio);
+    return;
+  }
   // 连线、染色和圈组由课本页直接叠到原题，不再追加一张图。
   if (tool.mode === 'links' || tool.mode === 'petals' || tool.mode === 'mark') return;
   if (tool.mode === 'array') {
@@ -297,7 +305,7 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
   const [choice, choose] = useState<ArrayChoice>();
   const [pick, select] = useState<GardenPick>();
   const taking = take && 'piles' in pose && pose.piles.some(Boolean);
-  const controls = mode === 'links' || mode === 'mark' || (mode === 'petals' && !pick) ? 0
+  const controls = isWork(tool) || mode === 'links' || mode === 'mark' || (mode === 'petals' && !pick) ? 0
     : 'rows' in tool ? Number(mode === 'stair') : 'parts' in tool ? 1 : 2;
   const onAction = (a: BookCutAction) => {
     setTake(false);
@@ -312,12 +320,17 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
   const stop = (e: PointerEvent) => e.stopPropagation();
   return <div className="bk-cut-backdrop" onPointerDown={stop} onPointerMove={stop} onPointerUp={stop}
     onPointerCancel={stop} onWheel={e => e.stopPropagation()}>
-    <section className="bk-cut-panel" data-mode={mode} aria-label={gridLabels[mode]}>
+    <section className="bk-cut-panel" data-mode={mode} data-work={isWork(tool) || undefined} aria-label={gridLabels[mode]}>
       <div className="bk-cut-head">
         <span>{readonly ? gridLabels[mode] : array ? arrayInstruction(array.tool, array.pose, choice) : taking ? '点盘子，收回一个' : instruction(tool, pick)}</span>
         {!readonly && <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>收起</button>}
       </div>
-      {'rows' in tool ? <GridCanvas tool={tool} state={state} onAction={onAction} readonly={readonly} />
+      {isWork(tool) ? 'work' in pose && pose.work === mode &&
+        <div className="bk-work-area" data-values={pose.values.join(',')}>
+          <WorkCanvas tool={tool} values={pose.values} readonly={readonly} paper={paper} pageRatio={pageRatio}
+            send={input => onAction({ op: 'work', input })} />
+        </div>
+        : 'rows' in tool ? <GridCanvas tool={tool} state={state} onAction={onAction} readonly={readonly} />
         : tool.mode === 'mark' ? 'marks' in pose && <MarkCanvas tool={tool} pose={pose} onAction={onAction}
           readonly={readonly} paper={paper} pageRatio={pageRatio} />
         : tool.mode === 'links' || tool.mode === 'petals' ? <GardenCanvas tool={tool} pose={pose} pick={pick} select={select}
@@ -330,9 +343,9 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
         {tool.mode === 'links' || tool.mode === 'petals' ? <GardenControls pose={pose} pick={pick} select={select} onAction={onAction} />
           : tool.mode === 'array' ? array && <ArrayControls {...array} />
           : tool.mode === 'ride' ? 'cars' in pose && <RideControls tool={tool} pose={pose} onAction={onAction} />
-          : !('rows' in tool) && tool.mode !== 'mark' && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
+          : !isWork(tool) && !('rows' in tool) && tool.mode !== 'mark' && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>
-        <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose)} onClick={() => onAction({ op: 'reset' })}>重来</button>
+        <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose, state.seed?.values)} onClick={() => onAction({ op: 'reset' })}>重来</button>
         {onHint && <button type="button" className="bk-cut-hint" data-suggested={suggestion === 'hint' || undefined} onClick={onHint}>给点提示</button>}
         <button type="button" className="bk-cut-demo" data-suggested={suggestion === 'example' || undefined} onClick={onDemo}>看示范</button>
       </div>}

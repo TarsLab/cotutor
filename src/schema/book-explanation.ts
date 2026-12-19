@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
+import { WorkInputSchema, workEntry } from './book-work.ts';
 import { gridCells, gridToolProblem } from './book-grid.ts';
 import { markingStep } from './book-mark.ts';
 
@@ -38,6 +39,7 @@ const step = z.strictObject({
   write: z.array(z.strictObject({ at: name, text: z.string().min(1).max(40) })).max(32).optional(),
   paper: z.string().min(1).max(100).optional(),
   jump: z.strictObject({ from: name, to: name, label: z.string().min(1).max(8) }).optional(),
+  workMoves: z.array(WorkInputSchema).min(1).max(128).optional(),
   tool: MathCueSchema.optional(), share: ShareFrameSchema.optional(), ride: RideFrameSchema.optional(),
   groups: z.strictObject({ each: count, from: count, to: count }).optional(),
   /** 每步给本幅图的完整姿势。原始编号在平移、换讲法、倒回时都不变。 */
@@ -108,6 +110,7 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
 type GuideSteps = BookExplanation['methods'][number]['steps'];
 function distributing(steps: GuideSteps, i: number) {
   const s = steps[i];
+  if (s.workMoves) return true;
   if (markingStep(steps, i)) return true;
   if (s.groups && Math.abs(s.groups.to - s.groups.from) > 1) return true;
   const tool = steps[0].tool;
@@ -192,7 +195,8 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     }
     if (s.ride && e.methods[0].steps[0].tool?.kind !== 'ride') problem('换乘示范须有整题的换乘教具');
     if (s.ride && s.grid) problem('同一步不能同时演示换乘和方格');
-    if ([s.motion, s.sounds, s.groups, s.share, s.ride].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
+    if (s.workMoves && !workEntry(m.steps, 0, i)) problem('示范动作须在对应教具的小问里');
+    if ([s.motion, s.sounds, s.groups, s.share, s.ride, s.workMoves].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
     for (const [word, py] of s.sounds ?? []) {
       if ([...word].length !== py.split(' ').length || !s.say.includes(word)) problem('读音要与本句示范的整词逐字对应');
       if (pronunciations.has(word) && pronunciations.get(word) !== py) problem('同一个词标了不同读音');

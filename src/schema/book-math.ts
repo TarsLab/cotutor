@@ -2,6 +2,7 @@
  * 随书动手题。装包、课本摘要和老师共用同一套编译规则，按小问从示范取原料。
  * 给孩子的起手图只含题设，添减后的组数、跳到哪里、最后摆几盘都留在讲解里。
  */
+import { WorkToolSchema, workProblem } from './book-work.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
@@ -25,6 +26,7 @@ const garden = z.union([
     .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length),
 ]);
 export const MathCueSchema = z.union([
+  z.strictObject({ kind: z.literal('work'), board: WorkToolSchema }),
   MarkCueSchema,
   z.strictObject({ kind: z.literal('links'), leaves: names.max(12), flowers: names.max(10), shared: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('petals'), flowers: z.array(name).min(2).max(9), printed }),
@@ -51,7 +53,7 @@ const tools = z.union([
   z.strictObject({ mode: z.literal('share'), item, total, parts, demo }).refine(t => t.total % t.parts === 0),
   z.strictObject({ mode: z.literal('share'), item, total, each, demo }).refine(t => t.total % t.each === 0 && t.total / t.each <= 10),
 ]);
-export const BookMathToolSchema = z.union([BookGridToolSchema, tools, garden, BookMarkToolSchema]);
+export const BookMathToolSchema = z.union([BookGridToolSchema, tools, garden, BookMarkToolSchema, WorkToolSchema]);
 export type BookMathTool = z.infer<typeof BookMathToolSchema>;
 type Steps = BookExplanation['methods'][number]['steps'];
 
@@ -267,6 +269,7 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   const entry = method.steps[start];
   const end = start + (entry.partSteps ?? method.steps.length - start);
   const part = method.steps.slice(start, end);
+  if (cue.kind === 'work') return workProblem(cue.board, part) ?? cue.board;
   // 数轴的第二跳、圈行列的第一道算式、日历的第一问可以单独点入。后一个入口必须明示结束在同一处。
   const nested = (s: Steps[number]) => cue.kind === 'jump' ||
     (cue.kind === 'mark' && cue.subject === 'week' && s.tool?.kind === 'mark' && s.tool.at === cue.at) ||

@@ -69,12 +69,14 @@ function excerpt(t, method, from, hint) {
   return { method: method.id, from, end, text: cues.map(c => c.say).join('') };
 }
 
-// Node 已经能载入仓库的 TS，只有示范层的 TSX 需要转译。沿用播放器切线、绕轴转动和原格高亮，省略 PDF 纹理。
+// 只转译舞台示范和教具依赖的 TSX。离线取帧沿用播放器的几何画面，省略页面样式和 PDF 纹理。
 async function stageLayer() {
   const file = new URL('../src/ui/stage/book-explanation.tsx', import.meta.url);
   const hooks = registerHooks({ load(url, context, next) {
-    if (url !== file.href) return next(url, context);
-    const source = transformSync(readFileSync(file, 'utf8'), { loader: 'tsx', jsx: 'automatic', format: 'esm' }).code;
+    if (!url.startsWith(new URL('./', file).href)) return next(url, context);
+    if (url.endsWith('.css')) return { source: '', format: 'module', shortCircuit: true };
+    if (!url.endsWith('.tsx')) return next(url, context);
+    const source = transformSync(readFileSync(new URL(url), 'utf8'), { loader: 'tsx', jsx: 'automatic', format: 'esm' }).code;
     return { source, format: 'module', shortCircuit: true };
   } });
   try { return await import(file.href); } finally { hooks.deregister(); }

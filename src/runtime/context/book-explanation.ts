@@ -4,6 +4,8 @@ import {
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
+import { workAt } from '../../schema/book-work.ts';
+import { isWork, workWords } from '../../schema/book-work-moves.ts';
 import { cutTiles, gridLabels, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
 import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
@@ -426,6 +428,7 @@ function practiceAction(tool: BookMathTool, step: BookCutState['actions'][number
       return (changed ? '改为' + (axis === 'row' ? '横着' : '竖着') : '') + '圈' + name;
     }
   }
+  if (op === 'work' && isWork(tool) && 'work' in pose) return workWords(tool, pose.values, step.input);
   if (op === 'undo') return '退一步';
   if (op === 'reset') return '重来';
   if (op === 'group') return delta === 1 ? '添1组' : '拿走1组';
@@ -646,6 +649,7 @@ function gardenNote(tool: GardenTool, actions: CutStep[], options: GuideOption[]
 }
 
 function practiceResult(tool: Exclude<BookMathTool, GardenTool>, target: GridTarget, pose: BookGridPose, last: boolean) {
+  if (isWork(tool)) return last && 'work' in pose ? '最后的图：' + workWords(tool, pose.values) + '。' : '';
   if (tool.mode === 'mark') return last && 'marks' in pose ? markResult(tool, pose.marks) : '';
   if (tool.mode === 'array') {
     if (!last || !('bands' in pose)) return '';
@@ -676,6 +680,7 @@ function practiceResult(tool: Exclude<BookMathTool, GardenTool>, target: GridTar
 }
 
 function practiceStart(tool: BookMathTool) {
+  if (isWork(tool)) return '题面要求「' + tool.instruction + '」';
   if (tool.mode === 'links') return tool.leaves.length + '片荷叶，' + tool.flowers.length + '朵莲花。';
   if (tool.mode === 'petals') return '每朵9瓣。' + (tool.printed ? printedWords(tool.printed) + '。' : '');
   if (tool.mode === 'array') return '原图' + tool.height + '行' + tool.width + '列。'
@@ -698,6 +703,7 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
   const { mode } = tool, earlier = state.moves - state.actions.length;
   if (mode !== gridMode(state.pose)) return '';
   const [title, paper] = {
+    sort: ['分类整理', '分类图'], ruler: ['测量长度', '尺图'], route: ['方向与图形', '示意图'], cards: ['卡片与点图', '操作图'],
     rows: ['逐排数方格', '方格图'], slide: ['平移方格', '方格图'], stair: ['方格切拼', '拼图'],
     groups: ['乘法分组', '点阵'], jump: ['数轴跳跃', '数轴'], share: ['实物平均分', '分物图'],
     ride: ['换乘', '换乘图'], array: ['方格分组', '圈图'],
@@ -705,10 +711,11 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
     links: ['荷叶连线', '连线图'], petals: ['梅花染色', '梅花图'],
   }[mode];
   const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
-  const intro = title + '，' + view + '。' + practiceStart(tool);
+  const intro = title + '，' + view + '。' + practiceStart(tool) + (state.seed ? '，沿用同页填过的除法表。' : isWork(tool) ? '。' : '');
   if (mode === 'links' || mode === 'petals') return intro + (actions.length ? gardenNote(tool, actions, options)
     : mode === 'links' ? '孩子还没连过线。' : '孩子还没染过花瓣。');
   if (!actions.length) {
+    if (isWork(tool)) return intro + '孩子还没动手。';
     if (mode === 'array' || mode === 'mark') return intro + '孩子还没圈过。';
     if (mode === 'ride') return intro + '孩子还没开始换车。';
     if (mode === 'groups') return intro + '还没添组或拿走一组。';
@@ -878,7 +885,9 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   if (ride) frame.push('换乘' + clip + '中，' + rideWords(ride.tool, ride.pose));
   // 同一步先圈后写。只暂缓这一步的答案，前面写过的格子仍能看到。
   const grouping = cue.groups && groupsAt(cue.groups, p.fraction) !== cue.groups.to;
-  const written = marking || grouping ? seen.slice(0, -1) : seen;
+  const work = workAt(method.steps, p.from, p.step, p.fraction);
+  if (work) frame.push('教具' + clip + '中，' + workWords(work.tool, work.values));
+  const written = marking || grouping || work?.moving ? seen.slice(0, -1) : seen;
   const fills = new Map(written.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;

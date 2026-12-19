@@ -1,0 +1,15 @@
+/* 量长面板。按钮随图尺等比缩放，视觉焦点和触控落点都对应画布上的同一大格。 */
+.bk-ruler-board {
+  position: relative;
+  touch-action: none;
+  margin: auto;
+  width: min(100%, calc(var(--work-room, 480px) * 11 / 7));
+  aspect-ratio: 11 / 7;
+}
+.bk-ruler-board canvas { display: block; width: 100%; height: auto; }
+.bk-cut-panel .bk-ruler-board button {
+  position: absolute; min-width: 0; min-height: 0; border: 0; padding: 0; border-radius: 5px;
+  background: transparent; touch-action: none; cursor: pointer;
+}
+.bk-cut-panel .bk-ruler-board button:focus-visible { outline: 2px dashed #135442; outline-offset: -2px; }
+.bk-ruler-board > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

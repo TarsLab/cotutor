@@ -2,6 +2,7 @@
  * 给数学老师单列孩子最后一步改变了什么。只对照按住说话或交图时相邻的两幅摆法，
  * 不从示范答案倒推意图。是否追问、怎样问由课本 activity 和孩子这句话决定。
  */
+import { isWork, workWords } from '../../schema/book-work-moves.ts';
 import { cutTiles, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
 import type { BookCutState, BookGridPose, BookMathTool } from '../../schema/index.ts';
 
@@ -60,6 +61,10 @@ function markChange(tool: Mark, before: number[], marks: number[], stroke?: numb
 
 function contrast(tool: BookMathTool, before: BookGridPose, step: Step, start: number) {
   const after = step.pose;
+  if (isWork(tool) && 'work' in before && 'work' in after) {
+    const change = workWords(tool, after.values, step.input);
+    return '之前' + workWords(tool, before.values) + '；' + (step.op === 'undo' ? '恢复到' : '这次') + change + '。';
+  }
   if (tool.mode === 'mark' && 'marks' in before && 'marks' in after)
     return markChange(tool, before.marks, after.marks, step.indices);
   if (tool.mode === 'groups' && 'groups' in before && 'groups' in after)
@@ -148,7 +153,7 @@ export function cutPracticeFocus(state: BookCutState, tool: BookMathTool, start:
     }
     if (i < 0 || steps[i].op === 'reset') return '';
   }
-  const before = at.moves === 1 ? gridStart(tool) : steps.at(-2)?.pose;
+  const before = at.moves === 1 ? state.seed ?? gridStart(tool) : steps.at(-2)?.pose;
   if (!before || gridMode(before) !== tool.mode) return '';
   let fact = contrast(tool, before, step, start);
   // 先撤掉圈过的东西再换一种圈法，与直接在空图上起笔不同。只看紧邻的两笔，中间重来就断开。

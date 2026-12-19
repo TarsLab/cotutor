@@ -2,15 +2,18 @@
  * 随书教具的起点和方格坐标。舞台、给老师的附图和课状态从同一处取初始摆法，不依赖示范落点。
  * 随课状态内联进孩子端。孩子动手的结果由课状态根据每步操作计算。
  */
+import { isWork, workStart } from '../../schema/book-work-moves.ts';
 import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
 export const gridLabels: Record<BookMathTool['mode'], string> = {
   rows: '数一数', slide: '移一移', stair: '拼一拼', array: '圈一圈',
   groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
+  sort: '分一分', ruler: '量一量', route: '试一试', cards: '摆一摆',
   links: '连一连', petals: '染一染', mark: '圈一圈',
 };
 
 export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
+  if ('work' in pose) return pose.work;
   if ('marks' in pose) return 'mark';
   if ('lines' in pose) return 'links';
   if ('paint' in pose) return 'petals';
@@ -41,6 +44,7 @@ function cutParts(tool: CutTool) {
 }
 
 export function gridStart(tool: BookMathTool): BookGridPose {
+  if (isWork(tool)) return { work: tool.mode, values: workStart(tool) };
   if (tool.mode === 'mark') return { marks: [] };
   if (tool.mode === 'links') return { lines: tool.leaves.map(() => -1) };
   if (tool.mode === 'petals') return { paint: tool.flowers.map((_, i) => i < tool.printed ? 511 : 0) };

@@ -1,0 +1,23 @@
+/* 画布和可点区域同比例缩放，横屏时给提示、撤销等共用按钮留出高度。 */
+.bk-route-board {
+  position: relative;
+  margin: 0 auto;
+  width: min(100%, calc(var(--work-room, 458px) * 11 / 7));
+  aspect-ratio: 11 / 7;
+  touch-action: none;
+  user-select: none;
+}
+.bk-route-board canvas { display: block; width: 100%; height: auto; }
+.bk-cut-panel .bk-route-board button {
+  position: absolute;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 14px;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.bk-route-board button:focus-visible { outline: 3px solid #13637d; }
+.bk-route-board button:active { background: #13746114; }

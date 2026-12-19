@@ -22,7 +22,7 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
 }) ?? []);
 assert.deepEqual(all, ['groups', 'groups', 'groups', 'groups', 'groups', 'groups',
   'mark', 'mark', 'mark', 'links', 'jump', 'jump', 'mark', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'mark', 'mark', 'mark', 'mark', 'groups', 'share',
-  'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
+  ...Array(7).fill('cards'), 'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
 assert.deepEqual(practiceTool(jump, 9), { mode: 'jump', start: 80, stride: 8 });

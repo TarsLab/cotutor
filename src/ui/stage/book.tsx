@@ -1492,7 +1492,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   // 课本印出的解题过程在提示时仍被纸盖住，主动要求讲解时才露出来。
   const showingHint = read?.guide?.clip === 'hint' || read?.guide?.clip === 'peek';
   // 提示只露本小问。把点阵和分盘接在可见题干下，取景和交给老师的示范图也用这个位置。
-  const placing = !!(guideCue?.groups || guideCue?.share);
+  const placing = !!(guideCue?.groups || guideCue?.share || notes.work);
   const hintBox = showingHint && placing && example ? example.box : undefined;
   const playingGuide = useMemo(() => {
     if (!sourceGuide || !hintBox) return sourceGuide;
@@ -1511,7 +1511,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
   const garden = cutTool?.mode === 'links' || cutTool?.mode === 'petals' ? cutTool : undefined;
   const drawOnPage = garden ? drawGardenMarks : cutTool?.mode === 'mark' ? drawMarkInk : undefined;
-  const sheet = drawOnPage && question && geo.current?.sheets.find(sh => sh.n === question.page);
+  const sheet = question && geo.current?.sheets.find(sh => sh.n === question.page);
   const focusStart = (start: number) => {
     if (!page || !question || readonly || !garden?.starts.includes(start)) return;
     if (start === question.start) return cutKey;
@@ -2485,7 +2485,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
     for (const st of page.kid.ink) drawStroke(ctx, st);
     ctx.restore();
-    if (cut && cutTool && cutWidth) drawCut(ctx, cutTool, cut.pose, left + (width - cutWidth) / 2, b + pad, cutWidth);
+    if (cut && cutTool && cutWidth) drawCut(ctx, cutTool, cut.pose, left + (width - cutWidth) / 2, b + pad, cutWidth, undefined, paper, sh.h / sh.w);
     if (area) {
       ctx.fillStyle = STRIP_EDGE; ctx.fillRect(left, b + pad + extra, width, 1);
       ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;

@@ -1,0 +1,8 @@
+/* 分类盘保留原图卡位。按钮覆盖画布的对应格，键盘焦点和手指命中同一件实物。 */
+.bk-sort-board { width: 100%; max-height: var(--work-room); min-width: 0; margin: auto; }
+.bk-sort-options { display: flex; align-items: center; gap: 6px; height: 48px; justify-content: center; }
+.bk-sort-options select { padding: 0 6px; color: inherit; font: inherit; background: #edf3f0; border: 0; border-radius: 14px; min-width: 0; height: 44px; }
+.bk-sort-options button:disabled { opacity: .5; }
+.bk-sort-surface { position: relative; margin-inline: auto; touch-action: none; }
+.bk-cut-panel .bk-sort-surface button { position: absolute; padding: 0; margin: 0; min-width: 0; min-height: 0; border: 0; background: transparent; border-radius: 8px; touch-action: none; }
+.bk-sort-surface button:focus-visible { outline: 3px solid #ba781a; outline-offset: -3px; }

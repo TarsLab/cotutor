@@ -57,6 +57,7 @@ const INLINE = {
   'home-panels': new URL('./home-panels.ts', import.meta.url),
   'english-reading': new URL('./english-reading.ts', import.meta.url),
   'kid-board': new URL('../../board/presentation.ts', import.meta.url),
+  'book-cut': new URL('../../chalk/kit/book-cut.ts', import.meta.url),
   lesson: new URL('../../board/lesson.ts', import.meta.url),
   'photo-edit': new URL('./photo-edit.ts', import.meta.url),
   reel: new URL('./reel.ts', import.meta.url),
@@ -319,6 +320,8 @@ ${faviconLinks()}
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
   #stage.cv.bp.bk.book-suggestion #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 118px); max-width:calc(100% - 32px); }
+  /* 拼图按钮在面板内，字幕可以回到底边。 */
+  #stage.cv.bp.bk.book-cut #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 8px); max-width:min(720px, calc(100% - 136px)); padding:7px 14px; font-size:18px; }
   #st-guide-tools[hidden], #st-guide-tools button[hidden] { display:none; }
   #st-guide-tools button { min-height:44px; padding:0 12px; border:0; border-radius:16px; background:#fff; color:var(--ink); box-shadow:0 2px 8px #46371e26; }
   #st-pp { display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 0 0 2px var(--bk, var(--accent)), 0 3px 10px #46371e24; color:var(--bk, var(--accent)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -1281,7 +1284,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), dirtyCuts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1403,7 +1406,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      LS.dirtyDrafts.clear(); LS.answer = null;
+      LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
       if (!REEL && p?.notebook && !p.kid.noted) void loadBookInk(p, inkLoad);
@@ -1493,10 +1496,13 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report) => {
     if (!LS.on || !LS.l || REEL) return;
-    const base = LS.l.at;
+    const base = LS.l.at, before = LS.l;
     LS.l = lessonStep(LS.l, ev);
+    if (ev.t === 'cut' && LS.l === before) return;
+    const moved = ev.t === 'cut' && ev.action.op !== 'open' && ev.action.op !== 'close';
+    if (moved) LS.dirtyCuts.add(ev.key);
     // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
-    if (['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
+    if (moved || ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
       LS.answer = null;
       choiceClear();
     }
@@ -1509,7 +1515,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
-  /** 「给老师看」能不能按:这一轮以后落了新的笔(课本上的、白纸条上的) */
+  /** 课本和白纸条上的笔数，草稿与拼图另按题判断。 */
   const lsInk = () => { const p = LS.l && lessonPage(LS.l); return p ? p.kid.ink.length + Object.values(p.kid.stripInk || {}).reduce((n, x) => n + x.length, 0) + Object.values(p.kid.cells || {}).reduce((n, x) => n + x.length, 0) : 0; };
   /** 舞台说话(一节课):落笔、擦掉、点字、揭开、挪窗、窗里的图、给老师看 */
   const lsStageMsg = (m) => {
@@ -1537,6 +1543,14 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     // 选组时先收起进页的说话提示，给纸面最下方的选项让位置。
     if (m.type === 'chooseTopic') { if (m.page === LS.l?.at && CV.ghostT) cvGhost(true); return; }
+    if (m.type === 'cut') {
+      if (RD.guide || LS.l?.at !== m.page || !LS.l.practice || practiceKey(LS.l.practice) !== m.key ||
+          LS.material?.page !== m.page || LS.material.revision !== m.revision) return;
+      const event = { key: m.key, revision: m.revision, action: m.action };
+      lsKid({ t: 'cut', ...event }, { k: 'cut', ...event, generation: LS.material.generation });
+      previewSoon(PV_HAND_MS);
+      return;
+    }
     if (m.type === 'practice' || m.type === 'editInk') {
       if (!LS.l || LS.l.at !== m.page || !lessonPage(LS.l)?.notebook) return;
       if (m.type === 'practice') {
@@ -1617,7 +1631,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       const done = CV.give; CV.give = null;
       const patch = { action: 'submit' };
       if (m.image) { patch.paperAt = Date.now(); CV.sent.set(patch.paperAt, m.image); }
-      if (LS.l?.practice && !RD.guide) LS.dirtyDrafts.delete(draftKey(LS.l.practice));
+      if (LS.l?.practice && !RD.guide) {
+        LS.dirtyDrafts.delete(draftKey(LS.l.practice));
+        const key = practiceKey(LS.l.practice);
+        // 按住说话时还有另一只手在拼，按下之后的几步留到下次交。
+        if (!done || (LS.answer?.key === key && LS.answer.cut?.moves === lessonPage(LS.l).kid.cuts?.[key]?.moves)) LS.dirtyCuts.delete(key);
+      }
       LS.inkAt = lsInk(); lsShow();
       if (done) done(patch); else send('', patch);
       return;
@@ -1873,9 +1892,9 @@ __PHONICS_JS__
       CV.capT = setTimeout(() => { CV.capT = 0; drawStageCaption(''); }, CAP_LINGER_MS);
     }
   };
-  /** 页上有孩子这一轮以后新落的笔(还没交给老师):他这时开口,这一句连窗里的图一起交 */
+  /** 这一轮以后落过笔或动过拼图，孩子开口时连图一起交。 */
   const penInk = () => Boolean(S.stage && LS.on && !REEL && (lsInk() > LS.inkAt ||
-    (LS.l?.practice && !RD.guide && LS.dirtyDrafts.has(draftKey(LS.l.practice)))));
+    (LS.l?.practice && !RD.guide && (LS.dirtyDrafts.has(draftKey(LS.l.practice)) || LS.dirtyCuts.has(practiceKey(LS.l.practice))))));
   /** 「给老师看」:让舞台先交窗里的图;回这一条要带的(交了的 action)。8 秒没回来算了 */
   const stageGive = () => new Promise((resolve) => {
     if (CV.give) { const g = CV.give; CV.give = null; g(null); }
@@ -1883,7 +1902,7 @@ __PHONICS_JS__
     postStage({ type: 'control', action: 'submit' });
     setTimeout(() => { if (CV.give === resolve) { CV.give = null; resolve(null); } }, 8000);
   });
-  /** 老师签下面这一颗:这一轮以后落了新的笔才能「给老师看」。 */
+  /** 老师签下方的「给老师看」。 */
   const renderGo = (show) => {
     $('#st-act').hidden = !show;
     $('#st-go').disabled = !show;
@@ -2863,8 +2882,10 @@ __REEL_DOCK_JS__
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
   const freezeGuide = () => {
     const guide = guidePosition(), q = LS.l?.practice, m = LS.material;
+    const cut = q && lessonPage(LS.l).kid.cuts?.[practiceKey(q)];
     const practice = q && !RD.guide && m?.page === LS.l.at && m.revision
-      ? { base: m.page, key: practiceKey(q), revision: m.revision, generation: m.generation } : null;
+      ? { base: m.page, key: practiceKey(q), revision: m.revision, generation: m.generation,
+          ...(cut?.revision === m.revision ? { cut: { moves: cut.moves, open: cut.open } } : {}) } : null;
     if (!guide && !practice) return null;
     const position = { ...(guide ? { guide } : {}), ...(practice ? { practice } : {}) };
     LS.answer = practice && { ...practice, job: null };
@@ -3376,8 +3397,10 @@ ${libSource('english-reading')}
   const rdUi = (d) => {
     if (!S.stage) return;
     const guided = d.read?.guide;
+    const cut = LS.l?.practice && lessonPage(LS.l).kid.cuts?.[practiceKey(LS.l.practice)];
     $('#stage').classList.toggle('book-guide', Boolean(guided));
     $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
+    $('#stage').classList.toggle('book-cut', Boolean(!guided && cut?.open && cut.revision === d.material));
     $('#stage').classList.toggle('book-suggestion', Boolean(d.read?.suggestion));
     $('#st-guide-tools').hidden = !guided || REEL;
     $('#st-guide-other').hidden = !guided || guideHint(guided) || guideChoices().length < 2;
@@ -4241,7 +4264,7 @@ ${CHOICES_JS}
 </html>
 `;
 
-const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
+const KID_PAGE_SRC = PAGE.replace('__BOARD_JS__', () => libSource('kid-board')).replace('__LESSON_JS__', () => libSource('book-cut') + '\n' + libSource('lesson')).replace('__WORD_DRAW_JS__', () => wordDrawJs()).replace('__PHONICS_JS__', () => libSource('phonics')).replace('__PHOTO_JS__', () => libSource('photo-edit')).replace('__REEL_JS__', () => libSource('reel')).replace('__PLAY_OUTBOX_JS__', () => libSource('outbox')).replace('__LIVE_JS__', () => libSource('live-board')).replace('__AUDIO_JS__', () => AUDIO_CLIENT_JS).replace('__VOICE_VIEW_JS__', () => libSource('voice-view')).replace('__VOICE_JS__', () => VOICE_JS).replace('__VOICE_CSS__', () => VOICE_CSS).replace('__REEL_DOCK_CSS__', () => REEL_DOCK_CSS).replace('__REEL_DOCK_HTML__', () => REEL_DOCK_HTML).replace('__REEL_DOCK_JS__', () => REEL_DOCK_JS).replace('__NEUTRAL_COLOR__', () => JSON.stringify(NEUTRAL_COLOR)).replace('__BRAND_CSS__', () => BRAND_CSS).replace('__BRAND_JS__', () => BRAND_JS)
   .replace('__CAMERA_22__', () => JSON.stringify(cameraSvg(22))).replace('__CAMERA_28__', () => JSON.stringify(cameraSvg(28))).replace('__ALBUM_28__', () => JSON.stringify(albumSvg(28)));
 export const KID_PAGE = KID_PAGE_SRC.replace('__PAGE_V__', createHash('sha1').update(KID_PAGE_SRC).digest('hex').slice(0, 8));
 

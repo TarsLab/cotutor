@@ -20,9 +20,11 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- * 内联进孩子端页面(剥类型),所以这里只 import type;上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
+ *  - 方格切拼:每次移动、转动、退一步或重来各记一手。播放随书讲解不动孩子的拼图。
+ * 和 book-cut.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import type { BookCutPose, BookCutState, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import { cutStart } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -45,6 +47,7 @@ const LS_FRESH_LINES = 2;
 /** 田字格(同 src/schema/lesson.ts 的 LESSON_CELLS_MAX、LESSON_CELL_STROKES) */
 const LS_CELLS_MAX = 120;
 const LS_CELL_STROKES = LS_INK_MAX;
+const LS_CUT_MAX = 20;
 /** 田字格浮层(同 src/schema/lesson.ts 的 HANZI_MAX、HANZI_ROW、HANZI_ROWS) */
 const LS_HANZI_MAX = 8;
 const LS_HANZI_ROW = 5;
@@ -350,8 +353,36 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
 }
 
 /** 草稿按整道题共用，孩子听过的帮助和本轮的建议按点中的小问区分。 */
-export const draftKey = (q: BookPractice): string => `${q.page}.${q.zone}`;
-export const practiceKey = (q: BookPractice): string => `${draftKey(q)}/${q.start}`;
+export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q.page}.${q.zone}`;
+export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
+
+/** 一题可以有几幅图。只更新本小问；收起再开沿用原拼法，换版后必须重新打开。 */
+function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
+  const p = lessonPage(l), q = l.practice;
+  if (p?.kind !== 'book' || p.layout !== 'math' || !p.notebook || !q || !p.pages.includes(q.page) || practiceKey(q) !== key) return l;
+  const kid = p.kid, old = kid.cuts?.[key];
+  const save = (cut: BookCutState) => onLessonPage(l, page => ({ ...page, kid: { ...kid, cuts: { ...kid.cuts, [key]: cut } } }));
+  const { op } = action;
+  if (op === 'open') {
+    if (old?.revision === revision) return old.open ? l : save({ ...old, open: true });
+    return save({ revision, open: true, pose: cutStart, moves: 0, history: [], actions: [] });
+  }
+  if (!old?.open || old.revision !== revision) return l;
+  if (op === 'close') return save({ ...old, open: false });
+  const before = old.pose;
+  let pose: BookCutPose | undefined;
+  switch (op) {
+    case 'turn': pose = { ...before, turns: (before.turns + 1) % 4 }; break;
+    case 'move': pose = { ...before, x: action.x, y: action.y }; break;
+    case 'undo': pose = old.history.at(-1); break;
+    case 'reset': pose = cutStart; break;
+  }
+  if (!pose || (pose.x === before.x && pose.y === before.y && pose.turns === before.turns)) return l;
+  const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
+  const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
+  const step = { op, pose, ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
+  return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
+}
 
 /** 一课连着几张原页。撤回或清空只动纸面所指那一张，恢复时不把旧笔重新当作指给老师的圈。 */
 export function inkSheet(p: Extract<LessonPage, { kind: 'book' }>, y: number): number {
@@ -394,6 +425,8 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
       if (p?.kind !== 'book' || !p.notebook || (q && !p.pages.includes(q.page))) return l;
       return { ...l, practice: q, strip: null, look: null, hanzi: null };
     }
+    case 'cut':
+      return cutStep(l, ev);
     case 'guided': {
       const key = l.practice && practiceKey(l.practice);
       if (!key || key !== ev.key) return l;

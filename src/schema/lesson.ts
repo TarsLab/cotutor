@@ -27,6 +27,27 @@ const GuideVisitSchema = z.strictObject({
   method: z.string().min(1).max(80), clip: z.enum(['peek', 'hint', 'example']), done: z.boolean(),
 });
 export type GuideVisit = z.infer<typeof GuideVisitSchema>;
+
+/** 方格切拼按格记整块左上角、逆时针转过几个直角。孩子端只报这次操作，不能指定结果、历史或听过的帮助。 */
+const cutPosition = { x: z.int().min(-1).max(6), y: z.int().min(-1).max(2) };
+const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
+export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
+export const BookCutActionSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.enum(['open', 'close', 'turn', 'undo', 'reset']) }),
+  z.strictObject({ op: z.literal('move'), ...cutPosition }),
+]);
+export type BookCutAction = z.infer<typeof BookCutActionSchema>;
+const BookCutStateSchema = z.strictObject({
+  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), pose: BookCutPoseSchema,
+  moves: z.int().nonnegative(), history: z.array(BookCutPoseSchema).max(20),
+  /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
+  actions: z.array(z.strictObject({
+    op: z.enum(['move', 'turn', 'undo', 'reset']), pose: BookCutPoseSchema,
+    visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
+  })).max(20),
+});
+export type BookCutState = z.infer<typeof BookCutStateSchema>;
+
 export const BubbleActSchema = z.strictObject({
   k: z.literal('气泡'),
   text: z.string().refine(t => [...t].length <= 12 && /[\p{L}\p{N}]/u.test(t) && !/[\s<>\[\]\p{C}]|[。！？!?.]./u.test(t)),
@@ -222,6 +243,8 @@ export type LessonPage = PageSource & {
     guidanceDone?: Record<string, 'hint' | 'example'>;
     /** 最近几次播放分开记，换过讲法后不能把先前的播完记在新方法上。 */
     guideVisits?: Record<string, GuideVisit[]>;
+    /** 只随这节课保存，键是小问的 practiceKey，不随原页笔迹跨话题。 */
+    cuts?: Record<string, BookCutState>;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
   open: AskName[];
@@ -288,6 +311,7 @@ export type LessonAct =
 export type LessonEvent =
   | { t: 'act'; act: LessonAct }
   | { t: 'practice'; question?: BookPractice }
+  | { t: 'cut'; key: string; revision: string; action: BookCutAction }
   | { t: 'guided'; key: string; help: 'hint' | 'example'; method?: string; peek?: true; done?: true }
   | { t: 'editInk'; op: 'undo' | 'restore' | 'clear'; target: string }
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
@@ -410,6 +434,7 @@ const BookLayers = { ...Layers, kid: Layers.kid.extend({
   guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
   guidanceDone: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
   guideVisits: z.record(z.string(), z.array(GuideVisitSchema).max(6)).optional(),
+  cuts: z.record(z.string().min(1).max(160), BookCutStateSchema).optional(),
 }) };
 export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({

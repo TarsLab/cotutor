@@ -2,10 +2,10 @@
 /**
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
- * Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
+ * --cut 单验第 76 页右图的方格切拼。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -25,6 +25,12 @@ const temp = probeDir('cotutor-probe-math-book-');
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript: '老师，为什么要除以二', audioMs: 180 });
 let browser;
 try {
+  await probe();
+} finally {
+  await browser?.close();
+  await service.close();
+}
+async function probe() {
   const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: pack });
   assert.equal(imported.status, 200, await imported.text());
   browser = await playwright[engine].launch(engine === 'chromium'
@@ -260,6 +266,120 @@ try {
   assert.equal(heard.size, 0);
   await shot('先动笔');
   assert.equal(await page.locator('#cv-hold.ghost').count(), 1);
+  if (process.argv.includes('--cut')) {
+    const button = name => stage.locator('.bk-cut-' + name);
+    const grid = button('grid');
+    const position = (x, y, n) => stage.locator('.bk-cut-grid[data-x="' + x + '"][data-y="' + y + '"][data-turns="' + n + '"]').waitFor({ timeout: 5000 });
+    const drag = async (x, y, dx, dy) => {
+      const box = await grid.boundingBox(), unit = box.width / 11;
+      if (engine === 'chromium') {
+        const touch = await page.context().newCDPSession(page);
+        try {
+          for (let i = 0; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: box.x + (x + dx * i / 6) * unit, y: box.y + (y + dy * i / 6) * unit }],
+          });
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } finally { await touch.detach(); }
+        return;
+      }
+      await page.mouse.move(box.x + x * unit, box.y + y * unit);
+      await page.mouse.down();
+      await page.mouse.move(box.x + (x + dx) * unit, box.y + (y + dy) * unit, { steps: 6 });
+      await page.mouse.up();
+    };
+    await button('open').tap({ timeout: 5000 });
+    await position(0, 1, 0);
+    if (out) await button('panel').screenshot({ path: join(out, engine + '-自己拼.png') });
+    assert.equal(await page.locator('#st-go').isVisible(), false);
+    await drag(3.5, 5.5, 1, 0);
+    await position(1, 1, 0);
+    assert.equal(await grid.getAttribute('data-overlap'), '4');
+    await shot('方格重叠');
+    await button('undo').tap();
+    await position(0, 1, 0);
+    await button('turn').tap();
+    await position(0, 1, 1);
+    await button('reset').tap();
+    await position(0, 1, 0);
+    await button('undo').tap();
+    await position(0, 1, 1);
+    await button('hint').tap();
+    await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
+    await page.locator('#st-pp:not(.on)').waitFor();
+    await page.locator('#st-guide-close').tap();
+    await position(0, 1, 1);
+    await button('demo').tap();
+    await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
+    assert.equal(await grid.count(), 0);
+    await shot('看切拼示范');
+    await page.locator('#st-guide-close').tap();
+    await position(0, 1, 1);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await position(0, 1, 1);
+    await drag(3.5, 2.5, 5, -1);
+    await position(5, 0, 1);
+    assert.equal(await grid.getAttribute('data-overlap'), '0');
+    assert.equal(await stage.locator('.bk-strip > path[stroke-linecap], .bk-ink > path').count(), 0);
+    await shot('方格竖屏');
+    await button('close').tap();
+    await button('open').waitFor();
+    await tapBox(shape.explanation.grids.中图.box, false);
+    await stage.locator('.bk-explain').waitFor();
+    assert.equal(await button('open').count(), 0);
+    assert.equal(await page.locator('#st-go').isVisible(), false);
+    await tapBox(shape.explanation.grids.右图.box, false);
+    await button('open').tap();
+    await position(5, 0, 1);
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(width => document.querySelector('#st-frame').contentWindow.innerWidth === width, viewport.width);
+      await position(5, 0, 1);
+      const fits = await button('panel').evaluate(el => [...el.querySelectorAll('canvas, button')].every(child => {
+        const r = child.getBoundingClientRect();
+        return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44 && child.scrollWidth <= child.clientWidth;
+      }));
+      assert.ok(fits, '小屏转向后，方格和按钮仍能看全');
+      await shot('方格小屏' + viewport.width);
+    }
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await shot('方格横屏');
+    assert.equal(await page.evaluate(() => window.guideTurns.length), 0, '摆放、撤回和播放没有叫老师');
+    await page.locator('#st-go').tap({ timeout: 5000 });
+    await page.waitForFunction(() => window.guideTurns.length, null, { timeout: 12000 });
+    const turn = await page.evaluate(() => window.guideTurns.at(-1));
+    const root = join(temp, 'service', '.sandbox', 'ws');
+    const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    assert.equal(run.boards.length, 1);
+    const image = join(root, run.boards[0]);
+    if (out) copyFileSync(image, join(out, engine + '-交拼图.jpg'));
+    // 查老师收到的原图下方是否确有孩子的橙色和蓝色两块，防止只发了文字。
+    const colors = await page.evaluate(async data => {
+      const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160;
+      const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, 160, 160);
+      const px = ctx.getImageData(0, 80, 160, 80).data;
+      let orange = 0, blue = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] - px[i + 2] > 110) orange++;
+        if (px[i + 2] - px[i] > 95) blue++;
+      }
+      return { orange, blue };
+    }, readFileSync(image).toString('base64'));
+    assert.ok(colors.orange > 350 && colors.blue > 500, JSON.stringify(colors));
+    const trail = run.prompt.match(/方格切拼，孩子的拼图正在显示。.*?拼成5行5列的正方形。/u)?.[0] ?? '';
+    assert.match(trail, /孩子最近6步.*当时重叠4格.*退一步.*逆时针转了四分之一圈.*重来.*退一步.*提示已播完.*示范开始过.*向右移5格、向上移1格/u);
+    if (out) writeFileSync(join(out, engine + '-老师看到的过程.txt'), trail + '\n');
+    await page.waitForFunction(() => document.querySelector('#cv-cap.on')?.textContent.includes('方格一样多'), null, { timeout: 10000 });
+    await position(5, 0, 1);
+    const controls = await button('tools').boundingBox(), caption = await page.locator('#cv-cap').boundingBox();
+    assert.ok(controls.y + controls.height <= caption.y, '老师追问时，字幕不遮拼图按钮');
+    if (out) await page.waitForTimeout(350); // 等字幕淡入后再留图。
+    await shot('老师追问');
+    assert.deepEqual(failures, []);
+    console.log(engine + ' 通过。方格重叠、撤回、重来、听提示、看示范接着拼、平板和手机横竖转屏、换问回来、无笔迹交图和老师收到的操作过程。');
+    return;
+  }
   // 临时家庭里鼠标充当 Pencil，手指轻点仍走原来的触摸路径。
   const draw = async (x, y) => {
     await page.mouse.move(x, y);
@@ -372,7 +492,9 @@ try {
   await stage.locator('.bk-guide[data-method="配十"]').waitFor();
   const other = await ask('配十追问');
   assert.ok(other.includes('这个小问已播完示范讲解'), '换讲法后仍记得原小问看完了示范');
-  assert.ok(other.includes('右图首尾配十') && other.includes('三格配七格') && !other.includes('直直切一刀'));
+  // 可选讲法菜单会列出「切拼」观察段的停点，定格和完整稿仍只能来自「配十」。
+  const pairing = other.replace('停在「' + methods[0].steps[start].say + '」', '');
+  assert.ok(pairing.includes('右图首尾配十') && pairing.includes('三格配七格') && !pairing.includes('直直切一刀'), pairing.slice(-1600));
   const again = await ask('同一讲法再问');
   assert.ok(again.includes('右图首尾配十') && !again.includes('的完整备课讲稿'));
   await page.locator('#st-guide-other').tap();
@@ -672,7 +794,4 @@ try {
   assert.ok(unavailable > 0);
   assert.deepEqual(failures, []);
   console.log(engine + ' 通过。先动笔、题干滚出窗后交整题、交题建议提示与讲解、再动笔收回建议、口头追问、提示停点、安静退出后找回笔迹、收起讲解回到草稿、十一页三十四处点题和提示入口、五题换法、七个九与五十六除以七换法保持小问、连线和花瓣、跨页播放、原格切拼、琴键板书、手写保留、无声字幕与两道题的定格追问，换稿配音、停用百炼后翻书点题、嵌套题区和分组边界。');
-} finally {
-  await browser?.close();
-  await service.close();
 }

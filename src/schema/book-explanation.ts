@@ -101,8 +101,11 @@ export function movingSteps(method: BookExplanation['methods'][number]): number[
 const bookFrame = {
   base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
 };
-/** 题下试写交给老师时，只传纸面版本和小问键。题目、备课和允许的讲法由服务端核对。 */
-export const BookPracticePositionSchema = z.object({ ...bookFrame, key: z.string().min(1).max(160) });
+/** 题下试写交给老师时，按纸面版本和小问键核对。按住说话时记下当时拼到第几步，摆法由服务端还原。 */
+export const BookPracticePositionSchema = z.object({
+  ...bookFrame, key: z.string().min(1).max(160),
+  cut: z.strictObject({ moves: z.int().nonnegative(), open: z.boolean() }).optional(),
+});
 export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;
 
 /** 孩子在书页上提问时定格的位置。讲稿和题面由服务端从同版教材取，客户端只给位置和播放状态。 */

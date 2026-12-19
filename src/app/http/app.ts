@@ -96,9 +96,10 @@ import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
-import { lessonInit, lessonPage } from '../../board/lesson.ts';
+import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
+import { cutGrid } from '../../chalk/kit/book-cut.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { synthesizeReading } from '../../media/tts-reading.ts';
@@ -1074,6 +1075,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!book) return { status: 404, json: { error: 'not_found' } };
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       const generation = generationId(book.index);
+      // 目录式讲解在播放时才取整题。先标出能动手的小问，开拼图无需下载演示稿。
+      const cuts: string[] = [];
+      for (const pg of material.zones) walkZones(pg.zones, z => {
+        if (!z.explanation?.grids) return;
+        z.explanation.methods[0].steps.forEach((_, start) => {
+          if (cutGrid(z.explanation, start)) cuts.push(practiceKey({ page: pg.page, zone: z.id, start }));
+        });
+      });
+      const entries = cuts.length ? { cuts } : {};
       if (url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index)) {
         const moving: Record<string, number[][]> = Object.create(null);
         for (const pg of material.zones) walkZones(pg.zones, z => {
@@ -1092,9 +1102,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
             })) })),
           };
         });
-        return { status: 200, json: { ...material, generation, moving } };
+        return { status: 200, json: { ...material, generation, moving, ...entries } };
       }
-      return { status: 200, json: { ...material, generation } };
+      return { status: 200, json: { ...material, generation, ...entries } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');

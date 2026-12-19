@@ -499,20 +499,27 @@ const ix = bookIndexOf();
   const mp6 = mPrompt(String(mt6.json.job));
   check('下一轮:你画的照这节课的状态(看哪里、盖了什么;课在底里,不写应用填的书、页),孩子做的里有揭开了盖住的', mp6.includes('你画的: "看 例2;盖 5×1=5"') && mp6.includes('揭开了盖住的:5×1=5') && !mp6.includes('书 数学'), mp6.slice(mp6.indexOf('你画的'), mp6.indexOf('你画的') + 160));
 
-  // 给例 2 配两个小问。每次交题前都先送一张普通窗图，确认它不能顶替本轮的题图。
+  // 给例 2 配两道口算和一幅可切拼的图。每次交题前都先送一张普通窗图，确认它不能顶替本轮的题图。
   const book = { ...mathIndexOf(), sha: msha };
   const page = ruleZones(book).find(p => p.page === 6)!;
   const exercise = page.zones.find(z => z.kind === 'example')!;
   exercise.explanation = {
-    targets: { 左式: [[150, 260, 340, 360]], 右式: [[420, 260, 650, 360]] },
+    targets: { 左式: [[150, 260, 340, 360]], 右式: [[420, 260, 650, 360]], 楼梯: [[680, 260, 870, 360]] },
+    grids: { 楼梯: {
+      box: [680, 260, 870, 360], rows: [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]],
+      cut: { line: [[4, 1], [4, 5]], cells: [1, 4, 5, 9, 10, 11, 16, 17, 18, 19], pivot: [2, 3], to: [7, 2], quarters: -1 },
+    } },
     methods: [{ id: '口诀', name: '想口诀', steps: [
       { hit: '左式', say: '一五得几？', hintSteps: 1, partSteps: 2 },
       { say: '一五得五。', paper: '左式 5 × 1 = 5' },
-      { hit: '右式', say: '二五一十。', paper: '右式 5 × 2 = 10' },
+      { hit: '右式', say: '二五一十。', paper: '右式 5 × 2 = 10', partSteps: 1 },
+      { hit: '楼梯', say: '切下左边的一块。', grid: { id: '楼梯', cut: 'line' }, peekSteps: 1, hintSteps: 2, partSteps: 3 },
+      { say: '转一转，拼到右上角。', grid: { id: '楼梯', cut: 'move' } },
+      { say: '一共有几排？', grid: { id: '楼梯', cut: 'joined' } },
     ] }],
   };
   await writeZonePages(vaultZonesDir(ws.paths.textbooks, msha), book, [page], 'agent');
-  const { revision } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string };
+  const { revision, cuts } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string; cuts?: string[] };
   const onPage = { thread: mth, base: mbase };
   const question = { page: page.page, zone: exercise.id, box: ml2.lesson!.look!.box, start: 0 };
   const draft = draftKey(question);
@@ -549,9 +556,9 @@ const ix = bookIndexOf();
   check('再问书上的题仍能推荐提示', backToBook.suggestion?.k === '建议' && backToBook.suggestion.help === 'hint');
   const frame = { base: mbase, revision, page: question.page, id: exercise.id, method: '口诀', from: 0, origin: 0,
     step: 0, fraction: 1, audio: false, done: true, clip: 'hint' };
-  const askFrame = async (text: string, closed: boolean, image = JPG) => {
+  const askFrame = async (text: string, closed: boolean, image = JPG, active = frame) => {
     now = new Date(now.getTime() + 60000);
-    const sent = await kidSend(ctx, M, { thread: mth, text, image, ...(closed ? { guide: { ...frame, closed }, practice } : { guide: frame }) });
+    const sent = await kidSend(ctx, M, { thread: mth, text, image, ...(closed ? { guide: { ...active, closed }, practice } : { guide: active }) });
     await mwait();
     return mRun(String(sent.json.job));
   };
@@ -601,6 +608,38 @@ const ix = bookIndexOf();
     && !other.prompt.includes('这个小问已') && !other.suggestion);
   const requested = await submit(right, undefined, '给我讲一讲。');
   check('明确想听讲解时可以直接标出', requested.suggestion?.k === '建议' && requested.suggestion.key === right.key && requested.suggestion.help === 'example');
+  const stairs = { ...practice, key: draft + '/3' }, stale = { ...stairs, revision: '0'.repeat(16) };
+  const cut = (action: unknown, position = stairs) => ctx.runner.boardEvent(M, date, { ...onPage, k: 'cut', ...position, action });
+  check('整课只开放楼梯图，正在做的口算不能开拼图', cuts?.join() === stairs.key && await cut({ op: 'open' }, right) === null);
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 3 } });
+  check('拼图未开或版本不符时不接动作', await cut({ op: 'open' }, stale) === null && await cut({ op: 'turn' }) === null);
+  check('选中楼梯图才能开拼图，动手不叫老师', (await cut({ op: 'open' }))?.say === null && (await cut({ op: 'turn' }))?.say === null);
+  check('不收越界、过期或夹带结果的动作', await cut({ op: 'move', x: 7, y: 0 }) === null
+    && await cut({ op: 'reset' }, stale) === null && await cut({ op: 'move', x: 5, y: 0, square: true }) === null);
+  const peek = { ...guided, key: stairs.key, method: '口诀', peek: true };
+  await ctx.runner.boardEvent(M, date, peek);
+  await ctx.runner.boardEvent(M, date, { ...peek, done: true });
+  const watching = await askFrame('我刚才是怎么转的？', false, JPG, { ...frame, from: 3, origin: 3, step: 3, clip: 'peek' });
+  check('看切线时追问，老师能分清讲解画面和先前的摆法', watching.prompt.includes('楼梯已画出切线')
+    && /眼前是随书讲解.*逆时针转了四分之一圈/u.test(watching.prompt) && !watching.prompt.includes('拼成5行5列'));
+  await cut({ op: 'move', x: 5, y: 0 });
+  const saved = lessonPage(await readLesson(ws, M, date, mth))?.kid.cuts?.[stairs.key];
+  check('随课保存先转后移及两步之间的切线提示', saved?.actions.map(a => a.op).join() === 'turn,move'
+    && !saved.actions[0].visit && saved.actions[1].visit?.clip === 'peek' && saved.actions[1].visit.done
+    && saved.pose.turns === 1 && saved.pose.x === 5 && saved.pose.y === 0, JSON.stringify(saved));
+  const puzzle = await submit(stairs);
+  check('交给老师的有本小问动手先后和拼成的形状', puzzle.boards?.length === 1 &&
+    /方格切拼.*逆时针转了四分之一圈.*观察段播完.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt),
+    puzzle.prompt.slice(puzzle.prompt.indexOf('孩子做的'), puzzle.prompt.indexOf('孩子做的') + 800));
+  const frozen = { ...stairs, cut: { moves: 1, open: true } };
+  const beforeMove = await submit(frozen, undefined, '我转到这儿了。');
+  check('开口时只转过一回，后来挪过去的那一步不夹进当时的题图', /方格切拼.*孩子最近1步.*逆时针转了四分之一圈/u.test(beforeMove.prompt)
+    && !beforeMove.prompt.includes('拼成5行5列'));
+  check('过期交题不再带出切拼过程', !(await submit(stale)).prompt.includes('方格切拼'));
+  await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
+  const switched = await submit(right);
+  check('换回口算不接上一幅图的动作，也不带切拼过程', await cut({ op: 'reset' }) === null &&
+    switched.prompt.includes('右式 5 × 2 = 10') && !switched.prompt.includes('方格切拼'));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));
   await teacher.close();

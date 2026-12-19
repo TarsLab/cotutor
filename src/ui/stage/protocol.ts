@@ -5,7 +5,7 @@
  */
 
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -125,6 +125,7 @@ export type FromStage =
   /** 作业本最后那张白纸上按了拍照(camera)/ 从相册选:页面开相机或相册 */
   | { source: typeof STAGE_SOURCE; type: 'capture'; camera: boolean }
   /** 手指选题或收纸、撤回或恢复自己的笔迹。只改页，不开教学轮次。 */
+  | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
   | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }

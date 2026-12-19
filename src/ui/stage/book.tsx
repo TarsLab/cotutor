@@ -59,7 +59,8 @@ import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../boa
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
-import type { BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
+import type { BookCutAction, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -130,6 +131,7 @@ export interface BookStageProps {
   onReveal?(text: string): void;
   /** 点读:这一页能点读就给(k / s = 在读第几块第几截,-1 没在读;mode = playing / loading / paused;whole = 整块读完了;zone = 在念分块里的哪一块;clauses = 轻点一截能读);不给 = 不点读 */
   read?: StageRead | null;
+  onCut?(page: string, key: string, revision: string, action: BookCutAction): void;
   onPractice?(page: string, question?: BookPractice): void;
   onEditInk?(page: string, target: string, op: 'undo' | 'clear' | 'restore'): void;
   onReader?(page: string, k?: number): void;
@@ -254,6 +256,8 @@ interface Cam { cx: number; cy: number; s: number }
 
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
+  revision?: string;
+  cuts?: string[];
   guides?: ReturnType<typeof pageGuides>;
   loadGuide?(id: string): Promise<void>;
   key: string;
@@ -433,7 +437,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, color, onReveal, read, onPractice, onCut, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -1248,7 +1252,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
       const bookLines = bookQuery ? fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' })
-        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; moving?: Record<string, number[][]> } : null)
+        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; cuts?: string[]; moving?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1359,6 +1363,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (p.kind === 'book') {
         const j = await bookLines;
         if (cancelled || geo.current?.key !== geoKey) return;
+        g.revision = j?.revision; g.cuts = j?.cuts;
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation);
         if (Array.isArray(j?.pages)) geo.current.lines = j!.pages!;
         if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
@@ -1480,6 +1485,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const showingHint = read?.guide?.clip === 'hint' || read?.guide?.clip === 'peek';
   const activePart = practice ? readParts.current.findIndex(pt => pt.info.guide?.id === practice.zone && pt.info.guide.page === practice.page) : -1;
   const practiceInfo = readParts.current[activePart]?.info;
+  // 播放时暂时让出演示纸。回到本小问才恢复孩子那一副，换版后不套用旧坐标。
+  const cutKey = partsReady && question && page?.kind === 'book' && page.layout === 'math' ? practiceKey(question) : undefined;
+  const cutRevision = cutKey && geo.current?.cuts?.includes(cutKey) ? geo.current.revision : undefined;
+  const savedCut = cutKey && page?.kid.cuts?.[cutKey];
+  const cut = savedCut && savedCut.revision === cutRevision ? savedCut : undefined;
+  const sendCut = (action: BookCutAction) => {
+    if (!readonly && page && cutKey && cutRevision) onCut?.(page.id, cutKey, cutRevision, action);
+  };
   const visibleQuestion = question ?? (showingHint ? example : undefined);
   // 追问有时印在上一问的答案下面。上滑、点字和截取当前窗时也要盖住中间的解法。
   const cover = visibleQuestion && practiceInfo?.box && visibleQuestion.box[1] > practiceInfo.box[1]
@@ -2399,7 +2412,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const area = unionBounds(strokes.map(boundsOfPoints));
     const left = Math.min(l, area?.minX ?? l) - pad;
     const width = Math.max(r, area?.maxX ?? r) + pad - left;
-    const height = b - t + 2 * pad + (area ? area.maxY - area.minY + 2 * pad : 0);
+    const cutWidth = cut && (cut.open || cut.actions.length) ? Math.min(520, width - 2 * pad) : 0;
+    const extra = cutWidth ? cutHeight(cutWidth) + pad : 0;
+    const height = b - t + 2 * pad + extra + (area ? area.maxY - area.minY + 2 * pad : 0);
     const k = Math.min(2, BASE_PX / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(width * k); canvas.height = Math.ceil(height * k);
@@ -2416,10 +2431,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
     for (const st of page.kid.ink) drawStroke(ctx, st);
     ctx.restore();
+    if (cut && cutWidth) drawCut(ctx, cut.pose, left + (width - cutWidth) / 2, b + pad, cutWidth);
     if (area) {
-      ctx.fillStyle = STRIP_EDGE; ctx.fillRect(left, b + pad, width, 1);
+      ctx.fillStyle = STRIP_EDGE; ctx.fillRect(left, b + pad + extra, width, 1);
       ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
-      ctx.translate(0, b + 2 * pad - area.minY);
+      ctx.translate(0, b + 2 * pad + extra - area.minY);
       for (const st of strokes) drawStroke(ctx, st);
     }
     for (const quality of [0.86, 0.65]) {
@@ -2654,7 +2670,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {notebook ? <>
+        {cut?.open ? <BookCutPanel key={cutKey} state={cut} readonly={readonly} onAction={sendCut}
+          suggestion={read?.suggestion}
+          onHint={question && practiceMethod?.clips?.[question.start]?.hint ? () => readTap(activePart, 0, question.start, practiceMethod.id, true) : undefined}
+          onDemo={() => { if (question && practiceMethod) readTap(activePart, 0, question.start, practiceMethod.id); }} />
+        : notebook ? <>
           {!read?.guide && (sheetInk || notebook.kid.erased?.target === String(currentSheet) || (!draft && stripInk?.length)) ?
             <div className="bk-ink-tools" data-writing={writing} role="group" aria-label="这页的笔迹">
               {draft && <span>原页</span>}
@@ -2666,6 +2686,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               {icon('<path d="M6 6l12 12M6 18L18 6"/>')}
             </button>
             {editButtons(draft, Boolean(stripInk?.length), '草稿')}
+            {cutRevision && practiceMethod && <button type="button" className="bk-cut-open" onClick={() => sendCut({ op: 'open' })}>拼一拼</button>}
             {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint" data-suggested={read?.suggestion === 'hint' ? true : undefined}
               onClick={() => readTap(activePart, 0, question.start, practiceMethod.id, true)}>给点提示</button>}
             {practiceMethod && <button type="button" className="bk-explain" data-suggested={read?.suggestion === 'example' ? true : undefined}

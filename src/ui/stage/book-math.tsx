@@ -3,9 +3,9 @@
  * 教师附图不带按钮和拖动预览。用画盘子的方框摆透明按钮，转屏后触点仍跟着盘子。
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import type { BookCutAction, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
+import type { BookCutAction, BookGridPose, BookMathTool } from '../../schema/index.ts';
 
-type Tool = Exclude<BookMathTool, BookGridTool | { mode: 'ride' | 'array' }>;
+type Tool = Extract<BookMathTool, { mode: 'groups' | 'jump' | 'share' }>;
 type Props = { tool: Tool; pose: BookGridPose; taking: boolean; onAction: (action: BookCutAction) => void };
 type Ctx = CanvasRenderingContext2D;
 type Box = { x: number; y: number; w: number; h: number };

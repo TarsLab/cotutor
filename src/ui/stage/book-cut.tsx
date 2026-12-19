@@ -9,6 +9,7 @@ import { MathCanvas, MathControls, drawMath } from './book-math.tsx';
 import { RideCanvas, RideControls } from './book-ride.tsx';
 import { drawRide } from './book-ride-draw.ts';
 import { ArrayCanvas, ArrayControls, arrayInstruction, drawArray, type ArrayChoice } from './book-array.tsx';
+import { GardenCanvas, GardenControls, gardenInstruction, type GardenPage, type GardenPick } from './book-garden.tsx';
 import './book-cut.css';
 
 const cols = 11, rows = 7;
@@ -26,6 +27,8 @@ function rowSpan(tool: BookGridTool, pose: BookGridPose, row: number) {
   return { x: lit && 'shift' in pose ? x + pose.shift : x, width, lit };
 }
 function atStart(tool: BookMathTool, p: BookGridPose) {
+  if ('lines' in p) return p.lines.every(i => i < 0);
+  if ('paint' in p) return tool.mode === 'petals' && !p.paint.slice(tool.printed).some(Boolean);
   if ('bands' in p) return !p.bands.length;
   if ('rows' in p) return !p.rows.length;
   if ('shift' in p) return p.shift === 0;
@@ -36,7 +39,8 @@ function atStart(tool: BookMathTool, p: BookGridPose) {
   const start = gridStart(tool);
   return 'turns' in start && p.x === start.x && p.y === start.y && p.turns === start.turns;
 }
-function instruction(tool: BookMathTool) {
+function instruction(tool: BookMathTool, pick?: GardenPick) {
+  if (tool.mode === 'links' || tool.mode === 'petals') return gardenInstruction(tool, pick);
   if (tool.mode === 'array') return gridLabels.array;
   if (tool.mode === 'groups') return '每组' + tool.each + '个，添一组或拿一组';
   if (tool.mode === 'jump') return '从' + tool.start + '出发，每次跳' + tool.stride;
@@ -56,6 +60,8 @@ type Turn = { from: BookCutPose; left: number };
 
 /** 题图左上角为 (x,y)，教具共用 11:7 的画布。 */
 export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+  // 连线和染色由课本页直接叠到原题，不再追加一张图。
+  if (tool.mode === 'links' || tool.mode === 'petals') return;
   if (tool.mode === 'array') {
     if ('bands' in pose) drawArray(ctx, tool, pose, x, y, width, cutHeight(width));
     return;
@@ -142,7 +148,7 @@ function drawTiles(ctx: CanvasRenderingContext2D, tool: BookGridTool, pose: Book
   }
 }
 
-type Props = {
+type Props = GardenPage & {
   tool: BookMathTool;
   state: BookCutState;
   onAction: (action: BookCutAction) => void;
@@ -282,29 +288,42 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
     onBlur={() => { if (focusRow.current !== undefined) { focusRow.current = undefined; paint(pose); } }} />;
 }
 
-export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, suggestion, readonly }: Props) {
+export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, suggestion, readonly, paper, pageRatio, onFocusStart }: Props) {
   const { pose } = state, { mode } = tool;
   const [take, setTake] = useState(false);
   const [choice, choose] = useState<ArrayChoice>();
+  const [pick, select] = useState<GardenPick>();
   const taking = take && 'piles' in pose && pose.piles.some(Boolean);
-  const controls = 'rows' in tool ? Number(mode === 'stair') : 'parts' in tool ? 1 : 2;
-  const onAction = (a: BookCutAction) => { setTake(false); choose(undefined); send(a); };
+  const controls = mode === 'links' || (mode === 'petals' && !pick) ? 0
+    : 'rows' in tool ? Number(mode === 'stair') : 'parts' in tool ? 1 : 2;
+  const onAction = (a: BookCutAction) => {
+    setTake(false);
+    choose(undefined);
+    // 放大另一朵后撤回，退掉的可能是上一朵的笔迹。这时回到整枝，让孩子看得见变化。
+    const before = a.op === 'undo' && state.history.at(-1);
+    if (mode === 'links' || a.op === 'reset' || (pick && before && 'paint' in before && 'paint' in pose &&
+        before.paint.some((mask, i) => i !== pick.index && mask !== pose.paint[i]))) select(undefined);
+    send(a);
+  };
   const array = tool.mode === 'array' && 'bands' in pose && { tool, pose, choice, choose, onAction };
   const stop = (e: PointerEvent) => e.stopPropagation();
   return <div className="bk-cut-backdrop" onPointerDown={stop} onPointerMove={stop} onPointerUp={stop}
     onPointerCancel={stop} onWheel={e => e.stopPropagation()}>
-    <section className="bk-cut-panel" aria-label={gridLabels[mode]}>
+    <section className="bk-cut-panel" data-mode={mode} aria-label={gridLabels[mode]}>
       <div className="bk-cut-head">
-        <span>{readonly ? gridLabels[mode] : array ? arrayInstruction(array.tool, array.pose, choice) : taking ? '点盘子，收回一个' : instruction(tool)}</span>
+        <span>{readonly ? gridLabels[mode] : array ? arrayInstruction(array.tool, array.pose, choice) : taking ? '点盘子，收回一个' : instruction(tool, pick)}</span>
         {!readonly && <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>收起</button>}
       </div>
       {'rows' in tool ? <GridCanvas tool={tool} state={state} onAction={onAction} readonly={readonly} />
+        : tool.mode === 'links' || tool.mode === 'petals' ? <GardenCanvas tool={tool} pose={pose} pick={pick} select={select}
+          onAction={onAction} readonly={readonly} paper={paper} pageRatio={pageRatio} onFocusStart={onFocusStart} />
         : tool.mode === 'array' ? array && <ArrayCanvas {...array} readonly={readonly} />
         : tool.mode === 'ride' ? 'cars' in pose && <RideCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} />
         : <MathCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} taking={taking} />}
       {!readonly && <div className="bk-cut-tools" data-count={3 + controls + Number(!!onHint)}>
         {mode === 'stair' && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
-        {tool.mode === 'array' ? array && <ArrayControls {...array} />
+        {tool.mode === 'links' || tool.mode === 'petals' ? <GardenControls pose={pose} pick={pick} select={select} onAction={onAction} />
+          : tool.mode === 'array' ? array && <ArrayControls {...array} />
           : tool.mode === 'ride' ? 'cars' in pose && <RideControls tool={tool} pose={pose} onAction={onAction} />
           : !('rows' in tool) && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>

@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { arrayAt, arrayBands, rideAt, shareAt } from '../../schema/book-math.ts';
+import { arrayAt, arrayBands, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -365,9 +365,20 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const names = circles && array && (circles.axis === 'row' ? array.rows : array.columns);
   const boxes = (keys?: string[]) => keys?.flatMap(k => guide.script.targets?.[k] ?? []) ?? [];
   const ordinary = (keys?: string[]) => boxes(names ? keys?.filter(k => !names.includes(k)) : keys);
-  const tints = boxes(cue.tint), lights = ordinary(cue.light);
-  const tint = reveal(tints, boxes(previous?.tint), fraction), light = reveal(lights, ordinary(previous?.light), fraction);
+  const petals = petalsAt(guide.script, method, play.from, step, play.fraction);
+  const tints = petals ? (cue.tint ?? []).flatMap((key, f) => f < petals.printed ? [] :
+    boxes([key]).filter((_, i) => (petals.paint[f] & (1 << i)) !== 0))
+    : boxes(cue.tint);
+  const lights = ordinary(cue.light);
+  const tint = reveal(tints, boxes(previous?.tint), petals ? undefined : fraction), light = reveal(lights, ordinary(previous?.light), fraction);
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
+    {petals && cue.tint && cue.tint.length <= petals.printed && cue.tint.map(key => {
+      const flower = boxes([key]);
+      const l = Math.min(...flower.map(b => b[0])), r = Math.max(...flower.map(b => b[2]));
+      const t = Math.min(...flower.map(b => b[1])), b = Math.max(...flower.map(b => b[3]));
+      return <ellipse key={key} className="bk-guide-printed" cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
+        rx={(r - l) / 2 + 5} ry={(b - t) / 2 * guide.sy + 5} fill="none" stroke="#c56a22" strokeWidth="2" />;
+    })}
     {tints.map(([l, t, r, b], i) =>
       <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
         rx={(r - l) / 2} ry={(b - t) / 2 * guide.sy} fill="#c82d40" fillOpacity={.68 * tint(tints[i])} />)}

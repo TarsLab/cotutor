@@ -27,8 +27,8 @@
   max-height: min(520px, calc(100vh - var(--top) - var(--bottom) - 128px));
 }
 .bk-array-announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.bk-cut-head .bk-array-task { display: flex; flex-wrap: wrap; line-height: 1.3; }
-.bk-array-task span { white-space: nowrap; }
+.bk-cut-head .bk-array-task, .bk-cut-head .bk-garden-task { display: flex; flex-wrap: wrap; line-height: 1.3; }
+.bk-array-task span, .bk-garden-task span { white-space: nowrap; }
 .bk-cut-grid[tabindex="-1"] { cursor: default; }
 .bk-cut-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .bk-cut-panel button {
@@ -38,6 +38,34 @@
 }
 .bk-cut-panel .bk-cut-close { white-space: nowrap; color: #526b61; background: transparent; }
 .bk-cut-panel .bk-cut-turn { color: #fff; background: #196963; }
+/* 原书上梅花的瓣很小。先看整枝，点开一朵时按可用高度放大。 */
+.bk-cut-panel[data-mode="links"] { width: min(100%, 840px); }
+.bk-garden-board {
+  --garden-room: min(540px, calc(100vh - var(--top) - var(--bottom) - 129px));
+  position: relative; margin: auto; touch-action: none;
+}
+.bk-garden-board .bk-cut-grid { cursor: default; }
+.bk-garden-board[data-mode="links"] { margin-block: 16px; }
+.bk-cut-panel .bk-garden-board button {
+  transform: translate(-50%, -50%); position: absolute; min-width: 0; min-height: 0;
+  padding: 0; border-radius: 50%; touch-action: none; background: transparent;
+}
+.bk-cut-panel .bk-garden-board[data-mode="links"] button {
+  min-height: 44px; cursor: grab; border-radius: 12px;
+}
+.bk-cut-panel .bk-garden-board[data-mode="links"] button:active { cursor: grabbing; }
+.bk-cut-panel .bk-garden-board[data-mode="petals"] .bk-garden-flower {
+  min-width: min(44px, 25%); min-height: min(44px, 20%);
+}
+.bk-cut-panel .bk-garden-board .bk-garden-petal {
+  border-radius: 0;
+  clip-path: polygon(0 50%, 52% 0, 100% 0, 100% 100%, 52% 100%);
+}
+.bk-cut-panel .bk-garden-petal:focus-visible { background: #19696338; }
+.bk-garden-board button[aria-pressed=true]:not(.bk-garden-petal) { box-shadow: inset 0 0 0 3px #196963; }
+.bk-garden-board button:focus-visible { outline: 3px dashed #196963; }
+.bk-cut-panel .bk-garden-back { background: #d5f1e6; color: #196963; }
+.bk-cut-panel .bk-garden-bloom { background: #bc3054; color: #fff; }
 .bk-cut-panel .bk-array-row, .bk-cut-panel .bk-array-column { color: #196963; background: #d5f1e6; }
 .bk-cut-panel .bk-array-row[aria-pressed=true], .bk-cut-panel .bk-array-column[aria-pressed=true] { color: #fff; background: #196963; }
 .bk-math-board { position: relative; touch-action: none; }
@@ -73,6 +101,7 @@
 @media (max-width: 575px), (max-height: 565px) {
   .bk-cut-panel { padding: 8px; font-size: 15px; gap: 6px; border-radius: 16px; }
   .bk-cut-grid[data-mode="array"] { max-height: calc(100vh - var(--top) - var(--bottom) - 166px); }
+  .bk-garden-board { --garden-room: calc(100vh - var(--top) - var(--bottom) - 167px); }
   .bk-cut-tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .bk-cut-tools[data-count="3"] button:last-child { grid-column: 1 / -1; }
   .bk-cut-tools[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -89,8 +118,10 @@
     width: min(100%, calc((100vh - var(--top) - var(--bottom) - 16px) * 11 / 7 + 208px));
     grid-template-columns: minmax(0, 1fr) 186px; align-items: center; align-content: center;
   }
-  .bk-cut-grid, .bk-math-board { grid-column: 1; grid-row: 1 / 3; }
+  .bk-cut-grid, .bk-math-board, .bk-garden-board { grid-column: 1; grid-row: 1 / 3; }
+  .bk-garden-board { --garden-room: calc(100vh - var(--top) - var(--bottom) - 17px); }
   .bk-cut-grid[data-mode="array"] { max-height: calc(100vh - var(--top) - var(--bottom) - 16px); }
   .bk-cut-head { align-self: end; }
+  .bk-cut-head .bk-garden-task { font-size: 14px; }
   .bk-cut-tools { align-self: start; }
 }

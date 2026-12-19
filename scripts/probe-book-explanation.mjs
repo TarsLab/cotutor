@@ -3,6 +3,7 @@
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
  * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
+ * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
@@ -25,7 +26,8 @@ const pack = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/
 const material = JSON.parse(pack).content.pages;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
-const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript: '老师，为什么要除以二', audioMs: 180 });
+const transcript = process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
+const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180 });
 let browser;
 try {
   await probe();
@@ -329,13 +331,13 @@ async function probe() {
     await page.mouse.move(x + dx, y + dy, { steps: 6 });
     await page.mouse.up();
   }
-  if (process.argv.includes('--math-tools') || process.argv.includes('--ride') || process.argv.includes('--array')) {
+  if (['--math-tools', '--ride', '--array', '--garden'].some(flag => process.argv.includes(flag))) {
     const button = name => stage.locator('.bk-cut-' + name);
     const move = name => stage.locator('.bk-math-' + name).tap({ timeout: 5000 });
     const pile = i => stage.locator('.bk-math-pile[data-pile="' + i + '"]');
     const state = (attr, value) => stage.locator('.bk-cut-grid[data-' + attr + '="' + value + '"]').waitFor({ timeout: 5000 });
     const panel = button('panel');
-    let key;
+    let key, questionBox;
     async function open(id, i, label) {
       if (await panel.isVisible()) {
         await button('close').tap();
@@ -346,7 +348,9 @@ async function probe() {
       assert.ok(index >= 0);
       aspect = pages[index].h / pages[index].w;
       let script;
-      walkZones(material.find(p => p.page === n).zones, z => { if (z.id === id) script = z.explanation; });
+      walkZones(material.find(p => p.page === n).zones, z => {
+        if (z.id === id) { script = z.explanation; questionBox = z.box; }
+      });
       const hit = script.methods[0].steps[i].hit;
       key = n + '.' + id + '/' + i;
       await tapBox(hit ? script.targets[hit][0] : script.targets[script.methods[0].steps[i].light[0]][0], false);
@@ -366,10 +370,142 @@ async function probe() {
       await panel.waitFor({ timeout: 6000 });
     }
     async function submit(label, pattern) {
-      const { run } = await submitTool(label);
+      const { run, image } = await submitTool(label);
       const text = run.prompt.match(pattern)?.[0];
       assert.ok(text, label + ' ' + run.prompt.slice(-2100));
       if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
+      return image;
+    }
+    async function garden() {
+      const { gridTools, sharing } = await materialSent.promise;
+      const leaf = i => stage.locator('.bk-garden-leaf[data-leaf="' + i + '"]');
+      const flower = i => stage.locator('.bk-garden-flower[data-flower="' + i + '"]');
+      const petal = i => stage.locator('.bk-garden-petal[data-petal="' + i + '"]');
+      const bloom = stage.locator('.bk-garden-bloom'), back = stage.locator('.bk-garden-back');
+      const lines = value => state('lines', value);
+      const paint = (second, third = 0) => state('paint', [511, second, third, 0, 0, 0, 0, 0, 0].join(','));
+      const panelShot = label => out && panel.screenshot({ path: join(out, engine + '-' + label + '.png') });
+      async function resize(viewport) {
+        await page.setViewportSize(viewport);
+        // 等舞台所在的 iframe 也换完方向，再用新坐标取景和触摸。
+        await panel.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      }
+      // 交题时原页缩放到整道题的宽度。直接在老师收到的 JPEG 上取色，防止文字记录还在、原图却丢了笔迹。
+      async function samples(image, points) {
+        return page.evaluate(async ({ data, points, box: [l, t, r], aspect }) => {
+          const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+          const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
+          const k = canvas.width / (r - l + 32);
+          return points.map(([x, y]) => Array.from(ctx.getImageData(Math.round((x - l + 16) * k),
+            Math.round(((y - t) * aspect + 16) * k), 1, 1).data));
+        }, { data: readFileSync(image).toString('base64'), points, box: questionBox, aspect });
+      }
+      async function close() {
+        await button('close').tap();
+        const marks = stage.locator('.bk-garden-marks');
+        await marks.waitFor({ state: 'attached' });
+        assert.ok(await marks.evaluate(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0)));
+      }
+      await open('74-1.3', 0, '连一连');
+      const { leaves, flowers } = gridTools[key];
+      assert.deepEqual(Object.keys(gridTools[key]).sort(), ['flowers', 'leaves', 'mode', 'starts']);
+      assert.deepEqual(gridTools[key].starts, [0, 2, 4, 6, 8]);
+      assert.deepEqual(gridTools[key].flowers.map(f => f.name), ['21的莲花', '42的莲花', '35的莲花', '28的莲花', '14的莲花']);
+      await lines('-1,-1,-1,-1,-1');
+      await leaf(0).tap(); await flower(0).tap();
+      await lines('0,-1,-1,-1,-1');
+      await flower(0).tap(); await leaf(1).tap();
+      await lines('0,0,-1,-1,-1');
+      await shot('两片荷叶连到同一朵');
+      key = '79.74-1.3/2';
+      await play('hint', '.bk-guide-light', '只提示七乘三');
+      await lines('0,0,-1,-1,-1');
+      await play('example', '.bk-guide-link', '只示范七乘三');
+      const a = await leaf(0).boundingBox(), b = await flower(1).boundingBox();
+      await dragGrid(a.x + a.width / 2, a.y + a.height / 2, b.x + b.width / 2 - a.x - a.width / 2, b.y + b.height / 2 - a.y - a.height / 2);
+      await lines('1,0,-1,-1,-1');
+      await leaf(0).tap(); await flower(1).tap();
+      await lines('-1,0,-1,-1,-1');
+      await button('undo').tap();
+      await lines('1,0,-1,-1,-1');
+      await leaf(2).tap(); await flower(3).tap();
+      await lines('1,0,3,-1,-1');
+      await shot('交叉连线');
+      await panelShot('连一连');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 0);
+      const pond = await submit('交连线', /荷叶连线，孩子.*七乘六连到21的莲花.*从21的莲花反找七乘三.*七乘六从21的莲花改连到42的莲花.*取消七乘六到42的莲花的连线.*退一步.*七乘四连到28的莲花.*七乘二、七乘五还没连。/u);
+      const [left, top, right] = leaves[2].box, [l, , r, bottom] = flowers[3].box;
+      const [[red, green, blue]] = await samples(pond, [[(left + right + l + r) / 4, (top + bottom) / 2]]);
+      assert.ok(blue > green + 40 && red > green + 15, '七乘四连到28的紫线在原题上');
+      await close(); await shot('荷叶原图');
+      await open('77-1', 0, '染一染');
+      assert.deepEqual(Object.keys(gridTools[key]).sort(), ['flowers', 'mode', 'printed', 'starts']);
+      assert.deepEqual(gridTools[key].starts, [0, 1, 3, 5, 7, 9, 11, 13, 15]);
+      assert.equal(Object.values(gridTools).filter(t => t.mode === 'petals').length, 1, '整枝只下发一次');
+      assert.deepEqual(sharing['77-1'][0], [1, 3, 5, 7, 9, 11, 13, 15]);
+      assert.equal(gridTools['82.77-1/17'], undefined);
+      await paint(0);
+      assert.ok(await flower(0).isDisabled());
+      await flower(1).tap(); await state('flower', '1');
+      for (const i of [2, 0, 6]) await petal(i).tap();
+      await paint(69);
+      await shot('只染三瓣');
+      await panelShot('染一染');
+      await button('demo').tap();
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#st-frame').contentDocument;
+        const n = view.querySelectorAll('.bk-guide[data-from="1"] .bk-guide-tint').length;
+        return n >= 2 && n < 7;
+      }, null, { timeout: 18000 });
+      await page.locator('#st-pp.on').tap();
+      await page.locator('#st-pp:not(.on)').waitFor();
+      const n = await guide.locator('.bk-guide-tint').count();
+      assert.ok(n > 0 && n < 9);
+      const prompt = await ask('逐瓣示范中提问', false, false);
+      assert.ok(prompt.includes('梅花示范中，第1朵是书上印红的，第2朵染了' + n + '瓣'), prompt.slice(-1900));
+      assert.match(prompt, /孩子的梅花图暂时收起.*第2朵染了3瓣/u);
+      if (await guide.isVisible()) await page.locator('#st-guide-close').tap();
+      await paint(69);
+      await flower(1).tap(); await bloom.tap(); await paint(511);
+      await petal(3).tap(); await paint(503);
+      await back.tap(); await flower(2).tap(); await bloom.tap(); await paint(503, 511);
+      await bloom.tap(); await paint(503);
+      await button('undo').tap(); await paint(503, 511);
+      await state('flower', '2');
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+        await resize(viewport);
+        await paint(503, 511);
+        await shot('梅花放大' + viewport.width);
+        assert.ok(await panel.evaluate(el => [...el.querySelectorAll('canvas, button')].every(child => {
+          const r = child.getBoundingClientRect();
+          return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        })), '转屏后花瓣和按钮看全 ' + viewport.width);
+      }
+      await back.tap(); await shot('看整枝梅花');
+      await panelShot('看整枝');
+      await button('reset').tap(); await paint(0);
+      await button('undo').tap(); await paint(503, 511);
+      const branch = await submit('交梅花', /梅花染色，孩子.*第1朵是书上印红的.*染红第2朵第3、1、7瓣.*补满第2朵.*擦去第2朵第4瓣.*补满第3朵.*清空第3朵.*重来.*退一步.*染满了第3朵.*第2朵染了8瓣，第4瓣还空着.*还空着。/u);
+      const colors = await samples(branch, gridTools[key].flowers[1].map(([l, t, r, b]) => [(l + r) / 2, (t + b) / 2]));
+      assert.deepEqual(colors.map(([r, g]) => r > g + 36), [true, true, true, false, true, true, true, true, true]);
+      await close(); await shot('梅花原图');
+      await open('74-1.3', 8, '连一连'); await lines('1,0,3,-1,-1');
+      await open('77-1', 11, '染一染'); await paint(503, 511);
+      // 触屏吸附可能把点击交给相邻花瓣。窄屏逐瓣验落点，最后再确认整枝上的其他花没有变化。
+      await resize({ width: 320, height: 480 });
+      await flower(6).tap(); await state('flower', '6');
+      for (let i = 0; i < 9; i++) {
+        await petal(i).tap();
+        await state('paint', [511, 503, 511, 0, 0, 0, (1 << (i + 1)) - 1, 0, 0].join(','));
+      }
+      await back.tap(); await shot('窄屏整枝');
+      await flower(1).tap(); await state('flower', '1');
+      await button('undo').tap(); await state('flower', '');
+      await state('paint', '511,503,511,0,0,0,255,0,0');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 3);
+      assert.deepEqual(failures, []);
+      console.log(engine + ' 通过。荷叶双向连线、共用一朵和改线，梅花原图、逐瓣定格、整朵染擦、转屏、两次交图与跨页续做。');
     }
     async function circleGroups() {
       const { gridTools, moving, sharing } = await materialSent.promise;
@@ -547,6 +683,7 @@ async function probe() {
       console.log(engine + ' 通过。换乘提示、两种示范、定格追问、混舱与集中候车、转屏、两次交图与操作过程。');
     }
     try {
+      if (process.argv.includes('--garden')) return await garden();
       if (process.argv.includes('--array')) return await circleGroups();
       if (process.argv.includes('--ride')) return await changeRides();
       await open('76-1.4', 0, '摆一摆');
@@ -1078,7 +1215,10 @@ async function probe() {
       await stage.locator('.bk-explain').tap();
       await stage.locator('.bk-guide[data-zone="' + id + '"]').waitFor({timeout: 8000});
       tapped.add(id);
-      if (id === '77-1') assert.equal(await guide.locator('.bk-guide-tint').count(), 9);
+      if (id === '77-1') {
+        assert.equal(await guide.locator('.bk-guide-printed').count(), 1);
+        assert.equal(await guide.locator('.bk-guide-tint').count(), 0, '书上已印红的第一朵只圈出位置');
+      }
       if (['76-1.3', '77-1', '81-2'].includes(id)) assert.equal(await page.locator('#st-guide-other').isVisible(), false, id + ' 起点没有别的讲法');
       if (id === '80-1.4' || id === '83-1') {
         await page.locator('#st-guide-other').tap();

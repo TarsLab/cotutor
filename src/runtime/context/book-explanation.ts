@@ -1,6 +1,6 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
 import {
-  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, practiceTool, rideAt, shareAt, walkZones,
+  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, petalsAt, practiceTool, rideAt, shareAt, walkZones,
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
@@ -61,7 +61,7 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   }
   // “我自己试试”和“我自己试了，还是不会”对按钮的要求相反。只管这一轮，孩子仍可自己点题下的帮助。
   const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
-  const solo = /(?:(?:自己|独立)(?:先|再|来)?|让我先?)(?:来|分组|换车|([试数圈移拼摆跳分换想做算讲])(?:一?\1)?看?)(?:一下|一会儿?)?[吧呀啊]?$/u.test(intent)
+  const solo = /(?:(?:自己|独立)(?:先|再|来)?|让我先?)(?:来|分组|换车|连线|染花|([试数圈移拼摆跳分换连染涂想做算讲])(?:一?\1)?看?)(?:一下|一会儿?)?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
   // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
   const partial = /(?:别|不要|不用)(?:讲完|讲下去|(?:告诉我|(?:给我)?(?:说|讲)(?:出)?)(?:答案|结果))/u.test(intent)
@@ -500,7 +500,85 @@ function rideWords(tool: RideTool, pose: RidePose) {
   return people + '。' + cars + '。按车号依次坐了' + sizes.join('、') + '人。' + origins.join('，');
 }
 
-function practiceResult(tool: BookMathTool, target: GridTarget, pose: BookGridPose, last: boolean) {
+type LinkTool = Extract<BookMathTool, { mode: 'links' }>;
+type GardenTool = Extract<BookMathTool, { mode: 'links' | 'petals' }>;
+type CutStep = BookCutState['actions'][number];
+
+/** 从哪一头起笔和现在连到哪儿分别说。每片荷叶只有一个去处，同一朵花却能收到几条线。 */
+function linkMove(tool: LinkTool, { leaf, flower, reverse, pose }: CutStep, before?: BookGridPose) {
+  if (leaf === undefined || flower === undefined || !('lines' in pose)) return '';
+  const a = tool.leaves[leaf].name, b = tool.flowers[flower].name;
+  const back = reverse ? '从' + b + '反找' + a : '';
+  if (pose.lines[leaf] === -1) return back ? back + '，取消这条线' : '取消' + a + '到' + b + '的连线';
+  const old = before && 'lines' in before ? before.lines[leaf] : -1;
+  if (old >= 0) return (back ? back + '，' : '') + a + '从' + tool.flowers[old].name + '改连到' + b;
+  return back || a + '连到' + b;
+}
+
+function linkResult(tool: LinkTool, lines: number[]) {
+  const matches = tool.flowers.flatMap(({ name }, i) => {
+    const leaves = tool.leaves.flatMap((leaf, j) => lines[j] === i ? [leaf.name] : []);
+    return leaves.length ? [leaves.join('、') + (leaves.length > 1 ? '都' : '') + '连到' + name] : [];
+  });
+  if (!matches.length) return '最后图上没有连线。';
+  const missing = tool.leaves.flatMap(({ name }, i) => lines[i] < 0 ? [name] : []);
+  return '最后' + matches.join('，') + '。' + (missing.length ? missing.join('、') + '还没连。' : '每片荷叶都连了线。');
+}
+
+function printedWords(printed: number) {
+  return printed ? (printed === 1 ? '第1朵' : '前' + printed + '朵') + '是书上印红的' : '';
+}
+
+/** 原书印红的瓣永远不算进孩子的操作。示范只数画面上出现的瓣，孩子的图另列出还空着的地方。 */
+function paintWords(printed: number, paint: number[], child: boolean) {
+  const full: number[] = [], empty: number[] = [], partial: string[] = [];
+  for (let i = printed; i < paint.length; i++) {
+    if (paint[i] === 511) { full.push(i + 1); continue; }
+    if (!paint[i]) { empty.push(i + 1); continue; }
+    const left = Array.from({ length: 9 }, (_, n) => n + 1).filter(n => !(paint[i] & (1 << (n - 1))));
+    const open = left.length <= 4 ? '第' + left.join('、') + '瓣还空着' : '还空' + left.length + '瓣';
+    partial.push('第' + (i + 1) + '朵染了' + (9 - left.length) + '瓣' + (child ? '，' + open : ''));
+  }
+  if (child && !full.length && !partial.length) return '最后没有留下孩子染的红瓣';
+  const intro = child ? (full.length ? '最后孩子' : '最后孩子的图上，') : '';
+  return intro + [!child && printedWords(printed), full.length && '染满了第' + full.join('、') + '朵', ...partial,
+    child && empty.length && '第' + empty.join('、') + '朵还空着'].filter(Boolean).join('，');
+}
+
+/** 全题共用一张图。按落笔时选中的小问核对帮助。只合并同一朵连续染或擦的花瓣，换问、看提示或撤回都要断开。 */
+function gardenNote(tool: GardenTool, actions: CutStep[], options: GuideOption[]) {
+  const sequence: (string | { prefix: string; flower: number; red: boolean; petals: number[] })[] = [];
+  let last = '';
+  for (const [i, step] of actions.entries()) {
+    const { start, op, pose, flower, petal } = step;
+    const n = start === undefined ? -1 : tool.starts.indexOf(start);
+    const part = n < 0 ? '' : tool.mode === 'links' ? tool.leaves[n].name : '第' + (n + 1) + '朵';
+    const help = (part ? '选中「' + part + '」，' : '') + stepHelp(step, options.filter(o => o.target.origin === start));
+    const prefix = help === last ? '' : '（当时' + help + '）';
+    last = help;
+    if (op === 'petal' && 'paint' in pose && flower !== undefined && petal !== undefined) {
+      const red = !!(pose.paint[flower] & (1 << petal));
+      const prior = sequence.at(-1);
+      if (!prefix && prior && typeof prior !== 'string' && prior.flower === flower && prior.red === red)
+        prior.petals.push(petal + 1);
+      else sequence.push({ prefix, flower, red, petals: [petal + 1] });
+      continue;
+    }
+    if (op === 'link' && tool.mode === 'links') sequence.push(prefix + linkMove(tool, step, actions[i - 1]?.pose));
+    else if (op === 'bloom' && 'paint' in pose && flower !== undefined)
+      sequence.push(prefix + (pose.paint[flower] ? '点「染整朵」补满' : '点「擦整朵」清空') + '第' + (flower + 1) + '朵');
+    else if (op === 'undo' || op === 'reset') sequence.push(prefix + (op === 'undo' ? '退一步' : '重来'));
+  }
+  const steps = sequence.map(s => typeof s === 'string' ? s : s.prefix + (s.petals.length > 1 ? '依次' : '')
+    + (s.red ? '染红' : '擦去') + '第' + (s.flower + 1) + '朵第' + s.petals.join('、') + '瓣');
+  const pose = actions.at(-1)!.pose;
+  let result = '';
+  if (tool.mode === 'links' && 'lines' in pose) result = linkResult(tool, pose.lines);
+  if (tool.mode === 'petals' && 'paint' in pose) result = paintWords(tool.printed, pose.paint, true) + '。';
+  return '孩子最近' + actions.length + '步' + steps.join(' → ') + '。' + result;
+}
+
+function practiceResult(tool: Exclude<BookMathTool, GardenTool>, target: GridTarget, pose: BookGridPose, last: boolean) {
   if (tool.mode === 'array') {
     if (!last || !('bands' in pose)) return '';
     const { axis, bands } = pose;
@@ -530,6 +608,8 @@ function practiceResult(tool: BookMathTool, target: GridTarget, pose: BookGridPo
 }
 
 function practiceStart(tool: BookMathTool) {
+  if (tool.mode === 'links') return tool.leaves.length + '片荷叶，' + tool.flowers.length + '朵莲花。';
+  if (tool.mode === 'petals') return '每朵9瓣。' + (tool.printed ? printedWords(tool.printed) + '。' : '');
   if (tool.mode === 'array') return '原图' + tool.height + '行' + tool.width + '列。'
     + (tool.each ? '本问给定每组' + tool.each + '格。' : '');
   if (tool.mode === 'ride') return '原有' + tool.cabins + '只轿厢，每舱' + tool.each + '人，每辆车坐' + tool.seats + '人。';
@@ -540,7 +620,7 @@ function practiceStart(tool: BookMathTool) {
   return '';
 }
 
-/** 只取最近六步，保留前一步的落点来计算移动方向。退一步、重来以后，结果按提问时留下的图来算。 */
+/** 同题共用的连线和染花保留整段操作，其余取最近六步和前一步的落点。结果按提问时留下的图来算。 */
 export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target: GridTarget, showingGuide = false,
   options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
   // 按住老师签后还可能接着动手。只讲定格那一刻已落下的步子，缺少当时的记录不猜。
@@ -553,9 +633,12 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
     rows: ['逐排数方格', '方格图'], slide: ['平移方格', '方格图'], stair: ['方格切拼', '拼图'],
     groups: ['乘法分组', '点阵'], jump: ['数轴跳跃', '数轴'], share: ['实物平均分', '分物图'],
     ride: ['换乘', '换乘图'], array: ['方格分组', '圈图'],
+    links: ['荷叶连线', '连线图'], petals: ['梅花染色', '梅花图'],
   }[mode];
   const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
   const intro = title + '，' + view + '。' + practiceStart(tool);
+  if (mode === 'links' || mode === 'petals') return intro + (actions.length ? gardenNote(tool, actions, options)
+    : mode === 'links' ? '孩子还没连过线。' : '孩子还没染过花瓣。');
   if (!actions.length) {
     if (mode === 'array') return intro + '孩子还没圈过。';
     if (mode === 'ride') return intro + '孩子还没开始换车。';
@@ -600,6 +683,9 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
   const options = optionsAt(zone, q.page, q.start);
   const cut = practiceTool(zone.explanation, q.start);
+  // 共用图上的每步按当时的小问核对讲法。老师能给孩子选的仍只有当前小问的 options。
+  const shared = cut?.mode === 'links' || cut?.mode === 'petals';
+  const cutOptions = shared ? cut.starts.flatMap(start => start === q.start ? options : optionsAt(zone, q.page, start)) : options;
   const bands = cut?.mode === 'array' && zone.explanation && arrayBands(zone.explanation, start);
   const grouping = cut?.mode === 'array' && bands && '本问讲法按' + (bands.axis === 'row' ? '行' : '列')
     + '分，' + arrayGroups(bands.axis, cut) + '。';
@@ -608,8 +694,9 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
     where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`
-      + (cut ? '这个小问的草稿旁有「' + gridLabels[cut.mode] + '」。' : ''),
-    cut, target, hint, options,
+      + (cut ? '这个小问的草稿旁有「' + gridLabels[cut.mode] + '」。' : '')
+      + (shared ? '这道题的几个小问共用一幅图，播放记录按小问分开。' : ''),
+    cut, target, hint, options, cutOptions,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
       cut && practiceStart(cut),
@@ -687,7 +774,9 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   // 整行或整列按播放进度逐条标亮。算式等其他框仍跟着本步一起亮。
   const script = zone.explanation!, array = script.array;
   const light = array ? cue.light?.filter(name => !array.rows.includes(name) && !array.columns.includes(name)) : cue.light;
-  const frame = frameWords({ ...cue, light, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction, script.grids);
+  const petals = petalsAt(script, method, p.from, p.step, p.fraction);
+  const frame = frameWords({ ...cue, light, tint: petals ? undefined : cue.tint, links: guideLinks(method.steps, p.from, p.step, p.clip) },
+    seen.at(-2), p.fraction, script.grids);
   // 箭头名可能只是「下1」「下2」。从本问给的起点逐跳还原，提示结束后留给孩子的下一跳不算进去。
   const first = seen[0];
   if (cue.jump && first.tool?.kind === 'jump' && seen.length <= (first.partSteps ?? seen.length)) {
@@ -700,6 +789,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     + pileWords(cue.share.total, shareAt(method.steps, p.step, p.fraction)));
   const ride = rideAt(script, method, p.step, p.fraction);
   const clip = p.clip === 'hint' ? '提示' : p.clip === 'peek' ? '观察段' : '示范';
+  if (petals) frame.push('梅花' + clip + '中，' + (paintWords(petals.printed, petals.paint, false) || '还没有染红的花瓣'));
   const shown = array && arrayAt(script, method, p.from, p.step, p.fraction);
   if (array && shown?.bands.length) frame.push('方格' + clip + '中，标亮' + bandNames(shown.axis, shown.bands)
     + '，' + arrayGroups(shown.axis, { height: array.rows.length, width: array.columns.length }, shown.bands.length));

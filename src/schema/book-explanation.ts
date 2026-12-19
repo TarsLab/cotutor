@@ -107,6 +107,8 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
 type GuideSteps = BookExplanation['methods'][number]['steps'];
 function distributing(steps: GuideSteps, i: number) {
   const s = steps[i];
+  const tool = steps[0].tool;
+  if (tool?.kind === 'petals' && s.hit && (s.tint?.length ?? 0) > tool.printed) return true;
   if (s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0))) return true;
   // 起步就能看到一整组。接着圈其余各组时，按这句话的进度逐组添上。
   return !s.tool && (s.light?.length ?? 0) > 1 && steps.some((entry, j) =>
@@ -118,7 +120,7 @@ export function movingSteps(method: BookExplanation['methods'][number]): number[
   return method.steps.flatMap((s, i) => s.motion || distributing(method.steps, i) || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
 }
 
-/** 分物、换乘、圈行列跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
+/** 分物、换乘、圈行列、染花瓣跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
 export function sharingSteps(method: BookExplanation['methods'][number]): number[] {
   return method.steps.flatMap((_, i) => distributing(method.steps, i) ? [i] : []);
 }
@@ -182,7 +184,7 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     const targets = [...(s.light ?? []), ...(s.tint ?? []), ...(s.links ?? []).flat(), ...(s.hit ? [s.hit] : []), ...(s.jump ? [s.jump.from, s.jump.to] : [])];
     if (s.outline) targets.push(s.outline);
     if (s.tool) {
-      const why = m === e.methods[0] ? mathToolProblem(e, i) : '教具只能放在主讲法的小问起点';
+      const why = m === e.methods[0] ? mathToolProblem(e, i, area) : '教具只能放在主讲法的小问起点';
       if (why) problem(why);
     }
     if (s.ride && e.methods[0].steps[0].tool?.kind !== 'ride') problem('换乘示范须有整题的换乘教具');

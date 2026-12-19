@@ -7,9 +7,12 @@ import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../.
 export const gridLabels: Record<BookMathTool['mode'], string> = {
   rows: '数一数', slide: '移一移', stair: '拼一拼', array: '圈一圈',
   groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
+  links: '连一连', petals: '染一染',
 };
 
 export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
+  if ('lines' in pose) return 'links';
+  if ('paint' in pose) return 'petals';
   if ('bands' in pose) return 'array';
   if ('groups' in pose) return 'groups';
   if ('jumps' in pose) return 'jump';
@@ -37,6 +40,8 @@ function cutParts(tool: CutTool) {
 }
 
 export function gridStart(tool: BookMathTool): BookGridPose {
+  if (tool.mode === 'links') return { lines: tool.leaves.map(() => -1) };
+  if (tool.mode === 'petals') return { paint: tool.flowers.map((_, i) => i < tool.printed ? 511 : 0) };
   if (tool.mode === 'array') return { axis: null, bands: [] };
   if (tool.mode === 'groups') return { groups: tool.from };
   if (tool.mode === 'jump') return { jumps: [] };

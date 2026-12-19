@@ -66,7 +66,7 @@ import { homeworkBookPage, keepPhotos, photoBook, resumePhotoBook, type PhotoBoo
 import { keepHomeworkCard } from '../memory/homework.ts';
 import { turnCardLayout } from '../board/card-run.ts';
 import { cardReadings, wordPinyin } from '../memory/card-readings.ts';
-import { dayTitle, draftKey, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, practiceKey } from '../board/lesson.ts';
+import { cutStateKey, dayTitle, draftKey, homeworkPaper, inkRingIds, lessonDone, lessonPage, lessonSection, lessonStep, photoDay, practiceKey } from '../board/lesson.ts';
 import { courseAt, courseLesson } from './courseware.ts';
 import { courseSource, findCourse, openedCourse } from '../memory/courseware.ts';
 import { courseLines, courseImage } from '../memory/course-pages.ts';
@@ -1049,11 +1049,11 @@ export class Runner {
             + practiceProgress(started, done)
             + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
           inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
-          const cut = page.kid.cuts?.[key];
+          const cut = page.kid.cuts?.[cutStateKey(page.kid, q)];
           const showingGuide = !!guide && !opts.practice && opts.guide?.id === q.zone && !opts.guide.closed && opts.guide.page === q.page
             && (opts.guide.origin ?? opts.guide.from) === q.start;
           if (cut && context.cut && gridMode(cut.pose) === context.cut.mode && (matching || showingGuide) && position?.revision === cut.revision) {
-            const note = cutPracticeNote(cut, context.cut, context.target, showingGuide, context.options, opts.practice?.cut);
+            const note = cutPracticeNote(cut, context.cut, context.target, showingGuide, context.cutOptions, opts.practice?.cut);
             if (note) inked.push(note);
           }
           if (matching && answer) {

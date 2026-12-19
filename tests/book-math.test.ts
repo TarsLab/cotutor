@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
+  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -20,7 +20,7 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
   return [tool.mode];
 }) ?? []);
-assert.deepEqual(all, ['jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'share',
+assert.deepEqual(all, ['links', 'jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'share',
   'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
@@ -75,6 +75,41 @@ s[0].share!.piles = [8, 3];
 assert.equal(BookExplanationSchema.safeParse(cups).success, false);
 assert.equal(BookMathToolSchema.safeParse({ mode: 'share', item: 'cup', total: 10, parts: 2, each: 5 }).success, false);
 check('拒绝跨问、错步长、不同组大小、两种分法混写、错讲法、超额分物或分不完的示范', true);
+
+const pond = script('74-1.3'), links = practiceTool(pond, 0);
+assert.ok(links?.mode === 'links');
+assert.deepEqual(links.starts, [0, 2, 4, 6, 8]);
+assert.deepEqual(links.leaves.map(a => a.name), ['七乘六', '七乘三', '七乘四', '七乘二', '七乘五']);
+assert.deepEqual(links.flowers.map(a => a.name), ['21的莲花', '42的莲花', '35的莲花', '28的莲花', '14的莲花']);
+assert.equal(practiceTool(pond, 1), undefined);
+for (const start of links.starts) assert.deepEqual(practiceTool(pond, start), links);
+assert.equal(BookMathToolSchema.safeParse({ ...links, pairs: [1, 0, 3, 4, 2] }).success, false);
+reject('74-1.3', 2, e => { e.methods[0].steps[0].links = [['七乘六', '42的莲花']]; }, /不能提前/);
+reject('74-1.3', 0, e => { e.methods[0].steps[9].links![0][1] = '21的莲花'; }, /一对一/);
+reject('74-1.3', 0, e => { delete e.targets!['21的莲花']; }, /端点/);
+check('五处荷叶共用原图。起手图只给分开的两排端点，提示不提前连出当前一问', true);
+
+const plum = script('77-1'), [paint, tens] = plum.methods, petals = practiceTool(plum, 11);
+assert.ok(petals?.mode === 'petals' && petals.printed === 1);
+assert.deepEqual(petals.starts, [0, 1, 3, 5, 7, 9, 11, 13, 15]);
+for (const start of petals.starts) assert.deepEqual(practiceTool(plum, start), petals);
+assert.equal(practiceTool(plum, 17), undefined);
+assert.deepEqual(sharingSteps(paint), petals.starts.slice(1));
+assert.deepEqual(movingSteps(paint), sharingSteps(paint));
+assert.deepEqual(petalsAt(plum, paint, 0, 0, 0)?.paint, [511, 0, 0, 0, 0, 0, 0, 0, 0]);
+assert.deepEqual(petalsAt(plum, paint, 11, 11, .44)?.paint, [511, 511, 511, 511, 511, 511, 15, 0, 0]);
+assert.deepEqual(petalsAt(plum, paint, 11, 12, 0)?.paint, [511, 511, 511, 511, 511, 511, 511, 0, 0]);
+assert.equal(petalsAt(plum, tens, 0, 0, 1), undefined);
+assert.equal(BookMathToolSchema.safeParse({ ...petals, starts: [...petals.starts.slice(1), 17] }).success, false);
+reject('77-1', 1, e => { e.targets!['第二朵的九瓣'].pop(); }, /九个独立/);
+reject('77-1', 0, e => { e.methods[0].steps[3].tint!.shift(); }, /多染一朵/);
+reject('77-1', 0, e => { e.practiceBottom = 190; }, /试做范围/);
+for (const [id, key] of [['74-1.3', '21的莲花'], ['77-1', '第二朵的九瓣']]) {
+  const e = script(id), zone = zones.find(z => z.id === id)!;
+  e.targets![key][0][0] = 0;
+  assert.match(explanationProblems(e, zone.regions ?? [], zone.box).join(''), /题区内/);
+}
+check('从七个九点入只逐瓣染第七朵，换凑十、看积的规律不带入梅花', true);
 
 const wheel = script('83-1'), [together, separate] = wheel.methods;
 assert.deepEqual(practiceTool(wheel, 0), { mode: 'ride', cabins: 3, each: 4, seats: 2 });

@@ -89,7 +89,9 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   if (s.groups) out.push('每组 ' + s.groups.each + ' 个，' + s.groups.from + ' 组 → ' + s.groups.to + ' 组');
   if (s.tool) {
     const t = s.tool;
-    const setup = t.kind === 'array' ? (t.each ? '每 ' + t.each + ' 格一组' : '看图求总数') :
+    const setup = t.kind === 'links' ? t.leaves.length + ' 片荷叶，' + t.flowers.length + ' 朵莲花' :
+      t.kind === 'petals' ? t.flowers.length + ' 朵梅花，书上已染 ' + t.printed + ' 朵' :
+      t.kind === 'array' ? (t.each ? '每 ' + t.each + ' 格一组' : '看图求总数') :
       t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
       t.kind === 'ride' ? t.cabins + ' 舱，每舱 ' + t.each + ' 人，每车 ' + t.seats + ' 人' :
       ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');

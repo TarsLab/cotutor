@@ -5,11 +5,26 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
+import { PermilleBoxSchema } from './regions.ts';
 
 const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = z.int().min(0).max(100);
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
 const ride = { cabins: z.int().min(2).max(5), each: z.int().min(2).max(6), seats: z.int().min(2).max(4) };
+const name = z.string().min(1).max(80), names = z.array(name).min(2).max(10);
+const printed = z.int().min(0).max(8);
+const box = PermilleBoxSchema.refine(b => b[0] < b[2] && b[1] < b[3]);
+const endpoints = z.array(z.strictObject({ name, box })).min(2).max(10);
+const starts = z.array(z.int().min(0).max(159)).min(2).max(10)
+  .refine(a => a[0] === 0 && a.every((n, i) => !i || n > a[i - 1]));
+const garden = z.union([
+  z.strictObject({ mode: z.literal('links'), leaves: endpoints, flowers: endpoints, starts })
+    .refine(t => t.leaves.length === t.flowers.length && t.starts.length === t.leaves.length),
+  z.strictObject({ mode: z.literal('petals'), flowers: z.array(z.array(box).length(9)).min(2).max(9), printed, starts })
+    .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length),
+]);
 export const MathCueSchema = z.union([
+  z.strictObject({ kind: z.literal('links'), leaves: names, flowers: names }),
+  z.strictObject({ kind: z.literal('petals'), flowers: z.array(name).min(2).max(9), printed }),
   z.strictObject({ kind: z.literal('array'), each: parts.optional() }),
   z.strictObject({ kind: z.literal('groups') }),
   z.strictObject({ kind: z.literal('jump'), start: position }),
@@ -33,9 +48,69 @@ const tools = z.union([
   z.strictObject({ mode: z.literal('share'), item, total, parts, demo }).refine(t => t.total % t.parts === 0),
   z.strictObject({ mode: z.literal('share'), item, total, each, demo }).refine(t => t.total % t.each === 0 && t.total / t.each <= 10),
 ]);
-export const BookMathToolSchema = z.union([BookGridToolSchema, tools]);
+export const BookMathToolSchema = z.union([BookGridToolSchema, tools, garden]);
 export type BookMathTool = z.infer<typeof BookMathToolSchema>;
 type Steps = BookExplanation['methods'][number]['steps'];
+
+/** 一幅图从多个小问进入。端点按书上原序下发，示范的配对和孩子已连的线都不属于起手图。 */
+function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number]['tool']>, { kind: 'links' | 'petals' }>): z.infer<typeof garden> | string {
+  const steps = e.methods[0].steps;
+  if (steps.some((s, i) => (i && s.tool) || s.grid)) return '同一幅连线或染色图只能在开头挂一个教具';
+  const names = cue.kind === 'links' ? [...cue.leaves, ...cue.flowers] : cue.flowers;
+  const boxes = (key: string) => Object.hasOwn(e.targets ?? {}, key) ? e.targets![key] : [];
+  const all = names.flatMap(boxes);
+  if (new Set(names).size !== names.length || names.some(key => boxes(key).length !== (cue.kind === 'links' ? 1 : 9)) ||
+      new Set(all.map(b => b.join(','))).size !== all.length)
+    return cue.kind === 'links' ? '连线的每个端点须各有一个独立框' : '染色的每朵梅花须各有九个独立花瓣框';
+  const starts = steps.flatMap((s, i) => s.hit && (cue.kind === 'links' ? s.links : s.tint) ? [i] : []);
+  if (starts[0] !== 0 || starts.length !== cue.flowers.length) return '每片荷叶或每朵梅花须对应一个小问';
+  for (const [n, i] of starts.entries()) {
+    const s = steps[i], hit = s.hit!;
+    const [top, bottom] = e.practiceRows?.[hit] ?? [0, e.practiceBottom ?? 1000];
+    if (all.some(b => b[1] < top || b[3] > bottom)) return '连线或染色的整幅图须在每问试做范围内';
+    if (!s.partSteps || !s.hintSteps || s.hintSteps >= s.partSteps || i + s.partSteps > steps.length ||
+        steps.some((t, j) => j !== i && t.hit === hit)) return '原图的每一问须有独立触点、提示和示范范围';
+    // 第一朵已经印红，观察之后接着讲第二朵。其它入口只演示选中的一问。
+    const end = i + s.partSteps, next = starts[n + 1] ?? steps.length;
+    const sharedEnd = cue.kind === 'petals' && n < cue.printed && end === next + (steps[next]?.partSteps ?? 0);
+    if (end > next && !sharedEnd) return '连线或染色的示范不能跨到另一问';
+    if (cue.kind === 'petals' && steps.slice(i, Math.min(next, end)).some(({ tint }) =>
+      tint?.length !== n + 1 || tint.some((key, j) => key !== cue.flowers[j])))
+      return '梅花须按原图次序每问多染一朵';
+  }
+  if (cue.kind === 'petals') {
+    const result = garden.safeParse({ mode: 'petals', flowers: cue.flowers.map(boxes), printed: cue.printed, starts });
+    return result.success ? result.data : '梅花须留有未印红的花朵供孩子染色';
+  }
+  const last = starts.at(-1)!;
+  const pairs = steps[last + steps[last].partSteps! - 1].links ?? [];
+  if (cue.leaves.length !== starts.length || pairs.length !== starts.length ||
+      new Set(pairs.map(p => p[1])).size !== starts.length || pairs.some(([a, b], i) => a !== cue.leaves[i] || !cue.flowers.includes(b)))
+    return '荷叶示范须按小问顺序一对一连到各朵莲花';
+  for (const [n, start] of starts.entries()) {
+    const s = steps[start], end = start + s.partSteps!;
+    if (s.hit !== cue.leaves[n]) return '荷叶须按小问触点顺序列出';
+    for (let i = start; i < end; i++) {
+      const lines = steps[i].links;
+      if (lines?.length !== (i < start + s.hintSteps! ? n : n + 1) ||
+          lines.some(([a, b], j) => a !== pairs[j][0] || b !== pairs[j][1]))
+        return '荷叶示范须保留之前的连线，提示时不能提前连出这一问';
+    }
+  }
+  const endpoints = (keys: string[]) => keys.map(name => ({ name, box: boxes(name)[0] }));
+  return { mode: 'links', leaves: endpoints(cue.leaves), flowers: endpoints(cue.flowers), starts };
+}
+
+/** 从中间一问开始听也保留前面的整朵，只有新添的九瓣跟着这句配音逐一染红。 */
+export function petalsAt(script: BookExplanation, method: BookExplanation['methods'][number], from: number, step: number, fraction: number) {
+  const cue = script.methods[0].steps[0].tool, frame = method.steps[step];
+  if (cue?.kind !== 'petals' || method.id !== script.methods[0].id || !frame?.tint || step < from) return;
+  const n = Math.floor(9 * Math.max(0, Math.min(1, fraction / .88)));
+  const count = frame.tint.length;
+  const paint = cue.flowers.map((_, i) => i < cue.printed ? 511 : i >= count ? 0 :
+    frame.hit && i === count - 1 ? (1 << n) - 1 : 511);
+  return { printed: cue.printed, paint };
+}
 
 /** 从原页亮框辨认这步圈了哪些行或列。算式、答题格等其它框仍照常描亮。 */
 export function arrayBands(script: BookExplanation, cue: Steps[number]) {
@@ -163,7 +238,13 @@ export function shareAt(steps: Steps, index: number, fraction: number): number[]
 
 function compile(e: BookExplanation, start: number): BookMathTool | string | undefined {
   const main = e.methods[0], step = main.steps[start], cue = step?.tool;
+  const firstCue = main.steps[0].tool;
+  if (firstCue?.kind === 'links' || firstCue?.kind === 'petals') {
+    const result = compileGarden(e, firstCue);
+    return typeof result === 'string' || result.starts.includes(start) ? result : undefined;
+  }
   if (!cue) return practiceGrid(e, start);
+  if (cue.kind === 'links' || cue.kind === 'petals') return '连线和染色教具只能放在整题开头';
   if (step.grid) return '同一问不能同时挂方格和其他教具';
   if (cue.kind === 'ride') return compileRide(e, start, cue);
   if (start && !step.hit) return '教具须放在小问起点';
@@ -217,9 +298,15 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   return parsed.data;
 }
 
-export function mathToolProblem(e: BookExplanation, start: number) {
+export function mathToolProblem(e: BookExplanation, start: number, area?: readonly number[]) {
   const result = compile(e, start);
   if (typeof result === 'string') return result;
+  // 动手面板能放大到框外，但交图按原题裁切，整幅图必须装得下。
+  if (area && (result?.mode === 'links' || result?.mode === 'petals')) {
+    const boxes = result.mode === 'links' ? [...result.leaves, ...result.flowers].map(p => p.box) : result.flowers.flat();
+    if (boxes.some(([l, t, r, b]) => l < area[0] || t < area[1] || r > area[2] || b > area[3]))
+      return '连线端点和梅花花瓣须在交给老师看的题区内';
+  }
 }
 
 export function practiceTool(e: BookExplanation | undefined, start: number): BookMathTool | undefined {

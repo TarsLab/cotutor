@@ -20,7 +20,7 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 随书教具:方格、圈行列、摆组、跳数、分物和换乘按小问记。播放随书讲解不改孩子的摆法。
+ *  - 随书教具:连线、染花按题共用一张图，其余按小问记。播放随书讲解不改孩子的摆法。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
@@ -357,8 +357,23 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
 export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q.page}.${q.zone}`;
 export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
 
+function sharedCut(tool?: BookMathTool): tool is Extract<BookMathTool, { mode: 'links' | 'petals' }> {
+  return tool?.mode === 'links' || tool?.mode === 'petals';
+}
+
+/** 教材摘要和已存摆法都只存一次共用原图。请求和听过的帮助仍用当前小问的 practiceKey。 */
+export function cutToolKey(q: BookPractice, first?: BookMathTool): string {
+  return practiceKey(sharedCut(first) && first.starts.includes(q.start) ? { ...q, start: 0 } : q);
+}
+
+export function cutStateKey(kid: LessonPage['kid'], q: BookPractice): string {
+  return cutToolKey(q, kid.cuts?.[practiceKey({ ...q, start: 0 })]?.tool);
+}
+
 function sameGridPose(a: BookGridPose, b: BookGridPose) {
   const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
+  if ('lines' in a) return 'lines' in b && same(a.lines, b.lines);
+  if ('paint' in a) return 'paint' in b && same(a.paint, b.paint);
   if ('groups' in a) return 'groups' in b && a.groups === b.groups;
   if ('bands' in a) return 'bands' in b && a.axis === b.axis && same(a.bands, b.bands);
   if ('jumps' in a) return 'jumps' in b && same(a.jumps, b.jumps);
@@ -372,6 +387,16 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
 
 /** 分物允许不平均，盘里不能为负，也不能超出总数。长条转动时变宽或变高就贴边放回。 */
 function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+  if ('lines' in pose) {
+    if (tool.mode !== 'links' || pose.lines.length !== tool.leaves.length || tool.leaves.length !== tool.flowers.length
+      || pose.lines.length < 2 || pose.lines.length > 10) return;
+    return pose.lines.every(i => Number.isInteger(i) && i >= -1 && i < tool.flowers.length) ? pose : undefined;
+  }
+  if ('paint' in pose) {
+    if (tool.mode !== 'petals' || pose.paint.length !== tool.flowers.length || pose.paint.length < 2 || pose.paint.length > 9
+      || tool.flowers.some(f => f.length !== 9) || !Number.isInteger(tool.printed) || tool.printed < 0 || tool.printed >= pose.paint.length) return;
+    return pose.paint.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 511 && (i >= tool.printed || n === 511)) ? pose : undefined;
+  }
   if ('groups' in pose) return tool.mode === 'groups' && Number.isInteger(pose.groups) && pose.groups >= 0 && pose.groups <= 12
     ? pose : undefined;
   if ('bands' in pose) {
@@ -417,13 +442,27 @@ const oldGridTool = (mode: BookMathTool['mode']) => mode === 'rows' || mode === 
 const toggleGridBand = (selected: number[], index: number) =>
   selected.includes(index) ? selected.filter(i => i !== index) : [...selected, index];
 
-/** 一题可以有几幅图。只更新本小问，收起再开沿用原摆法，换版后必须重新打开。 */
+/** 一题可以有几幅图。只更新当前小问可操作的图，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
   const p = lessonPage(l), q = l.practice;
   if (p?.kind !== 'book' || p.layout !== 'math' || !p.notebook || !q || !p.pages.includes(q.page) || practiceKey(q) !== key) return l;
-  const kid = p.kid, old = kid.cuts?.[key];
-  const save = (cut: BookCutState) => onLessonPage(l, page => ({ ...page, kid: { ...kid, cuts: { ...kid.cuts, [key]: cut } } }));
   const { op } = action;
+  const kid = p.kid, current = cutStateKey(kid, q), incoming = op === 'open' ? action.tool : undefined;
+  if (sharedCut(incoming)) {
+    const { starts, flowers } = incoming;
+    if (starts.length !== flowers.length || starts[0] !== 0 || !starts.includes(q.start)
+      || starts.some((n, i) => !Number.isInteger(n) || n > 159 || (i > 0 && n <= starts[i - 1]))) return l;
+  }
+  const target = !incoming ? current : sharedCut(incoming) ? practiceKey({ ...q, start: 0 }) : key;
+  const old = kid.cuts?.[target];
+  if (current !== target && kid.cuts?.[current]?.revision === revision) return l;
+  if (old?.revision === revision && sharedCut(old.tool) && !old.tool.starts.includes(q.start)) return l;
+  const save = (cut: BookCutState) => onLessonPage(l, page => {
+    const cuts = { ...kid.cuts, [target]: cut };
+    // 换版时同一入口可能从共用图改为独立图。旧图不能盖住刚开的新图。
+    if (current !== target) delete cuts[current];
+    return { ...page, kid: { ...kid, cuts } };
+  });
   if (op === 'open') {
     const mode = action.mode ?? action.tool?.mode ?? 'stair';
     if (action.tool && action.tool.mode !== mode) return l;
@@ -443,6 +482,28 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (!tool || ('delta' in action && action.delta !== 1 && action.delta !== -1)) return l;
   let pose: BookGridPose | undefined;
   switch (op) {
+    case 'link': {
+      if (tool.mode !== 'links' || !('lines' in before)) return l;
+      const { leaf, flower } = action;
+      if ((action.reverse !== undefined && action.reverse !== true) || !Number.isInteger(leaf) || leaf < 0 || leaf >= before.lines.length
+        || !Number.isInteger(flower) || flower < 0 || flower >= tool.flowers.length) return l;
+      const lines = before.lines.slice();
+      lines[leaf] = lines[leaf] === flower ? -1 : flower;
+      pose = { lines };
+      break;
+    }
+    case 'petal': case 'bloom': {
+      const { flower } = action;
+      if (tool.mode !== 'petals' || !('paint' in before) || !Number.isInteger(flower)
+        || flower < tool.printed || flower >= before.paint.length) return l;
+      const paint = before.paint.slice();
+      if (op === 'petal') {
+        if (!Number.isInteger(action.petal) || action.petal < 0 || action.petal >= 9) return l;
+        paint[flower] ^= 1 << action.petal;
+      } else paint[flower] = paint[flower] === 511 ? 0 : 511;
+      pose = { paint };
+      break;
+    }
     case 'group': if ('groups' in before) pose = { groups: before.groups + action.delta }; break;
     case 'jump': {
       if (tool.mode !== 'jump' || !('jumps' in before)) return l;
@@ -490,6 +551,9 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
   const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
+    ...(sharedCut(tool) && { start: q.start }),
+    ...(op === 'link' && { leaf: action.leaf, ...(action.reverse && { reverse: action.reverse }) }),
+    ...('flower' in action && { flower: action.flower }), ...(op === 'petal' && { petal: action.petal }),
     ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
     ...(op === 'band' && { axis: action.axis, index: action.index }),
     ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };

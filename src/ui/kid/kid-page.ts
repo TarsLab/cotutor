@@ -1501,7 +1501,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     LS.l = lessonStep(LS.l, ev);
     if (ev.t === 'cut' && LS.l === before) return;
     const moved = ev.t === 'cut' && ev.action.op !== 'open' && ev.action.op !== 'close';
-    if (moved) LS.dirtyCuts.add(ev.key);
+    if (moved) LS.dirtyCuts.add(cutStateKey(lessonPage(LS.l).kid, LS.l.practice));
     // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
     if (moved || ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
       LS.answer = null;
@@ -1636,9 +1636,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (m.image) { patch.paperAt = Date.now(); CV.sent.set(patch.paperAt, m.image); }
       if (LS.l?.practice && !RD.guide) {
         LS.dirtyDrafts.delete(draftKey(LS.l.practice));
-        const key = practiceKey(LS.l.practice);
+        const key = practiceKey(LS.l.practice), savedKey = cutStateKey(lessonPage(LS.l).kid, LS.l.practice);
         // 按住说话时还有另一只手在拼，按下之后的几步留到下次交。
-        if (!done || (LS.answer?.key === key && LS.answer.cut?.moves === lessonPage(LS.l).kid.cuts?.[key]?.moves)) LS.dirtyCuts.delete(key);
+        if (!done || (LS.answer?.key === key && LS.answer.cut?.moves === lessonPage(LS.l).kid.cuts?.[savedKey]?.moves)) LS.dirtyCuts.delete(savedKey);
       }
       LS.inkAt = lsInk(); lsShow();
       if (done) done(patch); else send('', patch);
@@ -1897,7 +1897,7 @@ __PHONICS_JS__
   };
   /** 这一轮以后落过笔或动过拼图，孩子开口时连图一起交。 */
   const penInk = () => Boolean(S.stage && LS.on && !REEL && (lsInk() > LS.inkAt ||
-    (LS.l?.practice && !RD.guide && (LS.dirtyDrafts.has(draftKey(LS.l.practice)) || LS.dirtyCuts.has(practiceKey(LS.l.practice))))));
+    (LS.l?.practice && !RD.guide && (LS.dirtyDrafts.has(draftKey(LS.l.practice)) || LS.dirtyCuts.has(cutStateKey(lessonPage(LS.l).kid, LS.l.practice))))));
   /** 「给老师看」:让舞台先交窗里的图;回这一条要带的(交了的 action)。8 秒没回来算了 */
   const stageGive = () => new Promise((resolve) => {
     if (CV.give) { const g = CV.give; CV.give = null; g(null); }
@@ -2883,7 +2883,7 @@ __REEL_DOCK_JS__
   const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && (p.layout === 'math' || p.layout === 'prose') && p.title !== '目录'); };
   const guideMethod = () => RD.guide && RD.info[RD.k]?.guide?.methods.find(m => m.id === RD.guide.method);
   const activeTool = () => {
-    const q = LS.l?.practice, tool = q && lessonPage(LS.l).kid.cuts?.[practiceKey(q)];
+    const q = LS.l?.practice, tool = q && lessonPage(LS.l).kid.cuts?.[cutStateKey(lessonPage(LS.l).kid, q)];
     return tool?.revision === LS.material?.revision ? tool : undefined;
   };
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
@@ -3406,7 +3406,7 @@ ${libSource('english-reading')}
   const rdUi = (d) => {
     if (!S.stage) return;
     const guided = d.read?.guide;
-    const cut = LS.l?.practice && lessonPage(LS.l).kid.cuts?.[practiceKey(LS.l.practice)];
+    const cut = LS.l?.practice && lessonPage(LS.l).kid.cuts?.[cutStateKey(lessonPage(LS.l).kid, LS.l.practice)];
     $('#stage').classList.toggle('book-guide', Boolean(guided));
     $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
     $('#stage').classList.toggle('book-cut', Boolean(!guided && cut?.open && cut.revision === d.material));

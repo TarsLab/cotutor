@@ -1082,14 +1082,16 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       for (const pg of material.zones) walkZones(pg.zones, z => {
         const script = z.explanation;
         if (!script) return;
-        script.methods[0].steps.forEach((_, start) => {
+        // 共用原图的入口写在 starts，一枝梅花的 81 个框只传一次。
+        for (const [start] of script.methods[0].steps.entries()) {
           const tool = practiceTool(script, start);
           if (tool) tools[practiceKey({ page: pg.page, zone: z.id, start })] = tool;
-        });
+          if (tool?.mode === 'links' || tool?.mode === 'petals') break;
+        }
         if (!summary) return;
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         moving[z.id] = script.methods.map(movingSteps);
-        if (script.methods.some(m => m.steps.some(s => s.share || s.ride || s.tool?.kind === 'array'))) sharing[z.id] = script.methods.map(sharingSteps);
+        if (script.methods.some(m => m.steps.some(s => s.share || s.ride || s.tool?.kind === 'array' || s.tool?.kind === 'petals'))) sharing[z.id] = script.methods.map(sharingSteps);
         z.explanation = {
           ...(script.entry ? { entry: script.entry } : {}),
           ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),

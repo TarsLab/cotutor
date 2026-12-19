@@ -33,11 +33,12 @@ export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 /** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array']);
+const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals']);
 const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
 const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
 const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
 const bandAxis = z.enum(['row', 'column']), bandIndex = z.int().min(0).max(9);
+const linkIndex = z.int().min(0).max(9), plumIndex = z.int().min(0).max(8);
 const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
@@ -55,6 +56,10 @@ const BookGridPoseSchema = z.union([
   /** 一次只圈同方向的整行或整列，按圈选的先后记录编号。去掉最后一个圈就不再指定方向。 */
   z.strictObject({ axis: bandAxis.nullable(), bands: z.array(bandIndex).max(10) })
     .refine(p => (p.axis === null) === (p.bands.length === 0) && new Set(p.bands).size === p.bands.length),
+  /** 每片荷叶只记一个莲花编号，未连记 -1。不同荷叶可以连到同一朵花。 */
+  z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(10) }),
+  /** 每朵梅花的九瓣从最低位起记录，原书印红的整朵始终是 511。 */
+  z.strictObject({ paint: z.array(z.int().min(0).max(511)).min(2).max(9) }),
 ]);
 export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
 /** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
@@ -68,6 +73,9 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
   z.strictObject({ op: z.literal('ride'), cabin: cabinIndex, car: carIndex }),
   z.strictObject({ op: z.literal('band'), axis: bandAxis, index: bandIndex }),
+  z.strictObject({ op: z.literal('link'), leaf: linkIndex, flower: linkIndex, reverse: z.literal(true).optional() }),
+  z.strictObject({ op: z.literal('petal'), flower: plumIndex, petal: plumIndex }),
+  z.strictObject({ op: z.literal('bloom'), flower: plumIndex }),
 ]);
 /** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
 type CutInput = z.infer<typeof BookCutActionSchema>;
@@ -77,10 +85,14 @@ const BookCutStateSchema = z.strictObject({
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
-    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band', 'undo', 'reset']), pose: BookGridPoseSchema,
+    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
+      'link', 'petal', 'bloom', 'undo', 'reset']), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
     cabin: cabinIndex.optional(), car: carIndex.optional(),
     axis: bandAxis.optional(), index: bandIndex.optional(),
+    /** 共用一张图时，每一步仍记当时点中的小问，包括撤回和重来。 */
+    start: z.int().min(0).max(159).optional(), leaf: linkIndex.optional(), flower: linkIndex.optional(),
+    reverse: z.literal(true).optional(), petal: plumIndex.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
 }).refine(({ tool, pose, history, actions }) => {
@@ -93,6 +105,8 @@ const BookCutStateSchema = z.strictObject({
       case 'stair': return 'turns' in p;
       case 'groups': return 'groups' in p;
       case 'array': return 'bands' in p && p.bands.every(i => i < (p.axis === 'row' ? source.height : source.width));
+      case 'links': return 'lines' in p && p.lines.length === source.leaves.length && p.lines.every(i => i < source.flowers.length);
+      case 'petals': return 'paint' in p && p.paint.length === source.flowers.length && p.paint.every((n, i) => i >= source.printed || n === 511);
       case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
       case 'share': return 'piles' in p && (!('parts' in source) || p.piles.length === source.parts)
         && p.piles.reduce((a, b) => a + b, 0) <= source.total;
@@ -107,6 +121,12 @@ const BookCutStateSchema = z.strictObject({
     if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
     if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
     if (a.op !== 'band' && (a.axis !== undefined || a.index !== undefined)) return false;
+    if (source.mode === 'links' || source.mode === 'petals') {
+      if (a.start === undefined || !source.starts.includes(a.start)) return false;
+    } else if (a.start !== undefined) return false;
+    if (a.op !== 'link' && (a.leaf !== undefined || a.reverse !== undefined)) return false;
+    if ((a.op === 'link' || a.op === 'petal' || a.op === 'bloom') !== (a.flower !== undefined)) return false;
+    if ((a.op === 'petal') !== (a.petal !== undefined)) return false;
     const directed = a.op === 'group' || a.op === 'jump' || a.op === 'deal';
     if (directed !== (a.delta !== undefined)) return false;
     switch (a.op) {
@@ -114,6 +134,11 @@ const BookCutStateSchema = z.strictObject({
       case 'slide': return source.mode === 'slide';
       case 'move': case 'turn': return source.mode === 'stair';
       case 'group': return source.mode === 'groups';
+      case 'link': return source.mode === 'links' && 'lines' in a.pose && a.leaf !== undefined && a.leaf < source.leaves.length
+        && a.flower !== undefined && a.flower < source.flowers.length && (a.pose.lines[a.leaf] === -1 || a.pose.lines[a.leaf] === a.flower);
+      case 'petal': case 'bloom': return source.mode === 'petals' && 'paint' in a.pose && a.flower !== undefined
+        && a.flower >= source.printed && a.flower < source.flowers.length
+        && (a.op !== 'bloom' || a.pose.paint[a.flower] === 0 || a.pose.paint[a.flower] === 511);
       case 'band': return source.mode === 'array' && 'bands' in a.pose && a.axis !== undefined && a.index !== undefined
         && a.index < (a.axis === 'row' ? source.height : source.width) && (a.pose.axis === null || a.pose.axis === a.axis)
         && (!a.pose.bands.includes(a.index) || a.pose.bands.at(-1) === a.index);
@@ -325,7 +350,7 @@ export type LessonPage = PageSource & {
     guidanceDone?: Record<string, 'hint' | 'example'>;
     /** 最近几次播放分开记，换过讲法后不能把先前的播完记在新方法上。 */
     guideVisits?: Record<string, GuideVisit[]>;
-    /** 只随这节课保存，键是小问的 practiceKey，不随原页笔迹跨话题。 */
+    /** 只随这节课保存。连线和染花共用起点 0 的图，其他教具按小问的 practiceKey 区分。 */
     cuts?: Record<string, BookCutState>;
   };
   /** 开放的:这一步请孩子做的(老师的「请」);没请就只能看和点字(课本页上也能画,抬笔不替他交) */
@@ -516,7 +541,8 @@ const BookLayers = { ...Layers, kid: Layers.kid.extend({
   guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
   guidanceDone: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
   guideVisits: z.record(z.string(), z.array(GuideVisitSchema).max(6)).optional(),
-  cuts: z.record(z.string().min(1).max(160), BookCutStateSchema).optional(),
+  cuts: z.record(z.string().min(1).max(160), BookCutStateSchema).refine(cuts => Object.entries(cuts).every(([key, cut]) =>
+    (cut.tool?.mode !== 'links' && cut.tool?.mode !== 'petals') || key.endsWith('/0'))).optional(),
 }) };
 export const LessonPageSchema = z.discriminatedUnion('kind', [BookSourceSchema.extend(BookLayers), PhotoSourceSchema.extend(Layers), CourseSourceSchema.extend(Layers), WorkbookSourceSchema.extend(Layers), WhiteSourceSchema.extend(Layers), LectureSourceSchema.extend(Layers)]);
 export const LessonSchema = z.object({

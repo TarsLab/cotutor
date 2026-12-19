@@ -21,6 +21,14 @@
 .bk-cut-grid:active { cursor: grabbing; }
 .bk-cut-grid[data-mode="rows"] { cursor: pointer; }
 .bk-cut-grid[data-mode="slide"] { cursor: ew-resize; }
+/* 行列阵列随原图比例放大，窄屏把上下空间也留给格子。 */
+.bk-cut-grid[data-mode="array"] {
+  width: auto; max-width: 100%; margin: auto; cursor: pointer;
+  max-height: min(520px, calc(100vh - var(--top) - var(--bottom) - 128px));
+}
+.bk-array-announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bk-cut-head .bk-array-task { display: flex; flex-wrap: wrap; line-height: 1.3; }
+.bk-array-task span { white-space: nowrap; }
 .bk-cut-grid[tabindex="-1"] { cursor: default; }
 .bk-cut-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .bk-cut-panel button {
@@ -30,6 +38,8 @@
 }
 .bk-cut-panel .bk-cut-close { white-space: nowrap; color: #526b61; background: transparent; }
 .bk-cut-panel .bk-cut-turn { color: #fff; background: #196963; }
+.bk-cut-panel .bk-array-row, .bk-cut-panel .bk-array-column { color: #196963; background: #d5f1e6; }
+.bk-cut-panel .bk-array-row[aria-pressed=true], .bk-cut-panel .bk-array-column[aria-pressed=true] { color: #fff; background: #196963; }
 .bk-math-board { position: relative; touch-action: none; }
 .bk-math-board .bk-cut-grid { cursor: default; }
 .bk-math-stock, .bk-cut-panel .bk-math-pile, .bk-cut-panel .bk-ride-car,
@@ -62,6 +72,7 @@
 }
 @media (max-width: 575px), (max-height: 565px) {
   .bk-cut-panel { padding: 8px; font-size: 15px; gap: 6px; border-radius: 16px; }
+  .bk-cut-grid[data-mode="array"] { max-height: calc(100vh - var(--top) - var(--bottom) - 166px); }
   .bk-cut-tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .bk-cut-tools[data-count="3"] button:last-child { grid-column: 1 / -1; }
   .bk-cut-tools[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -79,6 +90,7 @@
     grid-template-columns: minmax(0, 1fr) 186px; align-items: center; align-content: center;
   }
   .bk-cut-grid, .bk-math-board { grid-column: 1; grid-row: 1 / 3; }
+  .bk-cut-grid[data-mode="array"] { max-height: calc(100vh - var(--top) - var(--bottom) - 16px); }
   .bk-cut-head { align-self: end; }
   .bk-cut-tools { align-self: start; }
 }

@@ -5,6 +5,7 @@ import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } fro
 import { gridCells, gridToolProblem } from './book-grid.ts';
 
 const name = z.string().min(1).max(80);
+const bands = z.array(name).min(2).max(10);
 const box = PermilleBoxSchema.refine(b => b[0] < b[2] && b[1] < b[3], '讲解框须有宽高');
 const count = z.int().min(1).max(32);
 const cell = z.int().min(0).max(1023);
@@ -54,6 +55,8 @@ export const BookExplanationSchema = z.strictObject({
   /** 同题的追问印在解答下方时，按主讲法触点单独给出试做的上、下沿（整页千分比）。 */
   practiceRows: z.record(name, z.tuple([permille, permille])).optional(),
   targets: z.record(name, z.array(box).min(1).max(128)).optional(),
+  /** 同一幅方格图的原页行框和列框。几个小问共用图形，按各自的 light 演示圈法。 */
+  array: z.strictObject({ rows: bands, columns: bands }).optional(),
   grids: z.record(name, grid).optional(),
   /** fit 是要始终同屏的一块原图，例如同一则故事的全部插图。 */
   methods: z.array(z.strictObject({
@@ -104,8 +107,10 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
 type GuideSteps = BookExplanation['methods'][number]['steps'];
 function distributing(steps: GuideSteps, i: number) {
   const s = steps[i];
-  // 看题或验算时人数没有变化，静止的换乘图无需让孩子端持续传帧。
-  return s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0));
+  if (s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0))) return true;
+  // 起步就能看到一整组。接着圈其余各组时，按这句话的进度逐组添上。
+  return !s.tool && (s.light?.length ?? 0) > 1 && steps.some((entry, j) =>
+    entry.tool?.kind === 'array' && j < i && i < j + (entry.partSteps ?? steps.length));
 }
 
 /** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
@@ -113,7 +118,7 @@ export function movingSteps(method: BookExplanation['methods'][number]): number[
   return method.steps.flatMap((s, i) => s.motion || distributing(method.steps, i) || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
 }
 
-/** 分物跟着整句讲词匀速摆，不能把二三十个实物挤在一次移格的时间里。 */
+/** 分物、换乘、圈行列跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
 export function sharingSteps(method: BookExplanation['methods'][number]): number[] {
   return method.steps.flatMap((_, i) => distributing(method.steps, i) ? [i] : []);
 }
@@ -141,6 +146,7 @@ export type BookGuidePosition = z.infer<typeof BookGuidePositionSchema>;
 /** 文件过了形状检查，再核对它引的原格、图、位置。移格的末帧仍是同一批互不重叠的小方格。 */
 export function explanationProblems(e: BookExplanation, regions: readonly { id: string }[], area?: readonly number[]): string[] {
   const errors: string[] = [];
+  if (e.array && !e.methods[0].steps.some(s => s.tool?.kind === 'array')) errors.push('方格行列须对应主讲法的圈一圈入口');
   if (area && e.practiceBottom !== undefined && (e.practiceBottom <= area[1] || e.practiceBottom >= area[3]))
     errors.push('试做时露出的下沿须在题区内');
   for (const [hit, [top, bottom]] of Object.entries(e.practiceRows ?? {})) {

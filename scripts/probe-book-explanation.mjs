@@ -3,6 +3,7 @@
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
  * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
+ * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
@@ -311,7 +312,24 @@ async function probe() {
     if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
     return { run, image };
   }
-  if (process.argv.includes('--math-tools') || process.argv.includes('--ride')) {
+  async function dragGrid(x, y, dx, dy) {
+    if (engine === 'chromium') {
+      const touch = await page.context().newCDPSession(page);
+      try {
+        for (let i = 0; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', {
+          type: i ? 'touchMove' : 'touchStart',
+          touchPoints: [{ x: x + dx * i / 6, y: y + dy * i / 6 }],
+        });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally { await touch.detach(); }
+      return;
+    }
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+  }
+  if (process.argv.includes('--math-tools') || process.argv.includes('--ride') || process.argv.includes('--array')) {
     const button = name => stage.locator('.bk-cut-' + name);
     const move = name => stage.locator('.bk-math-' + name).tap({ timeout: 5000 });
     const pile = i => stage.locator('.bk-math-pile[data-pile="' + i + '"]');
@@ -352,6 +370,111 @@ async function probe() {
       const text = run.prompt.match(pattern)?.[0];
       assert.ok(text, label + ' ' + run.prompt.slice(-2100));
       if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
+    }
+    async function circleGroups() {
+      const { gridTools, moving, sharing } = await materialSent.promise;
+      const grid = button('grid');
+      async function cell(row, column, across = 0, down = 0) {
+        const box = await grid.boundingBox();
+        const { left, top, unit } = await grid.evaluate(c => ({
+          left: +c.dataset.left / c.width, top: +c.dataset.top / c.height, unit: +c.dataset.unit / c.width,
+        }));
+        const size = unit * box.width;
+        const x = box.x + left * box.width + (column + .5) * size, y = box.y + top * box.height + (row + .5) * size;
+        if (across || down) await dragGrid(x, y, across * size, down * size);
+        else await page.touchscreen.tap(x, y);
+      }
+      async function check(axis, bands) {
+        await state('axis', axis);
+        await state('bands', bands);
+      }
+      async function enter(id, from, each) {
+        await open(id, from, '圈一圈');
+        const size = id === '81-2' ? { height: 8, width: 7 } : { height: 6, width: 9 };
+        assert.deepEqual(gridTools[key], { mode: 'array', ...size, ...(each && { each }) });
+        assert.ok((await button('head').textContent()).includes(each ? '每' + each + '格' : '一共有几格'));
+        await check('', '');
+        assert.equal(await panel.locator('[aria-pressed="true"]').count(), 0);
+      }
+      assert.deepEqual(moving['81-2'], [[1,3,5], []]);
+      assert.deepEqual(sharing['82-1'], [[2,4]]);
+      await enter('81-2', 0);
+      await cell(1, 3);
+      await check('', '');
+      await stage.locator('.bk-array-column').tap();
+      await check('column', '3');
+      await enter('81-2', 2, 8);
+      await cell(2, 1, 4);
+      await check('row', '2');
+      await cell(0, 3);
+      await check('row', '2,0');
+      await shot('先圈两行');
+      await cell(1, 1, 0, 5);
+      await check('column', '1');
+      await button('undo').tap();
+      await check('row', '2,0');
+      await cell(2, 2);
+      await check('row', '0');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 0);
+      await submit('交横圈', /方格分组，孩子.*圈第3行.*圈第1行.*改为竖着圈第2列.*退一步，恢复第3、1行.*取消第3行的圈.*最后横着圈了1组，每组7格。.*还没圈。/u);
+      await play('hint', '.bk-guide-array[data-axis="column"][data-bands="0"]', '示范只圈一列');
+      await check('row', '0');
+      await button('demo').tap();
+      // 每圈只停几百毫秒，按屏幕帧等第三圈，避免普通定位器轮询时恰好错过。
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#st-frame').contentDocument;
+        const n = view.querySelectorAll('.bk-guide-array[data-axis="column"] rect').length;
+        return n >= 3 && n < 7;
+      }, null, { timeout: 24000 });
+      await page.locator('#st-pp.on').tap();
+      await page.locator('#st-pp:not(.on)').waitFor();
+      const count = await guide.locator('.bk-guide-array rect').count();
+      assert.ok(count >= 3 && count < 7);
+      await shot('逐列圈到一半');
+      const prompt = await ask('圈列示范中提问', false, false);
+      assert.ok(prompt.includes('方格示范中，标亮第' + Array.from({ length: count }, (_, i) => i + 1).join('、') + '列，' + count + '组，每组8格'));
+      assert.match(prompt, /孩子的圈图暂时收起.*最后横着圈了1组，每组7格/u);
+      if (await guide.isVisible()) await page.locator('#st-guide-close').tap();
+      await check('row', '0');
+      await enter('81-2', 4, 7);
+      await stage.locator('.bk-array-row').tap();
+      await cell(4, 2);
+      await check('row', '4');
+      await button('demo').tap();
+      await guide.locator('.bk-guide-array[data-axis="row"]').waitFor();
+      await page.locator('#st-guide-other').tap();
+      await stage.locator('.bk-guide[data-method="想乘法"][data-from="2"]').waitFor();
+      assert.equal(await guide.locator('.bk-guide-array').count(), 0);
+      await page.locator('#st-guide-close').tap();
+      await check('row', '4');
+      await enter('82-1', 0, 9);
+      await cell(0, 0, 5);
+      await check('row', '0');
+      await enter('82-1', 1, 9);
+      await play('example', '.bk-guide-array[data-axis="row"][data-bands="0,1,2,3,4,5"]', '示范圈六行');
+      await check('', '');
+      await enter('82-1', 3, 6);
+      await stage.locator('.bk-array-column').tap();
+      for (let i = 8; i >= 0; i--) await cell(1, i);
+      const all = '8,7,6,5,4,3,2,1,0';
+      await check('column', all);
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+        await page.setViewportSize(viewport);
+        await check('column', all);
+        await shot('圈列' + viewport.width);
+        assert.ok(await panel.evaluate(el => [...el.querySelectorAll('canvas, .bk-cut-tools button, .bk-cut-close')].every(child => {
+          const r = child.getBoundingClientRect();
+          return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44 && child.scrollWidth <= child.clientWidth;
+        })), '转屏后方格和按钮看全 ' + viewport.width);
+      }
+      await button('reset').tap(); await check('', '');
+      await button('undo').tap(); await check('column', all);
+      await submit('交竖圈', /方格分组，孩子.*重来.*退一步.*最后竖着圈了9组，每组6格。按圈的先后是第9、8、7、6、5、4、3、2、1列。所有方格都圈到了。/u);
+      await open('81-2', 2, '圈一圈'); await check('row', '0');
+      await open('81-2', 0, '圈一圈'); await check('column', '3');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 3);
+      assert.deepEqual(failures, []);
+      console.log(engine + ' 通过。两页六个圈选入口、换方向、取消与撤回、提示和换法、示范定格、转屏、跨页返回及两次交图。');
     }
     async function changeRides() {
       const { gridTools } = await materialSent.promise;
@@ -424,6 +547,7 @@ async function probe() {
       console.log(engine + ' 通过。换乘提示、两种示范、定格追问、混舱与集中候车、转屏、两次交图与操作过程。');
     }
     try {
+      if (process.argv.includes('--array')) return await circleGroups();
       if (process.argv.includes('--ride')) return await changeRides();
       await open('76-1.4', 0, '摆一摆');
       await state('groups', 2);
@@ -507,21 +631,7 @@ async function probe() {
     const position = (x, y, n) => stage.locator('.bk-cut-grid[data-x="' + x + '"][data-y="' + y + '"][data-turns="' + n + '"]').waitFor({ timeout: 5000 });
     const drag = async (x, y, dx, dy) => {
       const box = await grid.boundingBox(), unit = box.width / 11;
-      if (engine === 'chromium') {
-        const touch = await page.context().newCDPSession(page);
-        try {
-          for (let i = 0; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', {
-            type: i ? 'touchMove' : 'touchStart',
-            touchPoints: [{ x: box.x + (x + dx * i / 6) * unit, y: box.y + (y + dy * i / 6) * unit }],
-          });
-          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        } finally { await touch.detach(); }
-        return;
-      }
-      await page.mouse.move(box.x + x * unit, box.y + y * unit);
-      await page.mouse.down();
-      await page.mouse.move(box.x + (x + dx) * unit, box.y + (y + dy) * unit, { steps: 6 });
-      await page.mouse.up();
+      await dragGrid(box.x + x * unit, box.y + y * unit, dx * unit, dy * unit);
     };
     await button('open').tap({ timeout: 5000 });
     await position(0, 1, 0);

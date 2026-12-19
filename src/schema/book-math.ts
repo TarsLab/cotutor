@@ -10,6 +10,7 @@ const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = 
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
 const ride = { cabins: z.int().min(2).max(5), each: z.int().min(2).max(6), seats: z.int().min(2).max(4) };
 export const MathCueSchema = z.union([
+  z.strictObject({ kind: z.literal('array'), each: parts.optional() }),
   z.strictObject({ kind: z.literal('groups') }),
   z.strictObject({ kind: z.literal('jump'), start: position }),
   z.strictObject({ kind: z.literal('share'), parts, demo }),
@@ -24,6 +25,8 @@ export const ShareFrameSchema = z.strictObject({
   item, total, piles: z.array(z.int().min(0).max(36)).min(1).max(10),
 }).refine(s => s.piles.reduce((a, b) => a + b, 0) <= s.total, '各盘合计不能多于原物');
 const tools = z.union([
+  z.strictObject({ mode: z.literal('array'), height: parts, width: parts, each: parts.optional() })
+    .refine(t => t.each === undefined || t.each === t.height || t.each === t.width),
   rideTool,
   z.strictObject({ mode: z.literal('groups'), each, from: z.int().min(0).max(12) }),
   z.strictObject({ mode: z.literal('jump'), start: position, stride: z.int().min(1).max(100) }),
@@ -33,6 +36,66 @@ const tools = z.union([
 export const BookMathToolSchema = z.union([BookGridToolSchema, tools]);
 export type BookMathTool = z.infer<typeof BookMathToolSchema>;
 type Steps = BookExplanation['methods'][number]['steps'];
+
+/** 从原页亮框辨认这步圈了哪些行或列。算式、答题格等其它框仍照常描亮。 */
+export function arrayBands(script: BookExplanation, cue: Steps[number]) {
+  if (!script.array || !cue.light) return;
+  const { rows, columns } = script.array;
+  const indices = (names: string[]) => cue.light!.map(k => names.indexOf(k)).filter(i => i >= 0);
+  const horizontal = indices(rows), vertical = indices(columns);
+  if (!!horizontal.length === !!vertical.length) return;
+  return horizontal.length ? { axis: 'row' as const, bands: horizontal } : { axis: 'column' as const, bands: vertical };
+}
+
+/** 只保留本段已经圈过的组。按句中进度添圈，提问定格和画面用同一份编号。 */
+export function arrayAt(script: BookExplanation, method: BookExplanation['methods'][number], from: number, step: number, fraction: number) {
+  const cue = method.steps[step], end = cue && arrayBands(script, cue);
+  if (!end || step <= from || cue.tool || fraction >= 1) return end;
+  const before = arrayBands(script, method.steps[step - 1]);
+  const keep = before?.axis === end.axis ? before.bands.length : 0;
+  const added = Math.floor((end.bands.length - keep) * Math.min(1, Math.max(0, fraction / .88)));
+  return { axis: end.axis, bands: end.bands.slice(0, keep + added) };
+}
+
+/** 行框、列框来自同一张图，不能用互不相干的两排格子拼出一个除法题。坐标允许保留一位小数。 */
+function compileArray(e: BookExplanation, part: Steps): BookMathTool | string {
+  if (!e.array) return '圈一圈须指定原图的行和列';
+  const { rows, columns } = e.array, height = rows.length, width = columns.length;
+  const target = (key: string) => {
+    const boxes = e.targets?.[key];
+    return Object.hasOwn(e.targets ?? {}, key) && boxes?.length === 1 ? boxes[0] : undefined;
+  };
+  const first = target(rows[0]), last = target(rows.at(-1)!);
+  if (!first || !last) return '圈一圈找不到原图的行框';
+  const [l, t, r] = first, b = last[3];
+  const matches = (name: string, expected: number[]) => {
+    const box = target(name);
+    return box && box.every((v, i) => Math.abs(v - expected[i]) <= .11);
+  };
+  const x = (i: number) => l + (r - l) * i / width, y = (i: number) => t + (b - t) * i / height;
+  if (new Set([...rows, ...columns]).size !== height + width ||
+      !rows.every((key, i) => matches(key, [l, y(i), r, y(i + 1)])) ||
+      !columns.every((key, i) => matches(key, [x(i), t, x(i + 1), b])))
+    return '圈一圈的行列须按从上到下、从左到右等分同一幅方格图';
+  const entry = part[0], limits = entry.hit && e.practiceRows?.[entry.hit];
+  if (t < (limits ? limits[0] : 0) || b > (limits ? limits[1] : e.practiceBottom ?? 1000))
+    return '圈一圈的原图须在试做范围内';
+  const axis = arrayBands(e, entry)?.axis;
+  const each = entry.tool?.kind === 'array' ? entry.tool.each : undefined;
+  if (each !== undefined && each !== (axis === 'row' ? width : height)) return '圈一圈的每组格数与示范方向不符';
+  const count = axis === 'row' ? height : width;
+  let previous: number[] = [];
+  for (const [i, s] of part.entries()) {
+    const frame = arrayBands(e, s);
+    if (!frame || frame.axis !== axis || s.grid || (s.tool && s.tool.kind !== 'array') ||
+        new Set(frame.bands).size !== frame.bands.length || previous.some((n, j) => frame.bands[j] !== n))
+      return '圈一圈须沿同一方向逐组圈，不能重圈、换向或丢掉已经圈过的组';
+    if (i < (entry.hintSteps ?? 0) && frame.bands.length === count) return '圈一圈提示须留给孩子继续圈';
+    previous = frame.bands;
+  }
+  if (previous.length !== count) return '圈一圈的示范结束时须圈完所有组';
+  return { mode: 'array', height, width, ...(each !== undefined && { each }) };
+}
 
 /** 按配音进度还原当时的车。新车随第一位乘客出现，提示时不会出现整排空车。 */
 export function rideAt(script: BookExplanation, method: BookExplanation['methods'][number], step: number, fraction: number) {
@@ -112,9 +175,13 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   const entry = method.steps[start];
   const end = start + (entry.partSteps ?? method.steps.length - start);
   const part = method.steps.slice(start, end);
-  // 花朵数轴可从第二跳单独点入，仍属于第一问。后一个入口必须明示结束在同一处。
-  if (end > method.steps.length || part.some((s, i) => i && s.hit && (cue.kind !== 'jump' || !s.partSteps || start + i + s.partSteps !== end)))
+  // 数轴的第二跳、圈行列的第一道算式可单独点入。后一个入口必须明示结束在同一处。
+  const nested = (s: Steps[number]) => cue.kind === 'jump' ||
+    (cue.kind === 'array' && !step.hit && s.tool?.kind === 'array' && s.tool.each === cue.each);
+  if (end > method.steps.length || part.some((s, i) => i && s.hit &&
+      (!nested(s) || !s.partSteps || start + i + s.partSteps !== end)))
     return '教具的示范不能跨到另一问，请核对 partSteps';
+  if (cue.kind === 'array') return compileArray(e, part);
   if (cue.kind === 'groups') {
     const g = step.groups;
     if (!g || g.each > 10 || part.some(({ groups: p }) => p && (p.each !== g.each || p.from > 12 || p.to > 12 || Math.abs(p.to - p.from) !== 1)))

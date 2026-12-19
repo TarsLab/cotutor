@@ -8,6 +8,7 @@ import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTo
 import { MathCanvas, MathControls, drawMath } from './book-math.tsx';
 import { RideCanvas, RideControls } from './book-ride.tsx';
 import { drawRide } from './book-ride-draw.ts';
+import { ArrayCanvas, ArrayControls, arrayInstruction, drawArray, type ArrayChoice } from './book-array.tsx';
 import './book-cut.css';
 
 const cols = 11, rows = 7;
@@ -25,6 +26,7 @@ function rowSpan(tool: BookGridTool, pose: BookGridPose, row: number) {
   return { x: lit && 'shift' in pose ? x + pose.shift : x, width, lit };
 }
 function atStart(tool: BookMathTool, p: BookGridPose) {
+  if ('bands' in p) return !p.bands.length;
   if ('rows' in p) return !p.rows.length;
   if ('shift' in p) return p.shift === 0;
   if ('groups' in p) return tool.mode === 'groups' && p.groups === tool.from;
@@ -35,6 +37,7 @@ function atStart(tool: BookMathTool, p: BookGridPose) {
   return 'turns' in start && p.x === start.x && p.y === start.y && p.turns === start.turns;
 }
 function instruction(tool: BookMathTool) {
+  if (tool.mode === 'array') return gridLabels.array;
   if (tool.mode === 'groups') return '每组' + tool.each + '个，添一组或拿一组';
   if (tool.mode === 'jump') return '从' + tool.start + '出发，每次跳' + tool.stride;
   if (tool.mode === 'share') return '点盘子，' + ('parts' in tool ? '平均分成' + tool.parts + '份' : '每盘放' + tool.each + '个');
@@ -53,6 +56,10 @@ type Turn = { from: BookCutPose; left: number };
 
 /** 题图左上角为 (x,y)，教具共用 11:7 的画布。 */
 export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+  if (tool.mode === 'array') {
+    if ('bands' in pose) drawArray(ctx, tool, pose, x, y, width, cutHeight(width));
+    return;
+  }
   if (tool.mode === 'ride') {
     if ('cars' in pose) drawRide(ctx, tool, pose, x, y, width);
     return;
@@ -278,23 +285,27 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
 export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, suggestion, readonly }: Props) {
   const { pose } = state, { mode } = tool;
   const [take, setTake] = useState(false);
+  const [choice, choose] = useState<ArrayChoice>();
   const taking = take && 'piles' in pose && pose.piles.some(Boolean);
   const controls = 'rows' in tool ? Number(mode === 'stair') : 'parts' in tool ? 1 : 2;
-  const onAction = (a: BookCutAction) => { setTake(false); send(a); };
+  const onAction = (a: BookCutAction) => { setTake(false); choose(undefined); send(a); };
+  const array = tool.mode === 'array' && 'bands' in pose && { tool, pose, choice, choose, onAction };
   const stop = (e: PointerEvent) => e.stopPropagation();
   return <div className="bk-cut-backdrop" onPointerDown={stop} onPointerMove={stop} onPointerUp={stop}
     onPointerCancel={stop} onWheel={e => e.stopPropagation()}>
     <section className="bk-cut-panel" aria-label={gridLabels[mode]}>
       <div className="bk-cut-head">
-        <span>{readonly ? gridLabels[mode] : taking ? '点盘子，收回一个' : instruction(tool)}</span>
+        <span>{readonly ? gridLabels[mode] : array ? arrayInstruction(array.tool, array.pose, choice) : taking ? '点盘子，收回一个' : instruction(tool)}</span>
         {!readonly && <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>收起</button>}
       </div>
       {'rows' in tool ? <GridCanvas tool={tool} state={state} onAction={onAction} readonly={readonly} />
+        : tool.mode === 'array' ? array && <ArrayCanvas {...array} readonly={readonly} />
         : tool.mode === 'ride' ? 'cars' in pose && <RideCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} />
         : <MathCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} taking={taking} />}
       {!readonly && <div className="bk-cut-tools" data-count={3 + controls + Number(!!onHint)}>
         {mode === 'stair' && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
-        {tool.mode === 'ride' ? 'cars' in pose && <RideControls tool={tool} pose={pose} onAction={onAction} />
+        {tool.mode === 'array' ? array && <ArrayControls {...array} />
+          : tool.mode === 'ride' ? 'cars' in pose && <RideControls tool={tool} pose={pose} onAction={onAction} />
           : !('rows' in tool) && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>
         <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose)} onClick={() => onAction({ op: 'reset' })}>重来</button>

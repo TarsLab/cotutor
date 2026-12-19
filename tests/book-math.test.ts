@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
+  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -20,7 +20,8 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
   return [tool.mode];
 }) ?? []);
-assert.deepEqual(all, ['jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'share', 'share', 'share', 'ride']);
+assert.deepEqual(all, ['jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'share',
+  'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
 assert.deepEqual(practiceTool(jump, 9), { mode: 'jump', start: 80, stride: 8 });
@@ -103,4 +104,45 @@ reject('83-1', 0, e => { e.methods[0].steps[4].hintSteps = 2; }, /换乘提示/)
 delete together.steps[0].tool;
 assert.match(explanationProblems(wheel, []).join(''), /须有整题的换乘教具/);
 check('换乘示范不越过遮挡线，不丢人、不重坐，提示不能提前摆完车', true);
+
+const a = script('81-2'), b = script('82-1');
+const [direct, inverse] = a.methods, [sixNine] = b.methods;
+const original = { mode: 'array', height: 8, width: 7 };
+assert.deepEqual(practiceTool(a, 0), original);
+assert.deepEqual(practiceTool(a, 2), { ...original, each: 8 });
+assert.deepEqual(practiceTool(a, 4), { ...original, each: 7 });
+assert.equal(practiceTool(a, 3), undefined);
+for (const start of [0, 1, 3])
+  assert.deepEqual(practiceTool(b, start), { mode: 'array', height: 6, width: 9, each: start === 3 ? 6 : 9 });
+assert.ok(stepWords(direct.steps[4]).includes('动手「圈一圈」每 7 格一组'));
+assert.deepEqual(movingSteps(direct), [1, 3, 5]);
+assert.deepEqual(sharingSteps(direct), [1, 3, 5]);
+assert.deepEqual(movingSteps(inverse), []);
+assert.deepEqual(sharingSteps(sixNine), [2, 4]);
+assert.deepEqual(arrayAt(a, direct, 2, 2, 1), { axis: 'column', bands: [0] });
+assert.deepEqual(arrayAt(a, direct, 2, 3, .44), { axis: 'column', bands: [0, 1, 2, 3] });
+assert.deepEqual(arrayAt(a, direct, 4, 5, 1), { axis: 'row', bands: [0, 1, 2, 3, 4, 5, 6, 7] });
+assert.equal(arrayAt(a, inverse, 2, 3, 1), undefined);
+assert.deepEqual(arrayAt(b, sixNine, 0, 1, 1), { axis: 'row', bands: [0] });
+assert.deepEqual(arrayAt(b, sixNine, 3, 4, 0), { axis: 'column', bands: [0] });
+assert.equal(homeworkDemo(a, direct.id, direct.name), null);
+const borrowed = homeworkDemo(b, sixNine.id, sixNine.name)!;
+assert.equal(borrowed.array, undefined);
+assert.equal(borrowed.methods[0].steps[0].tool, undefined);
+assert.deepEqual(Object.keys(borrowed.targets!), ['原图第一行', '五十四除以九']);
+check('两幅图的六个入口只带图形和题设。圈数随讲词推进，想乘法和作业借图不带整图的圈法', true);
+
+for (const bad of [{ each: 5 }, { width: 1 }, { height: 11 }, { axis: 'column' }, { bands: [1] }])
+  assert.equal(BookMathToolSchema.safeParse({ ...original, ...bad }).success, false);
+reject('81-2', 0, e => { delete e.array; }, /指定原图/);
+reject('81-2', 0, e => { e.array!.columns.reverse(); }, /等分/);
+reject('81-2', 0, e => { e.targets!.方格第一行[0][2] -= 6; }, /等分/);
+reject('81-2', 0, e => { e.practiceBottom = 210; }, /试做范围/);
+reject('81-2', 0, e => { e.methods[0].steps[0].partSteps = 4; }, /跨到另一问/);
+reject('81-2', 2, e => { e.methods[0].steps[2].tool = { kind: 'array', each: 7 }; }, /每组格数/);
+reject('81-2', 2, e => { e.methods[0].steps[2].light = [...e.array!.columns]; }, /提示/);
+reject('81-2', 4, e => { e.methods[0].steps[5].light!.push('方格第一列'); }, /同一方向/);
+reject('82-1', 3, e => { e.methods[0].steps[4].light!.push('原图第一列'); }, /重圈/);
+reject('82-1', 1, e => { e.methods[0].steps[2].light!.pop(); }, /圈完所有组/);
+check('拒绝行列错位、串问、题设和圈法矛盾、提前圈完、横竖混圈、重圈和漏圈', true);
 done();

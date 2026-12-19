@@ -5,10 +5,12 @@
 import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
 export const gridLabels: Record<BookMathTool['mode'], string> = {
-  rows: '数一数', slide: '移一移', stair: '拼一拼', groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
+  rows: '数一数', slide: '移一移', stair: '拼一拼', array: '圈一圈',
+  groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
 };
 
 export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
+  if ('bands' in pose) return 'array';
   if ('groups' in pose) return 'groups';
   if ('jumps' in pose) return 'jump';
   if ('piles' in pose) return 'share';
@@ -35,6 +37,7 @@ function cutParts(tool: CutTool) {
 }
 
 export function gridStart(tool: BookMathTool): BookGridPose {
+  if (tool.mode === 'array') return { axis: null, bands: [] };
   if (tool.mode === 'groups') return { groups: tool.from };
   if (tool.mode === 'jump') return { jumps: [] };
   // 按每份几个来分时，盘数由孩子自己添。开局只给一个空盘。

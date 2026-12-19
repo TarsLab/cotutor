@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { rideAt, shareAt } from '../../schema/book-math.ts';
+import { arrayAt, arrayBands, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -205,6 +205,9 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
   const tool = cue.ride && g.script.methods[0].steps[0].tool;
   const scene = tool?.kind === 'ride' && g.script.targets?.[tool.at]?.[0];
   if (scene && boxes.every(b => b[1] < scene[3])) boxes.push(scene);
+  // 圈到哪一行都看整幅方格，避免窗口跟着第一行或第一列移动。
+  if (g.script.array && arrayBands(g.script, cue))
+    boxes.push(...g.script.array.rows.flatMap(name => g.script.targets?.[name] ?? []));
   if (!boxes.length) return whole;
   return [Math.min(...boxes.map(b => b[0])), g.top + Math.min(...boxes.map(b => b[1])) * g.sy,
     Math.max(...boxes.map(b => b[2])), g.top + Math.max(...boxes.map(b => b[3])) * g.sy];
@@ -358,9 +361,12 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const card = room >= 38 ? Math.min(48, room) : 48;
   const previous = shown.at(-2), fraction = example ? play.fraction : undefined;
   const ride = cue.ride && rideAt(guide.script, method, step, play.fraction);
+  const array = guide.script.array, circles = array && arrayAt(guide.script, method, play.from, step, play.fraction);
+  const names = circles && array && (circles.axis === 'row' ? array.rows : array.columns);
   const boxes = (keys?: string[]) => keys?.flatMap(k => guide.script.targets?.[k] ?? []) ?? [];
-  const tints = boxes(cue.tint), lights = boxes(cue.light);
-  const tint = reveal(tints, boxes(previous?.tint), fraction), light = reveal(lights, boxes(previous?.light), fraction);
+  const ordinary = (keys?: string[]) => boxes(names ? keys?.filter(k => !names.includes(k)) : keys);
+  const tints = boxes(cue.tint), lights = ordinary(cue.light);
+  const tint = reveal(tints, boxes(previous?.tint), fraction), light = reveal(lights, ordinary(previous?.light), fraction);
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
     {tints.map(([l, t, r, b], i) =>
       <ellipse className="bk-guide-tint" key={i} cx={(l + r) / 2} cy={(t + b) / 2 * guide.sy}
@@ -375,6 +381,14 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
       return <line className="bk-guide-link" key={from + '.' + to} x1={start[0] + dx * sa} y1={(start[1] + dy * sa) * guide.sy}
         x2={end[0] - dx * sb} y2={(end[1] - dy * sb) * guide.sy} stroke="#a44a23" strokeWidth="2.8" strokeLinecap="round" />;
     })}
+    {circles && names && <g className="bk-guide-array" data-axis={circles.axis} data-bands={circles.bands.join(',')}>
+      {circles.bands.map(i => {
+        const [l, t, r, b] = guide.script.targets![names[i]][0];
+        const w = r - l, h = (b - t) * guide.sy, pad = Math.min(2.4, w / 10, h / 10);
+        return <rect key={i} x={l + pad} y={t * guide.sy + pad} width={w - 2 * pad} height={h - 2 * pad}
+          rx={Math.min(w, h) * .36} fill="#ffbd47" fillOpacity={.26} stroke="#b5521a" strokeWidth={pad} />;
+      })}
+    </g>}
     {lights.map((b, i) => {
       const width = b[2] - b[0], height = (b[3] - b[1]) * guide.sy, length = 2 * (width + height), t = light(b);
       return <rect className="bk-guide-light" key={i} x={b[0]} y={b[1] * guide.sy} width={width} height={height}

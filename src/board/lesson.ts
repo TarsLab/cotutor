@@ -20,7 +20,7 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 随书教具:方格、摆组、跳数、分物和换乘按小问记。播放随书讲解不改孩子的摆法。
+ *  - 随书教具:方格、圈行列、摆组、跳数、分物和换乘按小问记。播放随书讲解不改孩子的摆法。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
@@ -360,6 +360,7 @@ export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey
 function sameGridPose(a: BookGridPose, b: BookGridPose) {
   const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
   if ('groups' in a) return 'groups' in b && a.groups === b.groups;
+  if ('bands' in a) return 'bands' in b && a.axis === b.axis && same(a.bands, b.bands);
   if ('jumps' in a) return 'jumps' in b && same(a.jumps, b.jumps);
   if ('piles' in a) return 'piles' in b && same(a.piles, b.piles);
   if ('cars' in a) return 'cars' in b && a.gathered === b.gathered && a.cars.length === b.cars.length
@@ -373,6 +374,14 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
 function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
   if ('groups' in pose) return tool.mode === 'groups' && Number.isInteger(pose.groups) && pose.groups >= 0 && pose.groups <= 12
     ? pose : undefined;
+  if ('bands' in pose) {
+    if (tool.mode !== 'array' || ![tool.height, tool.width].every(n => Number.isInteger(n) && n >= 2 && n <= 10)) return;
+    if (tool.each !== undefined && tool.each !== tool.height && tool.each !== tool.width) return;
+    const { axis, bands } = pose;
+    if (!bands.length) return axis === null ? pose : undefined;
+    const limit = axis === 'row' ? tool.height : axis === 'column' ? tool.width : 0;
+    return new Set(bands).size === bands.length && bands.every(i => Number.isInteger(i) && i >= 0 && i < limit) ? pose : undefined;
+  }
   if ('jumps' in pose) {
     if (tool.mode !== 'jump' || pose.jumps.length > 20) return;
     return pose.jumps.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 100
@@ -404,6 +413,9 @@ function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): B
 
 /** 只有最早的三幅方格图可以不带工具配置。 */
 const oldGridTool = (mode: BookMathTool['mode']) => mode === 'rows' || mode === 'slide' || mode === 'stair' ? legacyGrid(mode) : undefined;
+
+const toggleGridBand = (selected: number[], index: number) =>
+  selected.includes(index) ? selected.filter(i => i !== index) : [...selected, index];
 
 /** 一题可以有几幅图。只更新本小问，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
@@ -459,10 +471,12 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
       if (!('cars' in before) || !Number.isInteger(action.car) || action.car < 0 || action.car >= before.cars.length) return l;
       pose = { ...before, cars: before.cars.map((car, i) => i === action.car ? [...car, action.cabin] : car) };
       break;
-    case 'row': {
-      if (!('rows' in before)) return l;
-      const { rows } = before, { row } = action;
-      pose = { rows: rows.includes(row) ? rows.filter(i => i !== row) : [...rows, row] };
+    case 'row': if ('rows' in before) pose = { rows: toggleGridBand(before.rows, action.row) }; break;
+    case 'band': {
+      if (!('bands' in before)) return l;
+      const { axis, index } = action;
+      const bands = before.axis === axis ? toggleGridBand(before.bands, index) : [index];
+      pose = { axis: bands.length ? axis : null, bands };
       break;
     }
     case 'slide': if ('shift' in before) pose = { shift: action.shift }; break;
@@ -477,6 +491,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
   const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
     ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
+    ...(op === 'band' && { axis: action.axis, index: action.index }),
     ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }

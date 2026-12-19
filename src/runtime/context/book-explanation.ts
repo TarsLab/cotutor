@@ -1,6 +1,6 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
 import {
-  gridTarget, guideEnd, guideLinks, guideStarts, practiceTool, rideAt, shareAt, walkZones,
+  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, practiceTool, rideAt, shareAt, walkZones,
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
@@ -61,7 +61,7 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   }
   // “我自己试试”和“我自己试了，还是不会”对按钮的要求相反。只管这一轮，孩子仍可自己点题下的帮助。
   const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
-  const solo = /(?:(?:自己|独立)(?:先|再|来)?|让我先?)(?:来|分组|换车|([试数移拼摆跳分换想做算讲])(?:一?\1)?看?)(?:一下|一会儿?)?[吧呀啊]?$/u.test(intent)
+  const solo = /(?:(?:自己|独立)(?:先|再|来)?|让我先?)(?:来|分组|换车|([试数圈移拼摆跳分换想做算讲])(?:一?\1)?看?)(?:一下|一会儿?)?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
   // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
   const partial = /(?:别|不要|不用)(?:讲完|讲下去|(?:告诉我|(?:给我)?(?:说|讲)(?:出)?)(?:答案|结果))/u.test(intent)
@@ -329,7 +329,36 @@ function rowNames(rows: number[]) {
   return '第' + rows.map(row => row + 1).sort((a, b) => a - b).join('、') + '排';
 }
 
-function practiceAction(tool: BookMathTool, { op, pose, row, pile, delta, cabin, car }: BookCutState['actions'][number], from?: BookGridPose) {
+type BandAxis = NonNullable<Extract<BookGridPose, { bands: number[] }>['axis']>;
+
+/** 圈选顺序留着，不能像点亮整排那样从上到下重排。 */
+function bandNames(axis: BandAxis, bands: number[]) {
+  return '第' + bands.map(i => i + 1).join('、') + (axis === 'row' ? '行' : '列');
+}
+
+function arrayGroups(axis: BandAxis, { height, width }: { height: number; width: number }, count = axis === 'row' ? height : width) {
+  return count + '组，每组' + (axis === 'row' ? width : height) + '格';
+}
+
+/** 一幅图能圈十组。最近六步全在看过提示之后时，也交代提示前已经圈到了哪里。 */
+function arrayBeforeHelp(actions: BookCutState['actions'], start: number) {
+  const i = actions.findIndex(a => a.visit || a.started || a.done);
+  if (i <= 0 || i > start) return '';
+  const pose = actions[i - 1].pose;
+  return 'bands' in pose && pose.axis ? '本小问还没有播放记录时，孩子已圈了' + bandNames(pose.axis, pose.bands) + '。' : '';
+}
+
+function practiceAction(tool: BookMathTool, step: BookCutState['actions'][number], from?: BookGridPose) {
+  const { op, pose, row, pile, delta, cabin, car, axis, index } = step;
+  if ('bands' in pose) {
+    if (op === 'undo') return '退一步，' + (pose.axis ? '恢复' + bandNames(pose.axis, pose.bands) : '回到没圈的图');
+    if (op === 'band' && axis && index !== undefined) {
+      const name = bandNames(axis, [index]);
+      if (!pose.bands.includes(index)) return '取消' + name + '的圈';
+      const changed = from && 'bands' in from && from.axis && from.axis !== axis;
+      return (changed ? '改为' + (axis === 'row' ? '横着' : '竖着') : '') + '圈' + name;
+    }
+  }
   if (op === 'undo') return '退一步';
   if (op === 'reset') return '重来';
   if (op === 'group') return delta === 1 ? '添1组' : '拿走1组';
@@ -472,6 +501,15 @@ function rideWords(tool: RideTool, pose: RidePose) {
 }
 
 function practiceResult(tool: BookMathTool, target: GridTarget, pose: BookGridPose, last: boolean) {
+  if (tool.mode === 'array') {
+    if (!last || !('bands' in pose)) return '';
+    const { axis, bands } = pose;
+    if (!axis) return '最后图上没有圈。';
+    const count = axis === 'row' ? tool.height : tool.width;
+    const left = Array.from({ length: count }, (_, i) => i).filter(i => !bands.includes(i));
+    return '最后' + (axis === 'row' ? '横着' : '竖着') + '圈了' + arrayGroups(axis, tool, bands.length)
+      + '。按圈的先后是' + bandNames(axis, bands) + '。' + (left.length ? bandNames(axis, left) + '还没圈。' : '所有方格都圈到了。');
+  }
   if (tool.mode === 'ride') return last && 'cars' in pose ? '最后' + rideWords(tool, pose) + '。' : '';
   if (tool.mode === 'groups') {
     if (!('groups' in pose)) return '';
@@ -492,6 +530,8 @@ function practiceResult(tool: BookMathTool, target: GridTarget, pose: BookGridPo
 }
 
 function practiceStart(tool: BookMathTool) {
+  if (tool.mode === 'array') return '原图' + tool.height + '行' + tool.width + '列。'
+    + (tool.each ? '本问给定每组' + tool.each + '格。' : '');
   if (tool.mode === 'ride') return '原有' + tool.cabins + '只轿厢，每舱' + tool.each + '人，每辆车坐' + tool.seats + '人。';
   if (tool.mode === 'groups') return '起初' + tool.from + '组，每组' + tool.each + '个。';
   if (tool.mode === 'jump') return '从' + tool.start + '起跳，每跳' + tool.stride + '。';
@@ -512,11 +552,12 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
   const [title, paper] = {
     rows: ['逐排数方格', '方格图'], slide: ['平移方格', '方格图'], stair: ['方格切拼', '拼图'],
     groups: ['乘法分组', '点阵'], jump: ['数轴跳跃', '数轴'], share: ['实物平均分', '分物图'],
-    ride: ['换乘', '换乘图'],
+    ride: ['换乘', '换乘图'], array: ['方格分组', '圈图'],
   }[mode];
   const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
   const intro = title + '，' + view + '。' + practiceStart(tool);
   if (!actions.length) {
+    if (mode === 'array') return intro + '孩子还没圈过。';
     if (mode === 'ride') return intro + '孩子还没开始换车。';
     if (mode === 'groups') return intro + '还没添组或拿走一组。';
     if (mode === 'jump') return intro + '还没跳过。';
@@ -535,8 +576,9 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
     help = now;
     return when + move + (index < actions.length - 1 ? practiceResult(tool, target, step.pose, false) : '');
   });
+  const before = mode === 'array' ? arrayBeforeHelp(actions, start) : '';
   const order = mode === 'ride' ? rideOrder(actions) : mode === 'share' ? dealOrder(actions) : '';
-  return intro + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + order
+  return intro + before + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + order
     + practiceResult(tool, target, actions.at(-1)!.pose, true);
 }
 
@@ -558,6 +600,9 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
   const options = optionsAt(zone, q.page, q.start);
   const cut = practiceTool(zone.explanation, q.start);
+  const bands = cut?.mode === 'array' && zone.explanation && arrayBands(zone.explanation, start);
+  const grouping = cut?.mode === 'array' && bands && '本问讲法按' + (bands.axis === 'row' ? '行' : '列')
+    + '分，' + arrayGroups(bands.axis, cut) + '。';
   const target = cut?.mode === 'stair' && zone.explanation ? gridTarget(zone.explanation, q.start) : undefined;
   const demo = cut?.mode === 'share' && cut.demo && options.find(o => o.target.method === cut.demo);
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
@@ -568,6 +613,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
       cut && practiceStart(cut),
+      grouping,
       cut?.mode === 'ride' && '第一问求总人数，共' + cut.cabins * cut.each + '人。第二问求车数，至少要'
         + Math.ceil(cut.cabins * cut.each / cut.seats) + '辆车。',
       demo && '「分一分」里的示范对应讲法' + demo.slot + '「' + demo.target.method + '」。',
@@ -638,7 +684,10 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完，最后一步是第 ' + (p.step + 1) + ' 步' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
-  const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction, zone.explanation?.grids);
+  // 整行或整列按播放进度逐条标亮。算式等其他框仍跟着本步一起亮。
+  const script = zone.explanation!, array = script.array;
+  const light = array ? cue.light?.filter(name => !array.rows.includes(name) && !array.columns.includes(name)) : cue.light;
+  const frame = frameWords({ ...cue, light, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction, script.grids);
   // 箭头名可能只是「下1」「下2」。从本问给的起点逐跳还原，提示结束后留给孩子的下一跳不算进去。
   const first = seen[0];
   if (cue.jump && first.tool?.kind === 'jump' && seen.length <= (first.partSteps ?? seen.length)) {
@@ -649,8 +698,11 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   }
   if (cue.share) frame.push('示范分' + cue.share.total + '个' + itemName(cue.share.item) + '，'
     + pileWords(cue.share.total, shareAt(method.steps, p.step, p.fraction)));
-  const ride = rideAt(zone.explanation!, method, p.step, p.fraction);
+  const ride = rideAt(script, method, p.step, p.fraction);
   const clip = p.clip === 'hint' ? '提示' : p.clip === 'peek' ? '观察段' : '示范';
+  const shown = array && arrayAt(script, method, p.from, p.step, p.fraction);
+  if (array && shown?.bands.length) frame.push('方格' + clip + '中，标亮' + bandNames(shown.axis, shown.bands)
+    + '，' + arrayGroups(shown.axis, { height: array.rows.length, width: array.columns.length }, shown.bands.length));
   if (ride) frame.push('换乘' + clip + '中，' + rideWords(ride.tool, ride.pose));
   const fills = new Map(seen.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {

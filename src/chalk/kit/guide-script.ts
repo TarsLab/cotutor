@@ -89,7 +89,8 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   if (s.groups) out.push('每组 ' + s.groups.each + ' 个，' + s.groups.from + ' 组 → ' + s.groups.to + ' 组');
   if (s.tool) {
     const t = s.tool;
-    const setup = t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
+    const setup = t.kind === 'array' ? (t.each ? '每 ' + t.each + ' 格一组' : '看图求总数') :
+      t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
       t.kind === 'ride' ? t.cabins + ' 舱，每舱 ' + t.each + ' 人，每车 ' + t.seats + ' 人' :
       ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');
     out.push('动手「' + gridLabels[t.kind] + '」' + setup);
@@ -161,6 +162,7 @@ export function pendingSteps(before: Zone | undefined, after: Zone): Map<string,
       practiceChanged(before.explanation, after.explanation) ||
       JSON.stringify(before.explanation.entry) !== JSON.stringify(after.explanation?.entry) ||
       JSON.stringify(before.explanation.targets ?? null) !== JSON.stringify(after.explanation?.targets ?? null) ||
+      JSON.stringify(before.explanation.array ?? null) !== JSON.stringify(after.explanation?.array ?? null) ||
       JSON.stringify(before.explanation.grids ?? null) !== JSON.stringify(after.explanation?.grids ?? null)) {
     methods.forEach(whole);
     return out;

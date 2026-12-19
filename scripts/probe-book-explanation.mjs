@@ -3,6 +3,7 @@
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
  * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
+ * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
@@ -26,7 +27,8 @@ const pack = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/
 const material = JSON.parse(pack).content.pages;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
-const transcript = process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
+const transcript = process.argv.includes('--mark') ? '老师，我圈到哪里了'
+  : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180 });
 let browser;
 try {
@@ -331,7 +333,7 @@ async function probe() {
     await page.mouse.move(x + dx, y + dy, { steps: 6 });
     await page.mouse.up();
   }
-  if (['--math-tools', '--ride', '--array', '--garden'].some(flag => process.argv.includes(flag))) {
+  if (['--math-tools', '--ride', '--array', '--garden', '--mark'].some(flag => process.argv.includes(flag))) {
     const button = name => stage.locator('.bk-cut-' + name);
     const move = name => stage.locator('.bk-math-' + name).tap({ timeout: 5000 });
     const pile = i => stage.locator('.bk-math-pile[data-pile="' + i + '"]');
@@ -359,11 +361,13 @@ async function probe() {
       await button('open').tap();
       await panel.waitFor({ timeout: 5000 });
     }
-    async function play(help, selector, label) {
+    async function play(help, selector, label, count = 1) {
       await button(help === 'hint' ? 'hint' : 'demo').tap();
       await page.waitForFunction(([key, help]) => window.guideTrace.some(([t, k, h, done]) =>
         t === 'guided' && k === key && h === help && done), [key, help], { timeout: 18000 });
-      await guide.locator(selector).waitFor({ state: 'attached', timeout: 5000 });
+      const shown = guide.locator(selector);
+      await shown.nth(count - 1).waitFor({ state: 'attached', timeout: 5000 });
+      assert.equal(await shown.count(), count, label);
       assert.equal(await page.locator('#st-choice').isVisible(), false, '重听气泡不遮示范最后一帧');
       if (label) await shot(label);
       await page.locator('#st-guide-close').tap();
@@ -376,6 +380,128 @@ async function probe() {
       if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
       return image;
     }
+    const panelShot = label => out && panel.screenshot({ path: join(out, engine + '-' + label + '.png') });
+    async function resize(viewport) {
+      await page.setViewportSize(viewport);
+      // 等舞台所在的 iframe 也换完方向，再用新坐标取景和触摸。
+      await panel.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    }
+    // 交题时原页缩放到整道题的宽度。直接在老师收到的 JPEG 上取色，防止文字记录还在、原图却丢了笔迹。
+    async function samples(image, points) {
+      return page.evaluate(async ({ data, points, box: [l, t, r], aspect }) => {
+        const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
+        const k = canvas.width / (r - l + 32);
+        return points.map(([x, y]) => Array.from(ctx.getImageData(Math.round((x - l + 16) * k),
+          Math.round(((y - t) * aspect + 16) * k), 1, 1).data));
+      }, { data: readFileSync(image).toString('base64'), points, box: questionBox, aspect });
+    }
+    async function mark() {
+      const { gridTools, sharing } = await materialSent.promise;
+      const at = i => stage.locator('.bk-mark-item[data-index="' + i + '"]');
+      const marks = (...items) => state('marks', items.join(','));
+      async function start(id, i, subject) {
+        await open(id, i, '圈一圈');
+        await state('subject', subject);
+        const tool = gridTools[key];
+        assert.equal(tool.mode, 'mark');
+        assert.equal(await stage.locator('.bk-mark-item').count(), tool.items.length + (tool.trees?.length ?? 0));
+      }
+      async function stroke(first, last) {
+        const a = await at(first).boundingBox(), b = await at(last).boundingBox();
+        const x = a.x + a.width / 2, y = a.y + a.height / 2;
+        await dragGrid(x, y, b.x + b.width / 2 - x, b.y + b.height / 2 - y);
+      }
+
+      await start('74-1.2', 0, 'week');
+      assert.deepEqual(gridTools[key].days, [7, 7, 7, 7, 2]);
+      await at(4).tap(); await stroke(1, 3); await marks(4, 1, 2, 3);
+      await button('undo').tap(); await marks(4);
+      await stroke(1, 2); await marks(4, 1, 2);
+      await panelShot('日历圈排');
+      await submit('交日历', /日历圈排，孩子.*圈第5排.*退一步.*圈第2、3排.*第5排只有29、30日.*还没圈。/u);
+      await start('74-1.2', 1, 'week'); await marks();
+      await at(0).tap(); await marks(0);
+      await play('hint', '.bk-guide-light', '两个星期的提示', 2);
+      await marks(0);
+      await start('74-1.2', 3, 'week'); await marks();
+      await at(2).tap(); await marks(2);
+      await start('76-1.2', 0, 'keys');
+      await stroke(6, 0); await marks(6, 5, 4, 3, 2, 1, 0);
+      await stroke(3, 1); await marks(6, 5, 4, 0);
+      await panelShot('琴键圈组');
+
+      await start('79-1.2', 0, 'fish');
+      assert.deepEqual(sharing['79-1.2'][0], [1, 3]);
+      await stroke(0, 1); await at(4).tap(); await marks(0, 1, 4);
+      await panelShot('圈小鱼');
+      await button('demo').tap();
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#st-frame').contentDocument;
+        const n = view.querySelectorAll('.bk-guide[data-step="1"] .bk-guide-light').length;
+        return n >= 2 && n < 5;
+      }, null, { timeout: 18000 });
+      await page.locator('#st-pp.on').tap();
+      await page.locator('#st-pp:not(.on)').waitFor();
+      const n = await guide.locator('.bk-guide-light').count();
+      assert.ok(n >= 2 && n < 6);
+      assert.equal(await guide.locator('[data-region]').count(), 0, '鱼还没数完，算式暂不填');
+      const prompt = await ask('圈鱼示范中提问', false, false);
+      assert.ok(prompt.includes('小鱼示范中，标亮第' + [1, 2, 3, 4, 5].slice(0, n).join('、') + '条鱼'), prompt.slice(-1900));
+      assert.match(prompt, /孩子的圈图暂时收起.*最后圈了3条鱼/u);
+      if (await guide.isVisible()) await page.locator('#st-guide-close').tap();
+      await marks(0, 1, 4);
+      await start('79-1.2', 2, 'blocks'); await marks();
+      await at(6).tap(); await stroke(0, 2); await marks(6, 0, 1, 2);
+      await play('example', '[data-region]', '积木数完填式', 3);
+      await marks(6, 0, 1, 2);
+      await panelShot('积木圈组');
+
+      await start('80-1.1', 0, 'road');
+      assert.deepEqual(sharing['80-1.1'][0], [1, 2, 3]);
+      const { items, trees, box: [l, t, r, b] } = gridTools[key];
+      // 从原图上「5 米」的中间点下去，不能吸到两边的树干。
+      const paper = await stage.locator('.bk-mark-board canvas').boundingBox();
+      await page.touchscreen.tap(paper.x + paper.width * ((items[0][0] + items[0][2]) / 2 - l) / (r - l),
+        paper.y + paper.height * (122 - t) / (b - t));
+      await marks(0);
+      await button('undo').tap(); await marks();
+      await stroke(9, 10); await stroke(0, 2); await marks(9, 10, 0, 1, 2);
+      await button('reset').tap(); await marks();
+      await button('undo').tap(); await marks(9, 10, 0, 1, 2);
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+        await resize(viewport);
+        if (viewport.width === 390) {
+          await at(18).tap(); await marks(9, 10, 0, 1, 2, 18);
+          await at(18).tap();
+        }
+        await marks(9, 10, 0, 1, 2);
+        await panelShot('树和路段' + viewport.width);
+        assert.ok(await panel.evaluate(el => [...el.querySelectorAll('canvas, button')].every(child => {
+          const r = child.getBoundingClientRect();
+          return r.x >= 0 && r.y >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5;
+        })), '树、路段和按钮看全 ' + viewport.width);
+      }
+      await button('close').tap();
+      const ink = stage.locator('.bk-mark-ink');
+      await ink.waitFor({ state: 'attached' });
+      assert.ok(await ink.evaluate(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0)));
+      await shot('树和路段原图');
+      const street = await submit('交树和路段', /树和路段，孩子.*圈第1、2棵树.*圈第1、2、3段路.*重来.*退一步.*最后圈了2棵树、3段路.*还没圈。/u);
+      const colors = await samples(street, [
+        ...items.map(([l, t, r]) => [(l + r) / 2, t + 2 / aspect]),
+        ...trees.map(([l, t, , b]) => [l - 4, (t + b) / 2]),
+      ]);
+      assert.deepEqual(colors.slice(0, items.length).map(([r, g]) => g > r + 40), items.map((_, i) => i < 3), '交图保留三段路的绿圈');
+      assert.deepEqual(colors.slice(items.length).map(([r, g]) => r > g + 40), trees.map((_, i) => i < 2), '交图保留两棵树的橙圈');
+      await start('79-1.2', 0, 'fish'); await marks(0, 1, 4);
+      await start('74-1.2', 0, 'week'); await marks(4, 1, 2);
+      await start('74-1.2', 1, 'week'); await marks(0);
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 3);
+      assert.deepEqual(failures, []);
+      console.log(engine + ' 通过。原页七处入口、逐组圈数和中途定格、滑动撤回、树和路分开圈、转屏、交图与跨问续做。');
+    }
     async function garden() {
       const { gridTools, sharing } = await materialSent.promise;
       const leaf = i => stage.locator('.bk-garden-leaf[data-leaf="' + i + '"]');
@@ -384,23 +510,6 @@ async function probe() {
       const bloom = stage.locator('.bk-garden-bloom'), back = stage.locator('.bk-garden-back');
       const lines = value => state('lines', value);
       const paint = (second, third = 0) => state('paint', [511, second, third, 0, 0, 0, 0, 0, 0].join(','));
-      const panelShot = label => out && panel.screenshot({ path: join(out, engine + '-' + label + '.png') });
-      async function resize(viewport) {
-        await page.setViewportSize(viewport);
-        // 等舞台所在的 iframe 也换完方向，再用新坐标取景和触摸。
-        await panel.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      }
-      // 交题时原页缩放到整道题的宽度。直接在老师收到的 JPEG 上取色，防止文字记录还在、原图却丢了笔迹。
-      async function samples(image, points) {
-        return page.evaluate(async ({ data, points, box: [l, t, r], aspect }) => {
-          const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
-          const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
-          const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
-          const k = canvas.width / (r - l + 32);
-          return points.map(([x, y]) => Array.from(ctx.getImageData(Math.round((x - l + 16) * k),
-            Math.round(((y - t) * aspect + 16) * k), 1, 1).data));
-        }, { data: readFileSync(image).toString('base64'), points, box: questionBox, aspect });
-      }
       async function close() {
         await button('close').tap();
         const marks = stage.locator('.bk-garden-marks');
@@ -683,6 +792,7 @@ async function probe() {
       console.log(engine + ' 通过。换乘提示、两种示范、定格追问、混舱与集中候车、转屏、两次交图与操作过程。');
     }
     try {
+      if (process.argv.includes('--mark')) return await mark();
       if (process.argv.includes('--garden')) return await garden();
       if (process.argv.includes('--array')) return await circleGroups();
       if (process.argv.includes('--ride')) return await changeRides();

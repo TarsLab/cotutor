@@ -62,6 +62,7 @@ import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing }
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
 import { drawGardenMarks } from './book-garden.tsx';
+import { drawMarkInk } from './book-mark.tsx';
 import type { BookCutAction, BookMathTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
@@ -444,7 +445,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const sharp = useRef<HTMLCanvasElement>(null);
-  const gardenLayer = useRef<HTMLCanvasElement>(null);
+  const practiceLayer = useRef<HTMLCanvasElement>(null);
   const geo = useRef<Geo | null>(null);
   const cam = useRef<Cam>({ cx: BOOK_W / 2, cy: 400, s: 1 });
   /** 孩子的笔画(这一页的;页面发来的状态为准,落笔时先在这里画上) */
@@ -1500,7 +1501,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
   const garden = cutTool?.mode === 'links' || cutTool?.mode === 'petals' ? cutTool : undefined;
-  const sheet = garden && question && geo.current?.sheets.find(sh => sh.n === question.page);
+  const drawOnPage = garden ? drawGardenMarks : cutTool?.mode === 'mark' ? drawMarkInk : undefined;
+  const sheet = drawOnPage && question && geo.current?.sheets.find(sh => sh.n === question.page);
   const focusStart = (start: number) => {
     if (!page || !question || readonly || !garden?.starts.includes(start)) return;
     if (start === question.start) return cutKey;
@@ -1516,14 +1518,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!readonly && page && key && cutRevision) onCut?.(page.id, key, cutRevision, action);
   };
   useLayoutEffect(() => {
-    const layer = gardenLayer.current, ctx = layer?.getContext('2d');
-    if (!ctx || !layer || !garden || !cut || !sheet) return;
+    const layer = practiceLayer.current, ctx = layer?.getContext('2d');
+    if (!ctx || !layer || !drawOnPage || !cutTool || !cut || !sheet) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, layer.width, layer.height);
     const scale = layer.width / BOOK_W;
     ctx.scale(scale, scale);
-    drawGardenMarks(ctx, garden, cut.pose, sheet.h / sheet.w);
-  }, [garden, cut, sheet]);
+    drawOnPage(ctx, cutTool, cut.pose, sheet.h / sheet.w);
+  }, [drawOnPage, cutTool, cut, sheet]);
   const visibleQuestion = question ?? (showingHint ? example : undefined);
   // 追问有时印在上一问的答案下面。上滑、点字和截取当前窗时也要盖住中间的解法。
   const cover = visibleQuestion && practiceInfo?.box && visibleQuestion.box[1] > practiceInfo.box[1]
@@ -2315,7 +2317,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       // 窗那一块重画过的清楚的那张(盖在上面,和屏幕上一样)
       const sc = sharp.current;
       if (sc && sc.style.display === 'block' && sc.width) ctx.drawImage(sc, parseFloat(sc.style.left), parseFloat(sc.style.top), parseFloat(sc.style.width), parseFloat(sc.style.height));
-      const marks = gardenLayer.current;
+      const marks = practiceLayer.current;
       if (marks) ctx.drawImage(marks, 0, parseFloat(marks.style.top), BOOK_W, parseFloat(marks.style.height));
       for (const slot of g.hw?.cards ?? []) {
         if (slot.box[1] < y1 && slot.box[3] > y0) drawHomeworkCard(ctx, slot.card, slot.content);
@@ -2445,7 +2447,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const area = unionBounds(strokes.map(boundsOfPoints));
     const left = Math.min(l, area?.minX ?? l) - pad;
     const width = Math.max(r, area?.maxX ?? r) + pad - left;
-    const cutWidth = !garden && cut && (cut.open || cut.actions.length) ? Math.min(520, width - 2 * pad) : 0;
+    const cutWidth = !drawOnPage && cut && (cut.open || cut.actions.length) ? Math.min(520, width - 2 * pad) : 0;
     const extra = cutWidth ? cutHeight(cutWidth) + pad : 0;
     const height = b - t + 2 * pad + extra + (area ? area.maxY - area.minY + 2 * pad : 0);
     const k = Math.min(2, BASE_PX / Math.max(width, height));
@@ -2459,10 +2461,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.save();
     ctx.beginPath(); ctx.rect(l, t, r - l, b - t); ctx.clip();
     ctx.drawImage(paper, 0, sh.top, BOOK_W, sh.height);
-    if (garden && cut) {
+    if (drawOnPage && cutTool && cut) {
       ctx.save();
       ctx.translate(0, sh.top);
-      drawGardenMarks(ctx, garden, cut.pose, sh.h / sh.w);
+      drawOnPage(ctx, cutTool, cut.pose, sh.h / sh.w);
       ctx.restore();
     }
     drawCovers(ctx);
@@ -2599,7 +2601,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         <div className="bk-view" ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
             <canvas className="bk-sharp" ref={sharp} />
-            {sheet && cut && !cut.open && <canvas ref={gardenLayer} className="bk-garden-marks"
+            {sheet && cut && !cut.open && <canvas ref={practiceLayer} className={garden ? 'bk-garden-marks' : 'bk-mark-ink'}
               width={BOOK_W * 2} height={Math.ceil(sheet.height * 2)}
               style={{ position: 'absolute', pointerEvents: 'none', left: 0, top: sheet.top, width: BOOK_W, height: sheet.height }} />}
             <svg className="bk-svg" ref={svg} xmlns={SVG_NS}>

@@ -5,7 +5,9 @@
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
 import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
+import { BookMarkToolSchema, MarkCueSchema, compileMark } from './book-mark.ts';
 import { PermilleBoxSchema } from './regions.ts';
+export { markedLightAt } from './book-mark.ts';
 
 const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = z.int().min(0).max(100);
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
@@ -23,6 +25,7 @@ const garden = z.union([
     .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length),
 ]);
 export const MathCueSchema = z.union([
+  MarkCueSchema,
   z.strictObject({ kind: z.literal('links'), leaves: names, flowers: names }),
   z.strictObject({ kind: z.literal('petals'), flowers: z.array(name).min(2).max(9), printed }),
   z.strictObject({ kind: z.literal('array'), each: parts.optional() }),
@@ -48,7 +51,7 @@ const tools = z.union([
   z.strictObject({ mode: z.literal('share'), item, total, parts, demo }).refine(t => t.total % t.parts === 0),
   z.strictObject({ mode: z.literal('share'), item, total, each, demo }).refine(t => t.total % t.each === 0 && t.total / t.each <= 10),
 ]);
-export const BookMathToolSchema = z.union([BookGridToolSchema, tools, garden]);
+export const BookMathToolSchema = z.union([BookGridToolSchema, tools, garden, BookMarkToolSchema]);
 export type BookMathTool = z.infer<typeof BookMathToolSchema>;
 type Steps = BookExplanation['methods'][number]['steps'];
 
@@ -256,13 +259,15 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   const entry = method.steps[start];
   const end = start + (entry.partSteps ?? method.steps.length - start);
   const part = method.steps.slice(start, end);
-  // 数轴的第二跳、圈行列的第一道算式可单独点入。后一个入口必须明示结束在同一处。
+  // 数轴的第二跳、圈行列的第一道算式、日历的第一问可以单独点入。后一个入口必须明示结束在同一处。
   const nested = (s: Steps[number]) => cue.kind === 'jump' ||
+    (cue.kind === 'mark' && cue.subject === 'week' && s.tool?.kind === 'mark' && s.tool.at === cue.at) ||
     (cue.kind === 'array' && !step.hit && s.tool?.kind === 'array' && s.tool.each === cue.each);
   if (end > method.steps.length || part.some((s, i) => i && s.hit &&
       (!nested(s) || !s.partSteps || start + i + s.partSteps !== end)))
     return '教具的示范不能跨到另一问，请核对 partSteps';
   if (cue.kind === 'array') return compileArray(e, part);
+  if (cue.kind === 'mark') return compileMark(e, cue, part);
   if (cue.kind === 'groups') {
     const g = step.groups;
     if (!g || g.each > 10 || part.some(({ groups: p }) => p && (p.each !== g.each || p.from > 12 || p.to > 12 || Math.abs(p.to - p.from) !== 1)))
@@ -301,6 +306,10 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
 export function mathToolProblem(e: BookExplanation, start: number, area?: readonly number[]) {
   const result = compile(e, start);
   if (typeof result === 'string') return result;
+  if (area && result?.mode === 'mark') {
+    const [l, t, r, b] = result.box;
+    if (l < area[0] || t < area[1] || r > area[2] || b > area[3]) return '圈数原图须在交给老师看的题区内';
+  }
   // 动手面板能放大到框外，但交图按原题裁切，整幅图必须装得下。
   if (area && (result?.mode === 'links' || result?.mode === 'petals')) {
     const boxes = result.mode === 'links' ? [...result.leaves, ...result.flowers].map(p => p.box) : result.flowers.flat();

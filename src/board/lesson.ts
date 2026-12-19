@@ -25,7 +25,7 @@
  */
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
-import { cutLimits, gridMode, gridStart, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
+import { cutLimits, gridMode, gridStart, markStroke, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -372,6 +372,7 @@ export function cutStateKey(kid: LessonPage['kid'], q: BookPractice): string {
 
 function sameGridPose(a: BookGridPose, b: BookGridPose) {
   const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
+  if ('marks' in a) return 'marks' in b && same(a.marks, b.marks);
   if ('lines' in a) return 'lines' in b && same(a.lines, b.lines);
   if ('paint' in a) return 'paint' in b && same(a.paint, b.paint);
   if ('groups' in a) return 'groups' in b && a.groups === b.groups;
@@ -387,6 +388,14 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
 
 /** 分物允许不平均，盘里不能为负，也不能超出总数。长条转动时变宽或变高就贴边放回。 */
 function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+  if ('marks' in pose) {
+    if (tool.mode !== 'mark' || tool.items.length < 2 || tool.items.length > 12) return;
+    const n = tool.items.length, trees = tool.trees?.length;
+    if (tool.subject === 'road' ? trees !== n + 1 : trees !== undefined) return;
+    if (tool.subject === 'week' ? tool.days?.length !== n : tool.days !== undefined) return;
+    return new Set(pose.marks).size === pose.marks.length && pose.marks.every(i =>
+      Number.isInteger(i) && i >= 0 && i < n + (trees ?? 0)) ? pose : undefined;
+  }
   if ('lines' in pose) {
     if (tool.mode !== 'links' || pose.lines.length !== tool.leaves.length || tool.leaves.length !== tool.flowers.length
       || pose.lines.length < 2 || pose.lines.length > 10) return;
@@ -482,6 +491,14 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (!tool || ('delta' in action && action.delta !== 1 && action.delta !== -1)) return l;
   let pose: BookGridPose | undefined;
   switch (op) {
+    case 'mark': {
+      if (tool.mode !== 'mark' || !('marks' in before)) return l;
+      const { indices } = action, n = tool.items.length, limit = n + (tool.trees?.length ?? 0);
+      if (!Array.isArray(indices) || !indices.length || indices.length > n + 1 || new Set(indices).size !== indices.length ||
+          indices.some(i => !Number.isInteger(i) || i < 0 || i >= limit || (i < n) !== (indices[0] < n))) return l;
+      pose = { marks: markStroke(before.marks, indices) };
+      break;
+    }
     case 'link': {
       if (tool.mode !== 'links' || !('lines' in before)) return l;
       const { leaf, flower } = action;
@@ -556,6 +573,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     ...('flower' in action && { flower: action.flower }), ...(op === 'petal' && { petal: action.petal }),
     ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
     ...(op === 'band' && { axis: action.axis, index: action.index }),
+    ...(op === 'mark' && { indices: action.indices.slice() }),
     ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }

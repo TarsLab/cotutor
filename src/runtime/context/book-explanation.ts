@@ -1,6 +1,6 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
 import {
-  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, petalsAt, practiceTool, rideAt, shareAt, walkZones,
+  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, walkZones,
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
@@ -340,16 +340,66 @@ function arrayGroups(axis: BandAxis, { height, width }: { height: number; width:
   return count + '组，每组' + (axis === 'row' ? width : height) + '格';
 }
 
-/** 一幅图能圈十组。最近六步全在看过提示之后时，也交代提示前已经圈到了哪里。 */
-function arrayBeforeHelp(actions: BookCutState['actions'], start: number) {
+type MarkTool = Extract<BookMathTool, { mode: 'mark' }>;
+type MarkCue = Extract<Cue['tool'], { kind: 'mark' }>;
+const markTitles = { week: '日历圈排', keys: '琴键圈组', fish: '小鱼圈数', blocks: '积木圈组', road: '树和路段' };
+const markSubjects = { week: '日历', keys: '琴键', fish: '小鱼', blocks: '积木', road: '树和路段' };
+const markUnits = { week: '排', keys: '组琴键', fish: '条鱼', blocks: '组积木', road: '段路' };
+
+/** 同一笔只圈树或只圈路段，几笔合在一起要按原来的先后说，换了单位再从第一棵、第一段数。 */
+function markNames({ subject, items }: MarkTool | MarkCue, indices: number[]) {
+  const groups: { unit: string; numbers: number[] }[] = [];
+  for (const index of indices) {
+    const tree = index >= items.length, unit = tree ? '棵树' : markUnits[subject];
+    if (groups.at(-1)?.unit !== unit) groups.push({ unit, numbers: [] });
+    groups.at(-1)!.numbers.push(index + 1 - (tree ? items.length : 0));
+  }
+  return groups.map(g => '第' + g.numbers.join('、') + g.unit).join('、');
+}
+
+function markResult(tool: MarkTool, marks: number[]) {
+  if (!marks.length) return '最后图上没有圈。';
+  const { items, trees, days, subject } = tool;
+  const left = Array.from({ length: items.length + (trees?.length ?? 0) }, (_, i) => i).filter(i => !marks.includes(i));
+  let count = marks.length + markUnits[subject];
+  if (trees) {
+    const segments = marks.filter(i => i < items.length).length;
+    count = (marks.length - segments) + '棵树、' + segments + '段路';
+  }
+  if (days) {
+    count = marks.filter(i => days[i] === 7).length + '个完整星期';
+    for (const i of marks) if (days[i] < 7) {
+      const start = 1 + days.slice(0, i).reduce((sum, n) => sum + n, 0);
+      const dates = Array.from({ length: days[i] }, (_, j) => start + j);
+      count += '，另圈的第' + (i + 1) + '排只有' + dates.join('、') + '日，共' + days[i] + '天';
+    }
+  }
+  return '最后圈了' + count + '。按圈的先后是' + markNames(tool, marks) + '。'
+    + (left.length ? markNames(tool, left) + '还没圈。' : '');
+}
+
+/** 最近六步全在看过提示之后时，也交代提示前已经圈到了哪里。 */
+function circlesBeforeHelp(tool: BookMathTool, actions: BookCutState['actions'], start: number) {
   const i = actions.findIndex(a => a.visit || a.started || a.done);
   if (i <= 0 || i > start) return '';
   const pose = actions[i - 1].pose;
-  return 'bands' in pose && pose.axis ? '本小问还没有播放记录时，孩子已圈了' + bandNames(pose.axis, pose.bands) + '。' : '';
+  const groups = 'bands' in pose && pose.axis ? bandNames(pose.axis, pose.bands)
+    : 'marks' in pose && tool.mode === 'mark' ? markNames(tool, pose.marks) : '';
+  return groups ? '本小问还没有播放记录时，孩子已圈了' + groups + '。' : '';
 }
 
 function practiceAction(tool: BookMathTool, step: BookCutState['actions'][number], from?: BookGridPose) {
   const { op, pose, row, pile, delta, cabin, car, axis, index } = step;
+  if (tool.mode === 'mark' && 'marks' in pose) {
+    if (op === 'undo') return '退一步，' + (pose.marks.length ? '恢复' + markNames(tool, pose.marks) : '回到没圈的图');
+    if (op === 'mark' && step.indices) {
+      // 划过已圈和没圈的地方，只说这一笔实际添上或擦掉的圈。
+      if (!from || !('marks' in from)) return '这一笔后' + (pose.marks.length ? '圈着' + markNames(tool, pose.marks) : '图上没有圈');
+      const changed = step.indices.filter(i => from.marks.includes(i) !== pose.marks.includes(i));
+      const name = markNames(tool, changed);
+      return pose.marks.includes(changed[0]) ? '圈' + name : '取消' + name + '的圈';
+    }
+  }
   if ('bands' in pose) {
     if (op === 'undo') return '退一步，' + (pose.axis ? '恢复' + bandNames(pose.axis, pose.bands) : '回到没圈的图');
     if (op === 'band' && axis && index !== undefined) {
@@ -579,6 +629,7 @@ function gardenNote(tool: GardenTool, actions: CutStep[], options: GuideOption[]
 }
 
 function practiceResult(tool: Exclude<BookMathTool, GardenTool>, target: GridTarget, pose: BookGridPose, last: boolean) {
+  if (tool.mode === 'mark') return last && 'marks' in pose ? markResult(tool, pose.marks) : '';
   if (tool.mode === 'array') {
     if (!last || !('bands' in pose)) return '';
     const { axis, bands } = pose;
@@ -633,6 +684,7 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
     rows: ['逐排数方格', '方格图'], slide: ['平移方格', '方格图'], stair: ['方格切拼', '拼图'],
     groups: ['乘法分组', '点阵'], jump: ['数轴跳跃', '数轴'], share: ['实物平均分', '分物图'],
     ride: ['换乘', '换乘图'], array: ['方格分组', '圈图'],
+    mark: [mode === 'mark' ? markTitles[tool.subject] : '', '圈图'],
     links: ['荷叶连线', '连线图'], petals: ['梅花染色', '梅花图'],
   }[mode];
   const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
@@ -640,7 +692,7 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
   if (mode === 'links' || mode === 'petals') return intro + (actions.length ? gardenNote(tool, actions, options)
     : mode === 'links' ? '孩子还没连过线。' : '孩子还没染过花瓣。');
   if (!actions.length) {
-    if (mode === 'array') return intro + '孩子还没圈过。';
+    if (mode === 'array' || mode === 'mark') return intro + '孩子还没圈过。';
     if (mode === 'ride') return intro + '孩子还没开始换车。';
     if (mode === 'groups') return intro + '还没添组或拿走一组。';
     if (mode === 'jump') return intro + '还没跳过。';
@@ -659,7 +711,7 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
     help = now;
     return when + move + (index < actions.length - 1 ? practiceResult(tool, target, step.pose, false) : '');
   });
-  const before = mode === 'array' ? arrayBeforeHelp(actions, start) : '';
+  const before = mode === 'array' || mode === 'mark' ? circlesBeforeHelp(tool, actions, start) : '';
   const order = mode === 'ride' ? rideOrder(actions) : mode === 'share' ? dealOrder(actions) : '';
   return intro + before + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + order
     + practiceResult(tool, target, actions.at(-1)!.pose, true);
@@ -771,9 +823,14 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完，最后一步是第 ' + (p.step + 1) + ' 步' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
-  // 整行或整列按播放进度逐条标亮。算式等其他框仍跟着本步一起亮。
+  // 整组按播放进度逐个标亮。琴键里的黑键、白键等其他框仍跟着本步一起亮。
   const script = zone.explanation!, array = script.array;
-  const light = array ? cue.light?.filter(name => !array.rows.includes(name) && !array.columns.includes(name)) : cue.light;
+  const active = seen.slice().reverse().find(s => s.tool);
+  const mark = active?.tool?.kind === 'mark' && p.step < method.steps.indexOf(active) + (active.partSteps ?? method.steps.length)
+    ? active.tool : undefined;
+  const lit = markedLightAt(method, p.from, p.step, p.fraction) ?? cue.light ?? [];
+  const marking = lit.length < (cue.light?.length ?? 0);
+  const light = lit.filter(name => !array?.rows.includes(name) && !array?.columns.includes(name) && !mark?.items.includes(name));
   const petals = petalsAt(script, method, p.from, p.step, p.fraction);
   const frame = frameWords({ ...cue, light, tint: petals ? undefined : cue.tint, links: guideLinks(method.steps, p.from, p.step, p.clip) },
     seen.at(-2), p.fraction, script.grids);
@@ -789,18 +846,25 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     + pileWords(cue.share.total, shareAt(method.steps, p.step, p.fraction)));
   const ride = rideAt(script, method, p.step, p.fraction);
   const clip = p.clip === 'hint' ? '提示' : p.clip === 'peek' ? '观察段' : '示范';
+  if (mark) {
+    const indices = lit.map(name => mark.items.indexOf(name)).filter(i => i >= 0);
+    if (indices.length || marking) frame.push(markSubjects[mark.subject] + clip + '中，'
+      + (indices.length ? '标亮' + markNames(mark, indices) : '刚要开始标亮'));
+  }
   if (petals) frame.push('梅花' + clip + '中，' + (paintWords(petals.printed, petals.paint, false) || '还没有染红的花瓣'));
   const shown = array && arrayAt(script, method, p.from, p.step, p.fraction);
   if (array && shown?.bands.length) frame.push('方格' + clip + '中，标亮' + bandNames(shown.axis, shown.bands)
     + '，' + arrayGroups(shown.axis, { height: array.rows.length, width: array.columns.length }, shown.bands.length));
   if (ride) frame.push('换乘' + clip + '中，' + rideWords(ride.tool, ride.pose));
-  const fills = new Map(seen.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
+  // 同一步先圈后写。只暂缓这一步的答案，前面写过的格子仍能看到。
+  const written = marking ? seen.slice(0, -1) : seen;
+  const fills = new Map(written.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;
     frame.push(`${n >= 0 ? '第 ' + (n + 1) + ' 格' : at}已示范写入 ${value}`);
   }
   for (const s of seen) if (s.paper) frame.push('题下白纸已写「' + s.paper + '」');
-  if (!fills.size && method.steps.slice(p.step + 1).some(s => s.write?.length)) frame.push('本次讲解还没往答案格里写数');
+  if (!fills.size && method.steps.slice(p.from + written.length).some(s => s.write?.length)) frame.push('本次讲解还没往答案格里写数');
   if (frame.length) progress.push((p.closed ? '收起前的' + clip + '中，' : '定格画面上，') + frame.join('，') + '。');
   const note = {
     id: ['讲解', p.revision, p.page, encodeURIComponent(p.id), encodeURIComponent(p.method)].join('/'),

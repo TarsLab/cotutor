@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
+  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, markedLightAt, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -20,7 +20,7 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
   return [tool.mode];
 }) ?? []);
-assert.deepEqual(all, ['links', 'jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'share',
+assert.deepEqual(all, ['mark', 'mark', 'mark', 'links', 'jump', 'jump', 'mark', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'mark', 'mark', 'mark', 'share',
   'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
@@ -75,6 +75,49 @@ s[0].share!.piles = [8, 3];
 assert.equal(BookExplanationSchema.safeParse(cups).success, false);
 assert.equal(BookMathToolSchema.safeParse({ mode: 'share', item: 'cup', total: 10, parts: 2, each: 5 }).success, false);
 check('拒绝跨问、错步长、不同组大小、两种分法混写、错讲法、超额分物或分不完的示范', true);
+
+const calendar = script('74-1.2'), piano = script('76-1.2'), pictures = script('79-1.2'), road = script('80-1.1');
+const june = practiceTool(calendar, 0), street = practiceTool(road, 0);
+assert.ok(june?.mode === 'mark' && june.subject === 'week');
+assert.deepEqual(june.days, [7, 7, 7, 7, 2]);
+for (const i of [1, 3]) assert.deepEqual(practiceTool(calendar, i), june);
+assert.ok(street?.mode === 'mark' && street.trees?.length === 10 && street.items.length === 9);
+assert.match(stepWords(road.methods[0].steps[0]).join(''), /10 棵树、9 段路/);
+for (const [e, start, subject, n] of [[piano, 0, 'keys', 7], [pictures, 0, 'fish', 6], [pictures, 2, 'blocks', 7]] as const) {
+  const tool = practiceTool(e, start);
+  assert.ok(tool?.mode === 'mark' && tool.subject === subject && tool.items.length === n);
+  assert.deepEqual(Object.keys(tool).sort(), ['box', 'items', 'mode', 'subject']);
+}
+assert.equal(BookMathToolSchema.safeParse({ ...street, trees: street.trees.slice(1) }).success, false);
+assert.equal(BookMathToolSchema.safeParse({ ...june, days: [7, 7, 2, 7, 7] }).success, false);
+reject('74-1.2', 0, e => { e.methods[0].steps[1].partSteps = 1; }, /跨到另一问/);
+reject('74-1.2', 0, e => {
+  const same = e.methods[0].steps[1].tool;
+  if (same?.kind === 'mark') same.days![4] = 1;
+}, /另一幅图/);
+reject('74-1.2', 3, e => { e.methods[0].steps[4].light!.push('第四', '第五'); }, /不足七天/);
+reject('76-1.2', 0, e => { e.targets!['组2'][0][0] = 0; }, /排列次序/);
+reject('79-1.2', 2, e => { e.methods[0].steps[3].light!.splice(3, 1); }, /漏组/);
+reject('79-1.2', 0, e => { e.methods[0].steps[1].light!.push('小鱼六'); }, /重圈/);
+reject('80-1.1', 0, e => { e.practiceBottom = 100; }, /试做范围/);
+check('七个圈数入口只给原图位置和日历排长，拒绝漏组、乱序、越界和把月末两天数成一周', true);
+
+const pair = pictures.methods[0], path = road.methods[0], weeks = calendar.methods[0];
+assert.deepEqual(sharingSteps(weeks), [1, 3]);
+assert.deepEqual(sharingSteps(pair), [1, 3]);
+assert.deepEqual(movingSteps(pair), [1, 3]);
+assert.deepEqual(sharingSteps(path), [1, 2, 3]);
+assert.deepEqual(markedLightAt(weeks, 0, 1, 0), ['第一']);
+assert.deepEqual(markedLightAt(weeks, 3, 3, .44), ['第一']);
+assert.deepEqual(markedLightAt(pair, 0, 1, .3), ['小鱼一', '小鱼二', '小鱼三']);
+assert.deepEqual(markedLightAt(pair, 2, 3, .3), ['积木一', '积木二', '积木三', '积木四']);
+assert.deepEqual(markedLightAt(pair, 2, 3, .6), pair.steps[3].light);
+assert.deepEqual(markedLightAt(path, 0, 2, .44), ['第一', '第二', '第三', '第四']);
+assert.equal(markedLightAt(piano.methods[0], 0, 11, .4), undefined);
+for (const step of pair.steps) delete step.tool;
+assert.deepEqual(movingSteps(pair), []);
+assert.equal(practiceTool(pictures, 2), undefined);
+check('从本问已圈处接着添，鱼和积木在填式前圈完，原来逐句数的琴键不再拆帧，旧包仍按句播放', true);
 
 const pond = script('74-1.3'), links = practiceTool(pond, 0);
 assert.ok(links?.mode === 'links');

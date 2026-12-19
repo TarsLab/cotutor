@@ -1091,7 +1091,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!summary) return;
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         moving[z.id] = script.methods.map(movingSteps);
-        if (script.methods.some(m => m.steps.some(s => s.share || s.ride || s.tool?.kind === 'array' || s.tool?.kind === 'petals'))) sharing[z.id] = script.methods.map(sharingSteps);
+        const timed = script.methods.map(sharingSteps);
+        if (timed.some(steps => steps.length)) sharing[z.id] = timed;
         z.explanation = {
           ...(script.entry ? { entry: script.entry } : {}),
           ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),

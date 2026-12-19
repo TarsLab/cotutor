@@ -980,7 +980,7 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
       starts: guideStarts(x.guide!.script, m),
       ...(m.forHit ? { forStep: x.guide!.script.methods[0].steps.findIndex(s => s.hit === m.forHit) } : {}),
       id: m.id, name: m.name, ...(m.topic ? { topic: m.topic } : {}), captions: m.steps.map(s => s.caption ?? s.say), moving: movingSteps(m),
-      ...(m.steps.some(s => s.share || s.ride || s.tool?.kind === 'array' || s.tool?.kind === 'petals') && { sharing: sharingSteps(m) }),
+      sharing: sharingSteps(m),
       ...(m.steps.some(s => s.hintSteps || s.partSteps) ? { clips: Object.fromEntries(m.steps.flatMap((s, i) =>
         s.hintSteps || s.partSteps ? [[i, { peek: s.peekSteps, hint: s.hintSteps, part: s.partSteps }]] : [])) } : {}),
     })) };

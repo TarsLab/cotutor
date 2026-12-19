@@ -7,10 +7,11 @@ import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../.
 export const gridLabels: Record<BookMathTool['mode'], string> = {
   rows: '数一数', slide: '移一移', stair: '拼一拼', array: '圈一圈',
   groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
-  links: '连一连', petals: '染一染',
+  links: '连一连', petals: '染一染', mark: '圈一圈',
 };
 
 export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
+  if ('marks' in pose) return 'mark';
   if ('lines' in pose) return 'links';
   if ('paint' in pose) return 'petals';
   if ('bands' in pose) return 'array';
@@ -40,6 +41,7 @@ function cutParts(tool: CutTool) {
 }
 
 export function gridStart(tool: BookMathTool): BookGridPose {
+  if (tool.mode === 'mark') return { marks: [] };
   if (tool.mode === 'links') return { lines: tool.leaves.map(() => -1) };
   if (tool.mode === 'petals') return { paint: tool.flowers.map((_, i) => i < tool.printed ? 511 : 0) };
   if (tool.mode === 'array') return { axis: null, bands: [] };
@@ -52,6 +54,16 @@ export function gridStart(tool: BookMathTool): BookGridPose {
   if (tool.mode === 'slide') return { shift: 0 };
   const { x, y } = cutParts(tool);
   return { x, y, turns: 0 };
+}
+
+/** 原图上一笔从空处开始就添圈，从有圈处开始就擦掉。经过已有的圈时不打乱先后。 */
+export function markStroke(marks: number[], indices: number[]): number[] {
+  const result = new Set(marks), erase = result.has(indices[0]);
+  for (const i of indices) {
+    if (erase) result.delete(i);
+    else result.add(i);
+  }
+  return [...result];
 }
 
 /** 只从已上车的座次反推各舱还有几人。一起下车只是换了等候的位置。 */

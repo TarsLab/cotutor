@@ -33,12 +33,15 @@ export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 /** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals']);
+const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride', 'array', 'links', 'petals', 'mark']);
 const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
 const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
 const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
 const bandAxis = z.enum(['row', 'column']), bandIndex = z.int().min(0).max(9);
 const linkIndex = z.int().min(0).max(9), plumIndex = z.int().min(0).max(8);
+// 一幅原图最多 12 段路和 13 棵树。先编路段，再编树，同一笔只能划过其中一种。
+const markIndex = z.int().min(0).max(24);
+const markIndices = z.array(markIndex).min(1).max(13).refine(a => new Set(a).size === a.length);
 const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
@@ -60,6 +63,8 @@ const BookGridPoseSchema = z.union([
   z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(10) }),
   /** 每朵梅花的九瓣从最低位起记录，原书印红的整朵始终是 511。 */
   z.strictObject({ paint: z.array(z.int().min(0).max(511)).min(2).max(9) }),
+  /** 已圈的原图编号按圈选先后记录，保留跨笔交替圈树和路段的次序。 */
+  z.strictObject({ marks: z.array(markIndex).max(25).refine(a => new Set(a).size === a.length) }),
 ]);
 export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
 /** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
@@ -76,6 +81,7 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('link'), leaf: linkIndex, flower: linkIndex, reverse: z.literal(true).optional() }),
   z.strictObject({ op: z.literal('petal'), flower: plumIndex, petal: plumIndex }),
   z.strictObject({ op: z.literal('bloom'), flower: plumIndex }),
+  z.strictObject({ op: z.literal('mark'), indices: markIndices }),
 ]);
 /** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
 type CutInput = z.infer<typeof BookCutActionSchema>;
@@ -86,10 +92,10 @@ const BookCutStateSchema = z.strictObject({
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
     op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
-      'link', 'petal', 'bloom', 'undo', 'reset']), pose: BookGridPoseSchema,
+      'link', 'petal', 'bloom', 'mark', 'undo', 'reset']), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
     cabin: cabinIndex.optional(), car: carIndex.optional(),
-    axis: bandAxis.optional(), index: bandIndex.optional(),
+    axis: bandAxis.optional(), index: bandIndex.optional(), indices: markIndices.optional(),
     /** 共用一张图时，每一步仍记当时点中的小问，包括撤回和重来。 */
     start: z.int().min(0).max(159).optional(), leaf: linkIndex.optional(), flower: linkIndex.optional(),
     reverse: z.literal(true).optional(), petal: plumIndex.optional(),
@@ -105,6 +111,7 @@ const BookCutStateSchema = z.strictObject({
       case 'stair': return 'turns' in p;
       case 'groups': return 'groups' in p;
       case 'array': return 'bands' in p && p.bands.every(i => i < (p.axis === 'row' ? source.height : source.width));
+      case 'mark': return 'marks' in p && p.marks.every(i => i < source.items.length + (source.trees?.length ?? 0));
       case 'links': return 'lines' in p && p.lines.length === source.leaves.length && p.lines.every(i => i < source.flowers.length);
       case 'petals': return 'paint' in p && p.paint.length === source.flowers.length && p.paint.every((n, i) => i >= source.printed || n === 511);
       case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
@@ -121,6 +128,7 @@ const BookCutStateSchema = z.strictObject({
     if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
     if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
     if (a.op !== 'band' && (a.axis !== undefined || a.index !== undefined)) return false;
+    if ((a.op === 'mark') !== (a.indices !== undefined)) return false;
     if (source.mode === 'links' || source.mode === 'petals') {
       if (a.start === undefined || !source.starts.includes(a.start)) return false;
     } else if (a.start !== undefined) return false;
@@ -134,6 +142,17 @@ const BookCutStateSchema = z.strictObject({
       case 'slide': return source.mode === 'slide';
       case 'move': case 'turn': return source.mode === 'stair';
       case 'group': return source.mode === 'groups';
+      case 'mark': {
+        if (source.mode !== 'mark' || !('marks' in a.pose) || !a.indices) return false;
+        const n = source.items.length, limit = n + (source.trees?.length ?? 0);
+        const { marks } = a.pose, first = a.indices[0];
+        if (a.indices.some(i => i >= limit || (i < n) !== (first < n))) return false;
+        // 擦圈后划过的地方全空。添圈时从起点往后恰好是这一笔新增的圈，路过的旧圈留在原位。
+        const start = marks.indexOf(first);
+        if (start < 0) return a.indices.every(i => !marks.includes(i));
+        const earlier = marks.slice(0, start), added = a.indices.filter(i => !earlier.includes(i));
+        return start + added.length === marks.length && added.every((v, i) => marks[start + i] === v);
+      }
       case 'link': return source.mode === 'links' && 'lines' in a.pose && a.leaf !== undefined && a.leaf < source.leaves.length
         && a.flower !== undefined && a.flower < source.flowers.length && (a.pose.lines[a.leaf] === -1 || a.pose.lines[a.leaf] === a.flower);
       case 'petal': case 'bloom': return source.mode === 'petals' && 'paint' in a.pose && a.flower !== undefined

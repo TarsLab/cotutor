@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { arrayAt, arrayBands, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
+import { arrayAt, arrayBands, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -352,7 +352,13 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const cue = method?.steps[step];
   if (!method || !cue) return null;
   const shown = method.steps.slice(play.from, step + 1), writes = new Map<string, string>();
-  for (const s of shown) for (const w of s.write ?? []) writes.set(w.at, w.text);
+  const marked = markedLightAt(method, play.from, step, play.fraction);
+  // 一句话里先沿原图数完，再把这一问的式子写到书上。之前写过的格子始终保留。
+  const counting = marked && marked.length < (cue.light?.length ?? 0);
+  for (const s of shown) {
+    if (s === cue && counting) continue;
+    for (const w of s.write ?? []) writes.set(w.at, w.text);
+  }
   const bottom = guide.box[3] * guide.sy + 1, groups = notes.groups;
   const paperTop = bottom + (groups?.paperHeight ?? 0) + notes.demoHeight;
   // 词卡在原题加点下方。取景框只留了一行窄空白时，注音和试读都用同样的高度，避开下一题。
@@ -369,8 +375,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const tints = petals ? (cue.tint ?? []).flatMap((key, f) => f < petals.printed ? [] :
     boxes([key]).filter((_, i) => (petals.paint[f] & (1 << i)) !== 0))
     : boxes(cue.tint);
-  const lights = ordinary(cue.light);
-  const tint = reveal(tints, boxes(previous?.tint), petals ? undefined : fraction), light = reveal(lights, ordinary(previous?.light), fraction);
+  const lights = ordinary(marked ?? cue.light);
+  const tint = reveal(tints, boxes(previous?.tint), petals ? undefined : fraction), light = reveal(lights, ordinary(previous?.light), marked ? undefined : fraction);
   return <g className="bk-guide" transform={`translate(0 ${guide.top})`} pointerEvents="none" data-zone={guide.id} data-method={method.id} data-step={step} data-from={play.from} data-fraction={play.fraction}>
     {petals && cue.tint && cue.tint.length <= petals.printed && cue.tint.map(key => {
       const flower = boxes([key]);

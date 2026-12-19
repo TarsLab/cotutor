@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { gridCells, gridToolProblem } from './book-grid.ts';
+import { markingStep } from './book-mark.ts';
 
 const name = z.string().min(1).max(80);
 const bands = z.array(name).min(2).max(10);
@@ -107,6 +108,7 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
 type GuideSteps = BookExplanation['methods'][number]['steps'];
 function distributing(steps: GuideSteps, i: number) {
   const s = steps[i];
+  if (markingStep(steps, i)) return true;
   const tool = steps[0].tool;
   if (tool?.kind === 'petals' && s.hit && (s.tint?.length ?? 0) > tool.printed) return true;
   if (s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0))) return true;
@@ -120,7 +122,7 @@ export function movingSteps(method: BookExplanation['methods'][number]): number[
   return method.steps.flatMap((s, i) => s.motion || distributing(method.steps, i) || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
 }
 
-/** 分物、换乘、圈行列、染花瓣跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
+/** 分物、换乘、逐组圈数和染花瓣跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
 export function sharingSteps(method: BookExplanation['methods'][number]): number[] {
   return method.steps.flatMap((_, i) => distributing(method.steps, i) ? [i] : []);
 }

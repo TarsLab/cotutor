@@ -1,7 +1,7 @@
-/** 核对老师收到的切拼经过。相同的落点可能来自示范前、示范后或退一步，不能只凭最后一张图推断。 */
+/** 核对老师收到的三幅方格图。相同的画面可能来自示范前、示范后或退一步，不能只凭最后一张图推断。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cutStart } from '../src/chalk/kit/book-cut.ts';
+import { cutStart, gridStart } from '../src/chalk/kit/book-cut.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { cutPracticeNote, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
 import type { BookCutState, Zone } from '../src/schema/index.ts';
@@ -15,23 +15,77 @@ const zone: Zone = { id, kind, label: '第 3 题', box, regions, explanation };
 const select = (hit: string) => practiceContext({
   page: sheet.page, zone: id, box, start: explanation!.methods[0].steps.findIndex(s => s.hit === hit),
 }, [{ page: sheet.page, zones: [zone] }], 0)!;
-const right = select('右图'), left = select('左图');
-assert.equal(right.cut, true);
+const left = select('左图'), middle = select('中图'), right = select('右图');
+assert.deepEqual([left.cut, middle.cut, right.cut], ['rows', 'slide', 'stair']);
+assert.match(left.where, /数一数/u);
+assert.match(middle.where, /移一移/u);
 assert.match(right.where, /拼一拼/u);
-assert.equal(left.cut, false);
-assert.doesNotMatch(left.where, /拼一拼/u);
-check('只在能动手的那幅图告诉老师有拼一拼', true);
+assert.doesNotMatch(left.where + middle.where, /拼一拼/u);
+assert.doesNotMatch(left.reference, /中间两排|楼梯|第2格|第3格/u);
+assert.doesNotMatch(middle.reference, /左图|楼梯|第1格|第3格/u);
+check('三幅图各有自己的入口和本小问的核对内容', true);
 
+assert.equal(practiceOffer('我想自己数数。', left.hint).holdHelp, true);
+assert.equal(practiceOffer('先让我移一移。', middle.hint).holdHelp, true);
 assert.equal(practiceOffer('我不会做，让我自己拼一拼。', right.hint).holdHelp, true);
 assert.equal(practiceOffer('我想自己拼，先让我看看切线。', right.hint).holdHelp, undefined);
 assert.equal(practiceOffer('我自己拼了，还是不会。', right.hint).automatic, true);
-check('明确想自己拼就等他。想看切线或拼过后再求助，仍可用随书讲解', true);
+check('明确想自己动手就等他。想看切线或拼过后再求助，仍可用随书讲解', true);
 
 type Steps = BookCutState['actions'];
+function tried(q: typeof right, actions: Steps, open = true): BookCutState {
+  return { actions, moves: actions.length, open, revision: '0123456789abcdef', pose: actions.at(-1)?.pose ?? gridStart(q.cut!), history: [] };
+}
+
+const hint = { method: left.options[0].target.method, clip: 'hint', done: true } as const;
+const rows = tried(left, [
+  { op: 'row', row: 2, pose: { rows: [2] } },
+  { op: 'row', row: 0, pose: { rows: [2, 0] } },
+  { op: 'row', row: 2, pose: { rows: [0] }, started: 'hint', done: 'hint', visit: hint },
+  { op: 'undo', pose: { rows: [2, 0] }, started: 'hint', done: 'hint', visit: hint },
+]);
+const rowNote = cutPracticeNote(rows, false, left.options);
+assert.match(rowNote, /逐排数方格.*没有播放记录.*点亮第3排 → 点亮第1排.*提示播完.*点灭第3排 → 退一步。最后亮着第1、3排/u);
+assert.doesNotMatch(rowNote, /已经数|漏数|掌握|独立|一起向右|方格切拼|32/u);
+const heldRows = (moves: number) => cutPracticeNote(rows, false, left.options, { moves, open: true });
+assert.match(heldRows(0), /还没点过/u);
+assert.match(heldRows(2), /最后亮着第1、3排/u);
+assert.doesNotMatch(heldRows(2), /点灭|退一步|提示播完/u);
+assert.match(heldRows(3), /最后亮着第1排/u);
+const allRows: Steps = [0, 1, 2, 3].map(row => ({ op: 'row', row, pose: { rows: [0, 1, 2, 3].slice(0, row + 1) } }));
+assert.match(cutPracticeNote(tried(left, allRows)), /最后4排都亮着/u);
+assert.match(cutPracticeNote(tried(left, [...allRows, { op: 'reset', pose: { rows: [] } }])), /当时4排都亮着.*重来。最后没有一排亮着/u);
+check('点亮和点灭随手指顺序，最后的亮排按从上到下说。按住说话后看的提示和退一步留到下一次', true);
+
+const slide = tried(middle, [
+  { op: 'slide', pose: { shift: -1 } },
+  { op: 'slide', pose: { shift: 1 } },
+  { op: 'undo', pose: { shift: -1 } },
+  { op: 'reset', pose: { shift: 0 } },
+  { op: 'slide', pose: { shift: 2 }, started: 'hint', done: 'hint', visit: hint },
+  { op: 'slide', pose: { shift: 1 }, started: 'hint', done: 'hint', visit: hint },
+], false);
+const slideNote = cutPracticeNote(slide, false, middle.options);
+assert.match(slideNote, /平移方格，孩子的方格图已收起.*一起向左移1格.*一起向右移2格，当时4排已对齐.*退一步 → 重来.*提示播完.*向右移2格.*向左移1格。最后4排已对齐，每排8格/u);
+assert.doesNotMatch(slideNote, /已经数|掌握|独立|点亮第|方格切拼|32/u);
+const heldSlide = (moves: number) => cutPracticeNote(slide, true, middle.options, { moves, open: true });
+assert.match(heldSlide(0), /眼前是随书讲解.*暂时收起.*还没移过/u);
+assert.match(heldSlide(1), /向左移1格。最后第2、3排比第1、4排靠左2格/u);
+assert.match(heldSlide(4), /重来。最后第2、3排比第1、4排靠左1格/u);
+assert.match(heldSlide(5), /最后第2、3排比第1、4排靠右1格/u);
+check('移了几格从上一步算，还差几格从对齐处算。提问时已撤回或正在看示范都能还原', true);
+
+const shifted = tried(middle, Array.from({ length: 20 }, (_, i) => ({ op: 'slide', pose: { shift: i % 2 ? 2 : 1 } })));
+shifted.moves = 26;
+const heldEarly = (moves: number) => cutPracticeNote(shifted, false, middle.options, { moves, open: true });
+assert.match(heldEarly(6), /没有核对到/u);
+assert.doesNotMatch(heldEarly(7), /向左移|向右移/u);
+assert.match(heldEarly(7), /一起移动第2、3排.*最后4排已对齐/u);
+assert.match(heldEarly(8), /一起向右移1格.*靠右1格/u);
+check('只剩提问时那一步时，保留落点，不从原图倒猜移动方向', true);
+
 function note(actions: Steps, open = true, guide = false) {
-  return cutPracticeNote({
-    actions, moves: actions.length, open, revision: '0123456789abcdef', pose: actions.at(-1)?.pose ?? cutStart, history: [],
-  }, guide, right.options);
+  return cutPracticeNote(tried(right, actions, open), guide, right.options);
 }
 const stacked = { x: 5, y: 0, turns: 0 };
 const square = { ...stacked, turns: 1 };

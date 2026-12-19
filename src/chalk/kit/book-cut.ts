@@ -1,14 +1,43 @@
 /**
- * 人教数学二上第 76 页的五层楼梯。舞台和老师用同一套格坐标复原孩子的摆法。
- * 只认与示范相同的原格和切法，避免另一道也有切线的题误开这副拼图。随课状态内联到孩子端。
+ * 人教数学二上第 76 页的三幅方格图。舞台和老师按同一套格坐标还原点排、移排和切拼。
+ * 用原图和示范动作识别小问，避免别的方格题误开。随课状态内联到孩子端。
  */
-import type { BookCutPose, BookExplanation } from '../../schema/index.ts';
+import type { BookCutPose, BookExplanation, BookGridMode, BookGridPose } from '../../schema/index.ts';
 
 export const cutStart: BookCutPose = { x: 0, y: 1, turns: 0 };
+export const gridLabels: Record<BookGridMode, string> = { rows: '数一数', slide: '移一移', stair: '拼一拼' };
+
+export function gridMode(pose: BookGridPose): BookGridMode {
+  return 'rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair';
+}
+
+export function gridStart(mode: BookGridMode): BookGridPose {
+  return mode === 'rows' ? { rows: [] } : mode === 'slide' ? { shift: 0 } : cutStart;
+}
+
 type Tile = [number, number];
 const stairRows: Tile[] = [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]];
 const stairTiles = stairRows.flatMap(([x, n], y) => Array.from({ length: n }, (_, i): Tile => [x + i, y]));
 const looseCells = stairTiles.flatMap(([x], i) => x < 4 ? [i] : []);
+
+/** 格子编号从上到下、从左到右。点亮整排和挪动整块都只关心哪些格子，不依赖列举次序。 */
+function gridRange(ids: number[] | undefined, first: number, count: number) {
+  return ids?.length === count && new Set(ids).size === count && ids.every(i => i >= first && i < first + count);
+}
+
+export function practiceGrid(script: BookExplanation | undefined, start: number): BookGridMode | undefined {
+  const steps = script?.methods[0]?.steps, step = steps?.[start], cue = step?.grid;
+  if (!step || !cue || (start && !step.hit)) return;
+  if (cue.cut) return cutGrid(script, start) ? 'stair' : undefined;
+  const grid = script?.grids?.[cue.id], next = steps?.[start + 1], demo = next?.grid;
+  if (!grid || grid.cut || grid.rows.length !== 4 || grid.rows.some(([, n]) => n !== 8) || cue.moves?.length) return;
+  if (step.partSteps === 1 || next?.hit || demo?.id !== cue.id || demo.cut) return;
+  if (grid.rows.every(([x]) => x === 0) && gridRange(cue.lit, 0, 8) && gridRange(demo.lit, 0, 32) && !demo.moves?.length)
+    return 'rows';
+  if (grid.rows.every(([x], i) => x === (i === 0 || i === 3 ? 1 : 0)) && gridRange(cue.lit, 8, 16)
+      && gridRange(demo.moves?.map(([i]) => i), 8, 16) && demo.moves?.every(([, dx, dy]) => dx === 1 && dy === 0))
+    return 'slide';
+}
 
 export function cutGrid(script: BookExplanation | undefined, start: number) {
   const step = script?.methods[0]?.steps[start], cue = step?.grid;

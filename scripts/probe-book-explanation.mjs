@@ -2,7 +2,7 @@
 /**
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
- * --cut 单验第 76 页右图的方格切拼。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
+ * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -326,9 +326,10 @@ async function probe() {
     await button('open').waitFor();
     await tapBox(shape.explanation.grids.中图.box, false);
     await stage.locator('.bk-explain').waitFor();
-    assert.equal(await button('open').count(), 0);
+    assert.equal(await button('open').innerText(), '移一移');
     assert.equal(await page.locator('#st-go').isVisible(), false);
     await tapBox(shape.explanation.grids.右图.box, false);
+    assert.equal(await button('open').innerText(), '拼一拼');
     await button('open').tap();
     await position(5, 0, 1);
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -345,28 +346,33 @@ async function probe() {
     await page.setViewportSize({ width: 1024, height: 768 });
     await shot('方格横屏');
     assert.equal(await page.evaluate(() => window.guideTurns.length), 0, '摆放、撤回和播放没有叫老师');
-    await page.locator('#st-go').tap({ timeout: 5000 });
-    await page.waitForFunction(() => window.guideTurns.length, null, { timeout: 12000 });
-    const turn = await page.evaluate(() => window.guideTurns.at(-1));
-    const root = join(temp, 'service', '.sandbox', 'ws');
-    const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
-    assert.equal(run.boards.length, 1);
-    const image = join(root, run.boards[0]);
-    if (out) copyFileSync(image, join(out, engine + '-交拼图.jpg'));
-    // 查老师收到的原图下方是否确有孩子的橙色和蓝色两块，防止只发了文字。
-    const colors = await page.evaluate(async data => {
-      const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160;
-      const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, 160, 160);
-      const px = ctx.getImageData(0, 80, 160, 80).data;
-      let orange = 0, blue = 0;
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i] - px[i + 2] > 110) orange++;
-        if (px[i + 2] - px[i] > 95) blue++;
-      }
-      return { orange, blue };
-    }, readFileSync(image).toString('base64'));
-    assert.ok(colors.orange > 350 && colors.blue > 500, JSON.stringify(colors));
+    async function submitGrid(label) {
+      const count = await page.evaluate(() => window.guideTurns.length);
+      await page.locator('#st-go').tap({ timeout: 5000 });
+      await page.waitForFunction(n => window.guideTurns.length > n, count, { timeout: 12000 });
+      const turn = await page.evaluate(() => window.guideTurns.at(-1));
+      const root = join(temp, 'service', '.sandbox', 'ws');
+      const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+      assert.equal(run.boards.length, 1);
+      const image = join(root, run.boards[0]);
+      if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
+      // 查老师收到的原图下方是否确有孩子留下的橙色和蓝色方格，防止只发了文字。
+      const colors = await page.evaluate(async data => {
+        const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, 160, 160);
+        const px = ctx.getImageData(0, 80, 160, 80).data;
+        let orange = 0, blue = 0;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i] - px[i + 2] > 110) orange++;
+          if (px[i + 2] - px[i] > 95) blue++;
+        }
+        return { orange, blue };
+      }, readFileSync(image).toString('base64'));
+      assert.ok(colors.orange > 350 && colors.blue > 500, JSON.stringify(colors));
+      return { prompt: run.prompt, ...colors };
+    }
+    const run = await submitGrid('交拼图');
     const trail = run.prompt.match(/方格切拼，孩子的拼图正在显示。.*?拼成5行5列的正方形。/u)?.[0] ?? '';
     assert.match(trail, /孩子最近6步.*当时重叠4格.*退一步.*逆时针转了四分之一圈.*重来.*退一步.*提示已播完.*示范开始过.*向右移5格、向上移1格/u);
     if (out) writeFileSync(join(out, engine + '-老师看到的过程.txt'), trail + '\n');
@@ -376,8 +382,84 @@ async function probe() {
     assert.ok(controls.y + controls.height <= caption.y, '老师追问时，字幕不遮拼图按钮');
     if (out) await page.waitForTimeout(350); // 等字幕淡入后再留图。
     await shot('老师追问');
+    // 同一道题的三幅图共用草稿，但操作、讲解起点和交给老师的附图要按小问切换。
+    async function switchGrid(name, label) {
+      await button('close').tap();
+      await button('open').waitFor();
+      await tapBox(shape.explanation.grids[name].box, false);
+      await button('open').waitFor();
+      assert.equal(await button('open').innerText(), label);
+      await button('open').tap();
+      await grid.waitFor();
+      assert.equal(await button('turn').count(), 0);
+      assert.equal(await page.locator('#st-go').isVisible(), false);
+    }
+    const rows = value => stage.locator('.bk-cut-grid[data-mode="rows"][data-rows="' + value + '"]').waitFor({ timeout: 5000 });
+    const slide = value => stage.locator('.bk-cut-grid[data-mode="slide"][data-shift="' + value + '"]').waitFor({ timeout: 5000 });
+    // 只有一步的提示在取配音时已显示第一帧。等到这一问真正播完再收起。
+    async function played(name, help) {
+      const key = '81.' + shape.id + '/' + methods[0].steps.findIndex(step => step.hit === name);
+      await page.waitForFunction(([key, help]) => window.guideTrace.some(([t, k, h, done]) =>
+        t === 'guided' && k === key && h === help && done), [key, help], { timeout: 18000 });
+    }
+    async function toggle(row, result) {
+      const r = await grid.boundingBox();
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + (2 + row) * r.width / 11);
+      await rows(result);
+    }
+    await switchGrid('左图', '数一数');
+    await rows('');
+    await toggle(2, '2');
+    await toggle(0, '2,0');
+    await toggle(2, '0');
+    await button('undo').tap();
+    await rows('2,0');
+    await button('hint').tap();
+    await stage.locator('.bk-guide[data-step="0"]').waitFor();
+    await played('左图', 'hint');
+    assert.equal(await guide.locator('[data-region]').count(), 0);
+    await page.locator('#st-guide-close').tap();
+    await rows('2,0');
+    await toggle(1, '2,0,1');
+    if (out) await button('panel').screenshot({ path: join(out, engine + '-数一数.png') });
+    const left = await submitGrid('交左图');
+    assert.ok(left.orange > 2 * left.blue, '老师看到三排橙色、一排蓝色');
+    const counted = left.prompt.match(/逐排数方格，.*?最后亮着第1、2、3排。/u)?.[0] ?? '';
+    assert.match(counted, /点亮第3排.*点亮第1排.*点灭第3排.*退一步.*提示播完.*点亮第2排/u);
+    assert.doesNotMatch(left.prompt, /方格切拼，孩子|平移方格，孩子/u);
+    if (out) writeFileSync(join(out, engine + '-左图过程.txt'), counted + '\n');
+    await switchGrid('中图', '移一移');
+    await slide(0);
+    await drag(5.5, 3, 2, 0);
+    await slide(2);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await slide(2);
+    await button('demo').tap();
+    await stage.locator('.bk-guide[data-step="3"]').waitFor();
+    await guide.locator('[data-region="76-格1"]').waitFor();
+    await played('中图', 'example');
+    await page.locator('#st-guide-close').tap();
+    await slide(2);
+    await drag(5.5, 3, -1, 0);
+    await slide(1);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await slide(1);
+    if (out) await button('panel').screenshot({ path: join(out, engine + '-移一移.png') });
+    const middle = await submitGrid('交中图');
+    assert.ok(Math.abs(middle.orange / middle.blue - 1) < .2, '老师看到两排橙色、两排蓝色');
+    const shifted = middle.prompt.match(/平移方格，.*?最后4排已对齐，每排8格。/u)?.[0] ?? '';
+    assert.match(shifted, /一起向右移2格.*示范播完.*一起向左移1格/u);
+    assert.doesNotMatch(middle.prompt, /方格切拼，孩子|逐排数方格，孩子/u);
+    if (out) writeFileSync(join(out, engine + '-中图过程.txt'), shifted + '\n');
+    await switchGrid('左图', '数一数');
+    await rows('2,0,1');
+    await button('reset').tap();
+    await rows('');
+    await button('undo').tap();
+    await rows('2,0,1');
+    assert.equal(await page.evaluate(() => window.guideTurns.length), 3, '只在三次交题时叫老师');
     assert.deepEqual(failures, []);
-    console.log(engine + ' 通过。方格重叠、撤回、重来、听提示、看示范接着拼、平板和手机横竖转屏、换问回来、无笔迹交图和老师收到的操作过程。');
+    console.log(engine + ' 通过。第 76 页逐排数、移动两排、楼梯切拼，撤回、重来、提示和示范后继续、平板和手机转屏、换问再回、三份题图和操作过程。');
     return;
   }
   // 临时家庭里鼠标充当 Pencil，手指轻点仍走原来的触摸路径。

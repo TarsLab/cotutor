@@ -59,8 +59,9 @@ import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../boa
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
+import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
-import type { BookCutAction, BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGridMode, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -257,7 +258,7 @@ interface Cam { cx: number; cy: number; s: number }
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
   revision?: string;
-  cuts?: string[];
+  gridTools?: Record<string, BookGridMode>;
   guides?: ReturnType<typeof pageGuides>;
   loadGuide?(id: string): Promise<void>;
   key: string;
@@ -1252,7 +1253,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
       const bookLines = bookQuery ? fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' })
-        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; cuts?: string[]; moving?: Record<string, number[][]> } : null)
+        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookGridMode>; moving?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1363,7 +1364,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (p.kind === 'book') {
         const j = await bookLines;
         if (cancelled || geo.current?.key !== geoKey) return;
-        g.revision = j?.revision; g.cuts = j?.cuts;
+        g.revision = j?.revision; g.gridTools = j?.gridTools;
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation);
         if (Array.isArray(j?.pages)) geo.current.lines = j!.pages!;
         if (Array.isArray(j?.zones)) geo.current.zones = j!.zones!;
@@ -1487,9 +1488,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const practiceInfo = readParts.current[activePart]?.info;
   // 播放时暂时让出演示纸。回到本小问才恢复孩子那一副，换版后不套用旧坐标。
   const cutKey = partsReady && question && page?.kind === 'book' && page.layout === 'math' ? practiceKey(question) : undefined;
-  const cutRevision = cutKey && geo.current?.cuts?.includes(cutKey) ? geo.current.revision : undefined;
+  const cutMode = cutKey ? geo.current?.gridTools?.[cutKey] : undefined;
+  const cutRevision = cutMode && geo.current?.revision;
   const savedCut = cutKey && page?.kid.cuts?.[cutKey];
-  const cut = savedCut && savedCut.revision === cutRevision ? savedCut : undefined;
+  const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutMode ? savedCut : undefined;
   const sendCut = (action: BookCutAction) => {
     if (!readonly && page && cutKey && cutRevision) onCut?.(page.id, cutKey, cutRevision, action);
   };
@@ -2686,7 +2688,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               {icon('<path d="M6 6l12 12M6 18L18 6"/>')}
             </button>
             {editButtons(draft, Boolean(stripInk?.length), '草稿')}
-            {cutRevision && practiceMethod && <button type="button" className="bk-cut-open" onClick={() => sendCut({ op: 'open' })}>拼一拼</button>}
+            {cutMode && cutRevision && practiceMethod && <button type="button" className="bk-cut-open"
+              onClick={() => sendCut({ op: 'open', mode: cutMode })}>{gridLabels[cutMode]}</button>}
             {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint" data-suggested={read?.suggestion === 'hint' ? true : undefined}
               onClick={() => readTap(activePart, 0, question.start, practiceMethod.id, true)}>给点提示</button>}
             {practiceMethod && <button type="button" className="bk-explain" data-suggested={read?.suggestion === 'example' ? true : undefined}

@@ -72,6 +72,7 @@ import { courseSource, findCourse, openedCourse } from '../memory/courseware.ts'
 import { courseLines, courseImage } from '../memory/course-pages.ts';
 import { courseRange } from '../shared/courseware.ts';
 import { readLesson, updateLesson } from './journal/lesson-store.ts';
+import { gridMode } from '../chalk/kit/book-cut.ts';
 import { BOOK_TOC, bookRegions, bookRingAt, RING_ZONE_LIMIT, bookRingLine, bookTeacherLines, bookView, bookZoneInk, photoBookPage, photoText, pickable, workbookPage, workbookPageId, workbookText } from '../chalk/index.ts';
 import { bookIndex } from '../memory/textbook-pdf.ts';
 import { hasSchoolProgress, readSchoolProgress } from '../memory/school-progress.ts';
@@ -486,7 +487,7 @@ export class Runner {
    *  - 自己翻页 {k:'open', title}:目录上点了一课(title 是目录上那一项,tocEntries),在一课里按「目录」回去(title = 目录,窗停在刚才那一课那一行),或翻到上一课、下一课(目录上的另一项)。
    *    照这本书的目录翻过去、记进板的日志;点的是一课就记下这本书翻到哪了(book-last)。不叫老师:下一轮「孩子做的」说他自己翻到了哪
    *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始、播完 {k:'guided', key, help, done?:true}，笔迹撤回、清空、恢复 {k:'editInk', target, op}，都不叫老师
-   *  - 方格切拼 {k:'cut', key, revision, generation?, action}，每次松手最多交一步，随课保存
+   *  - 课本方格操作 {k:'cut', key, revision, generation?, action}，每次松手最多交一步，随课保存
    *  - 点读了一回 {k:'read', from, to, done?, rate?}(rate = 不是 1× 的倍速)(课本上点了标题或段首,孩子端放的配音;读到停下才报):记一笔,不叫老师
    *  作业本是连着滚的一整本:孩子滚到哪天、在目录上点了哪天都是挪窗(view),窗停下来说成「11月20日第 1 张:第 3 题」
    * 话题不是今天的一节课、东西不对:回 null,什么都不记
@@ -602,7 +603,7 @@ export class Runner {
         const { book } = await this.bookOf(ws, tutor, this.opts.now?.() ?? new Date(), page.src, generation);
         if (!book || book.index.sha256 !== page.notebook.source || (generation && generationId(book.index) !== generation)) return null;
         const paper = pageText(page, { book });
-        if (!practiceContext(q, paper.zones, 0)?.cut) return null;
+        if (practiceContext(q, paper.zones, 0)?.cut !== (action.mode ?? 'stair')) return null;
         const pages = lentPages(book, paper.pages, paper.zones, bookLesson(book.index, page.entry ?? page.title)?.entry);
         if (kidBookLines(book.index.sha, pages, paper.zones).revision !== revision) return null;
       }
@@ -1049,7 +1050,7 @@ export class Runner {
           const cut = context.cut && page.kid.cuts?.[key];
           const showingGuide = !!guide && !opts.practice && opts.guide?.id === q.zone && !opts.guide.closed && opts.guide.page === q.page
             && (opts.guide.origin ?? opts.guide.from) === q.start;
-          if (cut && (cut.open || cut.actions.length) && (matching || showingGuide) && position?.revision === cut.revision) {
+          if (cut && gridMode(cut.pose) === context.cut && (matching || showingGuide) && position?.revision === cut.revision) {
             const note = cutPracticeNote(cut, showingGuide, context.options, opts.practice?.cut);
             if (note) inked.push(note);
           }

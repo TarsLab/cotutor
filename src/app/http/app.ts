@@ -27,7 +27,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, TextbookWordSchema, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, TextbookWordSchema, type BookGridMode, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -99,7 +99,7 @@ import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
-import { cutGrid } from '../../chalk/kit/book-cut.ts';
+import { practiceGrid } from '../../chalk/kit/book-cut.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { synthesizeReading } from '../../media/tts-reading.ts';
@@ -1075,36 +1075,33 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!book) return { status: 404, json: { error: 'not_found' } };
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       const generation = generationId(book.index);
-      // 目录式讲解在播放时才取整题。先标出能动手的小问，开拼图无需下载演示稿。
-      const cuts: string[] = [];
+      // 先认出每个小问能用的工具，再把目录式讲解缩成摘要。动手时无需取回整份演示稿。
+      const tools: Record<string, BookGridMode> = Object.create(null);
+      const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
+      const moving: Record<string, number[][]> = Object.create(null);
       for (const pg of material.zones) walkZones(pg.zones, z => {
-        if (!z.explanation?.grids) return;
-        z.explanation.methods[0].steps.forEach((_, start) => {
-          if (cutGrid(z.explanation, start)) cuts.push(practiceKey({ page: pg.page, zone: z.id, start }));
+        const script = z.explanation;
+        if (!script) return;
+        if (script.grids) script.methods[0].steps.forEach((_, start) => {
+          const mode = practiceGrid(script, start);
+          if (mode) tools[practiceKey({ page: pg.page, zone: z.id, start })] = mode;
         });
+        if (!summary) return;
+        const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
+        moving[z.id] = script.methods.map(movingSteps);
+        z.explanation = {
+          ...(script.entry ? { entry: script.entry } : {}),
+          ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
+          ...(script.practiceRows ? { practiceRows: script.practiceRows } : {}),
+          targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
+          methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
+            say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
+            ...(step.peekSteps ? { peekSteps: step.peekSteps } : {}), ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
+          })) })),
+        };
       });
-      const entries = cuts.length ? { cuts } : {};
-      if (url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index)) {
-        const moving: Record<string, number[][]> = Object.create(null);
-        for (const pg of material.zones) walkZones(pg.zones, z => {
-          const script = z.explanation;
-          if (!script) return;
-          const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
-          moving[z.id] = script.methods.map(movingSteps);
-          z.explanation = {
-            ...(script.entry ? { entry: script.entry } : {}),
-            ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
-            ...(script.practiceRows ? { practiceRows: script.practiceRows } : {}),
-            targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
-            methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
-              say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
-              ...(step.peekSteps ? { peekSteps: step.peekSteps } : {}), ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
-            })) })),
-          };
-        });
-        return { status: 200, json: { ...material, generation, moving, ...entries } };
-      }
-      return { status: 200, json: { ...material, generation, ...entries } };
+      return { status: 200, json: { ...material, generation,
+        ...(summary ? { moving } : {}), ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');

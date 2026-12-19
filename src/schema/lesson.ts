@@ -28,23 +28,47 @@ const GuideVisitSchema = z.strictObject({
 });
 export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 
-/** 方格切拼按格记整块左上角、逆时针转过几个直角。孩子端只报这次操作，不能指定结果、历史或听过的帮助。 */
+/** 方格题依次记点亮的排号、中间两排相对原位的偏移，或切下整块的左上角和逆时针转过的直角数。 */
+const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
+export type BookGridMode = z.infer<typeof BookGridModeSchema>;
+const gridRow = z.int().min(0).max(3), gridShift = z.int().min(-1).max(2);
 const cutPosition = { x: z.int().min(-1).max(6), y: z.int().min(-1).max(2) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
+const BookGridPoseSchema = z.union([
+  BookCutPoseSchema,
+  z.strictObject({ rows: z.array(gridRow).max(4).refine(rows => new Set(rows).size === rows.length) }),
+  z.strictObject({ shift: gridShift }),
+]);
+export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
+/** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
 export const BookCutActionSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.enum(['open', 'close', 'turn', 'undo', 'reset']) }),
+  z.strictObject({ op: z.literal('open'), mode: BookGridModeSchema.optional() }),
+  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset']) }),
+  z.strictObject({ op: z.literal('row'), row: gridRow }),
+  z.strictObject({ op: z.literal('slide'), shift: gridShift }),
   z.strictObject({ op: z.literal('move'), ...cutPosition }),
 ]);
 export type BookCutAction = z.infer<typeof BookCutActionSchema>;
 const BookCutStateSchema = z.strictObject({
-  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), pose: BookCutPoseSchema,
-  moves: z.int().nonnegative(), history: z.array(BookCutPoseSchema).max(20),
+  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), pose: BookGridPoseSchema,
+  moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
-    op: z.enum(['move', 'turn', 'undo', 'reset']), pose: BookCutPoseSchema,
+    op: z.enum(['row', 'slide', 'move', 'turn', 'undo', 'reset']), pose: BookGridPoseSchema, row: gridRow.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
+}).refine(({ pose, history, actions }) => {
+  // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一幅图的动作。
+  const same = (p: BookGridPose) => 'rows' in pose ? 'rows' in p : 'shift' in pose ? 'shift' in p : 'turns' in p;
+  return history.every(same) && actions.every(a => {
+    if (!same(a.pose)) return false;
+    if (a.op === 'row') return 'rows' in pose && a.row !== undefined;
+    if (a.row !== undefined) return false;
+    if (a.op === 'slide') return 'shift' in pose;
+    if (a.op === 'move' || a.op === 'turn') return 'turns' in pose;
+    return true;
+  });
 });
 export type BookCutState = z.infer<typeof BookCutStateSchema>;
 

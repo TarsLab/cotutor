@@ -20,11 +20,11 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 方格切拼:每次移动、转动、退一步或重来各记一手。播放随书讲解不动孩子的拼图。
+ *  - 方格题:点排、移排和切拼分小问记。播放随书讲解不动孩子的格子。
  * 和 book-cut.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { BookCutPose, BookCutState, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
-import { cutStart } from '../chalk/kit/book-cut.ts';
+import type { BookCutState, BookGridPose, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import { gridMode, gridStart } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -356,7 +356,13 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
 export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q.page}.${q.zone}`;
 export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
 
-/** 一题可以有几幅图。只更新本小问；收起再开沿用原拼法，换版后必须重新打开。 */
+function sameGridPose(a: BookGridPose, b: BookGridPose) {
+  if ('rows' in a) return 'rows' in b && a.rows.length === b.rows.length && a.rows.every((row, i) => row === b.rows[i]);
+  if ('shift' in a) return 'shift' in b && a.shift === b.shift;
+  return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
+}
+
+/** 一题可以有几幅图。只更新本小问，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
   const p = lessonPage(l), q = l.practice;
   if (p?.kind !== 'book' || p.layout !== 'math' || !p.notebook || !q || !p.pages.includes(q.page) || practiceKey(q) !== key) return l;
@@ -364,23 +370,31 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const save = (cut: BookCutState) => onLessonPage(l, page => ({ ...page, kid: { ...kid, cuts: { ...kid.cuts, [key]: cut } } }));
   const { op } = action;
   if (op === 'open') {
-    if (old?.revision === revision) return old.open ? l : save({ ...old, open: true });
-    return save({ revision, open: true, pose: cutStart, moves: 0, history: [], actions: [] });
+    const mode = action.mode ?? 'stair';
+    if (old?.revision === revision) return old.open || gridMode(old.pose) !== mode ? l : save({ ...old, open: true });
+    return save({ revision, open: true, pose: gridStart(mode), moves: 0, history: [], actions: [] });
   }
   if (!old?.open || old.revision !== revision) return l;
   if (op === 'close') return save({ ...old, open: false });
   const before = old.pose;
-  let pose: BookCutPose | undefined;
+  let pose: BookGridPose | undefined;
   switch (op) {
-    case 'turn': pose = { ...before, turns: (before.turns + 1) % 4 }; break;
-    case 'move': pose = { ...before, x: action.x, y: action.y }; break;
+    case 'row': {
+      if (!('rows' in before)) return l;
+      const { rows } = before, { row } = action;
+      pose = { rows: rows.includes(row) ? rows.filter(i => i !== row) : [...rows, row] };
+      break;
+    }
+    case 'slide': if ('shift' in before) pose = { shift: action.shift }; break;
+    case 'turn': if ('turns' in before) pose = { ...before, turns: (before.turns + 1) % 4 }; break;
+    case 'move': if ('turns' in before) pose = { ...before, x: action.x, y: action.y }; break;
     case 'undo': pose = old.history.at(-1); break;
-    case 'reset': pose = cutStart; break;
+    case 'reset': pose = gridStart(gridMode(before)); break;
   }
-  if (!pose || (pose.x === before.x && pose.y === before.y && pose.turns === before.turns)) return l;
+  if (!pose || sameGridPose(pose, before)) return l;
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
-  const step = { op, pose, ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
+  const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }
 

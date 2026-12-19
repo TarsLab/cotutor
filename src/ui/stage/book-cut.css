@@ -1,4 +1,4 @@
-/* 课本的方格切拼浮在纸面上。老师签和「给老师看」由外层页面摆放，给它们留出一侧。 */
+/* 课本的方格教具浮在纸面上。老师签和「给老师看」由外层页面摆放，给它们留出一侧。 */
 .bk-cut-backdrop {
   --top: calc(70px + env(safe-area-inset-top));
   --bottom: calc(70px + env(safe-area-inset-bottom));
@@ -19,8 +19,10 @@
 .bk-cut-head span { text-wrap: balance; }
 .bk-cut-grid { display: block; width: 100%; height: auto; cursor: grab; touch-action: none; }
 .bk-cut-grid:active { cursor: grabbing; }
-.bk-cut-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.bk-cut-tools[data-hint=true] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.bk-cut-grid[data-mode="rows"] { cursor: pointer; }
+.bk-cut-grid[data-mode="slide"] { cursor: ew-resize; }
+.bk-cut-grid[tabindex="-1"] { cursor: default; }
+.bk-cut-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .bk-cut-panel button {
   min-height: 44px; min-width: 44px; padding: 0 6px; border: 0; border-radius: 22px;
   color: inherit; background: #edf3f0; font: 600 16px/1 -apple-system, sans-serif;
@@ -41,10 +43,11 @@
 }
 @media (max-width: 575px), (max-height: 565px) {
   .bk-cut-panel { padding: 8px; font-size: 15px; gap: 6px; border-radius: 16px; }
-  .bk-cut-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .bk-cut-tools[data-hint=true] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .bk-cut-tools[data-hint=true] button { grid-column: span 2; padding: 0 3px; }
-  .bk-cut-tools[data-hint=true] button:nth-last-child(-n+2) { grid-column: span 3; }
+  .bk-cut-tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .bk-cut-tools[data-count="3"] button:last-child { grid-column: 1 / -1; }
+  .bk-cut-tools[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bk-cut-tools[data-count="5"] button { grid-column: span 2; padding: 0 3px; }
+  .bk-cut-tools[data-count="5"] button:nth-last-child(-n+2) { grid-column: span 3; }
   .bk-cut-panel button { font-size: 15px; }
 }
 /* 手机横过来时按钮放在右边，保住格子的大小。 */

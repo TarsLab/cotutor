@@ -1,6 +1,6 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
-import { guideEnd, guideLinks, guideStarts, walkZones, type BookCutPose, type BookCutState, type BookExplanation, type BookGuidePosition, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage } from '../../schema/index.ts';
-import { cutGrid, cutStart, cutTiles } from '../../chalk/kit/book-cut.ts';
+import { guideEnd, guideLinks, guideStarts, walkZones, type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGuidePosition, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage } from '../../schema/index.ts';
+import { cutStart, cutTiles, gridLabels, gridMode, gridStart, practiceGrid } from '../../chalk/kit/book-cut.ts';
 import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
@@ -57,7 +57,7 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   }
   // “我自己试试”和“我自己试了，还是不会”对按钮的要求相反。只管这一轮，孩子仍可自己点题下的帮助。
   const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
-  const solo = /((自己|独立)(先|再|来)?|让我)(来|试(一?试)?看?|拼(一?拼)?看?|想(一?想)?|做(一?做)?|算(一?算)?|讲(一?讲)?)(一下|一会儿?)?[吧呀啊]?$/u.test(intent)
+  const solo = /((自己|独立)(先|再|来)?|让我)(来|试(一?试)?看?|数(一?数)?看?|移(一?移)?看?|拼(一?拼)?看?|想(一?想)?|做(一?做)?|算(一?算)?|讲(一?讲)?)(一下|一会儿?)?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
   // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
   const partial = /(?:别|不要|不用)(?:讲完|讲下去|(?:告诉我|(?:给我)?(?:说|讲)(?:出)?)(?:答案|结果))/u.test(intent)
@@ -304,8 +304,8 @@ export function guideVisitNote(options: GuideOption[], visits: GuideVisit[] = []
   return notes;
 }
 
-/** 切拼每一步只说当时的播放记录。最近一次只看了切线，也要保留此前已播过的提示或示范。 */
-function cutHelp({ visit, started, done }: BookCutState['actions'][number], options: GuideOption[]) {
+/** 方格题每一步只说当时的播放记录。最近一次只看了切线，也要保留此前已播过的提示或示范。 */
+function gridHelp({ visit, started, done }: BookCutState['actions'][number], options: GuideOption[]) {
   const parts: string[] = [];
   const label = (h: Help) => h === 'example' ? '示范' : '提示';
   const option = visit && visitOption(options, visit);
@@ -321,39 +321,74 @@ function cutShift(from: BookCutPose, to: BookCutPose) {
     y && (y > 0 ? '向下' : '向上') + '移' + Math.abs(y) + '格'].filter(Boolean).join('、');
 }
 
-function previousCut(pose: BookCutPose) {
+function gridAction({ op, pose, row }: BookCutState['actions'][number], from?: BookGridPose) {
+  if (op === 'undo') return '退一步';
+  if (op === 'reset') return '重来';
+  if ('rows' in pose) {
+    if (row === undefined) return '点了一排';
+    return (pose.rows.includes(row) ? '点亮' : '点灭') + '第' + (row + 1) + '排';
+  }
+  if ('shift' in pose) {
+    if (!from || !('shift' in from)) return '一起移动第2、3排';
+    const dx = pose.shift - from.shift;
+    return '把第2、3排一起' + (dx > 0 ? '向右' : '向左') + '移' + Math.abs(dx) + '格';
+  }
+  if (op === 'turn') return '逆时针转了四分之一圈';
+  return from && 'turns' in from ? cutShift(from, pose) : '移动橙色块';
+}
+
+function previousGrid(pose: BookGridPose) {
+  if ('rows' in pose) return pose.rows.length === 4 ? '，当时4排都亮着' : '';
+  if ('shift' in pose) return pose.shift === 1 ? '，当时4排已对齐' : '';
   const { square, overlap } = cutTiles(pose);
   if (square) return '，当时拼成了正方形';
   return overlap.length ? '，当时重叠' + overlap.length + '格' : '';
 }
 
-/** 只取最近六步，保留前一步的落点来计算移动方向。退一步、重来以后，摆法仍以实际留下的那一幅为准。 */
-export function cutPracticeNote(state: BookCutState, showingGuide = false, options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
-  // 按住老师签后还可能接着拼。只讲定格那一刻已落下的步子，缺少当时的记录不猜。
-  const earlier = state.moves - state.actions.length, end = at.moves - earlier;
-  if (end < 0 || end > state.actions.length || (!end && earlier)) return '没有核对到提问时的拼法。';
-  const actions = state.actions.slice(0, end), pose = actions.at(-1)?.pose ?? cutStart, open = at.open;
-  if (!open && !actions.length) return '';
-  const view = showingGuide ? '眼前是随书讲解，孩子的拼图暂时收起' : open ? '孩子的拼图正在显示' : '孩子的拼图已收起';
-  const intro = '方格切拼，' + view + '。';
-  if (!actions.length) return intro + '橙色块还在起点，孩子还没动过。';
-  const start = Math.max(0, actions.length - 6);
-  let help = '';
-  const steps = actions.slice(start).map((step, i) => {
-    const at = start + i;
-    const move = step.op === 'move' ? (!at && earlier ? '移动橙色块' : cutShift(actions[at - 1]?.pose ?? cutStart, step.pose))
-      : step.op === 'turn' ? '逆时针转了四分之一圈' : step.op === 'undo' ? '退一步' : '重来';
-    const now = cutHelp(step, options);
-    const when = now === help ? '' : '（当时' + now + '）';
-    help = now;
-    return when + move + (at < actions.length - 1 ? previousCut(step.pose) : '');
-  });
+/** 亮着的排从上到下报，和动手的次序分开。中间两排每步移了几格从上一步算，最后还差几格从对齐处算。 */
+function finalGrid(pose: BookGridPose) {
+  if ('rows' in pose) {
+    if (!pose.rows.length) return '最后没有一排亮着。';
+    if (pose.rows.length === 4) return '最后4排都亮着。';
+    return '最后亮着第' + pose.rows.map(row => row + 1).sort().join('、') + '排。';
+  }
+  if ('shift' in pose) {
+    const offset = pose.shift - 1;
+    if (!offset) return '最后4排已对齐，每排8格。';
+    return '最后第2、3排比第1、4排靠' + (offset < 0 ? '左' : '右') + Math.abs(offset) + '格。';
+  }
   const { overlap, gaps, square } = cutTiles(pose);
   const result = square ? '拼成5行5列的正方形' :
     (overlap.length ? '两块重叠' + overlap.length + '格' : '两块没有重叠') + '，右上方还空' + gaps + '格';
   const turns = ['朝向没变', '逆时针转了四分之一圈', '转了半圈', '逆时针转了四分之三圈'];
-  return intro + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。最后的摆法和原图相比，橙色块'
-    + (cutShift(cutStart, pose) || '位置没变') + '，' + turns[pose.turns] + '。' + result + '。';
+  return '最后的摆法和原图相比，橙色块' + (cutShift(cutStart, pose) || '位置没变') + '，' + turns[pose.turns] + '。' + result + '。';
+}
+
+/** 只取最近六步，保留前一步的落点来计算移动方向。退一步、重来以后，摆法仍以实际留下的那一幅为准。 */
+export function cutPracticeNote(state: BookCutState, showingGuide = false, options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
+  // 按住老师签后还可能接着动手。只讲定格那一刻已落下的步子，缺少当时的记录不猜。
+  const earlier = state.moves - state.actions.length, end = at.moves - earlier;
+  if (end < 0 || end > state.actions.length || (!end && earlier)) return '没有核对到提问时的方格图。';
+  if (!at.open && !end) return '';
+  const mode = gridMode(state.pose), actions = state.actions.slice(0, end);
+  const title = { rows: '逐排数方格', slide: '平移方格', stair: '方格切拼' }[mode];
+  const paper = mode === 'stair' ? '拼图' : '方格图';
+  const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
+  const intro = title + '，' + view + '。';
+  if (!actions.length) return intro + {
+    rows: '孩子还没点过任何一排。', slide: '第2、3排还在原位，孩子还没移过。', stair: '橙色块还在起点，孩子还没动过。',
+  }[mode];
+  const start = Math.max(0, actions.length - 6);
+  let help = '';
+  const steps = actions.slice(start).map((step, i) => {
+    const index = start + i;
+    const move = gridAction(step, index ? actions[index - 1].pose : earlier ? undefined : gridStart(mode));
+    const now = gridHelp(step, options);
+    const when = now === help ? '' : '（当时' + now + '）';
+    help = now;
+    return when + move + (index < actions.length - 1 ? previousGrid(step.pose) : '');
+  });
+  return intro + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + finalGrid(actions.at(-1)!.pose);
 }
 
 /** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
@@ -373,11 +408,11 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   // 从原图的方格数据取各排数量。老师只看切拼后的算式，很容易把原图的相邻两排数差说错。
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
   const options = optionsAt(zone, q.page, q.start);
-  const cut = !!cutGrid(zone.explanation, q.start);
+  const cut = practiceGrid(zone.explanation, q.start);
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
     where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`
-      + (cut ? '这个小问的草稿旁有「拼一拼」。' : ''),
+      + (cut ? '这个小问的草稿旁有「' + gridLabels[cut] + '」。' : ''),
     cut, hint, options,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),

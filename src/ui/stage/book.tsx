@@ -45,7 +45,7 @@
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 有讲解的数学题，手指点题展开孩子的草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
@@ -1481,15 +1481,24 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partsKey]);
-  const playingGuide = page?.kind === 'book' && read?.guide ? geo.current?.guides?.find(g => g.id === read.guide!.id) : undefined;
+  const sourceGuide = page?.kind === 'book' && read?.guide ? geo.current?.guides?.find(g => g.id === read.guide!.id) : undefined;
   useEffect(() => {
     if (read?.guide) void geo.current?.loadGuide?.(read.guide.id);
-  }, [read?.guide?.id, playingGuide, geoKey]);
-  const guidedMethod = playingGuide?.script.methods.find(m => m.id === read?.guide?.method);
+  }, [read?.guide?.id, sourceGuide, geoKey]);
+  const guidedMethod = sourceGuide?.script.methods.find(m => m.id === read?.guide?.method);
   const guidedSteps = guidedMethod?.steps;
-  const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, playingGuide?.box[0] ?? 0);
+  const guideCue = guidedSteps?.[read?.s ?? 0];
+  const notes = guideNotes(guidedSteps ?? [], read?.guide?.from ?? 0, read?.s ?? 0, sourceGuide?.box[0] ?? 0);
   // 课本印出的解题过程在提示时仍被纸盖住，主动要求讲解时才露出来。
   const showingHint = read?.guide?.clip === 'hint' || read?.guide?.clip === 'peek';
+  // 提示只露本小问。把点阵和分盘接在可见题干下，取景和交给老师的示范图也用这个位置。
+  const placing = !!(guideCue?.groups || guideCue?.share);
+  const hintBox = showingHint && placing && example ? example.box : undefined;
+  const playingGuide = useMemo(() => {
+    if (!sourceGuide || !hintBox) return sourceGuide;
+    const { box, top, sy } = sourceGuide;
+    return { ...sourceGuide, box: [box[0], (hintBox[1] - top) / sy, box[2], (hintBox[3] - top) / sy] as Box };
+  }, [sourceGuide, hintBox]);
   const activePart = practice ? readParts.current.findIndex(pt => pt.info.guide?.id === practice.zone && pt.info.guide.page === practice.page) : -1;
   const practiceInfo = readParts.current[activePart]?.info;
   // 播放时暂时让出演示纸。回到本小问才恢复孩子那一副，换版后不套用旧坐标。
@@ -1535,7 +1544,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ? guideFrame(playingGuide, 0)[3] : example.box[3] + 1;
   guideBottom.current = example ? exampleTop + Math.max(notes.height, paperHeight)
     : playingGuide && notes.height ? guideFrame(playingGuide, notes.height)[3] : draft && stripLay ? stripLay.rect[3] : 0;
-  const guideCue = guidedSteps?.[read?.s ?? 0];
   const figure = guideCue?.grid;
   const figureBox = figure && playingGuide?.script.grids?.[figure.id]?.box;
   useEffect(() => {
@@ -1564,9 +1572,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     if (!playingGuide) return;
-    const whole = example && showingHint ? example.box : guideFrame(playingGuide, notes.height);
+    const whole = example && showingHint && !placing ? example.box : guideFrame(playingGuide, notes.height);
     const visible = viewBox();
     const margin = LOOK_TOP_PX / cam.current.s;
+    // 横屏两行字幕比底栏高，给分盘和点阵再留一行文字的高度。
+    if (placing) {
+      whole[3] += (LOOK_BOTTOM_PX + 32) / cam.current.s;
+      whole[1] = Math.max(whole[1], whole[3] - (visible[3] - visible[1] - 2 * margin));
+    }
     const frame = whole[3] - whole[1] > visible[3] - visible[1] - 2 * margin
       ? guideFocus(playingGuide, guideCue, notes.height) : whole;
     if (frame[1] < visible[1] + margin || frame[3] > visible[3] - margin) moveTo(lookAt(frame), animate);

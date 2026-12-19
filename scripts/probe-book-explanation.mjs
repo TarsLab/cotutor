@@ -372,6 +372,12 @@ async function probe() {
       const shown = guide.locator(selector);
       await shown.nth(count - 1).waitFor({ state: 'attached', timeout: 5000 });
       assert.equal(await shown.count(), count, label);
+      if (selector.startsWith('.bk-guide-groups')) {
+        assert.ok(await shown.first().evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight - 97;
+        }), '题下点阵在字幕上方');
+      }
       assert.equal(await page.locator('#st-choice').isVisible(), false, '重听气泡不遮示范最后一帧');
       if (label) await shot(label);
       await page.locator('#st-guide-close').tap();

@@ -10,6 +10,8 @@ type Segment = typeof segments[number];
 type Player = {
   toggle(): Promise<void>;
   read(segment: Segment): Promise<void>;
+  whole(): Promise<void>;
+  pause(): void;
   stop(): void;
   dispose(): void;
 };
@@ -105,4 +107,43 @@ assert.deepEqual(clips.at(-1)!.range,[8,0,3]);
 player.dispose();
 assert(clips.at(-1)!.stopped);
 assert.equal(nextFrame,undefined);
-console.log('会员样课的整首试听、暂停续播、单句边界、快速切换、停止和重试通过');
+
+// 点读失败时「重试点读」只播放刚才选的句子。切换到整首时，旧句的结束事件不能截断整首。
+corrupt = true;
+await player.read(segments[1]);
+assert.deepEqual(view,['error',1250,undefined,true]);
+corrupt = false;
+await player.toggle();
+const single = clips.at(-1)!;
+assert.deepEqual(single.range,[8,1.25,1.25]);
+const staleEnd = single.onended!;
+await player.whole();
+assert(single.stopped);
+staleEnd();
+assert.deepEqual(view,['playing',0,'title',false]);
+assert.deepEqual(clips.at(-1)!.range,[8,0,3]);
+
+await player.read(segments[1]);
+now = 8.5;
+player.pause();
+assert.deepEqual(view,['paused',1750,'line',true]);
+await player.whole();
+assert.deepEqual(clips.at(-1)!.range,[8.5,0,3]);
+await player.read(segments[0]);
+clips.at(-1)!.onended!();
+await player.toggle();
+assert.deepEqual(clips.at(-1)!.range,[8.5,0,3]);
+player.dispose();
+
+// 转到后台或在解码途中关窗，不能在异步解码完成后突然开始播放。
+const beforeHidden = clips.length;
+const background = player.read(segments[1]);
+player.pause();
+await background;
+assert.deepEqual(view,['idle',0,undefined,false]);
+const closing = player.whole();
+player.dispose();
+await closing;
+assert.equal(clips.length,beforeHidden);
+assert.equal(nextFrame,undefined);
+console.log('会员样课的整首试听、暂停续播、单句边界、快速切换、原句重试和后台取消通过');

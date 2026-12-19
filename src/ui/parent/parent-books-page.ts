@@ -39,8 +39,9 @@ dialog{color:var(--ink);background:white;border:0;border-radius:16px;padding:0;w
 ${BRAND_CSS}
 ${LESSON_CSS}
 ${TEXTBOOK_BADGE_CSS}
-#textbook-link { display:inline-flex; gap:8px; align-items:center; color:var(--accent); font-size:14px; margin:0 0 12px; min-height:44px; }
-#textbook-link:has([hidden]) { display:none; }
+.center-links { display:flex; align-items:center; flex-wrap:wrap; gap:0 12px; margin-bottom:12px; }
+#textbook-link { display:inline-flex; gap:8px; align-items:center; color:var(--accent); font-size:15px; font-weight:600; text-decoration:none; min-height:44px; }
+#textbook-link span { color:var(--dim); font-weight:400; font-size:13px; }
 @media(max-width:640px){main{padding:16px 12px 48px}.top{flex-wrap:wrap;gap:10px;margin-bottom:20px}nav{width:100%;order:3}.intro{gap:8px}.head,.book,.line{padding:11px 12px}.cover{width:43px;height:60px}.book{gap:10px;flex-wrap:wrap}.book>.actions{width:100%;justify-content:flex-end}.line{flex-wrap:wrap;gap:8px}.line .grow{min-width:45%}.head{flex-wrap:wrap}.head .grow{min-width:50%}.tags{gap:4px}.intro button{flex-shrink:0}.card{margin-bottom:12px}.step{padding-block:10px}}
 .chip.active{background:var(--ink);color:#fff}.semester{background:var(--soft);padding-block:8px;font-size:14px}.other .cover{width:36px;height:51px;font-size:9px;padding:3px}.other .actions{gap:10px}.other .meta{margin-bottom:0}.other b{font-size:15px}
 .choice{margin:0 18px 12px;padding:6px 12px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:14px}.choice button{flex:none}.toggle{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;min-height:40px;white-space:nowrap}
@@ -49,7 +50,7 @@ ${TEXTBOOK_BADGE_CSS}
 @media(max-width:760px){.other{flex-wrap:wrap;gap:8px}.other .actions{width:100%;justify-content:flex-end;gap:7px}.other .grow{min-width:65%}.choice{margin:0 12px 10px;font-size:13px}.semester{flex-wrap:wrap}.intro{flex-wrap:wrap;align-items:center}.intro:not(.result-head) p{display:none}.intro button{padding-inline:10px}.other .btn,.other button{padding-inline:6px}.cover{padding:3px}.other .cover{padding:2px}.other .toggle{margin-right:auto}}
 </style></head><body><main>
 <header class="top"><div class="ttl"><span id="ct-mark" class="ct-draw ct-hover">${titleLogo(true)}</span><span id="family">家长</span></div><nav aria-label="家长端"><a href="/parent/home">首页</a><a href="/parent">记录</a><a aria-current="page" href="/parent/books">课本</a><a href="/parent/courseware">课件</a><a href="/parent/notes">笔记</a><a href="/parent/settings">设置</a></nav><a class="btn dev" href="/dev" target="_blank" rel="noopener">工作台 ↗</a></header>
-<a id="textbook-link" href="/parent/member#textbook-center">课本中心 <span id="textbook-badge" hidden></span></a>
+<div class="center-links"><a id="textbook-link" href="/parent/member#textbook-center">课本中心 <span>试听样课、下载分块 ›</span></a><a id="textbook-badge" href="/parent/member#textbook-updates" hidden></a></div>
 <div id="view" aria-busy="true">正在读课本…</div></main>
 <input id="picker" type="file" accept=".pdf,application/pdf" multiple hidden>
 <input id="packPicker" type="file" accept=".zones.json,application/json" hidden>

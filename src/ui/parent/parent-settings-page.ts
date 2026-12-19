@@ -29,7 +29,10 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
   #rep-text { margin:0 3px 12px; padding:10px 12px; max-height:320px; overflow:auto; border-radius:10px; box-shadow:0 0 0 1px var(--line); font:12px/1.55 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   .grp { background:var(--card); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:12px; }
   .q { font-size:16px; font-weight:500; padding:0 2px; }
-  .grp.member-entry { flex-direction:row; align-items:center; gap:12px; color:inherit; text-decoration:none; }
+  .grp.member-entry { position:relative; flex-direction:row; align-items:center; gap:12px; color:inherit; text-decoration:none; }
+  #member-entry { color:inherit; text-decoration:none; }
+  #member-entry::after { position:absolute; content:""; inset:0; }
+  .member-entry #textbook-badge { position:relative; }
   .member-entry .icon { flex:none; display:grid; place-items:center; width:42px; height:42px; color:var(--accent); background:#f6e9dd; border-radius:11px; }
   .member-entry .note { display:block; }
   .member-entry .arrow { margin-left:auto; color:var(--dim); font-size:22px; }
@@ -61,7 +64,15 @@ ${SIDE_ART_CSS}  .gh { font-size:13px; color:var(--mute); padding:8px 16px 6px; 
   </div>
   <div>
     <div class="gh">学习内容</div>
-    <a class="grp member-entry" href="/parent/member" id="member-entry"><span class="icon">${MEMBER_ICON}</span><span><b>会员内容</b> <span id="textbook-badge" hidden></span><small class="note" id="member-note">登录家庭会员，给当前孩子下载课本分块、小课堂和练习册。</small></span><span class="arrow" aria-hidden="true">›</span></a>
+    <div class="grp member-entry">
+      <span class="icon">${MEMBER_ICON}</span>
+      <span>
+        <a href="/parent/member" id="member-entry" aria-describedby="member-note"><b>会员内容</b></a>
+        <a id="textbook-badge" href="/parent/member#textbook-updates" hidden></a>
+        <small class="note" id="member-note">登录家庭会员，给当前孩子下载课本分块、小课堂和练习册。</small>
+      </span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </div>
   </div>
   <div>
     <div class="gh">备份</div>

@@ -1,6 +1,6 @@
 /** 家长的课本页和设置页只提示可更新的册数。「稍后提醒」在这台浏览器按分块包指纹生效。 */
 export const TEXTBOOK_BADGE_CSS = `
-  #textbook-badge:not([hidden]) { display:inline-block; vertical-align:middle; padding:3px 9px; border-radius:20px; background:#fbebdc; color:#904116; font-size:13px; font-weight:600; }
+  #textbook-badge:not([hidden]) { display:inline-flex; align-items:center; vertical-align:middle; min-height:44px; padding:4px 10px; border-radius:12px; background:#fbebdc; color:#904116; font-size:13px; font-weight:600; text-decoration:none; }
 `;
 
 export const TEXTBOOK_NOTICE_JS = String.raw`

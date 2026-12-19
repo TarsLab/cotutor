@@ -2882,10 +2882,14 @@ __REEL_DOCK_JS__
   const readOk = () => { const p = LS.on && LS.l ? lessonPage(LS.l) : null; return Boolean(LV.on && !REEL && S.tutor && S.tutor.hasVoice && p && ((p.kind === 'book' && p.title !== '目录') || (p.kind === 'photo' && p.read))); };
   const guideOk = () => { const p = LS.on && LS.l && lessonPage(LS.l); return Boolean(!REEL && S.tutor && p?.kind === 'book' && (p.layout === 'math' || p.layout === 'prose') && p.title !== '目录'); };
   const guideMethod = () => RD.guide && RD.info[RD.k]?.guide?.methods.find(m => m.id === RD.guide.method);
+  const activeTool = () => {
+    const q = LS.l?.practice, tool = q && lessonPage(LS.l).kid.cuts?.[practiceKey(q)];
+    return tool?.revision === LS.material?.revision ? tool : undefined;
+  };
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
   const freezeGuide = () => {
     const guide = guidePosition(), q = LS.l?.practice, m = LS.material;
-    const cut = q && lessonPage(LS.l).kid.cuts?.[practiceKey(q)];
+    const cut = activeTool();
     const practice = q && !RD.guide && m?.page === LS.l.at && m.revision
       ? { base: m.page, key: practiceKey(q), revision: m.revision, generation: m.generation,
           ...(cut?.revision === m.revision ? { cut: { moves: cut.moves, open: cut.open } } : {}) } : null;
@@ -3082,8 +3086,10 @@ ${libSource('english-reading')}
     RD.times.forEach((x, kk) => x.forEach((ms, ss) => { if (ms <= t && (kk > k || (kk === k && ss > s))) { k = kk; s = ss; } }));
     const turn = readTurn(k, s, pos * 1000);
     const motion = RD.guide && guideMethod()?.moving?.includes(s);
-    const span = Math.min(1450, Math.max(1, ((RD.times[k][s + 1] ?? RD.end * 1000) - RD.times[k][s]) * .85));
-    const fraction = motion ? Math.round(24 * Math.max(0, Math.min(1, (t - RD.times[k][s]) / span))) / 24 : 1;
+    const share = motion && guideMethod()?.sharing?.includes(s);
+    const frames = share ? 72 : 24;
+    const span = Math.min(share ? 6500 : 1450, Math.max(1, ((RD.times[k][s + 1] ?? RD.end * 1000) - RD.times[k][s]) * .85));
+    const fraction = motion ? Math.round(frames * Math.max(0, Math.min(1, (t - RD.times[k][s]) / span))) / frames : 1;
     if (k !== RD.k || s !== RD.s || RD.turn !== turn || (RD.guide && RD.guide.fraction !== fraction)) {
       RD.k = k; RD.s = s; RD.turn = turn;
       if (RD.guide) { RD.guide.fraction = fraction; cvCap(); }
@@ -3116,8 +3122,8 @@ ${libSource('english-reading')}
     RD.byButton = false;
     readMode(kind ? 'paused' : '');
     liveDispatch({ type: 'readEnded' });
-    // 园地的停句常在等孩子回答，留出纸面，点老师再看选项。
-    if (RD.guide && choiceAvailable() && lessonPage(LS.l).layout === 'math') choiceShow(guideChoice());
+    // 从教具看示范时保留整幅图，别让重听气泡挡住刚分好的盘子。仍可点老师签看选项。
+    if (RD.guide && choiceAvailable() && !activeTool()?.open && lessonPage(LS.l).layout === 'math') choiceShow(guideChoice());
   };
   /** 读不下去了(没配声音、合成失败、放不出来):停下,底色收起,不出错 */
   const readFail = () => {

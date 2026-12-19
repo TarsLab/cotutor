@@ -1,6 +1,7 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
+import { MathCueSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { gridCells, gridToolProblem } from './book-grid.ts';
 
 const name = z.string().min(1).max(80);
@@ -35,6 +36,7 @@ const step = z.strictObject({
   write: z.array(z.strictObject({ at: name, text: z.string().min(1).max(40) })).max(32).optional(),
   paper: z.string().min(1).max(100).optional(),
   jump: z.strictObject({ from: name, to: name, label: z.string().min(1).max(8) }).optional(),
+  tool: MathCueSchema.optional(), share: ShareFrameSchema.optional(),
   groups: z.strictObject({ each: count, from: count, to: count }).optional(),
   /** 每步给本幅图的完整姿势。原始编号在平移、换讲法、倒回时都不变。 */
   grid: z.strictObject({
@@ -101,7 +103,12 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
 
 /** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
 export function movingSteps(method: BookExplanation['methods'][number]): number[] {
-  return method.steps.flatMap((s, i) => s.motion || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
+  return method.steps.flatMap((s, i) => s.motion || s.share || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
+}
+
+/** 分物跟着整句讲词匀速摆，不能把二三十个实物挤在一次移格的时间里。 */
+export function sharingSteps(method: BookExplanation['methods'][number]): number[] {
+  return method.steps.flatMap((s, i) => s.share ? [i] : []);
 }
 
 const bookFrame = {
@@ -161,7 +168,11 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     }
     const targets = [...(s.light ?? []), ...(s.tint ?? []), ...(s.links ?? []).flat(), ...(s.hit ? [s.hit] : []), ...(s.jump ? [s.jump.from, s.jump.to] : [])];
     if (s.outline) targets.push(s.outline);
-    if ([s.motion, s.sounds, s.groups].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
+    if (s.tool) {
+      const why = m === e.methods[0] ? mathToolProblem(e, i) : '教具只能放在主讲法的小问起点';
+      if (why) problem(why);
+    }
+    if ([s.motion, s.sounds, s.groups, s.share].filter(Boolean).length > 1) problem('同一步只能放一种题下演示');
     for (const [word, py] of s.sounds ?? []) {
       if ([...word].length !== py.split(' ').length || !s.say.includes(word)) problem('读音要与本句示范的整词逐字对应');
       if (pronunciations.has(word) && pronunciations.get(word) !== py) problem('同一个词标了不同读音');

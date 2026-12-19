@@ -35,12 +35,12 @@ export function homeworkDemo(script: BookExplanation, method: string, name: stri
   // 同一张图逐步添一组（拼图、日历）也能演示。单独框住题干或只念题没有这个效果。
   const first = prefix[0].light ?? [], last = prefix.at(-1)!.light ?? [];
   const added = first.length && first.every(k => last.includes(k)) && last.some(k => !first.includes(k));
-  if (!added && !prefix.some(s => s.jump || s.motion || s.groups || s.grid || s.links?.length || s.tint?.length)) return null;
+  if (!added && !prefix.some(s => s.jump || s.motion || s.groups || s.share || s.grid || s.links?.length || s.tint?.length)) return null;
 
   // 不带其他小问的命中框和答案位置。印有解答的题，原图和动画都不能越过试做下沿。
   const { practiceBottom } = script;
   const keys = new Set(m.fit ? [m.fit] : []), diagrams = new Set<string>();
-  const steps = prefix.map(({ partSteps, hintSteps, peekSteps, write, hit, ...s }) => {
+  const steps = prefix.map(({ partSteps, hintSteps, peekSteps, write, hit, tool, ...s }) => {
     for (const k of [...s.light ?? [], ...s.tint ?? [], ...s.links?.flat() ?? []]) keys.add(k);
     if (s.outline) keys.add(s.outline);
     if (s.jump) keys.add(s.jump.from).add(s.jump.to);

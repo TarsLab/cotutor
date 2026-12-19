@@ -5,8 +5,8 @@
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
 import { z } from 'zod';
-import { BookGridToolSchema, type BookGridTool } from './book-grid.ts';
 import { legacyGrid } from './book-grid-legacy.ts';
+import { BookMathToolSchema, type BookMathTool } from './book-math.ts';
 import type { BookLayout } from './textbook.ts';
 
 /**
@@ -30,11 +30,12 @@ const GuideVisitSchema = z.strictObject({
 });
 export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 
-/** 方格题记点亮的排号、选定几排相对原位的偏移，或整块的左上角和逆时针转过的直角数。
- * 原图最多 32 排、32 列，操作纸四周各留一格。每幅图实际能挪多远由 lessonStep 按原图核对。 */
+/** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
+const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share']);
 const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
+const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
 const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
@@ -42,40 +43,63 @@ const BookGridPoseSchema = z.union([
   BookCutPoseSchema,
   z.strictObject({ rows: z.array(gridRow).max(32).refine(rows => new Set(rows).size === rows.length) }),
   z.strictObject({ shift: gridShift }),
+  z.strictObject({ groups: z.int().min(0).max(12) }),
+  /** 只记每次跳完的落点，第一次从讲稿给的起点出发。 */
+  z.strictObject({ jumps: z.array(z.int().min(0).max(100)).max(20) }),
+  /** 从左到右各盘有几个，剩余数量由总数减去各盘数量求出。 */
+  z.strictObject({ piles: z.array(z.int().min(0).max(36)).min(1).max(10) }),
 ]);
 export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
 /** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
 export const BookCutActionSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('open'), mode: BookGridModeSchema.optional() }),
-  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset']) }),
+  z.strictObject({ op: z.literal('open'), mode: BookMathModeSchema.optional() }),
+  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset', 'plate']) }),
   z.strictObject({ op: z.literal('row'), row: gridRow }),
   z.strictObject({ op: z.literal('slide'), shift: gridShift }),
   z.strictObject({ op: z.literal('move'), ...cutPosition }),
+  z.strictObject({ op: z.enum(['group', 'jump']), delta }),
+  z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
 ]);
 /** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
 type CutInput = z.infer<typeof BookCutActionSchema>;
-export type BookCutAction = Exclude<CutInput, { op: 'open' }> | (Extract<CutInput, { op: 'open' }> & { tool?: BookGridTool });
+export type BookCutAction = Exclude<CutInput, { op: 'open' }> | (Extract<CutInput, { op: 'open' }> & { tool?: BookMathTool });
 const BookCutStateSchema = z.strictObject({
-  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), tool: BookGridToolSchema.optional(), pose: BookGridPoseSchema,
+  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), tool: BookMathToolSchema.optional(), pose: BookGridPoseSchema,
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
-    op: z.enum(['row', 'slide', 'move', 'turn', 'undo', 'reset']), pose: BookGridPoseSchema, row: gridRow.optional(),
+    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'undo', 'reset']), pose: BookGridPoseSchema,
+    row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
 }).refine(({ tool, pose, history, actions }) => {
-  // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一幅图的动作。
-  const { mode, rows } = tool ?? legacyGrid('rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair');
-  const n = rows.length;
-  const same = (p: BookGridPose) => mode === 'rows' ? 'rows' in p && p.rows.every(i => i < n)
-    : mode === 'slide' ? 'shift' in p : 'turns' in p;
+  // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一件教具的动作。
+  const source = tool ?? legacyGrid('rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair');
+  const same = (p: BookGridPose) => {
+    switch (source.mode) {
+      case 'rows': return 'rows' in p && p.rows.every(i => i < source.rows.length);
+      case 'slide': return 'shift' in p;
+      case 'stair': return 'turns' in p;
+      case 'groups': return 'groups' in p;
+      case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
+      case 'share': return 'piles' in p && (!('parts' in source) || p.piles.length === source.parts)
+        && p.piles.reduce((a, b) => a + b, 0) <= source.total;
+    }
+  };
   return same(pose) && history.every(same) && actions.every(a => {
-    if (!same(a.pose)) return false;
-    if (a.op === 'row') return mode === 'rows' && a.row !== undefined && a.row < n;
-    if (a.row !== undefined) return false;
-    if (a.op === 'slide') return mode === 'slide';
-    if (a.op === 'move' || a.op === 'turn') return mode === 'stair';
-    return true;
+    if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
+    const directed = a.op === 'group' || a.op === 'jump' || a.op === 'deal';
+    if (directed !== (a.delta !== undefined)) return false;
+    switch (a.op) {
+      case 'row': return source.mode === 'rows' && a.row !== undefined && a.row < source.rows.length;
+      case 'slide': return source.mode === 'slide';
+      case 'move': case 'turn': return source.mode === 'stair';
+      case 'group': return source.mode === 'groups';
+      case 'jump': return source.mode === 'jump';
+      case 'deal': return 'piles' in a.pose && a.pile !== undefined && a.pile < a.pose.piles.length;
+      case 'plate': return source.mode === 'share' && 'each' in source;
+      case 'undo': case 'reset': return true;
+    }
   });
 });
 export type BookCutState = z.infer<typeof BookCutStateSchema>;

@@ -20,10 +20,10 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 方格题:点排、移排和切拼分小问记。播放随书讲解不动孩子的格子。
+ *  - 随书教具:方格、摆组、跳数和分物按小问记。播放随书讲解不改孩子的摆法。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { BookCutState, BookGridPose, BookGridTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
 import { cutLimits, gridMode, gridStart, slideLimits } from '../chalk/kit/book-cut.ts';
 
@@ -358,13 +358,29 @@ export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q
 export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
 
 function sameGridPose(a: BookGridPose, b: BookGridPose) {
-  if ('rows' in a) return 'rows' in b && a.rows.length === b.rows.length && a.rows.every((row, i) => row === b.rows[i]);
+  const same = (x: number[], y: number[]) => x.length === y.length && x.every((n, i) => n === y[i]);
+  if ('groups' in a) return 'groups' in b && a.groups === b.groups;
+  if ('jumps' in a) return 'jumps' in b && same(a.jumps, b.jumps);
+  if ('piles' in a) return 'piles' in b && same(a.piles, b.piles);
+  if ('rows' in a) return 'rows' in b && same(a.rows, b.rows);
   if ('shift' in a) return 'shift' in b && a.shift === b.shift;
   return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
 }
 
-/** 拖动、撤回都要能放进本题的纸面。转动时整块可能变宽或变高，这时贴边放回。 */
-function fitGridPose(tool: BookGridTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+/** 分物允许不平均，盘里不能为负，也不能超出总数。长条转动时变宽或变高就贴边放回。 */
+function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+  if ('groups' in pose) return tool.mode === 'groups' && Number.isInteger(pose.groups) && pose.groups >= 0 && pose.groups <= 12
+    ? pose : undefined;
+  if ('jumps' in pose) {
+    if (tool.mode !== 'jump' || pose.jumps.length > 20) return;
+    return pose.jumps.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 100
+      && Math.abs(n - (pose.jumps[i - 1] ?? tool.start)) === tool.stride) ? pose : undefined;
+  }
+  if ('piles' in pose) {
+    const { piles } = pose;
+    if (tool.mode !== 'share' || !piles.length || piles.length > 10 || ('parts' in tool && piles.length !== tool.parts)) return;
+    return piles.every(n => Number.isInteger(n) && n >= 0) && piles.reduce((a, b) => a + b, 0) <= tool.total ? pose : undefined;
+  }
   if ('rows' in pose) return tool.mode === 'rows' && pose.rows.every(i => Number.isInteger(i) && i >= 0 && i < tool.rows.length)
     ? pose : undefined;
   if ('shift' in pose) {
@@ -379,6 +395,9 @@ function fitGridPose(tool: BookGridTool, pose: BookGridPose, turning = false): B
   if (pose.x >= minX && pose.x <= maxX && pose.y >= minY && pose.y <= maxY) return pose;
 }
 
+/** 只有最早的三幅方格图可以不带工具配置。 */
+const oldGridTool = (mode: BookMathTool['mode']) => mode === 'rows' || mode === 'slide' || mode === 'stair' ? legacyGrid(mode) : undefined;
+
 /** 一题可以有几幅图。只更新本小问，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
   const p = lessonPage(l), q = l.practice;
@@ -391,17 +410,37 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     if (action.tool && action.tool.mode !== mode) return l;
     if (old?.revision === revision) {
       if (old.open || gridMode(old.pose) !== mode) return l;
-      const tool = old.tool ?? action.tool ?? legacyGrid(mode);
-      return fitGridPose(tool, old.pose) ? save({ ...old, tool, open: true }) : l;
+      const tool = old.tool ?? action.tool ?? oldGridTool(mode);
+      return tool && fitGridPose(tool, old.pose) ? save({ ...old, tool, open: true }) : l;
     }
-    const tool = action.tool ?? legacyGrid(mode), pose = fitGridPose(tool, gridStart(tool));
+    const tool = action.tool ?? oldGridTool(mode);
+    if (!tool) return l;
+    const pose = fitGridPose(tool, gridStart(tool));
     return pose ? save({ revision, open: true, tool, pose, moves: 0, history: [], actions: [] }) : l;
   }
   if (!old?.open || old.revision !== revision) return l;
   if (op === 'close') return save({ ...old, open: false });
-  const before = old.pose, tool = old.tool ?? legacyGrid(gridMode(before));
+  const before = old.pose, tool = old.tool ?? oldGridTool(gridMode(before));
+  if (!tool || ('delta' in action && action.delta !== 1 && action.delta !== -1)) return l;
   let pose: BookGridPose | undefined;
   switch (op) {
+    case 'group': if ('groups' in before) pose = { groups: before.groups + action.delta }; break;
+    case 'jump': {
+      if (tool.mode !== 'jump' || !('jumps' in before)) return l;
+      const from = before.jumps.at(-1) ?? tool.start;
+      pose = { jumps: [...before.jumps, from + tool.stride * action.delta] };
+      break;
+    }
+    case 'deal': {
+      if (!('piles' in before) || !Number.isInteger(action.pile) || action.pile < 0 || action.pile >= before.piles.length) return l;
+      const piles = before.piles.slice();
+      piles[action.pile] += action.delta;
+      pose = { piles };
+      break;
+    }
+    case 'plate':
+      if (tool.mode === 'share' && 'each' in tool && 'piles' in before) pose = { piles: [...before.piles, 0] };
+      break;
     case 'row': {
       if (!('rows' in before)) return l;
       const { rows } = before, { row } = action;
@@ -418,7 +457,8 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (!pose || sameGridPose(pose, before)) return l;
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
-  const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
+  const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
+    ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }
 

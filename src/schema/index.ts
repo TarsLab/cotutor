@@ -51,5 +51,6 @@ export * from './regions.ts';
 export * from './zones.ts';
 export * from './book-explanation.ts';
 export * from './book-grid.ts';
+export * from './book-math.ts';
 export * from './zone-pack.ts';
 export * from './textbook-guides.ts';

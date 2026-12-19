@@ -87,6 +87,13 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   if (s.links?.length) out.push('连 ' + s.links.map(([a, b]) => a + '—' + b).join('、'));
   if (s.jump) out.push('跳 ' + s.jump.from + ' → ' + s.jump.to + '（' + s.jump.label + '）');
   if (s.groups) out.push('每组 ' + s.groups.each + ' 个，' + s.groups.from + ' 组 → ' + s.groups.to + ' 组');
+  if (s.tool) {
+    const t = s.tool;
+    const setup = t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
+      ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');
+    out.push('动手「' + gridLabels[t.kind] + '」' + setup);
+  }
+  if (s.share) out.push('分 ' + s.share.total + ' 个' + (s.share.item === 'cup' ? '杯子' : '圆片') + '，各盘 ' + s.share.piles.join('、') + ' 个');
   if (s.grid) {
     const g = s.grid;
     if (g.tool) out.push('动手「' + gridLabels[g.tool === 'cut' ? 'stair' : g.tool] + '」');

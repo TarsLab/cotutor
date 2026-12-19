@@ -27,7 +27,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, guideEnd, pickBookZones, movingSteps, walkZones, zonesKidPage, TextbookWordSchema, practiceGrid, type BookGridTool, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, guideEnd, pickBookZones, movingSteps, sharingSteps, walkZones, zonesKidPage, TextbookWordSchema, practiceTool, type BookMathTool, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -1075,19 +1075,21 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       const generation = generationId(book.index);
       // 先认出每个小问能用的工具，再把目录式讲解缩成摘要。动手时无需取回整份演示稿。
-      const tools: Record<string, BookGridTool> = Object.create(null);
+      const tools: Record<string, BookMathTool> = Object.create(null);
       const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
       const moving: Record<string, number[][]> = Object.create(null);
+      const sharing: Record<string, number[][]> = Object.create(null);
       for (const pg of material.zones) walkZones(pg.zones, z => {
         const script = z.explanation;
         if (!script) return;
-        if (script.grids) script.methods[0].steps.forEach((_, start) => {
-          const tool = practiceGrid(script, start);
+        script.methods[0].steps.forEach((_, start) => {
+          const tool = practiceTool(script, start);
           if (tool) tools[practiceKey({ page: pg.page, zone: z.id, start })] = tool;
         });
         if (!summary) return;
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         moving[z.id] = script.methods.map(movingSteps);
+        if (script.methods.some(m => m.steps.some(s => s.share))) sharing[z.id] = script.methods.map(sharingSteps);
         z.explanation = {
           ...(script.entry ? { entry: script.entry } : {}),
           ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
@@ -1100,7 +1102,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         };
       });
       return { status: 200, json: { ...material, generation,
-        ...(summary ? { moving } : {}), ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
+        ...(summary ? { moving } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
+        ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
       const q = url.searchParams, generation = q.get('generation');

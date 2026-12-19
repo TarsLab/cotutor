@@ -1,10 +1,11 @@
 /**
- * 随书讲稿的点排、平移和切拼。舞台和给老师看的题图共用画法，拖动中只在本地预览，
+ * 随书教具的面板与方格交互。舞台和给老师看的题图共用画法，拖动中只在本地预览，
  * 松手才按格送一步，避免把手指经过的每个位置都记成孩子的尝试。
  */
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { cutLimits, cutTiles, gridFrame, gridLabels, gridStart, slideLimits } from '../../chalk/kit/book-cut.ts';
-import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTool } from '../../schema/index.ts';
+import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
+import { MathCanvas, MathControls, drawMath } from './book-math.tsx';
 import './book-cut.css';
 
 const cols = 11, rows = 7;
@@ -21,13 +22,19 @@ function rowSpan(tool: BookGridTool, pose: BookGridPose, row: number) {
   const lit = 'rows' in pose ? pose.rows.includes(row) : tool.mode === 'slide' && tool.moving.includes(row);
   return { x: lit && 'shift' in pose ? x + pose.shift : x, width, lit };
 }
-function atStart(tool: BookGridTool, p: BookGridPose) {
+function atStart(tool: BookMathTool, p: BookGridPose) {
   if ('rows' in p) return !p.rows.length;
   if ('shift' in p) return p.shift === 0;
+  if ('groups' in p) return tool.mode === 'groups' && p.groups === tool.from;
+  if ('jumps' in p) return !p.jumps.length;
+  if ('piles' in p) return !p.piles.some(Boolean) && ('parts' in tool || p.piles.length === 1);
   const start = gridStart(tool);
   return 'turns' in start && p.x === start.x && p.y === start.y && p.turns === start.turns;
 }
-function instruction(tool: BookGridTool) {
+function instruction(tool: BookMathTool) {
+  if (tool.mode === 'groups') return '每组' + tool.each + '个，添一组或拿一组';
+  if (tool.mode === 'jump') return '从' + tool.start + '出发，每次跳' + tool.stride;
+  if (tool.mode === 'share') return '点盘子，' + ('parts' in tool ? '平均分成' + tool.parts + '份' : '每盘放' + tool.each + '个');
   if (tool.mode === 'rows') return '一排一排点亮，数一数';
   if (tool.mode === 'slide') return '左右拖动橙色方格，试着对齐';
   return '拖动橙色块，拼成' + (tool.shape === 'square' ? '正方形' : '长方形');
@@ -40,8 +47,9 @@ const keyboard = {
 const blue = '#65a4e5', orange = '#f69a43';
 type Turn = { from: BookCutPose; left: number };
 
-/** 题图左上角为 (x,y)，三种摆法都用 11:7 的画布。 */
-export function drawCut(ctx: CanvasRenderingContext2D, tool: BookGridTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+/** 题图左上角为 (x,y)，教具共用 11:7 的画布。 */
+export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+  if (!('rows' in tool)) return drawMath(ctx, tool, pose, x, y, width);
   const { left, top, unit } = layout(tool, width), height = cutHeight(width);
   ctx.save();
   ctx.translate(x, y);
@@ -120,7 +128,7 @@ function drawTiles(ctx: CanvasRenderingContext2D, tool: BookGridTool, pose: Book
 }
 
 type Props = {
-  tool: BookGridTool;
+  tool: BookMathTool;
   state: BookCutState;
   onAction: (action: BookCutAction) => void;
   onDemo: () => void;
@@ -129,7 +137,7 @@ type Props = {
   readonly?: boolean;
 };
 
-export function BookCutPanel({ tool, state, onAction, onDemo, onHint, suggestion, readonly }: Props) {
+function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | 'onAction' | 'readonly'> & { tool: BookGridTool }) {
   const { pose } = state, { mode } = tool, rowCount = tool.rows.length;
   const stair = 'turns' in pose ? pose : undefined;
   const litRows = 'rows' in pose ? pose.rows.join(',') : undefined;
@@ -244,29 +252,40 @@ export function BookCutPanel({ tool, state, onAction, onDemo, onHint, suggestion
       move(dx, dy, true);
     }
   }
+  return <canvas ref={canvas} className="bk-cut-grid" width={cols * 100} height={rows * 100}
+    data-mode={mode} data-rows={litRows} data-shift={shift}
+    data-x={stair?.x} data-y={stair?.y} data-turns={stair?.turns}
+    data-overlap={stair && tool.mode === 'stair' ? cutTiles(stair, tool).overlap.length : undefined}
+    aria-label={readonly ? gridLabels[mode] : instruction(tool) + '，也可以' + keyboard[mode]} tabIndex={readonly ? -1 : 0}
+    onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
+    onKeyDown={onKey}
+    onFocus={e => {
+      if (readonly || mode !== 'rows' || !CSS.supports('selector(:focus-visible)') || !e.currentTarget.matches(':focus-visible')) return;
+      focusRow.current = 0;
+      paint(pose);
+    }}
+    onBlur={() => { if (focusRow.current !== undefined) { focusRow.current = undefined; paint(pose); } }} />;
+}
+
+export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, suggestion, readonly }: Props) {
+  const { pose } = state, { mode } = tool;
+  const [take, setTake] = useState(false);
+  const taking = take && 'piles' in pose && pose.piles.some(Boolean);
+  const controls = 'rows' in tool ? Number(mode === 'stair') : 'parts' in tool ? 1 : 2;
+  const onAction = (a: BookCutAction) => { setTake(false); send(a); };
   const stop = (e: PointerEvent) => e.stopPropagation();
   return <div className="bk-cut-backdrop" onPointerDown={stop} onPointerMove={stop} onPointerUp={stop}
     onPointerCancel={stop} onWheel={e => e.stopPropagation()}>
     <section className="bk-cut-panel" aria-label={gridLabels[mode]}>
       <div className="bk-cut-head">
-        <span>{readonly ? gridLabels[mode] : instruction(tool)}</span>
+        <span>{readonly ? gridLabels[mode] : taking ? '点盘子，收回一个' : instruction(tool)}</span>
         {!readonly && <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>收起</button>}
       </div>
-      <canvas ref={canvas} className="bk-cut-grid" width={cols * 100} height={rows * 100}
-        data-mode={mode} data-rows={litRows} data-shift={shift}
-        data-x={stair?.x} data-y={stair?.y} data-turns={stair?.turns}
-        data-overlap={stair && tool.mode === 'stair' ? cutTiles(stair, tool).overlap.length : undefined}
-        aria-label={readonly ? gridLabels[mode] : instruction(tool) + '，也可以' + keyboard[mode]} tabIndex={readonly ? -1 : 0}
-        onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
-        onKeyDown={onKey}
-        onFocus={e => {
-          if (readonly || mode !== 'rows' || !CSS.supports('selector(:focus-visible)') || !e.currentTarget.matches(':focus-visible')) return;
-          focusRow.current = 0;
-          paint(pose);
-        }}
-        onBlur={() => { if (focusRow.current !== undefined) { focusRow.current = undefined; paint(pose); } }} />
-      {!readonly && <div className="bk-cut-tools" data-count={3 + Number(!!stair) + Number(!!onHint)}>
-        {stair && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
+      {'rows' in tool ? <GridCanvas tool={tool} state={state} onAction={onAction} readonly={readonly} />
+        : <MathCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} taking={taking} />}
+      {!readonly && <div className="bk-cut-tools" data-count={3 + controls + Number(!!onHint)}>
+        {mode === 'stair' && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
+        {!('rows' in tool) && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>
         <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose)} onClick={() => onAction({ op: 'reset' })}>重来</button>
         {onHint && <button type="button" className="bk-cut-hint" data-suggested={suggestion === 'hint' || undefined} onClick={onHint}>给点提示</button>}

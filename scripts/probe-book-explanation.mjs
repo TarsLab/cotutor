@@ -2,6 +2,7 @@
 /**
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
+ * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
  * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
@@ -275,6 +276,137 @@ async function probe() {
   assert.equal(heard.size, 0);
   await shot('先动笔');
   assert.equal(await page.locator('#cv-hold.ghost').count(), 1);
+  async function submitTool(label) {
+    const count = await page.evaluate(() => window.guideTurns.length);
+    await page.locator('#st-go').tap({ timeout: 5000 });
+    await page.waitForFunction(n => window.guideTurns.length > n, count, { timeout: 12000 });
+    const turn = await page.evaluate(() => window.guideTurns.at(-1));
+    const root = join(temp, 'service', '.sandbox', 'ws');
+    const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    assert.equal(run.boards.length, 1);
+    const image = join(root, run.boards[0]);
+    if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
+    return { run, image };
+  }
+  if (process.argv.includes('--math-tools')) {
+    const button = name => stage.locator('.bk-cut-' + name);
+    const move = name => stage.locator('.bk-math-' + name).tap({ timeout: 5000 });
+    const pile = i => stage.locator('.bk-math-pile[data-pile="' + i + '"]');
+    const state = (attr, value) => stage.locator('.bk-cut-grid[data-' + attr + '="' + value + '"]').waitFor({ timeout: 5000 });
+    const panel = button('panel');
+    let key;
+    async function open(id, i, label) {
+      if (await panel.isVisible()) {
+        await button('close').tap();
+        await panel.waitFor({ state: 'detached' });
+      }
+      const n = Number(id.split('-')[0]) + 5;
+      index = pages.findIndex(p => p.n === n);
+      assert.ok(index >= 0);
+      aspect = pages[index].h / pages[index].w;
+      let script;
+      walkZones(material.find(p => p.page === n).zones, z => { if (z.id === id) script = z.explanation; });
+      const hit = script.methods[0].steps[i].hit;
+      key = n + '.' + id + '/' + i;
+      await tapBox(script.targets[hit][0], false);
+      await button('open').waitFor({ timeout: 6000 });
+      assert.equal(await button('open').innerText(), label, key);
+      await button('open').tap();
+      await panel.waitFor({ timeout: 5000 });
+    }
+    async function play(help, selector, label) {
+      await button(help === 'hint' ? 'hint' : 'demo').tap();
+      await page.waitForFunction(([key, help]) => window.guideTrace.some(([t, k, h, done]) =>
+        t === 'guided' && k === key && h === help && done), [key, help], { timeout: 18000 });
+      await guide.locator(selector).waitFor({ state: 'attached', timeout: 5000 });
+      assert.equal(await page.locator('#st-choice').isVisible(), false, '重听气泡不遮示范最后一帧');
+      if (label) await shot(label);
+      await page.locator('#st-guide-close').tap();
+      await panel.waitFor({ timeout: 6000 });
+    }
+    async function submit(label, pattern) {
+      const { run } = await submitTool(label);
+      const text = run.prompt.match(pattern)?.[0];
+      assert.ok(text, label + ' ' + run.prompt.slice(-2100));
+      if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
+    }
+    try {
+      await open('76-1.4', 0, '摆一摆');
+      await state('groups', 2);
+      await move('add'); await move('remove'); await button('undo').tap();
+      await state('groups', 3);
+      await play('hint', '.bk-guide-groups', '整组示范');
+      await state('groups', 3);
+      await shot('摆一摆');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 0);
+      await submit('交分组', /乘法分组，孩子.*添1组.*拿走1组.*退一步.*最后3组，每组6个，共18个。/u);
+      await open('76-1.5', 0, '跳一跳');
+      await move('right'); await state('jumps', '14');
+      await open('76-1.5', 9, '跳一跳');
+      await state('jumps', '');
+      await move('left'); await move('right'); await move('left'); await move('left');
+      await state('jumps', '72,80,72,64');
+      await play('example', '.bk-guide-jump', '倒跳示范');
+      await state('jumps', '72,80,72,64');
+      await shot('跳一跳');
+      await submit('交数轴', /数轴跳跃，孩子.*向左跳到72.*向右跳到80.*80 → 72 → 80 → 72 → 64，共4跳，停在64。/u);
+      await open('76-1.5', 0, '跳一跳');
+      await state('jumps', '14');
+      await open('75-1', 0, '跳一跳');
+      await move('right'); await state('jumps', '8');
+      await open('80-1.4', 0, '分一分');
+      await state('piles', '0,0');
+      assert.equal(await stage.locator('.bk-math-plate').count(), 0);
+      const source = await stage.locator('.bk-math-stock').boundingBox(), target = await pile(0).boundingBox();
+      await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await state('piles', '1,0');
+      await pile(0).tap();
+      await play('hint', '.bk-guide-share[data-piles="1,1"][data-rest="8"]', '分杯子提示');
+      await state('piles', '2,0');
+      await play('example', '.bk-guide-share[data-piles="5,5"][data-rest="0"]', '分杯子示范');
+      await state('piles', '2,0');
+      await move('take'); await pile(0).tap();
+      await state('piles', '1,0');
+      for (const i of [1,0,1,0,1]) await pile(i).tap();
+      await state('piles', '3,3');
+      await state('rest', 4);
+      await shot('分杯子');
+      await submit('交杯子', /实物平均分，孩子.*第1盘收回1个.*轮流放.*最后各盘依次有3、3个，还剩4个没分，每盘一样多。/u);
+      await open('81-3.1', 2, '分一分');
+      await state('piles', '0');
+      await state('rest', 32);
+      for (let i = 0; i < 8; i++) await pile(0).tap();
+      await move('plate');
+      await pile(1).tap();
+      await state('piles', '8,1');
+      await play('example', '.bk-guide-share[data-piles="8,8,8,8"][data-rest="0"]', '分圆片示范');
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+        await page.setViewportSize(viewport);
+        await state('piles', '8,1');
+        await shot('分圆片' + viewport.width);
+        const fits = await panel.evaluate(el => [...el.querySelectorAll('canvas, .bk-cut-tools button, .bk-cut-close')].every(child => {
+          const r = child.getBoundingClientRect();
+          return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44 && child.scrollWidth <= child.clientWidth;
+        }));
+        assert.ok(fits, '转屏后画板和按钮看全 ' + viewport.width);
+      }
+      await submit('交圆片', /实物平均分，孩子.*加1个空盘.*第2盘放入1个.*8、1个，还剩23个没分.*正好放了8个的有1盘。/u);
+      await open('81-3.1', 4, '分一分');
+      await state('piles', '0');
+      await move('plate'); await button('undo').tap(); await state('piles', '0');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 4);
+      assert.deepEqual(failures, []);
+    } catch (e) {
+      await shot('教具中断');
+      console.error(key, await page.evaluate(() => window.guideTrace.slice(-10)), failures);
+      throw e;
+    }
+    console.log(engine + ' 通过。乘法分组、数轴往返、分杯子、添盘分圆片，分步示范、继续、转屏、换问返回、四次交图与过程。');
+    return;
+  }
   if (process.argv.includes('--cut')) {
     const button = name => stage.locator('.bk-cut-' + name);
     const grid = button('grid');
@@ -356,15 +488,7 @@ async function probe() {
     await shot('方格横屏');
     assert.equal(await page.evaluate(() => window.guideTurns.length), 0, '摆放、撤回和播放没有叫老师');
     async function submitGrid(label) {
-      const count = await page.evaluate(() => window.guideTurns.length);
-      await page.locator('#st-go').tap({ timeout: 5000 });
-      await page.waitForFunction(n => window.guideTurns.length > n, count, { timeout: 12000 });
-      const turn = await page.evaluate(() => window.guideTurns.at(-1));
-      const root = join(temp, 'service', '.sandbox', 'ws');
-      const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
-      assert.equal(run.boards.length, 1);
-      const image = join(root, run.boards[0]);
-      if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
+      const { run, image } = await submitTool(label);
       // 查老师收到的原图下方是否确有孩子留下的橙色和蓝色方格，防止只发了文字。
       const colors = await page.evaluate(async data => {
         const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();

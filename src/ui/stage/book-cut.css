@@ -1,4 +1,4 @@
-/* 课本的方格教具浮在纸面上。老师签和「给老师看」由外层页面摆放，给它们留出一侧。 */
+/* 随书教具浮在纸面上。老师签和「给老师看」由外层页面摆放，给它们留出一侧。 */
 .bk-cut-backdrop {
   --top: calc(70px + env(safe-area-inset-top));
   --bottom: calc(70px + env(safe-area-inset-bottom));
@@ -30,6 +30,18 @@
 }
 .bk-cut-panel .bk-cut-close { white-space: nowrap; color: #526b61; background: transparent; }
 .bk-cut-panel .bk-cut-turn { color: #fff; background: #196963; }
+.bk-math-board { position: relative; touch-action: none; }
+.bk-math-board .bk-cut-grid { cursor: default; }
+.bk-math-stock, .bk-cut-panel .bk-math-pile {
+  position: absolute; background: transparent; min-height: 0; min-width: 0; padding: 0;
+  touch-action: none; border-radius: 12px;
+}
+.bk-math-stock { cursor: grab; }
+.bk-math-stock:active { cursor: grabbing; }
+.bk-cut-panel .bk-math-pile:active { background: #1969630f; }
+.bk-cut-panel .bk-math-remove, .bk-cut-panel .bk-math-take { background: #d5f1e6; color: #196963; }
+.bk-cut-panel .bk-math-add, .bk-cut-panel .bk-math-plate, .bk-cut-panel .bk-math-take[aria-pressed=true],
+.bk-cut-panel .bk-math-left, .bk-cut-panel .bk-math-right { background: #196963; color: #fff; }
 .bk-cut-panel .bk-cut-demo, .bk-cut-panel .bk-cut-hint { color: #185e53; background: #e6f4ee; }
 /* 建议排在按钮里，窄屏换行后也不盖住上一排。 */
 .bk-cut-tools [data-suggested]::before {
@@ -48,6 +60,9 @@
   .bk-cut-tools[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .bk-cut-tools[data-count="5"] button { grid-column: span 2; padding: 0 3px; }
   .bk-cut-tools[data-count="5"] button:nth-last-child(-n+2) { grid-column: span 3; }
+  .bk-cut-tools[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bk-cut-tools[data-count="6"] button { padding: 0 2px; }
+  .bk-cut-tools[data-count="6"] .bk-cut-hint { font-size: 13px; }
   .bk-cut-panel button { font-size: 15px; }
 }
 /* 手机横过来时按钮放在右边，保住格子的大小。 */
@@ -56,7 +71,7 @@
     width: min(100%, calc((100vh - var(--top) - var(--bottom) - 16px) * 11 / 7 + 208px));
     grid-template-columns: minmax(0, 1fr) 186px; align-items: center; align-content: center;
   }
-  .bk-cut-grid { grid-column: 1; grid-row: 1 / 3; }
+  .bk-cut-grid, .bk-math-board { grid-column: 1; grid-row: 1 / 3; }
   .bk-cut-head { align-self: end; }
   .bk-cut-tools { align-self: start; }
 }

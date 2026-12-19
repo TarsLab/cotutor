@@ -9,7 +9,7 @@
  * 老师的动作落到页上在 src/board/lesson-fit.ts;这里只有课本的几何。
  */
 
-import { bodySize, bookChrome, guidePracticeRows, guideStarts, movingSteps, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
+import { bodySize, bookChrome, guidePracticeRows, guideStarts, movingSteps, sharingSteps, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
 import { boundsOfPoints, insidePolygon } from '../geometry.ts';
 import { PHOTO_ITEM } from './photo.ts';
 import { BOOK_W, bookPageHeight } from './book-size.ts';
@@ -933,7 +933,7 @@ export interface ReadPartInfo {
     id: string; page: number;
     /** 按主讲法的起步号查独立题面。没标的各用默认框，不跟着第一问走。 */
     practiceBoxes?: Record<number, Box>;
-    methods: { id: string; name: string; topic?: string; forStep?: number; starts?: Record<number, number>; captions: string[]; moving: number[]; clips?: Record<number, { peek?: number; hint?: number; part?: number }> }[];
+    methods: { id: string; name: string; topic?: string; forStep?: number; starts?: Record<number, number>; captions: string[]; moving: number[]; sharing?: number[]; clips?: Record<number, { peek?: number; hint?: number; part?: number }> }[];
   };
   label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box;
 }
@@ -980,6 +980,7 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
       starts: guideStarts(x.guide!.script, m),
       ...(m.forHit ? { forStep: x.guide!.script.methods[0].steps.findIndex(s => s.hit === m.forHit) } : {}),
       id: m.id, name: m.name, ...(m.topic ? { topic: m.topic } : {}), captions: m.steps.map(s => s.caption ?? s.say), moving: movingSteps(m),
+      ...(m.steps.some(s => s.share) && { sharing: sharingSteps(m) }),
       ...(m.steps.some(s => s.hintSteps || s.partSteps) ? { clips: Object.fromEntries(m.steps.flatMap((s, i) =>
         s.hintSteps || s.partSteps ? [[i, { peek: s.peekSteps, hint: s.hintSteps, part: s.partSteps }]] : [])) } : {}),
     })) };

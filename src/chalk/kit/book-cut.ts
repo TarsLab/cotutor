@@ -1,12 +1,17 @@
 /**
- * 方格教具的格坐标。舞台、给老师的附图和课状态共用格子、旋转及边界，松手才记一步。
- * 只接收原图和可动部分，不依赖示范落点。随课状态内联进孩子端。
+ * 随书教具的起点和方格坐标。舞台、给老师的附图和课状态从同一处取初始摆法，不依赖示范落点。
+ * 随课状态内联进孩子端。孩子动手的结果由课状态根据每步操作计算。
  */
-import type { BookCutPose, BookGridMode, BookGridPose, BookGridTool } from '../../schema/index.ts';
+import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
-export const gridLabels: Record<BookGridMode, string> = { rows: '数一数', slide: '移一移', stair: '拼一拼' };
+export const gridLabels: Record<BookMathTool['mode'], string> = {
+  rows: '数一数', slide: '移一移', stair: '拼一拼', groups: '摆一摆', jump: '跳一跳', share: '分一分',
+};
 
-export function gridMode(pose: BookGridPose): BookGridMode {
+export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
+  if ('groups' in pose) return 'groups';
+  if ('jumps' in pose) return 'jump';
+  if ('piles' in pose) return 'share';
   return 'rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair';
 }
 
@@ -28,7 +33,11 @@ function cutParts(tool: CutTool) {
   return { fixed, moving, x, y, width: right - x, height: bottom - y };
 }
 
-export function gridStart(tool: BookGridTool): BookGridPose {
+export function gridStart(tool: BookMathTool): BookGridPose {
+  if (tool.mode === 'groups') return { groups: tool.from };
+  if (tool.mode === 'jump') return { jumps: [] };
+  // 按每份几个来分时，盘数由孩子自己添。开局只给一个空盘。
+  if (tool.mode === 'share') return { piles: Array('parts' in tool ? tool.parts : 1).fill(0) };
   if (tool.mode === 'rows') return { rows: [] };
   if (tool.mode === 'slide') return { shift: 0 };
   const { x, y } = cutParts(tool);

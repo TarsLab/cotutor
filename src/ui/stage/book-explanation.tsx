@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
+import { shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -97,6 +98,38 @@ function groupLayout(g: NonNullable<Cue['groups']>, left: number) {
   const rows = Math.ceil(count / columns);
   return { dots, pitch, inset, width, height, columns, start, gap, count, paperHeight: rows * (height + gap) };
 }
+const shareHeight = 128;
+/** 上面是还没分的实物，下面是盘子。按本步结束的盘宽排，盘子里一件件添，避免每添一个就挪动实物。 */
+function ShareDemo({ frame, piles, top }: { frame: NonNullable<Cue['share']>; piles: number[]; top: number }) {
+  const rest = frame.total - piles.reduce((a, b) => a + b, 0);
+  const cup = frame.item === 'cup', n = frame.piles.length;
+  const most = Math.max(1, ...frame.piles), cols = most > 5 ? Math.ceil(most / 2) : most;
+  const pitch = Math.min(31, (920 / n - 22) / cols);
+  const width = Math.min(920 / n, Math.max(90, cols * pitch + 22));
+  function object(x: number, y: number, size: number, key: number) {
+    return <g key={key} transform={`translate(${x} ${y}) scale(${size / 28})`}>
+      {cup ? <g stroke="#31799b" strokeWidth={1.6} strokeLinejoin="round">
+        <path d="M-10,-9 L-7,10 Q0,13 7,10 L10,-9 Z" fill="#baebfb" />
+        <path d="M-6,-5 L-4,7" stroke="#fff" strokeWidth={2.5} />
+        <ellipse cy={-9} rx={10} ry={2.5} fill="#f1fbff" />
+      </g> : <circle r={10} fill="#ffbc45" stroke="#c1741a" strokeWidth={1.5} />}
+    </g>;
+  }
+  const unit = Math.min(29, 890 / frame.total);
+  return <g className="bk-guide-share" data-piles={piles.join()} data-rest={rest} transform={`translate(0 ${top})`}>
+    <rect width={1000} height={shareHeight} fill="white" />
+    <rect x={485 - frame.total * unit / 2} y={5} width={30 + frame.total * unit} height={38} rx={13} fill="#e5f4fc" />
+    {Array.from({ length: rest }, (_, i) => object(500 + (i - (frame.total - 1) / 2) * unit, 24, unit, i))}
+    {piles.map((count, i) => {
+      const x = 500 + (i - (n - 1) / 2) * width;
+      return <g key={i}>
+        <rect x={x - width / 2 + 5} y={51} width={width - 10} height={70} rx={15} fill="#f8fcfd" stroke="#93b8c6" strokeWidth={2} />
+        {Array.from({ length: count }, (_, j) => object(x + (j % cols - (cols - 1) / 2) * pitch,
+          86 + (Math.floor(j / cols) - (most > 5 ? .5 : 0)) * pitch, pitch, j))}
+      </g>;
+    })}
+  </g>;
+}
 const paperWidth = (s: string) => [...s].reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 12 : 23), 0);
 export function guideNotes(steps: Cue[], from: number, end: number, left: number) {
   const rows: string[][] = [];
@@ -110,7 +143,7 @@ export function guideNotes(steps: Cue[], from: number, end: number, left: number
   // 注音后的试读词仍放在同一张卡的位置，只留下汉字。
   const word = rows.length === 1 && rows[0].length === 1 && [...rows[0][0]].length <= 6 && steps.some(s => s.sounds) ? rows[0][0] : undefined;
   const paperHeight = word ? 48 : rows.length ? rows.length * lineHeight + 1 : 0;
-  const demoHeight = steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
+  const demoHeight = steps[end]?.share ? shareHeight : steps[end]?.motion ? 38 : steps[end]?.sounds ? 48 : 0;
   return { rows, groups, word, paperHeight, demoHeight, height: (groups?.paperHeight ?? 0) + demoHeight + paperHeight };
 }
 export function guideFrame(g: PageGuide, paperHeight: number): Box {
@@ -136,6 +169,7 @@ export function guideFitBottom(frame: Box, viewHeight: number) {
 export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: number): Box {
   const whole = guideFrame(g, paperHeight);
   if (!cue) return whole;
+  if (cue.share) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   if (cue.paper) return [g.box[0], whole[3] - lineHeight - 12, g.box[2], whole[3]];
   if (cue.groups || cue.sounds || cue.motion) return [0, g.top + g.box[3] * g.sy, 1000, whole[3]];
   const written = new Set(cue.write?.map(w => w.at));
@@ -313,6 +347,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
     {cue.outline && guide.script.targets?.[cue.outline]?.map(([l, t, r, b], i) =>
       <rect className="bk-guide-outline" key={i} x={l - 3} y={t * guide.sy - 3} width={r - l + 6} height={(b - t) * guide.sy + 6}
         fill="none" stroke="#c56a22" strokeWidth="4" rx="4" />)}
+    {cue.share && <ShareDemo frame={cue.share} piles={shareAt(method.steps, step, play.fraction)} top={bottom} />}
     {cue.motion && <g className="bk-guide-motion" transform={`translate(0 ${bottom + notes.demoHeight / 2})`}>
       {cue.motion.map(({ label, from, to }, i) => {
         const t = play.fraction * play.fraction * (3 - 2 * play.fraction);

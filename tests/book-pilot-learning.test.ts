@@ -24,7 +24,9 @@ try {
   }
   const [grid, flowers, cups, groups, cars] = cases;
   assert.match(flowers.adapted.text, /七朵/);
-  assert.match(cups.adapted.text, /五个/);
+  assert.match(cups.adapted.text, /平均分成两份.*每边先放一个/);
+  assert.doesNotMatch(cups.adapted.text, /五个/);
+  assert.match(cups.full.text, /每份有五个/);
   assert.match(groups.adapted.text, /八.*五十六/);
   assert.match(cars.adapted.text, /一只轿厢/);
   assert.equal(grid.views.normal.length, 3);

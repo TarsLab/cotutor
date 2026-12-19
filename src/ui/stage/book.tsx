@@ -61,7 +61,7 @@ import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type
 import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
-import type { BookCutAction, BookGridTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookMathTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -258,7 +258,7 @@ interface Cam { cx: number; cy: number; s: number }
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
   revision?: string;
-  gridTools?: Record<string, BookGridTool>;
+  gridTools?: Record<string, BookMathTool>;
   guides?: ReturnType<typeof pageGuides>;
   loadGuide?(id: string): Promise<void>;
   key: string;
@@ -1253,7 +1253,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
       const bookLines = bookQuery ? fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' })
-        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookGridTool>; moving?: Record<string, number[][]> } : null)
+        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookMathTool>; moving?: Record<string, number[][]>; sharing?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1378,7 +1378,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           const queries = new Map<string, Promise<void>>();
           for (const part of readParts.current) {
             const guide = part.info.guide;
-            guide?.methods.forEach((m, i) => { m.moving = j.moving?.[guide.id]?.[i] ?? []; });
+            guide?.methods.forEach((m, i) => {
+              m.moving = j.moving?.[guide.id]?.[i] ?? [];
+              m.sharing = j.sharing?.[guide.id]?.[i];
+            });
           }
           g.loadGuide = id => {
             const pending = queries.get(id);
@@ -2542,6 +2545,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const currentSheet = question?.page ?? paperN;
   const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
   const practiceMethod = practiceInfo?.guide?.methods[0];
+  // 动手面板可以跟随同题的另一种讲法。草稿上的提示和讲解仍从原来的小问起步。
+  const demo = cutTool?.mode === 'share' && cutTool.demo;
+  const cutMethod = demo ? practiceInfo?.guide?.methods.find(m => m.id === demo) : practiceMethod;
+  const cutStep = question && cutMethod && (demo ? cutMethod.starts?.[question.start] ?? 0 : question.start);
   const preview = readOn && read?.reader?.preview !== undefined && geo.current?.key === geoKey
     ? readPreviewBoxes(readParts.current[read.reader.preview], geo.current.sheets) : [];
   const edit = (target: string, op: 'undo' | 'clear' | 'restore') => {
@@ -2674,8 +2681,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
         {cut?.open && cutTool ? <BookCutPanel key={cutKey} tool={cutTool} state={cut} readonly={readonly} onAction={sendCut}
           suggestion={read?.suggestion}
-          onHint={question && practiceMethod?.clips?.[question.start]?.hint ? () => readTap(activePart, 0, question.start, practiceMethod.id, true) : undefined}
-          onDemo={() => { if (question && practiceMethod) readTap(activePart, 0, question.start, practiceMethod.id); }} />
+          onHint={cutMethod && cutStep != null && cutMethod.clips?.[cutStep]?.hint ? () => readTap(activePart, 0, cutStep, cutMethod.id, true) : undefined}
+          onDemo={() => { if (cutMethod && cutStep != null) readTap(activePart, 0, cutStep, cutMethod.id); }} />
         : notebook ? <>
           {!read?.guide && (sheetInk || notebook.kid.erased?.target === String(currentSheet) || (!draft && stripInk?.length)) ?
             <div className="bk-ink-tools" data-writing={writing} role="group" aria-label="这页的笔迹">

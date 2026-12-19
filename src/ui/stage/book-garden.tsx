@@ -28,10 +28,10 @@ function bounds(boxes: Box[], pad = 0): Box {
   return [Math.min(...boxes.map(b => b[0])) - pad, Math.min(...boxes.map(b => b[1])) - pad,
     Math.max(...boxes.map(b => b[2])) + pad, Math.max(...boxes.map(b => b[3])) + pad];
 }
-function anchor(tool: Links, end: End, sy: number) {
+function anchor(tool: Links, end: End, sy: number, toward: number) {
   const leaf = end.kind === 'leaf';
   const [l, t, r, b] = (leaf ? tool.leaves : tool.flowers)[end.index].box;
-  return { x: (l + r) / 2, y: (leaf ? t : b) * sy };
+  return { x: (l + r) / 2, y: toward < (t + b) * sy / 2 ? t * sy : b * sy };
 }
 
 // 同一片荷叶始终用同一支笔，交叉处留白，让孩子能从一端沿线找到另一端。
@@ -140,8 +140,9 @@ export function drawGardenMarks(ctx: Ctx, tool: BookMathTool, pose: BookGridPose
     ctx.setLineDash([]);
     pose.lines.forEach((flower, leaf) => {
       if (flower < 0) return;
-      line(ctx, anchor(tool, { kind: 'leaf', index: leaf }, sy),
-        anchor(tool, { kind: 'flower', index: flower }, sy), pens[leaf % pens.length]);
+      // 莲花上下都可能有荷叶，两端都从面向对方的一边起笔。
+      line(ctx, anchor(tool, { kind: 'leaf', index: leaf }, sy, tool.flowers[flower].box[1] * sy),
+        anchor(tool, { kind: 'flower', index: flower }, sy, tool.leaves[leaf].box[1] * sy), pens[leaf % pens.length]);
     });
   } else if (tool.mode === 'petals' && 'paint' in pose) {
     ctx.globalCompositeOperation = 'multiply';
@@ -207,7 +208,7 @@ export function GardenCanvas({ tool, pose, readonly, paper, pageRatio, onFocusSt
       const k = paper.width / 1000;
       ctx.drawImage(paper, l * k, t * k, w * k, h * k, l, t, w, h);
       drawGardenMarks(ctx, tool, pose, sy);
-      if (moving && tool.mode === 'links') line(ctx, anchor(tool, moving.from, sy), moving.to, '#18675e');
+      if (moving && tool.mode === 'links') line(ctx, anchor(tool, moving.from, sy, moving.to.y), moving.to, '#18675e');
     }
     ctx.restore();
   }

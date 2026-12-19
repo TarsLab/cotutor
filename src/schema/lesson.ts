@@ -38,7 +38,7 @@ const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
 const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
 const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
 const bandAxis = z.enum(['row', 'column']), bandIndex = z.int().min(0).max(9);
-const linkIndex = z.int().min(0).max(9), plumIndex = z.int().min(0).max(8);
+const leafIndex = z.int().min(0).max(11), flowerIndex = z.int().min(0).max(9), plumIndex = z.int().min(0).max(8);
 // 一幅原图最多 12 段路和 13 棵树。先编路段，再编树，同一笔只能划过其中一种。
 const markIndex = z.int().min(0).max(24);
 const markIndices = z.array(markIndex).min(1).max(13).refine(a => new Set(a).size === a.length);
@@ -60,7 +60,7 @@ const BookGridPoseSchema = z.union([
   z.strictObject({ axis: bandAxis.nullable(), bands: z.array(bandIndex).max(10) })
     .refine(p => (p.axis === null) === (p.bands.length === 0) && new Set(p.bands).size === p.bands.length),
   /** 每片荷叶只记一个莲花编号，未连记 -1。不同荷叶可以连到同一朵花。 */
-  z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(10) }),
+  z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(12) }),
   /** 每朵梅花的九瓣从最低位起记录，原书印红的整朵始终是 511。 */
   z.strictObject({ paint: z.array(z.int().min(0).max(511)).min(2).max(9) }),
   /** 已圈的原图编号按圈选先后记录，保留跨笔交替圈树和路段的次序。 */
@@ -78,7 +78,7 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
   z.strictObject({ op: z.literal('ride'), cabin: cabinIndex, car: carIndex }),
   z.strictObject({ op: z.literal('band'), axis: bandAxis, index: bandIndex }),
-  z.strictObject({ op: z.literal('link'), leaf: linkIndex, flower: linkIndex, reverse: z.literal(true).optional() }),
+  z.strictObject({ op: z.literal('link'), leaf: leafIndex, flower: flowerIndex, reverse: z.literal(true).optional() }),
   z.strictObject({ op: z.literal('petal'), flower: plumIndex, petal: plumIndex }),
   z.strictObject({ op: z.literal('bloom'), flower: plumIndex }),
   z.strictObject({ op: z.literal('mark'), indices: markIndices }),
@@ -97,7 +97,7 @@ const BookCutStateSchema = z.strictObject({
     cabin: cabinIndex.optional(), car: carIndex.optional(),
     axis: bandAxis.optional(), index: bandIndex.optional(), indices: markIndices.optional(),
     /** 共用一张图时，每一步仍记当时点中的小问，包括撤回和重来。 */
-    start: z.int().min(0).max(159).optional(), leaf: linkIndex.optional(), flower: linkIndex.optional(),
+    start: z.int().min(0).max(159).optional(), leaf: leafIndex.optional(), flower: flowerIndex.optional(),
     reverse: z.literal(true).optional(), petal: plumIndex.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),

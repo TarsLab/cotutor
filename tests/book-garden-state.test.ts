@@ -41,10 +41,23 @@ assert.equal(gridMode(gridStart(links)), 'links');
 assert.equal(gridMode(gridStart(petals)), 'petals');
 for (const input of [link(9, 9), { ...link(0, 4), reverse: true }, petal(8, 8), bloom(8)])
   assert.deepEqual(BookCutActionSchema.parse(input), input);
-for (const input of [link(-1, 0), link(0, 10), link(0, -1), { op: 'link', leaf: 1 }, { ...link(1, 2), reverse: false },
+for (const input of [link(-1, 0), link(12, 0), link(0, 10), link(0, -1), { op: 'link', leaf: 1 }, { ...link(1, 2), reverse: false },
   petal(0, 9), petal(9, 0), petal(0, .5), bloom(-1), { ...bloom(1), petal: 0 }, { ...petal(1, 1), start: 0 },
   { op: 'open', mode: 'links', tool: links }, { ...link(0, 1), lines: [1, 2] }, { ...bloom(0), paint: [511, 511] }])
   assert.equal(BookCutActionSchema.safeParse(input).success, false);
+{
+  const twoRows = {
+    mode: 'links' as const, starts: Array.from({ length: 12 }, (_, i) => 2 * i),
+    leaves: [450, 600].flatMap(y => Array.from({ length: 6 }, (_, i) => ({
+      name: y + '行第' + i + '片', box: [100 + i * 120, y, 205 + i * 120, y + 30] as Box,
+    }))),
+    flowers: boxes(['九', '七', '八'], 520),
+  };
+  const open = step(choose(ready, pond, 22), { op: 'open', mode: 'links', tool: twoRows });
+  const saved = roundTrip(step(step(open, link(1, 0)), link(11, 0)));
+  assert.deepEqual(state(saved).pose, { lines: [-1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0] });
+  assert.deepEqual(state(step(saved, undo)).pose, state(step(open, link(1, 0))).pose);
+}
 check('网络只收单步操作，不接受自报题设、入口、整张图或越界编号', true);
 
 {

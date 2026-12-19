@@ -397,8 +397,8 @@ function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): B
       Number.isInteger(i) && i >= 0 && i < n + (trees ?? 0)) ? pose : undefined;
   }
   if ('lines' in pose) {
-    if (tool.mode !== 'links' || pose.lines.length !== tool.leaves.length || tool.leaves.length !== tool.flowers.length
-      || pose.lines.length < 2 || pose.lines.length > 10) return;
+    if (tool.mode !== 'links' || pose.lines.length !== tool.leaves.length || tool.leaves.length < tool.flowers.length
+      || tool.flowers.length < 2 || tool.flowers.length > 10 || pose.lines.length > 12) return;
     return pose.lines.every(i => Number.isInteger(i) && i >= -1 && i < tool.flowers.length) ? pose : undefined;
   }
   if ('paint' in pose) {
@@ -458,8 +458,8 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const { op } = action;
   const kid = p.kid, current = cutStateKey(kid, q), incoming = op === 'open' ? action.tool : undefined;
   if (sharedCut(incoming)) {
-    const { starts, flowers } = incoming;
-    if (starts.length !== flowers.length || starts[0] !== 0 || !starts.includes(q.start)
+    const { starts } = incoming, entries = incoming.mode === 'links' ? incoming.leaves : incoming.flowers;
+    if (starts.length !== entries.length || starts[0] !== 0 || !starts.includes(q.start)
       || starts.some((n, i) => !Number.isInteger(n) || n > 159 || (i > 0 && n <= starts[i - 1]))) return l;
   }
   const target = !incoming ? current : sharedCut(incoming) ? practiceKey({ ...q, start: 0 }) : key;

@@ -12,21 +12,21 @@ export { markedLightAt } from './book-mark.ts';
 const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = z.int().min(0).max(100);
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
 const ride = { cabins: z.int().min(2).max(5), each: z.int().min(2).max(6), seats: z.int().min(2).max(4) };
-const name = z.string().min(1).max(80), names = z.array(name).min(2).max(10);
+const name = z.string().min(1).max(80), names = z.array(name).min(2);
 const printed = z.int().min(0).max(8);
 const box = PermilleBoxSchema.refine(b => b[0] < b[2] && b[1] < b[3]);
-const endpoints = z.array(z.strictObject({ name, box })).min(2).max(10);
-const starts = z.array(z.int().min(0).max(159)).min(2).max(10)
+const endpoints = z.array(z.strictObject({ name, box })).min(2);
+const starts = z.array(z.int().min(0).max(159)).min(2).max(12)
   .refine(a => a[0] === 0 && a.every((n, i) => !i || n > a[i - 1]));
 const garden = z.union([
-  z.strictObject({ mode: z.literal('links'), leaves: endpoints, flowers: endpoints, starts })
-    .refine(t => t.leaves.length === t.flowers.length && t.starts.length === t.leaves.length),
+  z.strictObject({ mode: z.literal('links'), leaves: endpoints.max(12), flowers: endpoints.max(10), starts })
+    .refine(t => t.leaves.length >= t.flowers.length && t.starts.length === t.leaves.length),
   z.strictObject({ mode: z.literal('petals'), flowers: z.array(z.array(box).length(9)).min(2).max(9), printed, starts })
     .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length),
 ]);
 export const MathCueSchema = z.union([
   MarkCueSchema,
-  z.strictObject({ kind: z.literal('links'), leaves: names, flowers: names }),
+  z.strictObject({ kind: z.literal('links'), leaves: names.max(12), flowers: names.max(10), shared: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('petals'), flowers: z.array(name).min(2).max(9), printed }),
   z.strictObject({ kind: z.literal('array'), each: parts.optional() }),
   z.strictObject({ kind: z.literal('groups') }),
@@ -66,7 +66,7 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
       new Set(all.map(b => b.join(','))).size !== all.length)
     return cue.kind === 'links' ? '连线的每个端点须各有一个独立框' : '染色的每朵梅花须各有九个独立花瓣框';
   const starts = steps.flatMap((s, i) => s.hit && (cue.kind === 'links' ? s.links : s.tint) ? [i] : []);
-  if (starts[0] !== 0 || starts.length !== cue.flowers.length) return '每片荷叶或每朵梅花须对应一个小问';
+  if (starts[0] !== 0 || starts.length !== (cue.kind === 'links' ? cue.leaves.length : cue.flowers.length)) return '每片荷叶或每朵梅花须对应一个小问';
   for (const [n, i] of starts.entries()) {
     const s = steps[i], hit = s.hit!;
     const [top, bottom] = e.practiceRows?.[hit] ?? [0, e.practiceBottom ?? 1000];
@@ -87,9 +87,10 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
   }
   const last = starts.at(-1)!;
   const pairs = steps[last + steps[last].partSteps! - 1].links ?? [];
-  if (cue.leaves.length !== starts.length || pairs.length !== starts.length ||
-      new Set(pairs.map(p => p[1])).size !== starts.length || pairs.some(([a, b], i) => a !== cue.leaves[i] || !cue.flowers.includes(b)))
-    return '荷叶示范须按小问顺序一对一连到各朵莲花';
+  // 同商的除法可以共用一朵花。只有讲稿声明了这种题意，示范才能重复连接。
+  if (pairs.length !== starts.length || (cue.shared ? starts.length <= cue.flowers.length : starts.length !== cue.flowers.length) ||
+      new Set(pairs.map(p => p[1])).size !== cue.flowers.length || pairs.some(([a, b], i) => a !== cue.leaves[i] || !cue.flowers.includes(b)))
+    return cue.shared ? '共用莲花须按小问顺序连完每片荷叶，每朵莲花都要用到' : '荷叶示范须按小问顺序一对一连到各朵莲花';
   for (const [n, start] of starts.entries()) {
     const s = steps[start], end = start + s.partSteps!;
     if (s.hit !== cue.leaves[n]) return '荷叶须按小问触点顺序列出';

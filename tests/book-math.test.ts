@@ -157,6 +157,20 @@ reject('74-1.3', 0, e => { e.methods[0].steps[9].links![0][1] = '21的莲花'; }
 reject('74-1.3', 0, e => { delete e.targets!['21的莲花']; }, /端点/);
 check('五处荷叶共用原图。起手图只给分开的两排端点，提示不提前连出当前一问', true);
 
+const byValue = script('74-1.3'), leaves = byValue.methods[0].steps;
+const byValueCue = leaves[0].tool;
+assert.ok(byValueCue?.kind === 'links');
+const omitted = byValueCue.flowers.pop()!;
+for (const s of leaves) for (const pair of s.links ?? []) if (pair[1] === omitted) pair[1] = byValueCue.flowers[0];
+assert.equal(practiceTool(byValue, 0), undefined);
+byValueCue.shared = true;
+const shared = practiceTool(byValue, 8);
+assert.ok(shared?.mode === 'links' && shared.leaves.length === 5 && shared.flowers.length === 4);
+assert.deepEqual(Object.keys(shared).sort(), ['flowers', 'leaves', 'mode', 'starts']);
+for (const s of leaves) for (const pair of s.links ?? []) pair[1] = byValueCue.flowers[0];
+assert.equal(practiceTool(byValue, 0), undefined);
+check('只有明确声明共用莲花的讲稿允许多对一示范，起手图没有示范线', true);
+
 const plum = script('77-1'), [paint, tens] = plum.methods, petals = practiceTool(plum, 11);
 assert.ok(petals?.mode === 'petals' && petals.printed === 1);
 assert.deepEqual(petals.starts, [0, 1, 3, 5, 7, 9, 11, 13, 15]);

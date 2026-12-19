@@ -5,13 +5,14 @@
 import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
 export const gridLabels: Record<BookMathTool['mode'], string> = {
-  rows: '数一数', slide: '移一移', stair: '拼一拼', groups: '摆一摆', jump: '跳一跳', share: '分一分',
+  rows: '数一数', slide: '移一移', stair: '拼一拼', groups: '摆一摆', jump: '跳一跳', share: '分一分', ride: '换一换',
 };
 
 export function gridMode(pose: BookGridPose): BookMathTool['mode'] {
   if ('groups' in pose) return 'groups';
   if ('jumps' in pose) return 'jump';
   if ('piles' in pose) return 'share';
+  if ('cars' in pose) return 'ride';
   return 'rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair';
 }
 
@@ -38,10 +39,18 @@ export function gridStart(tool: BookMathTool): BookGridPose {
   if (tool.mode === 'jump') return { jumps: [] };
   // 按每份几个来分时，盘数由孩子自己添。开局只给一个空盘。
   if (tool.mode === 'share') return { piles: Array('parts' in tool ? tool.parts : 1).fill(0) };
+  if (tool.mode === 'ride') return { gathered: false, cars: [[]] };
   if (tool.mode === 'rows') return { rows: [] };
   if (tool.mode === 'slide') return { shift: 0 };
   const { x, y } = cutParts(tool);
   return { x, y, turns: 0 };
+}
+
+/** 只从已上车的座次反推各舱还有几人。一起下车只是换了等候的位置。 */
+export function rideLeft(tool: Extract<BookMathTool, { mode: 'ride' }>, pose: Extract<BookGridPose, { cars: number[][] }>): number[] {
+  const left = Array<number>(tool.cabins).fill(tool.each);
+  for (const car of pose.cars) for (const cabin of car) left[cabin]--;
+  return left;
 }
 
 /** 原图四周各留一格，可以移过头再退回。长条转起来需要在另一个方向也留够地方。 */

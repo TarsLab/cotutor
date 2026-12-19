@@ -3,6 +3,7 @@
  * 用家庭原件在临时孩子端验教材讲解，配音连本机测试端点。走书架导入、数学课本、触屏点图和播放器。
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
  * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
+ * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
@@ -191,6 +192,28 @@ async function probe() {
     const image = join(root, run.boards[0]);
     const jpeg = readFileSync(image);
     assert.equal(jpeg.readUInt16BE(0), 0xffd8);
+    if (process.argv.includes('--ride')) {
+      // 定格图由 SVG 和原页合成。正文与线段图仍在时，单验 JPEG 能解码查不出丢了换乘图。
+      const box = await guide.locator('.bk-guide-ride').evaluate(el => {
+        const r = el.getBoundingClientRect(), v = el.closest('.bk-view').getBoundingClientRect();
+        return [(r.x - v.x) / v.width, (r.y - v.y) / v.height, r.width / v.width, r.height / v.height];
+      });
+      const colors = await page.evaluate(async ({ data, box: [x, y, w, h] }) => {
+        const img = new Image(); img.src = 'data:image/jpeg;base64,' + data; await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width = 220; canvas.height = 140;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, x * img.width, y * img.height, w * img.width, h * img.height, 0, 0, 220, 140);
+        const pixels = ctx.getImageData(0, 0, 220, 140).data;
+        let cabins = 0, cars = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+          if (i < pixels.length / 2 && b > r + 80 && b > g + 25) cabins++;
+          if (i > pixels.length / 2 && r > 200 && g > 120 && g > b + 65) cars++;
+        }
+        return { cabins, cars };
+      }, { data: jpeg.toString('base64'), box });
+      assert.ok(colors.cabins > 100 && colors.cars > 100, '定格图保留蓝舱和黄色车身 ' + JSON.stringify(colors));
+    }
     if (out) { mkdirSync(out, { recursive: true }); copyFileSync(image, join(out, engine + '-' + label + '.jpg')); }
     if (closed) assert.ok(jpeg.equals(readFileSync(beforeScroll)), '题干滚出屏幕后，整道题和草稿应与滚动前一致');
     if (!closed && cutGrid) {
@@ -288,7 +311,7 @@ async function probe() {
     if (out) copyFileSync(image, join(out, engine + '-' + label + '.jpg'));
     return { run, image };
   }
-  if (process.argv.includes('--math-tools')) {
+  if (process.argv.includes('--math-tools') || process.argv.includes('--ride')) {
     const button = name => stage.locator('.bk-cut-' + name);
     const move = name => stage.locator('.bk-math-' + name).tap({ timeout: 5000 });
     const pile = i => stage.locator('.bk-math-pile[data-pile="' + i + '"]');
@@ -308,7 +331,7 @@ async function probe() {
       walkZones(material.find(p => p.page === n).zones, z => { if (z.id === id) script = z.explanation; });
       const hit = script.methods[0].steps[i].hit;
       key = n + '.' + id + '/' + i;
-      await tapBox(script.targets[hit][0], false);
+      await tapBox(hit ? script.targets[hit][0] : script.targets[script.methods[0].steps[i].light[0]][0], false);
       await button('open').waitFor({ timeout: 6000 });
       assert.equal(await button('open').innerText(), label, key);
       await button('open').tap();
@@ -330,7 +353,78 @@ async function probe() {
       assert.ok(text, label + ' ' + run.prompt.slice(-2100));
       if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
     }
+    async function changeRides() {
+      const { gridTools } = await materialSent.promise;
+      assert.deepEqual(gridTools['88.83-1/0'], { mode: 'ride', cabins: 3, each: 4, seats: 2 });
+      const car = i => stage.locator('.bk-ride-car[data-car="' + i + '"]');
+      const cabin = i => stage.locator('.bk-ride-cabin[data-cabin="' + i + '"]');
+      const gather = stage.locator('.bk-ride-gather'), add = stage.locator('.bk-ride-add');
+      const scene = guide.locator('.bk-guide-ride');
+      await open('83-1', 0, '换一换');
+      await state('cars', '');
+      assert.equal(await stage.locator('.bk-ride-car').count(), 1, '只给一辆空车，留给孩子自己添');
+      const a = await cabin(1).boundingBox(), b = await car(0).boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await state('cars', '1');
+      await cabin(2).tap(); await car(0).tap();
+      await state('cars', '1,2');
+      await add.tap();
+      await state('cars', '1,2|');
+      await shot('两舱同车');
+      await play('hint', '.bk-guide-ride[data-boarded="0"]', '换车提示');
+      await state('cars', '1,2|');
+      await gather.tap();
+      await state('gathered', 'true');
+      await button('undo').tap();
+      await state('gathered', 'false');
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 0);
+      await submit('交混舱', /换乘，孩子.*第2舱1人上第1辆车.*第3舱1人上第1辆车.*添1辆空车.*一起下车.*退一步.*最后2人已上车.*还剩4、3、3人.*另有1辆空车。按车号依次坐了2、0人。第2舱有1人坐在第1辆车，第3舱有1人坐在第1辆车。/u);
+
+      await button('demo').tap();
+      await guide.locator('.bk-guide-ride[data-gathered="true"][data-boarded="2"]').waitFor({ timeout: 35000 });
+      await shot('先总数再分组');
+      await page.locator('#st-guide-other').tap();
+      await stage.locator('.bk-guide[data-method="一舱换两辆"] .bk-guide-ride[data-boarded="4"]').waitFor({ timeout: 25000 });
+      await page.locator('#st-pp.on').tap();
+      await page.locator('#st-pp:not(.on)').waitFor();
+      assert.equal(await scene.getAttribute('data-gathered'), 'false');
+      await shot('一舱换两辆');
+      const prompt = await ask('换乘示范中提问', false, false);
+      assert.match(prompt, /换乘示范中，\d+人已上车/u);
+      assert.match(prompt, /孩子的换乘图暂时收起.*最后2人已上车/u);
+      if (await guide.isVisible()) await page.locator('#st-guide-close').tap();
+      await state('cars', '1,2|');
+      await button('reset').tap(); await state('cars', '');
+      await gather.tap(); await state('gathered', 'true');
+      for (let i = 0; i < 6; i++) {
+        if (i) await add.tap();
+        await car(i).tap(); await car(i).tap();
+      }
+      const full = '0,0|0,0|1,1|1,1|2,2|2,2';
+      await state('cars', full);
+      await button('close').tap();
+      await button('open').tap();
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+        await page.setViewportSize(viewport);
+        await state('cars', full);
+        await shot('换乘' + viewport.width);
+        assert.ok(await panel.evaluate(el => [...el.querySelectorAll('canvas, .bk-cut-tools button, .bk-cut-close')].every(child => {
+          const r = child.getBoundingClientRect();
+          return r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44 && child.scrollWidth <= child.clientWidth;
+        })), '转屏后车和按钮看全 ' + viewport.width);
+      }
+      await button('undo').tap(); await state('cars', full.slice(0, -2));
+      await car(5).tap(); await state('cars', full);
+      await submit('交一起换乘', /换乘，孩子.*先一起下车，再从等候区上车。最后12人全部上车。6辆车有人坐，其中6辆坐满，没有空车。按车号依次坐了2、2、2、2、2、2人。第1舱有4人坐在第1、2辆车.*第3舱有4人坐在第5、6辆车。/u);
+      assert.equal(await page.evaluate(() => window.guideTurns.length), 3);
+      assert.deepEqual(failures, []);
+      console.log(engine + ' 通过。换乘提示、两种示范、定格追问、混舱与集中候车、转屏、两次交图与操作过程。');
+    }
     try {
+      if (process.argv.includes('--ride')) return await changeRides();
       await open('76-1.4', 0, '摆一摆');
       await state('groups', 2);
       await move('add'); await move('remove'); await button('undo').tap();

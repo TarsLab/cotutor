@@ -8,16 +8,23 @@ import { BookGridToolSchema, practiceGrid } from './book-grid.ts';
 
 const parts = z.int().min(2).max(10), each = z.int().min(1).max(10), position = z.int().min(0).max(100);
 const item = z.enum(['cup', 'counter']), total = z.int().min(1).max(36), demo = z.string().min(1).max(80).optional();
+const ride = { cabins: z.int().min(2).max(5), each: z.int().min(2).max(6), seats: z.int().min(2).max(4) };
 export const MathCueSchema = z.union([
   z.strictObject({ kind: z.literal('groups') }),
   z.strictObject({ kind: z.literal('jump'), start: position }),
   z.strictObject({ kind: z.literal('share'), parts, demo }),
   z.strictObject({ kind: z.literal('share'), each, demo }),
+  z.strictObject({ kind: z.literal('ride'), ...ride, at: z.string().min(1).max(80) }),
 ]);
+/** 换乘示范只写每步末有多少人已经坐车。来源舱按原顺序推算，孩子动手时则逐人记录。 */
+export const RideFrameSchema = z.strictObject({ boarded: z.int().min(0).max(30), gathered: z.boolean() });
+const rideTool = z.strictObject({ mode: z.literal('ride'), ...ride }).refine(t =>
+  t.cabins * t.each % t.seats === 0 && t.cabins * t.each / t.seats <= 10);
 export const ShareFrameSchema = z.strictObject({
   item, total, piles: z.array(z.int().min(0).max(36)).min(1).max(10),
 }).refine(s => s.piles.reduce((a, b) => a + b, 0) <= s.total, '各盘合计不能多于原物');
 const tools = z.union([
+  rideTool,
   z.strictObject({ mode: z.literal('groups'), each, from: z.int().min(0).max(12) }),
   z.strictObject({ mode: z.literal('jump'), start: position, stride: z.int().min(1).max(100) }),
   z.strictObject({ mode: z.literal('share'), item, total, parts, demo }).refine(t => t.total % t.parts === 0),
@@ -26,6 +33,48 @@ const tools = z.union([
 export const BookMathToolSchema = z.union([BookGridToolSchema, tools]);
 export type BookMathTool = z.infer<typeof BookMathToolSchema>;
 type Steps = BookExplanation['methods'][number]['steps'];
+
+/** 按配音进度还原当时的车。新车随第一位乘客出现，提示时不会出现整排空车。 */
+export function rideAt(script: BookExplanation, method: BookExplanation['methods'][number], step: number, fraction: number) {
+  const source = script.methods[0].steps[0].tool, end = method.steps[step]?.ride;
+  if (source?.kind !== 'ride' || !end) return;
+  const { cabins, each, seats, at } = source;
+  const before = method.steps[step - 1]?.ride?.boarded ?? 0;
+  const n = before + Math.floor((end.boarded - before) * Math.min(1, Math.max(0, fraction / .88)));
+  const cars: number[][] = [[]];
+  for (let i = 0; i < n; i++) {
+    if (cars.at(-1)!.length === seats) cars.push([]);
+    cars.at(-1)!.push(Math.floor(i / each));
+  }
+  const tool = { mode: 'ride' as const, cabins, each, seats };
+  return { tool, pose: { gathered: end.gathered, cars }, at };
+}
+
+/** 整题演示可以含分问触点。两种讲法都要从同一批乘客开始，最后全部坐好。 */
+function compileRide(e: BookExplanation, start: number, cue: Extract<NonNullable<Steps[number]['tool']>, { kind: 'ride' }>) {
+  const { cabins, each, seats, at } = cue;
+  const parsed = rideTool.safeParse({ mode: 'ride', cabins, each, seats });
+  if (!parsed.success) return '换乘时须能坐满整车且不超过10辆';
+  const box = e.targets?.[at];
+  if (!Object.hasOwn(e.targets ?? {}, at) || box?.length !== 1 || (e.practiceBottom !== undefined && box[0][3] > e.practiceBottom))
+    return '换乘示范须指向试做范围内的一处图框';
+  const main = e.methods[0].steps;
+  if (start || (main[0].partSteps ?? main.length) !== main.length || main.slice(1).some(s => s.tool || s.grid?.tool))
+    return '换乘教具只能放在整题开头';
+  for (const { steps } of e.methods) {
+    if (steps !== main && !steps.some(s => s.ride)) continue;
+    if (steps[0].ride?.boarded !== 0 || steps[0].ride.gathered || steps.at(-1)?.ride?.boarded !== cabins * each)
+      return '换乘示范须从各舱原位开始，到所有人都上车为止';
+    for (const [i, s] of steps.entries()) {
+      const last = steps[i - 1]?.ride;
+      if (!s.ride || (last && (last.boarded > s.ride.boarded || (last.gathered && !s.ride.gathered))))
+        return '每步都要交代换乘进度，已下舱的人不能回到轿厢';
+      if (s.hintSteps && steps[i + s.hintSteps - 1]?.ride?.boarded === cabins * each)
+        return '换乘提示不能提前坐满所有车';
+    }
+  }
+  return parsed.data;
+}
 
 /** 讲稿写每步结束的盘面。已有盘轮流添，新盘按顺序装，每一步可独立倒回、定格或交给老师。 */
 export function shareAt(steps: Steps, index: number, fraction: number): number[] {
@@ -53,6 +102,7 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   const main = e.methods[0], step = main.steps[start], cue = step?.tool;
   if (!cue) return practiceGrid(e, start);
   if (step.grid) return '同一问不能同时挂方格和其他教具';
+  if (cue.kind === 'ride') return compileRide(e, start, cue);
   if (start && !step.hit) return '教具须放在小问起点';
   if (step.hit && main.steps.filter(s => s.hit === step.hit).length !== 1) return '教具的小问触点不能重复';
   const id = cue.kind === 'share' && cue.demo;

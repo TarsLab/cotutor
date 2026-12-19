@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { BookCutAction, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
-type Tool = Exclude<BookMathTool, BookGridTool>;
+type Tool = Exclude<BookMathTool, BookGridTool | { mode: 'ride' }>;
 type Props = { tool: Tool; pose: BookGridPose; taking: boolean; onAction: (action: BookCutAction) => void };
 type Ctx = CanvasRenderingContext2D;
 type Box = { x: number; y: number; w: number; h: number };

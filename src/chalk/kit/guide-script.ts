@@ -90,9 +90,11 @@ export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): strin
   if (s.tool) {
     const t = s.tool;
     const setup = t.kind === 'groups' ? '' : t.kind === 'jump' ? '从 ' + t.start + ' 出发' :
+      t.kind === 'ride' ? t.cabins + ' 舱，每舱 ' + t.each + ' 人，每车 ' + t.seats + ' 人' :
       ('parts' in t ? '分成 ' + t.parts + ' 份' : '每份 ' + t.each + ' 个') + (t.demo ? '，示范用「' + t.demo + '」' : '');
     out.push('动手「' + gridLabels[t.kind] + '」' + setup);
   }
+  if (s.ride) out.push((s.ride.gathered ? '集中候车' : '从各舱换车') + '，已上车 ' + s.ride.boarded + ' 人');
   if (s.share) out.push('分 ' + s.share.total + ' 个' + (s.share.item === 'cup' ? '杯子' : '圆片') + '，各盘 ' + s.share.piles.join('、') + ' 个');
   if (s.grid) {
     const g = s.grid;

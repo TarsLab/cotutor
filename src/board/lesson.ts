@@ -20,12 +20,12 @@
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 随书教具:方格、摆组、跳数和分物按小问记。播放随书讲解不改孩子的摆法。
+ *  - 随书教具:方格、摆组、跳数、分物和换乘按小问记。播放随书讲解不改孩子的摆法。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
-import { cutLimits, gridMode, gridStart, slideLimits } from '../chalk/kit/book-cut.ts';
+import { cutLimits, gridMode, gridStart, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -362,6 +362,8 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
   if ('groups' in a) return 'groups' in b && a.groups === b.groups;
   if ('jumps' in a) return 'jumps' in b && same(a.jumps, b.jumps);
   if ('piles' in a) return 'piles' in b && same(a.piles, b.piles);
+  if ('cars' in a) return 'cars' in b && a.gathered === b.gathered && a.cars.length === b.cars.length
+    && a.cars.every((car, i) => same(car, b.cars[i]));
   if ('rows' in a) return 'rows' in b && same(a.rows, b.rows);
   if ('shift' in a) return 'shift' in b && a.shift === b.shift;
   return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
@@ -380,6 +382,11 @@ function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): B
     const { piles } = pose;
     if (tool.mode !== 'share' || !piles.length || piles.length > 10 || ('parts' in tool && piles.length !== tool.parts)) return;
     return piles.every(n => Number.isInteger(n) && n >= 0) && piles.reduce((a, b) => a + b, 0) <= tool.total ? pose : undefined;
+  }
+  if ('cars' in pose) {
+    if (tool.mode !== 'ride' || !pose.cars.length || pose.cars.length > 10 || pose.cars.some(car =>
+      car.length > tool.seats || car.some(i => !Number.isInteger(i) || i < 0 || i >= tool.cabins))) return;
+    return rideLeft(tool, pose).every(n => n >= 0) ? pose : undefined;
   }
   if ('rows' in pose) return tool.mode === 'rows' && pose.rows.every(i => Number.isInteger(i) && i >= 0 && i < tool.rows.length)
     ? pose : undefined;
@@ -441,6 +448,17 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     case 'plate':
       if (tool.mode === 'share' && 'each' in tool && 'piles' in before) pose = { piles: [...before.piles, 0] };
       break;
+    case 'gather':
+      if (tool.mode === 'ride' && 'cars' in before && !before.gathered && rideLeft(tool, before).some(n => n > 0))
+        pose = { ...before, gathered: true };
+      break;
+    case 'car':
+      if ('cars' in before) pose = { ...before, cars: [...before.cars, []] };
+      break;
+    case 'ride':
+      if (!('cars' in before) || !Number.isInteger(action.car) || action.car < 0 || action.car >= before.cars.length) return l;
+      pose = { ...before, cars: before.cars.map((car, i) => i === action.car ? [...car, action.cabin] : car) };
+      break;
     case 'row': {
       if (!('rows' in before)) return l;
       const { rows } = before, { row } = action;
@@ -458,6 +476,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
   const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
+    ...(op === 'ride' && { cabin: action.cabin, car: action.car }),
     ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }

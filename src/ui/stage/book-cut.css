@@ -32,12 +32,19 @@
 .bk-cut-panel .bk-cut-turn { color: #fff; background: #196963; }
 .bk-math-board { position: relative; touch-action: none; }
 .bk-math-board .bk-cut-grid { cursor: default; }
-.bk-math-stock, .bk-cut-panel .bk-math-pile {
+.bk-math-stock, .bk-cut-panel .bk-math-pile, .bk-cut-panel .bk-ride-car,
+.bk-cut-panel .bk-ride-cabin, .bk-ride-wait {
   position: absolute; background: transparent; min-height: 0; min-width: 0; padding: 0;
   touch-action: none; border-radius: 12px;
 }
 .bk-math-stock { cursor: grab; }
 .bk-math-stock:active { cursor: grabbing; }
+.bk-cut-panel .bk-ride-cabin, .bk-ride-wait { cursor: grab; }
+.bk-cut-panel .bk-ride-cabin:active, .bk-ride-wait:active { cursor: grabbing; }
+.bk-cut-panel .bk-ride-cabin[aria-pressed=true] { box-shadow: inset 0 0 0 3px #196963; }
+.bk-cut-panel .bk-ride-car:active { background: #1969630f; }
+.bk-cut-panel .bk-ride-gather { background: #d5f1e6; color: #196963; }
+.bk-cut-panel .bk-ride-add { background: #196963; color: #fff; }
 .bk-cut-panel .bk-math-pile:active { background: #1969630f; }
 .bk-cut-panel .bk-math-remove, .bk-cut-panel .bk-math-take { background: #d5f1e6; color: #196963; }
 .bk-cut-panel .bk-math-add, .bk-cut-panel .bk-math-plate, .bk-cut-panel .bk-math-take[aria-pressed=true],
@@ -62,7 +69,7 @@
   .bk-cut-tools[data-count="5"] button:nth-last-child(-n+2) { grid-column: span 3; }
   .bk-cut-tools[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bk-cut-tools[data-count="6"] button { padding: 0 2px; }
-  .bk-cut-tools[data-count="6"] .bk-cut-hint { font-size: 13px; }
+  .bk-cut-tools[data-count="6"] .bk-cut-hint, .bk-cut-tools .bk-ride-gather { font-size: 13px; }
   .bk-cut-panel button { font-size: 15px; }
 }
 /* 手机横过来时按钮放在右边，保住格子的大小。 */

@@ -1089,7 +1089,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!summary) return;
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
         moving[z.id] = script.methods.map(movingSteps);
-        if (script.methods.some(m => m.steps.some(s => s.share))) sharing[z.id] = script.methods.map(sharingSteps);
+        if (script.methods.some(m => m.steps.some(s => s.share || s.ride))) sharing[z.id] = script.methods.map(sharingSteps);
         z.explanation = {
           ...(script.entry ? { entry: script.entry } : {}),
           ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),

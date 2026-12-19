@@ -33,9 +33,10 @@ export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 /** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share']);
+const BookMathModeSchema = z.enum([...BookGridModeSchema.options, 'groups', 'jump', 'share', 'ride']);
 const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
 const pileIndex = z.int().min(0).max(9), delta = z.union([z.literal(1), z.literal(-1)]);
+const cabinIndex = z.int().min(0).max(4), carIndex = z.int().min(0).max(9);
 const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
@@ -48,17 +49,20 @@ const BookGridPoseSchema = z.union([
   z.strictObject({ jumps: z.array(z.int().min(0).max(100)).max(20) }),
   /** 从左到右各盘有几个，剩余数量由总数减去各盘数量求出。 */
   z.strictObject({ piles: z.array(z.int().min(0).max(36)).min(1).max(10) }),
+  /** 每辆车从左到右记乘客原来的舱号，从 0 起。集中候车后仍保留各舱来源。 */
+  z.strictObject({ gathered: z.boolean(), cars: z.array(z.array(cabinIndex).max(4)).min(1).max(10) }),
 ]);
 export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
 /** 孩子端只报这次操作，不能指定结果、历史或听过的帮助。未传 mode 的入口沿用楼梯图。 */
 export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('open'), mode: BookMathModeSchema.optional() }),
-  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset', 'plate']) }),
+  z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset', 'plate', 'gather', 'car']) }),
   z.strictObject({ op: z.literal('row'), row: gridRow }),
   z.strictObject({ op: z.literal('slide'), shift: gridShift }),
   z.strictObject({ op: z.literal('move'), ...cutPosition }),
   z.strictObject({ op: z.enum(['group', 'jump']), delta }),
   z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
+  z.strictObject({ op: z.literal('ride'), cabin: cabinIndex, car: carIndex }),
 ]);
 /** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
 type CutInput = z.infer<typeof BookCutActionSchema>;
@@ -68,8 +72,9 @@ const BookCutStateSchema = z.strictObject({
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
-    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'undo', 'reset']), pose: BookGridPoseSchema,
+    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'undo', 'reset']), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
+    cabin: cabinIndex.optional(), car: carIndex.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
 }).refine(({ tool, pose, history, actions }) => {
@@ -84,10 +89,16 @@ const BookCutStateSchema = z.strictObject({
       case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
       case 'share': return 'piles' in p && (!('parts' in source) || p.piles.length === source.parts)
         && p.piles.reduce((a, b) => a + b, 0) <= source.total;
+      case 'ride': {
+        if (!('cars' in p) || p.cars.some(car => car.length > source.seats)) return false;
+        const seated = p.cars.flat();
+        return [...new Set(seated)].every(cabin => cabin < source.cabins && seated.filter(i => i === cabin).length <= source.each);
+      }
     }
   };
   return same(pose) && history.every(same) && actions.every(a => {
     if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
+    if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
     const directed = a.op === 'group' || a.op === 'jump' || a.op === 'deal';
     if (directed !== (a.delta !== undefined)) return false;
     switch (a.op) {
@@ -98,6 +109,10 @@ const BookCutStateSchema = z.strictObject({
       case 'jump': return source.mode === 'jump';
       case 'deal': return 'piles' in a.pose && a.pile !== undefined && a.pile < a.pose.piles.length;
       case 'plate': return source.mode === 'share' && 'each' in source;
+      case 'gather': return source.mode === 'ride' && 'cars' in a.pose && a.pose.gathered
+        && a.pose.cars.flat().length < source.cabins * source.each;
+      case 'car': return 'cars' in a.pose && a.pose.cars.length > 1 && a.pose.cars.at(-1)?.length === 0;
+      case 'ride': return 'cars' in a.pose && a.car !== undefined && a.cabin !== undefined && a.pose.cars[a.car]?.at(-1) === a.cabin;
       case 'undo': case 'reset': return true;
     }
   });

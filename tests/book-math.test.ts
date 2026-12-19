@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, practiceTool, shareAt, sharingSteps, type BookExplanation,
+  BookExplanationSchema, BookMathToolSchema, explanationProblems, movingSteps, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -20,7 +20,7 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
   return [tool.mode];
 }) ?? []);
-assert.deepEqual(all, ['jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'share', 'share', 'share']);
+assert.deepEqual(all, ['jump', 'jump', 'groups', 'groups', 'groups', 'jump', 'jump', 'share', 'share', 'share', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
 assert.deepEqual(practiceTool(jump, 9), { mode: 'jump', start: 80, stride: 8 });
@@ -74,4 +74,33 @@ s[0].share!.piles = [8, 3];
 assert.equal(BookExplanationSchema.safeParse(cups).success, false);
 assert.equal(BookMathToolSchema.safeParse({ mode: 'share', item: 'cup', total: 10, parts: 2, each: 5 }).success, false);
 check('拒绝跨问、错步长、不同组大小、两种分法混写、错讲法、超额分物或分不完的示范', true);
+
+const wheel = script('83-1'), [together, separate] = wheel.methods;
+assert.deepEqual(practiceTool(wheel, 0), { mode: 'ride', cabins: 3, each: 4, seats: 2 });
+assert.equal(practiceTool(wheel, 3), undefined);
+assert.deepEqual(movingSteps(together), [3, 4, 5]);
+assert.deepEqual(movingSteps(separate), [1, 2, 3]);
+assert.match(stepWords(together.steps[0]).join(''), /动手「换一换」3 舱，每舱 4 人，每车 2 人/);
+for (const method of wheel.methods) {
+  assert.deepEqual(movingSteps(method), sharingSteps(method));
+  assert.deepEqual(rideAt(wheel, method, 0, 1)?.pose, { gathered: false, cars: [[]] });
+  assert.deepEqual(rideAt(wheel, method, method.steps.length - 1, 1)?.pose.cars,
+    [[0, 0], [0, 0], [1, 1], [1, 1], [2, 2], [2, 2]]);
+}
+assert.deepEqual(rideAt(wheel, together, 4, .5)?.pose, { gathered: true, cars: [[0, 0], [0, 0]] });
+assert.deepEqual(rideAt(wheel, separate, 2, 0)?.pose, { gathered: false, cars: [[0, 0], [0, 0]] });
+assert.equal(rideAt(wheel, separate, 2, .3)?.pose.cars.at(-1)?.length, 1);
+check('换乘只给出原题条件，示范从整题开始。两种讲法的起点和终点相同，候车顺序不同', true);
+
+reject('83-1', 0, e => { e.targets!.换乘演示[0][3] = 520; }, /试做范围/);
+reject('83-1', 0, e => { e.methods[0].steps[0].tool = { kind: 'ride', cabins: 3, each: 4, seats: 2, at: 'constructor' }; }, /图框/);
+reject('83-1', 0, e => { e.methods[0].steps[0].tool = { kind: 'ride', cabins: 3, each: 5, seats: 2, at: '换乘演示' }; }, /坐满整车/);
+reject('83-1', 0, e => { e.methods[0].steps[0].partSteps = 3; }, /整题开头/);
+reject('83-1', 0, e => { e.methods[1].steps[1].ride!.boarded = 10; }, /换乘进度/);
+reject('83-1', 0, e => { e.methods[0].steps[4].ride!.gathered = false; }, /换乘进度/);
+reject('83-1', 0, e => { e.methods[1].steps.at(-1)!.ride!.boarded = 11; }, /所有人/);
+reject('83-1', 0, e => { e.methods[0].steps[4].hintSteps = 2; }, /换乘提示/);
+delete together.steps[0].tool;
+assert.match(explanationProblems(wheel, []).join(''), /须有整题的换乘教具/);
+check('换乘示范不越过遮挡线，不丢人、不重坐，提示不能提前摆完车', true);
 done();

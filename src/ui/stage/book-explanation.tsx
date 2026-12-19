@@ -1,12 +1,13 @@
 /** 课本点题讲解的示范层。原图、答案格和触点共用 PDF 页坐标，回放任一步都从原图及已念到的字幕重建。 */
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { shareAt } from '../../schema/book-math.ts';
+import { rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
+import { drawRide, W as rideWidth, H as rideHeight } from './book-ride-draw.ts';
 
 interface PageGuide extends BookGuideArea {
   images: Record<string, string>;
@@ -87,6 +88,28 @@ export function GuideEntry({ guide, picking, choose, play }: {
 }
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
+/** 讲解和孩子的换乘图共用画法。只在乘客真正换位时重画，保留图像供暂停和老师提问时定格。 */
+function RideDemo({ guide, frame }: { guide: PageGuide; frame: NonNullable<ReturnType<typeof rideAt>> }) {
+  const { tool, pose, at } = frame;
+  const boarded = pose.cars.reduce((n, car) => n + car.length, 0);
+  const src = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = rideWidth; canvas.height = rideHeight;
+    drawRide(canvas.getContext('2d')!, tool, pose, 0, 0, canvas.width);
+    return canvas.toDataURL('image/png');
+  }, [tool.cabins, tool.each, tool.seats, pose.gathered, boarded]);
+  const box = guide.script.targets?.[at]?.[0];
+  if (!box) return null;
+  const [l, t, r, b] = box, w = r - l, h = (b - t) * guide.sy;
+  const scale = Math.min(w / rideWidth, h / rideHeight);
+  const width = rideWidth * scale, height = rideHeight * scale;
+  return <>
+    <rect x={l} y={t * guide.sy} width={w} height={h} fill="white" />
+    <image className="bk-guide-ride" href={src} data-boarded={boarded} data-gathered={pose.gathered}
+      x={l + (w - width) / 2} y={t * guide.sy + (h - height) / 2} width={width} height={height} />
+  </>;
+}
+
 /** 白纸铺满书宽。先排一张卡里的圆点，再把卡换行，绘图和窗口共用同一份尺寸。 */
 function groupLayout(g: NonNullable<Cue['groups']>, left: number) {
   const dots = g.each <= 8 ? Math.min(4, g.each) : Math.ceil(Math.sqrt(g.each));
@@ -178,19 +201,25 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
     const names = [...(cue.light ?? []), ...(cue.outline ? [cue.outline] : []), ...(cue.jump ? [cue.jump.to] : []), ...(cue.tint ?? [])];
     boxes.push(...names.flatMap(k => g.script.targets?.[k] ?? []));
   }
+  // 看线段时同屏展示乘客。讲到印在下方的验算，仍跟着验算走。
+  const tool = cue.ride && g.script.methods[0].steps[0].tool;
+  const scene = tool?.kind === 'ride' && g.script.targets?.[tool.at]?.[0];
+  if (scene && boxes.every(b => b[1] < scene[3])) boxes.push(scene);
   if (!boxes.length) return whole;
   return [Math.min(...boxes.map(b => b[0])), g.top + Math.min(...boxes.map(b => b[1])) * g.sy,
     Math.max(...boxes.map(b => b[2])), g.top + Math.max(...boxes.map(b => b[3])) * g.sy];
 }
 
 /** 把按下时的示范叠到窗图。2026-12-10 WebKit 首次将 SVG 当图片绘制时，pattern 内嵌的 PDF 裁图偶尔留白。
- *  方格直接从同一张 PDF 裁图取像素。各格位置、亮色、切线和前后顺序都从已经显示的这一帧取。 */
+ *  2026-12-19 换乘图嵌入 SVG 后也会丢失。将按下时的位图和位置单独取出，夹在前后两层矢量图之间。 */
 export async function drawGuideFrame(layer: SVGGElement, canvas: HTMLCanvasElement, box: Box, load: (url: string) => Promise<HTMLImageElement>): Promise<void> {
   const [x, y, r, b] = box, ctx = canvas.getContext('2d')!;
   const grid = layer.querySelector<SVGSVGElement>('.bk-guide-grid');
+  const ride = layer.querySelector<SVGImageElement>('.bk-guide-ride');
   const before = layer.cloneNode(false) as SVGGElement, after = layer.cloneNode(false) as SVGGElement;
   let group = before;
   for (const child of layer.children) {
+    if (child === ride) { group = after; continue; }
     if (child !== grid) { group.append(child.cloneNode(true)); continue; }
     group = after;
     const line = grid.querySelector('line');
@@ -208,6 +237,7 @@ export async function drawGuideFrame(layer: SVGGElement, canvas: HTMLCanvasEleme
   };
   const scale = new DOMMatrix().scale(canvas.width / (r - x), canvas.height / (b - y)).translate(-x, -y);
   const fromScreen = scale.multiply(layer.ownerSVGElement!.getScreenCTM()!.inverse());
+  const frame = ride && { src: ride.getAttribute('href')!, matrix: fromScreen.multiply(ride.getScreenCTM()!), box: ride.getBBox() };
   const rects = Array.from(grid?.querySelectorAll('rect') ?? [], el => ({
     matrix: fromScreen.multiply(el.getScreenCTM()!), x: el.x.baseVal.value, y: el.y.baseVal.value,
     w: el.width.baseVal.value, h: el.height.baseVal.value, fill: el.getAttribute('fill')!, alpha: Number(el.getAttribute('opacity') ?? 1),
@@ -215,9 +245,15 @@ export async function drawGuideFrame(layer: SVGGElement, canvas: HTMLCanvasEleme
   }));
   const src = grid?.querySelector('pattern image')?.getAttribute('href');
   const cols = grid?.viewBox.baseVal.width ?? 1, rows = grid?.viewBox.baseVal.height ?? 1;
-  const [back, texture, front] = await Promise.all([vector(before), src ? load(src) : undefined, vector(after)]);
+  const [back, texture, front, passengers] = await Promise.all([
+    vector(before), src ? load(src) : undefined, vector(after), frame && load(frame.src),
+  ]);
   if (back) ctx.drawImage(back, 0, 0);
   ctx.save();
+  if (frame && passengers) {
+    ctx.setTransform(frame.matrix);
+    ctx.drawImage(passengers, frame.box.x, frame.box.y, frame.box.width, frame.box.height);
+  }
   for (const tile of rects) {
     ctx.setTransform(tile.matrix); ctx.globalAlpha = tile.alpha;
     if (texture && tile.fill.startsWith('url(')) {
@@ -321,6 +357,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const room = fit ? fit[3] - guide.top - bottom : 48;
   const card = room >= 38 ? Math.min(48, room) : 48;
   const previous = shown.at(-2), fraction = example ? play.fraction : undefined;
+  const ride = cue.ride && rideAt(guide.script, method, step, play.fraction);
   const boxes = (keys?: string[]) => keys?.flatMap(k => guide.script.targets?.[k] ?? []) ?? [];
   const tints = boxes(cue.tint), lights = boxes(cue.light);
   const tint = reveal(tints, boxes(previous?.tint), fraction), light = reveal(lights, boxes(previous?.light), fraction);
@@ -347,6 +384,7 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
     {cue.outline && guide.script.targets?.[cue.outline]?.map(([l, t, r, b], i) =>
       <rect className="bk-guide-outline" key={i} x={l - 3} y={t * guide.sy - 3} width={r - l + 6} height={(b - t) * guide.sy + 6}
         fill="none" stroke="#c56a22" strokeWidth="4" rx="4" />)}
+    {ride && <RideDemo guide={guide} frame={ride} />}
     {cue.share && <ShareDemo frame={cue.share} piles={shareAt(method.steps, step, play.fraction)} top={bottom} />}
     {cue.motion && <g className="bk-guide-motion" transform={`translate(0 ${bottom + notes.demoHeight / 2})`}>
       {cue.motion.map(({ label, from, to }, i) => {

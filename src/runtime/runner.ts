@@ -603,9 +603,11 @@ export class Runner {
         const { book } = await this.bookOf(ws, tutor, this.opts.now?.() ?? new Date(), page.src, generation);
         if (!book || book.index.sha256 !== page.notebook.source || (generation && generationId(book.index) !== generation)) return null;
         const paper = pageText(page, { book });
-        if (practiceContext(q, paper.zones, 0)?.cut !== (action.mode ?? 'stair')) return null;
+        const tool = practiceContext(q, paper.zones, 0)?.cut;
+        if (!tool || tool.mode !== (action.mode ?? 'stair')) return null;
         const pages = lentPages(book, paper.pages, paper.zones, bookLesson(book.index, page.entry ?? page.title)?.entry);
         if (kidBookLines(book.index.sha, pages, paper.zones).revision !== revision) return null;
+        return await step({ t: 'cut', key, revision, action: { ...action, tool } }) ? { thread, say: null } : null;
       }
       return await step({ t: 'cut', key, revision, action }) ? { thread, say: null } : null;
     }
@@ -1047,11 +1049,11 @@ export class Runner {
             + practiceProgress(started, done)
             + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
           inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
-          const cut = context.cut && page.kid.cuts?.[key];
+          const cut = page.kid.cuts?.[key];
           const showingGuide = !!guide && !opts.practice && opts.guide?.id === q.zone && !opts.guide.closed && opts.guide.page === q.page
             && (opts.guide.origin ?? opts.guide.from) === q.start;
-          if (cut && gridMode(cut.pose) === context.cut && (matching || showingGuide) && position?.revision === cut.revision) {
-            const note = cutPracticeNote(cut, showingGuide, context.options, opts.practice?.cut);
+          if (cut && context.cut && gridMode(cut.pose) === context.cut.mode && (matching || showingGuide) && position?.revision === cut.revision) {
+            const note = cutPracticeNote(cut, context.cut, context.target, showingGuide, context.options, opts.practice?.cut);
             if (note) inked.push(note);
           }
           if (matching && answer) {

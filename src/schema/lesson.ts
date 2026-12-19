@@ -5,6 +5,8 @@
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
 import { z } from 'zod';
+import { BookGridToolSchema, type BookGridTool } from './book-grid.ts';
+import { legacyGrid } from './book-grid-legacy.ts';
 import type { BookLayout } from './textbook.ts';
 
 /**
@@ -28,16 +30,17 @@ const GuideVisitSchema = z.strictObject({
 });
 export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 
-/** 方格题依次记点亮的排号、中间两排相对原位的偏移，或切下整块的左上角和逆时针转过的直角数。 */
+/** 方格题记点亮的排号、选定几排相对原位的偏移，或整块的左上角和逆时针转过的直角数。
+ * 原图最多 32 排、32 列，操作纸四周各留一格。每幅图实际能挪多远由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
 export type BookGridMode = z.infer<typeof BookGridModeSchema>;
-const gridRow = z.int().min(0).max(3), gridShift = z.int().min(-1).max(2);
-const cutPosition = { x: z.int().min(-1).max(6), y: z.int().min(-1).max(2) };
+const gridRow = z.int().min(0).max(31), gridShift = z.int().min(-32).max(32);
+const cutPosition = { x: z.int().min(-1).max(32), y: z.int().min(-1).max(32) };
 const BookCutPoseSchema = z.strictObject({ ...cutPosition, turns: z.int().min(0).max(3) });
 export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
 const BookGridPoseSchema = z.union([
   BookCutPoseSchema,
-  z.strictObject({ rows: z.array(gridRow).max(4).refine(rows => new Set(rows).size === rows.length) }),
+  z.strictObject({ rows: z.array(gridRow).max(32).refine(rows => new Set(rows).size === rows.length) }),
   z.strictObject({ shift: gridShift }),
 ]);
 export type BookGridPose = z.infer<typeof BookGridPoseSchema>;
@@ -49,24 +52,29 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('slide'), shift: gridShift }),
   z.strictObject({ op: z.literal('move'), ...cutPosition }),
 ]);
-export type BookCutAction = z.infer<typeof BookCutActionSchema>;
+/** 工具只能由应用从本题的讲稿补上。网络传入的 open 带 tool 会被上面的严格校验拒绝。 */
+type CutInput = z.infer<typeof BookCutActionSchema>;
+export type BookCutAction = Exclude<CutInput, { op: 'open' }> | (Extract<CutInput, { op: 'open' }> & { tool?: BookGridTool });
 const BookCutStateSchema = z.strictObject({
-  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), pose: BookGridPoseSchema,
+  revision: z.string().regex(/^[a-f0-9]{16}$/), open: z.boolean(), tool: BookGridToolSchema.optional(), pose: BookGridPoseSchema,
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
     op: z.enum(['row', 'slide', 'move', 'turn', 'undo', 'reset']), pose: BookGridPoseSchema, row: gridRow.optional(),
     visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
-}).refine(({ pose, history, actions }) => {
+}).refine(({ tool, pose, history, actions }) => {
   // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一幅图的动作。
-  const same = (p: BookGridPose) => 'rows' in pose ? 'rows' in p : 'shift' in pose ? 'shift' in p : 'turns' in p;
-  return history.every(same) && actions.every(a => {
+  const { mode, rows } = tool ?? legacyGrid('rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair');
+  const n = rows.length;
+  const same = (p: BookGridPose) => mode === 'rows' ? 'rows' in p && p.rows.every(i => i < n)
+    : mode === 'slide' ? 'shift' in p : 'turns' in p;
+  return same(pose) && history.every(same) && actions.every(a => {
     if (!same(a.pose)) return false;
-    if (a.op === 'row') return 'rows' in pose && a.row !== undefined;
+    if (a.op === 'row') return mode === 'rows' && a.row !== undefined && a.row < n;
     if (a.row !== undefined) return false;
-    if (a.op === 'slide') return 'shift' in pose;
-    if (a.op === 'move' || a.op === 'turn') return 'turns' in pose;
+    if (a.op === 'slide') return mode === 'slide';
+    if (a.op === 'move' || a.op === 'turn') return mode === 'stair';
     return true;
   });
 });

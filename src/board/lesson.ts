@@ -21,10 +21,11 @@
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
  *  - 方格题:点排、移排和切拼分小问记。播放随书讲解不动孩子的格子。
- * 和 book-cut.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
+ * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
-import type { BookCutState, BookGridPose, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
-import { gridMode, gridStart } from '../chalk/kit/book-cut.ts';
+import type { BookCutState, BookGridPose, BookGridTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
+import { legacyGrid } from '../schema/book-grid-legacy.ts';
+import { cutLimits, gridMode, gridStart, slideLimits } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -362,6 +363,22 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
   return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
 }
 
+/** 拖动、撤回都要能放进本题的纸面。转动时整块可能变宽或变高，这时贴边放回。 */
+function fitGridPose(tool: BookGridTool, pose: BookGridPose, turning = false): BookGridPose | undefined {
+  if ('rows' in pose) return tool.mode === 'rows' && pose.rows.every(i => Number.isInteger(i) && i >= 0 && i < tool.rows.length)
+    ? pose : undefined;
+  if ('shift' in pose) {
+    if (tool.mode !== 'slide') return;
+    const { min, max } = slideLimits(tool);
+    return Number.isInteger(pose.shift) && pose.shift >= min && pose.shift <= max ? pose : undefined;
+  }
+  if (tool.mode !== 'stair' || !Number.isInteger(pose.x) || !Number.isInteger(pose.y)
+      || !Number.isInteger(pose.turns) || pose.turns < 0 || pose.turns > 3) return;
+  const { minX, maxX, minY, maxY } = cutLimits(pose, tool);
+  if (turning) return { ...pose, x: Math.max(minX, Math.min(maxX, pose.x)), y: Math.max(minY, Math.min(maxY, pose.y)) };
+  if (pose.x >= minX && pose.x <= maxX && pose.y >= minY && pose.y <= maxY) return pose;
+}
+
 /** 一题可以有几幅图。只更新本小问，收起再开沿用原摆法，换版后必须重新打开。 */
 function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t: 'cut' }>): Lesson {
   const p = lessonPage(l), q = l.practice;
@@ -370,13 +387,19 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   const save = (cut: BookCutState) => onLessonPage(l, page => ({ ...page, kid: { ...kid, cuts: { ...kid.cuts, [key]: cut } } }));
   const { op } = action;
   if (op === 'open') {
-    const mode = action.mode ?? 'stair';
-    if (old?.revision === revision) return old.open || gridMode(old.pose) !== mode ? l : save({ ...old, open: true });
-    return save({ revision, open: true, pose: gridStart(mode), moves: 0, history: [], actions: [] });
+    const mode = action.mode ?? action.tool?.mode ?? 'stair';
+    if (action.tool && action.tool.mode !== mode) return l;
+    if (old?.revision === revision) {
+      if (old.open || gridMode(old.pose) !== mode) return l;
+      const tool = old.tool ?? action.tool ?? legacyGrid(mode);
+      return fitGridPose(tool, old.pose) ? save({ ...old, tool, open: true }) : l;
+    }
+    const tool = action.tool ?? legacyGrid(mode), pose = fitGridPose(tool, gridStart(tool));
+    return pose ? save({ revision, open: true, tool, pose, moves: 0, history: [], actions: [] }) : l;
   }
   if (!old?.open || old.revision !== revision) return l;
   if (op === 'close') return save({ ...old, open: false });
-  const before = old.pose;
+  const before = old.pose, tool = old.tool ?? legacyGrid(gridMode(before));
   let pose: BookGridPose | undefined;
   switch (op) {
     case 'row': {
@@ -389,8 +412,9 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     case 'turn': if ('turns' in before) pose = { ...before, turns: (before.turns + 1) % 4 }; break;
     case 'move': if ('turns' in before) pose = { ...before, x: action.x, y: action.y }; break;
     case 'undo': pose = old.history.at(-1); break;
-    case 'reset': pose = gridStart(gridMode(before)); break;
+    case 'reset': pose = gridStart(tool); break;
   }
+  if (pose) pose = fitGridPose(tool, pose, op === 'turn');
   if (!pose || sameGridPose(pose, before)) return l;
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];

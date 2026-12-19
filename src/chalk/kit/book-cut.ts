@@ -1,70 +1,65 @@
 /**
- * 人教数学二上第 76 页的三幅方格图。舞台和老师按同一套格坐标还原点排、移排和切拼。
- * 用原图和示范动作识别小问，避免别的方格题误开。随课状态内联到孩子端。
+ * 方格教具的格坐标。舞台、给老师的附图和课状态共用格子、旋转及边界，松手才记一步。
+ * 只接收原图和可动部分，不依赖示范落点。随课状态内联进孩子端。
  */
-import type { BookCutPose, BookExplanation, BookGridMode, BookGridPose } from '../../schema/index.ts';
+import type { BookCutPose, BookGridMode, BookGridPose, BookGridTool } from '../../schema/index.ts';
 
-export const cutStart: BookCutPose = { x: 0, y: 1, turns: 0 };
 export const gridLabels: Record<BookGridMode, string> = { rows: '数一数', slide: '移一移', stair: '拼一拼' };
 
 export function gridMode(pose: BookGridPose): BookGridMode {
   return 'rows' in pose ? 'rows' : 'shift' in pose ? 'slide' : 'stair';
 }
 
-export function gridStart(mode: BookGridMode): BookGridPose {
-  return mode === 'rows' ? { rows: [] } : mode === 'slide' ? { shift: 0 } : cutStart;
-}
-
+type CutTool = Extract<BookGridTool, { mode: 'stair' }>;
 type Tile = [number, number];
-const stairRows: Tile[] = [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]];
-const stairTiles = stairRows.flatMap(([x, n], y) => Array.from({ length: n }, (_, i): Tile => [x + i, y]));
-const looseCells = stairTiles.flatMap(([x], i) => x < 4 ? [i] : []);
 
-/** 格子编号从上到下、从左到右。点亮整排和挪动整块都只关心哪些格子，不依赖列举次序。 */
-function gridRange(ids: number[] | undefined, first: number, count: number) {
-  return ids?.length === count && new Set(ids).size === count && ids.every(i => i >= first && i < first + count);
+/** 活动块限定在自己的外框内旋转。每转四分之一圈交换框的宽高，左上角仍由摆法决定。 */
+function cutParts(tool: CutTool) {
+  const cells = new Set(tool.cells), moving: Tile[] = [], fixed: Tile[] = [];
+  let x = Infinity, y = Infinity, right = 0, bottom = 0, id = 0;
+  for (const [row, [start, count]] of tool.rows.entries()) {
+    for (let col = start; col < start + count; col++) {
+      if (!cells.has(id++)) { fixed.push([col, row]); continue; }
+      moving.push([col, row]);
+      x = Math.min(x, col); y = Math.min(y, row);
+      right = Math.max(right, col + 1); bottom = Math.max(bottom, row + 1);
+    }
+  }
+  return { fixed, moving, x, y, width: right - x, height: bottom - y };
 }
 
-export function practiceGrid(script: BookExplanation | undefined, start: number): BookGridMode | undefined {
-  const steps = script?.methods[0]?.steps, step = steps?.[start], cue = step?.grid;
-  if (!step || !cue || (start && !step.hit)) return;
-  if (cue.cut) return cutGrid(script, start) ? 'stair' : undefined;
-  const grid = script?.grids?.[cue.id], next = steps?.[start + 1], demo = next?.grid;
-  if (!grid || grid.cut || grid.rows.length !== 4 || grid.rows.some(([, n]) => n !== 8) || cue.moves?.length) return;
-  if (step.partSteps === 1 || next?.hit || demo?.id !== cue.id || demo.cut) return;
-  if (grid.rows.every(([x]) => x === 0) && gridRange(cue.lit, 0, 8) && gridRange(demo.lit, 0, 32) && !demo.moves?.length)
-    return 'rows';
-  if (grid.rows.every(([x], i) => x === (i === 0 || i === 3 ? 1 : 0)) && gridRange(cue.lit, 8, 16)
-      && gridRange(demo.moves?.map(([i]) => i), 8, 16) && demo.moves?.every(([, dx, dy]) => dx === 1 && dy === 0))
-    return 'slide';
+export function gridStart(tool: BookGridTool): BookGridPose {
+  if (tool.mode === 'rows') return { rows: [] };
+  if (tool.mode === 'slide') return { shift: 0 };
+  const { x, y } = cutParts(tool);
+  return { x, y, turns: 0 };
 }
 
-export function cutGrid(script: BookExplanation | undefined, start: number) {
-  const step = script?.methods[0]?.steps[start], cue = step?.grid;
-  if (cue?.cut !== 'line' || (start && !step?.hit)) return;
-  const grid = script?.grids?.[cue.id], cut = grid?.cut;
-  if (!grid || !cut || grid.rows.length !== stairRows.length ||
-      !grid.rows.every(([x, n], i) => x === stairRows[i][0] && n === stairRows[i][1])) return;
-  if (cut.cells.length !== looseCells.length || !looseCells.every(i => cut.cells.includes(i))) return;
-  const [a, b] = cut.line;
-  if (a[0] !== 4 || b[0] !== 4 || Math.min(a[1], b[1]) !== 1 || Math.max(a[1], b[1]) !== 5) return;
-  // 原图和演示落位都按格线坐标，允许编稿人换旋转中心，只要终点还是右上方的缺口。
-  if (cut.quarters !== -1 || cut.to[0] - cut.pivot[1] !== 4 || cut.to[1] + cut.pivot[0] !== 4) return;
-  return grid;
+/** 原图四周各留一格，可以移过头再退回。长条转起来需要在另一个方向也留够地方。 */
+export function gridFrame(tool: BookGridTool) {
+  const parts = tool.mode === 'stair' && cutParts(tool);
+  const side = parts ? Math.max(parts.width, parts.height) : 0;
+  return { cols: 2 + Math.max(side, ...tool.rows.map(([x, n]) => x + n)), rows: 2 + Math.max(side, tool.rows.length) };
 }
 
-/** 在活动块的 4×4 外框内旋转，再放到纸上。格子即使被挡住也不从原来的两块中移除。 */
-export function cutTiles(pose: BookCutPose) {
-  const fixed = stairTiles.filter(([x]) => x >= 4);
-  const moving = looseCells.map((i): Tile => {
-    let [x, y] = stairTiles[i];
-    x -= cutStart.x;
-    y -= cutStart.y;
-    for (let n = 0; n < pose.turns; n++) [x, y] = [y, 3 - x];
-    return [pose.x + x, pose.y + y];
+export function slideLimits(tool: Extract<BookGridTool, { mode: 'slide' }>) {
+  const [x, n] = tool.rows[tool.moving[0]];
+  return { min: -1 - x, max: gridFrame(tool).cols - 1 - n - x };
+}
+
+export function cutLimits(pose: BookCutPose, tool: CutTool) {
+  const { cols, rows } = gridFrame(tool), { width, height } = cutParts(tool);
+  return { minX: -1, minY: -1, maxX: cols - 1 - (pose.turns % 2 ? height : width), maxY: rows - 1 - (pose.turns % 2 ? width : height) };
+}
+
+export function cutTiles(pose: BookCutPose, tool: CutTool) {
+  const { fixed, moving: loose, x, y, width, height } = cutParts(tool);
+  const moving = loose.map(([a, b]): Tile => {
+    let dx = a - x, dy = b - y;
+    for (let n = 0; n < pose.turns; n++) [dx, dy] = [dy, (n % 2 ? height : width) - 1 - dx];
+    return [pose.x + dx, pose.y + dy];
   });
-  const overlap = moving.filter(([x, y]) => fixed.some(([a, b]) => a === x && b === y));
-  // 两块合计恰好 25 格，框外和重叠各一格，右上角就各留一个空位。
-  const gaps = overlap.length + moving.filter(([x, y]) => x < 4 || x >= 9 || y < 0 || y >= 5).length;
-  return { fixed, moving, overlap, gaps, square: gaps === 0 };
+  const occupied = new Set(fixed.map(t => t.join()));
+  const overlap = moving.filter(t => occupied.has(t.join()));
+  return { fixed, moving, overlap, width: pose.turns % 2 ? height : width, height: pose.turns % 2 ? width : height };
 }

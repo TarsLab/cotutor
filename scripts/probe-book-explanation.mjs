@@ -64,6 +64,15 @@ async function probe() {
   assert.equal(await review.getByRole('button', { name: '先上版再本次' }).isDisabled(), true);
   await compare.click();
   await review.locator('.bk-guide[data-zone="76-1.3"][data-method="配十"][data-step="2"]').waitFor();
+  // 第 5 版及更早的整题没有标记，仍可以用 --pack 验证孩子端兼容性。
+  if (process.argv.includes('--cut') && questions[2].explanation.methods[0].steps[0].grid?.tool) {
+    at.set('method', '切拼');
+    at.set('step', '1');
+    await review.goto(service.base + '/parent/book-guides?' + at);
+    await review.locator('.bk-guide[data-zone="76-1.3"][data-method="切拼"]').waitFor();
+    const labels = await review.locator('.steps .step .acts').allTextContents();
+    assert.deepEqual(labels.flatMap(line => line.match(/动手「[^」]+」/gu) ?? []), ['动手「数一数」', '动手「移一移」', '动手「拼一拼」']);
+  }
   await review.close();
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   await page.addInitScript(() => {

@@ -1,110 +1,65 @@
-/** 核对第 76 页三幅方格图的入口和课状态。各图分开记，播放讲解和孩子动手也要分得清。 */
+/** 核对课内方格操作和界限。不同尺寸、旋转后的活动块以及旧课的摆法都要留在纸上。 */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
-import { cutGrid, cutStart, cutTiles, gridMode, gridStart, practiceGrid } from '../src/chalk/kit/book-cut.ts';
-import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { BookCutActionSchema, LessonSchema, type BookCutAction, type BookPractice, type Lesson, type PageSource } from '../src/schema/index.ts';
+import { cutLimits, cutTiles, gridFrame, gridMode, gridStart, slideLimits } from '../src/chalk/kit/book-cut.ts';
+import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
+import { BookCutActionSchema, LessonSchema, type BookCutAction, type BookGridTool, type BookPractice, type Lesson, type PageSource } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
-const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
-const { content } = parseZonePack(readFileSync(file, 'utf8'));
-const sheet = content.pages.find(p => p.page === 81 && p.printed === 76)!;
-const zone = sheet.zones[0].children![2], script = zone.explanation!;
-const steps = script.methods[0].steps, start = steps.findIndex(s => s.hit === '右图');
-const left = steps.findIndex(s => s.hit === '左图'), middle = steps.findIndex(s => s.hit === '中图');
-assert.deepEqual(steps.map((_, i) => practiceGrid(script, i)),
-  ['rows', undefined, 'slide', undefined, undefined, 'stair', undefined, undefined, undefined]);
-assert.equal(practiceGrid(undefined, 0), undefined);
-for (const mode of ['rows', 'slide', 'stair'] as const) assert.equal(gridMode(gridStart(mode)), mode);
-for (const field of ['width', 'lit', 'part', 'next'] as const) {
-  const altered = structuredClone(script), cues = altered.methods[0].steps;
-  if (field === 'width') altered.grids!.左图.rows[0][1]--;
-  else if (field === 'lit') cues[left].grid!.lit![0] = 8;
-  else if (field === 'part') cues[left].partSteps = 1;
-  else cues[left + 1].grid!.lit!.pop();
-  assert.equal(practiceGrid(altered, left), undefined);
-}
-for (const field of ['offset', 'cells', 'dx', 'dy', 'missing'] as const) {
-  const altered = structuredClone(script), moves = altered.methods[0].steps[middle + 1].grid!.moves!;
-  if (field === 'offset') altered.grids!.中图.rows[0][0] = 0;
-  else if (field === 'cells') moves[1][0] = moves[0][0];
-  else if (field === 'dx') moves[1][1] = -1;
-  else if (field === 'dy') moves[1][2] = 1;
-  else moves.pop();
-  assert.equal(practiceGrid(altered, middle), undefined);
-}
-check('只开三幅图的主讲法起点，核对左图逐排点亮和中图两排平移的示范', true);
-
-const grid = cutGrid(script, start)!;
-assert.equal(grid, script.grids!.右图);
-assert.deepEqual(steps.flatMap((_, i) => cutGrid(script, i) ? [i] : []), [start]);
-assert.equal(cutGrid(undefined, start), undefined);
-const renamed = structuredClone(script);
-renamed.methods[0].steps[start].grid!.id = '楼梯';
-renamed.grids = { 楼梯: grid };
-assert.equal(cutGrid(renamed, start), grid);
-delete renamed.methods[0].steps[start].hit;
-assert.equal(cutGrid(renamed, start), undefined);
-for (const field of ['cells', 'rows', 'line', 'to'] as const) {
-  const changed = structuredClone(script), other = changed.grids!.右图;
-  if (field === 'cells') other.cut!.cells[0] = 0;
-  else if (field === 'rows') other.rows[0][0]++;
-  else if (field === 'line') other.cut!.line[0][0]++;
-  else other.cut!.to[0]++;
-  assert.equal(cutGrid(changed, start), undefined);
-}
-check('只在主讲法这幅图的切线起点开放，图名可变，格子、切法或落位不符都不开', true);
-
+for (const mode of ['rows', 'slide', 'stair'] as const) assert.equal(gridMode(gridStart(legacyGrid(mode))), mode);
+const grid = legacyGrid('stair');
+assert.ok(grid.mode === 'stair');
+const cutStart = gridStart(grid);
+assert.ok('turns' in cutStart);
+assert.deepEqual(cutStart, { x: 0, y: 1, turns: 0 });
 const cells = grid.rows.flatMap(([x, n], y) => Array.from({ length: n }, (_, i) => [x + i, y]));
-const initial = cutTiles(cutStart);
-assert.deepEqual(initial.moving, grid.cut!.cells.map(i => cells[i]));
-assert.deepEqual(initial.fixed, cells.filter((_, i) => !grid.cut!.cells.includes(i)));
+const initial = cutTiles(cutStart, grid);
+assert.deepEqual(initial.moving, grid.cells.map(i => cells[i]));
+assert.deepEqual(initial.fixed, cells.filter((_, i) => !grid.cells.includes(i)));
 const solutions = [];
 for (let x = -1; x <= 6; x++) for (let y = -1; y <= 2; y++) for (let turns = 0; turns < 4; turns++) {
-  const tiles = cutTiles({ x, y, turns });
+  const tiles = cutTiles({ x, y, turns }, grid);
   assert.deepEqual(tiles.fixed, initial.fixed);
   assert.equal(new Set(tiles.moving.map(t => t.join())).size, 10);
   const all = new Set([...tiles.fixed, ...tiles.moving].map(t => t.join()));
   assert.equal(all.size + tiles.overlap.length, 25);
-  assert.equal(tiles.gaps, Array.from({ length: 25 }, (_, i) => [4 + i % 5, Math.floor(i / 5)])
-    .filter(t => !all.has(t.join())).length);
-  if (tiles.square) solutions.push({ x, y, turns });
+  if (all.size === 25 && tiles.moving.every(([a, b]) => a >= 4 && a < 9 && b >= 0 && b < 5)) solutions.push({ x, y, turns });
 }
 assert.deepEqual(solutions, [{ x: 5, y: 0, turns: 1 }]);
 check('所有落位保留整块，重叠格只数一次，转四分之一圈放进右上缺口铺满正方形', true);
 
-for (const input of [{ op: 'move', x: 7, y: 0 }, { op: 'move', x: 5, y: .5 }, { op: 'move', x: 5, y: -2 },
-  { op: 'row', row: -1 }, { op: 'row', row: 4 }, { op: 'slide', shift: -2 }, { op: 'slide', shift: 3 },
+for (const input of [{ op: 'move', x: 33, y: 0 }, { op: 'move', x: 5, y: .5 }, { op: 'move', x: 5, y: -2 },
+  { op: 'row', row: -1 }, { op: 'row', row: 32 }, { op: 'slide', shift: -33 }, { op: 'slide', shift: 33 },
   { op: 'slide', shift: .5 }, { op: 'open', mode: 'other' }, { op: 'reset', mode: 'slide' },
-  { op: 'move', x: 5, y: 0, turns: 1 }, { op: 'open', history: [] }, { op: 'turn', done: 'hint' }, { op: 'solve' }])
+  { op: 'move', x: 5, y: 0, turns: 1 }, { op: 'open', tool: grid }, { op: 'open', history: [] }, { op: 'turn', done: 'hint' }, { op: 'solve' }])
   assert.equal(BookCutActionSchema.safeParse(input).success, false);
-check('只收格内操作，不收孩子端自报的结果、历史或帮助', true);
+check('只收格内操作，不收孩子端自报的工具、结果、历史或帮助', true);
 
 const page: Extract<PageSource, { kind: 'book' }> = {
   kind: 'book', id: '数学.pdf#81', src: '数学.pdf', title: '第76页', pages: [81], cut: 0, layout: 'math', pick: false,
-  notebook: { source: content.source.sha256, tops: [0] },
+  notebook: { source: 'a'.repeat(64), tops: [0] },
 };
-const q: BookPractice = { page: 81, zone: zone.id, box: zone.box, start };
+const q: BookPractice = { page: 81, zone: '方格', box: [20, 440, 880, 560], start: 5 };
 const key = practiceKey(q), revision = '0123456789abcdef';
 const forKey = (key: string) => (l: Lesson, action: BookCutAction, rev = revision) =>
-  lessonStep(l, { t: 'cut', key, revision: rev, action: BookCutActionSchema.parse(action) });
+  lessonStep(l, { t: 'cut', key, revision: rev, action });
 const step = forKey(key);
 const state = (l: Lesson, at = key) => lessonPage(l)!.kid.cuts![at];
 const blank = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page } });
 assert.equal(step(blank, { op: 'open' }), blank);
 const ready = lessonStep(blank, { t: 'practice', question: q });
 assert.equal(step(ready, { op: 'turn' }), ready);
-const opened = step(ready, { op: 'open' });
-assert.deepEqual(state(opened), { revision, open: true, pose: cutStart, moves: 0, actions: [], history: [] });
+const opened = step(ready, { op: 'open', tool: grid });
+assert.deepEqual(state(opened), { revision, open: true, tool: grid, pose: cutStart, moves: 0, actions: [], history: [] });
 for (const op of ['undo', 'reset', 'open'] as const) assert.equal(step(opened, { op }), opened);
 assert.equal(step(opened, { op: 'move', x: 0, y: 1 }), opened);
+assert.equal(step(opened, { op: 'move', x: 7, y: 0 }), opened);
 const turned = step(opened, { op: 'turn' });
 const peek = { t: 'guided', key, method: '切拼', help: 'hint', peek: true } as const;
 const observed = lessonStep(lessonStep(turned, peek), { ...peek, done: true });
 const joined = step(observed, { op: 'move', x: 5, y: 0 });
 const pose = state(joined).pose;
-assert.ok('turns' in pose && cutTiles(pose).square);
+assert.deepEqual(pose, solutions[0]);
 assert.equal(step(joined, { op: 'row', row: 0 }), joined);
 assert.equal(step(joined, { op: 'slide', shift: 1 }), joined);
 const example = { t: 'guided', key, method: '切拼', help: 'example' } as const;
@@ -141,10 +96,11 @@ assert.equal(state(long).moves, 24);
 assert.ok(LessonSchema.safeParse(long).success);
 check('收起再开保留拼法，换小问和换版隔离，撤回和过程记录各留最近二十步', true);
 
-const leftQ = { ...q, start: left }, leftKey = practiceKey(leftQ), count = forKey(leftKey);
+const leftQ = { ...q, start: 0 }, leftKey = practiceKey(leftQ), count = forKey(leftKey);
 const rows = count(lessonStep(joined, { t: 'practice', question: leftQ }), { op: 'open', mode: 'rows' });
 assert.equal(count(rows, { op: 'reset' }), rows);
 assert.equal(count(rows, { op: 'turn' }), rows);
+assert.equal(count(rows, { op: 'row', row: 4 }), rows);
 assert.equal(count(rows, { op: 'slide', shift: 1 }), rows);
 const lit = count(count(rows, { op: 'row', row: 2 }), { op: 'row', row: 0 });
 const dim = count(lit, { op: 'row', row: 2 });
@@ -160,9 +116,10 @@ assert.equal(count(folded, { op: 'open' }), folded);
 assert.deepEqual(state(count(folded, { op: 'open', mode: 'rows' }), leftKey), state(dim, leftKey));
 check('左图按孩子点亮的先后记排号，点灭后可退回，不能混入平移和转动', true);
 
-const midQ = { ...q, start: middle }, midKey = practiceKey(midQ), slide = forKey(midKey);
+const midQ = { ...q, start: 2 }, midKey = practiceKey(midQ), slide = forKey(midKey);
 const pair = slide(lessonStep(dim, { t: 'practice', question: midQ }), { op: 'open', mode: 'slide' });
 assert.equal(slide(pair, { op: 'slide', shift: 0 }), pair);
+assert.equal(slide(pair, { op: 'slide', shift: 3 }), pair);
 assert.equal(slide(pair, { op: 'row', row: 2 }), pair);
 assert.equal(slide(pair, { op: 'move', x: 0, y: 1 }), pair);
 const offset = slide(slide(pair, { op: 'slide', shift: -1 }), { op: 'slide', shift: 2 });
@@ -184,4 +141,68 @@ for (const field of ['history', 'actions', 'rows', 'row'] as const) {
   assert.equal(LessonSchema.safeParse(broken).success, false);
 }
 check('中图按原位记偏移，允许错位，三图各自保留进度与帮助，撤回不会串图', true);
+
+const old = structuredClone(loaded);
+for (const s of Object.values(lessonPage(old)!.kid.cuts!)) delete s.tool;
+assert.ok(LessonSchema.safeParse(old).success);
+assert.deepEqual(state(slide(old, { op: 'undo' }), midKey).pose, { shift: 2 });
+const back = lessonStep(old, { t: 'practice', question: q });
+assert.deepEqual(state(step(back, { op: 'reset' })).pose, cutStart);
+assert.equal(step(back, { op: 'move', x: 7, y: 0 }), back);
+check('未存工具的课仍按原来三幅图的范围继续操作', true);
+
+{
+  const tall: BookGridTool = { mode: 'rows', rows: Array.from({ length: 32 }, () => [0, 3]) };
+  assert.equal(step(ready, { op: 'open', mode: 'slide', tool: tall }), ready);
+  let lesson = step(ready, { op: 'open', mode: 'rows', tool: tall });
+  for (let row = 0; row < 32; row++) lesson = step(lesson, BookCutActionSchema.parse({ op: 'row', row }));
+  assert.deepEqual(state(lesson).pose, { rows: Array.from({ length: 32 }, (_, i) => i) });
+  assert.equal(state(lesson).actions.length, 20);
+  assert.deepEqual(state(LessonSchema.parse(lesson)).tool, tall);
+  assert.deepEqual(state(step(lesson, { op: 'reset' })).pose, { rows: [] });
+  check('按实际排数点亮，最多 32 排，留存最近二十步不丢更早选中的排', true);
+}
+
+{
+  const tool: BookGridTool = { mode: 'slide', rows: [[0, 3], [3, 3], [0, 3]], moving: [1] };
+  assert.deepEqual(slideLimits(tool), { min: -4, max: 1 });
+  const paper = step(ready, { op: 'open', mode: 'slide', tool });
+  for (const shift of [-5, 2, .5]) assert.equal(step(paper, { op: 'slide', shift }), paper);
+  const shifted = step(paper, BookCutActionSchema.parse({ op: 'slide', shift: -4 }));
+  assert.deepEqual(state(shifted).pose, { shift: -4 });
+  assert.deepEqual(state(step(shifted, { op: 'undo' })).pose, { shift: 0 });
+  assert.deepEqual(state(LessonSchema.parse(shifted)), state(shifted));
+  check('只移一排时，按该排起点和纸宽核对向左向右各能移几格', true);
+}
+
+{
+  const tool: BookGridTool = {
+    mode: 'stair', rows: [[0, 5], [0, 1], [0, 1], [0, 1]], cells: [1, 2, 3, 4],
+    line: [[1, 0], [1, 1]], shape: 'rectangle',
+  };
+  const start = { x: 1, y: 0, turns: 0 };
+  assert.deepEqual(gridStart(tool), start);
+  assert.deepEqual(gridFrame(tool), { cols: 7, rows: 6 });
+  assert.deepEqual(cutLimits(start, tool), { minX: -1, maxX: 2, minY: -1, maxY: 4 });
+  const paper = step(ready, { op: 'open', mode: 'stair', tool });
+  assert.equal(step(paper, { op: 'move', x: 3, y: 0 }), paper);
+  const bottom = step(paper, { op: 'move', x: 2, y: 4 });
+  const vertical = step(bottom, { op: 'turn' });
+  const p = state(vertical).pose;
+  assert.deepEqual(p, { x: 2, y: 1, turns: 1 });
+  assert.ok('turns' in p);
+  const tiles = cutTiles(p, tool);
+  assert.equal(tiles.width, 1);
+  assert.equal(tiles.height, 4);
+  assert.deepEqual(tiles.moving, [[2, 4], [2, 3], [2, 2], [2, 1]]);
+  const right = step(vertical, { op: 'move', x: 5, y: 1 });
+  const horizontal = step(LessonSchema.parse(right), { op: 'turn' });
+  assert.deepEqual(state(horizontal).pose, { x: 2, y: 1, turns: 2 });
+  assert.deepEqual(state(step(horizontal, { op: 'undo' })).pose, { x: 5, y: 1, turns: 1 });
+  assert.deepEqual(state(step(horizontal, { op: 'reset' })).pose, start);
+  const broken = structuredClone(horizontal);
+  state(broken).history.push({ x: 3, y: 1, turns: 0 });
+  assert.equal(step(broken, { op: 'undo' }), broken);
+  check('长条在下沿和右沿转动后贴边放回，读档、退一步与重来仍照本图尺寸', true);
+}
 done();

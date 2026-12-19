@@ -1,6 +1,7 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
 import { PermilleBoxSchema } from './regions.ts';
+import { gridCells, gridToolProblem } from './book-grid.ts';
 
 const name = z.string().min(1).max(80);
 const box = PermilleBoxSchema.refine(b => b[0] < b[2] && b[1] < b[3], '讲解框须有宽高');
@@ -36,7 +37,12 @@ const step = z.strictObject({
   jump: z.strictObject({ from: name, to: name, label: z.string().min(1).max(8) }).optional(),
   groups: z.strictObject({ each: count, from: count, to: count }).optional(),
   /** 每步给本幅图的完整姿势。原始编号在平移、换讲法、倒回时都不变。 */
-  grid: z.strictObject({ id: name, cut: z.enum(['line', 'move', 'joined']).optional(), lit: z.array(cell).max(1024).optional(), moves: z.array(z.tuple([cell, delta, delta])).max(1024).optional() }).optional(),
+  grid: z.strictObject({
+    id: name, cut: z.enum(['line', 'move', 'joined']).optional(), lit: z.array(cell).max(1024).optional(),
+    moves: z.array(z.tuple([cell, delta, delta])).max(1024).optional(),
+    /** 仅主讲法小问的起步可挂教具。移排复用本问的 moves，拼块复用原图的 cut。 */
+    tool: z.enum(['rows', 'slide', 'cut']).optional(),
+  }).optional(),
 });
 export const BookExplanationSchema = z.strictObject({
   /** 轻点要读原文的题，在原页空白处放「讲一讲」。同一 topic 的讲法共用选组框。 */
@@ -166,17 +172,16 @@ export function explanationProblems(e: BookExplanation, regions: readonly { id: 
     if (!s.grid) continue;
     const g = e.grids?.[s.grid.id];
     if (!g || !Object.hasOwn(e.grids ?? {}, s.grid.id)) { problem('讲解找不到方格图'); continue; }
-    const cells = g.rows.flatMap(([x, n], y) => Array.from({ length: n }, (_, i) => [x + i, y]));
+    if (s.grid.tool) {
+      const why = m === e.methods[0] ? gridToolProblem(e, i) : '教具只能放在主讲法的小问起点';
+      if (why) problem(why);
+    }
+    const cells = gridCells(g, s.grid.cut ? g.cut : undefined);
     const width = Math.max(...g.rows.map(([x, n]) => x + n));
     const moves = s.grid.moves ?? [];
     if (s.grid.cut) {
       const cut = g.cut;
       if (!cut || moves.length || new Set(cut.cells).size !== cut.cells.length || cut.cells.some(i => !cells[i])) { problem('切下的方格与图不符'); continue; }
-      const angle = cut.quarters * Math.PI / 2, cos = Math.round(Math.cos(angle)), sin = Math.round(Math.sin(angle));
-      for (const i of cut.cells) {
-        const [x, y] = cells[i], dx = x + .5 - cut.pivot[0], dy = y + .5 - cut.pivot[1];
-        cells[i] = [cut.to[0] + cos * dx - sin * dy - .5, cut.to[1] + sin * dx + cos * dy - .5];
-      }
     }
     if (new Set(moves.map(([i]) => i)).size !== moves.length || s.grid.lit?.some(i => i >= cells.length)) problem('讲解的方格编号有误');
     for (const [i, dx, dy] of moves) {

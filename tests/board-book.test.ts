@@ -4,6 +4,7 @@
  * 全流程:还没放课本时不出方砖 → 放了以后点「课本」方砖(不拍照)→ 底是目录 → 老师翻到一课、看第 1 段再看第 2 段 → 孩子挪窗、点字记进日志 → 下一轮老师看到他在看哪里。
  * 书用 tests/_book.ts 造的那本;PDF 是个假文件,它的指纹对上一份事先写好的索引缓存(读 PDF 的那一层走 scripts/probe-book.mjs)。
  */
+import type { BookGridTool } from '../src/schema/index.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -512,24 +513,24 @@ const ix = bookIndexOf();
         box: [680, 260, 870, 360], rows: [[4, 1], [3, 3], [2, 5], [1, 7], [0, 9]],
         cut: { line: [[4, 1], [4, 5]], cells: [1, 4, 5, 9, 10, 11, 16, 17, 18, 19], pivot: [2, 3], to: [7, 2], quarters: -1 },
       },
-      整排: { box: [150, 375, 340, 450], rows: [[0, 8], [0, 8], [0, 8], [0, 8]] },
-      错排: { box: [420, 375, 650, 450], rows: [[1, 8], [0, 8], [0, 8], [1, 8]] },
+      整排: { box: [150, 375, 340, 450], rows: [[0, 5], [0, 5], [0, 5], [0, 5], [0, 5], [0, 5]] },
+      错排: { box: [420, 375, 650, 450], rows: [[2, 4], [0, 4], [0, 4]] },
     },
     methods: [{ id: '口诀', name: '想口诀', steps: [
       { hit: '左式', say: '一五得几？', hintSteps: 1, partSteps: 2 },
       { say: '一五得五。', paper: '左式 5 × 1 = 5' },
       { hit: '右式', say: '二五一十。', paper: '右式 5 × 2 = 10', partSteps: 1 },
-      { hit: '楼梯', say: '切下左边的一块。', grid: { id: '楼梯', cut: 'line' }, peekSteps: 1, hintSteps: 2, partSteps: 3 },
+      { hit: '楼梯', say: '切下左边的一块。', grid: { id: '楼梯', tool: 'cut', cut: 'line' }, peekSteps: 1, hintSteps: 2, partSteps: 3 },
       { say: '转一转，拼到右上角。', grid: { id: '楼梯', cut: 'move' } },
       { say: '一共有几排？', grid: { id: '楼梯', cut: 'joined' } },
-      { hit: '整排', say: '数一排。', grid: { id: '整排', lit: numbers(0, 8) }, partSteps: 2 },
-      { say: '有几排？', grid: { id: '整排', lit: numbers(0, 32) } },
-      { hit: '错排', say: '中间两排能怎么挪？', grid: { id: '错排', lit: numbers(8, 16) }, partSteps: 2 },
-      { say: '再看看。', grid: { id: '错排', moves: numbers(8, 16).map(i => [i, 1, 0]) } },
+      { hit: '整排', say: '数一排。', grid: { id: '整排', tool: 'rows', lit: numbers(0, 5) }, partSteps: 2 },
+      { say: '有几排？', grid: { id: '整排', lit: numbers(0, 30) } },
+      { hit: '错排', say: '第一排能怎么挪？', grid: { id: '错排', tool: 'slide', lit: numbers(0, 4) }, partSteps: 2 },
+      { say: '再看看。', grid: { id: '错排', moves: numbers(0, 4).map(i => [i, -2, 0]) } },
     ] }],
   };
   await writeZonePages(vaultZonesDir(ws.paths.textbooks, msha), book, [page], 'agent');
-  const { revision, gridTools } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string; gridTools: Record<string, string> };
+  const { revision, gridTools } = (await route('GET', '/api/kid/textbook/lines?b=数学一年级下册.pdf&p=6&l=5的乘法口诀', ctx)).json as { revision: string; gridTools: Record<string, BookGridTool> };
   const onPage = { thread: mth, base: mbase };
   const question = { page: page.page, zone: exercise.id, box: ml2.lesson!.look!.box, start: 0 };
   const draft = draftKey(question);
@@ -621,9 +622,11 @@ const ix = bookIndexOf();
   const stairs = { ...practice, key: draft + '/3' }, stale = { ...stairs, revision: '0'.repeat(16) };
   const cut = (action: unknown, position = stairs) => ctx.runner.boardEvent(M, date, { ...onPage, k: 'cut', ...position, action });
   const aligned = { ...practice, key: draft + '/6' }, staggered = { ...practice, key: draft + '/8' };
-  check('三幅图各有入口，口算不能开拼图', Object.keys(gridTools).length === 3 && gridTools[stairs.key] === 'stair'
-    && gridTools[aligned.key] === 'rows' && gridTools[staggered.key] === 'slide' && await cut({ op: 'open' }, right) === null);
+  check('三幅图各有入口，口算不能开拼图', Object.keys(gridTools).length === 3 && gridTools[stairs.key].mode === 'stair'
+    && gridTools[aligned.key].mode === 'rows' && gridTools[staggered.key].mode === 'slide' && await cut({ op: 'open' }, right) === null);
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 3 } });
+  check('孩子只拿到原图和可动格，不能冒充讲稿指定拼块', !/"(pivot|to|quarters|moves|target)"/.test(JSON.stringify(gridTools))
+    && await cut({ op: 'open', tool: gridTools[stairs.key] }) === null);
   check('拼图未开或版本不符时不接动作', await cut({ op: 'open' }, stale) === null && await cut({ op: 'turn' }) === null);
   check('选中楼梯图才能开拼图，动手不叫老师', (await cut({ op: 'open' }))?.say === null && (await cut({ op: 'turn' }))?.say === null);
   check('不收越界、过期或夹带结果的动作', await cut({ op: 'move', x: 7, y: 0 }) === null
@@ -655,18 +658,20 @@ const ix = bookIndexOf();
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
   check('整排图不让孩子自行指定其他工具', await cut({ op: 'open' }, aligned) === null && await cut({ op: 'open', mode: 'slide' }, aligned) === null
     && (await cut({ op: 'open', mode: 'rows' }, aligned))?.say === null && await cut({ op: 'turn' }, aligned) === null);
-  await cut({ op: 'row', row: 2 }, aligned);
+  check('六排的教具能点末排，越界的第七排不收', (await cut({ op: 'row', row: 5 }, aligned))?.say === null
+    && await cut({ op: 'row', row: 6 }, aligned) === null);
   await cut({ op: 'row', row: 0 }, aligned);
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 8 } });
   check('错排图拒绝上一问迟到的动作和跨工具操作', await cut({ op: 'row', row: 1 }, aligned) === null
     && (await cut({ op: 'open', mode: 'slide' }, staggered))?.say === null && await cut({ op: 'row', row: 1 }, staggered) === null);
-  await cut({ op: 'slide', shift: 1 }, staggered);
+  check('从错开的原排出发，只能移到纸边', await cut({ op: 'slide', shift: 2 }, staggered) === null
+    && (await cut({ op: 'slide', shift: -2 }, staggered))?.say === null);
   const moved = await submit(staggered);
-  check('中间两排一起移动，交题只讲本问', /平移方格.*向右移1格.*4排已对齐/u.test(moved.prompt)
+  check('新图只移动第一排，交题只讲本问', /平移方格.*第1排向左移2格.*3排已对齐，每排4格/u.test(moved.prompt)
     && !/方格切拼|逐排数方格/u.test(moved.prompt));
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
   const counted = await submit(aligned);
-  check('回来交题保留点排顺序，不把其他两幅的操作带过来', /逐排数方格.*点亮第3排.*点亮第1排/u.test(counted.prompt)
+  check('回来交题保留点排顺序，不把其他两幅的操作带过来', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
     && !/平移方格|方格切拼/u.test(counted.prompt));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));

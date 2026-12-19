@@ -448,7 +448,7 @@ function Diff({ before, after }: { before: string; after: string }) {
     </>
   );
 }
-const phrase = (s: GuideStep | undefined) => (s ? stepWords(s).join('；') || '无动作' : '无');
+const phrase = (s: GuideStep | undefined, zone: Zone | undefined) => (s ? stepWords(s, zone?.explanation?.grids).join('；') || '无动作' : '无');
 
 /* ---------- 页面 ---------- */
 function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
@@ -914,7 +914,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
   else if (comparing) {
     const prevStep = prevMethod ? Math.min(step, prevMethod.steps.length - 1) : 0;
     const prevCue = prevMethod && step < prevMethod.steps.length ? prevMethod.steps[step] : undefined;
-    const same = (a?: GuideStep, b?: GuideStep) => phrase(a) === phrase(b);
+    const beforeWords = phrase(prevCue, prevZone), afterWords = phrase(cue, zone);
     center = (
       <div className="compare">
         <div className="pair">
@@ -962,15 +962,15 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           <div className="frame-diff">
             <h3>这一步的画面</h3>
             <p>
-              {same(prevMethod?.steps[step], cue) ? (
+              {beforeWords === afterWords ? (
                 <>
-                  {phrase(cue)}　<span className="ok">两版相同</span>
+                  {afterWords}　<span className="ok">两版相同</span>
                 </>
               ) : (
                 <>
-                  上版：{phrase(prevMethod?.steps[step])}
+                  上版：{beforeWords}
                   <br />
-                  本次：{phrase(cue)}　<span className="warn">动作改了</span>
+                  本次：{afterWords}　<span className="warn">动作改了</span>
                 </>
               )}
             </p>
@@ -1033,7 +1033,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
       const done = zone && checked.has(stepKey(zone.id, method.id, i));
       const covered = covers(i);
       const hits = s.hit ? '从这里开始：点「' + s.hit + '」' : '';
-      const words = stepWords(s);
+      const words = stepWords(s, zone?.explanation?.grids);
       rows.push(
         <li
           key={i}
@@ -1067,7 +1067,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
                   <span className="warn">新增的一步</span>
                 ) : (
                   <>
-                    {change!.action ? <span className="warn">动作、触点或停点改了（上版{before.hit && '点「' + before.hit + '」'}，{phrase(before)}）</span> : '动作、触点和停点未改'}
+                    {change!.action ? <span className="warn">动作、触点或停点改了（上版{before.hit && '点「' + before.hit + '」'}，{phrase(before, prevZone)}）</span> : '动作、触点和停点未改'}
                     {change!.say && ' · 时长 ' + seconds(([...before.say].length / SAY_RATE) * 1000) + ' → ' + seconds(([...s.say].length / SAY_RATE) * 1000)}
                   </>
                 )}

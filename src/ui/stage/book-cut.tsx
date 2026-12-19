@@ -1,43 +1,72 @@
 /**
- * 数学二上第 76 页的点排、平移和切拼。舞台和给老师看的题图共用画法，拖动中只在本地预览，
+ * 随书讲稿的点排、平移和切拼。舞台和给老师看的题图共用画法，拖动中只在本地预览，
  * 松手才按格送一步，避免把手指经过的每个位置都记成孩子的尝试。
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { cutStart, cutTiles, gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
-import type { BookCutAction, BookCutState, BookGridPose } from '../../schema/index.ts';
+import { cutLimits, cutTiles, gridFrame, gridLabels, gridStart, slideLimits } from '../../chalk/kit/book-cut.ts';
+import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTool } from '../../schema/index.ts';
 import './book-cut.css';
 
 const cols = 11, rows = 7;
 export const cutHeight = (width: number) => width * rows / cols;
-// 三图沿用楼梯的格坐标，原点在画布左上向内一格。前两图只有四排，垂直居中。
-const rowCount = 4, rowWidth = 8, rowTop = (rows - rowCount) / 2 - 1, rowLeft = (cols - rowWidth) / 2 - 1;
-function atStart(p: BookGridPose) {
+// gridFrame 在原图四周各留一格。显示、触摸和键盘都用原图左上角作原点，小图不放大到撑满面板。
+function layout(tool: BookGridTool, width: number) {
+  const frame = gridFrame(tool), height = cutHeight(width);
+  const unit = Math.min(width / Math.max(cols, frame.cols), height / Math.max(rows, frame.rows));
+  const left = (width - (frame.cols - 2) * unit) / 2, top = (height - (frame.rows - 2) * unit) / 2;
+  return { unit, left, top };
+}
+function rowSpan(tool: BookGridTool, pose: BookGridPose, row: number) {
+  const [x, width] = tool.rows[row];
+  const lit = 'rows' in pose ? pose.rows.includes(row) : tool.mode === 'slide' && tool.moving.includes(row);
+  return { x: lit && 'shift' in pose ? x + pose.shift : x, width, lit };
+}
+function atStart(tool: BookGridTool, p: BookGridPose) {
   if ('rows' in p) return !p.rows.length;
   if ('shift' in p) return p.shift === 0;
-  return p.x === cutStart.x && p.y === cutStart.y && p.turns === cutStart.turns;
+  const start = gridStart(tool);
+  return 'turns' in start && p.x === start.x && p.y === start.y && p.turns === start.turns;
 }
-const instruction = {
-  rows: '一排一排点亮，数一数',
-  slide: '拖动橙色的两排，试着对齐',
-  stair: '拖动橙色块，拼成正方形',
-};
+function instruction(tool: BookGridTool) {
+  if (tool.mode === 'rows') return '一排一排点亮，数一数';
+  if (tool.mode === 'slide') return '左右拖动橙色方格，试着对齐';
+  return '拖动橙色块，拼成' + (tool.shape === 'square' ? '正方形' : '长方形');
+}
 const keyboard = {
   rows: '用上下键选排，空格键点亮或熄灭',
   slide: '用左右键移动',
   stair: '用方向键移动',
 };
 const blue = '#65a4e5', orange = '#f69a43';
+type Turn = { from: BookCutPose; left: number };
 
-function drawTiles(ctx: CanvasRenderingContext2D, pose: BookGridPose, angle = 0) {
+/** 题图左上角为 (x,y)，三种摆法都用 11:7 的画布。 */
+export function drawCut(ctx: CanvasRenderingContext2D, tool: BookGridTool, pose: BookGridPose, x: number, y: number, width: number, turn?: Turn) {
+  const { left, top, unit } = layout(tool, width), height = cutHeight(width);
+  ctx.save();
+  ctx.translate(x, y);
   ctx.fillStyle = '#fff';
-  ctx.fillRect(-1, -1, cols, rows);
+  ctx.fillRect(0, 0, width, height);
+  ctx.translate(left, top);
+  ctx.scale(unit, unit);
+  ctx.lineCap = 'butt';
   ctx.fillStyle = '#cedbd8';
-  const x0 = 'rows' in pose ? rowLeft : 0, y0 = 'turns' in pose ? 0 : rowTop;
-  for (let x = x0; x < cols - x0; x++) for (let y = y0; y < rows - y0; y++) {
-    ctx.beginPath();
-    ctx.arc(x - .5, y - .5, .036, 0, 2 * Math.PI);
-    ctx.fill();
+  ctx.beginPath();
+  const radius = .036;
+  // 格心有时正落在画布边上，两侧都只画完整的点。
+  const first = (margin: number) => .5 - Math.floor(margin / unit + .5 - radius);
+  for (let i = first(left); i + radius < (width - left) / unit; i++) {
+    for (let j = first(top); j + radius < (height - top) / unit; j++) {
+      ctx.moveTo(i + radius, j);
+      ctx.arc(i, j, radius, 0, 2 * Math.PI);
+    }
   }
+  ctx.fill();
+  drawTiles(ctx, tool, pose, turn);
+  ctx.restore();
+}
+
+function drawTiles(ctx: CanvasRenderingContext2D, tool: BookGridTool, pose: BookGridPose, turn?: Turn) {
   function tile(x: number, y: number, color: string, stacked = false) {
     ctx.save();
     ctx.translate(x, y);
@@ -61,45 +90,37 @@ function drawTiles(ctx: CanvasRenderingContext2D, pose: BookGridPose, angle = 0)
     ctx.fillRect(0, .88, 1, .12);
     ctx.restore();
   }
-  if (!('turns' in pose)) {
-    for (let row = 0; row < rowCount; row++) {
-      const middle = row === 1 || row === 2;
-      const lit = 'rows' in pose ? pose.rows.includes(row) : middle;
-      const start = 'rows' in pose ? rowLeft : middle ? pose.shift : 1;
-      for (let i = 0; i < rowWidth; i++) tile(start + i, rowTop + row, lit ? orange : blue);
+  if (tool.mode !== 'stair') {
+    for (let row = 0; row < tool.rows.length; row++) {
+      const { x, width, lit } = rowSpan(tool, pose, row);
+      for (let i = 0; i < width; i++) tile(x + i, row, lit ? orange : blue);
     }
     return;
   }
-  const { fixed, moving, overlap } = cutTiles(pose);
+  if (!('turns' in pose)) return;
+  const { fixed, moving, overlap, width, height } = cutTiles(pose, tool);
   for (const [x, y] of fixed) tile(x, y, blue);
-  if (angle) {
-    ctx.translate(pose.x + 2, pose.y + 2);
-    ctx.rotate(angle);
-    ctx.translate(-pose.x - 2, -pose.y - 2);
+  if (turn) {
+    // 转过直角后宽高对调，靠边时整块还会往里挪。中心从原位平滑移到新位置。
+    const cx = pose.x + width / 2, cy = pose.y + height / 2;
+    ctx.translate(cx + (turn.from.x + height / 2 - cx) * turn.left, cy + (turn.from.y + width / 2 - cy) * turn.left);
+    ctx.rotate(Math.PI / 2 * turn.left);
+    ctx.translate(-cx, -cy);
   }
-  for (const [x, y] of moving) tile(x, y, orange, !angle && overlap.some(([a, b]) => a === x && b === y));
-  if (!angle && atStart(pose)) {
+  for (const [x, y] of moving) tile(x, y, orange, !turn && overlap.some(([a, b]) => a === x && b === y));
+  if (!turn && atStart(tool, pose)) {
     ctx.strokeStyle = '#4a5056';
     ctx.lineWidth = .055;
     ctx.setLineDash([.14, .10]);
     ctx.beginPath();
-    ctx.moveTo(4, .9);
-    ctx.lineTo(4, 5.1);
+    ctx.moveTo(...tool.line[0]);
+    ctx.lineTo(...tool.line[1]);
     ctx.stroke();
   }
 }
 
-/** 题图左上角为 (x,y)，三种摆法都占 11 × 7 格。 */
-export function drawCut(ctx: CanvasRenderingContext2D, pose: BookGridPose, x: number, y: number, width: number, angle = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(width / cols, width / cols);
-  ctx.translate(1, 1);
-  drawTiles(ctx, pose, angle);
-  ctx.restore();
-}
-
 type Props = {
+  tool: BookGridTool;
   state: BookCutState;
   onAction: (action: BookCutAction) => void;
   onDemo: () => void;
@@ -108,8 +129,8 @@ type Props = {
   readonly?: boolean;
 };
 
-export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, readonly }: Props) {
-  const { pose } = state, mode = gridMode(pose);
+export function BookCutPanel({ tool, state, onAction, onDemo, onHint, suggestion, readonly }: Props) {
+  const { pose } = state, { mode } = tool, rowCount = tool.rows.length;
   const stair = 'turns' in pose ? pose : undefined;
   const litRows = 'rows' in pose ? pose.rows.join(',') : undefined;
   const shift = 'shift' in pose ? pose.shift : undefined;
@@ -118,45 +139,54 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
   const frame = useRef(0);
   const focusRow = useRef<number>();
   const drag = useRef<{ id: number; x: number; y: number; unit: number; row: number } | null>(null);
-  function paint(p: BookGridPose, angle = 0) {
+  function paint(p: BookGridPose, turn?: Turn) {
     const c = canvas.current, ctx = c?.getContext('2d');
     if (!c || !ctx) return;
-    drawCut(ctx, p, 0, 0, c.width, angle);
+    drawCut(ctx, tool, p, 0, 0, c.width, turn);
     // 键盘焦点只在孩子屏幕上显示，不能画进交给老师的图。
-    if ('rows' in p && focusRow.current !== undefined) {
-      const unit = c.width / cols;
+    if ('rows' in p && focusRow.current !== undefined && focusRow.current < rowCount) {
+      const { left, top, unit } = layout(tool, c.width);
+      const { x, width } = rowSpan(tool, p, focusRow.current);
       ctx.lineWidth = .06 * unit;
       ctx.strokeStyle = '#164c44';
-      ctx.strokeRect((1 + rowLeft) * unit, (1 + rowTop + focusRow.current) * unit, rowWidth * unit, unit);
+      ctx.strokeRect(left + x * unit, top + focusRow.current * unit, width * unit, unit);
     }
   }
   useLayoutEffect(() => {
     const old = previous.current;
     previous.current = pose;
     drag.current = null;
-    if ('turns' in old && 'turns' in pose && old.x === pose.x && old.y === pose.y && (old.turns + 1) % 4 === pose.turns &&
+    if ('turns' in old && 'turns' in pose && (old.turns + 1) % 4 === pose.turns && state.actions.at(-1)?.op === 'turn' &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const start = performance.now();
       const turn = () => {
         const left = Math.max(0, 1 - (performance.now() - start) / 210);
-        paint(pose, Math.PI / 2 * left * left);
+        paint(pose, left ? { from: old, left: left * left } : undefined);
         if (left) frame.current = requestAnimationFrame(turn);
       };
       turn();
     } else paint(pose);
     return () => cancelAnimationFrame(frame.current);
-  }, [stair?.x, stair?.y, stair?.turns, litRows, shift, readonly, state.revision]);
+  }, [tool, stair?.x, stair?.y, stair?.turns, litRows, shift, readonly, state.revision]);
 
   function down(e: PointerEvent<HTMLCanvasElement>) {
     if (readonly || drag.current || e.button !== 0) return;
-    const rect = e.currentTarget.getBoundingClientRect(), unit = rect.width / cols;
-    const x = (e.clientX - rect.left) / unit - 1, y = (e.clientY - rect.top) / unit - 1;
-    const row = Math.floor(y - rowTop);
-    if ('rows' in pose) {
-      if (row < 0 || row >= rowCount || x < rowLeft || x >= rowLeft + rowWidth) return;
-    } else if ('shift' in pose) {
-      if ((row !== 1 && row !== 2) || x < pose.shift || x >= pose.shift + rowWidth) return;
-    } else if (!cutTiles(pose).moving.some(([a, b]) => x >= a && x < a + 1 && y >= b && y < b + 1)) return;
+    const rect = e.currentTarget.getBoundingClientRect(), { left, top, unit } = layout(tool, rect.width);
+    const x = (e.clientX - rect.left - left) / unit, y = (e.clientY - rect.top - top) / unit;
+    // 小屏上的单格可能比指尖还窄。只往空白处放宽，不把蓝色块算成能拖的橙色块。
+    const pad = e.pointerType === 'touch' ? Math.max(0, 16 / unit - .5) : 0;
+    const row = Math.min(rowCount - 1, Math.max(0, Math.floor(y)));
+    if (tool.mode === 'stair') {
+      if (!stair) return;
+      const { fixed, moving } = cutTiles(stair, tool);
+      const hit = (extra: number) => ([a, b]: [number, number]) =>
+        x >= a - extra && x < a + 1 + extra && y >= b - extra && y < b + 1 + extra;
+      if (!moving.some(hit(0)) && (!pad || fixed.some(hit(0)) || !moving.some(hit(pad)))) return;
+    } else {
+      if (y < -pad || y >= rowCount + pad) return;
+      const span = rowSpan(tool, pose, row);
+      if ((mode === 'slide' && !span.lit) || x < span.x - pad || x >= span.x + span.width + pad) return;
+    }
     cancelAnimationFrame(frame.current);
     focusRow.current = undefined;
     paint(pose);
@@ -165,13 +195,15 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
   }
 
   function move(dx: number, dy: number, commit: boolean) {
-    if ('shift' in pose) {
-      const next = Math.min(2, Math.max(-1, Math.round(pose.shift + dx)));
+    if (tool.mode === 'slide' && 'shift' in pose) {
+      const { min, max } = slideLimits(tool);
+      const next = Math.min(max, Math.max(min, Math.round(pose.shift + dx)));
       if (!commit) paint({ shift: next });
       else if (next !== pose.shift) onAction({ op: 'slide', shift: next });
-    } else if ('turns' in pose) {
-      const x = Math.min(6, Math.max(-1, Math.round(pose.x + dx)));
-      const y = Math.min(2, Math.max(-1, Math.round(pose.y + dy)));
+    } else if (tool.mode === 'stair' && 'turns' in pose) {
+      const { minX, maxX, minY, maxY } = cutLimits(pose, tool);
+      const x = Math.min(maxX, Math.max(minX, Math.round(pose.x + dx)));
+      const y = Math.min(maxY, Math.max(minY, Math.round(pose.y + dy)));
       if (!commit) paint({ ...pose, x, y });
       else if (x !== pose.x || y !== pose.y) onAction({ op: 'move', x, y });
     }
@@ -183,7 +215,7 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
     const dx = (e.clientX - d.x) / d.unit, dy = (e.clientY - d.y) / d.unit;
     if (up) drag.current = null;
     if ('rows' in pose) {
-      if (Math.hypot(dx, dy) > .5) drag.current = null;
+      if (Math.hypot(dx, dy) > Math.max(.5, 8 / d.unit)) drag.current = null;
       else if (up) onAction({ op: 'row', row: d.row });
     } else {
       if (up) paint(pose);
@@ -200,7 +232,7 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
     const dx = +(e.key === 'ArrowRight') - +(e.key === 'ArrowLeft');
     const dy = +(e.key === 'ArrowDown') - +(e.key === 'ArrowUp');
     if ('rows' in pose) {
-      const direct = /^[1-4]$/.test(e.key);
+      const direct = /^[1-9]$/.test(e.key) && Number(e.key) <= rowCount;
       if (!dy && !direct && e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();
       const row = direct ? Number(e.key) - 1 : Math.min(rowCount - 1, Math.max(0, (focusRow.current ?? 0) + dy));
@@ -217,13 +249,14 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
     onPointerCancel={stop} onWheel={e => e.stopPropagation()}>
     <section className="bk-cut-panel" aria-label={gridLabels[mode]}>
       <div className="bk-cut-head">
-        <span>{readonly ? gridLabels[mode] : instruction[mode]}</span>
+        <span>{readonly ? gridLabels[mode] : instruction(tool)}</span>
         {!readonly && <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>收起</button>}
       </div>
       <canvas ref={canvas} className="bk-cut-grid" width={cols * 100} height={rows * 100}
         data-mode={mode} data-rows={litRows} data-shift={shift}
-        data-x={stair?.x} data-y={stair?.y} data-turns={stair?.turns} data-overlap={stair && cutTiles(stair).overlap.length}
-        aria-label={readonly ? gridLabels[mode] : instruction[mode] + '，也可以' + keyboard[mode]} tabIndex={readonly ? -1 : 0}
+        data-x={stair?.x} data-y={stair?.y} data-turns={stair?.turns}
+        data-overlap={stair && tool.mode === 'stair' ? cutTiles(stair, tool).overlap.length : undefined}
+        aria-label={readonly ? gridLabels[mode] : instruction(tool) + '，也可以' + keyboard[mode]} tabIndex={readonly ? -1 : 0}
         onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
         onKeyDown={onKey}
         onFocus={e => {
@@ -235,7 +268,7 @@ export function BookCutPanel({ state, onAction, onDemo, onHint, suggestion, read
       {!readonly && <div className="bk-cut-tools" data-count={3 + Number(!!stair) + Number(!!onHint)}>
         {stair && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>
-        <button type="button" className="bk-cut-reset" disabled={atStart(pose)} onClick={() => onAction({ op: 'reset' })}>重来</button>
+        <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose)} onClick={() => onAction({ op: 'reset' })}>重来</button>
         {onHint && <button type="button" className="bk-cut-hint" data-suggested={suggestion === 'hint' || undefined} onClick={onHint}>给点提示</button>}
         <button type="button" className="bk-cut-demo" data-suggested={suggestion === 'example' || undefined} onClick={onDemo}>看示范</button>
       </div>}

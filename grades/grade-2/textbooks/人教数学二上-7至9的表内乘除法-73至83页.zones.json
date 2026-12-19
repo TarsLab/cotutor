@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "d8b647ec519271f539e2fbbec4b4adfe452d5c59e4a524530342d004b102e731",
+  "sha256": "52a52567cda68387af9340c1be17da1ed745a8f9d652a239170b1a55f841d7e7",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 5,
+    "revision": 6,
     "layout": "math",
     "toc": [
       5
@@ -3879,6 +3879,7 @@
                           "say": "先看左图，一排有八个小正方形。这样的有几排？",
                           "grid": {
                             "id": "左图",
+                            "tool": "rows",
                             "lit": [
                               0,
                               1,
@@ -3944,6 +3945,7 @@
                           "say": "中图的中间两排，向左错开了一格。",
                           "grid": {
                             "id": "中图",
+                            "tool": "slide",
                             "lit": [
                               8,
                               9,
@@ -4043,6 +4045,7 @@
                           "say": "右图像小楼梯。沿正中这一列的左边，直直切一刀。左边这块能放在哪儿？",
                           "grid": {
                             "id": "右图",
+                            "tool": "cut",
                             "cut": "line",
                             "lit": [
                               1,

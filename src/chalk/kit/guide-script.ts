@@ -1,5 +1,6 @@
 /** 讲稿预览的剧本视图：把一步写成中文短语、估时、体检提示、两版对照和待复核。审稿页与家长试听共用，测试直接调。
  *  体检区分连续播放和孩子可以停下来尝试的片段。提示只供审稿人检查，不直接判定教学效果。 */
+import { gridLabels } from './book-cut.ts';
 import { guidePracticeRows, type BookExplanation, type Zone } from '../../schema/index.ts';
 
 export type GuideMethod = BookExplanation['methods'][number];
@@ -76,7 +77,7 @@ export function scriptCheckCount(script: BookExplanation): number {
 
 const list = (xs: readonly string[]) => xs.join('、');
 /** 一步在原页上做的事，写成短语。名字取讲稿里的叫法。 */
-export function stepWords(s: GuideStep): string[] {
+export function stepWords(s: GuideStep, grids?: BookExplanation['grids']): string[] {
   const out: string[] = [];
   if (s.light?.length) out.push('亮 ' + list(s.light));
   if (s.outline) out.push('描框 ' + s.outline);
@@ -88,8 +89,9 @@ export function stepWords(s: GuideStep): string[] {
   if (s.groups) out.push('每组 ' + s.groups.each + ' 个，' + s.groups.from + ' 组 → ' + s.groups.to + ' 组');
   if (s.grid) {
     const g = s.grid;
+    if (g.tool) out.push('动手「' + gridLabels[g.tool === 'cut' ? 'stair' : g.tool] + '」');
     if (g.cut === 'line') out.push(g.id + '画切线');
-    else if (g.cut === 'move') out.push('转动' + g.id + '切下的一块');
+    else if (g.cut === 'move') out.push((grids?.[g.id]?.cut?.quarters === 0 ? '移动' : '转动') + g.id + '切下的一块');
     else if (g.cut === 'joined') out.push(g.id + '拼好');
     if (g.moves?.length) out.push('移动' + g.id + ' ' + g.moves.length + ' 格');
     if (g.lit?.length) out.push('亮' + g.id + ' ' + g.lit.length + ' 格');

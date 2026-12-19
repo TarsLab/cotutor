@@ -1,6 +1,10 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
-import { guideEnd, guideLinks, guideStarts, walkZones, type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGuidePosition, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage } from '../../schema/index.ts';
-import { cutStart, cutTiles, gridLabels, gridMode, gridStart, practiceGrid } from '../../chalk/kit/book-cut.ts';
+import {
+  gridTarget, guideEnd, guideLinks, guideStarts, practiceGrid, walkZones,
+  type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
+  type BookGuidePosition, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
+} from '../../schema/index.ts';
+import { cutTiles, gridLabels, gridMode, gridStart } from '../../chalk/kit/book-cut.ts';
 import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
@@ -321,74 +325,97 @@ function cutShift(from: BookCutPose, to: BookCutPose) {
     y && (y > 0 ? '向下' : '向上') + '移' + Math.abs(y) + '格'].filter(Boolean).join('、');
 }
 
-function gridAction({ op, pose, row }: BookCutState['actions'][number], from?: BookGridPose) {
+function rowNames(rows: number[]) {
+  return '第' + rows.map(row => row + 1).sort((a, b) => a - b).join('、') + '排';
+}
+
+function gridAction(tool: BookGridTool, { op, pose, row }: BookCutState['actions'][number], from?: BookGridPose) {
   if (op === 'undo') return '退一步';
   if (op === 'reset') return '重来';
   if ('rows' in pose) {
     if (row === undefined) return '点了一排';
     return (pose.rows.includes(row) ? '点亮' : '点灭') + '第' + (row + 1) + '排';
   }
-  if ('shift' in pose) {
-    if (!from || !('shift' in from)) return '一起移动第2、3排';
+  if ('shift' in pose && tool.mode === 'slide') {
+    const rows = rowNames(tool.moving), together = tool.moving.length > 1 ? '一起' : '';
+    if (!from || !('shift' in from)) return together + '移动' + rows;
     const dx = pose.shift - from.shift;
-    return '把第2、3排一起' + (dx > 0 ? '向右' : '向左') + '移' + Math.abs(dx) + '格';
+    return '把' + rows + together + (dx > 0 ? '向右' : '向左') + '移' + Math.abs(dx) + '格';
   }
   if (op === 'turn') return '逆时针转了四分之一圈';
-  return from && 'turns' in from ? cutShift(from, pose) : '移动橙色块';
+  return from && 'turns' in from && 'turns' in pose ? cutShift(from, pose) : '移动橙色块';
 }
 
-function previousGrid(pose: BookGridPose) {
-  if ('rows' in pose) return pose.rows.length === 4 ? '，当时4排都亮着' : '';
-  if ('shift' in pose) return pose.shift === 1 ? '，当时4排已对齐' : '';
-  const { square, overlap } = cutTiles(pose);
-  if (square) return '，当时拼成了正方形';
-  return overlap.length ? '，当时重叠' + overlap.length + '格' : '';
-}
+type GridTarget = ReturnType<typeof gridTarget>;
 
-/** 亮着的排从上到下报，和动手的次序分开。中间两排每步移了几格从上一步算，最后还差几格从对齐处算。 */
-function finalGrid(pose: BookGridPose) {
+/** 每步的去向从上一步算，最后和固定排比。拼出的形状看实际占格，只有数空格才借用示范里的矩形。 */
+function gridResult(tool: BookGridTool, target: GridTarget, pose: BookGridPose, last: boolean) {
+  const count = tool.rows.length;
   if ('rows' in pose) {
+    if (!last) return pose.rows.length === count ? '，当时' + count + '排都亮着' : '';
     if (!pose.rows.length) return '最后没有一排亮着。';
-    if (pose.rows.length === 4) return '最后4排都亮着。';
-    return '最后亮着第' + pose.rows.map(row => row + 1).sort().join('、') + '排。';
+    if (pose.rows.length === count) return '最后' + count + '排都亮着。';
+    return '最后亮着' + rowNames(pose.rows) + '。';
   }
-  if ('shift' in pose) {
-    const offset = pose.shift - 1;
-    if (!offset) return '最后4排已对齐，每排8格。';
-    return '最后第2、3排比第1、4排靠' + (offset < 0 ? '左' : '右') + Math.abs(offset) + '格。';
+  if ('shift' in pose && tool.mode === 'slide') {
+    const fixed = tool.rows.flatMap((_, i) => tool.moving.includes(i) ? [] : [i]);
+    const offset = tool.rows[tool.moving[0]][0] + pose.shift - tool.rows[fixed[0]][0];
+    if (!last) return offset ? '' : '，当时' + count + '排已对齐';
+    if (!offset) return '最后' + count + '排已对齐，每排' + tool.rows[0][1] + '格。';
+    return '最后' + rowNames(tool.moving) + '比' + rowNames(fixed) + '靠' + (offset < 0 ? '左' : '右') + Math.abs(offset) + '格。';
   }
-  const { overlap, gaps, square } = cutTiles(pose);
-  const result = square ? '拼成5行5列的正方形' :
-    (overlap.length ? '两块重叠' + overlap.length + '格' : '两块没有重叠') + '，右上方还空' + gaps + '格';
+  if (tool.mode !== 'stair' || !('turns' in pose)) return '';
+  const { fixed, moving, overlap } = cutTiles(pose, tool);
+  const cells = [...fixed, ...moving], xs = cells.map(([x]) => x), ys = cells.map(([, y]) => y);
+  const width = Math.max(...xs) - Math.min(...xs) + 1, height = Math.max(...ys) - Math.min(...ys) + 1;
+  const full = !overlap.length && cells.length === width * height;
+  const shape = width === height ? '正方形' : '长方形';
+  if (!last) {
+    if (full) return '，当时拼成了' + shape;
+    return overlap.length ? '，当时重叠' + overlap.length + '格' : '';
+  }
+  let result = full ? '拼成' + height + '行' + width + '列的' + shape
+    : overlap.length ? '两块重叠' + overlap.length + '格' : '两块没有重叠';
+  if (!full && target) {
+    const covered = new Set(cells.filter(([x, y]) => x >= target.x && x < target.x + target.width &&
+      y >= target.y && y < target.y + target.height).map(([x, y]) => x + ',' + y));
+    result += '，示范拼合的范围里还空' + (target.width * target.height - covered.size) + '格';
+  }
+  const start = gridStart(tool);
   const turns = ['朝向没变', '逆时针转了四分之一圈', '转了半圈', '逆时针转了四分之三圈'];
-  return '最后的摆法和原图相比，橙色块' + (cutShift(cutStart, pose) || '位置没变') + '，' + turns[pose.turns] + '。' + result + '。';
+  const moved = 'turns' in start && cutShift(start, pose);
+  return '最后的摆法和原图相比，橙色块' + (moved || '位置没变') + '，' + turns[pose.turns] + '。' + result + '。';
 }
 
 /** 只取最近六步，保留前一步的落点来计算移动方向。退一步、重来以后，摆法仍以实际留下的那一幅为准。 */
-export function cutPracticeNote(state: BookCutState, showingGuide = false, options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
+export function cutPracticeNote(state: BookCutState, tool: BookGridTool, target: GridTarget, showingGuide = false,
+  options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
   // 按住老师签后还可能接着动手。只讲定格那一刻已落下的步子，缺少当时的记录不猜。
   const earlier = state.moves - state.actions.length, end = at.moves - earlier;
   if (end < 0 || end > state.actions.length || (!end && earlier)) return '没有核对到提问时的方格图。';
   if (!at.open && !end) return '';
-  const mode = gridMode(state.pose), actions = state.actions.slice(0, end);
+  const { mode } = tool, actions = state.actions.slice(0, end);
+  if (mode !== gridMode(state.pose)) return '';
   const title = { rows: '逐排数方格', slide: '平移方格', stair: '方格切拼' }[mode];
   const paper = mode === 'stair' ? '拼图' : '方格图';
   const view = showingGuide ? '眼前是随书讲解，孩子的' + paper + '暂时收起' : '孩子的' + paper + (at.open ? '正在显示' : '已收起');
   const intro = title + '，' + view + '。';
-  if (!actions.length) return intro + {
-    rows: '孩子还没点过任何一排。', slide: '第2、3排还在原位，孩子还没移过。', stair: '橙色块还在起点，孩子还没动过。',
-  }[mode];
+  if (!actions.length) {
+    if (mode === 'rows') return intro + '孩子还没点过任何一排。';
+    if (mode === 'slide') return intro + rowNames(tool.moving) + '还在原位，孩子还没移过。';
+    return intro + '橙色块还在起点，孩子还没动过。';
+  }
   const start = Math.max(0, actions.length - 6);
   let help = '';
   const steps = actions.slice(start).map((step, i) => {
     const index = start + i;
-    const move = gridAction(step, index ? actions[index - 1].pose : earlier ? undefined : gridStart(mode));
+    const move = gridAction(tool, step, index ? actions[index - 1].pose : earlier ? undefined : gridStart(tool));
     const now = gridHelp(step, options);
     const when = now === help ? '' : '（当时' + now + '）';
     help = now;
-    return when + move + (index < actions.length - 1 ? previousGrid(step.pose) : '');
+    return when + move + (index < actions.length - 1 ? gridResult(tool, target, step.pose, false) : '');
   });
-  return intro + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + finalGrid(actions.at(-1)!.pose);
+  return intro + '孩子最近' + steps.length + '步' + steps.join(' → ') + '。' + gridResult(tool, target, actions.at(-1)!.pose, true);
 }
 
 /** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
@@ -409,11 +436,12 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
   const options = optionsAt(zone, q.page, q.start);
   const cut = practiceGrid(zone.explanation, q.start);
+  const target = cut?.mode === 'stair' && zone.explanation ? gridTarget(zone.explanation, q.start) : undefined;
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
     where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`
-      + (cut ? '这个小问的草稿旁有「' + gridLabels[cut] + '」。' : ''),
-    cut, hint, options,
+      + (cut ? '这个小问的草稿旁有「' + gridLabels[cut.mode] + '」。' : ''),
+    cut, target, hint, options,
     reference: [
       '本小问备课核对（不代表孩子说过、写过或看过）：' + reference.slice(0, 480),
       grid && '原图从上到下每排格数依次为' + grid.rows.map(([, count]) => count).join('、') + '。只供核对，留给孩子数。',
@@ -426,7 +454,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
 }
 
 /** 动画脚本的一帧说成能指着问的动作。移动开始、进行中和落定各自对应屏上不同的图。 */
-function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): string[] {
+function frameWords(cue: Cue, previous: Cue | undefined, fraction: number, grids: BookExplanation['grids']): string[] {
   const words: string[] = [];
   if (cue.motion) for (const { label, from, to } of cue.motion) {
     const direction = from < to ? '向右' : '向左';
@@ -437,7 +465,10 @@ function frameWords(cue: Cue, previous: Cue | undefined, fraction: number): stri
   if (cue.grid) {
     const { id, cut, moves, lit } = cue.grid;
     if (cut === 'line') words.push(id + '已画出切线');
-    if (cut === 'move') words.push(id + (fraction === 0 ? '切下的整块刚要转动' : fraction < 1 ? '切下的整块正在转动' : '切下的整块已转到拼合位置'));
+    if (cut === 'move') {
+      const verb = grids?.[id]?.cut?.quarters === 0 ? '移' : '转';
+      words.push(id + '切下的整块' + (fraction === 1 ? '已' + verb + '到拼合位置' : (fraction === 0 ? '刚要' : '正在') + verb + '动'));
+    }
     if (cut === 'joined') words.push(id + '已拼合');
     if (moves?.length) {
       const old = new Map((previous?.grid?.id === id ? previous.grid.moves ?? [] : []).map(m => [m[0], m]));
@@ -480,7 +511,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     `${where}。${p.closed ? '孩子已收起讲解。' : ''}这次从第 ${p.from + 1} 步${entry ? '（' + entry + '）' : ''}点入，${p.done ? '已播完，最后一步是第 ' + (p.step + 1) + ' 步' : '停在第 ' + (p.step + 1) + ' 步'}。本段共 ${end - p.from} 步，整份讲法共 ${method.steps.length} 步。`,
     `${p.closed ? '收起前的字幕' : '定格步骤的字幕'}「${cue.caption ?? cue.say}」。${p.audio ? '这一步播放了配音。' : '这一步只显示字幕。'}`,
   ];
-  const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction);
+  const frame = frameWords({ ...cue, links: guideLinks(method.steps, p.from, p.step, p.clip) }, seen.at(-2), p.fraction, zone.explanation?.grids);
   const fills = new Map(seen.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;

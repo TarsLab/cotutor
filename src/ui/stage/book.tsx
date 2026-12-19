@@ -61,7 +61,7 @@ import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type
 import type { EnglishTarget, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
-import type { BookCutAction, BookGridMode, BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGridTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -258,7 +258,7 @@ interface Cam { cx: number; cy: number; s: number }
 /** 这一页铺好的样子:铺的什么(课本的 PDF、照片、白纸)、各页在场景里的位置、每页先画的那张、页的行与字(点字用,后到) */
 interface Geo {
   revision?: string;
-  gridTools?: Record<string, BookGridMode>;
+  gridTools?: Record<string, BookGridTool>;
   guides?: ReturnType<typeof pageGuides>;
   loadGuide?(id: string): Promise<void>;
   key: string;
@@ -1253,7 +1253,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const pdfUrl = p.kind === 'book' ? `/api/kid/textbook/pdf?b=${encodeURIComponent(p.src)}` : null;
       const bookQuery = p.kind === 'book' ? new URLSearchParams({ b: p.src, p: `${p.pages[0]}-${p.pages[p.pages.length - 1]}`, ...(p.entry ? { e: p.entry } : { l: p.title }) }) : null;
       const bookLines = bookQuery ? fetch(`/api/kid/textbook/lines?${bookQuery}&summary=1`, { cache: 'no-store' })
-        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookGridMode>; moving?: Record<string, number[][]> } : null)
+        .then(async r => r.ok ? await r.json() as { pages?: BookPage[]; zones?: ZonePage[]; revision?: string; generation?: string; gridTools?: Record<string, BookGridTool>; moving?: Record<string, number[][]> } : null)
         .catch(() => null) : null;
       const doc = pdfUrl ? await openDoc(pdfUrl) : null;
       // 照片的字框、题框都在页宽 1000 的纸面上；画布另外从原图取像素。
@@ -1488,10 +1488,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const practiceInfo = readParts.current[activePart]?.info;
   // 播放时暂时让出演示纸。回到本小问才恢复孩子那一副，换版后不套用旧坐标。
   const cutKey = partsReady && question && page?.kind === 'book' && page.layout === 'math' ? practiceKey(question) : undefined;
-  const cutMode = cutKey ? geo.current?.gridTools?.[cutKey] : undefined;
-  const cutRevision = cutMode && geo.current?.revision;
+  const cutTool = cutKey ? geo.current?.gridTools?.[cutKey] : undefined;
+  const cutRevision = cutTool && geo.current?.revision;
   const savedCut = cutKey && page?.kid.cuts?.[cutKey];
-  const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutMode ? savedCut : undefined;
+  const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
   const sendCut = (action: BookCutAction) => {
     if (!readonly && page && cutKey && cutRevision) onCut?.(page.id, cutKey, cutRevision, action);
   };
@@ -2433,7 +2433,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
     for (const st of page.kid.ink) drawStroke(ctx, st);
     ctx.restore();
-    if (cut && cutWidth) drawCut(ctx, cut.pose, left + (width - cutWidth) / 2, b + pad, cutWidth);
+    if (cut && cutTool && cutWidth) drawCut(ctx, cutTool, cut.pose, left + (width - cutWidth) / 2, b + pad, cutWidth);
     if (area) {
       ctx.fillStyle = STRIP_EDGE; ctx.fillRect(left, b + pad + extra, width, 1);
       ctx.strokeStyle = KID_INK; ctx.lineWidth = KID_INK_WIDTH * 0.7;
@@ -2672,7 +2672,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {cut?.open ? <BookCutPanel key={cutKey} state={cut} readonly={readonly} onAction={sendCut}
+        {cut?.open && cutTool ? <BookCutPanel key={cutKey} tool={cutTool} state={cut} readonly={readonly} onAction={sendCut}
           suggestion={read?.suggestion}
           onHint={question && practiceMethod?.clips?.[question.start]?.hint ? () => readTap(activePart, 0, question.start, practiceMethod.id, true) : undefined}
           onDemo={() => { if (question && practiceMethod) readTap(activePart, 0, question.start, practiceMethod.id); }} />
@@ -2688,8 +2688,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               {icon('<path d="M6 6l12 12M6 18L18 6"/>')}
             </button>
             {editButtons(draft, Boolean(stripInk?.length), '草稿')}
-            {cutMode && cutRevision && practiceMethod && <button type="button" className="bk-cut-open"
-              onClick={() => sendCut({ op: 'open', mode: cutMode })}>{gridLabels[cutMode]}</button>}
+            {cutTool && cutRevision && practiceMethod && <button type="button" className="bk-cut-open"
+              onClick={() => sendCut({ op: 'open', mode: cutTool.mode, tool: cutTool })}>{gridLabels[cutTool.mode]}</button>}
             {practiceMethod?.clips?.[question.start]?.hint && <button type="button" className="bk-hint" data-suggested={read?.suggestion === 'hint' ? true : undefined}
               onClick={() => readTap(activePart, 0, question.start, practiceMethod.id, true)}>给点提示</button>}
             {practiceMethod && <button type="button" className="bk-explain" data-suggested={read?.suggestion === 'example' ? true : undefined}

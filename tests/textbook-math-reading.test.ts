@@ -1,8 +1,8 @@
 /** 数学整题播放。用散排分数、图标和同行多题验证读法与高亮，不需要教材原件。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
-import { bookReadParts, bookSheets, readClauseAt, type BookBlock } from '../src/chalk/kit/book.ts';
-import type { BookLine, BookPage } from '../src/schema/index.ts';
+import { bookReadParts, bookSheets, readClauseAt, zoneBlocks, type BookBlock } from '../src/chalk/kit/book.ts';
+import { ZonePageSchema, zonePageProblems, zonesKidPage, zonesReviewPage, type BookLine, type BookPage, type ZonePage } from '../src/schema/index.ts';
 
 function lesson(texts: string[], subs: { at: number[]; label: string; say?: string }[]) {
   const lines: BookLine[] = texts.map((text, i) => ({
@@ -50,4 +50,44 @@ function lesson(texts: string[], subs: { at: number[]; label: string; say?: stri
   const sub = (say: string) => lesson(['1看图。', '='], [{ at: [1], label: '小鸟', say }])[0].sents;
   assert.deepEqual(sub('飞走几只小鸟？'), ['看图。', '飞走几只小鸟？']);
   assert.deepEqual(sub('写算式。'), ['看图。']);
+}
+
+// 题区的原行按行交错，朗读按列。图中的人名和对白要同时亮起，不能读出旁边的答案。
+{
+  const labels = ['1左边', '右边', '有几人？', '有几本书？', '小花', '我有3本。', '答：3本。'];
+  const lines = labels.map((text, i) => ({
+    text, f: 'test', z: 10, x1: 10, x2: 10 + text.length * 10, y1: 20 + 30 * i, y2: 30 + 30 * i,
+    chars: Array.from(text, (c, j) => ({ c, x1: 10 + 10 * j, x2: 20 + 10 * j })),
+  }));
+  const pages: BookPage[] = [{ n: 1, w: 1000, h: 1000, printed: 1, lines }];
+  const rows = lines.map(l => [l.x1, l.y1, l.x2, l.y2]);
+  const sheet = ZonePageSchema.parse({ page: 1, zones: [{
+    id: '1-1', kind: 'example', label: '例1', box: [0, 0, 200, 240], rows: rows.slice(0, 4),
+    mathRead: [{ rows: [0, 2] }, { rows: [1, 3] }],
+    children: [
+      { id: '1-1.1', kind: 'figure', label: '读书', box: [0, 130, 200, 190], rows: [rows[4]],
+        mathRead: [{ rows: [0, 1], say: '小花有3本。' }],
+        children: [{ id: '1-1.1.1', kind: 'bubble', label: '对白', box: [0, 160, 200, 190], rows: [rows[5]] }] },
+      { id: '1-1.2', kind: 'table', label: '解答', box: [0, 190, 200, 225], rows: [rows[6]] },
+    ],
+  }] });
+  assert.deepEqual(zonePageProblems(sheet), []);
+  for (const view of [sheet, zonesKidPage(sheet), zonesReviewPage(sheet)]) {
+    const blocks = zoneBlocks(pages, [view], 'math');
+    assert.deepEqual(blocks[0].refs.map(r => r.i), [0, 1, 2, 3]);
+    const parts = bookReadParts(pages, bookSheets(pages), blocks, 'math');
+    assert.deepEqual(parts[0].sents, ['左边有几人？', '右边有几本书？', '小花有3本。']);
+    assert.deepEqual(parts[0].says.map(marks => marks.map(box => box[1])), [[20, 80], [50, 110], [140, 170]]);
+    for (const [s, marks] of parts[0].says.entries()) for (const [x, y, u, v] of marks)
+      assert.deepEqual(readClauseAt(parts, (x + u) / 2, (y + v) / 2, 0), { k: 0, s });
+  }
+  assert.ok(zoneBlocks(pages, [sheet], 'prose').every(b => !b.mathRead));
+  for (const bad of [[0, 0, 1, 2], [0, 1, 2], [0, 1, 2, 4]]) {
+    const copy: ZonePage = structuredClone(sheet);
+    copy.zones[0].mathRead = [{ rows: bad }];
+    assert.match(zonePageProblems(copy).join(''), /数学点读/);
+  }
+  const lost = structuredClone(sheet);
+  lost.zones[0].rows![1] = [500, 500, 600, 550];
+  assert.equal(zoneBlocks(pages, [lost], 'math')[0].mathRead, undefined);
 }

@@ -204,6 +204,8 @@ export interface BookBlock {
   text: string;
   /** 哪几行:页号 + 那一页的第几行 */
   refs: { n: number; i: number }[];
+  /** 数学点读专用的分组。保留原 refs，讲稿、点题与书写仍用原块。 */
+  mathRead?: { refs: BookBlock['refs']; say?: string }[];
   /** 朗读一题时，题干后面接精修稿列出的材料行。 */
   readGroups?: { rows: BookBlock['refs']; kind?: Zone['kind']; role?: Zone['role'] }[];
   /** 这一块自己的框(页的坐标,PDF 的点):照片上认出的题框住整道题(题里的图、要填的空也在里面),比框里那几行的并集大;没有就照 refs 算 */
@@ -310,6 +312,17 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
       walk(node.kids);
       if (out.length - at > 1) out[at].kids = out.length - at - 1;
       if (node.z.role === 'exercise' && node.kids.length) out[at].readGroups = materialGroups(node);
+      if (layout === 'math' && node.z.mathRead) {
+        const nodes = [node];
+        const collect = (child: Node) => { nodes.push(child); child.kids.forEach(collect); };
+        if (node.z.kind === 'figure' || node.z.kind === 'table') node.kids.forEach(collect);
+        // 任一行没在原页上对齐都退回普通读法，防止索引平移后把数字配给相邻列。
+        const refs = nodes.flatMap(n => n.refs);
+        if (nodes.every(n => n.refs.length === n.z.rows?.length) &&
+            node.z.mathRead.every(g => g.rows.every(k => refs[k]))) {
+          out[at].mathRead = node.z.mathRead.map(({ rows, say }) => ({ refs: rows.map(k => refs[k]), ...(say ? { say } : {}) }));
+        }
+      }
     }
   };
   walk(top);
@@ -613,7 +626,7 @@ const endStop = (t: string): string => (/[。！？!?…；;，、：:]$/.test(t
 
 /**
  * 数学点读:一道题一块(例题、做一做、练一练的一道),叫法是这一块的;只读题目:题干的行、小题和算式(sub),
- * 不读课题、栏目名、图里的字(group 自己的行、插图、泡泡、表格)和答案。一行里没有两个连着的汉字、也不是算式的(图上的「1只」「？支」)不读,题干折行的那一截除外;
+ * 有 mathRead 时按指定的原行组读题干或图表条件。默认不读课题、栏目名、图里的字(group 自己的行、插图、泡泡、表格)和答案。一行里没有两个连着的汉字、也不是算式的(图上的「1只」「？支」)不读,题干折行的那一截除外;
  * 算式一个一截,照 mathSay 念;小题的叫法画着○□(文字层里丢了)就念叫法
  */
 function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined, blocks: readonly BookBlock[]): ReadText[] {
@@ -661,7 +674,20 @@ function mathReads(lineOf: (r: { n: number; i: number }) => BookLine | undefined
     const flush = () => { if (prose) append(prose, proseRows); prose = ''; proseRows = []; };
     for (let j = i, end = i + (b.kids ?? 0); j <= end; j++) {
       const x = blocks[j];
-      if (j > i && (x.kind === 'example' || x.kind === 'problem' || skip.has(x.kind))) { j += x.kids ?? 0; continue; }
+      if (j > i && (x.kind === 'example' || x.kind === 'problem')) { j += x.kids ?? 0; continue; }
+      if (x.mathRead) {
+        flush();
+        for (const { refs, say } of x.mathRead) {
+          const raw = say ?? refs.map(r => {
+            const text = lineOf(r)!.text;
+            return j === i && r.n === b.refs[0]?.n && r.i === b.refs[0].i ? dropNo(b, text) : text;
+          }).join('');
+          if (raw.trim()) append(raw, refs);
+        }
+        if (x.kind === 'figure' || x.kind === 'table') j += x.kids ?? 0;
+        continue;
+      }
+      if (j > i && skip.has(x.kind)) { j += x.kids ?? 0; continue; }
       if (x.kind === 'group') continue;
       const refs = x.refs.filter((r) => lineOf(r));
       if (x.kind === 'sub') {

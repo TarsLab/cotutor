@@ -70,6 +70,8 @@ export interface Zone {
   rows?: PermilleBox[];
   /** 点它念什么(照印的念) */
   say?: string;
+  /** 数学整题读序。行号从本块 rows 的 0 开始，图表按先父后子的顺序接入子块各行。 */
+  mathRead?: { rows: number[]; say?: string }[];
   /** 资源包作者给孩子做的示范；老师私用的参考答案仍在 teacher。 */
   explanation?: BookExplanation;
   regions?: ZoneRegion[];
@@ -134,6 +136,7 @@ export const ZoneFieldsSchema = z.object({
   style: z.string().min(1).optional(),
   rows: z.array(PermilleBoxSchema).optional(),
   say: z.string().min(1).optional(),
+  mathRead: z.array(z.object({ rows: z.array(z.int().nonnegative()).nonempty(), say: z.string().trim().min(1).optional() })).nonempty().optional(),
   explanation: BookExplanationSchema.optional(),
   regions: z.array(ZoneRegionSchema).optional(),
   objects: z.array(RegionObjectSchema).optional(),
@@ -221,6 +224,16 @@ export function zonePageProblems(p: ZonePage): string[] {
     if (ids.has(z.id)) out.push(`${w}:id「${z.id}」重复`);
     ids.add(z.id);
     if (z.role && z.kind !== (z.role === 'exercise' ? 'problem' : 'group')) out.push(`${w}的朗读用途与分块种类不符`);
+    if (z.mathRead) {
+      const material = z.kind === 'figure' || z.kind === 'table';
+      const nodes = [z];
+      if (material) walkZones(z.children ?? [], child => nodes.push(child));
+      const count = nodes.reduce((n, q) => n + (q.rows?.length ?? 0), 0);
+      const rows = z.mathRead.flatMap(g => g.rows);
+      if ((!material && z.kind !== 'problem' && z.kind !== 'example') || nodes.some(q => !q.rows || q.cont) ||
+          rows.some(i => i >= count) || new Set(rows).size !== rows.length || (!material && rows.length !== count))
+        out.push(w + '的数学点读分组须对应本页原行，不能重复或漏掉题干');
+    }
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
@@ -239,6 +252,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
   const zone = (z: Zone): Zone => ({
     id: z.id, kind: z.kind, label: z.label, box: z.box, ...(z.role ? { role: z.role } : {}),
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
+    ...(z.mathRead ? { mathRead: z.mathRead } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(review && z.teacher?.prep?.length ? { teacher: { prep: z.teacher.prep } } : {}),
     ...(review && !z.explanation && z.teacher?.cues?.length ? { teacher: {
@@ -307,7 +321,7 @@ function partZones(page: ZonePage, entry: BookLesson): ZonePage {
     const regions = z.regions?.filter((r) => inside(r.box)), objects = z.objects?.filter((o) => inside(o.box));
     if (rows && !rows.length && !children?.length && !regions?.length && !objects?.length) return [];
     // 人工块横跨两首时，原块的整段念法不能套在截出的半块上。
-    const { say: _say, teacher: _teacher, ...rest } = z;
+    const { say: _say, mathRead: _mathRead, teacher: _teacher, ...rest } = z;
     return [{ ...rest, box: [z.box[0], Math.max(top, z.box[1]), z.box[2], Math.min(bottom, z.box[3])], rows, children, regions, objects }];
   }
   return { ...page, zones: page.zones.flatMap(cut), regions: page.regions?.filter((r) => inside(r.box)),

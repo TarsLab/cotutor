@@ -40,6 +40,8 @@ export interface StageRead {
 
 /** 页面 → 舞台 */
 export type ToStage =
+  /** 外层正显示老师的字幕，方格练习暂时让出自己的问题，避免同时问两句。 */
+  | { source: typeof STAGE_SOURCE; type: 'caption'; visible: boolean }
   /** 孩子按下说话。通过这一条消息自带的 MessagePort 回传同一帧的 JPEG。 */
   | { source: typeof STAGE_SOURCE; type: 'guideShot'; position: BookGuidePosition }
   /** 交题或在草稿上提问。页和小问都对得上，才通过 MessagePort 回传题目与草稿的 JPEG。 */
@@ -111,7 +113,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'chooseTopic'; page: string }
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[]; english?: { view: Box; targets: EnglishTarget[] } }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; peek?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */
@@ -128,7 +130,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
   | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
-  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string }
+  | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string; series?: string[] }
   /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }

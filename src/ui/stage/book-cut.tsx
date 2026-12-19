@@ -3,7 +3,7 @@
  * 松手才按格送一步，避免把手指经过的每个位置都记成孩子的尝试。
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { cutLimits, cutTiles, gridFrame, gridLabels, gridStart, slideLimits } from '../../chalk/kit/book-cut.ts';
+import { cutLimits, cutTiles, gridFrame, gridChallenge, gridLabels, gridStart, slideLimits } from '../../chalk/kit/book-cut.ts';
 import type { BookCutAction, BookCutPose, BookCutState, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 import { isWork, sameWork, workStart } from '../../schema/book-work-moves.ts';
 import { drawWork, WorkCanvas } from './book-work.tsx';
@@ -82,6 +82,10 @@ export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose:
     return;
   }
   if (!('rows' in tool)) return drawMath(ctx, tool, pose, x, y, width);
+  if ('shift' in pose && pose.compare) {
+    const next = gridChallenge(tool, pose);
+    if (next) return drawCut(ctx, next, { rows: pose.pick === undefined ? [] : [pose.pick] }, x, y, width);
+  }
   const { left, top, unit } = layout(tool, width), height = cutHeight(width);
   ctx.save();
   ctx.translate(x, y);
@@ -103,6 +107,12 @@ export function drawCut(ctx: CanvasRenderingContext2D, tool: BookMathTool, pose:
   }
   ctx.fill();
   drawTiles(ctx, tool, pose, turn);
+  if (tool.mode === 'slide' && 'shift' in pose && pose.point !== undefined) {
+    const { x, width } = rowSpan(tool, pose, pose.point);
+    ctx.strokeStyle = '#115847';
+    ctx.lineWidth = .09;
+    ctx.strokeRect(x, pose.point, width, 1);
+  }
   ctx.restore();
 }
 
@@ -169,11 +179,14 @@ type Props = GardenPage & {
   readonly?: boolean;
 };
 
-function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | 'onAction' | 'readonly'> & { tool: BookGridTool }) {
+export function GridCanvas({ tool, state, onAction, readonly, task, pointing }: Pick<Props, 'state' | 'onAction' | 'readonly'> & {
+  tool: BookGridTool; task?: string; pointing?: boolean;
+}) {
   const { pose } = state, { mode } = tool, rowCount = tool.rows.length;
   const stair = 'turns' in pose ? pose : undefined;
   const litRows = 'rows' in pose ? pose.rows.join(',') : undefined;
-  const shift = 'shift' in pose ? pose.shift : undefined;
+  const slide = 'shift' in pose ? pose : undefined;
+  const shift = slide?.shift;
   const canvas = useRef<HTMLCanvasElement>(null);
   const previous = useRef(pose);
   const frame = useRef(0);
@@ -184,7 +197,7 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
     if (!c || !ctx) return;
     drawCut(ctx, tool, p, 0, 0, c.width, turn);
     // 键盘焦点只在孩子屏幕上显示，不能画进交给老师的图。
-    if ('rows' in p && focusRow.current !== undefined && focusRow.current < rowCount) {
+    if (('rows' in p || pointing) && focusRow.current !== undefined && focusRow.current < rowCount) {
       const { left, top, unit } = layout(tool, c.width);
       const { x, width } = rowSpan(tool, p, focusRow.current);
       ctx.lineWidth = .06 * unit;
@@ -207,7 +220,7 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
       turn();
     } else paint(pose);
     return () => cancelAnimationFrame(frame.current);
-  }, [tool, stair?.x, stair?.y, stair?.turns, litRows, shift, readonly, state.revision]);
+  }, [tool, stair?.x, stair?.y, stair?.turns, litRows, shift, slide?.point, pointing, readonly, state.revision]);
 
   function down(e: PointerEvent<HTMLCanvasElement>) {
     if (readonly || drag.current || e.button !== 0) return;
@@ -225,7 +238,7 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
     } else {
       if (y < -pad || y >= rowCount + pad) return;
       const span = rowSpan(tool, pose, row);
-      if ((mode === 'slide' && !span.lit) || x < span.x - pad || x >= span.x + span.width + pad) return;
+      if ((mode === 'slide' && !pointing && !span.lit) || x < span.x - pad || x >= span.x + span.width + pad) return;
     }
     cancelAnimationFrame(frame.current);
     focusRow.current = undefined;
@@ -254,9 +267,9 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
     const up = e.type === 'pointerup';
     const dx = (e.clientX - d.x) / d.unit, dy = (e.clientY - d.y) / d.unit;
     if (up) drag.current = null;
-    if ('rows' in pose) {
+    if ('rows' in pose || pointing) {
       if (Math.hypot(dx, dy) > Math.max(.5, 8 / d.unit)) drag.current = null;
-      else if (up) onAction({ op: 'row', row: d.row });
+      else if (up) onAction({ op: pointing ? 'point' : 'row', row: d.row });
     } else {
       if (up) paint(pose);
       move(dx, dy, up);
@@ -271,28 +284,28 @@ function GridCanvas({ tool, state, onAction, readonly }: Pick<Props, 'state' | '
     if (readonly || drag.current || e.ctrlKey || e.altKey || e.metaKey) return;
     const dx = +(e.key === 'ArrowRight') - +(e.key === 'ArrowLeft');
     const dy = +(e.key === 'ArrowDown') - +(e.key === 'ArrowUp');
-    if ('rows' in pose) {
+    if ('rows' in pose || pointing) {
       const direct = /^[1-9]$/.test(e.key) && Number(e.key) <= rowCount;
       if (!dy && !direct && e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();
       const row = direct ? Number(e.key) - 1 : Math.min(rowCount - 1, Math.max(0, (focusRow.current ?? 0) + dy));
       focusRow.current = row;
       paint(pose);
-      if (!dy && !e.repeat) onAction({ op: 'row', row });
+      if (!dy && !e.repeat) onAction({ op: pointing ? 'point' : 'row', row });
     } else if (dx || (dy && stair)) {
       e.preventDefault();
       move(dx, dy, true);
     }
   }
   return <canvas ref={canvas} className="bk-cut-grid" width={cols * 100} height={rows * 100}
-    data-mode={mode} data-rows={litRows} data-shift={shift}
+    data-mode={mode} data-rows={litRows} data-shift={shift} data-point={slide?.point} data-pointing={pointing}
     data-x={stair?.x} data-y={stair?.y} data-turns={stair?.turns}
     data-overlap={stair && tool.mode === 'stair' ? cutTiles(stair, tool).overlap.length : undefined}
-    aria-label={readonly ? gridLabels[mode] : instruction(tool) + '，也可以' + keyboard[mode]} tabIndex={readonly ? -1 : 0}
+    aria-label={readonly ? gridLabels[mode] : (task ?? instruction(tool)) + '，也可以' + keyboard[pointing ? 'rows' : mode]} tabIndex={readonly ? -1 : 0}
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onKeyDown={onKey}
     onFocus={e => {
-      if (readonly || mode !== 'rows' || !CSS.supports('selector(:focus-visible)') || !e.currentTarget.matches(':focus-visible')) return;
+      if (readonly || (mode !== 'rows' && !pointing) || !CSS.supports('selector(:focus-visible)') || !e.currentTarget.matches(':focus-visible')) return;
       focusRow.current = 0;
       paint(pose);
     }}

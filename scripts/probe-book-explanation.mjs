@@ -298,7 +298,11 @@ async function probe() {
     }
     assert.ok(pos.onPaper, '手指能点到这道原题');
     await page.touchscreen.tap(pos.x, pos.y);
-    if (explain) await stage.locator('.bk-explain').tap({ timeout: 6000 });
+    if (explain) {
+      await stage.locator('.bk-grid-options, .bk-explain').first().waitFor({ timeout: 6000 });
+      if (await stage.locator('.bk-grid-options').isVisible()) await stage.locator('.bk-grid-options').tap();
+      await stage.locator('.bk-explain').tap({ timeout: 6000 });
+    }
   }
   const cellBox = questions[0].regions.find(r => r.id === '76-格20').box;
   const pad = stage.locator('.bk-pad-grid'), ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
@@ -387,12 +391,14 @@ async function probe() {
   const shape = questions[2], methods = shape.explanation.methods;
   const start = methods[0].steps.findIndex(s => s.hit === '右图');
   const voice = page.waitForResponse(r => /\/api\/kid\/reading\/[^/]+\.mp3$/.test(new URL(r.url()).pathname) && r.ok());
+  // 其他探针分支可以在第一次点播前关页，不让关页的异常覆盖先前的断言。
+  void voice.catch(() => {});
   // iPad 上首屏原题比整课的点播数据先出现。只点这一次，数据到齐应从孩子点的右图开始。
   await tapBox(shape.explanation.grids.右图.box, false);
   await page.waitForTimeout(400);
   assert.equal(await guide.count(), 0);
   allowMaterial.resolve();
-  await stage.locator('.bk-hint').waitFor({ timeout: 6000 });
+  await stage.locator('.bk-grid-options').waitFor({ timeout: 6000 });
   await stage.locator('.bk-strip-bg').waitFor();
   assert.equal(await guide.count(), 0);
   assert.equal(heard.size, 0);
@@ -1027,6 +1033,15 @@ async function probe() {
   if (process.argv.includes('--cut')) {
     const button = name => stage.locator('.bk-cut-' + name);
     const grid = button('grid');
+    const task = stage.locator('.bk-grid-task');
+    async function more(name) {
+      await stage.locator('.bk-grid-options').tap();
+      await button(name).tap();
+    }
+    const prediction = await stage.locator('.bk-grid-predict').innerText();
+    assert.match(prediction, /右图/u);
+    assert.equal(await page.locator('#st-mark:visible, #st-nav:visible, #st-toc:visible').count(), 0);
+    assert.equal(await stage.locator('.bk-explain, .bk-hint').count(), 0);
     const position = (x, y, n) => stage.locator('.bk-cut-grid[data-x="' + x + '"][data-y="' + y + '"][data-turns="' + n + '"]').waitFor({ timeout: 5000 });
     const drag = async (x, y, dx, dy) => {
       const box = await grid.boundingBox(), unit = box.width / 11;
@@ -1039,21 +1054,31 @@ async function probe() {
     await drag(3.5, 5.5, 1, 0);
     await position(1, 1, 0);
     assert.equal(await grid.getAttribute('data-overlap'), '4');
+    assert.match(await task.textContent(), /叠在一起/u);
     await shot('方格重叠');
-    await button('undo').tap();
+    await more('undo');
     await position(0, 1, 0);
     await button('turn').tap();
     await position(0, 1, 1);
-    await button('reset').tap();
+    await more('reset');
     await position(0, 1, 0);
-    await button('undo').tap();
+    await more('undo');
     await position(0, 1, 1);
-    await button('hint').tap();
+    await more('hint');
+    await stage.locator('.bk-guide[data-step="' + start + '"]').waitFor();
+    await played('右图', 'hint');
+    assert.equal(await guide.getAttribute('data-step'), String(start), '第一次给提示停在切线，不先替孩子旋转');
+    assert.equal(await page.locator('#st-nx').isVisible(), false);
+    assert.equal(await page.locator('#st-guide-full').isVisible(), false);
+    await shot('观察切线');
+    await page.locator('#st-guide-close').tap();
+    await position(0, 1, 1);
+    await more('hint');
     await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
     await page.locator('#st-pp:not(.on)').waitFor();
     await page.locator('#st-guide-close').tap();
     await position(0, 1, 1);
-    await button('demo').tap();
+    await more('demo');
     await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
     assert.equal(await grid.count(), 0);
     await shot('看切拼示范');
@@ -1065,12 +1090,15 @@ async function probe() {
     await position(5, 0, 1);
     assert.equal(await grid.getAttribute('data-overlap'), '0');
     assert.equal(await stage.locator('.bk-strip > path[stroke-linecap], .bk-ink > path').count(), 0);
+    assert.match(await task.textContent(), /拼成正方形了/u);
+    assert.equal(await button('turn').count(), 0);
     await shot('方格竖屏');
     await button('close').tap();
     await button('open').waitFor();
     await tapBox(shape.explanation.grids.中图.box, false);
-    await stage.locator('.bk-explain').waitFor();
-    assert.equal(await button('open').innerText(), '移一移');
+    await stage.locator('.bk-grid-predict').waitFor();
+    assert.match(await stage.locator('.bk-grid-predict').innerText(), /中图和左图/u);
+    assert.equal(await button('open').innerText(), '我想好了');
     assert.equal(await page.locator('#st-go').isVisible(), false);
     await tapBox(shape.explanation.grids.右图.box, false);
     assert.equal(await button('open').innerText(), '拼一拼');
@@ -1114,6 +1142,7 @@ async function probe() {
     if (out) writeFileSync(join(out, engine + '-老师看到的过程.txt'), trail + '\n');
     await page.waitForFunction(() => document.querySelector('#cv-cap.on')?.textContent.includes('方格一样多'), null, { timeout: 10000 });
     await position(5, 0, 1);
+    await task.locator('strong').waitFor({ state: 'hidden' });
     const controls = await button('tools').boundingBox(), caption = await page.locator('#cv-cap').boundingBox();
     assert.ok(controls.y + controls.height <= caption.y, '老师追问时，字幕不遮拼图按钮');
     if (out) await page.waitForTimeout(350); // 等字幕淡入后再留图。
@@ -1146,6 +1175,7 @@ async function probe() {
       await button('open').waitFor();
       await tapBox(shape.explanation.grids[name].box, false);
       await button('open').waitFor();
+      assert.equal(await stage.locator('.bk-practice').getAttribute('data-grid'), name === '左图' ? 'rows' : 'slide');
       assert.equal(await button('open').innerText(), label);
       await button('open').tap();
       await grid.waitFor();
@@ -1165,14 +1195,15 @@ async function probe() {
       await page.touchscreen.tap(r.x + r.width / 2, r.y + (2 + row) * r.width / 11);
       await rows(result);
     }
-    await switchGrid('左图', '数一数');
+    await switchGrid('左图', '我想好了');
+    await task.locator('strong').waitFor();
     await rows('');
     await toggle(2, '2');
     await toggle(0, '2,0');
     await toggle(2, '0');
-    await button('undo').tap();
+    await more('undo');
     await rows('2,0');
-    await button('hint').tap();
+    await more('hint');
     await stage.locator('.bk-guide[data-step="0"]').waitFor();
     await played('左图', 'hint');
     assert.equal(await guide.locator('[data-region]').count(), 0);
@@ -1186,13 +1217,15 @@ async function probe() {
     assert.match(counted, /点亮第3排.*点亮第1排.*点灭第3排.*退一步.*提示播完.*点亮第2排/u);
     assert.doesNotMatch(left.prompt, /方格切拼，孩子|平移方格，孩子/u);
     if (out) writeFileSync(join(out, engine + '-左图过程.txt'), counted + '\n');
-    await switchGrid('中图', '移一移');
+    await switchGrid('中图', '我想好了');
     await slide(0);
     await drag(5.5, 3, 2, 0);
     await slide(2);
+    assert.match(await task.textContent(), /还要往哪边挪/u);
+    assert.equal(await stage.locator('.bk-grid-compare').count(), 0);
     await page.setViewportSize({ width: 768, height: 1024 });
     await slide(2);
-    await button('demo').tap();
+    await more('demo');
     await stage.locator('.bk-guide[data-step="3"]').waitFor();
     await guide.locator('[data-region="76-格1"]').waitFor();
     await played('中图', 'example');
@@ -1209,15 +1242,42 @@ async function probe() {
     assert.match(shifted, /一起向右移2格.*示范播完.*一起向左移1格/u);
     assert.doesNotMatch(middle.prompt, /方格切拼，孩子|逐排数方格，孩子/u);
     if (out) writeFileSync(join(out, engine + '-中图过程.txt'), shifted + '\n');
+    assert.match(await task.textContent(), /排齐了/u);
+    assert.equal(await stage.locator('.bk-grid-compare').count(), 0);
+    const point = async row => {
+      const r = await grid.boundingBox();
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + (2 + row) * r.width / 11);
+    };
+    await point(1);
+    await stage.locator('.bk-cut-grid[data-point="1"]').waitFor();
+    assert.match(await task.textContent(), /总数变了吗/u);
+    await shot('说理由');
+    await stage.locator('.bk-grid-compare').tap();
+    await rows('');
+    assert.match(await task.textContent(), /新图/u);
+    await point(0);
+    await rows('0');
+    assert.match(await task.textContent(), /和第三排比一比/u);
+    await shot('换图再试');
+    await point(2);
+    await rows('2');
+    assert.match(await task.textContent(), /第三排.*第一排/u);
+    const changed = await submitGrid('交新图');
+    assert.ok(changed.orange < changed.blue / 2, '新图只亮七格，不能交原图的两排橙色');
+    assert.match(changed.prompt, /新图从上到下每排依次有8、8、7、8格。孩子指了新图第3排，这排有7格/u);
+    assert.match(changed.prompt, /书上的手写答案属于原题/u);
+    assert.doesNotMatch(changed.prompt, /本小问备课核对|的完整备课讲稿/u);
+    await more('undo');
+    await rows('0');
     await switchGrid('左图', '数一数');
     await rows('2,0,1');
-    await button('reset').tap();
+    await more('reset');
     await rows('');
-    await button('undo').tap();
+    await more('undo');
     await rows('2,0,1');
-    assert.equal(await page.evaluate(() => window.guideTurns.length), 6, '三次交题、三次开口才叫老师');
+    assert.equal(await page.evaluate(() => window.guideTurns.length), 7, '四次交题、三次开口才叫老师');
     assert.deepEqual(failures, []);
-    console.log(engine + ' 通过。第 76 页逐排数、移动两排、楼梯切拼，撤回、重来、提示和示范后继续、平板和手机转屏、换问再回、三次交图、答追问和两轮口头题。');
+    console.log(engine + ' 通过。第 76 页逐排数、移动两排、楼梯切拼，撤回、重来、提示和示范后继续、平板和手机转屏、换问再回、指排、换图、四次交图、答追问和两轮口头题。');
     return;
   }
   // 临时家庭里鼠标充当 Pencil，手指轻点仍走原来的触摸路径。
@@ -1242,15 +1302,19 @@ async function probe() {
   await digit(360, [[0, 10], [6, 2], [18, 0], [25, 5], [24, 13], [1, 36], [26, 36]]);
   await draft.waitFor({ state: 'attached' });
   const draftStroke = await draft.getAttribute('d');
-  await stage.getByRole('button', { name: '清空草稿' }).tap();
+  async function editDraft(name) {
+    await stage.locator('.bk-grid-options').tap();
+    await stage.getByRole('button', { name }).tap();
+  }
+  await editDraft('清空草稿');
   await draft.waitFor({ state: 'detached' });
   assert.equal(await original.count(), 1);
-  await stage.getByRole('button', { name: '恢复草稿笔迹' }).tap();
+  await editDraft('恢复草稿笔迹');
   assert.equal(await draft.getAttribute('d'), draftStroke);
   await fold();
   await stage.locator('.bk-noted').tap();
   assert.equal(await draft.getAttribute('d'), draftStroke);
-  await stage.locator('.bk-explain').waitFor();
+  await stage.locator('.bk-grid-options').waitFor();
   await shot('找回草稿');
   const gone = page.waitForResponse(r => r.url().includes('/api/kid/leave?'));
   await draw(520, padTop + 120);
@@ -1262,7 +1326,7 @@ async function probe() {
   await tapBox(shape.explanation.grids.右图.box, false);
   await draft.nth(1).waitFor({ state: 'attached', timeout: 6000 });
   assert.equal(await draft.first().getAttribute('d'), draftStroke);
-  await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
+  await editDraft('撤回草稿最后一笔');
   await draft.nth(1).waitFor({ state: 'detached' });
   await stage.getByRole('button', { name: '撤回本页笔迹最后一笔' }).tap();
   await original.waitFor({ state: 'detached' });
@@ -1273,14 +1337,15 @@ async function probe() {
   await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
   await page.locator('#st-pp:not(.on)').waitFor();
   await page.locator('#st-guide-close').tap();
-  await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
+  await editDraft('撤回草稿最后一笔');
   await draft.nth(1).waitFor({ state: 'detached' });
   assert.equal(await stage.locator('[data-suggested]').count(), 0);
   const revised = await submitDraft('老师建议讲解', '.bk-explain');
   assert.ok(!readFileSync(submitted).equals(readFileSync(revised)), '撤回后附图跟着变');
   await digit(400, five);
   await stage.locator('[data-suggested]').waitFor({ state: 'detached' });
-  await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
+  await editDraft('撤回草稿最后一笔');
+  await stage.locator('.bk-grid-options').tap();
   await stage.locator('.bk-hint').tap();
   await draft.waitFor({ state: 'detached' });
   await stage.locator('.bk-guide[data-step="' + (start + 1) + '"]').waitFor();
@@ -1348,7 +1413,7 @@ async function probe() {
     const r = grid?.getBoundingClientRect(), controls = document.querySelector('#st-guide-tools')?.getBoundingClientRect();
     const mark = document.querySelector('#st-mark').getBoundingClientRect();
     return r?.width > 125 && r.x >= 0 && r.right <= innerWidth && controls?.width > 0 && controls.right <= innerWidth
-      && mark.width > 0 && mark.x >= 0 && mark.right <= innerWidth;
+      && mark.width === 0;
   });
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.waitForFunction(() => {
@@ -1406,7 +1471,10 @@ async function probe() {
   const silentEnd = await page.evaluate(() => window.guideTrace.filter(e => e[0] === 'guided').at(-1));
   assert.deepEqual(silentEnd, ['guided', '81.' + questions[0].id + '/' + questions[0].explanation.methods[0].steps.findIndex(s => s.hit === '11'), 'example', true, questions[0].explanation.methods[0].id], '无声字幕走完才报完成');
   for (const q of questions.slice(1)) {
-    await page.locator('#st-nx').tap();
+    if (q === questions[3]) {
+      assert.equal(await page.locator('#st-nx').isVisible(), false, '三图讲解不留容易误跳的下一题');
+      await tapBox([108,610,108,610]);
+    } else await page.locator('#st-nx').tap();
     await stage.locator('.bk-guide[data-zone="' + q.id + '"]').waitFor();
   }
   await guide.locator('.bk-guide-jump').waitFor();
@@ -1483,6 +1551,7 @@ async function probe() {
     aspect = pages[index].h / pages[index].w;
     for (const [id,x,y] of zones) {
       await tapBox([x,y,x,y], false);
+      if (id === shape.id) await stage.locator('.bk-grid-options').tap({ timeout: 6000 });
       await stage.locator('.bk-explain').waitFor({ timeout: 6000 });
       assert.equal(await stage.locator('.bk-hint').isVisible(), true, id + ' 起点有提示');
       assert.equal(await guide.count(), 0, id + ' 点题先试做');

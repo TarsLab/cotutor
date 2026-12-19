@@ -324,6 +324,9 @@ ${faviconLinks()}
   }
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
+  /* 三幅图共用一张草稿。收起草稿才回到翻课和书签，播放时保留暂停和回到原图。 */
+  #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate) { display:none !important; }
+  #stage.bp.bk.book-grid #st-guide-close { background:#155f55; color:white; font-weight:600; padding:0 20px; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
   #stage.cv.bp.bk.book-suggestion #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 118px); max-width:calc(100% - 32px); }
   /* 拼图按钮在面板内，字幕可以回到底边。 */
@@ -1521,7 +1524,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const moved = ev.t === 'cut' && ev.action.op !== 'open' && ev.action.op !== 'close';
     if (moved) LS.dirtyCuts.add(cutStateKey(lessonPage(LS.l).kid, LS.l.practice));
     // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
-    if (moved || ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
+    const changedDiagram = ev.t === 'cut' && !moved && activeTool()?.pose?.compare;
+    if (ev.t === 'cut' && $('#stage').classList.contains('book-grid') && CV.capT && LV.model.status === 'quiet') {
+      clearTimeout(CV.capT); CV.capT = 0; drawStageCaption('');
+    }
+    if (moved || changedDiagram || ['practice','stroke','editInk','cell','wipe','guided'].includes(ev.t)) {
       LS.answer = null;
       choiceClear();
     }
@@ -1880,6 +1887,7 @@ __PHONICS_JS__
     const el = $('#cv-cap'), on = Boolean(text), shown = on && cut ? text + '……' : text;
     if (el.classList.contains('on') === on && (!on || (el.textContent === shown && el.classList.contains('cut') === Boolean(cut)))) return;
     if (on) { el.textContent = shown; el.classList.toggle('cut', Boolean(cut)); }
+    if (el.classList.contains('on') !== on) postStage({ type: 'caption', visible: on });
     el.classList.toggle('on', on);
     if (!REEL) playRec({ k: 'caption', text, ...(cut ? { cut: true } : {}) });
   };
@@ -3443,11 +3451,13 @@ ${libSource('english-reading')}
     const cut = LS.l?.practice && lessonPage(LS.l).kid.cuts?.[cutStateKey(lessonPage(LS.l).kid, LS.l.practice)];
     $('#stage').classList.toggle('book-guide', Boolean(guided));
     $('#stage').classList.toggle('book-practice', Boolean(LS.l?.practice));
+    const series = LS.l?.practice && LS.material?.page === LS.l.at && LS.material?.series?.includes(practiceKey(LS.l.practice));
+    $('#stage').classList.toggle('book-grid', Boolean(series));
     $('#stage').classList.toggle('book-cut', Boolean(!guided && cut?.open && cut.revision === d.material));
     $('#stage').classList.toggle('book-suggestion', Boolean(d.read?.suggestion));
     $('#st-guide-tools').hidden = !guided || REEL;
     $('#st-guide-other').hidden = !guided || guideHint(guided) || guideChoices().length < 2;
-    $('#st-guide-full').hidden = !guideHint(guided);
+    $('#st-guide-full').hidden = !guideHint(guided) || Boolean(series && guided?.clip === 'peek');
     $('#st-guide-close').textContent = LS.l?.practice ? '我来试试' : '收起';
     choiceUi(d.choice);
     readerUi(d);

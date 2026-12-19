@@ -5,12 +5,17 @@
 import { MATH_ASK, MATH_OTHER } from './bubble-actions.ts';
 
 export const CHOICES_JS = String.raw`
+  // 换图仍是同一个小问，但原图的讲稿和提示不适用于新图。
+  const onGridChallenge = () => {
+    const cut = !RD.guide && activeTool();
+    return Boolean(cut?.open && cut.pose?.compare);
+  };
   // key 同时限定所在页、小问和讲法。动笔、换题、再开口，上一轮的异步查询也要作废。
   const choices = { turn:null, card:null, open:false };
   // 听单字会清空刚收起的讲解。已打开的认字气泡仍可再选笔顺，讲稿按钮始终核对原定格。
   const choiceKey = char => LS.on && LS.l && JSON.stringify([LS.l.at, LS.material?.page, LS.material?.revision, LS.material?.generation,
     LS.l.practice && practiceKey(LS.l.practice), RD.guide?.id, RD.guide?.method, RD.guide?.defaultFrom, RD.guide?.from,
-    RD.guide?.clip, char ? null : RD.closedGuide]);
+    RD.guide?.clip, onGridChallenge(), char ? null : RD.closedGuide]);
   const choiceClear = () => { choices.turn = choices.card = null; choices.open = false; };
   const choiceClose = () => {
     choices.open = false;
@@ -57,7 +62,7 @@ export const CHOICES_JS = String.raw`
   };
   // 老师只能选本小问备过的讲法，给点提示不能退成整段讲解。未指定讲法时保留手动入口。
   const guideChoice = (target, reply = false) => {
-    if (!guideOk() || RD.at !== LS.l.at) return null;
+    if (!guideOk() || RD.at !== LS.l.at || onGridChallenge()) return null;
     const q = LS.l.practice, g = RD.guide, prose = lessonPage(LS.l).layout === 'prose';
     let source;
     if (prose) {

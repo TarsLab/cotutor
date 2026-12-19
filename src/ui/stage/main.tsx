@@ -39,6 +39,7 @@ function App(): JSX.Element {
       const m = e.data;
       if (!m || m.source !== STAGE_SOURCE) return;
       if (m.type === 'lesson') setLesson(m);
+      else if (m.type === 'caption' && e.source === window.parent) document.documentElement.classList.toggle('stage-caption', m.visible);
       else if ((m.type === 'guideShot' || m.type === 'practiceShot') && e.source === window.parent && e.ports[0]) {
         const port = e.ports[0];
         Promise.resolve().then(() => m.type === 'practiceShot' ? book.current?.practiceShot(m.base, m.key) : book.current?.guideShot(m.position)).catch(() => undefined).then(image => {
@@ -75,11 +76,11 @@ function App(): JSX.Element {
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
   const onBookmarkUndo = useCallback(() => post({ type: 'bookmark', action: 'undo' }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean) => post({ type: 'read', k, s, parts, nos, page, info, guideStep, guideMethod, hint }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean | 'peek') => post({ type: 'read', k, s, parts, nos, page, info, guideStep, guideMethod, hint: !!hint, peek: hint === 'peek' }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: Extract<FromStage, { type:'readParts' }>['english']) => post({ type: 'readParts', parts, nos, page, info, english }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);
-  const onMaterial = useCallback((page: string, revision: string, generation?: string) => post({ type: 'material', page, revision, generation }), []);
+  const onMaterial = useCallback((page: string, revision: string, generation?: string, series?: string[]) => post({ type: 'material', page, revision, generation, series }), []);
   const onPreview = useCallback((preview: StagePreview) => post({ type: 'peek', ...preview }), []);
   const onBookShot = useCallback((box: Box, image: string, space?: PhotoSpace) => post({ type: 'shot', box, image, space }, courseView), [courseView]);
   const onLessonSubmit = useCallback((image?: string) => post({ type: 'submit', image }, courseView), [courseView]);

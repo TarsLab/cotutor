@@ -51,7 +51,7 @@ async function probe() {
       if (z.id !== '76-1.3') return;
       const method = z.explanation.methods.find(m => m.id === '配十');
       method.steps = method.steps.slice(0, 2);
-      method.steps[1] = { ...method.steps[1], say: '上版第二步。', caption: '上版第二步。' };
+      method.steps[1] = { ...method.steps[1], say: '旧版第二步。', caption: '旧版第二步。' };
     });
     await route.fulfill({ json: { ...model, family: false, previous } });
   });
@@ -61,9 +61,9 @@ async function probe() {
   await second.waitFor();
   const compare = review.getByRole('button', { name: '对照上版' });
   await compare.click();
-  assert.equal(await review.locator('.side.before .cap-line').innerText(), '上版第二步。');
-  assert.notEqual(await review.locator('.side.now .cap-line').innerText(), '上版第二步。');
-  assert.match(await review.locator('.steps .step.cur .say del').first().innerText(), /上版第二步/);
+  assert.equal(await review.locator('.side.before .cap-line').innerText(), '旧版第二步。');
+  assert.notEqual(await review.locator('.side.now .cap-line').innerText(), '旧版第二步。');
+  assert.match(await review.locator('.steps .step.cur .say del').first().innerText(), /旧版第二步/);
   assert.match(await review.locator('.steps .step[data-step="1"] .tags').innerText(), /待复核/);
   assert.match(await review.locator('.rail .change').first().innerText(), /待复核/);
   await review.locator('.steps .step[data-step="2"]').click();

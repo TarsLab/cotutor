@@ -239,6 +239,13 @@ export function shareAt(steps: Steps, index: number, fraction: number): number[]
   return piles;
 }
 
+/** 一句话摆好几组时，孩子端和提问定格按同一时刻数已经摆好的组。单次添减仍整组显示。 */
+export function groupsAt(g: NonNullable<Steps[number]['groups']>, fraction: number): number {
+  const diff = g.to - g.from;
+  if (Math.abs(diff) < 2) return g.to;
+  return g.from + Math.sign(diff) * Math.floor(Math.abs(diff) * Math.max(0, Math.min(1, fraction / .88)));
+}
+
 function compile(e: BookExplanation, start: number): BookMathTool | string | undefined {
   const main = e.methods[0], step = main.steps[start], cue = step?.tool;
   const firstCue = main.steps[0].tool;
@@ -270,8 +277,21 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   if (cue.kind === 'mark') return compileMark(e, cue, part);
   if (cue.kind === 'groups') {
     const g = step.groups;
-    if (!g || g.each > 10 || part.some(({ groups: p }) => p && (p.each !== g.each || p.from > 12 || p.to > 12 || Math.abs(p.to - p.from) !== 1)))
-      return '分组须从原图开始，每组至多10个，至多12组，每次添减一整组';
+    if (!g || g.each > 10 || part.some(({ groups: p }) => p && (p.each !== g.each || p.from > 12 || p.to > 12)))
+      return '分组每组至多10个，至多12组，只能整组添减';
+    if (g.from === g.to) {
+      // 静态起步表示从这幅图接着摆。直接添减的旧题则允许用两种起点凑到同一组数。
+      let n = g.from, changed = false;
+      for (const [i, { groups: p }] of part.entries()) {
+        if (!p) continue;
+        if (p.from !== n) return '接着摆的组数须和前一步相同';
+        if (i >= (step.hintSteps ?? 0) && p.to !== n) changed = true;
+        n = p.to;
+      }
+      if (!changed) return '分组提示后还须留一步给孩子整组添减';
+    } else if (part.some(({ groups: p }) => p && Math.abs(p.to - p.from) !== 1)) {
+      return '直接添减的分组每次变一整组';
+    }
     return { mode: 'groups', each: g.each, from: g.from };
   }
   if (cue.kind === 'jump') {

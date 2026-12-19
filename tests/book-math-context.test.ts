@@ -50,6 +50,16 @@ const group = pick('76-1.4', '左'), right = pick('76-1.4', '右');
 assert.match(group.where, /小问「左」.*摆一摆/u);
 assert.match(group.reference, /左栏.*每组6个/u);
 assert.doesNotMatch(group.reference, /中栏|右栏|八个/u);
+const staged = structuredClone(group);
+const [firstGroup, lastGroup] = staged.explanation.methods[0].steps;
+firstGroup.groups = { each: 6, from: 1, to: 1 };
+lastGroup.groups = { each: 6, from: 1, to: 5 };
+lastGroup.say = '再接着摆。';
+assert.match(screen(staged, 'hint', 0, 1), /图上有 1 组/);
+const midway = screen(staged, 'part', 1, .44);
+assert.match(midway, /从 1 组变成 3 组/);
+assert.doesNotMatch(midway, /变成 5 组|已示范写入/);
+assert.match(screen(staged, 'part', 1, 1), /从 1 组变成 5 组.*已示范写入/);
 const counted: Steps = [
   { op: 'group', delta: 1, pose: { groups: 3 } },
   { op: 'group', delta: -1, pose: { groups: 2 }, started: 'hint', done: 'hint', visit: { method: '添减一组', clip: 'hint', done: true } },

@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
-import { arrayAt, arrayBands, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
+import { arrayAt, arrayBands, groupsAt, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { StageGuide } from './protocol.ts';
@@ -119,7 +119,7 @@ function groupLayout(g: NonNullable<Cue['groups']>, left: number) {
   const columns = Math.min(count, Math.floor((1000 - 48 + gap) / (width + gap)));
   const start = Math.min(left + 30, 1000 - 24 - (columns * (width + gap) - gap));
   const rows = Math.ceil(count / columns);
-  return { dots, pitch, inset, width, height, columns, start, gap, count, paperHeight: rows * (height + gap) };
+  return { dots, pitch, inset, width, height, columns, start, gap, paperHeight: rows * (height + gap) };
 }
 const shareHeight = 128;
 /** 上面是还没分的实物，下面是盘子。按本步结束的盘宽排，盘子里一件件添，避免每添一个就挪动实物。 */
@@ -354,7 +354,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
   const shown = method.steps.slice(play.from, step + 1), writes = new Map<string, string>();
   const marked = markedLightAt(method, play.from, step, play.fraction);
   // 一句话里先沿原图数完，再把这一问的式子写到书上。之前写过的格子始终保留。
-  const counting = marked && marked.length < (cue.light?.length ?? 0);
+  const count = cue.groups && groupsAt(cue.groups, play.fraction);
+  const counting = count !== cue.groups?.to || (marked && marked.length < (cue.light?.length ?? 0));
   for (const s of shown) {
     if (s === cue && counting) continue;
     for (const w of s.write ?? []) writes.set(w.at, w.text);
@@ -455,10 +456,10 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
         <text x={(x + to) / 2} y={y - 12} fontSize={15} textAnchor="middle">{cue.jump.label}</text>
       </g>;
     })()}
-    {groups && cue.groups && <g className="bk-guide-groups">
+    {groups && cue.groups && count !== undefined && <g className="bk-guide-groups" data-groups={count}>
       <rect x={0} y={bottom} width={1000} height={groups.paperHeight} fill="white" />
-      {Array.from({ length: groups.count }, (_, i) => {
-        const g = cue.groups!, removed = i >= g.to, added = i >= g.from;
+      {Array.from({ length: Math.max(cue.groups.from, count) }, (_, i) => {
+        const g = cue.groups!, removed = i >= count, added = i >= g.from;
         const x = groups.start + (i % groups.columns) * (groups.width + groups.gap);
         const y = bottom + 4 + Math.floor(i / groups.columns) * (groups.height + groups.gap);
         return <g key={i} opacity={removed ? .46 : 1}>

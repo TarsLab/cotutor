@@ -1,6 +1,6 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
 import {
-  arrayAt, arrayBands, gridTarget, guideEnd, guideLinks, guideStarts, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, walkZones,
+  arrayAt, arrayBands, groupsAt, gridTarget, guideEnd, guideLinks, guideStarts, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, walkZones,
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
@@ -359,9 +359,9 @@ function arrayGroups(axis: BandAxis, { height, width }: { height: number; width:
 
 type MarkTool = Extract<BookMathTool, { mode: 'mark' }>;
 type MarkCue = Extract<Cue['tool'], { kind: 'mark' }>;
-const markTitles = { week: '日历圈排', keys: '琴键圈组', fish: '小鱼圈数', blocks: '积木圈组', road: '树和路段' };
-const markSubjects = { week: '日历', keys: '琴键', fish: '小鱼', blocks: '积木', road: '树和路段' };
-const markUnits = { week: '排', keys: '组琴键', fish: '条鱼', blocks: '组积木', road: '段路' };
+const markTitles = { week: '日历圈排', keys: '琴键圈组', fish: '小鱼圈数', blocks: '积木圈组', sets: '原图圈组', road: '树和路段' };
+const markSubjects = { week: '日历', keys: '琴键', fish: '小鱼', blocks: '积木', sets: '原图', road: '树和路段' };
+const markUnits = { week: '排', keys: '组琴键', fish: '条鱼', blocks: '组积木', sets: '组', road: '段路' };
 
 /** 同一笔只圈树或只圈路段，几笔合在一起要按原来的先后说，换了单位再从第一棵、第一段数。 */
 function markNames({ subject, items }: MarkTool | MarkCue, indices: number[]) {
@@ -809,7 +809,10 @@ function frameWords(cue: Cue, previous: Cue | undefined, fraction: number, grids
   if (cue.light?.length) words.push('标亮了' + cue.light.join('、'));
   if (cue.links?.length) words.push('已经连好' + cue.links.map(([a,b]) => a + '到' + b).join('、'));
   if (cue.tint?.length) words.push('已涂红' + cue.tint.join('、'));
-  if (cue.groups) words.push(`每组 ${cue.groups.each} 个，图上从 ${cue.groups.from} 组变成 ${cue.groups.to} 组`);
+  if (cue.groups) {
+    const { each, from } = cue.groups, count = groupsAt(cue.groups, fraction);
+    words.push(`每组 ${each} 个，` + (from === count ? `图上有 ${count} 组` : `图上从 ${from} 组变成 ${count} 组`));
+  }
   if (cue.jump) words.push(`从${cue.jump.from}指向${cue.jump.to}的箭头写着「${cue.jump.label}」`);
   return words;
 }
@@ -874,7 +877,8 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     + '，' + arrayGroups(shown.axis, { height: array.rows.length, width: array.columns.length }, shown.bands.length));
   if (ride) frame.push('换乘' + clip + '中，' + rideWords(ride.tool, ride.pose));
   // 同一步先圈后写。只暂缓这一步的答案，前面写过的格子仍能看到。
-  const written = marking ? seen.slice(0, -1) : seen;
+  const grouping = cue.groups && groupsAt(cue.groups, p.fraction) !== cue.groups.to;
+  const written = marking || grouping ? seen.slice(0, -1) : seen;
   const fills = new Map(written.flatMap(s => (s.write ?? []).map(w => [w.at, w.text] as const)));
   for (const [at, value] of fills) {
     const n = zone.regions?.findIndex(r => r.id === at) ?? -1;

@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, markedLightAt, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
+  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, groupsAt, markedLightAt, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -60,6 +60,31 @@ function reject(id: string, start: number, edit: (e: BookExplanation) => void, w
   assert.match(explanationProblems(e, []).join(''), why);
   assert.equal(practiceTool(e, start), undefined);
 }
+function gradual(e: BookExplanation, from = 1, to = 5) {
+  const [first, next] = e.methods[0].steps;
+  first.groups = { each: 6, from: 1, to: 1 };
+  next.groups = { each: 6, from, to };
+}
+const growing = script('76-1.4');
+gradual(growing);
+assert.deepEqual(practiceTool(growing, 0), { mode: 'groups', each: 6, from: 1 });
+assert.deepEqual(sharingSteps(growing.methods[0]), [1]);
+const build = growing.methods[0].steps[1].groups!;
+assert.deepEqual([0, .22, .44, .66, .88, 1].map(f => groupsAt(build, f)), [1, 2, 3, 4, 5, 5]);
+assert.equal(groupsAt({ each: 2, from: 5, to: 1 }, .44), 3);
+assert.equal(groupsAt({ each: 2, from: 2, to: 3 }, 0), 3);
+reject('76-1.4', 0, e => gradual(e, 2), /前一步/);
+reject('76-1.4', 0, e => gradual(e, 1, 1), /提示后/);
+reject('76-1.4', 0, e => gradual(e, 1, 13), /12组/);
+const sets = script('79-1.2');
+const mark = sets.methods[0].steps.findIndex(s => s.tool?.kind === 'mark');
+const cue = sets.methods[0].steps[mark]?.tool;
+assert.ok(cue?.kind === 'mark');
+cue.subject = 'sets';
+const originalMark = practiceTool(sets, mark);
+assert.ok(originalMark?.mode === 'mark' && originalMark.subject === 'sets');
+check('原图横排可圈整组，点阵从一组逐次添到目标，起手不带答案', true);
+
 reject('76-1.4', 0, e => { e.methods[0].steps[1].groups!.each++; }, /整组/);
 reject('76-1.4', 0, e => { e.methods[0].steps[0].partSteps = 3; }, /跨到另一问/);
 reject('76-1.5', 9, e => { e.methods[0].steps[10].jump!.label = '+8'; }, /等距/);

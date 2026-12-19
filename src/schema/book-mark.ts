@@ -8,7 +8,7 @@ import { PermilleBoxSchema, type PermilleBox } from './regions.ts';
 
 const name = z.string().min(1).max(80);
 const box = PermilleBoxSchema.refine(([l, t, r, b]) => l < r && t < b);
-const subject = z.enum(['week', 'keys', 'fish', 'blocks', 'road']);
+const subject = z.enum(['week', 'keys', 'fish', 'blocks', 'sets', 'road']);
 const days = z.array(z.int().min(1).max(7)).min(2).max(6).optional();
 export const MarkCueSchema = z.strictObject({
   kind: z.literal('mark'), subject, at: name, items: z.array(name).min(2).max(12), trees: name.optional(), days,

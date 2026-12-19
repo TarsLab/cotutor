@@ -109,6 +109,7 @@ type GuideSteps = BookExplanation['methods'][number]['steps'];
 function distributing(steps: GuideSteps, i: number) {
   const s = steps[i];
   if (markingStep(steps, i)) return true;
+  if (s.groups && Math.abs(s.groups.to - s.groups.from) > 1) return true;
   const tool = steps[0].tool;
   if (tool?.kind === 'petals' && s.hit && (s.tint?.length ?? 0) > tool.printed) return true;
   if (s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0))) return true;

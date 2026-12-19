@@ -17,7 +17,7 @@ type Props = {
   onAction: (action: BookCutAction) => void;
 };
 
-const units = { week: '排', keys: '组琴键', fish: '条小鱼', blocks: '组积木', road: '段路' };
+const units = { week: '排', keys: '组琴键', fish: '条小鱼', blocks: '组积木', sets: '组', road: '段路' };
 export function markInstruction({ subject }: Tool) {
   if (subject === 'road') return '圈树或路，再点擦掉';
   return '点一' + units[subject] + '，也能' + (subject === 'week' ? '上下' : '左右') + '划';

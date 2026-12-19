@@ -28,7 +28,7 @@ function markChange(tool: Mark, before: number[], marks: number[], stroke?: numb
   const last = touched.at(-1);
   if (last === undefined) return '';
   const n = tool.items.length;
-  const unit = { week: '排', keys: '组琴键', blocks: '组积木', fish: '条鱼', road: '段路' };
+  const unit = { week: '排', keys: '组琴键', blocks: '组积木', sets: '组', fish: '条鱼', road: '段路' };
   const label = (i: number) => '第' + (i < n ? (i + 1) + unit[tool.subject] : (i - n + 1) + '棵树');
   const change = marks.includes(last) ? '圈上' + label(last) + '。' : '取消了' + label(last) + '的圈。';
   if (tool.trees) {

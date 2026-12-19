@@ -8,6 +8,8 @@ import { cutTiles, gridLabels, gridMode, gridStart, rideLeft } from '../../chalk
 import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
+import { cutStepsAt } from './book-practice-focus.ts';
+export { cutPracticeFocus } from './book-practice-focus.ts';
 
 type Cue = BookExplanation['methods'][number]['steps'][number];
 type Help = 'hint' | 'example';
@@ -61,7 +63,7 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   }
   // “我自己试试”和“我自己试了，还是不会”对按钮的要求相反。只管这一轮，孩子仍可自己点题下的帮助。
   const intent = /^(你|老师)?先?等(等|一下|一会儿?)(我)?[吧呀]?$/u.test(last) ? clauses.at(-2) ?? '' : last;
-  const solo = /(?:(?:自己|独立)(?:先|再|来)?|让我先?)(?:来|分组|换车|连线|染花|([试数圈移拼摆跳分换连染涂想做算讲])(?:一?\1)?看?)(?:一下|一会儿?)?[吧呀啊]?$/u.test(intent)
+  const solo = /(?:(?:自己|独立)(?:先|再|来|接着|继续)?|让我先?)(?:来|分组|换车|连线|染花|([试数圈移拼摆跳分换连染涂想做算讲])(?:一?\1)?看?)(?:一下|一会儿?|下一(?:道题?|小题|题|问))?[吧呀啊]?$/u.test(intent)
     && !/不(想|会|能|要|敢|愿意)(自己|独立|让我)/u.test(intent);
   // 「给我看切线，别告诉我答案」仍然在请求一个片段，和拒绝全部帮助分开。
   const partial = /(?:别|不要|不用)(?:讲完|讲下去|(?:告诉我|(?:给我)?(?:说|讲)(?:出)?)(?:答案|结果))/u.test(intent)
@@ -675,10 +677,10 @@ function practiceStart(tool: BookMathTool) {
 export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target: GridTarget, showingGuide = false,
   options: GuideOption[] = [], at: Pick<BookCutState, 'moves' | 'open'> = state): string {
   // 按住老师签后还可能接着动手。只讲定格那一刻已落下的步子，缺少当时的记录不猜。
-  const earlier = state.moves - state.actions.length, end = at.moves - earlier;
-  if (end < 0 || end > state.actions.length || (!end && earlier)) return '没有核对到提问时的摆法。';
-  if (!at.open && !end) return '';
-  const { mode } = tool, actions = state.actions.slice(0, end);
+  const actions = cutStepsAt(state, at.moves);
+  if (!actions) return '没有核对到提问时的摆法。';
+  if (!at.open && !actions.length) return '';
+  const { mode } = tool, earlier = state.moves - state.actions.length;
   if (mode !== gridMode(state.pose)) return '';
   const [title, paper] = {
     rows: ['逐排数方格', '方格图'], slide: ['平移方格', '方格图'], stair: ['方格切拼', '拼图'],

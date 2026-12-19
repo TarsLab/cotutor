@@ -525,7 +525,7 @@ const ix = bookIndexOf();
       { say: '一共有几排？', grid: { id: '楼梯', cut: 'joined' } },
       { hit: '整排', say: '数一排。', grid: { id: '整排', tool: 'rows', lit: numbers(0, 5) }, partSteps: 2 },
       { say: '有几排？', grid: { id: '整排', lit: numbers(0, 30) } },
-      { hit: '错排', say: '第一排能怎么挪？', grid: { id: '错排', tool: 'slide', lit: numbers(0, 4) }, partSteps: 2 },
+      { hit: '错排', say: '第一排能怎么挪？', grid: { id: '错排', tool: 'slide', lit: numbers(0, 4) }, hintSteps: 1, partSteps: 2 },
       { say: '再看看。', grid: { id: '错排', moves: numbers(0, 4).map(i => [i, -2, 0]) } },
     ] }],
   };
@@ -536,7 +536,7 @@ const ix = bookIndexOf();
   const draft = draftKey(question);
   const practice = { base: mbase, key: draft + '/0', revision };
   const answer = Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex');
-  const submit = async (position: typeof practice, image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '') => {
+  const submit = async (position: typeof practice & { cut?: { moves: number; open: boolean } }, image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '') => {
     now = new Date(now.getTime() + 60000);
     const window = await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: question.box, image: JPG });
     check('交题前另有一张窗图', window?.shot);
@@ -636,21 +636,25 @@ const ix = bookIndexOf();
   await ctx.runner.boardEvent(M, date, { ...peek, done: true });
   const watching = await askFrame('我刚才是怎么转的？', false, JPG, { ...frame, from: 3, origin: 3, step: 3, clip: 'peek' });
   check('看切线时追问，老师能分清讲解画面和先前的摆法', watching.prompt.includes('楼梯已画出切线')
-    && /眼前是随书讲解.*逆时针转了四分之一圈/u.test(watching.prompt) && !watching.prompt.includes('拼成5行5列'));
+    && /眼前是随书讲解.*逆时针转了四分之一圈/u.test(watching.prompt) && !/拼成5行5列|动手对照/u.test(watching.prompt));
   await cut({ op: 'move', x: 5, y: 0 });
   const saved = lessonPage(await readLesson(ws, M, date, mth))?.kid.cuts?.[stairs.key];
   check('随课保存先转后移及两步之间的切线提示', saved?.actions.map(a => a.op).join() === 'turn,move'
     && !saved.actions[0].visit && saved.actions[1].visit?.clip === 'peek' && saved.actions[1].visit.done
     && 'turns' in saved.pose && saved.pose.turns === 1 && saved.pose.x === 5 && saved.pose.y === 0, JSON.stringify(saved));
-  const puzzle = await submit(stairs);
-  check('交给老师的有本小问动手先后和拼成的形状', puzzle.boards?.length === 1 &&
-    /方格切拼.*逆时针转了四分之一圈.*观察段播完.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt),
-    puzzle.prompt.slice(puzzle.prompt.indexOf('孩子做的'), puzzle.prompt.indexOf('孩子做的') + 800));
   const frozen = { ...stairs, cut: { moves: 1, open: true } };
   const beforeMove = await submit(frozen, undefined, '我转到这儿了。');
-  check('开口时只转过一回，后来挪过去的那一步不夹进当时的题图', /方格切拼.*孩子最近1步.*逆时针转了四分之一圈/u.test(beforeMove.prompt)
-    && !beforeMove.prompt.includes('拼成5行5列'));
-  check('过期交题不再带出切拼过程', !(await submit(stale)).prompt.includes('方格切拼'));
+  check('按住说话后挪过去的那一步留给下一轮，转动的对照只进备课', /方格切拼.*孩子最近1步.*逆时针转了四分之一圈/u.test(beforeMove.prompt)
+    && /给老师的:[^]*动手对照.*转动/u.test(beforeMove.prompt) && !beforeMove.prompt.includes('拼成5行5列'));
+  const movedPuzzle = { ...stairs, cut: { moves: 2, open: true } };
+  const puzzle = await submit(movedPuzzle);
+  check('交给老师的有本小问动手先后和拼成的形状', puzzle.boards?.length === 1 &&
+    /方格切拼.*逆时针转了四分之一圈.*观察段播完.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt)
+    && /动手对照.*移动/u.test(puzzle.prompt),
+    puzzle.prompt.slice(puzzle.prompt.indexOf('孩子做的'), puzzle.prompt.indexOf('孩子做的') + 800));
+  const explained = await submit(movedPuzzle, undefined, '每一排都有五格。');
+  check('说出做法时保留图和过程，同一步不再单列', explained.prompt.includes('拼成5行5列') && !explained.prompt.includes('动手对照'));
+  check('过期交题不再带出切拼过程', !/方格切拼|动手对照/u.test((await submit({ ...stale, cut: frozen.cut })).prompt));
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
   const switched = await submit(right);
   check('换回口算不接上一幅图的动作，也不带切拼过程', await cut({ op: 'reset' }) === null &&
@@ -666,13 +670,18 @@ const ix = bookIndexOf();
     && (await cut({ op: 'open', mode: 'slide' }, staggered))?.say === null && await cut({ op: 'row', row: 1 }, staggered) === null);
   check('从错开的原排出发，只能移到纸边', await cut({ op: 'slide', shift: 2 }, staggered) === null
     && (await cut({ op: 'slide', shift: -2 }, staggered))?.say === null);
-  const moved = await submit(staggered);
+  const held = { ...staggered, cut: { moves: 1, open: true } };
+  for (const text of ['先让我自己试试。', '给点提示。', '换一道口头题，三排书从上到下有2、8、7本。']) {
+    const reply = await submit(held, undefined, text);
+    check('要自己来、要听提示或换口头题时不推着追问 ' + text, !reply.prompt.includes('动手对照'));
+  }
+  const moved = await submit(held);
   check('新图只移动第一排，交题只讲本问', /平移方格.*第1排向左移2格.*3排已对齐，每排4格/u.test(moved.prompt)
-    && !/方格切拼|逐排数方格/u.test(moved.prompt));
+    && /动手对照.*靠右2格.*对齐/u.test(moved.prompt) && !/方格切拼|逐排数方格/u.test(moved.prompt));
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
-  const counted = await submit(aligned);
-  check('回来交题保留点排顺序，不把其他两幅的操作带过来', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
-    && !/平移方格|方格切拼/u.test(counted.prompt));
+  const counted = await submit({ ...aligned, cut: { moves: 2, open: false } }, undefined, '给点提示。');
+  check('点排没有预制提示，口头引导仍有本问的动手对照，不带其他两幅图', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
+    && /动手对照.*第1排亮了/u.test(counted.prompt) && !/平移方格|方格切拼/u.test(counted.prompt));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));
   await teacher.close();

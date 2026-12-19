@@ -2,7 +2,7 @@
 /** 复查数学随书提示。按本轮小问给老师备课，解析正式气泡后，模拟孩子点一次，再独立做新题。
  * --pack <成品> --cases <合成用例> --out <空目录> 默认离线。--replay <老师回答数组> 可离线复放。
  * --live-brain --max-calls <上限> 才请求文字模型。--after-only 复用旧对照时省掉无帮助组。
- * played 可设定一个已经点开的片段。学生看不到讲法菜单、核对条件或别组的回答。 */
+ * moves 还原本问动手过程，played 可设定随后点开的片段。学生看不到讲法菜单、核对条件或别组的回答。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,13 +10,13 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { fitSection, sectionActs } from '../src/board/lesson-fit.ts';
-import { lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
+import { cutStateKey, lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
 import { parseBoard } from '../src/board/parse.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { parseActivity, renderTutorSection } from '../src/runtime/activity.ts';
-import { bookGuideContext, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from '../src/runtime/context/book-explanation.ts';
-import { BookGuidePositionSchema, guideEnd, walkZones } from '../src/schema/index.ts';
+import { bookGuideContext, cutPracticeFocus, cutPracticeNote, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from '../src/runtime/context/book-explanation.ts';
+import { BookCutActionSchema, BookGuidePositionSchema, guideEnd, walkZones } from '../src/schema/index.ts';
 import { askStudent } from './_book-student.mjs';
 
 const string = { type: 'string' };
@@ -30,7 +30,8 @@ const text = z.string().trim().min(1);
 const input = z.strictObject({
   source: z.string().regex(/^[0-9a-f]{64}$/),
   trials: z.array(z.strictObject({
-    zone: text, hit: text, original: text, first: text, check: text,
+    zone: text, hit: text.optional(), original: text, first: text, check: text,
+    moves: z.array(BookCutActionSchema.refine(a => a.op !== 'open', '探针按小问自动开板')).min(1).optional(),
     played: z.strictObject({
       method: text, clip: z.enum(['peek', 'hint', 'part']), closed: z.boolean(),
       pausedAt: z.int().positive().optional(),
@@ -50,14 +51,12 @@ assert(teacher);
 const student = '模拟小学二年级孩子的第一答。自己做新题，用一两句说出怎么想的，结果表示什么。觉得条件不够就说还缺什么，拿不准可以说不知道。';
 
 // 用课堂的播放记录和定格校验。pausedAt 从片段内的第一步起数，停在该步中间。
-function playback(t, ctx, page, question, methods, book) {
+function playback(t, ctx, { page, question, methods, book, pages, revision }) {
   const { method, clip, closed, pausedAt } = t.played;
   const target = ctx.options.find(o => o.target.method === method)?.target;
   assert(target, '此小问没有该讲法 ' + method);
   const end = guideEnd(methods.find(m => m.id === method).steps, target.from, clip);
   assert(end && (!pausedAt || target.from + pausedAt <= end), '播放位置越界');
-  const pages = [{ n: page.page, printed: page.printed, w: 1000, h: 1400, lines: [] }];
-  const revision = kidBookLines(input.source, pages, [page]).revision;
   const position = BookGuidePositionSchema.parse({ ...target, base: book.id, revision, clip, closed: closed || undefined,
     audio: false, done: !pausedAt, step: pausedAt ? target.from + pausedAt - 1 : end - 1, fraction: pausedAt ? 0.5 : 1 });
   const guide = bookGuideContext(position, book.id, input.source, pages, [page], closed ? question : undefined);
@@ -74,7 +73,7 @@ function prepare(t) {
   assert.equal(matches.length, 1, '题区缺失或不唯一 ' + t.zone);
   const [{ page, zone }] = matches;
   const methods = zone.explanation.methods;
-  const start = methods[0].steps.findIndex(s => s.hit === t.hit);
+  const start = t.hit ? methods[0].steps.findIndex(s => s.hit === t.hit) : 0;
   const question = { page: page.page, zone: zone.id, start, box: zone.box };
   const ctx = practiceContext(question, [page], 0);
   assert(ctx?.options.length && ctx.prep.length === ctx.options.length, '小问或备课不完整 ' + t.zone + ' ' + t.hit);
@@ -85,11 +84,24 @@ function prepare(t) {
   const key = practiceKey(question);
   const state = [ctx.where, '题面文字描述「' + t.original + '」'];
   const child = '孩子说「' + t.first + '」';
+  const pages = [{ n: page.page, printed: page.printed, w: 1000, h: 1400, lines: [] }];
+  const revision = (t.moves || t.played) && kidBookLines(input.source, pages, [page]).revision;
+  // 先动手，再播片段。每次由课状态决定有没有执行，不能拿后看的示范解释先前的动作。
+  if (t.moves) {
+    assert(!t.fresh.length, '动手追问只测老师，不能混入首次作答');
+    assert(ctx.cut, '本问没有动手教具 ' + t.zone);
+    const begin = { op: 'open', mode: ctx.cut.mode, tool: ctx.cut };
+    for (const [i, action] of [begin, ...t.moves].entries()) {
+      const next = lessonStep(sheet, { t: 'cut', key, revision, action });
+      assert(next !== sheet, key + ' 未执行第 ' + i + ' 步 ' + action.op);
+      sheet = next;
+    }
+  }
   let guide;
   if (t.played) {
     assert(!t.fresh.length, '播放后追问只测老师，不能混入首次作答');
     const { method, clip, pausedAt } = t.played;
-    guide = playback(t, ctx, page, question, methods, book);
+    guide = playback(t, ctx, { page, question, methods, book, pages, revision });
     state.push(...guide.progress);
     const event = { t: 'guided', key, method, help: clip === 'part' ? 'example' : 'hint', peek: clip === 'peek' };
     sheet = lessonStep(sheet, event);
@@ -101,9 +113,15 @@ function prepare(t) {
     const src = { book: null, practiceHelp: guide?.choices.length ? undefined : { base: book.id, key, hint: ctx.hint, ...oral.buttons } };
     return { prompt: [...oral.notes, child].join('\n'), sheet, src, methods };
   }
-  const { guidance, guidanceDone, guideVisits } = lessonPage(sheet).kid;
+  const kid = lessonPage(sheet).kid;
+  const { guidance, guidanceDone, guideVisits } = kid;
   const started = guidance?.[key], done = guidanceDone?.[key];
   if (t.played) state.push(practiceProgress(started, done), ...guideVisitNote(ctx.options, guideVisits?.[key]));
+  const cut = kid.cuts?.[cutStateKey(kid, question)], showingGuide = !!guide && !t.played.closed;
+  if (cut) {
+    const note = cutPracticeNote(cut, ctx.cut, ctx.target, showingGuide, ctx.cutOptions);
+    if (note) state.push(note);
+  }
   if (guide?.choices.length) {
     const { notes, options } = playbackOffer(t.first, guide);
     const src = { book: null, guidePage: options && book.id, guideOptions: options };
@@ -111,6 +129,10 @@ function prepare(t) {
     return { prompt, sheet, src, methods, playing: t.played };
   }
   const offer = practiceOffer(t.first, ctx.hint, started, done);
+  if (cut && !showingGuide && !offer.automatic && !offer.holdHelp) {
+    const focus = cutPracticeFocus(cut, ctx.cut, start);
+    if (focus) state.push(focus);
+  }
   const options = offer.holdHelp ? [] : ctx.options;
   const prompt = [...state, practiceOfferNote(offer, ctx.hint), ctx.reference, ...ctx.prep, ...guideMenu(options), child].join('\n');
   const src = { book: null, guideOptions: options,
@@ -185,7 +207,7 @@ if (live || replies) for (const [i, t] of input.trials.entries()) {
   results.push(result);
   const record = () => save('results', { digest, live: !!live, results });
   record();
-  console.log(t.zone, t.hit, heard.route ?? 'oral', heard.method ?? '', heard.clip ?? '');
+  console.log(t.zone, t.hit ?? '开头', heard.route ?? 'oral', heard.method ?? '', heard.clip ?? '');
   for (const [index, { task }] of t.fresh.entries()) for (const group of groups) {
     const prompt = problem(t, task, group === 'after' ? heard : undefined);
     result.students.push({ index, group, prompt, ...(live ? await ask(student, prompt) : {}) });

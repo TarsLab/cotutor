@@ -144,6 +144,46 @@ try {
     assert.match(prompt, /第3排（最后）有7/);
     assert.doesNotMatch(prompt, /片段停在|配十|看右图|字幕/);
   }
+
+  // 同一句话交两张不同的图。复放只检查老师收到的事实和听到的问题，不能拿预写的回答证明模型问得好。
+  const mark = (...indices: number[]) => ({ op: 'mark', indices });
+  const trees = {
+    zone: '80-1.1', hit: '第一段五米', original: '10棵树排成一行，相邻两棵间隔5米。第一棵到最后一棵有多远？',
+    first: '我是这样数的。', moves: [mark(9, 10, 11, 12, 13, 14, 15, 16, 17, 18)], fresh: [], check,
+  };
+  const roads = { ...trees, moves: [mark(0, 1, 2, 3, 4, 5, 6, 7, 8)] };
+  const back = { ...roads, moves: [...roads.moves, mark(9), { op: 'undo' }, { op: 'close' }] };
+  const questions = ['从你圈的第一棵走到第二棵，走了几段路？', '你圈的最后一段从哪棵走到哪棵？', '你刚才撤掉了哪个圈？'];
+  heardAgain([trees, roads, back], 'compare', questions);
+  const compare = JSON.parse(readFileSync(join(dir, 'compare/materials.json'), 'utf8'));
+  const [tree, road, undo] = compare.trials;
+  assert.match(tree.prompt, /动手对照.*10棵树、0段路/);
+  assert.match(road.prompt, /动手对照.*0棵树、9段路/);
+  assert.match(undo.prompt, /圈图已收起.*退一步.*动手对照.*退一步后.*0棵树、9段路/s);
+  for (const row of compare.trials) assert.doesNotMatch(row.prompt, /不能透露|走了几段路/);
+  const answers = JSON.parse(readFileSync(join(dir, 'compare/results.json'), 'utf8')).results;
+  for (const [i, { heard, students }] of answers.entries()) {
+    assert.equal(heard.speech, questions[i]);
+    assert.equal(heard.action, undefined);
+    assert.deepEqual(students, []);
+  }
+  const paused = { method: '数间隔', clip: 'hint', pausedAt: 1 };
+  heardAgain([
+    { ...trees, first: '我想自己试试。' }, { ...trees, first: '给点提示。' },
+    { ...trees, played: { ...paused, closed: false } }, { ...trees, played: { ...paused, closed: true } },
+    { ...trees, first: '换口头题，三排书从上到下有2、8、7本。' },
+    { ...trees, zone: '74-1.3', hit: '七乘三', original: '把荷叶和莲花连起来。', moves: [{ op: 'link', leaf: 1, flower: 0 }] },
+  ], 'focus');
+  const [wait, help, playing, returned, oral, linked] = JSON.parse(readFileSync(join(dir, 'focus/materials.json'), 'utf8')).trials;
+  for (const row of [wait, help, playing]) {
+    assert.match(row.prompt, /最后圈了10棵树/);
+    assert.doesNotMatch(row.prompt, /动手对照/);
+  }
+  assert.match(playing.prompt, /圈图暂时收起.*当时本小问还没有播放记录/);
+  assert.match(returned.prompt, /圈图正在显示.*当时本小问还没有播放记录.*动手对照/s);
+  assert.doesNotMatch(oral.prompt, /动手对照|圈图|最后圈了|数间隔/);
+  assert.match(linked.prompt, /动手对照.*七乘三.*21的莲花/);
+  assert.throws(() => heardAgain([{ ...trees, moves: [mark(0, 9)] }], 'mixed'), /未执行第 1 步 mark/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

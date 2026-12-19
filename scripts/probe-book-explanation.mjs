@@ -373,11 +373,13 @@ async function probe() {
       await page.locator('#st-guide-close').tap();
       await panel.waitFor({ timeout: 6000 });
     }
-    async function submit(label, pattern) {
+    async function submit(label, pattern, compare) {
       const { run, image } = await submitTool(label);
       const text = run.prompt.match(pattern)?.[0];
       assert.ok(text, label + ' ' + run.prompt.slice(-2100));
-      if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), text + '\n');
+      const focus = compare && run.prompt.match(compare)?.[0];
+      if (compare) assert.ok(focus, label + ' 备课缺少动手对照 ' + run.prompt.slice(-1800));
+      if (out) writeFileSync(join(out, engine + '-' + label + '过程.txt'), [text, focus].filter(Boolean).join('\n') + '\n');
       return image;
     }
     const panelShot = label => out && panel.screenshot({ path: join(out, engine + '-' + label + '.png') });
@@ -420,7 +422,8 @@ async function probe() {
       await button('undo').tap(); await marks(4);
       await stroke(1, 2); await marks(4, 1, 2);
       await panelShot('日历圈排');
-      await submit('交日历', /日历圈排，孩子.*圈第5排.*退一步.*圈第2、3排.*第5排只有29、30日.*还没圈。/u);
+      await submit('交日历', /日历圈排，孩子.*圈第5排.*退一步.*圈第2、3排.*第5排只有29、30日.*还没圈。/u,
+        /动手对照.*第5排圈着.*印了2天.*第2排印了7天。/u);
       await start('74-1.2', 1, 'week'); await marks();
       await at(0).tap(); await marks(0);
       await play('hint', '.bk-guide-light', '两个星期的提示', 2);
@@ -450,6 +453,7 @@ async function probe() {
       const prompt = await ask('圈鱼示范中提问', false, false);
       assert.ok(prompt.includes('小鱼示范中，标亮第' + [1, 2, 3, 4, 5].slice(0, n).join('、') + '条鱼'), prompt.slice(-1900));
       assert.match(prompt, /孩子的圈图暂时收起.*最后圈了3条鱼/u);
+      assert.doesNotMatch(prompt, /动手对照/u, '示范中不把孩子上一笔当作眼前的变化');
       if (await guide.isVisible()) await page.locator('#st-guide-close').tap();
       await marks(0, 1, 4);
       await start('79-1.2', 2, 'blocks'); await marks();
@@ -488,7 +492,8 @@ async function probe() {
       await ink.waitFor({ state: 'attached' });
       assert.ok(await ink.evaluate(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0)));
       await shot('树和路段原图');
-      const street = await submit('交树和路段', /树和路段，孩子.*圈第1、2棵树.*圈第1、2、3段路.*重来.*退一步.*最后圈了2棵树、3段路.*还没圈。/u);
+      const street = await submit('交树和路段', /树和路段，孩子.*圈第1、2棵树.*圈第1、2、3段路.*重来.*退一步.*最后圈了2棵树、3段路.*还没圈。/u,
+        /动手对照.*取消了第10棵树的圈。现在圈着2棵树、3段路。/u);
       const colors = await samples(street, [
         ...items.map(([l, t, r]) => [(l + r) / 2, t + 2 / aspect]),
         ...trees.map(([l, t, , b]) => [l - 4, (t + b) / 2]),

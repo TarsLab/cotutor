@@ -18,7 +18,12 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   /** 应用把页交给老师的那一轮(上下文包里有 board: 的那条);told = 这一轮把哪几页印的字给了老师(页的笔记的 id) */
   z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional(), guide: z.string().optional(),
     /** 只记这轮单列给老师的教具步号。摆法仍归课状态，旧话题没有这一项。 */
-    compared: z.object({ base: z.string(), key: z.string(), revision: z.string(), moves: z.int().positive() }).optional() }),
+    compared: z.object({ base: z.string(), key: z.string(), revision: z.string(), moves: z.int().positive() }).optional(),
+    /** 这一轮交来的小问。连线、染色共用教具，问答仍分小问。oralJob 指向老师或孩子提出口头题的那一轮。 */
+    practice: z.object({
+      base: z.string(), key: z.string(), revision: z.string(), generation: z.string().optional(),
+      moves: z.int().nonnegative().optional(), playback: z.string().optional(), oralJob: z.string().optional(),
+    }).optional() }),
   /** 课本做底:孩子自己挪了、放大了窗,停下来的地方(应用照课本说成一句:「第 55 页:第 7 段」);base = 「册子#课」 */
   z.object({ at: z.string().min(1), k: z.literal('view'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),
   /**

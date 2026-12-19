@@ -40,16 +40,25 @@ export function oralRowNote(text: string): string | undefined {
   return '孩子口述的题目从上到下共' + values.length + '排。' + ordered.join('，') + '。';
 }
 
+/** 口头换题不会改变页面选中的小问。答口头题时提到「按书上的方法」仍然在说这道题。 */
+function onOralProblem(words: string, continuing = false) {
+  const target = words.match(/口头(?:的|[这那]道)?题|书上|课本|原图|原题|原来那道题|回到?草稿/gu)?.at(-1);
+  if (!target) return continuing;
+  if (target.startsWith('口头')) return true;
+  if (!continuing) return false;
+  const back = /(?<!别|不|不要|不用|不想)(?:回到?|换回|再看|接着做|我问的是)(?:书上|课本|原图|原题|原来那道题|草稿)/u;
+  const named = /(?:书上|课本上?)的?(?:提示|讲解)|(?:^|[，。])(?:书上|课本上?|原题|原图)(?:的?[这那](?:一?道)?题|[，。]|我)/u;
+  return !back.test(words) && !named.test(words);
+}
+
 /** 只用孩子这次的原话认明确求助。单交草稿、说得含糊时，是否卡住仍由老师看图判断。
  * 提示没有单独编好时先让老师口头引导。孩子点名要听哪一段，随时可以重听。 */
-export function practiceOffer(text: string, hint: boolean, started?: Help, done?: Help): {
+export function practiceOffer(text: string, hint: boolean, started?: Help, done?: Help, answering = false): {
   next: Help | null; automatic: boolean; holdHelp?: true; oral?: true;
 } {
   const words = text.replace(/[\s「」“”]/gu, '');
   const none = { next: null, automatic: false };
-  // 口头换题不会改变页面选中的小问。按这句话最后指明的题来处理，不把口头求助标到旧题上。
-  const target = words.match(/口头(?:的|[这那]道)?题|书上|课本|原图/gu)?.at(-1);
-  if (target?.startsWith('口头')) return { ...none, holdHelp: true, oral: true };
+  if (onOralProblem(words)) return { ...none, holdHelp: true, oral: true };
   // 只认结尾直接提出的请求。“我来讲一讲”和“听讲解还是不会”都不是让老师重播。
   const clauses = words.split(/[，。？！、,.!?～]+/u).filter(s => s && !/^(好吗|可以吗|行吗)$/u.test(s));
   const last = clauses.at(-1) ?? '';
@@ -76,8 +85,10 @@ export function practiceOffer(text: string, hint: boolean, started?: Help, done?
   if (done === 'example' || declined || explaining) return none;
   const showExample = done === 'hint' || started === 'example' || (!hint && again);
   const next: Help | null = showExample ? 'example' : hint ? 'hint' : null;
-  const stuck = again || /(?<!会)不会(了|做|算|写|呀|啊|呢|[，。？！,.!?]|$)|不知道(从哪|怎么|该怎么)|卡住|想不出来|做不出|算不出|帮帮我/u.test(words);
-  return { next, automatic: !!next && stuck };
+  const requestHelp = /不知道从哪|帮帮我/u.test(words);
+  const stuck = again || /(?<!会)不会(了|做|算|写|呀|啊|呢|[，。？！,.!?]|$)|不知道(怎么|该怎么)|卡住|想不出来|做不出|算不出/u.test(words);
+  // 「还是不会」也可能只是在回答刚才的问句。点名要听提示或讲解的请求已在前面处理。
+  return { next, automatic: !!next && (requestHelp || (stuck && !answering)) };
 }
 
 export function practiceOfferNote({ next, automatic, holdHelp }: ReturnType<typeof practiceOffer>, hint: boolean): string {
@@ -88,14 +99,18 @@ export function practiceOfferNote({ next, automatic, holdHelp }: ReturnType<type
   return '要标出建议，本小问只可用 [[建议 ' + (next === 'hint' ? '提示' : '讲解') + ']]。想让孩子自己选，气泡可选' + buttons + '。';
 }
 
-/** 是否转到口头题只看这次的话。讲解可能还开着，题图也可能没交上来。 */
-export function oralPractice(text: string) {
-  const { oral, ...buttons } = practiceOffer(text, false);
-  if (!oral) return;
+/** 老师刚出口头题，孩子可以直接答。孩子自己换题或回到书上，按这次点名的题处理。 */
+export function oralPractice(text: string, prior?: { job: string; text?: string; rows?: string; followup?: string }) {
+  const words = text.replace(/[\s「」“”]/gu, '');
+  if (!onOralProblem(words, !!prior)) return;
+  const buttons = { next: null, automatic: false, holdHelp: true as const };
   const notes = [practiceOfferNote(buttons, false), '孩子在说口头题。书页和附图只属于原题。'];
-  const rows = oralRowNote(text);
+  const continuing = /(?:换|另|再)(?:来|出)?一?道?口头题/u.test(words) ? undefined : prior;
+  if (continuing?.text) notes.push('刚出的口头题「' + continuing.text + '」');
+  if (continuing?.followup) notes.push('上一轮你问「' + continuing.followup + '」');
+  const rows = oralRowNote(text) ?? continuing?.rows;
   if (rows) notes.push(rows);
-  return { notes, buttons };
+  return { notes, buttons, oralJob: continuing?.job };
 }
 
 /** 一条参考答案可跨几格。只取本小问覆盖的整条，没标答案的题从配套示范里摘算式或讲法。 */

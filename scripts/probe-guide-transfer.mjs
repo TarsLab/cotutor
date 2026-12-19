@@ -2,7 +2,8 @@
 /** 复查数学随书提示。按本轮小问给老师备课，解析正式气泡后，模拟孩子点一次，再独立做新题。
  * --pack <成品> --cases <合成用例> --out <空目录> 默认离线。--replay <老师回答数组> 可离线复放。
  * --live-brain --max-calls <上限> 才请求文字模型。--after-only 复用旧对照时省掉无帮助组。
- * moves 还原本问动手过程，played 可设定随后点开的片段。学生看不到讲法菜单、核对条件或别组的回答。 */
+ * moves 还原本问动手过程，played 可设定随后点开的片段，asked 是孩子开口前老师的追问原稿。
+ * 学生看不到讲法菜单、核对条件或别组的回答。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { parseBoard } from '../src/board/parse.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { parseActivity, renderTutorSection } from '../src/runtime/activity.ts';
+import { practiceReply, practiceTurn } from '../src/runtime/context/book-practice-reply.ts';
 import { bookGuideContext, cutPracticeFocus, cutPracticeNote, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from '../src/runtime/context/book-explanation.ts';
 import { BookCutActionSchema, BookGuidePositionSchema, guideEnd, walkZones } from '../src/schema/index.ts';
 import { askStudent } from './_book-student.mjs';
@@ -30,7 +32,7 @@ const text = z.string().trim().min(1);
 const input = z.strictObject({
   source: z.string().regex(/^[0-9a-f]{64}$/),
   trials: z.array(z.strictObject({
-    zone: text, hit: text.optional(), original: text, first: text, check: text,
+    zone: text, hit: text.optional(), original: text, first: text, check: text, asked: text.optional(),
     moves: z.array(BookCutActionSchema.refine(a => a.op !== 'open', '探针按小问自动开板')).min(1).optional(),
     played: z.strictObject({
       method: text, clip: z.enum(['peek', 'hint', 'part']), closed: z.boolean(),
@@ -85,7 +87,7 @@ function prepare(t) {
   const state = [ctx.where, '题面文字描述「' + t.original + '」'];
   const child = '孩子说「' + t.first + '」';
   const pages = [{ n: page.page, printed: page.printed, w: 1000, h: 1400, lines: [] }];
-  const revision = (t.moves || t.played) && kidBookLines(input.source, pages, [page]).revision;
+  const revision = (t.moves || t.played || t.asked) && kidBookLines(input.source, pages, [page]).revision;
   // 先动手，再播片段。每次由课状态决定有没有执行，不能拿后看的示范解释先前的动作。
   if (t.moves) {
     assert(!t.fresh.length, '动手追问只测老师，不能混入首次作答');
@@ -107,17 +109,26 @@ function prepare(t) {
     sheet = lessonStep(sheet, event);
     if (!pausedAt) sheet = lessonStep(sheet, { ...event, done: true });
   }
-  const oral = oralPractice(t.first);
+  const kid = lessonPage(sheet).kid;
+  const cut = kid.cuts?.[cutStateKey(kid, question)], showingGuide = !!guide && !t.played.closed;
+  let reply;
+  if (t.asked) {
+    assert(!showingGuide && !t.fresh.length, '答追问只测回草稿后的老师');
+    const { section } = fitSection(parseBoard(t.asked).section, sheet, { book: null });
+    const last = { job: '前一轮', from: 'kid', thread: '试做', result: 'ok', section };
+    const practice = practiceTurn({ base: book.id, key, revision, cut }, question, kid);
+    reply = practiceReply({ job: last.job, practice }, practice, { last }, false);
+    assert(reply, '上一轮没有以追问结束');
+  }
+  const oral = oralPractice(t.first, reply?.oral);
   if (oral) {
     assert(!t.fresh.length, '口头题追问只测老师');
     const src = { book: null, practiceHelp: guide?.choices.length ? undefined : { base: book.id, key, hint: ctx.hint, ...oral.buttons } };
     return { prompt: [...oral.notes, child].join('\n'), sheet, src, methods };
   }
-  const kid = lessonPage(sheet).kid;
   const { guidance, guidanceDone, guideVisits } = kid;
   const started = guidance?.[key], done = guidanceDone?.[key];
   if (t.played) state.push(practiceProgress(started, done), ...guideVisitNote(ctx.options, guideVisits?.[key]));
-  const cut = kid.cuts?.[cutStateKey(kid, question)], showingGuide = !!guide && !t.played.closed;
   if (cut) {
     const note = cutPracticeNote(cut, ctx.cut, ctx.target, showingGuide, ctx.cutOptions);
     if (note) state.push(note);
@@ -128,8 +139,9 @@ function prepare(t) {
     const prompt = [...state, ...ctx.prep, ...notes, child].join('\n');
     return { prompt, sheet, src, methods, playing: t.played };
   }
-  const offer = practiceOffer(t.first, ctx.hint, started, done);
-  if (cut && !showingGuide && !offer.automatic && !offer.holdHelp) {
+  const offer = practiceOffer(t.first, ctx.hint, started, done, !!reply?.note);
+  if (reply?.note) state.push(reply.note);
+  else if (cut && !showingGuide && !offer.automatic && !offer.holdHelp) {
     const focus = cutPracticeFocus(cut, ctx.cut, start);
     if (focus) state.push(focus);
   }

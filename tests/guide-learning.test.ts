@@ -184,6 +184,22 @@ try {
   assert.doesNotMatch(oral.prompt, /动手对照|圈图|最后圈了|数间隔/);
   assert.match(linked.prompt, /动手对照.*七乘三.*21的莲花/);
   assert.throws(() => heardAgain([{ ...trees, moves: [mark(0, 9)] }], 'mixed'), /未执行第 1 步 mark/);
+
+  const asked = '为什么改圈树中间的路？\n\n## 家长\n不能透露的记录';
+  const similar = '换一道口头题。四根柱子排成一排，相邻两根相隔两米。从第一根到最后一根有多远？';
+  heardAgain([
+    { ...roads, asked, first: '两棵树之间才有一个五米。' },
+    { ...roads, asked, first: '我还是不会。' },
+    { ...roads, asked: similar, first: '六米。' },
+  ], 'reply', ['好，你接着来。', '手指从第一棵树出发，走到哪儿算一段？', '你怎么想到的？[[建议 提示]]']);
+  const replies = JSON.parse(readFileSync(join(dir, 'reply/materials.json'), 'utf8')).trials;
+  for (const row of replies) assert.doesNotMatch(row.prompt, /动手对照|不能透露|说完后标出/);
+  for (const row of replies.slice(0, 2)) assert.match(row.prompt, /最后圈了.*9段路.*上一轮你问「为什么改圈树中间的路？/su);
+  assert.match(replies[2].prompt, /刚出的口头题.*四根柱子.*孩子说「六米。」/su);
+  assert.doesNotMatch(replies[2].prompt, /数间隔|最后圈了|备课核对|树/);
+  const heardReplies = JSON.parse(readFileSync(join(dir, 'reply/results.json'), 'utf8')).results;
+  for (const row of heardReplies) assert.equal(row.heard.action, undefined);
+  assert.throws(() => heardAgain([{ ...roads, asked: '好，你接着来。' }], 'finished'), /没有以追问结束/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

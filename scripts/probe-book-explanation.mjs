@@ -7,7 +7,7 @@
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
- * --cut 单验第 76 页三图的点排、平移、切拼与交题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
+ * --cut 验第 76 页三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -161,7 +161,7 @@ async function probe() {
     await shot(label);
     return image;
   }
-  async function ask(label, closed = false, cutGrid = true) {
+  async function speak(label) {
     const count = await page.evaluate(() => window.guideTurns.length);
     const button = await page.locator('#cv-hold').boundingBox();
     await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
@@ -193,6 +193,10 @@ async function probe() {
     const turn = await page.evaluate(() => window.guideTurns.at(-1));
     const root = join(temp, 'service', '.sandbox', 'ws');
     const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    return { run, root, tiles };
+  }
+  async function ask(label, closed = false, cutGrid = true) {
+    const { run, root, tiles } = await speak(label);
     assert.ok(run.prompt.includes(closed ? '本轮第一张附图是选中的题目和孩子的草稿' : '本轮第一张附图是提问时书上的定格画面。'), run.prompt);
     const image = join(root, run.boards[0]);
     const jpeg = readFileSync(image);
@@ -971,6 +975,28 @@ async function probe() {
     assert.ok(controls.y + controls.height <= caption.y, '老师追问时，字幕不遮拼图按钮');
     if (out) await page.waitForTimeout(350); // 等字幕淡入后再留图。
     await shot('老师追问');
+    // 字幕收起再答，避免打断。孩子仍在原图上，不必每轮重复「口头题」。
+    async function reply(words, waitingFor) {
+      await page.locator('#cv-cap.on').waitFor({ state: 'hidden' });
+      await service.enqueueTranscript(words);
+      const { run } = await speak(words);
+      await page.waitForFunction(s => document.querySelector('#cv-cap.on')?.textContent.includes(s), waitingFor, { timeout: 12000 });
+      assert.equal(await stage.locator('[data-suggested]').count(), 0);
+      await position(5, 0, 1);
+      return run.prompt;
+    }
+    const reasoning = await reply('格子没多没少，我想再试一道。', '现在一共几格');
+    assert.match(reasoning, /上一轮你问.*移动前后方格一样多/u);
+    assert.doesNotMatch(reasoning, /动手对照/u);
+    if (out) await page.waitForFunction(() => getComputedStyle(document.querySelector('#cv-cap')).opacity === '1');
+    await shot('换一道口头题');
+    const total = await reply('我数了六格。', '怎么想到六格');
+    const reason = await reply('三格加三格，挪一下也没有变。', '接着来');
+    for (const answer of [total, reason]) {
+      assert.match(answer, /刚出的口头题.*两排方格，每排三格/u);
+      assert.doesNotMatch(answer, /动手对照|方格切拼，孩子|备课核对/u);
+    }
+    assert.match(reason, /上一轮你问.*怎么想到六格/u);
     // 同一道题的三幅图共用草稿，但操作、讲解起点和交给老师的附图要按小问切换。
     async function switchGrid(name, label) {
       await button('close').tap();
@@ -1046,9 +1072,9 @@ async function probe() {
     await rows('');
     await button('undo').tap();
     await rows('2,0,1');
-    assert.equal(await page.evaluate(() => window.guideTurns.length), 3, '只在三次交题时叫老师');
+    assert.equal(await page.evaluate(() => window.guideTurns.length), 6, '三次交题、三次开口才叫老师');
     assert.deepEqual(failures, []);
-    console.log(engine + ' 通过。第 76 页逐排数、移动两排、楼梯切拼，撤回、重来、提示和示范后继续、平板和手机转屏、换问再回、三份题图和操作过程。');
+    console.log(engine + ' 通过。第 76 页逐排数、移动两排、楼梯切拼，撤回、重来、提示和示范后继续、平板和手机转屏、换问再回、三次交图、答追问和两轮口头题。');
     return;
   }
   // 临时家庭里鼠标充当 Pencil，手指轻点仍走原来的触摸路径。

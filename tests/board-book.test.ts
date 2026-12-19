@@ -536,11 +536,12 @@ const ix = bookIndexOf();
   const draft = draftKey(question);
   const practice = { base: mbase, key: draft + '/0', revision };
   const answer = Buffer.from('ffd8ffe000104a46494600010100000200020000ffd9', 'hex');
-  const submit = async (position: typeof practice & { cut?: { moves: number; open: boolean } }, image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '') => {
+  const submit = async (position: typeof practice & { cut?: { moves: number; open: boolean } },
+    image = 'data:image/jpeg;base64,' + answer.toString('base64'), text = '', opts?: Parameters<typeof kidSend>[3]) => {
     now = new Date(now.getTime() + 60000);
     const window = await ctx.runner.boardEvent(M, date, { ...onPage, k: 'shot', box: question.box, image: JPG });
     check('交题前另有一张窗图', window?.shot);
-    const sent = await kidSend(ctx, M, { ...(!text ? { action: 'submit' } : {}), text, thread: mth, practice: position, image });
+    const sent = await kidSend(ctx, M, { ...(!text ? { action: 'submit' } : {}), text, thread: mth, practice: position, image }, opts);
     await mwait();
     const section = mIndex().messages.find(m => m.job === sent.json.job)?.section;
     const acts = [...(section?.acts ?? []), ...(section?.lines.flatMap(l => l.acts ?? []) ?? [])];
@@ -678,8 +679,37 @@ const ix = bookIndexOf();
   const moved = await submit(held);
   check('新图只移动第一排，交题只讲本问', /平移方格.*第1排向左移2格.*3排已对齐，每排4格/u.test(moved.prompt)
     && /动手对照.*靠右2格.*对齐/u.test(moved.prompt) && !/方格切拼|逐排数方格/u.test(moved.prompt));
+  const stuck = await submit(held, undefined, '挪完了，我还是不会。');
+  check('回答只接上轮讲稿里的问句，留给老师口头提示，不把家长段或自动建议带进来',
+    /上一轮你问.*挪完以后，方格总数会变吗？/u.test(stuck.prompt) && !/移动前后的区别|动手对照|说完后标出/u.test(stuck.prompt)
+    && !stuck.suggestion && !stuck.bubble);
+  const requestedHint = await submit(held, undefined, '给点提示。');
+  check('口头提示后点名要听片段，仍可标出本小问的提示', requestedHint.prompt.includes('这一排现在有几格？') && requestedHint.suggestion?.k === '建议'
+    && requestedHint.suggestion.key === held.key && requestedHint.suggestion.help === 'hint');
+
+  await submit(held);
+  check('重复交图没有口头回答', !(await submit(held)).prompt.includes('上一轮你问'));
+  const interrupted = await submit(held, undefined, '我还没说完。', { live: { cut: 0 } });
+  check('追问一句也没念到，不把孩子的话接成回答', interrupted.prompt.includes('cut: 0') && !interrupted.prompt.includes('上一轮你问'));
+  await submit(held);
+  const another = '格子没多没少，我想再试一道。';
+  await submit(held, undefined, another);
+  const total = await submit(held, undefined, '我数了六格。');
+  const method = await submit(held, undefined, '三格加三格，挪一下也没有变。');
+  for (const reply of [total, method]) {
+    check('只报得数、接着讲做法，口头题条件都还在，原题备课和按钮不跟来',
+      /刚出的口头题.*两排方格，每排三格。上面一排向右挪一格，现在一共几格？/u.test(reply.prompt)
+      && !/平移方格|第一排能怎么挪|动手对照/u.test(reply.prompt) && !reply.suggestion && !reply.bubble);
+  }
+  check('用新题继续追问做法，保留老师实际问过的话', method.prompt.includes('你是怎么想到六格的？'));
+  await submit(held, undefined, another);
+  const paperAgain = await submit(held, undefined, '回到书上，给点提示。');
+  check('老师刚出口头题，孩子点名回书上，恢复原图和原题建议', !paperAgain.prompt.includes('刚出的口头题')
+    && paperAgain.prompt.includes('平移方格') && paperAgain.suggestion?.k === '建议' && paperAgain.suggestion.key === held.key);
+  await submit(held);
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
   const counted = await submit({ ...aligned, cut: { moves: 2, open: false } }, undefined, '给点提示。');
+  check('同题另一个小问不带上幅图的追问', !counted.prompt.includes('上一轮你问'));
   check('点排没有预制提示，口头引导仍有本问的动手对照，不带其他两幅图', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
     && /动手对照.*第1排亮了/u.test(counted.prompt) && !/平移方格|方格切拼/u.test(counted.prompt));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });

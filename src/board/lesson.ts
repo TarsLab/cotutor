@@ -26,7 +26,7 @@
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
 import { isWork, workMove, sameWork, workValid } from '../schema/book-work-moves.ts';
-import { cutLimits, gridMode, gridStart, markStroke, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
+import { cutLimits, gridChallenge, gridMode, gridStart, markStroke, rideLeft, slideLimits } from '../chalk/kit/book-cut.ts';
 
 const LS_PAGES_MAX = 8;
 const LS_INK_MAX = 160;
@@ -384,7 +384,7 @@ function sameGridPose(a: BookGridPose, b: BookGridPose) {
   if ('cars' in a) return 'cars' in b && a.gathered === b.gathered && a.cars.length === b.cars.length
     && a.cars.every((car, i) => same(car, b.cars[i]));
   if ('rows' in a) return 'rows' in b && same(a.rows, b.rows);
-  if ('shift' in a) return 'shift' in b && a.shift === b.shift;
+  if ('shift' in a) return 'shift' in b && a.shift === b.shift && a.point === b.point && a.compare === b.compare && a.pick === b.pick;
   return 'turns' in b && a.x === b.x && a.y === b.y && a.turns === b.turns;
 }
 
@@ -439,6 +439,10 @@ function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): B
   if ('shift' in pose) {
     if (tool.mode !== 'slide') return;
     const { min, max } = slideLimits(tool);
+    if (pose.point !== undefined && (!gridChallenge(tool, pose) || !Number.isInteger(pose.point) ||
+      pose.point < 0 || pose.point >= tool.rows.length)) return;
+    if (pose.compare && pose.point === undefined) return;
+    if (pose.pick !== undefined && (!pose.compare || !Number.isInteger(pose.pick) || pose.pick < 0 || pose.pick >= tool.rows.length)) return;
     return Number.isInteger(pose.shift) && pose.shift >= min && pose.shift <= max ? pose : undefined;
   }
   if (tool.mode !== 'stair' || !Number.isInteger(pose.x) || !Number.isInteger(pose.y)
@@ -582,7 +586,16 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
       pose = { axis: bands.length ? axis : null, bands };
       break;
     }
-    case 'slide': if ('shift' in before) pose = { shift: action.shift }; break;
+    case 'slide':
+      if ('shift' in before && !before.compare && before.shift !== action.shift) pose = { shift: action.shift };
+      break;
+    case 'point': case 'pick':
+      if ('shift' in before && !!before.compare === (op === 'pick') && Number.isInteger(action.row))
+        pose = { ...before, [op]: action.row };
+      break;
+    case 'compare':
+      if ('shift' in before && before.point !== undefined) pose = { ...before, compare: true };
+      break;
     case 'turn': if ('turns' in before) pose = { ...before, turns: (before.turns + 1) % 4 }; break;
     case 'move': if ('turns' in before) pose = { ...before, x: action.x, y: action.y }; break;
     case 'undo': pose = old.history.at(-1); break;
@@ -592,7 +605,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (!pose || sameGridPose(pose, before)) return l;
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
   const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
-  const step = { op, pose, ...(op === 'row' && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
+  const step = { op, pose, ...('row' in action && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
     ...(sharedCut(tool) && { start: q.start }),
     ...(op === 'link' && { leaf: action.leaf, ...(action.reverse && { reverse: action.reverse }) }),
     ...('flower' in action && { flower: action.flower }), ...(op === 'petal' && { petal: action.petal }),

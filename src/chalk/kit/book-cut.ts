@@ -89,6 +89,14 @@ export function slideLimits(tool: Extract<BookGridTool, { mode: 'slide' }>) {
   return { min: -1 - x, max: gridFrame(tool).cols - 1 - n - x };
 }
 
+/** 平移排齐后，拿原图少一格来比较。新图和点到的排分开，题面、交图和老师所见一致。 */
+export function gridChallenge(tool: BookMathTool, pose: BookGridPose): Extract<BookGridTool, { mode: 'rows' }> | undefined {
+  if (tool.mode !== 'slide' || !('shift' in pose) || !pose.shift || tool.rows.length !== 4) return;
+  const [x, n] = tool.rows[0], left = x + (tool.moving.includes(0) ? pose.shift : 0);
+  if (n < 2 || !tool.rows.every(([a, b], i) => b === n && a + (tool.moving.includes(i) ? pose.shift : 0) === left)) return;
+  return { mode: 'rows', rows: tool.rows.map(([a, b], i) => [a, i === 2 ? b - 1 : b]) };
+}
+
 export function cutLimits(pose: BookCutPose, tool: CutTool) {
   const { cols, rows } = gridFrame(tool), { width, height } = cutParts(tool);
   return { minX: -1, minY: -1, maxX: cols - 1 - (pose.turns % 2 ? height : width), maxY: rows - 1 - (pose.turns % 2 ? width : height) };

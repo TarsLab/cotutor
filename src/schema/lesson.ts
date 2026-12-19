@@ -50,7 +50,9 @@ export type BookCutPose = z.infer<typeof BookCutPoseSchema>;
 const BookGridPoseSchema = z.union([
   WorkPoseSchema, BookCutPoseSchema,
   z.strictObject({ rows: z.array(gridRow).max(32).refine(rows => new Set(rows).size === rows.length) }),
-  z.strictObject({ shift: gridShift }),
+  // 原图对齐后指一排。换图只记录孩子指到的排，新图由原图推导。
+  z.strictObject({ shift: gridShift, point: gridRow.optional(), compare: z.literal(true).optional(), pick: gridRow.optional() })
+    .refine(p => (!p.compare || p.point !== undefined) && (p.pick === undefined || p.compare)),
   z.strictObject({ groups: z.int().min(0).max(12) }),
   /** 只记每次跳完的落点，第一次从讲稿给的起点出发。 */
   z.strictObject({ jumps: z.array(z.int().min(0).max(100)).max(20) }),
@@ -75,6 +77,8 @@ export const BookCutActionSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.enum(['close', 'turn', 'undo', 'reset', 'plate', 'gather', 'car']) }),
   z.strictObject({ op: z.literal('row'), row: gridRow }),
   z.strictObject({ op: z.literal('slide'), shift: gridShift }),
+  z.strictObject({ op: z.enum(['point', 'pick']), row: gridRow }),
+  z.strictObject({ op: z.literal('compare') }),
   z.strictObject({ op: z.literal('move'), ...cutPosition }),
   z.strictObject({ op: z.enum(['group', 'jump']), delta }),
   z.strictObject({ op: z.literal('deal'), pile: pileIndex, delta }),
@@ -96,7 +100,7 @@ const BookCutStateSchema = z.strictObject({
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
   /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
   actions: z.array(z.strictObject({
-    op: z.enum(['row', 'slide', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
+    op: z.enum(['row', 'slide', 'point', 'compare', 'pick', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
       'link', 'petal', 'bloom', 'mark', 'work', 'undo', 'reset']), input: WorkInputSchema.optional(), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
     cabin: cabinIndex.optional(), car: carIndex.optional(),
@@ -113,7 +117,8 @@ const BookCutStateSchema = z.strictObject({
     if (isWork(source)) return 'work' in p && p.work === source.mode && workValid(source, p.values);
     switch (source.mode) {
       case 'rows': return 'rows' in p && p.rows.every(i => i < source.rows.length);
-      case 'slide': return 'shift' in p;
+      case 'slide': return 'shift' in p && (p.point === undefined || p.point < source.rows.length)
+        && (p.pick === undefined || p.pick < source.rows.length);
       case 'stair': return 'turns' in p;
       case 'groups': return 'groups' in p;
       case 'array': return 'bands' in p && p.bands.every(i => i < (p.axis === 'row' ? source.height : source.width));
@@ -140,7 +145,7 @@ const BookCutStateSchema = z.strictObject({
   }
   return same(pose) && history.every(same) && actions.every((a, i) => {
     if ((a.op === 'work') !== (a.input !== undefined)) return false;
-    if (!same(a.pose) || (a.op !== 'row' && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
+    if (!same(a.pose) || (!['row', 'point', 'pick'].includes(a.op) && a.row !== undefined) || (a.op !== 'deal' && a.pile !== undefined)) return false;
     if (a.op !== 'ride' && (a.cabin !== undefined || a.car !== undefined)) return false;
     if (a.op !== 'band' && (a.axis !== undefined || a.index !== undefined)) return false;
     if ((a.op === 'mark') !== (a.indices !== undefined)) return false;
@@ -163,7 +168,10 @@ const BookCutStateSchema = z.strictObject({
         return !!next && sameWork(next, a.pose.values);
       }
       case 'row': return source.mode === 'rows' && a.row !== undefined && a.row < source.rows.length;
-      case 'slide': return source.mode === 'slide';
+      case 'slide': return source.mode === 'slide' && 'shift' in a.pose && a.pose.point === undefined;
+      case 'compare': return 'shift' in a.pose && a.pose.compare && a.pose.pick === undefined;
+      case 'point': case 'pick':
+        return 'shift' in a.pose && a.row !== undefined && a.pose[a.op] === a.row && !!a.pose.compare === (a.op === 'pick');
       case 'move': case 'turn': return source.mode === 'stair';
       case 'group': return source.mode === 'groups';
       case 'mark': {

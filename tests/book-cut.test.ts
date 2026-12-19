@@ -1,7 +1,7 @@
 /** 核对课内方格操作和界限。不同尺寸、旋转后的活动块以及旧课的摆法都要留在纸上。 */
 import assert from 'node:assert/strict';
 import { lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
-import { cutLimits, cutTiles, gridFrame, gridMode, gridStart, slideLimits } from '../src/chalk/kit/book-cut.ts';
+import { cutLimits, cutTiles, gridChallenge, gridFrame, gridMode, gridStart, slideLimits } from '../src/chalk/kit/book-cut.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import { BookCutActionSchema, LessonSchema, type BookCutAction, type BookGridTool, type BookPractice, type Lesson, type PageSource } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
@@ -204,5 +204,30 @@ check('未存工具的课仍按原来三幅图的范围继续操作', true);
   state(broken).history.push({ x: 3, y: 1, turns: 0 });
   assert.equal(step(broken, { op: 'undo' }), broken);
   check('长条在下沿和右沿转动后贴边放回，读档、退一步与重来仍照本图尺寸', true);
+}
+{
+  const tool = legacyGrid('slide');
+  const start = step(ready, { op: 'open', mode: 'slide', tool });
+  const point = { op: 'point', row: 2 } as const, compare = { op: 'compare' } as const, pick = { op: 'pick', row: 1 } as const;
+  assert.equal(step(start, point), start);
+  assert.equal(step(opened, point), opened);
+  const straight = step(start, { op: 'slide', shift: 1 });
+  assert.equal(step(straight, compare), straight);
+  assert.equal(step(straight, { op: 'point', row: 4 }), straight);
+  const pointed = step(straight, point);
+  assert.equal(step(pointed, pick), pointed);
+  assert.deepEqual(state(step(pointed, { op: 'slide', shift: 2 })).pose, { shift: 2 });
+  const changed = step(pointed, compare);
+  assert.equal(step(changed, { op: 'slide', shift: 0 }), changed);
+  assert.equal(step(changed, { op: 'point', row: 1 }), changed);
+  assert.equal(step(changed, { op: 'pick', row: 4 }), changed);
+  const picked = LessonSchema.parse(step(changed, pick));
+  assert.deepEqual(state(picked).pose, { shift: 1, point: 2, compare: true, pick: 1 });
+  assert.deepEqual(gridChallenge(tool, state(picked).pose)?.rows, [[1,8],[0,8],[0,7],[1,8]]);
+  const again = step(step(picked, { op: 'close' }), { op: 'open', mode: 'slide', tool });
+  assert.deepEqual(state(again).pose, state(picked).pose);
+  assert.deepEqual(state(step(step(again, { op: 'undo' }), { op: 'undo' })).pose, state(pointed).pose);
+  assert.deepEqual(state(step(again, { op: 'reset' })).pose, { shift: 0 });
+  check('排齐才能指一排，再换图。新图点错也保留，撤回、重进、重来互不串图', true);
 }
 done();

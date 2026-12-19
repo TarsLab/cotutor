@@ -1041,7 +1041,7 @@ export class Runner {
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
       if (q && page.kind === 'book' && page.layout === 'math' && page.notebook) {
         const key = practiceKey(q);
-        const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0);
+        const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0, practice?.compare);
         if (context && oral) {
           if (matching && answer) practiceHelp = { base: page.id, key, hint: context.hint, ...oral.buttons };
         } else if (context) {
@@ -1054,9 +1054,9 @@ export class Runner {
           const edited = changes.some(change => change !== 'stroke');
           inked.unshift(context.where + (wrote ? '这一轮选中这个小问时在草稿上动过笔。' : '')
             + (edited ? '这一轮改动过草稿，撤回、清空或恢复过笔迹。' : '')
-            + practiceProgress(started, done)
-            + (sibling ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
-          inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
+            + (practice?.compare ? '' : practiceProgress(started, done))
+            + (sibling && !practice?.compare ? '本话题同题的别的小问用过随书帮助，本小问没有提示或示范的播放记录。口头帮助看对话。' : ''));
+          if (!practice?.compare) inked.push(...guideVisitNote(context.options, page.kid.guideVisits?.[key]));
           const savedKey = cutStateKey(page.kid, q);
           const cut = page.kid.cuts?.[savedKey];
           const offer = practiceOffer(opts.kidText, context.hint, started, done, !!reply?.note);
@@ -1069,16 +1069,18 @@ export class Runner {
             // 收起面板、接着回答或再交同一张图，照常给过程，不把同一步再次单列。
             // 只记开口时定格的步号，按住后继续动手的部分仍可随下一轮交来。
             const at = opts.practice?.cut;
-            if (matching && at && !offer.automatic && !offer.holdHelp && !turns.some(({ compared: c }) =>
+            if (matching && at && (practice?.compare || !offer.automatic) && !offer.holdHelp && !turns.some(({ compared: c }) =>
                 c && c.base === page.id && c.key === savedKey && c.revision === cut.revision && c.moves >= at.moves)) {
               focus = cutPracticeFocus(cut, context.cut, q.start, at);
               if (focus) compared = { base: page.id, key: savedKey, revision: cut.revision, moves: at.moves };
             }
           }
           if (matching && answer) {
-            practiceHelp = { base: page.id, key, hint: context.hint, ...offer };
-            teacher = [practiceOfferNote(offer, context.hint), context.reference, ...context.prep];
-            if (!offer.holdHelp) {
+            // 换图时仍要交附图，但原题的提示和示范都不适用于新图。
+            practiceHelp = { base: page.id, key, hint: context.hint,
+              ...(practice?.compare ? { next: null, automatic: false, holdHelp: true } : offer) };
+            teacher = [practiceOfferNote(practiceHelp, context.hint), context.reference, ...context.prep];
+            if (!practiceHelp.holdHelp) {
               guideOptions = context.options;
               teacher.push(...guideMenu(context.options));
             }

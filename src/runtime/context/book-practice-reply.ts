@@ -20,10 +20,13 @@ export interface PracticeHistory {
 export function practiceTurn(at: BookPracticePosition, q: BookPractice, kid: LessonPage['kid']): PracticeTurn | undefined {
   const { base, key, revision, generation } = at;
   const cut = kid.cuts?.[cutStateKey(kid, q)];
-  if (at.cut && (!cut || cut.revision !== revision || !cutStepsAt(cut, at.cut.moves))) return;
+  const steps = at.cut && cut?.revision === revision && cutStepsAt(cut, at.cut.moves);
+  if (at.cut && !steps) return;
   if (!at.cut && cut?.revision === revision && cut.moves) return;
+  const pose = steps && steps.at(-1)?.pose;
   const playback = [kid.guidance?.[key], kid.guidanceDone?.[key], kid.guideVisits?.[key]];
   return { base, key, revision, generation, moves: at.cut?.moves,
+    ...(at.cut?.open && pose && 'shift' in pose && pose.compare && { compare: true }),
     ...(playback.some(Boolean) && { playback: textHash(JSON.stringify(playback)) }) };
 }
 
@@ -39,7 +42,7 @@ function question(m: ConversationMessage | undefined) {
 const newProblem = /^(?:好[，。])?换一?道口头题[，。！：,:!]/u;
 export function practiceReply(turn: Turn | undefined, current: PracticeTurn, history: PracticeHistory, edited: boolean) {
   const prev = turn?.practice, last = history.last;
-  if (!prev || turn.job !== last.job || prev.base !== current.base || prev.key !== current.key ||
+  if (!prev || turn.job !== last.job || prev.base !== current.base || prev.key !== current.key || prev.compare !== current.compare ||
       prev.revision !== current.revision || prev.generation !== current.generation || prev.playback !== current.playback) return;
   const asked = question(last);
   if (!asked) return;

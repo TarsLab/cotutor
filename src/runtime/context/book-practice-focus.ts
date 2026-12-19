@@ -3,7 +3,8 @@
  * 不从示范答案倒推意图。是否追问、怎样问由课本 activity 和孩子这句话决定。
  */
 import { isWork, workWords } from '../../schema/book-work-moves.ts';
-import { cutTiles, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
+import { gridChallenge, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
+import { gridProgress } from '../../chalk/kit/book-grid-progress.ts';
 import type { BookCutState, BookGridPose, BookMathTool } from '../../schema/index.ts';
 
 type Step = BookCutState['actions'][number];
@@ -96,17 +97,34 @@ function contrast(tool: BookMathTool, before: BookGridPose, step: Step, start: n
     return '第' + (i + 1) + '排' + (after.rows.includes(i) ? '亮了' : '熄了') + '，现在亮着' + after.rows.length + '排。' + between(after.rows, '排');
   }
   if (tool.mode === 'slide' && 'shift' in before && 'shift' in after) {
-    const fixed = tool.rows.find((_, i) => !tool.moving.includes(i))!;
-    const offset = tool.rows[tool.moving[0]][0] - fixed[0];
+    if (after.compare) {
+      const diagram = gridChallenge(tool, after);
+      if (!diagram) return '';
+      if (!before.compare) return '从排齐的原图换到新图。新图的各排又错开了。';
+      const previous = before.pick === undefined ? '' : '刚才指第' + (before.pick + 1) + '排，';
+      if (after.pick === undefined) return '新图上' + previous + '现在没有指着的排。';
+      const i = after.pick, n = diagram.rows[i][1];
+      const j = diagram.rows.findIndex(([, m]) => m !== n);
+      return '新图上' + previous + '现在指第' + (i + 1) + '排，有' + n + '格。'
+        + (j < 0 ? '' : '第' + (j + 1) + '排有' + diagram.rows[j][1] + '格。');
+    }
+    if (after.point !== undefined) {
+      const previous = before.compare ? '从新图退回，' : before.point === undefined ? '' : '原来指第' + (before.point + 1) + '排，';
+      return previous + '现在指原图第' + (after.point + 1) + '排，' + tool.rows.length + '排仍对齐。';
+    }
+    if (before.point !== undefined && after.shift === before.shift) return '原图仍然对齐，刚才指的第' + (before.point + 1) + '排不再标亮。';
+    const a = gridProgress(tool, before), b = gridProgress(tool, after);
+    if (a?.mode !== 'slide' || b?.mode !== 'slide') return '';
     const side = (n: number) => !n ? '与固定排对齐' : '比固定排靠' + (n > 0 ? '右' : '左') + Math.abs(n) + '格';
-    return '移动的排原来' + side(offset + before.shift) + '，现在' + side(offset + after.shift) + '。';
+    return '移动的排原来' + side(a.offset) + '，现在' + side(b.offset) + '。';
   }
   if (tool.mode === 'stair' && 'turns' in before && 'turns' in after) {
-    const a = cutTiles(before, tool), b = cutTiles(after, tool);
+    const a = gridProgress(tool, before), b = gridProgress(tool, after);
+    if (a?.mode !== 'stair' || b?.mode !== 'stair') return '';
     const change = before.turns === after.turns ? '移动' : '转动';
-    if (a.overlap.length || b.overlap.length)
-      return change + '橙色块，重叠从' + a.overlap.length + '格变成' + b.overlap.length + '格。';
-    return change + '前后两块都没有重叠，橙色块仍有' + b.moving.length + '格。';
+    if (a.overlap || b.overlap)
+      return change + '橙色块，重叠从' + a.overlap + '格变成' + b.overlap + '格。';
+    return change + '前后两块都没有重叠，橙色块仍有' + tool.cells.length + '格。';
   }
   if (tool.mode === 'ride' && 'cars' in before && 'cars' in after) {
     const left = rideLeft(tool, after).reduce((sum, n) => sum + n, 0);

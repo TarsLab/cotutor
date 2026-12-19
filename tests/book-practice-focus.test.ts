@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cutStateKey, lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { cutPracticeFocus, practiceOffer } from '../src/runtime/context/book-explanation.ts';
+import { cutPracticeFocus, cutPracticeNote, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
+import { practiceTurn } from '../src/runtime/context/book-practice-reply.ts';
 import { practiceTool, type BookCutAction, type PageSource } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -33,8 +34,17 @@ function trial(zone: string, start = 0) {
     assert.doesNotMatch(focus, /[？?]|应该|错误|答对|建议|答案|漏数|不会/u);
     return focus;
   }
+  function snapshot(moves?: number) {
+    const kid = lessonPage(lesson)!.kid, state = kid.cuts![cutStateKey(kid, question)];
+    const cut = { open: state.open, moves: moves ?? state.moves };
+    const turn = practiceTurn({ base: page.id, key: practiceKey(question), revision: state.revision, cut }, question, kid)!;
+    const { id, kind, box, regions, explanation } = z;
+    const context = practiceContext(question, [{ page: sheet.page, zones: [{ id, kind, label: zone, box, regions, explanation }] }], 2, turn.compare)!;
+    const text = cutPracticeNote(state, context.cut!, context.target, false, context.cutOptions, cut);
+    return { turn, context, text };
+  }
   assert.equal(step({ op: 'open', tool }), '');
-  return { step, note };
+  return { step, note, snapshot };
 }
 const mark = (...indices: number[]) => ({ op: 'mark', indices } as const);
 const undo = { op: 'undo' } as const, reset = { op: 'reset' } as const;
@@ -81,6 +91,36 @@ assert.match(cut.step(undo), /退一步后.*重叠从0格变成4格/u);
 assert.match(trial('81-2').step({ op: 'band', axis: 'row', index: 0 }, { op: 'band', axis: 'column', index: 6 }),
   /横圈1组，每组7格.*竖圈1组，每组8格/u);
 check('点排、平移、切拼和圈行列都从孩子的图取变化，不往示范落点上套', true);
+
+const slide = trial('76-1.3', 2);
+assert.match(slide.step({ op: 'slide', shift: 1 }, { op: 'point', row: 0 }), /指原图第1排，4排仍对齐/u);
+assert.match(slide.step({ op: 'compare' }), /从排齐的原图换到新图/u);
+const next = slide.snapshot();
+assert.equal(next.turn.compare, true);
+assert.match(next.context.where, /书上的手写答案属于原题/u);
+assert.match(next.text, /指原图第1排 → 换到新图。新图从上到下每排依次有8、8、7、8格。孩子还没指新图上的排/u);
+assert.doesNotMatch(next.context.reference + next.text, /移0格|每排8格|32|三十二|答对|答错|掌握/u);
+assert.deepEqual([next.context.hint, next.context.options, next.context.prep], [false, [], []]);
+assert.match(slide.step({ op: 'pick', row: 0 }), /新图上现在指第1排，有8格。第3排有7格/u);
+assert.match(slide.step({ op: 'pick', row: 2 }), /刚才指第1排，现在指第3排，有7格。第1排有8格/u);
+assert.match(slide.snapshot().text, /孩子指了新图第3排，这排有7格。$/u);
+assert.match(slide.snapshot(4).text, /孩子指了新图第1排，这排有8格。$/u);
+assert.equal(slide.snapshot(2).turn.compare, undefined);
+assert.match(slide.snapshot(2).text, /最后4排已对齐，每排8格。孩子指了原图第1排。$/u);
+assert.match(slide.step(undo), /退一步后.*刚才指第3排，现在指第1排/u);
+assert.match(slide.snapshot().text, /恢复指新图第1排.*孩子指了新图第1排，这排有8格。$/u);
+assert.match(slide.step(undo), /现在没有指着的排/u);
+assert.match(slide.step(undo), /从新图退回.*现在指原图第1排/u);
+assert.equal(slide.snapshot().turn.compare, undefined);
+assert.ok(slide.snapshot().context.options.length);
+slide.step({ op: 'compare' }, { op: 'pick', row: 3 }, reset);
+assert.match(slide.snapshot().text, /重来。最后第2、3排比第1、4排靠左1格。$/u);
+slide.step(undo);
+assert.match(slide.snapshot().text, /孩子指了新图第4排，这排有8格。$/u);
+slide.step({ op: 'close' });
+assert.equal(slide.snapshot().turn.compare, undefined);
+assert.match(slide.snapshot().text, /已收起.*孩子指了新图第4排/u);
+check('换图、改指、撤回和重来按开口时那一刻核对。换图不带原题答案，收起才恢复原题帮助', true);
 
 const ride = trial('83-1');
 assert.match(ride.step({ op: 'ride', cabin: 1, car: 0 }), /第1辆车从0人变成1人.*11人没上车/u);

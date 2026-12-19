@@ -27,6 +27,13 @@ assert.deepEqual(BoardEventSchema.parse(turn(current)), turn(current));
 assert.ok(BoardEventSchema.safeParse({ at, job: '旧课', k: 'turn' }).success);
 check('同图分小问，换课、换版、定格倒退或另播过讲解时不接上次追问，旧日志照读', true);
 
+const challenge = { ...later, compare: true as const };
+assert.deepEqual(BoardEventSchema.parse(turn(challenge)), turn(challenge));
+assert.equal(practiceReply(turn(current), challenge, history, false), undefined);
+assert.equal(practiceReply(turn(challenge), later, history, false), undefined);
+assert.ok(practiceReply(turn(challenge), { ...challenge, moves: 6 }, history, false)?.note);
+check('同一小问下换图或回原题时断开追问，新图上改指另一排仍能接着问', true);
+
 for (const last of [
   ask('好，你接着来。'), ask('这步呢？你先试试看。'), ask('还有几个？', '另一轮'),
   { ...previous, section: null }, { ...previous, section: { ...previous.section!, partial: true } },

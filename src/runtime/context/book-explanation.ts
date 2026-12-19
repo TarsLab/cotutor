@@ -6,7 +6,8 @@ import {
 } from '../../schema/index.ts';
 import { workAt } from '../../schema/book-work.ts';
 import { isWork, workWords } from '../../schema/book-work-moves.ts';
-import { cutTiles, gridLabels, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
+import { gridChallenge, gridLabels, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
+import { gridProgress } from '../../chalk/kit/book-grid-progress.ts';
 import type { GuideOption } from '../../board/lesson-fit.ts';
 import { kidBookLines } from '../../memory/textbook-zones.ts';
 import type { PageNote } from './board-pack.ts';
@@ -429,6 +430,15 @@ function practiceAction(tool: BookMathTool, step: BookCutState['actions'][number
     }
   }
   if (op === 'work' && isWork(tool) && 'work' in pose) return workWords(tool, pose.values, step.input);
+  if ('shift' in pose) {
+    if (op === 'compare') return '换到新图';
+    if (op === 'point' && pose.point !== undefined) return '指原图第' + (pose.point + 1) + '排';
+    if (op === 'pick' && pose.pick !== undefined) return '指新图第' + (pose.pick + 1) + '排';
+    if (op === 'undo') {
+      if (pose.compare) return '退一步，' + (pose.pick === undefined ? '新图上没有指着的排' : '恢复指新图第' + (pose.pick + 1) + '排');
+      if (pose.point !== undefined) return '退一步，回到原图第' + (pose.point + 1) + '排';
+    }
+  }
   if (op === 'undo') return '退一步';
   if (op === 'reset') return '重来';
   if (op === 'group') return delta === 1 ? '添1组' : '拿走1组';
@@ -459,32 +469,38 @@ type GridTarget = ReturnType<typeof gridTarget>;
 
 /** 每步的去向从上一步算，最后和固定排比。拼出的形状看实际占格，只有数空格才借用示范里的矩形。 */
 function gridResult(tool: BookGridTool, target: GridTarget, pose: BookGridPose, last: boolean) {
-  const count = tool.rows.length;
-  if ('rows' in pose) {
-    if (!last) return pose.rows.length === count ? '，当时' + count + '排都亮着' : '';
-    if (!pose.rows.length) return '最后没有一排亮着。';
-    if (pose.rows.length === count) return '最后' + count + '排都亮着。';
+  const progress = gridProgress(tool, pose);
+  if (progress?.mode === 'rows' && 'rows' in pose) {
+    const { count, total } = progress;
+    if (!last) return count === total ? '，当时' + total + '排都亮着' : '';
+    if (!count) return '最后没有一排亮着。';
+    if (count === total) return '最后' + total + '排都亮着。';
     return '最后亮着' + rowNames(pose.rows) + '。';
   }
-  if ('shift' in pose && tool.mode === 'slide') {
+  if (progress?.mode === 'slide' && 'shift' in pose && tool.mode === 'slide') {
+    const { offset } = progress, count = tool.rows.length;
+    if (!last) return offset || pose.point !== undefined ? '' : '，当时' + count + '排已对齐';
+    if (pose.compare) {
+      const diagram = gridChallenge(tool, pose);
+      if (!diagram) return '没有核对到新图。';
+      return '新图从上到下每排依次有' + diagram.rows.map(([, n]) => n).join('、') + '格。'
+        + (pose.pick === undefined ? '孩子还没指新图上的排。'
+          : '孩子指了新图第' + (pose.pick + 1) + '排，这排有' + diagram.rows[pose.pick][1] + '格。');
+    }
+    if (!offset) return '最后' + count + '排已对齐，每排' + tool.rows[0][1] + '格。'
+      + (pose.point === undefined ? '' : '孩子指了原图第' + (pose.point + 1) + '排。');
     const fixed = tool.rows.flatMap((_, i) => tool.moving.includes(i) ? [] : [i]);
-    const offset = tool.rows[tool.moving[0]][0] + pose.shift - tool.rows[fixed[0]][0];
-    if (!last) return offset ? '' : '，当时' + count + '排已对齐';
-    if (!offset) return '最后' + count + '排已对齐，每排' + tool.rows[0][1] + '格。';
     return '最后' + rowNames(tool.moving) + '比' + rowNames(fixed) + '靠' + (offset < 0 ? '左' : '右') + Math.abs(offset) + '格。';
   }
-  if (tool.mode !== 'stair' || !('turns' in pose)) return '';
-  const { fixed, moving, overlap } = cutTiles(pose, tool);
-  const cells = [...fixed, ...moving], xs = cells.map(([x]) => x), ys = cells.map(([, y]) => y);
-  const width = Math.max(...xs) - Math.min(...xs) + 1, height = Math.max(...ys) - Math.min(...ys) + 1;
-  const full = !overlap.length && cells.length === width * height;
-  const shape = width === height ? '正方形' : '长方形';
+  if (progress?.mode !== 'stair' || !('turns' in pose)) return '';
+  const { cells, overlap, width, height, rectangle: full } = progress;
+  const shape = progress.square ? '正方形' : '长方形';
   if (!last) {
     if (full) return '，当时拼成了' + shape;
-    return overlap.length ? '，当时重叠' + overlap.length + '格' : '';
+    return overlap ? '，当时重叠' + overlap + '格' : '';
   }
   let result = full ? '拼成' + height + '行' + width + '列的' + shape
-    : overlap.length ? '两块重叠' + overlap.length + '格' : '两块没有重叠';
+    : overlap ? '两块重叠' + overlap + '格' : '两块没有重叠';
   if (!full && target) {
     const covered = new Set(cells.filter(([x, y]) => x >= target.x && x < target.x + target.width &&
       y >= target.y && y < target.y + target.height).map(([x, y]) => x + ',' + y));
@@ -742,7 +758,7 @@ export function cutPracticeNote(state: BookCutState, tool: BookMathTool, target:
 }
 
 /** 试做只核对眼前的小问。未划分片段的讲稿截在下一触点前，避免把相邻算式的答案也交给老师。 */
-export function practiceContext(q: BookPractice, zones: readonly ZonePage[], strokes: number) {
+export function practiceContext(q: BookPractice, zones: readonly ZonePage[], strokes: number, compare = false) {
   const found: Zone[] = [];
   for (const sheet of zones) if (sheet.page === q.page) walkZones(sheet.zones, z => { if (z.id === q.zone) found.push(z); });
   const zone = found[0], methods = zone?.explanation?.methods, steps = methods?.[0]?.steps;
@@ -757,8 +773,15 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const reference = practiceReference(zone, steps.slice(q.start, end), !q.start && end === steps.length);
   // 从原图的方格数据取各排数量。老师只看切拼后的算式，很容易把原图的相邻两排数差说错。
   const grid = start.grid && zone.explanation?.grids?.[start.grid.id];
-  const options = optionsAt(zone, q.page, q.start);
   const cut = practiceTool(zone.explanation, q.start);
+  const where = `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`;
+  // 附图保留原题，原题示范只用于核对动作发生时听过什么。新图没有随书讲解。
+  const options = optionsAt(zone, q.page, q.start);
+  if (compare && cut?.mode === 'slide') return {
+    where: where + '孩子已换到新图。书上的手写答案属于原题。',
+    cut, target: undefined, hint: false, options: [], cutOptions: options,
+    reference: '新图要看只挪位置能不能排成书上左图的样子。点亮的是孩子指的那排。', prep: [],
+  };
   // 共用图上的每步按当时的小问核对讲法。老师能给孩子选的仍只有当前小问的 options。
   const shared = cut?.mode === 'links' || cut?.mode === 'petals';
   const cutOptions = shared ? cut.starts.flatMap(start => start === q.start ? options : optionsAt(zone, q.page, start)) : options;
@@ -769,7 +792,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
   const demo = cut?.mode === 'share' && cut.demo && options.find(o => o.target.method === cut.demo);
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
-    where: `孩子选中 PDF 第${q.page}张「${zone.label}」${hit ? '的小问「' + hit + '」（仅供识别，不能用作「看」的目标）' : ''}，这道题的草稿纸上有${strokes}笔（含以前的笔迹）。`
+    where: where
       + (cut ? '这个小问的草稿旁有「' + gridLabels[cut.mode] + '」。' : '')
       + (shared ? '这道题的几个小问共用一幅图，播放记录按小问分开。' : ''),
     cut, target, hint, options, cutOptions,

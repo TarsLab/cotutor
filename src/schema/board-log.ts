@@ -23,6 +23,8 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
     practice: z.object({
       base: z.string(), key: z.string(), revision: z.string(), generation: z.string().optional(),
       moves: z.int().nonnegative().optional(), playback: z.string().optional(), oralJob: z.string().optional(),
+      /** 同一小问换图后仍用原来的 key。只在孩子正看着新图时接新图上的追问。 */
+      compare: z.literal(true).optional(),
     }).optional() }),
   /** 课本做底:孩子自己挪了、放大了窗,停下来的地方(应用照课本说成一句:「第 55 页:第 7 段」);base = 「册子#课」 */
   z.object({ at: z.string().min(1), k: z.literal('view'), text: z.string().min(1).max(80), base: z.string().min(1), photoBox: BoxSchema.optional() }),

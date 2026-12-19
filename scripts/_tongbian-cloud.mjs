@@ -4,20 +4,23 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { cachedTimed, estimateTtsCharacters, synthesizeTimed, ttsModelOf, ttsTarget } from '../src/media/tts.ts';
 import { mp3DurationMs } from '../src/media/mp3.ts';
 
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 
-export async function cloudClip({ root, home, slug, unit, say, cache }) {
+export async function cloudClip({ root, home, slug, unit, say, cache, cacheOnly = false }) {
   const env = { HOME: home };
   const { voice, text } = say;
   const model = ttsModelOf(voice), dir = join(root, '配音', slug, unit);
   const file = join(dir, '来源.json');
-  mkdirSync(dir, { recursive: true });
+  if (!cacheOnly) mkdirSync(dir, { recursive: true });
   const previous = await cachedTimed(say, dir);
+  if (cacheOnly && (!previous || !existsSync(file))) {
+    throw Object.assign(Error('缺少可复核的云端配音缓存：' + slug + ' ' + unit), { code: 'CACHE_MISS' });
+  }
   const start = Date.now();
   if (!previous) {
     const target = ttsTarget(model, env);
@@ -43,8 +46,8 @@ export async function cloudClip({ root, home, slug, unit, say, cache }) {
   assert.equal(origin.model, model);
   const record = { ...origin, sha256: sha(bytes), textHash: sha(text), meta, audio, ms: mp3DurationMs(bytes),
     characters: estimateTtsCharacters(text), wordsHash: sha(JSON.stringify(words)), wordCount: words.length };
-  if (previous && origin.sha256) assert.deepEqual(record, origin, '已存入的云端声音或字时间有变');
-  writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+  if (cacheOnly || (previous && origin.sha256)) assert.deepEqual(record, origin, '已存入的云端声音或字时间有变');
+  if (!cacheOnly) writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
   if (cache) {
     mkdirSync(cache, { recursive: true });
     for (const f of [meta, audio + '.mp3']) copyFileSync(join(dir, f), join(cache, f));
@@ -55,12 +58,12 @@ export async function cloudClip({ root, home, slug, unit, say, cache }) {
 }
 
 // 只把配音和字表带入隔离家庭。孩子端按正式 HTTP 请求重新装配，并核验 MP3 和时间表是否相符。
-export async function prepareCloud({ root, home, slug, cache, voice, text, unit }) {
+export async function prepareCloud({ root, home, slug, cache, voice, text, unit, cacheOnly = false }) {
   const { readingTakes, needsReadingRepair } = await import('../src/media/tts-reading.ts');
   const recorded = new Map();
   const get = async (line, instruction, pronunciation) => {
     const id = line === text ? unit : '分段/' + sha(pronunciation ? JSON.stringify([line, pronunciation]) : instruction ? line+'\n'+instruction : line).slice(0, 16);
-    if (!recorded.has(id)) recorded.set(id, cloudClip({root,home,slug,unit:id,say:{text: line,voice,instruction,pronunciation},cache}));
+    if (!recorded.has(id)) recorded.set(id, cloudClip({root,home,slug,unit:id,say:{text: line,voice,instruction,pronunciation},cache,cacheOnly}));
     const r = await recorded.get(id);
     return { file: join(cache,r.audio+'.mp3'), words: r.words, error:null, id };
   };
@@ -83,7 +86,7 @@ export async function prepareCloud({ root, home, slug, cache, voice, text, unit 
   const combined = Buffer.concat(chunks);
   const mp3 = sha(combined);
   const output = join(root, '配音', slug, unit + '验收.mp3');
-  writeFileSync(output, combined);
+  if (!cacheOnly) writeFileSync(output, combined);
   const bill = requests.reduce((sum, c) => sum + c.characters, 0);
   return {text,voice,sse:true,model:requests[0].model, words, original:requests[0].audio, repaired:replace,
     audio:mp3.slice(0,24), sha256:mp3, ms:duration, sources, bill, requests: requests.length,

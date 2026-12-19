@@ -5,6 +5,8 @@
  * 默认每册验一课。--writing 验写字表漏框，--vertical 验竖排字和被误识别的格遮住的字。
  * --cloud 仅对所选样课调用本机配置的真实云端配音（可能计费）。按内容缓存，浏览器对照语音字表和分块验收。
  * --cloud --spots 对曾经漏读、错位的句子逐一重新点读。
+ * --cache-only 只读已存的云端音频和字表，缺缓存退出 2。须指定独立结果目录 COTUTOR_READ_OUT。
+ * 可用 COTUTOR_READ_LIBRARY 指定教材库，默认读取同级 cotutor-textbook。
  * --silent 只用于时序调试，不计入有声实测。
  */
 import assert from 'node:assert/strict';
@@ -16,11 +18,13 @@ import { createHash } from 'node:crypto';
 import { probeDir, spawn } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
 
-const catalogDir = fileURLToPath(new URL('../../cotutor-textbook/', import.meta.url));
-const cloud = process.argv.includes('--cloud');
+const catalogDir = process.env.COTUTOR_READ_LIBRARY || fileURLToPath(new URL('../../cotutor-textbook/', import.meta.url));
+const cacheOnly = process.argv.includes('--cache-only');
+if (cacheOnly) assert.ok(process.env.COTUTOR_READ_OUT, '请指定本次朗读结果目录 COTUTOR_READ_OUT');
+const cloud = cacheOnly || process.argv.includes('--cloud');
 const home = process.env.HOME;
 const cloudRoot = join(catalogDir, 'Screenshot/语文分块/云端实测');
-const out = cloud ? join(cloudRoot, '朗读') : join(catalogDir, 'Screenshot/语文分块/实测/朗读');
+const out = process.env.COTUTOR_READ_OUT || (cloud ? join(cloudRoot, '朗读') : join(catalogDir, 'Screenshot/语文分块/实测/朗读'));
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const save = (f, v) => writeFileSync(f, JSON.stringify(v, null, 2) + '\n');
 const hash = (v) => createHash('sha256').update(v).digest('hex');
@@ -95,7 +99,7 @@ const selected = args.filter((s) => !s.startsWith('--'));
 if (!selected.length) selected.push(...Object.keys(spots ? spotKeys : writing ? writingItems : vertical ? verticalItems : names));
 assert.ok(selected.every((s) => Object.hasOwn(names, s)));
 if (!args.includes('--child')) {
-  const failed = [];
+  const failed = [], pending = [];
   async function job() {
     while (selected.length) {
       const s = selected.shift();
@@ -103,12 +107,17 @@ if (!args.includes('--child')) {
         stdio: 'inherit',
       });
       const code = await new Promise((r) => child.once('exit', r));
-      if (code !== 0) failed.push(s);
+      if (cacheOnly && code === 2) pending.push(s);
+      else if (code !== 0) failed.push(s);
     }
   }
   const jobs = Number(process.env.READ_JOBS ?? 3);
   assert.ok(Number.isInteger(jobs) && jobs > 0);
   await Promise.all(Array.from({ length: Math.min(selected.length, jobs) }, job));
+  if (pending.length) {
+    console.error('缺少配音缓存', pending);
+    process.exitCode = 2;
+  }
   if (failed.length) {
     console.error('待复查', failed);
     process.exitCode = 1;
@@ -228,7 +237,7 @@ if (!args.includes('--child')) {
     const prepare = async (text, unit) => {
       const {cardVoice} = await import('../src/schema/config.ts');
       const voice = cardVoice(ws.config.tutors, 'chinese-tutor');
-      const r = await cloudApi.prepareCloud({root: cloudRoot, home, slug, cache:ws.dirs.tts, voice, text, unit});
+      const r = await cloudApi.prepareCloud({root: cloudRoot, home, slug, cache:ws.dirs.tts, voice, text, unit, cacheOnly});
       tts.requests.push(r);
       return r;
     };
@@ -508,6 +517,7 @@ if (!args.includes('--child')) {
         source: pick.sha256,
         fullMs: full.media.find((x) => x.type === 'ended').pos,
         tapped: first.key,
+        ...(cacheOnly ? { cacheOnly, tapWaitMs: play.tapWaitMs } : {}),
         sentences: expected.length,
         turns: timing.turns?.length ?? 0,
         peak: speech.peak,
@@ -532,7 +542,7 @@ if (!args.includes('--child')) {
       log('页面状态', state?.title, state?.reader, state?.menu, responses, errors);
     }
     console.error(err);
-    process.exitCode = 1;
+    process.exitCode = cacheOnly && err.code === 'CACHE_MISS' ? 2 : 1;
   } finally {
     await page?.close().catch(() => {});
     await browser?.close();
@@ -550,7 +560,7 @@ function installObserver() {
   if (window !== window.top) return;
   localStorage.setItem('kid-mic-ok', '1');
   window.readLog = { media: [], frames: [] };
-  let player;
+  let player, tapAt;
   window.Audio = class extends Audio {
     constructor(...args) {
       super(...args);
@@ -560,6 +570,7 @@ function installObserver() {
           player = this;
           window.readLog.media.push({
             type,
+            ...(type === 'playing' && tapAt !== undefined ? { tapWaitMs: Math.round(performance.now() - tapAt) } : {}),
             pos: Math.round(this.currentTime * 1000),
             duration: Math.round(this.duration * 1000),
           });
@@ -569,6 +580,8 @@ function installObserver() {
   window.observeBook = () => {
     const frame = document.querySelector('#st-frame'),
       d = frame.contentDocument;
+    // 同一时钟记录指尖离开正文到实际起播的时间，不含 Playwright 的等待与截图。
+    d.addEventListener('pointerup', () => { tapAt = performance.now(); }, true);
     const observer = new MutationObserver(() => {
       const g = d.querySelector('.bk-say g:not(.bk-gone)');
       if (!g) return;

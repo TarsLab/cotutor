@@ -34,6 +34,7 @@ try {
   };
   const clean = audit(0);
   assert.equal(clean.counts.cells, 11);
+  assert.equal(clean.counts.handsOn, 2);
   assert.deepEqual(clean.errors, []);
   assert.ok(clean.covered.some(([, hit]: string[]) => hit === '下9'));
   const targets = sequence.explanation!.targets!;

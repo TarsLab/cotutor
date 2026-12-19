@@ -1,18 +1,20 @@
 #!/usr/bin/env node
-/** 数学分段讲稿离线复核。用 --pack <单元或整册编译包> 检查老师菜单、提示停点与示范格。
+/** 数学分段讲稿离线复核。用 --pack <单元或整册编译包> 检查老师菜单、提示停点、示范格及动手过程。
  * 审稿反查格心会忽略写字卡。另扣除所有可写格，区分能从纸面点到的小问和仅在制作端可选的片段。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { cutStateKey, lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
+import { gridStart } from '../src/chalk/kit/book-cut.ts';
 import { bookGuideAreas, guideHit } from '../src/chalk/kit/book-guide.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { practiceContext } from '../src/runtime/context/book-explanation.ts';
-import { guideEnd, guideLinks, walkZones } from '../src/schema/index.ts';
+import { cutPracticeNote, practiceContext } from '../src/runtime/context/book-explanation.ts';
+import { BookCutActionSchema, LessonSchema, guideEnd, guideLinks, walkZones } from '../src/schema/index.ts';
 
 const { values: { pack } } = parseArgs({ options: { pack: { type: 'string' } } });
 assert(pack, '需要 --pack');
 const { content, sha256 } = parseZonePack(readFileSync(pack, 'utf8'));
-const counts = { questions: 0, entries: 0, multiple: 0, options: 0, cells: 0 };
+const counts = { questions: 0, entries: 0, multiple: 0, options: 0, cells: 0, handsOn: 0 };
 const errors = [], covered = [], outside = [], inspect = [];
 const center = ([x, y, r, b]) => [(x + r) / 2, (y + b) / 2];
 function clip([l, t, r, b], [x, y, u, v]) {
@@ -24,6 +26,53 @@ function subtract(box, block) {
   if (!intersection) return [box];
   const [l, t, r, b] = box, [x, y, u, v] = intersection;
   return [[l, t, x, b], [u, t, r, b], [x, t, u, y], [x, v, u, b]].filter(([a, c, d, e]) => a < d && c < e);
+}
+
+// 每个入口单独进课、动一次、重新载入再撤回。讲稿合规仍可能在课状态校验或小问定位时被拒绝。
+function movement(tool, start) {
+  switch (tool.mode) {
+    case 'groups': return { op: 'group', delta: tool.from >= 12 ? -1 : 1 };
+    case 'jump': return { op: 'jump', delta: tool.start + tool.stride > 100 ? -1 : 1 };
+    case 'share': return { op: 'deal', pile: 0, delta: 1 };
+    case 'mark': return { op: 'mark', indices: [0] };
+    case 'array': return { op: 'band', axis: 'row', index: 0 };
+    case 'rows': return { op: 'row', row: 0 };
+    case 'slide': return { op: 'slide', shift: 1 };
+    case 'stair': return { op: 'turn' };
+    case 'ride': return { op: 'gather' };
+    case 'links': return { op: 'link', leaf: tool.starts.indexOf(start), flower: 0 };
+    case 'petals': return { op: 'petal', flower: Math.max(tool.printed, tool.starts.indexOf(start)), petal: 0 };
+    default: throw new Error('未检查的动手方式 ' + tool.mode);
+  }
+}
+function tryTool(q, ctx) {
+  const tool = ctx.cut, key = practiceKey(q);
+  const page = {
+    kind: 'book', id: '数学.pdf#' + q.page, src: '数学.pdf', title: '核对动手入口', pages: [q.page],
+    cut: 0, layout: 'math', pick: false, notebook: { source: content.source.sha256, tops: [0] },
+  };
+  const opened = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page } });
+  let lesson = lessonStep(opened, { t: 'practice', question: q });
+  const state = () => {
+    const { kid } = lessonPage(lesson);
+    return kid.cuts?.[cutStateKey(kid, q)];
+  };
+  function run(action) {
+    const next = lessonStep(lesson, { t: 'cut', key, revision: sha256.slice(0, 16), action });
+    assert.notEqual(next, lesson, '课状态拒绝 ' + action.op);
+    lesson = next;
+  }
+  run({ op: 'open', mode: tool.mode, tool });
+  assert.deepEqual(state()?.pose, gridStart(tool));
+  const act = BookCutActionSchema.parse(movement(tool, q.start));
+  run(act);
+  lesson = LessonSchema.parse(JSON.parse(JSON.stringify(lesson)));
+  const changed = state();
+  assert.equal(changed.actions.at(-1)?.op, act.op);
+  assert.notDeepEqual(changed.pose, gridStart(tool));
+  assert.ok(cutPracticeNote(changed, tool, ctx.target, false, ctx.options, { moves: changed.moves, open: true }), '缺少给老师的动手过程');
+  run({ op: 'undo' });
+  assert.deepEqual(state().pose, gridStart(tool));
 }
 
 for (const page of content.pages) {
@@ -41,6 +90,14 @@ for (const page of content.pages) {
       if (!ctx?.hint || !ctx.options.length || ctx.options.length !== ctx.prep.length) {
         errors.push([id, start + 1, '缺提示、讲法或备课']);
         continue;
+      }
+      if (ctx.cut) {
+        try {
+          tryTool(q, ctx);
+          counts.handsOn++;
+        } catch (error) {
+          errors.push([id, start + 1, ctx.cut.mode, error.message]);
+        }
       }
       if (ctx.options.length > 1) counts.multiple++;
       for (const { slot, target } of ctx.options) {
@@ -63,7 +120,10 @@ for (const page of content.pages) {
       if (!free.some(rect => {
         const hit = guideHit(guides, ...center(rect));
         return hit?.id === id && hit.start === start;
-      })) covered.push([id, step.hit]);
+      })) {
+        covered.push([id, step.hit]);
+        if (ctx.cut) errors.push([id, start + 1, '动手入口被其他触点或写字格覆盖']);
+      }
       earlier.push(...targets);
     }
     blocks.push(box);

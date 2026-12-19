@@ -4,7 +4,7 @@
  * PLAYWRIGHT_CORE=<装有 playwright-core 的目录> node scripts/probe-book-explanation.mjs --pdf <人教数学二上.pdf> [--browser webkit|chromium] [--out <截图库>]
  * --math-tools 验乘法分组、数轴正反跳、分杯子和分圆片。
  * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
- * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。
+ * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 验第 76 页三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
@@ -24,7 +24,7 @@ const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', out = opt('--o
 if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const pack = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
-const material = JSON.parse(pack).content.pages;
+const { pages: material, revision: packRevision } = JSON.parse(pack).content;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
 const transcript = process.argv.includes('--mark') ? '老师，我圈到哪里了'
@@ -628,6 +628,30 @@ async function probe() {
       await button('undo').tap(); await state('flower', '');
       await state('paint', '511,503,511,0,0,0,255,0,0');
       assert.equal(await page.evaluate(() => window.guideTurns.length), 3);
+      if (packRevision >= 13 && material.some(p => p.printed === 85 && !p.fallback)) {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await open('85-1', 6, '连一连');
+        const tool = gridTools['90.85-1/0'];
+        assert.equal(tool.leaves.length, 12);
+        assert.deepEqual(tool.flowers.map(f => f.name), ['9的莲花', '7的莲花', '8的莲花']);
+        const dst = Array(12).fill(-1);
+        await lines(dst.join(','));
+        await leaf(3).tap(); await flower(1).tap();
+        await flower(1).tap(); await leaf(11).tap();
+        dst[3] = dst[11] = 1;
+        await lines(dst.join(','));
+        await shot('上下两排同商');
+        await close();
+        await open('85-1', 22, '连一连');
+        await play('hint', '.bk-guide-light', '第十二片提示');
+        await lines(dst.join(','));
+        await play('example', '.bk-guide-link', '第十二片单独示范');
+        await lines(dst.join(','));
+        await leaf(11).tap(); await flower(0).tap();
+        await button('undo').tap();
+        await lines(dst.join(','));
+        await submit('交同商连线', /荷叶连线，孩子.*十四除以二连到7的莲花.*从7的莲花反找二十一除以三.*二十一除以三从7的莲花改连到9的莲花.*退一步/u);
+      }
       assert.deepEqual(failures, []);
       console.log(engine + ' 通过。荷叶双向连线、共用一朵和改线，梅花原图、逐瓣定格、整朵染擦、转屏、两次交图与跨页续做。');
     }
@@ -811,6 +835,14 @@ async function probe() {
       if (process.argv.includes('--garden')) return await garden();
       if (process.argv.includes('--array')) return await circleGroups();
       if (process.argv.includes('--ride')) return await changeRides();
+      if (packRevision >= 13) {
+        await open('80-1.3', 0, '摆一摆');
+        await state('groups', 1);
+        await play('hint', '.bk-guide-groups[data-groups="1"]', '一组起步');
+        await move('add'); await state('groups', 2);
+        await play('example', '.bk-guide-groups[data-groups="7"]', '接着摆七组');
+        await state('groups', 2);
+      }
       await open('76-1.4', 0, '摆一摆');
       await state('groups', 2);
       await move('add'); await move('remove'); await button('undo').tap();

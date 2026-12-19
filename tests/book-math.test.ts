@@ -20,7 +20,8 @@ const all = zones.flatMap(z => z.explanation?.methods[0].steps.flatMap((s, i) =>
   assert.ok(stepWords(s).some(w => w.startsWith('动手「')));
   return [tool.mode];
 }) ?? []);
-assert.deepEqual(all, ['mark', 'mark', 'mark', 'links', 'jump', 'jump', 'mark', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'mark', 'mark', 'mark', 'share',
+assert.deepEqual(all, ['groups', 'groups', 'groups', 'groups', 'groups', 'groups',
+  'mark', 'mark', 'mark', 'links', 'jump', 'jump', 'mark', 'groups', 'groups', 'groups', 'jump', 'jump', 'petals', 'mark', 'mark', 'mark', 'mark', 'groups', 'share',
   'array', 'array', 'array', 'share', 'share', 'array', 'array', 'array', 'ride']);
 const groups = script('76-1.4'), jump = script('76-1.5'), cups = script('80-1.4'), coins = script('81-3.1');
 assert.deepEqual(practiceTool(groups, 5), { mode: 'groups', each: 8, from: 8 });
@@ -76,13 +77,11 @@ assert.equal(groupsAt({ each: 2, from: 2, to: 3 }, 0), 3);
 reject('76-1.4', 0, e => gradual(e, 2), /前一步/);
 reject('76-1.4', 0, e => gradual(e, 1, 1), /提示后/);
 reject('76-1.4', 0, e => gradual(e, 1, 13), /12组/);
-const sets = script('79-1.2');
-const mark = sets.methods[0].steps.findIndex(s => s.tool?.kind === 'mark');
-const cue = sets.methods[0].steps[mark]?.tool;
-assert.ok(cue?.kind === 'mark');
-cue.subject = 'sets';
-const originalMark = practiceTool(sets, mark);
-assert.ok(originalMark?.mode === 'mark' && originalMark.subject === 'sets');
+const cakes = practiceTool(script('79-1.3'), 0);
+assert.ok(cakes?.mode === 'mark' && cakes.subject === 'sets' && cakes.items.length === 7);
+assert.deepEqual(practiceTool(script('73-4'), 12), { mode: 'groups', each: 7, from: 6 });
+assert.equal(practiceTool(script('73-4'), 0), undefined);
+assert.equal(practiceTool(script('80-1.3'), 2), undefined);
 check('原图横排可圈整组，点阵从一组逐次添到目标，起手不带答案', true);
 
 reject('76-1.4', 0, e => { e.methods[0].steps[1].groups!.each++; }, /整组/);

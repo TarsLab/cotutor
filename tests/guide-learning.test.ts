@@ -201,6 +201,37 @@ try {
   const heardReplies = JSON.parse(readFileSync(join(dir, 'reply/results.json'), 'utf8')).results;
   for (const row of heardReplies) assert.equal(row.heard.action, undefined);
   assert.throws(() => heardAgain([{ ...roads, asked: '好，你接着来。' }], 'finished'), /没有以追问结束/);
+
+  const played = { method: '数间隔', clip: 'part', closed: true };
+  const question = '你看到了几段路？';
+  for (const [name, action, reason] of [
+    ['bubble', '[[气泡 看一下？ 给点提示 讲法1]]', /带有帮助选择/],
+    ['suggest', '[[建议 提示]]', /带有帮助选择/],
+    ['missing', '[[气泡 看一下？ 给点提示 讲法7]]', /没有这段讲法/],
+    ['invalid', '[[建议 不知道]]', /上一轮有无效动作/],
+  ] as const) {
+    assert.throws(() => heardAgain([{ ...roads, asked: question + action }], name), reason);
+  }
+  assert.throws(() => heardAgain([{ ...roads, played, asked: question + '[[建议 提示]]' }], 'spent'), /没有可用的建议/);
+
+  // 一张图先交树，再交路。老师能看见示范前后的区别，换口头题后再动原图则回到原题。
+  const afterMoves = [{ op: 'undo' }, ...roads.moves];
+  heardAgain([
+    { ...trees, played, asked: question, afterMoves },
+    { ...trees, played, moves: undefined, afterMoves: roads.moves },
+    { ...trees, asked: similar, afterMoves },
+    { ...trees, moves: [...trees.moves, { op: 'close' }], asked: question, afterMoves },
+  ], 'changed');
+  const [revised, watched, original, reopened] = JSON.parse(readFileSync(join(dir, 'changed/materials.json'), 'utf8')).trials;
+  for (const row of [revised, reopened]) {
+    assert.match(row.prompt, /上一轮你问「你看到了几段路？」上次交到第1步，这次已到第3步。/);
+    assert.match(row.prompt, /动手对照.*先圈树，退一步后改圈路段。/);
+  }
+  assert.match(revised.prompt, /当时本小问还没有播放记录.*棵树.*当时「数间隔」示范播完.*退一步.*9段路/);
+  assert.match(watched.prompt, /最近1步（当时「数间隔」示范播完）圈.*9段路/);
+  assert.doesNotMatch(original.prompt, /四根柱子|上一轮你问|刚出的口头题/);
+  assert.match(original.prompt, /动手对照.*改圈路段/);
+  assert.throws(() => heardAgain([{ ...trees, played: { ...played, closed: false }, afterMoves }], 'covered'), /须先收起讲解/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

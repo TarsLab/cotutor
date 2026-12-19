@@ -2,7 +2,7 @@
 /** 复查数学随书提示。按本轮小问给老师备课，解析正式气泡后，模拟孩子点一次，再独立做新题。
  * --pack <成品> --cases <合成用例> --out <空目录> 默认离线。--replay <老师回答数组> 可离线复放。
  * --live-brain --max-calls <上限> 才请求文字模型。--after-only 复用旧对照时省掉无帮助组。
- * moves 还原本问动手过程，played 可设定随后点开的片段，asked 是孩子开口前老师的追问原稿。
+ * 按 moves 动手、played 播片段、asked 老师追问、afterMoves 孩子再动手的顺序还原，最后才交本轮原话。
  * 学生看不到讲法菜单、核对条件或别组的回答。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -29,11 +29,12 @@ assert(pack && cases && out, '需要 --pack、--cases 和 --out');
 assert(!(replay && live), '离线复放不能同时请求模型');
 const read = path => readFileSync(path, 'utf8');
 const text = z.string().trim().min(1);
+const actions = z.array(BookCutActionSchema.refine(a => a.op !== 'open', '探针按小问自动开板')).min(1);
 const input = z.strictObject({
   source: z.string().regex(/^[0-9a-f]{64}$/),
   trials: z.array(z.strictObject({
     zone: text, hit: text.optional(), original: text, first: text, check: text, asked: text.optional(),
-    moves: z.array(BookCutActionSchema.refine(a => a.op !== 'open', '探针按小问自动开板')).min(1).optional(),
+    moves: actions.optional(), afterMoves: actions.optional(),
     played: z.strictObject({
       method: text, clip: z.enum(['peek', 'hint', 'part']), closed: z.boolean(),
       pausedAt: z.int().positive().optional(),
@@ -88,17 +89,22 @@ function prepare(t) {
   const child = '孩子说「' + t.first + '」';
   const pages = [{ n: page.page, printed: page.printed, w: 1000, h: 1400, lines: [] }];
   const revision = (t.moves || t.played || t.asked) && kidBookLines(input.source, pages, [page]).revision;
-  // 先动手，再播片段。每次由课状态决定有没有执行，不能拿后看的示范解释先前的动作。
-  if (t.moves) {
+  const kidNow = () => lessonPage(sheet).kid;
+  const cutNow = () => kidNow().cuts?.[cutStateKey(kidNow(), question)];
+  const snapshot = () => practiceTurn({ base: book.id, key, revision, cut: cutNow() }, question, kidNow());
+  // 每步由课状态记下当时听过的片段。两次操作之间若曾收起，沿用本问的原摆法。
+  function move(batch) {
     assert(!t.fresh.length, '动手追问只测老师，不能混入首次作答');
     assert(ctx.cut, '本问没有动手教具 ' + t.zone);
     const begin = { op: 'open', mode: ctx.cut.mode, tool: ctx.cut };
-    for (const [i, action] of [begin, ...t.moves].entries()) {
+    for (const [i, action] of [begin, ...batch].entries()) {
+      if (!i && cutNow()?.open) continue;
       const next = lessonStep(sheet, { t: 'cut', key, revision, action });
       assert(next !== sheet, key + ' 未执行第 ' + i + ' 步 ' + action.op);
       sheet = next;
     }
   }
+  if (t.moves) move(t.moves);
   let guide;
   if (t.played) {
     assert(!t.fresh.length, '播放后追问只测老师，不能混入首次作答');
@@ -109,17 +115,35 @@ function prepare(t) {
     sheet = lessonStep(sheet, event);
     if (!pausedAt) sheet = lessonStep(sheet, { ...event, done: true });
   }
-  const kid = lessonPage(sheet).kid;
-  const cut = kid.cuts?.[cutStateKey(kid, question)], showingGuide = !!guide && !t.played.closed;
-  let reply;
+  const showingGuide = !!guide && !t.played.closed;
+  let reply, previous;
   if (t.asked) {
     assert(!showingGuide && !t.fresh.length, '答追问只测回草稿后的老师');
-    const { section } = fitSection(parseBoard(t.asked).section, sheet, { book: null });
+    // 上一轮按只交图处理。用当时可用的讲法定稿，避免把带帮助的选择误当成追问。
+    const { guidance, guidanceDone } = kidNow();
+    const offer = practiceOffer('', ctx.hint, guidance?.[key], guidanceDone?.[key]);
+    const parsed = parseBoard(t.asked);
+    const { section, why } = fitSection(parsed.section, sheet, { book: null, guideOptions: ctx.options,
+      practiceHelp: { base: book.id, key, hint: ctx.hint, ...offer } });
+    const issues = [...parsed.warnings.map(w => w.text), ...why];
+    // 示范播完后定稿会把建议直接收掉，验收用例不能借此把帮助写成追问。
+    if (!offer.next && [parsed.section, ...parsed.section.lines].some(s => s.acts?.some(a => a.name === '建议'))) {
+      issues.push('当时没有可用的建议');
+    }
+    assert(!issues.length, '上一轮有无效动作：' + issues.join('。'));
     const last = { job: '前一轮', from: 'kid', thread: '试做', result: 'ok', section };
-    const practice = practiceTurn({ base: book.id, key, revision, cut }, question, kid);
-    reply = practiceReply({ job: last.job, practice }, practice, { last }, false);
-    assert(reply, '上一轮没有以追问结束');
+    previous = { job: last.job, practice: snapshot() };
+    reply = practiceReply(previous, previous.practice, { last }, false);
+    assert(reply, '上一轮没有以追问结束，或带有帮助选择');
+    if (t.afterMoves) {
+      move(t.afterMoves);
+      reply = practiceReply(previous, snapshot(), { last }, false);
+    }
+  } else if (t.afterMoves) {
+    assert(t.played?.closed, '再次动手须先收起讲解或有上一轮追问');
+    move(t.afterMoves);
   }
+  const kid = kidNow(), cut = cutNow();
   const oral = oralPractice(t.first, reply?.oral);
   if (oral) {
     assert(!t.fresh.length, '口头题追问只测老师');
@@ -141,7 +165,7 @@ function prepare(t) {
   }
   const offer = practiceOffer(t.first, ctx.hint, started, done, !!reply?.note);
   if (reply?.note) state.push(reply.note);
-  else if (cut && !showingGuide && !offer.automatic && !offer.holdHelp) {
+  if (cut && !showingGuide && !offer.automatic && !offer.holdHelp && (!previous || cut.moves > (previous.practice.moves ?? 0))) {
     const focus = cutPracticeFocus(cut, ctx.cut, start);
     if (focus) state.push(focus);
   }

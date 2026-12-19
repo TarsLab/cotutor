@@ -6,7 +6,7 @@
  * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
- * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。
+ * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。加 --ink-http 验只看课本时的慢网和重试。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
  * --cut 验第 76 页三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
@@ -243,6 +243,11 @@ async function probe() {
     }
     return run.prompt;
   }
+  const inkHttp = process.argv.includes('--ink-http');
+  if (inkHttp) await page.route('**/api/kid/home*', async route => {
+    const home = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...home, ready: false } });
+  });
   await page.goto(service.base);
   const tile = '.pc.front[data-tutor="math-tutor"] .bt-tile[data-tile="textbook"]';
   await page.locator('#tabs .tab[data-tutor="math-tutor"]').evaluate(b => b.click());
@@ -308,7 +313,15 @@ async function probe() {
     await ink.waitFor({ state: 'attached' });
     return ink.getAttribute('d');
   }
-  if (process.argv.includes('--ink')) {
+  if (process.argv.includes('--ink') || inkHttp) {
+    let saves = 0;
+    if (inkHttp) await page.route('**/api/kid/textbook/board?*', async route => {
+      const body = route.request().postDataJSON();
+      if (body?.k !== 'cell') return route.continue();
+      if (++saves === 1) return route.fulfill({ status: 503, json: {} });
+      await page.waitForTimeout(700); // 孩子已返回首页，又点了同一本书。
+      await route.continue();
+    });
     await tapBox(cellBox, false);
     allowMaterial.resolve();
     const stroke = await writeAnswer();
@@ -333,6 +346,7 @@ async function probe() {
       throw new Error('重进课本未就绪 ' + failures.join(' '), { cause: e });
     });
     assert.equal(await page.evaluate(() => window.firstCellInk), stroke, '重进课本时首帧就有原来的字');
+    if (inkHttp) assert.equal(saves, 2, '写字格临时失败只补投一次，落盘后再进门');
     assert.ok(await page.evaluate(() => window.firstCellPaper), '不能先在白纸上孤零零地出现笔画');
     await shot('重进课本');
     await page.setViewportSize({ width: 768, height: 1024 });

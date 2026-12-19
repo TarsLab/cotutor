@@ -1119,7 +1119,9 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     $('#home').inert = true;
     $('#tutor').classList.add('on'); pageTheme(false);
     setBar('idle');
-    loadDay().then(() => {
+    loadDay().then(async () => {
+      // 返回后立刻又点了课本，先等上一页已经「放好」的格子写进原件，再取新课的首帧。
+      if (intent.enter && intent.base === 'textbook') await bookCellSave;
       if (visit !== tutorVisit) return;
       if (intent.enter) bpEnter();
     });
@@ -2756,11 +2758,27 @@ __REEL_DOCK_JS__
   //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
-  let bookBoardQueue = Promise.resolve();
+  let bookBoardQueue = Promise.resolve(), bookCellSave = null;
+  // 放好是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
+  const postBookBoard = async (url, body) => {
+    for (const delay of body.k === 'cell' ? [0, 250, 750, 1500] : [0]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      try {
+        await api('POST', url, body);
+        return;
+      } catch (e) {
+        if (e.status && e.status < 500 && e.status !== 408 && e.status !== 429) return;
+      }
+    }
+  };
   const lvSend = (o) => {
-    if ((S.gated || LV.ws?.readyState !== 1) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
+    if ((S.gated || LV.ws?.readyState !== 1 || bookCellSave) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
-      bookBoardQueue = bookBoardQueue.then(() => api('POST', url, o.body)).catch(() => {});
+      bookBoardQueue = bookBoardQueue.then(() => postBookBoard(url, o.body));
+      if (o.body.k === 'cell') {
+        const saving = bookCellSave = bookBoardQueue;
+        saving.then(() => { if (bookCellSave === saving) bookCellSave = null; });
+      }
     } else if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o));
   };
   /** 实时时改「谁出声」的事都走这里,页面里不许再直接改 LV.model(tests/live-player.test.ts 数着)。data = release / send 的 body、audio 的那块声音 */

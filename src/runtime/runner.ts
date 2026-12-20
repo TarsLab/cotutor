@@ -33,7 +33,7 @@ import { deriveKidView, truncateReply } from './kid-view.ts';
 import { parseSections } from '../board/sections.ts';
 import { threadDigest } from './context/thread-digest.ts';
 import { type RunEvent, type RunEventEnvelope, type RunEventInput } from '../schema/index.ts';
-import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PEN_ASKS, PHOTO_PAGE, PhotoSpaceSchema, type ActivityBase, type Box, type Lesson, type LessonAct, type LessonEvent, type PagePhoto, canonicalSubject, subjectLang, MEMORY_MAX_PER_TURN, MEMORY_MAX_PER_THREAD, MEMORY_TIDY_CAP, VAULT_PACK_ROLES, resolvePolicy, type ContextPack, type ConversationIndex, type MemoryProposal, type PendingMemory, type ActivityRun, type ConversationMessage, type MessageFrom, type MessageVia, type Policy, type Timing, type Workbook } from '../schema/index.ts';
+import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PEN_ASKS, PHOTO_PAGE, PhotoSpaceSchema, type ActivityBase, type Box, type Lesson, type LessonAct, type LessonEvent, type LessonPage, type PagePhoto, canonicalSubject, subjectLang, MEMORY_MAX_PER_TURN, MEMORY_MAX_PER_THREAD, MEMORY_TIDY_CAP, VAULT_PACK_ROLES, resolvePolicy, type ContextPack, type ConversationIndex, type MemoryProposal, type PendingMemory, type ActivityRun, type ConversationMessage, type MessageFrom, type MessageVia, type Policy, type Timing, type Workbook } from '../schema/index.ts';
 import { UsageError } from '../shared/errors.ts';
 import type { Workspace } from '../schema/index.ts';
 import { deleteThread, readIndex, readRunFile, snapshotSources, writeIndex, writeRunFile } from './journal/store.ts';
@@ -47,6 +47,7 @@ import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
+import { gradeSquares, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
 import { missingMathText, missingPhotoSections, readWords, startWords } from '../scenes/photo-words/store.ts';
@@ -473,6 +474,12 @@ export class Runner {
     // COTUTOR_BRAIN_ENDPOINT:测试与探针指到假百炼
     const env = opts.env ?? process.env;
     this.brain = createBrain({ workspace: () => { const ws = this.getWs(); return { config: ws.config, root: ws.root }; }, line: (model) => compatibleLine(model, env), endpoint: env.COTUTOR_BRAIN_ENDPOINT || undefined });
+  }
+
+  /** 课本只交这一格的原笔，和拍照认字共用视觉模型及离线保护。 */
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission) {
+    const ws = this.getWs();
+    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */

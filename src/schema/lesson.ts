@@ -557,6 +557,11 @@ export const BookInkSchema = z.object({
   cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
 });
 export type BookInk = z.infer<typeof BookInkSchema>;
+/** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */
+export const StoredBookInkSchema = BookInkSchema.extend({
+  accepted: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+});
+export type StoredBookInk = z.infer<typeof StoredBookInkSchema>;
 export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 export const RingOutlineSchema = z.union([
   z.object({ boxes: z.array(BoxSchema).min(1) }),

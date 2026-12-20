@@ -4,9 +4,11 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision 取第 76 页三格进度，POST {cell, strokes} 以已保存的原笔批改这一格。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
+import { SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS } from '../../schema/book-squares.ts';
 import { gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -35,7 +37,7 @@ import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { paperFile, readPlays, savePlays, withPlayThread } from './play.ts';
 import { buildReel, reelHolds, reelMissRuns, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
-import { DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
+import { BookInkSchema, canonicalSubject, DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
@@ -778,6 +780,36 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const device = known ?? newDeviceId();
       await recordKidLog(ws, row, { device, ip: client.ip, srv: { v: BUILD.version, commit: shortCommit(BUILD.commit), started: BUILD.started } }, ctx.now()).catch((err) => console.error('kid-log: 落盘失败', err));
       return { status: 200, json: { ok: true }, ...(known ? {} : { setCookie: deviceCookie(device, Boolean(ctx.listen?.().https)) }) };
+    }
+    // GET 仅读原书的进度，POST 交一个指定格的原笔。只接受当前课页和这版分块。
+    if (p === '/api/kid/textbook/grid-grade' && (method === 'GET' || method === 'POST')) {
+      const q = url.searchParams, tutor = q.get('tutor') ?? '', date = q.get('date') ?? '', thread = q.get('thread') ?? '';
+      const teacher = ws.config.tutors[tutor];
+      const invalid = { status: 400, json: { error: 'bad_request' } };
+      const changed = { status: 409, json: { error: 'page_changed' } };
+      if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
+      const page = lessonPage(await readLesson(ws, tutor, date, thread));
+      if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
+          page.notebook?.source !== SQUARES_SOURCE || !page.pages.includes(SQUARES_PAGE)) return changed;
+      const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
+        ...(page.entry ? { e: page.entry } : { l: page.title }) }));
+      if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
+      const material = kidBookLines(book.index.sha, book.pages, book.zones);
+      const sheet = material.zones.find(z => z.page === SQUARES_PAGE);
+      if (!sheet || material.revision !== q.get('revision')) return changed;
+      let found = false;
+      walkZones(sheet.zones, zone => {
+        if (zone.id === SQUARES_ZONE && SQUARES_CELLS.every(id => zone.regions?.some(r => r.id === id && r.kind === 'write' && r.cell === 'blank'))) found = true;
+      });
+      if (!found) return changed;
+      let submission;
+      if (method === 'POST') {
+        if (!isObj(body) || typeof body.cell !== 'string' || !SQUARES_CELLS.some(id => SQUARES_PAGE + '.' + id === body.cell)) return invalid;
+        const strokes = BookInkSchema.shape.cells.valueType.safeParse(body.strokes);
+        if (!strokes.success) return invalid;
+        submission = { cell: body.cell, strokes: strokes.data };
+      }
+      return { status: 200, json: await ctx.runner.squareGrade(page, submission), cacheControl: 'no-store' };
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404

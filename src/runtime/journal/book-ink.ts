@@ -5,7 +5,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
-import { BookInkSchema, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
+import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 
 type Book = Extract<PageSource, { kind: 'book' }>;
 type Paper = Extract<LessonPage, { kind: 'book' }>;
@@ -17,12 +17,12 @@ function pathOf(root: string, source: string, n: number) {
   return join(root, 'book-ink', source, n + '.json');
 }
 
-async function read(file: string): Promise<BookInk> {
+async function read(file: string): Promise<StoredBookInk> {
   const raw = await readFile(file, 'utf8').catch(e => {
     if (e.code === 'ENOENT') return '';
     throw e;
   });
-  return raw ? BookInkSchema.parse(JSON.parse(raw)) : empty();
+  return raw ? StoredBookInkSchema.parse(JSON.parse(raw)) : empty();
 }
 
 export async function readBookInk(root: string, page: Book): Promise<BookInk> {
@@ -40,6 +40,21 @@ export async function readBookInk(root: string, page: Book): Promise<BookInk> {
     Object.assign(out.draftStarts, sheet.draftStarts);
   });
   return out;
+}
+
+/** 原页修改和批改结果共用同一条写队列。读图耗时，在进队前完成，进队后再核对原笔。 */
+export async function updateSheet(root: string, source: string, n: number, change: (sheet: StoredBookInk) => boolean) {
+  const file = pathOf(root, source, n);
+  const run = async () => {
+    const stored = await read(file);
+    if (!change(stored)) return;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file + '.tmp', JSON.stringify(stored));
+    await rename(file + '.tmp', file);
+  };
+  const task = (pending.get(file) ?? Promise.resolve()).then(run, run);
+  pending.set(file, task);
+  try { await task; } finally { if (pending.get(file) === task) pending.delete(file); }
 }
 
 /** 原纸上可追加、撤回最后一笔、清空或恢复。只撤走当时确实看见的笔。 */
@@ -65,12 +80,11 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
     const here = (s: BookInk['ink'][number]) => inkSheet(page, s[0][1]) === n;
     const before = a.ink.filter(here), after = b.ink.filter(here);
     if (!cells.length && !drafts.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
-    const file = pathOf(root, book.source, n);
-    const run = async () => {
-      const stored = await read(file);
+    await updateSheet(root, book.source, n, stored => {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
         const value = b.cells?.[key];
+        if (stored.accepted?.[key] && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) delete stored.accepted[key];
         if (value) stored.cells[key] = value;
         else delete stored.cells[key];
       }
@@ -84,13 +98,8 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
           delete stored.draftStarts[key];
         }
       }
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file + '.tmp', JSON.stringify(stored));
-      await rename(file + '.tmp', file);
-    };
-    const task = (pending.get(file) ?? Promise.resolve()).then(run, run);
-    pending.set(file, task);
-    try { await task; } finally { if (pending.get(file) === task) pending.delete(file); }
+      return true;
+    });
   }));
 }
 

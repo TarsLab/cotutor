@@ -1,0 +1,181 @@
+/**
+ * 人教二上第 76 页三图操作。由 probe-book-explanation.mjs --squares 启动，
+ * 只在临时家庭的写字格画固定的模拟笔迹，覆盖手势容错、无提示重写和跨课回读。
+ */
+import assert from 'node:assert/strict';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
+
+// 通用练习仍支持点排、主动提示和换图验证。只在它的临时测试包中换掉一格的编号，
+// 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
+export function genericGridPack(pack) {
+  const fixture = JSON.parse(pack.replaceAll('"76-格0"', '"76-通用格0"'));
+  fixture.sha256 = jsonDigest(fixture.content);
+  return JSON.stringify(fixture);
+}
+
+
+// 固定短句来自家庭缓存，不走假配音。把输出静音，保留 Web Audio 的真实时长和结束事件。
+export async function prepareSquares(page) {
+  await page.addInitScript(() => {
+    if (window === window.top) return;
+    Object.defineProperty(window, 'speechSynthesis', { value: undefined });
+    const connect = AudioBufferSourceNode.prototype.connect;
+    AudioBufferSourceNode.prototype.connect = function(destination, ...rest) {
+      if (destination !== this.context.destination) return connect.call(this, destination, ...rest);
+      const silent = this.context.createGain();
+      silent.gain.value = 0;
+      silent.connect(destination);
+      return connect.call(this, silent);
+    };
+  });
+}
+
+const digits = {
+  1: [[.14,.16],[.48,0],[.48,1]],
+  2: [[0,.2],[.12,.07],[.33,0],[.66,0],[.87,.06],[1,.18],[.96,.32],[.8,.46],[.53,.62],[.02,.97],[1,.97]],
+  3: [[0,.12],[.22,.02],[.48,0],[.75,.04],[.91,.13],[.94,.24],[.82,.37],[.55,.46],[.33,.47],[.6,.48],[.85,.56],[1,.67],[.97,.82],[.77,.95],[.5,1],[.21,.98],[0,.88]],
+  5: [[.97,0],[.1,0],[.03,.46],[.28,.38],[.5,.36],[.84,.42],[1,.58],[.98,.8],[.76,.95],[.49,1],[.2,.98],[0,.89]],
+};
+
+async function writeNumber(page, pad, value) {
+  const b = await pad.boundingBox();
+  for (const [i, c] of [...value].entries()) {
+    for (const [j, [x, y]] of digits[c].entries()) {
+      await page.mouse.move(b.x + (.205 + i * .34 + .245 * x) * b.width, b.y + (.155 + y * .69) * b.height);
+      if (!j) await page.mouse.down();
+    }
+    await page.mouse.up();
+  }
+  assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
+}
+
+export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
+  const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
+  const pad = stage.locator('.bk-pad[data-grade] .bk-pad-grid');
+  const submit = stage.locator('.bk-pad .pri');
+  const medal = stage.locator('.bk-square-medal');
+  const step = attrs => stage.locator('.bk-grid-guide' + attrs).waitFor({ timeout: 10000 });
+  const diagram = name => tapBox(shape.explanation.grids[name].box, false);
+  const write = i => tapBox(shape.regions[i].box, false);
+  const drag = async (x, y, dx, dy) => {
+    const b = await grid.boundingBox();
+    assert.ok(b.x >= 0 && b.y > 10 && b.x + b.width <= page.viewportSize().width && b.y + b.height < page.viewportSize().height - 45);
+    await dragGrid(b.x + x * b.width, b.y + y * b.height, dx * b.width, dy * b.height);
+  };
+  const checkMedal = async count => {
+    if (count === 0) return assert.equal(await medal.count(), 0, '未答对就没有勋章');
+    await stage.locator('.bk-square-medal[data-count="' + count + '"][data-earned="' + (count === 3) + '"]').waitFor({ timeout: 5000 });
+  };
+  const ink = i => stage.locator('.bk-cells [data-cell="81.' + shape.regions[i].id + '"]');
+  const paths = locator => locator.evaluateAll(list => list.map(path => path.getAttribute('d')));
+  const sum = async (text, name, count) => {
+    await blank.waitFor({ timeout: 12000 });
+    await shot(name + '拼好');
+    await checkMedal(count);
+    await blank.tap();
+    const equation = stage.locator('.bk-square-expression strong');
+    await equation.waitFor();
+    assert.match(await equation.innerText(), text);
+    await shot(name + '列式');
+    await pad.waitFor({ timeout: 12000 });
+    assert.equal(await grid.count(), 0);
+    assert.equal(await equation.count(), 0);
+    assert.equal(await pad.locator(':scope > path').count(), 0);
+    assert.ok(await submit.isDisabled());
+    assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible, #cv-type:visible').count(), 0);
+    await shot(name + '独立填空');
+  };
+  const answers = [];
+  const send = async (i, text, verdict) => {
+    await writeNumber(page, pad, text);
+    assert.ok(await submit.isEnabled());
+    await shot('第' + (i + 1) + '空手写' + text);
+    await submit.tap();
+    if (verdict === 'retry') {
+      await stage.getByText('再算算，写在这里').waitFor({ timeout: 6500 });
+      assert.ok(await submit.isDisabled(), '先改写再交');
+      await checkMedal(0);
+      await shot('第一空再算算');
+      return;
+    }
+    await pad.waitFor({ state: 'detached', timeout: 6500 }).catch(async e => {
+      await shot('批改未通过');
+      throw new Error(await stage.locator('.bk-pad-feedback').innerText() + ' ' + failures.join(' '), { cause: e });
+    });
+    await checkMedal(i + 1);
+    await ink(i).nth(1).waitFor({ state: 'attached' });
+    answers[i] = await paths(ink(i));
+    assert.equal(answers[i].length, 2);
+    await shot('已答对' + (i + 1) + '空');
+  };
+  // 先挡住摘要，孩子只点一次。课本加载完成应接着进入刚才的那一幅图。
+  await diagram('左图');
+  await page.waitForTimeout(380);
+  allowMaterial.resolve();
+  await step('[data-mode="rows"][data-row="1"]').catch(async e => {
+    await shot('入口异常');
+    throw new Error(failures.join(' ') + ' ' + e);
+  });
+  assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);
+  assert.equal(await stage.locator('.bk-practice, .bk-cut-panel').count(), 0);
+  await shot('左图向右滑');
+  await drag(.05, .125, .35, .08);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await shot('竖屏接着滑');
+  await drag(.38, .125, .55, .02);
+  for (let i = 2; i <= 4; i++) {
+    await step('[data-row="' + i + '"]');
+    if (i === 3) await page.setViewportSize({ width: 1024, height: 768 });
+    await drag(.07, (i - .5) / 4, .77, -.03);
+  }
+  await sum(/8 × 4/u, '左图', 0);
+  await send(0, '31', 'retry');
+  await send(0, '32', 'correct');
+  const edge = async name => {
+    const b = await stage.getByText(name, { exact: true }).boundingBox();
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  await edge('自己写');
+  await pad.waitFor({ timeout: 5000 });
+  assert.equal(await pad.locator(':scope > path').count(), 0);
+  await stage.locator('.bk-pad-x').tap();
+  await edge('点图学');
+  await step('[data-mode="slide"]');
+  await stage.locator('.bk-square-exit').tap();
+  await grid.waitFor({ state: 'detached' });
+  await diagram('中图');
+  await step('[data-mode="slide"]');
+  await shot('中图平移');
+  await drag(.38, .5, .13, .03);
+  await sum(/8 × 4/u, '中图', 1);
+  await stage.locator('.bk-pad-x').tap();
+  await write(1);
+  await pad.waitFor({ timeout: 5000 });
+  assert.equal(await grid.count(), 0, '点括号可以直接作答');
+  await send(1, '32', 'correct');
+  await diagram('右图');
+  await step('[data-step="turn"]');
+  await shot('右图转动');
+  const b = await grid.boundingBox();
+  await page.touchscreen.tap(b.x + .30 * b.width, b.y + .73 * b.height);
+  await step('[data-step="move"]');
+  await shot('右图拼入');
+  await drag(.3, .46, .55, -.2);
+  await sum(/5 × 5/u, '右图', 2);
+  await send(2, '25', 'correct');
+  await page.locator('#st-x').tap();
+  await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  await page.locator(tile).tap();
+  await stage.locator('.bk-board[data-phase="ready"]').waitFor();
+  await checkMedal(3);
+  for (const [i, expected] of answers.entries()) {
+    assert.deepEqual(await paths(ink(i)), expected, '退出重进保留第 ' + (i + 1) + ' 空原笔迹');
+  }
+  await shot('重进三空勋章');
+  await write(0);
+  await pad.waitFor({ timeout: 5000 });
+  assert.ok(await submit.isDisabled(), '旧笔迹不能原样再交');
+  assert.equal(await pad.locator(':scope > path').count(), 2);
+  assert.deepEqual(failures, []);
+  console.log(engine, '手势、转屏、列式、无提示手写、错后改写、三空通关及重进笔迹和勋章通过');
+}

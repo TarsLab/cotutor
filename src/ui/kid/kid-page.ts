@@ -325,6 +325,7 @@ ${faviconLinks()}
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
   /* 三幅图共用一张草稿。收起草稿才回到翻课和书签，播放时保留暂停和回到原图。 */
+  #stage.bp.bk.book-squares :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
   #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate) { display:none !important; }
   #stage.bp.bk.book-grid #st-guide-close { background:#155f55; color:white; font-weight:600; padding:0 20px; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
@@ -1428,6 +1429,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
+      $('#stage').classList.remove('book-squares');
       LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
@@ -1480,10 +1482,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
     }
     const bm = bmStage(p);
-    const key = JSON.stringify([LS.l, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, bm]);
+    const gridSession = !REEL && p?.kind === 'book' && p.layout === 'math' && S.tutor && S.date && S.thread
+      ? { tutor: S.tutor.name, date: S.date, thread: S.thread } : undefined;
+    const key = JSON.stringify([LS.l, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, bm]);
     if (key === LS.key) return;
     LS.key = key;
-    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries, ...(bm.tocMark ? { mark: bm.tocMark } : {}) } } : {}), ...(bm.bookmark ? { bookmark: bm.bookmark } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
+    postStage({ type: 'lesson', id: S.stage.id, lesson: LS.l, gridSession, readonly: REEL, hand: d.hand, ...(avatar ? { avatar } : {}), ...(LS.paper && !REEL ? { paper: LS.paper } : {}), color: tutorColor(), ...(TRIAL && !REEL ? { mousePen: true } : {}), ...(d.entries ? { toc: { color: tutorColor(), entries: d.entries, ...(bm.tocMark ? { mark: bm.tocMark } : {}) } } : {}), ...(bm.bookmark ? { bookmark: bm.bookmark } : {}), ...(d.next ? { next: { title: d.next } } : {}), ...(go ? { go } : {}), ...(past ? { past } : {}), ...(d.read ? { read: d.read } : {}), ...(p && p.kind === 'lecture' ? { lecture: { url: lcBundleUrl(p.bundle, p.video), marks: S.lecture && S.lecture.bundle === p.bundle ? S.lecture.marks : [], follow: REEL, ...(LS.playN ? { play: LS.playN } : {}) } } : {}) });
 
   };
   /** 页铺满:舞台开一次,之后只换状态 */
@@ -1514,11 +1518,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
-  const lsKid = (ev, report) => {
+  const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at, before = LS.l;
+    const unsubmitted = grading ? lsInk() - LS.inkAt : 0;
     LS.l = lessonStep(LS.l, ev);
     if (ev.t === 'cut' && LS.l === before) return;
     const moved = ev.t === 'cut' && ev.action.op !== 'open' && ev.action.op !== 'close';
@@ -1538,6 +1543,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       else LS.dirtyDrafts.delete(key);
     } else if (ev.t === 'stroke' || (ev.t === 'cell' && ev.strokes.length) || (ev.t === 'editInk' && ev.op === 'restore')) LS.inkAt = Math.min(LS.inkAt, lsInk() - 1); // ink 满了仍然算新落的一笔
     if (ev.t === 'wipe' || ev.t === 'editInk' || ev.t === 'cell') LS.inkAt = Math.min(LS.inkAt, lsInk());
+    // 原题格已单独交给批改老师，保留其他纸面待交的笔数。
+    if (grading) LS.inkAt = lsInk() - unsubmitted;
     lsShow(ev.t === 'view' || (ev.t === 'stroke' && !ev.ring));
     if (report && S.thread && base) lvSend({ t: 'board', body: { ...report, thread: S.thread, base } });
   };
@@ -1547,6 +1554,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
+    if (m.type === 'squareFocus' && m.page === LS.l?.at && !REEL) {
+      $('#stage').classList.toggle('book-squares', m.active);
+      lsShow();
+      return;
+    }
     if (m.type === 'material' && m.page === LS.l?.at) { LS.material = m; if (!REEL) lsShow(); return; }
     if (REEL) return;
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
@@ -1605,7 +1617,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'turn' && typeof m.item === 'string' && typeof m.deg === 'number') { lsKid({ t: 'turn', item: m.item, deg: m.deg }, { k: 'turn', item: m.item, deg: m.deg }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'wipe') { lsKid({ t: 'wipe' }, { k: 'wipe' }); previewSoon(PV_HAND_MS); return; }
     // 课本的田字格里写好了一个字(放好):落进孩子的一层、报给服务端(请着写的时候它替他交)
-    if (m.type === 'cell' && typeof m.id === 'string' && Array.isArray(m.strokes)) { const model = typeof m.model === 'string' ? m.model : ''; lsKid({ t: 'cell', id: m.id, strokes: m.strokes }, { k: 'cell', id: m.id, strokes: m.strokes, ...(model ? { text: model } : {}), ...(m.blank === true ? { blank: true } : {}) }); previewSoon(PV_HAND_MS); return; }
+    if (m.type === 'cell' && typeof m.id === 'string' && Array.isArray(m.strokes)) { const model = typeof m.model === 'string' ? m.model : ''; lsKid({ t: 'cell', id: m.id, strokes: m.strokes }, { k: 'cell', id: m.id, strokes: m.strokes, ...(model ? { text: model } : {}), ...(m.blank === true ? { blank: true } : {}) }, m.grading === true); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'pickAt') { if (!$('#st-pick').hidden) { if (Array.isArray(m.at)) pickPlace(m.at); else pickHide(true); } return; }
     // 长按了一个字:田字格(英文词是四线三格)贴着它,念一遍(在读的先停在这一秒)
     if (m.type === 'pick') { pickShow(m.text, Array.isArray(m.at) ? m.at : null, m.py); pickSay(m.text, m.py); lsKid({ t: 'pick', text: String(m.text || '') }, { k: 'pick', text: m.text }); return; }
@@ -1922,7 +1934,8 @@ __PHONICS_JS__
     }
   };
   /** 这一轮以后落过笔或动过拼图，孩子开口时连图一起交。 */
-  const penInk = () => Boolean(S.stage && LS.on && !REEL && (lsInk() > LS.inkAt ||
+  const guidingSquares = () => $('#stage').classList.contains('book-squares');
+  const penInk = () => Boolean(S.stage && LS.on && !REEL && !guidingSquares() && (lsInk() > LS.inkAt ||
     (LS.l?.practice && !RD.guide && (LS.dirtyDrafts.has(draftKey(LS.l.practice)) || LS.dirtyCuts.has(cutStateKey(lessonPage(LS.l).kid, LS.l.practice))))));
   /** 「给老师看」:让舞台先交窗里的图;回这一条要带的(交了的 action)。8 秒没回来算了 */
   const stageGive = () => new Promise((resolve) => {

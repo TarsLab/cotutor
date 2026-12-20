@@ -62,7 +62,7 @@ export const CHOICES_JS = String.raw`
   };
   // 老师只能选本小问备过的讲法，给点提示不能退成整段讲解。未指定讲法时保留手动入口。
   const guideChoice = (target, reply = false) => {
-    if (!guideOk() || RD.at !== LS.l.at || onGridChallenge()) return null;
+    if (!guideOk() || RD.at !== LS.l.at || onGridChallenge() || guidingSquares()) return null;
     const q = LS.l.practice, g = RD.guide, prose = lessonPage(LS.l).layout === 'prose';
     let source;
     if (prose) {

@@ -6,7 +6,7 @@
  * 大田字格里写;「擦」擦这一格写的;「放好」交出去;× 不要了(没放好的笔画丢掉)。
  * 手指、Apple Pencil、鼠标都能写(格子小,点开再写;不像页上只有笔能落笔);笔在写时别的手指(手掌)不算。
  * 坐标:左上角起,长的那一边是 CELL_UNIT(田字格见方;括号宽、矮);交出去的笔画就是这个坐标(一节课状态里 kid.cells 的样子)。填空的卡照格的宽高比,没有田字格的线。
- * 页上没有对错:写成什么样都收。
+ * 原题独立批改用 grade 回调，写字格只显示本次反馈。其他填空仍用放好。
  */
 import { forwardRef, useRef, useState } from 'react';
 import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS } from '../../schema/index.ts';
@@ -30,6 +30,7 @@ export interface CellPadProps {
   /** 学科色(「放好」的底色、范字小格的边) */
   color: string;
   onSave(strokes: [number, number][][]): void;
+  grade?(strokes: [number, number][][]): Promise<string>;
   onClose(): void;
   /** 写了还没放好:舞台照它决定点页上别处收不收这张卡 */
   onDirty(dirty: boolean): void;
@@ -58,7 +59,7 @@ function Grid({ w, h, plain }: { w: number; h: number; plain?: boolean }): JSX.E
   );
 }
 
-export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad({ model, trace, blank, w: cw, h: ch, strokes: initial, color, onSave, onClose, onDirty }, ref) {
+export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad({ model, trace, blank, w: cw, h: ch, strokes: initial, color, onSave, grade, onClose, onDirty }, ref) {
   // 长的那一边是 U;卡上的大格照这个比例(宽的括号卡宽些、矮些)
   const big = Math.max(cw, ch, 1), VW = Math.round((U * cw) / big), VH = Math.round((U * ch) / big);
   // 田字格见方 220px。造句横线比括号长得多，尽量留 96px 高供书写。
@@ -67,6 +68,19 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
   const padW = ratio >= 1 ? Math.max(Math.min(360, 220 * Math.sqrt(ratio)), 96 * ratio) : 220 * ratio;
   const sizeCss = { width: Math.round(padW), height: 'auto', minWidth: 0, aspectRatio: VW + ' / ' + VH };
   const [strokes, setStrokes] = useState<[number, number][][]>(initial);
+  const [feedback, setFeedback] = useState('');
+  const [checking, setChecking] = useState(false);
+  const replace = useRef(Boolean(grade && initial.length));
+  const check = async () => {
+    if (!grade || !strokes.length || checking || live.current) return;
+    setChecking(true);
+    const answer = await grade(strokes);
+    setChecking(false);
+    if (answer === 'correct') { onClose(); return; }
+    replace.current = true;
+    setFeedback(answer === 'retry' ? '再算算，写在这里' : answer === 'unclear' ? '这次没看清，再写一次吧' : '老师还没收到，请再交一次');
+    if (answer !== 'unavailable') mark(false);
+  };
   const [dirty, setDirty] = useState(false);
   const live = useRef<{ id: number; type: string; pts: [number, number][] } | null>(null);
   const [, redraw] = useState(0);
@@ -86,7 +100,9 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
     e.stopPropagation();
     // 笔在写:手掌不算
     if (live.current && live.current.type === 'pen' && e.pointerType === 'touch') return;
-    if (strokes.length >= LESSON_CELL_STROKES) return;
+    if (checking || (strokes.length >= LESSON_CELL_STROKES && !replace.current)) return;
+    if (replace.current) { replace.current = false; setStrokes([]); }
+    setFeedback('');
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
     live.current = { id: e.pointerId, type: e.pointerType, pts: [local(e)] };
     if (demo && !demo.faint) setDemo({ ...demo, faint: true });
@@ -113,8 +129,9 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
   const ink = { fill: 'none', stroke: WRITE_INK, strokeWidth: Math.min(VW, VH) * WRITE_WIDTH, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
   return (
-    <div className="bk-pad" ref={ref} style={{ ['--sc' as string]: color, maxWidth: 'calc(100vw - 20px)', boxSizing: 'border-box' }} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onWheel={stop}>
-      <button type="button" className="bk-pad-x" aria-label="收起来" onClick={onClose}>
+    <div className="bk-pad" data-grade={grade ? true : undefined} ref={ref} style={{ ['--sc' as string]: color, maxWidth: 'calc(100vw - 20px)', boxSizing: 'border-box' }} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onWheel={stop}>
+      {grade && <span className="bk-pad-feedback" aria-live="polite">{checking ? '老师正在看…' : feedback || '写下你的答案'}</span>}
+      <button type="button" className="bk-pad-x" disabled={checking} aria-label="收起来" onClick={onClose}>
         <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
       {model && !trace && !blank ? (
@@ -140,8 +157,9 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
         {live.current ? <path d={pathD(live.current.pts)} {...ink} /> : null}
       </svg>
       <div className="bk-pad-btns">
-        <button type="button" disabled={!strokes.length} onClick={() => { setStrokes([]); mark(true); }}>擦</button>
-        <button type="button" className="pri" disabled={!dirty} onClick={() => { onSave(strokes); mark(false); }}>放好</button>
+        <button type="button" disabled={checking || !strokes.length} onClick={() => { setStrokes([]); setFeedback(''); mark(true); }}>擦</button>
+        {grade ? <button type="button" className="pri" disabled={checking || !dirty || !strokes.length} onClick={() => void check()}>给老师看</button>
+          : <button type="button" className="pri" disabled={!dirty} onClick={() => { onSave(strokes); mark(false); }}>放好</button>}
       </div>
     </div>
   );

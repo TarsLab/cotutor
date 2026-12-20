@@ -1,0 +1,59 @@
+/* 三图只放大手指正在操作的一幅，原题题干和题号留在纸上。上下两段给书页顶栏和系统手势留空。 */
+.bk-square-lesson {
+  position:absolute; inset:calc(64px + 3.6vw) 0 0; background:white; z-index:4;
+  display:grid; place-items:center; touch-action:none; user-select:none; -webkit-user-select:none;
+  color:#183e48; padding-bottom:calc(16px + env(safe-area-inset-bottom));
+}
+.bk-square-exit {
+  position:absolute; right:16px; top:5px; border:0; border-radius:50%; width:44px; height:44px;
+  display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;
+}
+.bk-square-focus { display:grid; justify-items:center; gap:clamp(12px, 3vh, 28px); }
+.bk-square-name { font: 500 clamp(18px, 2.3vw, 26px)/1.25 'Kaiti SC',STKaiti,serif; }
+.bk-square-figure { width:min(70vw, 66vh, 548px); }
+.bk-square-expression { min-height:64px; display:grid; place-items:center; font:500 clamp(24px, 3.5vw, 34px)/1.3 'Kaiti SC',STKaiti,serif; }
+.bk-square-expression strong { color:#145e6d; font:650 clamp(21px, 4.3vw, 32px)/1.35 -apple-system, sans-serif; }
+.bk-square-blank {
+  display:flex; align-items:center; justify-content:space-between; position:relative; margin-left:1em;
+  width:6.5em; height:64px; border:none; background:none; color:#233b40; font:inherit; opacity:1;
+}
+.bk-square-blank:enabled { cursor:pointer; }
+.bk-square-point { position:absolute; right:100%; display:flex; align-items:center; gap:6px; white-space:nowrap; color:#c55716; font:650 clamp(16px, 2.3vw, 22px)/1.3 -apple-system,sans-serif; }
+.bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .bk-square-point { animation:bk-square-come 1s ease-in-out infinite alternate; }
+  .bk-square-medal[data-earned=true] { animation:bk-square-earned .5s ease-out; }
+  @keyframes bk-square-come { from { transform:translateX(-5px); } to { transform:translateX(5px); } }
+  @keyframes bk-square-earned { 0% { transform:scale(.75); } 55% { transform:scale(1.25); } 100% { transform:scale(1); } }
+}
+@media (max-height:520px) {
+  .bk-square-lesson { padding-bottom:0; }
+  .bk-square-name { display:none; }
+  .bk-square-figure { width:min(61vw, calc(150vh - 296px)); }
+  .bk-square-focus { gap:6px; }
+  .bk-square-expression, .bk-square-blank { min-height:46px; height:46px; }
+}
+@media (max-width:480px) {
+  .bk-square-figure { width:88vw; }
+  .bk-square-point { gap:0; right:93%; }
+  .bk-square-point svg { width:24px; }
+}
+.bk-pad-feedback { position:absolute; left:18px; right:54px; top:13px; color:#285361; font:550 16px/24px -apple-system, sans-serif; }
+.bk-pad[data-grade] .bk-pad-btns { flex-direction:column-reverse; }
+.bk-pad[data-grade] .bk-pad-grid { min-width:0; }
+.bk-pad[data-grade] .bk-pad-btns button { white-space:nowrap; }
+.bk-pad[data-grade] .bk-pad-btns button:not(.pri) { font-size:15px; background:none; color:#567078; }
+.bk-square-result {
+  pointer-events:none; position:absolute; z-index:4; left:50%; bottom:calc(64px + env(safe-area-inset-bottom));
+  transform:translateX(-50%); background:#11665a; color:white; padding:11px 24px; border-radius:28px;
+  font:600 19px/1.5 -apple-system,sans-serif; white-space:nowrap;
+}
+@media(max-width:600px) {
+  .bk-pad[data-grade] .bk-pad-btns { flex-direction:row; }
+  .bk-pad-feedback { font-size:14px; }
+}
+.bk-square-matte { position:absolute; left:0; width:1000px; box-shadow:0 0 0 200vmax white; pointer-events:none; z-index:2; }
+.bk-square-entries { position:absolute; pointer-events:none; color:#286c79; font:600 16px/24px -apple-system, sans-serif; }
+.bk-square-entries span { position:absolute; white-space:nowrap; transform:translateY(-50%); }
+.bk-square-entries span::after { content:'›'; margin-left:4px; color:#76aab2; font-size:20px; }
+@media (max-width:740px) { .bk-square-entries { display:none; } }

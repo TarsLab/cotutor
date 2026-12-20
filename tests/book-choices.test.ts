@@ -39,7 +39,8 @@ function fixture(playing?: Playing, layout: 'math' | 'prose' = 'math') {
     guide: playing && { id: info[k].guide.id, defaultFrom: prose ? 0 : origin, ...playing }, closedGuide: null, mode: playing ? 'paused' : '',
   };
   const ui = new Function('LS', 'RD', `
-    let click, comparing = false;
+    let click, comparing = false, square = false;
+    const guidingSquares = () => square;
     const activeTool = () => comparing ? { open:true, pose:{ compare:true } } : undefined;
     const REEL = false, LV = { on:true, turnJob:'1', model:{ status:'quiet' } }, S = { tutor:{ name:'老师' }, date:'今天' }, press = null;
     const noop = () => {}, tcOpen = () => null, guideOk = () => true, lessonPage = l => ({ kind:'book', layout:l.layout });
@@ -50,7 +51,7 @@ function fixture(playing?: Playing, layout: 'math' | 'prose' = 'math') {
     const calls = [], readTap = m => calls.push([m.guideMethod, m.guideStep, m.origin, m.hint, m.peek]), readToggle = () => calls.push(['重听']);
     ${CHOICES_JS}
     return {
-      calls, compare: value => { comparing = value; }, manual: () => choiceCurrent()?.actions, dismiss: choiceClose, reopen: () => choiceShow(choiceCurrent()),
+      calls, focusSquare: value => { square = value; }, compare: value => { comparing = value; }, manual: () => choiceCurrent()?.actions, dismiss: choiceClose, reopen: () => choiceShow(choiceCurrent()),
       close: () => {
         choiceClear(); RD.closedGuide = { ...guidePosition(), closed:true };
         RD.guide = null; RD.k = -1; RD.mode = '';
@@ -63,7 +64,7 @@ function fixture(playing?: Playing, layout: 'math' | 'prose' = 'math') {
       tap: action => click({ target:{ closest:() => ({ dataset:{action} }) }, currentTarget:{ blockedUntil:0 } }),
     };
   `)(LS, RD) as {
-    calls: unknown[]; compare(value: boolean): void; manual(): string[] | undefined; dismiss(): void; reopen(): void; close(): void;
+    calls: unknown[]; focusSquare(value: boolean): void; compare(value: boolean): void; manual(): string[] | undefined; dismiss(): void; reopen(): void; close(): void;
     offer(target: GuideTarget | undefined, actions: BubbleAct['actions'], char?: string): Promise<string[] | undefined>;
     tap(action: string): void;
   };
@@ -78,6 +79,9 @@ assert.deepEqual(changed.calls, [], '换图后不误播原题的建议');
 assert.equal(await changed.offer(first, ['讲一讲']), undefined);
 assert.equal(changed.manual(), undefined, '点老师签也不显示原题讲解');
 changed.compare(false);
+changed.focusSquare(true);
+assert.equal(changed.manual(), undefined, '手势引导和独立手写时不叠加讲稿选项');
+changed.focusSquare(false);
 assert.deepEqual(changed.manual(), ['给点提示', '讲一讲']);
 
 const draft = fixture();

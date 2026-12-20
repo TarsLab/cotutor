@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { genericGridPack } from './_book-squares.mjs';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
 import { checkDialogue, checkOral } from './_book-check.ts';
@@ -90,7 +91,7 @@ if (opt.case?.includes('dialogue') && (!opt['live-brain'] || opt.case.length !==
 if (opt.case?.some(name => Object.hasOwn(pilot, name)) && !opt['live-brain'])
   throw new Error('讲法选择需要 --live-brain');
 const { webkit } = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-const pack = readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const pack = genericGridPack(readFileSync(new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8'));
 const sheets = JSON.parse(pack).content.pages;
 const questions = sheets.find(p => p.page === 81).zones[0].children;
 const shape = questions.find(z => z.id === '76-1.3'), times = questions.find(z => z.id === '76-1.1');
@@ -174,6 +175,8 @@ async function run(page, { base, enqueueTranscript }, root, name) {
     }
     assert.ok(pos.visible, '书页上能点到选中的小问');
     await page.touchscreen.tap(pos.x, pos.y);
+    await stage.locator('.bk-grid-options, .bk-hint').first().waitFor({ timeout:8000 });
+    if (await stage.locator('.bk-grid-options').isVisible()) await stage.locator('.bk-grid-options').tap();
     await stage.locator('.bk-hint').waitFor({ timeout:8000 });
   }
   const transfer = name === 'independent' || name === 'hinted';
@@ -360,7 +363,9 @@ async function run(page, { base, enqueueTranscript }, root, name) {
   if (name === 'correction') {
     await stroke(399, [[12,0],[3,6],[0,22],[5,34],[15,36],[23,29],[24,13],[20,2],[11,0]]);
     await submit('wrong');
-    await stage.getByRole('button', { name: '撤回草稿最后一笔' }).tap();
+    const undo = stage.getByRole('button', { name: '撤回草稿最后一笔' });
+    if (!await undo.isVisible()) await stage.locator('.bk-grid-options').tap();
+    await undo.tap();
     await ink.nth(1).waitFor({ state: 'detached' });
     await five();
     await submit('corrected');

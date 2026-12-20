@@ -6,14 +6,16 @@
  * --mark 验日历、琴键、小鱼和积木、树和路段的原图圈数、分问续做和中途提问。
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
+ * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。加 --ink-http 验只看课本时的慢网和重试。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
- * --cut 验第 76 页三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
+ * 缺省和 --cut 使用作答区编号不同的临时夹具，验通用三图的点排、平移、切拼与交题，接着答追问和口头题。Chromium 可传 CHROME_BIN 指向本机浏览器。运行前先 pnpm run build:stage。
  */
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
+import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.mjs';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { bookReadTexts, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { walkZones } from '../src/schema/zones.ts';
@@ -24,13 +26,16 @@ const opt = key => { const i = process.argv.indexOf(key); return i > 0 ? process
 const file = opt('--pdf'), engine = opt('--browser') ?? 'webkit', out = opt('--out');
 if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw new Error('需要 --pdf 和 PLAYWRIGHT_CORE，浏览器可选 webkit 或 chromium');
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
-const pack = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const squares = process.argv.includes('--squares');
+const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const pack = squares || process.argv.includes('--ink') || process.argv.includes('--ink-http') ? original : genericGridPack(original);
 const { pages: material, revision: packRevision } = JSON.parse(pack).content;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
 const transcript = process.argv.includes('--mark') ? '老师，我圈到哪里了'
   : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
-const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180 });
+const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
+  squareAnswers: squares ? ['31', '32', '32', '25'] : undefined });
 let browser;
 try {
   await probe();
@@ -83,6 +88,7 @@ async function probe() {
   }
   await review.close();
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  if (squares) await prepareSquares(page);
   await page.addInitScript(() => {
     if (window !== window.top) return;
     localStorage.setItem('kid-mic-ok', '1');
@@ -317,7 +323,7 @@ async function probe() {
     await ink.waitFor({ state: 'attached' });
     return ink.getAttribute('d');
   }
-  if (process.argv.includes('--ink') || inkHttp) {
+  if (!squares && (process.argv.includes('--ink') || inkHttp)) {
     let saves = 0;
     if (inkHttp) await page.route('**/api/kid/textbook/board?*', async route => {
       const body = route.request().postDataJSON();
@@ -389,6 +395,7 @@ async function probe() {
     return;
   }
   const shape = questions[2], methods = shape.explanation.methods;
+  if (squares) return probeSquares({ page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine });
   const start = methods[0].steps.findIndex(s => s.hit === '右图');
   const voice = page.waitForResponse(r => /\/api\/kid\/reading\/[^/]+\.mp3$/.test(new URL(r.url()).pathname) && r.ok());
   // 其他探针分支可以在第一次点播前关页，不让关页的异常覆盖先前的断言。

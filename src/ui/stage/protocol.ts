@@ -16,6 +16,9 @@ export type ToExample =
   | { source: typeof STAGE_SOURCE; type: 'exampleFrame'; step: number; fraction: number };
 export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 
+/** 数学课本独立作答。只在当前孩子课页提供会话定位，不写进回放。 */
+export interface GridSession { tutor: string; date: string; thread: string }
+
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
 export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: BookGuidePosition['clip'] }
 
@@ -50,6 +53,7 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'lesson'; id: string; lesson: unknown; readonly?: boolean; hand?: 'left' | 'right';
     /** 试用(sandbox):电脑上没有 Apple Pencil,能落笔时鼠标就是笔 */
     mousePen?: boolean;
+    gridSession?: GridSession;
     /** 语音签占住的窗，占舞台宽高的比例。作业本出卡时避开它。 */
     avatar?: [number, number, number, number];
     /** 这一轮的回应已经落到纸上，纸画好以后取一次原图。 */
@@ -130,6 +134,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
   | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
+  | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string; series?: string[] }
   /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }
@@ -137,7 +142,7 @@ export type FromStage =
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */
   | ({ source: typeof STAGE_SOURCE; type: 'stroke'; pts: [number, number][]; strip?: string } & Partial<StageRing>)
   /** 一节课:在课本的一个田字格(或填空:blank)里写好了(放好):格的 id(<PDF 第几页>.<第几格>)、笔画(格里的坐标,长边 0–1000)、照着写的字;空的笔画 = 擦干净了 */
-  | { source: typeof STAGE_SOURCE; type: 'cell'; id: string; strokes: [number, number][][]; model: string | null; blank?: boolean }
+  | { source: typeof STAGE_SOURCE; type: 'cell'; id: string; strokes: [number, number][][]; model: string | null; blank?: boolean; grading?: boolean }
   /** 一节课:白纸条里的方向盘转到了多少度(item = <白纸条>#<第几样>) */
   | { source: typeof STAGE_SOURCE; type: 'turn'; item: string; deg: number }
   | { source: typeof STAGE_SOURCE; type: 'wipe' }

@@ -67,7 +67,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, openMic = false, sandbox = false, transcript, audioMs }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, openMic = false, sandbox = false, transcript, audioMs, squareAnswers }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -111,7 +111,11 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   // 单独给 runner 选线。临时 HOME、通话和配音仍用测试配置，不把真实密钥放进测试目录或交给本机替身。
-  const ctx = createContext(loadWorkspace(root), brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
+  // 第 76 页仅替换手写认图，写字格、落盘、核对答案和勋章仍走课堂的同一条线。
+  const ctx = createContext(loadWorkspace(root), squareAnswers ? { look: async o => {
+    if (!o.image?.data?.length || !squareAnswers.length) return { ok: false, error: 'missing_answer', ms: 1 };
+    return { ok: true, text: squareAnswers.shift(), ms: 1 };
+  } } : brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
     : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
   // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。
   if (guideFile) ctx.bailian = createBailian({ env: { ...process.env, COTUTOR_LIVE_ENDPOINT: undefined } });

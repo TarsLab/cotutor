@@ -16,6 +16,7 @@ import {
   methodChecks,
   SAY_RATE,
   pendingSteps,
+  prepChanged,
   practiceChanged,
   practiceCovers,
   questionChecks,
@@ -799,7 +800,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
         old.name !== name && '名称',
         (old.forHit !== current.forHit || old.startsByHit !== current.startsByHit || old.topic !== current.topic) && '小问',
         old.fit !== current.fit && '取景',
-        JSON.stringify(was?.teacher?.prep?.find(x => x.method === m)) !== JSON.stringify(z.teacher?.prep?.find(x => x.method === m)) && '备课',
+        prepChanged(was, z, m) && '备课',
       ].filter(Boolean);
       if (changes.length) return name + ' · ' + changes.join('、') + '改了';
       return name + ' · ' + (steps.length === current.steps.length ? '整种讲法' : '第 ' + steps.map(s => s + 1).join('、') + ' 步') + '待复核';

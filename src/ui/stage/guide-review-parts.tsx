@@ -1,7 +1,7 @@
 /** 制作端审稿与本机预览共用的备课对照和片段试听。备课只取当前讲法，不显示老师的参考答案。 */
 import { useEffect, useRef } from 'react';
-import type { GuideMethod } from '../../chalk/kit/guide-script.ts';
-import { guideEnd, guidePracticeRows, guideStarts, type Zone } from '../../schema/index.ts';
+import { reviewTeaching, type GuideMethod } from '../../chalk/kit/guide-script.ts';
+import { guideEnd, guidePracticeRows, guideStarts, type GuideTeachingPart, type Zone } from '../../schema/index.ts';
 
 const clipNames = { peek: '观察', hint: '提示', part: '示范' };
 
@@ -98,18 +98,30 @@ export function CoachingPanel({ zone }: { zone?: Zone }) {
   </details>;
 }
 
-export function PrepPanel({ zone, method, previous, comparing }: {
-  zone: Zone; method: GuideMethod; previous?: Zone; comparing?: boolean;
+type Fields = Record<string, string | undefined>;
+
+function partFields(p?: GuideTeachingPart): Fields {
+  if (!p) return {};
+  const rows: Fields = { 重点: p.focus, 图中事实: p.facts.join('\n'), 基础: p.needs, 难点: p.difficulty, 常见误解: p.misconception, 理解表现: p.evidence };
+  p.approaches.forEach((a, i) => {
+    rows['解法 ' + (i + 1)] = [
+      a.name + (a.method ? '（示范「' + a.method + '」）' : '（无示范）'),
+      '适用：' + a.when, '核对：' + a.check, '怎么引：' + a.hint, '何时停：' + a.stop,
+    ].join('\n');
+  });
+  return rows;
+}
+
+function PrepGroup({ title, now, before, comparing, expanded }: {
+  title: string; now: Fields; before: Fields; comparing?: boolean; expanded?: boolean;
 }) {
-  const now = fields(zone, method);
-  const before = fields(previous, previous?.explanation?.methods.find(m => m.id === method.id));
-  const keys = (Object.keys(now) as (keyof typeof now)[]).filter(k =>
+  const keys = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter(k =>
     (k !== '讲法' && now[k]) || (comparing && before[k] && before[k] !== now[k]));
   if (!keys.length) return null;
   const changed = comparing && keys.some(k => before[k] !== now[k]);
   return (
-    <details className="guide-prep" open>
-      <summary>老师备课{changed && <span>上版划去，本次标绿</span>}</summary>
+    <details className="guide-prep" open={expanded || changed}>
+      <summary>{title}{changed && <span>上版划去，本次标绿</span>}</summary>
       <dl>
         {keys.map(k => (
           <div key={k}>
@@ -124,4 +136,21 @@ export function PrepPanel({ zone, method, previous, comparing }: {
       </dl>
     </details>
   );
+}
+
+export function PrepPanel({ zone, method, previous, comparing }: {
+  zone: Zone; method: GuideMethod; previous?: Zone; comparing?: boolean;
+}) {
+  const now = reviewTeaching(zone, method.id);
+  const before = comparing ? reviewTeaching(previous, method.id) : undefined;
+  const hits = new Set([...(now?.parts ?? []), ...(before?.parts ?? [])].map(p => p.hit));
+  const was = previous?.explanation?.methods.find(m => m.id === method.id);
+  return <>
+    <PrepGroup title="老师备课" comparing={comparing} expanded
+      now={{ ...fields(zone, method), 整题用意: now?.intent }}
+      before={{ ...fields(previous, was), 整题用意: before?.intent }} />
+    {[...hits].map(hit => <PrepGroup key={hit} title={hit + ' · 备课'} comparing={comparing}
+      now={partFields(now?.parts.find(p => p.hit === hit))}
+      before={partFields(before?.parts.find(p => p.hit === hit))} />)}
+  </>;
 }

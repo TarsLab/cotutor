@@ -157,6 +157,23 @@ export function stepChange(before: GuideStep | undefined, after: GuideStep | und
 
 /** 题区本身（框、行、格），不含讲稿。改了它，引用它的讲法都要重听。 */
 const base = (z: Zone) => JSON.stringify({ box: z.box, rows: z.rows, regions: z.regions });
+
+/** 主讲法核对整题的备课（含没有演示的解法），备选法只核对引用自己的小问和解法。 */
+export function reviewTeaching(zone: Zone | undefined, id: string) {
+  const teaching = zone?.teacher?.teaching;
+  if (!teaching || zone?.explanation?.methods[0].id === id) return teaching;
+  const parts = teaching.parts.flatMap(p => {
+    const approaches = p.approaches.filter(a => a.method === id);
+    return approaches.length ? [{ ...p, approaches }] : [];
+  });
+  return parts.length ? { intent: teaching.intent, parts } : undefined;
+}
+
+export function prepChanged(before: Zone | undefined, after: Zone, id: string) {
+  const prep = (z?: Zone) => JSON.stringify([z?.teacher?.prep?.find(p => p.method === id), reviewTeaching(z, id)]);
+  return prep(before) !== prep(after);
+}
+
 /** 备课按讲法编号比较。小问绑定和试做遮挡也会改变孩子看到的内容，即使讲词与画面都没变。 */
 export function pendingSteps(before: Zone | undefined, after: Zone): Map<string, number[]> {
   const out = new Map<string, number[]>();
@@ -172,13 +189,12 @@ export function pendingSteps(before: Zone | undefined, after: Zone): Map<string,
     return out;
   }
   const old = before.explanation.methods;
-  const prep = (z: Zone, id: string) => JSON.stringify(z.teacher?.prep?.find(p => p.method === id));
   // 移除备选讲法后没有旧步骤可点，复核现在还能选的讲法。
   const removed = old.some(m => !methods.some(n => n.id === m.id));
   for (const [k, m] of methods.entries()) {
     const was = old.find((o) => o.id === m.id);
     if (!was || removed || was.name !== m.name || was.topic !== m.topic || was.fit !== m.fit ||
-        was.forHit !== m.forHit || was.startsByHit !== m.startsByHit || prep(before, m.id) !== prep(after, m.id) ||
+        was.forHit !== m.forHit || was.startsByHit !== m.startsByHit || prepChanged(before, after, m.id) ||
         old.indexOf(was) !== k || was.steps.length !== m.steps.length) {
       whole(m);
       continue;

@@ -23,6 +23,9 @@
 .guide-prep dd {
   margin: 0;
 }
+.guide-prep dd {
+  white-space: pre-line;
+}
 .guide-prep dl > div {
   display: grid;
   grid-template-columns: 3.5em minmax(0, 1fr);

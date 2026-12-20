@@ -261,9 +261,9 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
         byId.set(z.id, node);
         for (const r of z.regions ?? []) node.regions.push({ id: r.id, label: r.label });
         for (const o of z.objects ?? []) node.objects.push({ id: o.id, label: o.label });
-        // 作业备课只在按题检索时取。只有备课的块不占用跨页题的提示，也不生成空的答案行。
+        // 逐法和逐问备课只在选准题目时取，不随普通的整页上下文带进别的小问。
         if (!node.teacher && z.teacher) {
-          const { prep: _prep, ...teacher } = z.teacher;
+          const { prep: _prep, teaching: _teaching, ...teacher } = z.teacher;
           if (teacher.goal || teacher.hint || teacher.note || teacher.answers?.length) node.teacher = teacher;
         }
         if (z.rows) {

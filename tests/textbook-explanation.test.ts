@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { bookGuideContext, guideMenu, guideVisitNote, oralRowNote, playbackOffer, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
-import { BookExplanationSchema, BookGuidePositionSchema, explanationProblems, guideEnd, guideLinks, guidePracticeRows, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
+import { BookExplanationSchema, BookGuidePositionSchema, explanationProblems, guideEnd, guideLinks, guidePracticeRows, teachingProblems, zonesKidPage, type BookGuidePosition, type PackedZone, type Zone } from '../src/schema/index.ts';
 import { bookReadParts, bookSheets, zoneBlocks } from '../src/chalk/kit/book.ts';
 import { check, done } from './_check.ts';
 
@@ -73,12 +73,26 @@ bad.methods[0].steps[0].hit = '没有这幅图';
 assert.ok(explanationProblems(bad, questions[2].regions!).some(s => s.includes('位置')));
 
 const q = questions[2];
+const teaching = q.teacher!.teaching!;
+assert.deepEqual(teachingProblems(teaching, scripts[2]), []);
+assert.deepEqual(teaching.parts.map(p => p.hit), ['左图', '中图', '右图']);
+const [rowsPrep, slidePrep, stairsPrep] = teaching.parts;
+assert.match(rowsPrep.focus, /乘法意义/u);
+assert.match(rowsPrep.facts.join(''), /8、16、24、32.*8×4＝32/u);
+assert.match(slidePrep.focus, /数量守恒/u);
+assert.match(slidePrep.facts.join(''), /向右移1格.*原图也能直接按排乘/u);
+assert.match(stairsPrep.focus, /转化思想/u);
+assert.deepEqual(stairsPrep.approaches.map(a => [a.name, a.method]), [['切拼', '切拼'], ['逐排相加', undefined], ['配十', '配十']]);
+assert.match(stairsPrep.facts.join(''), /1、3、5、7、9.*5×5＝25.*1＋9.*3＋7.*5＋7＝12/u);
+check('三幅图各有重点和数学依据，右图可沿用孩子的逐排加法', true);
+
 const privateExercise: Zone = {
   id: q.id, kind: q.kind, label: '第 3 题', box: q.box, explanation: scripts[2], regions: q.regions,
   teacher: { goal: '观察小正方形', answers: [{ at: [q.regions![0].id], ok: ['老师私用答案'] }] },
 };
 const projected = zonesKidPage({ page: 81, zones: [privateExercise] }).zones[0];
 assert.deepEqual(projected.explanation, scripts[2]);
+assert.deepEqual(zonesKidPage({ page: 81, zones: [{ ...privateExercise, teacher: q.teacher }] }).zones[0], projected);
 assert.ok(!JSON.stringify(projected).includes('老师私用答案'));
 check('重叠和失效触点会报出，给老师的答案保留在服务端', true);
 
@@ -123,7 +137,8 @@ const errors = explanationProblems(invalid, questions[0].regions!);
 for (const why of ['提示后要留一步', '提示不能写入示范答案', '小问超过讲稿末尾']) assert.ok(errors.some(s => s.includes(why)));
 const focused = practiceContext({ zone: q.id, page: 81, box: q.box, start: cutAt }, [{ page: 81, zones: [{ ...privateExercise, teacher: q.teacher }] }], 3)!;
 assert.match(focused.where, /右图.*草稿纸上有3笔.*以前的笔迹/u);
-assert.match(focused.prep.join(''), /沿整格剪开一块/u);
+assert.match(focused.prep.join(''), /切拼.*配十/u);
+assert.match(focused.prep.join(''), /逐排相加/u);
 assert.doesNotMatch(focused.where, /独立|对|错|掌握/u);
 assert.equal(focused.hint, true);
 assert.match(guideMenu(focused.options)[0], /「讲法1」「观察1」「讲法2」/u);
@@ -159,7 +174,10 @@ const selected = (start: number, zone = privateExercise) =>
 const left = selected(0)!;
 assert.match(left.reference, /老师私用答案/u);
 assert.doesNotMatch(left.where, /老师私用答案/u);
+const legacyPrep = selected(0, { ...privateExercise, teacher: { prep: q.teacher!.prep } })!;
+assert.match(legacyPrep.prep.join(''), /先看原图每排是否一样多/u);
 assert.doesNotMatch(selected(0, { ...privateExercise, teacher: q.teacher })!.prep.join(''), /配十|右图|25/u);
+assert.doesNotMatch(selected(2, { ...privateExercise, teacher: q.teacher })!.prep.join(''), /配十|左图|右图|25/u);
 const middle = selected(2)!.reference;
 assert.match(middle, /第2格填32/u);
 assert.match(middle, /每排格数依次为8、8、8、8/u);

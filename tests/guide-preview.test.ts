@@ -1,4 +1,4 @@
-/** 讲稿预览：剧本视图的短语、估时、体检、两版对照和待复核；家长试听整种讲法合成一条、回每一步的起点，再取同一份缓存。 */
+/** 讲稿预览：剧本体检、两版对照与整条试听。用临时课本从逐题稿编译到安装，检查备课只供老师和审稿人核对。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
 import { startFakeTts } from './_fake-tts.ts';
-import { BOOK_INDEX_VERSION, zonesKidPage, zonesReviewPage, type BookExplanation, type ZonePack, type Zone } from '../src/schema/index.ts';
-import { askedThenAnswered, estimateTimes, methodChecks, pendingSteps, practiceCovers, questionChecks, sayDiff, shortLabel, stepWords } from '../src/chalk/kit/guide-script.ts';
+import { BOOK_INDEX_VERSION, GuideTeachingSchema, teachingProblems, zonesKidPage, zonesReviewPage, type BookExplanation, type GuideTeaching, type ZonePack, type Zone } from '../src/schema/index.ts';
+import { zoneBlocks } from '../src/chalk/kit/book.ts';
+import { askedThenAnswered, estimateTimes, methodChecks, pendingSteps, practiceCovers, questionChecks, reviewTeaching, sayDiff, shortLabel, stepWords } from '../src/chalk/kit/guide-script.ts';
 
 // ---- 剧本视图 ----
 const steps = [
@@ -83,6 +84,40 @@ const followUp = script('二。', {
 });
 followUp.box = [60, 70, 940, 710];
 const [main, matched, bound] = followUp.explanation!.methods;
+
+// 逐问备课只引用这一问可播的讲法，允许只有手动策略、没有示范的解法。
+const count = { name: '按排数', when: '能指一排', check: '一共几排', hint: '看第一排', stop: '说清有几个七' };
+const part = {
+  hit: '原题', focus: '乘法的意义', facts: ['三排，每排七个'], needs: '会数数',
+  difficulty: '把一排当作一组', misconception: '把排数和每排个数相加', evidence: '能指出三个七',
+  approaches: [{ ...count, method: 'a' }],
+};
+const teaching: GuideTeaching = { intent: '认出相同的组', parts: [part, {
+  ...part, hit: '追问', approaches: [{ ...count, method: 'b' }, { ...count, name: '按列数', method: 'c' }, { ...count, name: '逐排相加' }],
+}] };
+assert.deepEqual(teachingProblems(teaching, followUp.explanation), []);
+assert.ok(teachingProblems(teaching).length);
+assert.ok(teachingProblems({ ...teaching, parts: [part, part] }, followUp.explanation).length);
+const repeatedHit = structuredClone(followUp.explanation!);
+repeatedHit.methods[0].steps[2].hit = '原题';
+assert.ok(teachingProblems(teaching, repeatedHit).length);
+for (const method of ['b', 'c', '不存在']) {
+  const wrong = { ...part, approaches: [{ ...count, method }] };
+  assert.ok(teachingProblems({ ...teaching, parts: [wrong] }, followUp.explanation).length, '原题不能用' + method);
+}
+const annotated = { ...followUp, teacher: { prep: [prep], teaching, note: '私有' } };
+const reviewed = zonesReviewPage({ page: 1, zones: [annotated] }).zones[0];
+assert.deepEqual(reviewed.teacher, { prep: [prep], teaching });
+assert.deepEqual(reviewTeaching(reviewed, 'a'), teaching);
+assert.deepEqual(reviewTeaching(reviewed, 'b')?.parts.map(p => [p.hit, p.approaches.map(a => a.name)]), [['追问', ['按排数']]]);
+const revised = structuredClone(reviewed);
+revised.teacher!.teaching!.parts[0].focus = '另一重点';
+assert.deepEqual([...pendingSteps(reviewed, revised)], [['a', [0, 1, 2, 3]]], '改原题的备课不牵连追问专用的讲法');
+revised.teacher!.teaching!.parts[1].approaches[0].stop = '另一停点';
+assert.deepEqual([...pendingSteps(reviewed, revised).keys()], ['a', 'b']);
+for (const change of [{ hit: ' 原题' }, { focus: ' ' }, { facts: [] }, { evidence: '两\n行' }, { extra: true }, { approaches: [] }])
+  assert.equal(GuideTeachingSchema.safeParse({ ...teaching, parts: [{ ...part, ...change }] }).success, false);
+
 const covers = [[70, 646], [693, 710]];
 assert.deepEqual(practiceCovers(followUp, main, { kind: 'hint', from: 0 }), [[250, 710]]);
 assert.deepEqual(practiceCovers(followUp, main, { kind: 'hint', from: 1 }), covers);
@@ -117,6 +152,8 @@ try {
   const { createContext, route } = await import('../src/app/http/app.ts');
   const { bookIndex, pdfIdentity } = await import('../src/memory/textbook-pdf.ts');
   const { jsonDigest } = await import('../src/memory/textbook-pack.ts');
+  const { compileGuideUnit, guideAnchor } = await import('../src/memory/textbook-guide-pack.ts');
+  const { bookZones } = await import('../src/memory/textbook-zones.ts');
   const { installZonePack } = await import('../src/memory/textbook-install.ts');
   const { root } = await initWorkspace({ slug: 'guide', dir: join(home, 'ws') });
   const ws = loadWorkspace(root),
@@ -127,7 +164,8 @@ try {
   await writeFile(pdf, makePdf([['MAPLE 7x3'], ['BIRCH']]));
   const id = await pdfIdentity(pdf),
     index = (await bookIndex(ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file))!;
-  const explanation: BookExplanation = { methods: [{ id: 'count', name: '数一数', steps: [{ say: '先看第一排。' }, { say: '七乘三等于二十一。' }] }] };
+  const explanation: BookExplanation = { targets: { 原题: [[0, 0, 1000, 1000]] },
+    methods: [{ id: 'count', name: '数一数', steps: [{ say: '先看第一排。', hit: '原题' }, { say: '七乘三等于二十一。' }] }] };
   const content: ZonePack['content'] = {
     source: { sha256: id.sha256, bytes: id.bytes, pages: 2 },
     extractor: BOOK_INDEX_VERSION,
@@ -141,10 +179,40 @@ try {
       kind: '正文',
       printed: p.n,
       base: jsonDigest(p),
-      zones: [{ id: p.n + '-1', kind: 'problem', label: '第 1 题', box: [0, 0, 1000, 1000], ...(p.n === 1 ? { explanation, teacher: { prep: [{ ...prep, method: 'count' }] } } : {}) }],
+      zones: [{ id: p.n + '-1', kind: 'problem', label: '第 1 题', box: [0, 0, 1000, 1000], teacher: { note: '保留底稿' } }],
     })),
   };
-  await installZonePack(ws, JSON.stringify({ v: 4, sha256: jsonDigest(content), content }));
+  const base = JSON.stringify({ v: 4, sha256: jsonDigest(content), content });
+  const first = content.pages[0];
+  const source = { page: 1, zone: '1-1', anchor: guideAnchor(first, first.zones[0]), explanation, prep: [{ ...prep, method: 'count' }] };
+  const compile = (extra: object) => compileGuideUnit(base, [{ name: '题.json', text: JSON.stringify({ ...source, ...extra }) }]);
+  const current = { ...part, approaches: [{ ...count, method: 'count' }, { ...count, name: '逐排相加' }] };
+  const notes = { ...teaching, parts: [current] };
+  const legacy = compile({});
+  const pack = compile({ teaching: notes });
+  assert.deepEqual(pack.content.pages[0].zones[0].explanation, legacy.content.pages[0].zones[0].explanation);
+  assert.throws(() => compile({ teaching }), /题.json.*须对应唯一/);
+  assert.throws(() => compile({ teaching: { ...notes, parts: [{ ...current, approaches: [count, count] }] } }), /名称重复/);
+  assert.throws(() => compile({ teaching: { ...notes, parts: [{ ...current, approaches: [
+    { ...count, method: 'count' }, { ...count, method: 'count', name: '另一名称' },
+  ] }] } }), /示范重复/);
+  assert.throws(() => compile({ teaching: notes, explanation: undefined }), /题.json/);
+  const stale = structuredClone(pack.content);
+  stale.pages[0].zones[0].teacher!.teaching!.parts[0].hit = '别的小问';
+  await assert.rejects(installZonePack(ws, JSON.stringify({ v: 4, sha256: jsonDigest(stale), content: stale })), /唯一的主讲法触点/);
+  await installZonePack(ws, JSON.stringify(pack));
+  const cache = join(root, '.cotutor', 'textbooks');
+  const installed = (await bookIndex(ws.paths.textbooks, cache, file))!;
+  const active = (await bookZones(ws.paths.textbooks, cache, installed)).vault[1];
+  assert.deepEqual(active.zones[0].teacher, { note: '保留底稿', prep: source.prep, teaching: notes });
+  const hidden = /行列混淆|认出相同的组|"prep"|"teaching"/;
+  assert.doesNotMatch(JSON.stringify(zoneBlocks(index.pages, [active], 'math')), hidden, '常规上下文不带逐问备课');
+  for (const summary of ['0', '1']) {
+    const lines = await route('GET', '/api/kid/textbook/lines?' + new URLSearchParams({ b: file, p: '1-2', e: '甲@1', summary }), ctx);
+    assert.equal(lines.status, 200);
+    assert.match(JSON.stringify(lines.json), /数一数/);
+    assert.doesNotMatch(JSON.stringify(lines.json), hidden, '孩子的页和摘要不带备课');
+  }
   const read = (q: Record<string, string>) => route('GET', '/api/parent/books/guide-read?' + new URLSearchParams({ file, lesson: '甲@1', zone: '1-1', method: 'count', ...q }), ctx);
   const got = await read({});
   assert.equal(got.status, 200, JSON.stringify(got.json));
@@ -162,7 +230,7 @@ try {
   assert.equal((await read({ zone: '2-1' })).status, 404);
   const model = await route('GET', '/api/parent/books/guides?' + new URLSearchParams({ file, lesson: '甲@1' }), ctx);
   assert.equal((model.json as { lesson: string }).lesson, '甲@1', '页面靠它取整条配音');
-  assert.doesNotMatch(JSON.stringify(model.json), /行列混淆|"prep"/, '家长试听不下发备课');
+  assert.doesNotMatch(JSON.stringify(model.json), hidden, '家长试听不下发备课');
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

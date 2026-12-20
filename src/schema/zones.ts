@@ -88,13 +88,31 @@ export type ZoneTeacher = z.infer<typeof ZoneTeacherSchema>;
 /** 孩子点题以外，也能说出题中的一处特征。只用制稿时核过的短语缩小范围。 */
 export const GuideCuesSchema = z.array(z.string().trim().min(2).max(24).regex(/^[^\s\[\]]+$/u)).min(1).max(20);
 /** 逐种讲法的备课短句。只随课本题区的 teacher 留在服务端，不进入练习册或孩子能取走的 explanation。 */
-const phrase = z.string().trim().min(1).max(80).regex(/^[^\r\n]+$/);
+const singleLine = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
+const phrase = singleLine(80);
 export const GuidePrepSchema = z.strictObject({
   method: z.string().min(1).max(80), goal: phrase, when: phrase, needs: phrase, hint: phrase, stop: phrase,
   /** 例如书上带底色的两排，孩子说「蓝色那排」也能指出一组。 */
   topicCues: GuideCuesSchema.optional(),
 });
 export type GuidePrep = z.infer<typeof GuidePrepSchema>;
+
+/** 按主讲法的触点给实时老师备课。事实和判断依据留在老师侧，解法不一定有可播放的示范。 */
+const teachingLine = singleLine(120);
+const teachingRef = z.string().min(1).max(80).regex(/^[^\r\n]+$/).refine(s => s === s.trim(), '小问和讲法编号前后不能有空白');
+export const GuideTeachingSchema = z.strictObject({
+  intent: singleLine(160),
+  parts: z.array(z.strictObject({
+    hit: teachingRef, focus: teachingLine, facts: z.array(teachingLine).min(1).max(8),
+    needs: teachingLine, difficulty: teachingLine, misconception: teachingLine, evidence: teachingLine,
+    approaches: z.array(z.strictObject({
+      name: phrase, method: teachingRef.optional(), when: teachingLine, check: teachingLine, hint: teachingLine, stop: teachingLine,
+    })).min(1).max(8),
+  })).min(1).max(160),
+});
+export type GuideTeaching = z.infer<typeof GuideTeachingSchema>;
+export type GuideTeachingPart = GuideTeaching['parts'][number];
+
 /** 仅在本地用于查找讲法。speech 可能含完整解答，给老师的上下文只摘名称、出处和备课短句。 */
 export interface GuideMethod {
   page: number;
@@ -108,6 +126,7 @@ export interface GuideMethod {
 const BookTeacherSchema = ZoneTeacherSchema.extend({
   prep: z.array(GuidePrepSchema).nonempty().optional(),
   cues: GuideCuesSchema.optional(),
+  teaching: GuideTeachingSchema.optional(),
 });
 
 export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExplanation): string[] {
@@ -121,6 +140,32 @@ export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExpla
     else if (topic) for (const cue of p.topicCues ?? []) {
       if (cues.has(cue) && cues.get(cue) !== topic) errors.push('选组短语指向不同组：' + cue);
       cues.set(cue, topic);
+    }
+  }
+  return errors;
+}
+
+/** 一题可只给部分小问备课。备选法若没有明确绑定小问，不能当作这一问的示范。 */
+export function teachingProblems(teaching: GuideTeaching, explanation?: BookExplanation): string[] {
+  if (!explanation) return ['逐问备课缺少对应讲稿'];
+  const main = explanation.methods[0];
+  const hits = new Set<string>();
+  const errors: string[] = [];
+  for (const { hit, approaches } of teaching.parts) {
+    if (hits.has(hit)) errors.push('备课小问重复：' + hit);
+    hits.add(hit);
+    if (main.steps.filter(s => s.hit === hit).length !== 1)
+      errors.push('备课小问须对应唯一的主讲法触点：' + hit);
+    const names = new Set<string>(), methods = new Set<string>();
+    for (const a of approaches) {
+      if (names.has(a.name)) errors.push('「' + hit + '」的备课解法名称重复：' + a.name);
+      names.add(a.name);
+      if (!a.method) continue;
+      if (methods.has(a.method)) errors.push('「' + hit + '」的备课示范重复：' + a.method);
+      methods.add(a.method);
+      const m = explanation.methods.find(m => m.id === a.method);
+      if (!m || (m !== main && m.forHit !== hit && !(m.startsByHit && m.steps.some(s => s.hit === hit))))
+        errors.push('「' + hit + '」的备课示范不存在或不属于这一问：' + a.method);
     }
   }
   return errors;
@@ -237,6 +282,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
+    if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来
     for (const r of z.rows ?? []) if (!(r[0] <= r[2] && r[1] <= r[3])) out.push(`${w}的一行:框 [${r.join(', ')}] 不是左上到右下`);
@@ -246,7 +292,7 @@ export function zonePageProblems(p: ZonePage): string[] {
   return out;
 }
 
-/** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐法或独立备课。 */
+/** 家庭和审稿页共用图、文、动作和格型。只允许制作端额外核对逐法、逐问或独立备课。 */
 function visiblePage(p: ZonePage, review: boolean): ZonePage {
   const region = (r: ZoneRegion): ZoneRegion => ({ id: r.id, kind: r.kind, label: '格', box: r.box, ...(r.tian ? { tian: true as const } : {}), ...(r.cell ? { cell: r.cell } : {}), ...(r.ch ? { ch: r.ch } : {}), ...(r.m ? { m: r.m } : {}) });
   const zone = (z: Zone): Zone => ({
@@ -254,7 +300,9 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
-    ...(review && z.teacher?.prep?.length ? { teacher: { prep: z.teacher.prep } } : {}),
+    ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {
+      ...(z.teacher.prep && { prep: z.teacher.prep }), ...(z.teacher.teaching && { teaching: z.teacher.teaching }),
+    } } : {}),
     ...(review && !z.explanation && z.teacher?.cues?.length ? { teacher: {
       cues: z.teacher.cues, goal: z.teacher.goal, hint: z.teacher.hint, note: z.teacher.note,
     } } : {}),

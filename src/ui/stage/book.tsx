@@ -59,7 +59,8 @@ import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../boa
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import { squareLesson, squareIndex, squareEntrances, SquareEntrances, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
-import { SQUARES_SOURCE } from '../../schema/book-squares.ts';
+import type { FromStage as StageEvent } from './protocol.ts';
+import { SQUARES_SOURCE, type SquareProgress } from '../../schema/book-squares.ts';
 import { useSquareGrade } from './book-square-grade.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
@@ -134,6 +135,8 @@ export interface BookStageProps {
   /** 在田字格(或填空)里写好了(放好):格的 id、笔画(格里的坐标)、照着写的字、是不是填空 */
   onCell?(id: string, strokes: [number, number][][], model: string | null, blank: boolean, grading?: boolean): void;
   gridSession?: GridSession;
+  squarePaused?: boolean;
+  onSquareProgress?(frame: Omit<Extract<StageEvent, { type: 'squareProgress' }>, 'source' | 'type'>): void;
   onSquareFocus?(page: string, active: boolean): void;
   /** 老师的学科色(写字格的「放好」、按着的那一格) */
   color?: string;
@@ -450,7 +453,7 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, color, onReveal, read, onPractice, onCut, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onSquareProgress, squarePaused, color, onReveal, read, onPractice, onCut, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -1560,6 +1563,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     setVoice(player);
     return () => player.dispose();
   }, [squareTutor, geoKey]);
+  useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
   const follow = squareAt >= 0 && series && voice && squares ? { tool: series, voice, squares } : undefined;
   const squarePad = !!pad && !!squares?.cells.includes(pad.id);
   const focusArea = (follow || squarePad) && squares ? squares.area : undefined;
@@ -1573,6 +1577,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return () => onSquareFocus?.(page.id, false);
   }, [page?.id, squareTop, onSquareFocus]);
   const grading = useSquareGrade(squares ? gridSession : undefined, page?.id, geo.current?.revision);
+  const squareIndexNow = squarePad && squares ? squares.cells.indexOf(pad.id) : squareAt;
+  const squareCell = squares?.cells[squareIndexNow], squareKey = squares?.keys[squareIndexNow];
+  const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
+  const remember = grading.remember;
+  const squareProgress = useCallback((progress: SquareProgress) => {
+    if (!page || !squareCell || !squareKey || squareTop === undefined || squareBottom === undefined) return;
+    remember(squareCell, progress);
+    onSquareProgress?.({ page: page.id, key: squareKey, square: { cell: squareCell, ...progress }, top: squareTop, bottom: squareBottom });
+  }, [page?.id, squareCell, squareKey, squareTop, squareBottom, remember, onSquareProgress]);
+  useLayoutEffect(() => {
+    if (squarePad) squareProgress({ phase: 'write' });
+  }, [squarePad, squareProgress]);
   const entries = squares && !focusArea && !practice && !read?.guide && !grading.medal && guideOn ? squareEntrances(squares.area) : undefined;
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
@@ -2567,6 +2583,38 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
    * 草稿按本题纸内的笔迹单独拼接，不取下方的 PDF，也不取演示时的临时纸。 */
   function practiceShot(base: string, key: string): string | undefined {
     const g = geo.current;
+    if (squares?.keys.includes(key)) {
+      if (readonly || !squares || page?.id !== base || key !== squareKey || !g || g.key !== geoKey || !g.drawn.has(squares.area.page)) return;
+      const paper = g.base.get(squares.area.page);
+      const hit = ['左图', '中图', '右图'][squareIndexNow], script = squares.area.script;
+      const box = script.grids?.[hit]?.box ?? script.targets?.[hit]?.[0];
+      if (!paper?.width || !box) return;
+      // 随书追问只截这一幅印刷原图，写字格按开口时的原笔附在下面，不带相邻答案。
+      const input = squarePad ? padEl.current?.querySelector<SVGSVGElement>('.bk-pad-grid') : null;
+      // 课本画布已裁掉页脚，题框仍按整页千分比。沿用书页的纵向比例。
+      const [x, y, r, b] = box, sx = paper.width / 1000, sy = squares.area.sy * sx;
+      const width = (r - x + 6) * sx, height = (b - y + 6) * sy;
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      const h = Math.ceil(height * 600 / width);
+      canvas.height = h + 40 + (input ? 200 : 0);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(paper, (x - 3) * sx, (y - 3) * sy, width, height, 20, 20, 600, h);
+      if (input) {
+        const { width: w, height: v } = input.viewBox.baseVal;
+        const k = Math.min(560 / w, 180 / v);
+        ctx.translate((640 - w * k) / 2, h + 40);
+        ctx.scale(k, k);
+        ctx.lineCap = ctx.lineJoin = 'round';
+        for (const path of input.querySelectorAll(':scope > path')) {
+          ctx.lineWidth = Number(path.getAttribute('stroke-width')) || 12;
+          ctx.stroke(new Path2D(path.getAttribute('d') ?? ''));
+        }
+      }
+      return canvas.toDataURL('image/jpeg', 0.86);
+    }
     if (readonly || !question || page?.id !== base || practiceKey(question) !== key || !draft ||
         phase !== 'ready' || !g || g.key !== geoKey || !g.drawn.has(question.page)) return;
     const sh = g.sheets.find(s => s.n === question.page), paper = g.base.get(question.page);
@@ -2845,7 +2893,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {follow ? <SquareLesson key={savedKey} tool={follow.tool} voice={follow.voice} onAction={sendCut} onLeave={leaveSquares} />
+        {follow ? <SquareLesson key={savedKey} tool={follow.tool} voice={follow.voice} onProgress={squareProgress} onAction={sendCut} onLeave={leaveSquares} />
         : cut?.open && series && question && sheet ? <GridPractice key={savedKey} tool={series} state={cut}
           readonly={readonly} onAction={sendCut} onHint={showHint} onDemo={showDemo} suggestion={read?.suggestion}
           box={question.box} draw={ctx => {
@@ -2887,8 +2935,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {!pad && !follow && grading.message && <div className="bk-square-result" role="status">{grading.message}</div>}
         {pad ? <CellPad key={pad.id} grade={!squarePad ? undefined : strokes => {
           onCell?.(pad.id, strokes, null, true, true);
+          squareProgress({ phase: 'submitted' });
           return grading.submit(pad.id, strokes);
-        }} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'} w={pad.box[2] - pad.box[0]} h={pad.box[3] - pad.box[1]} strokes={lessonPage(lesson)?.kid.cells?.[pad.id] ?? []} color={color ?? TEACHER_INK} onSave={savePad} onClose={closePad} onDirty={(d) => { padDirty.current = d; }} /> : null}
+        }} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'} w={pad.box[2] - pad.box[0]} h={pad.box[3] - pad.box[1]} strokes={lessonPage(lesson)?.kid.cells?.[pad.id] ?? []} color={color ?? TEACHER_INK} onSave={savePad} onClose={closePad} onDirty={(d) => { padDirty.current = d; if (d && squarePad) squareProgress({ phase: 'write' }); }} /> : null}
       </div>
     </div>
   );

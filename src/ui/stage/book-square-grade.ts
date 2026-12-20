@@ -2,7 +2,8 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import { useEffect, useRef, useState } from 'react';
+import type { SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GridSession } from './protocol.ts';
 
 type Strokes = [number, number][][];
@@ -14,6 +15,19 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
   const [result, setResult] = useState<{ url: string; grade: Result; message?: string }>();
   const serial = useRef(0);
+  const seen = useRef(new Map<string, SquareHelp>());
+  // 只在开启引导、第一次显示得数时记一次。和手写交卷分开，遇到断线交卷时也带上。
+  const remember = useCallback((cell: string, progress: SquareProgress) => {
+    const key = url + '/' + cell;
+    const previous = seen.current.get(key);
+    if (!url || progress.phase === 'write' || progress.phase === 'submitted' || previous === 'shown') return;
+    const help = progress.phase === 'result' || progress.phase === 'fill' || (progress.phase === 'count' && progress.row === 4)
+      ? 'shown' : 'guided';
+    if (previous === help) return;
+    seen.current.set(key, help);
+    void fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cell, help }), keepalive: true })
+      .catch(() => {});
+  }, [url]);
   const timer = useRef(0);
   useEffect(() => {
     const id = ++serial.current;
@@ -40,7 +54,7 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial.current) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cell, strokes }), signal: AbortSignal.timeout(35000) });
+          body: JSON.stringify({ cell, strokes, help: seen.current.get(url + '/' + cell) }), signal: AbortSignal.timeout(35000) });
         if (!response.ok) break;
         const grade = await response.json() as Result;
         if (id !== serial.current || !Array.isArray(grade.passed)) break;
@@ -56,5 +70,5 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
     return 'unavailable';
   };
   const current = url && result?.url === url ? result : undefined;
-  return { ...(current?.grade ?? empty), message: current?.message, submit };
+  return { ...(current?.grade ?? empty), message: current?.message, submit, remember };
 }

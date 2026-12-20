@@ -4,6 +4,7 @@
  * 这份文件不能有运行时 import(页面那边不用它,只照着写;这里是包的真相)。
  */
 
+import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
 import type { BookCutAction, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
@@ -43,6 +44,7 @@ export interface StageRead {
 
 /** 页面 → 舞台 */
 export type ToStage =
+  | { source: typeof STAGE_SOURCE; type: 'squarePause'; paused: boolean }
   /** 外层正显示老师的字幕，方格练习暂时让出自己的问题，避免同时问两句。 */
   | { source: typeof STAGE_SOURCE; type: 'caption'; visible: boolean }
   /** 孩子按下说话。通过这一条消息自带的 MessagePort 回传同一帧的 JPEG。 */
@@ -134,6 +136,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
   | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
+  | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string; series?: string[] }
   /** 「给老师看」(窗里的图已经先交了,shot) */

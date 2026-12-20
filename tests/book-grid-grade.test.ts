@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
-import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
+import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { gradeSquares, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { check, done } from './_check.ts';
 
@@ -41,7 +42,7 @@ function waitForLook(text: string) {
 function open(source = 'a', pages = [81]) {
   let lesson = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
     kind: 'book', id: '数学.pdf#' + pages[0], src: '数学.pdf', title: '第76页', layout: 'math', pages, cut: 0, pick: false,
-    notebook: { source: source.repeat(64), tops: pages.map((_, i) => i * 1300) },
+    notebook: { source: source.length === 1 ? source.repeat(64) : source, tops: pages.map((_, i) => i * 1300) },
   } } });
   // 故意保留进课时的空页，批改必须按原件和物理页读磁盘，不能依赖当前话题里的副本。
   const page = lessonPage(lesson);
@@ -131,6 +132,28 @@ try {
   await book.write(0, []);
   assert.deepEqual(await book.status(), { passed: [cells[1]], medal: false });
   check('改笔或擦空仅影响该空，等待中又改笔时旧认图结果不能恢复勋章', true);
+
+  const pilot = open(SQUARES_SOURCE);
+  answer('32');
+  await pilot.write(0, pen);
+  await pilot.submit(0, pen);
+  await rememberSquareHelp(root, cells[0], 'shown');
+  assert.deepEqual(await squareHistory(root, cells[0]), { accepted: 'direct', help: 'shown' });
+  await rememberSquareHelp(root, cells[1], 'guided');
+  await pilot.write(1, pen);
+  await pilot.submit(1, pen);
+  assert.deepEqual(await squareHistory(root, cells[1]), { accepted: 'guided', help: 'guided' });
+  await rememberSquareHelp(root, cells[2], 'shown');
+  await rememberSquareHelp(root, cells[2], 'guided');
+  assert.deepEqual(await pilot.status(), partial);
+  await pilot.write(2, last);
+  answer('25');
+  assert.equal((await pilot.submit(2, last)).medal, true);
+  assert.deepEqual(await squareHistory(root, cells[2]), { accepted: 'shown', help: 'shown' });
+  assert.deepEqual(Object.keys(await pilot.ink()).sort(), ['cells', 'draftStarts', 'drafts', 'ink']);
+  await pilot.write(2, []);
+  assert.deepEqual(await squareHistory(root, cells[2]), { help: 'shown' });
+  check('三种帮助程度同一枚勋章，重听不改已有记录，擦改只撤回对应凭据', true);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

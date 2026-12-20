@@ -1,19 +1,19 @@
 /**
- * 二上第 76 页三幅图在题干下原地放大。动作仍经课页记录，点括号只把刚才的摆法写成算式。
- * 动手与填空分两次挂载，讲解层既不持有答案也不能往写字格落笔。
+ * 二上第 76 页三幅图在题干下原地放大。点括号后老师从摆法讲到得数，示范淡出才打开写字格。
+ * 演示和填空分两次挂载，只通知课本切换，不把示范笔迹或数字交给孩子的写字格。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS } from '../../schema/book-squares.ts';
+import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide } from './book-grid-guide.tsx';
-import { GRID_EQUATIONS, type GridVoice } from './book-grid-voice.ts';
+import { gridReview } from './book-grid-steps.ts';
+import type { GridVoice } from './book-grid-voice.ts';
 import './book-square-lesson.css';
 
 const modes = ['rows', 'slide', 'stair'] as const;
 const names = { rows: '左图', slide: '中图', stair: '右图' };
-const equations = { rows: '8 + 8 + 8 + 8 = 8 × 4', slide: '4 个 8　8 × 4', stair: '5 个 5　5 × 5' };
 
 /** 同样会切拼的其他课本仍按各自讲稿走。按实际作答区绑定，缺一幅图或换了题形就不开。 */
 export function squareLesson(areas?: BookGuideArea[], tools?: Record<string, BookMathTool>) {
@@ -40,35 +40,44 @@ export function squareIndex(q: BookPractice | undefined, lesson: ReturnType<type
 interface Props {
   tool: BookGridTool; voice: GridVoice;
   onAction(action: BookCutAction): void;
+  onProgress(progress: SquareProgress): void;
   onLeave(write: boolean): void;
 }
 
-export function SquareLesson({ tool, voice, onAction, onLeave }: Props) {
-  const [step, setStep] = useState<'move' | 'blank' | 'sum'>('move');
-  const alive = useRef(true);
-  const tapped = useRef(false);
+export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Props) {
+  const [ready, setReady] = useState(false);
+  const [index, setIndex] = useState(-1);
+  const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
+  const steps = useMemo(() => gridReview(tool), [tool]);
+  const fading = index === steps.length;
+  const current = steps[fading ? index - 1 : index];
+  const step = current ? 'sum' : ready ? 'blank' : 'move';
+  const phase = current?.progress.phase;
   const leave = useRef(onLeave);
   leave.current = onLeave;
   useEffect(() => {
-    alive.current = true;
     onAction({ op: 'open', mode: tool.mode, tool });
     // 再听一遍时从印刷原图开始。服务端对尚未移动过的原图忽略此动作。
     onAction({ op: 'reset' });
-    return () => { alive.current = false; voice.stop(); };
+    return () => voice.stop();
   }, [tool, voice]);
 
-  const showSum = async () => {
-    if (step !== 'blank' || tapped.current) return;
-    tapped.current = true;
-    voice.unlock();
-    setStep('sum');
-    await Promise.all([voice.speak(GRID_EQUATIONS[tool.mode]), new Promise(resolve => setTimeout(resolve, 2500))]);
-    if (!alive.current) return;
-    await new Promise(resolve => setTimeout(resolve, 900));
-    if (alive.current) leave.current(true);
-  };
+  useLayoutEffect(() => { if (current) onProgress(current.progress); }, [current, onProgress]);
+  // 每句等画面和声音都结束才换下一步。中途退出也要取消最后的自动开格。
+  useEffect(() => {
+    if (!current) return;
+    if (fading) return voice.after(450, () => leave.current(true));
+    let stopped = false, cancelHold: () => void;
+    const hold = new Promise<void>(resolve => { cancelHold = voice.after(current.ms, resolve); });
+    void Promise.all([voice.speak(current.speech), hold]).then(() => {
+      if (!stopped) setIndex(i => i + 1);
+    });
+    return () => { stopped = true; cancelHold(); };
+  }, [current, voice, fading]);
+
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <section className="bk-square-lesson" aria-label={names[tool.mode] + '，跟老师做'} data-step={step}
+    data-phase={phase} data-row={current?.progress.row} data-fading={fading} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-square-exit" onClick={() => onLeave(false)} aria-label="回到原题">
@@ -76,12 +85,20 @@ export function SquareLesson({ tool, voice, onAction, onLeave }: Props) {
     </button>
     <div className="bk-square-focus">
       <div className="bk-square-name">{names[tool.mode]}</div>
-      <div className="bk-square-figure" style={{ aspectRatio: tool.mode === 'rows' ? '8 / 4' : tool.mode === 'slide' ? '9 / 4' : '9 / 5' }}>
-        <GridGuide tool={tool} onAction={onAction} onReady={() => setStep('blank')} speak={key => voice.speak(key)} />
+      <div className="bk-square-figure" data-mode={tool.mode} style={{ aspectRatio: tool.mode === 'rows' ? '8 / 4' : tool.mode === 'slide' ? '9 / 4' : '9 / 5' }}>
+        <GridGuide tool={tool} onAction={onAction} onReady={() => setReady(true)} speak={key => voice.speak(key)}
+          onProgress={onProgress} counted={current?.progress.row} paused={paused} />
       </div>
       <div className="bk-square-expression" aria-live="polite">
-        {step === 'sum' ? <strong>{equations[tool.mode]}</strong> :
-          <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={step !== 'blank'} onClick={() => void showSum()}>
+        {current ? <div className="bk-square-review">
+          {phase === 'count' ? <span>{current.expression}</span> :
+            <strong>{current.expression}{current.result !== undefined && <> <span>{current.result}</span></>}</strong>}
+          {phase === 'fill' && <div className="bk-square-demo">
+            <span>（</span><span className="bk-square-filled">{current.result}</span><span>）个</span>
+          </div>}
+        </div> :
+          <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={!ready || paused}
+            onClick={() => { voice.unlock(); setIndex(0); }}>
             {step === 'blank' && <span className="bk-square-point">点这里
               <svg width="35" height="24" viewBox="0 0 35 24" aria-hidden="true"><path d="M2 12H31M22 3L31 12L22 21" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.6" fill="none" /></svg>
             </span>}

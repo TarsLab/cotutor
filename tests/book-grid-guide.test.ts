@@ -1,7 +1,9 @@
 /** 第 76 页的原图手势和语音时钟。逐句手动放行，核对快划、续划和离开时不会把后续动作交给老师。 */
 import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
-import { firstGridFrame, gridSteps } from '../src/ui/stage/book-grid-steps.ts';
+import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
+import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
+import { firstGridFrame, gridReview, gridSteps } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
 function guide(mode: BookGridTool['mode']) {
@@ -103,4 +105,28 @@ assert.deepEqual(count.said, ['一']);
 assert.equal(turn.ready(), 0);
 assert.equal(count.down(.5, .5), false);
 check('键盘可以依次推进，收起后不续念也不再指向括号', true);
+
+const rows = gridReview(legacyGrid('rows'));
+assert.deepEqual(rows.slice(0, 4).map(s => s.progress), [1, 2, 3, 4].map(row => ({ phase: 'count', row })));
+assert.deepEqual(rows.slice(0, 4).map(s => s.speech), ['八', '十六', '二十四', '三十二']);
+assert.deepEqual(rows.slice(0, 4).map(s => s.expression), ['8', '8 + 8', '8 + 8 + 8', '8 + 8 + 8 + 8']);
+assert.ok(rows.slice(0, 4).every(s => s.result === undefined));
+check('点左图括号再按排累加，每个累计数单独配音，连加和亮起的排数一致', true);
+
+for (const [mode, formula, fact, total] of [
+  ['rows', '8 + 8 + 8 + 8 = 8 × 4 =', '四八三十二。', 32],
+  ['slide', '4 个 8　8 × 4 =', '四八三十二。', 32],
+  ['stair', '5 个 5　5 × 5 =', '五五二十五。', 25],
+] as const) {
+  const review = gridReview(legacyGrid(mode));
+  assert.ok(review.every(s => s.ms > 0 && GRID_CUES.includes(s.speech)));
+  const end = mode === 'rows' ? review.slice(4) : review;
+  assert.deepEqual(end.map(s => s.progress), [{ phase: 'multiply' }, { phase: 'result' }, { phase: 'fill' }]);
+  assert.ok(end.every(s => s.expression === formula));
+  assert.deepEqual(end.map(s => s.result), [undefined, total, total]);
+  assert.match(end[0].speech, mode === 'rows' ? /四个八相加/ : mode === 'slide' ? /一个也没多，一个也没少/ : /每排五个，一共五排/);
+  assert.equal(end[1].speech, fact);
+  assert.ok(end[2].speech.includes(total === 32 ? '三十二个小正方形' : '二十五个小正方形'));
+}
+check('三图按各自重点讲到乘法，口诀响起才补上得数，演示填入时说出小正方形总数', true);
 done();

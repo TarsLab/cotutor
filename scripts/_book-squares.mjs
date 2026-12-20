@@ -49,7 +49,7 @@ async function writeNumber(page, pad, value) {
   assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
 }
 
-export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
+export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
   const pad = stage.locator('.bk-pad[data-grade] .bk-pad-grid');
   const submit = stage.locator('.bk-pad .pri');
@@ -73,10 +73,30 @@ export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, 
     await shot(name + '拼好');
     await checkMedal(count);
     await blank.tap();
+    const lesson = stage.locator('.bk-square-lesson');
+    if (name === '左图') {
+      for (let i = 1; i <= 4; i++) {
+        await stage.locator('.bk-square-lesson[data-phase="count"][data-row="' + i + '"]').waitFor({ timeout: 4000 });
+        assert.equal(await lesson.locator('.bk-gg-total').last().textContent(), String(i * 8));
+        if (i === 2 && speak) {
+          const { run } = await speak('累计停顿');
+          assert.ok(run.prompt.includes('累计到第2排，共16格'), run.prompt.slice(-1300));
+          await stage.locator('.bk-square-lesson[data-paused="false"]').waitFor({ timeout: 10000 });
+        }
+        if (i === 3) await shot('左图累计');
+      }
+    }
     const equation = stage.locator('.bk-square-expression strong');
     await equation.waitFor();
     assert.match(await equation.innerText(), text);
     await shot(name + '列式');
+    const value = name === '右图' ? '25' : '32';
+    await stage.locator('.bk-square-lesson[data-phase="result"]').waitFor({ timeout: 12000 });
+    assert.ok((await equation.innerText()).includes(value));
+    await shot(name + '得数');
+    await stage.locator('.bk-square-filled').waitFor({ timeout: 8000 });
+    assert.equal(await stage.locator('.bk-square-filled').textContent(), value);
+    await shot(name + '演示填空');
     await pad.waitFor({ timeout: 12000 });
     assert.equal(await grid.count(), 0);
     assert.equal(await equation.count(), 0);
@@ -85,11 +105,22 @@ export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, 
     assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible, #cv-type:visible').count(), 0);
     await shot(name + '独立填空');
   };
+  const ask = async (name, progress, focus, exclude) => {
+    if (!speak) return;
+    const { run } = await speak(name);
+    assert.ok(run.prompt.includes('课本第76页第3题「' + name + '」') && run.prompt.includes(progress), run.prompt.slice(-1900));
+    assert.ok(run.prompt.includes(focus) && !run.prompt.includes(exclude), run.prompt.slice(-1900));
+    assert.equal(run.boards?.length, 1, run.prompt.slice(-1200));
+    assert.ok(run.prompt.includes('附图只含本问印刷原图'));
+    assert.equal(await stage.locator('[data-suggested]').count(), 0);
+    if (name !== '左图') await stage.locator('.bk-square-lesson[data-paused="false"]').waitFor({ timeout: 10000 });
+  };
   const answers = [];
   const send = async (i, text, verdict) => {
     await writeNumber(page, pad, text);
     assert.ok(await submit.isEnabled());
     await shot('第' + (i + 1) + '空手写' + text);
+    if (text === '31') await ask('左图', '当前草稿尚未提交', '建立乘法意义', '配十用第1');
     await submit.tap();
     if (verdict === 'retry') {
       await stage.getByText('再算算，写在这里').waitFor({ timeout: 6500 });
@@ -137,6 +168,11 @@ export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, 
   };
   await edge('自己写');
   await pad.waitFor({ timeout: 5000 });
+  if (speak) {
+    const { run } = await speak('直接作答');
+    assert.ok(run.prompt.includes('课本第76页第3题「中图」') && run.prompt.includes('当前草稿尚未提交') &&
+      !run.prompt.includes('本空曾显示过得数'), run.prompt.slice(-1500));
+  }
   assert.equal(await pad.locator(':scope > path').count(), 0);
   await stage.locator('.bk-pad-x').tap();
   await edge('点图学');
@@ -146,6 +182,7 @@ export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, 
   await diagram('中图');
   await step('[data-mode="slide"]');
   await shot('中图平移');
+  await ask('中图', '还没有滑到对齐的位置', '理解数量守恒', '配十用第1');
   await drag(.38, .5, .13, .03);
   await sum(/8 × 4/u, '中图', 1);
   await stage.locator('.bk-pad-x').tap();
@@ -160,9 +197,15 @@ export async function probeSquares({ page, stage, shape, tapBox, allowMaterial, 
   await page.touchscreen.tap(b.x + .30 * b.width, b.y + .73 * b.height);
   await step('[data-step="move"]');
   await shot('右图拼入');
+  await ask('右图', '等待移入右上角', '掌握转化思想', '按排累加依次是');
   await drag(.3, .46, .55, -.2);
   await sum(/5 × 5/u, '右图', 2);
   await send(2, '25', 'correct');
+  if (speak) {
+    const { run } = await speak('交卷后');
+    assert.ok(run.prompt.includes('收起前的进度') && run.prompt.includes('交卷前演示过得数') &&
+      run.prompt.includes('掌握转化思想'), run.prompt.slice(-1500));
+  }
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
   await page.locator(tile).tap();

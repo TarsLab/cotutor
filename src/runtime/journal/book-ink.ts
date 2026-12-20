@@ -84,7 +84,10 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
         const value = b.cells?.[key];
-        if (stored.accepted?.[key] && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) delete stored.accepted[key];
+        if (stored.accepted?.[key] && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
+          delete stored.accepted[key];
+          delete stored.acceptedHelp?.[key];
+        }
         if (value) stored.cells[key] = value;
         else delete stored.cells[key];
       }

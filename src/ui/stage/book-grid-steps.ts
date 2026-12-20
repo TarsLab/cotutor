@@ -3,6 +3,8 @@
  * 快划时不会跳数，停手可以从已亮的格子接着划。只把完成的数学动作交给课状态。
  */
 import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
+import type { SquareProgress } from '../../schema/book-squares.ts';
+import { GRID_ENDINGS, GRID_EQUATIONS, GRID_FACTS, GRID_TOTALS } from '../../schema/book-grid-voice.ts';
 
 export type GridGuideProps = {
   tool: BookGridTool;
@@ -22,6 +24,38 @@ export type GridFrame = {
 export function firstGridFrame(mode: BookGridTool['mode']): GridFrame {
   const step = mode === 'rows' ? 'swipe' : mode === 'slide' ? 'slide' : 'turn';
   return { step, row: 1, lit: 0, spoken: 0, dx: 0, dy: 0 };
+}
+
+type GridReviewStep = {
+  progress: SquareProgress;
+  speech: string;
+  ms: number;
+  expression: string;
+  result?: number;
+};
+
+/** 括号只点一次。演示值从刚拼过的格子数出，和批改、书写无关。即使设备无声，画面也至少停留一拍。 */
+export function gridReview({ mode, rows }: BookGridTool): GridReviewStep[] {
+  const addends = rows.map(([, width]) => width);
+  const total = addends.reduce((sum, width) => sum + width, 0);
+  const perRow = total / rows.length;
+  const steps: GridReviewStep[] = [];
+  if (mode === 'rows') {
+    for (let i = 0; i < rows.length; i++) {
+      steps.push({
+        progress: { phase: 'count', row: i + 1 }, speech: GRID_TOTALS[i], ms: 850,
+        expression: addends.slice(0, i + 1).join(' + '),
+      });
+    }
+  }
+  const groups = mode === 'rows' ? addends.join(' + ') + ' = ' : rows.length + ' 个 ' + perRow + '　';
+  const expression = groups + perRow + ' × ' + rows.length + ' =';
+  return [
+    ...steps,
+    { progress: { phase: 'multiply' }, speech: GRID_EQUATIONS[mode], ms: 2400, expression },
+    { progress: { phase: 'result' }, speech: GRID_FACTS[mode], ms: 1450, expression, result: total },
+    { progress: { phase: 'fill' }, speech: GRID_ENDINGS[mode], ms: 1750, expression, result: total },
+  ];
 }
 
 /** 这三幅图的手势只在原题启用。平移一格，切拼从 (0,1) 逆时针转再移到 (5,0)。 */

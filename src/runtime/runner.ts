@@ -47,7 +47,9 @@ import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
-import { gradeSquares, type SquareSubmission } from './journal/book-grid-grade.ts';
+import { SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { squareContext } from './context/book-teaching.ts';
+import { gradeSquares, squareHistory, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
 import { missingMathText, missingPhotoSections, readWords, startWords } from '../scenes/photo-words/store.ts';
@@ -894,14 +896,18 @@ export class Runner {
       && (!opts.practice || (x.lesson.practice && opts.practice.key === practiceKey(x.lesson.practice) && opts.practice.revision === opts.guide.revision))
       ? bookGuideContext(opts.guide, page.id, x.src.book.index.sha, material, paper.zones, opts.practice ? x.lesson.practice : undefined) : undefined;
     const q = x.lesson.practice;
-    const matching = opts.practice && q && material && x.src.book && paper && opts.practice.key === practiceKey(q)
+    const current = opts.practice && material && x.src.book && paper
       && kidBookLines(x.src.book.index.sha, material, paper.zones).revision === opts.practice.revision;
+    const square = current && opts.practice?.square && !opts.guide && paper && page?.kind === 'book' && page.layout === 'math'
+      && page.notebook?.source === SQUARES_SOURCE && x.src.book?.index.sha256 === SQUARES_SOURCE
+      ? squareContext(opts.practice, paper.zones) : undefined;
+    const matching = current && opts.practice && !opts.practice.square && q && opts.practice.key === practiceKey(q);
     const practice = matching && opts.practice && q && page?.kind === 'book' && page.layout === 'math' && page.notebook
       ? practiceTurn(opts.practice, q, page.kid) : undefined;
     const reply = practice && opts.history
       ? practiceReply(turns.at(-1), practice, opts.history, events.slice(from).some(e => e.k === 'ink' || e.k === 'cell')) : undefined;
     // 口头换题时原页仍在屏幕上，保留本轮附图，不再附原题的定格、备课或帮助。
-    const oral = page?.kind === 'book' && page.layout === 'math' && (x.lesson.practice || opts.guide)
+    const oral = page?.kind === 'book' && page.layout === 'math' && (x.lesson.practice || opts.guide || square)
       ? oralPractice(opts.kidText, reply?.oral) : undefined;
     if (practice && oral) practice.oralJob = oral.oralJob ?? job;
     const guide = oral ? undefined : frame;
@@ -1046,7 +1052,14 @@ export class Runner {
         teacher.unshift(...offer.notes);
       }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
-      if (q && page.kind === 'book' && page.layout === 'math' && page.notebook) {
+      if (square && !oral) {
+        teacher = square.teacher;
+        inked.unshift(square.where);
+        const history = await squareHistory(ws.root, square.cell);
+        const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
+        const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
+        if (help || passed) inked.push(help + (passed ? '原书已保存的这份手写得数通过了批改，' + passed + '。' : ''));
+      } else if (q && !opts.practice?.square && page.kind === 'book' && page.layout === 'math' && page.notebook) {
         const key = practiceKey(q);
         const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0, practice?.compare);
         if (context && oral) {
@@ -1107,15 +1120,16 @@ export class Runner {
       : page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
     const frozen = frame && !opts.practice && jpegBytes(opts.guideImage);
     let shot: string | undefined;
-    const image = practiceHelp ? answer : frozen;
+    const image = practiceHelp || (square && !oral) ? answer : frozen;
     if (image) {
       // 试写时录像保留孩子眼前的窗，给脑的整题与草稿另存。演示定格时两者是同一帧。
-      shot = practiceHelp ? files.shot(job) : files.paper(job, 'sent');
+      shot = practiceHelp || square ? files.shot(job) : files.paper(job, 'sent');
       await mkdir(dirname(shot), { recursive: true });
       await writeFile(shot, image);
     } else if (fresh && !frame && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
     const did = [...(opts.did ?? []), ...(guide?.progress ?? []), ...inked];
     if (practiceHelp) did.push('本轮第一张附图是选中的题目和孩子的草稿，含屏幕外的笔迹。');
+    else if (square && !oral) did.push(image ? '附图只含本问印刷原图和提问时打开的写字格（如有）。演示进度以上述文字为准。' : '本轮只收到操作进度，不能据此判断笔迹。');
     else if (opts.practice) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
     if (frozen) did.push(opts.guide?.closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。');
     const boards = shot ? [shot] : [];

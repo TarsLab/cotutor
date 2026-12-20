@@ -32,7 +32,7 @@ const pack = squares || process.argv.includes('--ink') || process.argv.includes(
 const { pages: material, revision: packRevision } = JSON.parse(pack).content;
 const questions = material.find(p => p.page === 81).zones[0].children;
 const temp = probeDir('cotutor-probe-math-book-');
-const transcript = process.argv.includes('--mark') ? '老师，我圈到哪里了'
+const transcript = squares ? '老师，我这一步怎么想' : process.argv.includes('--mark') ? '老师，我圈到哪里了'
   : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
   squareAnswers: squares ? ['31', '32', '32', '25'] : undefined });
@@ -177,6 +177,12 @@ async function probe() {
     let tiles;
     try {
       await page.waitForFunction(n => window.guideBytes >= n + 19200, before, { timeout: 9000 });
+      if (squares && label === '累计停顿') {
+        const held = stage.locator('.bk-square-lesson[data-paused="true"][data-phase="count"][data-row="2"]');
+        await held.waitFor({ timeout: 1500 });
+        await page.waitForTimeout(1100);
+        assert.equal(await held.count(), 1, '按住提问时累计数不往下走');
+      }
       tiles = await stage.locator('.bk-view').evaluate(view => {
         const r = view.getBoundingClientRect();
         const moving = [...view.querySelectorAll('.bk-guide [data-cut-piece] [data-tile] > rect:first-child')];
@@ -200,6 +206,30 @@ async function probe() {
     const turn = await page.evaluate(() => window.guideTurns.at(-1));
     const root = join(temp, 'service', '.sandbox', 'ws');
     const run = JSON.parse(readFileSync(join(root, 'conversations', 'math-tutor', turn.date + '.' + turn.job + '.run.json'), 'utf8'));
+    if (squares && run.boards?.length) {
+      const image = join(root, run.boards[0]);
+      if (out) copyFileSync(image, join(out, engine + '-' + label + '提问.jpg'));
+      if (label === '左图') {
+        // 纸面裁过页脚，按裁后高度换算会丢掉末排。核对四排格心和下方尚未交的原笔。
+        const ok = await page.evaluate(async data => {
+          const img = new Image();
+          img.src = 'data:image/jpeg;base64,' + data;
+          await img.decode();
+          const c = document.createElement('canvas');
+          c.width = img.width; c.height = img.height;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const h = c.height - 200;
+          const rows = [0,1,2,3].every(i => {
+            const [r, g, b] = ctx.getImageData(280, Math.round(20 + (h - 40) * (i + .5) / 4), 1, 1).data;
+            return b > 190 && g > 165 && b - r > 25;
+          });
+          const ink = ctx.getImageData(0, h, c.width, 200).data.some((v, i) => !(i % 4) && v < 80);
+          return rows && ink;
+        }, readFileSync(image).toString('base64'));
+        assert.ok(ok, '追问附图须包含完整四排和当前写字格的原笔');
+      }
+    }
     return { run, root, tiles };
   }
   async function ask(label, closed = false, cutGrid = true) {
@@ -395,7 +425,7 @@ async function probe() {
     return;
   }
   const shape = questions[2], methods = shape.explanation.methods;
-  if (squares) return probeSquares({ page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine });
+  if (squares) return probeSquares({ speak: inkHttp ? undefined : speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine });
   const start = methods[0].steps.findIndex(s => s.hit === '右图');
   const voice = page.waitForResponse(r => /\/api\/kid\/reading\/[^/]+\.mp3$/.test(new URL(r.url()).pathname) && r.ok());
   // 其他探针分支可以在第一次点播前关页，不让关页的异常覆盖先前的断言。

@@ -4,6 +4,7 @@ import {
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
+import { teachingNotes } from './book-teaching.ts';
 import { workAt } from '../../schema/book-work.ts';
 import { isWork, workWords } from '../../schema/book-work-moves.ts';
 import { gridChallenge, gridLabels, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
@@ -790,6 +791,7 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
     + '分，' + arrayGroups(bands.axis, cut) + '。';
   const target = cut?.mode === 'stair' && zone.explanation ? gridTarget(zone.explanation, q.start) : undefined;
   const demo = cut?.mode === 'share' && cut.demo && options.find(o => o.target.method === cut.demo);
+  const part = zone.teacher?.teaching?.parts.find(p => p.hit === hit);
   const prep = (zone.teacher?.prep ?? []).filter(t => options.some(o => o.target.method === t.method));
   return {
     where: where
@@ -808,7 +810,9 @@ export function practiceContext(q: BookPractice, zones: readonly ZonePage[], str
       zone.teacher?.hint && '提示：' + zone.teacher.hint,
       zone.teacher?.note,
     ].filter(Boolean).join('　').slice(0, 960),
-    prep: prep.map(t => `「${t.method}」练${t.goal}，适合${t.when}，需${t.needs}。提示：${t.hint}。留给孩子：${t.stop}。`),
+    // 纸上可讲的方法都要有备课。没有动画的解法同样可以给老师参考。
+    prepared: part ? options.every(o => part.approaches.some(a => a.method === o.target.method)) : prep.length === options.length,
+    prep: teachingNotes(zone, hit) ?? prep.map(t => `「${t.method}」练${t.goal}，适合${t.when}，需${t.needs}。提示：${t.hint}。留给孩子：${t.stop}。`),
   };
 }
 
@@ -919,11 +923,19 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
   for (const s of seen) if (s.paper) frame.push('题下白纸已写「' + s.paper + '」');
   if (!fills.size && method.steps.slice(p.from + written.length).some(s => s.write?.length)) frame.push('本次讲解还没往答案格里写数');
   if (frame.length) progress.push((p.closed ? '收起前的' + clip + '中，' : '定格画面上，') + frame.join('，') + '。');
+  // 连播可能已经走到下一幅图；备课跟着当前步骤，而非最初点入的图。
+  let at = p.step;
+  while (at >= 0 && !method.steps[at].hit) at--;
+  const part = method.forHit ?? method.steps[at]?.hit ?? original.steps[origin]?.hit;
+  const prep = teachingNotes(zone, part);
+  const firstStep = prep && !method.forHit && at >= 0 ? at : 0;
+  const nextStep = prep && !method.forHit ? method.steps.findIndex((s, i) => i > firstStep && !!s.hit) : -1;
+  const scriptPart = method.steps.slice(firstStep, nextStep < 0 ? undefined : nextStep);
   const note = {
-    id: ['讲解', p.revision, p.page, encodeURIComponent(p.id), encodeURIComponent(p.method)].join('/'),
-    name: where + '的完整备课讲稿',
-    text: ['孩子这次看到的范围以本轮播放进度为准。', ...method.steps.map((s, i) =>
-      `第 ${i + 1} 步　${s.say}${s.caption && s.caption !== s.say ? '（字幕「' + s.caption + '」）' : ''}`)],
+    id: ['讲解', p.revision, p.page, encodeURIComponent(p.id), encodeURIComponent(p.method), ...(prep ? [encodeURIComponent(part!)] : [])].join('/'),
+    name: where + (prep ? '「' + part + '」' : '') + '的完整备课讲稿',
+    text: ['孩子这次看到的范围以本轮播放进度为准。', ...(prep ?? []), ...scriptPart.map((s, i) =>
+      `第 ${firstStep + i + 1} 步　${s.say}${s.caption && s.caption !== s.say ? '（字幕「' + s.caption + '」）' : ''}`)],
   };
   // 讲法可能只为一道小问编过。按目前讲法所属的组和小问给老师列出选择，孩子端点开时还要再核对。
   const other = options.some(o => o.target.method !== method.id);

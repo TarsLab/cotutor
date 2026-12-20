@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { cutTiles } from '../../chalk/kit/book-cut.ts';
 import type { BookGridTool } from '../../schema/index.ts';
+import type { SquareProgress } from '../../schema/book-squares.ts';
 import { firstGridFrame, gridSteps, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
 import './book-grid-guide.css';
 
@@ -39,7 +40,9 @@ function RowTag({ x, y }: { x: number; y: number }) {
   </g>;
 }
 
-function Strips({ tool, frame }: { tool: Exclude<BookGridTool, { mode: 'stair' }>; frame: GridFrame }) {
+function Strips({ tool, frame, counted }: {
+  tool: Exclude<BookGridTool, { mode: 'stair' }>; frame: GridFrame; counted?: number;
+}) {
   const { row, lit, spoken, dx } = frame;
   const complete = done(frame);
   return <>
@@ -47,19 +50,22 @@ function Strips({ tool, frame }: { tool: Exclude<BookGridTool, { mode: 'stair' }
       <rect x="800" y="100" width="100" height="200" className="bk-gg-gap" />}
     {tool.rows.map(([x, n], y) => {
       const moving = tool.mode === 'slide' && tool.moving.includes(y);
-      const filled = complete || y < row - 1;
+      const filled = counted ? y < counted : complete || y < row - 1;
+      const rowFill = counted === y + 1 ? '#58cfbd' : moving ? orange : filled ? mint : blue;
       const active = frame.step === 'swipe' && y === row - 1;
       return <g key={y} className={moving ? 'bk-gg-loose' : undefined}
         style={moving ? { transform: 'translateX(' + dx * 100 + 'px)' } : undefined}>
         {Array.from({ length: n }, (_, i) => {
           const saying = active && i === spoken - 1;
-          const fill = moving ? orange : filled ? mint : saying ? teal : active && i < lit ? '#81d9ee' : blue;
+          const fill = saying ? teal : active && i < lit ? '#81d9ee' : rowFill;
           return <g key={i}>
             <Tile x={x + i} y={y} fill={fill} />
             {active && i < spoken && <text x={100 * (x + i) + 50} y={100 * y + 68} fill={saying ? 'white' : teal}>{i + 1}</text>}
           </g>;
         })}
-        {filled && <RowTag x={x + n / 2} y={y} />}
+        {filled && (counted
+          ? <text className="bk-gg-total bk-gg-tag" x="865" y={100 * y + 68} fill={teal}>{(y + 1) * n}</text>
+          : <RowTag x={x + n / 2} y={y} />)}
       </g>;
     })}
     {frame.step === 'swipe' && lit < 8 &&
@@ -103,13 +109,24 @@ function cue(f: GridFrame, mode: BookGridTool['mode']) {
   return mode === 'stair' ? '拼成了五个五' : '四个八';
 }
 
-export function GridGuide(props: GridGuideProps) {
+export function GridGuide(props: GridGuideProps & { counted?: number; paused: boolean; onProgress(p: SquareProgress): void }) {
   const { tool } = props;
   const cols = tool.mode === 'rows' ? 8 : 9, rows = tool.rows.length;
   const [frame, setFrame] = useState(() => firstGridFrame(tool.mode));
   const host = useRef(props), steps = useRef<ReturnType<typeof gridSteps>>();
   const finger = useRef<number>();
   useLayoutEffect(() => { host.current = props; });
+  // 老师只需要孩子眼下这一步，拖动途中不逐帧发送坐标。
+  const { step, row, lit, spoken } = frame;
+  const phase = step === 'finish' ? 'ready' : step;
+  useLayoutEffect(() => {
+    host.current.onProgress(phase === 'swipe' ? { phase, row, lit, spoken } : { phase });
+  }, [phase, row, lit, spoken]);
+  useLayoutEffect(() => {
+    if (!props.paused) return;
+    finger.current = undefined;
+    steps.current?.cancel();
+  }, [props.paused]);
   useLayoutEffect(() => {
     setFrame(firstGridFrame(tool.mode));
     const run = gridSteps(tool.mode, {
@@ -144,11 +161,11 @@ export function GridGuide(props: GridGuideProps) {
     steps.current?.cancel();
   }
   return <button className="bk-grid-guide" type="button" aria-label={cue(frame, tool.mode)} data-mode={tool.mode}
-    data-step={frame.step} data-row={frame.row}
+    data-step={frame.step} data-row={frame.row} disabled={props.paused}
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => { e.stopPropagation(); if (e.detail === 0 && finger.current === undefined) steps.current?.advance(); }}>
     <svg aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * rows}`} preserveAspectRatio="none">
-      {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} /> : <Strips tool={tool} frame={frame} />}
+      {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} /> : <Strips tool={tool} frame={frame} counted={props.counted} />}
     </svg>
   </button>;
 }

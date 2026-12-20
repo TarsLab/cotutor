@@ -1296,7 +1296,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   //      老师一节的动作:第一句前面的马上落;每一句的等它念完(下一句开始放、或嘴放完了)才落,落完记一句念完(said,圈、划、加点照它变旧);孩子打断、老师开了下一轮、不在实时里,没落的一下子都落上。
   //      新的一轮一来先收上一轮的圈、划、加点(round;同服务端定稿时的 lessonSection)。
   //      回到这节课、刷新:照服务端的(lesson.jobs 是已经落进去的那几轮,不再落) ----
-  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, dirtyDrafts: new Set(), dirtyCuts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
+  const LS = { on: false, l: null, seen: new Set(), job: null, heard: null, lead: 0, lines: 0, key: '', inkAt: 0, inkPage: null, square: null, dirtyDrafts: new Set(), dirtyCuts: new Set(), answer: null, recT: 0, recKey: '', idleT: 0, playN: 0, lookKey: '', readWindow: null };
   /** 这一节此刻(流式的也算):板上的、还在写的 */
   const lsSection = (job) => S.sections.find((s) => s.job === job);
   const lsActs = (acts) => (acts || []).filter((a) => a && a.do);
@@ -1430,7 +1430,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
       $('#stage').classList.remove('book-squares');
-      LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = null;
+      LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
       if (!REEL && p?.notebook && !p.kid.noted) void loadBookInk(p, inkLoad);
@@ -1518,7 +1518,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1554,13 +1554,25 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
+    if (m.type === 'squareProgress' && m.page === LS.l?.at && !REEL) {
+      LS.square = m;
+      LS.answer = null;
+      return;
+    }
     if (m.type === 'squareFocus' && m.page === LS.l?.at && !REEL) {
+      if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
       $('#stage').classList.toggle('book-squares', m.active);
+      syncSquareVoice();
       lsShow();
       return;
     }
-    if (m.type === 'material' && m.page === LS.l?.at) { LS.material = m; if (!REEL) lsShow(); return; }
+    if (m.type === 'material' && m.page === LS.l?.at) {
+      if (LS.material && (LS.material.revision !== m.revision || LS.material.generation !== m.generation)) LS.square = null;
+      LS.material = m; if (!REEL) lsShow(); return;
+    }
     if (REEL) return;
+    if (LS.square?.square.closed && (['stroke', 'pick', 'cell', 'editInk', 'read', 'hear', 'wipe'].includes(m.type) ||
+        (m.type === 'view' && Array.isArray(m.box) && (m.box[1] >= LS.square.bottom || m.box[3] <= LS.square.top)))) LS.square = null;
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
     if (m.type === 'marks') { if (S.lecture && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
     if (m.type === 'watch') { if (S.lecture && !REEL && S.lecture.log.length < 500) S.lecture.log.push({ at: m.at, pos: m.pos, play: m.play }); return; }
@@ -1594,7 +1606,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'practice' || m.type === 'editInk') {
       if (!LS.l || LS.l.at !== m.page || !lessonPage(LS.l)?.notebook) return;
       if (m.type === 'practice') {
-        if (m.question) cvGhost(true);
+        if (m.question) { LS.square = null; cvGhost(true); }
         if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
         // 备选讲法可以从自己的第 0 步起播，换题要比较两次选择的小问。
         if (RD.guide || !m.question || !LS.l.practice || practiceKey(LS.l.practice) !== practiceKey(m.question)) clearGuide();
@@ -2176,8 +2188,19 @@ __PHONICS_JS__
   const giveTap = () => { if (penInk()) postStage({ type: 'control', action: 'submit' }); };
   $('#st-go').innerHTML = ICON.pen + '<span>给老师看</span>';
   $('#st-ttl').addEventListener('click', () => $('#st-ttl').classList.toggle('open'));
+  // 说话、等回答和听老师讲期间都保留当前这一步，避免累计数悄悄走完。
+  let squarePaused = false;
+  const syncSquareVoice = () => {
+    const paused = Boolean(LV.on && guidingSquares() &&
+      (LV.model.hearing || LV.model.status === 'holding' || S.pending || LV.model.status === 'mouth'));
+    if (paused === squarePaused) return;
+    squarePaused = paused;
+    postStage({ type: 'squarePause', paused });
+  };
   /** 老师签与字幕跟着实时声音或录像这一帧。 */
   const renderSubtitle = () => {
+    // 松手和进入等待在同一次事件中完成，合并后再通知舞台。
+    if (squarePaused || guidingSquares()) queueMicrotask(syncSquareVoice);
     const speaking = LV.on ? LV.model.status === 'mouth' : VB.reelSpeak;
     if (!S.pending) S.waitSince = null;
     document.body.classList.toggle('pending', S.pending && !speaking);
@@ -2339,7 +2362,7 @@ __PHONICS_JS__
     if (!text && !opts.action && !(opts.photos && opts.photos.length)) return;
     if (!S.tutor || !canSend() || !LV.on) return;
     unlock();
-    if ((RD.guide || RD.closedGuide || LS.l?.practice) && !zrOn() && !opts.photos?.length) {
+    if ((RD.guide || RD.closedGuide || LS.l?.practice || LS.square) && !zrOn() && !opts.photos?.length) {
       if (LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
       opts = { ...opts, guideFrame: freezeGuide() };
     }
@@ -2942,15 +2965,21 @@ __REEL_DOCK_JS__
     return tool?.revision === LS.material?.revision ? tool : undefined;
   };
   /** 正在演示就定格示范，回到草稿后截整道题，保留收起前的停点。回信端口只接这一次的图。 */
+  const squarePosition = () => {
+    const m = LS.material, s = LS.square;
+    return !RD.guide && s && m?.revision && m.page === LS.l?.at && s.page === m.page
+      ? { base: m.page, key: s.key, revision: m.revision, generation: m.generation, square: s.square } : null;
+  };
   const freezeGuide = () => {
-    const guide = guidePosition(), q = LS.l?.practice, m = LS.material;
-    const cut = activeTool();
-    const practice = q && !RD.guide && m?.page === LS.l.at && m.revision
+    const q = LS.l?.practice, m = LS.material, square = squarePosition();
+    const guide = square ? null : guidePosition(), cut = activeTool();
+    const practice = square ?? (q && !RD.guide && m?.page === LS.l.at && m.revision
       ? { base: m.page, key: practiceKey(q), revision: m.revision, generation: m.generation,
-          ...(cut?.revision === m.revision ? { cut: { moves: cut.moves, open: cut.open } } : {}) } : null;
+          ...(cut?.revision === m.revision ? { cut: { moves: cut.moves, open: cut.open } } : {}) } : null);
     if (!guide && !practice) return null;
     const position = { ...(guide ? { guide } : {}), ...(practice ? { practice } : {}) };
-    LS.answer = practice && { ...practice, job: null };
+    LS.answer = !square && practice && { ...practice, job: null };
+    if (square?.square.closed) return Promise.resolve(position);
     return new Promise(resolve => {
       const { port1, port2 } = new MessageChannel();
       const finish = image => { clearTimeout(timer); port1.close(); resolve(typeof image === 'string' ? { ...position, image } : position); };
@@ -3637,7 +3666,8 @@ ${CHOICES_JS}
       // 一直听:服务端说孩子开口 / 说完;开口时报一次这一轮的上下文(话题),收下时当松手的 body
       case 'vad': {
         if (m.on) {
-          const body = liveBody();
+          const body = liveBody(), square = squarePosition();
+          if (square) body.practice = square;
           if (S.lecture?.watch && (BP.base === 'homework' || BP.base === 'workbook')) {
             const lecture = lectureData(S.lecture);
             if (lecture) body.lecture = lecture;

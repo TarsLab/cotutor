@@ -1,5 +1,6 @@
 /** 教材资源包里给孩子播放的讲解。坐标相对整张 PDF，移格按原图从上到下、从左到右编号。每一步由同一句配音的起点触发。 */
 import { z } from 'zod';
+import { SQUARE_PHASES } from './book-squares.ts';
 import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { WorkInputSchema, workEntry } from './book-work.ts';
@@ -137,6 +138,10 @@ const bookFrame = {
 /** 题下试写交给老师时，按纸面版本和小问键核对。按住说话时记下当时拼到第几步，摆法由服务端还原。 */
 export const BookPracticePositionSchema = z.object({
   ...bookFrame, key: z.string().min(1).max(160),
+  square: z.strictObject({
+    cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), closed: z.boolean().optional(),
+    row: z.int().min(1).max(4).optional(), lit: z.int().min(0).max(8).optional(), spoken: z.int().min(0).max(8).optional(),
+  }).optional(),
   cut: z.strictObject({ moves: z.int().nonnegative(), open: z.boolean() }).optional(),
 });
 export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;

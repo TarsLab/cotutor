@@ -106,7 +106,7 @@ for (const page of content.pages) {
       counts.entries++;
       const q = { page: page.page, zone: id, start, box };
       const ctx = practiceContext(q, [page], 0);
-      if (!ctx?.hint || !ctx.options.length || ctx.options.length !== ctx.prep.length) {
+      if (!ctx?.hint || !ctx.options.length || !ctx.prepared) {
         errors.push([id, start + 1, '缺提示、讲法或备课']);
         continue;
       }

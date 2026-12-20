@@ -4,11 +4,11 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision 取第 76 页三格进度，POST {cell, strokes} 以已保存的原笔批改这一格。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision 取第 76 页三格进度，PUT {cell, help} 记录引导，POST {cell, strokes, help?} 以已保存的原笔批改这一格。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
-import { SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS } from '../../schema/book-squares.ts';
+import { SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, SQUARE_HELP } from '../../schema/book-squares.ts';
 import { gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -97,6 +97,7 @@ import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { rememberSquareHelp } from '../../runtime/journal/book-grid-grade.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -781,8 +782,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       await recordKidLog(ws, row, { device, ip: client.ip, srv: { v: BUILD.version, commit: shortCommit(BUILD.commit), started: BUILD.started } }, ctx.now()).catch((err) => console.error('kid-log: 落盘失败', err));
       return { status: 200, json: { ok: true }, ...(known ? {} : { setCookie: deviceCookie(device, Boolean(ctx.listen?.().https)) }) };
     }
-    // GET 仅读原书的进度，POST 交一个指定格的原笔。只接受当前课页和这版分块。
-    if (p === '/api/kid/textbook/grid-grade' && (method === 'GET' || method === 'POST')) {
+    // GET 读进度，PUT 只记讲解范围，POST 交一个指定格的原笔。只接受当前课页和这版分块。
+    if (p === '/api/kid/textbook/grid-grade' && (method === 'GET' || method === 'POST' || method === 'PUT')) {
       const q = url.searchParams, tutor = q.get('tutor') ?? '', date = q.get('date') ?? '', thread = q.get('thread') ?? '';
       const teacher = ws.config.tutors[tutor];
       const invalid = { status: 400, json: { error: 'bad_request' } };
@@ -803,11 +804,18 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       });
       if (!found) return changed;
       let submission;
-      if (method === 'POST') {
+      if (method !== 'GET') {
         if (!isObj(body) || typeof body.cell !== 'string' || !SQUARES_CELLS.some(id => SQUARES_PAGE + '.' + id === body.cell)) return invalid;
+        const help = SQUARE_HELP.find(value => value === body.help);
+        if (body.help !== undefined && !help) return invalid;
+        if (method === 'PUT') {
+          if (!help || body.strokes !== undefined) return invalid;
+          await rememberSquareHelp(ws.root, body.cell, help);
+          return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
+        }
         const strokes = BookInkSchema.shape.cells.valueType.safeParse(body.strokes);
         if (!strokes.success) return invalid;
-        submission = { cell: body.cell, strokes: strokes.data };
+        submission = { cell: body.cell, strokes: strokes.data, help };
       }
       return { status: 200, json: await ctx.runner.squareGrade(page, submission), cacheControl: 'no-store' };
     }

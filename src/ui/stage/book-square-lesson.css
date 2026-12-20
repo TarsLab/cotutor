@@ -12,7 +12,21 @@
 .bk-square-name { font: 500 clamp(18px, 2.3vw, 26px)/1.25 'Kaiti SC',STKaiti,serif; }
 .bk-square-figure { width:min(70vw, 66vh, 548px); }
 .bk-square-expression { min-height:64px; display:grid; place-items:center; font:500 clamp(24px, 3.5vw, 34px)/1.3 'Kaiti SC',STKaiti,serif; }
-.bk-square-expression strong { color:#145e6d; font:650 clamp(21px, 4.3vw, 32px)/1.35 -apple-system, sans-serif; }
+.bk-square-review {
+  position:relative; white-space:nowrap; color:#145e6d; text-align:center;
+  font:650 clamp(19px, 4.3vw, 32px)/1.5 -apple-system, sans-serif; font-variant-numeric:tabular-nums;
+}
+.bk-square-review strong { font:inherit; }
+/* 列式时留出得数的位置，口诀响起时原式不动。演示括号不接触手写画布。 */
+.bk-square-lesson[data-phase=multiply] strong { padding-right:1.5em; }
+.bk-square-review strong span, .bk-square-filled { color:#ac4709; }
+.bk-square-demo { position:absolute; top:100%; width:100%; color:#233b40; }
+.bk-square-demo > :first-child { position:absolute; top:0; right:calc(50% + .95em); }
+.bk-square-demo > :last-child { position:absolute; top:0; left:calc(50% + .95em); }
+.bk-square-filled { display:block; }
+.bk-square-lesson[data-paused=true] .bk-grid-guide { opacity:1; cursor:default; }
+.bk-square-lesson[data-paused=true] .bk-square-focus,
+.bk-square-lesson[data-paused=true] .bk-square-focus * { animation-play-state:paused !important; }
 .bk-square-blank {
   display:flex; align-items:center; justify-content:space-between; position:relative; margin-left:1em;
   width:6.5em; height:64px; border:none; background:none; color:#233b40; font:inherit; opacity:1;
@@ -23,6 +37,14 @@
 @media (prefers-reduced-motion:no-preference) {
   .bk-square-point { animation:bk-square-come 1s ease-in-out infinite alternate; }
   .bk-square-medal[data-earned=true] { animation:bk-square-earned .5s ease-out; }
+  .bk-square-filled { animation:bk-square-drop .6s ease-in-out; }
+  .bk-square-lesson[data-fading=true] .bk-square-focus { animation:bk-square-fade .45s ease-out both; }
+  @keyframes bk-square-fade { from { opacity:1; } to { opacity:0; } }
+  @keyframes bk-square-drop {
+    from { transform:translate(calc(50% - .56em), -100%); }
+    78% { transform:translateY(.1em); }
+    to { transform:translateY(0); }
+  }
   @keyframes bk-square-come { from { transform:translateX(-5px); } to { transform:translateX(5px); } }
   @keyframes bk-square-earned { 0% { transform:scale(.75); } 55% { transform:scale(1.25); } 100% { transform:scale(1); } }
 }
@@ -31,10 +53,12 @@
   .bk-square-name { display:none; }
   .bk-square-figure { width:min(61vw, calc(150vh - 296px)); }
   .bk-square-focus { gap:6px; }
+  .bk-square-review { font-size:clamp(19px, 5vh, 24px); }
   .bk-square-expression, .bk-square-blank { min-height:46px; height:46px; }
 }
 @media (max-width:480px) {
   .bk-square-figure { width:88vw; }
+  .bk-square-figure[data-mode=rows] { width:76vw; }
   .bk-square-point { gap:0; right:93%; }
   .bk-square-point svg { width:24px; }
 }

@@ -80,7 +80,7 @@ function prepare(t) {
   const start = t.hit ? methods[0].steps.findIndex(s => s.hit === t.hit) : 0;
   const question = { page: page.page, zone: zone.id, start, box: zone.box };
   const ctx = practiceContext(question, [page], 0);
-  assert(ctx?.options.length && ctx.prep.length === ctx.options.length, '小问或备课不完整 ' + t.zone + ' ' + t.hit);
+  assert(ctx?.options.length && ctx.prepared, '小问或备课不完整 ' + t.zone + ' ' + t.hit);
   const book = { id: '数学.pdf#试做', kind: 'book', src: '数学.pdf', title: '试做', pages: [page.page], layout: 'math',
     cut: 40, pick: false, notebook: { source: input.source, tops: [0] } };
   const open = lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: book } });

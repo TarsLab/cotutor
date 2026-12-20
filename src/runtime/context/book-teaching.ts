@@ -3,7 +3,8 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { walkZones, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
-import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS } from '../../schema/book-squares.ts';
+import { pageGuide } from '../../schema/book-page-steps.ts';
+import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
   const teaching = zone.teacher?.teaching;
@@ -45,7 +46,8 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   if (!s) return;
   const index = SQUARES_CELLS.findIndex(id => s.cell === SQUARES_PAGE + '.' + id);
   const hit = ['左图', '中图', '右图'][index];
-  if (!hit) return;
+  if (!hit) return pageContext(pos.key, s, zones);
+  if (s.step !== undefined) return;
   const found: Zone[] = [];
   for (const page of zones) if (page.page === SQUARES_PAGE) walkZones(page.zones, z => { if (z.id === SQUARES_ZONE) found.push(z); });
   const zone = found[0];
@@ -59,4 +61,44 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
     where: '原图引导，课本第76页第3题「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress,
     teacher: prep ?? [],
   };
+}
+
+function pageContext(key: string, s: Square, zones: readonly ZonePage[]) {
+  if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
+  const part = Object.keys(PAGE_STARTS).flatMap(pageParts).find(p => p.key === key && p.cells.includes(s.cell));
+  if (!part) return;
+  const found: Zone[] = [];
+  for (const page of zones) if (page.page === SQUARES_PAGE) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });
+  const q = found[0];
+  if (found.length !== 1 || !q.regions?.some(r => SQUARES_PAGE + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
+  const hit = q.explanation?.methods[0].steps[part.start]?.hit;
+  const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
+  if (!hit || !teacher || !plan) return;
+  const writing = s.phase === 'write' || s.phase === 'submitted';
+  const place = '课本第76页第' + q.id.slice(-1) + '题「' + hit + '」';
+  const field = !writing ? '' : plan.kind === 'keys' ? (s.cell === part.cells[0] ? '白键' : '黑键')
+    : plan.kind === 'group' ? (s.cell === part.cells.at(-1) ? '最下方算式' : plan.first === 1 ? '减法那一行' : '加法那一行') : '';
+  const where = '原图引导，' + place + field + '。' + (s.closed ? '收起前的进度：' : '提问时：');
+  if (writing) {
+    if (s.step !== undefined) return;
+    const progress = s.phase === 'write' ? '在无提示的写字格自行作答，当前关注这一空。' : '本组已交手写答案，当前关注这一空。通过情况只看批改凭据。';
+    return { cell: s.cell, where: where + progress, teacher };
+  }
+  const step = s.step;
+  if (step === undefined || !plan.frames.some(f => f.phase === s.phase && f.step === step)) return;
+  // 语音展示和手势等待可能共用一步。只说孩子已经完成的动作，不推断他听完了哪句话。
+  const progress = () => {
+    switch (plan.kind) {
+      case 'fact': return step ? '已划过点阵，按列看' + plan.groups + '个' + plan.each + '。' : '正准备按列数点，每列' + plan.each + '个。';
+      case 'keys': return ['正在看一组里的白键。', '已数过一组里的白键。', '已数过一组里的白键和黑键。', '已数过七组。'][step]
+        + (s.phase === 'result' ? '白键总数已显示，黑键总数尚未显示。' : '');
+      case 'group': {
+        const order = plan.first === 1 ? '先添后减' : '先减后添';
+        return '每组' + plan.each + '个，' + order + '。' + ['还没移动整组。', '已完成第一种凑法。', '已做完两次整组变化。'][step];
+      }
+      case 'jump': return '从' + plan.anchor + '出发，每次' + (plan.delta > 0 ? '加7' : '减8') + '，已跳' + step + '步，'
+        + '当前位置' + (plan.anchor + plan.delta * step) + '，本问共跳' + plan.hops + '步。';
+    }
+  };
+  return { cell: s.cell, where: where + progress() + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }

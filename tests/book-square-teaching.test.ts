@@ -1,16 +1,18 @@
-/** 用已编译的三图在开口瞬间核对操作证据和教师备课。只读教材，不能把演示当作一次交题。 */
+/** 用已编译的整页在开口瞬间核对操作证据和教师备课。只读教材，不能把演示当作一次交题。 */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { BookPracticePositionSchema, type BookPracticePosition } from '../src/schema/index.ts';
-import { SQUARES_CELLS } from '../src/schema/book-squares.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { pageParts, SQUARES_CELLS } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { check, done } from './_check.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
-const question = parseZonePack(readFileSync(file, 'utf8')).content.pages.find(p => p.page === 81)!.zones[0].children![2];
+const sheet = parseZonePack(readFileSync(file, 'utf8')).content.pages.find(p => p.page === 81)!;
+const question = sheet.zones[0].children![2];
 const { id, kind, box, explanation, regions, teacher } = question;
 const pages = [{ page: 81, zones: [{ id, kind, label: '第3题', box, explanation, regions, teacher }] }];
 const position = (i: number, progress: Omit<NonNullable<BookPracticePosition['square']>, 'cell'>) =>
@@ -62,4 +64,32 @@ assert.match(guide(2).text.join(''), /理解数量守恒.*第 3 步/);
 assert.doesNotMatch(guide(2).text.join(''), /建立乘法意义|第 1 步|第 6 步|配十/);
 assert.match(guide(6).text.join(''), /掌握转化思想.*第 6 步/);
 check('从头连播跨到下一幅图时更换对应的备课讲稿，保留整题步号', true);
+
+const classroom = { page: sheet.page, zones: sheet.zones[0].children!.map(({ id, kind, box, explanation, regions, teacher }) =>
+  ({ id, kind, label: id, box, explanation, regions, teacher })) };
+const parts = [1, 2, 4, 5].flatMap(n => pageParts('76-1.' + n));
+const current = (part: typeof parts[number], square: Omit<NonNullable<BookPracticePosition['square']>, 'cell'>, cell = part.cells[0]) =>
+  squareContext(BookPracticePositionSchema.parse({ base: '数学', revision, key: part.key, square: { cell, ...square } }), [classroom]);
+assert.equal(parts.length, 27);
+assert.equal(parts.flatMap(p => p.cells).length, 30);
+for (const p of parts) {
+  const hit = sheet.zones[0].children!.find(q => q.id === p.zone)!.explanation!.methods[0].steps[p.start].hit!;
+  for (const { phase, step } of pageGuide(p.zone, p.start)!.frames) {
+    const frame = current(p, { phase, step })!;
+    assert.ok(frame.teacher.some(t => t.includes('本问「' + hit + '」')));
+    assert.match(frame.where, /跟做演示/);
+  }
+  for (const id of p.cells) assert.match(current(p, { phase: 'write' }, id)!.where, /无提示/);
+  assert.equal(current(p, { phase: 'write' }, '81.76-格0'), undefined);
+  assert.equal(current(p, { phase: 'write', step: 2 }), undefined);
+  assert.equal(current(p, { phase: 'result', step: 0 }), undefined);
+  assert.equal(current(p, { phase: 'turn' }), undefined);
+}
+check('第 76 页另四题的 27 个起点逐步核对备课，30 个手写空不接收错配动作', true);
+assert.match(current(parts[12], { phase: 'result', step: 3 })!.where, /黑键总数尚未显示/);
+assert.match(current(parts[12], { phase: 'write' }, '81.76-黑键')!.where, /黑键/);
+assert.match(current(parts[15], { phase: 'group', step: 1 })!.where, /先减后添/);
+assert.match(current(parts[15], { phase: 'submitted', closed: true }, '81.76-格7')!.where, /最下方算式.*收起前.*本组已交/);
+assert.match(current(parts.at(-1)!, { phase: 'jump', step: 5 })!.where, /每次减8.*已跳5步.*当前位置24/);
+check('琴键区分两种键，添减整组区分上下空，反向跳只给老师实际走到的一步', true);
 done();

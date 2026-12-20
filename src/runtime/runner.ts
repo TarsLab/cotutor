@@ -49,7 +49,7 @@ import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
-import { gradeSquares, squareHistory, type SquareSubmission } from './journal/book-grid-grade.ts';
+import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
 import { missingMathText, missingPhotoSections, readWords, startWords } from '../scenes/photo-words/store.ts';
@@ -478,10 +478,10 @@ export class Runner {
     this.brain = createBrain({ workspace: () => { const ws = this.getWs(); return { config: ws.config, root: ws.root }; }, line: (model) => compatibleLine(model, env), endpoint: env.COTUTOR_BRAIN_ENDPOINT || undefined });
   }
 
-  /** 课本只交这一格的原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission) {
+  /** 课本只交本组新写的原笔，和拍照认字共用视觉模型及离线保护。 */
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule) {
     const ws = this.getWs();
-    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission);
+    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */
@@ -1055,7 +1055,7 @@ export class Runner {
       if (square && !oral) {
         teacher = square.teacher;
         inked.unshift(square.where);
-        const history = await squareHistory(ws.root, square.cell);
+        const history = await squareHistory(ws.root, square.cell, paper!.zones);
         const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
         const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
         if (help || passed) inked.push(help + (passed ? '原书已保存的这份手写得数通过了批改，' + passed + '。' : ''));

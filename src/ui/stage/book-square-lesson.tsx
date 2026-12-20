@@ -110,18 +110,19 @@ export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Pro
 }
 
 /** 金色弧线逐空增加，题号一直可读。完成后仍在原位置，不挡下一题。 */
-export function SquareMedal({ area, count, earned }: { area: BookGuideArea; count: number; earned: boolean }) {
+export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuideArea; count: number; earned: boolean; total?: number }) {
+  const n = area.id.slice(-1);
   if (!count) return null;
   const x = area.box[0] + 14.5, y = area.top + area.sy * (area.box[1] + 11.5);
-  return <svg className="bk-square-medal" role="img" aria-label={earned ? '第 3 题已通关' : '第 3 题已完成 ' + count + ' 空'}
+  return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={'第 ' + n + ' 题' + (earned ? '已通关' : '已完成 ' + count + ' 空')}
     data-earned={earned} data-count={count} viewBox="0 0 60 72" style={{ left: x - 23, top: y - 23 }}>
     {earned && <path fill="#df7940" d="M15 44L9 69L20 64L25 71L30 51L36 71L41 64L52 69L45 44Z" />}
     <circle cx="30" cy="30" r="23" fill="#087fa9" stroke="#d6e5e7" strokeWidth="5" />
-    {[0, 1, 2].slice(0, count).map(i => <circle key={i} cx="30" cy="30" r="23" transform={'rotate(' + (i * 120 - 87) + ' 30 30)'}
-      fill="none" stroke="#f8b933" strokeWidth="6" strokeLinecap="round" strokeDasharray="42 105" />)}
+    {Array.from({ length: count }, (_, i) => <circle key={i} cx="30" cy="30" r="23" transform={'rotate(' + (i * 360 / total - 87) + ' 30 30)'}
+      fill="none" stroke="#f8b933" strokeWidth="6" strokeLinecap="round" strokeDasharray={(144.5 / total - 6) + ' 145'} />)}
     {earned && <><circle cx="30" cy="30" r="23" fill="#ffce52" stroke="#dd8b17" strokeWidth="3" />
       <circle cx="30" cy="30" r="18.5" fill="none" stroke="#fff0a7" strokeWidth="2" /></>}
-    <text x="30" y="40" fontWeight="750" fontSize="29" textAnchor="middle" fill={earned ? '#784202' : 'white'}>3</text>
+    <text x="30" y="40" fontWeight="750" fontSize="29" textAnchor="middle" fill={earned ? '#784202' : 'white'}>{n}</text>
   </svg>;
 }
 

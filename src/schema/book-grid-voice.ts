@@ -1,7 +1,10 @@
 /**
- * 第 76 页三图随动作播放的短句。服务端只合成这张表，舞台按原句取单声道 PCM16。
+ * 第 76 页随动作播放的短句。服务端只合成这张表，舞台按原句取单声道 PCM16。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
+import { pageGuide } from './book-page-steps.ts';
+import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
+
 export const GRID_TOTALS = ['八', '十六', '二十四', '三十二'];
 export const GRID_EQUATIONS = {
   rows: '四个八相加，可以写成八乘四。',
@@ -20,3 +23,15 @@ export const GRID_CUES = [...new Set([
   ...GRID_TOTALS, ...Object.values(GRID_EQUATIONS), ...Object.values(GRID_FACTS), ...Object.values(GRID_ENDINGS),
 ])];
 export const GRID_HZ = 24000;
+
+/** 播哪一题只取那一题，原来的三图保留原缓存键。 */
+export function pageCues(zone: string) {
+  if (zone === SQUARES_ZONE) return GRID_CUES;
+  const cues = new Set<string>();
+  if (Object.hasOwn(PAGE_STARTS, zone)) for (const start of PAGE_STARTS[zone]) {
+    for (const frame of pageGuide(zone, start)?.frames ?? []) {
+      if ('speech' in frame) cues.add(frame.speech);
+    }
+  }
+  return [...cues];
+}

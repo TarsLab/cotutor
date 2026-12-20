@@ -3,6 +3,7 @@
  * 同时划过几个格子也按顺序念。孩子提问时声音、保底节拍和演示用同一暂停状态，收起时一起结束。
  */
 import { GRID_HZ } from '../../schema/book-grid-voice.ts';
+import { SQUARES_ZONE } from '../../schema/book-squares.ts';
 export { GRID_EQUATIONS } from '../../schema/book-grid-voice.ts';
 
 export class GridVoice {
@@ -15,12 +16,25 @@ export class GridVoice {
   private readonly listeners = new Set<() => void>();
   private holdSpeech?: (paused: boolean) => void;
 
-  constructor(tutor: string) {
+  private readonly tutor: string;
+  private readonly requested = new Set<string>();
+
+  constructor(tutor: string, zone = SQUARES_ZONE) {
+    this.tutor = tutor;
+    this.prepare(zone);
+  }
+
+  prepare(zone: string) {
+    if (this.requested.has(zone)) return;
+    this.requested.add(zone);
     const { signal } = this.fetcher;
-    void fetch('/api/kid/textbook/grid-voice?' + new URLSearchParams({ tutor }), { signal })
+    void fetch('/api/kid/textbook/grid-voice?' + new URLSearchParams({ tutor: this.tutor, zone }), { signal })
       .then(r => r.status === 200 ? r.json() : null)
-      .then(clips => { if (clips && !signal.aborted) this.clips = clips; })
-      .catch(() => {});
+      .then(clips => {
+        if (clips && !signal.aborted) Object.assign(this.clips, clips);
+        else this.requested.delete(zone);
+      })
+      .catch(() => this.requested.delete(zone));
   }
 
   /** 从孩子的手势里同步调用。iPad 从后台回来时可能又挂起了。 */

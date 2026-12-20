@@ -8,11 +8,12 @@ import type { GridSession } from './protocol.ts';
 
 type Strokes = [number, number][][];
 type Verdict = 'correct' | 'retry' | 'unclear' | 'pending' | 'unavailable';
+export type GradeItem = { cell: string; strokes: Strokes };
 type Result = { passed: string[]; medal: boolean; verdict?: Verdict };
 const empty: Result = { passed: [], medal: false };
 
-export function useSquareGrade(session: GridSession | undefined, base: string | undefined, revision: string | undefined) {
-  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
+export function useSquareGrade(session: GridSession | undefined, base: string | undefined, revision: string | undefined, zone?: string) {
+  const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision, ...(zone ? { zone } : {}) }) : '';
   const [result, setResult] = useState<{ url: string; grade: Result; message?: string }>();
   const serial = useRef(0);
   const seen = useRef(new Map<string, SquareHelp>());
@@ -42,33 +43,45 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
     void restore();
     return () => { serial.current++; clearTimeout(timer.current); };
   }, [url]);
-  const submit = async (cell: string, strokes: Strokes): Promise<Verdict> => {
+  const submitGroup = async (items: GradeItem[]): Promise<Result> => {
+    const submissions = items.map(item => ({ ...item, help: seen.current.get(url + '/' + item.cell) }));
     const id = ++serial.current;
-    if (!url) return 'unavailable';
+    if (!url) return { ...empty, verdict: 'unavailable' };
     clearTimeout(timer.current);
     // 新笔已交，旧勋章不能在请求中断后继续显示。最终凭据由原页回读。
     setResult(last => last?.url === url
-      ? { url, grade: { passed: last.grade.passed.filter(id => id !== cell), medal: false } } : last);
+      ? { url, grade: { passed: last.grade.passed.filter(id => !items.some(item => item.cell === id)), medal: false } } : last);
     try {
       for (const delay of [100, 220, 500, 1000, 1600]) {
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial.current) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cell, strokes, help: seen.current.get(url + '/' + cell) }), signal: AbortSignal.timeout(35000) });
+          body: JSON.stringify(zone ? { submissions } : submissions[0]), signal: AbortSignal.timeout(35000) });
         if (!response.ok) break;
         const grade = await response.json() as Result;
         if (id !== serial.current || !Array.isArray(grade.passed)) break;
         if (grade.verdict === 'pending') continue;
-        const message = grade.verdict === 'correct' ? (grade.medal ? '三幅图都答对了！' : '这一空答对了！') : undefined;
+        const message = grade.verdict === 'correct' ? zone
+          ? (grade.medal ? '这一题完成啦！' : '写好啦！') : (grade.medal ? '三幅图都答对了！' : '这一空答对了！') : undefined;
         setResult({ url, grade, message });
         if (message) timer.current = window.setTimeout(() => {
           if (id === serial.current) setResult({ url, grade });
         }, 2300);
-        return grade.verdict ?? 'unavailable';
+        return grade;
       }
     } catch { /* 保留原笔，由孩子决定何时再交。 */ }
-    return 'unavailable';
+    return { ...empty, verdict: 'unavailable' };
   };
   const current = url && result?.url === url ? result : undefined;
-  return { ...(current?.grade ?? empty), message: current?.message, submit, remember };
+  const submit = async (cell: string, strokes: Strokes) => (await submitGroup([{ cell, strokes }])).verdict ?? 'unavailable';
+  return { ...(current?.grade ?? empty), message: current?.message, submit, submitGroup, remember };
+}
+
+export function usePageGrades(session: GridSession | undefined, base?: string, revision?: string): Record<string, ReturnType<typeof useSquareGrade>> {
+  return {
+    '76-1.1': useSquareGrade(session, base, revision, '76-1.1'),
+    '76-1.2': useSquareGrade(session, base, revision, '76-1.2'),
+    '76-1.4': useSquareGrade(session, base, revision, '76-1.4'),
+    '76-1.5': useSquareGrade(session, base, revision, '76-1.5'),
+  };
 }

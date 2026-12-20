@@ -3,13 +3,16 @@
  * 认图用替身逐次放行，复现重复交题和认图期间改笔，整个测试不连真实老师。
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
-import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
-import { gradeSquares, rememberSquareHelp, squareHistory } from '../src/runtime/journal/book-grid-grade.ts';
+import { parseZonePack } from '../src/memory/textbook-pack.ts';
+import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
+import { pageGroups, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
+import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { check, done } from './_check.ts';
 
@@ -48,11 +51,12 @@ function open(source = 'a', pages = [81]) {
   const page = lessonPage(lesson);
   assert.ok(page?.kind === 'book');
   return {
-    async write(i: number, strokes: Pen) {
-      lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: cells[i], strokes }));
+    async write(i: number | string, strokes: Pen) {
+      lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: typeof i === 'number' ? cells[i] : i, strokes }));
     },
     ink: () => readBookInk(root, page),
     status: () => gradeSquares(root, page, 'test-vision', look),
+    grade: (rule: SquareRule, items?: SquareSubmission[]) => gradeSquares(root, page, 'test-vision', look, items, rule),
     submit: (i: number, strokes: Pen) => gradeSquares(root, page, 'test-vision', look, { cell: cells[i], strokes }),
   };
 }
@@ -154,6 +158,130 @@ try {
   await pilot.write(2, []);
   assert.deepEqual(await squareHistory(root, cells[2]), { help: 'shown' });
   check('三种帮助程度同一枚勋章，重听不改已有记录，擦改只撤回对应凭据', true);
+
+  const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+  const pack = parseZonePack(await readFile(file, 'utf8'));
+  assert.equal(pack.content.source.sha256, SQUARES_SOURCE);
+  const questions = pack.content.pages.find(p => p.page === 81)!.zones[0].children!;
+  const sheet: ZonePage = { page: 81, zones: questions.map(({ id, kind, box, explanation, regions, teacher }) =>
+    ({ id, kind, label: id, box, explanation, regions, teacher })) };
+  const rules = [1, 2, 3, 4, 5].map(i => {
+    const rule = squareRule(sheet, '76-1.' + i);
+    assert.ok(rule, '第' + i + '题必须有完整的批改规则');
+    return rule;
+  });
+  assert.deepEqual(rules.map(r => [...r.answers.values()].join(' ')), [
+    '14 35 42 40 28 49 24 64 21 42 40 32', '49 35', '32 32 25', '3 6 5 6 7', '28 35 42 49 56 48 40 32 24 16 8',
+  ]);
+  const [facts, keys, grids, groups, jumps] = rules;
+  const firstQuestion = sheet.zones[0];
+  for (const bad of [{ ...sheet, page: 76 }, { ...sheet, zones: [firstQuestion, firstQuestion] },
+    { ...sheet, zones: [{ ...firstQuestion, teacher: undefined }] },
+    { ...sheet, zones: [{ ...firstQuestion, regions: firstQuestion.regions!.slice(1) }] }]) {
+    assert.equal(squareRule(bad, facts.zone), undefined);
+  }
+  for (const bad of [{ text: '十四' }, { at: '76-格10' }, { at: '76-白键' }]) {
+    const copy = structuredClone(sheet);
+    const write = copy.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0];
+    Object.assign(write, bad);
+    assert.equal(squareRule(copy, facts.zone), undefined);
+  }
+  check('按原书行列核对整页 33 格。旧包、重号、缺格、示范错位或非数字的题不接入', true);
+
+  const row = (rule: SquareRule, i: number) => pageGroups(rule.zone)[i].map(id => ({ cell: '81.' + id, strokes: pen }));
+  const ids = (items: SquareSubmission[]) => items.map(r => r.cell);
+  const top = row(facts, 0), middle = row(facts, 1), bottom = row(facts, 2), [one, two, three, four] = top;
+  assert.equal(SquareGradeSchema.safeParse(one).success, true);
+  assert.equal(SquareGradeSchema.safeParse({ submissions: row(jumps, 1) }).success, true);
+  for (const bad of [{}, { ...one, help: 'direct' }, { ...one, answer: 14 }, { ...one, submissions: [one] },
+    { ...one, strokes: [] }, { ...one, strokes: [[[1001, 5]]] }, { submissions: [] }, { submissions: [...top, ...middle] }]) {
+    assert.equal(SquareGradeSchema.safeParse(bad).success, false);
+  }
+  assert.equal(SquareHelpSchema.safeParse({ ...one, help: 'shown' }).success, false);
+  const start = calls.length;
+  for (const bad of [[one, one], [one, middle[0]], [one, row(keys, 0)[0]], [row(grids, 0)[0]]]) {
+    assert.equal(sameSquareGroup(facts, bad), false);
+    assert.equal((await pilot.grade(facts, bad)).verdict, 'pending');
+  }
+  const save = async (items: SquareSubmission[]) => {
+    for (const { cell, strokes } of items) await pilot.write(cell, strokes);
+  };
+  await save([one]);
+  assert.equal((await pilot.grade(facts, top)).verdict, 'pending');
+  assert.equal(calls.length, start);
+  check('跨行、跨题、重复、自报结果、越界笔和还没保存的一组都不认图', true);
+
+  await save([two, three, four]);
+  await rememberSquareHelp(root, two.cell, 'guided', facts);
+  answer('14\n35\n40');
+  assert.deepEqual(await pilot.grade(facts, top), { ...empty, verdict: 'unclear' }, '漏行不能靠猜测对齐');
+  answer('14\n35\n?\n41');
+  assert.deepEqual(await pilot.grade(facts, [one, two, { ...three, help: 'shown' }, four]),
+    { passed: ids([one, two]), medal: false, verdict: 'unclear' });
+  assert.equal(calls.length, start + 2);
+  assert.doesNotMatch(calls.at(-1)!.prompt, /14|35|42|40|76|格9/);
+  assert.deepEqual(await squareHistory(root, two.cell, [sheet]), { help: 'guided', accepted: 'guided' });
+  assert.deepEqual(await squareHistory(root, three.cell, [sheet]), { help: 'shown' });
+  answer('40\n41');
+  assert.deepEqual(await pilot.grade(facts, [four, three, two, one]), { passed: ids([one, two, four]), medal: false, verdict: 'retry' });
+  answer('42');
+  assert.deepEqual(await pilot.grade(facts, top), { passed: ids(top), medal: false, verdict: 'correct' });
+  assert.deepEqual(await squareHistory(root, three.cell, [sheet]), { help: 'shown', accepted: 'shown' });
+  assert.equal(calls.length, start + 4);
+  check('一排一图，识别缺行不猜。只重批未通过的原笔，乱序交题仍逐格记完成和帮助程度', true);
+
+  await save([...middle, ...bottom]);
+  const held = waitForLook('28\n49\n24\n64');
+  const pending = pilot.grade(facts, middle);
+  await held.started;
+  const overlap = pilot.grade(facts, [middle[2], middle[0]]);
+  answer('21\n42\n40\n32');
+  assert.equal((await pilot.grade(facts, bottom)).verdict, 'correct');
+  await pilot.write(middle[1].cell, changed);
+  held.release();
+  assert.equal((await pending).verdict, 'pending');
+  assert.equal((await overlap).verdict, 'correct');
+  assert.equal(calls.length, start + 6);
+  const all = [...facts.answers.keys()];
+  assert.deepEqual(await pilot.grade(facts), { passed: all.filter(c => c !== middle[1].cell), medal: false });
+  answer('49');
+  assert.equal((await pilot.grade(facts, [{ ...middle[1], strokes: changed }])).medal, true);
+  assert.deepEqual(await open(SQUARES_SOURCE, [80, 81]).grade(facts), { passed: all, medal: true });
+  assert.deepEqual(await pilot.grade(keys), empty);
+  check('同题不同排可并行，交叠重试合用认图。中途改笔只拦下改动的格，一题通过不替另一题发奖', true);
+
+  await updateSheet(root, SQUARES_SOURCE, 81, stored => {
+    stored.accepted![cells[0]] = createHash('sha256').update(JSON.stringify(pen)).digest('hex');
+    return true;
+  });
+  assert.deepEqual(await pilot.grade(grids), partial);
+  await pilot.write(2, last);
+  answer('25');
+  assert.equal((await pilot.grade(grids, [{ cell: cells[2], strokes: last }])).medal, true);
+  const changedSheet = structuredClone(sheet);
+  changedSheet.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0].text = '15';
+  assert.deepEqual(await pilot.grade(squareRule(changedSheet, facts.zone)!), { passed: all.slice(1), medal: false });
+  assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
+  check('旧三图凭据仍有效，若教材修订了示范值，旧批改不可作为该格新答案的通过依据', true);
+
+  const final = calls.length;
+  for (const rule of [keys, groups, jumps]) {
+    const rows = pageGroups(rule.zone);
+    for (let i = 0; i < rows.length; i++) {
+      const items = row(rule, i);
+      await save(items);
+      answer(items.map(r => rule.answers.get(r.cell)).join('\n'));
+      const result = await pilot.grade(rule, items);
+      assert.equal(result.verdict, 'correct');
+      assert.equal(result.medal, i === rows.length - 1);
+    }
+  }
+  assert.equal(calls.length, final + 6);
+  for (const rule of rules) assert.deepEqual(await pilot.grade(rule), { passed: [...rule.answers.keys()], medal: true });
+  await pilot.write(row(jumps, 1)[3].cell, []);
+  for (const rule of rules) assert.equal((await pilot.grade(rule)).medal, rule !== jumps);
+  assert.equal(Object.keys((await pilot.ink()).cells).length, 32);
+  check('琴键分白黑、算式按栏、数列按行，整页五枚勋章独立，擦掉一格只撤回所在题的勋章', true);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

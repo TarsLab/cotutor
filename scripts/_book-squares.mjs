@@ -5,10 +5,10 @@
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 
-// 通用练习仍支持点排、主动提示和换图验证。只在它的临时测试包中换掉一格的编号，
+// 通用练习仍支持点排、主动提示和换图验证。只在它的临时测试包中改掉三图和琴键各一个格的编号，
 // 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
 export function genericGridPack(pack) {
-  const fixture = JSON.parse(pack.replaceAll('"76-格0"', '"76-通用格0"'));
+  const fixture = JSON.parse(pack.replaceAll('"76-格0"', '"76-通用格0"').replaceAll('"76-白键"', '"76-通用白键"'));
   fixture.sha256 = jsonDigest(fixture.content);
   return JSON.stringify(fixture);
 }
@@ -31,17 +31,24 @@ export async function prepareSquares(page) {
 }
 
 const digits = {
+  0: [[.53,.02],[.21,.05],[.04,.27],[.03,.7],[.18,.95],[.56,1],[.86,.9],[.97,.63],[.95,.22],[.77,.03],[.53,.02]],
   1: [[.14,.16],[.48,0],[.48,1]],
   2: [[0,.2],[.12,.07],[.33,0],[.66,0],[.87,.06],[1,.18],[.96,.32],[.8,.46],[.53,.62],[.02,.97],[1,.97]],
   3: [[0,.12],[.22,.02],[.48,0],[.75,.04],[.91,.13],[.94,.24],[.82,.37],[.55,.46],[.33,.47],[.6,.48],[.85,.56],[1,.67],[.97,.82],[.77,.95],[.5,1],[.21,.98],[0,.88]],
+  4: [[.71,1],[.71,0],[0,.64],[1,.64]],
   5: [[.97,0],[.1,0],[.03,.46],[.28,.38],[.5,.36],[.84,.42],[1,.58],[.98,.8],[.76,.95],[.49,1],[.2,.98],[0,.89]],
+  6: [[.84,0],[.38,.12],[.1,.36],[0,.69],[.11,.88],[.4,1],[.82,.93],[1,.68],[.81,.48],[.4,.46],[0,.67]],
+  7: [[0,.04],[1,.04],[.49,.58],[.32,1]],
+  8: [[.5,.48],[.18,.33],[.07,.14],[.37,0],[.76,.03],[.96,.24],[.5,.48],[.18,.61],[0,.83],[.34,1],[.79,.94],[1,.75],[.5,.48]],
+  9: [[.97,.25],[.84,.06],[.52,0],[.12,.08],[0,.33],[.18,.52],[.59,.54],[.91,.44],[.97,.25],[.78,.76],[.34,1]],
 };
 
-async function writeNumber(page, pad, value) {
+export async function writeNumber(page, pad, value) {
   const b = await pad.boundingBox();
   for (const [i, c] of [...value].entries()) {
     for (const [j, [x, y]] of digits[c].entries()) {
-      await page.mouse.move(b.x + (.205 + i * .34 + .245 * x) * b.width, b.y + (.155 + y * .69) * b.height);
+      const left = value.length === 1 ? .375 : .205 + i * .34;
+      await page.mouse.move(b.x + (left + .245 * x) * b.width, b.y + (.155 + y * .69) * b.height);
       if (!j) await page.mouse.down();
     }
     await page.mouse.up();

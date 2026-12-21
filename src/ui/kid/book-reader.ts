@@ -213,7 +213,7 @@ export const READER_JS = String.raw`
       RD.wait = button ? 'button' : 'direct';
       if (english) nextEnglishNotice = performance.now() + ENGLISH_NOTICE_GAP_MS;
       if (RD.wait === 'direct') voiceSync();
-      else lsShow();
+      if (button || RD.menu) lsShow();
     };
     if (english && button) {
       RD.timer = setTimeout(() => {
@@ -243,6 +243,8 @@ export const READER_JS = String.raw`
     if (RD.wait === 'button' || RD.wait === 'cancel') return 'waiting';
     if (RD.finish !== null) return 'done';
     if (RD.intent) return RD.intent.before;
+    // 自动换组不弹菜单。孩子主动打开时仍能暂停，等得久了也能取消。
+    if (RD.mode === 'loading' && RD.byButton && wordTable(RD.k)) return RD.wait ? 'waiting' : 'reading';
     if (englishFromStart()) return 'start';
     if (RD.one || (RD.mode === 'paused' && !RD.done)) return 'paused';
     return RD.mode === 'playing' ? 'reading' : 'start';

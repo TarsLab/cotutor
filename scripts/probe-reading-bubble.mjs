@@ -320,17 +320,18 @@ async function list(title, first) {
     const one = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && params(r).has('item'));
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height * 0.72);
     await sounding(await one);
+    assert.equal(await teacher.getAttribute('data-reader'), '', '点读只留头像');
     assert.ok(await page.evaluate(() => window.bufferedGroups.size > 0), '切到点读时保留当前组');
     await page.waitForFunction(() => window.tableAudio.ended);
     await settled();
     assert.ok(!await reader.isVisible() && !await playing.isVisible());
     assert.equal(await page.evaluate(() => window.tableAudio.ended), true);
-    assert.deepEqual(await page.evaluate(() => window.readerLabels), ['朗读中', '朗读'], '连读切点读只变一次，读完也不变');
+    assert.deepEqual(await page.evaluate(() => window.readerLabels), ['朗读中', ''], '连读切点读时隐藏文字，读完不再出现');
     await teacher.tap();
     await reader.getByRole('button', { name: '接着读' }).waitFor();
     await teacher.tap();
     await hidden(reader);
-    assert.equal(await teacher.getAttribute('data-reader'), '朗读');
+    assert.equal(await teacher.getAttribute('data-reader'), '', '收起气泡后仍只留头像');
   } else if (title === '写字表') {
     // 下一组尚未备好时，点老师能取消。迟到的配音不得覆盖原来的选择。
     try {

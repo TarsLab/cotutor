@@ -188,13 +188,14 @@ export const READER_JS = String.raw`
       delete b.dataset.reader; b.removeAttribute('aria-expanded'); b.removeAttribute('aria-controls');
       return;
     }
-    // 点完单项也会留在 paused，气泡仍能「接着读」。三张表只有主动连读才在头像下报进度。
+    // 点读结束会清掉 one，留下 paused 供气泡「接着读」。点读期间和结束后都只留头像。
     const table = wordTable(RD.k);
+    const paused = RD.mode === 'paused' && !RD.done;
     let label = '朗读';
-    if (!table || RD.byButton) {
-      if (RD.mode === 'playing' || (table && RD.mode === 'loading')) label = '朗读中';
-      else if (RD.mode === 'paused' && !RD.done && !englishFromStart()) label = '接着读';
-    }
+    if (table && !RD.byButton) {
+      if (RD.one || paused) label = '';
+    } else if (RD.mode === 'playing' || (table && RD.mode === 'loading')) label = '朗读中';
+    else if (paused && !englishFromStart()) label = '接着读';
     if (b.dataset.reader !== label) b.dataset.reader = label;
     const card = $('#st-pick').classList.contains('book-bubble');
     const action = card ? '收起田字格' : RD.menu ? '收起朗读' : '打开朗读';

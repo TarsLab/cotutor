@@ -113,13 +113,26 @@ async function list(title, first) {
   await enter(title);
   const play = page.locator('#reader-play'), next = page.locator('#reader-next'), prev = page.locator('#reader-prev');
   const again = page.locator('#reader-again'), stop = page.locator('#reader-stop');
+  const table = ['识字表', '写字表', '词语表'].includes(title);
   const preview = stage.locator('.bk-read-preview rect').first();
+  const current = stage.locator('.bk-say g:not(.bk-gone)');
+  const checkItem = async (k, paused = false) => {
+    const item = stage.locator('.bk-say g:not(.bk-gone)[data-say^="' + k + '."]');
+    await item.waitFor({ state: 'attached' });
+    assert.ok(!await preview.count(), '只给当前字词铺色');
+    assert.equal(await item.locator('rect').count(), 1);
+    assert.equal(await item.evaluate(g => Number(getComputedStyle(g).opacity)), paused ? 0.07 : 0.18);
+  };
   const playing = page.locator('#cv-hold[data-reader="朗读中"]');
   const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read');
   const params = r => new URL(r.url()).searchParams;
   await teacher.tap();
   await play.waitFor();
   await preview.waitFor({ state: 'attached' });
+  if (table) {
+    assert.equal(await stage.locator('.bk-read-preview rect').count(), 1);
+    assert.ok(Number(await preview.getAttribute('width')) < 200, '只预览第一个字词');
+  }
   assert.equal(await play.textContent(), '朗读');
   assert.equal(await prev.getAttribute('aria-label'), '上一组');
   assert.equal(await next.getAttribute('aria-label'), '下一组');
@@ -174,7 +187,6 @@ async function list(title, first) {
     } finally { hold.resolve(); }
     await settled();
   }
-  const table = ['识字表', '写字表', '词语表'].includes(title);
   // 配音时间表会提前取。以共享 Audio 真正响起的录音为准，不能只数请求。
   if (table) await page.evaluate(() => {
     const play = HTMLMediaElement.prototype.play;
@@ -205,6 +217,7 @@ async function list(title, first) {
   assert.equal(q.get('unit'), '0');
   if (table) {
     await sounding(meta);
+    await checkItem(0);
     await following;
     // 第一组还在放时只准备下一组。
     assert.equal(await page.evaluate(() => window.tableAudio.ended), false);
@@ -218,6 +231,7 @@ async function list(title, first) {
     assert.equal(await play.textContent(), '接着读');
     await shot(title + '-停住');
     await settled();
+    await checkItem(0, true);
     await reader.locator('[data-r="1.25"]').tap();
     assert.equal(await reader.locator('[aria-pressed=true]').textContent(), '1.25×');
     await play.tap();
@@ -233,6 +247,7 @@ async function list(title, first) {
   }
   if (table) {
     await sounding(await following);
+    await checkItem(1);
     assert.ok(!await reader.isVisible() && !await again.isVisible());
     assert.equal(await page.evaluate(() => window.tableAudio.playbackRate), first ? 1.25 : 1);
     await shot(title + '-自动接下一组');
@@ -251,7 +266,7 @@ async function list(title, first) {
     await hidden(reader);
     // 连读中轻点一个字，只听这一项，之前的下一组不能抢播。
     await settled();
-    const rect = await stage.locator('.bk-say rect').first().boundingBox();
+    const rect = await current.locator('rect').first().boundingBox();
     const one = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && params(r).has('item'));
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height * 0.72);
     await sounding(await one);
@@ -283,6 +298,8 @@ async function list(title, first) {
     await again.waitFor({ timeout: 90000 });
     assert.equal(await reader.locator('.bubble-say').textContent(), '读完啦！');
     assert.deepEqual(await reader.locator('.bubble-action:visible').allTextContents(), ['再听一遍']);
+    await current.waitFor({ state: 'detached' });
+    assert.ok(!await preview.count(), '表末不再铺色');
     await shot(title + '-表末');
     const last = await page.evaluate(() => { window.skipToEnd = false; return window.sounding; });
     await settled();

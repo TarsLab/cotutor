@@ -240,11 +240,15 @@ try {
   const n0 = tts.requests.length;
   const waitText = '我准备一下';
   await open();
-  const preview = `[...${STAGE}.querySelectorAll('.bk-read-preview rect')].some(r => {
-    const b = r.getBoundingClientRect();
-    return b.bottom > 0 && b.top < innerHeight;
-  })`;
-  ok('点老师只出播放控制，书上淡铺窗内要读的那一块', Boolean(await until(`${playLabel} === '朗读' && ${preview}`, 2000)));
+  const preview = `(() => {
+    const starts = ${JSON.stringify(parts[k6].says[0])}, rects = [...${STAGE}.querySelectorAll('.bk-read-preview rect')];
+    return rects.length === starts.length && rects.every((r, i) => {
+      const b = r.getBoundingClientRect(), [l, t, right, bottom] = starts[i];
+      return b.bottom > 0 && b.top < innerHeight && r.width.baseVal.value <= right - l + 8 && r.height.baseVal.value <= bottom - t + 8;
+    });
+  })()`;
+  const noBlock = `!${STAGE}.querySelector('.bk-read-preview rect')`;
+  ok('点老师只出播放控制，书上淡铺窗内第 6 段的第一截', Boolean(await until(`${playLabel} === '朗读' && ${preview}`, 2000)));
   await sleep(300);
   console.log('  ', await shot('0-朗读.png'));
   await delayRead(async () => {
@@ -256,13 +260,13 @@ try {
       const box = ${reader}, stop = box.querySelector('#reader-stop');
       return box.querySelectorAll('.reader-cloud .vb-dot').length === 3 && stop.offsetWidth === 88 && stop.offsetHeight === 44;
     })()`));
-    ok('初次朗读从窗内第 6 段开始', Boolean(await until(litSay(k6 + '.0'), 2000)));
+    ok('等配音时只亮第 6 段的第一截', Boolean(await until(`${litSay(k6 + '.0')} && ${noBlock}`, 2000)));
     await sleep(450);
     console.log('  ', await shot('0-等配音.png'));
     await press('#reader-stop');
   });
   await sleep(600);
-  ok('取消后回到朗读，保留窗内要读的那一块，配音回来也不出声', await evaluate(`!${reader}.hidden && ${playLabel} === '朗读' && ${mode} === '朗读' && ${preview}`));
+  ok('取消后回到朗读，保留起读的那一截，配音回来也不出声', await evaluate(`!${reader}.hidden && ${playLabel} === '朗读' && ${mode} === '朗读' && ${preview}`));
   await press('#cv-hold');
 
   // 停着点第 6 段第 1 截，只读这一截。直接点书只说一句，等配音时不给选择。
@@ -277,7 +281,7 @@ try {
     ok('直接点书等配音时只说一句，不出按钮', Boolean(await until(`${reader}.hidden && ${waitingSay}`, 3000)));
   });
   ok('点读出声后等待提示收起', Boolean(await until(`${reading} && !${waitingSay}`, 3000)));
-  // 只读一截不弹播放控制，读完底色淡一半。
+  // 只读一截不弹播放控制，读完底色变淡。
   let opened = false;
   const litSeen = [];
   let l0 = null;
@@ -297,13 +301,14 @@ try {
   ok('只读一截后，顶栏仍保留课名和导航', !t1.read && !t1.play && t1.nav && t1.hold !== 'none', JSON.stringify(t1));
   const stopped = litSeen.at(-1) === `${k6}.0~`;
   const l0b = await lit(), rf0 = frames.slice(nf1).find((f) => f.t === 'board' && f.body?.k === 'read');
-  ok('只读这一截:读到下一截起点停下,底色淡一半留在这一截;报 read 第 6 段到第 6 段', Boolean(stopped) && l0b.length === 1 && l0b[0].soft && l0b[0].say === `${k6}.0` && rf0?.body?.from === 6 && rf0.body.to === 6, JSON.stringify({ l0b, rf0 }));
+  ok('只读这一截，到下一截起点停下，底色变淡，报 read 第 6 段到第 6 段', Boolean(stopped) && l0b.length === 1 && l0b[0].soft && l0b[0].say === `${k6}.0` && rf0?.body?.from === 6 && rf0.body.to === 6, JSON.stringify({ l0b, rf0 }));
 
   // 三、▶ 从这一截读下去;倍速;读的时候麦克风开着
   const gBefore = await gum();
   await open();
   await press('#reader-play');
   if (parts[k6].sents.length > 1) ok('按 ▶:从这一截读下去,底色挪到第二截', Boolean(await until(litSay(`${k6}.1`), 20000)));
+  ok('接着读时不铺整段底色', await evaluate(noBlock));
   ok('接着读收起气泡，不再合成', await evaluate(reader + '.hidden') && tts.requests.length === n0 + 1);
   const gReading = await gum();
   ok('读的时候麦克风开着,不重开', gReading.live > 0 && gReading.calls === gBefore.calls, JSON.stringify({ gBefore, gReading }));
@@ -332,7 +337,8 @@ try {
   await press('#reader-play');
   await sleep(700);
   const lp = await lit(), rf = frames.slice(nf2).find((f) => f.t === 'board' && f.body?.k === 'read');
-  ok('按「停一下」换成「接着读」，底色淡一半，报 read 到第 7 段、0.75 倍速', await evaluate(`${mode} === '接着读' && ${playLabel} === '接着读'`) && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
+  ok('暂停时不铺整段底色', await evaluate(noBlock));
+  ok('按「停一下」换成「接着读」，底色变淡，报 read 到第 7 段、0.75 倍速', await evaluate(`${mode} === '接着读' && ${playLabel} === '接着读'`) && lp.length === 1 && lp[0].soft && lp[0].say.startsWith(`${k7}.`) && rf?.body?.to === 7 && !rf.body.done && rf.body.rate === 0.75, JSON.stringify({ lp, rf }));
   console.log('  ', await shot('3-暂停.png'));
   // 同一节课换方向、换执笔手。不能压到说话的签，每一颗钮的中心都能点。
   for (const [w, h, name, left] of [[1133, 744, '横屏', false], [744, 1133, '竖屏', true], [390, 844, '手机', false], [375, 812, '窄手机', false]]) {
@@ -375,6 +381,7 @@ try {
   ok('读着按下一段从段首起读，气泡留着', Boolean(await started(k7)) && !await evaluate(reader + '.hidden'), JSON.stringify(await lit()));
   await press('#cv-hold');
   ok('读到篇末自动显示「读完啦！」，只给「再听一遍」', Boolean(await until(soleChoice('读完啦！', 'reader-again', '再听一遍'), 20000)));
+  ok('读到篇末不再铺色', Boolean(await until(`${noBlock} && !${STAGE}.querySelector('.bk-say g:not(.bk-gone)')`, 2000)));
   await sleep(250);
   console.log('  ', await shot('3-读完.png'));
   await press('#cv-hold');

@@ -158,7 +158,7 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-ring { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bk-draw .7s ease-out forwards; }
 @keyframes bk-draw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .bk-ring { animation: none; stroke-dashoffset: 0; } .bk-teacher .bk-mark { transition: none; } }
-/* 正在读的那一截(book.tsx 的 paintRead):学科色铺一层,正片叠底;暂停淡一半,换截、停下淡出 */
+/* 正在读的那一截(book.tsx 的 paintRead)用学科色正片叠底。语文单层高亮略深，暂停变淡，换截、停下淡出。 */
 .bk-kid-rings, .bk-say, .bk-read-preview { mix-blend-mode: multiply; }
 .bk-read-preview { opacity: .06; }
 .bk-kid-rings > g { animation: bk-ring-appear 120ms ease-out; }
@@ -166,6 +166,7 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 @keyframes bk-ring-appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bk-kid-rings > g { animation: none; } }
 .bk-say g { opacity: .13; transition: opacity .25s ease; animation: bk-say-in .25s ease-out; }
+.bk-say g.bk-focused { opacity: .18; }
 .bk-say g.bk-soft { opacity: .07; }
 .bk-say g.bk-wait:not(.bk-gone) { animation: bk-say-wait .85s ease-in-out infinite alternate; }
 @keyframes bk-say-wait { from { opacity: .07; } to { opacity: .17; } }

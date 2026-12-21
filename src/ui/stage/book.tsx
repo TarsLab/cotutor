@@ -40,8 +40,8 @@
  * 每块一截一截(一个停顿一截，bookPlaybackTexts 与服务端共用编号，末尾的课后讲解为零截)，算好就告诉页面(readParts:每块几截、各是第几段、是不是单元)。
  * 手指轻点(等一下看是不是双击)照截的框认点中哪一截(readClauseAt),告诉页面(read k s);能写的格先;按住一会儿那一截描一圈学科色(.bk-read),到 LONG_MS 换成那个字,
  * 滚起来就拿掉;笔照旧写画、不选截。读不读、读到哪是页面的事(它放配音)。
- * 选好或正在读的一组(read.reader.preview)在书上淡铺学科色(.bk-read-preview)，不改变播放位置。
- * 正在读的那一截(read.k / s):字连拼音铺一层学科色(.bk-say,正片叠底,ReadPart.says 一行一个框),暂停时淡一半;一块整块读完了(read.whole)整块淡淡铺着。
+ * 语文正文和三张字词表只预览起读的一截(.bk-read-preview)，朗读时只亮当前字词或短句(.bk-say)，暂停变淡，读完收起。
+ * 其他单元预览整块，读完后(read.whole)整块淡淡铺着。字连拼音正片叠底，ReadPart.says 一行一个框。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
  * 有讲解的数学题，手指点题展开孩子的草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
  */
@@ -182,7 +182,7 @@ function outlinePaths(outline: RingOutline): string[] {
 }
 const paddedBox = ([l, t, r, b]: Box, pad: number): Box => [l - pad, t - pad, r + pad, b + pad];
 
-/** 一组字词或一段课文合成一片底色。续页在各页分别合框，避开中间的页脚和页眉。 */
+/** 整块预览按页分别合框，避开中间的页脚和页眉。 */
 function readPreviewBoxes(part: ReadPart | undefined, sheets: readonly BookSheet[]): Box[] {
   if (!part) return [];
   const pages = new Map<number, Box>();
@@ -626,6 +626,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const sayZones = useRef<SayZone[]>([]);
   /** 这一课点读的几块(场景坐标;文字层拉下来才有);手指按着的那一截;孩子上次动手的时刻(读到窗外时挪不挪窗) */
   const readParts = useRef<ReadPart[]>([]);
+  // 语文正文没有单元名。园地题、汉语拼音等独立单元仍保留整块预览。
+  const focusClause = (part: ReadPart) => page?.kind === 'book' && page.layout === 'prose' &&
+    (!part.info.label || ['识字表', '写字表', '词语表'].includes(part.info.list ?? ''));
   const readPress = useRef<{ k: number; s: number } | null>(null);
   const readPressTimer = useRef(0);
   const readPainted = useRef('');
@@ -1947,7 +1950,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!layer || !sayer) return;
     const { on, read: r } = readNow.current;
     const parts = readParts.current;
-    const active = on && r && !r.guide && r.k >= 0 && r.mode && parts[r.k] ? r : null;
+    const focused = Boolean(r && parts[r.k] && focusClause(parts[r.k]));
+    const finished = focused && (r?.whole || (r?.mode === 'paused' && r.reader?.state === 'done'));
+    const active = on && r && !r.guide && !finished && r.k >= 0 && r.mode && parts[r.k] ? r : null;
     const press = readNow.current.on && readPress.current && parts[readPress.current.k] ? readPress.current : null;
     // 正在读(等合成、暂停)的那一截;点读一块时是那一块(跨页的两页上各一个框)
     const zr = readNow.current.hear && r?.zone && (r.mode === 'playing' || r.mode === 'loading') ? r.zone : '';
@@ -1971,6 +1976,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       for (const b of lit) g.append(el('rect', { x: String(b[0] - SAY_PAD), y: String(b[1] - SAY_PAD), width: String(b[2] - b[0] + SAY_PAD * 2), height: String(b[3] - b[1] + SAY_PAD * 2), rx: '6', fill: c }));
       sayer.append(g);
     }
+    g.classList.toggle('bk-focused', !zr && focused);
     g.classList.toggle('bk-soft', !zr && active?.mode === 'paused');
     g.classList.toggle('bk-wait', waiting);
   };
@@ -2810,8 +2816,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const showHint = clips?.hint && cutMethod && cutStep != null
     ? () => readTap(activePart, 0, cutStep, cutMethod.id, firstLook ? 'peek' : true) : undefined;
   const showDemo = () => { if (cutMethod && cutStep != null) readTap(activePart, 0, cutStep, cutMethod.id); };
-  const preview = readOn && read?.reader?.preview !== undefined && geo.current?.key === geoKey
-    ? readPreviewBoxes(readParts.current[read.reader.preview], geo.current.sheets) : [];
+  const previewK = read?.reader?.preview;
+  const previewPart = readOn && previewK !== undefined ? readParts.current[previewK] : undefined;
+  const firstOnly = previewPart && focusClause(previewPart);
+  const preview = !previewPart || geo.current?.key !== geoKey ? []
+    : !firstOnly ? readPreviewBoxes(previewPart, geo.current.sheets)
+    : read?.mode || read?.reader?.state === 'done' ? []
+    : speakingBoxes({ k: previewK!, mode: 'loading' }).map(box => paddedBox(box, SAY_PAD));
   const edit = (target: string, op: 'undo' | 'clear' | 'restore') => {
     if (notebook) onEditInk?.(notebook.id, target, op);
   };
@@ -2833,7 +2844,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <g className="bk-hl" />
               {preview.length > 0 && <g className="bk-read-preview" fill={color ?? TEACHER_INK}>
                 {preview.map(([l, t, r, b], i) =>
-                  <rect key={i} x={l} y={t} width={r - l} height={b - t} rx={16} />)}
+                  <rect key={i} x={l} y={t} width={r - l} height={b - t} rx={firstOnly ? 6 : 16} />)}
               </g>}
               <g className="bk-say" />
               <g className="bk-past" />

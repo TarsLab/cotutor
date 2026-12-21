@@ -24,9 +24,9 @@ export interface GridSession { tutor: string; date: string; thread: string }
 export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: BookGuidePosition['clip'] }
 
 /**
- * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了(整块淡淡铺着);
+ * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了;
  * zone = 在念分块里的哪一块(块的 id;舞台铺它);clauses = 这一页能点读(这位老师有点读的声音):舞台切截、手指轻点一截告诉页面(read)
- * reader = 老师气泡控制朗读。preview 是书上淡铺的块号，和气泡开合、播放位置分开；prev / next 记录可用时的前后单位名，供录像回放。
+ * reader = 老师气泡控制朗读。preview 是预览的块号，语文课文和字词表只淡示起读的一截。prev / next 记录可用时的前后单位名，供录像回放。
  * reader.open 或 dismiss（作业本的例题气泡）时点纸面先收起气泡。舞台报 reader 带 k 打开题名，不带 k 收起。
  */
 export interface StageRead {

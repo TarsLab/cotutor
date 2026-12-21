@@ -117,11 +117,14 @@ async function list(title, first) {
   const preview = stage.locator('.bk-read-preview rect').first();
   const current = stage.locator('.bk-say g:not(.bk-gone)');
   const checkItem = async (k, paused = false) => {
-    const item = stage.locator('.bk-say g:not(.bk-gone)[data-say^="' + k + '."]');
-    await item.waitFor({ state: 'attached' });
-    assert.ok(!await preview.count(), '只给当前字词铺色');
-    assert.equal(await item.locator('rect').count(), 1);
-    assert.equal(await item.evaluate(g => Number(getComputedStyle(g).opacity)), paused ? 0.07 : 0.18);
+    await stage.locator('.bk-say g:not(.bk-gone)[data-say^="' + k + '."]').waitFor({ state: 'attached' });
+    // 换字会把旧框淡出。在同一帧里查当前框和颜色，避免取到刚淡出的上一字。
+    const state = await stage.locator('.bk-say').evaluate(layer => {
+      const g = layer.querySelector('g:not(.bk-gone)');
+      return { group: g?.dataset.say.split('.')[0], boxes: g?.querySelectorAll('rect').length,
+        preview: document.querySelectorAll('.bk-read-preview rect').length, opacity: g && Number(getComputedStyle(g).opacity) };
+    });
+    assert.deepEqual(state, { group: String(k), boxes: 1, preview: 0, opacity: paused ? 0.07 : 0.18 });
   };
   const playing = page.locator('#cv-hold[data-reader="朗读中"]');
   const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read');
@@ -189,12 +192,35 @@ async function list(title, first) {
   }
   // 配音时间表会提前取。以共享 Audio 真正响起的录音为准，不能只数请求。
   if (table) await page.evaluate(() => {
+    const files = new WeakMap(), blob = Response.prototype.blob;
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    const buffered = window.bufferedGroups = new Map();
+    Response.prototype.blob = async function () {
+      const file = await blob.call(this);
+      if (this.url.includes('/api/kid/reading/')) files.set(file, new URL(this.url).pathname);
+      return file;
+    };
+    URL.createObjectURL = file => {
+      const url = create.call(URL, file);
+      if (files.has(file)) buffered.set(url, files.get(file));
+      return url;
+    };
+    URL.revokeObjectURL = url => { buffered.delete(url); revoke.call(URL, url); };
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      if (this.src.includes('/api/kid/reading/')) {
+      if (window.rejectLocal && buffered.has(this.src)) {
+        window.rejectLocal = false;
+        window.retryPath = buffered.get(this.src);
+        return Promise.reject(new DOMException('本地音频不可用', 'NotSupportedError'));
+      }
+      if (this.src.includes('/api/kid/reading/') || buffered.has(this.src)) {
         window.tableAudio = this;
         this.addEventListener('playing', () => {
-          window.sounding = new URL(this.src).pathname;
+          window.sounding = buffered.get(this.src) || new URL(this.src).pathname;
+          if (window.retryPath && !buffered.has(this.src)) {
+            window.retried = window.sounding === window.retryPath;
+            window.retryPath = '';
+          }
           if (window.skipToEnd && Number.isFinite(this.duration)) this.currentTime = Math.max(0, this.duration - 0.1);
         }, { once: true });
       }
@@ -208,6 +234,13 @@ async function list(title, first) {
   const firstGroup = group();
   const following = table && page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' &&
     params(r).get('unit') === '1' && !params(r).has('item'));
+  const delayed = Promise.withResolvers();
+  if (title === '写字表') {
+    await page.route(url => url.pathname === '/api/kid/textbook/read' && url.searchParams.get('unit') === '2', async r => {
+      await delayed.promise;
+      await r.continue();
+    }, { times: 1 });
+  }
   await play.tap();
   await playing.waitFor();
   await hidden(reader);
@@ -219,7 +252,8 @@ async function list(title, first) {
     await sounding(meta);
     await checkItem(0);
     await following;
-    // 第一组还在放时只准备下一组。
+    // 第一组播放时，设备已拿到后两组的完整文件。写字表的第三组故意延迟。
+    await page.waitForFunction(n => window.bufferedGroups.size === n, title === '写字表' ? 1 : 2);
     assert.equal(await page.evaluate(() => window.tableAudio.ended), false);
     await sounding(meta);
   }
@@ -238,21 +272,25 @@ async function list(title, first) {
     await playing.waitFor();
     await hidden(reader);
   }
-  const delayed = Promise.withResolvers();
-  if (title === '写字表') {
-    await page.route(url => url.pathname === '/api/kid/textbook/read' && url.searchParams.get('unit') === '2', async r => {
-      await delayed.promise;
-      await r.continue();
-    }, { times: 1 });
-  }
   if (table) {
-    await sounding(await following);
+    // 等长静音可能共用一个音频编号（写字表前两组都是八个字），先核对实际组号。
     await checkItem(1);
+    await sounding(await following);
+    assert.ok(await page.evaluate(() => window.bufferedGroups.has(window.tableAudio.src)), '换组直接播放已下载的录音');
     assert.ok(!await reader.isVisible() && !await again.isVisible());
     assert.equal(await page.evaluate(() => window.tableAudio.playbackRate), first ? 1.25 : 1);
     await shot(title + '-自动接下一组');
   }
   if (first) {
+    await teacher.tap();
+    const source = await page.evaluate(() => window.tableAudio.src);
+    await reader.getByRole('button', { name: '停一下' }).tap();
+    await reader.getByRole('button', { name: '接着读' }).waitFor();
+    await settled();
+    await play.tap();
+    await playing.waitFor();
+    await hidden(reader);
+    assert.equal(await page.evaluate(() => window.tableAudio.src), source, '暂停后沿用同一个本地地址');
     await teacher.tap();
     await reader.getByRole('button', { name: '停一下' }).waitFor();
     await prev.tap();
@@ -270,6 +308,7 @@ async function list(title, first) {
     const one = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && params(r).has('item'));
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height * 0.72);
     await sounding(await one);
+    assert.equal(await page.evaluate(() => window.bufferedGroups.size), 0, '切到点读时释放整组文件');
     await page.waitForFunction(() => window.tableAudio.ended);
     await settled();
     assert.ok(!await reader.isVisible() && !await playing.isVisible());
@@ -294,8 +333,9 @@ async function list(title, first) {
     assert.equal(await play.textContent(), '朗读');
   } else if (title === '词语表') {
     // 越过剩余静音的大部分，仍让浏览器逐组自然触发 ended，核对末组停下及重听。
-    await page.evaluate(() => { window.skipToEnd = true; });
+    await page.evaluate(() => { window.rejectLocal = window.skipToEnd = true; });
     await again.waitFor({ timeout: 90000 });
+    assert.ok(await page.evaluate(() => window.retried), '本地播放失败后同一组改走原音频地址');
     assert.equal(await reader.locator('.bubble-say').textContent(), '读完啦！');
     assert.deepEqual(await reader.locator('.bubble-action:visible').allTextContents(), ['再听一遍']);
     await current.waitFor({ state: 'detached' });

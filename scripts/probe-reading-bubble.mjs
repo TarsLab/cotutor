@@ -139,7 +139,7 @@ async function list(title, first) {
     }
     assert.equal(await preview.getAttribute('y'), before);
     assert.equal(await teacher.locator('.vb-av .ring').evaluate(el => getComputedStyle(el).opacity), '0');
-    // 只拦住第一次取音频的时间表，给出声前的「不读了」留出操作时间。
+    // 只拦住第一次取音频的时间表，给出声前取消留出操作时间。
     const hold = Promise.withResolvers();
     await page.route('**/api/kid/textbook/read?*', async r => {
       await hold.promise;
@@ -149,9 +149,22 @@ async function list(title, first) {
       await play.tap();
       assert.ok(!await stop.isVisible());
       await stop.waitFor();
-      assert.equal(await reader.locator('.bubble-say').textContent(), '等我一下，马上就读！');
-      assert.equal(await stop.textContent(), '不读了');
+      assert.equal(await reader.locator('.bubble-say').textContent(), '我准备一下');
+      const dots = reader.locator('.reader-cloud .vb-dot');
+      assert.equal(await dots.count(), 3);
+      assert.equal(await dots.first().evaluate(el => getComputedStyle(el).animationName), 'none');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await settled();
+      assert.equal(await dots.first().evaluate(el => getComputedStyle(el).animationName), 'vb-dot');
+      assert.equal(await stop.textContent(), '取消');
+      const cancel = await stop.boundingBox();
+      assert.ok(cancel.width <= 100 && cancel.width >= 44 && cancel.height >= 44);
       await shot(title + '-等声音');
+      await page.setViewportSize(phone);
+      await settled();
+      await shot(title + '-手机等声音');
+      await page.setViewportSize(landscape);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await settled();
       await stop.tap();
       await play.waitFor();

@@ -72,7 +72,7 @@ export const VOICE_SAYS = {
   enterOpen: ['我在听，直接说吧！', ''],
   connecting: ['我马上就来，等等我！', ''],
   listen: ['嗯，我在听！', ''],
-  readWait: ['等我一下，马上就读！', ''],
+  readWait: ['我准备一下', ''],
   more: ['好，你接着说！', ''],
   give: ['我边看边听，你说！', ''],
   silent: ['咦？我没听到声音', ''],
@@ -114,7 +114,7 @@ export function voiceView(i: VoiceIn): VoiceView {
   if (i.open && i.hearing && !i.muted) return say(i.status === 'mouth' ? 'interrupt' : 'open-kid', S.listen, { bars: true });
   // 老师在说:头像整张,不画环、不出泡泡(说的话在页底字幕条)
   if (i.status === 'mouth') return look(i.open ? (i.muted ? 'muted-tutor' : 'open-tutor') : 'tutor');
-  if (i.status === 'reading' && i.readWait && !i.open) return say('read-wait', S.readWait);
+  if (i.status === 'reading' && i.readWait && !i.open) return think('read-wait', S.readWait);
   if (!i.open && (i.status === 'lecture' || i.status === 'reading')) return look(i.status, { rest: true });
   if (i.hint === 'stop') return say('stop', S.stop);
   if (i.pending) {

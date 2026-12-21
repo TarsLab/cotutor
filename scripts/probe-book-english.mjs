@@ -82,7 +82,7 @@ try {
     await page.touchscreen.tap(box.x + box.width * (x1 + x2) / 2000, box.y + box.width * (y1 + y2) / 2000);
   };
   const teacher = page.locator('#cv-hold'), reader = page.locator('#st-reader');
-  const wait = page.locator('.vb-say:visible').filter({ hasText: '等我一下，马上就读！' });
+  const wait = page.locator('.vb-think:visible').filter({ hasText: '我准备一下' });
   async function played(n, item, complete = true) {
     await page.waitForFunction(({ n, complete }) => {
       const a = window.plays[n - 1];
@@ -139,6 +139,7 @@ try {
     await stop.waitFor({ timeout: 1200 });
     await page.waitForTimeout(1300);
     assert.ok(!await reader.locator('.bubble-say').isVisible());
+    assert.equal(await stop.textContent(), '取消');
     await stop.tap();
     await read.waitFor();
   });

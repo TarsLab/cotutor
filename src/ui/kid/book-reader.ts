@@ -55,6 +55,20 @@ export const READER_CSS = String.raw`
   .bubble-row:not(.column) .bubble-action.arrow { flex:none; width:var(--size); }
   .action-bubble .primary { color:#fff; background:var(--bk,var(--accent)); }
   .action-bubble button:disabled { cursor:default; color:#bcb6aa; opacity:1; }
+  /* 等配音时用老师在想的云朵。圆点从头像旁边冒出来，取消只占一个小按钮。 */
+  .reader-cloud, #st-reader[data-content=waiting] .bubble-tail { display:none; }
+  #stage #st-reader[data-content=waiting] {
+    --edge:84px; --shift:max(-108px, 130px - 50vh); height:136px;
+    padding:0; border:0; box-shadow:none; background:transparent;
+    align-items:center; justify-content:center; gap:4px;
+  }
+  #st-reader[data-content=waiting] .reader-cloud {
+    display:block; position:absolute; inset:0; pointer-events:none; z-index:-1;
+  }
+  .reader-cloud svg { width:100%; height:100%; overflow:visible; filter:drop-shadow(4px 5px 0 #1f1f1f24); }
+  body.hand-left .reader-cloud { transform:scaleX(-1); }
+  #st-reader[data-content=waiting] .bubble-say { line-height:30px; }
+  #st-reader #reader-stop { flex:none; width:88px; height:44px; font-size:18px; --icon:20px; gap:3px; }
   #reader-speeds { display:flex; gap:4px; padding:5px; background:#eeebe3; border-radius:20px; }
   #reader-speeds button {
     flex:1 1 0; height:44px; border-radius:15px; background:transparent;
@@ -69,6 +83,10 @@ export const READER_CSS = String.raw`
     }
     .bubble-row.pair { --action-font:18px; }
     .bubble-row.column { gap:10px; }
+    #stage #st-reader[data-content=waiting] { --shift:max(-96px, 120px - 50vh); height:112px; gap:2px; }
+    /* 窄屏保留取消的点按高度，只把云朵撑高，三个圆点仍是圆的。 */
+    .reader-cloud path { transform-origin:50% 50%; transform:scaleY(1.24); }
+    #st-reader[data-content=waiting] .bubble-say { line-height:26px; }
   }
   @media (max-width:540px) {
     #stage.book-garden .book-bubble, #stage.book-garden #st-pick.book-bubble {
@@ -85,6 +103,7 @@ export const READER_CSS = String.raw`
 
 export const READER_HTML = `
   <div id="st-reader" class="book-bubble action-bubble" role="group" aria-label="朗读" hidden>
+    <div class="reader-cloud" aria-hidden="true"></div>
     <div class="bubble-say" aria-live="polite" hidden></div>
     <div class="bubble-row">
       <button class="bubble-action arrow" id="reader-prev" type="button"></button>
@@ -113,6 +132,7 @@ export const READER_JS = String.raw`
     '<path d="M22.7 8.5h7.2v19.5h-7.2z" fill="#fff"/>' +
     '<path d="M26.25 6.75C17 8 9 16 3 33C10 27.5 17 27.5 26.25 29.75" fill="#fff" stroke="#1f1f1f" stroke-width="3.5" stroke-linejoin="round"/></svg>');
   document.querySelectorAll('.action-bubble').forEach(bubbleTail);
+  $('#st-reader .reader-cloud').innerHTML = VB_CLOUD;
   const bubbleButton = (b, action, label = action, arrow = false) => {
     if (b.dataset.action === action && b.getAttribute('aria-label') === label && b.classList.contains('arrow') === arrow) return;
     const [fill, line] = bubbleActions[action];
@@ -177,7 +197,7 @@ export const READER_JS = String.raw`
   };
 
   // 等到浏览器开始播放。英语点读常连续换词，先让底色渐变，慢了才说一句。
-  // 按钮发起的朗读仍尽早给「不读了」，取消不受提示间隔影响。
+  // 按钮发起的朗读仍尽早给「取消」，不受提示间隔影响。
   const CANCEL_MS = 350, ENGLISH_WAIT_MS = 1500, ENGLISH_NOTICE_GAP_MS = 30000;
   let nextEnglishNotice = 0;
   const readerWait = (source) => {
@@ -267,7 +287,7 @@ export const READER_JS = String.raw`
     bubbleButton(n, '下一组', next || fallback, !done);
     for (const b of $('#reader-speeds').children) b.setAttribute('aria-pressed', String(Number(b.dataset.r) === d.rate));
   };
-  bubbleButton($('#reader-stop'), '不读了');
+  bubbleButton($('#reader-stop'), '取消');
   bubbleButton($('#reader-again'), '再听一遍');
   for (const r of [...READ_RATES].reverse()) $('#reader-speeds').append(h('button', { type:'button', 'data-r':r }, r + '×'));
   $('#st-reader').addEventListener('click', e => {

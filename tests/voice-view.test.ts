@@ -57,7 +57,8 @@ check('忙时轻点仍只显示「老师在想」', V({ pending: true, hint: 'bu
 const lines = Object.values(VOICE_SAYS);
 check('主句不超过 12 个字、小句不超过 10 个字', lines.every(([a, b]) => [...a].length <= 12 && [...b].length <= 10), JSON.stringify(lines.filter(([a, b]) => [...a].length > 12 || [...b].length > 10)));
 check('动作表字数、填色和描线路径', Object.entries(BUBBLE_ACTIONS).every(([name, paths]) => [...name].length <= 5 && paths.length === 2 && paths.some(p => p.startsWith('M'))));
-check('轻点书等待只说一句，出声就收，按住或开麦不会抢签', V({ status:'reading', readWait:true }).say === '等我一下，马上就读！'
+const readWait = V({ status:'reading', readWait:true });
+check('轻点书等待用思考泡泡，出声就收，按住或开麦不会抢签', readWait.bubble === 'think' && readWait.say === '我准备一下'
   && !V({ status:'reading' }).bubble && V({ status:'holding', readWait:true }).say === VOICE_SAYS.listen[0]
   && V({ status:'reading', readWait:true, open:true }).press === 'toggle');
 const missing = [...new Set([...lines.flat(), ...BUBBLE_WORDS].join(''))].filter((c) => c.trim() && !BUBBLE_CHARS.includes(c));

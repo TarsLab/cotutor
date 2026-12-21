@@ -238,7 +238,7 @@ try {
 
   // 二、等配音时能取消。作废的请求即使后来拿到声音，也不能自行开读。
   const n0 = tts.requests.length;
-  const waitText = '等我一下，马上就读！';
+  const waitText = '我准备一下';
   await open();
   const preview = `[...${STAGE}.querySelectorAll('.bk-read-preview rect')].some(r => {
     const b = r.getBoundingClientRect();
@@ -251,7 +251,11 @@ try {
     await press('#reader-play');
     await sleep(120);
     ok('刚按下朗读时不闪出等待提示', !await center('#reader-stop'));
-    ok('等配音时只给「不读了」', Boolean(await until(soleChoice(waitText, 'reader-stop', '不读了'), 3000)));
+    ok('等配音时只给「取消」', Boolean(await until(soleChoice(waitText, 'reader-stop', '取消'), 3000)));
+    ok('思考泡泡带三个圆点，取消按钮保持小尺寸', await evaluate(`(() => {
+      const box = ${reader}, stop = box.querySelector('#reader-stop');
+      return box.querySelectorAll('.reader-cloud .vb-dot').length === 3 && stop.offsetWidth === 88 && stop.offsetHeight === 44;
+    })()`));
     ok('初次朗读从窗内第 6 段开始', Boolean(await until(litSay(k6 + '.0'), 2000)));
     await sleep(450);
     console.log('  ', await shot('0-等配音.png'));
@@ -265,7 +269,7 @@ try {
   const nf1 = frames.length;
   const c60 = await clausePt(k6, 0);
   ok('第 6 段第 1 截在窗里', Boolean(c60));
-  const waitingSay = `[...document.querySelectorAll('.vb-say')].some(b => b.offsetWidth && b.textContent.trim() === '${waitText}')`;
+  const waitingSay = `[...document.querySelectorAll('.vb-think')].some(b => b.offsetWidth && b.textContent.trim() === '${waitText}')`;
   await delayRead(async () => {
     await tapAt(c60.x, c60.y);
     ok('直接点书等配音时只说一句，不出按钮', Boolean(await until(`${reader}.hidden && ${waitingSay}`, 3000)));

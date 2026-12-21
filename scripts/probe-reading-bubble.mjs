@@ -127,8 +127,8 @@ async function list(title, first) {
     assert.deepEqual(state, { group: String(k), boxes: 1, preview: 0, opacity: paused ? 0.07 : 0.18 });
   };
   const playing = page.locator('#cv-hold[data-reader="朗读中"]');
-  const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read');
   const params = r => new URL(r.url()).searchParams;
+  const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && !params(r).has('cached'));
   await teacher.tap();
   await play.waitFor();
   await preview.waitFor({ state: 'attached' });
@@ -157,7 +157,7 @@ async function list(title, first) {
     assert.equal(await teacher.locator('.vb-av .ring').evaluate(el => getComputedStyle(el).opacity), '0');
     // 只拦住第一次取音频的时间表，给出声前取消留出操作时间。
     const hold = Promise.withResolvers();
-    await page.route('**/api/kid/textbook/read?*', async r => {
+    await page.route(url => url.pathname === '/api/kid/textbook/read' && !url.searchParams.has('cached'), async r => {
       await hold.promise;
       await r.continue();
     }, { times: 1 });
@@ -233,10 +233,10 @@ async function list(title, first) {
   };
   const firstGroup = group();
   const following = table && page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' &&
-    params(r).get('unit') === '1' && !params(r).has('item'));
+    params(r).get('unit') === '1' && !params(r).has('item') && !params(r).has('cached'));
   const delayed = Promise.withResolvers();
   if (title === '写字表') {
-    await page.route(url => url.pathname === '/api/kid/textbook/read' && url.searchParams.get('unit') === '2', async r => {
+    await page.route(url => url.pathname === '/api/kid/textbook/read' && url.searchParams.get('unit') === '2' && !url.searchParams.has('cached'), async r => {
       await delayed.promise;
       await r.continue();
     }, { times: 1 });
@@ -302,13 +302,13 @@ async function list(title, first) {
     await sounding(await following);
     await teacher.tap();
     await hidden(reader);
-    // 连读中轻点一个字，只听这一项，之前的下一组不能抢播。
+    // 静音 WAV 没有校准表，轻点一个字仍按 item 请求。只听这一项，窗内整组留给后续点读。
     await settled();
     const rect = await current.locator('rect').first().boundingBox();
     const one = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && params(r).has('item'));
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height * 0.72);
     await sounding(await one);
-    assert.equal(await page.evaluate(() => window.bufferedGroups.size), 0, '切到点读时释放整组文件');
+    assert.ok(await page.evaluate(() => window.bufferedGroups.size > 0), '切到点读时保留当前组');
     await page.waitForFunction(() => window.tableAudio.ended);
     await settled();
     assert.ok(!await reader.isVisible() && !await playing.isVisible());

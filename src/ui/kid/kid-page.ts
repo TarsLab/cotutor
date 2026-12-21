@@ -1667,9 +1667,11 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     // 点读:这一课切好了、轻点了一截
     if (m.type === 'readParts') {
-      if (readPartsSet(m) && englishBook() && m.english) {
-        englishTargets = m.english.targets;
-        prepareEnglish(m.english.view);
+      if (readPartsSet(m)) {
+        if (englishBook() && m.english) {
+          englishTargets = m.english.targets;
+          prepareEnglish(m.english.view);
+        } else prepareVisibleGroups();
       }
       lsShow(); return;
     }
@@ -1680,6 +1682,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if ((m.type === 'view' || m.type === 'shot') && Array.isArray(m.box) && m.box.length === 4) {
       LS.readWindow = m.box;
       prepareEnglish(m.box);
+      prepareVisibleGroups();
     }
     if (m.type === 'view' && Array.isArray(m.box) && m.box.length === 4) { lsKid({ t: 'view', box: m.box, space: m.space }, { k: 'view', box: m.box, space: m.space }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'shot' && Array.isArray(m.box) && typeof m.image === 'string' && S.thread && LS.l && LS.l.at && !REEL) { lvSend({ t: 'board', body: { k: 'shot', thread: S.thread, base: LS.l.at, box: m.box, space: m.space, image: m.image } }); return; }
@@ -3049,13 +3052,13 @@ ${libSource('table-reading')}
   };
   const clearEnglish = () => { englishTargets = []; englishReading.clear(); };
   /** 课本照这一课(/api/kid/textbook/read);拍的英语书照那张照片的第几块(/api/kid/photo/read) */
-  const readUrl = (audio, k = RD.k) => {
+  const readUrl = (audio, k = RD.k, one = RD.one) => {
     if (englishBook()) return englishUrl({ k, s: RD.one ? RD.s : undefined });
     const ph = RD.info[k]?.photo;
     const q = new URLSearchParams(ph ? { p: ph.src } : bookQuery(lessonPage(LS.l)));
     q.set('tutor', S.tutor.name);
     const kind = readKind(k);
-    if (kind) { q.set('unit', ph ? ph.u : k); if (RD.one && kind === 'list') q.set('item', RD.s); }
+    if (kind) { q.set('unit', ph ? ph.u : k); if (one && kind === 'list') q.set('item', RD.s); }
     if (RD.guide) {
       q.set('guide', RD.guide.id); q.set('method', RD.guide.method);
       if (RD.guide.clip) { q.set('clip', RD.guide.clip); q.set('from', RD.guide.from); }
@@ -3068,14 +3071,22 @@ ${libSource('table-reading')}
   const readingAudio = (id) => '/api/kid/reading/' + id + '.mp3';
   // 字词表换了读法后，按这份时间表的音频编号取声音，避免浏览器复用同组的旧录音。
   const readAudioUrl = () => (RD.guide || englishBook() || wordTable(RD.k)) && RD.audio ? new URL(readingAudio(RD.audio), location.href).href : readUrl(true);
-  // 只在整组出声后准备同表后两组。提前下载不触发播放、计时或高亮。
+  // 窗内只取已缓存的组。即使正在点一个字，也用不带 item 的整组地址查找本地文件。
   const tableReading = new TableReading(url => api('GET', url), readingAudio);
+  const tableUrl = k => readUrl(false, k, false);
+  const prepareVisibleGroups = () => {
+    if (document.hidden || !readOk() || RD.at !== LS.l.at || !RD.info.some((_, k) => wordTable(k))) return;
+    const boxes = RD.info.map((part, k) => wordTable(k) ? part.box : undefined);
+    tableReading.show(visibleTableGroups(boxes, LS.readWindow).map(tableUrl));
+  };
+  document.addEventListener('visibilitychange', prepareVisibleGroups);
+  // 只在整组出声后准备同表后两组。提前下载不触发播放、计时或高亮。
   const prepareGroups = () => {
     const next = [];
     if (!document.hidden) {
-      for (let k = RD.k; next.length < 2 && hasNextGroup(k); k++) next.push(readUrl(false, k + 1));
+      for (let k = RD.k; next.length < 2 && hasNextGroup(k); k++) next.push(tableUrl(k + 1));
     }
-    tableReading.prepare(RD.loaded, next);
+    tableReading.prepare(wordTable(RD.k) ? tableUrl(RD.k) : '', next);
   };
   const playReaderStop = () => {
     if (!PLAY.reader) return;
@@ -3123,8 +3134,9 @@ ${libSource('table-reading')}
     if (RD.times && RD.loaded === url) return true;
     const at = RD.at, req = RD.req, k = RD.k, s = RD.s;
     const unit = Boolean(readKind(k)), single = separateItem();
-    const j = englishBook() ? await englishReading.load(url)
-      : wordTable(k) && !RD.one ? await tableReading.load(url) : await api('GET', url).catch(() => null);
+    const clip = single && wordTable(k) && tableReading.item(tableUrl(k), s, RD.parts[k]);
+    const j = clip || (englishBook() ? await englishReading.load(url)
+      : wordTable(k) && !RD.one ? await tableReading.load(url) : await api('GET', url).catch(() => null));
     const t = j && Array.isArray(j.times) ? j.times : null;
     if (RD.at !== at || RD.req !== req || !t || (englishBook() && !j.audio)) return false;
     if (unit) {
@@ -3141,6 +3153,7 @@ ${libSource('table-reading')}
       RD.times = t;
     }
     RD.audio = j.audio; RD.loaded = url;
+    RD.calibrated = wordTable(k) && j.items?.length === RD.parts[k];
     RD.turns = Array.isArray(j.turns) ? j.turns.map((t) => unit ? { ...t, k } : t) : [];
     RD.end = (Number(j.end) || 0) / 1000;
     return true;
@@ -3188,7 +3201,8 @@ ${libSource('table-reading')}
       return;
     }
     const crosses = RD.turns.some((t) => t.k === RD.k && t.s === RD.s);
-    const t = pos * 1000 + (crosses || RD.guide ? 0 : READ_LEAD_MS * RD.rate);
+    // 校准过的字词起点已在发音前留了一小段空白，不再套用课文的提前量。
+    const t = pos * 1000 + (crosses || RD.guide || RD.calibrated ? 0 : READ_LEAD_MS * RD.rate);
     let k = RD.k, s = RD.s;
     RD.times.forEach((x, kk) => x.forEach((ms, ss) => { if (ms <= t && (kk > k || (kk === k && ss > s))) { k = kk; s = ss; } }));
     const turn = readTurn(k, s, pos * 1000);
@@ -3205,7 +3219,7 @@ ${libSource('table-reading')}
   };
   const readQuiet = () => { clearInterval(RD.tick); RD.tick = 0; };
   /** 从第 sec 秒起看着放到哪了 */
-  const readWatch = (sec) => { readQuiet(); RD.seen = sec; RD.moved = Date.now(); RD.stalled = false; RD.tick = setInterval(readTick, RD.one ? READ_ONE_TICK_MS : RD.guide ? READ_GUIDE_TICK_MS : READ_TICK_MS); };
+  const readWatch = (sec) => { readQuiet(); RD.seen = sec; RD.moved = Date.now(); RD.stalled = false; RD.tick = setInterval(readTick, RD.one || RD.calibrated ? READ_ONE_TICK_MS : RD.guide ? READ_GUIDE_TICK_MS : READ_TICK_MS); };
   /** 课文读到篇末，字词表读到表末，其他单元读到本块末尾。单点一项仍只念这一项。 */
   const readDone = () => {
     readQuiet();
@@ -3260,19 +3274,20 @@ ${libSource('table-reading')}
   const readFrom = (at) => {
     const a = audioEl, src = readAudioUrl(), unit = Boolean(readKind(RD.k)), single = separateItem(), req = RD.req;
     const begin = RD.times[RD.k][RD.s] ?? RD.times[RD.k][0];
-    // 字词表的一项、英语 PDF 的一句都从独立音频的开头放到自然结束。
+    // 字词表的一项、英语 PDF 的一句都从片段开头放到自然结束。
     const sec = at > 0 ? at : unit && (single || !RD.s || (RD.guide?.clip && RD.s === RD.guide.from)) ? 0 : Math.max(0, (begin - (unit ? 0 : READ_LEAD_MS * RD.rate)) / 1000);
     RD.turn = readTurn(RD.k, RD.s, sec * 1000);
     const next = RD.times[RD.k][RD.s + 1] ?? (RD.times[RD.k + 1] ? RD.times[RD.k + 1][0] : null);
     RD.stopAt = RD.one && !single ? next : null;
     readRate(RD.rate);
-    // 从头连读用已下载的整组。若设备打不开本地音频，只重试一次原地址，沿用同一份时间表。
-    const local = sec === 0 && tableReading.source(RD.loaded, RD.audio);
+    // 点读用本地片段，从头连读用本地整组。若设备打不开，只重试一次对应的原地址。
+    const group = wordTable(RD.k) && tableUrl(RD.k);
+    const local = group && sec === 0 && tableReading.source(group, RD.audio);
     const failed = () => {
       // 同一个文件可能同时触发 error 和 play() 拒绝。改用原地址后忽略前一次失败，保留等待计时。
       if (req !== RD.req || (local && a.src !== local)) return;
       if (local && RD.mode === 'loading') {
-        tableReading.drop(RD.loaded);
+        tableReading.drop(group);
         readFrom(at);
       } else readFail();
     };

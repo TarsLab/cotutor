@@ -16,6 +16,8 @@ export function genericGridPack(pack) {
 
 // 固定短句来自家庭缓存，不走假配音。把输出静音，保留 Web Audio 的真实时长和结束事件。
 export async function prepareSquares(page) {
+  // WebKit 走孩子在 iPad 上看到的动态指引，Chromium 沿用主探针的减少动态效果设置。
+  if (page.context().browser().browserType().name() === 'webkit') await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
     if (window === window.top) return;
     Object.defineProperty(window, 'speechSynthesis', { value: undefined });
@@ -56,6 +58,54 @@ export async function writeNumber(page, pad, value) {
   assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
 }
 
+// 按图标给出的落指位置和终点来做。整张图都能接收手势，直接拖按钮中心验不出指错地方。
+export async function touchCue(action) {
+  const cue = action.locator('g.bk-touch-cue');
+  await cue.waitFor({ timeout: 5000 });
+  const points = await cue.evaluate(group => {
+    const origin = group.querySelector('circle.bk-touch-origin'), path = group.querySelector('path.bk-touch-route');
+    const button = group.closest('button'), frame = window.frameElement, offset = frame.getBoundingClientRect();
+    const plane = group.ownerSVGElement.getScreenCTM().inverse();
+    function point(shape, p) {
+      const screen = new DOMPoint(p.x, p.y).matrixTransform(shape.getScreenCTM());
+      const local = screen.matrixTransform(plane);
+      const x = offset.x + screen.x, y = offset.y + screen.y;
+      const hit = button.contains(document.elementFromPoint(screen.x, screen.y)) && parent.document.elementFromPoint(x, y) === frame;
+      return { x, y, u: local.x, v: local.y, hit };
+    }
+    return {
+      gesture: group.dataset.gesture,
+      hand: !!group.querySelector('.bk-touch-finger'),
+      from: point(origin, { x: origin.cx.baseVal.value, y: origin.cy.baseVal.value }),
+      to: path && point(path, path.getPointAtLength(path.getTotalLength())),
+    };
+  });
+  assert.ok(points.hand, '用手指图标示意起点');
+  assert.ok(points.from.hit && (!points.to || points.to.hit), '手势落点被遮住或越界 ' + JSON.stringify(points));
+  assert.doesNotMatch(await action.innerText(), /向[左右]滑|向右挪|点一下|点这里|拖过去/);
+  assert.equal(Boolean(points.to), points.gesture !== 'tap');
+  return points;
+}
+
+// 检查手指刚落下时，提示已让出位置。模拟中途松手或系统取消，随后应能按新提示接着做。
+export async function breakGesture(page, engine, action, from, dx) {
+  const cdp = engine === 'chromium' && await page.context().newCDPSession(page);
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x == null ? [] : [{ x, y: from.y }] });
+  try {
+    if (cdp) await touch('touchStart', from.x);
+    else { await page.mouse.move(from.x, from.y); await page.mouse.down(); }
+    await action.locator('.bk-touch-cue').waitFor({ state: 'hidden', timeout: 1200 });
+    if (cdp) {
+      await touch('touchMove', from.x + dx);
+      await touch(dx < 0 ? 'touchCancel' : 'touchEnd');
+    } else {
+      await page.mouse.move(from.x + dx, from.y, { steps: 4 });
+      await page.mouse.up();
+    }
+  } finally { if (cdp) await cdp.detach(); }
+  await action.locator('.bk-touch-cue').waitFor({ timeout: 1500 });
+}
+
 export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
   const pad = stage.locator('.bk-pad[data-grade] .bk-pad-grid');
@@ -64,10 +114,18 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const step = attrs => stage.locator('.bk-grid-guide' + attrs).waitFor({ timeout: 10000 });
   const diagram = name => tapBox(shape.explanation.grids[name].box, false);
   const write = i => tapBox(shape.regions[i].box, false);
-  const drag = async (x, y, dx, dy) => {
+  const follow = async (gesture, x, y, endX, endY, partial = 0) => {
     const b = await grid.boundingBox();
     assert.ok(b.x >= 0 && b.y > 10 && b.x + b.width <= page.viewportSize().width && b.y + b.height < page.viewportSize().height - 45);
-    await dragGrid(b.x + x * b.width, b.y + y * b.height, dx * b.width, dy * b.height);
+    const cue = await touchCue(grid);
+    const { from, to } = cue;
+    assert.equal(cue.gesture, gesture);
+    const at = (p, col, row) => Math.hypot(p.u - 100 * col, p.v - 100 * row) < 12;
+    assert.ok(at(from, x, y), '从当前活动格起手 ' + JSON.stringify(cue));
+    if (!to) return page.touchscreen.tap(from.x, from.y);
+    assert.ok(at(to, endX, endY), '箭头指向预期落点 ' + JSON.stringify(cue));
+    if (partial) return breakGesture(page, engine, grid, from, (to.x - from.x) * partial);
+    await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
   };
   const checkMedal = async count => {
     if (count === 0) return assert.equal(await medal.count(), 0, '未答对就没有勋章');
@@ -79,7 +137,11 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await blank.waitFor({ timeout: 12000 });
     await shot(name + '拼好');
     await checkMedal(count);
-    await blank.tap();
+    const { from, gesture } = await touchCue(blank);
+    assert.equal(gesture, 'tap');
+    const box = await blank.boundingBox();
+    assert.ok(Math.abs(from.x - box.x - box.width / 2) < box.width / 4, '落指点在括号内');
+    await page.touchscreen.tap(from.x, from.y);
     const lesson = stage.locator('.bk-square-lesson');
     if (name === '左图') {
       for (let i = 1; i <= 4; i++) {
@@ -106,6 +168,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await shot(name + '演示填空');
     await pad.waitFor({ timeout: 12000 });
     assert.equal(await grid.count(), 0);
+    assert.equal(await stage.locator('.bk-touch-cue').count(), 0);
     assert.equal(await equation.count(), 0);
     assert.equal(await pad.locator(':scope > path').count(), 0);
     assert.ok(await submit.isDisabled());
@@ -157,14 +220,17 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);
   assert.equal(await stage.locator('.bk-practice, .bk-cut-panel').count(), 0);
   await shot('左图向右滑');
-  await drag(.05, .125, .35, .08);
+  await follow('swipe', .5, .5, 7.5, .5, .36);
   await page.setViewportSize({ width: 768, height: 1024 });
+  await grid.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await shot('竖屏接着滑');
-  await drag(.38, .125, .55, .02);
+  await follow('swipe', 3.5, .5, 7.5, .5, .8);
+  await shot('竖屏只剩最后一格');
+  await follow('swipe', 6.7, .5, 7.5, .5);
   for (let i = 2; i <= 4; i++) {
     await step('[data-row="' + i + '"]');
     if (i === 3) await page.setViewportSize({ width: 1024, height: 768 });
-    await drag(.07, (i - .5) / 4, .77, -.03);
+    await follow('swipe', .5, i - .5, 7.5, i - .5);
   }
   await sum(/8 × 4/u, '左图', 0);
   await send(0, '31', 'retry');
@@ -190,7 +256,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await step('[data-mode="slide"]');
   await shot('中图平移');
   await ask('中图', '还没有滑到对齐的位置', '理解数量守恒', '配十用第1');
-  await drag(.38, .5, .13, .03);
+  await follow('drag', 7.5, 1.5, 8.5, 1.5);
   await sum(/8 × 4/u, '中图', 1);
   await stage.locator('.bk-pad-x').tap();
   await write(1);
@@ -200,12 +266,14 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await diagram('右图');
   await step('[data-step="turn"]');
   await shot('右图转动');
-  const b = await grid.boundingBox();
-  await page.touchscreen.tap(b.x + .30 * b.width, b.y + .73 * b.height);
+  await follow('tap', 2.5, 3.5);
   await step('[data-step="move"]');
+  // 演示手一直在动，只等橙色块转到位、箭头显现。
+  await grid.evaluate(el => Promise.all(el.getAnimations({ subtree: true })
+    .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished)));
   await shot('右图拼入');
   await ask('右图', '等待移入右上角', '掌握转化思想', '按排累加依次是');
-  await drag(.3, .46, .55, -.2);
+  await follow('drag', 2.5, 2.5, 7.5, 1.5);
   await sum(/5 × 5/u, '右图', 2);
   await send(2, '25', 'correct');
   if (speak) {

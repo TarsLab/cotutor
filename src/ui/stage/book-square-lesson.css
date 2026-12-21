@@ -32,10 +32,14 @@
   width:6.5em; height:64px; border:none; background:none; color:#233b40; font:inherit; opacity:1;
 }
 .bk-square-blank:enabled { cursor:pointer; }
-.bk-square-point { position:absolute; right:100%; display:flex; align-items:center; gap:6px; white-space:nowrap; color:#c55716; font:650 clamp(16px, 2.3vw, 22px)/1.3 -apple-system,sans-serif; }
+/* 括号在按钮去掉末尾“个”后的正中间。 */
+.bk-square-point {
+  position:absolute; width:64px; height:64px; left:calc(50% - .5em); top:50%;
+  transform:translate(-50%, -50%); overflow:visible; pointer-events:none;
+}
+.bk-square-blank:active .bk-square-point { visibility:hidden; }
 .bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) {
-  .bk-square-point { animation:bk-square-come 1s ease-in-out infinite alternate; }
   .bk-square-medal[data-earned=true] { animation:bk-square-earned .5s ease-out; }
   .bk-square-filled { animation:bk-square-drop .6s ease-in-out; }
   .bk-square-lesson[data-fading=true] .bk-square-focus { animation:bk-square-fade .45s ease-out both; }
@@ -45,7 +49,6 @@
     78% { transform:translateY(.1em); }
     to { transform:translateY(0); }
   }
-  @keyframes bk-square-come { from { transform:translateX(-5px); } to { transform:translateX(5px); } }
   @keyframes bk-square-earned { 0% { transform:scale(.75); } 55% { transform:scale(1.25); } 100% { transform:scale(1); } }
 }
 @media (max-height:520px) {
@@ -59,8 +62,6 @@
 @media (max-width:480px) {
   .bk-square-figure { width:88vw; }
   .bk-square-figure[data-mode=rows] { width:76vw; }
-  .bk-square-point { gap:0; right:93%; }
-  .bk-square-point svg { width:24px; }
 }
 .bk-pad-feedback { position:absolute; left:18px; right:54px; top:13px; color:#285361; font:550 16px/24px -apple-system, sans-serif; }
 .bk-pad[data-grade] .bk-pad-btns { flex-direction:column-reverse; }

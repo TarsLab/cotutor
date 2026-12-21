@@ -4,13 +4,55 @@
  */
 import assert from 'node:assert/strict';
 import { pageGroups } from '../src/schema/book-squares.ts';
-import { writeNumber } from './_book-squares.mjs';
+import { breakGesture, touchCue, writeNumber } from './_book-squares.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
 export const pageAnswers = [
   '14\n36\n42\n40', '35', '28\n49\n24\n64', '21\n42\n40\n32', '49\n35',
   '3', '6\n5', '6\n7', '28\n35\n42\n49', '56\n48', '40\n32\n24\n16\n8',
 ];
+
+// 用实际画出的列、琴键和数轴作参照。即使手势有容错，也不允许箭头落在相邻的目标上。
+async function checkArt(action, cue, step, side) {
+  const { gesture, from, to } = cue;
+  assert.ok(to && (side === 'left' ? from.x > to.x : from.x < to.x), '方向和这一步一致');
+  const targets = await action.evaluate((el, { step, side }) => {
+    const svg = el.querySelector('svg');
+    const offset = window.frameElement.getBoundingClientRect();
+    const box = elem => {
+      const { x, y, width, height } = elem.getBoundingClientRect();
+      return { x: offset.x + x, y: offset.y + y, width, height };
+    };
+    if (svg.matches('.bk-page-dots')) {
+      const columns = [...svg.querySelectorAll(':scope > g:not(.bk-touch-cue)')].map(g => box(g.querySelector('rect')));
+      const group = el.closest('.bk-page-guide').dataset.zone === '76-1.4';
+      if (!group) return [columns[0], columns.at(-1)];
+      return side === 'right' ? columns.slice(-2) : columns.slice(-2).reverse();
+    }
+    if (svg.matches('.bk-page-piano')) {
+      const groups = [...svg.querySelectorAll(':scope > g:not(.bk-touch-cue)')];
+      if (step === 2) return [groups[0], groups.at(-1)].map(box);
+      const keys = [...groups[0].querySelectorAll('rect')].map(box);
+      const black = keys.filter(k => k.height < keys[0].height);
+      if (step === 1) return [black[0], black.at(-1)];
+      const white = keys.filter(k => k.height === keys[0].height);
+      const bottom = black[0].height;
+      return [white[0], white.at(-1)].map(k => ({ ...k, y: k.y + bottom, height: k.height - bottom }));
+    }
+    const ball = box(svg.querySelector(':scope > circle'));
+    const ticks = [...svg.querySelectorAll(':scope > g:not(.bk-touch-cue) > path')].map(box).filter(p => p.width < 1);
+    const x = ball.x + ball.width / 2;
+    const next = side === 'left' ? Math.max(...ticks.filter(t => t.x < x - 2).map(t => t.x))
+      : Math.min(...ticks.filter(t => t.x > x + 2).map(t => t.x));
+    return [ball, { ...ball, x: next - ball.width / 2 }];
+  }, { step, side });
+  assert.equal(gesture, await action.evaluate(el => el.closest('.bk-page-guide').dataset.zone === '76-1.4' ? 'drag' : 'swipe'));
+  for (const [i, p] of [from, to].entries()) {
+    const r = targets[i];
+    assert.ok(r && p.x >= r.x - 1 && p.x <= r.x + r.width + 1 && p.y >= r.y - 1 && p.y <= r.y + r.height + 1,
+      '落点要在当前操作对象上 ' + JSON.stringify({ cue, targets }));
+  }
+}
 
 export async function probePage76({ speak, page, stage, questions, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const guide = stage.locator('.bk-page-guide'), pad = stage.locator('.bk-page-pad');
@@ -59,15 +101,22 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const action = stage.locator('.bk-page-guide[data-step="' + step + '"] .bk-page-action[data-direction="' + side + '"]');
     await action.waitFor({ timeout: 10000 });
     await shot(label);
-    const b = await action.boundingBox();
-    const sign = (side === 'left' ? -1 : 1) * (wrong ? -1 : 1);
-    await dragGrid(b.x + (.5 - sign * .27) * b.width, b.y + b.height * .5, sign * b.width * .54, b.height * .03);
-    if (wrong) assert.equal(await action.count(), 1, '方向相反时等孩子再试一次');
+    assert.equal(await guide.locator('.bk-page-cue').count(), 0, '图下不留第二套文字指令');
+    const cue = await touchCue(action);
+    await checkArt(action, cue, step, side);
+    const { from, to } = cue;
+    if (wrong) {
+      await breakGesture(page, engine, action, from, -38);
+      await dragGrid(from.x, from.y, -38, 0);
+      assert.equal(await action.count(), 1, '方向相反时等孩子再试一次');
+      return;
+    }
+    await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
   };
   const writing = async (n, group, active = 0) => {
     const row = rows(n)[group];
     await stage.locator('.bk-page-pad[data-zone="' + zone(n) + '"][data-group="' + group + '"]').waitFor({ timeout: 12000 });
-    assert.equal(await stage.locator('.bk-page-guide, .bk-page-cue, .bk-page-equation, .bk-page-action').count(), 0);
+    assert.equal(await stage.locator('.bk-page-guide, .bk-touch-cue, .bk-page-equation, .bk-page-action').count(), 0);
     assert.deepEqual(await fields.evaluateAll(list => list.map(e => e.dataset.cell)), row);
     assert.equal(await field(row[active]).getAttribute('data-active'), 'true');
     assert.ok(await submit.isDisabled(), '只看了示范或保留着旧笔时不能交卷');

@@ -26,6 +26,11 @@ export function firstGridFrame(mode: BookGridTool['mode']): GridFrame {
   return { step, row: 1, lit: 0, spoken: 0, dx: 0, dy: 0 };
 }
 
+/** 尚未亮起的第一格到末格的中心。只剩一格时，退一点给手指留出距离。 */
+export function rowSwipe(lit: number): [number, number] {
+  return [Math.min(lit + .5, 6.7), 7.5];
+}
+
 type GridReviewStep = {
   progress: SquareProgress;
   speech: string;
@@ -129,7 +134,7 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
     switch (frame.step) {
       case 'swipe': if (frame.lit === 8 || Math.abs(y - (frame.row - .5)) > .9) return false; break;
       case 'slide': if (y < .65 || y > 3.35) return false; break;
-      // 孩子常直接按在箭头的字上，从“拖过去”起手也能把整块带走。
+      // 旋转和拖动都允许稍微偏离橙色块，拖动从路线中段起手也能把整块带走。
       case 'turn': if (x > 4.3) return false; break;
       case 'move': if (y < .5 || x > 6.2 || (x > 4.5 && y > 2.35)) return false; break;
       default: return false;
@@ -142,10 +147,13 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
     const { from, x: start } = finger, dx = x - start, dy = y - finger.y;
     if (up) finger = undefined;
     switch (frame.step) {
-      case 'swipe':
-        // 每行只往前数。滑过剩余长度七成即可吸附到末尾，不需要把手指拖出图。
-        if (dx > .13) light(up && dx >= (8 - from) * .7 ? 8 : Math.min(8, from + 1 + Math.floor(dx)));
+      case 'swipe': {
+        // 续划只剩两三格时，起止格心间的距离比格数少一格。即使取整偏了几像素，也能在箭尖前吸附。
+        const [start, end] = rowSwipe(from);
+        const enough = Math.min((8 - from) * .7, (end - start) * .86);
+        if (dx > .13) light(up && dx >= enough ? 8 : Math.min(8, from + 1 + Math.floor(dx)));
         break;
+      }
       case 'slide':
         if (up && dx >= .4) advance();
         else paint({ dx: up ? 0 : Math.min(1, Math.max(0, dx)) });

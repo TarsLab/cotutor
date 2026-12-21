@@ -1,0 +1,27 @@
+/* 指尖先落在起点，停一拍，再沿图中路线带一次。减少动态效果时，起点、手和终点同时可见。 */
+.bk-touch-cue { pointer-events:none; }
+.bk-touch-finger { filter:drop-shadow(0 2px 1px #19354838); }
+@media (prefers-reduced-motion:no-preference) {
+  .bk-touch-pulse { animation:bk-touch-pulse 2.35s ease-out infinite; }
+  .bk-touch-cue[data-gesture=tap] .bk-touch-finger { animation:bk-touch-press 2.35s ease-in-out infinite; }
+  .bk-touch-cue:not([data-gesture=tap]) .bk-touch-motion { animation:bk-touch-trace 2.35s linear infinite; }
+  @keyframes bk-touch-pulse {
+    0%, 10% { opacity:0; transform:scale(.7); }
+    14% { opacity:1; }
+    42%, 100% { opacity:0; transform:scale(1.75); }
+  }
+  @keyframes bk-touch-press {
+    0%, 34%, 100% { transform:translateY(6px); }
+    13%, 20% { transform:scale(.90); }
+  }
+  @keyframes bk-touch-trace {
+    0%, 30% { transform:translate(0,0); opacity:1; }
+    41% { transform:translate(calc(.25 * var(--touch-dx)), calc(.25 * var(--touch-dy) - .75 * var(--touch-rise))); }
+    52% { transform:translate(calc(.5 * var(--touch-dx)), calc(.5 * var(--touch-dy) - var(--touch-rise))); }
+    63% { transform:translate(calc(.75 * var(--touch-dx)), calc(.75 * var(--touch-dy) - .75 * var(--touch-rise))); }
+    74% { transform:translate(var(--touch-dx),var(--touch-dy)); opacity:1; }
+    81% { transform:translate(var(--touch-dx),var(--touch-dy)); opacity:0; }
+    82% { transform:translate(0,0); opacity:0; }
+    93%, 100% { transform:translate(0,0); opacity:1; }
+  }
+}

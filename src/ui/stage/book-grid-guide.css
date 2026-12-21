@@ -12,18 +12,10 @@ button.bk-grid-guide {
   text-anchor: middle; font: 650 52px system-ui, "PingFang SC", sans-serif;
 }
 .bk-gg-gap { fill: #fff1d4; stroke: #c16b14; stroke-width: 5; stroke-dasharray: 13 10; }
-.bk-gg-arrow path {
-  stroke: #bc5004; fill: none; stroke-width: 10; stroke-linejoin: round; stroke-linecap: round;
-}
-.bk-gg-arrow circle { fill: #bc5004; stroke: #fff7e6; stroke-width: 5; }
-.bk-gg-arrow rect { fill: #fff7e6; }
-.bk-gg-arrow text { fill: #983c02; font-size: 44px; }
 @media (prefers-reduced-motion: no-preference) {
-  .bk-gg-arrow { animation: bk-gg-hint 1s ease-in-out infinite alternate; }
-  .bk-gg-turn { animation-name: bk-gg-tap; }
   .bk-gg-tag { animation: bk-gg-group .25s ease-out; }
   .bk-grid-guide:not(:active) .bk-gg-loose { transition: transform .3s ease-out; }
+  /* 转到位（或松手回位）再指向可拖的那一格。 */
+  .bk-grid-guide[data-step="move"] .bk-touch-cue { animation:bk-gg-group .12s .3s backwards; }
 }
-@keyframes bk-gg-hint { to { transform: translateX(9px); } }
-@keyframes bk-gg-tap { to { transform: translateY(14px); } }
 @keyframes bk-gg-group { from { opacity: 0; } }

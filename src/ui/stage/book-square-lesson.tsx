@@ -10,6 +10,7 @@ import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
 import type { GridVoice } from './book-grid-voice.ts';
+import { TouchCue } from './book-touch-cue.tsx';
 import './book-square-lesson.css';
 
 const modes = ['rows', 'slide', 'stair'] as const;
@@ -99,9 +100,9 @@ export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Pro
         </div> :
           <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={!ready || paused}
             onClick={() => { voice.unlock(); setIndex(0); }}>
-            {step === 'blank' && <span className="bk-square-point">点这里
-              <svg width="35" height="24" viewBox="0 0 35 24" aria-hidden="true"><path d="M2 12H31M22 3L31 12L22 21" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.6" fill="none" /></svg>
-            </span>}
+            {step === 'blank' && !paused && <svg className="bk-square-point" viewBox="0 0 64 64" aria-hidden="true">
+              <TouchCue gesture="tap" from={[32, 32]} />
+            </svg>}
             <span>（</span><span>）个</span>
           </button>}
       </div>

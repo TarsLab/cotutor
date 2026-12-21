@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
-import { firstGridFrame, gridReview, gridSteps } from '../src/ui/stage/book-grid-steps.ts';
+import { firstGridFrame, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
 function guide(mode: BookGridTool['mode']) {
@@ -58,6 +58,20 @@ assert.equal(left.ready(), 1);
 assert.equal(left.frame().step, 'ready');
 assert.equal(left.down(.4, 3.5), false);
 check('后三排不逐格念，四个八说完才指向括号，一笔只记一排', true);
+
+for (let lit = 0; lit < 8; lit++) {
+  const row = guide('rows');
+  for (let i = 0; i < lit; i++) row.drag(i + .5, .5, i + .88);
+  assert.equal(row.frame().lit, lit);
+  const [x, end] = rowSwipe(lit);
+  assert.ok(x > 0 && x < end && end === 7.5);
+  row.drag(x, .5, end - .08);
+  await row.play();
+  assert.deepEqual(row.said, [...'一二三四五六七八']);
+  assert.equal(row.frame().row, 2);
+  row.stop();
+}
+check('从每个续划位置沿图标滑到箭尖附近都能收完一行，剩两格时也不需要越过箭尖', true);
 
 const middle = guide('slide');
 assert.equal(middle.down(3, .5), false);

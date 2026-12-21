@@ -1,0 +1,51 @@
+/* 第 76 页答卷共用的收起、题号和浮动按钮。老师签在父页中线，纸和触笔轨迹一直铺到屏边。 */
+.bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close {
+  position:fixed; inset:calc(env(safe-area-inset-top) + 12px) auto auto calc(env(safe-area-inset-left) + 12px);
+  z-index:3; display:flex; align-items:center; justify-content:center; gap:9px;
+  border:none; border-radius:30px; width:98px; height:52px; padding:0;
+  background:#3071d7; box-shadow:0 4px 15px #143e6a24; color:white;
+  font:600 19px/1 -apple-system,sans-serif; cursor:pointer;
+}
+.bk-page-close::before { content:""; width:.55em; height:.55em; transform:rotate(45deg); border:solid currentColor; border-width:0 0 3px 3px; }
+.kt-hand-left :is(.bk-answer-paper,.bk-page-pad) .bk-page-close { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
+.bk-paper-number {
+  display:grid; place-items:center; padding:0; border:none; border-radius:50%;
+  background:#1087ae; color:white; font:700 clamp(20px,2.7vw,30px)/1 -apple-system,sans-serif;
+}
+button.bk-paper-number { cursor:pointer; }
+button.bk-paper-number::after {
+  content:""; position:absolute; bottom:-3px; right:-4px; width:42%; height:42%; border-radius:50%;
+  background:linear-gradient(#fff,#fff); box-shadow:0 1px 4px #21495a42;
+}
+button.bk-paper-number::before {
+  content:""; position:absolute; z-index:1; bottom:5%; right:0; width:22%; height:25%;
+  background:#1087ae; clip-path:polygon(15% 0,100% 50%,15% 100%);
+}
+.bk-paper-number[data-medal=true] { background:#ffda72; color:#673d0a; box-shadow:inset 0 0 0 3px #e7a636,0 0 0 2px #fff6cc; }
+:is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions {
+  position:fixed; z-index:2; left:calc(env(safe-area-inset-left) + 8px); top:calc(50% + 64px);
+  display:flex; flex-direction:column; align-items:center; gap:10px; margin:0; padding:0;
+  pointer-events:none; transition:opacity .1s;
+}
+.kt-hand-left :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
+:is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions button {
+  pointer-events:auto; width:100px; height:52px; border:0; border-radius:28px; padding:0;
+  background:#087a74; color:white; box-shadow:0 3px 12px #19474920;
+  font:600 18px/1 -apple-system,sans-serif; white-space:nowrap; cursor:pointer;
+}
+.bk-page-pad footer.bk-paper-actions .bk-page-erase {
+  order:2; background:white; color:#284651; border:1px solid #d8e5e9;
+}
+.bk-page-pad footer.bk-paper-actions .bk-page-erase[aria-pressed=true] { background:#e1f4f1; border-color:#087a74; color:#08645f; }
+.bk-page-pad footer.bk-paper-actions button:disabled {
+  visibility:visible; opacity:1; background:#edf3f4; color:#71888d; box-shadow:none; cursor:default;
+}
+.bk-answer-paper.bk-crossing footer.bk-paper-actions { opacity:.12; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close { height:42px; width:74px; font-size:16px; }
+  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { gap:6px; }
+  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions button { width:76px; height:42px; font-size:15px; }
+}
+@media (max-height:345px) {
+  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { top:auto; bottom:4px; }
+}

@@ -6,10 +6,19 @@ export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
 export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];
+// 三幅图下共用的演算纸随题保存，不属于任何一空，也不参加批改。
+export const SQUARES_WORK = '81.76-方格演算';
+// 三图各有一层记号，提问时只取正在看的那一幅。
+export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.76-方格圈画' + i);
 // 琴键答卷另存两块手写区。只有答句的两个数落回原书空格，圈画不参加批改。
 export const PIANO_ZONE = '76-1.2';
 export const PIANO_WORK = '81.76-琴键算式';
 export const PIANO_MARKS = '81.76-琴键圈画';
+// 演算纸以旧版 1000×360 的上沿中点为锚。宽屏两侧可扩展到负横坐标，竖屏向下扩展。
+export const PAPER_INK_LIMIT = 10000;
+export function paperPoint(x: number, y: number): boolean {
+  return Math.abs(x) <= PAPER_INK_LIMIT && y >= 0 && y <= PAPER_INK_LIMIT;
+}
 export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable';
 export const PAGE_FACTS: [number, number][] = [
   [7, 2], [5, 7], [6, 7], [5, 8],
@@ -28,7 +37,7 @@ export function pageGroups(zone: string): string[][] {
   switch (zone) {
     case '76-1.1': return [9, 13, 17].map(first => [0, 1, 2, 3].map(i => '76-格' + (first + i)));
     case '76-1.2': return [['76-白键', '76-黑键']];
-    case SQUARES_ZONE: return SQUARES_CELLS.map(id => [id]);
+    case SQUARES_ZONE: return [SQUARES_CELLS.slice()];
     case '76-1.4': return [['76-格5'], ['76-格4', '76-格6'], ['76-格3', '76-格7']];
     case '76-1.5': return [4, 7].map((n, r) => Array.from({ length: n }, (_, i) => '76-数列' + (r ? '下' : '上') + (i + 1)));
     default: return [];

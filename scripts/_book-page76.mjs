@@ -238,6 +238,13 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.ok(await submit.isDisabled(), '只看了示范或保留着旧笔时不能交卷');
     if (n === 2) {
       await pianoLayout(pad, 7, null, anchors);
+      const box = await paper.boundingBox();
+      assert.ok(Math.abs(box.x) < 1 && Math.abs(box.width - page.viewportSize().width) < 1, '白纸应贴住左右屏边');
+      assert.equal(await page.locator('#st-x:visible').count(), 0, '答卷上只留一个收起');
+      const sendBox = await submit.boundingBox(), eraser = await pad.locator('.bk-page-erase').boundingBox();
+      assert.ok(Math.abs(sendBox.x - eraser.x) < 1 && sendBox.y + sendBox.height < eraser.y);
+      const avatar = await page.locator('#cv-hold').boundingBox();
+      if (avatar) assert.ok(Math.abs(avatar.x + avatar.width / 2 - (sendBox.x + sendBox.width / 2)) < 22 && avatar.y + avatar.height <= sendBox.y + 1);
       assert.doesNotMatch(await pad.innerText(), /49|35|\d\s*×|每组|组数|总数/);
       if (!savedWork) assert.equal(await pad.locator('.bk-piano-work path, .bk-page-field path, .bk-piano-marks path').count(), 0,
         '不把示范算式、得数或圈画带入作答');
@@ -355,6 +362,23 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(await field(black).locator('path').count(), 0);
     await writeNumber(page, field(black), b);
     assert.ok(await submit.isEnabled(), '补全答句即可交卷');
+    // 一笔从交卷键外一直画到键下，抬笔时没有误交，再从纸面起擦，恢复刚才的算式。
+    const button = await submit.boundingBox();
+    const edge = button.x + button.width + 20, through = button.x + button.width / 2;
+    const middle = button.y + button.height / 2;
+    await page.mouse.move(edge, middle);
+    await page.mouse.down();
+    await page.mouse.move(through, middle, { steps: 9 });
+    await page.locator('#stage.paper-crossing').waitFor({ timeout: 2000 });
+    await shot('琴键笔划穿过交卷键');
+    await page.mouse.up();
+    await page.locator('#stage.paper-crossing').waitFor({ state: 'detached', timeout: 2000 });
+    assert.equal(await work.count(), savedWork.length + 1);
+    assert.ok(await submit.isEnabled(), '从白纸写到按钮下方不会误交');
+    await erase.tap();
+    await dragGrid(edge, middle - 12, 0, 24);
+    await erase.tap();
+    await checkWork();
     await submit.tap();
     await pad.locator('.bk-page-note').filter({ hasText: '单位' }).waitFor({ timeout: 10500 });
     await checkMedal(2, 0);
@@ -427,7 +451,15 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
         assert.equal((await page.request.put(url, { data: { cell: other, help: 'shown' } })).status(), 400);
         assert.deepEqual(await (await page.request.get(url)).json(), { passed: grade.passed, medal: false });
       }
-    } else await pad.waitFor({ state: 'detached', timeout: 5000 });
+    } else {
+      if (n === 2) {
+        await pad.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });
+        await pad.locator('.bk-paper-edit').waitFor();
+        await shot('琴键答卷勋章');
+        await pad.locator('.bk-page-close').tap();
+      }
+      await pad.waitFor({ state: 'detached', timeout: 5000 });
+    }
     if (!retry) await checkMedal(n, expected);
     for (const [i, id] of cells.entries()) {
       await ink(id).nth(values[i].length - 1).waitFor({ state: 'attached', timeout: 5000 });
@@ -460,6 +492,12 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await send(1, 2, '口算第三排');
     await direct(2, 0, 1);
     await tapPianoCell(0);
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
+    const pencil = stage.locator('.bk-page-pencil[data-written=false]');
+    await shot('琴键页边铅笔');
+    await pencil.tap({ timeout: 4500 });
+    await writing(2, 0);
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
     await start(2, 0);
@@ -529,8 +567,14 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(writes.size, 30);
     assert.equal(sent, pageAnswers.length);
     await reopen('重进四题勋章');
-    await direct(2, 0, 1);
+    const savedPencil = stage.locator('.bk-page-pencil[data-written=true]');
+    // 重进时在数列题的位置，先把页边铅笔滚回视口，避开老师签和导航。
+    const tip = await savedPencil.boundingBox();
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: tip.y - page.viewportSize().height * .3 });
+    await savedPencil.tap({ timeout: 4500 });
+    await pad.locator('.bk-paper-edit').waitFor({ timeout: 5000 });
     await checkWork();
+    await pad.locator('.bk-paper-edit').tap();
     await tapPianoCell(2);
     await shot('保留琴键旧笔');
     await pad.locator('.bk-page-close').tap();

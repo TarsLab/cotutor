@@ -10,7 +10,7 @@
  *     最近点的 30 秒内点的最后一项(孩子说「这个」时指它)
  *     孩子在看 上一轮以后窗最后停下的地方(他自己挪的,或你让他看的那一块移完);附了那一块的图就注一句
  */
-import { PIANO_WORK, PIANO_MARKS } from '../../schema/book-squares.ts';
+import { PIANO_WORK, PIANO_MARKS, SQUARES_MARKS, SQUARES_WORK } from '../../schema/book-squares.ts';
 import { BOOK_TOC, zoneBlocks } from '../../chalk/index.ts';
 import { lessonPage, lessonStrip } from '../../board/lesson.ts';
 import { stripRead } from '../../board/strip.ts';
@@ -118,7 +118,10 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const blanks = cells.filter(e => !e.clear && e.blank);
   if (blanks.some(e => e.id === PIANO_MARKS)) did.push('在琴键图上做了记号');
   if (blanks.some(e => e.id === PIANO_WORK)) did.push('在琴键题的答题纸上动过笔');
-  const filledAt = [...new Set(blanks.filter(e => e.id !== PIANO_MARKS && e.id !== PIANO_WORK).map((e, k) => e.id ?? `#${k}`))];
+  if (blanks.some(e => SQUARES_MARKS.includes(e.id ?? ''))) did.push('在方格图上做了记号');
+  if (blanks.some(e => e.id === SQUARES_WORK)) did.push('在三幅方格图下的演算纸上动过笔');
+  const paper = [PIANO_MARKS, PIANO_WORK, SQUARES_WORK, ...SQUARES_MARKS];
+  const filledAt = [...new Set(blanks.filter(e => !paper.includes(e.id ?? '')).map((e, k) => e.id ?? `#${k}`))];
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
   if (cells.some((e) => e.clear)) did.push('擦掉了格子里写的');

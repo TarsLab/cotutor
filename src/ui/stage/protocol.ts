@@ -138,6 +138,8 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
   | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
+  /** 笔尖从纸面滑过悬浮工具，父页同步淡出老师签。 */
+  | { source: typeof STAGE_SOURCE; type: 'paperTrace'; active: boolean }
   | { source: typeof STAGE_SOURCE; type: 'material'; page: string; revision: string; generation?: string; series?: string[] }
   /** 「给老师看」(窗里的图已经先交了,shot) */
   | { source: typeof STAGE_SOURCE; type: 'submit'; image?: string }

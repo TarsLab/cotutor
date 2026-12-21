@@ -4,7 +4,7 @@
  * 一节课的状态落在 conversations/<老师>/<date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts),旁边还是板的日志(board-log)。
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
-import { SQUARE_HELP } from './book-squares.ts';
+import { paperPoint, SQUARE_HELP } from './book-squares.ts';
 import { z } from 'zod';
 import { legacyGrid } from './book-grid-legacy.ts';
 import { WorkInputSchema, WorkPoseSchema } from './book-work.ts';
@@ -567,7 +567,7 @@ export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
     submissions: z.array(SquareSubmissionSchema).min(1).max(7),
-    work: SquareSubmissionSchema.shape.strokes.refine(ink => ink.every(s => s.every(([, y]) => y <= 360))).optional(),
+    work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }),
 ]);
 /** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */

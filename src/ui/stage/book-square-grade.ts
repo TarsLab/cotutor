@@ -60,7 +60,7 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial.current) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(zone ? { submissions, work } : submissions[0]), signal: AbortSignal.timeout(35000) });
+          body: JSON.stringify(zone || submissions.length > 1 ? { submissions, work } : submissions[0]), signal: AbortSignal.timeout(35000) });
         if (!response.ok) break;
         const grade = await response.json() as Result;
         if (id !== serial.current || !Array.isArray(grade.passed)) break;
@@ -77,8 +77,7 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
     return { ...empty, verdict: 'unavailable' };
   };
   const current = url && result?.url === url ? result : undefined;
-  const submit = async (cell: string, strokes: Strokes) => (await submitGroup([{ cell, strokes }])).verdict ?? 'unavailable';
-  return { ...(current?.grade ?? empty), message: current?.message, submit, submitGroup, remember, invalidate };
+  return { ...(current?.grade ?? empty), message: current?.message, submitGroup, remember, invalidate };
 }
 
 export function usePageGrades(session: GridSession | undefined, base?: string, revision?: string): Record<string, ReturnType<typeof useSquareGrade>> {

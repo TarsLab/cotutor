@@ -47,7 +47,7 @@ import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
-import { SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { paperPoint, PIANO_WORK, SQUARES_SOURCE, SQUARES_WORK } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
 import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
@@ -672,7 +672,9 @@ export class Runner {
     // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了)
     if (b.k === 'cell') {
       const strokes = Array.isArray(b.strokes) ? b.strokes : null;
-      const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= CELL_UNIT);
+      const paper = b.id === PIANO_WORK || b.id === SQUARES_WORK;
+      const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
+        && (paper ? paperPoint(p[0], p[1]) : p.every(n => n >= 0 && n <= CELL_UNIT));
       if (typeof b.id !== 'string' || !CELL_ID.test(b.id) || !strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
       const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
       if (!after) return null;
@@ -1129,7 +1131,7 @@ export class Runner {
     } else if (fresh && !frame && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
     const did = [...(opts.did ?? []), ...(guide?.progress ?? []), ...inked];
     if (practiceHelp) did.push('本轮第一张附图是选中的题目和孩子的草稿，含屏幕外的笔迹。');
-    else if (square && !oral) did.push(image ? '附图只含本问印刷原图和提问时打开的写字格（如有）。演示进度以上述文字为准。' : '本轮只收到操作进度，不能据此判断笔迹。');
+    else if (square && !oral) did.push(image ? '附图只含本问印刷原图和提问时打开的作答区（如有）。三幅图共用的演算纸上可能还有其他小问的草稿。演示进度以上述文字为准。' : '本轮只收到操作进度，不能据此判断笔迹。');
     else if (opts.practice) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
     if (frozen) did.push(opts.guide?.closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。');
     const boards = shot ? [shot] : [];

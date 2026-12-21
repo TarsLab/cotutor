@@ -14,6 +14,7 @@ import './book-page-guide.css';
 
 interface Props {
   zone: string; start: number; voice: GridVoice;
+  writeLabel?: string;
   onProgress(progress: SquareProgress): void;
   onLeave(write: boolean): void;
 }
@@ -199,7 +200,7 @@ function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; pa
   return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
 }
 
-export function PageGuide({ zone, start, voice, onProgress, onLeave }: Props) {
+export function PageGuide({ zone, start, voice, writeLabel, onProgress, onLeave }: Props) {
   const plan = useMemo(() => pageGuide(zone, start), [zone, start]);
   const [index, setIndex] = useState(0);
   const [writing, setWriting] = useState(false);
@@ -231,23 +232,31 @@ export function PageGuide({ zone, start, voice, onProgress, onLeave }: Props) {
   }, [voice, index, frame, fading, done]);
   if (!plan || !frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <section className={'bk-page-guide' + (demo ? ' bk-piano-paper-mode' : '')} aria-label="跟老师做"
+  return <section className={'bk-page-guide' + (demo ? ' bk-piano-paper-mode bk-answer-paper' : '')} aria-label="跟老师做"
     data-zone={zone} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
     data-phase={frame.phase} data-step={frame.step} data-fading={fading} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     {demo ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
       <PianoDemo key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
-      <div className="bk-page-note"/>
-      <footer>
+      <div className="bk-page-note">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>
+        </svg>
+        老师示范
+      </div>
+      <footer className="bk-paper-actions">
         {done && <button type="button" className="bk-page-submit bk-piano-write" disabled={paused || fading}
-          onClick={() => { if (!voice.isPaused()) setWriting(true); }}>我来写</button>}
+          onClick={() => { if (!voice.isPaused()) setWriting(true); }}>{writeLabel ?? '我来写'}</button>}
       </footer>
     </section> : <Swipe key={index} plan={plan} frame={frame} paused={paused} advance={() => {
       if (!voice.isPaused()) setIndex(index + 1);
     }}/>}
-    <button type="button" className="bk-page-exit" onClick={() => onLeave(false)} aria-label="回到原题">
+    {demo ? <button type="button" className="bk-page-exit bk-page-close bk-square-exit"
+      onClick={() => onLeave(false)} aria-label="收起示范">收起</button>
+    : <button type="button" className="bk-page-exit" onClick={() => onLeave(false)} aria-label="回到原题">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 5l12 12M5 17L17 5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4"/></svg>
-    </button>
+    </button>}
   </section>;
 }

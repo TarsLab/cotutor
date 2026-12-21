@@ -1,68 +1,90 @@
-/* 琴键题示范和作答共用的整张纸。始终保留答句和页脚的位置，交接时只换笔迹与操作。 */
-.bk-piano-paper-mode[data-zone="76-1.2"] {
-  --paper-footer:52px;
-  --paper-note:clamp(24px,4.2vh,34px);
-  display:flex; inset:0; padding:12px 0 max(12px,env(safe-area-inset-bottom));
-  background:white; color:#173e48; box-sizing:border-box;
+/* 琴键示范和孩子的原笔共用版式。只让题干、答句给侧边工具让位，列式白纸铺到两端。 */
+.bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] {
+  --piano-gutter:max(124px,11vw);
+  --piano-edge:1.6vw;
+  --piano-gap:1vw;
+  display:block; inset:0; padding:0; overflow:hidden; box-sizing:border-box;
+  background:white; color:#193947;
 }
-.bk-piano-paper-mode .bk-page-close { top:14px; }
 .bk-piano-paper-mode .bk-piano-sheet {
-  display:block; margin:auto; width:min(82vw,122vh,1060px); text-align:center;
-  font:500 clamp(18px,min(2.6vw,3.55vh),30px)/1.4 -apple-system,sans-serif;
+  display:block; margin:0; width:100%; height:100%; text-align:center;
+  font:500 clamp(19px,2.6vw,30px)/1.36 'Kaiti SC',STKaiti,'Songti SC',serif;
 }
-.bk-piano-paper .bk-piano-question { margin:0 auto 1.6vh; }
-.bk-piano-keys { position:relative; width:min(100%,105vh); margin:0 auto 2vh; }
+.bk-piano-paper { display:flex; flex-direction:column; height:100%; }
+.bk-piano-stem, .bk-piano-answer {
+  flex:none; padding-inline:var(--piano-gutter) var(--piano-edge);
+}
+.kt-hand-left :is(.bk-piano-stem,.bk-piano-answer) {
+  padding-inline:var(--piano-edge) var(--piano-gutter);
+}
+.bk-piano-stem {
+  padding-block:1.2vw var(--piano-gap); background:#fafaf6; border-bottom:1px solid #d6e2e4;
+}
+.bk-piano-paper .bk-piano-question {
+  align-items:center; justify-content:flex-start; gap:2vw; padding-inline:.9vw; margin:0 auto var(--piano-gap);
+  font:inherit; font-size:clamp(17px,2.28vw,27px); letter-spacing:.012em;
+}
+.bk-piano-paper .bk-piano-question > :last-child { text-align:left; text-wrap:pretty; }
+.bk-piano-question .bk-paper-number {
+  position:relative; flex:none; width:clamp(34px,4.3vw,49px); height:clamp(34px,4.3vw,49px);
+}
+.bk-piano-paper .bk-piano-question br { display:none; }
+.bk-piano-keys { position:relative; width:min(70%,98vh); margin:0 auto; }
 .bk-piano-keys .bk-page-piano { width:100%; height:auto; margin:0; }
 .bk-piano-marks { position:absolute; inset:0; width:100%; height:100%; }
-.bk-piano-work {
-  display:block; width:100%; height:min(40vh,29.52vw,382px); border-top:2px dotted #d5e2e4;
+.bk-piano-work { display:block; width:100%; flex:1 1 0; min-height:0; height:0; }
+.bk-piano-answer {
+  display:flex; align-items:center; justify-content:center; white-space:nowrap; gap:.5em;
+  padding-bottom:calc(1.45vw + max(.9vw,env(safe-area-inset-bottom)));
 }
-.bk-piano-answer { display:flex; align-items:center; justify-content:center; white-space:nowrap; margin:1.25vh auto 0; }
 .bk-piano-paper .bk-piano-answer .bk-page-field {
-  width:min(17vw,21vh,170px); height:auto; margin:0 .28em;
-  background:none; border-radius:0; outline:none; border-bottom:2px solid #6d868c;
+  width:min(17.6vw,26vh,204px); height:auto; aspect-ratio:1000/480;
+  background:none; border-radius:0; outline:none; box-shadow:0 2px #6d868c;
 }
 .bk-piano-paper svg[data-cell] {
   touch-action:none; cursor:crosshair; -webkit-touch-callout:none; -webkit-user-select:none;
 }
 .bk-piano-paper .bk-piano-ink { pointer-events:none; }
 .bk-piano-paper-mode[data-erasing=true] svg[data-cell] { cursor:cell; }
-.bk-piano-sheet .bk-page-note { margin:0; height:var(--paper-note); font:500 17px/var(--paper-note) -apple-system,sans-serif; }
-.bk-piano-sheet footer { display:grid; height:var(--paper-footer); grid-template-columns:1fr auto 1fr; align-items:center; gap:14px; }
-.bk-piano-sheet footer button {
-  display:flex; align-items:center; justify-content:center; gap:4px; border:none; border-radius:28px;
-  font:600 19px/1.2 -apple-system,sans-serif; padding:13px 24px; cursor:pointer;
+.bk-piano-paper-mode[data-readonly=true] svg[data-cell] { cursor:default; }
+.bk-piano-sheet .bk-page-note {
+  position:absolute; top:max(86px,11vw); left:0; box-sizing:border-box; pointer-events:none;
+  width:var(--piano-gutter); padding:.45em; height:auto; margin:0; color:#096b65; text-wrap:balance;
+  font:500 clamp(14px,1.55vw,18px)/1.5 -apple-system,sans-serif;
 }
-.bk-piano-sheet footer .bk-page-submit { grid-column:2; min-width:128px; }
-.bk-piano-sheet footer .bk-page-erase[aria-pressed=true] { background:#e1f3f0; color:#096b65; box-shadow:inset 0 0 0 2px #12847a; }
-@media (max-height:600px) {
-  .bk-piano-paper-mode[data-zone="76-1.2"] { --paper-footer:44px; --paper-note:21px; padding:6px 0; }
-  .bk-piano-sheet .bk-page-note { font-size:14px; }
-  .bk-piano-sheet footer button { padding:10px 16px; font-size:16px; }
-  .bk-piano-keys { width:min(100%,90vh); margin-bottom:1vh; }
-  .bk-piano-paper .bk-piano-question { margin-bottom:1vh; }
-  .bk-piano-work { height:min(38vh,29.52vw); }
-  .bk-piano-answer { margin-top:.5vh; }
-}
-@media (max-height:465px) {
-  .bk-piano-paper-mode .bk-piano-sheet { width:min(73vw,134vh); }
-  .bk-piano-work { width:min(100%,102vh); margin:auto; height:34vh; }
-  .bk-piano-keys { width:76vh; }
-  .bk-piano-paper .bk-piano-answer .bk-page-field { width:22vh; }
-  .bk-piano-paper .bk-piano-question { font-size:13px; white-space:normal; }
+.kt-hand-left .bk-piano-sheet .bk-page-note { left:auto; right:0; }
+.bk-piano-demo .bk-page-note { display:flex; flex-direction:column; align-items:center; gap:4px; }
+@media (max-width:800px), (orientation:portrait) {
+  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] { --piano-gap:1.8vw; }
+  .bk-piano-stem { padding-top:2vw; }
+  .bk-piano-paper .bk-piano-question { font-size:clamp(17px,2.95vw,25px); }
+  .bk-piano-paper .bk-piano-question br { display:block; }
+  .bk-piano-keys { width:min(86%,95vh); }
 }
 @media (orientation:portrait) {
-  .bk-piano-paper-mode .bk-piano-sheet { width:88vw; font-size:clamp(16px,3.1vw,28px); }
-  .bk-piano-work { height:38vw; }
+  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] { --piano-gap:3.3vw; }
+  .bk-piano-stem { padding-top:3vw; }
+  .bk-piano-paper .bk-piano-question { font-size:3.1vw; line-height:1.5; }
+  .bk-piano-keys { width:100%; }
+  .bk-piano-sheet .bk-page-note { top:16vw; }
 }
-@media (max-width:640px) and (orientation:portrait) {
-  .bk-piano-paper-mode[data-zone="76-1.2"] { --paper-note:38px; padding-top:57px; }
-  .bk-piano-paper-mode .bk-piano-sheet { width:94vw; font-size:clamp(13px,4vw,19px); }
-  .bk-piano-paper .bk-piano-question { margin-bottom:2vh; }
-  .bk-piano-sheet .bk-page-note { font:500 14px/38px -apple-system,sans-serif; }
-  .bk-piano-sheet footer { gap:8px; }
-  .bk-piano-sheet footer button { font-size:16px; padding:11px 12px; white-space:nowrap; }
-  .bk-piano-sheet footer .bk-page-submit { min-width:110px; }
-  .bk-piano-work { height:min(37vh,56vw); }
-  .bk-piano-paper .bk-piano-answer .bk-page-field { width:20vw; margin:0 .18em; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] {
+    --piano-gutter:88px; --piano-edge:9px; --piano-gap:min(14px,2vh);
+  }
+  .bk-piano-stem { padding-top:var(--piano-gap); }
+  .bk-piano-paper .bk-piano-question { font-size:clamp(15px,3.65vw,21px); line-height:1.35; }
+  .bk-piano-paper .bk-piano-question br { display:none; }
+  .bk-piano-answer { font-size:clamp(14px,3.6vw,18px); gap:1vw; }
+  .bk-piano-paper .bk-piano-answer .bk-page-field { min-height:44px; }
+  .bk-piano-sheet .bk-page-note { top:68px; font-size:13px; }
+}
+@media (max-height:465px) {
+  .bk-piano-paper .bk-piano-question { font-size:clamp(13px,2.05vw,17px); }
+  .bk-piano-keys { width:76vh; }
+  .bk-piano-answer { padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+}
+@media (max-width:475px) {
+  .bk-piano-answer, .kt-hand-left .bk-piano-answer { padding-inline:6px; }
+  .bk-piano-paper .bk-piano-answer .bk-page-field { width:21vw; }
 }

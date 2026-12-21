@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { pageGroups, PIANO_WORK, PIANO_MARKS, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageGroups, pageParts, PIANO_WORK, PIANO_MARKS, SQUARES_SOURCE, SQUARES_MARKS, SQUARES_WORK } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
 import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
@@ -264,11 +264,41 @@ try {
   assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
   check('旧三图凭据仍有效，若教材修订了示范值，旧批改不可作为该格新答案的通过依据', true);
 
+  const gridPaper = open('d');
+  const batch = row(grids, 0);
+  batch[2].strokes = last;
+  assert.deepEqual(ids(batch), cells);
+  assert.deepEqual(pageParts(grids.zone).map(part => part.cells), cells.map(id => [id]));
+  assert.ok(SquareGradeSchema.safeParse({ submissions: batch }).success);
+  assert.equal(sameSquareGroup(grids, [batch[2], batch[0]]), true);
+  assert.equal(sameSquareGroup(grids, [batch[0], batch[0]]), false);
+  assert.equal(sameSquareGroup(grids, [{ cell: SQUARES_WORK, strokes: pen }]), false);
+  for (const { cell, strokes } of batch) await gridPaper.write(cell, strokes);
+  const beforeGrid = calls.length;
+  answer('32\n30\n25');
+  assert.deepEqual(await gridPaper.grade(grids, batch), { passed: [cells[0], cells[2]], verdict: 'retry', medal: false });
+  assert.equal(calls.length, beforeGrid + 1);
+  await gridPaper.write(SQUARES_WORK, changed);
+  await gridPaper.write(1, changed);
+  answer('32');
+  assert.deepEqual(await gridPaper.grade(grids, [{ cell: cells[1], strokes: changed }]), { passed: cells, verdict: 'correct', medal: true });
+  assert.deepEqual((await open('d', [80, 81]).ink()).cells[SQUARES_WORK], changed);
+  await gridPaper.write(SQUARES_WORK, []);
+  await gridPaper.write(SQUARES_MARKS[1], changed);
+  assert.equal(sameSquareGroup(grids, [{ cell: SQUARES_MARKS[1], strokes: changed }]), false);
+  assert.deepEqual((await open('d', [80, 81]).ink()).cells[SQUARES_MARKS[1]], changed);
+  assert.deepEqual(await gridPaper.status(), { passed: cells, medal: true });
+  assert.equal(calls.length, beforeGrid + 2);
+  check('三图可一起交，一次认图按空留凭据，演算纸随题保存，单改演算纸不影响批改和勋章', true);
+
   const piano = row(keys, 0), work: Pen = [[[32, 48], [110, 48], [50, 125]], [[300, 187], [370, 235]]];
   const extra: Pen = [...work, [[30, 160], [110, 200]]];
   const beforePaper = calls.length;
   assert.ok(SquareGradeSchema.safeParse({ submissions: piano, work }).success);
-  for (const invalid of [[], [[[1001, 52]]], [[[35, 361]]], [[[40, -1]]]]) {
+  const edges = [[[-116, 52], [1084, 710]]];
+  assert.ok(SquareGradeSchema.safeParse({ submissions: piano, work: edges }).success);
+  assert.equal(SquareGradeSchema.safeParse({ ...piano[0], strokes: edges }).success, false);
+  for (const invalid of [[], [[[10001, 52]]], [[[-10001, 52]]], [[[35, 10001]]], [[[40, -1]]]]) {
     assert.equal(SquareGradeSchema.safeParse({ submissions: piano, work: invalid }).success, false);
   }
   await save(piano);

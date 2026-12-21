@@ -1,0 +1,25 @@
+/* 第 76 页的纸面入口。原书宽 1000，点击区随窗的缩放补足，播放角标贴住题号。 */
+.bk-page-number, .bk-page-pencil {
+  position:absolute; z-index:4; transform:translate(-50%,-50%); display:grid; place-items:center;
+  padding:0; border:0; border-radius:50%; background:transparent; color:#173945; cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.bk-page-number { width:clamp(46px,calc(46px * var(--inv,1)),76px); aspect-ratio:1; }
+.bk-page-number svg {
+  position:absolute; left:calc(50% + 9px); top:calc(50% + 6px);
+  width:clamp(16px,calc(16px * var(--inv,1)),24px); filter:drop-shadow(0 1px 2px #18476254);
+}
+.bk-page-pencil {
+  left:115px; width:clamp(48px,calc(48px * var(--inv,1)),128px); aspect-ratio:1;
+}
+.kt-hand-left .bk-page-pencil { left:885px; }
+.bk-page-pencil svg { width:88%; filter:drop-shadow(0 1.5px 1px #18476229); }
+.bk-page-number:active, .bk-page-pencil:active { background:#5bbde229; }
+/* 窄屏时，题号下方的缝隙不够同时放头像和铅笔，借对面的页边。 */
+@media (max-width:979px) {
+  .bk-page-pencil { left:934px; }
+  .kt-hand-left .bk-page-pencil { left:66px; }
+}
+@media (max-width:600px) {
+  .kt-hand-left .bk-page-pencil { margin-top:60px; }
+}

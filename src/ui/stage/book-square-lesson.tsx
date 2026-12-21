@@ -126,17 +126,3 @@ export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuid
     <text x="30" y="40" fontWeight="750" fontSize="29" textAnchor="middle" fill={earned ? '#784202' : 'white'}>{n}</text>
   </svg>;
 }
-
-/** 行首的字也可点。命中时走和原图、原空格相同的通道，接着第一处还没答对的空格。 */
-export function squareEntrances(area: BookGuideArea) {
-  const blank = area.regions.find(r => r.kind === 'write')!;
-  const y = area.top + area.sy * (blank.box[1] + blank.box[3]) / 2;
-  return { left: area.box[0] - 6, diagram: y - area.sy * 53, write: y };
-}
-
-export function SquareEntrances({ left, diagram, write }: ReturnType<typeof squareEntrances>) {
-  return <div className="bk-square-entries" style={{ top: write, left }}>
-    <span style={{ top: diagram - write }}>点图学</span>
-    <span>自己写</span>
-  </div>;
-}

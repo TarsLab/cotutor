@@ -43,10 +43,13 @@ function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
   </svg>;
 }
 
-export function PianoHeading() {
+export function PianoHeading({ paper, onGuide, medal }: { paper?: boolean; onGuide?(): void; medal?: boolean }) {
   return (
     <span className="bk-piano-question">
-      <span className="bk-piano-number">2</span>
+      {onGuide
+        ? <button type="button" className="bk-paper-number" data-medal={medal} onClick={onGuide}
+            aria-label={medal ? '第 2 题，已获得勋章，跟着老师学' : '第 2 题，跟着老师学'}>2</button>
+        : <span className={paper ? 'bk-paper-number' : 'bk-piano-number'}>2</span>}
       <span>一组钢琴键有 7 个白键、5 个黑键。<br/>7 组分别有多少个白键、多少个黑键？</span>
     </span>
   );

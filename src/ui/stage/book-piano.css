@@ -10,7 +10,7 @@
   box-sizing:border-box; width:min(84vw, 1040px); height:auto; margin:auto; text-align:center;
   display:flex; align-items:stretch; padding-bottom:calc(var(--piano-note) + var(--piano-footer));
 }
-.bk-page-guide[data-zone="76-1.2"] .bk-page-exit { top:14px; }
+.bk-page-guide[data-zone="76-1.2"] .bk-page-exit:not(.bk-page-close) { top:14px; }
 .bk-piano {
   display:block; width:100%; color:#173e48; font:600 clamp(21px, min(3.1vw, 4.1vh), 33px)/1.35 -apple-system, sans-serif;
   font-variant-numeric:tabular-nums; white-space:nowrap;

@@ -106,7 +106,7 @@ import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
-import { synthesizeReading } from '../../media/tts-reading.ts';
+import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
 import { memoryLineText } from '../../memory/vault-notes.ts';
@@ -1208,11 +1208,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         texts = [{ ...part, sents, readings, ...(rows ? { line: rows[0], rows, sentenceRows: [rows] } : {}) }];
       }
       const text = readLessonText(texts);
-      const prose = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' &&
-        !guideRequest && !q.has('unit') && !texts[0].label && !Object.keys(pronunciation).length;
+      const chinese = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !guideRequest;
+      const prose = chinese && !q.has('unit') && !texts[0].label && !Object.keys(pronunciation).length;
+      const instruction = chinese ? listReadingHint(texts[0].list) : undefined;
       const r = prose
         ? await synthesizeReading({ text, voice }, { cacheDir: ws.dirs.tts })
-        : await synthesizeTimed({ text, voice, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english && q.has('item') });
+        : await synthesizeTimed({ text, voice, pronunciation, instruction }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english && q.has('item') });
       if (!r.file) { console.error(`点读:《${pages[0]?.n ?? '?'} 页起》整篇 ${text.length} 字没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
       if (q.get('audio') === '1') return { status: 200, file: r.file, contentType: 'audio/mpeg' };
       return { status: 200, json: { ...readTimes(texts, r.words, pages), audio: basename(r.file, '.mp3') } };

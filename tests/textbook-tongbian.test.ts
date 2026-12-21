@@ -10,6 +10,7 @@ import { partPages } from './_read-pages.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { writeZonePages, vaultZonesDir } from '../src/memory/textbook-zones.ts';
+import { listReadingHint } from '../src/media/tts-reading.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { writeKeys } from './_keys.ts';
 import { bookPageOf, fitAct, lessonOpen, pageText, tocEntries } from '../src/board/lesson-fit.ts';
@@ -42,6 +43,7 @@ try {
   const phonics = bookReadTexts([phonicsPage],[{kind:'group',role:'pinyin',label:'拼读',text:'',refs:tokens.map((_,i)=>({n:sample.n,i}))}]);
   assert.deepEqual(phonics[0].sents,tokens);
   assert.deepEqual(phonics[0].phonics,{k:'ke5',ā:'a1',á:'a2',ǎ:'a3',à:'a4',ǜ:'yu4'});
+  assert.equal(listReadingHint(phonics[0].list), undefined);
   assert.equal(base.lessons.some((l) => l.part), false);
   const gardens = tocEntries(book)!.entries.filter((e) => e.title.includes('语文园地'));
   assert.deepEqual(gardens.map((e) => e.page.pages), [[3], [4]]);
@@ -93,6 +95,7 @@ try {
   const read = (e: string, p = '2-2') => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p, e });
   const one = await read(first.entry!), two = await read(second.entry!);
   assert.deepEqual([one.status, two.status], [200, 200]);
+  assert.ok(fake.requests.every(r => !r.instruction));
   assert.deepEqual(fake.requests.map((r) => r.text), ['山路，唐,林青\n石径绕山来，松间开紫花。', '春雨，宋,方禾\n细雨过南墙，新芽满小塘。']);
   assert.notEqual((one.json as { audio: string }).audio, (two.json as { audio: string }).audio);
   assert.equal((await read(second.entry!)).status, 200);
@@ -106,11 +109,15 @@ try {
   assert.notEqual((word1.json as { audio: string }).audio, (word2.json as { audio: string }).audio);
   assert.equal((await listen('1')).status, 200);
   assert.equal(fake.requests.at(-1)?.text, '教、种');
+  const charHint = fake.requests.at(-1)?.instruction;
+  assert.match(charHint ?? '', /慢.*字与字之间.*停/);
+  assert.ok(fake.requests.slice(2).every(r => r.instruction === charHint));
   assert.equal((await listen('1', '0')).status, 200);
   assert.equal((await listen('1', '2')).status, 404); assert.equal((await listen('8')).status, 404);
   assert.equal(fake.requests.length, 5);
   const task = await get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '3-3', e: gardens[0].page.entry!, unit: '0' });
   assert.equal(task.status, 200);
+  assert.equal(fake.requests.at(-1)?.instruction, undefined);
   assert.equal(fake.requests.at(-1)?.text, '比较每组词的意思。推开、合上。拿起、放下。');
   const nextTask = await get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '3-3', e: gardens[0].page.entry!, unit: '1' });
   assert.equal(nextTask.status, 200);
@@ -131,6 +138,7 @@ try {
   const writing = { ...marked, role: 'writing' as const, label: '阅读第2课' };
   const lent = bookReadTexts(lendSounds(bare, [writing], sounds, null), [writing]);
   assert.deepEqual([lent[0].sents, lent[0].readings], [['教'], ['jiào']]);
+  assert.equal(listReadingHint(lent[0].list), charHint);
   assert.deepEqual(partPages(wordPage.pages, wordPage.sheets, wordParts[0]), ['6', '6', '7']);
   assert.ok(wordParts.every(p => p.info.list === '词语表' && p.says.every(box => box.length === 1)));
   const word = (item?: string) => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '7-8',
@@ -139,6 +147,9 @@ try {
   assert.equal(fake.requests.at(-1)?.text, '四面八方');
   assert.equal((await word()).status, 200);
   assert.equal(fake.requests.at(-1)?.text, '春雨、小石桥、四面八方');
+  const wordHint = fake.requests.at(-1)?.instruction;
+  assert.match(wordHint ?? '', /慢.*每个词.*自然读完.*词与词之间.*停/);
+  assert.equal(fake.requests.at(-2)?.instruction, wordHint);
   assert.equal((await word('3')).status, 404);
   assert.equal((await word('-1')).status, 404);
   const parent = await get('/api/parent/books/lesson', { file: index.file, lesson: second.entry! });
@@ -151,6 +162,10 @@ try {
   assert.ok(JSON.stringify(work.json).includes('石径绕山来'));
   // 长按一个字念它:照这一处的读音念;只收一个汉字或一个英文词
   const say = (q: Record<string, string>) => get('/api/kid/say', { tutor: 'chinese-tutor', meta: '1', ...q });
+  // 同一个字、同一个读音，长按查字与字表慢读分别缓存。
+  assert.equal((await say({ t: '教', py: 'jiāo' })).status, 200);
+  assert.equal(fake.requests.at(-1)?.text, '教');
+  assert.equal(fake.requests.at(-1)?.instruction, undefined);
   assert.equal((await say({ t: '种', py: 'zhòng' })).status, 200);
   assert.deepEqual([fake.requests.at(-1)?.text, fake.requests.at(-1)?.pronunciation], ['种', [{ 种: 'zhong4' }]]);
   assert.equal((await say({ t: 'tall' })).status, 200);

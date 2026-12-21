@@ -1,5 +1,6 @@
 /**
- * 语文课文的云端配音。2026-12-18 千问 3.1 有时逐字返回匀分的时间，甚至把没有念的句子也排进去。
+ * 语文课本的云端配音。字词表用语气指令控制节奏，正文先整篇朗读。
+ * 2026-12-18 千问 3.1 有时逐字返回匀分的时间，甚至把没有念的句子也排进去。
  * 保留整篇的自然语气，长段持续匀分时按句重配，音频和分句时钟一起替换。只处理能无损拼接的同格式 MP3。
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -58,6 +59,14 @@ function frames(mp3: Buffer): Buffer | null {
 
 type Request = { text: string; voice: string };
 type Load = (text: string, instruction?: string, pronunciation?: Record<string, string>) => Promise<TimedResult>;
+
+/** 字表里相邻的字可能恰好成词。按表的用途给出停顿位置，保留原文和课本指定的读音。 */
+export function listReadingHint(list?: string): string | undefined {
+  if (list === '识字表' || list === '写字表')
+    return '请像一位耐心的小学语文老师，陪孩子指着课本认生字。用标准普通话慢慢读，每个字的声调读完整，字与字之间自然停一拍，让孩子有时间看清字形。语气亲切，不拖长尾音。';
+  if (list === '词语表')
+    return '请像一位耐心的小学语文老师，陪孩子指着课本认词语。用标准普通话慢慢读，每个词一口气自然读完，保留轻声和儿化。词与词之间停一拍，让孩子有时间找到下一个词。';
+}
 
 /** 3.1 重配中实听不清的发音。用语气指令保留原文和字时间，避免把印刷文字改成注音。 */
 function readingHint(text: string): string | undefined {

@@ -3059,7 +3059,11 @@ ${libSource('english-reading')}
     return new URL((ph ? '/api/kid/photo/read?' : '/api/kid/textbook/read?') + q, location.href).href;
   };
   const readingAudio = (id) => '/api/kid/reading/' + id + '.mp3';
-  const readAudioUrl = () => (RD.guide || englishBook()) && RD.audio ? new URL(readingAudio(RD.audio), location.href).href : readUrl(true);
+  // 字词表换了读法后，按这份时间表的音频编号取声音，避免浏览器复用同组的旧录音。
+  const readAudioUrl = () => {
+    const table = ['识字表', '写字表', '词语表'].includes(RD.info[RD.k]?.list);
+    return (RD.guide || englishBook() || table) && RD.audio ? new URL(readingAudio(RD.audio), location.href).href : readUrl(true);
+  };
   const playReaderStop = () => {
     if (!PLAY.reader) return;
     PLAY.reader = false; playRec({ k: 'reader', audio: null, pos: 0, rate: 1 });

@@ -115,8 +115,8 @@ async function list(title, first) {
   const again = page.locator('#reader-again'), stop = page.locator('#reader-stop');
   const preview = stage.locator('.bk-read-preview rect').first();
   const playing = page.locator('#cv-hold[data-reader="朗读中"]');
-  const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read')
-    .then(r => new URL(r.url()).searchParams);
+  const group = () => page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read');
+  const params = r => new URL(r.url()).searchParams;
   await teacher.tap();
   await play.waitFor();
   await preview.waitFor({ state: 'attached' });
@@ -161,11 +161,15 @@ async function list(title, first) {
     await settled();
   }
   const firstGroup = group();
+  const firstSound = page.waitForResponse(r => r.ok() && r.headers()['content-type'] === 'audio/mpeg');
   await play.tap();
   await playing.waitFor();
   await hidden(reader);
-  const q = await firstGroup;
+  const [meta, sound] = await Promise.all([firstGroup, firstSound]);
+  const q = params(meta);
   assert.ok(q.has('unit') && !q.has('item'));
+  if (['识字表', '写字表', '词语表'].includes(title))
+    assert.equal(new URL(sound.url()).pathname, '/api/kid/reading/' + (await meta.json()).audio + '.mp3');
   const start = Number(q.get('unit'));
   if (first) {
     await teacher.tap();
@@ -191,13 +195,13 @@ async function list(title, first) {
     const following = group();
     await next.tap();
     await playing.waitFor();
-    assert.equal((await following).get('unit'), String(start + 1));
+    assert.equal(params(await following).get('unit'), String(start + 1));
     await hidden(reader);
     await teacher.tap();
     await reader.getByRole('button', { name: '停一下' }).waitFor();
     const previous = group();
     await prev.tap();
-    assert.equal((await previous).get('unit'), String(start));
+    assert.equal(params(await previous).get('unit'), String(start));
     await playing.waitFor();
     await reader.getByRole('button', { name: '停一下' }).waitFor();
     await shot(title + '-换组');

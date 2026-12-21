@@ -42,7 +42,7 @@ export function readingGroups(text: string, limit = 48): string[] {
 }
 
 /** 只接受百炼的 MPEG-2 Layer III、24k、单声道 160kbps 恒定帧。去掉每段的 ID3，保留独立帧和编码尾部静音。 */
-function frames(mp3: Buffer): Buffer | null {
+export function readingFrames(mp3: Buffer): Buffer | null {
   let from = 0;
   if (mp3.toString('ascii', 0, 3) === 'ID3') {
     if (mp3.length < 10 || mp3[5] & 16) return null;
@@ -149,13 +149,13 @@ async function assemble(text: string, original: string, key: string, load: Load,
     const file = join(cacheDir, hit.audio);
     if ((await stat(file).catch(() => null))?.size) return { file, words: hit.words, error: null };
   }
-  if (!frames(await readFile(original))) throw Error('不是可拼接的 MP3');
+  if (!readingFrames(await readFile(original))) throw Error('不是可拼接的 MP3');
   const clips = await readingTakes(text, load);
   if (!clips.length) throw Error('不能按停顿断开');
   const words: TtsWord[] = [], chunks: Buffer[] = [];
   let offset = 0;
   for (const clip of clips) {
-    const data = clip.file && frames(await readFile(clip.file));
+    const data = clip.file && readingFrames(await readFile(clip.file));
     if (!data || !clip.words.length) throw Error('分段配音格式不一致');
     const duration = data.length / 480 * 24;
     for (const w of clip.words) {

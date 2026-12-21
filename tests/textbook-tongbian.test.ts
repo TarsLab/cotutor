@@ -102,18 +102,40 @@ try {
   assert.equal((await read(second.entry!, '3-3')).status, 404);
   assert.equal((await read('不存在@2')).status, 404);
   assert.equal(fake.requests.length, 2);
-  const listen = (unit: string, item?: string) => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '5-6', e: appendix.entry!, unit, ...(item === undefined ? {} : { item }) });
+  const listen = (unit: string, item?: string, options: Record<string, string> = {}) => get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '5-6', e: appendix.entry!, unit, ...(item === undefined ? {} : { item }), ...options });
+  assert.equal((await listen('1', undefined, { cached: '1' })).status, 404);
+  assert.equal(fake.requests.length, 2, '窗口预取不能合成还没缓存的组');
   const word1 = await listen('0', '0'), word2 = await listen('1', '0');
   assert.equal(word1.status, 200); assert.equal(word2.status, 200);
   assert.deepEqual(fake.requests.slice(2).map((r) => [r.text, r.pronunciation]), [['教', [{ 教: 'jiao1' }]], ['教', [{ 教: 'jiao4' }]]]);
   assert.notEqual((word1.json as { audio: string }).audio, (word2.json as { audio: string }).audio);
-  assert.equal((await listen('1')).status, 200);
+  const rawGroup = await listen('1');
+  assert.equal(rawGroup.status, 200);
   assert.equal(fake.requests.at(-1)?.text, '教、种');
   const charHint = fake.requests.at(-1)?.instruction;
   assert.match(charHint ?? '', /慢.*字与字之间.*停/);
   assert.ok(fake.requests.slice(2).every(r => r.instruction === charHint));
   assert.equal((await listen('1', '0')).status, 200);
   assert.equal((await listen('1', '2')).status, 404); assert.equal((await listen('8')).status, 404);
+  assert.equal(fake.requests.length, 5);
+  // 预制组和修正过的各项都用新的音频编号。未取过的「种」也无需再调配音。
+  const putAudio = async (bytes: Buffer) => {
+    const id = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+    await writeFile(join(ws.dirs.tts, id + '.mp3'), bytes);
+    return id;
+  };
+  const clips = [Buffer.alloc(9600, 1), Buffer.alloc(14400, 2)];
+  const audio = await putAudio(Buffer.concat(clips));
+  const items = await Promise.all(clips.map(async (b, i) => ({
+    audio: await putAudio(b), offset: i * 9600, length: b.length, end: b.length / 20,
+  })));
+  const calibrated = { audio, times: [[0, 480]], end: 1200, items };
+  await writeFile(join(ws.dirs.tts, (rawGroup.json as { audio: string }).audio + '.table.json'),
+    JSON.stringify({ version: 1, text: '教、种', ...calibrated }));
+  assert.deepEqual((await listen('1', undefined, { cached: '1' })).json, calibrated);
+  assert.deepEqual((await listen('1')).json, calibrated);
+  assert.deepEqual((await listen('1', '1')).json, { audio: items[1].audio, times: [[0]], end: 720 });
+  assert.equal((await listen('1', '1', { audio: '1' })).file, join(ws.dirs.tts, items[1].audio + '.mp3'));
   assert.equal(fake.requests.length, 5);
   const task = await get('/api/kid/textbook/read', { b: index.file, tutor: 'chinese-tutor', p: '3-3', e: gardens[0].page.entry!, unit: '0' });
   assert.equal(task.status, 200);

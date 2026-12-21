@@ -7,6 +7,7 @@
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取第 76 页一题的进度，省略 zone 为三图。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}]} 批改一组已保存的原笔，琴键题另需 work 算式原笔。兼容单格 {cell, strokes, help?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
+ *   语文三表的 unit 可带 cached=1 只查预制录音。整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { pageGroups, PIANO_ZONE, SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE } from '../../schema/book-squares.ts';
@@ -107,6 +108,7 @@ import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
+import { cachedTable } from './table-audio.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
 import { memoryLineText } from '../../memory/vault-notes.ts';
@@ -1166,6 +1168,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
       const { pages, zones } = book;
       const guideRequest = q.has('guide') || q.has('method'), english = book.index.layout === 'english';
+      const chinese = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !guideRequest;
       if ((guideRequest || (english && q.has('revision'))) && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
         return { status: 409, json: { error: 'material_changed' } };
       // 课文正文照旧整篇合成。只有显式点开讲解，才查正文后面的课后题索引。
@@ -1190,6 +1193,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const end = preset && (clip === 'peek' || clip === 'hint' || clip === 'part') && Number.isInteger(from) && from >= 0
           ? guideEnd(preset.steps, from, clip) : undefined;
         if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
+        if (chinese && listReadingHint(part.list)) {
+          const table = await cachedTable(part, voice, ws.dirs.tts, item === null ? null : Number(item));
+          if (table) return q.get('audio') === '1'
+            ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
+            : { status: 200, json: table };
+        }
         // 提示合成独立的短音频，设备卡顿、倍速播放、拖回开头都听不到下一步的答案。
         const segment = preset && end ? { ...preset, steps: preset.steps.slice(from, end) } : preset;
         const sents = segment ? segment.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
@@ -1207,8 +1216,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const rows = item === null ? undefined : part.sentenceRows?.[Number(item)];
         texts = [{ ...part, sents, readings, ...(rows ? { line: rows[0], rows, sentenceRows: [rows] } : {}) }];
       }
+      if (q.get('cached') === '1') return { status: 404, json: { error: 'not_cached' } };
       const text = readLessonText(texts);
-      const chinese = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !guideRequest;
       const prose = chinese && !q.has('unit') && !texts[0].label && !Object.keys(pronunciation).length;
       const instruction = chinese ? listReadingHint(texts[0].list) : undefined;
       const r = prose

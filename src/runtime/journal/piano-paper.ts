@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
+import { workImage } from './book-work-image.ts';
 
 type Ink = BookInk['ink'];
 
@@ -20,48 +21,6 @@ const transcript = z.strictObject({
   work: z.array(z.string().max(96)).max(8),
   answers: z.tuple([z.string().max(16), z.string().max(16)]),
 });
-
-function bounds(ink: Ink) {
-  let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
-  let moved = false;
-  for (const stroke of ink) for (const [x, y] of stroke) {
-    if (x !== stroke[0][0] || y !== stroke[0][1]) moved = true;
-    l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
-  }
-  return { l, r, t, b, moved };
-}
-
-async function paper(areas: Ink[]) {
-  const boxes = areas.map(bounds);
-  if (boxes.some(({ l, r, t, b, moved }, i) => !moved || r - l < 25 || b - t < (i ? 40 : 15))) return;
-  const { createCanvas } = await import('@napi-rs/canvas');
-  const canvas = createCanvas(1080, 720), ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#bbb';
-  ctx.fillRect(0, 440, canvas.width, 2);
-  ctx.fillRect(540, 440, 2, 280);
-  // 白纸保留行间和左右关系。两个格子各自等比居中，字的大小不受另一格影响。
-  areas.forEach((ink, i) => {
-    const { l, r, t, b } = boxes[i];
-    const pen = i ? 22 : 5;
-    const k = Math.min((i ? 460 : 1000) / (r - l + pen), (i ? 220 : 380) / (b - t + pen));
-    ctx.save();
-    ctx.translate(i === 0 ? 540 : i === 1 ? 270 : 810, i ? 580 : 220);
-    ctx.scale(k, k);
-    ctx.translate(-(l + r) / 2, -(t + b) / 2);
-    ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.lineWidth = pen;
-    for (const stroke of ink) {
-      ctx.beginPath();
-      ctx.moveTo(...stroke[0]);
-      for (const pt of stroke) ctx.lineTo(...pt);
-      ctx.stroke();
-    }
-    ctx.restore();
-  });
-  return canvas.toBuffer('image/png');
-}
 
 // 每项都要说得通是几个同样大的组。允许交换乘数、连加、分开几组算和先合并一组里的两簇。
 function groups(expr: string, each: number) {
@@ -121,7 +80,7 @@ export async function readPianoPaper(work: Ink, answers: Ink[], expected: string
   if (answers.length !== 2 || expected.length !== 2) return 'unclear';
   if (expected[0] !== String(white) || expected[1] !== String(black)) return 'retry';
   try {
-    const data = await paper([work, ...answers]);
+    const data = await workImage(work, answers);
     if (!data) return 'unclear';
     const reply = await look({
       model, prompt, image: { data, mime: 'image/png' },

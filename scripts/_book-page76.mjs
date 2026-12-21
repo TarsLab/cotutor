@@ -494,7 +494,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await tapPianoCell(0);
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
-    const pencil = stage.locator('.bk-page-pencil[data-written=false]');
+    const pencil = stage.locator('.bk-page-pencil[data-zone="76-1.2"][data-written=false]');
     await shot('琴键页边铅笔');
     await pencil.tap({ timeout: 4500 });
     await writing(2, 0);
@@ -567,7 +567,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(writes.size, 30);
     assert.equal(sent, pageAnswers.length);
     await reopen('重进四题勋章');
-    const savedPencil = stage.locator('.bk-page-pencil[data-written=true]');
+    const savedPencil = stage.locator('.bk-page-pencil[data-zone="76-1.2"][data-written=true]');
     // 重进时在数列题的位置，先把页边铅笔滚回视口，避开老师签和导航。
     const tip = await savedPencil.boundingBox();
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: tip.y - page.viewportSize().height * .3 });

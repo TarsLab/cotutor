@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
+import { questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
@@ -112,10 +112,10 @@ export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Pro
 
 /** 金色弧线逐空增加，题号一直可读。完成后仍在原位置，不挡下一题。 */
 export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuideArea; count: number; earned: boolean; total?: number }) {
-  const n = area.id.slice(-1);
+  const n = area.id === '74-2' ? '★' : area.id.slice(-1);
   if (!count) return null;
-  const x = area.box[0] + 14.5, y = area.top + area.sy * (area.box[1] + 11.5);
-  return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={'第 ' + n + ' 题' + (earned ? '已通关' : '已完成 ' + count + ' 空')}
+  const [x, top] = questionAnchor(area.id, area.box), y = area.top + area.sy * top;
+  return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={(area.id === '74-2' ? '数学游戏' : '第 ' + n + ' 题') + (earned ? '已通关' : '已完成 ' + count + ' 空')}
     data-earned={earned} data-count={count} viewBox="0 0 60 72" style={{ left: x - 23, top: y - 23 }}>
     {earned && <path fill="#df7940" d="M15 44L9 69L20 64L25 71L30 51L36 71L41 64L52 69L45 44Z" />}
     <circle cx="30" cy="30" r="23" fill="#087fa9" stroke="#d6e5e7" strokeWidth="5" />

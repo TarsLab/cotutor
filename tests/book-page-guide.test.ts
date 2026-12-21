@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { gridClips, gridVoice } from '../src/app/http/grid-voice.ts';
 import { GRID_CUES, GRID_HZ, pageCues } from '../src/schema/book-grid-voice.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { PAGE_STARTS, pageNumber, SQUARES_PAGE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { wavOfPcm } from '../src/shared/wav.ts';
@@ -26,7 +26,7 @@ for (const zone of ['另一本书', 'constructor', '76-1.9']) {
 
 let parts = 0;
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-  if (zone === SQUARES_ZONE) continue;
+  if (pageNumber(zone) !== SQUARES_PAGE || zone === SQUARES_ZONE) continue;
   const cues = pageCues(zone);
   const distinct = new Set<string>();
   for (const [index, start] of starts.entries()) {

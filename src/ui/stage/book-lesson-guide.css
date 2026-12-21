@@ -1,0 +1,40 @@
+/* 手势图示和示范答卷共用一张白纸。答卷先占位，不因得数出现而让图和指尖跳动。 */
+.bk-page-guide.bk-lesson-guide {
+  inset:0; padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom) 116px;
+  grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+}
+.kt-hand-left .bk-page-guide.bk-lesson-guide { padding-left:8px; padding-right:116px; }
+.bk-lesson-guide .bk-page-art {
+  width:min(100%, 980px); max-height:100%; white-space:normal; text-align:center;
+  gap:min(2.1vh,20px); color:#173e4b;
+  font:600 clamp(21px,min(3.7vw,5.3vh),40px)/1.32 -apple-system,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.bk-lesson-guide .bk-page-art > svg {
+  display:block; flex:0 1 auto; width:100%; height:min(48vh,436px); min-height:0;
+  font:600 32px -apple-system,sans-serif;
+}
+.bk-lesson-caption { color:#2d6870; font-size:.83em; }
+.bk-lesson-answer {
+  display:flex; flex-direction:column; justify-content:center; align-items:center;
+  min-height:2.85em; font:500 .94em/1.4 'Kaiti SC',STKaiti,KaiTi,serif;
+  color:#294d57; -webkit-text-fill-color:currentColor;
+}
+.bk-lesson-answer svg {
+  display:inline-block; height:1.13em; width:auto; vertical-align:middle; color:#1b5ca7;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .bk-lesson-answer > span { animation:bk-lesson-show .32s ease-out both; }
+  .bk-lesson-answer path { animation:bk-lesson-ink .16s linear both; stroke-dasharray:1; }
+  @keyframes bk-lesson-ink { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+  @keyframes bk-lesson-show { from { opacity:0; transform:translateY(4px); } }
+}
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-guide.bk-lesson-guide { padding-left:88px; }
+  .kt-hand-left .bk-page-guide.bk-lesson-guide { padding-right:88px; }
+  .bk-lesson-guide .bk-page-art { gap:5px; font-size:clamp(17px,5.5vh,23px); }
+}
+@media (max-width:640px) and (orientation:portrait) {
+  .bk-lesson-guide .bk-page-art { height:auto; }
+  .bk-lesson-guide .bk-page-art > svg { height:auto; margin-block:28px; }
+}

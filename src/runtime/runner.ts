@@ -479,9 +479,9 @@ export class Runner {
   }
 
   /** 课本只交本组新写的原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes']) {
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes'], oral?: string) {
     const ws = this.getWs();
-    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work);
+    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */
@@ -902,7 +902,7 @@ export class Runner {
       && kidBookLines(x.src.book.index.sha, material, paper.zones).revision === opts.practice.revision;
     const square = current && opts.practice?.square && !opts.guide && paper && page?.kind === 'book' && page.layout === 'math'
       && page.notebook?.source === SQUARES_SOURCE && x.src.book?.index.sha256 === SQUARES_SOURCE
-      ? squareContext(opts.practice, paper.zones) : undefined;
+      ? squareContext(opts.practice, paper.zones, page.kid.cells) : undefined;
     const matching = current && opts.practice && !opts.practice.square && q && opts.practice.key === practiceKey(q);
     const practice = matching && opts.practice && q && page?.kind === 'book' && page.layout === 'math' && page.notebook
       ? practiceTurn(opts.practice, q, page.kid) : undefined;
@@ -1060,7 +1060,7 @@ export class Runner {
         const history = await squareHistory(ws.root, square.cell, paper!.zones);
         const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
         const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
-        if (help || passed) inked.push(help + (passed ? '原书已保存的这份手写得数通过了批改，' + passed + '。' : ''));
+        if (help || passed) inked.push(help + (passed ? '原书已保存的这份作答通过了批改，' + passed + '。' : ''));
       } else if (q && !opts.practice?.square && page.kind === 'book' && page.layout === 'math' && page.notebook) {
         const key = practiceKey(q);
         const context = (!opts.practice || matching) && practiceContext(q, zones, page.kid.drafts?.[draftKey(q)]?.length ?? 0, practice?.compare);

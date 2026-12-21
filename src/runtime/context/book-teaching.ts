@@ -2,9 +2,10 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
-import { walkZones, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
+import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { pageGuide } from '../../schema/book-page-steps.ts';
-import { SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
+import { lessonFrames, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
+import { CAKE_QUESTION, decodeOral, extraPaper, lessonExtras, pageGroups, pageNumber, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
   const teaching = zone.teacher?.teaching;
@@ -41,12 +42,12 @@ function screen(s: Square, index: number) {
 }
 
 /** 即便已经收起教具，也可以从本版讲稿核对这个空和它的原图。不凭客户端报来的题号拼提示词。 */
-export function squareContext(pos: BookPracticePosition, zones: readonly ZonePage[]) {
+export function squareContext(pos: BookPracticePosition, zones: readonly ZonePage[], cells?: BookInk['cells']) {
   const s = pos.square;
   if (!s) return;
   const index = SQUARES_CELLS.findIndex(id => s.cell === SQUARES_PAGE + '.' + id);
   const hit = ['左图', '中图', '右图'][index];
-  if (!hit) return pageContext(pos.key, s, zones);
+  if (!hit) return pageContext(pos.key, s, zones, cells);
   if (s.step !== undefined) return;
   const found: Zone[] = [];
   for (const page of zones) if (page.page === SQUARES_PAGE) walkZones(page.zones, z => { if (z.id === SQUARES_ZONE) found.push(z); });
@@ -63,15 +64,37 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   };
 }
 
-function pageContext(key: string, s: Square, zones: readonly ZonePage[]) {
+function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?: BookInk['cells']) {
   if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
   const part = Object.keys(PAGE_STARTS).flatMap(pageParts).find(p => p.key === key && p.cells.includes(s.cell));
   if (!part) return;
-  const found: Zone[] = [];
-  for (const page of zones) if (page.page === SQUARES_PAGE) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });
+  const n = pageNumber(part.zone), found: Zone[] = [];
+  for (const page of zones) if (page.page === n) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });
   const q = found[0];
-  if (found.length !== 1 || !q.regions?.some(r => SQUARES_PAGE + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
-  const hit = q.explanation?.methods[0].steps[part.start]?.hit;
+  if (found.length !== 1 || (!extraPaper(part.zone) && !q.regions?.some(r =>
+    n + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank'))) return;
+  const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
+  const hit = stepAt?.hit;
+  if (n !== SQUARES_PAGE) {
+    if (!method || !stepAt || (part.start && !hit)) return;
+    const prep = q.teacher?.prep?.find(p => p.method === method.id);
+    const frames = lessonFrames(q.id, part.start), last = frames.at(-1);
+    if (!prep || !last) return;
+    const writing = s.phase === 'write' || s.phase === 'submitted';
+    const frame = frames.find(f => f.step === s.step && f.phase === s.phase);
+    if (writing ? s.step !== undefined : !frame) return;
+    const [printed] = q.id.split('-');
+    const name = q.id === '74-2' ? '数学游戏' : '第' + q.id.slice(-1) + '题';
+    const progress = writing
+      ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
+      : '跟着学，画面是「' + frame!.summary + '」。' + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
+    const where = '课本第' + printed + '页' + name + '「' + (hit ?? method.id) + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
+    const teacher = ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
+      '示例只供核对，不直接报答案：' + last.summary, checks[q.id],
+      '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
+    const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
+    return { cell: s.cell, where: where + paper, teacher };
+  }
   const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
   if (!hit || !teacher || !plan) return;
   const writing = s.phase === 'write' || s.phase === 'submitted';
@@ -107,4 +130,53 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[]) {
     }
   };
   return { cell: s.cell, where: where + progress() + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
+}
+
+// 讲稿已有目标、适用情形和停步点。这里补充独立答卷与示范不同、不能只对照示范数值的地方。
+const checks: Record<string, string> = {
+  '39-1': '两问都是6÷2。第一问2是熊的只数，3是每只分到的个数。第二问2是每袋的个数，3是袋数。',
+  '39-2': '第一问每4颗一圈，求圈数。第二问3个框是已知份数，每份3个是求出的量。请孩子指出两个3各指数什么。',
+  '39-3': '允许自己定每盒支数或盒数。十支全部分完且每盒相同就可以，核对条件、答数和除法是否在说同一件事。',
+  '74-1.1': '同列上下两个乘数调换，积相同。能用同一句口诀解释比再报一次得数更有用。',
+  '74-1.2': '一个整星期有七天。关注整排与星期数的对应，调换因数也成立。',
+  '74-1.3': '连线看两端，交叉不要紧。请孩子从自己选的一片荷叶沿线找到那朵花，再说口诀。',
+  '74-2': '示范是5和7，孩子自己翻的是4和7。只在独立作答时核对四七二十八。',
+  '79-1.1': '花心的9固定，沿同一瓣从里到外找另一个乘数和积。',
+  '79-1.2': '六条小鱼每条七块。七组积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
+  '79-1.3': '先听孩子要问什么。图上七个蛋糕，每个三颗草莓、六小块。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
+  '79-1.4': '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
+};
+
+
+// 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
+function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
+  if (zone === '74-1.3') {
+    const lines = pageGroups(zone)[0].flatMap((id, i) => {
+      const line = cells[pageNumber(zone) + '.' + id]?.[0]?.[0];
+      if (!line || line[0] !== i || !Number.isInteger(line[1]) || !LOTUS_PRODUCTS[line[1]]) return [];
+      return ['7×' + LOTUS_FACTORS[i] + '连到' + LOTUS_PRODUCTS[line[1]]];
+    });
+    return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
+  }
+  if (zone === '74-2' || zone === '79-1.3') {
+    const text = decodeOral(cells[zone === '74-2' ? cell : CAKE_QUESTION]);
+    return text ? '孩子写下或听写的' + (zone === '74-2' ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
+  }
+  const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
+  if (group < 0) return '';
+  const [work, marks, layout] = lessonExtras(zone, group);
+  let note = '';
+  const bears = zone === '39-1' && group === 0;
+  const items = cells[layout]?.[0];
+  if (items && (bears || zone === '39-2' && group === 1)) {
+    const total = bears ? 6 : 9, counts = Array<number>(bears ? 2 : 3).fill(0), seen = new Set<number>();
+    for (const [i, n] of items) {
+      if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';
+      counts[n]++; seen.add(i);
+    }
+    note += (bears ? '两只熊的苹果' : '三个框里的圆片') + '从左到右各有' + counts.join('、') + '个，未分' + (total - seen.size) + '个。';
+  }
+  if (cells[marks]?.length) note += '孩子在题图上做了记号。';
+  if (cells[work]?.length) note += '演算纸有笔迹。';
+  return note;
 }

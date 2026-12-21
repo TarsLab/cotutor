@@ -1,24 +1,26 @@
 /**
- * 二上第 76 页的题号、原图和手写格。三幅方格沿用独立的切拼工具，另四道只在
- * 同一份讲稿有完整触点和作答区时启用。没有琴键手写区的旧包仍用普通讲解。
+ * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
+ * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import type { Box } from '../../schema/index.ts';
-import { pageParts, pageGroups, PIANO_ZONE, SQUARES_PAGE, type PagePart, type SquareProgress } from '../../schema/book-squares.ts';
+import type { BookInk, Box } from '../../schema/index.ts';
+import { pageParts, pageGroups, extraPaper, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart, type SquareProgress } from '../../schema/book-squares.ts';
 import './book-practice-page.css';
 
 export function practicePage(guides: BookGuideArea[]) {
-  const questions = ['76-1.1', '76-1.2', '76-1.4', '76-1.5'].flatMap(zone => {
-    const area = guides.find(a => a.page === SQUARES_PAGE && a.id === zone);
+  return guides.flatMap(area => {
+    const { id: zone, page } = area;
+    if (zone === SQUARES_ZONE || pageNumber(zone) !== page) return [];
     const parts = pageParts(zone);
-    const groups = pageGroups(zone).map(g => g.map(id => SQUARES_PAGE + '.' + id));
-    if (!area || area.regions.length !== groups.flat().length || groups.flat().some(id => !area.regions.some(r =>
-      SQUARES_PAGE + '.' + r.id === id && r.kind === 'write' && r.cell === 'blank'))) return [];
+    const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
+    const ids = extraPaper(zone) ? [] : groups.flat();
+    if (area.regions.length !== ids.length || ids.some(id => !area.regions.some(r =>
+      page + '.' + r.id === id && r.kind === 'write' && r.cell === 'blank'))) return [];
     const steps = area.script.methods[0].steps;
-    if (steps.filter(s => s.hit).length !== parts.length || parts.some(p => !steps[p.start]?.hit)) return [];
+    const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
+    if (starts.length !== parts.length || parts.some((p, i) => starts[i] !== p.start)) return [];
     return [{ zone, area, parts, groups }];
   });
-  return questions.length === 4 ? questions : [];
 }
 type Question = ReturnType<typeof practicePage>[number];
 
@@ -50,7 +52,7 @@ export function pageEntry(q: Question, start: number, x: number, sceneY: number,
 
 /** 追问只给老师这一算式、琴键题干、一栏或数列当前一行的印刷原图。 */
 export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | undefined {
-  if (part.zone === '76-1.2') return area.box;
+  if (area.page !== SQUARES_PAGE || part.zone === PIANO_ZONE) return area.box;
   if (part.zone === '76-1.5') return part.cells[0].includes('上') ? [148, 829, 656, 856] : [148, 870, 881, 897];
   const hit = area.script.methods[0].steps[part.start]?.hit;
   return hit ? area.script.targets?.[hit]?.[0] : undefined;
@@ -59,6 +61,11 @@ export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | unde
 /** 同一段演示可能已讲出同一栏的两个空，或经过本行前面的空，分格记帮助。 */
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
   if (progress.phase === 'write' || progress.phase === 'submitted') return;
+  // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
+  if (part.zone === '74-2' || part.zone === '79-1.3') {
+    remember(part.cells[0], { phase: 'group' });
+    return;
+  }
   const step = progress.step ?? 0;
   if (part.zone === '76-1.5') {
     const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(SQUARES_PAGE + '.' + id)))!;
@@ -71,46 +78,74 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
   }
 }
 
-/** 给原书题号加播放角标，保留印刷的数字及进度勋章。只有琴键应用题需要另开答卷的入口。 */
-export function PageMarks({ questions, squares, written, earned, onLearn, onPiano }: {
-  questions: Question[]; squares: BookGuideArea; written: boolean; earned: (zone: string) => boolean;
-  onLearn: (zone: string) => void; onPiano: () => void;
+/** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */
+export function PageMarks({ questions, squares, ink, written, earned, onLearn, onWrite }: {
+  questions: Question[]; squares?: BookGuideArea; ink?: BookInk['cells']; written: (zone: string) => boolean; earned: (zone: string) => boolean;
+  onLearn: (zone: string) => void; onWrite: (zone: string) => void;
 }) {
-  const piano = questions.find(q => q.zone === PIANO_ZONE)?.area;
-  const row = piano?.regions[0].box;
+  const areas = questions.map(q => q.area);
+  if (squares) areas.push(squares);
   return <>
-    {[...questions.map(q => q.area), squares].sort((a, b) => a.box[1] - b.box[1]).map(area =>
-      <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
-        aria-label={'第 ' + area.id.slice(-1) + ' 题，' + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
-        style={{ left: area.box[0] + 14.5, top: area.top + area.sy * (area.box[1] + 11.5) }}
+    {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
+      const [x, y] = questionAnchor(area.id, area.box);
+      return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
+        aria-label={title(area.id) + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
+        style={{ left: x, top: area.top + area.sy * y }}
         onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
-      </button>)}
-    {piano && row && <button type="button" className="bk-page-pencil" data-written={written}
-      aria-label={'第 2 题，' + (earned(PIANO_ZONE) ? '看答卷' : written ? '接着写' : '自己写')}
-      style={{ top: piano.top + piano.sy * (row[1] + row[3]) / 2 }}
-      onPointerDown={e => e.stopPropagation()} onClick={onPiano}>
+      </button>;
+    })}
+    {questions.map(({ area, zone }) => {
+      const row = area.regions[0]?.box;
+      const y = zone === PIANO_ZONE && row ? (row[1] + row[3]) / 2 : pencilY(zone);
+      if (y === undefined) return null;
+      const used = written(zone);
+      return <button key={zone} type="button" className="bk-page-pencil" data-zone={zone} data-written={used}
+        aria-label={title(zone) + (earned(zone) ? '看答卷' : used ? '接着写' : '自己写')}
+        style={{ top: area.top + area.sy * y }}
+        onPointerDown={e => e.stopPropagation()} onClick={() => onWrite(zone)}>
       <svg viewBox="0 0 48 50" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
         <g transform="translate(8 38) rotate(40)" stroke="currentColor" strokeWidth="1.65">
           <path d="M-6-34H6V-7L0 3-6-7Z" fill="#ffe4b5" /><path d="M-6-34H6V-7l-3-2-3 2-3-2-3 2Z" fill="#f7bb49" />
           <path d="M-3-31v20" stroke="#ffe798" strokeWidth="3" /><path d="M-6-31v-6q0-4 4-4h4q4 0 4 4v6" fill="#f28974" />
           <path d="M-6-34H6v4H-6Z" fill="#d6e0e6" /><path d="M-2 0H2L0 3Z" fill="currentColor" />
         </g>
-        {written && <path d="M7 44q11-5 21-4t-2 4q-7 3 14-1" stroke="#235eaf" strokeWidth="2.3" />}
+        {used && <path d="M7 44q11-5 21-4t-2 4q-7 3 14-1" stroke="#235eaf" strokeWidth="2.3" />}
       </svg>
-    </button>}
+      </button>;
+    })}
+    {questions.map(q => q.zone === '74-1.3' && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
     <PageBlanks questions={questions} />
   </>;
+}
+
+/** 折起答卷仍能沿着自己的线看两端，线只画在两排之间，避开花里的数字。 */
+function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
+  const { top, sy } = q.area;
+  const x = (i: number) => 225 + i * 149.5;
+  return <svg aria-hidden="true" width="1000" height={72 * sy} viewBox="0 0 1000 72" preserveAspectRatio="none"
+    style={{ position: 'absolute', left: 0, top: top + 529 * sy, pointerEvents: 'none' }}>
+    {q.groups[0].map((id, i) => {
+      const end = ink[id]?.[0]?.[0];
+      if (!end || end[0] !== i || !Number.isInteger(end[1]) || end[1] < 0 || end[1] >= q.groups[0].length) return null;
+      return <line key={id} data-link={id} x1={x(i)} y1="70" x2={x(end[1])} y2="2"
+        stroke="#165975" strokeWidth="2.6" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
+    })}
+  </svg>;
+}
+
+function title(zone: string) {
+  return zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
 }
 
 function PageBlanks({ questions }: { questions: Question[] }) {
   return <div aria-hidden="true" style={{ pointerEvents: 'none', color: '#287085' }}>
     {questions.map(({ area, zone }) => {
       const { top, sy } = area;
-      if (zone !== '76-1.1' && zone !== '76-1.2') return null;
+      if (zone !== '76-1.1' && zone !== PIANO_ZONE && zone !== '74-1.1') return null;
       return <div key={zone}>
         {area.regions.map(({ id, box: [l, t, r, b] }) =>
-          <div key={id} className="bk-page-mark" data-cell={SQUARES_PAGE + '.' + id} style={{
+          <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{
             position: 'absolute', left: l, top: top + t * sy, width: r - l, height: (b - t) * sy,
             borderBottom: '1.5px solid #84b7c6', lineHeight: (b - t) * sy + 'px', fontSize: 21,
           }}>

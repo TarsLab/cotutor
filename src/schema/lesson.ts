@@ -567,6 +567,7 @@ export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
     submissions: z.array(SquareSubmissionSchema).min(1).max(7),
+    oral: z.string().min(1).max(180).refine(s => !!s.trim()).optional(),
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }),
 ]);

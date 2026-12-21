@@ -1,7 +1,8 @@
 /**
- * 第 76 页随动作播放的短句。服务端只合成这张表，舞台按原句取单声道 PCM16。
+ * 数学课本随动作播放的短句。服务端只合成这张表，舞台按原句取单声道 PCM16。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
+import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
 
@@ -29,6 +30,7 @@ export function pageCues(zone: string) {
   if (zone === SQUARES_ZONE) return GRID_CUES;
   const cues = new Set<string>();
   if (Object.hasOwn(PAGE_STARTS, zone)) for (const start of PAGE_STARTS[zone]) {
+    for (const frame of lessonFrames(zone, start)) if (frame.speech) cues.add(frame.speech);
     for (const frame of pageGuide(zone, start)?.frames ?? []) {
       if ('speech' in frame) cues.add(frame.speech);
     }

@@ -1,6 +1,6 @@
 /**
- * 琴键题跟做末尾的示范字。只在本地画给孩子看，按两行算式、两处答句分开落笔。
- * 和独立答卷共用纸面坐标，不读也不写孩子的笔迹。
+ * 课本跟做末尾的示范字。琴键题和独立答卷共用纸面坐标，其他题把同一组字形排在算式或答句里。
+ * 只在本地画给孩子看，不读也不写孩子的笔迹。
  */
 import type { PianoLine } from '../../schema/book-page-steps.ts';
 
@@ -9,7 +9,14 @@ type Ink = Point[][];
 
 // 按书写方向取样。数字高约 32，括号略高，乘号、等号落在数字的腰线上。
 const glyphs: Record<string, Ink> = {
+  '0': [[[11, 0], [5, 2], [2, 7], [1, 17], [2, 26], [5, 31], [10, 32], [16, 30], [19, 24], [20, 14], [19, 7], [16, 2], [11, 0]]],
+  '1': [[[8, 4], [12, 0], [12, 12], [11, 24], [11, 32]]],
+  '2': [[[1, 7], [4, 3], [9, 0], [15, 1], [19, 5], [18, 11], [13, 18], [4, 27], [0, 32], [10, 31], [21, 31]]],
+  '6': [[[17, 0], [10, 6], [5, 12], [2, 19], [2, 25], [5, 30], [10, 32], [16, 30], [19, 26], [20, 20], [17, 15], [12, 13], [6, 15], [2, 20]]],
   '7': [[[0, 1], [6, .5], [19, 0], [21, .5], [16, 9], [12, 17], [9, 25], [7, 32]]],
+  '8': [[[12, 0], [5, 1], [2, 6], [4, 11], [12, 16], [18, 21], [20, 26], [17, 30], [10, 32], [4, 31], [1, 27],
+    [2, 22], [7, 18], [15, 13], [19, 8], [18, 3], [12, 0]]],
+  '÷': [[[11, 6], [11, 7]], [[0, 16], [11, 15.5], [22, 15.5]], [[11, 25], [11, 26]]],
   '×': [[[1, 7], [9, 15], [20, 25]], [[20, 6], [14, 12], [0, 25]]],
   '=': [[[0, 11], [10, 10.5], [22, 10]], [[0, 21], [9, 21], [22, 20]]],
   '4': [[[14, 0], [10, 6], [0, 21], [8, 21], [22, 20]], [[16, 7], [15, 23], [15, 32]]],
@@ -36,7 +43,7 @@ function curve(stroke: Point[]): Point[] {
 
 function write(text: string, left: number[], top: number, scale: number, slant: number) {
   const ink = [...text].flatMap((c, i) => {
-    const strokes = '359（）'.includes(c) ? glyphs[c].map(curve) : glyphs[c];
+    const strokes = '0235689（）'.includes(c) ? glyphs[c].map(curve) : glyphs[c];
     const y0 = top + [1, 0, -2, 1, -1][i % 5];
     return strokes.map(stroke => stroke.map(([x, y]): Point => [
       Math.round(left[i] + scale * (x + slant * (16 - y))), Math.round(y0 + scale * y),
@@ -46,6 +53,20 @@ function write(text: string, left: number[], top: number, scale: number, slant: 
   const lift = 30;
   const total = lengths.flat().reduce((sum, d) => sum + d, ink.length * lift);
   return { ink, lengths, lift, total };
+}
+
+/** 算式中相邻数字挨近，运算符两侧稍留白。单位和答句里的汉字保留印刷体。 */
+export function demoInk(text: string) {
+  const chars = text.replaceAll(' ', '');
+  if (!/^[0-9÷×=]+$/.test(chars)) return;
+  let width = 4;
+  const offsets = [...chars].map((c, i) => {
+    const left = width;
+    width += /\d/.test(c) && /\d/.test(chars[i + 1]) ? 26 : 35;
+    return left;
+  });
+  const { ink } = write(chars, offsets, 5, 1, .05);
+  return { width: width - 9, height: 42, ink };
 }
 
 const upper = write('7×7=49（个）', [120, 218, 317, 414, 514, 593, 690, 746, 866], 41, 3, .04);

@@ -4,13 +4,14 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取第 76 页一题的进度，省略 zone 为三图。
- * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}]} 批改一组已保存的原笔，琴键题另需 work 算式原笔。兼容单格 {cell, strokes, help?}。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。
+ * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], work?, oral?} 批改已保存的原笔。
+ * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  *   语文三表的 unit 可带 cached=1 只查预制录音。整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
-import { pageGroups, PIANO_ZONE, SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { pageGroups, pageNumber, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -99,7 +100,7 @@ import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
-import { rememberSquareHelp, sameSquareGroup, squareRule } from '../../runtime/journal/book-grid-grade.ts';
+import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -793,15 +794,16 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const changed = { status: 409, json: { error: 'page_changed' } };
       const zone = q.get('zone') ?? SQUARES_ZONE;
       if (!pageGroups(zone).length || q.getAll('zone').length > 1) return invalid;
+      const n = pageNumber(zone);
       if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
       if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
-          page.notebook?.source !== SQUARES_SOURCE || !page.pages.includes(SQUARES_PAGE)) return changed;
+          page.notebook?.source !== SQUARES_SOURCE || !page.pages.includes(n)) return changed;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
       if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
-      const sheet = book.zones.find(z => z.page === SQUARES_PAGE);
+      const sheet = book.zones.find(z => z.page === n);
       if (!sheet || material.revision !== q.get('revision')) return changed;
       const rule = squareRule(sheet, zone);
       if (!rule) return changed;
@@ -811,15 +813,16 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         await rememberSquareHelp(ws.root, parsed.data.cell, parsed.data.help, rule);
         return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
       }
-      let submission, work;
+      let submission, work, oral;
       if (method === 'POST') {
         const parsed = SquareGradeSchema.safeParse(body);
         if (!parsed.success) return invalid;
         submission = 'submissions' in parsed.data ? parsed.data.submissions : [parsed.data];
         work = 'work' in parsed.data ? parsed.data.work : undefined;
-        if (!sameSquareGroup(rule, submission) || (zone === PIANO_ZONE) !== !!work) return invalid;
+        oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
+        if (!sameSquareGroup(rule, submission) || !squareInputs(rule, work, oral)) return invalid;
       }
-      return { status: 200, json: await ctx.runner.squareGrade(page, submission, rule, work), cacheControl: 'no-store' };
+      return { status: 200, json: await ctx.runner.squareGrade(page, submission, rule, work, oral), cacheControl: 'no-store' };
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
@@ -1148,7 +1151,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           })) })),
         };
       });
-      return { status: 200, json: { ...material, generation,
+      // 同一份 PDF 的旧版分块可能只有图和格，没有相应备课或完整写法。
+      // 只发能交卷的题号，避免舞台开放一个服务端无法批改的入口。
+      const practiceZones = book.index.sha256 === SQUARES_SOURCE
+        ? book.zones.flatMap(pg => pageZones(pg.page).filter(id => squareRule(pg, id))) : undefined;
+      return { status: 200, json: { ...material, generation, ...(practiceZones ? { practiceZones } : {}),
         ...(summary ? { moving } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
         ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }

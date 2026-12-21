@@ -1,0 +1,113 @@
+/**
+ * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
+ * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
+ */
+import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup } from '../../schema/book-squares.ts';
+import { practiceTool } from '../../schema/book-math.ts';
+import { walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+
+export type SquareRule = { zone: string; answers: ReadonlyMap<string, string> };
+export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
+
+export function gradingRows(zone: string) {
+  return pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
+}
+
+export function questionAt(n: number, cell: string) {
+  return pageZones(n).find(zone => gradingRows(zone).some(g => g.includes(cell)));
+}
+
+/** 修改附页算式、口述问题或行内任一空，撤回依赖它的全部凭据。演算草稿和圈画不参与。 */
+export function receiptCells(n: number, key: string) {
+  if (key === PIANO_WORK) return gradingRows(PIANO_ZONE)[0];
+  if (key === CAKE_QUESTION) return gradingRows(CAKE)[0];
+  const zone = questionAt(n, key);
+  if (zone && wholeGroup(zone)) return gradingRows(zone).find(g => g.includes(key))!;
+  return [key];
+}
+
+/** 只认当前书页和主讲法。第 76 页保留逐问备课的版本检查，旧版只开放三图。 */
+export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefined {
+  const cells = pageGroups(zone).flat();
+  if (sheet.page !== pageNumber(zone) || !cells.length) return;
+  const matches: Zone[] = [];
+  walkZones(sheet.zones, z => { if (z.id === zone) matches.push(z); });
+  const [q] = matches;
+  if (matches.length !== 1 || q.kind !== (zone === CARDS ? 'column' : 'problem')) return;
+  if (sheet.page === SQUARES_PAGE ? zone !== SQUARES_ZONE && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
+  const method = q.explanation?.methods[0];
+  if (!method?.steps.length) return;
+  const ids = gradingRows(zone).flat();
+  if (zone === LINKS) {
+    const tool = practiceTool(q.explanation, 0), lines = method.steps.at(-1)?.links;
+    if (tool?.mode !== 'links' || tool.flowers.length !== ids.length || lines?.length !== ids.length) return;
+    const pairs = lines.map(([, flower]) => tool.flowers.findIndex(f => f.name === flower));
+    if (pairs.includes(-1) || new Set(pairs).size !== ids.length) return;
+    return { zone, answers: new Map(ids.map((id, i) => [id, String(pairs[i])])) };
+  }
+  if (zone === CARDS) {
+    if (method.id !== '翻卡') return;
+    return { zone, answers: new Map([[ids[0], String(4 * 7)]]) };
+  }
+  if (zone === CAKE) {
+    const cue = method.steps[0].tool;
+    if (cue?.kind !== 'mark' || cue.items.length !== 7 || q.explanation?.targets?.第一盘的三颗草莓?.length !== 3) return;
+    return { zone, answers: new Map([[ids[0], '7块蛋糕，每块3颗草莓']]) };
+  }
+  if (q.regions?.length !== cells.length || !cells.every(id =>
+    q.regions?.some(r => r.id === id && r.kind === 'write' && r.cell === 'blank'))) return;
+  const writes = method.steps.flatMap(s => s.write ?? []);
+  if (writes.length !== cells.length) return;
+  const answers = new Map<string, string>();
+  for (const [i, cell] of cells.entries()) {
+    const value = writes.find(w => w.at === cell)?.text;
+    if (!value || !/^\d{1,2}$/.test(value)) return;
+    answers.set(ids[i], value);
+  }
+  return { zone, answers };
+}
+
+export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {
+  const cells = new Set(items.map(s => s.cell));
+  return cells.size > 0 && cells.size === items.length && gradingRows(rule.zone).some(group =>
+    (!wholeGroup(rule.zone) || cells.size === group.length) &&
+    items.every(s => group.includes(s.cell) && rule.answers.has(s.cell)));
+}
+
+export function squareInputs({ zone }: SquareRule, work?: BookInk['ink'], oral?: string) {
+  if (zone === PIANO_ZONE) return !!work?.length && oral === undefined;
+  if (work) return false;
+  if (oral === undefined) return zone !== CAKE;
+  return (zone === CARDS || zone === CAKE) && oral.length <= 180 && !!oral.trim();
+}
+
+/** 原书的括号与下面的除法必须描述同一种分法。牙刷的两个小问各自允许任选整除的装法。 */
+export function correctRow(zone: string, read: string[], expected: string[]) {
+  if (read.length !== expected.length || read.some(x => !/^[1-9]\d?$/.test(x))) return false;
+  if (zone === '39-3') {
+    const [first, second, amount, divisor, quotient] = read;
+    return amount === expected[2] && first === divisor && second === quotient && +first * +second === +amount;
+  }
+  if (zone === '74-1.2' || zone === '79-1.2') {
+    const [a, b, product] = read;
+    return product === expected[2] && +a * +b === +product &&
+      ((a === expected[0] && b === expected[1]) || (a === expected[1] && b === expected[0]));
+  }
+  return read.every((value, i) => value === expected[i]);
+}
+
+/** 先按原图次序找端点。越界点和给别片叶子交的线都不计入本格。 */
+export function flower(rule: SquareRule, { cell, strokes }: SquareSubmission) {
+  const [leaf, destination] = strokes[0][0];
+  if (strokes.length !== 1 || leaf !== [...rule.answers.keys()].indexOf(cell) ||
+      !Number.isInteger(destination) || destination < 0 || destination >= rule.answers.size) return '?';
+  return String(destination);
+}
+
+/** 接口诀、说完整算式、只报积都可以。不能只截取末尾数字，错口诀或多个候选数都请孩子再说。 */
+export function cardAnswer(oral: string) {
+  const text = oral.normalize('NFKC').replace(/\s/g, '').replace(/[。.!]+$/, '').replace(/乘以?|[xX*]/g, '×').replace(/等于/g, '=');
+  if (/^(?:四七|七四)[,、]?(?:二十八|28)$/.test(text)) return '28';
+  const digits = text.replace(/四/g, '4').replace(/七/g, '7').replace(/二十八/g, '28');
+  return /^(?:答案是|是|(?:4×7|7×4)(?:=|是|,))?28$/.test(digits) ? '28' : '';
+}

@@ -1,6 +1,6 @@
 /**
  * 人教二上第 76 页三图操作。由 probe-book-explanation.mjs --squares 启动，
- * 只在临时家庭的大答卷画固定的模拟笔迹，覆盖手势容错、无提示重写和跨课回读。
+ * 只在临时家庭的放大格画固定的模拟笔迹，覆盖手势容错、无提示重写和跨课回读。
  */
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -58,6 +58,29 @@ export async function writeNumber(page, pad, value) {
   assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
 }
 
+// 直接点题面选空，放大格是唯一能写的地方。三套答题页都要在抬笔后保留选中位置和原笔。
+export async function writeBlank(page, pad, id, value) {
+  const cell = '[data-cell="' + id + '"]';
+  const target = pad.locator('button.bk-blank-target:has(.bk-page-field' + cell + ')');
+  const zoom = pad.locator('svg.bk-blank-zoom' + cell);
+  const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  const previous = await paths(target);
+  await target.tap();
+  await zoom.waitFor({ timeout: 3000 });
+  assert.equal(await pad.locator('svg.bk-blank-zoom').count(), 1);
+  assert.deepEqual(await paths(zoom), previous, '点原题只选格，不落笔或替换旧字');
+  const rect = await zoom.boundingBox(), size = await zoom.getAttribute('data-size');
+  const viewport = page.viewportSize();
+  assert.ok(rect.height >= 180 && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= viewport.width &&
+    rect.y + rect.height <= viewport.height, '放大格须足够高且完整露出 ' + JSON.stringify(rect));
+  assert.ok(Math.abs(rect.width / rect.height - (size === 'square' ? 1 : 1.5)) < .04, '书写格比例 ' + id);
+  await writeNumber(page, zoom, value);
+  assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');
+  const written = await paths(zoom);
+  assert.deepEqual(await paths(target), written, '原题同步显示孩子的笔迹');
+  return written;
+}
+
 // 按图标给出的落指位置和终点来做。整张图都能接收手势，直接拖按钮中心验不出指错地方。
 export async function touchCue(action) {
   const cue = action.locator('g.bk-touch-cue');
@@ -109,7 +132,6 @@ export async function breakGesture(page, engine, action, from, dx) {
 export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
   const paper = stage.locator('.bk-grid-paper.bk-page-pad.bk-answer-paper');
-  const work = paper.locator('[data-paper-ink][data-cell="81.76-方格演算"]');
   const field = i => paper.locator('.bk-page-field[data-cell="81.' + shape.regions[i].id + '"]');
   const active = i => paper.locator('.bk-page-field[data-cell="81.' + shape.regions[i].id + '"][data-active=true]').waitFor({ timeout: 6500 });
   const close = async () => {
@@ -177,6 +199,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await paper.waitFor({ timeout: 12000 });
     await active(count);
     assert.equal(await paper.locator('.bk-page-field').count(), 3, '三幅图的答案都在同一张答卷上');
+    assert.equal(await paper.locator('[data-paper-ink]').count(), 0, '原图下已有括号，不再附加演算纸');
     assert.equal(await grid.count(), 0);
     assert.equal(await stage.locator('.bk-touch-cue').count(), 0);
     assert.equal(await equation.count(), 0);
@@ -198,7 +221,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const answers = [];
   const send = async (i, text, verdict) => {
     await active(i);
-    await writeNumber(page, field(i), text);
+    await writeBlank(page, paper, '81.' + shape.regions[i].id, text);
     assert.ok(await submit.isEnabled());
     await shot('第' + (i + 1) + '空手写' + text);
     if (text === '31') await ask('左图', '当前草稿尚未提交', '建立乘法意义', '配十用第1');
@@ -248,25 +271,35 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await sum(/8 × 4/u, '左图', 0);
   await send(0, '31', 'retry');
   await send(0, '32', 'correct');
-  // 已通过第一空，白纸上写一笔。单独的演算不能提交，也不能覆盖上面的三个答案。
+  // 已通过第一空，在中图做记号，改写答数时不能擦掉图上记号和左图答案。
   const marks = paper.locator('.bk-grid-marks').nth(1);
   const face = await marks.boundingBox();
   await dragGrid(face.x + face.width * .15, face.y + face.height * .38, face.width * .58, 0);
   const drawn = await paths(marks.locator('path'));
   assert.equal(drawn.length, 1);
-  const sheet = await work.boundingBox();
-  assert.ok(sheet.x <= 2 && sheet.width >= page.viewportSize().width - 4, '纸面应铺到屏幕两端');
-  await page.mouse.move(sheet.x + sheet.width * .55, sheet.y + sheet.height * .45);
-  await page.mouse.down();
-  await page.mouse.move(sheet.x + sheet.width * .8, sheet.y + sheet.height * .6, { steps: 15 });
-  await page.mouse.up();
-  const written = await paths(work.locator(':scope > path'));
-  assert.equal(written.length, 1);
-  assert.ok(await submit.isDisabled());
+  assert.ok(await submit.isDisabled(), '只在图上圈画不能提交');
+  const first = await paths(field(0).locator('path'));
+  const draft = await writeBlank(page, paper, '81.' + shape.regions[1].id, '31');
+  const secondLine = () => dragGrid(face.x + face.width * .15, face.y + face.height * .8, face.width * .58, 0);
+  await secondLine();
+  assert.equal(await marks.locator('path').count(), 2);
+  await paper.locator('.bk-page-erase').tap();
+  assert.equal(await paper.locator('.bk-page-erase').innerText(), '用笔');
+  await secondLine();
+  assert.deepEqual(await paths(marks.locator('path')), drawn, '只擦掉碰到的图上记号');
+  assert.deepEqual(await paths(field(1).locator('path')), draft, '擦图上的线不清除当前答数');
+  await field(1).locator('..').tap();
+  assert.equal(await paper.locator('.bk-page-erase').innerText(), '擦掉');
   await close();
   await write(1);
   await active(1);
-  assert.deepEqual(await paths(work.locator(':scope > path')), written, '收起后再展开保留演算笔迹');
+  assert.deepEqual(await paths(paper.locator('.bk-blank-zoom path')), draft, '收起后再展开恢复未交卷的数字');
+  await paper.locator('.bk-page-erase').tap();
+  assert.equal(await paper.locator('.bk-blank-zoom path').count(), 0);
+  assert.deepEqual(await paths(field(0).locator('path')), first);
+  assert.deepEqual(await paths(marks.locator('path')), drawn);
+  assert.ok(await submit.isDisabled());
+  await checkMedal(1);
   if (speak) {
     const { run } = await speak('直接作答');
     assert.ok(run.prompt.includes('课本第76页第3题「中图」') && run.prompt.includes('当前草稿尚未提交') &&
@@ -274,7 +307,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   }
   assert.equal(await field(1).locator(':scope > path').count(), 0);
   // 在答卷选中右图，点题号先讲右图。收回原书再点同一题号，从未完成的中图继续。
-  await field(2).tap();
+  await field(2).locator('..').tap();
   await active(2);
   assert.equal(await field(2).locator(':scope > path').count(), 0, '轻点换空不落笔');
   await paper.locator('.bk-paper-number').tap();
@@ -339,10 +372,9 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await page.mouse.move(original.x + original.width - 8, original.y + original.height - 8, { steps: 5 });
   await page.mouse.up();
   assert.deepEqual(await paths(field(0).locator(':scope > path')), old, '通关后误触不能划掉已交答案');
-  assert.deepEqual(await paths(work.locator(':scope > path')), written, '整课重进后也保留演算笔迹');
   for (let i = 0; i < 3; i++) assert.equal(await field(i).locator(':scope > path').count(), 2);
   assert.deepEqual(await paths(marks.locator('path')), drawn, '图上圈画与答数分开保存');
-  await shot('重进全宽答卷');
+  await shot('重进三图答卷');
   await submit.tap();
   assert.equal(await paper.getAttribute('data-readonly'), 'false');
   assert.ok(await submit.isDisabled(), '旧笔迹不能原样再交');

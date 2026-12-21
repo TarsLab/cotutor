@@ -164,7 +164,7 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   }
   const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
   if (group < 0) return '';
-  const [work, marks, layout] = lessonExtras(zone, group);
+  const [, marks, layout] = lessonExtras(zone, group);
   let note = '';
   const bears = zone === '39-1' && group === 0;
   const items = cells[layout]?.[0];
@@ -177,6 +177,5 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
     note += (bears ? '两只熊的苹果' : '三个框里的圆片') + '从左到右各有' + counts.join('、') + '个，未分' + (total - seen.size) + '个。';
   }
   if (cells[marks]?.length) note += '孩子在题图上做了记号。';
-  if (cells[work]?.length) note += '演算纸有笔迹。';
   return note;
 }

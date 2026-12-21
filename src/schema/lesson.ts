@@ -558,7 +558,7 @@ export const BookInkSchema = z.object({
   cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
 });
 export type BookInk = z.infer<typeof BookInkSchema>;
-/** 原书交题只交格名和原笔。兼容单格，批量最多一排七格，所属题组由服务端对教材再核一次。 */
+/** 原书交题只交格名和原笔。兼容单格，最多整朵花的九瓣，所属题组由服务端对教材再核一次。 */
 export const SquareHelpSchema = z.strictObject({ cell: z.string().min(1).max(128), help: z.enum(SQUARE_HELP) });
 const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
   strokes: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(pt => pt.every(v => v >= 0 && v <= CELL_UNIT)))),
@@ -566,7 +566,7 @@ const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
-    submissions: z.array(SquareSubmissionSchema).min(1).max(7),
+    submissions: z.array(SquareSubmissionSchema).min(1).max(9),
     oral: z.string().min(1).max(180).refine(s => !!s.trim()).optional(),
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }),

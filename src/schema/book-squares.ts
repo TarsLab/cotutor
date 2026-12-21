@@ -6,7 +6,7 @@ export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
 export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];
-// 三幅图下共用的演算纸随题保存，不属于任何一空，也不参加批改。
+// 旧答卷另存的演算笔迹。仍能读取，不属于任何一空，也不参加批改。
 export const SQUARES_WORK = '81.76-方格演算';
 // 三图各有一层记号，提问时只取正在看的那一幅。
 export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.76-方格圈画' + i);
@@ -14,6 +14,8 @@ export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.76-方格圈画' + 
 export const PIANO_ZONE = '76-1.2';
 export const PIANO_WORK = '81.76-琴键算式';
 export const PIANO_MARKS = '81.76-琴键圈画';
+// 同组所有空共用一个尺寸。原书的格框用来定位，不能决定平板上写字的大小。
+export type BlankSize = 'square' | 'wide';
 // 演算纸以旧版 1000×360 的上沿中点为锚。宽屏两侧可扩展到负横坐标，竖屏向下扩展。
 export const PAPER_INK_LIMIT = 10000;
 export function paperPoint(x: number, y: number): boolean {
@@ -39,7 +41,7 @@ const exercises: Record<string, Question> = {
   '39-1': { page: 44, anchor: [117, 158], starts: [0, 2, 4], groups: rows(39, 0, 4), whole: true, intro: true },
   '39-2': { page: 44, anchor: [117, 421], starts: [0, 2], groups: rows(39, 8, 4), whole: true },
   '39-3': { page: 44, anchor: [117, 696], starts: [0, 2, 4], groups: rows(39, 16, 5), whole: true, intro: true },
-  '74-1.1': { page: 79, anchor: [109, 137], starts: pairs, groups: rows(74, 25, 3), order: [0, 3, 1, 4, 2, 5] },
+  '74-1.1': { page: 79, anchor: [109, 137], starts: pairs, groups: rows(74, 25, 6, 1), order: [0, 3, 1, 4, 2, 5] },
   '74-1.2': { page: 79, anchor: [109, 235], starts: [0, 1, 3], groups: rows(74, 0, 3), whole: true, intro: true },
   '74-1.3': { page: 79, anchor: [109, 445], pencil: 518, extra: true, starts: [0, 2, 4, 6, 8],
     groups: [Array.from({ length: 5 }, (_, i) => '74-荷叶' + i)] },
@@ -51,10 +53,10 @@ const exercises: Record<string, Question> = {
   '76-1.5': { page: 81, starts: [0, 3, 5, 7, 9, 12, 14, 16, 18, 20, 22],
     groups: [4, 7].map((n, r) => Array.from({ length: n }, (_, i) => '76-数列' + (r ? '下' : '上') + (i + 1))) },
   '79-1.1': { page: 84, anchor: [117, 158], starts: [0, 1, 3, 5, 7, 9, 11, 13, 15, 17], intro: true,
-    groups: ['一二三', '四五六', '七八九'].map(row => [...row].map(i => '79-第' + i + '瓣的积')) },
+    groups: [[...'一二三四五六七八九'].map(i => '79-第' + i + '瓣的积')] },
   '79-1.2': { page: 84, anchor: [117, 352], starts: [0, 2], groups: rows(79, 0, 3), whole: true },
   '79-1.3': { page: 84, anchor: [117, 652], pencil: 713, extra: true, starts: [0], groups: [['79-蛋糕']] },
-  '79-1.4': { page: 84, anchor: [117, 792], starts: pairs, groups: rows(79, 6, 3) },
+  '79-1.4': { page: 84, anchor: [117, 792], starts: pairs, groups: rows(79, 6, 6, 1) },
 };
 const question = (zone: string) => Object.hasOwn(exercises, zone) ? exercises[zone] : undefined;
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));

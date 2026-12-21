@@ -1,33 +1,25 @@
-/* 练习只在本组内换格。收起回原纸，画布留出头像和系统手势的位置。 */
+/* 数学答卷根层。第 76 页的方格与答案同列，转屏仍然能点到每一个空。 */
 .bk-page-pad {
-  position:absolute; inset:0; z-index:5; background:white; color:#173e48;
-  display:flex; box-sizing:border-box; padding:70px 3vw max(14px,env(safe-area-inset-bottom)) 125px;
-  overflow:auto; overscroll-behavior:contain; user-select:none; -webkit-user-select:none;
-  font:500 clamp(22px,3.1vw,36px)/1.45 -apple-system,sans-serif; font-variant-numeric:tabular-nums;
+  position:absolute; inset:0; z-index:5; background:white; color:#173e48; box-sizing:border-box;
+  overscroll-behavior:contain; user-select:none; -webkit-user-select:none; font-variant-numeric:tabular-nums;
 }
-.bk-page-pad section { width:min(100%,1060px); margin:auto; text-align:center; }
-.bk-page-pad p { font-size:clamp(18px,2.6vw,28px); margin:0 auto 4vh; }
-.bk-page-field { cursor:crosshair; display:block; width:100%; border-radius:10px; touch-action:none;
-  background:#f6fafb; outline:2px solid #adc6cd; outline-offset:1px; }
-.bk-page-field[data-active=true] { background:#fff; outline:3px solid #1683ad; }
-.bk-page-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3vw; }
-.bk-page-facts svg { margin:24px auto 0; }
-.bk-page-equations div,.bk-page-numbers,.bk-page-numbers div {
-  display:flex; align-items:center; justify-content:center; gap:14px;
+.bk-page-note { text-align:center; }
+.bk-grid-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; margin-top:3vh; }
+.bk-grid-marks { display:block; height:auto; overflow:visible; margin:0 auto 2vh; }
+.bk-grid-answers,.bk-page-equations div,.bk-page-numbers,.bk-page-numbers div {
+  display:flex; align-items:center; justify-content:center;
 }
-.bk-page-equations { display:grid; gap:12px; justify-content:center; }
-.bk-page-equations div { justify-content:flex-start; min-height:clamp(58px,13vh,106px); }
-.bk-page-equations svg { width:clamp(58px,12vh,102px); }
-.bk-page-numbers { flex-wrap:wrap; gap:20px 4px; }
-.bk-page-numbers div { gap:5px; }
-.bk-page-numbers svg { width:clamp(78px,11vw,136px); }
-.bk-page-note { margin-top:3vh; height:2em; font-size:18px; }
-@media (max-width:760px) {
-  .bk-page-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
-
+.bk-grid-answers { white-space:nowrap; font-size:min(3.5vw,28px); }
+.bk-page-equations,.bk-page-numbers { font:500 clamp(21px,3.25vw,40px)/1.4 -apple-system,sans-serif; }
+.bk-page-equations { display:grid; justify-content:center; gap:1.2vh; }
+.bk-page-equations div { justify-content:flex-start; gap:.3em; min-height:var(--blank); }
+.bk-page-numbers { flex-wrap:wrap; gap:1.5vh 0; font-size:clamp(18px,2.6vw,32px); }
+.bk-lesson-paper[data-zone="76-1.1"] .bk-lesson-facts { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:min(2.9vw,36px); }
+.bk-lesson-paper[data-zone="76-1.5"] .bk-blank-target { width:max(44px,5.6vw); }
+@media (max-width:840px) {
+  .bk-lesson-paper[data-zone="76-1.1"] .bk-lesson-facts { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:clamp(17px,4vw,28px); }
 }
-.kt-hand-left .bk-page-pad:not(.bk-answer-paper) { padding-inline:3vw 125px; }
-@media (max-width:640px), (max-height:465px) {
-  .bk-page-pad:not(.bk-answer-paper) { padding-inline:94px 3vw; }
-  .kt-hand-left .bk-page-pad:not(.bk-answer-paper) { padding-inline:3vw 94px; }
+@media (max-height:465px) {
+  .bk-page-equations { font-size:20px; }
+  .bk-page-numbers { font-size:17px; }
 }

@@ -2,7 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
-import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import { practiceTool } from '../../schema/book-math.ts';
 import { walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
@@ -11,6 +11,12 @@ export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
 
 export function gradingRows(zone: string) {
   return pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
+}
+
+/** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
+export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
+  if (zone === LINKS || zone === CAKE || zone === PIANO_ZONE) return [];
+  return gradingRows(zone).map(group => group.every(id => answers.get(id)?.length === 1) ? 'square' : 'wide');
 }
 
 export function questionAt(n: number, cell: string) {

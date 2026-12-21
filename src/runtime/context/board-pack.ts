@@ -119,11 +119,9 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   if (blanks.some(e => e.id === PIANO_MARKS)) did.push('在琴键图上做了记号');
   if (blanks.some(e => e.id === PIANO_WORK)) did.push('在琴键题的答题纸上动过笔');
   if (blanks.some(e => SQUARES_MARKS.includes(e.id ?? ''))) did.push('在方格图上做了记号');
-  if (blanks.some(e => e.id === SQUARES_WORK)) did.push('在三幅方格图下的演算纸上动过笔');
   const notes = blanks.flatMap(e => e.id && /-(草稿|圈画|摆放)\d+$/.test(e.id) ? [e.id] : []);
   if (notes.some(id => id.includes('摆放'))) did.push('动手分了物品');
   if (notes.some(id => id.includes('圈画'))) did.push('在原图上圈画');
-  if (notes.some(id => id.includes('草稿'))) did.push('在演算纸上动过笔');
   const links = blanks.flatMap(e => e.id?.startsWith('79.74-荷叶') ? [e.id] : []);
   if (links.length) did.push('动手连过荷叶和莲花');
   if (blanks.some(e => e.id === CAKE_QUESTION)) did.push('在蛋糕题里写下了自己的问题');

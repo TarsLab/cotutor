@@ -26,7 +26,8 @@ export function drawPaperInk(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, 
   ctx.save();
   const box = svg.viewBox.baseVal;
   const k = Math.min(w / box.width, h / box.height);
-  ctx.translate(x + (fit ? (w - box.width * k) / 2 : 0), y);
+  ctx.translate(x + (fit ? (w - box.width * k) / 2 : 0),
+    y + (fit && svg.classList.contains('bk-page-field') ? (h - box.height * k) / 2 : 0));
   ctx.scale(fit ? k : w / box.width, fit ? k : h / box.height);
   ctx.translate(-box.x, -box.y);
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -77,8 +78,9 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
       setInk(old => ({ ...old, [touch.id]: touch.original }));
     }
     const original = touch?.id === id ? touch.original : ink[id] ?? written?.[id] ?? [];
-    const base = !erasing && replace?.(id) ? [] : original;
-    if (!erasing && base.length >= LESSON_CELL_STROKES) { onFull(); return; }
+    const eraseHere = erasing && !e.currentTarget.classList.contains('bk-blank-zoom');
+    const base = !eraseHere && replace?.(id) ? [] : original;
+    if (!eraseHere && base.length >= LESSON_CELL_STROKES) { onFull(); return; }
     e.preventDefault();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成触摸没有捕获。 */ }
     pen.current = { pointer: e.pointerId, type: e.pointerType, id, original, base, strokes: original, points: [], x: e.clientX, y: e.clientY };
@@ -101,12 +103,17 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
     const box = svg.getBoundingClientRect();
     const x = Math.min(box.right, Math.max(box.left, e.clientX)), y = Math.min(box.bottom, Math.max(box.top, e.clientY));
     const local = new DOMPoint(x, y).matrixTransform(m.inverse());
-    if (erasing) {
+    const frame = svg.classList.contains('bk-blank-zoom') ? svg.viewBox.baseVal : undefined;
+    if (erasing && !frame) {
       const kept = erase(p.strokes, local.x * sx, local.y * sy, sx, sy);
       if (kept.length === p.strokes.length) return;
       p.strokes = kept;
     } else {
-      const point: Point = [Math.max(-PAPER_INK_LIMIT, Math.min(PAPER_INK_LIMIT, Math.round(local.x))), Math.max(0, Math.min(PAPER_INK_LIMIT, Math.round(local.y)))];
+      // 等比缩放的手写格两侧可能有边距。笔尖滑出后仍捕获，落点须留在原格里。
+      const point: Point = frame ? [
+        Math.max(frame.x, Math.min(frame.x + frame.width, Math.round(local.x))),
+        Math.max(frame.y, Math.min(frame.y + frame.height, Math.round(local.y))),
+      ] : [Math.max(-PAPER_INK_LIMIT, Math.min(PAPER_INK_LIMIT, Math.round(local.x))), Math.max(0, Math.min(PAPER_INK_LIMIT, Math.round(local.y)))];
       const last = p.points.at(-1);
       if (!last) { p.points.push(point); return; }
       if (p.points.length === 1 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 2) return;
@@ -131,5 +138,10 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
     }
     onSave(p.id, p.strokes);
   };
-  return { ink, down, move, end, pen };
+  const clear = (id: string) => {
+    if (pen.current || pending || readOnly) return;
+    setInk(old => ({ ...old, [id]: [] }));
+    onSave(id, []);
+  };
+  return { ink, down, move, end, pen, clear };
 }

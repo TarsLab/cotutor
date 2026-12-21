@@ -10,7 +10,7 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk } from '../src/runtime/journal/book-ink.ts';
 import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareInputs, squareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
-import { cardAnswer } from '../src/runtime/journal/book-grade-rules.ts';
+import { blankSizes, cardAnswer } from '../src/runtime/journal/book-grade-rules.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { lessonExtras, pageParts, CAKE_QUESTION, decodeOral, encodeOral, pageGroups, pageNumber, pageZones, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -48,6 +48,12 @@ const rules = sheets.flatMap(sheet => pageZones(sheet.page).map(zone => {
 }));
 assert.equal(rules.length, 11);
 const ruleFor = (zone: string) => rules.find(r => r.zone === zone)!;
+assert.deepEqual(Object.fromEntries(rules.map(rule => [rule.zone, blankSizes(rule)])), {
+  '39-1': ['square', 'square'], '39-2': ['wide', 'square'], '39-3': ['wide', 'wide'],
+  '74-1.1': ['wide'], '74-1.2': ['wide', 'wide'], '74-1.3': [], '74-2': ['wide'],
+  '79-1.1': ['wide'], '79-1.2': ['wide', 'wide'], '79-1.3': [], '79-1.4': ['square'],
+});
+check('从同组最长写法确定书写格，只提供组的尺寸。连线和自由列式不用放大格', true);
 const ink = {
   [lessonExtras('39-1', 0)[2]]: [[[0, 1], [1, 0], [2, 0]] as [number, number][]],
   '79.74-荷叶0': [[[0, 1]] as [number, number][]],
@@ -107,6 +113,9 @@ function question(zone: string) {
 try {
   for (const zone of ['74-1.1', '79-1.1', '79-1.4']) {
     const q = question(zone);
+    assert.equal(q.rows.length, 1);
+    assert.equal(q.rows[0].length, zone === '79-1.1' ? 9 : 6);
+    assert.ok(SquareGradeSchema.safeParse({ submissions: q.rows[0] }).success);
     for (const [i, row] of q.rows.entries()) {
       await q.save(...row);
       answer(row.map(r => q.rule.answers.get(r.cell)).join('\n'));

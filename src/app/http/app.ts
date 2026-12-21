@@ -101,6 +101,7 @@ import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
+import { blankSizes } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -1152,10 +1153,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         };
       });
       // 同一份 PDF 的旧版分块可能只有图和格，没有相应备课或完整写法。
-      // 只发能交卷的题号，避免舞台开放一个服务端无法批改的入口。
-      const practiceZones = book.index.sha256 === SQUARES_SOURCE
-        ? book.zones.flatMap(pg => pageZones(pg.page).filter(id => squareRule(pg, id))) : undefined;
-      return { status: 200, json: { ...material, generation, ...(practiceZones ? { practiceZones } : {}),
+      // 只给能交卷的题开放入口，讲稿的示范值留在服务端。
+      const blanks = book.index.sha256 === SQUARES_SOURCE ? Object.fromEntries(book.zones.flatMap(pg =>
+        pageZones(pg.page).flatMap(id => {
+          const rule = squareRule(pg, id);
+          return rule ? [[id, blankSizes(rule)]] : [];
+        }))) : undefined;
+      return { status: 200, json: { ...material, generation, ...(blanks ? { practiceZones: Object.keys(blanks), blankSizes: blanks } : {}),
         ...(summary ? { moving } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
         ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }

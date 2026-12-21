@@ -6,16 +6,16 @@ import assert from 'node:assert/strict';
 import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, questionAnchor, extraPaper } from '../src/schema/book-squares.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { touchCue, writeNumber } from './_book-squares.mjs';
+import { touchCue, writeBlank } from './_book-squares.mjs';
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
 const rows = {
   '39-1': ['3 6 2 3', '3 6 2 3'], '39-2': ['6 24 4 6', '3 9 3 3'],
   '39-3': ['5 2 10 5 2', '2 5 10 2 5'],
-  '74-1.1': ['28 35 42', '28 35 42'], '74-1.2': ['2 7 14', '7 3 21'],
-  '79-1.1': ['9 18 27', '36 45 54', '63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
+  '74-1.1': ['28 35 42 28 35 42'], '74-1.2': ['2 7 14', '7 3 21'],
+  '79-1.1': ['9 18 27 36 45 54 63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
   '79-1.3': [JSON.stringify({ item: '草莓', cakes: 7, equation: '3×7=21' })],
-  '79-1.4': ['7 7 8', '6 8 9'],
+  '79-1.4': ['7 7 8 6 8 9'],
 };
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
@@ -74,11 +74,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.getAttribute('data-zone'), zone);
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     await shot(zone + '-自己写');
-    if (engine === 'chromium') {
+    const cake = zone === '79-1.3', links = zone === '74-1.3';
+    assert.equal(await pad.locator('svg.bk-lesson-work').count(), Number(cake), '只有蛋糕题需要整张纸');
+    assert.equal(await pad.locator('svg.bk-blank-zoom').count(), cake || links ? 0 : 1);
+    if (engine === 'chromium' || cake || links) {
       await page.setViewportSize({ width: 768, height: 1024 });
       await page.waitForTimeout(300);
       await shot(zone + '-竖屏');
-      assert.ok((await pad.locator('svg.bk-lesson-work').boundingBox()).width >= 766);
+      if (cake) assert.ok((await pad.locator('svg.bk-lesson-work').boundingBox()).width >= 766);
       await page.setViewportSize({ width: 1024, height: 768 });
       await page.waitForTimeout(300);
     }
@@ -107,19 +110,48 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await open();
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
       }
-      if (zone === '74-1.3') {
+      if (links) {
         for (const [leaf, flower] of [1, 0, 3, 4, 2].entries()) {
           await pad.locator('[data-leaf="' + leaf + '"]').tap();
           await pad.locator('[data-flower="' + flower + '"]').tap();
         }
-      } else if (zone === '74-2' || zone === '79-1.3') {
-        await pad.locator('.bk-lesson-oral').fill(zone === '74-2' ? '四七二十八' : '一共有多少颗草莓？');
-        if (zone === '79-1.3') await equation(page, pad.locator('svg.bk-lesson-work'));
+      } else if (zone === '74-2' || cake) {
+        if (!cake) {
+          await writeBlank(page, pad, sheet.page + '.' + ids[0], '28');
+          await pad.locator('.bk-page-erase').tap();
+          assert.equal(await pad.locator('.bk-page-field path').count(), 0);
+        }
+        await pad.locator('.bk-lesson-oral').fill(cake ? '一共有多少颗草莓？' : '四七二十八');
+        if (cake) await equation(page, pad.locator('svg.bk-lesson-work'));
       } else {
         const values = rows[zone][i].split(' ');
+        assert.equal(values.length, ids.length);
+        assert.equal(await pad.locator('.bk-page-field').count(), ids.length, '同一组题的空要同时看得见');
+        const zoom = pad.locator('svg.bk-blank-zoom');
+        const size = values.every(v => v.length === 1) ? 'square' : 'wide';
         for (const [j, id] of ids.entries()) {
-          const field = pad.locator('.bk-page-field[data-cell="' + sheet.page + '.' + id + '"]');
-          await writeNumber(page, field, values[j]);
+          const cell = sheet.page + '.' + id;
+          const written = await writeBlank(page, pad, cell, values[j]);
+          assert.equal(await zoom.getAttribute('data-size'), size, '同一组混合一、两位数时不按当前答案切换尺寸');
+          if (zone === zones[0] && !i && !j) {
+            const check = async () => {
+              assert.equal(await zoom.getAttribute('data-cell'), cell);
+              assert.deepEqual(await zoom.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))), written);
+            };
+            const tablet = page.viewportSize();
+            for (const viewport of [{ width: 768, height: 1024 }, tablet]) {
+              await page.setViewportSize(viewport);
+              await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, viewport.width);
+              await check();
+              const b = await zoom.boundingBox();
+              assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= viewport.width && b.y + b.height <= viewport.height);
+              await shot(zone + '-保留笔迹' + viewport.width);
+            }
+            await pad.locator('.bk-page-close').tap();
+            await pad.waitFor({ state: 'detached' });
+            await open();
+            await check();
+          }
         }
       }
       if (extraPaper(zone)) {
@@ -150,7 +182,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       const posted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/grid-grade?') && r.ok() &&
         r.json().then(g => g.verdict !== 'pending'));
       await pad.locator('.bk-page-submit').tap();
-      const result = await (await posted).json();
+      const response = await posted;
+      assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids.map(id => sheet.page + '.' + id),
+        '只交题面上各格的一份原笔，按书上顺序批改');
+      const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);
       await page.waitForTimeout(300);

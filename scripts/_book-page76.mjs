@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageGroups } from '../src/schema/book-squares.ts';
-import { breakGesture, touchCue, writeNumber } from './_book-squares.mjs';
+import { breakGesture, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
 const pianoSheet = { work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] };
@@ -248,6 +248,11 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       assert.doesNotMatch(await pad.innerText(), /49|35|\d\s*×|每组|组数|总数/);
       if (!savedWork) assert.equal(await pad.locator('.bk-piano-work path, .bk-page-field path, .bk-piano-marks path').count(), 0,
         '不把示范算式、得数或圈画带入作答');
+    } else {
+      assert.equal(await pad.locator('[data-paper-ink]').count(), 0, '填空时不附演算纸');
+      const zoom = pad.locator('svg.bk-blank-zoom');
+      assert.equal(await zoom.getAttribute('data-cell'), row[active]);
+      assert.equal(await zoom.getAttribute('data-size'), n === 4 ? 'square' : 'wide', '同一组用相同的尺寸');
     }
     const { width, height } = page.viewportSize();
     const areas = n === 2 ? [marks, paper, pad.locator('.bk-page-erase')] : [];
@@ -400,7 +405,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const cells = rows(n)[group].slice(offset, offset + values.length);
     assert.equal(cells.length, values.length);
     if (n === 2) await answerSheet(cells, values);
-    else for (const [i, id] of cells.entries()) await writeNumber(page, field(id), values[i]);
+    else for (const [i, id] of cells.entries()) await writeBlank(page, pad, id, values[i]);
     await shot(label + '手写');
     if (retry) await ask('口算手写', 1, 6, true);
     if (n === 2) await ask('琴键手写', 2, 0, true);
@@ -433,7 +438,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(grade.medal, expected === all.length);
     assert.deepEqual(Object.keys(grade).sort(), ['medal', 'passed', 'verdict']);
     if (retry) {
-      await pad.getByText('再想想这一空，写在这里').waitFor({ timeout: 4500 });
+      await pad.locator('.bk-page-note').filter({ hasText: '这一空' }).waitFor({ timeout: 4500 });
       assert.equal(await field(cells[1]).getAttribute('data-active'), 'true');
       assert.ok(await submit.isDisabled());
       await shot('口算只改第二空');

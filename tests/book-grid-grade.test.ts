@@ -194,12 +194,12 @@ try {
   assert.equal(SquareGradeSchema.safeParse(one).success, true);
   assert.equal(SquareGradeSchema.safeParse({ submissions: row(jumps, 1) }).success, true);
   for (const bad of [{}, { ...one, help: 'direct' }, { ...one, answer: 14 }, { ...one, submissions: [one] },
-    { ...one, strokes: [] }, { ...one, strokes: [[[1001, 5]]] }, { submissions: [] }, { submissions: [...top, ...middle] }]) {
+    { ...one, strokes: [] }, { ...one, strokes: [[[1001, 5]]] }, { submissions: [] }, { submissions: [...top, ...middle, ...bottom] }]) {
     assert.equal(SquareGradeSchema.safeParse(bad).success, false);
   }
   assert.equal(SquareHelpSchema.safeParse({ ...one, help: 'shown' }).success, false);
   const start = calls.length;
-  for (const bad of [[one, one], [one, middle[0]], [one, row(keys, 0)[0]], [row(grids, 0)[0]]]) {
+  for (const bad of [[one, one], [one, middle[0]], [...top, ...middle], [one, row(keys, 0)[0]], [row(grids, 0)[0]]]) {
     assert.equal(sameSquareGroup(facts, bad), false);
     assert.equal((await pilot.grade(facts, bad)).verdict, 'pending');
   }

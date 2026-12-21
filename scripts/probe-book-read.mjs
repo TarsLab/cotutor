@@ -272,6 +272,8 @@ try {
   const waitingSay = `[...document.querySelectorAll('.vb-think')].some(b => b.offsetWidth && b.textContent.trim() === '${waitText}')`;
   await delayRead(async () => {
     await tapAt(c60.x, c60.y);
+    await sleep(1000);
+    ok('点读短暂等待时不闪出提示', !await evaluate(waitingSay));
     ok('直接点书等配音时只说一句，不出按钮', Boolean(await until(`${reader}.hidden && ${waitingSay}`, 3000)));
   });
   ok('点读出声后等待提示收起', Boolean(await until(`${reading} && !${waitingSay}`, 3000)));

@@ -196,9 +196,8 @@ export const READER_JS = String.raw`
     b.setAttribute('aria-expanded', String(card || Boolean(RD.menu)));
   };
 
-  // 等到浏览器开始播放。英语点读常连续换词，先让底色渐变，慢了才说一句。
-  // 按钮发起的朗读仍尽早给「取消」，不受提示间隔影响。
-  const CANCEL_MS = 350, ENGLISH_WAIT_MS = 1500, ENGLISH_NOTICE_GAP_MS = 30000;
+  // 朗读、点读和自动换组短暂停顿时不切气泡。英语连续换词时少提示，按朗读仍能提前取消。
+  const READ_NOTICE_MS = 1500, ENGLISH_CANCEL_MS = 350, ENGLISH_NOTICE_GAP_MS = 30000;
   let nextEnglishNotice = 0;
   const readerWait = (source) => {
     clearTimeout(RD.timer);
@@ -220,9 +219,9 @@ export const READER_JS = String.raw`
         if (!waiting()) return;
         RD.wait = 'cancel';
         lsShow();
-        RD.timer = setTimeout(notice, ENGLISH_WAIT_MS - CANCEL_MS);
-      }, CANCEL_MS);
-    } else RD.timer = setTimeout(notice, english ? ENGLISH_WAIT_MS : CANCEL_MS);
+        RD.timer = setTimeout(notice, READ_NOTICE_MS - ENGLISH_CANCEL_MS);
+      }, ENGLISH_CANCEL_MS);
+    } else RD.timer = setTimeout(notice, READ_NOTICE_MS);
   };
   const readerMode = m => {
     readerWait(m === 'loading' ? RD : null);

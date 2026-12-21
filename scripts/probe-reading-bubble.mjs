@@ -147,7 +147,8 @@ async function list(title, first) {
     }, { times: 1 });
     try {
       await play.tap();
-      assert.ok(!await stop.isVisible());
+      await page.waitForTimeout(1000);
+      assert.ok(await play.isVisible() && !await stop.isVisible(), '等一秒仍保留朗读控制，不闪出等待气泡');
       await stop.waitFor();
       assert.equal(await reader.locator('.bubble-say').textContent(), '我准备一下');
       const dots = reader.locator('.reader-cloud .vb-dot');
@@ -261,7 +262,11 @@ async function list(title, first) {
   } else if (title === '写字表') {
     // 下一组尚未备好时，点老师能取消。迟到的配音不得覆盖原来的选择。
     try {
-      await page.locator('.vb-think:visible').filter({ hasText: '我准备一下' }).waitFor();
+      const notice = page.locator('.vb-think:visible').filter({ hasText: '我准备一下' });
+      await page.waitForFunction(() => window.tableAudio.ended);
+      await page.waitForTimeout(1000);
+      assert.ok(!await notice.isVisible(), '自动换组短暂停顿时不打扰孩子');
+      await notice.waitFor();
       assert.ok(!await reader.isVisible());
       await teacher.tap();
       await stop.waitFor();

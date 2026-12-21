@@ -565,7 +565,10 @@ const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
 });
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
 export const SquareGradeSchema = z.union([
-  SquareSubmissionSchema, z.strictObject({ submissions: z.array(SquareSubmissionSchema).min(1).max(7) }),
+  SquareSubmissionSchema, z.strictObject({
+    submissions: z.array(SquareSubmissionSchema).min(1).max(7),
+    work: SquareSubmissionSchema.shape.strokes.refine(ink => ink.every(s => s.every(([, y]) => y <= 360))).optional(),
+  }),
 ]);
 /** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */
 export const StoredBookInkSchema = BookInkSchema.extend({

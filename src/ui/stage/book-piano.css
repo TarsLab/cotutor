@@ -1,20 +1,16 @@
-/* 琴键题的跟做与手写。两边共用行高，跟做时在底部给反馈和交题按钮留出相同的位置。 */
-.bk-page-guide[data-zone="76-1.2"], .bk-page-pad[data-zone="76-1.2"] {
+/* 琴键题引导时数一组、展开七组并逐步列式。完整答卷的示范和手写共用 piano-paper.css。 */
+.bk-page-guide[data-zone="76-1.2"] {
   --piano-field:min(31vh, 268px);
   --piano-note:min(4vh, 34px);
   --piano-footer:52px;
   inset:0; display:flex; box-sizing:border-box; padding:16px 0 max(14px, env(safe-area-inset-bottom));
   color:#173e48; background:#fff;
 }
-.bk-page-guide[data-zone="76-1.2"] .bk-page-art, .bk-page-pad[data-zone="76-1.2"] section {
-  display:block; box-sizing:border-box; width:min(84vw, 1040px); height:auto; margin:auto; text-align:center;
-}
 .bk-page-guide[data-zone="76-1.2"] .bk-page-art {
+  box-sizing:border-box; width:min(84vw, 1040px); height:auto; margin:auto; text-align:center;
   display:flex; align-items:stretch; padding-bottom:calc(var(--piano-note) + var(--piano-footer));
 }
-.bk-page-pad[data-zone="76-1.2"] .bk-page-note { height:var(--piano-note); margin:0; }
-.bk-page-pad[data-zone="76-1.2"] footer { height:var(--piano-footer); }
-.bk-page-guide[data-zone="76-1.2"] .bk-page-exit, .bk-page-pad[data-zone="76-1.2"] .bk-page-close { top:14px; }
+.bk-page-guide[data-zone="76-1.2"] .bk-page-exit { top:14px; }
 .bk-piano {
   display:block; width:100%; color:#173e48; font:600 clamp(21px, min(3.1vw, 4.1vh), 33px)/1.35 -apple-system, sans-serif;
   font-variant-numeric:tabular-nums; white-space:nowrap;
@@ -24,7 +20,7 @@
   font:500 clamp(15px, min(2.6vw, 3.45vh), 28px)/1.45 -apple-system, sans-serif;
 }
 .bk-piano-number {
-  margin-top:.1em; width:1.5em; line-height:1.5; font-size:.86em; font-weight:700;
+  margin-top:.1em; flex-shrink:0; width:1.5em; line-height:1.5; font-size:.86em; font-weight:700;
   color:white; background:#0984ab; border-radius:50%;
 }
 .bk-page-piano { display:block; width:100%; height:min(28vh, 268px); margin:0 auto 1vh; overflow:visible; }
@@ -52,32 +48,26 @@
   /* 第一组还在，余下六组接着出现。琴键和手势落点不随动画移动。 */
   .bk-piano-more { animation:bk-piano-expand .24s ease-out backwards; }
   @keyframes bk-piano-expand { from { opacity:.35; } }
-  .bk-page-guide[data-fading=true] .bk-piano-math,
-  .bk-page-guide[data-fading=true] .bk-page-piano text { animation:bk-page-fade .45s ease-out both; }
-  .bk-page-guide[data-fading=true] .bk-piano-lit { animation:bk-piano-clear .45s ease-out both; }
-  @keyframes bk-piano-clear { to { fill:#fff; } }
 }
 @media (max-height:640px) {
-  .bk-page-guide[data-zone="76-1.2"], .bk-page-pad[data-zone="76-1.2"] {
+  .bk-page-guide[data-zone="76-1.2"] {
     --piano-field:min(30vh, 50vw); --piano-note:24px; --piano-footer:44px;
     padding-block:12px max(6px, env(safe-area-inset-bottom));
   }
   .bk-piano { font-size:clamp(17px, 4.5vh, 26px); }
   .bk-piano-question { margin-bottom:1vh; font-size:clamp(14px, 3.2vh, 20px); }
-  .bk-page-pad[data-zone="76-1.2"] footer button { font-size:17px; padding-block:10px; }
-  .bk-page-pad[data-zone="76-1.2"] .bk-page-note { font-size:15px; }
 }
 @media (max-height:465px) and (min-width:665px) {
   .bk-piano-question br { display:none; }
   .bk-page-piano { height:25vh; }
 }
 @media (max-width:640px) {
-  .bk-page-guide[data-zone="76-1.2"] .bk-page-art, .bk-page-pad[data-zone="76-1.2"] section { width:92vw; }
+  .bk-page-guide[data-zone="76-1.2"] .bk-page-art { width:92vw; }
   .bk-piano { font-size:clamp(17px, 5.2vw, 23px); }
   .bk-piano-question { white-space:normal; gap:.25em; font-size:clamp(13px, 4vw, 18px); }
   .bk-piano .bk-piano-row, .bk-piano .bk-piano-labels { column-gap:.38em; }
   .bk-page-piano { height:min(43vw, 28vh); }
 }
 @media (max-width:640px) and (orientation:portrait) {
-  .bk-page-guide[data-zone="76-1.2"], .bk-page-pad[data-zone="76-1.2"] { --piano-field:min(45vw, 31vh); padding-top:64px; }
+  .bk-page-guide[data-zone="76-1.2"] { --piano-field:min(45vw, 31vh); padding-top:64px; }
 }

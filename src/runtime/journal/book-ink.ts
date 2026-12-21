@@ -5,10 +5,12 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
+import { pageParts, PIANO_ZONE, PIANO_WORK, SQUARES_SOURCE } from '../../schema/book-squares.ts';
 import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 
 type Book = Extract<PageSource, { kind: 'book' }>;
 type Paper = Extract<LessonPage, { kind: 'book' }>;
+const piano = pageParts(PIANO_ZONE)[0].cells;
 const pending = new Map<string, Promise<void>>();
 const empty = (): BookInk => ({ ink: [], drafts: {}, draftStarts: {}, cells: {} });
 const shift = (ink: BookInk['ink'], dy: number) => ink.map(s => s.map(([x, y]): [number, number] => [x, y + dy]));
@@ -84,9 +86,13 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
         const value = b.cells?.[key];
-        if (stored.accepted?.[key] && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
-          delete stored.accepted[key];
-          delete stored.acceptedHelp?.[key];
+        // 琴键算式和两空合成一份答卷。改动任一处都撤回整卷凭据，圈画不影响批改。
+        if (stored.accepted && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
+          const paper = book.source === SQUARES_SOURCE && (key === PIANO_WORK || piano.includes(key));
+          for (const id of paper ? piano : [key]) {
+            delete stored.accepted[id];
+            delete stored.acceptedHelp?.[id];
+          }
         }
         if (value) stored.cells[key] = value;
         else delete stored.cells[key];

@@ -4,9 +4,11 @@
  */
 import { PAGE_FACTS, PAGE_STARTS, type SquareProgress } from './book-squares.ts';
 
+export type PianoLine = 'white' | 'black' | 'answer';
+
 export type PageFrame = {
   phase: SquareProgress['phase']; step: number;
-} & ({ direction: 'left' | 'right'; cue: string } | { speech: string; ms: number });
+} & ({ direction: 'left' | 'right'; cue: string } | { speech: string; ms: number; demo?: PianoLine });
 
 function number(n: number): string {
   const digits = '零一二三四五六七八九';
@@ -37,6 +39,10 @@ function keys() {
     { phase: 'multiply', step: 3, speech: '一共七组。白键有七个七，黑键有七个五。', ms: 1800 },
     { phase: 'result', step: 3, speech: '七七四十九，有四十九个白键。', ms: 1500 },
     { phase: 'fill', step: 3, speech: '五七三十五，有三十五个黑键。', ms: 1800 },
+    // 读完两行结果，再在答卷上依次写算式和答句。示范不算孩子作答或新做了一步。
+    { phase: 'fill', step: 3, demo: 'white', speech: '先写白键，七乘七等于四十九个。', ms: 3200 },
+    { phase: 'fill', step: 3, demo: 'black', speech: '再写黑键，五乘七等于三十五个。', ms: 3000 },
+    { phase: 'fill', step: 3, demo: 'answer', speech: '答，有四十九个白键，三十五个黑键。', ms: 2800 },
   ];
   return { kind: 'keys', frames } as const;
 }

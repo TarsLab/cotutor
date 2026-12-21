@@ -5,11 +5,11 @@
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取第 76 页一题的进度，省略 zone 为三图。
- * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}]} 批改一组已保存的原笔，兼容单格 {cell, strokes, help?}。
+ * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}]} 批改一组已保存的原笔，琴键题另需 work 算式原笔。兼容单格 {cell, strokes, help?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
-import { pageGroups, SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE } from '../../schema/book-squares.ts';
+import { pageGroups, PIANO_ZONE, SQUARES_SOURCE, SQUARES_PAGE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
@@ -809,14 +809,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         await rememberSquareHelp(ws.root, parsed.data.cell, parsed.data.help, rule);
         return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
       }
-      let submission;
+      let submission, work;
       if (method === 'POST') {
         const parsed = SquareGradeSchema.safeParse(body);
         if (!parsed.success) return invalid;
         submission = 'submissions' in parsed.data ? parsed.data.submissions : [parsed.data];
-        if (!sameSquareGroup(rule, submission)) return invalid;
+        work = 'work' in parsed.data ? parsed.data.work : undefined;
+        if (!sameSquareGroup(rule, submission) || (zone === PIANO_ZONE) !== !!work) return invalid;
       }
-      return { status: 200, json: await ctx.runner.squareGrade(page, submission, rule), cacheControl: 'no-store' };
+      return { status: 200, json: await ctx.runner.squareGrade(page, submission, rule, work), cacheControl: 'no-store' };
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404

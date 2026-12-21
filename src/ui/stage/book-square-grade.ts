@@ -2,12 +2,12 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import type { SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
+import type { PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GridSession } from './protocol.ts';
 
 type Strokes = [number, number][][];
-type Verdict = 'correct' | 'retry' | 'unclear' | 'pending' | 'unavailable';
+type Verdict = PaperVerdict | 'pending';
 export type GradeItem = { cell: string; strokes: Strokes };
 type Result = { passed: string[]; medal: boolean; verdict?: Verdict };
 const empty: Result = { passed: [], medal: false };
@@ -43,20 +43,24 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
     void restore();
     return () => { serial.current++; clearTimeout(timer.current); };
   }, [url]);
-  const submitGroup = async (items: GradeItem[]): Promise<Result> => {
-    const submissions = items.map(item => ({ ...item, help: seen.current.get(url + '/' + item.cell) }));
-    const id = ++serial.current;
-    if (!url) return { ...empty, verdict: 'unavailable' };
+  const invalidate = (cells: string[]) => {
+    ++serial.current;
     clearTimeout(timer.current);
-    // 新笔已交，旧勋章不能在请求中断后继续显示。最终凭据由原页回读。
     setResult(last => last?.url === url
-      ? { url, grade: { passed: last.grade.passed.filter(id => !items.some(item => item.cell === id)), medal: false } } : last);
+      ? { url, grade: { passed: last.grade.passed.filter(id => !cells.includes(id)), medal: false } } : last);
+  };
+  const submitGroup = async (items: GradeItem[], work?: Strokes): Promise<Result> => {
+    const submissions = items.map(item => ({ ...item, help: seen.current.get(url + '/' + item.cell) }));
+    if (!url) return { ...empty, verdict: 'unavailable' };
+    // 新笔已交，旧勋章不能在请求中断后继续显示。最终凭据由原页回读。
+    invalidate(items.map(item => item.cell));
+    const id = serial.current;
     try {
       for (const delay of [100, 220, 500, 1000, 1600]) {
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial.current) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(zone ? { submissions } : submissions[0]), signal: AbortSignal.timeout(35000) });
+          body: JSON.stringify(zone ? { submissions, work } : submissions[0]), signal: AbortSignal.timeout(35000) });
         if (!response.ok) break;
         const grade = await response.json() as Result;
         if (id !== serial.current || !Array.isArray(grade.passed)) break;
@@ -74,7 +78,7 @@ export function useSquareGrade(session: GridSession | undefined, base: string | 
   };
   const current = url && result?.url === url ? result : undefined;
   const submit = async (cell: string, strokes: Strokes) => (await submitGroup([{ cell, strokes }])).verdict ?? 'unavailable';
-  return { ...(current?.grade ?? empty), message: current?.message, submit, submitGroup, remember };
+  return { ...(current?.grade ?? empty), message: current?.message, submit, submitGroup, remember, invalidate };
 }
 
 export function usePageGrades(session: GridSession | undefined, base?: string, revision?: string): Record<string, ReturnType<typeof useSquareGrade>> {

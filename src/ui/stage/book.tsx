@@ -60,10 +60,11 @@ import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../bo
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import { squareLesson, squareIndex, squareEntrances, SquareEntrances, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
-import { SQUARES_SOURCE, type SquareProgress } from '../../schema/book-squares.ts';
+import { PIANO_ZONE, SQUARES_SOURCE, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
 import { practicePage, PageMarks, pageEntry, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { PageGuide } from './book-page-guide.tsx';
+import { drawPianoPaper, PianoPad } from './piano-paper.tsx';
 import { PagePad } from './book-page-pad.tsx';
 import { GridVoice } from './book-grid-voice.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
@@ -1608,6 +1609,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useLayoutEffect(() => {
     if (squarePad || (pad && part)) squareProgress({ phase: 'write' });
   }, [squarePad, pad, part, squareProgress]);
+  const writeInGroup = (id: string) => {
+    if (writingCell === id) squareProgress({ phase: 'write' });
+    setWritingCell(id);
+  };
   const leavePageGuide = (write: boolean) => {
     setLearning(undefined);
     if (!write || !part) return;
@@ -2638,12 +2643,21 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const canvas = document.createElement('canvas');
       canvas.width = 640;
       const h = Math.ceil(height * 600 / width);
-      canvas.height = h + 40 + (input ? 200 : 0);
+      const piano = part?.zone === PIANO_ZONE ? groupEl.current : null;
+      canvas.height = h + 40 + (piano ? 300 : input ? 200 : 0);
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(paper, (x - 3) * sx, (y - 3) * sy, width, height, 20, 20, 600, h);
-      if (input) {
+      if (piano) {
+        // 摘要课页只下发入口的触点。用整架琴的触点对齐圈画，示范没有独立答卷的 ref。
+        const keys = script.targets?.['琴键']?.[0];
+        const dx = sx * 600 / width, dy = sy * h / height;
+        drawPianoPaper(ctx, piano, h, keys && [
+          20 + (keys[0] - x + 3) * dx, 20 + (keys[1] - y + 3) * dy,
+          (keys[2] - keys[0]) * dx, (keys[3] - keys[1]) * dy,
+        ]);
+      } else if (input) {
         const { width: w, height: v } = input.viewBox.baseVal;
         const k = Math.min(560 / w, 180 / v);
         ctx.translate((640 - w * k) / 2, h + 40);
@@ -2979,12 +2993,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
         {!pad && !focusArea && message && <div className="bk-square-result" role="status">{message}</div>}
-        {pad && selected && groupCells && groupCells.every(Boolean) ? <PagePad key={pad.id} ref={groupEl}
+        {pad && selected?.zone === PIANO_ZONE && groupCells?.every(Boolean) ? <PianoPad key={pad.id} ref={groupEl}
+          start={pad.id} written={page?.kid.cells} grade={grades[PIANO_ZONE]}
+          onWrite={writeInGroup}
+          save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
+          onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
+        : pad && selected && groupCells && groupCells.every(Boolean) ? <PagePad key={pad.id} ref={groupEl}
           zone={selected.zone} group={group} cells={groupCells} start={pad.id} written={page?.kid.cells}
-          onWrite={id => {
-            if (writingCell === id) squareProgress({ phase: 'write' });
-            setWritingCell(id);
-          }}
+          onWrite={writeInGroup}
           submit={items => {
             for (const item of items) onCell?.(item.cell, item.strokes, null, true, true);
             squareProgress({ phase: 'submitted' });

@@ -1,0 +1,68 @@
+/* 琴键题示范和作答共用的整张纸。始终保留答句和页脚的位置，交接时只换笔迹与操作。 */
+.bk-piano-paper-mode[data-zone="76-1.2"] {
+  --paper-footer:52px;
+  --paper-note:clamp(24px,4.2vh,34px);
+  display:flex; inset:0; padding:12px 0 max(12px,env(safe-area-inset-bottom));
+  background:white; color:#173e48; box-sizing:border-box;
+}
+.bk-piano-paper-mode .bk-page-close { top:14px; }
+.bk-piano-paper-mode .bk-piano-sheet {
+  display:block; margin:auto; width:min(82vw,122vh,1060px); text-align:center;
+  font:500 clamp(18px,min(2.6vw,3.55vh),30px)/1.4 -apple-system,sans-serif;
+}
+.bk-piano-paper .bk-piano-question { margin:0 auto 1.6vh; }
+.bk-piano-keys { position:relative; width:min(100%,105vh); margin:0 auto 2vh; }
+.bk-piano-keys .bk-page-piano { width:100%; height:auto; margin:0; }
+.bk-piano-marks { position:absolute; inset:0; width:100%; height:100%; }
+.bk-piano-work {
+  display:block; width:100%; height:min(40vh,29.52vw,382px); border-top:2px dotted #d5e2e4;
+}
+.bk-piano-answer { display:flex; align-items:center; justify-content:center; white-space:nowrap; margin:1.25vh auto 0; }
+.bk-piano-paper .bk-piano-answer .bk-page-field {
+  width:min(17vw,21vh,170px); height:auto; margin:0 .28em;
+  background:none; border-radius:0; outline:none; border-bottom:2px solid #6d868c;
+}
+.bk-piano-paper svg[data-cell] {
+  touch-action:none; cursor:crosshair; -webkit-touch-callout:none; -webkit-user-select:none;
+}
+.bk-piano-paper .bk-piano-ink { pointer-events:none; }
+.bk-piano-paper-mode[data-erasing=true] svg[data-cell] { cursor:cell; }
+.bk-piano-sheet .bk-page-note { margin:0; height:var(--paper-note); font:500 17px/var(--paper-note) -apple-system,sans-serif; }
+.bk-piano-sheet footer { display:grid; height:var(--paper-footer); grid-template-columns:1fr auto 1fr; align-items:center; gap:14px; }
+.bk-piano-sheet footer button {
+  display:flex; align-items:center; justify-content:center; gap:4px; border:none; border-radius:28px;
+  font:600 19px/1.2 -apple-system,sans-serif; padding:13px 24px; cursor:pointer;
+}
+.bk-piano-sheet footer .bk-page-submit { grid-column:2; min-width:128px; }
+.bk-piano-sheet footer .bk-page-erase[aria-pressed=true] { background:#e1f3f0; color:#096b65; box-shadow:inset 0 0 0 2px #12847a; }
+@media (max-height:600px) {
+  .bk-piano-paper-mode[data-zone="76-1.2"] { --paper-footer:44px; --paper-note:21px; padding:6px 0; }
+  .bk-piano-sheet .bk-page-note { font-size:14px; }
+  .bk-piano-sheet footer button { padding:10px 16px; font-size:16px; }
+  .bk-piano-keys { width:min(100%,90vh); margin-bottom:1vh; }
+  .bk-piano-paper .bk-piano-question { margin-bottom:1vh; }
+  .bk-piano-work { height:min(38vh,29.52vw); }
+  .bk-piano-answer { margin-top:.5vh; }
+}
+@media (max-height:465px) {
+  .bk-piano-paper-mode .bk-piano-sheet { width:min(73vw,134vh); }
+  .bk-piano-work { width:min(100%,102vh); margin:auto; height:34vh; }
+  .bk-piano-keys { width:76vh; }
+  .bk-piano-paper .bk-piano-answer .bk-page-field { width:22vh; }
+  .bk-piano-paper .bk-piano-question { font-size:13px; white-space:normal; }
+}
+@media (orientation:portrait) {
+  .bk-piano-paper-mode .bk-piano-sheet { width:88vw; font-size:clamp(16px,3.1vw,28px); }
+  .bk-piano-work { height:38vw; }
+}
+@media (max-width:640px) and (orientation:portrait) {
+  .bk-piano-paper-mode[data-zone="76-1.2"] { --paper-note:38px; padding-top:57px; }
+  .bk-piano-paper-mode .bk-piano-sheet { width:94vw; font-size:clamp(13px,4vw,19px); }
+  .bk-piano-paper .bk-piano-question { margin-bottom:2vh; }
+  .bk-piano-sheet .bk-page-note { font:500 14px/38px -apple-system,sans-serif; }
+  .bk-piano-sheet footer { gap:8px; }
+  .bk-piano-sheet footer button { font-size:16px; padding:11px 12px; white-space:nowrap; }
+  .bk-piano-sheet footer .bk-page-submit { min-width:110px; }
+  .bk-piano-work { height:min(37vh,56vw); }
+  .bk-piano-paper .bk-piano-answer .bk-page-field { width:20vw; margin:0 .18em; }
+}

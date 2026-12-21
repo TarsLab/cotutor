@@ -1,4 +1,4 @@
-/* 二上第 76 页。第一题直接从算式开始，第二题在题干里写字，两题跟做时都要遮住原来的手写答案。 */
+/* 二上第 76 页。跟做遮住孩子原来的手写答案，琴键示范交接时只隐去笔迹。 */
 .bk-page-guide {
   position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
   touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
@@ -30,7 +30,9 @@
 .bk-page-caption { font:500 clamp(18px, 3.4vw, 28px)/1.3 'Kaiti SC',STKaiti,serif; }
 .bk-page-guide[data-paused=true] * { animation-play-state:paused !important; }
 @media (prefers-reduced-motion:no-preference) {
-  .bk-page-guide[data-fading=true]:not([data-zone="76-1.2"]) .bk-page-art { animation:bk-page-fade .45s ease-out both; }
+  .bk-page-guide[data-fading=true] .bk-page-art,
+  .bk-page-guide[data-fading=true] .bk-piano-demo .bk-piano-ink,
+  .bk-page-guide[data-fading=true] .bk-piano-write { animation:bk-page-fade .45s ease-out both; }
   @keyframes bk-page-fade { to { opacity:0; } }
 }
 @media (max-width:540px) {

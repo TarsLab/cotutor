@@ -81,6 +81,11 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[]) {
   const where = '原图引导，' + place + field + '。' + (s.closed ? '收起前的进度：' : '提问时：');
   if (writing) {
     if (s.step !== undefined) return;
+    if (plan.kind === 'keys') {
+      const progress = s.phase === 'write' ? '在无提示的答卷上自行列式，答句的汉字和单位已印好。'
+        : '已提交整张手写答卷，是否通过只看批改凭据。';
+      return { cell: s.cell, where: where + progress + '结合琴键图、算式里的单位和答句看孩子的写法。', teacher };
+    }
     const progress = s.phase === 'write' ? '在无提示的写字格自行作答，当前关注这一空。' : '本组已交手写答案，当前关注这一空。通过情况只看批改凭据。';
     return { cell: s.cell, where: where + progress, teacher };
   }
@@ -91,7 +96,8 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[]) {
     switch (plan.kind) {
       case 'fact': return step ? '已划过点阵，按列看' + plan.groups + '个' + plan.each + '。' : '正准备按列数点，每列' + plan.each + '个。';
       case 'keys': return ['正在看一组里的白键。', '已数过一组里的白键。', '已数过一组里的白键和黑键。', '已数过七组。'][step]
-        + (s.phase === 'result' ? '白键总数已显示，黑键总数尚未显示。' : '');
+        + (s.phase === 'result' ? '白键总数已显示，黑键总数尚未显示。' : '')
+        + (s.phase === 'fill' ? '两种键的得数都已显示，最后示范怎样列式、写单位和答句。' : '');
       case 'group': {
         const order = plan.first === 1 ? '先添后减' : '先减后添';
         return '每组' + plan.each + '个，' + order + '。' + ['还没移动整组。', '已完成第一种凑法。', '已做完两次整组变化。'][step];

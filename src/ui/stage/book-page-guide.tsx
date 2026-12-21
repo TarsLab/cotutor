@@ -1,13 +1,15 @@
 /**
  * 二上第 76 页的口算、琴键、添减整组和数列。每次只点亮一个动作，图上拖、轻点或键盘都能完成。
- * 跟做不向课本写字，最后一步的声音和图示结束后才请书页重新打开独立作答。
+ * 跟做不向课本写字。琴键题写完示范后留在纸上，等孩子点「我来写」再交给他。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { pageGuide, type PageFrame, type PageGuidePlan } from '../../schema/book-page-steps.ts';
+import { pageGuide, type PageFrame, type PageGuidePlan, type PianoLine } from '../../schema/book-page-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { Piano } from './book-piano.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
+import { pianoDemo } from './piano-demo.ts';
+import { PianoPaper } from './piano-paper.tsx';
 import './book-page-guide.css';
 
 interface Props {
@@ -176,12 +178,36 @@ function Swipe({ frame, plan, advance, paused }: {
   </button>;
 }
 
+// 换行时重置这一拍的时钟。按住提问冻结落笔位置，恢复时从原处继续。
+function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; paused: boolean; done: boolean }) {
+  const [fraction, setFraction] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0);
+  const elapsed = useRef(0);
+  const moving = !paused && !done && fraction < 1;
+  useLayoutEffect(() => {
+    if (!moving) return;
+    const start = performance.now() - elapsed.current;
+    let id: number;
+    const tick = () => {
+      elapsed.current = performance.now() - start;
+      const t = Math.min(1, elapsed.current / ms);
+      setFraction(t);
+      if (t < 1) id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [moving, ms]);
+  return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
+}
+
 export function PageGuide({ zone, start, voice, onProgress, onLeave }: Props) {
   const plan = useMemo(() => pageGuide(zone, start), [zone, start]);
   const [index, setIndex] = useState(0);
+  const [writing, setWriting] = useState(false);
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
-  const fading = index === plan?.frames.length;
-  const frame = plan?.frames[fading ? index - 1 : index];
+  const done = index === plan?.frames.length;
+  const frame = plan?.frames[done ? index - 1 : index];
+  const demo = frame && 'speech' in frame && frame.demo;
+  const fading = done && (!demo || writing);
   const callbacks = useRef({ onProgress, onLeave });
   callbacks.current = { onProgress, onLeave };
   useEffect(() => {
@@ -189,28 +215,37 @@ export function PageGuide({ zone, start, voice, onProgress, onLeave }: Props) {
     return () => voice.stop();
   }, [zone, voice]);
   useLayoutEffect(() => {
-    if (frame) callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
-    else callbacks.current.onLeave(false);
-  }, [frame]);
+    if (!frame) callbacks.current.onLeave(false);
+    else if (!demo) callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
+  }, [frame, demo]);
   useEffect(() => {
     if (!frame || !('speech' in frame)) return;
     if (fading) return voice.after(450, () => callbacks.current.onLeave(true));
+    if (done) return;
     let stopped = false, cancel: () => void;
     const hold = new Promise<void>(resolve => { cancel = voice.after(frame.ms, resolve); });
     void Promise.all([voice.speak(frame.speech), hold]).then(() => {
       if (!stopped) setIndex(index + 1);
     });
     return () => { stopped = true; cancel(); };
-  }, [voice, index, frame, fading]);
+  }, [voice, index, frame, fading, done]);
   if (!plan || !frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <section className="bk-page-guide" aria-label="跟老师做" data-zone={zone} data-start={start}
+  return <section className={'bk-page-guide' + (demo ? ' bk-piano-paper-mode' : '')} aria-label="跟老师做"
+    data-zone={zone} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
     data-phase={frame.phase} data-step={frame.step} data-fading={fading} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <Swipe key={index} plan={plan} frame={frame} paused={paused} advance={() => {
+    {demo ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
+      <PianoDemo key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
+      <div className="bk-page-note"/>
+      <footer>
+        {done && <button type="button" className="bk-page-submit bk-piano-write" disabled={paused || fading}
+          onClick={() => { if (!voice.isPaused()) setWriting(true); }}>我来写</button>}
+      </footer>
+    </section> : <Swipe key={index} plan={plan} frame={frame} paused={paused} advance={() => {
       if (!voice.isPaused()) setIndex(index + 1);
-    }}/>
+    }}/>}
     <button type="button" className="bk-page-exit" onClick={() => onLeave(false)} aria-label="回到原题">
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 5l12 12M5 17L17 5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4"/></svg>
     </button>

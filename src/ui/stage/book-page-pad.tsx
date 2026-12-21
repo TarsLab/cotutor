@@ -1,5 +1,5 @@
 /**
- * 二上第 76 页的独立练习。一张卡是一行口算、一架琴、一栏算式或一行数列。
+ * 二上第 76 页的独立练习。一张卡是一行口算、一栏算式或一行数列。
  * 这里仅重排原题，孩子可以连着写。只有刚落过笔的空才交，旧笔和示范不能代答。
  */
 import { forwardRef, useRef, useState } from 'react';
@@ -7,7 +7,6 @@ import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS } from '../../schema/
 import { PAGE_FACTS } from '../../schema/book-squares.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { GradeItem, useSquareGrade } from './book-square-grade.ts';
-import { Piano } from './book-piano.tsx';
 import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 import './book-page-pad.css';
 
@@ -94,7 +93,6 @@ export const PagePad = forwardRef<HTMLDivElement, Props>(function PagePad({ zone
     <section>
       {zone === '76-1.1' ? <div className="bk-page-facts">{cells.map((c, i) => <div key={c.id}>
         {PAGE_FACTS[group * 4 + i].join(' × ')} ={field(i)}</div>)}</div>
-        : zone === '76-1.2' ? <Piano field={field}/>
         : zone === '76-1.4' ? <>
           <p>三个算式的得数相等，□ 里应填几？</p>
           <div className="bk-page-equations">

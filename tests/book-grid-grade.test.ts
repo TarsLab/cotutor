@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { pageGroups, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageGroups, PIANO_WORK, PIANO_MARKS, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
 import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
@@ -56,7 +56,7 @@ function open(source = 'a', pages = [81]) {
     },
     ink: () => readBookInk(root, page),
     status: () => gradeSquares(root, page, 'test-vision', look),
-    grade: (rule: SquareRule, items?: SquareSubmission[]) => gradeSquares(root, page, 'test-vision', look, items, rule),
+    grade: (rule: SquareRule, items?: SquareSubmission[], work?: Pen) => gradeSquares(root, page, 'test-vision', look, items, rule, work),
     submit: (i: number, strokes: Pen) => gradeSquares(root, page, 'test-vision', look, { cell: cells[i], strokes }),
   };
 }
@@ -264,8 +264,51 @@ try {
   assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
   check('旧三图凭据仍有效，若教材修订了示范值，旧批改不可作为该格新答案的通过依据', true);
 
+  const piano = row(keys, 0), work: Pen = [[[32, 48], [110, 48], [50, 125]], [[300, 187], [370, 235]]];
+  const extra: Pen = [...work, [[30, 160], [110, 200]]];
+  const beforePaper = calls.length;
+  assert.ok(SquareGradeSchema.safeParse({ submissions: piano, work }).success);
+  for (const invalid of [[], [[[1001, 52]]], [[[35, 361]]], [[[40, -1]]]]) {
+    assert.equal(SquareGradeSchema.safeParse({ submissions: piano, work: invalid }).success, false);
+  }
+  await save(piano);
+  assert.equal((await pilot.grade(keys, piano, work)).verdict, 'pending');
+  await pilot.write(PIANO_WORK, work);
+  assert.equal((await pilot.grade(keys, piano)).verdict, 'pending');
+  assert.equal((await pilot.grade(facts, top, work)).verdict, 'pending');
+  assert.equal((await pilot.grade(keys, piano.slice(0, 1), work)).verdict, 'pending');
+  assert.equal(calls.length, beforePaper);
+  const transcript = JSON.stringify({ work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] });
+  answer(transcript.replace('49（个）', '49'));
+  assert.deepEqual(await pilot.grade(keys, piano, work), { ...empty, verdict: 'unit' });
+  const reading = waitForLook(transcript);
+  const firstPaper = pilot.grade(keys, piano, work);
+  await reading.started;
+  await pilot.write(PIANO_WORK, extra);
+  reading.release();
+  assert.deepEqual(await firstPaper, { ...empty, verdict: 'pending' });
+  await rememberSquareHelp(root, piano[0].cell, 'shown', keys);
+  const success = { passed: ids(piano), verdict: 'correct', medal: true };
+  for (const result of await Promise.all([pilot.grade(keys, piano, extra), pilot.grade(keys, [...piano].reverse(), extra)])) {
+    assert.deepEqual(result, success);
+  }
+  await pilot.write(PIANO_MARKS, work);
+  assert.deepEqual(await pilot.grade(keys, piano, extra), success);
+  assert.deepEqual(await squareHistory(root, piano[0].cell, [sheet]), { help: 'shown', accepted: 'shown' });
+  assert.equal(calls.length, beforePaper + 3);
+  await pilot.write(piano[1].cell, changed);
+  assert.deepEqual(await pilot.grade(keys), empty);
+  await pilot.write(piano[1].cell, pen);
+  assert.deepEqual(await pilot.grade(keys), empty);
+  assert.deepEqual(await pilot.grade(keys, piano, extra), success);
+  await pilot.write(PIANO_WORK, []);
+  assert.deepEqual(await pilot.grade(keys), empty);
+  await pilot.write(PIANO_WORK, work);
+  assert.deepEqual(await pilot.grade(keys, piano, work), success);
+  check('琴键整卷须匹配已保存的算式和两空，重交不重复认图，改笔撤回整卷凭据，圈画不影响', true);
+
   const final = calls.length;
-  for (const rule of [keys, groups, jumps]) {
+  for (const rule of [groups, jumps]) {
     const rows = pageGroups(rule.zone);
     for (let i = 0; i < rows.length; i++) {
       const items = row(rule, i);
@@ -276,11 +319,11 @@ try {
       assert.equal(result.medal, i === rows.length - 1);
     }
   }
-  assert.equal(calls.length, final + 6);
+  assert.equal(calls.length, final + 5);
   for (const rule of rules) assert.deepEqual(await pilot.grade(rule), { passed: [...rule.answers.keys()], medal: true });
   await pilot.write(row(jumps, 1)[3].cell, []);
   for (const rule of rules) assert.equal((await pilot.grade(rule)).medal, rule !== jumps);
-  assert.equal(Object.keys((await pilot.ink()).cells).length, 32);
+  assert.equal(Object.keys((await pilot.ink()).cells).length, 34);
   check('琴键分白黑、算式按栏、数列按行，整页五枚勋章独立，擦掉一格只撤回所在题的勋章', true);
 } finally {
   await rm(root, { recursive: true, force: true });

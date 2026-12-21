@@ -6,6 +6,11 @@ export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
 export const SQUARES_CELLS = ['76-格0', '76-格1', '76-格2'];
+// 琴键答卷另存两块手写区。只有答句的两个数落回原书空格，圈画不参加批改。
+export const PIANO_ZONE = '76-1.2';
+export const PIANO_WORK = '81.76-琴键算式';
+export const PIANO_MARKS = '81.76-琴键圈画';
+export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable';
 export const PAGE_FACTS: [number, number][] = [
   [7, 2], [5, 7], [6, 7], [5, 8],
   [4, 7], [7, 7], [3, 8], [8, 8],

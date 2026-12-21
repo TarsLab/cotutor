@@ -87,7 +87,9 @@ for (const p of parts) {
 }
 check('第 76 页另四题的 27 个起点逐步核对备课，30 个手写空不接收错配动作', true);
 assert.match(current(parts[12], { phase: 'result', step: 3 })!.where, /黑键总数尚未显示/);
-assert.match(current(parts[12], { phase: 'write' }, '81.76-黑键')!.where, /黑键/);
+assert.match(current(parts[12], { phase: 'fill', step: 3 })!.where, /写单位和答句.*尚未独立交题/);
+assert.match(current(parts[12], { phase: 'write' }, '81.76-黑键')!.where, /黑键.*在无提示的答卷.*汉字和单位已印好/);
+assert.match(current(parts[12], { phase: 'submitted' })!.where, /提交整张手写答卷/);
 assert.match(current(parts[15], { phase: 'group', step: 1 })!.where, /先减后添/);
 assert.match(current(parts[15], { phase: 'submitted', closed: true }, '81.76-格7')!.where, /最下方算式.*收起前.*本组已交/);
 assert.match(current(parts.at(-1)!, { phase: 'jump', step: 5 })!.where, /每次减8.*已跳5步.*当前位置24/);

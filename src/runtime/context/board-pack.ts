@@ -10,6 +10,7 @@
  *     最近点的 30 秒内点的最后一项(孩子说「这个」时指它)
  *     孩子在看 上一轮以后窗最后停下的地方(他自己挪的,或你让他看的那一块移完);附了那一块的图就注一句
  */
+import { PIANO_WORK, PIANO_MARKS } from '../../schema/book-squares.ts';
 import { BOOK_TOC, zoneBlocks } from '../../chalk/index.ts';
 import { lessonPage, lessonStrip } from '../../board/lesson.ts';
 import { stripRead } from '../../board/strip.ts';
@@ -114,7 +115,10 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const wrote = cells.filter((e) => !e.clear && !e.blank), models = [...new Set(wrote.flatMap((e) => (e.text ? [e.text] : [])))];
   if (wrote.length) did.push(`在田字格里写了 ${wrote.length} 个字${models.length ? `(照着「${models.join('」「')}」写的)` : ''},写成什么样看图`);
   // 填的空有名字(分块的作答区)就说填在哪几格,四格以上只数
-  const filledAt = [...new Set(cells.filter((e) => !e.clear && e.blank).map((e, k) => e.id ?? `#${k}`))];
+  const blanks = cells.filter(e => !e.clear && e.blank);
+  if (blanks.some(e => e.id === PIANO_MARKS)) did.push('在琴键图上做了记号');
+  if (blanks.some(e => e.id === PIANO_WORK)) did.push('在琴键题的答题纸上动过笔');
+  const filledAt = [...new Set(blanks.filter(e => e.id !== PIANO_MARKS && e.id !== PIANO_WORK).map((e, k) => e.id ?? `#${k}`))];
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
   if (cells.some((e) => e.clear)) did.push('擦掉了格子里写的');

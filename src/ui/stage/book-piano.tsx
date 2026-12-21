@@ -1,8 +1,7 @@
 /**
- * 二上第 76 页琴键题。跟做和手写共用题干、琴键和行位置，数过的量逐步拼成算式。
- * 手写只接原书的两格，不能从示范带入分组编号、算式或得数。
+ * 二上第 76 页琴键题。跟做和手写共用题干和琴键，数过的量逐步拼成算式。
+ * 答卷只取未标数的七组键，留给孩子在图上自己做记号。
  */
-import type { ReactNode } from 'react';
 import type { PageFrame } from '../../schema/book-page-steps.ts';
 import { TouchCue } from './book-touch-cue.tsx';
 import './book-piano.css';
@@ -13,14 +12,14 @@ const white = [0, 1, 2, 3, 4, 5, 6];
 const black = [1, 2, 4, 5, 6];
 const groups = [0, 1, 2, 3, 4, 5, 6];
 
-function Keyboard({ all, countingBlack, count, hint, expanding }: {
-  all: boolean; countingBlack: boolean; count: number; hint: boolean; expanding: boolean;
+function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
+  all: boolean; countingBlack: boolean; count: number; hint: boolean; expanding: boolean; paper?: boolean;
 }) {
   const w = all ? 14 : 68, h = all ? 122 : 210;
   const start = all ? 3.5 : countingBlack ? 1 : .5;
   const end = all ? 45.5 : countingBlack ? 6 : 6.5;
   const y = (countingBlack ? .32 : .81) * h;
-  return <svg className="bk-page-piano" viewBox={all ? '-5 -6 696 182' : '-5 -6 486 266'}
+  return <svg className="bk-page-piano" viewBox={paper ? '-5 -6 696 134' : all ? '-5 -6 696 182' : '-5 -6 486 266'}
     role="img" aria-label={all ? '七组钢琴键' : '一组钢琴键'}>
     {(all ? groups : [0]).map(k => <g key={k} transform={`translate(${k * w * white.length} 0)`}
       className={expanding && k > 0 ? 'bk-piano-more' : undefined} style={expanding ? { animationDelay: k * 40 + 'ms' } : undefined}>
@@ -44,44 +43,52 @@ function Keyboard({ all, countingBlack, count, hint, expanding }: {
   </svg>;
 }
 
-export function Piano(props: Lesson | { field(i: number): ReactNode }) {
-  const lesson = 'frame' in props ? props : undefined;
-  const frame = lesson?.frame;
-  // step 是已经完成的动作数。老师接着念时，保留刚滑完的那排键。
-  const action = frame && 'direction' in frame;
-  const track = frame ? frame.step - (action ? 0 : 1) : 2;
-  const all = track === 2, countingBlack = track === 1;
-  const fraction = lesson ? (action ? lesson.fraction : 1) : 0;
-  const count = !fraction ? 0 : countingBlack ? black.filter(pos => pos <= 1.5 + fraction * 5).length
-    : 1 + Math.round(fraction * 6);
-  const counted = all && count ? count : null;
-  const multiply = frame?.step === 3;
-  return <span className="bk-piano">
+export function PianoHeading() {
+  return (
     <span className="bk-piano-question">
       <span className="bk-piano-number">2</span>
       <span>一组钢琴键有 7 个白键、5 个黑键。<br/>7 组分别有多少个白键、多少个黑键？</span>
     </span>
-    <Keyboard all={all} countingBlack={countingBlack} count={count} hint={!!lesson?.hint} expanding={all && !!action}/>
-    <span className={lesson ? 'bk-page-equation' : undefined}>
+  );
+}
+
+export function PaperKeys() {
+  return <Keyboard all countingBlack={false} count={0} hint={false} expanding={false} paper/>;
+}
+
+export function Piano({ frame, fraction: swipe, hint }: Lesson) {
+  // step 是已经完成的动作数。老师接着念时，保留刚滑完的那排键。
+  const action = 'direction' in frame;
+  const track = frame.step - (action ? 0 : 1);
+  const all = track === 2, countingBlack = track === 1;
+  const fraction = action ? swipe : 1;
+  const count = !fraction ? 0 : countingBlack ? black.filter(pos => pos <= 1.5 + fraction * 5).length
+    : 1 + Math.round(fraction * 6);
+  const counted = all && count ? count : null;
+  const multiply = frame.step === 3;
+  return <span className="bk-piano">
+    <PianoHeading/>
+    <Keyboard all={all} countingBlack={countingBlack} count={count} hint={hint} expanding={all && !!action}/>
+    <span className="bk-page-equation">
       <span className="bk-piano-labels" aria-hidden="true">
-        {lesson && <span className="bk-piano-math">
+        <span className="bk-piano-math">
           <span>每组</span><span/><span>{all && '组数'}</span><span/><span>{multiply && '总数'}</span>
-        </span>}
+        </span>
       </span>
       {['白键', '黑键'].map((kind, i) => {
         const each = i ? black.length : white.length;
         const seen = track > i ? each : track === i && count ? count : null;
-        const result = frame?.phase === 'fill' || (!i && frame?.phase === 'result');
+        const result = frame.phase === 'fill' || (!i && frame.phase === 'result');
         return <span key={kind} className="bk-piano-row">
           <span className="bk-piano-kind">{kind}</span>
-          {'field' in props ? props.field(i) : <span className="bk-piano-math">
+          <span className="bk-piano-math">
             <span className="bk-piano-each">{seen}</span>
             <span>{counted && '×'}</span>
             <span className="bk-piano-groups">{counted}</span>
             <span>{multiply && '='}</span>
             <span className="bk-piano-total">{result && each * groups.length}</span>
-          </span>}
-          <span>{(!lesson || multiply) && '个'}</span>
+          </span>
+          <span>{multiply && '个'}</span>
         </span>;
       })}
     </span>

@@ -326,6 +326,10 @@ ${faviconLinks()}
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
   /* 三幅图共用一张草稿。收起草稿才回到翻课和书签，播放时保留暂停和回到原图。 */
   #stage.bp.bk.book-squares :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
+  /* 窄屏手写时，老师签让开纸面中间。 */
+  @media (max-width:950px) and (orientation:portrait) {
+    body.live #stage.cv.bp.bk.book-squares #cv-hold { top:auto; bottom:env(safe-area-inset-bottom); translate:none; height:90px; }
+  }
   #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate) { display:none !important; }
   #stage.bp.bk.book-grid #st-guide-close { background:#155f55; color:white; font-weight:600; padding:0 20px; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
@@ -1562,6 +1566,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (m.type === 'squareFocus' && m.page === LS.l?.at && !REEL) {
       if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
       $('#stage').classList.toggle('book-squares', m.active);
+      if (m.active) cvGhost(true);
       syncSquareVoice();
       lsShow();
       return;

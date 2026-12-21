@@ -11,6 +11,7 @@ import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { wavOfPcm } from '../src/shared/wav.ts';
 import { GridVoice } from '../src/ui/stage/book-grid-voice.ts';
+import { pianoDemo } from '../src/ui/stage/piano-demo.ts';
 
 assert.equal(pageGuide(SQUARES_ZONE, 0), undefined);
 assert.equal(pageCues(SQUARES_ZONE), GRID_CUES);
@@ -46,7 +47,10 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
       }
     }
     assert.equal(plan.frames.at(-1)?.phase, 'fill');
-    assert.equal(plan.frames.at(-2)?.phase, 'result');
+    const lesson = plan.frames.filter(frame => !('demo' in frame));
+    assert.equal(lesson.at(-2)?.phase, 'result');
+    assert.equal(lesson.at(-1)?.phase, 'fill');
+    if (plan.kind !== 'keys') assert.equal(lesson.length, plan.frames.length);
     switch (plan.kind) {
       case 'fact': {
         assert.deepEqual(directions, ['right']);
@@ -62,6 +66,13 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
         assert.deepEqual(directions, ['right', 'right', 'right']);
         assert.match(speech[3], /四十九个白键/);
         assert.match(speech[4], /三十五个黑键/);
+        assert.deepEqual(plan.frames.slice(lesson.length).map(frame => {
+          assert.ok('speech' in frame && frame.phase === 'fill' && frame.step === 3);
+          return frame.demo;
+        }), ['white', 'black', 'answer']);
+        assert.match(speech[5], /白键，七乘七等于四十九个/);
+        assert.match(speech[6], /黑键，五乘七等于三十五个/);
+        assert.match(speech[7], /答，有四十九个白键，三十五个黑键/);
         break;
       case 'group':
         assert.equal(plan.each * plan.groups, [18, 35, 56][index]);
@@ -85,6 +96,28 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   assert.equal(gridClips(wavOfPcm(audio, GRID_HZ), cues.slice(1)), null);
 }
 assert.equal(parts, 27);
+
+// 换行不清除前面的字。答句里先填白键再填黑键，已写好的数字不动。
+const first = pianoDemo('white', 1), both = pianoDemo('black', 1), full = pianoDemo('answer', 1);
+assert.deepEqual(pianoDemo('white', 0), { work: [], answers: [[], []] });
+assert.deepEqual(first, pianoDemo('black', 0));
+assert.deepEqual(both, pianoDemo('answer', 0));
+assert.deepEqual(both.answers, [[], []]);
+assert.deepEqual(pianoDemo('answer', .5), { work: both.work, answers: [full.answers[0], []] });
+assert.deepEqual(full.work, both.work);
+for (const [row, start, end] of [
+  ['white', 0, first.work.length], ['black', first.work.length, both.work.length],
+] as const) {
+  const half = pianoDemo(row, .5).work;
+  assert.ok(start < half.length && half.length < end);
+  for (const [x, y] of both.work.slice(start, end).flat()) {
+    assert.ok(30 <= x && x <= 970 && (row === 'white' ? 15 <= y && y < 180 : 180 < y && y <= 345));
+  }
+}
+for (const answer of full.answers) {
+  assert.ok(answer.length >= 2);
+  for (const [x, y] of answer.flat()) assert.ok(140 <= x && x <= 860 && y > 0 && y < 480);
+}
 
 const fetched: string[] = [];
 Object.assign(globalThis, { fetch: async (url: string) => {

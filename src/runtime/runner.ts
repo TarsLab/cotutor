@@ -479,9 +479,9 @@ export class Runner {
   }
 
   /** 课本只交本组新写的原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule) {
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes']) {
     const ws = this.getWs();
-    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule);
+    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */

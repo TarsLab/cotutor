@@ -1,18 +1,19 @@
 /**
- * 第 76 页只批孩子写回原书的数字。视觉模型盲读同一组的几格，家庭服务逐格核对主讲法。
+ * 第 76 页核对孩子写回原书的数字，琴键题连同算式整卷批改。视觉模型只抄录，家庭服务核对。
  * 不上传原题、答案、讲解记录或孩子资料。每道题的勋章都从原笔仍吻合的凭据推导。
  */
 import { createHash } from 'node:crypto';
-import { pageGroups, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp } from '../../schema/book-squares.ts';
+import { pageGroups, PIANO_ZONE, PIANO_WORK, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp } from '../../schema/book-squares.ts';
 import { walkZones, type BookInk, type LessonPage, type SquareSubmission, type StoredBookInk, type Zone, type ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
+import { readPianoPaper } from './piano-paper.ts';
 import { updateSheet } from './book-ink.ts';
 
 type Paper = Extract<LessonPage, { kind: 'book' }>;
 type Strokes = BookInk['ink'];
 export type { SquareSubmission };
 export type SquareRule = { zone: string; answers: ReadonlyMap<string, string> };
-type Verdict = 'correct' | 'retry' | 'unclear' | 'pending' | 'unavailable';
+type Verdict = PaperVerdict | 'pending';
 type Result = { passed: string[]; medal: boolean; verdict?: Verdict };
 const full = (cell: string) => SQUARES_PAGE + '.' + cell;
 // 旧版三图凭据只有笔迹摘要。只在原格对应的标准值未变时承认。
@@ -41,7 +42,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
 
 export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {
   const cells = new Set(items.map(s => s.cell));
-  return cells.size > 0 && cells.size === items.length && pageGroups(rule.zone).some(group => {
+  return (rule.zone !== PIANO_ZONE || cells.size === rule.answers.size) && cells.size > 0 && cells.size === items.length && pageGroups(rule.zone).some(group => {
     const allowed = group.map(full);
     return items.every(s => allowed.includes(s.cell) && rule.answers.has(s.cell));
   });
@@ -53,9 +54,17 @@ function receipt(rule: SquareRule, cell: string, ink: string) {
   const value = rule.answers.get(cell);
   return value && ink ? hash([rule.zone, cell, value, ink]) : '';
 }
+// 整卷只发一份凭据。两次提交顺序可能不同，答数与标准值始终按原书白、黑顺序。
+function paperProof(rule: SquareRule, work: Strokes, answers: Strokes[]) {
+  return hash([rule.zone, [...rule.answers], work, answers]);
+}
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
   if (!saved) return false;
+  if (rule.zone === PIANO_ZONE && sheet.cells[PIANO_WORK]) {
+    return saved === paperProof(rule, sheet.cells[PIANO_WORK], [...rule.answers.keys()].map(id => sheet.cells[id]));
+  }
+  // 已按原书两空完成的旧版保留原凭据，动笔改卷后重新整卷核对。
   const ink = digest(sheet.cells[cell]);
   return saved === receipt(rule, cell, ink) || (saved === ink && rule.zone === original.zone &&
     rule.answers.has(cell) && rule.answers.get(cell) === original.answers.get(cell));
@@ -139,15 +148,18 @@ export async function squareHistory(root: string, cell: string, pages?: readonly
 
 type Reading = { digits: Promise<string | null>; help?: SquareHelp };
 const checking = new Map<string, Reading>();
+const papers = new Map<string, Promise<PaperVerdict>>();
 
 export async function gradeSquares(root: string, page: Paper, model: string, look: Look,
-  submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original): Promise<Result> {
+  submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original, work?: Strokes): Promise<Result> {
   const source = page.notebook!.source;
   const items = !submission ? [] : Array.isArray(submission) ? submission : [submission];
   const requests = items.map(({ cell, strokes, help }) => {
     const ink = digest(strokes), proof = receipt(rule, cell, ink);
     return { cell, strokes, help, ink, proof, key: JSON.stringify([root, source, proof]) };
   });
+  const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink) &&
+    (rule.zone === PIANO_ZONE ? !!work?.length && digest(sheet.cells[PIANO_WORK]) === digest(work) : !work);
   const status = (stored: StoredBookInk): Result => {
     const passed = [...rule.answers.keys()].filter(cell => accepted(stored, rule, cell));
     return { passed, medal: passed.length === rule.answers.size };
@@ -156,7 +168,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   await updateSheet(root, source, SQUARES_PAGE, sheet => {
     result = status(sheet);
     if (!submission) return false;
-    if (!sameSquareGroup(rule, items) || requests.some(r => !r.ink || digest(sheet.cells[r.cell]) !== r.ink)) {
+    if (!sameSquareGroup(rule, items) || !current(sheet)) {
       result.verdict = 'pending';
       return false;
     }
@@ -170,6 +182,29 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   if (!submission || result.verdict) return result;
   const todo = requests.filter(r => !result.passed.includes(r.cell));
   if (!todo.length) return { ...result, verdict: 'correct' };
+
+  if (work) {
+    const answers = [...rule.answers.keys()].map(id => requests.find(r => r.cell === id)!.strokes);
+    const proof = paperProof(rule, work, answers), key = JSON.stringify([root, source, proof]);
+    const reading = papers.get(key) ?? readPianoPaper(work, answers, [...rule.answers.values()], model, look);
+    papers.set(key, reading);
+    try {
+      const verdict = await reading;
+      await updateSheet(root, source, SQUARES_PAGE, sheet => {
+        const fresh = current(sheet);
+        const save = fresh && verdict === 'correct' && !status(sheet).medal;
+        if (save) for (const r of requests) {
+          (sheet.accepted ??= {})[r.cell] = proof;
+          (sheet.acceptedHelp ??= {})[r.cell] = r.help ?? 'direct';
+        }
+        result = { ...status(sheet), verdict: fresh ? verdict : 'pending' };
+        return save;
+      });
+      return result;
+    } finally {
+      if (papers.get(key) === reading) papers.delete(key);
+    }
+  }
 
   // 单格重交和整排同时交也只读一次同一份笔。等模型时不占用书页写队列。
   const fresh = todo.filter(r => !checking.has(r.key));

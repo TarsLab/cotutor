@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { pageGuide, type PageFrame, type PageGuidePlan } from '../../schema/book-page-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
+import { Piano } from './book-piano.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import './book-page-guide.css';
 
@@ -63,47 +64,6 @@ function Fact({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<Pa
     <Dots each={each} groups={groups} lit={lit} across={across} hint={hint}/>
     <span className="bk-page-caption">{answer ? rhyme : across ? groups + ' 个 ' + each + '，也是 ' + each + ' 个 ' + groups
       : lit ? lit + ' 个 ' + each : '每列 ' + each + ' 个'}</span>
-  </>;
-}
-
-function Piano({ frame, fraction, hint }: PictureProps) {
-  const { step, phase } = frame, action = 'direction' in frame;
-  const all = step === 3 || (step === 2 && action);
-  const black = !all && (step === 2 || (step === 1 && action));
-  // 两黑键和三黑键中间有空隙，按真实键位点亮，不把五个键均分。
-  const blackKeys = [1, 2, 4, 5, 6];
-  const count = !action ? (black ? 5 : 7) : !fraction ? 0 : black
-    ? blackKeys.filter(pos => pos <= 1.5 + fraction * 5).length : 1 + Math.round(fraction * 6);
-  const w = all ? 14 : 68, h = all ? 122 : 210;
-  // 白键只走露在黑键下方的部分，黑键从第一枚滑到最后一枚。七组时按整组取中心。
-  const start = all ? 3.5 * w : black ? w : .5 * w;
-  const end = (all ? 45.5 : black ? 6 : 6.5) * w;
-  const y = (black ? .32 : .81) * h;
-  const whiteAnswer = phase === 'result' || phase === 'fill';
-  return <>
-    <span className="bk-page-caption">{all ? '每组 7 个白键，5 个黑键' : '一组钢琴键'}</span>
-    <svg className="bk-page-piano" viewBox={`-5 -6 ${w * 7 * (all ? 7 : 1) + 10} ${h + (all ? 60 : 16)}`} aria-hidden="true">
-      {range(all ? 7 : 1).map(k => <g key={k} transform={`translate(${k * w * 7} 0)`}>
-        {range(7).map(i => <g key={i}>
-          <rect x={i * w} width={w} height={h} rx={all ? 2 : 5} stroke="#26455a" strokeWidth={all ? 1.3 : 2}
-            fill={(all ? k < count : i < count || black) ? '#c5efe9' : '#fdfdfd'}/>
-          {!all && i < (black ? 7 : count) && <text x={(i + .5) * w} y={h - 19} textAnchor="middle" fontSize="28" fill="#126672">{i + 1}</text>}
-        </g>)}
-        {blackKeys.map((pos, i) => <g key={i}>
-          <rect x={(pos - .3) * w} width={.6 * w} height={h * .64} rx={all ? 1 : 5}
-            fill={black && i < count ? '#b35311' : '#23303e'}/>
-          {black && i < count && <text x={pos * w} y={h * .64 - 15} textAnchor="middle" fontSize="24" fill="white">{i + 1}</text>}
-        </g>)}
-        {all && <path d={`M0 -3 V${h + 6}`} fill="none" stroke="#dd6426" strokeWidth="3" strokeDasharray="7 5"/>}
-        {all && k < count && <text x={w * 3.5} y={h + 42} textAnchor="middle" fontSize="30" fill="#126672">{k + 1}</text>}
-      </g>)}
-      {hint && <TouchCue gesture="swipe" from={[start, y]} to={[end, y]} />}
-    </svg>
-    {step === 3 ? <span className="bk-page-equation">
-      <span>白键　7 × 7 = <b>{whiteAnswer ? 49 : '　'}</b> 个</span>
-      <span>黑键　5 × 7 = <b>{phase === 'fill' ? 35 : '　'}</b> 个</span>
-    </span> : <span className="bk-page-caption">{all ? (count ? count + ' 组' : '7 组钢琴键')
-      : black ? (count ? count + ' 个黑键' : '黑键') : (count ? count + ' 个白键' : '白键')}</span>}
   </>;
 }
 

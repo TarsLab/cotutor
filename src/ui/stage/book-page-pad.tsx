@@ -7,6 +7,7 @@ import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS } from '../../schema/
 import { PAGE_FACTS } from '../../schema/book-squares.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { GradeItem, useSquareGrade } from './book-square-grade.ts';
+import { Piano } from './book-piano.tsx';
 import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 import './book-page-pad.css';
 
@@ -26,7 +27,7 @@ export const PagePad = forwardRef<HTMLDivElement, Props>(function PagePad({ zone
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const revising = useRef(new Set<string>());
-  const pen = useRef<{ id: number; type: string; cell: string; points: Strokes[number] }>();
+  const pen = useRef<{ id: number; type: string; cell: string; x: number; y: number; points: Strokes[number] }>();
   const edited = cells.flatMap(c => draft[c.id]?.length ? [{ cell: c.id, strokes: draft[c.id] }] : []);
   const check = async () => {
     if (pending || pen.current || !edited.length) return;
@@ -57,13 +58,14 @@ export const PagePad = forwardRef<HTMLDivElement, Props>(function PagePad({ zone
       if ((draft[id]?.length ?? 0) >= LESSON_CELL_STROKES) return;
       e.preventDefault();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成指针没有捕获 */ }
-      pen.current = { id: e.pointerId, type: e.pointerType, cell: id, points: [local(e)] };
+      pen.current = { id: e.pointerId, type: e.pointerType, cell: id, x: e.clientX, y: e.clientY, points: [local(e)] };
       setMessage(''); setAt(id); onWrite(id);
-      setDraft(d => ({ ...d, [id]: d[id] ?? [] }));
     };
     const move = (e: Pen) => {
       const p = pen.current;
       if (!p || p.id !== e.pointerId || p.points.length >= LESSON_INK_POINTS) return;
+      // 点空格只切换当前空。等手指确实划开才替换原笔，轻触留下的小点不能单独交题。
+      if (p.points.length === 1 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 3) return;
       const last = p.points.at(-1)!, point = local(e);
       if (Math.hypot(point[0] - last[0], point[1] - last[1]) < 5) return;
       p.points.push(point);
@@ -72,10 +74,12 @@ export const PagePad = forwardRef<HTMLDivElement, Props>(function PagePad({ zone
     const end = (e: Pen) => {
       const p = pen.current;
       if (!p || p.id !== e.pointerId) return;
+      if (e.type === 'pointerup') move(e);
       pen.current = undefined;
-      setDraft(d => ({ ...d, [id]: [...d[id], p.points] }));
+      if (p.points.length > 1) setDraft(d => ({ ...d, [id]: [...(d[id] ?? []), p.points] }));
     };
-    const paths = pen.current?.cell === id ? [...(draft[id] ?? []), pen.current.points] : draft[id] ?? written?.[id] ?? [];
+    const paths = pen.current?.cell === id && pen.current.points.length > 1
+      ? [...(draft[id] ?? []), pen.current.points] : draft[id] ?? written?.[id] ?? [];
     return <svg key={id} className="bk-page-field" data-cell={id} data-active={at === id} aria-label={'第 ' + (i + 1) + ' 空'}
       viewBox={'0 0 ' + w + ' ' + h} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       {paths.map((stroke, n) => <path key={n} d={'M' + stroke.join('L') + (stroke.length === 1 ? 'l.1 0' : '')}
@@ -90,10 +94,8 @@ export const PagePad = forwardRef<HTMLDivElement, Props>(function PagePad({ zone
     <section>
       {zone === '76-1.1' ? <div className="bk-page-facts">{cells.map((c, i) => <div key={c.id}>
         {PAGE_FACTS[group * 4 + i].join(' × ')} ={field(i)}</div>)}</div>
-        : zone === '76-1.2' ? <>
-          <p>一组钢琴键有 7 个白键、5 个黑键。<br />7 组分别有多少个白键、多少个黑键？</p>
-          <div className="bk-page-keys"><div>白键{field(0)}个</div><div>黑键{field(1)}个</div></div>
-        </> : zone === '76-1.4' ? <>
+        : zone === '76-1.2' ? <Piano field={field}/>
+        : zone === '76-1.4' ? <>
           <p>三个算式的得数相等，□ 里应填几？</p>
           <div className="bk-page-equations">
             <div>{n} × {group === 2 ? field(0) : group === 1 ? 4 : 2} + {n}</div>

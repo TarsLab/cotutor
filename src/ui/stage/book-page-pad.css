@@ -12,11 +12,9 @@
 .bk-page-field[data-active=true] { background:#fff; outline:3px solid #1683ad; }
 .bk-page-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3vw; }
 .bk-page-facts svg { margin:24px auto 0; }
-.bk-page-keys,.bk-page-keys div,.bk-page-equations div,.bk-page-numbers,.bk-page-numbers div,.bk-page-pad footer {
+.bk-page-equations div,.bk-page-numbers,.bk-page-numbers div,.bk-page-pad footer {
   display:flex; align-items:center; justify-content:center; gap:14px;
 }
-.bk-page-keys { flex-wrap:wrap; gap:32px; }
-.bk-page-keys svg { width:min(60vw,260px); }
 .bk-page-equations { display:grid; gap:12px; justify-content:center; }
 .bk-page-equations div { justify-content:flex-start; min-height:clamp(58px,13vh,106px); }
 .bk-page-equations svg { width:clamp(58px,12vh,102px); }
@@ -33,7 +31,6 @@
 .bk-page-close { font:400 30px/1 sans-serif; }
 @media (max-width:760px) {
   .bk-page-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
-  .bk-page-keys svg { width:min(43vw,260px); }
   .bk-page-pad { padding-left:60px; }
   .bk-page-pad footer { display:flex; }
   .bk-page-pad footer button { padding-inline:15px; white-space:nowrap; }

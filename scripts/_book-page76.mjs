@@ -54,6 +54,46 @@ async function checkArt(action, cue, step, side) {
   }
 }
 
+// 数一组时保留已经数过的白键、黑键。列式到手写要在同一张题面上，不能让孩子再找一遍位置。
+async function pianoLayout(root, groups, expected, previous) {
+  const state = await root.evaluate(el => {
+    const title = el.querySelector('.bk-piano-question'), piano = el.querySelector('svg.bk-page-piano');
+    const rows = [...el.querySelectorAll('.bk-piano-row')];
+    const names = rows.map(r => r.querySelector('.bk-piano-kind'));
+    // SVG 外框不动也可能因为移除标注导致 viewBox 改变，逐组对照第一枚白键的位置。
+    const strips = [...piano.querySelectorAll(':scope > g:not(.bk-touch-cue)')];
+    const anchors = [title, piano, ...names, ...strips.map(g => g.querySelector('rect'))].map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    return {
+      title: title.innerText.replace(/\s/g, ''), names: names.map(n => n.innerText.trim()), anchors,
+      keys: strips.map(g => g.querySelectorAll('rect').length),
+      digits: rows.map(row => ['each', 'groups', 'total'].map(key =>
+        row.querySelector('.bk-piano-' + key)?.innerText.trim() || '')),
+    };
+  });
+  assert.match(state.title, /7个白键.*5个黑键.*7组/);
+  assert.deepEqual(state.keys, Array(groups).fill(12));
+  assert.deepEqual(state.names, ['白键', '黑键']);
+  const [title, piano, white, black] = state.anchors;
+  assert.ok(state.anchors.every(r => r.width && r.height) && title.y + title.height <= piano.y &&
+    piano.y + piano.height <= white.y && white.y + white.height <= black.y && Math.abs(white.x - black.x) <= 2,
+    '题干、琴键和两行按顺序排开 ' + JSON.stringify(state.anchors));
+  if (previous) {
+    for (const [i, box] of state.anchors.entries()) for (const key of Object.keys(box)) {
+      assert.ok(Math.abs(previous[i][key] - box[key]) <= 2, '讲解交给孩子时位置不跳 ' + JSON.stringify({ before: previous[i], box }));
+    }
+  }
+  if (expected) assert.deepEqual(state.digits, expected, '跟随孩子手势和老师讲解，保留前一步，不提前亮答案');
+  else {
+    assert.equal(await root.locator('.bk-page-piano text, .bk-piano-each, .bk-piano-groups, .bk-piano-total').count(), 0);
+    assert.doesNotMatch(await root.innerText(), /49|35|\d\s*×|每组|组数|总数/);
+    assert.equal(await root.locator('.bk-piano-row .bk-page-field').count(), 2);
+  }
+  return state.anchors;
+}
+
 export async function probePage76({ speak, page, stage, questions, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const guide = stage.locator('.bk-page-guide'), pad = stage.locator('.bk-page-pad');
   const submit = pad.locator('.bk-page-submit'), fields = pad.locator('.bk-page-field');
@@ -113,13 +153,14 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     }
     await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
   };
-  const writing = async (n, group, active = 0) => {
+  const writing = async (n, group, active = 0, anchors) => {
     const row = rows(n)[group];
     await stage.locator('.bk-page-pad[data-zone="' + zone(n) + '"][data-group="' + group + '"]').waitFor({ timeout: 12000 });
     assert.equal(await stage.locator('.bk-page-guide, .bk-touch-cue, .bk-page-equation, .bk-page-action').count(), 0);
     assert.deepEqual(await fields.evaluateAll(list => list.map(e => e.dataset.cell)), row);
     assert.equal(await field(row[active]).getAttribute('data-active'), 'true');
     assert.ok(await submit.isDisabled(), '只看了示范或保留着旧笔时不能交卷');
+    if (n === 2) await pianoLayout(pad, 7, null, anchors);
     const { width, height } = page.viewportSize();
     for (const locator of [submit, ...row.map(field)]) {
       const b = await locator.boundingBox();
@@ -131,9 +172,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await stage.locator('.bk-page-guide[data-phase="fill"]').waitFor({ timeout: 12000 });
     const text = (await guide.locator('.bk-page-equation').innerText()).replace(/\s+/g, '');
     assert.match(text, expected);
+    const anchors = n === 2 && await pianoLayout(guide, 7, [['7', '7', '49'], ['5', '7', '35']]);
     await shot(label + '示范');
     await checkMedal(n, 0);
-    await writing(n, group, active);
+    await writing(n, group, active, anchors);
     assert.equal(await field(rows(n)[group][active]).locator('path').count(), 0, '示范不会代写');
     await shot(label + '独立作答');
   };
@@ -141,6 +183,16 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const id = rows(n)[group][active];
     await tapBox(questions[n - 1].regions.find(r => '81.' + r.id === id).box, false);
     await writing(n, group, active);
+  };
+  const tapPianoCell = async expectedStrokes => {
+    const target = field(rows(2)[0][0]);
+    const strokes = () => target.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')));
+    const before = await strokes();
+    assert.equal(before.length, expectedStrokes);
+    await target.tap();
+    assert.equal(await target.getAttribute('data-active'), 'true');
+    assert.deepEqual(await strokes(), before, '误触不留点，也不抹掉原笔');
+    assert.ok(await submit.isDisabled(), '误触不能交题');
   };
   const send = async (n, group, label, offset = 0) => {
     const retry = sent === 0;
@@ -217,13 +269,26 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await send(1, 1, '口算第二排');
     await direct(1, 2);
     await send(1, 2, '口算第三排');
+    await direct(2, 0, 1);
+    await tapPianoCell(0);
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
     await start(2, 0);
+    await pianoLayout(guide, 1, [['', '', ''], ['', '', '']]);
     await swipe(0, 'right', '数白键');
     await page.setViewportSize({ width: 768, height: 1024 });
     await guide.locator('.bk-page-action').waitFor();
     await ask('数黑键', 2, 0);
+    await pianoLayout(guide, 1, [['7', '', ''], ['', '', '']]);
     await swipe(1, 'right', '数黑键');
+    if (engine === 'webkit') await page.setViewportSize({ width: 1133, height: 712 });
+    await stage.locator('.bk-page-guide[data-step="2"] .bk-page-action').waitFor();
+    await pianoLayout(guide, 7, [['7', '', ''], ['5', '', '']]);
     await swipe(2, 'right', '数七组');
+    await stage.locator('.bk-page-guide[data-phase="multiply"]').waitFor();
+    await pianoLayout(guide, 7, [['7', '7', ''], ['5', '7', '']]);
+    await stage.locator('.bk-page-guide[data-phase="result"]').waitFor();
+    await pianoLayout(guide, 7, [['7', '7', '49'], ['5', '7', '']]);
     await independent(2, 0, '琴键', /7×7=49.*5×7=35/);
     await send(2, 0, '琴键');
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -276,6 +341,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.equal(sent, pageAnswers.length);
     await reopen('重进四题勋章');
     await direct(2, 0, 1);
+    await tapPianoCell(2);
     await shot('保留琴键旧笔');
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });

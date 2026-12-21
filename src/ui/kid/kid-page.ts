@@ -3410,6 +3410,8 @@ ${libSource('table-reading')}
     const kind = readKind(m.k);
     RD.k = m.k; RD.s = RD.guide?.from ?? (kind === 'unit' ? 0 : m.s); RD.from = -1; RD.resume = false; RD.done = false; RD.stopAt = null;
     RD.one = englishBook() || kind === 'list' || (kind !== 'unit' && !going);
+    // 进页就点字时收起开场提示，避免它在每个字的间隙重新盖住「朗读」。
+    if (wordTable(m.k) && CV.ghostT) cvGhost(true);
     readGo();
   };
   /** 首次点朗读取窗内一块（块框对 LS.l.view）。一直听用顶栏时，正文仍从题名起。

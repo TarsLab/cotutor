@@ -263,6 +263,7 @@ async function list(title, first) {
     await reader.getByRole('button', { name: '接着读' }).waitFor();
     await play.tap();
     assert.equal(await play.textContent(), '接着读');
+    assert.equal(await teacher.getAttribute('data-reader'), '接着读', '主动暂停后老师签保留续读入口');
     await shot(title + '-停住');
     await settled();
     await checkItem(0, true);
@@ -273,9 +274,19 @@ async function list(title, first) {
     await hidden(reader);
   }
   if (table) {
+    // 记下两次检查之间的文字变化，避免漏掉只闪一帧的 loading。
+    await teacher.evaluate(el => {
+      window.readerLabels = [el.dataset.reader];
+      new MutationObserver(changes => {
+        for (const label of [...changes.map(c => c.oldValue), el.dataset.reader]) {
+          if (label !== window.readerLabels.at(-1)) window.readerLabels.push(label);
+        }
+      }).observe(el, { attributes: true, attributeFilter: ['data-reader'], attributeOldValue: true });
+    });
     // 等长静音可能共用一个音频编号（写字表前两组都是八个字），先核对实际组号。
     await checkItem(1);
     await sounding(await following);
+    assert.deepEqual(await page.evaluate(() => window.readerLabels), ['朗读中'], '自动换组时老师签不闪回朗读');
     assert.ok(await page.evaluate(() => window.bufferedGroups.has(window.tableAudio.src)), '换组直接播放已下载的录音');
     assert.ok(!await reader.isVisible() && !await again.isVisible());
     assert.equal(await page.evaluate(() => window.tableAudio.playbackRate), first ? 1.25 : 1);
@@ -305,6 +316,7 @@ async function list(title, first) {
     // 静音 WAV 没有校准表，轻点一个字仍按 item 请求。只听这一项，窗内整组留给后续点读。
     await settled();
     const rect = await current.locator('rect').first().boundingBox();
+    await teacher.evaluate(el => { window.readerLabels = [el.dataset.reader]; });
     const one = page.waitForResponse(r => r.ok() && new URL(r.url()).pathname === '/api/kid/textbook/read' && params(r).has('item'));
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height * 0.72);
     await sounding(await one);
@@ -313,6 +325,12 @@ async function list(title, first) {
     await settled();
     assert.ok(!await reader.isVisible() && !await playing.isVisible());
     assert.equal(await page.evaluate(() => window.tableAudio.ended), true);
+    assert.deepEqual(await page.evaluate(() => window.readerLabels), ['朗读中', '朗读'], '连读切点读只变一次，读完也不变');
+    await teacher.tap();
+    await reader.getByRole('button', { name: '接着读' }).waitFor();
+    await teacher.tap();
+    await hidden(reader);
+    assert.equal(await teacher.getAttribute('data-reader'), '朗读');
   } else if (title === '写字表') {
     // 下一组尚未备好时，点老师能取消。迟到的配音不得覆盖原来的选择。
     try {
@@ -320,6 +338,7 @@ async function list(title, first) {
       await page.waitForFunction(() => window.tableAudio.ended);
       await page.waitForTimeout(1000);
       assert.ok(!await notice.isVisible(), '自动换组短暂停顿时不打扰孩子');
+      assert.equal(await teacher.getAttribute('data-reader'), '朗读中');
       await notice.waitFor();
       assert.ok(!await reader.isVisible());
       await teacher.tap();

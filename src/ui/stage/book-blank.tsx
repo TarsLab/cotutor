@@ -30,12 +30,13 @@ export function BlankTarget(props: Props & { active: boolean; disabled: boolean;
 
 export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen> }) {
   const { cell, label, strokes, size, input: { down, move, end } } = props;
-  const { viewBox, unit, ratio } = blankBox(cell.box, size, strokes);
+  const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes);
   return <div className="bk-blank-desk">
-    <div className="bk-blank-window" style={{ aspectRatio: ratio }}>
+    <div className="bk-blank-window" style={{ aspectRatio: ratio }}
+      onPointerDown={e => down(e, cell.id, frame)} onPointerMove={move}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
       <svg className="bk-blank-zoom" data-cell={cell.id} data-size={size} viewBox={viewBox}
-        role="img" aria-label={label + '，放大书写格'} onPointerDown={e => down(e, cell.id)} onPointerMove={move}
-        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+        role="img" aria-label={label + '，放大书写格'}>
         {lines(props, unit * .024)}
       </svg>
       {!strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">

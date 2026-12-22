@@ -67,6 +67,66 @@ async function equation(page, svg) {
   }
 }
 
+// 从原书直接点 28÷4 的空进入。不能再点一遍题面来激活白框，前两处的 3 和 6 要原样保留。
+async function firstStroke(page, engine, pad, open, shot) {
+  const zoom = pad.locator('.bk-blank-zoom[data-cell="86.81-格17"]');
+  const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  const reopen = async () => {
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
+    await open();
+    await zoom.waitFor();
+  };
+  const old = await paths(pad.locator('.bk-page-field'));
+  assert.equal(old.length, 2);
+  await reopen();
+  assert.deepEqual(await paths(zoom), []);
+  // 模拟首屏的 SVG 变换暂不可用。仍用浏览器实际命中白框，Chromium 用笔尖，WebKit 用鼠标。
+  await zoom.evaluate(svg => { svg.getScreenCTM = () => null; });
+  const box = await zoom.boundingBox();
+  const pen = engine === 'chromium' && await page.context().newCDPSession(page);
+  const points = [[.27,.18], [.72,.18], [.5,.58], [.42,.84]];
+  try {
+    for (const [i, [u, v]] of points.entries()) {
+      const x = box.x + u * box.width, y = box.y + v * box.height;
+      if (pen) await pen.send('Input.dispatchMouseEvent', {
+        type: i ? 'mouseMoved' : 'mousePressed', pointerType: 'pen', x, y, button: i ? 'none' : 'left', buttons: 1, force: .6,
+      });
+      else {
+        await page.mouse.move(x, y);
+        if (!i) await page.mouse.down();
+      }
+    }
+    assert.equal((await paths(zoom)).length, 1, '刚进入白框，抬笔前已能看到第一笔');
+    if (pen) await pen.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', pointerType: 'pen', button: 'left', x: box.x + .42 * box.width, y: box.y + .84 * box.height,
+    });
+    else await page.mouse.up();
+  } finally {
+    if (pen) await pen.detach();
+  }
+  const saved = await paths(zoom);
+  assert.equal(saved.length, 1);
+  await reopen();
+  assert.deepEqual(await paths(zoom), saved);
+  assert.deepEqual(await paths(pad.locator('.bk-page-field')), [...old, ...saved]);
+  await shot('81-3.2-直接落笔重进');
+  // 让浏览器把抬笔送到框外，刚才保存的 7 不能被这条未完成的笔划覆盖，也不能锁住下一格。
+  await pad.locator('.bk-blank-window').evaluate(el => {
+    el.setPointerCapture = () => { throw new Error('模拟无法捕获指针'); };
+  });
+  await page.mouse.move(box.x + 60, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 120, { steps: 4 });
+  assert.equal((await paths(zoom)).length, 2);
+  await page.mouse.move(box.x - 12, box.y + 100);
+  await page.mouse.up();
+  assert.deepEqual(await paths(zoom), saved);
+  await pad.locator('.bk-blank-target').first().tap();
+  await pad.locator('.bk-blank-zoom[data-cell="86.81-格9"]').waitFor();
+  await reopen();
+}
+
 export async function probeLesson({ page, stage, shot, engine, tile, mathPage, sheet, tapBox, dragGrid, failures, speak }) {
   page.setDefaultTimeout(12000);
   const zones = pageZones(sheet.page), qs = new Map();
@@ -181,7 +241,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.equal(await pad.locator('.bk-page-field').count(), ids.length, '同一组题的空要同时看得见');
         const zoom = pad.locator('svg.bk-blank-zoom');
         const size = values.some(v => v.length === 2) ? 'wide' : 'square';
+        const direct = zone === '81-3.2';
+        if (direct) {
+          for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
+          await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot);
+        }
         for (const [j, id] of ids.entries()) {
+          if (direct && [1, 4, 8].includes(j)) continue;
           const cell = sheet.page + '.' + id;
           const written = await writeBlank(page, pad, cell, values[j]);
           assert.equal(await zoom.getAttribute('data-size'), values[j].length > 2 ? 'long' : size,

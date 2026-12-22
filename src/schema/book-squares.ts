@@ -3,7 +3,7 @@
  * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
  */
 import { activities as exercises } from './book-activity-data.ts';
-import { bookPlan as question } from './book-activity.ts';
+import { bookPlan as question, logicalCells } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -40,7 +40,10 @@ export const extraPaper = (zone: string) => !!question(zone)?.extra;
 export const pencilY = (zone: string) => question(zone)?.pencil;
 export const questionAnchor = (zone: string, box: number[]): [number, number] =>
   question(zone)?.anchor ?? [box[0] + 14.5, box[1] + 11.5];
-export const pageGroups = (zone: string): string[][] => question(zone)?.groups.map(g => g.slice()) ?? [];
+export function pageGroups(zone: string): string[][] {
+  const q = question(zone);
+  return q ? q.groups.map(g => logicalCells(q, g)) : [];
+}
 
 /** 同一问的不同触点可共用一行答卷。老师按触点找备课，批改按原页格名找原笔。 */
 export function pageParts(zone: string) {
@@ -48,7 +51,7 @@ export function pageParts(zone: string) {
   if (!q) return [];
   const all = q.groups.flat();
   return q.starts.map((start, i) => {
-    const cells = q.fields[i].map(index => all[index]);
+    const cells = logicalCells(q, q.fields[i].map(index => all[index]));
     return { zone, start, key: q.page + '.' + zone + '/' + start, cells: cells.map(id => q.page + '.' + id) };
   });
 }

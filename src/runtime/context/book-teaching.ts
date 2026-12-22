@@ -2,7 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
-import { activityPlan, answerKind } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, multiplesPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { pageGuide } from '../../schema/book-page-steps.ts';
@@ -74,7 +74,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   for (const page of zones) if (page.page === n) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });
   const q = found[0];
   if (found.length !== 1 || (!extraPaper(part.zone) && !q.regions?.some(r =>
-    n + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank'))) return;
+    n + '.' + r.id === s.cell && r.kind === 'write' && (r.cell === 'blank' || r.cell === 'table')))) return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
   if (n !== SQUARES_PAGE) {
@@ -93,7 +93,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const plan = divisionPlan(q.id);
     const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
     const topic = card ?? (writing && q.id === '74-2' ? '四和七的卡片' : hit ?? method.id);
-    const heading = activityPlan(q.id)?.heading;
+    const heading = activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading;
     const where = '课本第' + printed + '页' + name + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const notes = teachingNotes(q, hit);
     if (q.teacher?.teaching && !notes) return;
@@ -185,6 +185,14 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const plan = activityPlan(zone), share = plan?.layout === 'share' ? plan : undefined;
   const [, marks, layout] = lessonExtras(zone, share ? active : group);
   let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
+  const multi = multiplesPlan(zone);
+  if (multi) {
+    const kind = answerKind(zone, cell);
+    const label = kind === 'product' ? '一整道乘法算式，包含乘号和等号' : kind === 'digits'
+      ? active === 0 && (group > 0 || multi.motif === 'tangram') ? multi.motif === 'tangram' ? '表里的拼板块数' : '数轴上的落点' : '算式中的空'
+      : '口诀括号里的内容';
+    note += '这行第' + (active + 1) + '空，正在填' + label + '。';
+  }
   if (plan?.layout === 'quotient' || plan?.layout === 'dotFacts') {
     const labels = { fact: '整句口诀', character: '口诀里的空', product: '乘法算式', division: '除法算式', digits: '商' };
     note += '当前填写的是' + labels[answerKind(zone, cell)] + '。';

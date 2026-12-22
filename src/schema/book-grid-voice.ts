@@ -36,7 +36,10 @@ export function pageCues(zone: string, start?: number): string[] {
   if (zone === SQUARES_ZONE) return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
   const cues = new Set<string>();
   for (const at of start === undefined ? starts : [start]) {
-    for (const frame of lessonFrames(zone, at)) if (frame.speech) cues.add(frame.speech);
+    for (const frame of lessonFrames(zone, at)) {
+      if (frame.speech) cues.add(frame.speech);
+      for (const n of frame.counts ?? []) cues.add(n);
+    }
     for (const frame of pageGuide(zone, at)?.frames ?? []) {
       if ('speech' in frame) cues.add(frame.speech);
     }

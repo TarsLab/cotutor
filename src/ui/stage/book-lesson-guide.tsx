@@ -16,6 +16,7 @@ import './book-lesson-guide.css';
 interface Props {
   zone: string; start: number; voice: GridVoice;
   writeLabel?: string;
+  onNext?(start: number): void;
   onProgress(progress: SquareProgress): void;
   onLeave(write: boolean): void;
 }
@@ -41,8 +42,8 @@ function Demo({ lines }: { lines: string[] }) {
   </span>)}</>;
 }
 
-function Picture({ frame, paused, finished, complete }: {
-  frame: LessonFrame; paused: boolean; finished: boolean; complete(): void;
+function Picture({ frame, paused, finished, count, complete }: {
+  frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const contact = useRef<Contact | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
@@ -50,7 +51,7 @@ function Picture({ frame, paused, finished, complete }: {
   useLayoutEffect(() => { if (paused) cancel(); }, [paused]);
   const action = !paused && !finished && frame.action;
   return <button type="button" className={'bk-page-art' + (action ? ' bk-page-action' : '')}
-    disabled={!action} aria-label={frame.speech}
+    disabled={!action} aria-label={action && frame.next ? '接着学下一组' : frame.speech}
     onClick={e => { if (e.detail === 0 && action) complete(); }}
     onPointerDown={e => {
       if (!action || e.button !== 0 || contact.current) return;
@@ -66,10 +67,15 @@ function Picture({ frame, paused, finished, complete }: {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成事件没有实际指针 */ }
       contact.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx, dy, span };
       setPreview(0);
+      count(0);
     }}
     onPointerMove={e => {
       const d = contact.current;
-      if (d?.id === e.pointerId) setPreview(Math.max(0, Math.min(1, along(d, e) / d.span)));
+      if (d?.id === e.pointerId) {
+        const f = Math.max(0, Math.min(1, along(d, e) / d.span));
+        setPreview(f);
+        count(f);
+      }
     }}
     onPointerCancel={e => { if (contact.current?.id === e.pointerId) cancel(); }}
     onLostPointerCapture={e => { if (contact.current?.id === e.pointerId) cancel(); }}
@@ -82,8 +88,9 @@ function Picture({ frame, paused, finished, complete }: {
     }}>
     <span className="bk-lesson-title">{frame.title}</span>
     <svg viewBox="0 0 800 340" aria-hidden="true" textAnchor="middle">
-      <LessonIllustration frame={finished ? { ...frame, step: frame.step + 1 } : frame} fraction={preview ?? 0}/>
-      {action && preview === null && <TouchCue {...action}/>}
+      <LessonIllustration frame={frame} finished={finished} preview={preview}/>
+      {action && preview === null && <TouchCue {...(frame.phase === 'jump' && action.gesture !== 'tap'
+        ? { ...action, rise: 34 } : action)}/>}
     </svg>
     <span className="bk-lesson-caption">{frame.caption}</span>
     <span className="bk-lesson-answer" aria-label={frame.demo ? '老师示范' : undefined}>
@@ -92,11 +99,13 @@ function Picture({ frame, paused, finished, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeave }: Props) {
+export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeave, onNext }: Props) {
   const frames = useMemo(() => lessonFrames(zone, start), [zone, start]);
   const [index, setIndex] = useState(0);
   const [acted, setActed] = useState(-1);
   const [spoken, setSpoken] = useState(-1);
+  const [counted, setCounted] = useState(-1);
+  const tally = useRef({ index: -1, n: 0 });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const frame = frames[index];
   const callbacks = useRef({ onProgress, onLeave });
@@ -119,19 +128,37 @@ export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeav
     return () => { stopped = true; cancel(); };
   }, [voice, frame, index]);
   useLayoutEffect(() => {
-    if (!paused && spoken === index && frame && !frame.demo && (!frame.action || acted === index)) setIndex(index + 1);
-  }, [frame, index, spoken, acted, paused]);
+    if (!paused && spoken === index && frame && !frame.demo && (!frame.action || acted === index)
+      && (!frame.counts || counted === index)) setIndex(index + 1);
+  }, [frame, index, spoken, acted, counted, paused]);
   if (!frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const ready = frame.demo && spoken === index;
+  const next = ready && onNext ? frame.next : undefined;
+  // 快划要补齐中间几个数。划回去再划过来不重复念，松手后等最后一个数念完才换图。
+  function count(fraction: number) {
+    const ticks = frame.counts;
+    if (!ticks?.length || voice.isPaused()) return;
+    if (tally.current.index !== index) tally.current = { index, n: 0 };
+    const end = Math.round(fraction * (ticks.length - 1)) + 1;
+    while (tally.current.n < end) {
+      const clip = voice.speak(ticks[tally.current.n++]);
+      if (tally.current.n === ticks.length) void clip.then(() => setCounted(index));
+    }
+  }
   return <section className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
     data-demo-lines={frames.at(-1)?.demo?.length}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <Picture key={index} frame={frame} paused={paused} finished={acted === index}
-      complete={() => { if (!voice.isPaused()) setActed(index); }}/>
+    <Picture key={index} frame={next ? { ...frame, action: next.action } : frame}
+      paused={paused} finished={acted === index} count={count}
+      complete={() => {
+        if (voice.isPaused()) return;
+        if (next) onNext?.(next.start);
+        else { count(1); setActed(index); }
+      }}/>
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={() => onLeave(false)}>收起</button>
     <footer className="bk-paper-actions">
       {ready && <button type="button" className="bk-page-submit bk-lesson-write" disabled={paused}

@@ -71,9 +71,27 @@ export async function writeNumber(page, pad, value) {
   assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
 }
 
+// 口诀用多笔汉字，不能用几个阿拉伯数字替代。连写整句时仍由浏览器逐笔落下、提起。
+const characters = {
+  一: [[[1,5],[9,4.5]]],
+  二: [[[2,3],[7,2.6]], [[1,7],[9,6.6]]],
+  三: [[[2,2],[8,1.5]], [[3,5],[7,4.5]], [[1,8],[9,7.5]]],
+  四: [[[1,2],[1,9]], [[1,2],[9,1.5],[9,9]], [[4,2],[4,4],[3.5,5],[2,6.5]], [[6,2],[6,5],[6.5,5.5],[8,5.5]], [[1,8.5],[9,8]]],
+  五: [[[2,1.5],[8,1]], [[5,1.5],[3,8]], [[2,4],[7,3.8],[6.5,8]], [[1,8.5],[9,8]]],
+  六: [[[4,1],[5,2]], [[1,4],[9,3.5]], [[4,5.5],[3,7],[1,9]], [[6,5.5],[8,7.5],[9,9]]],
+  七: [[[1,5],[9,3]], [[4,1],[4,8],[5,9],[8,9],[9,7]]],
+  八: [[[4,3],[3,6],[1,9]], [[5,1],[7,6],[9,9]]],
+  九: [[[4,1],[4,4],[3.5,6],[3,7.5],[1,9]], [[1,4],[7,3],[6,8],[7,9],[9,9],[9,7]]],
+  十: [[[1,4.5],[9,4]], [[5,1],[5,9]]],
+};
+function characterInk(value) {
+  const ink = [...value].flatMap((c, i) => characters[c].map(stroke => stroke.map(([x, y]) => [x + 11 * i, y])));
+  return { ink, width: 11 * value.length - 1, height: 10 };
+}
+
 // 长格用同一尺寸写完一句口诀或整道算式，除号的两个点也要成为独立的一笔。
 async function writeLine(page, zoom, rect, value) {
-  const { ink, width, height } = demoInk(value);
+  const { ink, width, height } = demoInk(value) ?? characterInk(value);
   const scale = Math.min(.9 * rect.width / width, .8 * rect.height / height);
   for (const stroke of ink) {
     for (const [i, [x, y]] of stroke.entries()) {
@@ -102,20 +120,7 @@ export async function writeBlank(page, pad, id, value) {
     rect.y + rect.height <= viewport.height, '放大格须足够高且完整露出 ' + JSON.stringify(rect));
   const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
   assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
-  if (value === '二' || value === '五') {
-    // 第 42 页用双横的「二」和四笔的「五」模拟课本里的口诀，和上一行的阿拉伯数字分开。
-    const lines = value === '二'
-      ? [[[.33,.32],[.58,.28]], [[.15,.72],[.78,.66]]]
-      : [[[.23,.2],[.78,.18]], [[.49,.2],[.34,.8]], [[.2,.46],[.7,.44],[.64,.8]], [[.12,.82],[.88,.78]]];
-    for (const line of lines) {
-      for (const [i, [x, y]] of line.entries()) {
-        await page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height);
-        if (!i) await page.mouse.down();
-      }
-      await page.mouse.up();
-    }
-    assert.equal(await zoom.locator('path').count(), lines.length);
-  } else if (size === 'long') await writeLine(page, zoom, rect, value);
+  if (size === 'long' || characters[value[0]]) await writeLine(page, zoom, rect, value);
   else await writeNumber(page, zoom, value);
   assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');
   const written = await paths(zoom);

@@ -62,7 +62,8 @@ import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-squ
 import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, extraPaper, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
-import { practicePage, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
+import { multiplesPlan } from '../../schema/book-activity.ts';
+import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
 import { PageGuide } from './book-page-guide.tsx';
@@ -736,9 +737,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
 
   // ---- 课本上的田字格:孩子写的字缩进格里;点空格开写字格 ----
   /** 这一课几页上的田字格(场景坐标);文字层还没拉下来是空的 */
-  const cellsHere = (): SceneCell[] => {
+  const cellsHere = (): WritingCell[] => {
     const g = geo.current, p = lessonPage(latest.current);
-    return g && (p?.kind === 'book' || p?.kind === 'workbook') ? bookCellsOf(g.lines, g.sheets, g.zones ?? []) : [];
+    return g && (p?.kind === 'book' || p?.kind === 'workbook') ? joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones) : [];
   };
   /** 孩子在格里写的字:格里的坐标(长边 = CELL_UNIT)照格的框缩放 */
   const cellPaths = (c: SceneCell, strokes: [number, number][][]): [number, number][][] => {
@@ -756,6 +757,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     for (const c of cellsHere()) {
       const st = written[c.id];
       if (!st?.length) continue;
+      if (c.equation) {
+        const [l, t, r, b] = c.box;
+        out.push(el('rect', { x: String(l - 2), y: String(t - 2), width: String(r - l + 4), height: String(b - t + 4), fill: '#fff' }));
+      }
       const w = String(cellWidth(c));
       for (const pts of cellPaths(c, st)) out.push(el('path', { d: pathD(pts.length === 1 ? [pts[0], [pts[0][0] + 0.1, pts[0][1]]] : pts), fill: 'none', stroke: WRITE_INK, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'data-cell': c.id }));
     }
@@ -1619,7 +1624,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const groupCells = groupIds?.map(id => paperCell(id)!);
   // 同一空可能同时关联看图总讲、整组演示和单独一问。答卷优先选这一空的专讲，其次选离作答最近的演示。
   const matches = pad && selected ? selected.parts.filter(p => p.cells.includes(writingCell)).reverse() : [];
-  const part = pad ? matches.find(p => p.cells.length === 1) ?? matches[0]
+  // 末尾的观察规律借用最后一行，不要挤掉这一行自己的讲解。
+  const explainRow = selected && multiplesPlan(selected.zone)?.motif === 'plum' && matches.length > 1 &&
+    matches[0].start === selected.parts.at(-1)?.start;
+  const part = pad ? matches.find(p => p.cells.length === 1) ?? matches[explainRow ? 1 : 0]
     : selected?.parts.find(p => p.key === learning?.key);
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const writingGroup = squarePad ? 0 : group;
@@ -1636,7 +1644,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [page?.id, squareTop, onSquareFocus]);
   const grading = useSquareGrade(squares ? gridSession : undefined, page?.id, geo.current?.revision);
   const squareIndexNow = squarePad && squares ? squares.cells.indexOf(writingCell) : squareAt;
-  const squareCell = part ? pad ? writingCell : learning?.cell ?? part.cells[0] : squares?.cells[squareIndexNow];
+  const squareCell = part ? pad ? writingCell : learning?.cell && part.cells.includes(learning.cell) ? learning.cell : part.cells[0] : squares?.cells[squareIndexNow];
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
   const remember = selected ? grades[selected.zone].remember : grading.remember;
@@ -2610,6 +2618,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.strokeStyle = WRITE_INK;
     for (const c of cellsHere()) {
       if (!written[c.id]?.length) continue;
+      if (c.equation) {
+        const [l, t, r, b] = c.box;
+        ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(l - 2, t - 2, r - l + 4, b - t + 4); ctx.restore();
+      }
       ctx.lineWidth = cellWidth(c);
       for (const st of cellPaths(c, written[c.id])) drawStroke(ctx, st);
     }
@@ -3120,6 +3132,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
         {part && voice && !pad && newLesson ? <LessonGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           writeLabel={grades[part.zone].medal ? '看答卷' : written(part.zone) ? '接着写' : '我来写'}
+          onNext={start => {
+            const next = selected.parts.find(p => p.start === start);
+            if (next) setLearning({ key: next.key, cell: learning?.cell });
+          }}
           onProgress={squareProgress} onLeave={leavePageGuide} />
         : part && voice && !pad ? <PageGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           writeLabel={grades[part.zone].medal ? '看答卷' : written(part.zone) ? '接着写' : '我来写'}
@@ -3177,7 +3193,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={pad.id} ref={groupEl} voice={voice}
           zone={writingZone} group={writingGroup} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           size={geo.current?.blankSizes?.[writingZone]?.[writingGroup] ?? 'wide'}
-          start={pad.id} cells={groupCells} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
+          start={pad.id} cells={groupCells} paperCell={paperCell} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
           onGuide={() => learnNumber(writingZone)}
           onNext={nextGroup !== undefined ? () => openQuestion(writingZone, nextGroup) : undefined}
           onWrite={writeInGroup} save={(id, strokes) => onCell?.(id, strokes, null, true, true)}

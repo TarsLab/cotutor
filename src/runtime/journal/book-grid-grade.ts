@@ -2,7 +2,8 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
-import { answerKind } from '../../schema/book-activity.ts';
+import { num } from '../../schema/book-lesson-story.ts';
+import { answerKind, multiplesPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, pageNumber, PIANO_ZONE, PIANO_WORK, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -106,6 +107,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const text = lines[j].normalize('NFKC').replace(/\s/g, '');
     if ((style === 'fact' || style === 'mixed') && /^[一二三四五六七八九十得0-9]+$/.test(text)) result[i] = text;
     else if ((style === 'equation' || style === 'mixed') && /^\d{1,2}[×÷xX*/]\d{1,2}=\d{1,2}$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
+    // 算式格里只写了得数，能读清也仍然缺算式。单独重交和同组交卷应给出相同结论。
+    else if (style === 'equation' && /^\d{1,2}$/.test(text)) result[i] = text;
     else if (style === 'digits' && /^\d+$/.test(lines[j])) result[i] = lines[j];
   });
   return result;
@@ -118,6 +121,8 @@ function matchesWritten(rule: SquareRule, cell: string, read: string | null) {
   if (read === expected || anotherReading(rule.zone, cell, read)) return true;
   const kind = answerKind(rule.zone, cell);
   if (kind !== 'fact' && kind !== 'character' && divisionPlan(rule.zone)?.layout !== 'array') return false;
+  // 只补口诀后半句时，「十四」「四十」也可写成 14、40。整句仍须给出两个乘数。
+  if (kind === 'fact' && multiplesPlan(rule.zone) && /^[1-9]\d?$/.test(read)) return num(+read) === expected;
   const number = (v: string) => v.replace(/([一二三四五六七八九])十([一二三四五六七八九])/g, '$1$2')
     .replace(/[一二三四五六七八九]/g, s => String('零一二三四五六七八九'.indexOf(s)));
   return (/^\d+$/.test(read) || expected.length === 1) && number(read) === number(expected);

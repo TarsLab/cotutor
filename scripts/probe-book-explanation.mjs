@@ -8,7 +8,8 @@
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
- * --squares --lesson-page 34|39|42|74|79|81|82 验整页跟学与独立交卷。34、39、42 页需 --pack 传整册讲稿。
+ * --squares --lesson-page 34|39|42|73|74|75|77|79|81|82 验整页跟学与独立交卷。34、39、42 页需 --pack 传整册讲稿。
+ * 第 75 页三八一组会先写错整道算式的积，重进确认笔迹，再交卷、订正和复核。
  * 第 42 页可加 --retry-42，第一列先交互相矛盾的商 3 和口诀「二」，再改商、补齐其余空。
  * --squares --page76 验同页另四题的跟做、按组交题、改写、勋章和回读。加 --ink-http 只看课本，省略按住提问。
  * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。加 --ink-http 验只看课本时的慢网和重试。
@@ -35,7 +36,8 @@ if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(en
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
-if (opt('--lesson-page') && (!squares || ![34, 39, 42, 74, 79, 81, 82].includes(mathPage))) throw new Error('--squares --lesson-page 34|39|42|74|79|81|82');
+const lessonPages = [34, 39, 42, 73, 74, 75, 77, 79, 81, 82];
+if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');

@@ -6,7 +6,8 @@
 import { PAGE_STARTS, type PagePart, type SquareProgress } from './book-squares.ts';
 import { DIVISION_INPUTS, DIVISION_MISSING, divisionPlan } from './book-division.ts';
 import { count, drag, multiplicationFact, num, product, quotient, story, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { activityPlan } from './book-activity.ts';
+import { activityPlan, multiplesPlan } from './book-activity.ts';
+import { multiplesReveal, multiplesSteps, type MultiplesPicture } from './book-multiples-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
 export { multiplicationFact } from './book-lesson-story.ts';
 
@@ -18,6 +19,7 @@ export type DivisionPicture =
 export type LessonPicture =
   | DivisionPicture
   | SharingPicture
+  | MultiplesPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
   | { kind: 'berries' }
   | { kind: 'columns'; each: number; groups: number }
@@ -38,6 +40,10 @@ export interface LessonFrame {
   caption: string;
   action?: Action;
   demo?: string[];
+  // 按手指经过的顺序念，和整句配音共用当前小问的声音队列。
+  counts?: string[];
+  // 终帧仍在纸上等孩子。只有点图上的下一组，才换到下一问的备课和配音。
+  next?: { start: number; action: Action };
 }
 
 // 教具坐标系为 800 × 340。动作的起点和终点也供舞台摆放图形，用同一条线算手势进度。
@@ -290,6 +296,8 @@ function dotFacts(rows: number, cols: number, index: number) {
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  const multiples = multiplesPlan(part.zone);
+  if (multiples) return multiplesReveal(multiples, part, step);
   const plan = activityPlan(part.zone);
   if (!plan || plan.layout === 'share') return;
   if (plan.layout === 'baskets') return part.cells.filter((_, i) => step >= basketReveal(part.cells.length > 1, i === 1));
@@ -330,6 +338,8 @@ function formulaCard(a: number, b: number) {
 export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
+  const multiples = multiplesPlan(zone);
+  if (multiples) return multiplesSteps(multiples, i);
   const activity = activityPlan(zone);
   switch (activity?.layout) {
     case 'share': return distribute(activity.item, activity.total, activity.parts[activity.fields[i][0]], i === 0);

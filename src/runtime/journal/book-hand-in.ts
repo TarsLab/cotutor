@@ -2,7 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { activityPlan, answerKind } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, multiplesPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
 import { jpegFromDataUrl, jpegInfo } from '../../shared/jpeg.ts';
@@ -47,7 +47,9 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       position = '第' + (1 + Math.floor(index / n)) + '组' + ['除法等号后', '口诀括号内', '“商是”后面'][index % n];
     }
     if (zone === '79-1.1') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
-    const what = divisionPlan(zone)?.layout === 'game' ? '整道算式' : labels[answerKind(zone, cell)];
+    const kind = answerKind(zone, cell), multiples = multiplesPlan(zone);
+    const what = divisionPlan(zone)?.layout === 'game' ? '整道算式'
+      : multiples && kind === 'fact' ? '口诀括号内手写的部分，印好的字不用抄' : labels[kind];
     return (i + 1) + '. ' + position + ' ' + what + ' [' + box.map(Math.round).join(',') + ']';
   });
   return [

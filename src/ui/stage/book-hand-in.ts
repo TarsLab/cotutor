@@ -79,7 +79,9 @@ function paperLayers(root: HTMLElement) {
     const rect = node.getBoundingClientRect();
     const { x, y, width: w, height: h } = rect;
     if (node instanceof SVGSVGElement || node instanceof HTMLInputElement) {
-      if (node.dataset.cell && w && h) cells.set(node.dataset.cell, rect);
+      // WebKit 对零宽 SVG 仍可能返回未缩放的坐标变换，不能把隐藏的旧笔铺到整张卷上。
+      if (!w || !h) return;
+      if (node.dataset.cell) cells.set(node.dataset.cell, rect);
       if (node instanceof SVGSVGElement) {
         layers.push({ rect, paint(ctx) {
           if (node.matches('.bk-page-field')) blank(ctx, node, rect);
@@ -98,7 +100,8 @@ function paperLayers(root: HTMLElement) {
       } });
       return;
     }
-    if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span')) {
+    if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
+      '.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {
         const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);

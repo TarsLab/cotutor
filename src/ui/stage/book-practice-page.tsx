@@ -3,8 +3,9 @@
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { activityPlan } from '../../schema/book-activity.ts';
+import { activityPlan, bookPlan, multiplesPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import type { SceneCell } from '../../chalk/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
 import { pageParts, pageGroups, extraPaper, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart, type SquareProgress } from '../../schema/book-squares.ts';
@@ -16,14 +17,33 @@ export function practicePage(guides: BookGuideArea[]) {
     if (zone === SQUARES_ZONE || pageNumber(zone) !== page) return [];
     const parts = pageParts(zone);
     const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
-    const ids = extraPaper(zone) ? [] : groups.flat();
+    const ids = extraPaper(zone) ? [] : bookPlan(zone)!.groups.flat();
     if (area.regions.length !== ids.length || ids.some(id => !area.regions.some(r =>
-      page + '.' + r.id === id && r.kind === 'write' && r.cell === 'blank'))) return [];
+      r.id === id && r.kind === 'write' && (r.cell === 'blank' || r.cell === 'table')))) return [];
     const steps = area.script.methods[0].steps;
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
     if (starts.length !== parts.length || parts.some((p, i) => starts[i] !== p.start)) return [];
     return [{ zone, area, parts, groups }];
   });
+}
+// 书上把「□○□＝□」印成四个格子。整行共用一支笔，触摸等号或任一格都落到同一答题框。
+export type WritingCell = SceneCell & { equation?: true };
+export function joinEquations(cells: SceneCell[], zones: string[] = []): WritingCell[] {
+  const lines = zones.flatMap(zone => {
+    const plan = multiplesPlan(zone);
+    return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
+  });
+  if (!lines.length) return cells;
+  const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
+  for (const line of lines) {
+    if (!line.every(id => byId.has(id))) continue;
+    const boxes = line.map(id => byId.get(id)!.box);
+    const box: Box = [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])),
+      Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+    byId.set(line[0], { id: line[0], box, kind: 'blank', equation: true });
+    for (const id of line.slice(1)) byId.delete(id);
+  }
+  return [...byId.values()];
 }
 type Question = ReturnType<typeof practicePage>[number];
 

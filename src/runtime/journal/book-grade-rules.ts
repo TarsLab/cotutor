@@ -3,7 +3,7 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { isDeepStrictEqual } from 'node:util';
-import { activityPlan, bookPlan } from '../../schema/book-activity.ts';
+import { activityPlan, bookPlan, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
@@ -99,6 +99,42 @@ export function anotherReading(zone: string, cell: string, value: string) {
   return i >= 0 && solutions(plan, i).includes(value);
 }
 
+// 从题面反算原格应有的值，再读示范。不能因示范少了乘号、错了积而放开一行有误的题。
+function multiplesAnswers(p: MultiplesPlan, zone: string, writes: { at: string; text: string }[]) {
+  const byId = new Map(writes.map(w => [w.at, w.text]));
+  if (byId.size !== writes.length || writes.length !== p.groups.flat().length) return;
+  const answers = new Map<string, string>();
+  const { factor: k, motif } = p;
+  for (const [i, group] of p.groups.entries()) {
+    const n = i + 2, total = String(k * n);
+    const values = group.map(id => byId.get(id));
+    if (motif === 'recall') {
+      if (values.some((v, j) => !v || !Array.from({ length: k }, (_, m) => multiplicationFact(m + 1, k))
+        .includes(p.gaps![j].replace('_', v)))) return;
+    } else {
+      const left = String(k), right = String(n), fact = num(n * k);
+      const expected = motif === 'tangram'
+        ? [total, total, ...(n > 2 && n < k ? [right] : []), ...(n < k ? [total] : []), fact]
+        : motif === 'plum'
+        ? [...(n > 2 ? [total] : []), right, total, ...(n < k ? [right, total] : []), fact]
+        : n === 2 ? [total, total, fact] : [total, left, '×', right, total,
+          ...(n < k ? [right, '×', left, total] : []), multiplicationFact(n, k)];
+      if (!isDeepStrictEqual(values, expected)) return;
+    }
+  }
+  for (const id of pageGroups(zone).flat()) {
+    const line = p.lines?.find(line => line[0] === id);
+    let value = byId.get(id)!;
+    if (line) {
+      const [a, sign, b, result] = line.map(key => byId.get(key)!);
+      if (sign !== '×' || +a * +b !== +result) return;
+      value = a + sign + b + '=' + result;
+    }
+    answers.set(p.page + '.' + id, value);
+  }
+  return answers;
+}
+
 /** 新讲稿的逐问备课、作答映射和起点必须与舞台同版。旧包保留已开放的题。 */
 export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefined {
   const cells = pageGroups(zone).flat();
@@ -117,9 +153,13 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   if (q.teacher?.activity) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
-  } else if (activity || q.teacher?.feedback) return;
+  } else if (activity || config.layout === 'multiples' || q.teacher?.feedback) return;
   const feedback = q.teacher?.feedback;
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(feedback && { feedback }) });
+  if (config.layout === 'multiples') {
+    const answers = multiplesAnswers(config, zone, method.steps.flatMap(s => s.write ?? []));
+    return answers && rule(answers);
+  }
   if (plan) {
     if (method.id !== plan.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
         starts.length !== plan.starts.length || starts.some((v, i) => v !== plan.starts[i])) return;

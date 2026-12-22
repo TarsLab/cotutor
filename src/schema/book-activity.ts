@@ -14,6 +14,18 @@ export function activityPlan(zone: string) {
   if (p && (p.layout === 'share' || p.layout === 'baskets' || p.layout === 'dotFacts' || p.layout === 'quotient')) return p;
 }
 
+export type MultiplesPlan = Extract<CompiledActivity, { layout: 'multiples' }>;
+export function multiplesPlan(zone: string): MultiplesPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'multiples') return p;
+}
+
+// 一道整式沿用第一个原格的键，书写、批改、作答记录都按这个键定位。
+export function logicalCells(p: CompiledActivity, ids: string[]) {
+  if (p.layout !== 'multiples' || !p.lines) return ids.slice();
+  return ids.filter(id => !p.lines!.some(line => line.slice(1).includes(id)));
+}
+
 export type AnswerKind = 'digits' | 'character' | 'fact' | 'product' | 'division';
 const dotFields: AnswerKind[] = ['fact', 'product', 'division'];
 export function answerKind(zone: string, cell: string): AnswerKind {
@@ -22,6 +34,11 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'multiples') {
+    if (p.motif === 'recall') return p.gaps![index].startsWith('_') ? 'character' : 'fact';
+    if (p.lines?.some(line => line[0] === id)) return 'product';
+    if (p.groups.some(g => g.at(-1) === id)) return 'fact';
+  }
   if (p.layout === 'dotFacts') return dotFields[index];
   if (p.layout === 'array' && p.long.includes(id)) return 'fact';
   if (p.layout === 'quotient' && index % (p.withResult ? 3 : 2) === 1) return 'character';

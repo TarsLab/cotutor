@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkZones } from '../src/schema/zones.ts';
-import { pageZones, pageGroups, extraPaper } from '../src/schema/book-squares.ts';
+import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book-squares.ts';
+import { multiplesPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { handIn, played } from './_book-hand-in.mjs';
@@ -18,7 +19,14 @@ const rows = {
   '42-1': ['2 二 5 五 2 二'], '42-2': ['6 4'], '42-3': ['4624 6×4=24 24÷6=4'], '42-4': ['4 4 4 6 6 6 5 5 5'],
   '39-1': ['3 6 2 3', '3 6 2 3'], '39-2': ['6 24 4 6', '3 9 3 3'],
   '39-3': ['5 2 10 5 2', '2 5 10 2 5'],
+  '73-4': ['14 14 14 十四', '21 21 3 21 二十一', '28 28 4 28 二十八',
+    '35 35 5 35 三十五', '42 42 6 42 四十二', '49 49 四十九'],
   '74-1.1': ['28 35 42 28 35 42'], '74-1.2': ['2 7 14', '7 3 21'],
+  '75-1': ['16 16 十六', '24 8×3=24 3×8=24 三八二十四', '32 8×4=32 4×8=32 四八三十二',
+    '40 8×5=40 5×8=40 五八四十', '48 8×6=48 6×8=48 六八四十八', '56 8×7=56 7×8=56 七八五十六', '64 8×8=64 八八六十四'],
+  '75-2': ['四十 十六 六十四 三 六 七'],
+  '77-1': ['2 18 2 18 十八', '27 3 27 3 27 二十七', '36 4 36 4 36 三十六', '45 5 45 5 45 四十五',
+    '54 6 54 6 54 五十四', '63 7 63 7 63 六十三', '72 8 72 8 72 七十二', '81 9 81 八十一'],
   '79-1.1': ['9 18 27 36 45 54 63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
   '79-1.3': [JSON.stringify({ item: '草莓', cakes: 7, equation: '3×7=21' })],
   '79-1.4': ['7 7 8 6 8 9'],
@@ -28,9 +36,14 @@ const rows = {
   '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
 const retry42 = process.argv.includes('--retry-42');
+const wrongProduct = '8×3=25';
 export function lessonAnswers(n) {
-  return pageZones(n + 5).flatMap(z => retry42 && z === '42-1'
-    ? ['3\n二', '2\n5\n五\n2\n二'] : rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
+  return pageZones(n + 5).flatMap(z => {
+    if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
+    const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
+    if (z === '75-1') answers.splice(1, 1, answers[1].replace('8×3=24', wrongProduct), '8×3=24');
+    return answers;
+  });
 }
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
@@ -38,6 +51,7 @@ const pageContent = {
   '34-1': [345, 158], '34-2': [460, 450], '34-3': [310, 708],
   '42-1': [199, 104], '42-2': [495, 251], '42-3': [235, 701], '42-4': [193, 833],
   '39-1': [478, 194], '39-2': [274, 444], '39-3': [225, 723],
+  '73-4': [282, 390], '75-1': [351, 126], '75-2': [204, 793], '77-1': [282, 263],
   '74-1.1': [194, 136], '74-1.2': [264, 295], '74-1.3': [375, 505], '74-2': [405, 860],
   '79-1.1': [479, 230], '79-1.2': [354, 410], '79-1.3': [312, 674], '79-1.4': [299, 833],
   '81-2': [258, 211], '81-3.1': [259, 518], '81-3.2': [758, 734], '81-3.3': [291, 842],
@@ -346,30 +360,44 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   // 临时家庭的配音替身返回静音 WAV。只有舞台真解码并开始播放才计数，防止仅靠无声节拍通过。
   const board = stage.locator('.bk-board');
   await shot(mathPage + '-打开');
+  const gesture = async action => {
+    await action.waitFor({ timeout: 22000 });
+    const { from, to } = await touchCue(action);
+    if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
+    else await page.touchscreen.tap(from.x, from.y);
+  };
   const follow = async (zone, start, button) => {
-    console.log(engine, zone, '跟着学', start);
-    const beforeVoice = await played(board), frames = lessonFrames(zone, start);
-    const label = start ? zone + '-指定空' : zone;
-    await button.tap();
-    await guide.waitFor();
-    assert.equal(await guide.getAttribute('data-zone'), zone);
-    assert.equal(await guide.getAttribute('data-start'), String(start));
-    if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-lesson-title').innerText(), /28\s*÷\s*4/);
-    await shot(label + '-跟学');
-    for (const frame of frames.filter(f => f.action)) {
-      const action = stage.locator('.bk-lesson-guide[data-step="' + frame.step + '"] .bk-page-action');
-      await action.waitFor({ timeout: 22000 });
-      const { from, to } = await touchCue(action);
-      if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
-      else await page.touchscreen.tap(from.x, from.y);
-    }
+    // 从原书进就按图标接着学到末组。从白框的题号求助，只看当前问的示范。
+    const chain = !start && multiplesPlan(zone);
+    let beforeVoice = await played(board), demos = 0;
     const write = guide.locator('.bk-lesson-write');
-    await write.waitFor({ timeout: 30000 });
-    assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
-    const starts = await played(board) - beforeVoice, speeches = frames.filter(f => f.speech).length;
-    assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
-    await shot(label + '-示范');
-    assert.equal(await medal(zone).count(), 0);
+    await button.tap();
+    for (;;) {
+      console.log(engine, zone, '跟着学', start);
+      const frames = lessonFrames(zone, start);
+      const label = start ? zone + (chain ? '-接着学' + start : '-指定空') : zone;
+      await stage.locator('.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]').waitFor();
+      if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-lesson-title').innerText(), /28\s*÷\s*4/);
+      await shot(label + '-跟学');
+      for (const frame of frames.filter(f => f.action)) {
+        await gesture(stage.locator('.bk-lesson-guide[data-step="' + frame.step + '"] .bk-page-action'));
+      }
+      await write.waitFor({ timeout: 30000 });
+      assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
+      const starts = await played(board) - beforeVoice;
+      const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
+      assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
+      await shot(label + '-示范');
+      assert.equal(await medal(zone).count(), 0);
+      demos++;
+      const next = frames.at(-1).next;
+      if (!chain || !next) break;
+      assert.ok(next.start > start, '每次接着学都进入下一问');
+      beforeVoice = await played(board);
+      await gesture(guide.locator('.bk-page-action'));
+      start = next.start;
+    }
+    if (chain) assert.equal(demos, chain.starts.length, '从第一问到最后一问，每一问都看到示范');
     await write.tap();
     await pad.waitFor();
     assert.equal(await pad.getAttribute('data-zone'), zone);
@@ -398,9 +426,17 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await page.setViewportSize({ width: 1024, height: 768 });
       await page.waitForTimeout(300);
     }
-    const groups = pageGroups(zone);
+    const groups = pageGroups(zone), past = [];
+    if (multiplesPlan(zone) && groups.length > 1) {
+      assert.equal(await pad.getAttribute('data-group'), String(groups.length - 1), '从末组的示范进入末组作答');
+      await pad.locator('.bk-page-close').tap();
+      await pad.waitFor({ state: 'detached' });
+      await tapBox(q.regions.find(r => r.id === groups[0][0]).box, false);
+      await pad.waitFor();
+    }
     for (const [i, ids] of groups.entries()) {
       const retry = retry42 && zone === '42-1';
+      const retryProduct = zone === '75-1' && i === 1;
       const cells = ids.map(id => sheet.page + '.' + id);
       const open = async () => {
         if (extraPaper(zone)) await pencil(zone).tap();
@@ -416,6 +452,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       }
       assert.equal(await pad.getAttribute('data-group'), String(i));
       console.log(engine, zone, '自己写', i);
+      if (multiplesPlan(zone)) {
+        // 数轴刻度的定位容器宽度为零，保留的原笔不能被 flex 压扁或混进本行交卷。
+        const visible = await pad.locator('.bk-times-past').evaluateAll(items => items.map(item => {
+          const { width, height } = item.getBoundingClientRect();
+          return { visible: width > 16 && height > 16, strokes: [...item.querySelectorAll('path')].map(p => p.getAttribute('d')) };
+        }));
+        assert.deepEqual(visible, past, zone + ' 上一组表格或数轴的笔迹完整可见');
+      }
       if (mathPage === 34 || (zone === '39-1' && !i) || (zone === '39-2' && i)) {
         const tray = pad.locator('[data-tray="0"]');
         await tray.tap();
@@ -518,11 +562,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           if (retry && j === 1) continue;
           if (direct && [1, 4, 8].includes(j)) continue;
           const cell = sheet.page + '.' + id;
-          const written = await writeBlank(page, pad, cell, values[j]);
-          assert.equal(await zoom.getAttribute('data-size'), values[j].length > 2 ? 'long' : size,
+          const value = retryProduct && j === 1 ? wrongProduct : values[j];
+          const written = await writeBlank(page, pad, cell, value);
+          if (!j && (zone === '73-4' || id.includes('数轴'))) past.push({ visible: true, strokes: written });
+          const long = value.length > 2 || (value.length === 2 && /\p{Script=Han}/u.test(value));
+          assert.equal(await zoom.getAttribute('data-size'), long ? 'long' : size,
             '同组数字共用一个尺寸，整句口诀和算式用长格');
           if (desk && !j) await checkWritingSpace(page, pad, desk, written, shot);
-          if (values[j].length > 2) await checkClearButton(page, pad);
+          if (long) await checkClearButton(page, pad);
           if (zone === zones[0] && !i && !j) {
             const check = async () => {
               assert.equal(await zoom.getAttribute('data-cell'), cell);
@@ -543,6 +590,30 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
             await open();
             await check();
           }
+        }
+        if (retryProduct) {
+          const ink = () => pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+          const before = await ink();
+          await pad.locator('.bk-page-close').tap();
+          await pad.waitFor({ state: 'detached' });
+          // 原书把两因数、符号、积印成四小格。点最右的积也应进同一行长格。
+          await tapBox(q.regions.find(r => r.id === '75-格4').box, false);
+          await zoom.waitFor();
+          assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
+          assert.equal(await zoom.getAttribute('data-size'), 'long');
+          const part = pageParts(zone).find(p => p.cells.includes(cells[1]));
+          await follow(zone, part.start, pad.locator('.bk-paper-number'));
+          assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
+          assert.deepEqual(await ink(), before, '重进和求助不会把错式换成老师的示范');
+          const response = await handIn(page, pad, q);
+          const grade = await response.json();
+          assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), cells);
+          assert.equal(grade.verdict, 'retry');
+          assert.deepEqual(cells.filter(id => !grade.passed.includes(id)), [cells[1]], '数轴、另一式和口诀都对，不能替孩子修正积');
+          assert.equal(grade.medal, false);
+          assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
+          await shot(zone + '-整式的积写错');
+          await writeBlank(page, pad, cells[1], values[1]);
         }
       }
       if (extraPaper(zone)) {
@@ -566,7 +637,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await shot('蛋糕-转屏后');
         await page.setViewportSize({ width: 1024, height: 768 });
       }
-      if (speak && i === 0 && (zone === zones[0] || extraPaper(zone) && zone !== '74-2')) {
+      if (speak && i === 0 && (zone === zones[0] || multiplesPlan(zone) || extraPaper(zone) && zone !== '74-2')) {
         const { run, root } = await speak(zone);
         if (zone === '74-1.3') assert.ok(run.prompt.includes('7×6连到42'));
         if (zone === '79-1.3') assert.ok(run.prompt.includes('一共有多少颗草莓'));
@@ -577,11 +648,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           assert.equal(notes.length, 1, zone + ' 只取当前小问的备课');
         }
         assert.ok(run.prompt.includes('教学重点') && run.prompt.includes('正在无提示作答') && run.boards.length);
-        if (mathPage === 81 || mathPage === 82) await checkAnswerInk(pad, root, run);
+        if (mathPage === 81 || mathPage === 82 || multiplesPlan(zone)) await checkAnswerInk(pad, root, run);
       }
       const response = await handIn(page, pad, q);
-      assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), retry ? cells.filter((_, j) => j !== 1) : cells,
-        '只交待批格的一份原笔，已通过的二留在图内但不重复判分');
+      const expected = retryProduct ? [cells[1]] : retry ? cells.filter((_, j) => j !== 1) : cells;
+      assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), expected,
+        '只交待批格的一份原笔，已通过的空留在图内但不重复判分');
       const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);

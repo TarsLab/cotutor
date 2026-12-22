@@ -8,7 +8,8 @@ import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
-import { activityPlan, answerKind } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, multiplesPlan } from '../../schema/book-activity.ts';
+import { MultiplesPaper } from './book-multiples-paper.tsx';
 import { ActivityPaper } from './book-activity-paper.tsx';
 import { DivisionPaper } from './book-division-paper.tsx';
 import { GridFigures, PageExercises } from './book-page-pad.tsx';
@@ -27,6 +28,7 @@ interface Props extends PaperImage {
   voice?: GridVoice;
   zone: string; group: number; start: string; size: BlankSize; cells: SceneCell[];
   written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
+  paperCell(id: string): SceneCell | undefined;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
   onSubmit(): void; onGuide(): void; onClose(): void; onNext?(): void;
 }
@@ -60,6 +62,9 @@ function picture(zone: string, group: number): Illustration | undefined {
     case '39-1': if (group) return ['小熊和苹果', 292, 126, 730, 236]; break;
     case '39-2': if (!group) return ['草莓', 215, 404, 795, 495]; break;
     case '39-3': return ['牙刷', 158, 679, 759, 769];
+    case '73-4': return ['七幅拼图', 194, 320, 837, 524];
+    case '75-1': return ['八朵花', 194, 58, 788, 294];
+    case '77-1': return ['九九消寒图', 192, 102, 430, 314];
     case '74-1.2': return ['月历', 148, 224, 381, 403];
     case '79-1.2': return group ? ['积木', 225, 495, 787, 588] : ['七巧板小鱼', 212, 371, 790, 453];
     case '79-1.3': return ['蛋糕', 154, 639, 907, 712];
@@ -101,10 +106,10 @@ function useWorkBox() {
 }
 
 export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper({
-  zone, group, start, size, cells, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
+  zone, group, start, size, cells, paperCell, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
 }, ref) {
   const plan = divisionPlan(zone);
-  const activity = activityPlan(zone);
+  const activity = activityPlan(zone), multiples = multiplesPlan(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3';
   const row = wholeGroup(zone), ids = cells.map(c => c.id);
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
@@ -255,7 +260,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const share = zone === '39-1' && !group ? { item: 'apple', total: 6, parts: 2 } as const
     : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
   const gesture = { image, blocked, onSave: storeMove };
-  const number = activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
+  const number = multiples?.badge ?? activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const zoom = !links && !cake && !oral && !blocked;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
@@ -269,10 +274,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         <div className="bk-lesson-heading">
           <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
             data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
-          {blank(activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
+          {blank(multiples?.heading ?? activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
+        {multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustration} paperCell={paperCell} at={at}/>
+          : activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
           plan={activity} field={field} illustration={illustration} at={at}/>
           : plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
         {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}

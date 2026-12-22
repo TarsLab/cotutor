@@ -3,14 +3,12 @@
  * 假声音不碰系统音色，也不连接老师或家庭目录。
  */
 import assert from 'node:assert/strict';
-import { gridClips, gridVoice } from '../src/app/http/grid-voice.ts';
-import { GRID_CUES, GRID_HZ, pageCues } from '../src/schema/book-grid-voice.ts';
+import { gridVoice } from '../src/app/http/grid-voice.ts';
+import { GRID_CUES, pageCues } from '../src/schema/book-grid-voice.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { PAGE_STARTS, pageNumber, SQUARES_PAGE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
-import { wavOfPcm } from '../src/shared/wav.ts';
-import { GridVoice } from '../src/ui/stage/book-grid-voice.ts';
 import { pianoDemo } from '../src/ui/stage/piano-demo.ts';
 
 assert.equal(pageGuide(SQUARES_ZONE, 0), undefined);
@@ -46,6 +44,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
         distinct.add(frame.speech);
       }
     }
+    assert.deepEqual(pageCues(zone, start), [...new Set(speech)]);
     assert.equal(plan.frames.at(-1)?.phase, 'fill');
     const lesson = plan.frames.filter(frame => !('demo' in frame));
     assert.equal(lesson.at(-2)?.phase, 'result');
@@ -89,11 +88,6 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     }
   }
   assert.deepEqual(cues, [...distinct]);
-  const audio = Buffer.concat(cues.flatMap((_, i) => [Buffer.alloc(GRID_HZ / 2, i + 1), Buffer.alloc(GRID_HZ * 2)]));
-  const clips = gridClips(wavOfPcm(audio, GRID_HZ), cues);
-  assert.ok(clips);
-  assert.deepEqual(Object.keys(clips), cues);
-  assert.equal(gridClips(wavOfPcm(audio, GRID_HZ), cues.slice(1)), null);
 }
 assert.equal(parts, 27);
 
@@ -118,16 +112,3 @@ for (const answer of full.answers) {
   assert.ok(answer.length >= 2);
   for (const [x, y] of answer.flat()) assert.ok(140 <= x && x <= 860 && y > 0 && y < 480);
 }
-
-const fetched: string[] = [];
-Object.assign(globalThis, { fetch: async (url: string) => {
-  fetched.push(new URL(url, 'http://localhost').searchParams.get('zone')!);
-  return { status: 200, json: async () => ({}) };
-} });
-const voice = new GridVoice('math', '76-1.1');
-voice.prepare('76-1.1');
-voice.prepare('76-1.2');
-await new Promise<void>(resolve => setImmediate(resolve));
-voice.prepare('76-1.2');
-voice.dispose();
-assert.deepEqual(fetched, ['76-1.1', '76-1.2']);

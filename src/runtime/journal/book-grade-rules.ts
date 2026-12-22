@@ -3,6 +3,8 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
+import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
+import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
 import { walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
@@ -16,6 +18,10 @@ export function gradingRows(zone: string) {
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   if (zone === LINKS || zone === CAKE || zone === PIANO_ZONE) return [];
+  const plan = divisionPlan(zone);
+  if (plan?.layout === 'game') return ['long'];
+  // 口诀的整句横线单独放大，口诀里的括号与商都是小格。
+  if (plan?.layout === 'array') return ['square'];
   return gradingRows(zone).map(group => group.every(id => answers.get(id)?.length === 1) ? 'square' : 'wide');
 }
 
@@ -39,11 +45,27 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const matches: Zone[] = [];
   walkZones(sheet.zones, z => { if (z.id === zone) matches.push(z); });
   const [q] = matches;
-  if (matches.length !== 1 || q.kind !== (zone === CARDS ? 'column' : 'problem')) return;
+  const plan = divisionPlan(zone);
+  if (matches.length !== 1 || q.kind !== (plan?.kind ?? (zone === CARDS ? 'column' : 'problem'))) return;
   if (sheet.page === SQUARES_PAGE ? zone !== SQUARES_ZONE && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const ids = gradingRows(zone).flat();
+  if (plan) {
+    const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
+    if (method.id !== plan.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
+        starts.length !== plan.starts.length || starts.some((v, i) => v !== plan.starts[i])) return;
+    if (plan.extra && q.regions?.length) return;
+    if (plan.layout === 'game') {
+      const [a, b] = plan.card, total = a * b;
+      const lines = [a + '×' + b + '=' + total, b + '×' + a + '=' + total, total + '÷' + a + '=' + b, total + '÷' + b + '=' + a];
+      return { zone, answers: new Map(ids.map((id, i) => [id, lines[i]])) };
+    }
+    if (plan.layout === 'meaning') {
+      const values = ['4', '8', '8', '4', '4', '8'];
+      return { zone, answers: new Map(ids.map((id, i) => [id, values[i]])) };
+    }
+  }
   if (zone === LINKS) {
     const tool = practiceTool(q.explanation, 0), lines = method.steps.at(-1)?.links;
     if (tool?.mode !== 'links' || tool.flowers.length !== ids.length || lines?.length !== ids.length) return;
@@ -67,7 +89,11 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   const answers = new Map<string, string>();
   for (const [i, cell] of cells.entries()) {
     const value = writes.find(w => w.at === cell)?.text;
-    if (!value || !/^\d{1,2}$/.test(value)) return;
+    if (!value) return;
+    if (plan?.layout === 'array') {
+      // 印刷横线必须对应图中的整句口诀，防止把别版的积当作口诀批改。
+      if (plan.long?.includes(cell) ? value !== multiplicationFact(plan.rows, plan.cols) : !/^[1-9一二三四五六七八九]$/.test(value)) return;
+    } else if (!/^\d{1,2}$/.test(value)) return;
     answers.set(ids[i], value);
   }
   return { zone, answers };
@@ -89,6 +115,10 @@ export function squareInputs({ zone }: SquareRule, work?: BookInk['ink'], oral?:
 
 /** 原书的括号与下面的除法必须描述同一种分法。牙刷的两个小问各自允许任选整除的装法。 */
 export function correctRow(zone: string, read: string[], expected: string[]) {
+  if (divisionPlan(zone)?.layout === 'game') {
+    // 同一句口诀的四道算式不分先后，不能把同一道式子写四次。
+    return read.length === expected.length && new Set(read).size === expected.length && read.every(s => expected.includes(s));
+  }
   if (read.length !== expected.length || read.some(x => !/^[1-9]\d?$/.test(x))) return false;
   if (zone === '39-3') {
     const [first, second, amount, divisor, quotient] = read;

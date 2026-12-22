@@ -102,9 +102,9 @@ export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeav
   const callbacks = useRef({ onProgress, onLeave });
   callbacks.current = { onProgress, onLeave };
   useEffect(() => {
-    voice.prepare(zone);
+    voice.prepare(zone, start);
     return () => voice.stop();
-  }, [zone, voice]);
+  }, [zone, start, voice]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onLeave(false);
     else callbacks.current.onProgress({ phase: frame.phase, step: frame.step });

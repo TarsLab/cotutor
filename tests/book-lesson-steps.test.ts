@@ -8,10 +8,10 @@ import { lessonFrames, lotusX, petalPoint, weekY } from '../src/schema/book-less
 import { PAGE_STARTS, pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
-const pages = [44, 79, 84];
+const pages = [44, 79, 84, 86, 87];
 const questions = pages.flatMap(pageZones);
-assert.equal(questions.length, 11);
-assert.equal(questions.flatMap(pageParts).length, 42);
+assert.equal(questions.length, 19);
+assert.equal(questions.flatMap(pageParts).length, 85);
 for (const zone of questions) {
   const all = new Set<string>();
   for (const start of PAGE_STARTS[zone]) {
@@ -98,3 +98,24 @@ assert.deepEqual(equations('79-1.4'), ['9 × 7 = 63', '3 × 7 = 21', '8 × 7 = 5
 assert.deepEqual(PAGE_STARTS['79-1.4'].map(s => lessonFrames('79-1.4', s)[0].title), [
   '9 × □ = 63', '3 × □ = 21', '□ × 7 = 56', '□ × 6 = 36', '5 × □ = 40', '□ × 8 = 72',
 ]);
+
+
+for (const [zone, vertical, equations] of [
+  ['81-2', true, ['7 × 8 = 56', '56 ÷ 8 = 7', '56 ÷ 7 = 8']],
+  ['82-1', false, ['6 × 9 = 54', '54 ÷ 9 = 6', '54 ÷ 6 = 9']],
+] as const) {
+  const directions = lessonFrames(zone, 0).flatMap(({ action: a }) =>
+    !a || a.gesture === 'tap' ? [] : [a.from[0] === a.to[0]]);
+  assert.deepEqual(directions, [vertical, !vertical, !vertical, vertical]);
+  assert.deepEqual(demo(zone, 0), equations);
+}
+assert.deepEqual(equations('81-3.2'), [
+  '7 × 3 = 21', '21 ÷ 7 = 3', '21 ÷ 3 = 7', '8 × 6 = 48', '48 ÷ 8 = 6', '48 ÷ 6 = 8',
+  '4 × 7 = 28', '28 ÷ 7 = 4', '28 ÷ 4 = 7',
+]);
+assert.deepEqual(equations('82-2.1').slice(-3), ['9 × 3 = 27', '27 ÷ 3 = 9', '27 ÷ 9 = 3']);
+assert.deepEqual(equations('82-2.2'), [
+  '24 ÷ 8 = 3', '48 ÷ 8 = 6', '16 ÷ 8 = 2', '40 ÷ 8 = 5',
+  '36 ÷ 9 = 4', '18 ÷ 9 = 2', '45 ÷ 9 = 5', '27 ÷ 9 = 3',
+]);
+assert.deepEqual(demo('82-3', 3), ['3 × 9 = 27', '9 × 3 = 27', '27 ÷ 3 = 9', '27 ÷ 9 = 3']);

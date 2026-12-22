@@ -3,6 +3,8 @@
  * 识图用固定转录，手势、笔迹保存、配音、批改、重进原书和勋章走正式链路。
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, questionAnchor, extraPaper } from '../src/schema/book-squares.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
@@ -16,9 +18,38 @@ const rows = {
   '79-1.1': ['9 18 27 36 45 54 63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
   '79-1.3': [JSON.stringify({ item: '草莓', cakes: 7, equation: '3×7=21' })],
   '79-1.4': ['7 7 8 6 8 9'],
+  '81-2': ['7856 7 8 8'], '81-3.1': ['4 8 8 4 4 8'],
+  '81-3.2': ['21 3 7 48 6 8 28 4 7'], '81-3.3': ['7 7 7 5 3 8'],
+  '82-1': ['9 6954'], '82-2.1': ['63 9 7 72 9 8 27 9 3'],
+  '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
+}
+
+// 附图下半张是答卷。按每个原题空的位置取内部像素，避开框线和旁边的印刷字。
+async function checkAnswerInk(pad, root, run) {
+  const counts = await pad.evaluate(async (paper, jpeg) => {
+    const img = new Image();
+    img.src = 'data:image/jpeg;base64,' + jpeg;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const rect = paper.querySelector('.bk-lesson-question').getBoundingClientRect();
+    const k = (img.width - 40) / rect.width, top = img.height - 12 - Math.ceil(k * rect.height);
+    return [...paper.querySelectorAll('.bk-page-field')].map(field => {
+      const box = field.getBoundingClientRect();
+      const x = 20 + (box.left - rect.left + box.width * .1) * k;
+      const y = top + (box.top - rect.top + box.height * .1) * k;
+      const pixels = ctx.getImageData(x, y, box.width * k * .8, box.height * k * .8).data;
+      let n = 0;
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 165 && pixels[i + 1] < 165 && pixels[i + 2] < 165) n++;
+      return n;
+    });
+  }, readFileSync(join(root, run.boards[0])).toString('base64'));
+  assert.ok(counts.length && counts.every(n => n >= 3), '提问时老师看得到卷上每一空的笔迹 ' + counts);
 }
 
 async function equation(page, svg) {
@@ -44,29 +75,50 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   const medal = zone => stage.locator('.bk-square-medal[data-earned=true][data-zone="' + zone + '"]');
   const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
   const number = zone => stage.locator('.bk-page-number[data-zone="' + zone + '"]');
-  const errors = [];
+  const errors = [], voices = new Set();
   page.on('response', res => {
     if (res.url().includes('/grid-grade?') && !res.ok()) errors.push(res.status() + ' ' + res.url());
+    if (!res.url().includes('/grid-voice?')) return;
+    const q = new URL(res.url()).searchParams;
+    if (q.get('tutor') === 'math-tutor' && res.status() === 200) voices.add(q.get('zone'));
+    else errors.push(res.status() + ' ' + res.url());
   });
+  assert.deepEqual(zones, [...qs.values()].filter(q => q.explanation).map(q => q.id), '要验这一页的全部题');
   for (const zone of zones) await number(zone).waitFor({ state: 'attached' });
+  // 临时家庭的配音替身返回静音 WAV。只有舞台真解码并开始播放才计数，防止仅靠无声节拍通过。
+  const board = stage.locator('.bk-board');
+  await board.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.lessonStarts = 0;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args);
+      if (this.buffer?.duration) window.lessonStarts++;
+      return result;
+    };
+  });
+  const played = () => board.evaluate(() => window.lessonStarts);
   await shot(mathPage + '-打开');
   for (const zone of zones) {
     console.log(engine, zone, '跟着学');
+    const beforeVoice = await played(), frames = lessonFrames(zone, 0);
     const q = qs.get(zone), [x, y] = questionAnchor(zone, q.box);
     await tapBox([x, y, x, y], false);
     await guide.waitFor();
     assert.equal(await guide.getAttribute('data-zone'), zone);
     assert.equal(await guide.getAttribute('data-start'), '0');
     await shot(zone + '-跟学');
-    for (const frame of lessonFrames(zone, 0).filter(f => f.action)) {
+    for (const frame of frames.filter(f => f.action)) {
       const action = stage.locator('.bk-lesson-guide[data-step="' + frame.step + '"] .bk-page-action');
-      await action.waitFor();
+      await action.waitFor({ timeout: 22000 });
       const { from, to } = await touchCue(action);
       if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
       else await page.touchscreen.tap(from.x, from.y);
     }
     const write = guide.locator('.bk-lesson-write');
-    await write.waitFor({ timeout: 22000 });
+    await write.waitFor({ timeout: 30000 });
+    assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
+    const starts = await played() - beforeVoice, speeches = frames.filter(f => f.speech).length;
+    assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
     await shot(zone + '-示范');
     assert.equal(await medal(zone).count(), 0);
     await write.tap();
@@ -128,11 +180,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.equal(values.length, ids.length);
         assert.equal(await pad.locator('.bk-page-field').count(), ids.length, '同一组题的空要同时看得见');
         const zoom = pad.locator('svg.bk-blank-zoom');
-        const size = values.every(v => v.length === 1) ? 'square' : 'wide';
+        const size = values.some(v => v.length === 2) ? 'wide' : 'square';
         for (const [j, id] of ids.entries()) {
           const cell = sheet.page + '.' + id;
           const written = await writeBlank(page, pad, cell, values[j]);
-          assert.equal(await zoom.getAttribute('data-size'), size, '同一组混合一、两位数时不按当前答案切换尺寸');
+          assert.equal(await zoom.getAttribute('data-size'), values[j].length > 2 ? 'long' : size,
+            '同组数字共用一个尺寸，整句口诀和算式用长格');
           if (zone === zones[0] && !i && !j) {
             const check = async () => {
               assert.equal(await zoom.getAttribute('data-cell'), cell);
@@ -155,11 +208,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         }
       }
       if (extraPaper(zone)) {
+        const paths = () => pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+        const original = await paths();
         await pad.locator('.bk-page-close').tap();
         await pad.waitFor({ state: 'detached' });
         await open();
         if (zone === '74-1.3') assert.equal(await pad.locator('.bk-lesson-links svg path').count(), 5);
-        else assert.ok(await pad.locator('.bk-lesson-oral').inputValue());
+        else if (cake || zone === '74-2') assert.ok(await pad.locator('.bk-lesson-oral').inputValue());
+        else assert.deepEqual(await paths(), original, '点页边铅笔重新展开后保留每个空的原笔');
       }
       await shot(zone + '-提交' + i);
       if (zone === '79-1.3') {
@@ -172,12 +228,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await shot('蛋糕-转屏后');
         await page.setViewportSize({ width: 1024, height: 768 });
       }
-      if (speak && i === 0 && (zone === zones[0] || zone === '74-1.3' || zone === '79-1.3')) {
-        const { run } = await speak(zone);
+      if (speak && i === 0 && (zone === zones[0] || extraPaper(zone) && zone !== '74-2')) {
+        const { run, root } = await speak(zone);
         if (zone === '74-1.3') assert.ok(run.prompt.includes('7×6连到42'));
         if (zone === '79-1.3') assert.ok(run.prompt.includes('一共有多少颗草莓'));
         if (zone === '39-1') assert.ok(run.prompt.includes('从左到右各有1、0个'));
         assert.ok(run.prompt.includes('教学重点') && run.prompt.includes('正在无提示作答') && run.boards.length);
+        if (mathPage === 81 || mathPage === 82) await checkAnswerInk(pad, root, run);
       }
       const posted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/grid-grade?') && r.ok() &&
         r.json().then(g => g.verdict !== 'pending'));

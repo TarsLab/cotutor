@@ -2,9 +2,10 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { pageGuide } from '../../schema/book-page-steps.ts';
-import { lessonFrames, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
+import { lessonFrames, multiplicationFact, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
 import { CAKE_QUESTION, decodeOral, extraPaper, lessonExtras, pageGroups, pageNumber, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
@@ -84,13 +85,16 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const frame = frames.find(f => f.step === s.step && f.phase === s.phase);
     if (writing ? s.step !== undefined : !frame) return;
     const [printed] = q.id.split('-');
-    const name = q.id === '74-2' ? '数学游戏' : '第' + q.id.slice(-1) + '题';
+    const name = questionName(q.id);
     const progress = writing
       ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
       : '跟着学，画面是「' + frame!.summary + '」。' + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
-    const where = '课本第' + printed + '页' + name + '「' + (hit ?? method.id) + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
+    const plan = divisionPlan(q.id);
+    const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
+    const topic = card ?? hit ?? method.id;
+    const where = '课本第' + printed + '页' + name + '「' + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const teacher = ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
-      '示例只供核对，不直接报答案：' + last.summary, checks[q.id],
+      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), checks[q.id],
       '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
     const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
     return { cell: s.cell, where: where + paper, teacher };
@@ -144,6 +148,14 @@ const checks: Record<string, string> = {
   '79-1.1': '花心的9固定，沿同一瓣从里到外找另一个乘数和积。',
   '79-1.2': '六条小鱼每条七块。七组积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
   '79-1.3': '先听孩子要问什么。图上七个蛋糕，每个三颗草莓、六小块。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
+  '81-2': '同一张七列八行的图，竖看每列八格共七列，横看每行七格共八行。先看孩子把哪一排当作一组，再联系七八五十六。',
+  '81-3.1': '看圆片图解释每个数。4×8 表示八列，每列四个。32÷8 是按行分，32÷4 是按列分。让孩子指给你看一组在哪里。',
+  '81-3.2': '保留同一张卡上的三个数。先指总数，再看除数是哪个数，商就是另一个乘数。',
+  '81-3.3': '乘号旁缺一个乘数时先看积，除法先找总数。把要填的数放回乘法检查。',
+  '82-1': '六行九列。横看每行九格共六行，竖看每列六格共九列。总数始终是五十四，除数是一组有几格。',
+  '82-2.1': '三列算式各用一句口诀。除法先从积出发，指着除数找另一个乘数，留意第三列的顺序。',
+  '82-2.2': '左边沿箭头除以八，右边除以九。先看孩子跟的是哪支箭头，再判断是看错除数还是不会求商。',
+  '82-3': '示范用七九或三九。自己写换成四七二十八，要写两道不同的乘法和两道不同的除法，顺序不限。不要把示范卡和孩子的卡混淆。',
   '79-1.4': '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
 };
 
@@ -165,7 +177,8 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
   if (group < 0) return '';
   const [, marks, layout] = lessonExtras(zone, group);
-  let note = '';
+  const active = pageGroups(zone)[group].findIndex(id => pageNumber(zone) + '.' + id === cell);
+  let note = divisionPlan(zone) ? '正在写本题第' + (active + 1) + '空。' : '';
   const bears = zone === '39-1' && group === 0;
   const items = cells[layout]?.[0];
   if (items && (bears || zone === '39-2' && group === 1)) {

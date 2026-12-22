@@ -23,6 +23,18 @@
 .bk-lesson-answer svg {
   display:inline-block; height:1.13em; width:auto; vertical-align:middle; color:#1b5ca7;
 }
+/* 口诀卡和方格题的多道算式同屏。方格题把乘法居中，两道除法并列，便于比较。 */
+.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"],[data-zone="82-3"]) .bk-lesson-answer {
+  display:grid; grid-template-columns:repeat(2,max-content); column-gap:1.4em; font-size:min(.94em,4.7vw);
+}
+.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"]) .bk-lesson-answer > span:first-child {
+  grid-column:1 / -1;
+}
+.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"]) .bk-lesson-answer {
+  width:min(100%, 113vh); grid-template-columns:repeat(2, 1fr); column-gap:0;
+}
+.bk-lesson-guide[data-zone="81-2"] .bk-lesson-answer > span:nth-child(2) svg,
+.bk-lesson-guide[data-zone="82-1"] .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
 @media (prefers-reduced-motion:no-preference) {
   .bk-lesson-answer > span { animation:bk-lesson-show .32s ease-out both; }
   .bk-lesson-answer path { animation:bk-lesson-ink .16s linear both; stroke-dasharray:1; }

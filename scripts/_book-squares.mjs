@@ -4,17 +4,21 @@
  */
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
-// 通用练习仍支持点排、主动提示和换图验证。只在它的临时测试包中改掉三图和琴键各一个格的编号，
+// 通用练习仍支持点排、主动提示和换图验证。在临时测试包中更换三图、琴键、方格和圆片的格号或讲法名，
 // 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
 export function genericGridPack(pack) {
-  const fixture = JSON.parse(pack.replaceAll('"76-格0"', '"76-通用格0"').replaceAll('"76-白键"', '"76-通用白键"'));
+  const fixture = JSON.parse(pack
+    .replaceAll('"76-格0"', '"76-通用格0"').replaceAll('"76-白键"', '"76-通用白键"')
+    .replaceAll('"81-格18"', '"81-通用格18"').replaceAll('"82-格10"', '"82-通用格10"')
+    .replaceAll('"横竖看圆片"', '"通用圆片"'));
   fixture.sha256 = jsonDigest(fixture.content);
   return JSON.stringify(fixture);
 }
 
 
-// 固定短句来自家庭缓存，不走假配音。把输出静音，保留 Web Audio 的真实时长和结束事件。
+// 临时家庭走本机配音替身。把输出静音，保留 Web Audio 的时长和结束事件。
 export async function prepareSquares(page) {
   // WebKit 走孩子在 iPad 上看到的动态指引，Chromium 沿用主探针的减少动态效果设置。
   if (page.context().browser().browserType().name() === 'webkit') await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -58,6 +62,20 @@ export async function writeNumber(page, pad, value) {
   assert.equal(await pad.locator(':scope > path').count(), value.length, '重写时没有叠上上一份字迹');
 }
 
+// 长格用同一尺寸写完一句口诀或整道算式，除号的两个点也要成为独立的一笔。
+async function writeLine(page, zoom, rect, value) {
+  const { ink, width, height } = demoInk(value);
+  const scale = Math.min(.9 * rect.width / width, .8 * rect.height / height);
+  for (const stroke of ink) {
+    for (const [i, [x, y]] of stroke.entries()) {
+      await page.mouse.move(rect.x + rect.width / 2 + (x - width / 2) * scale, rect.y + rect.height / 2 + (y - height / 2) * scale);
+      if (!i) await page.mouse.down();
+    }
+    await page.mouse.up();
+  }
+  assert.equal(await zoom.locator('path').count(), ink.length, value + ' 各笔都能保留');
+}
+
 // 直接点题面选空，放大格是唯一能写的地方。三套答题页都要在抬笔后保留选中位置和原笔。
 export async function writeBlank(page, pad, id, value) {
   const cell = '[data-cell="' + id + '"]';
@@ -73,8 +91,10 @@ export async function writeBlank(page, pad, id, value) {
   const viewport = page.viewportSize();
   assert.ok(rect.height >= 180 && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= viewport.width &&
     rect.y + rect.height <= viewport.height, '放大格须足够高且完整露出 ' + JSON.stringify(rect));
-  assert.ok(Math.abs(rect.width / rect.height - (size === 'square' ? 1 : 1.5)) < .04, '书写格比例 ' + id);
-  await writeNumber(page, zoom, value);
+  const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
+  assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
+  if (size === 'long') await writeLine(page, zoom, rect, value);
+  else await writeNumber(page, zoom, value);
   assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');
   const written = await paths(zoom);
   assert.deepEqual(await paths(target), written, '原题同步显示孩子的笔迹');

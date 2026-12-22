@@ -8,7 +8,7 @@ import type { BlankSize } from '../../schema/book-squares.ts';
 export function blankBox([l, t, r, b]: readonly number[], size: BlankSize, ink: BookInk['ink']) {
   const scale = CELL_UNIT / Math.max(r - l, b - t);
   const width = Math.round((r - l) * scale), height = Math.round((b - t) * scale);
-  const ratio = size === 'square' ? 1 : 1.5;
+  const ratio = size === 'long' ? 3.2 : size === 'square' ? 1 : 1.5;
   const h = Math.floor(Math.min(width / ratio, height)), w = Math.round(h * ratio);
   const x = Math.floor((width - w) / 2), y = Math.floor((height - h) / 2);
   const legacy = ink.some(line => line.some(([a, b]) => a < x || b < y || a > x + w || b > y + h));

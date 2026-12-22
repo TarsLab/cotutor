@@ -1574,7 +1574,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const [voice, setVoice] = useState<GridVoice>();
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
-    const player = new GridVoice(squareTutor, squares?.area.id ?? questions[0]?.zone);
+    const player = new GridVoice(squareTutor);
     setVoice(player);
     return () => player.dispose();
   }, [squareTutor, geoKey]);

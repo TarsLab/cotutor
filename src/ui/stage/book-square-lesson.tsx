@@ -2,10 +2,11 @@
  * 二上第 76 页三幅图在题干下原地放大。点括号后老师从摆法讲到得数，示范淡出才打开写字格。
  * 演示和填空分两次挂载，只通知课本切换，不把示范笔迹或数字交给孩子的写字格。
  */
+import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
+import { PAGE_STARTS, questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
@@ -57,6 +58,7 @@ export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Pro
   const leave = useRef(onLeave);
   leave.current = onLeave;
   useEffect(() => {
+    voice.prepare(SQUARES_ZONE, PAGE_STARTS[SQUARES_ZONE][modes.indexOf(tool.mode)]);
     onAction({ op: 'open', mode: tool.mode, tool });
     // 再听一遍时从印刷原图开始。服务端对尚未移动过的原图忽略此动作。
     onAction({ op: 'reset' });
@@ -112,10 +114,10 @@ export function SquareLesson({ tool, voice, onAction, onProgress, onLeave }: Pro
 
 /** 金色弧线逐空增加，题号一直可读。完成后仍在原位置，不挡下一题。 */
 export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuideArea; count: number; earned: boolean; total?: number }) {
-  const n = area.id === '74-2' ? '★' : area.id.slice(-1);
+  const n = divisionPlan(area.id)?.badge ?? (area.id === '74-2' ? '★' : area.id.slice(-1));
   if (!count) return null;
   const [x, top] = questionAnchor(area.id, area.box), y = area.top + area.sy * top;
-  return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={(area.id === '74-2' ? '数学游戏' : '第 ' + n + ' 题') + (earned ? '已通关' : '已完成 ' + count + ' 空')}
+  return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={(divisionPlan(area.id) ? questionName(area.id) : area.id === '74-2' ? '数学游戏' : '第 ' + n + ' 题') + (earned ? '已通关' : '已完成 ' + count + ' 空')}
     data-earned={earned} data-count={count} viewBox="0 0 60 72" style={{ left: x - 23, top: y - 23 }}>
     {earned && <path fill="#df7940" d="M15 44L9 69L20 64L25 71L30 51L36 71L41 64L52 69L45 44Z" />}
     <circle cx="30" cy="30" r="23" fill="#087fa9" stroke="#d6e5e7" strokeWidth="5" />

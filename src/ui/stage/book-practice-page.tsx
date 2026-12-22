@@ -2,6 +2,7 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
 import { pageParts, pageGroups, extraPaper, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart, type SquareProgress } from '../../schema/book-squares.ts';
@@ -62,8 +63,12 @@ export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | unde
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
   if (progress.phase === 'write' || progress.phase === 'submitted') return;
   // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
-  if (part.zone === '74-2' || part.zone === '79-1.3') {
-    remember(part.cells[0], { phase: 'group' });
+  if (part.zone === '74-2' || part.zone === '79-1.3' || divisionPlan(part.zone)?.layout === 'game') {
+    for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
+    return;
+  }
+  if (divisionPlan(part.zone)?.layout === 'array' && progress.phase === 'fill') {
+    for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, progress);
     return;
   }
   const step = progress.step ?? 0;
@@ -135,14 +140,14 @@ function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
 }
 
 function title(zone: string) {
-  return zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
+  return divisionPlan(zone) ? questionName(zone) + '，' : zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
 }
 
 function PageBlanks({ questions }: { questions: Question[] }) {
   return <div aria-hidden="true" style={{ pointerEvents: 'none', color: '#287085' }}>
     {questions.map(({ area, zone }) => {
       const { top, sy } = area;
-      if (zone !== '76-1.1' && zone !== PIANO_ZONE && zone !== '74-1.1') return null;
+      if (zone !== '76-1.1' && zone !== PIANO_ZONE && zone !== '74-1.1' && divisionPlan(zone)?.layout !== 'family') return null;
       return <div key={zone}>
         {area.regions.map(({ id, box: [l, t, r, b] }) =>
           <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{

@@ -6,6 +6,7 @@ import {
   LOTUS_FACTORS, LOTUS_PRODUCTS, columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
+import { DivisionIllustration } from './book-division-picture.tsx';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#144a58', green = '#10837c', mint = '#daf4ec', warm = '#ae4d12';
@@ -201,5 +202,7 @@ export function LessonIllustration({ frame, fraction }: { frame: LessonFrame; fr
     case 'cards': return <Cards step={step}/>;
     case 'petals': return <Petals {...picture} step={step} fraction={fraction}/>;
     case 'objects': return <Objects {...picture} step={step} fraction={fraction}/>;
+    case 'array': case 'machine': case 'formula':
+      return <DivisionIllustration picture={picture} step={step} fraction={fraction} demo={!!frame.demo}/>;
   }
 }

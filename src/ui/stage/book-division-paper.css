@@ -1,0 +1,66 @@
+/* 题面在书写格上方。横看一组乘除关系、竖看一张算式卡，转屏后组内顺序不变。 */
+.bk-division-model,.bk-division-families,.bk-division-machines,.bk-division-missing,.bk-division-game {
+  font:500 clamp(19px,min(3.15vw,4.45vh),39px)/1.25 -apple-system,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.bk-division-model,.bk-division-model .bk-division-rows > div,.bk-division-family > div,.bk-division-gap,
+.bk-division-machines,.bk-division-machines > div > div {
+  display:flex; align-items:center; justify-content:center; white-space:nowrap;
+}
+.bk-division-model {
+  gap:3vw; font-size:clamp(17px,min(2.55vw,3.7vh),33px);
+  --picture-size:min(22vw,30vh);
+}
+.bk-division-model .bk-lesson-picture { flex:none; margin:0; }
+.bk-lesson-paper[data-zone="81-3.1"] .bk-division-model { --picture-size:min(13vw,20vh); font-size:min(2.25vw,3.6vh); }
+.bk-division-rows { display:grid; gap:2vh; }
+.bk-division-model .bk-division-rows > div { gap:.18em; justify-content:flex-start; }
+.bk-division-rows > div > span:first-child { margin-right:.42em; }
+.bk-division-model .bk-blank-target,.bk-division-missing .bk-blank-target {
+  width:var(--blank); box-shadow:inset 0 0 0 1.5px #82969c; border-radius:5px;
+}
+.bk-division-gap .bk-blank-target { box-shadow:none; }
+.bk-division-line { display:inline-flex; }
+.bk-division-line .bk-blank-target {
+  width:calc(3.2 * var(--blank)); border-radius:5px; box-shadow:inset 0 -2px #7b9094;
+}
+.bk-division-families {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:min(2.2vw,26px);
+}
+.bk-division-family {
+  display:grid; justify-content:center; gap:1.6vh;
+  padding:2vh 0; border-radius:min(2.3vw,24px); background:#fff0e6;
+}
+.bk-division-family > div { justify-content:space-between; gap:.24em; }
+.bk-lesson-paper[data-zone="82-2.1"] .bk-division-family { background:#f1f7fa; }
+.bk-division-machines { gap:9vw; text-align:center; font-size:clamp(23px,3.8vh,34px); }
+.bk-division-machines > div > div { gap:1vw; margin-top:.6vh; }
+.bk-division-machines > div > div > span:first-child { min-width:2.5em; background:#fff7df; border-radius:.4em; padding:.15em 0; }
+.bk-division-machines > div > div > span:nth-child(2) { width:2em; color:#805b95; }
+.bk-division-machines .bk-blank-target { box-shadow:inset 0 0 0 1.5px #948760; border-radius:6px; background:#fffdf7; }
+.bk-division-game { display:grid; justify-items:center; gap:3.5vh; }
+.bk-division-game > span {
+  padding:.38em 1.1em; font-family:'Kaiti SC',STKaiti,serif; letter-spacing:.15em;
+  color:#704123; border:1px solid #eab999; background:#ffeada; border-radius:.35em; transform:rotate(-3deg);
+}
+.bk-division-game > div { display:grid; grid-template-columns:1fr 1fr; gap:3vh 6vw; }
+.bk-division-game .bk-blank-target { width:min(30vw,36vh); height:min(9.375vw,11.25vh); }
+.bk-lesson-paper:has(.bk-blank-zoom[data-size=long]) { --zoom-h:min(34.375vh,26vw,328px); }
+.bk-blank-window:has(.bk-blank-zoom[data-size=long]) { width:min(100%,calc(3.2 * var(--zoom-h))); height:auto; }
+@media (max-width:900px), (orientation:portrait) {
+  .bk-division-model { flex-direction:column; gap:2vh; --picture-size:min(25vw,21vh); font-size:clamp(17px,3.3vw,29px); }
+  .bk-lesson-paper[data-zone="81-3.1"] .bk-division-model { font-size:clamp(16px,3.1vw,29px); --picture-size:min(22vw,18vh); }
+  .bk-division-rows { gap:1.3vh; }
+  .bk-division-families { gap:1vw; font-size:clamp(15px,2.65vw,26px); }
+  .bk-division-families .bk-blank-target { width:calc(var(--blank) * 1.18); }
+}
+@media (max-width:640px) {
+  .bk-division-families { grid-template-columns:1fr; gap:1.2vh; }
+  .bk-division-family { grid-template-columns:repeat(3,1fr); padding:.4em; gap:.3em; }
+  .bk-division-family > div { flex-direction:column; }
+  .bk-division-rows > div { flex-wrap:wrap; }
+  .bk-division-machines { gap:4vw; font-size:18px; }
+  .bk-division-machines > div > div > span:nth-child(2) { width:1.5em; }
+  .bk-division-game .bk-blank-target { width:42vw; height:13vw; }
+  .bk-lesson-paper:has(.bk-blank-zoom[data-size=long]) .bk-blank-desk { padding-inline:12px; }
+}

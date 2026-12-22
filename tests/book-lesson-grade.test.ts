@@ -1,6 +1,6 @@
 /**
  * 数学课本按页验收填空、整行、连线和口述答卷。临时原页写合成笔迹，认字、读问题都由替身响应。
- * 74、79 页读取仓内样包。39 页构造三组原书格、触点与示范，不依赖家庭教材。
+ * 74、79、81、82 页读取仓内样包。39 页构造三组原书格、触点与示范，不依赖家庭教材。
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -38,7 +38,7 @@ function divide(id: string, digits: number[]): Zone {
 const sheets: ZonePage[] = [
   { page: 44, zones: [divide('39-1', [3, 6, 2, 3, 3, 6, 2, 3]), divide('39-2', [6, 24, 4, 6, 3, 9, 3, 3]),
     divide('39-3', [2, 5, 10, 2, 5, 5, 2, 10, 5, 2])] },
-  ...pack.content.pages.filter(p => p.page === 79 || p.page === 84).map(p => ({ page: p.page, zones: p.zones.map(unpack) })),
+  ...pack.content.pages.filter(p => [79, 84, 86, 87].includes(p.page)).map(p => ({ page: p.page, zones: p.zones.map(unpack) })),
 ];
 const rules = sheets.flatMap(sheet => pageZones(sheet.page).map(zone => {
   const rule = squareRule(sheet, zone);
@@ -46,11 +46,19 @@ const rules = sheets.flatMap(sheet => pageZones(sheet.page).map(zone => {
   assert.equal(squareRule({ ...sheet, page: sheet.page - 5 }, zone), undefined);
   return rule;
 }));
-assert.equal(rules.length, 11);
+assert.equal(rules.length, 19);
+const otherEdition = structuredClone(sheets.find(s => s.page === 86)!);
+const example = otherEdition.zones.find(z => z.id === '81-2')!;
+const line = example.explanation!.methods[0].steps.flatMap(s => s.write ?? []).find(w => w.at === '81-格18')!;
+line.text = '56';
+assert.equal(squareRule(otherEdition, example.id), undefined);
+check('口诀横线在另一版改成只写积时，回到普通讲解', true);
 const ruleFor = (zone: string) => rules.find(r => r.zone === zone)!;
 assert.deepEqual(Object.fromEntries(rules.map(rule => [rule.zone, blankSizes(rule)])), {
   '39-1': ['square', 'square'], '39-2': ['wide', 'square'], '39-3': ['wide', 'wide'],
   '74-1.1': ['wide'], '74-1.2': ['wide', 'wide'], '74-1.3': [], '74-2': ['wide'],
+  '81-2': ['square'], '81-3.1': ['square'], '81-3.2': ['wide'], '81-3.3': ['square'],
+  '82-1': ['square'], '82-2.1': ['wide'], '82-2.2': ['square'], '82-3': ['long'],
   '79-1.1': ['wide'], '79-1.2': ['wide', 'wide'], '79-1.3': [], '79-1.4': ['square'],
 });
 check('从同组最长写法确定书写格，只提供组的尺寸。连线和自由列式不用放大格', true);
@@ -72,6 +80,12 @@ for (const rule of rules) for (const part of pageParts(rule.zone)) {
   for (const cell of part.cells) {
     const placed = at('write', undefined, cell)!.where;
     assert.match(placed, /无提示作答/);
+    if (part.zone === '81-2') assert.match(placed, /第81页例4/);
+    if (part.zone === '82-1') assert.match(placed, /第82页例5/);
+    if (part.zone === '82-3') {
+      assert.match(placed, /数学游戏「四七二十八」/);
+      assert.doesNotMatch(placed, /七九|三九/);
+    }
     if (part.zone === '39-1' && part.start !== 4) assert.match(placed, /从左到右各有2、1个，未分3个/);
     if (part.zone === '74-1.3') assert.match(placed, /7×6连到42/);
     if (part.zone === '79-1.3') assert.match(placed, /七个蛋糕有多少小块/);
@@ -111,6 +125,51 @@ function question(zone: string) {
 }
 
 try {
+  for (const zone of ['81-2', '82-1']) {
+    const q = question(zone), [group] = q.rows;
+    await q.save(...group);
+    answer(zone === '81-2' ? '五十六\n七\n8\n8' : '9\n六九五十六');
+    const first = await q.grade(group);
+    assert.equal(first.verdict, 'retry');
+    assert.equal(first.passed.length, group.length - 1);
+    assert.equal(first.medal, false);
+    const fact = group[zone === '81-2' ? 0 : 1];
+    for (const wrong of ['五十六', '七八五六', '56', '七八五十六或六九五十四', '?']) {
+      answer(wrong);
+      assert.equal((await q.grade([fact])).medal, false);
+    }
+    answer(zone === '81-2' ? '七八五十六' : '6 9 54');
+    assert.equal((await q.grade([fact])).medal, true);
+    assert.doesNotMatch(calls.at(-1)!.prompt, /七八五十六|六九五十四|7856|6954/);
+    await q.save({ ...fact, strokes: other });
+    assert.equal((await q.grade()).passed.length, group.length - 1);
+  }
+  check('整句口诀可写汉字或数字，不能只写积。改一处保留其他空的凭据', true);
+
+  const game = question('82-3'), [equations] = game.rows;
+  assert.equal(sameSquareGroup(game.rule, equations.slice(0, 3)), false);
+  assert.equal(squareInputs(game.rule, undefined, '四七二十八'), false);
+  await game.save(...equations);
+  for (const wrong of ['4×7=28\n4×7=28\n28÷4=7\n28÷7=4', '7×9=63\n9×7=63\n63÷9=7\n63÷7=9', '28\n28\n7\n4', '4×7=28\n7×4=28\n28÷4=7\n28÷7=5']) {
+    answer(wrong);
+    assert.equal((await game.grade(equations)).medal, false);
+  }
+  answer('28÷7=4\n4 × 7 = 28\n28÷4=7\n7×4=28');
+  assert.equal((await game.grade(equations)).medal, true);
+  assert.doesNotMatch(calls.at(-1)!.prompt, /28|四七/);
+  await game.save({ ...equations[1], strokes: other });
+  assert.deepEqual((await game.grade()).passed, []);
+  check('独立游戏另抽卡，四道算式可换序但不能重复，改写撤回整张卡的凭据', true);
+
+  for (const zone of ['81-3.1', '81-3.2', '81-3.3', '82-2.1', '82-2.2']) {
+    const q = question(zone), [group] = q.rows;
+    await q.save(...group);
+    answer(group.map(item => q.rule.answers.get(item.cell)).join('\n'));
+    assert.equal((await q.grade(group)).medal, true);
+    assert.equal((await question(zone).grade()).medal, true);
+  }
+  check('圆片、算式组、补乘数和箭头求商按原题批改，重进保存勋章', true);
+
   for (const zone of ['74-1.1', '79-1.1', '79-1.4']) {
     const q = question(zone);
     assert.equal(q.rows.length, 1);

@@ -1,36 +1,76 @@
 /**
- * 用可辨别次序的合成波形检查第 76 页分句和播放。模拟 WebKit 挂起、收起时迟到的 ended，
- * 以及没有任何音色的平板。测试不使用真实配音、操作系统的声音或计时延迟。
+ * 数学跟学的家庭配音与播放。假百炼记录音色和短句，假 Web Audio 检查快划、暂停、
+ * 断网和收起途中迟到的声音，不访问真实配音、系统音色或家庭缓存。
  */
 import assert from 'node:assert/strict';
-import { gridClips, gridVoice } from '../src/app/http/grid-voice.ts';
-import { TutorSchema } from '../src/schema/config.ts';
+import { readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { gridVoice } from '../src/app/http/grid-voice.ts';
+import { cardVoice, TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
-import { GRID_CUES, GRID_HZ } from '../src/schema/book-grid-voice.ts';
-import { wavOfPcm } from '../src/shared/wav.ts';
+import { GRID_CUES, pageCues } from '../src/schema/book-grid-voice.ts';
+import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { GridVoice } from '../src/ui/stage/book-grid-voice.ts';
+import { startFakeTts } from './_fake-tts.ts';
+import { keysHome } from './_keys.ts';
 
-const gap = Buffer.alloc(GRID_HZ * 2);
-const parts = GRID_CUES.map((_, i) => Buffer.alloc(GRID_HZ / 2, i + 1));
-const audio = Buffer.concat(parts.flatMap(p => [p, gap]));
-const clips = gridClips(wavOfPcm(audio, GRID_HZ));
-assert.ok(clips);
-assert.deepEqual(Object.keys(clips), GRID_CUES);
-for (const [i, text] of GRID_CUES.entries()) {
-  const data = Buffer.from(clips[text], 'base64');
-  assert.ok(data.includes(parts[i]));
-  assert.ok(data.length < GRID_HZ);
+const home = keysHome({ payg: 'sk-test', workspaceId: 'test' });
+process.env.HOME = home;
+const tts = await startFakeTts();
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
+const tutors: Workspace['config']['tutors'] = {
+  english: TutorSchema.parse({ display: '外教', subject: '英语' }),
+  math: TutorSchema.parse({ display: '数学老师', subject: '数学', voice: 'qwen-audio-3.0-tts-plus-longyingsongliu' }),
+  'math-tutor': TutorSchema.parse({ display: '数学', subject: '数学' }),
+  other: TutorSchema.parse({ display: '另一位数学老师', subject: '数学', enabled: false, voice: 'off' }),
+};
+const ws = { config: { tutors }, dirs: { tts: join(home, '声音') } } as Workspace;
+const load = (change: Record<string, string> = {}) => gridVoice(ws, new URLSearchParams({
+  tutor: 'math', zone: SQUARES_ZONE, start: '0', cue: '0', ...change,
+}));
+try {
+  const invalid: Record<string, string>[] = [
+    { tutor: 'english' }, { tutor: 'missing' }, { tutor: 'other' }, { start: '1' }, { zone: 'constructor' },
+    { zone: '76-1.9' }, { cue: '' }, { cue: '-1' }, { cue: '500' }, { cue: 'abc' }, { cue: '4', start: '2' },
+  ];
+  for (const change of invalid) assert.equal((await load(change)).status, 404);
+  assert.equal(tts.requests.length, 0);
+  for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
+    assert.deepEqual([...new Set(starts.flatMap(start => pageCues(zone, start)))], pageCues(zone));
+    assert.deepEqual(pageCues(zone, -1), []);
+  }
+  const [first, parallel] = await Promise.all([load(), load({ text: '不能任意配音', voice: '换一个' })]);
+  assert.equal(first.status, 200);
+  assert.equal(first.cacheControl, 'no-store');
+  assert.equal(first.contentType, 'audio/mpeg');
+  assert.equal(await readFile(first.file!, 'utf8'), 'fake-mp3:' + tutors.math.voice + ':一');
+  assert.deepEqual(first, parallel);
+  assert.deepEqual(first, await load());
+  assert.equal(tts.requests.length, 1);
+  assert.equal(tts.requests[0].voice, tutors.math.voice);
+  assert.equal(tts.requests[0].model, 'qwen-audio-3.0-tts-plus');
+  const revoiced = await load({ tutor: 'math-tutor' });
+  assert.notEqual(first.file, revoiced.file);
+  assert.equal(tts.requests.at(-1)?.voice, cardVoice(tutors, 'math-tutor'));
+  tutors.math.voice = cardVoice(tutors, 'math-tutor');
+  assert.deepEqual(await load(), revoiced);
+  assert.equal(tts.requests.length, 2);
+  for (const zone of ['81-2', '82-1']) {
+    const start = PAGE_STARTS[zone].at(-1)!;
+    const clips = pageCues(zone, start);
+    const result = await load({ zone, start: String(start), cue: String(clips.length - 1) });
+    assert.equal(result.status, 200);
+    assert.equal(await readFile(result.file!, 'utf8'), 'fake-mp3:' + tutors.math.voice + ':' + clips.at(-1));
+  }
+  tutors.math.voice = 'fail';
+  assert.equal((await load()).status, 204);
+} finally {
+  await tts.close();
+  await rm(home, { recursive: true, force: true });
 }
-assert.equal(gridClips(wavOfPcm(audio, 16000)), null);
-assert.equal(gridClips(wavOfPcm(audio.subarray(parts[0].length), GRID_HZ)), null);
-assert.equal(gridClips(wavOfPcm(Buffer.from(''), GRID_HZ)), null);
-const tutors: Workspace['config']['tutors'] = { english: TutorSchema.parse({ display: '外教', subject: '英语' }) };
-const ws = { config: { tutors } } as Workspace;
-assert.equal((await gridVoice(ws, new URLSearchParams('tutor=english'))).status, 404);
-assert.equal((await gridVoice(ws, new URLSearchParams('tutor=missing'))).status, 404);
 
 class Source {
-  buffer?: { samples: Float32Array };
+  buffer?: { n: number };
   onended?: () => void;
   stopped = false;
   connect() {}
@@ -45,15 +85,16 @@ class FakeAudio {
   async resume() { resumes++; this.state = 'running'; }
   async suspend() { suspends++; this.state = 'suspended'; }
   async close() { closed++; }
-  createBuffer(_channels: number, size: number, hz: number) {
-    const samples = new Float32Array(size);
-    return { duration: size / hz, samples, getChannelData: () => samples };
-  }
+  async decodeAudioData(data: ArrayBuffer) { return { duration: .32, n: new Uint8Array(data)[0] }; }
   createBufferSource() { return new Source(); }
 }
 let now = 0;
 const timers = new Map<() => void, number>();
 function expireTimers() { for (const expire of [...timers.keys()]) expire(); }
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+const fetched: URLSearchParams[] = [];
+let release: () => void;
+let wait = Promise.resolve();
 Object.assign(globalThis, {
   performance: { now: () => now },
   AudioContext: FakeAudio,
@@ -61,30 +102,43 @@ Object.assign(globalThis, {
     setTimeout(fn: () => void, ms: number) { timers.set(fn, ms); return fn; },
     clearTimeout(fn: () => void) { timers.delete(fn); },
   },
-  fetch: async () => ({ status: 200, json: async () => clips }),
+  fetch: async (url: string) => {
+    const q = new URL(url, 'http://localhost').searchParams;
+    fetched.push(q);
+    await wait;
+    return { status: 200, arrayBuffer: async () => Uint8Array.of(Number(q.get('cue'))).buffer };
+  },
 });
 const voice = new GridVoice('math');
 voice.unlock();
-await new Promise<void>(r => setImmediate(r));
 assert.equal(resumes, 1);
+assert.equal(fetched.length, 0, '开书不会合成');
+voice.prepare(SQUARES_ZONE, 0);
+voice.prepare(SQUARES_ZONE, 0);
+assert.deepEqual(fetched.map(q => q.get('cue')), ['0', '1', '2']);
+assert.ok(fetched.every(q => q.get('zone') === SQUARES_ZONE && q.get('start') === '0'));
 const first = Promise.all(GRID_CUES.slice(0, 11).map(text => voice.speak(text)));
 for (let i = 0; i < 11; i++) {
+  await tick();
   assert.equal(played.length, i + 1);
-  const data = played[i].buffer!.samples;
-  assert.equal(data[Math.floor(data.length / 2)] * 32768, (i + 1) * 257);
+  assert.equal(played[i].buffer!.n, i);
   played[i].onended!();
 }
 await first;
 assert.equal(timers.size, 0);
 
+voice.prepare(SQUARES_ZONE, 5);
 const cancelled = Promise.all([voice.speak('转了四分之一圈。'), voice.speak('拼成了正方形，五个五。')]);
+await tick();
 const oldEnd = played.at(-1)!.onended!;
 voice.stop();
 await cancelled;
 assert.equal(played.length, 12);
 assert.ok(played.at(-1)!.stopped);
+voice.prepare(SQUARES_ZONE, 0);
 const next = voice.speak('一');
 oldEnd();
+await tick();
 assert.equal(timers.size, 1);
 // Safari 暂停播放、没有 ended 时仍要完成，避免下一步卡住。
 expireTimers();
@@ -98,8 +152,9 @@ assert.equal(played.length, 13);
 
 // 提问挂起当下这段音频。提问前排队的和提问时入队的都不能抢答，晚到的 ended 也不能提前换格。
 const guided = new GridVoice('math');
-await new Promise<void>(r => setImmediate(r));
+guided.prepare(SQUARES_ZONE, 0);
 const phrase = guided.speak('一');
+await tick();
 const early = [...timers.keys()][0];
 const original = timers.get(early)!;
 now += 100;
@@ -123,6 +178,7 @@ assert.equal(played.length, 14);
 guided.pause(false);
 expireTimers();
 await phrase;
+await tick();
 assert.equal(played.length, 15);
 played.at(-1)!.onended!();
 await queued;
@@ -134,11 +190,11 @@ guided.after(1450, () => filled++);
 for (const elapsed of [750, 100]) {
   now += elapsed;
   guided.pause(true);
+  assert.equal(timers.size, 0);
   now += 9000;
-  expireTimers();
-  assert.equal(filled, 0);
   guided.pause(false);
 }
+assert.equal(filled, 0);
 assert.deepEqual([...timers.values()], [600]);
 expireTimers();
 assert.equal(filled, 1);
@@ -148,32 +204,40 @@ cancel();
 guided.pause(false);
 expireTimers();
 assert.equal(filled, 1);
+
+// 等配音期间插话，收起或超时后迟到的不能再播。挂起期间收到的那句留到恢复。
+for (const action of ['leave', 'timeout', 'pause']) {
+  wait = new Promise<void>(resolve => { release = resolve; });
+  guided.prepare(SQUARES_ZONE, 5);
+  const spoken = guided.speak('转了四分之一圈。');
+  if (action === 'leave') guided.stop();
+  else if (action === 'timeout') expireTimers();
+  else guided.pause(true);
+  release!();
+  await tick();
+  assert.equal(played.length, 15);
+  if (action === 'pause') {
+    guided.pause(false);
+    expireTimers();
+    assert.equal(played.length, 16);
+    played.at(-1)!.onended!();
+  }
+  await spoken;
+  guided.stop();
+  assert.equal(timers.size, 0);
+}
 guided.dispose();
 
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
+silent.prepare(SQUARES_ZONE, 0);
 const beat = silent.speak('三');
-assert.equal(timers.size, 1);
+await tick();
+assert.deepEqual([...timers.values()], [320]);
 silent.pause(true);
 assert.equal(timers.size, 0);
 silent.pause(false);
 expireTimers();
 await beat;
 assert.equal(timers.size, 0);
-
-// 只有平板朗读可用时，退出讲解也要解除暂停，以免后来别的课件无法出声。
-const spoken: string[] = [];
-Object.assign(globalThis, { SpeechSynthesisUtterance: class {} });
-Object.assign(window, { speechSynthesis: {
-  getVoices: () => [{ localService: true, lang: 'zh-CN' }],
-  speak: () => spoken.push('念'), pause: () => spoken.push('暂停'),
-  resume: () => spoken.push('恢复'), cancel: () => spoken.push('取消'),
-} });
-const fallback = silent.speak('四八三十二。');
-silent.pause(true);
-silent.pause(false);
-silent.pause(true);
 silent.dispose();
-await fallback;
-assert.deepEqual(spoken, ['念', '暂停', '恢复', '暂停', '取消', '恢复']);
-assert.equal(timers.size, 0);

@@ -4,10 +4,17 @@
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
 import { PAGE_STARTS, type SquareProgress } from './book-squares.ts';
+import { DIVISION_INPUTS, DIVISION_MISSING, divisionPlan } from './book-division.ts';
 
 type Point = [number, number];
 type Action = { gesture: 'tap'; from: Point } | { gesture: 'swipe' | 'drag'; from: Point; to: Point };
+export type DivisionPicture =
+  | { kind: 'array'; rows: number; cols: number; vertical: boolean; turn: boolean; item: 'square' | 'disc' | 'dot';
+      lines: { prompt: string; answer: string; reveal: number }[] }
+  | { kind: 'machine'; total: number; each: number }
+  | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
+  | DivisionPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
   | { kind: 'berries' }
   | { kind: 'columns'; each: number; groups: number }
@@ -54,7 +61,7 @@ function num(n: number) {
   return (n < 20 ? '' : digits[Math.floor(n / 10)]) + '十' + (n % 10 ? digits[n % 10] : '');
 }
 const count = (n: number) => n === 2 ? '两' : num(n);
-const fact = (a: number, b: number) => num(Math.min(a, b)) + num(Math.max(a, b)) + (a * b < 10 ? '得' : '') + num(a * b);
+export const multiplicationFact = (a: number, b: number) => num(Math.min(a, b)) + num(Math.max(a, b)) + (a * b < 10 ? '得' : '') + num(a * b);
 const product = (a: number, b: number) => a + ' × ' + b + ' = ' + a * b;
 
 function story(title: string, picture: LessonPicture) {
@@ -118,9 +125,9 @@ function columns(each: number, groups: number, missing?: 'left' | 'right') {
     missing ? '把' + num(each * groups) + '个点，每' + num(each) + '个排成一列。' : '一列有' + num(each) + '个点。',
     swipe([first, columnY(0, each)], [first, columnY(each - 1, each)]));
   add('group', '每列 ' + each + ' 个', '一列是一个' + num(each) + '，再数列数。', swipe([first, 148], [columnX(groups - 1, groups), 148]));
-  add('result', groups + ' 个 ' + each, count(groups) + '个' + num(each) + '，' + fact(each, groups) + '。');
+  add('result', groups + ' 个 ' + each, count(groups) + '个' + num(each) + '，' + multiplicationFact(each, groups) + '。');
   const result = missing === 'left' ? product(groups, each) : product(each, groups);
-  show(fact(each, groups), missing ? '所以方框里填' + num(groups) + '。'
+  show(multiplicationFact(each, groups), missing ? '所以方框里填' + num(groups) + '。'
     : num(each) + '乘' + num(groups) + '和' + num(groups) + '乘' + num(each) + '，都得' + num(each * groups) + '。', result);
   return frames;
 }
@@ -132,7 +139,7 @@ function calendar(weeks: number) {
       i ? count(i) + '个星期有' + num(i * 7) + '天，再添一个星期。' : '从星期日到星期六，整整一排是一个星期。',
       swipe([175, weekY(i)], [625, weekY(i)]));
   }
-  show(weeks + ' 个 7 天', fact(7, weeks) + '。' + count(weeks) + '个星期有' + num(7 * weeks) + '天。',
+  show(weeks + ' 个 7 天', multiplicationFact(7, weeks) + '。' + count(weeks) + '个星期有' + num(7 * weeks) + '天。',
     product(7, weeks) + '（天）', '答：' + weeks + ' 个星期有 ' + 7 * weeks + ' 天。');
   return frames;
 }
@@ -141,8 +148,8 @@ function lotus(index: number) {
   const factor = LOTUS_FACTORS[index], value = factor * 7;
   const { frames, add, show } = story('连一连', { kind: 'lotus', index });
   add('fact', '7 × ' + factor, '这片荷叶上写着七乘' + num(factor) + '。', tap(lotusX(index), 265));
-  add('result', fact(7, factor), fact(7, factor) + '，连到' + num(value) + '。', drag([lotusX(index), 225], [lotusX(LOTUS_PRODUCTS.indexOf(value)), 102]));
-  show(fact(7, factor), '七乘' + num(factor) + '等于' + num(value) + '。', product(7, factor));
+  add('result', multiplicationFact(7, factor), multiplicationFact(7, factor) + '，连到' + num(value) + '。', drag([lotusX(index), 225], [lotusX(LOTUS_PRODUCTS.indexOf(value)), 102]));
+  show(multiplicationFact(7, factor), '七乘' + num(factor) + '等于' + num(value) + '。', product(7, factor));
   return frames;
 }
 
@@ -159,7 +166,7 @@ function petals(factor: number) {
   const { frames, add, show } = story('算一算', { kind: 'petals', factor });
   add('fact', '花心是 9 ×', '花心的九，乘里面一圈的数。', tap(400, 184));
   add('swipe', '9 × ' + factor, '这一瓣是' + num(factor) + '，算出九乘' + num(factor) + '，写在外圈。', swipe([400, 164], petalPoint(factor, 133)));
-  show(fact(9, factor), fact(9, factor) + '，这一瓣填' + num(factor * 9) + '。', product(9, factor));
+  show(multiplicationFact(9, factor), multiplicationFact(9, factor) + '，这一瓣填' + num(factor * 9) + '。', product(9, factor));
   return frames;
 }
 
@@ -178,14 +185,134 @@ function objects(item: 'fish' | 'wall' | 'cake') {
   } else {
     const each = fish ? 7 : 9;
     add('multiply', groups + ' 个 ' + each, count(groups) + '个' + num(each) + '，写成' + num(each) + '乘' + num(groups) + '。');
-    show(fact(each, groups), fact(each, groups) + '，一共' + num(each * groups) + '块。', product(each, groups));
+    show(multiplicationFact(each, groups), multiplicationFact(each, groups) + '，一共' + num(each * groups) + '块。', product(each, groups));
   }
+  return frames;
+}
+
+// 方格、圆片和算式都先找一组，再沿垂直方向数有几组。换方向时整幅图留在原位。
+type ArrayPicture = Extract<DivisionPicture, { kind: 'array' }>;
+export function arrayLayout(rows: number, cols: number) {
+  const pitch = Math.min(54, 346 / cols, 266 / rows);
+  const x = (col: number) => 211 + (col - (cols - 1) / 2) * pitch;
+  const y = (row: number) => 151 + (row - (rows - 1) / 2) * pitch;
+  return { x, y, pitch };
+}
+const quotient = (total: number, each: number) => total + ' ÷ ' + each + ' = ' + total / each;
+const missing = (each: number, total: number) => each + ' × □ = ' + total;
+const question = (answer: string, reveal = 2, prompt = answer.replace(/\d+$/, '□')) => ({ prompt, answer, reveal });
+
+function arrayStory(title: string, picture: ArrayPicture) {
+  const { frames, add, show } = story(title, picture);
+  const { rows, cols } = picture, { x, y } = arrayLayout(rows, cols);
+  function group(vertical: boolean, first: string) {
+    const unit = vertical ? '列' : '行', each = vertical ? rows : cols;
+    add('count', '先看一' + unit, first, swipe([x(0), y(0)], vertical ? [x(0), y(rows - 1)] : [x(cols - 1), y(0)]));
+    const center = vertical ? y((rows - 1) / 2) : x((cols - 1) / 2);
+    add('group', '每' + unit + ' ' + each + (picture.item === 'square' ? ' 格' : ' 个'),
+      '每' + unit + '一组，数一数有几' + unit + '。', vertical
+        ? swipe([x(0), center], [x(cols - 1), center])
+        : swipe([center, y(0)], [center, y(rows - 1)]));
+  }
+  return { frames, add, show, group };
+}
+
+function turnArray(rows: number, cols: number, index: number) {
+  const total = rows * cols, first = rows > cols, a = Math.max(rows, cols), b = Math.min(rows, cols);
+  const multiply = product(b, a), one = quotient(total, a), two = quotient(total, b);
+  const turn = index !== 2, vertical = turn ? first : !first;
+  const { frames, add, group, show } = arrayStory('同一幅方格图，换个方向分', {
+    kind: 'array', rows, cols, vertical, item: 'square', turn,
+    lines: [question(multiply, turn ? 2 : 0), question(one, turn ? 2 : 0), question(two, turn ? 5 : 2)],
+  });
+  if (turn) {
+    group(first, '先' + (first ? '竖着看一列。' : '横着看一行。') + '一格一格数。');
+    add('result', b + ' 个 ' + a + ' 是 ' + total,
+      num(b) + '个' + num(a) + '，' + multiplicationFact(b, a) + '。倒过来，' + num(total) + '除以' + num(a) + '等于' + num(b) + '。');
+  }
+  group(!first, (turn ? '格子没变，换个方向。' : '') + '每' + num(b) + '格一组，' + (first ? '横着看一行。' : '竖着看一列。'));
+  add('result', total + ' 里面有 ' + a + ' 个 ' + b, '一共' + num(a) + '组，' + num(total) + '除以' + num(b) + '等于' + num(a) + '。');
+  show(multiplicationFact(b, a), '分法不同，口诀相同。' + multiplicationFact(b, a) + '。', multiply, one, two);
+  return frames;
+}
+
+function counters(index: number) {
+  const multiply = index === 0, vertical = index !== 1, each = vertical ? 4 : 8, groups = 32 / each;
+  const expression = multiply ? product(4, 8) : quotient(32, each);
+  const { frames, group, show } = arrayStory(expression, {
+    kind: 'array', item: 'disc', rows: 4, cols: 8, vertical, turn: false,
+    lines: [question('每组 ' + each + ' 个', 1, '每组 □ 个'), question('一共 ' + groups + ' 组', 2, '一共 □ 组')],
+  });
+  group(vertical, multiply ? '四乘八，先看一列的四个圆片。'
+    : '三十二个圆片，每' + num(each) + '个分成一组。');
+  show(multiply ? '求圆片的总数' : '求能分成几组', multiply ? '八列合起来，四乘八等于三十二。'
+    : '分成了' + num(groups) + '组。所以三十二除以' + num(each) + '等于' + num(groups) + '。',
+    '每组 ' + each + ' 个，一共 ' + groups + ' 组。', expression);
+  return frames;
+}
+
+function relatedFacts(a: number, b: number, divisor: number, multiply: boolean, gap: boolean) {
+  const total = a * b, groups = total / divisor;
+  const productLine = question(product(a, b), 2, gap ? missing(a, total) : undefined);
+  const division = question(quotient(total, divisor));
+  const title = multiply ? productLine.prompt : division.prompt;
+  const { frames, group, show } = arrayStory(title, {
+    kind: 'array', rows: a, cols: b, vertical: divisor === a, turn: false, item: 'dot',
+    lines: multiply && !gap ? [productLine] : [
+      question(product(divisor, groups), 2, missing(divisor, total)), division,
+    ],
+  });
+  group(divisor === a, multiply && !gap ? '一列有' + num(a) + '个点。'
+    : num(total) + '个点，每' + num(divisor) + '个一组。');
+  const result = multiply ? (gap ? '方框里填' + num(b) : num(a) + '乘' + num(b) + '等于' + num(total))
+    : num(total) + '除以' + num(divisor) + '等于' + num(groups);
+  show(multiplicationFact(a, b), multiplicationFact(a, b) + '。' + result + '。', multiply ? productLine.answer : division.answer);
+  return frames;
+}
+
+export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 63;
+function machine(index: number) {
+  const total = DIVISION_INPUTS[index], each = index < 4 ? 8 : 9, groups = total / each;
+  const { frames, add, show } = story('看箭头，算一算', { kind: 'machine', total, each });
+  add('move', '从 ' + total + ' 出发', '从' + num(total) + '出发，沿箭头走。', drag([105, 165], [400, 165]));
+  add('group', total + ' ÷ ' + each + ' = □', '除以' + num(each) + '，每' + num(each) + '个一组。',
+    swipe([gateX(0, groups), 165], [gateX(groups - 1, groups), 165]));
+  show(multiplicationFact(each, groups), multiplicationFact(each, groups) + '。' + num(total) + '除以' + num(each) + '等于' + num(groups) + '。', quotient(total, each));
+  return frames;
+}
+
+export const triangle: [Point, Point, Point] = [[221, 72], [95, 249], [347, 249]];
+function formulaCard(a: number, b: number) {
+  const total = a * b, text = multiplicationFact(a, b);
+  const equations = [product(a, b), product(b, a), quotient(total, a), quotient(total, b)];
+  const { frames, add, show } = story('一句口诀，四道算式', { kind: 'formula', a, b, fact: text, equations });
+  const [top, left, right] = triangle;
+  add('fact', '翻开一张口诀卡', '翻开这张卡。', tap(221, 165));
+  add('multiply', text, text + '。两个乘数交换位置，积不变。', drag(left, right));
+  add('group', '从积出发，找另一个乘数', '从积出发，用' + num(total) + '除以' + num(a) + '。', drag(top, right));
+  add('group', '换一个数作除数', num(total) + '除以' + num(a) + '等于' + num(b) + '。再用' + num(total) + '除以' + num(b) + '。', drag(top, left));
+  show(text, num(total) + '除以' + num(b) + '等于' + num(a) + '。四道算式，都用' + text + '。', ...equations);
   return frames;
 }
 
 export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
+  const plan = divisionPlan(zone);
+  switch (plan?.layout) {
+    case 'array': return turnArray(plan.rows, plan.cols, i);
+    case 'meaning': return counters(i);
+    case 'family': {
+      const [a, b, divisor] = plan.facts[Math.floor(i / 3)];
+      return relatedFacts(a, b, i % 3 === 0 ? a : i % 3 === 1 ? divisor : a * b / divisor, i % 3 === 0, false);
+    }
+    case 'missing': {
+      const [total, each, gap] = DIVISION_MISSING[i];
+      return relatedFacts(each, total / each, each, gap, gap);
+    }
+    case 'machine': return machine(i);
+    case 'game': return formulaCard(i === 0 ? 7 : 3, 9);
+  }
   switch (zone) {
     case '39-1': return share('apple', start === 4 ? 'pack' : 'round');
     case '39-2': return start === 0 ? berries() : share('dot', 'round');

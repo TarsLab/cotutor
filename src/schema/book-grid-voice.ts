@@ -1,5 +1,5 @@
 /**
- * 数学课本随动作播放的短句。服务端只合成这张表，舞台按原句取单声道 PCM16。
+ * 数学课本随动作播放的短句。服务端只合成这张表，舞台按小问依次预取音频。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
 import { lessonFrames } from './book-lesson-steps.ts';
@@ -18,20 +18,26 @@ export const GRID_ENDINGS = {
   slide: '还是三十二个小正方形。',
   stair: '一共有二十五个小正方形。',
 };
-export const GRID_CUES = [...new Set([
-  ...'一二三四五六七八', '两个八', '三个八', '四个八',
-  '排齐了，还是四个八。', '转了四分之一圈。', '拼成了正方形，五个五。',
-  ...GRID_TOTALS, ...Object.values(GRID_EQUATIONS), ...Object.values(GRID_FACTS), ...Object.values(GRID_ENDINGS),
-])];
-export const GRID_HZ = 24000;
+const gridGestures = {
+  rows: [...'一二三四五六七八', '两个八', '三个八', '四个八', ...GRID_TOTALS],
+  slide: ['排齐了，还是四个八。'],
+  stair: ['转了四分之一圈。', '拼成了正方形，五个五。'],
+};
+const gridCues = (['rows', 'slide', 'stair'] as const).map(mode => [...new Set([
+  ...gridGestures[mode], GRID_EQUATIONS[mode], GRID_FACTS[mode], GRID_ENDINGS[mode],
+])]);
+export const GRID_CUES = [...new Set(gridCues.flat())];
 
-/** 播哪一题只取那一题，原来的三图保留原缓存键。 */
-export function pageCues(zone: string) {
-  if (zone === SQUARES_ZONE) return GRID_CUES;
+/** 服务端和舞台按同样的顺序去重。同一个数在小问内出现多次也只准备一份声音。 */
+export function pageCues(zone: string, start?: number): string[] {
+  if (!Object.hasOwn(PAGE_STARTS, zone)) return [];
+  const starts = PAGE_STARTS[zone];
+  if (start !== undefined && !starts.includes(start)) return [];
+  if (zone === SQUARES_ZONE) return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
   const cues = new Set<string>();
-  if (Object.hasOwn(PAGE_STARTS, zone)) for (const start of PAGE_STARTS[zone]) {
-    for (const frame of lessonFrames(zone, start)) if (frame.speech) cues.add(frame.speech);
-    for (const frame of pageGuide(zone, start)?.frames ?? []) {
+  for (const at of start === undefined ? starts : [start]) {
+    for (const frame of lessonFrames(zone, at)) if (frame.speech) cues.add(frame.speech);
+    for (const frame of pageGuide(zone, at)?.frames ?? []) {
       if ('speech' in frame) cues.add(frame.speech);
     }
   }

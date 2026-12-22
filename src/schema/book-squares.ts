@@ -2,6 +2,8 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
  */
+import { divisionPlans } from './book-division.ts';
+
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
 export const SQUARES_ZONE = '76-1.3';
@@ -14,8 +16,8 @@ export const SQUARES_MARKS = SQUARES_CELLS.map((_, i) => '81.76-方格圈画' + 
 export const PIANO_ZONE = '76-1.2';
 export const PIANO_WORK = '81.76-琴键算式';
 export const PIANO_MARKS = '81.76-琴键圈画';
-// 同组所有空共用一个尺寸。原书的格框用来定位，不能决定平板上写字的大小。
-export type BlankSize = 'square' | 'wide';
+// 同组数字共用尺寸，整句口诀和整行算式另用长格。原书格框只用来定位。
+export type BlankSize = 'square' | 'wide' | 'long';
 // 演算纸以旧版 1000×360 的上沿中点为锚。宽屏两侧可扩展到负横坐标，竖屏向下扩展。
 export const PAPER_INK_LIMIT = 10000;
 export function paperPoint(x: number, y: number): boolean {
@@ -27,17 +29,19 @@ export const PAGE_FACTS: [number, number][] = [
   [4, 7], [7, 7], [3, 8], [8, 8],
   [7, 3], [7, 6], [8, 5], [8, 4],
 ];
-type Question = {
+export type PracticeQuestion = {
   page: number; starts: number[]; groups: string[][];
   // 按整行作答的题可有一个共同的看图入口。算式、花瓣等逐格跟学，卷面顺序未必是讲解顺序。
   whole?: boolean; byGroup?: boolean; order?: number[]; intro?: boolean;
+  // 每个讲解入口在同一张答卷上对应的空序号，适用于一问多空或多问一空。
+  fields?: number[][];
   anchor?: [number, number]; pencil?: number; extra?: boolean;
 };
 function rows(page: number, first: number, width: number, count = 2) {
   return Array.from({ length: count }, (_, r) => Array.from({ length: width }, (_, c) => page + '-格' + (first + r * width + c)));
 }
 const pairs = [0, 2, 4, 6, 8, 10];
-const exercises: Record<string, Question> = {
+const exercises: Record<string, PracticeQuestion> = {
   '39-1': { page: 44, anchor: [117, 158], starts: [0, 2, 4], groups: rows(39, 0, 4), whole: true, intro: true },
   '39-2': { page: 44, anchor: [117, 421], starts: [0, 2], groups: rows(39, 8, 4), whole: true },
   '39-3': { page: 44, anchor: [117, 696], starts: [0, 2, 4], groups: rows(39, 16, 5), whole: true, intro: true },
@@ -57,6 +61,7 @@ const exercises: Record<string, Question> = {
   '79-1.2': { page: 84, anchor: [117, 352], starts: [0, 2], groups: rows(79, 0, 3), whole: true },
   '79-1.3': { page: 84, anchor: [117, 652], pencil: 713, extra: true, starts: [0], groups: [['79-蛋糕']] },
   '79-1.4': { page: 84, anchor: [117, 792], starts: pairs, groups: rows(79, 6, 6, 1) },
+  ...divisionPlans,
 };
 const question = (zone: string) => Object.hasOwn(exercises, zone) ? exercises[zone] : undefined;
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
@@ -73,9 +78,10 @@ export const pageGroups = (zone: string): string[][] => question(zone)?.groups.m
 export function pageParts(zone: string) {
   const q = question(zone);
   if (!q) return [];
-  const pieces = q.whole || q.byGroup ? q.groups : q.groups.flat().map(c => [c]);
+  const all = q.groups.flat();
+  const pieces = q.whole || q.byGroup ? q.groups : all.map(c => [c]);
   return q.starts.map((start, i) => {
-    const cells = pieces[q.order?.[i] ?? (q.intro ? Math.max(0, i - 1) : i)];
+    const cells = q.fields?.[i].map(index => all[index]) ?? pieces[q.order?.[i] ?? (q.intro ? Math.max(0, i - 1) : i)];
     return { zone, start, key: q.page + '.' + zone + '/' + start, cells: cells.map(id => q.page + '.' + id) };
   });
 }

@@ -7,6 +7,8 @@ import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { useSquareGrade } from './book-square-grade.ts';
+import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import { DivisionPaper } from './book-division-paper.tsx';
 import { GridFigures, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
@@ -55,6 +57,9 @@ function picture(zone: string, group: number): Illustration | undefined {
     case '74-1.2': return ['月历', 148, 224, 381, 403];
     case '79-1.2': return group ? ['积木', 225, 495, 787, 588] : ['七巧板小鱼', 212, 371, 790, 453];
     case '79-1.3': return ['蛋糕', 154, 639, 907, 712];
+    case '81-2': return ['方格', 170, 151, 405, 337];
+    case '81-3.1': return ['圆片', 158, 480, 490, 585];
+    case '82-1': return ['方格', 160, 59, 477, 219];
   }
 }
 function paths(strokes: Ink, width: number, color = WRITE_INK) {
@@ -92,6 +97,7 @@ function useWorkBox() {
 export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper({
   zone, group, start, size, cells, grade, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
 }, ref) {
+  const plan = divisionPlan(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3';
   const row = wholeGroup(zone), ids = cells.map(c => c.id);
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
@@ -177,6 +183,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : result.verdict === 'unit' ? '再看看算式后面的单位'
       : result.verdict === 'calculation' ? '再算一算等号右边的数'
       : links ? '再看看连好的线' : cake ? '再看看问题和算式' : card ? '再想想这句口诀'
+      : plan?.layout === 'game' ? '再对照卡片看看这四道算式。'
       : grid ? '再算算，写在这里' : row ? '再看看这一行' : '再看看这一空');
   };
 
@@ -191,7 +198,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       {paths(at(id), free ? 4 : 5, free ? WRITE_INK : '#b74c1e')}
     </svg>;
   };
-  const slot = (i: number) => ({ cell: cells[i], label: '第 ' + (i + 1) + ' 空', size, strokes: at(ids[i]) });
+  const slot = (i: number) => {
+    const long = plan?.long?.includes(ids[i].slice(ids[i].indexOf('.') + 1));
+    const shape: BlankSize = long ? 'long' : size;
+    return { cell: cells[i], label: '第 ' + (i + 1) + ' 空', size: shape, strokes: at(ids[i]) };
+  };
   const field = (i: number) => <BlankTarget {...slot(i)} active={active === ids[i]} disabled={pending}
     onPick={() => {
       if (pen.current) return;
@@ -244,7 +255,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const index = ids.length - 3;
   const share = (zone === '39-1' && !group) || (zone === '39-2' && group === 1);
   const gesture = { image, blocked, erasing, onSave: storeMove };
-  const number = card ? '★' : zone.split(/[.-]/).at(-1);
+  const number = plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const zoom = !links && !cake && !oral;
   const hasDrawing = (grid ? SQUARES_MARKS : [marks, layout]).some(id => at(id).length);
   // 刚在图上画过时，橡皮作用于图，不能顺带清掉已经写好的答数。
@@ -259,13 +270,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     <div className="bk-lesson-question">
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
-          <button type="button" className="bk-paper-number" aria-label={card ? '数学游戏，跟着老师学' : '第 ' + number + ' 题，跟着老师学'} disabled={pending}
+          <button type="button" className="bk-paper-number" aria-label={plan ? questionName(zone) + '，跟着老师学' : card ? '数学游戏，跟着老师学' : '第 ' + number + ' 题，跟着老师学'} disabled={pending}
             data-medal={grade.medal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
-          {blank(headings[zone][group] ?? headings[zone][0])}
+          {blank(plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
           {readOnly && onNext && <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {illustration()}
+        {plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
         {share && <ShareObjects {...gesture} bears={zone === '39-1'} id={layout} marks={at(layout)} />}
         {links && <LotusLinks key={String(erasing)} {...gesture} ids={ids} at={at} />}
         {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
@@ -274,7 +285,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       <div className="bk-lesson-answers">
         {pageExercise && <PageExercises zone={zone} group={group} ids={ids} field={field}/>}
         {assignment && <div className="bk-lesson-statement">{assignment}</div>}
-        {row && <div className="bk-lesson-equation">
+        {row && !plan && <div className="bk-lesson-equation">
           {field(index)}{blank(division ? '÷' : '×')}{field(index + 1)}{blank('=')}{field(index + 2)}
         </div>}
         {arithmetic[zone] && <div className="bk-lesson-facts">{arithmetic[zone].map((expr, i) => {

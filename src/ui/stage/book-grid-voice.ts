@@ -1,49 +1,54 @@
 /**
- * 数学课本第 76 页的原图引导。进入题目就取回短句，滑动到哪里才念到哪里。
- * 同时划过几个格子也按顺序念。孩子提问时声音、保底节拍和演示用同一暂停状态，收起时一起结束。
+ * 数学课本的手势配音。跟学时才取当前小问的声音，开书和独立作答不合成。
+ * 提前取后两句，滑过几格按顺序念。断网或超时仍留一拍看数字，避免临时换成别的声音。
+ * 孩子提问时下载可以继续，播放、保底时钟和演示一起暂停，收起后迟到的音频一律丢弃。
  */
-import { GRID_HZ } from '../../schema/book-grid-voice.ts';
-import { SQUARES_ZONE } from '../../schema/book-squares.ts';
-export { GRID_EQUATIONS } from '../../schema/book-grid-voice.ts';
+import { pageCues } from '../../schema/book-grid-voice.ts';
 
 export class GridVoice {
-  private readonly fetcher = new AbortController();
+  private readonly tutor: string;
   private readonly queue: { text: string; done(): void }[] = [];
-  private clips: Record<string, string> = {};
+  private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
+  private lesson?: { zone: string; start: number; cues: string[]; controller: AbortController };
+  private disposed = false;
   private ctx?: AudioContext;
   private cancel?: () => void;
   private paused = false;
   private readonly listeners = new Set<() => void>();
-  private holdSpeech?: (paused: boolean) => void;
 
-  private readonly tutor: string;
-  private readonly requested = new Set<string>();
-
-  constructor(tutor: string, zone = SQUARES_ZONE) {
+  constructor(tutor: string) {
     this.tutor = tutor;
-    this.prepare(zone);
   }
 
-  prepare(zone: string) {
-    if (this.requested.has(zone)) return;
-    this.requested.add(zone);
-    const { signal } = this.fetcher;
-    void fetch('/api/kid/textbook/grid-voice?' + new URLSearchParams({ tutor: this.tutor, zone }), { signal })
-      .then(r => r.status === 200 ? r.json() : null)
-      .then(clips => {
-        if (clips && !signal.aborted) Object.assign(this.clips, clips);
-        else this.requested.delete(zone);
-      })
-      .catch(() => this.requested.delete(zone));
+  prepare(zone: string, start: number) {
+    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start)) return;
+    this.stop();
+    this.unlock();
+    this.lesson = { zone, start, cues: pageCues(zone, start), controller: new AbortController() };
+    this.preload(0);
+  }
+
+  private preload(at: number) {
+    const ctx = this.ctx;
+    if (!this.lesson || !ctx || at < 0) return;
+    const { zone, start, cues, controller } = this.lesson;
+    for (let i = at; i < Math.min(at + 3, cues.length); i++) {
+      const text = cues[i];
+      if (this.clips.has(text)) continue;
+      const query = new URLSearchParams({ tutor: this.tutor, zone, start: String(start), cue: String(i) });
+      this.clips.set(text, fetch('/api/kid/textbook/grid-voice?' + query, { signal: controller.signal })
+        .then(async res => res.status === 200 ? ctx.decodeAudioData(await res.arrayBuffer()) : undefined)
+        .catch(() => undefined));
+    }
   }
 
   /** 从孩子的手势里同步调用。iPad 从后台回来时可能又挂起了。 */
   unlock() {
-    if (this.paused || this.fetcher.signal.aborted) return;
+    if (this.paused || this.disposed) return;
     try {
       const ctx = this.ctx ??= new AudioContext();
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
-    } catch { /* 没有 Web Audio 时走本机朗读 */ }
+    } catch { /* 平板禁用 Web Audio 时保留画面节拍。 */ }
   }
 
   isPaused = () => this.paused;
@@ -54,10 +59,9 @@ export class GridVoice {
 
   /** 只挂起这道题自己的配音环境，实时老师仍可说话。恢复时保留正在播放的音频位置和排队顺序。 */
   pause(paused: boolean) {
-    if (this.paused === paused || this.fetcher.signal.aborted) return;
+    if (this.paused === paused || this.disposed) return;
     this.paused = paused;
     if (this.ctx) void (paused ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
-    this.holdSpeech?.(paused);
     for (const notify of this.listeners) notify();
     if (!paused && !this.cancel) this.play();
   }
@@ -87,8 +91,9 @@ export class GridVoice {
   }
 
   speak(text: string): Promise<void> {
-    if (this.fetcher.signal.aborted) return Promise.resolve();
+    if (this.disposed) return Promise.resolve();
     this.unlock();
+    this.preload(this.lesson?.cues.indexOf(text) ?? -1);
     return new Promise(done => {
       this.queue.push({ text, done });
       if (!this.cancel) this.play();
@@ -99,10 +104,9 @@ export class GridVoice {
     if (this.paused) return;
     const item = this.queue.shift();
     if (!item) return;
-    if (!this.ctx) this.unlock();
     const { text, done } = item;
     let cancelTimer: (() => void) | undefined;
-    let src: AudioBufferSourceNode | undefined, utterance: SpeechSynthesisUtterance | undefined;
+    let src: AudioBufferSourceNode | undefined;
     const finish = (cancel = false) => {
       if (this.cancel !== stop) return;
       cancelTimer?.();
@@ -117,23 +121,17 @@ export class GridVoice {
         if (cancel) src.stop();
         src.disconnect();
       }
-      if (utterance) {
-        utterance.onend = null;
-        if (cancel) window.speechSynthesis.cancel();
-        if (this.paused) this.holdSpeech?.(false);
-        this.holdSpeech = undefined;
-      }
       done();
       this.play();
     };
     const stop = () => finish(true);
     this.cancel = stop;
-    const clip = this.clips[text], ctx = this.ctx;
-    if (clip && ctx) {
+    const ctx = this.ctx, clip = this.clips.get(text);
+    const beat = () => { cancelTimer = this.after(text.length === 1 ? 320 : text.length * 210, stop); };
+    if (!clip || !ctx) { beat(); return; }
+    const start = (buffer: AudioBuffer) => {
+      if (this.cancel !== stop) return;
       try {
-        const samples = new Int16Array(Uint8Array.from(atob(clip), c => c.charCodeAt(0)).buffer);
-        const buffer = ctx.createBuffer(1, samples.length, GRID_HZ), data = buffer.getChannelData(0);
-        for (let i = 0; i < samples.length; i++) data[i] = samples[i] / 32768;
         src = ctx.createBufferSource();
         src.buffer = buffer;
         src.connect(ctx.destination);
@@ -141,42 +139,37 @@ export class GridVoice {
         // WebKit 被来电、锁屏暂停后可能不再触发 ended，不能卡在这一格或回来补播。
         cancelTimer = this.after(buffer.duration * 1000 + 180, stop);
         src.start();
-        return;
       } catch {
         cancelTimer?.();
         src?.disconnect();
         src = undefined;
+        beat();
       }
-    }
-    // 首次准备声音时点得快，先试设备上的中文音色。即使无声也留出一拍看清当前数字。
-    const ms = text.length === 1 ? 320 : text.length * 210;
-    cancelTimer = this.after(ms, stop);
-    try {
-      const synth = window.speechSynthesis;
-      const voice = synth?.getVoices().find(v => v.localService && /^zh[-_]CN$/i.test(v.lang));
-      if (!voice) return;
-      utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'zh-CN';
-      utterance.voice = voice;
-      utterance.onend = () => finish();
-      cancelTimer();
-      cancelTimer = this.after(ms * 1.45 + 160, stop);
-      this.holdSpeech = paused => { if (paused) synth.pause(); else synth.resume(); };
-      synth.speak(utterance);
-    } catch { /* 设备禁止朗读时仅保留节拍 */ }
+    };
+    // 只短等首次合成。超时或收起后这一句不能在后面的格子上突然响起来。
+    cancelTimer = this.after(3200, stop);
+    void clip.then(buffer => {
+      if (this.cancel !== stop) return;
+      cancelTimer?.();
+      if (!buffer) beat();
+      else if (this.paused) cancelTimer = this.after(0, () => start(buffer));
+      else start(buffer);
+    });
   }
 
   stop() {
+    this.lesson?.controller.abort();
+    this.lesson = undefined;
+    this.clips.clear();
     const waiting = this.queue.splice(0);
     this.cancel?.();
     for (const item of waiting) item.done();
   }
 
   dispose() {
-    this.fetcher.abort();
+    this.disposed = true;
     this.stop();
     if (this.ctx) void this.ctx.close().catch(() => {});
     this.ctx = undefined;
-    this.clips = {};
   }
 }

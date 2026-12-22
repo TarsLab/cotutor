@@ -1,13 +1,13 @@
 /**
- * 语文三表的课堂播放。已审单项可以单独安装，点读、预取和连读都要使用同一段原声。
+ * 语文三表和随课认字栏的课堂播放。已审单项可以单独安装，点读、预取和连读都要使用同一段原声。
  * 预制索引仍归家庭维护。合成的播放副本按内容寻址，换版本或撤下包不会改动家庭原件。
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { numberedPinyin, readTimes, type ReadText } from '../../chalk/index.ts';
-import { cachedTimed, synthesizeTimed } from '../../media/tts.ts';
-import { readingFrames, independentFrames } from '../../media/tts-reading.ts';
+import { cachedTimed, synthesizeTimed, type TtsResult } from '../../media/tts.ts';
+import { readingFrames, independentFrames, listReadingHint } from '../../media/tts-reading.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import { approvedClips, audioDigest } from '../grade-audio.ts';
 import { cachedTable, tableSpeech, TABLE_FRAME_BYTES as BYTES, TABLE_FRAME_MS as MS, type TableAudio } from './table-audio.ts';
@@ -91,15 +91,16 @@ async function assemble(dir: string, part: ReadText, voice: string, clips: Map<n
     ...(items.length === part.sents.length ? { items } : {}) };
 }
 
-/** undefined 表示这次请求未命中已审项，沿用原有行为。null 表示组内缺音，不能用未审整组盖过已审项。 */
-export async function gradeReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined, part: ReadText,
+/** null 表示已审项不可用，不能退回旧音。undefined 才允许按课本合成。 */
+export async function tableReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined, part: ReadText,
   voice: string, item: number | null, cached: boolean): Promise<Playback | null | undefined> {
-  if (!part.list || !part.label || !bookSha256) return;
+  const dir = ws.dirs.tts;
+  const local = async () => await cachedTable(part, voice, dir, item) ?? undefined;
+  if (!part.list || !part.label || !bookSha256) return local();
   const words = part.sents.map((text, i) => [text, numberedPinyin(part.readings?.[i] ?? '') ?? '']);
   const clips = await approvedClips(ws.root, bookSha256, voice, part.list, part.label, words, item);
   if (clips === null) return null;
-  if (!clips.size) return;
-  const dir = ws.dirs.tts;
+  if (!clips.size) return local();
   if (item !== null) {
     const bytes = clips.get(item)!;
     return { audio: await store(dir, bytes), times: [[0]], end: duration(bytes.length) };
@@ -110,4 +111,17 @@ export async function gradeReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha
     if (result) return result;
   }
   return assemble(dir, part, voice, clips, cached);
+}
+
+/** 认字栏和识字表共用整组原声。分块里的顿号常在换行处丢失，合成时从单字重新排。 */
+export async function characterAudio(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
+  voice: string, chars: string[], group?: ReadText): Promise<TtsResult> {
+  if (group) {
+    const table = await tableReading(ws, bookSha256, group, voice, null, false);
+    if (table === null) return { file: null, error: '已审录音不可用' };
+    if (table) return { file: join(ws.dirs.tts, table.audio + '.mp3'), error: null };
+  }
+  const say = group && tableSpeech(group, voice);
+  return synthesizeTimed(say ?? { text: chars.join('、'), voice, instruction: listReadingHint('识字表') },
+    { cacheDir: ws.dirs.tts, env: process.env });
 }

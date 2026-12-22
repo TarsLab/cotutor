@@ -18,7 +18,7 @@
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
-import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
+import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookReadTexts, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
 import { HOMEWORK_TITLE, LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { isQuestion } from './presentation.ts';
@@ -103,18 +103,36 @@ export function bookPageOf(book: LessonBook, name: string | BookLesson | null): 
     cut, layout: book.index.layout, pick: book.index.layout === 'prose' };
 }
 
+/** 认字栏整组点读和页面借音从同一册、同一份识字表分块取字。 */
+function literacyTable(book: Pick<LessonBook, 'index' | 'zones'>, entry?: BookLesson) {
+  const at = bookLesson(book.index, '识字表');
+  if (!at?.entry || !at.pages.length || at.entry === entry) return;
+  const pages = at.pages.map(p => bookPartPage(p, at.entry));
+  const zones = pickBookZones(book.index, book.zones, pages.map(p => p.n), at.entry).pages;
+  return { pages, blocks: zoneBlocks(pages, zones, book.index.layout) };
+}
+
+/** 随课认字栏只借整组相同的识字表。合篇里的单首古诗没有课号，须先找回所属课。 */
+export function characterGroup(book: LessonBook, entry: BookLesson | undefined, chars: string[]) {
+  const table = literacyTable(book, entry);
+  if (!table) return;
+  const groups = bookReadTexts(table.pages, table.blocks).filter(g => g.list === '识字表' && g.label);
+  const lesson = entry?.parent ? book.index.lessons.find(l => l.title === entry.parent &&
+    l.pages[0] <= entry.pages[0] && l.pages[1] >= entry.pages[1]) : entry;
+  const label = lesson && literacyLabel(Object.fromEntries(groups.map(g => [g.label!, true])), lesson);
+  const matches = groups.filter(g => (!label || g.label === label) &&
+    g.sents.length === chars.length && g.sents.every((c, i) => c === chars[i]));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /**
  * 语文课本里没印拼音的字借读音(BookChar 的 say,src/chalk/kit/book.ts 的 lendSounds):这一册识字表读回来的组,写字表、词语表的组照叫法借,
  * 一课的正文照这一课在识字表的那一组借、再借这一课别处印的。孩子端的文字层(田字格的拼音)和点读(写字表只印汉字的组)用同一份。没有识字表就只借这一课别处印的
  */
 export function lentPages(book: { index: BookIndex; zones: BookZones }, pages: BookPage[], zones: ZonePage[], entry: BookLesson | undefined): BookPage[] {
   if (book.index.layout !== 'prose') return pages;
-  const at = bookLesson(book.index, '识字表');
-  let list: Record<string, Record<string, string>> = {};
-  if (at?.entry && at.pages.length && at.entry !== entry) {
-    const lp = at.pages.map((p) => bookPartPage(p, at.entry));
-    list = literacySounds(lp, zoneBlocks(lp, pickBookZones(book.index, book.zones, at.pages.map((p) => p.n), at.entry).pages, book.index.layout));
-  }
+  const table = literacyTable(book, entry);
+  const list = table ? literacySounds(table.pages, table.blocks) : {};
   return lendSounds(pages, zoneBlocks(pages, zones, book.index.layout), list, entry ? literacyLabel(list, entry) : null);
 }
 

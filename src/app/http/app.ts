@@ -99,7 +99,7 @@ import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { bookLesson, bookPageOf, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { blankSizes } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
@@ -110,8 +110,7 @@ import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
-import { cachedTable } from './table-audio.ts';
-import { gradeReading } from './grade-reading.ts';
+import { characterAudio, tableReading } from './grade-reading.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
 import { memoryLineText } from '../../memory/vault-notes.ts';
@@ -413,7 +412,7 @@ async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
   const entry = matches ? at?.entry : undefined;
   const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
   const zones = pickBookZones(book.index, book.zones, want, entry).pages;
-  return { index: book.index, pages: lentPages(book, pages, zones, entry), zones };
+  return { index: book.index, pages: lentPages(book, pages, zones, entry), zones, source: book, entry };
 }
 
 /**
@@ -1213,9 +1212,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
         if (chinese && listReadingHint(part.list)) {
           const selected = item === null ? null : Number(item), cached = q.get('cached') === '1';
-          const approved = await gradeReading(ws, book.index.sha256, part, voice, selected, cached);
-          if (approved === null) return { status: 404, json: { error: cached ? 'not_cached' : 'no_audio' } };
-          const table = approved ?? await cachedTable(part, voice, ws.dirs.tts, selected);
+          const table = await tableReading(ws, book.index.sha256, part, voice, selected, cached);
+          if (table === null) return { status: 404, json: { error: cached ? 'not_cached' : 'no_audio' } };
           if (table) return q.get('audio') === '1'
             ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
             : { status: 200, json: table };
@@ -1278,12 +1276,19 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const english = book.index.layout === 'english';
       if (english && q.has('revision') && q.get('revision') !== kidBookLines(book.index.sha, book.pages, book.zones).revision)
         return { status: 409, json: { error: 'material_changed' } };
-      let text = '';
-      for (const zp of book.zones) walkZones(zp.zones, (z) => { if (!text && z.id === id && z.say) text = z.say; });
+      let text = '', characters = false;
+      for (const zp of book.zones) walkZones(zp.zones, z => {
+        if (text || z.id !== id || !z.say) return;
+        text = z.say;
+        characters = z.role === 'characters' && book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文';
+      });
       if (!text) return { status: 404, json: { error: 'not_found' } };
-      const r = await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english });
+      const chars = characters && /^[\p{Script=Han}、，,。\s]+$/u.test(text) ? text.match(/\p{Script=Han}/gu) : null;
+      const r = chars
+        ? await characterAudio(ws, book.index.sha256, voice, chars, characterGroup(book.source, book.entry, chars))
+        : await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }
-      if (url.searchParams.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
+      if (q.get('meta') === '1') return { status: 200, json: { audio: basename(r.file, '.mp3') } };
       return { status: 200, file: r.file, contentType: 'audio/mpeg' };
     }
     // 长按一个字(英文是一个词)念一遍:用这位老师「点读的声音」;py = 这一处印的、借来的读音(带调号的拼音,一个汉字时照它念,多音字不念错)。

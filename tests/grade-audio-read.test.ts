@@ -1,6 +1,6 @@
 /**
  * 用自造的跨页识字表和独立 MP3 帧检查孩子端的已审配音。
- * 同一个「教」在两课读音不同。既要验点读，也要验预取后浏览器从整组截出的字节。
+ * 同一个「教」在两课读音不同。要验认字栏、附表点读和预取后浏览器截出的字节。
  */
 import './_check.ts';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import { bookLessonKey, cardVoice, type GradeAudioManifest } from '../src/schema
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { vaultZonesDir, writeZonePages } from '../src/memory/textbook-zones.ts';
+import { listReadingHint } from '../src/media/tts-reading.ts';
 import type { TableAudio } from '../src/app/http/table-audio.ts';
 
 const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
@@ -42,6 +43,17 @@ try {
   const base = buildBookIndex(tongbianPages(), { title, sha, file: title + '.pdf' });
   const pack = parseZonePack(await readFile(new URL('fixtures/anthology.zones.json', import.meta.url), 'utf8'));
   const { index, pages } = materializePack(pack, base);
+  // 合篇最后一行模拟跨行丢了顿号的认字栏。从单首进入时也要用合篇的第 2 课。
+  const lesson = index.lessons.find(l => l.title === '古诗两首')!;
+  lesson.no = '2';
+  const zones = pages.find(p => p.page === 2)!.zones;
+  const column = zones.at(-1)!;
+  Object.assign(column, { kind: 'group', role: 'characters', label: '认字栏', say: '教种' });
+  // 这段字序恰好与第 1 课相同，也不能套用另一课「教」的拼音。
+  const different = zones.at(-2)!;
+  Object.assign(different, { kind: 'group', role: 'characters', label: '另一栏', say: '教、花叶' });
+  const say = (entry = lesson, meta = false, z = column.id) => route('GET', '/api/kid/textbook/say?' +
+    new URLSearchParams({ b: index.file, tutor, p: '2', e: bookLessonKey(entry), z, meta: meta ? '1' : '0' }), ctx);
   const machine = join(root, '.cotutor'), cache = join(machine, 'textbooks');
   await mkdir(ws.paths.textbooks, { recursive: true });
   await mkdir(cache, { recursive: true });
@@ -111,7 +123,10 @@ try {
     return bytes;
   };
   await install([updated, seed]);
-  await group([updated, seed]);
+  const complete = await group([updated, seed]);
+  assert.deepEqual(await readFile((await say()).file!), complete, '认字栏沿用整组已审原声和停顿');
+  const poem = index.lessons.find(l => l.title === '春雨')!;
+  assert.deepEqual((await say(poem, true)).json, { audio: id(complete) }, '单篇也能读到同一课');
   assert.equal(fake.requests.length, 0, '教材包已覆盖的字和整组无须合成');
 
   // 未预制的组连读时，仅合成缺口。设备无法从未校准的录音按字截取，回到逐字请求。
@@ -122,12 +137,17 @@ try {
   assert.deepEqual(bytes.subarray(0, reviewed.length), reviewed);
   assert.deepEqual(bytes.subarray(mixed.times[0][1] * 20), original);
   assert.deepEqual((await read({ cached: '1' })).json, mixed);
+  assert.deepEqual((await say(lesson, true)).json, { audio: mixed.audio });
   assert.deepEqual(fake.requests.map(r => [r.text, r.pronunciation]), [['种', [{ 种: 'zhong3' }]]]);
 
   // 清掉可再生缓存，模拟这家先预制、后来安装只审过「教」的配音包。
   await rm(ws.dirs.tts, { recursive: true, force: true });
   await writeManifest(root, shipped);
-  assert.equal((await read()).status, 200);
+  const fresh = await say();
+  assert.equal(fresh.status, 200);
+  assert.equal(fake.requests.at(-1)?.instruction, listReadingHint('识字表'));
+  assert.deepEqual(Object.assign({}, ...fake.requests.at(-1)!.pronunciation!), { 教: 'jiao4', 种: 'zhong3' });
+  assert.equal((await read({ audio: '1' })).file, fresh.file, '未预制时也用识字表的提示词、注音和缓存');
   assert.deepEqual(fake.requests.map(r => r.text), ['种', '教、种']);
   const clips = [old, other], offsets = [0, old.length + gap.length];
   const items = clips.map((c, i) => ({ audio: id(c), offset: offsets[i], length: c.length, end: c.length / 20 }));
@@ -137,17 +157,25 @@ try {
   await writeFile(file, JSON.stringify(calibration));
   const final = await install([reviewed]);
   assert.deepEqual(await group([reviewed, other]), Buffer.concat([reviewed, gap, other]));
+  assert.deepEqual(await readFile((await say()).file!), Buffer.concat([reviewed, gap, other]));
   assert.equal(await readFile(file, 'utf8'), JSON.stringify(calibration), '家里的校准索引仍保留');
   await rm(join(final.dir, final.manifest.items[0].sha256 + '.mp3'));
   assert.equal((await read({ item: '0' })).status, 404, '已审录音丢失时不能重新读旧错音');
   assert.equal((await read()).status, 404, '连读也不回退到旧的预制组');
+  assert.equal((await say()).status, 404, '认字栏也不能绕过已审录音');
   assert.equal((await read({ item: '1' })).status, 200, '其余字仍可点读');
   await rm(join(final.dir, 'manifest.json'));
   assert.equal((await read({ item: '0' })).status, 404, '已装清单缺失时不可播放旧缓存');
   assert.equal((await read()).status, 404, '无法核对清单时不能用旧组连读');
   await writeManifest(root, shipped);
   assert.deepEqual(await group(clips), original, '撤下已审包后仍能读取原来的预制组');
+  assert.deepEqual(await readFile((await say()).file!), original);
   assert.equal(fake.requests.length, 2);
+  assert.equal((await say(lesson, false, different.id)).status, 200);
+  assert.equal(fake.requests.length, 3);
+  assert.equal(fake.requests[2].text, '教、花、叶');
+  assert.equal(fake.requests[2].instruction, listReadingHint('识字表'));
+  assert.equal(fake.requests[2].pronunciation, undefined, '字序与本课不符时，保留逐字停顿，不借其他课的注音');
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

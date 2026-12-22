@@ -7,7 +7,7 @@ import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import './book-division-paper.css';
 
 type Field = (i: number) => React.ReactNode;
-const copy = (text: string) => <span data-copy="">{text}</span>;
+const copy = (text: string) => <span>{text}</span>;
 function Family({ values: [a, b, first], index, field }: { values: number[]; index: number; field: Field }) {
   const total = a * b;
   return <div className="bk-division-family">

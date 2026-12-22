@@ -1,7 +1,8 @@
 /**
- * 家庭服务把原书手写算式居中拼成一张识别图。琴键题另带答句里的两空，口述题只画白纸。
- * 原图、圈画和其他格的内容不进入识别图。
+ * 优先使用「自己写」的完整答卷。旧舞台未提交卷图时，按原笔合成白纸与答数。
+ * 两条路径都要检查每个必要的手写区，防止空白或误触也能靠题面推算通过。
  */
+import type { AnswerSheet } from './book-hand-in.ts';
 import type { BookInk } from '../../schema/index.ts';
 
 type Ink = BookInk['ink'];
@@ -16,10 +17,11 @@ function bounds(ink: Ink) {
   return { l, r, t, b, moved };
 }
 
-export async function workImage(work: Ink, answers: Ink[] = []) {
+export async function workImage(work: Ink, answers: Ink[], paper?: AnswerSheet) {
   const areas = [work, ...answers];
   const boxes = areas.map(bounds);
   if (boxes.some(({ l, r, t, b, moved }, i) => !moved || r - l < 25 || b - t < (i ? 40 : 15))) return;
+  if (paper) return paper.image;
   const { createCanvas } = await import('@napi-rs/canvas');
   const canvas = createCanvas(1080, answers.length ? 720 : 560), ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
@@ -49,5 +51,5 @@ export async function workImage(work: Ink, answers: Ink[] = []) {
     }
     ctx.restore();
   });
-  return canvas.toBuffer('image/png');
+  return { data: canvas.toBuffer('image/png'), mime: 'image/png' };
 }

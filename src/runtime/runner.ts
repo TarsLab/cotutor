@@ -49,6 +49,7 @@ import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { paperPoint, PIANO_WORK, SQUARES_SOURCE, SQUARES_WORK } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
+import type { AnswerSheet } from './journal/book-hand-in.ts';
 import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
@@ -478,10 +479,10 @@ export class Runner {
     this.brain = createBrain({ workspace: () => { const ws = this.getWs(); return { config: ws.config, root: ws.root }; }, line: (model) => compatibleLine(model, env), endpoint: env.COTUTOR_BRAIN_ENDPOINT || undefined });
   }
 
-  /** 课本只交本组新写的原笔，和拍照认字共用视觉模型及离线保护。 */
-  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes'], oral?: string) {
+  /** 课本交整张答卷和待批原笔，和拍照认字共用视觉模型及离线保护。 */
+  squareGrade(page: Extract<LessonPage, { kind: 'book' }>, submission?: SquareSubmission | SquareSubmission[], rule?: SquareRule, work?: SquareSubmission['strokes'], oral?: string, paper?: AnswerSheet) {
     const ws = this.getWs();
-    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral);
+    return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral, paper);
   }
 
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */

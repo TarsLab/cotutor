@@ -2,6 +2,7 @@
  * 人教二上第 76 页琴键题的答卷。示范和独立作答共用一张版式，示范没有输入事件或存笔接口。
  * 在原题上可以圈画，题下整张白纸供自由列式，只有答句的两个数需要对齐课本上已有的空。
  */
+import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -102,11 +103,11 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   const filled = cells.every(id => at(id).length > 0);
   const ready = !grade.medal && !revise && at(PIANO_WORK).length > 0 && filled;
   const reminder = filled && !at(PIANO_WORK).length && !grade.medal ? '在上面的白纸上写出你的算式吧。' : '';
-  const check = async () => {
+  const check = async (root: HTMLElement) => {
     if (pending || pen.current || !ready) return;
     pencil.write(); setMessage(''); onSubmit();
     const result = await submit('我在看你的算式和答句…', () =>
-      grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), at(PIANO_WORK)));
+      grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), capturePaper(root, cells), at(PIANO_WORK)));
     if (!result) return;
     if (result.medal && result.verdict === 'correct') { setEditing(false); return; }
     const reason = result.verdict === 'pending' || result.verdict === 'correct' || !result.verdict ? 'unavailable' : result.verdict;

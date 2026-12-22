@@ -15,7 +15,7 @@ import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
 const rows = {
   '34-1': ['5'], '34-2': ['4'], '34-3': ['12 8 4'],
-  '42-1': ['2 2 5 5 2 2'], '42-2': ['6 4'], '42-3': ['4624 6×4=24 24÷6=4'], '42-4': ['4 4 4 6 6 6 5 5 5'],
+  '42-1': ['2 二 5 五 2 二'], '42-2': ['6 4'], '42-3': ['4624 6×4=24 24÷6=4'], '42-4': ['4 4 4 6 6 6 5 5 5'],
   '39-1': ['3 6 2 3', '3 6 2 3'], '39-2': ['6 24 4 6', '3 9 3 3'],
   '39-3': ['5 2 10 5 2', '2 5 10 2 5'],
   '74-1.1': ['28 35 42 28 35 42'], '74-1.2': ['2 7 14', '7 3 21'],
@@ -27,8 +27,10 @@ const rows = {
   '82-1': ['9 6954'], '82-2.1': ['63 9 7 72 9 8 27 9 3'],
   '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
+const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
-  return pageZones(n + 5).flatMap(z => rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
+  return pageZones(n + 5).flatMap(z => retry42 && z === '42-1'
+    ? ['3\n二', '2\n5\n五\n2\n二'] : rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
 }
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
@@ -398,6 +400,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     }
     const groups = pageGroups(zone);
     for (const [i, ids] of groups.entries()) {
+      const retry = retry42 && zone === '42-1';
+      const cells = ids.map(id => sheet.page + '.' + id);
       const open = async () => {
         if (extraPaper(zone)) await pencil(zone).tap();
         else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
@@ -498,7 +502,20 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         }
         const desk = zone === '82-2.1' && await pad.locator('.bk-blank-window').boundingBox();
         if (desk) assert.equal(await pad.locator('.bk-blank-clear').isVisible(), false);
+        if (retry) {
+          await writeBlank(page, pad, cells[0], '3');
+          await writeBlank(page, pad, cells[1], '二');
+          const response = await handIn(page, pad, q);
+          const grade = await response.json();
+          assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), cells.slice(0, 2));
+          assert.equal(grade.verdict, 'retry');
+          assert.deepEqual(grade.passed, [cells[1]], '只批第一列，只通过口诀里的二');
+          assert.equal(grade.medal, false);
+          assert.equal(await zoom.getAttribute('data-cell'), cells[0], '定位需要订正的商，不能选中口诀');
+          await shot('42-1-只交首列商写错');
+        }
         for (const [j, id] of ids.entries()) {
+          if (retry && j === 1) continue;
           if (direct && [1, 4, 8].includes(j)) continue;
           const cell = sheet.page + '.' + id;
           const written = await writeBlank(page, pad, cell, values[j]);
@@ -563,8 +580,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         if (mathPage === 81 || mathPage === 82) await checkAnswerInk(pad, root, run);
       }
       const response = await handIn(page, pad, q);
-      assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids.map(id => sheet.page + '.' + id),
-        '只交题面上各格的一份原笔，按书上顺序批改');
+      assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), retry ? cells.filter((_, j) => j !== 1) : cells,
+        '只交待批格的一份原笔，已通过的二留在图内但不重复判分');
       const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);

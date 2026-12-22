@@ -1,6 +1,6 @@
 /**
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
- * 数字、整行算式与琴键题只送手写图，蛋糕题另带孩子提出的问题。口令和连线可在本机核对。
+ * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { answerKind } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
@@ -11,6 +11,7 @@ import type { Look } from '../../scenes/look.ts';
 import { anotherReading, CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, type SquareRule } from './book-grade-rules.ts';
 import { readPianoPaper } from './piano-paper.ts';
 import { readCakePaper } from './cake-paper.ts';
+import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
 import { updateSheet } from './book-ink.ts';
 
 type Paper = Extract<LessonPage, { kind: 'book' }>;
@@ -47,8 +48,9 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
     rule.answers.has(cell) && rule.answers.get(cell) === original.answers.get(cell));
 }
 
-/** 各格按各自原笔等比居中。误触的小点不发，返回时补回它的位置，避免和下一格错位。 */
-async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' = 'digits'): Promise<string[]> {
+/** 在整题图上按格抄写。跳过误触的小点，回填时保留它的位置，避免和下一格错位。 */
+async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed',
+  zone: string, cells: string[], paper?: AnswerSheet): Promise<string[]> {
   const visible = rows.flatMap((strokes, i) => {
     let l = 1000, r = 0, t = 1000, b = 0;
     for (const stroke of strokes) for (const [x, y] of stroke) {
@@ -61,38 +63,42 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   });
   const result = rows.map(() => '?');
   if (!visible.length) return result;
-  const { createCanvas } = await import('@napi-rs/canvas');
   const one = visible.length === 1;
-  const w = style === 'digits' ? one ? 576 : 432 : 800, h = one ? 384 : 256;
-  const canvas = createCanvas(w, h * visible.length), ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  visible.forEach(({ strokes, l, r, t, b }, i) => {
-    const k = Math.min(w * .875 / (r - l + 25), h * .82 / (b - t + 25));
-    ctx.save();
-    ctx.translate(w / 2, h * (i + .5));
-    ctx.scale(k, k);
-    ctx.translate(-(l + r) / 2, -(t + b) / 2);
-    ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.lineWidth = style === 'digits' ? 22 : Math.min(19, 10 / k);
-    for (const stroke of strokes) {
-      ctx.beginPath();
-      ctx.moveTo(...stroke[0]);
-      for (const pt of stroke) ctx.lineTo(...pt);
-      ctx.stroke();
-    }
-    ctx.restore();
-  });
-  const reply = await look({
-    model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
-    image: { data: canvas.toBuffer('image/png'), mime: 'image/png' },
-    prompt: style !== 'digits'
+  const input = async () => {
+    if (paper) return { image: paper.image, prompt: transcriptPrompt(zone, paper.fields, visible.map(({ i }) => cells[i])) };
+    // 兼容尚未刷新、只交了原笔的旧页面。新版交卷图缺损时不能退回无上下文的认图方式。
+    const { createCanvas } = await import('@napi-rs/canvas');
+    const w = style === 'digits' ? one ? 576 : 432 : 800, h = one ? 384 : 256;
+    const canvas = createCanvas(w, h * visible.length), ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    visible.forEach(({ strokes, l, r, t, b }, i) => {
+      const k = Math.min(w * .875 / (r - l + 25), h * .82 / (b - t + 25));
+      ctx.save();
+      ctx.translate(w / 2, h * (i + .5));
+      ctx.scale(k, k);
+      ctx.translate(-(l + r) / 2, -(t + b) / 2);
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineWidth = style === 'digits' ? 22 : Math.min(19, 10 / k);
+      for (const stroke of strokes) {
+        ctx.beginPath();
+        ctx.moveTo(...stroke[0]);
+        for (const pt of stroke) ctx.lineTo(...pt);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    return { image: { data: canvas.toBuffer('image/png'), mime: 'image/png' }, prompt: style !== 'digits'
       ? '白底图从上到下有' + visible.length + '行手写' + (style === 'mixed' ? '中文口诀、数字或乘除算式。保留原字、数字、乘号×、除号÷、等号=。'
         : style === 'fact' ? '中文口诀、单个汉字或阿拉伯数字。汉字照写，数字照写。' : '乘法或除法算式。保留数字、乘号×、除号÷、等号=。') +
         '每行原样抄写一行。不推算，不纠错，不补字，不编号。无法辨认或有涂改的行只写 ?，不要漏行。'
       : one
       ? '请逐字抄录白底图片上手写的一串阿拉伯数字。只输出原样数字 0 到 9，不要计算、解释或补字。有涂改、非数字、分行、空白或辨认不清时只输出 ?。'
-      : '图片从上到下有' + visible.length + '行手写阿拉伯数字。按顺序逐行原样抄录，每行只输出这一行的数字。遇到涂改、非数字、空白或辨认不清的行只写 ? 占一行。不要计算、解释、编号、补字或跳行。',
+      : '图片从上到下有' + visible.length + '行手写阿拉伯数字。按顺序逐行原样抄录，每行只输出这一行的数字。遇到涂改、非数字、空白或辨认不清的行只写 ? 占一行。不要计算、解释、编号、补字或跳行。' };
+  };
+  const reply = await look({
+    model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
+    ...await input(),
   });
   if (!reply.ok) throw new Error('读图不可用');
   const lines = reply.text.trim().split(/\r?\n/).map(line => line.trim());
@@ -149,7 +155,7 @@ const checking = new Map<string, Reading>();
 const papers = new Map<string, Promise<PaperVerdict>>();
 
 export async function gradeSquares(root: string, page: Paper, model: string, look: Look,
-  submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original, work?: Strokes, oral?: string): Promise<Result> {
+  submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original, work?: Strokes, oral?: string, paper?: AnswerSheet): Promise<Result> {
   const source = page.notebook!.source, n = pageNumber(rule.zone);
   const items = !submission ? [] : Array.isArray(submission) ? submission : [submission];
   const requests = items.map(({ cell, strokes, help }) => {
@@ -192,9 +198,9 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const expected = group.map(id => rule.answers.get(id)!);
     const key = JSON.stringify([root, source, proof]);
     const read = async (): Promise<PaperVerdict> => {
-      if (work) return readPianoPaper(work, answers, expected, model, look);
-      if (rule.zone === CAKE) return readCakePaper(answers[0], oral!, model, look);
-      const digits = await readRows(answers, model, look, divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits');
+      if (work) return readPianoPaper(work, answers, expected, model, look, paper);
+      if (rule.zone === CAKE) return readCakePaper(answers[0], oral!, model, look, paper);
+      const digits = await readRows(answers, model, look, divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits', rule.zone, group, paper);
       if (digits.includes('?')) return 'unclear';
       return correctRow(rule.zone, digits, expected) ? 'correct' : 'retry';
     };
@@ -227,7 +233,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       : kinds.some(k => k !== 'digits') || divisionPlan(rule.zone)?.layout === 'array' ? 'fact' : 'digits';
     const rows = rule.zone === LINKS ? Promise.resolve(fresh.map(r => flower(rule, r)))
       : rule.zone === CARDS && oral ? Promise.resolve([cardAnswer(oral)])
-      : readRows(fresh.map(r => r.strokes), model, look, style).catch(() => null);
+      : readRows(fresh.map(r => r.strokes), model, look, style, rule.zone, fresh.map(r => r.cell), paper).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
   }
   try {

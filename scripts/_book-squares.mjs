@@ -102,7 +102,20 @@ export async function writeBlank(page, pad, id, value) {
     rect.y + rect.height <= viewport.height, '放大格须足够高且完整露出 ' + JSON.stringify(rect));
   const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
   assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
-  if (size === 'long') await writeLine(page, zoom, rect, value);
+  if (value === '二' || value === '五') {
+    // 第 42 页用双横的「二」和四笔的「五」模拟课本里的口诀，和上一行的阿拉伯数字分开。
+    const lines = value === '二'
+      ? [[[.33,.32],[.58,.28]], [[.15,.72],[.78,.66]]]
+      : [[[.23,.2],[.78,.18]], [[.49,.2],[.34,.8]], [[.2,.46],[.7,.44],[.64,.8]], [[.12,.82],[.88,.78]]];
+    for (const line of lines) {
+      for (const [i, [x, y]] of line.entries()) {
+        await page.mouse.move(rect.x + x * rect.width, rect.y + y * rect.height);
+        if (!i) await page.mouse.down();
+      }
+      await page.mouse.up();
+    }
+    assert.equal(await zoom.locator('path').count(), lines.length);
+  } else if (size === 'long') await writeLine(page, zoom, rect, value);
   else await writeNumber(page, zoom, value);
   assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');
   const written = await paths(zoom);
@@ -280,6 +293,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
       } finally { await page.unroute(pattern, fail); }
     }
     const response = await handIn(page, paper, shape);
+    assert.deepEqual(response.request().postDataJSON().submissions.map(row => row.cell), ['81.' + shape.regions[i].id],
+      '三幅图始终同屏，只批新交的这一空');
     const grade = await response.json();
     assert.equal(grade.verdict, verdict);
     if (verdict !== 'correct') {

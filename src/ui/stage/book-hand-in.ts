@@ -1,0 +1,164 @@
+/**
+ * 数学「自己写」交卷和向老师提问共用卷面。按当前排版重绘题干、教具和原笔，
+ * 从内容的实际位置取作答框。屏幕截图会截掉滚动区，还会把同一份答案的放大格再拍一遍。
+ */
+import type { HandInPaper } from '../../schema/index.ts';
+
+type Context = CanvasRenderingContext2D;
+type Layer = { rect: DOMRect; paint(ctx: Context): void };
+
+// 只绘卷面里的几何图形和原笔。复用每个图元的变换，保留琴键分组、方格和书写格各自的坐标系。
+function vector(ctx: Context, svg: SVGSVGElement) {
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path')) {
+    const m = el.getScreenCTM();
+    if (!m) continue;
+    const path = new Path2D(el.getAttribute('d') ?? '');
+    if (el instanceof SVGRectElement) {
+      path.roundRect(el.x.baseVal.value, el.y.baseVal.value, el.width.baseVal.value, el.height.baseVal.value, el.rx.baseVal.value);
+    }
+    ctx.save();
+    ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+    const fill = el.getAttribute('fill'), stroke = el.getAttribute('stroke');
+    if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(path); }
+    if (stroke) {
+      ctx.lineWidth = Number(el.getAttribute('stroke-width')) || 1;
+      ctx.lineCap = ctx.lineJoin = 'round';
+      const dash = el.getAttribute('stroke-dasharray');
+      if (dash) ctx.setLineDash(dash.split(' ').map(Number));
+      ctx.strokeStyle = stroke; ctx.stroke(path);
+    }
+    ctx.restore();
+  }
+}
+
+function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
+  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers')) return;
+  ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
+  const box = el.closest('.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
+    '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
+  if (box && !el.closest('.bk-division-line')) {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, el.closest('.bk-lesson-flower') ? h * .32 : 5);
+    ctx.fillStyle = 'white'; ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#7b9094'; ctx.fillRect(x, y + h, w, 1.5);
+  }
+}
+
+function letters(layers: Layer[], style: CSSStyleDeclaration, rect: DOMRect, value: string) {
+  if (!value.trim() || !rect.width || !rect.height) return;
+  layers.push({ rect, paint(ctx) {
+    ctx.fillStyle = style.color;
+    ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(value, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width);
+  } });
+}
+
+function paperLayers(root: HTMLElement) {
+  const layers: Layer[] = [], cells = new Map<string, DOMRect>();
+  const range = document.createRange();
+  function visit(node: Node) {
+    if (node instanceof Text) {
+      if (!node.data.trim()) return;
+      const style = getComputedStyle(node.parentElement!);
+      range.selectNodeContents(node);
+      if (range.getClientRects().length <= 1) {
+        letters(layers, style, range.getBoundingClientRect(), node.data);
+      } else {
+        // 按实测换行位置画长题干，保留原题中的标点和算式间隔。
+        let start = 0;
+        for (const ch of node.data) {
+          range.setStart(node, start);
+          range.setEnd(node, start += ch.length);
+          letters(layers, style, range.getBoundingClientRect(), ch);
+        }
+      }
+      return;
+    }
+    if (!(node instanceof Element) || node.matches('.bk-paper-number,[hidden]')) return;
+    const rect = node.getBoundingClientRect();
+    const { x, y, width: w, height: h } = rect;
+    if (node instanceof SVGSVGElement || node instanceof HTMLInputElement) {
+      if (node.dataset.cell && w && h) cells.set(node.dataset.cell, rect);
+      if (node instanceof SVGSVGElement) {
+        layers.push({ rect, paint(ctx) {
+          if (node.matches('.bk-page-field')) blank(ctx, node, rect);
+          vector(ctx, node);
+        } });
+      } else letters(layers, getComputedStyle(node), rect, node.value);
+      return;
+    }
+    if (node instanceof HTMLCanvasElement) {
+      const fit = getComputedStyle(node).objectFit === 'contain';
+      layers.push({ rect, paint(ctx) {
+        ctx.globalCompositeOperation = 'multiply';
+        const k = Math.min(w / node.width, h / node.height);
+        const dw = fit ? node.width * k : w, dh = fit ? node.height * k : h;
+        if (node.width && node.height) ctx.drawImage(node, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+      } });
+      return;
+    }
+    if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span')) {
+      const style = getComputedStyle(node);
+      layers.push({ rect, paint(ctx) {
+        const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);
+        ctx.beginPath(); ctx.roundRect(x, y, w, h, radius);
+        ctx.fillStyle = style.backgroundColor; ctx.fill();
+        if (style.borderStyle !== 'none') {
+          ctx.strokeStyle = style.borderColor; ctx.lineWidth = parseFloat(style.borderTopWidth); ctx.stroke();
+        }
+      } });
+    }
+    node.childNodes.forEach(visit);
+  }
+  root.querySelectorAll('.bk-lesson-question,.bk-lesson-work,.bk-piano-paper').forEach(visit);
+  return { layers, cells };
+}
+
+function paint(layers: Layer[], frame: DOMRect, ratio: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(frame.width * ratio));
+  canvas.height = Math.max(1, Math.round(frame.height * ratio));
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / frame.width, canvas.height / frame.height);
+  ctx.translate(-frame.x, -frame.y);
+  for (const layer of layers) {
+    ctx.save(); layer.paint(ctx); ctx.restore();
+  }
+  return canvas;
+}
+
+/** 提问附图在课本原图下面拼接，沿用当前课页与手写格的位置和宽度。 */
+export function lessonPaperShot(root: HTMLElement) {
+  const frame = root.querySelector('.bk-blank-desk') ? root.querySelector('.bk-lesson-question')! : root;
+  return paint(paperLayers(root).layers, frame.getBoundingClientRect(), 1);
+}
+
+/** 交卷只取完整答题区域。切换选中格、清掉一处或只补一笔时，整组空位都能对照。 */
+export function capturePaper(root: HTMLElement, ids: string[]): HandInPaper {
+  // 从原书裁出的题图不能缺席。空白的 canvas 也有默认宽高，须等实际画完才能交卷。
+  if (root.querySelector('.bk-lesson-crop:not([data-ready])')) throw new Error('题图尚未画完');
+  const { layers, cells } = paperLayers(root);
+  const l = Math.min(...layers.map(a => a.rect.left)) - 12, r = Math.max(...layers.map(a => a.rect.right)) + 12;
+  const t = Math.min(...layers.map(a => a.rect.top)) - 12, b = Math.max(...layers.map(a => a.rect.bottom)) + 12;
+  const frame = new DOMRect(l, t, r - l, b - t);
+  const x = (v: number) => Math.round((v - l) / frame.width * 1000);
+  const y = (v: number) => Math.round((v - t) / frame.height * 1000);
+  const fields: HandInPaper['fields'] = root.querySelector('.bk-lesson-links') ? [] : ids.map(cell => {
+    const rect = cells.get(cell);
+    if (!rect) throw new Error('交卷图缺少作答位置');
+    return { cell, box: [x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)] };
+  });
+  const canvas = paint(layers, frame, 2048 / Math.max(frame.width, frame.height));
+  try {
+    for (const quality of [.94, .82, .65]) {
+      const image = canvas.toDataURL('image/jpeg', quality);
+      if (image.startsWith('data:image/jpeg;base64,') && image.length < 2_790_000) return { image, fields };
+    }
+    throw new Error('交卷图无法生成');
+  } finally {
+    // iPad 连做多题时及时释放大画布，后续重发直接用编码后的同一张图。
+    canvas.width = canvas.height = 0;
+  }
+}

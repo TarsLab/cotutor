@@ -441,7 +441,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const data = response.request().postDataJSON();
     assert.deepEqual(data.submissions.map(item => item.cell), cells);
     if (n === 2) {
-      assert.deepEqual(Object.keys(data).sort(), ['submissions', 'work'], '整卷批改只送算式和两个得数');
+      assert.deepEqual(Object.keys(data).sort(), ['paper', 'submissions', 'work'], '琴键整题图随算式和两个答数一起交');
       assert.equal(data.work.length, savedWork.length);
       if (!speak) {
         const url = response.url();
@@ -472,6 +472,12 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
         const wrongRow = { ...first, cell: rows(1)[1][0] };
         for (const data of [{ ...first, answer: '14' }, { ...first, cell: other }, { submissions: [first, wrongRow] }]) {
           assert.equal((await page.request.post(url, { data })).status(), 400);
+        }
+        const { image, fields } = data.paper;
+        for (const paper of [{ image, fields: fields.slice(1) }, { image, fields: fields.slice().reverse() },
+          { image: image.slice(0, -12), fields }]) {
+          assert.equal((await page.request.post(url, { data: { ...data, paper } })).status(), 400,
+            '整题图缺失格号、格序不符或图被截断时不能交给识图模型');
         }
         assert.equal((await page.request.put(url, { data: { cell: other, help: 'shown' } })).status(), 400);
         assert.deepEqual(await (await page.request.get(url)).json(), { passed: grade.passed, medal: false });

@@ -16,16 +16,31 @@ export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; f
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
 
 /** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
-export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending' }) {
+export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[] },
+  submitted: SquareSubmission[] = []) {
+  // 老讲稿可能写的是启发式提问。交卷时只下结论，继续跟学由孩子主动点题号。
+  const note = (text?: string) => text && !/[?？]/.test(text) ? text : '';
   switch (result.verdict) {
-    case 'correct': return result.medal ? rule.feedback?.complete ?? '这一题完成啦！' : '这部分写好啦，接着写吧！';
-    case 'retry': return rule.feedback?.retry ?? '再对照题目想一想吧。';
-    case 'unclear': return '有些笔迹我没看清，能再写一次吗？';
-    case 'unit': return '看看得数后面，单位写合适了吗？';
-    case 'calculation': return '再算一算，看看等号两边是不是一样多。';
-    case 'equation': return rule.feedback?.retry ?? '看看算式和题目里的数量能不能对上。';
-    case 'answer': return '对照算式，看看答句里的数。';
-    case 'unavailable': return '你的笔迹还在，稍后再交一次吧。';
+    case 'correct': {
+      if (result.medal) return '全对了！' + (note(rule.feedback?.complete) || '这道题完成了。');
+      const finished = gradingRows(rule.zone).some(group => group.includes(submitted[0]?.cell) &&
+        group.every(id => result.passed?.includes(id)));
+      return finished ? '这一组全对了！' : '这次交的答案都对了，接着写吧。';
+    }
+    case 'retry': {
+      const count = submitted.filter(s => !result.passed?.includes(s.cell)).length;
+      const lead = wholeGroup(rule.zone) ? '这一组需要订正。'
+        : submitted.length > 1 ? '这次交的' + submitted.length + '处，' +
+          (count === submitted.length ? '都需要订正。' : (submitted.length - count) + '处对了，' + count + '处需要订正。')
+        : '这里需要订正。';
+      return lead + note(rule.feedback?.retry);
+    }
+    case 'unclear': return '有笔迹没看清，暂时没法批完。';
+    case 'unit': return '单位需要订正，别漏掉得数后面的单位。';
+    case 'calculation': return '计算需要订正，等号两边的数不相等。';
+    case 'equation': return '算式需要订正。' + note(rule.feedback?.retry);
+    case 'answer': return '答句里的数和算式的结果不一致。';
+    case 'unavailable': return '这次没能批改，笔迹还在，稍后可以再交。';
   }
 }
 

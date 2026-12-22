@@ -1,5 +1,6 @@
 /** 浏览器回归用临时 workspace，走正式 HTTP 路由、实时连接和落盘。默认只连本机替身，数学交题、语文问字验收可单独启用真脑。 */
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawn } from './_guard.mjs';
@@ -32,8 +33,12 @@ export async function pageService(dir, options = {}) {
     child.once('error', reject);
     child.once('exit', (code) => reject(new Error('测试服务启动失败 ' + code)));
   });
+  const squareImages = [];
+  if (options.squareAnswers) child.on('message', msg => {
+    if (msg?.squareImage) squareImages.push(msg.squareImage);
+  });
   return {
-    base,
+    base, squareImages,
     // 后一句要听了上一轮老师的话才能生成。等临时服务收好这句转写，再从页面按发送。
     async enqueueTranscript(text) {
       await new Promise((resolve, reject) => {
@@ -111,9 +116,13 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   writeFileSync(cf, JSON.stringify(cfg));
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   // 单独给 runner 选线。临时 HOME、通话和配音仍用测试配置，不把真实密钥放进测试目录或交给本机替身。
-  // 第 76 页仅替换手写认图，写字格、落盘、核对答案和勋章仍走课堂的同一条线。
+  // 只替换手写认图。把实际收到的图的摘要交回探针，防止交的是整题，识别时仍改成逐格竖排。
   const ctx = createContext(loadWorkspace(root), squareAnswers ? { look: async o => {
-    if (!o.image?.data?.length || !squareAnswers.length) return { ok: false, error: 'missing_answer', ms: 1 };
+    if (!o.image?.data?.length || o.image.mime !== 'image/jpeg' || !squareAnswers.length)
+      return { ok: false, error: 'missing_answer', ms: 1 };
+    const digest = createHash('sha256').update(o.image.data).digest('hex');
+    const boxes = [...o.prompt.matchAll(/\[(?:\d+,){3}\d+\]/g)].map(m => JSON.parse(m[0]));
+    process.send({ squareImage: { digest, boxes } });
     return { ok: true, text: squareAnswers.shift(), ms: 1 };
   } } : brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
     : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});

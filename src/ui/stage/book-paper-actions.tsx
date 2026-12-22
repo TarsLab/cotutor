@@ -4,11 +4,14 @@ import './book-paper.css';
 
 export function PaperActions({ ready, pencil, onSubmit, onNext }: {
   ready: boolean; pencil: Pencil;
-  onSubmit?(): void; onNext?(): void;
+  onSubmit?(root: HTMLElement): void; onNext?(): void;
 }) {
   return <footer className="bk-paper-actions">
     {onNext ? <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>
-      : onSubmit && <button type="button" className="bk-page-submit" disabled={!ready} onClick={onSubmit}>给老师看</button>}
+      : onSubmit && <button type="button" className="bk-page-submit" disabled={!ready} onClick={e => {
+        const root = e.currentTarget.closest<HTMLElement>('.bk-answer-paper');
+        if (root) onSubmit(root);
+      }}>给老师看</button>}
     <PencilButton pencil={pencil}/>
   </footer>;
 }

@@ -11,7 +11,7 @@ import './book-activity-paper.css';
 type Plan = NonNullable<ReturnType<typeof activityPlan>>;
 type Field = (index: number) => React.ReactNode;
 type Ink = BookInk['ink'];
-const text = (value: string) => <span data-copy="">{value}</span>;
+const text = (value: string) => <span>{value}</span>;
 
 /** 上一行求商，下一行补口诀；也可同一行写出算式、口诀和商。 */
 function Quotients({ plan, field }: { plan: Extract<Plan, { layout: 'quotient' }>; field: Field }) {

@@ -5,6 +5,7 @@
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
+import { PermilleBoxSchema } from './regions.ts';
 import { z } from 'zod';
 import { legacyGrid } from './book-grid-legacy.ts';
 import { WorkInputSchema, WorkPoseSchema } from './book-work.ts';
@@ -564,15 +565,24 @@ export const BookInkSchema = z.object({
   cells: z.record(z.string(), z.array(StrokeSchema).min(1).max(LESSON_CELL_STROKES)),
 });
 export type BookInk = z.infer<typeof BookInkSchema>;
-/** 原书交题只交格名和原笔。兼容单格，最多整朵花的九瓣，所属题组由服务端对教材再核一次。 */
+/** 原书交题带上当前整张答卷。图上各格包含空白，submissions 只列本次交的原笔。兼容旧舞台的单格和笔迹包。 */
 export const SquareHelpSchema = z.strictObject({ cell: z.string().min(1).max(128), help: z.enum(SQUARE_HELP) });
 const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
   strokes: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(pt => pt.every(v => v >= 0 && v <= CELL_UNIT)))),
 });
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
+export const HandInPaperSchema = z.strictObject({
+  image: z.string().max(2_800_000).startsWith('data:image/jpeg;base64,'),
+  fields: z.array(z.strictObject({
+    cell: SquareHelpSchema.shape.cell,
+    box: PermilleBoxSchema.refine(([l, t, r, b]) => l < r && t < b),
+  })).max(9),
+});
+export type HandInPaper = z.infer<typeof HandInPaperSchema>;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
     submissions: z.array(SquareSubmissionSchema).min(1).max(9),
+    paper: HandInPaperSchema.optional(),
     oral: z.string().min(1).max(180).refine(s => !!s.trim()).optional(),
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }),

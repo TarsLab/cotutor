@@ -14,11 +14,12 @@ import { DivisionPaper } from './book-division-paper.tsx';
 import { GridFigures, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
+import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
-import { drawPaperInk, usePaperPen } from './paper-pen.ts';
+import { usePaperPen } from './paper-pen.ts';
 import './book-lesson-paper.css';
 
 type Ink = BookInk['ink'];
@@ -165,12 +166,12 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     .map(cell => ({ cell, strokes: answer(cell) }));
   const ready = !allPassed && !!items.length && (!row || items.length === ids.length && retry.length < ids.length) &&
     (!(cake || oral) || !!oral.trim());
-  const check = async () => {
+  const check = async (root: HTMLElement) => {
     if (blocked || pen.current || !ready) return;
     pencil.write(); setMessage(''); onSubmit();
     const checking = links ? '我在看你连的线…' : cake ? '我在看你的问题和算式…' : oral ? '我在看你的口诀…'
       : row ? '我在看你写的算式…' : items.length > 1 ? '我在看这几处答案…' : '我在看你的答案…';
-    const result = await submit(checking, () => grade.submitGroup(items, undefined, oral || undefined));
+    const result = await submit(checking, () => grade.submitGroup(items, capturePaper(root, ids), undefined, oral || undefined));
     if (!result?.verdict || result.verdict === 'unavailable' || result.verdict === 'pending') return;
     const missed = items.map(item => item.cell).filter(id => !result.passed.includes(id));
     const remaining = retry.filter(id => !result.passed.includes(id));
@@ -236,7 +237,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       const text = e.currentTarget.value.slice(0, 180);
       setOral(text); commit(oralId, encodeOral(text));
     }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
-  const blank = (text: string) => <span data-copy="">{text}</span>;
+  const blank = (text: string) => <span>{text}</span>;
   const gap = (i: number) => <span className="bk-lesson-gap">（{field(i)}）</span>;
   const statement = () => {
     switch (zone) {
@@ -306,45 +307,4 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   </div>;
 });
 
-/** 给老师看的卷面保留原图、操作结果和笔迹，不含工具栏、讲解提示或输入法占位字。 */
-export function lessonPaperShot(root: HTMLElement) {
-  const canvas = document.createElement('canvas');
-  const paper = (root.querySelector('.bk-blank-desk') ? root.querySelector('.bk-lesson-question')! : root).getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(paper.width));
-  canvas.height = Math.max(1, Math.round(paper.height));
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  for (const el of root.querySelectorAll('canvas,svg[data-cell]:not(.bk-blank-zoom),[data-copy],input,[data-tray],[data-piece]')) {
-    const rect = el.getBoundingClientRect();
-    const x = rect.left - paper.left, y = rect.top - paper.top, w = rect.width, h = rect.height;
-    const style = getComputedStyle(el);
-    if (style.visibility === 'hidden' || !w || !h) continue;
-    if (el instanceof HTMLCanvasElement) {
-      ctx.save();
-      if (style.mixBlendMode === 'multiply') ctx.globalCompositeOperation = 'multiply';
-      if (style.objectFit === 'contain') {
-        const k = Math.min(w / el.width, h / el.height), dw = el.width * k, dh = el.height * k;
-        ctx.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-      } else if (el.width && el.height) ctx.drawImage(el, x, y, w, h);
-      ctx.restore();
-    } else if (el instanceof SVGSVGElement) {
-      const field = el.classList.contains('bk-page-field');
-      drawPaperInk(ctx, el, x, y, w, h, field);
-      if (field) {
-        ctx.fillStyle = '#78949c'; ctx.fillRect(x, y + h, w, 1.5);
-      }
-    } else if (el.hasAttribute('data-tray') || el.hasAttribute('data-piece')) {
-      if (style.borderStyle === 'none') continue;
-      ctx.fillStyle = style.backgroundColor; ctx.strokeStyle = style.borderColor;
-      const radius = el.hasAttribute('data-tray') ? parseFloat(style.borderTopLeftRadius) : Math.min(w, h) / 2;
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fill(); ctx.stroke();
-    } else {
-      const text = el instanceof HTMLInputElement ? el.value : el.textContent;
-      ctx.fillStyle = style.color;
-      ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      if (text) ctx.fillText(text, x + w / 2, y + h / 2, w);
-    }
-  }
-  return canvas;
-}
+export { lessonPaperShot } from './book-hand-in.ts';

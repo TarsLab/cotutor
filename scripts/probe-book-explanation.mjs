@@ -7,7 +7,9 @@
  * --garden 验第 74、77 页原图连线、逐瓣染色、切小问和示范中定格交图。传整册包还验第 85 页同商连线。
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
+ * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
  * --squares --lesson-page 34|39|42|74|79|81|82 验整页跟学与独立交卷。34、39、42 页需 --pack 传整册讲稿。
+ * 第 42 页可加 --retry-42，第一列先交互相矛盾的商 3 和口诀「二」，再改商、补齐其余空。
  * --squares --page76 验同页另四题的跟做、按组交题、改写、勋章和回读。加 --ink-http 只看课本，省略按住提问。
  * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。加 --ink-http 验只看课本时的慢网和重试。
  * --ride 验第 83 页两种换乘示范、孩子逐舱换车与集中候车、未分完时交图、定格追问和转屏。
@@ -18,6 +20,7 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.mjs';
+import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
 import { pageAnswers, probePage76 } from './_book-page76.mjs';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -33,6 +36,7 @@ const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.j
 const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
 if (opt('--lesson-page') && (!squares || ![34, 39, 42, 74, 79, 81, 82].includes(mathPage))) throw new Error('--squares --lesson-page 34|39|42|74|79|81|82');
+if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');
 const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
@@ -45,13 +49,16 @@ const transcript = squares ? '老师，我这一步怎么想' : process.argv.inc
   : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
   mathPage, squareAnswers: mathPage ? lessonAnswers(mathPage) : page76 ? pageAnswers.slice() : squares ? ['?', '31', '32', '32', '25'] : undefined });
-let browser;
+let browser, checkImages, kidPage;
 try {
   await probe();
 } finally {
+  // 交卷后重进会重新请求首页，等正在进行的本机请求完成再关页面。
+  await kidPage?.unrouteAll({ behavior: 'wait' });
   await browser?.close();
   await service.close();
 }
+checkImages?.(service.squareImages);
 async function probe() {
   const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: pack });
   assert.equal(imported.status, 200, await imported.text());
@@ -97,8 +104,11 @@ async function probe() {
   }
   await review.close();
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
-  if (squares) await prepareSquares(page);
-  else {
+  kidPage = page;
+  if (squares) {
+    checkImages = watchPapers(page, engine, out);
+    await prepareSquares(page);
+  } else {
     // 旧讲稿探针按没有独立批改的入口走，真实讲稿与题图保持不变。
     await page.route('**/api/kid/textbook/lines?*', async route => {
       const model = await (await route.fetch()).json();

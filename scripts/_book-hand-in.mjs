@@ -1,10 +1,69 @@
 /**
  * 数学答卷共用的交卷探针。临时家庭仍走正式批改和点读接口，只有识图与配音用替身。
- * 在答卷上核对收到的那一句、实际开始播放的音频和迟于讲评出现的勋章。
+ * 核对交卷图、认图收到的原图、直接结论、实际开始播放的音频和迟于讲评出现的勋章。
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 
 export const played = paper => paper.evaluate(() => window.lessonStarts);
+const runs = new WeakMap();
+
+export function watchPapers(page, engine, out) {
+  const expected = [];
+  runs.set(page, { out, engine, expected, count: 0 });
+  return images => assert.deepEqual(images, expected, '识图收到交卷原图且只读待批格，连线与口述只在本机核对');
+}
+
+// 回读 HTTP 请求中真正的图片，检查每个空的墨迹。局部改写只批新笔，图上仍保留旧笔和未写的空。
+async function checkPaper(page, zone, request, grade) {
+  const { paper, submissions, oral } = request;
+  const ids = submissions.map(row => row.cell);
+  assert.ok(paper?.image?.startsWith('data:image/jpeg;base64,'), zone + ' 缺少整题交卷图');
+  const jpeg = Buffer.from(paper.image.split(',')[1], 'base64');
+  const run = runs.get(page);
+  if (run.out) {
+    mkdirSync(run.out, { recursive: true });
+    const name = [run.engine, '交卷图', String(++run.count).padStart(2, '0'), zone].join('-');
+    writeFileSync(join(run.out, name + '.jpg'), jpeg);
+    // 复核时可用同一张模拟图与同一份格位顺序，不保存识图回复、原笔或会话信息。
+    writeFileSync(join(run.out, name + '.json'), JSON.stringify({ fields: paper.fields, ids }) + '\n');
+  }
+  const img = await loadImage(jpeg);
+  assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
+  const group = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id)).find(row => row.includes(ids[0]));
+  assert.ok(group && ids.every(id => group.includes(id)));
+  if (zone === '74-1.3' && !paper.fields.length) return;
+  assert.deepEqual(paper.fields.map(f => f.cell), group, zone + ' 交卷图须含同组全部空位');
+  if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
+    // 琴键、蛋糕是整卷认图，其余只抄本次待批格，坐标按抄录顺序列出。
+    const boxes = zone === '76-1.2' || zone === '79-1.3' ? [] : ids.map(id =>
+      paper.fields.find(f => f.cell === id).box.map(Math.round));
+    run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes });
+  }
+  const ctx = createCanvas(img.width, img.height).getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  for (const { cell, box } of paper.fields) {
+    const [l, t, r, b] = box;
+    assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');
+    const w = (r - l) * img.width / 1000, h = (b - t) * img.height / 1000;
+    // 略过四周框线，不能把题面上的下划线当成孩子写的答案。
+    const data = ctx.getImageData(l * img.width / 1000 + .08 * w, t * img.height / 1000 + .08 * h, .84 * w, .84 * h).data;
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) < 175) ink++;
+    assert.equal(ink >= 4, ids.includes(cell) || grade.passed.includes(cell), cell + ' 与手写内容不符，墨迹像素 ' + ink);
+  }
+  if (zone === '42-1') {
+    const boxes = paper.fields.map(f => f.box);
+    for (const i of [0, 2, 4]) {
+      assert.ok(boxes[i][3] <= boxes[i + 1][1], '每组的商在口诀上面');
+      if (i) assert.ok(boxes[i - 2][2] < boxes[i][0] && boxes[i - 1][2] < boxes[i + 1][0], '三组从左到右，保留题目布局');
+    }
+  }
+}
 
 // 孩子补单位或写两位数时，收起老师的话不能让下一笔和上一笔错开。
 export async function keepWritingBox(surface, action) {
@@ -37,6 +96,7 @@ export async function handIn(page, paper, question) {
   ]);
   assert.equal(response.status(), 200);
   const grade = await response.json();
+  await checkPaper(page, question.id, response.request().postDataJSON(), grade);
   const query = new URL(audio.url()).searchParams;
   assert.equal(query.get('tutor'), 'math-tutor');
   assert.ok(grade.feedback?.voice && grade.feedback.text);
@@ -57,9 +117,14 @@ export async function handIn(page, paper, question) {
   });
   assert.equal(await page.locator('#stage .paper-face:visible, #stage #cv-hold:visible').count(), 1, '讲评时只显示一个老师头像');
   const notes = question.teacher?.feedback;
-  if (notes && (grade.medal || grade.verdict === 'retry')) {
-    assert.equal(grade.feedback.text, grade.medal ? notes.complete : notes.retry, question.id + ' 读本题的讲评');
-  }
+  assert.doesNotMatch(grade.feedback.text, /[?？]/, '交卷直接给结论，不再追问');
+  if (grade.medal) assert.match(grade.feedback.text, /^全对了！/);
+  else if (grade.verdict === 'retry') assert.match(grade.feedback.text, /^[^。！]*需要订正/);
+  else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对了/);
+  else if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /没看清/);
+  const note = grade.medal ? notes?.complete : grade.verdict === 'retry' ? notes?.retry : '';
+  if (note && !/[?？]/.test(note))
+    assert.ok(grade.feedback.text.endsWith(note) && grade.feedback.text.length > note.length, question.id + ' 结论后读本题讲评');
   await page.waitForFunction(n => document.querySelector('#st-frame').contentWindow.lessonStarts > n, before, { timeout: 4500 });
   const stages = await paper.evaluate(() => {
     window.paperObserver.disconnect();

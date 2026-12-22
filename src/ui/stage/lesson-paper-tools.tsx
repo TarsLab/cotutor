@@ -15,12 +15,17 @@ export function PaperCrop({ crop, sy, box: [l, t, r, b], label }: PaperImage & {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !crop?.width) return;
+    if (!canvas) return;
+    delete canvas.dataset.ready;
+    if (!crop?.width || !crop.height) return;
     const k = crop.width / 1000;
     canvas.width = Math.round((r - l) * k);
     canvas.height = Math.round((b - t) * k * sy);
-    canvas.getContext('2d')?.drawImage(crop, l * k, t * k * sy, (r - l) * k, (b - t) * k * sy,
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !canvas.width || !canvas.height) return;
+    ctx.drawImage(crop, l * k, t * k * sy, (r - l) * k, (b - t) * k * sy,
       0, 0, canvas.width, canvas.height);
+    canvas.dataset.ready = '';
   }, [crop, sy, l, t, r, b]);
   return <canvas ref={ref} aria-label={label} className="bk-lesson-crop" />;
 }
@@ -135,7 +140,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Ge
         <PaperCrop {...image} box={box} label={label} />
       </button>;
     }))}
-    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" data-copy-ink="">
+    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
       {ids.map((id, i) => {
         const f = flower(i);
         return f === undefined ? null : <path key={id} d={`M${X(i)} ${Y(i)}L${X(f)} ${Y(5)}`} fill="none"

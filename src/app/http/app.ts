@@ -101,6 +101,7 @@ import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
+import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
 import { blankSizes, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
@@ -821,7 +822,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         await rememberSquareHelp(ws.root, parsed.data.cell, parsed.data.help, rule);
         return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
       }
-      let submission, work, oral;
+      let submission, work, oral, paper: AnswerSheet | undefined;
       if (method === 'POST') {
         const parsed = SquareGradeSchema.safeParse(body);
         if (!parsed.success) return invalid;
@@ -829,9 +830,13 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         work = 'work' in parsed.data ? parsed.data.work : undefined;
         oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
         if (!sameSquareGroup(rule, submission) || !squareInputs(rule, work, oral)) return invalid;
+        if ('paper' in parsed.data && parsed.data.paper) {
+          paper = answerSheet(rule, submission, parsed.data.paper);
+          if (!paper) return invalid;
+        }
       }
-      const result = await ctx.runner.squareGrade(page, submission, rule, work, oral);
-      const text = method === 'POST' && gradeComment(rule, result);
+      const result = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
+      const text = method === 'POST' && gradeComment(rule, result, submission);
       const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
       return { status: 200, json, cacheControl: 'no-store' };
     }

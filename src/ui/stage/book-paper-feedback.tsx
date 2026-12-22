@@ -14,10 +14,10 @@ type Reply = {
 function response({ verdict, medal, feedback }: GradeResult): Reply {
   if (!verdict || verdict === 'pending' || verdict === 'unavailable')
     return { state: 'unavailable', text: feedback?.text ?? '这次没看完，等一会儿再交给我吧。' };
-  if (verdict === 'unclear') return { state: 'unclear', text: feedback?.text ?? '我没看清，再写一次吧。' };
-  if (verdict !== 'correct') return { state: 'retry', text: feedback?.text ?? '再看看这一处。' };
-  return medal ? { state: 'complete', text: feedback?.text ?? '这一题完成啦！' }
-    : { state: 'partial', text: feedback?.text ?? '这部分写好了，接着来吧。' };
+  if (verdict === 'unclear') return { state: 'unclear', text: feedback?.text ?? '这处笔迹我没看清，暂时没法批改。' };
+  if (verdict !== 'correct') return { state: 'retry', text: feedback?.text ?? '这里需要订正。' };
+  return medal ? { state: 'complete', text: feedback?.text ?? '全对了！' }
+    : { state: 'partial', text: feedback?.text ?? '这次交的答案都对了。' };
 }
 
 export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
@@ -51,7 +51,10 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     voice?.unlock();
     setAwarded(false);
     setReply({ state: 'checking', text: checking });
-    const result = await grade();
+    // 在按钮事件内、收起写字格之前取卷面。画布还未就绪时保留原笔，不退回只读散字。
+    let result: GradeResult;
+    try { result = await grade(); }
+    catch { result = { passed: [], medal: false, verdict: 'unavailable' }; }
     if (request.current !== token) return;
     request.current = undefined;
     setReply(response(result));

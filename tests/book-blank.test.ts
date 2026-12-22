@@ -3,7 +3,7 @@
  * 细长横线、近方框和竖括号都应容得下新笔，也不能把以前写在两端的原笔截掉。
  */
 import assert from 'node:assert/strict';
-import { blankBox, blankPoint } from '../src/ui/stage/blank-box.ts';
+import { blankBox, blankPoint, blankPreview } from '../src/ui/stage/blank-box.ts';
 import { CELL_UNIT } from '../src/schema/index.ts';
 
 for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
@@ -26,6 +26,24 @@ for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
     assert.ok(Math.abs(width - height * ratio) <= .5);
     assert.deepEqual(blankBox(cell, size, [[[x, y], [x + width, y + height]]]), empty);
     assert.equal(blankBox(cell, size, [[[0, 0], [sw, sh]]]).viewBox, '0 0 ' + sw + ' ' + sh);
+
+    // 横屏每一类答案都能写到白板两端，边上的数字回到题面时不被细长横线压扁。
+    const board = { left: 357, top: 424, width: 753, height: 274 };
+    const aspect = board.width / board.height;
+    const { frame } = blankBox(cell, size, [], aspect);
+    const points = [.02, .1, .5, .9, .98].map(u => {
+      const p = blankPoint(frame, board, board.left + u * board.width, board.top + u * board.height)!;
+      assert.ok(Math.abs((p.x - frame[0]) / frame[2] - u) < .005);
+      assert.ok(Math.abs((p.y - frame[1]) / frame[3] - u) < .005);
+      assert.ok(p.x >= 0 && p.x <= sw && p.y >= 0 && p.y <= sh);
+      return [p.x, p.y] as [number, number];
+    });
+    assert.deepEqual(blankBox(cell, size, [points], aspect).frame, frame);
+    for (const stroke of [points, points.slice(0, 2), points.slice(-1)]) {
+      const [l, t, w, h] = blankPreview(cell, size, [stroke]).viewBox.split(' ').map(Number);
+      assert.ok(stroke.every(([x, y]) => x > l && x < l + w && y > t && y < t + h));
+      assert.ok(Math.abs(2 * l + w - stroke[0][0] - stroke.at(-1)![0]) < .001);
+    }
   }
 }
 

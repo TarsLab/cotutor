@@ -7,15 +7,31 @@ import type { BlankSize } from '../../schema/book-squares.ts';
 
 export type BlankFrame = readonly [x: number, y: number, width: number, height: number];
 
-export function blankBox([l, t, r, b]: readonly number[], size: BlankSize, ink: BookInk['ink']) {
+export function blankBox([l, t, r, b]: readonly number[], size: BlankSize, ink: BookInk['ink'], aspect?: number) {
   const scale = CELL_UNIT / Math.max(r - l, b - t);
   const width = Math.round((r - l) * scale), height = Math.round((b - t) * scale);
   const ratio = size === 'long' ? 3.2 : size === 'square' ? 1 : 1.5;
-  const h = Math.floor(Math.min(width / ratio, height)), w = Math.round(h * ratio);
+  const shape = aspect ?? ratio;
+  const h = Math.max(1, Math.floor(Math.min(width / shape, height))), w = Math.round(h * shape);
   const x = Math.floor((width - w) / 2), y = Math.floor((height - h) / 2);
   const legacy = ink.some(line => line.some(([a, b]) => a < x || b < y || a > x + w || b > y + h));
   const frame: BlankFrame = legacy ? [0, 0, width, height] : [x, y, w, h];
   return { frame, viewBox: frame.join(' '), unit: Math.min(frame[2], frame[3]), ratio };
+}
+
+/** 横屏大白板的数字可能只占原书格的一角。题面和交卷图等比居中看原笔，不改落盘坐标。 */
+export function blankPreview(box: readonly number[], size: BlankSize, ink: BookInk['ink']) {
+  const { viewBox, unit } = blankBox(box, size, ink);
+  if (!ink.length) return { viewBox, unit };
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (const line of ink) for (const [x, y] of line) {
+    l = Math.min(l, x); t = Math.min(t, y);
+    r = Math.max(r, x); b = Math.max(b, y);
+  }
+  if (!Number.isFinite(l)) return { viewBox, unit };
+  const height = Math.max(unit * .36, (b - t) * 1.23, (r - l) * .22);
+  const width = Math.max(height * .6, r - l + height * .22);
+  return { viewBox: [(l + r - width) / 2, (t + b - height) / 2, width, height].join(' '), unit: height };
 }
 
 // 按 SVG 默认的 xMidYMid meet 反推笔尖位置。刚打开时只要白框已有尺寸就能写，

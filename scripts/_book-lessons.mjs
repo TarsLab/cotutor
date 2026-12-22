@@ -11,6 +11,7 @@ import { multiplesPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { handIn, played } from './_book-hand-in.mjs';
+import { paperTurns } from './_book-paper-turns.mjs';
 import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
@@ -41,7 +42,11 @@ export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
     const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
-    if (z === '75-1') answers.splice(1, 1, answers[1].replace('8×3=24', wrongProduct), '8×3=24');
+    if (z === '75-1') {
+      // 三八错一式，四八漏了数轴。都只重交补写的一处。
+      const [axis, ...lines] = answers[2].split('\n');
+      answers.splice(1, 2, answers[1].replace('8×3=24', wrongProduct), '8×3=24', lines.join('\n'), axis);
+    }
     return answers;
   });
 }
@@ -411,7 +416,20 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     // 题号可能在视口外或被老师签挡住，先把书页滚到看得见题号再用手指点。
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: box.y + box.height / 2 - page.viewportSize().height * .3 });
     if (zone === '81-3.2') originalInk = await markBook(page, stage, q, button, bookPoint, shot, engine);
-    await follow(zone, 0, button);
+    const groups = pageGroups(zone), past = [];
+    const open = async ids => {
+      if (extraPaper(zone)) await pencil(zone).tap();
+      else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
+      await pad.waitFor();
+    };
+    const fromBlank = zone === '75-1' && process.argv.includes('--direct-75');
+    if (fromBlank) await open(groups[0]);
+    else await follow(zone, 0, button);
+    const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
+    if (fromBlank) {
+      await page.setViewportSize(landscape);
+      await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, landscape.width);
+    }
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
@@ -423,35 +441,34 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await page.waitForTimeout(300);
       await shot(zone + '-竖屏');
       if (cake) assert.ok((await pad.locator('svg.bk-lesson-work').boundingBox()).width >= 766);
-      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.setViewportSize(landscape);
       await page.waitForTimeout(300);
     }
-    const groups = pageGroups(zone), past = [];
-    if (multiplesPlan(zone) && groups.length > 1) {
+    const turns = paperTurns({ page, stage, pad, zone, dragGrid, shot });
+    if (!fromBlank && multiplesPlan(zone) && groups.length > 1) {
       assert.equal(await pad.getAttribute('data-group'), String(groups.length - 1), '从末组的示范进入末组作答');
       await pad.locator('.bk-page-close').tap();
       await pad.waitFor({ state: 'detached' });
-      await tapBox(q.regions.find(r => r.id === groups[0][0]).box, false);
-      await pad.waitFor();
+      await open(groups[0]);
     }
     for (const [i, ids] of groups.entries()) {
       const retry = retry42 && zone === '42-1';
       const retryProduct = zone === '75-1' && i === 1;
+      const missingAxis = zone === '75-1' && i === 2;
       const cells = ids.map(id => sheet.page + '.' + id);
-      const open = async () => {
-        if (extraPaper(zone)) await pencil(zone).tap();
-        else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
-        await pad.waitFor();
-      };
       if (!i && extraPaper(zone)) {
         if (await pad.isVisible()) {
           await pad.locator('.bk-page-close').tap();
           await pad.waitFor({ state: 'detached' });
         }
-        await open();
+        await open(ids);
       }
       assert.equal(await pad.getAttribute('data-group'), String(i));
       console.log(engine, zone, '自己写', i);
+      if (groups.length > 1 && !multiplesPlan(zone)) {
+        assert.equal(await pad.locator('.bk-group-prev').isDisabled(), i === 0);
+        assert.equal(await pad.locator('.bk-group-next').isDisabled(), i === groups.length - 1);
+      }
       if (multiplesPlan(zone)) {
         // 数轴刻度的定位容器宽度为零，保留的原笔不能被 flex 压扁或混进本行交卷。
         const visible = await pad.locator('.bk-times-past').evaluateAll(items => items.map(item => {
@@ -466,7 +483,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
         await pad.locator('.bk-page-close').tap();
         await pad.waitFor({ state: 'detached' });
-        await open();
+        await open(ids);
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
         assert.equal(await eraser.isVisible(), false, '分苹果和圆片的操作不属于孩子的笔迹');
       }
@@ -560,6 +577,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         }
         for (const [j, id] of ids.entries()) {
           if (retry && j === 1) continue;
+          if (missingAxis && !j) continue;
           if (direct && [1, 4, 8].includes(j)) continue;
           const cell = sheet.page + '.' + id;
           const value = retryProduct && j === 1 ? wrongProduct : values[j];
@@ -587,8 +605,9 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
             }
             await pad.locator('.bk-page-close').tap();
             await pad.waitFor({ state: 'detached' });
-            await open();
+            await open(ids);
             await check();
+            if (zone === '75-1') await turns.preview();
           }
         }
         if (retryProduct) {
@@ -613,7 +632,23 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           assert.equal(grade.medal, false);
           assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
           await shot(zone + '-整式的积写错');
+          await turns.mirror();
+          await turns.revise();
           await writeBlank(page, pad, cells[1], values[1]);
+        }
+        if (missingAxis) {
+          const partial = await handIn(page, pad, q);
+          const grade = await partial.json();
+          assert.deepEqual(partial.request().postDataJSON().submissions.map(s => s.cell), cells.slice(1));
+          assert.equal(grade.verdict, 'correct');
+          assert.equal(grade.medal, false);
+          assert.equal(grade.feedback.text, '算式和口诀都对。数轴还差一格。');
+          await shot(zone + '-漏写数轴');
+          await page.waitForTimeout(3400);
+          assert.equal(await pad.getAttribute('data-group'), String(i), '漏一空时不自动翻组');
+          assert.equal(await turns.field(), cells[0]);
+          const written = await writeBlank(page, pad, cells[0], values[0]);
+          past.push({ visible: true, strokes: written });
         }
       }
       if (extraPaper(zone)) {
@@ -621,7 +656,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const original = await paths();
         await pad.locator('.bk-page-close').tap();
         await pad.waitFor({ state: 'detached' });
-        await open();
+        await open(ids);
         if (zone === '74-1.3') assert.equal(await pad.locator('.bk-lesson-links svg path').count(), 5);
         else if (cake || zone === '74-2') assert.ok(await pad.locator('.bk-lesson-oral').inputValue());
         else assert.deepEqual(await paths(), original, '点页边铅笔重新展开后保留每个空的原笔');
@@ -651,19 +686,16 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         if (mathPage === 81 || mathPage === 82 || multiplesPlan(zone)) await checkAnswerInk(pad, root, run);
       }
       const response = await handIn(page, pad, q);
-      const expected = retryProduct ? [cells[1]] : retry ? cells.filter((_, j) => j !== 1) : cells;
+      const expected = retryProduct ? [cells[1]] : missingAxis ? [cells[0]] : retry ? cells.filter((_, j) => j !== 1) : cells;
       assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), expected,
         '只交待批格的一份原笔，已通过的空留在图内但不重复判分');
       const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);
       await shot(zone + '-讲评' + i);
-      if (!result.medal) {
-        // 看一眼刚写的答案，仍能接着写下一组，不用先回原书或重复交卷。
-        await pad.locator('.bk-blank-target').first().tap();
-        assert.equal(await pad.locator('.bk-page-submit').count(), 0);
-        await pad.locator('.bk-lesson-next').tap();
-      }
+      if (retryProduct) await turns.interrupt();
+      else if (!result.medal) await turns.wait(i + 1);
+      else if (zone === '75-1') await turns.review(i);
     }
     if (await pad.isVisible()) await pad.locator('.bk-page-close').tap();
     await medal(zone).waitFor({ state: 'attached' });

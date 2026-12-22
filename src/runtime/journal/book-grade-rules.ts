@@ -3,9 +3,9 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { isDeepStrictEqual } from 'node:util';
-import { activityPlan, bookPlan, type MultiplesPlan } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, bookPlan, multiplesPlan, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
-import { num } from '../../schema/book-lesson-story.ts';
+import { count, num } from '../../schema/book-lesson-story.ts';
 import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
@@ -15,6 +15,32 @@ import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type Squ
 export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
 
+// 按本组仍未通过的作答位提示，已通过的旧笔不必重交。一道整式只算一处。
+function groupComment(zone: string, cell?: string, passed?: string[]) {
+  const lead = '这次交的都对了。';
+  if (!cell || !passed) return lead;
+  const rows = gradingRows(zone);
+  const row = rows.find(group => group.includes(cell));
+  if (!row) return lead;
+  const missing = row.filter(id => !passed.includes(id));
+  if (!missing.length) return '这一组全对了！';
+  const amount = count(missing.length);
+  if (zone === LINKS) return '这次都连对了。还差' + amount + '条线。';
+  const plan = multiplesPlan(zone);
+  if (plan && plan.motif !== 'recall') {
+    // 拼图从第二组开始填表，花朵数轴的第二个落点已经印好。每行最后一处都是口诀。
+    const table = plan.motif === 'tangram';
+    const total = table || row !== rows[0] ? row[0] : undefined;
+    if (missing.length === 1 && missing[0] === total)
+      return '算式和口诀都对。' + (table ? '表格' : '数轴') + '还差一格。';
+    if (missing.every(id => id !== total && id !== row.at(-1))) return lead + '算式还差' + amount + '处。';
+  }
+  const kinds = missing.map(id => answerKind(zone, id));
+  const where = kinds.every(kind => kind === 'character' || kind === 'fact') ? '口诀'
+    : kinds.every(kind => kind === 'product' || kind === 'division') ? '算式' : '';
+  return lead + where + '还差' + amount + '处。';
+}
+
 /** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
 export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[] },
   submitted: SquareSubmission[] = []) {
@@ -23,9 +49,7 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   switch (result.verdict) {
     case 'correct': {
       if (result.medal) return '全对了！' + (note(rule.feedback?.complete) || '这道题完成了。');
-      const finished = gradingRows(rule.zone).some(group => group.includes(submitted[0]?.cell) &&
-        group.every(id => result.passed?.includes(id)));
-      return finished ? '这一组全对了！' : '这次交的答案都对了，接着写吧。';
+      return groupComment(rule.zone, submitted[0]?.cell, result.passed);
     }
     case 'retry': {
       const count = submitted.filter(s => !result.passed?.includes(s.cell)).length;

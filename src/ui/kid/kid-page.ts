@@ -325,7 +325,7 @@ ${faviconLinks()}
   }
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
-  /* 答卷从纸边收起，老师签固定在中线。笔尖从白纸滑过签下时临时让出视线。 */
+  /* 全宽纸的老师签在中线。笔尖从白纸滑过签下时临时让出视线。 */
   #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
   body.live #stage.cv.bp.bk.book-squares.paper-crossing #cv-hold { opacity:.12; }
   #stage.book-squares.paper-feedback #cv-hold.vb-rest .vb-av :is(.face,.ring) { opacity:1; }
@@ -336,6 +336,11 @@ ${faviconLinks()}
     top:50%; left:calc(env(safe-area-inset-left) + 4px); translate:0 -50%;
   }
   body.hand-left:is(:not(.live),.gated) #stage.book-squares.paper-feedback .paper-face { left:auto; right:calc(env(safe-area-inset-right) + 4px); }
+  /* 与舞台 book-lesson-paper.css 的白板上沿同步，气泡收起时老师仍在原位。 */
+  @media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
+    body.live #stage.cv.bp.bk.book-squares.paper-desk #cv-hold,
+    body:is(:not(.live),.gated) #stage.book-squares.paper-feedback.paper-desk .paper-face { top:calc(59.5% + 40px); }
+  }
   @media (prefers-reduced-motion:no-preference) {
     #stage.book-squares.paper-checking :is(#cv-hold.vb-rest .vb-av,.paper-face) .ring { animation:paper-reading 1.4s linear infinite; transform-origin:center; }
     @keyframes paper-reading { to { transform:rotate(360deg); } }
@@ -1443,7 +1448,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking');
+      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk');
       LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
@@ -1532,7 +1537,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1580,6 +1585,10 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       LS.answer = null;
       return;
     }
+    if (m.type === 'paperDesk' && !REEL) {
+      $('#stage').classList.toggle('paper-desk', m.active);
+      return;
+    }
     if (m.type === 'paperTrace' && !REEL) {
       $('#stage').classList.toggle('paper-crossing', m.active && guidingSquares());
       return;
@@ -1600,7 +1609,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
       $('#stage').classList.toggle('book-squares', m.active);
       if (m.active) cvGhost(true);
-      else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking');
+      else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk');
       syncSquareVoice();
       lsShow();
       return;

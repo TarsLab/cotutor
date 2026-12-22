@@ -1,10 +1,10 @@
 /**
- * 一次写原书的一行。配图和已经印好的第一行用于定位，数轴上的空不显示老师的示范。
- * 书上印了乘数的照原样补空，留给孩子列式的一整行共用一块放大格。
+ * 乘法口诀题的表格、数轴和上下两行预览。只有当前行挂作答格，预览不参与交卷。
+ * 各行共用原题的排法，没写的地方只留空，不把讲解的示范当成孩子的笔迹。
  */
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { blankBox } from './blank-box.ts';
+import { blankPreview } from './blank-box.ts';
 import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 import { logicalCells, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { num } from '../../schema/book-lesson-story.ts';
@@ -24,13 +24,14 @@ function Axis({ factor, n, total }: { factor: number; n: number; total: Field })
       })}
     </svg>
     <div>{Array.from({ length: factor + 1 }, (_, i) =>
-      <span key={i} data-current={i === n}>{i < 3 ? i * factor : total(i)}</span>)}</div>
+      <span key={i} data-current={i === n}>{i < 2 ? i * factor : total(i)}</span>)}</div>
   </div>;
 }
 
-export function MultiplesPaper({ plan, group, field, illustration, paperCell, at }: {
+export function MultiplesPaper({ plan, group, field, illustration, paperCell, at, onFlip, disabled }: {
   paperCell(id: string): SceneCell | undefined; at(id: string): BookInk['ink'];
   plan: MultiplesPlan; group: number; field: Field; illustration(): React.ReactNode;
+  onFlip(group: number, cell?: string): void; disabled: boolean;
 }) {
   const { motif, factor: k } = plan;
   if (motif === 'recall') return <div className="bk-times-recall">
@@ -40,27 +41,59 @@ export function MultiplesPaper({ plan, group, field, illustration, paperCell, at
     })}
   </div>;
   const puzzle = motif === 'tangram', plum = motif === 'plum';
-  const n = group + 2, whole = motif === 'petals' && n > 2;
-  // 不把示范或其他行当成待交的答案。前面写过的数只展示原笔，不挂 data-cell。
-  function total(i: number) {
-    if (i === n) return field(0);
-    if (i > n) return null;
-    const id = plan.page + '.' + plan.groups[i - 2][0];
+  const n = group + 2;
+  const count = (i: number) => i + (puzzle ? ' 个' : ' 朵');
+  const label = (i: number) => count(i) + (puzzle ? '拼图' : plum ? '梅花' : '花');
+  function preview(key: string, long: boolean, past = false) {
+    const id = plan.page + '.' + key;
     const strokes = at(id);
     const cell = strokes.length && paperCell(id);
     if (!cell) return null;
-    const { viewBox, unit } = blankBox(cell.box, 'wide', strokes);
-    return <svg className="bk-times-past" viewBox={viewBox} aria-label="之前写的数">
+    const { viewBox, unit } = blankPreview(cell.box, long ? 'long' : 'wide', strokes);
+    return <svg className={past ? 'bk-times-past' : undefined} viewBox={viewBox} aria-hidden="true">
       {strokes.map((line, j) => <path key={j} d={'M' + line.join('L') + (line.length === 1 ? 'l.1 0' : '')}
         fill="none" stroke={WRITE_INK} strokeWidth={unit * WRITE_WIDTH} strokeLinecap="round" strokeLinejoin="round"/>)}
     </svg>;
   }
-  const start = puzzle || n > 2 ? 1 : 0;
-  const last = logicalCells(plan, plan.groups[group]).length - 1;
-  const leftResult = start + Number(plum);
-  const right = leftResult + 1;
-  const fillRight = plum || n > 2;
-  const gap = (i: number) => <span className="bk-times-digit">{field(i)}</span>;
+  function total(i: number) {
+    // 数轴的第二个数是印好的，点它仍可回到第二行，不能选成作答格。
+    const key = puzzle || i > 2 ? plan.groups[i - 2][0] : undefined;
+    if (i === n) return key ? field(0) : i * k;
+    const value = key ? preview(key, false, i < n) : i * k;
+    return <span className="bk-times-stop" data-paper-nav={i > n ? '' : undefined}>
+      {value}
+      <button type="button" className="bk-times-jump" data-paper-nav="" data-group={i - 2} data-empty={!value}
+        aria-label={label(i) + (puzzle ? '的拼板块数' : '的数轴落点')} disabled={disabled}
+        onClick={() => onFlip(i - 2, key && plan.page + '.' + key)}/>
+    </span>;
+  }
+  function row(i: number) {
+    if (i > k) return <div aria-hidden="true"/>;
+    if (i === 1) return <div className="bk-times-example">
+      <span>{count(1)}</span><span>{k} × 1 = {k}</span><span>1 × {k} = {k}</span><span>一{num(k)}得{num(k)}</span>
+    </div>;
+    const cells = logicalCells(plan, plan.groups[i - 2]);
+    const whole = motif === 'petals' && i > 2;
+    const start = puzzle || i > 2 ? 1 : 0;
+    const leftResult = start + Number(plum), right = leftResult + 1;
+    const fillRight = plum || i > 2;
+    const slot = (index: number) => i === n ? field(index) :
+      <span className="bk-times-sample">{preview(cells[index], whole || index === cells.length - 1)}</span>;
+    const gap = (index: number) => <span className="bk-times-digit">{slot(index)}</span>;
+    const parts = <>
+      <span className="bk-times-count">{count(i)}</span>
+      <div data-line={whole}>{whole ? slot(start) : <>{k} × {plum ? gap(start) : i} = {slot(leftResult)}</>}</div>
+      <div data-line={whole}>{i < k && (whole ? slot(start + 1)
+        : <>{fillRight ? gap(right) : i} × {k} = {slot(right + Number(fillRight))}</>)}</div>
+      <div className="bk-times-word" data-line={whole}>{!whole && num(i) + num(k)}（{slot(cells.length - 1)}）</div>
+    </>;
+    if (i === n) return <div className="bk-times-row">{parts}</div>;
+    return <div className="bk-times-preview" data-paper-nav="" data-before={i < n}>
+      {parts}
+      <button type="button" className="bk-times-peek" data-group={i - 2}
+        aria-label={'翻到' + label(i)} disabled={disabled} onClick={() => onFlip(i - 2)}/>
+    </div>;
+  }
   return <div className="bk-times">
     <div className="bk-times-source">
       {illustration()}
@@ -68,20 +101,10 @@ export function MultiplesPaper({ plan, group, field, illustration, paperCell, at
         <span>拼图个数</span>{plan.groups.map((_, i) => <span key={i}>{i + 1}</span>)}<span>{k}</span>
         <span>拼板块数</span><span>{k}</span>{plan.groups.map((_, i) => <span key={i}>{total(i + 2)}</span>)}
       </div> : <div className="bk-times-jumps">
-        <span>{plum ? '染完第 ' + n + ' 朵梅花' : n + ' 朵花'}</span>
+        {plum && <span>染完第 {n} 朵梅花</span>}
         <Axis factor={k} n={n} total={total}/>
       </div>}
     </div>
-    <div className="bk-times-row">
-      <div><small>{k} × 1 = {k}</small>
-        <div data-line={whole}>{whole ? field(start) : <>{k} × {plum ? gap(start) : n} = {field(leftResult)}</>}</div>
-      </div>
-      {n < k && <div><small>1 × {k} = {k}</small>
-        <div data-line={whole}>{whole ? field(start + 1) : <>{fillRight ? gap(right) : n} × {k} = {field(right + Number(fillRight))}</>}</div>
-      </div>}
-      <div><small>一{num(k)}得{num(k)}</small>
-        <div>{!whole && num(n) + num(k)}（{field(last)}）</div>
-      </div>
-    </div>
+    <div className="bk-times-rows">{row(n - 1)}{row(n)}{row(n + 1)}</div>
   </div>;
 }

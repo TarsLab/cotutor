@@ -51,15 +51,15 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     voice?.unlock();
     setAwarded(false);
     setReply({ state: 'checking', text: checking });
-    // 在按钮事件内、收起写字格之前取卷面。画布还未就绪时保留原笔，不退回只读散字。
+    // 在按钮事件内、切到批改状态之前取卷面。画布还未就绪时保留原笔，不退回只读散字。
     let result: GradeResult;
     try { result = await grade(); }
     catch { result = { passed: [], medal: false, verdict: 'unavailable' }; }
     if (request.current !== token) return;
     request.current = undefined;
     setReply(response(result));
-    if (result.feedback) voice?.feedback(result.feedback);
-    return result;
+    const spoken = result.feedback && voice?.feedback(result.feedback);
+    return { ...result, spoken };
   };
   return { reply, pending, dismiss, submit, showMedal: medal && !pending && (!complete || awarded) };
 }
@@ -76,6 +76,9 @@ export function PaperReply({ reply }: { reply?: Reply }) {
   }, [state]);
   if (!reply) return null;
   const spacer = state === 'writing';
-  return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-state={state}
-    aria-hidden={spacer} role={spacer ? undefined : 'status'}><span>{reply.text}</span></div>;
+  const short = reply.text.match(/^([^。！]{1,10}[。！])(.{1,11})$/);
+  return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-state={state} data-long={reply.text.length > 27}
+    aria-hidden={spacer} role={spacer ? undefined : 'status'}><span>
+      {short ? <><b>{short[1]}</b>{short[2]}</> : reply.text}
+    </span></div>;
 }

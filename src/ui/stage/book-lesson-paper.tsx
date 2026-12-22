@@ -17,6 +17,7 @@ import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
 import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
+import { GroupArrows, usePaperTurns, type GroupMemory } from './book-paper-turns.tsx';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
@@ -30,7 +31,8 @@ interface Props extends PaperImage {
   written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
   paperCell(id: string): SceneCell | undefined;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
-  onSubmit(): void; onGuide(): void; onClose(): void; onNext?(): void;
+  groups?: string[][]; onFlip(id: string): void;
+  onSubmit(): void; onGuide(): void; onClose(): void;
 }
 
 const headings: Record<string, string[]> = {
@@ -105,8 +107,17 @@ function useWorkBox() {
   return { ref, box };
 }
 
-export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper({
-  zone, group, start, size, cells, paperCell, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
+// 记住这一题每组最后选中的空。切组时重建笔、批改请求和计时器，原笔仍从课本读取。
+export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper(props, ref) {
+  const memory = useRef<GroupMemory>(new Map());
+  const previous = useRef(props.group);
+  useLayoutEffect(() => { previous.current = props.group; }, [props.group]);
+  return <GroupPaper key={props.group} {...props} ref={ref} memory={memory.current} from={previous.current}/>;
+});
+
+const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; from: number }>(function GroupPaper({
+  zone, group, start, size, cells, paperCell, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose,
+  groups = [], memory, from, onFlip,
 }, ref) {
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
@@ -119,7 +130,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const [editing, setEditing] = useState(false);
   const { reply, pending, submit, dismiss, showMedal } = usePaperFeedback(voice, grade.medal);
   const [message, setMessage] = useState('');
-  const [retry, setRetry] = useState<string[]>([]);
+  const [retry, setRetry] = useState<string[]>(() => memory.get(group)?.retry ?? []);
   const [changed, setChanged] = useState<BookInk['cells']>({});
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
@@ -165,6 +176,17 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     onSave: commit,
   });
   const { down, move, end, ink, pen, pencil } = input;
+  const turns = usePaperTurns({ groups, group, active, retry, memory, disabled: pending,
+    busy: () => !!pen.current, voice, passed: grade.passed, onFlip });
+  useLayoutEffect(() => {
+    if (from === group || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const node = turns.question.current!;
+    const row = node.querySelector('.bk-times-rows');
+    for (const el of row ? [row] : [...node.children]) {
+      el.animate([{ translate: '0 ' + Math.sign(group - from) * 36 + 'px', opacity: .45 }, { translate: '0 0', opacity: 1 }],
+        { duration: 235, easing: 'ease-out' });
+    }
+  }, [group]);
   const at = (id: string) => changed[id] ?? ink[id] ?? digitInk?.[id] ?? [];
   const answer = (cell: string) => card && oral ? encodeOral(oral) : at(cell);
   const items = ids.filter(id => (row || !grade.passed.includes(id) && !retry.includes(id)) && answer(id).length)
@@ -183,6 +205,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const next = missed[0] ?? remaining[0] ?? ids.find(id => !result.passed.includes(id));
     if (!next) {
       setRetry([]); setEditing(false);
+      if (result.verdict === 'correct' && !result.medal) turns.advance(result.passed, result.spoken);
       return;
     }
     select(next);
@@ -197,7 +220,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       className={free ? 'bk-lesson-work' : 'bk-lesson-marks'}
       data-paper-ink={free ? '' : undefined} ref={free ? paper.ref : undefined}
       viewBox={free ? paper.box(at(id)) : `0 0 ${w} ${h}`} preserveAspectRatio="none"
-      onPointerDown={e => down(e, id)} onPointerMove={move} onPointerUp={end}
+      onPointerDown={e => {
+        if (turns.multiple && e.pointerType === 'touch' && !pencil.erasing) return;
+        down(e, id);
+      }} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} onLostPointerCapture={end}>
       {paths(at(id), free ? 4 : 5, free ? WRITE_INK : '#b74c1e')}
     </svg>;
@@ -261,23 +287,25 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
   const gesture = { image, blocked, onSave: storeMove };
   const number = multiples?.badge ?? activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
-  const zoom = !links && !cake && !oral && !blocked;
+  const zoom = !links && !cake && !oral;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
     data-zoom={zoom} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
-    onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
+    onPointerDownCapture={turns.cancel} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
-    <div className="bk-lesson-question">
+    <div className="bk-lesson-question" ref={turns.question} {...turns.handlers}>
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
           <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
             data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
           {blank(multiples?.heading ?? activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
+          {turns.multiple && !multiples && <GroupArrows group={group} count={groups.length} disabled={pending} turn={turns.turn}/>}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustration} paperCell={paperCell} at={at}/>
+        {multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustration} paperCell={paperCell} at={at}
+          disabled={pending} onFlip={turns.turn}/>
           : activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
           plan={activity} field={field} illustration={illustration} at={at}/>
           : plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
@@ -304,12 +332,12 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       </div>
     </div>
     <PaperReply reply={reply}/>
-    {zoom && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={pending}/>}
+    {zoom && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={blocked}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>
-    {!pending && (!readOnly || !grade.medal && onNext) && <PaperActions ready={ready} pencil={pencil}
+    {!pending && (!readOnly || !grade.medal && turns.resume) && <PaperActions ready={ready} pencil={pencil}
       onSubmit={allPassed ? undefined : check}
-      onNext={allPassed && !grade.medal && onNext ? () => { if (!pen.current) onNext(); } : undefined}/>}
+      onResume={allPassed && !grade.medal ? turns.resume : undefined}/>}
   </div>;
 });
 

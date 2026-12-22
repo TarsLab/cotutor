@@ -36,6 +36,7 @@ button.bk-paper-number::before {
   font:550 clamp(17px,2.1vw,25px)/1.5 -apple-system,sans-serif; color:#13534d;
 }
 .bk-paper-line[aria-hidden=true] { visibility:hidden; }
+.bk-paper-line b { font-weight:inherit; }
 .kt-hand-left .bk-paper-line { justify-content:flex-end; padding-inline:3vw max(114px,10vw); }
 .bk-paper-line span {
   position:relative; border-radius:1.15em; background:#e0f5ef; padding:.57em 1em; text-wrap:pretty;

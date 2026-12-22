@@ -9,7 +9,8 @@
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
  * --squares --lesson-page 34|39|42|73|74|75|77|79|81|82 验整页跟学与独立交卷。34、39、42 页需 --pack 传整册讲稿。
- * 第 75 页三八一组会先写错整道算式的积，重进确认笔迹，再交卷、订正和复核。
+ * 第 75 页验翻组、转屏、三八错一式、四八漏数轴、订正与手动打断。加 --direct-75 从原书空格直接写，
+ * Chromium 不加 --ink-http 时会先按住提问、松手立即交卷，检查没听过跟学也能播放第一句讲评。
  * 第 42 页可加 --retry-42，第一列先交互相矛盾的商 3 和口诀「二」，再改商、补齐其余空。
  * --squares --page76 验同页另四题的跟做、按组交题、改写、勋章和回读。加 --ink-http 只看课本，省略按住提问。
  * --ink 验第 76 页写入、退出重进的第一帧、翻课断线重取旧笔和点格等候。加 --ink-http 验只看课本时的慢网和重试。
@@ -39,6 +40,7 @@ const mathPage = Number(opt('--lesson-page')) || undefined;
 const lessonPages = [34, 39, 42, 73, 74, 75, 77, 79, 81, 82];
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
+if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');
 const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');

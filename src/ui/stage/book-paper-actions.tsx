@@ -2,12 +2,12 @@
 import { PencilButton, type Pencil } from './pencil.tsx';
 import './book-paper.css';
 
-export function PaperActions({ ready, pencil, onSubmit, onNext }: {
+export function PaperActions({ ready, pencil, onSubmit, onResume }: {
   ready: boolean; pencil: Pencil;
-  onSubmit?(root: HTMLElement): void; onNext?(): void;
+  onSubmit?(root: HTMLElement): void; onResume?(): void;
 }) {
   return <footer className="bk-paper-actions">
-    {onNext ? <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>
+    {onResume ? <button type="button" className="bk-lesson-resume" onClick={onResume}>补写</button>
       : onSubmit && <button type="button" className="bk-page-submit" disabled={!ready} onClick={e => {
         const root = e.currentTarget.closest<HTMLElement>('.bk-answer-paper');
         if (root) onSubmit(root);

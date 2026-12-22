@@ -1648,9 +1648,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
   const remember = selected ? grades[selected.zone].remember : grading.remember;
-  // 孩子可能从最后一组进来，下一组回到还没写完的地方。
-  const nextGroup = selected && group >= 0 ? selected.groups.map((_, i) => (group + i + 1) % selected.groups.length)
-    .find(i => i !== group && selected.groups[i].some(id => !grades[selected.zone].passed.includes(id))) : undefined;
   const squareProgress = useCallback((progress: SquareProgress) => {
     if (!page || !squareCell || !squareKey || squareTop === undefined || squareBottom === undefined) return;
     if (part) pageHelp(part, progress, remember);
@@ -1687,12 +1684,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       delete geo.current.pendingPad;
     }
   };
-  const openQuestion = (zone: string, group?: number) => {
+  const openQuestion = (zone: string) => {
     if (pen.current) return;
     cancelBookTap();
     const q = questions.find(q => q.zone === zone);
     if (!q) return;
-    const ids = group == null ? q.groups.flat() : q.groups[group];
+    const ids = q.groups.flat();
     const cell = paperCell(ids.find(id => !grades[zone].passed.includes(id)) ?? ids[0]);
     if (cell) openPad(cell);
   };
@@ -3190,12 +3187,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           onWrite={writeInGroup}
           save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
-        : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={pad.id} ref={groupEl} voice={voice}
+        : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
           zone={writingZone} group={writingGroup} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           size={geo.current?.blankSizes?.[writingZone]?.[writingGroup] ?? 'wide'}
           start={pad.id} cells={groupCells} paperCell={paperCell} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
           onGuide={() => learnNumber(writingZone)}
-          onNext={nextGroup !== undefined ? () => openQuestion(writingZone, nextGroup) : undefined}
+          groups={selected?.groups} onFlip={id => {
+            const cell = paperCell(id);
+            if (cell) openPad(cell);
+          }}
           onWrite={writeInGroup} save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
         : pad ? <CellPad key={pad.id} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'}

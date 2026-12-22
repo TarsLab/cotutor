@@ -118,8 +118,13 @@ export async function writeBlank(page, pad, id, value) {
   const viewport = page.viewportSize();
   assert.ok(rect.height >= 180 && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= viewport.width &&
     rect.y + rect.height <= viewport.height, '放大格须足够高且完整露出 ' + JSON.stringify(rect));
-  const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
-  assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
+  if (viewport.width >= 850 && viewport.height >= 520 && viewport.width > viewport.height) {
+    assert.ok(Math.abs(rect.width / viewport.width - .66) < .035 && Math.abs(rect.height / viewport.height - .385) < .025,
+      '横屏平板的数字、口诀和整道算式共用同一块白板 ' + id + ' ' + JSON.stringify(rect));
+  } else {
+    const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
+    assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
+  }
   if (size === 'long' || characters[value[0]]) await writeLine(page, zoom, rect, value);
   else await writeNumber(page, zoom, value);
   assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');

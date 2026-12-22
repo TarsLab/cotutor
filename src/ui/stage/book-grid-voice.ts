@@ -54,7 +54,7 @@ export class GridVoice {
     this.stop();
     this.unlock();
     this.load(text, { feedback: voice });
-    void this.speak(text);
+    return this.speak(text);
   }
 
   /** 两声短音只在答卷上新得章时响，和老师的声音一起随离开而停。 */
@@ -78,10 +78,11 @@ export class GridVoice {
 
   /** 从孩子的手势里同步调用。iPad 从后台回来时可能又挂起了。 */
   unlock() {
-    if (this.paused || this.disposed) return;
+    if (this.disposed) return;
     try {
+      // 直接从原书进来，第一次交卷可能正赶上孩子提问。先准备好解码，等问答结束再播放。
       const ctx = this.ctx ??= new AudioContext();
-      if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+      if (!this.paused && ctx.state !== 'running') void ctx.resume().catch(() => {});
     } catch { /* 平板禁用 Web Audio 时保留画面节拍。 */ }
   }
 

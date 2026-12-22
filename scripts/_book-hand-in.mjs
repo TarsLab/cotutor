@@ -120,7 +120,7 @@ export async function handIn(page, paper, question) {
   assert.doesNotMatch(grade.feedback.text, /[?？]/, '交卷直接给结论，不再追问');
   if (grade.medal) assert.match(grade.feedback.text, /^全对了！/);
   else if (grade.verdict === 'retry') assert.match(grade.feedback.text, /^[^。！]*需要订正/);
-  else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对了/);
+  else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对(?:了)?[！。]/);
   else if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /没看清/);
   const note = grade.medal ? notes?.complete : grade.verdict === 'retry' ? notes?.retry : '';
   if (note && !/[?？]/.test(note))
@@ -131,10 +131,11 @@ export async function handIn(page, paper, question) {
     return { checking: window.paperCheck, beforeMedal: window.paperBeforeMedal };
   });
   assert.ok(stages.checking, '先显示老师正在看');
+  assert.equal(await paper.locator('.bk-lesson-next').count(), 0, '交卷后不再提供单独的下一组文字按钮');
   if (grade.medal) {
     assert.ok(stages.beforeMedal, '先回应，再颁章');
     await paper.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });
-    assert.equal(await paper.locator('.bk-page-submit, .bk-lesson-next, .bk-paper-edit').count(), 0);
+    assert.equal(await paper.locator('.bk-page-submit, .bk-lesson-resume, .bk-paper-edit').count(), 0);
   }
   return response;
 }

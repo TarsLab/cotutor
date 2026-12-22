@@ -1,13 +1,15 @@
 /**
  * 数学原题里的空只负责选格和回显。整组共用一个落笔位置，孩子点另一空才换格。
- * 两处使用相同的等比视框，给老师的题图只取题面上的那一份。
+ * 白板铺满可写区域，题面居中回显同一份原笔。给老师的题图只取题面上的那一份。
  */
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { BlankSize } from '../../schema/book-squares.ts';
 import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 import type { usePaperPen } from './paper-pen.ts';
-import { blankBox } from './blank-box.ts';
+import { blankBox, blankPreview } from './blank-box.ts';
+import { STAGE_SOURCE, type FromStage } from './protocol.ts';
 
 interface Props {
   cell: SceneCell; label: string; size: BlankSize; strokes: BookInk['ink'];
@@ -20,7 +22,7 @@ function lines({ strokes }: Props, width: number) {
 
 export function BlankTarget(props: Props & { active: boolean; disabled: boolean; checking?: boolean; onPick(): void }) {
   const { cell, label, strokes, size, active, disabled, onPick } = props;
-  const { viewBox, unit } = blankBox(cell.box, size, strokes);
+  const { viewBox, unit } = blankPreview(cell.box, size, strokes);
   return <button type="button" className="bk-blank-target" aria-label={label} aria-pressed={active} data-checking={props.checking} disabled={disabled} onClick={onPick}>
     <svg className="bk-page-field" data-cell={cell.id} data-active={active} aria-hidden="true" viewBox={viewBox}>
       {lines(props, unit * WRITE_WIDTH)}
@@ -30,17 +32,35 @@ export function BlankTarget(props: Props & { active: boolean; disabled: boolean;
 
 export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>; pending: boolean }) {
   const { cell, label, strokes, size, input: { down, move, end, pencil, stored, clear } } = props;
-  const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes);
+  const board = useRef<HTMLDivElement>(null);
+  const [aspect, setAspect] = useState<number>();
+  useLayoutEffect(() => {
+    const el = board.current!;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width && height) setAspect(width / height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    // 老师签在外层，与白板共用同一条上沿。其他答卷和跟学不挪动老师签。
+    const dock = (active: boolean) => window.parent.postMessage({
+      source: STAGE_SOURCE, type: 'paperDesk', active,
+    } satisfies FromStage, location.origin);
+    dock(true);
+    return () => { observer.disconnect(); dock(false); };
+  }, []);
+  const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes, aspect);
   return <div className="bk-blank-desk">
     <div className="bk-blank-frame" style={{ '--ratio': ratio } as React.CSSProperties}>
-      <div className="bk-blank-window"
+      <div className="bk-blank-window" ref={board} aria-disabled={props.pending}
         onPointerDown={e => down(e, cell.id, frame)} onPointerMove={move}
         onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <svg className="bk-blank-zoom" data-cell={cell.id} data-size={size} viewBox={viewBox}
           role="img" aria-label={label + '，放大书写格'}>
           {lines(props, unit * .024)}
         </svg>
-        {!pencil.erasing && !strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">
+        {!props.pending && !pencil.erasing && !strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">
           <g transform="rotate(39 16 16)" strokeLinejoin="round" strokeWidth="1.3" stroke="#765433">
             <path d="M12 7h8v17l-4 6-4-6Z" fill="#f9c66e"/>
             <path d="M12 24l2-1 2 1 2-1 2 1-4 6Z" fill="#fbe0ba"/>
@@ -50,7 +70,7 @@ export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>
           </g>
         </svg>}
       </div>
-      {stored(cell.id).length > 0 && <button type="button" className="bk-blank-clear" disabled={props.pending}
+      {!props.pending && stored(cell.id).length > 0 && <button type="button" className="bk-blank-clear"
         aria-label={'擦掉' + label} onClick={() => clear(cell.id)}>擦掉</button>}
     </div>
   </div>;

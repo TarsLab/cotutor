@@ -255,6 +255,26 @@ assert.ok(played.at(-1)!.stopped);
 paper.dispose();
 assert.equal(timers.size, 0);
 
+// 没走跟学，从空格进来，第一次交卷时实时问答还没结束。先取讲评，恢复后才出声、翻组。
+const direct = new GridVoice('math');
+const before = played.length;
+direct.pause(true);
+direct.unlock();
+let finished = false;
+const feedback = direct.feedback({ text: '这一组全对了！', voice: 'direct' })!.then(() => { finished = true; });
+await tick();
+assert.equal(fetched.at(-1)?.get('feedback'), 'direct');
+assert.equal(played.length, before);
+direct.pause(false);
+await tick();
+assert.equal(played.length, before + 1);
+assert.equal(finished, false);
+played.at(-1)!.onended!();
+await feedback;
+assert.ok(finished);
+direct.dispose();
+assert.equal(timers.size, 0);
+
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
 silent.prepare(SQUARES_ZONE, 0);

@@ -75,7 +75,7 @@ function paperLayers(root: HTMLElement) {
       }
       return;
     }
-    if (!(node instanceof Element) || node.matches('.bk-paper-number,[hidden]')) return;
+    if (!(node instanceof Element) || node.matches('.bk-paper-number,[data-paper-nav],[hidden]')) return;
     const rect = node.getBoundingClientRect();
     const { x, y, width: w, height: h } = rect;
     if (node instanceof SVGSVGElement || node instanceof HTMLInputElement) {

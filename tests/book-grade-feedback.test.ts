@@ -79,7 +79,7 @@ try {
     return true;
   });
   const part = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32', ms: 1 }), items[0], old);
-  assert.match(gradeComment(rule, part)!, /接着写/);
+  assert.equal(gradeComment(rule, part, items.slice(0, 1)), '这次交的都对了。还差两处。');
   const full = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32\n25', ms: 1 }), items.slice(1), rule);
   assert.equal(gradeComment(rule, full), '全对了！' + feedback.complete, '之前通过的答案继续计入整题');
   const restored = await gradeSquares(home, page, '', async () => { throw Error('不应认图'); }, undefined, rule);

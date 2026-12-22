@@ -1,10 +1,9 @@
-/** 数学答卷工具跟着老师签换边。交卷后可只读回看，主动改写才启用笔和橡皮。 */
+/** 交卷和整笔橡皮跟着老师签换边。「擦掉」只属于对应的放大格。 */
 import './book-paper.css';
 
-export function PaperActions({ edit, pending, ready, erasing, onErase, onSubmit, clearCell, canErase = true }: {
+export function PaperActions({ edit, pending, ready, erasing, onErase, onSubmit }: {
   edit?: () => void; pending: boolean; ready: boolean; erasing: boolean;
-  clearCell?: boolean; canErase?: boolean;
-  onErase(): void; onSubmit(): void;
+  onErase?(): void; onSubmit(): void;
 }) {
   return <footer className="bk-paper-actions">
     {edit
@@ -13,9 +12,9 @@ export function PaperActions({ edit, pending, ready, erasing, onErase, onSubmit,
         <button type="button" className="bk-page-submit" disabled={pending || !ready} onClick={onSubmit}>
           {pending ? '老师在看' : '给老师看'}
         </button>
-        <button type="button" className="bk-page-erase" disabled={pending || !canErase} aria-pressed={clearCell ? undefined : erasing} onClick={onErase}>
-          {erasing ? '用笔' : '擦掉'}
-        </button>
+        {onErase && <button type="button" className="bk-page-erase" disabled={pending} aria-pressed={erasing} onClick={onErase}>
+          {erasing ? '用笔' : '橡皮擦'}
+        </button>}
       </>}
   </footer>;
 }

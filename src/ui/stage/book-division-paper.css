@@ -45,8 +45,9 @@
 }
 .bk-division-game > div { display:grid; grid-template-columns:1fr 1fr; gap:3vh 6vw; }
 .bk-division-game .bk-blank-target { width:min(30vw,36vh); height:min(9.375vw,11.25vh); }
-.bk-lesson-paper:has(.bk-blank-zoom[data-size=long]) { --zoom-h:min(34.375vh,26vw,328px); }
-.bk-blank-window:has(.bk-blank-zoom[data-size=long]) { width:min(100%,calc(3.2 * var(--zoom-h))); height:auto; }
+@media (min-width:901px) and (min-height:520px) and (orientation:landscape) {
+  .bk-division-family { --blank:min(8.5vh,7.4vw,82px); gap:2.4vh; }
+}
 @media (max-width:900px), (orientation:portrait) {
   .bk-division-model { flex-direction:column; gap:2vh; --picture-size:min(25vw,21vh); font-size:clamp(17px,3.3vw,29px); }
   .bk-lesson-paper[data-zone="81-3.1"] .bk-division-model { font-size:clamp(16px,3.1vw,29px); --picture-size:min(22vw,18vh); }

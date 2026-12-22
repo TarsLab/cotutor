@@ -76,6 +76,63 @@ async function equation(page, svg) {
   }
 }
 
+// 长格转屏后左右的余地更小，擦掉仍须在屏内、白框外。
+async function checkClearButton(page, pad) {
+  const r = await pad.locator('.bk-blank-clear:visible').boundingBox();
+  const b = await pad.locator('.bk-blank-window').boundingBox();
+  const { width, height } = page.viewportSize();
+  assert.ok(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width && r.y + r.height <= height, '「擦掉」完整可见');
+  assert.ok(r.x + r.width <= b.x || r.x >= b.x + b.width || r.y + r.height <= b.y || r.y >= b.y + b.height,
+    '「擦掉」不占白框里的书写位置');
+}
+
+// 第 82 页第 1 题，写好 63 后在下一空试写一笔，再只擦掉这笔。
+async function checkWritingSpace(page, pad, box, first, shot) {
+  const back = pad.locator('.bk-page-close'), number = pad.locator('.bk-paper-number');
+  const close = await back.boundingBox(), no = await number.boundingBox();
+  const facts = await pad.locator('.bk-division-families').boundingBox();
+  assert.equal(await back.innerText(), '返回');
+  assert.ok(await number.evaluate(el => {
+    const css = getComputedStyle(el);
+    return css.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(css.borderTopWidth) > 0;
+  }), '题号用空心圈，保留题旁的播放入口');
+  assert.ok(close.x < 32 && close.y < 32 && close.y + close.height <= no.y, '左上角返回，题号在它下方');
+  assert.ok(no.x + no.width <= facts.x && no.y + no.height > facts.y && no.y < facts.y + facts.height / 3,
+    '题号在第一排算式左侧');
+  assert.ok(facts.y + facts.height < box.y && box.height >= page.viewportSize().height * .38, '题面和放大的书写框都能看全');
+  const erase = pad.locator('.bk-blank-clear'), desk = pad.locator('.bk-blank-window');
+  const r = await erase.boundingBox(), gap = box.x - r.x - r.width;
+  assert.ok(gap >= 0 && gap < 48 && r.y + r.height > box.y && r.y < box.y + box.height, '右手写字时「擦掉」靠近白框左边');
+  assert.deepEqual(await desk.boundingBox(), box, '「擦掉」出现不挤动白框');
+  await shot('82-2.1-写完第一空');
+  // 在同一张答卷上切换写字手样式，核对返回键不会跟着老师工具换边。
+  const wrap = pad.locator('xpath=ancestor::*[contains(@class, "kt-wrap")]');
+  await wrap.evaluate(el => el.classList.add('kt-hand-left'));
+  try {
+    assert.deepEqual(await back.boundingBox(), close);
+    const frame = await desk.boundingBox(), leftHand = await erase.boundingBox();
+    assert.ok(leftHand.x > frame.x + frame.width && leftHand.x + leftHand.width <= page.viewportSize().width);
+    const title = await pad.locator('.bk-lesson-heading > span').first().boundingBox();
+    assert.ok(title.x >= close.x + close.width, '左手模式的题干仍给返回留位');
+  } finally {
+    await wrap.evaluate(el => el.classList.remove('kt-hand-left'));
+  }
+  await pad.locator('.bk-blank-target').nth(1).tap();
+  assert.equal(await erase.isVisible(), false, '换到未写的空就收起「擦掉」');
+  assert.deepEqual(await desk.boundingBox(), box, '换空不移动白框');
+  await page.mouse.move(box.x + 80, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 110, box.y + 130, { steps: 3 });
+  assert.equal(await erase.isVisible(), false, '第一笔还没抬笔，不显示「擦掉」');
+  await page.mouse.up();
+  await erase.tap();
+  assert.equal(await erase.isVisible(), false);
+  assert.deepEqual(await desk.boundingBox(), box, '擦掉后白框保持原位');
+  assert.equal(await desk.locator('.bk-blank-zoom path').count(), 0);
+  assert.deepEqual(await pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))), first,
+    '第一空的 63 原样保留');
+}
+
 // 从原书直接点 28÷4 的空进入。不能再点一遍题面来激活白框，前两处的 3 和 6 要原样保留。
 async function firstStroke(page, engine, pad, open, shot, learnCurrent) {
   const zoom = pad.locator('.bk-blank-zoom[data-cell="86.81-格17"]');
@@ -113,6 +170,7 @@ async function firstStroke(page, engine, pad, open, shot, learnCurrent) {
       }
     }
     assert.equal((await paths(zoom)).length, 1, '刚进入白框，抬笔前已能看到第一笔');
+    assert.equal(await pad.locator('.bk-blank-clear').count(), 0, '第一笔抬起前不出现「擦掉」');
     if (pen) await pen.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased', pointerType: 'pen', button: 'left', x: box.x + .42 * box.width, y: box.y + .84 * box.height,
     });
@@ -122,6 +180,7 @@ async function firstStroke(page, engine, pad, open, shot, learnCurrent) {
   }
   const saved = await paths(zoom);
   assert.equal(saved.length, 1);
+  await checkClearButton(page, pad);
   await reopen();
   assert.deepEqual(await paths(zoom), saved);
   assert.deepEqual(await paths(pad.locator('.bk-page-field')), [...old, ...saved]);
@@ -289,7 +348,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       } else if (zone === '74-2' || cake) {
         if (!cake) {
           await writeBlank(page, pad, sheet.page + '.' + ids[0], '28');
-          await pad.locator('.bk-page-erase').tap();
+          await pad.locator('.bk-blank-clear').tap();
           assert.equal(await pad.locator('.bk-page-field path').count(), 0);
         }
         await pad.locator('.bk-lesson-oral').fill(cake ? '一共有多少颗草莓？' : '四七二十八');
@@ -312,12 +371,16 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await follow(zone, 1, pad.locator('.bk-paper-number'));
           await pad.locator('.bk-blank-zoom[data-cell="87.82-格10"][data-size="long"]').waitFor();
         }
+        const desk = zone === '82-2.1' && await pad.locator('.bk-blank-window').boundingBox();
+        if (desk) assert.equal(await pad.locator('.bk-blank-clear').isVisible(), false);
         for (const [j, id] of ids.entries()) {
           if (direct && [1, 4, 8].includes(j)) continue;
           const cell = sheet.page + '.' + id;
           const written = await writeBlank(page, pad, cell, values[j]);
           assert.equal(await zoom.getAttribute('data-size'), values[j].length > 2 ? 'long' : size,
             '同组数字共用一个尺寸，整句口诀和算式用长格');
+          if (desk && !j) await checkWritingSpace(page, pad, desk, written, shot);
+          if (values[j].length > 2) await checkClearButton(page, pad);
           if (zone === zones[0] && !i && !j) {
             const check = async () => {
               assert.equal(await zoom.getAttribute('data-cell'), cell);
@@ -328,6 +391,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
               await page.setViewportSize(viewport);
               await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, viewport.width);
               await check();
+              if (mathPage === 81 || mathPage === 82) await checkClearButton(page, pad);
               const b = await zoom.boundingBox();
               assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= viewport.width && b.y + b.height <= viewport.height);
               await shot(zone + '-保留笔迹' + viewport.width);

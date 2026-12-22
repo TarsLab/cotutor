@@ -28,26 +28,32 @@ export function BlankTarget(props: Props & { active: boolean; disabled: boolean;
   </button>;
 }
 
-export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen> }) {
-  const { cell, label, strokes, size, input: { down, move, end } } = props;
+export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>; pending: boolean }) {
+  const { cell, label, strokes, size, input: { down, move, end, pen, clear } } = props;
   const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes);
+  // 移动中的第一笔已经在纸上回显，抬笔后再显示「擦掉」。
+  const saved = pen.current?.id === cell.id ? pen.current.original : strokes;
   return <div className="bk-blank-desk">
-    <div className="bk-blank-window" style={{ aspectRatio: ratio }}
-      onPointerDown={e => down(e, cell.id, frame)} onPointerMove={move}
-      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
-      <svg className="bk-blank-zoom" data-cell={cell.id} data-size={size} viewBox={viewBox}
-        role="img" aria-label={label + '，放大书写格'}>
-        {lines(props, unit * .024)}
-      </svg>
-      {!strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">
-        <g transform="rotate(39 16 16)" strokeLinejoin="round" strokeWidth="1.3" stroke="#765433">
-          <path d="M12 7h8v17l-4 6-4-6Z" fill="#f9c66e"/>
-          <path d="M12 24l2-1 2 1 2-1 2 1-4 6Z" fill="#fbe0ba"/>
-          <path d="M14.5 27.5h3L16 30Z" fill="#594434"/>
-          <rect x="12" y="1" width="8" height="7" rx="2" fill="#ef9781"/>
-          <path d="M12 6h8v3h-8Z" fill="#b6d8dc"/>
-        </g>
-      </svg>}
+    <div className="bk-blank-frame" style={{ '--ratio': ratio } as React.CSSProperties}>
+      <div className="bk-blank-window"
+        onPointerDown={e => down(e, cell.id, frame)} onPointerMove={move}
+        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+        <svg className="bk-blank-zoom" data-cell={cell.id} data-size={size} viewBox={viewBox}
+          role="img" aria-label={label + '，放大书写格'}>
+          {lines(props, unit * .024)}
+        </svg>
+        {!strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">
+          <g transform="rotate(39 16 16)" strokeLinejoin="round" strokeWidth="1.3" stroke="#765433">
+            <path d="M12 7h8v17l-4 6-4-6Z" fill="#f9c66e"/>
+            <path d="M12 24l2-1 2 1 2-1 2 1-4 6Z" fill="#fbe0ba"/>
+            <path d="M14.5 27.5h3L16 30Z" fill="#594434"/>
+            <rect x="12" y="1" width="8" height="7" rx="2" fill="#ef9781"/>
+            <path d="M12 6h8v3h-8Z" fill="#b6d8dc"/>
+          </g>
+        </svg>}
+      </div>
+      {saved.length > 0 && <button type="button" className="bk-blank-clear" disabled={props.pending}
+        aria-label={'擦掉' + label} onClick={() => clear(cell.id)}>擦掉</button>}
     </div>
   </div>;
 }

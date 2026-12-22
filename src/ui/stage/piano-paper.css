@@ -24,6 +24,7 @@
   align-items:center; justify-content:flex-start; gap:2vw; padding-inline:.9vw; margin:0 auto var(--piano-gap);
   font:inherit; font-size:clamp(17px,2.28vw,27px); letter-spacing:.012em;
 }
+.kt-hand-left .bk-piano-paper .bk-piano-question { padding-left:var(--piano-gutter); }
 .bk-piano-paper .bk-piano-question > :last-child { text-align:left; text-wrap:pretty; }
 .bk-piano-question .bk-paper-number {
   position:relative; flex:none; width:clamp(34px,4.3vw,49px); height:clamp(34px,4.3vw,49px);

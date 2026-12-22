@@ -1,4 +1,4 @@
-/* 第 76 页答卷共用的收起、题号和浮动按钮。老师签在父页中线，纸和触笔轨迹一直铺到屏边。 */
+/* 数学答卷共用的返回、题号和交卷按钮。返回固定在左上角，老师签和工具随写字手换边。 */
 .bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close {
   position:fixed; inset:calc(env(safe-area-inset-top) + 12px) auto auto calc(env(safe-area-inset-left) + 12px);
   z-index:3; display:flex; align-items:center; justify-content:center; gap:9px;
@@ -7,21 +7,34 @@
   font:600 19px/1 -apple-system,sans-serif; cursor:pointer;
 }
 .bk-page-close::before { content:""; width:.55em; height:.55em; transform:rotate(45deg); border:solid currentColor; border-width:0 0 3px 3px; }
-.kt-hand-left :is(.bk-answer-paper,.bk-page-pad) .bk-page-close { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
+.kt-hand-left .bk-page-guide:not(.bk-piano-paper-mode) .bk-page-close { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
 .bk-paper-number {
-  display:grid; place-items:center; padding:0; border:none; border-radius:50%;
-  background:#1087ae; color:white; font:700 clamp(20px,2.7vw,30px)/1 -apple-system,sans-serif;
+  display:grid; place-items:center; padding:0; box-sizing:border-box; border:2px solid currentColor; border-radius:50%;
+  background:transparent; color:#087a74; font:600 clamp(19px,2.4vw,29px)/1 -apple-system,sans-serif;
 }
 button.bk-paper-number { cursor:pointer; }
 button.bk-paper-number::after {
-  content:""; position:absolute; bottom:-3px; right:-4px; width:42%; height:42%; border-radius:50%;
-  background:linear-gradient(#fff,#fff); box-shadow:0 1px 4px #21495a42;
+  content:""; position:absolute; bottom:-10%; right:-15%; width:47%; height:47%; border-radius:50%; background:#fffefa;
 }
 button.bk-paper-number::before {
-  content:""; position:absolute; z-index:1; bottom:5%; right:0; width:22%; height:25%;
-  background:#1087ae; clip-path:polygon(15% 0,100% 50%,15% 100%);
+  content:""; position:absolute; z-index:1; bottom:0; right:-8%; width:27%; height:29%;
+  background:currentColor; clip-path:polygon(10% 0,100% 50%,10% 100%);
 }
-.bk-paper-number[data-medal=true] { background:#ffda72; color:#673d0a; box-shadow:inset 0 0 0 3px #e7a636,0 0 0 2px #fff6cc; }
+.bk-paper-number[data-medal=true] { border-color:#cc8719; color:#845312; background:#fff6cb; }
+/* 独立答卷和琴键示范用同一条页边，避免交接时琴键移动。小屏题号仍随题干排。 */
+@media (min-width:641px) and (min-height:520px) {
+  .bk-answer-paper {
+    --number-y:clamp(102px,min(18vh,12.5vw),166px);
+    --number-x:calc(max(124px,11vw) / 2);
+  }
+  .bk-answer-paper :is(.bk-lesson-heading,.bk-piano-question) .bk-paper-number {
+    position:absolute; top:var(--number-y); left:var(--number-x); transform:translate(-50%,-50%);
+    width:clamp(44px,3.85vw,54px); height:clamp(44px,3.85vw,54px);
+  }
+  .kt-hand-left .bk-answer-paper .bk-paper-number { left:auto; right:var(--number-x); transform:translate(50%,-50%); }
+  .bk-answer-paper .bk-piano-sheet .bk-page-note,
+  .bk-page-pad.bk-lesson-paper .bk-page-note { top:calc(var(--number-y) + 32px); }
+}
 :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions {
   position:fixed; z-index:2; left:calc(env(safe-area-inset-left) + 8px); top:calc(50% + 64px);
   display:flex; flex-direction:column; align-items:center; gap:10px; margin:0; padding:0;

@@ -106,7 +106,6 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
   const [erasing, setErasing] = useState(false);
-  const [drawing, setDrawing] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [retry, setRetry] = useState<string[]>([]);
@@ -116,7 +115,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const allPassed = ids.every(id => grade.passed.includes(id));
   const readOnly = allPassed && !editing;
   const blocked = pending || readOnly;
-  const select = (id: string) => { setDrawing(false); setActive(id); onWrite(id); };
+  const select = (id: string) => { setActive(id); onWrite(id); };
   const commit = (id: string, strokes: Ink) => {
     if (ids.includes(id) || id === CAKE_QUESTION) {
       grade.invalidate(row || cake ? ids : [id]);
@@ -128,7 +127,6 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const storeMove = (id: string, strokes: Ink) => {
     if (pen.current || blocked) return;
     if (ids.includes(id)) select(id);
-    else setDrawing(true);
     setChanged(old => ({ ...old, [id]: strokes }));
     commit(id, strokes);
   };
@@ -141,10 +139,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       if (ids.includes(id)) {
         if (!cake) setErasing(false);
         select(id);
-      } else {
-        if (grid) select(ids[SQUARES_MARKS.indexOf(id)]);
-        setDrawing(true);
-      }
+      } else if (grid) select(ids[SQUARES_MARKS.indexOf(id)]);
     },
     onFull() { setMessage('纸上写满了，可以用橡皮擦一擦。'); },
     onSave: commit,
@@ -258,15 +253,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const number = plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const zoom = !links && !cake && !oral;
   const hasDrawing = (grid ? SQUARES_MARKS : [marks, layout]).some(id => at(id).length);
-  // 刚在图上画过时，橡皮作用于图，不能顺带清掉已经写好的答数。
-  const clearCell = zoom && !erasing && !drawing;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
     data-zoom={zoom && !readOnly}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={erasing}
     onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
-    <button type="button" className="bk-page-close bk-square-exit" aria-label="收起答卷" disabled={pending}
-      onClick={() => { if (!pen.current) onClose(); }}>收起</button>
+    <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
+      onClick={() => { if (!pen.current) onClose(); }}>返回</button>
     <div className="bk-lesson-question">
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
@@ -299,17 +292,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         {cake && say('用键盘听写或写下你的问题')}
       </div>
     </div>
-    {zoom && !readOnly && <BlankZoom {...slot(ids.indexOf(active))} input={input}/>}
+    {zoom && !readOnly && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={pending}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>
     <PaperActions edit={readOnly ? () => { setEditing(true); if (row) setRetry(ids); } : undefined} pending={pending} ready={ready}
-      erasing={erasing} clearCell={clearCell}
-      canErase={clearCell ? !!at(active).length : erasing || cake || links || hasDrawing}
-      onErase={() => {
-        if (pen.current) return;
-        if (clearCell) input.clear(active);
-        else setErasing(!erasing);
-      }} onSubmit={check}/>
+      erasing={erasing} onSubmit={check}
+      onErase={erasing || cake || links || hasDrawing
+        ? () => { if (!pen.current) setErasing(!erasing); } : undefined}/>
   </div>;
 });
 

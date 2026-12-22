@@ -122,8 +122,8 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   return <div className="bk-page-pad bk-piano-paper-mode bk-answer-paper" ref={ref} data-zone={PIANO_ZONE}
     data-group="0" data-erasing={erasing} data-readonly={readOnly}
     onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
-    <button type="button" className="bk-page-close bk-square-exit" aria-label="收起答卷" disabled={pending}
-      onClick={() => { if (!pen.current) onClose(); }}>收起</button>
+    <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
+      onClick={() => { if (!pen.current) onClose(); }}>返回</button>
     <section className="bk-piano-sheet">
       <PianoPaper work={at(PIANO_WORK)} answers={cells.map(at)} marks={at(PIANO_MARKS)} input={{ active, down, move, end }}
         medal={grade.medal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>

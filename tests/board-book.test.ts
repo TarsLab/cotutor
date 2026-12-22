@@ -452,6 +452,29 @@ const ix = bookIndexOf();
   await addRing(ringIds[0]);
   await ctx.runner.boardEvent(M, date, { k: 'wipe', thread: mth, base: mbase });
   check('擦掉时一起收走没交的圈图', !existsSync(pending(ringIds[0])));
+  {
+    await addRing(ringIds[0]);
+    await addRing(ringIds[1]);
+    const inkPage = lessonPage(await readLesson(ws, M, date, mth));
+    if (inkPage?.kind !== 'book') throw new Error('需要课本页');
+    const erase = { k: 'editInk', thread: mth, base: mbase, op: 'erase', target: String(inkPage.pages[0]), strokes: [inkPage.kid.ink[0]] };
+    const malformed = await Promise.all([
+      { strokes: [] }, { strokes: [[[1, Infinity]]] }, { strokes: [[['1', 1]]] },
+      { strokes: [Array(121).fill([1, 2])] }, { strokes: [[[1, 2]]] }, { target: '999' },
+    ].map(bad => ctx.runner.boardEvent(M, date, { ...erase, ...bad })));
+    check('原页橡皮不收空操作、无效笔画、过期笔画或不在这节课上的页', malformed.every(v => v === null));
+    const rubbed = await route('POST', '/api/kid/textbook/board?tutor=' + M + '&date=' + date, ctx, erase);
+    const staleErase = await ctx.runner.boardEvent(M, date, erase);
+    const edited = (await readBoard(ws, M, date, mth)).filter(e => e.k === 'ink' && e.edit === 'erase');
+    check('原页橡皮只删除命中的圈和局部图，重复投递不重复记，日志不抄笔迹',
+      (rubbed.json as { saved: boolean }).saved && !staleErase && edited.length === 1 && !('strokes' in edited[0]) &&
+      !existsSync(pending(ringIds[0])) && existsSync(pending(ringIds[1])), JSON.stringify([rubbed.json, edited]));
+    await ctx.runner.boardEvent(M, date, { k: 'editInk', thread: mth, base: mbase, op: 'restore', target: erase.target });
+    const recovered = lessonPage(await readLesson(ws, M, date, mth))!.kid;
+    check('恢复橡皮擦掉的原笔不重复交圈', recovered.ink.length === 2 && recovered.rings?.length === 1 &&
+      recovered.rings[0].id === ringIds[1] && !existsSync(pending(ringIds[0])));
+    await ctx.runner.boardEvent(M, date, { k: 'wipe', thread: mth, base: mbase });
+  }
   // 孩子在课本上落笔、擦掉:落进一节课的状态,下一轮「孩子做的」数笔
   const st1 = await ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: mbase, pts: [[100, 200], [140, 260]] });
   const st2 = await ctx.runner.boardEvent(M, date, { k: 'stroke', thread: mth, base: mbase, pts: [[300, 200], [320, 220]] });

@@ -3,6 +3,8 @@
  * 连线保存叶、花的书上序号。孩子可以改接，也可以把几片叶子连到同一朵花。
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { eraseStrokes, type PencilPoint } from './pencil-stroke.ts';
+import { capturePencil, usePencilCancel, type Pencil } from './pencil.tsx';
 import type { BookInk } from '../../schema/index.ts';
 
 type Ink = BookInk['ink'];
@@ -24,7 +26,7 @@ export function PaperCrop({ crop, sy, box: [l, t, r, b], label }: PaperImage & {
 }
 
 interface Gesture {
-  blocked: boolean; erasing: boolean;
+  blocked: boolean;
   onSave(id: string, strokes: Ink): void;
 }
 type Pointer = React.PointerEvent<HTMLDivElement>;
@@ -32,18 +34,17 @@ const local = (e: Pointer) => {
   const rect = e.currentTarget.getBoundingClientRect();
   return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
 };
-const capture = (e: Pointer) => {
-  e.preventDefault();
-  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ }
-};
-
 /** 先触碰一端再点另一端也能连。未抬笔的预览线不会算作答案。 */
-export function LotusLinks({ image, blocked, erasing, ids, at, onSave }: Gesture & {
-  image: PaperImage; ids: string[]; at(id: string): Ink;
+export function LotusLinks({ image, blocked, pencil, ids, at, onSave }: Gesture & {
+  image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink;
 }) {
+  const { erasing } = pencil;
   const [from, setFrom] = useState<number>();
   const [tip, setTip] = useState<{ x: number; y: number }>();
   const drag = useRef<{ pointer: number; start: number; previous?: number }>();
+  const rub = useRef<{ surface: HTMLDivElement; pointer: number; leaf: number; previous?: PencilPoint }>();
+  const cancel = () => { rub.current = undefined; pencil.lift(); };
+  usePencilCancel(rub, cancel);
   // 0..4 是荷叶，5..9 是花。两排保留书上的原始次序和图案。
   const hit = ({ x, y }: ReturnType<typeof local>) => {
     if (x < -.04 || x > 1.04 || (y > .39 && y < .61) || y < -.12 || y > 1.12) return;
@@ -55,29 +56,50 @@ export function LotusLinks({ image, blocked, erasing, ids, at, onSave }: Gesture
     const leaf = Math.min(a, b), end = Math.max(a, b) - 5;
     if (flower(leaf) !== end) onSave(ids[leaf], [[[leaf, end]]]);
   };
+  // 从线外起笔也能擦。交叉位置只选一条，避免顺带删去相邻的答案。
+  const sweep = (e: Pointer) => {
+    const r = rub.current;
+    if (!r || e.pointerId !== r.pointer) return;
+    pencil.point(e);
+    if (r.leaf >= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const point = { x: e.clientX - rect.left, y: e.clientY - rect.top, sx: 1, sy: 1 };
+    for (let i = 0; i < ids.length; i++) {
+      const f = flower(i);
+      if (f === undefined) continue;
+      const lines: Ink = [[[X(i) * rect.width / 1000, Y(i) * rect.height / 1000],
+        [X(f) * rect.width / 1000, Y(5) * rect.height / 1000]]];
+      if (!eraseStrokes(lines, point, r.previous).length) { r.leaf = i; break; }
+    }
+    r.previous = point;
+  };
   const start = (e: Pointer) => {
-    if (blocked || drag.current || e.button !== 0) return;
+    if (blocked || drag.current || rub.current || e.button !== 0) return;
     const point = local(e), a = hit(point);
     if (erasing) {
       setFrom(undefined);
-      // 点叶、花或线段都能擦。交叉位置只擦离笔最近的一根。
-      const t = Math.max(0, Math.min(1, (point.y * 1000 - Y(5)) / (Y(0) - Y(5))));
-      let closest = 0.06, leaf = -1;
-      for (let i = 0; i < ids.length; i++) {
+      capturePencil(e);
+      const leaf = ids.findIndex((_, i) => {
         const f = flower(i);
-        if (f === undefined) continue;
-        const d = a === i || a === 5 + f ? 0 : Math.abs(point.x - (X(i) * t + X(f) * (1 - t)) / 1000);
-        if (d < closest) { closest = d; leaf = i; }
-      }
-      if (leaf >= 0) onSave(ids[leaf], []);
+        return f !== undefined && (a === i || a === 5 + f);
+      });
+      rub.current = { surface: e.currentTarget, pointer: e.pointerId, leaf };
+      sweep(e);
       return;
     }
     if (a === undefined) return;
-    capture(e);
+    capturePencil(e);
     drag.current = { pointer: e.pointerId, start: a, previous: from };
     setFrom(a);
   };
   const finish = (e: Pointer) => {
+    if (rub.current?.pointer === e.pointerId) {
+      if (e.type === 'pointerup') sweep(e);
+      const { leaf } = rub.current;
+      cancel();
+      if (!blocked && e.type === 'pointerup' && leaf >= 0) onSave(ids[leaf], []);
+      return;
+    }
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
     drag.current = undefined;
@@ -91,7 +113,10 @@ export function LotusLinks({ image, blocked, erasing, ids, at, onSave }: Gesture
     } else if (b !== d.start || d.previous === b) setFrom(undefined);
   };
   return <div className="bk-lesson-links" role="group" aria-label="把荷叶和莲花连起来"
-    onPointerDown={start} onPointerMove={e => { if (drag.current?.pointer === e.pointerId) setTip(local(e)); }}
+    onPointerDown={start} onPointerMove={e => {
+      sweep(e);
+      if (drag.current?.pointer === e.pointerId) setTip(local(e));
+    }}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
     {[true, false].map(top => ids.map((id, i) => {
       const a = top ? i + 5 : i, center = 225 + i * 149.5;
@@ -121,7 +146,7 @@ export function LotusLinks({ image, blocked, erasing, ids, at, onSave }: Gesture
 }
 
 /** 小熊分苹果、圆片分三份。可拖动单个物件，也可点一份，分一个过去。 */
-export function ShareObjects({ bears, id, image, marks, blocked, erasing, onSave }: Gesture & {
+export function ShareObjects({ bears, id, image, marks, blocked, onSave }: Gesture & {
   bears: boolean; id: string; image: PaperImage; marks: Ink;
 }) {
   const count = bears ? 6 : 9, parts = bears ? 2 : 3;
@@ -151,12 +176,11 @@ export function ShareObjects({ bears, id, image, marks, blocked, erasing, onSave
     onPointerDown={e => {
       if (blocked || held || e.button !== 0) return;
       const p = local(e), i = (e.target as HTMLElement).closest<HTMLElement>('[data-piece]')?.dataset.piece;
-      capture(e);
+      capturePencil(e);
       if (i === undefined) {
         const slot = group(p);
-        if (slot >= 0) place(erasing ? assigned.lastIndexOf(slot) : assigned.indexOf(-1), erasing ? -1 : slot);
-      } else if (erasing) place(+i, -1);
-      else setHeld({ ...p, i: +i, pointer: e.pointerId });
+        if (slot >= 0) place(assigned.indexOf(-1), slot);
+      } else setHeld({ ...p, i: +i, pointer: e.pointerId });
     }}
     onPointerMove={e => { if (held?.pointer === e.pointerId) setHeld({ ...held, ...local(e) }); }}
     onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>

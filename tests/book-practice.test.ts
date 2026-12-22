@@ -104,6 +104,32 @@ try {
   await syncBookInk(root, a, long);
   assert.equal(kid(await change(lessonInit(), go(spread))).ink.length, 165);
   check('并发写同一原页和换课重开都不丢笔，超过临时笔迹上限仍可读', true);
+
+  const both = sheet([80, 81], 'c'), second = sheet([81], 'c');
+  let paper = await change(lessonInit(), go(both));
+  paper = await change(paper, pen(14, 40));
+  for (const x of [10, 20, 30, 40]) paper = await change(paper, pen(x, 1240));
+  const [top, one, two, three, four] = kid(paper).ink;
+  const hits: LessonEvent = { t: 'editInk', op: 'erase', target: '81', strokes: [three, one] };
+  assert.equal(lessonStep(paper, { ...hits, strokes: [one, top] }), paper, '不接收带有别页笔迹的整个动作');
+  assert.equal(lessonStep(paper, { ...hits, strokes: [one, one] }), paper, '相同的笔不能被匹配两次');
+  const erased = await change(paper, hits);
+  assert.deepEqual(kid(erased).ink, [top, two, four]);
+  assert.deepEqual(kid(erased).erased, { target: '81', strokes: [one, three] });
+  assert.equal(lessonStep(erased, hits), erased, '过期的命中不能擦掉移到同一位置的后续笔画');
+  assert.deepEqual((await readBookInk(root, second)).ink.map(s => s[0]), [[20, 40], [40, 40]]);
+  assert.equal(lessonStep(erased, { t: 'editInk', op: 'restore', target: '80' }), erased);
+  const restored = await change(erased, { t: 'editInk', op: 'restore', target: '81' });
+  assert.deepEqual(kid(restored).ink, [top, two, four, one, three]);
+  assert.equal(kid(restored).erased, undefined);
+  check('原页橡皮一划擦多笔，一次恢复整组，只有该页的完整命中生效', true);
+
+  const other = await change(lessonInit(), go(second));
+  const updated = await change(other, { ...hits, strokes: [kid(other).ink[3]] });
+  await change(updated, pen(90, 65));
+  await change(restored, { ...hits, strokes: [two] });
+  assert.deepEqual((await readBookInk(root, second)).ink.map(s => s[0][0]), [40, 10, 90]);
+  check('擦中间一笔不复活另一课删掉的后续笔，也不动另一课刚添的笔', true);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

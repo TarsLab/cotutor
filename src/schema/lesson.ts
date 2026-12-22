@@ -472,7 +472,7 @@ export type LessonEvent =
   | { t: 'practice'; question?: BookPractice }
   | { t: 'cut'; key: string; revision: string; action: BookCutAction }
   | { t: 'guided'; key: string; help: 'hint' | 'example'; method?: string; peek?: true; done?: true }
-  | { t: 'editInk'; op: 'undo' | 'restore' | 'clear'; target: string }
+  | ({ t: 'editInk' } & BookInkEdit)
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
   | { t: 'ringsSent'; job: string; ids: string[] }
@@ -546,6 +546,12 @@ const LectureSourceSchema = z.object({ id: z.string().min(1), kind: z.literal('l
 export const PageSourceSchema = z.discriminatedUnion('kind', [BookSourceSchema, PhotoSourceSchema, CourseSourceSchema, WorkbookSourceSchema, WhiteSourceSchema, LectureSourceSchema]);
 const RangeSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
 const StrokeSchema = z.array(z.tuple([num, num])).min(1).max(LESSON_INK_POINTS);
+/** 原页橡皮一次交回碰到的原笔，坐标与 kid.ink 相同。翻页或另一端先动笔后，下标不再可靠。 */
+export const BookInkEditSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.enum(['undo', 'clear', 'restore']), target: z.string().min(1) }),
+  z.object({ op: z.literal('erase'), target: z.string().regex(/^[1-9]\d*$/), strokes: z.array(StrokeSchema).min(1) }),
+]);
+export type BookInkEdit = z.infer<typeof BookInkEditSchema>;
 export const BookPracticeSchema = z.object({
   page: z.int().positive(), zone: z.string().min(1).max(128), box: BoxSchema, start: z.int().min(0).max(159),
 });

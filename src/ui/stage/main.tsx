@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { LectureStage, type LectureStageHandle, type LectureWatch, type StageMark, type WatchEntry } from './lecture.tsx';
 import { BookStage, type BookStageHandle } from './book.tsx';
 import { HomeworkExample } from './homework-example.tsx';
-import type { Box, Lesson, PhotoSpace } from '../../schema/index.ts';
+import type { BookInkEdit, Box, Lesson, PhotoSpace } from '../../schema/index.ts';
 import { STAGE_SOURCE, type FromStage, type StagePreview, type StageRing, type ToStage } from './protocol.ts';
 import './stage.css';
 
@@ -93,6 +93,10 @@ function App(): JSX.Element {
   const onStroke = useCallback((pts: [number, number][], strip?: string, ring?: StageRing) => post({ type: 'stroke', pts, ...(strip ? { strip } : {}), ...ring }, courseView), [courseView]);
   const onTurn = useCallback((item: string, deg: number) => post({ type: 'turn', item, deg }), []);
   const onCell = useCallback((id: string, strokes: [number, number][][], model: string | null, blank: boolean, grading?: boolean) => post({ type: 'cell', id, strokes, model, grading, ...(blank ? { blank } : {}) }), []);
+  const onEditInk = useCallback((page: string, target: string, op: BookInkEdit['op'], strokes?: [number, number][][]) => {
+    if (op !== 'erase') post({ type: 'editInk', page, target, op });
+    else if (strokes?.length) post({ type: 'editInk', page, target, op, strokes });
+  }, []);
   const onWipe = useCallback(() => post({ type: 'wipe' }, courseView), [courseView]);
   const onDay = useCallback((day: string, visible: string[], older?: string) => post({ type: 'day', day, visible, older }, courseView), [courseView]);
   const onCapture = useCallback((camera: boolean) => post({ type: 'capture', camera }), []);
@@ -108,7 +112,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} bookmark={lesson.bookmark ?? null} onBookmarkUndo={onBookmarkUndo} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onPractice={(page, question) => post({ type: 'practice', page, question })} onCut={(page, key, revision, action) => post({ type: 'cut', page, key, revision, action })} onEditInk={(page, target, op) => post({ type: 'editInk', page, target, op })} onRead={onRead} onChooseTopic={page => post({ type: 'chooseTopic', page })} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onSquareFocus={onSquareFocus} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} bookmark={lesson.bookmark ?? null} onBookmarkUndo={onBookmarkUndo} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onPractice={(page, question) => post({ type: 'practice', page, question })} onCut={(page, key, revision, action) => post({ type: 'cut', page, key, revision, action })} onEditInk={onEditInk} onRead={onRead} onChooseTopic={page => post({ type: 'chooseTopic', page })} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onSquareFocus={onSquareFocus} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

@@ -1,0 +1,25 @@
+/* 原书和答卷的同一把橡皮。工具高亮时仍在原位，笔下的小圈只反馈命中范围。 */
+.ct-pencil-tip {
+  position:fixed; z-index:9999; left:0; top:0; box-sizing:border-box; pointer-events:none;
+  border:2px solid #076c67; border-radius:50%; background:#fff9; box-shadow:0 0 0 2px #fffc;
+}
+.bk-board .bk-ink-tools.bk-pencil-tools {
+  left:calc(env(safe-area-inset-left) + 8px); top:calc(50% + 64px); padding:0; border:none;
+  gap:8px; background:transparent; box-shadow:none; color:#284651;
+}
+.kt-hand-left .bk-board .bk-ink-tools.bk-pencil-tools { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
+.bk-pencil-tools button, .bk-page-pad footer.bk-paper-actions .ct-pencil-button {
+  display:flex; justify-content:center; align-items:center; gap:5px; padding:0; width:100px; height:52px;
+  border-radius:28px; font:600 18px/1 -apple-system,sans-serif; box-sizing:border-box;
+  background:#fff; color:#284651; border:1px solid #d8e5e9; box-shadow:0 3px 12px #19474920;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.bk-pencil-tools .ct-pencil-button[aria-pressed=true],
+.bk-page-pad footer.bk-paper-actions .ct-pencil-button[aria-pressed=true] {
+  background:#174e64; color:white; border-color:#134557; box-shadow:0 0 0 3px #b2e1e4;
+}
+@media (max-width:640px), (max-height:465px) {
+  .bk-board .bk-ink-tools.bk-pencil-tools { top:auto; bottom:max(10px,env(safe-area-inset-bottom)); }
+  .bk-pencil-tools button, .bk-page-pad footer.bk-paper-actions .ct-pencil-button { gap:3px; width:76px; height:44px; font-size:15px; }
+  .ct-pencil-button svg { width:17px; height:17px; }
+}

@@ -59,7 +59,7 @@ import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } fro
 import { bookGuideContext, cutPracticeFocus, cutPracticeNote, gardenOffer, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { practiceReply, practiceTurn, type PracticeHistory, type PracticeTurn } from './context/book-practice-reply.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
-import { BookCutActionSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
+import { BookCutActionSchema, BookInkEditSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -498,7 +498,7 @@ export class Runner {
    *  - 点字 {k:'pick', text}:回这个字词的念法(照片上认字时模型写好的「傍,傍晚的傍」,嘴照念;没有就念它自己);揭开 {k:'reveal', text}:嘴不念
    *  - 自己翻页 {k:'open', title}:目录上点了一课(title 是目录上那一项,tocEntries),在一课里按「目录」回去(title = 目录,窗停在刚才那一课那一行),或翻到上一课、下一课(目录上的另一项)。
    *    照这本书的目录翻过去、记进板的日志;点的是一课就记下这本书翻到哪了(book-last)。不叫老师:下一轮「孩子做的」说他自己翻到了哪
-   *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始、播完 {k:'guided', key, help, done?:true}，笔迹撤回、清空、恢复 {k:'editInk', target, op}，都不叫老师
+   *  - 数学课本选题和收草稿 {k:'practice', question?}，提示或示范开始、播完 {k:'guided', key, help, done?:true}，按原笔擦除、撤回、清空、恢复 {k:'editInk', target, op, strokes?}，都不叫老师
    *  - 课本教具操作 {k:'cut', key, revision, generation?, action}，每次松手最多交一步，随课保存
    *  - 点读了一回 {k:'read', from, to, done?, rate?}(rate = 不是 1× 的倍速)(课本上点了标题或段首,孩子端放的配音;读到停下才报):记一笔,不叫老师
    *  作业本是连着滚的一整本:孩子滚到哪天、在目录上点了哪天都是挪窗(view),窗停下来说成「11月20日第 1 张:第 3 题」
@@ -537,7 +537,7 @@ export class Runner {
         if (ev.t === 'stroke' && ev.ring && (!p || (p.kind !== 'workbook' && !(p.kind === 'book' && p.layout !== 'prose' && p.title !== BOOK_TOC)) || p.open.some((o) => PEN_ASKS.includes(o)))) {
           after = lessonStep(l, { ...ev, ring: undefined });
         } else after = lessonStep(l, ev);
-        if (ev.t === 'cut' && after === l) { after = null; return l; }
+        if ((ev.t === 'cut' || ev.t === 'editInk') && after === l) { after = null; return l; }
         return after;
       }, crop);
       return after;
@@ -632,11 +632,12 @@ export class Runner {
         ...(b.peek ? { peek: true } : {}), ...(b.done ? { done: true } : {}) }) ? { thread, say: null } : null;
     }
     if (b.k === 'editInk') {
-      if (typeof b.target !== 'string' || (b.op !== 'undo' && b.op !== 'clear' && b.op !== 'restore')) return null;
-      const after = await step({ t: 'editInk', op: b.op, target: b.target });
+      const edit = BookInkEditSchema.safeParse(b).data;
+      if (!edit) return null;
+      const after = await step({ t: 'editInk', ...edit });
       if (!after) return null;
-      const draft = after.practice && b.target === draftKey(after.practice) ? practiceKey(after.practice) : undefined;
-      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, draft, edit: b.op });
+      const draft = after.practice && edit.target === draftKey(after.practice) ? practiceKey(after.practice) : undefined;
+      await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, draft, edit: edit.op });
       return { thread, say: null };
     }
     if (b.k === 'stroke' || b.k === 'wipe') {

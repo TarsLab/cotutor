@@ -46,10 +46,6 @@ button.bk-paper-number::before {
   background:#087a74; color:white; box-shadow:0 3px 12px #19474920;
   font:600 18px/1 -apple-system,sans-serif; white-space:nowrap; cursor:pointer;
 }
-.bk-page-pad footer.bk-paper-actions .bk-page-erase {
-  order:2; background:white; color:#284651; border:1px solid #d8e5e9;
-}
-.bk-page-pad footer.bk-paper-actions .bk-page-erase[aria-pressed=true] { background:#e1f4f1; border-color:#087a74; color:#08645f; }
 .bk-page-pad footer.bk-paper-actions button:disabled {
   visibility:visible; opacity:1; background:#edf3f4; color:#71888d; box-shadow:none; cursor:default;
 }

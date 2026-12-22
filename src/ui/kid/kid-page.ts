@@ -1126,8 +1126,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     $('#tutor').classList.add('on'); pageTheme(false);
     setBar('idle');
     loadDay().then(async () => {
-      // 返回后立刻又点了课本，先等上一页已经「放好」的格子写进原件，再取新课的首帧。
-      if (intent.enter && intent.base === 'textbook') await bookCellSave;
+      // 返回后立刻又点了课本，等上一页的落笔、擦除和整格替换写进原件，再取新课的首帧。
+      if (intent.enter && intent.base === 'textbook') await bookInkSave;
       if (visit !== tutorVisit) return;
       if (intent.enter) bpEnter();
     });
@@ -1525,9 +1525,16 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
     const base = LS.l.at, before = LS.l;
-    const unsubmitted = grading ? lsInk() - LS.inkAt : 0;
+    const erasing = ev.t === 'editInk' && ev.op === 'erase';
+    const unsubmitted = grading || erasing ? lsInk() - LS.inkAt : 0;
     LS.l = lessonStep(LS.l, ev);
-    if (ev.t === 'cut' && LS.l === before) return;
+    if ((ev.t === 'cut' || ev.t === 'editInk') && LS.l === before) return;
+    if (erasing && unsubmitted > 0) {
+      // 擦掉旧笔时，后面刚写的几笔仍然可以交给老师。只把被擦掉的旧笔从基数里减去。
+      const old = lessonPage(before).kid.ink.slice(0, -unsubmitted);
+      const kept = new Set(lessonPage(LS.l).kid.ink);
+      LS.inkAt -= old.filter(line => !kept.has(line)).length;
+    }
     const moved = ev.t === 'cut' && ev.action.op !== 'open' && ev.action.op !== 'close';
     if (moved) LS.dirtyCuts.add(cutStateKey(lessonPage(LS.l).kid, LS.l.practice));
     // 收起、重选或再动笔后，迟到的回答仍可听，建议不再落到新纸面上。
@@ -1621,7 +1628,8 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
         RD.k = -1; RD.mode = ''; RD.done = RD.resume = false;
         lsKid({ t: 'practice', question: m.question }, { k: 'practice', question: m.question });
       } else {
-        lsKid({ t: 'editInk', target: m.target, op: m.op }, { k: 'editInk', target: m.target, op: m.op });
+        const edit = { target: m.target, op: m.op, ...(m.op === 'erase' ? { strokes: m.strokes } : {}) };
+        lsKid({ t: 'editInk', ...edit }, { k: 'editInk', ...edit });
         previewSoon(PV_HAND_MS);
       }
       return;
@@ -2813,7 +2821,7 @@ __REEL_DOCK_JS__
   //      讲稿和逐句动作从「今天」取。谁出声、谁停走 liveDispatch → liveStep(runtime/delivery/player.ts),
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
-  let bookBoardQueue = Promise.resolve(), bookCellSave = null;
+  let bookBoardQueue = Promise.resolve(), bookInkSave = null;
   // 放好是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
   const postBookBoard = async (url, body) => {
     for (const delay of body.k === 'cell' ? [0, 250, 750, 1500] : [0]) {
@@ -2827,12 +2835,12 @@ __REEL_DOCK_JS__
     }
   };
   const lvSend = (o) => {
-    if ((S.gated || LV.ws?.readyState !== 1 || bookCellSave) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
+    if ((S.gated || LV.ws?.readyState !== 1 || bookInkSave) && BP.base === 'textbook' && o.t === 'board' && S.tutor && S.date) {
       const url = '/api/kid/textbook/board?' + new URLSearchParams({ tutor: S.tutor.name, date: S.date });
       bookBoardQueue = bookBoardQueue.then(() => postBookBoard(url, o.body));
-      if (o.body.k === 'cell') {
-        const saving = bookCellSave = bookBoardQueue;
-        saving.then(() => { if (bookCellSave === saving) bookCellSave = null; });
+      if (['stroke', 'editInk', 'cell', 'wipe'].includes(o.body.k)) {
+        const saving = bookInkSave = bookBoardQueue;
+        saving.then(() => { if (bookInkSave === saving) bookInkSave = null; });
       }
     } else if (LV.ws && LV.ws.readyState === 1) LV.ws.send(JSON.stringify(o));
   };

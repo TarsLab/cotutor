@@ -6,7 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookCutAction, BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGuidePosition, BookInkEdit, BookPractice } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -135,7 +135,7 @@ export type FromStage =
   /** 手指选题或收纸、撤回或恢复自己的笔迹。只改页，不开教学轮次。 */
   | { source: typeof STAGE_SOURCE; type: 'cut'; page: string; key: string; revision: string; action: BookCutAction }
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
-  | { source: typeof STAGE_SOURCE; type: 'editInk'; page: string; target: string; op: 'undo' | 'restore' | 'clear' }
+  | ({ source: typeof STAGE_SOURCE; type: 'editInk'; page: string } & BookInkEdit)
   | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
   /** 笔尖从纸面滑过悬浮工具，父页同步淡出老师签。 */

@@ -617,7 +617,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }
 
-/** 一课连着几张原页。撤回或清空只动纸面所指那一张，恢复时不把旧笔重新当作指给老师的圈。 */
+/** 一课连着几张原页。按起笔点把整笔归到同一张原页。 */
 export function inkSheet(p: Extract<LessonPage, { kind: 'book' }>, y: number): number {
   const tops = p.notebook?.tops;
   let i = 0;
@@ -635,7 +635,27 @@ function editBookInk(l: Lesson, ev: Extract<LessonEvent, { t: 'editInk' }>): Les
     const indices = strokes.flatMap((s, i) => draft || String(inkSheet(p, s[0][1])) === target ? [i] : []);
     const restore = op === 'restore' && kid.erased?.target === target ? kid.erased.strokes : [];
     if (op === 'restore' ? !restore.length : !indices.length) return p;
-    const remove = new Set(op === 'restore' ? [] : op === 'undo' ? indices.slice(-1) : indices);
+    // 一次抬笔是一组可恢复的删除。只在目标页按原笔和次数匹配；有一笔对不上就丢弃迟到的整组。
+    const remove = new Set<number>();
+    if (op === 'erase') {
+      if (draft || !Array.isArray(ev.strokes) || !ev.strokes.length || ev.strokes.length > indices.length) return p;
+      const hits = new Map<string, number>();
+      for (const line of ev.strokes) {
+        const key = JSON.stringify(line);
+        hits.set(key, (hits.get(key) ?? 0) + 1);
+      }
+      for (const i of indices) {
+        const key = JSON.stringify(strokes[i]), n = hits.get(key);
+        if (!n) continue;
+        remove.add(i);
+        if (n === 1) hits.delete(key);
+        else hits.set(key, n - 1);
+        if (!hits.size) break;
+      }
+      if (hits.size) return p;
+    } else if (op === 'undo') remove.add(indices[indices.length - 1]);
+    else if (op === 'clear') for (const i of indices) remove.add(i);
+    else if (op !== 'restore') return p;
     const kept = strokes.filter((_, i) => !remove.has(i)).concat(restore);
     const erased = remove.size ? { target, strokes: [...remove].map(i => strokes[i]) } : undefined;
     if (draft) {
@@ -644,6 +664,7 @@ function editBookInk(l: Lesson, ev: Extract<LessonEvent, { t: 'editInk' }>): Les
       else delete drafts[target];
       return { ...p, kid: { ...kid, drafts, erased } };
     }
+    // 恢复时不把旧笔重新当作指给老师的圈。
     const ids = inkRingIds(kid).filter((_, i) => !remove.has(i)).concat(restore.map(() => null));
     return { ...p, kid: { ...kid, ink: kept, erased, inkRingIds: ids, rings: kid.rings?.filter(r => ids.includes(r.id)) } };
   });

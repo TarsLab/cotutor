@@ -33,4 +33,5 @@ for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
 const rect = { left: 10, top: 30, width: 300, height: 200 };
 assert.deepEqual(blankPoint([0, 0, 100, 100], rect, 110, 80), { x: 25, y: 25, sx: 2, sy: 2 });
 assert.equal(blankPoint([0, 0, 100, 100], rect, 18, 80)?.x, 0);
+assert.equal(blankPoint([0, 0, 100, 100], rect, 18, 80, true)?.x, -21, '橡皮移到框外时不擦边缘');
 assert.equal(blankPoint([0, 0, 100, 100], { ...rect, height: 0 }, 30, 58), undefined);

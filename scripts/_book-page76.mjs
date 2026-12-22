@@ -167,6 +167,7 @@ async function pianoLayout(root, groups, expected, previous) {
 export async function probePage76({ speak, page, stage, questions, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const guide = stage.locator('.bk-page-guide'), pad = stage.locator('.bk-page-pad');
   const submit = pad.locator('.bk-page-submit'), fields = pad.locator('.bk-page-field');
+  const eraser = pad.locator('.bk-paper-actions .bk-page-erase');
   const paper = pad.locator('svg.bk-piano-work'), work = paper.locator('path');
   const marks = pad.locator('svg.bk-piano-marks');
   const zone = n => questions[n - 1].id;
@@ -244,8 +245,12 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       const box = await paper.boundingBox();
       assert.ok(Math.abs(box.x) < 1 && Math.abs(box.width - page.viewportSize().width) < 1, '白纸应贴住左右屏边');
       assert.equal(await page.locator('#st-x:visible').count(), 0, '答卷上只留一个收起');
-      const sendBox = await submit.boundingBox(), eraser = await pad.locator('.bk-page-erase').boundingBox();
-      assert.ok(Math.abs(sendBox.x - eraser.x) < 1 && sendBox.y + sendBox.height < eraser.y);
+      const sendBox = await submit.boundingBox();
+      if (savedWork) {
+        const tool = await eraser.boundingBox();
+        assert.ok(tool && Math.abs(sendBox.x - tool.x) < 1 && sendBox.y + sendBox.height < tool.y);
+        assert.equal(await eraser.getAttribute('aria-pressed'), 'false');
+      } else assert.equal(await eraser.isVisible(), false, '琴键示范结束，自己的白纸上还没写过字');
       const avatar = await page.locator('#cv-hold').boundingBox();
       if (avatar) assert.ok(Math.abs(avatar.x + avatar.width / 2 - (sendBox.x + sendBox.width / 2)) < 22 && avatar.y + avatar.height <= sendBox.y + 1);
       assert.doesNotMatch(await pad.innerText(), /49|35|\d\s*×|每组|组数|总数/);
@@ -258,7 +263,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       assert.equal(await zoom.getAttribute('data-size'), n === 4 ? 'square' : 'wide', '同一组用相同的尺寸');
     }
     const { width, height } = page.viewportSize();
-    const areas = n === 2 ? [marks, paper, pad.locator('.bk-page-erase')] : [];
+    const areas = n === 2 ? [marks, paper] : [];
+    if (n === 2 && savedWork) areas.push(eraser);
     for (const locator of [submit, ...row.map(field), ...areas]) {
       const b = await locator.boundingBox();
       assert.ok(b && b.width > 35 && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height,
@@ -334,20 +340,29 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   const answerSheet = async ([white, black], [a, b]) => {
     const keys = await marks.boundingBox();
-    await dragGrid(keys.x + keys.width * .05, keys.y + keys.height * .81, keys.width * .18, 0);
+    const mark = () => dragGrid(keys.x + keys.width * .05, keys.y + keys.height * .81, keys.width * .18, 0);
+    await mark();
+    assert.equal(await eraser.getAttribute('aria-label'), '橡皮擦');
+    await eraser.tap();
+    await mark();
+    assert.equal(await marks.locator('path').count(), 0);
+    assert.equal(await eraser.isVisible(), false, '琴键上唯一的记号已擦掉');
+    await mark();
     savedMark = await strokes(marks.locator('path'));
     assert.equal(savedMark.length, 1);
     const total = await writeWork(page, paper);
     savedWork = await strokes(work);
     assert.equal(savedWork.length, total, '白纸能自由写两行算式、单位');
     // 算式旁多划一笔，橡皮擦穿过它，其他笔画不受影响。
-    const box = await paper.boundingBox(), erase = pad.locator('.bk-page-erase');
+    const box = await paper.boundingBox();
     const x = box.x + .94 * box.width, y = box.y + box.height / 2;
     await dragGrid(x, y - 16, 0, 32);
     assert.equal(await work.count(), total + 1);
-    await erase.tap();
+    await eraser.tap();
     await dragGrid(x - 15, y, 30, 0);
-    await erase.tap();
+    assert.equal(await eraser.getAttribute('aria-pressed'), 'true', '纸上还有算式，保持橡皮状态');
+    await eraser.tap();
+    assert.equal(await eraser.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(await strokes(work), savedWork, '橡皮只擦划过的笔画');
     await writeNumber(page, field(white), a);
     const savedWhite = await strokes(field(white).locator('path'));
@@ -383,9 +398,9 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await page.locator('#stage.paper-crossing').waitFor({ state: 'detached', timeout: 2000 });
     assert.equal(await work.count(), savedWork.length + 1);
     assert.ok(await submit.isEnabled(), '从白纸写到按钮下方不会误交');
-    await erase.tap();
+    await eraser.tap();
     await dragGrid(edge, middle - 12, 0, 24);
-    await erase.tap();
+    await eraser.tap();
     await checkWork();
     await submit.tap();
     await pad.locator('.bk-page-note').filter({ hasText: '单位' }).waitFor({ timeout: 10500 });
@@ -590,8 +605,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: tip.y - page.viewportSize().height * .3 });
     await savedPencil.tap({ timeout: 4500 });
     await pad.locator('.bk-paper-edit').waitFor({ timeout: 5000 });
+    assert.equal(await eraser.isVisible(), false, '只读答卷不显示橡皮擦');
     await checkWork();
     await pad.locator('.bk-paper-edit').tap();
+    assert.equal(await eraser.getAttribute('aria-pressed'), 'false', '主动改卷后可以选择橡皮擦');
     await tapPianoCell(2);
     await shot('保留琴键旧笔');
     await pad.locator('.bk-page-close').tap();

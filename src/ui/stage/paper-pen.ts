@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { LESSON_CELL_STROKES, LESSON_INK_POINTS, type BookInk } from '../../schema/index.ts';
 import { STAGE_SOURCE, type FromStage } from './protocol.ts';
 import { PAPER_INK_LIMIT } from '../../schema/book-squares.ts';
+import { capturePencil, usePencil, usePencilCancel } from './pencil.tsx';
+import { eraseStrokes, type PencilPoint } from './pencil-stroke.ts';
 import { blankPoint, type BlankFrame } from './blank-box.ts';
 
 type Ink = BookInk['ink'];
@@ -13,14 +15,14 @@ type Point = Ink[number][number];
 type Surface = SVGSVGElement | HTMLDivElement;
 type Pen = React.PointerEvent<Surface>;
 
-function paperPoint(surface: Surface, frame: BlankFrame | undefined, x: number, y: number) {
+function paperPoint(surface: Surface, frame: BlankFrame | undefined, x: number, y: number, erasing: boolean) {
   const rect = surface.getBoundingClientRect();
-  if (frame) return blankPoint(frame, rect, x, y);
+  if (frame) return blankPoint(frame, rect, x, y, erasing);
   if (!(surface instanceof SVGSVGElement)) return;
   const m = surface.getScreenCTM();
   if (!m || !m.a || !m.d) return;
-  const local = new DOMPoint(Math.min(rect.right, Math.max(rect.left, x)), Math.min(rect.bottom, Math.max(rect.top, y)))
-    .matrixTransform(m.inverse());
+  const local = new DOMPoint(erasing ? x : Math.min(rect.right, Math.max(rect.left, x)),
+    erasing ? y : Math.min(rect.bottom, Math.max(rect.top, y))).matrixTransform(m.inverse());
   return { x: local.x, y: local.y, sx: Math.hypot(m.a, m.b), sy: Math.hypot(m.c, m.d) };
 }
 
@@ -52,27 +54,22 @@ export function drawPaperInk(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, 
   ctx.restore();
 }
 
-// 在屏幕坐标里判断橡皮与整条线段的距离，笔划很快、采样点相隔很远时也能擦到。
-function erase(ink: Ink, x: number, y: number, sx: number, sy: number) {
-  return ink.filter(line => !line.some(([u, v], i) => {
-    const [a, b] = line[i - 1] ?? line[i];
-    const dx = (u - a) * sx, dy = (v - b) * sy;
-    const px = x - a * sx, py = y - b * sy;
-    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(px - t * dx, py - t * dy) < 8;
-  }));
-}
-
 interface Options {
-  written?: BookInk['cells']; pending: boolean; erasing: boolean; readOnly?: boolean;
+  written?: BookInk['cells']; pending: boolean; targets: string[]; readOnly?: boolean;
   replace?(id: string): boolean;
   onActive(id: string): void; onFull(): void; onSave(id: string, strokes: Ink): void;
 }
 
-export function usePaperPen({ written, pending, erasing, readOnly, replace, onActive, onFull, onSave }: Options) {
-  const [ink, setInk] = useState<BookInk['cells']>({});
-  const pen = useRef<{ pointer: number; type: string; surface: Surface; frame?: BlankFrame;
+export function usePaperPen({ written, pending, targets, readOnly, replace, onActive, onFull, onSave }: Options) {
+  const [saved, setSaved] = useState<BookInk['cells']>({});
+  const [preview, setPreview] = useState<{ id: string; strokes: Ink }>();
+  const ink = preview ? { ...saved, [preview.id]: preview.strokes } : saved;
+  const pen = useRef<{ pointer: number; type: string; surface: Surface; frame?: BlankFrame; erase: boolean; previous?: PencilPoint;
     id: string; original: Ink; base: Ink; strokes: Ink; points: Point[]; x: number; y: number }>();
+  // 第一笔和最后一次擦除都在抬笔时改变按钮，预览不参与判定。
+  const stored = (id: string) => saved[id] ?? written?.[id] ?? [];
+  const available = !readOnly && targets.some(id => stored(id).length);
+  const pencil = usePencil(available ? 'paper' : undefined, () => !!pen.current);
   // 按钮在舞台内，老师签在外层页面。只在进入/离开遮挡区时通知外层，不转发笔尖位置。
   const crossing = useRef<Element | null>(null);
   const trace = (root: Element | null) => {
@@ -83,44 +80,26 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
     window.parent.postMessage({ source: STAGE_SOURCE, type: 'paperTrace', active: !!root } satisfies FromStage, location.origin);
   };
   const cancel = () => {
-    const p = pen.current;
-    if (!p) return;
+    if (!pen.current) return;
     trace(null);
+    pencil.lift();
     pen.current = undefined;
-    if (p.original !== p.strokes) setInk(old => ({ ...old, [p.id]: p.original }));
+    setPreview(undefined);
   };
-  useEffect(() => {
-    // 捕获失败时，框外抬笔不会经过原来的书写区。只撤销中断的一笔，保留已写的内容。
-    const outside = (e: PointerEvent) => {
-      const p = pen.current;
-      if (p && p.pointer === e.pointerId && !e.composedPath().includes(p.surface)) cancel();
-    };
-    const hidden = () => { if (document.hidden) cancel(); };
-    window.addEventListener('pointerup', outside, true);
-    window.addEventListener('pointercancel', outside, true);
-    window.addEventListener('blur', cancel);
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      window.removeEventListener('pointerup', outside, true);
-      window.removeEventListener('pointercancel', outside, true);
-      window.removeEventListener('blur', cancel);
-      document.removeEventListener('visibilitychange', hidden);
-      trace(null);
-    };
-  }, []);
+  usePencilCancel(pen, cancel);
+  useEffect(() => () => trace(null), []);
   const down = (e: Pen, id: string, frame?: BlankFrame) => {
     if (pending || readOnly || (e.button !== 0 && !(e.pointerType === 'pen' && (e.buttons & 1)))) return;
     // 新的笔尖按下可以接管手掌或已经失去抬笔事件的旧笔，第二根手指不能抢笔。
     const prev = pen.current;
     if (prev && e.pointerType !== 'pen' && (prev.type === 'pen' || prev.pointer !== e.pointerId)) return;
     if (prev) cancel();
-    const original = prev?.id === id ? prev.original : ink[id] ?? written?.[id] ?? [];
-    const eraseHere = erasing && !frame;
+    const original = stored(id);
+    const eraseHere = pencil.erasing;
     const base = !eraseHere && replace?.(id) ? [] : original;
     if (!eraseHere && base.length >= LESSON_CELL_STROKES) { onFull(); return; }
-    e.preventDefault();
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成触摸没有捕获。 */ }
-    pen.current = { pointer: e.pointerId, type: e.pointerType, surface: e.currentTarget, frame,
+    capturePencil(e);
+    pen.current = { pointer: e.pointerId, type: e.pointerType, surface: e.currentTarget, frame, erase: eraseHere,
       id, original, base, strokes: original, points: [], x: e.clientX, y: e.clientY };
     onActive(id);
     move(e);
@@ -134,12 +113,14 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
       trace(tools && e.clientX >= tools.left - 14 && e.clientX <= tools.right + 14
         && e.clientY >= innerHeight / 2 - 65 && e.clientY <= tools.bottom + 10 ? root : null);
     }
-    const local = paperPoint(p.surface, p.frame, e.clientX, e.clientY);
+    const local = paperPoint(p.surface, p.frame, e.clientX, e.clientY, p.erase);
     if (!local) return;
     const { sx, sy } = local;
-    if (erasing && !p.frame) {
-      const kept = erase(p.strokes, local.x * sx, local.y * sy, sx, sy);
-      if (kept.length === p.strokes.length) return;
+    if (p.erase) {
+      pencil.point(e);
+      const kept = eraseStrokes(p.strokes, local, p.previous);
+      p.previous = local;
+      if (kept === p.strokes) return;
       p.strokes = kept;
     } else {
       const point: Point = p.frame ? [local.x, local.y]
@@ -152,23 +133,22 @@ export function usePaperPen({ written, pending, erasing, readOnly, replace, onAc
       p.points.push(point);
       p.strokes = [...p.base, p.points];
     }
-    const next = p.strokes;
-    setInk(old => ({ ...old, [p.id]: next }));
+    setPreview({ id: p.id, strokes: p.strokes });
   };
   const end = (e: Pen) => {
     const p = pen.current;
     if (!p || e.pointerId !== p.pointer || e.currentTarget !== p.surface) return;
     if (e.type !== 'pointerup') { cancel(); return; }
     move(e);
-    trace(null);
-    pen.current = undefined;
+    cancel();
     if (p.original === p.strokes) return;
+    setSaved(old => ({ ...old, [p.id]: p.strokes }));
     onSave(p.id, p.strokes);
   };
   const clear = (id: string) => {
     if (pen.current || pending || readOnly) return;
-    setInk(old => ({ ...old, [id]: [] }));
+    setSaved(old => ({ ...old, [id]: [] }));
     onSave(id, []);
   };
-  return { ink, down, move, end, pen, clear };
+  return { ink, down, move, end, pen, clear, pencil, stored };
 }

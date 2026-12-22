@@ -87,12 +87,11 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
   const readOnly = grade.medal && !editing;
-  const [erasing, setErasing] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [revise, setRevise] = useState(false);
-  const { ink, pen, down, move, end } = usePaperPen({
-    written, pending, erasing, readOnly,
+  const { ink, pen, down, move, end, pencil } = usePaperPen({
+    written, pending, readOnly, targets: [PIANO_MARKS, PIANO_WORK, ...cells],
     onActive(id) { if (cells.includes(id)) { setActive(id); onWrite(id); } },
     onFull() { setMessage('纸上写满了，可以用橡皮擦一擦。'); },
     onSave(id, strokes) {
@@ -110,17 +109,17 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   const reminder = filled && !at(PIANO_WORK).length && !grade.medal ? '在上面的白纸上写出你的算式吧。' : '';
   const check = async () => {
     if (pending || pen.current || !ready) return;
-    setPending(true); setMessage(''); onSubmit();
+    pencil.write(); setPending(true); setMessage(''); onSubmit();
     const result = await grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), at(PIANO_WORK));
     setPending(false);
-    if (result.medal && result.verdict === 'correct') { setEditing(false); setErasing(false); return; }
+    if (result.medal && result.verdict === 'correct') { setEditing(false); return; }
     const reason = result.verdict === 'pending' || result.verdict === 'correct' || !result.verdict ? 'unavailable' : result.verdict;
     setMessage(feedback[reason]);
     setRevise(reason !== 'unavailable' && reason !== 'unclear');
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className="bk-page-pad bk-piano-paper-mode bk-answer-paper" ref={ref} data-zone={PIANO_ZONE}
-    data-group="0" data-erasing={erasing} data-readonly={readOnly}
+    data-group="0" data-erasing={pencil.erasing} data-readonly={readOnly}
     onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
@@ -129,7 +128,7 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
         medal={grade.medal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>
       <div className="bk-page-note" role="status">{message || reminder}</div>
       <PaperActions edit={readOnly ? () => setEditing(true) : undefined} pending={pending} ready={ready}
-        erasing={erasing} onErase={() => { if (!pen.current) setErasing(!erasing); }} onSubmit={check}/>
+        pencil={pencil} onSubmit={check}/>
     </section>
   </div>;
 });

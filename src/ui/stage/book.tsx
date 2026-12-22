@@ -29,7 +29,7 @@
  * 老师的记号(圈、划、加点、盖拼音的块)和孩子的笔画是一层 SVG,和页面在同一个随窗变换的容器里,所以对得齐;孩子的笔画挂在书页上(一节课的状态里),换课再回来还在。
  * 记号的样子(docs/dev/一节课.md 的四条原则):老师的线朱橙、孩子的蓝,都正片叠底(记号不盖字:黑字叠上任何颜色还是黑的);遮、盖是故意挡住的,不透明。
  * 圈、划、加点照 markFresh 分新的(实色)和旧的(淡),收掉的淡出;在页上的记号不重画(圈的一笔画出来只放一次)。照片上新指的词出了窗才挪过去，回放照原窗。交给老师的窗图只画新的。
- * 孩子落一笔、擦掉都告诉页面(stroke / wipe),页面照 lessonStep 改状态、报给服务端,再把新的状态发回来。
+ * 孩子写画、逐笔擦除、清空都告诉页面(stroke / editInk / wipe),页面照 lessonStep 改状态、报给服务端,再把新的状态发回来。
  * 课本、练习册上的格(分块里能写的作答区;课本的规则照索引认的格出,练习册的是排版时记下的):点空格、描红格开写字格(./cell-pad.tsx),贴着那一格、页挪了跟着走;放好了告诉页面(cell),
  * 字照格里的坐标缩进那一格(铅笔色,.bk-cells),写字格挪到同一排下一个空格,没有了就收。范字格照常点字看笔顺。写了没放好时点页上别处、落笔不收它。
  * 点读一块(分块里写了念法 say 的块,课本的一课、练习册都有,数学、科学也是):单击落到框住那一点的最小的一块
@@ -43,7 +43,7 @@
  * 语文正文和三张字词表只预览起读的一截(.bk-read-preview)，朗读时只亮当前字词或短句(.bk-say)，暂停变淡，读完收起。
  * 其他单元预览整块，读完后(read.whole)整块淡淡铺着。字连拼音正片叠底，ReadPart.says 一行一个框。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
- * 互动数学题只点题号跟学，正文留给孩子圈画。普通讲稿仍可点题展开草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
+ * 互动数学题只点题号跟学，正文留给孩子圈画。普通讲稿仍可点题展开草稿。示范期间换临时白纸。数学原页用橡皮逐笔擦，打开旧版草稿时仍可分别撤回和清空。
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
@@ -67,6 +67,8 @@ import { LessonGuide } from './book-lesson-guide.tsx';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
 import { PageGuide } from './book-page-guide.tsx';
 import { drawPianoPaper, PianoPad } from './piano-paper.tsx';
+import { bookRub } from './book-pencil.ts';
+import { capturePencil, PencilButton, usePencil, usePencilCancel } from './pencil.tsx';
 import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
@@ -75,7 +77,7 @@ import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
 import { GridPractice, GridMore, gridPrediction, gridSeriesKeys } from './book-grid-practice.tsx';
 import { drawGardenMarks } from './book-garden.tsx';
 import { drawMarkInk } from './book-mark.tsx';
-import type { BookCutAction, BookMathTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
+import type { BookInkEdit, BookCutAction, BookMathTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
 import { CellPad, WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 
 /** 页面经它叫舞台:「给老师看」(先交窗里的图)、导一张小图(话题的预览图) */
@@ -152,7 +154,7 @@ export interface BookStageProps {
   read?: StageRead | null;
   onCut?(page: string, key: string, revision: string, action: BookCutAction): void;
   onPractice?(page: string, question?: BookPractice): void;
-  onEditInk?(page: string, target: string, op: 'undo' | 'clear' | 'restore'): void;
+  onEditInk?(page: string, target: string, op: BookInkEdit['op'], strokes?: [number, number][][]): void;
   onReader?(page: string, k?: number): void;
   onChooseTopic?(page: string): void;
   /** 轻点了第 k 块第 s 截:这一课分好的几块各几截(parts)、各是标题 0 还是第几段(nos) */
@@ -491,7 +493,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   /** 手指轻点了一下,等着看是不是双击 */
   const lastTap = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
   /** 笔:正在画的一笔 */
-  const pen = useRef<{ id: number; pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean; ringPage: string | null; temporary?: SVGGElement | null } | null>(null);
+  const pen = useRef<({ pointer: number; surface: Element } & (
+    { rub: ReturnType<typeof bookRub> } |
+    { pts: [number, number][]; el: SVGPathElement; x0: number; y0: number; dismiss: boolean; ok: boolean;
+      ringPage: string | null; temporary?: SVGGElement | null }
+  )) | null>(null);
   /** 孩子手上动着的时候记着老师最后指的地方，手停了再去。 */
   const pendingFrame = useRef<{ box: Box; rows?: Box[]; card?: { first: boolean }; kind?: 'marks' | 'strip' } | null>(null);
   /** 移过窗的那一次「看」(look.n):同一次不再移 */
@@ -542,6 +548,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const whiteH = Math.max(WHITE_H, (stripLay?.rect[3] ?? 0) + 40);
   const geoKey = sourceKey(page, whiteH);
   const [paperN, setPaperN] = useState(0);
+  const [visibleSheets, setVisibleSheets] = useState<number[]>([]);
   const [writing, setDrawing] = useState(false);
   const latestStrip = useRef<{ key: string; lay: ReturnType<typeof stripLayout> } | null>(null);
   latestStrip.current = strip && stripLay ? { key: strip.key, lay: stripLay } : null;
@@ -2329,6 +2336,37 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return true;
   };
 
+  const notebook = page?.kind === 'book' && page.notebook && !readonly && !pad && phase === 'ready' ? page : null;
+  const currentSheet = question?.page ?? paperN;
+  const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
+  const original = notebook?.layout === 'math' && !practice && !read?.guide && !focusArea && canMark;
+  const inView = (n: number) => visibleSheets.length ? visibleSheets.includes(n) : n === currentSheet;
+  const hasInk = original && notebook.kid.ink.some(line => inView(inkSheet(notebook, line[0][1])));
+  const restore = notebook?.kid.erased?.target;
+  const originalRestore = original && restore && inView(Number(restore)) ? restore : undefined;
+  const pencil = usePencil(hasInk ? notebook.id + '/' + currentSheet : undefined, () => !!pen.current);
+  // WebKit 可能在抬笔后给起笔处的按钮补发 click。此时最后一笔已擦完，不能再用工具状态判断。
+  const rubClick = useRef(false);
+  const cancelPen = () => {
+    const p = pen.current;
+    if (!p) return;
+    pen.current = null;
+    setDrawing(false);
+    if ('rub' in p) { pencil.lift(); paintInk(); }
+    else p.el.remove();
+  };
+  usePencilCancel(pen, cancelPen);
+  useLayoutEffect(() => {
+    if (pen.current && 'rub' in pen.current && !pencil.erasing) cancelPen();
+  }, [pencil.erasing]);
+
+  const rubAt = (rub: ReturnType<typeof bookRub>, e: React.PointerEvent) => {
+    pencil.point(e);
+    const [x, y] = toScene(e.clientX, e.clientY);
+    rub.move(x, y, cam.current.s);
+  };
+
+  const isPen = (e: React.PointerEvent) => e.pointerType === 'pen' || (!!mousePen && e.pointerType === 'mouse' && canMark);
   const down = (e: React.PointerEvent): void => {
     if (readonly || phase !== 'ready' || focusArea) return;
     cancelAnimationFrame(glide.current);
@@ -2339,13 +2377,21 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const dismiss = r?.reader?.open === true || r?.dismiss === true;
     if (dismiss && page) onReader?.(page.id);
     // 目录上笔、鼠标都当手指(只滚和点一项)
-    if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark))) {
+    if (!tocNow.current.on && isPen(e)) {
       // 笔:写画(开放了圈、画);点一下当轻点
       if (squares || questions.length) cancelBookTap();
       touchId.current = null; gesture.current = null;
-      try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
+      if (pen.current) cancelPen();
+      capturePencil(e);
       const p = toScene(e.clientX, e.clientY);
       setDrawing(true);
+      const contact = { pointer: e.pointerId, surface: e.currentTarget };
+      if (pencil.erasing && notebook && svg.current) {
+        const rub = bookRub(notebook, p[1], ink.current, svg.current);
+        pen.current = { ...contact, rub };
+        rubAt(rub, e);
+        return;
+      }
       const path = el('path', { d: pathD([p]), fill: 'none', stroke: KID_INK, 'stroke-width': String(KID_INK_WIDTH * 0.7), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: '0.9' });
       const stripBox = latestStrip.current?.lay.rect;
       const onStrip = stripBox && p[0] >= stripBox[0] && p[0] <= stripBox[2] && p[1] >= stripBox[1] && p[1] <= stripBox[3];
@@ -2355,7 +2401,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         page?.kind === 'workbook' && ['数学', '科学'].includes(geo.current?.workbookSubject ?? '');
       const ringPage = ok && eligible && !onStrip && !open.some((o) => PEN_ASKS.includes(o)) ? page!.id : null;
       const temporary = example && p[1] >= exampleTop ? svg.current?.querySelector<SVGGElement>('.bk-example-ink') : null;
-      pen.current = { id: e.pointerId, pts: [p], el: path, x0: e.clientX, y0: e.clientY, dismiss, ok, ringPage, temporary };
+      pen.current = { ...contact, pts: [p], el: path, x0: e.clientX, y0: e.clientY, dismiss, ok, ringPage, temporary };
       return;
     }
     // 笔在纸上:别的手(手掌)不算;孩子的窗不两指缩放,第二根手指不算
@@ -2413,7 +2459,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (zoneHinted.current?.mode === 'press' && gesture.current?.kind !== 'tap') zoneHint(null, 'press');
     if (readPress.current && gesture.current?.kind !== 'tap') { window.clearTimeout(readPressTimer.current); readPressShow(null); }
     const p = pen.current;
-    if (p && e.pointerId === p.id) {
+    if (p && e.pointerId === p.pointer) {
+      if ('rub' in p) { rubAt(p.rub, e); return; }
       if (!p.ok) return;
       const q = toScene(e.clientX, e.clientY);
       const last = p.pts[p.pts.length - 1];
@@ -2437,7 +2484,26 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   const up = (e: React.PointerEvent): void => {
     const p = pen.current;
-    if (p && e.pointerId === p.id) {
+    if (p && e.pointerId === p.pointer) {
+      if ('rub' in p) {
+        const { rub } = p;
+        if (e.type !== 'pointerup' || !pencil.erasing || rub.ink !== ink.current || rub.page !== notebook?.id) {
+          cancelPen(); settled(); return;
+        }
+        rubAt(rub, e);
+        pencil.lift();
+        pen.current = null;
+        setDrawing(false);
+        const removed = rub.removed();
+        if (removed.length) {
+          const gone = new Set(removed);
+          ink.current = ink.current.filter(line => !gone.has(line));
+          paintInk();
+          onEditInk?.(rub.page, rub.target, 'erase', removed);
+        }
+        settled(); return;
+      }
+      if (original && e.type !== 'pointerup') { cancelPen(); settled(); return; }
       pen.current = null;
       setDrawing(false);
       p.el.remove();
@@ -2813,7 +2879,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (readonly || !onPreview || !g || !p || p.kind === 'courseware' || g.key !== sourceKey(p, whiteH)) return;
     if (p.kind === 'book') {
       const n = latest.current.practice?.page ?? bookPageAt(g.sheets, cam.current.cy);
-      if (p.notebook && n) setPaperN(n);
+      if (p.notebook && n) {
+        setPaperN(n);
+        // 横跨两张纸时，边缘那一张的笔迹也能擦，不能只看视口正中。
+        const [, top, , bottom] = viewBox();
+        const pages = g.sheets.filter(s => s.top < bottom && s.top + s.height > top).map(s => s.n);
+        setVisibleSheets(old => old.length === pages.length && old.every((v, i) => v === pages[i]) ? old : pages);
+      }
       if (n && (!onlyChanged || g.pdfPage !== n)) {
         g.pdfPage = n;
         g.previewed = true;
@@ -2875,9 +2947,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     bookmarkTip() { if (ribbonNow.current) setTip(true); },
   }));
 
-  const notebook = page?.kind === 'book' && page.notebook && !readonly && !pad && phase === 'ready' ? page : null;
-  const currentSheet = question?.page ?? paperN;
-  const sheetInk = notebook?.kid.ink.some(st => inkSheet(notebook, st[0][1]) === currentSheet);
   const practiceMethod = practiceInfo?.guide?.methods[0];
   // 动手面板可以跟随同题的另一种讲法。草稿上的提示和讲解仍从原来的小问起步。
   const demo = cutTool?.mode === 'share' && cutTool.demo;
@@ -2907,7 +2976,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   return (
     <div className={`kt-wrap${hand === 'left' ? ' kt-hand-left' : ''}`}>
       <div className="kt-board bk-board" data-phase={phase} data-marks={marks}>
-        <div className="bk-view" ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={leave} onWheel={wheel}>
+        <div className="bk-view" ref={view}
+          onPointerDownCapture={e => {
+            // 题号和页边铅笔会自己接住按下事件。橡皮从按钮上起笔也要先交给纸，手指仍能点题。
+            rubClick.current = pencil.erasing && isPen(e);
+            if (rubClick.current) { e.stopPropagation(); down(e); }
+          }}
+          onClickCapture={e => {
+            if (rubClick.current && e.detail) { e.stopPropagation(); e.preventDefault(); }
+          }}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+          onLostPointerCapture={e => { if (pen.current?.pointer === e.pointerId) cancelPen(); }}
+          onPointerLeave={leave} onWheel={wheel}>
           <div className="bk-paper" ref={paper}>
             <canvas className="bk-sharp" ref={sharp} />
             {sheet && cut && !cut.open && <canvas ref={practiceLayer} className={garden ? 'bk-garden-marks' : 'bk-mark-ink'}
@@ -3054,7 +3134,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           suggestion={read?.suggestion}
           onHint={showHint} onDemo={showDemo} />
         : notebook ? <>
-          {!focusArea && !read?.guide && (sheetInk || notebook.kid.erased?.target === String(currentSheet) || (!draft && stripInk?.length)) ?
+          {original ? (hasInk || originalRestore || !!stripInk?.length) && <div className="bk-ink-tools bk-pencil-tools" data-writing={writing}
+            role="group" aria-label="这页的笔迹">
+            <PencilButton pencil={pencil}/>
+            {originalRestore && <button type="button" aria-label="恢复本页笔迹"
+              onClick={() => { if (!pen.current) edit(originalRestore, 'restore'); }}>恢复</button>}
+            {!!stripInk?.length && <button type="button" onClick={wipe}>擦白纸</button>}
+          </div> : !focusArea && !read?.guide && (sheetInk || notebook.kid.erased?.target === String(currentSheet) || (!draft && stripInk?.length)) ?
             <div className="bk-ink-tools" data-writing={writing} role="group" aria-label="这页的笔迹">
               {draft && <span>原页</span>}
               {editButtons(String(currentSheet), Boolean(sheetInk), '本页笔迹')}

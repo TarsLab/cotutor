@@ -86,7 +86,7 @@ async function checkClearButton(page, pad) {
     '「擦掉」不占白框里的书写位置');
 }
 
-// 第 82 页第 1 题，写好 63 后在下一空试写一笔，再只擦掉这笔。
+// 第 82 页第 1 题，检查一键清空只动下一格，再回到第一格连续擦掉 3 和 6。
 async function checkWritingSpace(page, pad, box, first, shot) {
   const back = pad.locator('.bk-page-close'), number = pad.locator('.bk-paper-number');
   const close = await back.boundingBox(), no = await number.boundingBox();
@@ -125,12 +125,54 @@ async function checkWritingSpace(page, pad, box, first, shot) {
   await page.mouse.move(box.x + 110, box.y + 130, { steps: 3 });
   assert.equal(await erase.isVisible(), false, '第一笔还没抬笔，不显示「擦掉」');
   await page.mouse.up();
+  const tool = pad.locator('.bk-paper-actions .bk-page-erase');
+  assert.equal(await tool.getAttribute('aria-label'), '橡皮擦');
+  const color = () => tool.evaluate(el => getComputedStyle(el).backgroundColor);
+  const off = await color();
+  await tool.tap();
+  assert.notEqual(await color(), off, '选中后橡皮按钮有高亮反馈');
   await erase.tap();
   assert.equal(await erase.isVisible(), false);
   assert.deepEqual(await desk.boundingBox(), box, '擦掉后白框保持原位');
   assert.equal(await desk.locator('.bk-blank-zoom path').count(), 0);
   assert.deepEqual(await pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))), first,
     '第一空的 63 原样保留');
+  assert.equal(await tool.getAttribute('aria-pressed'), 'true', '清空下一格不改变工具');
+  await pad.locator('.bk-blank-target').first().tap();
+  assert.equal(await tool.getAttribute('aria-pressed'), 'true', '同一张答卷换空时仍能连续擦');
+  const zoom = desk.locator('.bk-blank-zoom'), cell = await zoom.getAttribute('data-cell');
+  const tip = page.frameLocator('#st-frame').locator('.ct-pencil-tip');
+  // 一次移动跨过整个数字，起点和终点都不在笔画上。
+  const sweep = async (from, to) => {
+    await page.mouse.move(box.x + from * box.width, box.y + .4 * box.height);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to * box.width, box.y + .4 * box.height);
+    const mark = await tip.boundingBox();
+    assert.ok(mark && Math.abs(mark.x + mark.width / 2 - box.x - to * box.width) < 2 &&
+      Math.abs(mark.y + mark.height / 2 - box.y - .4 * box.height) < 2, '擦除范围跟随笔尖');
+    assert.equal(await tool.getAttribute('aria-pressed'), 'true', '抬笔前不能切回写字');
+    await page.mouse.up();
+    assert.equal(await tip.isVisible(), false, '抬笔后不留橡皮光圈');
+  };
+  const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  await page.mouse.move(box.x + .51 * box.width, box.y + .4 * box.height);
+  await page.mouse.down();
+  await page.mouse.move(box.x + .89 * box.width, box.y + .4 * box.height);
+  assert.equal((await paths(zoom)).length, 1, '划过数字时先预览擦除');
+  await desk.evaluate(el => el.ownerDocument.defaultView.dispatchEvent(new Event('blur')));
+  await page.mouse.up();
+  assert.deepEqual(await paths(zoom), first, '擦到一半切出窗口，保留原来的两笔');
+  assert.equal(await tip.isVisible(), false);
+  await sweep(.51, .89);
+  assert.deepEqual(await paths(zoom), first.slice(0, 1), '快速划过 3，只保留 6');
+  assert.deepEqual(await paths(pad.locator('.bk-page-field')), await paths(zoom), '擦改后原题同步回显');
+  await shot('82-2.1-橡皮保留6');
+  await sweep(.11, .49);
+  assert.deepEqual(await paths(zoom), []);
+  assert.equal(await erase.isVisible(), false);
+  assert.equal(await tool.isVisible(), false, '整张纸没有孩子的笔迹后收起橡皮擦');
+  await writeBlank(page, pad, cell, '63');
+  assert.equal(await tool.getAttribute('aria-pressed'), 'false', '擦完最后一笔后直接写字');
 }
 
 // 从原书直接点 28÷4 的空进入。不能再点一遍题面来激活白框，前两处的 3 和 6 要原样保留。
@@ -202,9 +244,16 @@ async function firstStroke(page, engine, pad, open, shot, learnCurrent) {
 }
 
 // 从正文起笔，短划落在空内，长划穿过空和题号。用浏览器的真实命中和指针捕获，不能直接给 SVG 派事件。
-async function markBook(page, stage, q, button, bookPoint, shot) {
-  const pen = await page.context().newCDPSession(page);
+async function markBook(page, stage, q, button, bookPoint, shot, engine) {
+  const pen = engine === 'chromium' && await page.context().newCDPSession(page);
   const stroke = async points => {
+    if (!pen) {
+      await page.mouse.move(points[0].x, points[0].y);
+      await page.mouse.down();
+      for (const { x, y } of points.slice(1)) await page.mouse.move(x, y);
+      await page.mouse.up();
+      return;
+    }
     for (const [i, { x, y }] of points.entries()) {
       await pen.send('Input.dispatchMouseEvent', { type: i ? 'mouseMoved' : 'mousePressed',
         pointerType: 'pen', x, y, button: i ? 'none' : 'left', buttons: 1, force: .6 });
@@ -213,23 +262,56 @@ async function markBook(page, stage, q, button, bookPoint, shot) {
     await pen.send('Input.dispatchMouseEvent', { type: 'mouseReleased', pointerType: 'pen', button: 'left', x, y });
   };
   const ink = stage.locator('.bk-ink > path');
+  const paths = () => ink.evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  const tool = stage.locator('.bk-ink-tools .bk-page-erase');
+  const restore = stage.getByRole('button', { name: '恢复本页笔迹' });
   const [left, t, , b] = q.regions[0].box;
   const edge = await bookPoint([left, t, left, b]);
   const n = await button.boundingBox();
   const number = { x: n.x + n.width / 2, y: n.y + n.height / 2 };
-  const at = dx => ({ x: edge.x + dx, y: edge.y });
+  const at = (dx, dy = 0) => ({ x: edge.x + dx, y: edge.y + dy });
+  const rubShort = () => stroke([at(-11, 10), at(9, 10)]);
   try {
+    assert.equal(await tool.isVisible(), false);
     await stroke([at(-52)]);
     assert.equal(await ink.count(), 0, '笔尖轻点算式不留墨点');
-    await stroke([at(-3), at(2)]);
+    await stroke([at(-3, 10), at(2, 10)]);
     assert.equal(await ink.count(), 1, '短划也留在原页');
-    await stroke([at(76), at(18), at(-12), number, { ...number, x: number.x - 36 }]);
+    await stroke([at(76, -10), at(18, -10), at(-12, -10), number, { ...number, x: number.x - 36 }]);
     assert.equal(await ink.count(), 2);
     assert.ok(await ink.last().evaluate(p => p.getBoundingClientRect().width > 200), '穿过空格和题号的一笔不中断');
     await checkBodyTap(page, stage, q.id);
     await shot('81-3.2-原书圈画');
+    const [short, long] = await paths();
+    assert.equal(await tool.getAttribute('aria-label'), '橡皮擦');
+    await tool.tap();
+    assert.equal(await tool.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await paths(), [short, long], '只切换工具时不动原笔');
+    await rubShort();
+    await ink.nth(1).waitFor({ state: 'detached' });
+    assert.deepEqual(await paths(), [long], '擦掉较早的短划，后来穿过题号的长线保留');
+    assert.equal(await tool.getAttribute('aria-pressed'), 'true');
+    await shot('81-3.2-原书擦短划');
+    await tool.tap();
+    await restore.tap();
+    await ink.nth(1).waitFor({ state: 'attached' });
+    assert.deepEqual((await paths()).sort(), [short, long].sort(), '恢复只补回擦掉的短划');
+    await tool.tap();
+    await rubShort();
+    await ink.nth(1).waitFor({ state: 'detached' });
+    await stroke([{ ...number, y: number.y - 20 }, number, { ...number, y: number.y + 20 }]);
+    await tool.waitFor({ state: 'hidden' });
+    await checkBodyTap(page, stage, q.id);
+    assert.deepEqual(await paths(), [], '擦过题号不进跟学，最后一笔擦完自动收起橡皮');
+    await restore.tap();
+    await ink.waitFor({ state: 'attached' });
+    assert.deepEqual(await paths(), [long]);
+    assert.equal(await tool.getAttribute('aria-pressed'), 'false');
+    await stroke([at(-35, 60), at(20, 60)]);
+    assert.equal(await ink.count(), 2, '自动回笔后在下一行重新圈画');
+    return paths();
   } finally {
-    await pen.detach();
+    if (pen) await pen.detach();
   }
 }
 
@@ -238,10 +320,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   const zones = pageZones(sheet.page), qs = new Map();
   walkZones(sheet.zones, q => qs.set(q.id, q));
   const guide = stage.locator('.bk-lesson-guide'), pad = stage.locator('.bk-lesson-paper');
+  const eraser = pad.locator('.bk-paper-actions .bk-page-erase');
   const medal = zone => stage.locator('.bk-square-medal[data-earned=true][data-zone="' + zone + '"]');
   const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
   const number = zone => stage.locator('.bk-page-number[data-zone="' + zone + '"]');
   const errors = [], voices = new Set();
+  let originalInk;
   page.on('response', res => {
     if (res.url().includes('/grid-grade?') && !res.ok()) errors.push(res.status() + ' ' + res.url());
     if (!res.url().includes('/grid-voice?')) return;
@@ -300,9 +384,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     const button = number(zone), box = await button.boundingBox();
     // 题号可能在视口外或被老师签挡住，先把书页滚到看得见题号再用手指点。
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: box.y + box.height / 2 - page.viewportSize().height * .3 });
-    if (engine === 'chromium' && zone === '81-3.2') await markBook(page, stage, q, button, bookPoint, shot);
+    if (zone === '81-3.2') originalInk = await markBook(page, stage, q, button, bookPoint, shot, engine);
     await follow(zone, 0, button);
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
+    assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
     const cake = zone === '79-1.3', links = zone === '74-1.3';
     assert.equal(await pad.locator('svg.bk-lesson-work').count(), Number(cake), '只有蛋糕题需要整张纸');
@@ -339,8 +424,23 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await pad.waitFor({ state: 'detached' });
         await open();
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
+        assert.equal(await eraser.isVisible(), false, '分苹果和圆片的操作不属于孩子的笔迹');
       }
       if (links) {
+        const firstLeaf = pad.locator('[data-leaf="0"]'), lines = pad.locator('.bk-lesson-links svg path');
+        await firstLeaf.tap();
+        await pad.locator('[data-flower="0"]').tap();
+        assert.equal(await lines.count(), 1);
+        await eraser.tap();
+        await firstLeaf.tap();
+        assert.equal(await lines.count(), 0);
+        assert.equal(await eraser.isVisible(), false, '最后一条连线擦掉后可以直接重连');
+        await firstLeaf.tap();
+        await pad.locator('[data-flower="0"]').tap();
+        await eraser.tap();
+        const rect = await pad.locator('.bk-lesson-links').boundingBox();
+        await dragGrid(rect.x + .02 * rect.width, rect.y + .5 * rect.height, .16 * rect.width, 0);
+        assert.equal(await lines.count(), 0, '从线外划过连线也能擦除');
         for (const [leaf, flower] of [1, 0, 3, 4, 2].entries()) {
           await pad.locator('[data-leaf="' + leaf + '"]').tap();
           await pad.locator('[data-flower="' + flower + '"]').tap();
@@ -352,7 +452,18 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           assert.equal(await pad.locator('.bk-page-field path').count(), 0);
         }
         await pad.locator('.bk-lesson-oral').fill(cake ? '一共有多少颗草莓？' : '四七二十八');
-        if (cake) await equation(page, pad.locator('svg.bk-lesson-work'));
+        assert.equal(await eraser.isVisible(), false, '口述文字不属于手写笔迹');
+        if (cake) {
+          const work = pad.locator('svg.bk-lesson-work'), box = await work.boundingBox();
+          const x = box.x + box.width * .7, y = box.y + box.height / 2;
+          await dragGrid(x - 20, y, 40, 0);
+          await eraser.tap();
+          await dragGrid(x, y - 20, 0, 40);
+          assert.equal(await work.locator('path').count(), 0);
+          assert.equal(await eraser.isVisible(), false);
+          assert.equal(await pad.locator('.bk-lesson-oral').inputValue(), '一共有多少颗草莓？');
+          await equation(page, work);
+        }
       } else {
         const values = rows[zone][i].split(' ');
         assert.equal(values.length, ids.length);
@@ -457,9 +568,11 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else for (const id of pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
   }
-  if (engine === 'chromium' && mathPage === 81) {
+  if (originalInk) {
     // 交卷不碰原书上的记号。整题通过后，勋章的位置仍能从第一问重听。
-    await stage.locator('.bk-ink > path').nth(1).waitFor({ state: 'attached' });
+    const ink = stage.locator('.bk-ink > path');
+    await ink.nth(1).waitFor({ state: 'attached' });
+    assert.deepEqual(await ink.evaluateAll(ps => ps.map(p => p.getAttribute('d'))), originalInk, '重进只保留擦改后两笔');
     const replay = number('81-3.2'), r = await replay.boundingBox();
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y - 220 });
     await replay.tap();

@@ -59,17 +59,16 @@ export async function updateSheet(root: string, source: string, n: number, chang
   try { await task; } finally { if (pending.get(file) === task) pending.delete(file); }
 }
 
-/** 原纸上可追加、撤回最后一笔、清空或恢复。只撤走当时确实看见的笔。 */
+/** lessonStep 保留未动笔画的对象。擦掉中间一笔时，后面的笔可能已被另一节课擦掉，不能重新追加。 */
 function revise(stored: BookInk['ink'], before: BookInk['ink'], after: BookInk['ink']) {
-  const result = stored.slice();
-  let shared = 0;
-  while (shared < before.length && before[shared] === after[shared]) shared++;
-  for (const stroke of before.slice(shared)) {
+  const result = stored.slice(), was = new Set(before), kept = new Set(after);
+  for (const stroke of before) {
+    if (kept.has(stroke)) continue;
     const i = result.findIndex(s => s.length === stroke.length && s.every(([x, y], j) =>
       x === stroke[j][0] && Math.abs(y - stroke[j][1]) < .001));
     if (i >= 0) result.splice(i, 1);
   }
-  return result.concat(after.slice(shared));
+  return result.concat(after.filter(stroke => !was.has(stroke)));
 }
 
 async function writeChanges(root: string, old: Paper, page: Paper) {

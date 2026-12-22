@@ -21,11 +21,14 @@ export function blankBox([l, t, r, b]: readonly number[], size: BlankSize, ink: 
 // 按 SVG 默认的 xMidYMid meet 反推笔尖位置。刚打开时只要白框已有尺寸就能写，
 // 不依赖 SVG 的屏幕变换矩阵。旧笔用整格时可能留白，不能把新笔拉长或写到格外。
 export function blankPoint([x, y, w, h]: BlankFrame, rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
-  clientX: number, clientY: number) {
+  clientX: number, clientY: number, erasing = false) {
   const scale = Math.min(rect.width / w, rect.height / h);
   if (!(scale > 0)) return;
-  const axis = (d: number, start: number, span: number) =>
-    start + Math.max(0, Math.min(span, Math.round(span / 2 + d / scale)));
+  // 写字时把笔迹收在格内。橡皮则跟着真实笔尖，经过框外不能贴着边缘继续擦。
+  const axis = (d: number, start: number, span: number) => {
+    const pos = span / 2 + d / scale;
+    return start + (erasing ? pos : Math.max(0, Math.min(span, Math.round(pos))));
+  };
   return {
     x: axis(clientX - rect.left - rect.width / 2, x, w),
     y: axis(clientY - rect.top - rect.height / 2, y, h),

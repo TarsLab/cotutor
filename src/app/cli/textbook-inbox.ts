@@ -11,6 +11,7 @@ import { bookShelf } from '../../memory/textbook-shelf.ts';
 import { listActivities } from '../../runtime/activities.ts';
 import { tutorOrder, usableActivity } from '../../runtime/home/store.ts';
 import { HOME_TILES, tutorTiles, canonicalSubject, englishSeriesTitle, matchEdition, type BookIndex, type Workspace } from '../../schema/index.ts';
+import { syncBookAudio } from '../member/grade-audio.ts';
 import { UsageError } from '../workspace.ts';
 
 const INBOX = '待整理';
@@ -152,5 +153,6 @@ export async function adoptCommand(ws: Workspace, file: string, title: string, o
   const editionNote = parts && edition?.kind === 'unknown'
     ? `版本「${parts[4]}」不在${canonicalSubject(subject)}的版本表里，照国家中小学智慧教育平台的写法核对：${edition.editions.map((e) => e.name).join('、')}`
     : null;
-  return { file: name, sha: index.sha, from, health: bookHealth(index), editionNote };
+  const gradeAudio = index.sha256 && await syncBookAudio(ws, index.sha256);
+  return { file: name, sha: index.sha, from, health: bookHealth(index), editionNote, ...(gradeAudio ? { gradeAudio } : {}) };
 }

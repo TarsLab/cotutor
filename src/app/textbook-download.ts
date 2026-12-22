@@ -10,6 +10,8 @@ import { parseZonePack } from '../memory/textbook-pack.ts';
 import { guideObjectsDir } from '../memory/textbook-disk.ts';
 import { MemberRequestError, memberHttpUrl, memberSession } from './member/client.ts';
 import { textbookCatalog } from './member/textbooks.ts';
+import { syncBookAudio } from './member/grade-audio.ts';
+import { download } from './member/download.ts';
 import { PACKAGE_VERSION } from './cli/skeleton.ts';
 
 /** 课本中心用云端目录在家庭端找原件。留在本机的文件名只用于打开课本、提示同名异版。 */
@@ -102,7 +104,7 @@ async function memberBookPack(ws: Workspace, choice: TextbookChoice, expected: '
 export async function installMemberTextbook(ws: Workspace, choice: TextbookChoice) {
   const { data, book } = await memberBookPack(ws, choice, 'ready');
   const { file, revision, pages } = await installBasicZonePack(ws, data, book);
-  return { file, revision, pages };
+  return withBookAudio(ws, book.source, { file, revision, pages });
 }
 
 export async function compareMemberTextbook(ws: Workspace, choice: TextbookChoice) {
@@ -113,7 +115,13 @@ export async function compareMemberTextbook(ws: Workspace, choice: TextbookChoic
 export async function updateMemberTextbook(ws: Workspace, choice: TextbookChoice & { token: string; take: number[] }) {
   const { data, book } = await memberBookPack(ws, choice, 'update');
   const { file, revision, pages, kept, rollback } = await updateBasicZonePack(ws, data, book, choice.token, choice.take);
-  return { file, revision, pages, kept, rollback };
+  return withBookAudio(ws, book.source, { file, revision, pages, kept, rollback });
+}
+
+// 只有家长确认的会员安装才附带配音。预览、比较和社区分块都不触发会员下载。
+async function withBookAudio<T extends object>(ws: Workspace, source: string | undefined, result: T) {
+  const gradeAudio = source && await syncBookAudio(ws, source);
+  return { ...result, ...(gradeAudio ? { gradeAudio } : {}) };
 }
 
 export async function fetchZonePack(ws: Workspace, file: string, source: 'community' | 'member') {
@@ -147,7 +155,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
         packs.push(parseZonePack(bytes.toString('utf8')));
       }
       const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);
-      return installZonePack(ws, JSON.stringify(combined), undefined, release);
+      return withBookAudio(ws, sha256, await installZonePack(ws, JSON.stringify(combined), undefined, release));
     }
     manifest = await session.zoneRelease(key);
   } else {
@@ -161,24 +169,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
   const release = ZoneReleaseSchema.parse(manifest);
   if (release.source !== sha256 || release.extractor !== BOOK_INDEX_VERSION) throw new Error('下载清单与选定的原件或提取版本不符');
   const data = await download(release, base);
-  return installZonePack(ws, data.toString('utf8'), release);
+  return withBookAudio(ws, source === 'member' ? sha256 : undefined, await installZonePack(ws, data.toString('utf8'), release));
 }
 
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-async function download(release: { url: string; bytes: number; sha256: string }, base?: URL) {
-  const url = memberHttpUrl(new URL(release.url, base).href);
-  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
-  if (!res.ok || !res.body) throw new Error('分块包下载失败');
-  const reader = res.body.getReader(), chunks: Uint8Array[] = [];
-  let size = 0;
-  for (; ;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > release.bytes) { await reader.cancel(); throw new Error('分块包超出清单大小'); }
-    chunks.push(value);
-  }
-  const data = Buffer.concat(chunks);
-  if (size !== release.bytes || digest(data) !== release.sha256) throw new Error('分块包下载不完整或校验值不符');
-  return data;
-}

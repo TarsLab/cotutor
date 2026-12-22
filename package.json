@@ -54,6 +54,7 @@
     "bin",
     "dist",
     "grades",
+    "!grades/grade-*/audio/**",
     "themes",
     "avatars",
     "assets",

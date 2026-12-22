@@ -48,6 +48,8 @@ try {
   try { await setPin('12'); } catch (e) { threw = (e as Error).message; }
   check('PIN 要 4–8 位数字', threw.includes('4 到 8 位'));
   await setPin('2468');
+  for (const path of ['/api/parent/books/grade-audio', '/api/parent/books/fetch?source=member'])
+    check('课本上的会员下载要求家长 PIN ' + path, (await anon('POST', path)).status === 401);
   for (const path of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']) {
     const icon = await anon('GET', path);
     check(`设了 PIN，孩子的 iPad 仍可取 ${path}`, icon.status === 200 && icon.contentType === 'image/png');

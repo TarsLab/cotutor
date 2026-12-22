@@ -43,7 +43,7 @@ async function finish(ws: Workspace, txn: MemberTransaction): Promise<void> {
   await rm(journalFile(ws), { force: true });
 }
 
-async function locked<T>(ws: Workspace, run: () => Promise<T>, busy?: () => T): Promise<T> {
+export async function withMemberInstallLock<T>(ws: Workspace, run: () => Promise<T>, busy?: () => T): Promise<T> {
   await mkdir(meta(ws), { recursive: true });
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(join(meta(ws), 'member-install.sqlite'));
@@ -60,7 +60,7 @@ async function locked<T>(ws: Workspace, run: () => Promise<T>, busy?: () => T): 
   } finally { db.close(); }
 }
 export async function recoverMemberInstall(ws: Workspace): Promise<void> {
-  if (await fileStat(journalFile(ws))) await locked(ws, async () => {}, () => undefined);
+  if (await fileStat(journalFile(ws))) await withMemberInstallLock(ws, async () => {}, () => undefined);
 }
 
 /** 以前的 sandbox 可以直接读家庭共用目录。首次安装时给副本拍一份快照，并让后续首页和命令都读它。 */
@@ -167,7 +167,7 @@ async function difference(dest: string, incoming: string, local: string | null, 
 }
 
 export async function installMemberItem(ws: Workspace, manifest: MemberDownload, force: boolean, fetchFile: FetchFile) {
-  return locked(ws, async () => {
+  return withMemberInstallLock(ws, async () => {
     const { item, files } = manifest;
     if (item.parts.some(p => p.kind === 'workbook') || ws.sandbox) await isolateWorkbooks(ws);
     const sources = await readMemberSources(ws);

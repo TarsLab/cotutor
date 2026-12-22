@@ -57,6 +57,13 @@ export function readingFrames(mp3: Buffer): Buffer | null {
   return data;
 }
 
+/** 24 kHz、160 kbps 的独立 MP3 帧才可以单项替换，不能引用相邻帧的比特库。 */
+export function independentFrames(bytes: Buffer): boolean {
+  if (readingFrames(bytes)?.length !== bytes.length) return false;
+  for (let i = 0; i < bytes.length; i += 480) if (bytes[i + 4] !== 0) return false;
+  return true;
+}
+
 type Request = { text: string; voice: string };
 type Load = (text: string, instruction?: string, pronunciation?: Record<string, string>) => Promise<TimedResult>;
 

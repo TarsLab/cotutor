@@ -7,7 +7,8 @@
 import { copyFile, cp, lstat, mkdir, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { PATH_ROLES, ROLE_DEFAULTS, SKILLS_DIR, WORKSPACE_ROLES, type PathRole } from '../../schema/index.ts';
-import { SANDBOX_DIR, SANDBOX_KEEP_MACHINE, SANDBOX_MARK, SANDBOX_SKIP, SANDBOX_TITLE, SANDBOX_VAULT, type SandboxMark, type Workspace } from '../../schema/workspace.ts';
+import { GRADE_AUDIO_DIR, SANDBOX_DIR, SANDBOX_KEEP_MACHINE, SANDBOX_MARK, SANDBOX_SKIP, SANDBOX_TITLE, SANDBOX_VAULT, type SandboxMark, type Workspace } from '../../schema/workspace.ts';
+import { readManifest } from './shipped.ts';
 import { CONFIG_FILE, UsageError, expandPath, isInside as inside, loadWorkspace, parseConfig, readJson, readSandboxMark, redactHome, resolveRoot, sharedBookLinks, type ResolveOptions } from '../workspace.ts';
 import { sandboxPort } from './port.ts';
 import { DIRS, LEDGER_FILES } from './skeleton.ts';
@@ -123,6 +124,15 @@ async function fork(real: string, box: string, opts: SandboxOptions): Promise<st
     }
     await mkdir(join(tmp, '.cotutor'), { recursive: true });
     for (const f of SANDBOX_KEEP_MACHINE) await copyFile(join(real, '.cotutor', f), join(tmp, '.cotutor', f)).catch(() => undefined);
+    // 只按刚拷好的出厂记录取生效目录，试用不带旧版本和家庭的临时配音缓存。
+    const shipped = await readManifest(tmp).catch(() => null);
+    if (shipped?.gradeAudio?.length && (await lstat(join(real, GRADE_AUDIO_DIR)).catch(() => null))?.isDirectory()) {
+      for (const { hash } of shipped.gradeAudio) {
+        const src = join(real, GRADE_AUDIO_DIR, hash);
+        if ((await lstat(src).catch(() => null))?.isDirectory())
+          await cp(src, join(tmp, GRADE_AUDIO_DIR, hash), { recursive: true, filter: async file => !(await lstat(file)).isSymbolicLink() });
+      }
+    }
     if (!inside(vault, real)) {
       if (await exists(join(tmp, SANDBOX_VAULT))) throw new UsageError(`workspace 根下已经有 ${SANDBOX_VAULT},外面的 vault 拷不进 sandbox;把它改个名再分`);
       await cp(vault, join(tmp, SANDBOX_VAULT), { recursive: true, verbatimSymlinks: true, filter: keep });

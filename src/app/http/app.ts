@@ -111,6 +111,7 @@ import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookP
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
 import { cachedTable } from './table-audio.ts';
+import { gradeReading } from './grade-reading.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
 import { memoryLineText } from '../../memory/vault-notes.ts';
@@ -616,6 +617,12 @@ export interface RouteClient {
   ip?: string;
 }
 
+// 课本页也能动用这台电脑的会员登录，和会员页共用 PIN、同源及 JSON 请求检查。
+function isMemberRequest({ pathname, searchParams }: URL) {
+  return pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/') ||
+    pathname === '/api/parent/books/grade-audio' || (pathname === '/api/parent/books/fetch' && searchParams.get('source') === 'member');
+}
+
 /** who:请求是谁发的(createHandler 按来源地址与 cookie 算);直接调 route 的测试与 CLI 缺省 local = 本机免密 */
 export async function route(method: string, path: string, ctx: AppContext, body?: unknown, who: Who = 'local', client: RouteClient = {}): Promise<RouteResult> {
   await ctx.reload();
@@ -639,7 +646,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: r.retryMs ? 429 : 401, json: { error: r.retryMs ? 'locked' : 'pin', ...(r.retryMs ? { retryMs: r.retryMs } : {}) } };
     }
     const vaultRequest = p === '/api/parent/vault' || p.startsWith('/api/parent/vault/');
-    const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware') || p === '/api/parent/member' || p.startsWith('/api/parent/member/');
+    const privateRequest = vaultRequest || p.startsWith('/api/parent/courseware') || isMemberRequest(url);
     if (who !== 'local' && !isKidPath(p) && (who === 'anon' || privateRequest)) {
       const pin = await ctx.access.pinSet();
       if (privateRequest && !pin) return { status: 403, json: { error: 'local_only' } };
@@ -1205,7 +1212,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           ? guideEnd(preset.steps, from, clip) : undefined;
         if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
         if (chinese && listReadingHint(part.list)) {
-          const table = await cachedTable(part, voice, ws.dirs.tts, item === null ? null : Number(item));
+          const selected = item === null ? null : Number(item), cached = q.get('cached') === '1';
+          const approved = await gradeReading(ws, book.index.sha256, part, voice, selected, cached);
+          if (approved === null) return { status: 404, json: { error: cached ? 'not_cached' : 'no_audio' } };
+          const table = approved ?? await cachedTable(part, voice, ws.dirs.tts, selected);
           if (table) return q.get('audio') === '1'
             ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
             : { status: 200, json: table };
@@ -1568,8 +1578,9 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     void (async () => {
       let r: RouteResult;
       try {
-        const pathname = new URL(req.url ?? '/', 'http://x').pathname;
-        if (pathname === '/api/parent/member' || pathname.startsWith('/api/parent/member/')) {
+        const url = new URL(req.url ?? '/', 'http://x');
+        const { pathname } = url;
+        if (isMemberRequest(url)) {
           const { host, origin } = req.headers;
           const info = ctx.listen?.();
           const scheme = info?.https ? 'https' : 'http';

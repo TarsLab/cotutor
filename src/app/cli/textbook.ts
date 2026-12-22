@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { lessonName } from '../../chalk/index.ts';
 import { listBooks } from '../../memory/textbook-pdf.ts';
+import { fetchGradeAudio } from '../member/grade-audio.ts';
 import { fetchZonePack } from '../textbook-download.ts';
 import { installZonePack } from '../../memory/textbook-install.ts';
 import { pickBookZones, type BookLesson, type Workspace } from '../../schema/index.ts';
@@ -41,11 +42,20 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
   const [sub, arg] = positionals;
   const ws = loadWorkspace(o.workspace);
   const say = (s: string): void => { process.stdout.write(`${s}\n`); };
+  if (sub === 'audio') {
+    if (!arg) throw new UsageError('textbook audio 需要册名');
+    const file = await matchFile(ws, arg);
+    const result = await fetchGradeAudio(ws, file);
+    say(o.json ? JSON.stringify({ file, ...result }) :
+      `《${file}》已审配音第 ${result.revision} 版，${result.count} 处，本次下载 ${result.downloaded} 段`);
+    return;
+  }
   if (sub === 'fetch') {
     if (!arg || (flags.source !== 'community' && flags.source !== 'member')) throw new UsageError('textbook fetch 要册名和 --source community 或 member');
     const name = await matchFile(ws, arg);
     const r = await fetchZonePack(ws,name,flags.source);
     say(o.json ? JSON.stringify(r) : `已为《${r.file}》安装 ${r.pages} 页分块`);
+    if (!o.json && r.gradeAudio) say('已审配音，' + r.gradeAudio.note);
     return;
   }
   if (sub === 'import') {
@@ -78,6 +88,7 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
       say(`已放好《${r.file}》；原名 ${r.from.file}${r.from.ocr ? '（已加文字层）' : ''}`);
       say(`体检：${h.pages} 页中 ${h.textPages} 页有字，目录 ${h.lessons} 课，${h.numberedPages} 页有页码，${h.pinyin} 个字有拼音，${h.writableCells} 个能写的格`);
       for (const p of h.problems) say(`  要留意：${p}`);
+      if (r.gradeAudio) say('已审配音，' + r.gradeAudio.note);
       if (r.editionNote) say(`  ${r.editionNote}`);
     }
     if (r.health.problems.length) process.exitCode = 1;
@@ -92,5 +103,5 @@ export async function textbookCommand(positionals: readonly string[], flags: Rec
     }
     return;
   }
-  throw new UsageError('textbook 的子命令是 inbox、adopt、list、import、fetch');
+  throw new UsageError('textbook 的子命令是 inbox、adopt、list、import、fetch、audio');
 }

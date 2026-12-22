@@ -11,6 +11,9 @@ import type { CotutorConfig, PathRole } from './config.ts';
  */
 export const SKILLS_DIR = '.agents/skills';
 
+/** 已安装的会员配音按清单摘要保存。分试用副本时只带 shipped.json 正在用的版本。 */
+export const GRADE_AUDIO_DIR = '.cotutor/grade-audio';
+
 /** 本机备课用，按 workspace 选择开服时同步的来源。试用副本不继承本机路径。 */
 export const LOCAL_TEACHING_FILE = '.cotutor/local-teaching.json';
 export const LocalTeachingSchema = z.strictObject({

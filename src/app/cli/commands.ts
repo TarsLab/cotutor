@@ -222,7 +222,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: 'grade', value: '<1-6>', desc: '', hidden: true },
     ],
     notes: [
-      '更新出厂 activity、听写、技能、主题和编辑器 schema，先自动备份。保留家长改过的文件，标记为机器件的技能随出厂版本更新',
+      '更新年级教学包的 activity、听写，以及技能、主题和编辑器 schema，先自动备份。已登录会员时同步本机匹配教材的已审配音。保留家长改过的文件，标记为机器件的技能随出厂版本更新',
       '升级程序用 cotutor update,它会对每个孩子跑这条;这条只在程序已经换过(手动 npm i -g、从仓库跑)时单独用',
       '改过的想回出厂的:cotutor reset',
     ],
@@ -311,8 +311,9 @@ export const COMMANDS: readonly CommandSpec[] = [
       'cotutor textbook list [<册>] [--json]',
       'cotutor textbook import <分块包> [--json]',
       'cotutor textbook fetch <册> --source <community|member> [--json]',
+      'cotutor textbook audio <册> [--json]',
     ],
-    subs: ['inbox', 'adopt', 'list', 'import', 'fetch'], subRequired: true, maxArgs: 2, subMaxArgs: { inbox: 1, adopt: 3 }, workspace: true, sandbox: true, json: true,
+    subs: ['inbox', 'adopt', 'list', 'import', 'fetch', 'audio'], subRequired: true, maxArgs: 2, subMaxArgs: { inbox: 1, adopt: 3 }, workspace: true, sandbox: true, json: true,
     flags: [
       { name: 'source', value: '<community|member>', desc: '按原件指纹向社区或会员服务取分块包', subs: ['fetch'] },
       { name: 'ocr', desc: '记下来历：这份 PDF 已经加过文字层', subs: ['adopt'] },
@@ -322,6 +323,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       'inbox 看待整理 PDF 的前几页和各位铺课本的老师；adopt 的册名写成「数学二年级上册-人教版」，可带 .pdf；版本照国家中小学智慧教育平台的写法，英语同名的几套要带主编，如「人教版（主编：吴欣）」',
       "校外英语按系列和级别放好，如「英语-Kid's Box 2」。选定在学册后，换学期仍用这一本",
       '<册> 是 vault 教材/ 里课本 PDF 的文件名或其中一段(如 数学)',
+      'audio 从会员服务同步或修复本册的已审配音。已登录时，adopt 和会员获取也会同步匹配的配音。发送年级、原件摘要和音色摘要',
       'list 列每一课在 PDF 的哪几页、现在用规则出的还是 vault 里改好的',
     ],
     effects: ['adopt 把待整理的 PDF 移进教材目录并记来历；同名先问家长。import 按原件指纹覆盖包内各课'],

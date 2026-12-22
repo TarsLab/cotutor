@@ -308,9 +308,12 @@ $('#packPicker').onchange = async (event) => {
   } catch (e) { packError(e); }
 };
 function packError(e) {
-  modal('pack', '分块包未导入', h('p', {}, e.message),
+  modal('pack', '分块包未导入', h('p', {}, memberBookError(e)),
     h('p', {}, '要保留手改的页面，请在课本中心查看可用的分块更新。'),
     h('a', {class:'btn', href:'/parent/member#textbook-center'}, '前往课本中心'));
+}
+function memberBookError(e) {
+  return e.body?.error === 'local_only' ? '请在家庭电脑上操作，或先设置家长 PIN。' : e.message;
 }
 $('#picker').onchange = (e) => {
   void enqueue([...e.target.files]);
@@ -590,6 +593,28 @@ function resultPage(b) {
     )
   );
   els.push(facts);
+  if (b.gradeAudio) {
+    const { revision, count } = b.gradeAudio;
+    const state = revision ? '第 ' + revision + ' 版 · ' + count + ' 处' : '未安装';
+    const label = revision ? '从会员同步' : '从会员下载';
+    const sync = btn(label, async () => {
+      sync.disabled = true;
+      sync.textContent = '正在同步…';
+      try {
+        const r = await api('POST', path('grade-audio', b.file), {});
+        toast('已审配音第 ' + r.revision + ' 版 · ' + (r.downloaded ? '下载了 ' + r.downloaded + ' 段录音' : '已核对，无需下载'));
+        await refresh();
+      } catch (e) {
+        modal('audio', '已审配音未同步', h('p', {}, memberBookError(e)),
+          h('a', { class: 'btn', href: '/parent/member' }, '查看会员状态'));
+      } finally {
+        sync.disabled = false;
+        sync.textContent = label;
+      }
+    });
+    els.push(block('card', fileLine('已审配音　' + state,
+      '已审字词可离线点读。同步时只发送年级、教材指纹和音色指纹，补齐缺失或有变化的录音。', sync)));
+  }
   const rows = [
     fileLine(
       '分好 ' + b.done + ' / ' + b.total + ' 课',
@@ -620,13 +645,14 @@ function resultPage(b) {
   const getPack = async (source) => {
     modal('pack','获取分块包',h('p', {role:'status'},'正在按 PDF 指纹查找…'));
     try {
-      const r = await api('POST', path('fetch',b.file) + '&source=' + source);
-      modal('pack','已导入分块包', h('p', {}, '《'+title(r.file)+'》已更新 '+r.pages+' 页。'));
+      const r = await api('POST', path('fetch',b.file) + '&source=' + source, {});
+      modal('pack','已导入分块包', h('p', {}, '《'+title(r.file)+'》已更新 '+r.pages+' 页。'),
+        r.gradeAudio?.note ? h('p', {}, '已审配音　' + r.gradeAudio.note) : '');
       void refreshTextbookBadge();
       await refresh();
     } catch (e) { packError(e); }
   };
-  rows.push(fileLine('按 PDF 指纹查找分块包', '只发送原件指纹和兼容版本。手改过的分块可在课本中心对照更新。',
+  rows.push(fileLine('按 PDF 指纹查找分块包', (b.gradeAudio ? '从会员获取时也会同步已审配音。' : '只发送原件指纹和兼容版本。') + '手改过的分块可在课本中心对照更新。',
     block('actions', b.communityZones && btn('从社区获取',()=>getPack('community')), btn('从会员获取',()=>getPack('member')))));
   if (b.rollback) {
     const {source,token,revision} = b.rollback;

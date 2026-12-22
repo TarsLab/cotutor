@@ -10,6 +10,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { doctorWorkspace } from './doctor.ts';
 import { initWorkspace } from './init.ts';
 import { gradePacks } from './grades.ts';
+import { refreshGradeAudio } from '../member/grade-audio.ts';
 import { guideText } from './guide.ts';
 import { makeCert, trustCommand, trustPrompt } from './cert.ts';
 import { PIN_RE, USER_PIN_FILE, clearPin, readPin, setPin } from '../http/access.ts';
@@ -606,6 +607,7 @@ export async function main(argv: string[]): Promise<void> {
           return;
         }
         const force = typeof flags.force === 'string' ? [flags.force, ...positionals] : positionals;
+        const gradeAudio = await refreshGradeAudio(loadWorkspace(root)).catch(() => [{ name: '', ok: false, note: '暂时无法同步，保留本机版本' }]);
         const activitySteps = await upgradeActivities(root, { force });
         await writeSchemaFile(root);
         const skillSteps = await upgradeSkills(root);
@@ -613,10 +615,11 @@ export async function main(argv: string[]): Promise<void> {
         const themeSteps = await upgradeThemes(root);
         // 出厂件换新了,政策文件却不会自动多出新老师与新运行时(cotutor.json 是家长的),提一句
         const gaps = await configGapsOf(root);
-        if (json) process.stdout.write(`${JSON.stringify(redactDeep({ root, activities: activitySteps, skills: skillSteps, claudeSkills: link, themes: themeSteps, configGaps: gaps }), null, 2)}\n`);
+        if (json) process.stdout.write(`${JSON.stringify(redactDeep({ root, gradeAudio, activities: activitySteps, skills: skillSteps, claudeSkills: link, themes: themeSteps, configGaps: gaps }), null, 2)}\n`);
         else {
           if (link.action !== 'exists') process.stdout.write(`${link.action === 'kept' ? '!' : '✓'} ${link.item.padEnd(24)} ${link.note ?? ''}\n`);
           const word: Record<string, string> = { upgraded: '已换新', latest: '已是最新', 'kept-custom': '自定义,保留', forced: '已覆盖(原文 .bak)', installed: '补上了', retired: '不再出厂,删了', 'kept-retired': '不再出厂,你改过,留着' };
+          for (const s of gradeAudio) process.stdout.write(`${s.ok ? '✓' : '!'} 已审配音 ${s.name} ${s.note}\n`);
           for (const s of skillSteps) process.stdout.write(`${s.action === 'kept-custom' ? '!' : '✓'} skill ${s.name.padEnd(18)} ${word[s.action]}${s.basedOn && s.action !== 'latest' ? `(基于 ${s.basedOn})` : ''}${s.machine ? '(机器件)' : ''}\n`);
           for (const s of themeSteps) process.stdout.write(`${s.action === 'kept-custom' ? '!' : '✓'} theme ${s.name.padEnd(18)} ${word[s.action]}${s.basedOn && s.action !== 'latest' ? `(基于 ${s.basedOn})` : ''}${s.action === 'kept-custom' ? '(themes/ 里改过的主题不动)' : ''}\n`);
           for (const s of activitySteps) {

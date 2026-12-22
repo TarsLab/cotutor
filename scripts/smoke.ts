@@ -48,13 +48,18 @@ const shipped = await shippedAgents();
 need(shipped.length >= 3, `agents/ 里只有 ${shipped.length} 份老师定义`);
 // 每个声明的年级都要完整,所有 activity 与对话例子都必须可解析。
 const { gradePacks, PACKAGE_GRADES_DIR } = await import(new URL('../dist/app/cli/grades.js', import.meta.url).href) as typeof import('../src/app/cli/grades.ts');
+const { gradeAudioCatalog } = await import(new URL('../dist/app/cli/grade-audio.js', import.meta.url).href) as typeof import('../src/app/cli/grade-audio.ts');
 const { listActivities } = await import(new URL('../dist/app/cli/activities.js', import.meta.url).href) as typeof import('../src/app/cli/activities.ts');
 const { lintActivity } = await import(new URL('../dist/runtime/activity.js', import.meta.url).href) as typeof import('../src/runtime/activity.ts');
 const { parseExamples } = await import(new URL('../dist/app/activity-eval-rules.js', import.meta.url).href) as typeof import('../src/app/activity-eval-rules.ts');
 const packs = await gradePacks();
+need((pkg as { files?: string[] }).files?.includes('grades'), 'package.json 的 files 里没有 grades，年级教学包无法随包安装');
 const declared = readdirSync(PACKAGE_GRADES_DIR).filter((d) => /^grade-[1-6]$/.test(d));
 need(packs.length === declared.length && packs.length > 0, 'grades/ 有不完整的年级包(README、三位老师、activities 目录)');
 for (const pack of packs) {
+  need(!readdirSync(pack.dir).includes('audio'), `${pack.grade} 年级的已审配音请从会员服务分发，不能放在公开安装包`);
+  try { await gradeAudioCatalog(pack); }
+  catch (err) { problems.push(`${pack.grade} 年级已审配音校验失败，${(err as Error).message}`); }
   for (const ref of await listActivities(pack.agentsDir, undefined, { examples: true })) {
     const text = readFileSync(ref.file, 'utf8');
     const issues = ref.name.endsWith('.例子') ? parseExamples(text).issues : lintActivity(text, { fileName: ref.name }).issues;

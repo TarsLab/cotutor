@@ -3,6 +3,7 @@
  * GET /api/parent/books、/api/parent/books/result?file：书架、一本的初始化结果
  * GET /api/parent/books/lesson 和 POST /api/parent/books/say 见 book-preview.ts。
  * POST /api/parent/books/fetch?file&source：从社区或会员清单取回这份原件的分块包。
+ * POST /api/parent/books/grade-audio?file：只从会员同步已审字词录音，独立于分块与讲稿。
  * POST /api/parent/books/import：家长选择的分块包，按 PDF 指纹安装。
  * POST /api/parent/books/upload?file：原始 PDF 流，每次一本；同名保留两份
  * PUT /api/parent/books/move?file、/api/parent/books/use?file&tutor：挪进待整理、设为在学
@@ -11,6 +12,7 @@
  */
 import { activeZoneDir, indexGeneration } from '../../memory/textbook-disk.ts';
 import { fetchZonePack } from '../textbook-download.ts';
+import { fetchGradeAudio, gradeAudioState } from '../member/grade-audio.ts';
 import { installZonePack, ZoneInstallConflict } from '../../memory/textbook-install.ts';
 import { rollbackStatus } from '../../memory/textbook-update.ts';
 import { bookPreview, guidePreview, guideReadPreview } from './book-preview.ts';
@@ -183,9 +185,10 @@ async function result(ws: Workspace, file: string, now: Date, withReport = true)
   else if (working && lessons.length) state = activityAt && now.getTime() - Date.parse(activityAt) > 3600_000 ? 'stalled' : 'working';
   const health = bookHealth(index);
   const source = index.sha256;
+  const gradeAudio = withReport && source ? await gradeAudioState(ws, source).catch(() => null) : null;
   const rollback = withReport && source && indexGeneration.has(index) && meta?.pack?.sha256 === source
     ? await rollbackStatus(dir, source).catch(() => undefined) : undefined;
-  return { hasLegacy, guideUnits: meta?.pack?.units,
+  return { hasLegacy, guideUnits: meta?.pack?.units, gradeAudio,
     ...(rollback ? { rollback:{...rollback,source} } : {}),
     file,
     title: titleOf(file),
@@ -342,6 +345,12 @@ export async function parentBooksRoute(method: string, url: URL, ctx: AppContext
   const source = join(ws.paths.textbooks, file);
   const saved = await fileStat(source);
   if (!saved?.isFile() && !saved?.isSymbolicLink()) return missing();
+  if (path === '/grade-audio' && method === 'POST') {
+    try {
+      const { revision, count, downloaded } = await fetchGradeAudio(ws, file);
+      return ok({ revision, count, downloaded });
+    } catch (e) { return installError(e, '已审配音未同步'); }
+  }
   if (path === '/fetch' && method === 'POST') {
     const source = url.searchParams.get('source');
     if (source !== 'community' && source !== 'member') return error(400, '请选择一个分块包来源');

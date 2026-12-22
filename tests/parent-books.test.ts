@@ -130,6 +130,7 @@ try {
       state: string;
       total: number;
       done: number;
+      gradeAudio: { revision: number; count: number } | null;
       from: { file: string };
       workspace: string;
       report: string;
@@ -138,6 +139,29 @@ try {
     };
   };
   assert.equal((await result()).state, 'rules');
+  assert.equal((await result()).gradeAudio, null, '同名不同原件不显示已审配音');
+  const page = await (await fetch(origin + '/parent/books')).text();
+  assert(page.includes('已审配音') && page.includes("path('grade-audio', b.file)") && page.includes('从会员同步'));
+  const audioPath = base + '/grade-audio?file=' + encodeURIComponent(file);
+  for (const action of [audioPath, base + '/fetch?source=member&file=' + encodeURIComponent(file)]) {
+    assert.equal((await route('POST', action, ctx, {}, 'anon')).status, 403, '未设 PIN 时会员操作只限本机');
+    for (const headers of [
+      { 'content-type': 'application/json', origin: 'https://other.invalid' },
+      { 'content-type': 'text/plain', origin },
+    ]) {
+      const refused = await fetch(origin + action, { method: 'POST', headers, body: '{}' });
+      assert.equal(refused.status, 400);
+      assert.match((await refused.json()).message, /会员页面/);
+    }
+  }
+  const unmatched = await fetch(origin + audioPath, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}'
+  });
+  assert.equal(unmatched.status, 400);
+  assert.deepEqual(Object.keys(await unmatched.json()).sort(), ['error', 'message']);
+  assert.equal((await api('POST', 'grade-audio', '../越界.pdf')).status, 400);
+  assert.equal((await api('POST', 'grade-audio', '移走了.pdf')).status, 404);
+  assert.equal((await api('GET', 'grade-audio', file)).status, 405);
   assert.ok((await result()).workspace.startsWith('~/'));
   const work = join(root, '.cotutor', 'zones-work', title);
   await mkdir(work, { recursive: true });

@@ -24,6 +24,7 @@ import { isNewer, upgradeSteps } from '../../shared/upgrade.ts';
 import { gradeOfSemester } from '../../memory/grade.ts';
 import { DIRS } from './skeleton.ts';
 import { workspaceGradePack, type GradePack } from './grades.ts';
+import { checkGradeAudio, gradeAudioCatalog } from './grade-audio.ts';
 import {
   CONFIG_FILE,
   ConfigError,
@@ -184,6 +185,19 @@ export async function doctorWorkspace(
     push({ name: 'teachingPack', ok: true, required: true, detail: `${teachingPack.grade} 年级教学包 · ${redactHome(teachingPack.dir)}` });
   } catch (err) {
     push({ name: 'teachingPack', ok: false, required: true, detail: (err as Error).message, fix: '检查 .cotutor/shipped.json 的 teachingPack 与本包 grades/;恢复原来源记录或安装包含该年级的版本,不要改成其他年级绕过' });
+  }
+
+  if (teachingPack) {
+    try {
+      await gradeAudioCatalog(teachingPack);
+      for (const s of await checkGradeAudio(root)) {
+        push({ name: 'gradeAudio.' + s.name, ok: s.valid, required: false,
+          detail: `已审配音 ${s.name} ${s.valid ? '已安装' : '需修复'}，${s.note}`,
+          fix: s.valid ? undefined : '在家长端打开对应课本，从会员同步已审配音，或运行 cotutor textbook audio <册名>' });
+      }
+    } catch (err) {
+      push({ name: 'gradeAudio', ok: false, required: false, detail: (err as Error).message, fix: '检查年级包的配音依赖和本机安装记录' });
+    }
   }
 
   // ---- 配置迁移:包更新带来的新出厂件(老师 / 运行时 / 听写配置)不会自己进政策文件,缺了是静默的 ----

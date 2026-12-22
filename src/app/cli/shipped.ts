@@ -6,9 +6,21 @@ import { UsageError } from '../workspace.ts';
 
 export const SHIPPED_FILE = '.cotutor/shipped.json';
 
+export const GRADE_AUDIO_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export interface GradeAudioRecord {
+  name: string;
+  hash: string;
+  bookSha256: string;
+  voice: string;
+  revision: number;
+  count: number;
+}
+
 export interface ShippedManifest {
   /** 已安装的出厂教学包，与孩子档案里的当前年级分开。 */
   teachingPack: { grade: number };
+  /** 一册原件的每个音色只启用一份已审配音，hash 是对应 manifest.json 的 SHA-256。 */
+  gradeAudio?: GradeAudioRecord[];
   /** 出厂 skill(做课包的四个 chalk-* + 本包的机器件)的 hash,与 activity 同一套机制(src/app/cli/skills.ts) */
   skills?: Record<string, { hash: string; version: string }>;
   /** 出厂主题(themes/<name>/)的目录 hash,同一套机制(src/app/cli/themes.ts) */
@@ -31,6 +43,19 @@ export async function readManifest(root: string): Promise<ShippedManifest> {
     const raw = JSON.parse(text) as ShippedManifest;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('顶层要是对象');
     if (!raw.teachingPack || !Number.isInteger(raw.teachingPack.grade) || raw.teachingPack.grade < 1 || raw.teachingPack.grade > 6) throw new Error('teachingPack.grade 要是 1–6 的整数');
+    if (raw.gradeAudio !== undefined) {
+      if (!Array.isArray(raw.gradeAudio)) throw new Error('gradeAudio 要是数组');
+      const seen = new Set<string>();
+      const hash = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+      for (const rec of raw.gradeAudio) {
+        if (!rec || typeof rec.name !== 'string' || !GRADE_AUDIO_NAME.test(rec.name) || !hash(rec.hash) || !hash(rec.bookSha256) ||
+            typeof rec.voice !== 'string' || !rec.voice.trim() || !Number.isSafeInteger(rec.revision) || rec.revision < 1 ||
+            !Number.isSafeInteger(rec.count) || rec.count < 1) throw new Error('gradeAudio 已审配音记录无效');
+        const key = rec.bookSha256 + '/' + rec.voice;
+        if (seen.has(key)) throw new Error('gradeAudio 重复指定同一册同一音色');
+        seen.add(key);
+      }
+    }
     for (const key of ['activities', 'skills', 'themes'] as const) {
       const records = raw[key];
       if (records === undefined) continue;
@@ -49,6 +74,6 @@ export async function writeManifest(root: string, m: ShippedManifest): Promise<v
   const file = join(root, SHIPPED_FILE);
   await mkdir(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  await writeFile(tmp, `${JSON.stringify({ ...m, _note: '出厂件(activity、技能、主题)的 hash,cotutor refresh 据此分辨「没改过」与「改过」;机器写,不用手改' }, null, 2)}\n`);
+  await writeFile(tmp, `${JSON.stringify({ ...m, _note: '年级教学包、已审配音和出厂文件的来源记录，供安装和更新时核对，机器写入，无需手改' }, null, 2)}\n`);
   await rename(tmp, file);
 }

@@ -1,0 +1,82 @@
+/**
+ * 从整册成品提取数学舞台和家庭服务共用的静态索引。只在讲稿制作时运行，
+ * 避免不同孩子或并存的课页版本覆盖进程里的题型。运行时再核对当前页是否与索引一致。
+ * node scripts/book-activities.ts <整册.zones.json> [--check]
+ */
+import { readFile, writeFile } from 'node:fs/promises';
+import { checkCoverage, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { activityProblems } from '../src/schema/book-activity-source.ts';
+import { teachingProblems, zonesKidPage, type PackedZone, type Zone } from '../src/schema/index.ts';
+import type { CompiledActivity } from '../src/schema/book-activity.ts';
+import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+
+const [, , path, option] = process.argv;
+if (!path || option && option !== '--check') throw new Error('需要整册讲稿包路径，可选 --check');
+const { content } = parseZonePack(await readFile(path, 'utf8'));
+if (content.source.sha256 !== SQUARES_SOURCE || content.layout !== 'math') throw new Error('不是对应版本的人教数学二上');
+checkCoverage(content);
+const printed = new Set(content.pages.map(p => p.printed));
+if (Array.from({ length: 100 }, (_, i) => i + 1).some(n => !printed.has(n)))
+  throw new Error('请用完整的 100 页讲稿，不能用局部样包覆盖索引');
+const rows = new Map<string, CompiledActivity>();
+function visit(q: PackedZone, page: number) {
+  for (const child of q.children ?? []) visit(child, page);
+  const activity = q.teacher?.activity;
+  if (!activity) return;
+  const main = q.explanation?.methods[0];
+  if (rows.has(q.id) || !main || !q.teacher?.teaching || !['example','column','problem'].includes(q.kind))
+    throw new Error(q.id + '：无效或重复的互动题');
+  const problems = activityProblems(q).concat(teachingProblems(q.teacher.teaching, q.explanation));
+  if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
+  const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  rows.set(q.id, { page, kind: q.kind as CompiledActivity['kind'], method: main.id, starts, ...activity });
+}
+for (const page of content.pages) for (const q of page.zones) visit(q, page.page);
+if (!rows.size) throw new Error('整册讲稿没有互动配置');
+const file = new URL('../src/schema/book-activity-data.ts', import.meta.url);
+const text = [
+  '/** 数学互动题的公开题面和起点。由 scripts/book-activities.ts 从整册讲稿生成，不含备课和批改答案。 */',
+  "import type { CompiledActivity } from './book-activity.ts';",
+  'export const activities: Record<string, CompiledActivity> = {',
+  ...Array.from(rows, ([key, value]) => '  ' + JSON.stringify(key) + ': ' + JSON.stringify(value) + ','),
+  '};', '',
+].join('\n');
+if (option === '--check') {
+  if (text !== await readFile(file, 'utf8')) throw new Error('互动题索引与源稿不符');
+  // 用成品逐问走服务端路径。配置可编译，仍可能有题型缺少批改或讲解。
+  const { squareContext } = await import('../src/runtime/context/book-teaching.ts');
+  const { squareRule } = await import('../src/runtime/journal/book-grade-rules.ts');
+  const { pageParts } = await import('../src/schema/book-squares.ts');
+  const { pageCues } = await import('../src/schema/book-grid-voice.ts');
+  const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
+    ({ ...q, label: q.id, children: children?.map(unpack) });
+  for (const page of content.pages) {
+    const sheet = { page: page.page, zones: page.zones.map(unpack) };
+    const kid = zonesKidPage(sheet);
+    const cells = new Set<string>();
+    function check(q: Zone, shown: Zone) {
+      q.children?.forEach((child, i) => check(child, shown.children![i]));
+      if (!q.teacher?.activity) return;
+      if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
+      const rule = squareRule(sheet, q.id);
+      if (!rule) throw new Error(q.id + '：未通过交题规则');
+      for (const id of rule.answers.keys()) {
+        if (cells.has(id)) throw new Error(q.id + '：同页多题使用同一个作答格 ' + id);
+        cells.add(id);
+      }
+      for (const part of pageParts(q.id)) {
+        const hit = q.explanation!.methods[0].steps[part.start].hit;
+        const notes = q.teacher.teaching!.parts.find(p => p.hit === hit)!;
+        if (!pageCues(q.id, part.start).length) throw new Error(part.key + '：缺少跟学配音');
+        for (const cell of part.cells) {
+          const context = squareContext({ base: '讲稿核对', key: part.key, revision: '0'.repeat(16),
+            square: { cell, phase: 'write' } }, [sheet]);
+          if (!rule.answers.has(cell) || !context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus))
+            throw new Error(part.key + '：写到这一格时找不到对应的备课或批改 ' + cell);
+        }
+      }
+    }
+    sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
+  }
+} else await writeFile(file, text);
+console.log(rows.size + ' 道互动题，' + [...rows.values()].flatMap(q => q.starts).length + ' 个起点');

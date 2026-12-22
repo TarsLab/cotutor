@@ -1,0 +1,80 @@
+/* 分物和求商共用答卷的书写区。比较多种分法时，选空换盘子，其他空的原笔留在题面。 */
+.bk-share-task {
+  display:grid; align-items:center; justify-items:center; gap:2vh;
+}
+.bk-share-board {
+  width:min(100%,96vh); height:min(29vh,32vw);
+  position:relative; touch-action:none; -webkit-touch-callout:none;
+}
+.bk-share-board [data-tray] {
+  position:absolute; bottom:0; height:53%; box-sizing:border-box; border-radius:.8em;
+  border:1.5px solid #b7d6d6; background:#f2f9f8; cursor:pointer;
+}
+.bk-share-board[data-item="yogurt"] [data-tray] {
+  border-color:#d1bd8d; border-radius:99em; background:#fffae8;
+}
+.bk-share-board [data-tray] canvas { margin:0 auto; height:42%; object-fit:contain; }
+.bk-share-board [data-piece] {
+  position:absolute; transform:translate(-50%,-50%); cursor:grab; box-sizing:border-box;
+  transition:top .15s,left .15s; mix-blend-mode:multiply;
+}
+.bk-share-board [data-piece] canvas { object-fit:contain; }
+.bk-share-board [data-piece][data-held=true] { z-index:1; cursor:grabbing; transition:none; }
+.bk-share-board[data-item="banana"] [data-piece]:not([data-slot="-1"]) {
+  border-radius:5px; border:1px solid #b17228; background:#f3b942;
+}
+.bk-share-rows { display:grid; gap:1.8vh; }
+.bk-share-rows > div { display:flex; justify-content:center; align-items:center; white-space:nowrap; }
+.bk-share-task[data-compare=true] .bk-share-rows { font-size:clamp(16px,2vw,28px); }
+@media (orientation:landscape) and (min-width:641px) {
+  .bk-share-task[data-compare=true] { grid-template-columns:1fr auto; gap:2vw; }
+  .bk-share-task[data-compare=true] .bk-share-board { height:min(33vh,22vw); }
+}
+
+.bk-quotients,.bk-basket-task {
+  display:grid; margin:2vh auto 0; gap:min(3vw,4vh);
+  font:500 clamp(19px,min(3vw,4.6vh),38px)/1.25 -apple-system,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.bk-quotient,.bk-quotient > div,.bk-basket-task > div:not(.bk-lesson-picture),
+.bk-basket-task > div > div {
+  display:flex; align-items:center; justify-content:center; white-space:nowrap;
+}
+.bk-quotients[data-result=false] { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5em; }
+.bk-quotients[data-result=false] .bk-quotient { flex-direction:column; gap:1.7vh; }
+.bk-quotient > div:first-child,.bk-basket-task > div > div { gap:.32em; }
+.bk-quotient > div:nth-child(2) { font-family:'Kaiti SC',STKaiti,serif; }
+.bk-quotients[data-result=true] { width:fit-content; font-size:clamp(16px,min(2.45vw,4vh),32px); gap:1.7vh; }
+.bk-quotients[data-result=true] .bk-quotient { display:grid; grid-template-columns:max-content max-content auto; column-gap:1.3em; }
+.bk-quotients[data-result=true] .bk-quotient > div { justify-content:start; }
+.bk-quotients[data-result=true] .bk-quotient > div:first-child { justify-content:end; }
+.bk-basket-task { grid-template-columns:minmax(0,1fr); justify-items:center; gap:1.7vh; margin-top:0; --picture-size:14vh; }
+.bk-basket-task > div:not(.bk-lesson-picture) { gap:12vw; }
+.bk-basket-task .bk-blank-target,.bk-quotients[data-result=true] .bk-quotient > div:first-child .bk-blank-target {
+  width:var(--blank); box-shadow:inset 0 0 0 1.5px #82969c; border-radius:5px;
+}
+.bk-dot-facts .bk-division-line .bk-blank-target { width:min(34vw,34vh); height:min(10.625vw,10.625vh); }
+@media (max-width:800px) {
+  .bk-quotients[data-result=true] { font-size:clamp(15px,2.4vw,22px); }
+  .bk-quotients[data-result=true] .bk-quotient { column-gap:.7em; }
+}
+@media (max-width:640px) {
+  .bk-quotients[data-result=false] { grid-template-columns:1fr; font-size:clamp(15px,4vw,20px); }
+  .bk-quotients[data-result=false] .bk-quotient { display:grid; grid-template-columns:1fr 1fr; gap:1vw; }
+  .bk-quotients[data-result=true] { margin-top:.5vh; gap:1vh; }
+  .bk-quotients[data-result=true] .bk-quotient { grid-template-columns:auto auto; row-gap:.2em; }
+  .bk-quotients[data-result=true] .bk-quotient > div:first-child { grid-column:span 2; justify-content:center; }
+  .bk-basket-task > div:not(.bk-lesson-picture) { gap:6vw; }
+  .bk-share-board { height:min(25vh,48vw); }
+  .bk-share-task[data-compare=true] .bk-share-rows { font-size:clamp(13px,3.7vw,17px); gap:.5vh; }
+  .bk-dot-facts .bk-division-line .bk-blank-target { width:49vw; height:15.3vw; }
+}
+@media (orientation:landscape) and (min-width:641px) and (max-width:900px) {
+  .bk-division-model.bk-dot-facts { flex-direction:row; --picture-size:15vw; font-size:2.55vw; }
+}
+/* 小手机把交卷按钮对齐书写格，避开最后一行的口诀和分物条件。 */
+@media (orientation:portrait) and (max-width:550px) and (max-height:740px) {
+  .bk-lesson-paper:has(.bk-share-task[data-compare=true],.bk-quotients[data-result=true]) footer.bk-paper-actions {
+    top:auto; bottom:var(--desk-bottom);
+  }
+}

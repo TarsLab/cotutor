@@ -2,11 +2,15 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { isDeepStrictEqual } from 'node:util';
+import { activityPlan, bookPlan } from '../../schema/book-activity.ts';
+import { activityProblems } from '../../schema/book-activity-source.ts';
+import { num } from '../../schema/book-lesson-story.ts';
 import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
-import { walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+import { teachingProblems, walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
 export type SquareRule = { zone: string; answers: ReadonlyMap<string, string> };
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
@@ -19,7 +23,7 @@ export function gradingRows(zone: string) {
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   if (zone === LINKS || zone === CAKE || zone === PIANO_ZONE) return [];
   const plan = divisionPlan(zone);
-  if (plan?.layout === 'game') return ['long'];
+  if (plan?.layout === 'game' || activityPlan(zone)?.layout === 'dotFacts') return ['long'];
   // 口诀的整句横线单独放大，口诀里的括号与商都是小格。
   if (plan?.layout === 'array') return ['square'];
   return gradingRows(zone).map(group => group.every(id => answers.get(id)?.length === 1) ? 'square' : 'wide');
@@ -38,7 +42,35 @@ export function receiptCells(n: number, key: string) {
   return [key];
 }
 
-/** 只认当前书页和主讲法。第 76 页保留逐问备课的版本检查，旧版只开放三图。 */
+// 同图可以沿行或列读。逐格核对图里的数量和单位，不能只对照一个得数。
+function solutions(plan: NonNullable<ReturnType<typeof activityPlan>>, i: number) {
+  switch (plan.layout) {
+    case 'share': return [String(plan.total / plan.parts[i])];
+    case 'baskets': return [String(i ? plan.rows : plan.cols)];
+    case 'dotFacts': {
+      const { rows: a, cols: b } = plan, total = a * b;
+      return i === 0 ? [multiplicationFact(a, b)]
+        : i === 1 ? [a + '×' + b + '=' + total, b + '×' + a + '=' + total]
+        : [total + '÷' + a + '=' + b, total + '÷' + b + '=' + a];
+    }
+    case 'quotient': {
+      const size = plan.withResult ? 3 : 2, k = Math.floor(i / size);
+      const [total, each] = plan.facts[k], n = total / each;
+      // 课本十的口诀印作「二五一十」。
+      if (plan.gaps[k].replace('_', num(n)) !== multiplicationFact(each, n).replace(/^(..)十$/, '$1一十')) return [];
+      return [i % size === 1 ? num(n) : String(n)];
+    }
+  }
+}
+
+export function anotherReading(zone: string, cell: string, value: string) {
+  const plan = activityPlan(zone);
+  if (plan?.layout !== 'dotFacts') return false;
+  const i = gradingRows(zone)[0].indexOf(cell);
+  return i >= 0 && solutions(plan, i).includes(value);
+}
+
+/** 新讲稿的逐问备课、作答映射和起点必须与舞台同版。旧包保留已开放的题。 */
 export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefined {
   const cells = pageGroups(zone).flat();
   if (sheet.page !== pageNumber(zone) || !cells.length) return;
@@ -46,13 +78,18 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   walkZones(sheet.zones, z => { if (z.id === zone) matches.push(z); });
   const [q] = matches;
   const plan = divisionPlan(zone);
-  if (matches.length !== 1 || q.kind !== (plan?.kind ?? (zone === CARDS ? 'column' : 'problem'))) return;
+  const config = bookPlan(zone), activity = activityPlan(zone);
+  if (matches.length !== 1 || !config || q.kind !== config.kind) return;
   if (sheet.page === SQUARES_PAGE ? zone !== SQUARES_ZONE && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const ids = gradingRows(zone).flat();
+  const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
+  if (q.teacher?.activity) {
+    if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
+        !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
+  } else if (activity) return;
   if (plan) {
-    const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
     if (method.id !== plan.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
         starts.length !== plan.starts.length || starts.some((v, i) => v !== plan.starts[i])) return;
     if (plan.extra && q.regions?.length) return;
@@ -90,7 +127,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   for (const [i, cell] of cells.entries()) {
     const value = writes.find(w => w.at === cell)?.text;
     if (!value) return;
-    if (plan?.layout === 'array') {
+    if (activity) {
+      if (!solutions(activity, i).includes(value)) return;
+    } else if (plan?.layout === 'array') {
       // 印刷横线必须对应图中的整句口诀，防止把别版的积当作口诀批改。
       if (plan.long?.includes(cell) ? value !== multiplicationFact(plan.rows, plan.cols) : !/^[1-9一二三四五六七八九]$/.test(value)) return;
     } else if (!/^\d{1,2}$/.test(value)) return;

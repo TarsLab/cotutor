@@ -2,7 +2,8 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
  */
-import { divisionPlans } from './book-division.ts';
+import { activities as exercises } from './book-activity-data.ts';
+import { bookPlan as question } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -29,41 +30,6 @@ export const PAGE_FACTS: [number, number][] = [
   [4, 7], [7, 7], [3, 8], [8, 8],
   [7, 3], [7, 6], [8, 5], [8, 4],
 ];
-export type PracticeQuestion = {
-  page: number; starts: number[]; groups: string[][];
-  // 按整行作答的题可有一个共同的看图入口。算式、花瓣等逐格跟学，卷面顺序未必是讲解顺序。
-  whole?: boolean; byGroup?: boolean; order?: number[]; intro?: boolean;
-  // 每个讲解入口在同一张答卷上对应的空序号，适用于一问多空或多问一空。
-  fields?: number[][];
-  anchor?: [number, number]; pencil?: number; extra?: boolean;
-};
-function rows(page: number, first: number, width: number, count = 2) {
-  return Array.from({ length: count }, (_, r) => Array.from({ length: width }, (_, c) => page + '-格' + (first + r * width + c)));
-}
-const pairs = [0, 2, 4, 6, 8, 10];
-const exercises: Record<string, PracticeQuestion> = {
-  '39-1': { page: 44, anchor: [117, 158], starts: [0, 2, 4], groups: rows(39, 0, 4), whole: true, intro: true },
-  '39-2': { page: 44, anchor: [117, 421], starts: [0, 2], groups: rows(39, 8, 4), whole: true },
-  '39-3': { page: 44, anchor: [117, 696], starts: [0, 2, 4], groups: rows(39, 16, 5), whole: true, intro: true },
-  '74-1.1': { page: 79, anchor: [109, 137], starts: pairs, groups: rows(74, 25, 6, 1), order: [0, 3, 1, 4, 2, 5] },
-  '74-1.2': { page: 79, anchor: [109, 235], starts: [0, 1, 3], groups: rows(74, 0, 3), whole: true, intro: true },
-  '74-1.3': { page: 79, anchor: [109, 445], pencil: 518, extra: true, starts: [0, 2, 4, 6, 8],
-    groups: [Array.from({ length: 5 }, (_, i) => '74-荷叶' + i)] },
-  '74-2': { page: 79, anchor: [120, 681], pencil: 751, extra: true, starts: [0], groups: [['74-口令']] },
-  '76-1.1': { page: 81, starts: PAGE_FACTS.map((_, i) => i * 2), groups: rows(76, 9, 4, 3) },
-  [PIANO_ZONE]: { page: 81, starts: [0], groups: [['76-白键', '76-黑键']], whole: true },
-  [SQUARES_ZONE]: { page: 81, starts: [0, 2, 5], groups: [SQUARES_CELLS] },
-  '76-1.4': { page: 81, starts: [0, 2, 5], groups: [['76-格5'], ['76-格4', '76-格6'], ['76-格3', '76-格7']], byGroup: true },
-  '76-1.5': { page: 81, starts: [0, 3, 5, 7, 9, 12, 14, 16, 18, 20, 22],
-    groups: [4, 7].map((n, r) => Array.from({ length: n }, (_, i) => '76-数列' + (r ? '下' : '上') + (i + 1))) },
-  '79-1.1': { page: 84, anchor: [117, 158], starts: [0, 1, 3, 5, 7, 9, 11, 13, 15, 17], intro: true,
-    groups: [[...'一二三四五六七八九'].map(i => '79-第' + i + '瓣的积')] },
-  '79-1.2': { page: 84, anchor: [117, 352], starts: [0, 2], groups: rows(79, 0, 3), whole: true },
-  '79-1.3': { page: 84, anchor: [117, 652], pencil: 713, extra: true, starts: [0], groups: [['79-蛋糕']] },
-  '79-1.4': { page: 84, anchor: [117, 792], starts: pairs, groups: rows(79, 6, 6, 1) },
-  ...divisionPlans,
-};
-const question = (zone: string) => Object.hasOwn(exercises, zone) ? exercises[zone] : undefined;
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(exercises).filter(zone => pageNumber(zone) === page);
@@ -79,9 +45,8 @@ export function pageParts(zone: string) {
   const q = question(zone);
   if (!q) return [];
   const all = q.groups.flat();
-  const pieces = q.whole || q.byGroup ? q.groups : all.map(c => [c]);
   return q.starts.map((start, i) => {
-    const cells = q.fields?.[i].map(index => all[index]) ?? pieces[q.order?.[i] ?? (q.intro ? Math.max(0, i - 1) : i)];
+    const cells = q.fields[i].map(index => all[index]);
     return { zone, start, key: q.page + '.' + zone + '/' + start, cells: cells.map(id => q.page + '.' + id) };
   });
 }

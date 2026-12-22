@@ -7,6 +7,7 @@ import {
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
 import { DivisionIllustration } from './book-division-picture.tsx';
+import { Bear, SharingIllustration } from './book-sharing-picture.tsx';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#144a58', green = '#10837c', mint = '#daf4ec', warm = '#ae4d12';
@@ -26,16 +27,6 @@ function Piece({ item }: { item: 'apple' | 'brush' | 'dot' }) {
     <path d="M0 -12Q1 -20 -4 -24" fill="none" stroke="#794c39" strokeWidth="3.5" strokeLinecap="round"/>
     <path d="M1 -17Q4 -30 17 -26Q14 -16 1 -17" fill="#4a9a53"/>
     <ellipse cx="-11" cy="-4" rx="4" ry="6" transform="rotate(30 -11 -4)" fill="#ffc7bd"/>
-  </g>;
-}
-
-function Bear() {
-  return <g fill="#bf855c" stroke="#7e4e37" strokeWidth="1.7">
-    <circle cx="-18" cy="-11" r="8"/><circle cx="18" cy="-11" r="8"/>
-    <ellipse rx="23" ry="19"/>
-    <ellipse cy="6" rx="12" ry="10" fill="#ffe0b8" stroke="none"/>
-    <g stroke="none" fill="#4b3025"><circle cx="-10" cy="-4" r="2.4"/><circle cx="10" cy="-4" r="2.4"/><ellipse cy="3" rx="4" ry="3"/></g>
-    <path d="M-5 9Q0 13 5 9" fill="none" strokeLinecap="round"/>
   </g>;
 }
 
@@ -204,5 +195,7 @@ export function LessonIllustration({ frame, fraction }: { frame: LessonFrame; fr
     case 'objects': return <Objects {...picture} step={step} fraction={fraction}/>;
     case 'array': case 'machine': case 'formula':
       return <DivisionIllustration picture={picture} step={step} fraction={fraction} demo={!!frame.demo}/>;
+    case 'deal': case 'sticks': case 'baskets':
+      return <SharingIllustration picture={picture} step={step} fraction={fraction}/>;
   }
 }

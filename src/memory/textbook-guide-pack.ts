@@ -1,6 +1,7 @@
 /** 制作工具和会员上架器从同一份逐题源稿重建单元。题区、原页和示范格改变后须重新核定位置。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { activityProblems } from '../schema/book-activity-source.ts';
 import { GuideSourceSchema, explanationProblems, prepProblems, teachingProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
@@ -21,7 +22,7 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
-    if (zone.explanation || zone.teacher?.teaching || anchors.has(zone.id)) throw new Error('底页夹带讲稿或题区重复：' + zone.id);
+    if (zone.explanation || zone.teacher?.teaching || zone.teacher?.activity || anchors.has(zone.id)) throw new Error('底页夹带讲稿或题区重复：' + zone.id);
     anchors.set(zone.id, { page, zone });
     for (const child of zone.children ?? []) visit(page, child);
   }
@@ -48,8 +49,11 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
       if (q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
-      if (q.prep || q.cues || q.teaching) target.zone.teacher = { ...target.zone.teacher,
-        ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }) };
+      if (q.prep || q.cues || q.teaching || q.activity) target.zone.teacher = { ...target.zone.teacher,
+        ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
+        ...(q.activity && { activity: q.activity }) };
+      const issues = activityProblems(target.zone);
+      if (issues.length) throw new Error(issues.join('，'));
     } catch (e) {
       throw new Error(file + '：' + (e as Error).message);
     }

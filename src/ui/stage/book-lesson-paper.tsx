@@ -8,6 +8,8 @@ import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import { activityPlan, answerKind } from '../../schema/book-activity.ts';
+import { ActivityPaper } from './book-activity-paper.tsx';
 import { DivisionPaper } from './book-division-paper.tsx';
 import { GridFigures, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
@@ -98,6 +100,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   zone, group, start, size, cells, grade, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
 }, ref) {
   const plan = divisionPlan(zone);
+  const activity = activityPlan(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3';
   const row = wholeGroup(zone), ids = cells.map(c => c.id);
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
@@ -132,7 +135,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   // 口诀的键盘听写和手写得数是同一个答案，编码后的文字不能当笔迹画在数字上。
   const digitInk = card && decodeOral(written?.[oralId]) ? { ...written, [oralId]: [] } : written;
   // 只看当前卷真正能擦的区域。分物的摆法、听写编码和上组笔迹都不能唤出橡皮。
-  const fig = picture(zone, group);
+  const fig = activity && 'picture' in activity ? activity.picture : picture(zone, group);
   const targets = grid ? [...ids, ...SQUARES_MARKS] : fig ? [...ids, marks] : ids;
   const input = usePaperPen({
     written: links ? { ...digitInk, ...changed } : digitInk, pending, targets, readOnly,
@@ -193,8 +196,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     </svg>;
   };
   const slot = (i: number) => {
-    const long = plan?.long?.includes(ids[i].slice(ids[i].indexOf('.') + 1));
-    const shape: BlankSize = long ? 'long' : size;
+    const kind = answerKind(zone, ids[i]);
+    const shape: BlankSize = kind === 'fact' || kind === 'product' || kind === 'division' ? 'long' : size;
     return { cell: cells[i], label: '第 ' + (i + 1) + ' 空', size: shape, strokes: at(ids[i]) };
   };
   const field = (i: number) => <BlankTarget {...slot(i)} active={active === ids[i]} disabled={pending}
@@ -246,9 +249,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const assignment = statement();
   const division = zone.startsWith('39-');
   const index = ids.length - 3;
-  const share = (zone === '39-1' && !group) || (zone === '39-2' && group === 1);
+  const share = zone === '39-1' && !group ? { item: 'apple', total: 6, parts: 2 } as const
+    : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
   const gesture = { image, blocked, onSave: storeMove };
-  const number = plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
+  const number = activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const zoom = !links && !cake && !oral;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
@@ -260,14 +264,16 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     <div className="bk-lesson-question">
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
-          <button type="button" className="bk-paper-number" aria-label={plan ? questionName(zone) + '，跟着老师学' : card ? '数学游戏，跟着老师学' : '第 ' + number + ' 题，跟着老师学'} disabled={pending}
+          <button type="button" className="bk-paper-number" aria-label={plan || activity ? questionName(zone) + '，跟着老师学' : card ? '数学游戏，跟着老师学' : '第 ' + number + ' 题，跟着老师学'} disabled={pending}
             data-medal={grade.medal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
-          {blank(plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
+          {blank(activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
           {readOnly && onNext && <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
-        {share && <ShareObjects {...gesture} blocked={blocked || pencil.erasing} bears={zone === '39-1'} id={layout} marks={at(layout)} />}
+        {activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
+          plan={activity} field={field} illustration={illustration} at={at}/>
+          : plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
+        {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}
         {links && <LotusLinks key={String(pencil.erasing)} {...gesture} pencil={pencil} ids={ids} at={at} />}
         {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
         {zone === '79-1.1' && flower()}
@@ -311,10 +317,13 @@ export function lessonPaperShot(root: HTMLElement) {
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || !w || !h) continue;
     if (el instanceof HTMLCanvasElement) {
+      ctx.save();
+      if (style.mixBlendMode === 'multiply') ctx.globalCompositeOperation = 'multiply';
       if (style.objectFit === 'contain') {
         const k = Math.min(w / el.width, h / el.height), dw = el.width * k, dh = el.height * k;
         ctx.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
       } else if (el.width && el.height) ctx.drawImage(el, x, y, w, h);
+      ctx.restore();
     } else if (el instanceof SVGSVGElement) {
       const field = el.classList.contains('bk-page-field');
       drawPaperInk(ctx, el, x, y, w, h, field);
@@ -324,7 +333,8 @@ export function lessonPaperShot(root: HTMLElement) {
     } else if (el.hasAttribute('data-tray') || el.hasAttribute('data-piece')) {
       if (style.borderStyle === 'none') continue;
       ctx.fillStyle = style.backgroundColor; ctx.strokeStyle = style.borderColor;
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) / 2); ctx.fill(); ctx.stroke();
+      const radius = el.hasAttribute('data-tray') ? parseFloat(style.borderTopLeftRadius) : Math.min(w, h) / 2;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, radius); ctx.fill(); ctx.stroke();
     } else {
       const text = el instanceof HTMLInputElement ? el.value : el.textContent;
       ctx.fillStyle = style.color;

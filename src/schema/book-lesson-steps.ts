@@ -3,18 +3,21 @@
  * 舞台用同一帧的动作和图示画指尖。step 是本入口里的帧号，换一个小问就从零起。
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
-import { PAGE_STARTS, type SquareProgress } from './book-squares.ts';
+import { PAGE_STARTS, type PagePart, type SquareProgress } from './book-squares.ts';
 import { DIVISION_INPUTS, DIVISION_MISSING, divisionPlan } from './book-division.ts';
+import { count, drag, multiplicationFact, num, product, quotient, story, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
+import { activityPlan } from './book-activity.ts';
+import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
+export { multiplicationFact } from './book-lesson-story.ts';
 
-type Point = [number, number];
-type Action = { gesture: 'tap'; from: Point } | { gesture: 'swipe' | 'drag'; from: Point; to: Point };
 export type DivisionPicture =
   | { kind: 'array'; rows: number; cols: number; vertical: boolean; turn: boolean; item: 'square' | 'disc' | 'dot';
-      lines: { prompt: string; answer: string; reveal: number }[] }
+      lines: { prompt: string; answer: string; reveal: number; pick?: boolean }[] }
   | { kind: 'machine'; total: number; each: number }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
   | DivisionPicture
+  | SharingPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
   | { kind: 'berries' }
   | { kind: 'columns'; each: number; groups: number }
@@ -51,30 +54,6 @@ export function petalPoint(factor: number, radius: number): Point {
 export const objectX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 112;
 export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * 68;
 export const trayX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * (720 / groups);
-
-const tap = (x: number, y: number): Action => ({ gesture: 'tap', from: [x, y] });
-const swipe = (from: Point, to: Point): Action => ({ gesture: 'swipe', from, to });
-const drag = (from: Point, to: Point): Action => ({ gesture: 'drag', from, to });
-const digits = '零一二三四五六七八九';
-function num(n: number) {
-  if (n < 10) return digits[n];
-  return (n < 20 ? '' : digits[Math.floor(n / 10)]) + '十' + (n % 10 ? digits[n % 10] : '');
-}
-const count = (n: number) => n === 2 ? '两' : num(n);
-export const multiplicationFact = (a: number, b: number) => num(Math.min(a, b)) + num(Math.max(a, b)) + (a * b < 10 ? '得' : '') + num(a * b);
-const product = (a: number, b: number) => a + ' × ' + b + ' = ' + a * b;
-
-function story(title: string, picture: LessonPicture) {
-  const frames: LessonFrame[] = [];
-  function add(phase: LessonFrame['phase'], caption: string, speech: string, action?: Action, demo?: string[]) {
-    const step = frames.length;
-    const summary = [title, caption, ...(demo ?? [])].join('，');
-    frames.push({ step, phase, title, picture, caption, speech, summary, action, demo,
-      ms: action ? 0 : demo ? 1500 : 950 });
-  }
-  const show = (caption: string, speech: string, ...demo: string[]) => add('fill', caption, speech, undefined, demo);
-  return { frames, add, show };
-}
 
 function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round') {
   const apple = item === 'apple', brush = item === 'brush', pack = by === 'pack';
@@ -193,14 +172,16 @@ function objects(item: 'fish' | 'wall' | 'cake') {
 // 方格、圆片和算式都先找一组，再沿垂直方向数有几组。换方向时整幅图留在原位。
 type ArrayPicture = Extract<DivisionPicture, { kind: 'array' }>;
 export function arrayLayout(rows: number, cols: number) {
-  const pitch = Math.min(54, 346 / cols, 266 / rows);
+  // 只有两列时，滑动只跨一个间距，尽量用足高度让起点和箭尖分开。
+  const pitch = Math.min(54, 346 / cols, (cols === 2 ? 280 : 266) / rows);
   const x = (col: number) => 211 + (col - (cols - 1) / 2) * pitch;
   const y = (row: number) => 151 + (row - (rows - 1) / 2) * pitch;
   return { x, y, pitch };
 }
-const quotient = (total: number, each: number) => total + ' ÷ ' + each + ' = ' + total / each;
 const missing = (each: number, total: number) => each + ' × □ = ' + total;
 const question = (answer: string, reveal = 2, prompt = answer.replace(/\d+$/, '□')) => ({ prompt, answer, reveal });
+const pick = (answer: string, reveal: number) => ({ ...question(answer, reveal), pick: true });
+export const arraySlot = (row: number, rows = 3): Point => [690, rows === 1 ? 201 : 167 + (row - (rows - 1) / 2) * 85];
 
 function arrayStory(title: string, picture: ArrayPicture) {
   const { frames, add, show } = story(title, picture);
@@ -270,6 +251,57 @@ function relatedFacts(a: number, b: number, divisor: number, multiply: boolean, 
   return frames;
 }
 
+/** 同一个数在乘法和除法的不同位置出现。跟着点阵求商时，先填口诀里的缺口，再写商。 */
+function completeFact([total, each]: [number, number], gap: string, withResult: boolean) {
+  const n = total / each, first = gap.startsWith('_'), equation = quotient(total, each);
+  const a = first ? n : each, b = first ? each : n, fact = gap.replace('_', num(n));
+  const { frames, group, add, show } = arrayStory('想口诀，算一算 ' + total + ' ÷ ' + each, {
+    kind: 'array', rows: each, cols: n, vertical: true, item: 'dot', turn: false,
+    lines: [question(product(a, b), 2, first ? '□ × ' + each + ' = ' + total : missing(each, total)),
+      question(fact, 2, gap.replace('_', '（ ）')), pick(equation, 3)],
+  });
+  group(true, num(total) + '个点，每' + num(each) + '个圈成一列。');
+  add('result', n + ' 个 ' + each + ' 是 ' + total,
+    '一共' + count(n) + '列。' + fact + '，口诀' + (first ? '开头' : '中间') + '填' + num(n) + '。', tap(...arraySlot(2)));
+  const filled = gap.replace('_', '（' + num(n) + '）');
+  show('商是 ' + n, num(total) + '除以' + num(each) + '等于' + num(n) + '。', equation,
+    withResult ? '想：' + filled + '，商是（' + n + '）。' : filled);
+  return frames;
+}
+
+function dotFacts(rows: number, cols: number, index: number) {
+  const total = rows * cols, fact = multiplicationFact(rows, cols);
+  const multiply = product(rows, cols), byEach = quotient(total, rows), byCount = quotient(total, cols);
+  const { frames, group, add, show } = arrayStory(['看点图，说口诀', '看点图，写乘法', '看点图，写一道除法'][index], {
+    kind: 'array', rows, cols, vertical: true, item: 'dot', turn: false,
+    lines: [question(fact, 2, '乘法口诀'), pick(multiply, 3), pick(byEach, 4)],
+  });
+  group(true, '先竖着看一列，一列有' + num(rows) + '个点。');
+  add('result', cols + ' 个 ' + rows + ' 是 ' + total,
+    count(cols) + '列，每列' + num(rows) + '个。' + fact + '。', tap(...arraySlot(1)));
+  add('result', '每列 ' + rows + ' 个，求有几列',
+    '一共有' + num(total) + '个点，每列' + num(rows) + '个，用除法求有几列。', tap(...arraySlot(2)));
+  add('result', '一共 ' + cols + ' 列，也能求每列几个',
+    num(total) + '除以' + num(rows) + '得' + num(cols) + '列。知道列数，也能求每列几个。');
+  show('求每列几个，也可以写 ' + byCount, num(total) + '除以' + num(cols) + '得' + num(rows) + '，每列' + num(rows) + '个。两道除法，选写一道就好。',
+    fact, multiply, byEach);
+  return frames;
+}
+
+// 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
+export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  const plan = activityPlan(part.zone);
+  if (!plan || plan.layout === 'share') return;
+  if (plan.layout === 'baskets') return part.cells.filter((_, i) => step >= basketReveal(part.cells.length > 1, i === 1));
+  const picture = lessonFrames(part.zone, part.start)[step]?.picture;
+  if (picture?.kind !== 'array') return [];
+  if (plan.layout === 'dotFacts') {
+    return plan.groups[0].flatMap((id, i) => step >= picture.lines[i].reveal ? [plan.page + '.' + id] : []);
+  }
+  // 求商的同一个数出现在两处，口诀先揭晓，商稍后填入。
+  return part.cells.filter((_, i) => step >= picture.lines[i === 1 ? 1 : 2].reveal);
+}
+
 export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 63;
 function machine(index: number) {
   const total = DIVISION_INPUTS[index], each = index < 4 ? 8 : 9, groups = total / each;
@@ -298,6 +330,13 @@ function formulaCard(a: number, b: number) {
 export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
+  const activity = activityPlan(zone);
+  switch (activity?.layout) {
+    case 'share': return distribute(activity.item, activity.total, activity.parts[activity.fields[i][0]], i === 0);
+    case 'baskets': return baskets(activity.rows, activity.cols, i);
+    case 'quotient': return completeFact(activity.facts[i], activity.gaps[i], activity.withResult);
+    case 'dotFacts': return dotFacts(activity.rows, activity.cols, i);
+  }
   const plan = divisionPlan(zone);
   switch (plan?.layout) {
     case 'array': return turnArray(plan.rows, plan.cols, i);

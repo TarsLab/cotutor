@@ -273,7 +273,9 @@ function compile(e: BookExplanation, start: number): BookMathTool | string | und
   // 数轴的第二跳、圈行列的第一道算式、日历的第一问可以单独点入。后一个入口必须明示结束在同一处。
   const nested = (s: Steps[number]) => cue.kind === 'jump' ||
     (cue.kind === 'mark' && cue.subject === 'week' && s.tool?.kind === 'mark' && s.tool.at === cue.at) ||
-    (cue.kind === 'array' && !step.hit && s.tool?.kind === 'array' && s.tool.each === cue.each);
+    // 总览也可有独立备课触点。只允许第一步点亮的原图包含第一道算式。
+    (cue.kind === 'array' && (!step.hit || (start === 0 && step.hit === step.light?.[0])) &&
+      s.tool?.kind === 'array' && s.tool.each === cue.each);
   if (end > method.steps.length || part.some((s, i) => i && s.hit &&
       (!nested(s) || !s.partSteps || start + i + s.partSteps !== end)))
     return '教具的示范不能跨到另一问，请核对 partSteps';

@@ -145,15 +145,52 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave }: Gesture 
   </div>;
 }
 
-/** 小熊分苹果、圆片分三份。可拖动单个物件，也可点一份，分一个过去。 */
-export function ShareObjects({ bears, id, image, marks, blocked, onSave }: Gesture & {
-  bears: boolean; id: string; image: PaperImage; marks: Ink;
+const objects = {
+  apple: ['苹果', [400, 160, 438, 190]],
+  yogurt: ['酸奶', [166, 138, 230, 189]],
+  honey: ['蜂蜜', [282, 372, 331, 406]],
+  banana: ['香蕉', [155, 679, 204, 719]],
+} satisfies Record<string, [string, Box]>;
+type Item = keyof typeof objects | 'counter';
+
+/** 原书的苹果从中间往两边分，其他实物从上往下分。只按已经摆出的个数排，不预画答案的格线。 */
+function shareSlot(item: Item, parts: number, total: number, k: number, j: number, used: number) {
+  if (item === 'apple') {
+    return k < 0 ? { x: .39 + (j % 3) * .11, y: .3 + Math.floor(j / 3) * .37 }
+      : { x: .066 + .68 * k + j % 3 * .094, y: .64 + Math.floor(j / 3) * .245 };
+  }
+  if (item === 'counter') {
+    return k < 0 ? { x: .1 + j * .1, y: .16 }
+      : { x: (k + .24 + j % 3 * .26) / parts, y: .5 + Math.floor(j / 3) * .193 };
+  }
+  if (k < 0) {
+    const rows = item === 'yogurt' ? 1 : 2, cols = Math.ceil(total / rows);
+    return { x: (j % cols + .5) / cols, y: .44 * (Math.floor(j / cols) + .5) / rows, w: .93 / cols, h: .43 / rows };
+  }
+  const sticks = item === 'banana';
+  // 盘子中间留出点按的位置，连续点同一个地方不会把刚分好的物品收回来。
+  const rows = Math.ceil(used / (sticks ? 10 : 6)), cols = 2 * Math.ceil(used / rows / 2);
+  const h = (item === 'honey' ? .28 : .4) / rows;
+  const dx = .06 + .78 * (Math.floor(j % cols / 2) + .5) / cols;
+  return { x: (k + .5 + (j % 2 ? dx : -dx)) / parts, y: .965 - h * (Math.floor(j / cols) + .5),
+    w: Math.min(sticks ? .017 : .1, .76 / cols / parts), h: (sticks ? .72 : .94) * h };
+}
+
+/** 实物与圆片共用落点和保存方式。可拖动单个物件，也可点一份，分一个过去。 */
+export function ShareObjects({ item, total, parts, id, image, marks, blocked, onSave }: Gesture & {
+  item: Item; total: number; parts: number; id: string; image: PaperImage; marks: Ink;
 }) {
-  const count = bears ? 6 : 9, parts = bears ? 2 : 3;
-  const [held, setHeld] = useState<{ pointer: number; i: number; x: number; y: number }>();
+  const bears = item === 'apple', stock = !bears && item !== 'counter';
+  const source = item === 'counter' ? null : objects[item];
+  const drag = useRef<{ surface: HTMLDivElement; pointer: number; i: number }>();
+  const [tip, setTip] = useState<{ x: number; y: number }>();
+  const cancel = () => { drag.current = undefined; setTip(undefined); };
+  usePencilCancel(drag, cancel);
   const targets = Array.from({ length: parts }, (_, i) => i);
-  const pieces = Array.from({ length: count }, (_, i) => i);
-  const assigned = pieces.map(i => marks[0]?.find(([item]) => item === i)?.[1] ?? -1);
+  const assigned = new Array<number>(total).fill(-1);
+  for (const [i, k] of marks[0] ?? []) if (i < total && k < parts) assigned[i] = k;
+  const counts = targets.map(() => 0);
+  const positions = assigned.map((k, i) => k < 0 ? i : counts[k]++);
   const place = (i: number, slot: number) => {
     if (i < 0 || assigned[i] === slot) return;
     assigned[i] = slot;
@@ -162,42 +199,47 @@ export function ShareObjects({ bears, id, image, marks, blocked, onSave }: Gestu
   };
   const group = ({ x, y }: ReturnType<typeof local>) => {
     if (bears) return x < .33 ? 0 : x > .67 ? 1 : -1;
-    return y > .41 ? Math.max(0, Math.min(2, Math.floor(x * parts))) : -1;
+    return y > (stock ? .46 : .41) ? Math.max(0, Math.min(parts - 1, Math.floor(x * parts))) : -1;
   };
   const end = (e: Pointer) => {
+    const held = drag.current;
     if (!held || held.pointer !== e.pointerId) return;
-    setHeld(undefined);
+    cancel();
     if (blocked || e.type !== 'pointerup') return;
     const p = local(e), k = group(p);
     if (p.x < -.05 || p.x > 1.05 || p.y < -.1 || p.y > 1.1) return;
     place(held.i, k === assigned[held.i] ? -1 : k);
   };
-  return <div className="bk-lesson-share" data-bears={bears} data-cell={id}
+  return <div className={stock ? 'bk-share-board' : 'bk-lesson-share'} data-bears={bears} data-item={item} data-cell={id}
     onPointerDown={e => {
-      if (blocked || held || e.button !== 0) return;
-      const p = local(e), i = (e.target as HTMLElement).closest<HTMLElement>('[data-piece]')?.dataset.piece;
+      if (blocked || drag.current || e.button !== 0) return;
+      const p = local(e), piece = (e.target as HTMLElement).closest<HTMLElement>('[data-piece]');
       capturePencil(e);
-      if (i === undefined) {
+      // 连续点盘时，正在飞过笔尖的物件不接管下一次按下。
+      if (!piece || piece.getAnimations().length) {
         const slot = group(p);
         if (slot >= 0) place(assigned.indexOf(-1), slot);
-      } else setHeld({ ...p, i: +i, pointer: e.pointerId });
+      } else {
+        drag.current = { surface: e.currentTarget, i: Number(piece.dataset.piece), pointer: e.pointerId };
+        setTip(p);
+      }
     }}
-    onPointerMove={e => { if (held?.pointer === e.pointerId) setHeld({ ...held, ...local(e) }); }}
+    onPointerMove={e => { if (drag.current?.pointer === e.pointerId) setTip(local(e)); }}
     onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
-    {targets.map(i => <div key={i} data-tray={i}>
+    {targets.map(i => <div key={i} data-tray={i}
+      style={stock ? { left: (i + .025) * 100 / parts + '%', width: 95 / parts + '%' } : undefined}>
       {bears && <PaperCrop {...image} box={i ? [584, 126, 718, 235] : [289, 126, 402, 235]} label="小熊" />}
+      {item === 'honey' && <PaperCrop {...image} box={i < 2 ? [161, 356, 236, 423] : [767, 356, 842, 423]} label="小熊" />}
     </div>)}
-    {pieces.map(i => {
-      const k = assigned[i];
-      const j = assigned.slice(0, i).filter(a => a === k).length;
-      const x = k < 0 ? bears ? .39 + (i % 3) * .11 : .1 + i * .1
-        : bears ? .066 + .68 * k + j % 3 * .094 : (k + .24 + j % 3 * .26) / 3;
-      const y = k < 0 ? bears ? .3 + Math.floor(i / 3) * .37 : .16
-        : bears ? .64 + Math.floor(j / 3) * .245 : .5 + Math.floor(j / 3) * .193;
-      const move = held?.i === i;
+    {assigned.map((k, i) => {
+      const slot = shareSlot(item, parts, total, k, positions[i], counts[k]);
+      const move = drag.current?.i === i;
+      const { x, y } = move && tip ? tip : slot;
+      const stick = item === 'banana' && k >= 0;
       return <div key={i} data-piece={i} data-slot={k} data-held={move}
-        style={{ left: (move ? held.x : x) * 100 + '%', top: (move ? held.y : y) * 100 + '%' }}>
-        {bears && <PaperCrop {...image} box={[400, 160, 438, 190]} label="苹果" />}
+        style={{ left: x * 100 + '%', top: y * 100 + '%',
+          ...(slot.w && slot.h && { width: slot.w * 100 + '%', height: slot.h * 100 + '%' }) }}>
+        {source && !stick && <PaperCrop {...image} box={source[1]} label={source[0]} />}
       </div>;
     })}
   </div>;

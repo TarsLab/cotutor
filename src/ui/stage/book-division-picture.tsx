@@ -2,18 +2,21 @@
  * 乘除法跟做教具，与课堂提问和配音用同一份分步稿。方格和圆片留在原位，只改成组的方向。
  * 划一组时逐个点亮，接着划过其他组时显示组数。右侧保留已得到的关系，便于和下一步对照。
  */
-import { arrayLayout, gateX, triangle, type DivisionPicture } from '../../schema/book-lesson-steps.ts';
+import { arrayLayout, arraySlot, gateX, triangle, type DivisionPicture } from '../../schema/book-lesson-steps.ts';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#143f4e', green = '#137d72', blue = '#2769a4', gold = '#ad511c';
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 type View<K extends DivisionPicture['kind']> = Extract<DivisionPicture, { kind: K }> & { step: number; fraction: number };
 
-function Line({ y, text, color, selected }: { y: number; text: string; color: string; selected: boolean }) {
+function Line({ y, text, color, selected, slot }: { y: number; text: string; color: string; selected: boolean; slot?: number }) {
+  const [expression, result] = text.split(' = ');
   return <g transform={'translate(600 ' + y + ')'}>
     <rect x="-146" y="-33" width="292" height="66" rx="16"
       fill={selected ? (color === green ? '#def5ea' : color === blue ? '#e4f1fd' : '#fff0d7') : '#f5f7f7'}/>
-    <text y="13" fill={selected ? color : ink} fontSize="37">{text}</text>
+    <text y="13" fill={selected ? color : ink} fontSize="37">{slot === undefined ? text : <>
+      <tspan x="-24">{expression} =</tspan><tspan x={slot - 600}>{result}</tspan>
+    </>}</text>
   </g>;
 }
 
@@ -60,12 +63,14 @@ function ArrayModel(props: View<'array'> & { demo: boolean }) {
     </g>)}
   </>;
   const color = vertical ? green : blue;
-  const current = square ? (turned || !turn ? 2 : step ? 1 : 0) : Math.min(stage, lines.length - 1);
+  const target = lines.findIndex(line => line.pick && line.reveal === step + 1);
+  const current = target >= 0 ? target : square ? (turned || !turn ? 2 : step ? 1 : 0) : Math.min(stage, lines.length - 1);
   const lit = stage >= 2 ? cols : stage === 1 ? 1 + Math.round(fraction * (cols - 1)) : 0;
   return <>
     <Groups {...props} vertical={vertical} step={stage}/>
     {lines.length === 1 && <text x="600" y="120" fill={color} fontSize="35">{lit || '□'} 个 {rows}</text>}
-    {lines.map(({ prompt, answer, reveal }, i) => <Line key={i} y={lines.length === 1 ? 201 : 167 + (i - (lines.length - 1) / 2) * 85}
+    {lines.map(({ prompt, answer, reveal, pick }, i) => <Line key={i} slot={pick ? arraySlot(i)[0] : undefined}
+      y={arraySlot(i, lines.length)[1]}
       text={step >= reveal ? answer : prompt} selected={current === i}
       color={square ? (i === 0 ? gold : i === 1 ? (rows > cols ? green : blue) : (rows > cols ? blue : green)) : color}/>)}
   </>;

@@ -12,6 +12,8 @@ import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
 const rows = {
+  '34-1': ['5'], '34-2': ['4'], '34-3': ['12 8 4'],
+  '42-1': ['2 2 5 5 2 2'], '42-2': ['6 4'], '42-3': ['4624 6×4=24 24÷6=4'], '42-4': ['4 4 4 6 6 6 5 5 5'],
   '39-1': ['3 6 2 3', '3 6 2 3'], '39-2': ['6 24 4 6', '3 9 3 3'],
   '39-3': ['5 2 10 5 2', '2 5 10 2 5'],
   '74-1.1': ['28 35 42 28 35 42'], '74-1.2': ['2 7 14', '7 3 21'],
@@ -29,6 +31,8 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '34-1': [345, 158], '34-2': [460, 450], '34-3': [310, 708],
+  '42-1': [199, 104], '42-2': [495, 251], '42-3': [235, 701], '42-4': [193, 833],
   '39-1': [478, 194], '39-2': [274, 444], '39-3': [225, 723],
   '74-1.1': [194, 136], '74-1.2': [264, 295], '74-1.3': [375, 505], '74-2': [405, 860],
   '79-1.1': [479, 230], '79-1.2': [354, 410], '79-1.3': [312, 674], '79-1.4': [299, 833],
@@ -416,7 +420,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       }
       assert.equal(await pad.getAttribute('data-group'), String(i));
       console.log(engine, zone, '自己写', i);
-      if ((zone === '39-1' && !i) || (zone === '39-2' && i)) {
+      if (mathPage === 34 || (zone === '39-1' && !i) || (zone === '39-2' && i)) {
         const tray = pad.locator('[data-tray="0"]');
         await tray.tap();
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
@@ -475,6 +479,24 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
           await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot,
             () => follow(zone, 16, pad.locator('.bk-paper-number')));
+        }
+        if (zone === '34-3' || zone === '42-3') {
+          // 切换到最后一空，从题号求助。不应重放第一问，也不能把前一空的摆法带过来。
+          await pad.locator('.bk-blank-target').last().tap();
+          const last = pad.locator('.bk-blank-zoom[data-cell="' + sheet.page + '.' + ids.at(-1) + '"]');
+          await last.waitFor();
+          if (zone === '34-3') {
+            assert.equal(await pad.locator('[data-tray]').count(), 6);
+            assert.equal(await pad.locator('[data-slot="0"]').count(), 0);
+            await pad.locator('[data-tray="4"]').tap();
+          }
+          await follow(zone, zone === '34-3' ? 6 : 4, pad.locator('.bk-paper-number'));
+          await last.waitFor();
+          if (zone === '34-3') {
+            await pad.locator('[data-piece="0"][data-slot="4"]').waitFor();
+            await pad.locator('.bk-blank-target').first().tap();
+            await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
+          }
         }
         if (zone === '82-1') {
           // 口诀同时关联总讲、口诀和除法。只选口诀，听完回来仍应是长格。
@@ -539,7 +561,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const { run, root } = await speak(zone);
         if (zone === '74-1.3') assert.ok(run.prompt.includes('7×6连到42'));
         if (zone === '79-1.3') assert.ok(run.prompt.includes('一共有多少颗草莓'));
+        if (zone === '34-1') assert.ok(run.prompt.includes('从左到右各有1、0盒，未分9盒'));
         if (zone === '39-1') assert.ok(run.prompt.includes('从左到右各有1、0个'));
+        if (q.teacher?.teaching) {
+          const notes = q.teacher.teaching.parts.filter(p => run.prompt.includes('本问「' + p.hit + '」重点：' + p.focus));
+          assert.equal(notes.length, 1, zone + ' 只取当前小问的备课');
+        }
         assert.ok(run.prompt.includes('教学重点') && run.prompt.includes('正在无提示作答') && run.boards.length);
         if (mathPage === 81 || mathPage === 82) await checkAnswerInk(pad, root, run);
       }

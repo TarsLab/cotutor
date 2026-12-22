@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { activityPlan, answerKind } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { pageGuide } from '../../schema/book-page-steps.ts';
@@ -91,11 +92,15 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
       : '跟着学，画面是「' + frame!.summary + '」。' + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
     const plan = divisionPlan(q.id);
     const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
-    const topic = card ?? hit ?? method.id;
-    const where = '课本第' + printed + '页' + name + '「' + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
-    const teacher = ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
-      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), checks[q.id],
+    const topic = card ?? (writing && q.id === '74-2' ? '四和七的卡片' : hit ?? method.id);
+    const heading = activityPlan(q.id)?.heading;
+    const where = '课本第' + printed + '页' + name + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
+    const notes = teachingNotes(q, hit);
+    if (q.teacher?.teaching && !notes) return;
+    const teacher = notes ? ['教学重点（当前小问）', ...notes] : ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
+      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(checks[q.id] ? [checks[q.id]] : []),
       '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
+    if (writing && (card || q.id === '74-2')) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
     const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
     return { cell: s.cell, where: where + paper, teacher };
   }
@@ -136,7 +141,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   return { cell: s.cell, where: where + progress() + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }
 
-// 讲稿已有目标、适用情形和停步点。这里补充独立答卷与示范不同、不能只对照示范数值的地方。
+// 兼容没有逐问备课的旧包。新版只取讲稿当前小问的内容。
 const checks: Record<string, string> = {
   '39-1': '两问都是6÷2。第一问2是熊的只数，3是每只分到的个数。第二问2是每袋的个数，3是袋数。',
   '39-2': '第一问每4颗一圈，求圈数。第二问3个框是已知份数，每份3个是求出的量。请孩子指出两个3各指数什么。',
@@ -176,18 +181,27 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   }
   const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
   if (group < 0) return '';
-  const [, marks, layout] = lessonExtras(zone, group);
   const active = pageGroups(zone)[group].findIndex(id => pageNumber(zone) + '.' + id === cell);
-  let note = divisionPlan(zone) ? '正在写本题第' + (active + 1) + '空。' : '';
+  const plan = activityPlan(zone), share = plan?.layout === 'share' ? plan : undefined;
+  const [, marks, layout] = lessonExtras(zone, share ? active : group);
+  let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
+  if (plan?.layout === 'quotient' || plan?.layout === 'dotFacts') {
+    const labels = { fact: '整句口诀', character: '口诀里的空', product: '乘法算式', division: '除法算式', digits: '商' };
+    note += '当前填写的是' + labels[answerKind(zone, cell)] + '。';
+  }
+  if (plan?.layout === 'baskets') note += active ? '求每屉几个。' : '求有几屉。';
   const bears = zone === '39-1' && group === 0;
   const items = cells[layout]?.[0];
-  if (items && (bears || zone === '39-2' && group === 1)) {
-    const total = bears ? 6 : 9, counts = Array<number>(bears ? 2 : 3).fill(0), seen = new Set<number>();
+  if (items && (share || bears || zone === '39-2' && group === 1)) {
+    const total = share?.total ?? (bears ? 6 : 9);
+    const counts = Array<number>(share?.parts[active] ?? (bears ? 2 : 3)).fill(0), seen = new Set<number>();
     for (const [i, n] of items) {
       if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';
       counts[n]++; seen.add(i);
     }
-    note += (bears ? '两只熊的苹果' : '三个框里的圆片') + '从左到右各有' + counts.join('、') + '个，未分' + (total - seen.size) + '个。';
+    const label = share ? { yogurt: '酸奶', honey: '蜂蜜', banana: '代替香蕉的小棒' }[share.item] : bears ? '两只熊的苹果' : '三个框里的圆片';
+    const unit = share ? { yogurt: '盒', honey: '罐', banana: '根' }[share.item] : '个';
+    note += label + '从左到右各有' + counts.join('、') + unit + '，未分' + (total - seen.size) + unit + '。';
   }
   if (cells[marks]?.length) note += '孩子在题图上做了记号。';
   return note;

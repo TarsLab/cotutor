@@ -16,6 +16,7 @@
  * cont 少不得:舞台照下发的这份把课分成点读的几块,和服务端分得不一样(跨页的段断成两块),页面对不上就不出声。
  */
 import { z } from 'zod';
+import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
 import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
@@ -127,6 +128,7 @@ const BookTeacherSchema = ZoneTeacherSchema.extend({
   prep: z.array(GuidePrepSchema).nonempty().optional(),
   cues: GuideCuesSchema.optional(),
   teaching: GuideTeachingSchema.optional(),
+  activity: GuideActivitySchema.optional(),
 });
 
 export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExplanation): string[] {
@@ -282,6 +284,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
+    if (z.teacher?.activity) out.push(...activityProblems(z).map(s => w + '：' + s));
     if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来

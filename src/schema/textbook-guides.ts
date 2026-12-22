@@ -1,5 +1,6 @@
 /** 随书讲稿从私仓到家庭的契约。册清单完整列出本版单元，文件摘要对应实际下载字节。 */
 import { z } from 'zod';
+import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
 import { GuideCuesSchema, GuidePrepSchema, GuideTeachingSchema } from './zones.ts';
 import { MemberId, MemberVersion } from './member.ts';
@@ -18,7 +19,7 @@ export const GuideSourceSchema = z.union([
   z.strictObject({
     ...location, explanation: BookExplanationSchema,
     prep: z.array(GuidePrepSchema).nonempty().optional(), cues: GuideCuesSchema.optional(),
-    teaching: GuideTeachingSchema.optional(),
+    teaching: GuideTeachingSchema.optional(), activity: GuideActivitySchema.optional(),
   }),
   z.strictObject({
     ...location, cues: GuideCuesSchema,

@@ -2,6 +2,8 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
+import { activityPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
@@ -26,11 +28,20 @@ export function practicePage(guides: BookGuideArea[]) {
 type Question = ReturnType<typeof practicePage>[number];
 
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
-  return parts.find(p => p.cells.some(id => !passed.includes(id))) ?? parts[0];
+  const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
+  if (!next) return parts[0];
+  // 只剩一空时优先回到该空的专讲，避免重复前面已经做完的总讲。
+  const left = next.cells.filter(id => !passed.includes(id));
+  if (next.cells.length > 1 && left.length === 1) {
+    return parts.find(p => p.cells.length === 1 && p.cells[0] === left[0]) ?? next;
+  }
+  return next;
 }
 
 /** 追问只给老师这一算式、琴键题干、一栏或数列当前一行的印刷原图。 */
 export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | undefined {
+  const plan = activityPlan(part.zone);
+  if (plan?.layout === 'baskets') return [area.box[0], area.box[1], area.box[2], plan.picture[4]];
   if (area.page !== SQUARES_PAGE || part.zone === PIANO_ZONE) return area.box;
   if (part.zone === '76-1.5') return part.cells[0].includes('上') ? [148, 829, 656, 856] : [148, 870, 881, 897];
   const hit = area.script.methods[0].steps[part.start]?.hit;
@@ -45,11 +56,17 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
     return;
   }
+  const step = progress.step ?? 0;
+  const shown = revealedAnswers(part, step);
+  if (shown) {
+    for (const id of part.cells) if (!shown.includes(id)) remember(id, { phase: 'group' });
+    for (const id of shown) remember(id, { phase: 'result' });
+    return;
+  }
   if (divisionPlan(part.zone)?.layout === 'array' && progress.phase === 'fill') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, progress);
     return;
   }
-  const step = progress.step ?? 0;
   if (part.zone === '76-1.5') {
     const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(SQUARES_PAGE + '.' + id)))!;
     for (const id of row.slice(0, step)) remember(SQUARES_PAGE + '.' + id, { phase: 'result' });
@@ -118,7 +135,7 @@ function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
 }
 
 function title(zone: string) {
-  return divisionPlan(zone) ? questionName(zone) + '，' : zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
+  return divisionPlan(zone) || activityPlan(zone) ? questionName(zone) + '，' : zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
 }
 
 function PageBlanks({ questions }: { questions: Question[] }) {

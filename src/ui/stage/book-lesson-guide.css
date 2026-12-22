@@ -23,18 +23,18 @@
 .bk-lesson-answer svg {
   display:inline-block; height:1.13em; width:auto; vertical-align:middle; color:#1b5ca7;
 }
-/* 口诀卡和方格题的多道算式同屏。方格题把乘法居中，两道除法并列，便于比较。 */
-.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"],[data-zone="82-3"]) .bk-lesson-answer {
+/* 三项示范把口诀或乘法居中，另两式并列。四项示范中乘法和除法各一行。 */
+.bk-lesson-guide:is([data-demo-lines="3"],[data-demo-lines="4"]) .bk-lesson-answer {
   display:grid; grid-template-columns:repeat(2,max-content); column-gap:1.4em; font-size:min(.94em,4.7vw);
 }
-.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"]) .bk-lesson-answer > span:first-child {
+.bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer > span:first-child {
   grid-column:1 / -1;
 }
-.bk-lesson-guide:is([data-zone="81-2"],[data-zone="82-1"]) .bk-lesson-answer {
+.bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer {
   width:min(100%, 113vh); grid-template-columns:repeat(2, 1fr); column-gap:0;
 }
 .bk-lesson-guide[data-zone="81-2"] .bk-lesson-answer > span:nth-child(2) svg,
-.bk-lesson-guide[data-zone="82-1"] .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
+.bk-lesson-guide:is([data-zone="82-1"],[data-zone="42-2"]) .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
 @media (prefers-reduced-motion:no-preference) {
   .bk-lesson-answer > span { animation:bk-lesson-show .32s ease-out both; }
   .bk-lesson-answer path { animation:bk-lesson-ink .16s linear both; stroke-dasharray:1; }
@@ -49,4 +49,8 @@
 @media (max-width:640px) and (orientation:portrait) {
   .bk-lesson-guide .bk-page-art { height:auto; }
   .bk-lesson-guide .bk-page-art > svg { height:auto; margin-block:28px; }
+  .bk-lesson-guide .bk-lesson-title { text-wrap:balance; }
+  /* 侧栏和页边合占 96px。给算式后的单位和口诀末尾的括号留够同一行。 */
+  .bk-lesson-guide[data-demo-lines="2"] .bk-lesson-answer { font-size:min(.94em,calc((100vw - 96px) / 15.5)); }
+  .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer { font-size:min(.94em,calc((100vw - 96px) / 17)); }
 }

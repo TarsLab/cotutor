@@ -170,7 +170,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     const { bookLesson } = await import('../src/board/lesson-fit.ts');
     const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-    const file = basename(guideFile), title = mathPage === 39 ? '1～6的表内除法' : mathTextbook ? '7～9的表内乘、除法' : scienceTextbook ? '认识空气' : '语文园地一';
+    const file = basename(guideFile), title = [34, 39, 42].includes(mathPage) ? '1～6的表内除法' : mathTextbook ? '7～9的表内乘、除法' : scienceTextbook ? '认识空气' : '语文园地一';
     mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
     cpSync(guideFile, join(ctx.ws.paths.textbooks, file));
     // 全册探针导入成品后按该版目录选择课文，不能假定原始 PDF 能单独抽到“语文园地一”。

@@ -2,12 +2,13 @@
  * 原书答卷交给家庭服务批改，勋章由仍匹配原笔和题意的凭据推导。
  * 数字、整行算式与琴键题只送手写图，蛋糕题另带孩子提出的问题。口令和连线可在本机核对。
  */
+import { answerKind } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, pageNumber, PIANO_ZONE, PIANO_WORK, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
-import { CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, type SquareRule } from './book-grade-rules.ts';
+import { anotherReading, CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, type SquareRule } from './book-grade-rules.ts';
 import { readPianoPaper } from './piano-paper.ts';
 import { readCakePaper } from './cake-paper.ts';
 import { updateSheet } from './book-ink.ts';
@@ -47,14 +48,16 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
 }
 
 /** 各格按各自原笔等比居中。误触的小点不发，返回时补回它的位置，避免和下一格错位。 */
-async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' = 'digits'): Promise<string[]> {
+async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' = 'digits'): Promise<string[]> {
   const visible = rows.flatMap((strokes, i) => {
     let l = 1000, r = 0, t = 1000, b = 0;
     for (const stroke of strokes) for (const [x, y] of stroke) {
       l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
     }
-    // 竖直的一笔也可能是孩子写的 1，不能按宽度剔除。
-    return b - t < 40 || !strokes.some(s => s.some(([, y]) => y !== s[0][1])) ? [] : [{ i, strokes, l, r, t, b }];
+    // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
+    const horizontal = (style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
+    const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
+    return b - t < 40 || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
   });
   const result = rows.map(() => '?');
   if (!visible.length) return result;
@@ -84,7 +87,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
     image: { data: canvas.toBuffer('image/png'), mime: 'image/png' },
     prompt: style !== 'digits'
-      ? '白底图从上到下有' + visible.length + '行手写' + (style === 'fact' ? '中文口诀、单个汉字或阿拉伯数字。汉字照写，数字照写。' : '乘法或除法算式。保留数字、乘号×、除号÷、等号=。') +
+      ? '白底图从上到下有' + visible.length + '行手写' + (style === 'mixed' ? '中文口诀、数字或乘除算式。保留原字、数字、乘号×、除号÷、等号=。'
+        : style === 'fact' ? '中文口诀、单个汉字或阿拉伯数字。汉字照写，数字照写。' : '乘法或除法算式。保留数字、乘号×、除号÷、等号=。') +
         '每行原样抄写一行。不推算，不纠错，不补字，不编号。无法辨认或有涂改的行只写 ?，不要漏行。'
       : one
       ? '请逐字抄录白底图片上手写的一串阿拉伯数字。只输出原样数字 0 到 9，不要计算、解释或补字。有涂改、非数字、分行、空白或辨认不清时只输出 ?。'
@@ -94,8 +98,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   const lines = reply.text.trim().split(/\r?\n/).map(line => line.trim());
   if (lines.length === visible.length) visible.forEach(({ i }, j) => {
     const text = lines[j].normalize('NFKC').replace(/\s/g, '');
-    if (style === 'fact' && /^[一二三四五六七八九十0-9]+$/.test(text)) result[i] = text;
-    else if (style === 'equation' && /^\d{1,2}[×÷xX*/]\d{1,2}=\d{1,2}$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
+    if ((style === 'fact' || style === 'mixed') && /^[一二三四五六七八九十得0-9]+$/.test(text)) result[i] = text;
+    else if ((style === 'equation' || style === 'mixed') && /^\d{1,2}[×÷xX*/]\d{1,2}=\d{1,2}$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
     else if (style === 'digits' && /^\d+$/.test(lines[j])) result[i] = lines[j];
   });
   return result;
@@ -105,8 +109,9 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
 function matchesWritten(rule: SquareRule, cell: string, read: string | null) {
   const expected = rule.answers.get(cell);
   if (!expected || !read) return false;
-  if (read === expected) return true;
-  if (divisionPlan(rule.zone)?.layout !== 'array') return false;
+  if (read === expected || anotherReading(rule.zone, cell, read)) return true;
+  const kind = answerKind(rule.zone, cell);
+  if (kind !== 'fact' && kind !== 'character' && divisionPlan(rule.zone)?.layout !== 'array') return false;
   const number = (v: string) => v.replace(/([一二三四五六七八九])十([一二三四五六七八九])/g, '$1$2')
     .replace(/[一二三四五六七八九]/g, s => String('零一二三四五六七八九'.indexOf(s)));
   return (/^\d+$/.test(read) || expected.length === 1) && number(read) === number(expected);
@@ -216,9 +221,13 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   // 单格重交和整排同时交也只读一次同一份笔。等模型时不占用书页写队列。
   const fresh = todo.filter(r => !checking.has(r.key));
   if (fresh.length) {
+    const kinds = fresh.map(r => answerKind(rule.zone, r.cell));
+    const equations = kinds.filter(k => k === 'product' || k === 'division').length;
+    const style = equations ? equations === kinds.length ? 'equation' : 'mixed'
+      : kinds.some(k => k !== 'digits') || divisionPlan(rule.zone)?.layout === 'array' ? 'fact' : 'digits';
     const rows = rule.zone === LINKS ? Promise.resolve(fresh.map(r => flower(rule, r)))
       : rule.zone === CARDS && oral ? Promise.resolve([cardAnswer(oral)])
-      : readRows(fresh.map(r => r.strokes), model, look, divisionPlan(rule.zone)?.layout === 'array' ? 'fact' : 'digits').catch(() => null);
+      : readRows(fresh.map(r => r.strokes), model, look, style).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
   }
   try {

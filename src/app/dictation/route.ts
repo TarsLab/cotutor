@@ -35,7 +35,8 @@ import { judgeChar, type CharJudge, type InkPoint } from '../../scenes/dictation
 import { photoPromptFrom, recognizePhoto, type Recognize } from './recognize.ts';
 import { readFile } from 'node:fs/promises';
 import { tutorTiles } from '../../schema/index.ts';
-import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { bookFile, bookIndex, cachedPdfIdentity } from '../../memory/textbook-pdf.ts';
+import { approvedTrack } from '../grade-audio.ts';
 import { bookTitle, tutorBooks } from '../../memory/textbook-shelf.ts';
 import { bookWordTables, charSay, lessonOfRow, type WordTables } from '../../memory/textbook-words.ts';
 import { findLesson } from '../../chalk/kit/book.ts';
@@ -62,6 +63,8 @@ export interface DictationDeps {
   face(tutor: string | null): { color: string; display: string } | null;
   /** 合成一句的音频文件;没有音色、合成失败 → null */
   say(text: string, tutor: string | null): Promise<string | null>;
+  /** 课本听写的已审报词。未覆盖返回 undefined，已审录音损坏返回 null。 */
+  approved?(tutor: string | null, book: NonNullable<Session['book']>, word: DictationWord): Promise<{ file: string; cue?: string } | null | undefined>;
   /** 念的老师配了音色没有:没有就孩子端直接提示叫家长,不念浏览器合成声 */
   voiced(tutor: string | null): boolean;
   /** 一个字的笔画中线(hanzi-writer-data);数据里没有 → null */
@@ -102,6 +105,16 @@ export function dictationDeps(ctx: AppContext): DictationDeps {
     },
     voiced(tutor) {
       return Boolean(tutor && voiced(tutor));
+    },
+    async approved(tutor, book, word) {
+      const w = ws(), voice = tutor ? cardVoice(w.config.tutors, tutor) : undefined;
+      if (!voice || !book.file) return;
+      const file = await bookFile(w.paths.textbooks, book.file);
+      if (!file) return;
+      const id = await cachedPdfIdentity(file).catch(() => null);
+      if (!id) return;
+      // 划掉同一行里的词后，听写顺序与课本下标不再对应。始终按原报词匹配，更新组词不改听写记录。
+      return approvedTrack(w, id.sha256, voice, 'dictation', [book.table, book.key, word.chars, word.say ?? word.chars]);
     },
     async say(text, tutor) {
       const voice = tutor ? cardVoice(ws().config.tutors, tutor) : undefined;
@@ -489,11 +502,14 @@ async function handleSession(method: string, url: URL, deps: DictationDeps, body
 
   if (sub === 'say' && method === 'GET' && i >= 0) {
     const w = s.words[i];
-    const text = w.say ?? w.chars;
+    const book = s.lang !== 'en' && s.book?.file ? s.book : undefined;
+    const reviewed = book ? await deps.approved?.(s.tutor, book, w) : undefined;
+    if (reviewed === null) return { status: 404, json: { error: 'no_audio' } };
+    const text = reviewed?.cue ?? w.say ?? w.chars;
     if (url.searchParams.get('text')) return { status: 200, json: { text } };
-    const file = await deps.say(text, s.tutor);
+    const file = reviewed?.file ?? await deps.say(text, s.tutor);
     if (!file) return { status: 404, json: { error: 'no_audio' } };
-    return { status: 200, file, contentType: file.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg' };
+    return { status: 200, file, contentType: file.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg', ...(book ? { cacheControl: 'no-store' } : {}) };
   }
 
   if (sub === 'first' && method === 'PUT' && i >= 0) {

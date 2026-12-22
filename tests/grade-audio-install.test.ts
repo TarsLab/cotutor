@@ -55,14 +55,16 @@ function file(bytes: Buffer) {
   objects.set(key, bytes);
   return { url: base + key, sha256, bytes: bytes.length };
 }
-function publish(revision: number, markers: number[]) {
-  const files = markers.map(n => {
+function publish(revision: number, markers: number[], long = false) {
+  const files = markers.map((n, i) => {
     const bytes = Buffer.alloc(480);
     bytes.set([0xff, 0xf3, 0xe4, 0xc0]);
     bytes[479] = n;
-    return file(bytes);
+    return file(long && i === 1 ? Buffer.concat(Array(700).fill(bytes)) : bytes);
   });
-  const items = files.map(({ sha256 }, index) => ({
+  const items = files.map(({ sha256 }, index) => long && index === 1 ? {
+    scene: 'read', requestSha256: digest('课文'), times: [[120, 5600], [13000]], sha256,
+  } : ({
     table: '写字表', label: '课堂', index, text: '友', py: 'you3', groupSha256: digest('组'), sha256,
   }));
   const m = { version: 1 as const, grade: 2, voice, revision, bookSha256 };
@@ -103,7 +105,8 @@ try {
   assert.equal(await readFile(oldFile, 'utf8'), '坏', '体检只读');
   assert.equal((await sync())?.ok, true);
   assert.equal((await checkAudio())?.ok, true);
-  const v3 = publish(minRevision + 1, [1, 2]);
+  const v3 = publish(minRevision + 1, [1, 2], true);
+  assert.ok(v3.clips[1].bytes > 300000);
   bad = '/' + v3.clips[1].sha256;
   assert.equal((await sync())?.ok, false);
   assert.equal(await shipped(), before);

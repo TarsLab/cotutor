@@ -110,7 +110,8 @@ import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
 import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
-import { characterAudio, tableReading } from './grade-reading.ts';
+import { approvedReading, characterAudio, tableReading } from './grade-reading.ts';
+import { approvedTrack } from '../grade-audio.ts';
 import type { Look } from '../../scenes/look.ts';
 import { IndexError, capturePathOk, deleteThread, listDates, rateThread, readErrLog, readIndex, readTranscript, undoVaultWrite, writeCapture, type VaultWrite } from '../../runtime/journal/store.ts';
 import { memoryLineText } from '../../memory/vault-notes.ts';
@@ -1235,6 +1236,15 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         const rows = item === null ? undefined : part.sentenceRows?.[Number(item)];
         texts = [{ ...part, sents, readings, ...(rows ? { line: rows[0], rows, sentenceRows: [rows] } : {}) }];
       }
+      if (book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !texts[0].list) {
+        const track = await approvedReading(ws, book.index.sha256, voice, pages.map(p => p.n), q, texts.map(t => t.sents), pronunciation);
+        if (track === null) return { status: 404, json: { error: 'no_audio' } };
+        if (track) {
+          const { file, ...json } = track;
+          return q.get('audio') === '1' ? { status: 200, file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
+            : { status: 200, json, cacheControl: 'no-store' };
+        }
+      }
       if (q.get('cached') === '1') return { status: 404, json: { error: 'not_cached' } };
       const text = readLessonText(texts);
       const prose = chinese && !q.has('unit') && !texts[0].label && !Object.keys(pronunciation).length;
@@ -1284,7 +1294,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       });
       if (!text) return { status: 404, json: { error: 'not_found' } };
       const chars = characters && /^[\p{Script=Han}、，,。\s]+$/u.test(text) ? text.match(/\p{Script=Han}/gu) : null;
-      const r = chars
+      const reviewed = !characters && book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文'
+        ? await approvedTrack(ws, book.index.sha256, voice, 'say', [id, text]) : undefined;
+      if (reviewed === null) return { status: 404, json: { error: 'no_audio' } };
+      const r = reviewed ? { file: reviewed.file, error: null } : chars
         ? await characterAudio(ws, book.index.sha256, voice, chars, characterGroup(book.source, book.entry, chars))
         : await synthesize({ text, voice }, { cacheDir: ws.dirs.tts, env: process.env, englishTap: english });
       if (!r.file) { console.error(`点读一块:「${text}」没合成(${r.error ?? '?'})`); return { status: 404, json: { error: 'no_audio' } }; }

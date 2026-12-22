@@ -4,7 +4,7 @@
  */
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cardVoice, GradeAudioReleaseSchema, type GradeAudioDependency, type GradeAudioRelease, type Workspace } from '../../schema/index.ts';
+import { cardVoice, gradeAudioClipFits, GradeAudioReleaseSchema, type GradeAudioDependency, type GradeAudioRelease, type Workspace } from '../../schema/index.ts';
 import { GRADE_AUDIO_DIR } from '../../schema/workspace.ts';
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../../memory/textbook-pdf.ts';
 import { audioDigest, audioManifest, readAudioPack, verifiedClip } from '../grade-audio.ts';
@@ -64,15 +64,16 @@ async function install(ws: Workspace, d: GradeAudioDependency, release: GradeAud
     const ready = current?.hash === hash;
     if (!ready) await writeFile(join(stage, 'manifest.json'), await receive(manifest));
     const { manifest: m, hash: actual } = ready ? current : await audioManifest(stage, grade);
-    const wanted = new Set(m.items.map(r => r.sha256));
+    const wanted = new Map(m.items.map(r => [r.sha256, r]));
+    const sizes = new Map(clips.map(c => [c.sha256, c.bytes]));
     if (actual !== hash || m.bookSha256 !== bookSha256 || m.voice !== voice || m.revision !== revision ||
-        m.items.length !== count || wanted.size !== clips.length || clips.some(c => !wanted.has(c.sha256)))
+        m.items.length !== count || wanted.size !== clips.length || m.items.some(r => !gradeAudioClipFits(r, sizes.get(r.sha256) ?? 0)))
       throw new AudioSyncError('已审配音清单与发布记录不匹配。');
     if (!ready) {
       // 每次只并行四段。等同批请求都结束再回收暂存目录，避免失败时仍有写入。
       for (let i = 0; i < clips.length; i += 4) {
         const batch = await Promise.allSettled(clips.slice(i, i + 4).map(async c => {
-          let bytes = reuse && await verifiedClip(reuse, c.sha256).catch(() => null);
+          let bytes = reuse && await verifiedClip(reuse, wanted.get(c.sha256)!).catch(() => null);
           if (!bytes) { bytes = await receive(c); downloaded++; }
           if (bytes.length !== c.bytes) throw new AudioSyncError('已审配音文件大小有误。');
           await writeFile(join(stage, c.sha256 + '.mp3'), bytes);

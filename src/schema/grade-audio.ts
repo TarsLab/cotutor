@@ -3,6 +3,8 @@
  * 一份 manifest.json 对应一册原件和一个音色，允许只收录已审的部分位置。
  * groupSha256 是 JSON.stringify([表名, 课名, [[字词, 数字拼音], ...]]) 的 UTF-8 摘要。
  * index 从 0 起。sha256 指同目录 <摘要>.mp3 的原始字节，不含 ID3。
+ * 整段按 scene 和课本原始请求数组的 JSON 摘要匹配，数组由各播放入口构造。
+ * read 带与课本分段逐句对应的起点（毫秒）。听写可单独修正报词，原始请求仍用于匹配。
  */
 import { z } from 'zod';
 
@@ -18,6 +20,27 @@ const item = z.strictObject({
 }).refine(r => r.table === '词语表' ? r.py === '' : /^\p{Script=Han}$/u.test(r.text) && /^[a-z]{1,6}[1-5]$/.test(r.py),
   '字表单字要有数字拼音，词语表不标单字拼音');
 
+const position = { requestSha256: hash, sha256: hash };
+const track = z.discriminatedUnion('scene', [
+  z.strictObject({ scene: z.literal('say'), ...position }),
+  z.strictObject({ scene: z.literal('dictation'), ...position, cue: z.string().trim().min(1).max(40).optional() }),
+  z.strictObject({ scene: z.literal('read'), ...position,
+    times: z.array(z.array(z.int().nonnegative()).min(1)).min(1).refine(rows =>
+      rows.flat().every((t, i, all) => i === 0 || t >= all[i - 1]), '逐句时间不能倒退') }),
+]);
+const entry = z.union([item, track]);
+type Entry = z.infer<typeof entry>;
+const maxRecording = 4 * 1024 * 1024;
+export function gradeAudioClipLimit(r: Entry) {
+  return 'scene' in r && r.scene !== 'dictation' ? maxRecording : 300000;
+}
+
+/** 24kHz 的独立帧每 480 字节为 24 毫秒。上架和家庭安装都要核对同一录音的所有引用。 */
+export function gradeAudioClipFits(r: Entry, bytes: number) {
+  return bytes > 0 && bytes <= gradeAudioClipLimit(r) &&
+    (!('scene' in r) || r.scene !== 'read' || r.times.at(-1)!.at(-1)! < bytes / 480 * 24);
+}
+
 export const GradeAudioManifestSchema = z.strictObject({
   version: z.literal(1),
   grade: z.number().int().min(1).max(6),
@@ -25,8 +48,9 @@ export const GradeAudioManifestSchema = z.strictObject({
   bookSha256: hash,
   voice: z.string().trim().min(1),
   reviewedAt: z.iso.datetime({ offset: true }),
-  items: z.array(item).min(1),
-}).refine(m => new Set(m.items.map(r => r.groupSha256 + '/' + r.index)).size === m.items.length, '同一个位置不能给两份录音');
+  items: z.array(entry).min(1).max(10000),
+}).refine(m => new Set(m.items.map(r => 'scene' in r ? r.scene + '/' + r.requestSha256 :
+  r.groupSha256 + '/' + r.index)).size === m.items.length, '同一个位置不能给两份录音');
 
 export type GradeAudioManifest = z.infer<typeof GradeAudioManifestSchema>;
 
@@ -43,7 +67,7 @@ export const GradeAudioDependenciesSchema = z.array(dependency).refine(entries =
 export type GradeAudioDependency = z.infer<typeof dependency>;
 
 // GET /v1/grade-audio/v1/<年级>/<原件摘要>/<音色摘要>.json。清单保留原始字节以沿用已安装的摘要。
-const object = z.strictObject({ url: z.string().min(1).max(8192), sha256: hash, bytes: z.int().positive().max(300000) });
+const object = z.strictObject({ url: z.string().min(1).max(8192), sha256: hash, bytes: z.int().positive().max(maxRecording) });
 export const GradeAudioReleaseSchema = dependency.omit({ minRevision: true }).extend({
   version: z.literal(1),
   grade: z.int().min(1).max(6),

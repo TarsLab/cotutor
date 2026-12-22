@@ -1,32 +1,32 @@
 /**
- * 语文三表和随课认字栏的课堂播放。已审单项可以单独安装，点读、预取和连读都要使用同一段原声。
+ * 语文课本的课堂播放。已审单项可以单独安装，点读、预取和连读都要使用同一段原声。
  * 预制索引仍归家庭维护。合成的播放副本按内容寻址，换版本或撤下包不会改动家庭原件。
  */
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { numberedPinyin, readTimes, type ReadText } from '../../chalk/index.ts';
 import { cachedTimed, synthesizeTimed, type TtsResult } from '../../media/tts.ts';
 import { readingFrames, independentFrames, listReadingHint } from '../../media/tts-reading.ts';
 import type { Workspace } from '../../schema/workspace.ts';
-import { approvedClips, audioDigest } from '../grade-audio.ts';
+import { approvedClips, approvedTrack, audioDigest, storePlayback as store } from '../grade-audio.ts';
 import { cachedTable, tableSpeech, TABLE_FRAME_BYTES as BYTES, TABLE_FRAME_MS as MS, type TableAudio } from './table-audio.ts';
 
 type Playback = Omit<TableAudio, 'items'> & { items?: TableAudio['items'] };
 const duration = (bytes: number) => bytes / BYTES * MS;
 const id = (bytes: Buffer) => audioDigest(bytes).slice(0, 24);
 
-// 从已装包恢复播放副本。播放、录像以及按编号取音继续共用现有的 TTS 文件接口。
-async function store(dir: string, bytes: Buffer) {
-  const audio = id(bytes), file = join(dir, audio + '.mp3');
-  const existing = await readFile(file).catch(() => null);
-  if (!existing?.equals(bytes)) {
-    await mkdir(dir, { recursive: true });
-    const tmp = file + '.' + randomUUID() + '.tmp';
-    await writeFile(tmp, bytes);
-    await rename(tmp, file);
-  }
-  return audio;
+/** 只匹配服务端核过的页、题、讲法、逐句原文和指定读音。提示和完整讲解不能串用。 */
+export function readingRequest(pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
+  return [pages, q.get('unit'), q.get('guide'), q.get('method'), sentences, Object.entries(pronunciation).sort()];
+}
+
+export async function approvedReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,
+  voice: string, pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
+  const track = await approvedTrack(ws, bookSha256, voice, 'read', readingRequest(pages, q, sentences, pronunciation));
+  if (!track) return track;
+  const { times, audio, end, file } = track;
+  if (!times || times.length !== sentences.length || times.some((row, i) => row.length !== sentences[i].length)) return null;
+  return { audio, end, times, file };
 }
 
 // 单字首尾各自有约 80ms 留白，额外补六帧静音，连读时留出看字形的时间。

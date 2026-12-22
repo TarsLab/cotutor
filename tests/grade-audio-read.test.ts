@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { tongbianPages } from './_book.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';
-import { bookLessonKey, cardVoice, type GradeAudioManifest } from '../src/schema/index.ts';
+import { bookLessonKey, cardVoice, GradeAudioManifestSchema, type GradeAudioManifest } from '../src/schema/index.ts';
+import { readAudioPack } from '../src/app/grade-audio.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { vaultZonesDir, writeZonePages } from '../src/memory/textbook-zones.ts';
@@ -47,6 +48,8 @@ try {
   const lesson = index.lessons.find(l => l.title === '古诗两首')!;
   lesson.no = '2';
   const zones = pages.find(p => p.page === 2)!.zones;
+  const garden = pages.find(p => p.page === 3)!.zones[0];
+  garden.say = '语文园地';
   const column = zones.at(-1)!;
   Object.assign(column, { kind: 'group', role: 'characters', label: '认字栏', say: '教种' });
   // 这段字序恰好与第 1 课相同，也不能套用另一课「教」的拼音。
@@ -176,6 +179,37 @@ try {
   assert.equal(fake.requests[2].text, '教、花、叶');
   assert.equal(fake.requests[2].instruction, listReadingHint('识字表'));
   assert.equal(fake.requests[2].pronunciation, undefined, '字序与本课不符时，保留逐字停顿，不借其他课的注音');
+
+  // 同一页的朗读和单块点读独立匹配，时标只跟着本次验收的录音走。
+  const p = { b: index.file, tutor, p: '3-3', e: bookLessonKey(index.lessons.find(l => l.pages[0] === 3)!) };
+  const listen = (args: Record<string, string> = {}) => route('GET', '/api/kid/textbook/read?' +
+    new URLSearchParams({ ...p, unit: '0', cached: '1', ...args }), ctx);
+  const tap = () => route('GET', '/api/kid/textbook/say?' + new URLSearchParams({ ...p, z: garden.id }), ctx);
+  const long = frames(700, 9), short = frames(26, 10), times = [[80, 1200, 4600, 7800, 10800]];
+  const request = [[3], '0', null, null, [['比较每组词的意思。', '推开、', '合上。', '拿起、', '放下。']], []];
+  const spoken = { scene: 'read' as const, requestSha256: digest(JSON.stringify(request)), sha256: digest(long), times };
+  const block = { scene: 'say' as const, requestSha256: digest(JSON.stringify([garden.id, garden.say])), sha256: digest(short) };
+  const installed = await install([long, short], { items: [spoken, block] });
+  await readAudioPack(installed.dir, 2);
+  assert.deepEqual((await listen()).json, { audio: id(long), times, end: 16800 });
+  assert.deepEqual(await readFile((await listen({ audio: '1' })).file!), long);
+  assert.deepEqual(await stream(id(long)), long);
+  assert.deepEqual(await readFile((await tap()).file!), short);
+  assert.equal((await listen({ unit: '1' })).status, 404);
+  const parse = (items: GradeAudioManifest['items']) => GradeAudioManifestSchema.safeParse({ ...installed.manifest, items }).success;
+  assert.equal(parse([spoken, spoken]), false);
+  assert.equal(parse([{ ...spoken, times: [[9], [8]] }]), false);
+  await rm(join(installed.dir, digest(short) + '.mp3'));
+  assert.equal((await tap()).status, 404, '已审点读损坏不能取旧缓存');
+  await rm(join(installed.dir, digest(long) + '.mp3'));
+  assert.equal((await listen({ cached: '0' })).status, 404);
+  const wrong = await install([long], { items: [{ ...spoken, times: [[0, 16800]] }] });
+  await assert.rejects(readAudioPack(wrong.dir, 2), /时间轴/);
+  await install([long], { items: [{ ...spoken, times: [[0]] }] });
+  assert.equal((await listen({ cached: '0' })).status, 404, '不允许错行高亮');
+  const oversize = await install([long, long], { items: [spoken, { ...first, sha256: digest(long) }] });
+  await assert.rejects(readAudioPack(oversize.dir, 2), /大小/);
+  assert.equal(fake.requests.length, 3);
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

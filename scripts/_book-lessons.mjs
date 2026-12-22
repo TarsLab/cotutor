@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkZones } from '../src/schema/zones.ts';
-import { pageZones, pageGroups, questionAnchor, extraPaper } from '../src/schema/book-squares.ts';
+import { pageZones, pageGroups, extraPaper } from '../src/schema/book-squares.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { touchCue, writeBlank } from './_book-squares.mjs';
+import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
 const rows = {
@@ -26,6 +26,15 @@ const rows = {
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? []);
 }
+
+// 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
+const pageContent = {
+  '39-1': [478, 194], '39-2': [274, 444], '39-3': [225, 723],
+  '74-1.1': [194, 136], '74-1.2': [264, 295], '74-1.3': [375, 505], '74-2': [405, 860],
+  '79-1.1': [479, 230], '79-1.2': [354, 410], '79-1.3': [312, 674], '79-1.4': [299, 833],
+  '81-2': [258, 211], '81-3.1': [259, 518], '81-3.2': [758, 734], '81-3.3': [291, 842],
+  '82-1': [275, 165], '82-2.1': [183, 339], '82-2.2': [193, 480], '82-3': [420, 779],
+};
 
 // 附图下半张是答卷。按每个原题空的位置取内部像素，避开框线和旁边的印刷字。
 async function checkAnswerInk(pad, root, run) {
@@ -68,7 +77,7 @@ async function equation(page, svg) {
 }
 
 // 从原书直接点 28÷4 的空进入。不能再点一遍题面来激活白框，前两处的 3 和 6 要原样保留。
-async function firstStroke(page, engine, pad, open, shot) {
+async function firstStroke(page, engine, pad, open, shot, learnCurrent) {
   const zoom = pad.locator('.bk-blank-zoom[data-cell="86.81-格17"]');
   const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
   const reopen = async () => {
@@ -81,6 +90,12 @@ async function firstStroke(page, engine, pad, open, shot) {
   assert.equal(old.length, 2);
   await reopen();
   assert.deepEqual(await paths(zoom), []);
+  // 在尚未动笔的最后一空求助，讲完回到同一空，前面的笔迹不能被老师的示范替换。
+  await learnCurrent();
+  await zoom.waitFor();
+  assert.deepEqual(await paths(zoom), []);
+  assert.deepEqual(await paths(pad.locator('.bk-page-field')), old);
+  await reopen();
   // 模拟首屏的 SVG 变换暂不可用。仍用浏览器实际命中白框，Chromium 用笔尖，WebKit 用鼠标。
   await zoom.evaluate(svg => { svg.getScreenCTM = () => null; });
   const box = await zoom.boundingBox();
@@ -127,7 +142,39 @@ async function firstStroke(page, engine, pad, open, shot) {
   await reopen();
 }
 
-export async function probeLesson({ page, stage, shot, engine, tile, mathPage, sheet, tapBox, dragGrid, failures, speak }) {
+// 从正文起笔，短划落在空内，长划穿过空和题号。用浏览器的真实命中和指针捕获，不能直接给 SVG 派事件。
+async function markBook(page, stage, q, button, bookPoint, shot) {
+  const pen = await page.context().newCDPSession(page);
+  const stroke = async points => {
+    for (const [i, { x, y }] of points.entries()) {
+      await pen.send('Input.dispatchMouseEvent', { type: i ? 'mouseMoved' : 'mousePressed',
+        pointerType: 'pen', x, y, button: i ? 'none' : 'left', buttons: 1, force: .6 });
+    }
+    const { x, y } = points.at(-1);
+    await pen.send('Input.dispatchMouseEvent', { type: 'mouseReleased', pointerType: 'pen', button: 'left', x, y });
+  };
+  const ink = stage.locator('.bk-ink > path');
+  const [left, t, , b] = q.regions[0].box;
+  const edge = await bookPoint([left, t, left, b]);
+  const n = await button.boundingBox();
+  const number = { x: n.x + n.width / 2, y: n.y + n.height / 2 };
+  const at = dx => ({ x: edge.x + dx, y: edge.y });
+  try {
+    await stroke([at(-52)]);
+    assert.equal(await ink.count(), 0, '笔尖轻点算式不留墨点');
+    await stroke([at(-3), at(2)]);
+    assert.equal(await ink.count(), 1, '短划也留在原页');
+    await stroke([at(76), at(18), at(-12), number, { ...number, x: number.x - 36 }]);
+    assert.equal(await ink.count(), 2);
+    assert.ok(await ink.last().evaluate(p => p.getBoundingClientRect().width > 200), '穿过空格和题号的一笔不中断');
+    await checkBodyTap(page, stage, q.id);
+    await shot('81-3.2-原书圈画');
+  } finally {
+    await pen.detach();
+  }
+}
+
+export async function probeLesson({ page, stage, shot, engine, tile, mathPage, sheet, tapBox, bookPoint, dragGrid, failures, speak }) {
   page.setDefaultTimeout(12000);
   const zones = pageZones(sheet.page), qs = new Map();
   walkZones(sheet.zones, q => qs.set(q.id, q));
@@ -158,15 +205,16 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   });
   const played = () => board.evaluate(() => window.lessonStarts);
   await shot(mathPage + '-打开');
-  for (const zone of zones) {
-    console.log(engine, zone, '跟着学');
-    const beforeVoice = await played(), frames = lessonFrames(zone, 0);
-    const q = qs.get(zone), [x, y] = questionAnchor(zone, q.box);
-    await tapBox([x, y, x, y], false);
+  const follow = async (zone, start, button) => {
+    console.log(engine, zone, '跟着学', start);
+    const beforeVoice = await played(), frames = lessonFrames(zone, start);
+    const label = start ? zone + '-指定空' : zone;
+    await button.tap();
     await guide.waitFor();
     assert.equal(await guide.getAttribute('data-zone'), zone);
-    assert.equal(await guide.getAttribute('data-start'), '0');
-    await shot(zone + '-跟学');
+    assert.equal(await guide.getAttribute('data-start'), String(start));
+    if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-lesson-title').innerText(), /28\s*÷\s*4/);
+    await shot(label + '-跟学');
     for (const frame of frames.filter(f => f.action)) {
       const action = stage.locator('.bk-lesson-guide[data-step="' + frame.step + '"] .bk-page-action');
       await action.waitFor({ timeout: 22000 });
@@ -179,11 +227,22 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
     const starts = await played() - beforeVoice, speeches = frames.filter(f => f.speech).length;
     assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
-    await shot(zone + '-示范');
+    await shot(label + '-示范');
     assert.equal(await medal(zone).count(), 0);
     await write.tap();
     await pad.waitFor();
     assert.equal(await pad.getAttribute('data-zone'), zone);
+  };
+  for (const zone of zones) {
+    const q = qs.get(zone), [x, y] = pageContent[zone];
+    await tapBox([x, y, x, y], false);
+    await checkBodyTap(page, stage, zone);
+    assert.ok(!voices.has(zone), zone + ' 轻点正文不能触发配音');
+    const button = number(zone), box = await button.boundingBox();
+    // 题号可能在视口外或被老师签挡住，先把书页滚到看得见题号再用手指点。
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: box.y + box.height / 2 - page.viewportSize().height * .3 });
+    if (engine === 'chromium' && zone === '81-3.2') await markBook(page, stage, q, button, bookPoint, shot);
+    await follow(zone, 0, button);
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     await shot(zone + '-自己写');
     const cake = zone === '79-1.3', links = zone === '74-1.3';
@@ -244,7 +303,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const direct = zone === '81-3.2';
         if (direct) {
           for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
-          await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot);
+          await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot,
+            () => follow(zone, 16, pad.locator('.bk-paper-number')));
+        }
+        if (zone === '82-1') {
+          // 口诀同时关联总讲、口诀和除法。只选口诀，听完回来仍应是长格。
+          await pad.locator('.bk-blank-target').last().tap();
+          await follow(zone, 1, pad.locator('.bk-paper-number'));
+          await pad.locator('.bk-blank-zoom[data-cell="87.82-格10"][data-size="long"]').waitFor();
         }
         for (const [j, id] of ids.entries()) {
           if (direct && [1, 4, 8].includes(j)) continue;
@@ -326,6 +392,15 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else for (const id of pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
+  }
+  if (engine === 'chromium' && mathPage === 81) {
+    // 交卷不碰原书上的记号。整题通过后，勋章的位置仍能从第一问重听。
+    await stage.locator('.bk-ink > path').nth(1).waitFor({ state: 'attached' });
+    const replay = number('81-3.2'), r = await replay.boundingBox();
+    await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y - 220 });
+    await replay.tap();
+    await stage.locator('.bk-lesson-guide[data-zone="81-3.2"][data-start="0"]').waitFor();
+    await guide.locator('.bk-page-exit').tap();
   }
   assert.deepEqual(failures, []);
   assert.deepEqual(errors, []);

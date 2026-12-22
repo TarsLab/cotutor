@@ -149,6 +149,14 @@ export async function breakGesture(page, engine, action, from, dx) {
   await action.locator('.bk-touch-cue').waitFor({ timeout: 1500 });
 }
 
+// 等过单击判定窗口，防止紧接着点题号时掩盖了正文误开讲解。
+export async function checkBodyTap(page, stage, zone) {
+  await stage.locator('.bk-page-number[data-zone="' + zone + '"]').waitFor({ state: 'attached', timeout: 8000 });
+  await page.waitForTimeout(400);
+  assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad, .bk-pad, .bk-explain, .bk-strip-bg').count(),
+    0, zone + ' 点原题正文应留在课本上');
+}
+
 export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
   const paper = stage.locator('.bk-grid-paper.bk-page-pad.bk-answer-paper');
@@ -265,10 +273,12 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     assert.equal(answers[i].length, 2);
     await shot('已答对' + (i + 1) + '空');
   };
-  // 先挡住摘要，孩子只点一次。课本加载完成应接着进入刚才的那一幅图。
+  // 摘要还没到时点过左图，加载后也不应自动开始。点题号才学第一幅。
   await diagram('左图');
   await page.waitForTimeout(380);
   allowMaterial.resolve();
+  await checkBodyTap(page, stage, shape.id);
+  await number.tap();
   await step('[data-mode="rows"][data-row="1"]').catch(async e => {
     await shot('入口异常');
     throw new Error(failures.join(' ') + ' ' + e);
@@ -339,6 +349,10 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await stage.locator('.bk-square-exit').tap();
   await grid.waitFor({ state: 'detached' });
   await diagram('中图');
+  await checkBodyTap(page, stage, shape.id);
+  await write(1);
+  await active(1);
+  await paper.locator('.bk-paper-number').tap();
   await step('[data-mode="slide"]');
   await shot('中图平移');
   await ask('中图', '还没有滑到对齐的位置', '理解数量守恒', '配十用第1');
@@ -351,6 +365,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await send(1, '32', 'correct');
   await close();
   await diagram('右图');
+  await checkBodyTap(page, stage, shape.id);
+  await number.tap();
   await step('[data-step="turn"]');
   await shot('右图转动');
   await follow('tap', 2.5, 3.5);

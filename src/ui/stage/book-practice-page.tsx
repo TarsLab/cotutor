@@ -29,28 +29,6 @@ export function firstUnpassed(parts: PagePart[], passed: string[]) {
   return parts.find(p => p.cells.some(id => !passed.includes(id))) ?? parts[0];
 }
 
-/** 点数列开头接着本行还未完成的空。点题号也从该题未完成的地方接着学。 */
-export function pageEntry(q: Question, start: number, x: number, sceneY: number, passed: string[]) {
-  const { parts, area, groups } = q;
-  const y = (sceneY - area.top) / area.sy;
-  if (x <= 144 || (q.zone === '76-1.5' && y < 823)) return firstUnpassed(parts, passed);
-  if (q.zone === '76-1.5') {
-    const row = groups[y >= 863 ? 1 : 0];
-    return firstUnpassed(parts.filter(p => row.includes(p.cells[0])), passed);
-  }
-  if (q.zone === '76-1.1') {
-    // 指尖落在两行之间时选近的算式，避开 guideHit 对留白默认回第一题的行为。
-    return parts.reduce((best, p) => {
-      const distance = (a: PagePart) => {
-        const box = area.script.targets?.[area.script.methods[0].steps[a.start].hit!]?.[0];
-        return box ? Math.hypot(x - (box[0] + box[2]) / 2, (y - (box[1] + box[3]) / 2) * 2) : Infinity;
-      };
-      return distance(p) < distance(best) ? p : best;
-    });
-  }
-  return parts.find(p => p.start === start) ?? firstUnpassed(parts, passed);
-}
-
 /** 追问只给老师这一算式、琴键题干、一栏或数列当前一行的印刷原图。 */
 export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | undefined {
   if (area.page !== SQUARES_PAGE || part.zone === PIANO_ZONE) return area.box;

@@ -43,7 +43,7 @@
  * 语文正文和三张字词表只预览起读的一截(.bk-read-preview)，朗读时只亮当前字词或短句(.bk-say)，暂停变淡，读完收起。
  * 其他单元预览整块，读完后(read.whole)整块淡淡铺着。字连拼音正片叠底，ReadPart.says 一行一个框。
  * 读到窗外的一句:孩子 READ_IDLE_MS 内没动过手就把窗挪过去,动过就不抢。
- * 有讲解的数学题，手指点题展开孩子的草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
+ * 互动数学题只点题号跟学，正文留给孩子圈画。普通讲稿仍可点题展开草稿。示范期间换临时白纸。原页、草稿各有自己的撤回和清空，其他纸仍用「擦掉」。
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Pdfjs from 'pdfjs-dist';
@@ -52,7 +52,7 @@ import { openPdf } from './pdf.ts';
 import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, cutToolKey, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
-import { guideHit } from '../../chalk/kit/book-guide.ts';
+import { guideHit, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { bookPracticeBox } from '../../chalk/kit/book.ts';
 import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
@@ -62,7 +62,7 @@ import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-squ
 import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, extraPaper, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
-import { practicePage, PageMarks, firstUnpassed, pageEntry, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
+import { practicePage, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
 import { PageGuide } from './book-page-guide.tsx';
@@ -209,6 +209,8 @@ const READ_IDLE_MS = 4000;
 const SAY_PAD = 3;
 /** 动了多少像素以内算轻点 */
 const TAP_PX = 10;
+/** 笔迹采样间距，也用来区分在数学题面上点一下和划一小笔。 */
+const INK_STEP_PX = 2;
 /** 手指按住一个字这么久不挪 = 长按(弹田字格);同 iOS 的长按 */
 const LONG_MS = 500;
 /** 停下来多久才算挪完(报给老师、重画清楚的那一块) */
@@ -1569,6 +1571,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const available = useMemo(() => guides?.filter(g => practiceZones?.includes(g.id)), [guides, practiceZones]);
   const squares = squareLesson(available, tools);
   const questions = useMemo(() => available ? practicePage(available) : [], [available]);
+  // 只拦下已经配齐题号、讲解和答卷的题。即使某一步没给题图划热点，也不能落回普通点读。
+  const onExercise = (x: number, sceneY: number) => {
+    const contains = ({ box: [l, t, r, b], top, sy }: BookGuideArea) =>
+      x >= l && x <= r && sceneY >= top + t * sy && sceneY <= top + b * sy;
+    return (squares && contains(squares.area)) || questions.some(q => contains(q.area));
+  };
   const squareAt = squareIndex(question, squares);
   const squareTutor = squares || questions.length ? gridSession?.tutor : undefined;
   const [voice, setVoice] = useState<GridVoice>();
@@ -1583,11 +1591,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const squarePad = !!pad && !!squares?.cells.includes(pad.id);
   const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions);
   const groupEl = useRef<HTMLDivElement>(null);
-  const [learning, setLearning] = useState<string>();
+  const [learning, setLearning] = useState<{ key: string; cell?: string }>();
   const [writingCell, setWritingCell] = useState('');
-  useLayoutEffect(() => { setLearning(undefined); }, [geoKey, page?.id]);
+  useLayoutEffect(() => {
+    setLearning(undefined);
+    window.clearTimeout(lastTap.current?.timer);
+    lastTap.current = null;
+  }, [geoKey, page?.id]);
   const selected = !follow && !squarePad && !read?.guide ? questions.find(q => q.parts.some(p => pad
-    ? p.cells.includes(pad.id) : p.key === learning)) : undefined;
+    ? p.cells.includes(pad.id) : p.key === learning?.key)) : undefined;
   const group = selected?.groups.findIndex(ids => pad && ids.includes(pad.id)) ?? -1;
   const groupIds = squarePad ? squares?.cells : selected?.groups[group];
   // 连线、翻卡和自拟问题的答卷没有印刷空格。仅在打开答卷时用题框定位，不给课本叠一块可写区域。
@@ -1598,7 +1610,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     return { id, kind: 'blank', box: [l, top + t * sy, r, top + b * sy] };
   };
   const groupCells = groupIds?.map(id => paperCell(id)!);
-  const part = pad ? selected?.parts.slice().reverse().find(p => p.cells.includes(writingCell)) : selected?.parts.find(p => p.key === learning);
+  // 同一空可能同时关联看图总讲、整组演示和单独一问。答卷优先选这一空的专讲，其次选离作答最近的演示。
+  const matches = pad && selected ? selected.parts.filter(p => p.cells.includes(writingCell)).reverse() : [];
+  const part = pad ? matches.find(p => p.cells.length === 1) ?? matches[0]
+    : selected?.parts.find(p => p.key === learning?.key);
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const writingGroup = squarePad ? 0 : group;
   const newLesson = selected && selected.area.page !== SQUARES_PAGE;
@@ -1614,7 +1629,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [page?.id, squareTop, onSquareFocus]);
   const grading = useSquareGrade(squares ? gridSession : undefined, page?.id, geo.current?.revision);
   const squareIndexNow = squarePad && squares ? squares.cells.indexOf(writingCell) : squareAt;
-  const squareCell = part ? pad ? writingCell : part.cells[0] : squares?.cells[squareIndexNow];
+  const squareCell = part ? pad ? writingCell : learning?.cell ?? part.cells[0] : squares?.cells[squareIndexNow];
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
   const remember = selected ? grades[selected.zone].remember : grading.remember;
@@ -1635,7 +1650,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const leavePageGuide = (write: boolean) => {
     setLearning(undefined);
     if (!write || !part) return;
-    const id = part.cells.find(id => !grades[part.zone].passed.includes(id)) ?? part.cells[0];
+    const id = learning?.cell ?? part.cells.find(id => !grades[part.zone].passed.includes(id)) ?? part.cells[0];
     const cell = paperCell(id);
     if (cell) openPad(cell);
   };
@@ -1646,7 +1661,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (zone === '79-1.3') more.push(CAKE_QUESTION);
     return [...more, ...q.groups.flat()].some(id => page?.kid.cells?.[id]?.length);
   };
+  // 手指轻点在等双击或等书页材料时，新的明确操作优先。
+  const cancelBookTap = () => {
+    window.clearTimeout(lastTap.current?.timer);
+    lastTap.current = null;
+    if (geo.current) {
+      delete geo.current.pendingBookTap;
+      delete geo.current.pendingPad;
+    }
+  };
   const openQuestion = (zone: string, group?: number) => {
+    if (pen.current) return;
+    cancelBookTap();
     const q = questions.find(q => q.zone === zone);
     if (!q) return;
     const ids = group == null ? q.groups.flat() : q.groups[group];
@@ -1655,7 +1681,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 书上的题号接着第一处还没过的空。答卷上点题号，先讲孩子正在写的那一格。 */
   const learnNumber = (zone: string) => {
-    if (!page) return;
+    if (!page || pen.current) return;
+    cancelBookTap();
     voice?.unlock();
     if (padCell.current) closePad();
     if (squares && zone === squares.area.id) {
@@ -1668,8 +1695,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!q) return;
     unpickHere(true);
     if (practice) onPractice?.(page.id);
-    const current = pad && q.parts.slice().reverse().find(p => p.cells.includes(writingCell));
-    setLearning((current ?? firstUnpassed(q.parts, grades[zone].passed)).key);
+    const current = pad && part?.zone === zone ? part : undefined;
+    setLearning(current ? { key: current.key, cell: writingCell } : { key: firstUnpassed(q.parts, grades[zone].passed).key });
   };
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
@@ -2031,7 +2058,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const zoneHinted = useRef<{ id: string; mode: 'press' | 'hover' } | null>(null);
   /** 单击这一点会念哪一块:点读一块开着、不是能写的格、不是点读的一截(那两样先),框住它的最小的一块 */
   const zoneAt = (sx: number, sy: number): SayZone | null => {
-    if (!readNow.current.hear || !sayZones.current.length || cellAt(sx, sy)) return null;
+    if (!readNow.current.hear || !sayZones.current.length || onExercise(sx, sy) || cellAt(sx, sy)) return null;
     if (readNow.current.on && readClauseAt(readParts.current, sx, sy)) return null;
     return sayZoneAt(sayZones.current, sx, sy);
   };
@@ -2054,7 +2081,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const clauseAt = (x: number, y: number): { k: number; s: number } | null => {
     if (!readNow.current.on) return null;
     const [sx, sy] = toScene(x, y);
-    return readClauseAt(readParts.current, sx, sy);
+    return onExercise(sx, sy) ? null : readClauseAt(readParts.current, sx, sy);
   };
   /** 按着的那一截描一圈(null = 拿掉) */
   const readPressShow = (h: { k: number; s: number } | null): void => {
@@ -2171,13 +2198,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (cellHinted.current?.mode === 'press') cellHint(null, 'press');
     if (zoneHinted.current?.mode === 'press') zoneHint(null, 'press');
     if (padCell.current && !padDirty.current) closePad();
-    lastTap.current && window.clearTimeout(lastTap.current.timer);
-    lastTap.current = null;
+    cancelBookTap();
     pickHit(hit);
     return true;
   };
   /** 轻点:盖住的拼音揭开 → 能写的格开写字卡 → (老师请着点时)点字 → 一截(读) → 写了念法的一块(念);都不是就收卡。笔不选截、不点块、不点字 */
   const tap = (x: number, y: number, byPen = false): void => {
+    if (focusArea) return;
     if (choosing) { setChoosing(''); return; }
     if (nextHit(x, y) || blankHit(x, y)) return;
     const [sx, sy] = toScene(x, y);
@@ -2205,8 +2232,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (sy > playingGuide.top + playingGuide.box[3] * playingGuide.sy && sy <= frame[3]) return;
     }
     if ((example && sy >= exampleTop) || (draft && stripLay && sy >= stripLay.rect[1])) return;
-    // 原书括号很小，指尖点在括号上也开这一格，避免误入整题讲解。
-    const cell = cellAt(sx, sy) ?? ((squares || questions.length > 0) && cellsHere().find(c => {
+    // 原书括号很小，给指尖留余量。笔尖落在空格外仍可做记号。
+    const cell = cellAt(sx, sy) ?? (!byPen && (squares || questions.length > 0) && cellsHere().find(c => {
       if (questions.some(q => q.parts.some(p => p.cells.includes(c.id)))) {
         const [l, t, r, b] = c.box;
         const dx = Math.min(9, Math.max(3, (44 / cam.current.s - r + l) / 2));
@@ -2224,23 +2251,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (padCell.current) closePad();
     // 老师请着点([[请 点]]):轻点一个字照旧点中它
     const g = geo.current;
-    if (g && !g.linesDone && !byPen && !readonly && guideOn && page?.kind === 'book' && (page.layout === 'math' || readNow.current.read?.reader !== undefined)) {
+    if (g && !partsReady && !byPen && !readonly && guideOn && page?.kind === 'book' && (page.layout === 'math' || readNow.current.read?.reader !== undefined)) {
       g.pendingBookTap = { x: sx, y: sy, hand: lastHand.current };
       return;
     }
     const asked = !byPen && canPick && !readonly && g ? bookPick(g.lines, g.sheets, sx, sy) : null;
     if (asked) { pickHit(asked); return; }
-    if ((!byPen || squares || questions.length) && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
+    if (onExercise(sx, sy)) return;
+    if (!byPen && !readonly && guideOn && page?.kind === 'book' && page.layout === 'math') {
       const hit = guideHit(g?.guides ?? [], sx, sy);
-      const q = hit && questions.find(q => q.zone === hit.id);
-      if (q && hit && !read?.guide) {
-        voice?.unlock();
-        unpickHere(true);
-        if (practice) onPractice?.(page.id);
-        setLearning(pageEntry(q, hit.start, sx, sy, grades[q.zone].passed).key);
-        return;
-      }
-      if (byPen && hit?.id !== squares?.area.id) return;
       if (hit && startGuide(hit.id, hit.start)) return;
     }
     if (!byPen && !readonly && page?.kind === 'book' && readNow.current.read?.reader !== undefined) {
@@ -2255,6 +2274,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (z) zoneTap(z);
   };
 
+  // 等双击期间可能刚好装好互动题。按触发时的题号和空格决定这次轻点。
+  const latestTap = useRef(tap);
+  latestTap.current = tap;
   /** 手指轻点:等一下看是不是双击;双击切窗的大小,不是双击就照轻点 */
   const fingerTap = (x: number, y: number): void => {
     const L = lastTap.current, now = performance.now();
@@ -2265,7 +2287,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return;
     }
     if (L) { window.clearTimeout(L.timer); tap(L.x, L.y); }
-    lastTap.current = { t: now, x, y, timer: window.setTimeout(() => { lastTap.current = null; tap(x, y); }, DOUBLE_MS) };
+    lastTap.current = { t: now, x, y, timer: window.setTimeout(() => { lastTap.current = null; latestTap.current(x, y); }, DOUBLE_MS) };
   };
   /** 双击:页宽 ↔ 两倍,点的那一点留在手指底下 */
   const toggleZoom = (x: number, y: number): void => {
@@ -2319,6 +2341,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     // 目录上笔、鼠标都当手指(只滚和点一项)
     if (!tocNow.current.on && (e.pointerType === 'pen' || (mousePen && e.pointerType === 'mouse' && canMark))) {
       // 笔:写画(开放了圈、画);点一下当轻点
+      if (squares || questions.length) cancelBookTap();
       touchId.current = null; gesture.current = null;
       try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
       const p = toScene(e.clientX, e.clientY);
@@ -2394,7 +2417,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (!p.ok) return;
       const q = toScene(e.clientX, e.clientY);
       const last = p.pts[p.pts.length - 1];
-      if (Math.hypot(q[0] - last[0], q[1] - last[1]) * cam.current.s < 2) return;
+      if (Math.hypot(q[0] - last[0], q[1] - last[1]) * cam.current.s < INK_STEP_PX) return;
       p.pts.push(q);
       p.el.setAttribute('d', pathD(p.pts));
       return;
@@ -2418,8 +2441,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       pen.current = null;
       setDrawing(false);
       p.el.remove();
-      const tiny = Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < TAP_PX && p.pts.length < 6;
-      if (tiny || !p.ok) { if (tiny && !p.dismiss && !ribbonHit(e.clientX, e.clientY)) tap(e.clientX, e.clientY, e.pointerType === 'pen'); settled(); return; }
+      // 互动题上从落笔处判定手势。达到采样距离就是一笔，短划的末端碰到空格也不开答卷。
+      const exercise = onExercise(...p.pts[0]);
+      const distance = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
+      const tiny = exercise ? distance < INK_STEP_PX && p.pts.length === 1 : distance < TAP_PX && p.pts.length < 6;
+      if (tiny || !p.ok) {
+        if (tiny && e.type === 'pointerup' && !p.dismiss && !ribbonHit(e.clientX, e.clientY)) {
+          tap(exercise ? p.x0 : e.clientX, exercise ? p.y0 : e.clientY, e.pointerType === 'pen');
+        }
+        settled(); return;
+      }
+      if (exercise && p.pts.length === 1 && e.type === 'pointerup') p.pts.push(toScene(e.clientX, e.clientY));
       // 讲解纸上的涂画只随这次演示显示，不能写到底下那道题里。
       if (p.temporary) { p.temporary.append(p.el); settled(); return; }
       const step = Math.ceil(p.pts.length / LESSON_INK_POINTS);

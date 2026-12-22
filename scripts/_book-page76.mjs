@@ -1,12 +1,12 @@
 /**
  * 第 76 页除三图外的四道题，由 probe-book-explanation.mjs --squares --page76 启动。
- * 临时家庭中真实进课、按原书触点跟做、画出模拟笔迹、交题。认图替身抄写数字或整张琴键答卷，判分和勋章走家庭服务。
+ * 临时家庭中真实进课、点题号跟做、画出模拟笔迹、交题。认图替身抄写数字或整张琴键答卷，判分和勋章走家庭服务。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pageGroups } from '../src/schema/book-squares.ts';
-import { breakGesture, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
+import { pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
+import { breakGesture, checkBodyTap, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
 const pianoSheet = { work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] };
@@ -191,6 +191,9 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       await page.waitForTimeout(300);
       allowMaterial.resolve();
     }
+    await checkBodyTap(page, stage, zone(n));
+    const [x, y] = questionAnchor(zone(n), questions[n - 1].box);
+    await tapBox([x, y, x, y], false);
     await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"]').waitFor({ timeout: 9000 });
     assert.equal(await stage.locator('.bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad').count(), 0);
     assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);
@@ -542,6 +545,15 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await start(4, 0, [224, 650, 274, 661]);
     await guide.locator('.bk-page-exit').tap();
     await guide.waitFor({ state: 'detached' });
+    // 三栏都还没答，点右栏第二空再点答卷题号，应直接讲右栏，讲完仍选中第二空。
+    await direct(4, 2, 1);
+    await pad.locator('.bk-paper-number').tap();
+    await stage.locator('.bk-page-guide[data-zone="76-1.4"][data-start="5"]').waitFor({ timeout: 9000 });
+    await swipe(0, 'left', '选空求助减一组');
+    await swipe(1, 'right', '选空求助添一组');
+    await writing(4, 2, 1);
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
     await direct(4, 0);
     await send(4, 0, '左栏');
     await direct(4, 1);

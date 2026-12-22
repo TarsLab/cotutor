@@ -328,7 +328,7 @@ async function probe() {
     const fold = stage.locator('.bk-fold');
     if (await fold.isVisible()) { await fold.tap(); await fold.waitFor({ state: 'detached' }); }
   }
-  async function tapBox(box, explain = true) {
+  async function bookPoint(box) {
     if (await guide.isVisible()) {
       await page.locator('#st-guide-close').tap();
       await guide.waitFor({ state: 'detached' });
@@ -350,6 +350,10 @@ async function probe() {
       pos = await point();
     }
     assert.ok(pos.onPaper, '手指能点到这道原题');
+    return pos;
+  }
+  async function tapBox(box, explain = true) {
+    const pos = await bookPoint(box);
     await page.touchscreen.tap(pos.x, pos.y);
     if (explain) {
       await stage.locator('.bk-grid-options, .bk-explain').first().waitFor({ timeout: 6000 });
@@ -360,7 +364,7 @@ async function probe() {
   if (mathPage) {
     allowMaterial.resolve();
     try {
-      return await probeLesson({ page, stage, shot, engine, tile, mathPage, tapBox, dragGrid, failures,
+      return await probeLesson({ page, stage, shot, engine, tile, mathPage, tapBox, bookPoint, dragGrid, failures,
         speak: inkHttp ? undefined : speak, sheet: material.find(p => p.page === mathPage + 5) });
     } catch (error) {
       await shot('失败');

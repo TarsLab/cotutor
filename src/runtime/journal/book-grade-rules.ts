@@ -6,14 +6,28 @@ import { isDeepStrictEqual } from 'node:util';
 import { activityPlan, bookPlan } from '../../schema/book-activity.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { num } from '../../schema/book-lesson-story.ts';
-import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
-import { teachingProblems, walkZones, type BookInk, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
-export type SquareRule = { zone: string; answers: ReadonlyMap<string, string> };
+export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
+
+/** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
+export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending' }) {
+  switch (result.verdict) {
+    case 'correct': return result.medal ? rule.feedback?.complete ?? '这一题完成啦！' : '这部分写好啦，接着写吧！';
+    case 'retry': return rule.feedback?.retry ?? '再对照题目想一想吧。';
+    case 'unclear': return '有些笔迹我没看清，能再写一次吗？';
+    case 'unit': return '看看得数后面，单位写合适了吗？';
+    case 'calculation': return '再算一算，看看等号两边是不是一样多。';
+    case 'equation': return rule.feedback?.retry ?? '看看算式和题目里的数量能不能对上。';
+    case 'answer': return '对照算式，看看答句里的数。';
+    case 'unavailable': return '你的笔迹还在，稍后再交一次吧。';
+  }
+}
 
 export function gradingRows(zone: string) {
   return pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
@@ -88,7 +102,9 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   if (q.teacher?.activity) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
-  } else if (activity) return;
+  } else if (activity || q.teacher?.feedback) return;
+  const feedback = q.teacher?.feedback;
+  const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(feedback && { feedback }) });
   if (plan) {
     if (method.id !== plan.method || !q.teacher?.prep?.some(p => p.method === method.id) ||
         starts.length !== plan.starts.length || starts.some((v, i) => v !== plan.starts[i])) return;
@@ -96,11 +112,11 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     if (plan.layout === 'game') {
       const [a, b] = plan.card, total = a * b;
       const lines = [a + '×' + b + '=' + total, b + '×' + a + '=' + total, total + '÷' + a + '=' + b, total + '÷' + b + '=' + a];
-      return { zone, answers: new Map(ids.map((id, i) => [id, lines[i]])) };
+      return rule(new Map(ids.map((id, i) => [id, lines[i]])));
     }
     if (plan.layout === 'meaning') {
       const values = ['4', '8', '8', '4', '4', '8'];
-      return { zone, answers: new Map(ids.map((id, i) => [id, values[i]])) };
+      return rule(new Map(ids.map((id, i) => [id, values[i]])));
     }
   }
   if (zone === LINKS) {
@@ -108,16 +124,16 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     if (tool?.mode !== 'links' || tool.flowers.length !== ids.length || lines?.length !== ids.length) return;
     const pairs = lines.map(([, flower]) => tool.flowers.findIndex(f => f.name === flower));
     if (pairs.includes(-1) || new Set(pairs).size !== ids.length) return;
-    return { zone, answers: new Map(ids.map((id, i) => [id, String(pairs[i])])) };
+    return rule(new Map(ids.map((id, i) => [id, String(pairs[i])])));
   }
   if (zone === CARDS) {
     if (method.id !== '翻卡') return;
-    return { zone, answers: new Map([[ids[0], String(4 * 7)]]) };
+    return rule(new Map([[ids[0], String(4 * 7)]]));
   }
   if (zone === CAKE) {
     const cue = method.steps[0].tool;
     if (cue?.kind !== 'mark' || cue.items.length !== 7 || q.explanation?.targets?.第一盘的三颗草莓?.length !== 3) return;
-    return { zone, answers: new Map([[ids[0], '7块蛋糕，每块3颗草莓']]) };
+    return rule(new Map([[ids[0], '7块蛋糕，每块3颗草莓']]));
   }
   if (q.regions?.length !== cells.length || !cells.every(id =>
     q.regions?.some(r => r.id === id && r.kind === 'write' && r.cell === 'blank'))) return;
@@ -135,7 +151,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     } else if (!/^\d{1,2}$/.test(value)) return;
     answers.set(ids[i], value);
   }
-  return { zone, answers };
+  return rule(answers);
 }
 
 export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {

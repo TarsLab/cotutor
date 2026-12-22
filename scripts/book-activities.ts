@@ -60,6 +60,9 @@ if (option === '--check') {
       if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
       const rule = squareRule(sheet, q.id);
       if (!rule) throw new Error(q.id + '：未通过交题规则');
+      if (content.revision >= 19 && (!rule.feedback || rule.feedback.complete !== q.teacher.feedback?.complete ||
+          rule.feedback.retry !== q.teacher.feedback.retry))
+        throw new Error(q.id + '：批改时找不到对应的整题讲评和再试提醒');
       for (const id of rule.answers.keys()) {
         if (cells.has(id)) throw new Error(q.id + '：同页多题使用同一个作答格 ' + id);
         cells.add(id);

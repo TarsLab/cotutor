@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "6a3c066b2082bad70c255cf78adc51845c8ae8477eb2c96a1107363b25328c17",
+  "sha256": "5aa50503a019512b08aa1fef803d348670c1dad0c5882a9eee61fc08f12db420",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 18,
+    "revision": 19,
     "layout": "math",
     "toc": [
       5
@@ -1320,6 +1320,10 @@
                       137
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "两个乘数换了位置，积还是一样的！",
+                    "retry": "找一找，哪道算式和这道题只是两个乘数换了位置？"
                   }
                 },
                 "explanation": {
@@ -1729,6 +1733,10 @@
                     ],
                     "whole": true,
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "两个星期十四天，再添一个星期，就是二十一天！",
+                    "retry": "在日历上指一指，一整行有几天，这次要数几行？"
                   }
                 },
                 "explanation": {
@@ -2086,6 +2094,10 @@
                     "pencil": 518,
                     "extra": true,
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "每片荷叶都连到了它的积，线交叉也没关系！",
+                    "retry": "从这片荷叶出发，念一句口诀，再顺着线看花上的数。"
                   }
                 },
                 "explanation": {
@@ -2423,6 +2435,10 @@
                 "pencil": 751,
                 "extra": true,
                 "layout": "custom"
+              },
+              "feedback": {
+                "complete": "这回翻到四和七，正好用四七二十八！",
+                "retry": "看看这次翻出的两张卡，想想这两个数在哪句口诀里。"
               }
             },
             "explanation": {
@@ -4286,6 +4302,10 @@
                       ]
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "六乘七和七乘六都得四十二，一句口诀能算两道题！",
+                    "retry": "指着这两个乘数，想想哪句口诀能把它们连起来。"
                   }
                 },
                 "explanation": {
@@ -4750,6 +4770,10 @@
                     ],
                     "whole": true,
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "同样是七组，七个七是四十九个白键，七个五是三十五个黑键！",
+                    "retry": "先看一组里同一种颜色的琴键有几个，再对照算式和答句。"
                   }
                 },
                 "explanation": {
@@ -5223,6 +5247,10 @@
                       ]
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "左图和中图都是三十二格，方格只挪了位置，总数没变！",
+                    "retry": "从上往下指一指，每排有几格，有没有漏掉或数了两次的格子？"
                   }
                 },
                 "explanation": {
@@ -5786,6 +5814,10 @@
                       ]
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "添一整组，组数就多一，拿走一整组，组数就少一！",
+                    "retry": "看看每组有几个，添上或拿走的够不够一整组？"
                   }
                 },
                 "explanation": {
@@ -6426,6 +6458,10 @@
                       ]
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "上面每次多七，下面每次少八，两排数各有各的规律！",
+                    "retry": "先比较这一排开头的两个数，是往大了跳还是往小了跳？"
                   }
                 },
                 "explanation": {
@@ -9029,6 +9065,10 @@
                       158
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "从一个九数到九个九，外圈的数每次都多九！",
+                    "retry": "从花心朝外指，看看这片花瓣内圈的数是几。"
                   }
                 },
                 "explanation": {
@@ -9543,6 +9583,10 @@
                     ],
                     "whole": true,
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "一条小鱼用七块，一组积木用九块，数清一组就能算出全部！",
+                    "retry": "先挑一条小鱼或一组积木，数一数它用了几块。"
                   }
                 },
                 "explanation": {
@@ -9769,6 +9813,10 @@
                     "pencil": 713,
                     "extra": true,
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "你提的问题里，每个蛋糕上要数的东西一样多，正好可以用乘法！",
+                    "retry": "再读读自己的问题，一个蛋糕上要数什么，这次要数几个蛋糕？"
                   }
                 },
                 "explanation": {
@@ -10147,6 +10195,10 @@
                       792
                     ],
                     "layout": "custom"
+                  },
+                  "feedback": {
+                    "complete": "看前两题，九乘七得六十三，三乘七得二十一，缺的都是七！",
+                    "retry": "看看等号右边的积，想想哪句口诀里还有左边已知的乘数。"
                   }
                 },
                 "explanation": {
@@ -11390,6 +11442,10 @@
                 "long": [
                   "81-格18"
                 ]
+              },
+              "feedback": {
+                "complete": "同一句七八五十六，横着看有八行，竖着看有七列！",
+                "retry": "先数一行，再数一列，想想哪句口诀能把它们和总格数连起来。"
               }
             },
             "explanation": {
@@ -11787,6 +11843,10 @@
                     "heading": "看图说一说，每道算式表示什么意思？",
                     "badge": "1",
                     "layout": "meaning"
+                  },
+                  "feedback": {
+                    "complete": "这三十二个圆片，八个一组能分四组，四个一组就能分八组！",
+                    "retry": "用手在图上圈出一组，再分清哪个数说每组几个，哪个数说有几组。"
                   }
                 },
                 "explanation": {
@@ -12354,6 +12414,10 @@
                         7
                       ]
                     ]
+                  },
+                  "feedback": {
+                    "complete": "每一组里，用积除以一个乘数，就得到了另一个乘数！",
+                    "retry": "对照同一组的乘法看看，两道除法分别在找哪个数？"
                   }
                 },
                 "explanation": {
@@ -12909,6 +12973,10 @@
                     "heading": "方框里填几？",
                     "badge": "3",
                     "layout": "missing"
+                  },
+                  "feedback": {
+                    "complete": "乘法里缺的乘数，除法里要找的商，都能用乘法口诀找到！",
+                    "retry": "把你填的数放回算式，试着用乘法口诀验一验。"
                   }
                 },
                 "explanation": {
@@ -13246,6 +13314,10 @@
                 "long": [
                   "82-格10"
                 ]
+              },
+              "feedback": {
+                "complete": "六九五十四，九格一行有六行，六格一列有九列！",
+                "retry": "看看这一行有几格，再看看这一列有几格，把它们放进同一句口诀里。"
               }
             },
             "explanation": {
@@ -13833,6 +13905,10 @@
                         3
                       ]
                     ]
+                  },
+                  "feedback": {
+                    "complete": "九乘三得二十七，二十七除以三和除以九，就把两个乘数都找回来了！",
+                    "retry": "同一组的算式共用一句口诀，换了除数，要找的数也换了吗？"
                   }
                 },
                 "explanation": {
@@ -14414,6 +14490,10 @@
                     "heading": "看箭头，填一填。",
                     "badge": "2",
                     "layout": "machine"
+                  },
+                  "feedback": {
+                    "complete": "把左边的得数乘八，右边的乘九，就能找回箭头前面的数！",
+                    "retry": "沿着这一行的箭头往前看，再抬头找找这台机器要除以几。"
                   }
                 },
                 "explanation": {
@@ -14868,6 +14948,10 @@
                   4,
                   7
                 ]
+              },
+              "feedback": {
+                "complete": "四七二十八，一句口诀写出了两道乘法和两道除法！",
+                "retry": "对照手里这张卡，看看两道乘法和两道除法有没有写重复的。"
               }
             },
             "explanation": {

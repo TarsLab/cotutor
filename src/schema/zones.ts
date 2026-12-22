@@ -114,6 +114,10 @@ export const GuideTeachingSchema = z.strictObject({
 export type GuideTeaching = z.infer<typeof GuideTeachingSchema>;
 export type GuideTeachingPart = GuideTeaching['parts'][number];
 
+/** 独立交卷后只取一句。整题完成前不下发可能带有答数的讲评。 */
+export const GuideFeedbackSchema = z.strictObject({ complete: singleLine(60), retry: singleLine(60) });
+export type GuideFeedback = z.infer<typeof GuideFeedbackSchema>;
+
 /** 仅在本地用于查找讲法。speech 可能含完整解答，给老师的上下文只摘名称、出处和备课短句。 */
 export interface GuideMethod {
   page: number;
@@ -129,6 +133,7 @@ const BookTeacherSchema = ZoneTeacherSchema.extend({
   cues: GuideCuesSchema.optional(),
   teaching: GuideTeachingSchema.optional(),
   activity: GuideActivitySchema.optional(),
+  feedback: GuideFeedbackSchema.optional(),
 });
 
 export function prepProblems(prep: readonly GuidePrep[], explanation?: BookExplanation): string[] {
@@ -284,7 +289,7 @@ export function zonePageProblems(p: ZonePage): string[] {
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
-    if (z.teacher?.activity) out.push(...activityProblems(z).map(s => w + '：' + s));
+    if (z.teacher?.activity || z.teacher?.feedback) out.push(...activityProblems(z).map(s => w + '：' + s));
     if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
     if (parent && !inside(z.box, parent.box)) out.push(`${w}:出了「${parent.label}」的框`);
     // 字行可以没有宽(取出来宽是 0 的乱码行),不能倒过来

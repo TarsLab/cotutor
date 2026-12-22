@@ -1,15 +1,18 @@
 /**
- * 数学课本的手势配音。跟学时才取当前小问的声音，开书和独立作答不合成。
+ * 数学课本的手势配音。跟学只取当前小问，交卷只读本次批改返回的一句，开书不合成。
  * 提前取后两句，滑过几格按顺序念。断网或超时仍留一拍看数字，避免临时换成别的声音。
  * 孩子提问时下载可以继续，播放、保底时钟和演示一起暂停，收起后迟到的音频一律丢弃。
  */
 import { pageCues } from '../../schema/book-grid-voice.ts';
+import type { PaperFeedback } from '../../schema/book-squares.ts';
 
 export class GridVoice {
   private readonly tutor: string;
   private readonly queue: { text: string; done(): void }[] = [];
   private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
-  private lesson?: { zone: string; start: number; cues: string[]; controller: AbortController };
+  private lesson?: { zone: string; start: number; cues: string[] };
+  private loading?: AbortController;
+  private bell?: GainNode;
   private disposed = false;
   private ctx?: AudioContext;
   private cancel?: () => void;
@@ -24,21 +27,52 @@ export class GridVoice {
     if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start)) return;
     this.stop();
     this.unlock();
-    this.lesson = { zone, start, cues: pageCues(zone, start), controller: new AbortController() };
+    this.lesson = { zone, start, cues: pageCues(zone, start) };
     this.preload(0);
   }
 
-  private preload(at: number) {
+  private load(text: string, params: Record<string, string>) {
     const ctx = this.ctx;
-    if (!this.lesson || !ctx || at < 0) return;
-    const { zone, start, cues, controller } = this.lesson;
+    if (!ctx || this.clips.has(text)) return;
+    const { signal } = this.loading ??= new AbortController();
+    const query = new URLSearchParams({ tutor: this.tutor, ...params });
+    this.clips.set(text, fetch('/api/kid/textbook/grid-voice?' + query, { signal })
+      .then(async res => res.status === 200 ? ctx.decodeAudioData(await res.arrayBuffer()) : undefined)
+      .catch(() => undefined));
+  }
+
+  private preload(at: number) {
+    if (!this.lesson || at < 0) return;
+    const { zone, start, cues } = this.lesson;
     for (let i = at; i < Math.min(at + 3, cues.length); i++) {
-      const text = cues[i];
-      if (this.clips.has(text)) continue;
-      const query = new URLSearchParams({ tutor: this.tutor, zone, start: String(start), cue: String(i) });
-      this.clips.set(text, fetch('/api/kid/textbook/grid-voice?' + query, { signal: controller.signal })
-        .then(async res => res.status === 200 ? ctx.decodeAudioData(await res.arrayBuffer()) : undefined)
-        .catch(() => undefined));
+      this.load(cues[i], { zone, start: String(start), cue: String(i) });
+    }
+  }
+
+  feedback({ text, voice }: PaperFeedback) {
+    if (this.disposed || !voice) return;
+    this.stop();
+    this.unlock();
+    this.load(text, { feedback: voice });
+    void this.speak(text);
+  }
+
+  /** 两声短音只在答卷上新得章时响，和老师的声音一起随离开而停。 */
+  award() {
+    const ctx = this.ctx;
+    if (!ctx || this.disposed || this.paused || ctx.state !== 'running') return;
+    const bell = this.bell = ctx.createGain();
+    bell.connect(ctx.destination);
+    const start = ctx.currentTime;
+    for (const [i, hz] of [659, 988].entries()) {
+      const note = ctx.createOscillator(), at = start + i * .11;
+      note.frequency.value = hz;
+      note.connect(bell);
+      bell.gain.setValueAtTime(0, at);
+      bell.gain.linearRampToValueAtTime(.045, at + .012);
+      bell.gain.exponentialRampToValueAtTime(.0001, at + (i ? .28 : .1));
+      note.start(at);
+      note.stop(at + (i ? .3 : .105));
     }
   }
 
@@ -147,7 +181,7 @@ export class GridVoice {
       }
     };
     // 只短等首次合成。超时或收起后这一句不能在后面的格子上突然响起来。
-    cancelTimer = this.after(3200, stop);
+    cancelTimer = this.after(this.lesson ? 3200 : 8500, stop);
     void clip.then(buffer => {
       if (this.cancel !== stop) return;
       cancelTimer?.();
@@ -158,7 +192,10 @@ export class GridVoice {
   }
 
   stop() {
-    this.lesson?.controller.abort();
+    this.loading?.abort();
+    this.loading = undefined;
+    this.bell?.disconnect();
+    this.bell = undefined;
     this.lesson = undefined;
     this.clips.clear();
     const waiting = this.queue.splice(0);

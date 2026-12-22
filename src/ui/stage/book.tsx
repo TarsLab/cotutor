@@ -1640,7 +1640,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
   const remember = selected ? grades[selected.zone].remember : grading.remember;
-  const message = grading.message ?? Object.values(grades).find(g => g.message)?.message;
+  // 孩子可能从最后一组进来，下一组回到还没写完的地方。
+  const nextGroup = selected && group >= 0 ? selected.groups.map((_, i) => (group + i + 1) % selected.groups.length)
+    .find(i => i !== group && selected.groups[i].some(id => !grades[selected.zone].passed.includes(id))) : undefined;
   const squareProgress = useCallback((progress: SquareProgress) => {
     if (!page || !squareCell || !squareKey || squareTop === undefined || squareBottom === undefined) return;
     if (part) pageHelp(part, progress, remember);
@@ -3167,18 +3169,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {ribbonSheet && undo ? <button type="button" ref={undoEl} className={`bk-rb-undo${undo === 2 ? ' out' : ''}`} onClick={() => { undoStop(); setUndo(0); onBookmarkUndo?.(); }}>{icon('<path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>')}放错了</button> : null}
         {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
-        {!pad && !focusArea && message && <div className="bk-square-result" role="status">{message}</div>}
-        {pad && selected?.zone === PIANO_ZONE && groupCells?.every(Boolean) ? <PianoPad key={pad.id} ref={groupEl}
+        {pad && selected?.zone === PIANO_ZONE && groupCells?.every(Boolean) ? <PianoPad key={pad.id} ref={groupEl} voice={voice}
           start={pad.id} written={page?.kid.cells} grade={grades[PIANO_ZONE]} onGuide={() => learnNumber(PIANO_ZONE)}
           onWrite={writeInGroup}
           save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
-        : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={pad.id} ref={groupEl}
+        : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={pad.id} ref={groupEl} voice={voice}
           zone={writingZone} group={writingGroup} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           size={geo.current?.blankSizes?.[writingZone]?.[writingGroup] ?? 'wide'}
           start={pad.id} cells={groupCells} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
           onGuide={() => learnNumber(writingZone)}
-          onNext={selected && group + 1 < selected.groups.length ? () => openQuestion(writingZone, group + 1) : undefined}
+          onNext={nextGroup !== undefined ? () => openQuestion(writingZone, nextGroup) : undefined}
           onWrite={writeInGroup} save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
         : pad ? <CellPad key={pad.id} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'}

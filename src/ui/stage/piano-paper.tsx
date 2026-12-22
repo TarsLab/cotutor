@@ -3,9 +3,11 @@
  * 在原题上可以圈画，题下整张白纸供自由列式，只有答句的两个数需要对齐课本上已有的空。
  */
 import { PaperActions } from './book-paper-actions.tsx';
+import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
+import type { GridVoice } from './book-grid-voice.ts';
 import { forwardRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
-import { PIANO_MARKS, PIANO_WORK, PIANO_ZONE, pageParts, type PaperVerdict } from '../../schema/book-squares.ts';
+import { PIANO_MARKS, PIANO_WORK, PIANO_ZONE, pageParts } from '../../schema/book-squares.ts';
 import { PaperKeys, PianoHeading } from './book-piano.tsx';
 import type { useSquareGrade } from './book-square-grade.ts';
 import { WRITE_INK } from './cell-pad.tsx';
@@ -67,35 +69,28 @@ export function drawPianoPaper(ctx: CanvasRenderingContext2D, root: HTMLElement,
   }
 }
 
-const feedback: Record<Exclude<PaperVerdict, 'correct'>, string> = {
-  unit: '检查一下，两道算式的得数后面都写单位了吗？',
-  equation: '再看看白键和黑键各是怎样列式的。',
-  calculation: '再算一算，看看等号两边是不是一样多。',
-  answer: '对着两道算式，看看答句里的白键和黑键。',
-  retry: '再看看每组有多少个，一共有几组。',
-  unclear: '有些笔迹没看清，可以擦掉那一笔再写。',
-  unavailable: '老师还没收到，请再交一次。',
-};
-
 interface Props {
+  voice?: GridVoice;
   start: string; written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
   onSubmit(): void; onClose(): void; onGuide?(): void;
 }
 
-export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ start, written, grade, onWrite, save, onSubmit, onClose, onGuide }, ref) {
+export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ start, written, grade, voice, onWrite, save, onSubmit, onClose, onGuide }, ref) {
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
   const readOnly = grade.medal && !editing;
-  const [pending, setPending] = useState(false);
+  const { reply, pending, submit, dismiss, showMedal } = usePaperFeedback(voice, grade.medal);
   const [message, setMessage] = useState('');
   const [revise, setRevise] = useState(false);
   const { ink, pen, down, move, end, pencil } = usePaperPen({
     written, pending, readOnly, targets: [PIANO_MARKS, PIANO_WORK, ...cells],
+    editOnDown() { dismiss(); setEditing(true); },
     onActive(id) { if (cells.includes(id)) { setActive(id); onWrite(id); } },
     onFull() { setMessage('纸上写满了，可以用橡皮擦一擦。'); },
     onSave(id, strokes) {
       if (id !== PIANO_MARKS) {
+        dismiss();
         setMessage(''); setRevise(false);
         grade.invalidate(cells);
         if (id === PIANO_WORK) onWrite(active);
@@ -109,26 +104,26 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   const reminder = filled && !at(PIANO_WORK).length && !grade.medal ? '在上面的白纸上写出你的算式吧。' : '';
   const check = async () => {
     if (pending || pen.current || !ready) return;
-    pencil.write(); setPending(true); setMessage(''); onSubmit();
-    const result = await grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), at(PIANO_WORK));
-    setPending(false);
+    pencil.write(); setMessage(''); onSubmit();
+    const result = await submit('我在看你的算式和答句…', () =>
+      grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), at(PIANO_WORK)));
+    if (!result) return;
     if (result.medal && result.verdict === 'correct') { setEditing(false); return; }
     const reason = result.verdict === 'pending' || result.verdict === 'correct' || !result.verdict ? 'unavailable' : result.verdict;
-    setMessage(feedback[reason]);
     setRevise(reason !== 'unavailable' && reason !== 'unclear');
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className="bk-page-pad bk-piano-paper-mode bk-answer-paper" ref={ref} data-zone={PIANO_ZONE}
-    data-group="0" data-erasing={pencil.erasing} data-readonly={readOnly}
+    data-group="0" data-erasing={pencil.erasing} data-readonly={readOnly} data-feedback={reply?.state}
     onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
     <section className="bk-piano-sheet">
       <PianoPaper work={at(PIANO_WORK)} answers={cells.map(at)} marks={at(PIANO_MARKS)} input={{ active, down, move, end }}
-        medal={grade.medal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>
+        medal={showMedal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>
+      <PaperReply reply={reply}/>
       <div className="bk-page-note" role="status">{message || reminder}</div>
-      <PaperActions edit={readOnly ? () => setEditing(true) : undefined} pending={pending} ready={ready}
-        pencil={pencil} onSubmit={check}/>
+      {!readOnly && !pending && <PaperActions ready={ready} pencil={pencil} onSubmit={grade.medal ? undefined : check}/>}
     </section>
   </div>;
 });

@@ -6,13 +6,13 @@
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
  * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], work?, oral?} 批改已保存的原笔。
- * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。
+ * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
  * GET /api/kid/textbook/read?tutor&b&p&e&unit&item 英语 PDF 的 unit 选活动，加 item 单独合成一句。点图用 /api/kid/textbook/say 的 z 选图。两者都可带 generation、revision 对齐打开的课本。
  *   语文三表的 unit 可带 cached=1 只查预制录音。整组的 items 给出每项的 MP3 字节范围及音频编号，item 单取同一片段。
  * 配置热重载:每个请求先读一遍 cotutor.json,原文变了就重读(不比修改时间,Windows 上连写两次常常一样);改坏了留旧配置并把错误挂在 /api/health 上。
  */
 import { pageGroups, pageNumber, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
-import { gridVoice } from './grid-voice.ts';
+import { gridFeedback, gridVoice } from './grid-voice.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
@@ -101,7 +101,7 @@ import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
-import { blankSizes } from '../../runtime/journal/book-grade-rules.ts';
+import { blankSizes, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -830,7 +830,10 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         oral = 'oral' in parsed.data ? parsed.data.oral : undefined;
         if (!sameSquareGroup(rule, submission) || !squareInputs(rule, work, oral)) return invalid;
       }
-      return { status: 200, json: await ctx.runner.squareGrade(page, submission, rule, work, oral), cacheControl: 'no-store' };
+      const result = await ctx.runner.squareGrade(page, submission, rule, work, oral);
+      const text = method === 'POST' && gradeComment(rule, result);
+      const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
+      return { status: 200, json, cacheControl: 'no-store' };
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404

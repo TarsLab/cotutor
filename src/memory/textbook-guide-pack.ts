@@ -22,7 +22,8 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
-    if (zone.explanation || zone.teacher?.teaching || zone.teacher?.activity || anchors.has(zone.id)) throw new Error('底页夹带讲稿或题区重复：' + zone.id);
+    if (zone.explanation || zone.teacher?.teaching || zone.teacher?.activity || zone.teacher?.feedback || anchors.has(zone.id))
+      throw new Error('底页夹带讲稿或题区重复：' + zone.id);
     anchors.set(zone.id, { page, zone });
     for (const child of zone.children ?? []) visit(page, child);
   }
@@ -49,9 +50,9 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
       if (q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
-      if (q.prep || q.cues || q.teaching || q.activity) target.zone.teacher = { ...target.zone.teacher,
+      if (q.prep || q.cues || q.teaching || q.activity || q.feedback) target.zone.teacher = { ...target.zone.teacher,
         ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
-        ...(q.activity && { activity: q.activity }) };
+        ...(q.activity && { activity: q.activity }), ...(q.feedback && { feedback: q.feedback }) };
       const issues = activityProblems(target.zone);
       if (issues.length) throw new Error(issues.join('，'));
     } catch (e) {

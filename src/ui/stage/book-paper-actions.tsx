@@ -2,18 +2,13 @@
 import { PencilButton, type Pencil } from './pencil.tsx';
 import './book-paper.css';
 
-export function PaperActions({ edit, pending, ready, pencil, onSubmit }: {
-  edit?: () => void; pending: boolean; ready: boolean; pencil: Pencil;
-  onSubmit(): void;
+export function PaperActions({ ready, pencil, onSubmit, onNext }: {
+  ready: boolean; pencil: Pencil;
+  onSubmit?(): void; onNext?(): void;
 }) {
   return <footer className="bk-paper-actions">
-    {edit
-      ? <button type="button" className="bk-page-submit bk-paper-edit" onClick={edit}>改一改</button>
-      : <>
-        <button type="button" className="bk-page-submit" disabled={pending || !ready} onClick={onSubmit}>
-          {pending ? '老师在看' : '给老师看'}
-        </button>
-        <PencilButton pencil={pencil} disabled={pending}/>
-      </>}
+    {onNext ? <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>
+      : onSubmit && <button type="button" className="bk-page-submit" disabled={!ready} onClick={onSubmit}>给老师看</button>}
+    <PencilButton pencil={pencil}/>
   </footer>;
 }

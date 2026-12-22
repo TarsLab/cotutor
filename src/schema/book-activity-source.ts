@@ -38,7 +38,7 @@ type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
 
 export function activityProblems(q: Item): string[] {
   const a = q.teacher?.activity;
-  if (!a) return [];
+  if (!a) return q.teacher?.feedback ? ['交卷讲评缺少互动题配置'] : [];
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];

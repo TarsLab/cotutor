@@ -15,12 +15,15 @@ import { GridFigures, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
 import { PaperActions } from './book-paper-actions.tsx';
+import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
+import type { GridVoice } from './book-grid-voice.ts';
 import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
 import { drawPaperInk, usePaperPen } from './paper-pen.ts';
 import './book-lesson-paper.css';
 
 type Ink = BookInk['ink'];
 interface Props extends PaperImage {
+  voice?: GridVoice;
   zone: string; group: number; start: string; size: BlankSize; cells: SceneCell[];
   written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
@@ -97,7 +100,7 @@ function useWorkBox() {
 }
 
 export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper({
-  zone, group, start, size, cells, grade, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
+  zone, group, start, size, cells, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose, onNext,
 }, ref) {
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone);
@@ -108,7 +111,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const paper = useWorkBox();
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
-  const [pending, setPending] = useState(false);
+  const { reply, pending, submit, dismiss, showMedal } = usePaperFeedback(voice, grade.medal);
   const [message, setMessage] = useState('');
   const [retry, setRetry] = useState<string[]>([]);
   const [changed, setChanged] = useState<BookInk['cells']>({});
@@ -117,8 +120,15 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const allPassed = ids.every(id => grade.passed.includes(id));
   const readOnly = allPassed && !editing;
   const blocked = pending || readOnly;
+  const edit = () => {
+    dismiss();
+    if (!readOnly) return;
+    setEditing(true);
+    if (row) setRetry(ids);
+  };
   const select = (id: string) => { setActive(id); onWrite(id); };
   const commit = (id: string, strokes: Ink) => {
+    dismiss();
     if (ids.includes(id) || id === CAKE_QUESTION) {
       grade.invalidate(row || cake ? ids : [id]);
       setRetry(old => cake ? [] : old.filter(c => c !== id));
@@ -127,7 +137,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     save(id, strokes);
   };
   const storeMove = (id: string, strokes: Ink) => {
-    if (pen.current || blocked) return;
+    if (pen.current || pending || (readOnly && !links)) return;
     if (ids.includes(id)) select(id);
     setChanged(old => ({ ...old, [id]: strokes }));
     commit(id, strokes);
@@ -139,6 +149,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const targets = grid ? [...ids, ...SQUARES_MARKS] : fig ? [...ids, marks] : ids;
   const input = usePaperPen({
     written: links ? { ...digitInk, ...changed } : digitInk, pending, targets, readOnly,
+    editOnDown: cake ? edit : undefined,
     replace: id => !cake && (grade.passed.includes(id) || retry.includes(id)),
     onActive(id) {
       if (ids.includes(id)) select(id);
@@ -156,32 +167,22 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     (!(cake || oral) || !!oral.trim());
   const check = async () => {
     if (blocked || pen.current || !ready) return;
-    pencil.write(); setPending(true); setMessage(''); onSubmit();
-    const result = await grade.submitGroup(items, undefined, oral || undefined);
-    setPending(false);
-    if (!result.verdict || result.verdict === 'unavailable' || result.verdict === 'pending') {
-      setMessage('老师还没收到，请再交一次');
-      return;
-    }
+    pencil.write(); setMessage(''); onSubmit();
+    const checking = links ? '我在看你连的线…' : cake ? '我在看你的问题和算式…' : oral ? '我在看你的口诀…'
+      : row ? '我在看你写的算式…' : items.length > 1 ? '我在看这几处答案…' : '我在看你的答案…';
+    const result = await submit(checking, () => grade.submitGroup(items, undefined, oral || undefined));
+    if (!result?.verdict || result.verdict === 'unavailable' || result.verdict === 'pending') return;
     const missed = items.map(item => item.cell).filter(id => !result.passed.includes(id));
     const remaining = retry.filter(id => !result.passed.includes(id));
-    if (pageExercise && !missed.length && !remaining.length) { onClose(); return; }
     const next = missed[0] ?? remaining[0] ?? ids.find(id => !result.passed.includes(id));
     if (!next) {
       setRetry([]); setEditing(false);
-      if (!result.medal) onNext?.();
       return;
     }
     select(next);
     if (!missed.length) return;
     // 列式题只能判断整行，保留整行原笔。改任一空后，连同没改的空一起核对。
     setRetry(old => row ? missed : [...old, ...missed]);
-    setMessage(result.verdict === 'unclear' ? '老师没看清，再写一次吧'
-      : result.verdict === 'unit' ? '再看看算式后面的单位'
-      : result.verdict === 'calculation' ? '再算一算等号右边的数'
-      : links ? '再看看连好的线' : cake ? '再看看问题和算式' : card ? '再想想这句口诀'
-      : plan?.layout === 'game' ? '再对照卡片看看这四道算式。'
-      : grid ? '再算算，写在这里' : row ? '再看看这一行' : '再看看这一空');
   };
 
   const area = (id: string, label: string, kind: 'work' | 'marks', w: number, h: number) => {
@@ -201,9 +202,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     return { cell: cells[i], label: '第 ' + (i + 1) + ' 空', size: shape, strokes: at(ids[i]) };
   };
   const field = (i: number) => <BlankTarget {...slot(i)} active={active === ids[i]} disabled={pending}
+    checking={pending && items.some(item => item.cell === ids[i])}
     onPick={() => {
       if (pen.current) return;
-      setMessage(''); select(ids[i]);
+      edit(); setMessage(''); select(ids[i]);
     }}/>;
   const image = { crop, sy };
   const illustration = () => {
@@ -227,8 +229,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   </div>;
   const say = (hint: string) => <input className="bk-lesson-oral" data-cell={oralId} aria-label={hint}
     hidden={card && !!at(ids[0]).length}
-    readOnly={blocked} value={oral} maxLength={180} placeholder={hint} autoComplete="off" enterKeyHint="done"
-    onFocus={() => { if (!blocked) { pencil.write(); select(ids[0]); } }}
+    disabled={pending} value={oral} maxLength={180} placeholder={hint} autoComplete="off" enterKeyHint="done"
+    onFocus={() => { edit(); pencil.write(); select(ids[0]); }}
     onChange={e => {
       if (blocked || pen.current) return;
       const text = e.currentTarget.value.slice(0, 180);
@@ -253,10 +255,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
   const gesture = { image, blocked, onSave: storeMove };
   const number = activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
-  const zoom = !links && !cake && !oral;
+  const zoom = !links && !cake && !oral && !blocked;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={zoom && !readOnly}
+    data-zoom={zoom} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -264,17 +266,16 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     <div className="bk-lesson-question">
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
-          <button type="button" className="bk-paper-number" aria-label={plan || activity ? questionName(zone) + '，跟着老师学' : card ? '数学游戏，跟着老师学' : '第 ' + number + ' 题，跟着老师学'} disabled={pending}
-            data-medal={grade.medal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
+          <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
+            data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
           {blank(activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
-          {readOnly && onNext && <button type="button" className="bk-lesson-next" onClick={onNext}>下一组</button>}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
         {activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
           plan={activity} field={field} illustration={illustration} at={at}/>
           : plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
         {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}
-        {links && <LotusLinks key={String(pencil.erasing)} {...gesture} pencil={pencil} ids={ids} at={at} />}
+        {links && <LotusLinks key={String(pencil.erasing)} {...gesture} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} />}
         {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
         {zone === '79-1.1' && flower()}
       </div>
@@ -295,11 +296,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         {cake && say('用键盘听写或写下你的问题')}
       </div>
     </div>
-    {zoom && !readOnly && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={pending}/>}
+    <PaperReply reply={reply}/>
+    {zoom && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={pending}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>
-    <PaperActions edit={readOnly ? () => { setEditing(true); if (row) setRetry(ids); } : undefined} pending={pending} ready={ready}
-      pencil={pencil} onSubmit={check}/>
+    {!pending && (!readOnly || !grade.medal && onNext) && <PaperActions ready={ready} pencil={pencil}
+      onSubmit={allPassed ? undefined : check}
+      onNext={allPassed && !grade.medal && onNext ? () => { if (!pen.current) onNext(); } : undefined}/>}
   </div>;
 });
 

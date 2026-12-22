@@ -35,8 +35,8 @@ const local = (e: Pointer) => {
   return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
 };
 /** 先触碰一端再点另一端也能连。未抬笔的预览线不会算作答案。 */
-export function LotusLinks({ image, blocked, pencil, ids, at, onSave }: Gesture & {
-  image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink;
+export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Gesture & {
+  image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink; edit(): void;
 }) {
   const { erasing } = pencil;
   const [from, setFrom] = useState<number>();
@@ -88,6 +88,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave }: Gesture 
       return;
     }
     if (a === undefined) return;
+    edit();
     capturePencil(e);
     drag.current = { pointer: e.pointerId, start: a, previous: from };
     setFrom(a);
@@ -126,6 +127,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave }: Gesture 
         data-leaf={top ? undefined : i} data-flower={top ? i : undefined} data-selected={!erasing && from === a}
         onClick={e => {
           if (e.detail || blocked) return;
+          edit();
           if (erasing) { if (!top) onSave(id, []); return; }
           if (from !== undefined && (from < 5) !== (a < 5)) { connect(a, from); setFrom(undefined); }
           else setFrom(a);

@@ -18,10 +18,10 @@ function lines({ strokes }: Props, width: number) {
     fill="none" stroke={WRITE_INK} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>);
 }
 
-export function BlankTarget(props: Props & { active: boolean; disabled: boolean; onPick(): void }) {
+export function BlankTarget(props: Props & { active: boolean; disabled: boolean; checking?: boolean; onPick(): void }) {
   const { cell, label, strokes, size, active, disabled, onPick } = props;
   const { viewBox, unit } = blankBox(cell.box, size, strokes);
-  return <button type="button" className="bk-blank-target" aria-label={label} aria-pressed={active} disabled={disabled} onClick={onPick}>
+  return <button type="button" className="bk-blank-target" aria-label={label} aria-pressed={active} data-checking={props.checking} disabled={disabled} onClick={onPick}>
     <svg className="bk-page-field" data-cell={cell.id} data-active={active} aria-hidden="true" viewBox={viewBox}>
       {lines(props, unit * WRITE_WIDTH)}
     </svg>

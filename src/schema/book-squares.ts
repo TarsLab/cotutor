@@ -25,6 +25,8 @@ export function paperPoint(x: number, y: number): boolean {
   return Math.abs(x) <= PAPER_INK_LIMIT && y >= 0 && y <= PAPER_INK_LIMIT;
 }
 export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable';
+/** 只含本次可说的一句。voice 是向家庭服务临时取音的编号。 */
+export type PaperFeedback = { text: string; voice?: string };
 export const PAGE_FACTS: [number, number][] = [
   [7, 2], [5, 7], [6, 7], [5, 8],
   [4, 7], [7, 7], [3, 8], [8, 8],

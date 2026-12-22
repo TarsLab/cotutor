@@ -40,7 +40,6 @@
 .bk-square-blank:active .bk-square-point { visibility:hidden; }
 .bk-square-medal { position:absolute; width:46px; height:55.2px; z-index:3; pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) {
-  .bk-square-medal[data-earned=true] { animation:bk-square-earned .5s ease-out; }
   .bk-square-filled { animation:bk-square-drop .6s ease-in-out; }
   .bk-square-lesson[data-fading=true] .bk-square-focus { animation:bk-square-fade .45s ease-out both; }
   @keyframes bk-square-fade { from { opacity:1; } to { opacity:0; } }
@@ -49,7 +48,6 @@
     78% { transform:translateY(.1em); }
     to { transform:translateY(0); }
   }
-  @keyframes bk-square-earned { 0% { transform:scale(.75); } 55% { transform:scale(1.25); } 100% { transform:scale(1); } }
 }
 @media (max-height:520px) {
   .bk-square-lesson { padding-bottom:0; }
@@ -62,10 +60,5 @@
 @media (max-width:480px) {
   .bk-square-figure { width:88vw; }
   .bk-square-figure[data-mode=rows] { width:76vw; }
-}
-.bk-square-result {
-  pointer-events:none; position:absolute; z-index:4; left:50%; bottom:calc(64px + env(safe-area-inset-bottom));
-  transform:translateX(-50%); background:#11665a; color:white; padding:11px 24px; border-radius:28px;
-  font:600 19px/1.5 -apple-system,sans-serif; white-space:nowrap;
 }
 .bk-square-matte { position:absolute; left:0; width:1000px; box-shadow:0 0 0 200vmax white; pointer-events:none; z-index:2; }

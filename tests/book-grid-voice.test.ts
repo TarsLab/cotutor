@@ -228,6 +228,33 @@ for (const action of ['leave', 'timeout', 'pause']) {
 }
 guided.dispose();
 
+// 交卷时只取老师本次选定的一句。换格、收卷或切去跟学，即使声音稍后到达也不能接着读。
+const paper = new GridVoice('math');
+paper.unlock();
+const requests = fetched.length, clips = played.length;
+paper.feedback({ text: '没有配置声音。' });
+assert.equal(fetched.length, requests);
+wait = new Promise<void>(resolve => { release = resolve; });
+paper.feedback({ text: '每份五盒。', voice: 'first' });
+assert.deepEqual(Object.fromEntries(fetched.at(-1)!), { tutor: 'math', feedback: 'first' });
+assert.equal(fetched.length, requests + 1);
+paper.stop();
+release!();
+await tick();
+assert.equal(played.length, clips);
+paper.feedback({ text: '再看看这道算式。', voice: 'next' });
+paper.pause(true);
+await tick();
+assert.equal(played.length, clips);
+paper.pause(false);
+expireTimers();
+await tick();
+assert.equal(played.length, clips + 1);
+paper.prepare(SQUARES_ZONE, 0);
+assert.ok(played.at(-1)!.stopped);
+paper.dispose();
+assert.equal(timers.size, 0);
+
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
 silent.prepare(SQUARES_ZONE, 0);

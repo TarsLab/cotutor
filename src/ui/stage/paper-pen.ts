@@ -56,11 +56,12 @@ export function drawPaperInk(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, 
 
 interface Options {
   written?: BookInk['cells']; pending: boolean; targets: string[]; readOnly?: boolean;
+  editOnDown?(id: string): void;
   replace?(id: string): boolean;
   onActive(id: string): void; onFull(): void; onSave(id: string, strokes: Ink): void;
 }
 
-export function usePaperPen({ written, pending, targets, readOnly, replace, onActive, onFull, onSave }: Options) {
+export function usePaperPen({ written, pending, targets, readOnly, editOnDown, replace, onActive, onFull, onSave }: Options) {
   const [saved, setSaved] = useState<BookInk['cells']>({});
   const [preview, setPreview] = useState<{ id: string; strokes: Ink }>();
   const ink = preview ? { ...saved, [preview.id]: preview.strokes } : saved;
@@ -89,11 +90,12 @@ export function usePaperPen({ written, pending, targets, readOnly, replace, onAc
   usePencilCancel(pen, cancel);
   useEffect(() => () => trace(null), []);
   const down = (e: Pen, id: string, frame?: BlankFrame) => {
-    if (pending || readOnly || (e.button !== 0 && !(e.pointerType === 'pen' && (e.buttons & 1)))) return;
+    if (pending || (readOnly && !editOnDown) || (e.button !== 0 && !(e.pointerType === 'pen' && (e.buttons & 1)))) return;
     // 新的笔尖按下可以接管手掌或已经失去抬笔事件的旧笔，第二根手指不能抢笔。
     const prev = pen.current;
     if (prev && e.pointerType !== 'pen' && (prev.type === 'pen' || prev.pointer !== e.pointerId)) return;
     if (prev) cancel();
+    if (readOnly) editOnDown?.(id);
     const original = stored(id);
     const eraseHere = pencil.erasing;
     const base = !eraseHere && replace?.(id) ? [] : original;

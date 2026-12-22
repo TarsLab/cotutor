@@ -44,7 +44,7 @@ const temp = probeDir('cotutor-probe-math-book-');
 const transcript = squares ? '老师，我这一步怎么想' : process.argv.includes('--mark') ? '老师，我圈到哪里了'
   : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
-  mathPage, squareAnswers: mathPage ? lessonAnswers(mathPage) : page76 ? pageAnswers.slice() : squares ? ['31', '32', '32', '25'] : undefined });
+  mathPage, squareAnswers: mathPage ? lessonAnswers(mathPage) : page76 ? pageAnswers.slice() : squares ? ['?', '31', '32', '32', '25'] : undefined });
 let browser;
 try {
   await probe();

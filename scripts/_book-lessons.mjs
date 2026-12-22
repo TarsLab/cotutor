@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, extraPaper } from '../src/schema/book-squares.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { questionName } from '../src/schema/book-division.ts';
+import { handIn, played } from './_book-hand-in.mjs';
 import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
@@ -341,20 +343,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   for (const zone of zones) await number(zone).waitFor({ state: 'attached' });
   // 临时家庭的配音替身返回静音 WAV。只有舞台真解码并开始播放才计数，防止仅靠无声节拍通过。
   const board = stage.locator('.bk-board');
-  await board.evaluate(() => {
-    const start = AudioBufferSourceNode.prototype.start;
-    window.lessonStarts = 0;
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      const result = start.apply(this, args);
-      if (this.buffer?.duration) window.lessonStarts++;
-      return result;
-    };
-  });
-  const played = () => board.evaluate(() => window.lessonStarts);
   await shot(mathPage + '-打开');
   const follow = async (zone, start, button) => {
     console.log(engine, zone, '跟着学', start);
-    const beforeVoice = await played(), frames = lessonFrames(zone, start);
+    const beforeVoice = await played(board), frames = lessonFrames(zone, start);
     const label = start ? zone + '-指定空' : zone;
     await button.tap();
     await guide.waitFor();
@@ -372,7 +364,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     const write = guide.locator('.bk-lesson-write');
     await write.waitFor({ timeout: 30000 });
     assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
-    const starts = await played() - beforeVoice, speeches = frames.filter(f => f.speech).length;
+    const starts = await played(board) - beforeVoice, speeches = frames.filter(f => f.speech).length;
     assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
     await shot(label + '-示范');
     assert.equal(await medal(zone).count(), 0);
@@ -411,7 +403,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
         await pad.waitFor();
       };
-      if (i || extraPaper(zone)) {
+      if (!i && extraPaper(zone)) {
         if (await pad.isVisible()) {
           await pad.locator('.bk-page-close').tap();
           await pad.waitFor({ state: 'detached' });
@@ -570,19 +562,24 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.ok(run.prompt.includes('教学重点') && run.prompt.includes('正在无提示作答') && run.boards.length);
         if (mathPage === 81 || mathPage === 82) await checkAnswerInk(pad, root, run);
       }
-      const posted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/grid-grade?') && r.ok() &&
-        r.json().then(g => g.verdict !== 'pending'));
-      await pad.locator('.bk-page-submit').tap();
-      const response = await posted;
+      const response = await handIn(page, pad, q);
       assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids.map(id => sheet.page + '.' + id),
         '只交题面上各格的一份原笔，按书上顺序批改');
       const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);
-      await page.waitForTimeout(300);
+      await shot(zone + '-讲评' + i);
+      if (!result.medal) {
+        // 看一眼刚写的答案，仍能接着写下一组，不用先回原书或重复交卷。
+        await pad.locator('.bk-blank-target').first().tap();
+        assert.equal(await pad.locator('.bk-page-submit').count(), 0);
+        await pad.locator('.bk-lesson-next').tap();
+      }
     }
     if (await pad.isVisible()) await pad.locator('.bk-page-close').tap();
     await medal(zone).waitFor({ state: 'attached' });
+    assert.equal(await medal(zone).getAttribute('aria-label'), questionName(zone) + '已通关');
+    assert.equal(await stage.locator('.bk-square-result, .bk-paper-feedback').count(), 0);
     if (extraPaper(zone)) assert.equal(await pencil(zone).getAttribute('data-written'), 'true');
     await shot(zone + '-勋章');
   }

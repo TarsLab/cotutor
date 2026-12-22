@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
+import { handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 
 // 通用练习仍支持点排、主动提示和换图验证。在临时测试包中更换三图、琴键、方格和圆片的格号或讲法名，
 // 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
@@ -25,12 +26,20 @@ export async function prepareSquares(page) {
   await page.addInitScript(() => {
     if (window === window.top) return;
     Object.defineProperty(window, 'speechSynthesis', { value: undefined });
-    const connect = AudioBufferSourceNode.prototype.connect;
-    AudioBufferSourceNode.prototype.connect = function(destination, ...rest) {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.lessonStarts = 0;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args);
+      if (this.buffer?.duration) window.lessonStarts++;
+      return result;
+    };
+    // 讲评是音频片段，勋章用振荡器接增益节点，最后一段到扬声器的连接一律静音。
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(destination, ...rest) {
       if (destination !== this.context.destination) return connect.call(this, destination, ...rest);
       const silent = this.context.createGain();
       silent.gain.value = 0;
-      silent.connect(destination);
+      connect.call(silent, destination);
       return connect.call(this, silent);
     };
   });
@@ -249,24 +258,41 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const answers = [];
   const send = async (i, text, verdict) => {
     await active(i);
-    await writeBlank(page, paper, '81.' + shape.regions[i].id, text);
+    const zoom = paper.locator('svg.bk-blank-zoom');
+    if (i === 0 && text === '32') {
+      await keepWritingBox(zoom, () => writeNumber(page, zoom, text));
+    } else await writeBlank(page, paper, '81.' + shape.regions[i].id, text);
     assert.ok(await submit.isEnabled());
     await shot('第' + (i + 1) + '空手写' + text);
     if (text === '31') await ask('左图', '当前草稿尚未提交', '建立乘法意义', '配十用第1');
-    await submit.tap();
-    if (verdict === 'retry') {
-      await paper.locator('.bk-page-note').filter({ hasText: '再算算，写在这里' }).waitFor({ timeout: 6500 });
+    if (verdict === 'unclear') {
+      // 先让一次请求在抵达临时老师前中断，不消耗替身的识图结果。原笔应可直接重交。
+      const pattern = '**/api/kid/textbook/grid-grade?*';
+      const fail = route => route.request().method() === 'POST' ? route.fulfill({ status: 503 }) : route.continue();
+      await page.route(pattern, fail);
+      const before = await paths(field(i).locator('path'));
+      try {
+        await submit.tap();
+        await paper.locator('.bk-paper-feedback[data-state=unavailable]').waitFor({ timeout: 4500 });
+        assert.deepEqual(await paths(field(i).locator('path')), before);
+        assert.ok(await submit.isEnabled(), '老师没收到时可以原笔重交');
+        await shot('未收到保留笔迹');
+      } finally { await page.unroute(pattern, fail); }
+    }
+    const response = await handIn(page, paper, shape);
+    const grade = await response.json();
+    assert.equal(grade.verdict, verdict);
+    if (verdict !== 'correct') {
       assert.ok(await submit.isDisabled(), '先改写再交');
       await checkMedal(0);
-      await shot('第一空再算算');
+      await shot(verdict === 'unclear' ? '第一空没看清' : '第一空再算算');
       return;
     }
-    const next = i < 2 ? active(i + 1) : paper.getByRole('button', { name: '改一改' }).waitFor({ timeout: 6500 });
-    await next.catch(async e => {
-      await shot('批改未通过');
-      throw new Error(await paper.locator('.bk-page-note').innerText() + ' ' + failures.join(' '), { cause: e });
-    });
-    if (i < 2) assert.ok(await submit.isDisabled(), '未改动的答案不能重复提交');
+    assert.equal(grade.medal, i === 2);
+    if (i < 2) {
+      await active(i + 1);
+      assert.ok(await submit.isDisabled(), '未改动的答案不能重复提交');
+    }
     await checkMedal(i + 1);
     await ink(i).nth(1).waitFor({ state: 'attached' });
     answers[i] = await paths(ink(i));
@@ -299,8 +325,15 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await follow('swipe', .5, i - .5, 7.5, i - .5);
   }
   await sum(/8 × 4/u, '左图', 0);
+  await send(0, '30', 'unclear');
   await send(0, '31', 'retry');
   await send(0, '32', 'correct');
+  await keepWritingBox(paper.locator('svg.bk-blank-zoom'), async () => {
+    await field(2).locator('..').tap();
+    await active(2);
+  });
+  await field(1).locator('..').tap();
+  await active(1);
   // 已通过第一空，在中图做记号，改写答数时不能擦掉图上记号和左图答案。
   const marks = paper.locator('.bk-grid-marks').nth(1);
   const face = await marks.boundingBox();
@@ -413,8 +446,10 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await step('[data-mode="rows"][data-row="1"]');
   await stage.locator('.bk-square-exit').tap();
   await grid.waitFor({ state: 'detached' });
+  const starts = await played(stage.locator('.bk-board'));
   await write(0);
-  await paper.getByRole('button', { name: '改一改' }).waitFor({ timeout: 5000 });
+  await paper.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });
+  assert.equal(await paper.locator('.bk-paper-feedback, .bk-paper-edit, .bk-page-submit').count(), 0);
   assert.equal(await paper.getAttribute('data-readonly'), 'true');
   assert.equal(await tool.isVisible(), false, '只读答卷不能选择橡皮擦');
   const old = await paths(field(0).locator(':scope > path'));
@@ -427,9 +462,17 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   for (let i = 0; i < 3; i++) assert.equal(await field(i).locator(':scope > path').count(), 2);
   assert.deepEqual(await paths(marks.locator('path')), drawn, '图上圈画与答数分开保存');
   await shot('重进三图答卷');
-  await submit.tap();
+  assert.equal(await played(paper), starts, '重新查看答卷不重播讲评');
+  await field(0).locator('..').tap();
+  await paper.locator('.bk-blank-zoom').waitFor({ timeout: 4500 });
   assert.equal(await paper.getAttribute('data-readonly'), 'false');
-  assert.ok(await submit.isDisabled(), '旧笔迹不能原样再交');
+  assert.equal(await paper.locator('.bk-paper-number').getAttribute('data-medal'), 'true', '点原笔查看不撤章');
+  assert.deepEqual(await paths(paper.locator('.bk-blank-zoom path')), old);
+  assert.equal(await submit.count(), 0, '查看已通过的答案时不再出现交卷按钮');
+  await clear.tap();
+  assert.equal(await paper.locator('.bk-paper-number').getAttribute('data-medal'), 'false', '擦掉后才需要重新批改');
+  await close();
+  await checkMedal(2);
   assert.deepEqual(failures, []);
   console.log(engine, '手势、转屏、列式、无提示手写、错后改写、三空通关及重进笔迹和勋章通过');
 }

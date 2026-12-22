@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
-import { GuideCuesSchema, GuidePrepSchema, GuideTeachingSchema } from './zones.ts';
+import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema } from './zones.ts';
 import { MemberId, MemberVersion } from './member.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -19,7 +19,7 @@ export const GuideSourceSchema = z.union([
   z.strictObject({
     ...location, explanation: BookExplanationSchema,
     prep: z.array(GuidePrepSchema).nonempty().optional(), cues: GuideCuesSchema.optional(),
-    teaching: GuideTeachingSchema.optional(), activity: GuideActivitySchema.optional(),
+    teaching: GuideTeachingSchema.optional(), activity: GuideActivitySchema.optional(), feedback: GuideFeedbackSchema.optional(),
   }),
   z.strictObject({
     ...location, cues: GuideCuesSchema,

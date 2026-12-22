@@ -328,6 +328,18 @@ ${faviconLinks()}
   /* 答卷从纸边收起，老师签固定在中线。笔尖从白纸滑过签下时临时让出视线。 */
   #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
   body.live #stage.cv.bp.bk.book-squares.paper-crossing #cv-hold { opacity:.12; }
+  #stage.book-squares.paper-feedback #cv-hold.vb-rest .vb-av :is(.face,.ring) { opacity:1; }
+  /* 只看课本时没有通话按钮。交卷才短暂显示同一位老师的头像，不接手势。 */
+  #stage .paper-face { display:none; }
+  body:is(:not(.live),.gated) #stage.book-squares.paper-feedback .paper-face {
+    display:grid; position:absolute; z-index:2; pointer-events:none; width:78px; height:78px; font-size:30px;
+    top:50%; left:calc(env(safe-area-inset-left) + 4px); translate:0 -50%;
+  }
+  body.hand-left:is(:not(.live),.gated) #stage.book-squares.paper-feedback .paper-face { left:auto; right:calc(env(safe-area-inset-right) + 4px); }
+  @media (prefers-reduced-motion:no-preference) {
+    #stage.book-squares.paper-checking :is(#cv-hold.vb-rest .vb-av,.paper-face) .ring { animation:paper-reading 1.4s linear infinite; transform-origin:center; }
+    @keyframes paper-reading { to { transform:rotate(360deg); } }
+  }
   #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate) { display:none !important; }
   #stage.bp.bk.book-grid #st-guide-close { background:#155f55; color:white; font-weight:600; padding:0 20px; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
@@ -1431,7 +1443,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      $('#stage').classList.remove('book-squares', 'paper-crossing');
+      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking');
       LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
@@ -1520,7 +1532,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1572,11 +1584,23 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       $('#stage').classList.toggle('paper-crossing', m.active && guidingSquares());
       return;
     }
+    if (m.type === 'paperFeedback' && !REEL) {
+      $('#stage').classList.toggle('paper-feedback', m.active && guidingSquares());
+      $('#stage').classList.toggle('paper-checking', m.checking && guidingSquares());
+      const face = $('#stage .paper-face');
+      if (!m.active) face?.remove();
+      else if (!face && S.tutor) {
+        const picture = avatarEl(S.tutor, 'paper-face');
+        picture.setAttribute('aria-hidden', 'true');
+        $('#stage').append(picture);
+      }
+      return;
+    }
     if (m.type === 'squareFocus' && m.page === LS.l?.at && !REEL) {
       if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
       $('#stage').classList.toggle('book-squares', m.active);
       if (m.active) cvGhost(true);
-      else $('#stage').classList.remove('paper-crossing');
+      else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking');
       syncSquareVoice();
       lsShow();
       return;

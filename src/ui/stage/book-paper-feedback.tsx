@@ -1,0 +1,78 @@
+/**
+ * 填空、连线和全宽答卷共用的交卷过程。回应只属于当前这次提交，不能由打开答卷、
+ * 重连或读回旧勋章触发。服务端决定是否通过，动画不改变交卷结果。
+ */
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { GradeResult } from './book-square-grade.ts';
+import type { GridVoice } from './book-grid-voice.ts';
+import { STAGE_SOURCE, type FromStage } from './protocol.ts';
+
+type Reply = {
+  state: 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing';
+  text: string;
+};
+function response({ verdict, medal, feedback }: GradeResult): Reply {
+  if (!verdict || verdict === 'pending' || verdict === 'unavailable')
+    return { state: 'unavailable', text: feedback?.text ?? '这次没看完，等一会儿再交给我吧。' };
+  if (verdict === 'unclear') return { state: 'unclear', text: feedback?.text ?? '我没看清，再写一次吧。' };
+  if (verdict !== 'correct') return { state: 'retry', text: feedback?.text ?? '再看看这一处。' };
+  return medal ? { state: 'complete', text: feedback?.text ?? '这一题完成啦！' }
+    : { state: 'partial', text: feedback?.text ?? '这部分写好了，接着来吧。' };
+}
+
+export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
+  const [reply, setReply] = useState<Reply>();
+  const [awarded, setAwarded] = useState(false);
+  const request = useRef<symbol>();
+  const pending = reply?.state === 'checking';
+  const complete = reply?.state === 'complete';
+
+  useLayoutEffect(() => () => { request.current = undefined; }, []);
+  useLayoutEffect(() => () => voice?.stop(), [voice]);
+  useLayoutEffect(() => {
+    if (!complete || !medal) return;
+    // 先让老师回应，再把勋章落到题号上。配音不可用也能完成，孩子随时可以返回。
+    const award = () => { setAwarded(true); voice?.award(); };
+    if (voice) return voice.after(950, award);
+    const timer = window.setTimeout(award, 950);
+    return () => window.clearTimeout(timer);
+  }, [complete, medal, voice]);
+
+  const dismiss = () => {
+    if (!reply || pending || reply.state === 'writing') return;
+    voice?.stop();
+    // 保持原句的占位。补写第二笔前纸面不能变高，否则同一处的笔尖会落进另一行。
+    setReply({ ...reply, state: 'writing' });
+  };
+  const submit = async (checking: string, grade: () => Promise<GradeResult>) => {
+    if (request.current) return;
+    const token = request.current = Symbol();
+    voice?.stop();
+    voice?.unlock();
+    setAwarded(false);
+    setReply({ state: 'checking', text: checking });
+    const result = await grade();
+    if (request.current !== token) return;
+    request.current = undefined;
+    setReply(response(result));
+    if (result.feedback) voice?.feedback(result.feedback);
+    return result;
+  };
+  return { reply, pending, dismiss, submit, showMedal: medal && !pending && (!complete || awarded) };
+}
+
+export function PaperReply({ reply }: { reply?: Reply }) {
+  const state = reply?.state;
+  useLayoutEffect(() => {
+    if (!state || state === 'writing') return;
+    const light = (active: boolean) => window.parent.postMessage({
+      source: STAGE_SOURCE, type: 'paperFeedback', active, checking: active && state === 'checking',
+    } satisfies FromStage, location.origin);
+    light(true);
+    return () => light(false);
+  }, [state]);
+  if (!reply) return null;
+  const spacer = state === 'writing';
+  return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-state={state}
+    aria-hidden={spacer} role={spacer ? undefined : 'status'}><span>{reply.text}</span></div>;
+}

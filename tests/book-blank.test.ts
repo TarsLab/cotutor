@@ -3,7 +3,7 @@
  * 细长横线、近方框和竖括号都应容得下新笔，也不能把以前写在两端的原笔截掉。
  */
 import assert from 'node:assert/strict';
-import { blankBox, blankPoint, blankPreview } from '../src/ui/stage/blank-box.ts';
+import { blankBox, blankPoint, blankPreview, equationPaths } from '../src/ui/stage/blank-box.ts';
 import { CELL_UNIT } from '../src/schema/index.ts';
 
 for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
@@ -44,6 +44,22 @@ for (const [w, h] of [[90, 30], [37, 39], [41, 31], [42, 24], [38, 22]]) {
       assert.ok(stroke.every(([x, y]) => x > l && x < l + w && y > t && y < t + h));
       assert.ok(Math.abs(2 * l + w - stroke[0][0] - stroke.at(-1)![0]) < .001);
     }
+  }
+}
+
+// 第 75 页四格合起来约为 6.5:1。偏在白板一边、写满两端或只有一点，回显都不能压扁或改动原笔。
+const row = [200, 350, 410, 382];
+for (const [x, y, w, h] of [[180, 45, 320, 64], [0, 0, 1000, 152], [523, 38, 0, 0]]) {
+  const ink: [number, number][][] = [[[x, y]], [[x + w, y + h]]];
+  const original = structuredClone(ink);
+  const [[[left, top]], [[right, bottom]]] = equationPaths(row, ink);
+  assert.deepEqual(ink, original);
+  assert.ok(left > row[0] && right < row[2] && top > row[1] && bottom < row[3]);
+  assert.ok(Math.abs(left + right - row[0] - row[2]) < .001);
+  assert.ok(Math.abs(top + bottom - row[1] - row[3]) < .001);
+  if (h) {
+    assert.ok(Math.abs((right - left) / (bottom - top) - w / h) < .001);
+    assert.ok(bottom - top > (row[3] - row[1]) * .5);
   }
 }
 

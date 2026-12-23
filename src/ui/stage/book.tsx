@@ -64,6 +64,7 @@ import { CAKE_QUESTION, extraPaper, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIA
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
 import { multiplesPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
+import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import { LessonPaper, lessonPaperShot } from './book-lesson-paper.tsx';
 import { PageGuide } from './book-page-guide.tsx';
@@ -741,8 +742,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const g = geo.current, p = lessonPage(latest.current);
     return g && (p?.kind === 'book' || p?.kind === 'workbook') ? joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones) : [];
   };
-  /** 孩子在格里写的字:格里的坐标(长边 = CELL_UNIT)照格的框缩放 */
-  const cellPaths = (c: SceneCell, strokes: [number, number][][]): [number, number][][] => {
+  /** 原书和老师看到的窗图共用同一份回显坐标。单格按原格缩放，整式用整行居中。 */
+  const cellPaths = (c: WritingCell, strokes: [number, number][][]): [number, number][][] => {
+    if (c.equation) return equationPaths(c.box, strokes);
     const [x1, y1, x2, y2] = c.box, k = Math.max(x2 - x1, y2 - y1) / CELL_UNIT;
     return strokes.map((st) => st.map(([x, y]) => [x1 + x * k, y1 + y * k] as [number, number]));
   };
@@ -1365,6 +1367,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         if (cancelled || geo.current !== g) return null;
         if (Array.isArray(j?.pages)) g.lines = j.pages;
         if (Array.isArray(j?.zones)) g.zones = j.zones;
+        // 整式的原笔存于首格。首次回显前就要合并印刷格，后续加载讲解不会触发笔迹重绘。
+        g.practiceZones = j?.practiceZones;
+        g.blankSizes = j?.blankSizes;
         paintCells();
         return j;
       });
@@ -1438,7 +1443,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (p.kind === 'book') {
         const j = await material;
         if (cancelled || geo.current !== g) return;
-        g.revision = j?.revision; g.gridTools = j?.gridTools; g.practiceZones = j?.practiceZones; g.blankSizes = j?.blankSizes;
+        g.revision = j?.revision; g.gridTools = j?.gridTools;
         g.series = gridSeriesKeys(j?.gridTools);
         if (j?.revision) onMaterial?.(p.id, j.revision, j.generation, g.series);
         geo.current.guides = pageGuides(geo.current.zones ?? [], geo.current.sheets, geo.current.base, doc);

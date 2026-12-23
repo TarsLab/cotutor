@@ -344,6 +344,37 @@ async function markBook(page, stage, q, button, bookPoint, shot, engine) {
   }
 }
 
+// 原书一式四格，整行原笔以首格为键。只核对 data-cell 会放过整道算式挤在首格上沿的情况。
+async function bookEquations(page, stage, q, bookPoint, shot, before) {
+  const plan = multiplesPlan(q.id);
+  const lines = plan.lines.map(ids => {
+    const [l, t] = q.regions.find(r => r.id === ids[0]).box;
+    const [, , r, b] = q.regions.find(r => r.id === ids.at(-1)).box;
+    return { cell: plan.page + '.' + ids[0], l, t, r, b };
+  });
+  assert.equal(lines.length, 11);
+  const center = await bookPoint([lines[0].l, lines[0].t, lines[1].r, lines.at(-1).b]);
+  await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: center.y - page.viewportSize().height / 2 });
+  await shot('75-1-原书整式-' + (before ? '首页重进' : '返回课本'));
+  const positions = [];
+  for (const { cell, l, t, r, b } of lines) {
+    const start = await bookPoint([l, t, l, t]), end = await bookPoint([r, b, r, b]);
+    const rect = await stage.locator('.bk-cells path[data-cell="' + cell + '"]').evaluateAll(paths => {
+      const boxes = paths.map(p => p.getBoundingClientRect()), frame = window.frameElement.getBoundingClientRect();
+      return [Math.min(...boxes.map(p => p.left)) + frame.x, Math.min(...boxes.map(p => p.top)) + frame.y,
+        Math.max(...boxes.map(p => p.right)) + frame.x, Math.max(...boxes.map(p => p.bottom)) + frame.y];
+    });
+    // 比较屏幕上笔迹相对原书四格的位置。重进时可以滚到不同高度，不能用绝对坐标比。
+    const [x, y, right, bottom] = rect.map((v, i) => i % 2 ? (v - start.y) / (end.y - start.y) : (v - start.x) / (end.x - start.x));
+    const ink = [x, y, right, bottom];
+    assert.ok(right - x > .28 && bottom - y > .3 && Math.abs(right + x - 1) < .24 && Math.abs(bottom + y - 1) < .24,
+      cell + ' 整道算式应居中可读 ' + JSON.stringify(ink));
+    if (before) assert.ok(ink.every((v, i) => Math.abs(v - before[positions.length][i]) < .05), cell + ' 重进后原位恢复');
+    positions.push(ink);
+  }
+  return positions;
+}
+
 export async function probeLesson({ page, stage, shot, engine, tile, mathPage, sheet, tapBox, bookPoint, dragGrid, failures, speak }) {
   page.setDefaultTimeout(12000);
   const zones = pageZones(sheet.page), qs = new Map();
@@ -354,7 +385,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
   const number = zone => stage.locator('.bk-page-number[data-zone="' + zone + '"]');
   const errors = [], voices = new Set();
-  let originalInk;
+  let originalInk, equations;
   page.on('response', res => {
     if (res.url().includes('/grid-grade?') && !res.ok()) errors.push(res.status() + ' ' + res.url());
     if (!res.url().includes('/grid-voice?')) return;
@@ -707,6 +738,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await stage.locator('.bk-square-result, .bk-paper-feedback').count(), 0);
     if (extraPaper(zone)) assert.equal(await pencil(zone).getAttribute('data-written'), 'true');
     await shot(zone + '-勋章');
+    if (batch && zone === '75-1') equations = await bookEquations(page, stage, q, bookPoint, shot);
   }
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
@@ -717,6 +749,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else for (const id of pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
   }
+  if (equations) await bookEquations(page, stage, qs.get('75-1'), bookPoint, shot, equations);
   if (originalInk) {
     // 交卷不碰原书上的记号。整题通过后，勋章的位置仍能从第一问重听。
     const ink = stage.locator('.bk-ink > path');

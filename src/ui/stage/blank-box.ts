@@ -21,17 +21,29 @@ export function blankBox([l, t, r, b]: readonly number[], size: BlankSize, ink: 
 
 /** 横屏大白板的数字可能只占原书格的一角。题面和交卷图等比居中看原笔，不改落盘坐标。 */
 export function blankPreview(box: readonly number[], size: BlankSize, ink: BookInk['ink']) {
-  const { viewBox, unit } = blankBox(box, size, ink);
-  if (!ink.length) return { viewBox, unit };
+  const { frame, viewBox, unit } = blankBox(box, size, ink);
+  if (!ink.length) return { frame, viewBox, unit };
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const line of ink) for (const [x, y] of line) {
     l = Math.min(l, x); t = Math.min(t, y);
     r = Math.max(r, x); b = Math.max(b, y);
   }
-  if (!Number.isFinite(l)) return { viewBox, unit };
+  if (!Number.isFinite(l)) return { frame, viewBox, unit };
   const height = Math.max(unit * .36, (b - t) * 1.23, (r - l) * .22);
   const width = Math.max(height * .6, r - l + height * .22);
-  return { viewBox: [(l + r - width) / 2, (t + b - height) / 2, width, height].join(' '), unit: height };
+  const preview: BlankFrame = [(l + r - width) / 2, (t + b - height) / 2, width, height];
+  return { frame: preview, viewBox: preview.join(' '), unit: height };
+}
+
+// 书上的四格比白板更扁。让整式和印好的例题字高接近，写在白板一侧也居中回显。
+export function equationPaths(box: readonly number[], ink: BookInk['ink']): BookInk['ink'] {
+  const [l, t, r, b] = box;
+  const [x, y, w, h] = blankPreview(box, 'long', ink).frame;
+  const scale = Math.min((r - l) / w, (b - t) * .84 / h);
+  return ink.map(line => line.map(([u, v]) => [
+    (l + r) / 2 + (u - x - w / 2) * scale,
+    (t + b) / 2 + (v - y - h / 2) * scale,
+  ]));
 }
 
 // 按 SVG 默认的 xMidYMid meet 反推笔尖位置。刚打开时只要白框已有尺寸就能写，

@@ -101,6 +101,7 @@ export async function approvedTrack(ws: Pick<Workspace, 'root' | 'dirs'>, bookSh
   if (!bytes) return null;
   const audio = await storePlayback(ws.dirs.tts, bytes);
   return { file: join(ws.dirs.tts, audio + '.mp3'), audio, end: bytes.length / 480 * 24,
+    ...(item.scene === 'read' && item.turns ? { turns: item.turns } : {}),
     times: item.scene === 'read' ? item.times : undefined, cue: item.scene === 'dictation' ? item.cue : undefined };
 }
 

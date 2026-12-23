@@ -1,5 +1,5 @@
 /**
- * 用自造的跨页识字表和独立 MP3 帧检查孩子端的已审配音。
+ * 用自造的跨页识字表、正文和独立 MP3 帧检查孩子端的已审配音及句内翻页。
  * 同一个「教」在两课读音不同。要验认字栏、附表点读和预取后浏览器截出的字节。
  */
 import './_check.ts';
@@ -12,6 +12,7 @@ import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';
 import { bookLessonKey, cardVoice, GradeAudioManifestSchema, type GradeAudioManifest } from '../src/schema/index.ts';
 import { readAudioPack } from '../src/app/grade-audio.ts';
+import { approvedReading } from '../src/app/http/grade-reading.ts';
 import { buildBookIndex } from '../src/memory/textbook-index.ts';
 import { materializePack, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { vaultZonesDir, writeZonePages } from '../src/memory/textbook-zones.ts';
@@ -191,7 +192,7 @@ try {
   const block = { scene: 'say' as const, requestSha256: digest(JSON.stringify([garden.id, garden.say])), sha256: digest(short) };
   const installed = await install([long, short], { items: [spoken, block] });
   await readAudioPack(installed.dir, 2);
-  assert.deepEqual((await listen()).json, { audio: id(long), times, end: 16800 });
+  assert.deepEqual((await listen()).json, { audio: id(long), times, end: 16800 }, '旧包没有翻页点时保持原响应');
   assert.deepEqual(await readFile((await listen({ audio: '1' })).file!), long);
   assert.deepEqual(await stream(id(long)), long);
   assert.deepEqual(await readFile((await tap()).file!), short);
@@ -209,6 +210,32 @@ try {
   assert.equal((await listen({ cached: '0' })).status, 404, '不允许错行高亮');
   const oversize = await install([long, long], { items: [spoken, { ...first, sha256: digest(long) }] });
   await assert.rejects(readAudioPack(oversize.dir, 2), /大小/);
+
+  // 一句从第 3 页跨到第 4 页，首条标明起读页，第二条才是换页时刻。
+  const start = { k: 0, s: 0, at: 80, n: 3 }, next = { ...start, at: 680, n: 4 };
+  const turns = [start, next], sentences = [['春雨落在小路上，', '花开了。'], ['小鸟在唱歌。']];
+  const across = { ...spoken, times: [[80, 1200], [4600]], turns,
+    requestSha256: digest(JSON.stringify([[3, 4], null, null, null, sentences, []])) };
+  const approved = await install([long], { items: [across] });
+  await readAudioPack(approved.dir, 2);
+  const playback = await approvedReading(ws, digest(pdf), voice, [3, 4], new URLSearchParams(), sentences, {});
+  assert.ok(playback);
+  assert.deepEqual(playback.turns, turns);
+  assert.deepEqual(playback.times, across.times);
+  assert.deepEqual(await readFile(playback.file), long);
+  const later = { k: 1, s: 0, at: 4700, n: 4 };
+  assert.ok(parse([{ ...across, turns: [...turns, later, { ...later, at: 6000, n: 5 }] }]));
+  for (const bad of [
+    [next], [...turns, later], [{ ...start, at: 79 }, next], [start, { ...next, at: 80 }],
+    [start, { ...next, at: 1200 }], [start, { ...next, n: 3 }], [start, { ...next, n: 2 }],
+    turns.map(t => ({ ...t, k: 2 })), turns.map(t => ({ ...t, s: 2 })),
+    [{ ...start, s: 1, at: 1200 }, { ...next, s: 1, at: 4600 }],
+  ]) assert.equal(parse([{ ...across, turns: bad }]), false, JSON.stringify(bad));
+  const pastEnd = [{ ...start, k: 1, at: 4600 }, { ...next, k: 1, at: 16800 }];
+  const late = await install([long], { items: [{ ...across, turns: pastEnd }] });
+  await assert.rejects(readAudioPack(late.dir, 2), /时间轴/);
+  await install([long], { items: [{ ...spoken, turns }] });
+  assert.equal((await listen({ cached: '0' })).status, 404, '翻到请求以外的页时不播放，也不重新合成');
   assert.equal(fake.requests.length, 3);
 } finally {
   await fake.close();

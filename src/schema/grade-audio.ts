@@ -4,7 +4,8 @@
  * groupSha256 是 JSON.stringify([表名, 课名, [[字词, 数字拼音], ...]]) 的 UTF-8 摘要。
  * index 从 0 起。sha256 指同目录 <摘要>.mp3 的原始字节，不含 ID3。
  * 整段按 scene 和课本原始请求数组的 JSON 摘要匹配，数组由各播放入口构造。
- * read 带与课本分段逐句对应的起点（毫秒）。听写可单独修正报词，原始请求仍用于匹配。
+ * read 带与课本分段逐句对应的起点（毫秒）。跨页句的 turns 按 readTimes 记录每页首字在整段里的毫秒数。
+ * 听写可单独修正报词，原始请求仍用于匹配。
  */
 import { z } from 'zod';
 
@@ -21,12 +22,27 @@ const item = z.strictObject({
   '字表单字要有数字拼音，词语表不标单字拼音');
 
 const position = { requestSha256: hash, sha256: hash };
+const turn = z.strictObject({
+  k: z.int().nonnegative(), s: z.int().nonnegative(), at: z.int().nonnegative(), n: z.int().positive(),
+});
+const reading = z.strictObject({
+  scene: z.literal('read'), ...position,
+  times: z.array(z.array(z.int().nonnegative()).min(1)).min(1).refine(rows =>
+    rows.flat().every((t, i, all) => i === 0 || t >= all[i - 1]), '逐句时间不能倒退'),
+  turns: z.array(turn).min(2).optional(),
+}).refine(({ times, turns }) => !turns || turns.every(({ k, s, at, n }, i) => {
+  const start = times[k]?.[s], end = times[k]?.[s + 1] ?? times[k + 1]?.[0];
+  if (start === undefined || at < start || (end !== undefined && at >= end)) return false;
+  const prev = turns[i - 1], next = turns[i + 1];
+  if (prev && at <= prev.at) return false;
+  // 读到跨页句就会定位到首条记录，不能只留下翻过去的那一页。
+  if (prev?.k === k && prev.s === s) return n > prev.n;
+  return next?.k === k && next.s === s;
+}), '跨页位置要按顺序落在对应句内，并包含起始页和后续页');
 const track = z.discriminatedUnion('scene', [
   z.strictObject({ scene: z.literal('say'), ...position }),
   z.strictObject({ scene: z.literal('dictation'), ...position, cue: z.string().trim().min(1).max(40).optional() }),
-  z.strictObject({ scene: z.literal('read'), ...position,
-    times: z.array(z.array(z.int().nonnegative()).min(1)).min(1).refine(rows =>
-      rows.flat().every((t, i, all) => i === 0 || t >= all[i - 1]), '逐句时间不能倒退') }),
+  reading,
 ]);
 const entry = z.union([item, track]);
 type Entry = z.infer<typeof entry>;
@@ -37,8 +53,10 @@ export function gradeAudioClipLimit(r: Entry) {
 
 /** 24kHz 的独立帧每 480 字节为 24 毫秒。上架和家庭安装都要核对同一录音的所有引用。 */
 export function gradeAudioClipFits(r: Entry, bytes: number) {
-  return bytes > 0 && bytes <= gradeAudioClipLimit(r) &&
-    (!('scene' in r) || r.scene !== 'read' || r.times.at(-1)!.at(-1)! < bytes / 480 * 24);
+  if (!(bytes > 0 && bytes <= gradeAudioClipLimit(r))) return false;
+  if (!('scene' in r) || r.scene !== 'read') return true;
+  const end = bytes / 480 * 24;
+  return r.times.at(-1)!.at(-1)! < end && (r.turns?.at(-1)?.at ?? 0) < end;
 }
 
 export const GradeAudioManifestSchema = z.strictObject({

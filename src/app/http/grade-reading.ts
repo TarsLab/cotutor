@@ -24,9 +24,10 @@ export async function approvedReading(ws: Pick<Workspace, 'root' | 'dirs'>, book
   voice: string, pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
   const track = await approvedTrack(ws, bookSha256, voice, 'read', readingRequest(pages, q, sentences, pronunciation));
   if (!track) return track;
-  const { times, audio, end, file } = track;
+  const { times, turns, audio, end, file } = track;
   if (!times || times.length !== sentences.length || times.some((row, i) => row.length !== sentences[i].length)) return null;
-  return { audio, end, times, file };
+  if (turns?.some(t => !pages.includes(t.n))) return null;
+  return { audio, end, times, file, ...(turns ? { turns } : {}) };
 }
 
 // 单字首尾各自有约 80ms 留白，额外补六帧静音，连读时留出看字形的时间。

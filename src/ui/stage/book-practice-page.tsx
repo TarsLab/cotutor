@@ -69,7 +69,8 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone)) && !passed.length) return parts[0];
+  if (parts.length && !passed.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) ||
+    practicePlan(parts[0].zone) && !parts[0].cells.length)) return parts[0];
   if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
@@ -99,7 +100,7 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
     return;
   }
-  if (practicePlan(part.zone)?.task === 'factsLife' && hasQuestionPair(part.zone, part.cells[0])) {
+  if (practicePlan(part.zone) && part.cells.length && hasQuestionPair(part.zone, part.cells[0])) {
     for (const id of part.cells) remember(id, { phase: 'group' });
     return;
   }

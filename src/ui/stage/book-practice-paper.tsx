@@ -70,11 +70,61 @@ const sachets = [
   ['24 个香包，每 4 个穿一串，可以穿成', '串'],
 ];
 
+// 房屋画在原页裁图里。两列共用同一间房的编号，换住户后依然可以对照着说方向。
+const rooms = [[50, 23.9], [50, 87.2], [19.2, 55.8], [80.6, 55.8]];
+const roomNumbers = ['①', '②', '③', '④'];
+const carIcons = [[373, 458], [465, 548], [556, 642], [653, 735], [744, 824]];
+
 export function PracticePaper(props: Props) {
   const { plan, field, groups, blocked, illustrate, change, openAnswer, at, image, pencil } = props;
   const gap = (g: number, i = 0) => <span className="bk-lesson-gap">（{field(g, i)}）</span>;
   const length = (index: number) => <span className="bk-length-unit">{lengthScenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
   switch (plan.task) {
+    case 'homes': return <>
+      <div>每间房住一只小动物。在房里写名字，再按房号填方向。</div>
+      <div className="bk-room-task">
+        <div className="bk-room-map">
+          <PaperCrop {...image} box={[524, 57, 894, 227]} label="小鸡家和四间空房"/>
+          {rooms.map(([x, y], i) => <div key={i} style={{ left: x + '%', top: y + '%' }}>
+            <span>{roomNumbers[i]}</span>{field(0, i)}
+          </div>)}
+        </div>
+        <div className="bk-room-sentences">
+          {roomNumbers.map((label, i) => <div key={label}>
+            <span>{label}</span>号房在小鸡家的{gap(1, i)}面。
+          </div>)}
+        </div>
+      </div>
+    </>;
+    case 'cars': return <div className="bk-car-task">
+      {illustrate()}
+      <div>（1）按不同的车型分一分，填写下表。</div>
+      <div className="bk-practice-chart bk-car-types">
+        <div>汽车种类</div>
+        {carIcons.map(([l, r], i) => <div key={l}>
+          <PaperCrop {...image} box={[l, 485, r, 522]} label={'第 ' + (i + 1) + ' 种车'}/>
+        </div>)}
+        <div>辆数</div>
+        {groups[0].map((id, i) => <div key={id}>{field(0, i)}</div>)}
+      </div>
+      <div>（2）如果分成两类，可以怎样分？</div>
+      <div className="bk-practice-chart">
+        <div>{field(1, 0)}</div><div>{field(1, 1)}</div><div>{field(1, 2)}</div>
+        <div>辆数</div><div>{field(1, 3)}</div><div>{field(1, 4)}</div>
+      </div>
+    </div>;
+    case 'poultry': return <>
+      <div className="bk-flock-given">刘奶奶家养了两种不同的鸡，一种有 3 只，另一种有 6 只。还养了 3 种不同的鸭，每种有 6 只。</div>
+      {['鸡', '鸭'].map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
+        <div>（{g + 1}）刘奶奶家养了多少只{animal}？</div>
+        <div>{field(g, 0)}<span>答：刘奶奶家养了{field(g, 1)}只{animal}。</span></div>
+      </div>)}
+      <div className="bk-practice-life bk-paper-row">
+        <div>（3）请提出其他数学问题并解答。</div>
+        <Pose long ids={groups[2]} group={2} disabled={blocked} field={i => field(2, i)}
+          at={at} change={change} openAnswer={openAnswer}/>
+      </div>
+    </>;
     case 'factsLife': return <>
       {tasks.map((text, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
         <div>（{g + 1}）{text}</div>

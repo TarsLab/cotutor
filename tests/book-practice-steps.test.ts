@@ -9,12 +9,13 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { cardAt, factAt, matchRoute, mixedAt, sachetAt, symbolAt } from '../src/schema/book-practice-steps.ts';
 import { cmX, rulerHome, rulerLine } from '../src/schema/book-length-steps.ts';
+import { animalCard, cars, chickHome, residents } from '../src/schema/book-situation-steps.ts';
 import { matchExpressions, matchRhymes, practiceExpressions } from '../src/schema/book-practice.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
-const zones = [...pageZones(100), ...pageZones(101), ...pageZones(102).filter(practicePlan)];
-assert.deepEqual(zones, ['95-1', '95-2', '96-1', '96-2', '97-2', '97-3', '97-4', '97-5', '97-6']);
-assert.deepEqual(zones.map(zone => pageParts(zone).length), [11, 4, 3, 10, 8, 6, 2, 2, 5]);
+const zones = [100, 101, 102, 103].flatMap(pageZones).filter(practicePlan);
+assert.deepEqual(zones, ['95-1', '95-2', '96-1', '96-2', '97-2', '97-3', '97-4', '97-5', '97-6', '98-1', '98-2', '98-3']);
+assert.deepEqual(zones.map(zone => pageParts(zone).length), [11, 4, 3, 10, 8, 6, 2, 2, 5, 6, 13, 5]);
 for (const zone of zones) {
   const plan = practicePlan(zone)!;
   const all = new Set<string>();
@@ -104,3 +105,33 @@ for (const [i, n] of [4, 9].entries()) {
 }
 assert.deepEqual([0, 1, 2, 3, 4].map(i => demo('97-6', i)[0]),
   ['亮亮身高 1 米', '亮亮身高 1 米 30 厘米', '手掌宽 7 厘米', '一步大约长 35 厘米', '学校的旗杆高 13 米']);
+
+for (const [i, { house }] of residents.entries()) {
+  const steps = frames('98-1', i + 2);
+  assert.deepEqual(steps[0].action, { gesture: 'drag', from: animalCard(i), to: house });
+  assert.deepEqual(steps[1].action, { gesture: 'swipe', from: chickHome, to: house });
+  const dx = house[0] - chickHome[0], dy = house[1] - chickHome[1];
+  assert.ok(Boolean(dx) !== Boolean(dy));
+  const direction = dx ? dx < 0 ? '西' : '东' : dy < 0 ? '北' : '南';
+  assert.deepEqual(steps[2].demo, ['小' + '兔羊猫狗'[i] + '家在小鸡家的' + direction + '面。']);
+  assert.deepEqual(pageParts('98-1')[i + 2].cells, ['103.98-' + direction, '103.98-方向' + (i + 1)]);
+}
+
+// 原书第二排右侧也有一辆浅蓝色客车，最后一排三辆都要点到。
+const byType = [[1], [4, 11, 14, 18], [2, 3, 5, 10, 13, 15, 16], [7, 9, 17], [6, 8, 12, 19, 20, 21]];
+for (const [i, ids] of byType.entries()) {
+  const tapped = frames('98-2', i + 1).slice(0, -1).map(f => f.action);
+  assert.deepEqual(tapped, ids.map(n => ({ gesture: 'tap', from: cars[n - 1].at })));
+  assert.ok(demo('98-2', i + 1)[0].includes(' ' + ids.length + ' 辆'));
+}
+assert.equal(new Set(cars.map(c => String(c.at))).size, 21);
+assert.deepEqual(frames('98-2', 6)[0].counts, ['六辆', '十二辆', '十八辆', '二十一辆']);
+assert.deepEqual([8, 9, 10].flatMap(i => demo('98-2', i)), ['车顶', '有小牌子', '没有小牌子']);
+assert.deepEqual(demo('98-2', 11), ['车顶有小牌子的车共 7 辆。']);
+assert.deepEqual(demo('98-2', 12), ['21 − 7 = 14（辆）']);
+assert.deepEqual(frames('98-3', 0)[0].counts, ['一', '二', '三']);
+assert.deepEqual(frames('98-3', 2)[1].counts, ['一种', '两种', '三种']);
+assert.deepEqual(frames('98-3', 3)[0].counts, ['六只', '十二只', '十八只']);
+assert.deepEqual(demo('98-3', 1), ['3 + 6 = 9（只）', '答：养了 9 只鸡。']);
+assert.deepEqual(demo('98-3', 3), ['3 × 6 = 18（只）', '答：养了 18 只鸭。']);
+assert.deepEqual(demo('98-3', 4), ['鸡和鸭一共有多少只？', '9 + 18 = 27（只）', '答：一共 27 只。']);

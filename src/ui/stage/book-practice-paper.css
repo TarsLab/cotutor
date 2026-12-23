@@ -123,3 +123,53 @@
   position:absolute; top:71%; transform:translate(-50%,-50%); font:600 clamp(14px,1.8vw,25px)/1 -apple-system,sans-serif;
 }
 .bk-measure-ruler > span:first-of-type { color:#a84c17; }
+
+/* 房名落在原图的白墙上。卷面滚动和交卷时，题图与四个房间始终用同一个比例。 */
+.bk-room-task {
+  display:flex; align-items:center; justify-content:space-evenly; gap:1.4vw; padding-top:.45em;
+  font-size:clamp(17px,2.25vw,30px);
+}
+.bk-room-map { width:min(53%,max(458px,61vh)); aspect-ratio:270/175; flex:none; position:relative; }
+.bk-room-map > canvas { position:absolute; inset:0; }
+.bk-room-map > div { position:absolute; width:22%; height:15%; transform:translate(-50%,-50%); }
+.bk-room-map .bk-blank-target { width:100%; height:100%; display:block; border-radius:0; box-shadow:none; }
+.bk-room-map span,.bk-room-sentences div > span:first-child {
+  color:#156f75; font:600 1.08em/1 -apple-system,sans-serif;
+}
+.bk-room-map span { position:absolute; top:0; right:100%; transform:translateY(-72%); }
+.bk-room-sentences { display:grid; gap:.45em; }
+.bk-room-sentences > div { display:flex; align-items:center; }
+@media (max-width:810px) {
+  .bk-room-task { flex-direction:column; }
+  .bk-room-map { width:min(100%,470px); }
+  .bk-room-sentences { gap:.2em; }
+}
+@media (max-width:450px) {
+  .bk-room-task { font-size:16px; }
+  .bk-room-map span { font-size:4.7vw; }
+  .bk-room-sentences { padding-left:18vw; }
+  .kt-hand-left .bk-room-sentences { padding:0 18vw 0 0; }
+}
+
+.bk-car-task .bk-lesson-picture { --picture-size:clamp(126px,min(23vh,24vw),258px); margin:0 auto .3em; }
+.bk-car-task .bk-practice-chart { margin:.25em auto .5em; }
+.bk-car-task .bk-practice-chart > div { display:flex; align-items:center; justify-content:center; padding:.08em; min-width:0; }
+.bk-car-task .bk-blank-target { height:var(--blank); }
+.bk-car-task .bk-car-types { grid-template-columns:20% repeat(5,minmax(0,1fr)); }
+.bk-car-types > div:nth-child(n) { background:white; }
+.bk-car-types > div:nth-child(6n+1) { background:#fffae1; }
+.bk-car-types canvas { height:var(--blank); object-fit:contain; }
+@media (max-width:680px) {
+  .bk-car-task .bk-practice-chart { width:100%; }
+  .bk-car-types > div:first-child { font-size:.85em; }
+}
+
+.bk-flock-given { margin:0 .65em .55em; line-height:1.55; }
+.bk-flock-question { padding-block:.5em; }
+.bk-flock-question > div + div,.bk-flock-question > div > span { display:flex; align-items:center; }
+.bk-flock-question > div + div { margin:.3em .7em 0; gap:.6em; flex-wrap:wrap; justify-content:space-evenly; }
+.bk-flock-question > div > .bk-blank-target { width:min(calc(var(--blank) * 5.4),92%); }
+.bk-flock-question > div > span { white-space:nowrap; }
+@media (max-width:420px) {
+  .bk-flock-question > div + div { margin-inline:0; }
+}

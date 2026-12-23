@@ -49,8 +49,18 @@ const life: Problem = {
     '必须是条件充分的生活问题，能用乘法或除法解决。只有算式、缺少条件或只需加减填retry。' +
     'boxes分别是问题和答数，答数可省单位。按问题真实所求给出单位。不要因为答数错误否决成立的问题。',
 };
+const poultry: Problem = {
+  format: 'number', stems: ['', '', '刘奶奶养了两种鸡，一种有3只，另一种有6只。又养了3种鸭，每种有6只。请另外提出数学问题并解答。'],
+  units: [['只'], ['种'], ['倍'], ['群'], ['组'], ['笼']], quantities: ['只数', '种类数', '倍数', '群数', '组数', '笼数'],
+  given: [[], [], [2, 3, 6, 9, 18, 27]],
+  rules: '只批第3问。前两问问鸡有多少只和鸭有多少只，原样重复这两问填retry。必须根据养鸡养鸭的条件另提问题。' +
+    'boxes分别框出孩子的问题和答数，单位可省。可问只数、相差多少、种类、倍数等。原题有2种鸡，共3+6只；3种鸭，共3×6只。' +
+    '用原题重新计算，不采用孩子前两问的笔迹作为已知条件。expression可以用算出的鸡、鸭只数，必须保留求解新问题的运算。' +
+    '问题成立但答数有误时填answer，不要把答数误判成提问错误。',
+};
 function openProblem(zone: string) {
   if (practicePlan(zone)?.task === 'factsLife') return life;
+  if (practicePlan(zone)?.task === 'poultry') return poultry;
   return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);
 }
 export function openFormat(zone: string) {
@@ -66,7 +76,7 @@ type Reading = z.infer<typeof reading>;
 const response = z.strictObject({ rows: z.array(reading) });
 
 // 有的识图回复会在唯一的 JSON 代码块前加一段解释。只取末尾的完整结果，不从多份结论中猜选。
-function readResponse(text: string) {
+export function readOpenResponse(text: string): unknown {
   const raw = text.trim();
   if (raw.startsWith('{')) return JSON.parse(raw);
   const parts = raw.split('```');
@@ -126,6 +136,9 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
     return { verdict: 'unclear', reason: '问题这几个字没看清，原笔还在。', corrections: [ask] };
   if (row.verdict === 'retry' && problem === life)
     return { verdict: 'retry', corrections: [ask], reason: '生活题的问题需要订正。要写清条件，让人能用乘法或除法解答。' };
+  if (problem === poultry && (row.verdict === 'retry' ||
+      /^(?:刘奶奶家?)?(?:(?:一共|总共)?(?:养了?|有)?(?:多少|几)只[鸡鸭]|[鸡鸭](?:一共|总共)?有?(?:多少|几)只)$/.test(wording(question))))
+    return { verdict: 'retry', corrections: [ask], reason: '第三问需要订正。用养鸡和养鸭的条件，提一个和前两问不同的问题。' };
   if (row.verdict === 'retry') return { verdict: 'retry', corrections: [ask], reason: product
     ? '这个问题还不能根据图里的数量用乘法解答。' : '这个问题还不能用题里的条件算出来。' };
 
@@ -148,6 +161,13 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   if (problem === life && !/[×÷]/.test(expr)) return unavailable();
   const count = product ? factors(expr, kind === 1) : undefined;
   if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
+  // 不带新条件的合计和比较可从原题直接复算。其余问法按模型给出的题意和列式核对。
+  if (problem === poultry && /鸡/.test(question) && /鸭/.test(question) && !/[\d一二三四五六七八九十两]/.test(question.replaceAll('一共', ''))) {
+    const expected = /(?:多|少|差)(?:多少|几)只/.test(question) ? 9
+      : /(?:一共|合起来|总共).*(?:多少|几)只/.test(question) ? 27
+      : /(?:一共|合起来|总共).*(?:多少|几)种/.test(question) ? 5 : undefined;
+    if (expected !== undefined && result !== expected) return unavailable();
+  }
   const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
   if (count) {
     const actual = formula && factors(formula, kind === 1);
@@ -185,7 +205,7 @@ export async function readOpenPaper(zone: string, groups: Group[], model: string
   try {
     const reply = await look({ model, prompt: text, image: paper.image, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 } });
     if (!reply.ok) return groups.map(unavailable);
-    const parsed = response.safeParse(readResponse(reply.text));
+    const parsed = response.safeParse(readOpenResponse(reply.text));
     if (!parsed.success || parsed.data.rows.length !== groups.length) return groups.map(unavailable);
     const rows = new Map(parsed.data.rows.map(row => [row.index, row]));
     if (rows.size !== groups.length || !groups.every(group => rows.has(group.index))) return groups.map(unavailable);

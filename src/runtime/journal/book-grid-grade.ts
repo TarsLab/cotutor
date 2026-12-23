@@ -4,7 +4,7 @@
  */
 import { num } from '../../schema/book-lesson-story.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
-import { checkSachets, readClassification, readPracticeSign } from './book-practice-grade.ts';
+import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
 import { operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
@@ -143,6 +143,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (practice?.task === 'homes') {
+      if (/^\p{Script=Han}{1,5}$/u.test(text)) result[i] = text;
+      return;
+    }
     if (practice?.task === 'symbols') {
       result[i] = readPracticeSign(text, rows[i]);
       return;
@@ -330,18 +334,27 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         if (incomplete.length) return [{ verdict: 'unclear', corrections: incomplete }];
         return [await readClassification(group, group.map(id => submitted.has(id)), model, look, paper!)];
       }
-      if (practice?.task === 'factsLife') {
+      if (practice?.task === 'cars') {
+        const blurry = new Set(paper!.fields.flatMap(({ cell }, i) => {
+          if (!submitted.has(cell)) return [];
+          const { moved, l, r, t, b } = inkBounds(ink(cell));
+          return !moved || (i >= 5 && i < 8 ? Math.max(b - t, r - l) < 15 : b - t < 40) ? [cell] : [];
+        }));
+        return readCars(fresh.map(b => b.group), submitted, blurry, model, look, paper!);
+      }
+      if (practice && hasQuestionPair(rule.zone)) {
         // 固定题只抄原笔，自拟题另看条件和单位。任一部分识图失败时保留另一部分的批改。
         const fixed = fresh.map(b => b.group[0]).filter(id => !hasQuestionPair(rule.zone, id));
         const pair = fresh.find(b => hasQuestionPair(rule.zone, b.group[0]))?.group;
         const [digits, life] = await Promise.all([
-          readRows(fixed.map(ink), model, look, 'digits', rule.zone, fixed, paper).catch(() => []),
+          readRows(fixed.map(ink), model, look, practice.task === 'poultry' ? 'reasoning' : 'digits', rule.zone, fixed, paper).catch(() => []),
           pair && openRows(rule.zone, [pair], ink, oral, model, look, paper),
         ]);
         return fresh.map(({ group }) => {
           if (life && group === pair) return life[0];
           const cell = group[0], text = digits[fixed.indexOf(cell)];
           if (!text) return { verdict: 'unavailable' };
+          if (practice.task === 'poultry') return checkPoultry([...rule.answers.keys()].indexOf(cell), cell, text);
           if (text === rule.answers.get(cell)) return { verdict: 'correct' };
           return { verdict: text === '?' ? 'unclear' : 'retry', corrections: [cell] };
         });
@@ -357,6 +370,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'sachets') {
           if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };
           return checkSachets(group, values, group.map(id => rule.answers.get(id)!));
@@ -405,7 +419,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const corrections = evaluated.filter(row => row.verdict === result.verdict).flatMap(row => row.corrections ?? [])
             .concat(evaluated.filter(row => row.verdict !== result.verdict).flatMap(row => row.corrections ?? []));
           if (corrections.length) result.corrections = corrections;
-          if (practice?.task === 'classify') result.reason = evaluated[0]?.reason;
+          if (practice?.task === 'classify' || practice?.task === 'cars')
+            result.reason = evaluated[verdicts.indexOf(result.verdict)]?.reason;
           if (open) {
             // 订正时可以显示所问的单位，不下发推算出的答数。只有已通过的答句才随凭据保存。
             for (const [i, { unit, handwrittenUnit, verdict }] of evaluated.entries()) {
@@ -414,7 +429,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
             }
             const i = verdicts.indexOf(result.verdict);
             const reason = evaluated[i]?.reason;
-            if (reason && practice?.task === 'factsLife') {
+            if (reason && practice) {
               if (result.verdict !== 'correct') result.reason = reason;
             } else if (reason) {
               const index = gradingRows(rule.zone).findIndex(row => row[0] === batches[i].group[0]);

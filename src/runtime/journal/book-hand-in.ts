@@ -52,6 +52,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       ['答句括号', '算式左数', '算式圆圈内', '算式右数', '等号后'][index % 5];
     if (practice === 'matchFacts') position = (index < 5 ? '左' : '右') + '列第' + (index % 5 + 1) + '行' + matchExpressions[index] + '等号后';
     if (practice === 'factsLife') position = practiceExpressions[index] + '等号后';
+    if (practice === 'homes') position = ['上方', '下方', '左侧', '右侧'][index % 4] + '房子对应的' + (index < 4 ? '动物名' : '方向');
+    if (practice === 'poultry') position = (index < 2 ? '第一问鸡' : '第二问鸭') + (index % 2 ? '的答句中' : '的算式');
     if (practice === 'symbols') position += '（' + symbolPairs[index].join('○') + '）的圆圈内';
     if (practice === 'mixed') position = mixedExpressions[index] + '等号后';
     if (practice === 'lengthUnits') position = lengthScenes[index].join(' ') + ' 后面的括号内';
@@ -92,7 +94,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
         position = '下方算式区第' + (printed.indexOf(group) + 1) + '行' + part;
       }
     }
-    const what = practice === 'symbols' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
+    const what = practice === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
+      : practice === 'symbols' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
       : practice === 'lengthUnits' ? '只抄手写的长度单位，保留原字和字母，不补字'
       : practice === 'sachets' && kind === 'character' ? '手写运算符，保留原符号'
       : divisionPlan(zone)?.layout === 'game' ? '整道算式'

@@ -51,7 +51,7 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
 /** 自拟问题与答数分两格，必须成对交给老师。 */
 export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
-  if (plan?.layout === 'practice' && plan.task === 'factsLife')
+  if (plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry'))
     return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
 }
@@ -90,6 +90,8 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   if (p.layout === 'practice') {
     if (p.task === 'symbols') return 'character';
     if (p.task === 'lengthUnits') return 'unit';
+    if (p.task === 'homes' || p.task === 'cars' && index >= 5 && index < 8) return 'fact';
+    if (p.task === 'poultry') return index === 4 ? 'question' : index % 2 ? 'digits' : 'equation';
     if (p.task === 'factsLife' && index === 10) return 'question';
     if (p.task === 'classify' && index < 4) return 'fact';
     if (p.task === 'sachets' && index % 5 === 2) return 'character';

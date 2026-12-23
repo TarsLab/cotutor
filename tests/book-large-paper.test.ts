@@ -11,6 +11,7 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { blankSizes, correctRow, gradeComment, gradingRows, guideOnly, receiptCells, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
+import { checkHomes, checkPoultry } from '../src/runtime/journal/book-practice-grade.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
@@ -276,7 +277,116 @@ async function measuredPractice() {
   assert.equal((await measurement.submit([measurement.items[0]], async () => seen('4'))).medal, true);
 }
 
+async function situatedPractice() {
+  const names = ['小兔', '小羊', '小猫', '小狗'], directions = ['北', '南', '西', '东'];
+  const homes = await exercise('98-1', [...names, ...directions]);
+  const slots = homes.ids.slice(0, 4);
+  let permutations = 0;
+  function place(used: string[], rest: string[]) {
+    if (rest.length) {
+      for (const name of rest) place([...used, name], rest.filter(n => n !== name));
+      return;
+    }
+    assert.equal(checkHomes(slots, used, names).verdict, 'correct');
+    permutations++;
+  }
+  place([], names);
+  assert.equal(permutations, 24);
+  await homes.save(homes.items);
+  const misplaced = await homes.submit(homes.items, async ({ prompt }) => {
+    assert.match(prompt, /动物名/);
+    assert.doesNotMatch(prompt, /口诀|小兔/);
+    return seen('羊\n小兔\n小羊\n狗\n北\n南\n东\n东');
+  });
+  assert.equal(misplaced.medal, false);
+  assert.deepEqual(misplaced.corrections, [homes.ids[2], homes.ids[6]]);
+  assert.deepEqual(misplaced.passed, [homes.ids[4], homes.ids[5], homes.ids[7]]);
+  assert.match(gradeComment(homes.rule, misplaced)!, /左边房子的小动物/);
+  assert.deepEqual(receiptCells(103, slots[0]), slots);
+  assert.deepEqual(receiptCells(103, homes.ids[6]), [homes.ids[6]]);
+  const misplacedName = homes.items[2];
+  assert.equal((await homes.submit([misplacedName], async () => assert.fail())).verdict, 'pending');
+  const replacement = [...homes.items.slice(0, 4), homes.items[6]];
+  await homes.save(replacement);
+  assert.equal((await homes.submit(replacement, async () => seen('羊\n兔\n猫\n狗\n西面'))).medal, true);
+  assert.equal(checkHomes(slots, ['兔', undefined, '狗', '小兔'], names).verdict, 'retry');
+
+  const counts = ['1', '4', '7', '3', '6'];
+  const cars = await exercise('98-2', [...counts, '车顶', '有小牌子', '没有小牌子', '7', '14']);
+  const left = [2, 3, 5, 10, 13, 15, 16];
+  const right = Array.from({ length: 21 }, (_, i) => i + 1).filter(i => !left.includes(i));
+  const swapped = ['车顶', '无牌', '有牌', '14', '7'];
+  const read = (written: string[], a = right, b = left) =>
+    seen(JSON.stringify({ written, left: a, right: b, valid: true }));
+  const second = cars.items.slice(5);
+  await cars.save(cars.items);
+  const joined = await cars.submit(cars.items, async ({ prompt }) => {
+    assert.match(prompt, /长度为10的字符串数组/);
+    return seen(JSON.stringify({ written: '14736车顶有牌无牌714', left, right, valid: true }));
+  });
+  assert.equal(joined.verdict, 'unavailable', '多格连成一个字符串不能猜测分界');
+  assert.equal(joined.medal, false);
+  assert.deepEqual(receiptCells(103, cars.ids[0]), [cars.ids[0]]);
+  assert.deepEqual(receiptCells(103, cars.ids[7]), cars.ids.slice(5));
+  const swappedReply = JSON.stringify({ written: ['1', '5', '7', '3', '6', ...swapped.slice(0, 4), '8'], left: right, right: left, valid: true });
+  const fenced = '说明文字。\n```json\n' + swappedReply + '\n```';
+  assert.equal((await cars.submit(cars.items, async () => seen(fenced + fenced))).verdict, 'unavailable');
+  const wrong = await cars.submit(cars.items, async () => seen(fenced));
+  assert.deepEqual(wrong.corrections, [cars.ids[1], cars.ids[9]]);
+  assert.equal(wrong.passed.length, 4);
+  assert.match(gradeComment(cars.rule, wrong)!, /第一张表第二种车/);
+  const corrected = ['', '4', '', '', '', ...swapped];
+  assert.equal((await cars.submit(second, async () => read(corrected, right, right.slice(0, 7)))).verdict, 'unavailable');
+  assert.equal((await cars.submit(second, async () => read(corrected, left, right))).verdict, 'unavailable');
+  assert.equal((await cars.submit([cars.items[1], ...second], async () => read(corrected))).medal, true);
+  second[0].strokes = [[[130, 140], [200, 290]]];
+  await cars.save(second);
+  const alternate = await cars.submit(second, async () => read(
+    ['', '', '', '', '', '颜色', '红色', '非红色', '1', '20'], [1], Array.from({ length: 20 }, (_, i) => 2 + i)));
+  assert.equal(alternate.medal, true, '不用照抄车顶示范');
+
+  const farm = await exercise('98-3', ['3+6=9', '9', '3×6=18', '18', '自拟问题', '相应答数']);
+  const pair = farm.items.slice(-2);
+  let question = '鸡和鸭一共有多少只';
+  pair[0].strokes = encodeOral(question);
+  await farm.save(farm.items);
+  const reply = (written: string, expression: string, unit = '只') => seen(JSON.stringify({ rows: [
+    { index: 2, written, question, expression, unit, verdict: 'correct' },
+  ] }));
+  const first = await farm.submit(farm.items, async ({ prompt }) =>
+    prompt.includes('开放题') ? reply('27', '9+18') : seen('6+3=9只\n9\n3+6=9\n18'));
+  assert.equal(first.medal, false);
+  assert.deepEqual(first.corrections, [farm.ids[2]]);
+  assert.match(gradeComment(farm.rule, first)!, /鸭的算式/);
+  assert.deepEqual(first.openAnswers?.[farm.ids[5]], { unit: '只', value: '27' });
+  assert.equal((await farm.submit([farm.items[2]], async () => seen('6+6+6=18'))).medal, true);
+  assert.equal(checkPoultry(2, farm.ids[2], '6×3=18(只)').verdict, 'correct');
+  assert.equal(checkPoultry(2, farm.ids[2], '3×6=16').verdict, 'calculation');
+  assert.equal(checkPoultry(0, farm.ids[0], '3×3=9').verdict, 'equation');
+  question = '鸭比鸡多几只';
+  pair[0].strokes = encodeOral(question);
+  await farm.save(pair);
+  assert.equal((await farm.submit(pair, async () => reply('27', '9+18'))).medal, false);
+  assert.equal((await farm.submit(pair, async () => reply('27', '18-9'))).verdict, 'answer');
+  assert.equal((await farm.submit(pair, async () => reply('9', '18-9'))).medal, true);
+  for (const duplicate of ['有多少只鸡', '鸡有几只']) {
+    question = duplicate;
+    pair[0].strokes = encodeOral(question);
+    await farm.save(pair);
+    assert.equal((await farm.submit(pair, async () => reply('9', '3+6'))).verdict, 'retry');
+  }
+  for (const [ask, expr, unit, value] of [['鸡和鸭一共有几种', '2+3', '种', '5'], ['鸭的只数是鸡的几倍', '18÷9', '倍', '2']]) {
+    question = ask;
+    pair[0].strokes = encodeOral(question);
+    await farm.save(pair);
+    const marked = await farm.submit(pair, async () => reply(value, expr, unit));
+    assert.equal(marked.medal, true);
+    assert.deepEqual(marked.openAnswers?.[farm.ids[5]], { unit, value });
+  }
+}
+
 try {
+  await situatedPractice();
   await measuredPractice();
   await reviewPractice();
   const band = await exercise('86-1', '2 8 8 4 4 4 8 2 2 16 1 1'.split(' '));

@@ -1,0 +1,206 @@
+/**
+ * 复习情境图随手势展开，给跟学和回看共用。地图保留上一步已入住的伙伴，
+ * 分类始终使用同一批车。养殖图用一行表示一种，避免把三种鸭画成三只鸭。
+ */
+import { carRows } from '../../schema/book-practice.ts';
+import { animalCard, carColumn, carHeadings, carKinds, cars, chickHome, flockAt, hasSign, pens, residents } from '../../schema/book-situation-steps.ts';
+import type { Point } from '../../schema/book-lesson-story.ts';
+
+const ink = '#163e4b', green = '#08766d', mint = '#d5f3eb', warm = '#aa470d', honey = '#ffedc9';
+const at = ([x, y]: Point) => 'translate(' + x + ' ' + y + ')';
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+const reached = (t: number, n: number) => t < 0 ? 0 : 1 + Math.round(t * (n - 1));
+const between = ([x, y]: Point, [u, v]: Point, t: number): Point => [x + (u - x) * t, y + (v - y) * t];
+type Progress = { index: number; step: number; fraction: number };
+function progress({ step, fraction }: Progress, i = 0) {
+  return step > i ? 1 : step === i ? fraction : -1;
+}
+
+function Animal({ i }: { i: number }) {
+  const fur = ['#fff8ed', '#fff', '#ffc365', '#e8ac70'][i];
+  return <g stroke="#805840" strokeWidth="1.8" strokeLinejoin="round" fill={fur}>
+    {[-1, 1].map(sign => <g key={sign} transform={'scale(' + sign + ' 1)'}>
+      {!i && <>
+        <ellipse cx="10" cy="-15" rx="6" ry="15"/>
+        <ellipse cx="10" cy="-15" rx="3" ry="10" fill="#ffa4a3" stroke="none"/>
+      </>}
+      {i === 1 && <path d="M12 -4q8 -13 15 -3q-5 12 -15 3" fill="#e5b793"/>}
+      {i === 2 && <path d="M4 -7L18 -21L20 0Z"/>}
+      {i === 3 && <ellipse cx="17" cy="0" rx="7" ry="15" fill="#895734"/>}
+    </g>)}
+    <ellipse cy="3" rx="18" ry="16" fill={i === 1 ? '#f5d6ac' : fur}/>
+    {i === 1 && <path d="M-17 -4a7 7 0 0 1 9 -11a9 9 0 0 1 16 0a7 7 0 0 1 9 11Q0 1 -17 -4"/>}
+    <g stroke="none" fill="#4a3837">
+      <circle cx="-7" cy="4" r="2.3"/><circle cx="7" cy="4" r="2.3"/>
+      <ellipse cy="9" rx="3" ry="2"/>
+    </g>
+  </g>;
+}
+
+function Homes(p: Progress) {
+  const i = p.index - 2, a = progress(p), b = progress(p, 1);
+  const house = (place: Point, who: number) => {
+    const center = who < 0, target = who === i;
+    const occupied = center || who < i || target && a === 1;
+    return <g key={who} transform={at(place)}>
+      <rect x="-65" y="-19" width="130" height="51" rx="4" fill={target ? honey : '#fff'} stroke={target ? warm : '#b29979'} strokeWidth="2"/>
+      <path d="M-71 -18L0 -55L71 -18Z" fill={center ? '#159d92' : '#ec7243'} stroke={center ? green : '#bf522d'} strokeWidth="2" strokeLinejoin="round"/>
+      {occupied && <text y="17" fontSize="30" fill={center ? green : ink}>{center ? '小鸡家' : residents[who].name}</text>}
+      {!center && (who < i || target && b === 1) &&
+        <text x={who < 2 ? 98 : 0} y={who < 2 ? 14 : 73} fill={green} fontSize="30">{residents[who].direction}</text>}
+    </g>;
+  };
+  return <>
+    <rect x="184" y="1" width="610" height="336" rx="27" fill="#fff5e9"/>
+    <path d="M465 65V290M279 177H651" stroke="#e9d7b9" strokeWidth="25" fill="none"/>
+    <path d="M465 65V290M279 177H651" stroke="#fff" strokeWidth="3" strokeDasharray="8 5"/>
+    {i >= 0 && b >= 0 && <line x1={chickHome[0]} y1={chickHome[1]} x2={residents[i].house[0]} y2={residents[i].house[1]}
+      stroke={green} strokeWidth="12" pathLength="1" strokeDasharray={b + ' 1'}/>}
+    {residents.map(({ house: place }, k) => house(place, k))}
+    {p.index === 0 && a >= 0 && <rect x="388" y="113" width="154" height="104" rx="24" fill={mint} stroke={green} strokeWidth="4"/>}
+    {house(chickHome, -1)}
+    <g transform="translate(732 80)">
+      {p.index === 1 && <circle cy="-10" r="53" fill={a >= 0 ? mint : honey}/>}
+      <text y="-32" fill={warm} fontSize="30">北</text>
+      <path d="M0 -23L-18 30L0 18Z" fill="#168ca2"/><path d="M0 -23L18 30L0 18Z" fill="#e35236"/>
+    </g>
+    {residents.map(({ name, house: place }, k) => {
+      const moving = i === k && a >= 0;
+      if (k < i || moving && a === 1) return null;
+      return <g key={k} transform={at(moving ? between(animalCard(k), place, a) : animalCard(k))}>
+        <rect x="-77" y="-32" width="154" height="64" rx="22" fill={k === i ? honey : '#eff5f5'}/>
+        <g transform="translate(-40 1)"><Animal i={k}/></g>
+        <text x="24" y="11" fill={ink} fontSize="31">{name}</text>
+      </g>;
+    })}
+  </>;
+}
+
+function Car({ kind }: { kind: number }) {
+  const color = ['#ed6544', '#7d83cc', '#a6cf54', '#57b6ae', '#82c9e5'][kind];
+  return <g stroke="#374e63" strokeWidth="1.7" strokeLinejoin="round">
+    {kind === 0 ? <>
+      <path fill={color} d="M-37 13V0L-25 -16H-11V13ZM-10 8V3L35 -6V8Z"/>
+      <path d="M-31 -2L-24 -12H-15V-2Z" fill="#d6f3ff"/>
+      <path d="M-10 2V-18H35V-6Z" fill="#dce6ee"/>
+    </> : kind === 4 ? <>
+      <path fill={color} d="M-35 12V-1L-25 -17H30Q35 -17 35 -10V12Z"/>
+      <g fill="#e7f9fc"><path d="M-30 -2L-22 -14H-14V-2Z"/>{[0, 1, 2].map(i =>
+        <rect key={i} x={-10 + 15 * i} y="-14" width="12" height="12" rx="1"/>)}</g>
+    </> : <>
+      <path d={kind === 1 ? 'M-31 11Q-29 -17 -4 -17H5Q21 -17 31 2V11Z' :
+        'M-35 12V2Q-34 -4 -21 -4L-8 -15H14L24 -4L34 0V12Z'} fill={color}/>
+      <path d={kind === 1 ? 'M-23 -2Q-17 -14 -3 -14V-2ZM1 -14Q15 -15 21 -2H1Z' :
+        'M-16 -3L-7 -12H0V-3ZM4 -12H13L20 -3H4Z'} fill="#e1f5fa"/>
+      {hasSign(kind) && <rect x="-6" y="-22" width="14" height="7" rx="2" fill="#e94336"/>}
+    </>}
+    {[-20, 20].map(x => <circle key={x} cx={x} cy="12" r="7.8" fill="#becdd8" strokeWidth="4.6"/>)}
+  </g>;
+}
+
+const carCount = (kind: number) => cars.filter(c => c.kind === kind).length;
+function Cars(p: Progress) {
+  const { index, step } = p, kind = index - 1, a = progress(p);
+  const bySign = index >= 7, scan = index === 6 || index === 11;
+  const scanRows = reached(a, carRows.length);
+  const selected = cars.filter(c => c.kind === kind).slice(0, step + Number(a === 1));
+  const marked = cars.filter(c => hasSign(c.kind));
+  const col = index - 8;
+  const example = col === 1 ? marked[0] : cars[0];
+  const signCount = index > 11 || index === 11 && a === 1 ? marked.length : '';
+  const restCount = index === 12 && a === 1 ? cars.length - marked.length : '';
+  return <>
+    {scan && carRows.map((row, i) => <text key={i} x="749" y={44 + i * 52} fill={green} fontSize="30">
+      {i < scanRows ? (index === 6 ? row.length : row.filter(hasSign).length) : '·'}
+    </text>)}
+    {cars.map((car, j) => {
+      const sign = hasSign(car.kind);
+      const on = index === 0 ? j < reached(a, carRows[0].length) :
+        scan ? car.row < scanRows && (index === 6 || sign) :
+        index === 7 ? (car === marked[0] && a === 1 || !j && progress(p, 1) === 1) :
+        bySign ? (sign ? index >= 9 : index >= 10) : selected.includes(car);
+      const faded = index > 0 && index < 6 && car.kind < kind;
+      return <g key={j} transform={at(car.at)} opacity={faded ? .38 : 1}>
+        {on && <rect x="-48" y="-24" width="96" height="48" rx="14" fill={bySign && !sign ? honey : mint}
+          stroke={bySign && !sign ? '#e9a159' : '#24a589'} strokeWidth="2"/>}
+        <Car kind={car.kind}/>
+      </g>;
+    })}
+    <g fill={ink} fontSize="28">
+      <rect x="34" y="221" width="732" height="108" rx="10" stroke="#79aeb9" strokeWidth="2" fill="white"/>
+      <path stroke="#79aeb9" strokeWidth="2" d="M34 273H766"/>
+      {bySign ? <>
+        {carHeadings.map((label, k) => <g key={k} transform={at(carColumn(k))}>
+          {k > 0 && <path stroke="#79aeb9" strokeWidth="2" d="M-122 -25V83"/>}
+          {col === k && a < 1 && <rect x="-119" y="-22" width="238" height="46" rx="6" fill={honey}/>}
+          {(k < col || k === col && a === 1) && <text y="11" fill={k === 2 ? warm : green}>{label}</text>}
+          <text y="67" fontSize="32">{['辆数', signCount, restCount][k]}</text>
+        </g>)}
+        {col > 0 && col < 3 && a >= 0 && a < 1 && <g transform={at(between(example.at, carColumn(col), a))}>
+          <Car kind={example.kind}/>
+        </g>}
+      </> : <>
+        <text x="95" y="257" fontSize="24">车型</text>
+        <text x="95" y="313">辆数</text>
+        {carKinds.map((name, k) => <g key={name} transform={'translate(' + (217 + 122 * k) + ' 246)'}>
+          {kind === k && <rect x="-58" y="-22" width="116" height="102" rx="8" fill={mint}/>}
+          <path d="M-61 -25V83" stroke="#79aeb9" strokeWidth="2"/>
+          <Car kind={k}/>
+          <text y="67" fill={green} fontSize="34">{k < kind ? carCount(k) : k === kind && selected.length ? selected.length : ''}</text>
+        </g>)}
+      </>}
+    </g>
+  </>;
+}
+
+function Bird({ duck, row }: { duck: boolean; row: number }) {
+  const fill = (duck ? ['#fbe089', '#a6d9c5', '#ffeec6'] : ['#ffbf78', '#fff2d3'])[row];
+  return <g stroke={ink} strokeWidth="1.7" strokeLinejoin="round">
+    {!duck && <path d="M-25 -13q-7 -12 3 -12q4 -10 10 -3q12 -4 8 10L-9 -13Z" fill="#e35e43"/>}
+    <path d="M-20 11C-42 -2 -16 -35 -3 -15Q1 -10 -2 -3Q15 3 26 -6Q29 18 11 21Q-13 25 -20 11Z" fill={fill}/>
+    <path fill={duck ? '#edac42' : '#c57932'} d={duck ? 'M-25 -9L-39 -6Q-42 0 -26 -1Z' : 'M-25 -9L-36 -6L-25 -1Z'}/>
+    <circle cx="-17" cy="-10" r="2.8" fill={ink} stroke="none"/>
+    <path d="M-5 8Q-2 1 16 5Q12 19 -3 14" stroke="#987444" fill="#fff7dc"/>
+    {!duck && <path d="M-7 22v7h-5M5 22v7H0" strokeWidth="2.5"/>}
+  </g>;
+}
+
+function Poultry(p: Progress) {
+  const { index } = p, a = progress(p), b = progress(p, 1);
+  if (index === 4) return <>
+    {pens.map((place, j) => <g key={j} transform={at(place)}>
+      <rect x="-162" y="-139" width="324" height="278" rx="29" fill={j ? mint : honey}/>
+      {(j ? [6, 6, 6] : [3, 6]).map((n, row) => <g key={row} transform={at([0, j ? row * 62 - 79 : row * 80 - 58])}>
+        {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * 49, 0]) + ' scale(.66)'}>
+          <Bird duck={!!j} row={row}/>
+        </g>)}
+      </g>)}
+      <text y="116" fontSize="35" fill={ink}>{j ? '18 只鸭' : '9 只鸡'}</text>
+    </g>)}
+    {b >= 0 && <g transform="translate(400 167)">
+      <circle r={30 * b} fill="#fff"/>{b === 1 && <text y="17" fill={green} fontSize="47">+</text>}
+    </g>}
+  </>;
+  const duck = index >= 2, adding = index === 1 || index === 3;
+  const rows = duck ? [6, 6, 6] : [3, 6];
+  const lit = reached(adding ? a : b, rows.length);
+  return <>{rows.map((n, r) => {
+    const y = flockAt(duck, r, 0)[1];
+    const highlighted = adding ? (r < lit ? n : 0) : duck ? (r < lit ? n : r ? 0 : reached(a, n)) : reached(r ? b : a, n);
+    return <g key={r}>
+      <rect x="26" y={y - 45} width="748" height="90" rx="26" fill={highlighted === n ? mint : '#eff4f5'}/>
+      <text x="102" y={y + 10} fontSize="31" fill={ink}>
+        {adding && r < lit ? n + ' 只' : '第 ' + (r + 1) + ' 种'}
+      </text>
+      {range(n).map(c => <g key={c} transform={at(flockAt(duck, r, c))} opacity={c < highlighted ? 1 : .52}>
+        <Bird duck={duck} row={r}/>
+      </g>)}
+    </g>;
+  })}</>;
+}
+
+export function SituationIllustration({ task, ...props }: Progress & { task: 'homes' | 'cars' | 'poultry' }) {
+  if (task === 'homes') return <Homes {...props}/>;
+  if (task === 'cars') return <Cars {...props}/>;
+  return <Poultry {...props}/>;
+}

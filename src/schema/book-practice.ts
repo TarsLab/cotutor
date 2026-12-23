@@ -3,7 +3,7 @@
  * 连线保存的是孩子选中的口诀序号，可以多条线连到同一句，不把屏幕坐标当成答案。
  */
 export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
-  'symbols', 'mixed', 'compareLengths', 'measure', 'lengthUnits'] as const;
+  'symbols', 'mixed', 'compareLengths', 'measure', 'lengthUnits', 'homes', 'cars', 'poultry'] as const;
 export type PracticeTask = typeof practiceTasks[number];
 
 export const practiceExpressions = ['9×3', '4×7', '7×6', '8×8', '18÷6', '12÷3', '24÷4', '5×9+8', '4×2+17', '3×7-6'];
@@ -20,9 +20,14 @@ export const pencilCm = 7, knifeCm = 5, segmentCm = [4, 9];
 export const lengthScenes: [string, number][] = [
   ['身高', 1], ['身高还多', 30], ['手掌宽', 7], ['一步长', 35], ['旗杆高', 13],
 ];
+// 按原图从上到下逐排编号，车的类型按第一张表的表头顺序索引。跟学和批改共用同一张图。
+export const carRows = [
+  [0, 2, 2, 1, 2, 4], [3, 4, 3, 2, 1, 4], [2, 1, 2, 2, 3, 1], [4, 4, 4],
+];
 export const practiceGroups: Record<PracticeTask, number[]> = {
   factsLife: [4, 3, 3, 2], classify: [6], sachets: [5, 5, 5], matchFacts: matchExpressions.map(() => 2),
   symbols: [4, 4], mixed: [3, 3], compareLengths: [1, 1], measure: [1, 1], lengthUnits: [2, 1, 1, 1],
+  homes: [4, 4], cars: [5, 5], poultry: [2, 2, 2],
 };
 const oneAtATime = (items: unknown[]) => items.map((_, i) => [i]);
 export const practiceFields: Record<PracticeTask, number[][]> = {
@@ -32,6 +37,9 @@ export const practiceFields: Record<PracticeTask, number[][]> = {
   matchFacts: matchExpressions.map((_, i) => [2 * i, 2 * i + 1]),
   symbols: oneAtATime(symbolPairs), mixed: oneAtATime(mixedExpressions),
   compareLengths: [[0], [1]], measure: oneAtATime(segmentCm), lengthUnits: oneAtATime(lengthScenes),
+  homes: [[], [], [0, 4], [1, 5], [2, 6], [3, 7]],
+  cars: [[], [0], [1], [2], [3], [4], [], [], [5], [6], [7], [8], [9]],
+  poultry: [[], [0, 1], [], [2, 3], [4, 5]],
 };
 
 type SortCard = {

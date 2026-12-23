@@ -57,6 +57,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
     if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
     if (spec.task === 'compareLengths') return ['铅笔、小刀和厘米尺', 318, 416, 698, 532];
+    if (spec.task === 'cars') return ['要分类的汽车', 214, 285, 796, 429];
   }
   const review = reviewPlan(zone);
   if (review && !group) {
@@ -252,6 +253,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     onSubmit();
     const checking = operation?.kind === 'order' ? '我在看你排的算式…'
       : operation?.kind === 'partition' ? '我在看你分的图形…'
+      : practice?.task === 'homes' ? '我在看你安排的房间和方向…'
+      : practice?.task === 'cars' ? '我在看你的两张分类表…'
+      : practice?.task === 'poultry' ? '我在看你的算式、问题和解答…'
       : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
       : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';
@@ -261,7 +265,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
     // 分类名称没写全时还不能核对张数，先回到缺的名称。
-    const missingLabel = practice?.task === 'classify' && result.verdict === 'answer' ? first : undefined;
+    const headers = practice?.task === 'classify' ? groups[0].slice(0, 4) : practice?.task === 'cars' ? groups[1].slice(0, 3) : [];
+    const missingLabel = result.verdict === 'answer' ? headers.find(id => missing.includes(id)) : undefined;
     const next = missingLabel ?? review.next ?? (spec?.layout === 'connections' ? first : nearby) ?? first ?? review.retry[0];
     setCorrection(next);
     if (next && ids.includes(next)) select(next);

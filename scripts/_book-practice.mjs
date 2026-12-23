@@ -11,6 +11,11 @@ const life = {
   index: 3, question: '妈妈带我去水果店买了4袋苹果，每袋都装着6个苹果，这4袋苹果一共有多少个苹果', written: '24',
   expression: '6×4', unit: '个', verdict: 'correct',
 };
+const flock = {
+  index: 2, question: '鸡和鸭一共有多少只', written: '27',
+  expression: '9+18', unit: '只', verdict: 'correct',
+};
+const questionFor = zone => zone === '95-1' ? life : zone === '98-3' ? flock : undefined;
 const values = {
   '95-1': ['27','28','42','64','3','4','6','53','25','15'],
   '95-2': ['分类','一位数','两位数','张数','9','11'],
@@ -21,13 +26,21 @@ const values = {
   '97-3': ['55','80','78','54','8','16'],
   '97-4': ['2','2'], '97-5': ['4','9'],
   '97-6': ['米','厘米','厘米','厘米','米'],
+  // 换一套与示范不同的住户，方向仍按房子相对于小鸡家的位置填写。
+  '98-1': ['羊','狗','兔','猫','北','南','西','东'],
+  '98-2': ['1','4','7','3','6','车顶','有牌','无牌','7','14'],
+  '98-3': ['3+6=9','9','3×6=18','18'],
 };
 export function practiceAnswers(zone) {
   const written = values[zone];
   if (zone === '95-2') return [JSON.stringify({
     written, left: [1,2,3,4,5,6,7,8,9], right: [10,11,12,13,14,15,16,17,18,19,20], valid: true,
   })];
-  return [written.join('\n'), ...(zone === '95-1' ? [JSON.stringify({ rows: [life] })] : [])];
+  if (zone === '98-2') return [JSON.stringify({
+    written, left: [2,3,5,10,13,15,16], right: [1,4,6,7,8,9,11,12,14,17,18,19,20,21], valid: true,
+  })];
+  const open = questionFor(zone);
+  return [written.join('\n'), ...(open ? [JSON.stringify({ rows: [open] })] : [])];
 }
 
 async function rotate(page, pad, check) {
@@ -153,26 +166,37 @@ export async function practicePaper(args) {
   const zone = q.id, ids = groups.flat().map(id => pageNumber(zone) + '.' + id);
   const links = zone === '96-2';
   const fields = links ? ids.filter((_, i) => i % 2 === 0) : ids;
-  if (zone !== '95-1') assert.equal(await pad.locator('.bk-blank-zoom').getAttribute('data-cell'), fields[0]);
+  const open = questionFor(zone);
+  if (!open) assert.equal(await pad.locator('.bk-blank-zoom').getAttribute('data-cell'), fields[0]);
+  if (zone === '98-2') assert.equal(await pad.locator('.bk-car-task canvas[data-ready]').count(), 6);
   for (const [i, value] of values[zone].entries()) {
     if (zone === '97-5') await measure(page, pad, shot, i);
     await writeBlank(page, pad, fields[i], value);
   }
-  if (zone === '95-1') {
+  if (open) {
     const question = pad.locator('.bk-lesson-oral');
-    await question.fill(life.question);
+    await question.fill(open.question);
     await question.press('Enter');
-    assert.equal(await question.inputValue(), life.question);
-    assert.equal(await pad.locator('.bk-oral-block span').textContent(), life.question + '？');
-    assert.equal(await pad.locator('.bk-open-unit').textContent(), life.unit);
-    await writeBlank(page, pad, ids.at(-1), life.written);
+    assert.equal(await question.inputValue(), open.question);
+    assert.equal(await pad.locator('.bk-oral-block span').textContent(), open.question + '？');
+    assert.equal(await pad.locator('.bk-open-unit').textContent(), open.unit);
+    await writeBlank(page, pad, ids.at(-1), open.written);
   }
   if (links) await match(args);
-  else await rotate(page, pad);
+  else await rotate(page, pad, zone === '98-1' ? async () => {
+    const centers = await pad.locator('.bk-room-map').evaluate(el => {
+      const { top, left, width, height } = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll('button'), button => {
+        const b = button.getBoundingClientRect();
+        return [Math.round((b.left + b.width / 2 - left) / width * 100), Math.round((b.top + b.height / 2 - top) / height * 100)];
+      });
+    });
+    assert.deepEqual(centers, [[50,24],[50,87],[19,56],[81,56]], '转屏后姓名留在原图的四间房里');
+  } : undefined);
   await shot(zone + '-整题');
   const response = await handIn(page, pad, q);
   assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), links ? [ids[1]] : ids);
   const result = await response.json();
   assert.equal(result.medal, true, zone + JSON.stringify(result));
-  if (zone === '95-1') assert.equal(result.openAnswers[ids.at(-1)].unit, life.unit);
+  if (open) assert.equal(result.openAnswers[ids.at(-1)].unit, open.unit);
 }

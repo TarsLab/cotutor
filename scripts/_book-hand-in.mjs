@@ -36,7 +36,7 @@ async function checkPaper(page, zone, request, grade) {
   const rows = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id));
   const groups = rows.filter(row => row.some(id => ids.includes(id)));
   const task = practicePlan(zone)?.task;
-  const open = openFormat(zone) ? groups.filter(cells => task !== 'factsLife' || hasQuestionPair(zone, cells[0])).map(cells => ({
+  const open = openFormat(zone) ? groups.filter(cells => !['factsLife', 'poultry'].includes(task) || hasQuestionPair(zone, cells[0])).map(cells => ({
     index: rows.indexOf(cells), cells, question: oral ?? decodeOral(submissions.find(s => s.cell === cells[0])?.strokes),
   })) : undefined;
   if (run.out) {
@@ -78,11 +78,11 @@ async function checkPaper(page, zone, request, grade) {
       }
     } else {
       const digest = createHash('sha256').update(jpeg).digest('hex');
-      if (task === 'factsLife') {
+      if (task === 'factsLife' || task === 'poultry') {
         const n = transcript.length - open.length * 2;
         if (n) run.expected.push({ digest, boxes: boxes.splice(0, n) });
         if (open.length) run.expected.push({ digest, boxes, questions });
-      } else if (task === 'classify') run.expected.push({ digest, boxes: paper.fields.map(f => f.box) });
+      } else if (task === 'classify' || task === 'cars') run.expected.push({ digest, boxes: paper.fields.map(f => f.box) });
       else if (task !== 'matchFacts' || boxes.length) run.expected.push({ digest, boxes, ...(questions && { questions }) });
     }
   }

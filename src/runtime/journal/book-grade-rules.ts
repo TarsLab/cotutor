@@ -113,11 +113,23 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   const review = reviewPlan(rule.zone);
   const connection = connectionPlan(rule.zone);
   const practice = practicePlan(rule.zone);
+  if (first && practice?.task === 'poultry') {
+    const i = gradingRows(rule.zone).flat().indexOf(first);
+    const where = (i < 2 ? '鸡' : '鸭') + '的' + (i % 2 ? '答数' : '算式');
+    if (i < 4) {
+      if (result.verdict === 'unclear') return where + '没看清，暂时没法批完。';
+      if (result.verdict === 'calculation') return where + '算错了，等号两边的数不相等。';
+      if (result.verdict === 'unit') return where + '里的单位需要订正。';
+      return where + '需要订正。' + note(rule.feedback?.retry);
+    }
+  }
   if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
     const index = gradingRows(rule.zone).flat().indexOf(first);
     const where = practice.task === 'sachets' ? '第' + num(1 + Math.floor(index / 5)) + '问的' + (index % 5 ? '算式' : '答数')
       : practice.task === 'matchFacts' ? (index < 10 ? '左' : '右') + '边第' + num(1 + Math.floor(index % 10 / 2)) + '道的' + (index % 2 ? '连线' : '得数')
       : practice.task === 'classify' ? '分类表'
+      : practice.task === 'homes' ? ['上面', '下面', '左边', '右边'][index % 4] + '房子的' + (index < 4 ? '小动物' : '方向')
+      : practice.task === 'cars' ? index < 5 ? '第一张表第' + num(index + 1) + '种车的辆数' : '第二张表'
       : practice.task === 'lengthUnits' ? ['身高的第一个单位', '身高的第二个单位', '手掌宽的单位', '一步长的单位', '旗杆高的单位'][index]
       : practice.task === 'symbols' ? '第' + num(1 + Math.floor(index / 4)) + '行第' + num(1 + index % 4) + '个圈里的符号'
       : practice.task === 'measure' ? (index ? '下面' : '上面') + '这条线段的长度'
@@ -204,7 +216,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (connectionPlan(zone)?.task === 'products' || practicePlan(zone)?.task === 'factsLife')
+  if (connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -214,7 +226,8 @@ export function gradingRows(zone: string) {
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   const connection = connectionPlan(zone);
   const practice = practicePlan(zone);
-  if (practice) return practice.groups.map((_, i) => practice.task === 'classify' || practice.task === 'factsLife' && i === 3 ? 'long' : 'wide');
+  if (practice) return practice.groups.map((row, i) => practice.task === 'classify' || practice.task === 'poultry' ||
+    practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');

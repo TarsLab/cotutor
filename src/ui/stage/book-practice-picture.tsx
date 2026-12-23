@@ -5,6 +5,7 @@
 import { matchExpressions, matchRhymes, practiceExpressions, sortCards } from '../../schema/book-practice.ts';
 import { cardAt, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetAt, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
 import { LengthIllustration } from './book-length-picture.tsx';
+import { SituationIllustration } from './book-situation-picture.tsx';
 
 const ink = '#163e4b', green = '#08766d', mint = '#d5f3eb', warm = '#ae4c0e', honey = '#ffedc9';
 type Progress = { index: number; step: number; fraction: number };
@@ -235,5 +236,6 @@ export function PracticeIllustration({ picture, step, fraction }: { picture: Pra
     case 'symbols': return <Symbols {...props}/>;
     case 'mixed': return <Mixed {...props}/>;
     case 'measure': case 'compareLengths': case 'lengthUnits': return <LengthIllustration {...props} task={picture.task}/>;
+    case 'homes': case 'cars': case 'poultry': return <SituationIllustration {...props} task={picture.task}/>;
   }
 }

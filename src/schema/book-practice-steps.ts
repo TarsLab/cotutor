@@ -6,6 +6,7 @@ import type { PracticePlan } from './book-activity.ts';
 import { matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs, type PracticeTask } from './book-practice.ts';
 import { count, drag, multiplicationFact, num, story, swipe, tap, type Point } from './book-lesson-story.ts';
 import { lengthSteps } from './book-length-steps.ts';
+import { situationSteps } from './book-situation-steps.ts';
 
 export type PracticePicture = { kind: 'practice'; task: PracticeTask; index: number };
 const lesson = (task: PracticeTask, index: number, title: string) => story(title, { kind: 'practice', task, index });
@@ -208,5 +209,6 @@ export function practiceSteps(plan: PracticePlan, index: number) {
     case 'symbols': return symbols(index);
     case 'mixed': return mixed(index);
     case 'compareLengths': case 'measure': case 'lengthUnits': return lengthSteps(plan.task, index);
+    case 'homes': case 'cars': case 'poultry': return situationSteps(plan.task, index);
   }
 }

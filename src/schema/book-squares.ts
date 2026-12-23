@@ -31,7 +31,7 @@ export type OpenAnswers = Record<string, { unit: string; value?: string; handwri
 
 /** 预印明确问到的量词。条件里的数量和单位不决定所求，多个不同量词留给整题批改。 */
 export function questionUnit(text: string): string | undefined {
-  const units = new Set(Array.from(text.replace(/\s/g, '').matchAll(/(?:多少|几)(小块|[行排张幅件颗粒枚个块面元本])/g), match => match[1]));
+  const units = new Set(Array.from(text.replace(/\s/g, '').matchAll(/(?:多少|几)(小块|[行排张幅件颗粒枚个块面元本只种倍群组笼])/g), match => match[1]));
   if (units.size === 1) return [...units][0];
 }
 
@@ -50,6 +50,9 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
   if (plan?.layout === 'practice') {
+    // 任意换一只动物都要查重。换分类标准只重看第二张表。
+    if (plan.task === 'homes' || plan.task === 'cars')
+      return !cell || plan.groups[plan.task === 'homes' ? 0 : 1].includes(cell.replace(/^\d+\./, ''));
     return hasQuestionPair(zone, cell) || plan.task === 'classify' || plan.task === 'sachets';
   }
   if (plan?.layout === 'connections' && plan.task === 'products') {

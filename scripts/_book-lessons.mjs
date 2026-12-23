@@ -18,6 +18,7 @@ import { expectMissing, handIn, played } from './_book-hand-in.mjs';
 import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperScroll, selectedCell, tapBlank } from './_book-paper-scroll.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
+import { jumpTrack } from './_book-jump-track.mjs';
 import { checkBodyTap, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
 
 const batch = process.argv.includes('--batch');
@@ -397,9 +398,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   // 临时家庭的配音替身返回静音 WAV。只有舞台真解码并开始播放才计数，防止仅靠无声节拍通过。
   const board = stage.locator('.bk-board');
   await shot(mathPage + '-打开');
-  const gesture = async action => {
+  const gesture = async (action, frame) => {
     await action.waitFor({ timeout: 22000 });
     const { from, to } = await touchCue(action);
+    if (frame.picture.kind === 'tracks' && frame.picture.jump) {
+      return jumpTrack({ page, guide, action, engine, dragGrid, from, to, picture: frame.picture });
+    }
     if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
     else await page.touchscreen.tap(from.x, from.y);
   };
@@ -437,11 +441,11 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await shot(label + '-跟学');
       for (const frame of frames.filter(f => f.action)) {
         const action = stage.locator(active + '[data-step="' + frame.step + '"] .bk-page-action');
-        if (history.length === 3 && frame.step === 1) {
+        if (history.length === 3 && frame.step === (frame.picture.jump ? 0 : 1)) {
           await action.waitFor({ timeout: 22000 });
           await review(false);
         }
-        await gesture(action);
+        await gesture(action, frame);
       }
       await stage.locator(active + '[data-demo=ready]').waitFor({ timeout: 30000 });
       if (history.length === 1) await review(true);

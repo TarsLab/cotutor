@@ -16,7 +16,7 @@ function inspect(zone: string, length: number) {
   return parts.map((part, index) => {
     const frames = lessonFrames(zone, part.start);
     const tag = zone + '/' + part.start;
-    assert.ok(frames.length >= 3, tag);
+    assert.ok(frames.length >= (frames[0]?.phase === 'jump' ? 2 : 3), tag);
     const cues = new Set<string>();
     for (const [i, f] of frames.entries()) {
       assert.equal(f.step, i, tag);
@@ -48,13 +48,17 @@ let k = 0;
 for (const [row, stride] of [3, 6, 9].entries()) {
   for (let end = stride; end <= 18; end += stride, k++) {
     const { frames, shown, demo, part } = tracks[k];
+    assert.deepEqual(frames.map(f => f.phase), ['jump', 'fill'], '一跳只做一次手势，落地立即示范');
     assert.deepEqual(frames[0].action, { gesture: 'swipe', from: landing(row, end - stride), to: landing(row, end) });
-    assert.deepEqual(frames[1].action, { gesture: 'tap', from: landing(row, end) });
+    assert.deepEqual(frames[0].counts, end === stride ? [...'一二三四五六七八九'].slice(0, stride) : undefined);
     assert.deepEqual(demo, [(end - stride) + ' + ' + stride + ' = ' + end]);
-    assert.deepEqual(shown(1), end - stride > 3 ? tracks[k - 1].part.cells : []);
+    const previous = end - stride > 3 ? tracks[k - 1].part.cells : [];
+    assert.deepEqual(shown(0), previous);
+    assert.deepEqual(shown(1), k === 0 ? [] : [...previous, ...part.cells]);
     assert.equal(nextGuideStart('84-3', part.start), tracks[k + 1].part.start);
   }
 }
+assert.deepEqual(pageCues('84-3', tracks[2].part.start), ['从六再往前跳三格。', '六加三等于九。青蛙第三跳，落在九。']);
 for (const [i, [distance, stride, times, other]] of [
   [6, 3, 2, 1], [9, 3, 3, 2], [18, 6, 3, 2], [6, 3, 2], [9, 3, 3], [18, 3, 6], [18, 6, 3],
 ].entries()) {

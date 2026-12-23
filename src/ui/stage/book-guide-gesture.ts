@@ -1,0 +1,126 @@
+/**
+ * 连续讲解纸上的教学手势。滑动从教具指定的区域起手，未指定时只接管指尖附近。
+ * 浏览器在按下时决定能否翻页，所以预先摆好 touch-action:none 的区域，不能等滑出方向再拦。
+ * 捕获后只看这一指沿箭头走了多远，横向教具可以把这个进度画成弧线。
+ */
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import type { Action } from '../../schema/book-lesson-story.ts';
+
+type Position = { x: number; y: number };
+type Pointer = PointerEvent<HTMLButtonElement>;
+export type GuideArea = { left: number; top: number; right: number; bottom: number };
+
+export function guideMotion(from: Position, to: Position, down: Position, flexible: boolean) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const span = Math.max(1, Math.hypot(dx, dy));
+  const along = (x: number, y: number) => (x * dx + y * dy) / span;
+  // 从小手走到的地方接着滑，剩余距离也能走完整段。从标记外起手时按原跨度算。
+  const offset = along(down.x - from.x, down.y - from.y);
+  const travel = flexible && offset > 0 && offset < span ? Math.max(.25 * span, span - offset) : span;
+  const threshold = flexible ? Math.max(10, Math.min(36, travel * .28)) : 10;
+  return (x: number, y: number) => {
+    const advance = along(x - down.x, y - down.y);
+    const distance = Math.hypot(x - down.x, y - down.y);
+    return {
+      fraction: Math.min(1, Math.max(0, advance / travel)),
+      accepted: advance >= Math.max(threshold, .35 * distance),
+    };
+  };
+}
+
+type Contact = { id: number; read: ReturnType<typeof guideMotion> };
+export function useGuideGesture(action: Action | undefined, area: GuideArea | undefined,
+  count: (fraction: number) => void, complete: () => void) {
+  const surface = useRef<HTMLSpanElement>(null);
+  const contact = useRef<Contact>();
+  const animation = useRef(0);
+  const [preview, setPreview] = useState<number | null>(null);
+  const cancel = () => {
+    contact.current = undefined;
+    cancelAnimationFrame(animation.current);
+    animation.current = 0;
+    setPreview(null);
+  };
+  useLayoutEffect(() => {
+    if (!action) cancel();
+    return () => cancelAnimationFrame(animation.current);
+  }, [action]);
+
+  useLayoutEffect(() => {
+    const el = surface.current;
+    if (!el || !action) return;
+    const host = el.parentElement!, svg = host.querySelector('svg')!;
+    const place = () => {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const box = host.getBoundingClientRect();
+      const project = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(matrix);
+      const a = area ? project(area.left, area.top) : project(...action.from);
+      if (area) {
+        const b = project(area.right, area.bottom);
+        el.style.width = b.x - a.x + 'px';
+        el.style.height = b.y - a.y + 'px';
+      }
+      el.style.left = a.x - box.x + 'px';
+      el.style.top = a.y - box.y + 'px';
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(svg);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [action, area]);
+
+  function start(e: Pointer) {
+    if (!action || e.button !== 0 || !e.isPrimary || contact.current || animation.current) return;
+    if (action.gesture !== 'tap' && e.target !== surface.current) return;
+    const matrix = e.currentTarget.querySelector('svg')?.getScreenCTM();
+    if (!matrix) return;
+    const from = new DOMPoint(...action.from).matrixTransform(matrix);
+    const down = { x: e.clientX, y: e.clientY };
+    const dist = (x: number, y: number) => Math.hypot(x - down.x, y - down.y);
+    if (action.gesture === 'tap' && Math.hypot(down.x - from.x, down.y - from.y) > Math.max(44, matrix.a * 60)) return;
+    const read = action.gesture === 'tap'
+      ? (x: number, y: number) => ({ fraction: 0, accepted: dist(x, y) < 46 })
+      : guideMotion(from, new DOMPoint(...action.to).matrixTransform(matrix), down, !!area);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成事件没有实际指针 */ }
+    contact.current = { id: e.pointerId, read };
+    setPreview(0);
+    if (!area) count(0);
+  }
+
+  function move(e: Pointer) {
+    const d = contact.current;
+    if (d?.id !== e.pointerId) return;
+    const { fraction } = d.read(e.clientX, e.clientY);
+    setPreview(fraction);
+    if (fraction > 0) count(fraction);
+  }
+
+  function finish(e: Pointer) {
+    const d = contact.current;
+    if (!action || d?.id !== e.pointerId) return;
+    contact.current = undefined;
+    const { fraction, accepted } = d.read(e.clientX, e.clientY);
+    if (!accepted) return cancel();
+    // 快划或中途松手时补到终点，计数仍按经过顺序入队。系统取消不会走到这里。
+    if (!area || fraction === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return complete();
+    const begin = performance.now();
+    const land = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - begin) / 180));
+      const f = 1 - (1 - fraction) * (1 - t) ** 2;
+      setPreview(f);
+      count(f);
+      if (t < 1) animation.current = requestAnimationFrame(land);
+      else { animation.current = 0; complete(); }
+    };
+    animation.current = requestAnimationFrame(land);
+  }
+
+  const interrupt = (e: Pointer) => { if (contact.current?.id === e.pointerId) cancel(); };
+  return {
+    surface, preview,
+    handlers: { onPointerDown: start, onPointerMove: move, onPointerUp: finish,
+      onPointerCancel: interrupt, onLostPointerCapture: interrupt },
+  };
+}

@@ -41,8 +41,7 @@ function jump(row: number, end: number) {
     before ? '从' + num(before) + '再往前跳' + num(stride) + '格。' : name + '从零出发，跳' + num(stride) + '格。',
     swipe(landing(row, before), landing(row, end)));
   if (!before) frames[0].counts = Array.from({ length: stride }, (_, j) => num(j + 1));
-  add('result', '看箭头落在哪个数上', before ? '把上次的落点和这次跳的格数加起来。' : '起点零不算一格，看箭头落在哪里。',
-    tap(...landing(row, end)));
+  // 一次滑动包含起跳和落地。落点和加法一起揭晓，下一次动手从新落点开始。
   show(name + '跳了 ' + end / stride + ' 次，到了 ' + end,
     (before ? num(before) + '加' + num(stride) + '等于' + num(end) + '。' : '') + name + '第' + num(end / stride) + '跳，落在' + num(end) + '。',
     before + ' + ' + stride + ' = ' + end);
@@ -120,7 +119,7 @@ export function trackReveal(p: TrackPlan, part: PagePart, step: number): string[
   if (!i) return [];
   if (i <= 10) {
     const previous = i > 1 && i !== 6 && i !== 9 ? [p.page + '.' + p.groups.flat()[i - 2]] : [];
-    return step >= 2 ? [...previous, ...part.cells] : previous;
+    return step >= 1 ? [...previous, ...part.cells] : previous;
   }
   return step >= (i < 14 ? 3 : 2) ? part.cells : [];
 }

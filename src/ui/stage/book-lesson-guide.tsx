@@ -11,6 +11,8 @@ import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
 import { LessonIllustration } from './book-lesson-picture.tsx';
+import { useGuideGesture } from './book-guide-gesture.ts';
+import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
@@ -27,86 +29,25 @@ interface Props {
   onLeave(write: boolean): void;
 }
 
-type Contact = { id: number; x: number; y: number; dx: number; dy: number; span: number };
-function along(d: Contact, e: React.PointerEvent) {
-  return ((e.clientX - d.x) * d.dx + (e.clientY - d.y) * d.dy) / d.span;
-}
-
-// 只在橙点附近接管滑动。把热区放在真实的手指起点，题图其余部分可原生上下滚动。
-function GestureOrigin({ action }: { action: NonNullable<LessonFrame['action']> }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const dot = ref.current!, host = dot.parentElement!, svg = host.querySelector('svg')!;
-    const place = () => {
-      const matrix = svg.getScreenCTM();
-      if (!matrix) return;
-      const box = host.getBoundingClientRect();
-      const point = new DOMPoint(...action.from).matrixTransform(matrix);
-      dot.style.left = point.x - box.x + 'px';
-      dot.style.top = point.y - box.y + 'px';
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(svg);
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [action]);
-  return <span ref={ref} className="bk-roll-origin"/>;
-}
-
 function Picture({ frame, paused, finished, count, complete }: {
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
-  const contact = useRef<Contact | null>(null);
-  const [preview, setPreview] = useState<number | null>(null);
-  const cancel = () => { contact.current = null; setPreview(null); };
-  useLayoutEffect(() => { if (paused) cancel(); }, [paused]);
-  const action = !paused && !finished && frame.action;
+  const action = !paused && !finished ? frame.action : undefined;
+  const area = useMemo(() => frame.picture.kind === 'tracks' && action ? trackArea(action) : undefined,
+    [action, frame.picture]);
+  const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
     disabled={!action} aria-label={frame.speech}
     onClick={e => { if (e.detail === 0 && action) complete(); }}
-    onPointerDown={e => {
-      if (!action || e.button !== 0 || contact.current) return;
-      if (action.gesture !== 'tap' && !(e.target as Element).closest('.bk-roll-origin')) return;
-      const matrix = e.currentTarget.querySelector('svg')?.getScreenCTM();
-      if (!matrix) return;
-      const a = new DOMPoint(...action.from).matrixTransform(matrix);
-      const b = action.gesture === 'tap' ? a : new DOMPoint(...action.to).matrixTransform(matrix);
-      const dx = b.x - a.x, dy = b.y - a.y, span = Math.max(1, Math.hypot(dx, dy));
-      // 起手可落在指尖周围或路线前半段。短路线也保留足够手指宽度。
-      const x = e.clientX - a.x, y = e.clientY - a.y;
-      const f = Math.max(0, Math.min(.5, (x * dx + y * dy) / (span * span)));
-      if (Math.hypot(x - f * dx, y - f * dy) > Math.max(44, matrix.a * 60)) return;
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成事件没有实际指针 */ }
-      contact.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx, dy, span };
-      setPreview(0);
-      count(0);
-    }}
-    onPointerMove={e => {
-      const d = contact.current;
-      if (d?.id === e.pointerId) {
-        const f = Math.max(0, Math.min(1, along(d, e) / d.span));
-        setPreview(f);
-        count(f);
-      }
-    }}
-    onPointerCancel={e => { if (contact.current?.id === e.pointerId) cancel(); }}
-    onLostPointerCapture={e => { if (contact.current?.id === e.pointerId) cancel(); }}
-    onPointerUp={e => {
-      const d = contact.current;
-      if (!action || d?.id !== e.pointerId) return;
-      cancel();
-      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-      if (action.gesture === 'tap' ? moved < 46 : along(d, e) >= Math.max(10, .35 * moved)) complete();
-    }}>
+    {...handlers}>
     {separateTitle(frame) && <span className="bk-lesson-title">{frame.title}</span>}
     <svg viewBox={chess ? '28 0 368 340' : '0 0 800 340'} aria-hidden="true" textAnchor="middle">
       <LessonIllustration frame={frame} finished={finished} preview={preview}/>
       {action && preview === null && <TouchCue {...(frame.phase === 'jump' && action.gesture !== 'tap'
-        ? { ...action, rise: 34 } : action)}/>}
+        ? { ...action, rise: trackRise } : action)}/>}
     </svg>
-    {action && action.gesture !== 'tap' && <GestureOrigin action={action}/>}
+    {action && action.gesture !== 'tap' && <span ref={surface} className="bk-roll-origin" data-area={!!area || undefined}/>}
     {chess ? <ChessNotes frame={frame}/> : <>
       <span className="bk-lesson-caption">{frame.caption}</span>
       <span className="bk-lesson-answer" aria-label={frame.demo ? '老师示范' : undefined}>

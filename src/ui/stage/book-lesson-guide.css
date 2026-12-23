@@ -62,7 +62,7 @@
   .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer { font-size:min(.94em,calc((100vw - 96px) / 17)); }
 }
 
-/* 跟学的纸面沿用答卷的页边和滚动方向。只有箭头起点接管滑动。 */
+/* 跟学的纸面沿用答卷的页边和滚动方向。教具的有效区域接管滑动，其余位置可翻阅。 */
 .bk-page-guide.bk-lesson-guide[data-roll] {
   grid-template-rows:auto minmax(0,1fr); touch-action:pan-y; background:#fffefa;
 }
@@ -76,6 +76,7 @@
   position:absolute; width:84px; height:84px; border-radius:50%; transform:translate(-50%,-50%);
   touch-action:none; pointer-events:auto;
 }
+.bk-page-art > .bk-roll-origin[data-area] { border-radius:0; transform:none; }
 .bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
 .bk-lesson-guide[data-zone="80-1.5"] .bk-roll-past { height:46%; }
 .bk-lesson-guide[data-zone="80-1.5"] .bk-roll-current:not(:only-child) { height:54%; }

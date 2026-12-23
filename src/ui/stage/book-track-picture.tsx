@@ -2,18 +2,33 @@
  * 跟学与回看共用的跳格、连线图。手势和图共用落点，数弧时逐段着色。
  * 线从花瓣边缘接到荷叶边缘，不穿过相邻的莲花。反向查找时从花开始画。
  */
+import type { Action } from '../../schema/book-lesson-story.ts';
 import { flowerCenter, landing, leafCenter, runners, type TrackPicture } from '../../schema/book-track-steps.ts';
 
 type Scene<T extends TrackPicture = TrackPicture> = { picture: T; step: number; fraction: number };
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const ink = '#173f4b';
+export const trackRise = 34;
+const arcHeight = (t: number) => 4 * trackRise * t * (1 - t);
+
+// 横滑以两行基线的中点分界，包括动物名、数字和弧顶。上下对齐时只接管指引线附近。
+export function trackArea(action: Action) {
+  if (action.gesture === 'tap') return;
+  const [x, y] = action.from;
+  const half = (landing(1, 0)[1] - landing(0, 0)[1]) / 2;
+  if (action.gesture === 'drag') {
+    return { left: x - half, right: x + half, top: Math.min(y, action.to[1]) - half,
+      bottom: Math.min(340, Math.max(y, action.to[1]) + half) };
+  }
+  return { left: 0, top: Math.max(0, y - half), right: 800, bottom: Math.min(340, y + half) };
+}
 
 function Tracks({ picture, step, fraction }: Scene<Extract<TrackPicture, { kind: 'tracks' }>>) {
   const { first, row, end, jump } = picture;
   const from = first ?? row;
   const [x, y] = landing(row, end), y1 = landing(from, end)[1];
   const compare = first !== undefined;
-  const last = compare ? 3 : 2, done = step >= last;
+  const last = jump ? 1 : compare ? 3 : 2, done = step >= last || (jump && fraction === 1);
   const progress = (s: number) => step > s ? 1 : step === s ? clamp(fraction) : 0;
   const highlight = (r: number) => r === first ? progress(0) : r === row ? progress(jump ? 0 : last - 1) : 0;
   return <>
@@ -23,6 +38,7 @@ function Tracks({ picture, step, fraction }: Scene<Extract<TrackPicture, { kind:
       const before = r === row && jump ? end - stride : 0;
       const [, base] = landing(r, 0);
       const t = highlight(r), reach = before + t * (end - before);
+      const rise = arcHeight((reach / stride) % 1);
       const target = active && (done || (!jump && (r === from ? step > 0 : step >= 2)));
       return <g key={r} opacity={active ? 1 : .38}>
         <text x="53" y={base} fontSize="32" fill={color}>{name}</text>
@@ -38,15 +54,16 @@ function Tracks({ picture, step, fraction }: Scene<Extract<TrackPicture, { kind:
         })}
         {Array.from({ length: 18 / stride }, (_, i) => {
           const start = stride * i, [u] = landing(r, start), w = stride * 36;
-          const d = `M${u} ${base}q${w / 2} -68 ${w} 0`, part = clamp((reach - start) / stride);
+          // 按横向进度截取同一段二次曲线，描线末端始终贴着圆点。
+          const arc = (p: number) => `M${u} ${base}q${w * p / 2} ${-2 * trackRise * p} ${w * p} ${-arcHeight(p)}`;
+          const part = clamp((reach - start) / stride);
           return <g key={i}>
-            <path d={d} stroke={color} opacity=".3" strokeWidth="3" fill="none"/>
-            {part > 0 && <path d={d} stroke={color} strokeWidth="6" strokeLinecap="round" fill="none" pathLength="1"
-              strokeDasharray={part + ' 1'}/>}
+            <path d={arc(1)} stroke={color} opacity=".3" strokeWidth="3" fill="none"/>
+            {part > 0 && <path d={arc(part)} stroke={color} strokeWidth="6" strokeLinecap="round" fill="none"/>}
             {!jump && part === 1 && <text x={u + w / 2} y={base - 41} fill={color} fontSize="26">{i + 1}</text>}
           </g>;
         })}
-        {active && <circle cx={landing(r, reach)[0]} cy={base} r="8" stroke="white" strokeWidth="2" fill={color}/>}
+        {active && <circle cx={landing(r, reach)[0]} cy={base - rise} r="8" stroke="white" strokeWidth="2" fill={color}/>}
       </g>;
     })}
   </>;

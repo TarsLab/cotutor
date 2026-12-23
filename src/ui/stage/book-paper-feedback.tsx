@@ -77,17 +77,17 @@ export function PaperReply({ reply, resume, send, bottom }: {
   useLayoutEffect(() => {
     if (!state || state === 'writing') return;
     const light = (active: boolean) => window.parent.postMessage({
-      source: STAGE_SOURCE, type: 'paperFeedback', active, bottom, checking: active && state === 'checking',
+      source: STAGE_SOURCE, type: 'paperFeedback', active, checking: active && state === 'checking',
     } satisfies FromStage, location.origin);
     light(true);
     return () => light(false);
-  }, [state, bottom]);
+  }, [state]);
   if (!reply || (bottom && state === 'writing')) return null;
   const spacer = state === 'writing';
   // 横屏时气泡较窄。合卷的小问各占一行，避免「6 行」和「6 张」的单位折到下一行。
   const short = reply.text.match(/^([^。！]{1,10}[。！])(第.{1,2}问\d+.{1,3}，)(第.{1,2}问\d+.{1,3}。)$/)
     ?? reply.text.match(/^([^。！]{1,10}[。！])(.{1,11})$/);
-  return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-state={state} data-long={reply.text.length > 27}
+  return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-bottom={bottom} data-state={state} data-long={reply.text.length > 27}
     aria-hidden={spacer} role={spacer ? undefined : 'status'}><span>
       {short ? short.slice(1).map((line, i) => <b key={i}>{line}</b>) : reply.text}
       {state === 'confirm' && <span className="bk-paper-confirm">

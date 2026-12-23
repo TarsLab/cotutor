@@ -41,6 +41,26 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   const strokes = () => pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
   const old = await strokes(), selected = await field();
   const targets = view.locator('.bk-times-row .bk-blank-target');
+  // 老师签在外层，交卷键在舞台。用两层真实命中检查，不能试点未写时禁用的交卷键。
+  const controls = [pad.locator('.bk-page-submit')];
+  if (!process.argv.includes('--ink-http')) controls.push(page.locator('#cv-hold'));
+  const positions = new Map();
+  const checkTools = async () => {
+    const key = JSON.stringify(page.viewportSize());
+    const boxes = await Promise.all(controls.map(control => control.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const cx = x + width / 2, cy = y + height / 2;
+      const frame = window.frameElement;
+      const rect = frame?.getBoundingClientRect();
+      const hit = el.contains(document.elementFromPoint(cx, cy)) &&
+        (!frame || parent.document.elementFromPoint(cx + rect.x, cy + rect.y) === frame);
+      return { x, y, width, height, hit };
+    })));
+    assert.ok(boxes.every(b => b.hit), '老师签和交卷键不能被答卷或白板遮挡 ' + JSON.stringify(boxes));
+    if (positions.has(key)) assert.deepEqual(boxes, positions.get(key), '白板开合、切空与滚动不能移动老师签和交卷键');
+    else positions.set(key, boxes);
+  };
+  await checkTools();
   // WebKit 可能不给出伪元素的合成透明度，直接核对起止事件。
   await pad.evaluate(root => {
     for (const name of ['animationstart', 'animationend', 'animationcancel']) {
@@ -56,6 +76,7 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   await tapBlank(targets.nth(2));
   await page.waitForTimeout(250);
   assert.deepEqual(await arrow(), [await field()], '快速换空后，只有当前空有短时箭头');
+  await checkTools();
   await shot(zone + '-选空箭头');
   await page.waitForTimeout(1200);
   assert.deepEqual(await arrow(), [], '箭头自行隐去');
@@ -63,6 +84,7 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   await pad.locator('.bk-lesson-heading span').tap();
   await zoom.waitFor({ state: 'hidden', timeout: 1800 });
   assert.deepEqual(await strokes(), old, '轻点题面收起白板，保留原笔');
+  await checkTools();
   const landscape = page.viewportSize();
   // 大屏可能刚好放下整题。用较矮的横屏窗口验证滚动。
   if (await view.evaluate(el => el.scrollHeight - el.clientHeight < 30)) {
@@ -73,6 +95,7 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   const box = await view.boundingBox();
   const x = box.x + box.width * .5, y = box.y + box.height * .65;
   const start = await scroll();
+  await checkTools();
   if (engine === 'chromium') {
     const touch = await page.context().newCDPSession(page);
     try {
@@ -91,17 +114,20 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   await page.waitForTimeout(450);
   assert.ok(await scroll() > start, '向上滑动浏览下方各行');
   assert.equal(await zoom.count(), 0, '滑过空格不弹出白板');
+  await checkTools();
   assert.deepEqual(await strokes(), old);
 
   const last = targets.last();
   const id = await last.locator('.bk-page-field').getAttribute('data-cell');
   await last.tap();
   await zoom.waitFor();
+  await checkTools();
   for (const size of [landscape, { width: 768, height: 1024 }, landscape]) {
     await page.setViewportSize(size);
     await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, size.width);
     await page.waitForTimeout(180);
     assert.equal(await field(), id);
+    await checkTools();
     const r = await last.boundingBox(), area = await view.boundingBox(), desk = await pad.locator('.bk-blank-desk').boundingBox();
     assert.ok(r.y >= area.y - 1 && r.y + r.height <= Math.min(area.y + area.height, desk.y) + 1,
       '末格打开白板和转屏后仍完整可见 ' + JSON.stringify({ r, area, desk }));
@@ -111,5 +137,6 @@ export async function paperScroll({ page, pad, engine, zone, shot }) {
   await zoom.waitFor({ state: 'hidden' });
   await view.locator('.bk-blank-target:has(.bk-page-field[data-cell="' + selected + '"])').tap();
   assert.equal(await field(), selected);
+  await checkTools();
   assert.deepEqual(await strokes(), old);
 }

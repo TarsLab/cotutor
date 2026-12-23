@@ -9,7 +9,6 @@ import type { BlankSize } from '../../schema/book-squares.ts';
 import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
 import type { usePaperPen } from './paper-pen.ts';
 import { blankBox, blankPreview } from './blank-box.ts';
-import { STAGE_SOURCE, type FromStage } from './protocol.ts';
 
 interface Props {
   cell: SceneCell; label: string; size: BlankSize; strokes: BookInk['ink'];
@@ -43,12 +42,7 @@ export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    // 老师签在外层，与白板共用同一条上沿。其他答卷和跟学不挪动老师签。
-    const dock = (active: boolean) => window.parent.postMessage({
-      source: STAGE_SOURCE, type: 'paperDesk', active,
-    } satisfies FromStage, location.origin);
-    dock(true);
-    return () => { observer.disconnect(); dock(false); };
+    return () => observer.disconnect();
   }, []);
   const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes, aspect);
   return <div className="bk-blank-desk">

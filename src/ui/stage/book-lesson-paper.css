@@ -220,10 +220,10 @@
   .bk-lesson-paper .bk-lesson-picture { --picture-size:17vh; }
 }
 
-/* 白板浮在答卷上，老师签在外层 kid-page.ts，中心离写字框上沿 40px。 */
+/* 白板独立浮在答卷上，左手布局只镜像书写区与清空键。 */
 @media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
   .bk-page-pad.bk-lesson-paper[data-zoom=true] {
-    --desk-side:31.5vw; --desk-y:59.5vh;
+    --desk-side:31.5vw;
     --desk-edge:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right));
   }
   .bk-page-pad.bk-lesson-paper[data-zoom=true] .bk-blank-desk {
@@ -237,13 +237,6 @@
   .bk-blank-clear { top:auto; bottom:0; }
   .bk-blank-pencil { right:3%; width:clamp(24px,2.8vw,36px); }
   .kt-hand-left .bk-blank-pencil { left:3%; right:auto; transform:scaleX(-1); }
-  .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions {
-    top:calc(var(--desk-y) + min(13.5vh,102px)); gap:min(1.4vh,12px);
-  }
-}
-@media (orientation:landscape) and (min-width:850px) and (min-height:520px) and (max-height:610px) {
-  .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions { top:calc(var(--desk-y) + 84px); gap:6px; }
-  .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions button { height:44px; }
 }
 /* 原书的三栏等式可以放在同一排对照。窄屏沿用纵向答卷。 */
 @media (min-width:901px) {

@@ -147,6 +147,10 @@ export async function expectMissing(page, paper, note) {
 
 export async function handIn(page, paper, question) {
   const before = await played(paper);
+  const teacher = page.locator('#cv-hold');
+  const position = await teacher.isVisible() ? await teacher.boundingBox() : null;
+  const submit = paper.locator('.bk-page-submit');
+  const button = await submit.boundingBox();
   // 本机替身可能很快。记录界面经过的状态，避免按固定时间截屏猜测是否出现过。
   await paper.evaluate(root => {
     const check = () => {
@@ -189,6 +193,8 @@ export async function handIn(page, paper, question) {
     throw new Error('讲评缺少老师头像 ' + JSON.stringify(details), { cause: error });
   });
   assert.equal(await page.locator('#stage .paper-face:visible, #stage #cv-hold:visible').count(), 1, '讲评时只显示一个老师头像');
+  if (position) assert.deepEqual(await teacher.boundingBox(), position, '交卷收起白板，老师签留在原位');
+  if (!grade.medal) assert.deepEqual(await submit.boundingBox(), button, '讲评出现时交卷按钮不移动');
   const notes = question.teacher?.feedback;
   assert.doesNotMatch(grade.feedback.text, /[?？]/, '交卷直接给结论，不再追问');
   if (grade.medal) assert.match(grade.feedback.text, /^全对了！/);

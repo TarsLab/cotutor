@@ -72,9 +72,3 @@
 @media (orientation:landscape) and (min-width:641px) and (max-width:900px) {
   .bk-division-model.bk-dot-facts { flex-direction:row; --picture-size:15vw; font-size:2.55vw; }
 }
-/* 小手机把交卷按钮对齐书写格，避开最后一行的口诀和分物条件。 */
-@media (orientation:portrait) and (max-width:550px) and (max-height:740px) {
-  .bk-lesson-paper:has(.bk-share-task[data-compare=true],.bk-quotients[data-result=true]) footer.bk-paper-actions {
-    top:auto; bottom:var(--desk-bottom);
-  }
-}

@@ -4,21 +4,43 @@
  * 圈附近的图和笔走同一条写入队列:交了挪到该轮,挤掉、翻走、擦掉就删。读不到状态时当还什么都没铺。
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { lessonInit, lessonPage } from '../../board/lesson.ts';
-import { syncBookInk } from './book-ink.ts';
+import { dirname, join } from 'node:path';
+import { inkRingIds, lessonInit, lessonPage } from '../../board/lesson.ts';
+import { bookPageOf, oldMathPrefix } from '../../board/lesson-fit.ts';
+import { BOOK_STANDARD_PAGES } from '../../chalk/index.ts';
+import { bookIndex } from '../../memory/textbook-pdf.ts';
+import { readBookInk, syncBookInk } from './book-ink.ts';
 import { LessonSchema, conversationFiles, type Lesson, type Workspace } from '../../schema/index.ts';
 
 const chains = new Map<string, Promise<unknown>>();
 
 export const lessonFile = (ws: Workspace, tutor: string, date: string, thread: string): string => conversationFiles(ws.dirs.conversations, tutor, date).lesson(thread);
 
-async function load(file: string): Promise<Lesson> {
+/** 续课时为截短的数学单元补上后几页。只查已安装的索引，不重新拆书或写回旧课。 */
+async function restoreBookTail(ws: Workspace, l: Lesson): Promise<Lesson> {
+  const p = lessonPage(l);
+  if (p?.kind !== 'book' || p.layout !== 'math' || !p.entry || !p.notebook || p.pages.length !== BOOK_STANDARD_PAGES) return l;
+  const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), p.src, 'installed');
+  if (index?.layout !== 'math' || index.sha256 !== p.notebook.source) return l;
+  const full = bookPageOf({ file: p.src, index }, p.entry);
+  if (!full?.notebook || full.id !== p.id || full.entry !== p.entry || !oldMathPrefix(p.pages, full.pages) ||
+      p.cut !== full.cut || p.pages.some((_, i) => p.notebook!.tops[i] !== full.notebook!.tops[i])) return l;
+  // 前面的页保留课堂现场。后几页可能从别的目录项写过，补笔时仍用整课的页顶坐标。
+  const n = p.pages.length;
+  const tail = await readBookInk(ws.root, { ...full, pages: full.pages.slice(n),
+    notebook: { source: full.notebook.source, tops: full.notebook.tops.slice(n) } });
+  const kid = { ...p.kid, ink: [...p.kid.ink, ...tail.ink], inkRingIds: [...inkRingIds(p.kid), ...tail.ink.map(() => null)],
+    cells: { ...p.kid.cells, ...tail.cells }, drafts: { ...p.kid.drafts, ...tail.drafts },
+    draftStarts: { ...p.kid.draftStarts, ...tail.draftStarts } };
+  return { ...l, pages: l.pages.map(x => x === p ? { ...p, pages: full.pages, notebook: full.notebook, kid } : x) };
+}
+
+async function load(ws: Workspace, file: string): Promise<Lesson> {
   const text = await readFile(file, 'utf8').catch(() => '');
   if (!text) return lessonInit();
   try {
     const r = LessonSchema.safeParse(JSON.parse(text));
-    return r.success ? r.data : lessonInit();
+    return r.success ? restoreBookTail(ws, r.data).catch(() => r.data) : lessonInit();
   } catch {
     return lessonInit();
   }
@@ -28,7 +50,7 @@ async function load(file: string): Promise<Lesson> {
 export async function readLesson(ws: Workspace, tutor: string, date: string, thread: string): Promise<Lesson> {
   const file = lessonFile(ws, tutor, date, thread);
   await chains.get(file)?.catch(() => undefined);
-  return load(file);
+  return load(ws, file);
 }
 
 /** 改一次:f 拿到现在的样子、回新的样子(一样就不写);回改完的样子。写不下不抛(丢一次改动不该挡住孩子),回改之前的 */
@@ -37,7 +59,7 @@ export function updateLesson(ws: Workspace, tutor: string, date: string, thread:
   const next = (chains.get(file) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {
-      const cur = await load(file);
+      const cur = await load(ws, file);
       const changed = f(cur);
       if (changed === cur) return cur;
       try {

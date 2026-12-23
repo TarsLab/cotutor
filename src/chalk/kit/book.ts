@@ -26,8 +26,9 @@ export function courseSheets(pages: readonly { n: number; w: number; h: number }
 export const BOOK_ASPECT = 1.413;
 /** 刚进来、还没定哪一课时板上铺的那几页 */
 export const BOOK_TOC = '目录';
-/** 一课最多铺几页(数学一个小节能有十几页,多的不铺,老师翻下一层的课题) */
-export const BOOK_MAX_PAGES = 13;
+/** 常规单课的页数和底图预算。数学长单元需要连续铺到整理复习，页码解析也要接受同一范围。 */
+export const BOOK_STANDARD_PAGES = 13;
+export const BOOK_MAX_PAGES = 18;
 
 type Box = [number, number, number, number];
 

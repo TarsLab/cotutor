@@ -100,7 +100,7 @@ import { bookZones, kidBookLines } from '../../memory/textbook-zones.ts';
 import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
-import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
+import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
 import { blankSizes, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
@@ -404,13 +404,15 @@ async function bookOpen(ws: Workspace, name: string, wanted?: number[], generati
 }
 
 /** 孩子端的文字层、朗读和点读取同一目录项。旧页只带课名或页码。 */
-async function kidBookMaterial(ws: Workspace, q: URLSearchParams) {
+async function kidBookMaterial(ws: Workspace, q: URLSearchParams, linesOnly = false) {
   const want = bookPages(q.get('p') ?? '');
   const book = want.length ? await bookOpen(ws, q.get('b') ?? '', want, q.get('generation') ?? undefined) : null;
   if (!book) return null;
   const key = q.get('e');
   const at = bookLesson(book.index, key ?? q.get('l'));
-  const matches = at?.pages.length === want.length && at.pages.every((p, i) => p.n === want[i]);
+  // 旧录像保留拍摄时的页数。只让文字层按原范围读取，交卷、点读仍核对完整目录项。
+  const matches = at && ((at.pages.length === want.length && at.pages.every((p, i) => p.n === want[i])) ||
+    (linesOnly && key && book.index.layout === 'math' && oldMathPrefix(want, at.pages.map(p => p.n))));
   if (key !== null && (!key.includes('@') || !at?.entry || !matches)) return null;
   const entry = matches ? at?.entry : undefined;
   const pages = book.index.pages.filter((p) => want.includes(p.n)).map((p) => bookPartPage(p, entry));
@@ -1135,7 +1137,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
     }
     // 一课几页的文字层和这一课挑好的分块(孩子端的那份:块的框与种类、能写的格;给老师的、答案不下发)。页上的格照分块给,索引里的 cells 不下发
     if (p === '/api/kid/textbook/lines' && method === 'GET') {
-      const book = await kidBookMaterial(ws, url.searchParams);
+      const book = await kidBookMaterial(ws, url.searchParams, true);
       if (!book) return { status: 404, json: { error: 'not_found' } };
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
       const generation = generationId(book.index);

@@ -49,7 +49,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type * as Pdfjs from 'pdfjs-dist';
 import { PrintedCard, drawHomeworkCard } from './homework-card.tsx';
 import { openPdf } from './pdf.ts';
-import { BOOK_ASPECT, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
+import { BOOK_ASPECT, BOOK_STANDARD_PAGES, BOOK_TOC, BOOK_W, KID_INK, KID_INK_WIDTH, boundsOfPoints, unionBounds, bookCellsOf, bookFrame, bookPick, bookPlaybackTexts, readPartsOf, photoReadTexts, readClauseAt, readTitleAt, bookRingAt, bookRows, bookSayZones, bookPageAt, bookSheets, courseSheets, photoBookPage, sayZoneAt, turnedSkeletons, zoneBlocks, type BookSheet, type SayZone, type ChalkSkeleton, type ReadPart, type ReadPartInfo, type SceneCell, type PhotoLine, type PhotoPart, type PhotoWord } from '../../chalk/index.ts';
 import { BOOK_SHOT_B64_MAX } from '../../shared/jpeg.ts';
 import { PHOTO_GAPS, cutToolKey, draftKey, inkSheet, homeworkPaper, lessonPage, lessonStrip, lessonStep, markFresh, practiceKey, ringFresh, photoDay, photoGaps, weekOf } from '../../board/lesson.ts';
 import { guideHit, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
@@ -1353,7 +1353,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const height = hw ? hw.tail : sheets.length ? sheets[sheets.length - 1].top + sheets[sheets.length - 1].height : p.kind === 'photo' ? 0 : BOOK_W;
       const aspect = dims.length ? Math.round((dims[0].h / dims[0].w) * 10000) / 10000 : BOOK_ASPECT;
       const [vw] = vsize();
-      const px = Math.min(BASE_PX, Math.round(vw * (window.devicePixelRatio || 1)));
+      // 长单元摊薄底图像素，仍按视窗重画清晰版。底图总面积不超过原来 13 页的预算。
+      const scale = p.kind === 'book' && p.layout === 'math' ? Math.min(1, Math.sqrt(BOOK_STANDARD_PAGES / sheets.length)) : 1;
+      const px = Math.min(Math.floor(BASE_PX * scale), Math.round(vw * (window.devicePixelRatio || 1)));
       const base = new Map<number, HTMLCanvasElement>();
       const host = paper.current;
       if (!host) return;

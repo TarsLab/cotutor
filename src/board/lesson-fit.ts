@@ -18,7 +18,7 @@
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
-import { BOOK_MAX_PAGES, BOOK_TOC, bookCut, bookFind, bookReadTexts, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
+import { BOOK_MAX_PAGES, BOOK_STANDARD_PAGES, BOOK_TOC, bookCut, bookFind, bookReadTexts, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
 import { HOMEWORK_TITLE, LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
 import { isQuestion } from './presentation.ts';
@@ -28,13 +28,20 @@ import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, p
 import { appendHomeworkCard } from './card-run.ts';
 import { photoWindow } from './photo-strip.ts';
 
-/** 一课(或目录)铺哪几页(最多 BOOK_MAX_PAGES 页,数学一个小节能有十几页);认不出 = null。title 是这一课在页上的名字(同名的带编号,lessonName) */
+// 二上第五单元从 73 页到 90 页。单元入口要能直接滚到整理和复习。
+/** 一课或目录铺哪几页。认不出时返回 null，同名课文的标题带编号。 */
 export function bookLesson(index: BookIndex, name: string | BookLesson | null): { title: string; pages: BookPage[]; entry?: BookLesson } | null {
   if (!name || name === BOOK_TOC) return index.toc.length ? { title: BOOK_TOC, pages: index.pages.filter((p) => index.toc.includes(p.n)) } : null;
   // 一上第 5 课的 k 是矢量字形。旧书签存的是缺字的课名或目录键。
   if (index.sha === 'e00717adad51e15a' && (name === 'gh@37' || name === 'gh')) name = 'gkh@37';
   const l = typeof name !== 'string' ? name : name.includes('@') ? index.lessons.find((e) => bookLessonKey(e) === name) : findLesson(index.lessons, name);
-  return l ? { title: lessonName(index.lessons, l), pages: index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).slice(0, BOOK_MAX_PAGES), entry: l } : null;
+  const limit = index.layout === 'math' ? BOOK_MAX_PAGES : BOOK_STANDARD_PAGES;
+  return l ? { title: lessonName(index.lessons, l), pages: index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).slice(0, limit), entry: l } : null;
+}
+
+/** 旧数学课堂和录像只铺过单元开头的 13 页，只有恰好被截短的整段才算同一课。 */
+export function oldMathPrefix(saved: readonly number[], full: readonly number[]): boolean {
+  return saved.length === BOOK_STANDARD_PAGES && full.length > saved.length && saved.every((n, i) => n === full[i]);
 }
 
 /** 课本做底:这一册的文件名、索引与分块(规则出的、vault 里改好的;src/memory/textbook-zones.ts) */
@@ -91,7 +98,7 @@ export function lectureTarget(clock: Pick<LectureClock, 'segments' | 'total'>, w
 }
 
 /** 一课(或目录)当一页铺:页的样子(老师的一层、孩子的一层由 lessonStep 补) */
-export function bookPageOf(book: LessonBook, name: string | BookLesson | null): Extract<PageSource, { kind: 'book' }> | null {
+export function bookPageOf(book: Pick<LessonBook, 'file' | 'index'>, name: string | BookLesson | null): Extract<PageSource, { kind: 'book' }> | null {
   const at = bookLesson(book.index, name);
   if (!at || !at.pages.length) return null;
   const { entry, pages } = at;

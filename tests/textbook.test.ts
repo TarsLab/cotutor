@@ -7,7 +7,7 @@
  * 数学(2026-11-15)用 tests/_math-book.ts 照人教版数学排的那本:目录没有点线、单元下面的小节和课题从页里读、例题、栏目和题。
  * 科学(2026-11-24)用 tests/_science-book.ts 照广东版科学排的那本:Unicode 拼音、目录的「/ 页码」和带页码的单元、栏目下面分段。
  */
-import { BOOK_MAX_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, mathSay, readClauseAt, readTitleAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
+import { BOOK_MAX_PAGES, BOOK_STANDARD_PAGES, bookCut, bookFind, bookFrame, bookPages, bookPick, bookReadParts, bookReadTexts, mathSay, readClauseAt, readTitleAt, bookRows, bookSheets, bookTarget, bookView, findLesson, lessonName, readLessonText, readSentences, readTimes } from '../src/chalk/index.ts';
 import { spacedText, withPinyin, type BookLine, type BookPage } from '../src/schema/index.ts';
 import { bookLesson, fitActs, lessonOpen, tocEntries } from '../src/board/lesson-fit.ts';
 import { lessonInit } from '../src/board/lesson.ts';
@@ -291,7 +291,8 @@ const fit2 = fitActs(f1.lesson, [{ name: '盖', arg: '5×1=5、没有的式子' 
 const cov = fit2.acts[0].do as { k: string; spots: { text: string; box: number[] }[] } | undefined;
 check('盖:写课本上印的算式,落到页上换成框;找不到的不画、记下来', cov?.spots.length === 1 && cov.spots[0].text === '5×1=5' && cov.spots[0].box.length === 4 && fit2.why.length === 1 && fit2.why[0].includes('没有的式子'), JSON.stringify(fit2));
 const long = { ...mx, lessons: [{ title: '长', unit: null, no: null, kind: 'lesson' as const, from: 1, to: 30, pages: [1, 30] as [number, number] }], pages: Array.from({ length: 30 }, (_, k) => ({ n: k + 1, printed: k, w: 500, h: 700, lines: [] })) };
-check(`一课太长(数学一个小节十几页)只铺前 ${BOOK_MAX_PAGES} 页;「页」也最多这么多`, bookLesson(long, '长')?.pages.length === BOOK_MAX_PAGES && bookPages(`1-${BOOK_MAX_PAGES}`).length === BOOK_MAX_PAGES && bookPages(`1-${BOOK_MAX_PAGES + 1}`).length === 0);
+check('数学整单元能连续翻到第 18 页，按页读取能覆盖整单元，其他学科保持原上限', bookLesson(long, '长')?.pages.length === 18 &&
+  bookLesson({ ...long, layout: 'prose' }, '长')?.pages.length === BOOK_STANDARD_PAGES && bookPages(`1-${BOOK_MAX_PAGES}`).length === BOOK_MAX_PAGES && bookPages(`1-${BOOK_MAX_PAGES + 1}`).length === 0);
 
 // ---- 科学课本 ----
 const sx = scienceIndexOf();

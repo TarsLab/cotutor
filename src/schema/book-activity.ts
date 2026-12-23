@@ -31,6 +31,12 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
   if (p?.layout === 'reasoning') return p;
 }
 
+/** 自拟问题与答数分两格，必须成对交给老师。 */
+export function hasQuestionPair(zone: string) {
+  const plan = bookPlan(zone);
+  return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
+}
+
 export function attachedCell(zone: string, cell: string) {
   const p = bookPlan(zone);
   if (!p) return false;
@@ -62,6 +68,11 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'review') {
+    if (p.task === 'cube') return index === 0 ? 'question' : 'digits';
+    if (p.task === 'facts') return 'equation';
+    if (p.task !== 'partition' && p.task !== 'order') return index % 2 ? 'digits' : 'equation';
+  }
   if (p.layout === 'study') {
     if (p.task === 'divisionTable') return 'division';
     if (p.task === 'triangle') return index === 0 ? 'character' : 'fact';

@@ -35,6 +35,18 @@ assert.deepEqual(open.missing, ['b', 'e', 'f']);
 assert.match(open.waiting!, /答数/);
 assert.match(collectAnswers('80-1.2', groups, [], [], written('b')).waiting!, /问题/);
 
+// 换一道魔方问题必须连同答数重判。调换算式卡要保留其他位置，等分图之间则相互独立。
+const cube = collectAnswers('90-3', [['a', 'b']], [], [], written('a'));
+assert.equal(cube.items.length, 0);
+assert.match(cube.waiting!, /答数/);
+for (const zone of ['89-2', '89-5', '90-3']) {
+  const row = pageGroups(zone)[0];
+  const changed = collectAnswers(zone, [row], row.slice(1), [], () => ink);
+  assert.deepEqual(changed.items.map(s => s.cell), row, zone);
+}
+const cuts = pageGroups('89-4');
+assert.deepEqual(collectAnswers('89-4', cuts, cuts[1], [], () => ink).items.map(s => s.cell), [...cuts[0], ...cuts[2]]);
+
 let zones = 0;
 for (let page = 1; page <= 120; page++) for (const zone of pageZones(page)) {
   const rows = pageGroups(zone);

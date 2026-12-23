@@ -30,7 +30,7 @@ export type OpenAnswers = Record<string, { unit: string; value?: string; handwri
 
 /** 预印明确问到的量词。条件里的数量和单位不决定所求，多个不同量词留给整题批改。 */
 export function questionUnit(text: string): string | undefined {
-  const units = new Set(Array.from(text.replace(/\s/g, '').matchAll(/(?:多少|几)(小块|[行排张幅件颗粒枚个块])/g), match => match[1]));
+  const units = new Set(Array.from(text.replace(/\s/g, '').matchAll(/(?:多少|几)(小块|[行排张幅件颗粒枚个块面元本])/g), match => match[1]));
   if (units.size === 1) return [...units][0];
 }
 
@@ -48,6 +48,7 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string) {
   const plan = question(zone);
+  if (plan?.layout === 'review') return ['facts', 'order', 'cube'].includes(plan.task);
   if (plan?.layout === 'word') return false;
   if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';
   if (zone === '79-1.3') return true;

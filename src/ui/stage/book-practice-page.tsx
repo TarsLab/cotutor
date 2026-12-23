@@ -2,6 +2,8 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { reviewPlan } from '../../schema/book-review.ts';
+import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
@@ -36,7 +38,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id) })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
@@ -60,6 +62,7 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
+  if (parts.length && reviewPlan(parts[0].zone) && !passed.length) return parts[0];
   if (task === 'triangle' || task === 'divisionTable') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
@@ -85,7 +88,7 @@ export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | unde
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
   if (progress.phase === 'write' || progress.phase === 'submitted') return;
   // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
-  if (part.zone === '74-2' || part.zone === '79-1.3' || divisionPlan(part.zone)?.layout === 'game') {
+  if (part.zone === '74-2' || part.zone === '79-1.3' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
     return;
   }
@@ -127,7 +130,7 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
       const [x, y] = questionAnchor(area.id, area.box);
       return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
-        data-column={studyPlan(area.id)?.kind === 'column' && !earned(area.id) &&
+        data-column={bookPlan(area.id)?.kind === 'column' && !earned(area.id) &&
           studyPlan(area.id)?.task !== 'history' || undefined}
         aria-label={title(area.id) + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
         style={{ left: x, top: area.top + area.sy * y }}
@@ -156,8 +159,29 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
       </button>;
     })}
     {questions.map(q => (q.zone === '74-1.3' || bookPlan(q.zone)?.layout === 'lotus') && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
+    {ink && questions.map(q => operationFor(q.zone)?.kind === 'partition' &&
+      <BookPartitions key={q.zone} q={q} ink={ink}/>)}
     <PageBlanks questions={questions} />
   </>;
+}
+
+// 贴合教材上三个蓝框的内边缘，坐标是原页千分比。线层不拦截课本圈画。
+function BookPartitions({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
+  const { top, sy } = q.area;
+  const grid = operationFor(q.zone);
+  if (grid?.kind !== 'partition') return null;
+  const boxes = [[169, 359], [443, 634], [717, 907]];
+  return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
+    preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
+    {q.groups.flat().map((id, i) => {
+      const [left, right] = boxes[i];
+      const x = (col: number) => left + (right - left) * col / grid.cols;
+      const y = (row: number) => 679 + 67 * row / grid.rows;
+      return readCuts(ink[id], grid).map(([a,b,c,d], j) => <line key={id + '/' + j} data-cut={id}
+        x1={x(a)} y1={y(b)} x2={x(c)} y2={y(d)} stroke="#165975" strokeWidth="2.5" strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"/>);
+    })}
+  </svg>;
 }
 
 /** 折起答卷仍能沿着自己的线看两端，线只画在两排之间，避开花里的数字。 */

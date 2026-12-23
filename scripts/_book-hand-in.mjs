@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { operationPaper } from '../src/schema/book-operations.ts';
+import { openFormat } from '../src/runtime/journal/book-open-grade.ts';
 import { answerKind } from '../src/schema/book-activity.ts';
 import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 import { largePaper, largePaperParts } from '../src/runtime/journal/book-large-paper.ts';
@@ -24,12 +26,16 @@ export function watchPapers(page, engine, out) {
 async function checkPaper(page, zone, request, grade) {
   const { paper, submissions, oral } = request;
   const ids = submissions.map(row => row.cell);
+  if (operationPaper(zone)) {
+    assert.equal(paper, undefined, '分割线和卡片按原笔核对，无需识图');
+    return;
+  }
   assert.ok(paper?.image?.startsWith('data:image/jpeg;base64,'), zone + ' 缺少整题交卷图');
   const jpeg = Buffer.from(paper.image.split(',')[1], 'base64');
   const run = runs.get(page);
   const rows = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id));
   const groups = rows.filter(row => row.some(id => ids.includes(id)));
-  const open = zone === '79-1.3' || zone === '80-1.2' ? groups.map(cells => ({
+  const open = openFormat(zone) ? groups.map(cells => ({
     index: rows.indexOf(cells), cells, question: oral ?? decodeOral(submissions.find(s => s.cell === cells[0])?.strokes),
   })) : undefined;
   if (run.out) {
@@ -215,6 +221,7 @@ export async function handIn(page, paper, question) {
   const notes = question.teacher?.feedback;
   assert.doesNotMatch(grade.feedback.text, /[?？]/, '交卷直接给结论，不再追问');
   if (grade.medal) assert.match(grade.feedback.text, /^全对了！/);
+  else if (grade.verdict === 'retry' && operationPaper(question.id)) assert.match(grade.feedback.text, /^[^。！]*(?:需要调整|还没有按要求等分)/);
   else if (grade.verdict === 'retry') assert.match(grade.feedback.text, /^[^。！]*需要订正/);
   else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对(?:了)?[！。]/);
   else if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /没看清/);

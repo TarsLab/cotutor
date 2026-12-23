@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
+import type { ReviewQuestion } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
@@ -18,13 +19,14 @@ import './book-reasoning-paper.css';
 type Ink = BookInk['ink'];
 type Pen = ReturnType<typeof usePaperPen>;
 type Props = {
-  plan: ReasoningPlan | WordPlan; ids: string[]; group: number; disabled: boolean;
+  plan: ReasoningPlan | WordPlan | ReviewQuestion; ids: string[]; group: number; disabled: boolean;
   openAnswer?: OpenAnswers[string];
   field(i: number): React.ReactNode; illustrate(): React.ReactNode;
   at(id: string): Ink; change(id: string, strokes: Ink): void;
 };
 
 export function onSheet(plan?: Props['plan']) {
+  if (plan?.layout === 'review') return !!responses[plan.task];
   return plan?.layout === 'word' || plan?.task === 'compare' || plan?.task === 'transfer' || plan?.task === 'price';
 }
 
@@ -61,14 +63,14 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-function Pose({ group, at, ids, change, disabled, field, openAnswer }: Props) {
+function Pose({ group, at, ids, change, disabled, field, openAnswer, plan }: Props) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
   const manual = !text && !!ink.length;
   // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
   const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text);
   return <div className="bk-pose">
-    <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div>
+    {plan.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>我的问题</div>}
     <div className="bk-reason-line">
       {!text && field(0)}
       {!manual && <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
@@ -84,8 +86,48 @@ function Pose({ group, at, ids, change, disabled, field, openAnswer }: Props) {
   </div>;
 }
 
+// 同一问的算式、答数在讲稿中相邻。卷面保留先写算式再写答句的习惯。
+const responses: Partial<Record<ReviewQuestion['task'], { label: string; unit: string }[]>> = {
+  discs: [{ label: '一共有', unit: '个圆片' }],
+  books: [{ label: '每组分得', unit: '本' }, { label: '每人分得', unit: '本' }],
+  frame: [{ label: '可以搭', unit: '个框架' }],
+  reverse: [{ label: '原来的被除数是', unit: '' }, { label: '正确的商是', unit: '' }],
+  balls: [{ label: '可以买', unit: '个皮球' }, { label: '可以买', unit: '个篮球' }],
+};
+
+function ReviewTask(props: Props & { plan: ReviewQuestion }) {
+  const { plan, illustrate, field } = props;
+  switch (plan.task) {
+    case 'facts': return <div className="bk-review-facts">
+      <div>{Array.from({ length: 4 }, (_, i) => <div key={i}>{field(i)}</div>)}</div>
+      {illustrate()}
+    </div>;
+    case 'discs': return illustrate();
+    case 'books': return <div className="bk-word-given">
+      把 24 本书平均分给 3 个小组，每个小组有 4 人。每个小组分得多少本？平均每人分得多少本？
+    </div>;
+    case 'frame': return <div className="bk-review-given">
+      <div>有 40 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
+    </div>;
+    case 'cube': return <>
+      <div className="bk-review-given">
+        <div>一个魔方有 6 个面，每个面上有 9 个小正方形，每个魔方售价为 7 元。</div>{illustrate()}
+      </div>
+      <Pose {...props}/>
+    </>;
+    case 'reverse': return <div className="bk-word-given">
+      一道除法题，除数是 6。小明把被除数的十位数字和个位数字看颠倒了，结果除得的商是 4。被除数是多少？这道题正确的商是多少？
+    </div>;
+    case 'balls': return <div className="bk-review-given">
+      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 8 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
+    </div>;
+    default: return null;
+  }
+}
+
 export function ReasoningTask(props: Props) {
   const { plan, group, field, illustrate } = props;
+  if (plan.layout === 'review') return <ReviewTask {...props} plan={plan}/>;
   if (plan.layout === 'word') return <div className="bk-word-given"><WordGiven {...plan}/></div>;
   switch (plan.task) {
     case 'relay': return <div className="bk-reason-line bk-relay">
@@ -151,23 +193,27 @@ function HandLine({ id, label, at, input, short, focus }: {
 export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'plan' | 'ids' | 'at'> & {
   input: Pen; correction?: string;
 }) {
-  const answers = plan.layout === 'word' ? wordWork(plan)
+  const answers = plan.layout === 'review' ? responses[plan.task]!
+    : plan.layout === 'word' ? wordWork(plan)
     : plan.task === 'price' ? [{ label: '一共需要', unit: '元' }]
     : plan.task === 'transfer' ? [{ label: '一共有', unit: '人' }, { label: '要坐', unit: '辆碰碰车' }]
     : [{ label: '第一小组浇了', unit: '棵' }, { label: '第二小组浇了', unit: '棵' }];
   const one = answers.length === 1;
+  const labels = plan.layout === 'review' && plan.task === 'reverse'
+    ? ['小明看成的数', '正确的商'] : one ? ['列式'] : ['（1）', '（2）'];
   const line = (i: number, label: string, short = false) =>
     <HandLine id={ids[i]} label={label} at={at} input={input} short={short} focus={ids[i] === correction}/>;
   return <div className="bk-answer-sheet">
-    {(one ? ['列式'] : ['（1）', '（2）']).map((label, i) =>
+    {labels.map((label, i) =>
       <div className="bk-calculation" key={i}>
-        <span data-paper-nav="">{label}</span>{line(i, '第' + (i + 1) + '道算式')}
+        <span data-paper-nav={plan.layout === 'review' && plan.task === 'reverse' ? undefined : ''}>{label}</span>
+        {line(plan.layout === 'review' ? 2 * i : i, '第' + (i + 1) + '道算式')}
       </div>)}
     <div className="bk-word-answer">
       <span>答：</span>
       {answers.map(({ label, unit }, i) =>
         <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
-          <span>{label}</span>{line(answers.length + i, one ? '价钱' : i ? '第二问答数' : '第一问答数', true)}
+          <span>{label}</span>{line(plan.layout === 'review' ? 2 * i + 1 : answers.length + i, one ? '答数' : i ? '第二问答数' : '第一问答数', true)}
           <span>{unit}{i === answers.length - 1 ? '。' : '，'}</span>
         </span>)}
     </div>

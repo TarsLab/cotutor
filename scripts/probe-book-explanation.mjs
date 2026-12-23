@@ -8,10 +8,10 @@
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
- * --squares --lesson-page 34|39|42|73|74|75|77|78|79|80|81|82|83|84|85|86|87|88 验整页跟学与独立交卷。34、39、42、84～88 页需 --pack 传整册讲稿。
+ * --squares --lesson-page 34|39|42|73|74|75|77|78|79|80|81|82|83|84|85|86|87|88|89|90 验整页跟学与独立交卷。34、39、42、84～90 页需 --pack 传整册讲稿。
  * 第 75 页验题面滚动、末格避让、转屏、三八错一式、四八漏数轴和订正。加 --direct-75 从原书空格直接写，
  * Chromium 不加 --ink-http 时会先按住提问、松手立即交卷，检查没听过跟学也能播放第一句讲评。
- * 第 86～88 页加 --batch 仅跑交卷，检查整张表和跨行识图。
+ * 第 86～90 页加 --batch 跳过可交卷题的跟学，检查整张表、分割线、算式卡和开放提问。
  * 第 39、73、74、75、77、79 页加 --batch 从原书连续写多组，检查整题交卷图、漏填去补写、先交和跨行订正。
  * 第 78、80 页加 --batch 从原书直接作答，检查口诀和提问。棋图先交第二幅的乘法，再交余下十三个算式。
  * 开放题加 --batch 时，第 79 页先用同一算式回答不同问题，第 80 页两问都答 6，检查各自的「行」和「张」。
@@ -41,12 +41,12 @@ if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(en
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
-const lessonPages = [34, 39, 42, 73, 74, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88];
+const lessonPages = [34, 39, 42, 73, 74, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90];
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');
-if (process.argv.includes('--batch') && ![39, 73, 74, 75, 77, 78, 79, 80, 84, 85, 86, 87, 88].includes(mathPage))
-  throw new Error('--batch 需要和 --squares --lesson-page 39、73、74、75、77、78、79、80、84～88 一起用');
+if (process.argv.includes('--batch') && ![39, 73, 74, 75, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90].includes(mathPage))
+  throw new Error('--batch 需要和 --squares --lesson-page 39、73、74、75、77、78、79、80、84～90 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');
 const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');

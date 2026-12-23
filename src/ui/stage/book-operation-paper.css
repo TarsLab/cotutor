@@ -1,0 +1,32 @@
+/* 独立操作纸只在点阵和卡片上接管手势，保留纸面两侧的滚动空间。 */
+.bk-cut-boards,.bk-order-paper {
+  margin:clamp(24px,9vh,112px) var(--edge) 6vh var(--gutter); padding:0 1vw;
+}
+.kt-hand-left :is(.bk-cut-boards,.bk-order-paper) { margin-inline:var(--edge) var(--gutter); }
+.bk-cut-boards { display:grid; grid-template-columns:repeat(var(--boards),minmax(0,1fr)); gap:3vw; }
+.bk-lesson-paper .bk-cut-boards .bk-paper-row { border:0; text-align:center; padding:18px 2%; }
+.bk-cut-surface { touch-action:none; margin:-14px -14px calc(1.2em - 14px); padding:14px; }
+.bk-cut-boards svg { width:100%; overflow:visible; display:block; }
+.bk-cut-boards [data-focus=true] svg { outline:4px solid #c4e8e1; outline-offset:9px; }
+.bk-card-tray,.bk-card-ranks { display:grid; grid-template-columns:repeat(var(--cards),minmax(0,1fr)); gap:1.85vw; }
+.bk-card-ranks { margin-top:12vh; }
+.bk-card-ranks > div { position:relative; }
+.bk-card-ranks span { position:absolute; top:50%; left:-.925vw; transform:translate(-50%,-50%); font-size:1.65vw; }
+.bk-order-paper button,.bk-card-ghost {
+  height:clamp(54px,8vw,115px); width:100%; padding:0; cursor:grab; touch-action:none;
+  border:1px solid #bdcfd2; border-radius:.38em; background:#fff; color:inherit;
+  box-shadow:0 3px #dce8e9; font:500 clamp(15px,2.5vw,36px)/1.2 -apple-system,sans-serif;
+}
+.bk-card-tray button:disabled { opacity:.3; box-shadow:none; cursor:default; }
+.bk-card-ranks button[data-filled=false] { box-shadow:none; border:0; border-bottom:2px solid #77979c; border-radius:.3em .3em 0 0; }
+.bk-card-ranks button:is([aria-pressed=true],[data-focus=true]) { background:#e1f5f1; border-color:#087b7a; }
+.bk-card-ghost { position:fixed; z-index:4; display:grid; place-items:center; transform:translate(-50%,-75%) rotate(-4deg);
+  pointer-events:none; width:11vw; box-shadow:0 5px 13px #27434633; color:#087b7a; }
+@media (max-width:730px) {
+  .bk-cut-boards { grid-template-columns:1fr; margin-block:0; justify-items:center; }
+  .bk-cut-boards .bk-paper-row { width:min(85%,360px); }
+  .bk-cut-surface { margin-bottom:calc(.7em - 14px); }
+  .bk-card-tray,.bk-card-ranks { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3.8vw; }
+  .bk-card-ranks span { left:-1.9vw; font-size:3.1vw; }
+  .bk-card-ghost { width:16vw; }
+}

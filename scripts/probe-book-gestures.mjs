@@ -48,8 +48,12 @@ try {
     if (finish === 'hold') await page.waitForTimeout(180);
     await touch.send('Input.dispatchTouchEvent', { type: finish === 'cancel' ? 'touchCancel' : 'touchEnd', touchPoints: [] });
   }
-  // 棋图添列、添行，荷叶斜连，口诀和跳格的弧线。全部从动画中途接手。
-  const moves = [['80-1.5', 6, 0], ['80-1.5', 6, 1], ['85-1', 4, 1], ['75-1', 4, 1], ['84-3', 4, 0]];
+  // 棋图添列、添行，荷叶斜连，口诀和跳格的弧线。等分的纵横两笔、末张算式卡、
+  // 分书、交换数位和换球也从动画中途接手，检查教具是否能留住这次滑动。
+  const moves = [
+    ['80-1.5', 6, 0], ['80-1.5', 6, 1], ['85-1', 4, 1], ['75-1', 4, 1], ['84-3', 4, 0],
+    ['89-4', 5, 0], ['89-4', 5, 3], ['89-5', 26, 0], ['90-1', 0, 0], ['90-4', 3, 0], ['90-5', 7, 1],
+  ];
   const show = move => page.evaluate(m => window.probe.show(m), move);
   const paused = page.locator('.bk-page-guide[data-paused=true] .bk-guide-roll[data-review]');
   let column;

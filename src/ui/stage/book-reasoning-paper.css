@@ -77,3 +77,19 @@
   .bk-respond { width:54px; height:48px; }
 }
 .bk-page-pad.bk-lesson-paper[data-sheet=true][data-feedback] .bk-lesson-question { min-height:0; }
+
+/* 单元练习用课本原图。点阵旁留足四整行列式，变换屏幕方向时不移动行序。 */
+.bk-review-given,.bk-review-facts { display:flex; align-items:center; justify-content:center; gap:3vw; margin-inline:1vw; line-height:1.6; }
+.bk-review-given > div:first-child { flex:1; text-align:justify; }
+.bk-review-given .bk-lesson-picture { flex:none; margin:0; max-width:35%; }
+.bk-review-facts { --picture-size:min(38vh,32vw); gap:7vw; }
+.bk-review-facts > div:first-child { display:grid; width:48%; gap:1.7vh; }
+.bk-review-facts .bk-blank-target { width:100%; height:clamp(46px,8.4vh,102px); }
+.bk-review-facts .bk-lesson-picture { margin:0; }
+.bk-lesson-paper[data-task=discs] .bk-lesson-picture { --picture-size:16vh; margin:0 auto; }
+.bk-lesson-paper[data-task=reverse] .bk-calculation > span { font-size:.64em; max-width:6.5em; }
+@media (max-width:550px) {
+  .bk-review-facts { flex-direction:column-reverse; gap:2vh; --picture-size:22vh; }
+  .bk-review-facts > div:first-child { width:62%; margin-left:var(--gutter); }
+  .bk-review-given .bk-lesson-picture { max-width:31%; }
+}

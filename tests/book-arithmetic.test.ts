@@ -1,10 +1,6 @@
-/**
- * 用两张不同的口算表验证讲稿、示范和交卷同序。第 89 页只在本测试进程中
- * 换入题面，防止只做好一题就把还不能完整使用的整页发布给孩子。
- */
+/** 第 84、89 页的两张口算表用相同流程。核对版面次序、讲稿、示范和交卷的位置。 */
 import assert from 'node:assert/strict';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { activities } from '../src/schema/book-activity-data.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { parseArithmetic } from '../src/schema/book-arithmetic.ts';
@@ -18,9 +14,10 @@ assert.ok(template?.layout === 'arithmetic');
 const other = '89-1';
 const groups = [[0, 3, 6, 9], [2, 5, 8, 11], [1, 4, 7, 10]].map(row => row.map(i => '89-格' + i));
 const expressions = ['72÷9', '28÷4', '5×9', '42÷7', '64−8', '30÷6', '27÷3', '54+6', '45÷9', '3×7', '32÷8', '56÷8'];
-assert.equal(bookPlan(other), undefined);
-activities[other] = { ...structuredClone(template), page: 94, method: '用口诀想商', groups, expressions };
-PAGE_STARTS[other] = activities[other].starts;
+const otherPlan = bookPlan(other);
+assert.ok(otherPlan?.layout === 'arithmetic');
+assert.deepEqual(otherPlan.groups, groups);
+assert.deepEqual(otherPlan.expressions.map(exp => exp.replace('-', '−')), expressions);
 function verify(id: string, expected: number[]) {
   const p = bookPlan(id);
   assert.ok(p?.layout === 'arithmetic');
@@ -62,15 +59,10 @@ function verify(id: string, expected: number[]) {
   activity.sequence[1] = 0;
   assert.match(activityProblems(q).join(), /跟学顺序/);
 }
-try {
-  verify('84-2', [7, 9, 8, 19, 7, 28, 48, 9, 27, 7, 9, 6]);
-  verify(other, [8, 7, 45, 6, 56, 5, 9, 60, 5, 21, 4, 7]);
-  assert.match(lessonFrames(other, PAGE_STARTS[other][4])[1].speech, /四和四.*六十/);
-  assert.match(lessonFrames('84-2', template.starts[8])[1].speech, /二和七.*二十/);
-} finally {
-  delete activities[other];
-  delete PAGE_STARTS[other];
-}
+verify('84-2', [7, 9, 8, 19, 7, 28, 48, 9, 27, 7, 9, 6]);
+verify(other, [8, 7, 45, 6, 56, 5, 9, 60, 5, 21, 4, 7]);
+assert.match(lessonFrames(other, PAGE_STARTS[other][4])[1].speech, /四和四.*六十/);
+assert.match(lessonFrames('84-2', template.starts[8])[1].speech, /二和七.*二十/);
 for (const invalid of ['7÷0', '8÷3', '99+1', '12×3', '7-8', '72÷8=9', '9*7', '11÷11']) {
   assert.equal(parseArithmetic(invalid), undefined, invalid);
 }

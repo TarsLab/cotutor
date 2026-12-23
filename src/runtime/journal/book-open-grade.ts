@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { num } from '../../schema/book-lesson-story.ts';
+import { reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -11,11 +12,12 @@ import type { AnswerSheet } from './book-hand-in.ts';
 import { evaluate, type RowResult } from './book-reasoning-grade.ts';
 
 type Group = { index: number; cells: string[]; question: string };
-type Problem = { format: 'product' | 'number'; stems: string[]; rules: string; units: string[][] };
+type Problem = { format: 'product' | 'number'; stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[] };
 const problems = new Map<string, Problem>([
   ['80-1.2', {
     format: 'number',
     stems: posterConditions.map(stem => stem.replaceAll(' ', '')),
+    given: [[9, 4, 36], [36, 6]],
     units: [['张', '幅', '件'], ['行', '排']],
     rules: '口头提出问题，并解答。各小题独立。boxes依次为问题和答数。只需手写答数，单位可省。' +
       '作品总数不变时可以换排法，如改每行张数求行数，也能问部分行数的张数。问每行几张按平均分理解。' +
@@ -30,8 +32,18 @@ const problems = new Map<string, Problem>([
   }],
 ]);
 
+const cube: Problem = {
+  format: 'number', stems: ['一个魔方有6个面，每个面上有9个小正方形，每个魔方售价为7元。请提出数学问题并解答。'],
+  units: [['个'], ['面'], ['元', '块', '块钱']], quantities: ['个数', '面数', '钱数'], given: [[6, 9, 7]],
+  rules: 'boxes分别是孩子的问题和手写答数。可以问面数、小正方形数、魔方个数或价钱。可在问句中补充个数、面数或钱数。' +
+    '不要把6个面看成6个魔方，外表的小正方形不是内部的小方块。没有给出买几个时不能猜总价。' +
+    '只需写答数，单位可省，钱的单位优先用元。expression从原题数量和问句补充条件列式，保留中间计算。',
+};
+function openProblem(zone: string) {
+  return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);
+}
 export function openFormat(zone: string) {
-  return problems.get(zone)?.format;
+  return openProblem(zone)?.format;
 }
 
 const reading = z.strictObject({
@@ -74,8 +86,7 @@ const wording = (s: string) => s.normalize('NFKC').replace(/[\s,。?!、.]/g, ''
 const unavailable = (): RowResult => ({ verdict: 'unavailable' });
 
 // 只检查用数有来源，不匹配问句。允许把总张数或平均每行张数先算出，再用到下一步。
-function grounded(index: number, question: string, expr: string) {
-  const given = index ? [36, 6] : [9, 4, 36];
+function grounded(given: number[], question: string, expr: string) {
   const numbers = (expr.match(/\d+/g) ?? []).map(Number);
   const text = question.normalize('NFKC').replaceAll('两', '二');
   const supplied = new Set(text.match(/\d+|[一二三四五六七八九十]+/g));
@@ -122,8 +133,8 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   if (kind < 0 || (preferred && preferred !== '个' && preferred !== unit) || result === undefined || result > 9999)
     return unavailable();
   const count = product ? factors(expr, kind === 1) : undefined;
-  if (product ? !count : !grounded(group.index, question, expr)) return unavailable();
-  const what = product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量';
+  if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
+  const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
   if (count) {
     const actual = formula && factors(formula, kind === 1);
     const same = actual && (actual.cakes === count.cakes && actual.each === count.each ||
@@ -142,14 +153,14 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   const grouped = /^(?:36|9×4|4×9)÷(\d+)$/.exec(expr.replace(/[()]/g, ''));
   let detail = '按你的问题算，' + expr + '＝' + value + '（' + unit + '）';
   if (count) detail = count.cakes + '个蛋糕，每个' + (kind ? '数' : '有') + count.each + unit + (kind ? '' : '草莓') + '，一共' + value + unit;
-  else if (grouped) detail = kind ? '一共36张，每' + unit + '贴' + grouped[1] + '张，能贴' + value + unit
+  else if (grouped && !problem.quantities) detail = kind ? '一共36张，每' + unit + '贴' + grouped[1] + '张，能贴' + value + unit
     : '36' + unit + '平均分成' + grouped[1] + '行，每行' + value + unit;
   return { verdict: 'correct', ...display, value, reason: detail + '。' };
 }
 
 /** 一张交卷图只发一次。回包按原题组序号对应，单交第二问也保留它在原题里的位置。 */
 export async function readOpenPaper(zone: string, groups: Group[], model: string, look: Look, paper?: AnswerSheet): Promise<RowResult[]> {
-  const problem = problems.get(zone);
+  const problem = openProblem(zone);
   if (!problem || !paper || !groups.length) return groups.map(unavailable);
   const text = prompt(problem, groups, paper);
   if (!text) return groups.map(unavailable);

@@ -2,7 +2,7 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import { studyPlan } from '../../schema/book-activity.ts';
+import { bookPlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers, PaperFeedback, PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
@@ -66,7 +66,7 @@ function gradeFor(url: string, refresh: () => void) {
     if (openAnswers) for (const id of cells) delete openAnswers[id];
     setResult({ passed: result.passed.filter(id => !cells.includes(id)), medal: false, openAnswers });
   };
-  const submitGroup = async (items: GradeItem[], paper: HandInPaper, work?: Strokes, oral?: string): Promise<GradeResult> => {
+  const submitGroup = async (items: GradeItem[], paper: HandInPaper | undefined, work?: Strokes, oral?: string): Promise<GradeResult> => {
     const submissions = items.map(item => ({ ...item, help: seen.get(url + '/' + item.cell) }));
     if (!url) return { ...empty, verdict: 'unavailable' };
     // 新笔已交，旧勋章不能在请求中断后继续显示。最终凭据由原页回读。
@@ -78,7 +78,7 @@ function gradeFor(url: string, refresh: () => void) {
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body, signal: AbortSignal.timeout((paper.fields.length) > 48 ? 90000 : 35000) });
+          body, signal: AbortSignal.timeout((paper?.fields.length ?? 0) > 48 ? 90000 : 35000) });
         if (!response.ok) break;
         const grade = await response.json() as GradeResult;
         if (id !== serial || !Array.isArray(grade.passed)) break;
@@ -99,7 +99,7 @@ export function usePageGrades(session: GridSession | undefined, base: string | u
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
   const grades = useMemo(() => questions.map(({ zone }) =>
-    ({ zone, ...gradeFor(studyPlan(zone)?.groups.length === 0 ? '' : url && zone ? url + '&zone=' + encodeURIComponent(zone) : url, refresh) })), [url, questions]);
+    ({ zone, ...gradeFor(bookPlan(zone)?.groups.length === 0 ? '' : url && zone ? url + '&zone=' + encodeURIComponent(zone) : url, refresh) })), [url, questions]);
   useEffect(() => {
     const off = grades.map(g => g.load());
     return () => off.forEach(stop => stop());

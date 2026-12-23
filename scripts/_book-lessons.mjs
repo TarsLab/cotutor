@@ -11,6 +11,7 @@ import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book
 import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { multiplesPlan, reasoningPlan, wordPlan } from '../src/schema/book-activity.ts';
+import { reviewAnswers, reviewPaper } from './_book-review.mjs';
 import { studyAnswers, studyPaper } from './_book-study.mjs';
 import { studyPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
@@ -56,6 +57,7 @@ const rows = {
 const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
+    if (n === 89 || n === 90) return reviewAnswers(z);
     if (studyPlan(z)) return studyAnswers(z);
     if (reasoningPlan(z) || wordPlan(z)) return reasoningAnswers(z);
     if (z === '84-2') return ['7 9 8 19 7 28 48 9 27 7 9 6'.replaceAll(' ', '\n')];
@@ -75,6 +77,9 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '89-1': [193, 205], '89-2': [765, 379], '89-3': [467, 556], '89-4': [256, 708], '89-5': [315, 849],
+  '90-1': [551, 103], '90-2': [787, 224], '90-3': [360, 345], '90-4': [388, 484],
+  '90-5': [687, 619], '90-6': [400, 787],
   '86-1': [494, 119], '86-2': [326, 323], '86-3': [492, 623],
   '87-1': [393, 173], '87-2': [254, 469], '88-1': [269, 206], '88-2': [410, 888],
   '78-1.1': [506, 214], '78-1.2': [175, 330], '78-2': [435, 640],
@@ -586,7 +591,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await pad.waitFor();
     };
     const combine = batch && (groups.length > 1 || !!studyPlan(zone));
-    const fromBlank = combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
+    const fromBlank = (batch && groups.length && (mathPage === 89 || mathPage === 90)) || combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
     if (!fromBlank) await follow(zone);
     if (!groups.length) {
       assert.equal(await pencil(zone).count(), 0);
@@ -603,6 +608,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
+    if (mathPage === 89 || mathPage === 90) {
+      await reviewPaper({ page, pad, shot, q, open, groups, eraser });
+      await pad.locator('.bk-page-close').tap();
+      await medal(zone).waitFor({ state: 'attached' });
+      await shot(zone + '-勋章');
+      continue;
+    }
     if (studyPlan(zone)) {
       // 除法表第一格也在整题讲解中。从答卷求助只讲这一格，不能等整表总结后才收尾。
       if (zone === '88-1' && !batch) await follow(zone, pageParts(zone)[2].start);

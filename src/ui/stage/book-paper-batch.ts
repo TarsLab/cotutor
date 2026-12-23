@@ -3,14 +3,14 @@
  * 同一行能有多种合法搭配时带上关联的旧笔，防止混用不同次作答的凭据。
  */
 import { dependsOnRow } from '../../schema/book-squares.ts';
-import { reasoningPlan } from '../../schema/book-activity.ts';
+import { hasQuestionPair } from '../../schema/book-activity.ts';
 import type { GradeItem } from './book-square-grade.ts';
 
 export function collectAnswers(zone: string, groups: string[][], passed: string[], retry: string[],
   answer: (id: string) => GradeItem['strokes']) {
   const reviewed = new Set([...passed, ...retry]);
   const missing: string[] = [], items: GradeItem[] = [];
-  const paired = reasoningPlan(zone)?.task === 'pose';
+  const paired = hasQuestionPair(zone);
   let waiting: string | undefined, nearby: string | undefined;
   for (const cells of groups) {
     const written: GradeItem[] = [];

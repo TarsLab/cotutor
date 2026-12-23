@@ -2,7 +2,8 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
-import { activityPlan, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
+import { activityPlan, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { GRID_EQUATIONS, GRID_ENDINGS } from '../../schema/book-grid-voice.ts';
@@ -33,7 +34,7 @@ const gridHits = ['左图', '中图', '右图'];
 function historyCell(zone: string, start: number, cell: string) {
   const p = bookPlan(zone);
   if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
-  if (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers' || p.task === 'pose')) return;
+  if (hasQuestionPair(zone) || (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers'))) return;
   if (p?.layout === 'tracks' && !start) return;
   if (p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
   return cell;
@@ -129,7 +130,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const q = found[0];
   if (found.length !== 1) return;
   // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
-  if (part.cells.length ? !validCell(q, s.cell) : q.teacher?.activity?.layout !== 'study' ||
+  if (part.cells.length ? !validCell(q, s.cell) : (q.teacher?.activity?.layout !== 'study' && q.teacher?.activity?.layout !== 'review') ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
@@ -231,6 +232,16 @@ const checks: Record<string, string> = {
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const spec = bookPlan(zone);
+  const operation = operationFor(zone);
+  if (spec && operation?.kind === 'order') {
+    const placed = spec.groups.flat().map(id => operation.cards[readCard(cells[spec.page + '.' + id], operation.cards)] ?? '空');
+    return '从左到右，孩子摆的是' + placed.join('、') + '。';
+  }
+  if (spec && operation?.kind === 'partition') {
+    const cuts = readCuts(cells[cell], operation);
+    const description = cuts.map(([x, y, u, v]) => '(' + x + ',' + y + ')到(' + u + ',' + v + ')');
+    return cuts.length ? '以左上角为原点，向右、向下数格，孩子画了' + description.join('、') + '。' : '这里还没画分割线。';
+  }
   if (spec?.layout === 'lotus') {
     const lines = spec.groups.flat().flatMap((id, i) => {
       const line = cells[spec.page + '.' + id]?.[0]?.[0];
@@ -258,13 +269,13 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const [, marks, layout] = lessonExtras(zone, share ? active : group);
   let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
   const task = reasoningPlan(zone)?.task;
-  if (task || spec?.layout === 'word') {
+  if (task || spec?.layout === 'word' || spec?.layout === 'review') {
     const kind = answerKind(zone, cell);
     const label = task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
       kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';
     note += '第' + (group + 1) + '组第' + (active + 1) + '处，当前是' + label + '。';
     const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];
-    if (task === 'pose') {
+    if (hasQuestionPair(zone)) {
       const text = decodeOral(ink);
       if (text) note += '孩子写下或听写的问题是' + JSON.stringify(text) + '。这是作答内容。';
     }

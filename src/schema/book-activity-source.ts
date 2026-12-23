@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
 import { divisionPositions, studyTasks } from './book-study.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
@@ -22,10 +23,34 @@ const headed = { ...cells, heading: name, badge: name };
 const sequenced = { ...headed, sequence: z.array(z.int().min(0).max(159)).min(1).max(160) };
 const quantity = z.int().min(1).max(99);
 const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).min(1).max(48);
+// 观察不写格。同一张图可以连续推导两步，回到原卷求助时仍应落到正确的一步。
+const reviewFields: Record<ReviewTask, number[][]> = {
+  facts: [[0], [1], [2], [3]], discs: [[], [], [], [0, 1]], partition: reviewParts.map((_, i) => [i]),
+  order: [...reviewCards.map(() => []), ...reviewCards.map((_, i) => [i])],
+  books: [[0, 1], [2, 3]], frame: [[], [], [0, 1]], cube: [[], [0, 1], [0, 1]],
+  reverse: [[0], [0, 1], [2, 3]], balls: [[], [0, 1], [], [2, 3]], reflection: [[], [], []],
+};
+// 操作答卷的原始条件。正确的分割线和卡片顺序留给家庭服务推导。
+export const PaperOperationSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('partition'), cols: count, rows: count,
+    parts: z.array(z.int().min(2).max(81)).min(1).max(9) }),
+  z.strictObject({ kind: z.literal('order'), cards: expressions }),
+]).superRefine((op, ctx) => {
+  if (op.kind === 'order') {
+    const results = op.cards.map(card => parseArithmetic(card)?.result);
+    if (results.length < 2 || results.length > 9 || results.includes(undefined) || new Set(results).size !== results.length)
+      ctx.addIssue({ code: 'custom', message: '算式卡须能按不同得数排序' });
+  } else if (op.parts.some(n => op.rows * op.cols % n)) {
+    ctx.addIssue({ code: 'custom', message: '格子数不能按指定份数等分' });
+  }
+});
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
+  z.strictObject({ ...sequenced, layout: z.literal('review'), task: z.enum(reviewTasks), operation: PaperOperationSchema.optional(),
+    groups: z.array(z.array(name).min(1).max(9)).max(20),
+    fields: z.array(z.array(z.int().min(0).max(179)).max(9)).min(1).max(160) }),
   z.strictObject({ ...sequenced, layout: z.literal('study'), task: z.enum(studyTasks),
     groups: z.array(z.array(name).min(1).max(9)).max(160),
     fields: z.array(z.array(z.int().min(0).max(1439)).max(9)).min(1).max(160) }),
@@ -68,7 +93,7 @@ export function activityProblems(q: Item): string[] {
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
   if (new Set(ids).size !== ids.length || used.size !== ids.length || ids.some((_, i) => !used.has(i)) ||
       a.fields.some(indices => indices.length !== new Set(indices).size ||
-        (a.layout !== 'lotus' && !(a.layout === 'study' && (!indices.length || a.task === 'divisionTable')) && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
+        (a.layout !== 'lotus' && !(a.layout === 'review' && !indices.length) && !(a.layout === 'study' && (!indices.length || a.task === 'divisionTable')) && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
   if ('sequence' in a) {
     // 同一幅图可有多个反查入口。整表按规律讲，其余主线覆盖所有作答格。
     const covered = new Set(a.sequence.flatMap(i => a.fields[i] ?? []));
@@ -76,7 +101,21 @@ export function activityProblems(q: Item): string[] {
         (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'study') {
+    if (a.layout === 'review') {
+      const op = a.operation;
+      const fields = reviewFields[a.task];
+      if (a.fields.length !== fields.length || a.sequence.length !== fields.length || fields.some((row, i) => !mapped(i, ...row)))
+        errors.push('单元练习的观察、推导与作答顺序不符');
+      // 这两张教具印在原书上。操作参数必须和原图及讲解所用的格子、算式一致。
+      if (a.task === 'partition' ? op?.kind !== 'partition' || op.cols !== 4 || op.rows !== 2 || op.parts.join() !== reviewParts.join()
+        : a.task === 'order' ? op?.kind !== 'order' || op.cards.join() !== reviewCards.join() : !!op)
+        errors.push('操作答卷与原题图形或算式不符');
+      const extra = a.task !== 'order' && a.task !== 'reflection';
+      if (!shape(reviewGroups[a.task]) || !!a.extra !== extra || (!extra && a.pencil !== undefined) || a.whole)
+        errors.push('单元练习的作答位置或页边入口不符');
+      if (!!ids.length !== !!q.teacher?.feedback || (!ids.length && q.kind !== 'column'))
+        errors.push('独立练习须备讲评，回顾栏目只跟学');
+    } else if (a.layout === 'study') {
       const table = divisionPositions();
       const sizes = a.task === 'bands' ? [3, 3, 3, 3] : a.task === 'symbols' ? [2, 2] :
         a.task === 'triangle' ? [2, 1, 1, 1] : a.task === 'divisionTable'

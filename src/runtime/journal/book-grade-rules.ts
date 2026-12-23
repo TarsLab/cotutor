@@ -2,8 +2,11 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { operationPaper } from '../../schema/book-operations.ts';
+import { reviewPlan } from '../../schema/book-review.ts';
+import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -27,6 +30,12 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   const lead = '这次交的都对了。';
   if (!submitted.length || !passed) return lead;
   const rows = gradingRows(zone);
+  const review = reviewPlan(zone);
+  if (review) {
+    const remaining = rows.flat().filter(id => !passed.includes(id)).length;
+    const item = review.task === 'partition' ? '个图形' : review.task === 'order' ? '张卡' : review.task === 'facts' ? '道算式' : '处';
+    return lead + '还有' + count(remaining) + item + '没完成。';
+  }
   if (studyPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
@@ -79,6 +88,15 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     return detail;
   }
   const first = result.corrections?.[0];
+  const review = reviewPlan(rule.zone);
+  if (first && review) {
+    const i = gradingRows(rule.zone).flat().indexOf(first);
+    const where = review.groups.length === 2 ? (i < 2 ? '第一问的' : '第二问的') : '';
+    if (review.task === 'partition') return '第' + num(i + 1) + '个图形还没有按要求等分。' + note(rule.feedback?.retry);
+    if (review.task === 'order') return '第' + num(i + 1) + '张算式卡的位置需要调整。' + note(rule.feedback?.retry);
+    if (result.verdict === 'answer') return where + '答数需要订正。';
+    if (result.verdict === 'equation') return (review.task === 'facts' ? '第' + num(i + 1) + '道' : where) + '算式需要订正。' + note(rule.feedback?.retry);
+  }
   if (first && studyPlan(rule.zone)?.task === 'divisionTable') {
     const at = divisionPositions()[gradingRows(rule.zone).flat().indexOf(first)];
     if (at) {
@@ -137,7 +155,7 @@ export function gradingRows(zone: string) {
 
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
-  if (linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
+  if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
   const plan = divisionPlan(zone);
   if (plan?.layout === 'game' || activityPlan(zone)?.layout === 'dotFacts') return ['long'];
@@ -260,6 +278,10 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
+  if (config.layout === 'review') {
+    const expected = reviewAnswers(config, method.steps.flatMap(s => s.write ?? []));
+    return expected && { q, config, method, starts, expected };
+  }
   if (config.layout === 'study') {
     const ids = config.groups.flat(), expected = studyAnswers(config);
     if (ids.length !== expected.length || starts.length !== config.fields.length) return;
@@ -389,14 +411,17 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const groups = rows.filter(group => group.some(id => cells.has(id)));
   const full = rows.flat();
   const complete = fields?.length === full.length;
-  if (studyPlan(rule.zone) && !complete) return;
+  const operation = operationPaper(rule.zone);
+  const review = reviewPlan(rule.zone);
+  if (operation ? !!fields : (studyPlan(rule.zone) || review) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
-  if (selected.length !== cells.size || (groups.length > 1 && !fields)) return;
-  if (fields && items.some((s, i) => s.cell !== selected[i])) return;
+  if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;
+  if (hasQuestionPair(rule.zone) && selected.length !== all.length) return;
+  if ((fields || operation) && items.some((s, i) => s.cell !== selected[i])) return;
   // 自拟问题要连同答数交，琴键题要看完整的算式和答句。旧版无图、局部图仍按原来的整组规则验收。
   if (wholeGroup(rule.zone) && selected.length !== all.length &&
-      (!complete || rule.zone === PIANO_ZONE || reasoningPlan(rule.zone)?.task === 'pose')) return;
+      (!complete || rule.zone === PIANO_ZONE)) return;
   // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
   if (linkPaper(rule.zone) && fields?.length) return;
   if (fields && !linkPaper(rule.zone)) {

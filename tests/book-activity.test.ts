@@ -23,8 +23,8 @@ const answers: Record<string, string[]> = {
   '42-3': ['四六二十四', '4×6=24', '24÷4=6'], '42-4': ['4', '四', '4', '6', '六', '6', '5', '五', '5'],
 };
 const zones = Object.keys(answers);
-assert.equal(Object.keys(PAGE_STARTS).length, 58);
-assert.equal(Object.values(PAGE_STARTS).flat().length, 362);
+assert.equal(Object.keys(PAGE_STARTS).length, 69);
+assert.equal(Object.values(PAGE_STARTS).flat().length, 417);
 assert.equal(zones.flatMap(pageParts).length, 20);
 assert.equal(Object.values(answers).flat().length, 25);
 function make(zone: string): ZonePage {

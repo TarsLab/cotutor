@@ -11,6 +11,8 @@ import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
 import { bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan } from './book-activity.ts';
 import { studySteps, type StudyPicture } from './book-study-steps.ts';
+import { reviewPlan } from './book-review.ts';
+import { reviewSteps, type ReviewPicture } from './book-review-steps.ts';
 import { multiplesReveal, multiplesSteps, type MultiplesPicture } from './book-multiples-steps.ts';
 import { reasoningReveal, reasoningSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
@@ -22,6 +24,7 @@ export type DivisionPicture =
   | { kind: 'machine'; total: number; each: number }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
+  | ReviewPicture
   | StudyPicture
   | ArithmeticPicture
   | TrackPicture
@@ -304,6 +307,7 @@ function dotFacts(rows: number, cols: number, index: number) {
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  if (reviewPlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
   const study = studyPlan(part.zone);
   if (study) {
     if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
@@ -363,6 +367,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'review') return reviewSteps(p, i);
   if (p?.layout === 'study') return studySteps(p, i);
   if (p?.layout === 'arithmetic') return arithmeticSteps(p.expressions[i], i);
   if (p?.layout === 'tracks' || p?.layout === 'lotus') return trackSteps(p, i);

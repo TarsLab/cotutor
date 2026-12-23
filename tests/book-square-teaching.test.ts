@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { BookPracticePositionSchema, type BookPracticePosition, type ZonePage } from '../src/schema/index.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
+import { cardInk, cutInk } from '../src/schema/book-operations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
@@ -76,8 +77,8 @@ function guideSheet(id: string): ZonePage {
     const { box, explanation, regions, teacher } = q;
     return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
   }
-  // 第 34、39、42、84～88 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
-  assert.ok([34, 39, 42, 84, 85, 86, 87, 88].includes(page - 5), id);
+  // 第 34、39、42、84～90 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
+  assert.ok([34, 39, 42, 84, 85, 86, 87, 88, 89, 90].includes(page - 5), id);
   const parts = starts.map(i => ({
     hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
@@ -122,8 +123,22 @@ for (const { zones: [q] } of lessons) {
     }
   }
 }
-assert.equal(lessons.length, 58);
-assert.equal(pairs, 917);
+assert.equal(lessons.length, 69);
+assert.equal(pairs, 1108);
+const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
+const operations = {
+  [partition.cells[0]]: cutInk([[0, 1, 4, 1]]),
+  [rank[0].cells[0]]: cardInk(5), [rank[2].cells[0]]: cardInk(3),
+};
+function writing(part: typeof partition) {
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key,
+    square: { cell: part.cells[0], phase: 'write' } });
+  return squareContext(pos, lessons, operations)!.where;
+}
+assert.ok(writing(partition).includes('(0,1)到(4,1)'));
+assert.doesNotMatch(writing(partition), /63÷9/);
+assert.match(writing(rank[0]), /63÷9、空、36÷4、空、空、空、空/);
+check('老师读到孩子实际画的横线和卡片空位，其他题的操作不混入', true);
 assert.equal(review('42-2', 2, 0), undefined);
 assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
 assert.equal(review('39-1', 1, 0), undefined);

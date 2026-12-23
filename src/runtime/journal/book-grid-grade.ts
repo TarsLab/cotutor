@@ -3,6 +3,10 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { operationFor, readCard } from '../../schema/book-operations.ts';
+import { reviewPlan } from '../../schema/book-review.ts';
+import { congruentRectangles } from './book-operation-grade.ts';
+import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
 import { answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
@@ -43,7 +47,7 @@ function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
   if (!saved || !sheet.cells[cell]?.length) return false;
-  if (rule.zone === CAKE || (wholeGroup(rule.zone) && (rule.zone !== PIANO_ZONE || sheet.cells[PIANO_WORK]))) {
+  if ((dependsOnRow(rule.zone) || wholeGroup(rule.zone)) && (rule.zone !== PIANO_ZONE || sheet.cells[PIANO_WORK])) {
     const group = gradingRows(rule.zone).find(g => g.includes(cell))!;
     // 已经整行批过的旧卷仍可读取，能单独判断的新答案只认本格的原笔。
     if (saved === paperProof(rule, group, sheet)) return true;
@@ -243,7 +247,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (!work || digest(sheet.cells[PIANO_WORK]) === digest(work)) &&
     (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
-  const open = openFormat(rule.zone);
+  const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   const status = (stored: StoredBookInk): Result => {
     const passed = [...rule.answers.keys()].filter(cell => accepted(stored, rule, cell));
     const result: Result = { passed, medal: passed.length === rule.answers.size };
@@ -284,17 +288,22 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const fresh = batches.filter(({ key }) => !papers.has(key));
     const read = async (): Promise<RowResult[]> => {
       const ink = (id: string) => requests.find(r => r.cell === id)!.strokes;
+      if (operation?.kind === 'order') return fresh.map(({ group }) => {
+        const corrections = group.filter(id => submitted.has(id) && operation.cards[readCard(ink(id), operation.cards)] !== rule.answers.get(id));
+        return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };
+      });
       if (open) return openRows(rule.zone, fresh.map(b => b.group), ink, oral, model, look, paper);
       const cells = fresh.flatMap(({ group }) => group).filter(id => submitted.has(id));
       const answers = cells.map(ink);
       if (work) return [{ verdict: await readPianoPaper(work, answers, cells.map(id => rule.answers.get(id)!), model, look, paper) }];
       const reasoning = reasoningPlan(rule.zone), word = wordPlan(rule.zone);
-      const style = reasoning || word ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
+      const style = reasoning || word || review ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
       const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (review) return checkReview(review.task, 0, group, values);
         if (word) return checkWord(word, group, values);
         if (reasoning) {
           const index = reasoning.groups.findIndex(g => reasoning.page + '.' + g[0] === group[0]);
@@ -366,9 +375,11 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   if (fresh.length) {
     const kinds = fresh.map(r => answerKind(rule.zone, r.cell));
     const equations = kinds.filter(k => k === 'product' || k === 'division').length;
-    const style = reasoning || word ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
+    const style = reasoning || word || review ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
       : kinds.some(k => k !== 'digits') || divisionPlan(rule.zone)?.layout === 'array' || reasoningPlan(rule.zone)?.task === 'relay' ? 'fact' : 'digits';
-    const rows = linkPaper(rule.zone) ? Promise.resolve(fresh.map(r => flower(rule, r)))
+    const rows = operation?.kind === 'partition'
+      ? Promise.resolve(fresh.map(r => congruentRectangles(operation, r.strokes, Number(rule.answers.get(r.cell))) ? 'yes' : 'no'))
+      : linkPaper(rule.zone) ? Promise.resolve(fresh.map(r => flower(rule, r)))
       : rule.zone === CARDS && oral ? Promise.resolve([cardAnswer(oral)])
       : readRows(fresh.map(r => r.strokes), model, look, style, rule.zone, fresh.map(r => r.cell), paper).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
@@ -378,6 +389,11 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const check = (cell: string, digits: string | null): PaperVerdict => {
       if (digits === null) return 'unavailable';
       if (digits === '?') return 'unclear';
+      if (operation?.kind === 'partition') return digits === 'yes' ? 'correct' : 'retry';
+      if (review) {
+        const i = rows.findIndex(group => group.includes(cell));
+        return checkReview(review.task, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
+      }
       if (word) return checkWord(word, rows[0], rows[0].map(id => id === cell ? digits : undefined)).verdict;
       if (!reasoning) return matchesWritten(rule, cell, digits) ? 'correct' : 'retry';
       const i = rows.findIndex(group => group.includes(cell));
@@ -403,7 +419,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'
         : missed.some(r => r.verdict === 'unclear') ? 'unclear'
         : missed[0]?.verdict ?? 'correct';
-      if ((word || reasoning || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
+      if ((word || reasoning || review || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
         result.corrections = missed.filter(r => r.verdict === result.verdict).concat(missed.filter(r => r.verdict !== result.verdict)).map(r => r.cell);
       }
       return saved;

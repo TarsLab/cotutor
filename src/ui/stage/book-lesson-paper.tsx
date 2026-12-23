@@ -8,7 +8,7 @@ import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
-import type { useSquareGrade } from './book-square-grade.ts';
+import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
@@ -37,7 +37,7 @@ type Ink = BookInk['ink'];
 interface Props extends PaperImage {
   voice?: GridVoice;
   zone: string; start: string; sizes?: BlankSize[]; browse: boolean; groups: string[][];
-  written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
+  written?: BookInk['cells']; grade: Grade;
   cells: Map<string, SceneCell>;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
   place?: PaperPlace;

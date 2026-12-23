@@ -14,7 +14,7 @@ import { checkWord } from './book-word-grade.ts';
 import { practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
-import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { anotherReading, CAKE, CARDS, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
@@ -24,7 +24,7 @@ import { inkBounds } from './book-work-image.ts';
 import { checkReasoning, type RowResult } from './book-reasoning-grade.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
 import { largePaper, readLargePaper } from './book-large-paper.ts';
-import { updateSheet } from './book-ink.ts';
+import { readSheet, updateSheet } from './book-ink.ts';
 
 type Paper = Extract<LessonPage, { kind: 'book' }>;
 type Strokes = BookInk['ink'];
@@ -261,6 +261,28 @@ async function openRows(zone: string, groups: string[][], ink: (id: string) => S
   return results;
 }
 
+function gradeStatus(rule: SquareRule, stored: StoredBookInk): Result {
+  const passed = [...rule.answers.keys()].filter(cell => accepted(stored, rule, cell));
+  const result: Result = { passed, medal: passed.length === rule.answers.size };
+  if (openFormat(rule.zone)) for (const cell of passed) {
+    const answer = stored.openAnswers?.[cell];
+    if (answer) (result.openAnswers ??= {})[cell] = answer;
+  }
+  return result;
+}
+
+/** 同课的题共享一次讲稿核对，每页排队读一次原笔。只恢复与当下题面仍匹配的凭据。 */
+export async function lessonGrades(root: string, sheets: readonly ZonePage[]) {
+  const grades: Record<string, Result> = {};
+  await Promise.all(sheets.map(async sheet => {
+    const rules = pageZones(sheet.page).map(zone => squareRule(sheet, zone)).filter(r => r !== undefined);
+    if (!rules.length) return;
+    const stored = await readSheet(root, SQUARES_SOURCE, sheet.page);
+    for (const rule of rules) grades[rule.zone] = gradeStatus(rule, stored);
+  }));
+  return grades;
+}
+
 export async function gradeSquares(root: string, page: Paper, model: string, look: Look,
   submission?: SquareSubmission | SquareSubmission[], rule: SquareRule = original, work?: Strokes, oral?: string, paper?: AnswerSheet): Promise<Result> {
   const source = page.notebook!.source, n = pageNumber(rule.zone);
@@ -280,19 +302,10 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
-  const status = (stored: StoredBookInk): Result => {
-    const passed = [...rule.answers.keys()].filter(cell => accepted(stored, rule, cell));
-    const result: Result = { passed, medal: passed.length === rule.answers.size };
-    if (open) for (const cell of passed) {
-      const answer = stored.openAnswers?.[cell];
-      if (answer) (result.openAnswers ??= {})[cell] = answer;
-    }
-    return result;
-  };
   let result!: Result;
   const proofs = new Map<string[], string>();
   await updateSheet(root, source, n, sheet => {
-    result = status(sheet);
+    result = gradeStatus(rule, sheet);
     if (!submission) return false;
     if (!groups || !squareInputs(rule, work, oral) || !current(sheet)) {
       result.verdict = 'pending';
@@ -411,7 +424,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           }
         }
         const previous = result.passed;
-        result = status(sheet);
+        result = gradeStatus(rule, sheet);
         const changed = !current(sheet) || requests.some(r => previous.includes(r.cell) && !result.passed.includes(r.cell));
         result.verdict = changed ? 'pending' : verdicts.includes('unavailable') ? 'unavailable'
           : verdicts.includes('unclear') ? 'unclear' : verdicts.find(v => v !== 'correct') ?? 'correct';
@@ -489,7 +502,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         (sheet.acceptedHelp ??= {})[r.cell] = r.help ?? 'direct';
         saved = true;
       }
-      result = status(sheet);
+      result = gradeStatus(rule, sheet);
       const missed = reads.filter(r => !result.passed.includes(r.cell));
       const pending = requests.some(r => digest(sheet.cells[r.cell]) !== r.ink ||
         (!result.passed.includes(r.cell) && !missed.some(m => m.cell === r.cell)));

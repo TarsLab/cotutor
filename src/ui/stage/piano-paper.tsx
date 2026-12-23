@@ -11,7 +11,7 @@ import { forwardRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import { PIANO_MARKS, PIANO_WORK, PIANO_ZONE, pageParts } from '../../schema/book-squares.ts';
 import { PaperKeys, PianoHeading } from './book-piano.tsx';
-import type { useSquareGrade } from './book-square-grade.ts';
+import type { Grade } from './book-square-grade.ts';
 import { WRITE_INK } from './cell-pad.tsx';
 import { drawPaperInk, paperViewBox, usePaperPen } from './paper-pen.ts';
 import './piano-paper.css';
@@ -73,7 +73,7 @@ export function drawPianoPaper(ctx: CanvasRenderingContext2D, root: HTMLElement,
 
 interface Props {
   voice?: GridVoice;
-  start: string; written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
+  start: string; written?: BookInk['cells']; grade: Grade;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
   place?: PaperPlace;
   onSubmit(): void; onClose(): void; onGuide(place: PaperPlace): void;

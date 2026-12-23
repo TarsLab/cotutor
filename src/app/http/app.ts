@@ -4,7 +4,7 @@
  * 家长端 /parent 与 /api/parent/*(给不懂技术的家长日常用)、工作台 /dev 与其余 /api/*(对话、看原文、cotutor.json 补丁);声音文件从 /api/audio 取。
  * GET /api/kid/homework/example?tutor&date&thread&job&slot 取本轮选定的单题演示，附 audio=1 取这段的字时间和点读缓存编号。
  * GET /api/kid/textbook/recall?tutor&date&thread&char 查本册书签以内含这个字的课文，回 {lessons:[{entry,title}]}。
- * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。
+ * GET /api/kid/textbook/grid-grade?tutor&date&thread&base&revision&zone 取原题进度，省略 zone 为第 76 页三图。all=1 取整课进度，与 zone 互斥。
  * 同址 PUT {cell, help} 记录引导，POST {submissions:[{cell, strokes, help?}], paper?:{image, fields}, work?, oral?} 批改已保存的原笔。
  * 同题多组共用一份交卷图。fields 按原题顺序列出全部格，submissions 按相同顺序只列待批原笔，互相依赖的行带上同行全部原笔。
  * 琴键题另需 work 算式原笔，口述题带 oral。兼容单格 {cell, strokes, help?}。仅 POST 批改结束时附 feedback {text, voice?}。
@@ -101,7 +101,7 @@ import { readWorkbook, workbookImageFile } from '../../memory/workbook.ts';
 import { readCover, saveCover } from '../../memory/textbook-cover.ts';
 import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
-import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
+import { lessonGrades, rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
 import { blankSizes, gradeComment, guideOnly } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
@@ -805,18 +805,22 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const invalid = { status: 400, json: { error: 'bad_request' } };
       const changed = { status: 409, json: { error: 'page_changed' } };
       const zone = q.get('zone') ?? SQUARES_ZONE;
-      if (!pageGroups(zone).length || q.getAll('zone').length > 1) return invalid;
+      const all = q.has('all');
+      if (all ? method !== 'GET' || q.get('all') !== '1' || q.getAll('all').length !== 1 || q.has('zone')
+        : !pageGroups(zone).length || q.getAll('zone').length > 1) return invalid;
       const n = pageNumber(zone);
       if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '数学' || !DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
       const page = lessonPage(await readLesson(ws, tutor, date, thread));
       if (page?.kind !== 'book' || page.layout !== 'math' || page.id !== q.get('base') ||
-          page.notebook?.source !== SQUARES_SOURCE || !page.pages.includes(n)) return changed;
+          page.notebook?.source !== SQUARES_SOURCE || (!all && !page.pages.includes(n))) return changed;
       const book = await kidBookMaterial(ws, new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
         ...(page.entry ? { e: page.entry } : { l: page.title }) }));
       if (!book || book.index.sha256 !== SQUARES_SOURCE) return changed;
       const material = kidBookLines(book.index.sha, book.pages, book.zones);
+      if (material.revision !== q.get('revision')) return changed;
+      if (all) return { status: 200, json: await lessonGrades(ws.root, book.zones), cacheControl: 'no-store' };
       const sheet = book.zones.find(z => z.page === n);
-      if (!sheet || material.revision !== q.get('revision')) return changed;
+      if (!sheet) return changed;
       const rule = squareRule(sheet, zone);
       if (!rule) return changed;
       if (method === 'PUT') {

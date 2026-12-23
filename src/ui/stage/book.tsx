@@ -61,7 +61,7 @@ import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type
 import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
-import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
+import { usePageGrades } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
@@ -1631,7 +1631,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
   const follow = squareAt >= 0 && series && voice && squares ? { tool: series, voice, squares } : undefined;
   const squarePad = !!pad && !!squares?.cells.includes(pad.id);
-  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions);
+  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, !!squares);
   const groupEl = useRef<HTMLDivElement>(null);
   const [learning, setLearning] = useState<{ key: string; past?: number[] }>();
   const viewed = useRef<{ key: string; progress: SquareProgress }>();
@@ -1698,7 +1698,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     onSquareFocus?.(page.id, true);
     return () => onSquareFocus?.(page.id, false);
   }, [geoKey, page?.id, squareTop, onSquareFocus]);
-  const grading = useSquareGrade(squares ? gridSession : undefined, page?.id, geo.current?.revision);
+  const grading = grades[SQUARES_ZONE];
   const squareIndexNow = squarePad && squares ? squares.cells.indexOf(writingCell) : squareAt;
   const squareCell = part ? pad ? writingCell : paperPlace && part.cells.includes(paperPlace.cell) ? paperPlace.cell : part.cells[0] ?? part.key : squares?.cells[squareIndexNow];
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];

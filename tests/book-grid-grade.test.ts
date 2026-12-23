@@ -12,7 +12,7 @@ import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { readBookInk, syncBookInk, updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { pageGroups, pageParts, PIANO_WORK, PIANO_MARKS, SQUARES_SOURCE, SQUARES_MARKS, SQUARES_WORK } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, SquareHelpSchema, type ZonePage } from '../src/schema/index.ts';
-import { gradeSquares, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
+import { gradeSquares, lessonGrades, rememberSquareHelp, sameSquareGroup, squareHistory, squareRule, type SquareRule, type SquareSubmission } from '../src/runtime/journal/book-grid-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { check, done } from './_check.ts';
 
@@ -256,6 +256,10 @@ try {
     return true;
   });
   assert.deepEqual(await pilot.grade(grids), partial);
+  const restored = await lessonGrades(root, [sheet]);
+  assert.deepEqual(Object.keys(restored).sort(), rules.map(r => r.zone).sort());
+  for (const rule of rules) assert.deepEqual(restored[rule.zone], await pilot.grade(rule));
+  check('整课恢复和单题回读一致，正确、未答和三图的旧凭据各自保留', true);
   await pilot.write(2, last);
   answer('25');
   assert.equal((await pilot.grade(grids, [{ cell: cells[2], strokes: last }])).medal, true);

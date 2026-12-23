@@ -3,7 +3,7 @@
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
 import { bookPlan } from '../../schema/book-activity.ts';
-import type { OpenAnswers, PaperFeedback, PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
+import { SQUARES_ZONE, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
@@ -46,18 +46,12 @@ function gradeFor(url: string, refresh: () => void) {
     if (!pendingHelp.size) queueMicrotask(flush);
     pendingHelp.set(cell, help);
   };
-  const load = () => {
+  // 批量恢复过程中某题已经动笔或交卷，只丢弃这一题的旧结果。
+  const restore = () => {
     const id = ++serial;
-    const restore = async () => {
-      if (!url) return;
-      try {
-        const res = await fetch(url, { cache: 'no-store' });
-        const grade = res.ok ? await res.json() as GradeResult : null;
-        if (id === serial && grade && Array.isArray(grade.passed)) setResult(grade);
-      } catch { /* 离线仍可看题，不在本地猜测完成度。 */ }
+    return (grade?: GradeResult) => {
+      if (id === serial && grade && Array.isArray(grade.passed)) result = grade;
     };
-    void restore();
-    return () => { serial++; };
   };
   const invalidate = (cells: string[]) => {
     ++serial;
@@ -90,24 +84,44 @@ function gradeFor(url: string, refresh: () => void) {
     return { ...empty, verdict: 'unavailable' };
   };
   const snapshot = () => ({ ...result, submitGroup, remember, invalidate });
-  return { load, snapshot };
+  return { restore, snapshot, stop: () => { serial++; } };
 }
 
-type Grade = ReturnType<ReturnType<typeof gradeFor>['snapshot']>;
+export type Grade = ReturnType<ReturnType<typeof gradeFor>['snapshot']>;
+export function pageGrades(url: string, questions: { zone: string }[], squares: boolean, refresh: () => void) {
+  const controllers = new Map<string, ReturnType<typeof gradeFor>>();
+  let active = false;
+  function add(zone: string, enabled: boolean) {
+    if (enabled) active = true;
+    controllers.set(zone, gradeFor(enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh));
+  }
+  add(SQUARES_ZONE, squares);
+  for (const { zone } of questions) add(zone, bookPlan(zone)?.groups.length !== 0);
+  const load = () => {
+    if (!url || !active) return;
+    const controller = new AbortController();
+    const restore = Array.from(controllers, ([zone, grade]) => ({ zone, apply: grade.restore() }));
+    void fetch(url + '&all=1', { cache: 'no-store', signal: controller.signal }).then(async res => {
+      if (!res.ok) return;
+      const data: Record<string, GradeResult> = await res.json();
+      if (controller.signal.aborted) return;
+      for (const { zone, apply } of restore) apply(data[zone]);
+      refresh();
+    }).catch(() => { /* 离线仍可看题，不在本地猜测完成度。 */ });
+    return () => {
+      controller.abort();
+      for (const grade of controllers.values()) grade.stop();
+    };
+  };
+  return { load, snapshot: (): Record<string, Grade> => Object.fromEntries(
+    Array.from(controllers, ([zone, grade]) => [zone, grade.snapshot()])) };
+}
+
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
-  questions: { zone: string }[]): Record<string, Grade> {
+  questions: { zone: string }[], squares: boolean) {
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
-  const grades = useMemo(() => questions.map(({ zone }) =>
-    ({ zone, ...gradeFor(bookPlan(zone)?.groups.length === 0 ? '' : url && zone ? url + '&zone=' + encodeURIComponent(zone) : url, refresh) })), [url, questions]);
-  useEffect(() => {
-    const off = grades.map(g => g.load());
-    return () => off.forEach(stop => stop());
-  }, [grades]);
-  return Object.fromEntries(grades.map(g => [g.zone, g.snapshot()]));
-}
-
-const grid = [{ zone: '' }];
-export function useSquareGrade(session: GridSession | undefined, base: string | undefined, revision: string | undefined) {
-  return usePageGrades(session, base, revision, grid)[''];
+  const grades = useMemo(() => pageGrades(url, questions, squares, refresh), [url, questions, squares]);
+  useEffect(grades.load, [grades]);
+  return grades.snapshot();
 }

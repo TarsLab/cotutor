@@ -27,14 +27,17 @@ async function read(file: string): Promise<StoredBookInk> {
   return raw ? StoredBookInkSchema.parse(JSON.parse(raw)) : empty();
 }
 
+/** 恢复笔迹和勋章都等本页前一次保存完成。单页读不到时保留其他页。 */
+export async function readSheet(root: string, source: string, n: number): Promise<StoredBookInk> {
+  const file = pathOf(root, source, n);
+  await pending.get(file)?.catch(() => {});
+  return read(file).catch(() => empty());
+}
+
 export async function readBookInk(root: string, page: Book): Promise<BookInk> {
   const book = page.notebook, out = empty();
   if (!book) return out;
-  const sheets = await Promise.all(page.pages.map(async n => {
-    const file = pathOf(root, book.source, n);
-    await pending.get(file)?.catch(() => {});
-    return read(file).catch(() => empty());
-  }));
+  const sheets = await Promise.all(page.pages.map(n => readSheet(root, book.source, n)));
   sheets.forEach((sheet, i) => {
     out.ink.push(...shift(sheet.ink, book.tops[i]));
     Object.assign(out.cells, sheet.cells);

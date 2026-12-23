@@ -204,6 +204,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await tapBox([x, y, x, y], false);
     await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"]').waitFor({ timeout: 9000 });
     assert.equal(await stage.locator('.bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad').count(), 0);
+    // 舞台先画出题目，外层收到跨帧消息后才收起课本导航。
+    await page.locator('#stage.book-squares').waitFor({ state: 'attached', timeout: 1500 });
     assert.equal(await page.locator('#st-nav:visible, #st-toc:visible, #st-go:visible').count(), 0);
   };
   const ask = async (label, n, index, writing = false) => {
@@ -238,7 +240,9 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       assert.equal(await action.count(), 1, '方向相反时等孩子再试一次');
       return;
     }
-    await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
+    // 琴键、添减整列和双向数轴各验一次中途跟上，跳格从弧顶落指。
+    const down = step === 1 ? cue.middle : from;
+    await dragGrid(down.x, down.y, to.x - down.x, to.y - down.y);
   };
   const writing = async (n, group, active = 0, anchors) => {
     const row = rows(n)[group];

@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { cutTiles } from '../../chalk/kit/book-cut.ts';
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
-import { finalGridFrame, firstGridFrame, gridSteps, rowSwipe, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
+import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridSteps, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
 import { TouchCue } from './book-touch-cue.tsx';
 import './book-grid-guide.css';
 
@@ -24,12 +24,11 @@ function RowTag({ x, y }: { x: number; y: number }) {
   </g>;
 }
 
-function Strips({ tool, frame, counted, hint }: {
-  tool: Exclude<BookGridTool, { mode: 'stair' }>; frame: GridFrame; counted?: number; hint: boolean;
+function Strips({ tool, frame, counted }: {
+  tool: Exclude<BookGridTool, { mode: 'stair' }>; frame: GridFrame; counted?: number;
 }) {
   const { row, lit, spoken, dx } = frame;
   const complete = done(frame);
-  const [start, end] = rowSwipe(lit);
   return <>
     {tool.mode === 'slide' && !complete &&
       <rect x="800" y="100" width="100" height="200" className="bk-gg-gap" />}
@@ -53,15 +52,10 @@ function Strips({ tool, frame, counted, hint }: {
           : <RowTag x={x + n / 2} y={y} />)}
       </g>;
     })}
-    {/* 中途松手后从下一格继续。只剩末格时，给手指留出跨进末格的距离。 */}
-    {hint && frame.step === 'swipe' && lit < 8 &&
-      <TouchCue key={row + '-' + lit} gesture="swipe" from={[start * 100, row * 100 - 50]}
-        to={[end * 100, row * 100 - 50]} />}
-    {hint && frame.step === 'slide' && <TouchCue gesture="drag" from={[750, 150]} to={[850, 150]} />}
   </>;
 }
 
-function Stair({ tool, frame, hint }: { tool: Extract<BookGridTool, { mode: 'stair' }>; frame: GridFrame; hint: boolean }) {
+function Stair({ tool, frame }: { tool: Extract<BookGridTool, { mode: 'stair' }>; frame: GridFrame }) {
   const { fixed, moving } = cutTiles({ x: 0, y: 1, turns: 0 }, tool);
   const { step, dx, dy } = frame;
   const turn = step === 'turn';
@@ -73,8 +67,6 @@ function Stair({ tool, frame, hint }: { tool: Extract<BookGridTool, { mode: 'sta
       {moving.map(([x, y], i) => <Tile key={i} x={x} y={y} fill={orange} />)}
     </g>
     {turn && <path d="M400 100V500" stroke="#bd5409" strokeWidth="7" strokeDasharray="16 10" />}
-    {hint && turn && <TouchCue gesture="tap" from={[250, 350]} />}
-    {hint && step === 'move' && <TouchCue gesture="drag" from={[250, 250]} to={[750, 150]} />}
     {done(frame) && <g className="bk-gg-tag">
       <path d="M358 4H324V496H358" stroke={teal} strokeWidth="6" fill="none" />
       <text x="185" y="268" fill={teal}>5 个 5</text>
@@ -95,8 +87,10 @@ export function GridPicture({ tool, frame = finalGridFrame(tool.mode), hint = fa
   tool: BookGridTool; frame?: GridFrame; hint?: boolean; counted?: number;
 }) {
   const cols = tool.mode === 'rows' ? 8 : 9;
+  const action = hint && gridGesture(frame);
   return <svg className="bk-gg-picture" aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * tool.rows.length}`} preserveAspectRatio="none">
-    {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} hint={hint} /> : <Strips tool={tool} frame={frame} counted={counted} hint={hint} />}
+    {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} /> : <Strips tool={tool} frame={frame} counted={counted} />}
+    {action && <TouchCue key={frame.step + '-' + frame.row + '-' + frame.lit} {...action}/>}
   </svg>;
 }
 
@@ -131,13 +125,15 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     steps.current = run;
     return () => { run.stop(); finger.current = undefined; };
   }, [tool.mode]);
-  function point(e: PointerEvent<HTMLButtonElement>): [number, number] {
-    const r = e.currentTarget.getBoundingClientRect();
+  function point(e: PointerEvent<HTMLButtonElement>, r = e.currentTarget.getBoundingClientRect()): [number, number] {
     return [(e.clientX - r.left) * cols / r.width, (e.clientY - r.top) * rows / r.height];
   }
   function down(e: PointerEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    if (finger.current !== undefined || e.button !== 0 || !steps.current?.down(...point(e))) return;
+    if (finger.current !== undefined || e.button !== 0 || !e.isPrimary || props.paused ||
+      !(e.target as Element).classList.contains('bk-grid-area')) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (!steps.current?.down(...point(e, r), r.width / cols)) return;
     finger.current = e.pointerId;
     setTouching(true);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成的指针捕获不了 */ }
@@ -161,5 +157,10 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => { e.stopPropagation(); if (e.detail === 0 && finger.current === undefined) steps.current?.advance(); }}>
     <GridPicture tool={tool} frame={frame} counted={props.counted} hint={hint}/>
+    {!props.paused && gridAreas(frame).map(({ left, top, right, bottom }, i) =>
+      <span key={i} className="bk-grid-area" aria-hidden="true" style={{
+        left: left * 100 / cols + '%', top: top * 100 / rows + '%',
+        width: (right - left) * 100 / cols + '%', height: (bottom - top) * 100 / rows + '%',
+      }}/>)}
   </button>;
 }

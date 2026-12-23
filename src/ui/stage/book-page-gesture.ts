@@ -1,0 +1,57 @@
+/**
+ * 二上第 76 页的教具图、指引和起手区共用 SVG 坐标。数轴上可以接着小手从弧顶起跳，
+ * 琴键按正在数的一排分区，题干和右侧算式仍留给翻阅。
+ */
+import type { Action } from '../../schema/book-lesson-story.ts';
+import type { PageFrame, PageGuidePlan } from '../../schema/book-page-steps.ts';
+import { pageGroups } from '../../schema/book-squares.ts';
+import type { GuideArea } from './book-guide-gesture.ts';
+
+export type PageSwipe = Exclude<Action, { gesture: 'tap' }> & { rise?: number };
+
+export function dotColumns(groups: number) {
+  const width = Math.max(4, groups + 1) * 54;
+  const last = width / 2 + (groups - 1) * 27;
+  return { width, first: width - last, last };
+}
+
+export function keyboardSize(all: boolean) {
+  const w = all ? 14 : 68, h = all ? 122 : 210;
+  return { w, h, blackHeight: h * .64 };
+}
+
+const rows = pageGroups('76-1.5');
+export const jumpRise = 63.5;
+export function jumpScale(forward: boolean) {
+  const gaps = rows[forward ? 0 : 1].length + 2, pitch = 638 / gaps;
+  const x = (i: number) => 40 + (forward ? i + 2 : gaps - 2 - i) * pitch;
+  return { gaps, x };
+}
+
+export function pageGesture(plan: PageGuidePlan, frame: PageFrame): { action: PageSwipe; area: GuideArea } | undefined {
+  if (!('direction' in frame)) return;
+  if (plan.kind === 'jump') {
+    const { x } = jumpScale(plan.delta > 0);
+    return {
+      action: { gesture: 'swipe', from: [x(frame.step), 110], to: [x(frame.step + 1), 110], rise: jumpRise },
+      area: { left: 0, top: 0, right: 718, bottom: 204 },
+    };
+  }
+  if (plan.kind === 'keys') {
+    const all = frame.step === 2, black = frame.step === 1;
+    const { w, h, blackHeight } = keyboardSize(all);
+    const start = all ? 3.5 : black ? 1 : .5, end = all ? 45.5 : black ? 6 : 6.5;
+    const y = (black ? .32 : .81) * h;
+    return {
+      action: { gesture: 'swipe', from: [start * w, y], to: [end * w, y] },
+      area: { left: 0, top: frame.step === 0 ? blackHeight : 0, right: w * (all ? 49 : 7), bottom: black ? blackHeight : h },
+    };
+  }
+  // 数点时划过所有列，添减只移动末列。减去一列时，起手的那一列仍在图上。
+  const left = frame.direction === 'left';
+  const { first, last } = dotColumns(plan.groups + (left ? 1 : 0));
+  const middle = 27 + Math.floor((plan.each - 1) / 2) * 36;
+  const area = { left: (plan.kind === 'fact' ? first : last - 54) - 27, right: last + 27, top: 0, bottom: plan.each * 36 + 18 };
+  if (plan.kind === 'fact') return { action: { gesture: 'swipe', from: [first, middle], to: [last, middle] }, area };
+  return { action: { gesture: 'drag', from: [left ? last : last - 54, middle], to: [left ? last - 54 : last, middle] }, area };
+}

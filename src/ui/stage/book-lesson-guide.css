@@ -71,12 +71,6 @@
   display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid #dce5e3;
   font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
 }
-.bk-guide-roll .bk-page-art { position:relative; touch-action:pan-y; }
-.bk-page-art > .bk-roll-origin {
-  position:absolute; width:84px; height:84px; border-radius:50%; transform:translate(-50%,-50%);
-  touch-action:none; pointer-events:auto;
-}
-.bk-page-art > .bk-roll-origin[data-area] { border-radius:0; transform:none; }
 .bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
 .bk-lesson-guide[data-zone="80-1.5"] .bk-roll-past { height:46%; }
 .bk-lesson-guide[data-zone="80-1.5"] .bk-roll-current:not(:only-child) { height:54%; }

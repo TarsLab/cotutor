@@ -3,22 +3,20 @@
  * 答卷只取未标数的七组键，留给孩子在图上自己做记号。
  */
 import type { PageFrame } from '../../schema/book-page-steps.ts';
+import { keyboardSize, type PageSwipe } from './book-page-gesture.ts';
 import { TouchCue } from './book-touch-cue.tsx';
 import './book-piano.css';
 
-type Lesson = { frame: PageFrame; fraction: number; hint: boolean };
+type Lesson = { frame: PageFrame; fraction: number; hint?: PageSwipe };
 const white = [0, 1, 2, 3, 4, 5, 6];
 // 两枚和三枚黑键之间隔着一个空位，点亮键和手势共用实际键位。
 const black = [1, 2, 4, 5, 6];
 const groups = [0, 1, 2, 3, 4, 5, 6];
 
 function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
-  all: boolean; countingBlack: boolean; count: number; hint: boolean; expanding: boolean; paper?: boolean;
+  all: boolean; countingBlack: boolean; count: number; hint?: PageSwipe; expanding: boolean; paper?: boolean;
 }) {
-  const w = all ? 14 : 68, h = all ? 122 : 210;
-  const start = all ? 3.5 : countingBlack ? 1 : .5;
-  const end = all ? 45.5 : countingBlack ? 6 : 6.5;
-  const y = (countingBlack ? .32 : .81) * h;
+  const { w, h, blackHeight } = keyboardSize(all);
   return <svg className="bk-page-piano" viewBox={paper ? '-5 -6 696 134' : all ? '-5 -6 696 182' : '-5 -6 486 266'}
     role="img" aria-label={all ? '七组钢琴键' : '一组钢琴键'}>
     {(all ? groups : [0]).map(k => <g key={k} transform={`translate(${k * w * white.length} 0)`}
@@ -32,14 +30,14 @@ function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
         </g>;
       })}
       {black.map((pos, i) => <g key={i}>
-        <rect x={(pos - .3) * w} width={.6 * w} height={h * .64} rx={all ? 1 : 5}
+        <rect x={(pos - .3) * w} width={.6 * w} height={blackHeight} rx={all ? 1 : 5}
           fill={countingBlack && i < count ? '#b35311' : '#23303e'}/>
-        {countingBlack && i < count && <text x={pos * w} y={h * .64 - 15} textAnchor="middle" fontSize="24" fill="white">{i + 1}</text>}
+        {countingBlack && i < count && <text x={pos * w} y={blackHeight - 15} textAnchor="middle" fontSize="24" fill="white">{i + 1}</text>}
       </g>)}
       {all && <path d={`M0 -3 V${h + 6}`} fill="none" stroke="#d95725" strokeWidth="2.5" strokeDasharray="7 5"/>}
       {all && k < count && <text x={w * 3.5} y={h + 42} textAnchor="middle" fontSize="27" fill="#a64b11">{k + 1}</text>}
     </g>)}
-    {hint && <TouchCue gesture="swipe" from={[start * w, y]} to={[end * w, y]} />}
+    {hint && <TouchCue {...hint}/>}
   </svg>;
 }
 
@@ -56,7 +54,7 @@ export function PianoHeading({ paper, onGuide, medal }: { paper?: boolean; onGui
 }
 
 export function PaperKeys() {
-  return <Keyboard all countingBlack={false} count={0} hint={false} expanding={false} paper/>;
+  return <Keyboard all countingBlack={false} count={0} expanding={false} paper/>;
 }
 
 export function Piano({ frame, fraction: swipe, hint }: Lesson) {

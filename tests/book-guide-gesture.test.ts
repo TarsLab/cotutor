@@ -7,7 +7,7 @@ import { guideMotion } from '../src/ui/stage/book-guide-gesture.ts';
 
 const point = (x: number, y = 0) => ({ x, y });
 for (const span of [36, 74, 148, 222]) {
-  const motion = (x: number, y: number) => guideMotion(point(0), point(span), point(x, y), true);
+  const motion = (x: number, y: number) => guideMotion(point(0), point(span), point(x, y));
   const jump = motion(0, 0);
   assert.deepEqual(jump(0, 0), { fraction: 0, accepted: false });
   assert.equal(jump(3, 0).accepted, false);
@@ -24,10 +24,10 @@ for (const span of [36, 74, 148, 222]) {
   assert.equal(motion(-40, 4)(-40 + span, 4).accepted, true);
   assert.equal(motion(span, 6)(span + 4, 6).accepted, false);
 }
-// 其余教具仍可从指尖附近向上拖动。行内滑动也可以反向配置。
-const drag = guideMotion(point(70, 160), point(70, 40), point(86, 155), false);
-assert.deepEqual(drag(87, 95), { fraction: .5, accepted: true });
+// 向上拖动也可以从指尖附近起手。行内滑动也可以反向配置。
+const drag = guideMotion(point(70, 160), point(70, 40), point(86, 160));
+assert.deepEqual(drag(87, 100), { fraction: .5, accepted: true });
 assert.equal(drag(86, 200).accepted, false);
-const back = guideMotion(point(100), point(0), point(60), true);
+const back = guideMotion(point(100), point(0), point(60));
 assert.deepEqual(back(30, 10), { fraction: .5, accepted: true });
 assert.equal(back(75, 5).accepted, false);

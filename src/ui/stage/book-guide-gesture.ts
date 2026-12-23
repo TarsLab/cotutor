@@ -1,5 +1,5 @@
 /**
- * 连续讲解纸上的教学手势。滑动从教具指定的区域起手，未指定时只接管指尖附近。
+ * 连续讲解纸上的教学手势。滑动从教具指定的区域起手，未指定时沿整条箭头留出一指宽的余量。
  * 浏览器在按下时决定能否翻页，所以预先摆好 touch-action:none 的区域，不能等滑出方向再拦。
  * 捕获后只看这一指沿箭头走了多远，横向教具可以把这个进度画成弧线。
  */
@@ -10,20 +10,32 @@ type Position = { x: number; y: number };
 type Pointer = PointerEvent<HTMLButtonElement>;
 export type GuideArea = { left: number; top: number; right: number; bottom: number };
 
-export function guideMotion(from: Position, to: Position, down: Position, flexible: boolean) {
+// 用一条两端圆头的窄带接住斜向连线，避免把包住斜线的整个矩形都变成不能翻页的区域。
+function guideRoute(a: Position, b: Position, scale: number) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const radius = Math.min(42, Math.max(24, scale * 48));
+  return {
+    width: Math.hypot(dx, dy) + 2 * radius, height: 2 * radius,
+    left: a.x, top: a.y - radius,
+    transform: `rotate(${Math.atan2(dy, dx)}rad) translateX(-${radius}px)`,
+  };
+}
+
+export function guideMotion(from: Position, to: Position, down: Position) {
   const dx = to.x - from.x, dy = to.y - from.y;
   const span = Math.max(1, Math.hypot(dx, dy));
   const along = (x: number, y: number) => (x * dx + y * dy) / span;
   // 从小手走到的地方接着滑，剩余距离也能走完整段。从标记外起手时按原跨度算。
   const offset = along(down.x - from.x, down.y - from.y);
-  const travel = flexible && offset > 0 && offset < span ? Math.max(.25 * span, span - offset) : span;
-  const threshold = flexible ? Math.max(10, Math.min(36, travel * .28)) : 10;
+  const travel = offset > 0 && offset < span ? Math.max(.25 * span, span - offset) : span;
+  const threshold = Math.max(10, Math.min(36, travel * .28));
+  // 倒跳的后半段弧线很陡，手指向下的同时仍有向前的位移。
   return (x: number, y: number) => {
     const advance = along(x - down.x, y - down.y);
     const distance = Math.hypot(x - down.x, y - down.y);
     return {
       fraction: Math.min(1, Math.max(0, advance / travel)),
-      accepted: advance >= Math.max(threshold, .35 * distance),
+      accepted: advance >= Math.max(threshold, .3 * distance),
     };
   };
 }
@@ -48,7 +60,7 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
 
   useLayoutEffect(() => {
     const el = surface.current;
-    if (!el || !action) return;
+    if (!el || !action || action.gesture === 'tap') return;
     const host = el.parentElement!, svg = host.querySelector('svg')!;
     const place = () => {
       const matrix = svg.getScreenCTM();
@@ -56,13 +68,14 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
       const box = host.getBoundingClientRect();
       const project = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(matrix);
       const a = area ? project(area.left, area.top) : project(...action.from);
-      if (area) {
-        const b = project(area.right, area.bottom);
-        el.style.width = b.x - a.x + 'px';
-        el.style.height = b.y - a.y + 'px';
-      }
-      el.style.left = a.x - box.x + 'px';
-      el.style.top = a.y - box.y + 'px';
+      const b = area ? project(area.right, area.bottom) : project(...action.to);
+      const shape = area ? { left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y, transform: '' }
+        : guideRoute(a, b, matrix.a);
+      el.style.width = shape.width + 'px';
+      el.style.height = shape.height + 'px';
+      el.style.left = shape.left - box.x + 'px';
+      el.style.top = shape.top - box.y + 'px';
+      el.style.transform = shape.transform;
     };
     place();
     const observer = new ResizeObserver(place);
@@ -82,11 +95,10 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
     if (action.gesture === 'tap' && Math.hypot(down.x - from.x, down.y - from.y) > Math.max(44, matrix.a * 60)) return;
     const read = action.gesture === 'tap'
       ? (x: number, y: number) => ({ fraction: 0, accepted: dist(x, y) < 46 })
-      : guideMotion(from, new DOMPoint(...action.to).matrixTransform(matrix), down, !!area);
+      : guideMotion(from, new DOMPoint(...action.to).matrixTransform(matrix), down);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成事件没有实际指针 */ }
     contact.current = { id: e.pointerId, read };
     setPreview(0);
-    if (!area) count(0);
   }
 
   function move(e: Pointer) {
@@ -104,7 +116,7 @@ export function useGuideGesture(action: Action | undefined, area: GuideArea | un
     const { fraction, accepted } = d.read(e.clientX, e.clientY);
     if (!accepted) return cancel();
     // 快划或中途松手时补到终点，计数仍按经过顺序入队。系统取消不会走到这里。
-    if (!area || fraction === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return complete();
+    if (action.gesture === 'tap' || fraction === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return complete();
     const begin = performance.now();
     const land = (now: number) => {
       const t = Math.max(0, Math.min(1, (now - begin) / 180));

@@ -18,3 +18,10 @@
 .bk-guide-roll:has(> .bk-roll-past:nth-last-child(2):first-child)::before {
   content:""; display:block; height:25%;
 }
+/* 起手区跟着箭头转向。文字和图上的其余部分仍能直接上下翻。 */
+.bk-guide-roll .bk-page-art { position:relative; touch-action:pan-y; }
+.bk-page-art > .bk-roll-origin {
+  position:absolute; transform-origin:left center; border-radius:999px;
+  touch-action:none; pointer-events:auto; cursor:grab;
+}
+.bk-page-art > .bk-roll-origin[data-area] { border-radius:0; }

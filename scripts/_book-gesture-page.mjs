@@ -1,0 +1,102 @@
+/**
+ * probe-book-gestures 的浏览器入口。实际挂载孩子端的连续跟学和每次保留的板书。
+ * 只消去配音与等候时间，暂停和恢复仍由真实纸面的滚动控制。所有状态限本页。
+ */
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
+
+const root = createRoot(document.getElementById('book'));
+const noop = () => {};
+const listeners = new Set();
+let paused = false, key = 0;
+const voice = {
+  subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  isPaused: () => paused,
+  pause(hold) { paused = hold; for (const fn of listeners) fn(); },
+  after(ms, fn) { fn(); return noop; },
+  async speak() {}, stop: noop, prepare: noop, unlock: noop,
+};
+
+// 第 76 页的专用画面由原书探针另验。从单空进入的支线没有前页。
+const lessons = [];
+for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
+  if (zone === SQUARES_ZONE || pageGuide(zone, 0)) continue;
+  const order = [];
+  for (let i = 0; i !== undefined; i = nextGuideStart(zone, i)) order.push(i);
+  for (const start of starts) lessons.push({ zone, start, past: order.slice(0, Math.max(0, order.indexOf(start))) });
+}
+
+async function render(lesson, visit) {
+  const { zone, start } = lesson;
+  flushSync(() => root.render(createElement(LessonGuide, {
+    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onLeave: noop,
+  })));
+  const guide = document.querySelector('.bk-lesson-guide');
+  for (const frame of lessonFrames(zone, start)) {
+    if (!frame.action) continue;
+    const id = zone + '/' + start + '/' + frame.step;
+    async function wait(ready, message) {
+      const end = performance.now() + 2000;
+      while (!ready()) {
+        if (performance.now() > end) throw Error(id + message);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), ' 指引没有出现');
+    const action = guide.querySelector('.bk-page-action');
+    const route = action.querySelector('.bk-touch-route');
+    if (!!route !== !!frame.action.to) throw Error(id + ' 手势与箭头不符');
+    const dot = action.querySelector('.bk-touch-origin');
+    const at = t => {
+      const p = route ? route.getPointAtLength(t * route.getTotalLength()) : new DOMPoint(dot.cx.baseVal.value, dot.cy.baseVal.value);
+      const { x, y } = p.matrixTransform((route ?? dot).getScreenCTM());
+      return { x, y };
+    };
+    const result = visit({ id, frame, action, at });
+    if (result) return result;
+    // 单问的最后一个动作也必须真正触发讲解，不能仅检查下一次指引出现。
+    await wait(() => +guide.dataset.step !== frame.step, ' 动作没有完成');
+  }
+}
+
+window.probe = {
+  async inspect() {
+    const errors = [];
+    let slides = 0, taps = 0;
+    for (const lesson of lessons) await render(lesson, ({ id, frame, action, at }) => {
+      const slide = !!frame.action.to;
+      if (slide) slides++; else taps++;
+      for (const t of slide ? [0, .25, .5, .75, 1] : [0]) {
+        const { x, y } = at(t), hit = document.elementFromPoint(x, y);
+        if (!action.contains(hit) || (slide && (!hit.closest('.bk-roll-origin') || getComputedStyle(hit).touchAction !== 'none'))) {
+          errors.push(id + ' 在 ' + t + ' 处没有接住手势');
+          break;
+        }
+      }
+      const old = document.querySelector('.bk-roll-past');
+      if (old && (old.querySelector('.bk-roll-origin, .bk-touch-cue') || getComputedStyle(old).touchAction !== 'pan-y'))
+        errors.push(id + ' 旧板书抢手势');
+      // 每次都从路线中间实际命中的元素按下。合成事件不能捕获指针，后续事件直接发给捕获者。
+      if (errors.length) return action.click();
+      const down = at(.5), end = at(1);
+      const send = (target, type, p) => target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, isPrimary: true, pointerType: 'touch', pointerId: 1, clientX: p.x, clientY: p.y,
+      }));
+      send(document.elementFromPoint(down.x, down.y), 'pointerdown', down);
+      if (slide) send(action, 'pointermove', end);
+      send(action, 'pointerup', end);
+    });
+    return { zones: new Set(lessons.map(l => l.zone)).size, starts: lessons.length, slides, taps, errors };
+  },
+  show([zone, start, step]) {
+    // 定位指定步骤时，前面的动作通过组件已有的键盘入口完成。
+    return render(lessons.find(l => l.zone === zone && l.start === start), ({ frame, at, action }) =>
+      frame.step === step ? { from: at(.5), to: at(1) } : action.click());
+  },
+};

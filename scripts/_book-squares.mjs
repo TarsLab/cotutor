@@ -139,7 +139,7 @@ export async function writeBlank(page, pad, id, value) {
   return written;
 }
 
-// 按图标给出的落指位置和终点来做。整张图都能接收手势，直接拖按钮中心验不出指错地方。
+// 用真实 SVG 的箭头定位，沿直线或弧线逐点检查按下时就能接管手势。
 export async function touchCue(action) {
   const cue = action.locator('g.bk-touch-cue');
   await cue.waitFor({ timeout: 5000 });
@@ -151,18 +151,21 @@ export async function touchCue(action) {
       const screen = new DOMPoint(p.x, p.y).matrixTransform(shape.getScreenCTM());
       const local = screen.matrixTransform(plane);
       const x = offset.x + screen.x, y = offset.y + screen.y;
-      const hit = button.contains(document.elementFromPoint(screen.x, screen.y)) && parent.document.elementFromPoint(x, y) === frame;
+      const target = document.elementFromPoint(screen.x, screen.y);
+      const hit = button.contains(target) && parent.document.elementFromPoint(x, y) === frame &&
+        (!path || getComputedStyle(target).touchAction === 'none');
       return { x, y, u: local.x, v: local.y, hit };
     }
     return {
       gesture: group.dataset.gesture,
       hand: !!group.querySelector('.bk-touch-finger'),
       from: point(origin, { x: origin.cx.baseVal.value, y: origin.cy.baseVal.value }),
+      middle: path && point(path, path.getPointAtLength(path.getTotalLength() / 2)),
       to: path && point(path, path.getPointAtLength(path.getTotalLength())),
     };
   });
   assert.ok(points.hand, '用手指图标示意起点');
-  assert.ok(points.from.hit && (!points.to || points.to.hit), '手势落点被遮住或越界 ' + JSON.stringify(points));
+  assert.ok(points.from.hit && (!points.to || points.middle.hit && points.to.hit), '手势路径被遮住或没有接住手指 ' + JSON.stringify(points));
   assert.doesNotMatch(await action.innerText(), /向[左右]滑|向右挪|点一下|点这里|拖过去/);
   assert.equal(Boolean(points.to), points.gesture !== 'tap');
   return points;
@@ -223,7 +226,9 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     if (!to) return page.touchscreen.tap(from.x, from.y);
     assert.ok(at(to, endX, endY), '箭头指向预期落点 ' + JSON.stringify(cue));
     if (partial) return breakGesture(page, engine, grid, from, (to.x - from.x) * partial);
-    await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
+    // 第二排、平移和切拼都从小手经过的中点跟上。
+    const down = gesture === 'drag' || y === 1.5 ? cue.middle : from;
+    await dragGrid(down.x, down.y, to.x - down.x, to.y - down.y);
   };
   const checkMedal = async count => {
     if (count === 0) return assert.equal(await medal.count(), 0, '未答对就没有勋章');

@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * 同一份讲解在横竖屏逐步核对小手和操作区，再从箭头中段起手验证拖动与回看。
+ * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-gestures.mjs [--browser chromium|webkit]
+ * Chromium 使用 CDP 触摸，WebKit 用鼠标拖动。脚本在内存打包原组件，不启动服务或读取家庭数据。
+ */
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { build } from 'esbuild';
+
+const { values: { browser: engine } } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' } } });
+if (!process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(engine)) throw Error('需要 PLAYWRIGHT_CORE，浏览器可选 chromium 或 webkit');
+const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
+const bundle = await build({
+  entryPoints: [fileURLToPath(new URL('./_book-gesture-page.mjs', import.meta.url))],
+  bundle: true, jsx: 'automatic', minify: true, write: false, outdir: 'probe',
+});
+const source = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;
+const browser = await playwright[engine].launch(engine === 'chromium'
+  ? { executablePath: process.env.CHROME_BIN, args: ['--use-mock-keychain'] } : {});
+try {
+  const landscape = { width: 1133, height: 712 }, portrait = { width: 768, height: 1024 };
+  const page = await browser.newPage({ viewport: landscape, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(3500);
+  const failures = [];
+  page.on('pageerror', error => failures.push(error.message));
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style><div id="book"></div>');
+  await page.addStyleTag({ content: source('.css') });
+  await page.addScriptTag({ content: source('.js') });
+  const touch = engine === 'chromium' && await page.context().newCDPSession(page);
+  const roll = page.locator('.bk-guide-roll');
+  async function drag(from, to, finish = 'release') {
+    if (!touch) {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 6 });
+      return page.mouse.up();
+    }
+    for (let i = 0; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', {
+      type: i ? 'touchMove' : 'touchStart', touchPoints: [{
+        x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6,
+      }],
+    });
+    // 回看时停稳再抬手。快速甩动到边界后，即使纸面不再移位，惯性仍会接管下一笔。
+    if (finish === 'hold') await page.waitForTimeout(180);
+    await touch.send('Input.dispatchTouchEvent', { type: finish === 'cancel' ? 'touchCancel' : 'touchEnd', touchPoints: [] });
+  }
+  // 棋图添列、添行，荷叶斜连，口诀和跳格的弧线。全部从动画中途接手。
+  const moves = [['80-1.5', 6, 0], ['80-1.5', 6, 1], ['85-1', 4, 1], ['75-1', 4, 1], ['84-3', 4, 0]];
+  const show = move => page.evaluate(m => window.probe.show(m), move);
+  const paused = page.locator('.bk-page-guide[data-paused=true] .bk-guide-roll[data-review]');
+  let column;
+  for (const size of [landscape, portrait]) {
+    await page.setViewportSize(size);
+    const { zones, starts, slides, taps, errors } = await page.evaluate(() => window.probe.inspect());
+    console.log(engine, size.width, { zones, starts, slides, taps, misses: errors.length });
+    assert.deepEqual(errors.slice(0, 15), []);
+    for (const move of moves) {
+      const { from, to } = await show(move);
+      const before = await roll.evaluate(el => el.scrollTop);
+      if (move === moves[0]) {
+        if (size === landscape) column = { from, to };
+        await page.touchscreen.tap(from.x, from.y);
+        await page.locator('.bk-page-guide[data-step="0"] .bk-touch-cue').waitFor();
+        await drag(from, { x: from.x, y: from.y - 50 });
+        if (touch) await drag(from, to, 'cancel');
+        await page.locator('.bk-page-guide[data-step="0"] .bk-touch-cue').waitFor();
+      }
+      await drag(from, to);
+      await page.locator('.bk-page-guide[data-step="' + (move[2] + 1) + '"]').waitFor();
+      assert.equal(await roll.evaluate(el => el.scrollTop), before, move + ' 动手时不能翻页');
+    }
+    // 荷叶到莲花是斜线。取起点的高度、终点的横坐标，在同一幅图的另一边翻页。
+    const { from: mid, to } = await show(moves[2]);
+    const off = { x: to.x, y: 2 * mid.y - to.y };
+    assert.ok(await page.evaluate(p => {
+      const hit = document.elementFromPoint(p.x, p.y);
+      return !!hit.closest('.bk-page-action') && getComputedStyle(hit).touchAction === 'pan-y';
+    }, off), '斜线两侧仍应交给纸面');
+    if (touch) {
+      await drag(off, { x: off.x, y: off.y + 145 }, 'hold');
+      await paused.waitFor();
+      assert.equal(await page.locator('.bk-roll-origin, .bk-touch-cue').count(), 0);
+    }
+  }
+
+  // 旧页仍能翻回，回看时转屏不跳步，滚回当前题仍能接着拖。
+  await show(moves[0]);
+  const box = await roll.boundingBox();
+  const from = { x: box.x + box.width / 2, y: box.y + box.height * .2 };
+  if (touch) await drag(from, { x: from.x, y: from.y + 250 }, 'hold');
+  else await roll.evaluate(el => { el.scrollTop = 0; });
+  await paused.waitFor();
+  await page.setViewportSize(landscape);
+  await page.waitForFunction(w => innerWidth === w, landscape.width);
+  // 等 ResizeObserver 按横屏尺寸重新定位旧板书，再翻回正在讲的一步。
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await paused.waitFor();
+  await roll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.locator('.bk-page-guide[data-step="0"][data-paused=false] .bk-touch-cue').waitFor();
+  await drag(column.from, column.to);
+  await page.locator('.bk-page-guide[data-step="1"]').waitFor();
+  assert.deepEqual(failures, []);
+  console.log(engine, '中途起手、反向、回看与转屏通过');
+} finally {
+  await browser.close();
+}

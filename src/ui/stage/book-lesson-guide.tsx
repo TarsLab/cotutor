@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { lessonHeading } from './book-lesson-heading.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
-import { lessonFrames, type LessonFrame } from '../../schema/book-lesson-steps.ts';
+import { lessonFrames, weekY, type LessonFrame } from '../../schema/book-lesson-steps.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
@@ -29,12 +29,25 @@ interface Props {
   onLeave(write: boolean): void;
 }
 
+// 数轴和日历有清晰的行界，整行都能接手。其他图形按当前箭头自动生成区域。
+function lessonArea({ picture, action, phase }: LessonFrame) {
+  if (!action || action.gesture === 'tap') return;
+  if (picture.kind === 'tracks') return trackArea(action);
+  const y = action.from[1];
+  if (picture.kind === 'multiples' && phase === 'jump') {
+    return { left: 0, right: 800, top: y - trackRise - 24, bottom: y + 67 };
+  }
+  if (picture.kind === 'week') {
+    const half = (weekY(1) - weekY(0)) / 2;
+    return { left: action.from[0] - 38, right: action.to[0] + 38, top: y - half, bottom: y + half };
+  }
+}
+
 function Picture({ frame, paused, finished, count, complete }: {
   frame: LessonFrame; paused: boolean; finished: boolean; count(fraction: number): void; complete(): void;
 }) {
   const action = !paused && !finished ? frame.action : undefined;
-  const area = useMemo(() => frame.picture.kind === 'tracks' && action ? trackArea(action) : undefined,
-    [action, frame.picture]);
+  const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}

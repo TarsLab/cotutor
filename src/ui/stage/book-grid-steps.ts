@@ -5,6 +5,8 @@
 import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import { GRID_ENDINGS, GRID_EQUATIONS, GRID_FACTS, GRID_TOTALS } from '../../schema/book-grid-voice.ts';
+import { drag, swipe, tap, type Action } from '../../schema/book-lesson-story.ts';
+import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
 
 export type GridGuideProps = {
   tool: BookGridTool;
@@ -37,6 +39,35 @@ export function finalGridFrame(mode: BookGridTool['mode']): GridFrame {
 /** 尚未亮起的第一格到末格的中心。只剩一格时，退一点给手指留出距离。 */
 export function rowSwipe(lit: number): [number, number] {
   return [Math.min(lit + .5, 6.7), 7.5];
+}
+
+/** 图标和手指进度共用 SVG 路线，每格 100 个单位。 */
+export function gridGesture({ step, row, lit }: GridFrame): Action | undefined {
+  if (step === 'swipe' && lit < 8) {
+    const [start, end] = rowSwipe(lit), y = row * 100 - 50;
+    return swipe([start * 100, y], [end * 100, y]);
+  }
+  if (step === 'slide') return drag([750, 150], [850, 150]);
+  if (step === 'turn') return tap(250, 350);
+  if (step === 'move') return drag([250, 250], [750, 150]);
+}
+
+/** 以格为单位。只接管正在数的排、橙块和到缺口的短通道，阶梯旁的留白仍可回翻。 */
+export function gridAreas({ step, row, lit }: GridFrame): GuideArea[] {
+  if (step === 'swipe' && lit < 8) return [{ left: 0, top: row - 1, right: 8, bottom: row }];
+  if (step === 'slide') return [{ left: 0, top: 1, right: 9, bottom: 3 }];
+  if (step !== 'turn' && step !== 'move') return [];
+  const areas = Array.from({ length: 4 }, (_, i) => ({
+    left: step === 'turn' ? 3 - i : i, top: 1 + i, right: 4, bottom: 2 + i,
+  }));
+  if (step === 'move') {
+    // 从 (2.5,2.5) 到 (7.5,1.5)。橙块以右只留箭头经过的一带。
+    for (let x = 4; x < 8; x++) {
+      const y = 2.5 - (x - 2) / 5;
+      areas.push({ left: x, top: y - .65, right: x + 1, bottom: y + .65 });
+    }
+  }
+  return areas;
 }
 
 type GridReviewStep = {
@@ -75,7 +106,7 @@ export function gridReview({ mode, rows }: BookGridTool): GridReviewStep[] {
 export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady }: Omit<GridGuideProps, 'tool'>,
   update: (next: GridFrame) => void) {
   let frame = firstGridFrame(mode);
-  let finger: { x: number; y: number; from: number } | undefined;
+  let finger: { x: number; y: number; from: number; read: ReturnType<typeof guideMotion>; cell: number } | undefined;
   let stopped = false, reading = false;
   function paint(change: Partial<GridFrame>) {
     frame = { ...frame, ...change };
@@ -135,42 +166,45 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
         break;
     }
   }
-  function down(x: number, y: number) {
-    if (finger || stopped) return false;
-    switch (frame.step) {
-      case 'swipe': if (frame.lit === 8 || Math.abs(y - (frame.row - .5)) > .9) return false; break;
-      case 'slide': if (y < .65 || y > 3.35) return false; break;
-      // 旋转和拖动都允许稍微偏离橙色块，拖动从路线中段起手也能把整块带走。
-      case 'turn': if (x > 4.3) return false; break;
-      case 'move': if (y < .5 || x > 6.2 || (x > 4.5 && y > 2.35)) return false; break;
-      default: return false;
-    }
-    finger = { x, y, from: frame.lit };
+  function down(x: number, y: number, cell: number) {
+    const action = gridGesture(frame);
+    if (finger || stopped || !action || !gridAreas(frame).some(a => x >= a.left && x <= a.right && y >= a.top && y <= a.bottom)) return false;
+    const point = (u: number, v: number) => ({ x: u * cell / 100, y: v * cell / 100 });
+    const read = action.gesture === 'tap'
+      ? (u: number, v: number) => ({ fraction: 0, accepted: Math.hypot(u - x * cell, v - y * cell) < .75 * cell })
+      : guideMotion(point(...action.from), point(...action.to), { x: x * cell, y: y * cell });
+    finger = { x, y, from: frame.lit, cell, read };
     return true;
   }
   function follow(x: number, y: number, up: boolean) {
     if (!finger) return;
-    const { from, x: start } = finger, dx = x - start, dy = y - finger.y;
+    const { from, cell } = finger, dx = x - finger.x, dy = y - finger.y;
+    const { fraction, accepted } = finger.read(x * cell, y * cell);
     if (up) finger = undefined;
     switch (frame.step) {
       case 'swipe': {
         // 续划只剩两三格时，起止格心间的距离比格数少一格。即使取整偏了几像素，也能在箭尖前吸附。
         const [start, end] = rowSwipe(from);
+        if (dx <= .13 || dx < .35 * Math.hypot(dx, dy)) break;
+        const swept = fraction * (end - start);
         const enough = Math.min((8 - from) * .7, (end - start) * .86);
-        if (dx > .13) light(up && dx >= enough ? 8 : Math.min(8, from + 1 + Math.floor(dx)));
+        // 松手才记整行。滑出当前行仍沿用落指时的排数，取消时已念的格可以接着数。
+        if (up && accepted && (swept >= enough || x >= end - .15)) light(8);
+        else light(Math.min(7, from + 1 + Math.floor(swept)));
         break;
       }
       case 'slide':
-        if (up && dx >= .4) advance();
-        else paint({ dx: up ? 0 : Math.min(1, Math.max(0, dx)) });
+        if (up && accepted && fraction >= .4) advance();
+        else paint({ dx: up ? 0 : fraction });
         break;
       case 'turn':
-        if (up && Math.hypot(dx, dy) < .75) advance();
+        if (!accepted) finger = undefined;
+        else if (up) advance();
         break;
       case 'move':
         // 右上只此一处缺口，朝它拖过一半即可。没有落到缺口时仍留在转好的位置。
-        if (up && dx >= Math.min(2.5, Math.max(1.4, 7 - start)) && dy <= 1) advance();
-        else paint({ dx: up ? 0 : Math.min(5, Math.max(0, dx)), dy: up ? 0 : Math.min(0, Math.max(-1, dy)) });
+        if (up && accepted && fraction >= .5 && dy <= 1) advance();
+        else paint({ dx: up ? 0 : 5 * fraction, dy: up ? 0 : -fraction });
         break;
     }
   }

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
-import { finalGridFrame, firstGridFrame, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
+import { finalGridFrame, firstGridFrame, gridAreas, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
-function guide(mode: BookGridTool['mode']) {
+function guide(mode: BookGridTool['mode'], cell = 60) {
   const said: string[] = [], actions: BookCutAction[] = [], queue: (() => void)[] = [];
   let frame = firstGridFrame(mode), ready = 0;
   const run = gridSteps(mode, {
@@ -17,11 +17,12 @@ function guide(mode: BookGridTool['mode']) {
   async function play() {
     while (queue.length) { queue.shift()!(); await Promise.resolve(); }
   }
+  const down = (x: number, y: number) => run.down(x, y, cell);
   function drag(x: number, y: number, u: number, v = y) {
-    assert.ok(run.down(x, y));
+    assert.ok(down(x, y));
     run.follow(u, v, true);
   }
-  return { ...run, actions, said, ready: () => ready, frame: () => frame, play, drag };
+  return { ...run, actions, said, ready: () => ready, frame: () => frame, play, down, drag };
 }
 
 const left = guide('rows');
@@ -106,11 +107,65 @@ assert.deepEqual(right.said, ['转了四分之一圈。', '拼成了正方形，
 await right.play();
 assert.equal(right.ready(), 1);
 const arrow = guide('stair');
-arrow.drag(2.3, .6, 2.3);
+assert.equal(arrow.down(2.3, .6), false);
+arrow.drag(2.3, 2.6, 2.3);
 arrow.drag(5, 1.6, 7.2, 1.2);
 assert.deepEqual(arrow.actions, right.actions);
 await arrow.play();
 check('点左块转四分之一圈，朝右拖过大半也能补到右上角，短拖保留朝向', true);
+
+for (const pitch of [32, 60]) {
+  const rows = guide('rows', pitch), slide = guide('slide', pitch), stair = guide('stair', pitch);
+  assert.equal(rows.down(3.5, 1.3), false);
+  rows.drag(3.5, .5, 3.5);
+  assert.equal(rows.frame().lit, 0);
+  assert.ok(rows.down(3.5, .6));
+  assert.equal(rows.down(.5, .5), false);
+  rows.follow(6, 2.6, false);
+  rows.follow(7.5, 1.1, true);
+  assert.deepEqual(rows.actions, [{ op: 'row', row: 0 }]);
+  assert.deepEqual(gridAreas(rows.frame()), []);
+  await rows.play();
+  assert.deepEqual(rows.said, [...'一二三四五六七八']);
+  assert.equal(rows.down(3.5, .7), false);
+  rows.drag(4.5, 1.4, 4.7, 3.8);
+  assert.equal(rows.frame().lit, 0);
+  rows.drag(5.5, 1.4, 7.5);
+  assert.equal(rows.frame().row, 3);
+  assert.ok(rows.down(.5, 2.5));
+  rows.follow(7.5, 2.5, false);
+  rows.cancel();
+  assert.equal(rows.frame().row, 3);
+  assert.equal(rows.actions.length, 2);
+  rows.drag(6.7, 2.5, 7.5);
+  assert.equal(rows.frame().row, 4);
+  assert.equal(slide.down(4, 3.2), false);
+  slide.drag(4, 1.4, 4.6, 4.2);
+  assert.deepEqual(slide.actions, []);
+  slide.drag(8, 1.6, 8.45, 1.3);
+  assert.deepEqual(slide.actions, middle.actions);
+  assert.equal(stair.down(.4, 1.5), false);
+  assert.ok(stair.down(3.5, 1.5));
+  stair.follow(3.5, 3.5, false);
+  stair.follow(3.5, 1.5, true);
+  assert.deepEqual(stair.actions, []);
+  stair.drag(3.5, 1.5, 3.5);
+  assert.equal(stair.down(.4, 4.5), false);
+  assert.equal(stair.down(7, 3.6), false);
+  assert.ok(stair.down(5, 2));
+  stair.follow(7.5, 1.5, false);
+  stair.cancel();
+  assert.deepEqual(stair.actions, [{ op: 'turn' }]);
+  assert.deepEqual([stair.frame().dx, stair.frame().dy], [0, 0]);
+  stair.drag(6.3, 1.75, 7.6, 1.5);
+  assert.deepEqual(stair.actions, right.actions);
+  for (const item of [slide, stair]) {
+    assert.deepEqual(gridAreas(item.frame()), []);
+    await item.play();
+    assert.deepEqual(gridAreas(item.frame()), []);
+  }
+}
+check('只在当前排、橙块和箭头带起手，跨排不换动作，从中段跟进也能走完，结束后整张图都可翻页', true);
 
 for (const [mode, guide, dx, dy] of [
   ['rows', left, 0, 0], ['slide', middle, 1, 0], ['stair', right, 5, -1],

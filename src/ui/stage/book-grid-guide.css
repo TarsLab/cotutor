@@ -3,10 +3,10 @@ button.bk-grid-guide {
   display: block; box-sizing: border-box; width: 100%; height: 100%; position: relative;
   padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: white;
   appearance: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: default;
 }
-.bk-grid-guide[data-step="turn"] { cursor: pointer; }
-.bk-grid-guide[data-step="finish"], .bk-grid-guide[data-step="ready"] { cursor: default; }
+.bk-grid-guide > .bk-grid-area { position: absolute; touch-action: none; pointer-events: auto; cursor: grab; }
+.bk-grid-guide[data-step="turn"] > .bk-grid-area { cursor: pointer; }
 .bk-gg-picture {
   display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible;
   text-anchor: middle; font: 650 52px system-ui, "PingFang SC", sans-serif;

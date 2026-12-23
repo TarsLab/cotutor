@@ -4,7 +4,7 @@
   --piano-note:min(4vh, 34px);
   --piano-footer:52px;
   inset:0; display:flex; box-sizing:border-box; padding:16px 0 max(14px, env(safe-area-inset-bottom));
-  color:#173e48; background:#fff;
+  color:#173e48; background:#fff; touch-action:pan-y;
 }
 .bk-page-guide[data-zone="76-1.2"] .bk-page-art {
   box-sizing:border-box; width:min(84vw, 1040px); height:auto; margin:auto; text-align:center;

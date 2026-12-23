@@ -18,7 +18,6 @@
 }
 .bk-page-art:disabled { opacity:1; -webkit-text-fill-color:currentColor; }
 .bk-page-art > * { pointer-events:none; }
-.bk-page-action { cursor:grab; }
 .bk-page-art > svg { overflow:visible; }
 .bk-page-equation { display:block; color:#145e6d; }
 .bk-page-equation > span { display:block; }

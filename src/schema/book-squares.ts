@@ -25,6 +25,15 @@ export function paperPoint(x: number, y: number): boolean {
   return Math.abs(x) <= PAPER_INK_LIMIT && y >= 0 && y <= PAPER_INK_LIMIT;
 }
 export type PaperVerdict = 'correct' | 'unclear' | 'retry' | 'unit' | 'equation' | 'calculation' | 'answer' | 'unavailable';
+/** 开放题按每组最后一个答格索引。只回显孩子已写对的答数。 */
+export type OpenAnswers = Record<string, { unit: string; value?: string; handwrittenUnit?: boolean }>;
+
+/** 预印明确问到的量词。条件里的数量和单位不决定所求，多个不同量词留给整题批改。 */
+export function questionUnit(text: string): string | undefined {
+  const units = new Set(Array.from(text.replace(/\s/g, '').matchAll(/(?:多少|几)(小块|[行排张幅件颗粒枚个块])/g), match => match[1]));
+  if (units.size === 1) return [...units][0];
+}
+
 /** 只含本次可说的一句。voice 是向家庭服务临时取音的编号。 */
 export type PaperFeedback = { text: string; voice?: string };
 export const PAGE_FACTS: [number, number][] = [

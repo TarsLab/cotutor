@@ -29,6 +29,7 @@
 .bk-pose .bk-reason-line:nth-child(2) .bk-blank-target { font:inherit; width:min(14em,53%); }
 .bk-pose .bk-lesson-oral { max-width:94%; width:18em; min-width:0; padding:.25em; }
 .bk-pose .bk-blank-target + .bk-lesson-oral { font-size:.74em; width:8em; border-bottom:none; }
+.bk-pose .bk-open-answer > span:last-child { min-width:2em; }
 .bk-chess-facts { gap:5%; }
 .bk-chess-facts > div:first-child { font-size:.8em; justify-items:center; }
 .bk-lesson-paper > .bk-lesson-question .bk-chess-facts > div:first-child { width:27%; }

@@ -23,8 +23,6 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   const rows = gradingRows(zone);
   const groups = rows.filter(row => submitted.some(s => row.includes(s.cell)));
   const row = groups.find(group => group.some(id => !passed.includes(id)));
-  if (!row && reasoningPlan(zone)?.task === 'pose' && groups.includes(rows[1]))
-    return '这一组答对了。按每行一样多来分，才能从总数算出每行贴几张。';
   if (!row) return groups.length > 1 ? '这次交的' + count(groups.length) + '组都对了！' : '这一组全对了！';
   const missing = row.filter(id => !passed.includes(id));
   const amount = count(missing.length);
@@ -48,24 +46,24 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
 }
 
 /** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
-export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[]; corrections?: string[] },
+export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[]; corrections?: string[]; reason?: string },
   submitted: SquareSubmission[] = []) {
   // 老讲稿可能写的是启发式提问。交卷时只下结论，继续跟学由孩子主动点题号。
   const note = (text?: string) => text && !/[?？]/.test(text) ? text : '';
+  const detail = note(result.reason);
+  if (detail) {
+    if (result.verdict === 'correct') return (result.medal ? '全对了！' : '这一组答对了。') + detail;
+    return detail;
+  }
   const first = result.corrections?.[0];
   const task = reasoningPlan(rule.zone)?.task;
   if (first && task) {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const step = task === 'transfer' || task === 'compare' ? i % 2 ? '第二步' : '第一步' : '';
     const retry = note(rule.feedback?.retry);
-    if (result.verdict === 'unclear' && task === 'pose' && i % 2 === 0)
-      return '这句话的意思还没读清，暂时没法判断答数。';
     if (result.verdict === 'unit') return step + '单位需要订正。' + retry;
     if (result.verdict === 'calculation') return step + '计算需要订正，等号两边的数不相等。';
     if (result.verdict === 'answer') return '答句里的数和算式的结果不一致。';
-    if (task === 'pose' && result.verdict === 'retry') {
-      return (i % 2 ? '答数和问题对不上。' : '问题还不完整。') + retry;
-    }
     if (task === 'patterns' && result.verdict === 'equation')
       return '第' + num(Math.floor(i / 2) + 1) + '幅图的' + (i % 2 ? '加' : '乘') + '法算式需要订正。' + retry;
     if (result.verdict === 'equation') return step + '算式需要订正。' + retry;

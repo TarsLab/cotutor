@@ -836,8 +836,9 @@ export async function route(method: string, path: string, ctx: AppContext, body?
           if (!paper) return invalid;
         } else if (!sameSquareGroup(rule, submission)) return invalid;
       }
-      const result = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
-      const text = method === 'POST' && gradeComment(rule, result, submission);
+      const graded = await ctx.runner.squareGrade(page, submission, rule, work, oral, paper);
+      const text = method === 'POST' && gradeComment(rule, graded, submission);
+      const { reason: _reason, ...result } = graded;
       const json = text ? { ...result, feedback: gridFeedback(ws, tutor, text) } : result;
       return { status: 200, json, cacheControl: 'no-store' };
     }

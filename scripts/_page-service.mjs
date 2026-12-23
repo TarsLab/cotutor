@@ -122,7 +122,9 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
       return { ok: false, error: 'missing_answer', ms: 1 };
     const digest = createHash('sha256').update(o.image.data).digest('hex');
     const boxes = [...o.prompt.matchAll(/\[(?:\d+,){3}\d+\]/g)].map(m => JSON.parse(m[0]));
-    process.send({ squareImage: { digest, boxes } });
+    const questions = o.prompt.startsWith('请批改这张开放题答卷。')
+      ? JSON.parse(o.prompt.trim().split('\n').at(-1)).map(({ index, question }) => ({ index, question })) : undefined;
+    process.send({ squareImage: { digest, boxes, questions } });
     return { ok: true, text: squareAnswers.shift(), ms: 1 };
   } } : brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
     : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});

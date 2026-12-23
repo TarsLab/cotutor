@@ -90,6 +90,7 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
           for (const id of book.source === SQUARES_SOURCE ? receiptCells(n, key) : [key]) {
             delete stored.accepted[id];
             delete stored.acceptedHelp?.[id];
+            delete stored.openAnswers?.[id];
           }
         }
         if (value) stored.cells[key] = value;

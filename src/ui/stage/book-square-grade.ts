@@ -2,7 +2,7 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import type { PaperFeedback, PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
+import type { OpenAnswers, PaperFeedback, PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
@@ -12,14 +12,14 @@ type Verdict = PaperVerdict | 'pending';
 export type GradeItem = { cell: string; strokes: Strokes };
 export type GradeResult = {
   passed: string[]; medal: boolean; verdict?: Verdict;
-  feedback?: PaperFeedback; corrections?: string[];
+  feedback?: PaperFeedback; corrections?: string[]; openAnswers?: OpenAnswers;
 };
 const empty: GradeResult = { passed: [], medal: false };
 
-// 同一课可跨多页。这里只保留各题的完成度，讲评只归这次交卷的答卷。
+// 同一课可跨多页。保留各题的完成度和原笔对应的答句，讲评只归这次交卷的答卷。
 function gradeFor(url: string, refresh: () => void) {
   let result = empty;
-  const setResult = ({ passed, medal }: GradeResult) => { result = { passed, medal }; refresh(); };
+  const setResult = ({ passed, medal, openAnswers }: GradeResult) => { result = { passed, medal, openAnswers }; refresh(); };
   let serial = 0;
   const seen = new Map<string, SquareHelp>();
   // 只在开启引导、第一次显示得数时记一次。和手写交卷分开，遇到断线交卷时也带上。
@@ -49,7 +49,10 @@ function gradeFor(url: string, refresh: () => void) {
   };
   const invalidate = (cells: string[]) => {
     ++serial;
-    if (result.passed.length) setResult({ passed: result.passed.filter(id => !cells.includes(id)), medal: false });
+    if (!result.passed.length && !result.openAnswers) return;
+    const openAnswers = result.openAnswers && { ...result.openAnswers };
+    if (openAnswers) for (const id of cells) delete openAnswers[id];
+    setResult({ passed: result.passed.filter(id => !cells.includes(id)), medal: false, openAnswers });
   };
   const submitGroup = async (items: GradeItem[], paper: HandInPaper, work?: Strokes, oral?: string): Promise<GradeResult> => {
     const submissions = items.map(item => ({ ...item, help: seen.get(url + '/' + item.cell) }));

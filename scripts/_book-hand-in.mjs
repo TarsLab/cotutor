@@ -26,30 +26,68 @@ async function checkPaper(page, zone, request, grade) {
   assert.ok(paper?.image?.startsWith('data:image/jpeg;base64,'), zone + ' 缺少整题交卷图');
   const jpeg = Buffer.from(paper.image.split(',')[1], 'base64');
   const run = runs.get(page);
+  const rows = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id));
+  const groups = rows.filter(row => row.some(id => ids.includes(id)));
+  const open = zone === '79-1.3' || zone === '80-1.2' ? groups.map(cells => ({
+    index: rows.indexOf(cells), cells, question: oral ?? decodeOral(submissions.find(s => s.cell === cells[0])?.strokes),
+  })) : undefined;
   if (run.out) {
     mkdirSync(run.out, { recursive: true });
     const name = [run.engine, '交卷图', String(++run.count).padStart(2, '0'), zone].join('-');
     writeFileSync(join(run.out, name + '.jpg'), jpeg);
-    // 复核时可用同一张模拟图与同一份格位顺序，不保存识图回复、原笔或会话信息。
-    writeFileSync(join(run.out, name + '.json'), JSON.stringify({ fields: paper.fields, ids }) + '\n');
+    // 复核时使用同一张模拟图、格位顺序和模拟问句，不保存识图回复、原笔或会话信息。
+    writeFileSync(join(run.out, name + '.json'), JSON.stringify({ fields: paper.fields, ids, groups: open }) + '\n');
   }
   const img = await loadImage(jpeg);
   assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
-  const groups = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id))
-    .filter(row => row.some(id => ids.includes(id)));
   const fields = groups.flat();
   assert.ok(groups.length && ids.every(id => fields.includes(id)));
   if (zone === '74-1.3' && !paper.fields.length) return;
   assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含每个提交组的全部空位');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
-    // 琴键、蛋糕是整卷认图，其余只抄本次待批格，坐标按抄录顺序列出。
-    const transcript = submissions.filter(s => answerKind(zone, s.cell) !== 'finger' && !decodeOral(s.strokes));
-    const boxes = zone === '76-1.2' || zone === '79-1.3' ? [] : transcript.map(({ cell: id }) =>
+    // 开放题连同听写问题一起交给模型。其他格子只抄手写笔迹。
+    const transcript = open ? submissions : submissions.filter(s => answerKind(zone, s.cell) !== 'finger' && !decodeOral(s.strokes));
+    const boxes = zone === '76-1.2' ? [] : transcript.map(({ cell: id }) =>
       paper.fields.find(f => f.cell === id).box.map(Math.round));
-    run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes });
+    const questions = open?.map(({ index, question }) => ({ index, question }));
+    run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes, ...(questions && { questions }) });
   }
   const ctx = createCanvas(img.width, img.height).getContext('2d');
   ctx.drawImage(img, 0, 0);
+  const inkCount = (x, y, w, h) => {
+    const data = ctx.getImageData(x, y, w, h).data;
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) < 175) ink++;
+    return ink;
+  };
+  if (zone === '79-1.3') {
+    // 算式区上方从上到下应当有印刷题干、草莓图和孩子的问题。只检查算式格子会漏掉缺图或缺问题。
+    const top = Math.floor(paper.fields[0].box[1] * img.height / 1000);
+    const data = ctx.getImageData(0, 0, img.width, top).data;
+    let first = Infinity, last = -1;
+    const pink = new Uint8Array(img.width);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] - data[i + 1] <= 30) continue;
+      const y = Math.floor(i / (4 * img.width));
+      pink[i / 4 % img.width] = 1;
+      first = Math.min(first, y);
+      last = y;
+    }
+    assert.equal(pink.join('').match(/1{10,}/g)?.length, 7, '交卷图要保留七个蛋糕');
+    const gap = (last - first) * .5;
+    assert.ok(inkCount(0, 0, img.width, first - gap) > 500 && inkCount(0, last + gap, img.width, top - last - gap) > 500,
+      '蛋糕图上下都有文字，保留题干和孩子的问题');
+  }
+  if (zone === '80-1.2') {
+    for (let i = 0; i < paper.fields.length; i += 2) {
+      const top = (paper.fields[i - 1]?.box[3] ?? 0) * img.height / 1000;
+      assert.ok(inkCount(0, top, img.width, paper.fields[i].box[1] * img.height / 1000 - top) > 500, '每问都保留自己的条件');
+      // 句号在下方，只查答数右侧的中上部。屏幕预印的单位不能跟笔迹一起入图。
+      const [, y, right, bottom] = paper.fields[i + 1].box;
+      const x = (right + 4) * img.width / 1000, h = (bottom - y) * img.height / 1000;
+      assert.equal(inkCount(x, y * img.height / 1000 + .15 * h, img.width - x, .34 * h), 0, '只批孩子亲笔写的单位');
+    }
+  }
   if (zone === '75-1') {
     // 补交三八错式时，屏幕上方仍能看到二八的原笔。只检查字段会漏掉误画进 JPEG 的预览行。
     const axis = paper.fields.find(f => f.cell.includes('数轴'));
@@ -74,9 +112,7 @@ async function checkPaper(page, zone, request, grade) {
     assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');
     const w = (r - l) * img.width / 1000, h = (b - t) * img.height / 1000;
     // 略过四周框线，不能把题面上的下划线当成孩子写的答案。
-    const data = ctx.getImageData(l * img.width / 1000 + .08 * w, t * img.height / 1000 + .08 * h, .84 * w, .84 * h).data;
-    let ink = 0;
-    for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) < 175) ink++;
+    const ink = inkCount(l * img.width / 1000 + .08 * w, t * img.height / 1000 + .08 * h, .84 * w, .84 * h);
     assert.equal(ink >= 4, ids.includes(cell) || grade.passed.includes(cell), cell + ' 与手写内容不符，墨迹像素 ' + ink);
   }
   if (zone === '42-1') {
@@ -146,7 +182,7 @@ export async function handIn(page, paper, question, submit = '.bk-page-submit') 
   else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对(?:了)?[！。]/);
   else if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /没看清/);
   const note = grade.medal ? notes?.complete : grade.verdict === 'retry' ? notes?.retry : '';
-  if (note && !/[?？]/.test(note))
+  if (!grade.openAnswers && note && !/[?？]/.test(note))
     assert.ok(grade.feedback.text.endsWith(note) && grade.feedback.text.length > note.length, question.id + ' 结论后读本题讲评');
   await page.waitForFunction(n => document.querySelector('#st-frame').contentWindow.lessonStarts > n, before, { timeout: 4500 });
   const stages = await paper.evaluate(() => {

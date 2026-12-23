@@ -18,7 +18,7 @@ import { checkReasoning } from '../src/runtime/journal/book-reasoning-grade.ts';
 import { answerKind, reasoningPlan } from '../src/schema/book-activity.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import type { ReasoningTask } from '../src/schema/book-reasoning.ts';
-import { decodeOral, encodeOral, pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { decodeOral, encodeOral, pageParts, questionUnit, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type PackedZone, type SquareSubmission, type Zone } from '../src/schema/index.ts';
 
 const row = (task: ReasoningTask, values: string[], group = 0) =>
@@ -42,17 +42,12 @@ assert.equal(row('patterns', ['3×3=9', '3+3+3=9'], 1).verdict, 'correct');
 assert.equal(row('patterns', ['3×3=9', '4+5=9'], 1).verdict, 'correct');
 assert.deepEqual(row('patterns', ['2×8=16', '4×4=16'], 2).corrections, ['0', '1']);
 assert.equal(row('patterns', ['3×3=9', '4+6=9'], 1).verdict, 'calculation');
-for (const s of ['前三行一共贴多少张？', '3行共贴几张作品', '三行合起来有几幅书法作品'])
-  assert.equal(row('pose', [s, '27']).verdict, 'correct', s);
-for (const s of ['每行能贴几张', '平均每行贴几张？', '平均一行需要多少张', '如果每行都贴得一样多，每行贴几张？'])
-  assert.equal(row('pose', [s, '6'], 1).verdict, 'correct', s);
-assert.equal(row('pose', ['每行贴一样多，前两行共贴几张', '12'], 1).verdict, 'correct');
-assert.notEqual(row('pose', ['第一行贴多少张', '6'], 1).verdict, 'correct');
-assert.notEqual(row('pose', ['前两行共贴几张', '12'], 1).verdict, 'correct');
-assert.notEqual(row('pose', ['多少', '36']).verdict, 'correct');
-assert.notEqual(row('pose', ['一共要花多少钱', '36']).verdict, 'correct');
-assert.notEqual(row('pose', ['36', '36']).verdict, 'correct');
-assert.deepEqual(row('pose', ['前三行共贴多少张', '36']).corrections, ['1']);
+// 开放题不再通过逐字匹配问句判分。输入时只预印有明确所指的量词。
+assert.notEqual(row('pose', ['前三行共贴多少张', '27']).verdict, 'correct');
+assert.equal(questionUnit('如果每行贴 6 张，可以贴几行？'), '行');
+assert.equal(questionUnit('平均每行有多少张作品'), '张');
+assert.equal(questionUnit('先贴 6 行，还剩多少'), undefined);
+assert.equal(questionUnit('一共几张，能贴几行'), undefined);
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(file, 'utf8'));
@@ -63,7 +58,7 @@ const answers: Record<string, string[]> = {
   '78-1.2': ['18', '81', '27', '72', '36', '63', '45', '54'],
   '78-2': ['54'],
   '80-1.1': ['9', '5', '45', '米'],
-  '80-1.2': ['27', '每行一样多，前两行共贴多少张', '12'],
+  '80-1.2': ['6', '每行一样多，前两行共贴多少张', '12'],
   '80-1.3': ['7x9=63', '7+63=70', '63', '70'],
   '80-1.4': ['9×5×2=90元', '90'],
   '80-1.5': Array.from({ length: 7 }, (_, i) => {
@@ -97,7 +92,7 @@ try {
     const items = ids.map((cell, i): SquareSubmission => {
       const kind = answerKind(id, cell);
       if (kind === 'finger') return { cell, strokes: [[[6, 0]]] };
-      if (kind === 'question' && !i) return { cell, strokes: encodeOral('前三行一共贴几张？') };
+      if (kind === 'question' && !i) return { cell, strokes: encodeOral('如果每行贴6张，可以贴几行？') };
       return { cell, strokes: [[[10, 10], [40, kind === 'equation' ? 33 : 110], [115, 10]]] };
     });
     const cells = Object.fromEntries(items.map(x => [x.cell, x.strokes]));
@@ -105,7 +100,7 @@ try {
       const ctx = squareContext({ base: '课本', key: part.key, revision: '0'.repeat(16), square: { cell, phase: 'write' } }, [sheet], cells)!;
       assert.ok(ctx.teacher.length && ctx.where.includes('第'), cell);
       if (id === '78-2') assert.match(ctx.where, /第6根手指/);
-      if (id === '80-1.2' && !part.start) assert.match(ctx.where, /前三行/);
+      if (id === '80-1.2' && !part.start) assert.match(ctx.where, /可以贴几行/);
     }
     const fields: HandInPaper['fields'] = ids.map((cell, i) => {
       const y = 20 + i * 64;
@@ -115,8 +110,19 @@ try {
     assert.ok(SquareGradeSchema.safeParse({ submissions: items, paper }).success);
     const handIn = answerSheet(rule, items, paper)!;
     assert.ok(handIn);
+    let calls = 0;
     const submit = (text: string[]) => gradeSquares(root, page, '模拟', async o => {
+      calls++;
       assert.equal(o.image.mime, 'image/jpeg');
+      if (id === '80-1.2') {
+        assert.match(o.prompt, /如果每行贴6张，可以贴几行/);
+        assert.doesNotMatch(o.prompt, /前两行共贴多少张/);
+        for (const field of fields) assert.ok(o.prompt.includes(JSON.stringify(field.box)));
+        return { ok: true, text: JSON.stringify({ rows: [
+          { index: 1, question: text[1], written: text[2], expression: '36÷6×2', unit: '张', verdict: 'correct' },
+          { index: 0, question: decodeOral(items[0].strokes), written: text[0], expression: '9×4÷6', unit: '行', verdict: 'correct' },
+        ] }), ms: 1 };
+      }
       for (const [i, item] of items.entries()) {
         const visual = answerKind(id, item.cell) !== 'finger' && !decodeOral(item.strokes);
         assert.equal(o.prompt.includes(JSON.stringify(fields[i].box)), visual, item.cell);
@@ -147,7 +153,21 @@ try {
       assert.equal(blurred.verdict, 'unclear');
       assert.deepEqual(blurred.corrections, [ids[0]]);
     }
+    if (id === '80-1.2') {
+      const incorrect = await submit(['5', valid[1], '11']);
+      assert.deepEqual(incorrect.corrections, [ids[1], ids[3]]);
+      assert.equal(incorrect.openAnswers?.[ids[1]].value, undefined);
+      assert.match(gradeComment(rule, incorrect, items)!, /第一问.*行数/);
+      assert.doesNotMatch(gradeComment(rule, incorrect, items)!, /[?？]|6行|12张/);
+    }
     const passed = await submit(valid);
+    if (id === '80-1.2') {
+      assert.equal(calls, 2, '每次两问合交只需要一次识图');
+      assert.match(gradeComment(rule, passed, items)!, /全对了！第一问6行，第二问12张/);
+      assert.deepEqual(passed.openAnswers, {
+        [ids[1]]: { unit: '行', value: '6' }, [ids[3]]: { unit: '张', value: '12' },
+      });
+    }
     assert.equal(passed.medal, true, id + JSON.stringify(passed));
     assert.deepEqual(passed.passed, ids);
     assert.doesNotMatch(gradeComment(rule, passed, items)!, /[?？]/);
@@ -158,6 +178,34 @@ try {
       const restored = await gradeSquares(root, page, '', async () => { throw Error('不能重读已交笔迹'); }, undefined, rule);
       assert.equal(restored.medal, false);
       assert.deepEqual(restored.passed, ids.slice(0, -2));
+      if (id === '80-1.2') {
+        assert.deepEqual(restored.openAnswers, { [ids[1]]: { unit: '行', value: '6' } });
+        const question = '平均每行贴多少幅作品？';
+        items[2].strokes = encodeOral(question);
+        items[3].strokes = [[[1, 2]]];
+        await save();
+        const only = items.slice(2);
+        const second = answerSheet(rule, only, { image, fields: fields.slice(2) })!;
+        const mark = () => gradeSquares(root, page, '模拟', async request => {
+          calls++;
+          const tasks = JSON.parse(request.prompt.split('\n').at(-1)!);
+          assert.equal(tasks.length, 1);
+          assert.equal(tasks[0].index, 1);
+          assert.equal(tasks[0].question, question);
+          const row = { index: 1, question, written: '6', expression: '36÷6', unit: '幅', verdict: 'correct' };
+          return { ok: true, text: JSON.stringify({ rows: [row] }), ms: 1 };
+        }, only, rule, undefined, undefined, second);
+        assert.equal((await mark()).verdict, 'unclear');
+        assert.equal(calls, 2, '误触的小点不能交给模型补全');
+        items[3].strokes = [[[12, 20], [85, 165], [32, 66]]];
+        await save();
+        const updated = await mark();
+        assert.equal(calls, 3);
+        assert.equal(updated.medal, true);
+        assert.deepEqual(updated.openAnswers, {
+          [ids[1]]: { unit: '行', value: '6' }, [ids[3]]: { unit: '幅', value: '6' },
+        });
+      }
     }
   }
 } finally {

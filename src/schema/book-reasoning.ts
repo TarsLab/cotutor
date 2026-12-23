@@ -5,6 +5,11 @@
 export const tasks = ['relay', 'pairs', 'fingers', 'intervals', 'pose', 'compare', 'price', 'patterns', 'transfer'] as const;
 export type ReasoningTask = typeof tasks[number];
 export type ResponseKind = 'digits' | 'unit' | 'equation' | 'question' | 'finger';
+// 舞台印在问题前的条件也要随卷给批改老师。单交第二问时仍按原题编号取。
+export const posterConditions = [
+  '要张贴一些书法作品，如果每行贴 9 张，可以贴 4 行。',
+  '要张贴 36 张书法作品，如果贴 6 行，',
+];
 type Assignment = {
   groups: number; row: ResponseKind[]; starts: number;
   paper: 'extra' | 'printed' | 'mixed'; whole: boolean;

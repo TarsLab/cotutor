@@ -1,6 +1,6 @@
 /**
  * 人教二上新增互动页的触屏验收。由 probe-book-explanation.mjs 在临时家庭启动。
- * 识图用固定转录，手势、笔迹保存、配音、批改、重进原书和勋章走正式链路。
+ * 认图和开放题判读用替身，手势、笔迹保存、配音、批改、重进原书和勋章走正式链路。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,16 @@ import { questionName } from '../src/schema/book-division.ts';
 import { handIn, played } from './_book-hand-in.mjs';
 import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperTurns } from './_book-paper-turns.mjs';
-import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
+import { checkBodyTap, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
+
+const batch = process.argv.includes('--batch');
+const strawberries = '一共有多少颗草莓？', slices = '七个蛋糕一共有多少小块？';
+// 同一份手写 3×7=21 可以回答草莓总数，不能回答小块总数。
+const cakes = (batch ? [slices, strawberries] : [strawberries]).map(question => JSON.stringify({ rows: [{
+  index: 0, question, written: '3×7=21', ...(question === slices
+    ? { expression: '7×6', unit: '块', verdict: 'equation' }
+    : { expression: '7×3', unit: '颗', verdict: 'correct' }),
+}] }));
 
 // 交换乘数，牙刷题选另一种装法，不能把示范值当成唯一解。
 const rows = {
@@ -32,7 +41,6 @@ const rows = {
   '77-1': ['2 18 2 18 十八', '27 3 27 3 27 二十七', '36 4 36 4 36 三十六', '45 5 45 5 45 四十五',
     '54 6 54 6 54 五十四', '63 7 63 7 63 六十三', '72 8 72 8 72 七十二', '81 9 81 八十一'],
   '79-1.1': ['9 18 27 36 45 54 63 72 81'], '79-1.2': ['6 7 42', '7 9 63'],
-  '79-1.3': [JSON.stringify({ item: '草莓', cakes: 7, equation: '3×7=21' })],
   '79-1.4': ['7 7 8 6 8 9'],
   '81-2': ['7856 7 8 8'], '81-3.1': ['4 8 8 4 4 8'],
   '81-3.2': ['21 3 7 48 6 8 28 4 7'], '81-3.3': ['7 7 7 5 3 8'],
@@ -40,10 +48,10 @@ const rows = {
   '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
 const retry42 = process.argv.includes('--retry-42');
-const batch = process.argv.includes('--batch');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
     if (reasoningPlan(z)) return reasoningAnswers(z);
+    if (z === '79-1.3') return cakes;
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
     const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
     if (batch && answers.length > 1) return batchAnswers(z, answers);
@@ -94,21 +102,6 @@ async function checkAnswerInk(pad, root, run) {
     });
   }, readFileSync(join(root, run.boards[0])).toString('base64'));
   assert.ok(counts.length && counts.every(n => n >= 3), '提问时老师看得到卷上每一空的笔迹 ' + counts);
-}
-
-async function equation(page, svg) {
-  const rect = await svg.boundingBox();
-  for (const line of [
-    [[0,0],[5,0],[2,4],[5,6],[4,9],[0,10]], [[8,2],[13,8]], [[13,2],[8,8]],
-    [[16,0],[22,0],[18,10]], [[25,3],[30,3]], [[25,6],[30,6]],
-    [[33,2],[35,0],[38,2],[33,10],[39,10]], [[41,2],[44,0],[44,10]],
-  ]) {
-    for (const [i, [x, y]] of line.entries()) {
-      await page.mouse.move(rect.x + rect.width * (.25 + x * .011), rect.y + rect.height * (.2 + y * .05));
-      if (!i) await page.mouse.down();
-    }
-    await page.mouse.up();
-  }
 }
 
 // 长格转屏后左右的余地更小，擦掉仍须在屏内、白框外。
@@ -560,7 +553,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await pad.locator('.bk-blank-clear').tap();
           assert.equal(await pad.locator('.bk-page-field path').count(), 0);
         }
-        await pad.locator('.bk-lesson-oral').fill(cake ? '一共有多少颗草莓？' : '四七二十八');
+        await pad.locator('.bk-lesson-oral').fill(cake ? strawberries : '四七二十八');
         assert.equal(await eraser.isVisible(), false, '口述文字不属于手写笔迹');
         if (cake) {
           const work = pad.locator('svg.bk-lesson-work'), box = await work.boundingBox();
@@ -570,8 +563,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await dragGrid(x, y - 20, 0, 40);
           assert.equal(await work.locator('path').count(), 0);
           assert.equal(await eraser.isVisible(), false);
-          assert.equal(await pad.locator('.bk-lesson-oral').inputValue(), '一共有多少颗草莓？');
-          await equation(page, work);
+          assert.equal(await pad.locator('.bk-lesson-oral').inputValue(), strawberries);
+          await writeLine(page, work, { ...box, x: box.x + box.width * .2, width: box.width * .6 }, '3×7=21');
         }
       } else {
         const values = rows[zone][i].split(' ');
@@ -733,6 +726,17 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.ok(run.prompt.includes('教学重点') && run.prompt.includes('正在无提示作答') && run.boards.length);
         if (mathPage === 81 || mathPage === 82 || multiplesPlan(zone)) await checkAnswerInk(pad, root, run);
       }
+      if (cake && batch) {
+        const oral = pad.locator('.bk-lesson-oral');
+        await oral.fill(slices);
+        const wrong = await (await handIn(page, pad, q)).json();
+        assert.equal(wrong.verdict, 'equation', JSON.stringify(wrong));
+        assert.equal(wrong.medal, false);
+        assert.equal(await pad.locator('.bk-open-answer').count(), 0, '算式和问题不符时不替孩子补答句');
+        await shot(zone + '-换问题');
+        await oral.fill(strawberries);
+        assert.equal(await pad.locator('.bk-lesson-work path').count(), 8, '改问题保留原算式');
+      }
       const response = await handIn(page, pad, q);
       const expected = retryProduct ? [cells[1]] : missingAxis ? [cells[0]] : retry ? cells.filter((_, j) => j !== 1) : cells;
       assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), expected,
@@ -740,6 +744,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       const result = await response.json();
       assert.equal(result.verdict, 'correct', JSON.stringify(result));
       assert.equal(result.medal, i === groups.length - 1);
+      if (cake) {
+        assert.deepEqual(result.openAnswers[cells[0]], { unit: '颗', value: '21' });
+        assert.equal(await pad.locator('.bk-open-answer').textContent(), '答：21颗。');
+      }
       await shot(zone + '-讲评' + i);
       if (retryProduct) await turns.interrupt();
       else if (!result.medal) await turns.wait(i + 1);
@@ -761,6 +769,15 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else for (const id of reasoningPlan(z) ? printedCells(reasoningPlan(z)) : pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
+    if (z === '79-1.3') {
+      const button = await pencil(z).boundingBox();
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: button.y - page.viewportSize().height / 2 });
+      await pencil(z).tap();
+      await pad.locator('.bk-open-answer').waitFor();
+      assert.equal(await pad.locator('.bk-open-answer').textContent(), '答：21颗。', '从书架重进恢复孩子算式对应的答句');
+      await pad.locator('.bk-page-close').tap();
+      await pad.waitFor({ state: 'detached' });
+    }
   }
   if (equations) await bookEquations(page, stage, qs.get('75-1'), bookPoint, shot, equations);
   if (originalInk) {

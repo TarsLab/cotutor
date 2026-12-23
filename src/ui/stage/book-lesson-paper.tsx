@@ -157,6 +157,7 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & {
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
   const allPassed = ids.every(id => grade.passed.includes(id));
+  const cakeAnswer = cake && allPassed ? grade.openAnswers?.[ids[0]] : undefined;
   const readOnly = allPassed && !editing;
   const blocked = pending || readOnly;
   const edit = () => {
@@ -353,6 +354,7 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & {
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
         {reasoning ? <ReasoningTask plan={reasoning} ids={ids} group={group} printing={!!printGroups}
+          openAnswer={grade.openAnswers?.[ids.at(-1)!]}
           disabled={pending || !!printGroups} field={field} illustrate={illustrate} at={at} change={change}/>
           : multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustrate} paperCell={paperCell} at={at}
           disabled={pending} onFlip={turns.turn} printGroups={printGroups} printField={printField}/>
@@ -378,7 +380,12 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & {
           {!oral && <div className="bk-lesson-equation">{blank('4 × 7 =')}{field(0)}</div>}
           {say(oral ? '说出口诀' : '或用键盘听写说出口诀')}
         </div>}
-        {cake && say('用键盘听写或写下你的问题')}
+        {cake && <div className="bk-cake-question">
+          {say('用键盘听写或写下你的问题')}
+          {cakeAnswer?.value && <span className="bk-open-answer" data-paper-nav="">
+            答：{cakeAnswer.value}<span className="bk-open-unit">{cakeAnswer.unit}</span>。
+          </span>}
+        </div>}
       </div>
     </>;
   };

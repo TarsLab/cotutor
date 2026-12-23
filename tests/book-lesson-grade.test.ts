@@ -3,6 +3,7 @@
  * 74、79、81、82 页读取仓内样包。39 页构造三组原书格、触点与示范，不依赖家庭教材。
  */
 import assert from 'node:assert/strict';
+import { createCanvas } from '@napi-rs/canvas';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -112,6 +113,10 @@ function question(zone: string) {
   const page = lessonPage(lesson);
   assert.ok(page?.kind === 'book');
   const rows = pageGroups(zone).map(g => g.map(id => ({ cell: n + '.' + id, strokes: pen })));
+  const paper = zone === '79-1.3' ? {
+    image: { mime: 'image/jpeg' as const, data: createCanvas(800, 600).toBuffer('image/jpeg') },
+    fields: [{ cell: rows[0][0].cell, box: [40, 350, 960, 900] as [number, number, number, number] }],
+  } : undefined;
   return {
     rule, rows,
     save: async (...items: SquareSubmission[]) => {
@@ -119,7 +124,7 @@ function question(zone: string) {
         lesson = await syncBookInk(root, lesson, lessonStep(lesson, { t: 'cell', id: cell, strokes }));
       }
     },
-    grade: (items?: SquareSubmission[], oral?: string) => gradeSquares(root, page, 'simulated', look, items, rule, undefined, oral),
+    grade: (items?: SquareSubmission[], oral?: string) => gradeSquares(root, page, 'simulated', look, items, rule, undefined, oral, paper),
     ink: () => readBookInk(root, page),
   };
 }
@@ -277,8 +282,10 @@ try {
   await ask(question1);
   assert.equal((await cake.grade(sheet, question2)).verdict, 'pending');
   assert.equal(calls.length, beforeCake);
-  const result = (equation: string, item = '草莓', cakes = 7) => JSON.stringify({ item, cakes, equation });
-  for (const [s, verdict] of [['21', 'unclear'], [result('3×7=21', '不成立', 0), 'retry'], [result('21'), 'equation'],
+  const result = (written: string, question = question1, verdict = 'correct') => JSON.stringify({ rows: [{
+    index: 0, question, written, expression: question === question1 ? '7×3' : '7×6', unit: question === question1 ? '颗' : '小块', verdict,
+  }] });
+  for (const [s, verdict] of [['21', 'unavailable'], [result('3×7=21', question1, 'retry'), 'retry'], [result('21'), 'equation'],
     [result('1×21=21'), 'equation'], [result('3×7=20'), 'calculation'], [result('7×3=21（块）'), 'unit']] as const) {
     answer(s);
     assert.equal((await cake.grade(sheet, question1)).verdict, verdict);
@@ -294,13 +301,17 @@ try {
   await ask(question2);
   release();
   assert.equal((await pending).verdict, 'pending');
-  answer(result('6×7=42（小块）', '全部小块'));
+  answer(result('6×7=42（小块）', question2));
   const count = calls.length;
   for (const result of await Promise.all([cake.grade(sheet, question2), cake.grade(sheet, question2)])) assert.equal(result.medal, true);
   assert.equal(calls.length, count + 1);
-  assert.equal((await question('79-1.3').grade()).medal, true);
+  const restored = await question('79-1.3').grade();
+  assert.equal(restored.medal, true);
+  assert.deepEqual(restored.openAnswers?.[sheet[0].cell], { unit: '小块', value: '42' });
+  assert.equal('openAnswers' in await cake.ink(), false);
   await ask(question1);
   assert.equal((await cake.grade()).medal, false);
+  assert.equal((await cake.grade()).openAnswers, undefined);
   answer(result('7×3=21'));
   assert.equal((await cake.grade(sheet, question1)).medal, true);
   assert.equal(decodeOral((await cake.ink()).cells[CAKE_QUESTION]), question1);

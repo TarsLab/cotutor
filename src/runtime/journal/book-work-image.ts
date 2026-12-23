@@ -7,7 +7,7 @@ import type { BookInk } from '../../schema/index.ts';
 
 type Ink = BookInk['ink'];
 
-function bounds(ink: Ink) {
+export function inkBounds(ink: Ink) {
   let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
   let moved = false;
   for (const stroke of ink) for (const [x, y] of stroke) {
@@ -19,7 +19,7 @@ function bounds(ink: Ink) {
 
 export async function workImage(work: Ink, answers: Ink[], paper?: AnswerSheet) {
   const areas = [work, ...answers];
-  const boxes = areas.map(bounds);
+  const boxes = areas.map(inkBounds);
   if (boxes.some(({ l, r, t, b, moved }, i) => !moved || r - l < 25 || b - t < (i ? 40 : 15))) return;
   if (paper) return paper.image;
   const { createCanvas } = await import('@napi-rs/canvas');

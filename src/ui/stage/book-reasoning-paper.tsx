@@ -5,8 +5,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan } from '../../schema/book-activity.ts';
+import { posterConditions } from '../../schema/book-reasoning.ts';
 import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
-import { decodeOral, encodeOral } from '../../schema/book-squares.ts';
+import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
 import { FingerHands } from './book-reasoning-picture.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
 import type { usePaperPen } from './paper-pen.ts';
@@ -16,6 +17,7 @@ type Ink = BookInk['ink'];
 type Pen = ReturnType<typeof usePaperPen>;
 type Props = {
   plan: ReasoningPlan; ids: string[]; group: number; disabled: boolean; printing: boolean;
+  openAnswer?: OpenAnswers[string];
   field(i: number): React.ReactNode; illustrate(): React.ReactNode;
   at(id: string): Ink; change(id: string, strokes: Ink): void;
 };
@@ -44,12 +46,14 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-function Pose({ group, at, ids, change, disabled, field, printing }: Props) {
+function Pose({ group, at, ids, change, disabled, field, printing, openAnswer }: Props) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
   const manual = !text && !!ink.length;
+  // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
+  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text);
   return <div className="bk-pose">
-    <div>{group ? '（2）要张贴 36 张书法作品，如果贴 6 行，' : '（1）要张贴一些书法作品，如果每行贴 9 张，可以贴 4 行。'}</div>
+    <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div>
     <div className="bk-reason-line">
       {!text && field(0)}
       {!manual && (text || !printing) && <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
@@ -59,7 +63,9 @@ function Pose({ group, at, ids, change, disabled, field, printing }: Props) {
         onChange={e => change(ids[0], encodeOral(e.target.value))}/>}
       {!/[？?]$/.test(text) && <span>？</span>}
     </div>
-    <div className="bk-reason-line"><span>答：</span>{field(1)}<span>张。</span></div>
+    <div className="bk-reason-line bk-open-answer">
+      <span>答：</span>{field(1)}<span><span className="bk-open-unit" data-paper-nav="">{unit}</span>。</span>
+    </div>
   </div>;
 }
 

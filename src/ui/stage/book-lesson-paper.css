@@ -136,6 +136,9 @@
 }
 .bk-lesson-oral::placeholder { color:#6f8387; }
 .bk-lesson-oral:focus { border-color:#1683ad; }
+.bk-cake-question { display:flex; align-items:center; justify-content:center; gap:.8em; }
+.bk-cake-question .bk-lesson-oral { min-width:0; }
+.bk-cake-question .bk-open-answer { flex:none; white-space:nowrap; }
 .bk-lesson-card-answer .bk-lesson-oral { width:min(14em,92%); }
 /* 落第一笔时保留空位，避免笔尖下的答数横移。 */
 .bk-lesson-card-answer .bk-lesson-oral[hidden] { display:block; visibility:hidden; }

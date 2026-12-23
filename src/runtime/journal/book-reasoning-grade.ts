@@ -1,6 +1,6 @@
 /**
  * 数学课本的独立任务。示范和孩子做的题可能不同，凭据绑定本次独立任务的条件和作答。
- * 认字只负责照抄。家庭服务先核对题意与算式，再核对计算、单位和答数，不凭一个相同的得数通过整组。
+ * 固定题识图只照抄，开放题另走整卷批改。家庭服务先核对题意与算式，再核对计算、单位和答数，不凭一个相同的得数通过整组。
  */
 import type { ReasoningPlan } from '../../schema/book-activity.ts';
 import { printedCells, type ReasoningTask } from '../../schema/book-reasoning.ts';
@@ -45,8 +45,8 @@ function amounts(expr: string, each: number) {
 }
 
 // 只处理低年级的非负整数和整除。括号必须成对，连等式每一步都要成立。
-function evaluate(expr: string): number | undefined {
-  if (!expr || expr.length > 80 || !/^[\d+×÷()]+$/.test(expr)) return;
+export function evaluate(expr: string, subtraction = false): number | undefined {
+  if (!expr || expr.length > 80 || !/^[\d+×÷()-]+$/.test(expr) || (!subtraction && expr.includes('-'))) return;
   let pos = 0;
   function factor(): number {
     if (expr[pos] === '(') {
@@ -65,12 +65,17 @@ function evaluate(expr: string): number | undefined {
       const op = expr[pos++], k = factor();
       if (op === '÷' && n % k !== 0) return NaN;
       n = op === '×' ? n * k : n / k;
+      if (!Number.isSafeInteger(n)) return NaN;
     }
     return n;
   }
   function sum() {
     let n = term();
-    while (expr[pos] === '+') { pos++; n += term(); }
+    while (expr[pos] === '+' || expr[pos] === '-') {
+      const add = expr[pos++] === '+', next = term();
+      n = add ? n + next : n - next;
+      if (n < 0 || !Number.isSafeInteger(n)) return NaN;
+    }
     return n;
   }
   const n = sum();
@@ -82,7 +87,7 @@ function equation(value: string, result: number, unit: string, models: (s: strin
   if (parts.length < 2 || parts.length > 6) return 'equation';
   const end = /^(\d+)(?:\(([\p{L}]+)\)|([\p{L}]+))?$/u.exec(parts.pop()!);
   if (!end) return 'equation';
-  const values = parts.map(evaluate);
+  const values = parts.map(part => evaluate(part));
   if (values.includes(undefined)) return 'equation';
   if (values.some(n => String(n) !== end[1])) return 'calculation';
   if (values[0] !== result || !models(parts[0])) return 'equation';
@@ -90,32 +95,10 @@ function equation(value: string, result: number, unit: string, models: (s: strin
   return supplied && !unit.split('|').includes(supplied) ? 'unit' : 'correct';
 }
 
-// 开放题先从孩子的问题找所求的量，绝不用答数倒推。没有说清楚要问什么时不要判为计算错。
-// 第一组可以只问其中几行。第二组问「每行」可理解为平均分，单问某几行则要先约定同样多。
-function posted(group: number, text: string): number | 'unclear' | 'retry' {
-  if (!/张|幅|件|作品|书法|总|共|贴|行|排/.test(text)) return 'retry';
-  const s = text.replace(/[?,。!、]/g, '').replace(/书法作品|作品|字画|书法|贴画/g, '')
-    .replaceAll('三十六', '36').replaceAll('张贴', '贴')
-    .replace(/[一二两三四五六七八九]/g, n => String('零一二三四五六七八九'.indexOf(n === '两' ? '二' : n)));
-  if (!s || !/(多少|几)/.test(s)) return 'retry';
-  const question = s.replace(/请问|可以|能够|总共|合起来|合计|总计|1起|1共|共|能|要|需|用|有|得|贴上?|应当|应该|应|张数|数量|总数|张|幅|件|了|的|是|呢/g, '');
-  if (!group) {
-    const m = /^(?:每[行排]9)?(?:前?([1-4])[行排])?(?:多少|几)$/.exec(question);
-    if (m) return Number(m[1] ?? 4) * 9;
-  } else {
-    const equal = /平均|均分|[1同]样多|相同|相等/.test(question);
-    const per = question.replace(/如果|把|都|平均|均分/g, '')
-      .replace(/^(?:36)?(?:分成|分为|分)?6[行排]/, '')
-      .replace(/^(?:每1?[行排]|[行排][行排])(?:[1同]样多|相同|相等)/, '');
-    if (/^每1?[行排](?:多少|几)$/.test(per)) return 6;
-    if (/^1[行排](?:多少|几)$/.test(per)) return equal ? 6 : 'retry';
-    const m = /^(?:前|每)?([2-5])[行排](?:多少|几)$/.exec(per);
-    if (m) return equal ? Number(m[1]) * 6 : 'retry';
-  }
-  return 'unclear';
-}
-
-export type RowResult = { verdict: PaperVerdict; corrections?: string[] };
+export type RowResult = {
+  verdict: PaperVerdict; corrections?: string[];
+  unit?: string; value?: string; handwrittenUnit?: boolean; reason?: string;
+};
 
 /** 同组只有一个凭据，订正位置却要精确到具体一格。第一步错时仍保留第二步的原笔。 */
 export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: string[]): RowResult {
@@ -138,13 +121,6 @@ export function checkReasoning(task: ReasoningTask, index: number, cells: string
       expect(1, reversed ? 5 : 9, 'retry');
       expect(2, 45, 'retry');
       if (verdicts[3] === 'correct' && !/^(米|m)$/.test(values[3])) verdicts[3] = 'unit';
-      break;
-    }
-    case 'pose': {
-      if (verdicts[0] !== 'correct') break;
-      const total = posted(index, values[0]);
-      if (typeof total === 'number') expect(1, total, 'retry');
-      else verdicts[0] = total;
       break;
     }
     case 'compare':

@@ -595,6 +595,10 @@ export const StoredBookInkSchema = BookInkSchema.extend({
   squareHelp: z.record(z.string(), z.enum(SQUARE_HELP)).optional(),
   acceptedHelp: z.record(z.string(), z.enum(['direct', ...SQUARE_HELP])).optional(),
   accepted: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)).optional(),
+  // 开放题的答句跟随这组已通过的原笔，换问或改答时与凭据一起撤回。
+  openAnswers: z.record(z.string(), z.object({
+    unit: z.string().regex(/^[\p{Script=Han}]{1,4}$/u), value: z.string().regex(/^\d{1,4}$/), handwrittenUnit: z.boolean().optional(),
+  })).optional(),
 });
 export type StoredBookInk = z.infer<typeof StoredBookInkSchema>;
 export const RingIdSchema = z.string().regex(/^[a-f0-9]{32}$/);

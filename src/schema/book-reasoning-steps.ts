@@ -172,26 +172,8 @@ function transfer(index: number) {
   return frames;
 }
 
-// 终帧仍然停在原图上。只将指尖落在下一行、下一幅图，或下一问需要用到的那个量。
-function nextTarget(task: ReasoningPlan['task'], i: number): Point | undefined {
-  switch (task) {
-    case 'pairs': return pairSlot(i + 1);
-    case 'fingers': return fingerTip(i + 2);
-    case 'relay': return [244, relayY(3)];
-    case 'patterns': return [625, 228];
-    case 'pose': return [626, 277];
-    case 'compare': return [706, 40];
-    case 'transfer': return i === 0 ? [cabinX(0), 232] : i === 1 ? [120, 232] : [120, 235];
-  }
-}
-
 export function reasoningSteps(p: ReasoningPlan, i: number): LessonFrame[] {
-  const frames = { relay, pairs, fingers, intervals, pose, compare, price, patterns, transfer }[p.task](i);
-  if (p.starts[i + 1] !== undefined) {
-    const target = nextTarget(p.task, i);
-    if (target) frames.at(-1)!.next = { start: p.starts[i + 1], action: tap(...target) };
-  }
-  return frames;
+  return { relay, pairs, fingers, intervals, pose, compare, price, patterns, transfer }[p.task](i);
 }
 
 // 跟着老师接三九、四九，不代表看过独立练习的五九、七九或第六根手指。

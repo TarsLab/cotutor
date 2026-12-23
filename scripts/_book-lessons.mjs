@@ -1,6 +1,6 @@
 /**
  * 人教二上新增互动页的触屏验收。由 probe-book-explanation.mjs 在临时家庭启动。
- * 认图和开放题判读用替身，手势、笔迹保存、配音、批改、重进原书和勋章走正式链路。
+ * --guide-blanks 只验从答格进入的补充讲法。认图和开放题判读用替身，手势、笔迹保存、配音、批改、重进原书和勋章走正式链路。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { multiplesPlan, reasoningPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { continuousGuide } from '../src/schema/book-guide-roll.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { expectMissing, handIn, played } from './_book-hand-in.mjs';
 import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
@@ -401,18 +401,18 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   };
   const follow = async (zone, start, button) => {
     // 从原书进就接着学到末组。从白框的题号求助，只看当前问的示范。
-    const chain = !start && (multiplesPlan(zone) || reasoningPlan(zone));
-    const roll = continuousGuide(zone);
+    const chain = start === 0;
+    const history = [];
     const review = atDemo => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, atDemo });
-    let beforeVoice = await played(board), demos = 0;
+    let beforeVoice = await played(board);
     const write = guide.locator('.bk-lesson-write');
     await button.tap();
     for (;;) {
       console.log(engine, zone, '跟着学', start);
       const frames = lessonFrames(zone, start);
-      const label = start ? zone + (chain ? '-接着学' + start : '-指定空') : zone;
+      const label = start ? zone + (chain ? '-接着学' : '-指定空') + start : zone;
       const active = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
-      if (roll && demos === 1) {
+      if (history.length === 1) {
         // 新一组进场时轻点纸面，不应停在中途。真实上下滑动另由 reviewGuide 检查。
         await stage.locator(active + ' .bk-guide-roll').evaluate(el => {
           for (const name of ['pointerdown', 'pointerup']) {
@@ -421,45 +421,70 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         });
       }
       await stage.locator(active + '[data-paused=false]').waitFor();
-      if (roll) {
-        const past = guide.locator('.bk-roll-past');
-        assert.equal(await past.count(), demos, '保留本轮已经讲过的全部板书');
-        assert.equal(await past.locator('button, .bk-touch-cue, .bk-roll-origin').count(), 0);
-        assert.equal(await past.locator('.bk-lesson-answer').count(), demos, '上一组留有算式或口诀');
-        assert.equal(await past.locator('.bk-roll-fact').count(), zone === '75-1' ? demos : 0);
-        assert.equal(await past.locator('.bk-chess > svg').count(), zone === '80-1.5' ? demos : 0);
-      }
-      if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-lesson-title').innerText(), /28\s*÷\s*4/);
+      assert.equal(await guide.locator('.bk-roll-current').count(), 1);
+      const past = guide.locator('.bk-roll-past');
+      assert.deepEqual(await past.evaluateAll(els => els.map(el => +el.dataset.start)), history, '按讲解顺序保留本轮板书，不能重放同一空');
+      assert.equal(await past.locator('button, .bk-touch-cue, .bk-roll-origin').count(), 0);
+      assert.equal(await past.locator('.bk-lesson-answer').count(), history.length, '上一组留有算式或口诀');
+      const facts = ['73-4', '75-1', '77-1'].includes(zone);
+      assert.equal(await past.locator('.bk-roll-fact').count(), facts ? history.length : 0);
+      assert.equal(await past.locator('.bk-chess > svg').count(), zone === '80-1.5' ? history.length : 0);
+      if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-roll-current .bk-lesson-title').innerText(), /28\s*÷\s*4/);
       await shot(label + '-跟学');
       for (const frame of frames.filter(f => f.action)) {
         const action = stage.locator(active + '[data-step="' + frame.step + '"] .bk-page-action');
-        if (roll && demos === 3 && frame.step === 1) {
+        if (history.length === 3 && frame.step === 1) {
           await action.waitFor({ timeout: 22000 });
           await review(false);
         }
         await gesture(action);
       }
       await stage.locator(active + '[data-demo=ready]').waitFor({ timeout: 30000 });
-      if (roll && demos === 1) await review(true);
+      if (history.length === 1) await review(true);
       assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
       const starts = await played(board) - beforeVoice;
       const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
       assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
       await shot(label + '-示范');
       assert.equal(await medal(zone).count(), 0);
-      demos++;
-      const next = frames.at(-1).next;
-      if (!chain || !next) break;
-      assert.ok(next.start > start, '每次接着学都进入下一问');
+      const next = nextGuideStart(zone, start);
+      if (!chain || next === undefined) break;
+      assert.ok(next > start, '每次接着学都进入下一问');
+      history.push(start);
       beforeVoice = await played(board);
-      if (!roll) await gesture(guide.locator('.bk-page-action'));
-      start = next.start;
+      start = next;
     }
-    if (chain) assert.equal(demos, chain.starts.length, '从第一问到最后一问，每一问都看到示范');
     await write.tap();
     await pad.waitFor();
     assert.equal(await pad.getAttribute('data-zone'), zone);
   };
+  if (process.argv.includes('--guide-blanks')) {
+    // 题号会跳过已经在总讲里示范过的空。逐一从这些印刷格进入，确认求助能直达该问且能回原格。
+    let seen = 0;
+    for (const zone of zones) {
+      const chain = new Set();
+      for (let at = 0; at !== undefined; at = nextGuideStart(zone, at)) chain.add(at);
+      for (const { start, cells: [id] } of pageParts(zone)) {
+        if (chain.has(start)) continue;
+        const field = qs.get(zone).regions.find(r => sheet.page + '.' + r.id === id);
+        assert.ok(field, zone + ' 原书上找不到 ' + id);
+        await tapBox(field.box, false);
+        const zoom = pad.locator('.bk-blank-zoom[data-cell="' + id + '"]');
+        await zoom.waitFor({ timeout: 6000 });
+        await follow(zone, start, pad.locator('.bk-paper-number'));
+        await zoom.waitFor({ timeout: 6000 });
+        assert.equal(await pad.locator('.bk-page-field > path, .bk-touch-cue').count(), 0);
+        await pad.locator('.bk-page-close').tap();
+        await pad.waitFor({ state: 'detached' });
+        seen++;
+      }
+    }
+    assert.ok(seen, mathPage + ' 页没有另设答格讲法');
+    assert.deepEqual(failures, []);
+    assert.deepEqual(errors, []);
+    console.log(engine, mathPage, seen + ' 处从答格直接求助并回到原格通过');
+    return;
+  }
   for (const zone of zones) {
     const q = qs.get(zone), [x, y] = pageContent[zone];
     await tapBox([x, y, x, y], false);
@@ -513,7 +538,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await page.waitForTimeout(300);
     }
     if (!fromBlank && multiplesPlan(zone) && groups.length > 1) {
-      assert.equal(await pad.getAttribute('data-group'), String(groups.length - 1), '从末组的示范进入末组作答');
+      assert.equal(await pad.getAttribute('data-group'), '0', '从原书的连续示范进入首个未通过的组');
       await pad.locator('.bk-page-close').tap();
       await pad.waitFor({ state: 'detached' });
       await open(groups[0]);
@@ -537,6 +562,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await tapBlank(pad.locator('.bk-blank-target:has(.bk-page-field[data-cell="' + cells[0] + '"])'));
       }
       if (mathPage === 34 || (zone === '39-1' && !i) || (zone === '39-2' && i)) {
+        // 第 39 页第 2 题的上一行已经写过。整题共用同一个橡皮擦，分物本身不增加笔迹。
+        const written = () => pad.locator('.bk-page-field > path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+        const before = await written();
+        assert.equal(before.length > 0, zone === '39-2' && i === 1);
         const tray = pad.locator('[data-tray="0"]');
         await tray.tap();
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
@@ -544,7 +573,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await pad.waitFor({ state: 'detached' });
         await open(ids);
         await pad.locator('[data-piece="0"][data-slot="0"]').waitFor();
-        assert.equal(await eraser.isVisible(), false, '分苹果和圆片的操作不属于孩子的笔迹');
+        assert.deepEqual(await written(), before, '分物和重新打开答卷都不改动原笔');
+        assert.equal(await eraser.isVisible(), before.length > 0, '橡皮擦只按整题已有的笔迹显示');
       }
       if (links) {
         const firstLeaf = pad.locator('[data-leaf="0"]'), lines = pad.locator('.bk-lesson-links svg path');

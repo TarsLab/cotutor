@@ -1,7 +1,28 @@
 /**
- * 同一道题里可以接排回看的讲稿。舞台和老师校验提问位置共用这份范围。
- * 一个讲解起点有时是同一问的另一种解法，不能把所有起点自动串起来。
+ * 数学跟学的接讲顺序。舞台翻页和老师核对回看位置共用，不根据格数猜有几种讲法。
+ * starts 是主讲稿里的触点，既有逐问入口，也有从题图和答格进入同一演示的两种入口。
  */
-export function continuousGuide(zone: string): boolean {
-  return zone === '80-1.5' || zone === '75-1' || zone === '75-2' || zone === '76-1.3';
+import { bookPlan } from './book-activity.ts';
+
+/** 同题内的下一张板书。任一答格仍可直接进入它自己的讲法。 */
+export function nextGuideStart(zone: string, start: number): number | undefined {
+  const plan = bookPlan(zone);
+  if (!plan) return;
+  const i = plan.starts.indexOf(start);
+  if (i < 0) return;
+  // 方格转向、点图都在一段里完整列式。包子图总讲已讲了两问，单问入口则可接着讲。
+  if (plan.layout === 'array' || plan.layout === 'dotFacts' || (plan.layout === 'baskets' && !i)) return;
+  // 实物分配、第一种装法、两个星期、第一片花瓣都有单独的第一空入口。
+  // 第 73、75、77 页的首图是课本已印的例子，虽借用第二组的格子，仍要把两问依次讲完。
+  if (!i && (plan.layout === 'share' || zone === '39-1' || zone === '39-3' ||
+    zone === '74-1.2' || zone === '79-1.1')) return plan.starts[2];
+  return plan.starts[i + 1];
+}
+
+/** 同题里先出现的触点未必能走到当前板书，例如从总讲不会接着回放同一空。 */
+export function canReviewGuide(zone: string, current: number, prior: number): boolean {
+  for (let at = nextGuideStart(zone, prior); at !== undefined && at <= current; at = nextGuideStart(zone, at)) {
+    if (at === current) return true;
+  }
+  return false;
 }

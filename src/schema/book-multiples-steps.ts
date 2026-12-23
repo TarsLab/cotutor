@@ -1,6 +1,6 @@
 /**
  * 每添一幅拼图或一朵花才走一格，再把这一步读成乘法和口诀。题号与答卷都能从一个
- * 指定小问开始，终帧的 next 指向下一组，不把后面几问的配音、答案或帮助提前送出。
+ * 指定小问开始，不把后面几问的配音、答案或帮助提前送出。
  */
 import type { MultiplesPlan } from './book-activity.ts';
 import type { LessonFrame } from './book-lesson-steps.ts';
@@ -18,7 +18,6 @@ export const multipleX = (factor: number, n: number) =>
 export const multipleSlot = (factor: number, n: number): Point => [multipleX(factor, n), 59];
 export const unitX = (factor: number, i: number) => 276 + i * 452 / (factor - 1);
 export const recallX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 72;
-export const recallSlot = (gap: string): Point => [644 + (gap.startsWith('（') ? -60 : 30), 302];
 export const patternX = (i: number) => 80 + i * 80;
 const patternY = 199;
 export const jumpY = 167;
@@ -68,8 +67,6 @@ function groupStory(p: MultiplesPlan, n: number) {
   const fact = multiplicationFact(k, n);
   show(group + ' 是 ' + value, (n === k ? equation : equation + '和' + num(n) + '乘' + num(k) + '，都') + '等于' + total
     + '。' + fact + '。', fact, product(k, n), ...(n === k ? [] : [product(n, k)]));
-  if (n < k) frames.at(-1)!.next = { start: p.starts[n], action: tap(...multipleSlot(k, n + 1)) };
-  else if (plum) frames.at(-1)!.next = { start: p.starts[n], action: tap(x, 237) };
   return frames;
 }
 
@@ -80,7 +77,6 @@ function recall(p: MultiplesPlan, i: number) {
   const n = Array.from({ length: k }, (_, j) => j + 1).find(j =>
     gap.replace('_', num(left ? j * k : j)) === multiplicationFact(j, k));
   if (!n) return [];
-  const nextGap = p.gaps?.[i + 1]?.replace('_', '（　）');
   const { frames, add, show } = story(gap.replace('_', '（　）'), { kind: 'multiples', motif: 'recall', factor: k, groups: n });
   const x = recallX(n, 0), fact = multiplicationFact(n, k), value = k * n;
   add('count', '先看一列', left ? '口诀开头是' + left + '。一列八个点。' : '一共有' + num(value) + '个点，先圈出八个。',
@@ -90,7 +86,6 @@ function recall(p: MultiplesPlan, i: number) {
   const answer = left ? num(value) : num(n);
   show(n + ' 个 ' + k + ' 是 ' + value, count(n) + '个' + num(k) + '是' + num(value) + '。' + fact + '，填' + answer + '。',
     gap.replace('_', '（' + answer + '）'), product(n, k));
-  if (nextGap) frames.at(-1)!.next = { start: p.starts[i + 1], action: tap(...recallSlot(nextGap)) };
   return frames;
 }
 

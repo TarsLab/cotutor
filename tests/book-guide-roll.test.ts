@@ -1,0 +1,55 @@
+/**
+ * 从原书题号走完整题。检查跳过的专讲确有整段示范替代，不能因为共用答格
+ * 就漏掉课本例子、不同的解法或最后的规律观察。
+ */
+import assert from 'node:assert/strict';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { PAGE_STARTS, SQUARES_ZONE, pageParts } from '../src/schema/book-squares.ts';
+
+function route(zone: string, start = 0) {
+  const order: number[] = [];
+  for (let s: number | undefined = start; s !== undefined; s = nextGuideStart(zone, s)) {
+    assert.ok(!order.includes(s) && PAGE_STARTS[zone].includes(s), zone);
+    order.push(s);
+  }
+  return order;
+}
+
+const pages = new Set<number>();
+let total = 0, boards = 0, chains = 0;
+for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
+  const plan = bookPlan(zone)!;
+  pages.add(plan.page);
+  const order = route(zone);
+  total += starts.length;
+  boards += order.length;
+  if (order.length > 1) chains++;
+  const parts = pageParts(zone);
+  for (const start of starts) {
+    if (zone === SQUARES_ZONE) continue;
+    const old = pageGuide(zone, start);
+    if (old) assert.equal(old.frames.at(-1)?.phase, 'fill', zone);
+    else assert.ok(lessonFrames(zone, start).at(-1)?.demo?.length, zone);
+  }
+  if (plan.layout === 'array' || plan.layout === 'dotFacts') {
+    // 总讲的三行算式已经覆盖单独从每一空进入的内容。
+    assert.deepEqual(order, [0], zone);
+    assert.equal(lessonFrames(zone, 0).at(-1)?.demo?.length, 3, zone);
+  } else {
+    const shown = parts.filter(p => order.includes(p.start)).flatMap(p => p.cells);
+    assert.deepEqual(new Set(shown), new Set(parts.flatMap(p => p.cells)), zone);
+  }
+}
+assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [14, 44, 196, 181, 33]);
+assert.deepEqual(route('34-3'), [0, 4, 6]);
+assert.deepEqual(route('34-3', 2), [2, 4, 6]);
+assert.deepEqual(route('42-2'), [0]);
+assert.deepEqual(route('42-2', 2), [2, 4]);
+assert.deepEqual(route('77-1'), [0, 1, 3, 5, 7, 9, 11, 13, 15, 17]);
+assert.deepEqual(route('83-1'), [0, 1, 3, 4]);
+assert.equal(nextGuideStart('83-1', 2), undefined);
+assert.equal(nextGuideStart('__proto__', 0), undefined);
+console.log('14 页 44 题，所有入口可完成示范，整题从头讲共 181 张板书');

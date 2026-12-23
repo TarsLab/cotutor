@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
+import { PAGE_FACTS, PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
 import { breakGesture, checkBodyTap, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
+import { reviewGuide } from './_book-guide-scroll.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
 const pianoSheet = { work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] };
@@ -315,14 +316,18 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await write.tap();
     return anchors;
   };
+  const takeOver = async () => {
+    await stage.locator('.bk-page-guide[data-ready=true] .bk-lesson-write').tap({ timeout: 11000 });
+  };
   const independent = async (n, group, label, expected, active = 0) => {
     await stage.locator('.bk-page-guide[data-phase="fill"]:not([data-demo])').waitFor({ timeout: 12000 });
-    const text = (await guide.locator('.bk-page-equation').innerText()).replace(/\s+/g, '');
+    const text = (await guide.locator('.bk-roll-current .bk-page-equation').innerText()).replace(/\s+/g, '');
     assert.match(text, expected);
     if (n === 2) await pianoLayout(guide, 7, [['7', '7', '49'], ['5', '7', '35']]);
     await shot(label + '示范');
     await checkMedal(n, 0);
     const anchors = n === 2 && await watchSheet();
+    if (n !== 2) await takeOver();
     await writing(n, group, active, anchors);
     assert.equal(await field(rows(n)[group][active]).locator('path').count(), 0, '示范不会代写');
     await shot(label + '独立作答');
@@ -511,11 +516,26 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     for (const [id, expected] of writes) assert.deepEqual(await paths(id), expected, '退出重进保留 ' + id + ' 的原笔');
     await shot(label);
   };
+  // 接讲只保留已经完成的示范。每一格只划一次，跨到数列第二行时从新的起点开始。
+  const following = async (n, i) => {
+    const starts = PAGE_STARTS[zone(n)];
+    await guide.locator('.bk-roll-current[data-start="' + starts[i] + '"] .bk-page-action').waitFor({ timeout: 14000 });
+    const past = guide.locator('.bk-roll-past');
+    assert.deepEqual(await past.evaluateAll(els => els.map(el => Number(el.dataset.start))), starts.slice(0, i));
+    assert.equal(await past.locator('button,.bk-touch-cue').count(), 0);
+  };
   try {
     await start(1, 0);
     await swipe(0, 'right', '口算先试反向', true);
     await swipe(0, 'right', '口算数两列');
-    await independent(1, 0, '口算', /7×2=14/);
+    for (let i = 1; i < PAGE_FACTS.length; i++) {
+      await following(1, i);
+      const [a, b] = PAGE_FACTS[i - 1];
+      const done = await guide.locator('.bk-roll-past .bk-page-equation').last().innerText();
+      assert.equal(done.replace(/\s+/g, ''), a + '×' + b + '=' + (a * b));
+      await swipe(0, 'right', '口算第' + (i + 1) + '空');
+    }
+    await independent(1, 0, '口算', /8×4=32/);
     await send(1, 0, '口算首排');
     await send(1, 0, '口算改写', 1);
     await direct(1, 1, 2);
@@ -567,6 +587,15 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       draw();
     }));
     await start(4, 0, [224, 650, 274, 661]);
+    await swipe(0, 'right', '左栏添一组');
+    await swipe(1, 'left', '左栏减一组');
+    await following(4, 1);
+    const previous = guide.locator('.bk-roll-past');
+    assert.match((await previous.locator('.bk-page-equation').innerText()).replace(/\s+/g, ''), /6×2\+6=18.*6×4−6=18.*6×3=18/);
+    await reviewGuide({ page, stage, guide, q: questions[3], shot, speak, dragGrid, engine, atDemo: false });
+    await swipe(0, 'right', '中栏添一组');
+    await swipe(1, 'left', '中栏减一组');
+    await following(4, 2);
     await guide.locator('.bk-page-exit').tap();
     await guide.waitFor({ state: 'detached' });
     // 三栏都还没答，点右栏第二空再点答卷题号，应直接讲右栏，讲完仍选中第二空。
@@ -575,6 +604,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await stage.locator('.bk-page-guide[data-zone="76-1.4"][data-start="5"]').waitFor({ timeout: 9000 });
     await swipe(0, 'left', '选空求助减一组');
     await swipe(1, 'right', '选空求助添一组');
+    await takeOver();
     await writing(4, 2, 1);
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
@@ -590,7 +620,12 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await send(4, 2, '右栏');
     await start(5, 0);
     await swipe(0, 'right', '往前加七');
-    await independent(5, 0, '正跳', /21\+7=28/);
+    for (let i = 1; i < PAGE_STARTS[zone(5)].length; i++) {
+      await following(5, i);
+      if (i < 4) await swipe(i, 'right', '接着加七' + i);
+      else await swipe(i - 4, 'left', '换行减八' + (i - 3));
+    }
+    await independent(5, 0, '跳到最后', /16−8=8/);
     await send(5, 0, '上行');
     await direct(5, 1);
     await send(5, 1, '下行前两空');

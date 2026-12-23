@@ -2,9 +2,9 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
-import { activityPlan, answerKind, attachedCell, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
-import { continuousGuide } from '../../schema/book-guide-roll.ts';
+import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { GRID_EQUATIONS, GRID_ENDINGS } from '../../schema/book-grid-voice.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { pageGuide } from '../../schema/book-page-steps.ts';
@@ -29,37 +29,45 @@ export function teachingNotes(zone: Zone, hit?: string) {
 type Square = NonNullable<BookPracticePosition['square']>;
 const gridHits = ['左图', '中图', '右图'];
 
-// 口诀第一幅是书上的例子，只借下一行的空作入口，不能把下一行的批改记录带给老师。
+// 课本例子、规律观察借用相邻行的答格。换卡、换数和自拟问题的独立作答也不能为演示作证。
 function historyCell(zone: string, start: number, cell: string) {
-  if (start || !continuousGuide(zone)) return cell;
-  const plan = multiplesPlan(zone);
-  return plan && plan.motif !== 'recall' ? undefined : cell;
+  const p = bookPlan(zone);
+  if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
+  if (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers' || p.task === 'pose')) return;
+  if (p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
+  return cell;
 }
 
 /** 先核对暂停的动作，再按同一题里更早的触点还原定格。提问只附回看处的备课和作答记录。 */
 function reviewContext(q: Zone, start: number, s: Square, pause: string) {
-  if (!continuousGuide(q.id)) return;
+  if (s.reviewStart === undefined || !canReviewGuide(q.id, start, s.reviewStart)) return;
   const parts = pageParts(q.id);
-  const old = parts.find(p => p.start === s.reviewStart && p.start < start);
+  const old = parts.find(p => p.start === s.reviewStart);
   const steps = q.explanation?.methods[0].steps, current = steps?.[start]?.hit;
   if (!old || !current) return;
-  const hit = steps?.[old.start]?.hit, teacher = teachingNotes(q, hit), cell = old.cells[0];
-  if (!hit || !teacher || !validCell(q, cell)) return;
+  const hit = steps?.[old.start]?.hit, teacher = teachingNotes(q, hit);
+  if (!hit || !teacher || !validCell(q, old.cells[0])) return;
+  const cell = historyCell(q.id, old.start, old.cells[0]);
   let result: string;
   if (q.id === SQUARES_ZONE) {
     const i = parts.indexOf(old);
     const mode = (['rows', 'slide', 'stair'] as const)[i];
     if (gridHits[i] !== hit || !mode) return;
     result = GRID_EQUATIONS[mode] + GRID_ENDINGS[mode];
+  } else if (pageNumber(q.id) === SQUARES_PAGE) {
+    const last = pageGuide(q.id, old.start)?.frames.at(-1);
+    if (!last || !('speech' in last) || last.phase !== 'fill') return;
+    result = last.speech;
   } else {
     const last = lessonFrames(q.id, old.start).at(-1);
     if (!last?.demo) return;
-    result = last.summary + '。';
+    result = last.summary.replace(/。$/u, '') + '。';
   }
   const where = '课本第' + q.id.split('-')[0] + '页' + questionName(q.id) + '。' + (s.closed ? '收起前' : '提问时')
     + '在回看「' + hit + '」的示范。' + result + '讲解停在「' + current + '」，' + pause
-    + '结合回看的内容回答，示范不代表独立作答。';
-  return { cell: historyCell(q.id, old.start, cell), where, teacher };
+    + '结合回看的内容回答，示范不代表独立作答。'
+    + (cell && old.cells.length > 1 ? '如有批改记录，只对应回看这一问的第一空。' : '');
+  return { cell, where, teacher };
 }
 
 function validCell(q: Zone, cell: string) {
@@ -150,7 +158,6 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
     return { cell: writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
   }
-  if (s.reviewStart !== undefined) return;
   const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
   if (!hit || !teacher || !plan) return;
   const writing = s.phase === 'write' || s.phase === 'submitted';
@@ -185,6 +192,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
         + '当前位置' + (plan.anchor + plan.delta * step) + '，本问共跳' + plan.hops + '步。';
     }
   };
+  if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, progress());
   return { cell: s.cell, where: where + progress() + (s.phase === 'fill' ? '已展示完整结果。' : '') + '这是跟做演示，尚未独立交题。', teacher };
 }
 

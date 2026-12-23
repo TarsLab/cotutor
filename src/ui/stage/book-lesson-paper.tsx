@@ -3,6 +3,7 @@
  * 交卷和老师看到的题面都取自这份排版。圈画和分物不算答案。
  */
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
+import { headings, lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -36,23 +37,6 @@ interface Props extends PaperImage {
   onSubmit(): void; onGuide(): void; onClose(): void;
 }
 
-const headings: Record<string, string[]> = {
-  '39-1': ['把苹果平均分给两只小熊。', '把这些苹果每 2 个装一袋。'],
-  '39-2': ['圈一圈，填一填。', '把圆片平均分成 3 份。'],
-  '39-3': ['把牙刷装进盒子里。', '把牙刷平均装进盒子里。'],
-  '74-1.1': ['你用的是哪句口诀？'],
-  '74-1.2': ['2 个星期有多少天？', '3 个星期有多少天？'],
-  '74-1.3': ['连一连。'],
-  '74-2': ['翻到这两张卡片，你会说哪句口诀？'],
-  '76-1.1': ['算一算。'],
-  [SQUARES_ZONE]: ['每个图中有多少个小正方形？说一说你是怎样算的。'],
-  '76-1.4': ['三个算式的得数相等，□ 里应填几？'],
-  '76-1.5': ['找规律，填一填。'],
-  '79-1.1': ['算一算，写在花瓣上。'],
-  '79-1.2': ['看图列式计算。'],
-  '79-1.3': ['先提出一个用乘法解决的问题，再写出算式。'],
-  '79-1.4': ['填一填。'],
-};
 const arithmetic: Record<string, string[]> = {
   '74-1.1': ['7 × 4 =', '5 × 7 =', '7 × 6 =', '4 × 7 =', '7 × 5 =', '6 × 7 ='],
   '79-1.4': ['9 × _ = 63', '3 × _ = 21', '_ × 7 = 56', '_ × 6 = 36', '5 × _ = 40', '_ × 8 = 72'],
@@ -307,7 +291,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const numbered = reasoning ?? multiples ?? activity ?? plan;
   const number = numbered?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const subheads = headings[zone]?.length > 1;
-  const title = numbered?.heading ?? (subheads ? zone === '74-1.2' ? '看月历，列式计算。' : '看图填空，列出算式。' : headings[zone][0]);
+  const title = lessonHeading(zone);
   const question = (ids: string[], group: number) => {
     const field = (i: number) => fieldAt(group, i);
     const illustrate = () => illustration(group);

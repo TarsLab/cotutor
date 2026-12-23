@@ -1,5 +1,5 @@
 /**
- * 第 75、80 页在临时家庭用真实手势跟学。旧页只能看，暂停要同时拦住语音和自动翻页，
+ * 数学课本在临时家庭用真实手势跟学。旧页只能看，暂停要同时拦住语音和自动翻页，
  * 避免只验证最后一幅答案，却漏掉回看时重播、自动跳过动作或指错提问位置。
  */
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid
     await page.waitForTimeout(350);
   }
   await roll.evaluate(el => { el.scrollTop = 0; });
-  const paused = stage.locator('.bk-lesson-guide[data-paused=true] .bk-guide-roll[data-review="0"]');
+  const paused = stage.locator('.bk-page-guide[data-paused=true] .bk-guide-roll[data-review="0"]');
   await paused.waitFor({ timeout: 2500 });
   const voice = await played(guide);
   assert.equal(await guide.locator('.bk-touch-cue, .bk-page-action').count(), 0);
@@ -44,6 +44,6 @@ export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid
   }
   assert.deepEqual(await now(), state, '回看、转屏和提问不能跳过当前动作或示范');
   await roll.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await stage.locator('.bk-lesson-guide[data-paused=false] .bk-guide-roll:not([data-review])').waitFor({ timeout: 4500 });
+  await stage.locator('.bk-page-guide[data-paused=false] .bk-guide-roll:not([data-review])').waitFor({ timeout: 4500 });
   assert.deepEqual(await now(), state, '回到当前组接着原来的步骤');
 }

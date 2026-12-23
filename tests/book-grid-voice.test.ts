@@ -283,6 +283,19 @@ assert.ok(finished);
 direct.dispose();
 assert.equal(timers.size, 0);
 
+// 连着数到第七个空，只预取最后一跳和结论。这一句也要给足开场的合成时间。
+const sequence = new GridVoice('math');
+const at = fetched.length;
+sequence.prepare('76-1.5', 22, 6);
+assert.deepEqual(fetched.slice(at).map(q => q.get('cue')), ['6', '7']);
+const jump = sequence.speak(pageCues('76-1.5', 22)[6]);
+assert.deepEqual([...timers.values()], [8500]);
+await tick();
+assert.equal(played.at(-1)?.buffer?.n, 6);
+played.at(-1)!.onended!();
+await jump;
+sequence.dispose();
+
 Object.assign(globalThis, { fetch: async () => { throw new Error('离线'); } });
 const silent = new GridVoice('math');
 silent.prepare(SQUARES_ZONE, 0);

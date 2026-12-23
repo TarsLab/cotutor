@@ -44,8 +44,6 @@ export interface LessonFrame {
   demo?: string[];
   // 按手指经过的顺序念，和整句配音共用当前小问的声音队列。
   counts?: string[];
-  // 下一问的备课和配音从 start 开始。连续纸面自动接排，其余讲法用 action 确认。
-  next?: { start: number; action: Action };
 }
 
 // 教具坐标系为 800 × 340。动作的起点和终点也供舞台摆放图形，用同一条线算手势进度。

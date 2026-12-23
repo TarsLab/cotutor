@@ -1,11 +1,13 @@
 /**
  * 二上第 76 页的口算、琴键、添减整组和数列。每次只点亮一个动作，图上拖、轻点或键盘都能完成。
- * 跟做不向课本写字。琴键题写完示范后留在纸上，等孩子点「我来写」再交给他。
+ * 上一小问只留图和算式。新的一问接着做，讲完后等孩子点「我来写」，跟做不向课本写字。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import { pageGuide, type PageFrame, type PageGuidePlan, type PianoLine } from '../../schema/book-page-steps.ts';
-import type { SquareProgress } from '../../schema/book-squares.ts';
+import { pageGroups, type SquareProgress } from '../../schema/book-squares.ts';
 import type { GridVoice } from './book-grid-voice.ts';
+import { GuideRoll } from './book-guide-roll.tsx';
 import { Piano } from './book-piano.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { pianoDemo } from './piano-demo.ts';
@@ -14,6 +16,9 @@ import './book-page-guide.css';
 
 interface Props {
   zone: string; start: number; voice: GridVoice;
+  past?: number[];
+  onNext?(start: number): void;
+  onReview(start?: number): void;
   writeLabel?: string;
   onProgress(progress: SquareProgress): void;
   onLeave(write: boolean): void;
@@ -63,10 +68,12 @@ function Fact({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<Pa
   // 乘数顺序与口诀相反时，让孩子看到同一批圆点可以横着分。
   const across = each > groups && frame.step === 1;
   return <>
-    <span className="bk-page-equation">{each} × {groups} = <b>{answer ? each * groups : '　'}</b></span>
     <Dots each={each} groups={groups} lit={lit} across={across} hint={hint}/>
-    <span className="bk-page-caption">{answer ? rhyme : across ? groups + ' 个 ' + each + '，也是 ' + each + ' 个 ' + groups
-      : lit ? lit + ' 个 ' + each : '每列 ' + each + ' 个'}</span>
+    <span className="bk-page-facts">
+      <span className="bk-page-equation">{each} × {groups} = <b>{answer ? each * groups : '　'}</b></span>
+      <span className="bk-page-caption">{answer ? rhyme : across ? groups + ' 个 ' + each + '，也是 ' + each + ' 个 ' + groups
+        : lit ? lit + ' 个 ' + each : '每列 ' + each + ' 个'}</span>
+    </span>
   </>;
 }
 
@@ -87,28 +94,32 @@ function Group({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
     {frame.phase === 'fill' && <> = {each * groups}</>}
   </span>;
   if (frame.phase === 'fill') return <>
-    <span className="bk-page-caption">每组 {each} 个，最后都是 {groups} 组</span>
     <Dots each={each} groups={groups} lit={groups}/>
-    <span className="bk-page-equation">{equation(1)}{equation(-1)}{equation(0)}</span>
+    <span className="bk-page-facts">
+      <span className="bk-page-caption">每组 {each} 个，最后都是 {groups} 组</span>
+      <span className="bk-page-equation">{equation(1)}{equation(-1)}{equation(0)}</span>
+    </span>
   </>;
   return <>
-    <span className="bk-page-equation">{equation(delta)}</span>
     <Dots each={each} groups={shown} lit={shown} change={delta} travel={action ? fraction : 1} hint={hint}/>
-    <span className="bk-page-caption">{action ? '每组 ' + each + ' 个' : groups + ' 个 ' + each}</span>
+    <span className="bk-page-facts">
+      <span className="bk-page-equation">{equation(delta)}</span>
+      <span className="bk-page-caption">{action ? '每组 ' + each + ' 个' : groups + ' 个 ' + each}</span>
+    </span>
   </>;
 }
 
+const jumpRows = pageGroups('76-1.5');
 function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<PageGuidePlan, { kind: 'jump' }> }) {
   const { anchor, delta, hops } = plan, { step } = frame;
   const action = 'direction' in frame;
   const forward = delta > 0, from = action ? step : step - 1;
   const n = anchor + from * delta;
   const current = from + (action ? fraction : 1);
-  // 课本里已有的两个间隔和马上要跳的一格等长，退着数时起点在右边。
-  const gaps = hops + 2, pitch = 638 / gaps, rise = 63.5;
-  const x = (i: number) => 40 + (forward ? i + 2 : hops - i) * pitch;
+  // 回看时上下两张数轴的刻度要对齐。题目给了两个间隔，退着数时起点在右边。
+  const gaps = jumpRows[forward ? 0 : 1].length + 2, pitch = 638 / gaps, rise = 63.5;
+  const x = (i: number) => 40 + (forward ? i + 2 : gaps - 2 - i) * pitch;
   return <>
-    <span className="bk-page-caption">{forward ? '第 1 行' : '第 2 行'}，第 {hops} 个空</span>
     <svg className="bk-page-line" viewBox="0 0 718 204" aria-hidden="true">
       <path d="M25 125H693" stroke="#86aebb" strokeWidth="4" strokeLinecap="round"/>
       {range(gaps + 1).map(tick => tick - 2).map(i => <g key={i}>
@@ -122,7 +133,10 @@ function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
       <circle cx={x(current)} cy={110 - 4 * rise * (current - from) * (1 - current + from)} r="14" fill="#ed842a" stroke="white" strokeWidth="3"/>
       {hint && <TouchCue gesture="swipe" from={[x(step), 110]} to={[x(step + 1), 110]} rise={rise} />}
     </svg>
-    <span className="bk-page-equation">{n} {forward ? '+ 7' : '− 8'} = <b>{action ? '　' : n + delta}</b></span>
+    <span className="bk-page-facts">
+      <span className="bk-page-caption">{forward ? '第 1 行' : '第 2 行'}，第 {hops} 个空</span>
+      <span className="bk-page-equation">{n} {forward ? '+ 7' : '− 8'} = <b>{action ? '　' : n + delta}</b></span>
+    </span>
   </>;
 }
 
@@ -158,6 +172,9 @@ function Swipe({ frame, plan, advance, paused }: {
       if (!route || !matrix) return;
       const start = route.getPointAtLength(0).matrixTransform(matrix);
       const end = route.getPointAtLength(route.getTotalLength()).matrixTransform(matrix);
+      // 在图外轻触或上下翻阅不做题。箭头和两端留一指宽的余地。
+      if (e.clientX < Math.min(start.x, end.x) - 44 || e.clientX > Math.max(start.x, end.x) + 44
+        || Math.abs(e.clientY - start.y) > 44) return;
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 合成指针没有捕获 */ }
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, span: Math.max(1, Math.abs(end.x - start.x)) };
       setTouching(true);
@@ -173,7 +190,7 @@ function Swipe({ frame, plan, advance, paused }: {
       if (!action || d?.id !== e.pointerId) return;
       cancel();
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      if (distance(dx) >= 12 || Math.hypot(dx, dy) < 12) advance();
+      if ((distance(dx) >= 12 && Math.abs(dy) < Math.abs(dx)) || Math.hypot(dx, dy) < 12) advance();
     }}>
     <Picture frame={frame} plan={plan} fraction={fraction} hint={action && !touching}/>
   </button>;
@@ -200,21 +217,30 @@ function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; pa
   return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
 }
 
-export function PageGuide({ zone, start, voice, writeLabel, onProgress, onLeave }: Props) {
+export function PageGuide({ zone, start, voice, writeLabel, past, onNext, onReview, onProgress, onLeave }: Props) {
   const plan = useMemo(() => pageGuide(zone, start), [zone, start]);
-  const [index, setIndex] = useState(0);
+  const next = nextGuideStart(zone, start);
+  const boards = useMemo(() => (past ?? []).map(at => {
+    const previous = pageGuide(zone, at)!;
+    return { start: at, content: <div className="bk-page-art">
+      <Picture frame={previous.frames.at(-1)!} plan={previous} fraction={1} hint={false}/>
+    </div> };
+  }), [past, zone]);
+  // 从课本或答卷直接进来要从起点数。连续讲同一行时，前面的跳数已经做过，画面和配音都从新的一跳开始。
+  const jumped = boards.length && plan?.kind === 'jump' ? plan.hops - 1 : 0;
+  const [index, setIndex] = useState(() => jumped ? plan!.frames.findIndex(f => f.step === jumped && 'direction' in f) : 0);
   const [writing, setWriting] = useState(false);
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const done = index === plan?.frames.length;
   const frame = plan?.frames[done ? index - 1 : index];
   const demo = frame && 'speech' in frame && frame.demo;
-  const fading = done && (!demo || writing);
+  const fading = done && writing;
   const callbacks = useRef({ onProgress, onLeave });
   callbacks.current = { onProgress, onLeave };
   useEffect(() => {
-    voice.prepare(zone, start);
+    voice.prepare(zone, start, jumped);
     return () => voice.stop();
-  }, [zone, start, voice]);
+  }, [zone, start, voice, jumped]);
   useLayoutEffect(() => {
     if (!frame) callbacks.current.onLeave(false);
     else if (!demo) callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
@@ -232,11 +258,13 @@ export function PageGuide({ zone, start, voice, writeLabel, onProgress, onLeave 
   }, [voice, index, frame, fading, done]);
   if (!plan || !frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <section className={'bk-page-guide' + (demo ? ' bk-piano-paper-mode bk-answer-paper' : '')} aria-label="跟老师做"
+  return <section className={'bk-page-guide bk-answer-paper' + (demo ? ' bk-piano-paper-mode' : plan.kind !== 'keys' ? ' bk-page-rows' : '')} aria-label="跟老师做"
     data-zone={zone} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
-    data-phase={frame.phase} data-step={frame.step} data-fading={fading} data-paused={paused}
+    data-phase={frame.phase} data-step={frame.step} data-fading={fading} data-paused={paused} data-ready={done}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
+    <GuideRoll voice={voice} current={start} past={boards} ready={done} onReview={onReview}
+      onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
     {demo ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
       <PianoDemo key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
       <div className="bk-page-note">
@@ -246,17 +274,19 @@ export function PageGuide({ zone, start, voice, writeLabel, onProgress, onLeave 
         </svg>
         老师示范
       </div>
-      <footer className="bk-paper-actions">
-        {done && <button type="button" className="bk-page-submit bk-piano-write" disabled={paused || fading}
-          onClick={() => { if (!voice.isPaused()) setWriting(true); }}>{writeLabel ?? '我来写'}</button>}
-      </footer>
     </section> : <Swipe key={index} plan={plan} frame={frame} paused={paused} advance={() => {
       if (!voice.isPaused()) setIndex(index + 1);
     }}/>}
-    {demo ? <button type="button" className="bk-page-exit bk-page-close bk-square-exit"
-      onClick={() => onLeave(false)} aria-label="收起示范">收起</button>
-    : <button type="button" className="bk-page-exit" onClick={() => onLeave(false)} aria-label="回到原题">
-      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 5l12 12M5 17L17 5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4"/></svg>
-    </button>}
+    </GuideRoll>
+    <footer className="bk-paper-actions">
+      {(done || boards.length > 0) && <button type="button" className={'bk-page-submit bk-lesson-write' + (demo ? ' bk-piano-write' : '')}
+        disabled={paused || fading} onClick={() => {
+          if (voice.isPaused()) return;
+          if (demo) setWriting(true);
+          else onLeave(true);
+        }}>{writeLabel ?? '我来写'}</button>}
+    </footer>
+    <button type="button" className="bk-page-exit bk-page-close bk-square-exit"
+      onClick={() => onLeave(false)} aria-label={demo ? '收起示范' : '回到原题'}>收起</button>
   </section>;
 }

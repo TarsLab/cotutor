@@ -25,7 +25,6 @@
 .bk-page-equation b { color:#ac4709; font-weight:inherit; }
 .bk-page-box { display:inline-block; border:2px solid currentColor; width:1.12em; text-align:center; line-height:1.12; }
 .bk-page-dots { width:100%; height:min(45vh, 388px); }
-.bk-page-guide[data-zone="76-1.4"][data-phase=fill] .bk-page-dots { height:min(36vh, 320px); }
 .bk-page-line { width:100%; height:min(31vh, 230px); }
 .bk-page-caption { font:500 clamp(18px, 3.4vw, 28px)/1.3 'Kaiti SC',STKaiti,serif; }
 .bk-page-guide[data-paused=true] * { animation-play-state:paused !important; }
@@ -41,7 +40,33 @@
 @media (max-height:550px) {
   .bk-page-guide { padding:0; }
   .bk-page-art { gap:5px; font-size:clamp(18px,5vh,26px); }
-  .bk-page-dots, .bk-page-line,
-  .bk-page-guide[data-zone="76-1.4"][data-phase=fill] .bk-page-dots { height:calc(65vh - 100px); }
+  .bk-page-dots, .bk-page-line { height:calc(65vh - 100px); }
   .bk-page-caption { font-size:16px; }
+}
+/* 口算、添减、数列的旧板书和当前步骤用同一版式。老师签一侧留给收起和独立作答。 */
+.bk-page-guide.bk-page-rows {
+  display:block; box-sizing:border-box; padding:0 8px env(safe-area-inset-bottom) 116px; touch-action:pan-y;
+}
+.kt-hand-left .bk-page-guide.bk-page-rows { padding-inline:8px 116px; }
+.bk-page-rows :is(.bk-roll-current,.bk-roll-past) { container-type:size; }
+.bk-page-rows .bk-page-art {
+  width:min(98%,1024px); height:100%; display:grid; grid-template-columns:48% 52%; grid-template-rows:minmax(0,1fr);
+  place-items:center; gap:0; text-align:center; touch-action:pan-y;
+  font-size:clamp(15px,min(5.3cqw,14cqh),36px);
+}
+.bk-page-rows[data-zone="76-1.5"] .bk-page-art { grid-template-columns:63% 37%; font-size:clamp(14px,4.2cqw,36px); }
+.bk-page-rows .bk-page-art > svg { width:100%; height:min(92cqh,380px); }
+.bk-page-facts { display:grid; gap:clamp(4px,3cqh,18px); }
+.bk-page-rows .bk-page-caption { font-size:clamp(14px,min(4cqw,11cqh),28px); }
+@container (max-width:530px) and (min-height:226px) {
+  .bk-page-rows .bk-page-art, .bk-page-rows[data-zone="76-1.5"] .bk-page-art {
+    grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto;
+    font-size:clamp(16px,min(7.2cqw,6.8cqh),30px); gap:1cqh; padding-bottom:3cqh; box-sizing:border-box;
+  }
+  .bk-page-rows .bk-page-art > svg { grid-row:1; height:94%; }
+  .bk-page-rows .bk-page-caption { font-size:clamp(15px,5.5cqw,23px); }
+}
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-guide.bk-page-rows { padding-left:88px; }
+  .kt-hand-left .bk-page-guide.bk-page-rows { padding-inline:8px 88px; }
 }

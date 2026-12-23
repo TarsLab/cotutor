@@ -1710,10 +1710,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (writingCell === id) squareProgress({ phase: 'write' });
     setWritingCell(id);
   };
+  const nextPageGuide = (start: number) => {
+    const next = selected?.parts.find(p => p.start === start);
+    if (next && part) setLearning({ key: next.key, cell: learning?.cell, past: [...(learning?.past ?? []), part.start] });
+  };
   const leavePageGuide = (write: boolean) => {
     setLearning(undefined);
-    if (!write || !part) return;
-    const id = learning?.cell ?? part.cells.find(id => !grades[part.zone].passed.includes(id)) ?? part.cells[0];
+    if (!write || !part || !selected) return;
+    // 从题号进来，整题看完回到答卷首个待作答位置。从答卷求助，始终回原空。
+    const cells = selected.groups.flat();
+    const id = learning?.cell ?? cells.find(id => !grades[part.zone].passed.includes(id)) ?? cells[0];
     const cell = paperCell(id);
     if (cell) openPad(cell);
   };
@@ -3193,12 +3199,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {part && voice && !pad && newLesson ? <LessonGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
           writeLabel={grades[part.zone].medal ? '看答卷' : written(part.zone) ? '接着写' : '我来写'}
-          onNext={start => {
-            const next = selected.parts.find(p => p.start === start);
-            if (next) setLearning({ key: next.key, cell: learning?.cell, past: [...(learning?.past ?? []), part.start] });
-          }}
+          onNext={nextPageGuide}
           onProgress={squareProgress} onLeave={leavePageGuide} />
         : part && voice && !pad ? <PageGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
+          past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}
           writeLabel={grades[part.zone].medal ? '看答卷' : written(part.zone) ? '接着写' : '我来写'}
           onProgress={squareProgress} onLeave={leavePageGuide} />
         : follow && !pad ? <SquareLesson tool={follow.tool} voice={follow.voice} index={squareAt}

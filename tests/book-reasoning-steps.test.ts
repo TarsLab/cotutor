@@ -3,9 +3,10 @@
  * 帮助进度，尤其不能把例题的示范记成孩子已经看过的变式答案。
  */
 import assert from 'node:assert/strict';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { cabinX, chess, extraTreesX, fingerTip, pairSlot, passengerX, treeX } from '../src/schema/book-reasoning-steps.ts';
+import { cabinX, chess, extraTreesX, fingerTip, passengerX, treeX } from '../src/schema/book-reasoning-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
@@ -18,7 +19,7 @@ for (const zone of zones) {
     const frames = lessonFrames(zone, part.start);
     assert.ok(frames.length >= 3, part.key);
     assert.deepEqual(pageCues(zone, part.start), [...new Set(frames.flatMap(f => [f.speech, ...f.counts ?? []]))]);
-    assert.equal(frames.at(-1)!.next?.start, parts[i + 1]?.start);
+    assert.equal(nextGuideStart(zone, part.start), parts[i + 1]?.start);
     const seen = new Set<string>();
     for (const [j, f] of frames.entries()) {
       assert.equal(f.step, j);
@@ -27,7 +28,7 @@ for (const zone of zones) {
       assert.equal(f.phase === 'fill', j === frames.length - 1);
       assert.equal(!!f.action, !f.demo);
       assert.equal(!!f.demo, f.phase === 'fill');
-      const action = f.action ?? f.next?.action;
+      const action = f.action;
       if (action) {
         const { from } = action;
         const to = action.gesture === 'tap' ? from : action.to;
@@ -53,8 +54,7 @@ assert.deepEqual(demo('78-1.1', 1), ['四九三十六', '4 × 9 = 36']);
 assert.doesNotMatch(pageCues('78-1.1').join(''), /五九|七九|四十五|六十三/);
 const paired = pageParts('78-1.2');
 for (const [i, n] of [2, 9, 3, 8, 4, 7, 5, 6].entries()) {
-  const frames = at('78-1.2', i);
-  if (i < 7) assert.deepEqual(frames.at(-1)!.next?.action.from, pairSlot(i + 1));
+  assert.equal(at('78-1.2', i).at(-1)!.action, undefined);
   assert.deepEqual(revealedAnswers(paired[i], 0), paired.slice(0, i).flatMap(p => p.cells));
   const result = demo('78-1.2', i);
   assert.equal(result.at(-1), n + ' × 9 = ' + 9 * n);

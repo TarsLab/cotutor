@@ -3,6 +3,7 @@
  * 尤其防止第一幅借用了第二组的答卷位置，就提前算作孩子看过第二组答案。
  */
 import assert from 'node:assert/strict';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { countY, jumpY, multipleSlot, multipleX, unitX } from '../src/schema/book-multiples-steps.ts';
@@ -26,19 +27,19 @@ for (const zone of [...lessons.map(l => l[0]), '75-2']) {
       assert.equal(f.phase === 'fill', j === frames.length - 1);
       assert.equal(!!f.demo, f.phase === 'fill');
       assert.ok(f.speech && f.summary.includes(f.title) && f.summary.includes(f.caption));
-      const a = f.action ?? f.next?.action;
+      const a = f.action;
       if (a) {
         const to = a.gesture === 'tap' ? a.from : a.to;
         for (const [x, y] of [a.from, to]) assert.ok(x > 0 && x < 800 && y > 0 && y < 340);
         if (a.gesture !== 'tap') assert.ok(Math.hypot(to[0] - a.from[0], to[1] - a.from[1]) > 45);
       }
-      if (f.next) assert.ok(f.demo && !f.action && f.next.action.gesture === 'tap');
+      if (f.demo) assert.equal(f.action, undefined);
       const shown = revealedAnswers(part, j)!;
       assert.ok(shown.every(id => parts.slice(0, i + 1).some(p => p.cells.includes(id))), part.key);
       assert.ok([...seen].every(id => shown.includes(id)));
       for (const id of shown) seen.add(id);
     }
-    assert.equal(frames.at(-1)!.next?.start, parts[i + 1]?.start);
+    assert.equal(nextGuideStart(zone, part.start), parts[i + 1]?.start);
     if (zone !== '75-2' && !i) assert.equal(seen.size, 0);
     else if (zone === '77-1' && i === 9) assert.ok([...seen].every(id => id.includes('数轴')));
     else assert.ok(part.cells.every(id => seen.has(id)), part.key);
@@ -65,7 +66,7 @@ for (const [zone, k, facts] of lessons) {
     } else {
       assert.deepEqual(second.action, { gesture: 'swipe', from: [multipleX(k, i), jumpY], to: [multipleX(k, n), jumpY] });
     }
-    if (n < k) assert.deepEqual(last.next?.action.from, multipleSlot(k, n + 1));
+    assert.equal(last.action, undefined);
     if (n > 1) {
       assert.equal(multiply.caption, i * k + ' + ' + k + ' = ' + v);
       assert.ok(!revealedAnswers(part, multiply.step)!.includes(part.cells.at(-1)!));

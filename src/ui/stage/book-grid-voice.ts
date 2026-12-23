@@ -10,7 +10,7 @@ export class GridVoice {
   private readonly tutor: string;
   private readonly queue: { text: string; done(): void }[] = [];
   private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
-  private lesson?: { zone: string; start: number; cues: string[] };
+  private lesson?: { zone: string; start: number; cues: string[]; firstCue: number };
   private loading?: AbortController;
   private bell?: GainNode;
   private disposed = false;
@@ -24,12 +24,12 @@ export class GridVoice {
     this.tutor = tutor;
   }
 
-  prepare(zone: string, start: number) {
-    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start)) return;
+  prepare(zone: string, start: number, firstCue = 0) {
+    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start && this.lesson.firstCue === firstCue)) return;
     this.stop();
     this.unlock();
-    this.lesson = { zone, start, cues: pageCues(zone, start) };
-    this.preload(0);
+    this.lesson = { zone, start, cues: pageCues(zone, start), firstCue };
+    this.preload(firstCue);
   }
 
   private load(text: string, params: Record<string, string>) {
@@ -188,7 +188,7 @@ export class GridVoice {
     };
     // 开场和交卷时没有提前取音的机会，留足服务端的 8 秒合成时间。
     // 已预取的后续短句仍然只等一小会，超时或离开后不在下一步补播。
-    const opening = !this.lesson || this.lesson.cues[0] === text;
+    const opening = !this.lesson || this.lesson.cues[this.lesson.firstCue] === text;
     cancelTimer = this.after(opening ? 8500 : 3200, stop);
     void clip.then(buffer => {
       if (this.cancel !== stop) return;

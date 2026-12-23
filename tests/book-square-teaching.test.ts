@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { BookPracticePositionSchema, type BookPracticePosition } from '../src/schema/index.ts';
+import { BookPracticePositionSchema, type BookPracticePosition, type ZonePage } from '../src/schema/index.ts';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { pageParts, SQUARES_CELLS } from '../src/schema/book-squares.ts';
+import { pageParts, PAGE_STARTS, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
@@ -66,14 +68,66 @@ for (const phase of ['write', 'submitted', 'slide'] as const)
 assert.equal(squareContext(position(2, { phase: 'move', reviewStart: 5 }), pages), undefined);
 check('回看前一幅方格图时用该图的备课和批改记录，同时保留当前切拼进度', true);
 
-function review(zone: string, index: number, reviewStart?: number) {
-  const part = pageParts(zone)[index], frame = lessonFrames(zone, part.start)[0];
-  const page = source.find(p => p.zones.some(q => q.id === zone || q.children?.some(c => c.id === zone)))!;
-  const { id, kind, box, explanation, regions, teacher } = page.zones.flatMap(q => [q, ...q.children ?? []]).find(q => q.id === zone)!;
-  const square = { cell: part.cells[0], phase: frame.phase, step: frame.step, reviewStart };
-  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square });
-  return squareContext(pos, [{ page: page.page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] }]);
+function guideSheet(id: string): ZonePage {
+  const { page, kind, method, starts, groups } = bookPlan(id)!;
+  const q = source.find(p => p.page === page)?.zones.flatMap(z => [z, ...z.children ?? []]).find(z => z.id === id);
+  if (q) {
+    const { box, explanation, regions, teacher } = q;
+    return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
+  }
+  // 第 34、39、42 页不在单元包里。用真实的起点与格名，给每个入口单独的备课标记。
+  assert.ok([34, 39, 42].includes(page - 5), id);
+  const parts = starts.map(i => ({
+    hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
+    approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
+  }));
+  return { page, zones: [{
+    id, kind, label: id, box: [0, 0, 800, 200],
+    teacher: { teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
+    regions: groups.flat().map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
+    explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
+      (_, i) => ({ say: '看图', hit: parts[starts.indexOf(i)]?.hit })) }] },
+  }] };
 }
+const lessons = Object.keys(PAGE_STARTS).map(guideSheet);
+function review(zone: string, index: number, reviewStart?: number) {
+  const part = pageParts(zone)[index];
+  const frame = pageGuide(zone, part.start)?.frames[0] ?? lessonFrames(zone, part.start)[0];
+  const progress = zone === SQUARES_ZONE ? { phase: 'ready' } : { phase: frame.phase, step: frame.step };
+  const square = { cell: part.cells[0], ...progress, reviewStart };
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square });
+  return squareContext(pos, lessons);
+}
+let pairs = 0;
+for (const { zones: [q] } of lessons) {
+  const starts = PAGE_STARTS[q.id], steps = q.explanation!.methods[0].steps;
+  for (const old of starts) {
+    const reachable = new Set<number>();
+    for (let next = nextGuideStart(q.id, old); next !== undefined; next = nextGuideStart(q.id, next)) {
+      assert.ok(next > old && !reachable.has(next) && starts.includes(next), q.id);
+      reachable.add(next);
+    }
+    for (const [i, now] of starts.entries()) {
+      const ctx = review(q.id, i, old), location = q.id + ' 从 ' + now + ' 回看 ' + old;
+      if (!reachable.has(now)) {
+        assert.equal(ctx, undefined, location);
+        continue;
+      }
+      pairs++;
+      assert.ok(ctx, location);
+      assert.ok(ctx.where.includes('在回看「' + steps[old].hit + '」') && ctx.where.includes('讲解停在「' + steps[now].hit + '」'), location);
+      const notes = ctx.teacher.filter(t => t.startsWith('本问「'));
+      assert.ok(notes.length === 1 && notes[0].includes('「' + steps[old].hit + '」'), location);
+    }
+  }
+}
+assert.equal(lessons.length, 44);
+assert.equal(pairs, 520);
+assert.equal(review('42-2', 2, 0), undefined);
+assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
+assert.equal(review('39-1', 1, 0), undefined);
+assert.match(review('39-1', 2, 0)!.where, /每只分 3 个苹果/);
+check('同题只回看能接讲到当前画面的入口，总讲与重复专讲不串页', true);
 const chess = review('80-1.5', 4, 4)!;
 assert.equal(chess.cell, '85.80-棋乘3');
 assert.match(chess.where, /回看「棋图三」.*9 \+ 7 = 16.*停在「棋图五」/);
@@ -81,9 +135,9 @@ assert.match(chess.teacher.join(''), /竖着4颗.*3颗.*7颗/);
 assert.doesNotMatch(chess.teacher.join(''), /棋图五/);
 assert.match(review('80-1.5', 4)!.teacher.join(''), /棋图五/);
 for (const badStart of [1, 8, 10, 14]) assert.equal(review('80-1.5', 4, badStart), undefined);
-assert.equal(review('80-1.2', 1, 0), undefined);
+assert.match(review('80-1.2', 1, 0)!.where, /一共贴多少张.*9 × 4 = 36/);
 assert.match(review('75-2', 2, 0)!.where, /五八.*四十/);
-check('看棋图三时老师知道7颗的来源，回到棋图五才恢复该问。拒绝非起点、当前、未来或未接排的题目', true);
+check('看棋图三时老师知道7颗的来源，回到棋图五才恢复该问。拒绝非起点、当前或未来的小问', true);
 
 const sample = review('75-1', 1, 0)!;
 assert.equal(sample.cell, undefined);
@@ -92,7 +146,10 @@ assert.equal(review('75-1', 1)!.cell, '80.75-格0');
 assert.match(sample.where, /回看「花朵一」.*一八得八.*停在「二个八」/);
 assert.equal(review('75-1', 2, 2)!.cell, '80.75-格0');
 assert.match(review('75-1', 5, 4)!.where, /三个八.*三八二十四.*六个八/);
-check('第一朵花只是示例，不能把第二组的答题记录挂在示例上', true);
+for (const id of ['73-4', '77-1', '78-1.1', '78-2', '80-1.2', '82-3']) assert.equal(review(id, 1, 0)!.cell, undefined, id);
+assert.equal(review('77-1', 9)!.cell, undefined);
+assert.equal(review('77-1', 9, 15)!.cell, pageParts('77-1')[8].cells[0]);
+check('书上示例、看规律、换数、换卡和自拟问题都不借独立作答的批改记录', true);
 
 const sheets = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
 const sha = 'a'.repeat(64), revision = kidBookLines(sha, sheets, pages).revision;
@@ -135,5 +192,10 @@ assert.match(current(parts[12], { phase: 'submitted' })!.where, /提交整张手
 assert.match(current(parts[15], { phase: 'group', step: 1 })!.where, /先减后添/);
 assert.match(current(parts[15], { phase: 'submitted', closed: true }, '81.76-格7')!.where, /最下方算式.*收起前.*本组已交/);
 assert.match(current(parts.at(-1)!, { phase: 'jump', step: 5 })!.where, /每次减8.*已跳5步.*当前位置24/);
+const previousJump = current(parts.at(-1)!, { phase: 'jump', step: 6, reviewStart: 3 })!;
+assert.match(previousJump.where, /回看「上4」.*三十五.*停在「下9」.*已跳6步.*当前位置16/);
+assert.equal(previousJump.cell, '81.76-数列上2');
+assert.equal(current(parts.at(-1)!, { phase: 'jump', step: 7, reviewStart: 3 }), undefined);
+assert.equal(current(parts.at(-1)!, { phase: 'write', reviewStart: 3 }), undefined);
 check('琴键区分两种键，添减整组区分上下空，反向跳只给老师实际走到的一步', true);
 done();

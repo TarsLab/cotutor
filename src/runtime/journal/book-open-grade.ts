@@ -109,10 +109,33 @@ const unavailable = (): RowResult => ({ verdict: 'unavailable' });
 // 只检查用数有来源，不匹配问句。允许把总张数或平均每行张数先算出，再用到下一步。
 function grounded(given: number[], question: string, expr: string) {
   const numbers = (expr.match(/\d+/g) ?? []).map(Number);
-  const text = question.normalize('NFKC').replaceAll('两', '二');
+  const text = question.normalize('NFKC').replace(/一共|一起/g, '').replaceAll('两', '二');
   const supplied = new Set(text.match(/\d+|[一二三四五六七八九十]+/g));
   return numbers.length > 1 && (!given.length || numbers.some(n => given.includes(n))) &&
     numbers.every(n => given.includes(n) || (given.length > 0 && n === 1) || supplied.has(String(n)) || supplied.has(num(n)));
+}
+
+// 直接问鸡鸭两群的关系时，按原题复算。鸡的只数与两群的差恰好都是九，还要核对用了哪种运算。
+// 另加了数量、分组或只问其中一种的，保留开放题的条件核对。
+function poultryMatches(question: string, unit: string, expr: string, result: number) {
+  const text = wording(question).replace(/一共|一起/g, '共');
+  if (!text.includes('鸡') || !text.includes('鸭') || /[\d一二三四五六七八九十两每各]|平均|如果|假如/.test(text)) return true;
+  const kinds = /(?:几|多少)种|种类|品种/.test(text);
+  const [chickens, ducks] = kinds ? [2, 3] : [3 + 6, 3 * 6];
+  const matches = (op: string, expected: number) => expr.includes(op) && result === expected;
+  if (/(?:几|多少)倍/.test(text)) {
+    if (/鸭.*是.*鸡.*倍|鸡.*倍.*是.*鸭/.test(text)) return unit === '倍' && matches('÷', ducks / chickens);
+    if (/鸡.*是.*鸭.*倍|鸭.*倍.*是.*鸡/.test(text)) return false;
+    return true;
+  }
+  const expectedUnit = kinds ? '种' : '只';
+  if (/(?:多|少|差)(?:出|了)?(?:多少|几)/.test(text)) {
+    if (/鸡.*比.*鸭.*多(?:出|了)?(?:多少|几)|鸭.*比.*鸡.*少(?:了)?(?:多少|几)/.test(text)) return false;
+    return unit === expectedUnit && matches('-', ducks - chickens);
+  }
+  if (/(?:共|合起来|加起来|合计|总数|总计).*(?:多少|几)|[鸡鸭](?:和|与|跟)?[鸡鸭]有?(?:多少|几)(?:只|种)/.test(text))
+    return unit === expectedUnit && matches('+', chickens + ducks);
+  return true;
 }
 
 // 图中乘法的两个因数不能只看积。问小块时，可数每个蛋糕的全部六块，也可以只数其中的三块。
@@ -145,8 +168,10 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   const written = compact(row.written);
   const match = /^(?:(.+)=)?(\d+)(?:\(([\p{L}]+)\)|([\p{L}]+))?$/u.exec(written);
   const formula = match?.[1], value = match?.[2], suffix = match?.[3] ?? match?.[4];
-  const kind = problem.units.findIndex(units => units.includes(row.unit));
   const preferred = questionUnit(question);
+  // 明确问价时「十二块」也表示十二元。其余生活题里「块」可以是糖果等物品的量词。
+  const asUnit = (s: string) => problem === life && (preferred === '块钱' || preferred === '元') && s === '块' ? '元' : s;
+  const kind = problem.units.findIndex(units => units.includes(asUnit(row.unit)));
   // 「多少个小块」里的「个」只是泛指。预印仅帮忙选用同类量词，不决定所求的量或解法。
   const unit = preferred && problem.units[kind]?.includes(preferred) ? preferred : row.unit;
   const display = { unit, ...(!product && suffix && { handwrittenUnit: true }) };
@@ -161,13 +186,7 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   if (problem === life && !/[×÷]/.test(expr)) return unavailable();
   const count = product ? factors(expr, kind === 1) : undefined;
   if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
-  // 不带新条件的合计和比较可从原题直接复算。其余问法按模型给出的题意和列式核对。
-  if (problem === poultry && /鸡/.test(question) && /鸭/.test(question) && !/[\d一二三四五六七八九十两]/.test(question.replaceAll('一共', ''))) {
-    const expected = /(?:多|少|差)(?:多少|几)只/.test(question) ? 9
-      : /(?:一共|合起来|总共).*(?:多少|几)只/.test(question) ? 27
-      : /(?:一共|合起来|总共).*(?:多少|几)种/.test(question) ? 5 : undefined;
-    if (expected !== undefined && result !== expected) return unavailable();
-  }
+  if (problem === poultry && !poultryMatches(question, unit, expr, result)) return unavailable();
   const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
   if (count) {
     const actual = formula && factors(formula, kind === 1);
@@ -184,7 +203,7 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
     }
     return fail('answer', '你问的是' + what + '，答数还没对上。');
   }
-  if ((suffix && !problem.units[kind].includes(suffix)) || row.verdict === 'unit')
+  if ((suffix && !problem.units[kind].includes(asUnit(suffix))) || row.verdict === 'unit')
     return fail('unit', problem === life ? '生活题的单位需要订正，答句要用“' + unit + '”。' : '你问的是' + what + '，手写的单位需要订正。');
   if (row.verdict !== 'correct') return unavailable();
 

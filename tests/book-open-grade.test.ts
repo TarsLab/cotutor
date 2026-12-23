@@ -44,7 +44,8 @@ assert.doesNotMatch(batch[1].reason!, /12|[?？]/);
 assert.equal(batch[1].value, undefined);
 
 async function check(row: typeof first, zone = pose) {
-  const cells = zone === cake ? ['答一'] : questions[row.index].cells;
+  // 混合卷里只交最后的自拟问题，沿用第一组模拟框，但保留原题的小问序号。
+  const cells = zone === cake ? ['答一'] : questions[zone === pose ? row.index : 0].cells;
   const [result] = await readOpenPaper(zone, [{ index: row.index, cells, question: row.question }], '模拟',
     async () => seen(row), paper);
   assert.doesNotMatch(result.reason ?? '', /[?？]/);
@@ -98,6 +99,38 @@ for (const [written, verdict] of [['21', 'equation'], ['1×21=21', 'equation'], 
   ['3×7=20', 'calculation'], ['3×7=21（块）', 'unit'], ['?', 'unclear']])
   assert.equal((await check({ ...fruit, written }, cake)).verdict, verdict, written);
 assert.notEqual((await check({ ...fruit, expression: '7×6', written: '7×6=42' }, cake)).verdict, 'correct');
+
+const life = { ...first, index: 3, question: '一个苹果3元，买4个苹果要花几块钱？', expression: '3×4', written: '12元', unit: '元' };
+const money = await check(life, '95-1');
+assert.equal(money.verdict, 'correct');
+assert.equal(money.unit, '块钱');
+assert.equal((await check({ ...life, written: '12块钱' }, '95-1')).verdict, 'correct');
+assert.equal((await check({ ...life, written: '12块', unit: '块' }, '95-1')).verdict, 'correct');
+assert.equal((await check({ ...life, written: '12角' }, '95-1')).verdict, 'unit');
+assert.equal((await check({ ...life, question: '每盒有3块糖，4盒一共有多少块？', written: '12块', unit: '块' }, '95-1')).verdict, 'correct');
+assert.equal((await check({ ...life, question: '每盒有6支笔，买了三盒，一共有多少支？', expression: '1×6', written: '6', unit: '支' }, '95-1')).verdict,
+  'unavailable', '“一共”不能提供乘数一');
+
+// 模型可能把错误的列式、答数和判定一起返回。换问法也要按原题复核，不能只验算等式。
+for (const [question, unit, expression, written, wrong, answer] of [
+  ['鸡和鸭共有多少只？', '只', '9+18', '27', '18-9', '9'],
+  ['鸡和鸭有多少只？', '只', '3+6+3×6', '27', '18-9', '9'],
+  ['刘奶奶一共养了多少只鸡和鸭？', '只', '18+9', '27', '18-9', '9'],
+  ['鸡和鸭合起来有几种？', '种', '2+3', '5', '18+9', '27'],
+  ['鸡比鸭少几只？', '只', '18-9', '9', '3+6', '9'],
+  ['鸭比鸡多了多少只？', '只', '3×6-(3+6)', '9', '18+9', '27'],
+  ['鸡和鸭相差几种？', '种', '3-2', '1', '18-9', '9'],
+  ['鸭的只数是鸡的几倍？', '倍', '18÷9', '2', '18-9', '9'],
+  ['鸭是鸡的多少倍？', '倍', '(3×6)÷(3+6)', '2', '3-1', '2'],
+]) {
+  const row = { index: 2, question, unit, expression, written, verdict: 'correct' };
+  assert.equal((await check(row, '98-3')).verdict, 'correct', question);
+  assert.equal((await check({ ...row, expression: wrong, written: answer }, '98-3')).verdict, 'unavailable', question);
+  assert.equal((await check({ ...row, unit: '组' }, '98-3')).verdict, 'unavailable', question);
+  assert.equal((await check({ ...row, written: written + '组' }, '98-3')).verdict, 'unit', question);
+}
+const farm = { ...first, index: 2, question: '鸡和鸭一共卖掉3只，还剩多少只？', expression: '9+18-3', written: '24', unit: '只' };
+assert.equal((await check(farm, '98-3')).verdict, 'correct', '新条件改变了所求，不能按原题合计批改');
 
 // 2026-12-23 千问在一份含错单位和错答数的模拟答卷上先附了解释，再给出完整 JSON。
 const wrong = seen({ ...first, written: '6 张', verdict: 'unit' }, { ...second, written: '5', verdict: 'calculation' });

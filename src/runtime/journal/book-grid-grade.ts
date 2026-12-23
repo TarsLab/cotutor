@@ -176,7 +176,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     else if ((style === 'equation' || style === 'mixed') && /^\d{1,2}[×÷xX*/]\d{1,2}=\d{1,2}$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
     // 算式格里只写了得数，能读清也仍然缺算式。单独重交和同组交卷应给出相同结论。
     else if (style === 'equation' && /^\d{1,2}$/.test(text)) result[i] = text;
-    else if (style === 'digits' && /^\d+$/.test(line)) result[i] = line;
+    else if (style === 'digits' && /^\d+$/.test(text)) result[i] = text;
   });
   return result;
 }

@@ -262,7 +262,8 @@ async function measuredPractice() {
   assert.equal(accepted.medal, true);
   const sums = await exercise('97-3', ['55', '80', '78', '54', '8', '16']);
   await sums.save(sums.items);
-  const carry = await sums.submit(sums.items, async () => seen('55\n80\n78\n54\n18\n16'));
+  const carry = await sums.submit(sums.items, async () => seen('５５\n80\n78\n54\n１８\n16'));
+  assert.equal(carry.verdict, 'retry', '全角数字可逐格核对，错数仍须订正');
   assert.deepEqual(carry.corrections, [sums.ids[4]]);
   assert.match(gradeComment(sums.rule, carry)!, /第五道算式/);
   const compare = await exercise('97-4', ['2', '2']);
@@ -270,7 +271,7 @@ async function measuredPractice() {
   assert.equal((await compare.submit(compare.items, async () => seen('2\n2'))).medal, true);
   const measurement = await exercise('97-5', ['4', '9']);
   await measurement.save([measurement.items[1]]);
-  const lower = await measurement.submit([measurement.items[1]], async () => seen('9'));
+  const lower = await measurement.submit([measurement.items[1]], async () => seen('９'));
   assert.deepEqual(lower.passed, [measurement.ids[1]]);
   assert.equal(lower.medal, false);
   await measurement.save([measurement.items[0]]);

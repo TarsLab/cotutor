@@ -31,3 +31,17 @@ assert.equal(drag(86, 200).accepted, false);
 const back = guideMotion(point(100), point(0), point(60));
 assert.deepEqual(back(30, 10), { fraction: .5, accepted: true });
 assert.equal(back(75, 5).accepted, false);
+
+// 手机上从短箭头的中段接手，到终点可能只剩八九个像素。
+const short = guideMotion(point(0), point(17), point(8.5));
+assert.equal(short(8.5, 0).accepted, false);
+assert.equal(short(3, 0).accepted, false);
+assert.equal(short(14, 0).accepted, false);
+assert.equal(short(17, 50).accepted, false);
+assert.deepEqual(short(17, 0), { fraction: 1, accepted: true });
+const north = guideMotion(point(40, 19), point(40), point(40, 9.5));
+assert.equal(north(40, 1).accepted, true);
+assert.equal(north(40, 19).accepted, false);
+// 从短箭头开头起手、长箭头接近终点才起手，仍须有足够的位移。
+assert.equal(guideMotion(point(0), point(17), point(0))(9, 0).accepted, false);
+assert.equal(guideMotion(point(0), point(80), point(76))(85, 0).accepted, false);

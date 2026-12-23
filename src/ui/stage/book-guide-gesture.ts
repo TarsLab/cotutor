@@ -28,7 +28,9 @@ export function guideMotion(from: Position, to: Position, down: Position) {
   // 从小手走到的地方接着滑，剩余距离也能走完整段。从标记外起手时按原跨度算。
   const offset = along(down.x - from.x, down.y - from.y);
   const travel = offset > 0 && offset < span ? Math.max(.25 * span, span - offset) : span;
-  const threshold = Math.max(10, Math.min(36, travel * .28));
+  // 手机短箭头中途接手时，允许滑到终点前一像素松手，仍排除轻点时的微小抖动。
+  const minimum = Math.max(6, Math.min(10, travel - 1));
+  const threshold = Math.max(minimum, Math.min(36, travel * .28));
   // 倒跳的后半段弧线很陡，手指向下的同时仍有向前的位移。
   return (x: number, y: number) => {
     const advance = along(x - down.x, y - down.y);

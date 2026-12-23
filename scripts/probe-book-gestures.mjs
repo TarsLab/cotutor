@@ -116,6 +116,20 @@ try {
   await page.locator('.bk-page-guide[data-step="0"][data-paused=false] .bk-touch-cue').waitFor();
   await drag(column.from, column.to);
   await page.locator('.bk-page-guide[data-step="1"]').waitFor();
+  // 手机上的短箭头，从中点到终点还不到十像素。点按、反向和取消都不能算完成。
+  for (const width of [375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(w => innerWidth === w, width);
+    for (const move of [['42-1', 0, 1], ['42-1', 2, 0], ['98-1', 2, 0]]) {
+      const { from, to } = await show(move);
+      await page.touchscreen.tap(from.x, from.y);
+      await drag(from, { x: 2 * from.x - to.x, y: 2 * from.y - to.y });
+      if (touch) await drag(from, to, 'cancel');
+      await page.locator('.bk-page-guide[data-step="' + move[2] + '"] .bk-touch-cue').waitFor();
+      await drag(from, to);
+      await page.locator('.bk-page-guide[data-step="' + (move[2] + 1) + '"]').waitFor();
+    }
+  }
   // 琴键示范沿用全宽纸，两侧都要给头像和对白留下位置。
   const actions = await page.evaluate(() => window.probe.piano());
   for (let i = 0; i < actions; i++) await page.locator('.bk-page-action').evaluate(el => el.click());

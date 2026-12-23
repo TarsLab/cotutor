@@ -1,6 +1,7 @@
 /* 数量关系题的原条件和独立答卷。窄屏上的算式可独占一行，口述问题沿用整行回显。 */
 .bk-relation-paper {
-  display:flex; flex-direction:column; text-align:center; gap:clamp(10px,1.8vh,24px);
+  /* WebKit 的纵向 flex 会拉长用 min() 限宽的图，单列网格让原图和圈记按同一比例缩放。 */
+  display:grid; grid-template-columns:minmax(0,1fr); text-align:center; gap:clamp(10px,1.8vh,24px);
   padding-bottom:2em; text-wrap:pretty;
 }
 .bk-relation-tags,.bk-relation-price,.bk-relation-work {

@@ -1,0 +1,22 @@
+/* 每行把原题的条件留在对应算式旁。窄屏先换行，保留完整的原图和作答格。 */
+.bk-division-work .bk-relation-expr { margin-inline:auto; }
+.bk-division-work .bk-lesson-statement { gap:.1em; }
+.bk-division-work .bk-lesson-picture { max-width:min(100%,31em); }
+.bk-division-row { display:flex; justify-content:center; flex-wrap:wrap; align-items:center; gap:.5em 1.4em; }
+.bk-division-row .bk-relation-expr { margin:0; }
+.bk-division-dots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5em; }
+.bk-division-dots .bk-lesson-picture { margin-block:1em; }
+.bk-division-matrix {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(9em,100%),1fr));
+  gap:1.2em .3em; font:500 clamp(19px,2.8vw,36px)/1.25 -apple-system,sans-serif;
+}
+.bk-division-matrix .bk-reason-line { gap:.18em; }
+.bk-division-matrix .bk-blank-target { width:var(--blank); }
+.bk-lesson-paper[data-task=operators] .bk-division-matrix .bk-blank-target {
+  border-radius:50%; box-shadow:inset 0 0 0 1.5px #82969c;
+}
+@media (max-width:600px) {
+  .bk-division-dots { grid-template-columns:1fr; }
+  .bk-division-work .bk-lesson-statement { gap:.05em; }
+  .bk-division-matrix { font-size:clamp(16px,4.3vw,20px); }
+}

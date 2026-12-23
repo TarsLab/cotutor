@@ -2,6 +2,7 @@
  * 讲稿、书写和批改共用的作答顺序。独立练习可以换一个例子，可以在原书横线旁
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
+import { sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { productRows } from './book-connections.ts';
 import type { GuideActivity } from './book-activity-source.ts';
@@ -36,6 +37,7 @@ export const assignments: Record<ReasoningTask, Assignment> = {
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {
   if (p.extra) return [];
+  if (p.layout === 'sharingLesson') return p.groups.flat().slice(0, sharingLayouts[p.task].printed);
   if (p.layout === 'relations') {
     const ids = p.groups.flat();
     return relationLayout(p.model).printed.map(i => ids[i]);

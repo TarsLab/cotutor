@@ -59,11 +59,11 @@ export const sortCards = [
   card('长方形', '蓝', -19), card('三角形', '粉'), card('正方形', '粉', -14), card('长方形', '黄', 14),
 ];
 
-export function encodeMatch(index: number): [number, number][][] {
-  return Number.isInteger(index) && index >= 0 && index < matchRhymes.length ? [[[998, index]]] : [];
+export function encodeMatch(index: number, choices = matchRhymes.length): [number, number][][] {
+  return Number.isInteger(index) && index >= 0 && index < choices ? [[[998, index]]] : [];
 }
-export function decodeMatch(ink?: [number, number][][]): number {
+export function decodeMatch(ink?: [number, number][][], choices = matchRhymes.length): number {
   if (ink?.length !== 1 || ink[0].length !== 1 || ink[0][0][0] !== 998) return -1;
   const index = ink[0][0][1];
-  return Number.isInteger(index) && index >= 0 && index < matchRhymes.length ? index : -1;
+  return Number.isInteger(index) && index >= 0 && index < choices ? index : -1;
 }

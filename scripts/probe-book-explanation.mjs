@@ -9,6 +9,7 @@
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
  * --squares --lesson-page 页码 验题目索引已收录的整页跟学与独立交卷。73～83 以外需 --pack 传整册讲稿，76 另用 --page76。
+ * 第 30～33、35～38、40、41、46～48 页验平均分、选图、算式与连线。只跟学的栏目转屏保留示范，操作题重进保留选择。
  * 第 43～45、99 页验分组、比较价格、仿写、按算式提问和自拟问题，第 100 页逐个点选自评入口。--batch 跳过可交卷题的跟学。
  * 第 75 页验题面滚动、末格避让、转屏、三八错一式、四八漏数轴和订正。加 --direct-75 从原书空格直接写，
  * Chromium 不加 --ink-http 时会先按住提问、松手立即交卷，检查没听过跟学也能播放第一句讲评。
@@ -33,7 +34,7 @@ import { basename, join, resolve } from 'node:path';
 import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.mjs';
 import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
-import { relationAnswers, probeRelations } from './_book-relations.mjs';
+import { paperAnswers, probeLessonPage } from './_book-lesson-page.mjs';
 import { activities } from '../src/schema/book-activity-data.ts';
 import { pageAnswers, probePage76 } from './_book-page76.mjs';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -50,7 +51,7 @@ const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
 const plans = Object.values(activities);
 const lessonPages = [...new Set(plans.map(p => p.page - 5))].filter(n => n !== 76).sort((a, b) => a - b);
-const relations = plans.some(p => p.page - 5 === mathPage && p.layout === 'relations');
+const wholePage = plans.some(p => p.page - 5 === mathPage && ['relations', 'sharingLesson'].includes(p.layout));
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');
@@ -69,7 +70,7 @@ const temp = probeDir('cotutor-probe-math-book-');
 const transcript = squares ? '老师，我这一步怎么想' : process.argv.includes('--mark') ? '老师，我圈到哪里了'
   : process.argv.includes('--garden') ? '老师，这一朵也要数进去吗' : '老师，为什么要除以二';
 const service = await pageService(temp, { sandbox: true, mathTextbook: resolve(file), transcript, audioMs: 180,
-  mathPage, mathTitle, squareAnswers: relations ? relationAnswers(mathPage) : mathPage ? lessonAnswers(mathPage)
+  mathPage, mathTitle, squareAnswers: wholePage ? paperAnswers(mathPage) : mathPage ? lessonAnswers(mathPage)
     : page76 ? pageAnswers.slice() : squares ? ['?', '31', '32', '32', '25'] : undefined });
 let browser, checkImages, kidPage;
 try {
@@ -396,7 +397,7 @@ async function probe() {
   if (mathPage) {
     allowMaterial.resolve();
     try {
-      const run = relations ? probeRelations : probeLesson;
+      const run = wholePage ? probeLessonPage : probeLesson;
       return await run({ page, stage, shot, engine, tile, mathPage, tapBox, bookPoint, dragGrid, failures,
         speak: inkHttp ? undefined : speak, sheet: material.find(p => p.page === mathPage + 5) });
     } catch (error) {

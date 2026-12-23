@@ -2,6 +2,7 @@
  * 操作答卷使用书页已有的原笔通道。分割线按网格交点存，算式卡按原题的矢量字形存。
  * 重进时从可见内容反查操作，不保存答案、对错或需要另行同步的卡片序号。
  */
+import { sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
 import { reviewCards, reviewPlan, type ReviewQuestion } from './book-review.ts';
 
@@ -12,7 +13,7 @@ export const splitGrid = { cols: 4, rows: 2 } as const;
 export function operationFor(zone: string): Operation | undefined {
   return reviewPlan(zone)?.operation;
 }
-export const operationPaper = (zone: string) => !!operationFor(zone);
+export const operationPaper = (zone: string) => !!operationFor(zone) || !!sharingOperation(zone);
 
 type Grid = { cols: number; rows: number };
 export function cutInk(cuts: Cut[], grid: Grid = splitGrid): OperationInk {

@@ -10,6 +10,7 @@ import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
 import { connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { sharingLessonSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
 import { relationSteps, type RelationPicture } from './book-relation-steps.ts';
 import { practiceSteps, type PracticePicture } from './book-practice-steps.ts';
 import { studySteps, type StudyPicture } from './book-study-steps.ts';
@@ -30,6 +31,7 @@ export type LessonPicture =
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
+  | SharingLessonPicture
   | RelationPicture
   | PracticePicture
   | ArithmeticPicture
@@ -314,6 +316,11 @@ function dotFacts(rows: number, cols: number, index: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
+  if (relation?.layout === 'sharingLesson') {
+    // 自选口诀和自由分点的示范只举一种可能，答卷仍由孩子自己决定。
+    if (relation.task === 'stories' || relation.task === 'divideDots') return [];
+    return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
+  }
   if (relation?.layout === 'relations') {
     const i = relation.starts.indexOf(part.start);
     if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
@@ -389,6 +396,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'sharingLesson') return sharingLessonSteps(p, i);
   if (p?.layout === 'relations') return relationSteps(p, i);
   if (p?.layout === 'practice') return practiceSteps(p, i);
   if (p?.layout === 'review') return reviewSteps(p, i);

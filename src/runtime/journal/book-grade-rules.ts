@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
@@ -10,7 +11,7 @@ import { operationPaper } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -54,8 +55,9 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
   }
   const practice = practicePlan(zone);
-  if (practice || relationPlan(zone)) {
+  if (practice || relationPlan(zone) || sharingLessonPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
+    if (sharingOperation(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
     if (practice?.task === 'matchFacts') {
       const lines = missing.filter(id => rows.some(row => row[1] === id)).length;
       const left = [missing.length - lines, lines].map((n, i) => n ? count(n) + (i ? '条线' : '个得数') : '').filter(Boolean);
@@ -114,6 +116,10 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   const review = reviewPlan(rule.zone);
   const connection = connectionPlan(rule.zone);
   const practice = practicePlan(rule.zone);
+  if (first && sharingOperation(rule.zone)) {
+    const action = sharingOperation(rule.zone) === 'match' ? '连线' : '选择';
+    return action + '还要再看一看。' + note(rule.feedback?.retry);
+  }
   if (first && practice?.task === 'poultry') {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const where = (i < 2 ? '鸡' : '鸭') + '的' + (i % 2 ? '答数' : '算式');
@@ -217,7 +223,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -233,6 +239,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
+  const share = sharingLessonPlan(zone);
+  if (share) return share.groups.map(() => share.task === 'operators' || share.task === 'stools' ? 'square' : 'wide');
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
   const plan = divisionPlan(zone);
   if (plan?.layout === 'game' || activityPlan(zone)?.layout === 'dotFacts') return ['long'];
@@ -355,12 +363,14 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
-  if (config.layout === 'relations' || config.layout === 'practice' || config.layout === 'connections' || config.layout === 'review') {
-    const writes = method.steps.flatMap(s => s.write ?? []);
-    const expected = config.layout === 'relations' ? relationAnswers(config, writes)
-      : config.layout === 'practice' ? practiceAnswers(config, writes)
-      : config.layout === 'connections' ? connectionAnswers(config, writes) : reviewAnswers(config, writes);
-    return expected && { q, config, method, starts, expected };
+  const writes = () => method.steps.flatMap(s => s.write ?? []);
+  const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
+  switch (config.layout) {
+    case 'sharingLesson': return checked(sharingAnswers(config, writes()));
+    case 'relations': return checked(relationAnswers(config, writes()));
+    case 'practice': return checked(practiceAnswers(config, writes()));
+    case 'connections': return checked(connectionAnswers(config, writes()));
+    case 'review': return checked(reviewAnswers(config, writes()));
   }
   if (config.layout === 'study') {
     const ids = config.groups.flat(), expected = studyAnswers(config);
@@ -373,7 +383,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     }
     return { q, config, method, starts, expected };
   }
-  return { q, config, method, starts };
+  return { q, config, method, starts, expected: undefined };
 }
 
 /** 纯跟学栏目也要校对整套备课，但不能借一张零格答卷发勋章。 */
@@ -495,7 +505,7 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const complete = fields?.length === full.length;
   const operation = operationPaper(rule.zone);
   const review = reviewPlan(rule.zone);
-  if (operation ? !!fields : (practice || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
+  if (operation ? !!fields : (practice || sharingLessonPlan(rule.zone) || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;

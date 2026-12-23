@@ -6,17 +6,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createCanvas } from '@napi-rs/canvas';
-import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { encodeOral, questionUnit, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
-import { SquareGradeSchema, type HandInPaper, type SquareSubmission, type Zone } from '../src/schema/index.ts';
-import { guideOnly, gradingRows, receiptCells, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
-import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
+import { encodeOral, questionUnit } from '../src/schema/book-squares.ts';
+import { mathLesson, mathPaper, noLook as never } from './_book-math-paper.ts';
+import { guideOnly, receiptCells, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet } from '../src/runtime/journal/book-hand-in.ts';
 import { relationAnswers } from '../src/runtime/journal/book-relation-grade.ts';
-import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import type { Look } from '../src/scenes/look.ts';
 
 const root = await mkdtemp(join(tmpdir(), 'book-relations-'));
@@ -28,63 +24,23 @@ const open = (...rows: ReturnType<typeof row>[]): Look => async ({ prompt }) => 
   assert.match(prompt, /开放题/);
   return seen(JSON.stringify({ rows }));
 };
-const never: Look = async () => { throw Error('不应请求识图'); };
 
 function material(zone: string, printed: string[]) {
   const plan = bookPlan(zone);
   assert.ok(plan?.layout === 'relations', zone);
-  const { page, kind, method, starts, ...activity } = plan;
-  const ids = activity.groups.flat(), original = printedCells(activity);
+  const ids = plan.groups.flat(), original = printedCells(plan);
   assert.equal(original.length, printed.length, zone);
   const writes = original.map((at, i) => ({ at, text: printed[i] }));
   assert.equal(relationAnswers(plan, writes)?.length, ids.length, zone);
   if (writes.length) assert.equal(relationAnswers(plan, [{ ...writes[0], text: '错误' }, ...writes.slice(1)]), undefined);
-  const parts = starts.map(start => ({
-    hit: '入口' + start, focus: '分清总数', facts: ['数量'], needs: '认识单位', difficulty: '列式',
-    misconception: '单位混用', evidence: '说清含义',
-    approaches: [{ name: '看图', when: '有疑问', check: '指一组', hint: '看单位', stop: '等孩子说' }],
-  }));
-  const q: Zone = {
-    id: zone, kind, label: zone, box: [10, 10, 980, 980],
-    teacher: { activity, prep: [{ method, goal: '列式', when: '有疑问', needs: '读题', hint: '看单位', stop: '等孩子说' }],
-      teaching: { intent: '分清数量', parts },
-      ...(ids.length && { feedback: { complete: '这道题完成了。', retry: '再看题里的条件。' } }) },
-    regions: original.map(id => ({ id, kind: 'write', cell: 'blank', label: id, box: [100, 100, 200, 200] })),
-    explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
-      const j = starts.indexOf(i);
-      if (j < 0) return { say: '看一看' };
-      const write = writes.filter(w => activity.fields.findIndex(f => f.includes(ids.indexOf(w.at))) === j);
-      return { say: '看看题目', hit: parts[j].hit, ...(write.length && { write }) };
-    }) }] },
-  };
-  return { page, zones: [q] };
+  return mathLesson(zone, plan, writes);
 }
 
 function exercise(zone: string, printed: string[] = []) {
   const sheet = material(zone, printed);
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
-  const n = sheet.page;
-  const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
-    kind: 'book', id: '模拟.pdf#' + n, src: '模拟.pdf', title: zone, layout: 'math', pages: [n], cut: 0, pick: false,
-    notebook: { source: SQUARES_SOURCE, tops: [0] },
-  } } }));
-  assert.ok(page?.kind === 'book');
-  const ids = gradingRows(zone).flat();
-  assert.deepEqual([...rule.answers.keys()], ids);
-  const fields: HandInPaper['fields'] = ids.map((cell, i) => ({ cell, box: [20, i * 90, 880, i * 90 + 80] }));
-  const paper = { fields, image: 'data:image/jpeg;base64,' + createCanvas(720, 960).toBuffer('image/jpeg').toString('base64') };
-  const items: SquareSubmission[] = ids.map((cell, i) => ({ cell, strokes: [[[120 + i, 20], [150, 280]]] }));
-  assert.ok(SquareGradeSchema.safeParse({ submissions: items, paper }).success);
-  const image = answerSheet(rule, items, paper);
-  assert.ok(image);
-  const save = (changes = items) => updateSheet(root, SQUARES_SOURCE, n, stored => {
-    for (const { cell, strokes } of changes) stored.cells[cell] = strokes;
-    return true;
-  });
-  const submit = (look: Look, rows = items) => gradeSquares(root, page, '模拟', look, rows, rule, undefined, undefined, image);
-  const status = () => gradeSquares(root, page, '模拟', never, undefined, rule);
-  return { ids, items, save, submit, status, rule, paper };
+  return mathPaper(root, rule);
 }
 
 async function prices() {

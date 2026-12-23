@@ -1,0 +1,194 @@
+/**
+ * 表内除法、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
+ * 从原格或页边铅笔交整卷，再回到首页重进。只跟学的题不能出现答卷或勋章。
+ */
+import assert from 'node:assert/strict';
+import { walkZones } from '../src/schema/zones.ts';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { pageGroups, pageZones, pencilY } from '../src/schema/book-squares.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { handIn, played } from './_book-hand-in.mjs';
+import { checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank } from './_book-squares.mjs';
+import { oralRows, relationWriting } from './_book-relations.mjs';
+import { sharingWriting, sharingActions } from './_book-sharing-lesson.mjs';
+
+const fixed = { ...relationWriting, ...sharingWriting };
+
+export function paperAnswers(mathPage) {
+  return pageZones(mathPage + 5).flatMap(zone => {
+    if (sharingActions[zone]) return [];
+    const rows = oralRows[zone];
+    const values = fixed[zone] ?? [];
+    assert.equal(values.length + (rows ?? []).reduce((n, r) => n + (r.written ? 2 : 1), 0),
+      pageGroups(zone).flat().length, zone + ' 每个格都要亲笔写或听写');
+    return [...(values.length ? [values.join('\n')] : []), ...(rows ? [JSON.stringify({ rows })] : [])];
+  });
+}
+
+async function rotate(page, root, check) {
+  for (const view of [{ width: 768, height: 1024 }, page.viewportSize()]) {
+    await page.setViewportSize(view);
+    await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, view.width);
+    await root.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await check(view.width);
+  }
+}
+
+async function answer(page, pad, q, ids, shot, dragGrid) {
+  const zone = q.id, oral = pad.locator('.bk-lesson-oral');
+  const values = fixed[zone] ?? [], rows = oralRows[zone] ?? [];
+  assert.equal(await pad.locator('.bk-page-field > path, .bk-touch-cue').count(), 0);
+  const check = await sharingActions[zone]?.(pad, ids, dragGrid);
+  for (const [i, value] of values.entries()) await writeBlank(page, pad, ids[i], value);
+  assert.equal(await oral.count(), rows.length);
+  for (const [i, r] of rows.entries()) {
+    await oral.nth(i).fill(r.question);
+    await oral.nth(i).press('Enter');
+    if (r.written) await writeBlank(page, pad, ids.at(-1), r.written);
+  }
+  const paths = () => pad.locator('.bk-page-field path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
+  const original = await paths();
+  await rotate(page, pad, async width => {
+    assert.ok(await pad.locator('.bk-lesson-question').evaluate(el => el.scrollWidth <= el.clientWidth + 1), zone + ' 题面横向越界');
+    const distorted = await pad.locator('.bk-lesson-picture .bk-lesson-crop').evaluateAll(canvases =>
+      canvases.filter(canvas => {
+        const { width, height } = canvas.getBoundingClientRect();
+        return !width || !height || !canvas.width || !canvas.height ||
+          Math.abs(height - width * canvas.height / canvas.width) > 2;
+      }).map(canvas => canvas.getAttribute('aria-label')));
+    assert.deepEqual(distorted, [], zone + ' 转屏保留原图比例');
+    assert.deepEqual(await paths(), original, '转屏保留原笔');
+    assert.deepEqual(await oral.evaluateAll(inputs => inputs.map(input => input.value)), rows.map(r => r.question), '转屏保留各自的问题');
+    await check?.();
+    await shot(zone + '-交卷前-' + width);
+  });
+  const response = await handIn(page, pad, q);
+  assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids);
+  const result = await response.json();
+  assert.equal(result.medal, true, zone + JSON.stringify(result));
+  if (rows[0]?.written) assert.equal(result.openAnswers[ids.at(-1)].unit, rows[0].unit);
+  return check;
+}
+
+export async function probeLessonPage({ page, stage, shot, engine, tile, mathPage, sheet, tapBox, dragGrid, failures }) {
+  const batch = process.argv.includes('--batch'), zones = pageZones(sheet.page), qs = new Map();
+  walkZones(sheet.zones, q => { if (q.explanation) qs.set(q.id, q); });
+  assert.deepEqual(zones, [...qs.keys()], '整页每题都要验');
+  const guide = stage.locator('.bk-lesson-guide'), pad = stage.locator('.bk-lesson-paper');
+  const number = zone => stage.locator('.bk-page-number[data-zone="' + zone + '"]');
+  const medal = zone => stage.locator('.bk-square-medal[data-earned=true][data-zone="' + zone + '"]');
+  const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
+  const board = stage.locator('.bk-board');
+  const revisit = new Map();
+  const tap = async button => {
+    await button.waitFor({ state: 'attached' });
+    // 最后一页有滚动下限，向上滚到头时老师签仍可能盖住目标，试着把它放回下半屏。
+    for (const fraction of [.3, .7]) {
+      const box = await button.boundingBox();
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: box.y + box.height / 2 - page.viewportSize().height * fraction });
+      if (await button.evaluate(el => {
+        const r = el.getBoundingClientRect(), offset = window.frameElement.getBoundingClientRect();
+        return parent.document.elementFromPoint(offset.x + r.x + r.width / 2, offset.y + r.y + r.height / 2) === window.frameElement;
+      })) break;
+    }
+    await button.tap();
+  };
+  const open = async zone => {
+    if (pencilY(zone) !== undefined) await tap(pencil(zone));
+    else await tapBox(qs.get(zone).regions.find(r => r.id === pageGroups(zone)[0][0]).box, false);
+    await pad.waitFor();
+    assert.equal(await pad.getAttribute('data-zone'), zone);
+  };
+  const demonstration = () => guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents();
+  const follow = async (zone, button, start = 0, single = false) => {
+    const past = [];
+    let before = await played(board);
+    await tap(button);
+    for (;;) {
+      console.log(engine, zone, '跟着学', start);
+      const frames = lessonFrames(zone, start);
+      const at = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
+      await stage.locator(at + '[data-paused=false]').waitFor();
+      await checkGuideActions(guide);
+      assert.deepEqual(await guide.locator('.bk-roll-past').evaluateAll(els => els.map(el => +el.dataset.start)), past);
+      for (const frame of frames.filter(f => f.action)) {
+        const action = stage.locator(at + '[data-step="' + frame.step + '"] .bk-page-action');
+        await action.waitFor({ timeout: 22000 });
+        const { from, to } = await touchCue(action);
+        if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
+        else await page.touchscreen.tap(from.x, from.y);
+      }
+      // 示范讲完会自动换问。在同一次读取中核对入口和内容，不能等气泡检查完才读下一问的空白板。
+      const boardText = await stage.locator(at + '[data-demo=ready] .bk-roll-current .bk-lesson-answer')
+        .evaluate(el => [...el.children].map(line => line.textContent), undefined, { timeout: 30000 });
+      assert.deepEqual(boardText, frames.at(-1).demo, zone + ' 示范 ' + start);
+      const next = nextGuideStart(zone, start);
+      if (single) assert.equal(next, undefined, '自评只听自己点的那一行');
+      await checkGuideEnding(page, guide, next === undefined);
+      const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
+      assert.ok(await played(board) - before >= speeches, zone + ' 每次操作的数数和讲解都要播完');
+      assert.equal(await medal(zone).count(), 0);
+      await shot(zone + '-示范-' + start);
+      if (next === undefined) break;
+      assert.ok(next > start);
+      past.push(start);
+      before = await played(board);
+      start = next;
+    }
+    if (!single) {
+      const steps = qs.get(zone).explanation.methods[0].steps;
+      assert.deepEqual([...past, start], steps.flatMap((s, i) => s.hit ? [i] : []), zone + ' 逐问走完原稿入口');
+    }
+    // 纯跟学的栏目没有答卷可转屏，改在讲解停笔后核对视口和示范。
+    if (!single && !pageGroups(zone).length) {
+      const last = await demonstration();
+      await rotate(page, guide, async width => {
+        assert.equal(await guide.getAttribute('data-start'), String(start), zone + ' 转屏保留当前问');
+        assert.deepEqual(await demonstration(), last);
+        assert.ok(await guide.locator('.bk-guide-roll').evaluate(el => el.scrollWidth <= el.clientWidth + 1), zone + ' 跟学横向越界');
+        await shot(zone + '-讲完-' + width);
+      });
+    }
+    await closeGuide(page, guide, pad);
+  };
+  for (const zone of zones) await number(zone).waitFor({ state: 'attached' });
+  await shot(mathPage + '-打开');
+  for (const zone of zones) {
+    const plan = bookPlan(zone), q = qs.get(zone), groups = pageGroups(zone);
+    if (plan.layout === 'relations' && plan.model.kind === 'reflection') {
+      const rows = stage.locator('.bk-reflection-row');
+      assert.equal(await rows.count(), plan.starts.length - 1);
+      await follow(zone, number(zone), 0, true);
+      for (const [i, start] of plan.starts.slice(1).entries()) {
+        const row = stage.locator('.bk-reflection-row[data-row="' + i + '"]');
+        await follow(zone, row, start, true);
+      }
+    } else if (!batch || !groups.length) await follow(zone, number(zone));
+    if (!groups.length) {
+      assert.equal(await pencil(zone).count(), 0);
+      continue;
+    }
+    await open(zone);
+    const check = await answer(page, pad, q, groups.flat().map(id => sheet.page + '.' + id), shot, dragGrid);
+    if (check) revisit.set(zone, check);
+    await pad.locator('.bk-page-close').tap();
+    await medal(zone).waitFor({ state: 'attached' });
+  }
+  await page.locator('#st-x').tap();
+  await page.locator('#stage.on').waitFor({ state: 'hidden' });
+  await page.locator(tile).tap();
+  for (const zone of zones) {
+    await number(zone).waitFor({ state: 'attached' });
+    if (pageGroups(zone).length) await medal(zone).waitFor({ state: 'attached' });
+    else assert.equal(await medal(zone).count(), 0, '只跟学的题不颁章');
+  }
+  for (const [zone, check] of revisit) {
+    await open(zone);
+    await check();
+    await pad.locator('.bk-page-close').tap();
+    await pad.waitFor({ state: 'detached' });
+  }
+  assert.deepEqual(failures, []);
+  console.log(engine, mathPage, '跟学、答卷与重进通过');
+}

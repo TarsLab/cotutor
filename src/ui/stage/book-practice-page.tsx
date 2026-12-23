@@ -8,7 +8,7 @@ import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { reflectionRows } from '../../schema/book-relation-steps.ts';
-import { relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -33,27 +33,27 @@ export function practicePage(guides: BookGuideArea[]) {
   });
 }
 // 书上把「□○□＝□」印成四个格子。整行共用一支笔，触摸等号或任一格都落到同一答题框。
-export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind };
+export type WritingCell = SceneCell & { equation?: true; response?: AnswerKind; checkbox?: boolean };
 export function joinEquations(cells: SceneCell[], zones: string[] = []): WritingCell[] {
   const lines = zones.flatMap(zone => {
     const plan = multiplesPlan(zone);
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone) ?? sharingLessonPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
-      lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
+      checkbox: sharingOperation(zone) === 'check', lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
-  for (const { id, response, lengthUnit } of blanks) {
+  for (const { id, response, lengthUnit, checkbox } of blanks) {
     const cell = byId.get(id);
     if (!cell) continue;
     // 印刷括号的文字框可能只覆盖半行，按原中心给两个字留出同样的位置。
     if (lengthUnit) {
       const [l, t, r, b] = cell.box, x = (l + r) / 2, y = (t + b) / 2;
       byId.set(id, { ...cell, response, box: [x - 22.5, y - 15.5, x + 22.5, y + 15.5] });
-    } else byId.set(id, { ...cell, response });
+    } else byId.set(id, { ...cell, response, ...(checkbox && { checkbox }) });
   }
   for (const line of lines) {
     if (!line.every(id => byId.has(id))) continue;
@@ -70,7 +70,7 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && !passed.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
+  if (parts.length && !passed.length && (sharingLessonPlan(parts[0].zone) || reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
     practicePlan(parts[0].zone) && !parts[0].cells.length)) return parts[0];
   if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));

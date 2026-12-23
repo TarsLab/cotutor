@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import { sharingKind, sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { printedProductCount } from './book-connections.ts';
 import { activities } from './book-activity-data.ts';
@@ -12,6 +13,15 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type SharingLessonPlan = Extract<CompiledActivity, { layout: 'sharingLesson' }>;
+export function sharingLessonPlan(zone: string): SharingLessonPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'sharingLesson') return p;
+}
+export function sharingOperation(zone: string) {
+  const plan = sharingLessonPlan(zone);
+  return plan && sharingLayouts[plan.task].operation;
+}
 export type RelationPlan = Extract<CompiledActivity, { layout: 'relations' }>;
 export function relationPlan(zone: string): RelationPlan | undefined {
   const p = bookPlan(zone);
@@ -94,6 +104,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'sharingLesson') return sharingKind(p.task, index);
   if (p.layout === 'relations') return relationLayout(p.model).rows.flat()[index];
   if (p.layout === 'practice') {
     if (p.task === 'symbols') return 'character';

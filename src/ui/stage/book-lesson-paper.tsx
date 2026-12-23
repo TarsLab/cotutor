@@ -12,12 +12,14 @@ import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
+import { SharingPaper, sharingPicture } from './book-sharing-paper.tsx';
+import { SharingChoice } from './book-sharing-choice.tsx';
 import { RelationPaper } from './book-relation-paper.tsx';
 import { PracticePaper } from './book-practice-paper.tsx';
 import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
 import { TrackPaper } from './book-track-paper.tsx';
-import { activityPlan, hasQuestionPair, trackPlan, wordPlan, bookPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { activityPlan, sharingOperation, hasQuestionPair, trackPlan, wordPlan, bookPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { AnswerSheet, onSheet, ReasoningTask } from './book-reasoning-paper.tsx';
 import { MultiplesPaper } from './book-multiples-paper.tsx';
 import { ActivityPaper } from './book-activity-paper.tsx';
@@ -54,6 +56,7 @@ const arithmetic: Record<string, string[]> = {
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
   if (spec?.layout === 'relations' && !group) {
     if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
     if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
@@ -141,6 +144,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const spec = bookPlan(zone), track = trackPlan(zone);
   const practice = spec?.layout === 'practice' ? spec : undefined;
   const relation = spec?.layout === 'relations' ? spec : undefined;
+  const sharing = spec?.layout === 'sharingLesson' ? spec : undefined;
+  const choice = sharingOperation(zone);
   const asking = relation?.model.kind === 'ask';
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
@@ -160,7 +165,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const [message, setMessage] = useState('');
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
-  const canZoom = !links && !cake && !sheet && !operation;
+  const canZoom = !links && !cake && !sheet && !operation && !choice;
   const initial = place ? place.zoom : browse || grade.medal || !canZoom || linkCell(start) || (card && oral) ? undefined : fingers ? ids[1]
     : pose && decodeOral(written?.[start]) ? groups[groupOf(start)][1] : start;
   const desk = usePaperDesk(initial, () => !!pen.current, dismiss, place?.top);
@@ -258,7 +263,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       return;
     }
     onSubmit();
-    const checking = operation?.kind === 'order' ? '我在看你排的算式…'
+    const checking = choice === 'check' ? '我在看你选的分法…' : choice === 'match' ? '我在看你连的线…'
+      : operation?.kind === 'order' ? '我在看你排的算式…'
       : operation?.kind === 'partition' ? '我在看你分的图形…'
       : practice?.task === 'homes' ? '我在看你安排的房间和方向…'
       : practice?.task === 'cars' ? '我在看你的两张分类表…'
@@ -267,7 +273,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : asking ? '我在看你的问题…' : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';
     const fields = matching ? groups.map(row => row[0]) : ids;
-    const result = await submit(checking, () => grade.submitGroup(items, operation ? undefined : capturePaper(root, fields), undefined, oral || undefined));
+    const result = await submit(checking, () => grade.submitGroup(items, operation || choice ? undefined : capturePaper(root, fields), undefined, oral || undefined));
     if (!result?.verdict || ['unavailable', 'pending'].includes(result.verdict)) return;
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
@@ -286,7 +292,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : operation?.kind === 'order' ? '还有 ' + missing.length + ' 张卡没放，可以先交。'
       : spec?.layout === 'connections' && missing.length > 9 ? '还有空没填，可以先交写好的部分。'
       : matching ? '还有 ' + missing.length + ' 处没完成，可以先交。'
-      : links ? '还有 ' + missing.length + ' 条线没连，可以先交。'
+      : links || choice === 'match' ? '还有 ' + missing.length + ' 条线没连，可以先交。'
       : '还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send(root);
   };
@@ -419,7 +425,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const zoom = desk.zoom;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind} data-sheet={sheet} data-feedback={reply?.state}
+    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task} data-sheet={sheet} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -437,6 +443,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : sharing ? <div className="bk-lesson-stem bk-relation-paper bk-division-work">
+          {choice ? <SharingChoice task={sharing.task} ids={ids} active={active} correction={correction}
+            disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
+            : <SharingPaper task={sharing.task} field={fieldAt} illustrate={illustration}/>}
+        </div>
         : relation ? <div className="bk-lesson-stem bk-relation-paper">
           <RelationPaper plan={relation} groups={groups} field={fieldAt} illustrate={() => illustration(0)}
             disabled={pending} at={at} change={change} openAnswer={grade.openAnswers?.[ids.at(-1)!]}/>

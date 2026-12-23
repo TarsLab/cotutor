@@ -167,7 +167,7 @@ export async function writeBlank(page, pad, id, value) {
     const ratio = { square: 1, wide: 1.5, long: 3.2 }[size];
     assert.ok(Math.abs(rect.width / rect.height - ratio) < .04, '书写格比例 ' + id + ' ' + JSON.stringify(rect));
   }
-  if (size === 'long' || /[×÷]/.test(value) || characters[value[0]]) await writeLine(page, zoom, rect, value);
+  if (size === 'long' || !/^\d+$/.test(value)) await writeLine(page, zoom, rect, value);
   else await writeNumber(page, zoom, value);
   assert.equal(await target.getAttribute('aria-pressed'), 'true', '抬笔不自动换格');
   const written = await paths(zoom);

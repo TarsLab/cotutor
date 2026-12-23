@@ -63,6 +63,7 @@ import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
+import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
@@ -747,6 +748,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   };
   /** 原书和老师看到的窗图共用回显坐标。长短不同的答题横线按实际笔迹居中。 */
   const cellPaths = (c: WritingCell, strokes: [number, number][][]): [number, number][][] => {
+    if (c.checkbox && !readCheck(strokes)) return [];
     if (c.equation || c.response) return equationPaths(c.box, strokes);
     const [x1, y1, x2, y2] = c.box, k = Math.max(x2 - x1, y2 - y1) / CELL_UNIT;
     return strokes.map((st) => st.map(([x, y]) => [x1 + x * k, y1 + y * k] as [number, number]));

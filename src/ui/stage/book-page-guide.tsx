@@ -1,6 +1,6 @@
 /**
  * 二上第 76 页的口算、琴键、添减整组和数列。每次只点亮一个动作，孩子在图上滑动，键盘可直接完成。
- * 上一小问只留图和算式。新的一问接着做，讲完后等孩子点「我来写」，跟做不向课本写字。
+ * 上一小问只留图和算式。新的一问接着做，讲完后停在示范上，跟做不向课本写字。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
@@ -21,9 +21,8 @@ interface Props {
   past?: number[];
   onNext?(start: number): void;
   onReview(start?: number): void;
-  writeLabel?: string;
   onProgress(progress: SquareProgress): void;
-  onLeave(write: boolean): void;
+  onClose(): void;
 }
 
 type PictureProps = { frame: PageFrame; fraction: number; hint?: PageSwipe };
@@ -181,7 +180,7 @@ function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; pa
   return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
 }
 
-export function PageGuide({ zone, start, voice, writeLabel, past, onNext, onReview, onProgress, onLeave }: Props) {
+export function PageGuide({ zone, start, voice, past, onNext, onReview, onProgress, onClose }: Props) {
   const plan = useMemo(() => pageGuide(zone, start), [zone, start]);
   const next = nextGuideStart(zone, start);
   const boards = useMemo(() => (past ?? []).map(at => {
@@ -193,25 +192,22 @@ export function PageGuide({ zone, start, voice, writeLabel, past, onNext, onRevi
   // 从课本或答卷直接进来要从起点数。连续讲同一行时，前面的跳数已经做过，画面和配音都从新的一跳开始。
   const jumped = boards.length && plan?.kind === 'jump' ? plan.hops - 1 : 0;
   const [index, setIndex] = useState(() => jumped ? plan!.frames.findIndex(f => f.step === jumped && 'direction' in f) : 0);
-  const [writing, setWriting] = useState(false);
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const done = index === plan?.frames.length;
   const frame = plan?.frames[done ? index - 1 : index];
   const demo = frame && 'speech' in frame && frame.demo;
-  const fading = done && writing;
-  const callbacks = useRef({ onProgress, onLeave });
-  callbacks.current = { onProgress, onLeave };
+  const callbacks = useRef({ onProgress, onClose });
+  callbacks.current = { onProgress, onClose };
   useEffect(() => {
     voice.prepare(zone, start, jumped);
     return () => voice.stop();
   }, [zone, start, voice, jumped]);
   useLayoutEffect(() => {
-    if (!frame) callbacks.current.onLeave(false);
+    if (!frame) callbacks.current.onClose();
     else if (!demo) callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
   }, [frame, demo]);
   useEffect(() => {
     if (!frame || !('speech' in frame)) return;
-    if (fading) return voice.after(450, () => callbacks.current.onLeave(true));
     if (done) return;
     let stopped = false, cancel: () => void;
     const hold = new Promise<void>(resolve => { cancel = voice.after(frame.ms, resolve); });
@@ -219,12 +215,12 @@ export function PageGuide({ zone, start, voice, writeLabel, past, onNext, onRevi
       if (!stopped) setIndex(index + 1);
     });
     return () => { stopped = true; cancel(); };
-  }, [voice, index, frame, fading, done]);
+  }, [voice, index, frame, done]);
   if (!plan || !frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <section className={'bk-page-guide bk-answer-paper' + (demo ? ' bk-piano-paper-mode' : plan.kind !== 'keys' ? ' bk-page-rows' : '')} aria-label="跟老师做"
     data-zone={zone} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
-    data-phase={frame.phase} data-step={frame.step} data-fading={fading} data-paused={paused} data-ready={done}
+    data-phase={frame.phase} data-step={frame.step} data-paused={paused} data-ready={done}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <GuideRoll voice={voice} current={start} past={boards} ready={done} onReview={onReview}
@@ -242,15 +238,7 @@ export function PageGuide({ zone, start, voice, writeLabel, past, onNext, onRevi
       if (!voice.isPaused()) setIndex(index + 1);
     }}/>}
     </GuideRoll>
-    <footer className="bk-paper-actions">
-      {(done || boards.length > 0) && <button type="button" className={'bk-page-submit bk-lesson-write' + (demo ? ' bk-piano-write' : '')}
-        disabled={paused || fading} onClick={() => {
-          if (voice.isPaused()) return;
-          if (demo) setWriting(true);
-          else onLeave(true);
-        }}>{writeLabel ?? '我来写'}</button>}
-    </footer>
     <button type="button" className="bk-page-exit bk-page-close bk-square-exit"
-      onClick={() => onLeave(false)} aria-label={demo ? '收起示范' : '回到原题'}>收起</button>
+      onClick={onClose}>收起</button>
   </section>;
 }

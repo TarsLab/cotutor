@@ -1,4 +1,4 @@
-/* 滚动只发生在讲解纸上。页边的老师签、收起与独立作答入口留在纸外。 */
+/* 滚动只发生在讲解纸上。页边的老师签和收起按钮留在纸外。 */
 .bk-guide-roll {
   position:relative; width:100%; height:100%; min-width:0; min-height:0;
   overflow-x:hidden; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain;

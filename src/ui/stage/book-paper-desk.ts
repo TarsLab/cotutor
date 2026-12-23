@@ -4,6 +4,16 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 
+/** 答卷点题号时留下的位置。讲解可以连续换组，收起仍回到求助的地方，原笔仍由课本保存。 */
+export interface PaperPlace {
+  cell: string;
+  editing: boolean;
+  top?: number;
+  zoom?: string;
+  correction?: string;
+  retry?: string[];
+}
+
 type Bounds = { top: number; bottom: number };
 
 /** 整行能放下时尽量保留图、算式和相邻空，长题只移动到能看清当前格的位置。 */
@@ -17,9 +27,10 @@ export function revealShift(view: Bounds, row: Bounds, field: Bounds) {
   return 0;
 }
 
-export function usePaperDesk(start: string | undefined, busy: () => boolean, dismiss: () => void) {
+export function usePaperDesk(start: string | undefined, busy: () => boolean, dismiss: () => void, top?: number) {
   const question = useRef<HTMLDivElement>(null);
   const [zoom, open] = useState(start);
+  const savedTop = useRef(top);
   const gesture = useRef<{ id: number; x: number; y: number; top: number }>();
   const current = useRef(busy);
   current.current = busy;
@@ -37,11 +48,18 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
   };
   useLayoutEffect(() => {
     const view = question.current!;
-    if (!zoom) return;
+    const restore = () => {
+      if (savedTop.current === undefined) return;
+      view.scrollTop = savedTop.current;
+      savedTop.current = undefined;
+    };
+    if (!zoom) return restore();
     const desk = view.parentElement!.querySelector<HTMLElement>('.bk-blank-desk');
     if (!desk) return;
     const measure = () => {
       view.style.setProperty('--tail', Math.ceil(desk.getBoundingClientRect().height + 20) + 'px');
+      // 最后一格可能在白板撑开的卷尾，先量出这段留白才能回到原位。
+      restore();
       if (!current.current()) reveal(zoom);
     };
     measure();

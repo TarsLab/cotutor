@@ -19,7 +19,7 @@ import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperScroll, selectedCell, tapBlank } from './_book-paper-scroll.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 import { jumpTrack } from './_book-jump-track.mjs';
-import { checkBodyTap, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
+import { checkBodyTap, checkGuideActions, closeGuide, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
 
 const batch = process.argv.includes('--batch');
 const strawberries = '一共有多少颗草莓？', slices = '七个蛋糕一共有多少小块？';
@@ -407,18 +407,53 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (to) await dragGrid(from.x, from.y, to.x - from.x, to.y - from.y);
     else await page.touchscreen.tap(from.x, from.y);
   };
-  const follow = async (zone, start, button) => {
-    // 从原书进就接着学到末组。从白框的题号求助，只看当前问的示范。
-    const chain = start === 0;
+  const paperPlace = () => pad.evaluate(el => ({
+    zone: el.dataset.zone, group: el.dataset.group,
+    zoom: el.querySelector('.bk-blank-zoom')?.dataset.cell ?? null,
+    oral: [...el.querySelectorAll('.bk-lesson-oral')].map(input => input.value),
+    ink: [...el.querySelectorAll('.bk-page-field > path, .bk-lesson-work > path')].map(p =>
+      [p.ownerSVGElement.dataset.cell, p.getAttribute('d')]),
+  }));
+  // 长卷末行求助，白板打开或已收起都要回到原视野。短屏保证两种状态下卷面都能滚动。
+  const checkLongPaper = async zone => {
+    const view = pad.locator('.bk-lesson-question'), zoom = pad.locator('.bk-blank-zoom');
+    const original = page.viewportSize(), cell = await zoom.getAttribute('data-cell');
+    await page.setViewportSize({ width: 1024, height: 480 });
+    await page.waitForFunction(() => document.querySelector('#st-frame').contentWindow.innerHeight === 480);
+    await tapBlank(view.locator('.bk-times-row .bk-blank-target').last());
+    for (const writing of [true, false]) {
+      if (!writing) {
+        await pad.locator('.bk-lesson-heading span').tap();
+        await zoom.waitFor({ state: 'detached' });
+        await view.evaluate(el => { el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; });
+      }
+      const before = await paperPlace(), top = await view.evaluate(el => el.scrollTop);
+      assert.equal(!!before.zoom, writing);
+      assert.ok(top > 10, '长卷求助前已滚离页首');
+      await pad.locator('.bk-paper-number').tap();
+      await stage.locator('.bk-lesson-guide[data-zone="' + zone + '"][data-start="14"]').waitFor();
+      await closeGuide(page, guide, pad, true);
+      assert.deepEqual(await paperPlace(), before, '收起讲解不改变白板开合状态');
+      assert.ok(Math.abs(await view.evaluate(el => el.scrollTop) - top) <= 1, '回到长卷的原滚动位置');
+    }
+    await page.setViewportSize(original);
+    await page.waitForFunction(h => document.querySelector('#st-frame').contentWindow.innerHeight === h, original.height);
+    await tapBlank(view.locator('.bk-blank-target:has(.bk-page-field[data-cell="' + cell + '"])'));
+  };
+  const follow = async (zone, helpStart) => {
+    // 从课本接着学到最后，从答卷求助时记住孩子选中的格子。
+    const fromPaper = helpStart !== undefined;
+    let start = helpStart ?? 0;
+    const button = fromPaper ? pad.locator('.bk-paper-number') : number(zone);
+    const before = fromPaper ? await paperPlace() : await button.boundingBox();
     const history = [];
     const review = atDemo => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, atDemo });
     let beforeVoice = await played(board);
-    const write = guide.locator('.bk-lesson-write');
     await button.tap();
     for (;;) {
       console.log(engine, zone, '跟着学', start);
       const frames = lessonFrames(zone, start);
-      const label = start ? zone + (chain ? '-接着学' : '-指定空') + start : zone;
+      const label = fromPaper ? zone + '-指定空' + start : start ? zone + '-接着学' + start : zone;
       const active = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
       if (history.length === 1) {
         // 新一组进场时轻点纸面，不应停在中途。真实上下滑动另由 reviewGuide 检查。
@@ -429,6 +464,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         });
       }
       await stage.locator(active + '[data-paused=false]').waitFor();
+      await checkGuideActions(guide);
       assert.equal(await guide.locator('.bk-roll-current').count(), 1);
       const past = guide.locator('.bk-roll-past');
       assert.deepEqual(await past.evaluateAll(els => els.map(el => +el.dataset.start)), history, '按讲解顺序保留本轮板书，不能重放同一空');
@@ -456,15 +492,30 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await shot(label + '-示范');
       assert.equal(await medal(zone).count(), 0);
       const next = nextGuideStart(zone, start);
-      if (!chain || next === undefined) break;
+      if (next === undefined) {
+        await page.waitForTimeout(1850); // 超过自动接讲的时间，仍应停在最后一张板书。
+        assert.equal(await guide.getAttribute('data-demo'), 'ready');
+        assert.deepEqual(await guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents(),
+          frames.at(-1).demo, zone + ' 保留最后的完整示范');
+        assert.equal(await pad.count(), 0);
+      }
+      if (fromPaper && zone === '75-1' && next !== undefined) {
+        // 从长算式求助，等下一行的箭头出现才收起，仍应回到原算式。
+        await guide.locator('.bk-roll-current[data-start="' + next + '"] .bk-page-action').waitFor({ timeout: 10000 });
+      }
+      if (fromPaper || next === undefined) break;
       assert.ok(next > start, '每次接着学都进入下一问');
       history.push(start);
       beforeVoice = await played(board);
       start = next;
     }
-    await write.tap();
-    await pad.waitFor();
-    assert.equal(await pad.getAttribute('data-zone'), zone);
+    await closeGuide(page, guide, pad, fromPaper);
+    if (fromPaper) assert.deepEqual(await paperPlace(), before, '收起回到原答卷、原格和原笔');
+    else {
+      const after = await button.boundingBox();
+      assert.ok(Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1,
+        zone + ' 收起回到原书同一位置 ' + JSON.stringify({ before, after }));
+    }
   };
   if (process.argv.includes('--guide-blanks')) {
     // 题号会跳过已经在总讲里示范过的空。逐一从这些印刷格进入，确认求助能直达该问且能回原格。
@@ -479,7 +530,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         await tapBox(field.box, false);
         const zoom = pad.locator('.bk-blank-zoom[data-cell="' + id + '"]');
         await zoom.waitFor({ timeout: 6000 });
-        await follow(zone, start, pad.locator('.bk-paper-number'));
+        await follow(zone, start);
         await zoom.waitFor({ timeout: 6000 });
         assert.equal(await pad.locator('.bk-page-field > path, .bk-touch-cue').count(), 0);
         await pad.locator('.bk-page-close').tap();
@@ -510,8 +561,9 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     };
     const combine = batch && groups.length > 1;
     const fromBlank = combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
-    if (fromBlank) await open(groups[0]);
-    else await follow(zone, 0, button);
+    if (!fromBlank) await follow(zone);
+    await open(groups[0]);
+    assert.equal(await pad.getAttribute('data-zone'), zone);
     const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
     if (fromBlank) {
       await page.setViewportSize(landscape);
@@ -556,7 +608,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     }
     const cake = zone === '79-1.3', links = zone === '74-1.3';
     assert.equal(await pad.locator('svg.bk-lesson-work').count(), Number(cake), '只有蛋糕题需要整张纸');
-    assert.equal(await pad.locator('svg.bk-blank-zoom').count(), cake || links || (fromBlank && extraPaper(zone)) ? 0 : 1);
+    assert.equal(await pad.locator('svg.bk-blank-zoom').count(), extraPaper(zone) ? 0 : 1);
     assert.equal(await pad.locator('.bk-group-nav, .bk-times-peek, .bk-times-jump, .bk-only-group').count(), 0);
     if (groups.length > 1) {
       const selector = multiplesPlan(zone) ? '.bk-times-row' : '.bk-paper-row';
@@ -573,12 +625,15 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await page.waitForTimeout(300);
     }
     if (!fromBlank && multiplesPlan(zone) && groups.length > 1) {
-      assert.equal(await pad.getAttribute('data-group'), '0', '从原书的连续示范进入首个未通过的组');
+      assert.equal(await pad.getAttribute('data-group'), '0', '看完连续示范后点原书第一空，仍从首组开始写');
       await pad.locator('.bk-page-close').tap();
       await pad.waitFor({ state: 'detached' });
       await open(groups[0]);
     }
-    if (zone === '75-1') await paperScroll({ page, pad, engine, zone, shot });
+    if (zone === '75-1') {
+      await paperScroll({ page, pad, engine, zone, shot });
+      await checkLongPaper(zone);
+    }
     if (combine) await probeBatch({ page, pad, q, shot, rows: rows[zone] });
     else for (const [i, ids] of groups.entries()) {
       const retry = retry42 && zone === '42-1';
@@ -649,6 +704,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           assert.equal(await eraser.isVisible(), false);
           assert.equal(await pad.locator('.bk-lesson-oral').inputValue(), strawberries);
           await writeLine(page, work, { ...box, x: box.x + box.width * .2, width: box.width * .6 }, '3×7=21');
+          await follow(zone, 0);
+          await work.waitFor();
         }
       } else {
         const values = rows[zone][i].split(' ');
@@ -660,7 +717,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         if (direct) {
           for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
           await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot,
-            () => follow(zone, 16, pad.locator('.bk-paper-number')));
+            () => follow(zone, 16));
         }
         if (zone === '34-3' || zone === '42-3') {
           // 切换到最后一空，从题号求助。不应重放第一问，也不能把前一空的摆法带过来。
@@ -672,7 +729,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
             assert.equal(await pad.locator('[data-slot="0"]').count(), 0);
             await pad.locator('[data-tray="4"]').tap();
           }
-          await follow(zone, zone === '34-3' ? 6 : 4, pad.locator('.bk-paper-number'));
+          await follow(zone, zone === '34-3' ? 6 : 4);
           await last.waitFor();
           if (zone === '34-3') {
             await pad.locator('[data-piece="0"][data-slot="4"]').waitFor();
@@ -683,7 +740,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         if (zone === '82-1') {
           // 口诀同时关联总讲、口诀和除法。只选口诀，听完回来仍应是长格。
           await pad.locator('.bk-blank-target').last().tap();
-          await follow(zone, 1, pad.locator('.bk-paper-number'));
+          await follow(zone, 1);
           await pad.locator('.bk-blank-zoom[data-cell="87.82-格10"][data-size="long"]').waitFor();
         }
         const desk = zone === '82-2.1' && await pad.locator('.bk-blank-window').boundingBox();
@@ -748,7 +805,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
           assert.equal(await zoom.getAttribute('data-size'), 'long');
           const part = pageParts(zone).find(p => p.cells.includes(cells[1]));
-          await follow(zone, part.start, pad.locator('.bk-paper-number'));
+          await follow(zone, part.start);
           assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
           assert.deepEqual(await ink(), before, '重进和求助不会把错式换成老师的示范');
           const response = await handIn(page, pad, q);

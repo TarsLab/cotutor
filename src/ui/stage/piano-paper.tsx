@@ -3,6 +3,7 @@
  * 在原题上可以圈画，题下整张白纸供自由列式，只有答句的两个数需要对齐课本上已有的空。
  */
 import { capturePaper } from './book-hand-in.ts';
+import type { PaperPlace } from './book-paper-desk.ts';
 import { PaperActions } from './book-paper-actions.tsx';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -74,12 +75,13 @@ interface Props {
   voice?: GridVoice;
   start: string; written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
-  onSubmit(): void; onClose(): void; onGuide?(): void;
+  place?: PaperPlace;
+  onSubmit(): void; onClose(): void; onGuide(place: PaperPlace): void;
 }
 
-export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ start, written, grade, voice, onWrite, save, onSubmit, onClose, onGuide }, ref) {
+export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ start, place, written, grade, voice, onWrite, save, onSubmit, onClose, onGuide }, ref) {
   const [active, setActive] = useState(start);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(place?.editing ?? false);
   const readOnly = grade.medal && !editing;
   const { reply, pending, submit, dismiss, remind, showMedal } = usePaperFeedback(voice, grade.medal);
   const [message, setMessage] = useState('');
@@ -132,7 +134,9 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
     <section className="bk-piano-sheet">
       <PianoPaper work={at(PIANO_WORK)} answers={cells.map(at)} marks={at(PIANO_MARKS)} input={{ active, down, move, end }}
-        medal={showMedal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>
+        medal={showMedal} onGuide={() => {
+          if (!pending && !pen.current) onGuide({ cell: cells.includes(active) ? active : start, editing });
+        }}/>
       <PaperReply reply={reply} send={send} resume={() => {
         dismiss();
         const next = missing[0];

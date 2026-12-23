@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PAGE_FACTS, PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
-import { breakGesture, checkBodyTap, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
+import { breakGesture, checkBodyTap, checkGuideActions, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 
@@ -165,7 +165,7 @@ async function pianoLayout(root, groups, expected, previous) {
   assert.equal(await root.locator('.bk-page-piano text, .bk-piano-lit, .bk-piano-row, .bk-touch-cue').count(), 0);
   if (previous) {
     for (const [i, box] of state.anchors.entries()) for (const key of Object.keys(box)) {
-      assert.ok(Math.abs(previous[i][key] - box[key]) <= 2, '示范交给孩子时位置不跳 ' + JSON.stringify({ before: previous[i], box }));
+      assert.ok(Math.abs(previous[i][key] - box[key]) <= 2, '示范与独立答卷的版式一致 ' + JSON.stringify({ before: previous[i], box }));
     }
   }
   return state.anchors;
@@ -177,6 +177,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   const eraser = pad.locator('.bk-paper-actions .bk-page-erase');
   const paper = pad.locator('svg.bk-piano-work'), work = paper.locator('path');
   const marks = pad.locator('svg.bk-piano-marks');
+  const pencil = stage.locator('.bk-page-pencil[data-zone="76-1.2"][data-written=false]');
   const zone = n => questions[n - 1].id;
   const rows = n => pageGroups(zone(n)).map(row => row.map(id => '81.' + id));
   const field = id => pad.locator('.bk-page-field[data-cell="' + id + '"]');
@@ -286,7 +287,6 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   const watchSheet = async () => {
     const demo = step => stage.locator('.bk-page-guide[data-demo="' + step + '"]').waitFor({ timeout: 12000 });
     const equation = guide.locator('.bk-piano-work path'), answers = guide.locator('.bk-page-field path');
-    const write = guide.locator('.bk-piano-write');
     await demo('white');
     await equation.first().waitFor({ state: 'attached', timeout: 3000 });
     if (engine === 'webkit') {
@@ -304,24 +304,23 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await demo('answer');
     const bothLines = await equation.count();
     assert.ok(bothLines > firstLine);
-    assert.equal(await write.count(), 0, '答句演示完整后才能交给孩子');
+    await checkGuideActions(guide);
     await demo('ready');
     const anchors = await pianoLayout(guide, 7);
-    assert.equal(await guide.locator('button:visible:not(.bk-page-exit)').count(), 1);
-    assert.equal((await write.innerText()).trim(), '我来写');
+    assert.equal(await guide.locator('button:visible:not(.bk-square-exit)').count(), 0);
     for (const box of await guide.locator('.bk-page-field').all()) assert.ok(await box.locator('path').count() >= 2);
     await shot('琴键完整答卷');
-    await page.waitForTimeout(1600); // 超过切换写字格的淡出时长，等孩子自己接手。
-    assert.ok(await write.isVisible());
+    await page.waitForTimeout(1850); // 超过自动接讲的时间，末页仍展示完整示范。
+    assert.equal(await guide.getAttribute('data-demo'), 'ready');
     assert.equal(await equation.count(), bothLines);
     assert.equal(await pad.count(), 0);
     await checkMedal(2, 0);
     for (const id of rows(2)[0]) assert.equal(await ink(id).count(), 0, '只看示范不落原笔');
-    await write.tap();
     return anchors;
   };
-  const takeOver = async () => {
-    await stage.locator('.bk-page-guide[data-ready=true] .bk-lesson-write').tap({ timeout: 11000 });
+  const finishGuide = async (fromPaper = false) => {
+    await stage.locator('.bk-page-guide[data-ready=true]').waitFor({ timeout: 11000 });
+    await closeGuide(page, guide, pad, fromPaper);
   };
   const independent = async (n, group, label, expected, active = 0) => {
     await stage.locator('.bk-page-guide[data-phase="fill"]:not([data-demo])').waitFor({ timeout: 12000 });
@@ -331,8 +330,11 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await shot(label + '示范');
     await checkMedal(n, 0);
     const anchors = n === 2 && await watchSheet();
-    if (n !== 2) await takeOver();
-    await writing(n, group, active, anchors);
+    await finishGuide();
+    if (n === 2) {
+      await pencil.tap({ timeout: 4500 });
+      await writing(n, group, active, anchors);
+    } else await direct(n, group, active);
     assert.equal(await field(rows(n)[group][active]).locator('path').count(), 0, '示范不会代写');
     await shot(label + '独立作答');
   };
@@ -402,6 +404,13 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       await shot('琴键接着写' + viewport.width);
     }
     assert.deepEqual(await strokes(field(white).locator('path')), savedWhite, '重进保留未交卷的白键得数');
+    // 从黑键这一空求助，即使在数第一组白键时收起，也要回到原答卷的黑键。
+    await pad.locator('.bk-paper-number').tap();
+    await stage.locator('.bk-page-guide[data-zone="76-1.2"][data-step="0"] .bk-page-action').waitFor({ timeout: 9000 });
+    await closeGuide(page, guide, pad, true);
+    await writing(2, 0, 1);
+    await checkWork();
+    assert.deepEqual(await strokes(field(white).locator('path')), savedWhite, '收起讲解后保留白键得数');
     assert.equal(await field(black).locator('path').count(), 0);
     await writeNumber(page, field(black), b);
     assert.ok(await submit.isEnabled(), '补全答句即可交卷');
@@ -524,6 +533,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   const following = async (n, i) => {
     const starts = PAGE_STARTS[zone(n)];
     await guide.locator('.bk-roll-current[data-start="' + starts[i] + '"] .bk-page-action').waitFor({ timeout: 14000 });
+    await checkGuideActions(guide);
     const past = guide.locator('.bk-roll-past');
     assert.deepEqual(await past.evaluateAll(els => els.map(el => Number(el.dataset.start))), starts.slice(0, i));
     assert.equal(await past.locator('button,.bk-touch-cue').count(), 0);
@@ -550,7 +560,6 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await tapPianoCell(0);
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
-    const pencil = stage.locator('.bk-page-pencil[data-zone="76-1.2"][data-written=false]');
     await shot('琴键页边铅笔');
     await pencil.tap({ timeout: 4500 });
     await writing(2, 0);
@@ -600,15 +609,14 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await swipe(0, 'right', '中栏添一组');
     await swipe(1, 'left', '中栏减一组');
     await following(4, 2);
-    await guide.locator('.bk-page-exit').tap();
-    await guide.waitFor({ state: 'detached' });
+    await closeGuide(page, guide, pad);
     // 三栏都还没答，点右栏第二空再点答卷题号，应直接讲右栏，讲完仍选中第二空。
     await direct(4, 2, 1);
     await pad.locator('.bk-paper-number').tap();
     await stage.locator('.bk-page-guide[data-zone="76-1.4"][data-start="5"]').waitFor({ timeout: 9000 });
     await swipe(0, 'left', '选空求助减一组');
     await swipe(1, 'right', '选空求助添一组');
-    await takeOver();
+    await finishGuide(true);
     await writing(4, 2, 1);
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });

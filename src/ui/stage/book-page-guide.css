@@ -1,4 +1,4 @@
-/* 二上第 76 页。跟做遮住孩子原来的手写答案，琴键示范交接时只隐去笔迹。 */
+/* 二上第 76 页。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
 .bk-page-guide {
   position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
   touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
@@ -27,12 +27,6 @@
 .bk-page-line { width:100%; height:min(31vh, 230px); }
 .bk-page-caption { font:500 clamp(18px, 3.4vw, 28px)/1.3 'Kaiti SC',STKaiti,serif; }
 .bk-page-guide[data-paused=true] * { animation-play-state:paused !important; }
-@media (prefers-reduced-motion:no-preference) {
-  .bk-page-guide[data-fading=true] .bk-page-art,
-  .bk-page-guide[data-fading=true] .bk-piano-demo .bk-piano-ink,
-  .bk-page-guide[data-fading=true] .bk-piano-write { animation:bk-page-fade .45s ease-out both; }
-  @keyframes bk-page-fade { to { opacity:0; } }
-}
 @media (max-width:540px) {
   .bk-page-art { width:90vw; }
 }
@@ -42,7 +36,7 @@
   .bk-page-dots, .bk-page-line { height:calc(65vh - 100px); }
   .bk-page-caption { font-size:16px; }
 }
-/* 口算、添减、数列的旧板书和当前步骤用同一版式。老师签一侧留给收起和独立作答。 */
+/* 口算、添减、数列的旧板书和当前步骤用同一版式。老师签一侧留给收起按钮。 */
 .bk-page-guide.bk-page-rows {
   display:block; box-sizing:border-box; padding:0 8px env(safe-area-inset-bottom) 116px; touch-action:pan-y;
 }

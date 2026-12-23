@@ -10,9 +10,15 @@ export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid
   const now = () => guide.evaluate(el => [el.dataset.start, el.dataset.step, el.dataset.demo]);
   const state = await now();
   if (!atDemo && engine === 'chromium') {
-    // 从文字一侧向下翻，不能被右侧添列等同向手势抢走。
+    // 文字一侧能上下翻。整行都是数轴操作区时，从露出的上一问起手。
     const box = await roll.boundingBox();
-    await dragGrid(box.x + box.width * .87, box.y + box.height * .55, 0, box.height * .32);
+    const y = await roll.evaluate(el => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width * .87, y = r.height * .55;
+      if (!document.elementFromPoint(x, r.top + y)?.closest('.bk-roll-origin')) return y;
+      const visible = [...el.querySelectorAll('.bk-roll-past')].at(-1).getBoundingClientRect();
+      return (Math.max(r.top, visible.top) + Math.min(r.bottom, visible.bottom)) / 2 - r.top;
+    });
+    await dragGrid(box.x + box.width * .87, box.y + y, 0, box.height * .32);
     await guide.locator('.bk-guide-roll[data-review]').waitFor({ timeout: 2000 });
     await page.waitForTimeout(350);
   }

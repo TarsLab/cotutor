@@ -198,6 +198,22 @@ export async function checkBodyTap(page, stage, zone) {
     0, zone + ' 点原题正文应留在课本上');
 }
 
+// 跟学只保留教具和「收起」。同一个收起动作，应回到发起讲解的课本或答卷。
+export async function checkGuideActions(guide) {
+  assert.equal(await guide.locator('.bk-lesson-write, .bk-page-submit, .bk-piano-write').count(), 0);
+  assert.equal(await guide.getByRole('button', { name: /我来写|接着写|继续写|看答卷/ }).count(), 0);
+  assert.equal(await guide.locator('.bk-square-exit').innerText(), '收起');
+}
+
+export async function closeGuide(page, guide, paper, fromPaper = false) {
+  await checkGuideActions(guide);
+  await guide.locator('.bk-square-exit').tap();
+  await guide.waitFor({ state: 'detached', timeout: 5000 });
+  if (fromPaper) return paper.waitFor({ timeout: 5000 });
+  await page.locator('#stage.book-squares').waitFor({ state: 'detached', timeout: 5000 });
+  assert.equal(await paper.count(), 0, '从课本点题号，收起回到课本');
+}
+
 export async function probeSquares({ speak, page, stage, shape, tapBox, allowMaterial, dragGrid, shot, tile, failures, engine }) {
   const grid = stage.locator('.bk-grid-guide'), blank = stage.locator('.bk-square-blank:enabled');
   const paper = stage.locator('.bk-grid-paper.bk-page-pad.bk-answer-paper');
@@ -210,7 +226,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const number = stage.locator('.bk-page-number[data-zone="76-1.3"]');
   const submit = paper.locator('.bk-page-submit');
   const medal = stage.locator('.bk-square-medal[data-zone="76-1.3"]');
-  const roll = stage.locator('.bk-square-lesson .bk-guide-roll');
+  const lesson = stage.locator('.bk-square-lesson');
+  const roll = lesson.locator('.bk-guide-roll');
   const past = roll.locator('.bk-roll-past');
   const step = attrs => stage.locator('.bk-grid-guide' + attrs).waitFor({ timeout: 10000 });
   const diagram = name => tapBox(shape.explanation.grids[name].box, false);
@@ -245,7 +262,6 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     const box = await blank.boundingBox();
     assert.ok(Math.abs(from.x - box.x - box.width / 2) < box.width / 4, '落指点在括号内');
     await page.touchscreen.tap(from.x, from.y);
-    const lesson = stage.locator('.bk-square-lesson');
     if (name === '左图') {
       for (let i = 1; i <= 4; i++) {
         await stage.locator('.bk-square-lesson[data-phase="count"][data-row="' + i + '"]').waitFor({ timeout: 4000 });
@@ -271,13 +287,14 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     assert.equal(await filled.textContent(), value);
     await shot(name + '演示填空');
     await stage.locator('.bk-square-lesson[data-ready=true]').waitFor({ timeout: 12000 });
+    await checkGuideActions(lesson);
   };
-  const openAfterGuide = async (name, count) => {
+  const openAfterGuide = async (name, count, fromPaper = false) => {
     const equation = stage.locator('.bk-square-expression strong');
-    await stage.locator('.bk-square-lesson .bk-lesson-write').tap();
-    await paper.waitFor({ timeout: 12000 });
-    await grid.waitFor({ state: 'detached', timeout: 1500 });
+    await closeGuide(page, lesson, paper, fromPaper);
+    if (!fromPaper) await write(count);
     await active(count);
+    await paper.locator('svg.bk-blank-zoom[data-cell="81.' + shape.regions[count].id + '"]').waitFor({ timeout: 3500 });
     assert.equal(await paper.locator('.bk-page-field').count(), 3, '三幅图的答案都在同一张答卷上');
     assert.equal(await paper.locator('[data-paper-ink]').count(), 0, '原图下已有括号，不再附加演算纸');
     assert.equal(await grid.count(), 0);
@@ -432,19 +449,21 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
       !run.prompt.includes('本空曾显示过得数'), run.prompt.slice(-1500));
   }
   assert.equal(await field(1).locator(':scope > path').count(), 0);
-  // 在答卷选中右图，点题号先讲右图。收回原书再点同一题号，从未完成的中图继续。
+  // 在答卷选中右图，收起讲解仍在右图。回到课本再点同一题号，从未完成的中图继续。
   await field(2).locator('..').tap();
   await active(2);
   assert.equal(await field(2).locator(':scope > path').count(), 0, '轻点换空不落笔');
   await paper.locator('.bk-paper-number').tap();
   await step('[data-step="turn"]');
-  await stage.locator('.bk-square-exit').tap();
-  await grid.waitFor({ state: 'detached' });
+  await closeGuide(page, lesson, paper, true);
+  await active(2);
+  assert.deepEqual(await paths(field(0).locator('path')), first);
+  assert.deepEqual(await paths(marks.locator('path')), drawn);
+  await close();
   await number.tap();
   await step('[data-mode="slide"]');
   assert.equal(await past.count(), 0, '直接从中图进入，不补出本次没讲过的左图');
-  await stage.locator('.bk-square-exit').tap();
-  await grid.waitFor({ state: 'detached' });
+  await closeGuide(page, lesson, paper);
   await diagram('中图');
   await checkBodyTap(page, stage, shape.id);
   await write(1);
@@ -455,7 +474,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await ask('中图', '还没有滑到对齐的位置', '理解数量守恒', '配十用第1');
   await follow('drag', 7.5, 1.5, 8.5, 1.5);
   await sum(/8 × 4/u, '中图', 1);
-  await openAfterGuide('中图', 1);
+  await openAfterGuide('中图', 1, true);
+  assert.deepEqual(await paths(marks.locator('path')), drawn, '演示平移不改答卷上的圈画');
   await close();
   await write(1);
   await active(1);
@@ -493,6 +513,18 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     assert.deepEqual(await paths(ink(i)), expected, '退出重进保留第 ' + (i + 1) + ' 空原笔迹');
   }
   await shot('重进三空勋章');
+  // 孩子放大了原题再点勋章。讲解会暂时把题干对到页首，收起后连缩放和阅读位置一起还原。
+  const bookView = () => stage.locator('.bk-paper').evaluate(el => {
+    const { a, e, f } = new DOMMatrix(el.style.transform);
+    return [a, e, f];
+  });
+  const [scale] = await bookView(), title = await number.boundingBox();
+  for (let i = 0; i < 2; i++) await page.touchscreen.tap(title.x + title.width + 100, title.y + title.height / 2);
+  await page.waitForFunction(s => {
+    const paper = document.querySelector('#st-frame').contentDocument.querySelector('.bk-paper');
+    return Math.abs(new DOMMatrix(paper.style.transform).a - s * 2) < .00001;
+  }, scale, { timeout: 3000 });
+  const reading = await bookView();
   await number.tap();
   await step('[data-mode="rows"][data-row="1"]');
   // 从勋章重听三幅，保留每一幅的拼法和算式。右图转动后回看左图，提问不重置右图。
@@ -534,11 +566,13 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await follow('drag', 2.5, 2.5, 7.5, 1.5);
   await sum(/5 × 5/u, '右图', 3);
   await page.waitForTimeout(1850);
-  assert.equal(await stage.locator('.bk-square-lesson .bk-lesson-write').innerText(), '看答卷');
+  assert.deepEqual(await roll.locator('.bk-square-filled').allTextContents(), ['32', '32', '25']);
+  assert.equal(await lesson.getAttribute('data-ready'), 'true');
   assert.equal(await paper.count(), 0, '最后一幅停在纸上，不自动跳到答卷');
   await shot('连续讲解右图定格');
-  await stage.locator('.bk-square-exit').tap();
-  await grid.waitFor({ state: 'detached' });
+  await closeGuide(page, lesson, paper);
+  const returned = await bookView();
+  assert.ok(returned.every((v, i) => Math.abs(v - reading[i]) < .01), '收起回到放大后的原题 ' + JSON.stringify({ reading, returned }));
   const starts = await played(stage.locator('.bk-board'));
   await write(0);
   await paper.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });

@@ -21,12 +21,11 @@ import './book-lesson-guide.css';
 
 interface Props {
   zone: string; start: number; voice: GridVoice;
-  writeLabel?: string;
   past?: number[];
   onReview(start?: number): void;
   onNext?(start: number): void;
   onProgress(progress: SquareProgress): void;
-  onLeave(write: boolean): void;
+  onClose(): void;
 }
 
 // 数轴和日历有清晰的行界，整行都能接手。其他图形按当前箭头自动生成区域。
@@ -70,7 +69,7 @@ function Picture({ frame, paused, finished, count, complete }: {
   </button>;
 }
 
-export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeave, onNext, past, onReview }: Props) {
+export function LessonGuide({ zone, start, voice, onProgress, onClose, onNext, past, onReview }: Props) {
   const frames = useMemo(() => lessonFrames(zone, start), [zone, start]);
   const boards = useMemo(() => (past ?? []).map(start => {
     const last = lessonFrames(zone, start).at(-1)!;
@@ -83,14 +82,14 @@ export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeav
   const tally = useRef({ index: -1, n: 0 });
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
   const frame = frames[index];
-  const callbacks = useRef({ onProgress, onLeave });
-  callbacks.current = { onProgress, onLeave };
+  const callbacks = useRef({ onProgress, onClose });
+  callbacks.current = { onProgress, onClose };
   useEffect(() => {
     voice.prepare(zone, start);
     return () => voice.stop();
   }, [zone, start, voice]);
   useLayoutEffect(() => {
-    if (!frame) callbacks.current.onLeave(false);
+    if (!frame) callbacks.current.onClose();
     else callbacks.current.onProgress({ phase: frame.phase, step: frame.step });
   }, [frame]);
   useEffect(() => {
@@ -146,10 +145,6 @@ export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeav
           setActed(index);
         }}/>
     </GuideRoll>
-    <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={() => onLeave(false)}>收起</button>
-    <footer className="bk-paper-actions">
-      {(ready || boards.length > 0) && <button type="button" className="bk-page-submit bk-lesson-write" disabled={paused}
-        onClick={() => { if (!voice.isPaused()) onLeave(true); }}>{writeLabel ?? '我来写'}</button>}
-    </footer>
+    <button type="button" className="bk-page-exit bk-page-close bk-square-exit" onClick={onClose}>收起</button>
   </section>;
 }

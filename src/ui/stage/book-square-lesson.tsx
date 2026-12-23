@@ -45,12 +45,12 @@ export function squareIndex(q: BookPractice | undefined, lesson: ReturnType<type
 
 interface Props {
   tool: BookGridTool; voice: GridVoice;
-  index: number; tools: BookGridTool[]; writeLabel?: string;
+  index: number; tools: BookGridTool[];
   onNext(index: number): void;
   onReview(index?: number): void;
   onAction(action: BookCutAction): void;
   onProgress(progress: SquareProgress): void;
-  onLeave(write: boolean): void;
+  onClose(): void;
 }
 
 function Formula({ frame }: { frame: ReturnType<typeof gridReview>[number] }) {
@@ -75,7 +75,7 @@ function Figure({ tool, live, children }: {
   </div>;
 }
 
-export function SquareLesson({ tool, voice, index, tools, writeLabel, onNext, onReview, onAction, onProgress, onLeave }: Props) {
+export function SquareLesson({ tool, voice, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
   const past = tools.slice(first, index).map((item, i) => ({
@@ -113,7 +113,7 @@ export function SquareLesson({ tool, voice, index, tools, writeLabel, onNext, on
     data-phase={current?.progress.phase} data-row={current?.progress.row} data-paused={paused} data-ready={finished}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <button type="button" className="bk-square-exit bk-page-close" onClick={() => onLeave(false)} aria-label="回到原题">收起</button>
+    <button type="button" className="bk-square-exit bk-page-close" onClick={onClose}>收起</button>
     <GuideRoll voice={voice} current={index} past={past} onReview={onReview} ready={finished}
       onNext={index + 1 < tools.length ? () => onNext(index + 1) : undefined}>
       <Figure key={index} tool={tool} live={<GridGuide tool={tool} onAction={onAction}
@@ -129,10 +129,6 @@ export function SquareLesson({ tool, voice, index, tools, writeLabel, onNext, on
           </button>}
       </Figure>
     </GuideRoll>
-    <footer className="bk-paper-actions">
-      {(finished || index > first) && <button type="button" className="bk-page-submit bk-lesson-write" disabled={paused}
-        onClick={() => { if (!voice.isPaused()) onLeave(true); }}>{writeLabel ?? '我来写'}</button>}
-    </footer>
   </section>;
 }
 

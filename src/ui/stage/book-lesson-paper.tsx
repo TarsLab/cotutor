@@ -21,7 +21,7 @@ import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
 import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
-import { usePaperDesk } from './book-paper-desk.ts';
+import { type PaperPlace, usePaperDesk } from './book-paper-desk.ts';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
@@ -35,7 +35,8 @@ interface Props extends PaperImage {
   written?: BookInk['cells']; grade: ReturnType<typeof useSquareGrade>;
   cells: Map<string, SceneCell>;
   onWrite(cell: string): void; save(id: string, ink: Ink): void;
-  onSubmit(): void; onGuide(): void; onClose(): void;
+  place?: PaperPlace;
+  onSubmit(): void; onGuide(place: PaperPlace): void; onClose(): void;
 }
 
 const arithmetic: Record<string, string[]> = {
@@ -104,9 +105,9 @@ function useWorkBox() {
 }
 
 export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper({
-  zone, groups, start, sizes, browse, cells, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose,
+  zone, groups, start, sizes, browse, place, cells, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose,
 }, ref) {
-  const [retry, setRetry] = useState<string[]>([]);
+  const [retry, setRetry] = useState(place?.retry ?? []);
   const { reply, pending, submit, dismiss, remind, showMedal } = usePaperFeedback(voice, grade.medal);
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
@@ -120,15 +121,15 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const [active, setActive] = useState(start);
   const groupOf = (id: string) => groups.findIndex(row => row.includes(id));
   const group = groupOf(active);
-  const [correction, setCorrection] = useState<string>();
-  const [editing, setEditing] = useState(false);
+  const [correction, setCorrection] = useState(place?.correction);
+  const [editing, setEditing] = useState(place?.editing ?? false);
   const [message, setMessage] = useState('');
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
   const canZoom = !links && !cake && !sheet;
-  const initial = browse || grade.medal || !canZoom || (card && oral) ? undefined : fingers ? ids[1]
+  const initial = place ? place.zoom : browse || grade.medal || !canZoom || (card && oral) ? undefined : fingers ? ids[1]
     : pose && decodeOral(written?.[start]) ? groups[groupOf(start)][1] : start;
-  const desk = usePaperDesk(initial, () => !!pen.current, dismiss);
+  const desk = usePaperDesk(initial, () => !!pen.current, dismiss, place?.top);
   // 等讲评占好卷尾再定位，否则收起白板、出现讲评时会把订正格挤到屏外。
   useLayoutEffect(() => {
     if (correction && !desk.zoom) desk.reveal(correction);
@@ -369,7 +370,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
     <div className="bk-lesson-heading">
       <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
-        data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
+        data-medal={showMedal} onClick={() => {
+          if (!pen.current) onGuide({ cell: active, editing, top: desk.question.current?.scrollTop, zoom, correction, retry });
+        }}>{number}</button>
       <span>{title}</span>
     </div>
     <div className="bk-lesson-question" ref={desk.question}>

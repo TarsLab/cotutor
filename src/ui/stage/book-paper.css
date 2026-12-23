@@ -82,13 +82,13 @@ button.bk-paper-number::before {
   .bk-page-pad.bk-lesson-paper .bk-page-note { top:calc(var(--number-y) + 32px); }
 }
 /* 在外层老师签的正下方固定第一颗按钮。白板、讲评和橡皮擦都不参与它的定位。 */
-:is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions {
+.bk-page-pad footer.bk-paper-actions {
   position:fixed; z-index:4; left:calc(env(safe-area-inset-left) + 8px); top:calc(50% + 64px);
   display:flex; flex-direction:column; align-items:center; gap:10px; margin:0; padding:0;
   pointer-events:none; transition:opacity .1s;
 }
-.kt-hand-left :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
-:is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions button {
+.kt-hand-left .bk-page-pad footer.bk-paper-actions { left:auto; right:calc(env(safe-area-inset-right) + 8px); }
+.bk-page-pad footer.bk-paper-actions button {
   pointer-events:auto; width:100px; height:52px; border:0; border-radius:28px; padding:0;
   background:#087a74; color:white; box-shadow:0 3px 12px #19474920;
   font:600 18px/1 -apple-system,sans-serif; white-space:nowrap; cursor:pointer;
@@ -99,11 +99,11 @@ button.bk-paper-number::before {
 .bk-answer-paper.bk-crossing footer.bk-paper-actions { opacity:.12; }
 @media (max-width:640px), (max-height:465px) {
   .bk-answer-paper .bk-page-close, .bk-page-pad .bk-page-close { height:42px; width:74px; font-size:16px; }
-  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { gap:6px; }
-  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions button { width:76px; height:42px; font-size:15px; }
+  .bk-page-pad footer.bk-paper-actions { gap:6px; }
+  .bk-page-pad footer.bk-paper-actions button { width:76px; height:42px; font-size:15px; }
 }
 @media (max-height:345px) {
-  :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { top:calc(50% + 52px); }
+  .bk-page-pad footer.bk-paper-actions { top:calc(50% + 52px); }
 }
 
 /* 讲评在滚动区域外占位，整行露出，错格可以直接点。全宽纸保持原有的写字坐标。 */

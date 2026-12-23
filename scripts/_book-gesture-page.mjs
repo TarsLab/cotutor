@@ -34,21 +34,31 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 
 async function render(lesson, visit) {
   const { zone, start } = lesson;
+  const frames = lessonFrames(zone, start);
+  let closed = false;
   flushSync(() => root.render(createElement(LessonGuide, {
-    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onLeave: noop,
+    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onClose: () => { closed = true; },
   })));
   const guide = document.querySelector('.bk-lesson-guide');
-  for (const frame of lessonFrames(zone, start)) {
-    if (!frame.action) continue;
-    const id = zone + '/' + start + '/' + frame.step;
-    async function wait(ready, message) {
-      const end = performance.now() + 2000;
-      while (!ready()) {
-        if (performance.now() > end) throw Error(id + message);
-        await new Promise(resolve => setTimeout(resolve, 0));
-      }
+  const where = zone + '/' + start;
+  function checkButtons() {
+    const exit = guide.querySelector('.bk-square-exit');
+    if (closed || !exit || exit.textContent !== '收起' || guide.querySelector('button:not(.bk-page-art,.bk-square-exit)'))
+      throw Error(where + ' 跟学只留教具和收起');
+    return exit;
+  }
+  async function wait(ready, message) {
+    const end = performance.now() + 2000;
+    while (!ready()) {
+      if (performance.now() > end) throw Error(where + message);
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
-    await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), ' 指引没有出现');
+  }
+  for (const frame of frames) {
+    if (!frame.action) continue;
+    const id = where + '/' + frame.step;
+    await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), '/' + frame.step + ' 指引没有出现');
+    checkButtons();
     const action = guide.querySelector('.bk-page-action');
     const route = action.querySelector('.bk-touch-route');
     if (!!route !== !!frame.action.to) throw Error(id + ' 手势与箭头不符');
@@ -61,8 +71,15 @@ async function render(lesson, visit) {
     const result = visit({ id, frame, action, at });
     if (result) return result;
     // 单问的最后一个动作也必须真正触发讲解，不能仅检查下一次指引出现。
-    await wait(() => +guide.dataset.step !== frame.step, ' 动作没有完成');
+    await wait(() => +guide.dataset.step !== frame.step, '/' + frame.step + ' 动作没有完成');
   }
+  await wait(() => guide.dataset.demo === 'ready', ' 未停在示范');
+  const exit = checkButtons();
+  const demo = guide.querySelector('.bk-roll-current [aria-label="老师示范"]');
+  if (!demo || !demo.getClientRects().length || demo.textContent !== frames.at(-1).demo.join('') ||
+    guide.querySelector('.bk-page-action, .bk-touch-cue')) throw Error(where + ' 末步应保留完整示范');
+  exit.click();
+  if (!closed) throw Error(where + ' 收起未生效');
 }
 
 window.probe = {

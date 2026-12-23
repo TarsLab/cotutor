@@ -291,7 +291,7 @@ const fit2 = fitActs(f1.lesson, [{ name: '盖', arg: '5×1=5、没有的式子' 
 const cov = fit2.acts[0].do as { k: string; spots: { text: string; box: number[] }[] } | undefined;
 check('盖:写课本上印的算式,落到页上换成框;找不到的不画、记下来', cov?.spots.length === 1 && cov.spots[0].text === '5×1=5' && cov.spots[0].box.length === 4 && fit2.why.length === 1 && fit2.why[0].includes('没有的式子'), JSON.stringify(fit2));
 const long = { ...mx, lessons: [{ title: '长', unit: null, no: null, kind: 'lesson' as const, from: 1, to: 30, pages: [1, 30] as [number, number] }], pages: Array.from({ length: 30 }, (_, k) => ({ n: k + 1, printed: k, w: 500, h: 700, lines: [] })) };
-check('数学整单元能连续翻到第 18 页，按页读取能覆盖整单元，其他学科保持原上限', bookLesson(long, '长')?.pages.length === 18 &&
+check('数学长单元的铺页和按页读取共用上限，其他学科保持原上限', bookLesson(long, '长')?.pages.length === BOOK_MAX_PAGES &&
   bookLesson({ ...long, layout: 'prose' }, '长')?.pages.length === BOOK_STANDARD_PAGES && bookPages(`1-${BOOK_MAX_PAGES}`).length === BOOK_MAX_PAGES && bookPages(`1-${BOOK_MAX_PAGES + 1}`).length === 0);
 
 // ---- 科学课本 ----

@@ -6,8 +6,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkRingIds, lessonInit, lessonPage } from '../../board/lesson.ts';
-import { bookPageOf, oldMathPrefix } from '../../board/lesson-fit.ts';
-import { BOOK_STANDARD_PAGES } from '../../chalk/index.ts';
+import { bookPageOf, oldMathPageCount, oldMathPrefix } from '../../board/lesson-fit.ts';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
 import { readBookInk, syncBookInk } from './book-ink.ts';
 import { LessonSchema, conversationFiles, type Lesson, type Workspace } from '../../schema/index.ts';
@@ -19,7 +18,7 @@ export const lessonFile = (ws: Workspace, tutor: string, date: string, thread: s
 /** 续课时为截短的数学单元补上后几页。只查已安装的索引，不重新拆书或写回旧课。 */
 async function restoreBookTail(ws: Workspace, l: Lesson): Promise<Lesson> {
   const p = lessonPage(l);
-  if (p?.kind !== 'book' || p.layout !== 'math' || !p.entry || !p.notebook || p.pages.length !== BOOK_STANDARD_PAGES) return l;
+  if (p?.kind !== 'book' || p.layout !== 'math' || !p.entry || !p.notebook || !oldMathPageCount(p.pages.length)) return l;
   const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), p.src, 'installed');
   if (index?.layout !== 'math' || index.sha256 !== p.notebook.source) return l;
   const full = bookPageOf({ file: p.src, index }, p.entry);

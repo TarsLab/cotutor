@@ -28,7 +28,6 @@ import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, p
 import { appendHomeworkCard } from './card-run.ts';
 import { photoWindow } from './photo-strip.ts';
 
-// 二上第五单元从 73 页到 90 页。单元入口要能直接滚到整理和复习。
 /** 一课或目录铺哪几页。认不出时返回 null，同名课文的标题带编号。 */
 export function bookLesson(index: BookIndex, name: string | BookLesson | null): { title: string; pages: BookPage[]; entry?: BookLesson } | null {
   if (!name || name === BOOK_TOC) return index.toc.length ? { title: BOOK_TOC, pages: index.pages.filter((p) => index.toc.includes(p.n)) } : null;
@@ -39,9 +38,12 @@ export function bookLesson(index: BookIndex, name: string | BookLesson | null): 
   return l ? { title: lessonName(index.lessons, l), pages: index.pages.filter((p) => p.n >= l.pages[0] && p.n <= l.pages[1]).slice(0, limit), entry: l } : null;
 }
 
-/** 旧数学课堂和录像只铺过单元开头的 13 页，只有恰好被截短的整段才算同一课。 */
+/** 只有旧版实际用过的铺页上限，才可能是截短的数学单元。 */
+export const oldMathPageCount = (count: number) => count === 13 || count === 18;
+
+/** 续课和旧录像只接受从单元首页起，按原顺序铺满旧上限的整段。 */
 export function oldMathPrefix(saved: readonly number[], full: readonly number[]): boolean {
-  return saved.length === BOOK_STANDARD_PAGES && full.length > saved.length && saved.every((n, i) => n === full[i]);
+  return oldMathPageCount(saved.length) && full.length > saved.length && saved.every((n, i) => n === full[i]);
 }
 
 /** 课本做底:这一册的文件名、索引与分块(规则出的、vault 里改好的;src/memory/textbook-zones.ts) */

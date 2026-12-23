@@ -100,9 +100,10 @@ export type RowResult = {
   unit?: string; value?: string; handwrittenUnit?: boolean; reason?: string;
 };
 
-/** 同组只有一个凭据，订正位置却要精确到具体一格。第一步错时仍保留第二步的原笔。 */
-export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: string[]): RowResult {
-  const values = raw.map(compact);
+/** 以原题位置判定。undefined 是没交的格，区别于交了但没看清的 ?。 */
+export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
+  if (raw.length !== cells.length || !raw.some(s => s !== undefined)) return { verdict: 'unclear' };
+  const values = raw.map(s => s === undefined ? '' : compact(s));
   const verdicts: PaperVerdict[] = values.map(v => !v || v === '?' ? 'unclear' : 'correct');
   const expect = (i: number, expected: number, wrong: PaperVerdict = 'answer') => {
     if (verdicts[i] === 'correct' && values[i] !== String(expected)) verdicts[i] = wrong;
@@ -149,6 +150,6 @@ export function checkReasoning(task: ReasoningTask, index: number, cells: string
       break;
     default: return { verdict: 'unclear' };
   }
-  const corrections = cells.filter((_, i) => verdicts[i] !== 'correct');
-  return corrections.length ? { verdict: verdicts.find(v => v !== 'correct')!, corrections } : { verdict: 'correct' };
+  const corrections = cells.filter((_, i) => raw[i] !== undefined && verdicts[i] !== 'correct');
+  return corrections.length ? { verdict: verdicts[cells.indexOf(corrections[0])], corrections } : { verdict: 'correct' };
 }

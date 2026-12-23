@@ -1,10 +1,11 @@
 /**
- * 只在真书探针的临时家庭画合成作答。核对口诀变式、口头提问、整组交卷与应用题订正。
+ * 只在真书探针的临时家庭画合成作答。核对口诀变式、口头提问、整题交卷与应用题订正。
  * 用固定抄录和开放题判断替代千问，手写原笔与交卷图仍由实际舞台生成。
  */
 import assert from 'node:assert/strict';
 import { reasoningPlan } from '../src/schema/book-activity.ts';
-import { handIn } from './_book-hand-in.mjs';
+import { expectMissing, handIn } from './_book-hand-in.mjs';
+import { selectedCell } from './_book-paper-scroll.mjs';
 import { writeBlank, writeLine } from './_book-squares.mjs';
 
 // 同样答 6，第一问求行数，第二问求每行的张数。跟学用例另验手写问题在批改前不预填单位。
@@ -33,8 +34,12 @@ const answers = {
 export function reasoningAnswers(zone) {
   const { task } = reasoningPlan(zone);
   if (task === 'pose') return [JSON.stringify({ rows: questions.map((row, index) => ({ index, ...row, verdict: 'correct' })) })];
+  if (task === 'patterns' && rearrange) {
+    const [first, second, ...rest] = answers.patterns;
+    return [second[0], [...first, second[1], ...rest.flat()].join('\n')];
+  }
   const first = answers[task].flat().join('\n');
-  return task === 'transfer' ? [first, first.replace('10÷2=5', '12÷2=6')] : [first];
+  return task === 'transfer' ? [first, '12÷2=6'] : [first];
 }
 
 export async function probeReasoning({ page, pad, zone, q, open, groups, shot }) {
@@ -53,20 +58,27 @@ export async function probeReasoning({ page, pad, zone, q, open, groups, shot })
     }
     await writeLine(page, surface, rect, value);
   };
-  const jump = async index => {
-    const current = Number(await pad.getAttribute('data-group'));
-    const step = current > index ? -1 : 1;
-    for (let j = current; j !== index; j += step) {
-      await pad.locator(step < 0 ? '.bk-group-prev' : '.bk-group-next').tap();
-      await page.waitForFunction(i => Number(document.querySelector('#st-frame').contentDocument.querySelector('.bk-lesson-paper')?.dataset.group) === i, j + step);
-    }
-  };
-  await jump(0);
+  const part = i => pad.locator('.bk-paper-row[data-group="' + i + '"]');
+  assert.equal(await pad.locator('.bk-paper-row').count(), groups.length, '每一行都在整题上');
+  // 只答第二幅的乘法，第一幅和后五幅都留空。补写时原笔仍在全图，识图只抄其余十三格。
+  const single = task === 'patterns' && rearrange ? groups[1][0] : undefined;
+  if (single) {
+    const original = await writeBlank(page, pad, id(single), answers.patterns[1][0]);
+    const partial = await handIn(page, pad, q);
+    assert.deepEqual(partial.request().postDataJSON().submissions.map(s => s.cell), [id(single)]);
+    const result = await partial.json();
+    assert.equal(result.verdict, 'correct', JSON.stringify(result));
+    assert.deepEqual(result.passed, [id(single)]);
+    assert.equal(result.medal, false);
+    assert.equal(await selectedCell(pad), id(groups[1][1]), '第二幅只交乘法，讲评定位同一幅的加法格');
+    const field = part(1).locator('.bk-page-field[data-cell="' + id(single) + '"]');
+    assert.deepEqual(await field.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))), original);
+    await shot(zone + '-只交第二幅乘法');
+  }
   for (const [i, row] of groups.entries()) {
-    await jump(i);
     console.log(zone, '自己写', i + 1);
     if (task === 'patterns') {
-      const board = pad.locator('.bk-chess-facts canvas[data-ready]');
+      const board = part(i).locator('.bk-chess-facts canvas[data-ready]');
       const edges = await board.evaluate(canvas => {
         const { width: w, height: h } = canvas;
         const pixels = canvas.getContext('2d').getImageData(0, 0, w, h).data;
@@ -82,36 +94,40 @@ export async function probeReasoning({ page, pad, zone, q, open, groups, shot })
     if (task === 'pose' && typed(i)) {
       await writeBlank(page, pad, id(row[0]), '共');
       await pad.locator('.bk-blank-clear').tap();
-      const oral = pad.locator('input.bk-lesson-oral');
+      const oral = part(i).locator('input.bk-lesson-oral');
       if (i === 0) {
         await oral.fill('一共贴几张');
-        assert.equal(await pad.locator('.bk-open-unit').textContent(), '张');
+        assert.equal(await part(i).locator('.bk-open-unit').textContent(), '张');
       }
       await oral.fill(questions[i].question);
       assert.equal(await oral.inputValue(), questions[i].question);
       await oral.press('Enter');
+      if (!i) {
+        await expectMissing(page, pad, '答数');
+        assert.equal(await oral.inputValue(), questions[i].question, '漏答先交不会撤掉自己的问题');
+      }
     }
     for (const [k, value] of answers[task][i].entries()) {
       const key = row[k + Number(task === 'fingers' || task === 'pose' && typed(i))];
+      if (key === single) continue;
       if (await paper.count()) await writing(key, value);
       else await writeBlank(page, pad, id(key), value);
     }
-    if (task === 'pose') assert.equal(await pad.locator('.bk-open-unit').textContent(), typed(i) ? questions[i].unit : '');
+    if (task === 'pose') assert.equal(await part(i).locator('.bk-open-unit').textContent(), typed(i) ? questions[i].unit : '');
   }
   await shot(zone + '-整题');
   const landscape = page.viewportSize();
   if (task === 'patterns') {
-    const board = await pad.locator('.bk-chess-facts .bk-lesson-picture').boundingBox();
-    assert.ok(board.width >= 140 && board.height >= 140, '平板第七幅图要能逐个数清八行棋子');
+    const board = await part(groups.length - 1).locator('.bk-chess-facts .bk-lesson-picture').boundingBox();
+    assert.ok(board.width >= 140 && board.height >= 140, '平板第七幅图要能逐个数清八行棋子 ' + JSON.stringify(board));
   }
   for (const viewport of [{ width: 768, height: 1024 }, landscape]) {
     await page.setViewportSize(viewport);
     await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, viewport.width);
     await shot(zone + '-转屏' + viewport.width);
   }
-  if (groups.length > 1) await jump(0);
   let response = await handIn(page, pad, q);
-  assert.equal(response.request().postDataJSON().submissions.length, groups.flat().length);
+  assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), groups.flat().filter(key => key !== single).map(id));
   if (task === 'transfer') {
     const grade = await response.json();
     assert.equal(grade.medal, false);
@@ -121,22 +137,22 @@ export async function probeReasoning({ page, pad, zone, q, open, groups, shot })
     await writing(groups[0][1], '12÷2=6');
     assert.equal(await paper.locator('svg').first().innerHTML(), old);
     response = await handIn(page, pad, q);
+    assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), [id(groups[0][1])], '改写车数算式只重交本处');
   }
   const grade = await response.json();
   assert.ok(grade.medal, JSON.stringify(grade));
   if (task === 'pose') {
     for (const [i, { unit, written }] of questions.entries()) {
       assert.deepEqual(grade.openAnswers[id(groups[i][1])], { unit, value: written });
+      assert.equal(await part(i).locator('.bk-open-unit').textContent(), unit);
     }
-    assert.equal(await pad.locator('.bk-open-unit').textContent(), questions[0].unit);
   }
   await shot(zone + '-结论');
   await pad.locator('.bk-page-close').tap();
   await open(groups[0]);
   await pad.locator('.bk-paper-number[data-medal=true]').waitFor();
   for (const [i, row] of groups.entries()) {
-    await jump(i);
-    if (task === 'pose') assert.equal(await pad.locator('.bk-open-unit').textContent(), questions[i].unit);
+    if (task === 'pose') assert.equal(await part(i).locator('.bk-open-unit').textContent(), questions[i].unit);
     for (const key of row) {
       const cell = pad.locator('[data-cell="' + id(key) + '"]:not(.bk-blank-zoom)').first();
       if (await cell.evaluate(e => e.matches('input'))) assert.equal(await cell.inputValue(), questions[i].question);

@@ -114,7 +114,22 @@ function paperLayers(root: HTMLElement) {
     }
     node.childNodes.forEach(visit);
   }
-  root.querySelectorAll('.bk-lesson-question,.bk-lesson-work,.bk-piano-paper,.bk-answer-sheet').forEach(visit);
+  // 题干固定在卷首，滚走的行也必须排在它下方。只移动绘图坐标，避免拍照时滚动孩子的答卷。
+  const scroll = root.querySelector('.bk-lesson-question');
+  root.querySelectorAll('.bk-lesson-heading,.bk-lesson-question,.bk-lesson-work,.bk-piano-paper,.bk-answer-sheet').forEach(el => {
+    const from = layers.length;
+    visit(el);
+    if (el !== scroll || !scroll.scrollTop) return;
+    const dy = scroll.scrollTop;
+    for (const [id, box] of cells) cells.set(id, new DOMRect(box.x, box.y + dy, box.width, box.height));
+    for (let i = from; i < layers.length; i++) {
+      const { paint, rect } = layers[i];
+      layers[i] = {
+        rect: new DOMRect(rect.x, rect.y + dy, rect.width, rect.height),
+        paint(ctx) { ctx.translate(0, dy); paint(ctx); },
+      };
+    }
+  });
   return { layers, cells };
 }
 
@@ -134,18 +149,24 @@ function paint(layers: Layer[], frame: DOMRect, ratio: number) {
 
 /** 提问附图在课本原图下面拼接，沿用当前课页与手写格的位置和宽度。 */
 export function lessonPaperShot(root: HTMLElement) {
-  const frame = root.querySelector('.bk-blank-desk') ? root.querySelector('.bk-lesson-question')! : root;
-  return paint(paperLayers(root).layers, frame.getBoundingClientRect(), 1);
+  const { layers } = paperLayers(root);
+  const frame = bounds(layers);
+  return paint(layers, frame, Math.min(1, 2048 / Math.max(frame.width, frame.height)));
 }
 
-/** 交卷只取完整答题区域。切换选中格、清掉一处或只补一笔时，整组空位都能对照。 */
+function bounds(layers: Layer[]) {
+  const l = Math.min(...layers.map(a => a.rect.left)) - 12, r = Math.max(...layers.map(a => a.rect.right)) + 12;
+  const t = Math.min(...layers.map(a => a.rect.top)) - 12, b = Math.max(...layers.map(a => a.rect.bottom)) + 12;
+  return new DOMRect(l, t, r - l, b - t);
+}
+
+/** 只取真实题面和所有作答位置。卷尾留白、选中底色和放大的白板都不入图。 */
 export function capturePaper(root: HTMLElement, ids: string[]): HandInPaper {
   // 从原书裁出的题图不能缺席。空白的 canvas 也有默认宽高，须等实际画完才能交卷。
   if (root.querySelector('.bk-lesson-crop:not([data-ready])')) throw new Error('题图尚未画完');
   const { layers, cells } = paperLayers(root);
-  const l = Math.min(...layers.map(a => a.rect.left)) - 12, r = Math.max(...layers.map(a => a.rect.right)) + 12;
-  const t = Math.min(...layers.map(a => a.rect.top)) - 12, b = Math.max(...layers.map(a => a.rect.bottom)) + 12;
-  const frame = new DOMRect(l, t, r - l, b - t);
+  const frame = bounds(layers);
+  const { left: l, top: t } = frame;
   const x = (v: number) => Math.round((v - l) / frame.width * 1000);
   const y = (v: number) => Math.round((v - t) / frame.height * 1000);
   const fields: HandInPaper['fields'] = root.querySelector('.bk-lesson-links') ? [] : ids.map(cell => {

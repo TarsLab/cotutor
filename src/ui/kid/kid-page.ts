@@ -341,6 +341,11 @@ ${faviconLinks()}
     body.live #stage.cv.bp.bk.book-squares.paper-desk #cv-hold,
     body:is(:not(.live),.gated) #stage.book-squares.paper-feedback.paper-desk .paper-face { top:calc(59.5% + 40px); }
   }
+  /* 整页答卷把讲评留在卷尾，避免遮住待订正的位置。 */
+  body.live #stage.cv.bp.bk.book-squares.paper-feedback.paper-bottom #cv-hold,
+  body:is(:not(.live),.gated) #stage.book-squares.paper-feedback.paper-bottom .paper-face {
+    top:calc(100% - 60px - env(safe-area-inset-bottom));
+  }
   @media (prefers-reduced-motion:no-preference) {
     #stage.book-squares.paper-checking :is(#cv-hold.vb-rest .vb-av,.paper-face) .ring { animation:paper-reading 1.4s linear infinite; transform-origin:center; }
     @keyframes paper-reading { to { transform:rotate(360deg); } }
@@ -1448,7 +1453,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk');
+      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-bottom', 'paper-desk');
       LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
@@ -1537,7 +1542,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'paper-bottom', 'paper-desk'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1595,6 +1600,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     if (m.type === 'paperFeedback' && !REEL) {
       $('#stage').classList.toggle('paper-feedback', m.active && guidingSquares());
+      $('#stage').classList.toggle('paper-bottom', !!m.bottom && m.active && guidingSquares());
       $('#stage').classList.toggle('paper-checking', m.checking && guidingSquares());
       const face = $('#stage .paper-face');
       if (!m.active) face?.remove();
@@ -1609,7 +1615,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
       $('#stage').classList.toggle('book-squares', m.active);
       if (m.active) cvGhost(true);
-      else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking', 'paper-desk');
+      else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking', 'paper-bottom', 'paper-desk');
       syncSquareVoice();
       lsShow();
       return;

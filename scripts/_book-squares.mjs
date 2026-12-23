@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
-import { handIn, keepWritingBox, played } from './_book-hand-in.mjs';
+import { handIn, keepWritingBox, played, sendPaper } from './_book-hand-in.mjs';
+import { tapBlank } from './_book-paper-scroll.mjs';
 
 // 通用练习仍支持点排、主动提示和换图验证。在临时测试包中更换三图、琴键、方格和圆片的格号或讲法名，
 // 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
@@ -115,7 +116,7 @@ export async function writeBlank(page, pad, id, value) {
   const zoom = pad.locator('svg.bk-blank-zoom' + cell);
   const paths = root => root.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d')));
   const previous = await paths(target);
-  await target.tap();
+  await tapBlank(target);
   await zoom.waitFor({ timeout: 3000 });
   assert.equal(await pad.locator('svg.bk-blank-zoom').count(), 1);
   assert.deepEqual(await paths(zoom), previous, '点原题只选格，不落笔或替换旧字');
@@ -285,8 +286,9 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   };
   const answers = [];
   const send = async (i, text, verdict) => {
-    await active(i);
     const zoom = paper.locator('svg.bk-blank-zoom');
+    if (!await zoom.count()) await tapBlank(field(i).locator('..'));
+    await active(i);
     if (i === 0 && text === '32') {
       await keepWritingBox(zoom, () => writeNumber(page, zoom, text));
     } else await writeBlank(page, paper, '81.' + shape.regions[i].id, text);
@@ -300,7 +302,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
       await page.route(pattern, fail);
       const before = await paths(field(i).locator('path'));
       try {
-        await submit.tap();
+        await sendPaper(paper);
         await paper.locator('.bk-paper-feedback[data-state=unavailable]').waitFor({ timeout: 4500 });
         assert.deepEqual(await paths(field(i).locator('path')), before);
         assert.ok(await submit.isEnabled(), '老师没收到时可以原笔重交');
@@ -358,6 +360,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await send(0, '30', 'unclear');
   await send(0, '31', 'retry');
   await send(0, '32', 'correct');
+  await tapBlank(field(1).locator('..'));
   await keepWritingBox(paper.locator('svg.bk-blank-zoom'), async () => {
     await field(2).locator('..').tap();
     await active(2);

@@ -139,9 +139,17 @@ try {
   assert.ok(image);
   const sparse = [all[0], all[44]];
   const ends = fields.filter(f => groups[0].includes(f.cell) || groups.at(-1)!.includes(f.cell));
-  assert.ok(answerSheet(large, sparse, { ...paper, fields: ends }), '跳过空组，交卷图仍保留首尾两组内的空白格');
+  assert.ok(answerSheet(large, sparse, paper), '只写首尾两处也能保留整题的八行和全部数轴空格');
+  assert.ok(answerSheet(large, [all[44]], paper), '单独补写最后一格也保留整题图');
+  const tail = transcriptPrompt(plum, fields, [all[44].cell]);
+  assert.match(tail, /不计印刷示例行/);
+  assert.match(tail, /下方算式区第8行口诀/);
+  assert.match(tail, /共1行/);
+  assert.ok(answerSheet(large, sparse, { ...paper, fields: ends }), '兼容仅有本次答题行的旧卷面');
   assert.equal(answerSheet(large, sparse, { ...paper, fields: ends.slice(1) }), undefined);
-  assert.equal(answerSheet(large, sparse, paper), undefined, '无关组不能一起入图');
+  assert.equal(answerSheet(large, sparse, { ...paper, fields: fields.filter((_, i) => i !== 6) }), undefined, '整题图不得漏掉中间一格');
+  const extra = fields.filter(f => groups[1].includes(f.cell) || ends.includes(f));
+  assert.equal(answerSheet(large, sparse, { ...paper, fields: extra }), undefined, '局部交卷不能任意添加其他行');
   assert.equal(answerSheet(large, sparse.slice().reverse(), { ...paper, fields: ends }), undefined);
   assert.equal(answerSheet(large, [...sparse, sparse[1]], { ...paper, fields: ends }), undefined);
   const merged = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {

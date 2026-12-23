@@ -81,7 +81,7 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
   const readOnly = grade.medal && !editing;
-  const { reply, pending, submit, dismiss, showMedal } = usePaperFeedback(voice, grade.medal);
+  const { reply, pending, submit, dismiss, remind, showMedal } = usePaperFeedback(voice, grade.medal);
   const [message, setMessage] = useState('');
   const [revise, setRevise] = useState(false);
   const { ink, pen, down, move, end, pencil } = usePaperPen({
@@ -100,11 +100,16 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
     },
   });
   const at = (id: string) => ink[id] ?? written?.[id] ?? [];
-  const filled = cells.every(id => at(id).length > 0);
-  const ready = !grade.medal && !revise && at(PIANO_WORK).length > 0 && filled;
-  const reminder = filled && !at(PIANO_WORK).length && !grade.medal ? '在上面的白纸上写出你的算式吧。' : '';
-  const check = async (root: HTMLElement) => {
+  const missing = [PIANO_WORK, ...cells].filter(id => !at(id).length);
+  const ready = !grade.medal && !revise && missing.length < 3;
+  const send = async (root: HTMLElement) => {
     if (pending || pen.current || !ready) return;
+    // 两个答数必须和对应的列式一起核对。缺少依据时先收下原笔，不把空白交给识图猜。
+    if (missing.length) {
+      remind(missing.includes(PIANO_WORK) ? '还需要在白纸上写出算式，才能一起核对。'
+        : '还要填上' + missing.map(id => id === cells[0] ? '白键' : '黑键').join('和') + '的个数。');
+      return;
+    }
     pencil.write(); setMessage(''); onSubmit();
     const result = await submit('我在看你的算式和答句…', () =>
       grade.submitGroup(cells.map(cell => ({ cell, strokes: at(cell) })), capturePaper(root, cells), at(PIANO_WORK)));
@@ -112,6 +117,12 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
     if (result.medal && result.verdict === 'correct') { setEditing(false); return; }
     const reason = result.verdict === 'pending' || result.verdict === 'correct' || !result.verdict ? 'unavailable' : result.verdict;
     setRevise(reason !== 'unavailable' && reason !== 'unclear');
+  };
+  const check = (root: HTMLElement) => {
+    if (pending || pen.current || !ready) return;
+    pencil.write();
+    if (missing.length) remind('还有 ' + missing.length + ' 处没写，可以先交。', true);
+    else void send(root);
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className="bk-page-pad bk-piano-paper-mode bk-answer-paper" ref={ref} data-zone={PIANO_ZONE}
@@ -122,9 +133,16 @@ export const PianoPad = forwardRef<HTMLDivElement, Props>(function PianoPad({ st
     <section className="bk-piano-sheet">
       <PianoPaper work={at(PIANO_WORK)} answers={cells.map(at)} marks={at(PIANO_MARKS)} input={{ active, down, move, end }}
         medal={showMedal} onGuide={onGuide && (() => { if (!pending && !pen.current) onGuide(); })}/>
-      <PaperReply reply={reply}/>
-      <div className="bk-page-note" role="status">{message || reminder}</div>
-      {!readOnly && !pending && <PaperActions ready={ready} pencil={pencil} onSubmit={grade.medal ? undefined : check}/>}
+      <PaperReply reply={reply} send={send} resume={() => {
+        dismiss();
+        const next = missing[0];
+        if (next) {
+          setActive(next);
+          if (cells.includes(next)) onWrite(next);
+        }
+      }}/>
+      <div className="bk-page-note" role="status">{message}</div>
+      {!readOnly && !pending && reply?.state !== 'confirm' && <PaperActions ready={ready} pencil={pencil} onSubmit={grade.medal ? undefined : check}/>}
     </section>
   </div>;
 });

@@ -111,7 +111,7 @@ try {
     const handIn = answerSheet(rule, items, paper)!;
     assert.ok(handIn);
     let calls = 0;
-    const submit = (text: string[]) => gradeSquares(root, page, '模拟', async o => {
+    const submit = (text: string[], selected = items, pending = selected) => gradeSquares(root, page, '模拟', async o => {
       calls++;
       assert.equal(o.image.mime, 'image/jpeg');
       if (id === '80-1.2') {
@@ -124,23 +124,57 @@ try {
         ] }), ms: 1 };
       }
       for (const [i, item] of items.entries()) {
-        const visual = answerKind(id, item.cell) !== 'finger' && !decodeOral(item.strokes);
+        const visual = pending.includes(item) && answerKind(id, item.cell) !== 'finger' && !decodeOral(item.strokes);
         assert.equal(o.prompt.includes(JSON.stringify(fields[i].box)), visual, item.cell);
       }
+      if (id === '80-1.5' && pending.length === 1) assert.match(o.prompt, /第2幅图的乘法算式/);
       assert.doesNotMatch(o.prompt, /前三行|五九四十五|63\+7|12÷2|七九六十三/);
       return { ok: true, text: text.join('\n'), ms: 1 };
-    }, items, rule, undefined, undefined, handIn);
-    const save = () => updateSheet(root, SQUARES_SOURCE, n, s => {
-      for (const item of items) s.cells[item.cell] = item.strokes;
+    }, selected, rule, undefined, undefined, handIn);
+    const save = (selected = items) => updateSheet(root, SQUARES_SOURCE, n, s => {
+      for (const item of selected) s.cells[item.cell] = item.strokes;
       return true;
     });
     assert.equal((await submit(valid)).verdict, 'pending');
+    let pending = items, remaining = valid;
+    if (id === '80-1.5') {
+      const second = [items[2]];
+      await save(second);
+      const partial = await submit([valid[2]], second);
+      assert.deepEqual(partial, { passed: [ids[2]], medal: false, verdict: 'correct' });
+      assert.equal(gradeComment(rule, partial, second), '第二幅图的乘法算式写对了。还差加法算式。');
+      assert.deepEqual(await submit([], second), partial);
+      assert.equal(calls, 1);
+      pending = items.filter(item => item !== items[2]);
+      remaining = valid.filter((_, i) => i !== 2);
+    }
+    if (id === '80-1.4') {
+      const answer = items.slice(1);
+      await save(answer);
+      const wrong = await submit(['91'], answer);
+      assert.deepEqual(wrong.corrections, [ids[1]]);
+      assert.equal(gradeComment(rule, wrong, answer), '答数需要订正。');
+      const partial = await submit(['90'], answer);
+      assert.deepEqual(partial, { passed: [ids[1]], medal: false, verdict: 'correct' });
+      assert.equal(gradeComment(rule, partial, answer), '这次交的都对了。还差算式。');
+      remaining = valid.slice(0, 1);
+      pending = items.slice(0, 1);
+    }
+    if (id === '80-1.1') {
+      const part = [items[1], items[3]];
+      await save(part);
+      const partial = await submit(['5', '米'], part);
+      assert.deepEqual(partial, { passed: [ids[1], ids[3]], medal: false, verdict: 'correct' });
+    }
     if (id === '78-2') {
       items[0].strokes = [[[5, 0]]];
       await save();
       const wrong = await submit(valid);
       assert.equal(wrong.medal, false);
       assert.deepEqual(wrong.corrections, [ids[0]]);
+      assert.deepEqual(wrong.passed, [ids[1]]);
+      pending = [items[0]];
+      remaining = [];
       items[0].strokes = [[[6, 0]]];
     }
     await save();
@@ -148,19 +182,25 @@ try {
       const wrong = await submit([valid[0], '10÷2=5', '12', '6']);
       assert.deepEqual(wrong.corrections, [ids[1]]);
       assert.match(gradeComment(rule, wrong, items)!, /第二步/);
-      assert.equal(wrong.passed.length, 0);
-      const blurred = await submit(['?', ...valid.slice(1)]);
+      assert.deepEqual(wrong.passed, [ids[0], ids[2], ids[3]]);
+      pending = [items[1]];
+      remaining = [valid[1]];
+      const blurred = await submit(['?'], pending);
       assert.equal(blurred.verdict, 'unclear');
-      assert.deepEqual(blurred.corrections, [ids[0]]);
+      assert.deepEqual(blurred.corrections, [ids[1]]);
+      assert.deepEqual(blurred.passed, wrong.passed);
     }
     if (id === '80-1.2') {
+      assert.equal(answerSheet(rule, items.slice(0, 1), paper), undefined);
+      assert.equal(answerSheet(rule, items.slice(1, 2), paper), undefined);
       const incorrect = await submit(['5', valid[1], '11']);
       assert.deepEqual(incorrect.corrections, [ids[1], ids[3]]);
       assert.equal(incorrect.openAnswers?.[ids[1]].value, undefined);
       assert.match(gradeComment(rule, incorrect, items)!, /第一问.*行数/);
       assert.doesNotMatch(gradeComment(rule, incorrect, items)!, /[?？]|6行|12张/);
     }
-    const passed = await submit(valid);
+    const passed = await submit(remaining, items, pending);
+    if (id === '78-2') assert.equal(calls, 1, '只改手势时不重新识图');
     if (id === '80-1.2') {
       assert.equal(calls, 2, '每次两问合交只需要一次识图');
       assert.match(gradeComment(rule, passed, items)!, /全对了！第一问6行，第二问12张/);
@@ -173,11 +213,11 @@ try {
     assert.doesNotMatch(gradeComment(rule, passed, items)!, /[?？]/);
     if (id === '80-1.2' || id === '80-1.5') {
       const [first] = groups.at(-1)!;
-      assert.deepEqual(receiptCells(n, first), groups.at(-1)!);
+      assert.deepEqual(receiptCells(n, first), id === '80-1.2' ? groups.at(-1)! : [first]);
       await updateSheet(root, SQUARES_SOURCE, n, s => { delete s.cells[first]; return true; });
       const restored = await gradeSquares(root, page, '', async () => { throw Error('不能重读已交笔迹'); }, undefined, rule);
       assert.equal(restored.medal, false);
-      assert.deepEqual(restored.passed, ids.slice(0, -2));
+      assert.deepEqual(restored.passed, id === '80-1.2' ? ids.slice(0, -2) : ids.filter(cell => cell !== first));
       if (id === '80-1.2') {
         assert.deepEqual(restored.openAnswers, { [ids[1]]: { unit: '行', value: '6' } });
         const question = '平均每行贴多少幅作品？';
@@ -185,7 +225,9 @@ try {
         items[3].strokes = [[[1, 2]]];
         await save();
         const only = items.slice(2);
-        const second = answerSheet(rule, only, { image, fields: fields.slice(2) })!;
+        assert.ok(answerSheet(rule, only, { image, fields: fields.slice(2) }), '仍支持只画第二组的旧卷');
+        const second = answerSheet(rule, only, paper)!;
+        assert.ok(second);
         const mark = () => gradeSquares(root, page, '模拟', async request => {
           calls++;
           const tasks = JSON.parse(request.prompt.split('\n').at(-1)!);

@@ -38,18 +38,15 @@ button.bk-paper-number::before {
 .bk-paper-line[aria-hidden=true] { visibility:hidden; }
 .bk-paper-line b { font-weight:inherit; }
 .kt-hand-left .bk-paper-line { justify-content:flex-end; padding-inline:3vw max(114px,10vw); }
-.bk-paper-line span {
+.bk-paper-line > span {
   position:relative; border-radius:1.15em; background:#e0f5ef; padding:.57em 1em; text-wrap:pretty;
   max-width:32em; box-shadow:0 3px 10px #16454108;
 }
-.bk-paper-feedback span::before {
+.bk-paper-feedback > span::before {
   content:""; position:absolute; top:calc(50% - .38em); left:-.28em; transform:rotate(45deg);
   width:.76em; height:.76em; background:inherit;
 }
-.kt-hand-left .bk-paper-feedback span::before { left:auto; right:-.28em; }
-.bk-lesson-paper[data-feedback] .bk-lesson-question { flex:0 1 auto; }
-.bk-lesson-paper[data-feedback]:not([data-zone="79-1.3"])[data-zoom=false] .bk-lesson-question { min-height:45vh; }
-.bk-lesson-paper[data-feedback] .bk-blank-desk { padding-top:1vh; --desk-bottom:max(3vh,env(safe-area-inset-bottom)); }
+.kt-hand-left .bk-paper-feedback > span::before { left:auto; right:-.28em; }
 .bk-answer-paper .bk-blank-target[data-checking=true],
 .bk-answer-paper[data-feedback=checking] :is(.bk-piano-answer .bk-page-field,.bk-lesson-oral,.bk-lesson-links) {
   background:#fff2c8; opacity:1;
@@ -68,7 +65,7 @@ button.bk-paper-number::before {
 @media (max-width:640px), (max-height:465px) {
   .bk-paper-line { font-size:15px; padding-block:5px; padding-left:93px; }
   .kt-hand-left .bk-paper-line { padding-right:93px; }
-  .bk-paper-line span { padding:.4em .7em; }
+  .bk-paper-line > span { padding:.4em .7em; }
 }
 /* 独立答卷和琴键示范用同一条页边，避免交接时琴键移动。小屏题号仍随题干排。 */
 @media (min-width:641px) and (min-height:520px) {
@@ -108,31 +105,24 @@ button.bk-paper-number::before {
   :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { top:auto; bottom:4px; }
 }
 
-/* 主按钮标出这次会交几组。另有可交的组时才允许只交眼前这一组。 */
-.bk-page-pad footer.bk-paper-actions .bk-page-submit small {
-  display:block; margin-top:4px; font-size:13px; font-weight:500;
+/* 讲评在滚动区域外占位，整行露出，错格可以直接点。全宽纸保持原有的写字坐标。 */
+.bk-lesson-paper:not([data-sheet=true]):not([data-zone="79-1.3"]) .bk-paper-line {
+  min-height:calc(120px + env(safe-area-inset-bottom)); padding-bottom:calc(1.2vh + env(safe-area-inset-bottom));
 }
-.bk-page-pad footer.bk-paper-actions .bk-only-group {
-  height:44px; font-size:16px; color:#166760; background:transparent; box-shadow:none;
+.bk-lesson-paper:has(> .bk-paper-feedback):not([data-sheet=true]):not([data-zone="79-1.3"]) footer.bk-paper-actions {
+  top:auto; bottom:calc(120px + env(safe-area-inset-bottom));
 }
-.bk-page-pad footer.bk-paper-actions .bk-only-group:active { background:#e0f5ef; }
-@media (max-height:660px) and (min-width:641px) {
-  .bk-page-pad footer.bk-paper-actions .bk-only-group { position:absolute; top:0; left:100%; }
-  .kt-hand-left .bk-page-pad footer.bk-paper-actions .bk-only-group { left:auto; right:100%; }
+.bk-answer-paper:is([data-sheet=true],[data-zone="79-1.3"],.bk-piano-paper-mode) .bk-paper-line[data-state=confirm] {
+  position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); z-index:2;
 }
-@media (max-width:640px), (max-height:465px) {
-  .bk-page-pad footer.bk-paper-actions .bk-page-submit small { font-size:12px; margin-top:2px; }
-  .bk-page-pad footer.bk-paper-actions .bk-only-group { font-size:14px; }
+.bk-paper-confirm { display:flex; gap:12px; margin-top:.6em; pointer-events:auto; }
+.bk-paper-confirm button {
+  border:none; padding:0 1.25em; border-radius:2em; min-height:44px; flex:1;
+  background:white; color:#12514b; font:600 clamp(16px,1.65vw,20px)/1 -apple-system,sans-serif;
+  box-shadow:0 2px 8px #27434115; cursor:pointer; touch-action:manipulation; white-space:nowrap;
 }
-
-/* 交卷时按固定宽度重排，防止窄屏折行。只在本次取图时挂载，保留几何位置供画布读取。 */
-.bk-paper-print {
-  position:fixed; inset:0 auto auto 0; width:1050px; pointer-events:none; opacity:0;
-  --gutter:0px; --edge:0px; --gap:10px; --blank:52px; --picture-size:150px; font-size:26px;
+.bk-paper-confirm .bk-paper-anyway { background:#087a74; color:white; }
+@media (max-width:480px) {
+  .bk-paper-confirm button { padding:0 .6em; }
+  .bk-paper-confirm { gap:6px; }
 }
-.bk-paper-print .bk-lesson-question { display:block; overflow:visible; }
-.bk-paper-print .bk-lesson-heading { min-height:0; margin:0; }
-.bk-paper-print .bk-lesson-share { width:460px; }
-.bk-paper-print .bk-lesson-equation,.bk-paper-print .bk-page-equations,.bk-paper-print .bk-page-numbers { font-size:30px; }
-.bk-lesson-paper[data-zone="76-1.1"] .bk-paper-print .bk-lesson-facts { grid-template-columns:repeat(4,1fr); font-size:30px; }
-.bk-lesson-paper[data-zone="76-1.5"] .bk-paper-print .bk-blank-target { width:64px; }

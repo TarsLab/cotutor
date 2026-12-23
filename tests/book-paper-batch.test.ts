@@ -1,33 +1,55 @@
 /**
- * 「自己写」同题交卷的选择规则。组与组可以跳写，整行算式和单空的订正粒度不同。
+ * 二上整题交卷。原位漏空与待批格分别计算，能单独核对的算式不必等旁边一格写完。
+ * 订正、换问法和重写一格后只复核有依赖的旧笔。
  */
 import assert from 'node:assert/strict';
 import { afterHandIn, collectAnswers } from '../src/ui/stage/book-paper-batch.ts';
-import { pageGroups, pageZones, wholeGroup } from '../src/schema/book-squares.ts';
+import { pageGroups, pageZones } from '../src/schema/book-squares.ts';
+import { revealShift } from '../src/ui/stage/book-paper-desk.ts';
 
 const ink: [number, number][][] = [[[20, 24], [30, 75]]];
 const groups = [['a', 'b'], ['c', 'd'], ['e', 'f']];
 const written = (ids: string) => (id: string) => ids.includes(id) ? ink : [];
-const first = collectAnswers(groups, false, ['b'], [], written('abef'));
-assert.deepEqual(first.map(g => g.index), [0, 2]);
-assert.deepEqual(first.flatMap(g => g.items.map(s => s.cell)), ['a', 'e', 'f']);
-assert.deepEqual(first.flatMap(g => g.cells), ['a', 'b', 'e', 'f']);
-const review = afterHandIn(first, ['b', 'f'], []);
+const chess = '80-1.5';
+const first = collectAnswers(chess, groups, ['b'], [], written('abef'));
+assert.deepEqual(first.items.map(s => s.cell), ['a', 'e', 'f']);
+assert.deepEqual(first.missing, ['c', 'd']);
+const review = afterHandIn(first.items, ['b', 'f'], []);
 assert.deepEqual(review, { next: 'a', retry: ['a', 'e'] });
-assert.deepEqual(collectAnswers(groups, false, ['b', 'f'], review.retry, written('abef')), []);
-const corrected = collectAnswers(groups, false, ['b', 'f'], ['e'], written('abef'));
-assert.deepEqual(corrected.flatMap(g => g.items.map(s => s.cell)), ['a']);
-assert.deepEqual(afterHandIn(corrected, ['a', 'b', 'f'], ['e']), { next: undefined, retry: ['e'] });
-const partial = collectAnswers(groups, false, [], [], written('ac'));
-assert.equal(afterHandIn(partial, ['a'], []).next, 'c', '错式优先于漏填');
-assert.equal(afterHandIn(partial, ['a', 'c'], []).next, 'b', '定位本次交卷的第一处遗漏');
-assert.deepEqual(collectAnswers(groups, true, [], [], written('acef')).map(g => g.index), [2]);
-assert.deepEqual(collectAnswers(groups, true, [], ['a', 'b'], written('ab')), []);
-assert.deepEqual(collectAnswers(groups, true, [], ['b'], written('ab')).flatMap(g => g.items.map(s => s.cell)), ['a', 'b']);
+assert.deepEqual(collectAnswers(chess, groups, ['b', 'f'], review.retry, written('abef')).items, []);
+const corrected = collectAnswers(chess, groups, ['b', 'f'], ['e'], written('abef'));
+assert.deepEqual(corrected.items.map(s => s.cell), ['a']);
+assert.deepEqual(afterHandIn(corrected.items, ['a', 'b', 'f'], ['e']), { next: undefined, retry: ['e'] });
+const partial = collectAnswers(chess, groups, [], [], written('abc'));
+assert.deepEqual(partial.items.map(s => s.cell), ['a', 'b', 'c'], '只写第二幅乘法也要交给老师');
+assert.deepEqual(partial.missing, ['d', 'e', 'f']);
+const second = collectAnswers(chess, groups, [], [], written('c'));
+assert.equal(second.missing[0], 'a', '交卷前补写从卷首开始');
+assert.equal(second.nearby, 'd', '老师讲评第二幅时，对应第二幅没写的加法');
+assert.equal(afterHandIn(partial.items, [], [], ['c']).next, 'c', '优先定位老师指出的空');
+assert.deepEqual(collectAnswers('39-3', groups, [], ['a', 'b'], written('ab')).items, []);
+assert.deepEqual(collectAnswers('39-3', groups, [], ['b'], written('ab')).items.map(s => s.cell), ['a', 'b']);
+const open = collectAnswers('80-1.2', groups, [], [], written('acd'));
+assert.deepEqual(open.items.map(s => s.cell), ['c', 'd']);
+assert.deepEqual(open.missing, ['b', 'e', 'f']);
+assert.match(open.waiting!, /答数/);
+assert.match(collectAnswers('80-1.2', groups, [], [], written('b')).waiting!, /问题/);
+
+let zones = 0;
 for (let page = 1; page <= 120; page++) for (const zone of pageZones(page)) {
   const rows = pageGroups(zone);
-  if (rows.length < 2) continue;
-  const all = collectAnswers(rows, wholeGroup(zone), [], [], () => ink);
-  assert.deepEqual(all.flatMap(g => g.items.map(s => s.cell)), rows.flat(), zone);
-  assert.deepEqual(collectAnswers(rows, wholeGroup(zone), rows.flat(), [], () => ink), [], zone);
+  const ids = rows.flat();
+  const all = collectAnswers(zone, rows, [], [], () => ink);
+  assert.deepEqual(all.items.map(s => s.cell), ids, zone);
+  assert.deepEqual(all.missing, [], zone);
+  assert.deepEqual(collectAnswers(zone, rows, [], [], () => []).missing, ids, zone);
+  assert.deepEqual(collectAnswers(zone, rows, ids, [], () => ink).items, [], zone);
+  zones++;
 }
+assert.ok(zones >= 44);
+
+const view = { top: 80, bottom: 410 };
+assert.equal(revealShift(view, { top: 120, bottom: 370 }, { top: 211, bottom: 249 }), 0);
+assert.equal(revealShift(view, { top: 302, bottom: 502 }, { top: 405, bottom: 455 }), 106);
+assert.equal(revealShift(view, { top: 10, bottom: 200 }, { top: 18, bottom: 62 }), -84);
+assert.equal(revealShift(view, { top: 10, bottom: 1300 }, { top: 911, bottom: 958 }), 562);

@@ -16,7 +16,7 @@ import './book-reasoning-paper.css';
 type Ink = BookInk['ink'];
 type Pen = ReturnType<typeof usePaperPen>;
 type Props = {
-  plan: ReasoningPlan; ids: string[]; group: number; disabled: boolean; printing: boolean;
+  plan: ReasoningPlan; ids: string[]; group: number; disabled: boolean;
   openAnswer?: OpenAnswers[string];
   field(i: number): React.ReactNode; illustrate(): React.ReactNode;
   at(id: string): Ink; change(id: string, strokes: Ink): void;
@@ -46,7 +46,7 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-function Pose({ group, at, ids, change, disabled, field, printing, openAnswer }: Props) {
+function Pose({ group, at, ids, change, disabled, field, openAnswer }: Props) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
   const manual = !text && !!ink.length;
@@ -56,7 +56,7 @@ function Pose({ group, at, ids, change, disabled, field, printing, openAnswer }:
     <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div>
     <div className="bk-reason-line">
       {!text && field(0)}
-      {!manual && (text || !printing) && <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
+      {!manual && <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
         data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
         autoComplete="off" enterKeyHint="done" value={text} maxLength={32}
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}

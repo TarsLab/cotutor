@@ -304,7 +304,7 @@ interface Geo {
   /** 题目已经出现在 PDF 上、点播数据还在路上时，记住孩子最后点的纸面位置。 */
   pendingBookTap?: { x: number; y: number; hand: number };
   /** 翻课的旧笔还没到，先记下点的格；空写字板一旦打开就不会再接收旧笔。 */
-  pendingPad?: { cell: SceneCell; hand: number };
+  pendingPad?: { cell: SceneCell; hand: number; browse: boolean };
   workbookSubject?: string;
   /** 字行拉完了(课本拉到了、照片认完了;白纸本来就没有):这时还找不到字行的「看」整块铺底 */
   linesDone: boolean;
@@ -812,10 +812,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     hl?.querySelector('.bk-cell-on')?.remove();
     if (hl && c) hl.append(el('rect', { x: String(c.box[0]), y: String(c.box[1]), width: String(c.box[2] - c.box[0]), height: String(c.box[3] - c.box[1]), class: 'bk-cell-on', fill: color ?? TEACHER_INK, 'fill-opacity': '0.12', stroke: color ?? TEACHER_INK, 'stroke-width': '2.5', 'vector-effect': 'non-scaling-stroke' }));
   };
-  const openPad = (c: SceneCell): void => {
+  const openPad = (c: SceneCell, browse = false): void => {
     const p = lessonPage(latest.current), g = geo.current;
     if (p?.kind === 'book' && p.notebook && !p.kid.noted) {
-      if (g) g.pendingPad = { cell: c, hand: lastHand.current };
+      if (g) g.pendingPad = { cell: c, hand: lastHand.current, browse };
       return;
     }
     unpickHere(true);
@@ -823,15 +823,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     cellHint(null, 'press');
     padCell.current = c; padDirty.current = false;
     setWritingCell(c.id);
+    setBrowsePaper(browse);
     markCell(c);
     setPad(c);
   };
   useEffect(() => {
     const g = geo.current;
     if (!g?.pendingPad || !page?.kid.noted || g.key !== geoKey) return;
-    const { cell, hand } = g.pendingPad;
+    const { cell, hand, browse } = g.pendingPad;
     delete g.pendingPad;
-    if (!readonly && lastHand.current === hand) openPad(cell);
+    if (!readonly && lastHand.current === hand) openPad(cell, browse);
   }, [geoKey, page?.kid.noted]);
   const closePad = (): void => {
     padCell.current = null; padDirty.current = false;
@@ -1028,6 +1029,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const teacherKey = useRef('');
   /** 开着的写字格:哪一格(state 画卡;ref 给摆位置、轻点用)、写了没放好 */
   const [pad, setPad] = useState<SceneCell | null>(null);
+  const [browsePaper, setBrowsePaper] = useState(false);
   const padCell = useRef<SceneCell | null>(null);
   const padEl = useRef<HTMLDivElement>(null);
   const padDirty = useRef(false);
@@ -1642,7 +1644,19 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const { top, sy, box: [l, t, r, b] } = q.area;
     return { id, kind: 'blank', box: [l, top + t * sy, r, top + b * sy] };
   };
-  const groupCells = groupIds?.map(id => paperCell(id)!);
+  // 一页有几十个作答位置。只在打开答卷时展开一次原书格，不在每次采笔时重新扫描整课。
+  const paperCells = useMemo(() => {
+    if (!pad || !groupIds) return;
+    const all = selected?.groups.flat() ?? groupIds;
+    const byId = new Map<string, SceneCell>(cellsHere().map(c => [c.id, c]));
+    for (const id of all) {
+      if (byId.has(id)) continue;
+      const extra = paperCell(id);
+      if (!extra) return;
+      byId.set(id, extra);
+    }
+    return byId;
+  }, [pad, selected, groupIds]);
   // 同一空可能同时关联看图总讲、整组演示和单独一问。答卷优先选这一空的专讲，其次选离作答最近的演示。
   const matches = pad && selected ? selected.parts.filter(p => p.cells.includes(writingCell)).reverse() : [];
   // 末尾的观察规律借用最后一行，不要挤掉这一行自己的讲解。
@@ -1651,7 +1665,6 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const part = pad ? matches.find(p => p.cells.length === 1) ?? matches[explainRow ? 1 : 0]
     : selected?.parts.find(p => p.key === learning?.key);
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
-  const writingGroup = squarePad ? 0 : group;
   const newLesson = selected && selected.area.page !== SQUARES_PAGE;
   const focusArea = (follow || squarePad) && squares ? squares.area : selected?.area;
   const squareTop = focusArea && focusArea.top + focusArea.sy * focusArea.box[1];
@@ -1712,7 +1725,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!q) return;
     const ids = q.groups.flat();
     const cell = paperCell(ids.find(id => !grades[zone].passed.includes(id)) ?? ids[0]);
-    if (cell) openPad(cell);
+    if (cell) openPad(cell, true);
   };
   /** 书上的题号接着第一处还没过的空。答卷上点题号，先讲孩子正在写的那一格。 */
   const learnNumber = (zone: string) => {
@@ -3209,20 +3222,17 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {ribbonSheet && undo ? <button type="button" ref={undoEl} className={`bk-rb-undo${undo === 2 ? ' out' : ''}`} onClick={() => { undoStop(); setUndo(0); onBookmarkUndo?.(); }}>{icon('<path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>')}放错了</button> : null}
         {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
-        {pad && selected?.zone === PIANO_ZONE && groupCells?.every(Boolean) ? <PianoPad key={pad.id} ref={groupEl} voice={voice}
+        {pad && selected?.zone === PIANO_ZONE && paperCells ? <PianoPad key={pad.id} ref={groupEl} voice={voice}
           start={pad.id} written={page?.kid.cells} grade={grades[PIANO_ZONE]} onGuide={() => learnNumber(PIANO_ZONE)}
           onWrite={writeInGroup}
           save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
-        : pad && writingZone && focusArea && groupCells?.every(Boolean) ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
-          zone={writingZone} group={writingGroup} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
-          size={geo.current?.blankSizes?.[writingZone]?.[writingGroup] ?? 'wide'}
-          start={pad.id} cells={groupCells} paperCell={paperCell} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
+        : pad && writingZone && focusArea && paperCells ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
+          zone={writingZone} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
+          sizes={geo.current?.blankSizes?.[writingZone]} browse={browsePaper}
+          start={pad.id} cells={paperCells} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
           onGuide={() => learnNumber(writingZone)}
-          groups={selected?.groups} onFlip={id => {
-            const cell = paperCell(id);
-            if (cell) openPad(cell);
-          }}
+          groups={selected?.groups ?? [groupIds!]}
           onWrite={writeInGroup} save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
         : pad ? <CellPad key={pad.id} ref={padEl} model={pad.m} trace={pad.kind === 'trace'} blank={pad.kind === 'blank'}

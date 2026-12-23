@@ -1,32 +1,42 @@
 /**
- * 数学答卷按原题顺序收齐未批的新笔。孩子可以跳组，整行相关的除法和括号
- * 要一起核对。之前答对或仍在等孩子订正的笔迹留在题面上，不重复请老师读。
+ * 自己写总是交同一道题。卷面包含全部位置，待批清单只列有新笔迹的答案。
+ * 同一行能有多种合法搭配时带上关联的旧笔，防止混用不同次作答的凭据。
  */
+import { dependsOnRow } from '../../schema/book-squares.ts';
+import { reasoningPlan } from '../../schema/book-activity.ts';
 import type { GradeItem } from './book-square-grade.ts';
 
-export type PaperGroup = { index: number; cells: string[]; items: GradeItem[] };
-
-export function collectAnswers(groups: string[][], whole: boolean, passed: string[], retry: string[],
-  answer: (id: string) => GradeItem['strokes']): PaperGroup[] {
-  const waiting = new Set([...passed, ...retry]);
-  return groups.flatMap((cells, index) => {
-    const items: GradeItem[] = [];
+export function collectAnswers(zone: string, groups: string[][], passed: string[], retry: string[],
+  answer: (id: string) => GradeItem['strokes']) {
+  const reviewed = new Set([...passed, ...retry]);
+  const missing: string[] = [], items: GradeItem[] = [];
+  const paired = reasoningPlan(zone)?.task === 'pose';
+  let waiting: string | undefined, nearby: string | undefined;
+  for (const cells of groups) {
+    const written: GradeItem[] = [];
     for (const cell of cells) {
-      if (!whole && waiting.has(cell)) continue;
       const strokes = answer(cell);
-      if (strokes.length) items.push({ cell, strokes });
+      if (!strokes.length) missing.push(cell);
+      else written.push({ cell, strokes });
     }
-    if (!items.length || (whole && (items.length !== cells.length || cells.every(id => waiting.has(id))))) return [];
-    return [{ index, cells, items }];
-  });
+    const fresh = written.filter(s => !reviewed.has(s.cell));
+    if (!fresh.length) continue;
+    // 自拟问题单独出现时没有唯一答数。其余完整的小问照常交给老师。
+    if (paired && written.length !== cells.length) {
+      waiting ??= written[0].cell === cells[0] ? '还要写下这个问题的答数。' : '还要写下这个答数对应的问题。';
+    } else {
+      // 老师说「第二幅还差加法」时，应定位同一幅的横线，即使第一幅还是空的。
+      nearby ??= cells.find(id => missing.includes(id));
+      items.push(...(dependsOnRow(zone) ? written : fresh));
+    }
+  }
+  return { items, missing, waiting, nearby };
 }
 
-// 先定位交过但未通过的答案，再找未写的空。没有交的组只在翻组时处理。
-export function afterHandIn(rows: PaperGroup[], passed: string[], retry: string[]) {
-  const submitted = rows.flatMap(row => row.items.map(item => item.cell));
-  const missed = submitted.filter(id => !passed.includes(id));
-  const remaining = retry.filter(id => !passed.includes(id) && !submitted.includes(id));
-  const cells = rows.flatMap(row => row.cells);
-  const next = missed[0] ?? cells.find(id => remaining.includes(id)) ?? cells.find(id => !passed.includes(id));
-  return { retry: [...remaining, ...missed], next };
+/** 记住已提交但未通过的原笔，避免反复送批。只有落笔重写时才替换。 */
+export function afterHandIn(items: GradeItem[], passed: string[], previous: string[], corrections?: string[]) {
+  const retry = previous.filter(id => !passed.includes(id));
+  const missed = items.map(item => item.cell).filter(id => !passed.includes(id));
+  const next = corrections?.find(id => missed.includes(id)) ?? missed[0];
+  return { next, retry: [...new Set([...retry, ...missed])] };
 }

@@ -85,9 +85,9 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
         const value = b.cells?.[key];
-        // 同一行算式、同一份答卷要一起撤回，避免改回旧笔迹时复用旧凭据。
+        // 依赖同一份笔迹的凭据一起撤回，独立的格子保留。
         if (stored.accepted && JSON.stringify(stored.cells[key]) !== JSON.stringify(value)) {
-          for (const id of book.source === SQUARES_SOURCE ? receiptCells(n, key) : [key]) {
+          for (const id of book.source === SQUARES_SOURCE ? receiptCells(n, key, stored.accepted) : [key]) {
             delete stored.accepted[id];
             delete stored.acceptedHelp?.[id];
             delete stored.openAnswers?.[id];

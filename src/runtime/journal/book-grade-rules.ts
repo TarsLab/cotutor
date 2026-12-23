@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, type MultiplesPlan } from '../../schema/book-activity.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
-import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
@@ -29,6 +29,19 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   if (zone === LINKS) return '这次都连对了。还差' + amount + '条线。';
   const plan = multiplesPlan(zone);
   const index = rows.indexOf(row);
+  const task = reasoningPlan(zone)?.task;
+  if (task === 'patterns') {
+    const add = missing[0] === row[1];
+    const which = '第' + num(index + 1) + '幅图';
+    return (groups.length === 1 ? which + '的' + (add ? '乘' : '加') + '法算式写对了。还差' : lead + which + '还差')
+      + (add ? '加' : '乘') + '法算式。';
+  }
+  if (task === 'price' || task === 'compare' || task === 'transfer') {
+    const first = row.indexOf(missing[0]);
+    const label = task === 'price' ? '' : first % 2 ? '第二问的' : '第一问的';
+    return lead + '还差' + label + (answerKind(zone, missing[0]) === 'equation' ? '算式' : '答数') + '。';
+  }
+  if (task === 'fingers') return lead + (missing[0] === row[0] ? '还差手势。' : '还差得数。');
   const where = groups.length === 1 ? '' : !plan ? '第' + num(index + 1) + '组'
     : count(index + 2) + (plan.motif === 'tangram' ? '个拼图' : '朵花') + '这一行，';
   if (plan && plan.motif !== 'recall') {
@@ -63,7 +76,7 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     const retry = note(rule.feedback?.retry);
     if (result.verdict === 'unit') return step + '单位需要订正。' + retry;
     if (result.verdict === 'calculation') return step + '计算需要订正，等号两边的数不相等。';
-    if (result.verdict === 'answer') return '答句里的数和算式的结果不一致。';
+    if (result.verdict === 'answer') return (step ? i % 2 ? '第二问的' : '第一问的' : '') + '答数需要订正。';
     if (task === 'patterns' && result.verdict === 'equation')
       return '第' + num(Math.floor(i / 2) + 1) + '幅图的' + (i % 2 ? '加' : '乘') + '法算式需要订正。' + retry;
     if (result.verdict === 'equation') return step + '算式需要订正。' + retry;
@@ -75,7 +88,7 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     }
     case 'retry': {
       const missed = submitted.filter(s => !result.passed?.includes(s.cell));
-      if (wholeGroup(rule.zone)) {
+      if (wholeGroup(rule.zone) && (!submitted.length || dependsOnRow(rule.zone))) {
         const rows = gradingRows(rule.zone).filter(group => submitted.some(s => group.includes(s.cell)));
         const wrong = rows.filter(group => missed.some(s => group.includes(s.cell)));
         const lead = rows.length > 1 ? '这次交的' + count(rows.length) + '组' +
@@ -116,11 +129,15 @@ export function questionAt(n: number, cell: string) {
 }
 
 /** 修改附页算式、口述问题或行内任一空，撤回依赖它的全部凭据。演算草稿和圈画不参与。 */
-export function receiptCells(n: number, key: string) {
+export function receiptCells(n: number, key: string, accepted?: Record<string, string>) {
   if (key === PIANO_WORK) return gradingRows(PIANO_ZONE)[0];
   if (key === CAKE_QUESTION) return gradingRows(CAKE)[0];
   const zone = questionAt(n, key);
-  if (zone && wholeGroup(zone)) return gradingRows(zone).find(g => g.includes(key))!;
+  if (zone && dependsOnRow(zone)) return gradingRows(zone).find(g => g.includes(key))!;
+  if (zone && wholeGroup(zone) && accepted?.[key]) {
+    // 旧卷把同一行的凭据存在每个格上。改笔后一起撤回，防止把原笔写回来时复活旧凭据。
+    return gradingRows(zone).find(g => g.includes(key))!.filter(id => accepted[id] === accepted[key]);
+  }
   return [key];
 }
 
@@ -266,18 +283,25 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   return rule(answers);
 }
 
-/** 从本题讲稿还原本次交出的各组。跨组必须有图，格子不能跨行拼成一个完整算式。 */
+/** 整题图列全本题所有位置，原笔只交待批的格。旧版局部图只允许恰好包含所交的各组。 */
 export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fields?: HandInPaper['fields']) {
   const cells = new Set(items.map(s => s.cell));
   if (!cells.size || cells.size !== items.length || items.some(s => !rule.answers.has(s.cell))) return;
-  const groups = gradingRows(rule.zone).filter(group => group.some(id => cells.has(id)));
+  const rows = gradingRows(rule.zone);
+  const groups = rows.filter(group => group.some(id => cells.has(id)));
+  const full = rows.flat();
+  const complete = fields?.length === full.length;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
-  if (selected.length !== cells.size || (wholeGroup(rule.zone) && selected.length !== all.length)) return;
-  if (groups.length > 1 && (!fields || items.some((s, i) => s.cell !== selected[i]))) return;
+  if (selected.length !== cells.size || (groups.length > 1 && !fields)) return;
+  if (fields && items.some((s, i) => s.cell !== selected[i])) return;
+  // 自拟问题要连同答数交，琴键题要看完整的算式和答句。旧版无图、局部图仍按原来的整组规则验收。
+  if (wholeGroup(rule.zone) && selected.length !== all.length &&
+      (!complete || rule.zone === PIANO_ZONE || reasoningPlan(rule.zone)?.task === 'pose')) return;
   // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
   if (fields && (rule.zone !== LINKS || fields.length)) {
-    if (fields.length !== all.length || fields.some((f, i) => f.cell !== all[i]) ||
+    const printed = complete ? full : all;
+    if (fields.length !== printed.length || fields.some((f, i) => f.cell !== printed[i]) ||
         new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
   }
   return groups;
@@ -295,22 +319,28 @@ export function squareInputs({ zone }: SquareRule, work?: BookInk['ink'], oral?:
 }
 
 /** 原书的括号与下面的除法必须描述同一种分法。牙刷的两个小问各自允许任选整除的装法。 */
-export function correctRow(zone: string, read: string[], expected: string[]) {
+export function correctRow(zone: string, read: (string | undefined)[], expected: string[]) {
+  const written = read.filter(v => v !== undefined);
+  if (!written.length || read.length !== expected.length) return false;
   if (divisionPlan(zone)?.layout === 'game') {
     // 同一句口诀的四道算式不分先后，不能把同一道式子写四次。
-    return read.length === expected.length && new Set(read).size === expected.length && read.every(s => expected.includes(s));
+    return new Set(written).size === written.length && written.every(s => expected.includes(s));
   }
-  if (read.length !== expected.length || read.some(x => !/^[1-9]\d?$/.test(x))) return false;
+  if (written.some(x => !/^[1-9]\d?$/.test(x))) return false;
+  // 有多种合法排法时，只核对已有的笔迹能否组成同一种解法，不替空白补值。
+  const fits = (values: string[]) => read.every((value, i) => value === undefined || value === values[i]);
   if (zone === '39-3') {
-    const [first, second, amount, divisor, quotient] = read;
-    return amount === expected[2] && first === divisor && second === quotient && +first * +second === +amount;
+    const total = Number(expected[2]);
+    for (let a = 1; a <= total; a++) {
+      if (total % a === 0 && fits([a, total / a, total, a, total / a].map(String))) return true;
+    }
+    return false;
   }
   if (zone === '74-1.2' || zone === '79-1.2') {
-    const [a, b, product] = read;
-    return product === expected[2] && +a * +b === +product &&
-      ((a === expected[0] && b === expected[1]) || (a === expected[1] && b === expected[0]));
+    const [a, b, product] = expected;
+    return +a * +b === +product && (fits(expected) || fits([b, a, product]));
   }
-  return read.every((value, i) => value === expected[i]);
+  return fits(expected);
 }
 
 /** 先按原图次序找端点。越界点和给别片叶子交的线都不计入本格。 */

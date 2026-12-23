@@ -1,4 +1,4 @@
-/* 上半页独立翻组。横屏平板下半页分给老师和手写格，开放题的纸仍延伸至两端。 */
+/* 整道题连续排版。白板从底部浮起，选格时只为实际遮挡的高度补足卷尾。 */
 .bk-page-pad.bk-answer-paper.bk-lesson-paper {
   --gutter:max(124px,11vw); --edge:2vw; --gap:min(1.5vh,1.5vw); --picture-size:20vh;
   --blank:clamp(46px,min(7.4vh,7vw),76px); --zoom-h:min(43vh,38vw,400px);
@@ -7,25 +7,22 @@
   font:500 clamp(19px,2.45vw,30px)/1.36 'Kaiti SC',STKaiti,'Songti SC',serif;
 }
 .bk-lesson-question {
-  flex:1; display:flex; flex-direction:column; min-height:0; overflow:auto;
-  overscroll-behavior:contain; box-sizing:border-box;
+  flex:1; min-height:0; overflow:auto; touch-action:pan-y; overflow-anchor:none;
+  overscroll-behavior:contain; box-sizing:border-box; scroll-padding-bottom:var(--tail,0px);
 }
-.bk-lesson-paper[data-zoom=true] .bk-lesson-question { flex:0 1 auto; }
-.bk-lesson-question[data-swipe=true] { touch-action:pan-x; }
-.bk-group-nav { display:flex; flex:none; margin-inline-start:auto; gap:2px; }
-.bk-group-nav button {
-  display:grid; place-items:center; width:44px; height:44px; border:0; background:none;
-  padding:0; color:#087a74; cursor:pointer; touch-action:manipulation;
-}
-.bk-group-nav button:disabled { visibility:hidden; }
-.bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-question { flex:none; }
+.bk-lesson-question::after { content:""; display:block; height:var(--tail,0px); }
+.bk-paper-row + .bk-paper-row { border-top:1px solid #dde7e6; }
+.bk-lesson-stem:empty { display:none; }
+.bk-row-heading { margin:var(--gap) 1vw; }
+.bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-question { flex:0 1 auto; max-height:46%; }
 .bk-lesson-stem,.bk-lesson-answers {
   flex:none; padding-inline:var(--gutter) var(--edge);
 }
 .kt-hand-left :is(.bk-lesson-stem,.bk-lesson-answers) { padding-inline:var(--edge) var(--gutter); }
 .bk-lesson-stem { padding-block:var(--gap); }
-.bk-lesson-heading { display:flex; align-items:center; gap:1.8vw; margin-inline:1vw; text-wrap:pretty; min-height:52px; }
-.kt-hand-left .bk-lesson-heading { padding-left:calc(var(--gutter) - var(--edge)); }
+.bk-lesson-heading { display:flex; align-items:center; gap:1.8vw; flex:none; text-wrap:pretty; min-height:52px;
+  padding:var(--gap) var(--edge) var(--gap) calc(var(--gutter) + 1vw); }
+.kt-hand-left .bk-lesson-heading { padding-right:var(--gutter); }
 .bk-lesson-heading .bk-paper-number {
   position:relative; flex:none; width:clamp(34px,4.3vw,49px); height:clamp(34px,4.3vw,49px);
 }
@@ -69,7 +66,7 @@
 :is(.bk-page-equations,.bk-lesson-equation) .bk-blank-target,.bk-lesson-paper[data-zone="79-1.4"] .bk-blank-target {
   width:var(--blank); box-shadow:inset 0 0 0 1.5px #82969c; border-radius:5px;
 }
-.bk-lesson-paper[data-zoom=true] .bk-blank-target[aria-pressed=true] {
+.bk-lesson-paper .bk-blank-target[aria-pressed=true] {
   position:relative; box-shadow:inset 0 -3px #087b7a; background:#e0f5f0;
 }
 /* 只标出白板正在写的那一空。箭头跟着原格走，不接触摸，也不进入交卷图。 */
@@ -91,10 +88,13 @@
   }
   @keyframes bk-still-blank { 0%,82% { opacity:1; } 100% { opacity:0; } }
 }
-/* 先放完整题面，再把剩余高度给书写格。两侧弹性留白，靠老师的一侧给「擦掉」留位。 */
+/* 原书上可用笔做记号的图片允许手指浏览，桌面拖动物品和选择端点仍由各自教具接管。 */
+.bk-lesson-paper[data-erasing=false] :is(.bk-lesson-picture,svg.bk-lesson-marks,.bk-lesson-flower) { touch-action:pan-y; }
+.bk-lesson-paper[data-zoom=true] .bk-lesson-question { scroll-behavior:auto; }
 .bk-blank-desk {
   --clear-space:86px;
-  flex:1 0 min(31vh,32vw); box-sizing:content-box; display:flex; align-items:flex-end; container-type:size;
+  position:absolute; z-index:1; inset:auto 0 0; height:min(44vh,57vw); box-sizing:border-box;
+  display:flex; align-items:center; container-type:size; box-shadow:0 -6px 22px #16363b10;
   padding:2vh var(--edge) var(--desk-bottom) var(--gutter);
   background:linear-gradient(#fffefa,#f3f8f8);
 }
@@ -198,9 +198,7 @@
   .bk-lesson-flower { width:56vw; }
   .bk-lesson-statement { gap:.2em; }
   .bk-lesson-answers,.kt-hand-left .bk-lesson-answers { padding-inline:5px; }
-  .bk-lesson-question { padding-top:62px; }
-  .kt-hand-left .bk-lesson-heading { padding-left:0; }
-  .bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-question { padding-top:0; }
+  .kt-hand-left .bk-lesson-heading { padding-right:8px; }
   .bk-lesson-paper .bk-lesson-stem,.kt-hand-left .bk-lesson-paper .bk-lesson-stem { padding-inline:10px; }
   .bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-stem { padding-inline:var(--gutter) 10px; }
   .bk-lesson-paper .bk-lesson-facts { font-size:clamp(15px,4.35vw,21px); }
@@ -210,7 +208,7 @@
 
 @media (max-height:465px) {
   .bk-page-pad.bk-answer-paper.bk-lesson-paper { --zoom-h:38vh; --desk-bottom:3vh; --blank:40px; }
-  .bk-lesson-paper[data-zoom=true] .bk-lesson-question { padding-top:0; }
+  .bk-blank-desk { height:46vh; }
   .bk-lesson-paper[data-zoom=true] .bk-lesson-stem { padding-block:3px; }
   .bk-lesson-paper[data-zoom=true] .bk-lesson-heading .bk-paper-number { width:30px; height:30px; }
   .bk-lesson-paper .bk-lesson-answers:not(:empty) { padding-block:4px; }
@@ -222,16 +220,14 @@
   .bk-lesson-paper .bk-lesson-picture { --picture-size:17vh; }
 }
 
-/* 题面占 58%。老师签在父页 kid-page.ts，中心和气泡尖角都距白板上沿 40px。
-   讲评和清空键不参加排版，换空、交卷和翻组都不能移动落笔的位置。 */
+/* 白板浮在答卷上，老师签在外层 kid-page.ts，中心离写字框上沿 40px。 */
 @media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
   .bk-page-pad.bk-lesson-paper[data-zoom=true] {
     --desk-side:31.5vw; --desk-y:59.5vh;
     --desk-edge:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right));
   }
-  .bk-page-pad.bk-lesson-paper[data-zoom=true] .bk-lesson-question { flex:0 0 58%; }
   .bk-page-pad.bk-lesson-paper[data-zoom=true] .bk-blank-desk {
-    flex:1 1 0; min-height:0; padding:1.5vh var(--desk-edge) max(2vh,env(safe-area-inset-bottom)) var(--desk-side);
+    height:42vh; padding:1.5vh var(--desk-edge) max(2vh,env(safe-area-inset-bottom)) var(--desk-side);
   }
   .kt-hand-left .bk-page-pad.bk-lesson-paper[data-zoom=true] .bk-blank-desk {
     padding-inline:var(--desk-edge) var(--desk-side);
@@ -244,29 +240,22 @@
   .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions {
     top:calc(var(--desk-y) + min(13.5vh,102px)); gap:min(1.4vh,12px);
   }
-  .bk-lesson-paper[data-zoom=true] .bk-paper-line {
-    position:absolute; top:var(--desk-y); left:0; z-index:1; width:var(--desk-side);
-    padding:0 1.6vw 0 calc(env(safe-area-inset-left) + 116px);
-    font-size:clamp(15px,1.7vw,21px); line-height:1.48;
-  }
-  .kt-hand-left .bk-lesson-paper[data-zoom=true] .bk-paper-line {
-    left:auto; right:0; padding-inline:1.6vw calc(env(safe-area-inset-right) + 116px);
-  }
-  .bk-lesson-paper[data-zoom=true] .bk-paper-line span {
-    display:grid; align-content:center; min-height:80px; box-sizing:border-box;
-    padding:.62em .75em; border-radius:1em; text-wrap:balance;
-  }
-  .bk-lesson-paper[data-zoom=true] .bk-paper-feedback span::before { top:calc(40px - .38em); }
-  .bk-lesson-paper[data-zoom=true] .bk-paper-line[data-long=true] { font-size:clamp(14px,1.5vw,19px); line-height:1.4; }
 }
 @media (orientation:landscape) and (min-width:850px) and (min-height:520px) and (max-height:610px) {
   .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions { top:calc(var(--desk-y) + 84px); gap:6px; }
   .bk-page-pad.bk-lesson-paper[data-zoom=true] footer.bk-paper-actions button { height:44px; }
-  .bk-page-pad.bk-lesson-paper[data-zoom=true] { --gap:4px; --blank:44px; }
-  .bk-lesson-paper[data-zoom=true] .bk-times { --picture-size:15vh; --blank:44px; }
-  .bk-lesson-paper[data-zoom=true] .bk-times-source { margin-block:0; }
-  .bk-lesson-paper[data-zoom=true] .bk-times-jumps { max-width:min(65%,95vh); }
-  .bk-lesson-paper[data-zoom=true] .bk-times-rows { grid-template-rows:44px 50px 44px; }
-  .bk-lesson-paper[data-zoom=true] .bk-lesson-share { width:55vh; }
-  .bk-lesson-paper[data-zoom=true] .bk-division-model { flex-direction:row; --picture-size:14vw; font-size:min(2.5vw,3.5vh); }
+}
+/* 原书的三栏等式可以放在同一排对照。窄屏沿用纵向答卷。 */
+@media (min-width:901px) {
+  .bk-lesson-paper:is([data-zone="39-1"],[data-zone="39-2"]) .bk-lesson-answers {
+    display:flex; flex-wrap:wrap; justify-content:center; column-gap:5vw;
+  }
+  .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-question {
+    display:grid; grid-template-columns:repeat(3,1fr); align-content:start;
+    padding:2vh var(--edge) 0 var(--gutter); font-size:min(2.8vw,34px);
+  }
+  .kt-hand-left .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-question { padding-inline:var(--edge) var(--gutter); }
+  .bk-lesson-paper[data-zone="76-1.4"] .bk-paper-row { border:none; }
+  .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-answers { padding-inline:0; }
+  .bk-lesson-paper[data-zone="76-1.4"] .bk-page-equations { font-size:inherit; }
 }

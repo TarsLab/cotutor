@@ -45,6 +45,13 @@ export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.e
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(exercises).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
+/** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
+export function dependsOnRow(zone: string) {
+  const plan = question(zone);
+  if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';
+  if (zone === '79-1.3') return true;
+  return wholeGroup(zone) && zone !== '39-1' && zone !== '39-2';
+}
 export const extraPaper = (zone: string) => !!question(zone)?.extra;
 export const pencilY = (zone: string) => question(zone)?.pencil;
 export const questionAnchor = (zone: string, box: number[]): [number, number] =>

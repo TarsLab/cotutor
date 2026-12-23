@@ -8,7 +8,7 @@ import type { GridVoice } from './book-grid-voice.ts';
 import { STAGE_SOURCE, type FromStage } from './protocol.ts';
 
 type Reply = {
-  state: 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing';
+  state: 'confirm' | 'missing' | 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing';
   text: string;
 };
 function response({ verdict, medal, feedback }: GradeResult): Reply {
@@ -42,7 +42,7 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     if (!reply || pending || reply.state === 'writing') return;
     voice?.stop();
     // 保持原句的占位。补写第二笔前纸面不能变高，否则同一处的笔尖会落进另一行。
-    setReply({ ...reply, state: 'writing' });
+    setReply(reply.state === 'confirm' ? undefined : { ...reply, state: 'writing' });
   };
   const submit = async (checking: string, grade: () => Promise<GradeResult>) => {
     if (request.current) return;
@@ -58,30 +58,31 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     if (request.current !== token) return;
     request.current = undefined;
     setReply(response(result));
-    const spoken = result.feedback && voice?.feedback(result.feedback);
-    return { ...result, spoken };
+    if (result.feedback) void voice?.feedback(result.feedback);
+    return result;
   };
-  // 翻组时收起回应。自动翻组沿用交卷时的回调，需读当前请求。跨组订正时不调用。
-  const reset = () => {
+  // 漏填提醒先在本机完成，只有确认交卷才会请求批改或配音。
+  const remind = (text: string, confirm = false) => {
     if (request.current) return;
     voice?.stop();
-    setReply(undefined);
-    setAwarded(false);
+    setReply({ state: confirm ? 'confirm' : 'missing', text });
   };
-  return { reply, pending, dismiss, reset, submit, showMedal: medal && !pending && (!complete || awarded) };
+  return { reply, pending, dismiss, remind, submit, showMedal: medal && !pending && (!complete || awarded) };
 }
 
-export function PaperReply({ reply }: { reply?: Reply }) {
+export function PaperReply({ reply, resume, send, bottom }: {
+  reply?: Reply; bottom?: boolean; resume(): void; send(root: HTMLElement): void;
+}) {
   const state = reply?.state;
   useLayoutEffect(() => {
     if (!state || state === 'writing') return;
     const light = (active: boolean) => window.parent.postMessage({
-      source: STAGE_SOURCE, type: 'paperFeedback', active, checking: active && state === 'checking',
+      source: STAGE_SOURCE, type: 'paperFeedback', active, bottom, checking: active && state === 'checking',
     } satisfies FromStage, location.origin);
     light(true);
     return () => light(false);
-  }, [state]);
-  if (!reply) return null;
+  }, [state, bottom]);
+  if (!reply || (bottom && state === 'writing')) return null;
   const spacer = state === 'writing';
   // 横屏时气泡较窄。合卷的小问各占一行，避免「6 行」和「6 张」的单位折到下一行。
   const short = reply.text.match(/^([^。！]{1,10}[。！])(第.{1,2}问\d+.{1,3}，)(第.{1,2}问\d+.{1,3}。)$/)
@@ -89,5 +90,12 @@ export function PaperReply({ reply }: { reply?: Reply }) {
   return <div className={'bk-paper-line' + (spacer ? '' : ' bk-paper-feedback')} data-state={state} data-long={reply.text.length > 27}
     aria-hidden={spacer} role={spacer ? undefined : 'status'}><span>
       {short ? short.slice(1).map((line, i) => <b key={i}>{line}</b>) : reply.text}
+      {state === 'confirm' && <span className="bk-paper-confirm">
+        <button type="button" className="bk-paper-resume" onClick={resume}>去补写</button>
+        <button type="button" className="bk-paper-anyway" onClick={e => {
+          const root = e.currentTarget.closest<HTMLElement>('.bk-answer-paper');
+          if (root) send(root);
+        }}>先交</button>
+      </span>}
     </span></div>;
 }

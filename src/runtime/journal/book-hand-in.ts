@@ -26,7 +26,7 @@ const labels = {
 };
 /** 读题目的排版，不能让模型自己决定阅读顺序。例如三组求商要逐列先读上方的商，再读下方括号。 */
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
-  const plan = activityPlan(zone), multiples = multiplesPlan(zone);
+  const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
   const rows: number[] = [];
@@ -46,6 +46,14 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       position = '第' + (1 + Math.floor(index / n)) + '组' + ['除法等号后', '口诀括号内', '“商是”后面'][index % n];
     }
     if (zone === '79-1.1') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
+    if (task === 'patterns') {
+      const group = groups.find(g => g.includes(cell))!;
+      position = '第' + (groups.indexOf(group) + 1) + '幅图的' + (cell === group[0] ? '乘' : '加') + '法算式';
+    }
+    if (task === 'compare' || task === 'transfer') {
+      position = index < 2 ? '从上到下第' + (index + 1) + '道算式' : '答句中从左到右第' + (index - 1) + '空';
+    }
+    if (task === 'price') position = index ? '答句中“元”前面' : '答句上方的算式';
     const kind = answerKind(zone, cell);
     // 多行共用上方数轴或表格，抄录顺序会在上下两处来回切换。下方行号只数合卷实际印出的行。
     if (printed.length > 1 && multiples && multiples.motif !== 'recall') {
@@ -65,7 +73,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       }
     }
     const what = divisionPlan(zone)?.layout === 'game' ? '整道算式'
-      : reasoningPlan(zone)?.task === 'relay' ? '口诀后半句的汉字或数字，印好的字不用抄'
+      : task === 'relay' ? '口诀后半句的汉字或数字，印好的字不用抄'
       : multiples && kind === 'fact' ? '口诀括号内手写的部分，印好的字不用抄' : labels[kind];
     return (i + 1) + '. ' + position + ' ' + what + ' [' + box.map(Math.round).join(',') + ']';
   });
@@ -74,6 +82,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     '禁止解题、纠错、补全或用别处的答案猜字。哪怕算错、上下矛盾也照抄。汉字照写，数字照写，保留运算符。不要抄印刷的括号、横线或旁边的字。',
     '按下表顺序，每项只输出一行，不编号、不解释，共' + cells.length + '行。空白、涂改、看不清只写 ? 占一行。',
     '坐标为全图千分比 [左,上,右,下]。只抄下面列出的区域，忽略其余手写内容。',
+    ...(printed.length > 1 && multiples && multiples.motif !== 'recall'
+      ? ['下方算式区的行号只数有作答位置的行，不计印刷示例行。'] : []),
     ...descriptions,
   ].join('\n');
 }

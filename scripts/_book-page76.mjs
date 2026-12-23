@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
 import { breakGesture, checkBodyTap, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
-import { handIn, keepWritingBox, played } from './_book-hand-in.mjs';
+import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
 const pianoSheet = { work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] };
@@ -243,9 +243,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     const row = rows(n)[group];
     await stage.locator('.bk-page-pad[data-zone="' + zone(n) + '"][data-group="' + group + '"]').waitFor({ timeout: 12000 });
     assert.equal(await stage.locator('.bk-page-guide, .bk-touch-cue, .bk-page-equation, .bk-page-action').count(), 0);
-    assert.deepEqual(await fields.evaluateAll(list => list.map(e => e.dataset.cell)), row);
+    assert.deepEqual(await fields.evaluateAll(list => list.map(e => e.dataset.cell)), rows(n).flat(), '原题各行同时可见');
     assert.equal(await field(row[active]).getAttribute('data-active'), 'true');
-    assert.ok(await submit.isDisabled(), '只看了示范或保留着旧笔时不能交卷');
+    if (n === 2 && savedWork) assert.ok(await submit.isEnabled(), '重进后可以请老师看看已写好的算式');
+    else assert.ok(await submit.isDisabled(), '只看了示范或保留着已批旧笔时不能交卷');
     if (n === 2) {
       await pianoLayout(pad, 7, null, anchors);
       const box = await paper.boundingBox();
@@ -373,7 +374,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     assert.deepEqual(await strokes(work), savedWork, '橡皮只擦划过的笔画');
     await writeNumber(page, field(white), a);
     const savedWhite = await strokes(field(white).locator('path'));
-    assert.ok(await submit.isDisabled(), '还没填全答句时不能交卷');
+    await expectMissing(page, pad, '黑键');
+    await checkWork();
+    assert.deepEqual(await strokes(field(white).locator('path')), savedWhite);
+    await shot('琴键漏黑键答数');
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
     await reopen('琴键未交卷重进');
@@ -462,15 +466,15 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       assert.equal(await field(cells[1]).getAttribute('data-active'), 'true');
       assert.ok(await submit.isDisabled());
       await shot('口算只改第二空');
-      // 同一临时家庭里核对 HTTP 边界。旧分块、跨题、跨行和自报结果都不能送认图或改进度。
+      // 同一临时家庭里核对 HTTP 边界。旧分块、跨题、缺图和自报结果都不能送认图或改进度。
       if (!speak) {
         const url = response.url(), stale = new URL(url);
         stale.searchParams.set('revision', 'stale');
         assert.equal((await page.request.get(stale.href)).status(), 409);
         const [first] = data.submissions;
         const other = rows(2)[0][0];
-        const wrongRow = { ...first, cell: rows(1)[1][0] };
-        for (const data of [{ ...first, answer: '14' }, { ...first, cell: other }, { submissions: [first, wrongRow] }]) {
+        const nextRow = { ...first, cell: rows(1)[1][0] };
+        for (const data of [{ ...first, answer: '14' }, { ...first, cell: other }, { submissions: [first, nextRow] }]) {
           assert.equal((await page.request.post(url, { data })).status(), 400);
         }
         const { image, fields } = data.paper;

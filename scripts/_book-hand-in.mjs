@@ -40,10 +40,10 @@ async function checkPaper(page, zone, request, grade) {
   }
   const img = await loadImage(jpeg);
   assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
-  const fields = groups.flat();
+  const fields = rows.flat();
   assert.ok(groups.length && ids.every(id => fields.includes(id)));
   if (zone === '74-1.3' && !paper.fields.length) return;
-  assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含每个提交组的全部空位');
+  assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含全部空位，包括空白行和已有原笔的行');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
     // 开放题连同听写问题一起交给模型。其他格子只抄手写笔迹。
     const transcript = open ? submissions : submissions.filter(s => answerKind(zone, s.cell) !== 'finger' && !decodeOral(s.strokes));
@@ -88,24 +88,13 @@ async function checkPaper(page, zone, request, grade) {
       assert.equal(inkCount(x, y * img.height / 1000 + .15 * h, img.width - x, .34 * h), 0, '只批孩子亲笔写的单位');
     }
   }
-  if (zone === '75-1') {
-    // 补交三八错式时，屏幕上方仍能看到二八的原笔。只检查字段会漏掉误画进 JPEG 的预览行。
-    const axis = paper.fields.find(f => f.cell.includes('数轴'));
-    if (axis) {
-      const words = groups.map(row => paper.fields.find(f => f.cell === row.at(-1)).box);
-      const y = Math.ceil(axis.box[3] * img.height / 1000) + 6;
-      const strip = ctx.getImageData(.78 * img.width, y, .14 * img.width, img.height - y);
-      let stray = 0;
-      for (let j = 0; j < strip.height; j++) {
-        const row = y + j;
-        if (words.some(([, t, , b]) => row >= t * img.height / 1000 - 6 && row <= b * img.height / 1000 + 6)) continue;
-        for (let i = 0; i < strip.width; i++) {
-          const offset = 4 * (j * strip.width + i);
-          if (Math.max(strip.data[offset], strip.data[offset + 1], strip.data[offset + 2]) < 175) stray++;
-        }
-      }
-      assert.ok(stray < 4, '数轴下方的口诀列混入未交的预览行，墨迹像素 ' + stray);
+  if (zone === '75-1' || zone === '77-1') {
+    const words = rows.map(row => paper.fields.find(f => f.cell === row.at(-1)).box);
+    for (const [i, box] of words.entries()) {
+      if (i) assert.ok(box[1] >= words[i - 1][3], '整张答卷中各行口诀从上到下不重叠');
     }
+    for (const field of paper.fields.filter(f => f.cell.includes('数轴')))
+      assert.ok(field.box[3] <= words[0][1], '数轴完整保留在答题表上方');
   }
   for (const { cell, box } of paper.fields) {
     const [l, t, r, b] = box;
@@ -134,7 +123,29 @@ export async function keepWritingBox(surface, action) {
   return result;
 }
 
-export async function handIn(page, paper, question, submit = '.bk-page-submit') {
+// 漏填提示由真实按钮触发，必须由孩子选「先交」才允许发送。无缺漏的题一次点按即交。
+export async function sendPaper(paper) {
+  await paper.locator('.bk-page-submit').tap();
+  const confirm = paper.locator('.bk-paper-confirm');
+  if (await confirm.isVisible()) await confirm.locator('.bk-paper-anyway').tap();
+}
+
+// 琴键的算式和答句、开放题的问题和解答需要一并判断。只写了一半时先在本机提示。
+export async function expectMissing(page, paper, note) {
+  const requests = [];
+  const watch = r => {
+    if (r.url().includes('/grid-grade?') && r.method() === 'POST') requests.push(r.url());
+  };
+  page.on('request', watch);
+  try {
+    await paper.locator('.bk-page-submit').tap();
+    await paper.locator('.bk-paper-confirm .bk-paper-anyway').tap({ timeout: 2000 });
+    await paper.locator('.bk-paper-feedback[data-state="missing"]').filter({ hasText: note }).waitFor({ timeout: 2000 });
+    assert.deepEqual(requests, [], '没有可单独判分的内容时本机提醒，不发识图');
+  } finally { page.off('request', watch); }
+}
+
+export async function handIn(page, paper, question) {
   const before = await played(paper);
   // 本机替身可能很快。记录界面经过的状态，避免按固定时间截屏猜测是否出现过。
   await paper.evaluate(root => {
@@ -149,11 +160,14 @@ export async function handIn(page, paper, question, submit = '.bk-page-submit') 
   });
   const [response, audio] = await Promise.all([
     page.waitForResponse(async r => r.url().includes('/grid-grade?') && r.request().method() === 'POST' &&
-      (!r.ok() || (await r.json()).verdict !== 'pending'), { timeout: 10500 }),
+      (!r.ok() || (await r.json()).verdict !== 'pending'), { timeout: 10500 }).then(r => {
+      // 交卷被拒时不会配音，直接报告 HTTP 状态，避免被等待配音的超时掩盖。
+      assert.equal(r.status(), 200, question.id + ' 交卷失败 HTTP ' + r.status());
+      return r;
+    }),
     page.waitForResponse(r => r.url().includes('/grid-voice?') && new URL(r.url()).searchParams.has('feedback'), { timeout: 12000 }),
-    paper.locator(submit).tap(),
+    sendPaper(paper),
   ]);
-  assert.equal(response.status(), 200);
   const grade = await response.json();
   await checkPaper(page, question.id, response.request().postDataJSON(), grade);
   const query = new URL(audio.url()).searchParams;
@@ -190,7 +204,8 @@ export async function handIn(page, paper, question, submit = '.bk-page-submit') 
     return { checking: window.paperCheck, beforeMedal: window.paperBeforeMedal };
   });
   assert.ok(stages.checking, '先显示老师正在看');
-  assert.equal(await paper.locator('.bk-lesson-next').count(), 0, '交卷后不再提供单独的下一组文字按钮');
+  assert.equal(await paper.locator('.bk-blank-zoom, .bk-paper-confirm').count(), 0, '讲评回到整题浏览，点格才重新打开白板');
+  assert.equal(await paper.locator('.bk-lesson-next, .bk-only-group, .bk-group-next, .bk-group-prev').count(), 0);
   if (grade.medal) {
     assert.ok(stages.beforeMedal, '先回应，再颁章');
     await paper.locator('.bk-paper-number[data-medal=true]').waitFor({ timeout: 5000 });

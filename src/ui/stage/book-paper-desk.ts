@@ -1,0 +1,94 @@
+/**
+ * 数学答卷随手指浏览，白板只在选中原题的一空时浮起。原笔留在题面，浏览时不自动换格。
+ * 视口和浮层各自测量，转屏或系统键盘收起后重算，不能在每次落笔时重新定位。
+ */
+import { useLayoutEffect, useRef, useState } from 'react';
+
+type Bounds = { top: number; bottom: number };
+
+/** 整行能放下时尽量保留图、算式和相邻空，长题只移动到能看清当前格的位置。 */
+export function revealShift(view: Bounds, row: Bounds, field: Bounds) {
+  const space = view.bottom - view.top;
+  if (space <= 0) return 0;
+  const box = row.bottom - row.top <= space - 12 ? row : field;
+  const margin = Math.max(0, Math.min(14, (space - box.bottom + box.top) / 2));
+  if (box.bottom + margin > view.bottom) return Math.ceil(box.bottom + margin - view.bottom);
+  if (box.top - margin < view.top) return Math.floor(box.top - margin - view.top);
+  return 0;
+}
+
+export function usePaperDesk(start: string | undefined, busy: () => boolean, dismiss: () => void) {
+  const question = useRef<HTMLDivElement>(null);
+  const [zoom, open] = useState(start);
+  const gesture = useRef<{ id: number; x: number; y: number; top: number }>();
+  const current = useRef(busy);
+  current.current = busy;
+  const close = () => open(undefined);
+  const reveal = (id: string) => {
+    const view = question.current;
+    const field = view?.querySelector<HTMLElement>('[data-cell="' + CSS.escape(id) + '"]');
+    if (!view || !field) return;
+    const box = field.getBoundingClientRect();
+    const row = field.closest('.bk-times-row,.bk-times-source,.bk-paper-row')?.getBoundingClientRect();
+    const { top, bottom } = view.getBoundingClientRect();
+    const desk = view.parentElement?.querySelector('.bk-blank-desk');
+    const dy = revealShift({ top, bottom: desk?.getBoundingClientRect().top ?? bottom }, row ?? box, box);
+    if (dy) view.scrollTop += dy;
+  };
+  useLayoutEffect(() => {
+    const view = question.current!;
+    if (!zoom) return;
+    const desk = view.parentElement!.querySelector<HTMLElement>('.bk-blank-desk');
+    if (!desk) return;
+    const measure = () => {
+      view.style.setProperty('--tail', Math.ceil(desk.getBoundingClientRect().height + 20) + 'px');
+      if (!current.current()) reveal(zoom);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    observer.observe(desk);
+    // 惯性滚动只在停稳后收笔；手指划过其他空时绝不改变正在写的答案。
+    let timer: number;
+    const scroll = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (current.current()) return;
+        const box = view.querySelector('.bk-blank-target[aria-pressed=true]')?.getBoundingClientRect();
+        if (box && (box.bottom <= view.getBoundingClientRect().top || box.top >= desk.getBoundingClientRect().top)) close();
+      }, 180);
+    };
+    view.addEventListener('scroll', scroll);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      view.removeEventListener('scroll', scroll);
+      view.style.removeProperty('--tail');
+    };
+  }, [zoom]);
+
+  const handlers: React.HTMLAttributes<HTMLDivElement> = {
+    onPointerDownCapture(e) {
+      gesture.current = undefined;
+      if (e.pointerType === 'pen' || !e.isPrimary || e.button !== 0 || busy() ||
+          (e.target as Element).closest('button,input,.bk-blank-desk,.bk-lesson-share,.bk-share-board,.bk-lesson-links,[data-paper-ink],.bk-paper-confirm')) return;
+      gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, top: question.current!.scrollTop };
+    },
+    onPointerMoveCapture(e) {
+      const p = gesture.current;
+      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) gesture.current = undefined;
+    },
+    onPointerCancelCapture() { gesture.current = undefined; },
+    onPointerUpCapture(e) {
+      const p = gesture.current;
+      gesture.current = undefined;
+      if (!p || p.id !== e.pointerId || Math.abs(question.current!.scrollTop - p.top) > 3 ||
+          Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8 || busy()) return;
+      close();
+      dismiss();
+    },
+    onFocusCapture(e) { if (e.target instanceof HTMLInputElement) close(); },
+    onKeyDown(e) { if (e.key === 'Escape' && !busy()) { close(); dismiss(); } },
+  };
+  return { zoom, question, handlers, close, reveal, open };
+}

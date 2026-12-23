@@ -8,10 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createCanvas } from '@napi-rs/canvas';
 import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
-import { gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { correctRow, gradeComment, gradingRows, type SquareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageNumber, PIANO_ZONE, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission } from '../src/schema/index.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 
@@ -98,7 +98,10 @@ try {
   const both = answerSheet(task, items, joined)!;
   const single = answerSheet(task, items.slice(5), { ...joined, fields: fields.slice(5) })!;
   assert.ok(both && single);
-  for (const invalid of [items.slice(1), items.slice(0, 9), items.slice().reverse(),
+  for (const part of [items.slice(1), items.slice(0, 9), [items[2], items[8]]])
+    assert.ok(answerSheet(task, part, joined));
+  assert.equal(answerSheet(task, items.slice(6), { ...joined, fields: fields.slice(5) }), undefined);
+  for (const invalid of [items.slice().reverse(), [items[3], items[2]],
     [items[1], ...items.slice(1)], [submissions[0], ...items.slice(1)]])
     assert.equal(answerSheet(task, invalid, joined), undefined);
   for (const wrong of [fields.slice(1), fields.slice().reverse(), fields.slice(5).concat(fields.slice(0, 5)),
@@ -109,6 +112,20 @@ try {
     for (const item of values) s.cells[item.cell] = item.strokes;
     return true;
   });
+  const partial = (selected: SquareSubmission[], text: string) => gradeSquares(root, book, '模拟', async request => {
+    assert.equal(request.prompt, transcriptPrompt(boxes, fields, selected.map(s => s.cell)));
+    return { ok: true, text, ms: 1 };
+  }, selected, task, undefined, undefined, both);
+  const oneBox = [items[0]];
+  await fill(oneBox);
+  assert.equal((await partial(oneBox, '3')).verdict, 'retry', '十支牙刷不能每盒三支正好装完');
+  assert.deepEqual(await partial(oneBox, '5'), { passed: [top[0]], medal: false, verdict: 'correct' });
+  await fill([items[3]]);
+  assert.deepEqual(await partial(oneBox, '5'), { passed: [], medal: false, verdict: 'pending' }, '不得隐瞒依赖组同行原笔');
+  assert.equal((await partial([...oneBox, items[3]], '5\n2')).verdict, 'retry');
+  const bothFactors = await partial([...oneBox, items[3]], '5\n5');
+  assert.deepEqual(bothFactors.passed, [top[0], top[3]]);
+  assert.equal(bothFactors.medal, false);
   await fill(items);
   let looks = 0;
   const response = (digits: string[], after?: () => Promise<void>) => gradeSquares(root, book, '模拟', async () => {
@@ -141,4 +158,39 @@ try {
   assert.equal((await waiting).verdict, 'pending');
   assert.deepEqual((await overlap).passed, bottom);
   assert.equal(looks, 3);
+
+  // 不重复的四式可以任选一格开始。只给写过的格发凭据，后来补一格要按同行现有笔迹复核。
+  const game = '82-3', n = pageNumber(game), [order] = gradingRows(game);
+  const lines = ['4×7=28', '7×4=28', '28÷4=7', '28÷7=4'];
+  const card: SquareRule = { zone: game, answers: new Map(order.map((cell, i) => [cell, lines[i]])) };
+  const grid = { ...page, id: '数学.pdf#' + n, pages: [n] };
+  const written = order.map(cell => ({ cell, strokes: submissions[0].strokes }));
+  const area = { image: paper.image, fields: order.map((cell, i) => ({ cell, box: paper.fields[i].box })) };
+  const attempt = async (selection: SquareSubmission[], values: string[]) => {
+    const submission = answerSheet(card, selection, area)!;
+    assert.ok(submission);
+    await updateSheet(root, SQUARES_SOURCE, n, s => {
+      for (const item of selection) s.cells[item.cell] = item.strokes;
+      return true;
+    });
+    return gradeSquares(root, grid, '模拟', async request => {
+      assert.equal(request.prompt, transcriptPrompt(game, area.fields, selection.map(s => s.cell)));
+      return { ok: true, text: values.join('\n'), ms: 0 };
+    }, selection, card, undefined, undefined, submission);
+  };
+  assert.deepEqual(await attempt([written[2]], [lines[3]]), { passed: [order[2]], medal: false, verdict: 'correct' });
+  assert.deepEqual(await attempt(written.slice(2), [lines[3], lines[3]]), { passed: [], medal: false, verdict: 'retry' });
+  assert.equal((await attempt(written, [lines[2], lines[0], lines[3], lines[1]])).medal, true);
+
+  const factors = ['3', '8', '24'];
+  for (const name of ['74-1.2', '79-1.2']) {
+    assert.ok(correctRow(name, [undefined, '3', '24'], factors));
+    assert.ok(!correctRow(name, ['8', '8', undefined], factors));
+    assert.ok(!correctRow(name, ['4', undefined, undefined], factors));
+  }
+  const [piano] = gradingRows(PIANO_ZONE);
+  const keys: SquareRule = { zone: PIANO_ZONE, answers: new Map(piano.map((cell, i) => [cell, i ? '35' : '49'])) };
+  assert.equal(answerSheet(keys, [{ cell: piano[0], strokes: submissions[0].strokes }], {
+    image: paper.image, fields: piano.map((cell, i) => ({ cell, box: paper.fields[i].box })),
+  }), undefined, '琴键答卷必须同时写出两项答数');
 } finally { await rm(root, { recursive: true, force: true }); }

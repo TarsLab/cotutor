@@ -30,6 +30,25 @@ export function paperTurns({ page, stage, pad, zone, dragGrid, shot }) {
     const old = await strokes(), selected = await field(), before = await desk.boundingBox();
     await swipe(0, 1);
     assert.deepEqual(await strokes(), [], '空白作答组没有老师示范的字迹');
+    const targets = pad.locator('.bk-blank-target');
+    // WebKit 可能不给出伪元素的合成透明度，直接核对起止事件。
+    await pad.evaluate(root => {
+      for (const name of ['animationstart', 'animationend', 'animationcancel']) {
+        root.addEventListener(name, e => {
+          if (e.animationName.endsWith('-blank') && e.pseudoElement === '::after')
+            e.target.toggleAttribute('data-pointing', name === 'animationstart');
+        });
+      }
+    });
+    const arrow = () => pad.locator('[data-pointing]').evaluateAll(els => els.map(el =>
+      getComputedStyle(el, '::after').pointerEvents === 'none' && el.querySelector('.bk-page-field').dataset.cell));
+    await targets.nth(1).tap();
+    await targets.nth(2).tap();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await arrow(), [await field()], '快速换空后，只有当前空有短时箭头');
+    await shot(zone + '-选空箭头');
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await arrow(), [], '箭头自行隐去');
     const previous = pad.locator('.bk-times-preview[data-before=true]');
     assert.deepEqual(await previous.locator('path').evaluateAll(ps => ps.map(p => p.getAttribute('d'))), old,
       '相邻行保留前一组自己写的数字');

@@ -8,7 +8,7 @@
  * --array 验第 81、82 页圈行列、切换方向和小问、定格提问与交图。
  * --squares 验第 76 页三幅图的逐步引导、原题手写、批改与题号勋章。加 --ink-http 验不接通话的课本入口。
  * 所有 --squares 模式都验整题交卷图和认图收到的图片一致，传 --out 时按交卷顺序另存 JPEG 和对应的格位 JSON。
- * --squares --lesson-page 34|39|42|73|74|75|77|78|79|80|81|82|83 验整页跟学与独立交卷。34、39、42 页需 --pack 传整册讲稿。
+ * --squares --lesson-page 34|39|42|73|74|75|77|78|79|80|81|82|83|84|85 验整页跟学与独立交卷。34、39、42、84、85 页需 --pack 传整册讲稿。
  * 第 75 页验题面滚动、末格避让、转屏、三八错一式、四八漏数轴和订正。加 --direct-75 从原书空格直接写，
  * Chromium 不加 --ink-http 时会先按住提问、松手立即交卷，检查没听过跟学也能播放第一句讲评。
  * 第 39、73、74、75、77、79 页加 --batch 从原书连续写多组，检查整题交卷图、漏填去补写、先交和跨行订正。
@@ -40,12 +40,12 @@ if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(en
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
-const lessonPages = [34, 39, 42, 73, 74, 75, 77, 78, 79, 80, 81, 82, 83];
+const lessonPages = [34, 39, 42, 73, 74, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85];
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');
-if (process.argv.includes('--batch') && ![39, 73, 74, 75, 77, 78, 79, 80].includes(mathPage))
-  throw new Error('--batch 需要和 --squares --lesson-page 39、73、74、75、77、78、79 或 80 一起用');
+if (process.argv.includes('--batch') && ![39, 73, 74, 75, 77, 78, 79, 80, 84, 85].includes(mathPage))
+  throw new Error('--batch 需要和 --squares --lesson-page 39、73、74、75、77、78、79、80、84 或 85 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');
 const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');

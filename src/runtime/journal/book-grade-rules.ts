@@ -11,10 +11,15 @@ import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
 import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+import { wordAnswers } from './book-word-grade.ts';
+import { comparisons, measures, runners } from '../../schema/book-track-steps.ts';
+import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
 export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
+
+export const linkPaper = (zone: string) => zone === LINKS || bookPlan(zone)?.layout === 'lotus';
 
 // 一次交出的几组里，先指向第一处没填完的组。已通过的旧笔不必重交，一道整式只算一处。
 function groupComment(zone: string, submitted: SquareSubmission[], passed?: string[]) {
@@ -26,7 +31,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   if (!row) return groups.length > 1 ? '这次交的' + count(groups.length) + '组都对了！' : '这一组全对了！';
   const missing = row.filter(id => !passed.includes(id));
   const amount = count(missing.length);
-  if (zone === LINKS) return '这次都连对了。还差' + amount + '条线。';
+  if (linkPaper(zone)) return '这次都连对了。还差' + amount + '条线。';
   const plan = multiplesPlan(zone);
   const index = rows.indexOf(row);
   const task = reasoningPlan(zone)?.task;
@@ -36,7 +41,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return (groups.length === 1 ? which + '的' + (add ? '乘' : '加') + '法算式写对了。还差' : lead + which + '还差')
       + (add ? '加' : '乘') + '法算式。';
   }
-  if (task === 'price' || task === 'compare' || task === 'transfer') {
+  if (task === 'price' || task === 'compare' || task === 'transfer' || bookPlan(zone)?.layout === 'word') {
     const first = row.indexOf(missing[0]);
     const label = task === 'price' ? '' : first % 2 ? '第二问的' : '第一问的';
     return lead + '还差' + label + (answerKind(zone, missing[0]) === 'equation' ? '算式' : '答数') + '。';
@@ -70,9 +75,10 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
   const first = result.corrections?.[0];
   const task = reasoningPlan(rule.zone)?.task;
-  if (first && task) {
+  const word = bookPlan(rule.zone)?.layout === 'word';
+  if (first && (task || word)) {
     const i = gradingRows(rule.zone).flat().indexOf(first);
-    const step = task === 'transfer' || task === 'compare' ? i % 2 ? '第二步' : '第一步' : '';
+    const step = word || task === 'transfer' || task === 'compare' ? i % 2 ? '第二步' : '第一步' : '';
     const retry = note(rule.feedback?.retry);
     if (result.verdict === 'unit') return step + '单位需要订正。' + retry;
     if (result.verdict === 'calculation') return step + '计算需要订正，等号两边的数不相等。';
@@ -115,7 +121,7 @@ export function gradingRows(zone: string) {
 
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
-  if (zone === LINKS || zone === CAKE || zone === PIANO_ZONE) return [];
+  if (linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
   const plan = divisionPlan(zone);
   if (plan?.layout === 'game' || activityPlan(zone)?.layout === 'dotFacts') return ['long'];
@@ -223,9 +229,34 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   if (q.teacher?.activity) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
-  } else if (activity || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
+  } else if ('sequence' in config || activity || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
   const feedback = q.teacher?.feedback;
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(feedback && { feedback }) });
+  if (config.layout === 'word') {
+    const answers = wordAnswers(config, method.steps.flatMap(s => s.write ?? []));
+    return answers && rule(answers);
+  }
+  if (config.layout === 'lotus') {
+    const tool = method.steps[0].tool;
+    if (tool?.kind !== 'links' || !tool.shared || !isDeepStrictEqual(tool.flowers, config.flowers.map(n => n + '的莲花')) ||
+        tool.leaves.length !== ids.length) return;
+    const answers = new Map<string, string>();
+    const lines: string[][] = [];
+    for (const [i, exp] of config.expressions.entries()) {
+      const { a, b, result } = parseArithmetic(exp)!;
+      const destination = config.flowers.indexOf(result);
+      const leaf = num(a) + '除以' + num(b);
+      lines.push([leaf, tool.flowers[destination]]);
+      if (destination < 0 || leaf !== tool.leaves[i] || !isDeepStrictEqual(method.steps[starts[i + 1] - 1].links, lines)) return;
+      answers.set(ids[i], String(destination));
+    }
+    for (const i of config.flowers.keys()) {
+      const part = ids.length + i;
+      const last = (starts[part + 1] ?? method.steps.length) - 1;
+      if (!isDeepStrictEqual(method.steps[last].links, config.fields[part].map(index => lines[index]))) return;
+    }
+    return rule(answers);
+  }
   if (config.layout === 'reasoning') {
     const answers = reasoningAnswers(config, method.steps.flatMap(s => s.write ?? []));
     return answers && rule(answers);
@@ -268,11 +299,20 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
     q.regions?.some(r => r.id === id && r.kind === 'write' && r.cell === 'blank'))) return;
   const writes = method.steps.flatMap(s => s.write ?? []);
   if (writes.length !== cells.length) return;
+  // 三行的落点和下方的跳数使用同一把尺。课本印出的第一跳不算一空。
+  if (config.layout === 'tracks') {
+    const landings = runners.flatMap(({ stride }) => Array.from({ length: 18 / stride }, (_, i) => stride * (i + 1)));
+    const jumps = [...comparisons, ...measures].map(({ row, end }) => end / runners[row].stride);
+    const expected = [...landings.slice(1), ...jumps];
+    if (expected.length !== cells.length || expected.some((value, i) => writes[i].at !== cells[i] || writes[i].text !== String(value))) return;
+  }
   const answers = new Map<string, string>();
   for (const [i, cell] of cells.entries()) {
     const value = writes.find(w => w.at === cell)?.text;
     if (!value) return;
-    if (activity) {
+    if (config.layout === 'arithmetic') {
+      if (value !== String(parseArithmetic(config.expressions[i])?.result)) return;
+    } else if (activity) {
       if (!solutions(activity, i).includes(value)) return;
     } else if (plan?.layout === 'array') {
       // 印刷横线必须对应图中的整句口诀，防止把别版的积当作口诀批改。
@@ -299,7 +339,8 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   if (wholeGroup(rule.zone) && selected.length !== all.length &&
       (!complete || rule.zone === PIANO_ZONE || reasoningPlan(rule.zone)?.task === 'pose')) return;
   // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
-  if (fields && (rule.zone !== LINKS || fields.length)) {
+  if (linkPaper(rule.zone) && fields?.length) return;
+  if (fields && !linkPaper(rule.zone)) {
     const printed = complete ? full : all;
     if (fields.length !== printed.length || fields.some((f, i) => f.cell !== printed[i]) ||
         new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
@@ -345,9 +386,11 @@ export function correctRow(zone: string, read: (string | undefined)[], expected:
 
 /** 先按原图次序找端点。越界点和给别片叶子交的线都不计入本格。 */
 export function flower(rule: SquareRule, { cell, strokes }: SquareSubmission) {
+  const p = bookPlan(rule.zone);
+  const destinations = p?.layout === 'lotus' ? p.flowers.length : rule.answers.size;
   const [leaf, destination] = strokes[0][0];
   if (strokes.length !== 1 || leaf !== [...rule.answers.keys()].indexOf(cell) ||
-      !Number.isInteger(destination) || destination < 0 || destination >= rule.answers.size) return '?';
+      !Number.isInteger(destination) || destination < 0 || destination >= destinations) return '?';
   return String(destination);
 }
 

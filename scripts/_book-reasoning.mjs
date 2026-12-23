@@ -3,7 +3,7 @@
  * 用固定抄录和开放题判断替代千问，手写原笔与交卷图仍由实际舞台生成。
  */
 import assert from 'node:assert/strict';
-import { reasoningPlan } from '../src/schema/book-activity.ts';
+import { reasoningPlan, wordPlan } from '../src/schema/book-activity.ts';
 import { expectMissing, handIn } from './_book-hand-in.mjs';
 import { selectedCell } from './_book-paper-scroll.mjs';
 import { writeBlank, writeLine } from './_book-squares.mjs';
@@ -30,9 +30,18 @@ const answers = {
     return [n + '×' + n + '=' + n*n, (n-1)**2 + '+' + (2*n-1) + '=' + n*n];
   }),
   transfer: [['3×4=12', '10÷2=5', '12', '6']],
+  pencils: [['6×4=24', '24÷8=3', '24', '3']],
+  caps: [['36÷6=6', '36÷4=9', '6', '9']],
+  prices: [['27÷9=3', '3+3=6', '3', '6']],
+  // 每个图案少一盆，七个少七盆，验证批改能接受与示范不同的算法。
+  pots: [['63÷9=7', '63-7=56', '7', '56']],
 };
+function planFor(zone) {
+  const word = wordPlan(zone);
+  return word ? { task: word.model, page: word.page } : reasoningPlan(zone);
+}
 export function reasoningAnswers(zone) {
-  const { task } = reasoningPlan(zone);
+  const { task } = planFor(zone);
   if (task === 'pose') return [JSON.stringify({ rows: questions.map((row, index) => ({ index, ...row, verdict: 'correct' })) })];
   if (task === 'patterns' && rearrange) {
     const [first, second, ...rest] = answers.patterns;
@@ -43,7 +52,7 @@ export function reasoningAnswers(zone) {
 }
 
 export async function probeReasoning({ page, pad, zone, q, open, groups, shot }) {
-  const { task, page: pdf } = reasoningPlan(zone);
+  const { task, page: pdf } = planFor(zone);
   const id = key => pdf + '.' + key;
   const paper = pad.locator('.bk-answer-sheet');
   const writing = async (key, value) => {
@@ -60,6 +69,12 @@ export async function probeReasoning({ page, pad, zone, q, open, groups, shot })
   };
   const part = i => pad.locator('.bk-paper-row[data-group="' + i + '"]');
   assert.equal(await pad.locator('.bk-paper-row').count(), groups.length, '每一行都在整题上');
+  if (wordPlan(zone)) {
+    const units = { pencils: ['支', '支'], caps: ['条', '个'], prices: ['元', '元'], pots: ['个图案', '盆'] };
+    assert.deepEqual(await paper.locator('svg').evaluateAll(xs => xs.map(x => x.dataset.cell)), groups.flat().map(id));
+    assert.deepEqual(await paper.locator('.bk-respond').evaluateAll(xs =>
+      xs.map(x => x.nextElementSibling.textContent.replace(/[，。]/g, ''))), units[task], '两问答数后的单位与题意相符');
+  }
   // 只答第二幅的乘法，第一幅和后五幅都留空。补写时原笔仍在全图，识图只抄其余十三格。
   const single = task === 'patterns' && rearrange ? groups[1][0] : undefined;
   if (single) {

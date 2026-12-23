@@ -4,11 +4,13 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
-import type { ReasoningPlan } from '../../schema/book-activity.ts';
+import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
+import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
 import { FingerHands } from './book-reasoning-picture.tsx';
+import { CapExample } from './book-word-picture.tsx';
 import { WRITE_INK } from './cell-pad.tsx';
 import type { usePaperPen } from './paper-pen.ts';
 import './book-reasoning-paper.css';
@@ -16,14 +18,27 @@ import './book-reasoning-paper.css';
 type Ink = BookInk['ink'];
 type Pen = ReturnType<typeof usePaperPen>;
 type Props = {
-  plan: ReasoningPlan; ids: string[]; group: number; disabled: boolean;
+  plan: ReasoningPlan | WordPlan; ids: string[]; group: number; disabled: boolean;
   openAnswer?: OpenAnswers[string];
   field(i: number): React.ReactNode; illustrate(): React.ReactNode;
   at(id: string): Ink; change(id: string, strokes: Ink): void;
 };
 
-export function onSheet(plan?: ReasoningPlan) {
-  return plan?.task === 'compare' || plan?.task === 'transfer' || plan?.task === 'price';
+export function onSheet(plan?: Props['plan']) {
+  return plan?.layout === 'word' || plan?.task === 'compare' || plan?.task === 'transfer' || plan?.task === 'price';
+}
+
+// 卷首已经印出 heading。这里补全原题的条件和两问，不带跟学时的数量标记。
+function WordGiven({ model, numbers: [a, b, c] }: WordPlan) {
+  switch (model) {
+    case 'pencils': return <>一盒铅笔有 {a} 支，{b} 盒铅笔有多少支？把这些铅笔平均分给 {c} 名同学，每名同学分到几支？</>;
+    case 'caps': return <>
+      <div>（1）如果用 {b} 个瓶盖做一条毛毛虫，可以做几条？ <CapExample each={b}/></div>
+      <div>（2）如果这些瓶盖都用上，做 {c} 条相同的毛毛虫，每条要用几个瓶盖？</div>
+    </>;
+    case 'prices': return <>{a} 元可以买 {b} 支同样的铅笔，每支铅笔多少钱？一支中性笔比一支铅笔贵 {c} 元，买一支中性笔多少钱？</>;
+    case 'pots': return <>每 {b} 盆摆一个图案，需要 {a} 盆。但是盆花的数量不够，只能用 {c} 盆摆一个图案。要摆几个图案？最后用了多少盆花？</>;
+  }
 }
 
 // 独立游戏里十个落点同样大小。折下后还可以点其他手指，不着色提示对错。
@@ -71,6 +86,7 @@ function Pose({ group, at, ids, change, disabled, field, openAnswer }: Props) {
 
 export function ReasoningTask(props: Props) {
   const { plan, group, field, illustrate } = props;
+  if (plan.layout === 'word') return <div className="bk-word-given"><WordGiven {...plan}/></div>;
   switch (plan.task) {
     case 'relay': return <div className="bk-reason-line bk-relay">
       <span>{group ? '七九' : '五九'}</span>{field(0)}
@@ -135,7 +151,11 @@ function HandLine({ id, label, at, input, short, focus }: {
 export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'plan' | 'ids' | 'at'> & {
   input: Pen; correction?: string;
 }) {
-  const one = plan.task === 'price', transfer = plan.task === 'transfer';
+  const answers = plan.layout === 'word' ? wordWork(plan)
+    : plan.task === 'price' ? [{ label: '一共需要', unit: '元' }]
+    : plan.task === 'transfer' ? [{ label: '一共有', unit: '人' }, { label: '要坐', unit: '辆碰碰车' }]
+    : [{ label: '第一小组浇了', unit: '棵' }, { label: '第二小组浇了', unit: '棵' }];
+  const one = answers.length === 1;
   const line = (i: number, label: string, short = false) =>
     <HandLine id={ids[i]} label={label} at={at} input={input} short={short} focus={ids[i] === correction}/>;
   return <div className="bk-answer-sheet">
@@ -145,12 +165,11 @@ export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'p
       </div>)}
     <div className="bk-word-answer">
       <span>答：</span>
-      {one ? <><span>一共需要</span>{line(1, '价钱', true)}<span>元。</span></> : <>
-        <span>{transfer ? '一共有' : '第一小组浇了'}</span>{line(2, '第一问答数', true)}
-        <span>{transfer ? '人，' : '棵，'}</span>
-        <span>{transfer ? '要坐' : '第二小组浇了'}</span>{line(3, '第二问答数', true)}
-        <span>{transfer ? '辆碰碰车。' : '棵。'}</span>
-      </>}
+      {answers.map(({ label, unit }, i) =>
+        <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <span>{label}</span>{line(answers.length + i, one ? '价钱' : i ? '第二问答数' : '第一问答数', true)}
+          <span>{unit}{i === answers.length - 1 ? '。' : '，'}</span>
+        </span>)}
     </div>
   </div>;
 }

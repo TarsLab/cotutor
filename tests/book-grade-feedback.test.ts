@@ -24,7 +24,7 @@ const pack = parseZonePack(await readFile(file, 'utf8'));
 const unpack = ({ label: _label, say: _say, children, ...z }: PackedZone): Zone =>
   ({ ...z, label: z.id, children: children?.map(unpack) });
 let checked = 0;
-for (const { page, zones } of pack.content.pages) {
+for (const { page, zones } of pack.content.pages.filter(p => !p.fallback)) {
   for (const id of pageZones(page)) {
     const rule = squareRule({ page, zones: zones.map(unpack) }, id);
     assert.ok(rule?.feedback, id);

@@ -49,6 +49,9 @@
 .bk-lesson-statement,.bk-lesson-card-answer { flex-wrap:wrap; }
 .bk-lesson-equation,.bk-lesson-facts { font:500 clamp(23px,3.2vw,41px)/1.25 -apple-system,sans-serif; }
 .bk-lesson-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding-block:var(--gap); row-gap:2.6vh; }
+@media (min-width:760px) {
+  .bk-lesson-facts.bk-arithmetic { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:clamp(19px,2.65vw,35px); }
+}
 .bk-lesson-facts > div { gap:.2em; white-space:nowrap; }
 .bk-lesson-paper svg[data-cell] { touch-action:none; cursor:crosshair; -webkit-touch-callout:none; }
 .bk-lesson-paper svg path { pointer-events:none; }

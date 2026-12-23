@@ -8,7 +8,7 @@ import { demoInk } from './piano-demo.ts';
 
 // 数字和算式按笔顺写在印好的答句中，收起即消失。各行共用同一个落笔时钟。
 export function Demo({ lines }: { lines: string[] }) {
-  const parts = lines.map(line => line.split(/([0-9÷×+=]+(?: [0-9÷×+=]+)*)/).map(text => ({ text, mark: demoInk(text) })));
+  const parts = lines.map(line => line.split(/([0-9÷×+=−-]+(?: [0-9÷×+=−-]+)*)/).map(text => ({ text, mark: demoInk(text) })));
   const count = parts.flat().reduce((n, { mark }) => n + (mark?.ink.length ?? 0), 0);
   let pen = 0;
   return <>{parts.map((line, i) => <span key={i}>

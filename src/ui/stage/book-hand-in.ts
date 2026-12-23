@@ -34,7 +34,7 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
   if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
-  const box = el.closest('.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
+  const box = el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
   if (box && !el.closest('.bk-division-line')) {
     ctx.beginPath(); ctx.roundRect(x, y, w, h, el.closest('.bk-lesson-flower') ? h * .32 : 5);

@@ -1,0 +1,76 @@
+/**
+ * 用两张不同的口算表验证讲稿、示范和交卷同序。第 89 页只在本测试进程中
+ * 换入题面，防止只做好一题就把还不能完整使用的整页发布给孩子。
+ */
+import assert from 'node:assert/strict';
+import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { activities } from '../src/schema/book-activity-data.ts';
+import { activityProblems } from '../src/schema/book-activity-source.ts';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { parseArithmetic } from '../src/schema/book-arithmetic.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { PAGE_STARTS, pageParts } from '../src/schema/book-squares.ts';
+import type { Zone } from '../src/schema/zones.ts';
+
+const template = bookPlan('84-2');
+assert.ok(template?.layout === 'arithmetic');
+const other = '89-1';
+const groups = [[0, 3, 6, 9], [2, 5, 8, 11], [1, 4, 7, 10]].map(row => row.map(i => '89-格' + i));
+const expressions = ['72÷9', '28÷4', '5×9', '42÷7', '64−8', '30÷6', '27÷3', '54+6', '45÷9', '3×7', '32÷8', '56÷8'];
+assert.equal(bookPlan(other), undefined);
+activities[other] = { ...structuredClone(template), page: 94, method: '用口诀想商', groups, expressions };
+PAGE_STARTS[other] = activities[other].starts;
+function verify(id: string, expected: number[]) {
+  const p = bookPlan(id);
+  assert.ok(p?.layout === 'arithmetic');
+  const { starts, method, kind, page, ...activity } = structuredClone(p);
+  const ids = activity.groups.flat();
+  const parts = activity.expressions.map(hit => ({
+    hit: hit.replace('-', '−'), focus: '辨认符号', facts: ['按符号选方法'], needs: '口算', difficulty: '退位',
+    misconception: '看错符号', evidence: '能说出方法',
+    approaches: [{ name: '口算', when: '想不出', check: '看符号', hint: '看中间', stop: '让孩子算' }],
+  }));
+  const q: Zone = {
+    id, label: id, kind, box: [100, 100, 900, 800],
+    teacher: { activity, teaching: { intent: '选合适的口算方法', parts },
+      prep: [{ method, goal: '口算', when: '卡住', needs: '乘法口诀', hint: '看符号', stop: '停在得数前' }] },
+    regions: ids.map(id => ({ id, kind: 'write', label: id, cell: 'blank', box: [100, 200, 130, 230] })),
+    explanation: { methods: [{ id: method, name: method, steps: parts.flatMap(({ hit }, i) => [
+      { hit, say: '先看符号' }, { say: '核对得数', write: [{ at: ids[i], text: String(expected[i]) }] },
+    ]) }] },
+  };
+  const sheet = { page, zones: [q] };
+  const rule = squareRule(sheet, id);
+  assert.ok(rule, id);
+  const fields = pageParts(id);
+  let start: number | undefined = 0;
+  for (const [i, n] of expected.entries()) {
+    assert.equal(start, starts[i]);
+    const frames = lessonFrames(id, starts[i]);
+    assert.deepEqual(frames.map(f => f.action?.gesture), ['tap', 'swipe', undefined]);
+    assert.equal(frames.at(-1)?.demo?.[0].replaceAll(' ', ''), parts[i].hit + '=' + n);
+    assert.deepEqual(fields[i].cells, [page + '.' + ids[i]]);
+    assert.equal(rule.answers.get(fields[i].cells[0]), String(n));
+    start = nextGuideStart(id, starts[i]);
+  }
+  assert.equal(start, undefined);
+  const second = q.explanation!.methods[0].steps[1].write![0];
+  second.text = '99';
+  assert.equal(squareRule(sheet, id), undefined);
+  second.text = String(expected[0]);
+  activity.sequence[1] = 0;
+  assert.match(activityProblems(q).join(), /跟学顺序/);
+}
+try {
+  verify('84-2', [7, 9, 8, 19, 7, 28, 48, 9, 27, 7, 9, 6]);
+  verify(other, [8, 7, 45, 6, 56, 5, 9, 60, 5, 21, 4, 7]);
+  assert.match(lessonFrames(other, PAGE_STARTS[other][4])[1].speech, /四和四.*六十/);
+  assert.match(lessonFrames('84-2', template.starts[8])[1].speech, /二和七.*二十/);
+} finally {
+  delete activities[other];
+  delete PAGE_STARTS[other];
+}
+for (const invalid of ['7÷0', '8÷3', '99+1', '12×3', '7-8', '72÷8=9', '9*7', '11÷11']) {
+  assert.equal(parseArithmetic(invalid), undefined, invalid);
+}

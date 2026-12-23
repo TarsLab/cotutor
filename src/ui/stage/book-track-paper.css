@@ -1,0 +1,45 @@
+/* 0 到 20 的刻度和三行的方框中心对齐，虚线仅在相邻两行之间出现。 */
+.bk-tracks { container-type:inline-size; }
+.bk-track-axis { display:grid; grid-template-columns:10% 90%; align-items:center; }
+.bk-track-axis > div:first-child {
+  display:flex; flex-direction:column; align-items:center; font-size:clamp(13px,1.9cqw,23px);
+}
+.bk-track-axis canvas { width:95%; height:5.6cqw; object-fit:contain; }
+.bk-track-axis > div > svg { display:block; width:100%; }
+.bk-track-marks {
+  display:grid; grid-template-columns:repeat(21,minmax(0,1fr)); color:#35545d;
+  font:500 min(2.25cqw,27px) -apple-system,sans-serif;
+}
+.bk-track-marks > span {
+  display:flex; justify-content:center; align-items:center; position:relative;
+  height:clamp(36px,5.2cqw,64px);
+}
+.bk-track-marks > span[data-join]::after {
+  content:""; position:absolute; top:100%; height:3.8cqw; border-left:1.5px dashed #77919a;
+}
+.bk-track-marks .bk-blank-target {
+  width:min(5.3cqw,68px); height:94%; border-radius:4px;
+  box-shadow:inset 0 0 0 1.5px #889da3;
+}
+.bk-track-compare {
+  display:flex; justify-content:space-evenly; gap:1em; align-items:center; margin-top:2vh;
+  font-size:clamp(16px,2.45cqw,31px); --blank:clamp(44px,5cqw,62px);
+}
+.bk-track-compare > div > div { display:flex; align-items:center; justify-content:flex-start; padding-block:.16em; }
+@container (max-width:680px) {
+  .bk-track-compare { flex-direction:column; align-items:flex-start; padding-left:5%; gap:.5em; }
+}
+@media (max-width:550px) {
+  .bk-track-compare { font-size:clamp(13px,3.75vw,16px); padding-left:0; }
+  .bk-track-axis canvas { height:6.5cqw; }
+  .bk-track-marks .bk-blank-target { height:90%; }
+}
+/* 中行花心在纸宽的 1/4、1/2、3/4。手指可从花开始连到上排或下排。 */
+.bk-lesson-links[data-rows="2"] {
+  width:min(100%,139vh); height:min(73vh,56vw); display:block; background:white;
+}
+.bk-lesson-links[data-rows="2"] button {
+  position:absolute; width:calc(100% / 6); height:20%; transform:translate(-50%,-50%);
+}
+.bk-lesson-links[data-rows="2"] [data-flower] { height:26%; }
+.bk-lesson-links[data-rows="2"] .bk-lesson-crop { object-fit:contain; }

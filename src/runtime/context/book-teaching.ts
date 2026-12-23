@@ -34,6 +34,7 @@ function historyCell(zone: string, start: number, cell: string) {
   const p = bookPlan(zone);
   if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
   if (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers' || p.task === 'pose')) return;
+  if (p?.layout === 'tracks' && !start) return;
   if (p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
   return cell;
 }
@@ -144,7 +145,9 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
     const topic = card ?? (writing && q.id === '74-2' ? '四和七的卡片' : hit ?? method.id);
     const task = reasoningPlan(q.id)?.task;
-    const heading = activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
+    const spec = bookPlan(q.id);
+    const heading = spec && 'sequence' in spec ? spec.heading
+      : activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
     const where = '课本第' + printed + '页' + name + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const notes = teachingNotes(q, hit);
     if (q.teacher?.teaching && !notes) return;
@@ -222,6 +225,15 @@ const checks: Record<string, string> = {
 
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
+  const spec = bookPlan(zone);
+  if (spec?.layout === 'lotus') {
+    const lines = spec.groups.flat().flatMap((id, i) => {
+      const line = cells[spec.page + '.' + id]?.[0]?.[0];
+      if (!line || line[0] !== i || !Number.isInteger(line[1]) || !spec.flowers[line[1]]) return [];
+      return [spec.expressions[i] + '连到' + spec.flowers[line[1]]];
+    });
+    return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
+  }
   if (zone === '74-1.3') {
     const lines = pageGroups(zone)[0].flatMap((id, i) => {
       const line = cells[pageNumber(zone) + '.' + id]?.[0]?.[0];
@@ -241,7 +253,7 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const [, marks, layout] = lessonExtras(zone, share ? active : group);
   let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
   const task = reasoningPlan(zone)?.task;
-  if (task) {
+  if (task || spec?.layout === 'word') {
     const kind = answerKind(zone, cell);
     const label = task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
       kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';

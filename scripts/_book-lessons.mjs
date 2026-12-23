@@ -10,7 +10,7 @@ import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book-squares.ts';
 import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { multiplesPlan, reasoningPlan } from '../src/schema/book-activity.ts';
+import { multiplesPlan, reasoningPlan, wordPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
@@ -53,7 +53,9 @@ const rows = {
 const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
-    if (reasoningPlan(z)) return reasoningAnswers(z);
+    if (reasoningPlan(z) || wordPlan(z)) return reasoningAnswers(z);
+    if (z === '84-2') return ['7 9 8 19 7 28 48 9 27 7 9 6'.replaceAll(' ', '\n')];
+    if (z === '84-3') return ['6 9 12 15 18 6 12 18 9 18 2 3 3 2 3 6 3'.replaceAll(' ', '\n')];
     if (z === '79-1.3') return cakes;
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
     const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
@@ -72,6 +74,8 @@ const pageContent = {
   '78-1.1': [506, 214], '78-1.2': [175, 330], '78-2': [435, 640],
   '80-1.1': [330, 89], '80-1.2': [310, 276], '80-1.3': [245, 414], '80-1.4': [185, 557], '80-1.5': [315, 731],
   '83-1': [570, 100],
+  '84-1': [431, 135], '84-2': [388, 340], '84-3': [214, 500],
+  '85-1': [471, 120], '85-2': [530, 519], '85-3': [480, 698], '85-4': [312, 790],
   '34-1': [345, 158], '34-2': [460, 450], '34-3': [310, 708],
   '42-1': [199, 104], '42-2': [495, 251], '42-3': [235, 701], '42-4': [193, 833],
   '39-1': [478, 194], '39-2': [274, 444], '39-3': [225, 723],
@@ -501,7 +505,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await pad.waitFor();
     };
     const combine = batch && groups.length > 1;
-    const fromBlank = combine || (batch && !!reasoningPlan(zone)) || zone === '75-1' && process.argv.includes('--direct-75');
+    const fromBlank = combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
     if (fromBlank) await open(groups[0]);
     else await follow(zone, 0, button);
     const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
@@ -512,8 +516,35 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
-    if (reasoningPlan(zone)) {
-      await probeReasoning({ page, pad, stage, zone, q, open, groups, shot });
+    if (reasoningPlan(zone) || wordPlan(zone) || zone === '84-2' || zone === '84-3' || zone === '85-1') {
+      if (zone === '85-1') {
+        const link = async (i, destination) => {
+          await pad.locator('[data-leaf="' + i + '"]').tap();
+          await pad.locator('[data-flower="' + destination + '"]').tap();
+        };
+        await link(0, 0);
+        await eraser.tap();
+        await pad.locator('[data-leaf="0"]').tap();
+        assert.equal(await eraser.isVisible(), false);
+        // 两排可以连向同一朵花。先连错一处，保留其余十一条，只改写这条。
+        for (const [i, target] of [0,0,2,1,1,2,0,0,1,1,2,1].entries()) await link(i, target);
+        const wrong = await (await handIn(page, pad, q)).json();
+        assert.equal(wrong.passed.length, 11);
+        assert.equal(wrong.medal, false);
+        await link(0, 2);
+        await shot(zone + '-整题');
+        const reply = await handIn(page, pad, q);
+        assert.equal(reply.request().postDataJSON().submissions.length, 1);
+        assert.equal((await reply.json()).medal, true);
+      } else if (zone === '84-2' || zone === '84-3') {
+        const writes = q.explanation.methods[0].steps.flatMap(s => s.write ?? []);
+        const all = groups.flat();
+        for (const key of all) await writeBlank(page, pad, sheet.page + '.' + key, writes.find(w => w.at === key).text);
+        await shot(zone + '-整题');
+        const response = await handIn(page, pad, q);
+        assert.equal(response.request().postDataJSON().submissions.length, all.length);
+        assert.equal((await response.json()).medal, true);
+      } else await probeReasoning({ page, pad, stage, zone, q, open, groups, shot });
       await pad.locator('.bk-page-close').tap();
       await medal(zone).waitFor({ state: 'attached' });
       await shot(zone + '-勋章');
@@ -814,6 +845,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   await page.locator(tile).tap();
   for (const z of zones) {
     await medal(z).waitFor({ state: 'attached' });
+    if (z === '85-1') assert.equal(await stage.locator('line[data-link^="90.85-"]').count(), 12);
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else for (const id of reasoningPlan(z) ? printedCells(reasoningPlan(z)) : pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });

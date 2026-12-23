@@ -2,7 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { activityPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
 import { jpegFromDataUrl, jpegInfo } from '../../shared/jpeg.ts';
@@ -50,7 +50,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       const group = groups.find(g => g.includes(cell))!;
       position = '第' + (groups.indexOf(group) + 1) + '幅图的' + (cell === group[0] ? '乘' : '加') + '法算式';
     }
-    if (task === 'compare' || task === 'transfer') {
+    if (task === 'compare' || task === 'transfer' || wordPlan(zone)) {
       position = index < 2 ? '从上到下第' + (index + 1) + '道算式' : '答句中从左到右第' + (index - 1) + '空';
     }
     if (task === 'price') position = index ? '答句中“元”前面' : '答句上方的算式';

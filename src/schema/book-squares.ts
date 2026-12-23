@@ -48,6 +48,7 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string) {
   const plan = question(zone);
+  if (plan?.layout === 'word') return false;
   if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';
   if (zone === '79-1.3') return true;
   return wholeGroup(zone) && zone !== '39-1' && zone !== '39-2';

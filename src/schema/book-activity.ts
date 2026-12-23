@@ -10,6 +10,16 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type WordPlan = Extract<CompiledActivity, { layout: 'word' }>;
+export function wordPlan(zone: string): WordPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'word') return p;
+}
+export type TrackPlan = Extract<CompiledActivity, { layout: 'tracks' | 'lotus' }>;
+export function trackPlan(zone: string): TrackPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'tracks' || p?.layout === 'lotus') return p;
+}
 export type ReasoningPlan = Extract<CompiledActivity, { layout: 'reasoning' }>;
 export function reasoningPlan(zone: string): ReasoningPlan | undefined {
   const p = bookPlan(zone);
@@ -47,6 +57,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'word') return index < 2 ? 'equation' : 'digits';
   if (p.layout === 'reasoning') {
     const row = assignments[p.task].row;
     return row[index % row.length];

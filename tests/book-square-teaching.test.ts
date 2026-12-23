@@ -71,12 +71,12 @@ check('回看前一幅方格图时用该图的备课和批改记录，同时保�
 function guideSheet(id: string): ZonePage {
   const { page, kind, method, starts, groups } = bookPlan(id)!;
   const q = source.find(p => p.page === page)?.zones.flatMap(z => [z, ...z.children ?? []]).find(z => z.id === id);
-  if (q) {
+  if (q?.explanation) {
     const { box, explanation, regions, teacher } = q;
     return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
   }
-  // 第 34、39、42 页不在单元包里。用真实的起点与格名，给每个入口单独的备课标记。
-  assert.ok([34, 39, 42].includes(page - 5), id);
+  // 第 34、39、42、84、85 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
+  assert.ok([34, 39, 42, 84, 85].includes(page - 5), id);
   const parts = starts.map(i => ({
     hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
@@ -121,8 +121,8 @@ for (const { zones: [q] } of lessons) {
     }
   }
 }
-assert.equal(lessons.length, 44);
-assert.equal(pairs, 520);
+assert.equal(lessons.length, 51);
+assert.equal(pairs, 813);
 assert.equal(review('42-2', 2, 0), undefined);
 assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
 assert.equal(review('39-1', 1, 0), undefined);

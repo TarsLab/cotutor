@@ -1,0 +1,13 @@
+/**
+ * 从口算题面取数供跟学、讲稿核对和交卷使用。只允许表内乘除和百以内加减，
+ * 不把题面当成脚本，也不从讲稿中的示范倒推运算。
+ */
+export function parseArithmetic(expression: string) {
+  const match = /^([1-9]\d?)([+×÷-])([1-9]\d?)$/.exec(expression.replace('−', '-'));
+  if (!match) return;
+  const a = Number(match[1]), op = match[2], b = Number(match[3]);
+  const result = op === '÷' ? a / b : op === '×' ? a * b : op === '+' ? a + b : a - b;
+  if (!Number.isInteger(result) || result < 0 || result > 99 ||
+    (op === '÷' && (result > 9 || b > 9)) || (op === '×' && (a > 9 || b > 9))) return;
+  return { a, op, b, result };
+}

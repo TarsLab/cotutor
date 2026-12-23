@@ -1,0 +1,88 @@
+/**
+ * 斜看数轴容易把落点当次数，倒查莲花容易按花的左右次序错连。
+ * 逐个入口核对动作落点、跟读、示范和保留给孩子独立完成的空，不发起语音或识图请求。
+ */
+import assert from 'node:assert/strict';
+import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { pageParts } from '../src/schema/book-squares.ts';
+import { flowerCenter, landing, leafCenter, pondLine } from '../src/schema/book-track-steps.ts';
+
+function inspect(zone: string, length: number) {
+  const parts = pageParts(zone);
+  assert.equal(parts.length, length);
+  assert.deepEqual(lessonFrames(zone, -1), []);
+  return parts.map((part, index) => {
+    const frames = lessonFrames(zone, part.start);
+    const tag = zone + '/' + part.start;
+    assert.ok(frames.length >= 3, tag);
+    const cues = new Set<string>();
+    for (const [i, f] of frames.entries()) {
+      assert.equal(f.step, i, tag);
+      assert.equal(!!f.action, i < frames.length - 1, tag);
+      assert.ok(f.speech && f.caption && f.summary.includes(f.caption));
+      cues.add(f.speech);
+      for (const n of f.counts ?? []) cues.add(n);
+      if (f.action) {
+        const { from } = f.action, to = f.action.gesture === 'tap' ? from : f.action.to;
+        for (const [x, y] of [from, to]) assert.ok(x > 0 && x < 800 && y > 0 && y < 340, tag);
+        if (f.action.gesture !== 'tap') assert.ok(Math.hypot(from[0] - to[0], from[1] - to[1]) > 45, tag);
+      }
+    }
+    assert.deepEqual(pageCues(zone, part.start), [...cues], tag);
+    const last = frames.at(-1)!;
+    assert.equal(last.phase, 'fill');
+    assert.ok(last.demo?.length);
+    const shown = (step: number) => revealedAnswers(part, step);
+    if (index || zone !== '84-3') {
+      assert.ok(part.cells.every(id => shown(last.step)?.includes(id)), tag);
+      assert.ok(part.cells.every(id => !shown(0)?.includes(id)), tag);
+    } else assert.deepEqual(shown(last.step), [], '印刷示例不得算作示范了下一格');
+    return { frames, demo: last.demo, shown, part };
+  });
+}
+
+const tracks = inspect('84-3', 18);
+let k = 0;
+for (const [row, stride] of [3, 6, 9].entries()) {
+  for (let end = stride; end <= 18; end += stride, k++) {
+    const { frames, shown, demo, part } = tracks[k];
+    assert.deepEqual(frames[0].action, { gesture: 'swipe', from: landing(row, end - stride), to: landing(row, end) });
+    assert.deepEqual(frames[1].action, { gesture: 'tap', from: landing(row, end) });
+    assert.deepEqual(demo, [(end - stride) + ' + ' + stride + ' = ' + end]);
+    assert.deepEqual(shown(1), end - stride > 3 ? tracks[k - 1].part.cells : []);
+    assert.equal(nextGuideStart('84-3', part.start), tracks[k + 1].part.start);
+  }
+}
+for (const [i, [distance, stride, times, other]] of [
+  [6, 3, 2, 1], [9, 3, 3, 2], [18, 6, 3, 2], [6, 3, 2], [9, 3, 3], [18, 3, 6], [18, 6, 3],
+].entries()) {
+  const { frames, demo } = tracks[11 + i], row = stride === 3 ? 0 : 1;
+  if (other) assert.deepEqual(frames[1].action, { gesture: 'drag', from: landing(other, distance), to: landing(row, distance) });
+  assert.equal(frames.at(-2)?.counts?.length, times);
+  assert.equal(demo[0], distance + ' ÷ ' + stride + ' = ' + times);
+}
+
+const pond = inspect('85-1', 15);
+const targets = [2, 0, 2, 1, 1, 2, 0, 0, 1, 1, 2, 1];
+for (const [leaf, f] of targets.entries()) {
+  const { frames, demo, part, shown } = pond[leaf];
+  assert.deepEqual(frames[1].action, { gesture: 'drag', from: leafCenter(leaf), to: flowerCenter(f) });
+  assert.deepEqual(shown(1), part.cells);
+  assert.ok(demo[0].endsWith(' = ' + [9, 7, 8][f]));
+  const [[l, t], [x, y]] = pondLine(leaf, f);
+  assert.ok(l > 160 && l < 900 && Math.abs(x - [357, 517, 677][f]) < 25);
+  assert.ok(leaf < 6 ? t < y && y < 225 : t > y && y > 240);
+  assert.equal(nextGuideStart('85-1', part.start), leaf < 11 ? pond[leaf + 1].part.start : undefined);
+}
+for (const [j, f] of [0, 2, 1].entries()) {
+  const { frames, shown, part } = pond[j + 12];
+  const leaves = targets.flatMap((target, i) => target === f ? [i] : []);
+  assert.deepEqual(part.cells, leaves.map(i => pond[i].part.cells[0]));
+  for (const [i, leaf] of leaves.entries()) {
+    assert.deepEqual(frames[i + 1].action, { gesture: 'drag', from: flowerCenter(f), to: leafCenter(leaf) });
+    assert.deepEqual(shown(i + 1), part.cells.slice(0, i + 1));
+  }
+}
+console.log('三行跳格与双排荷叶的 33 个入口已核对，反查与示范不占用其他格。');

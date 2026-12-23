@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { assignments, printedCells, tasks } from './book-reasoning.ts';
@@ -17,9 +18,17 @@ const cells = {
   pencil: position.optional(), extra: z.boolean().optional(), whole: z.boolean().optional(),
 };
 const headed = { ...cells, heading: name, badge: name };
+const sequenced = { ...headed, sequence: z.array(z.int().min(0).max(159)).min(1).max(160) };
+const quantity = z.int().min(1).max(99);
+const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).min(1).max(48);
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('word'), model: z.enum(['pencils', 'caps', 'prices', 'pots']),
+    numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
+  z.strictObject({ ...sequenced, layout: z.literal('arithmetic'), expressions }),
+  z.strictObject({ ...sequenced, layout: z.literal('tracks') }),
+  z.strictObject({ ...sequenced, layout: z.literal('lotus'), expressions, flowers: z.array(count).length(3), extra: z.literal(true) }),
   z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks) }),
   z.strictObject({ ...cells, layout: z.literal('custom') }),
   z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, long: z.array(name) }),
@@ -54,7 +63,41 @@ export function activityProblems(q: Item): string[] {
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
   if (new Set(ids).size !== ids.length || used.size !== ids.length || ids.some((_, i) => !used.has(i)) ||
       a.fields.some(indices => indices.length !== new Set(indices).size ||
-        !a.groups.some(group => indices.every(i => group.includes(ids[i]))))) errors.push('答题格重复、遗漏或跨组');
+        (a.layout !== 'lotus' && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
+  if ('sequence' in a) {
+    // 同一幅图可有多个反查入口。连续跟学只走主线，必须讲到每一个独立作答格。
+    const covered = new Set(a.sequence.flatMap(i => a.fields[i] ?? []));
+    if (a.sequence[0] !== 0 || a.sequence.some((v, i) => v >= a.fields.length || (i > 0 && v <= a.sequence[i - 1])) ||
+        covered.size !== ids.length) errors.push('跟学顺序重复、越界或遗漏作答格');
+    const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
+    const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
+    if (a.layout === 'word') {
+      const [x, y, z] = a.numbers;
+      const total = a.model === 'pencils' ? x * y : x;
+      const small = (n: number) => Number.isInteger(n) && n >= 2 && n <= 9;
+      const valid = small(y) && small(total / y) && small(z) && (a.model === 'pots' ? y > z :
+        a.model === 'prices' || small(total / z));
+      if (!valid || !shape([4]) || a.sequence.length !== 2 || !mapped(0, 0, 2) || !mapped(a.sequence[1], 1, 3) ||
+        a.fields.some((_, i) => !mapped(i, 0, 2) && !mapped(i, 1, 3))) errors.push('两步题的数量或算式与答句不匹配');
+    } else {
+      const offset = a.layout === 'tracks' ? 1 : 0;
+      if (a.sequence.length !== ids.length + offset || a.sequence.some((v, i) => v !== i || !mapped(i, Math.max(0, i - offset))) ||
+          a.fields.length !== a.sequence.length + (a.layout === 'lotus' ? a.flowers.length : 0) || a.whole)
+        errors.push('连续讲解与独立作答顺序不符');
+      if (a.layout === 'tracks' && (!shape([5, 3, 2, 3, 4]) || a.extra)) errors.push('跳格图与比较题的空格数不符');
+      if (a.layout === 'arithmetic' && (a.extra || ids.length !== a.expressions.length ||
+          a.expressions.some((exp, i) => !parseArithmetic(exp) || exp.replace('−', '-') !== starts[i]?.hit?.replace('−', '-'))))
+        errors.push('口算题面与讲稿不符或超出表内乘除及百以内加减范围');
+      if (a.layout === 'lotus') {
+        const results = a.expressions.map(exp => exp.includes('÷') ? parseArithmetic(exp)?.result : undefined);
+        if (!shape([6, 6]) || ids.length !== results.length || new Set(a.flowers).size !== a.flowers.length ||
+            results.some(n => !n || !a.flowers.includes(n)) || a.flowers.some(n => {
+              const index = starts.findIndex(s => s.hit === n + '的莲花');
+              return index < ids.length || !mapped(index, ...results.flatMap((v, i) => v === n ? [i] : []));
+            })) errors.push('荷叶算式、花朵与反查入口不符');
+      }
+    }
+  }
   // 讲稿仍逐格示范。底下印有等号的四格在孩子作答时合成一个整式，不能跨行或跨问。
   const lines = a.layout === 'multiples' ? a.lines ?? [] : [];
   const joined = new Set(lines.flatMap(line => line.slice(1)));

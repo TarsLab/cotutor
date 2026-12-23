@@ -11,7 +11,9 @@ type Ink = BookInk['ink'];
 type Box = [number, number, number, number];
 export interface PaperImage { crop?: HTMLCanvasElement; sy: number }
 
-export function PaperCrop({ crop, sy, box: [l, t, r, b], label }: PaperImage & { box: Box; label: string }) {
+export function PaperCrop({ crop, sy, box: [l, t, r, b], label, exclude }: PaperImage & {
+  box: Box; label: string; exclude?: Box;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -25,8 +27,13 @@ export function PaperCrop({ crop, sy, box: [l, t, r, b], label }: PaperImage & {
     if (!ctx || !canvas.width || !canvas.height) return;
     ctx.drawImage(crop, l * k, t * k * sy, (r - l) * k, (b - t) * k * sy,
       0, 0, canvas.width, canvas.height);
+    // 原图的一角可能还印了别题的文字或相邻数轴。交卷图也直接用这幅干净的裁图。
+    if (exclude) {
+      const [x, y, u, v] = exclude;
+      ctx.clearRect((x - l) * k, (y - t) * k * sy, (u - x) * k, (v - y) * k * sy);
+    }
     canvas.dataset.ready = '';
-  }, [crop, sy, l, t, r, b]);
+  }, [crop, sy, l, t, r, b, exclude]);
   return <canvas ref={ref} aria-label={label} className="bk-lesson-crop" />;
 }
 
@@ -39,26 +46,53 @@ const local = (e: Pointer) => {
   const rect = e.currentTarget.getBoundingClientRect();
   return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
 };
-/** 先触碰一端再点另一端也能连。未抬笔的预览线不会算作答案。 */
-export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Gesture & {
+type Point = [number, number];
+// 端点编号先放全部荷叶，后放莲花。题图裁框用课本坐标，连线用答卷归一坐标。
+export interface LotusLayout {
+  flowers: number;
+  hit(x: number, y: number): number | undefined;
+  box(i: number): Box;
+  point(i: number, other?: number): Point;
+}
+const singleRow: LotusLayout = {
+  flowers: 5,
+  hit(x, y) {
+    if (y > .39 && y < .61) return;
+    return Math.max(0, Math.min(4, Math.floor(x * 5))) + (y > .5 ? 0 : 5);
+  },
+  box(i) {
+    const x = 225 + i % 5 * 149.5;
+    return i >= 5 ? [x - 56, 469, x + 56, 535] : [x - 73, 592, x + 73, 635];
+  },
+  point: i => [(i % 5 + .5) * 200, i < 5 ? 845 : 287],
+};
+export interface LotusProps extends Gesture {
   image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink; edit(): void;
+}
+/** 先触碰一端再点另一端也能连。未抬笔的预览线不会算作答案。 */
+export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layout = singleRow }: LotusProps & {
+  layout?: LotusLayout;
 }) {
   const { erasing } = pencil;
   const [from, setFrom] = useState<number>();
   const [tip, setTip] = useState<{ x: number; y: number }>();
-  const drag = useRef<{ pointer: number; start: number; previous?: number }>();
+  const drag = useRef<{ surface: HTMLDivElement; pointer: number; start: number; previous?: number }>();
   const rub = useRef<{ surface: HTMLDivElement; pointer: number; leaf: number; previous?: PencilPoint }>();
   const cancel = () => { rub.current = undefined; pencil.lift(); };
   usePencilCancel(rub, cancel);
-  // 0..4 是荷叶，5..9 是花。两排保留书上的原始次序和图案。
+  usePencilCancel(drag, () => { drag.current = undefined; setFrom(undefined); setTip(undefined); });
+  const offset = ids.length;
   const hit = ({ x, y }: ReturnType<typeof local>) => {
-    if (x < -.04 || x > 1.04 || (y > .39 && y < .61) || y < -.12 || y > 1.12) return;
-    return Math.max(0, Math.min(4, Math.floor(x * 5))) + (y > .5 ? 0 : 5);
+    if (x < -.04 || x > 1.04 || y < -.12 || y > 1.12) return;
+    return layout.hit(x, y);
   };
-  const X = (i: number) => (i % 5 + .5) * 200, Y = (i: number) => i < 5 ? 845 : 287;
-  const flower = (i: number) => at(ids[i])[0]?.[0]?.[1];
+  const flower = (i: number) => {
+    const end = at(ids[i])[0]?.[0];
+    return end && end[0] === i && Number.isInteger(end[1]) && end[1] >= 0 && end[1] < layout.flowers ? end[1] : undefined;
+  };
+  const line = (i: number, f: number) => [layout.point(i, offset + f), layout.point(offset + f, i)];
   const connect = (a: number, b: number) => {
-    const leaf = Math.min(a, b), end = Math.max(a, b) - 5;
+    const leaf = Math.min(a, b), end = Math.max(a, b) - offset;
     if (flower(leaf) !== end) onSave(ids[leaf], [[[leaf, end]]]);
   };
   // 从线外起笔也能擦。交叉位置只选一条，避免顺带删去相邻的答案。
@@ -72,8 +106,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Ge
     for (let i = 0; i < ids.length; i++) {
       const f = flower(i);
       if (f === undefined) continue;
-      const lines: Ink = [[[X(i) * rect.width / 1000, Y(i) * rect.height / 1000],
-        [X(f) * rect.width / 1000, Y(5) * rect.height / 1000]]];
+      const lines: Ink = [line(i, f).map(([x, y]) => [x * rect.width / 1000, y * rect.height / 1000])];
       if (!eraseStrokes(lines, point, r.previous).length) { r.leaf = i; break; }
     }
     r.previous = point;
@@ -84,10 +117,12 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Ge
     if (erasing) {
       setFrom(undefined);
       capturePencil(e);
-      const leaf = ids.findIndex((_, i) => {
+      // 同一朵花连着多片叶子时，擦花心无法知道想擦哪一条，等笔尖划到线上。
+      const matches = ids.flatMap((_, i) => {
         const f = flower(i);
-        return f !== undefined && (a === i || a === 5 + f);
+        return f !== undefined && (a === i || a === offset + f) ? [i] : [];
       });
+      const leaf = matches.length === 1 ? matches[0] : -1;
       rub.current = { surface: e.currentTarget, pointer: e.pointerId, leaf };
       sweep(e);
       return;
@@ -95,7 +130,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Ge
     if (a === undefined) return;
     edit();
     capturePencil(e);
-    drag.current = { pointer: e.pointerId, start: a, previous: from };
+    drag.current = { surface: e.currentTarget, pointer: e.pointerId, start: a, previous: from };
     setFrom(a);
   };
   const finish = (e: Pointer) => {
@@ -113,40 +148,41 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit }: Ge
     if (blocked || e.type !== 'pointerup') { setFrom(undefined); return; }
     const b = hit(local(e));
     const a = b === d.start ? d.previous : d.start;
-    if (b !== undefined && a !== undefined && (a < 5) !== (b < 5)) {
+    if (b !== undefined && a !== undefined && (a < offset) !== (b < offset)) {
       connect(a, b);
       setFrom(undefined);
     } else if (b !== d.start || d.previous === b) setFrom(undefined);
   };
-  return <div className="bk-lesson-links" role="group" aria-label="把荷叶和莲花连起来"
+  return <div className="bk-lesson-links" data-rows={layout === singleRow ? 1 : 2} role="group" aria-label="把荷叶和莲花连起来"
     onPointerDown={start} onPointerMove={e => {
       sweep(e);
       if (drag.current?.pointer === e.pointerId) setTip(local(e));
     }}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
-    {[true, false].map(top => ids.map((id, i) => {
-      const a = top ? i + 5 : i, center = 225 + i * 149.5;
-      const box: Box = top ? [center - 56, 469, center + 56, 535] : [center - 73, 592, center + 73, 635];
-      const label = (top ? '莲花' : '荷叶') + (i + 1);
-      return <button key={a} type="button" disabled={blocked} aria-label={label} data-cell={top ? undefined : id}
-        data-leaf={top ? undefined : i} data-flower={top ? i : undefined} data-selected={!erasing && from === a}
+    {Array.from({ length: offset + layout.flowers }, (_, a) => {
+      const bud = a >= offset, i = bud ? a - offset : a;
+      const label = (bud ? '莲花' : '荷叶') + (i + 1);
+      const [x, y] = layout.point(a);
+      return <button key={a} type="button" disabled={blocked} aria-label={label} data-cell={bud ? undefined : ids[i]}
+        style={layout === singleRow ? undefined : { left: x / 10 + '%', top: y / 10 + '%' }}
+        data-leaf={bud ? undefined : i} data-flower={bud ? i : undefined} data-selected={!erasing && from === a}
         onClick={e => {
           if (e.detail || blocked) return;
           edit();
-          if (erasing) { if (!top) onSave(id, []); return; }
-          if (from !== undefined && (from < 5) !== (a < 5)) { connect(a, from); setFrom(undefined); }
+          if (erasing) { if (!bud) onSave(ids[i], []); return; }
+          if (from !== undefined && (from < offset) !== (a < offset)) { connect(a, from); setFrom(undefined); }
           else setFrom(a);
         }}>
-        <PaperCrop {...image} box={box} label={label} />
+        <PaperCrop {...image} box={layout.box(a)} label={label} />
       </button>;
-    }))}
+    })}
     <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
       {ids.map((id, i) => {
         const f = flower(i);
-        return f === undefined ? null : <path key={id} d={`M${X(i)} ${Y(i)}L${X(f)} ${Y(5)}`} fill="none"
+        return f === undefined ? null : <path key={id} d={`M${line(i, f).join('L')}`} fill="none"
           stroke="#165975" strokeLinecap="round" strokeWidth="5" />;
       })}
-      {tip && from !== undefined && <path d={`M${X(from)} ${Y(from)}L${tip.x * 1000} ${tip.y * 1000}`}
+      {tip && from !== undefined && <path d={`M${layout.point(from)}L${tip.x * 1000} ${tip.y * 1000}`}
         stroke="#0e9388" strokeWidth="6" fill="none" strokeDasharray="11 9" />}
     </svg>
   </div>;

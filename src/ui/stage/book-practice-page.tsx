@@ -2,6 +2,7 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
@@ -149,7 +150,7 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
       </svg>
       </button>;
     })}
-    {questions.map(q => q.zone === '74-1.3' && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
+    {questions.map(q => (q.zone === '74-1.3' || bookPlan(q.zone)?.layout === 'lotus') && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
     <PageBlanks questions={questions} />
   </>;
 }
@@ -157,6 +158,17 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
 /** 折起答卷仍能沿着自己的线看两端，线只画在两排之间，避开花里的数字。 */
 function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const { top, sy } = q.area;
+  const p = bookPlan(q.zone);
+  if (p?.layout === 'lotus') return <svg aria-hidden="true" width="1000" height={1000 * sy}
+    viewBox="0 0 1000 1000" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
+    {q.groups.flat().map((id, i) => {
+      const end = ink[id]?.[0]?.[0];
+      if (!end || end[0] !== i || !Number.isInteger(end[1]) || end[1] < 0 || end[1] >= p.flowers.length) return null;
+      const [[x, y], [u, v]] = pondLine(i, end[1]);
+      return <line key={id} data-link={id} x1={x} y1={y} x2={u} y2={v}
+        stroke="#165975" strokeWidth="2.6" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
+    })}
+  </svg>;
   const x = (i: number) => 225 + i * 149.5;
   return <svg aria-hidden="true" width="1000" height={72 * sy} viewBox="0 0 1000 72" preserveAspectRatio="none"
     style={{ position: 'absolute', left: 0, top: top + 529 * sy, pointerEvents: 'none' }}>
@@ -170,7 +182,7 @@ function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
 }
 
 function title(zone: string) {
-  return divisionPlan(zone) || activityPlan(zone) || reasoningPlan(zone) ? questionName(zone) + '，' : zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
+  return bookPlan(zone)?.layout !== 'custom' ? questionName(zone) + '，' : zone === '74-2' ? '数学游戏，' : '第 ' + zone.slice(-1) + ' 题，';
 }
 
 function PageBlanks({ questions }: { questions: Question[] }) {
@@ -178,7 +190,7 @@ function PageBlanks({ questions }: { questions: Question[] }) {
     {questions.map(({ area, zone }) => {
       const { top, sy } = area;
       if (zone !== '76-1.1' && zone !== PIANO_ZONE && zone !== '74-1.1' && divisionPlan(zone)?.layout !== 'family'
-        && reasoningPlan(zone)?.task !== 'pairs') return null;
+        && bookPlan(zone)?.layout !== 'arithmetic' && reasoningPlan(zone)?.task !== 'pairs') return null;
       return <div key={zone}>
         {area.regions.map(({ id, box: [l, t, r, b] }) =>
           <div key={id} className="bk-page-mark" data-cell={area.page + '.' + id} style={{

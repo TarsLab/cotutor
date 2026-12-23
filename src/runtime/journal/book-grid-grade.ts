@@ -3,13 +3,14 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
-import { answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { checkWord } from './book-word-grade.ts';
+import { answerKind, wordPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
-import { anotherReading, CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
+import { anotherReading, CAKE, CARDS, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
 import { readPianoPaper } from './piano-paper.ts';
 import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
@@ -119,7 +120,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   if (!reply.ok) throw new Error('读图不可用');
   const lines = reply.text.trim().split(/\r?\n/).map(line => line.trim());
   if (lines.length === visible.length) visible.forEach(({ i }, j) => {
-    const text = lines[j].normalize('NFKC').replace(/\s/g, '');
+    const text = lines[j].normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
       if (kind === 'unit' ? /^[\p{L}]{1,4}$/u.test(text)
@@ -268,12 +269,13 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const cells = fresh.flatMap(({ group }) => group).filter(id => submitted.has(id));
       const answers = cells.map(ink);
       if (work) return [{ verdict: await readPianoPaper(work, answers, cells.map(id => rule.answers.get(id)!), model, look, paper) }];
-      const reasoning = reasoningPlan(rule.zone);
-      const style = reasoning ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
+      const reasoning = reasoningPlan(rule.zone), word = wordPlan(rule.zone);
+      const style = reasoning || word ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
       const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
       return fresh.map(({ group }) => {
         const values = group.map(id => byCell.get(id));
+        if (word) return checkWord(word, group, values);
         if (reasoning) {
           const index = reasoning.groups.findIndex(g => reasoning.page + '.' + g[0] === group[0]);
           return checkReasoning(reasoning.task, index, group, values);
@@ -339,14 +341,14 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   }
 
   // 单格重交和整排同时交也只读一次同一份笔。等模型时不占用书页写队列。
-  const reasoning = wholeGroup(rule.zone) ? reasoningPlan(rule.zone) : undefined;
+  const reasoning = wholeGroup(rule.zone) ? reasoningPlan(rule.zone) : undefined, word = wordPlan(rule.zone);
   const fresh = todo.filter(r => !checking.has(r.key));
   if (fresh.length) {
     const kinds = fresh.map(r => answerKind(rule.zone, r.cell));
     const equations = kinds.filter(k => k === 'product' || k === 'division').length;
-    const style = reasoning ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
+    const style = reasoning || word ? 'reasoning' : equations ? equations === kinds.length ? 'equation' : 'mixed'
       : kinds.some(k => k !== 'digits') || divisionPlan(rule.zone)?.layout === 'array' || reasoningPlan(rule.zone)?.task === 'relay' ? 'fact' : 'digits';
-    const rows = rule.zone === LINKS ? Promise.resolve(fresh.map(r => flower(rule, r)))
+    const rows = linkPaper(rule.zone) ? Promise.resolve(fresh.map(r => flower(rule, r)))
       : rule.zone === CARDS && oral ? Promise.resolve([cardAnswer(oral)])
       : readRows(fresh.map(r => r.strokes), model, look, style, rule.zone, fresh.map(r => r.cell), paper).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
@@ -356,6 +358,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const check = (cell: string, digits: string | null): PaperVerdict => {
       if (digits === null) return 'unavailable';
       if (digits === '?') return 'unclear';
+      if (word) return checkWord(word, rows[0], rows[0].map(id => id === cell ? digits : undefined)).verdict;
       if (!reasoning) return matchesWritten(rule, cell, digits) ? 'correct' : 'retry';
       const i = rows.findIndex(group => group.includes(cell));
       return checkReasoning(reasoning.task, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
@@ -380,7 +383,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'
         : missed.some(r => r.verdict === 'unclear') ? 'unclear'
         : missed[0]?.verdict ?? 'correct';
-      if (reasoning && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
+      if ((word || reasoning) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
         result.corrections = missed.filter(r => r.verdict === result.verdict).concat(missed.filter(r => r.verdict !== result.verdict)).map(r => r.cell);
       }
       return saved;

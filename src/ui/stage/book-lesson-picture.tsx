@@ -6,6 +6,9 @@ import {
   LOTUS_FACTORS, LOTUS_PRODUCTS, columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
+import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
+import { TrackScene } from './book-track-picture.tsx';
+import { WordIllustration } from './book-word-picture.tsx';
 import { DivisionIllustration } from './book-division-picture.tsx';
 import { Bear, SharingIllustration } from './book-sharing-picture.tsx';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
@@ -187,6 +190,10 @@ function Objects({ item, groups, step, fraction }: Scene<'objects'>) {
 export function LessonIllustration({ frame, preview, finished }: { frame: LessonFrame; preview: number | null; finished: boolean }) {
   const { picture } = frame;
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
+  const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
+  if (picture.kind === 'arithmetic') return <ArithmeticIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'tracks' || picture.kind === 'pond') return <TrackScene picture={picture} {...progress}/>;
+  if (picture.kind === 'word') return <WordIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'multiples') return <MultiplesIllustration picture={picture} step={frame.step}
     fraction={finished ? 1 : preview ?? -1}/>;
   if (picture.kind === 'reasoning') return <ReasoningIllustration picture={picture} step={frame.step}

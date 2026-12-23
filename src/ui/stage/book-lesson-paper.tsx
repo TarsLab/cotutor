@@ -10,7 +10,8 @@ import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
-import { activityPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { TrackPaper } from './book-track-paper.tsx';
+import { activityPlan, trackPlan, wordPlan, bookPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { AnswerSheet, onSheet, ReasoningTask } from './book-reasoning-paper.tsx';
 import { MultiplesPaper } from './book-multiples-paper.tsx';
 import { ActivityPaper } from './book-activity-paper.tsx';
@@ -109,9 +110,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const { reply, pending, submit, dismiss, remind, showMedal } = usePaperFeedback(voice, grade.medal);
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
-  const reasoning = reasoningPlan(zone), sheet = onSheet(reasoning);
+  const spec = bookPlan(zone), track = trackPlan(zone);
+  const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone), sheet = onSheet(writtenTask);
   const fingers = reasoning?.task === 'fingers', pose = reasoning?.task === 'pose';
-  const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3';
+  const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3' || track?.layout === 'lotus';
   const ids = groups.flat();
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
   const paper = useWorkBox();
@@ -288,7 +290,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
   const blank = (text: string) => <span>{text}</span>;
   const gesture = { image, blocked, onSave: storeMove };
-  const numbered = reasoning ?? multiples ?? activity ?? plan;
+  const numbered = spec?.layout === 'custom' ? undefined : spec;
   const number = numbered?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
   const subheads = headings[zone]?.length > 1;
   const title = lessonHeading(zone);
@@ -316,7 +318,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       <div className="bk-lesson-stem">
         {subheads && <div className="bk-row-heading">{headings[zone][group]}</div>}
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {reasoning ? <ReasoningTask plan={reasoning} ids={ids} group={group}
+        {track ? <TrackPaper plan={track} field={fieldAt} {...gesture} blocked={pending} edit={edit}
+          pencil={pencil} ids={groups.flat()} at={at}/>
+          : writtenTask ? <ReasoningTask plan={writtenTask} ids={ids} group={group}
           openAnswer={grade.openAnswers?.[ids.at(-1)!]}
           disabled={pending} field={field} illustrate={illustrate} at={at} change={change}/>
           : multiples ? <MultiplesPaper plan={multiples} group={desk.zoom ? groupOf(desk.zoom) : -1} field={fieldAt} illustration={illustrate}/>
@@ -324,16 +328,20 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           plan={activity} field={field} illustration={illustrate} at={at}/>
           : plan ? <DivisionPaper plan={plan} field={field} illustration={illustrate}/> : illustrate()}
         {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}
-        {links && <LotusLinks key={String(pencil.erasing)} {...gesture} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} />}
+        {links && !track && <LotusLinks key={String(pencil.erasing)} {...gesture} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} />}
         {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
         {zone === '79-1.1' && flower(field)}
       </div>
       <div className="bk-lesson-answers">
         {pageExercise && <PageExercises zone={zone} group={group} ids={ids} field={field}/>}
         {assignment && <div className="bk-lesson-statement">{assignment}</div>}
-        {wholeGroup(zone) && !plan && !reasoning && <div className="bk-lesson-equation">
+        {wholeGroup(zone) && !plan && !writtenTask && <div className="bk-lesson-equation">
           {field(index)}{blank(division ? '÷' : '×')}{field(index + 1)}{blank('=')}{field(index + 2)}
         </div>}
+        {spec?.layout === 'arithmetic' && <div className="bk-lesson-facts bk-arithmetic">{ids.map((id, i) => {
+          const expr = spec.expressions[groups.flat().indexOf(id)];
+          return <div key={id}>{blank(expr.replace('-', '−') + ' =')}{field(i)}</div>;
+        })}</div>}
         {arithmetic[zone] && <div className="bk-lesson-facts">{arithmetic[zone].map((expr, i) => {
           const [a, b] = expr.split('_');
           return <div key={expr}>{a && blank(a)}{field(i)}{b && blank(b)}</div>;
@@ -365,11 +373,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       <span>{title}</span>
     </div>
     <div className="bk-lesson-question" ref={desk.question}>
-      {multiples ? question(groups[0], 0) : groups.map(question)}
+      {multiples || track ? question(groups[0], 0) : groups.map(question)}
     </div>
     <PaperReply bottom={!sheet && !cake} reply={reply} resume={resume} send={send}/>
     {zoom && <BlankZoom {...slot(groupOf(zoom), groups[groupOf(zoom)].indexOf(zoom))} input={input} pending={blocked}/>}
-    {sheet && reasoning && <AnswerSheet plan={reasoning} ids={ids} at={at} input={input} correction={correction}/>}
+    {sheet && writtenTask && <AnswerSheet plan={writtenTask} ids={ids} at={at} input={input} correction={correction}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>
     {!pending && !readOnly && reply?.state !== 'confirm' && <PaperActions ready={ready} pencil={pencil}

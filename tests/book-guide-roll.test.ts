@@ -43,7 +43,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     assert.deepEqual(new Set(shown), new Set(parts.flatMap(p => p.cells)), zone);
   }
 }
-assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [14, 44, 196, 181, 33]);
+assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [16, 51, 255, 231, 40]);
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);
 assert.deepEqual(route('42-2'), [0]);
@@ -52,4 +52,13 @@ assert.deepEqual(route('77-1'), [0, 1, 3, 5, 7, 9, 11, 13, 15, 17]);
 assert.deepEqual(route('83-1'), [0, 1, 3, 4]);
 assert.equal(nextGuideStart('83-1', 2), undefined);
 assert.equal(nextGuideStart('__proto__', 0), undefined);
-console.log('14 页 44 题，所有入口可完成示范，整题从头讲共 181 张板书');
+for (const zone of ['84-1', '85-2', '85-3', '85-4']) {
+  const plan = bookPlan(zone)!;
+  assert.ok(plan.layout === 'word');
+  for (const [i, start] of plan.starts.entries()) {
+    assert.deepEqual(route(zone, start), plan.fields[i][0] === 1 ? [start] : [start, plan.starts[plan.sequence[1]]]);
+  }
+}
+assert.equal(route('85-1').length, 12);
+for (const reverse of PAGE_STARTS['85-1'].slice(12)) assert.deepEqual(route('85-1', reverse), [reverse]);
+console.log('16 页 51 题，所有入口可完成示范，整题从头讲共 231 张板书');

@@ -42,7 +42,10 @@ async function checkPaper(page, zone, request, grade) {
   assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
   const fields = rows.flat();
   assert.ok(groups.length && ids.every(id => fields.includes(id)));
-  if (zone === '74-1.3' && !paper.fields.length) return;
+  if (zone === '74-1.3' || zone === '85-1') {
+    assert.deepEqual(paper.fields, [], '连线只核对两端');
+    return;
+  }
   assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含全部空位，包括空白行和已有原笔的行');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
     // 开放题连同听写问题一起交给模型。其他格子只抄手写笔迹。

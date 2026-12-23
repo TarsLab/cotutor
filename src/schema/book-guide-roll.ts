@@ -10,6 +10,13 @@ export function nextGuideStart(zone: string, start: number): number | undefined 
   if (!plan) return;
   const i = plan.starts.indexOf(start);
   if (i < 0) return;
+  if ('sequence' in plan) {
+    // 反查可来自条件、插图或答案处。两问共用同一页时，按所讲的问接续。
+    const current = plan.layout === 'word' ? plan.sequence.find(n => plan.fields[n][0] === plan.fields[i][0]) : i;
+    if (current === undefined) return;
+    const next = plan.sequence.find(n => n > current);
+    return next === undefined ? undefined : plan.starts[next];
+  }
   // 方格转向、点图都在一段里完整列式。包子图总讲已讲了两问，单问入口则可接着讲。
   if (plan.layout === 'array' || plan.layout === 'dotFacts' || (plan.layout === 'baskets' && !i)) return;
   // 实物分配、第一种装法、两个星期、第一片花瓣都有单独的第一空入口。

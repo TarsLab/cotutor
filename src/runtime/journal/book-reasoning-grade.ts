@@ -31,7 +31,7 @@ export function reasoningAnswers(plan: ReasoningPlan, writes: { at: string; text
   return new Map(ids.map((id, i) => [plan.page + '.' + id, samples[i]]));
 }
 
-const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×').replaceAll('/', '÷');
+const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×').replaceAll('/', '÷').replaceAll('−', '-');
 
 // 保留十个杯子中的每一份。可以先按五个一份、九个一份来算，也可以直接连加。
 // 只认由若干整份构成的和，不能用两个恰巧相加也得九十的数蒙混过关。
@@ -82,12 +82,12 @@ export function evaluate(expr: string, subtraction = false): number | undefined 
   if (pos === expr.length && Number.isSafeInteger(n)) return n;
 }
 
-function equation(value: string, result: number, unit: string, models: (s: string) => boolean): PaperVerdict {
+function equation(value: string, result: number, unit: string, models: (s: string) => boolean, subtraction: boolean): PaperVerdict {
   const parts = value.split('=');
   if (parts.length < 2 || parts.length > 6) return 'equation';
   const end = /^(\d+)(?:\(([\p{L}]+)\)|([\p{L}]+))?$/u.exec(parts.pop()!);
   if (!end) return 'equation';
-  const values = parts.map(part => evaluate(part));
+  const values = parts.map(part => evaluate(part, subtraction));
   if (values.includes(undefined)) return 'equation';
   if (values.some(n => String(n) !== end[1])) return 'calculation';
   if (values[0] !== result || !models(parts[0])) return 'equation';
@@ -100,17 +100,26 @@ export type RowResult = {
   unit?: string; value?: string; handwrittenUnit?: boolean; reason?: string;
 };
 
-/** 以原题位置判定。undefined 是没交的格，区别于交了但没看清的 ?。 */
-export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
-  if (raw.length !== cells.length || !raw.some(s => s !== undefined)) return { verdict: 'unclear' };
+/** 按原题位置核对算式和答数。undefined 是没交的格，区别于交了但没看清的 ?。 */
+export function rowChecks(cells: string[], raw: (string | undefined)[]) {
   const values = raw.map(s => s === undefined ? '' : compact(s));
   const verdicts: PaperVerdict[] = values.map(v => !v || v === '?' ? 'unclear' : 'correct');
   const expect = (i: number, expected: number, wrong: PaperVerdict = 'answer') => {
     if (verdicts[i] === 'correct' && values[i] !== String(expected)) verdicts[i] = wrong;
   };
-  const formula = (i: number, total: number, unit: string, accepts: (expr: string) => boolean) => {
-    if (verdicts[i] === 'correct') verdicts[i] = equation(values[i], total, unit, accepts);
+  const formula = (i: number, total: number, unit: string, accepts: (expr: string) => boolean, subtraction = false) => {
+    if (verdicts[i] === 'correct') verdicts[i] = equation(values[i], total, unit, accepts, subtraction);
   };
+  const finish = (): RowResult => {
+    if (raw.length !== cells.length || !raw.some(s => s !== undefined)) return { verdict: 'unclear' };
+    const corrections = cells.filter((_, i) => raw[i] !== undefined && verdicts[i] !== 'correct');
+    return corrections.length ? { verdict: verdicts[cells.indexOf(corrections[0])], corrections } : { verdict: 'correct' };
+  };
+  return { values, verdicts, expect, formula, finish };
+}
+
+export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
+  const { values, verdicts, expect, formula, finish } = rowChecks(cells, raw);
   switch (task) {
     case 'fingers':
       expect(0, 6, 'retry');
@@ -150,6 +159,5 @@ export function checkReasoning(task: ReasoningTask, index: number, cells: string
       break;
     default: return { verdict: 'unclear' };
   }
-  const corrections = cells.filter((_, i) => raw[i] !== undefined && verdicts[i] !== 'correct');
-  return corrections.length ? { verdict: verdicts[cells.indexOf(corrections[0])], corrections } : { verdict: 'correct' };
+  return finish();
 }

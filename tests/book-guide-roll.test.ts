@@ -28,6 +28,8 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   boards += order.length;
   if (order.length > 1) chains++;
   const parts = pageParts(zone);
+  assert.equal(starts.length, plan.fields.length, zone);
+  if ('sequence' in plan) assert.deepEqual(order, plan.sequence.map(i => starts[i]), zone);
   for (const start of starts) {
     if (zone === SQUARES_ZONE) continue;
     const old = pageGuide(zone, start);
@@ -47,7 +49,8 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     assert.deepEqual(new Set(shown), new Set(parts.flatMap(p => p.cells)), zone);
   }
 }
-assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [29, 90, 573, 480, 79]);
+// 既有的整段页不能在重新生成索引时丢掉。新增单个页面无需在多个文件维护全册计数。
+for (let printed = 73; printed <= 98; printed++) assert.ok(pages.has(printed + 5), String(printed));
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);
 assert.deepEqual(route('42-2'), [0]);
@@ -65,4 +68,4 @@ for (const zone of ['84-1', '85-2', '85-3', '85-4']) {
 }
 assert.equal(route('85-1').length, 12);
 for (const reverse of PAGE_STARTS['85-1'].slice(12)) assert.deepEqual(route('85-1', reverse), [reverse]);
-console.log('29 页 90 个条目，所有入口可完成示范，整题从头讲共 480 张板书');
+console.log(pages.size + ' 页 ' + Object.keys(PAGE_STARTS).length + ' 个条目，' + total + ' 个入口，' + chains + ' 题接讲，共 ' + boards + ' 张板书');

@@ -77,8 +77,8 @@ function guideSheet(id: string): ZonePage {
     const { box, explanation, regions, teacher } = q;
     return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
   }
-  // 第 34、39、42、84～98 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
-  assert.ok([34, 39, 42, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98].includes(page - 5), id);
+  // 样包外的页用索引中的起点与格名。包内漏题时不能偷偷退回合成备课。
+  assert.ok(!source.some(p => p.page === page && p.zones.some(z => z.explanation || z.children?.some(c => c.explanation))), id);
   const parts = starts.map(i => ({
     hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
@@ -123,8 +123,7 @@ for (const { zones: [q] } of lessons) {
     }
   }
 }
-assert.equal(lessons.length, 90);
-assert.equal(pairs, 1759);
+check('逐问核对 ' + lessons.length + ' 个条目的 ' + pairs + ' 对可回看入口及其备课', pairs > 0);
 assert.match(review('97-3', 5, 8)!.where, /从42减30到12，再减2到10，再减2到8/);
 const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
 const operations = {

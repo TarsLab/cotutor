@@ -14,7 +14,7 @@ import { blankSizes } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityPlan } from '../src/schema/book-activity.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { pageParts, lessonExtras, PAGE_STARTS, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { pageParts, lessonExtras, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type Zone, type ZonePage } from '../src/schema/index.ts';
 
 const answers: Record<string, string[]> = {
@@ -23,8 +23,7 @@ const answers: Record<string, string[]> = {
   '42-3': ['四六二十四', '4×6=24', '24÷4=6'], '42-4': ['4', '四', '4', '6', '六', '6', '5', '五', '5'],
 };
 const zones = Object.keys(answers);
-assert.equal(Object.keys(PAGE_STARTS).length, 90);
-assert.equal(Object.values(PAGE_STARTS).flat().length, 573);
+for (const zone of zones) assert.ok(activityPlan(zone), zone);
 assert.equal(zones.flatMap(pageParts).length, 20);
 assert.equal(Object.values(answers).flat().length, 25);
 function make(zone: string): ZonePage {

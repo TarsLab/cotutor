@@ -3,6 +3,7 @@
  * 避免不同孩子或并存的课页版本覆盖进程里的题型。运行时再核对当前页是否与索引一致。
  * node scripts/book-activities.ts <整册.zones.json> [--check]
  */
+import { bookPages } from '../src/chalk/index.ts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { checkCoverage, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
@@ -51,6 +52,15 @@ if (option === '--check') {
   const { pageCues } = await import('../src/schema/book-grid-voice.ts');
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
+  const covered = new Set<number>();
+  let papers = 0, positions = 0;
+  for (const lesson of content.lessons.filter(l => !l.parent && l.kind === 'lesson')) {
+    const pages = bookPages(lesson.pages.join('-'));
+    if (!pages.length) throw new Error(lesson.title + '：整课页数超出打开范围');
+    const items = [...rows.values()].filter(q => pages.includes(q.page));
+    console.log(lesson.title + '  ' + new Set(items.map(q => q.page)).size + '/' + pages.length + ' 页，' + items.length + ' 个互动条目');
+    for (const n of pages) covered.add(n);
+  }
   for (const page of content.pages) {
     const sheet = { page: page.page, zones: page.zones.map(unpack) };
     const kid = zonesKidPage(sheet);
@@ -63,7 +73,9 @@ if (option === '--check') {
         return;
       }
       if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
+      if (!covered.has(sheet.page)) throw new Error(q.id + '：没有整课入口');
       const rule = squareRule(sheet, q.id);
+      if (rule) papers++;
       if (!rule && !guideOnly(sheet, q.id)) throw new Error(q.id + '：未通过交题规则');
       if (rule && content.revision >= 19 && (!rule.feedback || rule.feedback.complete !== q.teacher.feedback?.complete ||
           rule.feedback.retry !== q.teacher.feedback.retry))
@@ -92,6 +104,9 @@ if (option === '--check') {
       }
     }
     sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
+    positions += cells.size;
   }
+  console.log(new Set([...rows.values()].map(q => q.page)).size + ' 页，' + papers + ' 道可交卷，' +
+    positions + ' 个作答位置，' + (rows.size - papers) + ' 个只跟学');
 } else await writeFile(file, text);
 console.log(rows.size + ' 道互动题，' + [...rows.values()].flatMap(q => q.starts).length + ' 个起点');

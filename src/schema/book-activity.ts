@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import { printedProductCount } from './book-connections.ts';
 import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
@@ -10,6 +11,17 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export function connectionPlan(zone: string) {
+  const plan = bookPlan(zone);
+  if (plan?.layout === 'connections') return plan;
+}
+
+/** 附卷的除法共用一个求助入口，老师只挑两组举例。 */
+export function divisionExamples(zone: string, start: number) {
+  const plan = connectionPlan(zone);
+  return plan?.task === 'products' && start === plan.starts.at(-1);
+}
+
 export type StudyPlan = Extract<CompiledActivity, { layout: 'study' }>;
 export function studyPlan(zone: string): StudyPlan | undefined {
   const p = bookPlan(zone);
@@ -68,6 +80,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'connections') return index < printedProductCount ? 'digits' : 'division';
   if (p.layout === 'review') {
     if (p.task === 'cube') return index === 0 ? 'question' : 'digits';
     if (p.task === 'facts') return 'equation';

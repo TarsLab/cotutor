@@ -2,11 +2,13 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { printedProductCount, productRows } from '../../schema/book-connections.ts';
+import { connectionAnswers, productLocation } from './book-product-grade.ts';
 import { operationPaper } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -30,6 +32,15 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   const lead = '这次交的都对了。';
   if (!submitted.length || !passed) return lead;
   const rows = gradingRows(zone);
+  const connection = connectionPlan(zone);
+  if (connection?.task === 'products') {
+    const cells = rows.flat(), done = new Set(passed);
+    const todo = cells.findIndex(id => !done.has(id));
+    if (todo < 0) return lead;
+    if (todo < printedProductCount) return lead + '接下来填' + productLocation(connection, cells[todo]) + '。';
+    const left = cells.slice(printedProductCount).filter(id => !done.has(id)).length;
+    return lead + (left < 10 ? '还剩' + left + '道除法。' : '接下来写' + productLocation(connection, cells[todo]) + '。');
+  }
   const review = reviewPlan(zone);
   if (review) {
     const remaining = rows.flat().filter(id => !passed.includes(id)).length;
@@ -89,6 +100,17 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
   const first = result.corrections?.[0];
   const review = reviewPlan(rule.zone);
+  const connection = connectionPlan(rule.zone);
+  if (first && connection?.task === 'products') {
+    const location = productLocation(connection, first);
+    if (result.verdict === 'unclear') return location + '的笔迹没看清，暂时没法批完。';
+    if (result.verdict === 'retry') {
+      const n = result.corrections!.length;
+      const detail = location.endsWith('除法') ? '用积除以一个乘数，商是另一个乘数。'
+        : location.includes('小表') ? '小表里的数要能在大表里一起找到。' : note(rule.feedback?.retry);
+      return (n > 1 ? '有' + n + '处需要订正，先看' + location : location + '需要订正') + '。' + detail;
+    }
+  }
   if (first && review) {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const where = review.groups.length === 2 ? (i < 2 ? '第一问的' : '第二问的') : '';
@@ -149,12 +171,23 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
 }
 
+// 分组只依赖随程序发布的题目索引。整张大表逐格恢复凭据时复用同一份分组。
+const compiledRows = new Map<string, string[][]>();
 export function gradingRows(zone: string) {
-  return pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
+  const cached = compiledRows.get(zone);
+  if (cached) return cached;
+  let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
+  // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
+  if (connectionPlan(zone)?.task === 'products')
+    rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
+  if (rows.length) compiledRows.set(zone, rows);
+  return rows;
 }
 
 /** 只发整组的书写宽度，不按空泄露位数。牙刷的不同装法都能写下两位数。 */
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
+  const connection = connectionPlan(zone);
+  if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
   if (reasoningPlan(zone)?.task === 'relay') return gradingRows(zone).map(() => 'long');
   const plan = divisionPlan(zone);
@@ -278,6 +311,10 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
+  if (config.layout === 'connections') {
+    const expected = connectionAnswers(config, method.steps.flatMap(s => s.write ?? []));
+    return expected && { q, config, method, starts, expected };
+  }
   if (config.layout === 'review') {
     const expected = reviewAnswers(config, method.steps.flatMap(s => s.write ?? []));
     return expected && { q, config, method, starts, expected };
@@ -413,7 +450,7 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const complete = fields?.length === full.length;
   const operation = operationPaper(rule.zone);
   const review = reviewPlan(rule.zone);
-  if (operation ? !!fields : (studyPlan(rule.zone) || review) && !complete) return;
+  if (operation ? !!fields : (studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;

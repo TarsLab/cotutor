@@ -2,8 +2,9 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
-import { activityPlan, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { GRID_EQUATIONS, GRID_ENDINGS } from '../../schema/book-grid-voice.ts';
@@ -36,7 +37,7 @@ function historyCell(zone: string, start: number, cell: string) {
   if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
   if (hasQuestionPair(zone) || (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers'))) return;
   if (p?.layout === 'tracks' && !start) return;
-  if (p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
+  if (divisionExamples(zone, start) || p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
   return cell;
 }
 
@@ -130,7 +131,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const q = found[0];
   if (found.length !== 1) return;
   // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
-  if (part.cells.length ? !validCell(q, s.cell) : (q.teacher?.activity?.layout !== 'study' && q.teacher?.activity?.layout !== 'review') ||
+  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections'].includes(q.teacher?.activity?.layout ?? '') ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
@@ -233,6 +234,7 @@ const checks: Record<string, string> = {
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
+  if (spec?.layout === 'connections' && spec.task === 'products') return '当前位置是' + productLocation(spec, cell) + '。';
   if (spec && operation?.kind === 'order') {
     const placed = spec.groups.flat().map(id => operation.cards[readCard(cells[spec.page + '.' + id], operation.cards)] ?? '空');
     return '从左到右，孩子摆的是' + placed.join('、') + '。';

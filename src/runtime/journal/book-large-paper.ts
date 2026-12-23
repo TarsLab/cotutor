@@ -5,7 +5,7 @@
 import type { Look } from '../../scenes/look.ts';
 import type { AnswerSheet } from './book-hand-in.ts';
 
-// 45 格的数轴、口诀卷仍整张读。九行九列的表格整题只需两次，补写时通常只需一次。
+// 45 格的数轴、口诀卷仍整张读。较大的表格均分，每次只放大尚待核对的格。
 const perPart = 48;
 export const largePaper = (paper: AnswerSheet) => paper.fields.length > perPart;
 

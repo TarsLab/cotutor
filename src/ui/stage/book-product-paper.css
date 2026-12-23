@@ -1,0 +1,38 @@
+/* 平板横屏把小表和原题放在大表旁。竖屏切换到下方，附卷也按原有读序换行。 */
+.bk-product-paper { margin:var(--gap) var(--edge) 5vh var(--gutter); container-type:inline-size; }
+.kt-hand-left .bk-product-paper { margin-inline:var(--edge) var(--gutter); }
+.bk-product-main { display:grid; grid-template-columns:58% 1fr; gap:4cqw; align-items:center; }
+.bk-product-line { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); }
+/* 写表和订正时对照列号。翻到表下的附卷时，留出最后一整行。 */
+.bk-product-table:has([aria-pressed=true]) [data-paper-head] { position:sticky; top:0; z-index:2; }
+/* 箭头短暂指向第一行时也要露在表头前。 */
+.bk-lesson-paper[data-zoom=true][data-readonly=false] .bk-product-line .bk-blank-target[aria-pressed=true]:enabled::after { z-index:3; }
+.bk-product-line .bk-study-cell {
+  display:flex; align-items:center; justify-content:center; min-width:0; height:clamp(45px,5.8cqw,76px); box-sizing:border-box;
+  background:#fffae7; border:1px solid #69adc6; margin:0 -1px -1px 0;
+  font:500 clamp(19px,2.55cqw,34px)/1 system-ui,sans-serif;
+}
+.bk-product-line span.bk-study-cell { color:#b03b21; background:#ffefd1; }
+.bk-product-line .bk-blank-target { width:100%; height:100%; min-width:0; min-height:0; border-radius:0; box-shadow:none; }
+.bk-product-paper .bk-paper-row + .bk-paper-row { border:0; }
+.bk-product-notes { display:grid; gap:2.4cqw; line-height:1.6; font-size:clamp(18px,2.2cqw,31px); }
+.bk-product-notes > div:not(.bk-product-pieces) { padding-inline-start:2.6em; text-indent:-2.6em; }
+.bk-product-pieces { display:flex; justify-content:space-evenly; }
+.bk-product-pieces > .bk-product-line { grid-template-columns:repeat(2,clamp(45px,5.8cqw,76px)); }
+.bk-product-heading { margin:4cqw 0 1.4cqw; font-size:clamp(18px,2.5cqw,32px); }
+.bk-product-pairs { display:grid; grid-template-columns:1fr 1fr; column-gap:4cqw; }
+.bk-product-pairs .bk-paper-row {
+  display:grid; grid-template-columns:3.25em 1fr 1fr; align-items:center; gap:1.25cqw;
+  padding:0 0 .8em; font:500 clamp(18px,2.19cqw,30px)/1.3 system-ui,sans-serif;
+}
+.bk-product-pairs .bk-blank-target { width:100%; height:clamp(46px,5.2cqw,78px); }
+@container (max-width:760px) {
+  .bk-product-main,.bk-product-pairs { grid-template-columns:1fr; }
+  .bk-product-line .bk-study-cell { height:clamp(34px,10cqw,66px); font-size:clamp(16px,4.3cqw,26px); }
+  .bk-product-pieces > .bk-product-line { grid-template-columns:repeat(2,clamp(42px,10cqw,66px)); }
+  .bk-product-notes,.bk-product-heading { font-size:clamp(17px,3.4cqw,24px); }
+  .bk-product-pairs .bk-paper-row { font-size:clamp(17px,3.6cqw,23px); gap:2cqw; }
+}
+@media (max-width:650px) {
+  .bk-product-paper,.kt-hand-left .bk-product-paper { margin-inline:8px; }
+}

@@ -3,12 +3,13 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { checkProducts } from './book-product-grade.ts';
 import { operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -132,6 +133,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (connectionPlan(zone)?.task === 'products') {
+      if (/^[0-9÷×xX+*/=-]{1,32}$/.test(text)) result[i] = text.replace('/', '÷');
+      return;
+    }
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
       if (kind === 'unit' ? /^[\p{L}]{1,4}$/u.test(text)
@@ -303,6 +308,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (connectionPlan(rule.zone)?.task === 'products')
+          return checkProducts(group, values, group.map(id => rule.answers.get(id)!));
         if (review) return checkReview(review.task, 0, group, values);
         if (word) return checkWord(word, group, values);
         if (reasoning) {

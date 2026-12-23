@@ -571,8 +571,8 @@ const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
   strokes: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(pt => pt.every(v => v >= 0 && v <= CELL_UNIT)))),
 });
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
-// 一张整题答卷可覆盖九行九列的算式表。无图旧版仍限一组。
-const MAX_PAPER_FIELDS = 96;
+// 整张乘法表的 77 个空和 81 道除法可一起交。无图旧版仍限一组。
+const MAX_PAPER_FIELDS = 158;
 // 整表揭晓时同一帧有几十个格子。沿用单格请求，同级帮助也可一次落盘。
 export const SquareHelpRequestSchema = z.union([SquareHelpSchema, z.strictObject({
   cells: z.array(SquareHelpSchema.shape.cell).min(1).max(MAX_PAPER_FIELDS), help: SquareHelpSchema.shape.help,

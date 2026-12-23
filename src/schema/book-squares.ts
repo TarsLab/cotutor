@@ -2,6 +2,7 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
  */
+import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
 import { bookPlan as question, logicalCells } from './book-activity.ts';
 
@@ -46,8 +47,14 @@ export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
 export const pageZones = (page: number) => Object.keys(exercises).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
-export function dependsOnRow(zone: string) {
+export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  if (plan?.layout === 'connections' && plan.task === 'products') {
+    if (!cell) return true;
+    // 右边小表有两种填法。同一道乘法对应的两道除法也要一起核对。
+    const id = cell.replace(/^\d+\./, '');
+    return plan.groups.some((row, i) => i >= productRows - 1 && row.length > 1 && row.includes(id));
+  }
   if (plan?.layout === 'review') return ['facts', 'order', 'cube'].includes(plan.task);
   if (plan?.layout === 'word') return false;
   if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';

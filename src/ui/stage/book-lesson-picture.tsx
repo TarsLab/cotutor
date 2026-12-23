@@ -15,6 +15,7 @@ import { MultiplesIllustration } from './book-multiples-picture.tsx';
 import { ReasoningIllustration } from './book-reasoning-picture.tsx';
 import { StudyIllustration } from './book-study-guide.tsx';
 import { ReviewIllustration } from './book-review-picture.tsx';
+import { ConnectionIllustration } from './book-connections-picture.tsx';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#144a58', green = '#10837c', mint = '#daf4ec', warm = '#ae4d12';
@@ -194,6 +195,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
   if (picture.kind === 'review') return <ReviewIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'connections') return <ConnectionIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'study') return <StudyIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'arithmetic') return <ArithmeticIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'tracks' || picture.kind === 'pond') return <TrackScene picture={picture} {...progress}/>;

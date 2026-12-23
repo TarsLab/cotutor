@@ -77,8 +77,8 @@ function guideSheet(id: string): ZonePage {
     const { box, explanation, regions, teacher } = q;
     return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
   }
-  // 第 34、39、42、84～90 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
-  assert.ok([34, 39, 42, 84, 85, 86, 87, 88, 89, 90].includes(page - 5), id);
+  // 第 34、39、42、84～94 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
+  assert.ok([34, 39, 42, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94].includes(page - 5), id);
   const parts = starts.map(i => ({
     hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
@@ -123,8 +123,8 @@ for (const { zones: [q] } of lessons) {
     }
   }
 }
-assert.equal(lessons.length, 69);
-assert.equal(pairs, 1108);
+assert.equal(lessons.length, 77);
+assert.equal(pairs, 1387);
 const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
 const operations = {
   [partition.cells[0]]: cutInk([[0, 1, 4, 1]]),
@@ -166,6 +166,22 @@ for (const id of ['73-4', '77-1', '78-1.1', '78-2', '80-1.2', '82-3']) assert.eq
 assert.equal(review('77-1', 9)!.cell, undefined);
 assert.equal(review('77-1', 9, 15)!.cell, pageParts('77-1')[8].cells[0]);
 check('书上示例、看规律、换数、换卡和自拟问题都不借独立作答的批改记录', true);
+
+// 书上点任一格开该行。附卷共用一个求助入口，演示不能借第一道除法的作答记录。
+const table = pageParts('94-2');
+assert.equal(review('94-2', 15)!.cell, undefined);
+for (const [part, cell, label] of [
+  [table[1], table[1].cells[0], '大表第1行第2列'],
+  [table[13], table[13].cells[2], '右边小表的左下格'],
+  [table[15], table[15].cells[2], '1乘2对应的第二道除法'],
+  [table[15], table[15].cells.at(-1)!, '9乘9对应的除法'],
+] as const) {
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square: { cell, phase: 'write' } });
+  const ctx = squareContext(pos, lessons, {})!;
+  assert.equal(ctx.cell, cell);
+  assert.ok(ctx.where.includes(label), ctx.where);
+}
+check('第94页在答卷上按行列或乘数定位，跟学举例不误取第一道除法的凭据', true);
 
 const sheets = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
 const sha = 'a'.repeat(64), revision = kidBookLines(sha, sheets, pages).revision;

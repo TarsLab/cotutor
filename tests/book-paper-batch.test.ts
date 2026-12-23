@@ -47,6 +47,20 @@ for (const zone of ['89-2', '89-5', '90-3']) {
 const cuts = pageGroups('89-4');
 assert.deepEqual(collectAnswers('89-4', cuts, cuts[1], [], () => ink).items.map(s => s.cell), [...cuts[0], ...cuts[2]]);
 
+// 一张卷的依赖关系可以不同。大表和左边小表逐格独立，右边小表和可交换的两道除法各自整组重判。
+const products = pageGroups('94-2').map(row => row.map(id => '99.' + id));
+assert.equal(products.flat().length, 158);
+for (const [index, paired] of [[0, false], [9, false], [10, true], [11, false], [12, true]] as const) {
+  const row = products[index];
+  const old = products.flat().filter(id => id !== row.at(-1));
+  const batch = collectAnswers('94-2', products, old, [], () => ink);
+  assert.deepEqual(batch.items.map(s => s.cell), paired ? row : row.slice(-1));
+}
+const half = collectAnswers('94-2', products, [], [], id => id === products[12][1] ? ink : []);
+assert.deepEqual(half.items.map(s => s.cell), [products[12][1]], '单独写一道除法也能交');
+assert.equal(half.nearby, products[12][0]);
+assert.equal(half.missing.length, 157);
+
 let zones = 0;
 for (let page = 1; page <= 120; page++) for (const zone of pageZones(page)) {
   const rows = pageGroups(zone);

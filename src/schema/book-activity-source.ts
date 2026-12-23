@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
 import { divisionPositions, studyTasks } from './book-study.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
@@ -48,6 +49,9 @@ const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
+  z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
+    groups: z.array(z.array(name).min(1).max(8)).max(56),
+    fields: z.array(z.array(z.int().min(0).max(157)).max(81)).min(1).max(16) }),
   z.strictObject({ ...sequenced, layout: z.literal('review'), task: z.enum(reviewTasks), operation: PaperOperationSchema.optional(),
     groups: z.array(z.array(name).min(1).max(9)).max(20),
     fields: z.array(z.array(z.int().min(0).max(179)).max(9)).min(1).max(160) }),
@@ -91,9 +95,14 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
+  const crossesGroups = (indices: number[]) => {
+    if (a.layout === 'lotus' || a.layout === 'connections' || (a.layout === 'review' && !indices.length) ||
+        (a.layout === 'study' && (!indices.length || a.task === 'divisionTable'))) return false;
+    return !a.groups.some(group => indices.every(i => group.includes(ids[i])));
+  };
   if (new Set(ids).size !== ids.length || used.size !== ids.length || ids.some((_, i) => !used.has(i)) ||
-      a.fields.some(indices => indices.length !== new Set(indices).size ||
-        (a.layout !== 'lotus' && !(a.layout === 'review' && !indices.length) && !(a.layout === 'study' && (!indices.length || a.task === 'divisionTable')) && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
+      a.fields.some(indices => indices.length !== new Set(indices).size || crossesGroups(indices)))
+    errors.push('答题格重复、遗漏或跨组');
   if ('sequence' in a) {
     // 同一幅图可有多个反查入口。整表按规律讲，其余主线覆盖所有作答格。
     const covered = new Set(a.sequence.flatMap(i => a.fields[i] ?? []));
@@ -101,7 +110,14 @@ export function activityProblems(q: Item): string[] {
         (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'review') {
+    if (a.layout === 'connections') {
+      const products = a.task === 'products', fields = connectionFields(a.task);
+      if (!shape(products ? productGroupSizes : []) || a.extra || a.whole || (a.pencil !== undefined) !== products ||
+          q.kind !== (products ? 'problem' : 'column') || !!q.teacher?.feedback !== products)
+        errors.push('整理复习栏目只跟学，乘法表须配原格、附卷和讲评');
+      if (a.fields.length !== fields.length || a.sequence.length !== fields.length ||
+          fields.some((row, i) => !mapped(i, ...row))) errors.push('整理复习的观察顺序和答格不匹配');
+    } else if (a.layout === 'review') {
       const op = a.operation;
       const fields = reviewFields[a.task];
       if (a.fields.length !== fields.length || a.sequence.length !== fields.length || fields.some((row, i) => !mapped(i, ...row)))

@@ -12,6 +12,7 @@ import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
+import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
 import { TrackPaper } from './book-track-paper.tsx';
 import { activityPlan, hasQuestionPair, trackPlan, wordPlan, bookPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
@@ -144,6 +145,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const initial = place ? place.zoom : browse || grade.medal || !canZoom || (card && oral) ? undefined : fingers ? ids[1]
     : pose && decodeOral(written?.[start]) ? groups[groupOf(start)][1] : start;
   const desk = usePaperDesk(initial, () => !!pen.current, dismiss, place?.top);
+  // 铅笔打开附卷。首行上方留出第（4）问题干和大表末行，接着写时也让待写算式靠近卷首。
+  useLayoutEffect(() => {
+    const view = desk.question.current;
+    if (!view || !browse || place || spec?.layout !== 'connections') return;
+    const row = view.querySelector('[data-group="' + group + '"]');
+    if (row) view.scrollTop += row.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 4;
+    desk.reveal(start);
+  }, []);
   // 等讲评占好卷尾再定位，否则收起白板、出现讲评时会把订正格挤到屏外。
   useLayoutEffect(() => {
     if (correction && !desk.zoom) desk.reveal(correction);
@@ -167,7 +176,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     dismiss();
     setCorrection(undefined);
     if (ids.includes(id) || id === CAKE_QUESTION) {
-      const changed = cake ? ids : dependsOnRow(zone) ? groups[groupOf(id)] : [id];
+      const changed = cake ? ids : dependsOnRow(zone, id) ? groups[groupOf(id)] : [id];
       grade.invalidate(changed);
       setRetry(old => old.filter(c => !changed.includes(c)));
     }
@@ -238,7 +247,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     if (!result?.verdict || ['unavailable', 'pending'].includes(result.verdict)) return;
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
-    const next = review.next ?? nearby ?? first ?? review.retry[0];
+    const next = review.next ?? (spec?.layout === 'connections' ? first : nearby) ?? first ?? review.retry[0];
     setCorrection(next);
     if (next && ids.includes(next)) select(next);
     if (result.medal) setEditing(false);
@@ -248,6 +257,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     pencil.write(); setMessage(''); desk.close();
     if (missing.length) remind(operation?.kind === 'partition' ? '还有 ' + missing.length + ' 个图形没分，可以先交。'
       : operation?.kind === 'order' ? '还有 ' + missing.length + ' 张卡没放，可以先交。'
+      : spec?.layout === 'connections' && missing.length > 9 ? '还有空没填，可以先交写好的部分。'
       : links ? '还有 ' + missing.length + ' 条线没连，可以先交。'
       : '还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send(root);
@@ -399,6 +409,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : spec?.layout === 'connections' ? <ProductPaper field={fieldAt}/>
         : spec?.layout === 'study' ? <StudyPaper plan={spec} field={fieldAt}/>
         : multiples || track || review ? question(groups[0], 0) : groups.map(question)}
     </div>

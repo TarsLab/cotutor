@@ -32,7 +32,7 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 }
 
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
-  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line')) return;
+  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
   const box = el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
@@ -112,7 +112,20 @@ function paperLayers(root: HTMLElement) {
         }
       } });
     }
+    const from = layers.length;
     node.childNodes.forEach(visit);
+    // 交卷时把固定在滚动区顶部的列号还原到表格开头，避免盖住某一行原笔。
+    if (node.hasAttribute('data-paper-head')) translate(from, 0, node.parentElement!.getBoundingClientRect().top - y);
+  }
+  function translate(from: number, dx: number, dy: number) {
+    if (!dx && !dy) return;
+    for (let i = from; i < layers.length; i++) {
+      const { paint, rect } = layers[i];
+      layers[i] = {
+        rect: new DOMRect(rect.x + dx, rect.y + dy, rect.width, rect.height),
+        paint(ctx) { ctx.translate(dx, dy); paint(ctx); },
+      };
+    }
   }
   // 题干固定在卷首，滚走的行也必须排在它下方。只移动绘图坐标，避免拍照时滚动孩子的答卷。
   const scroll = root.querySelector('.bk-lesson-question');
@@ -122,13 +135,7 @@ function paperLayers(root: HTMLElement) {
     if (el !== scroll || (!scroll.scrollTop && !scroll.scrollLeft)) return;
     const dx = scroll.scrollLeft, dy = scroll.scrollTop;
     for (const [id, box] of cells) cells.set(id, new DOMRect(box.x + dx, box.y + dy, box.width, box.height));
-    for (let i = from; i < layers.length; i++) {
-      const { paint, rect } = layers[i];
-      layers[i] = {
-        rect: new DOMRect(rect.x + dx, rect.y + dy, rect.width, rect.height),
-        paint(ctx) { ctx.translate(dx, dy); paint(ctx); },
-      };
-    }
+    translate(from, dx, dy);
   });
   return { layers, cells };
 }
@@ -174,7 +181,8 @@ export function capturePaper(root: HTMLElement, ids: string[]): HandInPaper {
     if (!rect) throw new Error('交卷图缺少作答位置');
     return { cell, box: [x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)] };
   });
-  const canvas = paint(layers, frame, 2048 / Math.max(frame.width, frame.height));
+  // 长卷同时放大表和除法式，给每个手写字符留够转录所需的像素。
+  const canvas = paint(layers, frame, (ids.length > 96 ? 3072 : 2048) / Math.max(frame.width, frame.height));
   try {
     for (const quality of [.94, .82, .65]) {
       const image = canvas.toDataURL('image/jpeg', quality);

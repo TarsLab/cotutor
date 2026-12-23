@@ -27,7 +27,7 @@ export function collectAnswers(zone: string, groups: string[][], passed: string[
     } else {
       // 老师说「第二幅还差加法」时，应定位同一幅的横线，即使第一幅还是空的。
       nearby ??= cells.find(id => missing.includes(id));
-      items.push(...(dependsOnRow(zone) ? written : fresh));
+      items.push(...(dependsOnRow(zone, cells[0]) ? written : fresh));
     }
   }
   return { items, missing, waiting, nearby };

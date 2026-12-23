@@ -62,7 +62,8 @@ import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-squ
 import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
-import { attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
+import { productRows } from '../../schema/book-connections.ts';
+import { connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
@@ -1753,7 +1754,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     cancelBookTap();
     const q = questions.find(q => q.zone === zone);
     if (!q) return;
-    const ids = q.groups.flat();
+    // 混合答卷的铅笔画在附卷那一问，原书格仍从本格进。
+    const ids = connectionPlan(zone)?.task === 'products' ? q.groups.slice(productRows).flat() : q.groups.flat();
     const cell = paperCell(ids.find(id => !grades[zone].passed.includes(id)) ?? ids[0]);
     if (cell) openPad(cell, true);
   };
@@ -3206,7 +3208,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
         {part && voice && !pad && newLesson ? <LessonGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
-          onNext={paperPlace && studyPlan(part.zone)?.task === 'divisionTable' ? undefined : nextPageGuide}
+          onNext={paperPlace && (studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
         : part && voice && !pad ? <PageGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}

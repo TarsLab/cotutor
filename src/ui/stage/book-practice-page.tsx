@@ -6,7 +6,7 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -38,7 +38,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id) })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
@@ -62,7 +62,7 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && reviewPlan(parts[0].zone) && !passed.length) return parts[0];
+  if (parts.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone)) && !passed.length) return parts[0];
   if (task === 'triangle' || task === 'divisionTable') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
@@ -95,7 +95,10 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
   const step = progress.step ?? 0;
   const shown = revealedAnswers(part, step);
   if (shown) {
-    for (const id of part.cells) if (!shown.includes(id)) remember(id, { phase: 'group' });
+    // 附卷的除法只挑两组乘数示范。共享求助入口的其余算式仍是孩子独立写的。
+    if (!divisionExamples(part.zone, part.start)) {
+      for (const id of part.cells) if (!shown.includes(id)) remember(id, { phase: 'group' });
+    }
     for (const id of shown) remember(id, { phase: 'result' });
     return;
   }
@@ -124,7 +127,7 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
   // 单行题的题号下方放不下铅笔。同一张纸上的铅笔一起借右页边，避免遮住题号或题干。
   const rightMargin = new Set(areas.filter(area => {
     const y = pencilY(area.id);
-    return y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
+    return connectionPlan(area.id)?.task === 'products' || y !== undefined && Math.abs(y - questionAnchor(area.id, area.box)[1]) * area.sy < 52;
   }).map(area => area.page));
   return <>
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {

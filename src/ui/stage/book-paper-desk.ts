@@ -16,6 +16,12 @@ export interface PaperPlace {
 
 type Bounds = { top: number; bottom: number };
 
+/** 长表的列号悬在卷面上方。向上重选和转屏时不能把目标格放到列号下面。 */
+function paperTop(view: HTMLElement, field: Element) {
+  const head = field.closest('[data-paper-table]')?.querySelector('[data-paper-head]');
+  return view.getBoundingClientRect().top + (head?.getBoundingClientRect().height ?? 0);
+}
+
 /** 整行能放下时尽量保留图、算式和相邻空，长题只移动到能看清当前格的位置。 */
 export function revealShift(view: Bounds, row: Bounds, field: Bounds) {
   const space = view.bottom - view.top;
@@ -41,9 +47,9 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
     if (!view || !field) return;
     const box = field.getBoundingClientRect();
     const row = field.closest('.bk-times-row,.bk-times-source,.bk-paper-row')?.getBoundingClientRect();
-    const { top, bottom } = view.getBoundingClientRect();
+    const top = paperTop(view, field);
     const desk = view.parentElement?.querySelector('.bk-blank-desk');
-    const dy = revealShift({ top, bottom: desk?.getBoundingClientRect().top ?? bottom }, row ?? box, box);
+    const dy = revealShift({ top, bottom: desk?.getBoundingClientRect().top ?? view.getBoundingClientRect().bottom }, row ?? box, box);
     if (dy) view.scrollTop += dy;
   };
   useLayoutEffect(() => {
@@ -72,8 +78,10 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         if (current.current()) return;
-        const box = view.querySelector('.bk-blank-target[aria-pressed=true]')?.getBoundingClientRect();
-        if (box && (box.bottom <= view.getBoundingClientRect().top || box.top >= desk.getBoundingClientRect().top)) close();
+        const field = view.querySelector('.bk-blank-target[aria-pressed=true]');
+        if (!field) return;
+        const box = field.getBoundingClientRect();
+        if (box.bottom <= paperTop(view, field) || box.top >= desk.getBoundingClientRect().top) close();
       }, 180);
     };
     view.addEventListener('scroll', scroll);

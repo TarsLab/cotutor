@@ -8,20 +8,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { correctRow, gradeComment, gradingRows, guideOnly, receiptCells, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
+import { blankSizes, correctRow, gradeComment, gradingRows, guideOnly, receiptCells, squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
-import { studyPlan } from '../src/schema/book-activity.ts';
+import { printedProductCount, productCells, productPairs } from '../src/schema/book-connections.ts';
+import { printedCells } from '../src/schema/book-reasoning.ts';
+import { connectionPlan, studyPlan } from '../src/schema/book-activity.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { divisionPositions } from '../src/schema/book-study.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission, type Zone } from '../src/schema/index.ts';
 
 function original(zone: string, expected: string[] = []) {
-  const { page, kind, method, starts, ...activity } = structuredClone(studyPlan(zone)!);
-  const ids = activity.groups.flat();
+  const { page, kind, method, starts, ...activity } = structuredClone(connectionPlan(zone) ?? studyPlan(zone)!);
+  const ids = activity.groups.flat(), printed = printedCells(activity);
   const parts = starts.map(start => ({
     hit: '第' + start + '步', focus: '按行观察', facts: ['看表头'], needs: '读表',
     difficulty: '找列', misconception: '串格', evidence: '能指定行列',
@@ -32,17 +34,17 @@ function original(zone: string, expected: string[] = []) {
     teacher: { activity, prep: [{ method, goal: '整理', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
       teaching: { intent: '看表格', parts },
       ...(ids.length && { feedback: { complete: '表格完成了。', retry: '检查这一格。' } }) },
-    regions: ids.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'table' })),
+    regions: printed.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'table' })),
     explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const index = starts.indexOf(i);
       if (index < 0) return { say: '观察。' };
-      const write = activity.fields[index].map(n => ({ at: ids[n], text: expected[n] }));
+      const write = activity.fields[index].filter(n => printed.includes(ids[n])).map(n => ({ at: ids[n], text: expected[n] }));
       return { say: '看一看。', hit: parts[index].hit, ...(write.length && { write }) };
     }) }] },
   };
   return { page, zones: [q] };
 }
-for (const zone of ['86-3', '87-1', '88-2']) {
+for (const zone of ['86-3', '87-1', '88-2', '91-1', '91-2', '92-1', '92-2', '93-1', '93-2', '94-1']) {
   const sheet = original(zone);
   assert.ok(guideOnly(sheet, zone), zone);
   assert.equal(squareRule(sheet, zone), undefined);
@@ -93,11 +95,11 @@ async function exercise(zone: string, expected: string[]) {
   ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 1600, 1000);
   ctx.fillStyle = '#903000'; ctx.fillRect(0, 0, 1600, 40);
   const fields: HandInPaper['fields'] = ids.map((cell, i) => {
-    const [r, c] = zone === '88-1' ? positions[i] : [Math.floor(i / 4) + 1, i % 4 + 1];
-    const x = c * 100, y = r * 100;
+    const [r, c] = zone === '88-1' ? positions[i] : zone === '94-2' ? [Math.floor(i / 8) + 1, i % 8 + 1] : [Math.floor(i / 4) + 1, i % 4 + 1];
+    const x = c * 100, y = r * (zone === '94-2' ? 45 : 100);
     ctx.fillStyle = i === 0 ? '#005500' : '#333333';
     ctx.fillRect(x * 1.6 + 45, y + 20, 40, 40);
-    return { cell, box: [x, y, x + 90, y + 80] };
+    return { cell, box: [x, y, x + 90, y + (zone === '94-2' ? 42 : 80)] };
   });
   const paper = { image: 'data:image/jpeg;base64,' + canvas.toBuffer('image/jpeg', 88).toString('base64'), fields };
   assert.ok(SquareGradeSchema.safeParse({ submissions: items, paper }).success);
@@ -143,8 +145,8 @@ try {
   assert.equal(answerSheet(rule, items.slice(0, 5), { ...paper, fields: paper.fields.slice(0, 5) }), undefined);
   assert.equal(answerSheet(rule, items, { ...paper, fields: paper.fields.slice().reverse() }), undefined);
   assert.equal(SquareGradeSchema.safeParse({ submissions: items }).success, false);
-  assert.equal(SquareGradeSchema.safeParse({ submissions: items, paper: { ...paper, fields: [...paper.fields, ...paper.fields] } }).success, false);
-  assert.equal(SquareGradeSchema.safeParse({ submissions: [...items, ...items], paper }).success, false);
+  assert.equal(SquareGradeSchema.safeParse({ submissions: items, paper: { ...paper, fields: [...paper.fields, ...paper.fields, ...paper.fields] } }).success, false);
+  assert.equal(SquareGradeSchema.safeParse({ submissions: [...items, ...items, ...items], paper }).success, false);
   await save(items);
   const calls: Parameters<Look>[0][] = [];
   const broken = await submit(items, async options => {
@@ -195,6 +197,71 @@ try {
   let repeats = 0;
   assert.equal((await submit(items, async () => { repeats++; return seen('?'); })).medal, true);
   assert.equal(repeats, 0, '已通过的整题不重复识读');
+
+  // 大表、缺角表、附卷一起交。两张小表只给印刷条件，附卷按乘数配对写完整算式。
+  const table = productCells().map(([a, b]) => String(a * b));
+  const lines = productPairs().flatMap(([a, b]) => a === b ? [a * b + '÷' + a + '=' + b]
+    : [a * b + '÷' + a + '=' + b, a * b + '÷' + b + '=' + a]);
+  assert.equal(new Set(lines).size, 81);
+  const normal = [...table, '20', '25', '48', '54', '56', ...lines];
+  const other = [...table, '20', '25', '48', '56', '54', ...lines];
+  assert.ok(squareRule(original('94-2', other), '94-2'));
+  const mixed = [...normal];
+  mixed[76] = mixed[75];
+  assert.equal(squareRule(original('94-2', mixed), '94-2'), undefined, '不能把两种填法拼成示范');
+  const product = await exercise('94-2', normal);
+  const { items: all, ids: allIds } = product;
+  assert.equal(all.length, 158);
+  assert.equal(blankSizes(product.rule).length, 56);
+  assert.equal(blankSizes(product.rule).filter(size => size === 'long').length, 45);
+  assert.equal(answerSheet(product.rule, all.slice(0, 1), { ...product.paper, fields: product.paper.fields.slice(0, 1) }), undefined);
+  assert.deepEqual(receiptCells(99, allIds[0]), [allIds[0]]);
+  assert.deepEqual(receiptCells(99, allIds[75]), allIds.slice(74, 77));
+  assert.deepEqual(receiptCells(99, allIds[78]), allIds.slice(78, 80));
+  assert.equal(SquareGradeSchema.safeParse({ submissions: [...all, all[0]], paper: product.paper }).success, false);
+  assert.equal(SquareGradeSchema.safeParse({ submissions: all, paper: { ...product.paper,
+    fields: [...product.paper.fields, product.paper.fields[0]] } }).success, false);
+  const transcribe = (input: string[], sizes: number[] = []): Look => async ({ prompt }) => {
+    const n = Number(prompt.match(/共(\d+)行/)![1]);
+    sizes.push(n);
+    return seen(numbered(input.splice(0, n)));
+  };
+  const left = all.slice(72, 74);
+  await product.save(left);
+  const reversed = await product.submit(left, transcribe(['25', '20']));
+  assert.deepEqual(reversed.corrections, allIds.slice(72, 74), '左表印有两个已知数，不能换序');
+  const half = [all[75], all[78]];
+  await product.save(half);
+  const beginning = await product.submit(half, transcribe([other[75], other[79]]));
+  assert.deepEqual(beginning.passed, half.map(row => row.cell));
+  assert.equal(beginning.medal, false);
+  assert.match(gradeComment(product.rule, beginning, half)!, /大表第1行第2列/);
+  await product.save(all);
+  assert.equal((await product.submit(half, transcribe([]))).verdict, 'pending', '有同组原笔时不许挑一格交');
+  const incorrect = [...mixed];
+  incorrect[0] = '9';
+  incorrect[78] = incorrect[79];
+  incorrect[80] = '2';
+  const counts: number[] = [];
+  const checked = await product.submit(all, transcribe(incorrect, counts));
+  assert.deepEqual(counts, [40, 40, 40, 38]);
+  assert.equal(checked.verdict, 'retry');
+  assert.deepEqual(checked.corrections, [0, 76, 79, 80].map(i => allIds[i]), '大表、混填、重复和只写商分开定位');
+  assert.equal(checked.passed.length, 151, '错格所在的两道除法和小表一起复核，其余通过');
+  const revised = [other[0], ...other.slice(74, printedProductCount), other[79], other[78], other[80]];
+  all[79].strokes = [[[400, 100], [520, 270]]];
+  await product.save([all[79]]);
+  const fixed = await product.submit(all, transcribe(revised));
+  assert.equal(fixed.medal, true, '两式交换、另一种小表和补写的完整除法都通过');
+  assert.equal(revised.length, 0);
+  all[76].strokes = [[[300, 100], [520, 270]]];
+  await product.save([all[76]]);
+  const afterChange = await product.submit(all, transcribe(['48', '?', '54']));
+  assert.equal(afterChange.medal, false);
+  assert.equal(afterChange.passed.length, 155);
+  assert.deepEqual(afterChange.corrections, [allIds[75]]);
+  assert.match(gradeComment(product.rule, afterChange, all)!, /右边小表的右上格/);
+  assert.ok((await product.submit(all, transcribe(normal.slice(74, 77)))).medal);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

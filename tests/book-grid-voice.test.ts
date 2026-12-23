@@ -210,6 +210,7 @@ for (const action of ['leave', 'timeout', 'pause']) {
   wait = new Promise<void>(resolve => { release = resolve; });
   guided.prepare(SQUARES_ZONE, 5);
   const spoken = guided.speak('转了四分之一圈。');
+  assert.deepEqual([...timers.values()], [8500], '首句允许家庭服务用完按需合成的等待时间');
   if (action === 'leave') guided.stop();
   else if (action === 'timeout') expireTimers();
   else guided.pause(true);

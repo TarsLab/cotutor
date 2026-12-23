@@ -181,8 +181,10 @@ export class GridVoice {
         beat();
       }
     };
-    // 只短等首次合成。超时或收起后这一句不能在后面的格子上突然响起来。
-    cancelTimer = this.after(this.lesson ? 3200 : 8500, stop);
+    // 开场和交卷时没有提前取音的机会，留足服务端的 8 秒合成时间。
+    // 已预取的后续短句仍然只等一小会，超时或离开后不在下一步补播。
+    const opening = !this.lesson || this.lesson.cues[0] === text;
+    cancelTimer = this.after(opening ? 8500 : 3200, stop);
     void clip.then(buffer => {
       if (this.cancel !== stop) return;
       cancelTimer?.();

@@ -76,7 +76,11 @@ export type PagePart = ReturnType<typeof pageParts>[number];
 // 孩子开口时冻结画面进度。只传动作和位置，数值结论由老师从对应的备课里取。
 export const SQUARE_PHASES = ['swipe', 'slide', 'turn', 'move', 'ready', 'count', 'multiply', 'result', 'fill', 'write', 'submitted',
   'fact', 'keys', 'group', 'jump'] as const;
-export type SquareProgress = { phase: typeof SQUARE_PHASES[number]; row?: number; lit?: number; spoken?: number; step?: number };
+export type SquareProgress = {
+  phase: typeof SQUARE_PHASES[number]; row?: number; lit?: number; spoken?: number; step?: number;
+  /** 回看的已讲小问在同题讲稿中的起点。其余字段仍指向暂停的位置。 */
+  reviewStart?: number;
+};
 export const SQUARE_HELP = ['guided', 'shown'] as const;
 export type SquareHelp = typeof SQUARE_HELP[number];
 

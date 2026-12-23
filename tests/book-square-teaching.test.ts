@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { BookPracticePositionSchema, type BookPracticePosition } from '../src/schema/index.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { pageParts, SQUARES_CELLS } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
@@ -11,7 +12,8 @@ import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { check, done } from './_check.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
-const sheet = parseZonePack(readFileSync(file, 'utf8')).content.pages.find(p => p.page === 81)!;
+const source = parseZonePack(readFileSync(file, 'utf8')).content.pages;
+const sheet = source.find(p => p.page === 81)!;
 const question = sheet.zones[0].children![2];
 const { id, kind, box, explanation, regions, teacher } = question;
 const pages = [{ page: 81, zones: [{ id, kind, label: '第3题', box, explanation, regions, teacher }] }];
@@ -47,10 +49,50 @@ for (const bad of [position(2, { phase: 'slide' }), position(1, { phase: 'count'
   { ...left, key: '81.76-1.3/2' }, { ...left, square: { ...left.square!, cell: '81.76-格2' } }]) {
   assert.equal(squareContext(bad, pages), undefined);
 }
-for (const invalid of [{ phase: 'unknown' }, { row: 5 }, { spoken: 9 }, { answer: '32' }]) {
+for (const invalid of [{ phase: 'unknown' }, { row: 5 }, { spoken: 9 }, { answer: '32' },
+  { reviewStart: -1 }, { reviewStart: 0.5 }, { reviewStart: 160 }]) {
   assert.equal(BookPracticePositionSchema.safeParse({ ...left, square: { ...left.square, ...invalid } }).success, false);
 }
 check('不接受错位的填空、自报得数、非法进度或另一图的动作', true);
+
+const back = squareContext(position(2, { phase: 'move', reviewStart: 2 }), pages)!;
+assert.equal(back.cell, '81.76-格1');
+assert.match(back.where, /回看「中图」.*三十二.*停在「右图」.*等待移入/);
+assert.match(back.teacher.join(''), /理解数量守恒/);
+assert.doesNotMatch(back.teacher.join(''), /掌握转化思想/);
+assert.match(squareContext(position(1, { phase: 'slide', reviewStart: 0, closed: true }), pages)!.where, /收起前.*回看「左图」.*中图/);
+for (const phase of ['write', 'submitted', 'slide'] as const)
+  assert.equal(squareContext(position(2, { phase, reviewStart: 0 }), pages), undefined);
+assert.equal(squareContext(position(2, { phase: 'move', reviewStart: 5 }), pages), undefined);
+check('回看前一幅方格图时用该图的备课和批改记录，同时保留当前切拼进度', true);
+
+function review(zone: string, index: number, reviewStart?: number) {
+  const part = pageParts(zone)[index], frame = lessonFrames(zone, part.start)[0];
+  const page = source.find(p => p.zones.some(q => q.id === zone || q.children?.some(c => c.id === zone)))!;
+  const { id, kind, box, explanation, regions, teacher } = page.zones.flatMap(q => [q, ...q.children ?? []]).find(q => q.id === zone)!;
+  const square = { cell: part.cells[0], phase: frame.phase, step: frame.step, reviewStart };
+  const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square });
+  return squareContext(pos, [{ page: page.page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] }]);
+}
+const chess = review('80-1.5', 4, 4)!;
+assert.equal(chess.cell, '85.80-棋乘3');
+assert.match(chess.where, /回看「棋图三」.*9 \+ 7 = 16.*停在「棋图五」/);
+assert.match(chess.teacher.join(''), /竖着4颗.*3颗.*7颗/);
+assert.doesNotMatch(chess.teacher.join(''), /棋图五/);
+assert.match(review('80-1.5', 4)!.teacher.join(''), /棋图五/);
+for (const badStart of [1, 8, 10, 14]) assert.equal(review('80-1.5', 4, badStart), undefined);
+assert.equal(review('80-1.2', 1, 0), undefined);
+assert.match(review('75-2', 2, 0)!.where, /五八.*四十/);
+check('看棋图三时老师知道7颗的来源，回到棋图五才恢复该问。拒绝非起点、当前、未来或未接排的题目', true);
+
+const sample = review('75-1', 1, 0)!;
+assert.equal(sample.cell, undefined);
+assert.equal(review('75-1', 0)!.cell, undefined);
+assert.equal(review('75-1', 1)!.cell, '80.75-格0');
+assert.match(sample.where, /回看「花朵一」.*一八得八.*停在「二个八」/);
+assert.equal(review('75-1', 2, 2)!.cell, '80.75-格0');
+assert.match(review('75-1', 5, 4)!.where, /三个八.*三八二十四.*六个八/);
+check('第一朵花只是示例，不能把第二组的答题记录挂在示例上', true);
 
 const sheets = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
 const sha = 'a'.repeat(64), revision = kidBookLines(sha, sheets, pages).revision;

@@ -1059,7 +1059,7 @@ export class Runner {
       if (square && !oral) {
         teacher = square.teacher;
         inked.unshift(square.where);
-        const history = await squareHistory(ws.root, square.cell, paper!.zones);
+        const history = square.cell ? await squareHistory(ws.root, square.cell, paper!.zones) : {};
         const help = history.help === 'shown' ? '本空曾显示过得数。' : history.help === 'guided' ? '本空曾开启引导。' : '';
         const passed = history.accepted && { direct: '交卷前没有本空的随书引导记录', guided: '交卷前开启过引导', shown: '交卷前演示过得数', unknown: '当时的帮助情况不详' }[history.accepted];
         if (help || passed) inked.push(help + (passed ? '原书已保存的这份作答通过了批改，' + passed + '。' : ''));

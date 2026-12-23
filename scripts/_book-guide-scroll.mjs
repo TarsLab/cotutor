@@ -1,0 +1,49 @@
+/**
+ * 第 75、80 页在临时家庭用真实手势跟学。旧页只能看，暂停要同时拦住语音和自动翻页，
+ * 避免只验证最后一幅答案，却漏掉回看时重播、自动跳过动作或指错提问位置。
+ */
+import assert from 'node:assert/strict';
+import { played } from './_book-hand-in.mjs';
+
+export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid, engine, atDemo }) {
+  const roll = guide.locator('.bk-guide-roll');
+  const now = () => guide.evaluate(el => [el.dataset.start, el.dataset.step, el.dataset.demo]);
+  const state = await now();
+  if (!atDemo && engine === 'chromium') {
+    // 从文字一侧向下翻，不能被右侧添列等同向手势抢走。
+    const box = await roll.boundingBox();
+    await dragGrid(box.x + box.width * .87, box.y + box.height * .55, 0, box.height * .32);
+    await guide.locator('.bk-guide-roll[data-review]').waitFor({ timeout: 2000 });
+    await page.waitForTimeout(350);
+  }
+  await roll.evaluate(el => { el.scrollTop = 0; });
+  const paused = stage.locator('.bk-lesson-guide[data-paused=true] .bk-guide-roll[data-review="0"]');
+  await paused.waitFor({ timeout: 2500 });
+  const voice = await played(guide);
+  assert.equal(await guide.locator('.bk-touch-cue, .bk-page-action').count(), 0);
+  if (atDemo) {
+    // 越过自动接讲的 1.6 秒，仍应停在当前示范。
+    await page.waitForTimeout(1900);
+  } else {
+    const size = page.viewportSize();
+    for (const viewport of [{ width: 768, height: 1024 }, size]) {
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, viewport.width);
+      await page.waitForTimeout(220);
+      await paused.waitFor({ timeout: 2000 });
+      await shot(q.id + '-回看首组' + viewport.width);
+    }
+  }
+  assert.equal(await played(guide), voice, '回看时不能播放新的台词');
+  if (speak && !atDemo && q.id === '80-1.5') {
+    const { run } = await speak('棋图回看提问');
+    const steps = q.explanation.methods[0].steps;
+    assert.ok(run.prompt.includes('在回看「' + steps[0].hit + '」') && run.prompt.includes('讲解停在「' + steps[+state[0]].hit + '」'),
+      run.prompt.slice(-1600));
+    await paused.waitFor({ timeout: 2000 });
+  }
+  assert.deepEqual(await now(), state, '回看、转屏和提问不能跳过当前动作或示范');
+  await roll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await stage.locator('.bk-lesson-guide[data-paused=false] .bk-guide-roll:not([data-review])').waitFor({ timeout: 4500 });
+  assert.deepEqual(await now(), state, '回到当前组接着原来的步骤');
+}

@@ -12,10 +12,12 @@ import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { multiplesPlan, reasoningPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { continuousGuide } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { expectMissing, handIn, played } from './_book-hand-in.mjs';
 import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperScroll, selectedCell, tapBlank } from './_book-paper-scroll.mjs';
+import { reviewGuide } from './_book-guide-scroll.mjs';
 import { checkBodyTap, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
 
 const batch = process.argv.includes('--batch');
@@ -398,8 +400,10 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     else await page.touchscreen.tap(from.x, from.y);
   };
   const follow = async (zone, start, button) => {
-    // 从原书进就按图标接着学到末组。从白框的题号求助，只看当前问的示范。
+    // 从原书进就接着学到末组。从白框的题号求助，只看当前问的示范。
     const chain = !start && (multiplesPlan(zone) || reasoningPlan(zone));
+    const roll = continuousGuide(zone);
+    const review = atDemo => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, atDemo });
     let beforeVoice = await played(board), demos = 0;
     const write = guide.locator('.bk-lesson-write');
     await button.tap();
@@ -407,13 +411,36 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       console.log(engine, zone, '跟着学', start);
       const frames = lessonFrames(zone, start);
       const label = start ? zone + (chain ? '-接着学' + start : '-指定空') : zone;
-      await stage.locator('.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]').waitFor();
+      const active = '.bk-lesson-guide[data-zone="' + zone + '"][data-start="' + start + '"]';
+      if (roll && demos === 1) {
+        // 新一组进场时轻点纸面，不应停在中途。真实上下滑动另由 reviewGuide 检查。
+        await stage.locator(active + ' .bk-guide-roll').evaluate(el => {
+          for (const name of ['pointerdown', 'pointerup']) {
+            el.dispatchEvent(new PointerEvent(name, { pointerType: 'touch', bubbles: true }));
+          }
+        });
+      }
+      await stage.locator(active + '[data-paused=false]').waitFor();
+      if (roll) {
+        const past = guide.locator('.bk-roll-past');
+        assert.equal(await past.count(), demos, '保留本轮已经讲过的全部板书');
+        assert.equal(await past.locator('button, .bk-touch-cue, .bk-roll-origin').count(), 0);
+        assert.equal(await past.locator('.bk-lesson-answer').count(), demos, '上一组留有算式或口诀');
+        assert.equal(await past.locator('.bk-roll-fact').count(), zone === '75-1' ? demos : 0);
+        assert.equal(await past.locator('.bk-chess > svg').count(), zone === '80-1.5' ? demos : 0);
+      }
       if (zone === '81-3.2' && start === 16) assert.match(await guide.locator('.bk-lesson-title').innerText(), /28\s*÷\s*4/);
       await shot(label + '-跟学');
       for (const frame of frames.filter(f => f.action)) {
-        await gesture(stage.locator('.bk-lesson-guide[data-step="' + frame.step + '"] .bk-page-action'));
+        const action = stage.locator(active + '[data-step="' + frame.step + '"] .bk-page-action');
+        if (roll && demos === 3 && frame.step === 1) {
+          await action.waitFor({ timeout: 22000 });
+          await review(false);
+        }
+        await gesture(action);
       }
-      await write.waitFor({ timeout: 30000 });
+      await stage.locator(active + '[data-demo=ready]').waitFor({ timeout: 30000 });
+      if (roll && demos === 1) await review(true);
       assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
       const starts = await played(board) - beforeVoice;
       const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
@@ -425,7 +452,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       if (!chain || !next) break;
       assert.ok(next.start > start, '每次接着学都进入下一问');
       beforeVoice = await played(board);
-      await gesture(guide.locator('.bk-page-action'));
+      if (!roll) await gesture(guide.locator('.bk-page-action'));
       start = next.start;
     }
     if (chain) assert.equal(demos, chain.starts.length, '从第一问到最后一问，每一问都看到示范');

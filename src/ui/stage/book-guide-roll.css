@@ -1,0 +1,20 @@
+/* 滚动只发生在讲解纸上。页边的老师签、收起与独立作答入口留在纸外。 */
+.bk-guide-roll {
+  position:relative; width:100%; height:100%; min-width:0; min-height:0;
+  overflow-x:hidden; overflow-y:auto; overflow-anchor:none; overscroll-behavior:contain;
+  touch-action:pan-y; scrollbar-width:thin; scrollbar-color:#b9d1ce transparent;
+}
+.bk-roll-past[data-reading] { background:#eef9f6; box-shadow:inset 4px 0 #168477; }
+.kt-hand-left .bk-roll-past[data-reading] { box-shadow:inset -4px 0 #168477; }
+.bk-roll-past,.bk-roll-current {
+  width:100%; display:grid; grid-template-columns:minmax(0,1fr); place-items:center;
+  grid-template-rows:minmax(0,1fr); box-sizing:border-box;
+}
+.bk-roll-past { height:50%; border-bottom:1px solid #d9e5e5; touch-action:pan-y; }
+.bk-roll-past > * { pointer-events:none; }
+.bk-roll-current { height:50%; }
+.bk-roll-current:only-child { height:100%; }
+/* 只有一张旧板书且上方没有数轴时，预留回翻距离。两张以上可直接上下对照。 */
+.bk-guide-roll:has(> .bk-roll-past:nth-last-child(2):first-child)::before {
+  content:""; display:block; height:25%;
+}

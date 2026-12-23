@@ -26,6 +26,14 @@ export function firstGridFrame(mode: BookGridTool['mode']): GridFrame {
   return { step, row: 1, lit: 0, spoken: 0, dx: 0, dy: 0 };
 }
 
+/** 本轮吸附和翻回去看使用同一个终点。右图中橙色块从 (0,1) 转到 (5,0)。 */
+export function finalGridFrame(mode: BookGridTool['mode']): GridFrame {
+  return {
+    step: 'ready', row: mode === 'rows' ? 4 : 1, lit: 0, spoken: 0,
+    dx: mode === 'slide' ? 1 : mode === 'stair' ? 5 : 0, dy: mode === 'stair' ? -1 : 0,
+  };
+}
+
 /** 尚未亮起的第一格到末格的中心。只剩一格时，退一点给手指留出距离。 */
 export function rowSwipe(lit: number): [number, number] {
   return [Math.min(lit + .5, 6.7), 7.5];
@@ -74,7 +82,7 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
     update(frame);
   }
   async function finish(text: string) {
-    paint({ step: 'finish' });
+    paint({ ...finalGridFrame(mode), step: 'finish' });
     await speak(text);
     if (stopped) return;
     paint({ step: 'ready' });
@@ -113,7 +121,6 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
     switch (frame.step) {
       case 'swipe': light(8); break;
       case 'slide':
-        paint({ dx: 1 });
         onAction({ op: 'slide', shift: 1 });
         void finish('排齐了，还是四个八。');
         break;
@@ -123,7 +130,6 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
         void speak('转了四分之一圈。');
         break;
       case 'move':
-        paint({ dx: 5, dy: -1 });
         onAction({ op: 'move', x: 5, y: 0 });
         void finish('拼成了正方形，五个五。');
         break;
@@ -159,7 +165,7 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
         else paint({ dx: up ? 0 : Math.min(1, Math.max(0, dx)) });
         break;
       case 'turn':
-        if (up) advance();
+        if (up && Math.hypot(dx, dy) < .75) advance();
         break;
       case 'move':
         // 右上只此一处缺口，朝它拖过一半即可。没有落到缺口时仍留在转好的位置。

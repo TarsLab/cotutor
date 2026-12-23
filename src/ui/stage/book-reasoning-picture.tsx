@@ -234,18 +234,6 @@ function Patterns({ index, step, fraction }: Scene) {
         </g>;
       })}
     </g>)}
-    <text x="579" y="65" fill={ink}>原有 {(n - 1) ** 2} 颗</text>
-    <text x="579" y="122" fill={rust}>{step ? '一列 ' + n + ' 颗' : '先添一列'}</text>
-    {step >= 2 && <text x="579" y="173" fill={jade}>再添 {n - 1} 颗</text>}
-    {step === 3 && n < 8 && <g transform="translate(465 198)">
-      <rect width="228" height="75" rx="18" fill={pale}/>
-      <text x="78" y="49" fill={ink} fontSize="28">第 {n} 幅</text>
-      {range((n + 1) ** 2).map(i => {
-        const d = 50 / n;
-        return <circle key={i} cx={145 + i % (n + 1) * d} cy={13 + Math.floor(i / (n + 1)) * d} r={.38 * d} fill={jade}/>;
-      })}
-    </g>}
-    {step === 3 && n === 8 && <text x="579" y="260" fill={ink}>每次多添 2 颗</text>}
   </>;
 }
 

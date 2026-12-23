@@ -1,6 +1,6 @@
 /**
  * 每添一幅拼图或一朵花才走一格，再把这一步读成乘法和口诀。题号与答卷都能从一个
- * 指定小问开始，终帧的 next 只是下一次手势，不把后面几问的配音、答案或帮助提前送出。
+ * 指定小问开始，终帧的 next 指向下一组，不把后面几问的配音、答案或帮助提前送出。
  */
 import type { MultiplesPlan } from './book-activity.ts';
 import type { LessonFrame } from './book-lesson-steps.ts';
@@ -9,7 +9,7 @@ import { count, drag, multiplicationFact, num, product, story, swipe, tap, type 
 
 export type MultiplesPicture = {
   kind: 'multiples'; motif: MultiplesPlan['motif']; factor: number; groups: number;
-  pattern?: boolean; nextGap?: string;
+  pattern?: boolean;
 };
 
 // 数轴从 0 起跳。表格没有第 0 幅，第一列留给「拼图」「拼板」。
@@ -81,7 +81,7 @@ function recall(p: MultiplesPlan, i: number) {
     gap.replace('_', num(left ? j * k : j)) === multiplicationFact(j, k));
   if (!n) return [];
   const nextGap = p.gaps?.[i + 1]?.replace('_', '（　）');
-  const { frames, add, show } = story(gap.replace('_', '（　）'), { kind: 'multiples', motif: 'recall', factor: k, groups: n, nextGap });
+  const { frames, add, show } = story(gap.replace('_', '（　）'), { kind: 'multiples', motif: 'recall', factor: k, groups: n });
   const x = recallX(n, 0), fact = multiplicationFact(n, k), value = k * n;
   add('count', '先看一列', left ? '口诀开头是' + left + '。一列八个点。' : '一共有' + num(value) + '个点，先圈出八个。',
     swipe([x, 60], [x, 270]));

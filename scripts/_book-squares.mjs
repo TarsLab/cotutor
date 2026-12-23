@@ -1,6 +1,6 @@
 /**
  * 人教二上第 76 页三图操作。由 probe-book-explanation.mjs --squares 启动，
- * 只在临时家庭的放大格画固定的模拟笔迹，覆盖手势容错、无提示重写和跨课回读。
+ * 只在临时家庭的放大格画固定的模拟笔迹，覆盖手势容错、连续跟学、翻看提问和跨课回读。
  */
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -207,6 +207,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const number = stage.locator('.bk-page-number[data-zone="76-1.3"]');
   const submit = paper.locator('.bk-page-submit');
   const medal = stage.locator('.bk-square-medal[data-zone="76-1.3"]');
+  const roll = stage.locator('.bk-square-lesson .bk-guide-roll');
+  const past = roll.locator('.bk-roll-past');
   const step = attrs => stage.locator('.bk-grid-guide' + attrs).waitFor({ timeout: 10000 });
   const diagram = name => tapBox(shape.explanation.grids[name].box, false);
   const write = i => tapBox(shape.regions[i].box, false);
@@ -243,7 +245,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
       for (let i = 1; i <= 4; i++) {
         await stage.locator('.bk-square-lesson[data-phase="count"][data-row="' + i + '"]').waitFor({ timeout: 4000 });
         assert.equal(await lesson.locator('.bk-gg-total').last().textContent(), String(i * 8));
-        if (i === 2 && speak) {
+        if (i === 2 && speak && !count) {
           const { run } = await speak('累计停顿');
           assert.ok(run.prompt.includes('累计到第2排，共16格'), run.prompt.slice(-1300));
           await stage.locator('.bk-square-lesson[data-paused="false"]').waitFor({ timeout: 10000 });
@@ -251,7 +253,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
         if (i === 3) await shot('左图累计');
       }
     }
-    const equation = stage.locator('.bk-square-expression strong');
+    const equation = roll.locator('.bk-roll-current .bk-square-expression strong');
     await equation.waitFor();
     assert.match(await equation.innerText(), text);
     await shot(name + '列式');
@@ -259,10 +261,17 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await stage.locator('.bk-square-lesson[data-phase="result"]').waitFor({ timeout: 12000 });
     assert.ok((await equation.innerText()).includes(value));
     await shot(name + '得数');
-    await stage.locator('.bk-square-filled').waitFor({ timeout: 8000 });
-    assert.equal(await stage.locator('.bk-square-filled').textContent(), value);
+    const filled = roll.locator('.bk-roll-current .bk-square-filled');
+    await filled.waitFor({ timeout: 8000 });
+    assert.equal(await filled.textContent(), value);
     await shot(name + '演示填空');
+    await stage.locator('.bk-square-lesson[data-ready=true]').waitFor({ timeout: 12000 });
+  };
+  const openAfterGuide = async (name, count) => {
+    const equation = stage.locator('.bk-square-expression strong');
+    await stage.locator('.bk-square-lesson .bk-lesson-write').tap();
     await paper.waitFor({ timeout: 12000 });
+    await grid.waitFor({ state: 'detached', timeout: 1500 });
     await active(count);
     assert.equal(await paper.locator('.bk-page-field').count(), 3, '三幅图的答案都在同一张答卷上');
     assert.equal(await paper.locator('[data-paper-ink]').count(), 0, '原图下已有括号，不再附加演算纸');
@@ -357,6 +366,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await follow('swipe', .5, i - .5, 7.5, i - .5);
   }
   await sum(/8 × 4/u, '左图', 0);
+  await openAfterGuide('左图', 0);
   await send(0, '30', 'unclear');
   await send(0, '31', 'retry');
   await send(0, '32', 'correct');
@@ -427,6 +437,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await grid.waitFor({ state: 'detached' });
   await number.tap();
   await step('[data-mode="slide"]');
+  assert.equal(await past.count(), 0, '直接从中图进入，不补出本次没讲过的左图');
   await stage.locator('.bk-square-exit').tap();
   await grid.waitFor({ state: 'detached' });
   await diagram('中图');
@@ -439,6 +450,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await ask('中图', '还没有滑到对齐的位置', '理解数量守恒', '配十用第1');
   await follow('drag', 7.5, 1.5, 8.5, 1.5);
   await sum(/8 × 4/u, '中图', 1);
+  await openAfterGuide('中图', 1);
   await close();
   await write(1);
   await active(1);
@@ -459,6 +471,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await ask('右图', '等待移入右上角', '掌握转化思想', '按排累加依次是');
   await follow('drag', 2.5, 2.5, 7.5, 1.5);
   await sum(/5 × 5/u, '右图', 2);
+  await openAfterGuide('右图', 2);
   await send(2, '25', 'correct');
   await close();
   if (speak) {
@@ -477,6 +490,48 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   await shot('重进三空勋章');
   await number.tap();
   await step('[data-mode="rows"][data-row="1"]');
+  // 从勋章重听三幅，保留每一幅的拼法和算式。右图转动后回看左图，提问不重置右图。
+  for (let i = 1; i <= 4; i++) {
+    await step('[data-row="' + i + '"]');
+    await follow('swipe', .5, i - .5, 7.5, i - .5);
+  }
+  await sum(/8 × 4/u, '左图', 3);
+  await step('[data-mode="slide"]:enabled');
+  assert.equal(await past.count(), 1);
+  await follow('drag', 7.5, 1.5, 8.5, 1.5);
+  await sum(/8 × 4/u, '中图', 3);
+  await step('[data-step="turn"]:enabled');
+  assert.deepEqual(await past.locator('.bk-square-name').allTextContents(), ['左图', '中图']);
+  assert.deepEqual(await past.locator('.bk-square-filled').allTextContents(), ['32', '32']);
+  assert.equal(await past.locator('button,.bk-touch-cue').count(), 0, '回看处没有可按的动作或箭头');
+  assert.equal(await past.locator('.bk-gg-picture').count(), 2);
+  await follow('tap', 2.5, 3.5);
+  await step('[data-step="move"]');
+  await roll.evaluate(el => { el.scrollTop = 0; });
+  await stage.locator('.bk-guide-roll[data-review="0"]').waitFor({ timeout: 2000 });
+  assert.equal(await grid.isDisabled(), true);
+  assert.ok(await roll.evaluate(el => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return [...el.querySelectorAll('.bk-roll-past :is(.bk-gg-picture,.bk-square-filled)')].every(item => {
+      const r = item.getBoundingClientRect();
+      return r.top >= top - 1 && r.bottom <= bottom + 1;
+    });
+  }), '回到纸面开头，左图和中图连同答数都在屏内');
+  await shot('转动后回看左图');
+  if (speak) {
+    const { run } = await speak('回看左图');
+    assert.ok(run.prompt.includes('在回看「左图」') && run.prompt.includes('讲解停在「右图」')
+      && run.prompt.includes('等待移入右上角') && run.prompt.includes('建立乘法意义'), run.prompt.slice(-1800));
+    assert.equal(run.boards?.length, 1);
+  }
+  await roll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await step('[data-step="move"]:enabled');
+  await follow('drag', 2.5, 2.5, 7.5, 1.5);
+  await sum(/5 × 5/u, '右图', 3);
+  await page.waitForTimeout(1850);
+  assert.equal(await stage.locator('.bk-square-lesson .bk-lesson-write').innerText(), '看答卷');
+  assert.equal(await paper.count(), 0, '最后一幅停在纸上，不自动跳到答卷');
+  await shot('连续讲解右图定格');
   await stage.locator('.bk-square-exit').tap();
   await grid.waitFor({ state: 'detached' });
   const starts = await played(stage.locator('.bk-board'));

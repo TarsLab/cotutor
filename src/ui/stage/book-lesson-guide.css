@@ -61,3 +61,69 @@
   .bk-lesson-guide[data-demo-lines="2"] .bk-lesson-answer { font-size:min(.94em,calc((100vw - 96px) / 15.5)); }
   .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer { font-size:min(.94em,calc((100vw - 96px) / 17)); }
 }
+
+/* 跟学的纸面沿用答卷的页边和滚动方向。只有箭头起点接管滑动。 */
+.bk-page-guide.bk-lesson-guide[data-roll] {
+  grid-template-rows:auto minmax(0,1fr); touch-action:pan-y; background:#fffefa;
+}
+.bk-roll-heading {
+  box-sizing:border-box; width:100%; padding:0 2vw;
+  display:flex; align-items:center; min-height:clamp(60px,10vh,84px); border-bottom:1px solid #dce5e3;
+  font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
+}
+.bk-guide-roll .bk-page-art { position:relative; touch-action:pan-y; }
+.bk-page-art > .bk-roll-origin {
+  position:absolute; width:84px; height:84px; border-radius:50%; transform:translate(-50%,-50%);
+  touch-action:none; pointer-events:auto;
+}
+.bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
+.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-past { height:46%; }
+.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-current:not(:only-child) { height:54%; }
+.bk-lesson-guide .bk-page-art.bk-chess {
+  display:grid; grid-template-columns:46% 54%; grid-template-rows:minmax(0,1fr);
+  align-items:center; justify-items:center; gap:0; height:100%; width:min(100%,970px); padding:1vh 0;
+  text-align:left; font-size:clamp(19px,min(3.3vw,4.6vh),36px);
+}
+.bk-lesson-guide .bk-chess > svg { height:98%; width:100%; margin:0; max-height:420px; }
+.bk-chess-notes { width:100%; padding-left:4%; display:flex; flex-direction:column; align-items:flex-start; gap:.32em; }
+.bk-chess-notes .bk-lesson-title { font-size:.78em; color:#52696f; }
+.bk-roll-current .bk-lesson-title { color:#08766d; }
+.bk-chess-notes .bk-column { color:#ad4a0c; }
+.bk-chess-notes .bk-row { color:#08766d; }
+.bk-chess-notes .bk-lesson-answer { align-items:flex-start; gap:.1em; min-height:0; font-size:.92em; }
+.bk-chess-notes > span:has(.bk-column),.bk-chess-notes > .bk-row { font-size:.79em; }
+.bk-lesson-guide[data-zone="75-1"] { --fact-height:clamp(76px,13vh,125px); }
+.bk-lesson-guide[data-zone="75-1"] .bk-roll-past { height:var(--fact-height); }
+.bk-lesson-guide[data-zone="75-1"] .bk-roll-current:not(:only-child) { height:calc(100% - var(--fact-height)); }
+.bk-roll-fact {
+  width:96%; display:grid; align-items:center; grid-template-columns:14% 25% 61%;
+  color:#265862; font:600 clamp(16px,2.1vw,28px)/1.4 -apple-system,sans-serif;
+}
+.bk-roll-overview { height:30%; display:grid; place-items:center; grid-template-rows:minmax(0,1fr); }
+.bk-roll-overview > svg { width:100%; height:92%; overflow:hidden; }
+.bk-lesson-guide .bk-roll-fact .bk-lesson-answer { display:flex; flex-direction:row; gap:1.4em; min-height:0; width:100%; }
+.bk-roll-fact .bk-lesson-answer > span:first-child { color:#08766d; }
+.bk-lesson-guide[data-zone="75-1"] .bk-roll-current .bk-page-art > svg { flex-shrink:1; margin-block:0; }
+@media (max-width:760px) {
+  .bk-roll-fact { grid-template-columns:1fr 2fr; text-align:center; }
+  .bk-roll-fact .bk-lesson-answer { grid-column:1/-1; gap:.65em; }
+  .bk-chess-notes { font-size:clamp(15px,3vw,22px); }
+}
+@media (max-width:540px) and (orientation:portrait) {
+  .bk-lesson-guide .bk-page-art.bk-chess { grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto; }
+  .bk-lesson-guide .bk-chess-notes { align-items:center; gap:.14em; padding:0; font-size:17px; }
+  .bk-chess-notes .bk-lesson-answer { flex-direction:row; gap:.7em; }
+  .bk-lesson-guide[data-roll] .bk-roll-heading { font-size:16px; min-height:72px; }
+  .bk-lesson-guide[data-zone="75-1"] .bk-roll-current .bk-page-art { height:100%; }
+  .bk-lesson-guide[data-zone="75-1"] .bk-page-art > svg { max-height:45vw; }
+  .bk-lesson-guide .bk-roll-fact .bk-lesson-answer { font-size:clamp(12px,3.6vw,18px); }
+}
+.bk-lesson-guide[data-zone="75-2"] .bk-roll-past { height:32%; }
+.bk-lesson-guide[data-zone="75-2"] .bk-roll-current:not(:only-child) { height:68%; }
+.bk-roll-recall {
+  display:grid; width:min(96%,900px); height:94%; grid-template-columns:1fr 1fr;
+  grid-template-rows:minmax(0,1fr); align-items:center;
+  color:#265862; font:600 clamp(15px,min(3vw,4vh),30px)/1.45 -apple-system,sans-serif;
+}
+.bk-roll-recall svg { max-width:100%; max-height:100%; }
+.bk-lesson-guide[data-zone="75-2"] .bk-roll-current .bk-page-art > svg { margin-block:0; }

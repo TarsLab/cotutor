@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { cutTiles } from '../../chalk/kit/book-cut.ts';
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
-import { firstGridFrame, gridSteps, rowSwipe, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
+import { finalGridFrame, firstGridFrame, gridSteps, rowSwipe, type GridFrame, type GridGuideProps } from './book-grid-steps.ts';
 import { TouchCue } from './book-touch-cue.tsx';
 import './book-grid-guide.css';
 
@@ -90,6 +90,16 @@ function cue(f: GridFrame, mode: BookGridTool['mode']) {
   return mode === 'stair' ? '拼成了五个五' : '四个八';
 }
 
+/** 回看只画上一次拼成的图，不再创建引导手势、配音或收笔记录。 */
+export function GridPicture({ tool, frame = finalGridFrame(tool.mode), hint = false, counted }: {
+  tool: BookGridTool; frame?: GridFrame; hint?: boolean; counted?: number;
+}) {
+  const cols = tool.mode === 'rows' ? 8 : 9;
+  return <svg className="bk-gg-picture" aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * tool.rows.length}`} preserveAspectRatio="none">
+    {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} hint={hint} /> : <Strips tool={tool} frame={frame} counted={counted} hint={hint} />}
+  </svg>;
+}
+
 export function GridGuide(props: GridGuideProps & { counted?: number; paused: boolean; onProgress(p: SquareProgress): void }) {
   const { tool } = props;
   const cols = tool.mode === 'rows' ? 8 : 9, rows = tool.rows.length;
@@ -150,8 +160,6 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     data-step={frame.step} data-row={frame.row} disabled={props.paused}
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => { e.stopPropagation(); if (e.detail === 0 && finger.current === undefined) steps.current?.advance(); }}>
-    <svg aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * rows}`} preserveAspectRatio="none">
-      {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} hint={hint} /> : <Strips tool={tool} frame={frame} counted={props.counted} hint={hint} />}
-    </svg>
+    <GridPicture tool={tool} frame={frame} counted={props.counted} hint={hint}/>
   </button>;
 }

@@ -141,6 +141,7 @@ export const BookPracticePositionSchema = z.object({
   square: z.strictObject({
     cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(7).optional(), closed: z.boolean().optional(),
     row: z.int().min(1).max(4).optional(), lit: z.int().min(0).max(8).optional(), spoken: z.int().min(0).max(8).optional(),
+    reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),
   cut: z.strictObject({ moves: z.int().nonnegative(), open: z.boolean() }).optional(),
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
-import { firstGridFrame, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
+import { finalGridFrame, firstGridFrame, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
 function guide(mode: BookGridTool['mode']) {
@@ -92,6 +92,10 @@ check('中图只拖动中间两排，取消不送动作，移动半格就能吸�
 
 const right = guide('stair');
 assert.equal(right.down(6, 2), false);
+right.drag(2, 3, 2.2, 4.2);
+assert.equal(right.frame().step, 'turn');
+assert.deepEqual(right.actions, []);
+check('竖向翻看时在橙色块附近抬手，不误转方格', true);
 right.drag(2, 3, 2);
 assert.equal(right.frame().step, 'move');
 right.drag(2, 2, 2.8, 1);
@@ -107,6 +111,15 @@ arrow.drag(5, 1.6, 7.2, 1.2);
 assert.deepEqual(arrow.actions, right.actions);
 await arrow.play();
 check('点左块转四分之一圈，朝右拖过大半也能补到右上角，短拖保留朝向', true);
+
+for (const [mode, guide, dx, dy] of [
+  ['rows', left, 0, 0], ['slide', middle, 1, 0], ['stair', right, 5, -1],
+] as const) {
+  const final = finalGridFrame(mode);
+  assert.deepEqual(guide.frame(), final);
+  assert.deepEqual([final.step, final.dx, final.dy], ['ready', dx, dy]);
+}
+check('三图回看与跟学结束的格子位置一致，平移保持一格，阶梯保持旋转并拼到右上角', true);
 
 const count = guide('rows'), turn = guide('stair');
 count.advance();

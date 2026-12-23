@@ -44,7 +44,7 @@ export interface LessonFrame {
   demo?: string[];
   // 按手指经过的顺序念，和整句配音共用当前小问的声音队列。
   counts?: string[];
-  // 终帧仍在纸上等孩子。只有点图上的下一组，才换到下一问的备课和配音。
+  // 下一问的备课和配音从 start 开始。连续纸面自动接排，其余讲法用 action 确认。
   next?: { start: number; action: Action };
 }
 

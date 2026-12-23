@@ -146,20 +146,16 @@ function Relationship({ picture: { groups: n, factor: k }, step }: Scene) {
   </g>;
 }
 
-function Recall({ picture: { groups: n, factor: k, nextGap }, step, fraction }: Scene) {
+function Recall({ picture: { groups: n, factor: k }, step, fraction }: Scene) {
   const done = step === 2;
   const rows = step ? k : fraction < 0 ? 0 : 1 + Math.round(fraction * (k - 1));
   const cols = done ? n : step === 0 || fraction < 0 ? 1 : 1 + Math.round(fraction * (n - 1));
   return <>
-    {range(n).map(i => <g key={i} transform={place(recallX(n, i), done ? -35 : 0)}>
+    {range(n).map(i => <g key={i} transform={place(recallX(n, i), 0)}>
       {i < cols && <rect x="-27" y="36" width="54" height="258" rx="26" fill={i ? mint : paper}/>}
       {range(k).map(j => <circle key={j} cy={60 + 30 * j} r="11.5" fill={j < rows && i < cols ? i ? sea : orange : '#c0d5d8'}/>)}
       {step === 1 && i < cols && <text y="330" fill={ink} fontSize="29">{i + 1}</text>}
     </g>)}
-    {done && nextGap && <g transform={place(644, 302)}>
-      <rect x="-132" y="-30" width="264" height="60" rx="14" fill="#f2f8f9" stroke={line} strokeWidth="2"/>
-      <text y="10" fill={sea} fontSize="30">{nextGap}</text>
-    </g>}
   </>;
 }
 
@@ -186,7 +182,7 @@ function Pattern({ step, fraction }: Scene) {
   </>;
 }
 
-export function MultiplesIllustration(scene: Scene) {
+export function MultiplesIllustration(scene: Scene & { overview?: boolean }) {
   const { picture, step, fraction } = scene, { factor: k, groups: n, motif } = picture;
   if (motif === 'recall') return <Recall {...scene}/>;
   if (picture.pattern) return <Pattern {...scene}/>;
@@ -197,7 +193,7 @@ export function MultiplesIllustration(scene: Scene) {
     </g>)}
     {!step ? <Counting {...scene}/> : <>
       {motif === 'tangram' ? <PuzzleTable {...scene}/> : <NumberLine {...scene}/>}
-      <Relationship {...scene}/>
+      {!scene.overview && <Relationship {...scene}/>}
     </>}
   </>;
 }

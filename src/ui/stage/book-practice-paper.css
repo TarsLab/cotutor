@@ -70,3 +70,56 @@
 @media (max-width:550px) {
   .bk-match-facts { font-size:3.3vw; height:clamp(290px,51vh,108vw); }
 }
+
+/* 算式按教材的列数对照。窄屏优先留够一格的落指范围。 */
+@media (min-width:760px) {
+  .bk-lesson-facts.bk-arithmetic[data-cols="5"] {
+    grid-template-columns:repeat(5,minmax(0,1fr)); font-size:clamp(18px,2.38vw,32px);
+  }
+  .bk-arithmetic[data-cols="5"] .bk-blank-target { width:clamp(46px,6.1vw,80px); }
+}
+.bk-lesson-facts.bk-practice-symbols {
+  grid-template-columns:repeat(4,minmax(0,1fr)); font-size:clamp(18px,2.6vw,34px); row-gap:4vh;
+}
+.bk-practice-symbols button.bk-blank-target {
+  width:var(--blank); border-radius:50%; box-shadow:inset 0 0 0 1.5px #789396;
+}
+.bk-lesson-paper .bk-practice-symbols .bk-blank-target[aria-pressed=true] { box-shadow:inset 0 0 0 2px #087b7a; }
+.bk-lesson-facts.bk-practice-mixed { font-size:clamp(19px,2.65vw,36px); row-gap:4vh; }
+@media (max-width:740px) {
+  .bk-lesson-facts.bk-practice-symbols,.bk-lesson-facts.bk-practice-mixed { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:385px) {
+  .bk-lesson-facts.bk-practice-mixed { grid-template-columns:1fr; }
+}
+.bk-compare-lengths {
+  display:flex; gap:2vw; align-items:center; justify-content:center; font-size:clamp(17px,2.25vw,30px);
+}
+.bk-compare-lengths .bk-lesson-picture { --picture-size:clamp(155px,min(33vh,19vw),260px); margin:0; }
+.bk-compare-lengths > div + div > div { display:flex; align-items:center; padding-block:.42em; }
+@media (max-width:900px) {
+  .bk-compare-lengths { flex-direction:column; }
+}
+.bk-length-story { line-height:2.7; padding:0 1vw; }
+.bk-length-unit,.bk-length-story .bk-lesson-gap,.bk-measure-gap { display:inline-flex; align-items:center; vertical-align:middle; }
+.bk-length-unit .bk-blank-target { width:calc(var(--blank) * 1.8); }
+
+/* 线段与读数分栏，尺面可动，格子始终露出。 */
+.bk-measure {
+  position:relative; height:clamp(224px,40vh,372px); margin-inline:auto; max-width:1070px;
+  font-size:clamp(17px,2.3vw,28px);
+}
+.bk-measure-track { position:absolute; inset:0 calc(var(--blank) + 4.5em) 0 0; }
+.bk-measure-segment { position:absolute; width:100%; height:12px; margin-top:-6px; }
+.bk-measure-gap { position:absolute; right:0; transform:translateY(-50%); }
+.bk-measure-ruler {
+  position:absolute; height:23%; cursor:grab; touch-action:none; border:0; padding:0;
+  border-radius:6px; background:transparent; color:#114856; box-shadow:0 3px 5px #14485219;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+}
+.bk-measure-ruler[data-moving=true] { cursor:grabbing; opacity:.86; box-shadow:0 6px 15px #14485230; }
+.bk-measure-ruler > svg { position:absolute; inset:0; width:100%; height:100%; }
+.bk-measure-ruler > span {
+  position:absolute; top:71%; transform:translate(-50%,-50%); font:600 clamp(14px,1.8vw,25px)/1 -apple-system,sans-serif;
+}
+.bk-measure-ruler > span:first-of-type { color:#a84c17; }

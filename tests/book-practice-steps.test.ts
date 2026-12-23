@@ -7,13 +7,14 @@ import { practicePlan } from '../src/schema/book-activity.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { cardAt, factAt, matchRoute, sachetAt } from '../src/schema/book-practice-steps.ts';
+import { cardAt, factAt, matchRoute, mixedAt, sachetAt, symbolAt } from '../src/schema/book-practice-steps.ts';
+import { cmX, rulerHome, rulerLine } from '../src/schema/book-length-steps.ts';
 import { matchExpressions, matchRhymes, practiceExpressions } from '../src/schema/book-practice.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
-const zones = [...pageZones(100), ...pageZones(101)];
-assert.deepEqual(zones, ['95-1', '95-2', '96-1', '96-2']);
-assert.deepEqual(zones.map(zone => pageParts(zone).length), [11, 4, 3, 10]);
+const zones = [...pageZones(100), ...pageZones(101), ...pageZones(102).filter(practicePlan)];
+assert.deepEqual(zones, ['95-1', '95-2', '96-1', '96-2', '97-2', '97-3', '97-4', '97-5', '97-6']);
+assert.deepEqual(zones.map(zone => pageParts(zone).length), [11, 4, 3, 10, 8, 6, 2, 2, 5]);
 for (const zone of zones) {
   const plan = practicePlan(zone)!;
   const all = new Set<string>();
@@ -71,3 +72,35 @@ for (const [i, row] of [3, 0, 2, 0, 1, 4, 3, 0, 1, 4].entries()) {
   assert.equal(frames('96-2', i)[1].caption, matchRhymes[row]);
   assert.equal(demo('96-2', i)[0].replaceAll(' ', ''), matchExpressions[i] + '=' + results[i]);
 }
+
+for (const [i, text] of ['6×6=36', '2×6=12', '4×9>34', '8÷2<8', '30÷6=5', '5×7>32', '8×9<73', '9÷3=3'].entries()) {
+  assert.equal(demo('97-2', i)[0].replaceAll(' ', ''), text);
+  const { operation, source } = symbolAt(i);
+  assert.equal(operation, i === 0 || i === 4);
+  assert.deepEqual(frames('97-2', i)[1].action, { gesture: 'drag', from: [source, 290], to: [400, 84] });
+}
+for (const [i, numbers] of [[35, 55], [63, 73, 80], [48, 78], [63, 60, 54], [42, 12, 10, 8], [54, 24, 20, 16]].entries()) {
+  const { first, jumps, value, answer } = mixedAt(i);
+  assert.deepEqual([first, ...jumps.map(j => j.n)], numbers);
+  assert.equal(numbers.at(-1), value);
+  assert.deepEqual(demo('97-3', i), [answer]);
+  assert.equal(frames('97-3', i).length, jumps.length + 2);
+}
+const subtract = frames('97-3', 5);
+assert.match(subtract[2].summary, /从54减30到24，这一步减4/);
+assert.doesNotMatch(subtract[2].summary, /到16/);
+assert.match(subtract.at(-1)!.summary, /从54减30到24，再减4到20，再减4到16/);
+for (const [i, n] of [4, 9].entries()) {
+  const compare = frames('97-4', i);
+  assert.deepEqual(compare.at(-2)?.action, { gesture: 'swipe', from: [cmX(5), 183], to: [cmX(7), 183] });
+  assert.deepEqual(demo('97-4', i), ['7 − 5 = 2（厘米）', i ? '铅笔比小刀长 2 厘米。' : '小刀比铅笔短 2 厘米。']);
+  const measure = frames('97-5', i);
+  assert.deepEqual(measure[0].action, measure[2].action);
+  assert.deepEqual(measure[1].action, { gesture: 'drag', from: [cmX(0), rulerHome], to: [cmX(0), rulerLine] });
+  assert.deepEqual(measure[2].action, { gesture: 'swipe', from: [cmX(0), rulerLine], to: [cmX(n), rulerLine] });
+  assert.equal(measure[2].counts?.length, n);
+  assert.equal(cmX(n) - cmX(0), n * (cmX(1) - cmX(0)));
+  assert.ok(demo('97-5', i)[0].endsWith(n + ' 厘米。'));
+}
+assert.deepEqual([0, 1, 2, 3, 4].map(i => demo('97-6', i)[0]),
+  ['亮亮身高 1 米', '亮亮身高 1 米 30 厘米', '手掌宽 7 厘米', '一步大约长 35 厘米', '学校的旗杆高 13 米']);

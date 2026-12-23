@@ -3,8 +3,9 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
-import { matchExpressions, matchRhymes, practiceExpressions, type PracticeTask } from './book-practice.ts';
+import { matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs, type PracticeTask } from './book-practice.ts';
 import { count, drag, multiplicationFact, num, story, swipe, tap, type Point } from './book-lesson-story.ts';
+import { lengthSteps } from './book-length-steps.ts';
 
 export type PracticePicture = { kind: 'practice'; task: PracticeTask; index: number };
 const lesson = (task: PracticeTask, index: number, title: string) => story(title, { kind: 'practice', task, index });
@@ -119,6 +120,74 @@ export function matchRoute(i: number) {
   const to: Point = [i < 5 ? 314 : 486, matchAt(row)[1]];
   return { ...item, row, from: matchAt(i), to };
 }
+
+// 等号已经印在题里时要补运算。遇到比较式先求积或商，再把大口朝向较大的数。
+export function symbolAt(i: number) {
+  const [left, right] = symbolPairs[i];
+  if (right.includes('=')) {
+    const [b, result] = right.split('=').map(Number), a = Number(left);
+    const times = a * b === result;
+    return { left, right, operation: true, mark: times ? '×' : '÷', source: times ? 284 : 516,
+      caption: multiplicationFact(times ? a : result, b),
+      speech: num(a) + (times ? '乘' : '除以') + num(b) + '等于' + num(result) + '。' };
+  }
+  const { value, fact, division } = factAt(left);
+  const sign = Math.sign(value - Number(right));
+  return { left, right, operation: false, value, mark: sign === 0 ? '=' : sign > 0 ? '>' : '<',
+    source: 400 - sign * 170, caption: fact + '，左边得 ' + value,
+    speech: fact + '，' + (division ? '商' : '积') + '是' + num(value) + '。' };
+}
+function symbols(i: number) {
+  const { left, right, operation, value, mark, source, caption, speech } = symbolAt(i);
+  const { frames, add, show } = lesson('symbols', i, '第 ' + (i + 1) + ' 个圆圈');
+  if (operation) add('ready', '找一找等号', '已经有了等号，圆圈里要填运算符号。', tap(589, 122));
+  else add('count', '先算圆圈左边', '先算出左边的数，再和右边比大小。', swipe([130, 128], [298, 128]));
+  add('move', caption, speech, drag([source, 290], [400, 84]));
+  const relation = mark === '=' ? '等于' : mark === '>' ? '大于' : '小于';
+  const note = mark === '=' ? '两边一样大' : mark === '>' ? '大口朝左' : '大口朝右';
+  show(operation ? '填' + (mark === '×' ? '乘号' : '除号') : note,
+    operation ? (mark === '×' ? '六个六，正好三十六，填乘号。' : '三十里有五个六，填除号。')
+      : num(value!) + relation + num(Number(right)) + '，' + note + '。',
+    left + ' ' + mark + ' ' + right);
+  return frames;
+}
+
+/** 先动整十，再动个位。退位时把个位的减数拆开，手势经过整十数时停一次。 */
+export function mixedAt(i: number) {
+  const item = factAt(mixedExpressions[i]), { first, extra, sign } = item;
+  const tens = extra - extra % 10, ones = extra % 10;
+  const delta = sign === '-' ? -1 : 1;
+  const steps = [tens, ...(delta < 0 && first % 10 < ones ? [first % 10, ones - first % 10] : [ones])].filter(Boolean);
+  let n = first;
+  const jumps = steps.map((d, j) => {
+    const old = n;
+    n += d * delta;
+    const x = (k: number) => 400 + delta * (k - steps.length / 2) * (steps.length === 1 ? 340 : 202);
+    return { old, d, n, from: x(j), to: x(j + 1) };
+  });
+  return { ...item, jumps };
+}
+function mixed(i: number) {
+  const { a, b, fact, text, first, extra, sign, value, answer, jumps } = mixedAt(i);
+  const { frames, add, show } = lesson('mixed', i, text + ' = □');
+  add('multiply', '先算乘法', '先算' + num(a) + '乘' + num(b) + '。', swipe([145, 115], [355, 115]));
+  const word = sign === '-' ? '减' : '加';
+  // 备课还提供凑整补回的办法。孩子指着画面问时，老师要知道已经走过哪些箭头。
+  let path = String(first);
+  for (const [j, { old, d, n, from, to }] of jumps.entries()) {
+    const bridge = j < jumps.length - 1 && n % 10 === 0;
+    const part = d === extra ? '再' : j ? '还要' : '先';
+    const hint = bridge ? '先减到 ' + n : d % 10 === 0 ? word + ' ' + d / 10 + ' 个十' : part + word + d;
+    const speech = (j === 0 ? fact + '。' : '') + '从' + num(old) + '出发，' + part + word + num(d) + (bridge ? '到' + num(n) : '') + '。';
+    const dir = Math.sign(to - from);
+    add('count', hint, speech, swipe([from + dir * 48, 244], [to - dir * 48, 244]));
+    frames.at(-1)!.summary += '，图上从' + path + '，这一步' + word + d;
+    path += (j ? '，再' : '') + word + d + '到' + n;
+  }
+  show(first + ' ' + sign + ' ' + extra + ' = ' + value, num(first) + word + num(extra) + '等于' + num(value) + '。', answer);
+  frames.at(-1)!.summary += '，图上从' + path;
+  return frames;
+}
 function match(i: number) {
   const { from, to, a, b, division, fact, text, answer, value } = matchRoute(i);
   const { frames, add, show } = lesson('matchFacts', i, text + ' = □');
@@ -136,5 +205,8 @@ export function practiceSteps(plan: PracticePlan, index: number) {
     case 'classify': return classify(index);
     case 'sachets': return sachets(index);
     case 'matchFacts': return match(index);
+    case 'symbols': return symbols(index);
+    case 'mixed': return mixed(index);
+    case 'compareLengths': case 'measure': case 'lengthUnits': return lengthSteps(plan.task, index);
   }
 }

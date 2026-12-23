@@ -4,7 +4,8 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
-import { decodeMatch, encodeMatch, matchExpressions, matchRhymes, practiceExpressions } from '../../schema/book-practice.ts';
+import { decodeMatch, encodeMatch, lengthScenes, matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs } from '../../schema/book-practice.ts';
+import { MeasurePaper } from './book-measure-paper.tsx';
 import { type LotusLayout, type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
 import { Pose } from './book-reasoning-paper.tsx';
 import './book-practice-paper.css';
@@ -71,6 +72,8 @@ const sachets = [
 
 export function PracticePaper(props: Props) {
   const { plan, field, groups, blocked, illustrate, change, openAnswer, at, image, pencil } = props;
+  const gap = (g: number, i = 0) => <span className="bk-lesson-gap">（{field(g, i)}）</span>;
+  const length = (index: number) => <span className="bk-length-unit">{lengthScenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
   switch (plan.task) {
     case 'factsLife': return <>
       {tasks.map((text, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
@@ -101,5 +104,28 @@ export function PracticePaper(props: Props) {
       </div>)}
     </>;
     case 'matchFacts': return <MatchFacts key={String(pencil.erasing)} {...props}/>;
+    case 'symbols': return <div className="bk-lesson-facts bk-practice-symbols">
+      {symbolPairs.map(([left, right], i) => <div key={i}>
+        <span>{left}</span>{field(Math.floor(i / 4), i % 4)}<span>{right}</span>
+      </div>)}
+    </div>;
+    case 'mixed': return <div className="bk-lesson-facts bk-practice-mixed">
+      {mixedExpressions.map((expr, i) => <div key={expr}>
+        <span>{expr.replace('-', '−')} ＝</span>{field(Math.floor(i / 3), i % 3)}
+      </div>)}
+    </div>;
+    case 'compareLengths': return <div className="bk-compare-lengths">
+      {illustrate()}
+      <div>
+        <div>（1）小刀比铅笔短{gap(0)}厘米。</div>
+        <div>（2）铅笔比小刀长{gap(1)}厘米。</div>
+      </div>
+    </div>;
+    case 'measure': return <MeasurePaper blocked={blocked} field={field}/>;
+    case 'lengthUnits': return <div className="bk-length-story">
+      <div>亮亮上二年级，身高 {length(0)}{length(1)}，手掌宽 {length(2)}。</div>
+      <div>他跨出一步大约 {length(3)}。今天他是光荣的升旗手，</div>
+      <div>他将站在高 {length(4)} 的旗杆旁升起五星红旗。</div>
+    </div>;
   }
 }

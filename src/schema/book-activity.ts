@@ -88,6 +88,8 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
   if (p.layout === 'practice') {
+    if (p.task === 'symbols') return 'character';
+    if (p.task === 'lengthUnits') return 'unit';
     if (p.task === 'factsLife' && index === 10) return 'question';
     if (p.task === 'classify' && index < 4) return 'fact';
     if (p.task === 'sachets' && index % 5 === 2) return 'character';

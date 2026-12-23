@@ -4,7 +4,7 @@
  */
 import { num } from '../../schema/book-lesson-story.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
-import { checkSachets, readClassification } from './book-practice-grade.ts';
+import { checkSachets, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
 import { operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
@@ -83,11 +83,12 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const { l, r, t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
-    const horizontal = (style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
+    const symbol = practice?.task === 'symbols';
+    const horizontal = (symbol || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
     const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
     const kind = answerKind(zone, cells[i]);
-    const floor = kind === 'equation' ? 12 : 40;
+    const floor = kind === 'equation' ? 12 : symbol ? 25 : 40;
     return b - t < floor || !(horizontal || vertical) ? [] : [{ i, strokes, l, r, t, b }];
   });
   if (!visible.length) return result;
@@ -142,6 +143,14 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (practice?.task === 'symbols') {
+      result[i] = readPracticeSign(text, rows[i]);
+      return;
+    }
+    if (practice?.task === 'lengthUnits') {
+      if (/^[\p{L}]{1,4}$/u.test(text)) result[i] = text === 'm' ? '米' : text === 'cm' ? '厘米' : text;
+      return;
+    }
     if (practice?.task === 'sachets') {
       if (/^(?:[0-9]{1,3}|[×÷xX*+/-])$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
       return;

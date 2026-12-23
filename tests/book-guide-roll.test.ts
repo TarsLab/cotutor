@@ -47,7 +47,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     assert.deepEqual(new Set(shown), new Set(parts.flatMap(p => p.cells)), zone);
   }
 }
-assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [27, 81, 511, 418, 70]);
+assert.deepEqual([pages.size, Object.keys(PAGE_STARTS).length, total, boards, chains], [28, 87, 549, 456, 76]);
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);
 assert.deepEqual(route('42-2'), [0]);
@@ -65,4 +65,4 @@ for (const zone of ['84-1', '85-2', '85-3', '85-4']) {
 }
 assert.equal(route('85-1').length, 12);
 for (const reverse of PAGE_STARTS['85-1'].slice(12)) assert.deepEqual(route('85-1', reverse), [reverse]);
-console.log('27 页 81 个条目，所有入口可完成示范，整题从头讲共 418 张板书');
+console.log('28 页 87 个条目，所有入口可完成示范，整题从头讲共 456 张板书');

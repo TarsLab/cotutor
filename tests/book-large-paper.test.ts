@@ -214,7 +214,70 @@ async function reviewPractice() {
 
 }
 
+async function measuredPractice() {
+  const signs = [...'×＝＞＜÷＞＜＝'];
+  const circles = await exercise('97-2', signs);
+  const left: SquareSubmission['strokes'] = [[[740, 100], [180, 430], [730, 740]]];
+  const right: SquareSubmission['strokes'] = [[[145, 70], [700, 380]], [[700, 385], [142, 710]]];
+  const equal: SquareSubmission['strokes'] = [[[130, 230], [680, 230]], [[160, 415], [690, 415]]];
+  const times: SquareSubmission['strokes'] = [[[125, 110], [650, 630]], [[623, 120], [118, 639]]];
+  const divide: SquareSubmission['strokes'] = [[[370, 135]], [[111, 401], [678, 401]], [[360, 620]]];
+  const ink = [times, equal, left, left, divide, right, left, equal];
+  circles.items.forEach((s, i) => { s.strokes = ink[i]; });
+  await circles.save(circles.items);
+  let query = '';
+  const conflict = await circles.submit(circles.items, async ({ prompt }) => {
+    query = prompt;
+    return seen('×\n=\n>\n<\n÷\n＞\n＜\n＝');
+  });
+  assert.match(query, /圆圈内.*符号/);
+  assert.match(query, /共8行/);
+  assert.equal(conflict.verdict, 'unclear', '写的是小于号，模型照算式改成大于号，不能凭猜出的答案发章');
+  assert.deepEqual(conflict.corrections, [circles.ids[2]]);
+  assert.equal(conflict.passed.length, 7, '等号两条水平线是有效笔迹');
+  assert.equal(conflict.medal, false);
+  const changed = circles.items[2];
+  const wrong = await circles.submit([changed], async () => seen('＜'));
+  assert.equal(wrong.verdict, 'retry');
+  assert.match(gradeComment(circles.rule, wrong, [changed])!, /第一行第三个圈/);
+  changed.strokes = right;
+  await circles.save([changed]);
+  assert.equal((await circles.submit([changed], async () => seen('>'))).medal, true);
+  assert.equal(squareRule(original('97-2', signs.slice().reverse()), '97-2'), undefined);
+
+  const units = await exercise('97-6', ['米', '厘米', '厘米', '厘米', '米']);
+  await units.save(units.items);
+  const swap = await units.submit(units.items, async () => seen('m\ncm\n米\n厘米\n厘米'));
+  assert.deepEqual(swap.corrections, [units.ids[2], units.ids[4]]);
+  assert.match(gradeComment(units.rule, swap)!, /手掌宽的单位/);
+  assert.equal(swap.medal, false);
+  const fix = [units.items[2], units.items[4]];
+  const accepted = await units.submit(fix, async ({ prompt }) => {
+    query = prompt;
+    return seen('厘米\n米');
+  });
+  assert.match(query, /手掌宽 7.*单位[\s\S]*旗杆高 13/);
+  assert.doesNotMatch(query, /身高/);
+  assert.equal(accepted.medal, true);
+  const sums = await exercise('97-3', ['55', '80', '78', '54', '8', '16']);
+  await sums.save(sums.items);
+  const carry = await sums.submit(sums.items, async () => seen('55\n80\n78\n54\n18\n16'));
+  assert.deepEqual(carry.corrections, [sums.ids[4]]);
+  assert.match(gradeComment(sums.rule, carry)!, /第五道算式/);
+  const compare = await exercise('97-4', ['2', '2']);
+  await compare.save(compare.items);
+  assert.equal((await compare.submit(compare.items, async () => seen('2\n2'))).medal, true);
+  const measurement = await exercise('97-5', ['4', '9']);
+  await measurement.save([measurement.items[1]]);
+  const lower = await measurement.submit([measurement.items[1]], async () => seen('9'));
+  assert.deepEqual(lower.passed, [measurement.ids[1]]);
+  assert.equal(lower.medal, false);
+  await measurement.save([measurement.items[0]]);
+  assert.equal((await measurement.submit([measurement.items[0]], async () => seen('4'))).medal, true);
+}
+
 try {
+  await measuredPractice();
   await reviewPractice();
   const band = await exercise('86-1', '2 8 8 4 4 4 8 2 2 16 1 1'.split(' '));
   const first = ['2', '8', '8'];

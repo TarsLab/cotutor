@@ -282,9 +282,11 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice') {
     const kind = answerKind(zone, cell);
     const label = task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
-      kind === 'fact' ? '分类表的名称' : kind === 'character' ? '运算符' :
+      kind === 'fact' ? '分类表的名称' : kind === 'character' ? (spec?.layout === 'practice' && spec.task === 'symbols' ? '圆圈里的符号' : '运算符') :
       kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';
     note += '第' + (group + 1) + '组第' + (active + 1) + '处，当前是' + label + '。';
+    if (spec?.layout === 'practice' && spec.task === 'measure')
+      note += '孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
     const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];
     if (hasQuestionPair(zone, cell)) {
       const text = decodeOral(ink);

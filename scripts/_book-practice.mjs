@@ -1,5 +1,5 @@
 /**
- * 两页复习题从原书进入，用模拟笔迹写答卷。听写的问题和计算、连线和手写共用整卷。
+ * 复习题从原书进入，用模拟笔迹写答卷。听写的问题和计算、连线和手写共用整卷。
  * 手动改连后只核对端点，不要求识图替身再读旧数字。
  */
 import assert from 'node:assert/strict';
@@ -16,6 +16,11 @@ const values = {
   '95-2': ['分类','一位数','两位数','张数','9','11'],
   '96-1': ['24','3','×','8','24','4','24','÷','6','4','6','24','÷','4','6'],
   '96-2': ['3','4','6','32','35','16','9','8','5','8'],
+  '97-1': ['6','63','20','18','5', '36','6','45','5','24', '42','48','6','23','23'],
+  '97-2': ['×','＝','＞','＜','÷','＞','＜','＝'],
+  '97-3': ['55','80','78','54','8','16'],
+  '97-4': ['2','2'], '97-5': ['4','9'],
+  '97-6': ['米','厘米','厘米','厘米','米'],
 };
 export function practiceAnswers(zone) {
   const written = values[zone];
@@ -25,7 +30,7 @@ export function practiceAnswers(zone) {
   return [written.join('\n'), ...(zone === '95-1' ? [JSON.stringify({ rows: [life] })] : [])];
 }
 
-async function rotate(page, pad) {
+async function rotate(page, pad, check) {
   const original = page.viewportSize();
   const fields = pad.locator('.bk-page-field:has(path)');
   const before = await fields.count();
@@ -43,7 +48,61 @@ async function rotate(page, pad) {
     }), '转屏后完整保留当前格在白板上方');
     assert.ok(await pad.locator('.bk-lesson-question').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     assert.equal(await fields.count(), before, '转屏保留笔迹');
+    if (check) await check();
   }
+}
+
+async function measure(page, pad, shot, row) {
+  const ruler = pad.locator('.bk-measure-ruler');
+  const segment = pad.locator('.bk-measure-segment path').nth(row);
+  const box = await ruler.boundingBox(), line = await segment.boundingBox();
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const to = { x: from.x - 14, y: line.y + box.height / 2 + 21 };
+  const top = () => pad.locator('.bk-lesson-question').evaluate(e => e.scrollTop);
+  const before = await top();
+  assert.equal(await ruler.getAttribute('data-row'), String(row - 1));
+  if (page.context().browser().browserType().name() === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      for (let i = 0; i <= 6; i++) {
+        const x = from.x + (to.x - from.x) * i / 6, y = from.y + (to.y - from.y) * i / 6;
+        if (row) await cdp.send('Input.dispatchMouseEvent', { type: i ? 'mouseMoved' : 'mousePressed',
+          pointerType: 'pen', x, y, button: i ? 'none' : 'left', buttons: 1, force: .6 });
+        else await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] });
+      }
+      if (row) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', pointerType: 'pen', button: 'left', ...to });
+      else await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await cdp.detach(); }
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.mouse.up();
+  }
+  await pad.locator('.bk-measure-ruler[data-row="' + row + '"]').waitFor();
+  assert.equal(await top(), before, '从尺子上起手不滚卷面');
+  assert.equal(await pad.locator('.bk-page-field:has(path)').count(), row, '拖尺不代填，也不擦掉上一空');
+  const aligned = async () => {
+    // Chromium 对 SVG path 的外框会算进笔画边缘。量的是端点的中心，和刻度线用相同的屏幕坐标。
+    const rect = await segment.evaluate(path => {
+      const { x, y, width, height } = path.getBBox();
+      const transform = path.getScreenCTM();
+      const left = new DOMPoint(x, y + height / 2).matrixTransform(transform);
+      const right = new DOMPoint(x + width, y + height / 2).matrixTransform(transform);
+      return { left: left.x, right: right.x, y: left.y };
+    });
+    for (const n of [0, Number(values['97-5'][row])]) {
+      const mark = await ruler.locator('span').nth(n).evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.x + box.width / 2;
+      });
+      assert.ok(Math.abs(mark - (n ? rect.right : rect.left)) < 2, '线段端点和读数保持同一比例 ' + JSON.stringify({ n, mark, rect }));
+    }
+    assert.ok(await ruler.evaluate(el => el.getBoundingClientRect().y) > rect.y, '读数时尺子不压在线段上');
+  };
+  await aligned();
+  await rotate(page, pad, aligned);
+  await shot('97-5-量线段' + row);
 }
 
 async function match({ page, pad, shot, eraser, q, groups, open }) {
@@ -95,7 +154,10 @@ export async function practicePaper(args) {
   const links = zone === '96-2';
   const fields = links ? ids.filter((_, i) => i % 2 === 0) : ids;
   if (zone !== '95-1') assert.equal(await pad.locator('.bk-blank-zoom').getAttribute('data-cell'), fields[0]);
-  for (const [i, value] of values[zone].entries()) await writeBlank(page, pad, fields[i], value);
+  for (const [i, value] of values[zone].entries()) {
+    if (zone === '97-5') await measure(page, pad, shot, i);
+    await writeBlank(page, pad, fields[i], value);
+  }
   if (zone === '95-1') {
     const question = pad.locator('.bk-lesson-oral');
     await question.fill(life.question);

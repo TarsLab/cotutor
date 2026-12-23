@@ -40,13 +40,19 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
   });
   const blanks = zones.flatMap(zone => {
     const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone);
-    return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id) })) : [];
+    return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
+      lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
-  for (const { id, response } of blanks) {
+  for (const { id, response, lengthUnit } of blanks) {
     const cell = byId.get(id);
-    if (cell) byId.set(id, { ...cell, response });
+    if (!cell) continue;
+    // 印刷括号的文字框可能只覆盖半行，按原中心给两个字留出同样的位置。
+    if (lengthUnit) {
+      const [l, t, r, b] = cell.box, x = (l + r) / 2, y = (t + b) / 2;
+      byId.set(id, { ...cell, response, box: [x - 22.5, y - 15.5, x + 22.5, y + 15.5] });
+    } else byId.set(id, { ...cell, response });
   }
   for (const line of lines) {
     if (!line.every(id => byId.has(id))) continue;

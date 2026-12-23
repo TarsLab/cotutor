@@ -6,14 +6,64 @@ import { z } from 'zod';
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { multiplicationFact } from '../../schema/book-lesson-story.ts';
-import { matchExpressions, matchRhymes, practiceExpressions, sortCards } from '../../schema/book-practice.ts';
+import { knifeCm, matchExpressions, matchRhymes, mixedExpressions, pencilCm, practiceExpressions, segmentCm, sortCards, symbolPairs } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
+import type { BookInk } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import type { AnswerSheet } from './book-hand-in.ts';
 import { evaluate, type RowResult } from './book-reasoning-grade.ts';
+import { inkBounds } from './book-work-image.ts';
+
+// 有等号时补运算符，其他圆圈比较两边的值。印刷的数和示范要分别核对。
+function missingSign([left, right]: [string, string]) {
+  const [operand, target] = right.split('=');
+  if (target !== undefined) {
+    const valid = ['×', '÷'].filter(op => evaluate(left + op + operand, true) === Number(target));
+    return valid.length === 1 ? valid[0] : '';
+  }
+  const a = evaluate(left, true), b = evaluate(right, true);
+  if (a === undefined || b === undefined) return '';
+  return a === b ? '＝' : a > b ? '＞' : '＜';
+}
+
+// 只核对清楚的笔形，不看标准答案。尤其防止看见两边的算式后，识图把写反的尖角自动调正。
+function clearSign(ink: BookInk['ink']) {
+  const { l, r, t, b } = inkBounds(ink);
+  const w = r - l, h = b - t;
+  if (w < 40 || h < 25) return;
+  const bars = ink.map(s => inkBounds([s]));
+  const horizontal = bars.filter(p => p.r - p.l >= w * .65 && p.b - p.t <= h * .25);
+  if (bars.length === 2 && horizontal.length === 2) return '＝';
+  if (bars.length === 3 && horizontal.length === 1) {
+    const [line] = horizontal, dots = bars.filter(p => p.r - p.l < w * .32 && p.b - p.t < h * .3);
+    if (dots.some(p => p.b < line.t) && dots.some(p => p.t > line.b)) return '÷';
+  }
+  if (bars.length === 2 && bars.every(p => p.r - p.l > w * .65 && p.b - p.t > h * .7)) {
+    const slopes = ink.map(s => (s.at(-1)![0] - s[0][0]) * (s.at(-1)![1] - s[0][1]));
+    if (slopes[0] * slopes[1] < 0) return '×';
+  }
+  if (ink.length > 2) return;
+  const points = ink.flat();
+  const ends = points.filter(([, y]) => y < t + h * .18 || y > b - h * .18);
+  const middle = points.filter(([, y]) => Math.abs(y - (b + t) / 2) < h * .21);
+  if (ends.every(([x]) => x < l + w * .45) && middle.some(([x]) => x > l + w * .9)) return '＞';
+  if (ends.every(([x]) => x > l + w * .55) && middle.some(([x]) => x < l + w * .1)) return '＜';
+}
+
+export function readPracticeSign(text: string, ink: BookInk['ink']) {
+  const sign = ({ '=': '＝', '>': '＞', '<': '＜', x: '×', X: '×', '×': '×', '÷': '÷' } as Record<string, string>)[text];
+  if (typeof sign !== 'string') return '?';
+  const shape = clearSign(ink);
+  return shape && shape !== sign ? '?' : sign;
+}
 
 function examples(plan: PracticePlan): string[] {
   switch (plan.task) {
+    case 'symbols': return symbolPairs.map(missingSign);
+    case 'mixed': return mixedExpressions.map(expr => String(evaluate(expr, true)));
+    case 'compareLengths': return [pencilCm - knifeCm, pencilCm - knifeCm].map(String);
+    case 'measure': return segmentCm.map(String);
+    case 'lengthUnits': return ['米', '厘米', '厘米', '厘米', '米'];
     case 'factsLife': return [...practiceExpressions.map(expr => String(evaluate(expr, true))), '自拟乘除问题', '相应答数'];
     case 'classify': return ['类别', '一位数', '两位数', '张数', '9', '11'];
     case 'sachets': return ['24', '8', '×', '3', '24', '4', '24', '÷', '6', '4', '6', '24', '÷', '4', '6'];
@@ -27,7 +77,7 @@ function examples(plan: PracticePlan): string[] {
 
 export function practiceAnswers(plan: PracticePlan, writes: { at: string; text: string }[]) {
   const expected = examples(plan), ids = plan.groups.flat(), printed = printedCells(plan);
-  if (ids.length !== expected.length || expected.includes('-1') || expected.includes('undefined') ||
+  if (ids.length !== expected.length || expected.some(s => !s || s === '-1' || s === 'undefined') ||
       writes.length !== printed.length || printed.some(id => writes.find(w => w.at === id)?.text !== expected[ids.indexOf(id)])) return;
   return expected;
 }

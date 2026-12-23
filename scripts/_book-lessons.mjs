@@ -58,7 +58,7 @@ const rows = {
 const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
-    if (practicePlan(z)) return practiceAnswers(z);
+    if (practicePlan(z) || z === '97-1') return practiceAnswers(z);
     if (connectionPlan(z)) return z === '94-2' ? productAnswers() : [];
     if (n === 89 || n === 90) return reviewAnswers(z);
     if (studyPlan(z)) return studyAnswers(z);
@@ -80,6 +80,8 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '97-1': [210, 69], '97-2': [380, 226], '97-3': [227, 318],
+  '97-4': [437, 441], '97-5': [275, 690], '97-6': [259, 799],
   '95-1': [386, 121], '95-2': [227, 574], '96-1': [270, 218], '96-2': [515, 646],
   '91-1': [514, 380], '91-2': [486, 790], '92-1': [492, 230], '92-2': [439, 533],
   '93-1': [247, 245], '93-2': [570, 720], '94-1': [491, 224], '94-2': [407, 399],
@@ -622,7 +624,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
-    if (practicePlan(zone)) {
+    if (practicePlan(zone) || zone === '97-1') {
       await practicePaper({ page, pad, shot, q, open, groups, eraser });
       await pad.locator('.bk-page-close').tap();
       await medal(zone).waitFor({ state: 'attached' });

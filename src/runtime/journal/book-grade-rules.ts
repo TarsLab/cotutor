@@ -113,11 +113,18 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   const review = reviewPlan(rule.zone);
   const connection = connectionPlan(rule.zone);
   const practice = practicePlan(rule.zone);
-  if (first && practice && result.verdict === 'retry') {
+  if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
     const index = gradingRows(rule.zone).flat().indexOf(first);
     const where = practice.task === 'sachets' ? '第' + num(1 + Math.floor(index / 5)) + '问的' + (index % 5 ? '算式' : '答数')
       : practice.task === 'matchFacts' ? (index < 10 ? '左' : '右') + '边第' + num(1 + Math.floor(index % 10 / 2)) + '道的' + (index % 2 ? '连线' : '得数')
-      : practice.task === 'factsLife' ? '第' + num(index + 1) + '道算式的得数' : '分类表';
+      : practice.task === 'classify' ? '分类表'
+      : practice.task === 'lengthUnits' ? ['身高的第一个单位', '身高的第二个单位', '手掌宽的单位', '一步长的单位', '旗杆高的单位'][index]
+      : practice.task === 'symbols' ? '第' + num(1 + Math.floor(index / 4)) + '行第' + num(1 + index % 4) + '个圈里的符号'
+      : practice.task === 'measure' ? (index ? '下面' : '上面') + '这条线段的长度'
+      : practice.task === 'compareLengths' ? (index ? '铅笔比小刀长多少' : '小刀比铅笔短多少') + '的答数'
+      : practice.task === 'factsLife' && index >= 10 ? '生活题'
+      : '第' + num(index + 1) + '道算式的得数';
+    if (result.verdict === 'unclear') return where + '没看清，暂时没法批完。';
     return where + '需要订正。' + note(rule.feedback?.retry);
   }
   if (first && connection?.task === 'products') {

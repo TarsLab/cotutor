@@ -56,6 +56,7 @@ function picture(zone: string, group: number): Illustration | undefined {
   if (spec?.layout === 'practice' && !group) {
     if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
     if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
+    if (spec.task === 'compareLengths') return ['铅笔、小刀和厘米尺', 318, 416, 698, 532];
   }
   const review = reviewPlan(zone);
   if (review && !group) {
@@ -382,7 +383,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         {wholeGroup(zone) && !plan && !writtenTask && <div className="bk-lesson-equation">
           {field(index)}{blank(division ? '÷' : '×')}{field(index + 1)}{blank('=')}{field(index + 2)}
         </div>}
-        {spec?.layout === 'arithmetic' && <div className="bk-lesson-facts bk-arithmetic">{ids.map((id, i) => {
+        {spec?.layout === 'arithmetic' && <div className="bk-lesson-facts bk-arithmetic" data-cols={ids.length}>{ids.map((id, i) => {
           const expr = spec.expressions[groups.flat().indexOf(id)];
           return <div key={id}>{blank(expr.replace('-', '−') + ' =')}{field(i)}</div>;
         })}</div>}

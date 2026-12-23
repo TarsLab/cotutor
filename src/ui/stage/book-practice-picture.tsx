@@ -3,7 +3,8 @@
  * 每幅定格只取当前小问和已演示的步骤，卷面上孩子自己的答案不参加绘制。
  */
 import { matchExpressions, matchRhymes, practiceExpressions, sortCards } from '../../schema/book-practice.ts';
-import { cardAt, dishX, dotX, factAt, matchRoute, rowY, sachetAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
+import { cardAt, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetAt, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
+import { LengthIllustration } from './book-length-picture.tsx';
 
 const ink = '#163e4b', green = '#08766d', mint = '#d5f3eb', warm = '#ae4c0e', honey = '#ffedc9';
 type Progress = { index: number; step: number; fraction: number };
@@ -160,6 +161,70 @@ function Matching({ index, step, fraction }: Progress) {
   </>;
 }
 
+function Symbols({ index, step, fraction }: Progress) {
+  const { left, right, value, operation, mark, source } = symbolAt(index);
+  const t = progress(step, fraction, 1);
+  const options = operation ? [['×', 284], ['÷', 516]] as const : [['>', 230], ['=', 400], ['<', 570]] as const;
+  return <g fontSize="60" fill={ink}>
+    <circle cx="400" cy="84" r="55" fill={t === 1 ? mint : 'white'} stroke={green} strokeWidth="3"/>
+    {operation ? <>
+      <text x="248" y="105">{left}</text>
+      <text x="514" y="105">{right.split('=')[0]}</text>
+      <rect x="547" y="42" width="84" height="84" fill={honey} rx="16"/>
+      <text x="589" y="105" fill={warm}>=</text>
+      <text x="693" y="105">{right.split('=')[1]}</text>
+    </> : <>
+      <rect x="110" y="38" width="208" height="92" fill={mint} rx="18"/>
+      <text x="214" y="105" fill={green}>{left}</text>
+      <path d="M130 128H298" fill="none" stroke={green} strokeWidth="6" strokeLinecap="round"
+        pathLength="1" strokeDasharray={step ? '1 0' : Math.max(fraction, 0) + ' 1'}/>
+      <text x="586" y="105">{right}</text>
+      {step > 0 && <text x="214" y="189" fontSize="49" fill={green}>{value}</text>}
+    </>}
+    {step === 1 && options.map(([symbol, x]) => <g key={symbol} transform={at(x, 264)}>
+      <rect x="-59" y="-51" width="118" height="102" rx="22" fill={symbol === mark ? honey : '#e8f0f2'}/>
+      {(symbol !== mark || t < 0) && <text y="2" fill={symbol === mark ? warm : ink}>{symbol}</text>}
+    </g>)}
+    {t >= 0 && <text x={mix(source, 400, t)} y={mix(266, 105, t)} fill={warm}>{mark}</text>}
+    {step > 1 && <text x="400" y="277" fontSize="52" fill={green}>
+      {operation ? left + ' ' + mark + ' ' + right : value + ' ' + mark + ' ' + right}
+    </text>}
+  </g>;
+}
+
+function Mixed({ index, step, fraction }: Progress) {
+  const { a, b, first, sign, extra, jumps } = mixedAt(index);
+  const direction = sign === '-' ? -1 : 1;
+  const point = (x: number, value: number) => <g transform={at(x, 244)}>
+    <circle r="45" fill={mint}/><text y="17" fill={green} fontSize="48">{value}</text>
+  </g>;
+  return <g fontSize="56" fill={ink}>
+    <rect x="126" y="23" width="248" height="94" fill={mint} rx="22"/>
+    <text x="250" y="90" fill={green}>{a} × {b}</text>
+    <path d="M145 115H355" fill="none" stroke={green} strokeWidth="6" strokeLinecap="round"
+      pathLength="1" strokeDasharray={step ? '1 0' : Math.max(fraction, 0) + ' 1'}/>
+    <text x="491" y="90">{sign} {extra}</text>
+    {step > 0 && <>
+      {point(jumps[0].from, first)}
+      {jumps.map(({ from, to, d, n }, j) => {
+        const t = progress(step, fraction, j + 1);
+        const current = step === j + 1;
+        if (step <= j) return null;
+        return <g key={j}>
+          <text x={(from + to) / 2} y="189" fontSize="42" fill={current ? warm : green}>{sign} {d}</text>
+          <path d={'M' + (from + direction * 48) + ' 244H' + (to - direction * 48)}
+            fill="none" stroke={current ? '#a7c2c4' : green} strokeWidth="5" strokeLinecap="round"/>
+          {t >= 0 && <path d={'M' + (from + direction * 48) + ' 244H' + mix(from + direction * 48, to - direction * 48, t)}
+            fill="none" stroke={green} strokeWidth="6" strokeLinecap="round"/>}
+          {t === 1 && <path transform={at(to - direction * 48, 244)} d={'M' + (-14 * direction) + ' -12L0 0L' + (-14 * direction) + ' 12'}
+            stroke={green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
+          {t === 1 ? point(to, n) : <circle cx={to} cy="244" r="44" fill={honey}/>}
+        </g>;
+      })}
+    </>}
+  </g>;
+}
+
 export function PracticeIllustration({ picture, step, fraction }: { picture: PracticePicture; step: number; fraction: number }) {
   const props = { index: picture.index, step, fraction };
   switch (picture.task) {
@@ -167,5 +232,8 @@ export function PracticeIllustration({ picture, step, fraction }: { picture: Pra
     case 'classify': return <Classification {...props}/>;
     case 'sachets': return <Sachets {...props}/>;
     case 'matchFacts': return <Matching {...props}/>;
+    case 'symbols': return <Symbols {...props}/>;
+    case 'mixed': return <Mixed {...props}/>;
+    case 'measure': case 'compareLengths': case 'lengthUnits': return <LengthIllustration {...props} task={picture.task}/>;
   }
 }

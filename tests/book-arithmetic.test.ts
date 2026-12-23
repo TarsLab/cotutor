@@ -1,4 +1,4 @@
-/** 第 84、89 页的两张口算表用相同流程。核对版面次序、讲稿、示范和交卷的位置。 */
+/** 第 84、89、97 页的三张口算表用相同流程。核对版面次序、讲稿、示范和交卷的位置。 */
 import assert from 'node:assert/strict';
 import { squareRule } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
@@ -60,6 +60,7 @@ function verify(id: string, expected: number[]) {
   assert.match(activityProblems(q).join(), /跟学顺序/);
 }
 verify('84-2', [7, 9, 8, 19, 7, 28, 48, 9, 27, 7, 9, 6]);
+verify('97-1', [6, 63, 20, 18, 5, 36, 6, 45, 5, 24, 42, 48, 6, 23, 23]);
 verify(other, [8, 7, 45, 6, 56, 5, 9, 60, 5, 21, 4, 7]);
 assert.match(lessonFrames(other, PAGE_STARTS[other][4])[1].speech, /四和四.*六十/);
 assert.match(lessonFrames('84-2', template.starts[8])[1].speech, /二和七.*二十/);

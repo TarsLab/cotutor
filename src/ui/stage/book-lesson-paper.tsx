@@ -12,6 +12,7 @@ import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
+import { RelationPaper } from './book-relation-paper.tsx';
 import { PracticePaper } from './book-practice-paper.tsx';
 import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
@@ -53,6 +54,10 @@ const arithmetic: Record<string, string[]> = {
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'relations' && !group) {
+    if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
+    if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
+  }
   if (spec?.layout === 'practice' && !group) {
     if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
     if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
@@ -135,12 +140,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
   const spec = bookPlan(zone), track = trackPlan(zone);
   const practice = spec?.layout === 'practice' ? spec : undefined;
+  const relation = spec?.layout === 'relations' ? spec : undefined;
+  const asking = relation?.model.kind === 'ask';
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const linkCell = (id: string) => linkIds.includes(id);
   const review = reviewPlan(zone), operation = review?.operation;
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
-  const fingers = reasoning?.task === 'fingers', pose = hasQuestionPair(zone);
+  const fingers = reasoning?.task === 'fingers', pose = asking || hasQuestionPair(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3' || track?.layout === 'lotus';
   const ids = groups.flat();
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
@@ -226,7 +233,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     edit();
     input.save(id, strokes);
     const row = groups[groupOf(id)];
-    select(strokes.length ? row[1] : row[0]);
+    select(strokes.length && row.length > 1 ? row[1] : row[0]);
   };
   const answer = (cell: string) => card ? oral ? encodeOral(oral.trim()) : at(cell)
     : pose && decodeOral(at(cell)) && !decodeOral(at(cell)).trim() ? [] : at(cell);
@@ -257,7 +264,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       : practice?.task === 'cars' ? '我在看你的两张分类表…'
       : practice?.task === 'poultry' ? '我在看你的算式、问题和解答…'
       : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
-      : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
+      : asking ? '我在看你的问题…' : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';
     const fields = matching ? groups.map(row => row[0]) : ids;
     const result = await submit(checking, () => grade.submitGroup(items, operation ? undefined : capturePaper(root, fields), undefined, oral || undefined));
@@ -412,7 +419,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const zoom = desk.zoom;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task} data-sheet={sheet} data-feedback={reply?.state}
+    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind} data-sheet={sheet} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -430,6 +437,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : relation ? <div className="bk-lesson-stem bk-relation-paper">
+          <RelationPaper plan={relation} groups={groups} field={fieldAt} illustrate={() => illustration(0)}
+            disabled={pending} at={at} change={change} openAnswer={grade.openAnswers?.[ids.at(-1)!]}/>
+        </div>
         : practice ? <div className="bk-lesson-stem">
           <PracticePaper plan={practice} groups={groups} ids={ids} field={fieldAt} illustrate={() => illustration(0)}
             {...gesture} blocked={pending} pencil={pencil} edit={() => { edit(); desk.close(); }} at={at} change={change}

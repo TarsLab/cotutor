@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import { relationLayout } from './book-relations.ts';
 import { printedProductCount } from './book-connections.ts';
 import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
@@ -11,6 +12,11 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type RelationPlan = Extract<CompiledActivity, { layout: 'relations' }>;
+export function relationPlan(zone: string): RelationPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'relations') return p;
+}
 export type PracticePlan = Extract<CompiledActivity, { layout: 'practice' }>;
 export function practicePlan(zone: string): PracticePlan | undefined {
   const p = bookPlan(zone);
@@ -51,7 +57,8 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
 /** 自拟问题与答数分两格，必须成对交给老师。 */
 export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
-  if (plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry'))
+  if ((plan?.layout === 'practice' && (plan.task === 'factsLife' || plan.task === 'poultry')) ||
+      (plan?.layout === 'relations' && plan.model.kind === 'shop'))
     return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
 }
@@ -87,6 +94,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'relations') return relationLayout(p.model).rows.flat()[index];
   if (p.layout === 'practice') {
     if (p.task === 'symbols') return 'character';
     if (p.task === 'lengthUnits') return 'unit';

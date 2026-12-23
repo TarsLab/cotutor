@@ -1,0 +1,29 @@
+/* 数量关系题的原条件和独立答卷。窄屏上的算式可独占一行，口述问题沿用整行回显。 */
+.bk-relation-paper {
+  display:flex; flex-direction:column; text-align:center; gap:clamp(10px,1.8vh,24px);
+  padding-bottom:2em; text-wrap:pretty;
+}
+.bk-relation-tags,.bk-relation-price,.bk-relation-work {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.36em;
+}
+.bk-relation-tags { gap:.7em; color:#175e62; }
+.bk-relation-tags span { white-space:nowrap; border-bottom:2px solid #b6dcd2; padding-inline:.2em; }
+.bk-relation-price { column-gap:1.4em; }
+.bk-relation-work { margin-bottom:.35em; }
+.bk-relation-expr { width:min(13em,96%); }
+.bk-relation-expr .bk-blank-target { width:100%; height:calc(var(--blank) * 1.2); }
+.bk-relation-rules {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); justify-items:center;
+  width:min(100%,30em); margin:auto; gap:var(--gap);
+}
+.bk-relation-rules .bk-blank-target { max-width:100%; }
+.bk-relation-rules .bk-reason-line { gap:.15em; }
+.bk-relation-paper .bk-lesson-equation { gap:.24em; }
+.bk-relation-split .bk-blank-target:nth-child(2) { border-radius:50%; }
+.bk-relation-split .bk-lesson-gap .bk-blank-target { box-shadow:none; }
+.bk-relation-paper .bk-pose { grid-template-columns:minmax(0,1fr); }
+@media (max-width:600px) {
+  .bk-relation-work > .bk-blank-target,.bk-relation-rules .bk-reason-line .bk-blank-target { width:2.45em; }
+  .bk-relation-paper .bk-relation-split { gap:.12em; font-size:1em; }
+  .bk-relation-split .bk-blank-target { width:min(10.75vw,var(--blank)); }
+}

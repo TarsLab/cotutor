@@ -7,7 +7,8 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { reflectionRows } from '../../schema/book-relation-steps.ts';
+import { relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -39,7 +40,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
       lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
   });
@@ -69,7 +70,7 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && !passed.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) ||
+  if (parts.length && !passed.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
     practicePlan(parts[0].zone) && !parts[0].cells.length)) return parts[0];
   if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
@@ -132,7 +133,7 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
 /** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */
 export function PageMarks({ questions, squares, ink, written, earned, onLearn, onWrite }: {
   questions: Question[]; squares?: BookGuideArea; ink?: BookInk['cells']; written: (zone: string) => boolean; earned: (zone: string) => boolean;
-  onLearn: (zone: string) => void; onWrite: (zone: string) => void;
+  onLearn: (zone: string, start?: number) => void; onWrite: (zone: string) => void;
 }) {
   const areas = questions.map(q => q.area);
   if (squares) areas.push(squares);
@@ -152,6 +153,18 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
         onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
       </button>;
+    })}
+    {questions.map(({ area, zone, parts }) => {
+      if (relationPlan(zone)?.model.kind !== 'reflection') return null;
+      // 在页边选行，不挡原书右侧涂花和下方自由书写。题号与各行都可单独收起。
+      return [...reflectionRows, '还想练习什么', '写下下一步的打算'].map((label, i) =>
+        <button key={zone + '/' + i} type="button" className="bk-reflection-row" data-row={i}
+          style={{ top: area.top + area.sy * (i < reflectionRows.length ? 289 + 40.25 * i : i === 9 ? 672 : 734) }}
+          aria-label={label + '，想一想'} onPointerDown={e => e.stopPropagation()}
+          onClick={() => onLearn(zone, parts[i + 1].start)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/>
+            <path d="M9 6.5 17 12 9 17.5Z" fill="#167699"/></svg>
+        </button>);
     })}
     {questions.map(({ area, zone }) => {
       const row = area.regions[0]?.box;

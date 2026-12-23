@@ -54,7 +54,7 @@ if (option === '--check') {
     ({ ...q, label: q.id, children: children?.map(unpack) });
   const covered = new Set<number>();
   let papers = 0, positions = 0;
-  for (const lesson of content.lessons.filter(l => !l.parent && l.kind === 'lesson')) {
+  for (const lesson of content.lessons.filter(l => !l.parent)) {
     const pages = bookPages(lesson.pages.join('-'));
     if (!pages.length) throw new Error(lesson.title + '：整课页数超出打开范围');
     const items = [...rows.values()].filter(q => pages.includes(q.page));

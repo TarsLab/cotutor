@@ -30,3 +30,12 @@
 }
 /* 短题整页让出题号所在的一边。两种惯用手都要能分别点到题号与铅笔。 */
 .bk-page-pencil[data-right-margin=true] { left:946px; margin-top:0; }
+
+/* 自评页行高约为原纸高度的 4%。播放按钮与行对齐，放在老师头像对侧的页边，给涂花留出空间。 */
+.bk-reflection-row {
+  position:absolute; z-index:4; left:946px; width:74px; height:52px; transform:translate(-50%,-50%);
+  border:0; padding:0; background:transparent; cursor:pointer; display:grid; place-items:center;
+}
+.kt-hand-left .bk-reflection-row { left:54px; }
+.bk-reflection-row svg { width:clamp(28px,calc(28px * var(--inv,1)),44px); filter:drop-shadow(0 1px 2px #18476244); }
+.bk-reflection-row:active svg { transform:scale(.92); }

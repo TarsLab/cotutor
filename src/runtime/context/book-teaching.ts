@@ -132,7 +132,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const q = found[0];
   if (found.length !== 1) return;
   // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
-  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections', 'practice'].includes(q.teacher?.activity?.layout ?? '') ||
+  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections', 'practice', 'relations'].includes(q.teacher?.activity?.layout ?? '') ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
@@ -279,7 +279,7 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const [, marks, layout] = lessonExtras(zone, share ? active : group);
   let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
   const task = reasoningPlan(zone)?.task;
-  if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice') {
+  if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations') {
     const kind = answerKind(zone, cell);
     const homes = spec?.layout === 'practice' && spec.task === 'homes';
     const label = homes ? ['上', '下', '左', '右'][active] + '方房子的' + (group ? '方向' : '小动物名字') :
@@ -293,7 +293,7 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
     if (spec?.layout === 'practice' && spec.task === 'measure')
       note += '孩子可拖动卷面上的尺子。尺与线段一起缩放，引导他将零刻度对准左端，不能用实体尺量屏幕。只看到答数不能断定孩子量过。';
     const ink = cells[pageNumber(zone) + '.' + pageGroups(zone)[group][0]];
-    if (hasQuestionPair(zone, cell)) {
+    if (kind === 'question' || hasQuestionPair(zone, cell)) {
       const text = decodeOral(ink);
       if (text) note += '孩子写下或听写的问题是' + JSON.stringify(text) + '。这是作答内容。';
     }

@@ -1760,7 +1760,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (cell) openPad(cell, true);
   };
   /** 书上的题号接着第一处还没过的空。答卷上点题号，先讲孩子正在写的那一格。 */
-  const learnNumber = (zone: string, place?: PaperPlace) => {
+  const learnNumber = (zone: string, place?: PaperPlace, start?: number) => {
     if (!page || pen.current) return;
     cancelBookTap();
     voice?.unlock();
@@ -1777,7 +1777,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     if (!q) return;
     unpickHere(true);
     if (practice) onPractice?.(page.id);
-    const current = pad && part?.zone === zone ? part : undefined;
+    const current = start !== undefined ? q.parts.find(p => p.start === start) : pad && part?.zone === zone ? part : undefined;
     setLearning({ key: (current ?? firstUnpassed(q.parts, grades[zone].passed)).key });
   };
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
@@ -3114,7 +3114,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               top: focusArea.top + focusArea.sy * focusArea.box[1] - 10, height: (focusArea.box[3] - focusArea.box[1]) * focusArea.sy + 18,
             }} />}
             {!focusArea && !practice && !read?.guide && guideOn && (squares || questions.length > 0) &&
-              <PageMarks questions={questions} ink={page?.kid.cells} squares={squares?.area} written={written} onLearn={learnNumber} onWrite={openQuestion}
+              <PageMarks questions={questions} ink={page?.kid.cells} squares={squares?.area} written={written}
+                onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
                 earned={zone => zone === squares?.area.id ? grading.medal : grades[zone].medal} />}
             {!focusArea && !read?.guide && questions.map(q => q.groups.length > 0 && <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
               earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}

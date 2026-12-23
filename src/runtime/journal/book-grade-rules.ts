@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { relationAnswers } from './book-relation-grade.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
@@ -9,7 +10,7 @@ import { operationPaper } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -53,9 +54,9 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
   }
   const practice = practicePlan(zone);
-  if (practice) {
+  if (practice || relationPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
-    if (practice.task === 'matchFacts') {
+    if (practice?.task === 'matchFacts') {
       const lines = missing.filter(id => rows.some(row => row[1] === id)).length;
       const left = [missing.length - lines, lines].map((n, i) => n ? count(n) + (i ? '条线' : '个得数') : '').filter(Boolean);
       return lead + '还差' + left.join('和') + '。';
@@ -216,7 +217,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -226,6 +227,8 @@ export function gradingRows(zone: string) {
 export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
   const connection = connectionPlan(zone);
   const practice = practicePlan(zone);
+  const relation = relationPlan(zone);
+  if (relation) return relation.groups.map(() => relation.model.kind === 'family' || relation.model.kind === 'split' ? 'square' : 'wide');
   if (practice) return practice.groups.map((row, i) => practice.task === 'classify' || practice.task === 'poultry' ||
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
@@ -352,16 +355,11 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
-  if (config.layout === 'practice') {
-    const expected = practiceAnswers(config, method.steps.flatMap(s => s.write ?? []));
-    return expected && { q, config, method, starts, expected };
-  }
-  if (config.layout === 'connections') {
-    const expected = connectionAnswers(config, method.steps.flatMap(s => s.write ?? []));
-    return expected && { q, config, method, starts, expected };
-  }
-  if (config.layout === 'review') {
-    const expected = reviewAnswers(config, method.steps.flatMap(s => s.write ?? []));
+  if (config.layout === 'relations' || config.layout === 'practice' || config.layout === 'connections' || config.layout === 'review') {
+    const writes = method.steps.flatMap(s => s.write ?? []);
+    const expected = config.layout === 'relations' ? relationAnswers(config, writes)
+      : config.layout === 'practice' ? practiceAnswers(config, writes)
+      : config.layout === 'connections' ? connectionAnswers(config, writes) : reviewAnswers(config, writes);
     return expected && { q, config, method, starts, expected };
   }
   if (config.layout === 'study') {
@@ -497,7 +495,7 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const complete = fields?.length === full.length;
   const operation = operationPaper(rule.zone);
   const review = reviewPlan(rule.zone);
-  if (operation ? !!fields : (practice || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
+  if (operation ? !!fields : (practice || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;

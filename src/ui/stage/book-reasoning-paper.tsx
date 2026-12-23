@@ -63,8 +63,8 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan, long }: Omit<Props, 'plan' | 'illustrate'> & {
-  plan?: Props['plan']; long?: boolean;
+export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan, long, label }: Omit<Props, 'plan' | 'illustrate'> & {
+  plan?: Props['plan']; long?: boolean; label?: string;
 }) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
@@ -78,7 +78,7 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
     onChange={e => change(ids[0], encodeOral(e.target.value))}/>;
   return <div className="bk-pose">
-    {plan?.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>我的问题</div>}
+    {plan?.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>{label ?? '我的问题'}</div>}
     <div className="bk-reason-line">
       {!text && field(0)}
       {!manual && (long ? <label className="bk-oral-block">
@@ -86,9 +86,9 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
       </label> : input)}
       {mark && !(long && text) && <span>{mark}</span>}
     </div>
-    <div className="bk-reason-line bk-open-answer">
+    {ids.length > 1 && <div className="bk-reason-line bk-open-answer">
       <span>答：</span>{field(1)}<span><span className="bk-open-unit" data-paper-nav="">{unit}</span>。</span>
-    </div>
+    </div>}
   </div>;
 }
 

@@ -10,6 +10,7 @@ import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
 import { connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { relationSteps, type RelationPicture } from './book-relation-steps.ts';
 import { practiceSteps, type PracticePicture } from './book-practice-steps.ts';
 import { studySteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
@@ -29,6 +30,7 @@ export type LessonPicture =
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
+  | RelationPicture
   | PracticePicture
   | ArithmeticPicture
   | TrackPicture
@@ -311,6 +313,20 @@ function dotFacts(rows: number, cols: number, index: number) {
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  const relation = bookPlan(part.zone);
+  if (relation?.layout === 'relations') {
+    const i = relation.starts.indexOf(part.start);
+    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    const m = relation.model;
+    if (m.kind === 'compare' && m.buy) {
+      if (!i) return [];
+      if (i === m.packs.length) return relation.groups.flat().map(id => relation.page + '.' + id);
+    }
+    // 补问题先辨认数量，再示范问句。自拟和仿写展示的是另一道例子。
+    if (m.kind === 'ask' && i !== 3 && i !== 5 ||
+        (m.kind === 'rules' || m.kind === 'shop') && i === relation.starts.length - 1) return [];
+    return part.cells;
+  }
   const connection = connectionPlan(part.zone);
   if (connection) return connectionReveal(connection, part, step);
   if (reviewPlan(part.zone) || practicePlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
@@ -373,6 +389,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'relations') return relationSteps(p, i);
   if (p?.layout === 'practice') return practiceSteps(p, i);
   if (p?.layout === 'review') return reviewSteps(p, i);
   if (p?.layout === 'connections') return connectionSteps(p, i);

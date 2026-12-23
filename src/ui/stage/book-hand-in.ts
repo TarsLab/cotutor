@@ -34,7 +34,7 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
   if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line,.bk-practice-chart')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
-  const circle = el.closest('.bk-practice-sum button:nth-child(2),.bk-practice-symbols');
+  const circle = el.closest('.bk-practice-sum button:nth-child(2),.bk-practice-symbols,.bk-relation-split button:nth-child(2)');
   const box = circle || el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
   if (box && !el.closest('.bk-division-line')) {
@@ -163,14 +163,16 @@ function paint(layers: Layer[], frame: DOMRect, ratio: number) {
 
 /** 提问附图在课本原图下面拼接，沿用当前课页与手写格的位置和宽度。 */
 export function lessonPaperShot(root: HTMLElement) {
-  const { layers } = paperLayers(root);
-  const frame = bounds(layers);
+  const { layers, cells } = paperLayers(root);
+  const frame = bounds(layers, cells);
   return paint(layers, frame, Math.min(1, 2048 / Math.max(frame.width, frame.height)));
 }
 
-function bounds(layers: Layer[]) {
-  const l = Math.min(...layers.map(a => a.rect.left)) - 12, r = Math.max(...layers.map(a => a.rect.right)) + 12;
-  const t = Math.min(...layers.map(a => a.rect.top)) - 12, b = Math.max(...layers.map(a => a.rect.bottom)) + 12;
+function bounds(layers: Layer[], cells: Map<string, DOMRect>) {
+  // 口述框按实际换行的文字绘制，短问句可能比整行输入区窄。图里也要容得下完整的作答框。
+  const rects = [...layers.map(layer => layer.rect), ...cells.values()];
+  const l = Math.min(...rects.map(a => a.left)) - 12, r = Math.max(...rects.map(a => a.right)) + 12;
+  const t = Math.min(...rects.map(a => a.top)) - 12, b = Math.max(...rects.map(a => a.bottom)) + 12;
   return new DOMRect(l, t, r - l, b - t);
 }
 
@@ -179,7 +181,7 @@ export function capturePaper(root: HTMLElement, ids: string[]): HandInPaper {
   // 从原书裁出的题图不能缺席。空白的 canvas 也有默认宽高，须等实际画完才能交卷。
   if (root.querySelector('.bk-lesson-crop:not([data-ready])')) throw new Error('题图尚未画完');
   const { layers, cells } = paperLayers(root);
-  const frame = bounds(layers);
+  const frame = bounds(layers, cells);
   const { left: l, top: t } = frame;
   const x = (v: number) => Math.round((v - l) / frame.width * 1000);
   const y = (v: number) => Math.round((v - t) / frame.height * 1000);

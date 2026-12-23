@@ -20,6 +20,8 @@ export function divisionPlan(zone: string): DivisionPlan | undefined {
 export function questionName(zone: string) {
   const p = bookPlan(zone);
   const plan = p?.layout === 'custom' ? undefined : p;
+  if (plan?.layout === 'relations' && plan.model.kind === 'contrast') return '想一想';
+  if (plan?.layout === 'relations' && plan.model.kind === 'reflection') return '自我评价';
   if ((plan?.layout === 'study' || plan?.layout === 'review' || plan?.layout === 'connections') && plan.kind === 'column') return plan.method;
   if (plan?.badge === '做' || (plan?.layout === 'multiples' && plan.motif === 'recall')) return '做一做';
   return zone === '74-2' || plan?.kind === 'column' ? '数学游戏'

@@ -1,0 +1,109 @@
+/**
+ * 数量关系的独立答卷。只印原题给的条件，孩子写的算式和答句分开保存。
+ * 根据算式提问只写问句，商店自拟题还要写答数，两种任务共用手写和口述入口。
+ */
+import type { RelationPlan } from '../../schema/book-activity.ts';
+import type { BookInk } from '../../schema/index.ts';
+import type { OpenAnswers } from '../../schema/book-squares.ts';
+import { Pose } from './book-reasoning-paper.tsx';
+import './book-relation-paper.css';
+
+type Props = {
+  plan: RelationPlan; groups: string[][]; disabled: boolean;
+  field(group: number, i: number): React.ReactNode;
+  illustrate(): React.ReactNode;
+  at(id: string): BookInk['ink']; change(id: string, ink: BookInk['ink']): void;
+  openAnswer?: OpenAnswers[string];
+};
+
+export function RelationPaper({ plan, field, illustrate, groups, at, change, disabled, openAnswer }: Props) {
+  const m = plan.model;
+  const pose = (group: number, label: string) => <Pose {...{ group, at, change, disabled, openAnswer, label }}
+    long ids={groups[group]} field={i => field(group, i)}/>;
+  const calculation = (group: number, prefix: string, unit: string, i = 0) =>
+    <div className="bk-relation-work">
+      <div className="bk-relation-expr">{field(group, i)}</div>
+      <div className="bk-reason-line"><span>{prefix}</span>{field(group, i + 1)}<span>{unit}。</span></div>
+    </div>;
+  switch (m.kind) {
+    case 'compare': return <>
+      {m.packs.map(([size, price], i) => <div className="bk-relation-price" key={size}>
+        <span>每包 {size} 双，{price} 元</span>
+        <div className="bk-reason-line">{m.buy ? '买 ' + m.buy + ' 双要' : '每双'}{field(0, i)}元</div>
+      </div>)}
+      <div className="bk-reason-line">我选每包 {field(1, 0)} 双的。</div>
+    </>;
+    case 'ask': {
+      const price = m.total / m.count;
+      return <>
+        <div>小红带了 {m.total} 元，正好买 {m.count} 个同样的{m.item}。</div>
+        {pose(0, '（1）我的问题')}
+        <div>{m.total} ÷ {m.count} = {price}（元）</div>
+        {pose(1, '（2）我的问题')}
+        <div>{price} × {m.more} = {price * m.more}（元）</div>
+      </>;
+    }
+    case 'shop': {
+      const [[a], [b]] = m.items;
+      return <>
+        <div className="bk-relation-tags">
+          {m.items.map(([item, price]) => <span key={item}>{item} {price} 元</span>)}
+          {m.equivalent && <span>{m.equivalent} ？元</span>}
+        </div>
+        <div>（1）买 {m.first} {m.equivalent ? '个' : '条'}{a}需要多少钱？</div>
+        {calculation(0, '要', '元')}
+        {m.equivalent ? <>
+          <div>（2）买 {m.second} 个{b}的钱，刚好可以买一个{m.equivalent}。</div>
+          {calculation(1, m.second + ' 个' + b, '元')}
+          <div className="bk-reason-line">一个{m.equivalent}{field(2, 0)}元。</div>
+        </> : <>
+          <div>（2）用 {m.second} 元可以买几个{b}？</div>
+          {calculation(1, '可以买', '个')}
+        </>}
+        {pose(groups.length - 1, '（3）再提一个用' + (m.equivalent ? '乘' : '除') + '法解决的问题。')}
+      </>;
+    }
+    case 'divide': {
+      const each = m.total / m.parts;
+      if (m.item === '拖把') return <>
+        <div>（1）每班分 {m.parts} 个，可以分给几个班？</div>
+        {calculation(0, '可以分给', '个班')}
+        <div>（2）平均分给 {each} 个班，每班分几个？</div>
+        {calculation(1, '每班分', '个')}
+      </>;
+      return <>
+        <div>（1）用 {m.total} 元买了 {m.parts} 个同样的水杯，每个多少钱？</div>
+        <div className="bk-relation-work">用 {field(0, 0)} 元买了 {field(0, 1)} 个水杯。</div>
+        {calculation(0, '每个', '元', 2)}
+        <div>（2）一个水杯 {each} 元，用 {m.total} 元能买几个水杯？</div>
+        <div className="bk-relation-work">用 {field(1, 0)} 元买 {field(1, 1)} 元一个的水杯。</div>
+        {calculation(1, '能买', '个', 2)}
+      </>;
+    }
+    case 'family': return <>
+      {illustrate()}
+      {['×', '÷', '÷'].map((op, i) => {
+        const row = i ? 1 : 0, offset = i === 2 ? 3 : 0;
+        return <div key={i} className="bk-lesson-equation">
+          {field(row, offset)}{op}{field(row, offset + 1)}＝{field(row, offset + 2)}
+        </div>;
+      })}
+    </>;
+    case 'split': return <>
+      {illustrate()}
+      <div className="bk-lesson-equation bk-relation-split">
+        {field(0, 0)}{field(0, 1)}{field(0, 2)}＝{field(0, 3)}<span className="bk-lesson-gap">（{field(0, 4)}）</span>
+      </div>
+    </>;
+    case 'rules': return <>
+      <div className="bk-relation-rules">
+        {m.expressions.map((s, i) => <div key={i} className="bk-reason-line">{s} ＝ {field(Math.floor(i / 2), i % 2)}</div>)}
+      </div>
+      <div>照上面的样子，再写两组。</div>
+      <div className="bk-relation-rules">
+        {groups[3].map((id, i) => <div key={id} className="bk-relation-expr">{field(3, i)}</div>)}
+      </div>
+    </>;
+    default: return null;
+  }
+}

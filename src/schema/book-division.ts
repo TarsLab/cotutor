@@ -20,6 +20,7 @@ export function divisionPlan(zone: string): DivisionPlan | undefined {
 export function questionName(zone: string) {
   const p = bookPlan(zone);
   const plan = p?.layout === 'custom' ? undefined : p;
+  if (plan?.layout === 'study' && plan.kind === 'column') return plan.method;
   if (plan?.badge === '做' || (plan?.layout === 'multiples' && plan.motif === 'recall')) return '做一做';
   return zone === '74-2' || plan?.kind === 'column' ? '数学游戏'
     : plan?.kind === 'example' ? '例' + plan.badge : '第' + (plan?.badge ?? zone.slice(-1)) + '题';

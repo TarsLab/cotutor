@@ -11,6 +11,8 @@ import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book
 import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { multiplesPlan, reasoningPlan, wordPlan } from '../src/schema/book-activity.ts';
+import { studyAnswers, studyPaper } from './_book-study.mjs';
+import { studyPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { questionName } from '../src/schema/book-division.ts';
@@ -54,6 +56,7 @@ const rows = {
 const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
+    if (studyPlan(z)) return studyAnswers(z);
     if (reasoningPlan(z) || wordPlan(z)) return reasoningAnswers(z);
     if (z === '84-2') return ['7 9 8 19 7 28 48 9 27 7 9 6'.replaceAll(' ', '\n')];
     if (z === '84-3') return ['6 9 12 15 18 6 12 18 9 18 2 3 3 2 3 6 3'.replaceAll(' ', '\n')];
@@ -72,6 +75,8 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '86-1': [494, 119], '86-2': [326, 323], '86-3': [492, 623],
+  '87-1': [393, 173], '87-2': [254, 469], '88-1': [269, 206], '88-2': [410, 888],
   '78-1.1': [506, 214], '78-1.2': [175, 330], '78-2': [435, 640],
   '80-1.1': [330, 89], '80-1.2': [310, 276], '80-1.3': [245, 414], '80-1.4': [185, 557], '80-1.5': [315, 731],
   '83-1': [570, 100],
@@ -498,6 +503,16 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         assert.deepEqual(await guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents(),
           frames.at(-1).demo, zone + ' 保留最后的完整示范');
         assert.equal(await pad.count(), 0);
+        if (zone === '88-2') {
+          const target = guide.locator('.bk-roll-current [data-guess="5-7"]');
+          await target.tap();
+          assert.equal(await target.getAttribute('aria-pressed'), 'true');
+          assert.equal(await target.textContent(), '？');
+          assert.equal(await guide.locator('.bk-roll-current .bk-lesson-answer').textContent(), '');
+          await target.tap();
+          assert.equal(await target.textContent(), '35÷7');
+          assert.match(await guide.locator('.bk-roll-current .bk-lesson-answer').textContent(), /35\s*÷\s*7\s*=\s*5/);
+        }
       }
       if (fromPaper && zone === '75-1' && next !== undefined) {
         // 从长算式求助，等下一行的箭头出现才收起，仍应回到原算式。
@@ -559,9 +574,14 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
       await pad.waitFor();
     };
-    const combine = batch && groups.length > 1;
+    const combine = batch && (groups.length > 1 || !!studyPlan(zone));
     const fromBlank = combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
     if (!fromBlank) await follow(zone);
+    if (!groups.length) {
+      assert.equal(await pencil(zone).count(), 0);
+      assert.equal(await medal(zone).count(), 0);
+      continue;
+    }
     await open(groups[0]);
     assert.equal(await pad.getAttribute('data-zone'), zone);
     const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
@@ -572,6 +592,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
+    if (studyPlan(zone)) {
+      await studyPaper({ page, pad, shot, q, follow });
+      await pad.locator('.bk-page-close').tap();
+      await medal(zone).waitFor({ state: 'attached' });
+      await shot(zone + '-勋章');
+      continue;
+    }
     if (reasoningPlan(zone) || wordPlan(zone) || zone === '84-2' || zone === '84-3' || zone === '85-1') {
       if (zone === '85-1') {
         const link = async (i, destination) => {
@@ -905,6 +932,11 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
   await page.locator(tile).tap();
   for (const z of zones) {
+    if (!pageGroups(z).length) {
+      await number(z).waitFor({ state: 'attached' });
+      assert.equal(await medal(z).count(), 0);
+      continue;
+    }
     await medal(z).waitFor({ state: 'attached' });
     if (z === '85-1') assert.equal(await stage.locator('line[data-link^="90.85-"]').count(), 12);
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);

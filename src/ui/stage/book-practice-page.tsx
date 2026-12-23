@@ -4,7 +4,7 @@
  */
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -36,7 +36,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id) })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
@@ -58,6 +58,9 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
 type Question = ReturnType<typeof practicePage>[number];
 
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
+  // 表格从读表开始，答卷上的求助仍会直接进入所选格。
+  const task = parts.length && studyPlan(parts[0].zone)?.task;
+  if (task === 'triangle' || task === 'divisionTable') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
   // 只剩一空时优先回到该空的专讲，避免重复前面已经做完的总讲。
@@ -124,6 +127,8 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
     {areas.sort((a, b) => a.top - b.top || a.box[1] - b.box[1]).map(area => {
       const [x, y] = questionAnchor(area.id, area.box);
       return <button key={area.id} type="button" className="bk-page-number" data-zone={area.id}
+        data-column={studyPlan(area.id)?.kind === 'column' && !earned(area.id) &&
+          studyPlan(area.id)?.task !== 'history' || undefined}
         aria-label={title(area.id) + (earned(area.id) ? '已得勋章，再听一遍' : '跟着学')}
         style={{ left: x, top: area.top + area.sy * y }}
         onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>

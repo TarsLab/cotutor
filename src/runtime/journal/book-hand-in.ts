@@ -2,8 +2,9 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
+import { triangleCells } from '../../schema/book-study.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
 import { jpegFromDataUrl, jpegInfo } from '../../shared/jpeg.ts';
 import { gradingRows, submittedGroups, type SquareRule } from './book-grade-rules.ts';
@@ -27,6 +28,7 @@ const labels = {
 /** 读题目的排版，不能让模型自己决定阅读顺序。例如三组求商要逐列先读上方的商，再读下方括号。 */
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
   const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
+  const study = studyPlan(zone)?.task;
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
   const rows: number[] = [];
@@ -46,6 +48,14 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       position = '第' + (1 + Math.floor(index / n)) + '组' + ['除法等号后', '口诀括号内', '“商是”后面'][index % n];
     }
     if (zone === '79-1.1') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
+    if (study === 'bands') position = '第' + (1 + Math.floor(index / 3)) + '行' + ['乘号前', '乘号后', '除号后'][index % 3];
+    if (study === 'symbols') position = '第' + (1 + Math.floor(index / 2)) + '组' + (index % 2 ? '方框' : '三角形') + '答题格';
+    if (study === 'triangle') {
+      // 第一处整格包含两个可写位置，中间的七是课本印好的。表格行号要连上方的印刷行一起数。
+      const g = groups.findIndex(group => group.includes(cell));
+      const [r, c] = triangleCells[g];
+      position = '口诀表第' + r + '行第' + c + '格' + (g === 0 ? index ? '七后' : '七前' : g === 2 ? '五八后' : '');
+    }
     if (task === 'patterns') {
       const group = groups.find(g => g.includes(cell))!;
       position = '第' + (groups.indexOf(group) + 1) + '幅图的' + (cell === group[0] ? '乘' : '加') + '法算式';
@@ -74,6 +84,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     const what = divisionPlan(zone)?.layout === 'game' ? '整道算式'
       : task === 'relay' ? '口诀后半句的汉字或数字，印好的字不用抄'
+      : study === 'triangle' ? '只抄手写部分，印好的字不用抄'
       : multiples && kind === 'fact' ? '口诀括号内手写的部分，印好的字不用抄' : labels[kind];
     return (i + 1) + '. ' + position + ' ' + what + ' [' + box.map(Math.round).join(',') + ']';
   });

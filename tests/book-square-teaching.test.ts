@@ -69,21 +69,22 @@ assert.equal(squareContext(position(2, { phase: 'move', reviewStart: 5 }), pages
 check('回看前一幅方格图时用该图的备课和批改记录，同时保留当前切拼进度', true);
 
 function guideSheet(id: string): ZonePage {
-  const { page, kind, method, starts, groups } = bookPlan(id)!;
+  const { page, kind, method, starts, ...activity } = bookPlan(id)!;
+  const { groups } = activity;
   const q = source.find(p => p.page === page)?.zones.flatMap(z => [z, ...z.children ?? []]).find(z => z.id === id);
   if (q?.explanation) {
     const { box, explanation, regions, teacher } = q;
     return { page, zones: [{ id, kind, label: id, box, explanation, regions, teacher }] };
   }
-  // 第 34、39、42、84、85 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
-  assert.ok([34, 39, 42, 84, 85].includes(page - 5), id);
+  // 第 34、39、42、84～88 页不在样包里。用真实的起点与格名，给每个入口单独的备课标记。
+  assert.ok([34, 39, 42, 84, 85, 86, 87, 88].includes(page - 5), id);
   const parts = starts.map(i => ({
     hit: '第' + i + '处', focus: '只讲' + i, facts: ['核对图形'], needs: '分组', difficulty: '数清', misconception: '重数', evidence: '说出理由',
     approaches: [{ name: '看图', when: '卡住', check: '数一数', hint: '看第一组', stop: '等孩子说' }],
   }));
   return { page, zones: [{
     id, kind, label: id, box: [0, 0, 800, 200],
-    teacher: { teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
+    teacher: { activity, teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
     regions: groups.flat().map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
     explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
       (_, i) => ({ say: '看图', hit: parts[starts.indexOf(i)]?.hit })) }] },
@@ -94,7 +95,7 @@ function review(zone: string, index: number, reviewStart?: number) {
   const part = pageParts(zone)[index];
   const frame = pageGuide(zone, part.start)?.frames[0] ?? lessonFrames(zone, part.start)[0];
   const progress = zone === SQUARES_ZONE ? { phase: 'ready' } : { phase: frame.phase, step: frame.step };
-  const square = { cell: part.cells[0], ...progress, reviewStart };
+  const square = { cell: part.cells[0] ?? part.key, ...progress, reviewStart };
   const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square });
   return squareContext(pos, lessons);
 }
@@ -121,8 +122,8 @@ for (const { zones: [q] } of lessons) {
     }
   }
 }
-assert.equal(lessons.length, 51);
-assert.equal(pairs, 813);
+assert.equal(lessons.length, 58);
+assert.equal(pairs, 917);
 assert.equal(review('42-2', 2, 0), undefined);
 assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
 assert.equal(review('39-1', 1, 0), undefined);

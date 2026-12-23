@@ -9,7 +9,8 @@ import { count, drag, multiplicationFact, num, product, quotient, story, swipe, 
 import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
-import { bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan } from './book-activity.ts';
+import { bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan } from './book-activity.ts';
+import { studySteps, type StudyPicture } from './book-study-steps.ts';
 import { multiplesReveal, multiplesSteps, type MultiplesPicture } from './book-multiples-steps.ts';
 import { reasoningReveal, reasoningSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
@@ -21,6 +22,7 @@ export type DivisionPicture =
   | { kind: 'machine'; total: number; each: number }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
+  | StudyPicture
   | ArithmeticPicture
   | TrackPicture
   | WordPicture
@@ -302,6 +304,16 @@ function dotFacts(rows: number, cols: number, index: number) {
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  const study = studyPlan(part.zone);
+  if (study) {
+    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    // 观察整表时才补出其余算式，十字的四个邻格留给后面横看和竖看的两问。
+    if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === 72) {
+      const later = new Set(study.fields.slice(73).flat());
+      return study.groups.flat().flatMap((id, i) => later.has(i) ? [] : [study.page + '.' + id]);
+    }
+    return part.cells;
+  }
   const track = trackPlan(part.zone);
   if (track) return trackReveal(track, part, step);
   const word = wordPlan(part.zone);
@@ -351,6 +363,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'study') return studySteps(p, i);
   if (p?.layout === 'arithmetic') return arithmeticSteps(p.expressions[i], i);
   if (p?.layout === 'tracks' || p?.layout === 'lotus') return trackSteps(p, i);
   if (p?.layout === 'word') return wordSteps(p, i);

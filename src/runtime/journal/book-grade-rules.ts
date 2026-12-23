@@ -3,7 +3,8 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { isDeepStrictEqual } from 'node:util';
-import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, type MultiplesPlan } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
 import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
@@ -26,6 +27,10 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   const lead = '这次交的都对了。';
   if (!submitted.length || !passed) return lead;
   const rows = gradingRows(zone);
+  if (studyPlan(zone)) {
+    const missing = rows.flat().filter(id => !passed.includes(id));
+    return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
+  }
   const groups = rows.filter(row => submitted.some(s => row.includes(s.cell)));
   const row = groups.find(group => group.some(id => !passed.includes(id)));
   if (!row) return groups.length > 1 ? '这次交的' + count(groups.length) + '组都对了！' : '这一组全对了！';
@@ -74,6 +79,17 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     return detail;
   }
   const first = result.corrections?.[0];
+  if (first && studyPlan(rule.zone)?.task === 'divisionTable') {
+    const at = divisionPositions()[gradingRows(rule.zone).flat().indexOf(first)];
+    if (at) {
+      const where = '第' + num(at[0]) + '行第' + num(at[1]) + '列';
+      if (result.verdict === 'unclear') return where + '的笔迹没看清，暂时没法批完。';
+      if (result.verdict === 'retry') {
+        const n = result.corrections!.length;
+        return (n > 1 ? '有' + count(n) + '格需要订正，先看' + where : where + '的算式需要订正') + '。' + note(rule.feedback?.retry);
+      }
+    }
+  }
   const task = reasoningPlan(rule.zone)?.task;
   const word = bookPlan(rule.zone)?.layout === 'word';
   if (first && (task || word)) {
@@ -211,27 +227,69 @@ function multiplesAnswers(p: MultiplesPlan, zone: string, writes: { at: string; 
   return answers;
 }
 
+// 先由图表反推每个空，再校对每一处示范。反查入口可以重复写同一格，但写法必须一致。
+function studyAnswers(p: StudyPlan) {
+  switch (p.task) {
+    case 'bands': return bandSizes.flatMap(size => [size, 16 / size, 16 / size]).map(String);
+    case 'symbols': {
+      const left = 48 / 6, right = 18 / 2;
+      return [left, 56 / left, right, 27 - right].map(String);
+    }
+    case 'triangle': return triangleCells.flatMap(([row, col], i) => {
+      if (i === 0) return [num(col), num(row * col)];
+      return [i === 2 ? num(row * col) : multiplicationFact(col, row)];
+    });
+    case 'divisionTable': return divisionPositions().map(([r, c]) => divisionCell(r, c));
+    case 'history': case 'recall': case 'hideCell': return [];
+  }
+}
+
 /** 新讲稿的逐问备课、作答映射和起点必须与舞台同版。旧包保留已开放的题。 */
-export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefined {
-  const cells = pageGroups(zone).flat();
-  if (sheet.page !== pageNumber(zone) || !cells.length) return;
+function checkedExercise(sheet: ZonePage, zone: string) {
+  if (sheet.page !== pageNumber(zone)) return;
   const matches: Zone[] = [];
   walkZones(sheet.zones, z => { if (z.id === zone) matches.push(z); });
   const [q] = matches;
-  const plan = divisionPlan(zone);
-  const config = bookPlan(zone), activity = activityPlan(zone);
+  const config = bookPlan(zone);
   if (matches.length !== 1 || !config || q.kind !== config.kind) return;
   if (sheet.page === SQUARES_PAGE ? zone !== SQUARES_ZONE && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
-  const ids = gradingRows(zone).flat();
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
   if (q.teacher?.activity) {
     if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
         !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...q.teacher.activity })) return;
-  } else if ('sequence' in config || activity || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
+  } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' || q.teacher?.feedback) return;
+  if (config.layout === 'study') {
+    const ids = config.groups.flat(), expected = studyAnswers(config);
+    if (ids.length !== expected.length || starts.length !== config.fields.length) return;
+    for (const [i, start] of starts.entries()) {
+      const writes = method.steps.slice(start, starts[i + 1]).flatMap(step => step.write ?? []);
+      const fields = config.fields[i];
+      if (writes.length !== fields.length || writes.some((w, j) =>
+        w.at !== ids[fields[j]] || w.text !== expected[fields[j]])) return;
+    }
+    return { q, config, method, starts, expected };
+  }
+  return { q, config, method, starts };
+}
+
+/** 纯跟学栏目也要校对整套备课，但不能借一张零格答卷发勋章。 */
+export function guideOnly(sheet: ZonePage, zone: string): boolean {
+  return checkedExercise(sheet, zone)?.expected?.length === 0;
+}
+
+export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefined {
+  const cells = pageGroups(zone).flat();
+  if (!cells.length) return;
+  const checked = checkedExercise(sheet, zone);
+  if (!checked) return;
+  const { q, config, method, starts, expected } = checked;
+  const plan = divisionPlan(zone), activity = activityPlan(zone);
+  const ids = gradingRows(zone).flat();
   const feedback = q.teacher?.feedback;
   const rule = (answers: SquareRule['answers']): SquareRule => ({ zone, answers, ...(feedback && { feedback }) });
+  if (expected) return rule(new Map(ids.map((id, i) => [id, expected[i]])));
   if (config.layout === 'word') {
     const answers = wordAnswers(config, method.steps.flatMap(s => s.write ?? []));
     return answers && rule(answers);
@@ -331,6 +389,7 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const groups = rows.filter(group => group.some(id => cells.has(id)));
   const full = rows.flat();
   const complete = fields?.length === full.length;
+  if (studyPlan(rule.zone) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields)) return;
@@ -370,6 +429,11 @@ export function correctRow(zone: string, read: (string | undefined)[], expected:
   if (written.some(x => !/^[1-9]\d?$/.test(x))) return false;
   // 有多种合法排法时，只核对已有的笔迹能否组成同一种解法，不替空白补值。
   const fits = (values: string[]) => read.every((value, i) => value === undefined || value === values[i]);
+  if (studyPlan(zone)?.task === 'bands') {
+    // 乘数可以交换，除法中的份数仍由本行的分段决定。
+    const [size, parts, divisor] = expected;
+    return fits(expected) || fits([parts, size, divisor]);
+  }
   if (zone === '39-3') {
     const total = Number(expected[2]);
     for (let a = 1; a <= total; a++) {

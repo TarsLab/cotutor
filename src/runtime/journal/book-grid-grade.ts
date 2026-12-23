@@ -4,7 +4,7 @@
  */
 import { num } from '../../schema/book-lesson-story.ts';
 import { checkWord } from './book-word-grade.ts';
-import { answerKind, wordPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -16,6 +16,7 @@ import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
 import { checkReasoning, type RowResult } from './book-reasoning-grade.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
+import { largePaper, readLargePaper } from './book-large-paper.ts';
 import { updateSheet } from './book-ink.ts';
 
 type Paper = Extract<LessonPage, { kind: 'book' }>;
@@ -56,8 +57,8 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
 
 /** 在整题图上按格抄写。跳过误触的小点，回填时保留它的位置，避免和下一格错位。 */
 async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' | 'reasoning',
-  zone: string, cells: string[], paper?: AnswerSheet): Promise<string[]> {
-  const result = rows.map(() => '?');
+  zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
+  const result = rows.map<string | null>(() => '?');
   const visible = rows.flatMap((strokes, i) => {
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
@@ -113,14 +114,20 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
       ? '请逐字抄录白底图片上手写的一串阿拉伯数字。只输出原样数字 0 到 9，不要计算、解释或补字。有涂改、非数字、分行、空白或辨认不清时只输出 ?。'
       : '图片从上到下有' + visible.length + '行手写阿拉伯数字。按顺序逐行原样抄录，每行只输出这一行的数字。遇到涂改、非数字、空白或辨认不清的行只写 ? 占一行。不要计算、解释、编号、补字或跳行。' };
   };
-  const reply = await look({
-    model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
-    ...await input(),
-  });
-  if (!reply.ok) throw new Error('读图不可用');
-  const lines = reply.text.trim().split(/\r?\n/).map(line => line.trim());
+  const transcript = async () => {
+    if (paper && largePaper(paper)) return readLargePaper(paper, visible.map(({ i }) => cells[i]), model, look);
+    const reply = await look({
+      model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
+      ...await input(),
+    });
+    if (!reply.ok) throw new Error('读图不可用');
+    return reply.text.trim().split(/\r?\n/).map(line => line.trim());
+  };
+  const lines = await transcript();
   if (lines.length === visible.length) visible.forEach(({ i }, j) => {
-    const text = lines[j].normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    const line = lines[j];
+    if (line === null) { result[i] = null; return; }
+    const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
       if (kind === 'unit' ? /^[\p{L}]{1,4}$/u.test(text)
@@ -129,10 +136,12 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
       return;
     }
     if ((style === 'fact' || style === 'mixed') && /^[一二三四五六七八九十得0-9]+$/.test(text)) result[i] = text;
+    else if (studyPlan(zone)?.task === 'divisionTable' && /^\d{1,2}[×÷xX*/+-]\d{1,2}(?:=\d{1,2})?$/.test(text))
+      result[i] = text.replace('/', '÷');
     else if ((style === 'equation' || style === 'mixed') && /^\d{1,2}[×÷xX*/]\d{1,2}=\d{1,2}$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
     // 算式格里只写了得数，能读清也仍然缺算式。单独重交和同组交卷应给出相同结论。
     else if (style === 'equation' && /^\d{1,2}$/.test(text)) result[i] = text;
-    else if (style === 'digits' && /^\d+$/.test(lines[j])) result[i] = lines[j];
+    else if (style === 'digits' && /^\d+$/.test(line)) result[i] = line;
   });
   return result;
 }
@@ -142,11 +151,16 @@ function matchesWritten(rule: SquareRule, cell: string, read: string | null) {
   const expected = rule.answers.get(cell);
   if (!expected || !read) return false;
   if (read === expected || anotherReading(rule.zone, cell, read)) return true;
+  const task = studyPlan(rule.zone)?.task;
+  if (task === 'divisionTable') {
+    const [a, b] = expected.split('÷').map(Number);
+    return read === expected + '=' + (a / b);
+  }
   if (reasoningPlan(rule.zone)?.task === 'relay') return read === num(Number(expected));
   const kind = answerKind(rule.zone, cell);
   if (kind !== 'fact' && kind !== 'character' && divisionPlan(rule.zone)?.layout !== 'array') return false;
   // 只补口诀后半句时，「十四」「四十」也可写成 14、40。整句仍须给出两个乘数。
-  if (kind === 'fact' && multiplesPlan(rule.zone) && /^[1-9]\d?$/.test(read)) return num(+read) === expected;
+  if (kind === 'fact' && (multiplesPlan(rule.zone) || task === 'triangle') && /^[1-9]\d?$/.test(read)) return num(+read) === expected;
   const number = (v: string) => v.replace(/([一二三四五六七八九])十([一二三四五六七八九])/g, '$1$2')
     .replace(/[一二三四五六七八九]/g, s => String('零一二三四五六七八九'.indexOf(s)));
   return (/^\d+$/.test(read) || expected.length === 1) && number(read) === number(expected);
@@ -160,8 +174,13 @@ function rememberHelp(sheet: StoredBookInk, cell: string, help?: SquareHelp) {
 }
 
 /** 看讲解不交卷。退出讲解、换设备后再填同一空也保留看过的范围。 */
-export function rememberSquareHelp(root: string, cell: string, help: SquareHelp, rule: SquareRule = original) {
-  return updateSheet(root, SQUARES_SOURCE, pageNumber(rule.zone), sheet => rule.answers.has(cell) && rememberHelp(sheet, cell, help));
+export function rememberSquareHelp(root: string, cell: string | string[], help: SquareHelp, rule: SquareRule = original) {
+  const ids = Array.isArray(cell) ? cell : [cell];
+  return updateSheet(root, SQUARES_SOURCE, pageNumber(rule.zone), sheet => {
+    let changed = false;
+    for (const id of ids) if (rule.answers.has(id) && rememberHelp(sheet, id, help)) changed = true;
+    return changed;
+  });
 }
 
 /** 仅供老师。看过讲解不等于理解，识别通过也只证明得数。 */
@@ -274,7 +293,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);
       const byCell = new Map(cells.map((id, i) => [id, digits[i]]));
       return fresh.map(({ group }) => {
-        const values = group.map(id => byCell.get(id));
+        if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
+        const values = group.map(id => byCell.get(id) ?? undefined);
         if (word) return checkWord(word, group, values);
         if (reasoning) {
           const index = reasoning.groups.findIndex(g => reasoning.page + '.' + g[0] === group[0]);
@@ -383,7 +403,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'
         : missed.some(r => r.verdict === 'unclear') ? 'unclear'
         : missed[0]?.verdict ?? 'correct';
-      if ((word || reasoning) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
+      if ((word || reasoning || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
         result.corrections = missed.filter(r => r.verdict === result.verdict).concat(missed.filter(r => r.verdict !== result.verdict)).map(r => r.cell);
       }
       return saved;

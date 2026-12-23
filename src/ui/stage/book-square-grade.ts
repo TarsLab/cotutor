@@ -2,6 +2,7 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
+import { studyPlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers, PaperFeedback, PaperVerdict, SquareHelp, SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
@@ -22,6 +23,17 @@ function gradeFor(url: string, refresh: () => void) {
   const setResult = ({ passed, medal, openAnswers }: GradeResult) => { result = { passed, medal, openAnswers }; refresh(); };
   let serial = 0;
   const seen = new Map<string, SquareHelp>();
+  // 只合并同一轮画面更新里的通知，避免整张表揭晓时挤满 iPad 的请求队列。
+  const pendingHelp = new Map<string, SquareHelp>();
+  const flush = () => {
+    for (const help of ['guided', 'shown'] as const) {
+      const cells = [...pendingHelp.keys()].filter(id => pendingHelp.get(id) === help);
+      if (!cells.length) continue;
+      const body = JSON.stringify(cells.length === 1 ? { cell: cells[0], help } : { cells, help });
+      void fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+    }
+    pendingHelp.clear();
+  };
   // 只在开启引导、第一次显示得数时记一次。和手写交卷分开，遇到断线交卷时也带上。
   const remember = (cell: string, progress: SquareProgress) => {
     const key = url + '/' + cell;
@@ -31,8 +43,8 @@ function gradeFor(url: string, refresh: () => void) {
       ? 'shown' : 'guided';
     if (previous === help) return;
     seen.set(key, help);
-    void fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cell, help }), keepalive: true })
-      .catch(() => {});
+    if (!pendingHelp.size) queueMicrotask(flush);
+    pendingHelp.set(cell, help);
   };
   const load = () => {
     const id = ++serial;
@@ -66,7 +78,7 @@ function gradeFor(url: string, refresh: () => void) {
         await new Promise(resolve => setTimeout(resolve, delay));
         if (id !== serial) break;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body, signal: AbortSignal.timeout(35000) });
+          body, signal: AbortSignal.timeout((paper.fields.length) > 48 ? 90000 : 35000) });
         if (!response.ok) break;
         const grade = await response.json() as GradeResult;
         if (id !== serial || !Array.isArray(grade.passed)) break;
@@ -87,7 +99,7 @@ export function usePageGrades(session: GridSession | undefined, base: string | u
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
   const grades = useMemo(() => questions.map(({ zone }) =>
-    ({ zone, ...gradeFor(url && zone ? url + '&zone=' + encodeURIComponent(zone) : url, refresh) })), [url, questions]);
+    ({ zone, ...gradeFor(studyPlan(zone)?.groups.length === 0 ? '' : url && zone ? url + '&zone=' + encodeURIComponent(zone) : url, refresh) })), [url, questions]);
   useEffect(() => {
     const off = grades.map(g => g.load());
     return () => off.forEach(stop => stop());

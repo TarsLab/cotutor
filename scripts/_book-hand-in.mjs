@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { answerKind } from '../src/schema/book-activity.ts';
 import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
+import { largePaper, largePaperParts } from '../src/runtime/journal/book-large-paper.ts';
 
 export const played = paper => paper.evaluate(() => window.lessonStarts);
 const runs = new WeakMap();
@@ -53,7 +54,20 @@ async function checkPaper(page, zone, request, grade) {
     const boxes = zone === '76-1.2' ? [] : transcript.map(({ cell: id }) =>
       paper.fields.find(f => f.cell === id).box.map(Math.round));
     const questions = open?.map(({ index, question }) => ({ index, question }));
-    run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes, ...(questions && { questions }) });
+    if (largePaper(paper)) {
+      // 用临时家庭收到的整卷重建分区。真实送识图的字节和格位顺序都要逐份相符。
+      const parts = await largePaperParts({ fields: paper.fields, image: { data: jpeg, mime: 'image/jpeg' } },
+        transcript.map(s => s.cell));
+      assert.deepEqual(parts.flatMap(p => p.cells), ids);
+      for (const [i, { image, prompt, cells }] of parts.entries()) {
+        run.expected.push({ digest: createHash('sha256').update(image.data).digest('hex'), boxes: boxes.splice(0, cells.length) });
+        if (run.out) {
+          const name = [run.engine, '识图区', run.count, zone, i + 1].join('-');
+          writeFileSync(join(run.out, name + '.jpg'), image.data);
+          writeFileSync(join(run.out, name + '.txt'), prompt);
+        }
+      }
+    } else run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes, ...(questions && { questions }) });
   }
   const ctx = createCanvas(img.width, img.height).getContext('2d');
   ctx.drawImage(img, 0, 0);

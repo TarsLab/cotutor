@@ -45,8 +45,9 @@ if (option === '--check') {
   if (text !== await readFile(file, 'utf8')) throw new Error('互动题索引与源稿不符');
   // 用成品逐问走服务端路径。配置可编译，仍可能有题型缺少批改或讲解。
   const { squareContext } = await import('../src/runtime/context/book-teaching.ts');
-  const { squareRule } = await import('../src/runtime/journal/book-grade-rules.ts');
+  const { squareRule, guideOnly } = await import('../src/runtime/journal/book-grade-rules.ts');
   const { pageParts } = await import('../src/schema/book-squares.ts');
+  const { lessonFrames } = await import('../src/schema/book-lesson-steps.ts');
   const { pageCues } = await import('../src/schema/book-grid-voice.ts');
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
@@ -56,14 +57,18 @@ if (option === '--check') {
     const cells = new Set<string>();
     function check(q: Zone, shown: Zone) {
       q.children?.forEach((child, i) => check(child, shown.children![i]));
-      if (!q.teacher?.activity) return;
+      if (!q.teacher?.activity) {
+        if (content.revision >= 24 && q.explanation && [...rows.values()].some(a => a.page === sheet.page))
+          throw new Error(q.id + '：互动页缺少教学入口');
+        return;
+      }
       if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
       const rule = squareRule(sheet, q.id);
-      if (!rule) throw new Error(q.id + '：未通过交题规则');
-      if (content.revision >= 19 && (!rule.feedback || rule.feedback.complete !== q.teacher.feedback?.complete ||
+      if (!rule && !guideOnly(sheet, q.id)) throw new Error(q.id + '：未通过交题规则');
+      if (rule && content.revision >= 19 && (!rule.feedback || rule.feedback.complete !== q.teacher.feedback?.complete ||
           rule.feedback.retry !== q.teacher.feedback.retry))
         throw new Error(q.id + '：批改时找不到对应的整题讲评和再试提醒');
-      for (const id of rule.answers.keys()) {
+      for (const id of rule?.answers.keys() ?? []) {
         if (cells.has(id)) throw new Error(q.id + '：同页多题使用同一个作答格 ' + id);
         cells.add(id);
       }
@@ -71,10 +76,17 @@ if (option === '--check') {
         const hit = q.explanation!.methods[0].steps[part.start].hit;
         const notes = q.teacher.teaching!.parts.find(p => p.hit === hit)!;
         if (!pageCues(q.id, part.start).length) throw new Error(part.key + '：缺少跟学配音');
+        if (!part.cells.length) {
+          const frame = lessonFrames(q.id, part.start)[0];
+          const context = frame && squareContext({ base: '讲稿核对', key: part.key, revision: '0'.repeat(16),
+            square: { cell: part.key, step: frame.step, phase: frame.phase } }, [sheet]);
+          if (!context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus) || context.cell)
+            throw new Error(part.key + '：观察步骤缺少备课或误绑答格');
+        }
         for (const cell of part.cells) {
           const context = squareContext({ base: '讲稿核对', key: part.key, revision: '0'.repeat(16),
             square: { cell, phase: 'write' } }, [sheet]);
-          if (!rule.answers.has(cell) || !context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus))
+          if (!rule?.answers.has(cell) || !context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus))
             throw new Error(part.key + '：写到这一格时找不到对应的备课或批改 ' + cell);
         }
       }

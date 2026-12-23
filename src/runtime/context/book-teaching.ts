@@ -47,8 +47,8 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
   const steps = q.explanation?.methods[0].steps, current = steps?.[start]?.hit;
   if (!old || !current) return;
   const hit = steps?.[old.start]?.hit, teacher = teachingNotes(q, hit);
-  if (!hit || !teacher || !validCell(q, old.cells[0])) return;
-  const cell = historyCell(q.id, old.start, old.cells[0]);
+  if (!hit || !teacher || (old.cells.length && !validCell(q, old.cells[0]))) return;
+  const cell = old.cells.length ? historyCell(q.id, old.start, old.cells[0]) : undefined;
   let result: string;
   if (q.id === SQUARES_ZONE) {
     const i = parts.indexOf(old);
@@ -118,14 +118,19 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   };
 }
 
+// 索引来自讲稿构建产物。长表格逐帧报告进度，按触点直接查，避免每次扫描全册。
+const partsByKey = new Map(Object.keys(PAGE_STARTS).flatMap(pageParts).map(p => [p.key, p]));
 function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?: BookInk['cells']) {
   if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
-  const part = Object.keys(PAGE_STARTS).flatMap(pageParts).find(p => p.key === key && p.cells.includes(s.cell));
-  if (!part) return;
+  const part = partsByKey.get(key);
+  if (!part || (part.cells.length ? !part.cells.includes(s.cell) : s.cell !== key)) return;
   const n = pageNumber(part.zone), found: Zone[] = [];
   for (const page of zones) if (page.page === n) walkZones(page.zones, z => { if (z.id === part.zone) found.push(z); });
   const q = found[0];
-  if (found.length !== 1 || !validCell(q, s.cell)) return;
+  if (found.length !== 1) return;
+  // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
+  if (part.cells.length ? !validCell(q, s.cell) : q.teacher?.activity?.layout !== 'study' ||
+      s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
   if (n !== SQUARES_PAGE) {
@@ -159,7 +164,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     if (writing && task === 'relay') teacher.push('独立接的是' + (part.start === 0 ? '五九' : '七九') + '，不要沿用示范的四九。');
     if (writing && task === 'fingers') teacher.push('独立任务换成六九。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
     const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
-    return { cell: writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
+    return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
   }
   const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
   if (!hit || !teacher || !plan) return;

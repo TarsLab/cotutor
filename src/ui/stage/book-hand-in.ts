@@ -32,7 +32,7 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 }
 
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
-  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers')) return;
+  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
   const box = el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
@@ -101,7 +101,7 @@ function paperLayers(root: HTMLElement) {
       return;
     }
     if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
-      '.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
+      '.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {
         const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);
@@ -119,14 +119,14 @@ function paperLayers(root: HTMLElement) {
   root.querySelectorAll('.bk-lesson-heading,.bk-lesson-question,.bk-lesson-work,.bk-piano-paper,.bk-answer-sheet').forEach(el => {
     const from = layers.length;
     visit(el);
-    if (el !== scroll || !scroll.scrollTop) return;
-    const dy = scroll.scrollTop;
-    for (const [id, box] of cells) cells.set(id, new DOMRect(box.x, box.y + dy, box.width, box.height));
+    if (el !== scroll || (!scroll.scrollTop && !scroll.scrollLeft)) return;
+    const dx = scroll.scrollLeft, dy = scroll.scrollTop;
+    for (const [id, box] of cells) cells.set(id, new DOMRect(box.x + dx, box.y + dy, box.width, box.height));
     for (let i = from; i < layers.length; i++) {
       const { paint, rect } = layers[i];
       layers[i] = {
-        rect: new DOMRect(rect.x, rect.y + dy, rect.width, rect.height),
-        paint(ctx) { ctx.translate(0, dy); paint(ctx); },
+        rect: new DOMRect(rect.x + dx, rect.y + dy, rect.width, rect.height),
+        paint(ctx) { ctx.translate(dx, dy); paint(ctx); },
       };
     }
   });

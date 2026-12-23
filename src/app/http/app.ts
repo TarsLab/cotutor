@@ -41,7 +41,7 @@ import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
 import { paperFile, readPlays, savePlays, withPlayThread } from './play.ts';
 import { buildReel, reelHolds, reelMissRuns, type Reel, type ReelCall } from '../../ui/kid/reel.ts';
 import type { CallReel } from '../../runtime/journal/recorder.ts';
-import { SquareGradeSchema, SquareHelpSchema, canonicalSubject, DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
+import { SquareGradeSchema, SquareHelpRequestSchema, canonicalSubject, DATE_RE, MESSAGE_FROM, listTutors, spokeIn, subjectLang, type ConversationIndex, type ConversationMessage, type MemoryLine, type TutorExtra } from '../../schema/index.ts';
 import type { Device } from '../../board/presentation.ts';
 import { ConfigError, patchConfig, reloadIfChanged, workspaceReport } from '../workspace.ts';
 import { UsageError } from '../../shared/errors.ts';
@@ -103,7 +103,7 @@ import { homeworkDays, homeworkFile } from '../../memory/homework.ts';
 import { bookLesson, bookPageOf, characterGroup, lentPages, lessonOpen, oldMathPrefix, tocEntries, type LessonBook } from '../../board/lesson-fit.ts';
 import { rememberSquareHelp, sameSquareGroup, squareInputs, squareRule } from '../../runtime/journal/book-grid-grade.ts';
 import { answerSheet, type AnswerSheet } from '../../runtime/journal/book-hand-in.ts';
-import { blankSizes, gradeComment } from '../../runtime/journal/book-grade-rules.ts';
+import { blankSizes, gradeComment, guideOnly } from '../../runtime/journal/book-grade-rules.ts';
 import { readBookInk } from '../../runtime/journal/book-ink.ts';
 import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
@@ -820,9 +820,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const rule = squareRule(sheet, zone);
       if (!rule) return changed;
       if (method === 'PUT') {
-        const parsed = SquareHelpSchema.safeParse(body);
-        if (!parsed.success || !rule.answers.has(parsed.data.cell)) return invalid;
-        await rememberSquareHelp(ws.root, parsed.data.cell, parsed.data.help, rule);
+        const parsed = SquareHelpRequestSchema.safeParse(body);
+        if (!parsed.success) return invalid;
+        const cells = 'cells' in parsed.data ? parsed.data.cells : [parsed.data.cell];
+        if (cells.some(cell => !rule.answers.has(cell)) || new Set(cells).size !== cells.length) return invalid;
+        await rememberSquareHelp(ws.root, cells, parsed.data.help, rule);
         return { status: 200, json: { ok: true }, cacheControl: 'no-store' };
       }
       let submission, work, oral, paper: AnswerSheet | undefined;
@@ -1172,11 +1174,11 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         };
       });
       // 同一份 PDF 的旧版分块可能只有图和格，没有相应备课或完整写法。
-      // 只给能交卷的题开放入口，讲稿的示范值留在服务端。
+      // 逐题核对。纯跟学栏目开放题号，不创建可交卷的格子。
       const blanks = book.index.sha256 === SQUARES_SOURCE ? Object.fromEntries(book.zones.flatMap(pg =>
         pageZones(pg.page).flatMap(id => {
           const rule = squareRule(pg, id);
-          return rule ? [[id, blankSizes(rule)]] : [];
+          return rule ? [[id, blankSizes(rule)]] : guideOnly(pg, id) ? [[id, []]] : [];
         }))) : undefined;
       return { status: 200, json: { ...material, generation, ...(blanks ? { practiceZones: Object.keys(blanks), blankSizes: blanks } : {}),
         ...(summary ? { moving } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),

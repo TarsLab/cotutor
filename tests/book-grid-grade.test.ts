@@ -141,7 +141,8 @@ try {
   answer('32');
   await pilot.write(0, pen);
   await pilot.submit(0, pen);
-  await rememberSquareHelp(root, cells[0], 'shown');
+  await rememberSquareHelp(root, [cells[0], cells[2]], 'shown');
+  assert.equal((await squareHistory(root, cells[2])).help, 'shown', '整表示范一次记录每个揭晓的空');
   assert.deepEqual(await squareHistory(root, cells[0]), { accepted: 'direct', help: 'shown' });
   await rememberSquareHelp(root, cells[1], 'guided');
   await pilot.write(1, pen);

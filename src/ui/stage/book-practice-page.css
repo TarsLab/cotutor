@@ -9,6 +9,11 @@
   position:absolute; left:calc(50% + 9px); top:calc(50% + 6px);
   width:clamp(16px,calc(16px * var(--inv,1)),24px); filter:drop-shadow(0 1px 2px #18476254);
 }
+.bk-page-number[data-column] svg {
+  position:static; width:68%; filter:drop-shadow(0 1px 3px #18476246);
+}
+.bk-page-number[data-column] circle { fill:#0b83af; }
+.bk-page-number[data-column] path { fill:white; }
 .bk-page-pencil {
   left:115px; width:clamp(48px,calc(48px * var(--inv,1)),128px); aspect-ratio:1;
 }

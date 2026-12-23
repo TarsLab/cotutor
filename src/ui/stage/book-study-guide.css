@@ -1,0 +1,24 @@
+/* 留给表格足够的大格子。示范保持一行，避免孩子看着格子时因为算式出现而跳动。 */
+.bk-page-guide.bk-lesson-guide[data-roll][data-model="study"] .bk-roll-past { height:24%; }
+.bk-page-guide.bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current:not(:only-child) { height:76%; }
+.bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-page-art {
+  width:min(100%,1110px); gap:4px; font-size:clamp(16px,min(3.1vw,4.15vh),34px);
+}
+.bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-page-art > svg {
+  height:min(60vh,470px);
+}
+.bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-lesson-answer {
+  flex-direction:row; min-height:1.4em; gap:1.4em; font-size:min(.94em,4.4vw);
+}
+.bk-lesson-guide .bk-roll-current [data-guess] { pointer-events:all; cursor:pointer; }
+@media (max-width:640px), (max-height:465px) {
+  .bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-page-art { gap:1px; }
+  .bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-lesson-answer { gap:.5em; font-size:min(.92em,3.8vw); }
+}
+/* 同伴盖住新格子时，上一张表不要在旁边露出答案。向上回看仍可看到原板书。 */
+.bk-lesson-guide[data-zone="88-2"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row {
+  grid-template-columns:1fr; grid-template-rows:minmax(0,1fr);
+}
+.bk-lesson-guide[data-zone="88-2"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row > svg {
+  display:none;
+}

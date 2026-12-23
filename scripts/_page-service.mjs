@@ -125,7 +125,14 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     const questions = o.prompt.startsWith('请批改这张开放题答卷。')
       ? JSON.parse(o.prompt.trim().split('\n').at(-1)).map(({ index, question }) => ({ index, question })) : undefined;
     process.send({ squareImage: { digest, boxes, questions } });
-    return { ok: true, text: squareAnswers.shift(), ms: 1 };
+    let text = squareAnswers.shift();
+    if (o.prompt.startsWith('只抄写下方蓝色编号')) {
+      // 替身按同一道题的交卷顺序接收原文，分区只改变每次回复的行数和编号。
+      const lines = text.split('\n');
+      text = lines.splice(0, boxes.length).map((s, i) => (i + 1) + ':' + s).join('\n');
+      if (lines.length) squareAnswers.unshift(lines.join('\n'));
+    }
+    return { ok: true, text, ms: 1 };
   } } : brainHome ? { env: { HOME: brainHome }, bailian: createBailian() }
     : textbook ? { look: async o => { o.onDelta?.(words + '\n'); return { ok: true, text: words, ms: 1 }; } } : {});
   // 数学探针会撤下临时 key。就绪状态照真实配置判断，声音和追问仍只走上面的本机端点。

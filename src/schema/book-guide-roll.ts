@@ -11,6 +11,8 @@ export function nextGuideStart(zone: string, start: number): number | undefined 
   const i = plan.starts.indexOf(start);
   if (i < 0) return;
   if ('sequence' in plan) {
+    // 整表另有逐格讲解。主线外的单格求助讲完即停，避免突然跳去总结规律。
+    if (plan.layout === 'study' && !plan.sequence.includes(i)) return;
     // 反查可来自条件、插图或答案处。两问共用同一页时，按所讲的问接续。
     const current = plan.layout === 'word' ? plan.sequence.find(n => plan.fields[n][0] === plan.fields[i][0]) : i;
     if (current === undefined) return;

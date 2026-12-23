@@ -1,0 +1,46 @@
+/* 复习表格与卷首共用左侧工具留白，横屏时让九列同时可见。 */
+.bk-study-paper { margin:var(--gap) var(--edge) var(--gap) var(--gutter); container-type:inline-size; }
+.kt-hand-left .bk-study-paper { margin-inline:var(--edge) var(--gutter); }
+.bk-band-rows .bk-paper-row {
+  display:grid; grid-template-columns:1fr 1.7fr 1fr; gap:1.8cqw; align-items:center;
+  font:500 clamp(17px,2.72cqw,32px)/1.3 system-ui,sans-serif; padding-block:2.2vh;
+}
+.bk-band-rows .bk-paper-row > div,.bk-symbol-rows .bk-paper-row > div { display:flex; align-items:center; gap:.45cqw; justify-content:center; }
+.bk-band-rows .bk-blank-target { width:5.6cqw; }
+.bk-band-rows .bk-paper-row > .bk-study-band { gap:0; }
+.bk-study-band span { flex:1; padding-block:.25em; text-align:center; border:1px solid #5d818d; background:#bde5fa; }
+.bk-paper-row[data-group="1"] > .bk-study-band span { background:#ffd6a3; }
+.bk-paper-row[data-group="2"] > .bk-study-band span { background:#ffed90; }
+.bk-paper-row[data-group="3"] > .bk-study-band span { background:#ffcaca; }
+.bk-symbol-rows { display:flex; padding-top:3vh; }
+.bk-symbol-rows .bk-paper-row { display:grid; justify-items:start; margin:auto; gap:2vh; font:500 clamp(21px,3.4cqw,38px)/1.38 system-ui,sans-serif; }
+.bk-symbol-rows .bk-paper-row { border-radius:1em; background:#fff5de; padding:2.3cqw 4.5cqw; }
+.bk-symbol-rows .bk-paper-row + .bk-paper-row,.bk-study-table .bk-paper-row + .bk-paper-row { border:none; }
+.bk-study-line { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); }
+.bk-study-table[data-division=true] .bk-study-line { grid-template-columns:repeat(10,minmax(0,1fr)); }
+.bk-study-line .bk-study-cell {
+  display:flex; justify-content:center; align-items:center; box-sizing:border-box; white-space:nowrap;
+  height:clamp(46px,7.9vh,76px); margin:0 -1px -1px 0; border:1px solid #779998; background:#e1f4fc;
+  font-size:min(2cqw,24px); color:#193e4a;
+}
+.bk-study-line [data-six=true] { background:#fffefa; }
+.bk-study-line [data-gap=true] { background:#fff0de; }
+.bk-study-line [data-cross=false] { background:white; }
+.bk-study-line [data-cross=true] { background:#fff1b5; }
+.bk-study-line span.bk-study-cell { background:#ddf1ef; color:#195650; font-size:min(1.88cqw,22px); }
+.bk-study-line .bk-blank-target { width:100%; flex:1; min-width:0; height:100%; box-shadow:none; border-radius:0; }
+.bk-study-line .bk-blank-target + .bk-blank-target { flex:2.5; }
+.bk-study-line [data-gap=true]:has(button + button) button:first-child { flex:1.3; }
+.bk-study-line [data-gap=true] button:not(:only-child):not([aria-pressed=true]) { box-shadow:inset 0 -2px #bb8258; }
+@container (max-width:620px) {
+  .bk-band-rows .bk-paper-row { grid-template-columns:1fr 1fr; }
+  .bk-band-rows .bk-study-band { grid-column:1/-1; grid-row:1; }
+  .bk-band-rows .bk-blank-target { width:min(44px,11cqw); }
+  .bk-study-line .bk-study-cell { font-size:2.1cqw; }
+}
+@media (max-width:650px) {
+  .bk-study-paper,.kt-hand-left .bk-study-paper { margin-inline:8px; }
+  .bk-symbol-rows { flex-direction:column; gap:3vh; }
+  .bk-study-table { min-width:580px; }
+  .bk-lesson-question:has(.bk-study-table) { touch-action:pan-x pan-y; }
+}

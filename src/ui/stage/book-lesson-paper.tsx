@@ -10,6 +10,7 @@ import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
+import { StudyPaper } from './book-study-paper.tsx';
 import { TrackPaper } from './book-track-paper.tsx';
 import { activityPlan, trackPlan, wordPlan, bookPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { AnswerSheet, onSheet, ReasoningTask } from './book-reasoning-paper.tsx';
@@ -376,7 +377,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       <span>{title}</span>
     </div>
     <div className="bk-lesson-question" ref={desk.question}>
-      {multiples || track ? question(groups[0], 0) : groups.map(question)}
+      {spec?.layout === 'study' ? <StudyPaper plan={spec} field={fieldAt}/> : multiples || track ? question(groups[0], 0) : groups.map(question)}
     </div>
     <PaperReply bottom={!sheet && !cake} reply={reply} resume={resume} send={send}/>
     {zoom && <BlankZoom {...slot(groupOf(zoom), groups[groupOf(zoom)].indexOf(zoom))} input={input} pending={blocked}/>}

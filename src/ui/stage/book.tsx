@@ -62,7 +62,7 @@ import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-squ
 import type { FromStage as StageEvent } from './protocol.ts';
 import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
-import { attachedCell, multiplesPlan } from '../../schema/book-activity.ts';
+import { attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
@@ -1699,7 +1699,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   }, [geoKey, page?.id, squareTop, onSquareFocus]);
   const grading = useSquareGrade(squares ? gridSession : undefined, page?.id, geo.current?.revision);
   const squareIndexNow = squarePad && squares ? squares.cells.indexOf(writingCell) : squareAt;
-  const squareCell = part ? pad ? writingCell : paperPlace && part.cells.includes(paperPlace.cell) ? paperPlace.cell : part.cells[0] : squares?.cells[squareIndexNow];
+  const squareCell = part ? pad ? writingCell : paperPlace && part.cells.includes(paperPlace.cell) ? paperPlace.cell : part.cells[0] ?? part.key : squares?.cells[squareIndexNow];
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
   const remember = selected ? grades[selected.zone].remember : grading.remember;
@@ -3114,7 +3114,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {!focusArea && !practice && !read?.guide && guideOn && (squares || questions.length > 0) &&
               <PageMarks questions={questions} ink={page?.kid.cells} squares={squares?.area} written={written} onLearn={learnNumber} onWrite={openQuestion}
                 earned={zone => zone === squares?.area.id ? grading.medal : grades[zone].medal} />}
-            {!focusArea && !read?.guide && questions.map(q => <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
+            {!focusArea && !read?.guide && questions.map(q => q.groups.length > 0 && <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
               earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
             {squares && !read?.guide && <SquareMedal area={squares.area} earned={grading.medal} count={grading.passed.length} />}
             {notebook && !read?.guide && !draft && geo.current?.guides?.map(g => {
@@ -3206,7 +3206,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
         {part && voice && !pad && newLesson ? <LessonGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
-          onNext={nextPageGuide}
+          onNext={paperPlace && studyPlan(part.zone)?.task === 'divisionTable' ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
         : part && voice && !pad ? <PageGuide key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}

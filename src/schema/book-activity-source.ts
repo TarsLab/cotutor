@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { divisionPositions, studyTasks } from './book-study.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
@@ -24,6 +25,10 @@ const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).m
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
+  z.strictObject({ ...sequenced, layout: z.literal('study'), task: z.enum(studyTasks),
+    groups: z.array(z.array(name).min(1).max(9)).max(160),
+    fields: z.array(z.array(z.int().min(0).max(1439)).max(9)).min(1).max(160) }),
   z.strictObject({ ...sequenced, layout: z.literal('word'), model: z.enum(['pencils', 'caps', 'prices', 'pots']),
     numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
   z.strictObject({ ...sequenced, layout: z.literal('arithmetic'), expressions }),
@@ -63,15 +68,38 @@ export function activityProblems(q: Item): string[] {
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
   if (new Set(ids).size !== ids.length || used.size !== ids.length || ids.some((_, i) => !used.has(i)) ||
       a.fields.some(indices => indices.length !== new Set(indices).size ||
-        (a.layout !== 'lotus' && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
+        (a.layout !== 'lotus' && !(a.layout === 'study' && (!indices.length || a.task === 'divisionTable')) && !a.groups.some(group => indices.every(i => group.includes(ids[i])))))) errors.push('答题格重复、遗漏或跨组');
   if ('sequence' in a) {
-    // 同一幅图可有多个反查入口。连续跟学只走主线，必须讲到每一个独立作答格。
+    // 同一幅图可有多个反查入口。整表按规律讲，其余主线覆盖所有作答格。
     const covered = new Set(a.sequence.flatMap(i => a.fields[i] ?? []));
     if (a.sequence[0] !== 0 || a.sequence.some((v, i) => v >= a.fields.length || (i > 0 && v <= a.sequence[i - 1])) ||
-        covered.size !== ids.length) errors.push('跟学顺序重复、越界或遗漏作答格');
+        (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'word') {
+    if (a.layout === 'study') {
+      const table = divisionPositions();
+      const sizes = a.task === 'bands' ? [3, 3, 3, 3] : a.task === 'symbols' ? [2, 2] :
+        a.task === 'triangle' ? [2, 1, 1, 1] : a.task === 'divisionTable'
+          ? Array.from({ length: 9 }, (_, i) => table.filter(([r]) => r === i + 1).length) : [];
+      if (!shape(sizes) || a.extra || a.pencil !== undefined || !!a.whole !== (a.task === 'bands'))
+        errors.push('图表与答卷的分组不符');
+      if (!!ids.length !== !!q.teacher?.feedback) errors.push('可交卷任务须备讲评，纯跟学栏目不设讲评');
+      // 大表按行列讲规律，单格逐一保留反查入口。其余任务的主线要讲到所有待写位置。
+      const at = (row: number, col: number) => table.findIndex(([r, c]) => r === row && c === col);
+      const last = table.length + 2;
+      const steps = { bands: 8, symbols: 4, history: 4, recall: 4, triangle: 9, divisionTable: last + 4, hideCell: 2 };
+      const order = a.task === 'divisionTable' ? [0, 1, 2, last, last + 1, last + 2, last + 3]
+        : Array.from({ length: steps[a.task] }, (_, i) => i);
+      if (a.fields.length !== steps[a.task] || a.sequence.join() !== order.join()) errors.push('图表的观察步骤和接讲顺序不符');
+      const mismatch = a.task === 'divisionTable'
+        ? !mapped(0) || !mapped(1) || table.some((_, i) => !mapped(i + 2, i)) || !mapped(last) || !mapped(last + 1) ||
+          !mapped(last + 2, at(6, 4), at(6, 6)) || !mapped(last + 3, at(5, 5), at(7, 5))
+        : a.task === 'triangle'
+          ? !mapped(0) || !mapped(1, 0, 1) || !mapped(2, 2) || !mapped(3, 3) || !mapped(4, 4) || a.fields.slice(5).some(f => f.length)
+          : a.task === 'bands' ? sizes.some((_, i) => !mapped(2 * i, i * 3, i * 3 + 1) || !mapped(2 * i + 1, i * 3 + 2))
+            : a.task === 'symbols' && ids.some((_, i) => !mapped(i, i));
+      if (mismatch) errors.push('作答位置缺少对应的讲解');
+    } else if (a.layout === 'word') {
       const [x, y, z] = a.numbers;
       const total = a.model === 'pencils' ? x * y : x;
       const small = (n: number) => Number.isInteger(n) && n >= 2 && n <= 9;

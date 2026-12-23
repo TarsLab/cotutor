@@ -114,7 +114,7 @@ function paperLayers(root: HTMLElement) {
     }
     node.childNodes.forEach(visit);
   }
-  root.querySelectorAll('.bk-lesson-question,.bk-lesson-work,.bk-piano-paper').forEach(visit);
+  root.querySelectorAll('.bk-lesson-question,.bk-lesson-work,.bk-piano-paper,.bk-answer-sheet').forEach(visit);
   return { layers, cells };
 }
 

@@ -4,11 +4,24 @@
  */
 import type { GuideActivity } from './book-activity-source.ts';
 import { activities } from './book-activity-data.ts';
+import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
 export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type ReasoningPlan = Extract<CompiledActivity, { layout: 'reasoning' }>;
+export function reasoningPlan(zone: string): ReasoningPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'reasoning') return p;
+}
+
+export function attachedCell(zone: string, cell: string) {
+  const p = bookPlan(zone);
+  if (!p) return false;
+  const id = cell.slice(String(p.page).length + 1);
+  return cell === p.page + '.' + id && p.groups.some(g => g.includes(id)) && !printedCells(p).includes(id);
+}
 export function activityPlan(zone: string) {
   const p = bookPlan(zone);
   if (p && (p.layout === 'share' || p.layout === 'baskets' || p.layout === 'dotFacts' || p.layout === 'quotient')) return p;
@@ -26,7 +39,7 @@ export function logicalCells(p: CompiledActivity, ids: string[]) {
   return ids.filter(id => !p.lines!.some(line => line.slice(1).includes(id)));
 }
 
-export type AnswerKind = 'digits' | 'character' | 'fact' | 'product' | 'division';
+export type AnswerKind = ResponseKind | 'character' | 'fact' | 'product' | 'division';
 const dotFields: AnswerKind[] = ['fact', 'product', 'division'];
 export function answerKind(zone: string, cell: string): AnswerKind {
   const p = bookPlan(zone);
@@ -34,6 +47,10 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'reasoning') {
+    const row = assignments[p.task].row;
+    return row[index % row.length];
+  }
   if (p.layout === 'multiples') {
     if (p.motif === 'recall') return p.gaps![index].startsWith('_') ? 'character' : 'fact';
     if (p.lines?.some(line => line[0] === id)) return 'product';

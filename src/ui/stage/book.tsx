@@ -60,9 +60,9 @@ import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../bo
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
-import { CAKE_QUESTION, extraPaper, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, useSquareGrade } from './book-square-grade.ts';
-import { multiplesPlan } from '../../schema/book-activity.ts';
+import { attachedCell, multiplesPlan } from '../../schema/book-activity.ts';
 import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageHelp, pageQuestionBox } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
@@ -742,14 +742,22 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const g = geo.current, p = lessonPage(latest.current);
     return g && (p?.kind === 'book' || p?.kind === 'workbook') ? joinEquations(bookCellsOf(g.lines, g.sheets, g.zones ?? []), g.practiceZones) : [];
   };
-  /** 原书和老师看到的窗图共用同一份回显坐标。单格按原格缩放，整式用整行居中。 */
+  /** 原书和老师看到的窗图共用回显坐标。长短不同的答题横线按实际笔迹居中。 */
   const cellPaths = (c: WritingCell, strokes: [number, number][][]): [number, number][][] => {
-    if (c.equation) return equationPaths(c.box, strokes);
+    if (c.equation || c.response) return equationPaths(c.box, strokes);
     const [x1, y1, x2, y2] = c.box, k = Math.max(x2 - x1, y2 - y1) / CELL_UNIT;
     return strokes.map((st) => st.map(([x, y]) => [x1 + x * k, y1 + y * k] as [number, number]));
   };
   /** 格里的线宽:格的短边的 WRITE_WIDTH */
   const cellWidth = (c: SceneCell): number => Math.min(c.box[2] - c.box[0], c.box[3] - c.box[1]) * WRITE_WIDTH;
+  // 输入法听写与手写共用横线。文字编码不能当作笔尖点列画回课本。
+  const oralLine = (c: WritingCell, strokes: [number, number][][]) => {
+    const oral = c.response === 'question' && decodeOral(strokes);
+    if (!oral) return;
+    const text = oral.replace(/[?？]$/, '') || oral;
+    const [l, t, r, b] = c.box;
+    return { text, x: (l + r) / 2, y: (t + b) / 2, size: Math.min((b - t) * .8, (r - l) / text.length) };
+  };
   const paintCells = (): void => {
     const layer = svg.current?.querySelector('.bk-cells');
     const p = lessonPage(latest.current);
@@ -759,6 +767,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     for (const c of cellsHere()) {
       const st = written[c.id];
       if (!st?.length) continue;
+      const line = oralLine(c, st);
+      if (line) {
+        const label = el('text', { x: String(line.x), y: String(line.y), 'font-size': String(line.size),
+          'text-anchor': 'middle', 'dominant-baseline': 'central', fill: WRITE_INK, 'data-cell': c.id });
+        label.textContent = line.text;
+        out.push(label);
+        continue;
+      }
       if (c.equation) {
         const [l, t, r, b] = c.box;
         out.push(el('rect', { x: String(l - 2), y: String(t - 2), width: String(r - l + 4), height: String(b - t + 4), fill: '#fff' }));
@@ -1621,7 +1637,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const groupIds = squarePad ? squares?.cells : selected?.groups[group];
   // 连线、翻卡和自拟问题的答卷没有印刷空格。仅在打开答卷时用题框定位，不给课本叠一块可写区域。
   const paperCell = (id: string): SceneCell | undefined => {
-    const q = questions.find(q => extraPaper(q.zone) && q.groups.some(ids => ids.includes(id)));
+    const q = questions.find(q => attachedCell(q.zone, id));
     if (!q) return cellsHere().find(c => c.id === id);
     const { top, sy, box: [l, t, r, b] } = q.area;
     return { id, kind: 'blank', box: [l, top + t * sy, r, top + b * sy] };
@@ -2620,6 +2636,12 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ctx.strokeStyle = WRITE_INK;
     for (const c of cellsHere()) {
       if (!written[c.id]?.length) continue;
+      const line = oralLine(c, written[c.id]);
+      if (line) {
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = WRITE_INK;
+        ctx.font = line.size + 'px sans-serif'; ctx.fillText(line.text, line.x, line.y); ctx.restore();
+        continue;
+      }
       if (c.equation) {
         const [l, t, r, b] = c.box;
         ctx.save(); ctx.fillStyle = '#fff'; ctx.fillRect(l - 2, t - 2, r - l + 4, b - t + 4); ctx.restore();

@@ -2,7 +2,7 @@
  * 家庭服务核对「自己写」交卷图。保留整张卷子的空间关系，只按本次待批格的位置请模型抄写。
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
-import { activityPlan, answerKind, multiplesPlan } from '../../schema/book-activity.ts';
+import { activityPlan, answerKind, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
 import { jpegFromDataUrl, jpegInfo } from '../../shared/jpeg.ts';
@@ -20,7 +20,10 @@ export function answerSheet(rule: SquareRule, items: SquareSubmission[], paper: 
   return { image: { data, mime: 'image/jpeg' }, fields };
 }
 
-const labels = { character: '口诀括号内的单字', digits: '数字', fact: '整句口诀', product: '整道乘法算式', division: '整道除法算式' };
+const labels = {
+  character: '口诀括号内的单字', digits: '数字', fact: '整句口诀', product: '整道乘法算式', division: '整道除法算式',
+  unit: '单位', equation: '整行算式，保留手写的运算符、等号、括号和单位', question: '孩子写下的问题原文', finger: '手势',
+};
 /** 读题目的排版，不能让模型自己决定阅读顺序。例如三组求商要逐列先读上方的商，再读下方括号。 */
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
   const plan = activityPlan(zone), multiples = multiplesPlan(zone);
@@ -62,6 +65,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       }
     }
     const what = divisionPlan(zone)?.layout === 'game' ? '整道算式'
+      : reasoningPlan(zone)?.task === 'relay' ? '口诀后半句的汉字或数字，印好的字不用抄'
       : multiples && kind === 'fact' ? '口诀括号内手写的部分，印好的字不用抄' : labels[kind];
     return (i + 1) + '. ' + position + ' ' + what + ' [' + box.map(Math.round).join(',') + ']';
   });

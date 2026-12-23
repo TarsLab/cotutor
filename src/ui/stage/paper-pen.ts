@@ -137,6 +137,11 @@ export function usePaperPen({ written, pending, targets, readOnly, editOnDown, r
     }
     setPreview({ id: p.id, strokes: p.strokes });
   };
+  // 手写和听写可以先后填同一个空。清空、换输入方式和抬笔都更新同一份本地作答。
+  const save = (id: string, strokes: Ink) => {
+    setSaved(old => ({ ...old, [id]: strokes }));
+    onSave(id, strokes);
+  };
   const end = (e: Pen) => {
     const p = pen.current;
     if (!p || e.pointerId !== p.pointer || e.currentTarget !== p.surface) return;
@@ -144,13 +149,11 @@ export function usePaperPen({ written, pending, targets, readOnly, editOnDown, r
     move(e);
     cancel();
     if (p.original === p.strokes) return;
-    setSaved(old => ({ ...old, [p.id]: p.strokes }));
-    onSave(p.id, p.strokes);
+    save(p.id, p.strokes);
   };
   const clear = (id: string) => {
     if (pen.current || pending || readOnly) return;
-    setSaved(old => ({ ...old, [id]: [] }));
-    onSave(id, []);
+    save(id, []);
   };
-  return { ink, down, move, end, pen, clear, pencil, stored };
+  return { ink, down, move, end, pen, clear, pencil, stored, save };
 }

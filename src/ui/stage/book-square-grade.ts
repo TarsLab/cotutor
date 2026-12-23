@@ -12,7 +12,7 @@ type Verdict = PaperVerdict | 'pending';
 export type GradeItem = { cell: string; strokes: Strokes };
 export type GradeResult = {
   passed: string[]; medal: boolean; verdict?: Verdict;
-  feedback?: PaperFeedback;
+  feedback?: PaperFeedback; corrections?: string[];
 };
 const empty: GradeResult = { passed: [], medal: false };
 

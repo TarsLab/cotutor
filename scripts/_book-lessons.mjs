@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book-squares.ts';
-import { multiplesPlan } from '../src/schema/book-activity.ts';
+import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
+import { printedCells } from '../src/schema/book-reasoning.ts';
+import { multiplesPlan, reasoningPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { handIn, played } from './_book-hand-in.mjs';
@@ -41,6 +43,7 @@ const retry42 = process.argv.includes('--retry-42');
 const batch = process.argv.includes('--batch');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
+    if (reasoningPlan(z)) return reasoningAnswers(z);
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
     const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
     if (batch && answers.length > 1) return batchAnswers(z, answers);
@@ -55,6 +58,9 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '78-1.1': [506, 214], '78-1.2': [175, 330], '78-2': [435, 640],
+  '80-1.1': [330, 89], '80-1.2': [310, 276], '80-1.3': [245, 414], '80-1.4': [185, 557], '80-1.5': [315, 731],
+  '83-1': [570, 100],
   '34-1': [345, 158], '34-2': [460, 450], '34-3': [310, 708],
   '42-1': [199, 104], '42-2': [495, 251], '42-3': [235, 701], '42-4': [193, 833],
   '39-1': [478, 194], '39-2': [274, 444], '39-3': [225, 723],
@@ -406,7 +412,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   };
   const follow = async (zone, start, button) => {
     // 从原书进就按图标接着学到末组。从白框的题号求助，只看当前问的示范。
-    const chain = !start && multiplesPlan(zone);
+    const chain = !start && (multiplesPlan(zone) || reasoningPlan(zone));
     let beforeVoice = await played(board), demos = 0;
     const write = guide.locator('.bk-lesson-write');
     await button.tap();
@@ -456,7 +462,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await pad.waitFor();
     };
     const combine = batch && groups.length > 1;
-    const fromBlank = combine || zone === '75-1' && process.argv.includes('--direct-75');
+    const fromBlank = combine || (batch && !!reasoningPlan(zone)) || zone === '75-1' && process.argv.includes('--direct-75');
     if (fromBlank) await open(groups[0]);
     else await follow(zone, 0, button);
     const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
@@ -467,6 +473,13 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
+    if (reasoningPlan(zone)) {
+      await probeReasoning({ page, pad, stage, zone, q, open, groups, shot });
+      await pad.locator('.bk-page-close').tap();
+      await medal(zone).waitFor({ state: 'attached' });
+      await shot(zone + '-勋章');
+      continue;
+    }
     const cake = zone === '79-1.3', links = zone === '74-1.3';
     assert.equal(await pad.locator('svg.bk-lesson-work').count(), Number(cake), '只有蛋糕题需要整张纸');
     assert.equal(await pad.locator('svg.bk-blank-zoom').count(), cake || links ? 0 : 1);
@@ -747,7 +760,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     await medal(z).waitFor({ state: 'attached' });
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
-    else for (const id of pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
+    else for (const id of reasoningPlan(z) ? printedCells(reasoningPlan(z)) : pageGroups(z).flat()) await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
   }
   if (equations) await bookEquations(page, stage, qs.get('75-1'), bookPoint, shot, equations);
   if (originalInk) {

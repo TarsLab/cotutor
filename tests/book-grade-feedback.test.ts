@@ -34,7 +34,7 @@ for (const { page, zones } of pack.content.pages) {
     checked++;
   }
 }
-assert.equal(checked, 25);
+assert.equal(checked, 34);
 
 const p = pack.content.pages.find(p => p.page === 81)!;
 const { explanation, teacher, ...bare } = p.zones[0].children!.find(q => q.id === SQUARES_ZONE)!;

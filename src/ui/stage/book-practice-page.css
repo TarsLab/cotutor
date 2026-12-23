@@ -23,3 +23,5 @@
 @media (max-width:600px) {
   .kt-hand-left .bk-page-pencil { margin-top:60px; }
 }
+/* 短题整页让出题号所在的一边。两种惯用手都要能分别点到题号与铅笔。 */
+.bk-page-pencil[data-right-margin=true] { left:946px; margin-top:0; }

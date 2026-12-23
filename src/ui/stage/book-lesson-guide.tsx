@@ -28,7 +28,7 @@ function along(d: Contact, e: React.PointerEvent) {
 
 // 数字和算式按笔顺写在印好的答句中，收起即消失。各行共用同一个落笔时钟。
 function Demo({ lines }: { lines: string[] }) {
-  const parts = lines.map(line => line.split(/([0-9÷×=]+(?: [0-9÷×=]+)*)/).map(text => ({ text, mark: demoInk(text) })));
+  const parts = lines.map(line => line.split(/([0-9÷×+=]+(?: [0-9÷×+=]+)*)/).map(text => ({ text, mark: demoInk(text) })));
   const count = parts.flat().reduce((n, { mark }) => n + (mark?.ink.length ?? 0), 0);
   let pen = 0;
   return <>{parts.map((line, i) => <span key={i}>
@@ -148,7 +148,7 @@ export function LessonGuide({ zone, start, voice, writeLabel, onProgress, onLeav
   }
   return <section className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
-    data-demo-lines={frames.at(-1)?.demo?.length}
+    data-demo-lines={frames.at(-1)?.demo?.length} data-model={frame.picture.kind}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>

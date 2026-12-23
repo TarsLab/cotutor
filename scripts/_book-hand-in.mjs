@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { pageGroups, pageNumber } from '../src/schema/book-squares.ts';
+import { answerKind } from '../src/schema/book-activity.ts';
+import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 
 export const played = paper => paper.evaluate(() => window.lessonStarts);
 const runs = new WeakMap();
@@ -42,7 +43,8 @@ async function checkPaper(page, zone, request, grade) {
   assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含每个提交组的全部空位');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
     // 琴键、蛋糕是整卷认图，其余只抄本次待批格，坐标按抄录顺序列出。
-    const boxes = zone === '76-1.2' || zone === '79-1.3' ? [] : ids.map(id =>
+    const transcript = submissions.filter(s => answerKind(zone, s.cell) !== 'finger' && !decodeOral(s.strokes));
+    const boxes = zone === '76-1.2' || zone === '79-1.3' ? [] : transcript.map(({ cell: id }) =>
       paper.fields.find(f => f.cell === id).box.map(Math.round));
     run.expected.push({ digest: createHash('sha256').update(jpeg).digest('hex'), boxes });
   }

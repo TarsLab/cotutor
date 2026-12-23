@@ -33,6 +33,13 @@
 .bk-lesson-guide[data-demo-lines="3"] .bk-lesson-answer {
   width:min(100%, 113vh); grid-template-columns:repeat(2, 1fr); column-gap:0;
 }
+/* 两步应用题先写两道算式，完整答句独占末行。 */
+.bk-lesson-guide[data-model="reasoning"][data-demo-lines="3"] .bk-lesson-answer > span:first-child {
+  grid-column:auto;
+}
+.bk-lesson-guide[data-model="reasoning"][data-demo-lines="3"] .bk-lesson-answer > span:last-child {
+  grid-column:1 / -1;
+}
 .bk-lesson-guide[data-zone="81-2"] .bk-lesson-answer > span:nth-child(2) svg,
 .bk-lesson-guide:is([data-zone="82-1"],[data-zone="42-2"]) .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
 @media (prefers-reduced-motion:no-preference) {

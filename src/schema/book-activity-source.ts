@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
+import { assignments, printedCells, tasks } from './book-reasoning.ts';
 
 const position = z.number().min(0).max(1000);
 const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
@@ -19,6 +20,7 @@ const headed = { ...cells, heading: name, badge: name };
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks) }),
   z.strictObject({ ...cells, layout: z.literal('custom') }),
   z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, long: z.array(name) }),
   z.strictObject({ ...headed, layout: z.literal('meaning') }),
@@ -84,9 +86,23 @@ export function activityProblems(q: Item): string[] {
     }
   }
   const regions = q.regions ?? [];
-  if (a.extra ? regions.length || a.pencil === undefined : regions.length !== ids.length ||
-    ids.some(id => !regions.some(r => r.id === id && (r.cell === 'blank' || r.cell === 'table') && r.kind === 'write')))
+  const printed = printedCells(a);
+  if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
+    printed.some(id => !regions.some(r => r.id === id && (r.cell === 'blank' || r.cell === 'table') && r.kind === 'write')))
     errors.push('作答格与原题不符，附卷需页边入口');
+  if (a.layout === 'reasoning') {
+    const def = assignments[a.task];
+    if (def.groups !== a.groups.length || a.groups.some(g => g.length !== def.row.length) ||
+        !!a.extra !== (def.paper === 'extra') || !!a.whole !== def.whole || def.starts !== a.fields.length)
+      errors.push('独立任务与答题顺序、整组批改或讲解起点不符');
+    // 两步题先写两道算式，再填答句的两个数。同组里的两问也不能错接。
+    if (a.fields.some((ix, i) => {
+      const step = a.task === 'transfer' ? Math.floor(i / 2) : i;
+      const expected = a.task === 'compare' || a.task === 'transfer' ? [step, step + 2]
+        : a.task === 'pairs' ? [i] : def.row.map((_, j) => (def.groups === 1 ? 0 : i * def.row.length) + j);
+      return ix.length !== expected.length || ix.some((v, k) => v !== expected[k]);
+    })) errors.push('本问没有对应到自己的算式与作答位置');
+  }
   if ('picture' in a && (a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4])) errors.push('原图范围无效');
   if (a.layout === 'share' && (a.parts.length !== ids.length || a.parts.some(n => n < 2 || a.total % n)))
     errors.push('平均分份数与总数、格数不符');

@@ -46,7 +46,7 @@ const tasks = [
   { id: '81-2', hit: '五十六除以八', alternative: '想乘法',
     original: '56 个方格，每 8 格分成一组，能分成几组？', first: '我总分不清横竖，我记得乘法口诀。',
     fresh: '30 个苹果，每袋装 5 个，装满几袋？', answer: 7, spoken: '七', next: 6 },
-  { id: '83-1', alternative: '一舱换两辆',
+  { id: '83-1', hit: '每舱四人坐满三舱', alternative: '一舱换两辆',
     original: '3 只轿厢，每只坐 4 人。大家下来改坐每辆 2 人的碰碰车，需要几辆？', first: '我想一只轿厢一只轿厢地换。',
     fresh: '4 盒彩笔，每盒 6 支，重新装成每袋 3 支。能装几袋？', answer: 6, spoken: '六', next: 8 },
 ];

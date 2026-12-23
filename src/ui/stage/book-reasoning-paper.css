@@ -1,0 +1,74 @@
+/* 练习时保留书里的分栏和图。白纸的每道算式直接在本行写，答句只留答数。 */
+.bk-reason-line,.bk-finger-game,.bk-chess-facts,.bk-word-answer {
+  display:flex; align-items:center; justify-content:center; gap:.45em;
+}
+.bk-reason-line { white-space:nowrap; min-width:0; }
+.bk-relay { margin-top:4vh; font-size:1.4em; }
+.bk-pair-facts {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:2.5vh;
+  font:500 clamp(18px,2.5vw,38px)/1.35 -apple-system,sans-serif;
+}
+.bk-pair-facts > div { display:grid; gap:3vh; }
+.bk-pair-facts .bk-reason-line { gap:.14em; }
+.bk-pair-facts .bk-blank-target { width:max(45px,6.3vw); }
+.bk-finger-game { gap:3vw; }
+.bk-hands { position:relative; width:min(61%,80vh); }
+.bk-hands > svg { display:block; width:100%; height:auto; }
+.bk-hands button {
+  border:none; background:none; position:absolute; width:7.25%; height:34%;
+  transform:translateX(-50%); cursor:pointer; touch-action:manipulation;
+}
+.bk-hands button[aria-pressed=true] { height:50%; }
+.bk-finger-game .bk-reason-line { margin-top:1em; }
+.bk-lesson-paper[data-task=intervals] .bk-lesson-picture { --picture-size:24vh; }
+.bk-lesson-paper[data-task=intervals] .bk-lesson-equation { margin-top:.45em; gap:.25em; }
+.bk-pose,.bk-chess-facts > div { display:grid; gap:.55em; }
+.bk-pose { justify-items:center; padding-top:.5em; }
+.bk-pose .bk-reason-line { width:100%; }
+.bk-pose .bk-reason-line:nth-child(2) { gap:.25em; }
+.bk-pose .bk-reason-line:nth-child(2) .bk-blank-target { font:inherit; width:min(14em,53%); }
+.bk-pose .bk-lesson-oral { max-width:94%; width:18em; min-width:0; padding:.25em; }
+.bk-pose .bk-blank-target + .bk-lesson-oral { font-size:.74em; width:8em; border-bottom:none; }
+.bk-chess-facts { gap:5%; }
+.bk-chess-facts > div:first-child { font-size:.8em; justify-items:center; }
+.bk-lesson-paper > .bk-lesson-question .bk-chess-facts > div:first-child { width:27%; }
+.bk-chess-facts > div:last-child { width:60%; }
+.bk-chess-facts .bk-blank-target { flex:1; height:calc(var(--blank) * 1.32); }
+.bk-chess-facts .bk-lesson-picture { --picture-size:min(26vh,20vw); }
+.bk-paper-print .bk-chess-facts .bk-lesson-picture { --picture-size:115px; }
+.bk-paper-print .bk-chess-facts { padding-bottom:10px; }
+.bk-word-given { margin:0 1vw; line-height:1.6; text-align:justify; }
+.bk-page-pad.bk-lesson-paper[data-sheet=true] .bk-lesson-question { flex:0 1 auto; max-height:42%; }
+.bk-answer-sheet {
+  flex:1; background:white; min-height:0; display:flex; flex-direction:column;
+  padding-bottom:max(3vh,env(safe-area-inset-bottom));
+}
+.bk-calculation { position:relative; flex:1; min-height:0; }
+.bk-calculation > span {
+  position:absolute; left:var(--gutter); top:.6em; pointer-events:none; color:#86979c; font-size:.75em;
+}
+.kt-hand-left .bk-calculation > span { left:1vw; }
+.bk-calculation svg { position:absolute; inset:0; width:100%; height:100%; }
+.bk-calculation + .bk-calculation { background:linear-gradient(#f7fafa,white 15%); }
+.bk-word-answer { gap:0; padding:1vh var(--edge) 1vh var(--gutter); flex-wrap:wrap; }
+.kt-hand-left .bk-word-answer { padding-inline:var(--edge) var(--gutter); }
+.bk-respond { width:clamp(68px,11vw,158px); height:clamp(51px,10vh,106px); border-bottom:2px solid #799495; }
+.bk-answer-sheet svg[data-focus=true] { background:#f1faf8; }
+.bk-lesson-paper[data-sheet=true] .bk-paper-line { max-height:13vh; }
+@media (max-width:850px) {
+  .bk-pair-facts { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:3vh; }
+  .bk-pair-facts > div { gap:1vh; }
+  .bk-pair-facts .bk-reason-line { gap:.32em; }
+  .bk-word-answer { font-size:.9em; }
+}
+@media (max-width:620px) {
+  .bk-finger-game { flex-direction:column; gap:.25em; }
+  .bk-finger-game .bk-reason-line { margin-top:0; }
+  .bk-hands { width:100%; }
+  .bk-word-answer { padding:0 3vw; gap:0; }
+  .bk-chess-facts { gap:.5em; }
+  .bk-lesson-paper[data-task=intervals] .bk-lesson-equation { gap:.15em; }
+  .bk-pose .bk-reason-line { gap:0; }
+  .bk-respond { width:54px; height:48px; }
+}
+.bk-page-pad.bk-lesson-paper[data-sheet=true][data-feedback] .bk-lesson-question { min-height:0; }

@@ -6,8 +6,9 @@
 import { PAGE_STARTS, type PagePart, type SquareProgress } from './book-squares.ts';
 import { DIVISION_INPUTS, DIVISION_MISSING, divisionPlan } from './book-division.ts';
 import { count, drag, multiplicationFact, num, product, quotient, story, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { activityPlan, multiplesPlan } from './book-activity.ts';
+import { activityPlan, multiplesPlan, reasoningPlan } from './book-activity.ts';
 import { multiplesReveal, multiplesSteps, type MultiplesPicture } from './book-multiples-steps.ts';
+import { reasoningReveal, reasoningSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
 export { multiplicationFact } from './book-lesson-story.ts';
 
@@ -20,6 +21,7 @@ export type LessonPicture =
   | DivisionPicture
   | SharingPicture
   | MultiplesPicture
+  | ReasoningPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
   | { kind: 'berries' }
   | { kind: 'columns'; each: number; groups: number }
@@ -296,6 +298,8 @@ function dotFacts(rows: number, cols: number, index: number) {
 
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
+  const reasoning = reasoningPlan(part.zone);
+  if (reasoning) return reasoningReveal(reasoning, part, step);
   const multiples = multiplesPlan(part.zone);
   if (multiples) return multiplesReveal(multiples, part, step);
   const plan = activityPlan(part.zone);
@@ -338,6 +342,8 @@ function formulaCard(a: number, b: number) {
 export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
+  const reasoning = reasoningPlan(zone);
+  if (reasoning) return reasoningSteps(reasoning, i);
   const multiples = multiplesPlan(zone);
   if (multiples) return multiplesSteps(multiples, i);
   const activity = activityPlan(zone);

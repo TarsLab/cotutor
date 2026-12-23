@@ -9,6 +9,7 @@ import {
 import { DivisionIllustration } from './book-division-picture.tsx';
 import { Bear, SharingIllustration } from './book-sharing-picture.tsx';
 import { MultiplesIllustration } from './book-multiples-picture.tsx';
+import { ReasoningIllustration } from './book-reasoning-picture.tsx';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#144a58', green = '#10837c', mint = '#daf4ec', warm = '#ae4d12';
@@ -187,6 +188,8 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   const { picture } = frame;
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   if (picture.kind === 'multiples') return <MultiplesIllustration picture={picture} step={frame.step}
+    fraction={finished ? 1 : preview ?? -1}/>;
+  if (picture.kind === 'reasoning') return <ReasoningIllustration picture={picture} step={frame.step}
     fraction={finished ? 1 : preview ?? -1}/>;
   const step = frame.step + (finished ? 1 : 0), fraction = preview ?? 0;
   switch (picture.kind) {

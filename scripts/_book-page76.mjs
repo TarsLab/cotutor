@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PAGE_FACTS, PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
-import { breakGesture, checkBodyTap, checkGuideActions, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
+import { breakGesture, checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
+import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 
@@ -320,6 +321,8 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   const finishGuide = async (fromPaper = false) => {
     await stage.locator('.bk-page-guide[data-ready=true]').waitFor({ timeout: 11000 });
+    const [id, start] = await guide.evaluate(el => [el.dataset.zone, Number(el.dataset.start)]);
+    await checkGuideEnding(page, guide, nextGuideStart(id, start) === undefined);
     await closeGuide(page, guide, pad, fromPaper);
   };
   const independent = async (n, group, label, expected, active = 0) => {

@@ -4,6 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { GridVoice } from './book-grid-voice.ts';
+import { usePaperFace } from './book-paper-face.ts';
 import './book-guide-roll.css';
 
 interface Props {
@@ -24,6 +25,9 @@ export function GuideRoll({ voice, current, past, children, overview, ready, onN
   const callbacks = useRef({ onNext, onReview });
   callbacks.current = { onNext, onReview };
   const more = !!onNext;
+  // ready 已等到示范和配音都结束。从答格单独求助时，讲稿后面即使还有内容也不接讲。
+  const finished = ready && !more;
+  usePaperFace(finished ? 'finished' : undefined);
   useLayoutEffect(() => {
     if (!ready || !more) return;
     return voice.after(1600, () => callbacks.current.onNext?.());
@@ -98,7 +102,7 @@ export function GuideRoll({ voice, current, past, children, overview, ready, onN
     };
   }, [voice, current]);
 
-  return <div ref={view} className="bk-guide-roll" data-review={review} aria-label="讲解与回看">
+  return <div ref={view} className="bk-guide-roll" data-review={review} data-finished={finished || undefined} aria-label="讲解与回看">
     {overview && <div className="bk-roll-overview">{overview}</div>}
     {past.map(item => <div className="bk-roll-past" key={item.start} data-start={item.start}
       data-reading={review === item.start || undefined}>{item.content}</div>)}

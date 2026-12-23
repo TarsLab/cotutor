@@ -50,6 +50,11 @@ export const VOICE_CSS = `
     .vb-think { width:240px; height:96px; }
     .vb-think b { font-size:22px; }
   }
+  /* 三个字的结束提示收进讲解纸的 116 点页边，短横屏还要避开左上角「收起」。 */
+  .vb[data-voice=guide-finished] + .vb-say { width:104px; justify-content:center; padding:12px 6px 14px; }
+  @media (max-height:380px) {
+    .vb[data-voice=guide-finished] + .vb-say { padding-block:4px; }
+  }
   @media (prefers-reduced-motion:reduce) {
     .vb-say,.vb-think,.vb-shake,.vb-nod,.vb-dot { animation:none; }
     .vb-av .ring,.vb-av .face { transition:none; }

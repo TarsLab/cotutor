@@ -30,16 +30,22 @@ export function voiceButton(el: HTMLButtonElement) {
   const sayBig = say.querySelector('b')!, saySmall = say.querySelector('small')!, bars = say.querySelector<HTMLElement>('.vb-bars')!;
   const barEls = [...bars.querySelectorAll<HTMLElement>('i')];
   const thinkText = think.querySelector('b')!;
-  let right = false, anchor: HTMLElement | null = null;
+  let right = false, anchor: HTMLElement | null = null, standIn: HTMLElement | null = null;
   /** 泡泡跟着按着的那颗摆:签在左边出在它右上方,在右边出在左上方 */
   const place = () => {
-    const host = el.offsetParent;
-    if (!host) return;
-    const at = anchor ?? av.querySelector<HTMLElement>('.face') ?? av;
+    // 只看课本时不挂通话按钮，按临时头像的实际位置摆放同一个对白气泡。
+    const sign = el.offsetParent ? av : standIn;
+    const host = el.offsetParent ?? sign?.offsetParent;
+    if (!host || !sign) return;
+    const at = anchor ?? sign.querySelector<HTMLElement>('.face') ?? sign;
     const a = at.getBoundingClientRect(), h = host.getBoundingClientRect();
     if (!a.width) return;
+    // 讲完时让出整张示范答卷。气泡尖角距近侧约 38 点，落在头像正上方。
+    const guideEnd = el.dataset.voice === 'guide-finished';
     const give = at === anchor;
-    for (const [b, ox, oy] of [[say, give ? -10 : 2, give ? 14 : 8], [think, 3, 20]] as const) {
+    const x = guideEnd ? -a.width / 2 - 38 : give ? -10 : 2;
+    const y = guideEnd ? 20 : give ? 14 : 8;
+    for (const [b, ox, oy] of [[say, x, y], [think, 3, 20]] as const) {
       b.classList.toggle('vb-right', right);
       b.style.bottom = (h.bottom - a.top + oy) + 'px';
       if (right) { b.style.left = 'auto'; b.style.right = (h.right - a.left + ox) + 'px'; }
@@ -70,7 +76,8 @@ export function voiceButton(el: HTMLButtonElement) {
     avatar(node: HTMLElement) { av.replaceChildren(node, flag); },
     side(side: string) { right = side === 'right'; el.classList.toggle('vb-right', right); place(); },
     /** 照 voiceView 的样子画;give = 「给老师看」那颗(按住它说时泡泡出在它上方) */
-    set(v: VoiceView, give?: HTMLElement | null) {
+    set(v: VoiceView, give?: HTMLElement | null, passiveFace?: HTMLElement | null) {
+      standIn = passiveFace ?? null;
       el.dataset.voice = v.key;
       el.classList.toggle('vb-rest', v.rest);
       el.classList.toggle('vb-dim', v.dim);

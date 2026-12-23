@@ -103,6 +103,27 @@ try {
   await page.locator('.bk-page-guide[data-step="0"][data-paused=false] .bk-touch-cue').waitFor();
   await drag(column.from, column.to);
   await page.locator('.bk-page-guide[data-step="1"]').waitFor();
+  // 琴键示范沿用全宽纸，两侧都要给头像和对白留下位置。
+  const actions = await page.evaluate(() => window.probe.piano());
+  for (let i = 0; i < actions; i++) await page.locator('.bk-page-action').evaluate(el => el.click());
+  await page.locator('.bk-guide-roll[data-finished]').waitFor();
+  for (const size of [{ width: 1024, height: 768 }, portrait, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.waitForFunction(w => innerWidth === w, size.width);
+    for (const left of [false, true]) {
+      const clear = await page.evaluate(left => {
+        document.getElementById('book').classList.toggle('kt-hand-left', left);
+        const lines = [...document.querySelectorAll('.bk-piano-work path')];
+        return lines.length > 0 && lines.every(path => {
+          const r = path.getBoundingClientRect();
+          const nearBubble = r.bottom > innerHeight / 2 - 124 && r.top < innerHeight / 2 - 44;
+          const edge = nearBubble ? 116 : 88;
+          return left ? r.right < innerWidth - edge : r.left > edge;
+        });
+      }, left);
+      assert.ok(clear, size.width + ' 宽的琴键示范应让出' + (left ? '右' : '左') + '侧老师签');
+    }
+  }
   assert.deepEqual(failures, []);
   console.log(engine, '中途起手、反向、回看与转屏通过');
 } finally {

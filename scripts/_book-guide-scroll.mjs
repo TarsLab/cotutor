@@ -4,8 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { played } from './_book-hand-in.mjs';
+import { checkGuideEnding } from './_book-squares.mjs';
 
-export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid, engine, atDemo }) {
+export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid, engine, atDemo, finished = false }) {
   const roll = guide.locator('.bk-guide-roll');
   const now = () => guide.evaluate(el => [el.dataset.start, el.dataset.step, el.dataset.demo]);
   const state = await now();
@@ -37,7 +38,13 @@ export async function reviewGuide({ page, stage, guide, q, shot, speak, dragGrid
       await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, viewport.width);
       await page.waitForTimeout(220);
       await paused.waitFor({ timeout: 2000 });
-      await shot(q.id + '-回看首组' + viewport.width);
+      const first = viewport !== size;
+      await checkGuideEnding(page, guide, finished && first);
+      await shot(q.id + (finished ? '-讲完回看' : '-回看首组') + viewport.width);
+      if (finished && first) {
+        // 停在首组时，配音的时钟暂停，气泡仍应按时消失。转回横屏也不再弹。
+        await page.locator('#stage.paper-feedback').waitFor({ state: 'detached', timeout: 4000 });
+      }
     }
   }
   assert.equal(await played(guide), voice, '回看时不能播放新的台词');

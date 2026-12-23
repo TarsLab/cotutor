@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { GradeResult } from './book-square-grade.ts';
 import type { GridVoice } from './book-grid-voice.ts';
-import { STAGE_SOURCE, type FromStage } from './protocol.ts';
+import { usePaperFace } from './book-paper-face.ts';
 
 type Reply = {
   state: 'confirm' | 'missing' | 'checking' | 'partial' | 'complete' | 'retry' | 'unclear' | 'unavailable' | 'writing';
@@ -74,14 +74,7 @@ export function PaperReply({ reply, resume, send, bottom }: {
   reply?: Reply; bottom?: boolean; resume(): void; send(root: HTMLElement): void;
 }) {
   const state = reply?.state;
-  useLayoutEffect(() => {
-    if (!state || state === 'writing') return;
-    const light = (active: boolean) => window.parent.postMessage({
-      source: STAGE_SOURCE, type: 'paperFeedback', active, checking: active && state === 'checking',
-    } satisfies FromStage, location.origin);
-    light(true);
-    return () => light(false);
-  }, [state]);
+  usePaperFace(!state || state === 'writing' ? undefined : state === 'checking' ? 'checking' : 'reply');
   if (!reply || (bottom && state === 'writing')) return null;
   const spacer = state === 'writing';
   // 横屏时气泡较窄。合卷的小问各占一行，避免「6 行」和「6 张」的单位折到下一行。

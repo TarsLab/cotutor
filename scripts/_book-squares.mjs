@@ -205,12 +205,33 @@ export async function checkGuideActions(guide) {
   assert.equal(await guide.locator('.bk-square-exit').innerText(), '收起');
 }
 
+// 只看课本和接通课堂时都使用老师签原有的对白气泡，不能在舞台再画第二份。
+export async function checkGuideEnding(page, guide, finished) {
+  const bubble = page.locator('#stage #cv-hold[data-voice=guide-finished] + .vb-say:visible');
+  if (!finished) return assert.equal(await bubble.count(), 0, '不应显示讲完提示');
+  await bubble.waitFor({ timeout: 1800 });
+  assert.equal(await bubble.locator('.vb-t b').textContent(), '讲完啦');
+  assert.equal(await bubble.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  assert.equal(await bubble.locator('.vb-tail').count(), 1);
+  assert.equal(await guide.locator('.bk-guide-roll[data-finished]').count(), 1);
+  const face = page.locator('#stage.paper-feedback :is(#cv-hold .vb-av,.paper-face):visible');
+  await face.waitFor({ timeout: 1800 });
+  await bubble.evaluate(el => Promise.all(el.getAnimations().filter(a => a.animationName === 'vb-pop').map(a => a.finished)));
+  const [a, b] = await Promise.all([face.boundingBox(), bubble.boundingBox()]);
+  const x = a.x + a.width / 2, w = page.viewportSize().width;
+  assert.ok(b.x < x && b.x + b.width > x && b.y >= 0 && b.y + b.height < a.y,
+    '对白气泡指向老师头像 ' + JSON.stringify({ a, b }));
+  assert.ok(x > w / 2 ? b.x >= w - 116 : b.x + b.width <= 116, '讲完提示不遮盖示范答卷');
+}
+
 export async function closeGuide(page, guide, paper, fromPaper = false) {
   await checkGuideActions(guide);
   await guide.locator('.bk-square-exit').tap();
   await guide.waitFor({ state: 'detached', timeout: 5000 });
+  await page.locator('#cv-hold[data-voice=guide-finished]').waitFor({ state: 'detached', timeout: 1500 });
   if (fromPaper) return paper.waitFor({ timeout: 5000 });
   await page.locator('#stage.book-squares').waitFor({ state: 'detached', timeout: 5000 });
+  assert.equal(await page.locator('#stage.paper-feedback').count(), 0, '回原书后收起老师签的提示');
   assert.equal(await paper.count(), 0, '从课本点题号，收起回到课本');
 }
 
@@ -288,6 +309,7 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     await shot(name + '演示填空');
     await stage.locator('.bk-square-lesson[data-ready=true]').waitFor({ timeout: 12000 });
     await checkGuideActions(lesson);
+    await checkGuideEnding(page, lesson, name === '右图');
   };
   const openAfterGuide = async (name, count, fromPaper = false) => {
     const equation = stage.locator('.bk-square-expression strong');
@@ -519,13 +541,16 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     return [a, e, f];
   });
   const [scale] = await bookView(), title = await number.boundingBox();
-  for (let i = 0; i < 2; i++) await page.touchscreen.tap(title.x + title.width + 100, title.y + title.height / 2);
+  // 在题号正下方的空白处双击，让放大后的勋章仍在屏内。点屏外按钮会让浏览器额外滚动课本容器。
+  const answer = await ink(0).first().boundingBox();
+  for (let i = 0; i < 2; i++) await page.touchscreen.tap(title.x + title.width / 2, answer.y + answer.height / 2);
   await page.waitForFunction(s => {
     const paper = document.querySelector('#st-frame').contentDocument.querySelector('.bk-paper');
     return Math.abs(new DOMMatrix(paper.style.transform).a - s * 2) < .00001;
   }, scale, { timeout: 3000 });
   const reading = await bookView();
-  await number.tap();
+  const badge = await number.boundingBox();
+  await page.touchscreen.tap(badge.x + badge.width / 2, badge.y + badge.height / 2);
   await step('[data-mode="rows"][data-row="1"]');
   // 从勋章重听三幅，保留每一幅的拼法和算式。右图转动后回看左图，提问不重置右图。
   for (let i = 1; i <= 4; i++) {

@@ -21,7 +21,7 @@ import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperScroll, selectedCell, tapBlank } from './_book-paper-scroll.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 import { jumpTrack } from './_book-jump-track.mjs';
-import { checkBodyTap, checkGuideActions, closeGuide, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
+import { checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeLine } from './_book-squares.mjs';
 
 const batch = process.argv.includes('--batch');
 const strawberries = '一共有多少颗草莓？', slices = '七个蛋糕一共有多少小块？';
@@ -452,7 +452,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     const button = fromPaper ? pad.locator('.bk-paper-number') : number(zone);
     const before = fromPaper ? await paperPlace() : await button.boundingBox();
     const history = [];
-    const review = atDemo => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, atDemo });
+    const review = options => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, ...options });
     let beforeVoice = await played(board);
     await button.tap();
     for (;;) {
@@ -484,26 +484,36 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const action = stage.locator(active + '[data-step="' + frame.step + '"] .bk-page-action');
         if (history.length === 3 && frame.step === (frame.picture.jump ? 0 : 1)) {
           await action.waitFor({ timeout: 22000 });
-          await review(false);
+          await review();
         }
         await gesture(action, frame);
       }
+      // 示范已经写出、最后一句还没讲完时，不应提前宣告结束。
+      await stage.locator(active + '[data-demo=show]').waitFor({ timeout: 30000 });
+      await checkGuideEnding(page, guide, false);
       await stage.locator(active + '[data-demo=ready]').waitFor({ timeout: 30000 });
-      if (history.length === 1) await review(true);
+      const next = fromPaper && zone === '88-1' ? undefined : nextGuideStart(zone, start);
+      await checkGuideEnding(page, guide, next === undefined);
+      if (history.length === 1) await review({ atDemo: true });
       assert.ok(voices.has(zone), zone + ' 请求了数学老师的配音');
       const starts = await played(board) - beforeVoice;
       const speeches = frames.reduce((n, f) => n + Number(!!f.speech) + (f.counts?.length ?? 0), 0);
       assert.ok(starts >= speeches, zone + ' 播放了 ' + starts + '/' + speeches + ' 句');
       await shot(label + '-示范');
       assert.equal(await medal(zone).count(), 0);
-      const next = nextGuideStart(zone, start);
       if (next === undefined) {
         await page.waitForTimeout(1850); // 超过自动接讲的时间，仍应停在最后一张板书。
         assert.equal(await guide.getAttribute('data-demo'), 'ready');
         assert.deepEqual(await guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents(),
           frames.at(-1).demo, zone + ' 保留最后的完整示范');
         assert.equal(await pad.count(), 0);
+        if (zone === '86-1' && !fromPaper) {
+          await review({ finished: true });
+          await checkGuideEnding(page, guide, false);
+          assert.deepEqual(await guide.locator('.bk-roll-current .bk-lesson-answer > span').allTextContents(), frames.at(-1).demo);
+        }
         if (zone === '88-2') {
+          await page.locator('#stage.paper-feedback').waitFor({ state: 'detached', timeout: 4000 });
           const target = guide.locator('.bk-roll-current [data-guess="5-7"]');
           await target.tap();
           assert.equal(await target.getAttribute('aria-pressed'), 'true');
@@ -512,6 +522,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await target.tap();
           assert.equal(await target.textContent(), '35÷7');
           assert.match(await guide.locator('.bk-roll-current .bk-lesson-answer').textContent(), /35\s*÷\s*7\s*=\s*5/);
+          await checkGuideEnding(page, guide, false);
         }
       }
       if (fromPaper && zone === '75-1' && next !== undefined) {
@@ -593,6 +604,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
     if (studyPlan(zone)) {
+      // 除法表第一格也在整题讲解中。从答卷求助只讲这一格，不能等整表总结后才收尾。
+      if (zone === '88-1' && !batch) await follow(zone, pageParts(zone)[2].start);
       await studyPaper({ page, pad, shot, q, follow });
       await pad.locator('.bk-page-close').tap();
       await medal(zone).waitFor({ state: 'attached' });

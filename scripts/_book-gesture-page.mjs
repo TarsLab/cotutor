@@ -5,11 +5,12 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
+import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
 
 const root = createRoot(document.getElementById('book'));
 const noop = () => {};
@@ -20,7 +21,11 @@ const voice = {
   isPaused: () => paused,
   pause(hold) { paused = hold; for (const fn of listeners) fn(); },
   after(ms, fn) { fn(); return noop; },
-  async speak() {}, stop: noop, prepare: noop, unlock: noop,
+  async speak() {
+    // 末句开始时，示范答卷已在屏幕上，声音还没有结束。
+    if (document.querySelector('.bk-guide-roll[data-finished]')) throw Error('老师还在说话时不能报讲完');
+  },
+  stop: noop, prepare: noop, unlock: noop,
 };
 
 // 第 76 页的专用画面由原书探针另验。从单空进入的支线没有前页。
@@ -37,7 +42,7 @@ async function render(lesson, visit) {
   const frames = lessonFrames(zone, start);
   let closed = false;
   flushSync(() => root.render(createElement(LessonGuide, {
-    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onClose: () => { closed = true; },
+    key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
   })));
   const guide = document.querySelector('.bk-lesson-guide');
   const where = zone + '/' + start;
@@ -58,6 +63,7 @@ async function render(lesson, visit) {
     if (!frame.action) continue;
     const id = where + '/' + frame.step;
     await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), '/' + frame.step + ' 指引没有出现');
+    if (guide.querySelector('.bk-guide-roll[data-finished]')) throw Error(id + ' 还要动手时不能报讲完');
     checkButtons();
     const action = guide.querySelector('.bk-page-action');
     const route = action.querySelector('.bk-touch-route');
@@ -75,6 +81,8 @@ async function render(lesson, visit) {
   }
   await wait(() => guide.dataset.demo === 'ready', ' 未停在示范');
   const exit = checkButtons();
+  const finished = !!guide.querySelector('.bk-guide-roll[data-finished]');
+  if (finished !== (nextGuideStart(zone, start) === undefined)) throw Error(where + ' 只有末组讲完才通知老师签');
   const demo = guide.querySelector('.bk-roll-current [aria-label="老师示范"]');
   if (!demo || !demo.getClientRects().length || demo.textContent !== frames.at(-1).demo.join('') ||
     guide.querySelector('.bk-page-action, .bk-touch-cue')) throw Error(where + ' 末步应保留完整示范');
@@ -83,6 +91,12 @@ async function render(lesson, visit) {
 }
 
 window.probe = {
+  piano() {
+    flushSync(() => root.render(createElement(PageGuide, {
+      zone: PIANO_ZONE, start: 0, voice, onReview: noop, onProgress: noop, onClose: noop,
+    })));
+    return pageGuide(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
+  },
   async inspect() {
     const errors = [];
     let slides = 0, taps = 0;

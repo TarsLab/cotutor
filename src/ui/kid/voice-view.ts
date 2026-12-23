@@ -30,6 +30,8 @@ export interface VoiceIn {
   guide?: boolean;
   /** 轻点纸面后还没有出声，已到朗读提示的时间。 */
   readWait?: boolean;
+  /** 数学跟学末句和示范均已结束，短暂借用对白气泡。 */
+  guideFinished?: boolean;
   holdAudio: boolean;
   /** 从麦克风开好起一直没采到非零信号的时长(毫秒)。这一下只要有过信号就一直是 0 */
   silentMs: number;
@@ -73,6 +75,7 @@ export const VOICE_SAYS = {
   connecting: ['我马上就来，等等我！', ''],
   listen: ['嗯，我在听！', ''],
   readWait: ['我准备一下', ''],
+  guideFinished: ['讲完啦', ''],
   more: ['好，你接着说！', ''],
   give: ['我边看边听，你说！', ''],
   silent: ['咦？我没听到声音', ''],
@@ -124,6 +127,7 @@ export function voiceView(i: VoiceIn): VoiceView {
     return think(key, i.photo ? S.look : S.think, { photo: i.photo, shake: busy });
   }
   if (i.open && (i.hint === 'mute' || i.hint === 'unmute')) return say(i.hint, i.hint === 'mute' ? S.mute : S.enterOpen);
+  if (i.guideFinished && !i.turn && !i.hint) return say('guide-finished', S.guideFinished);
   if (i.open && i.muted) return look('muted', { rest: true });
   if (i.turn) return say(i.open ? 'turn' : 'turn-hold', i.open ? S.turnOpen : S.turn);
   if (!i.open && i.hint === 'unclear') return say('unclear', S.unclear, { shake: true });

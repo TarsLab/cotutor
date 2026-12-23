@@ -21,6 +21,13 @@ check('不闲着不淡:老师在说、在想、按着、刚进页、有提示', 
 check('淡着时没有泡泡', VOICE_SCENES.every((s) => !V(s.input).rest || !V(s.input).bubble));
 check('刚进页那 5 秒:「按住我,跟我说话!」', V({ fresh: true }).say === VOICE_SAYS.enter[0]);
 
+const finished = V({ guideFinished: true });
+check('数学跟学讲完只说一句，仍可按住老师', finished.bubble === 'say' && finished.say === '讲完啦' && !finished.sub && !finished.bars && finished.press === 'hold');
+check('关麦时也能看见提示，开关不变', V({ guideFinished: true, open: true, muted: true }).say === '讲完啦' && V({ guideFinished: true, open: true, muted: true }).mic === '关');
+check('说话、聆听、思考和主动操作优先于讲完提示', ([
+  { status: 'holding' }, { status: 'mouth' }, { open: true, hearing: true }, { pending: true }, { hint: 'tap' },
+] satisfies Partial<VoiceIn>[]).every(p => V({ ...p, guideFinished: true }).key === V(p).key));
+
 check('老师在说:头像整张、没有泡泡(说的话在页底字幕条),能按住打断', V({ status: 'mouth' }).bubble === '' && !V({ status: 'mouth' }).rest && V({ status: 'mouth' }).press === 'hold');
 const holding = V({ status: 'holding', holdAudio: true });
 check('按住:泡泡「嗯,我在听!」带音量条', holding.say === VOICE_SAYS.listen[0] && holding.bars && !holding.sub);

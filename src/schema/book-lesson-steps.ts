@@ -9,7 +9,8 @@ import { count, drag, multiplicationFact, num, product, quotient, story, swipe, 
 import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
-import { connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan } from './book-activity.ts';
+import { connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { practiceSteps, type PracticePicture } from './book-practice-steps.ts';
 import { studySteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
 import { connectionReveal, connectionSteps, type ConnectionPicture } from './book-connections-steps.ts';
@@ -28,6 +29,7 @@ export type LessonPicture =
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
+  | PracticePicture
   | ArithmeticPicture
   | TrackPicture
   | WordPicture
@@ -311,7 +313,7 @@ function dotFacts(rows: number, cols: number, index: number) {
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const connection = connectionPlan(part.zone);
   if (connection) return connectionReveal(connection, part, step);
-  if (reviewPlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
+  if (reviewPlan(part.zone) || practicePlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
   const study = studyPlan(part.zone);
   if (study) {
     if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
@@ -371,6 +373,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'practice') return practiceSteps(p, i);
   if (p?.layout === 'review') return reviewSteps(p, i);
   if (p?.layout === 'connections') return connectionSteps(p, i);
   if (p?.layout === 'study') return studySteps(p, i);

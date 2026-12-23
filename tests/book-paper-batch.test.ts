@@ -61,6 +61,20 @@ assert.deepEqual(half.items.map(s => s.cell), [products[12][1]], '单独写一�
 assert.equal(half.nearby, products[12][0]);
 assert.equal(half.missing.length, 157);
 
+// 生活题必须问题和答数齐全，前面的计算独立交。配对重连一条只重判这一条。
+const life = pageGroups('95-1').map(row => row.map(id => '100.' + id));
+const lifePartial = collectAnswers('95-1', life, [], [], id => [life[0][0], life[3][0]].includes(id) ? ink : []);
+assert.deepEqual(lifePartial.items.map(s => s.cell), [life[0][0]]);
+assert.match(lifePartial.waiting!, /答数/);
+const lifeChanged = collectAnswers('95-1', life, life.flat().slice(0, -1), [], () => ink);
+assert.deepEqual(lifeChanged.items.map(s => s.cell), life[3]);
+const pairs = pageGroups('96-2');
+const fixed = collectAnswers('96-2', pairs, pairs.flat().filter(id => id !== pairs[3][1]), [], () => ink);
+assert.deepEqual(fixed.items.map(s => s.cell), [pairs[3][1]]);
+const table = pageGroups('95-2');
+const recounted = collectAnswers('95-2', table, table.flat().slice(1), [], () => ink);
+assert.deepEqual(recounted.items.map(s => s.cell), table[0]);
+
 let zones = 0;
 for (let page = 1; page <= 120; page++) for (const zone of pageZones(page)) {
   const rows = pageGroups(zone);

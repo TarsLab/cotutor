@@ -16,13 +16,14 @@ import type { Look } from '../src/scenes/look.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { printedProductCount, productCells, productPairs } from '../src/schema/book-connections.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { connectionPlan, studyPlan } from '../src/schema/book-activity.ts';
-import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
+import { decodeMatch, encodeMatch } from '../src/schema/book-practice.ts';
+import { connectionPlan, practicePlan, studyPlan } from '../src/schema/book-activity.ts';
+import { encodeOral, pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { divisionPositions } from '../src/schema/book-study.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission, type Zone } from '../src/schema/index.ts';
 
 function original(zone: string, expected: string[] = []) {
-  const { page, kind, method, starts, ...activity } = structuredClone(connectionPlan(zone) ?? studyPlan(zone)!);
+  const { page, kind, method, starts, ...activity } = structuredClone(connectionPlan(zone) ?? practicePlan(zone) ?? studyPlan(zone)!);
   const ids = activity.groups.flat(), printed = printedCells(activity);
   const parts = starts.map(start => ({
     hit: '第' + start + '步', focus: '按行观察', facts: ['看表头'], needs: '读表',
@@ -94,7 +95,7 @@ async function exercise(zone: string, expected: string[]) {
   const canvas = createCanvas(1600, 1000), ctx = canvas.getContext('2d');
   ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 1600, 1000);
   ctx.fillStyle = '#903000'; ctx.fillRect(0, 0, 1600, 40);
-  const fields: HandInPaper['fields'] = ids.map((cell, i) => {
+  const fields: HandInPaper['fields'] = ids.filter((_, i) => zone !== '96-2' || i % 2 === 0).map((cell, i) => {
     const [r, c] = zone === '88-1' ? positions[i] : zone === '94-2' ? [Math.floor(i / 8) + 1, i % 8 + 1] : [Math.floor(i / 4) + 1, i % 4 + 1];
     const x = c * 100, y = r * (zone === '94-2' ? 45 : 100);
     ctx.fillStyle = i === 0 ? '#005500' : '#333333';
@@ -114,7 +115,107 @@ async function exercise(zone: string, expected: string[]) {
   return { rule, ids, items, paper, save, submit };
 }
 
+async function reviewPractice() {
+  const life = await exercise('95-1', [...'27 28 42 64 3 4 6 53 25 15'.split(' '), '自拟乘除问题', '相应答数']);
+  const question = '把24支铅笔平均分给6人，每人几支？';
+  const pair = life.items.slice(-2);
+  pair[0].strokes = encodeOral(question);
+  const lifeReply = (written: string, expression = '24÷6') => seen(JSON.stringify({ rows: [
+    { index: 3, written, question, expression, unit: '支', verdict: 'correct' },
+  ] }));
+  await life.save(life.items);
+  assert.equal(answerSheet(life.rule, [pair[0]], life.paper), undefined, '不拆开生活题和答数');
+  // 同一张卷并行核对，开放题先返回也要把错误定位到最后一道口算。
+  let posed = false, overlapped = false;
+  const mixed = await life.submit(life.items, async ({ prompt }) => {
+    if (prompt.includes('开放题')) {
+      posed = true;
+      return lifeReply('4');
+    }
+    await new Promise<void>(resolve => setImmediate(resolve));
+    overlapped = posed;
+    return seen('27\n28\n42\n64\n3\n4\n6\n53\n25\n13');
+  });
+  assert.ok(overlapped);
+  assert.deepEqual(mixed.corrections, [life.ids[9]]);
+  assert.deepEqual(mixed.openAnswers?.[pair[1].cell], { unit: '支', value: '4' });
+  assert.equal(mixed.passed.length, 11);
+  assert.doesNotMatch(gradeComment(life.rule, mixed, life.items)!, /undefined|[?？]/);
+  assert.equal((await life.submit([life.items[9]], async () => seen('15'))).medal, true);
+  pair[1].strokes = [[[100, 11], [112, 230]]];
+  await life.save(pair);
+  assert.equal((await life.submit(pair, async () => lifeReply('4人'))).verdict, 'unit');
+  assert.equal((await life.submit(pair, async () => lifeReply('4', '8÷2'))).verdict, 'unavailable', '不得编造题中没有的数');
+  assert.equal((await life.submit(pair, async () => lifeReply('3'))).verdict, 'answer');
+  assert.equal((await life.submit(pair, async () => lifeReply('4支'))).medal, true);
+  assert.deepEqual(receiptCells(100, pair[0].cell), pair.map(s => s.cell));
+  assert.deepEqual(receiptCells(100, life.ids[2]), [life.ids[2]]);
+
+  // 2026-12-24 模拟卷实测，模型抄出 8 并列出 24÷4，却同时给出 correct。
+  const cards = '24张卡片平均分给4个同学，每人分到几张';
+  pair[0].strokes = encodeOral(cards);
+  pair[1].strokes = [[[200, 15], [70, 180], [250, 375]]];
+  await life.save(pair);
+  const wrong = await life.submit(pair, async () => seen(JSON.stringify({ rows: [{
+    index: 3, question: cards, written: '8', expression: '24÷4', unit: '张', verdict: 'correct',
+  }] })));
+  assert.equal(wrong.medal, false);
+  assert.equal(wrong.verdict, 'answer');
+  assert.deepEqual(wrong.corrections, [pair[1].cell]);
+  assert.deepEqual(wrong.openAnswers?.[pair[1].cell], { unit: '张' });
+  assert.match(wrong.reason!, /除法.*答数需要订正/);
+
+  const sort = await exercise('95-2', '类别 一位数 两位数 张数 9 11'.split(' '));
+  const even = Array.from({ length: 10 }, (_, i) => 2 * (i + 1)), odd = even.map(n => n - 1);
+  const table = (count: string, left = even, right = odd) => seen(JSON.stringify({
+    written: ['分类', '双数', '单数', '张数', count, '10'], left, right, valid: true,
+  }));
+  await sort.save(sort.items.slice(0, 2));
+  const partial = await sort.submit(sort.items.slice(0, 2), async () => { throw Error('表头不全不调用识图'); });
+  assert.equal(partial.verdict, 'answer');
+  assert.equal(partial.medal, false);
+  assert.equal(partial.passed.length, 0);
+  await sort.save(sort.items);
+  assert.equal((await sort.submit(sort.items, async () => table('10', odd, even))).medal, false);
+  assert.equal((await sort.submit(sort.items, async () => table('10', even, even))).medal, false);
+  assert.deepEqual((await sort.submit(sort.items, async () => table('8'))).corrections, [sort.ids[4]]);
+  assert.equal((await sort.submit(sort.items, async () => table('10'))).medal, true, '接受和示范不同的分类');
+  assert.deepEqual(receiptCells(100, sort.ids[1]), sort.ids);
+  sort.items[2].strokes = [[[50, 50], [52, 200]]];
+  await sort.save(sort.items);
+  const triangles = [1, 7, 9, 13, 16, 18];
+  assert.equal((await sort.submit(sort.items, async () => seen(JSON.stringify({
+    written: ['形状', '三角形', '非三角形', '数量', '6', '14'], valid: true, left: triangles,
+    right: [...odd, ...even].filter(n => !triangles.includes(n)),
+  })))).medal, true);
+
+  const sachets = await exercise('96-1', '24 8 × 3 24 4 24 ÷ 6 4 6 24 ÷ 4 6'.split(' '));
+  await sachets.save(sachets.items);
+  const reversed = await sachets.submit(sachets.items, async () => seen('24 3 × 8 24 4 24 ÷ 4 6 6 24 ÷ 4 6'.replaceAll(' ', '\n')));
+  assert.deepEqual(reversed.corrections, [sachets.ids[8], sachets.ids[9]]);
+  assert.equal(reversed.passed.length, 10, '乘数可换，除法仍要对应所问');
+  assert.equal((await sachets.submit(sachets.items.slice(5, 10), async () => seen('4\n24\n÷\n6\n4'))).medal, true);
+
+  const links = await exercise('96-2', '3 3 4 0 6 2 32 0 35 1 16 4 9 3 8 0 5 1 8 4'.split(' '));
+  const targets = [3, 0, 2, 0, 1, 4, 3, 0, 1, 4];
+  for (const [i, target] of targets.entries()) links.items[i * 2 + 1].strokes = encodeMatch(i ? target : 1);
+  await links.save(links.items);
+  const checked = await links.submit(links.items, async ({ prompt }) => {
+    assert.ok(prompt.includes('共10行') && !prompt.includes('第6行'));
+    return seen('3\n4\n6\n32\n35\n16\n9\n8\n5\n8');
+  });
+  assert.deepEqual(checked.corrections, [links.ids[1]]);
+  assert.equal(checked.passed.length, 19);
+  links.items[1].strokes = encodeMatch(3);
+  await links.save([links.items[1]]);
+  assert.equal((await links.submit([links.items[1]], async () => { throw Error('改线无需识图'); })).medal, true);
+  assert.equal(decodeMatch([[[998, 8]]]), -1);
+  assert.equal(decodeMatch([[[998, 3], [998, 3]]]), -1);
+
+}
+
 try {
+  await reviewPractice();
   const band = await exercise('86-1', '2 8 8 4 4 4 8 2 2 16 1 1'.split(' '));
   const first = ['2', '8', '8'];
   assert.equal(correctRow('86-1', ['4', '4', '8'], first), false, '积相同但分段不符');

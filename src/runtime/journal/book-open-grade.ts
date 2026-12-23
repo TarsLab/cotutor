@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { num } from '../../schema/book-lesson-story.ts';
+import { practicePlan } from '../../schema/book-activity.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
@@ -39,7 +40,17 @@ const cube: Problem = {
     '不要把6个面看成6个魔方，外表的小正方形不是内部的小方块。没有给出买几个时不能猜总价。' +
     '只需写答数，单位可省，钱的单位优先用元。expression从原题数量和问句补充条件列式，保留中间计算。',
 };
+// 同一题前三问有固定答案，第四问由孩子给出全部条件，不能借前面的口算卡补数。
+const life: Problem = {
+  format: 'number', stems: ['', '', '', '在生活中找一个用乘法或除法解决的问题，写出来并解答。'],
+  units: [['元', '块钱'], ['厘米', '公分'], ...Array.from('个张块本支枝根只朵盒箱袋包串盘篮颗粒枚件盏行排列棵人位名组班队桌把辆条双对套杯瓶碗筐份次页天周岁米斤角分层节幅头台间圈片桶栋架匹').map(x => [x]),
+    ['分钟'], ['小时'], ['千克'], ['千米'], ['公斤'], ['小朋友']],
+  rules: '只看第4问生活题的自拟问题和手写答数，前面算式卡和结果不属于条件。' +
+    '必须是条件充分的生活问题，能用乘法或除法解决。只有算式、缺少条件或只需加减填retry。' +
+    'boxes分别是问题和答数，答数可省单位。按问题真实所求给出单位。不要因为答数错误否决成立的问题。',
+};
 function openProblem(zone: string) {
+  if (practicePlan(zone)?.task === 'factsLife') return life;
   return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);
 }
 export function openFormat(zone: string) {
@@ -90,8 +101,8 @@ function grounded(given: number[], question: string, expr: string) {
   const numbers = (expr.match(/\d+/g) ?? []).map(Number);
   const text = question.normalize('NFKC').replaceAll('两', '二');
   const supplied = new Set(text.match(/\d+|[一二三四五六七八九十]+/g));
-  return numbers.length > 1 && numbers.some(n => given.includes(n)) &&
-    numbers.every(n => given.includes(n) || n === 1 || supplied.has(String(n)) || supplied.has(num(n)));
+  return numbers.length > 1 && (!given.length || numbers.some(n => given.includes(n))) &&
+    numbers.every(n => given.includes(n) || (given.length > 0 && n === 1) || supplied.has(String(n)) || supplied.has(num(n)));
 }
 
 // 图中乘法的两个因数不能只看积。问小块时，可数每个蛋糕的全部六块，也可以只数其中的三块。
@@ -113,6 +124,8 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   if (group.question && wording(group.question) !== wording(row.question)) return unavailable();
   if (!wording(question) || !group.question && /[?？]/.test(question.trim().slice(0, -1)))
     return { verdict: 'unclear', reason: '问题这几个字没看清，原笔还在。', corrections: [ask] };
+  if (row.verdict === 'retry' && problem === life)
+    return { verdict: 'retry', corrections: [ask], reason: '生活题的问题需要订正。要写清条件，让人能用乘法或除法解答。' };
   if (row.verdict === 'retry') return { verdict: 'retry', corrections: [ask], reason: product
     ? '这个问题还不能根据图里的数量用乘法解答。' : '这个问题还不能用题里的条件算出来。' };
 
@@ -132,6 +145,7 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
   const result = evaluate(expr, true);
   if (kind < 0 || (preferred && preferred !== '个' && preferred !== unit) || result === undefined || result > 9999)
     return unavailable();
+  if (problem === life && !/[×÷]/.test(expr)) return unavailable();
   const count = product ? factors(expr, kind === 1) : undefined;
   if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
   const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
@@ -144,21 +158,25 @@ function review(problem: Problem, group: Group, row: Reading): RowResult {
     if (value !== String(result) || row.verdict === 'calculation')
       return fail('calculation', '乘法算式列对了，乘出来的得数需要订正。');
   } else if (formula || value !== String(result) || row.verdict === 'answer') {
+    if (problem === life) {
+      const method = /^\d+÷\d+$/.test(expr) ? '除法' : /^\d+×\d+$/.test(expr) ? '乘法' : '';
+      return fail('answer', method ? '你编的题可以用' + method + '解答，答数需要订正。' : '生活题的答数需要订正。');
+    }
     return fail('answer', '你问的是' + what + '，答数还没对上。');
   }
   if ((suffix && !problem.units[kind].includes(suffix)) || row.verdict === 'unit')
-    return fail('unit', '你问的是' + what + '，手写的单位需要订正。');
+    return fail('unit', problem === life ? '生活题的单位需要订正，答句要用“' + unit + '”。' : '你问的是' + what + '，手写的单位需要订正。');
   if (row.verdict !== 'correct') return unavailable();
 
   const grouped = /^(?:36|9×4|4×9)÷(\d+)$/.exec(expr.replace(/[()]/g, ''));
   let detail = '按你的问题算，' + expr + '＝' + value + '（' + unit + '）';
   if (count) detail = count.cakes + '个蛋糕，每个' + (kind ? '数' : '有') + count.each + unit + (kind ? '' : '草莓') + '，一共' + value + unit;
-  else if (grouped && !problem.quantities) detail = kind ? '一共36张，每' + unit + '贴' + grouped[1] + '张，能贴' + value + unit
+  else if (grouped && !problem.quantities && problem !== life) detail = kind ? '一共36张，每' + unit + '贴' + grouped[1] + '张，能贴' + value + unit
     : '36' + unit + '平均分成' + grouped[1] + '行，每行' + value + unit;
   return { verdict: 'correct', ...display, value, reason: detail + '。' };
 }
 
-/** 一张交卷图只发一次。回包按原题组序号对应，单交第二问也保留它在原题里的位置。 */
+/** 同题的开放问答合并识别，回包按原题组序号对应，单交第二问也保留它在原题里的位置。 */
 export async function readOpenPaper(zone: string, groups: Group[], model: string, look: Look, paper?: AnswerSheet): Promise<RowResult[]> {
   const problem = openProblem(zone);
   if (!problem || !paper || !groups.length) return groups.map(unavailable);

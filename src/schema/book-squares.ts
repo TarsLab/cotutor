@@ -4,7 +4,7 @@
  */
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
-import { bookPlan as question, logicalCells } from './book-activity.ts';
+import { bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -49,6 +49,9 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  if (plan?.layout === 'practice') {
+    return hasQuestionPair(zone, cell) || plan.task === 'classify' || plan.task === 'sachets';
+  }
   if (plan?.layout === 'connections' && plan.task === 'products') {
     if (!cell) return true;
     // 右边小表有两种填法。同一道乘法对应的两道除法也要一起核对。

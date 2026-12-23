@@ -10,7 +10,6 @@ export function collectAnswers(zone: string, groups: string[][], passed: string[
   answer: (id: string) => GradeItem['strokes']) {
   const reviewed = new Set([...passed, ...retry]);
   const missing: string[] = [], items: GradeItem[] = [];
-  const paired = hasQuestionPair(zone);
   let waiting: string | undefined, nearby: string | undefined;
   for (const cells of groups) {
     const written: GradeItem[] = [];
@@ -22,7 +21,7 @@ export function collectAnswers(zone: string, groups: string[][], passed: string[
     const fresh = written.filter(s => !reviewed.has(s.cell));
     if (!fresh.length) continue;
     // 自拟问题单独出现时没有唯一答数。其余完整的小问照常交给老师。
-    if (paired && written.length !== cells.length) {
+    if (hasQuestionPair(zone, cells[0]) && written.length !== cells.length) {
       waiting ??= written[0].cell === cells[0] ? '还要写下这个问题的答数。' : '还要写下这个答数对应的问题。';
     } else {
       // 老师说「第二幅还差加法」时，应定位同一幅的横线，即使第一幅还是空的。

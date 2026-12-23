@@ -63,22 +63,28 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
   </div>;
 }
 
-function Pose({ group, at, ids, change, disabled, field, openAnswer, plan }: Props) {
+export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan, long }: Omit<Props, 'plan' | 'illustrate'> & {
+  plan?: Props['plan']; long?: boolean;
+}) {
   const ink = at(ids[0]);
   const text = decodeOral(ink);
   const manual = !text && !!ink.length;
+  const mark = /[？?]$/.test(text) ? '' : '？';
   // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
   const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text);
+  const input = <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
+    data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
+    autoComplete="off" enterKeyHint="done" value={text} maxLength={long ? 80 : 32}
+    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+    onChange={e => change(ids[0], encodeOral(e.target.value))}/>;
   return <div className="bk-pose">
-    {plan.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>我的问题</div>}
+    {plan?.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>我的问题</div>}
     <div className="bk-reason-line">
       {!text && field(0)}
-      {!manual && <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
-        data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
-        autoComplete="off" enterKeyHint="done" value={text} maxLength={32}
-        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
-        onChange={e => change(ids[0], encodeOral(e.target.value))}/>}
-      {!/[？?]$/.test(text) && <span>？</span>}
+      {!manual && (long ? <label className="bk-oral-block">
+        {input}{text && <span aria-hidden="true">{text}{mark}</span>}
+      </label> : input)}
+      {mark && !(long && text) && <span>{mark}</span>}
     </div>
     <div className="bk-reason-line bk-open-answer">
       <span>答：</span>{field(1)}<span><span className="bk-open-unit" data-paper-nav="">{unit}</span>。</span>

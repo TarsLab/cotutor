@@ -35,6 +35,7 @@ export const assignments: Record<ReasoningTask, Assignment> = {
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {
   if (p.extra) return [];
+  if (p.layout === 'practice' && p.task === 'matchFacts') return p.groups.map(g => g[0]);
   if (p.layout === 'connections') return p.groups.slice(0, productRows).flat();
   return p.layout === 'reasoning' && assignments[p.task].paper === 'mixed' ? p.groups.map(g => g[0]) : p.groups.flat();
 }

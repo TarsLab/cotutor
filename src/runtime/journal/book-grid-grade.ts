@@ -3,16 +3,18 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { decodeMatch } from '../../schema/book-practice.ts';
+import { checkSachets, readClassification } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
 import { operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
-import { CAKE_QUESTION, decodeOral, dependsOnRow, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { anotherReading, CAKE, CARDS, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
@@ -64,7 +66,12 @@ function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
 async function readRows(rows: Strokes[], model: string, look: Look, style: 'digits' | 'fact' | 'equation' | 'mixed' | 'reasoning',
   zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
   const result = rows.map<string | null>(() => '?');
+  const practice = practicePlan(zone);
   const visible = rows.flatMap((strokes, i) => {
+    if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
+      result[i] = String(decodeMatch(strokes));
+      return [];
+    }
     if (style === 'reasoning') {
       const kind = answerKind(zone, cells[i]);
       if (kind === 'finger') {
@@ -85,8 +92,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   });
   if (!visible.length) return result;
   const one = visible.length === 1;
-  const input = async () => {
-    if (paper) return { image: paper.image, prompt: transcriptPrompt(zone, paper.fields, visible.map(({ i }) => cells[i])) };
+  const legacyInput = async () => {
     // 兼容尚未刷新、只交了原笔的旧页面。新版交卷图缺损时不能退回无上下文的认图方式。
     const { createCanvas } = await import('@napi-rs/canvas');
     const w = style === 'digits' ? one ? 576 : 432 : 800, h = one ? 384 : 256;
@@ -121,9 +127,12 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   };
   const transcript = async () => {
     if (paper && largePaper(paper)) return readLargePaper(paper, visible.map(({ i }) => cells[i]), model, look);
+    const input = paper
+      ? { image: paper.image, prompt: transcriptPrompt(zone, paper.fields, visible.map(({ i }) => cells[i])) }
+      : await legacyInput();
     const reply = await look({
       model, timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
-      ...await input(),
+      ...input,
     });
     if (!reply.ok) throw new Error('读图不可用');
     return reply.text.trim().split(/\r?\n/).map(line => line.trim());
@@ -133,6 +142,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (practice?.task === 'sachets') {
+      if (/^(?:[0-9]{1,3}|[×÷xX*+/-])$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
+      return;
+    }
     if (connectionPlan(zone)?.task === 'products') {
       if (/^[0-9÷×xX+*/=-]{1,32}$/.test(text)) result[i] = text.replace('/', '÷');
       return;
@@ -214,7 +227,7 @@ const papers = new Map<string, Promise<RowResult>>();
 // 合卷时按原题的小问序号定位。没有真正动笔的格子不交给模型猜，另一组可以照常批改。
 async function openRows(zone: string, groups: string[][], ink: (id: string) => Strokes, oral: string | undefined,
   model: string, look: Look, paper?: AnswerSheet) {
-  const rows = gradingRows(zone), results: RowResult[] = [], product = openFormat(zone) === 'product';
+  const rows = pageGroups(zone), results: RowResult[] = [], product = openFormat(zone) === 'product';
   const ready = groups.flatMap((cells, i) => {
     const question = oral ?? decodeOral(ink(cells[0]));
     const corrections = cells.filter((cell, j) => {
@@ -226,7 +239,7 @@ async function openRows(zone: string, groups: string[][], ink: (id: string) => S
       results[i] = { verdict: 'unclear', corrections, reason: '这里的笔迹太少，我还没看清。' };
       return [];
     }
-    return [{ index: rows.findIndex(row => row[0] === cells[0]), cells, question }];
+    return [{ index: rows.findIndex(row => pageNumber(zone) + '.' + row[0] === cells[0]), cells, question }];
   });
   if (ready.length) {
     const marked = await readOpenPaper(zone, ready, model, look, paper);
@@ -252,6 +265,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (!work || digest(sheet.cells[PIANO_WORK]) === digest(work)) &&
     (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
+  const practice = practicePlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   const status = (stored: StoredBookInk): Result => {
     const passed = [...rule.answers.keys()].filter(cell => accepted(stored, rule, cell));
@@ -297,6 +311,32 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         const corrections = group.filter(id => submitted.has(id) && operation.cards[readCard(ink(id), operation.cards)] !== rule.answers.get(id));
         return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };
       });
+      if (practice?.task === 'classify') {
+        const group = fresh[0].group;
+        const incomplete = group.filter((id, i) => {
+          if (!submitted.has(id)) return false;
+          const { moved, l, r, t, b } = inkBounds(ink(id));
+          return !moved || (i < 4 ? Math.max(b - t, r - l) < 15 : b - t < 40);
+        });
+        if (incomplete.length) return [{ verdict: 'unclear', corrections: incomplete }];
+        return [await readClassification(group, group.map(id => submitted.has(id)), model, look, paper!)];
+      }
+      if (practice?.task === 'factsLife') {
+        // 固定题只抄原笔，自拟题另看条件和单位。任一部分识图失败时保留另一部分的批改。
+        const fixed = fresh.map(b => b.group[0]).filter(id => !hasQuestionPair(rule.zone, id));
+        const pair = fresh.find(b => hasQuestionPair(rule.zone, b.group[0]))?.group;
+        const [digits, life] = await Promise.all([
+          readRows(fixed.map(ink), model, look, 'digits', rule.zone, fixed, paper).catch(() => []),
+          pair && openRows(rule.zone, [pair], ink, oral, model, look, paper),
+        ]);
+        return fresh.map(({ group }) => {
+          if (life && group === pair) return life[0];
+          const cell = group[0], text = digits[fixed.indexOf(cell)];
+          if (!text) return { verdict: 'unavailable' };
+          if (text === rule.answers.get(cell)) return { verdict: 'correct' };
+          return { verdict: text === '?' ? 'unclear' : 'retry', corrections: [cell] };
+        });
+      }
       if (open) return openRows(rule.zone, fresh.map(b => b.group), ink, oral, model, look, paper);
       const cells = fresh.flatMap(({ group }) => group).filter(id => submitted.has(id));
       const answers = cells.map(ink);
@@ -308,6 +348,10 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (practice?.task === 'sachets') {
+          if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };
+          return checkSachets(group, values, group.map(id => rule.answers.get(id)!));
+        }
         if (connectionPlan(rule.zone)?.task === 'products')
           return checkProducts(group, values, group.map(id => rule.answers.get(id)!));
         if (review) return checkReview(review.task, 0, group, values);
@@ -352,6 +396,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const corrections = evaluated.filter(row => row.verdict === result.verdict).flatMap(row => row.corrections ?? [])
             .concat(evaluated.filter(row => row.verdict !== result.verdict).flatMap(row => row.corrections ?? []));
           if (corrections.length) result.corrections = corrections;
+          if (practice?.task === 'classify') result.reason = evaluated[0]?.reason;
           if (open) {
             // 订正时可以显示所问的单位，不下发推算出的答数。只有已通过的答句才随凭据保存。
             for (const [i, { unit, handwrittenUnit, verdict }] of evaluated.entries()) {
@@ -360,7 +405,9 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
             }
             const i = verdicts.indexOf(result.verdict);
             const reason = evaluated[i]?.reason;
-            if (reason) {
+            if (reason && practice?.task === 'factsLife') {
+              if (result.verdict !== 'correct') result.reason = reason;
+            } else if (reason) {
               const index = gradingRows(rule.zone).findIndex(row => row[0] === batches[i].group[0]);
               result.reason = batches.length === 1 ? reason : result.verdict === 'correct'
                 ? evaluated.map((r, j) => '第' + num(j + 1) + '问' + r.value + r.unit).join('，') + '。'
@@ -426,7 +473,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         : missed.some(r => r.verdict === 'unavailable') ? 'unavailable'
         : missed.some(r => r.verdict === 'unclear') ? 'unclear'
         : missed[0]?.verdict ?? 'correct';
-      if ((word || reasoning || review || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
+      if ((word || reasoning || review || practice || studyPlan(rule.zone)) && missed.length && result.verdict !== 'pending' && result.verdict !== 'unavailable') {
         result.corrections = missed.filter(r => r.verdict === result.verdict).concat(missed.filter(r => r.verdict !== result.verdict)).map(r => r.cell);
       }
       return saved;

@@ -32,12 +32,13 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 }
 
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
-  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line')) return;
+  if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line,.bk-practice-chart')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
   const box = el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
   if (box && !el.closest('.bk-division-line')) {
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, el.closest('.bk-lesson-flower') ? h * .32 : 5);
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, el.closest('.bk-practice-sum button:nth-child(2)') ? h / 2 :
+      el.closest('.bk-lesson-flower') ? h * .32 : 5);
     ctx.fillStyle = 'white'; ctx.fill(); ctx.stroke();
   } else {
     ctx.fillStyle = '#7b9094'; ctx.fillRect(x, y + h, w, 1.5);
@@ -70,7 +71,9 @@ function paperLayers(root: HTMLElement) {
         for (const ch of node.data) {
           range.setStart(node, start);
           range.setEnd(node, start += ch.length);
-          letters(layers, style, range.getBoundingClientRect(), ch);
+          // 换行首字可能还带上一行末尾的光标框，合并两框会把字画到两行中间。
+          const rect = Array.from(range.getClientRects()).find(r => r.width > 0);
+          if (rect) letters(layers, style, rect, ch);
         }
       }
       return;
@@ -87,7 +90,10 @@ function paperLayers(root: HTMLElement) {
           if (node.matches('.bk-page-field')) blank(ctx, node, rect);
           vector(ctx, node);
         } });
-      } else letters(layers, getComputedStyle(node), rect, node.value);
+      } else if (!node.closest('.bk-oral-block')) {
+        // 长问句按同框的多行原文绘制，避免把输入框里横向滚动的一行再画一遍。
+        letters(layers, getComputedStyle(node), rect, node.value);
+      }
       return;
     }
     if (node instanceof HTMLCanvasElement) {
@@ -101,7 +107,7 @@ function paperLayers(root: HTMLElement) {
       return;
     }
     if (node.matches('[data-tray],[data-piece],.bk-division-family,.bk-lesson-cards span,.bk-division-game > span,' +
-      '.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
+      '.bk-practice-chart > div,.bk-match-expression,.bk-match-rhyme,.bk-study-cell,.bk-symbol-rows > .bk-paper-row,.bk-times-table,.bk-times-table > span,.bk-times-row > div:last-child')) {
       const style = getComputedStyle(node);
       layers.push({ rect, paint(ctx) {
         const radius = style.borderTopLeftRadius.endsWith('%') ? Math.min(w, h) / 2 : parseFloat(style.borderTopLeftRadius);

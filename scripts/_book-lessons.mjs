@@ -10,8 +10,9 @@ import { walkZones } from '../src/schema/zones.ts';
 import { pageZones, pageGroups, pageParts, extraPaper } from '../src/schema/book-squares.ts';
 import { probeReasoning, reasoningAnswers } from './_book-reasoning.mjs';
 import { printedCells } from '../src/schema/book-reasoning.ts';
-import { connectionPlan, multiplesPlan, reasoningPlan, studyPlan, wordPlan } from '../src/schema/book-activity.ts';
+import { practicePlan, connectionPlan, multiplesPlan, reasoningPlan, studyPlan, wordPlan } from '../src/schema/book-activity.ts';
 import { reviewAnswers, reviewPaper } from './_book-review.mjs';
+import { practiceAnswers, practicePaper } from './_book-practice.mjs';
 import { productAnswers, productPaper } from './_book-connections.mjs';
 import { studyAnswers, studyPaper } from './_book-study.mjs';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
@@ -57,6 +58,7 @@ const rows = {
 const retry42 = process.argv.includes('--retry-42');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
+    if (practicePlan(z)) return practiceAnswers(z);
     if (connectionPlan(z)) return z === '94-2' ? productAnswers() : [];
     if (n === 89 || n === 90) return reviewAnswers(z);
     if (studyPlan(z)) return studyAnswers(z);
@@ -78,6 +80,7 @@ export function lessonAnswers(n) {
 
 // 从每道题挑一处印刷内容，覆盖题图、算式、日历、花心和卡片。81-3.2 点 28÷4 的 28。
 const pageContent = {
+  '95-1': [386, 121], '95-2': [227, 574], '96-1': [270, 218], '96-2': [515, 646],
   '91-1': [514, 380], '91-2': [486, 790], '92-1': [492, 230], '92-2': [439, 533],
   '93-1': [247, 245], '93-2': [570, 720], '94-1': [491, 224], '94-2': [407, 399],
   '89-1': [193, 205], '89-2': [765, 379], '89-3': [467, 556], '89-4': [256, 708], '89-5': [315, 849],
@@ -589,12 +592,19 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (zone === '81-3.2') originalInk = await markBook(page, stage, q, button, bookPoint, shot, engine);
     const groups = pageGroups(zone);
     const open = async ids => {
-      if (extraPaper(zone)) await pencil(zone).tap();
-      else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
+      if (extraPaper(zone)) {
+        // 题号与页边铅笔可能相隔半页。Playwright 自动滚动会挪走课本的底层画布，必须由课本自己滚。
+        const pen = pencil(zone), { y, height } = await pen.boundingBox();
+        const screen = page.viewportSize().height;
+        if (y < 86 || y + height > screen - 8)
+          await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: y + height / 2 - screen * .32 });
+        await pen.tap();
+        assert.equal(await stage.locator('.bk-view').evaluate(el => el.scrollTop), 0, '课本只通过视窗变换滚动');
+      } else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
       await pad.waitFor();
     };
     const combine = batch && (groups.length > 1 || !!studyPlan(zone));
-    const fromBlank = (batch && groups.length && (mathPage === 89 || mathPage === 90)) || combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
+    const fromBlank = (batch && groups.length && (mathPage === 89 || mathPage === 90 || practicePlan(zone))) || combine || (batch && !!(reasoningPlan(zone) || wordPlan(zone))) || zone === '75-1' && process.argv.includes('--direct-75');
     if (!fromBlank) await follow(zone);
     if (!groups.length) {
       assert.equal(await pencil(zone).count(), 0);
@@ -607,10 +617,18 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     if (fromBlank) {
       await page.setViewportSize(landscape);
       await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, landscape.width);
+      await pad.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     }
     assert.equal(await pad.locator('.bk-page-field > path, .bk-lesson-work > path, .bk-touch-cue').count(), 0);
     assert.equal(await eraser.isVisible(), false, '示范、背后的原书圈画和其他题的笔迹不算这张答卷的笔迹');
     await shot(zone + '-自己写');
+    if (practicePlan(zone)) {
+      await practicePaper({ page, pad, shot, q, open, groups, eraser });
+      await pad.locator('.bk-page-close').tap();
+      await medal(zone).waitFor({ state: 'attached' });
+      await shot(zone + '-勋章');
+      continue;
+    }
     if (zone === '94-2') {
       await productPaper({ page, pad, shot, q, follow });
       await pad.locator('.bk-page-close').tap();
@@ -973,11 +991,12 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       continue;
     }
     await medal(z).waitFor({ state: 'attached' });
+    if (z === '96-2') assert.equal(await stage.locator('line[data-link^="101.96-"]').count(), 10, '连线还原到原书算式和口诀两侧');
     if (z === '85-1') assert.equal(await stage.locator('line[data-link^="90.85-"]').count(), 12);
     if (z === '74-1.3') assert.equal(await stage.locator('line[data-link]').count(), 5);
     if (extraPaper(z)) assert.equal(await pencil(z).getAttribute('data-written'), 'true');
     else {
-      const plan = connectionPlan(z) ?? reasoningPlan(z);
+      const plan = practicePlan(z) ?? connectionPlan(z) ?? reasoningPlan(z);
       for (const id of plan ? printedCells(plan) : pageGroups(z).flat())
         await stage.locator('.bk-cells [data-cell="' + sheet.page + '.' + id + '"]').first().waitFor({ state: 'attached' });
     }

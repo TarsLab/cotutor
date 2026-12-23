@@ -12,6 +12,7 @@ import type { useSquareGrade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
+import { PracticePaper } from './book-practice-paper.tsx';
 import { ProductPaper } from './book-product-paper.tsx';
 import { StudyPaper } from './book-study-paper.tsx';
 import { TrackPaper } from './book-track-paper.tsx';
@@ -51,6 +52,11 @@ const arithmetic: Record<string, string[]> = {
 // 原始 PDF 中的题图，坐标为横纵方向各千分之一。
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
+  const spec = bookPlan(zone);
+  if (spec?.layout === 'practice' && !group) {
+    if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
+    if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
+  }
   const review = reviewPlan(zone);
   if (review && !group) {
     switch (review.task) {
@@ -126,6 +132,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
   const spec = bookPlan(zone), track = trackPlan(zone);
+  const practice = spec?.layout === 'practice' ? spec : undefined;
+  const matching = practice?.task === 'matchFacts';
+  const linkIds = matching ? groups.map(row => row[1]) : [];
+  const linkCell = (id: string) => linkIds.includes(id);
   const review = reviewPlan(zone), operation = review?.operation;
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
   const fingers = reasoning?.task === 'fingers', pose = hasQuestionPair(zone);
@@ -142,7 +152,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
   const canZoom = !links && !cake && !sheet && !operation;
-  const initial = place ? place.zoom : browse || grade.medal || !canZoom || (card && oral) ? undefined : fingers ? ids[1]
+  const initial = place ? place.zoom : browse || grade.medal || !canZoom || linkCell(start) || (card && oral) ? undefined : fingers ? ids[1]
     : pose && decodeOral(written?.[start]) ? groups[groupOf(start)][1] : start;
   const desk = usePaperDesk(initial, () => !!pen.current, dismiss, place?.top);
   // 铅笔打开附卷。首行上方留出第（4）问题干和大表末行，接着写时也让待写算式靠近卷首。
@@ -184,7 +194,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     save(id, strokes);
   };
   const storeMove = (id: string, strokes: Ink) => {
-    if (pen.current || pending || (readOnly && !links)) return;
+    if (pen.current || pending || (readOnly && !links && !matching)) return;
     if (ids.includes(id)) select(id);
     input.save(id, strokes);
   };
@@ -194,7 +204,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const marks = grid ? SQUARES_MARKS : groups.flatMap((_, g) =>
     figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
-    (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : [];
+    (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
   const input = usePaperPen({
     written: digitInk, pending, targets: [...marks, ...writable], readOnly,
     editOnDown: cake || sheet ? edit : undefined,
@@ -227,7 +237,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     dismiss();
     if (first === CAKE_QUESTION) {
       desk.question.current?.querySelector<HTMLInputElement>('.bk-lesson-oral')?.focus();
-    } else if (!canZoom || (fingers && first === ids[0])) {
+    } else if (!canZoom || linkCell(first) || (fingers && first === ids[0])) {
       select(first);
       setCorrection(first);
     } else pick(first);
@@ -241,13 +251,17 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     onSubmit();
     const checking = operation?.kind === 'order' ? '我在看你排的算式…'
       : operation?.kind === 'partition' ? '我在看你分的图形…'
+      : matching ? '我在看你的连线和得数…' : practice?.task === 'factsLife' ? '我在看你的计算和生活题…'
       : links ? '我在看你连的线…' : cake || pose ? '我在看你的问题和解答…' : oral ? '我在看你的口诀…'
       : fingers ? '我在看你的手势和答案…' : sheet ? '我在看你的算式和答句…' : '我在看你的答案…';
-    const result = await submit(checking, () => grade.submitGroup(items, operation ? undefined : capturePaper(root, ids), undefined, oral || undefined));
+    const fields = matching ? groups.map(row => row[0]) : ids;
+    const result = await submit(checking, () => grade.submitGroup(items, operation ? undefined : capturePaper(root, fields), undefined, oral || undefined));
     if (!result?.verdict || ['unavailable', 'pending'].includes(result.verdict)) return;
     const review = afterHandIn(items, result.passed, retry, result.corrections);
     setRetry(review.retry);
-    const next = review.next ?? (spec?.layout === 'connections' ? first : nearby) ?? first ?? review.retry[0];
+    // 分类名称没写全时还不能核对张数，先回到缺的名称。
+    const missingLabel = practice?.task === 'classify' && result.verdict === 'answer' ? first : undefined;
+    const next = missingLabel ?? review.next ?? (spec?.layout === 'connections' ? first : nearby) ?? first ?? review.retry[0];
     setCorrection(next);
     if (next && ids.includes(next)) select(next);
     if (result.medal) setEditing(false);
@@ -258,6 +272,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     if (missing.length) remind(operation?.kind === 'partition' ? '还有 ' + missing.length + ' 个图形没分，可以先交。'
       : operation?.kind === 'order' ? '还有 ' + missing.length + ' 张卡没放，可以先交。'
       : spec?.layout === 'connections' && missing.length > 9 ? '还有空没填，可以先交写好的部分。'
+      : matching ? '还有 ' + missing.length + ' 处没完成，可以先交。'
       : links ? '还有 ' + missing.length + ' 条线没连，可以先交。'
       : '还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send(root);
@@ -391,7 +406,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const zoom = desk.zoom;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task} data-sheet={sheet} data-feedback={reply?.state}
+    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task} data-sheet={sheet} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -409,6 +424,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : practice ? <div className="bk-lesson-stem">
+          <PracticePaper plan={practice} groups={groups} ids={ids} field={fieldAt} illustrate={() => illustration(0)}
+            {...gesture} blocked={pending} pencil={pencil} edit={() => { edit(); desk.close(); }} at={at} change={change}
+            openAnswer={grade.openAnswers?.[ids.at(-1)!]} correction={correction}/>
+        </div>
         : spec?.layout === 'connections' ? <ProductPaper field={fieldAt}/>
         : spec?.layout === 'study' ? <StudyPaper plan={spec} field={fieldAt}/>
         : multiples || track || review ? question(groups[0], 0) : groups.map(question)}

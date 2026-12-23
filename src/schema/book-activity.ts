@@ -11,6 +11,11 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type PracticePlan = Extract<CompiledActivity, { layout: 'practice' }>;
+export function practicePlan(zone: string): PracticePlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'practice') return p;
+}
 export function connectionPlan(zone: string) {
   const plan = bookPlan(zone);
   if (plan?.layout === 'connections') return plan;
@@ -44,8 +49,10 @@ export function reasoningPlan(zone: string): ReasoningPlan | undefined {
 }
 
 /** 自拟问题与答数分两格，必须成对交给老师。 */
-export function hasQuestionPair(zone: string) {
+export function hasQuestionPair(zone: string, cell?: string) {
   const plan = bookPlan(zone);
+  if (plan?.layout === 'practice' && plan.task === 'factsLife')
+    return cell === undefined || plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
   return (plan?.layout === 'reasoning' && plan.task === 'pose') || (plan?.layout === 'review' && plan.task === 'cube');
 }
 
@@ -80,6 +87,11 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'practice') {
+    if (p.task === 'factsLife' && index === 10) return 'question';
+    if (p.task === 'classify' && index < 4) return 'fact';
+    if (p.task === 'sachets' && index % 5 === 2) return 'character';
+  }
   if (p.layout === 'connections') return index < printedProductCount ? 'digits' : 'division';
   if (p.layout === 'review') {
     if (p.task === 'cube') return index === 0 ? 'question' : 'digits';

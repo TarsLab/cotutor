@@ -69,9 +69,11 @@ const singleRow: LotusLayout = {
 export interface LotusProps extends Gesture {
   image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink; edit(): void;
 }
-/** 先触碰一端再点另一端也能连。未抬笔的预览线不会算作答案。 */
-export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layout = singleRow }: LotusProps & {
-  layout?: LotusLayout;
+/** 答卷上统一用端点编号连线。每条起点只能连一处，终点可重复。预览线不算作答案。 */
+export function usePaperPairs({ blocked, pencil, ids, edit, layout, target, save }: Pick<LotusProps, 'blocked' | 'pencil' | 'ids' | 'edit'> & {
+  layout: Pick<LotusLayout, 'hit' | 'point'>;
+  target(i: number): number | undefined;
+  save(i: number, destination?: number): void;
 }) {
   const { erasing } = pencil;
   const [from, setFrom] = useState<number>();
@@ -86,14 +88,10 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
     if (x < -.04 || x > 1.04 || y < -.12 || y > 1.12) return;
     return layout.hit(x, y);
   };
-  const flower = (i: number) => {
-    const end = at(ids[i])[0]?.[0];
-    return end && end[0] === i && Number.isInteger(end[1]) && end[1] >= 0 && end[1] < layout.flowers ? end[1] : undefined;
-  };
   const line = (i: number, f: number) => [layout.point(i, offset + f), layout.point(offset + f, i)];
   const connect = (a: number, b: number) => {
     const leaf = Math.min(a, b), end = Math.max(a, b) - offset;
-    if (flower(leaf) !== end) onSave(ids[leaf], [[[leaf, end]]]);
+    if (target(leaf) !== end) save(leaf, end);
   };
   // 从线外起笔也能擦。交叉位置只选一条，避免顺带删去相邻的答案。
   const sweep = (e: Pointer) => {
@@ -104,7 +102,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
     const rect = e.currentTarget.getBoundingClientRect();
     const point = { x: e.clientX - rect.left, y: e.clientY - rect.top, sx: 1, sy: 1 };
     for (let i = 0; i < ids.length; i++) {
-      const f = flower(i);
+      const f = target(i);
       if (f === undefined) continue;
       const lines: Ink = [line(i, f).map(([x, y]) => [x * rect.width / 1000, y * rect.height / 1000])];
       if (!eraseStrokes(lines, point, r.previous).length) { r.leaf = i; break; }
@@ -112,14 +110,14 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
     r.previous = point;
   };
   const start = (e: Pointer) => {
-    if (blocked || drag.current || rub.current || e.button !== 0) return;
+    if (blocked || drag.current || rub.current || e.button !== 0 || (e.target as Element).closest('.bk-blank-target')) return;
     const point = local(e), a = hit(point);
     if (erasing) {
       setFrom(undefined);
       capturePencil(e);
       // 同一朵花连着多片叶子时，擦花心无法知道想擦哪一条，等笔尖划到线上。
       const matches = ids.flatMap((_, i) => {
-        const f = flower(i);
+        const f = target(i);
         return f !== undefined && (a === i || a === offset + f) ? [i] : [];
       });
       const leaf = matches.length === 1 ? matches[0] : -1;
@@ -128,7 +126,6 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
       return;
     }
     if (a === undefined) return;
-    edit();
     capturePencil(e);
     drag.current = { surface: e.currentTarget, pointer: e.pointerId, start: a, previous: from };
     setFrom(a);
@@ -138,7 +135,7 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
       if (e.type === 'pointerup') sweep(e);
       const { leaf } = rub.current;
       cancel();
-      if (!blocked && e.type === 'pointerup' && leaf >= 0) onSave(ids[leaf], []);
+      if (!blocked && e.type === 'pointerup' && leaf >= 0) save(leaf);
       return;
     }
     const d = drag.current;
@@ -147,44 +144,68 @@ export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layo
     setTip(undefined);
     if (blocked || e.type !== 'pointerup') { setFrom(undefined); return; }
     const b = hit(local(e));
+    // 先取抬笔位置再收白板，末行才不会在手指下挪开。
+    edit();
     const a = b === d.start ? d.previous : d.start;
     if (b !== undefined && a !== undefined && (a < offset) !== (b < offset)) {
       connect(a, b);
       setFrom(undefined);
     } else if (b !== d.start || d.previous === b) setFrom(undefined);
   };
-  return <div className="bk-lesson-links" data-rows={layout === singleRow ? 1 : 2} role="group" aria-label="把荷叶和莲花连起来"
-    onPointerDown={start} onPointerMove={e => {
+  const handlers: React.HTMLAttributes<HTMLDivElement> = {
+    onPointerDown: start,
+    onPointerMove(e) {
       sweep(e);
       if (drag.current?.pointer === e.pointerId) setTip(local(e));
-    }}
-    onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
+    },
+    onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish,
+  };
+  const button = (a: number) => ({
+    'data-selected': !erasing && from === a,
+    onClick(e: React.MouseEvent) {
+      if (e.detail || blocked) return;
+      edit();
+      if (erasing) { if (a < offset) save(a); return; }
+      if (from !== undefined && (from < offset) !== (a < offset)) { connect(a, from); setFrom(undefined); }
+      else setFrom(a === from ? undefined : a);
+    },
+  });
+  const lines =
+    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
+      {ids.map((id, i) => {
+        const f = target(i);
+        return f === undefined ? null : <path key={id} d={`M${line(i, f).join('L')}`} fill="none"
+          stroke="#165975" strokeLinecap="round" strokeWidth="5" />;
+      })}
+      {tip && from !== undefined && <path d={`M${layout.point(from)}L${tip.x * 1000} ${tip.y * 1000}`}
+        stroke="#0e9388" strokeWidth="6" fill="none" strokeDasharray="11 9" />}
+    </svg>;
+  return { handlers, button, lines };
+}
+
+export function LotusLinks({ image, blocked, pencil, ids, at, onSave, edit, layout = singleRow }: LotusProps & {
+  layout?: LotusLayout;
+}) {
+  const offset = ids.length;
+  const flower = (i: number) => {
+    const end = at(ids[i])[0]?.[0];
+    return end && end[0] === i && Number.isInteger(end[1]) && end[1] >= 0 && end[1] < layout.flowers ? end[1] : undefined;
+  };
+  const pairs = usePaperPairs({ blocked, pencil, ids, edit, layout, target: flower,
+    save: (i, end) => onSave(ids[i], end === undefined ? [] : [[[i, end]]]),
+  });
+  return <div className="bk-lesson-links" data-rows={layout === singleRow ? 1 : 2} role="group" aria-label="把荷叶和莲花连起来" {...pairs.handlers}>
     {Array.from({ length: offset + layout.flowers }, (_, a) => {
       const bud = a >= offset, i = bud ? a - offset : a;
       const label = (bud ? '莲花' : '荷叶') + (i + 1);
       const [x, y] = layout.point(a);
       return <button key={a} type="button" disabled={blocked} aria-label={label} data-cell={bud ? undefined : ids[i]}
         style={layout === singleRow ? undefined : { left: x / 10 + '%', top: y / 10 + '%' }}
-        data-leaf={bud ? undefined : i} data-flower={bud ? i : undefined} data-selected={!erasing && from === a}
-        onClick={e => {
-          if (e.detail || blocked) return;
-          edit();
-          if (erasing) { if (!bud) onSave(ids[i], []); return; }
-          if (from !== undefined && (from < offset) !== (a < offset)) { connect(a, from); setFrom(undefined); }
-          else setFrom(a);
-        }}>
+        data-leaf={bud ? undefined : i} data-flower={bud ? i : undefined} {...pairs.button(a)}>
         <PaperCrop {...image} box={layout.box(a)} label={label} />
       </button>;
     })}
-    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
-      {ids.map((id, i) => {
-        const f = flower(i);
-        return f === undefined ? null : <path key={id} d={`M${line(i, f).join('L')}`} fill="none"
-          stroke="#165975" strokeLinecap="round" strokeWidth="5" />;
-      })}
-      {tip && from !== undefined && <path d={`M${layout.point(from)}L${tip.x * 1000} ${tip.y * 1000}`}
-        stroke="#0e9388" strokeWidth="6" fill="none" strokeDasharray="11 9" />}
-    </svg>
+    {pairs.lines}
   </div>;
 }
 

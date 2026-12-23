@@ -2,11 +2,12 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { decodeMatch } from '../../schema/book-practice.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -38,7 +39,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id) })) : [];
   });
   if (!lines.length && !blanks.length) return cells;
@@ -63,7 +64,7 @@ export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
   if (parts.length && (reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone)) && !passed.length) return parts[0];
-  if (task === 'triangle' || task === 'divisionTable') return parts[0];
+  if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
   // 只剩一空时优先回到该空的专讲，避免重复前面已经做完的总讲。
@@ -90,6 +91,10 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
   // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
   if (part.zone === '74-2' || part.zone === '79-1.3' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
+    return;
+  }
+  if (practicePlan(part.zone)?.task === 'factsLife' && hasQuestionPair(part.zone, part.cells[0])) {
+    for (const id of part.cells) remember(id, { phase: 'group' });
     return;
   }
   const step = progress.step ?? 0;
@@ -161,7 +166,8 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
       </svg>
       </button>;
     })}
-    {questions.map(q => (q.zone === '74-1.3' || bookPlan(q.zone)?.layout === 'lotus') && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
+    {questions.map(q => (q.zone === '74-1.3' || bookPlan(q.zone)?.layout === 'lotus' ||
+      practicePlan(q.zone)?.task === 'matchFacts') && ink && <BookLinks key={q.zone} q={q} ink={ink} />)}
     {ink && questions.map(q => operationFor(q.zone)?.kind === 'partition' &&
       <BookPartitions key={q.zone} q={q} ink={ink}/>)}
     <PageBlanks questions={questions} />
@@ -191,6 +197,21 @@ function BookPartitions({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
 function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const { top, sy } = q.area;
   const p = bookPlan(q.zone);
+  // 算式在两侧，口诀在中间。同一句有多个端点时略微错开，线不盖住括号和口诀。
+  if (p?.layout === 'practice' && p.task === 'matchFacts') {
+    const y = (i: number) => 643.5 + i * 54.3;
+    return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
+      preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
+      {q.groups.map(([, id], i) => {
+        const target = decodeMatch(ink[id]);
+        if (target < 0) return null;
+        const left = i < 5, row = i % 5;
+        return <line key={id} data-link={id} x1={left ? 351 : 710} y1={y(row)}
+          x2={left ? 422 : 617} y2={y(target) + (row - 2) * 2.5}
+          stroke="#165975" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
+      })}
+    </svg>;
+  }
   if (p?.layout === 'lotus') return <svg aria-hidden="true" width="1000" height={1000 * sy}
     viewBox="0 0 1000 1000" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
     {q.groups.flat().map((id, i) => {

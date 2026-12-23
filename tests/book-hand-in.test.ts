@@ -84,4 +84,61 @@ try {
   assert.equal(calls, 4);
   assert.equal((await submit(submissions, '', [])).medal, true);
   assert.equal(calls, 4);
+
+  // 装牙刷的两个小问各自有多种答案。一次交两行只认一张图，不能把两行的因数拼起来算对。
+  const boxes = '39-3', [top, bottom] = gradingRows(boxes), cells = [...top, ...bottom];
+  const answers = '2 5 10 2 5 5 2 10 5 2'.split(' ');
+  const task: SquareRule = { zone: boxes, answers: new Map(cells.map((id, i) => [id, answers[i]])) };
+  const items = cells.map(cell => ({ cell, strokes: submissions[0].strokes }));
+  const fields: HandInPaper['fields'] = cells.map((cell, i) => {
+    const x = (i % 5) * 180, y = i < 5 ? 100 : 600;
+    return { cell, box: [x, y, x + 130, y + 180] };
+  });
+  const joined = { image: paper.image, fields };
+  const both = answerSheet(task, items, joined)!;
+  const single = answerSheet(task, items.slice(5), { ...joined, fields: fields.slice(5) })!;
+  assert.ok(both && single);
+  for (const invalid of [items.slice(1), items.slice(0, 9), items.slice().reverse(),
+    [items[1], ...items.slice(1)], [submissions[0], ...items.slice(1)]])
+    assert.equal(answerSheet(task, invalid, joined), undefined);
+  for (const wrong of [fields.slice(1), fields.slice().reverse(), fields.slice(5).concat(fields.slice(0, 5)),
+    [...fields.slice(0, 9), { ...fields[9], box: fields[8].box }]])
+    assert.equal(answerSheet(task, items, { image: paper.image, fields: wrong }), undefined);
+  const book = { ...page, id: '数学.pdf#44', pages: [44] };
+  const fill = (values: SquareSubmission[]) => updateSheet(root, SQUARES_SOURCE, 44, s => {
+    for (const item of values) s.cells[item.cell] = item.strokes;
+    return true;
+  });
+  await fill(items);
+  let looks = 0;
+  const response = (digits: string[], after?: () => Promise<void>) => gradeSquares(root, book, '模拟', async () => {
+    looks++;
+    await after?.();
+    return { ok: true, text: digits.join('\n'), ms: 1 };
+  }, items, task, undefined, undefined, both);
+  const first = await response('1 10 10 1 10 5 2 10 2 5'.split(' '));
+  assert.equal(looks, 1);
+  assert.equal(first.verdict, 'retry');
+  assert.deepEqual(first.passed, top);
+  assert.equal(gradeComment(task, first, items), '这次交的两组，一组需要订正。');
+  assert.equal((await response(answers.slice(5))).medal, true);
+  assert.equal(looks, 2);
+
+  // 两行都重写。合卷在途又交第二行，复用同一份认图。等待中第一行被擦，第二行仍可独立通过。
+  items[0].strokes = items[5].strokes = submissions[1].strokes;
+  await fill(items);
+  let release!: () => void, started!: () => void;
+  const reading = new Promise<void>(resolve => { started = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const waiting = response(answers, () => { started(); return hold; });
+  await reading;
+  const overlap = gradeSquares(root, book, '模拟', async () => {
+    looks++;
+    throw new Error('不应重复认图');
+  }, items.slice(5), task, undefined, undefined, single);
+  await updateSheet(root, SQUARES_SOURCE, 44, s => { delete s.cells[top[0]]; return true; });
+  release();
+  assert.equal((await waiting).verdict, 'pending');
+  assert.deepEqual((await overlap).passed, bottom);
+  assert.equal(looks, 3);
 } finally { await rm(root, { recursive: true, force: true }); }

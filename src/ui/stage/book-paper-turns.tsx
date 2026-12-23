@@ -5,10 +5,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { GridVoice } from './book-grid-voice.ts';
 
-export type GroupMemory = Map<number, { active: string; retry: string[] }>;
+export type GroupMemory = Map<number, string>;
 
-export function usePaperTurns({ groups, group, active, retry, memory, disabled, busy, voice, passed, onFlip }: {
-  groups: string[][]; group: number; active: string; retry: string[]; memory: GroupMemory;
+export function usePaperTurns({ groups, group, active, memory, disabled, busy, voice, passed, onFlip }: {
+  groups: string[][]; group: number; active: string; memory: GroupMemory;
   disabled: boolean; busy(): boolean; voice?: GridVoice; passed: string[]; onFlip(id: string): void;
 }) {
   const question = useRef<HTMLDivElement>(null);
@@ -23,8 +23,8 @@ export function usePaperTurns({ groups, group, active, retry, memory, disabled, 
     const ids = groups[to];
     if (busy() || disabled || !ids || to === group) return;
     cancel();
-    memory.set(group, { active, retry });
-    const target = cell ?? memory.get(to)?.active;
+    memory.set(group, active);
+    const target = cell ?? memory.get(to);
     onFlip(target && ids.includes(target) ? target : ids.find(id => !passed.includes(id)) ?? ids[0]);
   };
   // 先让孩子看清结论，能听到讲评时等它说完。网络迟缓不让孩子停在已完成的组。

@@ -10,35 +10,38 @@ import { CAKE_QUESTION, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZON
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
-import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
+import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 
 export type SquareRule = { zone: string; answers: ReadonlyMap<string, string>; feedback?: GuideFeedback };
 export const CARDS = '74-2', LINKS = '74-1.3', CAKE = '79-1.3';
 
-// 按本组仍未通过的作答位提示，已通过的旧笔不必重交。一道整式只算一处。
-function groupComment(zone: string, cell?: string, passed?: string[]) {
+// 一次交出的几组里，先指向第一处没填完的组。已通过的旧笔不必重交，一道整式只算一处。
+function groupComment(zone: string, submitted: SquareSubmission[], passed?: string[]) {
   const lead = '这次交的都对了。';
-  if (!cell || !passed) return lead;
+  if (!submitted.length || !passed) return lead;
   const rows = gradingRows(zone);
-  const row = rows.find(group => group.includes(cell));
-  if (!row) return lead;
+  const groups = rows.filter(row => submitted.some(s => row.includes(s.cell)));
+  const row = groups.find(group => group.some(id => !passed.includes(id)));
+  if (!row) return groups.length > 1 ? '这次交的' + count(groups.length) + '组都对了！' : '这一组全对了！';
   const missing = row.filter(id => !passed.includes(id));
-  if (!missing.length) return '这一组全对了！';
   const amount = count(missing.length);
   if (zone === LINKS) return '这次都连对了。还差' + amount + '条线。';
   const plan = multiplesPlan(zone);
+  const index = rows.indexOf(row);
+  const where = groups.length === 1 ? '' : !plan ? '第' + num(index + 1) + '组'
+    : count(index + 2) + (plan.motif === 'tangram' ? '个拼图' : '朵花') + '这一行，';
   if (plan && plan.motif !== 'recall') {
     // 拼图从第二组开始填表，花朵数轴的第二个落点已经印好。每行最后一处都是口诀。
     const table = plan.motif === 'tangram';
     const total = table || row !== rows[0] ? row[0] : undefined;
     if (missing.length === 1 && missing[0] === total)
-      return '算式和口诀都对。' + (table ? '表格' : '数轴') + '还差一格。';
-    if (missing.every(id => id !== total && id !== row.at(-1))) return lead + '算式还差' + amount + '处。';
+      return (where ? lead + where : '算式和口诀都对。') + (table ? '表格' : '数轴') + '还差一格。';
+    if (missing.every(id => id !== total && id !== row.at(-1))) return lead + where + '算式还差' + amount + '处。';
   }
   const kinds = missing.map(id => answerKind(zone, id));
-  const where = kinds.every(kind => kind === 'character' || kind === 'fact') ? '口诀'
+  const what = kinds.every(kind => kind === 'character' || kind === 'fact') ? '口诀'
     : kinds.every(kind => kind === 'product' || kind === 'division') ? '算式' : '';
-  return lead + where + '还差' + amount + '处。';
+  return lead + where + what + '还差' + amount + '处。';
 }
 
 /** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
@@ -49,13 +52,19 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   switch (result.verdict) {
     case 'correct': {
       if (result.medal) return '全对了！' + (note(rule.feedback?.complete) || '这道题完成了。');
-      return groupComment(rule.zone, submitted[0]?.cell, result.passed);
+      return groupComment(rule.zone, submitted, result.passed);
     }
     case 'retry': {
-      const count = submitted.filter(s => !result.passed?.includes(s.cell)).length;
-      const lead = wholeGroup(rule.zone) ? '这一组需要订正。'
-        : submitted.length > 1 ? '这次交的' + submitted.length + '处，' +
-          (count === submitted.length ? '都需要订正。' : (submitted.length - count) + '处对了，' + count + '处需要订正。')
+      const missed = submitted.filter(s => !result.passed?.includes(s.cell));
+      if (wholeGroup(rule.zone)) {
+        const rows = gradingRows(rule.zone).filter(group => submitted.some(s => group.includes(s.cell)));
+        const wrong = rows.filter(group => missed.some(s => group.includes(s.cell)));
+        const lead = rows.length > 1 ? '这次交的' + count(rows.length) + '组' +
+          (wrong.length === rows.length ? '都' : '，' + count(wrong.length) + '组') : '这一组';
+        return lead + '需要订正。' + note(rule.feedback?.retry);
+      }
+      const lead = submitted.length > 1 ? '这次交的' + submitted.length + '处，' +
+        (missed.length === submitted.length ? '都需要订正。' : (submitted.length - missed.length) + '处对了，' + missed.length + '处需要订正。')
         : '这里需要订正。';
       return lead + note(rule.feedback?.retry);
     }
@@ -233,11 +242,25 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   return rule(answers);
 }
 
-export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {
+/** 从本题讲稿还原本次交出的各组。跨组必须有图，格子不能跨行拼成一个完整算式。 */
+export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fields?: HandInPaper['fields']) {
   const cells = new Set(items.map(s => s.cell));
-  return cells.size > 0 && cells.size === items.length && gradingRows(rule.zone).some(group =>
-    (!wholeGroup(rule.zone) || cells.size === group.length) &&
-    items.every(s => group.includes(s.cell) && rule.answers.has(s.cell)));
+  if (!cells.size || cells.size !== items.length || items.some(s => !rule.answers.has(s.cell))) return;
+  const groups = gradingRows(rule.zone).filter(group => group.some(id => cells.has(id)));
+  const all = groups.flat();
+  const selected = all.filter(id => cells.has(id));
+  if (selected.length !== cells.size || (wholeGroup(rule.zone) && selected.length !== all.length)) return;
+  if (groups.length > 1 && (!fields || items.some((s, i) => s.cell !== selected[i]))) return;
+  // 连线按两端点核对，不把荷叶当成书写框。其余题面保留空格和已通过的原笔。
+  if (fields && (rule.zone !== LINKS || fields.length)) {
+    if (fields.length !== all.length || fields.some((f, i) => f.cell !== all[i]) ||
+        new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
+  }
+  return groups;
+}
+
+export function sameSquareGroup(rule: SquareRule, items: SquareSubmission[]) {
+  return !!submittedGroups(rule, items);
 }
 
 export function squareInputs({ zone }: SquareRule, work?: BookInk['ink'], oral?: string) {

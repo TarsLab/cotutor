@@ -107,3 +107,32 @@ button.bk-paper-number::before {
 @media (max-height:345px) {
   :is(.bk-page-pad,.bk-page-guide) footer.bk-paper-actions { top:auto; bottom:4px; }
 }
+
+/* 主按钮标出这次会交几组。另有可交的组时才允许只交眼前这一组。 */
+.bk-page-pad footer.bk-paper-actions .bk-page-submit small {
+  display:block; margin-top:4px; font-size:13px; font-weight:500;
+}
+.bk-page-pad footer.bk-paper-actions .bk-only-group {
+  height:44px; font-size:16px; color:#166760; background:transparent; box-shadow:none;
+}
+.bk-page-pad footer.bk-paper-actions .bk-only-group:active { background:#e0f5ef; }
+@media (max-height:660px) and (min-width:641px) {
+  .bk-page-pad footer.bk-paper-actions .bk-only-group { position:absolute; top:0; left:100%; }
+  .kt-hand-left .bk-page-pad footer.bk-paper-actions .bk-only-group { left:auto; right:100%; }
+}
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-pad footer.bk-paper-actions .bk-page-submit small { font-size:12px; margin-top:2px; }
+  .bk-page-pad footer.bk-paper-actions .bk-only-group { font-size:14px; }
+}
+
+/* 交卷时按固定宽度重排，防止窄屏折行。只在本次取图时挂载，保留几何位置供画布读取。 */
+.bk-paper-print {
+  position:fixed; inset:0 auto auto 0; width:1050px; pointer-events:none; opacity:0;
+  --gutter:0px; --edge:0px; --gap:10px; --blank:52px; --picture-size:150px; font-size:26px;
+}
+.bk-paper-print .bk-lesson-question { display:block; overflow:visible; }
+.bk-paper-print .bk-lesson-heading { min-height:0; margin:0; }
+.bk-paper-print .bk-lesson-share { width:460px; }
+.bk-paper-print .bk-lesson-equation,.bk-paper-print .bk-page-equations,.bk-paper-print .bk-page-numbers { font-size:30px; }
+.bk-lesson-paper[data-zone="76-1.1"] .bk-paper-print .bk-lesson-facts { grid-template-columns:repeat(4,1fr); font-size:30px; }
+.bk-lesson-paper[data-zone="76-1.5"] .bk-paper-print .bk-blank-target { width:64px; }

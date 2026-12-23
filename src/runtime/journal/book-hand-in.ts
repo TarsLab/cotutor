@@ -6,19 +6,13 @@ import { activityPlan, answerKind, multiplesPlan } from '../../schema/book-activ
 import { divisionPlan } from '../../schema/book-division.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
 import { jpegFromDataUrl, jpegInfo } from '../../shared/jpeg.ts';
-import { gradingRows, LINKS, type SquareRule } from './book-grade-rules.ts';
+import { gradingRows, submittedGroups, type SquareRule } from './book-grade-rules.ts';
 
 export type AnswerSheet = { image: { data: Buffer; mime: 'image/jpeg' }; fields: HandInPaper['fields'] };
 
 export function answerSheet(rule: SquareRule, items: SquareSubmission[], paper: HandInPaper): AnswerSheet | undefined {
-  const group = gradingRows(rule.zone).find(g => items.length && items.every(item => g.includes(item.cell)));
-  if (!group) return;
   const { fields } = paper;
-  // 连线按两端点核对，不把荷叶当成书写框。
-  if (rule.zone !== LINKS || fields.length) {
-    if (group.length !== fields.length || fields.some((f, i) => f.cell !== group[i]) ||
-        new Set(fields.map(f => f.box.join(','))).size !== fields.length) return;
-  }
+  if (!submittedGroups(rule, items, fields)) return;
   const data = jpegFromDataUrl(paper.image, 2_800_000);
   if (!data || data.length > 2 * 1024 * 1024 || data.readUInt16BE(data.length - 2) !== 0xffd9) return;
   const size = jpegInfo(data);
@@ -29,7 +23,9 @@ export function answerSheet(rule: SquareRule, items: SquareSubmission[], paper: 
 const labels = { character: '口诀括号内的单字', digits: '数字', fact: '整句口诀', product: '整道乘法算式', division: '整道除法算式' };
 /** 读题目的排版，不能让模型自己决定阅读顺序。例如三组求商要逐列先读上方的商，再读下方括号。 */
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
-  const plan = activityPlan(zone);
+  const plan = activityPlan(zone), multiples = multiplesPlan(zone);
+  const groups = gradingRows(zone);
+  const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
   const rows: number[] = [];
   const ordered = fields.slice().sort((a, b) => a.box[1] - b.box[1]);
   for (const { box: [, top, , bottom] } of ordered) {
@@ -47,7 +43,24 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       position = '第' + (1 + Math.floor(index / n)) + '组' + ['除法等号后', '口诀括号内', '“商是”后面'][index % n];
     }
     if (zone === '79-1.1') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
-    const kind = answerKind(zone, cell), multiples = multiplesPlan(zone);
+    const kind = answerKind(zone, cell);
+    // 多行共用上方数轴或表格，抄录顺序会在上下两处来回切换。下方行号只数合卷实际印出的行。
+    if (printed.length > 1 && multiples && multiples.motif !== 'recall') {
+      const group = printed.find(g => g.includes(cell))!;
+      const table = multiples.motif === 'tangram', plum = multiples.motif === 'plum';
+      const hasTotal = table || group !== groups[0];
+      const slot = group.indexOf(cell) - Number(hasTotal);
+      if (slot < 0) {
+        const n = groups.indexOf(group) + 2;
+        position = table ? '上方表格' + n + '个拼图对应的拼板块数' : '上方数轴从零起第' + n + '跳落点下方';
+      } else {
+        const left = slot < (plum ? 2 : 1);
+        const side = left ? '左式' : '右式';
+        const part = kind === 'fact' ? '口诀' : kind === 'product' ? side
+          : cell === group.at(-2) || slot === Number(plum) ? side + '等号后' : side + '乘数空格';
+        position = '下方算式区第' + (printed.indexOf(group) + 1) + '行' + part;
+      }
+    }
     const what = divisionPlan(zone)?.layout === 'game' ? '整道算式'
       : multiples && kind === 'fact' ? '口诀括号内手写的部分，印好的字不用抄' : labels[kind];
     return (i + 1) + '. ' + position + ' ' + what + ' [' + box.map(Math.round).join(',') + ']';

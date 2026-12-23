@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, pageNumber, PIANO_ZONE, PIANO_WORK, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
-import { anotherReading, CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, type SquareRule } from './book-grade-rules.ts';
+import { anotherReading, CAKE, CARDS, LINKS, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
 import { readPianoPaper } from './piano-paper.ts';
 import { readCakePaper } from './cake-paper.ts';
 import { transcriptPrompt, type AnswerSheet } from './book-hand-in.ts';
@@ -176,17 +176,20 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     return { passed, medal: passed.length === rule.answers.size };
   };
   let result!: Result;
-  const group = items.length && (wholeGroup(rule.zone) || rule.zone === CAKE)
-    ? gradingRows(rule.zone).find(g => g.includes(items[0].cell)) : undefined;
-  let proof = '';
+  const groups = submittedGroups(rule, items, paper?.fields);
+  const proofs = new Map<string[], string>();
   await updateSheet(root, source, n, sheet => {
     result = status(sheet);
     if (!submission) return false;
-    if (!sameSquareGroup(rule, items) || !squareInputs(rule, work, oral) || !current(sheet)) {
+    if (!groups || !squareInputs(rule, work, oral) || !current(sheet)) {
       result.verdict = 'pending';
       return false;
     }
-    if (group) proof = paperProof(rule, group, sheet);
+    if (wholeGroup(rule.zone) || rule.zone === CAKE) {
+      for (const group of groups) {
+        if (group.some(id => !result.passed.includes(id))) proofs.set(group, paperProof(rule, group, sheet));
+      }
+    }
     let learned = false;
     for (const r of requests) {
       if (rememberHelp(sheet, r.cell, r.help)) learned = true;
@@ -198,34 +201,53 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
   const todo = requests.filter(r => !result.passed.includes(r.cell));
   if (!todo.length) return { ...result, verdict: 'correct' };
 
-  if (group) {
-    const answers = group.map(id => requests.find(r => r.cell === id)!.strokes);
-    const expected = group.map(id => rule.answers.get(id)!);
-    const key = JSON.stringify([root, source, proof]);
-    const read = async (): Promise<PaperVerdict> => {
-      if (work) return readPianoPaper(work, answers, expected, model, look, paper);
-      if (rule.zone === CAKE) return readCakePaper(answers[0], oral!, model, look, paper);
-      const digits = await readRows(answers, model, look, divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits', rule.zone, group, paper);
-      if (digits.includes('?')) return 'unclear';
-      return correctRow(rule.zone, digits, expected) ? 'correct' : 'retry';
+  if (proofs.size) {
+    // 识别可以合并，核对和凭据仍按组。单独重交一行也复用正在识别的同一行。
+    const batches = [...proofs].map(([group, proof]) => ({ group, proof, key: JSON.stringify([root, source, proof]) }));
+    const fresh = batches.filter(({ key }) => !papers.has(key));
+    const read = async (): Promise<PaperVerdict[]> => {
+      const cells = fresh.flatMap(({ group }) => group);
+      const answers = cells.map(id => requests.find(r => r.cell === id)!.strokes);
+      const expected = cells.map(id => rule.answers.get(id)!);
+      if (work) return [await readPianoPaper(work, answers, expected, model, look, paper)];
+      if (rule.zone === CAKE) return [await readCakePaper(answers[0], oral!, model, look, paper)];
+      const digits = await readRows(answers, model, look, divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits', rule.zone, cells, paper);
+      let at = 0;
+      return fresh.map(({ group }) => {
+        const start = at;
+        at += group.length;
+        const values = digits.slice(start, at);
+        if (values.includes('?')) return 'unclear';
+        return correctRow(rule.zone, values, expected.slice(start, at)) ? 'correct' : 'retry';
+      });
     };
-    const reading = papers.get(key) ?? read().catch(() => 'unavailable' as const);
-    papers.set(key, reading);
+    if (fresh.length) {
+      const reading = read();
+      fresh.forEach(({ key }, i) => papers.set(key, reading.then(values => values[i], () => 'unavailable' as const)));
+    }
     try {
-      const verdict = await reading;
+      const verdicts = await Promise.all(batches.map(({ key }) => papers.get(key)!));
       await updateSheet(root, source, n, sheet => {
-        const fresh = current(sheet) && proof === paperProof(rule, group, sheet);
-        const save = fresh && verdict === 'correct' && group.some(id => !accepted(sheet, rule, id));
-        if (save) for (const r of requests) {
-          (sheet.accepted ??= {})[r.cell] = proof;
-          (sheet.acceptedHelp ??= {})[r.cell] = r.help ?? 'direct';
+        let save = false;
+        for (const [i, { group, proof }] of batches.entries()) {
+          if (verdicts[i] !== 'correct' || !proof || proof !== paperProof(rule, group, sheet)) continue;
+          for (const id of group) {
+            if (accepted(sheet, rule, id)) continue;
+            (sheet.accepted ??= {})[id] = proof;
+            (sheet.acceptedHelp ??= {})[id] = requests.find(r => r.cell === id)!.help ?? 'direct';
+            save = true;
+          }
         }
-        result = { ...status(sheet), verdict: fresh ? verdict : 'pending' };
+        const previous = result.passed;
+        result = status(sheet);
+        const changed = !current(sheet) || requests.some(r => previous.includes(r.cell) && !result.passed.includes(r.cell));
+        result.verdict = changed ? 'pending' : verdicts.includes('unavailable') ? 'unavailable'
+          : verdicts.includes('unclear') ? 'unclear' : verdicts.find(v => v !== 'correct') ?? 'correct';
         return save;
       });
       return result;
     } finally {
-      if (papers.get(key) === reading) papers.delete(key);
+      for (const { key } of fresh) papers.delete(key);
     }
   }
 

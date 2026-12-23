@@ -3,6 +3,8 @@
  * 有依赖的空连同算式一起交，其他答案可以分次交。圈画和分物不算答案。
  */
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { CAKE_QUESTION, decodeOral, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
@@ -107,30 +109,37 @@ function useWorkBox() {
   return { ref, box };
 }
 
-// 记住这一题每组最后选中的空。切组时重建笔、批改请求和计时器，原笔仍从课本读取。
+// 每组独立接笔、翻页。讲评和待订正的位置属于整道题，跨组定位时保留。
 export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPaper(props, ref) {
+  const feedback = usePaperFeedback(props.voice, props.grade.medal);
+  const [retry, setRetry] = useState<string[]>([]);
   const memory = useRef<GroupMemory>(new Map());
   const previous = useRef(props.group);
   useLayoutEffect(() => { previous.current = props.group; }, [props.group]);
-  return <GroupPaper key={props.group} {...props} ref={ref} memory={memory.current} from={previous.current}/>;
+  return <GroupPaper key={props.group} {...props}
+    ref={ref} feedback={feedback} retry={retry} setRetry={setRetry} memory={memory.current} from={previous.current}/>;
 });
 
-const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; from: number }>(function GroupPaper({
+const GroupPaper = forwardRef<HTMLDivElement, Props & {
+  memory: GroupMemory; from: number; feedback: ReturnType<typeof usePaperFeedback>;
+  retry: string[]; setRetry: React.Dispatch<React.SetStateAction<string[]>>;
+}>(function GroupPaper({
   zone, group, start, size, cells, paperCell, grade, voice, written, crop, sy, onWrite, save, onSubmit, onGuide, onClose,
-  groups = [], memory, from, onFlip,
+  groups = [], memory, from, onFlip, feedback, retry, setRetry,
 }, ref) {
   const plan = divisionPlan(zone);
   const activity = activityPlan(zone), multiples = multiplesPlan(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3';
   const row = wholeGroup(zone), ids = cells.map(c => c.id);
   const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
-  const [, marks, layout] = lessonExtras(zone, group);
+  const marks = lessonExtras(zone, group)[1];
   const paper = useWorkBox();
   const [active, setActive] = useState(start);
   const [editing, setEditing] = useState(false);
-  const { reply, pending, submit, dismiss, showMedal } = usePaperFeedback(voice, grade.medal);
+  const { reply, pending, submit, dismiss, showMedal } = feedback;
   const [message, setMessage] = useState('');
-  const [retry, setRetry] = useState<string[]>(() => memory.get(group)?.retry ?? []);
+  const [printing, setPrinting] = useState<number[]>();
+  const printRoot = useRef<HTMLDivElement>(null);
   const [changed, setChanged] = useState<BookInk['cells']>({});
   const oralId = cake ? CAKE_QUESTION : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
@@ -141,7 +150,7 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
     dismiss();
     if (!readOnly) return;
     setEditing(true);
-    if (row) setRetry(ids);
+    if (row) setRetry(old => [...old.filter(id => !ids.includes(id)), ...ids]);
   };
   const select = (id: string) => { setActive(id); onWrite(id); };
   const commit = (id: string, strokes: Ink) => {
@@ -162,8 +171,8 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
   // 口诀的键盘听写和手写得数是同一个答案，编码后的文字不能当笔迹画在数字上。
   const digitInk = card && decodeOral(written?.[oralId]) ? { ...written, [oralId]: [] } : written;
   // 只看当前卷真正能擦的区域。分物的摆法、听写编码和上组笔迹都不能唤出橡皮。
-  const fig = activity && 'picture' in activity ? activity.picture : picture(zone, group);
-  const targets = grid ? [...ids, ...SQUARES_MARKS] : fig ? [...ids, marks] : ids;
+  const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
+  const targets = grid ? [...ids, ...SQUARES_MARKS] : figure(group) ? [...ids, marks] : ids;
   const input = usePaperPen({
     written: links ? { ...digitInk, ...changed } : digitInk, pending, targets, readOnly,
     editOnDown: cake ? edit : undefined,
@@ -176,8 +185,8 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
     onSave: commit,
   });
   const { down, move, end, ink, pen, pencil } = input;
-  const turns = usePaperTurns({ groups, group, active, retry, memory, disabled: pending,
-    busy: () => !!pen.current, voice, passed: grade.passed, onFlip });
+  const turns = usePaperTurns({ groups, group, active, memory, disabled: pending,
+    busy: () => !!pen.current, voice, passed: grade.passed, onFlip(id) { feedback.reset(); onFlip(id); } });
   useLayoutEffect(() => {
     if (from === group || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const node = turns.question.current!;
@@ -189,31 +198,43 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
   }, [group]);
   const at = (id: string) => changed[id] ?? ink[id] ?? digitInk?.[id] ?? [];
   const answer = (cell: string) => card && oral ? encodeOral(oral) : at(cell);
-  const items = ids.filter(id => (row || !grade.passed.includes(id) && !retry.includes(id)) && answer(id).length)
-    .map(cell => ({ cell, strokes: answer(cell) }));
-  const ready = !allPassed && !!items.length && (!row || items.length === ids.length && retry.length < ids.length) &&
-    (!(cake || oral) || !!oral.trim());
-  const check = async (root: HTMLElement) => {
-    if (blocked || pen.current || !ready) return;
+  const batches = collectAnswers(groups.length ? groups : [ids], row, grade.passed, retry, answer);
+  const here = batches.find(batch => batch.index === group);
+  const single = batches[0]?.index;
+  const scope = !turns.multiple || !batches.length ? undefined : batches.length > 1 ? '共 ' + batches.length + ' 组'
+    : here ? '本组' : !multiples ? '第 ' + (single + 1) + ' 组'
+    : single + 2 + (multiples.motif === 'tangram' ? ' 个拼图' : ' 朵花');
+  const ready = !!batches.length && (!(cake || oral) || !!oral.trim());
+  const check = async (root: HTMLElement, only = false) => {
+    if (pending || pen.current || !ready || (only && !here)) return;
+    const rows = only ? [here!] : batches;
+    const items = rows.flatMap(batch => batch.items);
+    const indexes = rows.map(batch => batch.index);
     pencil.write(); setMessage(''); onSubmit();
-    const checking = links ? '我在看你连的线…' : cake ? '我在看你的问题和算式…' : oral ? '我在看你的口诀…'
+    const checking = rows.length > 1 ? '我在看你写的' + rows.length + '组答案…'
+      : links ? '我在看你连的线…' : cake ? '我在看你的问题和算式…' : oral ? '我在看你的口诀…'
       : row ? '我在看你写的算式…' : items.length > 1 ? '我在看这几处答案…' : '我在看你的答案…';
-    const result = await submit(checking, () => grade.submitGroup(items, capturePaper(root, ids), undefined, oral || undefined));
+    const result = await submit(checking, () => {
+      if (rows.length === 1 && here && !only) return grade.submitGroup(items, capturePaper(root, ids), undefined, oral || undefined);
+      // 离屏排出本次涉及的各行。题图在 layout effect 就绪，全程不切换孩子看到的那一组。
+      try {
+        flushSync(() => setPrinting(indexes));
+        const sheet = capturePaper(printRoot.current!, rows.flatMap(batch => batch.cells));
+        return grade.submitGroup(items, sheet);
+      } finally { setPrinting(undefined); }
+    });
     if (!result?.verdict || result.verdict === 'unavailable' || result.verdict === 'pending') return;
-    const missed = items.map(item => item.cell).filter(id => !result.passed.includes(id));
-    const remaining = retry.filter(id => !result.passed.includes(id));
-    const next = missed[0] ?? remaining[0] ?? ids.find(id => !result.passed.includes(id));
-    if (!next) {
-      setRetry([]); setEditing(false);
-      if (result.verdict === 'correct' && !result.medal) turns.advance(result.passed, result.spoken);
-      return;
-    }
-    select(next);
-    if (!missed.length) return;
-    // 列式题只能判断整行，保留整行原笔。改任一空后，连同没改的空一起核对。
-    setRetry(old => row ? missed : [...old, ...missed]);
+    const review = afterHandIn(rows, result.passed, retry);
+    setRetry(review.retry);
+    if (review.next && !ids.includes(review.next)) {
+      memory.set(group, active);
+      onFlip(review.next);
+    } else if (review.next) select(review.next);
+    else if (!result.medal && result.verdict === 'correct' && ids.every(id => result.passed.includes(id))) {
+      setEditing(false);
+      turns.advance(result.passed, result.spoken);
+    } else if (result.medal) setEditing(false);
   };
-
   const area = (id: string, label: string, kind: 'work' | 'marks', w: number, h: number) => {
     const free = kind === 'work';
     return <svg key={id} role="img" aria-label={label} data-cell={id}
@@ -228,26 +249,27 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
       {paths(at(id), free ? 4 : 5, free ? WRITE_INK : '#b74c1e')}
     </svg>;
   };
-  const slot = (i: number) => {
-    const kind = answerKind(zone, ids[i]);
+  const slot = (i: number, cell = cells[i]) => {
+    const kind = answerKind(zone, cell.id);
     const shape: BlankSize = kind === 'fact' || kind === 'product' || kind === 'division' ? 'long' : size;
-    return { cell: cells[i], label: '第 ' + (i + 1) + ' 空', size: shape, strokes: at(ids[i]) };
+    return { cell, label: '第 ' + (i + 1) + ' 空', size: shape, strokes: at(cell.id) };
   };
   const field = (i: number) => <BlankTarget {...slot(i)} active={active === ids[i]} disabled={pending}
-    checking={pending && items.some(item => item.cell === ids[i])}
+    checking={pending && here?.items.some(item => item.cell === ids[i])}
     onPick={() => {
       if (pen.current) return;
       edit(); setMessage(''); select(ids[i]);
     }}/>;
   const image = { crop, sy };
-  const illustration = () => {
+  const illustration = (group: number) => {
+    const fig = figure(group);
     if (!fig) return null;
     const [label, l, t, r, b] = fig;
     const w = r - l, h = (b - t) * sy, ratio = w / h;
     const width = Math.round(Math.min(1000, 1000 * ratio)), height = Math.round(width / ratio);
     return <div className="bk-lesson-picture" style={{ aspectRatio: String(ratio), width: 'min(100%, var(--picture-size) * ' + ratio + ')' }}>
       <PaperCrop {...image} box={[l, t, r, b]} label={label} />
-      {area(marks, '在' + label + '上做记号', 'marks', width, height)}
+      {area(lessonExtras(zone, group)[1], '在' + label + '上做记号', 'marks', width, height)}
     </div>;
   };
   const flower = () => <div className="bk-lesson-flower">
@@ -269,46 +291,47 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
       setOral(text); commit(oralId, encodeOral(text));
     }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
   const blank = (text: string) => <span>{text}</span>;
-  const gap = (i: number) => <span className="bk-lesson-gap">（{field(i)}）</span>;
-  const statement = () => {
-    switch (zone) {
-      case '39-1': return group ? <>{blank('可以装')}{gap(0)}{blank('袋。')}</>
-        : <>{blank('每只应分')}{gap(0)}{blank('个苹果。')}</>;
-      case '39-2': return group ? <>{blank('9 里面有 3 个')}{gap(0)}{blank('。')}</>
-        : <>{blank('24 里面有')}{gap(0)}{blank('个 4。')}</>;
-      case '39-3': return group ? <>{blank('平均装在')}{gap(0)}{blank('个盒子里，每盒装')}{gap(1)}{blank('支。')}</>
-        : <>{blank('每')}{gap(0)}{blank('支装一盒，可以装')}{gap(1)}{blank('盒。')}</>;
-    }
-  };
-  const assignment = statement();
-  const division = zone.startsWith('39-');
-  const index = ids.length - 3;
-  const share = zone === '39-1' && !group ? { item: 'apple', total: 6, parts: 2 } as const
-    : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
   const gesture = { image, blocked, onSave: storeMove };
   const number = multiples?.badge ?? activity?.badge ?? plan?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
-  const zoom = !links && !cake && !oral;
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={zoom} data-feedback={reply?.state}
-    data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
-    onPointerDownCapture={turns.cancel} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
-    <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
-      onClick={() => { if (!pen.current) onClose(); }}>返回</button>
-    <div className="bk-lesson-question" ref={turns.question} {...turns.handlers}>
+  const printField = (g: number, i: number) => {
+    const cell = paperCell(groups[g][i]);
+    if (!cell) throw new Error('交卷图缺少原书格');
+    return <BlankTarget {...slot(i, cell)} active={false} disabled onPick={() => {}}/>;
+  };
+  // 屏幕和交卷图使用同一份题干、图示和作答格。数轴和口诀表由各行共用。
+  const question = (group: number, ids: string[], field: (i: number) => React.ReactNode, printGroups?: number[]) => {
+    const illustrate = () => illustration(group);
+    const layout = lessonExtras(zone, group)[2];
+    const gap = (i: number) => <span className="bk-lesson-gap">（{field(i)}）</span>;
+    const statement = () => {
+      switch (zone) {
+        case '39-1': return group ? <>{blank('可以装')}{gap(0)}{blank('袋。')}</>
+          : <>{blank('每只应分')}{gap(0)}{blank('个苹果。')}</>;
+        case '39-2': return group ? <>{blank('9 里面有 3 个')}{gap(0)}{blank('。')}</>
+          : <>{blank('24 里面有')}{gap(0)}{blank('个 4。')}</>;
+        case '39-3': return group ? <>{blank('平均装在')}{gap(0)}{blank('个盒子里，每盒装')}{gap(1)}{blank('支。')}</>
+          : <>{blank('每')}{gap(0)}{blank('支装一盒，可以装')}{gap(1)}{blank('盒。')}</>;
+      }
+    };
+    const assignment = statement();
+    const division = zone.startsWith('39-');
+    const index = ids.length - 3;
+    const share = zone === '39-1' && !group ? { item: 'apple', total: 6, parts: 2 } as const
+      : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
+    return <>
       <div className="bk-lesson-stem">
         <div className="bk-lesson-heading">
-          <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
-            data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>
-          {blank(multiples?.heading ?? activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
-          {turns.multiple && !multiples && <GroupArrows group={group} count={groups.length} disabled={pending} turn={turns.turn}/>}
+          {!printGroups && <button type="button" className="bk-paper-number" aria-label={questionName(zone) + (showMedal ? '，已获得勋章' : '') + '，跟着老师学'} disabled={pending}
+            data-medal={showMedal} onClick={() => { if (!pen.current) onGuide(); }}>{number}</button>}
+          {(!printGroups || !pageExercise || group === printGroups[0]) && blank(multiples?.heading ?? activity?.heading ?? plan?.heading ?? headings[zone][group] ?? headings[zone][0])}
+          {!printGroups && turns.multiple && !multiples && <GroupArrows group={group} count={groups.length} disabled={pending} turn={turns.turn}/>}
         </div>
         {grid && <GridFigures input={input} at={at} field={field}/>}
-        {multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustration} paperCell={paperCell} at={at}
-          disabled={pending} onFlip={turns.turn}/>
+        {multiples ? <MultiplesPaper plan={multiples} group={group} field={field} illustration={illustrate} paperCell={paperCell} at={at}
+          disabled={pending} onFlip={turns.turn} printGroups={printGroups} printField={printField}/>
           : activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
-          plan={activity} field={field} illustration={illustration} at={at}/>
-          : plan ? <DivisionPaper plan={plan} field={field} illustration={illustration}/> : illustration()}
+          plan={activity} field={field} illustration={illustrate} at={at}/>
+          : plan ? <DivisionPaper plan={plan} field={field} illustration={illustrate}/> : illustrate()}
         {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}
         {links && <LotusLinks key={String(pencil.erasing)} {...gesture} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} />}
         {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
@@ -330,14 +353,33 @@ const GroupPaper = forwardRef<HTMLDivElement, Props & { memory: GroupMemory; fro
         </div>}
         {cake && say('用键盘听写或写下你的问题')}
       </div>
+    </>;
+  };
+  const zoom = !links && !cake && !oral;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
+    data-zoom={zoom} data-feedback={reply?.state}
+    data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
+    onPointerDownCapture={turns.cancel} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
+    <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
+      onClick={() => { if (!pen.current) onClose(); }}>返回</button>
+    <div className="bk-lesson-question" ref={turns.question} {...turns.handlers}>
+      {question(group, ids, field)}
     </div>
+    {printing && <div className="bk-paper-print" aria-hidden="true" ref={printRoot}>
+      {(multiples ? printing.slice(0, 1) : printing).map(g => <div className="bk-lesson-question" key={g}>
+        {question(g, groups[g], i => printField(g, i), printing)}
+      </div>)}
+    </div>}
     <PaperReply reply={reply}/>
     {zoom && <BlankZoom {...slot(ids.indexOf(active))} input={input} pending={blocked}/>}
     {cake && area(ids[0], '在白纸上写出算式', 'work', 1000, 500)}
     <div className="bk-page-note" role="status">{message}</div>
-    {!pending && (!readOnly || !grade.medal && turns.resume) && <PaperActions ready={ready} pencil={pencil}
-      onSubmit={allPassed ? undefined : check}
-      onResume={allPassed && !grade.medal ? turns.resume : undefined}/>}
+    {!pending && (!readOnly || ready || !grade.medal && turns.resume) && <PaperActions ready={ready} pencil={pencil}
+      scope={scope}
+      onSubmit={allPassed && !ready ? undefined : check}
+      onCurrent={batches.length > 1 && here ? root => check(root, true) : undefined}
+      onResume={!ready && allPassed && !grade.medal ? turns.resume : undefined}/>}
   </div>;
 });
 

@@ -61,7 +61,14 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     const spoken = result.feedback && voice?.feedback(result.feedback);
     return { ...result, spoken };
   };
-  return { reply, pending, dismiss, submit, showMedal: medal && !pending && (!complete || awarded) };
+  // 翻组时收起回应。自动翻组沿用交卷时的回调，需读当前请求。跨组订正时不调用。
+  const reset = () => {
+    if (request.current) return;
+    voice?.stop();
+    setReply(undefined);
+    setAwarded(false);
+  };
+  return { reply, pending, dismiss, reset, submit, showMedal: medal && !pending && (!complete || awarded) };
 }
 
 export function PaperReply({ reply }: { reply?: Reply }) {

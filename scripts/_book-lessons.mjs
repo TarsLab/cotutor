@@ -11,6 +11,7 @@ import { multiplesPlan } from '../src/schema/book-activity.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { questionName } from '../src/schema/book-division.ts';
 import { handIn, played } from './_book-hand-in.mjs';
+import { batchAnswers, probeBatch, wrongProduct } from './_book-batch.mjs';
 import { paperTurns } from './_book-paper-turns.mjs';
 import { checkBodyTap, touchCue, writeBlank } from './_book-squares.mjs';
 
@@ -37,11 +38,12 @@ const rows = {
   '82-2.2': ['3 6 2 5 4 2 5 3'], '82-3': ['4×7=28 7×4=28 28÷4=7 28÷7=4'],
 };
 const retry42 = process.argv.includes('--retry-42');
-const wrongProduct = '8×3=25';
+const batch = process.argv.includes('--batch');
 export function lessonAnswers(n) {
   return pageZones(n + 5).flatMap(z => {
     if (retry42 && z === '42-1') return ['3\n二', '2\n5\n五\n2\n二'];
     const answers = rows[z]?.map(s => s.replaceAll(' ', '\n')) ?? [];
+    if (batch && answers.length > 1) return batchAnswers(z, answers);
     if (z === '75-1') {
       // 三八错一式，四八漏了数轴。都只重交补写的一处。
       const [axis, ...lines] = answers[2].split('\n');
@@ -422,7 +424,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
       await pad.waitFor();
     };
-    const fromBlank = zone === '75-1' && process.argv.includes('--direct-75');
+    const combine = batch && groups.length > 1;
+    const fromBlank = combine || zone === '75-1' && process.argv.includes('--direct-75');
     if (fromBlank) await open(groups[0]);
     else await follow(zone, 0, button);
     const landscape = fromBlank ? { width: 1133, height: 712 } : { width: 1024, height: 768 };
@@ -451,7 +454,8 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
       await pad.waitFor({ state: 'detached' });
       await open(groups[0]);
     }
-    for (const [i, ids] of groups.entries()) {
+    if (combine) await probeBatch({ page, pad, q, turns, shot, rows: rows[zone] });
+    else for (const [i, ids] of groups.entries()) {
       const retry = retry42 && zone === '42-1';
       const retryProduct = zone === '75-1' && i === 1;
       const missingAxis = zone === '75-1' && i === 2;
@@ -726,5 +730,5 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   }
   assert.deepEqual(failures, []);
   assert.deepEqual(errors, []);
-  console.log(engine, mathPage, '跟学、独立答卷、勋章与重进通过');
+  console.log(engine, mathPage, batch ? '连续作答、交卷范围、勋章与重进通过' : '跟学、独立答卷、勋章与重进通过');
 }

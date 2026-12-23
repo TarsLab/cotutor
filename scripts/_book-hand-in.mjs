@@ -34,10 +34,12 @@ async function checkPaper(page, zone, request, grade) {
   }
   const img = await loadImage(jpeg);
   assert.ok(img.width >= 600 && img.height > 100, zone + ' 图幅不完整 ' + img.width + '×' + img.height);
-  const group = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id)).find(row => row.includes(ids[0]));
-  assert.ok(group && ids.every(id => group.includes(id)));
+  const groups = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id))
+    .filter(row => row.some(id => ids.includes(id)));
+  const fields = groups.flat();
+  assert.ok(groups.length && ids.every(id => fields.includes(id)));
   if (zone === '74-1.3' && !paper.fields.length) return;
-  assert.deepEqual(paper.fields.map(f => f.cell), group, zone + ' 交卷图须含同组全部空位');
+  assert.deepEqual(paper.fields.map(f => f.cell), fields, zone + ' 交卷图按原题顺序包含每个提交组的全部空位');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
     // 琴键、蛋糕是整卷认图，其余只抄本次待批格，坐标按抄录顺序列出。
     const boxes = zone === '76-1.2' || zone === '79-1.3' ? [] : ids.map(id =>
@@ -46,6 +48,25 @@ async function checkPaper(page, zone, request, grade) {
   }
   const ctx = createCanvas(img.width, img.height).getContext('2d');
   ctx.drawImage(img, 0, 0);
+  if (zone === '75-1') {
+    // 补交三八错式时，屏幕上方仍能看到二八的原笔。只检查字段会漏掉误画进 JPEG 的预览行。
+    const axis = paper.fields.find(f => f.cell.includes('数轴'));
+    if (axis) {
+      const words = groups.map(row => paper.fields.find(f => f.cell === row.at(-1)).box);
+      const y = Math.ceil(axis.box[3] * img.height / 1000) + 6;
+      const strip = ctx.getImageData(.78 * img.width, y, .14 * img.width, img.height - y);
+      let stray = 0;
+      for (let j = 0; j < strip.height; j++) {
+        const row = y + j;
+        if (words.some(([, t, , b]) => row >= t * img.height / 1000 - 6 && row <= b * img.height / 1000 + 6)) continue;
+        for (let i = 0; i < strip.width; i++) {
+          const offset = 4 * (j * strip.width + i);
+          if (Math.max(strip.data[offset], strip.data[offset + 1], strip.data[offset + 2]) < 175) stray++;
+        }
+      }
+      assert.ok(stray < 4, '数轴下方的口诀列混入未交的预览行，墨迹像素 ' + stray);
+    }
+  }
   for (const { cell, box } of paper.fields) {
     const [l, t, r, b] = box;
     assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');
@@ -75,7 +96,7 @@ export async function keepWritingBox(surface, action) {
   return result;
 }
 
-export async function handIn(page, paper, question) {
+export async function handIn(page, paper, question, submit = '.bk-page-submit') {
   const before = await played(paper);
   // 本机替身可能很快。记录界面经过的状态，避免按固定时间截屏猜测是否出现过。
   await paper.evaluate(root => {
@@ -92,7 +113,7 @@ export async function handIn(page, paper, question) {
     page.waitForResponse(async r => r.url().includes('/grid-grade?') && r.request().method() === 'POST' &&
       (!r.ok() || (await r.json()).verdict !== 'pending'), { timeout: 10500 }),
     page.waitForResponse(r => r.url().includes('/grid-voice?') && new URL(r.url()).searchParams.has('feedback'), { timeout: 12000 }),
-    paper.locator('.bk-page-submit').tap(),
+    paper.locator(submit).tap(),
   ]);
   assert.equal(response.status(), 200);
   const grade = await response.json();

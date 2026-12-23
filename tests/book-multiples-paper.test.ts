@@ -6,17 +6,18 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { answerKind, multiplesPlan } from '../src/schema/book-activity.ts';
 import { pageParts, pageGroups, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
-import type { Zone, ZonePage } from '../src/schema/index.ts';
+import { SquareGradeSchema, type HandInPaper, type Zone, type ZonePage } from '../src/schema/index.ts';
 import { gradeSquares, sameSquareGroup, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
 import { gradeComment, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
-import { transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
+import { answerSheet, transcriptPrompt } from '../src/runtime/journal/book-hand-in.ts';
 
 const path = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const { content } = parseZonePack(await readFile(path, 'utf8'));
@@ -60,6 +61,16 @@ assert.equal(comment('75-1', 1), '这一组全对了！');
 assert.equal(comment('75-2', 0, 0, 4), '这次交的都对了。口诀还差两处。');
 assert.equal(comment('77-1', 0, 0), '这次交的都对了。算式还差一处。');
 assert.equal(comment('77-1', 7, 0), '算式和口诀都对。数轴还差一格。');
+const partial = (zone: string, missing: number[]) => {
+  const rows = gradingRows(zone);
+  const passed = [...rows[0], ...rows[2].filter((_, i) => !missing.includes(i))];
+  return gradeComment(squareRule(original(zone), zone)!, { passed, medal: false, verdict: 'correct' },
+    passed.map(cell => ({ cell, strokes: [[[10, 10], [100, 90]]] })));
+};
+assert.equal(partial('75-1', []), '这次交的两组都对了！');
+assert.equal(partial('75-1', [0]), '这次交的都对了。四朵花这一行，数轴还差一格。');
+assert.equal(partial('75-1', [3]), '这次交的都对了。四朵花这一行，口诀还差一处。');
+assert.equal(partial('73-4', [0]), '这次交的都对了。四个拼图这一行，表格还差一格。');
 const id = '75-1', sheet = original(id), rule = squareRule(sheet, id)!;
 const ids = gradingRows(id)[1];
 assert.deepEqual(ids, ['80.75-数轴三', '80.75-格37', '80.75-格39', '80.75-格7']);
@@ -110,6 +121,61 @@ try {
     ok: true, text: '40\n16\n64\n三\n六\n七', ms: 1,
   }), blanks, recall);
   assert.equal(filled.medal, true);
+
+  // 最长的八组梅花共用一条数轴。保留表格中的顺序，漏一行转写不能让后续答案串格。
+  const plum = '77-1', large = squareRule(original(plum), plum)!;
+  const groups = gradingRows(plum);
+  const all = groups.flat().map(cell => ({ cell, strokes: items[0].strokes }));
+  const fields: HandInPaper['fields'] = groups.flatMap((row, r) => row.map((cell, c) => {
+    const axis = r > 0 && c === 0;
+    const x = axis ? r * 100 : 100 + c * 140, y = axis ? 10 : 100 + r * 100;
+    return { cell, box: [x, y, x + 80, y + 70] as [number, number, number, number] };
+  }));
+  const paper = { fields, image: createCanvas(1300, 900).toDataURL('image/jpeg') };
+  assert.equal(all.length, 45);
+  assert.ok(SquareGradeSchema.safeParse({ submissions: all, paper }).success);
+  assert.equal(SquareGradeSchema.safeParse({ submissions: all }).success, false);
+  const image = answerSheet(large, all, paper)!;
+  assert.ok(image);
+  const sparse = [all[0], all[44]];
+  const ends = fields.filter(f => groups[0].includes(f.cell) || groups.at(-1)!.includes(f.cell));
+  assert.ok(answerSheet(large, sparse, { ...paper, fields: ends }), '跳过空组，交卷图仍保留首尾两组内的空白格');
+  assert.equal(answerSheet(large, sparse, { ...paper, fields: ends.slice(1) }), undefined);
+  assert.equal(answerSheet(large, sparse, paper), undefined, '无关组不能一起入图');
+  assert.equal(answerSheet(large, sparse.slice().reverse(), { ...paper, fields: ends }), undefined);
+  assert.equal(answerSheet(large, [...sparse, sparse[1]], { ...paper, fields: ends }), undefined);
+  const merged = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
+    kind: 'book', id: '数学.pdf#82', src: '数学.pdf', title: plum, layout: 'math', pages: [82],
+    cut: 0, pick: false, notebook: { source: SQUARES_SOURCE, tops: [0] },
+  } } }));
+  assert.ok(merged?.kind === 'book');
+  await updateSheet(root, SQUARES_SOURCE, 82, s => {
+    for (const r of all) s.cells[r.cell] = r.strokes;
+    return true;
+  });
+  const reads: string[] = [];
+  const combined = (text: string) => gradeSquares(root, merged, '模拟', async o => {
+    reads.push(o.prompt);
+    return { ok: true, text, ms: 1 };
+  }, all, large, undefined, undefined, image);
+  const values = [...large.answers.values()];
+  assert.deepEqual((await combined(values.slice(1).join('\n'))).passed, []);
+  const wrong = values.slice();
+  wrong[6] = '8';
+  wrong[44] = '?';
+  const some = await combined(wrong.join('\n'));
+  assert.equal(some.verdict, 'unclear');
+  assert.deepEqual(some.passed, groups.flat().filter((_, i) => i !== 6 && i !== 44));
+  assert.match(reads[1], /共45行/);
+  assert.match(reads[1], /上方数轴/);
+  assert.match(reads[1], /下方算式区第8行口诀/);
+  assert.doesNotMatch(reads[1], /九九八十一/);
+  const complete = await combined([values[6], values[44]].join('\n'));
+  assert.equal(complete.medal, true);
+  assert.equal(reads.length, 3);
+  assert.match(reads[2], /共2行/);
+  assert.equal((await combined('')).medal, true);
+  assert.equal(reads.length, 3, '已通过的 45 格不重复认图');
 } finally {
   await rm(root, { recursive: true, force: true });
 }

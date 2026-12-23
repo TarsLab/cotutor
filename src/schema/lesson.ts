@@ -571,21 +571,23 @@ const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
   strokes: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(pt => pt.every(v => v >= 0 && v <= CELL_UNIT)))),
 });
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
+// 同一题可以一次交多组，第 77 页的数轴、算式和口诀共 45 格。无图旧版仍限一组。
+const MAX_PAPER_FIELDS = 48;
 export const HandInPaperSchema = z.strictObject({
   image: z.string().max(2_800_000).startsWith('data:image/jpeg;base64,'),
   fields: z.array(z.strictObject({
     cell: SquareHelpSchema.shape.cell,
     box: PermilleBoxSchema.refine(([l, t, r, b]) => l < r && t < b),
-  })).max(9),
+  })).max(MAX_PAPER_FIELDS),
 });
 export type HandInPaper = z.infer<typeof HandInPaperSchema>;
 export const SquareGradeSchema = z.union([
   SquareSubmissionSchema, z.strictObject({
-    submissions: z.array(SquareSubmissionSchema).min(1).max(9),
+    submissions: z.array(SquareSubmissionSchema).min(1).max(MAX_PAPER_FIELDS),
     paper: HandInPaperSchema.optional(),
     oral: z.string().min(1).max(180).refine(s => !!s.trim()).optional(),
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
-  }),
+  }).refine(data => !!data.paper || data.submissions.length <= 9),
 ]);
 /** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */
 export const StoredBookInkSchema = BookInkSchema.extend({

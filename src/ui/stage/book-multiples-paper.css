@@ -78,3 +78,10 @@
   .bk-times-count { gap:.2em; }
   .bk-times-preview .bk-times-sample { width:6cqw; }
 }
+
+/* 交卷图用固定纸宽。手机和分屏下也给每个算式、每句口诀留出完整的一行。 */
+.bk-paper-print .bk-times { --picture-size:134px; --blank:54px; font-size:25px; }
+.bk-paper-print .bk-times .bk-times-source { gap:24px; margin-block:8px; }
+.bk-paper-print .bk-times .bk-times-jumps { max-width:72%; }
+.bk-paper-print .bk-times-axis .bk-blank-target { width:51px; }
+.bk-paper-print .bk-times .bk-times-rows { grid-template-rows:none; grid-auto-rows:74px; font-size:27px; }

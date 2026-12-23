@@ -136,14 +136,15 @@ export function SquareLesson({ tool, voice, index, tools, onNext, onReview, onAc
 export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuideArea; count: number; earned: boolean; total?: number }) {
   const plan = bookPlan(area.id);
   const n = plan && 'badge' in plan ? plan.badge : area.id === '74-2' ? '★' : area.id.slice(-1);
-  if (!count) return null;
+  if (!count || !total) return null;
   const [x, top] = questionAnchor(area.id, area.box), y = area.top + area.sy * top;
   return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={questionName(area.id) + (earned ? '已通关' : '已完成 ' + count + ' 空')}
     data-earned={earned} data-count={count} viewBox="0 0 60 72" style={{ left: x - 23, top: y - 23 }}>
     {earned && <path fill="#df7940" d="M15 44L9 69L20 64L25 71L30 51L36 71L41 64L52 69L45 44Z" />}
     <circle cx="30" cy="30" r="23" fill="#087fa9" stroke="#d6e5e7" strokeWidth="5" />
-    {Array.from({ length: count }, (_, i) => <circle key={i} cx="30" cy="30" r="23" transform={'rotate(' + (i * 360 / total - 87) + ' 30 30)'}
-      fill="none" stroke="#f8b933" strokeWidth="6" strokeLinecap="round" strokeDasharray={(144.5 / total - 6) + ' 145'} />)}
+    {/* 一空占一个路径单位。大表一空的弧长小于笔宽，不能逐段扣掉圆头。 */}
+    <circle cx="30" cy="30" r="23" transform="rotate(-90 30 30)" pathLength={total}
+      fill="none" stroke="#f8b933" strokeWidth="6" strokeDasharray={count + ' ' + total} />
     {earned && <><circle cx="30" cy="30" r="23" fill="#ffce52" stroke="#dd8b17" strokeWidth="3" />
       <circle cx="30" cy="30" r="18.5" fill="none" stroke="#fff0a7" strokeWidth="2" /></>}
     <text x="30" y="40" fontWeight="750" fontSize="29" textAnchor="middle" fill={earned ? '#784202' : 'white'}>{n}</text>

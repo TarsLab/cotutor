@@ -30,6 +30,14 @@ try {
   await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0}</style><div id="book"></div>');
   await page.addStyleTag({ content: source('.css') });
   await page.addScriptTag({ content: source('.js') });
+  // 检查浏览器实际接受的金色弧长，只有做完整张表才绕满一圈。
+  for (const [id, total] of [['76-1.3', 3], ['88-1', 70], ['94-2', 158]]) {
+    const medal = n => page.evaluate(([id, n]) => window.probe.medal(id, n), [id, n]);
+    assert.equal(await medal(0), null);
+    for (const n of [1, Math.floor(total / 2), total]) {
+      assert.deepEqual(await medal(n), { earned: n === total, fraction: n / total }, id + ' 完成 ' + n + ' 空');
+    }
+  }
   const touch = engine === 'chromium' && await page.context().newCDPSession(page);
   const roll = page.locator('.bk-guide-roll');
   async function drag(from, to, finish = 'release') {

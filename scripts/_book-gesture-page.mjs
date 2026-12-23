@@ -5,12 +5,13 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE, pageGroups } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
+import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
 
 const root = createRoot(document.getElementById('book'));
 const noop = () => {};
@@ -91,6 +92,16 @@ async function render(lesson, visit) {
 }
 
 window.probe = {
+  medal(id, count) {
+    const total = pageGroups(id).flat().length;
+    const area = { id, box: [40, 40, 140, 140], top: 0, sy: 1 };
+    flushSync(() => root.render(createElement(SquareMedal, { area, count, total, earned: count === total })));
+    const mark = document.querySelector('.bk-square-medal');
+    if (!mark) return null;
+    const ring = mark.querySelector('circle[stroke-dasharray]');
+    const dash = parseFloat(getComputedStyle(ring).strokeDasharray);
+    return { earned: mark.dataset.earned === 'true', fraction: dash / ring.pathLength.baseVal };
+  },
   piano() {
     flushSync(() => root.render(createElement(PageGuide, {
       zone: PIANO_ZONE, start: 0, voice, onReview: noop, onProgress: noop, onClose: noop,

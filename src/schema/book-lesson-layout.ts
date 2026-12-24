@@ -18,8 +18,8 @@ export type LayoutFrame = {
 export type LessonLayout = {
   picture: LessonPicture;
   frames: LayoutFrame[];
-  /** 部分图的标签取自该步字幕。两版稿共用同一张图时，各自生成标签。 */
-  pictureFor?(lines: { caption?: string }[]): LessonPicture;
+  /** 部分图的标签或提示取自该步字幕、讲词。两版稿共用同一张图时，各自生成文字。 */
+  pictureFor?(lines: { caption?: string; speech: string }[]): LessonPicture;
 };
 export type LegacyWords = {
   title: string;

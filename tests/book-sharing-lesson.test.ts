@@ -5,7 +5,9 @@
 import assert from 'node:assert/strict';
 import { sharingLessonPlan } from '../src/schema/book-activity.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { fillCard } from '../src/schema/book-sharing-cards.ts';
 import { setCenter, sugarAt } from '../src/schema/book-sharing-lesson.ts';
 import { dealLayout } from '../src/schema/book-sharing-steps.ts';
 import { sharingTasks } from '../src/schema/book-sharing-tasks.ts';
@@ -99,3 +101,21 @@ for (const [zone, answers] of [['47-4', '÷÷÷−+×÷×÷'.split('')], ['47-5'
 }
 assert.deepEqual(demo('48-4', 0), ['3 × 4 = 12']);
 assert.deepEqual(demo('48-4', 1), ['12 ÷ 3 = 4', '12 ÷ 4 = 3']);
+
+// 同一张运算符卡可以换讲法。图上的提示来自正在播放的首帧，换稿不能改动先前的定格。
+const card = fillCard('operators', 0);
+const entry: LessonEntry = {
+  kind: 'lesson', hit: '选运算符', title: '怎样得到三？',
+  frames: [
+    { phase: 'ready', gesture: 'tap', caption: '看得数', speech: '右边是三。', ms: 0 },
+    { phase: 'move', gesture: 'drag', caption: '试一试', speech: '试试除法。', ms: 0 },
+    { phase: 'fill', caption: '核对', speech: '十二除以四等于三。', demo: ['12 ÷ 4 = 3'], ms: 1500 },
+  ],
+};
+const before = renderLayout(card, entry)[0];
+entry.frames[0].speech = '十二里面有几个四？';
+const after = renderLayout(card, entry)[0];
+assert.ok(before.picture.kind === 'sharingLesson' && before.picture.display === 'blank');
+assert.equal(before.picture.clue, '右边是三。');
+assert.deepEqual(after.picture, { ...before.picture, clue: '十二里面有几个四？' });
+assert.deepEqual(after.action, before.action);

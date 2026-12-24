@@ -2,31 +2,14 @@
  * 分类与整理的独立答卷。读图题仍看原书插图，填表逐行留空，印好的表头不作为答格。
  * 画圈和点涂随题保存，只有手写位置交给识图。
  */
-import { differences, vegetableNames, votes } from '../../schema/book-sorting-material.ts';
-import type { SortingTask } from '../../schema/book-sorting-tasks.ts';
+import { byAge, counts } from '../../schema/book-sorting-material.ts';
+import type { SortingData } from '../../schema/book-sorting-source.ts';
 import type { ChoiceProps } from './book-sharing-choice.tsx';
 import { ButtonBox, Leaves, Pairs, Vehicles } from './book-sorting-choice.tsx';
 import './book-sorting-paper.css';
 
-type Crop = [string, number, number, number, number];
-const pictures: Partial<Record<SortingTask, Crop>> = {
-  balloons: ['一束气球', 307, 213, 726, 400],
-  leaves: ['四种形状的树叶', 149, 345, 490, 518],
-  vegetables: ['摊开的蔬菜', 233, 582, 731, 815],
-  people: ['一起做游戏的人', 65, 107, 897, 321],
-  clothes: ['衣柜里的衣服', 147, 159, 655, 365],
-  animals: ['动物', 150, 538, 908, 704],
-  cards: ['水果卡片', 211, 598, 707, 735],
-  signs: ['道路交通标志', 150, 92, 681, 239],
-  shapes: ['各种图形', 157, 139, 854, 378],
-};
-
-export function sortingPicture(task: SortingTask, group: number) {
-  if (!group) return pictures[task];
-}
-
 export type SortingProps = ChoiceProps & {
-  task: SortingTask; groups: string[][];
+  plan: SortingData; groups: string[][];
   field(group: number, i: number): React.ReactNode;
   illustrate(group: number): React.ReactNode;
 };
@@ -39,7 +22,8 @@ function Table({ upper, lower }: { upper: Row; lower: Row }) {
   </div>;
 }
 
-function Records({ task, groups, field }: SortingProps) {
+function Records({ plan, groups, field }: SortingProps) {
+  const { task, material: m } = plan;
   const row = (g: number) => groups[g].map((_, i) => field(g, i));
   const totals = (title: string, labels: string[], name = '个数') =>
     <Table upper={[title, ...labels]} lower={[name, ...row(0)]}/>;
@@ -55,17 +39,17 @@ function Records({ task, groups, field }: SortingProps) {
   switch (task) {
     case 'balloons': return <>
       <div>按颜色分一分，记下每种气球的个数。</div>
-      {totals('颜色', ['红色', '黄色', '蓝色'])}
+      {totals('颜色', m.colors.map(c => c + '色'))}
     </>;
     case 'vegetables': return <>
-      {totals('种类', vegetableNames, '数量')}
+      {totals('种类', m.names, '数量')}
       <div>哪种蔬菜最多？哪种最少？</div>
     </>;
     case 'people': return <>
-      <div>按大人和孩子分，书上这样记录。</div>
-      <Table upper={['类别', '大人', '孩子']} lower={['人数', '8', '6']}/>
+      <div>按{m.ages.join('和')}分，书上这样记录。</div>
+      <Table upper={['类别', ...m.ages]} lower={['人数', ...counts(m.ages, byAge(m))]}/>
       <div>按性别分，填一填。</div>
-      {totals('性别', ['男', '女'], '人数')}
+      {totals('性别', m.genders, '人数')}
       <div>还可以怎样分成两组？记下你的分法。</div>
       {categories('类别', '人数', 1)}
       <div>对比分组结果，你发现了什么？</div>
@@ -82,27 +66,27 @@ function Records({ task, groups, field }: SortingProps) {
     case 'votes': return <>
       <div>每个涂色的圈代表 1 名同学。</div>
       <div className="bk-sort-votes">
-        {votes.map(([name, n]) => <div key={name}>
-          <svg viewBox="0 0 24 200" aria-label={name}>
-            {Array.from({ length: 8 }, (_, i) => <rect key={i} x="2" y={177 - i * 25} width="20" height="20"
+        {m.items.map(([name, n]) => <div key={name}>
+          <svg viewBox={'0 0 24 ' + m.capacity * 25} aria-label={name}>
+            {Array.from({ length: m.capacity }, (_, i) => <rect key={i} x="2" y={2 + (m.capacity - i - 1) * 25} width="20" height="20"
               rx="10" fill={i < n ? '#f9c9a8' : '#ffffff'} stroke="#866252"/>)}
           </svg>
           {name}
         </div>)}
       </div>
-      {totals('动物', votes.map(([name]) => name), '人数')}
+      {totals('动物', m.items.map(([name]) => name), '人数')}
       <div>最喜欢哪种动物的人数最多？你还能提出什么数学问题？</div>
     </>;
     case 'signs': return <>
       <div>先按形状分。</div>
-      {totals('形状', ['长方形', '三角形', '圆形'])}
+      {totals('形状', m.shapes)}
       <div>还可以怎样分？再填一张表。</div>
       {blank(1)}
       <div>你还能提出什么数学问题？</div>
     </>;
     case 'differences': return <>
       <div className="bk-sort-expressions">
-        {differences.map(([a, b]) => <span key={a + '-' + b} data-piece="">{a} − {b}</span>)}
+        {m.items.map(([a, b], i) => <span key={i} data-piece="">{a} − {b}</span>)}
       </div>
       {blank()}
       <div>上面的分类结果还可以继续分吗？</div>
@@ -115,10 +99,10 @@ function Records({ task, groups, field }: SortingProps) {
 }
 
 export function SortingPaper(props: SortingProps) {
-  const { task, illustrate } = props;
+  const { plan: { task, material }, illustrate } = props;
   return <div className="bk-sort-paper">
-    {task === 'buttons' ? <ButtonBox {...props}/> : task === 'pairs' ? <Pairs {...props}/>
-      : task === 'vehicles' ? <Vehicles {...props}/> : task === 'leaves' ? <Leaves {...props}/> : <>
+    {task === 'buttons' ? <ButtonBox material={material} {...props}/> : task === 'pairs' ? <Pairs material={material} {...props}/>
+      : task === 'vehicles' ? <Vehicles material={material} {...props}/> : task === 'leaves' ? <Leaves material={material} {...props}/> : <>
         {illustrate(0)}
         <Records {...props}/>
       </>}

@@ -4,6 +4,7 @@
  */
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
 import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
+import { pairFields, validSortingMaterial } from './book-sorting-source.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { validTimesMaterial } from './book-times-source.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
@@ -141,8 +142,10 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),
     fields: z.array(z.array(z.int().min(0).max(9)).max(4)).min(1).max(8) }),
   z.strictObject({ ...sequenced, layout: z.literal('sorting'), task: z.enum(sortingTasks),
+    material: z.record(z.string(), z.unknown()).optional(),
     groups: z.array(z.array(name).min(1).max(18)).max(4),
-    fields: z.array(z.array(z.int().min(0).max(17)).max(18)).min(1).max(8) }),
+    fields: z.array(z.array(z.int().min(0).max(17)).max(18)).min(1).max(8) })
+    .refine(a => a.material === undefined || validSortingMaterial(a.task, a.material), '分类与整理的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
     material: z.record(z.string(), z.unknown()).optional(), answerUnits: z.array(z.string().regex(/^\p{Script=Han}{1,3}$/u)).min(1).max(3).optional(),
     groups: z.array(z.array(name).min(1).max(8)).max(33),
@@ -208,7 +211,8 @@ export function lessonLayout(a?: GuideActivity) {
     case 'campus': return campusLayouts[a.task];
     case 'sharingLesson': return sharingLayouts[a.task];
     case 'sorting': {
-      const { groups, fields, printed } = sortingLayouts[a.task];
+      const { groups, fields: steps, printed } = sortingLayouts[a.task];
+      const fields = a.task === 'pairs' ? steps.map((row, i) => i === 2 ? pairFields(a) : row) : steps;
       return { groups, fields, printed: printed.length };
     }
     case 'timesLesson': {

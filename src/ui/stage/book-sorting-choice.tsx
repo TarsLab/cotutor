@@ -4,19 +4,20 @@
  */
 import { useRef } from 'react';
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
-import { buttons, buttonKinds, buttonBoxes, pairRows, leafNames, vehicles, type SortButton } from '../../schema/book-sorting-material.ts';
+import type { SortButton, SortingMaterial } from '../../schema/book-sorting-source.ts';
 import { checkOptions } from './book-sharing-choice.tsx';
 import type { SortingProps } from './book-sorting-paper.tsx';
 import { ButtonPiece, LeafPiece, VehiclePiece } from './book-sorting-piece.tsx';
 import { capturePencil, usePencilCancel } from './pencil.tsx';
 
-export function Leaves({ groups, field, illustrate, correction, at, disabled, edit, save, select, pencil }: SortingProps) {
-  const height = 6;
+type Choice<K extends keyof SortingMaterial> = SortingProps & { material: SortingMaterial[K] };
+export function Leaves({ material, groups, field, illustrate, correction, at, disabled, edit, save, select, pencil }: Choice<'leaves'>) {
+  const { names, capacity: height } = material;
   return <>
     {illustrate(0)}
     <div>按形状分。点每列要涂到的圈，从下面涂起，再填片数。</div>
     <div className="bk-sort-leaves">
-      {leafNames.map((name, g) => {
+      {names.map((name, g) => {
         const id = groups[g][1], last = decodeMatch(at(id), height);
         return <div className="bk-sort-column" key={id} data-cell={id} data-focus={id === correction}>
           {Array.from({ length: height }, (_, i) => {
@@ -33,29 +34,29 @@ export function Leaves({ groups, field, illustrate, correction, at, disabled, ed
               </svg>
             </button>;
           })}
-          <svg viewBox="-32 -30 64 60" aria-label={name}><LeafPiece index={g}/></svg>
-          <div>{field(g, 0)}片</div>
+          <svg viewBox="-32 -30 64 60" aria-label={name}><LeafPiece name={name}/></svg>
+          <div>{field(g, 0)}{material.units[0]}</div>
         </div>;
       })}
     </div>
   </>;
 }
 
-export function Vehicles(props: SortingProps) {
+export function Vehicles(props: Choice<'vehicles'>) {
   const { ids, field, correction, disabled } = props, options = ids.slice(1);
   const { choices, change } = checkOptions({ ...props, ids: options });
   return <>
     <div className="bk-sort-vehicles">
-      {vehicles.map((name, i) => <button key={name} type="button" disabled={disabled} aria-label={name}
+      {props.material.items.map(({ name }, i) => <button key={options[i]} type="button" disabled={disabled} aria-label={name}
         data-cell={options[i]} data-focus={options[i] === correction} aria-pressed={!!choices[i]} onClick={() => change(i)}>
         <svg viewBox="-39 -30 78 60" aria-hidden="true">
-          <VehiclePiece index={i}/>
+          <VehiclePiece name={name}/>
           {choices[i] && <path d="M6 -25 C-30 -32 -46 1 -25 17 C-6 32 32 24 34 1 Q35 -21 0 -24"
             stroke="#cc563c" strokeWidth="2" fill="none"/>}
         </svg>
       </button>)}
     </div>
-    <div className="bk-sort-total">共有{field(0, 0)}辆车。</div>
+    <div className="bk-sort-total">共有{field(0, 0)}{props.material.units[0]}{props.material.noun}。</div>
   </>;
 }
 
@@ -64,25 +65,26 @@ function Piece({ button }: { button: SortButton }) {
   return <svg viewBox="-30 -30 60 60" aria-hidden="true"><ButtonPiece button={button}/></svg>;
 }
 
-export function Pairs(props: SortingProps) {
+export function Pairs(props: Choice<'pairs'>) {
   const { choices, change } = checkOptions(props);
   const { ids, disabled, correction } = props;
   return <>
-    <div>要用 2 粒相同的扣子。点选够用的格子，再点一次取消。</div>
+    <div>要用 {props.material.needed} 粒相同的扣子。点选够用的格子，再点一次取消。</div>
     <div className="bk-sort-pairs">
-      {pairRows.map((row, i) => <button key={ids[i]} type="button" disabled={disabled} aria-label={describe(buttonKinds[i])}
+      {props.material.items.map((button, i) => <button key={ids[i]} type="button" disabled={disabled} aria-label={describe(button)}
         aria-pressed={!!choices[i]} data-focus={ids[i] === correction} data-cell={ids[i]} onClick={() => change(i)}>
         <span aria-hidden="true">{choices[i] ? '✓' : ''}</span>
-        {row.map(j => <Piece key={j} button={buttons[j]}/>)}
+        {Array.from({ length: button.count }, (_, j) => <Piece key={j} button={button}/>)}
       </button>)}
     </div>
   </>;
 }
 
-// 编号沿用四个目标的列序。分类盒本身按原书摆成两行，上红下蓝，左方右圆。
-const pockets = buttonBoxes.map(label => label + '扣');
-const rows = [0, 5, 11, 14];
-export function ButtonBox({ ids, active, correction, at, disabled, edit, save, select, pencil }: SortingProps) {
+// 原笔记录的是盒号，画面按两列摆放。散放纽扣的行长和盒序都由本题指定。
+export function ButtonBox({ material, ids, active, correction, at, disabled, edit, save, select, pencil }: Choice<'buttons'>) {
+  const { items: buttons, boxes } = material;
+  const pockets = boxes.map(label => label + '扣');
+  const rows = material.rows.map((_, i) => material.rows.slice(0, i).reduce((a, b) => a + b, 0));
   const placed = ids.map(id => decodeMatch(at(id), pockets.length));
   const drag = useRef<{ pointer: number; surface: HTMLButtonElement; x: number; y: number }>();
   const release = () => {

@@ -38,12 +38,7 @@ export function questionName(zone: string) {
   if (plan?.layout === 'relations' && plan.model.kind === 'reflection')
     return plan.model.subject ? '成长小档案' : '自我评价';
   if ((plan?.layout === 'lengthLesson' || plan?.layout === 'campus') && plan.kind === 'column') return plan.method;
-  if (plan?.layout === 'sorting') {
-    if (plan.task === 'life') return '说一说';
-    if (plan.task === 'pairs') return '例3续';
-    if (plan.task === 'cards') return '做一做';
-    if (plan.task === 'journal') return '成长小档案';
-  }
+  if (plan?.layout === 'sorting' && 'title' in plan.material) return plan.material.title;
   if ((plan?.layout === 'timesLesson' || plan?.layout === 'sharingLesson' || plan?.layout === 'study' || plan?.layout === 'review' || plan?.layout === 'connections') && plan.kind === 'column') return plan.method;
   if (plan?.badge === '做' || (plan?.layout === 'multiples' && plan.motif === 'recall')) return '做一做';
   return plan?.kind === 'column' ? '数学游戏'

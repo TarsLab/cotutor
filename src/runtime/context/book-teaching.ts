@@ -10,7 +10,6 @@ import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
 import { campusPosition, places } from '../../schema/book-campus-material.ts';
-import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-material.ts';
 import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
@@ -300,19 +299,21 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (spec?.layout === 'sorting') {
     const ink = spec.groups.flat().map(id => cells[spec.page + '.' + id]);
     if (spec.task === 'buttons') {
+      const { boxes } = spec.material;
       const placed = ink.flatMap((v, i) => {
-        const box = buttonBoxes[decodeMatch(v, buttonBoxes.length)];
+        const box = boxes[decodeMatch(v, boxes.length)];
         return box ? [i + 1 + '号放在' + box] : [];
       });
       return placed.length ? '按原图逐排读，' + placed.join('，') + '。' : '还没放纽扣。';
     }
     if (spec.task === 'pairs' || spec.task === 'vehicles') {
       const cars = spec.task === 'vehicles';
-      const marked = ink.slice(cars ? 1 : 0).flatMap((v, i) => readCheck(v) ? [cars ? vehicles[i] : '第' + (i + 1) + '格'] : []);
+      const marked = ink.slice(cars ? 1 : 0).flatMap((v, i) => readCheck(v) ? [cars ? spec.material.items[i].name : '第' + (i + 1) + '格'] : []);
       return marked.length ? '孩子选了' + marked.join('、') + '。' : '还没选择。';
     }
     if (spec.task === 'leaves') {
-      const painted = leafNames.map((name, i) => name + (decodeMatch(ink[2 * i + 1], 6) + 1 || '未涂'));
+      const { names, capacity } = spec.material;
+      const painted = names.map((name, i) => name + (decodeMatch(ink[2 * i + 1], capacity) + 1 || '未涂'));
       return '从左到右各列涂圈数为' + painted.join('、') + '。';
     }
   }

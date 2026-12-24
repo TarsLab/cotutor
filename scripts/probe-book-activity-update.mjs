@@ -29,7 +29,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -104,6 +104,14 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 46) {
+    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sorting');
+    const a = original.teacher.activity, { material } = a;
+    delete a.material;
+    assert.throws(() => checkGuideRelease({ content }), /第 46 版起须在题稿中给齐/);
+    assert.equal(checkGuideRelease({ content: { ...content, revision: 45 } }), '0.6.4');
+    a.material = material;
+  }
   if (content.revision >= 45) {
     const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sharingLesson');
     const a = original.teacher.activity, { material } = a;
@@ -152,6 +160,15 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const buttons = added.find(({ copy }) => copy.teacher.activity.layout === 'sorting' && copy.teacher.activity.task === 'buttons');
+  if (buttons) {
+    // 对调两个圆扣盒，逐盒移动时也交换对应的两句跟学。原题的落点不能用于副本。
+    const { teacher, explanation } = buttons.copy;
+    const { boxes } = teacher.activity.material;
+    [boxes[2], boxes[3]] = [boxes[3], boxes[2]];
+    const { frames } = explanation.follow.entries.at(-1);
+    [frames[2], frames[3]] = [frames[3], frames[2]];
+  }
   const houses = added.find(({ copy }) => copy.teacher.activity.task === 'houses');
   if (houses) {
     // 保留相同题意，调换两座房子。原版跟学仍指向相同算式，但交卷时的触控端点不同。
@@ -195,7 +212,8 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if (copy === measure?.copy || copy === houses?.copy || copy === fruit?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
+    if ([buttons, measure, houses, fruit].some(item => item?.copy === copy))
+      assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
@@ -247,6 +265,9 @@ try {
     assert.equal(await connect(copy.id, before), false);
     assert.equal(await connect(copy.id, after), true);
   }
+  if (buttons) await checkConnections(buttons,
+    [1, 2, 2, 3, 2, 0, 0, 1, 0, 1, 2, 3, 1, 1, 0, 2, 1, 3],
+    [1, 3, 3, 2, 3, 0, 0, 1, 0, 1, 3, 2, 1, 1, 0, 3, 1, 2]);
   if (houses) await checkConnections(houses, [0, 1, 1, 2, 2, 3, 3, 3], [0, 2, 2, 1, 1, 3, 3, 3]);
   if (fruit) await checkConnections(fruit, [2, 1], [0, 1]);
   console.log('三代会员讲稿同进程切换通过，核对了题面更新、旧课回看、新题配音、过期交卷、独立批改和撤回');

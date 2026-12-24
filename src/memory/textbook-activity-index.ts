@@ -16,6 +16,7 @@ import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
+  if (a.layout === 'sorting') return 46;
   if (a.layout === 'sharingLesson') return 45;
   if (a.layout === 'timesLesson') return 44;
   if (a.layout === 'practice') return 43;
@@ -48,6 +49,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const source = publicActivity(normalized, script);
   if (!source) throw new Error(q.id + (normalized.layout === 'illustration'
     ? '：原图教具与题型不符，请检查圈数、分组和方格形状'
+    : normalized.layout === 'sorting' ? '：分类题面与主讲物品、读数、示范或试配位置不符'
     : normalized.layout === 'reasoning' ? '：独立任务的题面参数与示范不符' : '：题面缺参数或原图范围无效'));
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
   if (isDivision(plan) && !divisionAnswers(plan, q)) throw new Error(q.id + '：口诀题条件、作答格与示范不符');

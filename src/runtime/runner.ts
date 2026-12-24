@@ -1081,7 +1081,7 @@ export class Runner {
         if (said) { teacher = said.teacher; inked.unshift(said.where); }
         const t = prose.prose.task, written = t.kind === 'write' ? t.blanks.filter(b => saved.cells[b.id]?.length) : [];
         if (written.length && opts.practice!.prose!.phase === 'do') {
-          handwriting = await wordImage(written.map(b => saved.cells[b.id]), 'image/jpeg');
+          handwriting = await wordImage(written.map(b => saved.cells[b.id]), 'image/jpeg', written[0].as);
           inked.push('附图是孩子写的字，从左到右是' + written.map(b => b.label).join('、') + '。');
         }
       }

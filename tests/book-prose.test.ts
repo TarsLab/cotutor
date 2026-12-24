@@ -1,6 +1,6 @@
 /**
  * 语文跟学与自己做：讲稿格式查错、下发前剥答案、走手势的路线、存笔迹与批改、老师听到的说明。
- * 用这里造的三道小题。应用代码只认手势和做法，不许认某一页某一题，末尾一条专门守着。
+ * 用这里造的几道小题。应用代码只认手势和做法，不许认某一页某一题，末尾一条专门守着。
  */
 import './_check.ts';
 import assert from 'node:assert/strict';
@@ -15,8 +15,8 @@ import { ProseChangeSchema, proseChangeOk, gradeProse, readProse, saveProse, sea
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import type { Look } from '../src/scenes/look.ts';
 import { BOOK_INDEX_VERSION, BookProseSchema, ProsePositionSchema, proseParts, proseProblems, proseSteps, kidProse, zonePageProblems, ZonePageSchema, zonesKidPage, type BookProse, type ProsePosition, type ZonePack, type ZonePage } from '../src/schema/index.ts';
-import { routeAt, routeBox, routeFollow, routeOf, routeRest, type Point } from '../src/ui/stage/book-prose-path.ts';
-import { linkPage, oral, regions, write, writePage } from './_book-prose.ts';
+import { joined, routeAt, routeBox, routeFollow, routeOf, routeRest, type Point } from '../src/ui/stage/book-prose-path.ts';
+import { linkPage, marks, oral, order, regions, words, write, writePage } from './_book-prose.ts';
 
 const clone = <T>(v: T): T => structuredClone(v);
 const link = linkPage.zones[0].prose!;
@@ -27,13 +27,15 @@ const bad = (f: BookProse, change: (f: BookProse) => void, expected: RegExp) => 
 };
 
 // 讲稿格式
-for (const f of [write, link, oral]) {
+for (const f of [write, link, oral, order, marks, words]) {
   assert.deepEqual(BookProseSchema.parse(JSON.parse(JSON.stringify(f))), f);
   assert.deepEqual(proseProblems(f, regions), []);
 }
 assert.deepEqual(proseParts(write), ['a', 'b']);
 assert.deepEqual(proseParts(link), ['l2']);
 assert.deepEqual(proseParts(oral), []);
+assert.deepEqual(proseParts(order), ['egg', 'worm', 'pupa']);
+assert.deepEqual(proseParts(kidProse(order)), [], '孩子端没有答案，数不出先后');
 bad(write, f => { f.boards[0].steps[0].of = '没有'; }, /找不到要划的字/);
 bad(write, f => { delete f.boards[0].wide.hands!.read; }, /「read」缺少手走的路线/);
 bad(write, f => { f.boards[0].wide.art.push({ k: 'use', part: '没有' }); }, /不存在的零件/);
@@ -56,6 +58,13 @@ bad(write, f => { if (f.task.kind === 'write') f.task.groups![0].of = ['a']; }, 
 bad(write, f => { delete f.task.wide.spots!.a; }, /缺少作答位置：a/);
 bad(link, f => { if (f.task.kind === 'link') f.task.answers = [['l2', 'r2']]; }, /连了两次/);
 bad(link, f => { if (f.task.kind === 'link') f.task.answers = []; }, /答案不全/);
+bad(order, f => { delete f.pencil; }, /缺少铅笔/);
+bad(order, f => { if (f.task.kind === 'order') f.task.answers = ['egg', 'worm', 'pupa']; }, /恰好排一次/);
+bad(marks, f => { if (f.task.kind === 'write') f.task.answers!.a = ['园']; }, /标点的空答案不对/);
+bad(write, f => { if (f.task.kind === 'write') f.task.answers!.a = ['，']; }, /写字的空答案不对/);
+bad(words, f => { if (f.task.kind === 'write') f.task.answers!.a = ['弯']; }, /不写答案/);
+bad(words, f => { if (f.task.kind === 'write') delete f.task.blanks[1].fit; }, /写出那半句/);
+bad(words, f => { if (f.task.kind === 'write') { delete f.task.blanks[1].as; f.task.answers!.b = ['黄']; } }, /不能混在一张答卷/);
 bad(oral, f => { if (f.task.kind === 'oral') delete f.task.hear; }, /算作做过/);
 bad(oral, f => { f.pencil = 300; }, /口头题不放铅笔/);
 for (const change of [
@@ -118,6 +127,11 @@ for (const change of [
   assert.deepEqual(pack.content.pages.map(p => p.zones[0].prose), [write, link]);
   assert.equal(checkGuideRelease(pack), '0.6.5');
   assert.throws(() => checkGuideRelease(pack, '0.6.4'), /低估/);
+  // 新的几种做法要 0.6.6
+  const seal = clone(oral);
+  if (seal.task.kind === 'oral') seal.task.seal = '查过';
+  for (const f of [marks, words]) assert.equal(checkGuideRelease(compile({ ...w, prose: f }, l)), '0.6.6');
+  for (const f of [order, seal]) assert.equal(checkGuideRelease(compile(w, { ...l, prose: f })), '0.6.6');
   const wrong = clone(write);
   delete wrong.boards[0].wide.hands;
   assert.throws(() => compile({ ...w, prose: wrong }), /缺少手走的路线/);
@@ -202,6 +216,42 @@ try {
   const linked = await gradeProse(root, source, page, 'l', link, 'qwen-test', look);
   assert.equal(linked.progress.done, true);
   assert.equal(seen.length, times);
+  // 排序的线不分方向，连成一串，不绕圈。漏了哪一段就请孩子看哪一段
+  const chain = (links: [string, string][]) => { assert.ok(proseChangeOk(order, { links }), JSON.stringify(links)); return saveProse(root, source, page, 'c', order, { links }); };
+  const sorted = () => gradeProse(root, source, page, 'c', order, 'qwen-test', look);
+  for (const links of [[['egg', 'egg']], [['egg', '没有']], [['egg', 'worm'], ['worm', 'pupa'], ['pupa', 'egg']], [['egg', 'worm'], ['egg', 'pupa'], ['egg', 'moth']]] as [string, string][][])
+    assert.equal(proseChangeOk(order, { links }), false, JSON.stringify(links));
+  await chain([['worm', 'egg'], ['worm', 'pupa']]);
+  let line2 = await sorted();
+  assert.deepEqual([line2.verdict, line2.progress.passed], ['correct', ['egg', 'worm']]);
+  assert.match(line2.text!, /前面几样排好了。还有没连的/);
+  await chain([['worm', 'egg'], ['worm', 'moth'], ['moth', 'pupa']]);
+  line2 = await sorted();
+  assert.deepEqual([line2.verdict, line2.text], ['retry', '最后也排好了。看看哪一样最小。']);
+  await chain([['worm', 'egg'], ['pupa', 'worm'], ['moth', 'pupa']]);
+  assert.equal((await sorted()).progress.done, true);
+  assert.equal(seen.length, times);
+  // 再拖一次就擦掉，连第三条时挤掉先画的，绕成圈时也挤掉先画的
+  assert.deepEqual(joined([['a', 'b']], ['b', 'a'], true), []);
+  assert.deepEqual(joined([['a', 'b'], ['b', 'c']], ['b', 'd'], true), [['b', 'c'], ['b', 'd']]);
+  assert.deepEqual(joined([['a', 'b'], ['b', 'c'], ['x', 'y']], ['c', 'a'], true), [['b', 'c'], ['x', 'y'], ['c', 'a']]);
+  assert.deepEqual(joined([['a', 'b'], ['c', 'd']], ['a', 'd'], false), [['a', 'd']]);
+
+  // 标点认成半角也算，逗号认成顿号当没看清。填词没有定好的答案，只看有没有错字
+  const fill = async (f: BookProse, zone: string, say: string) => {
+    for (const cell of ['a', 'b']) await saveProse(root, source, page, zone, f, { cell, strokes: ink(say.length % 40) });
+    reply = say;
+    return gradeProse(root, source, page, zone, f, 'qwen-test', look);
+  };
+  const read = async (f: BookProse, zone: string, say: string) => { const r = await fill(f, zone, say); return [r.verdict, r.progress.passed, r.text]; };
+  assert.deepEqual(await read(marks, 'm1', ',\n?'), ['correct', ['a', 'b'], '两个空都填好了，勋章给你。']);
+  assert.match(seen.at(-1)!.prompt, /标点符号/);
+  assert.deepEqual(await read(marks, 'm2', '、\n？'), ['unclear', ['b'], '有一个标点我没看清，写大一点再给我看看。']);
+  assert.equal((await fill(marks, 'm3', '。\n？')).verdict, 'retry');
+  assert.deepEqual(await read(words, 'f1', '弯弯的 对\n金黄的 错'), ['retry', ['a'], '再想一想，要说的是不是圆圆的样子。']);
+  assert.match(seen.at(-1)!.prompt, /依次是：（）小路；落满（）树叶/);
+  assert.equal((await fill(words, 'f2', '弯弯的 对\n金黄 对')).progress.done, true);
+  assert.equal((await fill(words, 'f3', '弯弯的\n金黄 对')).verdict, 'unclear');
   // 两题各存各的，另一本书的同名题也不串
   assert.equal((await readProse(root, source, page)).w.links.length, 0);
   assert.deepEqual(await readProse(root, 'b'.repeat(64), page), {});
@@ -254,6 +304,10 @@ try {
   assert.match(doing.teacher.join(), /答案只供核对，不说出来/);
   const l = proseContext(prosePlace('8.l', at('l', 'do'), pages)!, at('l', 'do'), { ...blank, links: [['l2', 'r1']] })!;
   assert.match(l.where, /争连了抄/);
+  const c = proseContext({ page: 9, zone: 'c', prose: order }, at('c', 'do'), { ...blank, links: [['worm', 'egg']] })!;
+  assert.match(c.where, /卵和虫连着，虫和卵连着，蛹没连/);
+  assert.match(c.teacher.join(), /先后是卵、虫、蛹、蛾/);
+  assert.match(proseContext({ page: 7, zone: 'f', prose: words }, at('f', 'do'), blank)!.teacher.join(), /答案不止一种/);
   const o = { page: 9, zone: 'o', prose: oral };
   assert.match(proseContext(o, at('o', 'do'), blank)!.teacher.join(), /不打分/);
   assert.ok(saidEnough(oral.task, '喜鹊在做窝，寒号鸟在睡觉'));

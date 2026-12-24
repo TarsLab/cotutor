@@ -1,4 +1,4 @@
-/** 测试用的三道语文跟学小题：写字、连线、口头各一。字照教材的样子编，题区框和格子是造的。book-prose、book-prose-route 用。 */
+/** 测试用的语文跟学小题：写字、连线、排序、口头、填标点、填词各一。字照教材的样子编，题区框和格子是造的。book-prose、book-prose-route 用。 */
 import type { BookProse, ZonePage, ZoneRegion } from '../src/schema/index.ts';
 
 const size = (w: number, h: number): [number, number] => [w, h];
@@ -67,6 +67,27 @@ export const oral: BookProse = {
     coach: '只给老师看：没讲到的不催。',
   },
 };
+
+/** 几样东西按先后连成一串 */
+export const order: BookProse = {
+  title: '按顺序连起来。', entry: [100, 194], mark: 'number', pencil: 300,
+  boards: oral.boards,
+  task: {
+    kind: 'order',
+    wide: { size: size(600, 200), art: [], spots: { egg: [100, 50], worm: [300, 150], pupa: [500, 50], moth: [100, 150] } },
+    ends: { egg: { on: [200, 300], label: '卵' }, worm: { on: [400, 400], label: '虫' }, pupa: { on: [600, 300], label: '蛹' }, moth: { on: [200, 400], label: '蛾' } },
+    answers: ['egg', 'worm', 'pupa', 'moth'],
+    complete: '顺序都对了，勋章给你。',
+    groups: [{ of: ['egg', 'worm'], ok: '前面几样排好了。', look: '看看哪一样最小。' }, { of: ['pupa'], ok: '最后也排好了。', look: '看看谁长出了翅膀。' }],
+  },
+};
+/** 填标点、填词：和写字同一种答卷，格子和批改不一样 */
+export const marks: BookProse = { ...write, task: { ...write.task, kind: 'write',
+  blanks: [{ id: 'a', region: 'w-1', label: '来后面的空', as: 'mark' }, { id: 'b', region: 'w-2', label: '最后的空', as: 'mark' }],
+  answers: { a: ['，'], b: ['？'] } } as Extract<BookProse['task'], { kind: 'write' }> };
+export const words: BookProse = { ...write, task: { ...write.task, kind: 'write',
+  blanks: [{ id: 'a', region: 'w-1', label: '小路前面的空', as: 'words', fit: '（）小路' }, { id: 'b', region: 'w-2', label: '树叶前面的空', as: 'words', fit: '落满（）树叶' }],
+  answers: {} } as Extract<BookProse['task'], { kind: 'write' }> };
 
 const page = (n: number, id: string, prose: BookProse, extra: object = {}): ZonePage => ({
   page: n, name: String(n - 1),

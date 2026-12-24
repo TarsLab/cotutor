@@ -57,3 +57,16 @@ export function routeBox(points: readonly Point[], pad = 0): [number, number, nu
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
 }
+
+/** 加一条线以后还剩哪几条。连线一头只留一条；排序每样最多两条、不绕成圈，挤掉的是先画的。同一条再拖一次就擦掉。 */
+export function joined(links: readonly [string, string][], [a, b]: [string, string], chain: boolean): [string, string][] {
+  if (!chain) return [...links.filter(l => l[0] !== a && l[1] !== b), [a, b]];
+  const same = links.filter(l => !(l.includes(a) && l.includes(b)));
+  if (same.length < links.length) return same;
+  let kept = [...links];
+  for (const e of [a, b]) if (kept.filter(l => l.includes(e)).length > 1) kept.splice(kept.findIndex(l => l.includes(e)), 1);
+  const reach = new Set([a]), ring: [string, string][] = [];
+  for (let grew = true; grew;) { grew = false; for (const l of kept) if (reach.has(l[0]) !== reach.has(l[1])) { l.forEach(e => reach.add(e)); ring.push(l); grew = true; } }
+  if (reach.has(b)) { const first = kept.find(l => ring.includes(l)); kept = kept.filter(l => l !== first); }
+  return [...kept, [a, b]];
+}

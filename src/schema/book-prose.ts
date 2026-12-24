@@ -1,6 +1,6 @@
 /**
  * 语文「跟学」与「自己做」的讲稿格式，随逐题讲稿下发，挂在题区的 prose 上。
- * 老师的话、手势、图、答案、在书上的位置都写在这里。应用只认六种手势和写字、连线、口头三种做法，
+ * 老师的话、手势、图、答案、在书上的位置都写在这里。应用只认六种手势和写字、连线、排序、口头四种做法，
  * 所以改一句话、换一幅图、加一道题都不用改应用。代码里不许出现某一页某一题（tests/book-prose.test.ts 守着）。
  *
  * 一题一条主线：boards 依次讲，同一张板书里的几步共用一幅图，在原地长。讲完的板书留在上面。
@@ -10,6 +10,7 @@
  * 图上的坐标是本幅图自己的画布。entry、pencil、on 是整张 PDF 页的千分比，用来把标记和孩子的连线放回书上。
  */
 import { z } from 'zod';
+import { CELL_UNIT } from './lesson.ts';
 
 const id = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}-]{0,39}$/u);
 const line = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
@@ -97,13 +98,28 @@ const reply = {
   coach: line(300).optional(),
 };
 /** 口头题的印只写孩子做过什么，不分好坏 */
-export const PROSE_SEALS = ['说过', '演过', '讲过', '读过'] as const;
+export const PROSE_SEALS = ['说过', '演过', '讲过', '读过', '查过'] as const;
+/** 标点题认得的几种。孩子写的半角、圈当句号由批改时换过来 */
+export const PROSE_MARKS = '，。、？！；：';
+/** 填一个词的空，宽是高的几倍 */
+const WORDS_RATIO = 3.2;
+const blank = z.strictObject({
+  id, region: z.string().min(1).max(60), page: z.int().min(1).max(2000).optional(), label: line(20),
+  /** 不写就是田字格里一个字。mark 填一个标点，words 填一个词，答案不止一种 */
+  as: z.enum(['mark', 'words']).optional(),
+  /** 填词的那半句，空的地方写（） */
+  fit: line(30).regex(/（）/).optional(),
+});
+export type ProseBlank = z.infer<typeof blank>;
+/** 这个空自己的画布。字和标点见方，词是一长条 */
+export const blankSize = (b: Pick<ProseBlank, 'as'>): [number, number] => [CELL_UNIT, b.as === 'words' ? Math.round(CELL_UNIT / WORDS_RATIO) : CELL_UNIT];
 const task = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('write'), ...views,
     /** region 是书上的那一格，孩子写的字也画回那里。同一道题印到了下一页时，page 写那一格在 PDF 第几页 */
-    blanks: z.array(z.strictObject({ id, region: z.string().min(1).max(60), page: z.int().min(1).max(2000).optional(), label: line(20) })).min(1).max(24),
-    answers: z.record(id, z.array(z.string().regex(/^\p{Script=Han}$/u)).min(1).max(8)).optional(), ...reply,
+    blanks: z.array(blank).min(1).max(24),
+    /** 填词的空不写答案，只看有没有写错字 */
+    answers: z.record(id, z.array(z.string().regex(new RegExp('^[\\p{Script=Han}' + PROSE_MARKS + ']$', 'u'))).min(1).max(8)).optional(), ...reply,
   }),
   z.strictObject({
     kind: z.literal('link'), ...views,
@@ -113,6 +129,12 @@ const task = z.discriminatedUnion('kind', [
     /** 书上已经印好的线 */
     given: z.array(pair).max(12).optional(),
     answers: z.array(pair).min(1).max(32).optional(), ...reply,
+  }),
+  z.strictObject({
+    /** 几样东西按先后连成一串。线不分方向，answers 从头排到尾 */
+    kind: z.literal('order'), ...views,
+    ends: z.record(id, z.strictObject({ on: spot, label: line(12) })),
+    answers: z.array(id).min(3).max(8).optional(), ...reply,
   }),
   z.strictObject({
     kind: z.literal('oral'), ...views, seal: z.enum(PROSE_SEALS),
@@ -131,7 +153,7 @@ export const BookProseSchema = z.strictObject({
   title: line(60),
   /** 题首的粉色圆标在哪。mark 是 column 时书上没有圆标，标记放在栏目名后面 */
   entry: spot, mark: z.enum(['number', 'column']),
-  /** 页边铅笔的高度。只有连线题要，写字题从书上的格子进 */
+  /** 页边铅笔的高度。只有连线和排序要，写字题从书上的格子进 */
   pencil: permille.optional(),
   parts: z.record(id, art).optional(),
   /** 一直留在上半页的总图，用在一组一组往下讲的题 */
@@ -143,11 +165,12 @@ export type BookProse = z.infer<typeof BookProseSchema>;
 
 export const proseSteps = (f: BookProse): ProseStep[] => f.boards.flatMap(b => b.steps);
 
-/** 做完才算数的几处：没填的空、没印好的线（用左边那一头认） */
+/** 做完才算数的几处：没填的空、没印好的线（用左边那一头认）、排序里每样和它后面那一样（用前面的认，要有答案才数得出） */
 export function proseParts(f: BookProse): string[] {
   const t = f.task;
   if (t.kind === 'write') return t.blanks.map(b => b.id);
   if (t.kind === 'oral') return [];
+  if (t.kind === 'order') return t.answers?.slice(0, -1) ?? [];
   const printed = new Set(t.given?.map(([a]) => a));
   return t.columns.flatMap(c => c.left).filter(a => !printed.has(a));
 }
@@ -201,12 +224,13 @@ export function proseProblems(f: BookProse, regions: readonly { id: string }[], 
   }));
 
   const t = f.task;
-  const spots = t.kind === 'write' ? t.blanks.map(b => b.id) : t.kind === 'link' ? Object.keys(t.ends) : t.words?.map(w => w.id) ?? [];
+  const spots = t.kind === 'write' ? t.blanks.map(b => b.id) : t.kind === 'oral' ? t.words?.map(w => w.id) ?? [] : Object.keys(t.ends);
+  const drawn = t.kind === 'link' || t.kind === 'order';
   if (new Set(spots).size !== spots.length) out.push('作答位置编号重复');
   each('答卷', t, (where, p) => {
-    for (const s of spots) if (p.spots?.[s]?.length !== (t.kind === 'link' ? 2 : 4)) out.push(where + '缺少作答位置：' + s);
+    for (const s of spots) if (p.spots?.[s]?.length !== (drawn ? 2 : 4)) out.push(where + '缺少作答位置：' + s);
   });
-  if (t.kind === 'link' && f.pencil === undefined) out.push('连线题缺少铅笔的位置');
+  if (drawn && f.pencil === undefined) out.push('连线题缺少铅笔的位置');
   if (t.kind === 'write' && f.pencil !== undefined) out.push('写字题从书上的格子进，不放铅笔');
   if (t.kind === 'oral') {
     if (f.pencil !== undefined) out.push('口头题不放铅笔');
@@ -217,12 +241,24 @@ export function proseProblems(f: BookProse, regions: readonly { id: string }[], 
   const wanted = proseParts(f), grouped = t.groups.flatMap(g => g.of);
   if (grouped.length !== wanted.length || wanted.some(w => !grouped.includes(w))) out.push('讲评分组须把每一处恰好说到一次');
   if (t.kind === 'write') {
+    const open = t.blanks.filter(b => b.as === 'words');
     for (const b of t.blanks) {
-      if (!Object.hasOwn(t.answers, b.id)) out.push('缺少答案：' + b.id);
+      const want = t.answers[b.id];
+      if (b.as === 'words') {
+        if (want) out.push('填词的空答案不止一种，不写答案：' + b.id);
+        if (!b.fit) out.push('填词的空要写出那半句：' + b.id);
+      } else if (!want) out.push('缺少答案：' + b.id);
+      else if (want.some(w => PROSE_MARKS.includes(w) !== (b.as === 'mark'))) out.push((b.as ? '标点' : '写字') + '的空答案不对：' + b.id);
       const here = b.page === undefined ? regions : elsewhere?.(b.page);
       if (here && !here.some(r => r.id === b.region)) out.push('题里没有这一格：' + b.region);
     }
-    if (Object.keys(t.answers).length !== t.blanks.length) out.push('答案比空多');
+    if (Object.keys(t.answers).some(a => !t.blanks.some(b => b.id === a))) out.push('答案比空多');
+    if (open.length && open.length !== t.blanks.length) out.push('填词和写字不能混在一张答卷里');
+    return out;
+  }
+  if (t.kind === 'order') {
+    if (new Set(t.answers).size !== t.answers.length || t.answers.length !== Object.keys(t.ends).length || t.answers.some(a => !Object.hasOwn(t.ends, a)))
+      out.push('排序的答案要把每一样恰好排一次');
     return out;
   }
   const placed = t.columns.flatMap(c => [...c.left, ...c.right]);

@@ -3,7 +3,7 @@
  * 哪里有标记、标记长什么样都由讲稿写，点原文还是点读。
  */
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { CELL_UNIT, pageRegions, proseSteps, walkZones, zoneRegions, type BookProse, type Box, type ProsePosition, type ProseProgress, type ZonePage } from '../../schema/index.ts';
+import { blankSize, pageRegions, proseSteps, walkZones, zoneRegions, type BookProse, type Box, type ProsePosition, type ProseProgress, type ZonePage } from '../../schema/index.ts';
 import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
 import { ProseGuide } from './book-prose-guide.tsx';
 import { ProsePaper } from './book-prose-paper.tsx';
@@ -18,7 +18,7 @@ import './book-prose.css';
 /** 一道有跟学的题在课里的位置。横向是整页千分比，纵向从 top 起乘 sy */
 export interface ProsePlace { key: string; id: string; page: number; top: number; sy: number; box: Box; prose: BookProse; blanks: Map<string, ProseCell> }
 /** 书上的一个空。印在下一页的空有自己的 top 和 sy */
-export interface ProseCell { top: number; sy: number; box: Box }
+export interface ProseCell { top: number; sy: number; box: Box; size: [number, number] }
 /** cell 是孩子在书上点的那一格，答卷打开时白板就在这一格 */
 export type ProseOpen = { key: string; phase: 'guide' | 'do'; from: number; cell?: string };
 
@@ -33,7 +33,7 @@ export function prosePlaces(zones: readonly ZonePage[], sheets: readonly { n: nu
       const blanks = new Map(t.kind === 'write' ? t.blanks.flatMap(b => {
         const on = b.page === undefined ? sheet : at(b.page);
         const r = (b.page === undefined ? regions : pageRegions(zones.find(p => p.page === b.page))).find(r => r.id === b.region);
-        return on && r ? [[b.id, { ...on, box: r.box }] as const] : [];
+        return on && r ? [[b.id, { ...on, box: r.box, size: blankSize(b) }] as const] : [];
       }) : []);
       out.push({ key: p.page + '.' + z.id, id: z.id, page: p.page, ...sheet, box: z.box, prose: z.prose, blanks });
     });
@@ -84,12 +84,12 @@ export function ProseMarks({ places, store, onLearn, onWrite }: {
     const p = store.of(key), at = (y: number) => top + sy * y;
     const used = p.links.length > 0;
     return <div key={key} className="bk-prose-marks" data-zone={place.id}>
-      {[...blanks].map(([id, { top, sy, box: [l, t, r, b] }]) => p.cells[id]?.length ? <svg key={id} className="bk-prose-written" viewBox={`0 0 ${CELL_UNIT} ${CELL_UNIT}`}
-        preserveAspectRatio="none" aria-hidden="true" style={{ left: l, top: top + sy * t, width: r - l, height: sy * (b - t) }}><KidInk strokes={p.cells[id]}/></svg> : null)}
-      {t.kind === 'link' && p.links.length > 0 && <svg className="bk-prose-written" viewBox={`0 0 1000 ${1000 * sy}`} aria-hidden="true"
+      {[...blanks].map(([id, { top, sy, box: [l, t, r, b], size: [w, h] }]) => p.cells[id]?.length ? <svg key={id} className="bk-prose-written" viewBox={`0 0 ${w} ${h}`}
+        preserveAspectRatio="none" aria-hidden="true" style={{ left: l, top: top + sy * t, width: r - l, height: sy * (b - t) }}><KidInk strokes={p.cells[id]} {...(h < w && { width: h * .06 })}/></svg> : null)}
+      {(t.kind === 'link' || t.kind === 'order') && p.links.length > 0 && <svg className="bk-prose-written" viewBox={`0 0 1000 ${1000 * sy}`} aria-hidden="true"
         style={{ left: 0, top, width: 1000, height: 1000 * sy }}>
         {p.links.map(([a, b]) => { const [p, q] = [t.ends[a]?.on, t.ends[b]?.on]; return p && q &&
-          <path key={a} d={`M${p[0]} ${p[1] * sy}L${q[0]} ${q[1] * sy}`} stroke={TIAN.kid} strokeWidth="3" strokeLinecap="round"/>; })}
+          <path key={a + b} d={`M${p[0]} ${p[1] * sy}L${q[0]} ${q[1] * sy}`} stroke={TIAN.kid} strokeWidth="3" strokeLinecap="round"/>; })}
       </svg>}
       <button type="button" className="bk-page-number bk-prose-entry" data-column={(prose.mark === 'column' && !p.done) || undefined} data-done={p.done || undefined}
         aria-label={prose.title + (p.done ? '，再听一遍' : '，跟着学')} style={{ left: x, top: at(y) }}
@@ -119,15 +119,15 @@ export function drawProseInk(ctx: CanvasRenderingContext2D, places: readonly Pro
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const { key, top, sy, blanks, prose: { task } } of places) {
     const p = store.of(key);
-    for (const [id, { top, sy, box: [l, t, r, b] }] of blanks) for (const st of p.cells[id] ?? []) {
+    for (const [id, { top, sy, box: [l, t, r, b], size: [w, h] }] of blanks) for (const st of p.cells[id] ?? []) {
       ctx.save();
       ctx.translate(l, top + sy * t);
-      ctx.scale((r - l) / CELL_UNIT, sy * (b - t) / CELL_UNIT);
-      ctx.lineWidth = CELL_UNIT * TIAN.pen;
+      ctx.scale((r - l) / w, sy * (b - t) / h);
+      ctx.lineWidth = h < w ? h * .06 : w * TIAN.pen;
       ctx.stroke(new Path2D(inkPath(st)));
       ctx.restore();
     }
-    if (task.kind !== 'link') continue;
+    if (task.kind !== 'link' && task.kind !== 'order') continue;
     ctx.lineWidth = 3;
     for (const [a, b] of p.links) {
       const [from, to] = [task.ends[a]?.on, task.ends[b]?.on];

@@ -21,8 +21,10 @@ export function saidEnough(task: ProseTask, text: string): boolean {
   return task.hear.words.filter(w => text.includes(w)).length >= task.hear.least;
 }
 
-const answersOf = (t: ProseTask) => t.kind === 'oral' ? [] : ['答案只供核对，不说出来：' + (t.kind === 'write'
-  ? t.blanks.map(b => b.label + '填' + t.answers?.[b.id]?.join('或')) : t.answers?.map(l => l.map(e => t.ends[e].label).join('连')) ?? []).join('，') + '。'];
+const answersOf = (t: ProseTask) => t.kind === 'oral' ? [] : t.kind === 'write' && t.blanks.every(b => b.as === 'words') ? ['答案不止一种。意思说得通、没有错字就行，不替孩子想词。'] : ['答案只供核对，不说出来：' + (t.kind === 'write'
+  ? t.blanks.flatMap(b => b.as === 'words' ? [] : [b.label + '填' + t.answers?.[b.id]?.join('或')])
+  : t.kind === 'order' ? ['先后是' + (t.answers ?? []).map(e => t.ends[e].label).join('、')]
+  : t.answers?.map(l => l.map(e => t.ends[e].label).join('连')) ?? []).join('，') + '。'];
 
 /** 孩子没打开跟学，圈了或说起这道题。照讲稿的说法帮，说到哪个词就只带那一张板书。 */
 export function proseNotes(f: BookProse, text: string): string[] {
@@ -56,6 +58,10 @@ export function proseContext({ name, prose: f }: ProsePlace, pos: ProsePosition,
   const state = parts.map(p => {
     if (saved.passed.includes(p)) return label(p) + '已经做好';
     if (t.kind === 'write') return label(p) + (saved.cells[p]?.length ? '写了，还没交或还要再看' : '空着');
+    if (t.kind === 'order') {
+      const to = saved.links.filter(l => l.includes(p)).map(l => t.ends[l[0] === p ? l[1] : l[0]].label);
+      return label(p) + (to.length ? '和' + to.join('、') + '连着' : '没连');
+    }
     const to = saved.links.find(l => l[0] === p)?.[1];
     return label(p) + (to ? '连了' + t.ends[to].label : '没连');
   });

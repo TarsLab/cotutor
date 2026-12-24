@@ -28,7 +28,7 @@ function spoken(entry: Entry): Fields {
 }
 
 const motions = { read: '划着读', light: '点亮', link: '连线', cover: '遮住', trace: '描', drag: '拖着走' };
-const tasks = { write: '写字', link: '连线', oral: '口头' };
+const tasks = { write: '写字', link: '连线', order: '排序', oral: '口头' };
 /** 图画没有字可比，给一个跟着内容变的图号，换了图就看得出来 */
 function stamp(picture: unknown) {
   let h = 0;
@@ -52,13 +52,13 @@ function proseSections(prose: BookProse) {
     });
     rows.push(['prose/' + i, { title: '跟学 · 第 ' + (i + 1) + ' 张板书', fields: { ...fields, 备课: coach, 图号: stamp([views, steps.map(s => s.of)]) } }]);
   });
-  const name = (key: string) => task.kind === 'link' ? task.ends[key]?.label ?? key : task.kind === 'write' ? task.blanks.find(b => b.id === key)?.label ?? key : key;
+  const name = (key: string) => task.kind === 'link' || task.kind === 'order' ? task.ends[key]?.label ?? key : task.kind === 'write' ? task.blanks.find(b => b.id === key)?.label ?? key : key;
   const lines = (list?: [string, string][]) => list?.map(l => l.map(name).join('—')).join('、');
   const fields: Fields = task.kind === 'oral' ? {
     开场: task.ask, 印: task.seal, 能划的词: task.words?.map(w => w.say + (w.sounds ? '（' + w.sounds.map(s => s[1]).join(' ') + '）' : '')).join('、'),
     算作做过: task.hear && '说到其中 ' + task.hear.least + ' 样：' + task.hear.words.join('、'),
   } : {
-    答案: task.kind === 'link' ? lines(task.answers) : task.answers && Object.entries(task.answers).map(([k, v]) => name(k) + '：' + v.join('或')).join('、'),
+    答案: task.kind === 'link' ? lines(task.answers) : task.kind === 'order' ? task.answers?.map(name).join(' → ') : task.blanks[0].as === 'words' ? '不止一种，只看有没有写错字' : task.answers && Object.entries(task.answers).map(([k, v]) => name(k) + '：' + v.join('或')).join('、'),
     印好的线: task.kind === 'link' ? lines(task.given) : undefined,
     全对: task.complete,
     ...Object.fromEntries((task.groups ?? []).flatMap(g => [[g.of.map(name).join('、') + ' 做好', g.ok], [g.of.map(name).join('、') + ' 再看', g.look]])),

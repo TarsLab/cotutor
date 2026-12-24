@@ -39,6 +39,10 @@
 .kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-clear { left:auto; right:0; }
 .kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-next { right:auto; left:0; }
 
+/* 答卷里填一个词，也是横着的一长条 */
+.bk-prose-paper[data-shape=wide] .bk-blank-frame { --h:min(100cqh,var(--zoom-h)); width:min(100% - 232px,1.8 * var(--h)); }
+.bk-prose-paper[data-shape=wide] .bk-blank-desk { justify-content:center; }
+
 /* 手机上汉字要比数字写得大，大格占满老师和页边之间的宽度 */
 @media (max-width:640px), (max-height:465px) {
   .bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk {
@@ -56,6 +60,7 @@
   :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-clear { bottom:52px; }
   .kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) :is(.bk-blank-clear,.bk-blank-next) { right:auto; left:calc(100% + 16px); }
   .bk-cell-desk[data-shape=wide] .bk-blank-frame { width:min(100vw - 150px,var(--ratio) * var(--h)); }
+  .bk-prose-paper[data-shape=wide] .bk-blank-frame { width:calc(100vw - 150px); }
   .bk-cell-desk[data-shape=wide] .bk-blank-desk::before { min-width:54px; }
   .bk-cell-desk[data-shape=wide] .bk-blank-desk::after { flex:0; }
 }
@@ -70,7 +75,8 @@
   .kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)) 31.5vw; }
   .bk-cell-desk[data-shape=long] .bk-blank-desk, .kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)); }
   :is(.bk-prose-paper,.bk-cell-desk[data-shape=square]) .bk-blank-frame { width:auto; }
-  .bk-cell-desk:not([data-shape=square]) .bk-blank-frame { height:auto; }
+  .bk-cell-desk:not([data-shape=square]) .bk-blank-frame, .bk-prose-paper[data-shape=wide] .bk-blank-frame { height:auto; }
+  .bk-prose-paper[data-shape=wide] .bk-blank-frame { width:min(100% - 232px,1.8 * var(--h)); }
   .bk-blank-aside { right:calc(100% + 40px); }
   .kt-hand-left .bk-blank-aside { left:calc(100% + 40px); }
 }
@@ -86,7 +92,8 @@
   }
   .kt-hand-left .bk-prose-paper .bk-blank-desk { inset:52px auto 0 0; padding-left:calc(12px + env(safe-area-inset-left)); }
   .bk-prose-paper .bk-blank-desk::before, .bk-prose-paper .bk-blank-desk::after { display:none; }
-  .bk-prose-paper .bk-blank-frame { width:var(--side); }
+  .bk-prose-paper[data-shape=wide][data-kind=write] { --side:44vw; }
+  .bk-prose-paper .bk-blank-frame, .bk-prose-paper[data-shape=wide] .bk-blank-frame { width:var(--side); }
   .bk-prose-paper :is(.bk-blank-clear,.bk-blank-next), .kt-hand-left .bk-prose-paper :is(.bk-blank-clear,.bk-blank-next) { top:calc(100% + 10px); bottom:auto; left:0; right:auto; height:46px; }
   .bk-prose-paper .bk-blank-next, .kt-hand-left .bk-prose-paper .bk-blank-next { left:auto; right:0; }
 }

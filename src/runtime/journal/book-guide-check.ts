@@ -19,6 +19,11 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const dynamic = math && checkBookActivities(content).dynamic;
   const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
   const hasProse = (q: PackedZone): boolean => !!(q.prose || q.children?.some(hasProse));
+  // 排序、填标点、填词和「查过」的印从 0.6.6 起才认识
+  const hasNewTask = (q: PackedZone): boolean => {
+    const t = q.prose?.task;
+    return t?.kind === 'order' || t?.kind === 'write' && t.blanks.some(b => b.as) || t?.kind === 'oral' && t.seal === '查过' || !!q.children?.some(hasNewTask);
+  };
   const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
   const hasParameters = (q: PackedZone): boolean => {
     const a = q.teacher?.activity;
@@ -29,7 +34,7 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));
   };
-  const minimum = content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+  const minimum = content.pages.some(p => p.zones.some(hasNewTask)) ? '0.6.6' : content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
     : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');

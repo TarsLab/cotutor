@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 语文跟学与自己做的真书验收。题目、手势、答案都从给定的讲稿包里读，加题不用改这里。
- * 在临时家庭里按讲稿上的路线划、点、连、盖、描、拖，再到答卷上写字、连线或听词，核对进度、勋章和重进。
+ * 在临时家庭里按讲稿上的路线划、点、连、盖、描、拖，再到答卷上写字、连线、排序或听词，核对进度、勋章和重进。
  * 写字题从书上的格子进，验大田字格的开合、换格、擦掉、漏填先交、订正和勋章。题面和印上的汉字要按笔画画，不用系统楷体。
  * 配音、老师和认图只走本机替身，写字题的认图回复按答案给，不说明真模型认得准不准。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-prose.mjs --pdf <原件> --pack <讲稿包> [--zone 题号] [--view 宽x高] [--left] [--browser webkit|chromium] [--out <截图目录>]
@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { proseSteps, walkZones, zoneRegions } from '../src/schema/index.ts';
+import { pageRegions, proseSteps, walkZones, zoneRegions } from '../src/schema/index.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -38,8 +38,8 @@ async function ratio(n) {
 /** 认图替身依次回的字：先漏最后一格、写错倒数第二格，再改对 */
 function readings(task) {
   if (task.kind !== 'write') return [];
-  const right = task.blanks.map(b => task.answers[b.id][0]);
-  return [[...right.slice(0, -2), '错'].join('\n'), right.slice(-2).join('\n')];
+  const words = task.blanks[0].as === 'words', right = task.blanks.map(b => words ? '蓝蓝的 对' : task.answers[b.id][0]);
+  return [[...right.slice(0, -2), words ? '兰兰的 错' : task.blanks[0].as ? '；' : '错'].join('\n'), right.slice(-2).join('\n')];
 }
 
 async function probe({ page: n, zone, prose, box, regions }) {
@@ -141,7 +141,7 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y - height * .3 });
       await page.waitForTimeout(350);
       const at = await entry.boundingBox(), k = await stage.locator('svg:has(> .bk-cells)').evaluate(el => el.getBoundingClientRect().width / el.viewBox.baseVal.width);
-      const [l, t, rr, bb] = regions.find(g => g.id === task.blanks[i].region).box;
+      const [l, t, rr, bb] = (regions.find(g => g.id === task.blanks[i].region) ?? pageRegions(content.pages.find(p => p.page === n)).find(g => g.id === task.blanks[i].region)).box;
       await page.touchscreen.tap(at.x + at.width / 2 + ((l + rr) / 2 - prose.entry[0]) * k, at.y + at.height / 2 + ((t + bb) / 2 - prose.entry[1]) * await ratio(n) * k);
       await paper.waitFor();
     };
@@ -156,7 +156,8 @@ async function probe({ page: n, zone, prose, box, regions }) {
       const blanks = task.blanks, last = blanks.at(-1), wrong = blanks.at(-2);
       assert.equal(await pencil.count(), 0, '写字题从书上的格子进，页边不放铅笔');
       const open = await desk.boundingBox();
-      assert.ok(Math.abs(open.width - open.height) < 1.5 && open.width >= 180, '白板要是够写的正方形 ' + JSON.stringify(open));
+      const long = blanks[0].as === 'words';
+      assert.ok(long ? open.width / open.height > 2.9 && open.width >= 230 : Math.abs(open.width - open.height) < 1.5 && open.width >= 180, '白板大小不对 ' + JSON.stringify(open));
       assert.equal(await target(blanks[0]).getAttribute('aria-pressed'), 'true', '点书上哪一格就开哪一格');
       for (const b of blanks) {
         const r = await target(b).boundingBox();
@@ -276,11 +277,11 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await page.waitForTimeout(400);
       await shot('自己做');
       if (task.words) {
-        const w = paper.locator('.bk-prose-word').nth(7), r = await w.boundingBox();
+        const k = Math.min(7, task.words.length - 1), w = paper.locator('.bk-prose-word').nth(k), r = await w.boundingBox();
         await drag(Array.from({ length: 12 }, (_, i) => [r.x + r.width * (.1 + i * .07), r.y + r.height / 2]));
         await page.waitForTimeout(250);
         await shot('听一个词');
-        assert.ok(asked.some(([, path, line]) => path === 'prose-voice' && line === task.words[7].id), '划过词要听到这个词');
+        assert.ok(asked.some(([, path, line]) => path === 'prose-voice' && line === task.words[k].id), '划过词要听到这个词');
       }
       // 按住老师说一句，说到了题里的内容就盖印
       assert.equal(await medal.count(), 0, '还没说过不能有印');
@@ -299,24 +300,28 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await shot('跟学讲完');
       await guide.locator('.bk-page-exit').tap();
       await guide.waitFor({ state: 'detached' });
-      if (task.kind === 'link') { await tapIn(pencil); await paper.waitFor(); }
+      if (task.kind !== 'write') { await tapIn(pencil); await paper.waitFor(); }
       else await fromBook();
       await page.waitForTimeout(300);
       await shot('答卷');
       const submit = paper.getByRole('button', { name: '给老师看' });
       const hand = async (button = submit) => { const [r] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/textbook/prose?')), button.tap()]); return r.json(); };
-      if (task.kind === 'link') {
+      if (task.kind !== 'write') {
         const end = async id => paper.locator('.bk-prose-links').evaluate((el, at) => { const off = window.frameElement.getBoundingClientRect(), svg = el.querySelector('svg'), r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width; return [off.x + r.x + at[0] * k, off.y + r.y + at[1] * k]; }, (height > width && task.tall ? task.tall : task.wide).spots[id]);
         const link = async ([a, b]) => { const [p, q] = [await end(a), await end(b)]; await Promise.all([page.waitForResponse(save), drag(Array.from({ length: 12 }, (_, i) => [p[0] + (q[0] - p[0]) * i / 11, p[1] + (q[1] - p[1]) * i / 11]))]); };
-        const swapped = task.answers.map(([a, b]) => [a, b]);
-        const wrong = swapped.slice(2, 4); [wrong[0][1], wrong[1][1]] = [wrong[1][1], wrong[0][1]];
-        for (const l of swapped) await link(l);
-        await shot('连反一组');
+        // 先连错两条再改。连线换掉同一组里的两头，排序跳过第二样
+        const order = task.kind === 'order', right = order ? task.answers.slice(1).map((b, i) => [task.answers[i], b]) : task.answers;
+        const side = ([a]) => task.columns.findIndex(c => c.left.includes(a));
+        const i = order ? 0 : right.findIndex((l, i) => right[i + 1] && side(l) === side(right[i + 1])), pair = right.slice(i, i + 2);
+        const wrong = order ? [[pair[0][0], pair[1][1]], ...right.slice(2)] : right.map(l => l === pair[0] ? [l[0], pair[1][1]] : l === pair[1] ? [l[0], pair[0][1]] : l);
+        for (const l of wrong) await link(l);
+        await shot('连错一处');
         const first = await hand();
         assert.equal(first.verdict, 'retry');
         await page.waitForTimeout(500);
         await shot('再看看');
-        for (const l of task.answers.slice(2, 4)) await link(l);
+        if (order) await link(wrong[0]);
+        for (const l of pair) await link(l);
         const all = await hand();
         assert.equal(all.progress.done, true);
       } else {

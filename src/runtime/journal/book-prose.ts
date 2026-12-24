@@ -1,13 +1,13 @@
 /**
  * 语文跟学的进度、答卷和印，按原件指纹与 PDF 页存入 book-prose/<原件指纹>/<页>.json，换话题、换设备都接着用。
  * 语文和数学有同名的题，原件指纹一起进路径，两边不会串。
- * 写字只看是哪个字，连线只看两头。每一处的凭据由答案和当时的笔迹算出，孩子改过或讲稿换了答案就不再算数。
+ * 写字只看是哪个字，标点只看是哪一个，填词只看有没有错字，连线和排序只看两头。每一处的凭据由答案和当时的笔迹算出，孩子改过或讲稿换了答案就不再算数。
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, proseParts, proseSteps, type BookProse, type ProseProgress, type ProseTask, type ProseVerdict } from '../../schema/index.ts';
+import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS, PROSE_MARKS, blankSize, proseParts, proseSteps, type BookProse, type ProseBlank, type ProseProgress, type ProseTask, type ProseVerdict } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
 import { inkBounds } from './book-work-image.ts';
 
@@ -66,11 +66,18 @@ type Answered = Exclude<ProseTask, { kind: 'oral' }>;
 /** 这一处现在写的是什么。空着就没有 */
 function content(task: Answered, entry: Entry, part: string) {
   if (task.kind === 'link') return entry.links.find(l => l[0] === part)?.[1];
+  // 排序的线不分方向。连对了后面那一样就算，没有时看它是不是连到了别处
+  if (task.kind === 'order') {
+    const order = task.answers ?? [], i = order.indexOf(part), mates = entry.links.filter(l => l.includes(part)).map(([a, b]) => a === part ? b : a);
+    return mates.includes(order[i + 1]) ? order[i + 1] : mates.find(m => m !== order[i - 1]);
+  }
   return entry.cells[part]?.length ? entry.cells[part] : undefined;
 }
 function receipt(task: Answered, entry: Entry, part: string) {
   const now = content(task, entry, part);
-  const want = task.kind === 'link' ? task.answers?.find(l => l[0] === part)?.[1] : task.answers?.[part];
+  const want = task.kind === 'link' ? task.answers?.find(l => l[0] === part)?.[1]
+    : task.kind === 'order' ? task.answers?.[task.answers.indexOf(part) + 1]
+    : task.answers?.[part] ?? task.blanks.find(b => b.id === part)?.fit;
   return now && want ? hash([want, now]) : undefined;
 }
 
@@ -91,6 +98,17 @@ export function proseChangeOk(f: BookProse, change: ProseChange): boolean {
   const t = f.task;
   if ('step' in change) return change.step === '' || change.step === 'do' || proseSteps(f).some(s => s.id === change.step);
   if ('cell' in change) return t.kind === 'write' && t.blanks.some(b => b.id === change.cell);
+  if (t.kind === 'order') {
+    // 连成一串：每样最多两条线，不绕成圈
+    const ends = Object.keys(t.ends), group = new Map(ends.map(e => [e, e]));
+    return change.links.every(([a, b]) => {
+      if (a === b || !group.has(a) || !group.has(b) || change.links.filter(l => l.includes(a)).length > 2 || change.links.filter(l => l.includes(b)).length > 2) return false;
+      const [from, to] = [group.get(a)!, group.get(b)!];
+      if (from === to) return false;
+      for (const [e, g] of group) if (g === from) group.set(e, to);
+      return true;
+    });
+  }
   if (t.kind !== 'link') return false;
   const printed = new Set(t.given?.flat());
   return new Set(change.links.map(l => l[0])).size === change.links.length && new Set(change.links.map(l => l[1])).size === change.links.length &&
@@ -114,22 +132,22 @@ export async function sealProse(root: string, source: string, page: number, zone
 }
 
 type Stroke = [number, number][];
-/** 把几格字排成一行交给认图模型。每格单独留白，互不相连。 */
-export async function wordImage(cells: Stroke[][], mime: 'image/png' | 'image/jpeg' = 'image/png') {
+/** 把几格字排成一行交给认图模型。每格单独留白，互不相连。填的词比字宽，格子跟着放宽。 */
+export async function wordImage(cells: Stroke[][], mime: 'image/png' | 'image/jpeg' = 'image/png', as?: ProseBlank['as']) {
   const { createCanvas } = await import('@napi-rs/canvas');
-  const s = 320, canvas = createCanvas(s * cells.length, s), ctx = canvas.getContext('2d');
+  const [wide, high] = blankSize({ as }), s = 320, w = Math.round(s * Math.min(2, wide / high)), canvas = createCanvas(w * cells.length, s), ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, s);
   cells.forEach((ink, i) => {
     const { l, r, t, b } = inkBounds(ink);
     // 写得小的字放大些，原来的比例不变
-    const k = Math.min(.8 * s / Math.max(r - l, b - t, 260), .62);
+    const k = as === 'words' ? Math.min(.9 * w / Math.max(r - l, 260), .8 * s / Math.max(b - t, 160)) : Math.min(.8 * s / Math.max(r - l, b - t, 260), .62);
     ctx.save();
-    ctx.translate((i + .5) * s, s / 2);
+    ctx.translate((i + .5) * w, s / 2);
     ctx.scale(k, k);
     ctx.translate(-(l + r) / 2, -(t + b) / 2);
     ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.lineWidth = 13 / k;
+    ctx.lineWidth = (as === 'words' ? 9 : 13) / k;
     for (const line of ink) {
       ctx.beginPath();
       ctx.moveTo(...line[0]);
@@ -137,12 +155,33 @@ export async function wordImage(cells: Stroke[][], mime: 'image/png' | 'image/jp
       ctx.stroke();
     }
     ctx.restore();
-    if (i) { ctx.fillStyle = '#c9d3d6'; ctx.fillRect(i * s - 1, 0, 2, s); }
+    if (i) { ctx.fillStyle = '#c9d3d6'; ctx.fillRect(i * w - 1, 0, 2, s); }
   });
   return mime === 'image/png' ? canvas.toBuffer(mime) : canvas.toBuffer(mime, 90);
 }
-const prompt = (n: number) => '白底图从左到右有 ' + n + ' 格，每格是孩子手写的一个汉字，格子之间有浅灰竖线。' +
-  '按顺序每格抄一行，只写那一个字。照笔画写的样子抄，不按词语猜，不改错字。缺了笔画成了另一个字，就抄那另一个字。看不清写 ?。不编号，不解释。';
+/** 同一种空一起认。填词要把那半句一起给模型，它才看得出错别字 */
+function prompt(blanks: ProseBlank[]) {
+  const head = (what: string) => '白底图从左到右有 ' + blanks.length + ' 格，每格是孩子手写的一个' + what + '，格子之间有浅灰竖线。';
+  if (blanks[0].as === 'mark') return head('标点符号') + '只会是' + [...PROSE_MARKS].join(' ') + ' 里的一个。逗号带小尾巴，句号是小圆圈，顿号是一小点斜线。' +
+    '按顺序每格抄一行，只写那一个标点。照笔画写的样子抄，不按句子猜。看不清写 X。不编号，不解释。';
+  if (blanks[0].as === 'words') return head('词') + '每个词填在半句话的（）里，依次是：' + blanks.map(b => b.fit).join('；') + '。' +
+    '按顺序每格写一行：先照笔画抄下孩子写的词，不改错字，空一格，再写 对 或 错。放进那半句里读，有错别字或不成字的字写 错，没有就写 对。通不通顺、好不好都不管。看不清写 ?。不编号，不解释。';
+  return head('汉字') + '按顺序每格抄一行，只写那一个字。照笔画写的样子抄，不按词语猜，不改错字。缺了笔画成了另一个字，就抄那另一个字。看不清写 ?。不编号，不解释。';
+}
+/** 认图回的一行算做好、写错还是没看清 */
+function judged(b: ProseBlank, want: readonly string[] | undefined, line: string): 'good' | 'wrong' | 'unclear' {
+  if (b.as === 'words') {
+    const said = line.match(/^(\p{Script=Han}{1,10})\s*(对|错)$/u);
+    return !said ? 'unclear' : said[2] === '对' ? 'good' : 'wrong';
+  }
+  if (b.as === 'mark') {
+    const read = ({ ',': '，', '.': '。', '?': '？', '!': '！', ':': '：', ';': '；', 'o': '。', 'O': '。', '0': '。', '○': '。', '〇': '。' } as Record<string, string>)[line] ?? line;
+    if (read.length !== 1 || !PROSE_MARKS.includes(read)) return 'unclear';
+    // 孩子的逗号常写得像顿号，不说他写错
+    return want?.includes(read) ? 'good' : read === '、' && want?.includes('，') ? 'unclear' : 'wrong';
+  }
+  return !/^\p{Script=Han}$/u.test(line) ? 'unclear' : want?.includes(line) ? 'good' : 'wrong';
+}
 
 export type ProseGrade = { progress: ProseProgress; verdict: ProseVerdict; text?: string };
 /** 没写的不催，写了的才看。老师先说做好的，再说看哪里。 */
@@ -166,15 +205,18 @@ export async function gradeProse(root: string, source: string, page: number, zon
   const todo = tried.filter(p => !already.includes(p)), good: string[] = [], unclear: string[] = [];
   if (t.kind === 'link') {
     good.push(...todo.filter(p => t.answers!.some(([a, b]) => a === p && b === content(t, before, p))));
-  } else if (todo.length) {
-    const seen = await look({ image: { data: await wordImage(todo.map(p => before.cells[p])), mime: 'image/png' }, prompt: prompt(todo.length), model, timeoutMs: 25000,
+  } else if (t.kind === 'order') {
+    good.push(...todo.filter(p => content(t, before, p) === t.answers![t.answers!.indexOf(p) + 1]));
+  } else for (const as of new Set(t.blanks.map(b => b.as))) {
+    const blanks = t.blanks.filter(b => b.as === as && todo.includes(b.id));
+    if (!blanks.length) continue;
+    const seen = await look({ image: { data: await wordImage(blanks.map(b => before.cells[b.id]), 'image/png', as), mime: 'image/png' }, prompt: prompt(blanks), model, timeoutMs: 25000,
       params: { enable_thinking: false, temperature: 0 } });
     if (!seen.ok) return { progress: proseProgress(f, before), verdict: 'unavailable' };
     const lines = seen.text.trim().split('\n').map(s => s.trim()).filter(Boolean);
-    todo.forEach((p, i) => {
-      const read = lines.length === todo.length ? lines[i] : '?';
-      if (!/^\p{Script=Han}$/u.test(read)) unclear.push(p);
-      else if (t.answers![p]?.includes(read)) good.push(p);
+    blanks.forEach((b, i) => {
+      const how = lines.length === blanks.length ? judged(b, t.answers![b.id], lines[i]) : 'unclear';
+      if (how !== 'wrong') (how === 'good' ? good : unclear).push(b.id);
     });
   }
   const proofs = good.map(p => [p, receipt(t, before, p)!] as const);
@@ -183,5 +225,5 @@ export async function gradeProse(root: string, source: string, page: number, zon
   const progress = proseProgress(f, entry), passed = [...already, ...good];
   const wrong = todo.some(p => !good.includes(p) && !unclear.includes(p));
   const verdict: ProseVerdict = unclear.length && !wrong ? 'unclear' : wrong ? 'retry' : 'correct';
-  return { progress, verdict, text: verdict === 'unclear' ? '有一个字我没看清，写大一点再给我看看。' : comment(t, parts, passed, tried) };
+  return { progress, verdict, text: verdict === 'unclear' ? '有一' + (t.kind === 'write' && t.blanks[0].as === 'mark' ? '个标点' : '个字') + '我没看清，写大一点再给我看看。' : comment(t, parts, passed, tried) };
 }

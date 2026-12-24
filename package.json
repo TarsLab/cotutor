@@ -1,9 +1,9 @@
 {
   "name": "cotutor",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "releaseNotes": [
-    "语文课后题可以先跟着老师学一遍，再自己写、连线或说一说，写完交给老师看",
-    "点课本上的田字格，在下面的大格子里写，写一笔存一笔"
+    "语文课后题的跟学和自己做多了三种：把图按先后连成一串、给句子填标点、在括号里填词",
+    "查字典这样的口头题做完盖「查过」印"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

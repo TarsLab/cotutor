@@ -1,0 +1,85 @@
+/**
+ * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
+ * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
+ */
+import { bookPages } from '../../chalk/index.ts';
+import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
+import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
+import { pageCues } from '../../schema/book-grid-voice.ts';
+import { followFrames } from '../../schema/book-follow.ts';
+import { pageParts } from '../../schema/book-squares.ts';
+import { squareContext } from '../context/book-teaching.ts';
+import { squareRule, guideOnly } from './book-grade-rules.ts';
+
+// 0.6.1 可以读普通讲解，但不能识别整册数学的互动配置和跟学帧。
+export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: string) {
+  const math = interactiveMath(content);
+  if (math) checkBookActivities(content);
+  const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
+  const minimum = math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
+  if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
+    throw new Error('讲稿清单低估了所需的播放器版本');
+  return minimum;
+}
+
+export function checkBookActivities(content: ZonePack['content']) {
+  const { rows, interactive } = checkedActivityIndex(content);
+  const lessons: string[] = [];
+  const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
+    ({ ...q, label: q.id, children: children?.map(unpack) });
+  const covered = new Set<number>();
+  let papers = 0, positions = 0;
+  for (const lesson of content.lessons.filter(l => !l.parent)) {
+    const pages = bookPages(lesson.pages.join('-'));
+    if (!pages.length) throw new Error(lesson.title + '：整课页数超出打开范围');
+    const items = [...rows.values()].filter(q => pages.includes(q.page));
+    lessons.push(lesson.title + '  ' + new Set(items.map(q => q.page)).size + '/' + pages.length + ' 页，' + items.length + ' 个互动条目');
+    for (const n of pages) covered.add(n);
+  }
+  for (const page of content.pages) {
+    const sheet = { page: page.page, zones: page.zones.map(unpack) };
+    const kid = zonesKidPage(sheet);
+    const cells = new Set<string>();
+    function check(q: Zone, shown: Zone) {
+      q.children?.forEach((child, i) => check(child, shown.children![i]));
+      if (!q.teacher?.activity) {
+        if (content.revision >= 24 && q.explanation && interactive.has(sheet.page))
+          throw new Error(q.id + '：互动页缺少教学入口');
+        return;
+      }
+      if (shown.teacher) throw new Error(q.id + '：备课不能下发给孩子');
+      if (!covered.has(sheet.page)) throw new Error(q.id + '：没有整课入口');
+      const rule = squareRule(sheet, q.id);
+      if (rule) papers++;
+      if (!rule && !guideOnly(sheet, q.id)) throw new Error(q.id + '：未通过交题规则');
+      if (rule && content.revision >= 19 && (!rule.feedback || rule.feedback.complete !== q.teacher.feedback?.complete ||
+          rule.feedback.retry !== q.teacher.feedback.retry))
+        throw new Error(q.id + '：批改时找不到对应的整题讲评和再试提醒');
+      for (const id of rule?.answers.keys() ?? []) {
+        if (cells.has(id)) throw new Error(q.id + '：同页多题使用同一个作答格 ' + id);
+        cells.add(id);
+      }
+      for (const part of pageParts(q.id)) {
+        const hit = q.explanation!.methods[0].steps[part.start].hit;
+        const notes = q.teacher.teaching!.parts.find(p => p.hit === hit)!;
+        if (!pageCues(q.id, part.start, q.explanation!.follow).length) throw new Error(part.key + '：缺少跟学配音');
+        if (!part.cells.length) {
+          const frame = followFrames(q.id, part.start, q.explanation!.follow)[0];
+          const context = frame && squareContext({ base: '讲稿核对', key: part.key, revision: '0'.repeat(16),
+            square: { cell: part.key, step: frame.step, phase: frame.phase } }, [sheet]);
+          if (!context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus) || context.cell)
+            throw new Error(part.key + '：观察步骤缺少备课或误绑答格');
+        }
+        for (const cell of part.cells) {
+          const context = squareContext({ base: '讲稿核对', key: part.key, revision: '0'.repeat(16),
+            square: { cell, phase: 'write' } }, [sheet]);
+          if (!rule?.answers.has(cell) || !context?.teacher.includes('本问「' + hit + '」重点：' + notes.focus))
+            throw new Error(part.key + '：写到这一格时找不到对应的备课或批改 ' + cell);
+        }
+      }
+    }
+    sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
+    positions += cells.size;
+  }
+  return { rows, lessons, pages: interactive.size, papers, positions, guides: rows.size - papers };
+}

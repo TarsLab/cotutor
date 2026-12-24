@@ -1,0 +1,74 @@
+/** 用出厂样课核对整册上架、单课试装的不同边界。内容摘要正确也不能掩盖播放器不认识的改稿。 */
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkedActivityIndex } from '../src/memory/textbook-activity-index.ts';
+import { installZonePack } from '../src/memory/textbook-install.ts';
+import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
+import { checkGuideRelease } from '../src/lib/textbook.ts';
+import { initialFollow } from '../src/schema/book-follow.ts';
+import type { PackedZone } from '../src/schema/index.ts';
+
+const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const pack = parseZonePack(await readFile(sample, 'utf8'));
+const c = pack.content;
+const questions: PackedZone[] = [];
+function visit(q: PackedZone) {
+  if (q.teacher?.activity) questions.push(q);
+  q.children?.forEach(visit);
+}
+for (const page of c.pages) page.zones.forEach(visit);
+c.revision = 36;
+for (const q of questions) delete q.explanation!.follow;
+const local = () => checkedActivityIndex(c, false);
+assert.equal(local().rows.size, 34);
+assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
+const legacy = structuredClone(pack);
+legacy.content.revision = 35;
+assert.equal(checkGuideRelease(legacy, '0.6.1'), '0.6.1');
+const old = legacy.content.pages[0].zones.find(q => q.id === '73-4')!;
+old.explanation!.follow = initialFollow(old.id, old.explanation!);
+assert.equal(checkGuideRelease(legacy), '0.6.2');
+assert.throws(() => checkGuideRelease(legacy, '0.6.1'), /播放器版本/);
+
+const q = questions.find(q => q.id === '73-4')!;
+const activity = q.teacher!.activity!;
+delete q.teacher!.activity;
+assert.throws(local, /73-4.*缺少互动配置/);
+q.teacher!.activity = activity;
+const page = c.pages.find(p => p.printed === 75)!;
+const saved = page.zones;
+page.zones = saved.filter(q => q.id !== '75-2');
+assert.throws(local, /75-2.*缺少互动题/);
+page.zones = saved;
+
+c.revision = 37;
+assert.throws(local, /73-4.*缺少跟学脚本/);
+for (const q of questions) q.explanation!.follow = initialFollow(q.id, q.explanation!);
+const first = q.explanation!.follow!.entries[0];
+const hit = first.hit;
+first.hit = '另一问';
+assert.throws(local, /73-4.*跟学触点/);
+first.hit = hit;
+assert.equal(local().rows.size, 34);
+
+assert.ok('heading' in activity);
+activity.heading = '改过题面，播放器还没有更新。';
+assert.throws(local, /73-4.*互动配置与播放器不符/);
+const home = await mkdtemp(join(tmpdir(), 'cotutor-guide-check-'));
+try {
+  process.env.HOME = home;
+  const { initWorkspace } = await import('../src/app/cli/init.ts');
+  const { loadWorkspace } = await import('../src/app/workspace.ts');
+  const { root } = await initWorkspace({ slug: 'guide', dir: join(home, 'ws') });
+  const dir = join(root, 'textbook-zones', c.source.sha256);
+  await mkdir(dir, { recursive: true });
+  const pointer = join(dir, '.current');
+  await writeFile(pointer, 'previous');
+  const bytes = JSON.stringify({ ...pack, sha256: jsonDigest(c) });
+  await assert.rejects(installZonePack(loadWorkspace(root), bytes), /73-4.*互动配置与播放器不符/);
+  assert.equal(await readFile(pointer, 'utf8'), 'previous');
+} finally {
+  await rm(home, { recursive: true, force: true });
+}

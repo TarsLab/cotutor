@@ -7,6 +7,7 @@ import { zoneFile, type BookIndex, type Workspace, type ZoneRelease, type GuideR
 import { activeZoneDir, installedZonesDir, guideObjectsDir, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 import { materializePack, parseZonePack } from './textbook-pack.ts';
 import { combineGuideUnits } from './textbook-guide-pack.ts';
+import { checkedActivityIndex, interactiveMath } from './textbook-activity-index.ts';
 import { pdfIdentity, indexBookFile, textbookFiles } from './textbook-pdf.ts';
 import { ZoneInstallConflict, checkedBasic, comparePages, conflict, generationHash, hasGuide, hash, keepLocalPages,
   loadBaseline, originalPack, rollbackStatus, saveRollback, wholeBasic } from './textbook-update.ts';
@@ -126,6 +127,9 @@ type Options = { release?: GuideRelease; backup?: () => Promise<void>; firstOnly
 
 async function install(ws: Workspace, data: string, pack: ZonePack, opts: Options) {
   const books = ws.paths.textbooks, c = pack.content, { release, backup, update } = opts;
+  // 本地可只装一课。会员按整册交付，不能把旧页当作本次漏交的互动讲稿。
+  if (interactiveMath(c) && (release || c.pages.some(p => p.zones.some(hasGuide))))
+    checkedActivityIndex(c, !!release);
   const {file,pdf,before,id,base} = await findSource(ws,pack);
   const { index, pages } = materializePack(pack, base);
   index.file = file;

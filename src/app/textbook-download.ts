@@ -6,6 +6,7 @@ import { BOOK_INDEX_VERSION, GuideReleaseSchema, memberBook, memberCompatible, M
 import { bookFile, cachedPdfIdentity, listBooks, pdfIdentity } from '../memory/textbook-pdf.ts';
 import { basicZoneStatus, compareBasicZonePack, installBasicZonePack, installZonePack, updateBasicZonePack } from '../memory/textbook-install.ts';
 import { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
+import { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';
 import { parseZonePack } from '../memory/textbook-pack.ts';
 import { guideObjectsDir } from '../memory/textbook-disk.ts';
 import { MemberRequestError, memberHttpUrl, memberSession } from './member/client.ts';
@@ -155,6 +156,7 @@ export async function fetchZonePack(ws: Workspace, file: string, source: 'commun
         packs.push(parseZonePack(bytes.toString('utf8')));
       }
       const combined = combineGuideUnits(packs, sha256, release.extractor, release.revision);
+      checkGuideRelease(combined, release.minCotutor);
       return withBookAudio(ws, sha256, await installZonePack(ws, JSON.stringify(combined), undefined, release));
     }
     manifest = await session.zoneRelease(key);

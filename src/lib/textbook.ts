@@ -11,3 +11,4 @@ export { decodePng, encodePng } from '../ui/shared/png.ts';
 export { withFileLock } from '../memory/textbook-disk.ts';
 export { buildGuideUnit, compileGuideUnit, guideAnchor } from '../memory/textbook-guide-pack.ts';
 export { combineGuideUnits } from '../memory/textbook-guide-pack.ts';
+export { checkGuideRelease } from '../runtime/journal/book-guide-check.ts';

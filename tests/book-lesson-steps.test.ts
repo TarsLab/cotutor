@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
-import { lessonFrames, lotusX, petalPoint, weekY } from '../src/schema/book-lesson-steps.ts';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { basicLayout, lessonFrames, lotusX, petalPoint, weekY } from '../src/schema/book-lesson-steps.ts';
 import { PAGE_STARTS, pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
@@ -119,3 +120,13 @@ assert.deepEqual(equations('82-2.2'), [
   '36 ÷ 9 = 4', '18 ÷ 9 = 2', '45 ÷ 9 = 5', '27 ÷ 9 = 3',
 ]);
 assert.deepEqual(demo('82-3', 3), ['3 × 9 = 27', '9 × 3 = 27', '27 ÷ 3 = 9', '27 ÷ 9 = 3']);
+
+// 还没有编入公开索引的同构点图，重算每个格子的揭晓时机，不向原题借讲词。
+const dots = bookPlan('42-3');
+assert.ok(dots?.layout === 'dotFacts');
+const drawing = basicLayout('新点图', { ...dots, rows: 3, cols: 8 }, 0);
+assert.ok(drawing?.picture.kind === 'array');
+assert.deepEqual(drawing.picture.lines.map(l => [l.answer, l.reveal]),
+  [['三八二十四', 2], ['3 × 8 = 24', 3], ['24 ÷ 3 = 8', 4]]);
+assert.equal(drawing.frames.at(-1)?.demo, 3);
+assert.ok(drawing.frames.every(f => !('speech' in f) && !('caption' in f)));

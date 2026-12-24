@@ -62,10 +62,8 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
   if (p.extra && (writes.length || q.regions?.length)) return;
   if (p.task === 'cards') return [String(p.card[0] * p.card[1])];
   if (p.task === 'cake') {
-    const cue = steps[0].tool;
-    if (cue?.kind !== 'mark' || cue.items.length !== 7 ||
-        !steps.some(step => step.light?.some(name => q.explanation?.targets?.[name]?.length === 3))) return;
-    return ['7块蛋糕，每块3颗草莓'];
+    const { groups, berries } = p.diagram;
+    return [groups + '块蛋糕，每块' + berries + '颗草莓'];
   }
   if (p.task === 'links') {
     const tool = practiceTool(q.explanation, 0);

@@ -8,7 +8,7 @@ import { DIVISION_INPUTS, DIVISION_MISSING } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
 import { legacyWords } from './book-lesson-v36.ts';
-import { missingFactor, type IllustrationPlan } from './book-illustration.ts';
+import { missingFactor, type CakeDiagram, type IllustrationPlan } from './book-illustration.ts';
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackLayoutSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
@@ -59,7 +59,8 @@ export type LessonPicture =
   | { kind: 'lotus'; index: number; factor: number; leaves: number[]; flowers: number[] }
   | { kind: 'cards'; example: [number, number] }
   | { kind: 'petals'; factor: number; center: number }
-  | { kind: 'objects'; item: 'fish' | 'wall' | 'cake'; groups: number };
+  | { kind: 'objects'; item: 'fish' | 'wall'; groups: number }
+  | ({ kind: 'objects'; item: 'cake' } & CakeDiagram);
 
 export interface LessonFrame {
   step: number;
@@ -159,8 +160,9 @@ function petals(factor: number, center: number) {
   return plan;
 }
 
-function objects(item: 'fish' | 'wall' | 'cake', groups: number) {
-  const plan = layout({ kind: 'objects', item, groups });
+function objects(picture: Extract<LessonPicture, { kind: 'objects' }>) {
+  const { item, groups } = picture;
+  const plan = layout(picture);
   const first = objectX(0, groups);
   plan.add('count', tap(first, 156));
   plan.add('group', swipe([first, 156], [objectX(groups - 1, groups), 156]));
@@ -445,8 +447,8 @@ function illustrationLayout(p: IllustrationPlan, i: number) {
     case 'links': return lotus(p, field);
     case 'cards': return cards(p.example);
     case 'petals': return petals(field + 1, p.factor);
-    case 'objects': return objects(field ? 'wall' : 'fish', p.counts[i]);
-    case 'cake': return objects('cake', 7);
+    case 'objects': return objects({ kind: 'objects', item: field ? 'wall' : 'fish', groups: p.counts[i] });
+    case 'cake': return objects({ kind: 'objects', item: 'cake', ...p.diagram });
     case 'missing': {
       const pair = missingFactor(p.equations[field]);
       if (pair) return columns(pair.each, pair.groups);

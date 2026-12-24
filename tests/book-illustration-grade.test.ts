@@ -20,7 +20,7 @@ const cases: Example[] = [
   ['76-1.4', '123-8', { pairs: [[4, 2], [5, 4], [7, 6]] }, [2, 5, 4, 5, 6]],
   ['76-1.5', '123-9', { jumps: [[12, 4], [40, -5]] }, [16, 20, 24, 28, 35, 30, 25, 20, 15, 10, 5]],
   ['79-1.1', '123-10', { factor: 6 }, [6, 12, 18, 24, 30, 36, 42, 48, 54]],
-  ['79-1.3', '123-11', {}, []],
+  ['79-1.3', '123-11', { diagram: { groups: 5, berries: 2, slices: 8 } }, []],
   ['79-1.4', '123-12', { equations: ['3×_=24', '_×8=32', '_×7=42', '6×_=54', '5×_=10', '_×8=8'] }, [8, 4, 6, 9, 2, 1]],
 ];
 
@@ -49,7 +49,8 @@ const { pageParts, encodeOral, lessonExtras } = await import('../src/schema/book
 const { squareContext } = await import('../src/runtime/context/book-teaching.ts');
 const { slateOf } = await import('../src/runtime/context/board-pack.ts');
 const { cardAnswer, correctRow, receiptCells, squareRule, squareInputs } = await import('../src/runtime/journal/book-grade-rules.ts');
-const { openFormat } = await import('../src/runtime/journal/book-open-grade.ts');
+const { lessonDrawing } = await import('../src/schema/book-lesson-steps.ts');
+const { openFormat, readOpenPaper } = await import('../src/runtime/journal/book-open-grade.ts');
 const { transcriptPrompt } = await import('../src/runtime/journal/book-hand-in.ts');
 const { GuideActivitySchema } = await import('../src/schema/book-activity-source.ts');
 const { drawingFollow } = await import('./_book-layout.ts');
@@ -74,6 +75,17 @@ for (const [old, zone, , answers] of cases) {
     const swipe = pageGesture(guide, guide.frames[4])!;
     assert.equal(swipe.action.from[0], swipe.area.right / 8);
     assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
+  }
+  if (activity.task === 'cake') {
+    const steps = explanation.methods[0].steps, tool = steps[0].tool;
+    assert.ok(tool?.kind === 'mark');
+    tool.items.length = 5;
+    const targets = explanation.targets!;
+    targets['新图第一盘'] = targets[steps[1].light![0]].slice(0, 2);
+    steps[1].light = ['新图第一盘'];
+    steps[2].light = [...tool.items];
+    teacher.activity = GuideActivitySchema.parse({ ...sourceActivity, slices: 8 });
+    assert.deepEqual(lessonDrawing(zone, 0)?.picture, { kind: 'objects', item: 'cake', groups: 5, berries: 2, slices: 8 });
   }
   if (activity.task === 'cards') {
     teacher.prep![0].method = method;
@@ -121,6 +133,28 @@ for (const [old, zone, , answers] of cases) {
     assert.equal(openFormat(zone), 'product');
     assert.equal(squareInputs(rule), false);
     assert.equal(squareInputs(rule, undefined, '一共有几颗草莓？'), true);
+    const ask = async (question: string, unit: string, expression: string, written: string) => {
+      let stem = '';
+      const cell = page + '.' + ids[0];
+      const [result] = await readOpenPaper(zone, [{ index: 0, question, cells: [cell] }], '模拟', async request => {
+        stem = JSON.parse(request.prompt.split('\n').at(-1)!)[0].stem;
+        const rows = [{ index: 0, question, unit, expression, written, verdict: 'correct' }];
+        return { ok: true, text: JSON.stringify({ rows }), ms: 1 };
+      }, { image: { data: Buffer.from('答卷'), mime: 'image/jpeg' }, fields: [{ cell, box: [0, 0, 900, 900] }] });
+      assert.match(stem, /五个蛋糕.*八小块.*两小块.*六小块/);
+      return result.verdict;
+    };
+    assert.equal(await ask('一共有多少颗草莓？', '颗', '5×2', '2×5=10'), 'correct');
+    assert.equal(await ask('三个蛋糕共切成几块？', '块', '3×8', '8×3=24'), 'correct');
+    assert.equal(await ask('没放草莓的有几块？', '块', '5×6', '（8−2）×5=30'), 'correct');
+    assert.notEqual(await ask('没放草莓的有几块？', '块', '5×2', '2×5=10'), 'correct');
+    assert.notEqual(await ask('一共有多少颗草莓？', '颗', '7×3', '3×7=21'), 'correct');
+    assert.notEqual(await ask('三个蛋糕共切成几块？', '块', '5×8', '8×5=40'), 'correct');
+    const broken = structuredClone(q);
+    broken.explanation!.targets!['新图第一盘'].pop();
+    assert.equal(squareRule({ page, zones: [broken] }, zone), undefined);
+    broken.explanation!.targets!['新图第一盘'] = [];
+    assert.throws(() => compileActivity(page, broken, 117), /原图教具/);
   }
 }
 for (const [, zone, , answers] of quantities) {

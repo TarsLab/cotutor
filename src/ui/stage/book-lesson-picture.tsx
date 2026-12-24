@@ -179,22 +179,30 @@ function Wall() {
   </g>;
 }
 
-function Cake() {
+function Cake({ slices, berries }: Extract<Scene<'objects'>, { item: 'cake' }>) {
+  // 按扇面中心摆放，草莓少于切块数时均匀隔开。所有盘的摆法保持一致。
+  const angle = (i: number) => Math.PI / 2 + i * 2 * Math.PI / slices;
   return <g>
     <ellipse cy="25" rx="49" ry="25" fill="#f8eae8" stroke="#cc9b95" strokeWidth="1.5"/>
     <path d="M-45 -9V16C-45 48 45 48 45 16V-9" stroke="#c89172" strokeWidth="2" fill="#ffdac3"/>
     <ellipse cy="-8" rx="45" ry="25" fill="#ffbfc8" stroke="#cd7b85" strokeWidth="2"/>
-    {[-1, 0, 1].map(i => <g key={i} transform={at(i * 23, i ? -20 : 0) + ' scale(.55)'}><Berry/></g>)}
+    {range(slices).map(i => <path key={i} d={'M0 -8l' + 45 * Math.cos(angle(i - .5)) + ' ' + 25 * Math.sin(angle(i - .5))}
+      stroke="#bf6674" strokeWidth="1.6"/>)}
+    {range(berries).map(i => {
+      const a = angle(Math.floor(i * slices / berries));
+      return <g key={i} transform={at(31 * Math.cos(a), -11 + 17 * Math.sin(a)) + ' scale(' + (berries <= 3 ? .52 : .37) + ')'}><Berry/></g>;
+    })}
   </g>;
 }
 
-function Objects({ item, groups, step, fraction }: Scene<'objects'>) {
+function Objects(picture: Scene<'objects'>) {
+  const { item, groups, step, fraction } = picture;
   const n = step > 1 ? groups : step ? 1 + Math.round(fraction * (groups - 1)) : 0;
   return <>{range(groups).map(i => <g key={i} transform={at(objectX(i, groups), 156)}>
     {i < n && <rect x="-54" y="-81" width="108" height="162" rx="21" fill={mint}/>}
-    {item === 'cake' ? <Cake/> : item === 'wall' ? <Wall/> : <Fish first={i === 0 && step === 1}/>}
+    {item === 'cake' ? <Cake {...picture}/> : item === 'wall' ? <Wall/> : <Fish first={i === 0 && step === 1}/>}
     {i < n && <text fill={green} y="123" fontSize="31">{i + 1}</text>}
-    {step > 0 && i === 0 && <text y="-101" fontSize="30" fill={warm}>{item === 'cake' ? '3 颗' : item === 'fish' ? '7 块' : '9 块'}</text>}
+    {step > 0 && i === 0 && <text y="-101" fontSize="30" fill={warm}>{item === 'cake' ? picture.berries + ' 颗' : item === 'fish' ? '7 块' : '9 块'}</text>}
   </g>)}</>;
 }
 

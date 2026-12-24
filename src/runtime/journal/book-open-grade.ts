@@ -3,9 +3,9 @@
  * 家庭服务复核图中数量、计算和单位。只用核实过的数字和量词生成讲评，不转述模型或孩子的指令。
  */
 import { z } from 'zod';
-import { num } from '../../schema/book-lesson-story.ts';
+import { count, num } from '../../schema/book-lesson-story.ts';
 import { hasQuestionPair, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
-import { illustrationTask } from '../../schema/book-illustration.ts';
+import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustration.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
@@ -16,6 +16,7 @@ import { evaluate, type RowResult } from './book-reasoning-grade.ts';
 type Group = { index: number; cells: string[]; question: string };
 export type OpenProblem = {
   format: 'product' | 'number' | 'question';
+  cake?: CakeDiagram;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
   /** 同一量词可对应多个所求量时，结合题面确定本问的单位组。 */
   unitIndex?: (question: string, expression: string, unit: string) => number;
@@ -33,13 +34,17 @@ const problems = new Map<string, OpenProblem>([
       '只给总数和行数，另问某几行共几张，须说明每行同样多。按实际所问选单位，不要沿用印刷单位。',
   }],
 ]);
-const cake: OpenProblem = {
-  format: 'product',
-  stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有七个蛋糕，每个切成六小块，有三小块各放一颗草莓，另三小块没有草莓。'],
-  units: [['颗', '粒', '枚', '个'], ['块', '小块']],
-  rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分蛋糕，不另指定时按全部。' +
-    '区分草莓、全部小块和某种小块。问多少个小块时单位仍是块。必须手写完整的乘法等式，因数顺序可换，单位可省。expression用蛋糕数乘每个所求的数量。',
-};
+function cakeProblem(cake: CakeDiagram): OpenProblem {
+  const { groups, berries, slices } = cake;
+  return {
+    format: 'product', cake,
+    stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有' + count(groups) + '个蛋糕，每个切成' + count(slices) +
+      '小块，有' + count(berries) + '小块各放一颗草莓，另' + count(slices - berries) + '小块没有草莓。'],
+    units: [['颗', '粒', '枚', '个'], ['块', '小块']],
+    rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分蛋糕，不另指定时按全部。' +
+      '区分草莓、全部小块和某种小块。问多少个小块时单位仍是块。必须手写完整的乘法等式，因数顺序可换，单位可省。expression用蛋糕数乘每个所求的数量。',
+  };
+}
 
 const cube: OpenProblem = {
   format: 'number', stems: ['一个魔方有6个面，每个面上有9个小正方形，每个魔方售价为7元。请提出数学问题并解答。'],
@@ -67,7 +72,8 @@ const poultry: OpenProblem = {
     '问题成立但答数有误时填answer，不要把答数误判成提问错误。',
 };
 function openProblem(zone: string) {
-  if (illustrationTask(zone) === 'cake') return cake;
+  const plan = illustrationPlan(zone);
+  if (plan?.task === 'cake') return cakeProblem(plan.diagram);
   if (practicePlan(zone)?.task === 'factsLife') return life;
   if (practicePlan(zone)?.task === 'poultry') return poultry;
   return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);
@@ -159,15 +165,22 @@ function poultryMatches(question: string, unit: string, expr: string, result: nu
   return true;
 }
 
-// 图中乘法的两个因数不能只看积。问小块时，可数每个蛋糕的全部六块，也可以只数其中的三块。
-function factors(expr: string, pieces: boolean) {
-  // 没放草莓的块数也可写成（6－3）。须保留括号的作用，不能把 7×6－3 当成 7×（6－3）。
+// 问题可只选几盘，问块数时还可能只数有草莓或没有草莓的部分。两种写法都要在图上找得到。
+function factors(expr: string, pieces: boolean, diagram: CakeDiagram, question: string) {
+  const { groups, slices, berries } = diagram;
   const parts = expr.split('×');
   if (parts.length !== 2) return;
   const [a, b] = parts.map(part => evaluate(part, true));
+  // 没放草莓的块数允许写成减法，不能丢掉括号后仍当作每盘的块数。
   if (!a || !b || evaluate(expr, true) !== a * b) return;
+  const asked = wording(question);
+  const amount = /([0-9一二两三四五六七八九十]+)(?:个|盘)蛋糕/.exec(asked)?.[1];
+  const specified = amount && questionNumbers(amount);
+  const plain = /(?:没(?:有)?|不)(?:放|加|带)?草莓/.test(asked);
+  const sizes = !pieces ? [berries] : plain ? [slices - berries] :
+    /(?:有|放了?|带)草莓的/.test(asked) ? [berries] : [slices, berries, slices - berries];
   for (const [each, cakes] of [[b, a], [a, b]]) {
-    if ((each === 3 || pieces && each === 6) && cakes >= 1 && cakes <= 7) return { each, cakes };
+    if (sizes.includes(each) && cakes >= 1 && cakes <= groups && (!specified || specified(cakes))) return { each, cakes };
   }
 }
 
@@ -210,14 +223,14 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   if (kind < 0 || (preferred && preferred !== '个' && preferred !== unit) || result === undefined || result > 9999)
     return unavailable();
   if (problem === life && !/[×÷]/.test(expr)) return unavailable();
-  const count = product ? factors(expr, kind === 1) : undefined;
+  const count = problem.cake ? factors(expr, kind === 1, problem.cake, question) : undefined;
   if (problem.matches) {
     if (!problem.matches(question, expr, unit, group.index)) return unavailable();
   } else if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
   if (problem === poultry && !poultryMatches(question, unit, expr, result)) return unavailable();
   const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
-  if (count) {
-    const actual = formula && factors(formula, kind === 1);
+  if (count && problem.cake) {
+    const actual = formula && factors(formula, kind === 1, problem.cake, question);
     const same = actual && (actual.cakes === count.cakes && actual.each === count.each ||
       actual.cakes === count.each && actual.each === count.cakes);
     if (!same || row.verdict === 'equation')

@@ -6,6 +6,7 @@ import { bookPlan, type CompiledActivity } from './book-activity.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 
 export type IllustrationPlan = Extract<CompiledActivity, { layout: 'illustration' }>;
+export type CakeDiagram = Extract<IllustrationPlan, { task: 'cake' }>['diagram'];
 export type IllustrationTask = IllustrationPlan['task'];
 
 export function illustrationPlan(zone: string): IllustrationPlan | undefined {

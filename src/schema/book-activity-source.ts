@@ -116,7 +116,7 @@ const illustration = z.discriminatedUnion('task', [
   z.strictObject({ ...illustrated, task: z.literal('objects'), counts: z.tuple([count.min(2).max(7), count.min(2).max(7)]) }),
   z.strictObject({ ...illustrated, task: z.literal('keys') }),
   z.strictObject({ ...illustrated, task: z.literal('grid') }),
-  z.strictObject({ ...illustrated, task: z.literal('cake') }),
+  z.strictObject({ ...illustrated, task: z.literal('cake'), slices: count.min(3).max(8).optional() }),
   z.strictObject({ ...illustrated, task: z.literal('products'), facts: z.array(pair).length(6) }),
   z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(4), count.max(4)]) }),
   z.strictObject({ ...illustrated, task: z.literal('links'), factor: count, leaves: z.array(count).length(5),

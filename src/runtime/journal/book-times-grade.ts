@@ -11,7 +11,8 @@ import { timesLayouts, type TimesTask } from '../../schema/book-times-tasks.ts';
 import { operatorFor } from '../../schema/book-sharing-material.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { questionNumbers, type OpenProblem } from './book-open-grade.ts';
-import { evaluate, type RowResult } from './book-reasoning-grade.ts';
+import type { RowResult } from './book-reasoning-grade.ts';
+import { evaluate, parseCalculation, type Calculation } from './book-calculation.ts';
 
 const numbers = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const product = (a: number, b: number) => a + '×' + b + '=' + a * b;
@@ -132,6 +133,16 @@ const clean = (v: string) => v.normalize('NFKC').replace(/\s/g, '').replace(/[xX
 const repeated = (v: string) => /^(\d+)(?:\+\1)+(?:=\d+)?$/.test(v);
 const commute = (expr: string) => expr.replace(/^(\d+)([+×])(\d+)$/, '$3$2$1');
 
+// 木、林、森可分别按 4、8、12 画计，也可以把几个木合起来数。只凭和为二十不能通过。
+function treeStrokes(term: Calculation): boolean {
+  if (!term.op) return [4, 8, 12].includes(term.value);
+  if (term.op === '+') return treeStrokes(term.left) && treeStrokes(term.right);
+  if (term.op !== '×') return false;
+  const trees = (n: Calculation): boolean => !n.op || n.op === '+' && trees(n.left) && trees(n.right);
+  const wood = (n: Calculation) => !n.op && n.value === 4;
+  return wood(term.left) && trees(term.right) || wood(term.right) && trees(term.left);
+}
+
 function equation(task: TimesTask, index: number, text: string, key: string): RowResult['verdict'] {
   if (task === 'split20' && index === 4) {
     // 前两行从 20 写起。最后一行既可以只写另一种分法，也可以仿照原书连写几个等式。
@@ -142,8 +153,9 @@ function equation(task: TimesTask, index: number, text: string, key: string): Ro
   }
   const [expr, result, extra] = text.split('=');
   if (extra !== undefined) return 'equation';
-  const actual = calculate(expr);
-  if (actual === undefined) return 'equation';
+  const formula = parseCalculation(expr, true);
+  if (!formula) return 'equation';
+  const actual = formula.value;
   if (result !== undefined && String(actual) !== result) return 'calculation';
   if (task === 'rides') return repeated(text) ? 'correct' : 'equation';
   const [canonical, target] = key.split('=');
@@ -152,7 +164,7 @@ function equation(task: TimesTask, index: number, text: string, key: string): Ro
   if (task === 'cars' && index === 2 &&
       ['25×2', '2×25', '5×5×2', '2×5×5', '5×2×5', '10×5', '5×10', '5×5+5×5', '5×5+25', '25+5×5',
         Array(10).fill('5').join('+')].includes(expr)) return 'correct';
-  if (task === 'forest' && index === 2 && ['12+8', '8+12'].includes(expr)) return 'correct';
+  if (task === 'forest') return formula.op && actual === +target && treeStrokes(formula) ? 'correct' : 'equation';
   if (canonical.includes('×') && repeated(expr) && actual === +target && task !== 'rods' && task !== 'cherries' && task !== 'circles' && task !== 'cake' && task !== 'triangles') {
     const [a, b] = canonical.split('×').map(Number);
     if (+expr.split('+')[0] === a || +expr.split('+')[0] === b) return 'correct';
@@ -200,7 +212,7 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
     const kind = kinds[index + i];
     let text = clean(value);
     if (kind === 'equation' || kind === 'digits') {
-      const parts = /^([\d+×=\-]+)(?:\((\p{L}+)\)|(\p{L}+))?$/u.exec(text);
+      const parts = /^([\d+×=()\-]+)(?:\((\p{L}+)\)|(\p{L}+))?$/u.exec(text);
       if (!parts) return fail(cells[i], kind === 'equation' ? 'equation' : 'retry');
       const unit = parts[2] ?? parts[3], allowed = units[task];
       if (unit && !allowed?.[Math.min(row, allowed.length - 1)].split('|').includes(unit)) return fail(cells[i], 'unit');
@@ -231,6 +243,30 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
 const money = ['元', '块钱', '块'];
 const portions = ['根', '张', '杯'];
 const priceInText = /[\d一二两三四五六七八九十]+(?:元|块钱)/g;
+// 先辨认付款额、找零与差价，再拆出实际购买的各项。只有加法能拆成多项花费。
+function costs(text: string, expr: string, amount: (n: number) => boolean) {
+  const root = parseCalculation(expr, true);
+  if (!root?.op) return;
+  const addends = (n: Calculation): Calculation[] => n.op === '+' ? [...addends(n.left), ...addends(n.right)] : [n];
+  if (/找|剩/.test(text)) {
+    let payment: Calculation = root;
+    const spent: Calculation[] = [];
+    while (payment.op === '-') {
+      spent.push(...addends(payment.right));
+      payment = payment.left;
+    }
+    if (!payment.op && amount(payment.value)) return spent;
+    return;
+  }
+  if (/还差/.test(text)) {
+    if (root.op === '-' && !root.right.op && amount(root.right.value)) return addends(root.left);
+    return;
+  }
+  if (/比.+(?:多|少|贵|便宜)|相差|差多少/.test(text))
+    return root.op === '-' ? [root.left, root.right] : undefined;
+  return addends(root);
+}
+
 function breakfast(text: string, expr: string, unit: string) {
   const names = [/玉米/, /鸡蛋饼|蛋饼/, /小米粥|粥/];
   const items = priceTags.food.flatMap(([, price], i) => {
@@ -244,16 +280,12 @@ function breakfast(text: string, expr: string, unit: string) {
   if (divide) return items.length === 1 && items[0].unit === unit && amount(+divide[1]) && +divide[2] === items[0].price;
   if (!money.includes(unit)) return false;
   const supplied = questionNumbers(text.replace(priceInText, ''));
-  const terms = expr.split(/[+-]/);
-  const change = /找|剩|还差/.test(text) && expr.includes('-') && amount(+terms[0]);
-  const difference = /比.+(?:多|少|贵|便宜)|相差|差多少/.test(text);
-  if (change) terms.shift();
-  else if (difference !== expr.includes('-') || difference && terms.length !== 2) return false;
+  const terms = costs(text, expr, amount);
+  if (!terms) return false;
   const quantities = new Map<number, number>();
   for (const term of terms) {
-    const pair = /^(\d+)(?:×(\d+))?$/.exec(term);
-    if (!pair) return false;
-    const a = +pair[1], b = +pair[2];
+    if (term.op && (term.op !== '×' || term.left.op || term.right.op)) return false;
+    const a = term.op ? term.left.value : term.value, b = term.op ? term.right.value : undefined;
     const found = items.find(({ price, count }) => {
       if (!b) return a === price;
       const has = count || supplied;
@@ -267,7 +299,7 @@ function breakfast(text: string, expr: string, unit: string) {
     const n = quantities.get(price);
     return !n || (count ? !count(n) : n > 1 && !supplied(n));
   })) return false;
-  if (change || difference) return true;
+  if (expr.includes('-')) return true;
   if (items.length === 1 && quantities.get(4) === 3) return false;
   if (items.length === 2 && quantities.get(5) === 1 && quantities.get(4) === 1) return false;
   return terms.length > 1 || expr.includes('×');

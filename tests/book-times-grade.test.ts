@@ -14,7 +14,7 @@ import { answerRegion, printedCells } from '../src/schema/book-reasoning.ts';
 import { encodeOral, pageParts } from '../src/schema/book-squares.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { guideOnly, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
-import { timesAnswers, timesProblem } from '../src/runtime/journal/book-times-grade.ts';
+import { checkTimes, timesAnswers, timesProblem } from '../src/runtime/journal/book-times-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
 
 const root = await mkdtemp(join(tmpdir(), 'times-grade-'));
@@ -151,6 +151,41 @@ async function writing() {
   assert.equal((await pencils.submit(copied('3×5=15支'), pencils.items.slice(-1))).medal, true);
 }
 
+function forest() {
+  const q = paper('27-1.3'), plan = timesLessonPlan('27-1.3')!;
+  const mark = (expr: string, index = 2) => {
+    const cells = q.ids.slice(index, index + 2);
+    return checkTimes(plan, cells, [expr, index ? '20' : '12'], cells.map(id => q.rule.answers.get(id)!)).verdict;
+  };
+  assert.equal(mark('8+4=12', 0), 'correct');
+  for (const expr of ['12+8', '12+4+4', '4×3+4×2', '2×4+12', '4×(3+2)', '4+4+4+4+4']) {
+    assert.equal(mark(expr + '=20（画）'), 'correct', expr);
+  }
+  for (const expr of ['10+10', '12+7+1', '2×10', '6×2+8', '4×6-4', '4×(7-2)']) {
+    assert.equal(mark(expr + '=20'), 'equation', expr);
+  }
+  assert.equal(mark('4×3+4×2=21'), 'calculation');
+  assert.equal(mark('12+8=20根'), 'unit');
+}
+
+async function change() {
+  // 即使识图把孩子的数字和错误算式一起判为正确，也不能写入通过凭据。
+  const food = paper('27-1.5'), cells = food.items.slice(-2);
+  const question = '我有20元，买一张鸡蛋饼和一杯小米粥，还剩多少钱？';
+  cells[0].strokes = encodeOral(question);
+  await food.save(cells);
+  const submit = (expression: string, written: string) => food.submit(copied(JSON.stringify({
+    rows: [{ index: 2, question, expression, written, unit: '元', verdict: 'correct' }],
+  })), cells);
+  for (const [expr, written] of [['20-6+4', '18'], ['20-4+6', '22'], ['20-(6-4)', '18'], ['6+4', '10']]) {
+    assert.equal((await submit(expr, written)).verdict, 'unavailable', expr);
+    assert.deepEqual((await food.status()).passed, []);
+  }
+  assert.equal((await submit('20−（6＋4）', '18元')).verdict, 'answer');
+  assert.equal((await submit('20−（6＋4）', '10元')).verdict, 'correct');
+  assert.deepEqual((await food.status()).passed, cells.map(x => x.cell));
+}
+
 async function shopping() {
   const paint = paper('27-1.1');
   const question = '买2盒6元一盒的水彩笔要多少钱';
@@ -183,6 +218,11 @@ async function shopping() {
     ['food', '买两张鸡蛋饼和一杯粥共多少钱？', '2×4+6', false],
     ['food', '我有十元，买一张鸡蛋饼后还剩多少钱？', '10-6', true],
     ['food', '我有十元，买一张鸡蛋饼后还剩多少钱？', '20-6', false],
+    ['food', '付20元，买两张蛋饼和一杯粥，找回多少钱？', '20-6×2-4', true],
+    ['food', '付20元，买两张蛋饼和一杯粥，找回多少钱？', '20-(4+2×6)', true],
+    ['food', '付20元，买两张蛋饼和一杯粥，找回多少钱？', '20-(4+2×5)', false],
+    ['food', '我有5元，买一张鸡蛋饼还差多少钱？', '6-5', true],
+    ['food', '买一张蛋饼和一杯粥共多少元？', '20-6-4', false],
     ['food', '买一根玉米和一杯小米粥共多少元？', '5+4', false],
   ];
   const breakfast = timesProblem('food', 0)?.matches!;
@@ -196,6 +236,8 @@ try {
   await actions();
   await rows();
   await writing();
+  forest();
+  await change();
   await shopping();
   console.log('乘法附卷、连线与圈点、交换乘数、转写和自拟问题通过');
 } finally {

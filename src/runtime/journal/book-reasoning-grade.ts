@@ -5,6 +5,8 @@
 import type { ReasoningPlan } from '../../schema/book-activity.ts';
 import { printedCells, type ReasoningTask } from '../../schema/book-reasoning.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
+import { evaluate } from './book-calculation.ts';
+export { evaluate } from './book-calculation.ts';
 
 /** 仅供服务端校验示范和生成凭据。多解题列出一种成立的写法。 */
 function examples(task: ReasoningTask): string[][] {
@@ -42,44 +44,6 @@ function amounts(expr: string, each: number) {
     const factors = term.split('×').map(Number);
     return factors.some(n => n % each === 0) && !(factors.length > 1 && factors.includes(1) && !expr.includes('+'));
   });
-}
-
-// 只处理低年级的非负整数和整除。括号必须成对，连等式每一步都要成立。
-export function evaluate(expr: string, subtraction = false): number | undefined {
-  if (!expr || expr.length > 80 || !/^[\d+×÷()-]+$/.test(expr) || (!subtraction && expr.includes('-'))) return;
-  let pos = 0;
-  function factor(): number {
-    if (expr[pos] === '(') {
-      pos++;
-      const n = sum();
-      return expr[pos++] === ')' ? n : NaN;
-    }
-    const token = /^[1-9]\d?/.exec(expr.slice(pos))?.[0];
-    if (!token) return NaN;
-    pos += token.length;
-    return Number(token);
-  }
-  function term() {
-    let n = factor();
-    while (expr[pos] === '×' || expr[pos] === '÷') {
-      const op = expr[pos++], k = factor();
-      if (op === '÷' && n % k !== 0) return NaN;
-      n = op === '×' ? n * k : n / k;
-      if (!Number.isSafeInteger(n)) return NaN;
-    }
-    return n;
-  }
-  function sum() {
-    let n = term();
-    while (expr[pos] === '+' || expr[pos] === '-') {
-      const add = expr[pos++] === '+', next = term();
-      n = add ? n + next : n - next;
-      if (n < 0 || !Number.isSafeInteger(n)) return NaN;
-    }
-    return n;
-  }
-  const n = sum();
-  if (pos === expr.length && Number.isSafeInteger(n)) return n;
 }
 
 function equation(value: string, result: number, unit: string, models: (s: string) => boolean, subtraction: boolean): PaperVerdict {

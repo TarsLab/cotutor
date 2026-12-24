@@ -1,7 +1,8 @@
 /**
  * 琴键题。跟做和手写共用题干和琴键，数过的量逐步拼成算式。
- * 答卷只取未标数的七组键，留给孩子在图上自己做记号。
+ * 答卷只取未标数的琴键，留给孩子在图上自己做记号。
  */
+import { count as groupCount } from '../../schema/book-lesson-story.ts';
 import { illustrationPlan } from '../../schema/book-illustration.ts';
 import type { PageFrame } from '../../schema/book-page-steps.ts';
 import { keyboardSize, type PageSwipe } from './book-page-gesture.ts';
@@ -12,15 +13,15 @@ type Lesson = { frame: PageFrame; fraction: number; hint?: PageSwipe };
 const white = [0, 1, 2, 3, 4, 5, 6];
 // 两枚和三枚黑键之间隔着一个空位，点亮键和手势共用实际键位。
 const black = [1, 2, 4, 5, 6];
-const groups = [0, 1, 2, 3, 4, 5, 6];
 
-function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
-  all: boolean; countingBlack: boolean; count: number; hint?: PageSwipe; expanding: boolean; paper?: boolean;
+function Keyboard({ octaves, all, countingBlack, count, hint, expanding, paper }: {
+  octaves: number; all: boolean; countingBlack: boolean; count: number; hint?: PageSwipe; expanding: boolean; paper?: boolean;
 }) {
-  const { w, h, blackHeight } = keyboardSize(all);
+  const { w, h, blackHeight } = keyboardSize(all, octaves);
+  const groups = Array.from({ length: all ? octaves : 1 }, (_, i) => i);
   return <svg className="bk-page-piano" viewBox={paper ? '-5 -6 696 134' : all ? '-5 -6 696 182' : '-5 -6 486 266'}
-    role="img" aria-label={all ? '七组钢琴键' : '一组钢琴键'}>
-    {(all ? groups : [0]).map(k => <g key={k} transform={`translate(${k * w * white.length} 0)`}
+    role="img" aria-label={groupCount(groups.length) + '组钢琴键'}>
+    {groups.map(k => <g key={k} transform={`translate(${k * w * white.length} 0)`}
       className={expanding && k > 0 ? 'bk-piano-more' : undefined} style={expanding ? { animationDelay: k * 40 + 'ms' } : undefined}>
       {white.map(i => {
         const lit = all ? k < count || (expanding && k === 0) : countingBlack || i < count;
@@ -55,23 +56,25 @@ export function PianoHeading({ zone, paper, onGuide, medal }: { zone: string; pa
   );
 }
 
-export function PaperKeys() {
-  return <Keyboard all countingBlack={false} count={0} expanding={false} paper/>;
+export function PaperKeys({ zone }: { zone: string }) {
+  const plan = illustrationPlan(zone);
+  if (plan?.task !== 'keys') return null;
+  return <Keyboard octaves={plan.diagram.octaves} all countingBlack={false} count={0} expanding={false} paper/>;
 }
 
-export function Piano({ zone, frame, fraction: swipe, hint }: Lesson & { zone: string }) {
+export function Piano({ zone, octaves, frame, fraction: swipe, hint }: Lesson & { zone: string; octaves: number }) {
   // step 是已经完成的动作数。老师接着念时，保留刚滑完的那排键。
   const action = 'direction' in frame;
   const track = frame.step - (action ? 0 : 1);
   const all = track === 2, countingBlack = track === 1;
   const fraction = action ? swipe : 1;
   const count = !fraction ? 0 : countingBlack ? black.filter(pos => pos <= 1.5 + fraction * 5).length
-    : 1 + Math.round(fraction * 6);
+    : 1 + Math.round(fraction * ((all ? octaves : white.length) - 1));
   const counted = all && count ? count : null;
   const multiply = frame.step === 3;
   return <span className="bk-piano">
     <PianoHeading zone={zone}/>
-    <Keyboard all={all} countingBlack={countingBlack} count={count} hint={hint} expanding={all && !!action}/>
+    <Keyboard octaves={octaves} all={all} countingBlack={countingBlack} count={count} hint={hint} expanding={all && !!action}/>
     <span className="bk-page-equation">
       <span className="bk-piano-labels" aria-hidden="true">
         <span className="bk-piano-math">
@@ -89,7 +92,7 @@ export function Piano({ zone, frame, fraction: swipe, hint }: Lesson & { zone: s
             <span>{counted && '×'}</span>
             <span className="bk-piano-groups">{counted}</span>
             <span>{multiply && '='}</span>
-            <span className="bk-piano-total">{result && each * groups.length}</span>
+            <span className="bk-piano-total">{result && each * octaves}</span>
           </span>
           <span>{multiply && '个'}</span>
         </span>;

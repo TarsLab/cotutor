@@ -39,7 +39,7 @@ export function PianoPaper({ zone, work, answers, marks = [], input, onGuide, me
     <div className="bk-piano-stem">
       <PianoHeading zone={zone} paper onGuide={onGuide} medal={medal}/>
       <div className="bk-piano-keys">
-        <PaperKeys/>
+        <PaperKeys zone={zone}/>
         {area(markId, '在琴键上做记号', 'bk-piano-marks', marks, 193, 4)}
       </div>
     </div>

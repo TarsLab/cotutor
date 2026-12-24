@@ -21,7 +21,7 @@ import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridModes } from '../../schema/book-grid-voice.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
-import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
+import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
 import { illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
 import { decodeOral, lessonExtras, pageGroups, pageNumber, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
@@ -216,7 +216,7 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   const progress = () => {
     switch (plan.kind) {
       case 'fact': return step ? '已划过点阵，按列看' + plan.groups + '个' + plan.each + '。' : '正准备按列数点，每列' + plan.each + '个。';
-      case 'keys': return ['正在看一组里的白键。', '已数过一组里的白键。', '已数过一组里的白键和黑键。', '已数过七组。'][step]
+      case 'keys': return ['正在看一组里的白键。', '已数过一组里的白键。', '已数过一组里的白键和黑键。', '已数过' + count(plan.octaves) + '组。'][step]
         + (s.phase === 'result' ? '白键总数已显示，黑键总数尚未显示。' : '')
         + (s.phase === 'fill' ? '两种键的得数都已显示，最后示范怎样列式、写单位和答句。' : '');
       case 'group': {

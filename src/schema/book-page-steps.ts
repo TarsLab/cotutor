@@ -48,7 +48,7 @@ export function pageLayout(zone: string, index: number, plan = bookPlan(zone)) {
         { phase: 'multiply', step: 3 }, { phase: 'result', step: 3 }, { phase: 'fill', step: 3 },
       );
       for (const demo of ['white', 'black', 'answer'] as const) frames.push({ phase: 'fill', step: 3, demo });
-      return { kind, frames } as const;
+      return { kind, octaves: plan.diagram.octaves, frames } as const;
     }
     case 'group': {
       const [each, groups] = plan.pairs[index];

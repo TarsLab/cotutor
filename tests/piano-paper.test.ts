@@ -56,6 +56,18 @@ await grade('correct', [white, '7×(2+3)=7×2+7×3=14+21=35(个)']);
 await grade('correct', [white, '3×7=21(个)', '7×2=14', '14+21=35(个)']);
 check('白黑两行可交换，乘法两序、连加、分组与拆两簇均可', true);
 
+for (let groups = 2; groups <= 9; groups++) {
+  const answers = [groups * 7, groups * 5].map(String);
+  const solve = (work: string[]) => readPianoPaper(pen, cells, answers, model, look(JSON.stringify({ work, answers })));
+  const line = '7×' + groups + '=' + answers[0] + '个';
+  assert.equal(await solve([line, groups + '×5=' + answers[1] + '个']), 'correct');
+  assert.equal(await solve([line, '2×' + groups + '=' + 2 * groups, groups + '×3=' + 3 * groups,
+    2 * groups + '+' + 3 * groups + '=' + answers[1] + '个']), 'correct');
+  assert.equal(await solve([line, groups + '×2+3×' + groups + '=' + answers[1] + '个']), 'correct');
+  if (groups !== 7) assert.notEqual(await solve([white, black]), 'correct');
+}
+check('换成二至九组时，白黑两行与两簇小计按新图核对', true);
+
 await grade('equation', [white]);
 await grade('equation', [white, white, black]);
 await grade('equation', ['黑键：' + white, '白键：' + black]);

@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import type { publicActivity } from './book-illustration-source.ts';
 import { distanceLayouts } from './book-distance-tasks.ts';
 import { sortingKind } from './book-sorting-tasks.ts';
 import { timesLayouts } from './book-times-tasks.ts';
@@ -12,7 +13,7 @@ import { printedProductCount } from './book-connections.ts';
 import { activities } from './book-activity-data.ts';
 import { assignments, printedCells, type ResponseKind } from './book-reasoning.ts';
 
-export type CompiledActivity = GuideActivity & {
+export type CompiledActivity = NonNullable<ReturnType<typeof publicActivity>> & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;

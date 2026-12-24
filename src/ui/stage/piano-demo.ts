@@ -9,11 +9,6 @@ export { demoInk } from '../../schema/book-formula-ink.ts';
 type Point = [number, number];
 type Ink = Point[][];
 
-const upper = write('7×7=49（个）', [120, 218, 317, 414, 514, 593, 690, 746, 866], 41, 3, .04);
-const lower = write('5×7=35（个）', [125, 221, 319, 418, 517, 596, 695, 750, 869], 211, 3, .07);
-const white = write('49', [245, 524], 69, 10.5, .05);
-const black = write('35', [252, 527], 72, 10.5, .08);
-
 // 长笔画多留一点时间，换笔时稍停。截到线段中间时补出笔尖，长横和短弧一样连贯。
 function trace({ ink, lengths, lift, total }: ReturnType<typeof write>, fraction: number): Ink {
   if (fraction <= 0) return [];
@@ -38,9 +33,17 @@ function trace({ ink, lengths, lift, total }: ReturnType<typeof write>, fraction
   return drawn;
 }
 
-export function pianoDemo(line: PianoLine, fraction: number): { work: Ink; answers: [Ink, Ink] } {
-  const work = line === 'white' ? trace(upper, fraction) : [...upper.ink, ...trace(lower, line === 'black' ? fraction : 1)];
-  const answers: [Ink, Ink] = line === 'answer'
-    ? [trace(white, fraction * 2), trace(black, fraction * 2 - 1)] : [[], []];
-  return { work, answers };
+// 两到九组的两个积都是两位数，同一题的每一帧共用四份笔迹和笔长。
+export function pianoDemo(octaves: number) {
+  const whites = String(7 * octaves), blacks = String(5 * octaves);
+  const upper = write('7×' + octaves + '=' + whites + '（个）', [120, 218, 317, 414, 514, 593, 690, 746, 866], 41, 3, .04);
+  const lower = write('5×' + octaves + '=' + blacks + '（个）', [125, 221, 319, 418, 517, 596, 695, 750, 869], 211, 3, .07);
+  const white = write(whites, [245, 524], 69, 10.5, .05);
+  const black = write(blacks, [252, 527], 72, 10.5, .08);
+  return (line: PianoLine, fraction: number): { work: Ink; answers: [Ink, Ink] } => {
+    const work = line === 'white' ? trace(upper, fraction) : [...upper.ink, ...trace(lower, line === 'black' ? fraction : 1)];
+    const answers: [Ink, Ink] = line === 'answer'
+      ? [trace(white, fraction * 2), trace(black, fraction * 2 - 1)] : [[], []];
+    return { work, answers };
+  };
 }

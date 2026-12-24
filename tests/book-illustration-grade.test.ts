@@ -15,7 +15,7 @@ const cases: Example[] = [
   ['74-1.3', '123-3', { factor: 8, leaves: [2, 3, 4, 5, 6], flowers: [24, 16, 48, 32, 40] }, [1, 0, 3, 4, 2]],
   ['74-2', '123-4', { card: [3, 8], method: '新卡片' }, [24]],
   ['76-1.1', '123-5', { facts: Array(12).fill([6, 9]) }, Array(12).fill(54)],
-  ['76-1.2', '123-6', {}, [49, 35]],
+  ['76-1.2', '123-6', { diagram: { octaves: 4 } }, [28, 20]],
   ['76-1.3', '123-7', {}, [32, 32, 25]],
   ['76-1.4', '123-8', { pairs: [[4, 2], [5, 4], [7, 6]] }, [2, 5, 4, 5, 6]],
   ['76-1.5', '123-9', { jumps: [[12, 4], [40, -5]] }, [16, 20, 24, 28, 35, 30, 25, 20, 15, 10, 5]],
@@ -40,6 +40,9 @@ for (const [old, zone, change] of [...cases, ...quantities]) {
   plan.groups = plan.groups.map((row, i) => row.map((_, j) => zone + '-' + i + '-' + j));
   activities[zone] = Object.assign(plan, { page, printed: 117, badge: '16' }, change);
 }
+const { compileActivity } = await import('../src/memory/textbook-activity-index.ts');
+const { pageGuide } = await import('../src/schema/book-page-steps.ts');
+const { pageGesture } = await import('../src/ui/stage/book-page-gesture.ts');
 const { parseZonePack } = await import('../src/memory/textbook-pack.ts');
 const { illustrationInk, illustrationPlan } = await import('../src/schema/book-illustration.ts');
 const { pageParts, encodeOral, lessonExtras } = await import('../src/schema/book-squares.ts');
@@ -59,7 +62,19 @@ for (const [old, zone, , answers] of cases) {
   const { kind, box, teacher, regions, explanation } = structuredClone(source.find(z => z.id === old)!);
   assert.ok(teacher && explanation);
   const { page: _page, starts, kind: _kind, method, ...activity } = illustrationPlan(zone)!;
-  teacher.activity = GuideActivitySchema.parse(activity);
+  const { diagram: _diagram, ...sourceActivity } = 'diagram' in activity ? activity : { ...activity, diagram: undefined };
+  teacher.activity = GuideActivitySchema.parse(sourceActivity);
+  if (activity.task === 'keys') {
+    const steps = explanation.methods[0].steps, tool = steps[0].tool;
+    assert.ok(tool?.kind === 'mark');
+    tool.items.length = 4;
+    for (const step of steps) if (step.light && step.light.length > 4) step.light.length = 4;
+    const guide = pageGuide(zone, 0, drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit)));
+    assert.ok(guide?.kind === 'keys' && guide.octaves === 4);
+    const swipe = pageGesture(guide, guide.frames[4])!;
+    assert.equal(swipe.action.from[0], swipe.area.right / 8);
+    assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
+  }
   if (activity.task === 'cards') {
     teacher.prep![0].method = method;
     explanation.methods[0].id = method;
@@ -81,6 +96,8 @@ for (const [old, zone, , answers] of cases) {
     write.text = String(answers[index]);
   }
   const q: Zone = { id: zone, label: method, kind, box, teacher, regions, explanation };
+  explanation.follow = drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit));
+  assert.deepEqual(compileActivity(page, q, 117), activities[zone], zone);
   sheet.zones.push(q);
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
@@ -155,6 +172,7 @@ function context(zone: string, i = 0, progress: Omit<NonNullable<BookPracticePos
 }
 assert.match(context('123-3'), /8×2连到16/);
 assert.match(context('123-4'), /三和八的卡片/);
+assert.match(context('123-6', 0, { phase: 'multiply', step: 3 }), /已数过四组/);
 assert.match(context('123-7', 2, { phase: 'move', reviewStart: 2 }), /课本第117页第16题.*回看「第2幅」/);
 assert.match(context('123-9', 4, { phase: 'jump', step: 0 }), /从40出发，每次减5/);
 assert.match(context('123-11'), /一共几颗草莓/);

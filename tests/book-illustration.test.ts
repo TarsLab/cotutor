@@ -36,7 +36,10 @@ assert.ok(!GuideActivitySchema.safeParse({ ...variant('79-1.3'), answers: ['21']
 
 // 只传候选题稿，不登记新题号。改数以后手指仍要落在图形上，不能留下长度为零的滑动。
 function draw(id: string, change: object, part = 0) {
-  const plan = { ...bookPlan(id)!, ...variant(id, change) };
+  const { page, kind, method, starts } = bookPlan(id)!;
+  const a = variant(id, change);
+  assert.ok(a.task !== 'keys' && a.task !== 'cake' && a.task !== 'grid');
+  const plan = { page, kind, method, starts, ...a };
   return lessonDrawing('未入库的练习', plan.starts[part], plan)!;
 }
 const apples = draw('39-1', { total: 4 });

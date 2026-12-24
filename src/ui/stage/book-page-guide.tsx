@@ -141,7 +141,7 @@ function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
 function Picture({ zone, plan, ...picture }: PictureProps & { zone: string; plan: PageGuidePlan }) {
   switch (plan.kind) {
     case 'fact': return <Fact plan={plan} {...picture}/>;
-    case 'keys': return <Piano zone={zone} {...picture}/>;
+    case 'keys': return <Piano zone={zone} octaves={plan.octaves} {...picture}/>;
     case 'group': return <Group plan={plan} {...picture}/>;
     case 'jump': return <Jumps plan={plan} {...picture}/>;
   }
@@ -163,7 +163,7 @@ function PageAction({ zone, frame, plan, advance, paused }: {
 }
 
 // 换行时重置这一拍的时钟。按住提问冻结落笔位置，恢复时从原处继续。
-function PianoDemo({ zone, line, ms, paused, done }: { zone: string; line: PianoLine; ms: number; paused: boolean; done: boolean }) {
+function PianoDemo({ zone, octaves, line, ms, paused, done }: { zone: string; octaves: number; line: PianoLine; ms: number; paused: boolean; done: boolean }) {
   const [fraction, setFraction] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0);
   const elapsed = useRef(0);
   const moving = !paused && !done && fraction < 1;
@@ -180,7 +180,8 @@ function PianoDemo({ zone, line, ms, paused, done }: { zone: string; line: Piano
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [moving, ms]);
-  return <PianoPaper zone={zone} {...pianoDemo(line, done ? 1 : fraction)} />;
+  const draw = useMemo(() => pianoDemo(octaves), [octaves]);
+  return <PianoPaper zone={zone} {...draw(line, done ? 1 : fraction)} />;
 }
 
 export function PageGuide({ zone, start, voice, script, past, onNext, onReview, onProgress, onClose }: Props) {
@@ -228,8 +229,8 @@ export function PageGuide({ zone, start, voice, script, past, onNext, onReview, 
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <GuideRoll voice={voice} current={start} past={boards} ready={done} onReview={onReview}
       onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
-    {demo ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
-      <PianoDemo zone={zone} key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
+    {demo && plan.kind === 'keys' ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
+      <PianoDemo zone={zone} octaves={plan.octaves} key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
       <div className="bk-page-note">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">

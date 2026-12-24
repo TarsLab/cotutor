@@ -7,6 +7,7 @@ import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '
 import { activityProblems } from '../schema/book-activity-source.ts';
 import type { CompiledActivity } from '../schema/book-activity.ts';
 import { illustrationNotes, type IllustrationPlan } from '../schema/book-illustration.ts';
+import { publicActivity } from '../schema/book-illustration-source.ts';
 import { normalizedActivity } from '../schema/book-illustration-legacy.ts';
 import { activities } from '../schema/book-activity-data.ts';
 import { followProblems } from '../schema/book-follow.ts';
@@ -38,7 +39,9 @@ export function compileActivity(page: number, q: PackedZone, printed: number | n
   const teaching = teachingProblems(q.teacher.teaching, script);
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-  const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...normalized };
+  const source = publicActivity(normalized, script);
+  if (!source) throw new Error(q.id + '：原图教具与题型不符，请检查圈数、分组和方格形状');
+  const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
   if (plan.layout === 'illustration' && paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
   const issues = followProblems(q.id, script, plan);

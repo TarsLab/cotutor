@@ -9,7 +9,7 @@ import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
-import { pianoDemo } from '../src/ui/stage/piano-demo.ts';
+import { pianoDemo as drawKeyboard } from '../src/ui/stage/piano-demo.ts';
 
 // 新增同页题号不能误进方格、琴键或数列。专用教具只服务原来五道题。
 assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => pageTool('76-1.' + n)), ['fact', 'keys', 'grid', 'group', 'jump', undefined]);
@@ -96,6 +96,8 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 assert.equal(parts, 27);
 
 // 换行不清除前面的字。答句里先填白键再填黑键，已写好的数字不动。
+const pianoDemo = drawKeyboard(7);
+assert.notDeepEqual(drawKeyboard(4)('answer', 1).answers, pianoDemo('answer', 1).answers);
 const first = pianoDemo('white', 1), both = pianoDemo('black', 1), full = pianoDemo('answer', 1);
 assert.deepEqual(pianoDemo('white', 0), { work: [], answers: [[], []] });
 assert.deepEqual(first, pianoDemo('black', 0));

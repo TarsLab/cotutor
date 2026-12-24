@@ -24,6 +24,7 @@ import { count, multiplicationFact, num } from '../../schema/book-lesson-story.t
 import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
+import { publicActivity } from '../../schema/book-illustration-source.ts';
 import { hasLegacyIllustration, normalizedActivity } from '../../schema/book-illustration-legacy.ts';
 import { illustrationField } from '../illustration-ink.ts';
 import { illustrationAnswers, illustrationRow } from './book-illustration-grade.ts';
@@ -355,8 +356,9 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   if (!method?.steps.length) return;
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
   if (q.teacher?.activity) {
-    if (!q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length ||
-        !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...normalizedActivity(zone, q.teacher.activity) })) return;
+    if (!q.explanation || !q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length) return;
+    const source = publicActivity(normalizedActivity(zone, q.teacher.activity), q.explanation);
+    if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' ||
       (config.layout === 'illustration' && !hasLegacyIllustration(zone)) || q.teacher?.feedback) return;
   const writes = () => method.steps.flatMap(s => s.write ?? []);

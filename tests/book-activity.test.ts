@@ -12,6 +12,7 @@ import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradeSquares, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
 import { blankSizes } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityPlan } from '../src/schema/book-activity.ts';
+import { isBookCellId } from '../src/schema/regions.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, lessonExtras, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -78,6 +79,17 @@ for (const zone of zones) {
   delete q.teacher!.activity;
   assert.equal(squareRule(sheet, zone), undefined, '旧稿不接到新交互');
 }
+
+// 附卷没有原书区域来约束格名，编译时也要拒绝写字接口无法接收的键。
+const unwritable = make('42-3').zones[0];
+for (const id of ['42-3.1-附0', '答'.repeat(42), '-空']) {
+  unwritable.teacher!.activity!.groups[0][0] = id;
+  assert.match(activityProblems(unwritable).join(), /格名不能保存原笔/);
+  assert.equal(isBookCellId('47.' + id), false);
+}
+assert.ok(isBookCellId('47.42-3-1-附0'));
+assert.ok(isBookCellId('47.' + '𠀀'.repeat(41)));
+assert.equal(isBookCellId('47-42-3-1-附0'), false);
 
 const bad = make('42-3').zones[0];
 const activity = bad.teacher!.activity!;

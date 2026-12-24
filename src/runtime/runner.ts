@@ -60,7 +60,7 @@ import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } fro
 import { bookGuideContext, cutPracticeFocus, cutPracticeNote, gardenOffer, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { practiceReply, practiceTurn, type PracticeHistory, type PracticeTurn } from './context/book-practice-reply.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
-import { BookCutActionSchema, BookInkEditSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
+import { isBookCellId, BookCutActionSchema, BookInkEditSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -205,8 +205,6 @@ export { BOOK_SHOT_B64_MAX };
 
 /** 课本索引的缓存(相对 workspace 根;能重新生成,不进备份) */
 const BOOK_CACHE = '.cotutor/textbooks';
-/** 课本格子的 id:<PDF 页>.<作答区 id>(规则出的是第几格;编程助手量的起了名字,字母、数字、汉字、连字符,同分块) */
-const CELL_ID = /^\d{1,4}\.[\p{L}\p{N}][\p{L}\p{N}-]{0,40}$/u;
 /** 课本上揭开的(盖住的算式)最多几个字:同 [[盖 …]] 一处的上限 */
 const BOOK_MARK_CHARS = 12;
 /** 孩子还没挪过窗(舞台挪停了才报 view):当他在看第一页,给老师的照它给 */
@@ -677,7 +675,7 @@ export class Runner {
       const paper = b.id === PIANO_WORK || b.id === SQUARES_WORK;
       const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
         && (paper ? paperPoint(p[0], p[1]) : p.every(n => n >= 0 && n <= CELL_UNIT));
-      if (typeof b.id !== 'string' || !CELL_ID.test(b.id) || !strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
+      if (typeof b.id !== 'string' || !isBookCellId(b.id) || !strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
       const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
       if (!after) return null;
       const model = typeof b.text === 'string' && b.text.length <= 4 && b.text.trim() ? b.text.trim() : undefined;

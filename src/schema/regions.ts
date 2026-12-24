@@ -18,7 +18,17 @@ export type PermilleBox = z.infer<typeof PermilleBoxSchema>;
 export type PermillePoint = z.infer<typeof PermillePointSchema>;
 
 /** id:字母、数字、汉字、连字符,一页(练习册是一册)里不重复(作答区和物件共用一个空间) */
-export const regionId = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}-]*$/u);
+const regionName = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
+export const regionId = z.string().regex(regionName);
+
+/** 课本原笔以「PDF 页号.作答区」为键。附卷的格名也要能经同一通道保存。 */
+export function isBookCellName(name: string) {
+  return regionName.test(name) && Array.from(name).length <= 41;
+}
+export function isBookCellId(id: string) {
+  const match = /^\d{1,4}\.(.+)$/u.exec(id);
+  return !!match && isBookCellName(match[1]);
+}
 
 /**
  * 作答区是哪一种,孩子在里面怎么作答、服务端怎么读他的笔:

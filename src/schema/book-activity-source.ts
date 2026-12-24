@@ -11,6 +11,7 @@ import { divisionPositions, studyTasks } from './book-study.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
+import { isBookCellName } from './regions.ts';
 import { assignments, printedCells, tasks } from './book-reasoning.ts';
 
 const position = z.number().min(0).max(1000);
@@ -142,6 +143,7 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
+  if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');
   const crossesGroups = (indices: number[]) => {
     if (a.layout === 'lotus' || a.layout === 'connections' || (a.layout === 'practice' && a.task === 'homes') ||
         ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson') && !indices.length) ||

@@ -3,36 +3,47 @@
  * 图里的数表示一堆实物的个数。题面只给遮住的位置和已经印好的数。
  */
 import { matchBoard } from './book-practice.ts';
+import type { SharingMaterial } from './book-sharing-source.ts';
 
-export const candyGroups = [[3, 3, 3], [2, 2, 1], [2, 2, 4], [4, 4]];
-export const cucumberGroups = [[2, 1, 3, 2], [2, 2, 2, 2], [4, 4]];
-export const fruitExtras = [{ row: 1, expression: '8÷4' }, { row: 0, expression: '6÷3' }];
-export const fruitMatch = matchBoard([
-  ['6 个菠萝平均放在 2 个盘子里', '6÷2'], ['8 个石榴，每 2 个一组', '8÷2'],
-], [fruitExtras[0].expression, 1, 0, fruitExtras[1].expression]);
-export const { sources: fruitSources, targets: fruitExpressions } = fruitMatch;
-export const translatePrompts = ['12 个三角形，每 2 个一份，可以分成几份？', '被除数是 30，除数是 5，商是几？', '25 里面有几个 5？'];
-export const operatorRows: [number, number, number][] = [
-  [12, 4, 3], [18, 6, 3], [16, 4, 4],
-  [24, 6, 18], [25, 5, 30], [6, 4, 24],
-  [20, 5, 4], [3, 3, 9], [15, 3, 5],
-];
-export const coveredExpressions = ['12÷□=3', '□÷3=6', '16÷4=□', '□×5=20', '6×□=36', '2×□=10'];
-export const flowerPrompts = [
-  '每个花瓶插 5 枝芍药花，4 个花瓶插多少枝？',
-  '10 枝芍药花平均插在 2 个花瓶里，每个花瓶插几枝？',
-  '10 枝芍药花插在 2 个花瓶里，一个花瓶插 6 枝，另一个花瓶插几枝？',
-];
-export const boneMatch = matchBoard([
-  ['6÷3=2（根）', '平均每只小狗吃了几根？'], ['15−6=9（根）', '还剩几根？'], ['15÷3=5（根）', '平均每只小狗分几根？'],
-], [2, 0, 1]);
-export const { sources: boneExpressions, targets: boneQuestions } = boneMatch;
+export type Pair = [number, number];
+export type MatchMaterial = SharingMaterial['fruit' | 'bones'];
 
-export function operatorFor([a, b, value]: [number, number, number]) {
-  const results = [a + b, a - b, a * b, a / b];
-  const matches = (['+', '−', '×', '÷'] as const).filter((_, i) => results[i] === value);
-  if (matches.length !== 1) throw new Error('填符号的算式应当有唯一解');
-  return matches[0];
+export function fruitExpressions(m: { pineapples: Pair; pomegranates: Pair }) {
+  const by = ([a, b]: Pair) => a + '÷' + b;
+  return [by(m.pineapples), by(m.pomegranates), ...fruitExtras(m).map(x => x.expression)];
+}
+
+// 先讲石榴的另一种问法，再讲菠萝。入口顺序和纸上备选项的位置互相独立。
+export function fruitExtras(m: { pineapples: Pair; pomegranates: Pair }) {
+  const inverse = (row: number, [a, b]: Pair) => ({ row, expression: a + '÷' + (a / b) });
+  return [inverse(1, m.pomegranates), inverse(0, m.pineapples)];
+}
+
+export function sharingBoard(m: MatchMaterial) {
+  if ('pineapples' in m) {
+    const [n, plates] = m.pineapples, [k, each] = m.pomegranates;
+    const [a, b] = fruitExpressions(m);
+    return matchBoard([
+      [n + ' 个菠萝平均放在 ' + plates + ' 个盘子里', a],
+      [k + ' 个石榴，每 ' + each + ' 个一组', b],
+    ], m.expressions);
+  }
+  const { total, eaten, dogs, questions } = m;
+  const labels = { share: '平均每只小狗分几根？', ate: '平均每只小狗吃了几根？', left: '还剩几根？' };
+  const divide = (n: number) => n + '÷' + dogs + '=' + n / dogs + '（根）';
+  return matchBoard([
+    [divide(eaten), labels.ate], [total + '−' + eaten + '=' + (total - eaten) + '（根）', labels.left],
+    [divide(total), labels.share],
+  ], questions.map(k => labels[k]));
+}
+
+export function isEqualShare(piles: number[], parts?: number) {
+  return (parts === undefined || piles.length === parts) && new Set(piles).size === 1;
+}
+
+export function flowerEquations({ each, vases, total, parts, first }: SharingMaterial['flowers']) {
+  return [each + '×' + vases + '=' + each * vases, total + '÷' + parts + '=' + total / parts,
+    total + '−' + first + '=' + (total - first)];
 }
 
 export function coveredNumber(expression: string) {

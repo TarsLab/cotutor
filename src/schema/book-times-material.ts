@@ -1,24 +1,71 @@
 /**
- * 表内乘法的印刷题面。跟学、答卷与家庭服务从同一组条件取数，卡片按读题顺序排列。
- * 口诀表中的空用下划线标出，横线前后的文字是书上已经印好的部分。
+ * 表内乘法的公开材料如何读。制稿、舞台和批改共用这里的算式和表格次序。
+ * 连线按同数连加的含义配对，过河按积配对，不能把两种卡片都按得数分组。
  */
-export const houseCards = ['3+3', '6+6+6+6', '乘数是6和4', '5乘3', '5+5+5', '3+3+5', '6+4', '3+2'];
-export const houseLabels = ['3×2', '6×4', '5×3', '不连'];
-export const riverAnimals = ['小马', '小猴', '小羊', '松鼠'];
-export const riverTotals = [20, 16, 12, 8];
-export const riverStones = ['四五二十', '5×4', '4×4', '3×4', '二四得八', '四四十六', '4×5', '4个4相加', '三四十二', '4×2', '4×3', '2×4'];
-export const mixedExpressions = ['3×6', '1×6', '6×6', '6×4', '4×3', '3×5', '5×2', '6×2', '6×5', '2×6+5', '3×6−7', '4×6−8'];
-export const familyExpressions = ['6×3+6', '6×4+6', '6×2+6', '6×5−6', '6×6−6', '6×4−6', '6×4', '6×5', '6×3'];
-export const chainExpressions = ['6×3−8', '5×4+30', '4×4+12', '5×3+9', '6×6+6', '4×6−4'];
-export const signRows: [number, number, number][] = [[3, 3, 6], [3, 3, 9], [4, 3, 12], [2, 6, 12], [5, 6, 30], [6, 4, 2]];
-export const rhymeRows = [
-  ['_'], ['一二_', '二二_'], ['一三_', '二三_', '三三_'],
-  ['一四_', '二四_', '三四_', '_四_'],
-  ['一五_', '_五_', '_五_', '_五_', '_'],
-  ['_六_', '_六_', '_六_', '_六_', '_', '_'],
-];
-export const priceTags: Record<'stationery' | 'paint' | 'food', [string, number][]> = {
-  stationery: [['自动铅笔', 3], ['笔袋', 6], ['橡皮', 2], ['日记本', 5]],
-  paint: [['水彩笔', 4], ['水彩笔', 5], ['水彩笔', 6]],
-  food: [['煮玉米', 5], ['鸡蛋饼', 6], ['小米粥', 4]],
-};
+import { multiplicationFact } from './book-lesson-story.ts';
+import type { TimesMaterial } from './book-times-source.ts';
+
+export type Pair = [number, number];
+export const sequence = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+export const sumOf = (a: number, n: number) => Array<string>(n).fill(String(a)).join('+');
+export const addition = (a: number, n: number) => sumOf(a, n) + '=' + a * n;
+export const productOf = (a: number, n: number) => a + '×' + n + '=' + a * n;
+export const stepSum = (a: number, n: number) => (n - 1) * a + '+' + a + '=' + a * n;
+export const bySize = ([a, b]: Pair): Pair => a > b ? [a, b] : [b, a];
+
+export function houseTarget({ cards, labels }: TimesMaterial['houses'], index: number) {
+  const card = cards[index], terms = card.split('+');
+  const pair = /^(?:乘数是(\d)和(\d)|(\d)乘(\d))$/.exec(card);
+  const factors = pair ? [pair[1] ?? pair[3], pair[2] ?? pair[4]]
+    : terms.length > 1 && terms.every(t => t === terms[0]) ? [terms[0], terms.length] : undefined;
+  if (!factors) return labels.length - 1;
+  const [a, b] = factors;
+  const target = labels.findIndex(s => s === a + '×' + b || s === b + '×' + a);
+  return target < 0 ? labels.length - 1 : target;
+}
+
+function stoneValue(card: string) {
+  const pair = /^(?:([1-9])×([1-9])|([1-9])个([1-9])相加)$/.exec(card);
+  if (pair) return Number(pair[1] ?? pair[3]) * Number(pair[2] ?? pair[4]);
+  const digits = '零一二三四五六七八九';
+  const a = digits.indexOf(card[0]), b = digits.indexOf(card[1]);
+  if (a > 0 && b > 0 && multiplicationFact(a, b) === card) return a * b;
+}
+
+export function riverRoutes({ stones, totals }: { stones: string[]; totals: number[] }): number[][] {
+  const values = stones.map(stoneValue);
+  return totals.map(n => values.flatMap((value, i) => value === n ? [i] : []));
+}
+
+// 混合算式允许键盘减号和排版减号。卡片展示、制稿校对和交卷计算共用同一拆法。
+export function timesExpression(expr: string) {
+  const [a, b, c = 0] = expr.split(/[×+−-]/).map(Number);
+  const sign = expr.includes('+') ? '+' : '−';
+  return { a, b, c, sign, result: a * b + (sign === '+' ? c : -c) };
+}
+
+export function familyExpressions({ each: a, counts }: TimesMaterial['families']) {
+  return [...counts.map(n => a + '×' + (n - 1) + '+' + a),
+    ...counts.map(n => a + '×' + (n + 1) + '−' + a), ...counts.map(n => a + '×' + n)];
+}
+
+export const printedProduct = (printed: Pair[], row: number, col: number) =>
+  printed.some(([r, c]) => r === row && c === col);
+export function tableEntries({ printed }: TimesMaterial['table']) {
+  // 每行先看规律，随后逐格填写。观察步骤没有答格。
+  return sequence(6).flatMap(r =>
+    [0, ...sequence(6).filter(c => !printedProduct(printed, r, c))].map(c => [r, c] as Pair));
+}
+
+export function primerRows({ factor, factors, counts }: TimesMaterial['twos']) {
+  const start = counts.filter(n => n > 1).length;
+  return factors.map((n, i) => ({ n, g: start + i, square: n === factor }));
+}
+
+export function partCounts({ parts }: TimesMaterial['frogs'], n: number) {
+  return parts.map(([, each]) => each * n);
+}
+
+export function wordParts({ words }: TimesMaterial['forest'], i: number) {
+  return words.slice(0, i + 1).flatMap(([, points]) => points);
+}

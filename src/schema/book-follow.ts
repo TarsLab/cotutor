@@ -1,22 +1,22 @@
 /**
  * 把题稿的跟学文字配到教具上。制作、审稿和安装都要先核对触点和手势，
- * 避免某一问加减一步后，下一问念出错位的词。旧包没有 follow，仍使用原播放器。
+ * 避免某一问加减一步后，下一问念出错位的词。家庭服务在旧包缺稿时按课补齐。
  */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
 import { bookPlan } from './book-activity.ts';
 import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
 import { gridCues, gridCueCounts } from './book-grid-voice.ts';
 import { lessonDrawing, lessonFrames } from './book-lesson-steps.ts';
-import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
+import { pageGuide, pageLayout, pageProblem, pageTool } from './book-page-steps.ts';
+import { SQUARES_ZONE } from './book-squares.ts';
 
 type Entry = BookFollow['entries'][number];
 
-// 迁移已有题稿时把原播放器使用的文字导出一次。新词不由应用重新生成。
+// 旧包开课和导出兼容稿共用同一个转换。新题的讲词始终以题稿为准。
 export function initialFollow(zone: string, script: BookExplanation): BookFollow {
-  const entries = PAGE_STARTS[zone].map((start, i): Entry => {
+  const entries = bookPlan(zone)!.starts.map((start, i): Entry => {
     const hit = script.methods[0].steps[start].hit!;
-    if (zone === SQUARES_ZONE) return { kind: 'grid', hit, cues: [...gridCues[i]] };
+    if (zone === SQUARES_ZONE && pageTool(zone) === 'grid') return { kind: 'grid', hit, cues: [...gridCues[i]] };
     const page = pageGuide(zone, start);
     if (page) return { kind: 'page', hit, frames: page.frames.flatMap(f =>
       'speech' in f ? [{ phase: f.phase, speech: f.speech, ms: f.ms }] : []) };
@@ -43,12 +43,13 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     const start = starts[i];
     const mismatch = '跟学触点或画面不符：' + entry.hit;
     if (entry.hit !== steps[start].hit) return [mismatch];
-    if (zone === SQUARES_ZONE) {
-      if (plan.layout !== 'custom' || entry.kind !== 'grid' || starts.length !== gridCueCounts.length ||
-          entry.cues.length !== gridCueCounts[i]) return ['方格图的跟学分句数不符'];
+    if (plan.layout === 'illustration' && plan.task === 'grid') {
+      const counts = gridCueCounts(plan.diagram);
+      if (entry.kind !== 'grid' || starts.length !== counts.length ||
+          entry.cues.length !== counts[i]) return ['方格图的跟学分句数不符'];
       continue;
     }
-    const page = plan.layout === 'custom' && pageLayout(zone, i);
+    const page = pageLayout(zone, i, plan);
     if (page) {
       if (entry.kind !== 'page') return [mismatch];
       const issue = pageProblem(page, entry);

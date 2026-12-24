@@ -7,11 +7,11 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { bookIndex } from '../../memory/textbook-pdf.ts';
-import { questionText } from '../../memory/textbook-questions.ts';
+import { questionPage, questionText } from '../../memory/textbook-questions.ts';
 import { synthesize } from '../../media/tts.ts';
 import type { BookExplanation } from '../../schema/book-explanation.ts';
-import { pageCues } from '../../schema/book-grid-voice.ts';
-import { pageNumber, SQUARES_SOURCE, type PaperFeedback } from '../../schema/book-squares.ts';
+import { followCues, pageCues } from '../../schema/book-grid-voice.ts';
+import { SQUARES_SOURCE, type PaperFeedback } from '../../schema/book-squares.ts';
 import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import type { RouteResult } from './app.ts';
@@ -39,12 +39,16 @@ async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
   if (!q.has('b') && !q.has('generation')) return pageCues(zone, Number(start))[Number(cue)];
   // 与 /guide 绑定同一代。取不到时保留画面节拍，不能在换版后念到另一份讲词。
   const b = q.get('b'), generation = q.get('generation');
-  if (!b || !generation || !pageNumber(zone)) return;
+  if (!b || !generation || !zone) return;
   const index = await bookIndex(ws.paths.textbooks, join(ws.root, '.cotutor', 'textbooks'), b, 'installed', generation);
   if (index?.sha256 !== SQUARES_SOURCE) return;
-  const json = await questionText(ws.root, index, pageNumber(zone), zone);
-  const script = json && (JSON.parse(json) as BookExplanation).follow;
-  if (script) return pageCues(zone, Number(start), script)[Number(cue)];
+  const page = await questionPage(index, zone);
+  if (!page) return;
+  const json = await questionText(ws.root, index, page, zone);
+  if (!json) return;
+  const { methods, follow } = JSON.parse(json) as BookExplanation;
+  const starts = methods[0].steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  if (follow) return followCues(follow, starts, Number(start))[Number(cue)];
 }
 
 export async function gridVoice(ws: Workspace, q: URLSearchParams): Promise<RouteResult> {

@@ -225,10 +225,11 @@ async function shopping() {
     ['food', '买一张蛋饼和一杯粥共多少元？', '20-6-4', false],
     ['food', '买一根玉米和一杯小米粥共多少元？', '5+4', false],
   ];
-  const breakfast = timesProblem('food', 0)?.matches!;
+  const plans = { food: timesLessonPlan('27-1.5')!, stationery: timesLessonPlan('26-2')!, paint: timesLessonPlan('27-1.1')! };
+  const breakfast = timesProblem(plans.food, 0)?.matches!;
   assert.ok(breakfast('20元可以买几杯小米粥？', '20÷4', '杯', 0));
   assert.equal(breakfast('20元可以买几杯小米粥？', '20÷4', '张', 0), false);
-  for (const [task, text, expr, ok] of cases) assert.equal(timesProblem(task, 0)?.matches?.(text, expr, '元', 0), ok, text);
+  for (const [task, text, expr, ok] of cases) assert.equal(timesProblem(plans[task], 0)?.matches?.(text, expr, '元', 0), ok, text);
 }
 
 try {

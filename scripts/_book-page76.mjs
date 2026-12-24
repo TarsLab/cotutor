@@ -5,7 +5,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PAGE_FACTS, PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
+import { illustrationPlan } from '../src/schema/book-illustration.ts';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import { pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
 import { breakGesture, checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
@@ -149,7 +151,8 @@ async function pianoLayout(root, groups, expected, previous) {
         row.querySelector('.bk-piano-' + key)?.innerText.trim() || '')),
     };
   });
-  assert.match(state.title, /7个白键.*5个黑键.*7组/);
+  const { badge, heading } = illustrationPlan('76-1.2');
+  assert.equal(state.title, (badge + heading).replace(/\s/g, ''), '跟学和答卷使用本次安装的题干');
   assert.deepEqual(state.keys, Array(groups).fill(12));
   const [title, piano, first, second, third] = state.anchors;
   assert.ok(state.anchors.every(r => r.width && r.height) && title.y + title.height <= piano.y + 1 &&
@@ -267,7 +270,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
       } else assert.equal(await eraser.isVisible(), false, '琴键示范结束，自己的白纸上还没写过字');
       const avatar = await page.locator('#cv-hold').boundingBox();
       if (avatar) assert.ok(Math.abs(avatar.x + avatar.width / 2 - (sendBox.x + sendBox.width / 2)) < 22 && avatar.y + avatar.height <= sendBox.y + 1);
-      assert.doesNotMatch(await pad.innerText(), /49|35|\d\s*×|每组|组数|总数/);
+      // 题干里可以写“每组”。讲解表头只能出现在跟学中，答卷的其他区域不能带过来。
+      const text = await pad.innerText();
+      assert.doesNotMatch(text, /49|35|\d\s*×/);
+      assert.doesNotMatch(text.replace(await pad.locator('.bk-piano-question').innerText(), ''), /每组|组数|总数/);
       if (!savedWork) assert.equal(await pad.locator('.bk-piano-work path, .bk-page-field path, .bk-piano-marks path').count(), 0,
         '不把示范算式、得数或圈画带入作答');
     } else {
@@ -534,7 +540,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   // 接讲只保留已经完成的示范。每一格只划一次，跨到数列第二行时从新的起点开始。
   const following = async (n, i) => {
-    const starts = PAGE_STARTS[zone(n)];
+    const starts = bookPlan(zone(n)).starts;
     await guide.locator('.bk-roll-current[data-start="' + starts[i] + '"] .bk-page-action').waitFor({ timeout: 14000 });
     await checkGuideActions(guide);
     const past = guide.locator('.bk-roll-past');
@@ -545,9 +551,10 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await start(1, 0);
     await swipe(0, 'right', '口算先试反向', true);
     await swipe(0, 'right', '口算数两列');
-    for (let i = 1; i < PAGE_FACTS.length; i++) {
+    const facts = illustrationPlan(zone(1)).facts;
+    for (let i = 1; i < facts.length; i++) {
       await following(1, i);
-      const [a, b] = PAGE_FACTS[i - 1];
+      const [a, b] = facts[i - 1];
       const done = await guide.locator('.bk-roll-past .bk-page-equation').last().innerText();
       assert.equal(done.replace(/\s+/g, ''), a + '×' + b + '=' + (a * b));
       await swipe(0, 'right', '口算第' + (i + 1) + '空');
@@ -635,7 +642,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
     await send(4, 2, '右栏');
     await start(5, 0);
     await swipe(0, 'right', '往前加七');
-    for (let i = 1; i < PAGE_STARTS[zone(5)].length; i++) {
+    for (let i = 1; i < bookPlan(zone(5)).starts.length; i++) {
       await following(5, i);
       if (i < 4) await swipe(i, 'right', '接着加七' + i);
       else await swipe(i - 4, 'left', '换行减八' + (i - 3));

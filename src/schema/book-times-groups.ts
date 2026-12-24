@@ -4,6 +4,7 @@
  */
 import { num, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout } from './book-lesson-layout.ts';
+import type { TimesMaterial } from './book-times-source.ts';
 import type { ShareItem } from './book-sharing-lesson.ts';
 
 export type TimesItem = ShareItem | '乘客' | '樱桃' | '小熊' | '汤圆' | '香蕉' | '盒子' | '灯' | '苹果' | '铅笔' | '书本'
@@ -75,13 +76,12 @@ export function fact(size: number, n: number, item: TimesItem = '圆片') {
   return groups(item, repeat(size, n), { direction: 'columns', demo: size === n ? 2 : 3 });
 }
 
-export function multiples(size: number, i: number) {
-  const six = size === 6, five = size === 5;
-  const firstFact = size < 4 ? 0 : size === 4 ? 3 : 5;
-  if (i >= firstFact) return fact(size, i - firstFact + 1, six ? '糖葫芦' : '圆片');
+export function multiples(task: 'twos' | 'threes' | 'fours' | 'fives' | 'sixes', m: TimesMaterial['twos'], i: number) {
+  const six = task === 'sixes', five = task === 'fives';
+  const { factor, factors, counts } = m;
+  if (i >= counts.length) return fact(factor, factors[i - counts.length], six ? '糖葫芦' : '圆片');
   const item = six ? '糖葫芦' : five ? '小熊' : '汤圆';
   const direction = five ? 'piles' : six ? 'columns' : 'rows';
-  if ((five || six) && !i) return groups(item, [size], { direction });
-  const n = i + (five ? 1 : 2);
-  return groups(item, repeat(size, n), { start: n - 2, direction });
+  const n = counts[i];
+  return groups(item, repeat(factor, n), { start: Math.max(n - 2, 0), direction });
 }

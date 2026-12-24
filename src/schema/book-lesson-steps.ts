@@ -4,10 +4,12 @@
  * 示范写法只留在跟做里，独立交卷另起白纸，开放题的示范只取一种做法。
  */
 import type { PagePart, SquareProgress } from './book-squares.ts';
-import { DIVISION_INPUTS, DIVISION_MISSING } from './book-division.ts';
+import { cardLines, machineTerms, missingTerm } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
 import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
-import { legacyWords } from './book-lesson-v36.ts';
+import { legacyBook } from './book-legacy.ts';
+import type { CakeMaterial } from './book-figure-material.ts';
+import { missingFactor, type CakeDiagram, type IllustrationPlan } from './book-illustration.ts';
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
 import { wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackLayoutSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
@@ -19,6 +21,7 @@ import { timesLessonLayoutSteps, type TimesLessonPicture } from './book-times-le
 import { sharingLessonLayoutSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
 import { relationLayoutSteps, type RelationPicture } from './book-relation-steps.ts';
 import { practiceLayoutSteps, type PracticePicture } from './book-practice-steps.ts';
+import { overview } from './book-study.ts';
 import { studyLayoutSteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
 import { connectionReveal, connectionLayoutSteps, type ConnectionPicture } from './book-connections-steps.ts';
@@ -31,7 +34,7 @@ export { multiplicationFact } from './book-lesson-story.ts';
 export type DivisionPicture =
   | { kind: 'array'; rows: number; cols: number; vertical: boolean; turn: boolean; item: 'square' | 'disc' | 'dot';
       lines: { prompt: string; answer: string; reveal: number; pick?: boolean }[] }
-  | { kind: 'machine'; total: number; each: number }
+  | { kind: 'machine'; total: number; each: number; first: boolean }
   | { kind: 'formula'; a: number; b: number; fact: string; equations: string[] };
 export type LessonPicture =
   | ConnectionPicture
@@ -52,13 +55,14 @@ export type LessonPicture =
   | MultiplesPicture
   | ReasoningPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
-  | { kind: 'berries' }
+  | { kind: 'berries'; groups: number; each: number }
   | { kind: 'columns'; each: number; groups: number }
-  | { kind: 'week'; weeks: number }
-  | { kind: 'lotus'; index: number }
-  | { kind: 'cards' }
-  | { kind: 'petals'; factor: number }
-  | { kind: 'objects'; item: 'fish' | 'wall' | 'cake'; groups: number };
+  | { kind: 'week'; weeks: number; columns: string[]; days: number }
+  | { kind: 'lotus'; index: number; factor: number; leaves: number[]; flowers: number[] }
+  | { kind: 'cards'; example: [number, number] }
+  | { kind: 'petals'; factor: number; center: number; factors: number[] }
+  | { kind: 'objects'; item: 'fish' | 'wall' | 'dots'; groups: number; each: number; unit: string }
+  | ({ kind: 'objects'; item: 'cake'; material: CakeMaterial } & CakeDiagram);
 
 export interface LessonFrame {
   step: number;
@@ -76,41 +80,41 @@ export interface LessonFrame {
 }
 
 // 教具坐标系为 800 × 340。动作的起点和终点也供舞台摆放图形，用同一条线算手势进度。
-export const LOTUS_PRODUCTS = [21, 42, 35, 28, 14];
-export const LOTUS_FACTORS = [6, 3, 4, 2, 5];
 export const lotusX = (i: number) => 88 + 156 * i;
 export const columnX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 74;
 export const columnY = (i: number, each: number) => 148 + (i - (each - 1) / 2) * 30;
 export const weekY = (i: number) => 90 + 51 * i;
-export function petalPoint(factor: number, radius: number): Point {
-  const angle = (factor - .5) * 2 * Math.PI / 9;
+export function petalPoint(position: number, radius: number, count: number): Point {
+  const angle = (position - .5) * 2 * Math.PI / count;
   return [400 + radius * Math.sin(angle), 164 - radius * Math.cos(angle)];
 }
+export const berryX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 120;
 export const objectX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 112;
-export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * 68;
+export const sourcePitch = (total: number) => Math.min(68, 700 / total);
+export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * sourcePitch(total);
+export const trayPitch = (each: number, groups: number) => Math.min(62, (720 / groups - 14) / each - 5);
 export const trayX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * (720 / groups);
 
-function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round') {
-  const apple = item === 'apple', brush = item === 'brush', pack = by === 'pack';
-  const groups = brush ? 5 : apple && !pack ? 2 : 3, each = pack || brush ? 2 : 3;
-  const total = groups * each;
+function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round', total: number, groups: number) {
+  const apple = item === 'apple', pack = by === 'pack', each = total / groups;
   const plan = layout({ kind: 'share', item, each, groups, by });
   const turns = pack ? groups : each, batch = pack ? each : groups;
   for (let i = 0; i < turns; i++) {
-    // 给两只熊分一轮时，指尖跟着其中一个苹果落到它所在的盘子，避开两盘的接缝。
-    const bear = apple && !pack ? (i < 2 ? 0 : 1) : undefined;
+    // 给小熊分一轮时，指尖跟着其中一个苹果落到它所在的盘子，避开盘子的接缝。
+    const bear = apple && !pack ? Math.floor(i * groups / each) : undefined;
     const from: Point = [sourceX(i * batch + (bear ?? (batch - 1) / 2), total), 72];
-    const to: Point = [bear !== undefined ? trayX(bear, groups) + (i - 1) * 62 : pack ? trayX(i, groups) : 400, 228];
+    const to: Point = [bear !== undefined ? trayX(bear, groups) + (i - (each - 1) / 2) * trayPitch(each, groups) : pack ? trayX(i, groups) : 400, 228];
     plan.add('move', drag(from, to));
   }
   plan.show(2);
   return plan;
 }
 
-function berries() {
-  const plan = layout({ kind: 'berries' });
-  plan.add('count', tap(100, 150));
-  plan.add('group', swipe([220, 150], [700, 150]));
+function berries(groups: number, each: number) {
+  const plan = layout({ kind: 'berries', groups, each });
+  plan.add('count', tap(berryX(0, groups), 150));
+  const second = berryX(1, groups);
+  plan.add('group', groups === 2 ? tap(second, 150) : swipe([second, 150], [berryX(groups - 1, groups), 150]));
   plan.show(2);
   return plan;
 }
@@ -118,15 +122,15 @@ function berries() {
 function columns(each: number, groups: number) {
   const plan = layout({ kind: 'columns', each, groups });
   const first = columnX(0, groups);
-  plan.add('count', swipe([first, columnY(0, each)], [first, columnY(each - 1, each)]));
-  plan.add('group', swipe([first, 148], [columnX(groups - 1, groups), 148]));
+  plan.add('count', each === 1 ? tap(first, columnY(0, each)) : swipe([first, columnY(0, each)], [first, columnY(each - 1, each)]));
+  plan.add('group', groups === 1 ? tap(first, 148) : swipe([first, 148], [columnX(groups - 1, groups), 148]));
   plan.add('result');
   plan.show();
   return plan;
 }
 
-function calendar(weeks: number) {
-  const plan = layout({ kind: 'week', weeks });
+function calendar(weeks: number, { columns, days }: { columns: string[]; days: number }) {
+  const plan = layout({ kind: 'week', weeks, columns, days });
   for (let i = 0; i < weeks; i++) {
     plan.add('swipe', swipe([175, weekY(i)], [625, weekY(i)]));
   }
@@ -134,17 +138,17 @@ function calendar(weeks: number) {
   return plan;
 }
 
-function lotus(index: number) {
-  const factor = LOTUS_FACTORS[index], value = factor * 7;
-  const plan = layout({ kind: 'lotus', index });
+function lotus({ factor, leaves, flowers }: Extract<IllustrationPlan, { task: 'links' }>, index: number) {
+  const value = leaves[index] * factor;
+  const plan = layout({ kind: 'lotus', index, factor, leaves, flowers });
   plan.add('fact', tap(lotusX(index), 265));
-  plan.add('result', drag([lotusX(index), 225], [lotusX(LOTUS_PRODUCTS.indexOf(value)), 102]));
+  plan.add('result', drag([lotusX(index), 225], [lotusX(flowers.indexOf(value)), 102]));
   plan.show();
   return plan;
 }
 
-function cards() {
-  const plan = layout({ kind: 'cards' });
+function cards(example: [number, number]) {
+  const plan = layout({ kind: 'cards', example });
   plan.add('turn', tap(295, 158));
   plan.add('turn', tap(505, 158));
   plan.add('result');
@@ -152,22 +156,22 @@ function cards() {
   return plan;
 }
 
-function petals(factor: number) {
-  const plan = layout({ kind: 'petals', factor });
+function petals(position: number, center: number, factors: number[]) {
+  const plan = layout({ kind: 'petals', factor: factors[position - 1], center, factors });
   plan.add('fact', tap(400, 184));
-  plan.add('swipe', swipe([400, 164], petalPoint(factor, 133)));
+  plan.add('swipe', swipe([400, 164], petalPoint(position, 133, factors.length)));
   plan.show();
   return plan;
 }
 
-function objects(item: 'fish' | 'wall' | 'cake') {
-  const fish = item === 'fish', cake = item === 'cake', groups = fish ? 6 : 7;
-  const plan = layout({ kind: 'objects', item, groups });
+function objects(picture: Extract<LessonPicture, { kind: 'objects' }>) {
+  const { item, groups } = picture;
+  const plan = layout(picture);
   const first = objectX(0, groups);
   plan.add('count', tap(first, 156));
   plan.add('group', swipe([first, 156], [objectX(groups - 1, groups), 156]));
   plan.add('multiply');
-  plan.show(cake ? 2 : 1);
+  plan.show(item === 'cake' ? 2 : 1);
   return plan;
 }
 
@@ -216,10 +220,10 @@ function turnArray(rows: number, cols: number, index: number) {
   return plan;
 }
 
-function counters(index: number) {
-  const vertical = index !== 1, each = vertical ? 4 : 8, groups = 32 / each;
+function counters(rows: number, cols: number, index: number) {
+  const vertical = index !== 1, each = vertical ? rows : cols, groups = vertical ? cols : rows;
   const plan = arraySteps({
-    kind: 'array', item: 'disc', rows: 4, cols: 8, vertical, turn: false,
+    kind: 'array', item: 'disc', rows, cols, vertical, turn: false,
     lines: [question('每组 ' + each + ' 个', 1, '每组 □ 个'), question('一共 ' + groups + ' 组', 2, '一共 □ 组')],
   });
   plan.group(vertical);
@@ -335,8 +339,8 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (study) {
     if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     // 观察整表时才补出其余算式，十字的四个邻格留给后面横看和竖看的两问。
-    if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === 72) {
-      const later = new Set(study.fields.slice(73).flat());
+    if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === overview(study.material)) {
+      const later = new Set(study.fields.slice(overview(study.material) + 1).flat());
       return study.groups.flat().flatMap((id, i) => later.has(i) ? [] : [study.page + '.' + id]);
     }
     return part.cells;
@@ -362,10 +366,10 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   return part.cells.filter((_, i) => step >= picture.lines[i === 1 ? 1 : 2].reveal);
 }
 
-export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 63;
-function machine(index: number) {
-  const total = DIVISION_INPUTS[index], each = index < 4 ? 8 : 9, groups = total / each;
-  const plan = layout({ kind: 'machine', total, each });
+export const gateX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * Math.min(63, 352 / (groups - 1));
+function machine({ total, each }: { total: number; each: number }, first: boolean) {
+  const groups = total / each;
+  const plan = layout({ kind: 'machine', total, each, first });
   plan.add('move', drag([105, 165], [400, 165]));
   plan.add('group', swipe([gateX(0, groups), 165], [gateX(groups - 1, groups), 165]));
   plan.show();
@@ -374,8 +378,8 @@ function machine(index: number) {
 
 export const triangle: [Point, Point, Point] = [[221, 72], [95, 249], [347, 249]];
 function formulaCard(a: number, b: number) {
-  const total = a * b, text = multiplicationFact(a, b);
-  const equations = [product(a, b), product(b, a), quotient(total, a), quotient(total, b)];
+  const text = multiplicationFact(a, b);
+  const equations = cardLines(a, b);
   const plan = layout({ kind: 'formula', a, b, fact: text, equations });
   const [top, left, right] = triangle;
   plan.add('fact', tap(221, 165));
@@ -391,7 +395,7 @@ export function lessonFrames(zone: string, start: number, plan = bookPlan(zone))
   if (!plan) return [];
   const drawing = lessonDrawing(zone, start, plan);
   if (!drawing) return [];
-  const words = legacyWords(zone, plan, plan.starts.indexOf(start), drawing);
+  const words = legacyBook?.lesson(zone, plan, plan.starts.indexOf(start), drawing);
   return words ? legacyFrames(drawing, words) : [];
 }
 
@@ -421,39 +425,41 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
     case 'quotient': return completeFact(plan.facts[i], plan.gaps[i]);
     case 'dotFacts': return dotFacts(plan.rows, plan.cols);
     case 'array': return turnArray(plan.rows, plan.cols, i);
-    case 'meaning': return counters(i);
+    case 'meaning': return counters(plan.rows, plan.cols, i);
     case 'family': {
       const [a, b, divisor] = plan.facts[Math.floor(i / 3)];
       return relatedFacts(a, b, i % 3 === 0 ? a : i % 3 === 1 ? divisor : a * b / divisor, i % 3 === 0, false);
     }
     case 'missing': {
-      const [total, each, gap] = DIVISION_MISSING[i];
+      const { total, each, gap } = missingTerm(plan.equations[i]);
       return relatedFacts(each, total / each, each, gap, gap);
     }
-    case 'machine': return machine(i);
-    case 'game': return formulaCard(i === 0 ? 7 : 3, 9);
-    case 'custom': return customLayout(zone, i);
+    case 'machine': return machine(machineTerms(plan)[i], i < plan.machines[0].inputs.length);
+    case 'game': return formulaCard(...plan.examples[i]);
+    case 'illustration': return illustrationLayout(plan, i);
   }
 }
 
-function customLayout(zone: string, i: number) {
-  switch (zone) {
-    case '39-1': return share('apple', i === 2 ? 'pack' : 'round');
-    case '39-2': return i === 0 ? berries() : share('dot', 'round');
-    case '39-3': return share('brush', i === 2 ? 'round' : 'pack');
-    case '74-1.1': {
-      const [a, b] = [[7, 4], [4, 7], [5, 7], [7, 5], [7, 6], [6, 7]][i];
-      return columns(a, b);
+function illustrationLayout(p: IllustrationPlan, i: number) {
+  const field = p.fields[i][0];
+  switch (p.task) {
+    case 'apples': return share('apple', field ? 'pack' : 'round', p.total, field ? p.total / p.material.each : p.material.parts);
+    case 'circles': return field ? share('dot', 'round', p.dotTotal, p.material.parts) : berries(p.berryGroups, p.material.each);
+    case 'brushes': return share('brush', field ? 'round' : 'pack', p.total, field ? p.material.parts : p.total / p.material.each);
+    case 'products': return columns(...p.facts[field]);
+    case 'calendar': return calendar(p.weeks[field ? 1 : 0], p.material);
+    case 'links': return lotus(p, field);
+    case 'cards': return cards(p.example);
+    case 'petals': return petals(field + 1, p.factor, p.material.factors);
+    case 'objects': {
+      const { icon, each, unit } = p.material.sets[i];
+      return objects({ kind: 'objects', item: icon, each, unit, groups: p.counts[i] });
     }
-    case '74-1.2': return calendar(i === 2 ? 3 : 2);
-    case '74-1.3': return lotus(i);
-    case '74-2': return cards();
-    case '79-1.1': return petals(Math.max(1, i));
-    case '79-1.2': return objects(i === 0 ? 'fish' : 'wall');
-    case '79-1.3': return objects('cake');
-    case '79-1.4': {
-      const [each, groups] = [[9, 7], [3, 7], [7, 8], [6, 6], [5, 8], [8, 9]][i];
-      return columns(each, groups);
+    case 'cake': return objects({ kind: 'objects', item: 'cake', ...p.diagram, material: p.material });
+    case 'missing': {
+      const pair = missingFactor(p.equations[field]);
+      if (pair) return columns(pair.each, pair.groups);
+      return;
     }
   }
 }

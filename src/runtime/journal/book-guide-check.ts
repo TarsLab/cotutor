@@ -2,6 +2,8 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { legacyRelation } from '../../schema/book-relation-source.ts';
+import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
 import { GUIDE_MIN_VERSION, memberCompatible, zonesKidPage, type PackedZone, type Zone, type ZonePack } from '../../schema/index.ts';
@@ -11,19 +13,35 @@ import { pageParts } from '../../schema/book-squares.ts';
 import { squareContext } from '../context/book-teaching.ts';
 import { squareRule, guideOnly } from './book-grade-rules.ts';
 
-// 0.6.1 可以读普通讲解，但不能识别整册数学的互动配置和跟学帧，也不认识语文的跟学与自己做。
+// 播放器要同时认识题型和跟学帧。语文的跟学与自己做从 0.6.5 起才认识。嵌套小问也能提高整包门槛。
 export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: string) {
   const math = interactiveMath(content);
-  if (math) checkBookActivities(content);
-  const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.prose || q.children?.some(hasFollow));
-  const minimum = math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
+  const dynamic = math && checkBookActivities(content).dynamic;
+  const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
+  const hasProse = (q: PackedZone): boolean => !!(q.prose || q.children?.some(hasProse));
+  const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
+  const hasParameters = (q: PackedZone): boolean => {
+    const a = q.teacher?.activity;
+    return !!(a && (a.layout === 'review' && (a.operation?.kind === 'order' ? a.operation.direction : a.operation?.boxes) ||
+      a.layout === 'relations' && !legacyRelation.safeParse(a.model).success ||
+      'material' in a && a.material || (a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
+      a.layout === 'reasoning' && (a.relay || a.fingers || a.poster) ||
+      a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
+      || q.children?.some(hasParameters));
+  };
+  const minimum = content.pages.some(p => p.zones.some(hasProse)) ? '0.6.5' : dynamic || content.pages.some(p => p.zones.some(hasParameters)) ? '0.6.4' : content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+    : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');
   return minimum;
 }
 
 export function checkBookActivities(content: ZonePack['content']) {
-  const { rows, interactive } = checkedActivityIndex(content);
+  const index = checkedActivityIndex(content);
+  return withBookActivities(Object.fromEntries(index.rows), () => checkLessons(content, index));
+}
+
+function checkLessons(content: ZonePack['content'], { rows, interactive, dynamic }: ReturnType<typeof checkedActivityIndex>) {
   const lessons: string[] = [];
   const unpack = ({ label, say, children, ...q }: PackedZone): Zone =>
     ({ ...q, label: q.id, children: children?.map(unpack) });
@@ -81,5 +99,5 @@ export function checkBookActivities(content: ZonePack['content']) {
     sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
     positions += cells.size;
   }
-  return { rows, lessons, pages: interactive.size, papers, positions, guides: rows.size - papers };
+  return { rows, dynamic, lessons, pages: interactive.size, papers, positions, guides: rows.size - papers };
 }

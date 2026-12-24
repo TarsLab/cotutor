@@ -16,9 +16,9 @@
   .bk-lesson-guide[data-roll][data-model="study"] .bk-roll-current .bk-lesson-answer { gap:.5em; font-size:min(.92em,3.8vw); }
 }
 /* 同伴盖住新格子时，上一张表不要在旁边露出答案。向上回看仍可看到原板书。 */
-.bk-lesson-guide[data-zone="88-2"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row {
+.bk-lesson-guide[data-task="hideCell"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row {
   grid-template-columns:1fr; grid-template-rows:minmax(0,1fr);
 }
-.bk-lesson-guide[data-zone="88-2"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row > svg {
+.bk-lesson-guide[data-task="hideCell"] .bk-guide-roll:not([data-review]):has([data-guess][aria-pressed="true"]) .bk-roll-row > svg {
   display:none;
 }

@@ -3,7 +3,6 @@
  * 根据算式提问只写问句，商店自拟题还要写答数，两种任务共用手写和口述入口。
  */
 import type { RelationPlan } from '../../schema/book-activity.ts';
-import { shopUnits } from '../../schema/book-relations.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
 import { Pose } from './book-reasoning-paper.tsx';
@@ -29,15 +28,15 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
   switch (m.kind) {
     case 'compare': return <>
       {m.packs.map(([size, price], i) => <div className="bk-relation-price" key={size}>
-        <span>每包 {size} 双，{price} 元</span>
-        <div className="bk-reason-line">{m.buy ? '买 ' + m.buy + ' 双要' : '每双'}{field(0, i)}元</div>
+        <span>每包 {size} {m.units[0]}{m.item}，{price} 元</span>
+        <div className="bk-reason-line">{m.buy ? '买 ' + m.buy + ' ' + m.units[0] + '要' : '每' + m.units[0]}{field(0, i)}元</div>
       </div>)}
-      <div className="bk-reason-line">我选每包 {field(1, 0)} 双的。</div>
+      <div className="bk-reason-line">我选每包 {field(1, 0)} {m.units[0]}的。</div>
     </>;
     case 'ask': {
       const price = m.total / m.count;
       return <>
-        <div>小红带了 {m.total} 元，正好买 {m.count} {m.unit ?? '个'}同样的{m.item}。</div>
+        <div>{m.buyer}带了 {m.total} 元，正好买 {m.count} {m.unit}同样的{m.item}。</div>
         {pose(0, '（1）我的问题')}
         <div>{m.total} ÷ {m.count} = {price}（元）</div>
         {pose(1, '（2）我的问题')}
@@ -46,8 +45,8 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
     }
     case 'shop': {
       const [[a], [b]] = m.items;
-      const units = m.items.map(([item]) => shopUnits(m, item));
-      const one = m.equivalent && '一' + shopUnits(m, m.equivalent)[0] + m.equivalent;
+      const units = m.items.map(([item]) => m.units[item]);
+      const one = m.equivalent && '一' + m.units[m.equivalent][0] + m.equivalent;
       return <>
         <div className="bk-relation-tags">
           {m.items.map(([item, price]) => <span key={item}>{item} {price} 元</span>)}
@@ -67,20 +66,20 @@ export function RelationPaper({ plan, field, illustrate, groups, at, change, dis
       </>;
     }
     case 'divide': {
-      const each = m.total / m.parts;
-      if (m.item === '拖把') return <>
-        <div>（1）每班分 {m.parts} 个，可以分给几个班？</div>
-        {calculation(0, '可以分给', '个班')}
-        <div>（2）平均分给 {each} 个班，每班分几个？</div>
-        {calculation(1, '每班分', '个')}
+      const { item, parts, total, units: [unit] } = m, each = total / parts;
+      if (m.mode === 'share') return <>
+        <div>（1）一共 {total} {unit}{item}，每{m.group}分 {parts} {unit}，可以分给几{m.groupUnits[0]}？</div>
+        {calculation(0, '可以分给', m.groupUnits[0])}
+        <div>（2）平均分给 {each} {m.groupUnits[0]}，每{m.group}分几{unit}？</div>
+        {calculation(1, '每' + m.group + '分', unit)}
       </>;
       return <>
-        <div>（1）用 {m.total} 元买了 {m.parts} 个同样的水杯，每个多少钱？</div>
-        <div className="bk-relation-work">用 {field(0, 0)} 元买了 {field(0, 1)} 个水杯。</div>
-        {calculation(0, '每个', '元', 2)}
-        <div>（2）一个水杯 {each} 元，用 {m.total} 元能买几个水杯？</div>
-        <div className="bk-relation-work">用 {field(1, 0)} 元买 {field(1, 1)} 元一个的水杯。</div>
-        {calculation(1, '能买', '个', 2)}
+        <div>（1）用 {total} 元买了 {parts} {unit}同样的{item}，每{unit}多少钱？</div>
+        <div className="bk-relation-work">用 {field(0, 0)} 元买了 {field(0, 1)} {unit}{item}。</div>
+        {calculation(0, '每' + unit, '元', 2)}
+        <div>（2）一{unit}{item} {each} 元，用 {total} 元能买几{unit}{item}？</div>
+        <div className="bk-relation-work">用 {field(1, 0)} 元买 {field(1, 1)} 元一{unit}的{item}。</div>
+        {calculation(1, '能买', unit, 2)}
       </>;
     }
     case 'family': return <>

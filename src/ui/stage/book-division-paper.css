@@ -12,7 +12,7 @@
   --picture-size:min(22vw,30vh);
 }
 .bk-division-model .bk-lesson-picture { flex:none; margin:0; }
-.bk-lesson-paper[data-zone="81-3.1"] .bk-division-model { --picture-size:min(13vw,20vh); font-size:min(2.25vw,3.6vh); }
+.bk-division-model[data-discs] { --picture-size:min(13vw,20vh); font-size:min(2.25vw,3.6vh); }
 .bk-division-rows { display:grid; gap:2vh; }
 .bk-division-model .bk-division-rows > div { gap:.18em; justify-content:flex-start; }
 .bk-division-rows > div > span:first-child { margin-right:.42em; }
@@ -31,8 +31,8 @@
   display:grid; justify-content:center; gap:1.6vh;
   padding:2vh 0; border-radius:min(2.3vw,24px); background:#fff0e6;
 }
+.bk-division-families[data-common] .bk-division-family { background:#f1f7fa; }
 .bk-division-family > div { justify-content:space-between; gap:.24em; }
-.bk-lesson-paper[data-zone="82-2.1"] .bk-division-family { background:#f1f7fa; }
 .bk-division-machines { gap:9vw; text-align:center; font-size:clamp(23px,3.8vh,34px); }
 .bk-division-machines > div > div { gap:1vw; margin-top:.6vh; }
 .bk-division-machines > div > div > span:first-child { min-width:2.5em; background:#fff7df; border-radius:.4em; padding:.15em 0; }
@@ -50,7 +50,7 @@
 }
 @media (max-width:900px), (orientation:portrait) {
   .bk-division-model { flex-direction:column; gap:2vh; --picture-size:min(25vw,21vh); font-size:clamp(17px,3.3vw,29px); }
-  .bk-lesson-paper[data-zone="81-3.1"] .bk-division-model { font-size:clamp(16px,3.1vw,29px); --picture-size:min(22vw,18vh); }
+  .bk-division-model[data-discs] { font-size:clamp(16px,3.1vw,29px); --picture-size:min(22vw,18vh); }
   .bk-division-rows { gap:1.3vh; }
   .bk-division-families { gap:1vw; font-size:clamp(15px,2.65vw,26px); }
   .bk-division-families .bk-blank-target { width:calc(var(--blank) * 1.18); }

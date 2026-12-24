@@ -1,10 +1,12 @@
 /**
  * 量长操作。课状态、孩子端与示范共用同一个变换。input 是孩子点的记号，values 只存摆法。
  * scale 用刻度下标，-1 是还未选，-2 是尺边；align 用半格和平转五度为一步。
- * pencils 存圈过的格号，flags 按花、树、气球记位置，rope 从左边剪，wire 记有几段等长铁丝。
+ * pencils 存圈过的格号，flags 按图案顺序记位置，rope 从左边剪，wire 记有几段等长铁丝。
  * estimate 存每次摆一厘米的左端（十分之一厘米为一步），body 存两次用的单位、次数和一单位的厘米数。
  */
 import type { RulerTool } from './book-ruler.ts';
+
+export const flagMarkers = ['花', '树', '气球'] as const;
 
 export function rulerStart(tool: RulerTool): number[] {
   const s = tool.scene;
@@ -30,8 +32,8 @@ export function rulerValid(tool: RulerTool, values: number[]): boolean {
     }
     case 'align': return values.length === 3 && Math.abs(a) <= 2 && Math.abs(b) <= 2 && (c === 0 || c === 1);
     case 'pencils': return values.length <= 30 && new Set(values).size === values.length && values.every(n => n >= 0 && n < 30);
-    case 'flags': return values.length === 3 && values.every(n => n >= -1 && n <= 12);
-    case 'rope': return values.length === 1 && a >= 0 && a <= 10;
+    case 'flags': return values.length === 3 && values.every(n => n >= -1 && n <= (s.end ?? 12));
+    case 'rope': return values.length === 1 && a >= 0 && a <= 100 / (s.step ?? 10);
     case 'wire': return values.length === 1 && [1, 2, 4, 8].includes(a);
     case 'estimate': return values.length <= 12 && values.every(n => n >= 0 && n <= 70);
     case 'body': return values.length === 6 && values.every((n, i) => i % 3 === 0
@@ -125,11 +127,14 @@ export function rulerWords(tool: RulerTool, values: number[], input?: number[]):
       return change + [0, 1, 2].map(i => (i + 1) + '号圈了' + values.filter(n => Math.floor(n / 10) === i).length + '格').join('、');
     }
     case 'flags': {
-      const names = ['花', '树', '气球'];
+      const names = s.markers ?? flagMarkers;
       return (input ? '摆' + names[input[0]] + '，' : '') + (values.flatMap((n, i) => n < 0 ? [] : [names[i] + '距旗杆' + n + '厘米']).join('，') || '旗杆旁还没摆标记');
     }
-    case 'rope': return '一米绳从左数剪下' + a + '段，剩' + (10 - a) + '段，每段10厘米';
-    case 'wire': return (input ? input[0] === 1 ? '接回等长的一半，' : '留下其中一半，' : '') + '现有' + a + '段' + s.piece + '米长的铁丝';
+    case 'rope': {
+      const step = s.step ?? 10;
+      return '一米绳从左数剪下' + a + '段，剩' + (100 / step - a) + '段，每段' + step + '厘米';
+    }
+    case 'wire': return (input ? input[0] === 1 ? '接回等长的一半，' : '留下其中一半，' : '') + '现有' + a + '段' + s.piece + '米长的' + (s.name ?? '铁丝');
     case 'estimate': {
       const n = values.length, gap = values[n - 1] - values[n - 2];
       return s.name + '下方放了' + n + '个1厘米' + (!n ? '' : n === 1 ? (values[0] === 0 ? '，从左端开始' : '，起点在物体左端的右边') :

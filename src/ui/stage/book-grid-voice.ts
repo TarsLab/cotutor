@@ -27,16 +27,24 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review'>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(tutor: string, source?: { b: string; generation: string }, path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
+  private readonly legacy?: Record<string, BookFollow>;
+
+  constructor(tutor: string, source?: { b: string; generation: string }, legacy?: Record<string, BookFollow>,
+    path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
+    this.legacy = legacy;
     this.tutor = tutor;
     this.source = source;
     this.path = path;
   }
 
-  /** 逐题稿的句子要带教材版本去取。没有版本就不取，只留画面节拍 */
+  /**
+   * 随书稿的句子要带来源和安装代次去取，缺了就不取，只留画面节拍。
+   * 家庭服务补出的旧词仍走旧配音入口，不带版本。
+   */
   prepare(zone: string, start: number, firstCue = 0, script?: BookFollow) {
+    const fromBook = script && script !== this.legacy?.[zone];
     const clips = pageCues(zone, start, script).map((text, cue): VoiceClip => ({ text,
-      ...(script && !this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...(script && this.source) } }) }));
+      ...(fromBook && !this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...(fromBook && this.source) } }) }));
     this.open(zone + '/' + start, clips, firstCue, script);
   }
 

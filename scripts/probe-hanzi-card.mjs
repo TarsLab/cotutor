@@ -7,16 +7,14 @@
  * 在自造课本《小鱼吹泡泡》上也验题名、朗读和查字，避免要求测试机安装真教材。
  * 用法:node scripts/probe-hanzi-card.mjs [--out <截图目录>]
  */
-import { probeDir, spawn } from './_guard.mjs';
+import { probeDir } from './_guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pageService } from './_page-service.mjs';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { probeChrome } from './_probe-chrome.mjs';
 
 const outAt = process.argv.indexOf('--out');
-const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const cdp = 9341;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
@@ -31,14 +29,9 @@ const stage = "document.querySelector('#st-frame')";
 const card = "document.querySelector('#st-pick')";
 const teacherCard = `(${card} && !${card}.hidden && ${card}.dataset.kind === 'teacher')`;
 
-let browser = null;
+const { browser, connect } = probeChrome(tmp);
 try {
-  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
-  let wsUrl = null;
-  for (let i = 0; i < 40 && !wsUrl; i++) { try { const list = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
-  if (!wsUrl) throw new Error('Chrome 没起来');
-  const ws = new WebSocket(wsUrl);
-  await new Promise((r) => { ws.onopen = r; });
+  const ws = await connect();
   let seq = 0; const pending = new Map();
   const errors = [];
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };

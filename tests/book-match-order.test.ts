@@ -6,10 +6,9 @@ import assert from 'node:assert/strict';
 import { distanceAnswers, distanceMark } from '../src/runtime/journal/book-distance-grade.ts';
 import { sharingAnswers, checkSharingChoice } from '../src/runtime/journal/book-sharing-grade.ts';
 import { lengthLessonPlan, sharingLessonPlan } from '../src/schema/book-activity.ts';
-import { fitTargets } from '../src/schema/book-distance-material.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { encodeMatch, matchBoard } from '../src/schema/book-practice.ts';
-import { boneQuestions, fruitExpressions } from '../src/schema/book-sharing-material.ts';
+import { sharingBoard } from '../src/schema/book-sharing-material.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
@@ -26,12 +25,15 @@ function reorder(options: string[], order: number[], check: () => void) {
   try { check(); } finally { options.splice(0, options.length, ...original); }
 }
 
-for (const [zone, targets, order, expected, reverse] of [
-  ['47-2', fruitExpressions, [2, 3, 0, 1], [0, 3], [2, 3]],
-  ['48-3', boneQuestions, [1, 2, 0], [0, 1, 2], [4, 5, 3]],
+for (const [zone, order, expected, reverse] of [
+  ['47-2', [2, 3, 0, 1], [0, 3], [2, 3]],
+  ['48-3', [1, 2, 0], [0, 1, 2], [4, 5, 3]],
 ] as const) {
-  reorder(targets, [...order], () => {
-    const plan = sharingLessonPlan(zone)!;
+  const plan = sharingLessonPlan(zone)!;
+  assert.ok(plan.task === 'fruit' || plan.task === 'bones');
+  const options = plan.task === 'fruit' ? plan.material.expressions : plan.material.questions;
+  reorder(options, [...order], () => {
+    const { targets } = sharingBoard(plan.material);
     assert.deepEqual(sharingAnswers(plan, []), expected.map(String));
     for (const [row, column] of expected.entries()) {
       const lesson = frames(zone, row);
@@ -41,7 +43,7 @@ for (const [zone, targets, order, expected, reverse] of [
       assert.ok(lesson.at(-1)!.demo!.includes(targets[column]));
       assert.deepEqual(frames(zone, reverse[row])[0].action, { gesture: 'drag', from: action.to, to: action.from });
       const ink = encodeMatch(column, targets.length);
-      assert.equal(checkSharingChoice(plan.task, plan.groups[row][0], ink, String(column)).verdict, 'correct');
+      assert.equal(checkSharingChoice(plan, plan.groups[row][0], ink, String(column)).verdict, 'correct');
     }
     if (zone === '47-2') {
       assert.deepEqual(frames(zone, 4)[0].action, { gesture: 'tap', from: [494, 249] });
@@ -50,13 +52,16 @@ for (const [zone, targets, order, expected, reverse] of [
   });
 }
 
+const fit = lengthLessonPlan('70-2')!;
+assert.ok(fit.task === 'fit');
+const fitTargets = fit.material.targets;
 reorder(fitTargets, [2, 0, 1], () => {
   const expected = ['步', '庹', '拃'];
-  assert.deepEqual(distanceAnswers(lengthLessonPlan('70-2')!, []), expected);
+  assert.deepEqual(distanceAnswers(fit, [], expected), expected);
   for (const [i, name] of ['弯路', '树干', '福字'].entries()) {
     assert.deepEqual(frames('70-2', i + 1).at(-1)!.demo, [name + ' → ' + expected[i]]);
     const ink = encodeMatch(fitTargets.indexOf(expected[i]), fitTargets.length);
-    assert.equal(distanceMark('fit', i, ink)?.value, expected[i]);
+    assert.equal(distanceMark(fit, i, ink)?.value, expected[i]);
   }
   const { picture } = frames('70-2', 0)[0];
   assert.ok(picture.kind === 'distance' && picture.items.some(item => item.type === 'path' && item.d === 'M134 201L134 265'));

@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { RouteTool } from '../../schema/book-route.ts';
-import { routePiece, routeTurnDelta } from '../../schema/book-route-moves.ts';
+import { legacyRouteGrid, routePiece, routeTurnDelta } from '../../schema/book-route-moves.ts';
 import './book-route.css';
 
 type P = [number, number];
@@ -17,6 +17,12 @@ const ink = '#23423f', mint = '#187565', blue = '#2670a3', gold = '#b56216';
 const center: P = [550, 350];
 const cross: P[] = [[550, 95], [853, 350], [550, 605], [247, 350]];
 const compass = ['北', '东', '南', '西'];
+
+function splitBoard({ cols, rows } = legacyRouteGrid) {
+  const side = Math.min(760 / cols, 380 / rows);
+  const point = (x: number, y: number): P => [550 + side * (x - cols / 2), 350 + side * (y - rows / 2)];
+  return { side, point, cols, rows, count: cols + rows - 2 };
+}
 
 function board(ctx: CanvasRenderingContext2D, tool: RouteTool, v: number[], pick?: Hit, ghost?: P, paper?: HTMLCanvasElement) {
   const m = tool.map, hits: Hit[] = [];
@@ -234,27 +240,38 @@ function board(ctx: CanvasRenderingContext2D, tool: RouteTool, v: number[], pick
       dot(xy, m.kind === 'join' ? 25 : 13, ink);
     });
   } else {
-    box(center, 760, 380, '#fff', blue, 0);
-    const pts: P[] = [[360, 160], [550, 160], [740, 160], [170, 350], [360, 540], [550, 540], [740, 540], [930, 350]];
+    const { side, point, cols, rows, count } = splitBoard(m.grid);
+    box(center, cols * side, rows * side, '#fff', blue, 0);
+    const pts: P[] = [], names: string[] = [];
+    for (const far of [false, true]) {
+      for (let x = 1; x < cols; x++) {
+        pts.push(point(x, far ? rows : 0));
+        names.push((far ? '下' : '上') + '边第' + x + '点');
+      }
+      for (let y = 1; y < rows; y++) {
+        pts.push(point(far ? cols : 0, y));
+        names.push((far ? '右' : '左') + '边第' + y + '点');
+      }
+    }
     const cuts = v.slice(3);
-    for (const k of cuts) line(pts[k], pts[k + 4], mint, 11);
+    for (const k of cuts) line(pts[k], pts[k + count], mint, Math.min(11, side * .12));
     if (pick?.type === 'piece' && !ghost) {
-      const { x, y, w, h } = routePiece(cuts, pick.id);
-      box([170 + (x + w / 2) * 190, 160 + (y + h / 2) * 190], 190 * w - 8, 190 * h - 8, '#c2e6db8a', mint, 0);
+      const { x, y, w, h } = routePiece(cuts, pick.id, m.grid);
+      box(point(x + w / 2, y + h / 2), side * w - 8, side * h - 8, '#c2e6db8a', mint, 0);
     }
     if (v[0] >= 0) {
-      const { w, h } = routePiece(cuts, v[0]);
-      box([170 + 190 * (v[1] + w / 2), 160 + 190 * (v[2] + h / 2)], 190 * w - 8, 190 * h - 8, '#efa43d78', gold, 0);
+      const { w, h } = routePiece(cuts, v[0], m.grid);
+      box(point(v[1] + w / 2, v[2] + h / 2), side * w - 8, side * h - 8, '#efa43d78', gold, 0);
     }
-    for (let i = 0; i < 8; i++) {
-      hits.push({ type: 'piece', id: i, xy: [265 + i % 4 * 190, 255 + Math.floor(i / 4) * 190],
-        name: '第' + (i + 1) + '格的拼块', w: 179, h: 179 });
+    for (let i = 0; i < cols * rows; i++) {
+      hits.push({ type: 'piece', id: i, xy: point(i % cols + .5, Math.floor(i / cols) + .5),
+        name: '第' + (i + 1) + '格的拼块', w: side * .94, h: side * .94 });
     }
-    const names = ['上边左点', '上边中点', '上边右点', '左边中点', '下边左点', '下边中点', '下边右点', '右边中点'];
     pts.forEach((xy, i) => {
-      if (pick?.type === 'cut' && pick.id === i) dot(xy, 44, '#f9c687');
-      dot(xy, 22, blue);
-      hits.push({ xy, type: 'cut', id: i, name: names[i], w: i % 4 === 3 ? 127 : 161, h: 141 });
+      const radius = Math.min(22, side / 5);
+      if (pick?.type === 'cut' && pick.id === i) dot(xy, 2 * radius, '#f9c687');
+      dot(xy, radius, blue);
+      hits.push({ xy, type: 'cut', id: i, name: names[i], w: side * .8, h: side * .8 });
     });
     text([550, 68], '平均分成 ' + m.parts + ' 个', 46);
     text([550, 638], '拖动一块，叠起来比一比', 39, mint);
@@ -263,10 +280,11 @@ function board(ctx: CanvasRenderingContext2D, tool: RouteTool, v: number[], pick
     if (pick.type === 'token' && (m.kind === 'plan' || m.kind === 'homes')) {
       box(ghost, 210, 107, '#ffe4bf', gold);
       text(ghost, m.places[pick.id], 44, ink, 193);
-    } else if (pick.type === 'piece') {
-      const { x, y, w, h } = routePiece(v.slice(3), pick.id);
-      box([170 + (x + w / 2) * 190 + ghost[0] - pick.xy[0], 160 + (y + h / 2) * 190 + ghost[1] - pick.xy[1]],
-        w * 190, h * 190, '#ffda95cd', gold, 0);
+    } else if (pick.type === 'piece' && m.kind === 'split') {
+      const { side, point } = splitBoard(m.grid);
+      const { x, y, w, h } = routePiece(v.slice(3), pick.id, m.grid);
+      const [cx, cy] = point(x + w / 2, y + h / 2);
+      box([cx + ghost[0] - pick.xy[0], cy + ghost[1] - pick.xy[1]], w * side, h * side, '#ffda95cd', gold, 0);
     } else if (pick.type === 'cut' || pick.type === 'join') line(pick.xy, ghost, gold, 8);
   }
   return hits;
@@ -319,12 +337,15 @@ export function RouteCanvas({ tool, values, send, readonly, paper }: Props) {
       return;
     }
     if (hit.type === 'join' && first?.type === 'join') return send([first.id, hit.id]);
-    if (hit.type === 'cut' && first?.type === 'cut' && hit.id % 4 === first.id % 4) return send([hit.id % 4]);
-    if (hit.type === 'piece' && first?.type === 'piece') {
-      const { x, y, w, h } = routePiece(values.slice(3), first.id);
-      const toX = Math.max(0, Math.min(4 - w, x + hit.id % 4 - first.id % 4));
-      const toY = Math.max(0, Math.min(2 - h, y + Math.floor(hit.id / 4) - Math.floor(first.id / 4)));
-      return send([first.id, toX, toY]);
+    if (tool.map.kind === 'split') {
+      const { cols, rows, count } = splitBoard(tool.map.grid);
+      if (hit.type === 'cut' && first?.type === 'cut' && hit.id % count === first.id % count) return send([hit.id % count]);
+      if (hit.type === 'piece' && first?.type === 'piece') {
+        const { x, y, w, h } = routePiece(values.slice(3), first.id, tool.map.grid);
+        const toX = Math.max(0, Math.min(cols - w, x + hit.id % cols - first.id % cols));
+        const toY = Math.max(0, Math.min(rows - h, y + Math.floor(hit.id / cols) - Math.floor(first.id / cols)));
+        return send([first.id, toX, toY]);
+      }
     }
     select(hit);
   }

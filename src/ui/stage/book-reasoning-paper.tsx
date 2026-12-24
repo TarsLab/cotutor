@@ -5,9 +5,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
-import type { ReviewQuestion } from '../../schema/book-review.ts';
-import { posterConditions } from '../../schema/book-reasoning.ts';
-import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
+import { cubeStem, type ReviewQuestion } from '../../schema/book-review.ts';
+import { factStart, posterConditions, reasoningWork } from '../../schema/book-reasoning.ts';
+import { fingerTip } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
 import { FingerHands } from './book-reasoning-picture.tsx';
@@ -31,20 +31,21 @@ export function onSheet(plan?: Props['plan']) {
 }
 
 // 卷首已经印出 heading。这里补全原题的条件和两问，不带跟学时的数量标记。
-function WordGiven({ model, numbers: [a, b, c] }: WordPlan) {
+function WordGiven({ model, numbers: [a, b, c], material }: WordPlan) {
+  const { item, units: [unit], target, targetUnit, container, icon } = material;
   switch (model) {
-    case 'pencils': return <>一盒铅笔有 {a} 支，{b} 盒铅笔有多少支？把这些铅笔平均分给 {c} 名同学，每名同学分到几支？</>;
+    case 'pencils': return <>一{container}{item}有 {a} {unit}，{b} {container}{item}有多少{unit}？把这些{item}平均分给 {c} {targetUnit}{target}，每{targetUnit}{target}分到几{unit}？</>;
     case 'caps': return <>
-      <div>（1）如果用 {b} 个瓶盖做一条毛毛虫，可以做几条？ <CapExample each={b}/></div>
-      <div>（2）如果这些瓶盖都用上，做 {c} 条相同的毛毛虫，每条要用几个瓶盖？</div>
+      <div>（1）如果用 {b} {unit}{item}做一{targetUnit}{target}，可以做几{targetUnit}？ <CapExample each={b} icon={icon} label={'一' + targetUnit + item + target}/></div>
+      <div>（2）如果这些{item}都用上，做 {c} {targetUnit}相同的{target}，每{targetUnit}要用几{unit}{item}？</div>
     </>;
-    case 'prices': return <>{a} 元可以买 {b} 支同样的铅笔，每支铅笔多少钱？一支中性笔比一支铅笔贵 {c} 元，买一支中性笔多少钱？</>;
-    case 'pots': return <>每 {b} 盆摆一个图案，需要 {a} 盆。但是盆花的数量不够，只能用 {c} 盆摆一个图案。要摆几个图案？最后用了多少盆花？</>;
+    case 'prices': return <>{a} 元可以买 {b} {unit}同样的{item}，每{unit}{item}多少钱？一{targetUnit}{target}比一{unit}{item}贵 {c} 元，买一{targetUnit}{target}多少钱？</>;
+    case 'pots': return <>每 {b} {unit}摆一{targetUnit}{target}，需要 {a} {unit}。但是{item}的数量不够，只能用 {c} {unit}摆一{targetUnit}{target}。要摆几{targetUnit}{target}？最后用了多少{unit}{item}？</>;
   }
 }
 
 // 独立游戏里十个落点同样大小。折下后还可以点其他手指，不着色提示对错。
-function Fingers({ ids, at, change, disabled, field }: Props) {
+function Fingers({ ids, at, change, disabled, field, target }: Props & { target: number }) {
   const folded = at(ids[0])[0]?.[0]?.[0] ?? 0;
   return <div className="bk-finger-game">
     <div className="bk-hands">
@@ -59,7 +60,7 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
           onClick={() => change(ids[0], folded === i + 1 ? [] : [[[i + 1, 0]]])}/>;
       })}
     </div>
-    <div><span>点手指表示六九</span><div className="bk-reason-line"><span>6 × 9 ＝</span>{field(1)}</div></div>
+    <div><span>点手指表示{factStart(target, 9)}</span><div className="bk-reason-line"><span>{target} × 9 ＝</span>{field(1)}</div></div>
   </div>;
 }
 
@@ -71,14 +72,15 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
   const manual = !text && !!ink.length;
   const mark = /[？?]$/.test(text) ? '' : '？';
   // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
-  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text, units);
+  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text, plan?.layout === 'reasoning' && plan.task === 'pose'
+    ? [...plan.poster.words.units, ...plan.poster.words.rows] : units);
   const input = <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
     data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
     autoComplete="off" enterKeyHint="done" value={text} maxLength={long ? 80 : 32}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
     onChange={e => change(ids[0], encodeOral(e.target.value))}/>;
   return <div className="bk-pose">
-    {plan?.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>{label ?? '我的问题'}</div>}
+    {plan?.layout === 'reasoning' && plan.task === 'pose' ? <div>{'（' + (group + 1) + '）' + posterConditions(plan.poster)[group]}</div> : <div>{label ?? '我的问题'}</div>}
     <div className="bk-reason-line">
       {!text && field(0)}
       {!manual && (long ? <label className="bk-oral-block">
@@ -110,22 +112,22 @@ function ReviewTask(props: Props & { plan: ReviewQuestion }) {
     </div>;
     case 'discs': return illustrate();
     case 'books': return <div className="bk-word-given">
-      把 24 本书平均分给 3 个小组，每个小组有 4 人。每个小组分得多少本？平均每人分得多少本？
+      把 {plan.material.total} 本书平均分给 {plan.material.teams} 个小组，每个小组有 {plan.material.people} 人。每个小组分得多少本？平均每人分得多少本？
     </div>;
     case 'frame': return <div className="bk-review-given">
-      <div>有 40 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
+      <div>有 {plan.material.connectors} 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
     </div>;
     case 'cube': return <>
       <div className="bk-review-given">
-        <div>一个魔方有 6 个面，每个面上有 9 个小正方形，每个魔方售价为 7 元。</div>{illustrate()}
+        <div>{cubeStem(plan.material)}</div>{illustrate()}
       </div>
       <Pose {...props}/>
     </>;
     case 'reverse': return <div className="bk-word-given">
-      一道除法题，除数是 6。小明把被除数的十位数字和个位数字看颠倒了，结果除得的商是 4。被除数是多少？这道题正确的商是多少？
+      一道除法题，除数是 {plan.material.divisor}。{plan.material.student}把被除数的十位数字和个位数字看颠倒了，结果除得的商是 {plan.material.misread}。被除数是多少？这道题正确的商是多少？
     </div>;
     case 'balls': return <div className="bk-review-given">
-      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 8 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
+      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 {plan.material.footballs} 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
     </div>;
     default: return null;
   }
@@ -137,14 +139,14 @@ export function ReasoningTask(props: Props) {
   if (plan.layout === 'word') return <div className="bk-word-given"><WordGiven {...plan}/></div>;
   switch (plan.task) {
     case 'relay': return <div className="bk-reason-line bk-relay">
-      <span>{group ? '七九' : '五九'}</span>{field(0)}
+      <span>{factStart(plan.relay.targets[group], plan.relay.factor)}</span>{field(0)}
     </div>;
     case 'pairs': return <div className="bk-pair-facts">
       {[0, 2, 4, 6].map(i => <div key={i}>{[i, i + 1].map(j =>
-        <div key={j} className="bk-reason-line"><span>{pairFactor(j)} × 9 ＝</span>{field(j)}</div>
+        <div key={j} className="bk-reason-line"><span>{plan.material.factors[j]} × {plan.material.factor} ＝</span>{field(j)}</div>
       )}</div>)}
     </div>;
-    case 'fingers': return <Fingers {...props}/>;
+    case 'fingers': return <Fingers {...props} target={plan.fingers.target}/>;
     case 'intervals': return <>{illustrate()}<div className="bk-lesson-equation">
       {field(0)}<span>×</span>{field(1)}<span>＝</span>{field(2)}<span>（</span>{field(3)}<span>）</span>
     </div></>;
@@ -153,12 +155,7 @@ export function ReasoningTask(props: Props) {
       <div>{illustrate()}<span>第 {group + 1} 幅</span></div>
       <div>{['乘法', '加法'].map((label, i) => <div key={i} className="bk-reason-line"><span>{label}</span>{field(i)}</div>)}</div>
     </div>;
-    case 'compare': return <div className="bk-word-given">
-      第一小组有 7 名同学，每人浇了 9 棵树，第一小组浇了多少棵树？第二小组比第一小组多浇了 7 棵树，第二小组浇了多少棵树？
-    </div>;
-    case 'transfer': return <div className="bk-word-given">
-      摩天轮每个轿厢可坐 4 人，正好坐满 3 个轿厢。碰碰车 2 人一辆。这群学生一共有多少人？要坐几辆碰碰车？
-    </div>;
+    case 'compare': case 'transfer': return <div className="bk-word-given">{reasoningWork(plan).stem}</div>;
     case 'price': return null;
   }
 }
@@ -201,12 +198,10 @@ export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'p
 }) {
   const answers = plan.layout === 'review' ? responses[plan.task]!
     : plan.layout === 'word' ? wordWork(plan)
-    : plan.task === 'price' ? [{ label: '一共需要', unit: '元' }]
-    : plan.task === 'transfer' ? [{ label: '一共有', unit: '人' }, { label: '要坐', unit: '辆碰碰车' }]
-    : [{ label: '第一小组浇了', unit: '棵' }, { label: '第二小组浇了', unit: '棵' }];
+    : plan.task === 'price' || plan.task === 'transfer' || plan.task === 'compare' ? reasoningWork(plan).answers : [];
   const one = answers.length === 1;
   const labels = plan.layout === 'review' && plan.task === 'reverse'
-    ? ['小明看成的数', '正确的商'] : one ? ['列式'] : ['（1）', '（2）'];
+    ? [plan.material.student + '看成的数', '正确的商'] : one ? ['列式'] : ['（1）', '（2）'];
   const line = (i: number, label: string, short = false) =>
     <HandLine id={ids[i]} label={label} at={at} input={input} short={short} focus={ids[i] === correction}/>;
   return <div className="bk-answer-sheet">

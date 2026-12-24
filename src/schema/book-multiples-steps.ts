@@ -5,17 +5,17 @@
 import type { MultiplesPlan } from './book-activity.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import type { PagePart } from './book-squares.ts';
-import { drag, multiplicationFact, num, swipe, tap, type Point } from './book-lesson-story.ts';
+import { drag, recallTerm, swipe, tap, type Point } from './book-lesson-story.ts';
 
 export type MultiplesPicture = {
   kind: 'multiples'; motif: MultiplesPlan['motif']; factor: number; groups: number;
-  pattern?: boolean;
+  material?: MultiplesPlan['material']; pattern?: boolean;
 };
 
 // 数轴从 0 起跳。表格没有第 0 幅，第一列留给「拼图」「拼板」。
-export const multipleX = (factor: number, n: number) =>
-  factor === 7 ? 155 + (n - 1) * 97 : 38 + n * 704 / factor;
-export const multipleSlot = (factor: number, n: number): Point => [multipleX(factor, n), 59];
+export const multipleX = (factor: number, n: number, table: boolean) =>
+  table ? 106.5 + (n - .5) * 679 / factor : 38 + n * 704 / factor;
+export const multipleSlot = (factor: number, n: number, table: boolean): Point => [multipleX(factor, n, table), 59];
 export const unitX = (factor: number, i: number) => 276 + i * 452 / (factor - 1);
 export const recallX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 72;
 export const patternX = (i: number) => 80 + i * 80;
@@ -25,19 +25,20 @@ export const countY = 217;
 export const reverseSlot: Point = [710, 285];
 export const squareSlot: Point = [533, 285];
 
-function groupLayout({ factor: k, motif }: MultiplesPlan, n: number) {
-  const plan = layout({ kind: 'multiples', factor: k, groups: n, motif });
+function groupLayout({ factor: k, motif, material }: MultiplesPlan, n: number) {
+  const plan = layout({ kind: 'multiples', factor: k, groups: n, motif, material });
+  const table = motif === 'tangram';
   const { add, show } = plan;
   if (n === 1 || motif === 'plum') {
     const across = swipe([unitX(k, 0), countY], [unitX(k, k - 1), countY]);
     if (n === 1) add('count', across, k);
     else add('swipe', across);
   } else {
-    add('move', drag([400, countY], multipleSlot(k, n)));
+    add('move', drag([400, countY], multipleSlot(k, n, table)));
   }
-  const x = multipleX(k, n);
+  const x = multipleX(k, n, table);
   if (motif === 'tangram') add('group', drag([x, 131], [x, 210]));
-  else add('jump', swipe([multipleX(k, n - 1), jumpY], [x, jumpY]));
+  else add('jump', swipe([multipleX(k, n - 1, false), jumpY], [x, jumpY]));
   add('multiply', tap(...(n === k ? squareSlot : reverseSlot)));
   show(n === k ? 2 : 3);
   return plan;
@@ -47,21 +48,21 @@ function groupLayout({ factor: k, motif }: MultiplesPlan, n: number) {
 function recall({ factor: k, gaps }: MultiplesPlan, i: number) {
   const gap = gaps?.[i];
   if (!gap) return;
-  const n = Array.from({ length: k }, (_, j) => j + 1).find(j =>
-    gap === num(j) + num(k) + '_' || gap === '_' + multiplicationFact(j, k).slice(1));
+  const n = recallTerm(k, gap)?.n;
   if (!n) return;
   const plan = layout({ kind: 'multiples', motif: 'recall', factor: k, groups: n });
   const x = recallX(n, 0);
-  plan.add('count', swipe([x, 60], [x, 270]));
+  plan.add('count', swipe([x, 60], [x, 60 + (k - 1) * 30]));
   plan.add('group', n === 1 ? tap(x, 165) : swipe([x, 165], [recallX(n, n - 1), 165]));
   plan.show(2);
   return plan;
 }
 
-function pattern() {
-  const plan = layout({ kind: 'multiples', motif: 'plum', factor: 9, groups: 9, pattern: true });
-  plan.add('swipe', swipe([patternX(0) + 13, patternY], [patternX(8) + 13, patternY]));
-  plan.add('swipe', swipe([patternX(1) - 13, patternY], [patternX(8) - 13, patternY]));
+function pattern({ motif, factor, material }: MultiplesPlan) {
+  const plan = layout({ kind: 'multiples', motif, factor, groups: factor, material, pattern: true });
+  const last = patternX(factor - 1);
+  plan.add('swipe', swipe([patternX(0) + 13, patternY], [last + 13, patternY]));
+  plan.add('swipe', swipe([patternX(1) - 13, patternY], [last - 13, patternY]));
   plan.add('group', tap(652, 274));
   plan.show(2);
   return plan;
@@ -69,7 +70,7 @@ function pattern() {
 
 export function multiplesLayoutSteps(p: MultiplesPlan, i: number): LessonLayout | undefined {
   if (p.motif === 'recall') return recall(p, i);
-  if (p.motif === 'plum' && i === p.factor) return pattern();
+  if (p.material?.pattern && i === p.factor) return pattern(p);
   if (i >= 0 && i < p.factor) return groupLayout(p, i + 1);
 }
 

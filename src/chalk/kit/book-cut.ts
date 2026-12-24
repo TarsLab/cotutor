@@ -2,6 +2,7 @@
  * 随书教具的起点和方格坐标。舞台、给老师的附图和课状态从同一处取初始摆法，不依赖示范落点。
  * 随课状态内联进孩子端。孩子动手的结果由课状态根据每步操作计算。
  */
+import { petalMask } from '../../schema/book-petals.ts';
 import { isWork, workStart } from '../../schema/book-work-moves.ts';
 import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
@@ -47,7 +48,7 @@ export function gridStart(tool: BookMathTool): BookGridPose {
   if (isWork(tool)) return { work: tool.mode, values: workStart(tool) };
   if (tool.mode === 'mark') return { marks: [] };
   if (tool.mode === 'links') return { lines: tool.leaves.map(() => -1) };
-  if (tool.mode === 'petals') return { paint: tool.flowers.map((_, i) => i < tool.printed ? 511 : 0) };
+  if (tool.mode === 'petals') return { paint: tool.flowers.map((f, i) => i < tool.printed ? petalMask(f.length) : 0) };
   if (tool.mode === 'array') return { axis: null, bands: [] };
   if (tool.mode === 'groups') return { groups: tool.from };
   if (tool.mode === 'jump') return { jumps: [] };
@@ -91,7 +92,7 @@ export function slideLimits(tool: Extract<BookGridTool, { mode: 'slide' }>) {
 
 /** 平移排齐后，拿原图少一格来比较。新图和点到的排分开，题面、交图和老师所见一致。 */
 export function gridChallenge(tool: BookMathTool, pose: BookGridPose): Extract<BookGridTool, { mode: 'rows' }> | undefined {
-  if (tool.mode !== 'slide' || !('shift' in pose) || !pose.shift || tool.rows.length !== 4) return;
+  if (tool.mode !== 'slide' || !('shift' in pose) || !pose.shift || tool.rows.length < 3) return;
   const [x, n] = tool.rows[0], left = x + (tool.moving.includes(0) ? pose.shift : 0);
   if (n < 2 || !tool.rows.every(([a, b], i) => b === n && a + (tool.moving.includes(i) ? pose.shift : 0) === left)) return;
   return { mode: 'rows', rows: tool.rows.map(([a, b], i) => [a, i === 2 ? b - 1 : b]) };

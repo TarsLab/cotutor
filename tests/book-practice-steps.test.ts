@@ -7,10 +7,9 @@ import { practicePlan } from '../src/schema/book-activity.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { cardAt, factAt, matchRoute, mixedAt, sachetAt, symbolAt } from '../src/schema/book-practice-steps.ts';
+import { cardAt, factAt, matchRoute, mixedAt, sachetLayout, symbolAt } from '../src/schema/book-practice-steps.ts';
 import { cmX, rulerHome, rulerLine } from '../src/schema/book-length-steps.ts';
-import { animalCard, cars, chickHome, residents } from '../src/schema/book-situation-steps.ts';
-import { matchExpressions, matchRhymes, practiceExpressions } from '../src/schema/book-practice.ts';
+import { animalCard, carPositions, chickHome, residents } from '../src/schema/book-situation-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const zones = [100, 101, 102, 103].flatMap(pageZones).filter(practicePlan);
@@ -27,7 +26,7 @@ for (const zone of zones) {
     assert.ok(frames.length >= 2);
     assert.deepEqual(pageCues(zone, part.start), [...new Set(frames.flatMap(f => [f.speech, ...f.counts ?? []]))]);
     for (const [step, frame] of frames.entries()) {
-      assert.deepEqual(frame.picture, { kind: 'practice', task: plan.task, index });
+      assert.deepEqual(frame.picture, { kind: 'practice', task: plan.task, material: plan.material, index });
       assert.equal(frame.step, step);
       assert.ok(frame.speech && frame.caption && frame.summary.includes(frame.caption));
       if (step === frames.length - 1) {
@@ -52,7 +51,13 @@ for (const zone of zones) {
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
 const demo = (zone: string, i: number) => frames(zone, i).at(-1)!.demo!;
-assert.deepEqual(practiceExpressions.map(expr => factAt(expr).value), [27, 28, 42, 64, 3, 4, 6, 53, 25, 15]);
+const facts = practicePlan('95-1'), sachets = practicePlan('96-1'), match = practicePlan('96-2');
+const symbols = practicePlan('97-2'), mixed = practicePlan('97-3'), homes = practicePlan('98-1'), vehicles = practicePlan('98-2');
+assert.ok(facts?.task === 'factsLife' && sachets?.task === 'sachets' && match?.task === 'matchFacts');
+assert.ok(symbols?.task === 'symbols' && mixed?.task === 'mixed' && homes?.task === 'homes' && vehicles?.task === 'cars');
+const { cars } = carPositions(vehicles.material);
+const { point } = sachetLayout(sachets.material, 1);
+assert.deepEqual(facts.material.expressions.map(expr => factAt(expr).value), [27, 28, 42, 64, 3, 4, 6, 53, 25, 15]);
 assert.deepEqual(frames('95-1', 0).map(f => f.counts?.length), [9, 3, undefined]);
 assert.deepEqual(frames('95-1', 4)[1].counts, ['一个', '两个', '三个']);
 assert.deepEqual([7, 8, 9].map(i => frames('95-1', i)[1].caption), ['五九四十五', '二四得八', '三七二十一']);
@@ -64,30 +69,30 @@ assert.deepEqual(demo('95-2', 1), ['类别　一位数　两位数']);
 assert.deepEqual(demo('95-2', 2), ['张数　9　11']);
 assert.deepEqual(demo('95-2', 3), ['三角形 3 张，圆形 2 张，四边形 4 张。']);
 
-const across = { gesture: 'swipe', from: sachetAt(0, 0, false), to: sachetAt(0, 5, false) };
-const down = { gesture: 'swipe', from: sachetAt(0, 0, false), to: sachetAt(3, 0, false) };
+const across = { gesture: 'swipe', from: point(0, 0), to: point(0, 5) };
+const down = { gesture: 'swipe', from: point(0, 0), to: point(3, 0) };
 assert.deepEqual(frames('96-1', 1).slice(0, 2).map(f => f.action), [across, down]);
 assert.deepEqual(frames('96-1', 2).slice(0, 2).map(f => f.action), [down, across]);
 assert.deepEqual([0, 1, 2].map(i => demo('96-1', i)[0]), ['8 × 3 = 24（个）', '24 ÷ 6 = 4（个）', '24 ÷ 4 = 6（串）']);
 
 const results = [3, 4, 6, 32, 35, 16, 9, 8, 5, 8];
 for (const [i, row] of [3, 0, 2, 0, 1, 4, 3, 0, 1, 4].entries()) {
-  const { from, to } = matchRoute(i);
+  const { from, to } = matchRoute(i, match.material);
   assert.equal(to[1], 44 + row * 63);
   assert.equal(from[0] < to[0], i < 5);
   assert.deepEqual(frames('96-2', i)[0].action, { gesture: 'drag', from, to });
-  assert.equal(frames('96-2', i)[1].caption, matchRhymes[row]);
-  assert.equal(demo('96-2', i)[0].replaceAll(' ', ''), matchExpressions[i] + '=' + results[i]);
+  assert.equal(frames('96-2', i)[1].caption, match.material.rhymes[row]);
+  assert.equal(demo('96-2', i)[0].replaceAll(' ', ''), match.material.expressions[i] + '=' + results[i]);
 }
 
 for (const [i, text] of ['6×6=36', '2×6=12', '4×9>34', '8÷2<8', '30÷6=5', '5×7>32', '8×9<73', '9÷3=3'].entries()) {
   assert.equal(demo('97-2', i)[0].replaceAll(' ', ''), text);
-  const { operation, source } = symbolAt(i);
+  const { operation, source } = symbolAt(i, symbols.material);
   assert.equal(operation, i === 0 || i === 4);
   assert.deepEqual(frames('97-2', i)[1].action, { gesture: 'drag', from: [source, 290], to: [400, 84] });
 }
 for (const [i, numbers] of [[35, 55], [63, 73, 80], [48, 78], [63, 60, 54], [42, 12, 10, 8], [54, 24, 20, 16]].entries()) {
-  const { first, jumps, value, answer } = mixedAt(i);
+  const { first, jumps, value, answer } = mixedAt(i, mixed.material);
   assert.deepEqual([first, ...jumps.map(j => j.n)], numbers);
   assert.equal(numbers.at(-1), value);
   assert.deepEqual(demo('97-3', i), [answer]);
@@ -112,7 +117,7 @@ for (const [i, n] of [4, 9].entries()) {
 assert.deepEqual([0, 1, 2, 3, 4].map(i => demo('97-6', i)[0]),
   ['亮亮身高 1 米', '亮亮身高 1 米 30 厘米', '手掌宽 7 厘米', '一步大约长 35 厘米', '学校的旗杆高 13 米']);
 
-for (const [i, { house }] of residents.entries()) {
+for (const [i, { house }] of residents(homes.material).entries()) {
   const steps = frames('98-1', i + 2);
   assert.deepEqual(steps[0].action, { gesture: 'drag', from: animalCard(i), to: house });
   assert.deepEqual(steps[1].action, { gesture: 'swipe', from: chickHome, to: house });

@@ -7,8 +7,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import { cardInk, cutInk, readCard, readCuts, splitGrid, type Cut, type OperationInk } from '../src/schema/book-operations.ts';
-import { reviewCards, reviewPlan, type ReviewTask } from '../src/schema/book-review.ts';
+import { cardInk as card, cutInk as cut, readCard as read, readCuts, type Cut, type OperationInk } from '../src/schema/book-operations.ts';
+import { bookActivities } from '../src/schema/book-activity.ts';
+import { reviewPlan, type ReviewTask } from '../src/schema/book-review.ts';
 import { PaperOperationSchema } from '../src/schema/book-activity-source.ts';
 import { pageNumber, questionUnit, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { gradeSquares, type SquareRule } from '../src/runtime/journal/book-grid-grade.ts';
@@ -18,6 +19,11 @@ import { congruentRectangles, orderedCards } from '../src/runtime/journal/book-o
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
 
+const splitGrid = { cols: 4, rows: 2 };
+const reviewCards = ['54÷9', '8×3', '24−6', '36÷4', '7×7', '63÷9', '9×8'];
+const cardInk = (i: number) => card(i, reviewCards);
+const readCard = (ink: OperationInk) => read(ink, reviewCards);
+const cutInk = (lines: Cut[]) => cut(lines, splitGrid);
 assert.ok(!PaperOperationSchema.safeParse({ kind: 'order', cards: ['2×3', '3+3'] }).success);
 assert.ok(!PaperOperationSchema.safeParse({ kind: 'partition', ...splitGrid, parts: [3] }).success);
 assert.deepEqual(orderedCards(['3×7', '3+4', '48÷8']), ['48÷8', '3+4', '3×7']);
@@ -37,11 +43,14 @@ assert.deepEqual(totals, [2, 5, 1]);
 assert.ok(congruentRectangles(splitGrid, cutInk([[4, 1, 2, 1], [2, 1, 0, 1], [2, 2, 2, 0]]), 4));
 assert.ok(!congruentRectangles(splitGrid, cutInk([[2, 0, 2, 2], [0, 1, 1, 1]]), 2));
 for (const invalid of [[[0, 0], [1000, 1000]], [[0, 0], [1000, 0]], [[5, 500], [1000, 500]]]) {
-  assert.deepEqual(readCuts([invalid as [number, number][]]), []);
+  assert.deepEqual(readCuts([invalid as [number, number][]], splitGrid), []);
 }
 
-const mark = (task: ReviewTask, raw: string[], index = 0) =>
-  checkReview(task, index, raw.map((_, i) => String(i)), raw).verdict;
+const mark = (task: ReviewTask, raw: string[], index = 0) => {
+  const p = Object.values(bookActivities()).find(p => p.layout === 'review' && p.task === task);
+  assert.ok(p?.layout === 'review');
+  return checkReview(p, index, raw.map((_, i) => String(i)), raw).verdict;
+};
 assert.equal(mark('facts', ['48÷8=6', '8×6=48', '48÷6=8', '6×8=48']), 'correct');
 assert.equal(mark('facts', ['48÷8=6', '8×6=48', '48÷6=8', '8x6=48']), 'equation');
 for (const line of ['9×5+1', '1+5×9', '8×5+6', '9+18+19', '5×6+4×4', '9×6-8', '5+5+5+5+5+5+5+5+6']) {

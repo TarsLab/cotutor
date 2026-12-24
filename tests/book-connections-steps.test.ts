@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { connectionPlan } from '../src/schema/book-activity.ts';
 import { connectionTasks } from '../src/schema/book-connections.ts';
-import { column, library, printer, tick, rowEnds } from '../src/schema/book-connections-steps.ts';
+import { column, places, tick, rowEnds } from '../src/schema/book-connections-steps.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
@@ -27,7 +27,8 @@ for (const zone of zones) {
     for (const [step, f] of frames.entries()) {
       assert.equal(f.step, step);
       assert.ok(f.speech && f.summary.includes(f.caption));
-      assert.deepEqual(f.picture, { kind: 'connections', task: plan.task, index });
+      assert.deepEqual(f.picture, { kind: 'connections', task: plan.task, material: plan.material, index,
+        ...(plan.task === 'products' && index === 13 && { corner: [6, 8] }) });
       const shown = revealedAnswers(part, step)!;
       assert.ok(shown.every(id => part.cells.includes(id)));
       if (!step) assert.deepEqual(shown, []);
@@ -52,7 +53,7 @@ assert.deepEqual([2, 4, 6].map(i => demo('92-1', i)?.[0]), ['5 × 3 = 15（元�
 assert.deepEqual([3, 6, 7].map(i => demo('92-2', i)?.[0]), ['5 × 4 = 20（张）', '20 ÷ 5 = 4（排）', '20 ÷ 4 = 5（张）']);
 assert.deepEqual(demo('93-1', 2), ['东 → 南 → 西 → 北 → 东']);
 assert.match(frames('93-2', 1)[0].speech, /红三角指北.*走廊.*疏散/);
-assert.deepEqual(frames('93-2', 2)[0].action, swipe(library, printer));
+assert.deepEqual(frames('93-2', 2)[0].action, swipe(places[0], places[1]));
 assert.deepEqual(demo('93-2', 2), ['打印室在图书馆的东面']);
 assert.deepEqual(frames('93-2', 3)[1].action, swipe([tick(3), 88], [tick(3), 210]));
 assert.deepEqual(frames('93-2', 4)[0].action, swipe([tick(0), 88], [tick(1), 88]));
@@ -62,15 +63,17 @@ assert.deepEqual(demo('93-2', 4), ['1 + 1 + 1 = 3（厘米）']);
 assert.deepEqual(demo('94-1', 3), ['9 + 9 = 18（颗）']);
 assert.deepEqual(demo('94-1', 4), ['10 + 8 = 18（颗）']);
 
+const tablePlan = connectionPlan('94-2')!;
+assert.ok(tablePlan.task === 'products');
 const parts = pageParts('94-2');
 for (let r = 1; r <= 9; r++) {
   const group = frames('94-2', r);
-  for (const [step, end] of rowEnds(r).entries()) {
+  for (const [step, end] of rowEnds(tablePlan.material, r).entries()) {
     assert.deepEqual(group[step].action, swipe([column(r), 193], [column(end), 193]));
-    const jump = end === 1 ? -r : r;
+    const jump: number = end === 1 ? -r : r;
     assert.deepEqual(group[step].counts, Array.from({ length: 1 + Math.abs(r - end) }, (_, j) => num(r * r + j * jump)));
   }
-  const first = rowEnds(r)[0];
+  const first: number = rowEnds(tablePlan.material, r)[0];
   assert.deepEqual(revealedAnswers(parts[r], 1), first === 1 ? parts[r].cells.slice(0, r - 1) : parts[r].cells.slice(r - 1));
 }
 assert.deepEqual(demo('94-2', 12), ['4 × 5 = 20', '5 × 5 = 25']);

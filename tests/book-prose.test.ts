@@ -103,7 +103,7 @@ for (const change of [
   assert.equal(routeFollow(routeOf([[5, 5]]), 0, [9, 9]), 1);
 }
 
-// 编进讲稿包：题区要对得上，讲稿查出错就编不成，编好的包要求 0.6.2
+// 编进讲稿包：题区要对得上，讲稿查出错就编不成，编好的包要求 0.6.5
 {
   const bare = (p: ZonePage) => ({ ...p, kind: '正文', printed: Number(p.name), base: '0'.repeat(64), zones: p.zones.map(({ prose: _, ...z }) => z) });
   const content = {
@@ -116,8 +116,8 @@ for (const change of [
   const w = source(writePage, 0, write), l = source(linkPage, 1, link);
   const pack = compile(w, l);
   assert.deepEqual(pack.content.pages.map(p => p.zones[0].prose), [write, link]);
-  assert.equal(checkGuideRelease(pack), '0.6.2');
-  assert.throws(() => checkGuideRelease(pack, '0.6.1'), /低估/);
+  assert.equal(checkGuideRelease(pack), '0.6.5');
+  assert.throws(() => checkGuideRelease(pack, '0.6.4'), /低估/);
   const wrong = clone(write);
   delete wrong.boards[0].wide.hands;
   assert.throws(() => compile({ ...w, prose: wrong }), /缺少手走的路线/);

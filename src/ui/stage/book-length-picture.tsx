@@ -3,9 +3,10 @@
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
 import { cmX, rulerHome, rulerLine, unitPaths } from '../../schema/book-length-steps.ts';
-import { knifeCm, lengthScenes, pencilCm, segmentCm } from '../../schema/book-practice.ts';
+import { demoUnits } from '../../schema/book-practice.ts';
+import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
 
-type Progress = { index: number; step: number; fraction: number };
+type Progress = { demo?: string[]; index: number; step: number; fraction: number };
 const ink = '#163e4b', green = '#08766d', warm = '#aa4b0d', mint = '#d5f3eb', honey = '#ffedc9';
 const progress = (step: number, f: number, s: number) => step > s ? 1 : step < s ? 0 : Math.max(f, 0);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -23,7 +24,8 @@ function Ruler({ y, marks = [] }: { y: number; marks?: number[] }) {
   </g>;
 }
 
-function Comparison({ index, step, fraction }: Progress) {
+function Comparison({ index, step, fraction, material: { pencilCm, knifeCm, words } }:
+  Progress & { material: PracticeMaterial['compareLengths'] }) {
   const p = cmX(pencilCm), k = cmX(knifeCm), x = cmX(0);
   const pencil = index || step > 0, knife = index || step > 1;
   const gap = progress(step, fraction, index ? 0 : 2);
@@ -35,15 +37,22 @@ function Comparison({ index, step, fraction }: Progress) {
       {pencil && <path d={'M' + p + ' 23V219'}/>}
       {knife && <path d={'M' + k + ' 99V219'}/>}
     </g>
-    <g stroke="#874716" strokeWidth="2" strokeLinejoin="round">
-      <path d={'M' + x + ' 32H' + (p - 69) + 'L' + p + ' 49L' + (p - 69) + ' 66H' + x + 'Z'} fill="#ffe2b7"/>
-      <rect x={x} y="32" width={p - 69 - x} height="34" fill="#ee965e"/>
-      <rect x={x} y="43" width={p - 69 - x} height="12" fill="#ffe8bb"/>
-      <path d={'M' + p + ' 49l-20 -5v10Z'} fill={ink}/>
-    </g>
-    <rect x={x} y="106" width={k - x} height="48" fill="#64c8c7" stroke="#276b74" strokeWidth="2"/>
-    <path d={'M' + x + ' 153h73a15 12 0 0 1 30 0Z'} fill="#78979a"/>
-    <circle cx={k - 27} cy="130" r="10" fill="white" stroke="#276b74" strokeWidth="2"/>
+    {words.icon === 'stationery' ? <>
+      <g stroke="#874716" strokeWidth="2" strokeLinejoin="round">
+        <path d={'M' + x + ' 32H' + (p - 69) + 'L' + p + ' 49L' + (p - 69) + ' 66H' + x + 'Z'} fill="#ffe2b7"/>
+        <rect x={x} y="32" width={p - 69 - x} height="34" fill="#ee965e"/>
+        <rect x={x} y="43" width={p - 69 - x} height="12" fill="#ffe8bb"/>
+        <path d={'M' + p + ' 49l-20 -5v10Z'} fill={ink}/>
+      </g>
+      <rect x={x} y="106" width={k - x} height="48" fill="#64c8c7" stroke="#276b74" strokeWidth="2"/>
+      <path d={'M' + x + ' 153h73a15 12 0 0 1 30 0Z'} fill="#78979a"/>
+      <circle cx={k - 27} cy="130" r="10" fill="white" stroke="#276b74" strokeWidth="2"/>
+    </> : <>
+      {[p, k].map((end, i) => <g key={i} transform={'translate(' + x + ' ' + (i ? 130 : 49) + ')'}>
+        <rect width={end - x} y="-22" height="44" fill={i ? mint : honey}/>
+        <text x={(end - x) / 2} y="8" fill={ink} fontSize="24">{words.items[i]}</text>
+      </g>)}
+    </>}
     {!index && step < 2 && fraction >= 0 && <path
       d={'M' + x + ' ' + (step === 0 ? 49 : 130) + 'h' + ((step === 0 ? p : k) - x) * fraction}
       stroke={green} strokeWidth="8" strokeLinecap="round"/>}
@@ -60,7 +69,8 @@ function Comparison({ index, step, fraction }: Progress) {
   </>;
 }
 
-function Segment({ index, step, fraction }: Progress) {
+function Segment({ index, step, fraction, material: { segments: segmentCm } }:
+  Progress & { material: PracticeMaterial['measure'] }) {
   const n = segmentCm[index], example = index ? segmentCm[0] : 1;
   const y = rulerHome + (rulerLine - rulerHome) * progress(step, fraction, 1);
   const end = progress(step, fraction, 2) * n;
@@ -70,7 +80,7 @@ function Segment({ index, step, fraction }: Progress) {
       fill="none" stroke={color} strokeWidth="5" strokeLinecap="round"/>;
   return <>
     {segment(39, example, green)}
-    <text x={cmX(example) + 87} y="50" fill={green} fontSize="35">{example} 厘米</text>
+    <text x={Math.min(729, cmX(example) + 87)} y="50" fill={green} fontSize="35">{example} 厘米</text>
     {step > 0 && <Ruler y={y} marks={marks}/>}
     {segment(rulerLine, n, ink)}
     {!step && fraction > 0 && segment(rulerLine, n * fraction, green)}
@@ -122,19 +132,23 @@ function Pole() {
   </g>;
 }
 
-function Units({ index, step, fraction }: Progress) {
+function Units({ index, step, fraction, demo, material: { scenes: lengthScenes, words } }:
+  Progress & { material: PracticeMaterial['lengthUnits'] }) {
   const t = progress(step, fraction, 0), [label, amount] = lengthScenes[index];
-  const unit = index === 0 || index === 4 ? '米' : '厘米';
+  const units = demoUnits(demo), unit = units.at(-1);
   const action = unitPaths[index], [x, y] = action.from;
   const [ex, ey] = action.gesture === 'tap' ? [350, 42] : action.to;
   return <>
-    {index < 2 ? <>
+    {words.icons[Math.max(0, index - 1)] === 'line' ? <>
+      <path d={'M' + x + ' ' + y + 'L' + ex + ' ' + ey} stroke={green} strokeWidth="12" strokeLinecap="round"/>
+      <circle cx={x} cy={y} r="11" fill={green}/><circle cx={ex} cy={ey} r="11" fill={green}/>
+    </> : index < 2 ? <>
       <g transform="translate(220 300)"><Child/></g>
       <path d="M85 302H391M220 42H385M295 102H385" stroke="#739499" strokeWidth="3" strokeDasharray="7 4"/>
       {index === 1 && <>
         <path d="M350 302V102" stroke={green} strokeWidth="9"/>
         <path d="M350 102V42" stroke={warm} strokeWidth="9"/>
-        <text x="405" y="221" fill={green}>1 米</text>
+        <text x="405" y="221" fill={green}>{lengthScenes[0][1]} {units[0] ?? '（ ）'}</text>
       </>}
     </> : index === 2 ? <Palm/> : index === 3 ? <Footsteps/> : <Pole/>}
     {action.gesture !== 'tap' && <>
@@ -145,13 +159,14 @@ function Units({ index, step, fraction }: Progress) {
     <g transform={'translate(' + (index === 3 ? 665 : 591) + ' 163)'}>
       <rect x="-119" y="-97" width="238" height="194" rx="29" fill={step ? mint : honey}/>
       <text fill={ink} y="-31" fontSize="36">{label}</text>
-      <text y="52" fontSize="51" fill={step ? green : warm}>{amount} {step ? unit : '（ ）'}</text>
+      <text y="52" fontSize="51" fill={step ? green : warm}>{amount} {step && unit ? unit : '（ ）'}</text>
     </g>
   </>;
 }
 
-export function LengthIllustration({ task, ...props }: Progress & { task: 'compareLengths' | 'measure' | 'lengthUnits' }) {
-  if (task === 'measure') return <Segment {...props}/>;
-  if (task === 'compareLengths') return <Comparison {...props}/>;
-  return <Units {...props}/>;
+export function LengthIllustration(props: Progress & PracticeData) {
+  if (props.task === 'measure') return <Segment {...props}/>;
+  if (props.task === 'compareLengths') return <Comparison {...props}/>;
+  if (props.task === 'lengthUnits') return <Units {...props}/>;
+  return null;
 }

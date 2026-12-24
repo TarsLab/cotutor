@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { BookPracticePositionSchema, type BookPracticePosition, type ZonePage } from '../src/schema/index.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { cardInk, cutInk } from '../src/schema/book-operations.ts';
+import { cardInk, cutInk, operationFor } from '../src/schema/book-operations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
@@ -55,11 +55,12 @@ assert.doesNotMatch(squareContext(position(0, { phase: 'write' }), revised)!.whe
 check('写字、点图与交题后追问都只给当前图的数学事实、误区及理解依据', true);
 
 for (const bad of [position(2, { phase: 'slide' }), position(1, { phase: 'count', row: 1 }),
-  position(0, { phase: 'count' }), position(0, { phase: 'swipe', row: 1, lit: 3, spoken: 6 }),
+  position(0, { phase: 'count' }), position(0, { phase: 'count', row: 5 }),
+  position(0, { phase: 'swipe', row: 1, lit: 9, spoken: 9 }), position(0, { phase: 'swipe', row: 1, lit: 3, spoken: 6 }),
   { ...left, key: '81.76-1.3/2' }, { ...left, square: { ...left.square!, cell: '81.76-格2' } }]) {
   assert.equal(squareContext(bad, pages), undefined);
 }
-for (const invalid of [{ phase: 'unknown' }, { row: 5 }, { spoken: 9 }, { answer: '32' },
+for (const invalid of [{ phase: 'unknown' }, { row: 6 }, { spoken: 10 }, { answer: '32' },
   { reviewStart: -1 }, { reviewStart: 0.5 }, { reviewStart: 160 }]) {
   assert.equal(BookPracticePositionSchema.safeParse({ ...left, square: { ...left.square, ...invalid } }).success, false);
 }
@@ -138,10 +139,12 @@ check('逐问核对 ' + lessons.length + ' 个条目的 ' + pairs + ' 对可回�
 // 只用这些确实发行过的入口检查无跟学稿的旧包仍能回看原示范。
 const oldSheets = ['97-3', '42-2', '39-1'].map(id => guideSheet(id, false));
 assert.match(review('97-3', 5, 8, oldSheets)!.where, /从42减30到12，再减2到10，再减2到8/);
+const order = operationFor('89-5');
+assert.ok(order?.kind === 'order');
 const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
 const operations = {
-  [partition.cells[0]]: cutInk([[0, 1, 4, 1]]),
-  [rank[0].cells[0]]: cardInk(5), [rank[2].cells[0]]: cardInk(3),
+  [partition.cells[0]]: cutInk([[0, 1, 4, 1]], { cols: 4, rows: 2 }),
+  [rank[0].cells[0]]: cardInk(5, order.cards), [rank[2].cells[0]]: cardInk(3, order.cards),
 };
 function writing(part: typeof partition) {
   const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key,

@@ -3,7 +3,8 @@
  * 双排荷叶沿用单排的手势、换线、橡皮擦与交卷，连线端点按朝向选花的上沿或下沿。
  */
 import type { TrackPlan } from '../../schema/book-activity.ts';
-import { comparisons, measures, runners } from '../../schema/book-track-steps.ts';
+import type { TrackMaterial } from '../../schema/book-exercise-material.ts';
+import { trackColors } from '../../schema/book-track-steps.ts';
 import { LotusLinks, PaperCrop, type LotusLayout, type LotusProps, type PaperImage } from './lesson-paper-tools.tsx';
 import './book-track-paper.css';
 
@@ -33,32 +34,27 @@ const pond: LotusLayout = {
 };
 
 type Field = (group: number, i: number) => React.ReactNode;
-type Box = [number, number, number, number];
-const animals: { box: Box; exclude?: Box }[] = [
-  { box: [168, 478, 251, 529], exclude: [168, 478, 210, 489] },
-  { box: [167, 534, 230, 597] },
-  { box: [121, 608, 288, 683], exclude: [252, 644, 288, 683] },
-];
-const marks = Array.from({ length: 21 }, (_, i) => i);
-
-function Axis({ row, field, image }: { row: number; field: Field; image: PaperImage }) {
-  const { name, stride, color } = runners[row];
+function Axis({ row, field, image, material }: { row: number; field: Field; image: PaperImage; material: TrackMaterial }) {
+  const { runners, comparisons, finish, scale, printedFirst } = material;
+  const { name, stride, box, exclude } = runners[row], color = trackColors[row];
+  const marks = Array.from({ length: scale + 1 }, (_, i) => i);
+  const offset = Number(!row && printedFirst);
   return <div className="bk-track-axis">
-    <div><PaperCrop {...image} label={name} {...animals[row]}/><span>{name}</span></div>
+    <div><PaperCrop {...image} label={name} box={box} exclude={exclude}/><span>{name}</span></div>
     <div>
-      <svg viewBox="0 0 840 48" aria-hidden="true">
-        <path d="M20 45H836l-7 -4m7 4l-7 3" fill="none" stroke="#345261" strokeWidth="1.7"/>
+      <svg viewBox={`0 0 ${marks.length * 40} 48`} aria-hidden="true">
+        <path d={`M20 45H${marks.length * 40 - 4}l-7 -4m7 4l-7 3`} fill="none" stroke="#345261" strokeWidth="1.7"/>
         {marks.map(n => <path key={n} d={`M${20 + n * 40} 37v8`} stroke="#345261" strokeWidth="1.6"/>)}
-        {Array.from({ length: 18 / stride }, (_, i) => {
+        {Array.from({ length: finish / stride }, (_, i) => {
           const x = 20 + i * 40 * stride, w = stride * 40;
           return <path key={i} d={`M${x} 39 q${w / 2} -57 ${w} 0l-10 -1m10 1l-6 -9`}
             stroke={color} fill="none" strokeWidth="2.2"/>;
         })}
       </svg>
-      <div className="bk-track-marks">{marks.map(n => {
-        const blank = n >= 6 && n <= 18 && n % stride === 0;
-        return <span key={n} data-join={row < 2 && [6, 9, 18].includes(n) || undefined}>
-          {blank ? field(row, n / stride - (row ? 1 : 2)) : n}
+      <div className="bk-track-marks" style={{ gridTemplateColumns: `repeat(${marks.length}, minmax(0,1fr))` }}>{marks.map(n => {
+        const blank = n > stride * offset && n <= finish && n % stride === 0;
+        return <span key={n} data-join={comparisons.some(c => c.end === n && Math.min(c.first, c.row) <= row && row < Math.max(c.first, c.row)) || undefined}>
+          {blank ? field(row, n / stride - 1 - offset) : n}
         </span>;
       })}</div>
     </div>
@@ -67,12 +63,13 @@ function Axis({ row, field, image }: { row: number; field: Field; image: PaperIm
 
 export function TrackPaper({ plan, field, ...props }: LotusProps & { plan: TrackPlan; field: Field }) {
   if (plan.layout === 'lotus') return <LotusLinks {...props} key={String(props.pencil.erasing)} layout={pond}/>;
+  const { runners, comparisons, measures } = plan.material;
   const gap = (g: number, i: number) => <span className="bk-lesson-gap">（{field(g, i)}）</span>;
   return <div className="bk-tracks">
-    {runners.map((_, i) => <Axis key={i} row={i} field={field} image={props.image}/>)}
+    {runners.map((_, i) => <Axis key={i} material={plan.material} row={i} field={field} image={props.image}/>)}
     <div className="bk-track-compare">
       <div>{comparisons.map(({ first, end, row }, i) => <div key={i}>
-        {runners[first].name}跳{end / runners[first].stride === 1 ? '一' : ' 2 '}次相当于{runners[row].name}跳{gap(3, i)}次。
+        {runners[first].name}跳{end / runners[first].stride === 1 ? '一' : ' ' + end / runners[first].stride + ' '}次相当于{runners[row].name}跳{gap(3, i)}次。
       </div>)}</div>
       <div>{measures.map(({ row, end }, i) => <div key={i}>
         {end} 里面有{gap(4, i)}个 {runners[row].stride}。

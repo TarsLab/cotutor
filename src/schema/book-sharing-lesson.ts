@@ -4,11 +4,10 @@
  */
 import { dealLayout } from './book-sharing-steps.ts';
 import { groupCenter } from './book-relation-steps.ts';
-import { candyGroups, cucumberGroups } from './book-sharing-material.ts';
-import { connection, nameParts, readAloud, fillCard, numberMap, writeSign, type SharingCard } from './book-sharing-cards.ts';
+import type { SharingData, SharingMaterial } from './book-sharing-source.ts';
+import { connection, nameParts, readAloud, fillCard, operatorCard, numberMap, writeSign, type SharingCard } from './book-sharing-cards.ts';
 import { count, drag, num, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
-import type { SharingLessonPlan } from './book-activity.ts';
 
 export type ShareItem = '饼干' | '橘子' | '糖' | '枫叶' | '小棒' | '杯子' | '黄瓜' | '玉米' | '风车' | '方块'
   | '桃' | '灯笼' | '圆片' | '竹笋' | '小鱼' | '凳子' | '胡萝卜' | '气球' | '三角形' | '兔子' | '花';
@@ -63,135 +62,177 @@ function deal(item: ShareItem, total: number, parts: number, begin = 0, end = to
   return plan;
 }
 
-export const sugarAt = (group: number, slot: number): Point => [180 + group * 220 + (slot % 2 - .5) * 74, slot < 2 ? 192 : 103];
-function sweets(i: number) {
+export const sugarAt = (group: number, slot: number, size = 4): Point => [
+  180 + group * 220 + (slot % 2 - .5) * 74, size > 4 ? 210 - Math.floor(slot / 2) * 64 : slot < 2 ? 192 : 103,
+];
+
+export function sugarTarget({ targets, sizes }: Move, i: number) {
+  const g = targets[i];
+  return sugarAt(g, sizes[g] + targets.slice(0, i).filter(t => t === g).length);
+}
+
+function sweets({ piles, middle }: SharingMaterial['candy'], i: number) {
+  const each = piles.reduce((a, b) => a + b) / piles.length;
   if (i < 2 || i === 3) {
-    const same = i === 3;
-    return sets('糖', same ? [2, 2, 2] : [1, 1, 4], { labels: same ? ['两块', '两块', '两块'] : ['一块', '一块', '四块'] });
+    const sizes = i === 3 ? many(piles.length, each) : piles;
+    return sets('糖', sizes, { labels: sizes.map(n => count(n) + '块') });
   }
-  const sizes = i === 2 ? [1, 2, 3] : [1, 1, 4];
-  const targets = i === 2 ? [0] : [0, 1];
-  const plan = layout({ kind: 'sharingLesson', display: 'move', sizes, targets });
-  targets.forEach((g, j) => plan.add('move', drag(sugarAt(2, sizes[2] - 1 - j), sugarAt(g, 1))));
+  const sizes = i === 2 ? middle : piles;
+  const targets = sizes.slice(0, 2).flatMap((n, g) => many(each - n, g));
+  const picture: Move = { display: 'move', sizes, targets };
+  const plan = layout({ kind: 'sharingLesson', ...picture });
+  targets.forEach((_, j) => plan.add('move', drag(sugarAt(2, sizes[2] - 1 - j, sizes[2]), sugarTarget(picture, j))));
   plan.show();
   return plan;
 }
 
-function comparePiles(candies: boolean, i: number) {
-  const sizes = (candies ? candyGroups : cucumberGroups)[i];
-  const unit = candies ? '块' : '根';
-  return sets(candies ? '糖' : '黄瓜', sizes, { labels: sizes.map(n => count(n) + unit) });
+function biscuits(m: SharingMaterial['biscuits'], i: number) {
+  const [total, size] = m.rows[Number(i === 4)], n = total / size;
+  return sets('饼干', many(n, size), {
+    columns: i === 4 ? n / 2 : n, first: i === 1 || i === 2 ? 1 : 0, end: i < 2 ? i + 1 : n, labels: numbers(n, '份'),
+  });
 }
 
-function biscuits(i: number) {
-  if (i === 4) return sets('饼干', many(4, 3), { columns: 2, labels: numbers(4, '份') });
-  return sets('饼干', many(4, 2), { first: i === 1 || i === 2 ? 1 : 0, end: i < 2 ? i + 1 : 4, labels: numbers(4, '份') });
+function packUp({ sticks, cups }: SharingMaterial['packs'], i: number) {
+  const stick = i < sticks.sizes.length, row = stick ? sticks : cups;
+  const size = row.sizes[stick ? i : i - sticks.sizes.length], n = row.total / size;
+  return sets(stick ? '小棒' : '杯子', many(n, size), { columns: i > 2 ? n / 2 : n, vertical: i === 2,
+    first: Number(stick), labels: numbers(n, stick ? '份' : '盒') });
 }
 
-function packUp(i: number) {
-  const stick = i < 2, unit = stick ? '份' : '盒', size = [2, 5, 2, 4, 8][i], n = (stick ? 10 : 16) / size;
-  return sets(stick ? '小棒' : '杯子', many(n, size), { columns: i > 2 ? n / 2 : n, vertical: i === 2, first: Number(stick), labels: numbers(n, unit) });
+function lanterns({ total, each, cluster }: SharingMaterial['lanterns'], i: number) {
+  const n = total / each, perRow = total / cluster / 2;
+  if (i === 2) return sets('灯笼', many(n, each), { columns: n / 2, labels: numbers(n, '串') });
+  return sets('灯笼', many(2 * perRow, cluster), {
+    columns: perRow, labels: numbers(2 * perRow, '', cluster), first: i * perRow, end: (i + 1) * perRow,
+  });
 }
 
-function oranges(i: number) {
-  if (i === 4) return sets('橘子', many(6, 3), { labels: numbers(6, '', 3) });
-  const begin = i ? i - 1 : 0, end = i || 3;
-  return deal('橘子', 18, 6, begin, end);
+const remainders = (t: number, d: number, unit = '') =>
+  Array.from({ length: t / d }, (_, i) => '剩' + num(t - (i + 1) * d) + unit);
+
+function shoots({ total, each }: SharingMaterial['shoots'], i: number) {
+  if (i === 3) return readAloud(total, each);
+  if (i === 4) return nameParts(total, each, [0, 2, 4], ['竹笋总数', '每盘个数', '盘数']);
+  const n = total / each;
+  return sets('竹笋', many(n, each), { end: i ? n : 1, labels: i === 2 ? remainders(total, each, '个') : numbers(n, '盘') });
 }
 
-function lanterns(i: number) {
-  if (i === 2) return sets('灯笼', many(4, 6), { columns: 2, labels: numbers(4, '串') });
-  return sets('灯笼', many(6, 4), { columns: 3, labels: numbers(6, '', 4), first: i * 3, end: i ? 6 : 3 });
+function plates({ total, parts }: SharingMaterial['plates'], i: number) {
+  if (i >= 3) return nameParts(total, parts, [(i - 3) * 2]);
+  const n = total / parts;
+  if (i === 1) return sets('竹笋', many(n, parts), { labels: remainders(total, parts) });
+  return deal('竹笋', total, parts, 0, i ? n : 1);
 }
 
-function shoots(i: number) {
-  if (i === 3) return readAloud(12, 4);
-  if (i === 4) return nameParts(12, 4, [0, 2, 4], ['竹笋总数', '每盘个数', '盘数']);
-  const minus = i === 2;
-  return sets('竹笋', [4, 4, 4], { end: i ? 3 : 1, labels: minus ? ['剩八个', '剩四个', '剩零个'] : numbers(3, '盘') });
+function recall({ division: [total, size], array: [each, cols] }: SharingMaterial['recall'], i: number) {
+  if (!i) return sets('圆片', many(total / size, size));
+  if (i === 1) return deal('圆片', total, size);
+  return sets('圆片', many(cols, each), { demo: i === 2 ? 2 : 1, vertical: true, end: i === 4 ? 1 : cols,
+    labels: i === 4 ? [count(each) + '个'] : numbers(cols, '列') });
 }
 
-function plates(i: number) {
-  if (i >= 3) return nameParts(15, 3, [(i - 3) * 2]);
-  if (i === 1) return sets('竹笋', many(5, 3), { labels: ['剩十二', '剩九', '剩六', '剩三', '剩零'] });
-  return deal('竹笋', 15, 3, 0, i ? 5 : 1);
+function flowers({ each, vases, total, parts, first }: SharingMaterial['flowers'], i: number) {
+  if (!i) return sets('花', many(vases, each), { labels: numbers(vases, '', each) });
+  if (i === 1) return deal('花', total, parts);
+  const sizes = [first, total - first];
+  return sets('花', sizes, { labels: sizes.map(n => count(n) + '枝') });
 }
 
-function dots(i: number) {
-  if (!i) return sets('圆片', many(12, 1));
-  const size = [0, 2, 3, 6][i], n = 12 / size;
-  return sets('圆片', many(n, size), { demo: 2, labels: numbers(n, '份') });
-}
+const fillQuotient = (a: number, b: number) => fillCard(a + '÷' + b + '=□');
 
-function recall(i: number) {
-  if (!i) return sets('圆片', [2, 2, 2]);
-  if (i === 1) return deal('圆片', 6, 2);
-  return sets('圆片', many(4, 3), { demo: i === 2 ? 2 : 1, vertical: true, end: i === 4 ? 1 : 4, labels: i === 4 ? ['三个'] : numbers(4, '列') });
-}
-
-function flowers(i: number) {
-  if (i === 1) return deal('花', 10, 2);
-  return i ? sets('花', [6, 4], { labels: ['六枝', '四枝'] })
-    : sets('花', many(4, 5), { labels: numbers(4, '', 5) });
-}
-
-export function sharingLessonLayoutSteps({ task }: SharingLessonPlan, i: number): LessonLayout {
+export function sharingLessonLayoutSteps({ task, material: m }: SharingData, i: number): LessonLayout {
   switch (task) {
     case 'outing':
-      if (i === 0) return sets('饼干', many(3, 4), { columns: 1 });
-      if (i === 1) return deal('橘子', 18, 3, 0, 1);
-      return sets('糖', [4, 5], { columns: 1, labels: ['四块', '五块'] });
-    case 'candy': return sweets(i);
-    case 'biscuits': return biscuits(i);
-    case 'fairCandy': return comparePiles(true, i);
-    case 'leaves':
-      if (!i) return sets('枫叶', [2, 2], { columns: 1, labels: ['两片', '四片'] });
-      return sets('枫叶', many(4, 4), { labels: i === 1 ? numbers(4, '份') : numbers(4, '', 4) });
-    case 'packs': return packUp(i);
-    case 'oranges': return oranges(i);
-    case 'cucumbers': return comparePiles(false, i);
-    case 'corn': return sets('玉米', many(i ? 9 : 7, 2), { first: i ? 7 : 1, vertical: true, labels: numbers(i ? 9 : 7, '袋') });
-    case 'wheels': return !i ? sets('风车', many(4, 3), { labels: numbers(4, '', 3) })
-      : deal('风车', 12, 3);
-    case 'cubes':
-      if (i === 2) return deal('方块', 15, 5);
-      return sets('方块', many(5, 3), { end: i ? 5 : 1, labels: numbers(5, '', 3) });
-    case 'peaches': return i === 0 ? sets('桃', [3, 3], { first: 1, labels: numbers(2, '盘') })
-      : deal('桃', i === 1 ? 6 : 12, i === 1 ? 2 : 4);
-    case 'lanterns': return lanterns(i);
-    case 'counters': {
-      const each = [2, 6, 3][i], groups = 18 / each;
-      return sets('圆片', many(groups, each), { columns: [3, 1, 6][i], vertical: i === 2, labels: numbers(groups, '份') });
+      if (i === 0) return sets('饼干', many(...m.biscuits), { columns: 1 });
+      if (i === 1) return deal('橘子', ...m.oranges, 0, 1);
+      return sets('糖', m.candy, { columns: 1, labels: m.candy.map(n => count(n) + '块') });
+    case 'candy': return sweets(m, i);
+    case 'biscuits': return biscuits(m, i);
+    case 'fairCandy': case 'cucumbers': {
+      const candy = task === 'fairCandy', sizes = m.options[i];
+      return sets(candy ? '糖' : '黄瓜', sizes, { labels: sizes.map(n => count(n) + (candy ? '块' : '根')) });
     }
-    case 'shoots': return shoots(i);
-    case 'dots': return dots(i);
-    case 'read': return readAloud([8, 15, 18, 36][i], [4, 5, 3, 6][i]);
-    case 'plates': return plates(i);
-    case 'fish': return i === 0 ? deal('小鱼', 15, 5)
-      : sets('小鱼', many(5, 3), { end: 1, labels: ['三条'] });
-    case 'terms': return nameParts([12, 10, 15, 24][i], [4, 5, 3, 6][i], [[0, 2, 4], [4, 2, 0], [2, 0, 4], [4, 2, 0]][i]);
-    case 'stools': return sets('凳子', many(3, 5), { columns: 1, labels: i ? numbers(3, '人') : numbers(3, '', 5) });
-    case 'carrots': return sets('胡萝卜', many(6, 5), { end: i === 2 ? 1 : 6, labels: i === 1 ? numbers(6, '捆') : numbers(6, '', 5) });
-    case 'divideDots': return sets('圆片', i ? many(3, 6) : [5, 5], { columns: 1, labels: numbers(i ? 3 : 2, '份') });
-    case 'draw': return i ? deal('圆片', 18, 6)
-      : sets('圆片', many(3, 6), { columns: 1 });
-    case 'sign': return i ? sets('糖', [2, 2, 2], { labels: ['两块', '两块', '两块'] })
+    case 'leaves': {
+      if (!i) return sets('枫叶', many(2, m.each / 2), { columns: 1, labels: numbers(2, '片', m.each / 2) });
+      const n = m.total / m.each;
+      return sets('枫叶', many(n, m.each), { labels: i === 1 ? numbers(n, '份') : numbers(n, '', m.each) });
+    }
+    case 'packs': return packUp(m, i);
+    case 'oranges': {
+      const each = m.total / m.parts;
+      return i === each + 1 ? sets('橘子', many(m.parts, each), { labels: numbers(m.parts, '', each) })
+        : deal('橘子', m.total, m.parts, i ? i - 1 : 0, i || each);
+    }
+    case 'corn': {
+      const n = (i ? m.moreTotal : m.total) / m.each;
+      return sets('玉米', many(n, m.each), { first: i ? m.total / m.each : 1, vertical: true, labels: numbers(n, '袋') });
+    }
+    case 'wheels': {
+      const n = m.total / m.parts;
+      return !i ? sets('风车', many(n, m.parts), { labels: numbers(n, '', m.parts) }) : deal('风车', m.total, m.parts);
+    }
+    case 'cubes': {
+      if (i === 2) return deal('方块', m.total, m.parts);
+      const n = m.total / m.each;
+      return sets('方块', many(n, m.each), { end: i ? n : 1, labels: numbers(n, '', m.each) });
+    }
+    case 'peaches': {
+      const n = m.total / m.each;
+      if (!i) return sets('桃', many(n, m.each), { first: 1, labels: numbers(n, '盘') });
+      return i === 1 ? deal('桃', m.total, m.parts) : deal('桃', ...m.example);
+    }
+    case 'lanterns': return lanterns(m, i);
+    case 'counters': {
+      const each = m.sizes[i], groups = m.total / each;
+      return sets('圆片', many(groups, each), { columns: m.columns[i], vertical: i === 2, labels: numbers(groups, '份') });
+    }
+    case 'shoots': return shoots(m, i);
+    case 'dots': {
+      if (!i) return sets('圆片', many(m.total, 1));
+      const size = m.sizes[i - 1], n = m.total / size;
+      return sets('圆片', many(n, size), { demo: 2, labels: numbers(n, '份') });
+    }
+    case 'read': return readAloud(...m.rows[i]);
+    case 'plates': return plates(m, i);
+    case 'fish': {
+      const n = m.total / m.parts;
+      return i === 0 ? deal('小鱼', m.total, m.parts) : sets('小鱼', many(m.parts, n), { end: 1, labels: [count(n) + '条'] });
+    }
+    case 'terms': return nameParts(...m.rows[i], m.order[i]);
+    case 'stools': return sets('凳子', many(m.parts, m.total / m.parts), { columns: 1,
+      labels: i ? numbers(m.parts, '人') : numbers(m.parts, '', m.total / m.parts) });
+    case 'carrots': return sets('胡萝卜', many(m.bundles, m.each), { end: i === 2 ? 1 : m.bundles,
+      labels: i === 1 ? numbers(m.bundles, '捆') : numbers(m.bundles, '', m.each) });
+    case 'divideDots': {
+      const { rows, cols } = m.grids[i];
+      return sets('圆片', many(rows, cols), { columns: 1, labels: numbers(rows, '份') });
+    }
+    case 'draw': return i ? deal('圆片', m.total, m.parts) : sets('圆片', many(m.total / m.each, m.each), { columns: 1 });
+    case 'sign': return i ? sets('糖', many(m.parts, m.total / m.parts), { labels: Array(m.parts).fill(count(m.total / m.parts) + '块') })
       : writeSign();
     case 'monkeys':
-      if (i === 1) return sets('桃', many(4, 3), { labels: numbers(4, '只') });
-      return fillCard('monkeys', i);
-    case 'balloons': return i ? fillCard('balloons', i) : deal('气球', 6, 3);
-    case 'recall': return recall(i);
-    case 'map': return numberMap(i);
-    case 'fruit': case 'bones': return connection(task, i);
-    case 'translate':
-      if (i === 1) return fillCard(task, i);
-      return sets(i ? '圆片' : '三角形', i ? many(5, 5) : many(6, 2));
-    case 'operators': case 'covered': return fillCard(task, i);
-    case 'rabbits': return i ? fillCard('rabbits', i)
-      : sets('兔子', many(6, 5), { labels: numbers(6, '', 5) });
-    case 'flowers': return flowers(i);
-    case 'stories': return sets('桃', many(4, 3), { demo: i ? 2 : 1, labels: i ? numbers(4, '盘') : numbers(4, '', 3) });
-    case 'journal': return sets('饼干', [4, 4, 4], { labels: ['四袋', '四袋', '四袋'] });
+      if (i === 1) return sets('桃', many(m.other, m.each), { labels: numbers(m.other, '只') });
+      return fillQuotient(m.total, i === 3 ? m.other : m.each);
+    case 'balloons': return i ? fillQuotient(m.total, m.parts) : deal('气球', m.total, m.parts);
+    case 'recall': return recall(m, i);
+    case 'map': return numberMap(m, i);
+    case 'fruit': case 'bones': return connection(m, i);
+    case 'translate': {
+      const [total, size] = m.rows[i];
+      return i === 1 ? fillQuotient(total, size) : sets(i ? '圆片' : '三角形', many(total / size, size));
+    }
+    case 'operators': return operatorCard(m.rows[i]);
+    case 'covered': return fillCard(m.expressions[i], true);
+    case 'rabbits': {
+      const n = m.total / m.each;
+      return i ? fillQuotient(m.total, m.each) : sets('兔子', many(n, m.each), { labels: numbers(n, '', m.each) });
+    }
+    case 'flowers': return flowers(m, i);
+    case 'stories': {
+      const [each, n] = m.example;
+      return sets('桃', many(n, each), { demo: i ? 2 : 1, labels: i ? numbers(n, '盘') : numbers(n, '', each) });
+    }
+    case 'journal': return sets('饼干', many(m.parts, m.total / m.parts), { labels: Array(m.parts).fill(count(m.total / m.parts) + m.unit) });
   }
 }

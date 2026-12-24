@@ -76,9 +76,9 @@ function ArrayModel(props: View<'array'> & { demo: boolean }) {
   </>;
 }
 
-function Machine({ total, each, step, fraction }: View<'machine'>) {
+function Machine({ total, each, first, step, fraction }: View<'machine'>) {
   const groups = total / each, lit = step >= 2 ? groups : step === 1 ? Math.ceil(groups * fraction) : 0;
-  const color = each === 8 ? green : blue;
+  const color = first ? green : blue;
   return <>
     <path d="M147 165H655m-15 -12 15 12-15 12" stroke={color} strokeWidth="5" fill="none" strokeLinecap="round"/>
     <rect x="190" y="34" width="420" height="293" rx="36" fill="#f3f8f8" stroke={color} strokeWidth="3"/>
@@ -88,7 +88,7 @@ function Machine({ total, each, step, fraction }: View<'machine'>) {
     <text x="105" y="180" fontSize="43" fill={gold}>{total}</text>
     <rect x="654" y="120" width="90" height="90" rx="12" fill="#fff" stroke={color} strokeWidth="3"/>
     {step > 0 ? range(groups).map(i => <g key={i} transform={'translate(' + gateX(i, groups) + ' 165)'}>
-      {i < lit && <rect x="-25" y={-each * 11.5} width="50" height={each * 23} rx="21"
+      {i < lit && <rect x={groups > 7 ? -19 : -25} y={-each * 11.5} width={groups > 7 ? 38 : 50} height={each * 23} rx="21"
         fill="#fff" stroke={color} strokeWidth="2.5"/>}
       {range(each).map(j => <circle key={j} cy={(j - (each - 1) / 2) * 22.5} r="8.3" fill={i < lit ? color : '#97b9c6'}/>)}
       {i < lit && <text y="144" fontSize="28" fill={color}>{i + 1}</text>}

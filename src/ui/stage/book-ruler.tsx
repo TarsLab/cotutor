@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { RulerTool } from '../../schema/book-ruler.ts';
-import { rulerMove, rulerWords } from '../../schema/book-ruler-moves.ts';
+import { flagMarkers, rulerMove, rulerWords } from '../../schema/book-ruler-moves.ts';
 import './book-ruler.css';
 
 type Ctx = CanvasRenderingContext2D;
@@ -18,7 +18,6 @@ type Hit = {
 };
 const ink = '#244854', green = '#157568', orange = '#c15f20', sky = '#e3f3fc';
 const spanX = (n: number) => 1.1 * n;
-const flagNames = ['花', '树', '气球'];
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 
 function picture(ctx: Ctx, tool: RulerTool, v: number[], x: number, y: number, width: number, edit?: { flag: number }) {
@@ -151,8 +150,10 @@ function picture(ctx: Ctx, tool: RulerTool, v: number[], x: number, y: number, w
       break;
     }
     case 'flags': {
-      const markers = ['✿','♣','●'], colors = ['#be4270','#31834a','#bb4970'];
-      const xs = scale(series(12), 92, 1008, 354, 48);
+      const flagNames = s.markers ?? flagMarkers;
+      const markers = flagNames.map(n => ({ 花: '✿', 树: '♣', 气球: '●' })[n]);
+      const colors = flagNames.map(n => n === '花' ? '#be4270' : n === '树' ? '#31834a' : '#bb4970');
+      const xs = scale(series(s.end ?? 12), 92, 1008, 354, 48);
       line(92, 132, 92, 350, ink, 5);
       ctx.beginPath(); ctx.moveTo(92, 133); ctx.lineTo(169, 164); ctx.lineTo(92, 187);
       ctx.fillStyle = '#d74146'; ctx.fill();
@@ -175,18 +176,19 @@ function picture(ctx: Ctx, tool: RulerTool, v: number[], x: number, y: number, w
     }
     case 'rope': {
       label('1 米长的绳子', 550, 94, 52);
-      for (let i = 0; i < 10; i++) {
-        const x = 50 + 100 * i, cut = i < a;
-        area(x + 4, cut ? 417 : 264, 92, 83, cut ? '#f9c89a' : '#9ed7ca', cut ? orange : green, 12);
-        if (cut) line(x + 24, 482, x + 77, 434, orange, 7);
+      const step = s.step ?? 10, total = 100 / step, w = 1000 / total;
+      for (let i = 0; i < total; i++) {
+        const x = 50 + w * i, cut = i < a;
+        area(x + 4, cut ? 417 : 264, w - 8, 83, cut ? '#f9c89a' : '#9ed7ca', cut ? orange : green, 12);
+        if (cut) line(x + w * .24, 482, x + w * .77, 434, orange, 7);
       }
-      for (const i of series(10)) {
-        const x = 50 + 100 * i;
+      for (const i of series(total)) {
+        const x = 50 + w * i;
         line(x, 224, x, 378, a === i ? orange : '#8ea6a9', a === i ? 7 : 3);
         if (a === i) dot(x, 209, 13, orange);
-        hit('从左数第' + i + '段后剪开', x - 50, 172, 100, 338, [i]);
+        hit('从左数第' + i + '段后剪开', x - w / 2, 172, w, 338, [i]);
       }
-      label('每小段 10 厘米', 550, 602);
+      label('每小段 ' + step + ' 厘米', 550, 602);
       break;
     }
     case 'wire': {
@@ -281,7 +283,11 @@ export function RulerCanvas({ tool, values, send, readonly }: Props) {
     switch (d.target.drag) {
       case 'shift': return [0, clamp(values[0] + (x - d.start) / 68, -2, 2)];
       case 'grid': return [i, 10 * Math.floor(i / 10) + clamp((x - 55) / 99 - .5, 0, 9)];
-      case 'flag': return y >= 15 && y <= 507 ? [i, clamp((x - 92) / (916 / 12), 0, 12)] : undefined;
+      case 'flag': {
+        if (tool.scene.kind !== 'flags' || y < 15 || y > 507) return;
+        const end = tool.scene.end ?? 12;
+        return [i, clamp((x - 92) * end / 916, 0, end)];
+      }
       case 'sample': case 'unit': {
         const origin = d.target.drag === 'sample' ? d.start : 110;
         const n = clamp((x - origin) / 11, 0, 70), after = (values.at(-1) ?? -10) + 10;

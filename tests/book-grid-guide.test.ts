@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import type { BookFollow } from '../src/schema/book-explanation.ts';
+import { gridModes, gridWidth, readGridSeries, seriesTool } from '../src/schema/book-grid-series.ts';
+import { cutTiles } from '../src/chalk/kit/book-cut.ts';
 import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
-import { finalGridFrame, firstGridFrame, gridAreas, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
+import { finalGridFrame, firstGridFrame, gridAreas, gridGesture, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
-function guide(mode: BookGridTool['mode'], cell = 60, script?: BookFollow) {
+function guide(mode: BookGridTool['mode'], cell = 60, script?: BookFollow, tool = legacyGrid(mode)) {
   const said: string[] = [], actions: BookCutAction[] = [], queue: (() => void)[] = [];
   let frame = firstGridFrame(mode), ready = 0;
-  const run = gridSteps(mode, {
+  const run = gridSteps({ tool,
     script,
     onAction: action => actions.push(action),
     speak: text => { said.push(text); return new Promise<void>(resolve => queue.push(resolve)); },
@@ -24,7 +26,7 @@ function guide(mode: BookGridTool['mode'], cell = 60, script?: BookFollow) {
     assert.ok(down(x, y));
     run.follow(u, v, true);
   }
-  return { ...run, actions, said, ready: () => ready, frame: () => frame, play, down, drag };
+  return { ...run, tool, actions, said, ready: () => ready, frame: () => frame, play, down, drag };
 }
 
 const left = guide('rows');
@@ -66,7 +68,7 @@ for (let lit = 0; lit < 8; lit++) {
   const row = guide('rows');
   for (let i = 0; i < lit; i++) row.drag(i + .5, .5, i + .88);
   assert.equal(row.frame().lit, lit);
-  const [x, end] = rowSwipe(lit);
+  const [x, end] = rowSwipe(lit, 8);
   assert.ok(x > 0 && x < end && end === 7.5);
   row.drag(x, .5, end - .08);
   await row.play();
@@ -126,7 +128,7 @@ for (const pitch of [32, 60]) {
   rows.follow(6, 2.6, false);
   rows.follow(7.5, 1.1, true);
   assert.deepEqual(rows.actions, [{ op: 'row', row: 0 }]);
-  assert.deepEqual(gridAreas(rows.frame()), []);
+  assert.deepEqual(gridAreas(rows.tool, rows.frame()), []);
   await rows.play();
   assert.deepEqual(rows.said, [...'一二三四五六七八']);
   assert.equal(rows.down(3.5, .7), false);
@@ -162,9 +164,9 @@ for (const pitch of [32, 60]) {
   stair.drag(6.3, 1.75, 7.6, 1.5);
   assert.deepEqual(stair.actions, right.actions);
   for (const item of [slide, stair]) {
-    assert.deepEqual(gridAreas(item.frame()), []);
+    assert.deepEqual(gridAreas(item.tool, item.frame()), []);
     await item.play();
-    assert.deepEqual(gridAreas(item.frame()), []);
+    assert.deepEqual(gridAreas(item.tool, item.frame()), []);
   }
 }
 check('只在当前排、橙块和箭头带起手，跨排不换动作，从中段跟进也能走完，结束后整张图都可翻页', true);
@@ -172,7 +174,7 @@ check('只在当前排、橙块和箭头带起手，跨排不换动作，从中�
 for (const [mode, guide, dx, dy] of [
   ['rows', left, 0, 0], ['slide', middle, 1, 0], ['stair', right, 5, -1],
 ] as const) {
-  const final = finalGridFrame(mode);
+  const final = finalGridFrame(legacyGrid(mode));
   assert.deepEqual(guide.frame(), final);
   assert.deepEqual([final.step, final.dx, final.dy], ['ready', dx, dy]);
 }
@@ -225,4 +227,34 @@ assert.deepEqual(changed.said, cues.slice(0, 11));
 assert.deepEqual(gridReview(legacyGrid('rows'), script).map(f => f.speech), [cues[7], ...cues.slice(11)]);
 assert.equal(gridReview(legacyGrid('rows'))[0].speech, '八');
 check('相同的计数词仍各念一次，第一排数完和第一次累计共用题稿里的第八句', true);
+// 逐个沿教具给出的路线实际落指，覆盖奇偶边长、单排和多排平移、最短和最长数排。
+for (const rows of [3, 4, 5]) for (const cols of [3, 6, 9]) for (const side of [3, 4, 5]) {
+  const shape = { rows, cols, side }, tools = gridModes.map(mode => seriesTool(mode, shape));
+  assert.deepEqual(readGridSeries(tools), shape);
+  const cues = [cols + 2 * rows + 1, 4, 5].map((n, i) => Array.from({ length: n }, (_, j) => i + '-' + j));
+  const script: BookFollow = { v: 1, entries: cues.map((cues, i) => ({ kind: 'grid', hit: gridModes[i], cues })) };
+  for (const [i, tool] of tools.entries()) {
+    const run = guide(tool.mode, 40, script, tool);
+    for (let k = 0; k < [rows, 1, 2][i]; k++) {
+      const action = gridGesture(tool, run.frame())!;
+      const [x, y] = action.from, [u, v] = action.gesture === 'tap' ? action.from : action.to;
+      assert.ok(x < gridWidth(tool) * 100 && y < tool.rows.length * 100);
+      run.drag(x / 100, y / 100, u / 100, v / 100);
+      await run.play();
+    }
+    assert.equal(run.ready(), 1);
+    assert.deepEqual(run.frame(), finalGridFrame(tool));
+    const review = gridReview(tool, script);
+    assert.equal(review.at(-1)?.result, i === 2 ? side * side : rows * cols);
+    assert.deepEqual(run.said, cues[i].slice(0, i ? i : cols + rows - 1));
+    assert.deepEqual(review.map(s => s.speech), i ? cues[i].slice(i) : [cues[0][cols - 1], ...cues[0].slice(cols + rows - 1)]);
+    if (tool.mode === 'stair') {
+      assert.deepEqual(run.actions, [{ op: 'turn' }, { op: 'move', x: side, y: 0 }]);
+      const { moving, fixed, overlap } = cutTiles({ x: side, y: 0, turns: 1 }, tool);
+      assert.deepEqual(overlap, []);
+      assert.ok([...moving, ...fixed].every(([x, y]) => x >= side - 1 && x < 2 * side - 1 && y >= 0 && y < side));
+    }
+  }
+}
+check('不同尺寸的三图，手势能走到终点且朗读、回看、切拼位置与格数相符', true);
 done();

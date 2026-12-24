@@ -1,0 +1,31 @@
+/** 整册排查须按实际题稿统计嵌套小问，不能把本地兼容补齐的字段误报为已随书交付。 */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { activityAudit } from '../scripts/_book-activity-audit.ts';
+import { parseZonePack } from '../src/memory/textbook-pack.ts';
+
+const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
+const { content } = parseZonePack(readFileSync(sample, 'utf8'));
+const report = activityAudit(content);
+assert.equal(report.total.questions, 34);
+assert.equal(report.total.entries, 168);
+assert.equal(report.follow.legacy, 0);
+assert.equal(report.follow.grid, 3);
+assert.equal(report.questions.length, 34);
+assert.equal(report.layouts.reasoning.commonOnly, 0);
+assert.equal(report.layouts.reasoning.commonPapers, 0);
+const nested = report.questions.find(q => q.id === '82-2.2')!;
+assert.deepEqual(nested.parameters, ['machines']);
+assert.equal(nested.printed, 82);
+assert.equal(nested.entries, 8);
+const q = content.pages.find(p => p.printed === 82)!.zones.flatMap(z => z.children ?? []).find(z => z.id === nested.id)!;
+const a = q.teacher!.activity!;
+assert.ok(a.layout === 'machine');
+delete a.machines;
+delete q.explanation!.follow;
+const old = activityAudit(content);
+assert.equal(old.total.commonOnly, report.total.commonOnly + 1);
+assert.equal(old.total.commonEntries, report.total.commonEntries + 8);
+assert.equal(old.follow.legacy, 8);
+assert.equal(old.layouts.machine.commonPapers, 1);
+assert.doesNotMatch(JSON.stringify(old), /"answers"|"speech"|"feedback"|"teaching"/);

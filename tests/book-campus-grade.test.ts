@@ -12,7 +12,6 @@ import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema } from '../src/schema/lesson.ts';
-import { reflectionEntries } from '../src/schema/book-relation-steps.ts';
 import { legacyVariant } from './_book-layout.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { guideOnly, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
@@ -34,6 +33,8 @@ const choices = {
 async function choose(zone: string, values: number[]) {
   const plan = campusPlan(zone)!;
   const sheet = mathLesson(zone, plan, []);
+  const a = sheet.zones[0].teacher!.activity!;
+  if (a.layout === 'campus' && a.task === 'clues') a.clueAnswers = ['北', '还得核对', '还要看别的时候', '再用指南针核对'];
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
   const b = mathPaper(root, rule);
@@ -123,7 +124,7 @@ try {
     assert.equal(squareRule(sheet, zone), undefined);
     if (plan.layout !== 'relations') continue;
     assert.ok(plan.model.kind === 'reflection');
-    const entries = reflectionEntries(plan.model);
+    const entries = plan.model.rows;
     assert.equal(entries.length, 6);
     assert.equal(pageParts(zone).length, entries.length + 1);
     entries.forEach(({ label }, i) => assert.equal(legacyVariant(plan, i + 1)[0].title, label));

@@ -3,6 +3,8 @@
  * 自作主张改掉孩子的答案或把同一个积当成同一道题。只使用合成数据和本机认图替身。
  */
 import assert from 'node:assert/strict';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { illustrationPlan } from '../src/schema/book-illustration.ts';
 import type { AnswerSheet } from '../src/runtime/journal/book-hand-in.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
 import type { Look } from '../src/scenes/look.ts';
@@ -83,6 +85,19 @@ assert.equal(invalid.verdict, 'retry');
 assert.deepEqual(invalid.corrections, ['问二']);
 
 assert.equal((await check(fruit, cake)).verdict, 'correct');
+const original = illustrationPlan(cake);
+assert.ok(original?.task === 'cake');
+await withBookActivities({ [cake]: {
+  ...original, diagram: { groups: 4, slices: 5, berries: 2 },
+  material: { icon: 'dot', food: '馅饼', fruit: '葡萄干', fruitUnits: ['粒'], pieceUnits: ['片'] },
+} }, async () => {
+  const row = { ...fruit, question: '三个馅饼中没有葡萄干的有几片', unit: '片', expression: '3×3', written: '3×3=9片' };
+  assert.equal((await check(row, cake)).verdict, 'correct');
+  assert.notEqual((await check({ ...row, written: '2×3=6片', expression: '2×3' }, cake)).verdict, 'correct');
+  const all = { ...row, question: '四个馅饼一共有几粒葡萄干', unit: '粒', expression: '4×2', written: '2×4=8粒' };
+  assert.equal((await check(all, cake)).verdict, 'correct');
+  assert.notEqual((await check({ ...all, written: '2×4=8颗' }, cake)).verdict, 'correct');
+});
 const pieces = { ...fruit, question: '这七个蛋糕切成多少小块', written: '6×7=42（小块）', expression: '7×6', unit: '块' };
 const out = await check(pieces, cake);
 assert.equal(out.verdict, 'correct');

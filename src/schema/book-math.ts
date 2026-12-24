@@ -2,6 +2,7 @@
  * 随书动手题。装包、课本摘要和老师共用同一套编译规则，按小问从示范取原料。
  * 给孩子的起手图只含题设，添减后的组数、跳到哪里、最后摆几盘都留在讲解里。
  */
+import { petalMask } from './book-petals.ts';
 import { WorkToolSchema, workProblem } from './book-work.ts';
 import { z } from 'zod';
 import type { BookExplanation } from './book-explanation.ts';
@@ -22,8 +23,9 @@ const starts = z.array(z.int().min(0).max(159)).min(2).max(12)
 const garden = z.union([
   z.strictObject({ mode: z.literal('links'), leaves: endpoints.max(12), flowers: endpoints.max(10), starts })
     .refine(t => t.leaves.length >= t.flowers.length && t.starts.length === t.leaves.length),
-  z.strictObject({ mode: z.literal('petals'), flowers: z.array(z.array(box).length(9)).min(2).max(9), printed, starts })
-    .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length),
+  z.strictObject({ mode: z.literal('petals'), flowers: z.array(z.array(box).min(3).max(9)).min(2).max(9), printed, starts })
+    .refine(t => t.printed < t.flowers.length && t.starts.length === t.flowers.length &&
+      t.flowers.every(f => f.length === t.flowers[0].length)),
 ]);
 export const MathCueSchema = z.union([
   z.strictObject({ kind: z.literal('work'), board: WorkToolSchema }),
@@ -64,9 +66,9 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
   const names = cue.kind === 'links' ? [...cue.leaves, ...cue.flowers] : cue.flowers;
   const boxes = (key: string) => Object.hasOwn(e.targets ?? {}, key) ? e.targets![key] : [];
   const all = names.flatMap(boxes);
-  if (new Set(names).size !== names.length || names.some(key => boxes(key).length !== (cue.kind === 'links' ? 1 : 9)) ||
+  if (new Set(names).size !== names.length || names.some(key => boxes(key).length !== (cue.kind === 'links' ? 1 : boxes(names[0]).length)) ||
       new Set(all.map(b => b.join(','))).size !== all.length)
-    return cue.kind === 'links' ? '连线的每个端点须各有一个独立框' : '染色的每朵梅花须各有九个独立花瓣框';
+    return cue.kind === 'links' ? '连线的每个端点须各有一个独立框' : '染色的每朵花须有相同数量的独立花瓣框';
   const starts = steps.flatMap((s, i) => s.hit && (cue.kind === 'links' ? s.links : s.tint) ? [i] : []);
   if (starts[0] !== 0 || starts.length !== (cue.kind === 'links' ? cue.leaves.length : cue.flowers.length)) return '每片荷叶或每朵梅花须对应一个小问';
   for (const [n, i] of starts.entries()) {
@@ -107,15 +109,18 @@ function compileGarden(e: BookExplanation, cue: Extract<NonNullable<Steps[number
   return { mode: 'links', leaves: endpoints(cue.leaves), flowers: endpoints(cue.flowers), starts };
 }
 
-/** 从中间一问开始听也保留前面的整朵，只有新添的九瓣跟着这句配音逐一染红。 */
+/** 从中间一问开始听也保留前面的整朵，只有新添的花瓣跟着这句配音逐一染红。 */
 export function petalsAt(script: BookExplanation, method: BookExplanation['methods'][number], from: number, step: number, fraction: number) {
   const cue = script.methods[0].steps[0].tool, frame = method.steps[step];
   if (cue?.kind !== 'petals' || method.id !== script.methods[0].id || !frame?.tint || step < from) return;
-  const n = Math.floor(9 * Math.max(0, Math.min(1, fraction / .88)));
+  const size = script.targets?.[cue.flowers[0]]?.length;
+  if (!size) return;
+  const full = petalMask(size);
+  const n = Math.floor(size * Math.max(0, Math.min(1, fraction / .88)));
   const count = frame.tint.length;
-  const paint = cue.flowers.map((_, i) => i < cue.printed ? 511 : i >= count ? 0 :
-    frame.hit && i === count - 1 ? (1 << n) - 1 : 511);
-  return { printed: cue.printed, paint };
+  const paint = cue.flowers.map((_, i) => i < cue.printed ? full : i >= count ? 0 :
+    frame.hit && i === count - 1 ? petalMask(n) : full);
+  return { printed: cue.printed, paint, size };
 }
 
 /** 从原页亮框辨认这步圈了哪些行或列。算式、答题格等其它框仍照常描亮。 */

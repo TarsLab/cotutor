@@ -2,22 +2,22 @@
  * 数学原书一道题共用一张可滚动的答卷。选格才浮起白板，应用题另铺全宽答卷。
  * 交卷和老师看到的题面都取自这份排版。圈画和分物不算答案。
  */
-import { pageTool } from '../../schema/book-page-steps.ts';
+import { illustrationInk } from '../../schema/book-illustration.ts';
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
-import { headings, lessonHeading } from './book-lesson-heading.ts';
+import { lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
+import { decodeOral, dependsOnRow, encodeOral, lessonExtras, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
-import { SharingPaper, sharingPicture } from './book-sharing-paper.tsx';
-import { DistancePaper, distancePicture } from './book-distance-paper.tsx';
-import { CampusPaper, campusPicture } from './book-campus-paper.tsx';
-import { SortingPaper, sortingPicture } from './book-sorting-paper.tsx';
-import { distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
+import { SharingPaper } from './book-sharing-paper.tsx';
+import { DistancePaper } from './book-distance-paper.tsx';
+import { CampusPaper } from './book-campus-paper.tsx';
+import { SortingPaper } from './book-sorting-paper.tsx';
+import { operationFor, distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
 import { TimesPaper, timesPicture } from './book-times-paper.tsx';
 import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
@@ -31,14 +31,14 @@ import { AnswerSheet, onSheet, ReasoningTask } from './book-reasoning-paper.tsx'
 import { MultiplesPaper } from './book-multiples-paper.tsx';
 import { ActivityPaper } from './book-activity-paper.tsx';
 import { DivisionPaper } from './book-division-paper.tsx';
-import { GridFigures, PageExercises } from './book-page-pad.tsx';
+import { IllustrationStem, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
 import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
 import { type PaperPlace, usePaperDesk } from './book-paper-desk.ts';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
-import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
+import { PaperCrop, type PaperImage } from './lesson-paper-tools.tsx';
 import { usePaperPen, WRITE_INK } from './paper-pen.ts';
 import './book-lesson-paper.css';
 
@@ -53,64 +53,31 @@ interface Props extends PaperImage {
   onSubmit(): void; onGuide(place: PaperPlace): void; onClose(): void;
 }
 
-const arithmetic: Record<string, string[]> = {
-  '74-1.1': ['7 × 4 =', '5 × 7 =', '7 × 6 =', '4 × 7 =', '7 × 5 =', '6 × 7 ='],
-  '79-1.4': ['9 × _ = 63', '3 × _ = 21', '_ × 7 = 56', '_ × 6 = 36', '5 × _ = 40', '_ × 8 = 72'],
-};
-
 // 原始 PDF 中的题图，坐标为横纵方向各千分之一。
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
   const spec = bookPlan(zone);
-  if (spec?.layout === 'lengthLesson') return distancePicture(spec.task, group);
-  if (spec?.layout === 'campus') return campusPicture(spec.task, group);
-  if (spec?.layout === 'sorting') return sortingPicture(spec.task, group);
-  if (spec?.layout === 'timesLesson') return timesPicture(spec.task, group);
-  if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
-  if (spec?.layout === 'relations' && !group) {
-    if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
-    if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
+  if (spec?.layout === 'illustration') {
+    // 花瓣格、连线端点和数列追问另取题图，不在卷面再放一张可圈画的副本。
+    if (spec.task === 'petals' || spec.task === 'links' || spec.task === 'jump') return;
+    return spec.pictures?.[group] ?? undefined;
   }
-  if (spec?.layout === 'practice' && !group) {
-    if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
-    if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
-    if (spec.task === 'compareLengths') return ['铅笔、小刀和厘米尺', 318, 416, 698, 532];
-    if (spec.task === 'cars') return ['要分类的汽车', 214, 285, 796, 429];
+  if (spec?.layout === 'lengthLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
+  if (spec?.layout === 'campus') {
+    if (spec.task === 'clues') return spec.material.items[group]?.picture;
+    return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
   }
+  if (spec?.layout === 'sorting') return !group && 'picture' in spec.material ? spec.material.picture : undefined;
+  if (spec?.layout === 'timesLesson') return timesPicture(spec, group);
+  if (spec?.layout === 'sharingLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
+  if (spec?.layout === 'relations' && !group && 'picture' in spec.model) return spec.model.picture;
+  if (spec?.layout === 'practice' && !group && 'picture' in spec.material) return spec.material.picture;
   const review = reviewPlan(zone);
-  if (review && !group) {
-    switch (review.task) {
-      case 'facts': return ['圆点图', 685, 306, 871, 465];
-      case 'discs': return ['圆片', 200, 511, 837, 585];
-      case 'frame': return ['正方体框架', 685, 157, 870, 282];
-      case 'cube': return ['魔方', 708, 301, 845, 399];
-      case 'balls': return ['三种球的价格关系', 608, 562, 905, 643];
-    }
-  }
-  const task = reasoningPlan(zone)?.task;
-  if (task === 'intervals') return ['十棵树和间隔', 142, 56, 873, 178];
-  if (task === 'patterns') {
-    // 按原图的七块棋盘分别留白。等差估算图宽会把相邻棋子截进来。
-    const [left, right, bottom] = [
-      [153, 203, 740], [208, 275, 754], [278, 363, 766], [366, 467, 777],
-      [470, 586, 788], [589, 722, 799], [725, 883, 817],
-    ][group];
-    return ['第' + (group + 1) + '幅棋图', left, 700, right, bottom];
-  }
-  switch (zone) {
-    case '39-1': if (group) return ['小熊和苹果', 292, 126, 730, 236]; break;
-    case '39-2': if (!group) return ['草莓', 215, 404, 795, 495]; break;
-    case '39-3': return ['牙刷', 158, 679, 759, 769];
-    case '73-4': return ['七幅拼图', 194, 320, 837, 524];
-    case '75-1': return ['八朵花', 194, 58, 788, 294];
-    case '77-1': return ['九九消寒图', 192, 102, 430, 314];
-    case '74-1.2': return ['月历', 148, 224, 381, 403];
-    case '79-1.2': return group ? ['积木', 225, 495, 787, 588] : ['七巧板小鱼', 212, 371, 790, 453];
-    case '79-1.3': return ['蛋糕', 154, 639, 907, 712];
-    case '81-2': return ['方格', 170, 151, 405, 337];
-    case '81-3.1': return ['圆片', 158, 480, 490, 585];
-    case '82-1': return ['方格', 160, 59, 477, 219];
-  }
+  if (review?.material && !group && 'picture' in review.material) return review.material.picture;
+  const reasoning = reasoningPlan(zone);
+  if (reasoning?.task === 'intervals') return reasoning.material.picture;
+  if (reasoning?.task === 'patterns') return reasoning.material.pictures[group];
+  if (spec?.layout === 'multiples' || spec?.layout === 'array' || spec?.layout === 'meaning') return spec.picture;
 }
 function paths(strokes: Ink, width: number, color = WRITE_INK) {
   return strokes.map((stroke, i) => <path key={i} d={'M' + stroke.join('L') + (stroke.length === 1 ? 'l.1 0' : '')}
@@ -165,12 +132,15 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const markCell = (id: string) => linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
-  const review = reviewPlan(zone), operation = review?.operation;
+  const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
   const fingers = reasoning?.task === 'fingers', pose = asking || hasQuestionPair(zone);
-  const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3' || track?.layout === 'lotus';
+  const illustrated = spec?.layout === 'illustration' ? spec : undefined;
+  const task = illustrated?.task;
+  const cake = task === 'cake', links = task === 'links' || track?.layout === 'lotus';
+  const card = illustrated?.task === 'cards' ? illustrated.card : undefined;
   const ids = groups.flat();
-  const tool = pageTool(zone), grid = tool === 'grid';
+  const grid = task === 'grid';
   const paper = useWorkBox();
   const [active, setActive] = useState(start);
   const groupOf = (id: string) => groups.findIndex(row => row.includes(id));
@@ -178,7 +148,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const [correction, setCorrection] = useState(place?.correction);
   const [editing, setEditing] = useState(place?.editing ?? false);
   const [message, setMessage] = useState('');
-  const oralId = cake ? CAKE_QUESTION : ids[0];
+  const oralId = cake ? illustrationInk(zone).question : ids[0];
   const [oral, setOral] = useState(() => card || cake ? decodeOral(written?.[oralId]) : '');
   const canZoom = !links && !cake && !sheet && !operation && !choice;
   const initial = place ? place.zoom : browse || grade.medal || !canZoom || markCell(start) || (card && oral) ? undefined : fingers ? ids[1]
@@ -214,7 +184,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const commit = (id: string, strokes: Ink) => {
     dismiss();
     setCorrection(undefined);
-    if (ids.includes(id) || id === CAKE_QUESTION) {
+    if (ids.includes(id) || cake && id === oralId) {
       const changed = cake ? ids : dependsOnRow(zone, id) ? groups[groupOf(id)] : [id];
       grade.invalidate(changed);
       setRetry(old => old.filter(c => !changed.includes(c)));
@@ -230,7 +200,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const digitInk = card && decodeOral(written?.[oralId]) ? { ...written, [oralId]: [] } : written;
   const figure = (index: number) => activity && 'picture' in activity ? activity.picture : picture(zone, index);
   // 收起时只有能直接擦写的纸面和题图参与判断。口述编码、手势和分物都不是笔迹。
-  const marks = grid ? SQUARES_MARKS : groups.flatMap((_, g) =>
+  const marks = grid ? illustrationInk(zone).marks : groups.flatMap((_, g) =>
     times?.task === 'circles' || figure(g) && (!multiples || !g) ? [lessonExtras(zone, g)[1]] : []);
   const writable = !canZoom || desk.zoom ? ids.filter(id =>
     (!fingers || id !== ids[0]) && (!pose || !decodeOral(written?.[id]))) : linkIds;
@@ -240,7 +210,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     replace: id => sheet ? id === correction : !cake && (grade.passed.includes(id) || retry.includes(id)),
     onActive(id) {
       if (ids.includes(id)) select(id);
-      else if (grid) select(ids[SQUARES_MARKS.indexOf(id)]);
+      else if (grid) select(ids[marks.indexOf(id)]);
       else if (!desk.zoom && marks.includes(id)) select(groups.find((_, g) => lessonExtras(zone, g)[1] === id)![0]);
     },
     onFull() { setMessage('纸上写满了，可以用橡皮擦一擦。'); },
@@ -258,13 +228,13 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const answer = (cell: string) => card ? oral ? encodeOral(oral.trim()) : at(cell)
     : pose && decodeOral(at(cell)) && !decodeOral(at(cell)).trim() ? [] : at(cell);
   const { items, missing, waiting, nearby } = collectAnswers(zone, groups, grade.passed, retry, answer);
-  if (cake && !oral.trim()) missing.unshift(CAKE_QUESTION);
+  if (cake && !oral.trim()) missing.unshift(oralId);
   const ready = !!(items.length || waiting || (cake && oral.trim() && !grade.medal && !retry.length));
   const first = missing[0];
   const resume = () => {
     if (!first || pen.current || pending) return;
     dismiss();
-    if (first === CAKE_QUESTION) {
+    if (cake && first === oralId) {
       desk.question.current?.querySelector<HTMLInputElement>('.bk-lesson-oral')?.focus();
     } else if (!canZoom || markCell(first) || (fingers && first === ids[0])) {
       select(first);
@@ -352,17 +322,8 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       {area(lessonExtras(zone, group)[1], '在' + label + '上做记号', 'marks', width, height)}
     </div>;
   };
-  const flower = (field: (i: number) => React.ReactNode) => <div className="bk-lesson-flower">
-    <PaperCrop {...image} box={[364, 150, 592, 311]} label="乘法花" />
-    {ids.map((key, i) => {
-      const angle = (i + .5) * Math.PI * 2 / 9;
-      return <div key={key} style={{ left: 50 + 43 * Math.sin(angle) + '%', top: 50 - 43 * Math.cos(angle) + '%' }}>
-        {field(i)}
-      </div>;
-    })}
-  </div>;
   const say = (hint: string) => <input className="bk-lesson-oral" data-cell={oralId} aria-label={hint}
-    hidden={card && !!at(ids[0]).length}
+    hidden={!!card && !!at(ids[0]).length}
     disabled={pending} value={oral} maxLength={180} placeholder={hint} autoComplete="off" enterKeyHint="done"
     onFocus={() => { edit(); pencil.write(); select(ids[0]); }}
     onChange={e => {
@@ -372,34 +333,15 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
   const blank = (text: string) => <span>{text}</span>;
   const gesture = { image, blocked, onSave: storeMove };
-  const numbered = spec?.layout === 'custom' ? undefined : spec;
-  const number = numbered?.badge ?? (card ? '★' : zone.split(/[.-]/).at(-1));
-  const subheads = headings[zone]?.length > 1;
+  const number = spec && 'badge' in spec ? spec.badge : undefined;
+  const headings = illustrated?.headings;
   const title = lessonHeading(zone);
   const question = (ids: string[], group: number) => {
     const field = (i: number) => fieldAt(group, i);
     const illustrate = () => illustration(group);
-    const layout = lessonExtras(zone, group)[2];
-    const gap = (i: number) => <span className="bk-lesson-gap">（{field(i)}）</span>;
-    const statement = () => {
-      switch (zone) {
-        case '39-1': return group ? <>{blank('可以装')}{gap(0)}{blank('袋。')}</>
-          : <>{blank('每只应分')}{gap(0)}{blank('个苹果。')}</>;
-        case '39-2': return group ? <>{blank('9 里面有 3 个')}{gap(0)}{blank('。')}</>
-          : <>{blank('24 里面有')}{gap(0)}{blank('个 4。')}</>;
-        case '39-3': return group ? <>{blank('平均装在')}{gap(0)}{blank('个盒子里，每盒装')}{gap(1)}{blank('支。')}</>
-          : <>{blank('每')}{gap(0)}{blank('支装一盒，可以装')}{gap(1)}{blank('盒。')}</>;
-      }
-    };
-    const assignment = statement();
-    const division = zone.startsWith('39-');
-    const index = ids.length - 3;
-    const share = zone === '39-1' && !group ? { item: 'apple', total: 6, parts: 2 } as const
-      : zone === '39-2' && group === 1 ? { item: 'counter', total: 9, parts: 3 } as const : undefined;
     return <div className="bk-paper-row" data-group={group} key={ids[0]}>
       <div className="bk-lesson-stem">
-        {subheads && <div className="bk-row-heading">{headings[zone][group]}</div>}
-        {grid && <GridFigures input={input} at={at} field={field}/>}
+        {headings && headings.length > 1 && <div className="bk-row-heading">{headings[group]}</div>}
         {track ? <TrackPaper plan={track} field={fieldAt} {...gesture} blocked={pending} edit={edit}
           pencil={pencil} ids={groups.flat()} at={at}/>
           : writtenTask ? <ReasoningTask plan={writtenTask} ids={ids} group={group}
@@ -409,27 +351,17 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           : activity ? <ActivityPaper {...gesture} blocked={blocked || pencil.erasing} zone={zone} active={ids.indexOf(active)}
           plan={activity} field={field} illustration={illustrate} at={at}/>
           : plan ? <DivisionPaper plan={plan} field={field} illustration={illustrate}/> : illustrate()}
-        {share && <ShareObjects {...gesture} {...share} blocked={blocked || pencil.erasing} id={layout} marks={at(layout)} />}
-        {links && !track && <LotusLinks key={String(pencil.erasing)} {...gesture} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} />}
-        {card && <div className="bk-lesson-cards">{blank('4')}{blank('7')}</div>}
-        {zone === '79-1.1' && flower(field)}
+        {illustrated && <IllustrationStem {...gesture} plan={illustrated} ids={ids} group={group} field={field}
+          input={input} marks={marks} layout={lessonExtras(zone, group)[2]} at={at} edit={edit} pending={pending}/>}
       </div>
       <div className="bk-lesson-answers">
-        {tool && tool !== 'grid' && tool !== 'keys' && <PageExercises kind={tool} group={group} ids={ids} field={field}/>}
-        {assignment && <div className="bk-lesson-statement">{assignment}</div>}
-        {wholeGroup(zone) && !plan && !writtenTask && <div className="bk-lesson-equation">
-          {field(index)}{blank(division ? '÷' : '×')}{field(index + 1)}{blank('=')}{field(index + 2)}
-        </div>}
+        {illustrated && <PageExercises plan={illustrated} group={group} ids={ids} field={field}/>}
         {spec?.layout === 'arithmetic' && <div className="bk-lesson-facts bk-arithmetic" data-cols={ids.length}>{ids.map((id, i) => {
           const expr = spec.expressions[groups.flat().indexOf(id)];
           return <div key={id}>{blank(expr.replace('-', '−') + ' =')}{field(i)}</div>;
         })}</div>}
-        {arithmetic[zone] && <div className="bk-lesson-facts">{arithmetic[zone].map((expr, i) => {
-          const [a, b] = expr.split('_');
-          return <div key={expr}>{a && blank(a)}{field(i)}{b && blank(b)}</div>;
-        })}</div>}
         {card && <div className="bk-lesson-card-answer">
-          {!oral && <div className="bk-lesson-equation">{blank('4 × 7 =')}{field(0)}</div>}
+          {!oral && <div className="bk-lesson-equation">{blank(card.join(' × ') + ' =')}{field(0)}</div>}
           {say(oral ? '说出口诀' : '或用键盘听写说出口诀')}
         </div>}
         {cake && <div className="bk-cake-question">
@@ -449,7 +381,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
     data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task ?? times?.task ?? sorting?.task ?? campus?.task ?? distance?.task} data-sheet={sheet} data-feedback={reply?.state}
-    data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
+    data-zone={zone} data-illustration={task} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
       onClick={() => { if (!pen.current) onClose(); }}>返回</button>
@@ -467,25 +399,25 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           edit(); select(id); input.save(id, strokes);
         }}/>
         : distance ? <div className="bk-lesson-stem bk-relation-paper bk-distance-paper">
-          <DistancePaper task={distance.task} {...choiceProps}/>
+          <DistancePaper plan={distance} {...choiceProps}/>
         </div>
         : campus ? <div className="bk-lesson-stem bk-relation-paper bk-campus-paper">
-          <CampusPaper task={campus.task} {...choiceProps}/>
+          <CampusPaper plan={campus} {...choiceProps}/>
         </div>
         : sorting ? <div className="bk-lesson-stem bk-relation-paper bk-sorting-paper">
-          <SortingPaper task={sorting.task} {...choiceProps}/>
+          <SortingPaper plan={sorting} {...choiceProps}/>
         </div>
         : times ? <div className="bk-lesson-stem bk-relation-paper bk-times-paper">
-          {moveTask ? <TimesChoice task={moveTask} ids={ids} active={active} correction={correction}
+          {moveTask ? <TimesChoice plan={times} ids={ids} active={active} correction={correction}
             disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
-            : <TimesPaper task={times.task} groups={groups} field={fieldAt} illustrate={illustration}
+            : <TimesPaper plan={times} groups={groups} field={fieldAt} illustrate={illustration}
               disabled={pending} at={at} change={change} openAnswer={grade.openAnswers?.[ids.at(-1)!]}
               scratch={g => <div className="bk-times-scratch">{area(lessonExtras(zone, g)[1], '画圆', 'marks', 1000, 280)}</div>}/>}
         </div>
         : sharing ? <div className="bk-lesson-stem bk-relation-paper bk-division-work">
-          {choice ? <SharingChoice task={sharing.task} ids={ids} active={active} correction={correction}
+          {choice ? <SharingChoice plan={sharing} ids={ids} active={active} correction={correction}
             disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
-            : <SharingPaper task={sharing.task} field={fieldAt} illustrate={illustration}/>}
+            : <SharingPaper plan={sharing} field={fieldAt} illustrate={illustration}/>}
         </div>
         : relation ? <div className="bk-lesson-stem bk-relation-paper">
           <RelationPaper plan={relation} groups={groups} field={fieldAt} illustrate={() => illustration(0)}
@@ -496,7 +428,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
             {...gesture} blocked={pending} pencil={pencil} edit={() => { edit(); desk.close(); }} at={at} change={change}
             openAnswer={grade.openAnswers?.[ids.at(-1)!]} correction={correction}/>
         </div>
-        : spec?.layout === 'connections' ? <ProductPaper field={fieldAt}/>
+        : spec?.layout === 'connections' && spec.task === 'products' ? <ProductPaper material={spec.material} field={fieldAt}/>
         : spec?.layout === 'study' ? <StudyPaper plan={spec} field={fieldAt}/>
         : multiples || track || review ? question(groups[0], 0) : groups.map(question)}
     </div>

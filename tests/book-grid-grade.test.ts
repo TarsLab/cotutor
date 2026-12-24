@@ -265,9 +265,11 @@ try {
   assert.equal((await pilot.grade(grids, [{ cell: cells[2], strokes: last }])).medal, true);
   const changedSheet = structuredClone(sheet);
   changedSheet.zones[0].explanation!.methods[0].steps.flatMap(s => s.write ?? [])[0].text = '15';
-  assert.deepEqual(await pilot.grade(squareRule(changedSheet, facts.zone)!), { passed: all.slice(1), medal: false });
+  assert.equal(squareRule(changedSheet, facts.zone), undefined);
+  const revised = { ...facts, answers: new Map(facts.answers).set(one.cell, '15') };
+  assert.deepEqual(await pilot.grade(revised), { passed: all.slice(1), medal: false });
   assert.equal((await squareHistory(root, one.cell, [changedSheet])).accepted, undefined);
-  check('旧三图凭据仍有效，若教材修订了示范值，旧批改不可作为该格新答案的通过依据', true);
+  check('旧三图凭据仍有效，示范数值与题面不符时整题停用，答案修订后只撤回变动格的旧凭据', true);
 
   const gridPaper = open('d');
   const batch = row(grids, 0);

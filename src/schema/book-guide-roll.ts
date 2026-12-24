@@ -2,6 +2,7 @@
  * 数学跟学的接讲顺序。舞台翻页和老师核对回看位置共用，不根据格数猜有几种讲法。
  * starts 是主讲稿里的触点，既有逐问入口，也有从题图和答格进入同一演示的两种入口。
  */
+import { repeatsFirst } from './book-illustration.ts';
 import { bookPlan } from './book-activity.ts';
 
 /** 同题内的下一张板书。任一答格仍可直接进入它自己的讲法。 */
@@ -23,8 +24,7 @@ export function nextGuideStart(zone: string, start: number): number | undefined 
   if (plan.layout === 'array' || plan.layout === 'dotFacts' || (plan.layout === 'baskets' && !i)) return;
   // 实物分配、第一种装法、两个星期、第一片花瓣都有单独的第一空入口。
   // 第 73、75、77 页的首图是课本已印的例子，虽借用第二组的格子，仍要把两问依次讲完。
-  if (!i && (plan.layout === 'share' || zone === '39-1' || zone === '39-3' ||
-    zone === '74-1.2' || zone === '79-1.1')) return plan.starts[2];
+  if (!i && (plan.layout === 'share' || plan.layout === 'illustration' && repeatsFirst(plan.task))) return plan.starts[2];
   return plan.starts[i + 1];
 }
 

@@ -87,7 +87,7 @@ for (let i = 1; i <= 9; i++) {
   const frames = lessonFrames('79-1.1', 2 * i - 1);
   const cue = frames[1].action;
   assert.ok(cue?.gesture === 'swipe');
-  assert.deepEqual(cue.to, petalPoint(i, 133));
+  assert.deepEqual(cue.to, petalPoint(i, 133, 9));
   assert.equal(frames.at(-1)!.demo![0], '9 × ' + i + ' = ' + 9 * i);
 }
 assert.deepEqual(equations('79-1.2'), ['7 × 6 = 42', '9 × 7 = 63']);

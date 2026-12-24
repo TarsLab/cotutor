@@ -1,4 +1,4 @@
-/* 0 到 20 的刻度和三行的方框中心对齐，虚线仅在相邻两行之间出现。 */
+/* 题稿的刻度和三行的方框中心对齐，虚线仅在相邻两行之间出现。 */
 .bk-tracks { container-type:inline-size; }
 .bk-track-axis { display:grid; grid-template-columns:10% 90%; align-items:center; }
 .bk-track-axis > div:first-child {
@@ -7,7 +7,7 @@
 .bk-track-axis canvas { width:95%; height:5.6cqw; object-fit:contain; }
 .bk-track-axis > div > svg { display:block; width:100%; }
 .bk-track-marks {
-  display:grid; grid-template-columns:repeat(21,minmax(0,1fr)); color:#35545d;
+  display:grid; color:#35545d;
   font:500 min(2.25cqw,27px) -apple-system,sans-serif;
 }
 .bk-track-marks > span {

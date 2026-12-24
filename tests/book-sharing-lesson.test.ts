@@ -7,7 +7,7 @@ import { sharingLessonPlan } from '../src/schema/book-activity.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { fillCard } from '../src/schema/book-sharing-cards.ts';
+import { operatorCard } from '../src/schema/book-sharing-cards.ts';
 import { setCenter, sugarAt } from '../src/schema/book-sharing-lesson.ts';
 import { dealLayout } from '../src/schema/book-sharing-steps.ts';
 import { sharingTasks } from '../src/schema/book-sharing-tasks.ts';
@@ -103,7 +103,7 @@ assert.deepEqual(demo('48-4', 0), ['3 × 4 = 12']);
 assert.deepEqual(demo('48-4', 1), ['12 ÷ 3 = 4', '12 ÷ 4 = 3']);
 
 // 同一张运算符卡可以换讲法。图上的提示来自正在播放的首帧，换稿不能改动先前的定格。
-const card = fillCard('operators', 0);
+const card = operatorCard([12, 4, 3]);
 const entry: LessonEntry = {
   kind: 'lesson', hit: '选运算符', title: '怎样得到三？',
   frames: [

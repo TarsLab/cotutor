@@ -12,6 +12,8 @@ export type LayoutFrame = {
   action?: Action;
   counts?: number;
   demo?: number;
+  /** 跟学稿给出示范后才知道应指向哪件物品，未开跟学的题面不含落点。 */
+  actionFor?(demo: string[]): Action;
   /** 教具推算的进度，只给提问中的老师。 */
   note?: string;
 };
@@ -19,7 +21,7 @@ export type LessonLayout = {
   picture: LessonPicture;
   frames: LayoutFrame[];
   /** 部分图的标签或提示取自该步字幕、讲词。两版稿共用同一张图时，各自生成文字。 */
-  pictureFor?(lines: { caption?: string; speech: string }[]): LessonPicture;
+  pictureFor?(lines: { caption?: string; speech: string; demo?: string[] }[]): LessonPicture;
 };
 export type LegacyWords = {
   title: string;
@@ -51,7 +53,8 @@ function framesWithWords(plan: LessonLayout, { title, frames: lines }: LegacyWor
   const { frames } = plan;
   if (frames.length !== lines.length) return [];
   const picture = plan.pictureFor?.(lines) ?? plan.picture;
-  return frames.map(({ phase, action, note }, step) => {
+  return frames.map(({ phase, actionFor, action: gesture, note }, step) => {
+    const action = actionFor ? actionFor(lines.at(-1)?.demo ?? []) : gesture;
     const line = lines[step], caption = line.caption!, demo = line.demo?.slice();
     const summary = [title, caption, ...(demo ?? [])].join('，') + (note ?? '');
     return { step, phase, title, picture, caption, speech: line.speech, summary, action, demo,

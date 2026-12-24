@@ -1,7 +1,8 @@
 /**
- * 二上第 76 页的口算、琴键、添减整组和数列。每次只点亮一个动作，孩子在图上滑动，键盘可直接完成。
+ * 原图练习的口算、琴键、添减整组和数列。每次只点亮一个动作，孩子在图上滑动，键盘可直接完成。
  * 上一小问只留图和算式。新的一问接着做，讲完后停在示范上，跟做不向课本写字。
  */
+import type { Keyboard } from '../../schema/book-figure-material.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -81,10 +82,9 @@ function Group({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
   const action = 'direction' in frame;
   const delta = frame.step === (action ? 0 : 1) ? first : -first;
   const groupsBefore = groups - delta, shown = Math.max(groupsBefore, groups);
-  const column = each - 6;
   const factor = (op: number) => {
     const n = groups - op;
-    const blank = op === 0 || (op === 1 ? column === 2 : column === 1);
+    const blank = op === 0 || op === -plan.adjust;
     if (!blank) return n;
     return <b className="bk-page-box">{action ? '　' : n}</b>;
   };
@@ -115,7 +115,8 @@ function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
   const n = anchor + from * delta;
   const t = action ? fraction : 1;
   // 回看时上下两张数轴的刻度要对齐。题目给了两个间隔，退着数时起点在右边。
-  const { gaps, x } = jumpScale(forward);
+  const { gaps, x } = jumpScale(forward, plan.length);
+  const sign = forward ? '+' : '−', amount = Math.abs(delta);
   return <>
     <svg className="bk-page-line" viewBox="0 0 718 204" aria-hidden="true">
       <path d="M25 125H693" stroke="#86aebb" strokeWidth="4" strokeLinecap="round"/>
@@ -124,30 +125,30 @@ function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
         {i <= step && <text x={x(i)} y="182" fontSize="37" fill={i === step ? '#ae4e14' : '#126672'} textAnchor="middle">{anchor + i * delta}</text>}
         {i < hops && <path d={`M${x(i)} 110 Q${x(i + .5)} ${110 - 2 * jumpRise} ${x(i + 1)} 110`} fill="none"
           stroke={i < 0 ? '#8bb0ba' : i < step ? '#178685' : '#cc8a43'} strokeWidth="4" strokeDasharray={i < step ? '' : '7 7'}/>}
-        {i < 0 && <text x={x(i + .5)} y="32" fontSize="29" fill="#45788a" textAnchor="middle">{forward ? '+7' : '−8'}</text>}
+        {i < 0 && <text x={x(i + .5)} y="32" fontSize="29" fill="#45788a" textAnchor="middle">{sign}{amount}</text>}
       </g>)}
-      <text x={x(from + .5)} y="32" fontSize="31" fill="#ac4709" textAnchor="middle">{forward ? '+7' : '−8'}</text>
+      <text x={x(from + .5)} y="32" fontSize="31" fill="#ac4709" textAnchor="middle">{sign}{amount}</text>
       <circle cx={x(from + t)} cy={110 - 4 * jumpRise * t * (1 - t)} r="14" fill="#ed842a" stroke="white" strokeWidth="3"/>
       {hint && <TouchCue {...hint}/>}
     </svg>
     <span className="bk-page-facts">
       <span className="bk-page-caption">{forward ? '第 1 行' : '第 2 行'}，第 {hops} 个空</span>
-      <span className="bk-page-equation">{n} {forward ? '+ 7' : '− 8'} = <b>{action ? '　' : n + delta}</b></span>
+      <span className="bk-page-equation">{n} {sign} {amount} = <b>{action ? '　' : n + delta}</b></span>
     </span>
   </>;
 }
 
-function Picture({ plan, ...picture }: PictureProps & { plan: PageGuidePlan }) {
+function Picture({ zone, plan, ...picture }: PictureProps & { zone: string; plan: PageGuidePlan }) {
   switch (plan.kind) {
     case 'fact': return <Fact plan={plan} {...picture}/>;
-    case 'keys': return <Piano {...picture}/>;
+    case 'keys': return <Piano zone={zone} octaves={plan.octaves} keyboard={plan.keyboard} {...picture}/>;
     case 'group': return <Group plan={plan} {...picture}/>;
     case 'jump': return <Jumps plan={plan} {...picture}/>;
   }
 }
 
-function PageAction({ frame, plan, advance, paused }: {
-  frame: PageFrame; plan: PageGuidePlan; advance(): void; paused: boolean;
+function PageAction({ zone, frame, plan, advance, paused }: {
+  zone: string; frame: PageFrame; plan: PageGuidePlan; advance(): void; paused: boolean;
 }) {
   const gesture = useMemo(() => paused ? undefined : pageGesture(plan, frame), [frame, plan, paused]);
   const { surface, preview, handlers } = useGuideGesture(gesture?.action, gesture?.area, () => {}, advance);
@@ -156,13 +157,13 @@ function PageAction({ frame, plan, advance, paused }: {
     aria-label={'direction' in frame ? frame.cue + (frame.direction === 'left' ? '，向左滑' : '，向右滑') : frame.speech}
     onClick={e => { if (gesture && e.detail === 0) advance(); }}
     {...handlers}>
-    <Picture frame={frame} plan={plan} fraction={preview ?? 0} hint={preview === null ? gesture?.action : undefined}/>
+    <Picture zone={zone} frame={frame} plan={plan} fraction={preview ?? 0} hint={preview === null ? gesture?.action : undefined}/>
     {gesture && <span ref={surface} className="bk-roll-origin" data-area/>}
   </button>;
 }
 
 // 换行时重置这一拍的时钟。按住提问冻结落笔位置，恢复时从原处继续。
-function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; paused: boolean; done: boolean }) {
+function PianoDemo({ zone, octaves, keyboard, line, ms, paused, done }: { zone: string; octaves: number; keyboard: Keyboard; line: PianoLine; ms: number; paused: boolean; done: boolean }) {
   const [fraction, setFraction] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0);
   const elapsed = useRef(0);
   const moving = !paused && !done && fraction < 1;
@@ -179,7 +180,8 @@ function PianoDemo({ line, ms, paused, done }: { line: PianoLine; ms: number; pa
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [moving, ms]);
-  return <PianoPaper {...pianoDemo(line, done ? 1 : fraction)} />;
+  const draw = useMemo(() => pianoDemo(octaves, keyboard), [octaves, keyboard]);
+  return <PianoPaper zone={zone} {...draw(line, done ? 1 : fraction)} />;
 }
 
 export function PageGuide({ zone, start, voice, script, past, onNext, onReview, onProgress, onClose }: Props) {
@@ -188,7 +190,7 @@ export function PageGuide({ zone, start, voice, script, past, onNext, onReview, 
   const boards = useMemo(() => (past ?? []).map(at => {
     const previous = followPage(zone, at, script)!;
     return { start: at, content: <div className="bk-page-art">
-      <Picture frame={previous.frames.at(-1)!} plan={previous} fraction={1}/>
+      <Picture zone={zone} frame={previous.frames.at(-1)!} plan={previous} fraction={1}/>
     </div> };
   }), [past, zone, script]);
   // 从课本或答卷直接进来要从起点数。连续讲同一行时，前面的跳数已经做过，画面和配音都从新的一跳开始。
@@ -221,14 +223,14 @@ export function PageGuide({ zone, start, voice, script, past, onNext, onReview, 
   if (!plan || !frame) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <section className={'bk-page-guide bk-answer-paper' + (demo ? ' bk-piano-paper-mode' : plan.kind !== 'keys' ? ' bk-page-rows' : '')} aria-label="跟老师做"
-    data-zone={zone} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
+    data-zone={zone} data-illustration={plan.kind} data-start={start} data-demo={demo ? done ? 'ready' : demo : undefined}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused} data-ready={done}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
     <GuideRoll voice={voice} current={start} past={boards} ready={done} onReview={onReview}
       onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
-    {demo ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
-      <PianoDemo key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
+    {demo && plan.kind === 'keys' ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
+      <PianoDemo zone={zone} octaves={plan.octaves} keyboard={plan.keyboard} key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
       <div className="bk-page-note">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -236,7 +238,7 @@ export function PageGuide({ zone, start, voice, script, past, onNext, onReview, 
         </svg>
         老师示范
       </div>
-    </section> : <PageAction key={index} plan={plan} frame={frame} paused={paused} advance={() => {
+    </section> : <PageAction zone={zone} key={index} plan={plan} frame={frame} paused={paused} advance={() => {
       if (!voice.isPaused()) setIndex(index + 1);
     }}/>}
     </GuideRoll>

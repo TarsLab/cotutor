@@ -3,11 +3,10 @@
  * 端点、命中区域和笔迹共用两列的比例，旋转屏幕后仍能在原线位置擦除。
  */
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
-import { houseCards, houseLabels } from '../../schema/book-times-material.ts';
-import { checkInk, readCheck, type SharingTask } from '../../schema/book-sharing-tasks.ts';
-import {
-  boneExpressions, boneQuestions, candyGroups, cucumberGroups, fruitExpressions, fruitSources,
-} from '../../schema/book-sharing-material.ts';
+import type { TimesMaterial } from '../../schema/book-times-source.ts';
+import { checkInk, readCheck } from '../../schema/book-sharing-tasks.ts';
+import type { SharingData } from '../../schema/book-sharing-source.ts';
+import { sharingBoard, type MatchMaterial } from '../../schema/book-sharing-material.ts';
 import { SharingFruit, SharingPiece } from './book-sharing-piece.tsx';
 import { type LotusLayout, type LotusProps, usePaperPairs } from './lesson-paper-tools.tsx';
 import './book-sharing-choice.css';
@@ -16,8 +15,6 @@ export type ChoiceProps = Pick<LotusProps, 'ids' | 'pencil' | 'edit' | 'at'> & {
   active: string; correction?: string; disabled: boolean;
   save: LotusProps['onSave']; select(id: string): void;
 };
-
-type Props = ChoiceProps & { task: SharingTask };
 
 function Piles({ candy, groups }: { candy: boolean; groups: number[] }) {
   const columns = candy ? 3 : 2;
@@ -56,12 +53,11 @@ export function checkOptions({ ids, disabled, select, edit, save, at, pencil }: 
   return { choices, change };
 }
 
-function Checks(props: Props) {
-  const { task, ids, active, correction, disabled } = props;
-  const candy = task === 'fairCandy';
+function Checks(props: ChoiceProps & { candy: boolean; options: number[][] }) {
+  const { candy, options, ids, active, correction, disabled } = props;
   const { choices, change } = checkOptions(props);
   return <div className="bk-sharing-checks" data-candy={candy}>
-    {(candy ? candyGroups : cucumberGroups).map((groups, i) =>
+    {options.map((groups, i) =>
       <button key={ids[i]} type="button" className="bk-sharing-check" data-option={i} data-cell={ids[i]}
         disabled={disabled} data-focus={ids[i] === correction} aria-current={ids[i] === active}
         aria-label={'第 ' + (i + 1) + ' 种分法，每份分别是 ' + groups.join('、') + (candy ? ' 颗糖' : ' 根黄瓜')}
@@ -75,11 +71,11 @@ function Checks(props: Props) {
   </div>;
 }
 
-export function Matches({ task, ids, active, correction, disabled, select, edit, save, at, pencil }: ChoiceProps & { task: SharingTask | 'houses' }) {
-  const houses = task === 'houses';
-  const fruit = task === 'fruit';
-  const sources = fruit ? fruitSources : houses ? houseCards : boneExpressions;
-  const targets = fruit ? fruitExpressions : houses ? houseLabels : boneQuestions;
+export function Matches({ material, houses, ids, active, correction, disabled, select, edit, save, at, pencil }: ChoiceProps & (
+  { material: MatchMaterial; houses?: never } | { material?: never; houses: TimesMaterial['houses'] }
+)) {
+  const fruit = material && 'pineapples' in material;
+  const { sources, targets } = houses ? { sources: houses.cards, targets: houses.labels } : sharingBoard(material);
   const left = fruit ? 46 : houses ? 42 : 35;
   const right = fruit ? 76 : houses ? 70 : 58;
   const layout: Pick<LotusLayout, 'hit' | 'point'> = {
@@ -105,7 +101,7 @@ export function Matches({ task, ids, active, correction, disabled, select, edit,
   });
   return <>
     {houses && <div>连到合适的乘法算式，没有合适的就选“不连”。</div>}
-    {task === 'bones' && <div>有 15 根骨头，3 只小狗吃了 6 根。</div>}
+    {material && 'dogs' in material && <div>有 {material.total} 根骨头，{material.dogs} 只小狗吃了 {material.eaten} 根。</div>}
     <div className="bk-sharing-matches" data-fruit={fruit} data-paper-ink="" {...pairs.handlers}>
       <div style={{ width: left + '%' }}>
         {sources.map((label, i) => {
@@ -114,7 +110,7 @@ export function Matches({ task, ids, active, correction, disabled, select, edit,
             data-focus={ids[i] === correction} aria-current={ids[i] === active} disabled={disabled}
             aria-label={label + (to === undefined ? '' : '，已连到' + targets[to])}
             data-option={i} data-to={to} {...pairs.button(i)}>
-            {fruit ? <svg viewBox="0 0 344 128" aria-hidden="true"><SharingFruit row={i}/></svg> : label}
+            {fruit ? <svg viewBox="0 0 344 128" aria-hidden="true"><SharingFruit row={i} material={material}/></svg> : label}
           </button>;
         })}
       </div>
@@ -128,7 +124,10 @@ export function Matches({ task, ids, active, correction, disabled, select, edit,
   </>;
 }
 
-export function SharingChoice(props: Props) {
-  if (props.task === 'fairCandy' || props.task === 'cucumbers') return <Checks {...props}/>;
-  return <Matches key={String(props.pencil.erasing)} {...props}/>;
+export function SharingChoice({ plan, ...props }: ChoiceProps & { plan: SharingData }) {
+  if (plan.task === 'fairCandy' || plan.task === 'cucumbers')
+    return <Checks candy={plan.task === 'fairCandy'} options={plan.material.options} {...props}/>;
+  if (plan.task === 'fruit' || plan.task === 'bones')
+    return <Matches key={String(props.pencil.erasing)} material={plan.material} {...props}/>;
+  return null;
 }

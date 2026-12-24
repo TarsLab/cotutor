@@ -17,7 +17,7 @@ export const sortingLayouts = {
   clothes: layout([4], [[], [0, 1], [2, 3]], range(4), [0, 1]),
   animals: layout([4], [[], range(4), []], range(4), [0, 1]),
   buttons: layout([18], [[], [], [], range(18)], []),
-  pairs: layout([8], [[], [], [5], range(8)], []),
+  pairs: layout([8], [[], [], [], range(8)], []),
   cards: layout([6], [[], range(6), []], range(6), range(3)),
   vehicles: layout([9], [range(4, 1), [0, ...range(4, 5)]], [0]),
   bag: layout([], [[], []]),

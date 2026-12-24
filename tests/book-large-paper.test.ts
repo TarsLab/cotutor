@@ -33,7 +33,8 @@ function original(zone: string, expected: string[] = []) {
   }));
   const q: Zone = {
     id: zone, label: zone, kind, box: [0, 0, 1000, 1000],
-    teacher: { activity, prep: [{ method, goal: '整理', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
+    teacher: { activity: activity.layout === 'practice' && activity.task === 'lengthUnits'
+      ? { ...activity, measureUnits: expected as ('米' | '厘米')[] } : activity, prep: [{ method, goal: '整理', when: '有疑问', needs: '数数', hint: '指一指', stop: '看一组' }],
       teaching: { intent: '看表格', parts },
       ...(ids.length && { feedback: { complete: '表格完成了。', retry: '检查这一格。' } }) },
     regions: printed.map(id => ({ id, kind: 'write', label: id, box: [110, 120, 150, 170], cell: 'table' })),
@@ -54,7 +55,9 @@ for (const zone of ['86-3', '87-1', '88-2', '91-1', '91-2', '92-1', '92-2', '93-
   assert.equal(guideOnly(sheet, zone), false);
 }
 
-const positions = divisionPositions();
+const divisionPlan = studyPlan('88-1')!;
+assert.ok(divisionPlan.task === 'divisionTable');
+const positions = divisionPositions(divisionPlan.material);
 assert.equal(positions.length, 70);
 assert.ok(!positions.some(([r, c]) => r + c <= 5 || r === 6 && c === 5));
 const values = positions.map(([r, c]) => r * c + '÷' + c);
@@ -361,9 +364,11 @@ async function situatedPractice() {
   assert.match(gradeComment(farm.rule, first)!, /鸭的算式/);
   assert.deepEqual(first.openAnswers?.[farm.ids[5]], { unit: '只', value: '27' });
   assert.equal((await farm.submit([farm.items[2]], async () => seen('6+6+6=18'))).medal, true);
-  assert.equal(checkPoultry(2, farm.ids[2], '6×3=18(只)').verdict, 'correct');
-  assert.equal(checkPoultry(2, farm.ids[2], '3×6=16').verdict, 'calculation');
-  assert.equal(checkPoultry(0, farm.ids[0], '3×3=9').verdict, 'equation');
+  const plan = practicePlan('98-3');
+  assert.ok(plan?.task === 'poultry');
+  assert.equal(checkPoultry(plan.material, 2, farm.ids[2], '6×3=18(只)').verdict, 'correct');
+  assert.equal(checkPoultry(plan.material, 2, farm.ids[2], '3×6=16').verdict, 'calculation');
+  assert.equal(checkPoultry(plan.material, 0, farm.ids[0], '3×3=9').verdict, 'equation');
   question = '鸭比鸡多几只';
   pair[0].strokes = encodeOral(question);
   await farm.save(pair);
@@ -474,7 +479,9 @@ try {
   assert.equal(repeats, 0, '已通过的整题不重复识读');
 
   // 大表、缺角表、附卷一起交。两张小表只给印刷条件，附卷按乘数配对写完整算式。
-  const table = productCells().map(([a, b]) => String(a * b));
+  const tablePlan = connectionPlan('94-2')!;
+  assert.ok(tablePlan.task === 'products');
+  const table = productCells(tablePlan.material).map(([a, b]) => String(a * b));
   const lines = productPairs().flatMap(([a, b]) => a === b ? [a * b + '÷' + a + '=' + b]
     : [a * b + '÷' + a + '=' + b, a * b + '÷' + b + '=' + a]);
   assert.equal(new Set(lines).size, 81);

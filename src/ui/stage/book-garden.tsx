@@ -1,7 +1,8 @@
 /**
- * 随书荷叶连线与梅花染色。整枝和交图保留原页，单朵按原图的九个瓣心描线，避免把印刷网点放大。
+ * 随书荷叶连线与梅花染色。整枝和交图保留原页，单朵按原图的瓣心描线，避免把印刷网点放大。
  * 框的纵坐标按完整页高还原，不能用裁过页脚的画布高度。交题只叠加松手后留下的笔迹。
  */
+import { petalMask } from '../../schema/book-petals.ts';
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { BookCutAction, BookGridPose, BookMathTool, Box } from '../../schema/index.ts';
 
@@ -167,19 +168,19 @@ export function gardenInstruction(tool: Links | Petals, pick: GardenPick) {
   function title(first: string, next: string) {
     return <span className="bk-garden-task"><span>{first}</span><span>{next}</span></span>;
   }
-  if (tool.mode === 'petals') return pick ? title('第' + (pick.index + 1) + '朵，点花瓣染红，', '再点擦掉') : title('一天染一瓣，', '点梅花放大');
+  if (tool.mode === 'petals') return pick ? title('第' + (pick.index + 1) + '朵，点花瓣染红，', '再点擦掉') : title('点花瓣染色，', '点梅花放大');
   if (!pick) return title('点荷叶和莲花，', '也能拖着连');
   const leaf = pick.kind === 'leaf', name = (leaf ? tool.leaves : tool.flowers)[pick.index].name;
   return title(name.length <= 7 ? name + '，' : '', leaf ? '找哪朵莲花？' : '找哪片荷叶？');
 }
 
-export function GardenControls({ pick, select, pose, onAction }: Props) {
-  if (!pick || !('paint' in pose)) return null;
+export function GardenControls({ pick, select, pose, onAction, tool }: Props & { tool: Links | Petals }) {
+  if (!pick || tool.mode !== 'petals' || !('paint' in pose)) return null;
   const flower = pick.index;
   return <>
     <button type="button" className="bk-garden-back" onClick={() => select(undefined)}>看整枝</button>
     <button type="button" className="bk-garden-bloom" onClick={() => onAction({ op: 'bloom', flower })}>
-      {pose.paint[flower] === 511 ? '擦整朵' : '染整朵'}
+      {pose.paint[flower] === petalMask(tool.flowers[flower].length) ? '擦整朵' : '染整朵'}
     </button>
   </>;
 }

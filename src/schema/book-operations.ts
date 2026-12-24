@@ -7,14 +7,14 @@ import { sortingOperation, sortingMark } from './book-sorting-tasks.ts';
 import { distanceOperation } from './book-distance-tasks.ts';
 import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
-import { reviewCards, reviewPlan, type ReviewQuestion } from './book-review.ts';
+import { reviewPlan, type ReviewQuestion } from './book-review.ts';
 
 export type OperationInk = [number, number][][];
 export type Cut = [number, number, number, number];
-export type Operation = NonNullable<ReviewQuestion['operation']>;
-export const splitGrid = { cols: 4, rows: 2 } as const;
+export type Operation = Extract<ReviewQuestion, { task: 'partition' | 'order' }>['operation'];
 export function operationFor(zone: string): Operation | undefined {
-  return reviewPlan(zone)?.operation;
+  const p = reviewPlan(zone);
+  if (p?.task === 'order' || p?.task === 'partition') return p.operation;
 }
 export function timesMove(zone: string) {
   const p = timesLessonPlan(zone);
@@ -42,15 +42,15 @@ export const operationPaper = (zone: string) =>
   !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone) || !!sortingMove(zone) || !!campusMove(zone) || !!distanceMove(zone);
 
 type Grid = { cols: number; rows: number };
-export function cutInk(cuts: Cut[], grid: Grid = splitGrid): OperationInk {
+export function cutInk(cuts: Cut[], grid: Grid): OperationInk {
   const point = (x: number, y: number): [number, number] => [Math.round(1000 * x / grid.cols), Math.round(1000 * y / grid.rows)];
   return cuts.map(([x, y, u, v]) => [point(x, y), point(u, v)]);
 }
 
 /** 允许倒着画。外边框、斜线、不在交点上的笔迹不能冒充一次有效操作。 */
-export function readCuts(ink: OperationInk = [], grid: Grid = splitGrid): Cut[] {
+export function readCuts(ink: OperationInk | undefined, grid: Grid): Cut[] {
   const cuts: Cut[] = [];
-  for (const stroke of ink) {
+  for (const stroke of ink ?? []) {
     if (stroke.length !== 2) return [];
     const [[l, t], [r, b]] = stroke;
     const cut: Cut = [Math.round(l * grid.cols / 1000), Math.round(t * grid.rows / 1000),
@@ -63,7 +63,7 @@ export function readCuts(ink: OperationInk = [], grid: Grid = splitGrid): Cut[] 
   return cuts;
 }
 
-export function cardInk(index: number, cards: readonly string[] = reviewCards): OperationInk {
+export function cardInk(index: number, cards: readonly string[]): OperationInk {
   const shape = cards[index] && demoInk(cards[index]);
   if (!shape) return [];
   const scale = 960 / Math.max(shape.width, shape.height);
@@ -71,7 +71,7 @@ export function cardInk(index: number, cards: readonly string[] = reviewCards): 
     Math.round(500 + (x - shape.width / 2) * scale), Math.round(500 + (y - shape.height / 2) * scale),
   ]));
 }
-export function readCard(ink?: OperationInk, cards: readonly string[] = reviewCards): number {
+export function readCard(ink: OperationInk | undefined, cards: readonly string[]): number {
   if (!ink?.length) return -1;
   const sample = JSON.stringify(ink);
   return cards.findIndex((_, i) => JSON.stringify(cardInk(i, cards)) === sample);

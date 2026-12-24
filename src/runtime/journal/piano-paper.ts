@@ -1,8 +1,9 @@
 /**
- * 人教二上第 76 页琴键题。用整张答卷识别白纸上的算式和答句里的两个数。
+ * 琴键题。用整张答卷识别白纸上的算式和答句里的两个数。
  * 模型只抄写。家庭服务核对等量分组、得数、单位和两个答案，不能凭答句猜算式。
  */
 import { z } from 'zod';
+import type { Keyboard } from '../../schema/book-figure-material.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -26,10 +27,10 @@ const transcript = z.strictObject({
 // 每项都要说得通是几个同样大的组。允许交换乘数、连加、分开几组算和先合并一组里的两簇。
 function groups(expr: string, each: number) {
   let count = 0;
-  const expanded = expr.replace(/\(([1-7])\+([1-7])\)/g, (_, a, b) => String(+a + +b));
+  const expanded = expr.replace(/\(([1-9])\+([1-9])\)/g, (_, a, b) => String(+a + +b));
   for (const term of expanded.split('+')) {
     if (term === String(each)) { count++; continue; }
-    if (!/^[1-7]×[1-7]$/.test(term)) return;
+    if (!/^[1-9]×[1-9]$/.test(term)) return;
     const [a, b] = term.split('×').map(Number);
     if (a !== each && b !== each) return;
     count += a === each ? b : a;
@@ -39,16 +40,28 @@ function groups(expr: string, each: number) {
 
 const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×');
 
-const white = 7 * 7, black = 5 * 7;
-const clusters = (expr: string) => expr === '14+21' || expr === '21+14';
-function total(expr: string) {
-  if (expr === '2+3' || expr === '3+2') return 5;
-  if (clusters(expr) || groups(expr, 5) === 7) return black;
-  const sevens = groups(expr, 7);
-  if (sevens === 2 || sevens === 3 || sevens === 5 || sevens === 7) return sevens * 7;
-}
+type Layout = Keyboard & { octaves: number };
 
-function grade(text: string, expected: string[]): PaperVerdict {
+// 相邻的黑键算一簇。允许孩子先数每组的各簇，或分别算出全图各簇的小计再合并。
+function grade(text: string, expected: string[], keys: Layout): PaperVerdict {
+  const { octaves, white: light, black: positions } = keys, dark = positions.length;
+  const white = light * octaves, black = dark * octaves;
+  const runs: number[] = [];
+  for (const [i, pos] of positions.entries()) {
+    if (!i || pos !== positions[i - 1] + 1) runs.push(1);
+    else runs[runs.length - 1]++;
+  }
+  const subtotals = runs.length > 1 ? runs.map(n => n * octaves) : [];
+  const split = (expr: string, values: number[]) => values.length > 1 &&
+    expr.split('+').sort().join('+') === values.map(String).sort().join('+');
+  const clusters = (expr: string) => split(expr, subtotals);
+  function total(expr: string) {
+    if (split(expr, runs)) return dark;
+    if (clusters(expr) || groups(expr, dark) === octaves) return black;
+    if (groups(expr, light) === octaves) return white;
+    const each = groups(expr, octaves);
+    if (each && (each === dark || each === light || runs.includes(each))) return each * octaves;
+  }
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return 'unclear'; }
   const read = transcript.safeParse(parsed);
@@ -58,7 +71,7 @@ function grade(text: string, expected: string[]): PaperVerdict {
   const seen = new Set<number>();
   let combined = false;
   for (const line of work) {
-    const m = /^(?:([白黑])键?:?)?([1-9×+()=]+)=([0-9]+)(.*)$/.exec(line);
+    const m = /^(?:([白黑])键?:?)?([0-9×+()=]+)=([0-9]+)(.*)$/.exec(line);
     if (!m) return 'equation';
     const [, label, expr, result, unit] = m;
     const terms = expr.split('=');
@@ -70,16 +83,19 @@ function grade(text: string, expected: string[]): PaperVerdict {
     if (terms.some(clusters)) combined = true;
     seen.add(n);
   }
-  // 两簇黑键可以分三行写。单算一簇、算了两簇没合并，都不能算完整解答。
+  // 写了分簇小计时，还要检查有没有漏算和合并。
   if (!seen.has(white) || !seen.has(black)) return 'equation';
-  if ((seen.has(14) || seen.has(21)) && !(seen.has(14) && seen.has(21) && combined)) return 'equation';
+  if (subtotals.some(n => seen.has(n)) && (!combined || subtotals.some(n => !seen.has(n)))) return 'equation';
   if (!answers.every(s => /^\d+$/.test(s))) return 'unclear';
   return answers.every((s, i) => s === expected[i]) ? 'correct' : 'answer';
 }
 
-export async function readPianoPaper(work: Ink, answers: Ink[], expected: string[], model: string, look: Look, paper?: AnswerSheet): Promise<PaperVerdict> {
+export async function readPianoPaper(work: Ink, answers: Ink[], expected: string[], keys: Layout,
+  model: string, look: Look, paper?: AnswerSheet): Promise<PaperVerdict> {
   if (answers.length !== 2 || expected.length !== 2) return 'unclear';
-  if (expected[0] !== String(white) || expected[1] !== String(black)) return 'retry';
+  const { octaves } = keys;
+  if (!Number.isInteger(octaves) || octaves < 2 || octaves > 9 ||
+      expected[0] !== String(keys.white * octaves) || expected[1] !== String(keys.black.length * octaves)) return 'retry';
   try {
     const image = await workImage(work, answers, paper);
     if (!image) return 'unclear';
@@ -87,6 +103,6 @@ export async function readPianoPaper(work: Ink, answers: Ink[], expected: string
       model, prompt: prompt(!!paper), image,
       timeoutMs: 25000, params: { enable_thinking: false, temperature: 0 },
     });
-    return reply.ok ? grade(reply.text, expected) : 'unavailable';
+    return reply.ok ? grade(reply.text, expected, keys) : 'unavailable';
   } catch { return 'unavailable'; }
 }

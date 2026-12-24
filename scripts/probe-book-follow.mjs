@@ -38,7 +38,8 @@ async function install(body, expected) {
   assert.equal(res.status, 200, await res.text());
   const lines = await get('lines', { b, p: page, summary: '1' });
   assert.equal(lines.status, 200);
-  const { generation, revision, followZones, zones } = await lines.json();
+  const { generation, revision, followZones, zones, legacyFollow } = await lines.json();
+  assert.equal(legacyFollow, undefined, '随书稿不下发兼容讲词');
   assert.ok(generation && revision && followZones.includes(zone));
   walkZones(zones[0].zones, q => {
     assert.equal(q.teacher, undefined);

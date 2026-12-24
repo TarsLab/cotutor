@@ -4,15 +4,11 @@
  */
 import type { PianoLine } from '../../schema/book-page-steps.ts';
 
+import type { Keyboard } from '../../schema/book-figure-material.ts';
 import { writeFormula as write } from '../../schema/book-formula-ink.ts';
 export { demoInk } from '../../schema/book-formula-ink.ts';
 type Point = [number, number];
 type Ink = Point[][];
-
-const upper = write('7×7=49（个）', [120, 218, 317, 414, 514, 593, 690, 746, 866], 41, 3, .04);
-const lower = write('5×7=35（个）', [125, 221, 319, 418, 517, 596, 695, 750, 869], 211, 3, .07);
-const white = write('49', [245, 524], 69, 10.5, .05);
-const black = write('35', [252, 527], 72, 10.5, .08);
 
 // 长笔画多留一点时间，换笔时稍停。截到线段中间时补出笔尖，长横和短弧一样连贯。
 function trace({ ink, lengths, lift, total }: ReturnType<typeof write>, fraction: number): Ink {
@@ -38,9 +34,22 @@ function trace({ ink, lengths, lift, total }: ReturnType<typeof write>, fraction
   return drawn;
 }
 
-export function pianoDemo(line: PianoLine, fraction: number): { work: Ink; answers: [Ink, Ink] } {
-  const work = line === 'white' ? trace(upper, fraction) : [...upper.ink, ...trace(lower, line === 'black' ? fraction : 1)];
-  const answers: [Ink, Ink] = line === 'answer'
-    ? [trace(white, fraction * 2), trace(black, fraction * 2 - 1)] : [[], []];
-  return { work, answers };
+// 两到九组的两个积都是两位数，同一题的每一帧共用四份笔迹和笔长。
+export function pianoDemo(octaves: number, keys: Keyboard) {
+  function row(n: number, xs: number[], y: number, tilt: number) {
+    const total = String(n * octaves);
+    if (total.length === 1) xs.splice(4, 2, (xs[4] + xs[5]) / 2);
+    return write(n + '×' + octaves + '=' + total + '（个）', xs, y, 3, tilt);
+  }
+  const upper = row(keys.white, [120, 218, 317, 414, 514, 593, 690, 746, 866], 41, .04);
+  const lower = row(keys.black.length, [125, 221, 319, 418, 517, 596, 695, 750, 869], 211, .07);
+  const whites = String(keys.white * octaves), blacks = String(keys.black.length * octaves);
+  const white = write(whites, whites.length === 1 ? [384] : [245, 524], 69, 10.5, .05);
+  const black = write(blacks, blacks.length === 1 ? [390] : [252, 527], 72, 10.5, .08);
+  return (line: PianoLine, fraction: number): { work: Ink; answers: [Ink, Ink] } => {
+    const work = line === 'white' ? trace(upper, fraction) : [...upper.ink, ...trace(lower, line === 'black' ? fraction : 1)];
+    const answers: [Ink, Ink] = line === 'answer'
+      ? [trace(white, fraction * 2), trace(black, fraction * 2 - 1)] : [[], []];
+    return { work, answers };
+  };
 }

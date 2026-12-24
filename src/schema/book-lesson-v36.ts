@@ -1,5 +1,5 @@
 /**
- * 仅供缺少 follow 的旧版课页回放。固定文字按题型或原题号冻结，换数题按旧规则还原。
+ * 家庭服务给缺少 follow 的旧课补跟学稿。旧词和旧版教具的解说不打入舞台。
  * 新题不需要在这里登记。所有动作、格序和示范行数由新旧稿共用的教具决定。
  */
 import type { CompiledActivity } from './book-activity.ts';
@@ -31,6 +31,7 @@ const tasks: Record<string, Record<string, LegacyWords[]>> = {
 };
 
 export function legacyWords(zone: string, p: CompiledActivity, i: number, { picture, frames }: LessonLayout): LegacyWords | undefined {
+  if (p.layout === 'illustration') return fixed[zone]?.[i];
   if ('task' in p) return tasks[p.layout]?.[p.task]?.[i];
   switch (p.layout) {
     case 'relations': return legacyRelationWords(p.model, i);

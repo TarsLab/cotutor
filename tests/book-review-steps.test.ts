@@ -8,7 +8,8 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { reviewPlan } from '../src/schema/book-review.ts';
-import { cardX, cutPoint } from '../src/schema/book-review-steps.ts';
+const cardX = (i: number) => 64 + 112 * i;
+const cutPoint = (x: number, y: number) => [68 + 110 * x, 60 + 110 * y];
 
 const zones = [...pageZones(94), ...pageZones(95)];
 assert.equal(zones.length, 11);
@@ -28,7 +29,7 @@ for (const zone of zones) {
     for (const [step, f] of frames.entries()) {
       assert.equal(f.step, step);
       assert.ok(f.speech && f.summary.includes(f.caption));
-      assert.deepEqual(f.picture, { kind: 'review', task: plan.task, index: i });
+      assert.deepEqual(f.picture, { kind: 'review', task: plan.task, index: i, ...(plan.material ? { material: plan.material } : { operation: plan.operation }) });
       if (step === frames.length - 1) {
         assert.ok(f.demo?.length && !f.action && f.phase === 'fill');
         const cells = revealedAnswers(part, step)!;

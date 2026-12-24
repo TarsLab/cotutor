@@ -61,7 +61,7 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
       if (q.prep || q.cues || q.teaching || q.activity || q.feedback) target.zone.teacher = { ...target.zone.teacher,
         ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
         ...(q.activity && { activity: q.activity }), ...(q.feedback && { feedback: q.feedback }) };
-      if (q.activity || q.explanation.follow) compileActivity(q.page, target.zone);
+      if (q.activity || q.explanation.follow) compileActivity(q.page, target.zone, target.page.printed);
       else {
         const issues = activityProblems(target.zone);
         if (issues.length) throw new Error(issues.join('，'));

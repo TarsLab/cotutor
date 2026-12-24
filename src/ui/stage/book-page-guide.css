@@ -1,10 +1,10 @@
-/* 二上第 76 页。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
+/* 原图练习。跟学时只展示示范，孩子的笔迹留在原答卷里。 */
 .bk-page-guide {
   position:absolute; inset:calc(64px + 3.6vw) 0 0; background:#fff; z-index:4; display:grid; place-items:center;
   touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
   padding-bottom:calc(10px + env(safe-area-inset-bottom));
 }
-.bk-page-guide[data-zone="76-1.1"] { top:64px; }
+.bk-page-guide[data-illustration="fact"] { top:64px; }
 .bk-page-exit {
   position:absolute; right:16px; top:5px; width:44px; height:44px; border:none; border-radius:50%;
   display:grid; place-items:center; color:#45636a; background:#f0f6f7; cursor:pointer;
@@ -47,12 +47,12 @@
   place-items:center; gap:0; text-align:center; touch-action:pan-y;
   font-size:clamp(15px,min(5.3cqw,14cqh),36px);
 }
-.bk-page-rows[data-zone="76-1.5"] .bk-page-art { grid-template-columns:63% 37%; font-size:clamp(14px,4.2cqw,36px); }
+.bk-page-rows[data-illustration="jump"] .bk-page-art { grid-template-columns:63% 37%; font-size:clamp(14px,4.2cqw,36px); }
 .bk-page-rows .bk-page-art > svg { width:100%; height:min(92cqh,380px); }
 .bk-page-facts { display:grid; gap:clamp(4px,3cqh,18px); }
 .bk-page-rows .bk-page-caption { font-size:clamp(14px,min(4cqw,11cqh),28px); }
 @container (max-width:530px) and (min-height:226px) {
-  .bk-page-rows .bk-page-art, .bk-page-rows[data-zone="76-1.5"] .bk-page-art {
+  .bk-page-rows .bk-page-art, .bk-page-rows[data-illustration="jump"] .bk-page-art {
     grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto;
     font-size:clamp(16px,min(7.2cqw,6.8cqh),30px); gap:1cqh; padding-bottom:3cqh; box-sizing:border-box;
   }

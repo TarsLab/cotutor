@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import type { LengthLessonPlan, CampusPlan, RelationPlan, SharingLessonPlan, SortingPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
+import type { ConnectionPlan } from '../src/schema/book-connections.ts';
+import type { ReviewQuestion } from '../src/schema/book-review.ts';
+import type { MultiplesPlan, WordPlan, StudyPlan, LengthLessonPlan, CampusPlan, RelationPlan, SharingLessonPlan, SortingPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
+import type { IllustrationPlan } from '../src/schema/book-illustration.ts';
 import { pageCellNames } from '../src/schema/book-reasoning.ts';
 import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -19,7 +22,7 @@ import type { Look } from '../src/scenes/look.ts';
 export const noLook: Look = async () => { throw Error('不应请求识图'); };
 
 /** 从公开格序合成讲稿，核对整页规则和孩子提问时老师读到的内容。 */
-export function mathLesson(zone: string, plan: LengthLessonPlan | CampusPlan | SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan, writes: { at: string; text: string }[]) {
+export function mathLesson(zone: string, plan: ReviewQuestion | WordPlan | StudyPlan | ConnectionPlan | LengthLessonPlan | CampusPlan | SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan | IllustrationPlan | MultiplesPlan, writes: { at: string; text: string }[]) {
   const { page, kind, method, starts, ...activity } = structuredClone(plan);
   const ids = activity.groups.flat(), original = pageCellNames(activity);
   const parts = starts.map(start => ({
@@ -36,7 +39,8 @@ export function mathLesson(zone: string, plan: LengthLessonPlan | CampusPlan | S
     explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 }, (_, i) => {
       const j = starts.indexOf(i);
       if (j < 0) return { say: '看一看' };
-      const write = writes.filter(w => activity.fields.findIndex(f => f.includes(ids.indexOf(w.at))) === j);
+      const write = activity.layout === 'study' ? writes.filter(w => activity.fields[j].includes(ids.indexOf(w.at)))
+        : writes.filter(w => activity.fields.findIndex(f => f.includes(ids.indexOf(w.at))) === j);
       return { say: '看看题目', hit: parts[j].hit, ...(write.length && { write }) };
     }) }] },
   };

@@ -4,8 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
-import { ant, copyRuler, range, rectangle, sail, swipe, tick, turtle, type Point } from '../src/schema/book-distance-board.ts';
-import { golombTicks } from '../src/schema/book-distance-material.ts';
+import { crossingMap, range, rectangle, swipe, tick, type Point } from '../src/schema/book-distance-board.ts';
 import { bodyLayouts, distanceLayouts, distanceTasks } from '../src/schema/book-distance-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
@@ -92,6 +91,11 @@ for (const [zone, i] of [['58-1', 4], ['59-3', 1], ['60-3', 0]] as const) {
 const first = frames('59-3', 0);
 assert.deepEqual(first[0].action, swipe([90, 155], [152, 155]));
 assert.deepEqual(first[1].action, swipe([90, 155], [710, 155]));
+const copyRuler = rulers('62-4', 1)[0], boat = lengthLessonPlan('62-3')!, crossing = lengthLessonPlan('64-4')!;
+const shape = lengthLessonPlan('66-3')!, sparse = lengthLessonPlan('67-5')!;
+assert.ok(boat.task === 'boat' && crossing.task === 'crossing' && shape.task === 'rectangle' && sparse.task === 'golomb');
+const sail = boat.material.points, ant = crossing.material.turns, turtle = crossingMap(crossing.material).parts[0];
+const golombTicks = sparse.material.ticks;
 assert.deepEqual(frames('62-4', 1)[2].action, swipe(copyRuler.start, tick(copyRuler, 6)));
 for (const [i, n] of [3, 5, 10].entries()) {
   const rule = rulers('62-5', i + 1)[0];
@@ -116,7 +120,7 @@ for (const [i, child] of children.entries()) {
 assert.equal(length(turtle[0], turtle[1]) / 80, 6);
 assert.deepEqual(ant.slice(1).map((b, i) => Math.round(length(ant[i], b) / 80)), [2, 3, 2]);
 for (const [i, pair] of [[0, 1], [3, 2], [0, 3], [1, 2]].entries()) {
-  const scale = rulers('66-3', 3)[i], corners = rectangle(true);
+  const scale = rulers('66-3', 3)[i], corners = rectangle(shape.material, true).points;
   assert.ok(length(scale.start, corners[pair[0]]) < 1e-6);
   assert.ok(length(tick(scale, 2), corners[pair[1]]) < 1e-6);
 }

@@ -10,13 +10,31 @@ import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { gradeSquares, squareRule } from '../src/runtime/journal/book-grid-grade.ts';
-import { blankSizes } from '../src/runtime/journal/book-grade-rules.ts';
+import { withBookActivities } from '../src/memory/textbook-activities.ts';
+import { blankSizes, gradingRows } from '../src/runtime/journal/book-grade-rules.ts';
 import { activityPlan } from '../src/schema/book-activity.ts';
 import { isBookCellId } from '../src/schema/regions.ts';
 import { activityProblems, GuideActivitySchema } from '../src/schema/book-activity-source.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, lessonExtras, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { zonesKidPage, type Zone, type ZonePage } from '../src/schema/index.ts';
+
+// 在同一服务交替打开同题号的两版课，单页热换和回看都不能串用上一次的批改分组。
+{
+  const zone = '同号题';
+  const old = structuredClone(activityPlan('42-2')!);
+  const current = { ...old, page: 95, groups: [['新格']] };
+  await withBookActivities({ [zone]: old }, async () => {
+    const before = gradingRows(zone);
+    assert.equal(before.flat().length, 2);
+    await withBookActivities({ [zone]: current }, async () => {
+      await Promise.resolve();
+      assert.deepEqual(gradingRows(zone), [['95.新格']]);
+    });
+    assert.equal(gradingRows(zone), before);
+    withBookActivities({}, () => assert.deepEqual(gradingRows(zone), []));
+  });
+}
 
 const answers: Record<string, string[]> = {
   '34-1': ['5'], '34-2': ['4'], '34-3': ['12', '8', '4'],

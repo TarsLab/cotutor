@@ -5,6 +5,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { inkSheet, lessonPage } from '../../board/lesson.ts';
+import { withWritingActivities } from '../../memory/textbook-activities.ts';
 import { SQUARES_SOURCE } from '../../schema/book-squares.ts';
 import { StoredBookInkSchema, type StoredBookInk, type BookInk, type Lesson, type LessonPage, type PageSource } from '../../schema/index.ts';
 import { receiptCells } from './book-grade-rules.ts';
@@ -84,7 +85,7 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
     const here = (s: BookInk['ink'][number]) => inkSheet(page, s[0][1]) === n;
     const before = a.ink.filter(here), after = b.ink.filter(here);
     if (!cells.length && !drafts.length && before.length === after.length && before.every((s, j) => s === after[j])) return;
-    await updateSheet(root, book.source, n, stored => {
+    const save = () => updateSheet(root, book.source, n, stored => {
       stored.ink = shift(revise(shift(stored.ink, book.tops[i]), before, after), -book.tops[i]);
       for (const key of cells) {
         const value = b.cells?.[key];
@@ -111,6 +112,8 @@ async function writeChanges(root: string, old: Paper, page: Paper) {
       }
       return true;
     });
+    if (cells.length && book.source === SQUARES_SOURCE) await withWritingActivities(root, n, save);
+    else await save();
   }));
 }
 

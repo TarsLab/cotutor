@@ -1,11 +1,12 @@
 /**
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
- * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
+ * 作答顺序可能按行，也可能按栏，以配置的格组为准。原题常量只给旧接口和实书验收用。
  */
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
-import { bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
+import { illustrationNotes } from './book-illustration.ts';
+import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells, type CompiledActivity } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -52,14 +53,10 @@ export const paperPrompt = {
 export function paperNote(text?: string) {
   return text && !/[?？]|对了|答对|写对|算对|连对|全对|错了|错误|不正确|订正|没看清|没法批|批改失败|没能批改/.test(text) ? text : '';
 }
-export const PAGE_FACTS: [number, number][] = [
-  [7, 2], [5, 7], [6, 7], [5, 8],
-  [4, 7], [7, 7], [3, 8], [8, 8],
-  [7, 3], [7, 6], [8, 5], [8, 4],
-];
+// 仅用于旧版讲稿回归，课页的起点由 bookPlan 取得。
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;
-export const pageZones = (page: number) => Object.keys(exercises).filter(zone => pageNumber(zone) === page);
+export const pageZones = (page: number) => Object.keys(bookActivities()).filter(zone => pageNumber(zone) === page);
 export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
@@ -97,8 +94,8 @@ export function dependsOnRow(zone: string, cell?: string) {
   if (plan?.layout === 'review') return ['facts', 'order', 'cube'].includes(plan.task);
   if (plan?.layout === 'word') return false;
   if (plan?.layout === 'reasoning') return plan.task === 'intervals' || plan.task === 'pose';
-  if (zone === '79-1.3') return true;
-  return wholeGroup(zone) && zone !== '39-1' && zone !== '39-2';
+  if (plan?.layout === 'illustration') return ['brushes', 'calendar', 'keys', 'objects', 'cake'].includes(plan.task);
+  return wholeGroup(zone);
 }
 export const extraPaper = (zone: string) => !!question(zone)?.extra;
 export const pencilY = (zone: string) => question(zone)?.pencil;
@@ -133,8 +130,16 @@ export const SQUARE_HELP = ['guided', 'shown'] as const;
 export type SquareHelp = typeof SQUARE_HELP[number];
 
 // 附页按原题和作答组保存。重听示范不能覆盖孩子的摆法、圈画和演算。
-export function lessonExtras(zone: string, group: number) {
-  return ['草稿', '圈画', '摆放'].map(part => pageNumber(zone) + '.' + zone.replaceAll('.', '-') + '-' + part + group);
+export function lessonExtras(zone: string, group: number, page = pageNumber(zone)) {
+  return ['草稿', '圈画', '摆放'].map(part => page + '.' + zone.replaceAll('.', '-') + '-' + part + group);
+}
+
+/** 舞台判断是否已动笔、制稿核对同页冲突要用完全相同的格名。分物时每种分法各有一张摆放图。 */
+export function paperNotes(zone: string, plan: CompiledActivity | undefined = question(zone)) {
+  if (!plan) return [];
+  const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) : [];
+  const rows = plan.layout === 'share' ? plan.parts : plan.groups;
+  return special.concat(rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。

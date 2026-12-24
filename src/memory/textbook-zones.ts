@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
+import { BOOK_INDEX_VERSION, ZONES_RULES_VERSION, ZONE_FORMAT, ZoneBookSchema, ZoneFileSchema, zoneFile, zonesKidPage, walkZones, type BookIndex, type BookPage, type BookZones, type ZoneBook, type ZonePage, type ZoneWriter } from '../schema/index.ts';
 import { activeZoneDir, generationId, indexGeneration, vaultZonesDir, withZoneWrite } from './textbook-disk.ts';
 export { vaultZonesDir } from './textbook-disk.ts';
 import { layoutOf } from './textbook-index.ts';
@@ -16,7 +16,12 @@ import { ruleZones } from './textbook-zones-rules.ts';
 export function kidBookLines(sha: string, source: readonly BookPage[], picked: readonly ZonePage[]) {
   const pages = source.map(({ cells: _cells, ...page }) => page);
   const zones = picked.map(zonesKidPage);
-  const revision = createHash('sha256').update(sha).update(JSON.stringify([pages, zones])).digest('hex').slice(0, 16);
+  const hash = createHash('sha256').update(sha).update(JSON.stringify([pages, zones]));
+  // 题面放在 teacher 下，公开题区里看不到。只换参数也要拒绝旧页交卷，单改备课不打断孩子。
+  for (const sheet of picked) walkZones(sheet.zones, q => {
+    if (q.teacher?.activity) hash.update(JSON.stringify([sheet.page, q.id, q.teacher.activity]));
+  });
+  const revision = hash.digest('hex').slice(0, 16);
   return { pages, zones, revision };
 }
 
@@ -47,6 +52,15 @@ const pageFiles = async (dir: string): Promise<string[]> => (await readdir(dir).
 
 export async function zonePageFiles(dir: string): Promise<string[]> {
   return pageFiles(await activeZoneDir(dir));
+}
+
+// 收笔只带 PDF 页号，先锁定这一代的目录，再按册记录取该页，避免换包时混读两代文件。
+export async function installedZonePage(root: string, page: number) {
+  const dir = await activeZoneDir(root);
+  if (dir === root) return;
+  const meta = await readZoneBook(dir);
+  const files = Object.entries(meta?.pages ?? {}).filter(([, p]) => p.pdf === page).map(([name]) => zoneFile(name));
+  return (await readPages(dir, files)).pages[page];
 }
 
 /** 一个目录里的分块:PDF 页号 → 那一页;bad = 读不过形状的文件名;old = 旧版的(没写协议版本,读进来就丢) */

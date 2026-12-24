@@ -40,8 +40,8 @@
 .bk-lesson-guide:is([data-model="reasoning"],[data-model="word"])[data-demo-lines="3"] .bk-lesson-answer > span:last-child {
   grid-column:1 / -1;
 }
-.bk-lesson-guide[data-zone="81-2"] .bk-lesson-answer > span:nth-child(2) svg,
-.bk-lesson-guide:is([data-zone="82-1"],[data-zone="42-2"]) .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
+.bk-lesson-guide[data-green-line="2"] .bk-lesson-answer > span:nth-child(2) svg,
+.bk-lesson-guide[data-green-line="3"] .bk-lesson-answer > span:nth-child(3) svg { color:#137d72; }
 @media (prefers-reduced-motion:no-preference) {
   .bk-lesson-answer > span { animation:bk-lesson-show .32s ease-out both; }
   .bk-lesson-answer path { animation:bk-lesson-ink .16s linear both; stroke-dasharray:1; }
@@ -72,8 +72,8 @@
   font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
 }
 .bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
-.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-past { height:46%; }
-.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-current:not(:only-child) { height:54%; }
+.bk-lesson-guide[data-task="patterns"] .bk-roll-past { height:46%; }
+.bk-lesson-guide[data-task="patterns"] .bk-roll-current:not(:only-child) { height:54%; }
 .bk-lesson-guide .bk-page-art.bk-chess {
   display:grid; grid-template-columns:46% 54%; grid-template-rows:minmax(0,1fr);
   align-items:center; justify-items:center; gap:0; height:100%; width:min(100%,970px); padding:1vh 0;
@@ -112,8 +112,8 @@
   .bk-lesson-guide .bk-roll-fact .bk-lesson-answer { font-size:clamp(12px,3.6vw,18px); }
 }
 /* 同屏一张已讲完的板书和一张正在动手的题图。旧板书的行数不依赖新一问。 */
-.bk-lesson-guide:not([data-cumulative]):not([data-zone="80-1.5"]) .bk-roll-past { height:32%; }
-.bk-lesson-guide:not([data-cumulative]):not([data-zone="80-1.5"]) .bk-roll-current:not(:only-child) { height:68%; }
+.bk-lesson-guide:not([data-cumulative]):not([data-task="patterns"]) .bk-roll-past { height:32%; }
+.bk-lesson-guide:not([data-cumulative]):not([data-task="patterns"]) .bk-roll-current:not(:only-child) { height:68%; }
 .bk-roll-row {
   display:grid; width:min(96%,1040px); height:94%; grid-template-columns:48% 52%;
   grid-template-rows:minmax(0,1fr); align-items:center; text-align:center;
@@ -129,7 +129,7 @@
   gap:min(1.05vh,10px); font-size:clamp(18px,min(3.4vw,4.5vh),35px);
 }
 .bk-lesson-guide[data-roll] .bk-roll-current .bk-page-art > svg { margin-block:0; }
-.bk-lesson-guide[data-zone="82-3"] .bk-roll-notes .bk-lesson-answer {
+.bk-lesson-guide[data-model="formula"] .bk-roll-notes .bk-lesson-answer {
   display:grid; grid-template-columns:repeat(2,max-content); gap:0 1.1em;
 }
 @media (min-width:641px) and (orientation:portrait) {

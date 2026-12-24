@@ -15,14 +15,17 @@ import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { answerSheet } from '../src/runtime/journal/book-hand-in.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { checkReasoning } from '../src/runtime/journal/book-reasoning-grade.ts';
-import { answerKind, reasoningPlan } from '../src/schema/book-activity.ts';
+import { answerKind, bookActivities, reasoningPlan } from '../src/schema/book-activity.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
 import type { ReasoningTask } from '../src/schema/book-reasoning.ts';
 import { decodeOral, encodeOral, pageParts, questionUnit, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type PackedZone, type SquareSubmission, type Zone } from '../src/schema/index.ts';
 
-const row = (task: ReasoningTask, values: string[], group = 0) =>
-  checkReasoning(task, group, values.map((_, i) => String(i)), values);
+function row(task: ReasoningTask, values: string[], group = 0) {
+  const plan = Object.values(bookActivities()).find(p => p.layout === 'reasoning' && p.task === task);
+  assert.ok(plan?.layout === 'reasoning');
+  return checkReasoning(plan, group, values.map((_, i) => String(i)), values);
+}
 for (const s of ['9×10', '10×9', '9×9+9', '9×9+9=81+9', '45+45', '9×5×2', '9×(5+5)', '9×4+9×6', Array(10).fill(9).join('+')])
   assert.equal(row('price', [s + '=90（元）', '90']).verdict, 'correct', s);
 for (const s of ['90', '90=90', '1×90=90', '72+18=90=80', '44+46=90', '90=9×10', '9×9=81+9=90', '2÷0=90'])

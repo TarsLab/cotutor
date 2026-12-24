@@ -8,7 +8,8 @@ import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { renderLayout } from '../src/schema/book-lesson-layout.ts';
 import { multiplicationFact, product } from '../src/schema/book-lesson-story.ts';
-import { cellAt, printedProduct, rhymeAt } from '../src/schema/book-times-cards.ts';
+import { printedProduct } from '../src/schema/book-times-material.ts';
+import { cellAt, rhymeAt } from '../src/schema/book-times-cards.ts';
 import { gridOf, groupAt, groups, range, turnGroups } from '../src/schema/book-times-groups.ts';
 import { houseAt, landing, stoneAt, triangleAt, tripleAt, tripleEnd } from '../src/schema/book-times-motion.ts';
 import { timesTasks } from '../src/schema/book-times-tasks.ts';
@@ -74,7 +75,7 @@ for (const zone of all) {
         const { row, col } = p;
         const slot = row * 10 + col;
         assert.ok(row > 0 && col > 0 && row <= 6 && col <= 6);
-        if (p.rhyme) {
+        if (p.masks) {
           assert.ok(col <= row && (i === 23 || !rhymes.has(slot)));
           assert.deepEqual(action.from, rhymeAt(row, col));
           assert.deepEqual(demo(zone, i), [multiplicationFact(row, col)]);
@@ -97,7 +98,9 @@ for (const zone of all) {
 }
 assert.equal(table.size, 33);
 const slots = range(6).flatMap(r => range(6).map(c => [r + 1, c + 1]));
-assert.deepEqual(slots.filter(([r, c]) => printedProduct(r, c)), [[1, 1], [1, 2], [2, 1]]);
+const grid = timesLessonPlan('24-1.1');
+assert.ok(grid?.task === 'table');
+assert.deepEqual(slots.filter(([r, c]) => printedProduct(grid.material.printed, r, c)), [[1, 1], [1, 2], [2, 1]]);
 assert.equal(rhymes.size, 21);
 
 assert.deepEqual(frames('12-2.2', 1)[0].counts, [...'一二三四五六七八']);
@@ -105,17 +108,19 @@ assert.deepEqual(frames('12-2.2', 2)[0].counts, ['三', '六', '九', '十二', 
 assert.deepEqual(demo('13-1', 3), ['4 × 6 = 24', '6 × 4 = 24']);
 for (const [i, target] of [0, 1, 1, 2, 2, 3, 3, 3].entries())
   assert.deepEqual(frames('14-1.1', i)[0].action, { gesture: 'drag', from: [400, 65], to: houseAt(target) });
-for (const i of [0, 1]) assert.deepEqual(frames('15-1.2', 1)[i].action, { gesture: 'drag', from: triangleAt(3, i), to: triangleAt(0, i) });
+const shift = timesLessonPlan('15-1.2');
+assert.ok(shift?.task === 'triangles');
+for (const i of [0, 1]) assert.deepEqual(frames('15-1.2', 1)[i].action, { gesture: 'drag', from: triangleAt(shift.material, 3, i), to: triangleAt(shift.material, 0, i) });
 assert.deepEqual(demo('16-1', 6), ['二五一十', '5 × 2 = 10', '2 × 5 = 10']);
 assert.deepEqual(demo('17-2', 6), ['四四十六', '4 × 4 = 16']);
 assert.deepEqual(demo('19-1.2', 2), ['1 × 2 = 2', '2 × 1 = 2']);
 for (const [i, route] of [[0, 1, 6], [2, 5, 7], [3, 8, 10], [4, 9, 11]].entries())
   assert.deepEqual(frames('20-1.1', i + 1).slice(0, 3).map(f => f.action?.from), route.map(stoneAt));
 for (const i of range(5)) {
-  assert.deepEqual(frames('20-1.2', i)[0].action, { gesture: 'swipe', from: tripleAt(i, 0), to: tripleAt(i, 3 * (i + 1) - 1) });
+  assert.deepEqual(frames('20-1.2', i)[0].action, { gesture: 'swipe', from: tripleAt(17, i, 0), to: tripleAt(17, i, 3 * (i + 1) - 1) });
   for (const r of range(6)) {
-    assert.equal(tripleEnd(r, i, -1), -1);
-    assert.equal(tripleEnd(r, i, 1), r === i ? 3 * (i + 1) - 1 : -1);
+    assert.equal(tripleEnd(3, r, i, -1), -1);
+    assert.equal(tripleEnd(3, r, i, 1), r === i ? 3 * (i + 1) - 1 : -1);
   }
 }
 assert.deepEqual(demo('21-2', 1), ['3 × 4 + 1 = 13']);

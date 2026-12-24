@@ -3,30 +3,11 @@
  * 退一步、看过示范回来或再进课，都不靠本机记一个步号。新图只在孩子点过一排后出现。
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import type { BookCutAction, BookCutState, BookGridTool, BookMathTool, Box } from '../../schema/index.ts';
+import type { BookCutAction, BookCutState, BookGridTool, Box } from '../../schema/index.ts';
 import { gridProgress } from '../../chalk/kit/book-grid-progress.ts';
 import { gridChallenge } from '../../chalk/kit/book-cut.ts';
 import { GridCanvas } from './book-cut.tsx';
 import './book-grid-practice.css';
-
-/** 只对同一道题中可直接比较的三图启用，单独的数排或切拼仍走普通面板。 */
-export function gridSeriesKeys(tools: Record<string, BookMathTool> = {}) {
-  const byQuestion = new Map<string, string[]>(), keys: string[] = [];
-  for (const key of Object.keys(tools)) {
-    const question = key.slice(0, key.lastIndexOf('/'));
-    if (!byQuestion.has(question)) byQuestion.set(question, []);
-    byQuestion.get(question)!.push(key);
-  }
-  for (const group of byQuestion.values()) {
-    if (group.length !== 3) continue;
-    group.sort((a, b) => Number(a.split('/').at(-1)) - Number(b.split('/').at(-1)));
-    const [left, middle, right] = group.map(k => tools[k]);
-    if (left.mode === 'rows' && middle.mode === 'slide' && right.mode === 'stair' && right.shape === 'square'
-        && left.rows.length === 4 && middle.rows.length === 4 && middle.moving.length === 2
-        && left.rows.every(([x, n], i) => x === left.rows[0][0] && n >= 2 && n === middle.rows[i][1])) keys.push(...group);
-  }
-  return keys;
-}
 
 const names = { rows: '左图', slide: '中图', stair: '右图' };
 export function gridPrediction(mode: BookGridTool['mode'], cut?: BookCutState) {
@@ -84,7 +65,7 @@ function taskFor({ pose }: BookCutState, progress: ReturnType<typeof gridProgres
       return pose.pick === 2 ? '你指了第三排。它和第一排有什么不同？'
         : '把你指的这一排和第三排比一比，你发现了什么？';
     }
-    if (!progress.aligned) return pose.shift ? '看看两边，橙色的两排还要往哪边挪？' : '拖一拖橙色的两排，把中图摆整齐。';
+    if (!progress.aligned) return pose.shift ? '看看两边，橙色的方格还要往哪边挪？' : '拖一拖橙色的方格，把中图摆整齐。';
     if (pose.point === undefined) return '排齐了。点一排，看看这一排有几格。';
     return '刚才只挪了位置，方格总数变了吗？说说为什么。';
   }

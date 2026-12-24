@@ -2,7 +2,6 @@
  * 图尺的移动和转角取手势进度。斜线读数与物体端点共用图内刻度，
  * 作答盘也调用静止的尺和文具，不复用跟学中画出的轨迹。
  */
-import { golombTicks } from '../../schema/book-distance-material.ts';
 import { ink, range, red, teal, type DistancePicture, type TickStrip } from '../../schema/book-distance-board.ts';
 import { ArticleDrawing } from './book-distance-articles.tsx';
 import { BodyDrawing } from './book-body-picture.tsx';
@@ -18,12 +17,12 @@ export function Scale({ rule, ratio = 1 }: { rule: TickStrip; ratio?: number }) 
   const [x, y] = start.map((n, i) => move ? n * ratio + move.from[i] * (1 - ratio) : n);
   const turn = move ? angle * ratio + move.angle * (1 - ratio) : angle;
   const metre = style === 'metre', sparse = style === 'sparse', blank = style === 'blank';
-  const marks = sparse ? golombTicks : range((end - first) / (metre ? 10 : 1) + 1).map(i => first + i * (metre ? 10 : 1));
-  const width = (end - first) * gap, font = Math.min(32, (metre ? gap * 10 : gap) * .55);
+  const marks = rule.marks ?? range((end - first) / (metre ? 10 : 1) + 1).map(i => first + i * (metre ? 10 : 1));
+  const width = (end - first) * gap, font = Math.min(32, (metre ? gap * (marks[1] - marks[0]) : gap) * .55);
   return <g transform={'translate(' + x + ' ' + y + ') rotate(' + turn + ')'}>
     <rect x="-24" width={width + 48} height="80" rx="5" stroke="#538ca4" strokeWidth="2" fill="#e1f0fb"/>
     {!sparse && !blank && range((end - first) * (metre ? 1 : 10)).map(i =>
-      i % 10 !== 0 && <path key={i} d={'M' + i * gap / (metre ? 1 : 10) + ' 0v' + (i % 5 ? 11 : 19)}
+      (metre ? !marks.includes(first + i) : i % 10 !== 0) && <path key={i} d={'M' + i * gap / (metre ? 1 : 10) + ' 0v' + (i % 5 ? 11 : 19)}
         stroke="#39749a" strokeWidth="1.5"/>)}
     {marks.map(n => (!blank || n === first) && <g key={n} transform={'translate(' + (n - first) * gap + ' 0)'}>
       <path d="M0 0V31" stroke={ink} strokeWidth="3"/>

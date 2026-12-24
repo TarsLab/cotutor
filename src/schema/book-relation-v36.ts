@@ -5,7 +5,7 @@
 import { parseArithmetic } from './book-arithmetic.ts';
 import type { LegacyWords } from './book-lesson-layout.ts';
 import { count, num, product, quotient } from './book-lesson-story.ts';
-import { comparePacks, shopUnits, type RelationModel } from './book-relations.ts';
+import { comparePacks, type RelationModel } from './book-relations.ts';
 import fixed from './book-relation-v36.json' with { type: 'json' };
 
 type Model<K extends RelationModel['kind']> = Extract<RelationModel, { kind: K }>;
@@ -80,7 +80,7 @@ function ask({ item, unit = '个', total, count: n, more }: Model<'ask'>, index:
 function shop(model: Model<'shop'>, index: number) {
   const { items, first, second, equivalent } = model;
   const [[a, p], [b, q], [c, r]] = items;
-  const unitOf = (item: string) => shopUnits(model, item)[0];
+  const unitOf = (item: string) => model.units[item][0];
   const { line, finish } = script(equivalent ? '能从价签读到什么？' : '先看价钱，再看求什么');
   if (equivalent && index === 0) {
     line('找一找问号价签', '从左到右看价签，哪件器材的价钱还不知道？');

@@ -8,7 +8,7 @@ import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { cabinX, chess, extraTreesX, fingerTip, passengerX, reasoningLayoutSteps, reasoningReveal, treeX } from '../src/schema/book-reasoning-steps.ts';
+import { chess, extraTreesX, fingerTip, reasoningLayoutSteps, reasoningReveal, treeX } from '../src/schema/book-reasoning-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
@@ -70,7 +70,7 @@ assert.match(fourth.at(-1)!.caption, /多 1 个十，少 1 个一/);
 for (let i = 1; i < 10; i++) assert.ok(fingerTip(i + 1)[0] - fingerTip(i)[0] > 50);
 
 const road = at('80-1.1', 0);
-assert.deepEqual(road[0].action, { gesture: 'swipe', from: [treeX(0), 169], to: [treeX(1), 169] });
+assert.deepEqual(road[0].action, { gesture: 'swipe', from: [treeX(0, 10), 169], to: [treeX(1, 10), 169] });
 assert.deepEqual(road[1].counts, [...'二三四五六七八九']);
 assert.deepEqual(road.at(-1)!.demo, ['5 × 9 = 45（米）']);
 assert.equal(at('80-1.2', 0).at(-1)!.caption, '一共贴多少张？');
@@ -89,7 +89,7 @@ for (let n = 2; n <= 8; n++) {
 }
 
 const ride = pageParts('83-1');
-assert.equal(at('83-1', 0)[0].action?.from[0], cabinX(0) + passengerX(0));
+assert.equal(at('83-1', 0)[0].action?.from[0], 176 - 75);
 assert.deepEqual(at('83-1', 2)[1].counts, ['两辆', '三辆', '四辆', '五辆', '六辆']);
 for (const i of [0, 1]) assert.deepEqual(demo('83-1', i), ['4 × 3 = 12（人）', '答：一共有 12 人。']);
 for (const i of [2, 3]) {

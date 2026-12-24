@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { distanceKeys } from './_book-distance.ts';
 import { mathLesson, mathPaper, noLook } from './_book-math-paper.ts';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
 import { activityProblems } from '../src/schema/book-activity-source.ts';
@@ -41,18 +42,21 @@ const lines: Record<string, [number, number][]> = {
 
 function material(zone: string) {
   const plan = lengthLessonPlan(zone)!;
+  const key = distanceKeys[plan.task];
   const values = originals[zone]?.split(' ') ?? [];
   const ids = printedCells(plan);
   assert.equal(ids.length, values.length, zone);
   const writes = ids.flatMap((at, i) => values[i] === '-' ? [] : [{ at, text: values[i] }]);
   if (zone === '64-4') writes.push(writes[0]);
-  assert.ok(distanceAnswers(plan, writes), zone);
+  assert.ok(distanceAnswers(plan, writes, key), zone);
   if (writes.length) {
-    assert.equal(distanceAnswers(plan, writes.slice(1)), undefined);
-    assert.equal(distanceAnswers(plan, [{ ...writes[0], text: '1米' }, ...writes.slice(1)]), undefined);
+    assert.equal(distanceAnswers(plan, writes.slice(1), key), undefined);
+    assert.equal(distanceAnswers(plan, [{ ...writes[0], text: '1米' }, ...writes.slice(1)], key), undefined);
   }
   // 同一格两次示范由两问共用。合成讲稿按格子找首问，再把第二次书写放回第二问。
   const sheet = mathLesson(zone, plan, writes);
+  const a = sheet.zones[0].teacher!.activity!;
+  if (a.layout === 'lengthLesson' && key) a.distanceKey = key;
   if (zone === '64-4') {
     const steps = sheet.zones[0].explanation!.methods[0].steps;
     steps[plan.starts[1]].write = steps[0].write!.splice(1);
@@ -83,12 +87,12 @@ async function operation(zone: string) {
   assert.equal(submittedGroups(b.rule, b.items, b.paper.fields), undefined);
   const item = b.items.at(-1)!, saved = item.strokes;
   // 用孩子在答卷上确实能做出的另一种选择，验证正常笔迹也必须核对内容。
-  const task = lengthLessonPlan(zone)!.task;
+  const plan = lengthLessonPlan(zone)!;
   const last = b.items.length - 1;
   item.strokes = answers ? checkInk(!readCheck(saved)) : lines[zone] ? encodeSpan(0, 1)
     : zone === '62-3' ? encodeMatch(1) : encodeMatch(choices[zone][last] ? 0 : 1);
-  assert.ok(distanceMark(task, last, item.strokes), zone);
-  assert.equal(distanceMark(task, last, [[[1, 1], [2, 3]]]), undefined, zone);
+  assert.ok(distanceMark(plan, last, item.strokes), zone);
+  assert.equal(distanceMark(plan, last, [[[1, 1], [2, 3]]]), undefined, zone);
   await b.save();
   const first = await b.submit(noLook);
   assert.deepEqual(first.corrections, [item.cell], zone);
@@ -158,17 +162,17 @@ try {
     const line = encodeSpan(i, j);
     assert.deepEqual(decodeSpan(line), i === j ? undefined : [i, j]);
     const real = i !== j && [0, 1, 4, 6].includes(i) && [0, 1, 4, 6].includes(j);
-    assert.equal(distanceMark('golomb', 0, line)?.value, real ? String(Math.abs(i - j)) : undefined);
+    assert.equal(distanceMark(lengthLessonPlan('67-5')!, 0, line)?.value, real ? String(Math.abs(i - j)) : undefined);
   }
   // 跨度虽对，端点必须落在当前题面实际给出的刻度上。
-  assert.equal(distanceMark('golomb', 5, encodeSpan(2, 8)), undefined);
-  assert.equal(distanceMark('draw', 0, encodeSpan(8, 11)), undefined);
-  assert.equal(distanceMark('copy', 0, encodeSpan(6, 12)), undefined);
-  assert.equal(distanceMark('fingers', 0, encodeMatch(12, 13)), undefined);
-  assert.equal(distanceMark('flag', 0, encodeMatch(13, 14)), undefined);
-  assert.equal(distanceMark('boat', 1, checkInk(false)), undefined);
-  assert.equal(distanceMark('fit', 0, encodeMatch(3, 4)), undefined);
-  assert.equal(distanceMark('bodyUnits', 6, encodeMatch(2)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('67-5')!, 5, encodeSpan(2, 8)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('61-2')!, 0, encodeSpan(8, 11)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('62-4')!, 0, encodeSpan(6, 12)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('57-4')!, 0, encodeMatch(12, 13)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('62-5')!, 0, encodeMatch(13, 14)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('62-3')!, 1, checkInk(false)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('70-2')!, 0, encodeMatch(3, 4)), undefined);
+  assert.equal(distanceMark(lengthLessonPlan('69-2')!, 6, encodeMatch(2)), undefined);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

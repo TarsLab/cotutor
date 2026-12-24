@@ -10,7 +10,7 @@
  *     最近点的 30 秒内点的最后一项(孩子说「这个」时指它)
  *     孩子在看 上一轮以后窗最后停下的地方(他自己挪的,或你让他看的那一块移完);附了那一块的图就注一句
  */
-import { CAKE_QUESTION, PIANO_WORK, PIANO_MARKS, SQUARES_MARKS, SQUARES_WORK } from '../../schema/book-squares.ts';
+import { illustrationField } from '../illustration-ink.ts';
 import { BOOK_TOC, zoneBlocks } from '../../chalk/index.ts';
 import { lessonPage, lessonStrip } from '../../board/lesson.ts';
 import { stripRead } from '../../board/strip.ts';
@@ -118,19 +118,22 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   if (wrote.length) did.push(`在田字格里写了 ${wrote.length} 个字${models.length ? `(照着「${models.join('」「')}」写的)` : ''},写成什么样看图`);
   // 填的空有名字(分块的作答区)就说填在哪几格,四格以上只数
   const blanks = cells.filter(e => !e.clear && e.blank);
-  if (blanks.some(e => e.id === PIANO_MARKS)) did.push('在琴键图上做了记号');
-  if (blanks.some(e => e.id === PIANO_WORK)) did.push('在琴键题的答题纸上动过笔');
-  if (blanks.some(e => SQUARES_MARKS.includes(e.id ?? ''))) did.push('在方格图上做了记号');
-  const notes = blanks.flatMap(e => e.id && /-(草稿|圈画|摆放)\d+$/.test(e.id) ? [e.id] : []);
+  const paper = new Map(blanks.flatMap(e => {
+    const field = illustrationField(e.id);
+    return field && e.id ? [[e.id, field.role] as const] : [];
+  }));
+  const roles = new Set(paper.values());
+  if (roles.has('keysMark')) did.push('在琴键图上做了记号');
+  if (roles.has('keysWork')) did.push('在琴键题的答题纸上动过笔');
+  if (roles.has('gridMark')) did.push('在方格图上做了记号');
+  const notes = blanks.flatMap(e => e.id && !paper.has(e.id) && /-(草稿|圈画|摆放)\d+$/.test(e.id) ? [e.id] : []);
   if (notes.some(id => id.includes('摆放'))) did.push('动手分了物品');
   if (notes.some(id => id.includes('圈画'))) did.push('在原图上圈画');
-  const links = blanks.flatMap(e => e.id?.startsWith('79.74-荷叶') ? [e.id] : []);
-  if (links.length) did.push('动手连过荷叶和莲花');
-  if (blanks.some(e => e.id === CAKE_QUESTION)) did.push('在蛋糕题里写下了自己的问题');
-  if (blanks.some(e => e.id === '84.79-蛋糕')) did.push('在蛋糕题的答题纸上列式');
-  if (blanks.some(e => e.id === '79.74-口令')) did.push('在数学游戏中作答');
-  const paper = [PIANO_MARKS, PIANO_WORK, SQUARES_WORK, ...SQUARES_MARKS, CAKE_QUESTION, '84.79-蛋糕', '79.74-口令', ...notes, ...links];
-  const filledAt = now.flatMap((e, k) => e.clear || !e.blank || paper.includes(e.id ?? '') ? [] : [e.id ?? `#${k}`]);
+  if (roles.has('links')) did.push('动手连过荷叶和莲花');
+  if (roles.has('question')) did.push('在蛋糕题里写下了自己的问题');
+  if (roles.has('formula')) did.push('在蛋糕题的答题纸上列式');
+  if (roles.has('cards')) did.push('在数学游戏中作答');
+  const filledAt = now.flatMap((e, k) => e.clear || !e.blank || (e.id && (paper.has(e.id) || notes.includes(e.id))) ? [] : [e.id ?? `#${k}`]);
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
   if (now.some((e) => e.clear)) did.push('擦掉了格子里写的');

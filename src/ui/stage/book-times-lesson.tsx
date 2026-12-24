@@ -1,9 +1,9 @@
 /** 乘法跟学的实物图和算式卡。按手势完成的组数着色，回看时直接还原示范末帧。 */
 import { multiplicationFact } from '../../schema/book-lesson-story.ts';
 import { gridOf, groupAt, range, turnGroups, type TimesGroups } from '../../schema/book-times-groups.ts';
-import { cellAt, printedProduct, rhymeAt, signAt, signs, tagAt, type Table } from '../../schema/book-times-cards.ts';
+import { cellAt, rhymeAt, signAt, signs, tagAt, type Table } from '../../schema/book-times-cards.ts';
 import { termAt } from '../../schema/book-sharing-cards.ts';
-import { rhymeRows } from '../../schema/book-times-material.ts';
+import { printedProduct } from '../../schema/book-times-material.ts';
 import type { TimesLessonPicture } from '../../schema/book-times-lesson.ts';
 import { TimesPiece } from './book-times-piece.tsx';
 import { MotionIllustration } from './book-times-motion.tsx';
@@ -73,9 +73,9 @@ function Groups({ picture, step, fraction, demo }: Scene<TimesGroups>) {
 }
 
 function Tables({ picture, demo, step, fraction }: Scene<Table>) {
-  const { rhyme, row, col, overview } = picture;
+  const { masks, row, col, overview } = picture;
   const f = demo ? 1 : fraction;
-  if (rhyme) return <>{rhymeRows.map((line, y) => line.map((label, x) => {
+  if (masks) return <>{masks.map((line, y) => line.map((label, x) => {
     const r = y + 1, c = x + 1;
     const down = overview && picture.col === 0;
     const active = overview ? down ? r <= lit(row, f) : r === row && c <= lit(col, f) : row === r && col === c;
@@ -89,7 +89,7 @@ function Tables({ picture, demo, step, fraction }: Scene<Table>) {
     const head = !r || !c;
     const here = r === row && c === col && !overview;
     const active = (r === row && (step > 0 || c <= Math.round((col || 6) * f))) || (c === col && step > 0 && r <= row);
-    const value = head ? r || c || '×' : printedProduct(r, c) || (here && demo) ? r * c : '';
+    const value = head ? r || c || '×' : printedProduct(picture.printed, r, c) || (here && demo) ? r * c : '';
     return <g key={r * 10 + c} transform={at(...cellAt(r, c))}>
       <rect x="-49" y="-22" width="98" height="44" rx="6" fill={here ? pale : active ? gold : head ? '#fff1e4' : gray}
         stroke={here ? teal : '#d1dfe1'} strokeWidth={here ? 3 : 1}/>

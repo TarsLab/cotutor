@@ -17,7 +17,7 @@ import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { StudyTable } from './book-study-guide.tsx';
-import { guessCell } from '../../schema/book-study-steps.ts';
+import type { StudyMaterial } from '../../schema/book-study-source.ts';
 import { quotient } from '../../schema/book-lesson-story.ts';
 import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
@@ -49,15 +49,15 @@ function lessonArea({ picture, action, phase }: LessonFrame) {
 }
 
 // 开场读题稿里的示范。孩子自行选格后再按所选格求商，回看时不改动前面的示范。
-function GuessTable({ frame, paused }: { frame: LessonFrame; paused: boolean }) {
+function GuessTable({ frame, paused, material }: { material: StudyMaterial['hideCell']; frame: LessonFrame; paused: boolean }) {
   const [choice, setChoice] = useState<{ selected: [number, number]; covered: boolean }>();
-  const game = choice ?? { selected: guessCell, covered: false };
+  const game = choice ?? { selected: material.cell, covered: false };
   const [r, c] = game.selected;
   const choose = (row: number, col: number) => setChoice({ selected: [row, col], covered: !game.covered || r !== row || c !== col });
   return <div className="bk-page-art">
     <span className="bk-lesson-title">{frame.title}</span>
     <svg viewBox="0 0 800 340" textAnchor="middle" aria-label="猜算式">
-      <StudyTable index={1} step={frame.step} fraction={-1} hide demo game={{ ...game, choose: paused ? undefined : choose }}/>
+      <StudyTable material={material} index={1} step={frame.step} fraction={-1} demo game={{ ...game, choose: paused ? undefined : choose }}/>
     </svg>
     <span className="bk-lesson-caption">{game.covered ? '看行找商，看列找除数' : frame.caption}</span>
     <span className="bk-lesson-answer" aria-label="老师示范">
@@ -73,7 +73,7 @@ function Picture({ frame, paused, finished, count, complete }: {
   const area = useMemo(() => lessonArea(frame), [frame]);
   const { surface, preview, handlers } = useGuideGesture(action, area, count, complete);
   if (frame.picture.kind === 'study' && frame.picture.task === 'hideCell' && frame.picture.index === 1 && frame.demo) {
-    return <GuessTable frame={frame} paused={paused}/>;
+    return <GuessTable material={frame.picture.material} frame={frame} paused={paused}/>;
   }
   const chess = frame.picture.kind === 'reasoning' && frame.picture.task === 'patterns';
   return <button type="button" className={'bk-page-art' + (chess ? ' bk-chess' : '') + (action ? ' bk-page-action' : '')}
@@ -138,6 +138,8 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   const next = nextGuideStart(zone, start);
   // 九九口诀后面是观察规律，回看时仍用刚才讲完的九朵梅花。
   const { picture } = frame;
+  const greenLine = picture.kind === 'array' && picture.item === 'square' ? (picture.rows > picture.cols ? 2 : 3)
+    : picture.kind === 'baskets' ? 3 : undefined;
   const cumulative = picture.kind === 'multiples' && picture.motif !== 'recall';
   const last = boards.at(-1)?.last;
   const overview = cumulative && last && (frame.demo && !picture.pattern ? frame : last);
@@ -153,12 +155,13 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
     }
   }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
-    data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
-    data-demo-lines={frames.at(-1)?.demo?.length} data-model={frame.picture.kind}
+    data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
+    data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
+    data-task={'task' in picture ? picture.task : undefined}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <div className="bk-roll-heading">{zone === '75-1' ? frame.title : lessonHeading(zone)}</div>
+    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}</div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>

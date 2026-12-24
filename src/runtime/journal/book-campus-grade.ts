@@ -3,40 +3,26 @@
  * 两对之间不能重复。观察自己校园时的四处景物没有标准答案。
  */
 import type { CampusPlan } from '../../schema/book-activity.ts';
-import { campusOptions, type CampusTask } from '../../schema/book-campus-tasks.ts';
-import { clues, directions, directionAt, floor, places, sides } from '../../schema/book-campus-material.ts';
+import { campusOptions } from '../../schema/book-campus-tasks.ts';
+import { directions, directionAt } from '../../schema/book-campus-material.ts';
+import { campusValues } from '../../schema/book-campus-demos.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { RowResult } from './book-reasoning-grade.ts';
 
-function samples(task: CampusTask): string[] {
-  switch (task) {
-    case 'facing': return ['左', '右', '北'];
-    case 'sunrise': return ['东', '西', '北', '南', '北'];
-    case 'record': return ['南', '西', '东', '东', '西', '南', '北'];
-    case 'makeCard': return sides.map((_, i) => directionAt(1, i));
-    case 'rotate': return [...[1, 0, 3, 2].map(i => sides[i]), '南', '西', '东'];
-    case 'map': return ['南', '西', '东'];
-    case 'plan': return [...places, '操场', '教学楼', '多功能厅', '操场', '图书馆'];
-    case 'clues': return [0, 1, 1, 0].map((n, i) => clues[i].options[n]);
-    case 'floor': return [1, 0, 1, 1, 0, 1].map((n, i) => floor[i].options[n]);
-    case 'host': case 'research': return [];
-  }
-}
-
-export function campusAnswers(plan: CampusPlan, writes: { at: string; text: string }[]) {
-  const expected = samples(plan.task), ids = plan.groups.flat();
+export function campusAnswers(plan: CampusPlan, writes: { at: string; text: string }[], clueAnswers?: string[]) {
+  const expected = plan.task === 'clues' ? clueAnswers ?? [] : campusValues(plan), ids = plan.groups.flat();
   if (expected.length !== ids.length) return;
   if (plan.task === 'record') {
     if (writes.length !== ids.length || writes.some(({ at, text }, i) => at !== ids[i] || text !== expected[i])) return;
-  } else if (writes.length || expected.some((value, i) => !campusOptions(plan.task, i).includes(value))) return;
+  } else if (writes.length || expected.some((value, i) => !campusOptions(plan, i).includes(value))) return;
   return expected;
 }
 
 export function checkCampusChoice(plan: CampusPlan, cell: string, ink: BookInk['ink'], expected: string): RowResult {
   const index = plan.groups.flat().findIndex(id => plan.page + '.' + id === cell);
   if (index < 0) return { verdict: 'retry', corrections: [cell] };
-  const options = campusOptions(plan.task, index);
+  const options = campusOptions(plan, index);
   return options[decodeMatch(ink, options.length)] === expected
     ? { verdict: 'correct' } : { verdict: 'retry', corrections: [cell] };
 }

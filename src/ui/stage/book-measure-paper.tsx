@@ -3,7 +3,6 @@
  * 只保留孩子写下的读数。拖动尺子不能代填、改卷或撤回勋章。
  */
 import { useRef, useState } from 'react';
-import { segmentCm } from '../../schema/book-practice.ts';
 import { capturePencil, usePencilCancel } from './pencil.tsx';
 
 // 横向每厘米 100，纵向按可用高度的百分比排。尺的 0 刻度离尺边半厘米。
@@ -20,7 +19,8 @@ type Drag = {
 };
 type Pointer = React.PointerEvent<HTMLButtonElement>;
 
-export function MeasurePaper({ field, blocked }: {
+export function MeasurePaper({ field, blocked, segments }: {
+  segments: number[];
   field(group: number, i: number): React.ReactNode;
   blocked: boolean;
 }) {
@@ -53,7 +53,7 @@ export function MeasurePaper({ field, blocked }: {
 
   return <div className="bk-measure">
     <div className="bk-measure-track">
-      {segmentCm.map((cm, i) => {
+      {segments.map((cm, i) => {
         const end = start + cm * 100;
         return <svg key={i} className="bk-measure-segment" role="img" aria-label={'第 ' + (i + 1) + ' 条线段'}
           style={{ top: rows[i] + '%' }} viewBox={'0 0 ' + width + ' 12'} preserveAspectRatio="none">

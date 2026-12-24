@@ -40,7 +40,7 @@ const r = await build({
   minify: true,
   sourcemap: false,
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
+  define: { __COTUTOR_STAGE__: 'true', 'process.env.NODE_ENV': '"production"', 'process.env.IS_PREACT': '"false"' },
   loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'dataurl', '.png': 'dataurl' },
   alias: { react: pkgDir('react'), 'react-dom': pkgDir('react-dom'), '@excalidraw/excalidraw': pkgDir('@excalidraw/excalidraw') },
   logLevel: 'warning',
@@ -78,6 +78,14 @@ for (const f of ['jbig2.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg.wasm', 'ope
   'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG']) await cp(join(pkgDir('pdfjs-dist'), 'wasm', f), join(pdfOut, 'wasm', f));
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
 const outs = r.metafile.outputs;
+// 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
+for (const output of Object.values(outs)) {
+  for (const [file, info] of Object.entries(output.inputs)) {
+    if (!info.bytesInOutput) continue;
+    if (file.endsWith('book-illustration-legacy.ts')) throw new Error('舞台包含旧包判题依据 ' + file);
+    if (/book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
+  }
+}
 const entry = Object.keys(outs).find((f) => outs[f].entryPoint?.endsWith('main.tsx'));
 const eager = new Set();
 const walk = (f) => {

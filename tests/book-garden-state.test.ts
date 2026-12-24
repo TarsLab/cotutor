@@ -111,6 +111,21 @@ check('网络只收单步操作，不接受自报题设、入口、整张图或�
 }
 
 {
+  const six = { ...petals, flowers: petals.flowers.slice(0, 6).map(f => f.slice(0, 6)), starts: petals.starts.slice(0, 6) };
+  const open = step(choose(ready, plum, 3), { op: 'open', mode: 'petals', tool: six });
+  assert.deepEqual(state(open).pose, { paint: [63, 0, 0, 0, 0, 0] });
+  assert.equal(step(open, petal(2, 6)), open);
+  const part = step(open, petal(2, 5));
+  const done = roundTrip(step(part, bloom(2)));
+  assert.deepEqual(state(done).pose, { paint: [63, 0, 63, 0, 0, 0] });
+  assert.deepEqual(state(step(done, undo)).pose, { paint: [63, 0, 32, 0, 0, 0] });
+  const invalid = structuredClone(done);
+  state(invalid).pose = { paint: [63, 0, 64, 0, 0, 0] };
+  assert.ok(!LessonSchema.safeParse(invalid).success);
+  check('六瓣图重进仍能撤回到单瓣，超出实际瓣数的操作和存档被拒绝', true);
+}
+
+{
   assert.deepEqual(state(second).pose, { paint: [511, 0, 0, 0, 0, 0, 0, 0, 0] });
   for (const action of [bloom(0), petal(0, 1), petal(-1, 1), petal(1, 9), petal(.5, 2), petal(1, -1), bloom(9), link(0, 0)])
     assert.equal(step(second, action), second);

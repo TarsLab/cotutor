@@ -9,22 +9,17 @@ import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
-export const runners = [
-  { name: '青蛙', stride: 3, color: '#d43d72' },
-  { name: '兔子', stride: 6, color: '#157fb8' },
-  { name: '袋鼠', stride: 9, color: '#268245' },
-];
-export const comparisons = [
-  { first: 1, row: 0, end: 6 },
-  { first: 2, row: 0, end: 9 },
-  { first: 2, row: 1, end: 18 },
-];
-export const measures = [{ row: 0, end: 6 }, { row: 0, end: 9 }, { row: 0, end: 18 }, { row: 1, end: 18 }];
+import type { TrackMaterial } from './book-exercise-material.ts';
+export const trackColors = ['#d43d72', '#157fb8', '#268245'];
+export function trackValues({ finish, runners, printedFirst, comparisons, measures }: TrackMaterial) {
+  const marks = runners.flatMap(({ stride }) => Array.from({ length: finish / stride }, (_, i) => stride * (i + 1)));
+  return [...marks.slice(Number(printedFirst)), ...[...comparisons, ...measures].map(({ row, end }) => end / runners[row].stride)];
+}
 export type TrackPicture =
-  | { kind: 'tracks'; row: number; end: number; jump?: true; first?: number }
+  | { kind: 'tracks'; material: TrackMaterial; row: number; end: number; jump?: true; first?: number }
   | { kind: 'pond'; expressions: string[]; flowers: number[]; leaves: number[]; target: number; reverse: boolean };
 
-export const landing = (row: number, n: number): Point => [115 + 36 * n, 68 + 112 * row];
+export const landing = (row: number, n: number, finish: number): Point => [115 + 648 * n / finish, 68 + 112 * row];
 export const leafCenter = (i: number): Point => [80 + i % 6 * 128, i < 6 ? 42 : 298];
 export const flowerCenter = (f: number): Point => [220 + f * 180, 170];
 
@@ -46,22 +41,24 @@ export function pondLine(leaf: number, flower: number): [Point, Point] {
     [357 + flower * 160 + (column - 2.5) * 8, top ? 213 : 252]];
 }
 
-function jump(row: number, end: number) {
+function jump(material: TrackMaterial, row: number, end: number) {
+  const { runners, finish } = material;
   const { stride } = runners[row], before = end - stride;
-  const board = layout({ kind: 'tracks', row, end, jump: true });
-  board.add('jump', swipe(landing(row, before), landing(row, end)), before ? undefined : stride);
+  const board = layout({ kind: 'tracks', material, row, end, jump: true });
+  board.add('jump', swipe(landing(row, before, finish), landing(row, end, finish)), before ? undefined : stride);
   // 一次滑动包含起跳和落地。落点和加法一起揭晓，下一次动手从新落点开始。
   board.show();
   return board;
 }
 
-function compare({ first, row, end }: { first?: number; row: number; end: number }) {
-  const board = layout({ kind: 'tracks', first, row, end });
+function compare(material: TrackMaterial, { first, row, end }: { first?: number; row: number; end: number }) {
+  const { runners, finish } = material;
+  const board = layout({ kind: 'tracks', material, first, row, end });
   if (first !== undefined) {
-    board.add('swipe', swipe(landing(first, 0), landing(first, end)));
-    board.add('group', drag(landing(first, end), landing(row, end)));
-  } else board.add('group', tap(...landing(row, end)));
-  board.add('count', swipe(landing(row, 0), landing(row, end)), end / runners[row].stride);
+    board.add('swipe', swipe(landing(first, 0, finish), landing(first, end, finish)));
+    board.add('group', drag(landing(first, end, finish), landing(row, end, finish)));
+  } else board.add('group', tap(...landing(row, end, finish)));
+  board.add('count', swipe(landing(row, 0, finish), landing(row, end, finish)), end / runners[row].stride);
   board.show(2);
   return board;
 }
@@ -87,11 +84,12 @@ function pond(p: Extract<TrackPlan, { layout: 'lotus' }>, i: number) {
 
 export function trackLayoutSteps(p: TrackPlan, i: number): LessonLayout {
   if (p.layout === 'lotus') return pond(p, i);
+  const { runners, finish, comparisons, measures } = p.material;
   for (const [row, { stride }] of runners.entries()) {
-    if (i < 18 / stride) return jump(row, (i + 1) * stride);
-    i -= 18 / stride;
+    if (i < finish / stride) return jump(p.material, row, (i + 1) * stride);
+    i -= finish / stride;
   }
-  return compare(comparisons[i] ?? measures[i - comparisons.length]);
+  return compare(p.material, comparisons[i] ?? measures[i - comparisons.length]);
 }
 
 // 第一跳的 3 已印好，虽与第二跳共用入口，不能记成已经示范了 6。
@@ -100,10 +98,10 @@ export function trackReveal(p: TrackPlan, part: PagePart, step: number): string[
   const i = p.starts.indexOf(part.start);
   if (i < 0) return [];
   if (p.layout === 'lotus') return part.cells.slice(0, step);
-  if (!i) return [];
+  if (!i && p.material.printedFirst) return [];
   const { picture, frames } = trackLayoutSteps(p, i);
   if (picture.kind === 'tracks' && picture.jump) {
-    const hasPrevious = i > 1 && picture.end > runners[picture.row].stride;
+    const hasPrevious = i > Number(p.material.printedFirst) && picture.end > p.material.runners[picture.row].stride;
     const previous = hasPrevious ? [p.page + '.' + p.groups.flat()[p.fields[i - 1][0]]] : [];
     return step >= 1 ? [...previous, ...part.cells] : previous;
   }

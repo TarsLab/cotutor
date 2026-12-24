@@ -9,7 +9,7 @@
 .bk-river button > span { display:block; font-size:.7em; height:1.25em; }
 .bk-river .bk-river-stone { background:#fffffc; border-radius:48%; padding-top:.65em; }
 .bk-river-animal[aria-pressed=true], .bk-river .bk-river-stone[aria-pressed=true] { background:#176b71; color:#fff; }
-.bk-triple-row { display:grid; grid-template-columns:3.3em repeat(17,minmax(0,1fr)); align-items:center; margin-block:.85em; }
+.bk-triple-row { display:grid; align-items:center; margin-block:.85em; }
 .bk-triple-row button {
   display:grid; place-items:center; padding:0; height:clamp(35px,5vw,65px); background:transparent;
   color:#21536b; border:none; touch-action:manipulation;

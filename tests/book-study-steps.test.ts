@@ -24,7 +24,7 @@ for (const zone of zones) {
     assert.ok(story.length >= 2);
     assert.deepEqual(pageCues(zone, part.start), [...new Set(story.flatMap(f => [f.speech, ...f.counts ?? []]))]);
     for (const [step, frame] of story.entries()) {
-      assert.deepEqual(frame.picture, { kind: 'study', task: plan.task, index });
+      assert.deepEqual(frame.picture, { kind: 'study', task: plan.task, material: plan.material, index });
       assert.equal(frame.step, step);
       assert.ok(frame.summary.includes(frame.caption));
       assert.ok(frame.speech && frame.title && frame.caption);
@@ -57,7 +57,9 @@ assert.deepEqual(frames('87-2', 7)[0].counts, ['六六三十六', '六七四十�
 assert.deepEqual(frames('87-2', 8)[0].action, { gesture: 'drag', from: triangleAt(3, 2), to: triangleAt(2, 3) });
 assert.deepEqual(demo('87-2', 8), ['9 × 9 = 81']);
 
-for (const [i, [r, c]] of divisionPositions().entries()) {
+const divisionPlan = studyPlan('88-1')!;
+assert.ok(divisionPlan.task === 'divisionTable');
+for (const [i, [r, c]] of divisionPositions(divisionPlan.material).entries()) {
   const [row, col] = frames('88-1', i + 2);
   assert.deepEqual(row.action, { gesture: 'swipe', from: tableAt(r, 0), to: tableAt(r, c) });
   assert.deepEqual(col.action, r === 1 ? { gesture: 'tap', from: tableAt(r, c) }

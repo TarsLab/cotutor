@@ -6,95 +6,89 @@ import type { TimesLessonPlan } from '../../schema/book-activity.ts';
 import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
-import { chainExpressions, familyExpressions, houseLabels, mixedExpressions, priceTags, rhymeRows, riverStones, signRows } from '../../schema/book-times-material.ts';
-import { timesLayouts, type TimesTask } from '../../schema/book-times-tasks.ts';
-import { operatorFor } from '../../schema/book-sharing-material.ts';
+import { addition, familyExpressions, houseTarget, partCounts, primerRows, productOf as product, riverRoutes,
+  sequence, sumOf, tableEntries, timesExpression, wordParts } from '../../schema/book-times-material.ts';
+import type { TimesMaterial } from '../../schema/book-times-source.ts';
+import { timesLayouts } from '../../schema/book-times-tasks.ts';
+import { operatorFor } from '../../schema/book-arithmetic.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { questionNumbers, type OpenProblem } from './book-open-grade.ts';
 import type { RowResult } from './book-reasoning-grade.ts';
 import { evaluate, parseCalculation, type Calculation } from './book-calculation.ts';
 
-const numbers = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-const product = (a: number, b: number) => a + '×' + b + '=' + a * b;
 const both = (a: number, b: number) => [product(a, b), product(b, a)];
 const question = ['自拟问题', '相应答数'];
-const counts = (n: number, skip: number) => numbers(n).slice(skip).map(i => n * i);
-const calculate = (expr: string) => evaluate(expr.replaceAll('−', '-'), true)!;
-const routes = [[0, 1, 6], [2, 5, 7], [3, 8, 10], [4, 9, 11]];
+const times = (a: number, b: number) => [product(a, b), a * b];
+const plus = (a: number, b: number) => [a + '+' + b + '=' + (a + b), a + b];
+const ending = (a: number, b: number) => multiplicationFact(a, b).slice(2).replace(/^得/, '');
 
-function facts(n: number) {
-  // 第一行左式在二、四、五的口诀里已给出。最后一行两个乘数相同，只印了一式。
-  return numbers(n).flatMap(i => {
-    const value = i * n;
-    const left = i === 1 && [2, 4, 5].includes(n) || i === 2 && n === 5;
-    const printed = i === 1 && n !== 6 || i === 2 && n === 5;
-    return [...(left ? [] : [value]), ...(i === n ? [] : [value]), ...(printed ? [] : [num(value)])];
-  });
-}
-
-function expectedValues(task: TimesTask): (number | string)[] {
+function expectedValues({ task, material: m }: TimesLessonPlan, answers: string[]): (number | string)[] {
   switch (task) {
-    case 'rides': return [4, 7, 2, '4+4+4=12'];
-    case 'twenty': return ['2×20'];
-    case 'rods': return [2, 2, 2, 2, 8, 2, 4, 8, 4, 4, 4, 12, product(4, 3), '3+3+3+3+3=15', product(3, 5)];
-    case 'cherries': return [8, 3, product(3, 8)];
-    case 'cake': return [3, 4, '4+4+4=12', product(4, 3)];
-    case 'circles': return ['2+2+2=6', product(2, 3), '4+4+4+4+4=20', product(4, 5)];
-    case 'houses': return [0, 1, 1, 2, 2, 3, 3, 3];
-    case 'sumProduct': return [8 * 3, 8 * 3];
-    case 'purple': return [6, 3, 3, 6];
-    case 'split20': return [4, '5+5+5+5', 5, '4+4+4+4+4', '10+10=20'];
-    case 'triangles': return [product(5, 3)];
-    case 'repeated': return [8 * 5, 9 * 4, 15 * 3, 2 * 18];
-    case 'change': return [7, 3];
-    case 'fives': return [...counts(5, 1), ...facts(5)];
-    case 'bananas': return [5, 4, 20, multiplicationFact(5, 4)];
-    case 'fours': return [...counts(4, 1), ...facts(4)];
-    case 'threes': return facts(3);
-    case 'twos': return facts(2);
-    case 'one': return [1, '一'];
-    case 'facts': return [12, multiplicationFact(3, 4), 8, multiplicationFact(4, 2)];
-    case 'objects': return [2, 3, 6, 3, 3, 9];
-    case 'apples': return numbers(4).flatMap(n => [...(n === 1 ? [] : [n, '×', n]), n * n, multiplicationFact(n, n)]);
-    case 'reverse': return [...both(2, 3), ...both(4, 5), ...both(1, 2)];
-    case 'pencils': return [product(5, 2), product(5, 3)];
-    case 'river': return routes.flat();
-    case 'triples': return numbers(5).map(i => 3 * i);
-    case 'shapes': return [6 / 3, 6 / 2, 4 * 2];
-    case 'peaches': return [3, 4, '+', 1, 13];
-    case 'columns': return [24, 4, 6];
-    case 'sixes': return [...counts(6, 2), ...facts(6)];
-    case 'sixFacts': return [3, 5, 4].flatMap(n => [num(n * 6), ...both(n, 6)]);
-    case 'ants': return [3 * 6, 6 * 6];
-    case 'mixed': return mixedExpressions.map(calculate);
-    case 'trays': return [2, '×', 5, 10, '支', 6, '×', 3, 18, '本', 6, '×', 4, '−', 1, 23, '个'];
-    case 'families': return familyExpressions.map(calculate);
-    case 'compare': return [5 * 5 - 2, 6 * 4 - 2];
-    case 'table': return numbers(6).flatMap(i => numbers(6).slice(i === 1 ? 2 : i === 2 ? 1 : 0).map(n => i * n));
-    case 'signs': return signRows.map(operatorFor);
-    case 'frogs': return [2, 3].flatMap(n => [n, 2 * n, 4 * n]);
+    case 'rides': return [m.rows[1][1], m.rows[2][1], m.rows[2][0], addition(...m.example)];
+    case 'twenty': return [m.pair.join('×')];
+    case 'rods': {
+      const [[a, n], [b, k], p] = m.rows;
+      return [...Array(n).fill(a), a * n, a, n, a * n, ...Array(k).fill(b), b * k, product(b, k), addition(...p), product(...p)];
+    }
+    case 'cherries': return [m.pair[1], m.pair[0], product(...m.pair)];
+    case 'cake': return [m.pair[1], m.pair[0], addition(...m.pair), product(...m.pair)];
+    case 'circles': return m.rows.flatMap(p => [addition(...p), product(...p)]);
+    case 'houses': return m.cards.map((_, i) => houseTarget(m, i));
+    case 'sumProduct': return [m.pair[0] * m.pair[1], m.pair[0] * m.pair[1]];
+    case 'purple': return [...m.pair, m.pair[1], m.pair[0]];
+    case 'split20': return m.sizes.flatMap((a, i) => {
+      const n = m.total / a;
+      return i < 2 ? [n, sumOf(a, n)] : [addition(a, n)];
+    });
+    case 'triangles': return [product(m.cols, m.rows)];
+    case 'repeated': return m.rows.map(([a, b]) => a * b);
+    case 'change': return [m.rows[0][1] + 1, m.rows[1][1] - 1];
+    case 'twos': case 'threes': case 'fours': case 'fives': case 'sixes':
+      return [...m.counts.filter(n => n > 1).map(n => n * m.factor), ...primerRows(m).flatMap(({ g, n }) =>
+        timesLayouts[task].rows[g].map(kind => kind === 'fact' ? ending(n, m.factor) : n * m.factor))];
+    case 'one': return [m.factor * m.factor, ending(m.factor, m.factor)];
+    case 'bananas': return [...m.pair, m.pair[0] * m.pair[1], multiplicationFact(...m.pair)];
+    case 'facts': return m.rows.flatMap(([a, b]) => [a * b, multiplicationFact(a, b)]);
+    case 'objects': return m.rows.flatMap(([a, b]) => [a, b, a * b]);
+    case 'apples': return m.sides.slice(0, -1).flatMap((n, i) => [...(i ? [n, '×', n] : []), n * n, multiplicationFact(n, n)]);
+    case 'reverse': return m.rows.flatMap(p => both(...p));
+    case 'pencils': return m.rows.map(p => product(...p));
+    case 'river': return riverRoutes(m).flat();
+    case 'triples': return sequence(timesLayouts.triples.rows.length).map(i => m.each * i);
+    case 'shapes': return [m.sum / m.addends, m.product / (m.sum / m.addends), m.squares * m.triangles];
+    case 'peaches': return [m.each, m.full, '+', m.extra, m.each * m.full + m.extra];
+    case 'columns': return [m.pair[0] * (m.pair[1] + 1), m.pair[0], m.pair[1] + 1];
+    case 'sixFacts': return m.rows.flatMap(([a, b]) => [ending(a, b), ...both(Math.min(a, b), Math.max(a, b))]);
+    case 'ants': return m.counts.map(n => m.legs * n);
+    case 'mixed': case 'chains': return m.expressions.map(s => timesExpression(s).result);
+    case 'trays': return m.rows.flatMap(([a, b], i) =>
+      [a, '×', b, ...(i === 2 ? ['−', m.missing, a * b - m.missing] : [a * b]), answers[i]]);
+    case 'families': return familyExpressions(m).map(s => timesExpression(s).result);
+    case 'compare': return m.rows.map(([a, b, c]) => a * b - c);
+    case 'table': return tableEntries(m).flatMap(([r, c]) => c ? [r * c] : []);
+    case 'signs': return m.rows.map(operatorFor);
+    case 'frogs': return m.counts.flatMap(n => partCounts(m, n));
     case 'stationery': return question;
-    case 'paint': return [product(5, 4), 20, ...question];
-    case 'tiles': return [product(6, 4), 24];
-    case 'forest': return [product(4, 3), 12, product(4, 5), 20];
-    case 'bouquets': return ['3+4=7', 7, product(6, 4), 24];
-    case 'food': return ['5+4=9', 9, product(4, 3), 12, ...question];
-    case 'sticks': return [product(4, 3), 12, product(6, 3), 18];
-    case 'rhymes': return rhymeRows.flatMap((row, r) => row.flatMap((mask, c) => {
+    case 'paint': return [...times(m.items[m.buy[0]][1], m.buy[1]), ...question];
+    case 'tiles': return times(...m.pair);
+    case 'forest': return m.words.flatMap((_, i) => times(m.strokes, wordParts(m, i).length));
+    case 'bouquets': return [...plus(m.flowers[0][1], m.flowers[1][1]), ...times(m.each, m.flowers[1][1])];
+    case 'food': return [...plus(m.items[m.mix[0]][1], m.items[m.mix[1]][1]), ...times(m.items[m.buy[0]][1], m.buy[1]), ...question];
+    case 'sticks': return [m.first, m.last].flatMap(n => times(n, 3));
+    case 'rhymes': return m.masks.flatMap((row, r) => row.flatMap((mask, c) => {
       const fact = multiplicationFact(r + 1, c + 1);
       if (mask === '_') return [fact];
       return mask.startsWith('_') ? [fact[0], fact.slice(2)] : [fact.slice(2)];
     }));
-    case 'chains': return chainExpressions.map(calculate);
-    case 'cars': return [product(5, 5), 25, '25+25=50', 50];
-    case 'batteries': return ['4+6=10', 10, product(6, 4), 24];
-    case 'cats': return [6, '×', 5, 30, '条'];
+    case 'cars': return [...times(m.price, m.perSet), addition(m.price * m.perSet, m.sets), m.price * m.perSet * m.sets];
+    case 'batteries': return [...plus(...m.packs), ...times(m.packs[1], m.boards)];
+    case 'cats': return [m.each, '×', m.count, m.each * m.count, answers[0]];
     default: return [];
   }
 }
 
-export function timesAnswers(plan: TimesLessonPlan, writes: { at: string; text: string }[]) {
-  const expected = expectedValues(plan.task).map(String);
+export function timesAnswers(plan: TimesLessonPlan, writes: { at: string; text: string }[], answerUnits: string[] = []) {
+  const expected = expectedValues(plan, answerUnits).map(String);
   const printed = printedCells(plan);
   if (expected.length !== plan.groups.flat().length || expected.includes('undefined')) return;
   const seen = new Set<string>();
@@ -111,8 +105,9 @@ const correct = (): RowResult => ({ verdict: 'correct' });
 const fail = (cell: string, verdict: RowResult['verdict'] = 'retry'): RowResult => ({ verdict, corrections: [cell] });
 
 export function checkTimesMove(plan: TimesLessonPlan, cells: string[], inks: (BookInk['ink'] | undefined)[], expected: string[]): RowResult {
-  const { task } = plan;
-  const choices = task === 'houses' ? houseLabels.length : task === 'river' ? riverStones.length : 17;
+  const { task, material: m } = plan;
+  const choices = task === 'houses' ? m.labels.length : task === 'river' ? m.stones.length : task === 'triples' ? m.dots : 0;
+  if (!choices) return { verdict: 'unavailable' };
   const used = new Set<number>();
   for (const [i, ink] of inks.entries()) {
     if (!ink) continue;
@@ -124,32 +119,36 @@ export function checkTimesMove(plan: TimesLessonPlan, cells: string[], inks: (Bo
   return correct();
 }
 
-const units: Partial<Record<TimesTask, string[]>> = {
-  cherries: ['颗|个'], cake: ['块|个'], circles: ['个'], triangles: ['个'], pencils: ['支'],
-  bananas: ['个|根'], ants: ['条'], compare: ['个|格'], paint: ['元|块|块钱'], tiles: ['块'],
-  forest: ['画|笔'], bouquets: ['束', '朵'], food: ['元|块|块钱'], sticks: ['根'], cars: ['元|块|块钱'], batteries: ['节'],
-};
 const clean = (v: string) => v.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×').replaceAll('−', '-');
 const repeated = (v: string) => /^(\d+)(?:\+\1)+(?:=\d+)?$/.test(v);
 const commute = (expr: string) => expr.replace(/^(\d+)([+×])(\d+)$/, '$3$2$1');
 
-// 木、林、森可分别按 4、8、12 画计，也可以把几个木合起来数。只凭和为二十不能通过。
-function treeStrokes(term: Calculation): boolean {
-  if (!term.op) return [4, 8, 12].includes(term.value);
-  if (term.op === '+') return treeStrokes(term.left) && treeStrokes(term.right);
+// 合体字允许按整字和部件组合。仅仅凑到相同的笔画总数不能通过。
+function treeStrokes(term: Calculation, m: TimesMaterial['forest']): boolean {
+  if (!term.op) return term.value === m.strokes || m.words.some(([, parts]) => term.value === m.strokes * parts.length);
+  if (term.op === '+') return treeStrokes(term.left, m) && treeStrokes(term.right, m);
   if (term.op !== '×') return false;
   const trees = (n: Calculation): boolean => !n.op || n.op === '+' && trees(n.left) && trees(n.right);
-  const wood = (n: Calculation) => !n.op && n.value === 4;
+  const wood = (n: Calculation) => !n.op && n.value === m.strokes;
   return wood(term.left) && trees(term.right) || wood(term.right) && trees(term.left);
 }
 
-function equation(task: TimesTask, index: number, text: string, key: string): RowResult['verdict'] {
+function totalCost({ perSet, price, sets }: TimesMaterial['cars'], expr: string) {
+  const cost = perSet * price;
+  const pairs = [[price * sets, perSet], [perSet * sets, price], [cost, sets]];
+  if (pairs.some(([a, b]) => expr === a + '×' + b || expr === b + '×' + a)) return true;
+  if (expr.split('×').sort().join() === [price, perSet, sets].sort().join()) return true;
+  const parts = expr.split('+');
+  return expr === sumOf(price, perSet * sets) || parts.length === sets && parts.every(s =>
+    s === String(cost) || s === price + '×' + perSet || s === perSet + '×' + price);
+}
+
+function equation({ task, material: m }: TimesLessonPlan, index: number, text: string, key: string): RowResult['verdict'] {
   if (task === 'split20' && index === 4) {
-    // 前两行从 20 写起。最后一行既可以只写另一种分法，也可以仿照原书连写几个等式。
     const parts = text.split('=');
-    const shown = ['5+5+5+5', '4+4+4+4+4', '5×4', '4×5'];
+    const shown = m.sizes.slice(0, 2).flatMap(a => [sumOf(a, m.total / a), a + '×' + m.total / a]);
     if (!parts.some(s => /[+×-]/.test(s) && !shown.includes(s))) return 'equation';
-    return parts.every(s => calculate(s) === 20) ? 'correct' : 'calculation';
+    return parts.every(s => evaluate(s, true) === m.total) ? 'correct' : 'calculation';
   }
   const [expr, result, extra] = text.split('=');
   if (extra !== undefined) return 'equation';
@@ -161,10 +160,8 @@ function equation(task: TimesTask, index: number, text: string, key: string): Ro
   const [canonical, target] = key.split('=');
   if (result === undefined && target !== undefined) return 'equation';
   if (expr === canonical || expr === commute(canonical)) return 'correct';
-  if (task === 'cars' && index === 2 &&
-      ['25×2', '2×25', '5×5×2', '2×5×5', '5×2×5', '10×5', '5×10', '5×5+5×5', '5×5+25', '25+5×5',
-        Array(10).fill('5').join('+')].includes(expr)) return 'correct';
-  if (task === 'forest') return formula.op && actual === +target && treeStrokes(formula) ? 'correct' : 'equation';
+  if (task === 'cars' && index === 2 && totalCost(m, expr)) return 'correct';
+  if (task === 'forest') return formula.op && actual === +target && treeStrokes(formula, m) ? 'correct' : 'equation';
   if (canonical.includes('×') && repeated(expr) && actual === +target && task !== 'rods' && task !== 'cherries' && task !== 'circles' && task !== 'cake' && task !== 'triangles') {
     const [a, b] = canonical.split('×').map(Number);
     if (+expr.split('+')[0] === a || +expr.split('+')[0] === b) return 'correct';
@@ -173,7 +170,7 @@ function equation(task: TimesTask, index: number, text: string, key: string): Ro
 }
 
 // 改写同一组中的一格时，逐格缩小剩余的合法排法。先填后面的数也可独立交卷。
-function variants(task: TimesTask, index: number, key: string[]) {
+function variants({ task, material: m }: TimesLessonPlan, index: number, key: string[]) {
   const rows = [key];
   const swap = (i: number, j: number) => {
     for (const row of rows.slice()) {
@@ -183,13 +180,13 @@ function variants(task: TimesTask, index: number, key: string[]) {
     }
   };
   switch (task) {
-    case 'purple': rows.push(['3', '6', '6', '3']); break;
+    case 'purple': rows.push([key[1], key[0], key[3], key[2]]); break;
     case 'reverse': swap(0, 1); break;
     case 'sixFacts': swap(1, 2); break;
-    case 'cake': rows.push(['4', '3', '3+3+3+3=12', key[3]]); break;
-    case 'peaches': rows.push(['3', '5', '-', '2', '13']); swap(0, 1); break;
+    case 'cake': rows.push([key[1], key[0], addition(m.pair[1], m.pair[0]), key[3]]); break;
+    case 'peaches': rows.push([key[0], String(m.full + 1), '-', String(m.each - m.extra), key[4]]); swap(0, 1); break;
     case 'trays':
-      if (index === 10) rows.push(['6', '×', '3', '+', '5', '23', '个']);
+      if (key.length === 7) rows.push([key[0], '×', String(+key[2] - 1), '+', String(+key[0] - m.missing), key[5], key[6]]);
       swap(0, 2); break;
     case 'rods': if (!index) swap(5, 6); break;
     case 'columns': swap(1, 2); break;
@@ -205,7 +202,7 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
   if (index < 0) return { verdict: 'unavailable' };
   const row = groups.findIndex(g => g.some(id => page + '.' + id === cells[0]));
   const kinds = timesLayouts[task].rows.flat();
-  let possible = variants(task, index, expected.map(clean));
+  let possible = variants(plan, index, expected.map(clean));
   for (const [i, value] of raw.entries()) {
     if (value === undefined) continue;
     if (!value || value === '?') return fail(cells[i], 'unclear');
@@ -214,8 +211,8 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
     if (kind === 'equation' || kind === 'digits') {
       const parts = /^([\d+×=()\-]+)(?:\((\p{L}+)\)|(\p{L}+))?$/u.exec(text);
       if (!parts) return fail(cells[i], kind === 'equation' ? 'equation' : 'retry');
-      const unit = parts[2] ?? parts[3], allowed = units[task];
-      if (unit && !allowed?.[Math.min(row, allowed.length - 1)].split('|').includes(unit)) return fail(cells[i], 'unit');
+      const unit = parts[2] ?? parts[3], allowed = 'units' in plan.material ? plan.material.units : undefined;
+      if (unit && !allowed?.[Math.min(row, allowed.length - 1)].includes(unit)) return fail(cells[i], 'unit');
       text = parts[1];
     }
     let verdict: RowResult['verdict'] = kind === 'unit' ? 'unit' : 'retry';
@@ -229,7 +226,7 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
           verdict = 'equation';
           return false;
         }
-        verdict = equation(task, index + i, text, key);
+        verdict = equation(plan, index + i, text, key);
         return verdict === 'correct';
       }
       return false;
@@ -241,7 +238,6 @@ export function checkTimes(plan: TimesLessonPlan, cells: string[], raw: (string 
 
 // 早餐可问几份的钱、差价、找零，或用给定的钱买几份。用量词把数量对应到商品。
 const money = ['元', '块钱', '块'];
-const portions = ['根', '张', '杯'];
 const priceInText = /[\d一二两三四五六七八九十]+(?:元|块钱)/g;
 // 先辨认付款额、找零与差价，再拆出实际购买的各项。只有加法能拆成多项花费。
 function costs(text: string, expr: string, amount: (n: number) => boolean) {
@@ -267,12 +263,11 @@ function costs(text: string, expr: string, amount: (n: number) => boolean) {
   return addends(root);
 }
 
-function breakfast(text: string, expr: string, unit: string) {
-  const names = [/玉米/, /鸡蛋饼|蛋饼/, /小米粥|粥/];
-  const items = priceTags.food.flatMap(([, price], i) => {
-    if (!names[i].test(text)) return [];
-    const count = text.match(new RegExp('([0-9一二两三四五六七八九十]+)' + portions[i]))?.[1];
-    return [{ price, unit: portions[i], count: count && questionNumbers(count) }];
+function breakfast(m: TimesMaterial['food'], text: string, expr: string, unit: string) {
+  const items = m.items.flatMap(([name, price, measure], i) => {
+    if (![name, ...m.aliases[i]].some(label => text.includes(label))) return [];
+    const count = text.match(new RegExp('([0-9一二两三四五六七八九十]+)' + measure))?.[1];
+    return [{ price, unit: measure, count: count && questionNumbers(count) }];
   });
   if (!items.length) return false;
   const amount = questionNumbers((text.match(priceInText) ?? []).join('，'));
@@ -300,36 +295,38 @@ function breakfast(text: string, expr: string, unit: string) {
     return !n || (count ? !count(n) : n > 1 && !supplied(n));
   })) return false;
   if (expr.includes('-')) return true;
-  if (items.length === 1 && quantities.get(4) === 3) return false;
-  if (items.length === 2 && quantities.get(5) === 1 && quantities.get(4) === 1) return false;
+  if (items.length === 1 && quantities.get(m.items[m.buy[0]][1]) === m.buy[1]) return false;
+  if (items.length === 2 && m.mix.every(i => quantities.get(m.items[i][1]) === 1)) return false;
   return terms.length > 1 || expr.includes('×');
 }
 
-export function timesProblem(task: TimesTask, index: number): OpenProblem | undefined {
+export function timesProblem({ task, material: m }: TimesLessonPlan, index: number): OpenProblem | undefined {
   if (task !== 'stationery' && task !== 'paint' && task !== 'food') return;
-  const items = priceTags[task];
+  const { items, buy: [indexBought, bought] } = m;
   const prices = items.map(([name, price]) => name + price + '元').join('，');
-  const exclude = task === 'paint' ? '买4盒单价5元的水彩笔' : task === 'stationery' ? '买3个笔袋' : '买煮玉米和小米粥各一份，或买3杯小米粥';
+  const [name, price, measure] = items[indexBought];
+  const exclude = (task === 'food' ? '买' + m.mix.map(i => items[i][0]).join('和') + '各一份，或' : '') +
+    '买' + bought + measure + (task === 'paint' ? '单价' + price + '元的' : '') + name;
   return {
     format: 'number', stems: [...Array(index).fill(''), prices + '。另提一个' + (task === 'food' ? '数学' : '用乘法解决的') + '问题并解答。'],
-    units: task === 'food' ? [money, ...portions.map(u => [u])] : [money],
+    units: task === 'food' ? [money, ...items.map(([, , u]) => [u])] : [money],
     quantities: task === 'food' ? ['钱数', ...items.map(([name]) => name + '的数量')] : ['钱数'],
     rules: 'boxes依次为自拟问题和答数。商品、数量和单价要与问题一致，答数可省单位。不能重复原题的' + exclude + '。',
     matches(question, expression, unit) {
       const text = question.normalize('NFKC').replace(/\s/g, '');
-      if (task === 'food') return breakfast(text, expression, unit);
+      if (task === 'food') return breakfast(m, text, expression, unit);
       if (!money.includes(unit)) return false;
       // 「买4盒5元一盒的水彩笔」中，4 不是另一张价签。去掉单价再找数量。
       const given = text.match(priceInText) ?? [];
-      const supplied = questionNumbers(text.replace(priceInText, '').replace(/每盒|一盒的/g, ''));
+      const supplied = questionNumbers(items.reduce((s, [, , u]) => s.replaceAll('每' + u, '').replaceAll('一' + u + '的', ''), text.replace(priceInText, '')));
       const tagged = questionNumbers(given.join('，'));
       const named = items.filter(([name, price]) => text.includes(name)
         && (!given.length && task !== 'paint' || tagged(price)));
       const pair = /^(\d+)×(\d+)$/.exec(expression);
       if (named.length !== 1 || !pair) return false;
-      const [[item, price]] = named;
+      const [[, price]] = named;
       const n = +pair[1] === price ? +pair[2] : +pair[2] === price ? +pair[1] : 0;
-      return n > 0 && supplied(n) && !(item === '笔袋' && n === 3 || item === '水彩笔' && price === 5 && n === 4);
+      return n > 0 && supplied(n) && !(named[0] === items[indexBought] && n === bought);
     },
   };
 }

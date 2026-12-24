@@ -3,7 +3,7 @@
  * 图、落点、滑动路线都按同一画幅缩放。只画本次示范，不读写孩子的答案。
  */
 import {
-  LOTUS_FACTORS, LOTUS_PRODUCTS, columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
+  berryX, columnX, columnY, lotusX, objectX, petalPoint, sourcePitch, sourceX, trayPitch, trayX, weekY,
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
@@ -48,7 +48,7 @@ function Piece({ item }: { item: 'apple' | 'brush' | 'dot' }) {
 function Share({ item, each, groups, by, step, fraction }: Scene<'share'>) {
   const total = each * groups, pack = by === 'pack';
   const batch = pack ? each : groups, width = 720 / groups - 14, bear = item === 'apple' && !pack;
-  const pitch = Math.min(62, width / each - 5);
+  const pitch = trayPitch(each, groups);
   return <>
     {range(groups).map(i => {
       const done = pack ? step > i : step >= each;
@@ -61,7 +61,7 @@ function Share({ item, each, groups, by, step, fraction }: Scene<'share'>) {
         {pack && done && <text y="88" fill={green} fontSize="30">{i + 1}</text>}
       </g>;
     })}
-    {step * batch < total && <rect x={sourceX(step * batch, total) - 29} y="24" width={batch * 68 - 10} height="96" rx="21" fill="#fff0d7"/>}
+    {step * batch < total && <rect x={sourceX(step * batch, total) - 29} y="24" width={(batch - 1) * sourcePitch(total) + 58} height="96" rx="21" fill="#fff0d7"/>}
     {range(total).map(i => {
       const turn = Math.floor(i / batch), target = pack ? turn : i % groups;
       const slot = pack ? i % each : turn;
@@ -80,11 +80,14 @@ function Berry() {
   </g>;
 }
 
-function Berries({ marked }: { marked: number }) {
-  return <>{range(6).map(i => <g key={i} transform={at(100 + i * 120, 150)}>
+function Berries({ groups, each, step, fraction }: Scene<'berries'>) {
+  const cols = Math.ceil(each / 2), dx = Math.min(48, 94 / cols);
+  const marked = step > 1 ? groups : step ? 1 + Math.ceil((groups - 1) * fraction) : 1;
+  return <>{range(groups).map(i => <g key={i} transform={at(berryX(i, groups), 150)}>
     {i < marked && <rect x="-54" y="-65" width="108" height="130" rx="24" stroke={i === 0 ? '#dc5555' : green}
       strokeWidth="3" fill={i ? mint : '#fff6ef'}/>}
-    {range(4).map(j => <g key={j} transform={at(j % 2 ? 24 : -24, j < 2 ? -27 : 27)}><Berry/></g>)}
+    {range(each).map(j => <g key={j} transform={at((j % cols - (cols - 1) / 2) * dx, j < cols ? -27 : 27) +
+      ' scale(' + dx / 48 + ')'}><Berry/></g>)}
     {i < marked && <text y="108" fontSize="32" fill={green}>{i + 1}</text>}
   </g>)}</>;
 }
@@ -99,36 +102,37 @@ function Columns({ each, groups, step, fraction }: Scene<'columns'>) {
   </g>)}</>;
 }
 
-function Week({ weeks, step, fraction }: Scene<'week'>) {
+function Week({ weeks, columns, days, step, fraction }: Scene<'week'>) {
+  const k = columns.length, x = (i: number) => 175 + 450 * i / (k - 1);
   return <>
     <rect x="133" y="8" width="534" height="313" rx="20" fill="#eef6fb"/>
-    {range(7).map(i => <text key={i} x={175 + i * 75} y="47" fill="#497891" fontSize="25">{'日一二三四五六'[i]}</text>)}
-    {range(5).map(i => <g key={i} transform={at(0, weekY(i))}>
+    {columns.map((label, i) => <text key={i} x={x(i)} y="47" fill="#497891" fontSize="25">{label}</text>)}
+    {range(Math.ceil(days / k)).map(i => <g key={i} transform={at(0, weekY(i))}>
       {i <= step && i < weeks && <rect x="143" y="-22" width={i < step ? 514 : 64 + 450 * fraction} height="44" rx="20" fill="#bee8dd"/>}
-      {range(i === 4 ? 2 : 7).map(j => <text key={j} x={175 + j * 75} y="10" fill={i <= step ? ink : '#65879b'} fontSize="28">{i * 7 + j + 1}</text>)}
+      {range(Math.min(k, days - k * i)).map(j => <text key={j} x={x(j)} y="10" fill={i <= step ? ink : '#65879b'} fontSize="28">{i * k + j + 1}</text>)}
     </g>)}
   </>;
 }
 
-function Lotus({ index, step, fraction }: Scene<'lotus'>) {
-  const flower = LOTUS_PRODUCTS.indexOf(LOTUS_FACTORS[index] * 7);
+function Lotus({ index, step, fraction, factor, leaves, flowers }: Scene<'lotus'>) {
+  const flower = flowers.indexOf(leaves[index] * factor);
   const x = lotusX(index), t = step > 1 ? 1 : step === 1 ? fraction : 0;
   return <>
     <path d={'M' + x + ' 225L' + mix(x, lotusX(flower), t) + ' ' + mix(225, 102, t)} stroke={green} strokeWidth="6" strokeLinecap="round"/>
-    {LOTUS_PRODUCTS.map((value, i) => <g key={i} transform={at(lotusX(i), 80)}>
+    {flowers.map((value, i) => <g key={i} transform={at(lotusX(i), 80)}>
       <path d="M0 25Q-46 33 -62 -18Q-34 -14 0 -2Q34 -14 62 -18Q46 33 0 25" fill="#ffd6d1"/>
       <path d="M0 32Q-51 24 0 -59Q51 24 0 32" fill={i === flower && step > 1 ? '#ff859b' : '#ffb8c5'}/>
       <text y="12" fill="#752544" fontSize="32">{value}</text>
       <g transform="translate(0 166)">
         <path d="M-70 1C-71 -37 69 -40 70 0Q70 26 10 31L-2 16L-5 31Q-66 30 -70 1" fill={index === i ? '#87dabc' : '#d6efda'}/>
-        <text y="11" fill="#145744" fontSize="29">7 × {LOTUS_FACTORS[i]}</text>
+        <text y="11" fill="#145744" fontSize="29">{factor} × {leaves[i]}</text>
       </g>
     </g>)}
   </>;
 }
 
-function Cards({ step }: { step: number }) {
-  return <>{[5, 7].map((value, i) => <g key={i} transform={at(295 + 210 * i, 158)}>
+function Cards({ step, example }: Scene<'cards'>) {
+  return <>{example.map((value, i) => <g key={i} transform={at(295 + 210 * i, 158)}>
     <rect x="-79" y="-102" width="158" height="212" rx="21" fill="#d1e0eb"/>
     <rect x="-79" y="-104" width="158" height="208" rx="21" fill={i < step ? '#fffdf5' : '#3875a5'} stroke="#357493" strokeWidth="3"/>
     {i < step ? <text y="33" fontSize="100" fill={ink}>{value}</text> : <>
@@ -138,23 +142,26 @@ function Cards({ step }: { step: number }) {
   </g>)}</>;
 }
 
-function Petals({ factor, step }: Scene<'petals'>) {
+function Petals({ factor, factors, center, step }: Scene<'petals'>) {
+  const count = factors.length, angle = 2 * Math.PI / count;
+  const end = [400 + 107 * Math.sin(angle), 164 - 107 * Math.cos(angle)].join(' ');
+  const [px, py] = petalPoint(factors.indexOf(factor) + 1, 135, count);
   return <>
-    {range(9).map(i => {
-      const [x, y] = petalPoint(i + 1, 122), selected = i + 1 === factor && step > 0;
-      return <circle key={i} cx={x} cy={y} r="43" fill={selected ? '#ffa18a' : '#f7afbb'} stroke="#c85e74" strokeWidth="2"/>;
+    {factors.map((n, i) => {
+      const [x, y] = petalPoint(i + 1, 122, count);
+      return <circle key={i} cx={x} cy={y} r="43" fill={n === factor && step > 0 ? '#ffa18a' : '#f7afbb'} stroke="#c85e74" strokeWidth="2"/>;
     })}
-    {range(9).map(i => {
-      const [x, y] = petalPoint(i + 1, 70);
+    {factors.map((n, i) => {
+      const [x, y] = petalPoint(i + 1, 70, count);
       return <g key={i}>
-        <path d="M400 164L400 57A107 107 0 0 1 468.78 82.03Z" transform={'rotate(' + i * 40 + ' 400 164)'}
-          fill={i + 1 === factor && step > 0 ? '#ffe4bd' : '#ffdde0'} stroke="#c85e74" strokeWidth="1.8"/>
-        <text x={x} y={y + 10} fontSize="31" fill="#753145">{i + 1}</text>
+        <path d={'M400 164L400 57A107 107 0 0 1 ' + end + 'Z'} transform={'rotate(' + i * 360 / count + ' 400 164)'}
+          fill={n === factor && step > 0 ? '#ffe4bd' : '#ffdde0'} stroke="#c85e74" strokeWidth="1.8"/>
+        <text x={x} y={y + 10} fontSize="31" fill="#753145">{n}</text>
       </g>;
     })}
     <circle cx="400" cy="164" r="37" stroke="#c85e74" strokeWidth="2" fill="#fff"/>
-    <text x="400" y="174" fontSize="28" fill="#b24138">9×</text>
-    {step > 1 && <text x={petalPoint(factor, 135)[0]} y={petalPoint(factor, 135)[1] + 9} fontSize="28" fill="#632036">{9 * factor}</text>}
+    <text x="400" y="174" fontSize="28" fill="#b24138">{center}×</text>
+    {step > 1 && <text x={px} y={py + 9} fontSize="28" fill="#632036">{center * factor}</text>}
   </>;
 }
 
@@ -178,22 +185,34 @@ function Wall() {
   </g>;
 }
 
-function Cake() {
-  return <g>
+function Cake({ slices, berries, material }: Extract<Scene<'objects'>, { item: 'cake' }>) {
+  // 按扇面中心摆放，草莓少于切块数时均匀隔开。所有盘的摆法保持一致。
+  const angle = (i: number) => Math.PI / 2 + i * 2 * Math.PI / slices;
+  return <g className="bk-cake">
     <ellipse cy="25" rx="49" ry="25" fill="#f8eae8" stroke="#cc9b95" strokeWidth="1.5"/>
     <path d="M-45 -9V16C-45 48 45 48 45 16V-9" stroke="#c89172" strokeWidth="2" fill="#ffdac3"/>
     <ellipse cy="-8" rx="45" ry="25" fill="#ffbfc8" stroke="#cd7b85" strokeWidth="2"/>
-    {[-1, 0, 1].map(i => <g key={i} transform={at(i * 23, i ? -20 : 0) + ' scale(.55)'}><Berry/></g>)}
+    {range(slices).map(i => <path className="bk-cake-cut" key={i} d={'M0 -8l' + 45 * Math.cos(angle(i - .5)) + ' ' + 25 * Math.sin(angle(i - .5))}
+      stroke="#bf6674" strokeWidth="1.6"/>)}
+    {range(berries).map(i => {
+      const a = angle(Math.floor(i * slices / berries));
+      return <g key={i} className="bk-cake-berry" transform={at(31 * Math.cos(a), -11 + 17 * Math.sin(a)) + ' scale(' + (berries <= 3 ? .52 : .37) + ')'}>
+        {material.icon === 'berry' ? <Berry/> : <circle r="17" fill={warm}/>}
+      </g>;
+    })}
   </g>;
 }
 
-function Objects({ item, groups, step, fraction }: Scene<'objects'>) {
+function Objects(picture: Scene<'objects'>) {
+  const { item, groups, step, fraction } = picture;
   const n = step > 1 ? groups : step ? 1 + Math.round(fraction * (groups - 1)) : 0;
   return <>{range(groups).map(i => <g key={i} transform={at(objectX(i, groups), 156)}>
     {i < n && <rect x="-54" y="-81" width="108" height="162" rx="21" fill={mint}/>}
-    {item === 'cake' ? <Cake/> : item === 'wall' ? <Wall/> : <Fish first={i === 0 && step === 1}/>}
+    {item === 'cake' ? <Cake {...picture}/> : item === 'wall' ? <Wall/> : item === 'dots' ?
+      range(picture.each).map(j => <circle key={j} cx={28 * (j % 3 - 1)} cy={34 * (Math.floor(j / 3) - 1)} r="11" fill={green}/>) :
+      <Fish first={i === 0 && step === 1}/>}
     {i < n && <text fill={green} y="123" fontSize="31">{i + 1}</text>}
-    {step > 0 && i === 0 && <text y="-101" fontSize="30" fill={warm}>{item === 'cake' ? '3 颗' : item === 'fish' ? '7 块' : '9 块'}</text>}
+    {step > 0 && i === 0 && <text y="-101" fontSize="30" fill={warm}>{item === 'cake' ? picture.berries + ' ' + picture.material.fruitUnits[0] : picture.each + ' ' + picture.unit}</text>}
   </g>)}</>;
 }
 
@@ -208,7 +227,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   if (picture.kind === 'timesLesson') return <TimesLessonIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'sharingLesson') return <SharingLessonIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'relations') return <RelationIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
-  if (picture.kind === 'practice') return <PracticeIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'practice') return <PracticeIllustration picture={picture} {...progress} demo={frame.demo}/>;
   if (picture.kind === 'connections') return <ConnectionIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'study') return <StudyIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'arithmetic') return <ArithmeticIllustration picture={picture} {...progress}/>;
@@ -221,11 +240,11 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   const step = frame.step + (finished ? 1 : 0), fraction = preview ?? 0;
   switch (picture.kind) {
     case 'share': return <Share {...picture} step={step} fraction={fraction}/>;
-    case 'berries': return <Berries marked={step > 1 ? 6 : step ? 1 + Math.ceil(5 * fraction) : 1}/>;
+    case 'berries': return <Berries {...picture} step={step} fraction={fraction}/>;
     case 'columns': return <Columns {...picture} step={step} fraction={fraction}/>;
     case 'week': return <Week {...picture} step={step} fraction={fraction}/>;
     case 'lotus': return <Lotus {...picture} step={step} fraction={fraction}/>;
-    case 'cards': return <Cards step={step}/>;
+    case 'cards': return <Cards {...picture} step={step} fraction={fraction}/>;
     case 'petals': return <Petals {...picture} step={step} fraction={fraction}/>;
     case 'objects': return <Objects {...picture} step={step} fraction={fraction}/>;
     case 'array': case 'machine': case 'formula':

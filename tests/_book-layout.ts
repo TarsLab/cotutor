@@ -3,19 +3,19 @@
  * 新增题号只有题面与新稿，没有旧包文字可供测试借用。
  */
 import type { BookFollow } from '../src/schema/book-explanation.ts';
+import { gridDiagram } from '../src/schema/book-illustration.ts';
 import { gridCueCounts } from '../src/schema/book-grid-voice.ts';
-import type { CompiledActivity } from '../src/schema/book-activity.ts';
+import { bookPlan, type CompiledActivity } from '../src/schema/book-activity.ts';
 import { lessonDrawing, lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { pageLayout } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 
-export function drawingFollow(zone: string, hits: string[]): BookFollow {
-  const starts = PAGE_STARTS[zone];
+export function drawingFollow(zone: string, hits: string[], examples?: string[][]): BookFollow {
+  const starts = bookPlan(zone)!.starts;
   if (starts.length !== hits.length) throw Error(zone + ' 测试稿入口数不符');
   const entries = starts.map((start, i): BookFollow['entries'][number] => {
     const hit = hits[i], title = '第' + (i + 1) + '问';
-    if (zone === SQUARES_ZONE) return { kind: 'grid', hit,
-      cues: Array.from({ length: gridCueCounts[i] }, (_, n) => title + '数到' + (n + 1)) };
+    if (pageTool(zone) === 'grid') return { kind: 'grid', hit,
+      cues: Array.from({ length: gridCueCounts(gridDiagram(zone)!)[i] }, (_, n) => title + '数到' + (n + 1)) };
     const page = pageLayout(zone, i);
     if (page) return { kind: 'page', hit, frames: page.frames.flatMap((f, j) =>
       'direction' in f ? [] : [{ phase: f.phase, speech: title + '第' + (j + 1) + '步', ms: 1000 }]) };
@@ -25,7 +25,7 @@ export function drawingFollow(zone: string, hits: string[]): BookFollow {
       phase, caption: '第' + (j + 1) + '步', speech: title + '第' + (j + 1) + '步', ms: action ? 0 : 1000,
       ...(action && { gesture: action.gesture }),
       ...(counts && { counts: Array.from({ length: counts }, (_, n) => '数到' + (n + 1)) }),
-      ...(demo && { demo: Array.from({ length: demo }, (_, n) => title + '示范' + (n + 1)) }),
+      ...(demo && { demo: examples?.[i] ?? Array.from({ length: demo }, (_, n) => title + '示范' + (n + 1)) }),
     })) };
   });
   return { v: 1, entries };

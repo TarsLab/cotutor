@@ -1,13 +1,14 @@
 /** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
+import { gridDiagram } from '../src/schema/book-illustration.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGroups, pageParts, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
 
 const zones = Array.from({ length: 18 }, (_, i) => pageZones(78 + i)).flat();
-const questions = zones.filter(zone => zone !== SQUARES_ZONE).map(zone => ({ zone }));
+const questions = zones.map(zone => ({ zone }));
 const edited = zones.find(zone => zone !== SQUARES_ZONE && pageGroups(zone).length)!;
 const initial = { passed: ['旧凭据'], medal: true };
 const requests: string[] = [];
@@ -18,7 +19,7 @@ try {
     requests.push(String(input));
     return Response.json({ [edited]: initial, [SQUARES_ZONE]: initial });
   };
-  const grades = pageGrades('/grade?tutor=math', questions, true, () => refreshed++);
+  const grades = pageGrades('/grade?tutor=math', questions, () => refreshed++);
   const stop = grades.load();
   grades.snapshot()[edited].invalidate(['旧凭据']);
   await setImmediate();
@@ -29,7 +30,7 @@ try {
   stop?.();
   check('长课只取一次进度，等待期间改写一题不影响其余题的恢复', true);
   grades.load()?.();
-  pageGrades('/grade?tutor=math', [{ zone: '86-3' }], false, () => refreshed++).load();
+  pageGrades('/grade?tutor=math', [{ zone: '86-3' }], () => refreshed++).load();
   await setImmediate();
   assert.equal(requests.length, 2);
   assert.equal(refreshed, 1);
@@ -41,9 +42,25 @@ try {
     sent.push(JSON.parse(String(init.body)));
     return Response.json({});
   };
+  const diagram = gridDiagram(SQUARES_ZONE)!;
+  const originalRows = diagram.rows;
+  for (const rows of [3, 5]) {
+    diagram.rows = rows;
+    const { remember } = pageGrades('/grade', [{ zone: SQUARES_ZONE }], () => {}).snapshot()[SQUARES_ZONE];
+    const cell = pageParts(SQUARES_ZONE)[0].cells[0];
+    remember(cell, { phase: 'count', row: rows - 1 });
+    await setImmediate();
+    assert.deepEqual(sent.splice(0), [{ cell, help: 'guided' }]);
+    remember(cell, { phase: 'count', row: rows });
+    await setImmediate();
+    assert.deepEqual(sent.splice(0), [{ cell, help: 'shown' }]);
+  }
+  diagram.rows = originalRows;
+  check('三排和五排分别在最后一次累计时记为已揭晓', true);
+
   async function demo(zone: string, i: number) {
     const part = pageParts(zone)[i];
-    const { remember } = pageGrades('/grade', [{ zone }], false, () => {}).snapshot()[zone];
+    const { remember } = pageGrades('/grade', [{ zone }], () => {}).snapshot()[zone];
     const drawing = lessonDrawing(zone, part.start);
     assert.ok(drawing, part.key);
     for (const [step, { phase }] of drawing.frames.entries()) pageHelp(part, { phase, step }, remember);

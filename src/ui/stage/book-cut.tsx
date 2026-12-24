@@ -353,7 +353,7 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
         : <MathCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} taking={taking} />}
       {!readonly && <div className="bk-cut-tools" data-count={3 + controls + Number(!!onHint)}>
         {mode === 'stair' && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
-        {tool.mode === 'links' || tool.mode === 'petals' ? <GardenControls pose={pose} pick={pick} select={select} onAction={onAction} />
+        {tool.mode === 'links' || tool.mode === 'petals' ? <GardenControls tool={tool} pose={pose} pick={pick} select={select} onAction={onAction} />
           : tool.mode === 'array' ? array && <ArrayControls {...array} />
           : tool.mode === 'ride' ? 'cars' in pose && <RideControls tool={tool} pose={pose} onAction={onAction} />
           : !isWork(tool) && !('rows' in tool) && tool.mode !== 'mark' && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}

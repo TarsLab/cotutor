@@ -5,25 +5,26 @@
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { SortingTask } from './book-sorting-tasks.ts';
 import { layout } from './book-lesson-layout.ts';
-import { votes } from './book-sorting-material.ts';
+import type { SortingMaterial } from './book-sorting-source.ts';
 
-export type SortItem = Exclude<SortingTask, 'pairs' | 'journal' | 'votes'> | 'dots';
-type Set = { item: SortItem; names: string[]; ids: number[]; bins: number[][] };
-type Compare = { view: 'look'; item: SortItem; ids: number[]; notes: string[] };
+type Items = Exclude<SortingTask, 'pairs' | 'journal' | 'votes' | 'vehicles'>;
+export type SortSource = { [K in Items]: { item: K; items: SortingMaterial[K]['items'] } }[Items] | { item: 'dots' };
+type Set = SortSource & { names: string[]; ids: number[]; bins: number[][] };
+type Compare = SortSource & { view: 'look'; ids: number[]; notes: string[] };
 type Move = { view: 'sort'; set: Set };
 type Chart = { view: 'chart'; set: Set; columns: number[]; capacity: number; ready: boolean; compare: boolean };
-type Pairs = { view: 'pairs'; picks: number[]; tryOn: boolean };
-type Road = { view: 'road'; row: number };
+type Pairs = { view: 'pairs'; material: SortingMaterial['pairs']; note: string; picks: number[]; tryOn: boolean };
+type Road = { view: 'road'; material: SortingMaterial['vehicles']; row: number };
 export type SortingPicture = { kind: 'sorting' } & (Compare | Move | Chart | Pairs | Road);
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-export function partition(item: SortItem, names: string[], keys: string[], ids = range(keys.length)): Set {
-  return { item, names, ids, bins: names.map(name => ids.filter(i => keys[i] === name)) };
+export function partition(source: SortSource, names: string[], keys: string[], ids = range(keys.length)): Set {
+  return { ...source, names, ids, bins: names.map(name => ids.filter(i => keys[i] === name)) };
 }
 const line = (total: number, i: number, gap: number) => 400 + (i - (total - 1) / 2) * gap;
 export const lookAt = (n: number, i: number): Point => [line(n, i, Math.min(310, 752 / n)), 125];
-export function look(item: SortItem, ids: number[], notes: string[]) {
-  const plan = layout({ kind: 'sorting', view: 'look', item, ids, notes });
+export function look(source: SortSource, ids: number[], notes: string[]) {
+  const plan = layout({ kind: 'sorting', view: 'look', ...source, ids, notes });
   plan.add('ready', ids.length === 1 ? tap(...lookAt(1, 0)) : swipe(lookAt(ids.length, 0), lookAt(ids.length, ids.length - 1)));
   plan.show();
   return plan;
@@ -50,9 +51,9 @@ export function sort(set: Set, demo = 1) {
   return plan;
 }
 
-export const voteSet: Set = {
-  item: 'dots', names: votes.map(([name]) => name), ids: [], bins: votes.map(([, n]) => range(n)),
-};
+export function voteSet({ items }: SortingMaterial['votes']): Set {
+  return { item: 'dots', names: items.map(([name]) => name), ids: [], bins: items.map(([, n]) => range(n)) };
+}
 export function plotSpot(set: Set, i: number): Point {
   const cols = set.ids.length > 12 ? 4 : 3, rows = Math.ceil(set.ids.length / cols);
   return [30 + (i % cols + .5) * 320 / cols, 14 + (Math.floor(i / cols) + .5) * 308 / rows];
@@ -61,9 +62,9 @@ export function dotAt(p: Chart, col: number, row: number): Point {
   const size = p.set.ids.length ? 396 : 744;
   return [776 - size + (col + .5) * size / p.set.bins.length, 274 - row * (236 / (p.capacity - 1))];
 }
-export function chart(set: Set, columns: number[], compare = false) {
-  const capacity = set === voteSet ? 8 : set.item === 'leaves' ? 6 : Math.max(3, ...set.bins.map(row => row.length));
-  const picture: Chart = { view: 'chart', set, capacity, columns, ready: compare || set === voteSet, compare };
+export function chart(set: Set, columns: number[], compare = false,
+  capacity = Math.max(3, ...set.bins.map(row => row.length))) {
+  const picture: Chart = { view: 'chart', set, capacity, columns, ready: compare || set.item === 'dots', compare };
   const plan = layout({ kind: 'sorting', ...picture });
   if (compare) {
     const from = dotAt(picture, columns[0], 0), to = dotAt(picture, columns.at(-1)!, 0);
@@ -81,9 +82,9 @@ export function chart(set: Set, columns: number[], compare = false) {
 
 export const pairAt = (i: number): Point => [144 + (i % 2) * 255, 48 + Math.floor(i / 2) * 81];
 export const shirtAt: Point = [664, 168];
-export function pairs(i: number) {
-  const picks = [[0, 2], [0, 2, 1], [5], [4, 5]][i], tryOn = i >= 2;
-  const plan = layout({ kind: 'sorting', view: 'pairs', picks, tryOn });
+export function pairs(material: SortingMaterial['pairs'], i: number) {
+  const picks = material.picks[i], tryOn = i >= 2;
+  const plan = layout({ kind: 'sorting', view: 'pairs', material, picks, tryOn, note: material.notes[i] ?? '' });
   picks.forEach(slot => plan.add(tryOn ? 'move' : 'ready',
     tryOn ? drag(pairAt(slot), shirtAt) : tap(...pairAt(slot))));
   plan.show();
@@ -91,8 +92,8 @@ export function pairs(i: number) {
 }
 
 export const roadAt = (i: number): Point => [121 + 186 * (i % 4), 88 + Math.floor(i / 4) * 162];
-export function road(row: number) {
-  const plan = layout({ kind: 'sorting', view: 'road', row });
+export function road(material: SortingMaterial['vehicles'], row: number) {
+  const plan = layout({ kind: 'sorting', view: 'road', material, row });
   const first = 4 * row;
   plan.add('swipe', swipe(roadAt(first), roadAt(first + 3)), 4);
   plan.show();

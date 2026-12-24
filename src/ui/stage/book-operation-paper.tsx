@@ -99,7 +99,7 @@ function Partition({ ids, pencil, blocked, correction, at, save, grid, parts }: 
   </div>;
 }
 
-function Order({ ids, pencil, blocked, active, correction, at, save, select, cards }: Props & { cards: readonly string[] }) {
+function Order({ ids, pencil, blocked, active, correction, at, save, select, cards, direction }: Props & Pick<Extract<Operation, { kind: 'order' }>, 'cards' | 'direction'>) {
   type Pointer = React.PointerEvent<HTMLButtonElement>;
   const [ghost, show] = useState<{ x: number; y: number; card: number; target: number }>();
   const drag = useRef<{ pointer: number; surface: HTMLButtonElement; x: number; y: number; card: number; from: number }>();
@@ -153,7 +153,7 @@ function Order({ ids, pencil, blocked, active, correction, at, save, select, car
     <div className="bk-card-tray">{cards.map((text, i) =>
       <button type="button" key={text} disabled={blocked || placed.includes(i)} data-card={i} {...events(i, -1)}>{text}</button>)}</div>
     <div className="bk-card-ranks">{ids.map((id, i) => <div key={id} data-slot={i}>
-      {i > 0 && <span>＜</span>}
+      {i > 0 && <span>{direction === 'ascending' ? '＜' : '＞'}</span>}
       <button type="button" disabled={blocked} data-cell={id} data-filled={placed[i] >= 0} aria-pressed={i === next}
         data-focus={correction === id || ghost?.target === i} aria-label={'第 ' + (i + 1) + ' 位，' + (cards[placed[i]] ?? '空')}
         {...events(placed[i], i)}>{cards[placed[i]]}</button>
@@ -163,5 +163,5 @@ function Order({ ids, pencil, blocked, active, correction, at, save, select, car
 }
 
 export function OperationPaper({ operation, ...props }: Props & { operation: Operation }) {
-  return operation.kind === 'partition' ? <Partition grid={operation} parts={operation.parts} {...props}/> : <Order cards={operation.cards} {...props}/>;
+  return operation.kind === 'partition' ? <Partition grid={operation} parts={operation.parts} {...props}/> : <Order cards={operation.cards} direction={operation.direction} {...props}/>;
 }

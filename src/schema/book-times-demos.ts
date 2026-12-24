@@ -7,7 +7,7 @@ import { turnGroups } from './book-times-groups.ts';
 import { timesLessonLayoutSteps } from './book-times-lesson.ts';
 import type { Demonstration } from './book-exercise-material.ts';
 import { multiplicationFact as fact } from './book-lesson-story.ts';
-import { operatorFor } from './book-sharing-material.ts';
+import { operatorFor } from './book-arithmetic.ts';
 import { addition, bySize, familyExpressions, houseTarget, partCounts, productOf as product, riverRoutes, sequence,
   stepSum, sumOf, tableEntries, timesExpression, wordParts, type Pair } from './book-times-material.ts';
 import type { TimesData } from './book-times-source.ts';

@@ -2,10 +2,9 @@
  * 读除法、找被除数和配对共用的算式卡。每个数的位置来自算式本身。
  * 连线从正在问的一端出发，未选中的两道水果算式只解释含义，不画配对线。
  */
-import {
-  boneMatch, coveredExpressions, coveredNumber, fruitExtras, fruitMatch,
-  operatorFor, operatorRows,
-} from './book-sharing-material.ts';
+import { operatorFor } from './book-arithmetic.ts';
+import { coveredNumber, fruitExtras, sharingBoard, type MatchMaterial } from './book-sharing-material.ts';
+import type { SharingMaterial } from './book-sharing-source.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
 import { drag, num, product, quotient, swipe, tap, type Point } from './book-lesson-story.ts';
@@ -14,7 +13,7 @@ export type SharingCard =
   | { display: 'formula'; line: string[]; labels: string[]; order: number[]; read: boolean }
   | { display: 'blank'; line: string[]; at: number; answer: string; clue: string; operator: boolean; flower: boolean }
   | { display: 'join'; left: string; right: string }
-  | { display: 'match'; fruit: boolean; row: number; column: number; reverse: boolean }
+  | { display: 'match'; fruit: boolean; material: MatchMaterial; skip: boolean; row: number; column: number; reverse: boolean }
   | { display: 'sign' };
 
 export const termAt = (i: number): Point => [160 + i * 120, 115];
@@ -49,8 +48,8 @@ export function writeSign() {
   return plan;
 }
 
-function operator(i: number): LessonLayout {
-  const [a, b, result] = operatorRows[i], op = operatorFor(operatorRows[i]);
+export function operatorCard(row: [number, number, number]): LessonLayout {
+  const [a, b, result] = row, op = operatorFor(row);
   const line = [String(a), op, String(b), '=', String(result)];
   const picture = { kind: 'sharingLesson', display: 'blank', line, at: 1, answer: op,
     clue: '', operator: true, flower: false } as const;
@@ -61,11 +60,7 @@ function operator(i: number): LessonLayout {
   return { ...plan, pictureFor: lines => ({ ...picture, clue: lines[0].speech }) };
 }
 
-export function fillCard(task: 'operators' | 'covered' | 'rabbits' | 'monkeys' | 'balloons' | 'translate', i: number) {
-  if (task === 'operators') return operator(i);
-  const flower = task === 'covered';
-  const masked = flower ? coveredExpressions[i] : task === 'rabbits' || task === 'translate' ? '30÷5=□' : task === 'balloons' ? '6÷3=□'
-    : i === 3 ? '12÷4=□' : '12÷3=□';
+export function fillCard(masked: string, flower = false) {
   const answer = String(coveredNumber(masked));
   const line = parts(masked), at = line.indexOf('□');
   line[at] = answer;
@@ -82,13 +77,15 @@ export function fillCard(task: 'operators' | 'covered' | 'rabbits' | 'monkeys' |
   return plan;
 }
 
-export function numberMap(i: number) {
+export function numberMap(m: SharingMaterial['map'], i: number) {
+  const [x, y] = m.sum, [a, n] = m.product, [t, d] = m.division, [u, v] = m.inverse, [r, s] = m.example;
+  const add = (a: number, b: number) => [a + ' + ' + b + ' = ' + (a + b), a + b + ' − ' + b + ' = ' + a];
   const [left, right] = [
-    ['9 + 3 = 12', '12 − 3 = 9'],
-    ['3 + 3 + 3 + 3', '3 × 4'],
-    ['6 − 2 − 2 − 2', '6 ÷ 2'],
-    [product(3, 6), quotient(18, 6)],
-    ['5 + 2 = 7', '7 − 2 = 5'],
+    add(x, y),
+    [Array(n).fill(a).join(' + '), a + ' × ' + n],
+    [t + (' − ' + d).repeat(t / d), t + ' ÷ ' + d],
+    [product(u, v), quotient(u * v, v)],
+    add(r, s),
   ][i];
   const plan = layout({ kind: 'sharingLesson', display: 'join', left, right });
   plan.add('move', drag([236, 125], [564, 223]));
@@ -102,13 +99,13 @@ export function endpoints({ fruit, row, column, reverse }: Extract<SharingCard, 
   return reverse ? { from: b, to: a } : { from: a, to: b };
 }
 
-export function connection(task: 'fruit' | 'bones', i: number) {
-  const fruit = task === 'fruit', board = fruit ? fruitMatch : boneMatch;
+export function connection(material: MatchMaterial, i: number) {
+  const fruit = 'pineapples' in material, board = sharingBoard(material);
   const reverse = i >= board.sources.length;
-  const extra = fruit ? fruitExtras[i - board.sources.length * 2] : undefined;
-  const row = extra?.row ?? sharingLayouts[task].fields[i][0];
+  const extra = fruit ? fruitExtras(material)[i - board.sources.length * 2] : undefined;
+  const row = extra?.row ?? sharingLayouts[fruit ? 'fruit' : 'bones'].fields[i][0];
   const column = extra ? board.targets.indexOf(extra.expression) : board.column(row);
-  const picture = { kind: 'sharingLesson', display: 'match', fruit, row, column, reverse } as const;
+  const picture = { kind: 'sharingLesson', display: 'match', fruit, material, skip: !!extra, row, column, reverse } as const;
   const plan = layout(picture);
   const route = endpoints(picture);
   if (extra) {

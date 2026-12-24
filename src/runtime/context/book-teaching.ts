@@ -11,7 +11,7 @@ import { operationFor, readCuts, readCard } from '../../schema/book-operations.t
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
 import { campusPosition, places } from '../../schema/book-campus-material.ts';
 import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-material.ts';
-import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '../../schema/book-sharing-material.ts';
+import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
@@ -337,8 +337,9 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const marked = ink.flatMap((v, i) => readCheck(v) ? [i + 1] : []);
       return marked.length ? '按原书读序，孩子勾了第' + marked.join('、') + '幅图。' : '还没选择图。';
     }
-    const [from, to] = spec.task === 'houses' ? [spec.material.cards, spec.material.labels]
-      : spec.task === 'fruit' ? [fruitSources, fruitExpressions] : [boneExpressions, boneQuestions];
+    if (spec.task !== 'houses' && spec.task !== 'fruit' && spec.task !== 'bones') return;
+    const { sources: from, targets: to } = spec.task === 'houses'
+      ? { sources: spec.material.cards, targets: spec.material.labels } : sharingBoard(spec.material);
     const lines = ink.flatMap((v, i) => {
       const j = decodeMatch(v, to.length);
       return j < 0 ? [] : ['「' + from[i] + '」连到「' + to[j] + '」'];

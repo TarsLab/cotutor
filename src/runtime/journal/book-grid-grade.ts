@@ -380,7 +380,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
       }
       if (sharing && sharingOperation(rule.zone)) return fresh.map(({ group: [id] }) =>
-        checkSharingChoice(sharing.task, id, ink(id), rule.answers.get(id)!));
+        checkSharingChoice(sharing, id, ink(id), rule.answers.get(id)!));
       if (operation?.kind === 'order') return fresh.map(({ group }) => {
         const corrections = group.filter(id => submitted.has(id) && operation.cards[readCard(ink(id), operation.cards)] !== rule.answers.get(id));
         return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };

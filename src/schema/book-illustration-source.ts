@@ -5,6 +5,7 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
+import { publicSharing } from './book-sharing-source.ts';
 import { publicTimes } from './book-times-source.ts';
 import { publicPractice } from './book-practice-source.ts';
 import { publicReview } from './book-review-source.ts';
@@ -13,6 +14,7 @@ import { publicReasoning } from './book-reasoning.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'sharingLesson') return publicSharing(a, script);
   if (a.layout === 'timesLesson') return publicTimes(a, script);
   if (a.layout === 'practice') return publicPractice(a, script);
   if (a.layout === 'review') return publicReview(a, script);

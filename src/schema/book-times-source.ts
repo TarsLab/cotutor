@@ -3,6 +3,7 @@
  * 也看整题是否能按既定格序走完。单位填空的参考值只供家庭服务编译批改规则。
  */
 import { z } from 'zod';
+import { uniqueOperator } from './book-arithmetic.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { checkDemos, picture } from './book-exercise-material.ts';
@@ -114,7 +115,10 @@ const schemas = {
     .refine(m => distinct(m.printed.map(String)) && printedProduct(m.printed, ...m.example) &&
       m.printed.filter(([r]) => r === 1).length === 2 && m.printed.some(([r]) => r === 2)),
   signs: z.strictObject({ rows: z.array(z.tuple([digit, digit, amount])).length(6) })
-    .refine(m => m.rows.every(([a, b, c]) => [a + b, a - b, a * b, a / b].filter(v => v === c).length === 1 && a / b !== c)),
+    .refine(m => m.rows.every(row => {
+      const op = uniqueOperator(row);
+      return op && op !== '÷';
+    })),
   factors: z.strictObject({ rows: rows(3) }).refine(sameTotal),
   life: z.strictObject({ pair: row }),
   frogs: z.strictObject({ counts: z.array(small.min(2)).length(2), end: small, parts: z.array(z.tuple([unit, digit])).length(3) })

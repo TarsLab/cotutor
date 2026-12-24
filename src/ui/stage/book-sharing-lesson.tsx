@@ -3,10 +3,11 @@
  * 只在读到对应数时点亮名字。所有标记都从当前动作和手势进度还原，回看不再播放。
  */
 import { dealLayout } from '../../schema/book-sharing-steps.ts';
-import { boneExpressions, boneQuestions, fruitExpressions, fruitMatch } from '../../schema/book-sharing-material.ts';
+import type { SharingMaterial } from '../../schema/book-sharing-source.ts';
+import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { endpoints, marks, markAt, termAt } from '../../schema/book-sharing-cards.ts';
 import { SharingFruit, SharingPiece } from './book-sharing-piece.tsx';
-import { setCenter, sugarAt, type SharingLessonPicture } from '../../schema/book-sharing-lesson.ts';
+import { setCenter, sugarAt, sugarTarget, type SharingLessonPicture } from '../../schema/book-sharing-lesson.ts';
 
 const teal = '#087970', pale = '#d7f5ec', amber = '#b45d14', gold = '#ffebba', ink = '#143f50';
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -79,16 +80,17 @@ function Deal({ picture, step, fraction, demo }: Props<'deal'>) {
 function Move({ picture, step, fraction, demo }: Props<'move'>) {
   const { sizes, targets } = picture;
   const taken = demo ? targets.length : step;
+  const scale = Math.max(...sizes) > 4 ? 1.1 : 1.3;
   return <>{sizes.map((n, g) => <g key={g}>
     <rect x={80 + 220 * g} y="46" width="200" height="201" rx="36" fill={demo ? pale : '#fff7e6'} stroke={demo ? teal : amber} strokeWidth="3"/>
-    <text x={180 + 220 * g} y="308" fill={ink}>{g === 2 ? n - taken : n + Number(targets.slice(0, taken).includes(g))} 块</text>
+    <text x={180 + 220 * g} y="308" fill={ink}>{g === 2 ? n - taken : n + targets.slice(0, taken).filter(t => t === g).length} 块</text>
   </g>)}
   {sizes.map((n, g) => range(n).map(i => {
     const j = g === 2 ? n - 1 - i : -1;
-    const from = sugarAt(g, i);
-    const to = targets[j] !== undefined ? sugarAt(targets[j], 1) : from;
+    const from = sugarAt(g, i, n);
+    const to = targets[j] !== undefined ? sugarTarget(picture, j) : from;
     const f = j < taken ? 1 : j === step ? fraction : 0;
-    return <g key={g * 4 + i} transform={at(mix(from[0], to[0], f), mix(from[1], to[1], f), 1.3)}><SharingPiece item="糖" index={i}/></g>;
+    return <g key={g * 6 + i} transform={at(mix(from[0], to[0], f), mix(from[1], to[1], f), scale)}><SharingPiece item="糖" index={i}/></g>;
   }))}</>;
 }
 
@@ -136,10 +138,10 @@ function Blank({ picture, step, fraction, demo }: Props<'blank'>) {
   </>;
 }
 
-function Fruit() {
+function Fruit({ material }: { material: SharingMaterial['fruit'] }) {
   return <>
-    {[0, 1].map(row => <g key={row} transform={at(28 + row * 400, 18)}><SharingFruit row={row}/></g>)}
-    {fruitExpressions.map((expr, i) => <g key={expr} transform={at(118 + i * 188, 285)}>
+    {[0, 1].map(row => <g key={row} transform={at(28 + row * 400, 18)}><SharingFruit row={row} material={material}/></g>)}
+    {material.expressions.map((expr, i) => <g key={expr} transform={at(118 + i * 188, 285)}>
       <rect x="-74" y="-36" width="148" height="72" rx="21" fill="white" stroke={teal} strokeWidth="2"/>
       <text y="13" fill={ink} fontSize="41">{expr}</text>
     </g>)}
@@ -149,14 +151,15 @@ function Fruit() {
 function Match({ picture, fraction, demo }: Props<'match'>) {
   const route = endpoints(picture);
   const [x, y] = route.from, [u, v] = route.to;
-  const skip = picture.fruit && picture.column !== fruitMatch.column(picture.row);
+  const { skip, material } = picture;
+  const { sources, targets } = sharingBoard(material);
   const f = demo ? 1 : fraction;
   return <>
-    {picture.fruit ? <Fruit/> : <>{boneExpressions.map((expr, i) => <g key={i} transform={at(0, 62 + i * 107)}>
+    {'pineapples' in material ? <Fruit material={material}/> : <>{sources.map((expr, i) => <g key={i} transform={at(0, 62 + i * 107)}>
       <rect x="8" y="-42" width="296" height="84" rx="24" fill={pale}/>
       <text x="162" y="12" fill={ink} fontSize="35">{expr}</text>
       <rect x="446" y="-42" width="346" height="84" rx="24" fill={gold}/>
-      <text x="619" y="11" fill={ink} fontSize="32">{boneQuestions[i]}</text>
+      <text x="619" y="11" fill={ink} fontSize="32">{targets[i]}</text>
     </g>)}</>}
     {f >= 0 && <>
       <circle cx={x} cy={y} r="9" fill={teal}/>

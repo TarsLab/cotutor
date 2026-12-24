@@ -7,6 +7,7 @@ import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { validTimesMaterial } from './book-times-source.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
+import { validSharingMaterial } from './book-sharing-source.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { comparePacks, relationLayout } from './book-relations.ts';
 import { practiceMaterial } from './book-practice-source.ts';
@@ -148,8 +149,10 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) })
     .refine(a => a.material === undefined || validTimesMaterial(a.task, a.material), '表内乘法的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('sharingLesson'), task: z.enum(sharingTasks),
+    material: z.record(z.string(), z.unknown()).optional(),
     groups: z.array(z.array(name).min(1).max(4)).max(3),
-    fields: z.array(z.array(z.int().min(0).max(10)).max(4)).min(1).max(9) }),
+    fields: z.array(z.array(z.int().min(0).max(10)).max(4)).min(1).max(9) })
+    .refine(a => a.material === undefined || validSharingMaterial(a.task, a.material), '平均分与求商的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('relations'), model: relationModel,
     groups: z.array(z.array(name).min(1).max(6)).max(4),
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),

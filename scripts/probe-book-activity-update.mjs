@@ -29,7 +29,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -103,6 +103,15 @@ try {
   const grade = (revision, question = { zone }, body) => route(body ? 'POST' : 'GET',
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
+  // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 45) {
+    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sharingLesson');
+    const a = original.teacher.activity, { material } = a;
+    delete a.material;
+    assert.throws(() => checkGuideRelease({ content }), /第 45 版起须在题稿中给齐/);
+    assert.equal(checkGuideRelease({ content: { ...content, revision: 44 } }), '0.6.4');
+    a.material = material;
+  }
   const old = await install(checkGuideRelease({ content }));
   const lesson = await update({ t: 'act', act: { k: '翻', page: {
     kind: 'book', id: base, src: b, title: '临时课', layout: 'math', pages: [page],
@@ -152,6 +161,15 @@ try {
     [labels[1], labels[2]] = [labels[2], labels[1]];
     [right[1], right[2]] = [right[2], right[1]];
   }
+  const fruit = added.find(({ copy }) => copy.teacher.activity.task === 'fruit');
+  if (fruit) {
+    // 交换一条真连线和一个干扰项。保持跟学按题意讲解，附卷按新列序存笔迹。
+    const { teacher, explanation } = fruit.copy;
+    const { expressions } = teacher.activity.material;
+    const { right } = explanation.methods[0].steps[0].tool.board.layout;
+    [expressions[0], expressions[2]] = [expressions[2], expressions[0]];
+    [right[0], right[2]] = [right[2], right[0]];
+  }
   const measure = added.find(item => item.copy.teacher.activity.task === 'measure');
   if (measure) {
     const { teacher, explanation } = measure.copy;
@@ -177,7 +195,7 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if (copy === measure?.copy || copy === houses?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
+    if (copy === measure?.copy || copy === houses?.copy || copy === fruit?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
@@ -209,8 +227,8 @@ try {
   await update({ t: 'cell', id: work, strokes: [] });
   await update({ t: 'cell', id: work, strokes: pen });
   assert.deepEqual((await all())[zone].passed, [], '擦掉再写回原算式，不能复活旧凭据');
-  if (houses) {
-    const { page: p, copy, original } = houses, id = b + '#' + p;
+  async function checkConnections({ page: p, copy, original }, before, after) {
+    const id = b + '#' + p;
     await update({ t: 'act', act: { k: '翻', page: {
       kind: 'book', id, src: b, title: '同页连线', layout: 'math', pages: [p],
       cut: 0, pick: false, notebook: { source, tops: [0] },
@@ -225,11 +243,12 @@ try {
       assert.equal(res.status, 200, JSON.stringify(res.json));
       return res.json.medal;
     };
-    const before = [0, 1, 1, 2, 2, 3, 3, 3], after = [0, 2, 2, 1, 1, 3, 3, 3];
     assert.equal(await connect(original, before), true);
     assert.equal(await connect(copy.id, before), false);
     assert.equal(await connect(copy.id, after), true);
   }
+  if (houses) await checkConnections(houses, [0, 1, 1, 2, 2, 3, 3, 3], [0, 2, 2, 1, 1, 3, 3, 3]);
+  if (fruit) await checkConnections(fruit, [2, 1], [0, 1]);
   console.log('三代会员讲稿同进程切换通过，核对了题面更新、旧课回看、新题配音、过期交卷、独立批改和撤回');
 } finally {
   await fake.close();

@@ -16,6 +16,7 @@ import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
+  if (a.layout === 'sharingLesson') return 45;
   if (a.layout === 'timesLesson') return 44;
   if (a.layout === 'practice') return 43;
   if (a.layout === 'review') return 42;

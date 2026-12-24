@@ -1,4 +1,5 @@
 /** 平均分教具的单件实物。每件占 52 × 52，成组后仍能逐个点数。气球按每轮发放的顺序取色。 */
+import type { SharingMaterial } from '../../schema/book-sharing-source.ts';
 import type { ShareItem } from '../../schema/book-sharing-lesson.ts';
 
 const teal = '#087970', ink = '#143f50';
@@ -98,24 +99,28 @@ export function SharingPiece({ item, index }: { item: ShareItem; index: number }
   }
 }
 
-const at = (x: number, y: number) => 'translate(' + x + ' ' + y + ')';
-/** 两幅水果图的坐标都是 344 × 128，题目与跟学使用同样的盘子和圈。 */
-export function SharingFruit({ row }: { row: number }) {
-  return row === 0 ? <g transform="translate(-28 -18)">
-    <rect x="28" y="18" width="344" height="127" rx="16" fill="#d7f5ec"/>
-    {range(6).map(i => <g key={i} transform={at(76 + 58 * (i % 3), i < 3 ? 54 : 110)}>
+const at = (x: number, y: number, scale = 1) => 'translate(' + x + ' ' + y + ') scale(' + scale + ')';
+/** 菠萝每一行对应一个盘子，石榴每一列是一组。答卷和跟学使用同一张 344 × 128 的图。 */
+export function SharingFruit({ row, material }: { row: number; material: SharingMaterial['fruit'] }) {
+  const [total, rows] = row ? material.pomegranates : material.pineapples;
+  const cols = total / rows, dx = (row ? 288 : 180) / cols, dy = 112 / rows;
+  const scale = Math.min(1, dx / 48, dy / 56);
+  const y = (i: number) => 8 + (i + .5) * dy;
+  return row === 0 ? <g>
+    <rect width="344" height="127" rx="16" fill="#d7f5ec"/>
+    {range(total).map(i => <g key={i} transform={at(18 + dx * (i % cols + .5), y(Math.floor(i / cols)), scale)}>
       <path d="M0 -10L-14 -26L-5 -22L0 -30L5 -22L14 -26Z" fill="#55913d"/>
       <ellipse cy="4" rx="16" ry="20" fill="#ffbc44" stroke="#b45d14" strokeWidth="2"/>
       <path d="M-14 -5L11 17M14 -5L-11 17M-14 5L8 -12M14 5L-8 -12" fill="none" stroke="#b45d14" strokeWidth="1.6"/>
     </g>)}
-    {[54, 110].map(y => <g key={y} transform={at(301, y)}>
+    {range(rows).map(i => <g key={i} transform={at(273, y(i), scale)}>
       <path d="M-70 0H-55M-61 -5L-55 0L-61 5" stroke={teal} strokeWidth="3" fill="none"/>
       <ellipse rx="44" ry="13" fill="white" stroke={teal} strokeWidth="2"/>
     </g>)}
-  </g> : <g transform="translate(-428 -18)">
-    <rect x="428" y="18" width="344" height="127" rx="16" fill="#fff4de"/>
-    <rect x="456" y="24" width="72" height="115" rx="18" fill="white" stroke="#d95c42" strokeWidth="3"/>
-    {range(8).map(i => <g key={i} transform={at(492 + 72 * (i % 4), i < 4 ? 56 : 112)}>
+  </g> : <g>
+    <rect width="344" height="127" rx="16" fill="#fff4de"/>
+    <rect x="28" y="6" width={dx} height="115" rx="18" fill="white" stroke="#d95c42" strokeWidth="3"/>
+    {range(total).map(i => <g key={i} transform={at(28 + dx * (i % cols + .5), y(Math.floor(i / cols)), scale)}>
       <circle r="20" fill="#ee6455" stroke="#a72e2a" strokeWidth="2"/>
       <path d="M0 -13L-7 -25L0 -22L8 -25L4 -13" fill="#a72e2a"/>
       <path d="M-12 1L-9 -7" stroke="#ffc2aa" strokeWidth="4" strokeLinecap="round"/>

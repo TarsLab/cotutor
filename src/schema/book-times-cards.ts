@@ -6,7 +6,7 @@ import { multiplicationFact, swipe, tap, drag, type Point } from './book-lesson-
 import { layout } from './book-lesson-layout.ts';
 import type { TimesMaterial } from './book-times-source.ts';
 import { tableEntries, timesExpression, type Pair } from './book-times-material.ts';
-import { operatorFor } from './book-sharing-material.ts';
+import { operatorFor } from './book-arithmetic.ts';
 import { termAt } from './book-sharing-cards.ts';
 import { range } from './book-times-groups.ts';
 

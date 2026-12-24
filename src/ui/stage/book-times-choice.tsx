@@ -68,7 +68,7 @@ function Triples({ material, ids, correction, select, at, edit, pencil, save, di
 }
 
 export function TimesChoice({ plan, ...props }: ChoiceProps & { plan: TimesLessonPlan }) {
-  if (plan.task === 'houses') return <Matches key={String(props.pencil.erasing)} task="houses" houses={plan.material} {...props}/>;
+  if (plan.task === 'houses') return <Matches key={String(props.pencil.erasing)} houses={plan.material} {...props}/>;
   if (plan.task === 'river') return <River material={plan.material} {...props}/>;
   if (plan.task === 'triples') return <Triples material={plan.material} {...props}/>;
   return null;

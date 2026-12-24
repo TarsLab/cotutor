@@ -13,7 +13,7 @@ import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
-import { SharingPaper, sharingPicture } from './book-sharing-paper.tsx';
+import { SharingPaper } from './book-sharing-paper.tsx';
 import { DistancePaper, distancePicture } from './book-distance-paper.tsx';
 import { CampusPaper, campusPicture } from './book-campus-paper.tsx';
 import { SortingPaper, sortingPicture } from './book-sorting-paper.tsx';
@@ -67,7 +67,7 @@ function picture(zone: string, group: number): Illustration | undefined {
   if (spec?.layout === 'campus') return campusPicture(spec.task, group);
   if (spec?.layout === 'sorting') return sortingPicture(spec.task, group);
   if (spec?.layout === 'timesLesson') return timesPicture(spec, group);
-  if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
+  if (spec?.layout === 'sharingLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
   if (spec?.layout === 'relations' && !group) {
     if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
     if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
@@ -416,9 +416,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
               scratch={g => <div className="bk-times-scratch">{area(lessonExtras(zone, g)[1], '画圆', 'marks', 1000, 280)}</div>}/>}
         </div>
         : sharing ? <div className="bk-lesson-stem bk-relation-paper bk-division-work">
-          {choice ? <SharingChoice task={sharing.task} ids={ids} active={active} correction={correction}
+          {choice ? <SharingChoice plan={sharing} ids={ids} active={active} correction={correction}
             disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
-            : <SharingPaper task={sharing.task} field={fieldAt} illustrate={illustration}/>}
+            : <SharingPaper plan={sharing} field={fieldAt} illustrate={illustration}/>}
         </div>
         : relation ? <div className="bk-lesson-stem bk-relation-paper">
           <RelationPaper plan={relation} groups={groups} field={fieldAt} illustrate={() => illustration(0)}

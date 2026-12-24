@@ -10,7 +10,7 @@ import { addition, familyExpressions, houseTarget, partCounts, primerRows, produ
   sequence, sumOf, tableEntries, timesExpression, wordParts } from '../../schema/book-times-material.ts';
 import type { TimesMaterial } from '../../schema/book-times-source.ts';
 import { timesLayouts } from '../../schema/book-times-tasks.ts';
-import { operatorFor } from '../../schema/book-sharing-material.ts';
+import { operatorFor } from '../../schema/book-arithmetic.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { questionNumbers, type OpenProblem } from './book-open-grade.ts';
 import type { RowResult } from './book-reasoning-grade.ts';

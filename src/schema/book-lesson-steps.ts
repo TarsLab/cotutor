@@ -337,12 +337,18 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     // 第二问直接用了上一问的得数，只记提到的数，不能顺带把第一问的算式也记作看过。
     if (i === 1 && frame && relation.task === 'cars') return [...shown, relation.page + '.' + relation.groups[0][1]];
     if (i === 1 && frame?.demo && relation.task === 'cats') return [...shown, relation.page + '.' + relation.groups[0][3]];
+    // 香蕉的乘法算式同时念出了下一问要填的口诀。
+    if (i === 1 && frame?.demo && relation.task === 'bananas') return [...shown, relation.page + '.' + relation.groups[1][0]];
     return shown;
   }
   if (relation?.layout === 'sharingLesson') {
     // 自选口诀和自由分点的示范只举一种可能，答卷仍由孩子自己决定。
     if (relation.task === 'stories' || relation.task === 'divideDots') return [];
-    return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
+    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    // 数凳子的总数、分气球的每人份都在前一个演示里给出，只算下一问的第一格。
+    if (part.start === relation.starts[0] && (relation.task === 'stools' || relation.task === 'balloons'))
+      return [relation.page + '.' + relation.groups[0][0]];
+    return part.cells;
   }
   if (relation?.layout === 'relations') {
     const i = relation.starts.indexOf(part.start);
@@ -359,7 +365,21 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   }
   const connection = connectionPlan(part.zone);
   if (connection) return connectionReveal(connection, part, step);
-  if (reviewPlan(part.zone) || practicePlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
+  const practice = practicePlan(part.zone);
+  if (practice) {
+    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    // 自编题、分类标准和住户都可以另选。方向和第一张车型统计表才有固定答案。
+    if (practice.task === 'classify' || part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
+    if (practice.task === 'homes') return part.cells.slice(1);
+    if (practice.task === 'cars') {
+      const counts = practice.groups[0].map(id => practice.page + '.' + id);
+      // 核对总数时，算式列出了第一张表的每个数。
+      if (part.start === practice.starts[counts.length + 1]) return counts;
+      return part.cells.filter(id => counts.includes(id));
+    }
+    return part.cells;
+  }
+  if (reviewPlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
   const study = studyPlan(part.zone);
   if (study) {
     if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];

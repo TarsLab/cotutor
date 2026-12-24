@@ -14,6 +14,8 @@ import { matchExpressions, matchRhymes, practiceExpressions } from '../src/schem
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const zones = [100, 101, 102, 103].flatMap(pageZones).filter(practicePlan);
+const fixedCars = [5, 6, 7, 8, 9].map(n => '103.98-格' + n);
+const fixedCounts: Record<string, number> = { '95-1': 10, '95-2': 0, '98-1': 4, '98-2': 5, '98-3': 4 };
 assert.deepEqual(zones, ['95-1', '95-2', '96-1', '96-2', '97-2', '97-3', '97-4', '97-5', '97-6', '98-1', '98-2', '98-3']);
 assert.deepEqual(zones.map(zone => pageParts(zone).length), [11, 4, 3, 10, 8, 6, 2, 2, 5, 6, 13, 5]);
 for (const zone of zones) {
@@ -31,7 +33,11 @@ for (const zone of zones) {
       if (step === frames.length - 1) {
         assert.ok(frame.demo?.length && !frame.action && frame.phase === 'fill');
         const shown = revealedAnswers(part, step)!;
-        assert.deepEqual(shown, part.cells);
+        const example = zone === '95-2' || zone === '95-1' && index === 10 || zone === '98-3' && index === 4;
+        let expected = example ? [] : part.cells;
+        if (zone === '98-1' && index >= 2) expected = ['103.98-方向' + (index - 1)];
+        if (zone === '98-2' && index >= 6) expected = index === 6 ? fixedCars : [];
+        assert.deepEqual(shown, expected, part.key);
         shown.forEach(c => all.add(c));
       } else {
         assert.deepEqual(revealedAnswers(part, step), []);
@@ -41,7 +47,7 @@ for (const zone of zones) {
       }
     }
   }
-  assert.equal(all.size, plan.groups.flat().length);
+  assert.equal(all.size, fixedCounts[zone] ?? plan.groups.flat().length, zone);
 }
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);

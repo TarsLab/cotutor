@@ -3,18 +3,16 @@
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
 import { decodeMatch } from '../../schema/book-practice.ts';
-import { reviewPlan } from '../../schema/book-review.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
-import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { reflectionEntries } from '../../schema/book-relation-steps.ts';
-import { usesFullPaper, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { answerRegion, pageCellNames, printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
-import { pageParts, pageGroups, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart, type SquareProgress } from '../../schema/book-squares.ts';
+import { pageParts, pageGroups, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart } from '../../schema/book-squares.ts';
 import './book-practice-page.css';
 
 export function practicePage(guides: BookGuideArea[]) {
@@ -94,43 +92,6 @@ export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | unde
   if (part.zone === '76-1.5') return part.cells[0].includes('上') ? [148, 829, 656, 856] : [148, 870, 881, 897];
   const hit = area.script.methods[0].steps[part.start]?.hit;
   return hit ? area.script.targets?.[hit]?.[0] : undefined;
-}
-
-/** 同一段演示可能已讲出同一栏的两个空，或经过本行前面的空，分格记帮助。 */
-export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
-  if (progress.phase === 'write' || progress.phase === 'submitted') return;
-  // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
-  if (part.zone === '74-2' || part.zone === '79-1.3' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
-    for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
-    return;
-  }
-  if (practicePlan(part.zone) && part.cells.length && hasQuestionPair(part.zone, part.cells[0])) {
-    for (const id of part.cells) remember(id, { phase: 'group' });
-    return;
-  }
-  const step = progress.step ?? 0;
-  const shown = revealedAnswers(part, step);
-  if (shown) {
-    // 附卷的除法只挑两组乘数示范。共享求助入口的其余算式仍是孩子独立写的。
-    if (!divisionExamples(part.zone, part.start)) {
-      for (const id of part.cells) if (!shown.includes(id)) remember(id, { phase: 'group' });
-    }
-    for (const id of shown) remember(id, { phase: 'result' });
-    return;
-  }
-  if (divisionPlan(part.zone)?.layout === 'array' && progress.phase === 'fill') {
-    for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, progress);
-    return;
-  }
-  if (part.zone === '76-1.5') {
-    const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(SQUARES_PAGE + '.' + id)))!;
-    for (const id of row.slice(0, step)) remember(SQUARES_PAGE + '.' + id, { phase: 'result' });
-  }
-  for (const [i, id] of part.cells.entries()) {
-    if (part.zone === '76-1.2' && i === 1 && progress.phase === 'result') continue;
-    if (part.zone === '76-1.4' && step === 1 && i === part.cells.length - 1) remember(id, { phase: 'result' });
-    else remember(id, progress);
-  }
 }
 
 /** 原书空格本身就是作答入口。另附答卷的题在同侧页边留一支铅笔。 */

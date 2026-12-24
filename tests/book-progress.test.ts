@@ -1,8 +1,9 @@
-/** 模拟长课进度请求延迟。改写一题、换课和仅跟学都不应恢复过期勋章。 */
+/** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { pageGroups, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
-import { pageGrades } from '../src/ui/stage/book-square-grade.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { pageGroups, pageParts, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
 
 const zones = Array.from({ length: 18 }, (_, i) => pageZones(78 + i)).flat();
@@ -33,6 +34,28 @@ try {
   assert.equal(requests.length, 2);
   assert.equal(refreshed, 1);
   check('离开一课忽略未完成的回包，纯跟学不请求', true);
+
+  const sent: unknown[] = [];
+  globalThis.fetch = async (_, init) => {
+    assert.equal(init?.method, 'PUT');
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({});
+  };
+  async function demo(zone: string, i: number) {
+    const part = pageParts(zone)[i];
+    const { remember } = pageGrades('/grade', [{ zone }], false, () => {}).snapshot()[zone];
+    for (const { step, phase } of lessonFrames(zone, part.start)) pageHelp(part, { phase, step }, remember);
+    await setImmediate();
+    return sent.splice(0);
+  }
+  assert.deepEqual(await demo('40-1', 0), [{ cell: '45.40-格2', help: 'shown' }]);
+  assert.deepEqual(await demo('41-2', 0), [{ cell: '46.41-格2', help: 'shown' }]);
+  assert.deepEqual(await demo('16-3', 1), [{ cells: ['21.16-格14', '21.16-格15', '21.16-格16', '21.16-格17'], help: 'shown' }]);
+  assert.deepEqual(await demo('95-2', 1), [{ cells: pageParts('95-2')[1].cells, help: 'guided' }]);
+  assert.deepEqual(await demo('98-1', 2), [{ cell: '103.98-北', help: 'guided' }, { cell: '103.98-方向1', help: 'shown' }]);
+  assert.deepEqual(await demo('98-2', 1), [{ cell: '103.98-格5', help: 'shown' }]);
+  assert.deepEqual(await demo('98-2', 8), [{ cell: '103.98-格10', help: 'guided' }]);
+  check('跨问给出的数记为已揭晓，自选的住户和分类只记为引导', true);
 } finally {
   globalThis.fetch = original;
 }

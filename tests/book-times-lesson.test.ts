@@ -39,6 +39,7 @@ for (const zone of all) {
       assert.equal(p.kind, timesLessonPlan(zone) ? 'timesLesson' : 'arithmetic');
       if (p.kind === 'timesLesson') {
         const shown = frame.demo && !open.has(key) ? [...part.cells] : [];
+        if (key === '16-3/1' && frame.demo) shown.push('21.16-格17');
         if (key === '29-1.3/1') shown.push(pageParts(zone)[0].cells[1]);
         if (key === '29-1.5/1' && frame.demo) shown.push(pageParts(zone)[0].cells[3]);
         assert.deepEqual(revealedAnswers(part, step), shown, key);

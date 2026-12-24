@@ -156,7 +156,7 @@ try {
   await touch(400, 87);
   ok('点题名同行的空白处显示「从头读」，课文不自动读', await until(`!${controls}.hidden && ${sign}.dataset.reader === '朗读' && ${playLabel} === '从头读'`, 12));
   await tap('#reader-play');
-  ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && document.querySelector('#st-play').hidden`, 20));
+  ok('朗读时收起气泡，顶栏不留播放按钮', await until(`${controls}.hidden && ${sign}.dataset.reader === '朗读中' && ![...document.querySelectorAll('#stage .top button')].some(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc','st-mark'].includes(b.id))`, 20));
   await tap('#cv-hold');
   ok('轻点头像打开播放控制', await until(`!${controls}.hidden && ${playLabel} === '停一下'`, 8));
   await tap('#reader-play');

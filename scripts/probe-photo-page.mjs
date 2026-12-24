@@ -227,7 +227,7 @@ try {
 
   // 五、英语「课本」头上 read: aloud。一个栏目一块，读完在老师签旁选下一块。
   await idle();
-  const noTop = "!document.querySelector('#st-read')?.offsetWidth && !document.querySelector('#st-play')?.offsetWidth";
+  const noTop = "![...document.querySelectorAll('#stage .top button')].some(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc','st-mark'].includes(b.id))";
   const mode = "document.querySelector('#cv-hold').dataset.reader";
   const reader = "document.querySelector('#st-reader')";
   const playing = `${mode} === '朗读中' && ${reader}.hidden`;

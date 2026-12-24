@@ -156,7 +156,7 @@ try {
   const yellow = () => stageEval(`(d) => d.querySelectorAll('.bk-look rect').length`);
   const mode = "document.querySelector('#cv-hold').dataset.reader";
   const reading = mode + " === '朗读中'";
-  const topBar = () => evaluate(`(() => { const q = (x) => document.querySelector(x), shown = (x) => !!q(x)?.offsetWidth; return { read: shown('#st-read'), play: shown('#st-play'), nav: shown('#st-ttl'), hold: getComputedStyle(q('#cv-hold')).display }; })()`);
+  const topBar = () => evaluate(`(() => { const q = (x) => document.querySelector(x), shown = (x) => !!q(x)?.offsetWidth; return { extra: [...document.querySelectorAll('#stage .top button')].filter(b => b.offsetWidth && !['st-x','st-prev','st-next','st-toc','st-mark'].includes(b.id)).map(b => b.id), nav: shown('#st-ttl'), hold: getComputedStyle(q('#cv-hold')).display }; })()`);
 
   // 麦克风:记每回 getUserMedia 要的什么、开到的轨道
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const md = navigator.mediaDevices; if (!md) return; const orig = md.getUserMedia.bind(md); window.__gum = { calls: [], tracks: [] }; md.getUserMedia = async (c) => { window.__gum.calls.push(JSON.stringify(c)); const st = await orig(c); window.__gum.tracks.push(...st.getTracks()); return st; }; })()` });
@@ -232,7 +232,7 @@ try {
     if (!await until('!' + reader + '.hidden', 3000)) throw new Error('朗读气泡没打开');
   };
   const t0 = await topBar(), g0 = await gum();
-  ok('正文顶栏只留导航，老师签能打开朗读', !t0.read && !t0.play && t0.nav && t0.hold !== 'none' && await evaluate("document.querySelector('#cv-hold').dataset.reader === '朗读'"), JSON.stringify(t0));
+  ok('正文顶栏只留导航，老师签能打开朗读', !t0.extra.length && t0.nav && t0.hold !== 'none' && await evaluate("document.querySelector('#cv-hold').dataset.reader === '朗读'"), JSON.stringify(t0));
   ok('课本页的麦克风关着回声消除(开着放会被压低)', g0.live > 0 && JSON.parse(g0.last ?? '{}').audio?.echoCancellation === false, JSON.stringify(g0));
   console.log('  ', await shot('0-进来.png'));
 
@@ -298,7 +298,7 @@ try {
   ok('那一截铺一层;页上不刷黄、不弹田字格', l0?.length === 1 && l0[0].say === `${k6}.0` && (await yellow()) === 0 && (await evaluate(`document.querySelector('#st-pick').hidden`)), JSON.stringify(l0));
   ok('只读一截不自动弹播放控制或「读完啦！」', !opened && await evaluate(reader + '.hidden'));
   const t1 = await topBar();
-  ok('只读一截后，顶栏仍保留课名和导航', !t1.read && !t1.play && t1.nav && t1.hold !== 'none', JSON.stringify(t1));
+  ok('只读一截后，顶栏仍保留课名和导航', !t1.extra.length && t1.nav && t1.hold !== 'none', JSON.stringify(t1));
   const stopped = litSeen.at(-1) === `${k6}.0~`;
   const l0b = await lit(), rf0 = frames.slice(nf1).find((f) => f.t === 'board' && f.body?.k === 'read');
   ok('只读这一截，到下一截起点停下，底色变淡，报 read 第 6 段到第 6 段', Boolean(stopped) && l0b.length === 1 && l0b[0].soft && l0b[0].say === `${k6}.0` && rf0?.body?.from === 6 && rf0.body.to === 6, JSON.stringify({ l0b, rf0 }));
@@ -474,7 +474,7 @@ try {
     await until(`document.querySelector('#st-ttl').textContent !== '坐井观天'`, 15000);
     await sleep(1500);
     const t9 = await topBar();
-    ok('翻到下一课收起气泡，顶栏不留播放控件', !t9.read && !t9.play && await evaluate(reader + '.hidden'), JSON.stringify(t9));
+    ok('翻到下一课收起气泡，顶栏不留播放控件', !t9.extra.length && await evaluate(reader + '.hidden'), JSON.stringify(t9));
   }
 
   // 十、数学:一道题一块
@@ -496,13 +496,13 @@ try {
     const mzones = await bookZones(wsx.paths.textbooks, cache, mix);
     const mparts = bookReadParts(mat.pages, msheets, zoneBlocks(mat.pages, pickZones(mzones, mat.pages.map((p) => p.n)).pages, mix.layout), mix.layout);
     const m0 = await topBar();
-    ok('数学课本一道题一块，顶栏和老师签都不提供朗读', !m0.read && !m0.play && !await evaluate(mode) && mparts.length > 1 && mparts.every((pt) => pt.info.label), JSON.stringify({ m0, labels: mparts.map((pt) => pt.info.label) }));
+    ok('数学课本一道题一块，顶栏和老师签都不提供朗读', !m0.extra.length && !await evaluate(mode) && mparts.length > 1 && mparts.every((pt) => pt.info.label), JSON.stringify({ m0, labels: mparts.map((pt) => pt.info.label) }));
     const hearProblem = async (k) => {
       const nm = tts.requests.length, point = await clausePt(k, 0, mparts);
       await tapAt(point.x, point.y);
       const done = await until(`${litSay(k + '.all')} && !!${STAGE}?.querySelector('.bk-say g.bk-soft:not(.bk-gone)')`, 20000);
       const sent = tts.requests.slice(nm).map(r => r.text), bar = await topBar();
-      ok('轻点只读「' + mparts[k].info.label + '」，读完整题淡淡留着，不弹气泡', done && sent.length === 1 && sent[0] === mparts[k].sents.join('') && !sent[0].includes('\n') && !bar.read && !bar.play && await evaluate(reader + '.hidden'), JSON.stringify(sent));
+      ok('轻点只读「' + mparts[k].info.label + '」，读完整题淡淡留着，不弹气泡', done && sent.length === 1 && sent[0] === mparts[k].sents.join('') && !sent[0].includes('\n') && !bar.extra.length && await evaluate(reader + '.hidden'), JSON.stringify(sent));
     };
     ok('算式念成话', mparts.some(pt => pt.sents.join('').includes('等于几')));
     await hearProblem(0);

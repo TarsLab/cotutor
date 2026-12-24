@@ -381,7 +381,6 @@ function DeviceFrame(props: {
         </div>
         <div className="kid-top">
           <span className="kid-back">‹ {props.title}</span>
-          {d.w > 540 && guide?.script.entry && <span className="kid-chip">▶ 朗读</span>}
           <span className="kid-chip">目录</span>
         </div>
         {cue && (

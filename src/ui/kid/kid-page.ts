@@ -191,8 +191,7 @@ ${faviconLinks()}
   #stage.cv { position:fixed; inset:0; width:auto; transform:none; border-radius:0; box-shadow:none; z-index:20; }
   #stage.cv .top { min-height:56px; box-sizing:border-box; padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 12px) 6px calc(env(safe-area-inset-left) + 12px); gap:12px; }
   #stage.cv #st-x { order:-1; }
-  #stage.cv .top .ttl { cursor:pointer; font-size:18px; }
-  #stage.cv .top .ttl.open { white-space:normal; }
+  #stage.cv .top .ttl { font-size:18px; }
   /* 页上点字:孩子点中的字词,田字格浮在页上面(右手时在右上,左手时在左上) */
   #st-pick { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 72px); right:calc(env(safe-area-inset-right) + 16px); padding:54px 14px 12px; background:#fff; border-radius:24px; box-shadow:0 10px 36px rgba(60,50,30,.22), 0 0 0 1px rgba(60,50,30,.06); animation:st-pick-in .22s cubic-bezier(.2,.8,.2,1); }
   #st-pick.book-bubble { padding:14px; }
@@ -300,15 +299,11 @@ ${faviconLinks()}
   #stage.bp.lcp #st-act { display:none; }
   #stage.cv.bp.bk.lcp #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 132px); }
   #stage.bp #st-go.holding { background:#3d7fd9; }
-  /* 点读(课本页顶栏右边,「目录」左边):平时一颗「▶ 朗读」;读过一次(按了它、轻点了一截)展开成 ▶/❚❚ · ⏭ · 倍速(.rdon),翻课、回首页才收回。
-     ⏭ 只画图标(同看视频的下一个)。三颗之间、和「目录」之间空 20(10 太挤,孩子的手指容易按到旁边那颗;顶栏本身的间距是 12,「目录」再让 8)。
-     老师的签、「给老师看」、打字一直在。页的下半部不放钮:手在那里滚页、翻页,容易碰到 */
-  #st-play, #st-read { display:none; }
-  #stage.bp.bk #st-read:not([hidden]) { margin-left:auto; display:flex; align-items:center; gap:4px; flex:none; height:40px; padding:0 16px 0 10px; border:0; border-radius:20px; background:#fffffff0; box-shadow:0 2px 10px #00000014; font:inherit; font-size:16px; font-weight:600; color:var(--ink); cursor:pointer; }
-  #st-read svg { color:var(--bk, var(--accent)); }
-  #st-read b { font-weight:inherit; }
+  /* 讲解在放时，顶栏右边、「目录」左边是 ▶/❚❚ · ⏭ · 倍速(.rdon)。朗读的控制在老师气泡里(book-reader.ts)。
+     ⏭ 只画图标(同看视频的下一个)。三颗之间、和「目录」之间空 20(10 太挤,孩子的手指容易按到旁边那颗;顶栏本身的间距是 12,「目录」再让 8)。 */
+  #st-play { display:none; }
   #stage.bp.bk #st-play:not([hidden]) { margin-left:auto; flex:none; height:48px; display:flex; align-items:center; gap:20px; }
-  #stage.bp.bk :is(#st-read, #st-play):not([hidden]) ~ #st-toc:not([hidden]) { margin-left:8px; }
+  #stage.bp.bk #st-play:not([hidden]) ~ #st-toc:not([hidden]) { margin-left:8px; }
   /* 竖屏放不下课名:展开时「目录」只留图标;手机上课名也收起，返回胶囊保留完整 */
   @media (max-width:900px) {
     #stage.bp.bk.rdon #st-toc span { display:none; }
@@ -317,7 +312,7 @@ ${faviconLinks()}
   @media (max-width:600px) {
     #stage.bp.bk.rdon #st-nav { display:none; }
   }
-  /* 朗读三颗钮与目录之间各留 20 点。窄屏先收紧倍速钮，实在放不下只让目录换行。 */
+  /* 三颗钮与目录之间各留 20 点。窄屏先收紧倍速钮，实在放不下只让目录换行。 */
   @media (max-width:379px) {
     #stage.bp.bk.rdon .top { flex-wrap:wrap; justify-content:flex-end; row-gap:8px; padding-right:calc(env(safe-area-inset-right) + 8px); }
     #stage.bp.bk.rdon #st-rate { width:52px; font-size:15px; }
@@ -325,7 +320,7 @@ ${faviconLinks()}
   #st-guide-tools { position:absolute; z-index:3; top:calc(env(safe-area-inset-top) + 61px); right:calc(env(safe-area-inset-right) + 12px); display:flex; gap:8px; }
   #stage.book-practice #st-guide-tools { top:auto; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); left:0; margin:auto; width:max-content; }
   /* 答卷沿用课本页边中线，老师签始终浮在舞台上。笔尖从白纸滑过签下时临时让出视线。 */
-  #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
+  #stage.bp.bk.book-squares :is(#st-x, #st-nav, #st-toc, #st-mark, #st-nx, #st-rate, #st-act, #cv-type) { display:none !important; }
   body.live #stage.cv.bp.bk.book-squares #cv-hold { z-index:4; }
   /* 短横屏保留头像大小，缩短按钮上下的透明热区，给下方交卷键让出触摸空间。 */
   @media (max-height:345px) {
@@ -350,7 +345,7 @@ ${faviconLinks()}
     #stage.book-squares.paper-checking :is(#cv-hold.vb-rest .vb-av,.paper-face) .ring { animation:paper-reading 1.4s linear infinite; transform-origin:center; }
     @keyframes paper-reading { to { transform:rotate(360deg); } }
   }
-  #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-read, #st-nx, #st-rate) { display:none !important; }
+  #stage.bp.bk.book-grid :is(#st-nav, #st-toc, #st-mark, #st-nx, #st-rate) { display:none !important; }
   #stage.bp.bk.book-grid #st-guide-close { background:#155f55; color:white; font-weight:600; padding:0 20px; }
   #stage.cv.bp.bk.book-practice #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 86px); }
   #stage.cv.bp.bk.book-suggestion #cv-cap { bottom:calc(env(safe-area-inset-bottom) + 118px); max-width:calc(100% - 32px); }
@@ -562,7 +557,7 @@ ${SIDE_ART_CSS}${MINE_CSS}</style>
   <div id="main">
     <div id="wrap">
       <p id="rl-caption" hidden></p>
-      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><button type="button" id="st-read" aria-label="朗读" hidden></button><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-full" type="button" hidden>讲一讲</button><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
+      <div id="stage" class="cv bp bk"><div class="top"><span id="st-nav"><button type="button" id="st-prev" hidden></button><span class="ttl" id="st-ttl"></span><button type="button" id="st-next" hidden></button></span><span id="st-play" hidden><button type="button" id="st-pp" aria-label="读下去"></button><button type="button" id="st-nx" aria-label="下一段"></button><button type="button" id="st-rate" aria-label="读得快慢,现在 1×" aria-expanded="false">1×</button></span><button type="button" id="st-toc" hidden></button>${SCHOOL_BUTTON}<button id="st-x" class="st-back" type="button" aria-label="回首页">${BACK_CONTENT}</button></div><div id="st-guide-tools" hidden><button id="st-guide-full" type="button" hidden>讲一讲</button><button id="st-guide-other" type="button">换个讲法</button><button id="st-guide-close" type="button" aria-label="收起讲解">收起</button></div>${READER_HTML}${EXAMPLE_HTML}<div id="st-pick" hidden></div><button id="cv-hold" type="button"></button><div id="st-act" hidden><button id="st-go" type="button" aria-label="给老师看"></button></div><button id="cv-rates-x" type="button" aria-label="收起" hidden></button><div id="cv-rates" role="menu" aria-label="读得快慢" hidden></div><button id="cv-type" type="button"><span class="ic"></span>打字</button><div id="cv-cap"></div></div>
     </div>
     <div id="bar">
       <div id="pill">
@@ -1413,7 +1408,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       toc: Boolean(hwp || inBook || p?.kind === 'courseware'), prev: BP.nb?.prev?.title || '', next: BP.nb?.next?.title || '',
       ...(toc && !inBook ? { entries: toc.entries.map(({ title, box }) => ({ title, box })) } : {}),
       day: hwp ? BP.dayView || p.day : '', ...(hwp && BP.menu ? { menu: BP.menu } : {}),
-      ...choiceView(), readable: readReady() && (p?.layout !== 'math' || Boolean(RD.guide)), shown: RD.shown, read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
+      ...choiceView(), read: readView(), one: RD.one, rate: RD.rate, ...readBar() };
   };
   /** 翻页、圈画、交给老师、老师落笔马上记。滚动和连续写合并，停手或离开时补最后一份。 */
   const lsCapture = () => {
@@ -1521,7 +1516,6 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsOpenStage = () => {
     if (S.stage) { lsShow(); return; }
     S.stage = { id: 'lesson:' + (S.thread || 'new') };
-    $('#st-ttl').classList.remove('open');
     $('#stage').classList.add('on');
     if (!REEL) playRec({ k: 'caption', text: '' });
     if (!REEL) { cvGhost(false); CV.ghostT = setTimeout(() => cvGhost(true), CV_GHOST_MS); }
@@ -2255,7 +2249,6 @@ __PHONICS_JS__
   /** 「给老师看」点一下:舞台先交窗里的图,再说交了(lsStageMsg 的 submit);按住说在 bindGive(按住说话那几颗旁边) */
   const giveTap = () => { if (penInk()) postStage({ type: 'control', action: 'submit' }); };
   $('#st-go').innerHTML = ICON.pen + '<span>给老师看</span>';
-  $('#st-ttl').addEventListener('click', () => $('#st-ttl').classList.toggle('open'));
   // 说话、等回答和听老师讲期间都保留当前这一步，避免累计数悄悄走完。
   let squarePaused = false;
   const syncSquareVoice = () => {
@@ -3003,7 +2996,7 @@ __REEL_DOCK_JS__
   //      第一次要等合成完;照放到第几秒告诉舞台在读哪一块哪一截。
   //      课文读到篇末，语文三张字词表接着读下一组。园地一题、数学一道、拼音一组、科学一栏读完停。
   //      轻点:课文、园地、科学停着 = 只读这一截(读到下一截起点停,它淡淡留着,▶ 从它读下去),在读 = 跳过去接着读;数学 = 从头读完这一块;字词表、英语 PDF = 单独念这一项。
-  //      语文、科学和拍照英语书点老师签开气泡，一直听时顶栏「▶ 朗读」读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回;⏭ = 下一块。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
+  //      语文、科学和拍照英语书点老师签开气泡(book-reader.ts)。一直听时签只开关麦，没有整篇朗读，轻点照样读一截。读到哪停的报给服务端记一笔(下一轮老师在「孩子做的」里看到)。
   //      谁让谁在 liveStep(reading:按 ▶ 时老师在说、在想就停下这一轮,读的时候老师不出声);这里只取、放,告诉舞台在读哪一截(lsShow 的 read) ----
   const READ_TICK_MS = 100, READ_GUIDE_TICK_MS = 45, READ_LEAD_MS = 120;
   /** 只读一截:看进度看得勤一点,在下一截第一个字前这么多毫秒停 */
@@ -3015,9 +3008,9 @@ __REEL_DOCK_JS__
    *  times = 这一页的声音里第 k 块第 s 句从第几毫秒起(拿到才有),end = 最后一个字读完是第几秒;req = 第几回要(停了、翻走了,晚到的作废);
    *  seen = 上一次看到放到第几秒,moved = 它上一次变是什么时刻,stalled = 这一回不动记过了;
    *  one = 这一回只读一截(字词表只念一项);stopAt = 只读一截时读到第几毫秒停(null = 读到该停的地方);resume = ❚❚ 停在一截中间,▶ 从 pausedAt 那一秒接着读;
-   *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块;shown = 这一课读过了,顶栏展开成 ▶/❚❚ · ⏭ · 倍速(翻课、回首页才收回) */
-  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, clause: false, stopAt: null, resume: false, pausedAt: 0, done: false, shown: false };
-  /** 倍速(rate):老师气泡或顶栏选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
+   *  done = 第 k 块(一个单元)整块读完了,整块淡淡留着,▶ 再听这一块 */
+  const RD = { menu: null, intent: null, finish: null, byButton: false, wait: '', timer: 0, guide: null, closedGuide: null, guideAudio: false, clock: null, at: '', revision: null, generation: undefined, nos: [], parts: [], info: [], loaded: '', turns: [], turn: null, k: -1, s: 0, mode: '', from: -1, times: null, end: 0, req: 0, tick: 0, rate: 1, seen: 0, moved: 0, stalled: false, one: false, clause: false, stopAt: null, resume: false, pausedAt: 0, done: false };
+  /** 倍速(rate):老师气泡里选,换课留着、关老师页回到 1×;放慢不改音高(浏览器的 preservesPitch 缺省开着),底色照放到第几秒走自己对得上 */
   const READ_RATES = [1.25, 1, 0.75, 0.5];
   /** 把倍速放到共享的 Audio 上(换 src 会回到 defaultPlaybackRate,两个都设);点读一块、别的声音放之前设回 1 */
   const readRate = (r) => { try { audioEl.defaultPlaybackRate = r; audioEl.playbackRate = r; } catch {} };
@@ -3412,17 +3405,16 @@ ${libSource('table-reading')}
     }
     RD.turn = null;
   };
-  /** 开读(liveStep 的 read):老师在说、在想就停下这一轮(脑在写的那一轮写完也不念,同轻点签);顶栏展开 */
+  /** 开读(liveStep 的 read):老师在说、在想就停下这一轮(脑在写的那一轮写完也不念,同轻点签) */
   const readGo = () => {
     const pending = S.pending;
     RD.closedGuide = null; LS.answer = null;
     if (!ZR.say) choiceClear();
-    if (!zrOn()) RD.shown = true;
     const fx = liveDispatch({ type: 'read', pending });
     if (pending && fx.some((f) => f.kind === 'hush')) { if (LV.turnJob) LV.hushed.add(LV.turnJob); S.pending = false; renderSubtitle(); }
     lsShow();
   };
-  /** 舞台报的:这一课切好了(每块几截、各是第几段、是不是单元)。换了页、切法变了就从头记(倍速、顶栏展开留着);对不上 = false */
+  /** 舞台报的:这一课切好了(每块几截、各是第几段、是不是单元)。换了页、切法变了就从头记(倍速留着);对不上 = false */
   const readPartsSet = (m) => {
     if ((!readOk() && !guideOk()) || (m.page && m.page !== LS.l.at) || !Array.isArray(m.parts) || !Array.isArray(m.nos) || m.parts.length !== m.nos.length) return false;
     const info = Array.isArray(m.info) ? m.info : [];
@@ -3480,18 +3472,18 @@ ${libSource('table-reading')}
     if (wordTable(m.k) && CV.ghostT) cvGhost(true);
     readGo();
   };
-  /** 首次点朗读取窗内一块（块框对 LS.l.view）。一直听用顶栏时，正文仍从题名起。
+  /** 首次点朗读取窗内一块（块框对 LS.l.view）:
    *  盖住窗上面三分之一的那块,没有就是上沿在窗里的头一块,都没有从第一块 */
   const readSpot = () => {
-    const v = (readerPage() && LS.readWindow) || LS.l?.view;
-    if (!Array.isArray(v) || (!readerPage() && !readKind(0))) return 0;
+    const v = LS.readWindow || LS.l?.view;
+    if (!Array.isArray(v)) return 0;
     const boxes = RD.info.slice(0, readCount()).map((i) => (i && Array.isArray(i.box) ? i.box : null)), vh = v[3] - v[1];
     const cover = boxes.findIndex((b) => b && b[1] < v[1] && b[3] > v[1] + vh / 3);
     if (cover >= 0) return cover;
     const top = boxes.findIndex((b) => b && b[1] >= v[1] && b[1] < v[3]);
     return top >= 0 ? top : 0;
   };
-  /** ▶ / ❚❚(朗读气泡与顶栏共用):在读 = 停在这一秒;一个单元读完了 = 再听这一块;停着 = 从淡着的那一截读下去(❚❚ 停在一截中间的从那一秒接着);没读过 = 从窗里那一块读(readSpot) */
+  /** ▶ / ❚❚(朗读气泡与讲解的播放键共用):在读 = 停在这一秒;一个单元读完了 = 再听这一块;停着 = 从淡着的那一截读下去(❚❚ 停在一截中间的从那一秒接着);没读过 = 从窗里那一块读(readSpot) */
   const readToggle = () => {
     if (REEL || !readReady()) return;
     unlock();
@@ -3512,7 +3504,7 @@ ${libSource('table-reading')}
     RD.one = false; RD.done = false; RD.from = -1;
     readGo();
   };
-  /** 从一块的开头读。课文的题名、前后段和顶栏的下一块共用同一条播放路径。 */
+  /** 从一块的开头读。课文的题名、前后段和讲解的下一题共用同一条播放路径。 */
   const readBlock = (k) => {
     if (REEL || !readReady() || k < 0) return;
     const guide = RD.guide && lessonPage(LS.l)?.layout === 'math' && RD.info[k]?.guide;
@@ -3531,7 +3523,7 @@ ${libSource('table-reading')}
     RD.k = k; RD.s = 0; RD.one = false; RD.done = false; RD.resume = false; RD.stopAt = null; RD.from = -1;
     readGo();
   };
-  /** 翻走了、关了老师页:这一页的点读作废(在读的停下),顶栏收回 */
+  /** 翻走了、关了老师页:这一页的点读作废(在读的停下) */
   const readForget = () => {
     tableReading.clear();
     clearEnglish();
@@ -3539,7 +3531,7 @@ ${libSource('table-reading')}
     const was = LV.model.status === 'reading';
     ZR.req++; ZR.id = ''; ZR.label = ''; ZR.say = null; ZR.at = ''; ZR.mode = '';
     readQuiet(); RD.req++; RD.at = ''; RD.revision = null; RD.generation = undefined; RD.parts = []; RD.nos = []; RD.k = -1; RD.s = 0; RD.mode = ''; RD.from = -1; RD.times = null;
-    RD.one = false; RD.stopAt = null; RD.resume = false; RD.pausedAt = 0; RD.done = false; RD.shown = false;
+    RD.one = false; RD.stopAt = null; RD.resume = false; RD.pausedAt = 0; RD.done = false;
     rateClose();
     if (was) setTimeout(() => { if (LV.model.status === 'reading' && RD.k < 0 && !zrOn()) liveDispatch({ type: 'readStop' }); }, 0);
   };
@@ -3611,8 +3603,7 @@ ${libSource('table-reading')}
     ZR.id = ''; ZR.label = ''; ZR.say = { t, py: typeof py === 'string' ? py : '' }; ZR.at = LS.l.at; ZR.mode = '';
     readGo();
   };
-  /** 顶栏右边(「目录」左边):能读的一课平时是「▶ 朗读」;读过一次展开成 ▶/❚❚ · ⏭ · 倍速,翻课、回首页才收回。
-   *  录像里照记的画;旧录像记的是 reading(当展开) */
+  /** 老师气泡,和讲解在放时顶栏的 ▶/❚❚ · ⏭ · 倍速。录像里照记的画 */
   const rdUi = (d) => {
     if (!S.stage) return;
     const guided = d.read?.guide;
@@ -3629,9 +3620,8 @@ ${libSource('table-reading')}
     $('#st-guide-close').textContent = LS.l?.practice ? '我来试试' : '收起';
     choiceUi(d.choice);
     readerUi(d);
-    const can = Boolean(d.readable) && d.read?.reader === undefined, shown = can && Boolean(d.shown ?? d.reading);
+    const shown = Boolean(guided);
     $('#stage').classList.toggle('rdon', shown);
-    $('#st-read').hidden = !can || shown;
     $('#st-play').hidden = !shown;
     // 只读一截、只念一项:钮不跟着变(不转圈、不变 ❚❚),这时按 ▶ 从它接着往下读
     const r0 = d.read && !d.read.zone && d.read.k >= 0 && !d.one ? d.read : null;
@@ -3663,8 +3653,6 @@ ${libSource('table-reading')}
     box.style.left = Math.max(8, Math.min(st.width - w - 8, b.left - st.left + b.width / 2 - w / 2)) + 'px';
     box.style.top = (b.bottom - st.top + 8) + 'px';
   };
-  $('#st-read').innerHTML = ICON.ppPlay + '<b>朗读</b>';
-  $('#st-read').addEventListener('click', readToggle);
   $('#st-pp').addEventListener('click', readToggle);
   $('#st-guide-full').addEventListener('click', () => {
     const g = RD.guide;

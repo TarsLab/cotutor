@@ -26,15 +26,11 @@ export interface ReelDesk {
   day: string;
   entries?: { title: string; box: [number, number, number, number] }[];
   menu?: { day: string; n: number; image: string | null }[];
-  /** 顶栏展开成 ▶/❚❚ · ⏭ · 倍速;旧录像记的是 reading(朗读模式开着),当展开画 */
-  shown?: boolean;
-  reading?: boolean;
-  readable: boolean;
   one: boolean;
   rate: number;
   read: StageRead | null;
   choice?: { text: string; actions: string[] };
-  /** ⏭ 的读屏名、读完一块后 ▶ 的读屏名;旧录像记的读到哪(place)照收,不画 */
+  /** ⏭ 的读屏名、读完一块后 ▶ 的读屏名。旧录像还记着顶栏的朗读按钮(shown、reading、readable)和读到哪(place)，照收，不画 */
   next1?: string;
   again?: string;
 }
@@ -43,7 +39,7 @@ function reelDeskOk(d: ReelDesk): boolean {
   const day = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
   const title = (s: unknown) => typeof s === 'string' && s.length <= 512;
   const r = d?.read;
-  return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.shown ?? d.reading, d.readable, d.one].every(x => typeof x === 'boolean')
+  return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.one].every(x => typeof x === 'boolean')
     && title(d.prev) && title(d.next) && [d.next1, d.again].every(s => s === undefined || title(s)) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
     && (r === null || (r && Number.isSafeInteger(r.k) && (r.s === undefined || Number.isSafeInteger(r.s)) && ['', 'playing', 'paused', 'loading'].includes(r.mode) && (r.zone === undefined || title(r.zone))))
     && (d.choice === undefined || (typeof d.choice?.text === 'string' && [...d.choice.text].length <= 12 && Array.isArray(d.choice.actions)

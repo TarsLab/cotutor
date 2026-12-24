@@ -2,6 +2,7 @@
 /**
  * 语文跟学与自己做的真书验收。题目、手势、答案都从给定的讲稿包里读，加题不用改这里。
  * 在临时家庭里按讲稿上的路线划、点、连、盖、描、拖，再到答卷上写字、连线、排序或听词，核对进度、勋章和重进。
+ * 进跟学前先听一段朗读，跟学时顶栏不能露出按钮。
  * 写字题从书上的格子进，验大田字格的开合、换格、擦掉、漏填先交、订正和勋章。题面和印上的汉字要按笔画画，不用系统楷体。
  * 配音、老师和认图只走本机替身，写字题的认图回复按答案给，不说明真模型认得准不准。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-prose.mjs --pdf <原件> --pack <讲稿包> [--zone 题号] [--view 宽x高] [--left] [--browser webkit|chromium] [--out <截图目录>]
@@ -121,8 +122,19 @@ async function probe({ page: n, zone, prose, box, regions }) {
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await entry.boundingBox()).y - height * .3 });
     await page.waitForTimeout(400);
     await shot('原页');
+    // 先听一段朗读再停下。进了跟学，顶栏不能留着播放键，按到会在跟学里念课文
+    const sign = page.locator('#cv-hold'), play = page.locator('#reader-play');
+    await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
+    await sign.tap();
+    await play.tap();
+    await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+    await sign.tap();
+    await page.waitForTimeout(450);
+    if (await page.locator('#reader-play[data-action="停一下"]').isVisible()) await play.tap();
+    await page.keyboard.press('Escape');
     await tapIn(entry);
     await guide.waitFor();
+    assert.deepEqual(await page.locator('#stage .top button:visible').evaluateAll(all => all.map(b => b.id)), [], '跟学时顶栏还露着按钮');
     // 第一张板书可以只有画
     if (prose.boards[0].wide.art.some(s => s.k === 'text' && s.face !== 'sans' && !s.after)) await guide.locator('[data-hanzi]').first().waitFor({ state: 'attached' });
 

@@ -78,6 +78,10 @@ async function leave() {
   await page.close();
 }
 
+/** 顶栏上除了返回、换课、目录和书签，还露着哪些按钮 */
+const extraTop = () => page.locator('#stage .top button:visible').evaluateAll(all =>
+  all.map(b => b.id).filter(id => !['st-x','st-prev','st-next','st-toc','st-mark'].includes(id)));
+
 async function enter(title, base = service.base, openMic = false) {
   if (base === service.base) await rememberBook({ root }, basename(file), title, new Date());
   page = await browser.newPage({ viewport: landscape, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -106,7 +110,8 @@ async function enter(title, base = service.base, openMic = false) {
   assert.equal(await page.locator('#st-ttl').textContent(), title);
   if (openMic) return;
   await page.locator('#cv-hold[data-reader="朗读"]').waitFor();
-  assert.equal(await page.locator('#st-play:visible, #st-read:visible, .book-bubble:visible').count(), 0);
+  assert.equal(await page.locator('.book-bubble:visible').count(), 0);
+  assert.deepEqual(await extraTop(), []);
 }
 
 async function list(title, first) {
@@ -606,7 +611,6 @@ async function scienceBook(openMic) {
   try {
     await enter('认识空气', local.base, openMic);
     if (openMic) {
-      await page.locator('#st-read').waitFor();
       await page.locator('#cv-hold[aria-pressed=true]').tap();
       await page.locator('#cv-hold[aria-pressed=false]').waitFor();
       assert.ok(!await reader.isVisible());
@@ -614,6 +618,7 @@ async function scienceBook(openMic) {
       await teacher.tap();
       await page.locator('#cv-hold[aria-pressed=true]').waitFor();
       assert.ok(!await reader.isVisible());
+      assert.deepEqual(await extraTop(), [], '一直听时顶栏没有朗读');
     } else {
       await teacher.tap();
       await reader.waitFor();
@@ -627,7 +632,7 @@ async function scienceBook(openMic) {
       await shot('科学-读完');
     }
     await leave();
-    console.log(engine, openMic ? '科学一直听开关麦和顶栏朗读通过' : '科学朗读和读完接下一栏通过');
+    console.log(engine, openMic ? '科学一直听开关麦、顶栏没有朗读通过' : '科学朗读和读完接下一栏通过');
   } finally {
     if (page && !page.isClosed()) { await shot('科学-排查'); await page.close(); }
     await local.close();

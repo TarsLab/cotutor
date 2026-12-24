@@ -2,12 +2,13 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
+import { illustrationTask } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
-import { pageGroups, pageNumber, SQUARES_ZONE, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
+import { pageGroups, pageNumber, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
@@ -16,7 +17,8 @@ import type { GridSession } from './protocol.ts';
 export function pageHelp(part: PagePart, progress: SquareProgress, remember: (cell: string, p: SquareProgress) => void) {
   if (progress.phase === 'write' || progress.phase === 'submitted') return;
   // 翻卡另出一轮，蛋糕题由孩子自拟。跟过例题不表示看过自己这题的得数。
-  if (part.zone === '74-2' || part.zone === '79-1.3' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
+  const task = illustrationTask(part.zone);
+  if (task === 'cards' || task === 'cake' || reviewPlan(part.zone)?.task === 'cube' || divisionPlan(part.zone)?.layout === 'game') {
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, { phase: 'group' });
     return;
   }
@@ -127,15 +129,14 @@ function gradeFor(url: string, refresh: () => void) {
 }
 
 export type Grade = ReturnType<ReturnType<typeof gradeFor>['snapshot']>;
-export function pageGrades(url: string, questions: { zone: string }[], squares: boolean, refresh: () => void) {
+export function pageGrades(url: string, questions: { zone: string }[], refresh: () => void) {
   const controllers = new Map<string, ReturnType<typeof gradeFor>>();
   let active = false;
-  function add(zone: string, enabled: boolean) {
+  for (const { zone } of questions) {
+    const enabled = bookPlan(zone)?.groups.length !== 0;
     if (enabled) active = true;
     controllers.set(zone, gradeFor(enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh));
   }
-  add(SQUARES_ZONE, squares);
-  for (const { zone } of questions) add(zone, bookPlan(zone)?.groups.length !== 0);
   const load = () => {
     if (!url || !active) return;
     const controller = new AbortController();
@@ -157,10 +158,10 @@ export function pageGrades(url: string, questions: { zone: string }[], squares: 
 }
 
 export function usePageGrades(session: GridSession | undefined, base: string | undefined, revision: string | undefined,
-  questions: { zone: string }[], squares: boolean) {
+  questions: { zone: string }[]) {
   const url = session && base && revision ? '/api/kid/textbook/grid-grade?' + new URLSearchParams({ ...session, base, revision }) : '';
   const [, refresh] = useReducer(n => n + 1, 0);
-  const grades = useMemo(() => pageGrades(url, questions, squares, refresh), [url, questions, squares]);
+  const grades = useMemo(() => pageGrades(url, questions, refresh), [url, questions]);
   useEffect(grades.load, [grades]);
   return grades.snapshot();
 }

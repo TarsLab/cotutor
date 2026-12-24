@@ -3,7 +3,7 @@
  * 图、落点、滑动路线都按同一画幅缩放。只画本次示范，不读写孩子的答案。
  */
 import {
-  LOTUS_FACTORS, LOTUS_PRODUCTS, columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
+  columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
@@ -110,25 +110,25 @@ function Week({ weeks, step, fraction }: Scene<'week'>) {
   </>;
 }
 
-function Lotus({ index, step, fraction }: Scene<'lotus'>) {
-  const flower = LOTUS_PRODUCTS.indexOf(LOTUS_FACTORS[index] * 7);
+function Lotus({ index, step, fraction, factor, leaves, flowers }: Scene<'lotus'>) {
+  const flower = flowers.indexOf(leaves[index] * factor);
   const x = lotusX(index), t = step > 1 ? 1 : step === 1 ? fraction : 0;
   return <>
     <path d={'M' + x + ' 225L' + mix(x, lotusX(flower), t) + ' ' + mix(225, 102, t)} stroke={green} strokeWidth="6" strokeLinecap="round"/>
-    {LOTUS_PRODUCTS.map((value, i) => <g key={i} transform={at(lotusX(i), 80)}>
+    {flowers.map((value, i) => <g key={i} transform={at(lotusX(i), 80)}>
       <path d="M0 25Q-46 33 -62 -18Q-34 -14 0 -2Q34 -14 62 -18Q46 33 0 25" fill="#ffd6d1"/>
       <path d="M0 32Q-51 24 0 -59Q51 24 0 32" fill={i === flower && step > 1 ? '#ff859b' : '#ffb8c5'}/>
       <text y="12" fill="#752544" fontSize="32">{value}</text>
       <g transform="translate(0 166)">
         <path d="M-70 1C-71 -37 69 -40 70 0Q70 26 10 31L-2 16L-5 31Q-66 30 -70 1" fill={index === i ? '#87dabc' : '#d6efda'}/>
-        <text y="11" fill="#145744" fontSize="29">7 × {LOTUS_FACTORS[i]}</text>
+        <text y="11" fill="#145744" fontSize="29">{factor} × {leaves[i]}</text>
       </g>
     </g>)}
   </>;
 }
 
-function Cards({ step }: { step: number }) {
-  return <>{[5, 7].map((value, i) => <g key={i} transform={at(295 + 210 * i, 158)}>
+function Cards({ step, example }: Scene<'cards'>) {
+  return <>{example.map((value, i) => <g key={i} transform={at(295 + 210 * i, 158)}>
     <rect x="-79" y="-102" width="158" height="212" rx="21" fill="#d1e0eb"/>
     <rect x="-79" y="-104" width="158" height="208" rx="21" fill={i < step ? '#fffdf5' : '#3875a5'} stroke="#357493" strokeWidth="3"/>
     {i < step ? <text y="33" fontSize="100" fill={ink}>{value}</text> : <>
@@ -138,7 +138,7 @@ function Cards({ step }: { step: number }) {
   </g>)}</>;
 }
 
-function Petals({ factor, step }: Scene<'petals'>) {
+function Petals({ factor, center, step }: Scene<'petals'>) {
   return <>
     {range(9).map(i => {
       const [x, y] = petalPoint(i + 1, 122), selected = i + 1 === factor && step > 0;
@@ -153,8 +153,8 @@ function Petals({ factor, step }: Scene<'petals'>) {
       </g>;
     })}
     <circle cx="400" cy="164" r="37" stroke="#c85e74" strokeWidth="2" fill="#fff"/>
-    <text x="400" y="174" fontSize="28" fill="#b24138">9×</text>
-    {step > 1 && <text x={petalPoint(factor, 135)[0]} y={petalPoint(factor, 135)[1] + 9} fontSize="28" fill="#632036">{9 * factor}</text>}
+    <text x="400" y="174" fontSize="28" fill="#b24138">{center}×</text>
+    {step > 1 && <text x={petalPoint(factor, 135)[0]} y={petalPoint(factor, 135)[1] + 9} fontSize="28" fill="#632036">{center * factor}</text>}
   </>;
 }
 
@@ -225,7 +225,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
     case 'columns': return <Columns {...picture} step={step} fraction={fraction}/>;
     case 'week': return <Week {...picture} step={step} fraction={fraction}/>;
     case 'lotus': return <Lotus {...picture} step={step} fraction={fraction}/>;
-    case 'cards': return <Cards step={step}/>;
+    case 'cards': return <Cards {...picture} step={step} fraction={fraction}/>;
     case 'petals': return <Petals {...picture} step={step} fraction={fraction}/>;
     case 'objects': return <Objects {...picture} step={step} fraction={fraction}/>;
     case 'array': case 'machine': case 'formula':

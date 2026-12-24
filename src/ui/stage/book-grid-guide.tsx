@@ -1,5 +1,5 @@
 /**
- * 人教数学二上第 76 页三图，覆盖当前小问的印刷图。每次只留一个可动的提示，
+ * 方格三图，覆盖当前小问的印刷图。每次只留一个可动的提示，
  * 原图和手指按同一个格坐标缩放。数排、平移、切拼都结束后由课本指回这幅图的括号。
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';

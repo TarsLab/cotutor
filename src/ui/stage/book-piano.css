@@ -1,22 +1,22 @@
 /* 琴键题引导时数一组、展开七组并逐步列式。完整答卷的示范和手写共用 piano-paper.css。 */
-.bk-page-guide[data-zone="76-1.2"] {
+.bk-page-guide[data-illustration="keys"] {
   --piano-field:min(31vh, 268px);
   --piano-note:min(4vh, 34px);
   --piano-footer:52px;
   inset:0; display:flex; box-sizing:border-box; padding:16px 0 max(14px, env(safe-area-inset-bottom));
   color:#173e48; background:#fff; touch-action:pan-y;
 }
-.bk-page-guide[data-zone="76-1.2"] .bk-page-art {
+.bk-page-guide[data-illustration="keys"] .bk-page-art {
   box-sizing:border-box; width:min(84vw, 1040px); height:auto; margin:auto; text-align:center;
   display:flex; align-items:stretch; padding-bottom:calc(var(--piano-note) + var(--piano-footer));
 }
-.bk-page-guide[data-zone="76-1.2"] .bk-page-exit:not(.bk-page-close) { top:14px; }
+.bk-page-guide[data-illustration="keys"] .bk-page-exit:not(.bk-page-close) { top:14px; }
 .bk-piano {
   display:block; width:100%; color:#173e48; font:600 clamp(21px, min(3.1vw, 4.1vh), 33px)/1.35 -apple-system, sans-serif;
   font-variant-numeric:tabular-nums; white-space:nowrap;
 }
 .bk-piano-question {
-  display:flex; align-items:flex-start; justify-content:center; gap:.65em; margin-bottom:min(2.75vh, 28px);
+  white-space:pre-line; display:flex; align-items:flex-start; justify-content:center; gap:.65em; margin-bottom:min(2.75vh, 28px);
   font:500 clamp(15px, min(2.6vw, 3.45vh), 28px)/1.45 -apple-system, sans-serif;
 }
 .bk-piano-number {
@@ -50,7 +50,7 @@
   @keyframes bk-piano-expand { from { opacity:.35; } }
 }
 @media (max-height:640px) {
-  .bk-page-guide[data-zone="76-1.2"] {
+  .bk-page-guide[data-illustration="keys"] {
     --piano-field:min(30vh, 50vw); --piano-note:24px; --piano-footer:44px;
     padding-block:12px max(6px, env(safe-area-inset-bottom));
   }
@@ -62,12 +62,12 @@
   .bk-page-piano { height:25vh; }
 }
 @media (max-width:640px) {
-  .bk-page-guide[data-zone="76-1.2"] .bk-page-art { width:92vw; }
+  .bk-page-guide[data-illustration="keys"] .bk-page-art { width:92vw; }
   .bk-piano { font-size:clamp(17px, 5.2vw, 23px); }
   .bk-piano-question { white-space:normal; gap:.25em; font-size:clamp(13px, 4vw, 18px); }
   .bk-piano .bk-piano-row, .bk-piano .bk-piano-labels { column-gap:.38em; }
   .bk-page-piano { height:min(43vw, 28vh); }
 }
 @media (max-width:640px) and (orientation:portrait) {
-  .bk-page-guide[data-zone="76-1.2"] { --piano-field:min(45vw, 31vh); padding-top:64px; }
+  .bk-page-guide[data-illustration="keys"] { --piano-field:min(45vw, 31vh); padding-top:64px; }
 }

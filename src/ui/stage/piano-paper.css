@@ -1,5 +1,5 @@
 /* 琴键示范和孩子的原笔共用版式。只让题干、答句给侧边工具让位，列式白纸铺到两端。 */
-.bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] {
+.bk-answer-paper.bk-piano-paper-mode[data-illustration="keys"] {
   --piano-gutter:max(124px,11vw);
   --piano-edge:1.6vw;
   --piano-gap:1vw;
@@ -63,21 +63,21 @@
 .kt-hand-left .bk-piano-sheet .bk-page-note { left:auto; right:0; }
 .bk-piano-demo .bk-page-note { display:flex; flex-direction:column; align-items:center; gap:4px; }
 @media (max-width:800px), (orientation:portrait) {
-  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] { --piano-gap:1.8vw; }
+  .bk-answer-paper.bk-piano-paper-mode[data-illustration="keys"] { --piano-gap:1.8vw; }
   .bk-piano-stem { padding-top:2vw; }
   .bk-piano-paper .bk-piano-question { font-size:clamp(17px,2.95vw,25px); }
   .bk-piano-paper .bk-piano-question br { display:block; }
   .bk-piano-keys { width:min(86%,95vh); }
 }
 @media (orientation:portrait) {
-  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] { --piano-gap:3.3vw; }
+  .bk-answer-paper.bk-piano-paper-mode[data-illustration="keys"] { --piano-gap:3.3vw; }
   .bk-piano-stem { padding-top:3vw; }
   .bk-piano-paper .bk-piano-question { font-size:3.1vw; line-height:1.5; }
   .bk-piano-keys { width:100%; }
   .bk-piano-sheet .bk-page-note { top:16vw; }
 }
 @media (max-width:640px), (max-height:465px) {
-  .bk-answer-paper.bk-piano-paper-mode[data-zone="76-1.2"] {
+  .bk-answer-paper.bk-piano-paper-mode[data-illustration="keys"] {
     --piano-gutter:88px; --piano-edge:9px; --piano-gap:min(14px,2vh);
   }
   .bk-piano-stem { padding-top:var(--piano-gap); }

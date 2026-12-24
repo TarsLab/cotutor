@@ -1,7 +1,8 @@
 /**
- * 二上第 76 页琴键题。跟做和手写共用题干和琴键，数过的量逐步拼成算式。
+ * 琴键题。跟做和手写共用题干和琴键，数过的量逐步拼成算式。
  * 答卷只取未标数的七组键，留给孩子在图上自己做记号。
  */
+import { illustrationPlan } from '../../schema/book-illustration.ts';
 import type { PageFrame } from '../../schema/book-page-steps.ts';
 import { keyboardSize, type PageSwipe } from './book-page-gesture.ts';
 import { TouchCue } from './book-touch-cue.tsx';
@@ -41,14 +42,15 @@ function Keyboard({ all, countingBlack, count, hint, expanding, paper }: {
   </svg>;
 }
 
-export function PianoHeading({ paper, onGuide, medal }: { paper?: boolean; onGuide?(): void; medal?: boolean }) {
+export function PianoHeading({ zone, paper, onGuide, medal }: { zone: string; paper?: boolean; onGuide?(): void; medal?: boolean }) {
+  const { heading, badge } = illustrationPlan(zone)!;
   return (
     <span className="bk-piano-question">
       {onGuide
         ? <button type="button" className="bk-paper-number" data-medal={medal} onClick={onGuide}
-            aria-label={medal ? '第 2 题，已获得勋章，跟着老师学' : '第 2 题，跟着老师学'}>2</button>
-        : <span className={paper ? 'bk-paper-number' : 'bk-piano-number'}>2</span>}
-      <span>一组钢琴键有 7 个白键、5 个黑键。<br/>7 组分别有多少个白键、多少个黑键？</span>
+            aria-label={'第 ' + badge + ' 题，' + (medal ? '已获得勋章，' : '') + '跟着老师学'}>{badge}</button>
+        : <span className={paper ? 'bk-paper-number' : 'bk-piano-number'}>{badge}</span>}
+      <span>{heading.replace('。', '。\n').trim()}</span>
     </span>
   );
 }
@@ -57,7 +59,7 @@ export function PaperKeys() {
   return <Keyboard all countingBlack={false} count={0} expanding={false} paper/>;
 }
 
-export function Piano({ frame, fraction: swipe, hint }: Lesson) {
+export function Piano({ zone, frame, fraction: swipe, hint }: Lesson & { zone: string }) {
   // step 是已经完成的动作数。老师接着念时，保留刚滑完的那排键。
   const action = 'direction' in frame;
   const track = frame.step - (action ? 0 : 1);
@@ -68,7 +70,7 @@ export function Piano({ frame, fraction: swipe, hint }: Lesson) {
   const counted = all && count ? count : null;
   const multiply = frame.step === 3;
   return <span className="bk-piano">
-    <PianoHeading/>
+    <PianoHeading zone={zone}/>
     <Keyboard all={all} countingBlack={countingBlack} count={count} hint={hint} expanding={all && !!action}/>
     <span className="bk-page-equation">
       <span className="bk-piano-labels" aria-hidden="true">

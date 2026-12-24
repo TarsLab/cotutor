@@ -58,15 +58,17 @@ import { BookExplanationLayer, GuideEntry, drawGuideFrame, guideFit, guideFitBot
 import { paperBox, paperOffset, photoStripSpace, restorePhotoY } from '../../board/photo-strip.ts';
 import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../board/strip.ts';
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
-import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
+import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { illustrationInk, illustrationTask } from '../../schema/book-illustration.ts';
+import { decodeOral, lessonExtras, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { connectionPlan, attachedCell, multiplesPlan, studyPlan } from '../../schema/book-activity.ts';
-import { practicePage, joinEquations, type WritingCell, PageMarks, firstUnpassed, pageQuestionBox } from './book-practice-page.tsx';
+import { currentSquares, firstUnpassed, gridSeriesKeys, pageQuestionBox, practicePage } from './book-practice-questions.ts';
+import { joinEquations, type WritingCell, PageMarks } from './book-practice-page.tsx';
 import { equationPaths } from './blank-box.ts';
 import { LessonGuide } from './book-lesson-guide.tsx';
 import type { PaperPlace } from './book-paper-desk.ts';
@@ -80,7 +82,7 @@ import { GridVoice } from './book-grid-voice.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
-import { GridPractice, GridMore, gridPrediction, gridSeriesKeys } from './book-grid-practice.tsx';
+import { GridPractice, GridMore, gridPrediction } from './book-grid-practice.tsx';
 import { drawGardenMarks } from './book-garden.tsx';
 import { drawMarkInk } from './book-mark.tsx';
 import type { BookInkEdit, BookCutAction, BookGridTool, BookMathTool, BookGuidePosition, BookPractice } from '../../schema/index.ts';
@@ -1623,16 +1625,16 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     ? geo.current?.guides : undefined;
   const practiceZones = geo.current?.practiceZones;
   const available = useMemo(() => guides?.filter(g => practiceZones?.includes(g.id)), [guides, practiceZones]);
-  const squares = squareLesson(available, tools);
-  const questions = useMemo(() => available ? practicePage(available) : [], [available]);
+  const questions = useMemo(() => available ? practicePage(available, tools) : [], [available, tools]);
+  const squares = currentSquares(questions, question, pad?.id);
   // 只拦下已经配齐题号、讲解和答卷的题。即使某一步没给题图划热点，也不能落回普通点读。
   const onExercise = (x: number, sceneY: number) => {
     const contains = ({ box: [l, t, r, b], top, sy }: BookGuideArea) =>
       x >= l && x <= r && sceneY >= top + t * sy && sceneY <= top + b * sy;
-    return (squares && contains(squares.area)) || questions.some(q => contains(q.area));
+    return questions.some(q => contains(q.area));
   };
-  const squareAt = squareIndex(question, squares);
-  const squareTutor = squares || questions.length ? gridSession?.tutor : undefined;
+  const squareAt = squares && cutKey ? squares.keys.indexOf(cutKey) : -1;
+  const squareTutor = questions.length ? gridSession?.tutor : undefined;
   const [voice, setVoice] = useState<GridVoice>();
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
@@ -1644,7 +1646,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
   const follow = squareAt >= 0 && series && voice && squares ? { tool: series, voice, squares } : undefined;
   const squarePad = !!pad && !!squares?.cells.includes(pad.id);
-  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions, !!squares);
+  const grades = usePageGrades(gridSession, page?.id, geo.current?.revision, questions);
   const groupEl = useRef<HTMLDivElement>(null);
   const [learning, setLearning] = useState<{ key: string; past?: number[] }>();
   const viewed = useRef<{ key: string; progress: SquareProgress }>();
@@ -1713,12 +1715,11 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     onSquareFocus?.(page.id, true);
     return () => onSquareFocus?.(page.id, false);
   }, [geoKey, page?.id, squareTop, onSquareFocus]);
-  const grading = grades[SQUARES_ZONE];
   const squareIndexNow = squarePad && squares ? squares.cells.indexOf(writingCell) : squareAt;
   const squareCell = part ? pad ? writingCell : paperPlace && part.cells.includes(paperPlace.cell) ? paperPlace.cell : part.cells[0] ?? part.key : squares?.cells[squareIndexNow];
   const squareKey = part?.key ?? squares?.keys[squareIndexNow];
   const squareBottom = focusArea && focusArea.top + focusArea.sy * focusArea.box[3];
-  const remember = selected ? grades[selected.zone].remember : grading.remember;
+  const remember = focusArea && grades[focusArea.id].remember;
   // 回翻板书只改变提问时所指的图。保留进度和独立答题记录，不重复写入已示范的格子。
   const reportSquare = useCallback((progress: SquareProgress) => {
     if (!page || !squareCell || !squareKey || squareTop === undefined || squareBottom === undefined) return;
@@ -1726,7 +1727,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     onSquareProgress?.({ page: page.id, key: squareKey, square: { cell: squareCell, ...progress }, top: squareTop, bottom: squareBottom });
   }, [page?.id, squareCell, squareKey, squareTop, squareBottom, onSquareProgress]);
   const squareProgress = useCallback((progress: SquareProgress) => {
-    if (!squareCell) return;
+    if (!squareCell || !remember) return;
     if (part) pageHelp(part, progress, remember);
     else remember(squareCell, progress);
     const last = viewed.current;
@@ -1751,8 +1752,13 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const written = (zone: string) => {
     const q = questions.find(q => q.zone === zone);
     if (!q) return false;
-    const more = zone === PIANO_ZONE ? [PIANO_MARKS, PIANO_WORK] : q.groups.flatMap((_, i) => lessonExtras(zone, i).slice(1));
-    if (zone === '79-1.3') more.push(CAKE_QUESTION);
+    const task = illustrationTask(zone);
+    const more = q.groups.flatMap((_, i) => lessonExtras(zone, i).slice(1));
+    if (task === 'keys' || task === 'grid') {
+      const { marks, work } = illustrationInk(zone);
+      more.push(...marks, work);
+    }
+    if (task === 'cake') more.push(illustrationInk(zone).question);
     return [...more, ...q.groups.flat()].some(id => page?.kid.cells?.[id]?.length);
   };
   // 手指轻点在等双击或等书页材料时，新的明确操作优先。
@@ -1782,18 +1788,18 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     viewed.current = undefined;
     if (padCell.current) closePad();
     setPaperPlace(place);
-    if (squares && zone === squares.area.id) {
-      const next = squares.cells.findIndex(id => !grading.passed.includes(id));
-      const i = squarePad ? squareIndexNow : Math.max(0, next);
-      startGuide(zone, Number(squares.keys[i].split('/').at(-1)));
-      return;
-    }
     const q = questions.find(q => q.zone === zone);
     if (!q) return;
+    const current = start !== undefined ? q.parts.find(p => p.start === start) :
+      q.grid && place ? q.parts.find(p => p.cells.includes(place.cell)) : pad && part?.zone === zone ? part : undefined;
+    const entry = current ?? firstUnpassed(q.parts, grades[zone].passed);
+    if (q.grid) {
+      startGuide(zone, entry.start);
+      return;
+    }
     unpickHere(true);
     if (practice) onPractice?.(page.id);
-    const current = start !== undefined ? q.parts.find(p => p.start === start) : pad && part?.zone === zone ? part : undefined;
-    setLearning({ key: (current ?? firstUnpassed(q.parts, grades[zone].passed)).key });
+    setLearning({ key: entry.key });
   };
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
@@ -2342,19 +2348,20 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     }
     if ((example && sy >= exampleTop) || (draft && stripLay && sy >= stripLay.rect[1])) return;
     // 原书括号很小，给指尖留余量。笔尖落在空格外仍可做记号。
-    const cell = cellAt(sx, sy) ?? (!byPen && (squares || questions.length > 0) && cellsHere().find(c => {
-      if (questions.some(q => q.parts.some(p => p.cells.includes(c.id)))) {
+    const cell = cellAt(sx, sy) ?? (!byPen && questions.length > 0 && cellsHere().find(c => {
+      const target = questions.find(q => q.parts.some(p => p.cells.includes(c.id)));
+      if (!target) return false;
+      if (!target.grid) {
         const [l, t, r, b] = c.box;
         const dx = Math.min(9, Math.max(3, (44 / cam.current.s - r + l) / 2));
         const dy = Math.min(12, Math.max(4, (44 / cam.current.s - b + t) / 2));
         return sx >= l - dx && sx <= r + dx && sy >= t - dy && sy <= b + dy;
       }
-      if (!squares?.cells.includes(c.id)) return false;
       const [l, t, r, b] = c.box, margin = Math.max(0, (44 / cam.current.s - b + t) / 2);
       return sx >= l - 16 && sx <= r + 16 && sy >= t - Math.min(13, margin) && sy <= b + margin;
     }));
     if (cell) {
-      if (practice && page && (squares?.cells.includes(cell.id) || questions.some(q => q.groups.flat().includes(cell.id)))) onPractice?.(page.id);
+      if (practice && page && questions.some(q => q.groups.flat().includes(cell.id))) onPractice?.(page.id);
       openPad(cell); return;
     }
     if (padCell.current) closePad();
@@ -2481,7 +2488,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     // 目录上笔、鼠标都当手指(只滚和点一项)
     if (!tocNow.current.on && isPen(e)) {
       // 笔:写画(开放了圈、画);点一下当轻点
-      if (squares || questions.length) cancelBookTap();
+      if (questions.length) cancelBookTap();
       touchId.current = null; gesture.current = null;
       if (pen.current) cancelPen();
       capturePencil(e);
@@ -2891,9 +2898,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const paper = g.base.get(shotArea.page);
       const review = viewed.current?.key === key ? viewed.current.progress.reviewStart : undefined;
       const target = review === undefined ? part : selected?.parts.find(p => p.start === review);
-      const figure = review === undefined ? squareIndexNow : PAGE_STARTS[SQUARES_ZONE].indexOf(review);
-      const hit = ['左图', '中图', '右图'][figure], script = shotArea.script;
-      const box = target ? pageQuestionBox(shotArea, target) : script.grids?.[hit]?.box ?? script.targets?.[hit]?.[0];
+      const script = shotArea.script;
+      const start = review ?? squares?.parts[squareIndexNow]?.start;
+      const hit = start !== undefined ? script.methods[0].steps[start]?.hit : undefined;
+      const box = target ? pageQuestionBox(shotArea, target) : hit ? script.grids?.[hit]?.box ?? script.targets?.[hit]?.[0] : undefined;
       if (!paper?.width || !box) return;
       // 三幅图追问只截当前图和该空的答数，放大格中的同一份笔迹不重复交。
       const input = squarePad || part ? groupEl.current?.querySelector<SVGSVGElement>('svg[data-cell="' + squareCell + '"]') : null;
@@ -2903,7 +2911,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const canvas = document.createElement('canvas');
       canvas.width = 640;
       const h = Math.ceil(height * 600 / width);
-      const piano = part?.zone === PIANO_ZONE ? groupEl.current : null;
+      const piano = part && pageTool(part.zone) === 'keys' ? groupEl.current : null;
       const answer = lessonGuide && groupEl.current ? lessonPaperShot(groupEl.current) : undefined;
       const answerH = answer?.width ? Math.ceil(600 * answer.height / answer.width) : 0;
       canvas.height = h + 40 + (answerH || (piano ? 300 : input ? 200 : 0));
@@ -2914,14 +2922,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       if (answer && answerH) ctx.drawImage(answer, 20, h + 28, 600, answerH);
       else if (piano) {
         // 摘要课页只下发入口的触点。用整架琴的触点对齐圈画，示范没有独立答卷的 ref。
-        const keys = script.targets?.['琴键']?.[0];
+        const keyboard = script.methods[0].steps[0].hit;
+        const keys = keyboard ? script.targets?.[keyboard]?.[0] : undefined;
         const dx = sx * 600 / width, dy = sy * h / height;
-        drawPianoPaper(ctx, piano, h, keys && [
+        drawPianoPaper(ctx, piano, shotArea.id, h, keys && [
           20 + (keys[0] - x + 3) * dx, 20 + (keys[1] - y + 3) * dy,
           (keys[2] - keys[0]) * dx, (keys[3] - keys[1]) * dy,
         ]);
       } else if (input) {
-        const marks = squarePad && groupEl.current?.querySelector<SVGSVGElement>('svg[data-cell="' + SQUARES_MARKS[squareIndexNow] + '"]');
+        const marks = squarePad && groupEl.current?.querySelector<SVGSVGElement>('svg[data-cell="' + illustrationInk(shotArea.id).marks[squareIndexNow] + '"]');
         if (marks) {
           const dx = sx * 600 / width, dy = sy * h / height;
           drawPaperInk(ctx, marks, 20 + 3 * dx, 20 + 3 * dy, (r - x) * dx, (b - y) * dy, false);
@@ -3138,16 +3147,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
             {focusArea && <div className="bk-square-matte" aria-hidden="true" style={{
               top: focusArea.top + focusArea.sy * focusArea.box[1] - 10, height: (focusArea.box[3] - focusArea.box[1]) * focusArea.sy + 18,
             }} />}
-            {!focusArea && !practice && !read?.guide && guideOn && (squares || questions.length > 0) &&
-              <PageMarks questions={questions} ink={page?.kid.cells} squares={squares?.area} written={written}
+            {!focusArea && !practice && !read?.guide && guideOn && questions.length > 0 &&
+              <PageMarks questions={questions} ink={page?.kid.cells} written={written}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
-                earned={zone => zone === squares?.area.id ? grading.medal : grades[zone].medal} />}
+                earned={zone => grades[zone].medal} />}
             {!focusArea && !read?.guide && questions.map(q => q.groups.length > 0 && <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
               earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
-            {squares && !read?.guide && <SquareMedal area={squares.area} earned={grading.medal} count={grading.passed.length} />}
             {notebook && !read?.guide && !draft && geo.current?.guides?.map(g => {
               const key = g.page + '.' + g.id;
-              if (squares?.area === g || questions.some(q => q.area === g) || !notebook.kid.drafts?.[key]?.length) return null;
+              if (questions.some(q => q.area === g) || !notebook.kid.drafts?.[key]?.length) return null;
               const saved = notebook.kid.draftStarts?.[key] ?? 0;
               const start = g.script.methods[0].steps[saved]?.hit ? saved : 0;
               const info = readParts.current.find(pt => pt.info.guide?.id === g.id)?.info;
@@ -3239,13 +3247,14 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         : part && voice && !pad ? <PageGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare} onNext={nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />
-        : follow && !pad ? <SquareLesson script={script} tool={follow.tool} voice={follow.voice} index={squareAt}
+        : follow && !pad ? <SquareLesson key={follow.squares.area.id} zone={follow.squares.area.id} start={follow.squares.parts[squareAt].start}
+          script={script} tool={follow.tool} voice={follow.voice} index={squareAt}
           tools={follow.squares.keys.map(k => tools![k] as BookGridTool)}
           onNext={i => {
             sendCut({ op: 'close' });
-            startGuide(SQUARES_ZONE, PAGE_STARTS[SQUARES_ZONE][i]);
+            startGuide(follow.squares.area.id, follow.squares.parts[i].start);
           }}
-          onReview={i => reviewSquare(i === undefined ? undefined : PAGE_STARTS[SQUARES_ZONE][i])}
+          onReview={i => reviewSquare(i === undefined ? undefined : follow.squares.parts[i].start)}
           onProgress={squareProgress} onAction={sendCut} onClose={closeLesson} />
         : !squarePad && cut?.open && series && question && sheet ? <GridPractice key={savedKey} tool={series} state={cut}
           readonly={readonly} onAction={sendCut} onHint={showHint} onDemo={showDemo} suggestion={read?.suggestion}
@@ -3291,15 +3300,15 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
         {ribbonSheet && undo ? <button type="button" ref={undoEl} className={`bk-rb-undo${undo === 2 ? ' out' : ''}`} onClick={() => { undoStop(); setUndo(0); onBookmarkUndo?.(); }}>{icon('<path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>')}放错了</button> : null}
         {ribbonSheet && tip ? <div className="bk-rb-tip" ref={tipEl} role="status"><b>学校学到这儿</b><span>{ribbonText(bookmark!)}</span></div> : null}
         {phase === 'loading' && <div className="stage-wait">翻课本…</div>}
-        {pad && selected?.zone === PIANO_ZONE && paperCells ? <PianoPad key={pad.id} ref={groupEl} voice={voice}
-          start={pad.id} written={page?.kid.cells} grade={grades[PIANO_ZONE]} place={paperPlace} onGuide={place => learnNumber(PIANO_ZONE, place)}
+        {pad && selected && pageTool(selected.zone) === 'keys' && paperCells ? <PianoPad zone={selected.zone} key={pad.id} ref={groupEl} voice={voice}
+          start={pad.id} written={page?.kid.cells} grade={grades[selected.zone]} place={paperPlace} onGuide={place => learnNumber(selected.zone, place)}
           onWrite={writeInGroup}
           save={(id, strokes) => onCell?.(id, strokes, null, true, true)}
           onSubmit={() => squareProgress({ phase: 'submitted' })} onClose={closePad} />
         : pad && writingZone && focusArea && paperCells ? <LessonPaper key={writingZone} ref={groupEl} voice={voice}
           zone={writingZone} crop={geo.current?.base.get(focusArea.page)} sy={focusArea.sy}
           sizes={geo.current?.blankSizes?.[writingZone]} browse={browsePaper}
-          start={pad.id} cells={paperCells} written={page?.kid.cells} grade={squarePad ? grading : grades[writingZone]}
+          start={pad.id} cells={paperCells} written={page?.kid.cells} grade={grades[writingZone]}
           place={paperPlace} onGuide={place => learnNumber(writingZone, place)}
           groups={selected?.groups ?? [groupIds!]}
           onWrite={writeInGroup} save={(id, strokes) => onCell?.(id, strokes, null, true, true)}

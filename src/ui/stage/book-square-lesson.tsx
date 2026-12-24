@@ -1,16 +1,14 @@
 /**
- * 二上第 76 页三图跟学。点括号后老师从摆法讲到得数，拼成的图和示范留在纸上供回看。
+ * 方格三图跟学。点括号后老师从摆法讲到得数，拼成的图和示范留在纸上供回看。
  * 演示和填空分两次挂载，只通知课本切换，不把示范笔迹或数字交给孩子的写字格。
  */
 import { questionName } from '../../schema/book-division.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import { PAGE_STARTS, questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
+import { questionAnchor, type SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
-import { gridModes as modes } from '../../schema/book-grid-voice.ts';
-import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide, GridPicture } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
 import type { GridVoice } from './book-grid-voice.ts';
@@ -22,30 +20,8 @@ import './book-square-lesson.css';
 
 const names = { rows: '左图', slide: '中图', stair: '右图' };
 
-/** 同样会切拼的其他课本仍按各自讲稿走。按实际作答区绑定，缺一幅图或换了题形就不开。 */
-export function squareLesson(areas?: BookGuideArea[], tools?: Record<string, BookMathTool>) {
-  const area = areas?.find(a => a.page === SQUARES_PAGE && a.id === SQUARES_ZONE);
-  if (!area || !tools) return;
-  const regions = area.regions.filter(r => r.kind === 'write' && r.cell === 'blank').sort((a, b) => a.box[0] - b.box[0]);
-  const keys = Object.keys(tools).filter(k => k.startsWith(area.page + '.' + area.id + '/'))
-    .sort((a, b) => Number(a.split('/').at(-1)) - Number(b.split('/').at(-1)));
-  if (keys.length !== 3 || regions.length !== 3 || modes.some((mode, i) => {
-    const tool = tools[keys[i]], ref = legacyGrid(mode);
-    return regions[i].id !== SQUARES_CELLS[i] || tool.mode !== mode || !('rows' in tool) ||
-      JSON.stringify(tool.rows) !== JSON.stringify(ref.rows) ||
-      (tool.mode === 'slide' && tool.moving.join() !== '1,2') ||
-      (tool.mode === 'stair' && ref.mode === 'stair' &&
-        (tool.shape !== ref.shape || tool.cells.join() !== ref.cells.join() || tool.line.join() !== ref.line.join()));
-  })) return;
-  return { area, keys, cells: regions.map(r => area.page + '.' + r.id) };
-}
-
-export function squareIndex(q: BookPractice | undefined, lesson: ReturnType<typeof squareLesson>) {
-  return q && lesson ? lesson.keys.indexOf(q.page + '.' + q.zone + '/' + q.start) : -1;
-}
-
 interface Props {
-  tool: BookGridTool; voice: GridVoice; script?: BookFollow;
+  zone: string; start: number; tool: BookGridTool; voice: GridVoice; script?: BookFollow;
   index: number; tools: BookGridTool[];
   onNext(index: number): void;
   onReview(index?: number): void;
@@ -76,7 +52,7 @@ function Figure({ tool, live, children }: {
   </div>;
 }
 
-export function SquareLesson({ tool, voice, script, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
+export function SquareLesson({ zone, start, tool, voice, script, index, tools, onNext, onReview, onAction, onProgress, onClose }: Props) {
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
   const past = tools.slice(first, index).map((item, i) => ({
@@ -91,12 +67,12 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
   const current = at === undefined ? undefined : steps[Math.min(at, steps.length - 1)];
   const step = current ? 'sum' : at === -1 ? 'blank' : 'move';
   useEffect(() => {
-    voice.prepare(SQUARES_ZONE, PAGE_STARTS[SQUARES_ZONE][index], 0, script);
+    voice.prepare(zone, start, 0, script);
     onAction({ op: 'open', mode: tool.mode, tool });
     // 再听一遍时从印刷原图开始。服务端对尚未移动过的原图忽略此动作。
     onAction({ op: 'reset' });
     return () => voice.stop();
-  }, [tool, voice, index, script]);
+  }, [zone, start, tool, voice, script]);
 
   useLayoutEffect(() => { if (current) onProgress(current.progress); }, [current, onProgress]);
   useEffect(() => {
@@ -110,7 +86,7 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
   }, [current, voice, finished, index, at, script]);
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  return <section className="bk-square-lesson bk-page-guide bk-answer-paper" aria-label={names[tool.mode] + '，跟老师做'} data-step={step}
+  return <section className="bk-square-lesson bk-page-guide bk-answer-paper" aria-label={names[tool.mode] + '，跟老师做'} data-zone={zone} data-illustration="grid" data-step={step}
     data-phase={current?.progress.phase} data-row={current?.progress.row} data-paused={paused} data-ready={finished}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
@@ -136,7 +112,7 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
 /** 金色弧线逐空增加，题号一直可读。完成后仍在原位置，不挡下一题。 */
 export function SquareMedal({ area, count, earned, total = 3 }: { area: BookGuideArea; count: number; earned: boolean; total?: number }) {
   const plan = bookPlan(area.id);
-  const n = plan && 'badge' in plan ? plan.badge : area.id === '74-2' ? '★' : area.id.slice(-1);
+  const n = plan && 'badge' in plan ? plan.badge : undefined;
   if (!count || !total) return null;
   const [x, top] = questionAnchor(area.id, area.box), y = area.top + area.sy * top;
   return <svg className="bk-square-medal" role="img" data-zone={area.id} aria-label={questionName(area.id) + (earned ? '已通关' : '已完成 ' + count + ' 空')}

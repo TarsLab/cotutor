@@ -14,7 +14,7 @@
 .bk-paper-row + .bk-paper-row { border-top:1px solid #dde7e6; }
 .bk-lesson-stem:empty { display:none; }
 .bk-row-heading { margin:var(--gap) 1vw; }
-.bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-question { flex:0 1 auto; max-height:46%; }
+.bk-lesson-paper[data-illustration="cake"] .bk-lesson-question { flex:0 1 auto; max-height:46%; }
 .bk-lesson-stem,.bk-lesson-answers {
   flex:none; padding-inline:var(--gutter) var(--edge);
 }
@@ -39,8 +39,8 @@
 .bk-lesson-picture .bk-lesson-crop,.bk-lesson-marks,.bk-lesson-links svg {
   position:absolute; inset:0; width:100%; height:100%;
 }
-.bk-lesson-paper[data-zone="74-1.2"] .bk-lesson-picture { --picture-size:31vh; }
-.bk-lesson-paper[data-zone="39-1"] .bk-lesson-picture { --picture-size:21vh; }
+.bk-lesson-paper[data-illustration="calendar"] .bk-lesson-picture { --picture-size:31vh; }
+.bk-lesson-paper[data-illustration="apples"] .bk-lesson-picture { --picture-size:21vh; }
 .bk-lesson-answers { display:grid; gap:var(--gap); }
 .bk-lesson-answers:not(:empty) { padding-block:var(--gap); }
 .bk-lesson-statement,.bk-lesson-gap,.bk-lesson-equation,.bk-lesson-facts > div,.bk-lesson-cards,.bk-lesson-card-answer {
@@ -66,7 +66,7 @@
 .bk-lesson-gap { gap:0; }
 .bk-lesson-gap .bk-blank-target,.bk-grid-answers .bk-blank-target { box-shadow:none; border-radius:7px; }
 .bk-lesson-gap .bk-blank-target { width:var(--blank); }
-:is(.bk-page-equations,.bk-lesson-equation) .bk-blank-target,.bk-lesson-paper[data-zone="79-1.4"] .bk-blank-target {
+:is(.bk-page-equations,.bk-lesson-equation) .bk-blank-target,.bk-lesson-paper[data-illustration="missing"] .bk-blank-target {
   width:var(--blank); box-shadow:inset 0 0 0 1.5px #82969c; border-radius:5px;
 }
 .bk-lesson-paper .bk-blank-target[aria-pressed=true] {
@@ -203,10 +203,10 @@
   .bk-lesson-answers,.kt-hand-left .bk-lesson-answers { padding-inline:5px; }
   .kt-hand-left .bk-lesson-heading { padding-right:8px; }
   .bk-lesson-paper .bk-lesson-stem,.kt-hand-left .bk-lesson-paper .bk-lesson-stem { padding-inline:10px; }
-  .bk-lesson-paper[data-zone="79-1.3"] .bk-lesson-stem { padding-inline:var(--gutter) 10px; }
+  .bk-lesson-paper[data-illustration="cake"] .bk-lesson-stem { padding-inline:var(--gutter) 10px; }
   .bk-lesson-paper .bk-lesson-facts { font-size:clamp(15px,4.35vw,21px); }
   .bk-lesson-paper .bk-grid-answers .bk-blank-target { width:max(44px,12vw); }
-  .bk-lesson-paper[data-zone="79-1.1"] .bk-lesson-flower { width:min(68vw,34vh); }
+  .bk-lesson-paper[data-illustration="petals"] .bk-lesson-flower { width:min(68vw,34vh); }
 }
 
 @media (max-height:465px) {
@@ -218,8 +218,8 @@
   .bk-lesson-paper .bk-lesson-flower { width:38vh; }
   .bk-lesson-picture,.bk-lesson-share,.bk-lesson-cards { margin-top:0; }
   .bk-lesson-share { width:46vh; }
-  .bk-lesson-paper[data-zone="74-1.2"] .bk-lesson-picture { --picture-size:25vh; }
-  .bk-lesson-paper[data-zone="39-1"] .bk-lesson-picture { --picture-size:17vh; }
+  .bk-lesson-paper[data-illustration="calendar"] .bk-lesson-picture { --picture-size:25vh; }
+  .bk-lesson-paper[data-illustration="apples"] .bk-lesson-picture { --picture-size:17vh; }
   .bk-lesson-paper .bk-lesson-picture { --picture-size:17vh; }
 }
 
@@ -243,15 +243,15 @@
 }
 /* 原书的三栏等式可以放在同一排对照。窄屏沿用纵向答卷。 */
 @media (min-width:901px) {
-  .bk-lesson-paper:is([data-zone="39-1"],[data-zone="39-2"]) .bk-lesson-answers {
+  .bk-lesson-paper:is([data-illustration="apples"],[data-illustration="circles"]) .bk-lesson-answers {
     display:flex; flex-wrap:wrap; justify-content:center; column-gap:5vw;
   }
-  .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-question {
+  .bk-lesson-paper[data-illustration="group"] .bk-lesson-question {
     display:grid; grid-template-columns:repeat(3,1fr); align-content:start;
     padding:2vh var(--edge) 0 var(--gutter); font-size:min(2.8vw,34px);
   }
-  .kt-hand-left .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-question { padding-inline:var(--edge) var(--gutter); }
-  .bk-lesson-paper[data-zone="76-1.4"] .bk-paper-row { border:none; }
-  .bk-lesson-paper[data-zone="76-1.4"] .bk-lesson-answers { padding-inline:0; }
-  .bk-lesson-paper[data-zone="76-1.4"] .bk-page-equations { font-size:inherit; }
+  .kt-hand-left .bk-lesson-paper[data-illustration="group"] .bk-lesson-question { padding-inline:var(--edge) var(--gutter); }
+  .bk-lesson-paper[data-illustration="group"] .bk-paper-row { border:none; }
+  .bk-lesson-paper[data-illustration="group"] .bk-lesson-answers { padding-inline:0; }
+  .bk-lesson-paper[data-illustration="group"] .bk-page-equations { font-size:inherit; }
 }

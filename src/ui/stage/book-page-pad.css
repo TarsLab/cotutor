@@ -1,4 +1,4 @@
-/* 数学答卷根层。第 76 页的方格与答案同列，转屏仍然能点到每一个空。 */
+/* 数学答卷根层。三图题的方格与答案同列，转屏仍然能点到每一个空。 */
 .bk-page-pad {
   position:absolute; inset:0; z-index:5; background:white; color:#173e48; box-sizing:border-box;
   overscroll-behavior:contain; user-select:none; -webkit-user-select:none; font-variant-numeric:tabular-nums;
@@ -14,10 +14,10 @@
 .bk-page-equations { display:grid; justify-content:center; gap:1.2vh; }
 .bk-page-equations div { justify-content:flex-start; gap:.3em; min-height:var(--blank); }
 .bk-page-numbers { flex-wrap:wrap; gap:1.5vh 0; font-size:clamp(18px,2.6vw,32px); }
-.bk-lesson-paper[data-zone="76-1.1"] .bk-lesson-facts { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:min(2.9vw,36px); }
-.bk-lesson-paper[data-zone="76-1.5"] .bk-blank-target { width:max(44px,5.6vw); }
+.bk-lesson-paper[data-illustration="fact"] .bk-lesson-facts { grid-template-columns:repeat(4,minmax(0,1fr)); font-size:min(2.9vw,36px); }
+.bk-lesson-paper[data-illustration="jump"] .bk-blank-target { width:max(44px,5.6vw); }
 @media (max-width:840px) {
-  .bk-lesson-paper[data-zone="76-1.1"] .bk-lesson-facts { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:clamp(17px,4vw,28px); }
+  .bk-lesson-paper[data-illustration="fact"] .bk-lesson-facts { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:clamp(17px,4vw,28px); }
 }
 @media (max-height:465px) {
   .bk-page-equations { font-size:20px; }

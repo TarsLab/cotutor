@@ -12,6 +12,7 @@ import { practiceFields, practiceGroups, practiceTasks } from './book-practice.t
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
 import { divisionPositions, studyTasks } from './book-study.ts';
+import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
@@ -99,6 +100,26 @@ export const PaperOperationSchema = z.discriminatedUnion('kind', [
 });
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
+const illustrated = {
+  ...headed, layout: z.literal('illustration'), printed: z.int().positive(),
+  headings: z.array(name).min(1).max(2),
+  pictures: z.array(figure.picture.nullable()).min(1).max(2).optional(),
+};
+// 原题面与教具参数一起交付。乘数空位只印等式，不能把求出的数写进公开索引。
+const illustration = z.discriminatedUnion('task', [
+  z.strictObject({ ...illustrated, task: z.enum(['apples', 'circles', 'brushes', 'keys', 'grid', 'objects', 'cake']) }),
+  z.strictObject({ ...illustrated, task: z.literal('products'), facts: z.array(pair).length(6) }),
+  z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(5), count.max(5)]) }),
+  z.strictObject({ ...illustrated, task: z.literal('links'), factor: count, leaves: z.array(count).length(5),
+    flowers: z.array(quantity.max(81)).length(5) }),
+  z.strictObject({ ...illustrated, task: z.literal('cards'), card: pair, example: pair }),
+  z.strictObject({ ...illustrated, task: z.literal('fact'), facts: z.array(pair).length(12) }),
+  z.strictObject({ ...illustrated, task: z.literal('group'),
+    pairs: z.array(z.tuple([count.max(8), count.min(2).max(8)])).length(3) }),
+  z.strictObject({ ...illustrated, task: z.literal('jump'), jumps: z.array(z.tuple([quantity, z.int().min(-9).max(9)])).length(2) }),
+  z.strictObject({ ...illustrated, task: z.literal('petals'), factor: count }),
+  z.strictObject({ ...illustrated, task: z.literal('missing'), equations: z.array(name).length(6) }),
+]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
     groups: z.array(z.array(name).min(1).max(7)).max(3), notes: z.array(name).min(1).max(10).optional(),
@@ -152,7 +173,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     facts: z.array(z.tuple([z.int().min(1).max(81), count])).min(1).max(4), gaps: z.array(name).min(1).max(4) }),
   z.strictObject({ ...figure, layout: z.literal('baskets') }),
   z.strictObject({ ...figure, layout: z.literal('dotFacts') }),
-]);
+]).or(illustration);
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
 type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
 
@@ -183,6 +204,10 @@ export function activityProblems(q: Item): string[] {
   const method = q.explanation?.methods[0], teaching = q.teacher?.teaching;
   if (!method || !teaching || !q.teacher?.prep?.some(p => p.method === method.id)) return ['互动题缺少主讲法或逐问备课'];
   const errors: string[] = [];
+  if (a.layout === 'illustration') {
+    const issue = illustrationProblem(a);
+    if (issue) errors.push(issue);
+  }
   const starts = method.steps.filter((s, i) => !i || s.hit);
   if (starts.length !== a.fields.length || starts.length !== teaching.parts.length ||
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))

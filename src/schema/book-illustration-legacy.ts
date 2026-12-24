@@ -1,0 +1,30 @@
+/**
+ * 第 37 版及更早的 custom 只有格序。仅在装入旧包时补齐旧版公开题面，
+ * 不借用新索引里的参数，避免更新题面后把旧版误判为兼容。新题只写逐题稿。
+ */
+import type { GuideActivity } from './book-activity-source.ts';
+
+type Details<T> = T extends { layout: 'illustration' } ? Omit<T, 'groups' | 'fields'> : never;
+const original: Record<string, Details<GuideActivity>> = {
+  '39-1': {heading: '看图填空，列出算式。', badge: '1', layout: 'illustration', task: 'apples', printed: 39, headings: ['把苹果平均分给两只小熊。', '把这些苹果每 2 个装一袋。'], pictures: [null, ['小熊和苹果', 292, 126, 730, 236]]},
+  '39-2': {heading: '看图填空，列出算式。', badge: '2', layout: 'illustration', task: 'circles', printed: 39, headings: ['圈一圈，填一填。', '把圆片平均分成 3 份。'], pictures: [['草莓', 215, 404, 795, 495], null]},
+  '39-3': {heading: '看图填空，列出算式。', badge: '3', layout: 'illustration', task: 'brushes', printed: 39, headings: ['把牙刷装进盒子里。', '把牙刷平均装进盒子里。'], pictures: [['牙刷', 158, 679, 759, 769], ['牙刷', 158, 679, 759, 769]]},
+  '74-1.1': {heading: '你用的是哪句口诀？', badge: '1', layout: 'illustration', task: 'products', printed: 74, headings: ['你用的是哪句口诀？'], facts: [[7, 4], [5, 7], [7, 6], [4, 7], [7, 5], [6, 7]]},
+  '74-1.2': {heading: '看月历，列式计算。', badge: '2', layout: 'illustration', task: 'calendar', printed: 74, headings: ['2 个星期有多少天？', '3 个星期有多少天？'], pictures: [['月历', 148, 224, 381, 403], ['月历', 148, 224, 381, 403]], weeks: [2, 3]},
+  '74-1.3': {heading: '连一连。', badge: '3', layout: 'illustration', task: 'links', printed: 74, headings: ['连一连。'], factor: 7, leaves: [6, 3, 4, 2, 5], flowers: [21, 42, 35, 28, 14], pictures: [['连线区', 225, 531, 823, 599]]},
+  '74-2': {heading: '翻到这两张卡片，你会说哪句口诀？', badge: '★', layout: 'illustration', task: 'cards', printed: 74, headings: ['翻到这两张卡片，你会说哪句口诀？'], card: [4, 7], example: [5, 7]},
+  '76-1.1': {heading: '算一算。', badge: '1', layout: 'illustration', task: 'fact', printed: 76, headings: ['算一算。'], facts: [[7, 2], [5, 7], [6, 7], [5, 8], [4, 7], [7, 7], [3, 8], [8, 8], [7, 3], [7, 6], [8, 5], [8, 4]]},
+  '76-1.2': {heading: '一组钢琴键有 7 个白键、5 个黑键。7 组分别有多少个白键、多少个黑键？', badge: '2', layout: 'illustration', task: 'keys', printed: 76, headings: ['一组钢琴键有 7 个白键、5 个黑键。7 组分别有多少个白键、多少个黑键？']},
+  '76-1.3': {heading: '每个图中有多少个小正方形？说一说你是怎样算的。', badge: '3', layout: 'illustration', task: 'grid', printed: 76, headings: ['每个图中有多少个小正方形？说一说你是怎样算的。']},
+  '76-1.4': {heading: '三个算式的得数相等，□ 里应填几？', badge: '4', layout: 'illustration', task: 'group', printed: 76, headings: ['三个算式的得数相等，□ 里应填几？'], pairs: [[6, 3], [7, 5], [8, 7]]},
+  '76-1.5': {heading: '找规律，填一填。', badge: '5', layout: 'illustration', task: 'jump', printed: 76, headings: ['找规律，填一填。'], jumps: [[21, 7], [64, -8]], pictures: [['上行', 148, 829, 656, 856], ['下行', 148, 870, 881, 897]]},
+  '79-1.1': {heading: '算一算，写在花瓣上。', badge: '1', layout: 'illustration', task: 'petals', printed: 79, headings: ['算一算，写在花瓣上。'], factor: 9, pictures: [['乘法花', 364, 150, 592, 311]]},
+  '79-1.2': {heading: '看图列式计算。', badge: '2', layout: 'illustration', task: 'objects', printed: 79, headings: ['看图列式计算。'], pictures: [['七巧板小鱼', 212, 371, 790, 453], ['积木', 225, 495, 787, 588]]},
+  '79-1.3': {heading: '先提出一个用乘法解决的问题，再写出算式。', badge: '3', layout: 'illustration', task: 'cake', printed: 79, headings: ['先提出一个用乘法解决的问题，再写出算式。'], pictures: [['蛋糕', 154, 639, 907, 712]]},
+  '79-1.4': {heading: '填一填。', badge: '4', layout: 'illustration', task: 'missing', printed: 79, headings: ['填一填。'], equations: ['9×_=63', '3×_=21', '_×7=56', '_×6=36', '5×_=40', '_×8=72']},
+};
+
+export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
+  if (activity.layout !== 'custom' || !Object.hasOwn(original, zone)) return activity;
+  return { ...activity, ...original[zone] };
+}

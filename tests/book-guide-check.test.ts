@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkedActivityIndex } from '../src/memory/textbook-activity-index.ts';
+import { combineGuideUnits } from '../src/memory/textbook-guide-pack.ts';
 import { installZonePack } from '../src/memory/textbook-install.ts';
 import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/lib/textbook.ts';
@@ -13,6 +14,25 @@ import type { PackedZone } from '../src/schema/index.ts';
 const sample = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(await readFile(sample, 'utf8'));
 const c = pack.content;
+
+// 本地编稿把讲解追加到已有题区，会员端先解析各单元再合包，解析会改变 JSON 字段顺序。
+const unit = structuredClone(pack);
+function appendScript(q: PackedZone) {
+  if (q.explanation) {
+    const script = q.explanation;
+    delete q.explanation;
+    q.explanation = script;
+  }
+  q.children?.forEach(appendScript);
+}
+for (const page of unit.content.pages) page.zones.forEach(appendScript);
+unit.sha256 = jsonDigest(unit.content);
+const downloaded = parseZonePack(JSON.stringify(unit));
+assert.deepEqual(downloaded.content, unit.content);
+const combine = (u: typeof pack) => combineGuideUnits([u], c.source.sha256, c.extractor, c.revision);
+const localBook = combine(unit), memberBook = combine(downloaded);
+assert.equal(localBook.sha256, memberBook.sha256, '本地和会员安装同一修订不能产生不同的摘要');
+assert.equal(JSON.stringify(localBook), JSON.stringify(memberBook));
 const questions: PackedZone[] = [];
 function visit(q: PackedZone) {
   if (q.teacher?.activity) questions.push(q);

@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { followProblems } from '../schema/book-follow.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { GuideSourceSchema, explanationProblems, prepProblems, teachingProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, teachingProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
 export function guideAnchor(page: PackedPage, zone: PackedZone): string {
@@ -88,7 +88,8 @@ export function combineGuideUnits(
         throw new Error('多个单元交付了冲突的页：' + page.page);
     }
   }
-  const content = { ...first, revision, pages: [...pages.values()].sort((a, b) => a.page - b.page) };
+  // 本地编稿追加的字段与下载后重新解析的字段可能顺序不同。合包后按同一契约排列再计算整册摘要。
+  const content = ZonePackContentSchema.parse({ ...first, revision, pages: [...pages.values()].sort((a, b) => a.page - b.page) });
   checkCoverage(content);
   return { v: 4 as const, sha256: jsonDigest(content), content };
 }

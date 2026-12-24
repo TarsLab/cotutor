@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { pageLayout } from '../src/schema/book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE, pageParts } from '../src/schema/book-squares.ts';
 
 function route(zone: string, start = 0) {
@@ -30,16 +30,16 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   const parts = pageParts(zone);
   assert.equal(starts.length, plan.fields.length, zone);
   if ('sequence' in plan) assert.deepEqual(order, plan.sequence.map(i => starts[i]), zone);
-  for (const start of starts) {
+  for (const [i, start] of starts.entries()) {
     if (zone === SQUARES_ZONE) continue;
-    const old = pageGuide(zone, start);
-    if (old) assert.equal(old.frames.at(-1)?.phase, 'fill', zone);
-    else assert.ok(lessonFrames(zone, start).at(-1)?.demo?.length, zone);
+    const page = pageLayout(zone, i);
+    if (page) assert.equal(page.frames.at(-1)?.phase, 'fill', zone);
+    else assert.ok(lessonDrawing(zone, start)?.frames.at(-1)?.demo, zone);
   }
   if (plan.layout === 'array' || plan.layout === 'dotFacts') {
     // 总讲的三行算式已经覆盖单独从每一空进入的内容。
     assert.deepEqual(order, [0], zone);
-    assert.equal(lessonFrames(zone, 0).at(-1)?.demo?.length, 3, zone);
+    assert.equal(lessonDrawing(zone, 0)?.frames.at(-1)?.demo, 3, zone);
   } else if (plan.layout === 'study' && plan.task === 'divisionTable') {
     assert.deepEqual(order, [0, 1, 2, 72, 73, 74, 75].map(i => starts[i]));
     assert.deepEqual(parts.slice(2, 72).map(p => p.cells), plan.groups.flat().map(id => [plan.page + '.' + id]));

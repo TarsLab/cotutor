@@ -1,7 +1,7 @@
 /** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGroups, pageParts, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
@@ -44,7 +44,9 @@ try {
   async function demo(zone: string, i: number) {
     const part = pageParts(zone)[i];
     const { remember } = pageGrades('/grade', [{ zone }], false, () => {}).snapshot()[zone];
-    for (const { step, phase } of lessonFrames(zone, part.start)) pageHelp(part, { phase, step }, remember);
+    const drawing = lessonDrawing(zone, part.start);
+    assert.ok(drawing, part.key);
+    for (const [step, { phase }] of drawing.frames.entries()) pageHelp(part, { phase, step }, remember);
     await setImmediate();
     return sent.splice(0);
   }

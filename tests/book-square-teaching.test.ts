@@ -6,12 +6,13 @@ import { BookPracticePositionSchema, type BookPracticePosition, type ZonePage } 
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { cardInk, cutInk } from '../src/schema/book-operations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
-import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
 import { pageParts, PAGE_STARTS, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
 import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
+import { drawingFollow } from './_book-layout.ts';
 import { check, done } from './_check.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
@@ -75,7 +76,7 @@ for (const phase of ['write', 'submitted', 'slide'] as const)
 assert.equal(squareContext(position(2, { phase: 'move', reviewStart: 5 }), pages), undefined);
 check('回看前一幅方格图时用该图的备课和批改记录，同时保留当前切拼进度', true);
 
-function guideSheet(id: string): ZonePage {
+function guideSheet(id: string, withFollow = true): ZonePage {
   const { page, kind, method, starts, ...activity } = bookPlan(id)!;
   const { groups } = activity;
   const q = source.find(p => p.page === page)?.zones.flatMap(z => [z, ...z.children ?? []]).find(z => z.id === id);
@@ -93,18 +94,22 @@ function guideSheet(id: string): ZonePage {
     id, kind, label: id, box: [0, 0, 800, 200],
     teacher: { activity, teaching: { intent: '分组', parts }, prep: [{ method, goal: '分组', when: '卡住', needs: '数数', hint: '看图', stop: '等孩子说' }] },
     regions: groups.flat().map(id => ({ id, kind: 'write', label: id, box: [0, 0, 100, 100], cell: 'blank' })),
-    explanation: { methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
-      (_, i) => ({ say: '看图', hit: parts[starts.indexOf(i)]?.hit })) }] },
+    explanation: {
+      methods: [{ id: method, name: method, steps: Array.from({ length: starts.at(-1)! + 1 },
+        (_, i) => ({ say: '看图', hit: parts[starts.indexOf(i)]?.hit })) }],
+      follow: withFollow ? drawingFollow(id, parts.map(p => p.hit)) : undefined,
+    },
   }] };
 }
-const lessons = Object.keys(PAGE_STARTS).map(guideSheet);
-function review(zone: string, index: number, reviewStart?: number) {
+const lessons = Object.keys(PAGE_STARTS).map(id => guideSheet(id));
+function review(zone: string, index: number, reviewStart?: number, sheets = lessons) {
   const part = pageParts(zone)[index];
-  const frame = pageGuide(zone, part.start)?.frames[0] ?? lessonFrames(zone, part.start)[0];
-  const progress = zone === SQUARES_ZONE ? { phase: 'ready' } : { phase: frame.phase, step: frame.step };
+  const frame = pageLayout(zone, index)?.frames[0] ?? lessonDrawing(zone, part.start)?.frames[0];
+  assert.ok(frame || zone === SQUARES_ZONE, part.key);
+  const progress = frame ? { phase: frame.phase, step: 0 } : { phase: 'ready' };
   const square = { cell: part.cells[0] ?? part.key, ...progress, reviewStart };
   const pos = BookPracticePositionSchema.parse({ base: '数学', revision: 'a'.repeat(16), key: part.key, square });
-  return squareContext(pos, lessons);
+  return squareContext(pos, sheets);
 }
 let pairs = 0;
 for (const { zones: [q] } of lessons) {
@@ -130,7 +135,9 @@ for (const { zones: [q] } of lessons) {
   }
 }
 check('逐问核对 ' + lessons.length + ' 个条目的 ' + pairs + ' 对可回看入口及其备课', pairs > 0);
-assert.match(review('97-3', 5, 8)!.where, /从42减30到12，再减2到10，再减2到8/);
+// 只用这些确实发行过的入口检查无跟学稿的旧包仍能回看原示范。
+const oldSheets = ['97-3', '42-2', '39-1'].map(id => guideSheet(id, false));
+assert.match(review('97-3', 5, 8, oldSheets)!.where, /从42减30到12，再减2到10，再减2到8/);
 const partition = pageParts('89-4')[0], rank = pageParts('89-5').filter(p => p.cells.length);
 const operations = {
   [partition.cells[0]]: cutInk([[0, 1, 4, 1]]),
@@ -146,9 +153,9 @@ assert.doesNotMatch(writing(partition), /63÷9/);
 assert.match(writing(rank[0]), /63÷9、空、36÷4、空、空、空、空/);
 check('老师读到孩子实际画的横线和卡片空位，其他题的操作不混入', true);
 assert.equal(review('42-2', 2, 0), undefined);
-assert.match(review('42-2', 2, 2)!.where, /24 ÷ 4 = 6（屉）/);
+assert.match(review('42-2', 2, 2, oldSheets)!.where, /24 ÷ 4 = 6（屉）/);
 assert.equal(review('39-1', 1, 0), undefined);
-assert.match(review('39-1', 2, 0)!.where, /每只分 3 个苹果/);
+assert.match(review('39-1', 2, 0, oldSheets)!.where, /每只分 3 个苹果/);
 check('同题只回看能接讲到当前画面的入口，总讲与重复专讲不串页', true);
 const chess = review('80-1.5', 4, 4)!;
 assert.equal(chess.cell, '85.80-棋乘3');

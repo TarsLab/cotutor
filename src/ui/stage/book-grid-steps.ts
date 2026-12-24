@@ -4,14 +4,16 @@
  */
 import type { BookCutAction, BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
-import { GRID_ENDINGS, GRID_EQUATIONS, GRID_FACTS, GRID_TOTALS } from '../../schema/book-grid-voice.ts';
+import type { BookFollow } from '../../schema/book-explanation.ts';
+import { gridLines } from '../../schema/book-grid-voice.ts';
 import { drag, swipe, tap, type Action } from '../../schema/book-lesson-story.ts';
 import { guideMotion, type GuideArea } from './book-guide-gesture.ts';
 
 export type GridGuideProps = {
   tool: BookGridTool;
   onAction: (action: BookCutAction) => void;
-  speak: (key: string) => Promise<void>;
+  script?: BookFollow;
+  speak: (text: string) => Promise<void>;
   onReady: () => void;
 };
 export type GridFrame = {
@@ -79,7 +81,8 @@ type GridReviewStep = {
 };
 
 /** 括号只点一次。演示值从刚拼过的格子数出，和批改、书写无关。即使设备无声，画面也至少停留一拍。 */
-export function gridReview({ mode, rows }: BookGridTool): GridReviewStep[] {
+export function gridReview({ mode, rows }: BookGridTool, script?: BookFollow): GridReviewStep[] {
+  const lines = gridLines(mode, script);
   const addends = rows.map(([, width]) => width);
   const total = addends.reduce((sum, width) => sum + width, 0);
   const perRow = total / rows.length;
@@ -87,7 +90,7 @@ export function gridReview({ mode, rows }: BookGridTool): GridReviewStep[] {
   if (mode === 'rows') {
     for (let i = 0; i < rows.length; i++) {
       steps.push({
-        progress: { phase: 'count', row: i + 1 }, speech: GRID_TOTALS[i], ms: 850,
+        progress: { phase: 'count', row: i + 1 }, speech: lines.totals[i], ms: 850,
         expression: addends.slice(0, i + 1).join(' + '),
       });
     }
@@ -96,15 +99,16 @@ export function gridReview({ mode, rows }: BookGridTool): GridReviewStep[] {
   const expression = groups + perRow + ' × ' + rows.length + ' =';
   return [
     ...steps,
-    { progress: { phase: 'multiply' }, speech: GRID_EQUATIONS[mode], ms: 2400, expression },
-    { progress: { phase: 'result' }, speech: GRID_FACTS[mode], ms: 1450, expression, result: total },
-    { progress: { phase: 'fill' }, speech: GRID_ENDINGS[mode], ms: 1750, expression, result: total },
+    { progress: { phase: 'multiply' }, speech: lines.equation, ms: 2400, expression },
+    { progress: { phase: 'result' }, speech: lines.fact, ms: 1450, expression, result: total },
+    { progress: { phase: 'fill' }, speech: lines.ending, ms: 1750, expression, result: total },
   ];
 }
 
 /** 这三幅图的手势只在原题启用。平移一格，切拼从 (0,1) 逆时针转再移到 (5,0)。 */
-export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady }: Omit<GridGuideProps, 'tool'>,
+export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady, script }: Omit<GridGuideProps, 'tool'>,
   update: (next: GridFrame) => void) {
+  const lines = gridLines(mode, script);
   let frame = firstGridFrame(mode);
   let finger: { x: number; y: number; from: number; read: ReturnType<typeof guideMotion>; cell: number } | undefined;
   let stopped = false, reading = false;
@@ -123,15 +127,15 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
     const { row } = frame;
     finger = undefined;
     paint({ lit: 0, spoken: 0, row: Math.min(row + 1, 4) });
-    if (row === 4) void finish('四个八');
-    else if (row > 1) void speak(row === 2 ? '两个八' : '三个八');
+    if (row === 4) void finish(lines.groups[2]);
+    else if (row > 1) void speak(lines.groups[row - 2]);
   }
   async function count() {
     if (reading) return;
     reading = true;
     while (!stopped && frame.spoken < frame.lit) {
       paint({ spoken: frame.spoken + 1 });
-      await speak('一二三四五六七八'[frame.spoken - 1]);
+      await speak(lines.numbers[frame.spoken - 1]);
     }
     reading = false;
     if (!stopped && frame.spoken === 8) nextRow();
@@ -153,16 +157,16 @@ export function gridSteps(mode: BookGridTool['mode'], { onAction, speak, onReady
       case 'swipe': light(8); break;
       case 'slide':
         onAction({ op: 'slide', shift: 1 });
-        void finish('排齐了，还是四个八。');
+        void finish(lines.moves[0]);
         break;
       case 'turn':
         paint({ step: 'move' });
         onAction({ op: 'turn' });
-        void speak('转了四分之一圈。');
+        void speak(lines.moves[0]);
         break;
       case 'move':
         onAction({ op: 'move', x: 5, y: 0 });
-        void finish('拼成了正方形，五个五。');
+        void finish(lines.moves[1]);
         break;
     }
   }

@@ -6,33 +6,23 @@ import type { BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
+import gridCues from './book-grid-v36.json' with { type: 'json' };
 
-export const GRID_TOTALS = ['八', '十六', '二十四', '三十二'];
-export const GRID_EQUATIONS = {
-  rows: '四个八相加，可以写成八乘四。',
-  slide: '只是挪了位置，一个也没多，一个也没少，还是八乘四。',
-  stair: '每排五个，一共五排，写成五乘五。',
-};
-export const GRID_FACTS = { rows: '四八三十二。', slide: '四八三十二。', stair: '五五二十五。' };
-export const GRID_ENDINGS = {
-  rows: '一共有三十二个小正方形。',
-  slide: '还是三十二个小正方形。',
-  stair: '一共有二十五个小正方形。',
-};
-const gridGestures = {
-  rows: [...'一二三四五六七八', '两个八', '三个八', '四个八', ...GRID_TOTALS],
-  slide: ['排齐了，还是四个八。'],
-  stair: ['转了四分之一圈。', '拼成了正方形，五个五。'],
-};
-export const gridCues = (['rows', 'slide', 'stair'] as const).map(mode => [...new Set([
-  ...gridGestures[mode], GRID_EQUATIONS[mode], GRID_FACTS[mode], GRID_ENDINGS[mode],
-])]);
+export { gridCues };
 export const GRID_CUES = [...new Set(gridCues.flat())];
+export const gridModes = ['rows', 'slide', 'stair'] as const;
+export const gridCueCounts = [17, 4, 5] as const;
 
-/** 方格教具按原动作定位一句。换稿后两句话可能相同，必须在配音去重前定位。 */
-export function gridSpeech(index: number, cue: string, script?: BookFollow) {
+/** 方格题的稿按动作位置排列。第一排第八格和第一次累计共用一句，其他位置即使同词也各自保留。 */
+export function gridLines(mode: typeof gridModes[number], script?: BookFollow) {
+  const index = gridModes.indexOf(mode);
   const entry = script?.entries[index];
-  return entry?.kind === 'grid' ? entry.cues[gridCues[index].indexOf(cue)] : cue;
+  const cues = !script ? gridCues[index] : entry?.kind === 'grid' ? entry.cues : [];
+  const end = gridCueCounts[index] - 3;
+  return {
+    numbers: cues.slice(0, 8), groups: cues.slice(8, 11), totals: [cues[7], ...cues.slice(11, 14)],
+    moves: cues.slice(0, end), equation: cues[end], fact: cues[end + 1], ending: cues[end + 2],
+  };
 }
 
 /** 服务端和舞台按同样的顺序去重。同一个数在小问内出现多次也只准备一份声音。 */

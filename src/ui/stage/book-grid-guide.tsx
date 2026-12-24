@@ -120,11 +120,12 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     const run = gridSteps(tool.mode, {
       onAction: a => host.current.onAction(a),
       onReady: () => host.current.onReady(),
-      speak: key => host.current.speak(key),
+      script: props.script,
+      speak: text => host.current.speak(text),
     }, setFrame);
     steps.current = run;
     return () => { run.stop(); finger.current = undefined; };
-  }, [tool.mode]);
+  }, [tool.mode, props.script]);
   function point(e: PointerEvent<HTMLButtonElement>, r = e.currentTarget.getBoundingClientRect()): [number, number] {
     return [(e.clientX - r.left) * cols / r.width, (e.clientY - r.top) * rows / r.height];
   }

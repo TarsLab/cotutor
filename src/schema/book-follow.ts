@@ -70,17 +70,4 @@ export function followFrames(zone: string, start: number, follow?: BookFollow) {
   });
 }
 
-export function followPage(zone: string, start: number, follow?: BookFollow) {
-  const page = pageGuide(zone, start);
-  if (!follow || !page) return page;
-  const entry = follow.entries[PAGE_STARTS[zone].indexOf(start)];
-  if (entry?.kind !== 'page') return;
-  let i = 0;
-  for (const f of page.frames) if ('speech' in f) {
-    const line = entry.frames[i++];
-    if (!line) return;
-    f.speech = line.speech;
-    f.ms = line.ms;
-  }
-  return page;
-}
+export { pageGuide as followPage };

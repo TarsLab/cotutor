@@ -9,7 +9,7 @@ import type { BookCutAction, BookGridTool, BookMathTool, BookPractice } from '..
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import { PAGE_STARTS, questionAnchor, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, type SquareProgress } from '../../schema/book-squares.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
-import { gridSpeech } from '../../schema/book-grid-voice.ts';
+import { gridModes as modes } from '../../schema/book-grid-voice.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { GridGuide, GridPicture } from './book-grid-guide.tsx';
 import { gridReview } from './book-grid-steps.ts';
@@ -20,7 +20,6 @@ import './book-page-guide.css';
 import './book-paper.css';
 import './book-square-lesson.css';
 
-const modes = ['rows', 'slide', 'stair'] as const;
 const names = { rows: '左图', slide: '中图', stair: '右图' };
 
 /** 同样会切拼的其他课本仍按各自讲稿走。按实际作答区绑定，缺一幅图或换了题形就不开。 */
@@ -81,11 +80,10 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
   // 从答卷求助时可能直接进中图或右图，前面没有亲手做过的图不凭空出现。
   const [first] = useState(index);
   const past = tools.slice(first, index).map((item, i) => ({
-    start: first + i, content: <Figure tool={item}><Formula frame={gridReview(item).at(-1)!}/></Figure>,
+    start: first + i, content: <Figure tool={item}><Formula frame={gridReview(item, script).at(-1)!}/></Figure>,
   }));
   const paused = useSyncExternalStore(voice.subscribe, voice.isPaused);
-  const speak = (key: string) => voice.speak(gridSpeech(index, key, script));
-  const steps = useMemo(() => gridReview(tool), [tool]);
+  const steps = useMemo(() => gridReview(tool, script), [tool, script]);
   // -1 指拼好后等待点括号。翻到下一幅时只换教具，保留滚动位置和本次跟学的起点。
   const [review, setReview] = useState<{ index: number; at: number }>();
   const at = review?.index === index ? review.at : undefined;
@@ -105,7 +103,7 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
     if (!current || at === undefined || finished) return;
     let stopped = false, cancelHold: () => void;
     const hold = new Promise<void>(resolve => { cancelHold = voice.after(current.ms, resolve); });
-    void Promise.all([speak(current.speech), hold]).then(() => {
+    void Promise.all([voice.speak(current.speech), hold]).then(() => {
       if (!stopped) setReview({ index, at: at + 1 });
     });
     return () => { stopped = true; cancelHold(); };
@@ -120,7 +118,7 @@ export function SquareLesson({ tool, voice, script, index, tools, onNext, onRevi
     <GuideRoll voice={voice} current={index} past={past} onReview={onReview} ready={finished}
       onNext={index + 1 < tools.length ? () => onNext(index + 1) : undefined}>
       <Figure key={index} tool={tool} live={<GridGuide tool={tool} onAction={onAction}
-        onReady={() => setReview({ index, at: -1 })} speak={speak}
+        onReady={() => setReview({ index, at: -1 })} script={script} speak={text => voice.speak(text)}
         onProgress={onProgress} counted={current?.progress.row} paused={paused} />}>
         {current ? <Formula frame={current}/> :
           <button type="button" className="bk-square-blank" aria-label="点括号，听算式" disabled={at !== -1 || paused}

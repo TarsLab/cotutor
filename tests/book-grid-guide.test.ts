@@ -2,14 +2,16 @@
 import assert from 'node:assert/strict';
 import type { BookCutAction, BookGridTool } from '../src/schema/index.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
+import type { BookFollow } from '../src/schema/book-explanation.ts';
 import { GRID_CUES } from '../src/schema/book-grid-voice.ts';
 import { finalGridFrame, firstGridFrame, gridAreas, gridReview, gridSteps, rowSwipe } from '../src/ui/stage/book-grid-steps.ts';
 import { check, done } from './_check.ts';
 
-function guide(mode: BookGridTool['mode'], cell = 60) {
+function guide(mode: BookGridTool['mode'], cell = 60, script?: BookFollow) {
   const said: string[] = [], actions: BookCutAction[] = [], queue: (() => void)[] = [];
   let frame = firstGridFrame(mode), ready = 0;
   const run = gridSteps(mode, {
+    script,
     onAction: action => actions.push(action),
     speak: text => { said.push(text); return new Promise<void>(resolve => queue.push(resolve)); },
     onReady: () => ready++,
@@ -211,4 +213,16 @@ for (const [mode, formula, fact, total] of [
   assert.ok(end[2].speech.includes(total === 32 ? '三十二个小正方形' : '二十五个小正方形'));
 }
 check('三图按各自重点讲到乘法，口诀响起才补上得数，演示填入时说出小正方形总数', true);
+const cues = Array.from({ length: 17 }, (_, i) => '新版第' + (i + 1) + '句');
+cues[1] = cues[0];
+const script: BookFollow = { v: 1, entries: [{ kind: 'grid', hit: '新稿', cues }] };
+const changed = guide('rows', 60, script);
+changed.advance();
+await changed.play();
+for (let i = 0; i < 3; i++) changed.advance();
+await changed.play();
+assert.deepEqual(changed.said, cues.slice(0, 11));
+assert.deepEqual(gridReview(legacyGrid('rows'), script).map(f => f.speech), [cues[7], ...cues.slice(11)]);
+assert.equal(gridReview(legacyGrid('rows'))[0].speech, '八');
+check('相同的计数词仍各念一次，第一排数完和第一次累计共用题稿里的第八句', true);
 done();

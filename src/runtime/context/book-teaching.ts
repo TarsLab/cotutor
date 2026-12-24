@@ -17,7 +17,7 @@ import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-pr
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
-import { GRID_EQUATIONS, GRID_ENDINGS, GRID_FACTS, GRID_TOTALS, gridSpeech } from '../../schema/book-grid-voice.ts';
+import { gridLines, gridModes } from '../../schema/book-grid-voice.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { multiplicationFact, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
@@ -40,7 +40,6 @@ export function teachingNotes(zone: Zone, hit?: string) {
 
 type Square = NonNullable<BookPracticePosition['square']>;
 const gridHits = ['左图', '中图', '右图'];
-const gridModes = ['rows', 'slide', 'stair'] as const;
 const lineNote = (text?: string) => text ? '本步讲词「' + text + '」。' : '';
 
 // 课本例子、规律观察借用相邻行的答格。换卡、换数和自拟问题的独立作答也不能为演示作证。
@@ -68,8 +67,8 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
     const i = parts.indexOf(old);
     const mode = gridModes[i];
     if (gridHits[i] !== hit || !mode) return;
-    const script = q.explanation?.follow;
-    result = gridSpeech(i, GRID_EQUATIONS[mode], script) + gridSpeech(i, GRID_ENDINGS[mode], script);
+    const lines = gridLines(mode, q.explanation?.follow);
+    result = lines.equation + lines.ending;
   } else if (pageNumber(q.id) === SQUARES_PAGE) {
     const last = followPage(q.id, old.start, q.explanation?.follow)?.frames.at(-1);
     if (!last || !('speech' in last) || last.phase !== 'fill') return;
@@ -127,12 +126,13 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
   if (!progress) return;
   if (s.reviewStart !== undefined) return reviewContext(zone, start, s, progress);
   const mode = gridModes[index], script = zone.explanation?.follow;
-  const cue = s.phase === 'multiply' ? GRID_EQUATIONS[mode] : s.phase === 'result' ? GRID_FACTS[mode] :
-    s.phase === 'fill' ? GRID_ENDINGS[mode] : s.phase === 'count' && s.row ? GRID_TOTALS[s.row - 1] : undefined;
+  const lines = gridLines(mode, script);
+  const cue = s.phase === 'multiply' ? lines.equation : s.phase === 'result' ? lines.fact :
+    s.phase === 'fill' ? lines.ending : s.phase === 'count' && s.row ? lines.totals[s.row - 1] : undefined;
   return {
     cell: s.cell,
     where: '原图引导，课本第76页第3题「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress
-      + lineNote(cue && script ? gridSpeech(index, cue, script) : undefined),
+      + lineNote(script ? cue : undefined),
     teacher: prep ?? [],
   };
 }

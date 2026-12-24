@@ -4,6 +4,7 @@
  */
 import type { TrackPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
+import type { BookExplanation } from './book-explanation.ts';
 import type { LessonFrame } from './book-lesson-steps.ts';
 import { count, drag, multiplicationFact, num, quotient, story, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
@@ -26,6 +27,17 @@ export type TrackPicture =
 export const landing = (row: number, n: number): Point => [115 + 36 * n, 68 + 112 * row];
 export const leafCenter = (i: number): Point => [80 + i % 6 * 128, i < 6 ? 42 : 298];
 export const flowerCenter = (f: number): Point => [220 + f * 180, 170];
+
+// 反查和逐片连线共用作答格，不能从答格确定是哪一朵花。只用主讲法中该花自己的触点。
+export function pondEntries(p: Extract<TrackPlan, { layout: 'lotus' }>, script: BookExplanation) {
+  const reverse = p.starts.slice(p.sequence.length);
+  return p.flowers.flatMap(n => {
+    const hit = n + '的莲花';
+    const start = reverse.find(at => script.methods[0].steps[at]?.hit === hit);
+    const box = script.targets?.[hit]?.[0];
+    return start !== undefined && box ? [{ hit, start, box }] : [];
+  });
+}
 
 // 原书归一坐标。线停在花瓣边上，按荷叶位置微微错开，同一朵花能看清多条来线。
 export function pondLine(leaf: number, flower: number): [Point, Point] {

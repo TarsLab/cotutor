@@ -459,11 +459,11 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     await page.waitForFunction(h => document.querySelector('#st-frame').contentWindow.innerHeight === h, original.height);
     await tapBlank(view.locator('.bk-blank-target:has(.bk-page-field[data-cell="' + cell + '"])'));
   };
-  const follow = async (zone, helpStart) => {
+  const follow = async (zone, helpStart, pageHit) => {
     // 从课本接着学到最后，从答卷求助时记住孩子选中的格子。
-    const fromPaper = helpStart !== undefined;
+    const fromPaper = helpStart !== undefined && !pageHit;
     let start = helpStart ?? 0;
-    const button = fromPaper ? pad.locator('.bk-paper-number') : number(zone);
+    const button = pageHit ?? (fromPaper ? pad.locator('.bk-paper-number') : number(zone));
     const before = fromPaper ? await paperPlace() : await button.boundingBox();
     const history = [];
     const review = options => reviewGuide({ page, stage, guide, q: qs.get(zone), shot, speak, dragGrid, engine, ...options });
@@ -589,6 +589,23 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
     await tapBox([x, y, x, y], false);
     await checkBodyTap(page, stage, zone);
     assert.ok(!voices.has(zone), zone + ' 轻点正文不能触发配音');
+    if (zone === '85-1') {
+      // 反查入口不在题号串讲中。按真实花瓣落点验证 9、7、8，不按讲稿顺序猜图上的位置。
+      const landscape = page.viewportSize();
+      for (const [n, start, view] of [[9, 24, landscape], [7, 28, { width: 768, height: 1024 }], [8, 26, landscape]]) {
+        await page.setViewportSize(view);
+        await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, view.width);
+        const hit = n + '的莲花';
+        const button = stage.getByRole('button', { name: hit + '，找荷叶' });
+        // WebKit 先更新窗宽，ResizeObserver 下一帧才把书页摆回转屏前的位置。
+        await button.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const pos = await bookPoint(q.explanation.targets[hit][0]);
+        const rect = await button.boundingBox();
+        assert.ok(rect && Math.abs(pos.x - rect.x - rect.width / 2) < 2 && Math.abs(pos.y - rect.y - rect.height / 2) < 2,
+          hit + ' 入口与原图对应 ' + JSON.stringify({ pos, rect }));
+        await follow(zone, start, button);
+      }
+    }
     const button = number(zone), box = await button.boundingBox();
     // 题号可能在视口外或被老师签挡住，先把书页滚到看得见题号再用手指点。
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: box.y + box.height / 2 - page.viewportSize().height * .3 });

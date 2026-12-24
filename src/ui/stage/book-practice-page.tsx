@@ -5,7 +5,7 @@
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
-import { pondLine } from '../../schema/book-track-steps.ts';
+import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { reflectionEntries } from '../../schema/book-relation-steps.ts';
 import { usesFullPaper, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
@@ -156,6 +156,16 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
         onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(area.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
       </button>;
+    })}
+    {questions.map(({ area, zone }) => {
+      const plan = bookPlan(zone);
+      if (plan?.layout !== 'lotus') return null;
+      return pondEntries(plan, area.script).map(({ hit, start, box: [l, t, r, b] }) =>
+        <button key={zone + '/' + start} type="button" className="bk-pond-flower"
+          aria-label={hit + '，找荷叶'} onPointerDown={e => e.stopPropagation()} onClick={() => onLearn(zone, start)}
+          style={{ left: l, top: area.top + t * area.sy, width: r - l, height: (b - t) * area.sy }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="white" /><path fill="#0b83af" d="M7 5L15 10L7 15Z" /></svg>
+        </button>);
     })}
     {questions.map(({ area, zone, parts }) => {
       const model = relationPlan(zone)?.model;

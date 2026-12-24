@@ -3,11 +3,13 @@
  * 逐个入口核对动作落点、跟读、示范和保留给孩子独立完成的空，不发起语音或识图请求。
  */
 import assert from 'node:assert/strict';
+import { bookPlan } from '../src/schema/book-activity.ts';
+import type { BookExplanation } from '../src/schema/book-explanation.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
-import { flowerCenter, landing, leafCenter, pondLine } from '../src/schema/book-track-steps.ts';
+import { flowerCenter, landing, leafCenter, pondEntries, pondLine } from '../src/schema/book-track-steps.ts';
 
 function inspect(zone: string, length: number) {
   const parts = pageParts(zone);
@@ -69,6 +71,20 @@ for (const [i, [distance, stride, times, other]] of [
 }
 
 const pond = inspect('85-1', 15);
+// 原图三朵花从左向右是 9、7、8，讲稿的反查入口是 9、8、7。
+const plan = bookPlan('85-1')!;
+assert.ok(plan.layout === 'lotus');
+const script: BookExplanation = {
+  methods: [{ id: '找花', name: '找花', steps: Array.from({ length: 30 }, (_, i) => ({
+    say: '从花找荷叶', hit: i % 2 ? undefined : i < 24 ? '第' + i + '处' : [9, 8, 7][(i - 24) / 2] + '的莲花',
+  })) }],
+  targets: { '9的莲花': [[298, 195, 416, 262]], '7的莲花': [[457, 195, 578, 262]], '8的莲花': [[615, 195, 742, 262]] },
+};
+const entries = pondEntries(plan, script);
+assert.deepEqual(entries.map(e => [e.hit, e.start, e.box[0]]),
+  [['9的莲花', 24, 298], ['7的莲花', 28, 457], ['8的莲花', 26, 615]]);
+assert.deepEqual(pondEntries(plan, { ...script, targets: {} }), []);
+assert.deepEqual(new Set([...plan.sequence.map(i => plan.starts[i]), ...entries.map(e => e.start)]), new Set(plan.starts));
 const targets = [2, 0, 2, 1, 1, 2, 0, 0, 1, 1, 2, 1];
 for (const [leaf, f] of targets.entries()) {
   const { frames, demo, part, shown } = pond[leaf];

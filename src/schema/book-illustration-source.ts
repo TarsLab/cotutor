@@ -11,6 +11,7 @@ import { publicCampus } from './book-campus-source.ts';
 import { publicSorting } from './book-sorting-source.ts';
 import { publicSharing } from './book-sharing-source.ts';
 import { publicTimes } from './book-times-source.ts';
+import { exerciseToolsMatch } from './book-exercise-tools.ts';
 import { publicPractice } from './book-practice-source.ts';
 import { publicRelation, publicWord } from './book-relation-demos.ts';
 import { publicReview } from './book-review-source.ts';
@@ -29,12 +30,14 @@ export function publicActivity(a: GuideActivity, script: BookExplanation) {
   if (a.layout === 'sorting') return publicSorting(a, script);
   if (a.layout === 'sharingLesson') return publicSharing(a, script);
   if (a.layout === 'timesLesson') return publicTimes(a, script);
-  if (a.layout === 'practice') return publicPractice(a, script);
+  if (a.layout === 'practice' || a.layout === 'reasoning') {
+    const plan = a.layout === 'practice' ? publicPractice(a, script) : publicReasoning(a, script);
+    return plan && exerciseToolsMatch(plan, script) ? plan : undefined;
+  }
   if (a.layout === 'word') return publicWord(a, script);
   if (a.layout === 'relations') return publicRelation(a, script);
   if (a.layout === 'review') return publicReview(a, script);
   if (a.layout === 'tracks') return a.material && checkTrackDemos(a.material, script) ? { ...a, material: a.material } : undefined;
-  if (a.layout === 'reasoning') return publicReasoning(a, script);
   if (a.layout === 'multiples') return publicMultiples(a, script);
   if (a.layout === 'array' || a.layout === 'meaning') {
     if (!a.picture || a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4]) return;

@@ -32,7 +32,8 @@ function addExercises(content) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
       if (!a || !(a.material || content.revision >= 50 && (a.layout === 'relations' || a.operation) ||
-          content.revision >= 51 && (a.layout === 'illustration' || a.layout === 'multiples'))) continue;
+          content.revision >= 51 && (a.layout === 'illustration' || a.layout === 'multiples') ||
+          content.revision >= 52 && a.layout === 'reasoning')) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -107,6 +108,17 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 52) {
+    const all = content.pages.flatMap(p => p.zones.flatMap(q => [q, ...q.children ?? []]));
+    for (const task of ['pose', 'poultry']) {
+      const a = all.find(q => q.teacher?.activity?.task === task).teacher.activity;
+      const m = a.poster ?? a.material, { words } = m;
+      delete m.words;
+      assert.throws(() => checkGuideRelease({ content }), /第 52 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 51 } }), '0.6.4');
+      m.words = words;
+    }
+  }
   if (content.revision >= 51) {
     const table = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.motif === 'tangram');
     for (const q of [keys, table]) {
@@ -371,6 +383,49 @@ try {
     last.say = frames[3].speech;
     teacher.teaching.parts[1].facts = ['下线段长 ' + n + ' 厘米。'];
   }
+  // 改同构题时连同主讲、跟学及备课里的物品一起换。原题与副本在同一份课包内保持各自的用词。
+  const renamed = new Set();
+  function replaceWords(task, terms, extra) {
+    const item = added.find(({ copy: { teacher: { activity: a } } }) =>
+      (a.layout === 'reasoning' || a.layout === 'practice') && a.task === task);
+    if (!item) return;
+    const { copy } = item;
+    // targets 的键、触点名、讲词会引用同一段文字，样例中的替换要同时覆盖键和值。
+    const changed = JSON.parse(terms.reduce((s, [before, after]) => s.replaceAll(before, after), JSON.stringify(copy)));
+    const a = changed.teacher.activity;
+    Object.assign((a.poster ?? a.material).words, extra);
+    if (task === 'price') {
+      for (const m of changed.explanation.methods)
+        for (const s of m.steps) if (s.share) s.share.item = 'counter';
+    }
+    if (task === 'poultry') {
+      const original = copy.teacher.activity.material.words;
+      copy.teacher.activity.material.words = a.material.words;
+      assert.throws(() => checkGuideRelease({ content }), /题面.*示范/, '动物已换，跟学答句也要一起换');
+      copy.teacher.activity.material.words = original;
+    }
+    Object.assign(copy, changed);
+    renamed.add(copy);
+  }
+  replaceWords('intervals', [['米', '厘米'], ['棵树', '根柱子']], { icon: 'dots' });
+  replaceWords('pose', [['张贴', '贴'], ['书法作品', '照片'], ['作品', '照片']], { mark: '照', units: ['张'] });
+  replaceWords('compare', [['浇', '折'], ['棵', '朵'], ['树', '花']], { icon: 'dots' });
+  replaceWords('price', [['玻璃杯', '信封'], ['杯子', '信封'], ['元', '角']], { icon: 'dots' });
+  replaceWords('patterns', [['棋子', '圆片'], ['颗', '枚']], { icon: 'dots' });
+  replaceWords('transfer', [['摩天轮', '缆车'], ['碰碰车', '小船'], ['辆', '艘']], { icon: 'dots' });
+  replaceWords('factsLife', [['苹果', '桃子']], { icon: 'dots' });
+  replaceWords('sachets', [['香包', '礼物'], ['串', '袋'], ['穿', '装']], { icon: 'dots' });
+  replaceWords('compareLengths', [['小刀', '蓝纸条'], ['铅笔', '红纸条']], { icon: 'bars' });
+  replaceWords('lengthUnits', [['亮亮', '星星'], ['他', '她']], {});
+  replaceWords('poultry', [['鸡', '金鱼'], ['鸭', '鲤鱼']], { icon: 'labels' });
+  if (content.revision >= 52) {
+    assert.equal(renamed.size, 11);
+    const { explanation } = [...renamed].find(q => q.teacher.activity.task === 'sachets');
+    const step = explanation.methods[0].steps.find(s => s.groups?.to > 1);
+    step.groups.to++;
+    assert.throws(() => checkGuideRelease({ content }), /主讲教具/, '分物题主讲组数也要与原题一致');
+    step.groups.to--;
+  }
   const fresh = await install('0.6.4');
   const pages = new Map();
   for (const { page, copy, original } of added) {
@@ -378,8 +433,13 @@ try {
     const { activities, followZones } = pages.get(page);
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
-    for (const field of ['material', 'model', 'operation', 'numbers']) {
+    for (const field of ['material', 'model', 'operation', 'numbers', 'relay', 'poster', 'fingers']) {
       if (field in copy.teacher.activity) assert.deepEqual(activities[copy.id][field], copy.teacher.activity[field]);
+    }
+    if (renamed.has(copy)) {
+      const words = a => (a.poster ?? a.material).words;
+      assert.notDeepEqual(words(activities[copy.id]), words(activities[original]));
+      assert.ok(!('measureUnits' in activities[copy.id]));
     }
     if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);

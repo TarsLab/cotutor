@@ -4,7 +4,7 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
-import { decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
+import { comparisonLabel, decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { MeasurePaper } from './book-measure-paper.tsx';
 import { type LotusLayout, type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
@@ -60,12 +60,13 @@ function MatchFacts({ material, field, groups, at, onSave, pencil, blocked, edit
   </div>;
 }
 
-function sachets({ rows, cols, strings, perString }: PracticeMaterial['sachets']) {
-  const total = rows * cols;
+function sachets({ rows, cols, strings, perString, words }: PracticeMaterial['sachets']) {
+  const total = rows * cols, { item, unit, group, action } = words;
+  const all = total + ' ' + unit + item;
   return [
-    ['每行有 ' + cols + ' 个香包，有 ' + rows + ' 行，一共有', '个'],
-    [total + ' 个香包，平均穿成 ' + strings + ' 串，每串', '个'],
-    [total + ' 个香包，每 ' + perString + ' 个穿一串，可以穿成', '串'],
+    ['每行有 ' + cols + ' ' + unit + item + '，有 ' + rows + ' 行，一共有', unit],
+    [all + '，平均' + action + '成 ' + strings + ' ' + group + '，每' + group, unit],
+    [all + '，每 ' + perString + ' ' + unit + action + '一' + group + '，可以' + action + '成', group],
   ];
 }
 
@@ -113,13 +114,13 @@ export function PracticePaper(props: Props) {
     </div>;
     case 'poultry': return <>
       <div className="bk-flock-given">{poultryStem(m)}</div>
-      {['鸡', '鸭'].map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
-        <div>（{g + 1}）{m.owner}家养了多少只{animal}？</div>
-        <div>{field(g, 0)}<span>答：{m.owner}家养了{field(g, 1)}只{animal}。</span></div>
+      {m.words.animals.map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
+        <div>（{g + 1}）{m.owner}家养了多少{m.words.unit}{animal}？</div>
+        <div>{field(g, 0)}<span>答：{m.owner}家养了{field(g, 1)}{m.words.unit}{animal}。</span></div>
       </div>)}
       <div className="bk-practice-life bk-paper-row">
         <div>（3）请提出其他数学问题并解答。</div>
-        <Pose long ids={groups[2]} group={2} disabled={blocked} field={i => field(2, i)}
+        <Pose long ids={groups[2]} group={2} units={[m.words.unit, ...m.words.groups]} disabled={blocked} field={i => field(2, i)}
           at={at} change={change} openAnswer={openAnswer}/>
       </div>
     </>;
@@ -132,7 +133,7 @@ export function PracticePaper(props: Props) {
       </div>)}
       <div className="bk-practice-life bk-paper-row">
         <div>（4）{m.instructions[3]}</div>
-        <Pose long ids={groups[3]} group={3} disabled={blocked} field={i => field(3, i)}
+        <Pose long ids={groups[3]} group={3} units={[m.words.unit, m.words.group]} disabled={blocked} field={i => field(3, i)}
           at={at} change={change} openAnswer={openAnswer}/>
       </div>
     </>;
@@ -144,7 +145,7 @@ export function PracticePaper(props: Props) {
     </>;
     case 'sachets': return <>
       <div className="bk-practice-sachets">
-        {illustrate()}<PaperCrop {...image} box={m.strand} label="一串香包"/>
+        {illustrate()}<PaperCrop {...image} box={m.strand} label={'一' + m.words.group + m.words.item}/>
       </div>
       {sachets(m).map(([text, unit], g) => <div key={g} className="bk-practice-sum bk-paper-row">
         <div>（{g + 1}）{text}<span className="bk-lesson-gap">（{field(g, 0)}）{unit}。</span></div>
@@ -165,15 +166,17 @@ export function PracticePaper(props: Props) {
     case 'compareLengths': return <div className="bk-compare-lengths">
       {illustrate()}
       <div>
-        <div>（1）小刀比铅笔短{gap(0)}厘米。</div>
-        <div>（2）铅笔比小刀长{gap(1)}厘米。</div>
+        <div>（1）{comparisonLabel(m, 0)}{gap(0)}厘米。</div>
+        <div>（2）{comparisonLabel(m, 1)}{gap(1)}厘米。</div>
       </div>
     </div>;
     case 'measure': return <MeasurePaper segments={m.segments} blocked={blocked} field={field}/>;
     case 'lengthUnits': return <div className="bk-length-story">
-      <div>{m.student}上二年级，身高 {length(0)}{length(1)}，手掌宽 {length(2)}。</div>
-      <div>他跨出一步大约 {length(3)}。今天他是光荣的升旗手，</div>
-      <div>他将站在高 {length(4)} 的旗杆旁升起五星红旗。</div>
+      {m.words.lines.map((line, i) => <div key={i}>
+        {!i && m.student}{line.split('_').map((part, j) => <span key={j}>
+          {j > 0 && length([0, 3, 4][i] + j - 1)}{part}
+        </span>)}
+      </div>)}
     </div>;
   }
 }

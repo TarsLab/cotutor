@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
 import { cubeStem, type ReviewQuestion } from '../../schema/book-review.ts';
-import { factStart, posterConditions } from '../../schema/book-reasoning.ts';
+import { factStart, posterConditions, reasoningWork } from '../../schema/book-reasoning.ts';
 import { fingerTip } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
@@ -72,7 +72,8 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
   const manual = !text && !!ink.length;
   const mark = /[？?]$/.test(text) ? '' : '？';
   // 听写时只预印明确问到的单位。交卷图保留原笔，避免把预印的字算进孩子的答案。
-  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text, units);
+  const unit = openAnswer?.handwrittenUnit ? '' : openAnswer?.unit ?? questionUnit(text, plan?.layout === 'reasoning' && plan.task === 'pose'
+    ? [...plan.poster.words.units, ...plan.poster.words.rows] : units);
   const input = <input className="bk-lesson-oral" aria-label="口述问题" placeholder="或用键盘听写"
     data-cell={text ? ids[0] : undefined} data-paper-nav={text ? undefined : ''} disabled={disabled}
     autoComplete="off" enterKeyHint="done" value={text} maxLength={long ? 80 : 32}
@@ -154,12 +155,7 @@ export function ReasoningTask(props: Props) {
       <div>{illustrate()}<span>第 {group + 1} 幅</span></div>
       <div>{['乘法', '加法'].map((label, i) => <div key={i} className="bk-reason-line"><span>{label}</span>{field(i)}</div>)}</div>
     </div>;
-    case 'compare': return <div className="bk-word-given">
-      第一小组有 {plan.material.students} 名同学，每人浇了 {plan.material.each} 棵树，第一小组浇了多少棵树？第二小组比第一小组多浇了 {plan.material.more} 棵树，第二小组浇了多少棵树？
-    </div>;
-    case 'transfer': return <div className="bk-word-given">
-      摩天轮每个轿厢可坐 {plan.material.seats} 人，正好坐满 {plan.material.cabins} 个轿厢。碰碰车 {plan.material.perCar} 人一辆。这群学生一共有多少人？要坐几辆碰碰车？
-    </div>;
+    case 'compare': case 'transfer': return <div className="bk-word-given">{reasoningWork(plan).stem}</div>;
     case 'price': return null;
   }
 }
@@ -202,12 +198,10 @@ export function AnswerSheet({ plan, ids, at, input, correction }: Pick<Props, 'p
 }) {
   const answers = plan.layout === 'review' ? responses[plan.task]!
     : plan.layout === 'word' ? wordWork(plan)
-    : plan.task === 'price' ? [{ label: '一共需要', unit: '元' }]
-    : plan.task === 'transfer' ? [{ label: '一共有', unit: '人' }, { label: '要坐', unit: '辆碰碰车' }]
-    : [{ label: '第一小组浇了', unit: '棵' }, { label: '第二小组浇了', unit: '棵' }];
+    : plan.task === 'price' || plan.task === 'transfer' || plan.task === 'compare' ? reasoningWork(plan).answers : [];
   const one = answers.length === 1;
   const labels = plan.layout === 'review' && plan.task === 'reverse'
-    ? ['小明看成的数', '正确的商'] : one ? ['列式'] : ['（1）', '（2）'];
+    ? [plan.material.student + '看成的数', '正确的商'] : one ? ['列式'] : ['（1）', '（2）'];
   const line = (i: number, label: string, short = false) =>
     <HandLine id={ids[i]} label={label} at={at} input={input} short={short} focus={ids[i] === correction}/>;
   return <div className="bk-answer-sheet">

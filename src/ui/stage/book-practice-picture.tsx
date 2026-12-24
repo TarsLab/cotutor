@@ -29,7 +29,7 @@ function Dishes({ index, step, fraction, material }: Progress & { material: Prac
       <rect x={-width / 2} y="-108" width={width} height="216" rx="37" stroke={active ? green : '#a3b9bc'}
         strokeWidth="3" fill={active ? mint : '#f4f9fb'}/>
       {range(size).map(j => <g key={j} transform={at(0, (j - (size - 1) / 2) * dy) + ' scale(' + Math.min(1, dy / (apples ? 46 : 38)) + ')'}>
-        {apples ? <>
+        {apples && material.words.icon === 'apples' ? <>
           <path d="M0 -11C-22 -26 -30 -3 -15 14Q-11 19 0 16Q14 20 18 9C28 -10 15 -23 0 -11" fill="#e65547"/>
           <path d="M0 -11Q-4 -29 15 -26Q13 -13 0 -11" fill="#36834d"/>
         </> : <circle r="17" fill={active && (!share || !j || j < rounds) ? green : '#afc4ca'}/>}
@@ -125,7 +125,7 @@ function Sachets({ index, step, fraction, material }: Progress & { material: Pra
   const a = lit(progress(step, fraction, 0), across ? cols : n);
   const b = lit(progress(step, fraction, 1), across ? n : cols);
   return <>
-    {index > 0 && range(cols).map(c => <g key={c} transform={at(point(0, c)[0], 0)}>
+    {material.words.icon === 'sachets' && index > 0 && range(cols).map(c => <g key={c} transform={at(point(0, c)[0], 0)}>
       <path d="M0 319V38C-24 -1 24 -1 0 38" stroke="#8d633d" fill="none" strokeWidth="4"/>
       <path d="M0 290L-8 327H8Z" fill="#cd4556"/>
     </g>)}
@@ -133,10 +133,12 @@ function Sachets({ index, step, fraction, material }: Progress & { material: Pra
       const r = Math.floor(i / cols), c = i % cols, [x, y] = point(r, c);
       const active = across ? (!r && c < a || r < b) : (!c && r < a || c < b);
       return <g key={i} transform={at(x, y) + ' scale(' + scale + ')'} opacity={active ? 1 : .29}>
-        <path d="M-29 18L-5 -23Q0 -31 5 -23L29 18Q32 25 23 25H-23Q-32 25 -29 18Z"
-          fill="#ffda55" stroke="#8d6437" strokeWidth="2"/>
-        <path d="M0 -21L21 4L0 24L-21 4Z" fill="#72b855" stroke="#236450" strokeWidth="2"/>
-        <circle cy="5" r="13" fill="#ef5864"/><path d="M0 -4L9 5L0 14L-9 5Z" fill="#ffe68d"/>
+        {material.words.icon === 'sachets' ? <>
+          <path d="M-29 18L-5 -23Q0 -31 5 -23L29 18Q32 25 23 25H-23Q-32 25 -29 18Z"
+            fill="#ffda55" stroke="#8d6437" strokeWidth="2"/>
+          <path d="M0 -21L21 4L0 24L-21 4Z" fill="#72b855" stroke="#236450" strokeWidth="2"/>
+          <circle cy="5" r="13" fill="#ef5864"/><path d="M0 -4L9 5L0 14L-9 5Z" fill="#ffe68d"/>
+        </> : <circle r="24" fill={c % 2 ? warm : green}/>}
       </g>;
     })}
     {range(b).map(i => <text key={i} x={across ? 765 : point(0, i)[0] + 41}

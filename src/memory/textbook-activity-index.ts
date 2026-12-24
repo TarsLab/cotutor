@@ -16,6 +16,9 @@ import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
+  // 数值与用词分两版加入。只有数值已给齐时才按新版门槛检查缺失的用词。
+  if ((a.layout === 'practice' && a.material) ||
+      (a.layout === 'reasoning' && (a.task === 'pose' ? a.poster : a.material))) return 52;
   if (a.layout === 'illustration' || a.layout === 'multiples') return 51;
   if (a.layout === 'relations' || a.layout === 'word' || a.layout === 'review' && (a.task === 'partition' || a.task === 'order')) return 50;
   if (a.layout === 'study' || a.layout === 'connections') return 49;
@@ -60,7 +63,8 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
     : normalized.layout === 'lengthLesson' ? '：长度题面与刻度、实物、主讲或跟学示范不符'
     : normalized.layout === 'campus' ? '：校园题面与方位、选项、主讲或跟学示范不符'
     : normalized.layout === 'sorting' ? '：分类题面与主讲物品、读数、示范或试配位置不符'
-    : normalized.layout === 'reasoning' ? '：独立任务的题面参数与示范不符' : '：题面缺参数或原图范围无效'));
+    : normalized.layout === 'reasoning' || normalized.layout === 'practice' ? '：题面参数、用词与主讲教具或跟学示范不符'
+    : '：题面缺参数或原图范围无效'));
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
   if (isDivision(plan) && !divisionAnswers(plan, q)) throw new Error(q.id + '：口诀题条件、作答格与示范不符');
   if (paperNotes(q.id, plan).some(id => !isBookCellId(id)))

@@ -57,7 +57,10 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     if (practice?.task === 'matchFacts') position = (index < 5 ? '左' : '右') + '列第' + (index % 5 + 1) + '行' + practice.material.expressions[index] + '等号后';
     if (practice?.task === 'factsLife') position = practice.material.expressions[index] + '等号后';
     if (practice?.task === 'homes') position = homeRooms(practice.material)[index % 4].side + '方房子对应的' + (index < 4 ? '动物名' : '方向');
-    if (practice?.task === 'poultry') position = (index < 2 ? '第一问鸡' : '第二问鸭') + (index % 2 ? '的答句中' : '的算式');
+    if (practice?.task === 'poultry' && index < 4) {
+      const animal = practice.material.words.animals[index < 2 ? 0 : 1];
+      position = (index < 2 ? '第一问' : '第二问') + animal + (index % 2 ? '的答句中' : '的算式');
+    }
     if (practice?.task === 'symbols') position += '（' + practice.material.pairs[index].join('○') + '）的圆圈内';
     if (practice?.task === 'mixed') position = practice.material.expressions[index] + '等号后';
     if (practice?.task === 'lengthUnits') position = practice.material.scenes[index].join(' ') + ' 后面的括号内';

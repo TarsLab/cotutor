@@ -16,7 +16,7 @@ function examples(plan: ReasoningPlan, writes: { at: string; text: string }[]): 
     case 'fingers': return [[String(plan.fingers.target), String(plan.fingers.target * 9)]];
     case 'intervals': {
       const { trees, gap } = plan.material;
-      return [[String(gap), String(trees - 1), String(gap * (trees - 1)), '米']];
+      return [[String(gap), String(trees - 1), String(gap * (trees - 1)), plan.material.words.unit]];
     }
     case 'pose': {
       const { rows, cols, newRows } = plan.poster;
@@ -111,38 +111,39 @@ export function checkReasoning(plan: ReasoningPlan, index: number, cells: string
       expect(0, reversed ? spaces : gap, 'retry');
       expect(1, reversed ? gap : spaces, 'retry');
       expect(2, spaces * gap, 'retry');
-      if (verdicts[3] === 'correct' && !/^(米|m)$/.test(values[3])) verdicts[3] = 'unit';
+      const { unit } = plan.material.words;
+      if (verdicts[3] === 'correct' && ![unit, unit === '米' ? 'm' : 'cm'].includes(values[3])) verdicts[3] = 'unit';
       break;
     }
     case 'compare': {
       const { each, students, more } = plan.material, total = each * students;
-      formula(0, total, '棵', s => amounts(s, each));
+      formula(0, total, plan.material.words.unit, s => amounts(s, each));
       const sources = [total, each + '×' + students, students + '×' + each];
       const sums = sources.flatMap(n => [n + '+' + more, more + '+' + n]);
       for (const [n, k] of [[each, students], [students, each]]) {
         if (k === more) sums.push(k + '×' + (n + 1), (n + 1) + '×' + k, k + '×(' + n + '+1)', '(' + n + '+1)×' + k);
       }
-      formula(1, total + more, '棵', s => sums.includes(s));
+      formula(1, total + more, plan.material.words.unit, s => sums.includes(s));
       expect(2, total); expect(3, total + more);
       break;
     }
     case 'price': {
       const { price, cups } = plan.material, total = price * cups;
-      formula(0, total, '元', s => amounts(s, price) ||
+      formula(0, total, plan.material.words.unit, s => amounts(s, price) ||
         (s.startsWith(price + '×(') || s.endsWith(')×' + price)) && /^(?:\d×)?\(\d\+\d\)(?:×\d)?$/.test(s));
       expect(1, total);
       break;
     }
     case 'patterns': {
       const n = plan.material.sides[index];
-      formula(0, n * n, '颗|个', s => s === n + '×' + n);
+      formula(0, n * n, plan.material.words.units.join('|'), s => s === n + '×' + n);
       // 可以一圈圈添，也可以按一行一行、黑白两色分开加。
-      formula(1, n * n, '颗|个', s => s.includes('+') && !/[×÷]/.test(s));
+      formula(1, n * n, plan.material.words.units.join('|'), s => s.includes('+') && !/[×÷]/.test(s));
       break;
     }
     case 'transfer': {
       const { seats, cabins, perCar } = plan.material, total = seats * cabins;
-      formula(0, total, '人', s => amounts(s, seats));
+      formula(0, total, plan.material.words.unit, s => amounts(s, seats));
       const byCabin = seats + '÷' + perCar;
       const models = [total + '÷' + perCar, byCabin + '×' + cabins, '(' + byCabin + ')×' + cabins, cabins + '×(' + byCabin + ')'];
       for (const expr of [seats + '×' + cabins, cabins + '×' + seats])
@@ -151,7 +152,7 @@ export function checkReasoning(plan: ReasoningPlan, index: number, cells: string
         const n = seats / perCar;
         models.push(n + '×' + cabins, cabins + '×' + n, Array(cabins).fill(n).join('+'));
       }
-      formula(1, total / perCar, '辆', s => models.includes(s));
+      formula(1, total / perCar, plan.material.words.vehicleUnit, s => models.includes(s));
       expect(2, total); expect(3, total / perCar);
       break;
     }

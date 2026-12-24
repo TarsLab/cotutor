@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "04f15b0c0ae5ae4ac02fdcfacef9894382355b6ade81f59370777b4ec4a019be",
+  "sha256": "ebfa9aaa43ab388d08eab195b5d373b5108d40cfcb3ccb91739a2adeb5b2eb6e",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 51,
+    "revision": 52,
     "layout": "math",
     "toc": [
       5
@@ -16732,7 +16732,7 @@
                     "badge": "5",
                     "layout": "reasoning",
                     "task": "intervals",
-                    "material": {"trees":10,"gap":5,"picture":["十棵树和间隔",142,56,873,178]}
+                    "material": {"trees":10,"gap":5,"picture":["十棵树和间隔",142,56,873,178],"words":{"unit":"米","icon":"trees"}}
                   },
                   "feedback": {
                     "complete": "从第一棵走到第十棵，一共走了九段，每段五米。",
@@ -17019,7 +17019,7 @@
                     "badge": "6",
                     "layout": "reasoning",
                     "task": "pose",
-                    "poster": {"rows": 4, "cols": 9, "newRows": 6}
+                    "poster": {"rows": 4, "cols": 9, "newRows": 6,"words":{"item":"书法作品","action":"贴","mark":"书","units":["张","幅","件"],"rows":["行","排"]}}
                   },
                   "feedback": {
                     "complete": "问题和答数对得上，问每行几张时，我们按每行同样多来算。",
@@ -17278,7 +17278,7 @@
                     "badge": "7",
                     "layout": "reasoning",
                     "task": "compare",
-                    "material": {"students":7,"each":9,"more":7}
+                    "material": {"students":7,"each":9,"more":7,"words":{"teams":["第一小组","第二小组"],"item":"树","unit":"棵","action":"浇","icon":"trees"}}
                   },
                   "feedback": {
                     "complete": "第一组有七名同学，第二组多浇了七棵树，两个七表示的意思不同。",
@@ -17514,7 +17514,7 @@
                     "badge": "8",
                     "layout": "reasoning",
                     "task": "price",
-                    "material": {"cups":10,"price":9}
+                    "material": {"cups":10,"price":9,"words":{"item":"玻璃杯","unit":"元","icon":"cups"}}
                   },
                   "feedback": {
                     "complete": "每个杯子九元，买十个就是十个九，一共九十元。",
@@ -18360,7 +18360,7 @@
                     "badge": "9",
                     "layout": "reasoning",
                     "task": "patterns",
-                    "material": {"sides":[2,3,4,5,6,7,8],"pictures":[["第1幅棋图",153,700,203,740],["第2幅棋图",208,700,275,754],["第3幅棋图",278,700,363,766],["第4幅棋图",366,700,467,777],["第5幅棋图",470,700,586,788],["第6幅棋图",589,700,722,799],["第7幅棋图",725,700,883,817]]}
+                    "material": {"sides":[2,3,4,5,6,7,8],"pictures":[["第1幅棋图",153,700,203,740],["第2幅棋图",208,700,275,754],["第3幅棋图",278,700,363,766],["第4幅棋图",366,700,467,777],["第5幅棋图",470,700,586,788],["第6幅棋图",589,700,722,799],["第7幅棋图",725,700,883,817]],"words":{"units":["颗","个"],"icon":"chess"}}
                   },
                   "feedback": {
                     "complete": "每次多摆一行和一列，拐角只算一次，新添的颗数就比上次多两颗。",
@@ -24261,7 +24261,7 @@
                 "badge": "6",
                 "layout": "reasoning",
                 "task": "transfer",
-                "material": {"cabins":3,"seats":4,"perCar":2}
+                "material": {"cabins":3,"seats":4,"perCar":2,"words":{"from":"摩天轮","cabin":"轿厢","cabinUnit":"个","to":"碰碰车","vehicleUnit":"辆","passengers":"学生","unit":"人","icon":"rides"}}
               },
               "feedback": {
                 "complete": "坐摩天轮和玩碰碰车的是同一批人，换了坐法，总人数不变。",

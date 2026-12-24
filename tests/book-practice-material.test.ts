@@ -7,13 +7,20 @@ import { withBookActivities } from '../src/memory/textbook-activities.ts';
 import { readOpenPaper } from '../src/runtime/journal/book-open-grade.ts';
 import { checkHomes, checkPoultry, practiceAnswers, readCars, readClassification } from '../src/runtime/journal/book-practice-grade.ts';
 import { bookActivities, practicePlan, type PracticePlan } from '../src/schema/book-activity.ts';
+import { words } from '../src/schema/book-exercise-words.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
 import { publicPractice } from '../src/schema/book-practice-source.ts';
 import { matchRoute, practiceLayoutSteps, sachetLayout } from '../src/schema/book-practice-steps.ts';
-import { demoUnits, practiceTasks, type PracticeTask } from '../src/schema/book-practice.ts';
+import { comparisonLabel, demoUnits, practiceTasks, type PracticeTask } from '../src/schema/book-practice.ts';
 import { printedCells } from '../src/schema/book-reasoning.ts';
 import { carPositions } from '../src/schema/book-situation-steps.ts';
 
+// 题稿不能同时把同一字当成物品单位和行数，也不能让其中一个动物名吞掉另一个。
+assert.equal(words.pose.safeParse({ item: '照片', action: '贴', mark: '照', units: ['张'], rows: ['张'] }).success, false);
+const flock = { animals: ['鱼', '金鱼'], unit: '条', icon: 'labels', groups: ['缸'] };
+assert.equal(words.poultry.safeParse(flock).success, false);
+assert.equal(words.poultry.safeParse({ ...flock, animals: ['金鱼', '鲤鱼'], groups: ['种'] }).success, false);
+assert.equal(words.patterns.safeParse({ units: ['颗|个'], icon: 'chess' }).success, false);
 const plans: Record<string, PracticePlan> = {};
 const units: ('厘米' | '米')[] = ['米', '厘米', '厘米', '厘米', '厘米'];
 for (const original of Object.values(bookActivities())) {
@@ -27,6 +34,7 @@ for (const original of Object.values(bookActivities())) {
     case 'factsLife':
       p.material.expressions[0] = '7×3';
       p.material.example = [4, 5];
+      p.material.words = { item: '邮票', group: '册', unit: '枚', icon: 'dots' };
       assert.equal(practiceLayoutSteps(p, 0).frames[0].counts, 7);
       expected = ['21', '28', '42', '64', '3', '4', '6', '53', '25', '15', '自拟乘除问题', '相应答数'];
       break;
@@ -37,6 +45,7 @@ for (const original of Object.values(bookActivities())) {
       break;
     case 'sachets':
       Object.assign(p.material, { rows: 4, cols: 9, strings: 6, perString: 9 });
+      p.material.words = { item: '糖果', unit: '颗', group: '袋', action: '装', icon: 'dots' };
       assert.equal(sachetLayout(p.material, 2).cols, 4);
       assert.equal(publicPractice({ ...p, material: { ...p.material, strings: 5 } }, {}), undefined);
       expected = ['36', '9', '×', '4', '36', '6', '36', '÷', '6', '6', '4', '36', '÷', '9', '4'];
@@ -59,6 +68,9 @@ for (const original of Object.values(bookActivities())) {
       break;
     case 'compareLengths':
       p.material.knifeCm = 3;
+      p.material.words = { items: ['红纸条', '蓝纸条'], icon: 'bars' };
+      assert.equal(comparisonLabel(p.material, 0), '蓝纸条比红纸条短');
+      assert.equal(comparisonLabel(p.material, 1), '红纸条比蓝纸条长');
       expected = ['4', '4'];
       break;
     case 'measure':
@@ -68,7 +80,12 @@ for (const original of Object.values(bookActivities())) {
       break;
     case 'lengthUnits':
       p.material.student = '星星';
+      p.material.words = { lines: ['身高__，手掌宽_。', '她一步大约长_。', '她的模型旗杆高_。'],
+        icons: ['child', 'palm', 'step', 'line'] };
       p.material.scenes[4] = ['模型旗杆高', 40];
+      const story = p.material.words;
+      assert.equal(words.lengthUnits.safeParse({ ...story, lines: ['身高__，掌宽_。', '一步大约长_。', '旗杆高_米。'] }).success, false);
+      assert.equal(words.lengthUnits.safeParse({ ...story, lines: ['身高_，掌宽_。', '一步大约长_。', '旗杆高_。'] }).success, false);
       assert.equal(publicPractice(p, {}), undefined);
       assert.equal(practiceAnswers(p, []), undefined);
       assert.deepEqual(demoUnits(['星星身高 1 米 32 厘米']), ['米', '厘米']);
@@ -95,7 +112,10 @@ for (const original of Object.values(bookActivities())) {
       break;
     }
     case 'poultry':
-      p.material = { owner: '王爷爷', chickens: [5, 7], duckKinds: 2, each: 3 };
+      p.material = { owner: '王爷爷', chickens: [5, 7], duckKinds: 2, each: 3,
+        words: { animals: ['金鱼', '鲤鱼'], unit: '条', icon: 'labels', groups: ['缸'] } };
+      assert.equal(checkPoultry(p.material, 0, '算式', '7+5=12（条）').verdict, 'correct');
+      assert.equal(checkPoultry(p.material, 0, '算式', '7+5=12（只）').verdict, 'unit');
       assert.equal(checkPoultry(p.material, 0, '算式', '6+6=12').verdict, 'equation');
       assert.equal(checkPoultry(p.material, 2, '算式', '3+3=6').verdict, 'correct');
       assert.equal(checkPoultry(p.material, 2, '算式', '2+2+2=6').verdict, 'equation');
@@ -103,6 +123,9 @@ for (const original of Object.values(bookActivities())) {
       break;
   }
   const source = p.task === 'lengthUnits' ? { ...p, measureUnits: units } : p;
+  if ('words' in source.material) {
+    assert.equal(publicPractice({ ...source, material: { ...source.material, words: undefined } }, {}), undefined);
+  }
   const compiled = publicPractice(source, {});
   assert.ok(compiled && !('measureUnits' in compiled), id);
   assert.deepEqual(compiled, p);
@@ -139,6 +162,12 @@ await withBookActivities(plans, async () => {
   const find = (task: PracticeTask) => practicePlan('另编-' + task)!;
   const cards = find('classify'), cars = find('cars'), farm = find('poultry');
   assert.ok(cards.task === 'classify' && cars.task === 'cars' && farm.task === 'poultry');
+  const life = find('factsLife'), question = '每个书架有四册书，五个书架有几册书';
+  const [book] = await readOpenPaper('另编-factsLife', [{ index: 3, cells: life.groups[3], question }], '模拟', async ({ prompt }) => {
+    assert.match(prompt, /可选.*册/);
+    return reply({ rows: [{ index: 3, question, expression: '4×5', written: '20册', unit: '册', verdict: 'correct' }] });
+  }, paper(life.groups[3]));
+  assert.equal(book.verdict, 'correct');
   const [group] = cards.groups;
   assert.equal((await readClassification(cards, group, group.map(() => true), '模拟', async ({ prompt }) => {
     assert.match(prompt, /14张卡片.*1绿色三角形/);
@@ -153,19 +182,19 @@ await withBookActivities(plans, async () => {
   }, paper(ids));
   assert.equal(grades[0].verdict, 'correct');
   const cells = farm.groups[2];
-  async function open(question: string, expression: string, written: string, unit = '只') {
+  async function open(question: string, expression: string, written: string, unit = '条') {
     const [grade] = await readOpenPaper('另编-poultry', [{ index: 2, cells, question }], '模拟', async ({ prompt }) => {
-      assert.match(prompt, /王爷爷.*5只.*7只.*2种.*3只/);
-      assert.doesNotMatch(prompt, /刘奶奶/);
+      assert.match(prompt, /王爷爷.*金鱼.*5条.*7条.*2种.*鲤鱼.*3条/);
+      assert.doesNotMatch(prompt, /刘奶奶|鸡|鸭/);
       return reply({ rows: [{ index: 2, question, expression, written, unit, verdict: 'correct' }] });
     }, paper(cells));
     return grade.verdict;
   }
-  assert.equal(await open('鸡比鸭多几只', '12-6', '6'), 'correct');
-  assert.equal(await open('鸭比鸡多几只', '12-6', '6'), 'unavailable');
-  assert.equal(await open('鸡是鸭的几倍', '12÷6', '2', '倍'), 'correct');
-  assert.equal(await open('鸡和鸭一共有多少种', '2+2', '4', '种'), 'correct');
-  assert.equal(await open('鸡和鸭一共有多少只', '12+6', '18'), 'correct');
-  assert.equal(await open('鸡比鸭多几只', '7-1', '6'), 'unavailable', '答数相同也要核对取数');
-  assert.equal(await open('王爷爷家养了多少只鸭', '2×3', '6'), 'retry');
+  assert.equal(await open('金鱼比鲤鱼多几条', '12-6', '6'), 'correct');
+  assert.equal(await open('鲤鱼比金鱼多几条', '12-6', '6'), 'unavailable');
+  assert.equal(await open('金鱼是鲤鱼的几倍', '12÷6', '2', '倍'), 'correct');
+  assert.equal(await open('金鱼和鲤鱼一共有多少种', '2+2', '4', '种'), 'correct');
+  assert.equal(await open('金鱼和鲤鱼一共有多少条', '12+6', '18'), 'correct');
+  assert.equal(await open('金鱼比鲤鱼多几条', '7-1', '6'), 'unavailable', '答数相同也要核对取数');
+  assert.equal(await open('王爷爷家养了多少条鲤鱼', '2×3', '6'), 'retry');
 });

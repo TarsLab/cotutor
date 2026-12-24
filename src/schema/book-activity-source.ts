@@ -14,6 +14,7 @@ import { validSharingMaterial } from './book-sharing-source.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { relationModel, wordMaterial } from './book-relation-source.ts';
+import { words } from './book-exercise-words.ts';
 import { practiceMaterial } from './book-practice-source.ts';
 import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
@@ -153,7 +154,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks), material: reasoningMaterial.optional(),
     relay: z.strictObject({ factor: count, rows: z.int().min(3).max(9), targets: pair }).optional(),
     fingers: z.strictObject({ examples: z.tuple([count, count, count, count]), target: count }).optional(),
-    poster: z.strictObject({ rows: count, cols: count, newRows: count }).optional() }),
+    poster: z.strictObject({ rows: count, cols: count, newRows: count, words: words.pose.optional() }).optional() }),
   z.strictObject({ ...cells, layout: z.literal('custom') }),
   z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, picture: figure.picture.optional(), long: z.array(name) }),
   z.strictObject({ ...headed, layout: z.literal('meaning'), rows: count.optional(), cols: count.optional(), picture: figure.picture.optional() }),

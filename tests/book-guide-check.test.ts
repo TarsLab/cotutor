@@ -61,6 +61,22 @@ assert.throws(local, /同一个附卷格/);
 neighbor.id = neighborId;
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 
+// 同一题号在前一版只给数量，回看仍可编译。新版不能借原题填补用词。
+let descriptions = 0;
+for (const q of questions) {
+  const a = q.teacher!.activity!;
+  if (a.layout !== 'reasoning') continue;
+  const material = a.poster ?? a.material;
+  if (material && 'words' in material) {
+    delete material.words;
+    descriptions++;
+  }
+}
+assert.equal(descriptions, 6);
+assert.throws(local, /第 52 版起须在题稿中给齐/);
+c.revision = 51;
+assert.equal(local().dynamic, false);
+
 // 第 51 版开始，原图和口诀不再接受缺省。原有题号的第 50 版仍按当时的原图回看。
 for (const q of questions) {
   const a = q.teacher!.activity!;

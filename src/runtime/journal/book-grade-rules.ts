@@ -12,7 +12,7 @@ import { sortingAnswers } from './book-sorting-grade.ts';
 import { timesAnswers } from './book-times-grade.ts';
 import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
-import { homeRooms } from '../../schema/book-practice.ts';
+import { comparisonLabel, homeRooms } from '../../schema/book-practice.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
@@ -141,7 +141,7 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
   if (first && practice?.task === 'poultry') {
     const i = gradingRows(rule.zone).flat().indexOf(first);
-    const where = (i < 2 ? '鸡' : '鸭') + '的' + (i % 2 ? '答数' : '算式');
+    const where = practice.material.words.animals[i < 2 ? 0 : 1] + '的' + (i % 2 ? '答数' : '算式');
     if (i < 4) {
       if (result.verdict === 'calculation') return revisit(where, calculate);
       if (result.verdict === 'unit') return revisit(where + '里的单位');
@@ -159,7 +159,7 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
       : practice.task === 'lengthUnits' ? practice.material.scenes[index][0] + '的单位'
       : practice.task === 'symbols' ? '第' + num(1 + Math.floor(index / 4)) + '行第' + num(1 + index % 4) + '个圈里的符号'
       : practice.task === 'measure' ? (index ? '下面' : '上面') + '这条线段的长度'
-      : practice.task === 'compareLengths' ? (index ? '铅笔比小刀长多少' : '小刀比铅笔短多少') + '的答数'
+      : practice.task === 'compareLengths' ? comparisonLabel(practice.material, index) + '多少的答数'
       : practice.task === 'factsLife' && index >= 10 ? '生活题'
       : '第' + num(index + 1) + '道算式的得数';
     return revisit(where);

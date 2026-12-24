@@ -2,7 +2,8 @@
  * 讲稿、书写和批改共用的作答顺序。独立练习可以换一个例子，可以在原书横线旁
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
-import { checkDemos, withMaterial } from './book-exercise-material.ts';
+import { words, type Described } from './book-exercise-words.ts';
+import { checkDemos, withMaterial, type TaskMaterial } from './book-exercise-material.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import type { ZoneRegion } from './zones.ts';
@@ -16,17 +17,42 @@ export const tasks = ['relay', 'pairs', 'fingers', 'intervals', 'pose', 'compare
 export type ReasoningTask = typeof tasks[number];
 export type ResponseKind = 'digits' | 'unit' | 'equation' | 'question' | 'finger';
 type Source = Extract<GuideActivity, { layout: 'reasoning' }>;
-export type Poster = NonNullable<Source['poster']>;
+export type Poster = Described<NonNullable<Source['poster']>>;
 export type Relay = NonNullable<Source['relay']>;
 export type Fingers = NonNullable<Source['fingers']>;
 
-// 两问共用同一批作品。第二问换排法，原题、教具和批改都由给出的行列换算。
-export function posterConditions({ rows, cols, newRows }: Poster) {
+// 两问共用同一批物品。第二问换排法，原题、教具和批改都由给出的行列换算。
+export function posterConditions({ rows, cols, newRows, words }: Poster) {
+  const { item, action, units: [unit], rows: [row] } = words;
   return [
-    '要张贴一些书法作品，如果每行贴 ' + cols + ' 张，可以贴 ' + rows + ' 行。',
-    '要张贴 ' + rows * cols + ' 张书法作品，如果贴 ' + newRows + ' 行，',
+    '要' + action + '一些' + item + '，如果每' + row + action + ' ' + cols + ' ' + unit + '，可以' + action + ' ' + rows + ' ' + row + '。',
+    '要' + action + ' ' + rows * cols + ' ' + unit + item + '，如果' + action + ' ' + newRows + ' ' + row + '，',
   ];
 }
+// 两步题的卷首、答句和教具使用同一组名词。答卷只预印已知条件。
+export function reasoningWork(plan: TaskMaterial<'compare' | 'price' | 'transfer'>) {
+  if (plan.task === 'compare') {
+    const { students, each, more, words: { teams, item, unit, action } } = plan.material;
+    const [first, second] = teams, subject = unit + item;
+    return {
+      stem: first + '有 ' + students + ' 名同学，每人' + action + '了 ' + each + ' ' + subject + '，' +
+        first + action + '了多少' + subject + '？' + second + '比' + first + '多' + action + '了 ' + more + ' ' +
+        subject + '，' + second + action + '了多少' + subject + '？',
+      answers: teams.map(team => ({ label: team + action + '了', unit })),
+    };
+  }
+  if (plan.task === 'transfer') {
+    const { seats, cabins, perCar, words: { from, cabin, cabinUnit, to, vehicleUnit, passengers, unit } } = plan.material;
+    return {
+      stem: from + '每' + cabinUnit + cabin + '可坐 ' + seats + ' ' + unit + '，正好坐满 ' + cabins + ' ' + cabinUnit + cabin +
+        '。' + to + ' ' + perCar + ' ' + unit + '一' + vehicleUnit + '。这群' + passengers + '一共有多少' + unit +
+        '？要坐几' + vehicleUnit + to + '？',
+      answers: [{ label: '一共有', unit }, { label: '要坐', unit: vehicleUnit + to }],
+    };
+  }
+  return { stem: '', answers: [{ label: '一共需要', unit: plan.material.words.unit }] };
+}
+
 export const factStart = (a: number, b: number) => multiplicationFact(a, b).slice(0, 2);
 
 // 独立练习必须换题。跟学稿只核对示范板书，不从其中推测孩子要接的口诀或弯下的手指。
@@ -53,19 +79,16 @@ export function publicReasoning(a: Source, script: BookExplanation) {
     return { ...a, task: a.task, fingers };
   }
   if (a.task === 'pose') {
-    if (!poster) return;
+    if (!poster?.words || !words.pose.safeParse(poster.words).success) return;
     const { rows, cols, newRows } = poster;
     const total = rows * cols, each = total / newRows;
     if (Math.min(rows, cols, newRows, each) < 2 || rows === newRows || !Number.isInteger(each) || each > 9) return;
-    const lines = [product(cols, rows), quotient(total, newRows)].map(s => s + '（张）');
+    const unit = poster.words.units[0];
+    const lines = [product(cols, rows), quotient(total, newRows)].map(s => s + '（' + unit + '）');
     const board = script.methods[0].steps.flatMap(s => s.paper ?? []);
     if (board.length !== 2 || board.some((s, i) => compact(s) !== compact(lines[i]))) return;
-    if (script.follow && !script.follow.entries.every((e, i) => {
-      const values = e.kind === 'lesson' ? e.frames.flatMap(f => f.demo ?? []) : [];
-      return i < lines.length && values.length === 2 && compact(values[0]) === compact(lines[i]) &&
-        values[1].match(/\d+/g)?.join() === String(i ? each : total);
-    })) return;
-    return { ...a, task: a.task, poster };
+    if (!checkDemos(script, lines.map((s, i) => [s, { numbers: [i ? each : total], terms: [unit] }]))) return;
+    return { ...a, task: a.task, poster: { ...poster, words: poster.words } };
   }
   const plan = withMaterial(a, a.task);
   if (!plan) return;
@@ -77,23 +100,26 @@ export function publicReasoning(a: Source, script: BookExplanation) {
       break;
     }
     case 'intervals':
-      if (!demos([[product(m.gap, m.trees - 1) + '（米）']])) return;
+      if (!demos([[product(m.gap, m.trees - 1) + '（' + m.words.unit + '）']])) return;
       break;
     case 'patterns':
       if (!demos(m.sides.map(n => [product(n, n), (n - 1) ** 2 + '+' + (2 * n - 1) + '=' + n * n]))) return;
       break;
     case 'price': {
       const { cups, price } = m, total = cups * price;
-      if (!checkDemos(script, [[price + '×' + (cups - 1) + '+' + price + '=' + total + '（元）', [total]]])) return;
+      if (!checkDemos(script, [[price + '×' + (cups - 1) + '+' + price + '=' + total + '（' + m.words.unit + '）',
+        { numbers: [total], terms: [m.words.unit] }]])) return;
       break;
     }
     case 'compare': case 'transfer': {
       const compare = task === 'compare';
       const first = compare ? m.each * m.students : m.seats * m.cabins;
-      const eq = compare ? product(m.each, m.students) + '（棵）' : product(m.seats, m.cabins) + '（人）';
+      const unit = m.words.unit, lastUnit = compare ? unit : m.words.vehicleUnit;
+      const eq = (compare ? product(m.each, m.students) : product(m.seats, m.cabins)) + '（' + unit + '）';
       const last = compare ? first + m.more : first / m.perCar;
-      const next = compare ? first + '+' + m.more + '=' + last + '（棵）' : quotient(first, m.perCar) + '（辆）';
-      const firstRow = [eq, [first]], secondRow = [eq, next, [first, last]];
+      const next = (compare ? first + '+' + m.more + '=' + last : quotient(first, m.perCar)) + '（' + lastUnit + '）';
+      const firstRow = [eq, { numbers: [first], terms: [unit] }];
+      const secondRow = [eq, next, { numbers: [first, last], terms: [unit, lastUnit] }];
       if (!checkDemos(script, compare ? [firstRow, secondRow] : [firstRow, firstRow, secondRow, secondRow])) return;
       break;
     }

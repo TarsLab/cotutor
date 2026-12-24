@@ -24,7 +24,7 @@ function Ruler({ y, marks = [] }: { y: number; marks?: number[] }) {
   </g>;
 }
 
-function Comparison({ index, step, fraction, material: { pencilCm, knifeCm } }:
+function Comparison({ index, step, fraction, material: { pencilCm, knifeCm, words } }:
   Progress & { material: PracticeMaterial['compareLengths'] }) {
   const p = cmX(pencilCm), k = cmX(knifeCm), x = cmX(0);
   const pencil = index || step > 0, knife = index || step > 1;
@@ -37,15 +37,22 @@ function Comparison({ index, step, fraction, material: { pencilCm, knifeCm } }:
       {pencil && <path d={'M' + p + ' 23V219'}/>}
       {knife && <path d={'M' + k + ' 99V219'}/>}
     </g>
-    <g stroke="#874716" strokeWidth="2" strokeLinejoin="round">
-      <path d={'M' + x + ' 32H' + (p - 69) + 'L' + p + ' 49L' + (p - 69) + ' 66H' + x + 'Z'} fill="#ffe2b7"/>
-      <rect x={x} y="32" width={p - 69 - x} height="34" fill="#ee965e"/>
-      <rect x={x} y="43" width={p - 69 - x} height="12" fill="#ffe8bb"/>
-      <path d={'M' + p + ' 49l-20 -5v10Z'} fill={ink}/>
-    </g>
-    <rect x={x} y="106" width={k - x} height="48" fill="#64c8c7" stroke="#276b74" strokeWidth="2"/>
-    <path d={'M' + x + ' 153h73a15 12 0 0 1 30 0Z'} fill="#78979a"/>
-    <circle cx={k - 27} cy="130" r="10" fill="white" stroke="#276b74" strokeWidth="2"/>
+    {words.icon === 'stationery' ? <>
+      <g stroke="#874716" strokeWidth="2" strokeLinejoin="round">
+        <path d={'M' + x + ' 32H' + (p - 69) + 'L' + p + ' 49L' + (p - 69) + ' 66H' + x + 'Z'} fill="#ffe2b7"/>
+        <rect x={x} y="32" width={p - 69 - x} height="34" fill="#ee965e"/>
+        <rect x={x} y="43" width={p - 69 - x} height="12" fill="#ffe8bb"/>
+        <path d={'M' + p + ' 49l-20 -5v10Z'} fill={ink}/>
+      </g>
+      <rect x={x} y="106" width={k - x} height="48" fill="#64c8c7" stroke="#276b74" strokeWidth="2"/>
+      <path d={'M' + x + ' 153h73a15 12 0 0 1 30 0Z'} fill="#78979a"/>
+      <circle cx={k - 27} cy="130" r="10" fill="white" stroke="#276b74" strokeWidth="2"/>
+    </> : <>
+      {[p, k].map((end, i) => <g key={i} transform={'translate(' + x + ' ' + (i ? 130 : 49) + ')'}>
+        <rect width={end - x} y="-22" height="44" fill={i ? mint : honey}/>
+        <text x={(end - x) / 2} y="8" fill={ink} fontSize="24">{words.items[i]}</text>
+      </g>)}
+    </>}
     {!index && step < 2 && fraction >= 0 && <path
       d={'M' + x + ' ' + (step === 0 ? 49 : 130) + 'h' + ((step === 0 ? p : k) - x) * fraction}
       stroke={green} strokeWidth="8" strokeLinecap="round"/>}
@@ -125,14 +132,17 @@ function Pole() {
   </g>;
 }
 
-function Units({ index, step, fraction, demo, material: { scenes: lengthScenes } }:
+function Units({ index, step, fraction, demo, material: { scenes: lengthScenes, words } }:
   Progress & { material: PracticeMaterial['lengthUnits'] }) {
   const t = progress(step, fraction, 0), [label, amount] = lengthScenes[index];
   const units = demoUnits(demo), unit = units.at(-1);
   const action = unitPaths[index], [x, y] = action.from;
   const [ex, ey] = action.gesture === 'tap' ? [350, 42] : action.to;
   return <>
-    {index < 2 ? <>
+    {words.icons[Math.max(0, index - 1)] === 'line' ? <>
+      <path d={'M' + x + ' ' + y + 'L' + ex + ' ' + ey} stroke={green} strokeWidth="12" strokeLinecap="round"/>
+      <circle cx={x} cy={y} r="11" fill={green}/><circle cx={ex} cy={ey} r="11" fill={green}/>
+    </> : index < 2 ? <>
       <g transform="translate(220 300)"><Child/></g>
       <path d="M85 302H391M220 42H385M295 102H385" stroke="#739499" strokeWidth="3" strokeDasharray="7 4"/>
       {index === 1 && <>

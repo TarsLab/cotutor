@@ -3,6 +3,7 @@
  * 数量限制来自教具能摆下的行列和表内计算范围。示范与批改结果都不进入材料。
  */
 import { z } from 'zod';
+import { hasWords, words, type Described } from './book-exercise-words.ts';
 import type { BookExplanation } from './book-explanation.ts';
 
 const digit = z.int().min(2).max(9);
@@ -50,15 +51,15 @@ const materials = {
   reflection: z.strictObject({ ...balls, prompts: z.tuple([short, short]) }).refine(canExchange),
   pairs: z.strictObject({ factor: digit, factors: z.array(digit).length(8) })
     .refine(m => m.factors.every(n => n * m.factor >= 10)),
-  intervals: z.strictObject({ trees: z.int().min(4).max(10), gap: digit, picture }),
-  compare: z.strictObject({ students: digit.max(8), each: digit, more: digit }),
-  price: z.strictObject({ cups: z.int().min(4).max(10), price: digit }),
-  patterns: z.strictObject({ sides: z.array(digit).length(7), pictures: z.array(picture).length(7) }),
-  transfer: z.strictObject({ cabins: digit.max(6), seats: digit.max(6), perCar: digit.max(4) })
+  intervals: z.strictObject({ trees: z.int().min(4).max(10), gap: digit, picture, words: words.intervals.optional() }),
+  compare: z.strictObject({ students: digit.max(8), each: digit, more: digit, words: words.compare.optional() }),
+  price: z.strictObject({ cups: z.int().min(4).max(10), price: digit, words: words.price.optional() }),
+  patterns: z.strictObject({ sides: z.array(digit).length(7), pictures: z.array(picture).length(7), words: words.patterns.optional() }),
+  transfer: z.strictObject({ cabins: digit.max(6), seats: digit.max(6), perCar: digit.max(4), words: words.transfer.optional() })
     .refine(m => Number.isInteger(m.cabins * m.seats / m.perCar) &&
       m.cabins * m.seats / m.perCar >= 3 && m.cabins * m.seats / m.perCar <= 9),
 };
-export type Material = { [K in keyof typeof materials]: z.infer<typeof materials[K]> };
+export type Material = { [K in keyof typeof materials]: Described<z.infer<typeof materials[K]>> };
 export const reviewMaterial = z.union([materials.facts, materials.discs, materials.books, materials.frame,
   materials.cube, materials.reverse, materials.balls, materials.reflection]);
 export const reasoningMaterial = z.union([materials.pairs, materials.intervals, materials.compare,
@@ -67,7 +68,7 @@ export const reasoningMaterial = z.union([materials.pairs, materials.intervals, 
 // 源稿允许同类任务共用一个字段。经对应的严格契约验证后，画面和判题按 task 取具体参数。
 export type TaskMaterial<K extends keyof Material> = { [T in K]: { task: T; material: Material[T] } }[K];
 export function withMaterial<A extends { material?: unknown }, K extends keyof Material>(a: A, task: K) {
-  if (materials[task].safeParse(a.material).success) return a as A & TaskMaterial<K>;
+  if (materials[task].safeParse(a.material).success && hasWords(task, a.material)) return a as A & TaskMaterial<K>;
 }
 
 // 示范板书核对完整算式，答句只对照数字和题目需要的量词、物品或形状，措辞由讲稿决定。

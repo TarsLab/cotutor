@@ -126,26 +126,29 @@ function Tree() {
 }
 
 function Intervals({ step, fraction, material }: Scene & { material: Material['intervals'] }) {
-  const { trees, gap } = material, count = trees - 1, width = 684 / count;
+  const { trees, gap, words: { unit, icon } } = material, count = trees - 1, width = 684 / count;
   const segments = step > 1 ? count : step ? 1 + lit(fraction, count - 1) : fraction === 1 ? 1 : 0;
   return <>
     <path d="M42 169H758" stroke="#b8d4ac" strokeWidth="5"/>
     <path d={'M58 41V33h' + width + 'v8'} stroke={ink} strokeWidth="2" fill="none"/>
-    {range(trees).map(i => <g key={i} transform={shift(treeX(i, trees), 169)}><Tree/></g>)}
-    <text x={58 + width / 2} y="27" fontSize="26" fill={ink}>{gap} 米</text>
+    {range(trees).map(i => <g key={i} transform={shift(treeX(i, trees), 169)}>
+      {icon === 'trees' ? <Tree/> : <circle cy="-18" r="18" fill={jade}/>}
+    </g>)}
+    <text x={58 + width / 2} y="27" fontSize="26" fill={ink}>{gap} {unit}</text>
     {range(count).map(i => <g key={i} transform={shift(treeX(i, trees), 169)}>
       <path d={'M0 0V14h' + width + 'V0'} stroke={i < segments ? jade : '#b2c3cc'} strokeWidth="3.5" fill="none"/>
       {i < segments && <text x={width / 2} y="50" fontSize="28" fill={jade}>{i + 1}</text>}
     </g>)}
     <path d="M58 235V251H742V235" stroke={ink} strokeWidth="3" fill="none"/>
-    <text x="400" y="297" fill={ink}>{step > 2 ? count * gap + ' 米' : '？米'}</text>
+    <text x="400" y="297" fill={ink}>{step > 2 ? count * gap + ' ' + unit : '？' + unit}</text>
   </>;
 }
 
 function Pose({ index, step, fraction, poster }: Scene & { poster: Poster }) {
   const { rows, cols, total: amount, x, y, dy } = posterLayout(poster, index);
   const height = Math.min(46, dy - 3);
-  const next = amount + ' 张，贴 ' + poster.newRows + ' 行';
+  const { action, mark, units: [unit], rows: [row] } = poster.words;
+  const next = amount + ' ' + unit + '，' + action + ' ' + poster.newRows + ' ' + row;
   const groups = (index ? step >= 1 : step >= 2) ? rows : step === 1 - index ? lit(fraction, rows) : 0;
   const total = index ? step >= 2 : step >= 3;
   return <>
@@ -153,13 +156,14 @@ function Pose({ index, step, fraction, poster }: Scene & { poster: Poster }) {
       <rect x="-23" y={-height / 2} width={x(cols - 1) - x(0) + 46} height={height} rx="10" fill={groups > i ? mint : pale}/>
       {range(cols).map(j => <g key={j} transform={shift(x(j) - x(0), 0) + ' scale(' + height / 46 + ')'}>
         <rect x="-15" y="-17" width="30" height="34" rx="3" fill={i === 0 && (total || step === index && j < lit(fraction, cols)) ? gold : '#ffe1c0'}/>
-        <text y="8" fontSize="23" fill={rust} fontFamily="Kaiti SC,STKaiti,serif">书</text>
+        <text y="8" fontSize="23" fill={rust} fontFamily="Kaiti SC,STKaiti,serif">{mark}</text>
       </g>)}
     </g>)}
-    <text x="626" y="91" fill={ink}>{index ? next : cols + ' 张一行，贴 ' + rows + ' 行'}</text>
+    <text x="626" y="91" fill={ink}>{index ? next : cols + ' ' + unit + '一' + row + '，' + action + ' ' + rows + ' ' + row}</text>
     <rect x="470" y="142" width="312" height="74" rx="22" fill={mint}/>
     <text x="626" y="191" fill={jade}>{step < 2 - index ? '？'
-      : index ? total ? '每行 ' + cols + ' 张' : '平均每行几张？' : total ? '共 ' + amount + ' 张' : '共几张？'}</text>
+      : index ? total ? '每' + row + ' ' + cols + ' ' + unit : '平均每' + row + '几' + unit + '？'
+      : total ? '共 ' + amount + ' ' + unit : '共几' + unit + '？'}</text>
     {total && !index && <text x="626" y="287" fontSize="28" fill={ink}>{next}</text>}
   </>;
 }
@@ -177,61 +181,69 @@ function Child({ color }: { color: string }) {
 }
 
 function Compare({ index, step, fraction, material }: Scene & { material: Material['compare'] }) {
-  const { students, each, more } = material, total = students * each;
+  const { students, each, more, words: { unit, teams, icon } } = material, total = students * each;
   if (!index) {
     const done = step > 1 ? students : step ? Math.max(1, lit(fraction, students)) : 0;
     return <>{range(students).map(i => <g key={i} transform={shift(94 + 612 * i / (students - 1), 0)}>
       <rect x="-40" y="6" width="80" height="323" rx="21" fill={i < done ? mint : pale}/>
       <g transform="translate(0 40) scale(1.1)"><Child color={i % 2 ? '#497fac' : jade}/></g>
       {range(each).map(j => <g key={j} transform={shift(0, 95 + j * 27)} opacity={i < done || !i && j < lit(fraction, each) ? 1 : .38}>
-        <rect x="-2" y="0" width="4" height="12" rx="2" fill="#915633"/>
-        <circle cy="-3" r="10.5" fill="#56a465"/><circle cx="-3" cy="-6" r="5" fill="#9ac85b"/>
+        {icon === 'trees' ? <>
+          <rect x="-2" y="0" width="4" height="12" rx="2" fill="#915633"/>
+          <circle cy="-3" r="10.5" fill="#56a465"/><circle cx="-3" cy="-6" r="5" fill="#9ac85b"/>
+        </> : <circle r="10" fill={jade}/>}
       </g>)}
     </g>)}</>;
   }
   const t = step ? 1 : Math.max(0, fraction);
   return <>
-    <text x="103" y="102" fill={ink}>第一组</text>
-    <text x="103" y="232" fill={ink}>第二组</text>
+    <text x="91" y="102" fill={ink} fontSize="28">{teams[0]}</text>
+    <text x="91" y="232" fill={ink} fontSize="28">{teams[1]}</text>
     <rect x="182" y="62" width="450" height="60" rx="8" fill={mint} stroke={jade} strokeWidth="3"/>
-    <text x="407" y="103" fill={jade}>{total} 棵</text>
+    <text x="407" y="103" fill={jade}>{total} {unit}</text>
     <rect x="182" y="192" width="450" height="60" rx="8" fill={pale} stroke={muted} strokeDasharray="6 6" strokeWidth="2"/>
     {t > 0 && <g transform={shift(0, 130 * t)}>
       <rect x="182" y="62" width="450" height="60" rx="8" fill={mint} stroke={jade} strokeWidth="3"/>
-      <text x="407" y="103" fill={jade}>{total} 棵</text>
+      <text x="407" y="103" fill={jade}>{total} {unit}</text>
     </g>}
     <rect x={extraTreesX - 25} y="192" width="50" height="60" rx="6" fill={peach} stroke={rust} strokeWidth="3"/>
-    <text x={extraTreesX} y="167" fill={rust} fontSize="29">多 {more} 棵</text>
+    <text x={extraTreesX} y="167" fill={rust} fontSize="29">多 {more} {unit}</text>
     <path d="M182 266V280H682V266" stroke={ink} fill="none" strokeWidth="3"/>
-    <text x="432" y="321" fill={ink}>{step > 1 ? total + more + ' 棵' : '？棵'}</text>
+    <text x="432" y="321" fill={ink}>{step > 1 ? total + more + ' ' + unit : '？' + unit}</text>
   </>;
 }
 
 function Price({ step, fraction, material }: Scene & { material: Material['price'] }) {
-  const { cups, price } = material, first = cups - 1;
+  const { cups, price, words: { item, icon, unit } } = material, first = cups - 1;
   const done = step === 2 ? cups : step ? first : lit(fraction, first);
   return <>
     {range(cups).map(i => <g key={i} transform={shift(cupX(i, cups), 129)}>
       <rect x="-36" y="-86" width="72" height="170" rx="18" fill={i < done ? i === first ? peach : mint : pale}/>
-      <path d="M-28 -56L-21 36Q0 44 21 36L28 -56Z" fill="#c2eafa" stroke="#569db5" strokeWidth="2.5"/>
-      <ellipse cy="-56" rx="28" ry="5" fill="#fdfefe" stroke="#569db5" strokeWidth="2.5"/>
-      <path d="M-15 -42L-10 23" stroke="white" strokeLinecap="round" strokeWidth="6"/>
-      <text y="70" fill={ink} fontSize="24">{price} 元</text>
+      {icon === 'cups' ? <>
+        <path d="M-28 -56L-21 36Q0 44 21 36L28 -56Z" fill="#c2eafa" stroke="#569db5" strokeWidth="2.5"/>
+        <ellipse cy="-56" rx="28" ry="5" fill="#fdfefe" stroke="#569db5" strokeWidth="2.5"/>
+        <path d="M-15 -42L-10 23" stroke="white" strokeLinecap="round" strokeWidth="6"/>
+      </> : <>
+        <circle cy="-37" r="23" fill={jade}/>
+        <text y="19" fontSize="21" fill={ink}>{item}</text>
+      </>}
+      <text y="70" fill={ink} fontSize="24">{price} {unit}</text>
     </g>)}
     {step > 0 && <>
       <path d={'M24 226V247H' + (cupX(first - 1, cups) + 35) + 'V226'} fill="none" stroke={jade} strokeWidth="3"/>
-      <text x="360" y="296" fill={jade}>{price} × {first} = {price * first}（元）</text>
+      <text x="360" y="296" fill={jade}>{price} × {first} = {price * first}（{unit}）</text>
       <text x="735" y="296" fill={rust}>+ {price}</text>
     </>}
   </>;
 }
 
 function Patterns({ index, step, fraction, material }: Scene & { material: Material['patterns'] }) {
+  const chessboard = material.words.icon === 'chess';
   const n = material.sides[index], pitch = Math.min(86, 280 / n), radius = .39 * pitch;
   const right = step ? n : lit(fraction, n);
   const bottom = step > 1 ? n - 1 : step ? lit(fraction, n - 1) : 0;
   return <>
-    <rect x="54" y="12" width="316" height="316" rx="18" fill="#f7d99d"/>
+    <rect x="54" y="12" width="316" height="316" rx="18" fill={chessboard ? "#f7d99d" : pale}/>
     {range(n).map(j => <g key={j}>
       {range(n).map(i => {
         const [x, y] = chess(n, i, j);
@@ -240,9 +252,9 @@ function Patterns({ index, step, fraction, material }: Scene & { material: Mater
         const white = Math.max(i, j) % 2 === 0;
         const row = step > 1 && j === 0 && (step > 2 || i < lit(fraction, n));
         return <g key={i} transform={shift(x, y)}>
-          <path d={'M0 ' + -pitch / 2 + 'v' + pitch + 'M' + -pitch / 2 + ' 0h' + pitch} stroke="#c39752" strokeWidth="1.5"/>
+          {chessboard && <path d={'M0 ' + -pitch / 2 + 'v' + pitch + 'M' + -pitch / 2 + ' 0h' + pitch} stroke="#c39752" strokeWidth="1.5"/>}
           {active && <rect x={-.5 * pitch} y={-.5 * pitch} width={pitch} height={pitch} rx="5" fill={i === n - 1 ? gold : '#89c9bc'}/>}
-          <circle r={radius} fill={edge && !active ? '#fff0cd' : white ? '#fff' : '#293c47'}
+          <circle r={radius} fill={edge && !active ? '#fff0cd' : !chessboard ? jade : white ? '#fff' : '#293c47'}
             stroke={row ? jade : '#82633d'} strokeDasharray={edge && !active ? '5 4' : undefined} strokeWidth={row ? 4 : 1.4}/>
         </g>;
       })}
@@ -256,28 +268,30 @@ function Line({ y, cars, done, material }: { y: number; cars?: boolean; done: nu
   return <g transform={shift(64, y)}>
     {range(count).map(i => <g key={i} transform={shift(i * span, 0)}>
       <rect x="0" y="-27" width={span} height="54" fill={i < done ? cars ? peach : mint : pale} stroke={ink} strokeWidth="2"/>
-      {i < done && <text x={span / 2} y="11" fill={cars ? rust : jade}>{cars ? material.perCar : material.seats} 人</text>}
+      {i < done && <text x={span / 2} y="11" fill={cars ? rust : jade}>{cars ? material.perCar : material.seats} {material.words.unit}</text>}
     </g>)}
   </g>;
 }
 
 function Transfer({ index, step, fraction, material }: Scene & { material: Material['transfer'] }) {
-  const { seats, cabins, perCar } = material;
+  const { seats, cabins, perCar, words: { from, to, vehicleUnit, unit, icon } } = material;
+  const rides = icon === 'rides';
+  const passenger = (color: string) => rides ? <Child color={color}/> : <circle r="19" fill={color}/>;
   const { total, cars, width, span, cabinX, passengerX, carX } = transferLayout(material);
   const groups = step > 1 ? cabins : step ? Math.max(1, lit(fraction, cabins)) : 0;
   const seatScale = Math.min(1, (width - 16) / seats / 46);
   const carScale = Math.min(1, span / 112);
   if (index === 3) return <>
-    <text x="400" y="45" fill={ink}>摩天轮　{total} 人</text>
+    <text x="400" y="45" fill={ink}>{from}　{total} {unit}</text>
     <Line material={material} y={96} done={cabins}/>
     <path d="M64 127V182M736 127V182" fill="none" stroke={muted} strokeWidth="2" strokeDasharray="5 5"/>
     <Line material={material} y={214} cars done={step > 1 ? cars : step ? 1 + lit(fraction, cars - 1) : fraction === 1 ? 1 : 0}/>
-    <text x="400" y="300" fill={rust}>碰碰车　{step > 1 ? cars : '？'} 辆</text>
+    <text x="400" y="300" fill={rust}>{to}　{step > 1 ? cars : '？'} {vehicleUnit}</text>
   </>;
   if (index === 2) {
     const full = step > 1 ? cars : step ? 1 + lit(fraction, cars - 1) : 0;
     return <>
-      <text x="400" y="35" fill={ink}>一共 {total} 人</text>
+      <text x="400" y="35" fill={ink}>一共 {total} {unit}</text>
       {step === 2 && <Line material={material} y={96} done={cabins}/>}
       {range(cars).map(i => {
         const t = i < full ? 1 : !step && !i ? Math.max(0, fraction) : 0;
@@ -285,33 +299,37 @@ function Transfer({ index, step, fraction, material }: Scene & { material: Mater
           <rect x="-47" y="189" width="94" height="77" rx="22" fill={pale} stroke={ink} strokeWidth="3"/>
           {range(perCar).map(j => <g key={j} transform={shift((j - (perCar - 1) / 2) * slide(104, 88, t) / perCar,
             slide(92, 219, t)) + ' scale(' + 2 / perCar + ')'}>
-            <Child color={colors[Math.floor((i * perCar + j) / seats) % colors.length]}/>
+            {passenger(colors[Math.floor((i * perCar + j) / seats) % colors.length])}
           </g>)}
-          <rect x="-49" y="224" width="98" height="43" rx="18" fill={gold} stroke="#b17924" strokeWidth="2"/>
-          <rect x="-53" y="255" width="106" height="14" rx="6" fill={ink}/>
-          {[-1, 1].map(j => <circle key={j} cx={j * 31} cy="241" r="7" fill="#fff"/>)}
+          {rides && <>
+            <rect x="-49" y="224" width="98" height="43" rx="18" fill={gold} stroke="#b17924" strokeWidth="2"/>
+            <rect x="-53" y="255" width="106" height="14" rx="6" fill={ink}/>
+            {[-1, 1].map(j => <circle key={j} cx={j * 31} cy="241" r="7" fill="#fff"/>)}
+          </>}
           {i < full && <text y="311" fill={jade}>{i + 1}</text>}
         </g>;
       })}
     </>;
   }
   return <>
-    <path d="M36 22H764" fill="none" stroke={muted} strokeWidth="7" strokeLinecap="round"/>
+    {rides && <path d="M36 22H764" fill="none" stroke={muted} strokeWidth="7" strokeLinecap="round"/>}
     {range(cabins).map(i => <g key={i} transform={shift(cabinX(i), 0)}>
-      <path d="M0 22V61" stroke={ink} strokeWidth="9"/>
-      <circle cy="22" r="12" fill={ink}/>
+      {rides && <>
+        <path d="M0 22V61" stroke={ink} strokeWidth="9"/>
+        <circle cy="22" r="12" fill={ink}/>
+      </>}
       <rect x={4 - width / 2} y="50" width={width - 8} height="125" rx="27" fill={colors[i % colors.length]}/>
       <rect x={10 - width / 2} y="74" width={width - 20} height="79" rx="18" fill={i < groups ? mint : '#fff'}/>
       {range(seats).map(j => <g key={j} transform={shift(passengerX(j), 119) + ' scale(' + seatScale + ')'}>
         {!index && !i && !step && j < lit(fraction, seats) && <circle r="25" fill={mint}/>}
-        <Child color={colors[i % colors.length]}/>
+        {passenger(colors[i % colors.length])}
       </g>)}
-      {!index && i < groups && <text y="243" fill={jade}>{seats} 人</text>}
+      {!index && i < groups && <text y="243" fill={jade}>{seats} {unit}</text>}
     </g>)}
     {index === 1 && <Line material={material} y={232} done={groups}/>}
     {index === 1 && !step && fraction > 0 && <g transform={shift(cabinX(0), slide(119, 232, fraction))}>
       <rect x={-width / 2} y="-27" width={width} height="54" fill={mint} stroke={jade} strokeWidth="2"/>
-      <text y="11" fill={jade}>{seats} 人</text>
+      <text y="11" fill={jade}>{seats} {unit}</text>
     </g>}
   </>;
 }

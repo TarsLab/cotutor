@@ -3,6 +3,7 @@
  * 未知材料、非整除的分组、不能唯一确定的符号都在装包前拦截。单位答案只留在服务端。
  */
 import { z } from 'zod';
+import { hasWords, words, type Described } from './book-exercise-words.ts';
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { box, picture, checkDemos, type Demonstration } from './book-exercise-material.ts';
@@ -34,11 +35,12 @@ const schemas = {
   factsLife: z.strictObject({
     expressions: z.array(z.string().max(6)).length(10), example: pair,
     instructions: z.array(z.string().min(1).max(70)).length(4),
+    words: words.factsLife.optional(),
   }).refine(({ expressions }) => expressions.every((s, i) => i >= 7 ? mixed.safeParse(s).success :
     fact.safeParse(s).success && (i < 4 ? /^[2-9]×[2-9]$/.test(s) : s.includes('÷') && Number(s.at(-1)) >= 2 && parseArithmetic(s)!.result >= 2))),
   classify: z.strictObject({ cards: z.array(card).min(10).max(20), picture })
     .refine(({ cards }) => cardGroups(cards).every(g => g.length > 0)),
-  sachets: z.strictObject({ rows: digit, cols: digit, strings: digit, perString: digit, picture, strand: box })
+  sachets: z.strictObject({ rows: digit, cols: digit, strings: digit, perString: digit, picture, strand: box, words: words.sachets.optional() })
     .refine(m => [m.strings, m.perString].every(n => {
       const per = m.rows * m.cols / n;
       return Number.isInteger(per) && per >= 2 && per <= 9;
@@ -51,9 +53,9 @@ const schemas = {
     })),
   symbols: z.strictObject({ pairs: z.array(symbolPair).length(8) }),
   mixed: z.strictObject({ expressions: z.array(mixed).length(6) }),
-  compareLengths: z.strictObject({ pencilCm: digit.max(8), knifeCm: digit, picture }).refine(m => m.pencilCm > m.knifeCm),
+  compareLengths: z.strictObject({ pencilCm: digit.max(8), knifeCm: digit, picture, words: words.compareLengths.optional() }).refine(m => m.pencilCm > m.knifeCm),
   measure: z.strictObject({ segments: pair }),
-  lengthUnits: z.strictObject({ scenes: z.array(z.tuple([label.max(5), amount])).length(5), student: label.max(4) }),
+  lengthUnits: z.strictObject({ scenes: z.array(z.tuple([label.max(5), amount])).length(5), student: label.max(4), words: words.lengthUnits.optional() }),
   homes: z.strictObject({ center: label.max(3), box, rooms: z.array(room).length(4) })
     .refine(m => new Set([animalName(m.center), ...m.rooms.map(r => animalName(r.name))]).size === 5 &&
       m.rooms.every(r => animalName(r.name) && Math.abs(r.at[0] - 50) !== Math.abs(r.at[1] - 50)) &&
@@ -63,17 +65,18 @@ const schemas = {
     .refine(m => new Set(m.rows.flat()).size === 5 && new Set(m.kinds.map(k => k.sign)).size === 2 &&
       new Set(m.headings).size === 3 &&
       new Set(m.kinds.flatMap(k => [k.label, ...k.aliases])).size === m.kinds.reduce((n, k) => n + 1 + k.aliases.length, 0)),
-  poultry: z.strictObject({ owner: label.max(5), chickens: pair, duckKinds: digit.max(4), each: digit }),
+  poultry: z.strictObject({ owner: label.max(5), chickens: pair, duckKinds: digit.max(4), each: digit, words: words.poultry.optional() }),
 } satisfies Record<PracticeTask, z.ZodType>;
 
 export const practiceMaterial = z.union([schemas.factsLife, schemas.classify, schemas.sachets, schemas.matchFacts,
   schemas.symbols, schemas.mixed, schemas.compareLengths, schemas.measure, schemas.lengthUnits, schemas.homes, schemas.cars, schemas.poultry]);
-export type PracticeMaterial = { [K in PracticeTask]: z.infer<typeof schemas[K]> };
+export type PracticeMaterial = { [K in PracticeTask]: Described<z.infer<typeof schemas[K]>> };
 export type PracticeData = { [K in PracticeTask]: { task: K; material: PracticeMaterial[K] } }[PracticeTask];
 type Source = Extract<GuideActivity, { layout: 'practice' }>;
 
 export function publicPractice({ measureUnits, ...a }: Source, script: Pick<BookExplanation, 'follow'>) {
-  if ((a.task === 'lengthUnits') !== !!measureUnits || !schemas[a.task].safeParse(a.material).success) return;
+  if ((a.task === 'lengthUnits') !== !!measureUnits ||
+      !schemas[a.task].safeParse(a.material).success || !hasWords(a.task, a.material)) return;
   const p = a as Omit<typeof a, 'task' | 'material'> & PracticeData;
   if (!script.follow) return p;
   const { task, material: m } = p;
@@ -82,18 +85,20 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
   const calculate = (s: string) => s + '=' + (Number(s[0]) * Number(s[2]) + Number(s.slice(3)));
   switch (task) {
     case 'factsLife': {
-      const [each, plates] = m.example;
+      const [each, plates] = m.example, { unit, item, group } = m.words;
       rows = [...m.expressions.map((s, i) => [i < 7 ? answer(s) : calculate(s)]),
-        [[each, plates], product(each, plates) + '（个）', [each * plates]]];
+        [{ numbers: [each, plates], terms: [item, unit, group] }, product(each, plates) + '（' + unit + '）',
+          { numbers: [each * plates], terms: [unit, item] }]];
       break;
     }
     case 'classify':
       rows = [null, null, [[9, m.cards.length - 9]], [cardGroups(m.cards).map(g => g.length)]];
       break;
     case 'sachets': {
-      const n = m.rows * m.cols;
-      rows = [[product(m.cols, m.rows) + '（个）', [n]], [quotient(n, m.strings) + '（个）', [n / m.strings]],
-        [quotient(n, m.perString) + '（串）', [n / m.perString]]];
+      const n = m.rows * m.cols, { unit, group } = m.words;
+      rows = [[product(m.cols, m.rows) + '（' + unit + '）', { numbers: [n], terms: [unit] }],
+        [quotient(n, m.strings) + '（' + unit + '）', { numbers: [n / m.strings], terms: [unit, group] }],
+        [quotient(n, m.perString) + '（' + group + '）', { numbers: [n / m.perString], terms: [group] }]];
       break;
     }
     case 'matchFacts': rows = m.expressions.map(s => [answer(s)]); break;
@@ -101,12 +106,14 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
     case 'mixed': rows = m.expressions.map(s => [calculate(s)]); break;
     case 'compareLengths': {
       const n = m.pencilCm - m.knifeCm;
-      rows = [0, 1].map(() => [m.pencilCm + '-' + m.knifeCm + '=' + n + '（厘米）', [n]]);
+      rows = [0, 1].map(() => [m.pencilCm + '-' + m.knifeCm + '=' + n + '（厘米）', { numbers: [n], terms: m.words.items }]);
       break;
     }
     case 'measure': rows = m.segments.map(n => [[n]]); break;
     case 'lengthUnits':
-      rows = m.scenes.map(([, amount], i) => [i === 1 ? [m.scenes[0][1], amount] : [amount]]);
+      rows = m.scenes.map(([, amount], i) => [{
+        numbers: i === 1 ? [m.scenes[0][1], amount] : [amount], terms: i < 2 ? [m.student] : [],
+      }]);
       if (script.follow.entries.some((entry, i) => entry.kind !== 'lesson' ||
           demoUnits(entry.frames.at(-1)?.demo).join() !== (i === 1 ? measureUnits!.slice(0, 2).join() : measureUnits![i]))) return;
       break;
@@ -121,8 +128,12 @@ export function publicPractice({ measureUnits, ...a }: Source, script: Pick<Book
     }
     case 'poultry': {
       const [a, b] = m.chickens, { chickens: n, ducks } = poultryCounts(m);
-      rows = [[[a, b]], [a + '+' + b + '=' + n + '（只）', [n]], [[m.duckKinds, m.each]],
-        [product(m.duckKinds, m.each) + '（只）', [ducks]], [null, n + '+' + ducks + '=' + (n + ducks) + '（只）', [n + ducks]]];
+      const { animals, unit } = m.words, suffix = '（' + unit + '）';
+      rows = [[{ numbers: [a, b], terms: [unit] }],
+        [a + '+' + b + '=' + n + suffix, { numbers: [n], terms: [unit, animals[0]] }],
+        [{ numbers: [m.duckKinds, m.each], terms: [unit] }],
+        [product(m.duckKinds, m.each) + suffix, { numbers: [ducks], terms: [unit, animals[1]] }],
+        [{ numbers: [], terms: animals }, n + '+' + ducks + '=' + (n + ducks) + suffix, { numbers: [n + ducks], terms: [unit] }]];
       break;
     }
   }

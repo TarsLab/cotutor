@@ -117,13 +117,13 @@ export function checkHomes(group: string[], read: (string | undefined)[], expect
   return corrections.length ? { verdict: 'retry', corrections } : { verdict: 'correct' };
 }
 
-// 两种鸡相加，每种鸭同样多。只数相同也要区分列式所用的条件。
+// 第一问相加，第二问每种同样多。结果相同也要区分列式所用的条件。
 export function checkPoultry(m: PracticeMaterial['poultry'], index: number, id: string, text: string): RowResult {
   const { formula, expect, finish } = rowChecks([id], [text]);
   const { chickens, ducks } = poultryCounts(m);
   const [a, b] = m.chickens;
-  if (index === 0) formula(0, chickens, '只', expr => [a + '+' + b, b + '+' + a].includes(expr));
-  else if (index === 2) formula(0, ducks, '只', expr =>
+  if (index === 0) formula(0, chickens, m.words.unit, expr => [a + '+' + b, b + '+' + a].includes(expr));
+  else if (index === 2) formula(0, ducks, m.words.unit, expr =>
     [m.duckKinds + '×' + m.each, m.each + '×' + m.duckKinds, Array(m.duckKinds).fill(m.each).join('+')].includes(expr));
   else expect(0, index === 1 ? chickens : ducks);
   return finish();

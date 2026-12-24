@@ -1,5 +1,5 @@
 /**
- * 用换号、换数后的接口诀、弯手指和张贴作品题核对动态加载。
+ * 用换号、换数后的接口诀、弯手指和摆盆花题核对动态加载。
  * 开放问答用合成转录，同时检查识图请求和讲评，避免按原题号找条件。
  */
 import assert from 'node:assert/strict';
@@ -41,12 +41,14 @@ for (const source of ['78-1.1', '78-2', '80-1.2']) {
     change(1, '三九二十七', '3×9=27');
     change(2, '4×9=36', '5×9=45');
   } else {
-    a.poster = { rows: 3, cols: 8, newRows: 4 };
+    a.poster = { rows: 3, cols: 8, newRows: 4,
+      words: { item: '盆花', action: '摆', mark: '花', units: ['盆'], rows: ['排', '列'] } };
     const board = script.methods[0].steps.filter(s => s.paper);
-    board[0].write![0].text = '合起来有几张';
-    board[0].paper = '8×3＝24（张）'; board[1].paper = '24÷4＝6（张）';
-    change(0, board[0].paper, '一共24张。');
-    change(1, board[1].paper, '平均每行贴6张。');
+    board[0].write![0].text = '合起来有几盆';
+    board[1].write![0].text = '平均每排摆几盆';
+    board[0].paper = '8×3＝24（盆）'; board[1].paper = '24÷4＝6（盆）';
+    change(0, board[0].paper, '一共24盆。');
+    change(1, board[1].paper, '平均每排摆6盆。');
   }
   const { activities, legacyFollow } = practiceSummary([sheet]);
   assert.equal(legacyFollow, undefined);
@@ -72,20 +74,21 @@ for (const source of ['78-1.1', '78-2', '80-1.2']) {
     } else {
       assert.ok(p.task === 'pose');
       assert.equal(openFormat(id), 'number');
-      assert.deepEqual(answers, ['合起来有几张', '24', '平均每行贴几张', '6']);
+      assert.deepEqual(answers, ['合起来有几盆', '24', '平均每排摆几盆', '6']);
       const grid = posterLayout(p.poster, 1);
       assert.deepEqual([grid.rows, grid.cols], [4, 6]);
-      const question = '如果平均每行贴4张，可以贴几行？';
+      const question = '如果平均每排摆4盆，可以摆几排？';
       const read = (expression: string) => readOpenPaper(id, [{ index: 0, cells: part.cells, question }], '本机替身', async request => {
-        assert.match(request.prompt, /8张.*3行/);
+        assert.match(request.prompt, /盆花.*8盆.*3排/);
+        assert.doesNotMatch(request.prompt, /书法|张贴|作品/);
         return { ok: true, ms: 1, text: JSON.stringify({ rows: [
-          { index: 0, question, expression, written: '6', unit: '行', verdict: 'correct' },
+          { index: 0, question, expression, written: '6', unit: '排', verdict: 'correct' },
         ] }) };
       }, { image: { data: Buffer.from('合成'), mime: 'image/jpeg' },
         fields: part.cells.map((cell, i) => ({ cell, box: [0, 100 * i, 900, 100 * i + 90] })) });
       const [accepted] = await read('8×3÷4');
       assert.equal(accepted.verdict, 'correct');
-      assert.match(accepted.reason!, /24张.*4张.*6行/);
+      assert.match(accepted.reason!, /24盆.*4盆.*6排/);
       assert.notEqual((await read('36÷6'))[0].verdict, 'correct');
     }
   });

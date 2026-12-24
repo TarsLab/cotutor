@@ -169,17 +169,21 @@ function Bird({ duck, row }: { duck: boolean; row: number }) {
 
 function Poultry(p: Progress & { material: PracticeMaterial['poultry'] }) {
   const { chickens, ducks } = poultryCounts(p.material);
-  const totals = [chickens, ducks];
+  const totals = [chickens, ducks], { animals, unit, icon } = p.material.words;
+  const draw = (duck: boolean, row: number) => icon === 'birds' ? <Bird duck={duck} row={row}/> :
+    <g><rect x="-35" y="-26" width="70" height="52" rx="10" fill={duck ? green : ink}/>
+      <text y="8" fill="#fff" fontSize={Math.min(25, 62 / animals[+duck].length)}>{animals[+duck]}</text>
+    </g>;
   const { index } = p, a = progress(p), b = progress(p, 1);
   if (index === 4) return <>
     {pens.map((place, j) => <g key={j} transform={at(place)}>
       <rect x="-162" y="-139" width="324" height="278" rx="29" fill={j ? mint : honey}/>
       {flock(p.material, !!j).rows.map((n, row, group) => <g key={row} transform={at([0, (row - (group.length - 1) / 2) * (186 / group.length) - 18])}>
         {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * Math.min(49, 294 / n), 0]) + ' scale(' + Math.min(.66, 4 / n) + ')'}>
-          <Bird duck={!!j} row={row}/>
+          {draw(!!j, row)}
         </g>)}
       </g>)}
-      <text y="116" fontSize="35" fill={ink}>{totals[j]} {j ? '只鸭' : '只鸡'}</text>
+      <text y="116" fontSize="35" fill={ink}>{totals[j]} {unit}{animals[j]}</text>
     </g>)}
     {b >= 0 && <g transform="translate(400 167)">
       <circle r={30 * b} fill="#fff"/>{b === 1 && <text y="17" fill={green} fontSize="47">+</text>}
@@ -195,10 +199,10 @@ function Poultry(p: Progress & { material: PracticeMaterial['poultry'] }) {
     return <g key={r}>
       <rect x="26" y={y - h / 2} width="748" height={h} rx="26" fill={highlighted === n ? mint : '#eff4f5'}/>
       <text x="102" y={y + 10} fontSize="31" fill={ink}>
-        {adding && r < lit ? n + ' 只' : '第 ' + (r + 1) + ' 种'}
+        {adding && r < lit ? n + ' ' + unit : '第 ' + (r + 1) + ' 种'}
       </text>
       {range(n).map(c => <g key={c} transform={at(point(r, c)) + ' scale(' + scale + ')'} opacity={c < highlighted ? 1 : .52}>
-        <Bird duck={duck} row={r}/>
+        {draw(duck, r)}
       </g>)}
     </g>;
   })}</>;

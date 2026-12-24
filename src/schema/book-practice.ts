@@ -2,6 +2,7 @@
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
  * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
+import type { PracticeMaterial } from './book-practice-source.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
 export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
@@ -74,10 +75,14 @@ export function poultryCounts({ chickens: [a, b], duckKinds, each }: {
   return { chickens: a + b, ducks: duckKinds * each };
 }
 
-export function poultryStem({ owner, chickens: [a, b], duckKinds, each }: {
-  owner: string; chickens: number[]; duckKinds: number; each: number;
-}) {
-  return owner + '家养了两种不同的鸡，一种有 ' + a + ' 只，另一种有 ' + b + ' 只。还养了 ' + duckKinds + ' 种不同的鸭，每种有 ' + each + ' 只。';
+export function poultryStem({ owner, chickens: [a, b], duckKinds, each, words }: PracticeMaterial['poultry']) {
+  const { animals: [first, second], unit } = words;
+  return owner + '家养了两种不同的' + first + '，一种有 ' + a + ' ' + unit + '，另一种有 ' + b + ' ' + unit +
+    '。还养了 ' + duckKinds + ' 种不同的' + second + '，每种有 ' + each + ' ' + unit + '。';
+}
+
+export function comparisonLabel({ words: { items: [long, short] } }: PracticeMaterial['compareLengths'], i: number) {
+  return i ? long + '比' + short + '长' : short + '比' + long + '短';
 }
 
 /** 每行依次给出起点和对应项。备选区按所列行号排版，额外的文字项只供辨别，不画线。 */

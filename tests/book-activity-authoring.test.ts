@@ -3,11 +3,7 @@
  * 在临时目录加载生成物，避免覆盖工作区索引，或把新题注册进另一册已经打开的课页。
  */
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { activityIndexText } from '../scripts/_book-activity-data.ts';
+import { activityIndexText, withActivityIndex } from '../scripts/_book-activity-data.ts';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { activityIndex, checkedActivityIndex } from '../src/memory/textbook-activity-index.ts';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
@@ -55,12 +51,7 @@ assert.throws(() => checkedActivityIndex(built, false), /互动配置与播放�
 const text = activityIndexText(activityIndex(built, false).rows);
 assert.doesNotMatch(text, /先到四十|重复加二|38 \+ 7 = 45|teacher|follow/);
 
-const root = await mkdtemp(join(tmpdir(), 'cotutor-new-activity-'));
-try {
-  await cp(new URL('../src', import.meta.url), join(root, 'src'), { recursive: true });
-  await symlink(new URL('../node_modules', import.meta.url), join(root, 'node_modules'), 'junction');
-  await writeFile(join(root, 'src/schema/book-activity-data.ts'), text);
-  const local = (path: string) => import(pathToFileURL(join(root, 'src', path + '.ts')).href);
+await withActivityIndex(text, async (local, root) => {
   const { checkedActivityIndex: check }: typeof import('../src/memory/textbook-activity-index.ts') = await local('memory/textbook-activity-index');
   const { pageParts }: typeof import('../src/schema/book-squares.ts') = await local('schema/book-squares');
   const { followFrames }: typeof import('../src/schema/book-follow.ts') = await local('schema/book-follow');
@@ -99,6 +90,4 @@ try {
   const result = await gradeSquares(root, page, '模拟', async () => ({ ok: true, text: '45', ms: 1 }), item, rule);
   assert.equal(result.medal, true);
   assert.equal(bookPlan(id), undefined);
-} finally {
-  await rm(root, { recursive: true, force: true });
-}
+});

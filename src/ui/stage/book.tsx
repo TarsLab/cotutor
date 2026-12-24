@@ -3151,8 +3151,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <PageMarks questions={questions} ink={page?.kid.cells} written={written}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
                 earned={zone => grades[zone].medal} />}
-            {!focusArea && !read?.guide && questions.map(q => q.groups.length > 0 && <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
-              earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
+            {/* 三图逐空交题，作答和接着跟学时保留本题的累计进度，不显示相邻题的勋章。 */}
+            {!read?.guide && questions.map(q => q.groups.length > 0 && (!focusArea || q.grid && q.area === focusArea) &&
+              <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
+                earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
             {notebook && !read?.guide && !draft && geo.current?.guides?.map(g => {
               const key = g.page + '.' + g.id;
               if (questions.some(q => q.area === g) || !notebook.kid.drafts?.[key]?.length) return null;

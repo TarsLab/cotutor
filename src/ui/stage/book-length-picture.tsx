@@ -3,9 +3,10 @@
  * 身高和旗杆另画示意图，旁边的参照物跟着同一比例改变大小。
  */
 import { cmX, rulerHome, rulerLine, unitPaths } from '../../schema/book-length-steps.ts';
-import { knifeCm, lengthScenes, pencilCm, segmentCm } from '../../schema/book-practice.ts';
+import { demoUnits } from '../../schema/book-practice.ts';
+import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
 
-type Progress = { index: number; step: number; fraction: number };
+type Progress = { demo?: string[]; index: number; step: number; fraction: number };
 const ink = '#163e4b', green = '#08766d', warm = '#aa4b0d', mint = '#d5f3eb', honey = '#ffedc9';
 const progress = (step: number, f: number, s: number) => step > s ? 1 : step < s ? 0 : Math.max(f, 0);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -23,7 +24,8 @@ function Ruler({ y, marks = [] }: { y: number; marks?: number[] }) {
   </g>;
 }
 
-function Comparison({ index, step, fraction }: Progress) {
+function Comparison({ index, step, fraction, material: { pencilCm, knifeCm } }:
+  Progress & { material: PracticeMaterial['compareLengths'] }) {
   const p = cmX(pencilCm), k = cmX(knifeCm), x = cmX(0);
   const pencil = index || step > 0, knife = index || step > 1;
   const gap = progress(step, fraction, index ? 0 : 2);
@@ -60,7 +62,8 @@ function Comparison({ index, step, fraction }: Progress) {
   </>;
 }
 
-function Segment({ index, step, fraction }: Progress) {
+function Segment({ index, step, fraction, material: { segments: segmentCm } }:
+  Progress & { material: PracticeMaterial['measure'] }) {
   const n = segmentCm[index], example = index ? segmentCm[0] : 1;
   const y = rulerHome + (rulerLine - rulerHome) * progress(step, fraction, 1);
   const end = progress(step, fraction, 2) * n;
@@ -70,7 +73,7 @@ function Segment({ index, step, fraction }: Progress) {
       fill="none" stroke={color} strokeWidth="5" strokeLinecap="round"/>;
   return <>
     {segment(39, example, green)}
-    <text x={cmX(example) + 87} y="50" fill={green} fontSize="35">{example} 厘米</text>
+    <text x={Math.min(729, cmX(example) + 87)} y="50" fill={green} fontSize="35">{example} 厘米</text>
     {step > 0 && <Ruler y={y} marks={marks}/>}
     {segment(rulerLine, n, ink)}
     {!step && fraction > 0 && segment(rulerLine, n * fraction, green)}
@@ -122,9 +125,10 @@ function Pole() {
   </g>;
 }
 
-function Units({ index, step, fraction }: Progress) {
+function Units({ index, step, fraction, demo, material: { scenes: lengthScenes } }:
+  Progress & { material: PracticeMaterial['lengthUnits'] }) {
   const t = progress(step, fraction, 0), [label, amount] = lengthScenes[index];
-  const unit = index === 0 || index === 4 ? '米' : '厘米';
+  const units = demoUnits(demo), unit = units.at(-1);
   const action = unitPaths[index], [x, y] = action.from;
   const [ex, ey] = action.gesture === 'tap' ? [350, 42] : action.to;
   return <>
@@ -134,7 +138,7 @@ function Units({ index, step, fraction }: Progress) {
       {index === 1 && <>
         <path d="M350 302V102" stroke={green} strokeWidth="9"/>
         <path d="M350 102V42" stroke={warm} strokeWidth="9"/>
-        <text x="405" y="221" fill={green}>1 米</text>
+        <text x="405" y="221" fill={green}>{lengthScenes[0][1]} {units[0] ?? '（ ）'}</text>
       </>}
     </> : index === 2 ? <Palm/> : index === 3 ? <Footsteps/> : <Pole/>}
     {action.gesture !== 'tap' && <>
@@ -145,13 +149,14 @@ function Units({ index, step, fraction }: Progress) {
     <g transform={'translate(' + (index === 3 ? 665 : 591) + ' 163)'}>
       <rect x="-119" y="-97" width="238" height="194" rx="29" fill={step ? mint : honey}/>
       <text fill={ink} y="-31" fontSize="36">{label}</text>
-      <text y="52" fontSize="51" fill={step ? green : warm}>{amount} {step ? unit : '（ ）'}</text>
+      <text y="52" fontSize="51" fill={step ? green : warm}>{amount} {step && unit ? unit : '（ ）'}</text>
     </g>
   </>;
 }
 
-export function LengthIllustration({ task, ...props }: Progress & { task: 'compareLengths' | 'measure' | 'lengthUnits' }) {
-  if (task === 'measure') return <Segment {...props}/>;
-  if (task === 'compareLengths') return <Comparison {...props}/>;
-  return <Units {...props}/>;
+export function LengthIllustration(props: Progress & PracticeData) {
+  if (props.task === 'measure') return <Segment {...props}/>;
+  if (props.task === 'compareLengths') return <Comparison {...props}/>;
+  if (props.task === 'lengthUnits') return <Units {...props}/>;
+  return null;
 }

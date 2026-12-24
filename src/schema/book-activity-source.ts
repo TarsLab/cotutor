@@ -8,6 +8,7 @@ import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { comparePacks, relationLayout } from './book-relations.ts';
+import { practiceMaterial } from './book-practice-source.ts';
 import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
@@ -150,6 +151,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: z.array(z.array(name).min(1).max(6)).max(4),
     fields: z.array(z.array(z.int().min(0).max(9)).max(5)).min(1).max(12) }),
   z.strictObject({ ...sequenced, layout: z.literal('practice'), task: z.enum(practiceTasks),
+    material: practiceMaterial.optional(), measureUnits: z.array(z.enum(['米', '厘米'])).length(5).optional(),
     fields: z.array(z.array(z.int().min(0).max(19)).max(5)).min(1).max(13) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),

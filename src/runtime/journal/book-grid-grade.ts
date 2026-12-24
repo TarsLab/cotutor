@@ -393,7 +393,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           return !moved || (i < 4 ? Math.max(b - t, r - l) < 15 : b - t < 40);
         });
         if (incomplete.length) return [{ verdict: 'unclear', corrections: incomplete }];
-        return [await readClassification(group, group.map(id => submitted.has(id)), model, look, paper!)];
+        return [await readClassification(practice, group, group.map(id => submitted.has(id)), model, look, paper!)];
       }
       if (practice?.task === 'cars') {
         const blurry = new Set(paper!.fields.flatMap(({ cell }, i) => {
@@ -401,7 +401,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const { moved, l, r, t, b } = inkBounds(ink(cell));
           return !moved || (i >= 5 && i < 8 ? Math.max(b - t, r - l) < 15 : b - t < 40) ? [cell] : [];
         }));
-        return readCars(fresh.map(b => b.group), submitted, blurry, model, look, paper!);
+        return readCars(practice, fresh.map(b => b.group), submitted, blurry, model, look, paper!);
       }
       if (practice && hasQuestionPair(rule.zone)) {
         // 固定题只抄原笔，自拟题另看条件和单位。任一部分识图失败时保留另一部分的批改。
@@ -415,7 +415,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           if (life && group === pair) return life[0];
           const cell = group[0], text = digits[fixed.indexOf(cell)];
           if (!text) return { verdict: 'unavailable' };
-          if (practice.task === 'poultry') return checkPoultry([...rule.answers.keys()].indexOf(cell), cell, text);
+          if (practice.task === 'poultry') return checkPoultry(practice.material, [...rule.answers.keys()].indexOf(cell), cell, text);
           if (text === rule.answers.get(cell)) return { verdict: 'correct' };
           return { verdict: text === '?' ? 'unclear' : 'retry', corrections: [cell] };
         });

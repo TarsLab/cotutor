@@ -72,12 +72,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
     if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
   }
-  if (spec?.layout === 'practice' && !group) {
-    if (spec.task === 'classify') return ['二十张卡片', 152, 549, 907, 698];
-    if (spec.task === 'sachets') return ['三行香包', 149, 144, 782, 304];
-    if (spec.task === 'compareLengths') return ['铅笔、小刀和厘米尺', 318, 416, 698, 532];
-    if (spec.task === 'cars') return ['要分类的汽车', 214, 285, 796, 429];
-  }
+  if (spec?.layout === 'practice' && !group && 'picture' in spec.material) return spec.material.picture;
   const review = reviewPlan(zone);
   if (review?.material && !group && 'picture' in review.material) return review.material.picture;
   const reasoning = reasoningPlan(zone);

@@ -217,7 +217,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   if (picture.kind === 'timesLesson') return <TimesLessonIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'sharingLesson') return <SharingLessonIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'relations') return <RelationIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
-  if (picture.kind === 'practice') return <PracticeIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'practice') return <PracticeIllustration picture={picture} {...progress} demo={frame.demo}/>;
   if (picture.kind === 'connections') return <ConnectionIllustration picture={picture} {...progress}/>;
   if (picture.kind === 'study') return <StudyIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'arithmetic') return <ArithmeticIllustration picture={picture} {...progress}/>;

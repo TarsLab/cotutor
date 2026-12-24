@@ -2,8 +2,9 @@
  * 复习情境图随手势展开，给跟学和回看共用。地图保留上一步已入住的伙伴，
  * 分类始终使用同一批车。养殖图用一行表示一种，避免把三种鸭画成三只鸭。
  */
-import { carRows } from '../../schema/book-practice.ts';
-import { animalCard, carColumn, carHeadings, carKinds, cars, chickHome, flockAt, hasSign, pens, residents } from '../../schema/book-situation-steps.ts';
+import { poultryCounts } from '../../schema/book-practice.ts';
+import type { PracticeMaterial, PracticeData } from '../../schema/book-practice-source.ts';
+import { animalCard, carColumn, carPositions, chickHome, flock, pens, residents as occupants } from '../../schema/book-situation-steps.ts';
 import type { Point } from '../../schema/book-lesson-story.ts';
 
 const ink = '#163e4b', green = '#08766d', mint = '#d5f3eb', warm = '#aa470d', honey = '#ffedc9';
@@ -37,7 +38,8 @@ function Animal({ i }: { i: number }) {
   </g>;
 }
 
-function Homes(p: Progress) {
+function Homes(p: Progress & { material: PracticeMaterial['homes'] }) {
+  const residents = occupants(p.material);
   const i = p.index - 2, a = progress(p), b = progress(p, 1);
   const house = (place: Point, who: number) => {
     const center = who < 0, target = who === i;
@@ -45,9 +47,9 @@ function Homes(p: Progress) {
     return <g key={who} transform={at(place)}>
       <rect x="-65" y="-19" width="130" height="51" rx="4" fill={target ? honey : '#fff'} stroke={target ? warm : '#b29979'} strokeWidth="2"/>
       <path d="M-71 -18L0 -55L71 -18Z" fill={center ? '#159d92' : '#ec7243'} stroke={center ? green : '#bf522d'} strokeWidth="2" strokeLinejoin="round"/>
-      {occupied && <text y="17" fontSize="30" fill={center ? green : ink}>{center ? '小鸡家' : residents[who].name}</text>}
+      {occupied && <text y="17" fontSize="30" fill={center ? green : ink}>{center ? p.material.center + '家' : residents[who].name}</text>}
       {!center && (who < i || target && b === 1) &&
-        <text x={who < 2 ? 98 : 0} y={who < 2 ? 14 : 73} fill={green} fontSize="30">{residents[who].direction}</text>}
+        <text x={place[0] === chickHome[0] ? 98 : 0} y={place[0] === chickHome[0] ? 14 : 73} fill={green} fontSize="30">{residents[who].direction}</text>}
     </g>;
   };
   return <>
@@ -64,49 +66,49 @@ function Homes(p: Progress) {
       <text y="-32" fill={warm} fontSize="30">北</text>
       <path d="M0 -23L-18 30L0 18Z" fill="#168ca2"/><path d="M0 -23L18 30L0 18Z" fill="#e35236"/>
     </g>
-    {residents.map(({ name, house: place }, k) => {
+    {residents.map(({ name, icon, house: place }, k) => {
       const moving = i === k && a >= 0;
       if (k < i || moving && a === 1) return null;
       return <g key={k} transform={at(moving ? between(animalCard(k), place, a) : animalCard(k))}>
         <rect x="-77" y="-32" width="154" height="64" rx="22" fill={k === i ? honey : '#eff5f5'}/>
-        <g transform="translate(-40 1)"><Animal i={k}/></g>
-        <text x="24" y="11" fill={ink} fontSize="31">{name}</text>
+        {icon !== undefined && <g transform="translate(-46 1)"><Animal i={icon}/></g>}
+        <text x={icon === undefined ? 0 : 24} y="11" fill={ink} fontSize="29">{name}</text>
       </g>;
     })}
   </>;
 }
 
-function Car({ kind }: { kind: number }) {
-  const color = ['#ed6544', '#7d83cc', '#a6cf54', '#57b6ae', '#82c9e5'][kind];
+function Car({ kind: { color, shape, sign } }: { kind: PracticeMaterial['cars']['kinds'][number] }) {
   return <g stroke="#374e63" strokeWidth="1.7" strokeLinejoin="round">
-    {kind === 0 ? <>
+    {shape === 'truck' ? <>
       <path fill={color} d="M-37 13V0L-25 -16H-11V13ZM-10 8V3L35 -6V8Z"/>
       <path d="M-31 -2L-24 -12H-15V-2Z" fill="#d6f3ff"/>
       <path d="M-10 2V-18H35V-6Z" fill="#dce6ee"/>
-    </> : kind === 4 ? <>
+    </> : shape === 'van' ? <>
       <path fill={color} d="M-35 12V-1L-25 -17H30Q35 -17 35 -10V12Z"/>
       <g fill="#e7f9fc"><path d="M-30 -2L-22 -14H-14V-2Z"/>{[0, 1, 2].map(i =>
         <rect key={i} x={-10 + 15 * i} y="-14" width="12" height="12" rx="1"/>)}</g>
     </> : <>
-      <path d={kind === 1 ? 'M-31 11Q-29 -17 -4 -17H5Q21 -17 31 2V11Z' :
+      <path d={shape === 'compact' ? 'M-31 11Q-29 -17 -4 -17H5Q21 -17 31 2V11Z' :
         'M-35 12V2Q-34 -4 -21 -4L-8 -15H14L24 -4L34 0V12Z'} fill={color}/>
-      <path d={kind === 1 ? 'M-23 -2Q-17 -14 -3 -14V-2ZM1 -14Q15 -15 21 -2H1Z' :
+      <path d={shape === 'compact' ? 'M-23 -2Q-17 -14 -3 -14V-2ZM1 -14Q15 -15 21 -2H1Z' :
         'M-16 -3L-7 -12H0V-3ZM4 -12H13L20 -3H4Z'} fill="#e1f5fa"/>
-      {hasSign(kind) && <rect x="-6" y="-22" width="14" height="7" rx="2" fill="#e94336"/>}
     </>}
+    {sign && <rect x="-6" y="-22" width="14" height="7" rx="2" fill="#e94336"/>}
     {[-20, 20].map(x => <circle key={x} cx={x} cy="12" r="7.8" fill="#becdd8" strokeWidth="4.6"/>)}
   </g>;
 }
 
-const carCount = (kind: number) => cars.filter(c => c.kind === kind).length;
-function Cars(p: Progress) {
+function Cars(p: Progress & { material: PracticeMaterial['cars'] }) {
+  const { rows: carRows, kinds: carKinds, headings: carHeadings } = p.material;
+  const { cars, hasSign, marked, plain } = carPositions(p.material);
+  const carCount = (kind: number) => cars.filter(c => c.kind === kind).length;
   const { index, step } = p, kind = index - 1, a = progress(p);
   const bySign = index >= 7, scan = index === 6 || index === 11;
   const scanRows = reached(a, carRows.length);
   const selected = cars.filter(c => c.kind === kind).slice(0, step + Number(a === 1));
-  const marked = cars.filter(c => hasSign(c.kind));
   const col = index - 8;
-  const example = col === 1 ? marked[0] : cars[0];
+  const example = col === 1 ? marked[0] : plain;
   const signCount = index > 11 || index === 11 && a === 1 ? marked.length : '';
   const restCount = index === 12 && a === 1 ? cars.length - marked.length : '';
   return <>
@@ -117,13 +119,13 @@ function Cars(p: Progress) {
       const sign = hasSign(car.kind);
       const on = index === 0 ? j < reached(a, carRows[0].length) :
         scan ? car.row < scanRows && (index === 6 || sign) :
-        index === 7 ? (car === marked[0] && a === 1 || !j && progress(p, 1) === 1) :
+        index === 7 ? (car === marked[0] && a === 1 || car === plain && progress(p, 1) === 1) :
         bySign ? (sign ? index >= 9 : index >= 10) : selected.includes(car);
       const faded = index > 0 && index < 6 && car.kind < kind;
       return <g key={j} transform={at(car.at)} opacity={faded ? .38 : 1}>
         {on && <rect x="-48" y="-24" width="96" height="48" rx="14" fill={bySign && !sign ? honey : mint}
           stroke={bySign && !sign ? '#e9a159' : '#24a589'} strokeWidth="2"/>}
-        <Car kind={car.kind}/>
+        <Car kind={carKinds[car.kind]}/>
       </g>;
     })}
     <g fill={ink} fontSize="28">
@@ -137,15 +139,15 @@ function Cars(p: Progress) {
           <text y="67" fontSize="32">{['辆数', signCount, restCount][k]}</text>
         </g>)}
         {col > 0 && col < 3 && a >= 0 && a < 1 && <g transform={at(between(example.at, carColumn(col), a))}>
-          <Car kind={example.kind}/>
+          <Car kind={carKinds[example.kind]}/>
         </g>}
       </> : <>
         <text x="95" y="257" fontSize="24">车型</text>
         <text x="95" y="313">辆数</text>
-        {carKinds.map((name, k) => <g key={name} transform={'translate(' + (217 + 122 * k) + ' 246)'}>
+        {carKinds.map((model, k) => <g key={model.label} transform={'translate(' + (217 + 122 * k) + ' 246)'}>
           {kind === k && <rect x="-58" y="-22" width="116" height="102" rx="8" fill={mint}/>}
           <path d="M-61 -25V83" stroke="#79aeb9" strokeWidth="2"/>
-          <Car kind={k}/>
+          <Car kind={model}/>
           <text y="67" fill={green} fontSize="34">{k < kind ? carCount(k) : k === kind && selected.length ? selected.length : ''}</text>
         </g>)}
       </>}
@@ -154,7 +156,7 @@ function Cars(p: Progress) {
 }
 
 function Bird({ duck, row }: { duck: boolean; row: number }) {
-  const fill = (duck ? ['#fbe089', '#a6d9c5', '#ffeec6'] : ['#ffbf78', '#fff2d3'])[row];
+  const fill = (duck ? ['#fbe089', '#a6d9c5', '#ffeec6', '#efba90'] : ['#ffbf78', '#fff2d3'])[row];
   return <g stroke={ink} strokeWidth="1.7" strokeLinejoin="round">
     {!duck && <path d="M-25 -13q-7 -12 3 -12q4 -10 10 -3q12 -4 8 10L-9 -13Z" fill="#e35e43"/>}
     <path d="M-20 11C-42 -2 -16 -35 -3 -15Q1 -10 -2 -3Q15 3 26 -6Q29 18 11 21Q-13 25 -20 11Z" fill={fill}/>
@@ -165,42 +167,46 @@ function Bird({ duck, row }: { duck: boolean; row: number }) {
   </g>;
 }
 
-function Poultry(p: Progress) {
+function Poultry(p: Progress & { material: PracticeMaterial['poultry'] }) {
+  const { chickens, ducks } = poultryCounts(p.material);
+  const totals = [chickens, ducks];
   const { index } = p, a = progress(p), b = progress(p, 1);
   if (index === 4) return <>
     {pens.map((place, j) => <g key={j} transform={at(place)}>
       <rect x="-162" y="-139" width="324" height="278" rx="29" fill={j ? mint : honey}/>
-      {(j ? [6, 6, 6] : [3, 6]).map((n, row) => <g key={row} transform={at([0, j ? row * 62 - 79 : row * 80 - 58])}>
-        {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * 49, 0]) + ' scale(.66)'}>
+      {flock(p.material, !!j).rows.map((n, row, group) => <g key={row} transform={at([0, (row - (group.length - 1) / 2) * (186 / group.length) - 18])}>
+        {range(n).map(k => <g key={k} transform={at([(k - (n - 1) / 2) * Math.min(49, 294 / n), 0]) + ' scale(' + Math.min(.66, 4 / n) + ')'}>
           <Bird duck={!!j} row={row}/>
         </g>)}
       </g>)}
-      <text y="116" fontSize="35" fill={ink}>{j ? '18 只鸭' : '9 只鸡'}</text>
+      <text y="116" fontSize="35" fill={ink}>{totals[j]} {j ? '只鸭' : '只鸡'}</text>
     </g>)}
     {b >= 0 && <g transform="translate(400 167)">
       <circle r={30 * b} fill="#fff"/>{b === 1 && <text y="17" fill={green} fontSize="47">+</text>}
     </g>}
   </>;
   const duck = index >= 2, adding = index === 1 || index === 3;
-  const rows = duck ? [6, 6, 6] : [3, 6];
+  const { rows, point, scale } = flock(p.material, duck);
+  const h = rows.length > 3 ? 64 : 90;
   const lit = reached(adding ? a : b, rows.length);
   return <>{rows.map((n, r) => {
-    const y = flockAt(duck, r, 0)[1];
+    const y = point(r, 0)[1];
     const highlighted = adding ? (r < lit ? n : 0) : duck ? (r < lit ? n : r ? 0 : reached(a, n)) : reached(r ? b : a, n);
     return <g key={r}>
-      <rect x="26" y={y - 45} width="748" height="90" rx="26" fill={highlighted === n ? mint : '#eff4f5'}/>
+      <rect x="26" y={y - h / 2} width="748" height={h} rx="26" fill={highlighted === n ? mint : '#eff4f5'}/>
       <text x="102" y={y + 10} fontSize="31" fill={ink}>
         {adding && r < lit ? n + ' 只' : '第 ' + (r + 1) + ' 种'}
       </text>
-      {range(n).map(c => <g key={c} transform={at(flockAt(duck, r, c))} opacity={c < highlighted ? 1 : .52}>
+      {range(n).map(c => <g key={c} transform={at(point(r, c)) + ' scale(' + scale + ')'} opacity={c < highlighted ? 1 : .52}>
         <Bird duck={duck} row={r}/>
       </g>)}
     </g>;
   })}</>;
 }
 
-export function SituationIllustration({ task, ...props }: Progress & { task: 'homes' | 'cars' | 'poultry' }) {
-  if (task === 'homes') return <Homes {...props}/>;
-  if (task === 'cars') return <Cars {...props}/>;
-  return <Poultry {...props}/>;
+export function SituationIllustration(props: Progress & PracticeData) {
+  if (props.task === 'homes') return <Homes {...props}/>;
+  if (props.task === 'cars') return <Cars {...props}/>;
+  if (props.task === 'poultry') return <Poultry {...props}/>;
+  return null;
 }

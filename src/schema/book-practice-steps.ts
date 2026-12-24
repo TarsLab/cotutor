@@ -3,13 +3,14 @@
  * 连线的口诀从算式推导，连过的口诀仍可再用。图和手势共用这些落点。
  */
 import type { PracticePlan } from './book-activity.ts';
-import { matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs, type PracticeTask } from './book-practice.ts';
+import { cardGroups, practiceSymbol } from './book-practice.ts';
+import type { PracticeData, PracticeMaterial } from './book-practice-source.ts';
 import { drag, multiplicationFact, swipe, tap, type Point } from './book-lesson-story.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { lengthActions } from './book-length-steps.ts';
 import { situationActions } from './book-situation-steps.ts';
 
-export type PracticePicture = { kind: 'practice'; task: PracticeTask; index: number };
+export type PracticePicture = { kind: 'practice'; index: number } & PracticeData;
 type Board = ReturnType<typeof layout>;
 
 export function factAt(expr: string) {
@@ -25,10 +26,11 @@ export const rowY = (i: number, rows: number) => 165 + (i - (rows - 1) / 2) * Ma
 export const dotX = (i: number, size: number) => 362 + (i - (size - 1) / 2) * 55;
 export const dishX = (i: number, n: number) => 400 + (i - (n - 1) / 2) * Math.min(146, 742 / n);
 
-function calculate(i: number, { add, show }: Board) {
+function calculate(i: number, { add, show }: Board, { expressions: practiceExpressions, example }: PracticeMaterial['factsLife']) {
+  const plates = example[1];
   if (i === practiceExpressions.length) {
-    add('count', tap(dishX(0, 9), 160));
-    add('group', swipe([dishX(0, 9), 160], [dishX(8, 9), 160]));
+    add('count', tap(dishX(0, plates), 160));
+    add('group', swipe([dishX(0, plates), 160], [dishX(plates - 1, plates), 160]));
     show(3);
     return;
   }
@@ -50,7 +52,7 @@ function calculate(i: number, { add, show }: Board) {
 }
 
 export const cardAt = (i: number): Point => [76 + (i % 10) * 72, i < 10 ? 54 : 134];
-function classify(i: number, { add, show }: Board) {
+function classify(i: number, { add, show }: Board, { cards }: PracticeMaterial['classify']) {
   if (!i) {
     add('group', drag(cardAt(0), [280, 260]));
     add('group', drag(cardAt(9), [560, 260]));
@@ -60,29 +62,37 @@ function classify(i: number, { add, show }: Board) {
     add('count', swipe(cardAt(0), cardAt(8)));
     add('count', tap(...cardAt(9)));
   } else {
-    add('group', drag(cardAt(0), [84, 244]));
-    add('group', drag(cardAt(4), [363, 244]));
+    const [triangles, circles] = cardGroups(cards);
+    add('group', drag(cardAt(triangles[0]), [84, 244]));
+    add('group', drag(cardAt(circles[0]), [363, 244]));
   }
   show();
 }
 
-export const sachetAt = (r: number, c: number, rows: boolean): Point =>
-  [rows ? 106 + 84 * c : 135 + 106 * c, rows ? 72 + 96 * r : 62 + 68 * r];
-function sachets(i: number, { add, show }: Board) {
+export function sachetLayout(m: PracticeMaterial['sachets'], index: number) {
+  const total = m.rows * m.cols;
+  const cols = index === 0 ? m.cols : index === 1 ? m.strings : total / m.perString, rows = total / cols;
+  const dx = (index ? 530 : 588) / (cols - 1), dy = (index ? 204 : 192) / (rows - 1);
+  const point = (r: number, c: number): Point => [(index ? 135 : 106) + c * dx, (index ? 62 : 72) + r * dy];
+  return { rows, cols, point, scale: Math.min(1, dx / 72, dy / 60) };
+}
+function sachets(i: number, { add, show }: Board, m: PracticeMaterial['sachets']) {
+  const { rows, cols, point } = sachetLayout(m, i);
+  const across = swipe(point(0, 0), point(0, cols - 1));
   if (!i) {
-    add('count', swipe(sachetAt(0, 0, true), sachetAt(0, 7, true)), 8);
-    add('group', swipe(sachetAt(0, 3, true), sachetAt(2, 3, true)), 3);
+    const mid = Math.floor((cols - 1) / 2);
+    add('count', across, cols);
+    add('group', swipe(point(0, mid), point(rows - 1, mid)), rows);
   } else {
-    const across = swipe(sachetAt(0, 0, false), sachetAt(0, 5, false));
-    const down = swipe(sachetAt(0, 0, false), sachetAt(3, 0, false));
+    const down = swipe(point(0, 0), point(rows - 1, 0));
     add('group', i === 1 ? across : down);
-    add('count', i === 1 ? down : across, i === 1 ? 4 : 6);
+    add('count', i === 1 ? down : across, i === 1 ? rows : cols);
   }
   show(2);
 }
 
 export const matchAt = (i: number): Point => [i < 5 ? 194 : 606, 44 + i % 5 * 63];
-export function matchRoute(i: number) {
+export function matchRoute(i: number, { expressions: matchExpressions, rhymes: matchRhymes }: PracticeMaterial['matchFacts']) {
   const item = factAt(matchExpressions[i]);
   const row = matchRhymes.indexOf(item.fact);
   const to: Point = [i < 5 ? 314 : 486, matchAt(row)[1]];
@@ -90,20 +100,14 @@ export function matchRoute(i: number) {
 }
 
 // 等号已经印在题里时要补运算。遇到比较式先求积或商，再把大口朝向较大的数。
-export function symbolAt(i: number) {
-  const [left, right] = symbolPairs[i];
-  if (right.includes('=')) {
-    const [b, result] = right.split('=').map(Number), a = Number(left);
-    const times = a * b === result;
-    return { left, right, operation: true, mark: times ? '×' : '÷', source: times ? 284 : 516 };
-  }
-  const { value } = factAt(left);
-  const sign = Math.sign(value - Number(right));
-  return { left, right, operation: false, value, mark: sign === 0 ? '=' : sign > 0 ? '>' : '<',
-    source: 400 - sign * 170 };
+export function symbolAt(i: number, { pairs: symbolPairs }: PracticeMaterial['symbols']) {
+  const [left, right] = symbolPairs[i], mark = practiceSymbol(symbolPairs[i])!;
+  if (mark === '×' || mark === '÷')
+    return { left, right, operation: true, mark, source: mark === '×' ? 284 : 516 };
+  return { left, right, operation: false, value: factAt(left).value, mark, source: { '>': 230, '=': 400, '<': 570 }[mark] };
 }
-function symbols(i: number, { add, show }: Board) {
-  const { operation, source } = symbolAt(i);
+function symbols(i: number, { add, show }: Board, material: PracticeMaterial['symbols']) {
+  const { operation, source } = symbolAt(i, material);
   if (operation) add('ready', tap(589, 122));
   else add('count', swipe([130, 128], [298, 128]));
   add('move', drag([source, 290], [400, 84]));
@@ -111,7 +115,7 @@ function symbols(i: number, { add, show }: Board) {
 }
 
 /** 先动整十，再动个位。退位时把个位的减数拆开，手势经过整十数时停一次。 */
-export function mixedAt(i: number) {
+export function mixedAt(i: number, { expressions: mixedExpressions }: PracticeMaterial['mixed']) {
   const item = factAt(mixedExpressions[i]), { first, extra, sign } = item;
   const tens = extra - extra % 10, ones = extra % 10;
   const delta = sign === '-' ? -1 : 1;
@@ -125,8 +129,8 @@ export function mixedAt(i: number) {
   });
   return { ...item, jumps };
 }
-function mixed(i: number, { frames, add, show }: Board) {
-  const { first, sign, jumps } = mixedAt(i);
+function mixed(i: number, { frames, add, show }: Board, material: PracticeMaterial['mixed']) {
+  const { first, sign, jumps } = mixedAt(i, material);
   add('multiply', swipe([145, 115], [355, 115]));
   const word = sign === '-' ? '减' : '加';
   // 备课还提供凑整补回的办法。孩子指着画面问时，老师要知道已经走过哪些箭头。
@@ -140,18 +144,29 @@ function mixed(i: number, { frames, add, show }: Board) {
   frames.at(-1)!.note = '，图上从' + path;
 }
 
-function match(i: number, { add, show }: Board) {
-  const { from, to } = matchRoute(i);
+function match(i: number, { add, show }: Board, material: PracticeMaterial['matchFacts']) {
+  const { from, to } = matchRoute(i, material);
   add('move', drag(from, to));
   show();
 }
 
-const actions = {
-  factsLife: calculate, classify, sachets, matchFacts: match, symbols, mixed, ...lengthActions, ...situationActions,
-};
-
-export function practiceLayoutSteps({ task }: PracticePlan, index: number): LessonLayout {
-  const board = layout({ kind: 'practice', task, index });
-  actions[task](index, board);
+export function practiceLayoutSteps(p: PracticePlan, index: number): LessonLayout {
+  const data = { task: p.task, material: p.material } as PracticeData;
+  const picture: PracticePicture = { kind: 'practice', index, ...data };
+  const board = layout(picture);
+  switch (p.task) {
+    case 'factsLife': calculate(index, board, p.material); break;
+    case 'classify': classify(index, board, p.material); break;
+    case 'sachets': sachets(index, board, p.material); break;
+    case 'matchFacts': match(index, board, p.material); break;
+    case 'symbols': symbols(index, board, p.material); break;
+    case 'mixed': mixed(index, board, p.material); break;
+    case 'compareLengths': lengthActions.compareLengths(index, board, p.material); break;
+    case 'measure': lengthActions.measure(index, board, p.material); break;
+    case 'lengthUnits': lengthActions.lengthUnits(index, board); break;
+    case 'homes': situationActions.homes(index, board, p.material); break;
+    case 'cars': situationActions.cars(index, board, p.material); break;
+    case 'poultry': situationActions.poultry(index, board, p.material); break;
+  }
   return board;
 }

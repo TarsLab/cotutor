@@ -1,7 +1,7 @@
 /**
  * node scripts/probe-book-activity-update.mjs <数学二上原件.pdf> <整册.zones.json>
  * 在一个临时家庭合并并安装三代会员讲稿。只模拟清单、识图和配音，不访问会员服务。
- * 核对纯参数更新、同页另加一道琴键、跨代读写和新题交卷。退出时删除临时原件和作答。
+ * 核对纯参数更新、同页另加题、跨代读写和新题交卷。退出时删除临时原件和作答。
  */
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -20,6 +20,34 @@ import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
 import { startFakeTts } from '../tests/_fake-tts.ts';
+
+// 同页保留原题和同构题。副本只验制包与按题取课，不依赖原题号和格名，不拿重叠的题框做视觉验收。
+function addExercises(content) {
+  const added = [];
+  function visit(zones, page) {
+    for (const q of zones.slice()) {
+      if (q.children) visit(q.children, page);
+      const a = q.teacher?.activity;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning'].includes(a.layout)) continue;
+      const id = '加练' + (added.length + 1);
+      const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
+      // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
+      function rename(zone) {
+        for (const item of [...zone.children ?? [], ...zone.regions ?? [], ...zone.objects ?? []]) {
+          if (!cells.has(item.id)) cells.set(item.id, id + '区' + cells.size);
+          if (item.children || item.regions || item.objects) rename(item);
+        }
+      }
+      rename(q);
+      const copy = JSON.parse(JSON.stringify(q), (_, s) => cells.get(s) ?? s);
+      copy.id = id;
+      zones.push(copy);
+      added.push({ page, copy, original: q.id });
+    }
+  }
+  for (const p of content.pages) visit(p.zones, p.page);
+  return added;
+}
 
 const [, , pdf, file] = process.argv;
 if (!pdf || !file) throw Error('需要人教数学二上原件和整册讲稿');
@@ -52,7 +80,7 @@ try {
   const lines = async (pin = {}) => {
     const res = await get('lines', { b, p: String(page), summary: '1', ...pin });
     assert.equal(res.status, 200);
-    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":/);
+    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"measureUnits":/);
     return res.json;
   };
   const install = async minimum => {
@@ -113,7 +141,35 @@ try {
   first.speech = '这回只看四组琴键。';
   group.children.push(copy);
   content.revision++;
+  const added = addExercises(content);
+  const measure = added.find(item => item.copy.teacher.activity.task === 'measure');
+  if (measure) {
+    const { teacher, explanation } = measure.copy;
+    const { segments } = teacher.activity.material;
+    const n = segments[1] === 6 ? 7 : 6;
+    segments[1] = n;
+    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    const frames = explanation.follow.entries[1].frames;
+    frames[2].counts = Array.from('一二三四五六七八九').slice(0, n);
+    frames[3].demo = ['下面的线段长 ' + n + ' 厘米。'];
+    frames[3].speech = frames[3].demo[0];
+    assert.throws(() => checkGuideRelease({ content }), /交题规则/);
+    const last = explanation.methods[0].steps.at(-1);
+    last.write[0].text = String(n);
+    last.say = frames[3].speech;
+    teacher.teaching.parts[1].facts = ['下线段长 ' + n + ' 厘米。'];
+  }
   const fresh = await install('0.6.4');
+  const pages = new Map();
+  for (const { page, copy, original } of added) {
+    if (!pages.has(page)) pages.set(page, await lines({ p: String(page) }));
+    const { activities, followZones } = pages.get(page);
+    assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
+    assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
+    assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
+    if (copy === measure?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
+  }
+  console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
   assert.equal(current.diagram.octaves, 4);
   assert.equal(fresh.activities[keys.id].diagram.octaves, 7);

@@ -2,8 +2,9 @@
  * 复习练习的跟学板书。手指扫过的盘、行、绳子和卡片就地变色。
  * 每幅定格只取当前小问和已演示的步骤，卷面上孩子自己的答案不参加绘制。
  */
-import { matchExpressions, matchRhymes, practiceExpressions, sortCards } from '../../schema/book-practice.ts';
-import { cardAt, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetAt, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
+import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { cardGroups } from '../../schema/book-practice.ts';
+import { cardAt, dishX, dotX, factAt, matchRoute, mixedAt, rowY, sachetLayout, symbolAt, type PracticePicture } from '../../schema/book-practice-steps.ts';
 import { LengthIllustration } from './book-length-picture.tsx';
 import { SituationIllustration } from './book-situation-picture.tsx';
 
@@ -15,19 +16,19 @@ const lit = (t: number, n: number) => t < 0 ? 0 : 1 + Math.round(t * (n - 1));
 const mix = (a: number, b: number, t: number) => a + (b - a) * Math.max(t, 0);
 const progress = (step: number, fraction: number, i: number) => step > i ? 1 : step === i ? fraction : -1;
 
-function Dishes({ index, step, fraction }: Progress) {
-  const apples = index === 10, share = index === 4;
-  const { first, b } = apples ? { first: 9, b: 3 } : factAt(practiceExpressions[index]);
+function Dishes({ index, step, fraction, material }: Progress & { material: PracticeMaterial['factsLife'] }) {
+  const apples = index === material.expressions.length, share = index === 4;
+  const { first, b } = apples ? { first: material.example[1], b: material.example[0] } : factAt(material.expressions[index]);
   const n = share ? b : first, size = share ? first : b;
   const done = lit(progress(step, fraction, apples ? 1 : 0), n);
   const rounds = lit(progress(step, fraction, 1), size);
   return <>{range(n).map(i => {
     const active = i < done || apples && !i;
-    const width = apples ? 72 : 109;
+    const width = Math.min(apples ? 72 : 109, 690 / n), dy = Math.min(apples ? 62 : 48, 206 / size);
     return <g key={i} transform={at(dishX(i, n), 160)}>
       <rect x={-width / 2} y="-108" width={width} height="216" rx="37" stroke={active ? green : '#a3b9bc'}
         strokeWidth="3" fill={active ? mint : '#f4f9fb'}/>
-      {range(size).map(j => <g key={j} transform={at(0, (j - (size - 1) / 2) * (apples ? 62 : 48))}>
+      {range(size).map(j => <g key={j} transform={at(0, (j - (size - 1) / 2) * dy) + ' scale(' + Math.min(1, dy / (apples ? 46 : 38)) + ')'}>
         {apples ? <>
           <path d="M0 -11C-22 -26 -30 -3 -15 14Q-11 19 0 16Q14 20 18 9C28 -10 15 -23 0 -11" fill="#e65547"/>
           <path d="M0 -11Q-4 -29 15 -26Q13 -13 0 -11" fill="#36834d"/>
@@ -38,10 +39,10 @@ function Dishes({ index, step, fraction }: Progress) {
   })}</>;
 }
 
-function Calculation({ index, step, fraction }: Progress) {
-  if (index === 10) return <Dishes index={index} step={step} fraction={fraction}/>;
-  const { a, b, extra, first, sign, division, value } = factAt(practiceExpressions[index]);
-  if (division) return <Dishes index={index} step={step} fraction={fraction}/>;
+function Calculation({ index, step, fraction, material }: Progress & { material: PracticeMaterial['factsLife'] }) {
+  if (index === material.expressions.length) return <Dishes material={material} index={index} step={step} fraction={fraction}/>;
+  const { a, b, extra, first, sign, division, value } = factAt(material.expressions[index]);
+  if (division) return <Dishes material={material} index={index} step={step} fraction={fraction}/>;
   if (extra) return <g fontSize="58" fill={ink}>
     <rect x="146" y="40" width="266" height="98" rx="22" fill={mint}/>
     <text x="279" y="110" fill={green}>{a} × {b}</text>
@@ -68,8 +69,8 @@ function Calculation({ index, step, fraction }: Progress) {
 }
 
 const colors = { 红: '#ff8e81', 蓝: '#76d4f9', 绿: '#a8d962', 黄: '#ffcc58', 粉: '#ffa7c8' };
-function Card({ i, x, y, scale = 1 }: { i: number; x: number; y: number; scale?: number }) {
-  const { color, angle, shape } = sortCards[i];
+function Card({ cards, i, x, y, scale = 1 }: { cards: PracticeMaterial['classify']['cards']; i: number; x: number; y: number; scale?: number }) {
+  const { color, angle, shape } = cards[i];
   const triangle = shape === '三角形', square = shape === '正方形';
   return <g transform={at(x, y) + ' rotate(' + angle + ') scale(' + scale + ')'} fill={colors[color]}>
     {triangle ? <path d="M0 -31L34 20H-34Z"/> : shape === '圆形' ? <circle r="25"/>
@@ -78,25 +79,27 @@ function Card({ i, x, y, scale = 1 }: { i: number; x: number; y: number; scale?:
   </g>;
 }
 
-function Classification({ index, step, fraction }: Progress) {
+function Classification({ index, step, fraction, material }: Progress & { material: PracticeMaterial['classify'] }) {
+  const { cards } = material;
   const a = progress(step, fraction, 0), b = progress(step, fraction, 1);
   if (index === 0 || index === 3) {
     const shapes = index === 3, width = shapes ? 232 : 252;
     const labels = shapes ? ['三角形', '圆形', '四边形'] : ['一位数', '两位数'];
-    const groups = shapes ? [[0, 6, 8], [4, 7], [1, 2, 3, 5]] : [[0], [9]];
+    const groups = shapes ? cardGroups(cards) : [[0], [9]];
     const target = (k: number) => shapes ? 158 + k * 242 : 280 + k * 280;
     return <>
       {labels.map((label, k) => <g key={k} transform={at(target(k), shapes ? 244 : 260)}>
         <rect x={-width / 2} y="-44" width={width} height="88" rx="24" fill={k === 1 ? honey : mint}/>
         <text y="-58" fill={ink} fontSize="31">{label}</text>
       </g>)}
-      {range(shapes ? 9 : 20).map(i => {
+      {range(shapes ? 9 : cards.length).map(i => {
         const k = groups.findIndex(ids => ids.includes(i)), [x, y] = cardAt(i);
-        if (k < 0) return <Card key={i} i={i} x={x} y={y}/>;
+        if (k < 0) return <Card cards={cards} key={i} i={i} x={x} y={y}/>;
         const ids = groups[k], t = k ? b : a;
-        const offset = (ids.indexOf(i) - (ids.length - 1) / 2) * (k === 2 ? 53 : 74);
-        return <Card key={i} i={i} x={mix(x, target(k) + offset, t)} y={mix(y, shapes ? 244 : 260, t)}
-          scale={k === 2 ? mix(1, .77, t) : 1}/>;
+        const dx = Math.min(74, 216 / ids.length);
+        const offset = (ids.indexOf(i) - (ids.length - 1) / 2) * dx;
+        return <Card cards={cards} key={i} i={i} x={mix(x, target(k) + offset, t)} y={mix(y, shapes ? 244 : 260, t)}
+          scale={mix(1, dx / 74, t)}/>;
       })}
     </>;
   }
@@ -104,51 +107,52 @@ function Classification({ index, step, fraction }: Progress) {
   return <>
     {first > 0 && <rect x="40" y="14" rx="20" width={first * 72} height="78" fill={mint}/>}
     {both && <><rect x="690" y="14" rx="20" width="74" height="82" fill={honey}/>
-      <rect x="40" y="94" rx="20" width="724" height="80" fill={honey}/></>}
-    {range(20).map(i => <Card key={i} i={i} x={cardAt(i)[0]} y={cardAt(i)[1]}/>)}
+      <rect x="40" y="94" rx="20" width={(cards.length - 10) * 72} height="80" fill={honey}/></>}
+    {range(cards.length).map(i => <Card cards={cards} key={i} i={i} x={cardAt(i)[0]} y={cardAt(i)[1]}/>)}
     <g fill={ink} fontSize="33">
       <path d="M92 199H728V329H92ZM92 264H728M200 199V329M470 199V329" fill="none" stroke="#91afb0" strokeWidth="2"/>
       <text x="146" y="243">类别</text><text x="146" y="307">张数</text>
       {(index === 2 || a === 1) && <><text x="335" y="243">一位数</text><text x="599" y="243">两位数</text></>}
       {first > 0 && <text x="335" y="307" fill={green}>{first}</text>}
-      {both && <text x="599" y="307" fill={warm}>11</text>}
+      {both && <text x="599" y="307" fill={warm}>{cards.length - 9}</text>}
     </g>
   </>;
 }
 
-function Sachets({ index, step, fraction }: Progress) {
-  const rows = !index, across = index !== 2, cols = rows ? 8 : 6, n = rows ? 3 : 4;
+function Sachets({ index, step, fraction, material }: Progress & { material: PracticeMaterial['sachets'] }) {
+  const across = index !== 2;
+  const { cols, rows: n, point, scale } = sachetLayout(material, index);
   const a = lit(progress(step, fraction, 0), across ? cols : n);
   const b = lit(progress(step, fraction, 1), across ? n : cols);
   return <>
-    {!rows && range(cols).map(c => <g key={c} transform={at(sachetAt(0, c, false)[0], 0)}>
+    {index > 0 && range(cols).map(c => <g key={c} transform={at(point(0, c)[0], 0)}>
       <path d="M0 319V38C-24 -1 24 -1 0 38" stroke="#8d633d" fill="none" strokeWidth="4"/>
       <path d="M0 290L-8 327H8Z" fill="#cd4556"/>
     </g>)}
     {range(cols * n).map(i => {
-      const r = Math.floor(i / cols), c = i % cols, [x, y] = sachetAt(r, c, rows);
+      const r = Math.floor(i / cols), c = i % cols, [x, y] = point(r, c);
       const active = across ? (!r && c < a || r < b) : (!c && r < a || c < b);
-      return <g key={i} transform={at(x, y)} opacity={active ? 1 : .29}>
+      return <g key={i} transform={at(x, y) + ' scale(' + scale + ')'} opacity={active ? 1 : .29}>
         <path d="M-29 18L-5 -23Q0 -31 5 -23L29 18Q32 25 23 25H-23Q-32 25 -29 18Z"
           fill="#ffda55" stroke="#8d6437" strokeWidth="2"/>
         <path d="M0 -21L21 4L0 24L-21 4Z" fill="#72b855" stroke="#236450" strokeWidth="2"/>
         <circle cy="5" r="13" fill="#ef5864"/><path d="M0 -4L9 5L0 14L-9 5Z" fill="#ffe68d"/>
       </g>;
     })}
-    {range(b).map(i => <text key={i} x={across ? 765 : sachetAt(0, i, false)[0] + 41}
-      y={across ? sachetAt(i, 0, rows)[1] + 10 : 170} fill={green}>{i + 1}</text>)}
+    {range(b).map(i => <text key={i} x={across ? 765 : point(0, i)[0] + 41}
+      y={across ? point(i, 0)[1] + 10 : 170} fill={green}>{i + 1}</text>)}
   </>;
 }
 
-function Matching({ index, step, fraction }: Progress) {
-  const current = matchRoute(index), t = step ? 1 : Math.max(0, fraction);
+function Matching({ index, step, fraction, material }: Progress & { material: PracticeMaterial['matchFacts'] }) {
+  const current = matchRoute(index, material), t = step ? 1 : Math.max(0, fraction);
   return <>
-    {matchRhymes.map((name, i) => <g key={i} transform={at(400, 44 + i * 63)}>
+    {material.rhymes.map((name, i) => <g key={i} transform={at(400, 44 + i * 63)}>
       <rect x="-86" y="-27" width="172" height="54" rx="27" fill={i === current.row && t === 1 ? honey : '#e7f4f3'}/>
       <text fill={i === current.row && t === 1 ? warm : ink} y="10" fontSize="29">{name}</text>
     </g>)}
-    {matchExpressions.map((expr, i) => {
-      const { from: [x, y], to: [tx, ty], value } = matchRoute(i);
+    {material.expressions.map((expr, i) => {
+      const { from: [x, y], to: [tx, ty], value } = matchRoute(i, material);
       const active = i === index, done = i < index || active && step > 0, p = active ? t : 1;
       const left = i < 5;
       return <g key={i}>
@@ -162,8 +166,8 @@ function Matching({ index, step, fraction }: Progress) {
   </>;
 }
 
-function Symbols({ index, step, fraction }: Progress) {
-  const { left, right, value, operation, mark, source } = symbolAt(index);
+function Symbols({ index, step, fraction, material }: Progress & { material: PracticeMaterial['symbols'] }) {
+  const { left, right, value, operation, mark, source } = symbolAt(index, material);
   const t = progress(step, fraction, 1);
   const options = operation ? [['×', 284], ['÷', 516]] as const : [['>', 230], ['=', 400], ['<', 570]] as const;
   return <g fontSize="60" fill={ink}>
@@ -193,8 +197,8 @@ function Symbols({ index, step, fraction }: Progress) {
   </g>;
 }
 
-function Mixed({ index, step, fraction }: Progress) {
-  const { a, b, first, sign, extra, jumps } = mixedAt(index);
+function Mixed({ index, step, fraction, material }: Progress & { material: PracticeMaterial['mixed'] }) {
+  const { a, b, first, sign, extra, jumps } = mixedAt(index, material);
   const direction = sign === '-' ? -1 : 1;
   const point = (x: number, value: number) => <g transform={at(x, 244)}>
     <circle r="45" fill={mint}/><text y="17" fill={green} fontSize="48">{value}</text>
@@ -226,16 +230,17 @@ function Mixed({ index, step, fraction }: Progress) {
   </g>;
 }
 
-export function PracticeIllustration({ picture, step, fraction }: { picture: PracticePicture; step: number; fraction: number }) {
-  const props = { index: picture.index, step, fraction };
+export function PracticeIllustration({ picture, step, fraction, demo }: {
+  picture: PracticePicture; demo?: string[]; step: number; fraction: number }) {
+  const props = { step, fraction };
   switch (picture.task) {
-    case 'factsLife': return <Calculation {...props}/>;
-    case 'classify': return <Classification {...props}/>;
-    case 'sachets': return <Sachets {...props}/>;
-    case 'matchFacts': return <Matching {...props}/>;
-    case 'symbols': return <Symbols {...props}/>;
-    case 'mixed': return <Mixed {...props}/>;
-    case 'measure': case 'compareLengths': case 'lengthUnits': return <LengthIllustration {...props} task={picture.task}/>;
-    case 'homes': case 'cars': case 'poultry': return <SituationIllustration {...props} task={picture.task}/>;
+    case 'factsLife': return <Calculation {...props} index={picture.index} material={picture.material}/>;
+    case 'classify': return <Classification {...props} index={picture.index} material={picture.material}/>;
+    case 'sachets': return <Sachets {...props} index={picture.index} material={picture.material}/>;
+    case 'matchFacts': return <Matching {...props} index={picture.index} material={picture.material}/>;
+    case 'symbols': return <Symbols {...props} index={picture.index} material={picture.material}/>;
+    case 'mixed': return <Mixed {...props} index={picture.index} material={picture.material}/>;
+    case 'measure': case 'compareLengths': case 'lengthUnits': return <LengthIllustration {...props} {...picture} demo={demo}/>;
+    case 'homes': case 'cars': case 'poultry': return <SituationIllustration {...props} {...picture}/>;
   }
 }

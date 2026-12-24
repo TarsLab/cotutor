@@ -151,15 +151,15 @@ function BookLinks({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const p = bookPlan(q.zone);
   // 算式在两侧，口诀在中间。同一句有多个端点时略微错开，线不盖住括号和口诀。
   if (p?.layout === 'practice' && p.task === 'matchFacts') {
-    const y = (i: number) => 643.5 + i * 54.3;
+    const { x, y } = p.material.links;
     return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
       preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
       {q.groups.map(([, id], i) => {
         const target = decodeMatch(ink[id]);
         if (target < 0) return null;
         const left = i < 5, row = i % 5;
-        return <line key={id} data-link={id} x1={left ? 351 : 710} y1={y(row)}
-          x2={left ? 422 : 617} y2={y(target) + (row - 2) * 2.5}
+        return <line key={id} data-link={id} x1={left ? x[0] : x[3]} y1={y[row]}
+          x2={left ? x[1] : x[2]} y2={y[target] + (row - 2) * 2.5}
           stroke="#165975" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
       })}
     </svg>;

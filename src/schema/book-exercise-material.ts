@@ -7,8 +7,8 @@ import type { BookExplanation } from './book-explanation.ts';
 
 const digit = z.int().min(2).max(9);
 const coord = z.number().min(0).max(1000);
-const box = z.tuple([coord, coord, coord, coord]).refine(([l, t, r, b]) => l < r && t < b);
-const picture = z.tuple([z.string().trim().min(1).max(36), coord, coord, coord, coord])
+export const box = z.tuple([coord, coord, coord, coord]).refine(([l, t, r, b]) => l < r && t < b);
+export const picture = z.tuple([z.string().trim().min(1).max(36), coord, coord, coord, coord])
   .refine(([, l, t, r, b]) => l < r && t < b);
 const distance = z.int().min(2).max(20);
 const row = z.int().min(0).max(2);
@@ -71,7 +71,7 @@ export function withMaterial<A extends { material?: unknown }, K extends keyof M
 }
 
 // 只比较示范板书中的数学内容。答句可自由润色，检查其中的数字，不把讲词编入教具。
-export type Demonstration = (string | number[])[];
+export type Demonstration = (string | number[] | null)[];
 export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demonstration | null)[]) {
   const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
   const entries = script.follow?.entries;
@@ -80,6 +80,7 @@ export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demon
     const row = rows[i];
     if (row === null) return true;
     return row.length === lines.length && row.every((expected, j) => {
+      if (expected === null) return true;
       const actual = compact(lines[j]);
       if (typeof expected === 'string') return actual === compact(expected);
       return lines[j].normalize('NFKC').match(/\d+/g)?.join() === expected.join();

@@ -12,6 +12,7 @@ import { sortingAnswers } from './book-sorting-grade.ts';
 import { timesAnswers } from './book-times-grade.ts';
 import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
+import { homeRooms } from '../../schema/book-practice.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
@@ -148,12 +149,13 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
   if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
     const index = gradingRows(rule.zone).flat().indexOf(first);
+    const side = practice.task === 'homes' ? homeRooms(practice.material)[index % 4].side : '';
     const where = practice.task === 'sachets' ? '第' + num(1 + Math.floor(index / 5)) + '问的' + (index % 5 ? '算式' : '答数')
       : practice.task === 'matchFacts' ? (index < 10 ? '左' : '右') + '边第' + num(1 + Math.floor(index % 10 / 2)) + '道的' + (index % 2 ? '连线' : '得数')
       : practice.task === 'classify' ? '分类表'
-      : practice.task === 'homes' ? ['上面', '下面', '左边', '右边'][index % 4] + '房子的' + (index < 4 ? '小动物' : '方向')
+      : practice.task === 'homes' ? side + ('上下'.includes(side) ? '面' : '边') + '房子的' + (index < 4 ? '小动物' : '方向')
       : practice.task === 'cars' ? index < 5 ? '第一张表第' + num(index + 1) + '种车的辆数' : '第二张表'
-      : practice.task === 'lengthUnits' ? ['身高的第一个单位', '身高的第二个单位', '手掌宽的单位', '一步长的单位', '旗杆高的单位'][index]
+      : practice.task === 'lengthUnits' ? practice.material.scenes[index][0] + '的单位'
       : practice.task === 'symbols' ? '第' + num(1 + Math.floor(index / 4)) + '行第' + num(1 + index % 4) + '个圈里的符号'
       : practice.task === 'measure' ? (index ? '下面' : '上面') + '这条线段的长度'
       : practice.task === 'compareLengths' ? (index ? '铅笔比小刀长多少' : '小刀比铅笔短多少') + '的答数'
@@ -383,9 +385,10 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
-  if (q.teacher?.activity) {
-    if (!q.explanation || !q.teacher.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length) return;
-    const source = publicActivity(normalizedActivity(zone, q.teacher.activity), q.explanation);
+  const normalized = q.teacher?.activity && normalizedActivity(zone, q.teacher.activity);
+  if (normalized) {
+    if (!q.explanation || !q.teacher?.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length) return;
+    const source = publicActivity(normalized, q.explanation);
     if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' ||
       (config.layout === 'illustration' && !hasLegacyIllustration(zone)) || q.teacher?.feedback) return;
@@ -404,7 +407,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     case 'timesLesson': return checked(timesAnswers(config, writes()));
     case 'sharingLesson': return checked(sharingAnswers(config, writes()));
     case 'relations': return checked(relationAnswers(config, writes()));
-    case 'practice': return checked(practiceAnswers(config, writes()));
+    case 'practice': return checked(practiceAnswers(config, writes(), normalized?.layout === 'practice' ? normalized.measureUnits : undefined));
     case 'connections': return checked(connectionAnswers(config, writes()));
     case 'review': return checked(reviewAnswers(config, writes()));
   }

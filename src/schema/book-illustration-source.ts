@@ -5,12 +5,14 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
+import { publicPractice } from './book-practice-source.ts';
 import { publicReview } from './book-review-source.ts';
 import { checkTrackDemos } from './book-exercise-material.ts';
 import { publicReasoning } from './book-reasoning.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'practice') return publicPractice(a, script);
   if (a.layout === 'review') return publicReview(a, script);
   if (a.layout === 'tracks') return a.material && checkTrackDemos(a.material, script) ? { ...a, material: a.material } : undefined;
   if (a.layout === 'reasoning') return publicReasoning(a, script);

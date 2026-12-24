@@ -14,7 +14,7 @@ import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-mate
 import { houseCards, houseLabels, riverAnimals, riverStones } from '../../schema/book-times-material.ts';
 import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
-import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-practice.ts';
+import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { factStart } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
@@ -358,7 +358,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (spec?.layout === 'practice' && spec.task === 'matchFacts') {
     const lines = spec.groups.flatMap(([, link], i) => {
       const target = decodeMatch(cells[spec.page + '.' + link]);
-      return target < 0 ? [] : [matchExpressions[i] + '连到' + matchRhymes[target]];
+      return target < 0 ? [] : [spec.material.expressions[i] + '连到' + spec.material.rhymes[target]];
     });
     return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
   }
@@ -387,12 +387,12 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations' || spec?.layout === 'sharingLesson' || spec?.layout === 'timesLesson' || spec?.layout === 'sorting') {
     const kind = answerKind(zone, cell);
     const homes = spec?.layout === 'practice' && spec.task === 'homes';
-    const label = homes ? ['上', '下', '左', '右'][active] + '方房子的' + (group ? '方向' : '小动物名字') :
+    const label = homes ? homeRooms(spec.material)[active].side + '方房子的' + (group ? '方向' : '小动物名字') :
       task === 'relay' ? '口诀的后半句' : kind === 'equation' ? '完整算式' : kind === 'question' ? '自己提出的问题' :
       kind === 'fact' ? (spec?.layout === 'timesLesson' ? '乘法口诀' : '分类表的名称') : kind === 'character' ? (spec?.layout === 'practice' && spec.task === 'symbols' ? '圆圈里的符号' : '运算符') :
       kind === 'finger' ? '要弯下的手指' : kind === 'unit' ? '单位' : '数字';
     note += '第' + (group + 1) + '组第' + (active + 1) + '处，当前是' + label + '。';
-    if (homes) note += '四只小动物的房间由孩子自己选，不沿用示范里的住法。以小鸡家为中心看方向。';
+    if (homes) note += '四只小动物的房间由孩子自己选，不沿用示范里的住法。以' + spec.material.center + '家为中心看方向。';
     if (spec?.layout === 'practice' && spec.task === 'cars' && group)
       note += '孩子自己定两类的标准，先看两列的名称，按他的分法查有没有重数或漏数。';
     if (spec?.layout === 'practice' && spec.task === 'measure')

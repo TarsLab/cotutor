@@ -4,7 +4,8 @@
  */
 import type { PracticePlan } from '../../schema/book-activity.ts';
 import type { OpenAnswers } from '../../schema/book-squares.ts';
-import { decodeMatch, encodeMatch, lengthScenes, matchExpressions, matchRhymes, mixedExpressions, practiceExpressions, symbolPairs } from '../../schema/book-practice.ts';
+import { decodeMatch, encodeMatch, poultryStem } from '../../schema/book-practice.ts';
+import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { MeasurePaper } from './book-measure-paper.tsx';
 import { type LotusLayout, type LotusProps, PaperCrop, usePaperPairs } from './lesson-paper-tools.tsx';
 import { Pose } from './book-reasoning-paper.tsx';
@@ -37,7 +38,7 @@ const layout: Pick<LotusLayout, 'hit' | 'point'> = {
   },
 };
 
-function MatchFacts({ field, groups, at, onSave, pencil, blocked, edit, correction }: Props) {
+function MatchFacts({ material, field, groups, at, onSave, pencil, blocked, edit, correction }: Props & { material: PracticeMaterial['matchFacts'] }) {
   const ids = groups.map(row => row[1]);
   const pairs = usePaperPairs({ layout, ids, pencil, blocked, edit,
     target(i) {
@@ -47,51 +48,48 @@ function MatchFacts({ field, groups, at, onSave, pencil, blocked, edit, correcti
     save: (i, n) => onSave(ids[i], n === undefined ? [] : encodeMatch(n)),
   });
   return <div className="bk-match-facts" role="group" aria-label="把算式和口诀连起来" {...pairs.handlers}>
-    {matchExpressions.map((expression, i) => <div key={ids[i]} className="bk-match-expression"
+    {material.expressions.map((expression, i) => <div key={ids[i]} className="bk-match-expression"
       style={{ gridRow: i % 5 + 1, gridColumn: i < 5 ? 1 : 5 }} data-focus={ids[i] === correction}>
       <button type="button" disabled={blocked} data-cell={ids[i]} data-expression={i}
         aria-label={'连接算式' + expression} {...pairs.button(i)}>{expression}＝</button>
       {field(i, 0)}
     </div>)}
-    {matchRhymes.map((text, i) => <button type="button" key={text} className="bk-match-rhyme" disabled={blocked}
+    {material.rhymes.map((text, i) => <button type="button" key={text} className="bk-match-rhyme" disabled={blocked}
       data-rhyme={i} style={{ gridRow: i + 1 }} {...pairs.button(i + 10)}>{text}</button>)}
     {pairs.lines}
   </div>;
 }
 
-const tasks = [
-  '计算乘法。选一题说说它的含义，再说说怎样想出积。',
-  '计算除法。选一题说说它的含义，再说说怎样想出商。',
-  '计算乘加和乘减，说一说先算什么。',
-];
-const sachets = [
-  ['每行有 8 个香包，有 3 行，一共有', '个'],
-  ['24 个香包，平均穿成 6 串，每串', '个'],
-  ['24 个香包，每 4 个穿一串，可以穿成', '串'],
-];
+function sachets({ rows, cols, strings, perString }: PracticeMaterial['sachets']) {
+  const total = rows * cols;
+  return [
+    ['每行有 ' + cols + ' 个香包，有 ' + rows + ' 行，一共有', '个'],
+    [total + ' 个香包，平均穿成 ' + strings + ' 串，每串', '个'],
+    [total + ' 个香包，每 ' + perString + ' 个穿一串，可以穿成', '串'],
+  ];
+}
 
-// 房屋画在原页裁图里。两列共用同一间房的编号，换住户后依然可以对照着说方向。
-const rooms = [[50, 23.9], [50, 87.2], [19.2, 55.8], [80.6, 55.8]];
+// 两列共用原图的房号，换住户后依然可以对照着说方向。
 const roomNumbers = ['①', '②', '③', '④'];
-const carIcons = [[373, 458], [465, 548], [556, 642], [653, 735], [744, 824]];
 
 export function PracticePaper(props: Props) {
   const { plan, field, groups, blocked, illustrate, change, openAnswer, at, image, pencil } = props;
   const gap = (g: number, i = 0) => <span className="bk-lesson-gap">（{field(g, i)}）</span>;
-  const length = (index: number) => <span className="bk-length-unit">{lengthScenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
-  switch (plan.task) {
+  const { task, material: m } = plan;
+  const length = (index: number) => task === 'lengthUnits' && <span className="bk-length-unit">{m.scenes[index][1]}{gap(Math.max(0, index - 1), Number(index === 1))}</span>;
+  switch (task) {
     case 'homes': return <>
       <div>每间房住一只小动物。在房里写名字，再按房号填方向。</div>
       <div className="bk-room-task">
         <div className="bk-room-map">
-          <PaperCrop {...image} box={[524, 57, 894, 227]} label="小鸡家和四间空房"/>
-          {rooms.map(([x, y], i) => <div key={i} style={{ left: x + '%', top: y + '%' }}>
+          <PaperCrop {...image} box={m.box} label={m.center + '家和四间空房'}/>
+          {m.rooms.map(({ at: [x, y] }, i) => <div key={i} style={{ left: x + '%', top: y + '%' }}>
             <span>{roomNumbers[i]}</span>{field(0, i)}
           </div>)}
         </div>
         <div className="bk-room-sentences">
           {roomNumbers.map((label, i) => <div key={label}>
-            <span>{label}</span>号房在小鸡家的{gap(1, i)}面。
+            <span>{label}</span>号房在{m.center}家的{gap(1, i)}面。
           </div>)}
         </div>
       </div>
@@ -101,8 +99,8 @@ export function PracticePaper(props: Props) {
       <div>（1）按不同的车型分一分，填写下表。</div>
       <div className="bk-practice-chart bk-car-types">
         <div>汽车种类</div>
-        {carIcons.map(([l, r], i) => <div key={l}>
-          <PaperCrop {...image} box={[l, 485, r, 522]} label={'第 ' + (i + 1) + ' 种车'}/>
+        {m.kinds.map(({ box, label }) => <div key={label}>
+          <PaperCrop {...image} box={box} label={label}/>
         </div>)}
         <div>辆数</div>
         {groups[0].map((id, i) => <div key={id}>{field(0, i)}</div>)}
@@ -114,10 +112,10 @@ export function PracticePaper(props: Props) {
       </div>
     </div>;
     case 'poultry': return <>
-      <div className="bk-flock-given">刘奶奶家养了两种不同的鸡，一种有 3 只，另一种有 6 只。还养了 3 种不同的鸭，每种有 6 只。</div>
+      <div className="bk-flock-given">{poultryStem(m)}</div>
       {['鸡', '鸭'].map((animal, g) => <div className="bk-flock-question bk-paper-row" key={animal}>
-        <div>（{g + 1}）刘奶奶家养了多少只{animal}？</div>
-        <div>{field(g, 0)}<span>答：刘奶奶家养了{field(g, 1)}只{animal}。</span></div>
+        <div>（{g + 1}）{m.owner}家养了多少只{animal}？</div>
+        <div>{field(g, 0)}<span>答：{m.owner}家养了{field(g, 1)}只{animal}。</span></div>
       </div>)}
       <div className="bk-practice-life bk-paper-row">
         <div>（3）请提出其他数学问题并解答。</div>
@@ -126,14 +124,14 @@ export function PracticePaper(props: Props) {
       </div>
     </>;
     case 'factsLife': return <>
-      {tasks.map((text, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
+      {m.instructions.slice(0, 3).map((text, g) => <div className="bk-practice-facts bk-paper-row" key={g}>
         <div>（{g + 1}）{text}</div>
         <div>{groups[g].map((cell, i) => <div key={cell}>
-          <span>{practiceExpressions[[0, 4, 7][g] + i].replace('-', '−')} ＝</span>{field(g, i)}
+          <span>{m.expressions[[0, 4, 7][g] + i].replace('-', '−')} ＝</span>{field(g, i)}
         </div>)}</div>
       </div>)}
       <div className="bk-practice-life bk-paper-row">
-        <div>（4）写一个生活中用乘法或除法解决的问题，并解答。</div>
+        <div>（4）{m.instructions[3]}</div>
         <Pose long ids={groups[3]} group={3} disabled={blocked} field={i => field(3, i)}
           at={at} change={change} openAnswer={openAnswer}/>
       </div>
@@ -146,21 +144,21 @@ export function PracticePaper(props: Props) {
     </>;
     case 'sachets': return <>
       <div className="bk-practice-sachets">
-        {illustrate()}<PaperCrop {...image} box={[815, 139, 892, 376]} label="一串香包"/>
+        {illustrate()}<PaperCrop {...image} box={m.strand} label="一串香包"/>
       </div>
-      {sachets.map(([text, unit], g) => <div key={g} className="bk-practice-sum bk-paper-row">
+      {sachets(m).map(([text, unit], g) => <div key={g} className="bk-practice-sum bk-paper-row">
         <div>（{g + 1}）{text}<span className="bk-lesson-gap">（{field(g, 0)}）{unit}。</span></div>
         <div className="bk-lesson-equation">{field(g, 1)}{field(g, 2)}{field(g, 3)}＝{field(g, 4)}</div>
       </div>)}
     </>;
-    case 'matchFacts': return <MatchFacts key={String(pencil.erasing)} {...props}/>;
+    case 'matchFacts': return <MatchFacts material={m} key={String(pencil.erasing)} {...props}/>;
     case 'symbols': return <div className="bk-lesson-facts bk-practice-symbols">
-      {symbolPairs.map(([left, right], i) => <div key={i}>
+      {m.pairs.map(([left, right], i) => <div key={i}>
         <span>{left}</span>{field(Math.floor(i / 4), i % 4)}<span>{right}</span>
       </div>)}
     </div>;
     case 'mixed': return <div className="bk-lesson-facts bk-practice-mixed">
-      {mixedExpressions.map((expr, i) => <div key={expr}>
+      {m.expressions.map((expr, i) => <div key={i}>
         <span>{expr.replace('-', '−')} ＝</span>{field(Math.floor(i / 3), i % 3)}
       </div>)}
     </div>;
@@ -171,9 +169,9 @@ export function PracticePaper(props: Props) {
         <div>（2）铅笔比小刀长{gap(1)}厘米。</div>
       </div>
     </div>;
-    case 'measure': return <MeasurePaper blocked={blocked} field={field}/>;
+    case 'measure': return <MeasurePaper segments={m.segments} blocked={blocked} field={field}/>;
     case 'lengthUnits': return <div className="bk-length-story">
-      <div>亮亮上二年级，身高 {length(0)}{length(1)}，手掌宽 {length(2)}。</div>
+      <div>{m.student}上二年级，身高 {length(0)}{length(1)}，手掌宽 {length(2)}。</div>
       <div>他跨出一步大约 {length(3)}。今天他是光荣的升旗手，</div>
       <div>他将站在高 {length(4)} 的旗杆旁升起五星红旗。</div>
     </div>;

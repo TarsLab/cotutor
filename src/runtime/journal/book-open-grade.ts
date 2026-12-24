@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { count, num } from '../../schema/book-lesson-story.ts';
 import { hasQuestionPair, reasoningPlan, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
 import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustration.ts';
+import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
+import { poultryCounts, poultryStem } from '../../schema/book-practice.ts';
 import type { Material } from '../../schema/book-exercise-material.ts';
 import { cubeStem, reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions, type Poster } from '../../schema/book-reasoning.ts';
@@ -17,6 +19,8 @@ import { evaluate, type RowResult } from './book-reasoning-grade.ts';
 type Group = { index: number; cells: string[]; question: string };
 export type OpenProblem = {
   format: 'product' | 'number' | 'question';
+  life?: true;
+  poultry?: PracticeMaterial['poultry'];
   cake?: CakeDiagram;
   poster?: Poster;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
@@ -62,27 +66,31 @@ function cubeProblem(m: Material['cube']): OpenProblem {
 }
 // 同一题前三问有固定答案，第四问由孩子给出全部条件，不能借前面的口算卡补数。
 const life: OpenProblem = {
-  format: 'number', stems: ['', '', '', '在生活中找一个用乘法或除法解决的问题，写出来并解答。'],
+  format: 'number', life: true, stems: [],
   units: [['元', '块钱'], ['厘米', '公分'], ...Array.from('个张块本支枝根只朵盒箱袋包串盘篮颗粒枚件盏行排列棵人位名组班队桌把辆条双对套杯瓶碗筐份次页天周岁米斤角分层节幅头台间圈片桶栋架匹').map(x => [x]),
     ['分钟'], ['小时'], ['千克'], ['千米'], ['公斤'], ['小朋友']],
   rules: '只看第4问生活题的自拟问题和手写答数，前面算式卡和结果不属于条件。' +
     '必须是条件充分的生活问题，能用乘法或除法解决。只有算式、缺少条件或只需加减填retry。' +
     'boxes分别是问题和答数，答数可省单位。按问题真实所求给出单位。不要因为答数错误否决成立的问题。',
 };
-const poultry: OpenProblem = {
-  format: 'number', stems: ['', '', '刘奶奶养了两种鸡，一种有3只，另一种有6只。又养了3种鸭，每种有6只。请另外提出数学问题并解答。'],
-  units: [['只'], ['种'], ['倍'], ['群'], ['组'], ['笼']], quantities: ['只数', '种类数', '倍数', '群数', '组数', '笼数'],
-  given: [[], [], [2, 3, 6, 9, 18, 27]],
-  rules: '只批第3问。前两问问鸡有多少只和鸭有多少只，原样重复这两问填retry。必须根据养鸡养鸭的条件另提问题。' +
-    'boxes分别框出孩子的问题和答数，单位可省。可问只数、相差多少、种类、倍数等。原题有2种鸡，共3+6只；3种鸭，共3×6只。' +
-    '用原题重新计算，不采用孩子前两问的笔迹作为已知条件。expression可以用算出的鸡、鸭只数，必须保留求解新问题的运算。' +
-    '问题成立但答数有误时填answer，不要把答数误判成提问错误。',
-};
+function poultryProblem(m: PracticeMaterial['poultry']): OpenProblem {
+  const { chickens, ducks } = poultryCounts(m);
+  return {
+    format: 'number', poultry: m, stems: ['', '', poultryStem(m).replaceAll(' ', '') + '请另外提出数学问题并解答。'],
+    units: [['只'], ['种'], ['倍'], ['群'], ['组'], ['笼']], quantities: ['只数', '种类数', '倍数', '群数', '组数', '笼数'],
+    given: [[], [], [m.chickens.length, ...m.chickens, m.duckKinds, m.each, chickens, ducks, chickens + ducks]],
+    rules: '只批第3问。前两问问鸡有多少只和鸭有多少只，原样重复这两问填retry。必须根据养鸡养鸭的条件另提问题。' +
+      'boxes分别框出孩子的问题和答数，单位可省。可问只数、相差多少、种类、倍数等。' +
+      '用原题重新计算，不采用孩子前两问的笔迹作为已知条件。expression可以用算出的鸡、鸭只数，必须保留求解新问题的运算。' +
+      '问题成立但答数有误时填answer，不要把答数误判成提问错误。',
+  };
+}
 function openProblem(zone: string) {
   const plan = illustrationPlan(zone);
   if (plan?.task === 'cake') return cakeProblem(plan.diagram);
-  if (practicePlan(zone)?.task === 'factsLife') return life;
-  if (practicePlan(zone)?.task === 'poultry') return poultry;
+  const practice = practicePlan(zone);
+  if (practice?.task === 'factsLife') return { ...life, stems: ['', '', '', practice.material.instructions[3]] };
+  if (practice?.task === 'poultry') return poultryProblem(practice.material);
   const reasoning = reasoningPlan(zone);
   if (reasoning?.task === 'pose') return posterProblem(reasoning.poster);
   const review = reviewPlan(zone);
@@ -152,26 +160,31 @@ function grounded(given: number[], question: string, expr: string) {
     numbers.every(n => given.includes(n) || (given.length > 0 && n === 1) || supplied(n));
 }
 
-// 直接问鸡鸭两群的关系时，按原题复算。鸡的只数与两群的差恰好都是九，还要核对用了哪种运算。
-// 另加了数量、分组或只问其中一种的，保留开放题的条件核对。
-function poultryMatches(question: string, unit: string, expr: string, result: number) {
+// 直接比较两群时按本题核对数量、单位和运算方向。另加了条件的问法仍走开放题核对。
+function poultryMatches(m: PracticeMaterial['poultry'], question: string, unit: string, expr: string, result: number) {
   const text = wording(question).replace(/一共|一起/g, '共');
   if (!text.includes('鸡') || !text.includes('鸭') || /[\d一二三四五六七八九十两每各]|平均|如果|假如/.test(text)) return true;
   const kinds = /(?:几|多少)种|种类|品种/.test(text);
-  const [chickens, ducks] = kinds ? [2, 3] : [3 + 6, 3 * 6];
-  const matches = (op: string, expected: number) => expr.includes(op) && result === expected;
+  const { chickens, ducks } = kinds ? { chickens: m.chickens.length, ducks: m.duckKinds } : poultryCounts(m);
+  function matches(op: string, a: number, b: number) {
+    const simple = expr.replace(/[()]/g, '');
+    const direct = a + op + b;
+    if (/^\d+[-+×÷]\d+$/.test(simple)) return simple === direct || op === '+' && simple === b + op + a;
+    return expr.includes(op) && result === evaluate(direct, true);
+  }
   if (/(?:几|多少)倍/.test(text)) {
-    if (/鸭.*是.*鸡.*倍|鸡.*倍.*是.*鸭/.test(text)) return unit === '倍' && matches('÷', ducks / chickens);
-    if (/鸡.*是.*鸭.*倍|鸭.*倍.*是.*鸡/.test(text)) return false;
+    if (/鸭.*是.*鸡.*倍|鸡.*倍.*是.*鸭/.test(text)) return unit === '倍' && matches('÷', ducks, chickens);
+    if (/鸡.*是.*鸭.*倍|鸭.*倍.*是.*鸡/.test(text)) return unit === '倍' && matches('÷', chickens, ducks);
     return true;
   }
   const expectedUnit = kinds ? '种' : '只';
   if (/(?:多|少|差)(?:出|了)?(?:多少|几)/.test(text)) {
-    if (/鸡.*比.*鸭.*多(?:出|了)?(?:多少|几)|鸭.*比.*鸡.*少(?:了)?(?:多少|几)/.test(text)) return false;
-    return unit === expectedUnit && matches('-', ducks - chickens);
+    if (chickens < ducks && /鸡.*比.*鸭.*多(?:出|了)?(?:多少|几)|鸭.*比.*鸡.*少(?:了)?(?:多少|几)/.test(text)) return false;
+    if (ducks < chickens && /鸭.*比.*鸡.*多(?:出|了)?(?:多少|几)|鸡.*比.*鸭.*少(?:了)?(?:多少|几)/.test(text)) return false;
+    return unit === expectedUnit && matches('-', Math.max(chickens, ducks), Math.min(chickens, ducks));
   }
   if (/(?:共|合起来|加起来|合计|总数|总计).*(?:多少|几)|[鸡鸭](?:和|与|跟)?[鸡鸭]有?(?:多少|几)(?:只|种)/.test(text))
-    return unit === expectedUnit && matches('+', chickens + ducks);
+    return unit === expectedUnit && matches('+', chickens, ducks);
   return true;
 }
 
@@ -201,10 +214,10 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   if (group.question && wording(group.question) !== wording(row.question)) return unavailable();
   if (!wording(question) || !group.question && /[?？]/.test(question.trim().slice(0, -1)))
     return { verdict: 'unclear', reason: '请把问题再写清楚些。', corrections: [ask] };
-  if (row.verdict === 'retry' && problem === life)
+  if (row.verdict === 'retry' && problem.life)
     return { verdict: 'retry', corrections: [ask], reason: '把生活题的条件写清楚，让人能用乘法或除法解答。' };
-  if (problem === poultry && (row.verdict === 'retry' ||
-      /^(?:刘奶奶家?)?(?:(?:一共|总共)?(?:养了?|有)?(?:多少|几)只[鸡鸭]|[鸡鸭](?:一共|总共)?有?(?:多少|几)只)$/.test(wording(question))))
+  if (problem.poultry && (row.verdict === 'retry' ||
+      /^(?:(?:一共|总共)?(?:养了?|有)?(?:多少|几)只[鸡鸭]|[鸡鸭](?:一共|总共)?有?(?:多少|几)只)$/.test(wording(question).replace(problem.poultry.owner, '').replace(/^家/, ''))))
     return { verdict: 'retry', corrections: [ask], reason: '第三问，用养鸡和养鸭的条件，提一个和前两问不同的问题。' };
   if (row.verdict === 'retry') return { verdict: 'retry', corrections: [ask], reason: product
     ? '用图里的数量，提一个能用乘法解答的问题。' : '看看题里的条件，想想能算出什么。' };
@@ -220,7 +233,7 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   const formula = match?.[1], value = match?.[2], suffix = match?.[3] ?? match?.[4];
   const preferred = questionUnit(question, problem.units.flat());
   // 明确问价时「十二块」也表示十二元。其余生活题里「块」可以是糖果等物品的量词。
-  const asUnit = (s: string) => problem === life && (preferred === '块钱' || preferred === '元') && s === '块' ? '元' : s;
+  const asUnit = (s: string) => problem.life && (preferred === '块钱' || preferred === '元') && s === '块' ? '元' : s;
   const kind = problem.unitIndex?.(question, expr, row.unit) ?? problem.units.findIndex(units => units.includes(asUnit(row.unit)));
   // 「多少个小块」里的「个」只是泛指。预印仅帮忙选用同类量词，不决定所求的量或解法。
   const unit = preferred && problem.units[kind]?.includes(preferred) ? preferred : row.unit;
@@ -232,12 +245,12 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   const result = evaluate(expr, true);
   if (kind < 0 || (preferred && preferred !== '个' && preferred !== unit) || result === undefined || result > 9999)
     return unavailable();
-  if (problem === life && !/[×÷]/.test(expr)) return unavailable();
+  if (problem.life && !/[×÷]/.test(expr)) return unavailable();
   const count = problem.cake ? factors(expr, kind === 1, problem.cake, question) : undefined;
   if (problem.matches) {
     if (!problem.matches(question, expr, unit, group.index)) return unavailable();
   } else if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
-  if (problem === poultry && !poultryMatches(question, unit, expr, result)) return unavailable();
+  if (problem.poultry && !poultryMatches(problem.poultry, question, unit, expr, result)) return unavailable();
   const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
   if (count && problem.cake) {
     const actual = formula && factors(formula, kind === 1, problem.cake, question);
@@ -248,14 +261,14 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
     if (value !== String(result) || row.verdict === 'calculation')
       return fail('calculation', '用乘法口诀再算一遍得数。');
   } else if (formula || value !== String(result) || row.verdict === 'answer') {
-    if (problem === life) {
+    if (problem.life) {
       const method = /^\d+÷\d+$/.test(expr) ? '除法' : /^\d+×\d+$/.test(expr) ? '乘法' : '';
       return fail('answer', method ? '你编的题可以用' + method + '解答，再算一遍答数。' : '再算一遍生活题的答数。');
     }
     return fail('answer', '你问的是' + what + '，再对照问题算一遍答数。');
   }
   if ((suffix && !problem.units[kind].includes(asUnit(suffix))) || row.verdict === 'unit')
-    return fail('unit', problem === life ? '看看生活题的答句，单位要用“' + unit + '”。' : '你问的是' + what + '，再看一看答句里的单位。');
+    return fail('unit', problem.life ? '看看生活题的答句，单位要用“' + unit + '”。' : '你问的是' + what + '，再看一看答句里的单位。');
   if (row.verdict !== 'correct') return unavailable();
 
   let detail = '按你的问题算，' + expr + '＝' + value + '（' + unit + '）';

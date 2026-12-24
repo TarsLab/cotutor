@@ -3,6 +3,7 @@
  * 只在跟学出现的算式不写入孩子答卷。换口诀再试和照原题作答的帮助记录分开计算。
  */
 import type { Fingers, Poster, Relay } from './book-reasoning.ts';
+import type { Material, TaskMaterial } from './book-exercise-material.ts';
 import type { ReasoningPlan } from './book-activity.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
@@ -12,7 +13,7 @@ export type ReasoningPicture = { kind: 'reasoning'; index: number } & (
   | { task: 'relay'; relay: Relay }
   | { task: 'fingers'; fingers: Fingers }
   | { task: 'pose'; poster: Poster }
-  | { task: Exclude<ReasoningPlan['task'], 'relay' | 'fingers' | 'pose'> }
+  | TaskMaterial<Exclude<ReasoningPlan['task'], 'relay' | 'fingers' | 'pose'>>
 );
 
 export function relayLayout({ factor, rows }: Relay) {
@@ -30,13 +31,18 @@ export function posterLayout(p: Poster, index: number) {
   const y = (i: number) => cy + (i - (rows - 1) / 2) * dy;
   return { rows, cols, total, x, y, cx, dy };
 }
-export const pairFactor = (i: number) => i % 2 ? 9 - Math.floor(i / 2) : 2 + i / 2;
 export const pairSlot = (i: number): Point => [109 + Math.floor(i / 2) * 194, 46 + i % 2 * 72];
 export const rodX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 78;
-export const treeX = (i: number) => 58 + i * 76;
+export const treeX = (i: number, trees: number) => 58 + i * 684 / (trees - 1);
 export const cupX = treeX;
-export const cabinX = (i: number) => 176 + i * 224;
-export const passengerX = (i: number) => (i - 1.5) * 50;
+export function transferLayout({ seats, cabins, perCar }: Material['transfer']) {
+  const total = seats * cabins, cars = total / perCar;
+  const width = 672 / cabins, span = 672 / cars;
+  const cabinX = (i: number) => 64 + (i + .5) * width;
+  const passengerX = (i: number) => (i - (seats - 1) / 2) * Math.min(50, (width - 16) / seats);
+  const carX = (i: number) => 64 + (i + .5) * span;
+  return { total, cars, width, span, cabinX, passengerX, carX };
+}
 export const extraTreesX = 657;
 export const chess = (n: number, i: number, j: number): Point => {
   const pitch = Math.min(86, 280 / n);
@@ -54,7 +60,7 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
   const { task } = p;
   const data = task === 'relay' ? { task, relay: p.relay }
     : task === 'pose' ? { task, poster: p.poster }
-    : task === 'fingers' ? { task, fingers: p.fingers } : { task };
+    : task === 'fingers' ? { task, fingers: p.fingers } : { task, material: p.material } as TaskMaterial<typeof task>;
   const plan = layout({ kind: 'reasoning', index, ...data });
   const { add, show } = plan;
   switch (task) {
@@ -72,7 +78,7 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
       break;
     }
     case 'pairs': {
-      const n = pairFactor(index), x = rodX(n, 0);
+      const n = p.material.factors[index], x = rodX(n, 0);
       add('count', swipe([x, 184], [x, 312]));
       add('group', swipe([x, 248], [rodX(n, n - 1), 248]));
       show(index % 2 ? 2 : 1);
@@ -86,12 +92,14 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
       show(2);
       break;
     }
-    case 'intervals':
-      add('swipe', swipe([treeX(0), 169], [treeX(1), 169]));
-      add('count', swipe([treeX(1.5), 183], [treeX(8.5), 183]), 8);
+    case 'intervals': {
+      const { trees } = p.material;
+      add('swipe', swipe([treeX(0, trees), 169], [treeX(1, trees), 169]));
+      add('count', swipe([treeX(1.5, trees), 183], [treeX(trees - 1.5, trees), 183]), trees - 2);
       add('multiply', tap(400, 286));
       show();
       break;
+    }
     case 'pose': {
       const { x, y, cx, cols, rows } = posterLayout(p.poster, index);
       if (!index) {
@@ -107,7 +115,7 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
     }
     case 'compare':
       if (!index) {
-        add('count', swipe([94, 95], [94, 311]));
+        add('count', swipe([94, 95], [94, 95 + (p.material.each - 1) * 27]));
         add('group', swipe([94, 202], [706, 202]));
       } else {
         add('move', drag([407, 92], [407, 222]));
@@ -115,13 +123,15 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
       }
       show(index ? 3 : 2);
       break;
-    case 'price':
-      add('group', swipe([cupX(0), 129], [cupX(8), 129]));
-      add('count', tap(cupX(9), 129));
+    case 'price': {
+      const { cups } = p.material;
+      add('group', swipe([cupX(0, cups), 129], [cupX(cups - 2, cups), 129]));
+      add('count', tap(cupX(cups - 1, cups), 129));
       show(2);
       break;
+    }
     case 'patterns': {
-      const n = index + 2, end = chess(n, 0, n - 1);
+      const n = p.material.sides[index], end = chess(n, 0, n - 1);
       // 先添一列，再添底行。右下角已经在列里数过，底行从旁边那颗开始。
       add('count', swipe(chess(n, n - 1, 0), chess(n, n - 1, n - 1)));
       add('group', n === 2 ? tap(...end) : swipe(chess(n, n - 2, n - 1), end));
@@ -129,22 +139,25 @@ export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLay
       show(2);
       break;
     }
-    case 'transfer':
+    case 'transfer': {
+      const { seats, cabins } = p.material;
+      const { cabinX, passengerX, carX, cars, span } = transferLayout(p.material);
       if (index === 0) {
-        add('count', swipe([cabinX(0) + passengerX(0), 119], [cabinX(0) + passengerX(3), 119]), 4);
-        add('group', swipe([cabinX(0), 119], [cabinX(2), 119]));
+        add('count', swipe([cabinX(0) + passengerX(0), 119], [cabinX(0) + passengerX(seats - 1), 119]), seats);
+        add('group', swipe([cabinX(0), 119], [cabinX(cabins - 1), 119]));
       } else if (index === 1) {
         add('move', drag([cabinX(0), 119], [cabinX(0), 232]));
-        add('group', swipe([cabinX(0), 232], [cabinX(2), 232]));
+        add('group', swipe([cabinX(0), 232], [cabinX(cabins - 1), 232]));
       } else if (index === 2) {
-        add('move', drag([120, 92], [120, 235]));
-        add('group', swipe([232, 235], [680, 235]), 5);
+        add('move', drag([carX(0), 92], [carX(0), 235]));
+        add('group', swipe([carX(1), 235], [carX(cars - 1), 235]), cars - 1);
       } else {
-        add('swipe', swipe([64, 214], [176, 214]));
-        add('group', swipe([176, 214], [736, 214]));
+        add('swipe', swipe([64, 214], [64 + span, 214]));
+        add('group', swipe([64 + span, 214], [736, 214]));
       }
       show(index >= 2 ? 3 : 2);
       break;
+    }
   }
   return plan;
 }

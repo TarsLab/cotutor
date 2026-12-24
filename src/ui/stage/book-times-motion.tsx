@@ -5,7 +5,7 @@
 import { houseCards, houseLabels, riverAnimals, riverStones, riverTotals } from '../../schema/book-times-material.ts';
 import { houseAt, landing, stickAt, stoneAt, triangleAt, tripleAt, tripleEnd, woodAt, type TimesMotion } from '../../schema/book-times-motion.ts';
 import { range } from '../../schema/book-times-groups.ts';
-import { runners } from '../../schema/book-track-steps.ts';
+import { trackColors } from '../../schema/book-track-steps.ts';
 import { SharingPiece } from './book-sharing-piece.tsx';
 
 const ink = '#153f51', teal = '#08766d', pale = '#d5f4e9', amber = '#ac5218', gold = '#ffebba';
@@ -48,7 +48,7 @@ export function MotionIllustration({ picture: p, step, fraction, demo }: Scene) 
       </>;
     }
     case 'jump': {
-      const color = runners[p.runner].color;
+      const color = trackColors[p.runner];
       const end = p.jumps * p.stride;
       const x = landing(p.jumps - 1)[0] + 130 * f;
       return <>
@@ -64,7 +64,7 @@ export function MotionIllustration({ picture: p, step, fraction, demo }: Scene) 
             fill="none" stroke={color} strokeWidth="5"/>;
         })}
         <g transform={at(x, 203 - 260 * f * (1 - f))}>
-          <circle r="11" fill={color}/><text y="-58" fill={color} fontSize="32">{runners[p.runner].name}</text>
+          <circle r="11" fill={color}/><text y="-58" fill={color} fontSize="32">{['青蛙', '兔子', '袋鼠'][p.runner]}</text>
         </g>
       </>;
     }

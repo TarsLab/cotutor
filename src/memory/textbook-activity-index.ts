@@ -65,7 +65,8 @@ export function activityIndex(content: Content, whole = true) {
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
     if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
     if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
-    const required = activity.layout === 'reasoning' ? 40 : 39;
+    const required = activity.layout === 'tracks' ? 41 : activity.layout === 'reasoning'
+      ? ['relay', 'fingers', 'pose'].includes(activity.task) ? 40 : 41 : 39;
     if (content.revision >= required && normalizedActivity(q.id, activity) !== activity)
       throw new Error(q.id + '：第 ' + required + ' 版起须在题稿中给齐题面参数');
     rows.set(q.id, compileActivity(page.page, q, page.printed));

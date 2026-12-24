@@ -2,6 +2,7 @@
  * 讲稿、书写和批改共用的作答顺序。独立练习可以换一个例子，可以在原书横线旁
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
+import { checkDemos, withMaterial } from './book-exercise-material.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import type { ZoneRegion } from './zones.ts';
@@ -32,14 +33,9 @@ export const factStart = (a: number, b: number) => multiplicationFact(a, b).slic
 export function publicReasoning(a: Source, script: BookExplanation) {
   const { relay, fingers, poster } = a;
   if ((a.task === 'relay') !== !!relay || (a.task === 'fingers') !== !!fingers || (a.task === 'pose') !== !!poster) return;
+  if (a.material && (relay || fingers || poster)) return;
   const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
-  function demos(rows: string[][]) {
-    const entries = script.follow?.entries;
-    return !entries || (entries.length === rows.length && entries.every((e, i) => {
-      const lines = e.kind === 'lesson' ? e.frames.flatMap(f => f.demo ?? []) : [];
-      return lines.length === rows[i].length && lines.every((s, j) => compact(s) === compact(rows[i][j]));
-    }));
-  }
+  const demos = (rows: string[][]) => checkDemos(script, rows);
   if (a.task === 'relay') {
     if (!relay) return;
     const { rows, factor, targets } = relay;
@@ -71,7 +67,38 @@ export function publicReasoning(a: Source, script: BookExplanation) {
     })) return;
     return { ...a, task: a.task, poster };
   }
-  return { ...a, task: a.task };
+  const plan = withMaterial(a, a.task);
+  if (!plan) return;
+  const { material: m, task } = plan;
+  switch (task) {
+    case 'pairs': {
+      const lines = m.factors.map(n => product(n, m.factor));
+      if (!demos(lines.map((s, i) => i % 2 ? [lines[i - 1], s] : [s]))) return;
+      break;
+    }
+    case 'intervals':
+      if (!demos([[product(m.gap, m.trees - 1) + '（米）']])) return;
+      break;
+    case 'patterns':
+      if (!demos(m.sides.map(n => [product(n, n), (n - 1) ** 2 + '+' + (2 * n - 1) + '=' + n * n]))) return;
+      break;
+    case 'price': {
+      const { cups, price } = m, total = cups * price;
+      if (!checkDemos(script, [[price + '×' + (cups - 1) + '+' + price + '=' + total + '（元）', [total]]])) return;
+      break;
+    }
+    case 'compare': case 'transfer': {
+      const compare = task === 'compare';
+      const first = compare ? m.each * m.students : m.seats * m.cabins;
+      const eq = compare ? product(m.each, m.students) + '（棵）' : product(m.seats, m.cabins) + '（人）';
+      const last = compare ? first + m.more : first / m.perCar;
+      const next = compare ? first + '+' + m.more + '=' + last + '（棵）' : quotient(first, m.perCar) + '（辆）';
+      const firstRow = [eq, [first]], secondRow = [eq, next, [first, last]];
+      if (!checkDemos(script, compare ? [firstRow, secondRow] : [firstRow, firstRow, secondRow, secondRow])) return;
+      break;
+    }
+  }
+  return plan;
 }
 
 type Assignment = {

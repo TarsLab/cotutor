@@ -12,22 +12,34 @@ export { evaluate } from './book-calculation.ts';
 function examples(plan: ReasoningPlan, writes: { at: string; text: string }[]): string[][] {
   switch (plan.task) {
     case 'relay': return plan.relay.targets.map(n => [String(n * plan.relay.factor)]);
-    case 'pairs': return [[2, 3, 4, 5].flatMap(n => [String(n * 9), String((11 - n) * 9)])];
+    case 'pairs': return [plan.material.factors.map(n => String(n * plan.material.factor))];
     case 'fingers': return [[String(plan.fingers.target), String(plan.fingers.target * 9)]];
-    case 'intervals': return [['5', '9', '45', '米']];
+    case 'intervals': {
+      const { trees, gap } = plan.material;
+      return [[String(gap), String(trees - 1), String(gap * (trees - 1)), '米']];
+    }
     case 'pose': {
       const { rows, cols, newRows } = plan.poster;
       // 问句由题稿示范，换一种问法不改变讲解用的总张数和每行张数。
       return plan.groups.map(([question], i) =>
         [writes.find(w => w.at === question)?.text.trim() ?? '', String(i ? rows * cols / newRows : rows * cols)]);
     }
-    case 'compare': return [['9×7=63', '63+7=70', '63', '70']];
-    case 'price': return [['9×9+9=90', '90']];
-    case 'patterns': return Array.from({ length: 7 }, (_, i) => {
-      const n = i + 2, square = n * n;
+    case 'compare': {
+      const { each, students, more } = plan.material, total = each * students;
+      return [[each + '×' + students + '=' + total, total + '+' + more + '=' + (total + more), String(total), String(total + more)]];
+    }
+    case 'price': {
+      const { price, cups } = plan.material, total = price * cups;
+      return [[price + '×' + (cups - 1) + '+' + price + '=' + total, String(total)]];
+    }
+    case 'patterns': return plan.material.sides.map(n => {
+      const square = n * n;
       return [n + '×' + n + '=' + square, (n - 1) ** 2 + '+' + (2 * n - 1) + '=' + square];
     });
-    case 'transfer': return [['4×3=12', '12÷2=6', '12', '6']];
+    case 'transfer': {
+      const { seats, cabins, perCar } = plan.material, total = seats * cabins;
+      return [[seats + '×' + cabins + '=' + total, total + '÷' + perCar + '=' + total / perCar, String(total), String(total / perCar)]];
+    }
   }
 }
 
@@ -40,8 +52,7 @@ export function reasoningAnswers(plan: ReasoningPlan, writes: { at: string; text
 
 const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replace(/[xX*]/g, '×').replaceAll('/', '÷').replaceAll('−', '-');
 
-// 保留十个杯子中的每一份。可以先按五个一份、九个一份来算，也可以直接连加。
-// 只认由若干整份构成的和，不能用两个恰巧相加也得九十的数蒙混过关。
+// 可以分组算或直接连加。每一项都要对应整份，不能只核对最终的和。
 function amounts(expr: string, each: number) {
   if (!/[+×]/.test(expr)) return false;
   return expr.split('+').every(term => {
@@ -95,37 +106,55 @@ export function checkReasoning(plan: ReasoningPlan, index: number, cells: string
       expect(1, plan.fingers.target * 9, 'retry');
       break;
     case 'intervals': {
-      const reversed = values[0] === '9' || values[1] === '5';
-      expect(0, reversed ? 9 : 5, 'retry');
-      expect(1, reversed ? 5 : 9, 'retry');
-      expect(2, 45, 'retry');
+      const { trees, gap } = plan.material, spaces = trees - 1;
+      const reversed = values[0] === String(spaces) || values[1] === String(gap);
+      expect(0, reversed ? spaces : gap, 'retry');
+      expect(1, reversed ? gap : spaces, 'retry');
+      expect(2, spaces * gap, 'retry');
       if (verdicts[3] === 'correct' && !/^(米|m)$/.test(values[3])) verdicts[3] = 'unit';
       break;
     }
-    case 'compare':
-      formula(0, 63, '棵', s => amounts(s, 9));
-      formula(1, 70, '棵', s => ['63+7', '7+63', '7×10', '10×7', '7×(9+1)', '(9+1)×7'].includes(s)
-        || /^(9×7|7×9)\+7$|^7\+(9×7|7×9)$/.test(s));
-      expect(2, 63); expect(3, 70);
+    case 'compare': {
+      const { each, students, more } = plan.material, total = each * students;
+      formula(0, total, '棵', s => amounts(s, each));
+      const sources = [total, each + '×' + students, students + '×' + each];
+      const sums = sources.flatMap(n => [n + '+' + more, more + '+' + n]);
+      for (const [n, k] of [[each, students], [students, each]]) {
+        if (k === more) sums.push(k + '×' + (n + 1), (n + 1) + '×' + k, k + '×(' + n + '+1)', '(' + n + '+1)×' + k);
+      }
+      formula(1, total + more, '棵', s => sums.includes(s));
+      expect(2, total); expect(3, total + more);
       break;
-    case 'price':
-      formula(0, 90, '元', s => amounts(s, 9) || /^9×\(\d\+\d\)$|^\(\d\+\d\)×9$/.test(s));
-      expect(1, 90);
+    }
+    case 'price': {
+      const { price, cups } = plan.material, total = price * cups;
+      formula(0, total, '元', s => amounts(s, price) ||
+        (s.startsWith(price + '×(') || s.endsWith(')×' + price)) && /^(?:\d×)?\(\d\+\d\)(?:×\d)?$/.test(s));
+      expect(1, total);
       break;
+    }
     case 'patterns': {
-      const n = index + 2;
+      const n = plan.material.sides[index];
       formula(0, n * n, '颗|个', s => s === n + '×' + n);
       // 可以一圈圈添，也可以按一行一行、黑白两色分开加。
       formula(1, n * n, '颗|个', s => s.includes('+') && !/[×÷]/.test(s));
       break;
     }
-    case 'transfer':
-      formula(0, 12, '人', s => amounts(s, 4));
-      // 按总人数分，或先按每舱两辆分。不能把第二步变成与这批乘客无关的另一道除法。
-      formula(1, 6, '辆', s => ['12÷2', '2×3', '3×2', '2+2+2', '4÷2×3', '(4÷2)×3', '3×(4÷2)',
-        '4×3÷2', '3×4÷2', '(4×3)÷2', '(3×4)÷2'].includes(s));
-      expect(2, 12); expect(3, 6);
+    case 'transfer': {
+      const { seats, cabins, perCar } = plan.material, total = seats * cabins;
+      formula(0, total, '人', s => amounts(s, seats));
+      const byCabin = seats + '÷' + perCar;
+      const models = [total + '÷' + perCar, byCabin + '×' + cabins, '(' + byCabin + ')×' + cabins, cabins + '×(' + byCabin + ')'];
+      for (const expr of [seats + '×' + cabins, cabins + '×' + seats])
+        models.push(expr + '÷' + perCar, '(' + expr + ')÷' + perCar);
+      if (!(seats % perCar)) {
+        const n = seats / perCar;
+        models.push(n + '×' + cabins, cabins + '×' + n, Array(cabins).fill(n).join('+'));
+      }
+      formula(1, total / perCar, '辆', s => models.includes(s));
+      expect(2, total); expect(3, total / perCar);
       break;
+    }
     default: return { verdict: 'unclear' };
   }
   return finish();

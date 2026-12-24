@@ -53,7 +53,7 @@ for (const [row, stride] of [3, 6, 9].entries()) {
   for (let end = stride; end <= 18; end += stride, k++) {
     const { frames, shown, demo, part } = tracks[k];
     assert.deepEqual(frames.map(f => f.phase), ['jump', 'fill'], '一跳只做一次手势，落地立即示范');
-    assert.deepEqual(frames[0].action, { gesture: 'swipe', from: landing(row, end - stride), to: landing(row, end) });
+    assert.deepEqual(frames[0].action, { gesture: 'swipe', from: landing(row, end - stride, 18), to: landing(row, end, 18) });
     assert.deepEqual(frames[0].counts, end === stride ? [...'一二三四五六七八九'].slice(0, stride) : undefined);
     assert.deepEqual(demo, [(end - stride) + ' + ' + stride + ' = ' + end]);
     const previous = end - stride > 3 ? tracks[k - 1].part.cells : [];
@@ -67,7 +67,7 @@ for (const [i, [distance, stride, times, other]] of [
   [6, 3, 2, 1], [9, 3, 3, 2], [18, 6, 3, 2], [6, 3, 2], [9, 3, 3], [18, 3, 6], [18, 6, 3],
 ].entries()) {
   const { frames, demo } = tracks[11 + i], row = stride === 3 ? 0 : 1;
-  if (other) assert.deepEqual(frames[1].action, { gesture: 'drag', from: landing(other, distance), to: landing(row, distance) });
+  if (other) assert.deepEqual(frames[1].action, { gesture: 'drag', from: landing(other, distance, 18), to: landing(row, distance, 18) });
   assert.equal(frames.at(-2)?.counts?.length, times);
   assert.equal(demo[0], distance + ' ÷ ' + stride + ' = ' + times);
 }

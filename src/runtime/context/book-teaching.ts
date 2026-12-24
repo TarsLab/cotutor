@@ -52,7 +52,7 @@ function historyCell(zone: string, start: number, cell: string) {
   const p = bookPlan(zone);
   if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
   if (hasQuestionPair(zone, cell) || (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers'))) return;
-  if (p?.layout === 'tracks' && !start) return;
+  if (p?.layout === 'tracks' && p.material.printedFirst && !start) return;
   if (divisionExamples(zone, start) || p?.layout === 'game') return;
   if (p?.layout === 'illustration' && (p.task === 'cards' || p.task === 'cake')) return;
   return cell;

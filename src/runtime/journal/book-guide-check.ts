@@ -20,7 +20,7 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
   const hasParameters = (q: PackedZone): boolean => {
     const a = q.teacher?.activity;
-    return !!(a && ((a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
+    return !!(a && ('material' in a && a.material || (a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
       a.layout === 'reasoning' && (a.relay || a.fingers || a.poster) ||
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));

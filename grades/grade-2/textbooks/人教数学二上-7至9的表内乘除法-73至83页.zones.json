@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "82ac2efdae13052115f548bfc904a5b5e729fb66d0b29945a4f385d60b0ef449",
+  "sha256": "ad368d36d131d81e660a9c225ad0aed79e4d1a97998a9206415a8f9e4bdf9785",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 40,
+    "revision": 41,
     "layout": "math",
     "toc": [
       5
@@ -13434,7 +13434,8 @@
                     "heading": "算一算，说说每一列的两个积有什么联系。",
                     "badge": "2",
                     "layout": "reasoning",
-                    "task": "pairs"
+                    "task": "pairs",
+                    "material": {"factor":9,"factors":[2,9,3,8,4,7,5,6]}
                   },
                   "feedback": {
                     "complete": "每列的两个积，十位和个位上的数字正好交换了位置。",
@@ -16524,7 +16525,8 @@
                     "heading": "从第一棵树到最后一棵树有多远？",
                     "badge": "5",
                     "layout": "reasoning",
-                    "task": "intervals"
+                    "task": "intervals",
+                    "material": {"trees":10,"gap":5,"picture":["十棵树和间隔",142,56,873,178]}
                   },
                   "feedback": {
                     "complete": "从第一棵走到第十棵，一共走了九段，每段五米。",
@@ -17069,7 +17071,8 @@
                     "heading": "两个小组给树浇水。",
                     "badge": "7",
                     "layout": "reasoning",
-                    "task": "compare"
+                    "task": "compare",
+                    "material": {"students":7,"each":9,"more":7}
                   },
                   "feedback": {
                     "complete": "第一组有七名同学，第二组多浇了七棵树，两个七表示的意思不同。",
@@ -17304,7 +17307,8 @@
                     "heading": "一个玻璃杯九元，买十个一共需要多少钱？",
                     "badge": "8",
                     "layout": "reasoning",
-                    "task": "price"
+                    "task": "price",
+                    "material": {"cups":10,"price":9}
                   },
                   "feedback": {
                     "complete": "每个杯子九元，买十个就是十个九，一共九十元。",
@@ -18149,7 +18153,8 @@
                     "heading": "每幅图有多少颗棋子？分别用乘法和加法表示。",
                     "badge": "9",
                     "layout": "reasoning",
-                    "task": "patterns"
+                    "task": "patterns",
+                    "material": {"sides":[2,3,4,5,6,7,8],"pictures":[["第1幅棋图",153,700,203,740],["第2幅棋图",208,700,275,754],["第3幅棋图",278,700,363,766],["第4幅棋图",366,700,467,777],["第5幅棋图",470,700,586,788],["第6幅棋图",589,700,722,799],["第7幅棋图",725,700,883,817]]}
                   },
                   "feedback": {
                     "complete": "每次多摆一行和一列，拐角只算一次，新添的颗数就比上次多两颗。",
@@ -24049,7 +24054,8 @@
                 "heading": "先坐摩天轮，再玩碰碰车。",
                 "badge": "6",
                 "layout": "reasoning",
-                "task": "transfer"
+                "task": "transfer",
+                "material": {"cabins":3,"seats":4,"perCar":2}
               },
               "feedback": {
                 "complete": "坐摩天轮和玩碰碰车的是同一批人，换了坐法，总人数不变。",

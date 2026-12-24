@@ -65,6 +65,14 @@ assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 c.revision = 35;
 assert.equal(checkGuideRelease(pack), '0.6.4');
 assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
+for (const q of questions) {
+  const a = q.teacher!.activity!;
+  if (a.layout === 'reasoning') delete a.material;
+}
+c.revision = 41;
+assert.throws(local, /第 41 版起须在题稿中给齐/);
+c.revision = 40;
+assert.equal(local().dynamic, false);
 for (const question of questions) {
   const a = question.teacher!.activity!;
   if (a.layout === 'reasoning') { delete a.relay; delete a.fingers; delete a.poster; }

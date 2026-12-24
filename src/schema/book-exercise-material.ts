@@ -1,0 +1,77 @@
+/**
+ * 同类练习的公开已知数和取图范围。制稿时按任务核对，旧稿可在编译前补齐。
+ * 数量限制来自教具能摆下的行列和表内计算范围。示范与批改结果都不进入材料。
+ */
+import { z } from 'zod';
+import type { BookExplanation } from './book-explanation.ts';
+
+const digit = z.int().min(2).max(9);
+const coord = z.number().min(0).max(1000);
+const box = z.tuple([coord, coord, coord, coord]).refine(([l, t, r, b]) => l < r && t < b);
+const picture = z.tuple([z.string().trim().min(1).max(36), coord, coord, coord, coord])
+  .refine(([, l, t, r, b]) => l < r && t < b);
+const distance = z.int().min(2).max(20);
+const row = z.int().min(0).max(2);
+const runner = z.strictObject({
+  name: z.string().regex(/^\p{Script=Han}{1,3}$/u), stride: digit, box, exclude: box.optional(),
+});
+export const trackMaterial = z.strictObject({
+  finish: distance, scale: distance, printedFirst: z.boolean(),
+  runners: z.array(runner).length(3),
+  comparisons: z.array(z.strictObject({ first: row, row, end: distance })).min(1).max(4),
+  measures: z.array(z.strictObject({ row, end: distance })).min(1).max(4),
+}).refine(({ finish, scale, runners, comparisons, measures }) => {
+  const onMark = (r: number, end: number) => end <= finish && end % runners[r].stride === 0;
+  return scale >= finish && new Set(runners.map(r => r.name)).size === runners.length &&
+    runners.every((r, i) => onMark(i, finish) && finish / r.stride >= 2 && finish / r.stride <= 9) &&
+    comparisons.every(c => c.first !== c.row && onMark(c.first, c.end) && onMark(c.row, c.end)) &&
+    measures.every(c => onMark(c.row, c.end));
+});
+export type TrackMaterial = z.infer<typeof trackMaterial>;
+
+const materials = {
+  pairs: z.strictObject({ factor: digit, factors: z.array(digit).length(8) })
+    .refine(m => m.factors.every(n => n * m.factor >= 10)),
+  intervals: z.strictObject({ trees: z.int().min(4).max(10), gap: digit, picture }),
+  compare: z.strictObject({ students: digit.max(8), each: digit, more: digit }),
+  price: z.strictObject({ cups: z.int().min(4).max(10), price: digit }),
+  patterns: z.strictObject({ sides: z.array(digit).length(7), pictures: z.array(picture).length(7) }),
+  transfer: z.strictObject({ cabins: digit.max(6), seats: digit.max(6), perCar: digit.max(4) })
+    .refine(m => Number.isInteger(m.cabins * m.seats / m.perCar) &&
+      m.cabins * m.seats / m.perCar >= 3 && m.cabins * m.seats / m.perCar <= 9),
+};
+export type Material = { [K in keyof typeof materials]: z.infer<typeof materials[K]> };
+export const reasoningMaterial = z.union([materials.pairs, materials.intervals, materials.compare,
+  materials.price, materials.patterns, materials.transfer]);
+
+// 源稿允许同类任务共用一个字段。经对应的严格契约验证后，画面和判题按 task 取具体参数。
+export type TaskMaterial<K extends keyof Material> = { [T in K]: { task: T; material: Material[T] } }[K];
+export function withMaterial<A extends { material?: unknown }, K extends keyof Material>(a: A, task: K) {
+  if (materials[task].safeParse(a.material).success) return a as A & TaskMaterial<K>;
+}
+
+// 只比较示范板书中的数学内容。答句可自由润色，检查其中的数字，不把讲词编入教具。
+export type Demonstration = (string | number[])[];
+export function checkDemos(script: BookExplanation, rows: Demonstration[]) {
+  const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+  const entries = script.follow?.entries;
+  return !entries || (entries.length === rows.length && entries.every((entry, i) => {
+    const lines = entry.kind === 'lesson' ? entry.frames.flatMap(f => f.demo ?? []) : [];
+    return rows[i].length === lines.length && rows[i].every((expected, j) => {
+      const actual = compact(lines[j]);
+      if (typeof expected === 'string') return actual === compact(expected);
+      return lines[j].normalize('NFKC').match(/\d+/g)?.join() === expected.join();
+    });
+  }));
+}
+
+export function checkTrackDemos(m: TrackMaterial, script: BookExplanation) {
+  const rows: Demonstration[] = m.runners.flatMap(({ stride }) =>
+    Array.from({ length: m.finish / stride }, (_, i) => [i * stride + '+' + stride + '=' + (i + 1) * stride]));
+  for (const item of [...m.comparisons, ...m.measures]) {
+    const { row, end } = item;
+    const { stride } = m.runners[row], count = end / stride;
+    rows.push([end + '÷' + stride + '=' + count, 'first' in item ? [count] : [end, count, stride]]);
+  }
+  return checkDemos(script, rows);
+}

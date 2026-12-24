@@ -3,9 +3,10 @@
  * 双手还要进入独立答卷和交卷图，轮廓只用卷面能重画的路径，数位标记只在跟学中出现。
  */
 import {
-  cabinX, chess, cupX, extraTreesX, fingerTip, pairFactor, pairSlot, passengerX, posterLayout, relayLayout, rodX, treeX, type ReasoningPicture,
+  transferLayout, chess, cupX, extraTreesX, fingerTip, pairSlot, posterLayout, relayLayout, rodX, treeX, type ReasoningPicture,
 } from '../../schema/book-reasoning-steps.ts';
 
+import type { Material } from '../../schema/book-exercise-material.ts';
 import { factStart, type Fingers as FingerTask, type Poster, type Relay as RelayTask } from '../../schema/book-reasoning.ts';
 import { multiplicationFact } from '../../schema/book-lesson-story.ts';
 
@@ -44,26 +45,27 @@ function Relay({ index, step, fraction, relay }: Scene & { relay: RelayTask }) {
   </>;
 }
 
-function Pairs({ index, step, fraction }: Scene) {
-  const n = pairFactor(index);
+function Pairs({ index, step, fraction, material }: Scene & { material: Material['pairs'] }) {
+  const { factor, factors } = material;
+  const n = factors[index];
   const done = step > 1 ? n : step ? Math.max(1, lit(fraction, n)) : 0;
   return <>
     {range(8).map(i => {
-      const [x, y] = pairSlot(i), k = pairFactor(i), active = i === index;
+      const [x, y] = pairSlot(i), k = factors[i], active = i === index;
       const revealed = i < index || (active && step > 1);
       const pair = Math.floor(index / 2) === Math.floor(i / 2);
       const color = pair ? ink : muted;
       return <g key={i} transform={shift(x, y)}>
         <rect x="-90" y="-30" width="180" height="60" rx="16" fill={active ? mint : pair ? '#f0f8f6' : pale}/>
-        <text x="-25" y="11" fill={color} fontSize="31">{k} × 9 =</text>
-        {revealed ? [Math.floor(k * 9 / 10), k * 9 % 10].map((d, j) =>
+        <text x="-25" y="11" fill={color} fontSize="31">{k} × {factor} =</text>
+        {revealed ? [Math.floor(k * factor / 10), k * factor % 10].map((d, j) =>
           <text key={j} x={43 + j * 22} y="11" fill={pair ? (i + j) % 2 ? rust : jade : muted} fontSize="34">{d}</text>)
           : <path d="M31 17H78" stroke={active ? jade : muted} strokeWidth="2.5"/>}
       </g>;
     })}
     {range(n).map(i => <g key={i} transform={shift(rodX(n, i), 184)}>
       <rect x="-26" y="-18" width="52" height="164" rx="18" fill={i < done ? mint : pale}/>
-      {range(9).map(j => <circle key={j} cy={j * 16} r="6.5" fill={i < done || (!i && j < lit(fraction, 9)) ? jade : '#a1baca'}/>)}
+      {range(factor).map(j => <circle key={j} cy={j * 128 / (factor - 1)} r="6.5" fill={i < done || (!i && j < lit(fraction, factor)) ? jade : '#a1baca'}/>)}
     </g>)}
   </>;
 }
@@ -123,19 +125,20 @@ function Tree() {
   </g>;
 }
 
-function Intervals({ step, fraction }: Scene) {
-  const segments = step > 1 ? 9 : step ? 1 + lit(fraction, 8) : fraction === 1 ? 1 : 0;
+function Intervals({ step, fraction, material }: Scene & { material: Material['intervals'] }) {
+  const { trees, gap } = material, count = trees - 1, width = 684 / count;
+  const segments = step > 1 ? count : step ? 1 + lit(fraction, count - 1) : fraction === 1 ? 1 : 0;
   return <>
     <path d="M42 169H758" stroke="#b8d4ac" strokeWidth="5"/>
-    <path d="M58 41V33H134V41" stroke={ink} strokeWidth="2" fill="none"/>
-    {range(10).map(i => <g key={i} transform={shift(treeX(i), 169)}><Tree/></g>)}
-    <text x="96" y="27" fontSize="26" fill={ink}>5 米</text>
-    {range(9).map(i => <g key={i} transform={shift(treeX(i), 169)}>
-      <path d="M0 0V14H76V0" stroke={i < segments ? jade : '#b2c3cc'} strokeWidth="3.5" fill="none"/>
-      {i < segments && <text x="38" y="50" fontSize="28" fill={jade}>{i + 1}</text>}
+    <path d={'M58 41V33h' + width + 'v8'} stroke={ink} strokeWidth="2" fill="none"/>
+    {range(trees).map(i => <g key={i} transform={shift(treeX(i, trees), 169)}><Tree/></g>)}
+    <text x={58 + width / 2} y="27" fontSize="26" fill={ink}>{gap} 米</text>
+    {range(count).map(i => <g key={i} transform={shift(treeX(i, trees), 169)}>
+      <path d={'M0 0V14h' + width + 'V0'} stroke={i < segments ? jade : '#b2c3cc'} strokeWidth="3.5" fill="none"/>
+      {i < segments && <text x={width / 2} y="50" fontSize="28" fill={jade}>{i + 1}</text>}
     </g>)}
     <path d="M58 235V251H742V235" stroke={ink} strokeWidth="3" fill="none"/>
-    <text x="400" y="297" fill={ink}>{step > 2 ? '45 米' : '？米'}</text>
+    <text x="400" y="297" fill={ink}>{step > 2 ? count * gap + ' 米' : '？米'}</text>
   </>;
 }
 
@@ -173,13 +176,14 @@ function Child({ color }: { color: string }) {
   </g>;
 }
 
-function Compare({ index, step, fraction }: Scene) {
+function Compare({ index, step, fraction, material }: Scene & { material: Material['compare'] }) {
+  const { students, each, more } = material, total = students * each;
   if (!index) {
-    const done = step > 1 ? 7 : step ? Math.max(1, lit(fraction, 7)) : 0;
-    return <>{range(7).map(i => <g key={i} transform={shift(94 + 102 * i, 0)}>
+    const done = step > 1 ? students : step ? Math.max(1, lit(fraction, students)) : 0;
+    return <>{range(students).map(i => <g key={i} transform={shift(94 + 612 * i / (students - 1), 0)}>
       <rect x="-40" y="6" width="80" height="323" rx="21" fill={i < done ? mint : pale}/>
       <g transform="translate(0 40) scale(1.1)"><Child color={i % 2 ? '#497fac' : jade}/></g>
-      {range(9).map(j => <g key={j} transform={shift(0, 95 + j * 27)} opacity={i < done || !i && j < lit(fraction, 9) ? 1 : .38}>
+      {range(each).map(j => <g key={j} transform={shift(0, 95 + j * 27)} opacity={i < done || !i && j < lit(fraction, each) ? 1 : .38}>
         <rect x="-2" y="0" width="4" height="12" rx="2" fill="#915633"/>
         <circle cy="-3" r="10.5" fill="#56a465"/><circle cx="-3" cy="-6" r="5" fill="#9ac85b"/>
       </g>)}
@@ -190,39 +194,40 @@ function Compare({ index, step, fraction }: Scene) {
     <text x="103" y="102" fill={ink}>第一组</text>
     <text x="103" y="232" fill={ink}>第二组</text>
     <rect x="182" y="62" width="450" height="60" rx="8" fill={mint} stroke={jade} strokeWidth="3"/>
-    <text x="407" y="103" fill={jade}>63 棵</text>
+    <text x="407" y="103" fill={jade}>{total} 棵</text>
     <rect x="182" y="192" width="450" height="60" rx="8" fill={pale} stroke={muted} strokeDasharray="6 6" strokeWidth="2"/>
     {t > 0 && <g transform={shift(0, 130 * t)}>
       <rect x="182" y="62" width="450" height="60" rx="8" fill={mint} stroke={jade} strokeWidth="3"/>
-      <text x="407" y="103" fill={jade}>63 棵</text>
+      <text x="407" y="103" fill={jade}>{total} 棵</text>
     </g>}
     <rect x={extraTreesX - 25} y="192" width="50" height="60" rx="6" fill={peach} stroke={rust} strokeWidth="3"/>
-    <text x={extraTreesX} y="167" fill={rust} fontSize="29">多 7 棵</text>
+    <text x={extraTreesX} y="167" fill={rust} fontSize="29">多 {more} 棵</text>
     <path d="M182 266V280H682V266" stroke={ink} fill="none" strokeWidth="3"/>
-    <text x="432" y="321" fill={ink}>{step > 1 ? '70 棵' : '？棵'}</text>
+    <text x="432" y="321" fill={ink}>{step > 1 ? total + more + ' 棵' : '？棵'}</text>
   </>;
 }
 
-function Price({ step, fraction }: Scene) {
-  const done = step === 2 ? 10 : step ? 9 : lit(fraction, 9);
+function Price({ step, fraction, material }: Scene & { material: Material['price'] }) {
+  const { cups, price } = material, first = cups - 1;
+  const done = step === 2 ? cups : step ? first : lit(fraction, first);
   return <>
-    {range(10).map(i => <g key={i} transform={shift(cupX(i), 129)}>
-      <rect x="-36" y="-86" width="72" height="170" rx="18" fill={i < done ? i === 9 ? peach : mint : pale}/>
+    {range(cups).map(i => <g key={i} transform={shift(cupX(i, cups), 129)}>
+      <rect x="-36" y="-86" width="72" height="170" rx="18" fill={i < done ? i === first ? peach : mint : pale}/>
       <path d="M-28 -56L-21 36Q0 44 21 36L28 -56Z" fill="#c2eafa" stroke="#569db5" strokeWidth="2.5"/>
       <ellipse cy="-56" rx="28" ry="5" fill="#fdfefe" stroke="#569db5" strokeWidth="2.5"/>
       <path d="M-15 -42L-10 23" stroke="white" strokeLinecap="round" strokeWidth="6"/>
-      <text y="70" fill={ink} fontSize="24">9 元</text>
+      <text y="70" fill={ink} fontSize="24">{price} 元</text>
     </g>)}
     {step > 0 && <>
-      <path d="M24 226V247H701V226" fill="none" stroke={jade} strokeWidth="3"/>
-      <text x="360" y="296" fill={jade}>9 × 9 = 81（元）</text>
-      <text x="735" y="296" fill={rust}>+ 9</text>
+      <path d={'M24 226V247H' + (cupX(first - 1, cups) + 35) + 'V226'} fill="none" stroke={jade} strokeWidth="3"/>
+      <text x="360" y="296" fill={jade}>{price} × {first} = {price * first}（元）</text>
+      <text x="735" y="296" fill={rust}>+ {price}</text>
     </>}
   </>;
 }
 
-function Patterns({ index, step, fraction }: Scene) {
-  const n = index + 2, pitch = Math.min(86, 280 / n), radius = .39 * pitch;
+function Patterns({ index, step, fraction, material }: Scene & { material: Material['patterns'] }) {
+  const n = material.sides[index], pitch = Math.min(86, 280 / n), radius = .39 * pitch;
   const right = step ? n : lit(fraction, n);
   const bottom = step > 1 ? n - 1 : step ? lit(fraction, n - 1) : 0;
   return <>
@@ -246,36 +251,41 @@ function Patterns({ index, step, fraction }: Scene) {
 }
 
 const colors = ['#ce6351', '#367ebc', '#109679'];
-function Line({ y, cars, done }: { y: number; cars?: boolean; done: number }) {
-  const span = cars ? 112 : 224;
+function Line({ y, cars, done, material }: { y: number; cars?: boolean; done: number; material: Material['transfer'] }) {
+  const count = cars ? transferLayout(material).cars : material.cabins, span = 672 / count;
   return <g transform={shift(64, y)}>
-    {range(cars ? 6 : 3).map(i => <g key={i} transform={shift(i * span, 0)}>
+    {range(count).map(i => <g key={i} transform={shift(i * span, 0)}>
       <rect x="0" y="-27" width={span} height="54" fill={i < done ? cars ? peach : mint : pale} stroke={ink} strokeWidth="2"/>
-      {i < done && <text x={span / 2} y="11" fill={cars ? rust : jade}>{cars ? '2 人' : '4 人'}</text>}
+      {i < done && <text x={span / 2} y="11" fill={cars ? rust : jade}>{cars ? material.perCar : material.seats} 人</text>}
     </g>)}
   </g>;
 }
 
-function Transfer({ index, step, fraction }: Scene) {
-  const groups = step > 1 ? 3 : step ? Math.max(1, lit(fraction, 3)) : 0;
+function Transfer({ index, step, fraction, material }: Scene & { material: Material['transfer'] }) {
+  const { seats, cabins, perCar } = material;
+  const { total, cars, width, span, cabinX, passengerX, carX } = transferLayout(material);
+  const groups = step > 1 ? cabins : step ? Math.max(1, lit(fraction, cabins)) : 0;
+  const seatScale = Math.min(1, (width - 16) / seats / 46);
+  const carScale = Math.min(1, span / 112);
   if (index === 3) return <>
-    <text x="400" y="45" fill={ink}>摩天轮　12 人</text>
-    <Line y={96} done={3}/>
+    <text x="400" y="45" fill={ink}>摩天轮　{total} 人</text>
+    <Line material={material} y={96} done={cabins}/>
     <path d="M64 127V182M736 127V182" fill="none" stroke={muted} strokeWidth="2" strokeDasharray="5 5"/>
-    <Line y={214} cars done={step > 1 ? 6 : step ? 1 + lit(fraction, 5) : fraction === 1 ? 1 : 0}/>
-    <text x="400" y="300" fill={rust}>碰碰车　{step > 1 ? '6' : '？'} 辆</text>
+    <Line material={material} y={214} cars done={step > 1 ? cars : step ? 1 + lit(fraction, cars - 1) : fraction === 1 ? 1 : 0}/>
+    <text x="400" y="300" fill={rust}>碰碰车　{step > 1 ? cars : '？'} 辆</text>
   </>;
   if (index === 2) {
-    const full = step > 1 ? 6 : step ? 1 + lit(fraction, 5) : 0;
+    const full = step > 1 ? cars : step ? 1 + lit(fraction, cars - 1) : 0;
     return <>
-      <text x="400" y="35" fill={ink}>一共 12 人</text>
-      {step === 2 && <Line y={96} done={3}/>}
-      {range(6).map(i => {
+      <text x="400" y="35" fill={ink}>一共 {total} 人</text>
+      {step === 2 && <Line material={material} y={96} done={cabins}/>}
+      {range(cars).map(i => {
         const t = i < full ? 1 : !step && !i ? Math.max(0, fraction) : 0;
-        return <g key={i} transform={shift(120 + 112 * i, 0)}>
+        return <g key={i} transform={shift(carX(i), 0) + " scale(" + carScale + " 1)"}>
           <rect x="-47" y="189" width="94" height="77" rx="22" fill={pale} stroke={ink} strokeWidth="3"/>
-          {[-1, 1].map(j => <g key={j} transform={shift(j * slide(28, 22, t), slide(92, 219, t))}>
-            <Child color={colors[Math.floor(i / 2)]}/>
+          {range(perCar).map(j => <g key={j} transform={shift((j - (perCar - 1) / 2) * slide(104, 88, t) / perCar,
+            slide(92, 219, t)) + ' scale(' + 2 / perCar + ')'}>
+            <Child color={colors[Math.floor((i * perCar + j) / seats) % colors.length]}/>
           </g>)}
           <rect x="-49" y="224" width="98" height="43" rx="18" fill={gold} stroke="#b17924" strokeWidth="2"/>
           <rect x="-53" y="255" width="106" height="14" rx="6" fill={ink}/>
@@ -287,21 +297,21 @@ function Transfer({ index, step, fraction }: Scene) {
   }
   return <>
     <path d="M36 22H764" fill="none" stroke={muted} strokeWidth="7" strokeLinecap="round"/>
-    {range(3).map(i => <g key={i} transform={shift(cabinX(i), 0)}>
+    {range(cabins).map(i => <g key={i} transform={shift(cabinX(i), 0)}>
       <path d="M0 22V61" stroke={ink} strokeWidth="9"/>
       <circle cy="22" r="12" fill={ink}/>
-      <rect x="-108" y="50" width="216" height="125" rx="27" fill={colors[i]}/>
-      <rect x="-102" y="74" width="204" height="79" rx="18" fill={i < groups ? mint : '#fff'}/>
-      {range(4).map(j => <g key={j} transform={shift(passengerX(j), 119)}>
-        {!index && !i && !step && j < lit(fraction, 4) && <circle r="25" fill={mint}/>}
-        <Child color={colors[i]}/>
+      <rect x={4 - width / 2} y="50" width={width - 8} height="125" rx="27" fill={colors[i % colors.length]}/>
+      <rect x={10 - width / 2} y="74" width={width - 20} height="79" rx="18" fill={i < groups ? mint : '#fff'}/>
+      {range(seats).map(j => <g key={j} transform={shift(passengerX(j), 119) + ' scale(' + seatScale + ')'}>
+        {!index && !i && !step && j < lit(fraction, seats) && <circle r="25" fill={mint}/>}
+        <Child color={colors[i % colors.length]}/>
       </g>)}
-      {!index && i < groups && <text y="243" fill={jade}>4 人</text>}
+      {!index && i < groups && <text y="243" fill={jade}>{seats} 人</text>}
     </g>)}
-    {index === 1 && <Line y={232} done={groups}/>}
+    {index === 1 && <Line material={material} y={232} done={groups}/>}
     {index === 1 && !step && fraction > 0 && <g transform={shift(cabinX(0), slide(119, 232, fraction))}>
-      <rect x="-112" y="-27" width="224" height="54" fill={mint} stroke={jade} strokeWidth="2"/>
-      <text y="11" fill={jade}>4 人</text>
+      <rect x={-width / 2} y="-27" width={width} height="54" fill={mint} stroke={jade} strokeWidth="2"/>
+      <text y="11" fill={jade}>{seats} 人</text>
     </g>}
   </>;
 }
@@ -314,7 +324,12 @@ export function ReasoningIllustration({ picture, step, fraction }: {
   if (task === 'relay') return <Relay {...scene} relay={picture.relay}/>;
   if (task === 'pose') return <Pose {...scene} poster={picture.poster}/>;
   if (task === 'fingers') return <Fingers {...scene} fingers={picture.fingers}/>;
-  const Art = { pairs: Pairs, intervals: Intervals,
-    compare: Compare, price: Price, patterns: Patterns, transfer: Transfer }[task];
-  return <Art index={index} step={step} fraction={fraction}/>;
+  switch (picture.task) {
+    case 'pairs': return <Pairs {...scene} material={picture.material}/>;
+    case 'intervals': return <Intervals {...scene} material={picture.material}/>;
+    case 'compare': return <Compare {...scene} material={picture.material}/>;
+    case 'price': return <Price {...scene} material={picture.material}/>;
+    case 'patterns': return <Patterns {...scene} material={picture.material}/>;
+    case 'transfer': return <Transfer {...scene} material={picture.material}/>;
+  }
 }

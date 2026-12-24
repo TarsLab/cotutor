@@ -88,16 +88,9 @@ function picture(zone: string, group: number): Illustration | undefined {
       case 'balls': return ['三种球的价格关系', 608, 562, 905, 643];
     }
   }
-  const task = reasoningPlan(zone)?.task;
-  if (task === 'intervals') return ['十棵树和间隔', 142, 56, 873, 178];
-  if (task === 'patterns') {
-    // 按原图的七块棋盘分别留白。等差估算图宽会把相邻棋子截进来。
-    const [left, right, bottom] = [
-      [153, 203, 740], [208, 275, 754], [278, 363, 766], [366, 467, 777],
-      [470, 586, 788], [589, 722, 799], [725, 883, 817],
-    ][group];
-    return ['第' + (group + 1) + '幅棋图', left, 700, right, bottom];
-  }
+  const reasoning = reasoningPlan(zone);
+  if (reasoning?.task === 'intervals') return reasoning.material.picture;
+  if (reasoning?.task === 'patterns') return reasoning.material.pictures[group];
   if (spec?.layout === 'multiples' || spec?.layout === 'array' || spec?.layout === 'meaning') return spec.picture;
 }
 function paths(strokes: Ink, width: number, color = WRITE_INK) {

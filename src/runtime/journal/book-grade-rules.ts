@@ -36,7 +36,7 @@ import { illustrationField } from '../illustration-ink.ts';
 import { illustrationAnswers, illustrationRow } from './book-illustration-grade.ts';
 import { teachingProblems, walkZones, type BookInk, type GuideFeedback, type HandInPaper, type SquareSubmission, type Zone, type ZonePage } from '../../schema/index.ts';
 import { wordAnswers } from './book-word-grade.ts';
-import { comparisons, measures, runners } from '../../schema/book-track-steps.ts';
+import { trackValues } from '../../schema/book-track-steps.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { reasoningAnswers } from './book-reasoning-grade.ts';
 
@@ -479,9 +479,7 @@ export function squareRule(sheet: ZonePage, zone: string): SquareRule | undefine
   if (writes.length !== cells.length) return;
   // 三行的落点和下方的跳数使用同一把尺。课本印出的第一跳不算一空。
   if (config.layout === 'tracks') {
-    const landings = runners.flatMap(({ stride }) => Array.from({ length: 18 / stride }, (_, i) => stride * (i + 1)));
-    const jumps = [...comparisons, ...measures].map(({ row, end }) => end / runners[row].stride);
-    const expected = [...landings.slice(1), ...jumps];
+    const expected = trackValues(config.material);
     if (expected.length !== cells.length || expected.some((value, i) => writes[i].at !== cells[i] || writes[i].text !== String(value))) return;
   }
   const answers = new Map<string, string>();

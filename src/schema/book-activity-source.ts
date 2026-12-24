@@ -14,6 +14,7 @@ import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } 
 import { divisionPositions, studyTasks } from './book-study.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
+import { reasoningMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
@@ -163,9 +164,9 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('word'), model: z.enum(['pencils', 'caps', 'prices', 'pots']),
     numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
   z.strictObject({ ...sequenced, layout: z.literal('arithmetic'), expressions }),
-  z.strictObject({ ...sequenced, layout: z.literal('tracks') }),
+  z.strictObject({ ...sequenced, layout: z.literal('tracks'), material: trackMaterial.optional() }),
   z.strictObject({ ...sequenced, layout: z.literal('lotus'), expressions, flowers: z.array(count).length(3), extra: z.literal(true) }),
-  z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks),
+  z.strictObject({ ...headed, layout: z.literal('reasoning'), task: z.enum(tasks), material: reasoningMaterial.optional(),
     relay: z.strictObject({ factor: count, rows: z.int().min(3).max(9), targets: pair }).optional(),
     fingers: z.strictObject({ examples: z.tuple([count, count, count, count]), target: count }).optional(),
     poster: z.strictObject({ rows: count, cols: count, newRows: count }).optional() }),
@@ -319,11 +320,15 @@ export function activityProblems(q: Item): string[] {
       if (!valid || !shape([4]) || a.sequence.length !== 2 || !mapped(0, 0, 2) || !mapped(a.sequence[1], 1, 3) ||
         a.fields.some((_, i) => !mapped(i, 0, 2) && !mapped(i, 1, 3))) errors.push('两步题的数量或算式与答句不匹配');
     } else {
-      const offset = a.layout === 'tracks' ? 1 : 0;
+      const track = a.layout === 'tracks' && a.material;
+      const offset = a.layout === 'tracks' && (!track || track.printedFirst) ? 1 : 0;
       if (a.sequence.length !== ids.length + offset || a.sequence.some((v, i) => v !== i || !mapped(i, Math.max(0, i - offset))) ||
           a.fields.length !== a.sequence.length + (a.layout === 'lotus' ? a.flowers.length : 0) || a.whole)
         errors.push('连续讲解与独立作答顺序不符');
-      if (a.layout === 'tracks' && (!shape([5, 3, 2, 3, 4]) || a.extra)) errors.push('跳格图与比较题的空格数不符');
+      if (a.layout === 'tracks' && (a.extra || track && !shape([
+        ...track.runners.map(({ stride }, i) => track.finish / stride - (i ? 0 : offset)),
+        track.comparisons.length, track.measures.length,
+      ]))) errors.push('跳格图与比较题的空格数不符');
       if (a.layout === 'arithmetic' && (a.extra || ids.length !== a.expressions.length ||
           a.expressions.some((exp, i) => !parseArithmetic(exp) || exp.replace('−', '-') !== starts[i]?.hit?.replace('−', '-'))))
         errors.push('口算题面与讲稿不符或超出表内乘除及百以内加减范围');

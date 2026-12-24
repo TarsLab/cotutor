@@ -7,7 +7,7 @@ import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
 import type { ReviewQuestion } from '../../schema/book-review.ts';
 import { factStart, posterConditions } from '../../schema/book-reasoning.ts';
-import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
+import { fingerTip } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
 import { FingerHands } from './book-reasoning-picture.tsx';
@@ -141,7 +141,7 @@ export function ReasoningTask(props: Props) {
     </div>;
     case 'pairs': return <div className="bk-pair-facts">
       {[0, 2, 4, 6].map(i => <div key={i}>{[i, i + 1].map(j =>
-        <div key={j} className="bk-reason-line"><span>{pairFactor(j)} × 9 ＝</span>{field(j)}</div>
+        <div key={j} className="bk-reason-line"><span>{plan.material.factors[j]} × {plan.material.factor} ＝</span>{field(j)}</div>
       )}</div>)}
     </div>;
     case 'fingers': return <Fingers {...props} target={plan.fingers.target}/>;
@@ -154,10 +154,10 @@ export function ReasoningTask(props: Props) {
       <div>{['乘法', '加法'].map((label, i) => <div key={i} className="bk-reason-line"><span>{label}</span>{field(i)}</div>)}</div>
     </div>;
     case 'compare': return <div className="bk-word-given">
-      第一小组有 7 名同学，每人浇了 9 棵树，第一小组浇了多少棵树？第二小组比第一小组多浇了 7 棵树，第二小组浇了多少棵树？
+      第一小组有 {plan.material.students} 名同学，每人浇了 {plan.material.each} 棵树，第一小组浇了多少棵树？第二小组比第一小组多浇了 {plan.material.more} 棵树，第二小组浇了多少棵树？
     </div>;
     case 'transfer': return <div className="bk-word-given">
-      摩天轮每个轿厢可坐 4 人，正好坐满 3 个轿厢。碰碰车 2 人一辆。这群学生一共有多少人？要坐几辆碰碰车？
+      摩天轮每个轿厢可坐 {plan.material.seats} 人，正好坐满 {plan.material.cabins} 个轿厢。碰碰车 {plan.material.perCar} 人一辆。这群学生一共有多少人？要坐几辆碰碰车？
     </div>;
     case 'price': return null;
   }

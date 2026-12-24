@@ -16,7 +16,12 @@ export function num(n: number) {
   return (n < 20 ? '' : digits[Math.floor(n / 10)]) + '十' + (n % 10 ? digits[n % 10] : '');
 }
 export const count = (n: number) => n === 2 ? '两' : num(n);
-export const multiplicationFact = (a: number, b: number) => num(Math.min(a, b)) + num(Math.max(a, b)) + (a * b < 10 ? '得' : '') + num(a * b);
+// 口诀按教材读「二五一十」，单独读得数仍是「十」。
+export function multiplicationFact(a: number, b: number) {
+  const value = a * b;
+  const ending = value === 10 ? '一十' : value < 10 ? '得' + num(value) : num(value);
+  return num(Math.min(a, b)) + num(Math.max(a, b)) + ending;
+}
 export const product = (a: number, b: number) => a + ' × ' + b + ' = ' + a * b;
 
 export function story(title: string, picture: LessonPicture) {

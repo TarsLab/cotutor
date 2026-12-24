@@ -5,9 +5,16 @@ import { activityProblems } from '../src/schema/book-activity-source.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { parseArithmetic } from '../src/schema/book-arithmetic.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { multiplicationFact, num } from '../src/schema/book-lesson-story.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { PAGE_STARTS, pageParts } from '../src/schema/book-squares.ts';
 import type { Zone } from '../src/schema/zones.ts';
+
+assert.equal(multiplicationFact(2, 5), '二五一十');
+assert.equal(multiplicationFact(5, 2), '二五一十');
+assert.equal(multiplicationFact(2, 4), '二四得八');
+assert.equal(multiplicationFact(5, 4), '四五二十');
+assert.equal(num(10), '十');
 
 const template = bookPlan('84-2');
 assert.ok(template?.layout === 'arithmetic');

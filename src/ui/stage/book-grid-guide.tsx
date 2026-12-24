@@ -3,6 +3,8 @@
  * 原图和手指按同一个格坐标缩放。数排、平移、切拼都结束后由课本指回这幅图的括号。
  */
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { gridWidth } from '../../schema/book-grid-series.ts';
+import { count, num } from '../../schema/book-lesson-story.ts';
 import { cutTiles } from '../../chalk/kit/book-cut.ts';
 import type { BookGridTool } from '../../schema/index.ts';
 import type { SquareProgress } from '../../schema/book-squares.ts';
@@ -17,10 +19,10 @@ function Tile({ x, y, fill }: { x: number; y: number; fill: string }) {
   return <rect x={100 * x} y={100 * y} width="100" height="100" stroke="#447e8d" strokeWidth="3" fill={fill} />;
 }
 
-function RowTag({ x, y }: { x: number; y: number }) {
+function RowTag({ x, y, n }: { x: number; y: number; n: number }) {
   return <g className="bk-gg-tag" transform={`translate(${x * 100} ${y * 100 + 50})`}>
     <rect x="-48" y="-35" width="96" height="70" rx="35" fill={teal} />
-    <text y="18" fill="white">8</text>
+    <text y="18" fill="white">{n}</text>
   </g>;
 }
 
@@ -31,7 +33,7 @@ function Strips({ tool, frame, counted }: {
   const complete = done(frame);
   return <>
     {tool.mode === 'slide' && !complete &&
-      <rect x="800" y="100" width="100" height="200" className="bk-gg-gap" />}
+      <rect x={tool.rows[0][1] * 100} y="100" width="100" height={tool.moving.length * 100} className="bk-gg-gap" />}
     {tool.rows.map(([x, n], y) => {
       const moving = tool.mode === 'slide' && tool.moving.includes(y);
       const filled = counted ? y < counted : complete || y < row - 1;
@@ -48,8 +50,8 @@ function Strips({ tool, frame, counted }: {
           </g>;
         })}
         {filled && (counted
-          ? <text className="bk-gg-total bk-gg-tag" x="865" y={100 * y + 68} fill={teal}>{(y + 1) * n}</text>
-          : <RowTag x={x + n / 2} y={y} />)}
+          ? <text className="bk-gg-total bk-gg-tag" x={n * 100 + 65} y={100 * y + 68} fill={teal}>{(y + 1) * n}</text>
+          : <RowTag x={x + n / 2} y={y} n={n} />)}
       </g>;
     })}
   </>;
@@ -58,36 +60,39 @@ function Strips({ tool, frame, counted }: {
 function Stair({ tool, frame }: { tool: Extract<BookGridTool, { mode: 'stair' }>; frame: GridFrame }) {
   const { fixed, moving } = cutTiles({ x: 0, y: 1, turns: 0 }, tool);
   const { step, dx, dy } = frame;
-  const turn = step === 'turn';
+  const turn = step === 'turn', side = tool.rows.length;
+  const cut = (side - 1) * 100, base = side * 100;
+  const gap = 'M' + base + ' 0H' + (base + cut) + 'V' + cut + 'h-100v-100'.repeat(side - 1) + 'Z';
   const transform = `translate(${dx * 100}px,${dy * 100}px) rotate(${turn ? 0 : -90}deg)`;
   return <>
     {fixed.map(([x, y], i) => <Tile key={i} x={x} y={y} fill={blue} />)}
-    {step === 'move' && <path className="bk-gg-gap" d="M500 0H900V400H800V300H700V200H600V100H500Z" />}
-    <g className="bk-gg-loose" style={{ transform, transformOrigin: '200px 300px' }}>
+    {step === 'move' && <path className="bk-gg-gap" d={gap} />}
+    <g className="bk-gg-loose" style={{ transform, transformOrigin: cut / 2 + 'px ' + (cut / 2 + 100) + 'px' }}>
       {moving.map(([x, y], i) => <Tile key={i} x={x} y={y} fill={orange} />)}
     </g>
-    {turn && <path d="M400 100V500" stroke="#bd5409" strokeWidth="7" strokeDasharray="16 10" />}
+    {turn && <path d={`M${cut} 100V${base}`} stroke="#bd5409" strokeWidth="7" strokeDasharray="16 10" />}
     {done(frame) && <g className="bk-gg-tag">
-      <path d="M358 4H324V496H358" stroke={teal} strokeWidth="6" fill="none" />
-      <text x="185" y="268" fill={teal}>5 个 5</text>
+      <path d={`M${cut - 42} 4h-34V${base - 4}h34`} stroke={teal} strokeWidth="6" fill="none" />
+      <text x={(cut - 76) / 2} y={base / 2 + 18} style={{ fontSize: Math.min(52, (cut - 76) / 3.4) }} fill={teal}>{side} 个 {side}</text>
     </g>}
   </>;
 }
 
-function cue(f: GridFrame, mode: BookGridTool['mode']) {
+function cue(f: GridFrame, tool: BookGridTool) {
+  const rows = tool.rows.length;
   if (f.step === 'swipe') return '第' + f.row + '行向右滑';
-  if (f.step === 'slide') return '把中间两行向右挪一格';
+  if (f.step === 'slide') return '把中间' + count(rows - 2) + '行向右挪一格';
   if (f.step === 'turn') return '点一下左边的橙色块，转四分之一圈';
   if (f.step === 'move') return '拖动橙色块，拼到右上角';
-  return mode === 'stair' ? '拼成了五个五' : '四个八';
+  return tool.mode === 'stair' ? '拼成了' + count(rows) + '个' + num(rows) : count(rows) + '个' + num(tool.rows[0][1]);
 }
 
 /** 回看只画上一次拼成的图，不再创建引导手势、配音或收笔记录。 */
-export function GridPicture({ tool, frame = finalGridFrame(tool.mode), hint = false, counted }: {
+export function GridPicture({ tool, frame = finalGridFrame(tool), hint = false, counted }: {
   tool: BookGridTool; frame?: GridFrame; hint?: boolean; counted?: number;
 }) {
-  const cols = tool.mode === 'rows' ? 8 : 9;
-  const action = hint && gridGesture(frame);
+  const cols = gridWidth(tool);
+  const action = hint && gridGesture(tool, frame);
   return <svg className="bk-gg-picture" aria-hidden="true" viewBox={`0 0 ${100 * cols} ${100 * tool.rows.length}`} preserveAspectRatio="none">
     {tool.mode === 'stair' ? <Stair tool={tool} frame={frame} /> : <Strips tool={tool} frame={frame} counted={counted} />}
     {action && <TouchCue key={frame.step + '-' + frame.row + '-' + frame.lit} {...action}/>}
@@ -96,7 +101,7 @@ export function GridPicture({ tool, frame = finalGridFrame(tool.mode), hint = fa
 
 export function GridGuide(props: GridGuideProps & { counted?: number; paused: boolean; onProgress(p: SquareProgress): void }) {
   const { tool } = props;
-  const cols = tool.mode === 'rows' ? 8 : 9, rows = tool.rows.length;
+  const cols = gridWidth(tool), rows = tool.rows.length;
   const [frame, setFrame] = useState(() => firstGridFrame(tool.mode));
   const [touching, setTouching] = useState(false);
   const hint = !touching && !props.paused;
@@ -117,7 +122,7 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
   }, [props.paused]);
   useLayoutEffect(() => {
     setFrame(firstGridFrame(tool.mode));
-    const run = gridSteps(tool.mode, {
+    const run = gridSteps({ tool,
       onAction: a => host.current.onAction(a),
       onReady: () => host.current.onReady(),
       script: props.script,
@@ -125,7 +130,7 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     }, setFrame);
     steps.current = run;
     return () => { run.stop(); finger.current = undefined; };
-  }, [tool.mode, props.script]);
+  }, [tool.mode, rows, cols, props.script]);
   function point(e: PointerEvent<HTMLButtonElement>, r = e.currentTarget.getBoundingClientRect()): [number, number] {
     return [(e.clientX - r.left) * cols / r.width, (e.clientY - r.top) * rows / r.height];
   }
@@ -153,12 +158,12 @@ export function GridGuide(props: GridGuideProps & { counted?: number; paused: bo
     finger.current = undefined;
     steps.current?.cancel();
   }
-  return <button className="bk-grid-guide" type="button" aria-label={cue(frame, tool.mode)} data-mode={tool.mode}
+  return <button className="bk-grid-guide" type="button" aria-label={cue(frame, tool)} data-mode={tool.mode}
     data-step={frame.step} data-row={frame.row} disabled={props.paused}
     onPointerDown={down} onPointerMove={follow} onPointerUp={follow} onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => { e.stopPropagation(); if (e.detail === 0 && finger.current === undefined) steps.current?.advance(); }}>
     <GridPicture tool={tool} frame={frame} counted={props.counted} hint={hint}/>
-    {!props.paused && gridAreas(frame).map(({ left, top, right, bottom }, i) =>
+    {!props.paused && gridAreas(tool, frame).map(({ left, top, right, bottom }, i) =>
       <span key={i} className="bk-grid-area" aria-hidden="true" style={{
         left: left * 100 / cols + '%', top: top * 100 / rows + '%',
         width: (right - left) * 100 / cols + '%', height: (bottom - top) * 100 / rows + '%',

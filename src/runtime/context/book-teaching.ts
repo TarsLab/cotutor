@@ -18,12 +18,13 @@ import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-pr
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
-import { gridLines, gridModes } from '../../schema/book-grid-voice.ts';
+import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
+import { gridModes, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
-import { illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
+import { gridDiagram, illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
 import { decodeOral, lessonExtras, pageGroups, pageNumber, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
@@ -60,8 +61,10 @@ function historyCell(zone: string, start: number, cell: string) {
 function gridScript(q: Zone, i: number, hit: string) {
   const mode = gridModes[i], script = q.explanation?.follow;
   const entry = script?.entries[i];
-  if (!mode || (script ? entry?.kind !== 'grid' || entry.hit !== hit : !hasLegacyIllustration(q.id))) return;
-  return gridLines(mode, script);
+  const size = gridDiagram(q.id);
+  if (!size || !mode || (script ? entry?.kind !== 'grid' || entry.hit !== hit ||
+      entry.cues.length !== gridCueCounts(size)[i] : !hasLegacyIllustration(q.id))) return;
+  return { ...gridLines(seriesTool(mode, size), script), size };
 }
 
 /** 先核对暂停的动作，再按同一题里更早的触点还原定格。提问只附回看处的备课和作答记录。 */
@@ -101,16 +104,18 @@ function validCell(q: Zone, cell: string) {
     answerRegion(r));
 }
 
-function screen(s: Square, index: number) {
+function screen(s: Square, index: number, { rows, cols }: GridSeries) {
+  if ((s.row ?? 0) > rows || (s.lit ?? 0) > cols || (s.spoken ?? 0) > cols) return;
+  const middle = '中间' + count(rows - 2) + '排';
   switch (s.phase) {
     case 'swipe':
       if (index || !s.row || s.lit == null || (s.spoken ?? 0) > s.lit) return;
       return '正在向右滑第' + s.row + '排，这排已亮' + s.lit + '格。' + (s.row === 1 && s.spoken ? '数数进度到' + s.spoken + '。' : '');
-    case 'slide': return index === 1 ? '中间两排还没有滑到对齐的位置。' : undefined;
+    case 'slide': return index === 1 ? middle + '还没有滑到对齐的位置。' : undefined;
     case 'turn': return index === 2 ? '左边一整块还没有转动。' : undefined;
     case 'move': return index === 2 ? '左边一整块已转动，等待移入右上角。' : undefined;
-    case 'ready': return ['四排已经滑完', '中间两排已对齐', '已转动并拼好'][index] + '，等孩子点括号，尚未列式。';
-    case 'count': return !index && s.row ? '正在演示逐排连加，累计到第' + s.row + '排，共' + s.row * 8 + '格。' : undefined;
+    case 'ready': return [count(rows) + '排已经滑完', middle + '已对齐', '已转动并拼好'][index] + '，等孩子点括号，尚未列式。';
+    case 'count': return !index && s.row ? '正在演示逐排连加，累计到第' + s.row + '排，共' + s.row * cols + '格。' : undefined;
     case 'multiply': return '正在演示乘法算式，乘号右边的因数已经出现，等号后的得数还未出现。';
     case 'result': return '演示算式已显示得数。';
     case 'fill': return '得数正落进示范括号。这是演示，孩子还没有交这次答案。';
@@ -125,7 +130,7 @@ function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
   const index = PAGE_STARTS[zone.id].indexOf(start);
   const lines = gridScript(zone, index, hit);
   if (!lines) return;
-  const prep = teachingNotes(zone, hit), progress = screen(s, index);
+  const prep = teachingNotes(zone, hit), progress = screen(s, index, lines.size);
   if (!progress) return;
   if (s.reviewStart !== undefined) return reviewContext(zone, start, s, progress);
   const cue = s.phase === 'multiply' ? lines.equation : s.phase === 'result' ? lines.fact :

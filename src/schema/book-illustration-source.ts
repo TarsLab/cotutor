@@ -4,6 +4,7 @@
  */
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
+import { readGridSeries } from './book-grid-series.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
@@ -13,6 +14,16 @@ export function publicActivity(a: GuideActivity, script: BookExplanation) {
       const tool = practiceTool(script, 0);
       if (tool?.mode !== 'mark' || tool.subject !== 'keys' || tool.items.length > 9) return;
       return { ...a, diagram: { octaves: tool.items.length } };
+    }
+    case 'grid': {
+      const steps = script.methods[0].steps;
+      const starts = steps.flatMap((step, i) => !i || step.hit ? [i] : []);
+      const diagram = readGridSeries(starts.map(i => practiceTool(script, i)));
+      const cue = steps[starts[2]]?.grid, cut = cue && script.grids?.[cue.id]?.cut;
+      // 同样的轮廓也可能有别的拼法。跟学演示的是左半块逆时针转后移入右上角。
+      if (!diagram || !cut || cut.quarters !== -1 ||
+          cut.to[0] - cut.pivot[1] !== diagram.side - 1 || cut.to[1] + cut.pivot[0] !== diagram.side - 1) return;
+      return { ...a, diagram };
     }
     case 'cake': {
       const tool = practiceTool(script, 0);

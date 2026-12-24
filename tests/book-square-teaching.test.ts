@@ -55,11 +55,12 @@ assert.doesNotMatch(squareContext(position(0, { phase: 'write' }), revised)!.whe
 check('写字、点图与交题后追问都只给当前图的数学事实、误区及理解依据', true);
 
 for (const bad of [position(2, { phase: 'slide' }), position(1, { phase: 'count', row: 1 }),
-  position(0, { phase: 'count' }), position(0, { phase: 'swipe', row: 1, lit: 3, spoken: 6 }),
+  position(0, { phase: 'count' }), position(0, { phase: 'count', row: 5 }),
+  position(0, { phase: 'swipe', row: 1, lit: 9, spoken: 9 }), position(0, { phase: 'swipe', row: 1, lit: 3, spoken: 6 }),
   { ...left, key: '81.76-1.3/2' }, { ...left, square: { ...left.square!, cell: '81.76-格2' } }]) {
   assert.equal(squareContext(bad, pages), undefined);
 }
-for (const invalid of [{ phase: 'unknown' }, { row: 5 }, { spoken: 9 }, { answer: '32' },
+for (const invalid of [{ phase: 'unknown' }, { row: 6 }, { spoken: 10 }, { answer: '32' },
   { reviewStart: -1 }, { reviewStart: 0.5 }, { reviewStart: 160 }]) {
   assert.equal(BookPracticePositionSchema.safeParse({ ...left, square: { ...left.square, ...invalid } }).success, false);
 }

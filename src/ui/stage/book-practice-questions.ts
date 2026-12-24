@@ -5,8 +5,7 @@
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookMathTool, BookPractice, Box } from '../../schema/index.ts';
 import { bookPlan, activityPlan, usesFullPaper } from '../../schema/book-activity.ts';
-import { gridModes as modes } from '../../schema/book-grid-voice.ts';
-import { legacyGrid } from '../../schema/book-grid-legacy.ts';
+import { readGridSeries, type GridSeries } from '../../schema/book-grid-series.ts';
 import { illustrationInk, illustrationPlan } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion, pageCellNames } from '../../schema/book-reasoning.ts';
@@ -23,27 +22,23 @@ export function gridSeriesKeys(tools: Record<string, BookMathTool> = {}) {
   for (const group of byQuestion.values()) {
     if (group.length !== 3) continue;
     group.sort((a, b) => Number(a.split('/').at(-1)) - Number(b.split('/').at(-1)));
+    // 自由试做允许其他切法和排长。跟学还要在 squareLesson 核对本题的确切尺寸与切线。
     const [left, middle, right] = group.map(k => tools[k]);
-    if (left.mode === 'rows' && middle.mode === 'slide' && right.mode === 'stair' && right.shape === 'square'
-        && left.rows.length === 4 && middle.rows.length === 4 && middle.moving.length === 2
-        && left.rows.every(([x, n], i) => x === left.rows[0][0] && n >= 2 && n === middle.rows[i][1])) keys.push(...group);
+    if (left.mode === 'rows' && middle.mode === 'slide' && right.mode === 'stair' && right.shape === 'square' &&
+        left.rows.length >= 3 && middle.rows.length === left.rows.length &&
+        left.rows.every(([x, n], i) => x === left.rows[0][0] && n >= 2 && n === middle.rows[i][1])) keys.push(...group);
   }
   return keys;
 }
 
 /** 同样会切拼的其他课本仍按各自讲稿走。按实际作答区绑定，缺一幅图或换了题形就不开。 */
-function squareLesson(area: BookGuideArea, parts: PagePart[], tools?: Record<string, BookMathTool>) {
+function squareLesson(area: BookGuideArea, parts: PagePart[], size: GridSeries, tools?: Record<string, BookMathTool>) {
   if (!tools) return;
   const regions = area.regions.filter(r => r.kind === 'write' && r.cell === 'blank').sort((a, b) => a.box[0] - b.box[0]);
   const keys = parts.map(p => p.key);
-  if (keys.length !== 3 || regions.length !== 3 || modes.some((mode, i) => {
-    const tool = tools[keys[i]], ref = legacyGrid(mode);
-    return area.page + '.' + regions[i].id !== parts[i].cells[0] || !tool || tool.mode !== mode || !('rows' in tool) ||
-      JSON.stringify(tool.rows) !== JSON.stringify(ref.rows) ||
-      (tool.mode === 'slide' && tool.moving.join() !== '1,2') ||
-      (tool.mode === 'stair' && ref.mode === 'stair' &&
-        (tool.shape !== ref.shape || tool.cells.join() !== ref.cells.join() || tool.line.join() !== ref.line.join()));
-  })) return;
+  const actual = readGridSeries(keys.map(key => tools[key]));
+  if (!actual || actual.rows !== size.rows || actual.cols !== size.cols || actual.side !== size.side ||
+      regions.length !== parts.length || regions.some((r, i) => area.page + '.' + r.id !== parts[i].cells[0])) return;
   return { area, parts, keys, cells: parts.map(p => p.cells[0]) };
 }
 
@@ -59,8 +54,8 @@ export function practicePage(guides: BookGuideArea[], tools?: Record<string, Boo
     const steps = area.script.methods[0].steps;
     const starts = steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
     if (starts.length !== parts.length || parts.some((p, i) => starts[i] !== p.start)) return [];
-    const needsGrid = pageTool(zone, plan) === 'grid';
-    const grid = needsGrid ? squareLesson(area, parts, tools) : undefined;
+    const needsGrid = plan.layout === 'illustration' && plan.task === 'grid';
+    const grid = needsGrid ? squareLesson(area, parts, plan.diagram, tools) : undefined;
     if (needsGrid && !grid) return [];
     const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
     return [{ zone, area, parts, groups, grid }];

@@ -4,22 +4,21 @@
  */
 import type { IllustrationPlan } from '../../schema/book-illustration.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { legacyGrid } from '../../schema/book-grid-legacy.ts';
+import { gridModes, gridWidth, seriesTool, type GridSeries } from '../../schema/book-grid-series.ts';
 import { LotusLinks, PaperCrop, ShareObjects, type PaperImage } from './lesson-paper-tools.tsx';
 import type { usePaperPen } from './paper-pen.ts';
 import './book-page-pad.css';
 
 type Field = (i: number) => React.ReactNode;
-const figures = (['rows', 'slide', 'stair'] as const).map(mode => legacyGrid(mode).rows);
 const labels = ['左图', '中图', '右图'];
 
-function GridFigures({ marks, input: { down, move, end }, at, field }: {
-  marks: string[]; input: ReturnType<typeof usePaperPen>; at(id: string): BookInk['ink']; field: Field;
+function GridFigures({ diagram, marks, input: { down, move, end }, at, field }: {
+  diagram: GridSeries; marks: string[]; input: ReturnType<typeof usePaperPen>; at(id: string): BookInk['ink']; field: Field;
 }) {
   return <div className="bk-grid-columns">
-    {figures.map((rows, i) => {
-      const id = marks[i];
-      const cols = Math.max(...rows.map(([x, count]) => x + count));
+    {gridModes.map((mode, i) => {
+      const tool = seriesTool(mode, diagram);
+      const id = marks[i], rows = tool.rows, cols = gridWidth(tool);
       return <div key={id}>
         <svg className="bk-grid-marks" data-cell={id} viewBox={'0 0 ' + cols * 100 + ' ' + rows.length * 100}
           style={{ width: 'min(' + cols * 9.5 + '%, ' + cols * 4.2 + 'vh)' }}
@@ -48,7 +47,7 @@ export function IllustrationStem({ plan, ids, group, field, image, input, marks,
     case 'apples': return group ? null :
       <ShareObjects {...share} item="apple" total={plan.total} parts={2} sourcePicture={plan.pictures![1]!}/>;
     case 'circles': return group === 1 ? <ShareObjects {...share} item="counter" total={plan.dotTotal} parts={3}/> : null;
-    case 'grid': return <GridFigures marks={marks} input={input} at={at} field={field}/>;
+    case 'grid': return <GridFigures diagram={plan.diagram} marks={marks} input={input} at={at} field={field}/>;
     case 'links': return <LotusLinks picture={plan.pictures![0]!} key={String(pencil.erasing)}
       image={image} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} onSave={onSave}/>;
     case 'cards': return <div className="bk-lesson-cards"><span>{plan.card[0]}</span><span>{plan.card[1]}</span></div>;

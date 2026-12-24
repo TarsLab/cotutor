@@ -348,7 +348,12 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
     if (name === '左图') {
       for (let i = 1; i <= 4; i++) {
         await stage.locator('.bk-square-lesson[data-phase="count"][data-row="' + i + '"]').waitFor({ timeout: 4000 });
-        assert.equal(await lesson.locator('.bk-gg-total').last().textContent(), String(i * 8));
+        const total = lesson.locator('.bk-gg-total').last();
+        assert.equal(await total.textContent(), String(i * 8));
+        assert.ok(await total.evaluate(label => {
+          const frame = label.closest('.bk-roll-current').getBoundingClientRect(), r = label.getBoundingClientRect();
+          return r.left >= frame.left - 1 && r.right <= frame.right + 1;
+        }), '累计数完整留在跟学画面内');
         if (i === 2 && speak && !count) {
           const { run } = await speak('累计停顿');
           assert.ok(run.prompt.includes('累计到第2排，共16格'), run.prompt.slice(-1300));

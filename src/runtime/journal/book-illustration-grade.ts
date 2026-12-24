@@ -38,7 +38,10 @@ function values(p: IllustrationPlan) {
     case 'products': case 'fact': return p.facts.map(([a, b]) => a * b);
     case 'calendar': return p.weeks.flatMap(n => [7, n, 7 * n]);
     case 'keys': return [7 * p.diagram.octaves, 5 * p.diagram.octaves];
-    case 'grid': return [4 * 8, 4 * 8, 5 * 5];
+    case 'grid': {
+      const { rows, cols, side } = p.diagram;
+      return [rows * cols, rows * cols, side * side];
+    }
     case 'group': {
       // 第一列只填最终组数，第二列先添一组，第三列先减一组。
       const [[, left], [, middle], [, right]] = p.pairs;

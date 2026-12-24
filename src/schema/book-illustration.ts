@@ -14,6 +14,11 @@ export function illustrationPlan(zone: string): IllustrationPlan | undefined {
   if (plan?.layout === 'illustration') return plan;
 }
 
+export function gridDiagram(zone: string) {
+  const plan = illustrationPlan(zone);
+  if (plan?.task === 'grid') return plan.diagram;
+}
+
 export const illustrationTask = (zone: string) => illustrationPlan(zone)?.task;
 
 // 最早交付的三题用纸书页号作前缀。已保存的笔迹和批改凭据仍要按原键读写。

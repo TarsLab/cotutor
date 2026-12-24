@@ -16,7 +16,7 @@ const cases: Example[] = [
   ['74-2', '123-4', { card: [3, 8], method: '新卡片' }, [24]],
   ['76-1.1', '123-5', { facts: Array(12).fill([6, 9]) }, Array(12).fill(54)],
   ['76-1.2', '123-6', { diagram: { octaves: 4 } }, [28, 20]],
-  ['76-1.3', '123-7', {}, [32, 32, 25]],
+  ['76-1.3', '123-7', { diagram: { rows: 3, cols: 6, side: 4 } }, [18, 18, 16]],
   ['76-1.4', '123-8', { pairs: [[4, 2], [5, 4], [7, 6]] }, [2, 5, 4, 5, 6]],
   ['76-1.5', '123-9', { jumps: [[12, 4], [40, -5]] }, [16, 20, 24, 28, 35, 30, 25, 20, 15, 10, 5]],
   ['79-1.1', '123-10', { factor: 6 }, [6, 12, 18, 24, 30, 36, 42, 48, 54]],
@@ -92,6 +92,23 @@ for (const [old, zone, , answers] of cases) {
     explanation.methods[0].id = method;
     teacher.teaching!.parts[0].approaches[0].method = method;
   }
+  if (activity.task === 'grid') {
+    // 用新稿的原始坐标验编译，不能用播放器生成的预期图形反过来充当输入。
+    const { grids, methods } = explanation, { steps } = methods[0];
+    const [left, middle, right] = starts.map(i => grids![steps[i].grid!.id]);
+    left.rows = [[0, 6], [0, 6], [0, 6]];
+    middle.rows = [[1, 6], [0, 6], [1, 6]];
+    right.rows = [[3, 1], [2, 3], [1, 5], [0, 7]];
+    right.cut = { line: [[3, 1], [3, 4]], cells: [1, 4, 5, 9, 10, 11], pivot: [0, 1], to: [4, 3], quarters: -1 };
+    const strip = [6, 7, 8, 9, 10, 11];
+    for (const { grid } of steps) {
+      if (!grid) continue;
+      const figure = grids![grid.id];
+      if (grid.lit) grid.lit = figure === left ? Array.from({ length: grid.tool ? 6 : 18 }, (_, i) => i)
+        : figure === middle ? strip : right.cut.cells;
+      if (grid.moves) grid.moves = strip.map(i => [i, 1, 0]);
+    }
+  }
   if (activity.task === 'grid') for (const [i, start] of starts.entries()) {
     const hit = '第' + (i + 1) + '幅';
     for (const m of explanation.methods) if (m.forHit === teacher.teaching!.parts[i].hit) m.forHit = hit;
@@ -119,6 +136,19 @@ for (const [old, zone, , answers] of cases) {
     writes[0].text = '98';
     assert.equal(squareRule(sheet, zone), undefined, '题面不能接受错误的示范数值 ' + zone);
     writes[0].text = text;
+  }
+  if (activity.task === 'grid') {
+    const entry = explanation.follow.entries[0];
+    assert.ok(entry.kind === 'grid');
+    assert.equal(entry.cues.length, 13);
+    entry.cues.push('多余的一句');
+    assert.throws(() => compileActivity(page, q, 117), /跟学分句数/);
+    entry.cues.pop();
+    const broken = structuredClone(q);
+    const script = broken.explanation!, id = script.methods[0].steps[starts[2]].grid!.id;
+    script.grids![id].cut!.to[1]++;
+    assert.throws(() => compileActivity(page, broken, 117), /原图教具/);
+    assert.equal(squareRule({ page, zones: [broken] }, zone), undefined);
   }
   if (activity.task === 'links') {
     // 仍是一对一的合法连线，但把两朵花的积调换，原来的示范失效。
@@ -207,6 +237,8 @@ function context(zone: string, i = 0, progress: Omit<NonNullable<BookPracticePos
 assert.match(context('123-3'), /8×2连到16/);
 assert.match(context('123-4'), /三和八的卡片/);
 assert.match(context('123-6', 0, { phase: 'multiply', step: 3 }), /已数过四组/);
+assert.match(context('123-7', 0, { phase: 'count', row: 3 }), /第3排，共18格/);
+assert.match(context('123-7', 1, { phase: 'slide' }), /中间一排/);
 assert.match(context('123-7', 2, { phase: 'move', reviewStart: 2 }), /课本第117页第16题.*回看「第2幅」/);
 assert.match(context('123-9', 4, { phase: 'jump', step: 0 }), /从40出发，每次减5/);
 assert.match(context('123-11'), /一共几颗草莓/);

@@ -2,6 +2,8 @@
  * 数学课本随动作播放的短句。舞台和服务端按小问读取同一代题稿，旧包保留原有用词。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
+import type { BookGridTool } from './book-grid.ts';
+import { gridModes, type GridSeries } from './book-grid-series.ts';
 import type { BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide, pageTool } from './book-page-steps.ts';
@@ -10,17 +12,20 @@ import gridCues from './book-grid-v36.json' with { type: 'json' };
 
 export { gridCues };
 export const GRID_CUES = [...new Set(gridCues.flat())];
-export const gridModes = ['rows', 'slide', 'stair'] as const;
-export const gridCueCounts = [17, 4, 5] as const;
+// 首排逐格数，余下每排各有一句分组和一句累计。三幅图末尾都是算式、口诀和结论。
+export function gridCueCounts({ rows, cols }: Pick<GridSeries, 'rows' | 'cols'>) {
+  return [cols + (rows - 1) * 2 + 3, 4, 5] as const;
+}
 
-/** 方格题的稿按动作位置排列。第一排第八格和第一次累计共用一句，其他位置即使同词也各自保留。 */
-export function gridLines(mode: typeof gridModes[number], script?: BookFollow) {
+/** 方格题的稿按动作位置排列。第一排最后一格和第一次累计共用一句，其他位置即使同词也各自保留。 */
+export function gridLines({ mode, rows }: BookGridTool, script?: BookFollow) {
   const index = gridModes.indexOf(mode);
   const entry = script?.entries[index];
   const cues = !script ? gridCues[index] : entry?.kind === 'grid' ? entry.cues : [];
-  const end = gridCueCounts[index] - 3;
+  const cols = rows[0][1], split = cols + rows.length - 1;
+  const end = gridCueCounts({ rows: rows.length, cols })[index] - 3;
   return {
-    numbers: cues.slice(0, 8), groups: cues.slice(8, 11), totals: [cues[7], ...cues.slice(11, 14)],
+    numbers: cues.slice(0, cols), groups: cues.slice(cols, split), totals: [cues[cols - 1], ...cues.slice(split, end)],
     moves: cues.slice(0, end), equation: cues[end], fact: cues[end + 1], ending: cues[end + 2],
   };
 }

@@ -10,6 +10,7 @@ import { pageGuide } from '../src/schema/book-page-steps.ts';
 import { pageParts, PAGE_STARTS } from '../src/schema/book-squares.ts';
 import { practiceTool, type BookMathTool } from '../src/schema/index.ts';
 import { pageGesture } from '../src/ui/stage/book-page-gesture.ts';
+import { gridModes, seriesTool } from '../src/schema/book-grid-series.ts';
 import { currentSquares, firstUnpassed, gridSeriesKeys, pageQuestionBox, pianoCells, practicePage } from '../src/ui/stage/book-practice-questions.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
 import { check, done } from './_check.ts';
@@ -49,6 +50,10 @@ for (const a of guides) for (const p of pageParts(a.id)) {
   const tool = practiceTool(a.script, p.start);
   if (tool) tools[p.key] = tool;
 }
+const varied = illustrationPlan(second.id)!;
+assert.ok(varied.task === 'grid');
+varied.diagram = { rows: 5, cols: 9, side: 3 };
+for (const [i, part] of pageParts(second.id).entries()) tools[part.key] = seriesTool(gridModes[i], varied.diagram);
 const questions = practicePage(guides, tools);
 assert.deepEqual(questions.map(q => q.zone), guides.map(a => a.id));
 assert.deepEqual(gridSeriesKeys(tools).sort(), questions.flatMap(q => q.grid?.keys ?? []).sort());
@@ -61,7 +66,10 @@ assert.equal(firstUnpassed(right, right[0].cells), right[1]);
 const missing = { ...tools };
 delete missing[left[1].key];
 assert.deepEqual(practicePage([first, second], missing).map(q => q.zone), [second.id]);
-check('同课三组三图各用自己的教具和求助起点，缺图只关闭受影响的一题', true);
+// 混入另一道题的右图时，单幅图仍是合法的阶梯，尺寸与本题不符应拒绝。
+const swapped = { ...tools, [right[2].key]: tools[left[2].key] };
+assert.deepEqual(practicePage([first, second], swapped).map(q => q.zone), [first.id]);
+check('同课三组不同尺寸的方格图各用自己的教具和求助起点，缺图或错图只关闭受影响的一题', true);
 
 const grades = pageGrades('', questions, () => {}).snapshot();
 assert.notEqual(grades[first.id].remember, grades[second.id].remember);

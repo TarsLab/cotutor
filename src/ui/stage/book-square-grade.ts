@@ -2,7 +2,7 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
-import { illustrationTask } from '../../schema/book-illustration.ts';
+import { gridDiagram, illustrationTask } from '../../schema/book-illustration.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
@@ -59,7 +59,8 @@ export type GradeResult = {
 const empty: GradeResult = { passed: [], medal: false };
 
 // 同一课可跨多页。保留各题的完成度和原笔对应的答句，讲评只归这次交卷的答卷。
-function gradeFor(url: string, refresh: () => void) {
+function gradeFor(zone: string, url: string, refresh: () => void) {
+  const gridRows = gridDiagram(zone)?.rows;
   let result = empty;
   const setResult = ({ passed, medal, openAnswers }: GradeResult) => { result = { passed, medal, openAnswers }; refresh(); };
   let serial = 0;
@@ -80,7 +81,7 @@ function gradeFor(url: string, refresh: () => void) {
     const key = url + '/' + cell;
     const previous = seen.get(key);
     if (!url || progress.phase === 'write' || progress.phase === 'submitted' || previous === 'shown') return;
-    const help = progress.phase === 'result' || progress.phase === 'fill' || (progress.phase === 'count' && progress.row === 4)
+    const help = progress.phase === 'result' || progress.phase === 'fill' || (progress.phase === 'count' && gridRows && progress.row === gridRows)
       ? 'shown' : 'guided';
     if (previous === help) return;
     seen.set(key, help);
@@ -135,7 +136,7 @@ export function pageGrades(url: string, questions: { zone: string }[], refresh: 
   for (const { zone } of questions) {
     const enabled = bookPlan(zone)?.groups.length !== 0;
     if (enabled) active = true;
-    controllers.set(zone, gradeFor(enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh));
+    controllers.set(zone, gradeFor(zone, enabled && url ? url + '&zone=' + encodeURIComponent(zone) : '', refresh));
   }
   const load = () => {
     if (!url || !active) return;

@@ -43,9 +43,10 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     const start = starts[i];
     const mismatch = '跟学触点或画面不符：' + entry.hit;
     if (entry.hit !== steps[start].hit) return [mismatch];
-    if (pageTool(zone, plan) === 'grid') {
-      if (entry.kind !== 'grid' || starts.length !== gridCueCounts.length ||
-          entry.cues.length !== gridCueCounts[i]) return ['方格图的跟学分句数不符'];
+    if (plan.layout === 'illustration' && plan.task === 'grid') {
+      const counts = gridCueCounts(plan.diagram);
+      if (entry.kind !== 'grid' || starts.length !== counts.length ||
+          entry.cues.length !== counts[i]) return ['方格图的跟学分句数不符'];
       continue;
     }
     const page = pageLayout(zone, i, plan);

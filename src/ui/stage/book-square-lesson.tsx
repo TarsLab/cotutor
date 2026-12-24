@@ -2,6 +2,7 @@
  * 方格三图跟学。点括号后老师从摆法讲到得数，拼成的图和示范留在纸上供回看。
  * 演示和填空分两次挂载，只通知课本切换，不把示范笔迹或数字交给孩子的写字格。
  */
+import { gridWidth } from '../../schema/book-grid-series.ts';
 import { questionName } from '../../schema/book-division.ts';
 import { bookPlan } from '../../schema/book-activity.ts';
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -43,9 +44,11 @@ function Formula({ frame }: { frame: ReturnType<typeof gridReview>[number] }) {
 function Figure({ tool, live, children }: {
   tool: BookGridTool; live?: React.ReactNode; children: React.ReactNode;
 }) {
+  const cols = gridWidth(tool), ratio = cols / tool.rows.length;
   return <div className="bk-square-focus">
     <div className="bk-square-name">{names[tool.mode]}</div>
-    <div className="bk-square-figure" data-mode={tool.mode} style={{ aspectRatio: (tool.mode === 'rows' ? 8 : 9) + ' / ' + tool.rows.length }}>
+    <div className="bk-square-figure" data-mode={tool.mode}
+      style={{ aspectRatio: ratio, '--grid-ratio': ratio, '--grid-cols': cols } as React.CSSProperties}>
       {live ?? <GridPicture tool={tool}/>}
     </div>
     <div className="bk-square-expression" aria-live={live ? 'polite' : undefined}>{children}</div>

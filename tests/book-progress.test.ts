@@ -1,6 +1,7 @@
 /** 模拟长课进度请求和逐格帮助上报。改写一题、换课和仅跟学都不应恢复过期勋章。 */
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
+import { gridDiagram } from '../src/schema/book-illustration.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGroups, pageParts, pageZones, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { pageGrades, pageHelp } from '../src/ui/stage/book-square-grade.ts';
@@ -41,6 +42,22 @@ try {
     sent.push(JSON.parse(String(init.body)));
     return Response.json({});
   };
+  const diagram = gridDiagram(SQUARES_ZONE)!;
+  const originalRows = diagram.rows;
+  for (const rows of [3, 5]) {
+    diagram.rows = rows;
+    const { remember } = pageGrades('/grade', [{ zone: SQUARES_ZONE }], () => {}).snapshot()[SQUARES_ZONE];
+    const cell = pageParts(SQUARES_ZONE)[0].cells[0];
+    remember(cell, { phase: 'count', row: rows - 1 });
+    await setImmediate();
+    assert.deepEqual(sent.splice(0), [{ cell, help: 'guided' }]);
+    remember(cell, { phase: 'count', row: rows });
+    await setImmediate();
+    assert.deepEqual(sent.splice(0), [{ cell, help: 'shown' }]);
+  }
+  diagram.rows = originalRows;
+  check('三排和五排分别在最后一次累计时记为已揭晓', true);
+
   async function demo(zone: string, i: number) {
     const part = pageParts(zone)[i];
     const { remember } = pageGrades('/grade', [{ zone }], () => {}).snapshot()[zone];

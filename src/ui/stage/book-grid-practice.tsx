@@ -65,7 +65,7 @@ function taskFor({ pose }: BookCutState, progress: ReturnType<typeof gridProgres
       return pose.pick === 2 ? '你指了第三排。它和第一排有什么不同？'
         : '把你指的这一排和第三排比一比，你发现了什么？';
     }
-    if (!progress.aligned) return pose.shift ? '看看两边，橙色的两排还要往哪边挪？' : '拖一拖橙色的两排，把中图摆整齐。';
+    if (!progress.aligned) return pose.shift ? '看看两边，橙色的方格还要往哪边挪？' : '拖一拖橙色的方格，把中图摆整齐。';
     if (pose.point === undefined) return '排齐了。点一排，看看这一排有几格。';
     return '刚才只挪了位置，方格总数变了吗？说说为什么。';
   }

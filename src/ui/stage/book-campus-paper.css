@@ -1,0 +1,76 @@
+/* 小导游的图、方向牌与记录单。纸牌始终以屏幕上边作远边，校园图和孩子摆的地点同向。 */
+.bk-campus-paper { --campus-gap:clamp(8px,1.45vh,18px); color:#143e50; gap:var(--campus-gap); }
+.bk-campus-paper p { margin:0 0 .5em; }
+.bk-campus-paper :where(button:not(.bk-blank-target)) {
+  border:1.5px solid #93b6b6; border-radius:.46em; padding:.22em .56em; background:#fff;
+  min-height:max(44px,1.96em); cursor:pointer; color:inherit; font:inherit; touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.bk-campus-paper :where(button:not(.bk-blank-target))[aria-pressed=true] {
+  color:#fff; background:#116f71; border-color:#116f71;
+}
+.bk-campus-paper [data-focus=true] { border-radius:.42em; outline:3px solid #128779; outline-offset:2px; }
+.bk-campus-map { display:block; width:min(100%,25em); margin:auto; }
+.bk-campus-question,.bk-campus-options,.bk-campus-places,.bk-campus-stops {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.34em;
+}
+.bk-campus-question { border-bottom:1px solid #d5e5e5; padding:.18em .06em .45em; gap:.6em; }
+.bk-campus-question > svg { width:3.45em; }
+.bk-campus-options button { min-width:max(44px,2.1em); }
+.bk-campus-sun,.bk-campus-clues,.bk-campus-boards,.bk-campus-routes {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:.85em;
+}
+.bk-campus-sun .bk-campus-question { padding:.21em 0; }
+.bk-campus-sun .bk-lesson-picture { --picture-size:min(30vh,26vw); }
+.bk-campus-record { background:#fff6d4; padding:.6em; border-radius:.42em; }
+.bk-campus-record p { margin:.6em 0 .2em; font-size:.91em; }
+.bk-campus-record > div,.bk-campus-record span { display:flex; align-items:center; justify-content:center; }
+.bk-campus-record > div { flex-wrap:wrap; gap:.2em; margin-block:.8em; }
+.bk-campus-record span { gap:.24em; }
+.bk-campus-record .bk-blank-target { width:var(--blank); }
+.bk-campus-clues { align-items:stretch; }
+.bk-campus-clues .bk-campus-question { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
+.bk-campus-clues .bk-lesson-picture { --picture-size:min(17vh,18vw); margin-top:0; }
+.bk-campus-clues .bk-campus-options { align-self:end; }
+.bk-lesson-paper[data-task=floor] .bk-campus-paper .bk-lesson-picture { --picture-size:min(34vh,28vw); }
+.bk-campus-build { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:1em; }
+.bk-campus-examples { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.36em; margin-bottom:.7em; }
+.bk-campus-card {
+  box-sizing:border-box; display:grid; grid-template:repeat(3,minmax(0,1fr)) / repeat(3,minmax(0,1fr));
+  width:100%; aspect-ratio:1; padding:.23em; border:1.5px solid #84989a; border-radius:.28em;
+  background:linear-gradient(135deg,#f3f8fa,#fff 42%,#fffaee);
+}
+.bk-campus-card::before {
+  grid-area:2 / 2; content:''; background:linear-gradient(#7ea49f,#7ea49f) center / 2px 82% no-repeat,
+    linear-gradient(#7ea49f,#7ea49f) center / 82% 2px no-repeat;
+}
+.bk-campus-card [data-side] { display:grid; place-items:center; min-width:0; min-height:0; padding:0; font-size:1.14em; }
+.bk-campus-card [data-side="0"] { grid-area:1 / 2; }
+.bk-campus-card [data-side="1"] { grid-area:2 / 3; }
+.bk-campus-card [data-side="2"] { grid-area:3 / 2; }
+.bk-campus-card [data-side="3"] { grid-area:2 / 1; }
+.bk-campus-card span[data-side] { font-weight:bold; color:#784621; }
+.bk-campus-build .bk-campus-card { width:min(11em,75%); }
+.bk-campus-boards .bk-campus-map { width:100%; }
+.bk-campus-grid {
+  position:relative; display:grid; grid-template:repeat(3,minmax(0,1fr)) / repeat(3,minmax(0,1fr));
+  width:100%; height:clamp(156px,10em,330px); gap:3px;
+}
+.bk-campus-grid button { padding:.12em; font-size:.91em; white-space:nowrap; }
+.bk-campus-places button[data-to="-1"]:not([aria-pressed=true]) { background:#fff4ce; }
+.bk-campus-routes { align-items:start; }
+.bk-campus-route { display:grid; grid-template-columns:minmax(0,1fr); gap:.4em; }
+.bk-campus-route .bk-campus-grid button[aria-pressed=true] { color:#135e5a; background:#e3f5ef; }
+.bk-campus-arrows { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.bk-campus-stops { font-size:.85em; }
+.bk-campus-stops > span { display:inline-block; }
+.bk-campus-back { justify-self:center; }
+.bk-campus-paper :disabled { opacity:.62; }
+@media (max-width:740px) {
+  .bk-campus-sun,.bk-campus-boards,.bk-campus-routes,.bk-campus-clues { grid-template-columns:minmax(0,1fr); }
+  .bk-campus-examples { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bk-campus-clues .bk-lesson-picture { --picture-size:30vw; }
+  .bk-campus-card { max-width:12em; justify-self:center; }
+  .bk-campus-record { padding:.32em; }
+  .bk-campus-build { gap:.5em; }
+}

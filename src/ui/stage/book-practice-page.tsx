@@ -7,9 +7,9 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
-import { reflectionRows } from '../../schema/book-relation-steps.ts';
-import { sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
-import { answerRegion, printedCells } from '../../schema/book-reasoning.ts';
+import { reflectionEntries } from '../../schema/book-relation-steps.ts';
+import { usesFullPaper, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { answerRegion, pageCellNames, printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
@@ -23,7 +23,7 @@ export function practicePage(guides: BookGuideArea[]) {
     if (zone === SQUARES_ZONE || pageNumber(zone) !== page) return [];
     const parts = pageParts(zone);
     const groups = pageGroups(zone).map(g => g.map(id => page + '.' + id));
-    const ids = printedCells(bookPlan(zone)!);
+    const ids = pageCellNames(bookPlan(zone)!);
     if (area.regions.length !== ids.length || ids.some(id => !area.regions.some(r =>
       r.id === id && answerRegion(r, true)))) return [];
     const steps = area.script.methods[0].steps;
@@ -40,9 +40,10 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone) ?? sharingLessonPlan(zone) ?? timesLessonPlan(zone) ?? sortingPlan(zone);
-    return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
-      checkbox: sharingOperation(zone) === 'check', lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
+    const plan = bookPlan(zone);
+    if (!plan || !usesFullPaper(plan.layout) && plan.layout !== 'reasoning') return [];
+    return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
+      checkbox: sharingOperation(zone) === 'check', lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' }));
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));
@@ -69,10 +70,11 @@ type Question = ReturnType<typeof practicePage>[number];
 
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
-  const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && !passed.length && (sortingPlan(parts[0].zone) || timesLessonPlan(parts[0].zone) || sharingLessonPlan(parts[0].zone) || reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
-    practicePlan(parts[0].zone) && !parts[0].cells.length)) return parts[0];
-  if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
+  const plan = parts.length ? bookPlan(parts[0].zone) : undefined;
+  if (plan && !passed.length && usesFullPaper(plan.layout) && plan.layout !== 'study' &&
+      (plan.layout !== 'practice' || !parts[0].cells.length)) return parts[0];
+  if (plan?.layout === 'study' && (plan.task === 'triangle' || plan.task === 'divisionTable') ||
+    plan?.layout === 'practice' && plan.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));
   if (!next) return parts[0];
   // 只剩一空时优先回到该空的专讲，避免重复前面已经做完的总讲。
@@ -155,11 +157,12 @@ export function PageMarks({ questions, squares, ink, written, earned, onLearn, o
       </button>;
     })}
     {questions.map(({ area, zone, parts }) => {
-      if (relationPlan(zone)?.model.kind !== 'reflection') return null;
+      const model = relationPlan(zone)?.model;
+      if (model?.kind !== 'reflection') return null;
       // 在页边选行，不挡原书右侧涂花和下方自由书写。题号与各行都可单独收起。
-      return [...reflectionRows, '还想练习什么', '写下下一步的打算'].map((label, i) =>
+      return reflectionEntries(model).map(({ label, y }, i) =>
         <button key={zone + '/' + i} type="button" className="bk-reflection-row" data-row={i}
-          style={{ top: area.top + area.sy * (i < reflectionRows.length ? 289 + 40.25 * i : i === 9 ? 672 : 734) }}
+          style={{ top: area.top + area.sy * y }}
           aria-label={label + '，想一想'} onPointerDown={e => e.stopPropagation()}
           onClick={() => onLearn(zone, parts[i + 1].start)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/>

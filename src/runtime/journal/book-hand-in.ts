@@ -3,7 +3,7 @@
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
 import { practiceExpressions, matchExpressions, lengthScenes, symbolPairs, mixedExpressions } from '../../schema/book-practice.ts';
-import { sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { triangleCells } from '../../schema/book-study.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
@@ -96,7 +96,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
         position = '下方算式区第' + (printed.indexOf(group) + 1) + '行' + part;
       }
     }
-    const what = practice === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
+    const what = campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
+      : practice === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
       : practice === 'symbols' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
       : practice === 'lengthUnits' ? '只抄手写的长度单位，保留原字和字母，不补字'
       : times && kind === 'fact' ? '只抄口诀空内的手写部分，不补印好的字'

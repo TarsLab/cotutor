@@ -165,9 +165,31 @@ const memories = [
   ['把计划说成一小步', '下次算完，我再读一遍题', '比如我想练习检查，下次算完就再读一遍题。你可以写下自己的办法。'],
 ];
 
-function reflection(index: number) {
-  const [question, thought, speech] = memories[index];
-  const { frames, add, show } = story(reflectionRows[index - 1] ?? '想想这学期的自己', { kind: 'relations', index, display: 'memory', thought });
+const campusRows = [
+  '能做好活动准备', '主动发言、讲解介绍', '能发现并提出问题', '能分享收获和体验',
+  '能正确地解决遇到的问题', '在活动中能团结友爱、合作互助',
+];
+const campusMemories = [
+  ['哪一刻印象最深？', '我当小导游', '把那一刻画下来，也可以写一句当时的感受。'],
+  ['事先准备了什么？', '我带上了……', '想想你准备的东西，哪一样后来帮上了忙？'],
+  ['你介绍过哪个地方？', '我说的第一句话', '试着再讲一遍。还没试过，也可以想想下次想介绍哪里。'],
+  ['看到什么让你想问为什么？', '我想知道……', '把当时想问的问题再说一遍，还没想明白也可以记下来。'],
+  ['你和谁分享过新发现？', '我发现……', '想想你当时是怎样把这个发现讲给别人听的。'],
+  ['哪件事费了点劲？', '我试了这个办法', '先说哪里卡住了，再说试过的办法和结果。还没解决也可以圈出来。'],
+  ['你和同伴怎样互相帮忙？', '我们一起……', '把两个人做的事连起来讲一讲。也可以等下次合作后再记。'],
+];
+
+export function reflectionEntries(model: Model<'reflection'>) {
+  if (model.subject === 'campus') return campusRows.map((label, i) => ({ label, y: 652 + 40.4 * i }));
+  return [...reflectionRows.map((label, i) => ({ label, y: 289 + 40.25 * i })),
+    { label: '还想练习什么', y: 672 }, { label: '写下下一步的打算', y: 734 }];
+}
+
+function reflection(model: Model<'reflection'>, index: number) {
+  const campus = model.subject === 'campus';
+  const [question, thought, speech] = (campus ? campusMemories : memories)[index];
+  const title = (campus ? campusRows : reflectionRows)[index - 1] ?? (campus ? '回想导游活动' : '想想这学期的自己');
+  const { frames, add, show } = story(title, { kind: 'relations', index, display: 'memory', thought });
   add('ready', question, question, tap(400, 166));
   show('想一想自己的经历', speech, index === 0 ? '小红花由自己涂，也可以先留白。' :
     index === 11 ? '下次，我想……' : '我想起了一次……');
@@ -283,7 +305,7 @@ export function relationSteps(plan: RelationPlan, index: number): LessonFrame[] 
     case 'compare': return compare(model, index);
     case 'ask': return ask(model, index);
     case 'shop': return shop(model, index);
-    case 'reflection': return reflection(index);
+    case 'reflection': return reflection(model, index);
     case 'divide': return divide(model, index);
     case 'brushes': case 'family': return equalGroups(model, index);
     case 'contrast': return contrast(index);

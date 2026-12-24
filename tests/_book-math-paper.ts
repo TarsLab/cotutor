@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
-import type { RelationPlan, SharingLessonPlan, SortingPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
-import { printedCells } from '../src/schema/book-reasoning.ts';
+import type { CampusPlan, RelationPlan, SharingLessonPlan, SortingPlan, TimesLessonPlan } from '../src/schema/book-activity.ts';
+import { pageCellNames } from '../src/schema/book-reasoning.ts';
 import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
 import { pageNumber, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
 import { SquareGradeSchema, type HandInPaper, type SquareSubmission, type Zone } from '../src/schema/index.ts';
@@ -19,9 +19,9 @@ import type { Look } from '../src/scenes/look.ts';
 export const noLook: Look = async () => { throw Error('不应请求识图'); };
 
 /** 从公开格序合成讲稿，核对整页规则和孩子提问时老师读到的内容。 */
-export function mathLesson(zone: string, plan: SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan, writes: { at: string; text: string }[]) {
+export function mathLesson(zone: string, plan: CampusPlan | SharingLessonPlan | RelationPlan | SortingPlan | TimesLessonPlan, writes: { at: string; text: string }[]) {
   const { page, kind, method, starts, ...activity } = structuredClone(plan);
-  const ids = activity.groups.flat(), original = printedCells(activity);
+  const ids = activity.groups.flat(), original = pageCellNames(activity);
   const parts = starts.map(start => ({
     hit: '入口' + start, focus: '分清总数', facts: ['数量'], needs: '认识单位', difficulty: '列式',
     misconception: '单位混用', evidence: '说清含义',
@@ -60,7 +60,10 @@ export function mathPaper(root: string, rule: SquareRule) {
   const image = operationPaper(zone) ? undefined : answerSheet(rule, items, paper);
   assert.ok(operationPaper(zone) || image);
   const save = (changes = items) => updateSheet(root, SQUARES_SOURCE, n, stored => {
-    for (const { cell, strokes } of changes) stored.cells[cell] = strokes;
+    for (const { cell, strokes } of changes) {
+      if (strokes.length) stored.cells[cell] = strokes;
+      else delete stored.cells[cell];
+    }
     return true;
   });
   const submit = (look: Look, rows = items) => gradeSquares(root, page, '模拟', look, rows, rule, undefined, undefined, image);

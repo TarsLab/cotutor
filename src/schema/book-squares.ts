@@ -50,6 +50,8 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  // 相对方向两对可以交换，但四个字合在一起必须刚好各用一次。
+  if (plan?.layout === 'campus') return !cell || plan.task === 'record' && plan.groups[1].includes(cell.replace(/^\d+\./, ''));
   if (plan?.layout === 'sorting') {
     // 只有自填表头的表要连带核对，旁边印有表头的一张可以逐格订正。
     return !cell || sortingLayouts[plan.task].names.length > 0 && plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));

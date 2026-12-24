@@ -42,6 +42,12 @@ export function answerRegion(r: ZoneRegion, kid = false) {
     (!r.cell && !r.tian && (kid || r.src === 'measured')));
 }
 
+/** 自己观察的景物只在书上记。对照题区要算上这些格，启用交卷和分配评分凭据时要排除。 */
+export function pageCellNames(p: GuideActivity) {
+  const ids = printedCells(p);
+  return p.layout === 'campus' && p.notes ? ids.concat(p.notes) : ids;
+}
+
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {
   if (p.extra) return [];

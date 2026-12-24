@@ -13,8 +13,9 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper, sharingPicture } from './book-sharing-paper.tsx';
+import { CampusPaper, campusPicture } from './book-campus-paper.tsx';
 import { SortingPaper, sortingPicture } from './book-sorting-paper.tsx';
-import { isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
+import { campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
 import { TimesPaper, timesPicture } from './book-times-paper.tsx';
 import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
@@ -60,6 +61,7 @@ const arithmetic: Record<string, string[]> = {
 type Illustration = [string, number, number, number, number];
 function picture(zone: string, group: number): Illustration | undefined {
   const spec = bookPlan(zone);
+  if (spec?.layout === 'campus') return campusPicture(spec.task, group);
   if (spec?.layout === 'sorting') return sortingPicture(spec.task, group);
   if (spec?.layout === 'timesLesson') return timesPicture(spec.task, group);
   if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
@@ -152,9 +154,10 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const relation = spec?.layout === 'relations' ? spec : undefined;
   const sharing = spec?.layout === 'sharingLesson' ? spec : undefined;
   const times = spec?.layout === 'timesLesson' ? spec : undefined;
+  const campus = spec?.layout === 'campus' ? spec : undefined;
   const sorting = spec?.layout === 'sorting' ? spec : undefined;
   const moveTask = timesMove(zone);
-  const choice = sharingOperation(zone) ?? moveTask ?? sortingMove(zone);
+  const choice = sharingOperation(zone) ?? moveTask ?? sortingMove(zone) ?? campusMove(zone);
   const asking = relation?.model.kind === 'ask';
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
@@ -272,7 +275,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       return;
     }
     onSubmit();
-    const checking = sorting ? '我在看你分的结果…' : choice === 'check' ? '我在看你选的分法…' : choice === 'match' ? '我在看你连的线…'
+    const checking = campus?.task === 'plan' ? '我在看你标的地点和路线…' : sorting ? '我在看你分的结果…' : choice === 'check' ? '我在看你选的分法…' : choice === 'match' ? '我在看你连的线…'
       : moveTask === 'river' ? '我在看你走的路线…' : moveTask === 'triples' ? '我在看你圈的点…'
       : moveTask === 'houses' ? '我在看你连的线…'
       : operation?.kind === 'order' ? '我在看你排的算式…'
@@ -433,10 +436,14 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
       </div>
     </div>;
   };
+  const choiceProps = {
+    groups, field: fieldAt, illustrate: illustration, ids, active, correction, disabled: pending, pencil,
+    edit: () => { edit(); desk.close(); }, select, save: input.save, at,
+  };
   const zoom = desk.zoom;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return <div className={'bk-page-pad bk-answer-paper bk-lesson-paper' + (grid ? ' bk-grid-paper' : '')} ref={ref}
-    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task ?? times?.task ?? sorting?.task} data-sheet={sheet} data-feedback={reply?.state}
+    data-zoom={!!zoom} data-task={reasoning?.task ?? review?.task ?? practice?.task ?? relation?.model.kind ?? sharing?.task ?? times?.task ?? sorting?.task ?? campus?.task} data-sheet={sheet} data-feedback={reply?.state}
     data-zone={zone} data-group={group} data-readonly={readOnly} data-erasing={pencil.erasing}
     {...desk.handlers} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onPointerCancel={stop} onWheel={stop}>
     <button type="button" className="bk-page-close bk-square-exit" aria-label="返回课本" disabled={pending}
@@ -454,10 +461,11 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           if (pending) return;
           edit(); select(id); input.save(id, strokes);
         }}/>
+        : campus ? <div className="bk-lesson-stem bk-relation-paper bk-campus-paper">
+          <CampusPaper task={campus.task} {...choiceProps}/>
+        </div>
         : sorting ? <div className="bk-lesson-stem bk-relation-paper bk-sorting-paper">
-          <SortingPaper task={sorting.task} groups={groups} field={fieldAt} illustrate={illustration}
-            ids={ids} active={active} correction={correction} disabled={pending} pencil={pencil}
-            edit={() => { edit(); desk.close(); }} select={select} save={input.save} at={at}/>
+          <SortingPaper task={sorting.task} {...choiceProps}/>
         </div>
         : times ? <div className="bk-lesson-stem bk-relation-paper bk-times-paper">
           {moveTask ? <TimesChoice task={moveTask} ids={ids} active={active} correction={correction}

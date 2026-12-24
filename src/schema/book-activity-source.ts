@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
@@ -14,7 +15,7 @@ import { parseArithmetic } from './book-arithmetic.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
-import { answerRegion, assignments, printedCells, tasks } from './book-reasoning.ts';
+import { answerRegion, assignments, pageCellNames, tasks } from './book-reasoning.ts';
 
 const position = z.number().min(0).max(1000);
 const name = z.string().min(1).max(60).regex(/^[^\r\n]+$/);
@@ -41,7 +42,7 @@ const relationModel = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('rules'), expressions: expressions.length(6) }),
   z.strictObject({ kind: z.literal('family'), each: count, groups: count }),
   z.strictObject({ kind: z.literal('split'), ...divide }),
-  z.strictObject({ kind: z.literal('reflection') }), z.strictObject({ kind: z.literal('contrast') }),
+  z.strictObject({ kind: z.literal('reflection'), subject: z.literal('campus').optional() }), z.strictObject({ kind: z.literal('contrast') }),
   z.strictObject({ kind: z.literal('brushes') }), z.strictObject({ kind: z.literal('draw') }),
 ]).refine(m => {
   const divisible = (n: number, d: number) => n % d === 0 && n / d <= 9;
@@ -90,6 +91,9 @@ export const PaperOperationSchema = z.discriminatedUnion('kind', [
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
+    groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),
+    fields: z.array(z.array(z.int().min(0).max(9)).max(4)).min(1).max(8) }),
   z.strictObject({ ...sequenced, layout: z.literal('sorting'), task: z.enum(sortingTasks),
     groups: z.array(z.array(name).min(1).max(18)).max(4),
     fields: z.array(z.array(z.int().min(0).max(17)).max(18)).min(1).max(8) }),
@@ -140,6 +144,26 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
 export type GuideActivity = z.infer<typeof GuideActivitySchema>;
 type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
 
+// 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
+function lessonLayout(a: GuideActivity) {
+  switch (a.layout) {
+    case 'campus': return campusLayouts[a.task];
+    case 'sharingLesson': return sharingLayouts[a.task];
+    case 'sorting': {
+      const { groups, fields, printed } = sortingLayouts[a.task];
+      return { groups, fields, printed: printed.length };
+    }
+    case 'timesLesson': {
+      const { rows, fields, extra } = timesLayouts[a.task];
+      return { groups: rows.map(row => row.length), fields, printed: extra ? 0 : rows.flat().length };
+    }
+    case 'relations': {
+      const { rows, fields, printed } = relationLayout(a.model);
+      return { groups: rows.map(row => row.length), fields, printed: printed.length };
+    }
+  }
+}
+
 export function activityProblems(q: Item): string[] {
   const a = q.teacher?.activity;
   if (!a) return q.teacher?.feedback ? ['交卷讲评缺少互动题配置'] : [];
@@ -151,10 +175,16 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
+  if (a.layout === 'campus') {
+    const notes = a.notes ?? [];
+    if ((a.task === 'record') !== !!a.notes || new Set(notes).size !== notes.length ||
+        notes.some(id => !isBookCellName(id) || ids.includes(id))) errors.push('校园观察记录应与交卷格分开');
+  }
   if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');
+  const layout = lessonLayout(a);
   const crossesGroups = (indices: number[]) => {
     if (a.layout === 'lotus' || a.layout === 'connections' || (a.layout === 'practice' && a.task === 'homes') ||
-        ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson' || a.layout === 'timesLesson' || a.layout === 'sorting') && !indices.length) ||
+        ((a.layout === 'review' || layout) && !indices.length) ||
         (a.layout === 'study' && (!indices.length || a.task === 'divisionTable'))) return false;
     return !a.groups.some(group => indices.every(i => group.includes(ids[i])));
   };
@@ -168,27 +198,15 @@ export function activityProblems(q: Item): string[] {
         (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'sorting' || a.layout === 'timesLesson' || a.layout === 'sharingLesson') {
-      const layout = a.layout === 'sorting' ? sortingLayouts[a.task] :
-        a.layout === 'sharingLesson' ? sharingLayouts[a.task] : timesLayouts[a.task];
-      const groups = 'rows' in layout ? layout.rows.map(row => row.length) : layout.groups;
-      const { fields } = layout;
-      const printed = 'rows' in layout ? (layout.extra ? 0 : layout.rows.flat().length)
-        : Array.isArray(layout.printed) ? layout.printed.length : layout.printed;
+    if (layout) {
+      const { groups, fields, printed } = layout;
       if (!shape(groups) || a.whole || !!a.extra !== (!!ids.length && !printed) ||
           (a.pencil !== undefined) !== (printed < ids.length) || !!q.teacher?.feedback !== !!ids.length)
         errors.push('答格、入口或讲评与题型不符');
-      if (a.fields.length !== fields.length || a.sequence.length !== fields.length ||
-          fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
-    } else if (a.layout === 'relations') {
-      const { rows, fields, printed } = relationLayout(a.model);
-      if (!shape(rows.map(row => row.length)) || a.whole || !!a.extra !== (!!ids.length && !printed.length) ||
-          (a.pencil !== undefined) !== (printed.length < ids.length) || !!q.teacher?.feedback !== !!ids.length)
-        errors.push('数量关系题的格数、附卷入口或讲评不符');
       // 自评每行可单独选择，题号只引入这一页，不逐行替孩子做选择。
-      const main = a.model.kind === 'reflection' ? 1 : fields.length;
+      const main = a.layout === 'relations' && a.model.kind === 'reflection' ? 1 : fields.length;
       if (a.fields.length !== fields.length || a.sequence.length !== main ||
-          fields.some((row, i) => !mapped(i, ...row))) errors.push('数量关系题的条件、所求和作答位置不符');
+          fields.some((row, i) => !mapped(i, ...row))) errors.push('小问没有对应到自己的作答格');
     } else if (a.layout === 'practice') {
       const fields = practiceFields[a.task], extra = a.task === 'factsLife' || a.task === 'poultry';
       if (!shape(practiceGroups[a.task]) || !!a.extra !== extra || (a.pencil !== undefined) !== extra ||
@@ -299,7 +317,7 @@ export function activityProblems(q: Item): string[] {
     }
   }
   const regions = q.regions ?? [];
-  const printed = printedCells(a);
+  const printed = pageCellNames(a);
   if ((a.extra && a.pencil === undefined) || regions.length !== printed.length ||
     printed.some(id => !regions.some(r => r.id === id && answerRegion(r))))
     errors.push('作答格与原题不符，附卷需页边入口');

@@ -15,6 +15,15 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+// 这些题的手写格使用整张卷面定位。点击和摆放操作直接读存下的笔迹。
+export function usesFullPaper(layout: GuideActivity['layout']) {
+  return ['campus', 'sorting', 'timesLesson', 'sharingLesson', 'relations', 'practice', 'connections', 'review', 'study'].includes(layout);
+}
+export type CampusPlan = Extract<CompiledActivity, { layout: 'campus' }>;
+export function campusPlan(zone: string): CampusPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'campus') return p;
+}
 export type SortingPlan = Extract<CompiledActivity, { layout: 'sorting' }>;
 export function sortingPlan(zone: string): SortingPlan | undefined {
   const p = bookPlan(zone);
@@ -117,6 +126,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'campus' && p.task === 'record') return 'character';
   if (p.layout === 'sorting') return sortingKind(p.task, index);
   if (p.layout === 'timesLesson') return timesLayouts[p.task].rows.flat()[index];
   if (p.layout === 'sharingLesson') return sharingKind(p.task, index);

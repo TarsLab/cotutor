@@ -43,7 +43,9 @@ export function relationLayout(model: RelationModel): { rows: AnswerKind[][]; fi
       return { rows: [digits(3), digits(6)], fields: [[0, 1, 2], [3, 4, 5], [6, 7, 8]], printed: [0, 1, 2, 3, 4, 5, 6, 7, 8] };
     case 'split':
       return { rows: [['digits', 'character', 'digits', 'digits', 'unit']], fields: [[], [0, 1, 2, 3, 4]], printed: [0, 1, 2, 3, 4] };
-    case 'reflection': case 'contrast': case 'draw': case 'brushes':
-      return { rows: [], fields: observe(model.kind === 'reflection' ? 12 : model.kind === 'contrast' ? 2 : 4), printed: [] };
+    case 'reflection':
+      return { rows: [], fields: observe(model.subject === 'campus' ? 7 : 12), printed: [] };
+    case 'contrast': case 'draw': case 'brushes':
+      return { rows: [], fields: observe(model.kind === 'contrast' ? 2 : 4), printed: [] };
   }
 }

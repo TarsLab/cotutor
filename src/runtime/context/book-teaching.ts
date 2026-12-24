@@ -5,12 +5,14 @@
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
+import { campusOptions } from '../../schema/book-campus-tasks.ts';
+import { campusPosition, places } from '../../schema/book-campus-material.ts';
 import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-material.ts';
 import { houseCards, houseLabels, riverAnimals, riverStones } from '../../schema/book-times-material.ts';
 import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-practice.ts';
-import { sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { GRID_EQUATIONS, GRID_ENDINGS } from '../../schema/book-grid-voice.ts';
@@ -137,7 +139,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const q = found[0];
   if (found.length !== 1) return;
   // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
-  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections', 'practice', 'relations', 'sharingLesson', 'timesLesson', 'sorting'].includes(q.teacher?.activity?.layout ?? '') ||
+  if (part.cells.length ? !validCell(q, s.cell) : !q.teacher?.activity || !usesFullPaper(q.teacher.activity.layout) ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
@@ -240,6 +242,26 @@ const checks: Record<string, string> = {
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
+  if (spec?.layout === 'campus') {
+    const ids = spec.groups.flat().map(id => spec.page + '.' + id);
+    const index = ids.indexOf(cell);
+    if (index < 0) return '';
+    if (spec.task === 'record') return index < 3 ? '正在填面向北时的' + ['后面', '左面', '右面'][index] + '。'
+      : '正在填第' + (index < 5 ? '一' : '二') + '对相对的方向，两对都可以交换顺序。';
+    const options = campusOptions(spec.task, index);
+    const read = (id: string) => decodeMatch(cells[id], options.length);
+    if (spec.task === 'plan') {
+      const [labels, ...routes] = spec.groups.map(row => row.map(id => read(spec.page + '.' + id)));
+      const notes = labels.flatMap((v, i) => v < 0 ? [] : [places[i] + '在' + campusPosition(v)]);
+      routes.forEach((route, i) => {
+        if (route.some(v => v >= 0)) notes.push('路线' + (i + 1) + '从大门依次点了' +
+          route.map(v => v < 0 ? '未点' : campusPosition(v) + '（' + (places[labels.indexOf(v)] ?? '空格') + '）').join('、'));
+      });
+      return notes.length ? '孩子的图上，' + notes.join('，') + '。' : '还没摆地点。';
+    }
+    const selected = options[read(cell)];
+    return '第' + (index + 1) + '处' + (selected ? '选了“' + selected + '”。' : '还没选择。');
+  }
   if (spec?.layout === 'sorting') {
     const ink = spec.groups.flat().map(id => cells[spec.page + '.' + id]);
     if (spec.task === 'buttons') {

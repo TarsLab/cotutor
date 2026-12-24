@@ -3,20 +3,20 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { checkCampusChoice, checkCampusRecord } from './book-campus-grade.ts';
 import { gradeSorting } from './book-sorting-grade.ts';
 import { checkSharing, checkSharingChoice } from './book-sharing-grade.ts';
-import { timesMove } from '../../schema/book-operations.ts';
 import { checkTimesMove } from './book-times-grade.ts';
 import { gradeQuestions } from './book-question-grade.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
-import { operationFor, readCard } from '../../schema/book-operations.ts';
+import { campusMove, timesMove, operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -148,6 +148,10 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     const line = lines[j];
     if (line === null) { result[i] = null; return; }
     const text = line.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+    if (campusPlan(zone)?.task === 'record') {
+      if (/^\p{Script=Han}{1,3}$/u.test(text)) result[i] = text;
+      return;
+    }
     if (practice?.task === 'homes') {
       if (/^\p{Script=Han}{1,5}$/u.test(text)) result[i] = text;
       return;
@@ -318,7 +322,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone), relation = relationPlan(rule.zone), sharing = sharingLessonPlan(rule.zone);
-  const times = timesLessonPlan(rule.zone), sorting = sortingPlan(rule.zone);
+  const times = timesLessonPlan(rule.zone), sorting = sortingPlan(rule.zone), campus = campusPlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   let result!: Result;
   const proofs = new Map<string[], string>();
@@ -352,6 +356,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const read = async (): Promise<RowResult[]> => {
       const ink = (id: string) => requests.find(r => r.cell === id)!.strokes;
       const submittedInk = (id: string) => submitted.has(id) ? ink(id) : undefined;
+      if (campus && campusMove(rule.zone)) return fresh.map(({ group: [id] }) =>
+        checkCampusChoice(campus, id, ink(id), rule.answers.get(id)!));
       if (sorting) return gradeSorting(sorting, rule.answers, fresh.map(b => b.group), submittedInk,
         model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
       if (times && timesMove(rule.zone)) return fresh.map(({ group }) =>
@@ -413,6 +419,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'sachets') {
           if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };

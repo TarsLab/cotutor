@@ -3,10 +3,12 @@
  * 帮助进度，尤其不能把例题的示范记成孩子已经看过的变式答案。
  */
 import assert from 'node:assert/strict';
+import { reasoningPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { cabinX, chess, extraTreesX, fingerTip, passengerX, treeX } from '../src/schema/book-reasoning-steps.ts';
+import { cabinX, chess, extraTreesX, fingerTip, passengerX, reasoningLayoutSteps, reasoningReveal, treeX } from '../src/schema/book-reasoning-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 
@@ -94,3 +96,26 @@ for (const i of [2, 3]) {
   assert.deepEqual(revealedAnswers(ride[i], 0), [ride[0].cells[1]]);
   assert.deepEqual(demo('83-1', i), ['4 × 3 = 12（人）', '12 ÷ 2 = 6（辆）', '答：一共有 12 人，要坐 6 辆碰碰车。']);
 }
+
+// 实物图改用新稿时，第一辆已坐好，手指只经过剩下五辆。用新页自己的格号记下已讲过的量。
+const moved = { ...reasoningPlan('83-1')!, page: 888, starts: [0, 1, 3, 4], groups: [['式一', '式二', '人数', '辆数']] };
+const layout = reasoningLayoutSteps(moved, 2);
+const entry: LessonEntry = {
+  kind: 'lesson', hit: '两人一车', title: '换乘碰碰车',
+  frames: [
+    { phase: 'move', gesture: 'drag', speech: '先坐满一辆。', caption: '两人一车', ms: 0 },
+    { phase: 'group', gesture: 'swipe', speech: '从第二辆往后数。', caption: '继续数车', ms: 0,
+      counts: ['第二辆', '第三辆', '第四辆', '第五辆', '第六辆'] },
+    { phase: 'fill', speech: '正好坐满六辆。', caption: '用总人数求辆数', ms: 1200,
+      demo: ['4 × 3 = 12（人）', '12 ÷ 2 = 6（辆）', '12 人要坐 6 辆车。'] },
+  ],
+};
+const replay = renderLayout(layout, entry);
+assert.deepEqual(replay.map(f => f.action), at('83-1', 2).map(f => f.action));
+assert.equal(replay[1].counts?.[0], '第二辆');
+assert.equal(replay[2].demo?.at(-1), '12 人要坐 6 辆车。');
+const second = { ...ride[2], start: moved.starts[2] };
+assert.deepEqual(reasoningReveal(moved, second, 1), ['888.人数']);
+assert.deepEqual(reasoningReveal(moved, second, 2), ['888.式一', '888.式二', '888.人数', '888.辆数']);
+entry.frames[1].counts!.shift();
+assert.deepEqual(renderLayout(layout, entry), []);

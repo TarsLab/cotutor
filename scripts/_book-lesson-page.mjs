@@ -1,5 +1,5 @@
 /**
- * 分类整理、表内乘除法、校园导游、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
+ * 分类整理、表内乘除法、校园导游、厘米和米、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
  * 从原格或页边铅笔交整卷，再回到首页重进。只跟学的题不能出现答卷或勋章。
  */
 import assert from 'node:assert/strict';
@@ -16,11 +16,15 @@ import { sharingWriting, sharingActions } from './_book-sharing-lesson.mjs';
 import { drawCircles, timesOralRows, timesWriting } from './_book-times-lesson.mjs';
 import { timesActions } from './_book-times-actions.mjs';
 import { firstTable, sortingWriting, sortingTable, sortingActions } from './_book-sorting.mjs';
-import { campusWriting, campusActions, campusNotes } from './_book-campus.mjs';
+import { campusWriting, campusActions } from './_book-campus.mjs';
+import { distanceWriting, distanceActions, distanceNotes } from './_book-distance.mjs';
+import { observeNotes } from './_book-lesson-checks.mjs';
 
-const fixed = { ...relationWriting, ...sharingWriting, ...timesWriting, ...sortingWriting, ...campusWriting };
+const notes = { '50-2': ['山', '门', '树', '车'], ...distanceNotes };
+
+const fixed = { ...relationWriting, ...sharingWriting, ...timesWriting, ...sortingWriting, ...campusWriting, ...distanceWriting };
 const oralRows = { ...relationOralRows, ...timesOralRows };
-const actions = { ...sharingActions, ...timesActions, ...sortingActions, ...campusActions };
+const actions = { ...sharingActions, ...timesActions, ...sortingActions, ...campusActions, ...distanceActions };
 const writtenIds = (zone, ids) => ids.filter(id => !isSortingMark(zone, id));
 
 export function paperAnswers(mathPage) {
@@ -102,7 +106,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
   const pencil = zone => stage.locator('.bk-page-pencil[data-zone="' + zone + '"]');
   const board = stage.locator('.bk-board');
   const revisit = new Map();
-  let checkNotes;
+  const observations = [];
   const tap = async button => {
     await button.waitFor({ state: 'attached' });
     // 最后一页有滚动下限，向上滚到头时老师签仍可能盖住目标，试着把它放回下半屏。
@@ -190,6 +194,9 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
         await follow(zone, row, start, true);
       }
     } else if (!batch || !groups.length) await follow(zone, number(zone));
+    if (plan.notes?.length || notes[zone]) {
+      observations.push(await observeNotes({ page, stage, shot, tapBox }, q, plan, notes[zone]));
+    }
     if (!groups.length) {
       assert.equal(await pencil(zone).count(), 0);
       continue;
@@ -199,8 +206,6 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
     if (check) revisit.set(zone, check);
     await pad.locator('.bk-page-close').tap();
     await medal(zone).waitFor({ state: 'attached' });
-    if (plan.layout === 'campus' && plan.task === 'record')
-      checkNotes = await campusNotes({ page, stage, shot, tapBox }, q, plan);
   }
   await page.locator('#st-x').tap();
   await page.locator('#stage.on').waitFor({ state: 'hidden' });
@@ -216,7 +221,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
     await pad.locator('.bk-page-close').tap();
     await pad.waitFor({ state: 'detached' });
   }
-  await checkNotes?.();
+  for (const check of observations) await check();
   assert.deepEqual(failures, []);
   console.log(engine, mathPage, '跟学、答卷与重进通过');
 }

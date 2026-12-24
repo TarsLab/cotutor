@@ -62,10 +62,12 @@ const digits = {
 
 export async function writeNumber(page, pad, value) {
   const b = await pad.boundingBox();
+  // 1 米换算成 100 厘米要连写三位。按位数均分可写宽度，不能把最后一位写到格外。
+  const step = Math.min(.34, .9 / value.length);
   for (const [i, c] of [...value].entries()) {
+    const center = .5 + (i - (value.length - 1) / 2) * step;
     for (const [j, [x, y]] of digits[c].entries()) {
-      const left = value.length === 1 ? .375 : .205 + i * .34;
-      await page.mouse.move(b.x + (left + .245 * x) * b.width, b.y + (.155 + y * .69) * b.height);
+      await page.mouse.move(b.x + (center + (x - .5) * step * .72) * b.width, b.y + (.155 + y * .69) * b.height);
       if (!j) await page.mouse.down();
     }
     await page.mouse.up();

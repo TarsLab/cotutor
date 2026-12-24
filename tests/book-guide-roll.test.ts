@@ -50,7 +50,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   }
 }
 // 既有的整段页不能在重新生成索引时丢掉。新增单个页面无需在多个文件维护全册计数。
-for (const [first, last] of [[1, 54], [73, 100]])
+for (const [first, last] of [[1, 67], [73, 100]])
   for (let printed = first; printed <= last; printed++) assert.ok(pages.has(printed + 5), String(printed));
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);

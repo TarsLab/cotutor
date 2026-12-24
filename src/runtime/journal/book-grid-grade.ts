@@ -3,6 +3,7 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { checkDistance, distanceMark } from './book-distance-grade.ts';
 import { checkCampusChoice, checkCampusRecord } from './book-campus-grade.ts';
 import { gradeSorting } from './book-sorting-grade.ts';
 import { checkSharing, checkSharingChoice } from './book-sharing-grade.ts';
@@ -11,12 +12,12 @@ import { gradeQuestions } from './book-question-grade.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { checkHomes, checkPoultry, checkSachets, readCars, readClassification, readPracticeSign } from './book-practice-grade.ts';
 import { checkProducts } from './book-product-grade.ts';
-import { campusMove, timesMove, operationFor, readCard } from '../../schema/book-operations.ts';
+import { distanceMove, campusMove, timesMove, operationFor, readCard } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -72,7 +73,8 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
   const result = rows.map<string | null>(() => '?');
   const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
-  const sorting = sortingPlan(zone);
+  const sorting = sortingPlan(zone), length = lengthLessonPlan(zone);
+  const comparison = practice?.task === 'symbols' || length?.task === 'compare';
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
       result[i] = String(decodeMatch(strokes));
@@ -87,7 +89,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
     }
     const { l, r, t, b } = inkBounds(strokes);
     // 竖直的一笔可能是 1。口诀里的「二」「三」也可能每笔都水平，不能当作几个误触点。
-    const symbol = practice?.task === 'symbols' || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
+    const symbol = comparison || (relation?.model.kind === 'split' || !!sharing || !!times) && kind === 'character';
     const horizontal = (symbol || kind === 'fact' || style === 'fact' || style === 'mixed') && strokes.some(s => s.some(([x]) => Math.abs(x - s[0][0]) >= 40));
     const vertical = strokes.some(s => s.some(([, y]) => y !== s[0][1]));
     // 整行算式按整张答卷的宽度归一化，同一个字的笔高会比单格小。
@@ -156,11 +158,11 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
       if (/^\p{Script=Han}{1,5}$/u.test(text)) result[i] = text;
       return;
     }
-    if (practice?.task === 'symbols') {
+    if (comparison) {
       result[i] = readPracticeSign(text, rows[i]);
       return;
     }
-    if (practice?.task === 'lengthUnits') {
+    if (practice?.task === 'lengthUnits' || length && answerKind(zone, cells[i]) === 'unit') {
       if (/^[\p{L}]{1,4}$/u.test(text)) result[i] = text === 'm' ? '米' : text === 'cm' ? '厘米' : text;
       return;
     }
@@ -323,6 +325,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone), relation = relationPlan(rule.zone), sharing = sharingLessonPlan(rule.zone);
   const times = timesLessonPlan(rule.zone), sorting = sortingPlan(rule.zone), campus = campusPlan(rule.zone);
+  const length = lengthLessonPlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   let result!: Result;
   const proofs = new Map<string[], string>();
@@ -356,6 +359,11 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const read = async (): Promise<RowResult[]> => {
       const ink = (id: string) => requests.find(r => r.cell === id)!.strokes;
       const submittedInk = (id: string) => submitted.has(id) ? ink(id) : undefined;
+      if (length && distanceMove(rule.zone)) {
+        const ids = [...rule.answers.keys()];
+        return fresh.map(({ group: [id] }) => checkDistance(id,
+          distanceMark(length.task, ids.indexOf(id), ink(id))?.value, rule.answers.get(id)!));
+      }
       if (campus && campusMove(rule.zone)) return fresh.map(({ group: [id] }) =>
         checkCampusChoice(campus, id, ink(id), rule.answers.get(id)!));
       if (sorting) return gradeSorting(sorting, rule.answers, fresh.map(b => b.group), submittedInk,
@@ -419,6 +427,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       return fresh.map(({ group }) => {
         if (group.some(id => byCell.get(id) === null)) return { verdict: 'unavailable' };
         const values = group.map(id => byCell.get(id) ?? undefined);
+        if (length) return checkDistance(group[0], values[0], rule.answers.get(group[0])!);
         if (campus) return checkCampusRecord(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'homes') return checkHomes(group, values, group.map(id => rule.answers.get(id)!));
         if (practice?.task === 'sachets') {

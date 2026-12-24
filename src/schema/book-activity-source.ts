@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
 import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
@@ -91,6 +92,9 @@ export const PaperOperationSchema = z.discriminatedUnion('kind', [
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
+    groups: z.array(z.array(name).min(1).max(6)).max(3), notes: z.array(name).min(1).max(10).optional(),
+    fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) }),
   z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
     groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),
     fields: z.array(z.array(z.int().min(0).max(9)).max(4)).min(1).max(8) }),
@@ -145,8 +149,9 @@ export type GuideActivity = z.infer<typeof GuideActivitySchema>;
 type Item = Pick<Zone, 'kind' | 'regions' | 'teacher' | 'explanation'>;
 
 // 各单元用自己的表描述逐问格序。校验时只需每组格数、主讲映射和印在书上的格数。
-function lessonLayout(a: GuideActivity) {
-  switch (a.layout) {
+export function lessonLayout(a?: GuideActivity) {
+  switch (a?.layout) {
+    case 'lengthLesson': return distanceLayouts[a.task];
     case 'campus': return campusLayouts[a.task];
     case 'sharingLesson': return sharingLayouts[a.task];
     case 'sorting': {
@@ -175,10 +180,11 @@ export function activityProblems(q: Item): string[] {
     starts.some(s => !s.hit || !teaching.parts.some(p => p.hit === s.hit)))
     errors.push('主讲起点、作答映射和逐问备课没有一一对应');
   const ids = a.groups.flat(), used = new Set(a.fields.flat());
-  if (a.layout === 'campus') {
+  if (a.layout === 'campus' || a.layout === 'lengthLesson') {
     const notes = a.notes ?? [];
-    if ((a.task === 'record') !== !!a.notes || new Set(notes).size !== notes.length ||
-        notes.some(id => !isBookCellName(id) || ids.includes(id))) errors.push('校园观察记录应与交卷格分开');
+    const needed = a.layout === 'lengthLesson' ? distanceLayouts[a.task].notes : a.task === 'record' ? 4 : 0;
+    if (notes.length !== needed || new Set(notes).size !== notes.length ||
+        notes.some(id => !isBookCellName(id) || ids.includes(id))) errors.push('实地观察记录应与交卷格分开');
   }
   if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');
   const layout = lessonLayout(a);

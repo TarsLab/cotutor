@@ -7,18 +7,32 @@ import type { HandInPaper } from '../../schema/index.ts';
 type Context = CanvasRenderingContext2D;
 type Layer = { rect: DOMRect; paint(ctx: Context): void };
 
-// 只绘卷面里的几何图形和原笔。复用每个图元的变换，保留琴键分组、方格和书写格各自的坐标系。
+// 保留图元到屏幕的变换。转动的图尺每个刻度都有自己的原点，数字和刻度线要一起转。
 function vector(ctx: Context, svg: SVGSVGElement) {
-  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path')) {
+  for (const el of svg.querySelectorAll<SVGGraphicsElement>('rect,path,ellipse,circle,text')) {
     const m = el.getScreenCTM();
     if (!m) continue;
     const path = new Path2D(el.getAttribute('d') ?? '');
     if (el instanceof SVGRectElement) {
       path.roundRect(el.x.baseVal.value, el.y.baseVal.value, el.width.baseVal.value, el.height.baseVal.value, el.rx.baseVal.value);
+    } else if (el instanceof SVGCircleElement) {
+      path.arc(el.cx.baseVal.value, el.cy.baseVal.value, el.r.baseVal.value, 0, Math.PI * 2);
+    } else if (el instanceof SVGEllipseElement) {
+      path.ellipse(el.cx.baseVal.value, el.cy.baseVal.value, el.rx.baseVal.value, el.ry.baseVal.value, 0, 0, Math.PI * 2);
     }
     ctx.save();
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-    const fill = el.getAttribute('fill'), stroke = el.getAttribute('stroke');
+    if (el instanceof SVGTextElement) {
+      const style = getComputedStyle(el);
+      ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+      ctx.textAlign = style.textAnchor === 'middle' ? 'center' : style.textAnchor === 'end' ? 'right' : 'left';
+      ctx.fillStyle = style.fill;
+      ctx.fillText(el.textContent ?? '', Number(el.getAttribute('x')), Number(el.getAttribute('y')));
+      ctx.restore();
+      continue;
+    }
+    const fill = el.getAttribute('fill') ?? (el instanceof SVGEllipseElement || el instanceof SVGCircleElement ? getComputedStyle(el).fill : null);
+    const stroke = el.getAttribute('stroke');
     if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(path); }
     if (stroke) {
       ctx.lineWidth = Number(el.getAttribute('stroke-width')) || 1;
@@ -34,7 +48,7 @@ function vector(ctx: Context, svg: SVGSVGElement) {
 function blank(ctx: Context, el: SVGSVGElement, { x, y, width: w, height: h }: DOMRect) {
   if (el.closest('.bk-lesson-gap,.bk-division-gap,.bk-grid-answers,.bk-study-line,.bk-product-line,.bk-practice-chart')) return;
   ctx.strokeStyle = '#7b9094'; ctx.lineWidth = 1.5;
-  const circle = el.closest('.bk-practice-sum button:nth-child(2),.bk-practice-symbols,.bk-times-op,[data-task=operators] .bk-division-matrix,.bk-relation-split button:nth-child(2)');
+  const circle = el.closest('.bk-practice-sum button:nth-child(2),.bk-practice-symbols,.bk-distance-compare,.bk-times-op,[data-task=operators] .bk-division-matrix,.bk-relation-split button:nth-child(2)');
   const box = circle || el.closest('.bk-track-marks,.bk-page-equations,.bk-lesson-equation,[data-zone="79-1.4"],.bk-basket-task,' +
     '.bk-quotients[data-result=true],.bk-division-model,.bk-division-missing,.bk-division-machines,.bk-lesson-flower');
   if (box && !el.closest('.bk-division-line')) {
@@ -62,7 +76,9 @@ function paperLayers(root: HTMLElement) {
   function visit(node: Node) {
     if (node instanceof Text) {
       if (!node.data.trim()) return;
-      const style = getComputedStyle(node.parentElement!);
+      const parent = node.parentElement!;
+      // 量边按钮也是格名。交卷图不画按钮底色，沿用这一行的字色，避免选中时白字落在白底上。
+      const style = getComputedStyle(parent.matches('button[data-measure]') ? parent.parentElement! : parent);
       range.selectNodeContents(node);
       if (range.getClientRects().length <= 1) {
         letters(layers, style, range.getBoundingClientRect(), node.data);

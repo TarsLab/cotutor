@@ -3,7 +3,7 @@
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
 import { practiceExpressions, matchExpressions, lengthScenes, symbolPairs, mixedExpressions } from '../../schema/book-practice.ts';
-import { campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { triangleCells } from '../../schema/book-study.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
@@ -30,7 +30,7 @@ const labels = {
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
   const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
   const study = studyPlan(zone)?.task, practice = practicePlan(zone)?.task;
-  const times = timesLessonPlan(zone);
+  const times = timesLessonPlan(zone), length = lengthLessonPlan(zone);
   const quantity = times ?? sharingLessonPlan(zone) ?? relationPlan(zone) ?? sortingPlan(zone);
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
@@ -98,8 +98,8 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     }
     const what = campusPlan(zone)?.task === 'record' ? '记录单里手写的方向字，照抄原字，不根据题目补全或纠错'
       : practice === 'homes' ? '只抄格中手写汉字，重复也照抄，不按图推断方向'
-      : practice === 'symbols' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
-      : practice === 'lengthUnits' ? '只抄手写的长度单位，保留原字和字母，不补字'
+      : practice === 'symbols' || length?.task === 'compare' ? '只抄一个手写符号，尖角向左为＜，向右为＞，两横为＝，保留原方向'
+      : practice === 'lengthUnits' || length && kind === 'unit' ? '只抄手写的长度单位，保留原字和字母，不补字'
       : times && kind === 'fact' ? '只抄口诀空内的手写部分，不补印好的字'
       : quantity && kind === 'digits' ? '手写数字，若带单位一并抄写'
       : (practice === 'sachets' || quantity) && kind === 'character' ? '手写运算符，保留原符号'

@@ -3,6 +3,8 @@
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
 import { answerRegion } from '../../schema/book-reasoning.ts';
+import { distanceMark } from '../journal/book-distance-grade.ts';
+import { distanceQuestions } from '../../schema/book-distance-material.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
@@ -242,6 +244,19 @@ const checks: Record<string, string> = {
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
+  if (spec?.layout === 'lengthLesson') {
+    const ids = spec.groups.flat().map(id => spec.page + '.' + id);
+    const index = ids.indexOf(cell);
+    if (index < 0) return '';
+    const question = distanceQuestions[spec.task]?.[index]?.ask;
+    const where = question ? '正在看“' + question + '”。' : '第' + (index + 1) + '处。';
+    const mark = distanceMark(spec.task, index, cells[cell]);
+    if (mark) return where + '孩子' + (mark.detail ?? '选了“' + mark.value + '”') + '。';
+    const kind = answerKind(zone, cell);
+    if (kind === 'unit') return where + '正在填长度单位。';
+    if (kind === 'character') return where + '正在比较两边的长度。';
+    return where;
+  }
   if (spec?.layout === 'campus') {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);

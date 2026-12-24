@@ -15,6 +15,7 @@ import { MultiplesIllustration } from './book-multiples-picture.tsx';
 import { ReasoningIllustration } from './book-reasoning-picture.tsx';
 import { StudyIllustration } from './book-study-guide.tsx';
 import { ReviewIllustration } from './book-review-picture.tsx';
+import { DistanceIllustration } from './book-distance-lesson.tsx';
 import { CampusIllustration } from './book-campus-lesson.tsx';
 import { SortingIllustration } from './book-sorting-lesson.tsx';
 import { TimesLessonIllustration } from './book-times-lesson.tsx';
@@ -201,6 +202,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   // 连续添组时，先收完手势，等当前句结束再露出落点的数。-1 表示还没碰到第一件实物。
   const progress = { step: frame.step, fraction: finished ? 1 : preview ?? -1 };
   if (picture.kind === 'review') return <ReviewIllustration picture={picture} {...progress}/>;
+  if (picture.kind === 'distance') return <DistanceIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'campus') return <CampusIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'sorting') return <SortingIllustration picture={picture} {...progress} demo={!!frame.demo}/>;
   if (picture.kind === 'timesLesson') return <TimesLessonIllustration picture={picture} {...progress} demo={!!frame.demo}/>;

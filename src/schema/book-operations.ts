@@ -4,7 +4,8 @@
  */
 import { timesOperation } from './book-times-tasks.ts';
 import { sortingOperation, sortingMark } from './book-sorting-tasks.ts';
-import { campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
+import { distanceOperation } from './book-distance-tasks.ts';
+import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
 import { reviewCards, reviewPlan, type ReviewQuestion } from './book-review.ts';
 
@@ -29,12 +30,16 @@ export function isSortingMark(zone: string, cell: string) {
   const i = p.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
   return i >= 0 && sortingMark(p.task, i);
 }
+export function distanceMove(zone: string) {
+  const p = lengthLessonPlan(zone);
+  return p && distanceOperation(p.task);
+}
 export function campusMove(zone: string) {
   const p = campusPlan(zone);
   return p && p.extra ? p.task : undefined;
 }
 export const operationPaper = (zone: string) =>
-  !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone) || !!sortingMove(zone) || !!campusMove(zone);
+  !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone) || !!sortingMove(zone) || !!campusMove(zone) || !!distanceMove(zone);
 
 type Grid = { cols: number; rows: number };
 export function cutInk(cuts: Cut[], grid: Grid = splitGrid): OperationInk {

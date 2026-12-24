@@ -1,0 +1,50 @@
+/* 量尺题答卷。图尺与线在同一张图里，点位按钮按图内坐标排，转屏不改单位长度。 */
+.bk-distance-paper { color:#143e50; gap:clamp(10px,1.8vh,24px); --picture-size:min(28vh,11em); }
+.bk-distance-paper .bk-lesson-picture { margin-block:0; }
+.bk-lesson-paper:is([data-task=tools],[data-task=longest]) .bk-distance-paper { --picture-size:min(35vh,15em); }
+.bk-lesson-paper[data-task=bench] .bk-distance-item { --picture-size:min(14vh,6em); }
+.bk-distance-question,.bk-distance-options,.bk-distance-fill,.bk-distance-row {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4em;
+}
+.bk-distance-fill { gap:.22em; }
+.bk-distance-row { column-gap:1.7em; }
+.bk-distance-question { border-bottom:1px solid #d3e1e2; padding-block:.14em .56em; column-gap:.8em; }
+.bk-distance-paper :where(button:not(.bk-blank-target,[data-point])) {
+  border:1.5px solid #93b6b6; border-radius:.46em; padding:.26em .58em; background:#fff;
+  min-height:max(44px,1.96em); min-width:44px; color:inherit; font:inherit; cursor:pointer;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.bk-distance-paper :where(button:not(.bk-blank-target))[aria-pressed=true] {
+  background:#116f71; border-color:#116f71; color:white;
+}
+.bk-distance-paper [data-focus=true] { outline:3px solid #128779; outline-offset:2px; }
+.bk-distance-paper button:disabled { opacity:.58; }
+.bk-distance-paper small { display:block; font-size:.8em; margin-top:.24em; }
+.bk-distance-checks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); justify-items:center; gap:.46em; }
+.bk-distance-item { display:grid; width:100%; grid-template-columns:minmax(0,1fr); justify-items:center; align-items:center; grid-template-rows:7em auto auto; gap:.5em; }
+.bk-distance-check { display:flex; align-items:center; gap:.4em; }
+.bk-distance-check span { display:inline-block; border:1px solid; width:1.15em; height:1.15em; line-height:1.1; }
+.bk-distance-compare { display:grid; justify-items:center; gap:.9em; }
+.bk-distance-compare .bk-distance-fill { width:100%; display:grid; grid-template-columns:1fr auto 1fr; text-align:left; gap:.5em; }
+.bk-distance-compare .bk-distance-fill span:first-child { text-align:right; }
+.bk-distance-compare .bk-blank-target { width:var(--blank); border-radius:50%; box-shadow:inset 0 0 0 1px #69828b; }
+.bk-distance-map,.bk-distance-dots { display:block; width:min(100%,32em); margin:auto; }
+.bk-distance-shapes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.1em; }
+.bk-distance-shape { display:grid; grid-template-columns:minmax(0,1fr); gap:.33em; }
+.bk-distance-shape > svg { display:block; width:100%; }
+.bk-distance-shape .bk-blank-target { width:var(--blank); }
+.bk-distance-dots { position:relative; }
+.bk-distance-dots svg { display:block; width:100%; }
+.bk-distance-dots button {
+  position:absolute; transform:translate(-50%,-50%); width:7.2%; height:52%;
+  border:0; padding:0; background:transparent; border-radius:.4em; cursor:crosshair;
+  touch-action:none; -webkit-tap-highlight-color:transparent;
+}
+.bk-distance-dots[data-boat=true] button { width:15%; height:32%; }
+.bk-distance-dots button:focus-visible { outline:2px solid #128779; }
+@media (max-width:635px) {
+  .bk-distance-shapes { grid-template-columns:minmax(0,1fr); }
+  .bk-distance-item .bk-distance-check { padding-inline:.28em; flex-wrap:wrap; justify-content:center; }
+  .bk-distance-checks { font-size:.9em; gap:.18em; }
+  .bk-distance-checks > button { padding-inline:.28em; gap:.2em; }
+}

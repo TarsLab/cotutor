@@ -4,7 +4,7 @@
  */
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
-import { operationFor, readCuts } from '../../schema/book-operations.ts';
+import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { reflectionEntries } from '../../schema/book-relation-steps.ts';
@@ -43,7 +43,8 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     const plan = bookPlan(zone);
     if (!plan || !usesFullPaper(plan.layout) && plan.layout !== 'reasoning') return [];
     return printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
-      checkbox: sharingOperation(zone) === 'check', lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' }));
+      checkbox: sharingOperation(zone) === 'check' || distanceMove(zone) === 'check',
+      lengthUnit: plan.layout === 'lengthLesson' ? answerKind(zone, id) === 'unit' : plan.layout === 'practice' && plan.task === 'lengthUnits' }));
   });
   if (!lines.length && !blanks.length) return cells;
   const byId = new Map<string, WritingCell>(cells.map(cell => [cell.id, cell]));

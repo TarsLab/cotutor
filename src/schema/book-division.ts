@@ -23,7 +23,7 @@ export function questionName(zone: string) {
   if (plan?.layout === 'relations' && plan.model.kind === 'contrast') return '想一想';
   if (plan?.layout === 'relations' && plan.model.kind === 'reflection')
     return plan.model.subject === 'campus' ? '成长小档案' : '自我评价';
-  if (plan?.layout === 'campus' && plan.kind === 'column') return plan.method;
+  if ((plan?.layout === 'lengthLesson' || plan?.layout === 'campus') && plan.kind === 'column') return plan.method;
   if (plan?.layout === 'sorting') {
     if (plan.task === 'life') return '说一说';
     if (plan.task === 'pairs') return '例3续';

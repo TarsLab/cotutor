@@ -138,6 +138,11 @@ async function checkPaper(page, zone, request, grade) {
     const [l, t, r, b] = box;
     assert.ok(0 <= l && l < r && r <= 1000 && 0 <= t && t < b && b <= 1000, cell + ' 书写区越界');
     const w = (r - l) * img.width / 1000, h = (b - t) * img.height / 1000;
+    if (zone === '66-3') {
+      // 卷面没有量尺按钮的底色，正在量的那条边的名字也要能在格子左侧读到。
+      const side = inkCount(l * img.width / 1000 - 1.5 * w, t * img.height / 1000 + .1 * h, 1.4 * w, .8 * h);
+      assert.ok(side > 100, cell + ' 交卷图缺少对应的边名');
+    }
     // 略过四周框线，不能把题面上的下划线当成孩子写的答案。
     const ink = inkCount(l * img.width / 1000 + .08 * w, t * img.height / 1000 + .08 * h, .84 * w, .84 * h);
     assert.equal(ink >= 4, ids.includes(cell) || grade.passed.includes(cell), cell + ' 与手写内容不符，墨迹像素 ' + ink);

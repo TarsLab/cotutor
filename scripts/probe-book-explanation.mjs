@@ -14,6 +14,7 @@
  * 第 30～33、35～38、40、41、46～48 页验平均分、选图、算式与连线。只跟学的栏目转屏保留示范，操作题重进保留选择。
  * 第 43～45、99 页验分组、比较价格、仿写、按算式提问和自拟问题，第 100 页逐个点选自评入口。--batch 跳过可交卷题的跟学。
  * 第 49～54 页验方向牌、校园略图、导游路线、读图和逐项自评。第 50 页另验四处校园观察的普通书写与重进。
+ * 第 55～67 页验图尺量长、比画长度、连点、画线、勾选和单位，实测数据在原书写入并重进。
  * 第 75 页验题面滚动、末格避让、转屏、三八错一式、四八漏数轴和订正。加 --direct-75 从原书空格直接写，
  * Chromium 不加 --ink-http 时会先按住提问、松手立即交卷，检查没听过跟学也能播放第一句讲评。
  * 第 86～90 页加 --batch 跳过可交卷题的跟学，检查整张表、分割线、算式卡和开放提问。
@@ -39,6 +40,7 @@ import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
 import { paperAnswers, probeLessonPage } from './_book-lesson-page.mjs';
 import { activities } from '../src/schema/book-activity-data.ts';
+import { lessonLayout } from '../src/schema/book-activity-source.ts';
 import { pageAnswers, probePage76 } from './_book-page76.mjs';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { bookReadTexts, zoneBlocks } from '../src/chalk/kit/book.ts';
@@ -54,7 +56,7 @@ const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
 const plans = Object.values(activities);
 const lessonPages = [...new Set(plans.map(p => p.page - 5))].filter(n => n !== 76).sort((a, b) => a - b);
-const wholePage = plans.some(p => p.page - 5 === mathPage && ['relations', 'sharingLesson', 'timesLesson', 'sorting', 'campus'].includes(p.layout));
+const wholePage = plans.some(p => p.page - 5 === mathPage && lessonLayout(p));
 if (opt('--lesson-page') && (!squares || !lessonPages.includes(mathPage))) throw new Error('--squares --lesson-page ' + lessonPages.join('|'));
 if (process.argv.includes('--retry-42') && mathPage !== 42) throw new Error('--retry-42 需要和 --squares --lesson-page 42 一起用');
 if (process.argv.includes('--direct-75') && mathPage !== 75) throw new Error('--direct-75 需要和 --squares --lesson-page 75 一起用');

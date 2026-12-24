@@ -3,25 +3,11 @@
  * 自己校园里的四项观察走普通写字格，和整卷里的七个方向分别检查。
  */
 import assert from 'node:assert/strict';
-import { writeLine } from './_book-squares.mjs';
+import { rowChoices } from './_book-lesson-checks.mjs';
 
 export const campusWriting = { '50-2': ['南', '西', '东', '北', '南', '西', '东'] };
 
-function questions(values) {
-  return async pad => {
-    const rows = pad.locator('.bk-campus-question');
-    assert.equal(await rows.count(), values.length);
-    for (const [i, n] of values.entries()) {
-      const options = rows.nth(i).locator('[data-option]');
-      if (!i) await options.nth(n ? 0 : 1).tap();
-      await options.nth(n).tap();
-    }
-    return async () => {
-      const answers = rows.locator('[data-option][aria-pressed=true]');
-      assert.deepEqual(await answers.evaluateAll(nodes => nodes.map(el => +el.dataset.option)), values);
-    };
-  };
-}
+const questions = values => rowChoices('.bk-campus-question', values);
 
 function cards(sides, words, south = []) {
   return async pad => {
@@ -84,26 +70,3 @@ export const campusActions = {
   '53-2': questions([0, 1, 1, 0]),
   '54-1': questions([1, 0, 1, 1, 0, 1]),
 };
-
-export async function campusNotes({ page, stage, shot, tapBox }, q, plan) {
-  const pad = stage.locator('.bk-pad-grid');
-  const strokes = id => stage.locator('.bk-cells path[data-cell="' + plan.page + '.' + id + '"]');
-  const paths = () => Promise.all(plan.notes.map(id => strokes(id).evaluateAll(els => els.map(el => el.getAttribute('d')))));
-  assert.equal(plan.notes.length, 4);
-  for (const [i, id] of plan.notes.entries()) {
-    await tapBox(q.regions.find(r => r.id === id).box, false);
-    await pad.waitFor();
-    assert.equal(await stage.locator('.bk-lesson-paper').count(), 0, '校园观察保留在原书自由书写');
-    await writeLine(page, pad, await pad.boundingBox(), ['山', '门', '树', '车'][i]);
-    await stage.locator('.bk-pad-btns .pri').tap();
-    await strokes(id).first().waitFor({ state: 'attached' });
-    // 放好后可能自动挪到右边的空，再从原图点下一处。
-    if (await pad.isVisible()) await stage.locator('.bk-pad-x').tap();
-  }
-  await shot('50-2-校园观察');
-  const original = await paths();
-  return async () => {
-    await strokes(plan.notes.at(-1)).first().waitFor({ state: 'attached' });
-    assert.deepEqual(await paths(), original, '重进后仍保留书上的四处自由笔迹');
-  };
-}

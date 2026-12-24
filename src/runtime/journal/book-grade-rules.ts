@@ -3,6 +3,7 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { answerRegion } from '../../schema/book-reasoning.ts';
+import { distanceAnswers } from './book-distance-grade.ts';
 import { campusAnswers } from './book-campus-grade.ts';
 import { sortingAnswers } from './book-sorting-grade.ts';
 import { timesAnswers } from './book-times-grade.ts';
@@ -15,9 +16,9 @@ import { operationPaper, isSortingMark } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { usesFullPaper, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
-import { activityProblems } from '../../schema/book-activity-source.ts';
+import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
 import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
@@ -59,7 +60,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
   }
   const practice = practicePlan(zone);
-  if (practice || campusPlan(zone) || sortingPlan(zone) || relationPlan(zone) || sharingLessonPlan(zone) || timesLessonPlan(zone)) {
+  if (practice || lessonLayout(bookPlan(zone))) {
     const missing = rows.flat().filter(id => !passed.includes(id));
     if (sharingOperation(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
     if (practice?.task === 'matchFacts') {
@@ -227,7 +228,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (campusPlan(zone) || sortingPlan(zone) || timesLessonPlan(zone) || sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (lessonLayout(bookPlan(zone)) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -243,6 +244,9 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
+  const length = lengthLessonPlan(zone);
+  if (length) return length.groups.map(row => answerKind(zone, row[0]) === 'unit' ||
+    ['meter', 'cut', 'recall'].includes(length.task) ? 'wide' : 'square');
   const campus = campusPlan(zone);
   if (campus) return campus.groups.map(() => 'square');
   const sorting = sortingPlan(zone);
@@ -375,6 +379,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
   switch (config.layout) {
+    case 'lengthLesson': return checked(distanceAnswers(config, writes()));
     case 'campus': return checked(campusAnswers(config, writes()));
     case 'sorting': return checked(sortingAnswers(config, writes()));
     case 'timesLesson': return checked(timesAnswers(config, writes()));

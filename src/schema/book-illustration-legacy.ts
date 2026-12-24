@@ -33,6 +33,10 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (activity.layout === 'campus' && !activity.material && !activity.clueAnswers &&
+      old?.layout === 'campus' && old.task === activity.task)
+    return { ...activity, material: old.material,
+      ...(old.task === 'clues' && { clueAnswers: ['北', '还得核对', '还要看别的时候', '再用指南针核对'] }) };
   if (activity.layout === 'sorting' && !activity.material && old?.layout === 'sorting' && old.task === activity.task)
     return { ...activity, material: old.material };
   if (activity.layout === 'sharingLesson' && !activity.material && old?.layout === 'sharingLesson' && old.task === activity.task)

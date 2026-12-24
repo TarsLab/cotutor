@@ -29,7 +29,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -81,7 +81,7 @@ try {
   const lines = async (pin = {}) => {
     const res = await get('lines', { b, p: String(page), summary: '1', ...pin });
     assert.equal(res.status, 200);
-    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"measureUnits":|"answerUnits":/);
+    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"clueAnswers":|"measureUnits":|"answerUnits":/);
     return res.json;
   };
   const install = async minimum => {
@@ -104,6 +104,14 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 47) {
+    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'facing');
+    const a = original.teacher.activity, { material } = a;
+    delete a.material;
+    assert.throws(() => checkGuideRelease({ content }), /第 47 版起须在题稿中给齐/);
+    assert.equal(checkGuideRelease({ content: { ...content, revision: 46 } }), '0.6.4');
+    a.material = material;
+  }
   if (content.revision >= 46) {
     const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === 'sorting');
     const a = original.teacher.activity, { material } = a;
@@ -160,6 +168,15 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const clues = added.find(({ copy }) => copy.teacher.activity.layout === 'campus' && copy.teacher.activity.task === 'clues');
+  if (clues) {
+    // 选项换序时，教师稿仍按文字判。副本缺少判断依据要在安装前拦下。
+    const a = clues.copy.teacher.activity, { clueAnswers } = a;
+    delete a.clueAnswers;
+    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    a.clueAnswers = clueAnswers;
+    for (const item of a.material.items) item.options.reverse();
+  }
   const buttons = added.find(({ copy }) => copy.teacher.activity.layout === 'sorting' && copy.teacher.activity.task === 'buttons');
   if (buttons) {
     // 对调两个圆扣盒，逐盒移动时也交换对应的两句跟学。原题的落点不能用于副本。
@@ -212,7 +229,7 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if ([buttons, measure, houses, fruit].some(item => item?.copy === copy))
+    if ([buttons, measure, houses, fruit, clues].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
@@ -245,7 +262,7 @@ try {
   await update({ t: 'cell', id: work, strokes: [] });
   await update({ t: 'cell', id: work, strokes: pen });
   assert.deepEqual((await all())[zone].passed, [], '擦掉再写回原算式，不能复活旧凭据');
-  async function checkConnections({ page: p, copy, original }, before, after) {
+  async function checkConnections({ page: p, copy, original }, before, after, count = 4) {
     const id = b + '#' + p;
     await update({ t: 'act', act: { k: '翻', page: {
       kind: 'book', id, src: b, title: '同页连线', layout: 'math', pages: [p],
@@ -254,7 +271,7 @@ try {
     const { activities, revision } = pages.get(p);
     const connect = async (zone, choices) => {
       const submissions = activities[zone].groups.flat().map((cell, i) => ({
-        cell: p + '.' + cell, strokes: encodeMatch(choices[i], 4),
+        cell: p + '.' + cell, strokes: encodeMatch(choices[i], count),
       }));
       for (const item of submissions) await update({ t: 'cell', id: item.cell, strokes: item.strokes });
       const res = await grade(revision, { zone, base: id }, { submissions });
@@ -265,6 +282,7 @@ try {
     assert.equal(await connect(copy.id, before), false);
     assert.equal(await connect(copy.id, after), true);
   }
+  if (clues) await checkConnections(clues, [0, 1, 1, 0], [1, 0, 0, 1], 2);
   if (buttons) await checkConnections(buttons,
     [1, 2, 2, 3, 2, 0, 0, 1, 0, 1, 2, 3, 1, 1, 0, 2, 1, 3],
     [1, 3, 3, 2, 3, 0, 0, 1, 0, 1, 3, 2, 1, 1, 0, 3, 1, 2]);

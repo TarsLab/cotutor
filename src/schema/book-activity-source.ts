@@ -3,6 +3,7 @@
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
+import { validCampusMaterial } from './book-campus-source.ts';
 import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
 import { pairFields, validSortingMaterial } from './book-sorting-source.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
@@ -139,8 +140,11 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: z.array(z.array(name).min(1).max(7)).max(3), notes: z.array(name).min(1).max(10).optional(),
     fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) }),
   z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
+    material: z.record(z.string(), z.unknown()).optional(), clueAnswers: z.array(z.string().min(1).max(14)).length(4).optional(),
     groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),
-    fields: z.array(z.array(z.int().min(0).max(9)).max(4)).min(1).max(8) }),
+    fields: z.array(z.array(z.int().min(0).max(9)).max(4)).min(1).max(8) })
+    .refine(a => a.material === undefined ? a.clueAnswers === undefined : validCampusMaterial(a.task, a.material, a.clueAnswers),
+      '校园小导游的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('sorting'), task: z.enum(sortingTasks),
     material: z.record(z.string(), z.unknown()).optional(),
     groups: z.array(z.array(name).min(1).max(18)).max(4),

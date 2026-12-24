@@ -9,7 +9,7 @@ import { distanceQuestions, fitObjects } from '../../schema/book-distance-materi
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
-import { campusPosition, places } from '../../schema/book-campus-material.ts';
+import { bodyLabels, campusPosition } from '../../schema/book-campus-material.ts';
 import { sharingBoard } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
@@ -280,15 +280,16 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);
     if (index < 0) return '';
-    if (spec.task === 'record') return index < 3 ? '正在填面向北时的' + ['后面', '左面', '右面'][index] + '。'
+    if (spec.task === 'record') return index < 3 ? '正在填面向' + spec.material.facing + '时的' + bodyLabels[index + 1] + '。'
       : '正在填第' + (index < 5 ? '一' : '二') + '对相对的方向，两对都可以交换顺序。';
-    const options = campusOptions(spec.task, index);
+    const options = campusOptions(spec, index);
     const read = (id: string) => decodeMatch(cells[id], options.length);
     if (spec.task === 'plan') {
+      const { places } = spec.material;
       const [labels, ...routes] = spec.groups.map(row => row.map(id => read(spec.page + '.' + id)));
       const notes = labels.flatMap((v, i) => v < 0 ? [] : [places[i] + '在' + campusPosition(v)]);
       routes.forEach((route, i) => {
-        if (route.some(v => v >= 0)) notes.push('路线' + (i + 1) + '从大门依次点了' +
+        if (route.some(v => v >= 0)) notes.push('路线' + (i + 1) + '从' + places[0] + '依次点了' +
           route.map(v => v < 0 ? '未点' : campusPosition(v) + '（' + (places[labels.indexOf(v)] ?? '空格') + '）').join('、'));
       });
       return notes.length ? '孩子的图上，' + notes.join('，') + '。' : '还没摆地点。';

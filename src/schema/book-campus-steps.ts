@@ -1,23 +1,27 @@
 /**
- * 校园小导游逐问跟学。校园地图的北固定在上方，人物转向时改变的是他的左右。
- * 纸牌转动时，人留在原地。地点移动与方向牌转动都用教具上的真实起落点。
+ * 小导游的逐问画面。转身时校园图不动，转牌时人不动。
+ * 地点和路线用地图上的同一组下标，手势与已经揭示的格子都从本题推算。
  */
 import type { CampusPlan } from './book-activity.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
-import { campusMap, places } from './book-campus-material.ts';
+import {
+  bearing, bodyOrder, directions, facingTurns, fillCard, needleDirection, quarter, recordPairs, sideOf, siteAt, sunDirection,
+} from './book-campus-material.ts';
+import type { CampusData, CampusMaterial, CampusSite } from './book-campus-source.ts';
 import { campusAt, cardAt, center, crossAt } from './book-campus-points.ts';
 import { drag, swipe, tap, type Action } from './book-lesson-story.ts';
 import { enquiry, type Enquiry } from './book-campus-enquiry.ts';
 
-type Walk = { view: 'walk'; path: number[]; placement: boolean };
-type Turn = { view: 'turn'; turns: number[]; hand?: number };
+type Walk = { view: 'walk'; sites: CampusSite[]; path: number[]; placement: boolean };
+type Turn = { view: 'turn'; sites: CampusSite[]; turns: number[]; hand?: number };
 type Body = { view: 'body'; face: number; targets: number[]; sun: boolean };
-type Card = { view: 'card'; tops: number[]; known: number[]; targets: number[]; spin?: number; observer?: boolean };
-type Tool = { view: 'tool'; compass: boolean };
+type Card = { view: 'card'; tops: number[]; known: number[]; targets: number[]; spin?: number; observer?: string };
+type Tool = { view: 'tool'; compass: boolean; event: string; needle: number };
 export type CampusPicture = { kind: 'campus' } & (Walk | Turn | Body | Card | Tool | Enquiry);
 
-function walk(path: number[], placement = false) {
-  const result = layout({ kind: 'campus', view: 'walk', path, placement });
+function walk(sites: CampusSite[], names: string[], placement = false) {
+  const path = names.map(name => siteAt(sites, name));
+  const result = layout({ kind: 'campus', view: 'walk', sites, path, placement });
   if (placement || path.length === 1) {
     for (const place of path) result.add('move', tap(...campusAt(place)));
   } else {
@@ -27,15 +31,17 @@ function walk(path: number[], placement = false) {
   return result;
 }
 
-function facing(i: number) {
-  if (!i) return walk([gate, yard, school]);
-  if (i === 5) return walk([yard, school]);
-  const hand = i === 2 ? 0 : i === 3 ? 1 : undefined;
-  const turns = hand === undefined ? [0, 1, -1] : [0, hand ? -1 : 1];
-  const result = layout({ kind: 'campus', view: 'turn', turns, hand });
-  const side = (turn: number) => crossAt((turn + 4) % 4, 75);
+function facing(m: CampusMaterial['facing'], i: number) {
+  const { sites, start, at, aim } = m;
+  if (!i) return walk(sites, [start, at, aim]);
+  if (i === 5) return walk(sites, [at, aim]);
+  const leftRight = facingTurns(m), current = leftRight[i - 2];
+  const initial = bearing(sites, at, aim);
+  const turns = [initial, ...(current ? [current.turn] : leftRight.map(t => t.turn))];
+  const result = layout({ kind: 'campus', view: 'turn', sites, turns, hand: current?.hand });
+  const side = (turn: number) => crossAt(quarter(turn), 75);
   for (let j = 1; j < turns.length; j++) result.add('turn', drag(side(turns[j - 1]), side(turns[j])));
-  if (hand !== undefined) result.add('ready', tap(...crossAt(0, 65)));
+  if (current) result.add('ready', tap(...crossAt(initial, 65)));
   result.show();
   return result;
 }
@@ -47,11 +53,12 @@ function body(face: number, targets: number[], sun = false) {
   return result;
 }
 
-function sunrise(i: number) {
-  if (i === 1) return body(1, [1], true);
-  if (i === 2) return body(1, [3, 0, 2]);
-  const result = layout({ kind: 'campus', view: 'tool', compass: !!i });
-  if (i) result.add('swipe', swipe([400, 68], [400, 272]));
+function sunrise(m: CampusMaterial['sunrise'], i: number) {
+  const face = sunDirection(m), needle = needleDirection(m);
+  if (i === 1) return body(face, [face], true);
+  if (i === 2) return body(face, bodyOrder.slice(1).map(d => quarter(face + d)));
+  const result = layout({ kind: 'campus', view: 'tool', compass: !!i, event: m.event, needle });
+  if (i) result.add('swipe', swipe(crossAt(needle, 102), crossAt(quarter(needle + 2), 102)));
   else {
     result.add('ready', tap(203, 126));
     result.add('ready', tap(607, 170));
@@ -60,8 +67,10 @@ function sunrise(i: number) {
   return result;
 }
 
-function record(i: number) {
-  return body(0, [[0], [2], [3], [1], [1, 3], [2, 0], [1, 2, 3, 0]][i]);
+function record(m: CampusMaterial['record'], i: number) {
+  const face = directions.indexOf(m.facing);
+  const sides = bodyOrder.map(d => [quarter(face + d)]);
+  return body(face, [...sides, ...recordPairs(m), [1, 2, 3, 0].map(d => quarter(face + d))][i]);
 }
 
 function card(p: Omit<Card, 'view'>, moves: Action[]) {
@@ -71,60 +80,65 @@ function card(p: Omit<Card, 'view'>, moves: Action[]) {
   return result;
 }
 const edge = (from: number, to: number, n = 1, i = 0) => swipe(cardAt(from, n, i), cardAt(to, n, i));
-const sideOf = (top: number, d: number) => (d - top + 4) % 4;
+const turn = (spin: number) => drag(cardAt(quarter(-spin)), cardAt(0));
+const allSides = [0, 1, 2, 3];
 
-function makeCard(i: number) {
-  if (!i) return card({ tops: [1], known: [], targets: [0], observer: true }, [tap(...cardAt(0))]);
-  if (i === 1) return card({ tops: [1], known: [0], targets: [2, 1, 3], observer: true }, [edge(0, 2), tap(...cardAt(1)), edge(1, 3)]);
-  return card({ tops: [0], known: [0, 1, 2, 3], targets: [], spin: -1, observer: true }, [drag(cardAt(1), cardAt(0))]);
+function makeCard({ facing: observer, spin }: CampusMaterial['makeCard'], i: number) {
+  const top = directions.indexOf(observer);
+  if (!i) return card({ tops: [top], known: [], targets: [0], observer }, [tap(...cardAt(0))]);
+  if (i === 1) return card({ tops: [top], known: [0], targets: [2, 1, 3], observer }, [edge(0, 2), tap(...cardAt(1)), edge(1, 3)]);
+  return card({ tops: [quarter(top + spin)], known: allSides, targets: [], spin, observer }, [turn(spin)]);
 }
 
-function rotated(i: number) {
-  if (!i) return card({ tops: [1, 2, 3, 0], known: [1], targets: [3] }, [edge(0, 2, 4), edge(3, 1, 4, 1)]);
-  if (i <= 4) {
-    const top = i % 4, east = sideOf(top, 1), south = sideOf(top, 2);
-    return card({ tops: [top], known: [east], targets: [south] }, [edge(east, south)]);
+function rotated(m: CampusMaterial['rotate'], i: number) {
+  const tops = m.tops.map(word => directions.indexOf(word)), given = directions.indexOf(m.given), target = directions.indexOf(m.target);
+  if (!i) {
+    const opposite = quarter(given + 2);
+    return card({ tops, known: [given], targets: [opposite] }, tops.slice(0, 2).map((top, j) =>
+      edge(sideOf(top, given), sideOf(top, opposite), 4, j)));
   }
-  if (i === 5) return card({ tops: [1, 2], known: [1, 2], targets: [3, 0] }, [edge(0, 2, 2), edge(0, 2, 2, 1)]);
-  if (i === 6) return card({ tops: [1], known: [0, 1, 2, 3], targets: [1, 2, 3, 0], spin: -1 },
-    [edge(0, 1), edge(1, 2), edge(2, 3), edge(3, 0), drag(cardAt(1), cardAt(0))]);
-  return card({ tops: [3], known: [1], targets: [3, 2, 0] }, [edge(1, 3), edge(1, 2), edge(2, 0)]);
+  if (i <= 4) {
+    const top = tops[i - 1], from = sideOf(top, given), to = sideOf(top, target);
+    return card({ tops: [top], known: [from], targets: [to] }, [edge(from, to)]);
+  }
+  if (i === 5) return card({ tops: [given, target], known: [given, target], targets: [quarter(given + 2), quarter(target + 2)] },
+    [edge(0, 2, 2), edge(0, 2, 2, 1)]);
+  if (i === 6) return card({ tops: [given], known: allSides, targets: [1, 2, 3, 0], spin: m.spin },
+    [edge(0, 1), edge(1, 2), edge(2, 3), edge(3, 0), turn(m.spin)]);
+  const { known, top, order: [opposite, left, right] } = fillCard(m);
+  return card({ tops: [top], known: [known], targets: [opposite, right, left] },
+    [edge(known, opposite), edge(known, right), edge(right, left)]);
 }
 
-function northMap(i: number) {
-  if (!i) return card({ tops: [0], known: [0], targets: [2] }, [edge(0, 2)]);
-  if (i === 1) return card({ tops: [0], known: [0, 2], targets: [3, 1] }, [tap(...cardAt(3)), edge(3, 1)]);
-  return card({ tops: [3], known: [0, 1, 2, 3], targets: [], spin: -1 }, [drag(cardAt(1), cardAt(0))]);
+function northMap(m: CampusMaterial['map'], i: number) {
+  const top = directions.indexOf(m.top);
+  if (!i) return card({ tops: [top], known: [0], targets: [2] }, [edge(0, 2)]);
+  if (i === 1) return card({ tops: [top], known: [0, 2], targets: [3, 1] }, [tap(...cardAt(3)), edge(3, 1)]);
+  return card({ tops: [quarter(top + m.spin)], known: allSides, targets: [], spin: m.spin }, [turn(m.spin)]);
 }
 
-const [gate, yard, school, hall, library] = places.map(place => campusMap.indexOf(place));
-function plan(i: number) {
-  if (!i) return walk([gate], true);
-  if (i === 1) return walk([yard, school, hall, library], true);
-  if (i === 2) return walk([gate, yard, school]);
-  if (i === 3) return walk([school, hall]);
-  return walk([gate, yard, library]);
+function plan({ sites, places, routes: [first, second] }: CampusMaterial['plan'], i: number) {
+  if (!i) return walk(sites, [places[0]], true);
+  if (i === 1) return walk(sites, places.slice(1), true);
+  if (i === 2) return walk(sites, [places[0], ...first.slice(0, 2)]);
+  if (i === 3) return walk(sites, first.slice(1));
+  return walk(sites, [places[0], ...second]);
 }
 
-function host(i: number) {
-  if (!i) return walk([gate]);
-  if (i === 1) return walk([gate, yard]);
-  if (i === 2) return walk([3, yard, library]);
-  if (i === 3) return walk([yard, school, hall]);
-  return walk([gate, yard, library]);
-}
-
-export function campusLayoutSteps({ task }: CampusPlan, i: number): LessonLayout {
+export function campusLayoutSteps(data: CampusData, i: number): LessonLayout {
+  const { task, material: m } = data;
   switch (task) {
-    case 'facing': return facing(i);
-    case 'sunrise': return sunrise(i);
-    case 'record': return record(i);
-    case 'makeCard': return makeCard(i);
-    case 'rotate': return rotated(i);
-    case 'map': return northMap(i);
-    case 'plan': return plan(i);
-    case 'host': return host(i);
-    default: return enquiry(task, i);
+    case 'facing': return facing(m, i);
+    case 'sunrise': return sunrise(m, i);
+    case 'record': return record(m, i);
+    case 'makeCard': return makeCard(m, i);
+    case 'rotate': return rotated(m, i);
+    case 'map': return northMap(m, i);
+    case 'plan': return plan(m, i);
+    case 'host': return walk(m.sites, m.paths[i]);
+    case 'research': return enquiry({ view: task, material: m, index: i });
+    case 'clues': return enquiry({ view: task, material: m, index: i });
+    case 'floor': return enquiry({ view: task, material: m, index: i });
   }
 }
 
@@ -140,9 +154,18 @@ export function campusReveal(plan: CampusPlan, i: number, step: number) {
   if (task === 'record' && (i === 4 || i === 5) || task === 'plan') visible = fields[i].slice(0, step);
   if (task === 'makeCard' && i === 1) visible = [0, ...[2, 1, 3].slice(0, step)];
   if (task === 'makeCard' && i === 2 && frame.demo) visible = [0, 1, 2, 3];
-  if (task === 'rotate' && i === 5) visible = [0, 1];
-  if (task === 'rotate' && i === 6) visible = frame.demo ? [0, 1] : [0];
-  if (task === 'rotate' && i === 7 && step) visible = [2, ...[4, 6, 5].slice(0, step)];
+  if (plan.task === 'rotate') {
+    const { tops, given, target, spin } = plan.material;
+    const index = (top: number) => tops.findIndex(word => directions.indexOf(word) === quarter(top));
+    const first = tops.indexOf(given);
+    if (i === 5) visible = [first, tops.indexOf(target)];
+    if (i === 6) visible = frame.demo ? [first, index(directions.indexOf(given) - spin)] : [first];
+    if (i === 7) {
+      const { known, top, order } = fillCard(plan.material);
+      const shown = [4, 6, 5].slice(0, step), side = sideOf(top, directions.indexOf(target));
+      visible = known === side || shown.includes(4 + order.indexOf(side)) ? [index(top), ...shown] : shown;
+    }
+  }
   if (task === 'map' && i === 1) visible = [0, ...fields[i].slice(0, step)];
   if (task === 'map' && i === 2 && frame.demo) visible = [0, 1, 2];
   const ids = plan.groups.flat();

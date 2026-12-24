@@ -4,8 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { campusPlan } from '../src/schema/book-activity.ts';
-import { floorPoint } from '../src/schema/book-campus-enquiry.ts';
-import { campusMap, clues, directionAt, floor, places } from '../src/schema/book-campus-material.ts';
+import { floorLayout } from '../src/schema/book-campus-enquiry.ts';
+import { directionAt } from '../src/schema/book-campus-material.ts';
 import { campusAt, cardAt, crossAt } from '../src/schema/book-campus-points.ts';
 import { campusTasks } from '../src/schema/book-campus-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
@@ -116,15 +116,18 @@ const walk = (i: number) => {
   assert.equal(p.placement, i < 2);
   if (!p.placement) p.path.slice(1).forEach((to, j) =>
     assert.deepEqual(frames('52-1', i)[j].action, swipe(campusAt(p.path[j]), campusAt(to))));
-  return p.path.map(id => campusMap[id]);
+  return p.path.map(id => p.sites[id].name);
 };
-assert.deepEqual([...walk(0), ...walk(1)], places);
+assert.deepEqual([...walk(0), ...walk(1)], ['大门', '操场', '教学楼', '多功能厅', '图书馆']);
 assert.deepEqual([...walk(2), ...walk(3).slice(1)], ['大门', '操场', '教学楼', '多功能厅']);
 assert.deepEqual(walk(4), ['大门', '操场', '图书馆']);
 assert.deepEqual(shown('52-1', 1, 2), [1, 2]);
 assert.deepEqual(shown('52-1', 2, 1), [5]);
 assert.deepEqual(shown('52-1', 4, 1), [8]);
 
+const nature = campusPlan('53-2')!, diagram = campusPlan('54-1')!;
+assert.ok(nature.task === 'clues' && diagram.task === 'floor');
+const clues = nature.material.items, floor = diagram.material.items, { point: floorPoint } = floorLayout(diagram.material);
 clues.forEach(({ ask }, i) => assert.equal(frames('53-2', i + 1)[0].title, ask));
 assert.match(speech('53-2', 1), /北半球.*北极星.*大约是北/);
 assert.match(speech('53-2', 2), /遮挡.*核对/);
@@ -135,5 +138,5 @@ floor.forEach(({ ask }, i) => {
   assert.deepEqual(shown('54-1', i), [i]);
 });
 assert.deepEqual(frames('54-1', 1)[0].action, tap(...floorPoint.north));
-assert.deepEqual(frames('54-1', 3)[0].action, swipe(floorPoint.corridor, floorPoint.west));
+assert.deepEqual(frames('54-1', 3)[0].action, swipe(floorPoint.corridor, floorPoint.exit));
 assert.match(speech('54-1', 5), /南门.*三角标北/);

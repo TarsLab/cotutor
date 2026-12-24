@@ -15,7 +15,7 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
 import { DistancePaper, distancePicture } from './book-distance-paper.tsx';
-import { CampusPaper, campusPicture } from './book-campus-paper.tsx';
+import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
 import { distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
 import { TimesPaper, timesPicture } from './book-times-paper.tsx';
@@ -64,7 +64,10 @@ function picture(zone: string, group: number): Illustration | undefined {
     return spec.pictures?.[group] ?? undefined;
   }
   if (spec?.layout === 'lengthLesson') return distancePicture(spec.task, group);
-  if (spec?.layout === 'campus') return campusPicture(spec.task, group);
+  if (spec?.layout === 'campus') {
+    if (spec.task === 'clues') return spec.material.items[group]?.picture;
+    return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
+  }
   if (spec?.layout === 'sorting') return !group && 'picture' in spec.material ? spec.material.picture : undefined;
   if (spec?.layout === 'timesLesson') return timesPicture(spec, group);
   if (spec?.layout === 'sharingLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
@@ -403,7 +406,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           <DistancePaper task={distance.task} {...choiceProps}/>
         </div>
         : campus ? <div className="bk-lesson-stem bk-relation-paper bk-campus-paper">
-          <CampusPaper task={campus.task} {...choiceProps}/>
+          <CampusPaper plan={campus} {...choiceProps}/>
         </div>
         : sorting ? <div className="bk-lesson-stem bk-relation-paper bk-sorting-paper">
           <SortingPaper plan={sorting} {...choiceProps}/>

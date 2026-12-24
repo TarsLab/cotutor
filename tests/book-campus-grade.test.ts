@@ -34,6 +34,8 @@ const choices = {
 async function choose(zone: string, values: number[]) {
   const plan = campusPlan(zone)!;
   const sheet = mathLesson(zone, plan, []);
+  const a = sheet.zones[0].teacher!.activity!;
+  if (a.layout === 'campus' && a.task === 'clues') a.clueAnswers = ['北', '还得核对', '还要看别的时候', '再用指南针核对'];
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
   const b = mathPaper(root, rule);

@@ -2,15 +2,14 @@
  * 从校园略图摆地点，再在自己的图上点两条路线。摆放沿用格子与地名的互换规则。
  * 每个地名保存它的位置，路线另存途经的格子。改摆不替孩子改走法。
  */
-import { campusMap, campusPosition, places } from '../../schema/book-campus-material.ts';
+import type { CampusMaterial } from '../../schema/book-campus-source.ts';
+import { campusPosition } from '../../schema/book-campus-material.ts';
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
 import type { RouteTool } from '../../schema/book-route.ts';
 import { routeMove } from '../../schema/book-route-moves.ts';
 import { CampusMap } from './book-campus-map.tsx';
 import type { CampusProps } from './book-campus-paper.tsx';
 
-const tool: RouteTool = { mode: 'route', instruction: '先摆地点，再点路线。', map: { kind: 'plan', places } };
-const count = campusMap.length;
 const center = (i: number) => [50 + i % 3 * 100, 50 + Math.floor(i / 3) * 100];
 
 function Arrows({ cells }: { cells: number[] }) {
@@ -27,13 +26,16 @@ function Arrows({ cells }: { cells: number[] }) {
   </svg>;
 }
 
-export function CampusPlan({ active, groups, correction, at, disabled, edit, pencil, save, select }: CampusProps) {
+export function CampusPlan({ material, active, groups, correction, at, disabled, edit, pencil, save, select }:
+  CampusProps & { material: CampusMaterial['plan'] }) {
+  const { sites, places } = material, count = sites.length;
+  const tool: RouteTool = { mode: 'route', instruction: '先摆地点，再点路线。', map: { kind: 'plan', places } };
   const [labels, ...routes] = groups;
   const selected = labels.indexOf(active);
   const slot = (id: string) => decodeMatch(at(id), count);
   const assigned = labels.map(slot);
   // 共用教具用格子找地名，答卷按地名找格子。只有刚移动和刚被换走的地名会改笔。
-  const board = campusMap.map((_, i) => assigned.indexOf(i));
+  const board = sites.map((_, i) => assigned.indexOf(i));
   const place = (cell: number) => {
     const i = pencil.erasing ? board[cell] : selected;
     if (i < 0) {
@@ -68,13 +70,13 @@ export function CampusPlan({ active, groups, correction, at, disabled, edit, pen
         aria-pressed={i === selected} onClick={() => select(labels[i])}>{name}</button>)}
     </div>
     <div className="bk-campus-boards">
-      <svg className="bk-campus-map" viewBox="0 0 800 340" textAnchor="middle" aria-label="校园略图"><CampusMap/></svg>
+      <svg className="bk-campus-map" viewBox="0 0 800 340" textAnchor="middle" aria-label="校园略图"><CampusMap sites={sites}/></svg>
       {grid(place)}
     </div>
-    <div>摆好五个地点后，从大门出发，按顺序点沿途的格子。</div>
+    <div>摆好五个地点后，从{places[0]}出发，按顺序点沿途的格子。</div>
     <div className="bk-campus-routes">
       {routes.map((ids, r) => {
-        const cells = ids.map(slot);
+        const route = material.routes[r], cells = ids.map(slot);
         const steps = cells.indexOf(-1) < 0 ? cells : cells.slice(0, cells.indexOf(-1));
         const path = assigned[0] < 0 ? [] : [assigned[0], ...steps];
         const back = () => {
@@ -93,10 +95,10 @@ export function CampusPlan({ active, groups, correction, at, disabled, edit, pen
           select(id);
         };
         return <div key={ids[0]} className="bk-campus-route" data-route={r}>
-          <div>{r ? '经操场去图书馆' : '经操场和教学楼去多功能厅'}</div>
+          <div>经{route.slice(0, -1).join('和')}去{route.at(-1)}</div>
           {grid(walk, path)}
           <div className="bk-campus-stops">
-            <span>大门</span>
+            <span>{places[0]}</span>
             {ids.map((id, i) => <span key={id} data-cell={id} data-to={cells[i]} data-focus={id === correction}>
               → {cells[i] < 0 ? '　' : places[board[cells[i]]] ?? '空格'}</span>)}
           </div>

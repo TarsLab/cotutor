@@ -3,12 +3,13 @@
  * 示例问法和仿写不代填答卷，自评每一行单独播放，不设进度或得分。
  */
 import assert from 'node:assert/strict';
-import { relationPlan } from '../src/schema/book-activity.ts';
+import { relationPlan, type RelationPlan } from '../src/schema/book-activity.ts';
 import { followFrames, initialFollow } from '../src/schema/book-follow.ts';
 import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationSteps } from '../src/schema/book-relation-steps.ts';
+import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationLayoutSteps, relationSteps } from '../src/schema/book-relation-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
@@ -17,8 +18,13 @@ const shown = (zone: string, i: number) => revealedAnswers(pageParts(zone)[i], f
 for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5))) {
   const plan = relationPlan(zone);
   if (!plan) continue;
+  const script = Array.from({ length: plan.starts.at(-1)! + 1 }, (_, i) => ({ say: '看一看。', hit: '入口' + i }));
+  const { entries } = initialFollow(zone, { methods: [{ id: '分组', name: '分组', steps: script }] });
   for (const [i, part] of pageParts(zone).entries()) {
     const steps = lessonFrames(zone, part.start);
+    const entry = entries[i];
+    assert.ok(entry.kind === 'lesson');
+    assert.deepEqual(renderLayout(relationLayoutSteps(plan, i), entry), steps, part.key);
     assert.ok(steps.length >= 2 && steps.at(-1)?.demo?.length, part.key);
     for (const [step, frame] of steps.entries()) {
       assert.equal(frame.step, step);
@@ -47,6 +53,40 @@ for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5)))
     }
   }
 }
+
+// 新商品、新价签和新触点只给题面与分句。上排的标题是自己的字幕，不能被下一帧或另一版覆盖。
+const stationery: RelationPlan = {
+  ...relationPlan('99-3')!, page: 555, starts: [0, 1, 4, 5, 6, 7, 10, 11, 14],
+  model: { kind: 'shop', items: [['钢笔', 6], ['铅笔', 3], ['练习本', 4]], first: 3, second: 2,
+    equivalent: '书包', units: { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'], 书包: ['只'] } },
+};
+const exchange = relationLayoutSteps(stationery, 6);
+const entry: LessonEntry = {
+  kind: 'lesson', hit: '换一只书包', title: '算一算书包的价钱',
+  frames: [
+    { phase: 'count', gesture: 'swipe', speech: '先数铅笔。', caption: '两支铅笔', counts: ['一支', '两支'], ms: 0 },
+    { phase: 'ready', gesture: 'tap', speech: '这笔钱正好够买书包。', caption: '一只书包', ms: 0 },
+    { phase: 'fill', speech: '书包和两支铅笔一样贵。', caption: '合起来算', demo: ['3 × 2 = 6（元）', '一只书包 6 元。'], ms: 1800 },
+  ],
+};
+const supplySteps = renderLayout(exchange, entry);
+const diagram = supplySteps[2].picture;
+assert.ok(diagram.kind === 'relations' && diagram.display === 'groups');
+assert.deepEqual(diagram.bands.map(row => row.groups.map(g => g.item)), [['铅笔', '铅笔'], ['书包']]);
+assert.deepEqual(diagram.bands.map(row => row.label), ['两支铅笔', '一只书包']);
+assert.equal(supplySteps[2].ms, 1800);
+assert.equal(supplySteps[2].summary, '算一算书包的价钱，合起来算，3 × 2 = 6（元），一只书包 6 元。');
+entry.frames[0].caption = '每支铅笔三元';
+const revised = renderLayout(exchange, entry)[0].picture;
+assert.ok(revised.kind === 'relations' && revised.display === 'groups');
+assert.equal(revised.bands[0].label, '每支铅笔三元');
+assert.equal(diagram.bands[0].label, '两支铅笔');
+const tags = relationLayoutSteps(stationery, 0).picture;
+assert.ok(tags.kind === 'relations' && tags.display === 'groups');
+assert.deepEqual(tags.bands[0].groups.map(g => g.label), ['6 元', '3 元', '4 元', '？元']);
+entry.frames[0].counts!.pop();
+assert.match(layoutProblem(exchange, entry)!, /第 1 帧/);
+assert.deepEqual(renderLayout(exchange, entry), []);
 
 assert.equal(demo('43-1', 1)[0], '15 ÷ 3 = 5（元）');
 assert.equal(demo('43-1', 3)[0], '15 ÷ 5 = 3（个）');

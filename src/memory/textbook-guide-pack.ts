@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, teachingProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
 export function guideAnchor(page: PackedPage, zone: PackedZone): string {
@@ -23,7 +23,7 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
   checkCoverage(pack.content);
   const anchors = new Map<string, { page: PackedPage; zone: PackedZone }>();
   function visit(page: PackedPage, zone: PackedZone) {
-    if (zone.explanation || zone.teacher?.teaching || zone.teacher?.activity || zone.teacher?.feedback || anchors.has(zone.id))
+    if (zone.explanation || zone.prose || zone.teacher?.teaching || zone.teacher?.activity || zone.teacher?.feedback || anchors.has(zone.id))
       throw new Error('底页夹带讲稿或题区重复：' + zone.id);
     anchors.set(zone.id, { page, zone });
     for (const child of zone.children ?? []) visit(page, child);
@@ -44,6 +44,13 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
         target.zone.teacher = { ...target.zone.teacher, cues: q.cues,
           goal: (mode === 'read' ? '自主读练' : '实时交流') + '。' + goal,
           hint: when + '时，' + hint, note: '已有基础：' + needs + '。停在这里：' + stop };
+        continue;
+      }
+      if ('prose' in q) {
+        const wrong = proseProblems(q.prose, zoneRegions(target.zone));
+        if (wrong.length) throw new Error(wrong.join('，'));
+        target.zone.prose = q.prose;
+        if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };
         continue;
       }
       const errors = explanationProblems(q.explanation, target.zone.regions ?? [], target.zone.box);

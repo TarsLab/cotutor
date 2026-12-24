@@ -14,6 +14,7 @@
  */
 import { pageGroups, pageNumber, pageZones, SQUARES_SOURCE, SQUARES_ZONE } from '../../schema/book-squares.ts';
 import { gridFeedback, gridVoice } from './grid-voice.ts';
+import { bookProse } from './book-prose.ts';
 import { trialVoice } from './trial-voice.ts';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
@@ -851,6 +852,8 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       return { status: 200, json, cacheControl: 'no-store' };
     }
     if (p === '/api/kid/textbook/grid-voice' && method === 'GET') return gridVoice(ws, url.searchParams);
+    if (p === '/api/kid/textbook/prose' || p === '/api/kid/textbook/prose-voice')
+      return bookProse({ ws, runner: ctx.runner, method, url, body, material: q => kidBookMaterial(ws, q) });
     // 试用(--sandbox):打的字配成孩子的声音,孩子端当麦克风推给嘴(trial-voice.ts);别处 404
     if (p === '/api/kid/trial/voice' && method === 'POST') return trialVoice(ws, body);
     // 按住说话的诊断:真机上出错是静默的,哪一步断了只有页面自己知道;只收事件码与毫秒,不收字也不收声音

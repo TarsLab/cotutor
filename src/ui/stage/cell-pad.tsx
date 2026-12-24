@@ -39,9 +39,9 @@ const U = CELL_UNIT;
 const STROKE_MS = 650;
 
 /** 一个字的笔顺(hanzi-writer 的数据:1024 见方、y 向上;strokes 每笔轮廓,medians 每笔中线);没有 = null。同一个字只取一次 */
-interface Hanzi { strokes: string[]; medians: number[][][] }
+export interface Hanzi { strokes: string[]; medians: number[][][] }
 const hanzi = new Map<string, Promise<Hanzi | null>>();
-const hanziOf = (ch: string): Promise<Hanzi | null> => {
+export const hanziOf = (ch: string): Promise<Hanzi | null> => {
   if (!hanzi.has(ch)) hanzi.set(ch, fetch(`/api/kid/tianzige/${encodeURIComponent(ch)}`).then((r) => (r.ok ? (r.json() as Promise<Hanzi>) : null)).catch(() => null));
   return hanzi.get(ch)!;
 };

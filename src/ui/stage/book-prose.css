@@ -1,0 +1,68 @@
+/* 语文跟学和答卷。尺寸由讲稿的画布等比放进来，这里只管留边、分栏和盖在图上的起手区。 */
+.bk-page-guide.bk-prose {
+  inset:0; box-sizing:border-box; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 116px;
+  grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); background:#fffefa; touch-action:pan-y;
+}
+.kt-hand-left .bk-page-guide.bk-prose { padding-left:0; padding-right:116px; }
+.bk-page-pad.bk-prose-paper {
+  display:grid; grid-template-rows:auto minmax(0,1fr); background:#fffefa;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 116px;
+}
+.kt-hand-left .bk-page-pad.bk-prose-paper { padding-left:0; padding-right:116px; }
+:is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { justify-content:center; gap:16px; text-align:center; text-wrap:balance; padding-inline:8px; }
+.bk-prose .bk-guide-roll > :is(.bk-roll-past,.bk-roll-current:not(:only-child)) { height:50%; }
+.bk-prose .bk-roll-past { background:#fbfcf9; }
+.kt-hand-left .bk-prose-paper > .bk-page-close, .kt-hand-left .bk-prose-paper .bk-roll-heading .bk-page-close { left:auto; right:calc(env(safe-area-inset-right) + 12px); }
+/* 图不多，翻回去时少留一点空 */
+.bk-prose .bk-guide-roll:has(> .bk-roll-past:nth-last-child(2):first-child)::before { height:0; }
+.bk-prose[data-map] .bk-roll-overview { height:43%; border-bottom:1.5px solid #d9e5e5; }
+.bk-prose[data-map] .bk-guide-roll > .bk-roll-current:not(:only-child) { height:calc(57% - 2px); }
+.bk-prose-fit { width:100%; height:100%; display:grid; place-items:center; overflow:hidden; }
+.bk-prose-picture { position:relative; flex:none; }
+.bk-prose-picture > svg, .bk-prose-fit > svg { display:block; overflow:visible; }
+.bk-prose-hand {
+  position:absolute; padding:0; border:0; background:transparent; touch-action:none; cursor:grab;
+  -webkit-tap-highlight-color:transparent; outline-offset:-3px;
+}
+.bk-prose-hand[data-tap] { touch-action:manipulation; cursor:pointer; border-radius:50%; }
+.bk-prose-cue { pointer-events:none; }
+
+/* 答卷：题面靠上，讲评紧接在下面 */
+.bk-prose-room { min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; overflow:hidden; }
+.bk-prose-room > .bk-paper-line { align-self:stretch; padding-left:22px; padding-block:8px; min-height:0; }
+.kt-hand-left .bk-prose-room > .bk-paper-line { padding-inline:3vw 22px; }
+.bk-prose-blank { position:absolute; touch-action:none; cursor:crosshair; }
+.bk-prose-blank[data-checking] { background:#fff2c8a6; }
+.bk-prose-links { touch-action:none; cursor:pointer; }
+.bk-prose-word { position:absolute; padding:0; border:0; border-radius:14px; background:transparent; touch-action:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.bk-prose-word::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; background:#087a7424;
+  transform-origin:left; transform:scaleX(var(--swiped,0));
+}
+.stage-caption .bk-prose-paper[data-kind=oral] .bk-paper-line { visibility:hidden; }
+
+.bk-prose-badge { display:block; flex:none; }
+.bk-roll-heading .bk-prose-badge { width:clamp(30px,5.4vh,44px); }
+.bk-prose-badge svg { display:block; width:100%; }
+
+/* 书上的标记和笔迹 */
+/* 铅笔总在老师对侧的页边，不压书上的字，也不被头像盖住 */
+.bk-prose-marks .bk-page-pencil { left:946px; }
+.kt-hand-left .bk-prose-marks .bk-page-pencil { left:54px; margin-top:0; }
+.bk-prose-marks { display:contents; }
+.bk-prose-written { position:absolute; z-index:2; pointer-events:none; overflow:visible; }
+.bk-page-number.bk-prose-entry[data-done] { border-radius:12px; }
+.bk-prose-entry .bk-prose-badge { width:clamp(34px,calc(34px * var(--inv,1)),50px); }
+.bk-page-number.bk-prose-entry .bk-prose-badge svg { position:static; width:100%; filter:drop-shadow(0 1px 2px #18476240); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .bk-prose-badge[data-fresh] { animation:bk-award .55s ease-out; }
+}
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-guide.bk-prose, .bk-page-pad.bk-prose-paper { padding-left:84px; }
+  .kt-hand-left :is(.bk-page-guide.bk-prose,.bk-page-pad.bk-prose-paper) { padding-left:0; padding-right:84px; }
+  :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { font-size:16px; min-height:60px; }
+  .bk-prose-room > .bk-paper-line { padding-left:14px; }
+  .bk-roll-heading .bk-prose-badge { width:30px; }
+}
+@media (max-height:465px) { :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { min-height:46px; } }

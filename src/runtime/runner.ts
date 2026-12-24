@@ -49,7 +49,9 @@ import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
 import { paperPoint, PIANO_WORK, SQUARES_SOURCE, SQUARES_WORK } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
+import { proseContext, prosePlace, saidEnough, type ProsePlace } from './context/book-prose.ts';
 import type { AnswerSheet } from './journal/book-hand-in.ts';
+import { proseProgress, gradeProse, readProse, sealProse, wordImage } from './journal/book-prose.ts';
 import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } from './journal/book-grid-grade.ts';
 import type { Look } from '../scenes/look.ts';
 import { photoPromptFrom, recognizeWith, type Recognize } from '../scenes/photo-words/recognize.ts';
@@ -60,7 +62,7 @@ import { bookSlateParts, clipNote, lessonSlateBits, slateOf, type PageNote } fro
 import { bookGuideContext, cutPracticeFocus, cutPracticeNote, gardenOffer, guideMenu, guideVisitNote, oralPractice, playbackOffer, practiceContext, practiceOffer, practiceOfferNote, practiceProgress } from './context/book-explanation.ts';
 import { practiceReply, practiceTurn, type PracticeHistory, type PracticeTurn } from './context/book-practice-reply.ts';
 import { attachHomeworkMethods, homeworkExample } from './context/homework-methods.ts';
-import { isBookCellId, BookCutActionSchema, BookInkEditSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
+import { isBookCellId, BookCutActionSchema, BookInkEditSchema, BookPracticePositionSchema, BookPracticeSchema, type BoardEvent, type BookProse, type BookGuidePosition, type BookPracticePosition } from '../schema/index.ts';
 import { photoWindow } from '../board/photo-strip.ts';
 import { homeworkClues, homeworkQuestion } from '../board/homework-question.ts';
 import { cropPhotoDetail } from '../media/photo-detail.ts';
@@ -483,6 +485,12 @@ export class Runner {
     return gradeSquares(ws.root, page, ws.config.dictation.model, this.look, submission, rule, work, oral, paper);
   }
 
+  /** 语文跟学交卷。批的是已存下的笔迹，不收孩子端另传的图 */
+  proseGrade(source: string, page: number, zone: string, prose: BookProse) {
+    const ws = this.getWs();
+    return gradeProse(ws.root, source, page, zone, prose, ws.config.dictation.model, this.look);
+  }
+
   /** 孩子端发一条的验与拼(HTTP 与实时老师共用,./kid-input.ts):拼成 send 的入参,或回 reject;不起老师 */
   accept(tutor: string, body: unknown, date: string, deviceId?: string | null, entering = false): Promise<KidAccept> {
     return kidInput(this.getWs(), tutor, body, date, deviceId, entering, this.opts.now?.() ?? new Date());
@@ -863,7 +871,7 @@ export class Runner {
    */
   private async lessonSlate(ws: Workspace, tutor: string, date: string, thread: string, job: string,
     x: { src: LessonSource; lesson: Lesson; problem?: string; running: string[] }, now: Date, opts: LessonSlateOptions,
-  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; compared?: ComparedStep; practice?: PracticeTurn; practiceHelp?: LessonSource['practiceHelp']; guideOptions?: LessonSource['guideOptions']; garden?: LessonSource['garden']; boards: string[]; photoViewBox: Box | null }> {
+  ): Promise<{ slate: NonNullable<ContextPack['slate']>; notes: PageNote[]; told: string[]; guide?: string; compared?: ComparedStep; practice?: PracticeTurn; practiceHelp?: LessonSource['practiceHelp']; guideOptions?: LessonSource['guideOptions']; garden?: LessonSource['garden']; boards: string[]; photoViewBox: Box | null; prose?: ProsePlace & { source: string } }> {
     x.lesson = await updateLesson(ws, tutor, date, thread, (l) => {
       const rings = lessonPage(l)?.kid.rings;
       return rings?.length ? lessonStep(l, { t: 'ringsSent', job, ids: rings.filter((r) => !r.job).map((r) => r.id) }) : l;
@@ -903,6 +911,9 @@ export class Runner {
     const square = current && opts.practice?.square && !opts.guide && paper && page?.kind === 'book' && page.layout === 'math'
       && page.notebook?.source === SQUARES_SOURCE && x.src.book?.index.sha256 === SQUARES_SOURCE
       ? squareContext(opts.practice, paper.zones, page.kid.cells) : undefined;
+    const askedAt = current && opts.practice?.prose && !opts.guide && paper && page?.kind === 'book'
+      ? prosePlace(opts.practice.key, opts.practice.prose, paper.zones) : undefined;
+    const prose = askedAt && { ...askedAt, source: x.src.book!.index.sha256 ?? x.src.book!.index.sha };
     const matching = current && opts.practice && !opts.practice.square && q && opts.practice.key === practiceKey(q);
     const practice = matching && opts.practice && q && page?.kind === 'book' && page.layout === 'math' && page.notebook
       ? practiceTurn(opts.practice, q, page.kid) : undefined;
@@ -914,6 +925,7 @@ export class Runner {
     if (practice && oral) practice.oralJob = oral.oralJob ?? job;
     const guide = oral ? undefined : frame;
     const answer = opts.practice && jpegBytes(opts.practice.image);
+    let handwriting: Buffer | undefined;
     let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'], garden: LessonSource['garden'];
     let show = '还没有页';
     if (page?.kind === 'courseware') {
@@ -1054,6 +1066,16 @@ export class Runner {
         teacher.unshift(...offer.notes);
       }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
+      if (prose) {
+        const saved = proseProgress(prose.prose, (await readProse(ws.root, prose.source, prose.page))[prose.zone]);
+        const said = proseContext(prose, opts.practice!.prose!, saved);
+        if (said) { teacher = said.teacher; inked.unshift(said.where); }
+        const t = prose.prose.task, written = t.kind === 'write' ? t.blanks.filter(b => saved.cells[b.id]?.length) : [];
+        if (written.length && opts.practice!.prose!.phase === 'do') {
+          handwriting = await wordImage(written.map(b => saved.cells[b.id]), 'image/jpeg');
+          inked.push('附图是孩子写的字，从左到右是' + written.map(b => b.label).join('、') + '。');
+        }
+      }
       if (square && !oral) {
         teacher = square.teacher;
         inked.unshift(square.where);
@@ -1122,17 +1144,17 @@ export class Runner {
       : page ? events.slice(from).some((e) => e.k === 'shot' && e.base === page.id) : false;
     const frozen = frame && !opts.practice && jpegBytes(opts.guideImage);
     let shot: string | undefined;
-    const image = practiceHelp || (square && !oral) ? answer : frozen;
+    const image = prose ? handwriting : practiceHelp || (square && !oral) ? answer : frozen;
     if (image) {
       // 试写时录像保留孩子眼前的窗，给脑的整题与草稿另存。演示定格时两者是同一帧。
-      shot = practiceHelp || square ? files.shot(job) : files.paper(job, 'sent');
+      shot = practiceHelp || square || prose ? files.shot(job) : files.paper(job, 'sent');
       await mkdir(dirname(shot), { recursive: true });
       await writeFile(shot, image);
     } else if (fresh && !frame && !opts.practice) shot = await rename(files.shot(thread), files.shot(job)).then(() => files.shot(job), () => undefined);
     const did = [...(opts.did ?? []), ...(guide?.progress ?? []), ...inked];
     if (practiceHelp) did.push('本轮第一张附图是选中的题目和孩子的草稿，含屏幕外的笔迹。');
     else if (square && !oral) did.push(image ? '附图只含本问印刷原图和提问时打开的作答区（如有）。三幅图共用的演算纸上可能还有其他小问的草稿。演示进度以上述文字为准。' : '本轮只收到操作进度，不能据此判断笔迹。');
-    else if (opts.practice) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
+    else if (opts.practice && !prose) did.push(!answer ? '这一轮没收到题图，手写内容看不到。' : '交题时的小问或教材与当前页面对不上，未附题图。');
     if (frozen) did.push(opts.guide?.closed ? '本轮第一张附图是提问时的书页，讲解已经收起。' : '本轮第一张附图是提问时书上的定格画面。');
     const boards = shot ? [shot] : [];
     for (const ring of page?.kid.rings ?? []) {
@@ -1149,7 +1171,7 @@ export class Runner {
       } else teacher.push('拿不准哪道题、哪个数字，请孩子指题或读一遍。');
     }
     const slate = slateOf({ page: { id: page?.id ?? '#', show }, others, events, lesson: lessonSlateBits(x.lesson), now: now.getTime(), ...(shot && !frame && !opts.practice ? { shot: true } : {}), ...(did.length ? { did } : {}), ...(teacher.length ? { teacher } : {}), ...(cellLabels ? { cellLabels } : {}) });
-    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, compared, practice, practiceHelp, guideOptions, garden, boards, photoViewBox };
+    return { slate, notes, told: notes.map((n) => n.id), guide: guide?.note.id, compared, practice, practiceHelp, guideOptions, garden, boards, photoViewBox, ...(prose ? { prose } : {}) };
   }
 
   /**
@@ -1538,6 +1560,9 @@ export class Runner {
     if (slate) await appendBoard(ws, tutor, date, thread, { at: now.toISOString(), k: 'turn', job,
       ...(slate.told.length ? { told: slate.told } : {}), ...(slate.guide ? { guide: slate.guide } : {}),
       ...(slate.compared && { compared: slate.compared }), ...(slate.practice && { practice: slate.practice }) });
+    // 口头题：孩子真说到了题里的内容，就在书上盖印。重放和评测不算。
+    if (slate?.prose && input.practice?.prose?.phase === 'do' && !input.practice.prose.closed && input.from === 'kid' && !input.eval && !input.replayOf && saidEnough(slate.prose.prose.task, input.text))
+      await sealProse(ws.root, slate.prose.source, slate.prose.page, slate.prose.zone, slate.prose.prose, now);
     // 运行记录:除了系统提示的来源(activity 文件)与技能,还记这轮带进上下文的每篇笔记、替老师查的每个文件,事后重建得出老师看到的是哪一版
     const notesSent = (pack.notes ?? []).map((n) => ({ role: n.role, path: n.path, hash: textHash(n.text), chars: n.text.length, ...(n.cut ? { cut: true as const } : {}) }));
     await writeRunFile(ws, tutor, date, job, { at: pack.at, prompt, boards: req.boards?.map((p) => relative(ws.root, p).split(sep).join('/')), plan, sources: { ...(await snapshotSources(ws, threadRun ? activityFile(ws.root, tutor, threadRun.name) : null)), notes: notesSent, retrieved: gathered.retrieved, ...(bookMethods ? { bookMethods } : {}) } });

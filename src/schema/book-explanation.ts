@@ -6,6 +6,7 @@ import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } fro
 import { WorkInputSchema, workEntry } from './book-work.ts';
 import { gridCells, gridToolProblem } from './book-grid.ts';
 import { markingStep } from './book-mark.ts';
+import { ProsePositionSchema } from './book-prose.ts';
 
 const name = z.string().min(1).max(80);
 const bands = z.array(name).min(2).max(10);
@@ -165,6 +166,7 @@ export const BookPracticePositionSchema = z.object({
     reviewStart: z.int().min(0).max(159).optional(),
   }).optional(),
   cut: z.strictObject({ moves: z.int().nonnegative(), open: z.boolean() }).optional(),
+  prose: ProsePositionSchema.optional(),
 });
 export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;
 

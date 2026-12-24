@@ -1,0 +1,146 @@
+/**
+ * 语文跟学走一遍家庭接口：取进度、报步骤和笔迹、交卷、取配音、按住老师说话后盖印。
+ * 用 tests/_book.ts 那本小书的语文园地一，脑、配音、认图都是本机替身。
+ */
+import './_check.ts';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFDocument } from '@napi-rs/canvas';
+import { bookIndexOf, lessonBookOf, pages } from './_book.ts';
+import { linkPage, oralPage, writePage } from './_book-prose.ts';
+import { startFakeChat } from './_fake-bailian-chat.ts';
+import { startFakeTts } from './_fake-tts.ts';
+import { writeKeys } from './_keys.ts';
+import { kidSend } from './_kid-send.ts';
+import { lessonInit, lessonPage } from '../src/board/lesson.ts';
+import { lessonOpen } from '../src/board/lesson-fit.ts';
+import { vaultZonesDir } from '../src/memory/textbook-disk.ts';
+import { writeZonePages } from '../src/memory/textbook-zones.ts';
+import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
+import type { ZonePage } from '../src/schema/index.ts';
+
+const home = mkdtempSync(join(tmpdir(), 'cotutor-prose-route-'));
+process.env.HOME = home;
+const chat = await startFakeChat({ reply: () => ({ text: '你讲得真清楚。' }) });
+const tts = await startFakeTts();
+process.env.COTUTOR_TTS_ENDPOINT = tts.url;
+const { initWorkspace } = await import('../src/app/cli/init.ts');
+const { loadWorkspace } = await import('../src/app/workspace.ts');
+const { createContext, route } = await import('../src/app/http/app.ts');
+const tutor = 'chinese-tutor', now = new Date(2026, 11, 24, 10), date = '2026-12-24', file = '语文一年级下册.pdf';
+try {
+  const { root } = await initWorkspace({ slug: 'prose', grade: 2, dir: join(home, 'ws'), now });
+  const config = join(root, 'cotutor.json'), cfg = JSON.parse(readFileSync(config, 'utf8'));
+  cfg.runtimes.api = { api: 'bailian', model: 'qwen-test' };
+  cfg.tutors[tutor].runtime = 'api';
+  cfg.tutors[tutor].book = file;
+  cfg.live = { ...cfg.live, voices: { ...cfg.live?.voices, [tutor]: 'Serena' } };
+  writeFileSync(config, JSON.stringify(cfg));
+  writeKeys(home, { payg: 'local-prose', workspaceId: 'ws-test' });
+  const ws = loadWorkspace(root), cache = join(root, '.cotutor', 'textbooks');
+  mkdirSync(ws.paths.textbooks, { recursive: true });
+  mkdirSync(cache, { recursive: true });
+  const doc = new PDFDocument();
+  for (const p of pages) {
+    const g = doc.beginPage(p.w, p.h);
+    for (const i of p.items) { g.font = i.z + 'px sans-serif'; g.fillText(i.s, i.x, i.y); }
+    doc.endPage();
+  }
+  const pdf = doc.close(), sha = createHash('sha1').update(pdf).digest('hex').slice(0, 16);
+  const index = { ...bookIndexOf(), sha, file };
+  writeFileSync(join(ws.paths.textbooks, file), pdf);
+  writeFileSync(join(cache, sha + '.json'), JSON.stringify(index));
+  // 园地占 PDF 第 6 至 8 页，三页各放一道小题
+  const zones = [writePage, linkPage, oralPage].map((p, i): ZonePage => ({ ...p, page: 6 + i, name: String(5 + i), kind: '正文' }));
+  await writeZonePages(vaultZonesDir(ws.paths.textbooks, sha), index, zones, 'workbench');
+  let answer = '圆';
+  const ctx = createContext(ws, { env: { ...process.env, COTUTOR_BRAIN_ENDPOINT: chat.baseURL }, now: () => now,
+    look: async o => { assert.equal(o.image!.mime, 'image/png'); return { ok: true, text: answer, ms: 1 }; } });
+  const wait = async () => { for (let i = 0; i < 200 && ctx.runner.running(tutor); i++) await new Promise(r => setTimeout(r, 10)); };
+  const { thread } = await ctx.runner.send(tutor, { from: 'kid', text: '我想看课本', newThread: true, activity: { name: '课本', params: {} } });
+  await wait();
+  const lesson = await updateLesson(ws, tutor, date, thread, () => lessonOpen(lessonInit(), lessonBookOf(file, index), null, '语文园地一'));
+  const page = lessonPage(lesson)!;
+  assert.equal(page.kind, 'book');
+  if (page.kind !== 'book') throw new Error();
+
+  const { kidBookLines } = await import('../src/memory/textbook-zones.ts');
+  const lines = await route('GET', '/api/kid/textbook/lines?' + new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1), e: page.entry ?? '' }), ctx);
+  const { revision, zones: sent } = lines.json as ReturnType<typeof kidBookLines>;
+  const material = JSON.stringify(sent);
+  assert.ok(material.includes('比一比') && !/answers|勋章给你|只给老师|"hear"/.test(material), '孩子端拿到的分块没有答案');
+
+  const base = { tutor, date, thread, base: page.id, revision };
+  const call = (method: string, params: object = {}, body?: unknown, voice = false) =>
+    route(method, '/api/kid/textbook/prose' + (voice ? '-voice' : '') + '?' + new URLSearchParams({ ...base, ...params } as Record<string, string>), ctx, body);
+  const w = { page: '6', zone: 'w' }, l = { page: '7', zone: 'l' }, o = { page: '8', zone: 'o' };
+  const blank = { cells: {}, links: [], passed: [], done: false };
+  const first = await call('GET');
+  assert.equal(first.cacheControl, 'no-store');
+  assert.deepEqual(first.json, { '6.w': blank, '7.l': blank, '8.o': blank });
+  assert.equal((await call('GET', { revision: '0'.repeat(16) })).status, 409);
+  assert.equal((await call('GET', { base: '别的书#1' })).status, 409);
+  assert.equal((await call('GET', { thread: '../x' })).status, 400);
+  assert.equal((await call('GET', { tutor: 'math-tutor' })).status, 404);
+  assert.equal((await call('PUT', { page: '7', zone: 'w' }, { step: 'read' })).status, 404, '页和题都要对上');
+  assert.equal((await call('PUT', w, { step: '没有' })).status, 400);
+  assert.equal((await call('PUT', w, { passed: ['a'] })).status, 400, '孩子端不能自报做对');
+
+  const ink = [[[200, 200], [800, 800]]];
+  assert.equal(((await call('PUT', w, { step: 'trace' })).json as any).step, 'trace');
+  for (const cell of ['a', 'b']) assert.equal((await call('PUT', w, { cell, strokes: ink })).status, 200);
+  answer = '园\n元';
+  const retry = (await call('POST', w)).json as any;
+  assert.equal(retry.verdict, 'retry');
+  assert.deepEqual(retry.progress.passed, ['a']);
+  assert.ok(retry.feedback.voice);
+  assert.ok(!('text' in retry) && !JSON.stringify(retry).includes('圆桌'));
+  const heard = await route('GET', '/api/kid/textbook/prose-voice?' + new URLSearchParams({ tutor, feedback: retry.feedback.voice }), ctx);
+  assert.equal(heard.contentType, 'audio/mpeg');
+  assert.equal(tts.requests.at(-1)!.text, retry.feedback.text);
+  answer = '圆';
+  assert.equal(((await call('POST', w)).json as any).progress.done, true);
+  assert.equal(((await call('PUT', l, { links: [['l2', 'r1']] })).json as any).done, false, '交了才算');
+  assert.equal(((await call('POST', l)).json as any).verdict, 'correct');
+  assert.equal((await call('POST', o)).status, 400);
+
+  // 配音只按编号取，念哪一句由服务端定
+  assert.equal((await call('GET', { ...w, line: 'trace' }, undefined, true)).status, 200);
+  assert.equal(tts.requests.at(-1)!.text, '上面是口。');
+  assert.match(JSON.stringify(tts.requests.at(-1)!.pronunciation), /kou3/);
+  for (const [line, say] of [['ask', '按住我，说给我听。'], ['bird', '喜鹊']]) {
+    assert.equal((await call('GET', { ...o, line }, undefined, true)).status, 200);
+    assert.equal(tts.requests.at(-1)!.text, say);
+  }
+  for (const [at, line] of [[w, 'ask'], [w, '没有'], [o, 'complete']] as const) assert.equal((await call('GET', { ...at, line }, undefined, true)).status, 404);
+  assert.equal((await call('PUT', { ...w, line: 'trace' }, {}, true)).status, 404);
+
+  // 按住老师说话：说到了题里的内容才盖印
+  const say = async (text: string, key: string, prose: object) => {
+    const sent = await kidSend(ctx, tutor, { text, thread, practice: { base: page.id, key, revision, prose } });
+    assert.equal(sent.status, 202, JSON.stringify(sent));
+    await wait();
+    return JSON.stringify(chat.requests.at(-1)!.messages.at(-1));
+  };
+  const stamped = async () => ((await call('GET')).json as any)['8.o'].done;
+  const guide = await say('这个字怎么读', '6.w', { zone: 'w', phase: 'guide', step: 'read' });
+  assert.match(guide, /公园是一块地方/);
+  assert.doesNotMatch(guide, /圆桌的圆填圆/);
+  await say('这个故事怎么讲', '8.o', { zone: 'o', phase: 'do' });
+  assert.equal(await stamped(), false);
+  await say('喜鹊在做窝', '8.o', { zone: 'o', phase: 'do', closed: true });
+  assert.equal(await stamped(), false, '收起以后说的不算');
+  const told = await say('喜鹊在做窝，寒号鸟在睡觉', '8.o', { zone: 'o', phase: 'do' });
+  assert.match(told, /不打分/);
+  assert.equal(await stamped(), true);
+  assert.equal(((await call('GET')).json as any)['6.w'].done, true, '几道题的进度一起取回');
+  console.log('语文跟学的进度、交卷、配音、答案保护和盖印接口通过');
+} finally {
+  await chat.close();
+  await tts.close();
+  rmSync(home, { recursive: true, force: true });
+}
+process.exit(0);

@@ -1,5 +1,6 @@
 /**
- * 数学课本的手势配音。跟学只取当前小问，交卷只读本次批改返回的一句，开书不合成。
+ * 课本跟学的手势配音。跟学只取当前小问，交卷只读本次批改返回的一句，开书不合成。
+ * 数学的句子按题号从 grid-voice 取，语文的句子在讲稿里，从 prose-voice 取。
  * 提前取后两句，滑过几格按顺序念。断网或超时仍留一拍看数字，避免临时换成别的声音。
  * 孩子提问时下载可以继续，播放、保底时钟和演示一起暂停，收起后迟到的音频一律丢弃。
  */
@@ -7,12 +8,16 @@ import type { BookFollow } from '../../schema/book-explanation.ts';
 import { pageCues } from '../../schema/book-grid-voice.ts';
 import type { PaperFeedback } from '../../schema/book-squares.ts';
 
+/** query 空着的一句不取配音 */
+export interface VoiceClip { text: string; query?: Record<string, string> }
+
 export class GridVoice {
   private readonly tutor: string;
+  private readonly path: string;
   private readonly source?: { b: string; generation: string };
   private readonly queue: { text: string; done(): void }[] = [];
   private readonly clips = new Map<string, Promise<AudioBuffer | undefined>>();
-  private lesson?: { zone: string; start: number; cues: string[]; firstCue: number; script?: BookFollow };
+  private lesson?: { id: string; clips: VoiceClip[]; first: number; script?: BookFollow };
   private loading?: AbortController;
   private bell?: GainNode;
   private disposed = false;
@@ -22,17 +27,26 @@ export class GridVoice {
   private readonly holds = new Set<'teacher' | 'review'>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(tutor: string, source?: { b: string; generation: string }) {
+  constructor(tutor: string, source?: { b: string; generation: string }, path: 'grid-voice' | 'prose-voice' = 'grid-voice') {
     this.tutor = tutor;
     this.source = source;
+    this.path = path;
   }
 
+  /** 逐题稿的句子要带教材版本去取。没有版本就不取，只留画面节拍 */
   prepare(zone: string, start: number, firstCue = 0, script?: BookFollow) {
-    if (this.disposed || (this.lesson?.zone === zone && this.lesson.start === start && this.lesson.firstCue === firstCue && this.lesson.script === script)) return;
+    const clips = pageCues(zone, start, script).map((text, cue): VoiceClip => ({ text,
+      ...(script && !this.source ? {} : { query: { zone, start: String(start), cue: String(cue), ...(script && this.source) } }) }));
+    this.open(zone + '/' + start, clips, firstCue, script);
+  }
+
+  /** 换一组要念的句子，从 first 起先取三句 */
+  open(id: string, clips: VoiceClip[], first = 0, script?: BookFollow) {
+    if (this.disposed || (this.lesson?.id === id && this.lesson.first === first && this.lesson.script === script)) return;
     this.stop();
     this.unlock();
-    this.lesson = { zone, start, cues: pageCues(zone, start, script), firstCue, script };
-    this.preload(firstCue);
+    this.lesson = { id, clips, first, script };
+    this.preload(first);
   }
 
   private load(text: string, params: Record<string, string>) {
@@ -40,18 +54,14 @@ export class GridVoice {
     if (!ctx || this.clips.has(text)) return;
     const { signal } = this.loading ??= new AbortController();
     const query = new URLSearchParams({ tutor: this.tutor, ...params });
-    this.clips.set(text, fetch('/api/kid/textbook/grid-voice?' + query, { signal })
+    this.clips.set(text, fetch('/api/kid/textbook/' + this.path + '?' + query, { signal })
       .then(async res => res.status === 200 ? ctx.decodeAudioData(await res.arrayBuffer()) : undefined)
       .catch(() => undefined));
   }
 
   private preload(at: number) {
     if (!this.lesson || at < 0) return;
-    const { zone, start, cues, script } = this.lesson;
-    if (script && !this.source) return;
-    for (let i = at; i < Math.min(at + 3, cues.length); i++) {
-      this.load(cues[i], { zone, start: String(start), cue: String(i), ...(script && this.source) });
-    }
+    for (const { text, query } of this.lesson.clips.slice(at, at + 3)) if (query) this.load(text, query);
   }
 
   feedback({ text, voice }: PaperFeedback) {
@@ -137,7 +147,7 @@ export class GridVoice {
   speak(text: string): Promise<void> {
     if (this.disposed) return Promise.resolve();
     this.unlock();
-    this.preload(this.lesson?.cues.indexOf(text) ?? -1);
+    this.preload(this.lesson?.clips.findIndex(c => c.text === text) ?? -1);
     return new Promise(done => {
       this.queue.push({ text, done });
       if (!this.cancel) this.play();
@@ -192,7 +202,7 @@ export class GridVoice {
     };
     // 开场和交卷时没有提前取音的机会，留足服务端的 8 秒合成时间。
     // 已预取的后续短句仍然只等一小会，超时或离开后不在下一步补播。
-    const opening = !this.lesson || this.lesson.cues[this.lesson.firstCue] === text;
+    const opening = !this.lesson || this.lesson.clips[this.lesson.first]?.text === text;
     cancelTimer = this.after(opening ? 8500 : 3200, stop);
     void clip.then(buffer => {
       if (this.cancel !== stop) return;

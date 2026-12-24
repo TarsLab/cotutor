@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema } from './book-explanation.ts';
+import { BookProseSchema } from './book-prose.ts';
 import { GuideCuesSchema, GuideFeedbackSchema, GuidePrepSchema, GuideTeachingSchema } from './zones.ts';
 import { MemberId, MemberVersion } from './member.ts';
 
@@ -14,13 +15,14 @@ const location = {
   zone: title,
   anchor: hash,
 };
-/** 自主读练与实时交流也要对准原题，但没有可点播的步骤。分两种稿，不能混合。 */
+/** 分讲法的讲解、语文的跟学与自己做、没有步骤可放的备课，三种稿不能混合。 */
 export const GuideSourceSchema = z.union([
   z.strictObject({
     ...location, explanation: BookExplanationSchema,
     prep: z.array(GuidePrepSchema).nonempty().optional(), cues: GuideCuesSchema.optional(),
     teaching: GuideTeachingSchema.optional(), activity: GuideActivitySchema.optional(), feedback: GuideFeedbackSchema.optional(),
   }),
+  z.strictObject({ ...location, prose: BookProseSchema, cues: GuideCuesSchema.optional() }),
   z.strictObject({
     ...location, cues: GuideCuesSchema,
     coaching: GuidePrepSchema.omit({ method: true, topicCues: true }).extend({ mode: z.enum(['read', 'talk']) }),

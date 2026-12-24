@@ -1507,7 +1507,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       if (face.width && frame.width && frame.height) avatar = [(face.left - frame.left) / frame.width, (face.top - frame.top) / frame.height, (face.right - frame.left) / frame.width, (face.bottom - frame.top) / frame.height];
     }
     const bm = bmStage(p);
-    const gridSession = !REEL && p?.kind === 'book' && p.layout === 'math' && S.tutor && S.date && S.thread
+    const gridSession = !REEL && p?.kind === 'book' && (p.layout === 'math' || (p.layout === 'prose' && S.tutor?.subject === '语文')) && S.tutor && S.date && S.thread
       ? { tutor: S.tutor.name, date: S.date, thread: S.thread } : undefined;
     const key = JSON.stringify([LS.l, gridSession, d.hand, avatar, d.entries, d.next, d.read, past, go, LS.playN, LS.paper, bm]);
     if (key === LS.key) return;
@@ -1586,7 +1586,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
   const lsStageMsg = (m) => {
     if (m.courseView && m.courseView !== LS.l?.at) return;
     if (m.type === 'ready') { LS.key = ''; lsShow(); if (REEL && S.reel && S.reel.lcMsg) postStage(S.reel.lcMsg); return; }
-    if (m.type === 'squareProgress' && m.page === LS.l?.at && !REEL) {
+    if ((m.type === 'squareProgress' || m.type === 'proseProgress') && m.page === LS.l?.at && !REEL) {
       LS.square = m;
       LS.answer = null;
       return;
@@ -1611,7 +1611,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       return;
     }
     if (m.type === 'squareFocus' && m.page === LS.l?.at && !REEL) {
-      if (!m.active && LS.square) LS.square = { ...LS.square, square: { ...LS.square.square, closed: true } };
+      if (!m.active && LS.square) {
+        const kind = LS.square.prose ? 'prose' : 'square';
+        LS.square = { ...LS.square, [kind]: { ...LS.square[kind], closed: true } };
+      }
+      // 跟学有自己的配音。点读还在念就先停下。
+      if (m.active && LV.model.status === 'reading') liveDispatch({ type: 'readStop' });
       $('#stage').classList.toggle('book-squares', m.active);
       if (m.active) cvGhost(true);
       else $('#stage').classList.remove('paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished');
@@ -1624,7 +1629,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       LS.material = m; if (!REEL) lsShow(); return;
     }
     if (REEL) return;
-    if (LS.square?.square.closed && (['stroke', 'pick', 'cell', 'editInk', 'read', 'hear', 'wipe'].includes(m.type) ||
+    if ((LS.square?.square ?? LS.square?.prose)?.closed && (['stroke', 'pick', 'cell', 'editInk', 'read', 'hear', 'wipe'].includes(m.type) ||
         (m.type === 'view' && Array.isArray(m.box) && (m.box[1] >= LS.square.bottom || m.box[3] <= LS.square.top)))) LS.square = null;
     // 小课堂那一页:画了 / 擦了(整张单子)、看的过程、放完了、老师放的那一段放完了
     if (m.type === 'marks') { if (S.lecture && !REEL && Array.isArray(m.marks)) { S.lecture.marks = m.marks; previewSoon(PV_HAND_MS); } return; }
@@ -3028,7 +3033,7 @@ __REEL_DOCK_JS__
   const squarePosition = () => {
     const m = LS.material, s = LS.square;
     return !RD.guide && s && m?.revision && m.page === LS.l?.at && s.page === m.page
-      ? { base: m.page, key: s.key, revision: m.revision, generation: m.generation, square: s.square } : null;
+      ? { base: m.page, key: s.key, revision: m.revision, generation: m.generation, ...(s.prose ? { prose: s.prose } : { square: s.square }) } : null;
   };
   const freezeGuide = () => {
     const q = LS.l?.practice, m = LS.material, square = squarePosition();
@@ -3039,7 +3044,8 @@ __REEL_DOCK_JS__
     if (!guide && !practice) return null;
     const position = { ...(guide ? { guide } : {}), ...(practice ? { practice } : {}) };
     LS.answer = !square && practice && { ...practice, job: null };
-    if (square?.square.closed) return Promise.resolve(position);
+    // 语文跟学由家庭服务按已存的笔迹出图，不截屏。
+    if (square?.prose || square?.square.closed) return Promise.resolve(position);
     return new Promise(resolve => {
       const { port1, port2 } = new MessageChannel();
       const finish = image => { clearTimeout(timer); port1.close(); resolve(typeof image === 'string' ? { ...position, image } : position); };

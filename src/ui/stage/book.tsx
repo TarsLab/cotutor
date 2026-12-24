@@ -77,6 +77,8 @@ import { bookRub } from './book-pencil.ts';
 import { capturePencil, PencilButton, usePencil, usePencilCancel } from './pencil.tsx';
 import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
+import { ProseMarks, ProseSheet, drawProseInk, proseEntry, prosePlaces, type ProseOpen, type ProsePlace } from './book-prose.tsx';
+import { useProseStore, type ProseStore } from './book-prose-progress.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
 import { BookCutPanel, cutHeight, drawCut } from './book-cut.tsx';
@@ -151,6 +153,7 @@ export interface BookStageProps {
   gridSession?: GridSession;
   squarePaused?: boolean;
   onSquareProgress?(frame: Omit<Extract<StageEvent, { type: 'squareProgress' }>, 'source' | 'type'>): void;
+  onProseProgress?(frame: Omit<Extract<StageEvent, { type: 'proseProgress' }>, 'source' | 'type'>): void;
   onSquareFocus?(page: string, active: boolean): void;
   /** 老师的学科色(写字格的「放好」、按着的那一格) */
   color?: string;
@@ -472,7 +475,13 @@ function tocAreas(entries: readonly { title: string; box: Box }[]): { title: str
   });
 }
 
-export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onSquareProgress, squarePaused, color, onReveal, read, onPractice, onCut, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
+/** 场景里的一格是不是跟学题的这一空 */
+const overlaps = ({ top, sy }: ProsePlace, [l, t, r, b]: Box, cell: Box) => {
+  const x = (cell[0] + cell[2]) / 2, y = (cell[1] + cell[3]) / 2;
+  return x >= l && x <= r && y >= top + sy * t && y <= top + sy * b;
+};
+
+export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function BookStage({ id: _id, lesson, readonly, hand, avatar, mousePen, toc, bookmark, onBookmarkUndo, next, go, onDay, onCapture, past, onOpen, onStroke, onTurn, onWipe, onSubmit, onPick, onPickAt, onHanziAt, onCell, gridSession, onSquareFocus, onSquareProgress, onProseProgress, squarePaused, color, onReveal, read, onPractice, onCut, onEditInk, onRead, onReader, onChooseTopic, onReadParts, onHear, onView, onShot, onPreview, onMaterial, paper: requestPaper, onPaper, onError }, ref) {
   const view = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -493,6 +502,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const moved = useRef(false);
   /** 窗的大小:页宽铺满(1)、两倍(2) */
   const squareFocus = useRef<number>();
+  const proseWork = useRef<{ places: ProsePlace[]; store: ProseStore }>();
   const beforeExercise = useRef<{ key: string; page: string; cam: Cam; zoom: 1 | 2 }>();
   const zoom = useRef<1 | 2>(1);
   const [narrowBook, setNarrowBook] = useState(false);
@@ -766,6 +776,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const [l, t, r, b] = c.box;
     return { text, x: (l + r) / 2, y: (t + b) / 2, size: Math.min((b - t) * .8, (r - l) / text.length) };
   };
+  const inProse = (box: Box) => !!proseWork.current?.places.some(p => [...p.blanks.values()].some(b => overlaps(p, b, box)));
   const paintCells = (): void => {
     const layer = svg.current?.querySelector('.bk-cells');
     const p = lessonPage(latest.current);
@@ -774,7 +785,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const out: SVGElement[] = [];
     for (const c of cellsHere()) {
       const st = written[c.id];
-      if (!st?.length) continue;
+      // 跟学题的字另外存着，以前写在这一格的不再画，免得两份叠在一起
+      if (!st?.length || inProse(c.box)) continue;
       const line = oralLine(c, st);
       if (line) {
         const label = el('text', { x: String(line.x), y: String(line.y), 'font-size': String(line.size),
@@ -1631,16 +1643,23 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       x >= l && x <= r && sceneY >= top + t * sy && sceneY <= top + b * sy;
     return (squares && contains(squares.area)) || questions.some(q => contains(q.area));
   };
+  const proseOn = !!gridSession && !readonly && partsReady && page?.kind === 'book' && page.layout === 'prose';
+  const places = useMemo(() => proseOn ? prosePlaces(geo.current?.zones ?? [], geo.current?.sheets ?? []) : [], [proseOn, geoKey, geo.current?.revision]);
+  const { store: proseStore, query: proseQuery } = useProseStore(gridSession, page?.id, geo.current?.revision, places.length > 0);
+  proseWork.current = { places, store: proseStore };
+  const [proseOpen, setProseOpen] = useState<ProseOpen>();
+  const proseAt = places.find(p => p.key === proseOpen?.key);
   const squareAt = squareIndex(question, squares);
-  const squareTutor = squares || questions.length ? gridSession?.tutor : undefined;
+  const squareTutor = squares || questions.length || places.length ? gridSession?.tutor : undefined;
+  const voicePath = places.length ? 'prose-voice' : 'grid-voice';
   const [voice, setVoice] = useState<GridVoice>();
   useEffect(() => {
     if (!squareTutor) { setVoice(undefined); return; }
     const generation = geo.current?.generation;
-    const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined);
+    const player = new GridVoice(squareTutor, page?.kind === 'book' && generation ? { b: page.src, generation } : undefined, voicePath);
     setVoice(player);
     return () => player.dispose();
-  }, [squareTutor, geoKey]);
+  }, [squareTutor, voicePath, geoKey]);
   useLayoutEffect(() => { voice?.pause(Boolean(squarePaused)); }, [voice, squarePaused]);
   const follow = squareAt >= 0 && series && voice && squares ? { tool: series, voice, squares } : undefined;
   const squarePad = !!pad && !!squares?.cells.includes(pad.id);
@@ -1651,6 +1670,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const [writingCell, setWritingCell] = useState('');
   useLayoutEffect(() => {
     setLearning(undefined);
+    setProseOpen(undefined);
     setPaperPlace(undefined);
     viewed.current = undefined;
     window.clearTimeout(lastTap.current?.timer);
@@ -1689,9 +1709,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     : selected?.parts.find(p => p.key === learning?.key);
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
   const lessonGuide = selected && !pageTool(selected.zone);
-  const focusArea = (follow || squarePad) && squares ? squares.area : selected?.area;
-  const script = focusArea?.script.follow;
-  const pendingFollow = !pad && focusArea && !script && geo.current?.followZones?.includes(focusArea.id) ? focusArea : undefined;
+  const area = (follow || squarePad) && squares ? squares.area : selected?.area;
+  const script = area?.script.follow;
+  const pendingFollow = !pad && area && !script && geo.current?.followZones?.includes(area.id) ? area : undefined;
+  const focusArea = area ?? proseAt;
   const squareTop = focusArea && focusArea.top + focusArea.sy * focusArea.box[1];
   squareFocus.current = squareTop;
   useLayoutEffect(() => {
@@ -1795,6 +1816,21 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const current = start !== undefined ? q.parts.find(p => p.start === start) : pad && part?.zone === zone ? part : undefined;
     setLearning({ key: (current ?? firstUnpassed(q.parts, grades[zone].passed)).key });
   };
+  const openProse = (open: ProseOpen) => {
+    if (!page || pen.current) return;
+    cancelBookTap();
+    voice?.unlock();
+    unpickHere(true);
+    if (padCell.current) closePad();
+    setProseOpen(open);
+  };
+  const closeProse = () => {
+    setProseOpen(undefined);
+    // 刚说完就收起时，印已经盖好，还没取回来
+    if (proseAt?.prose.task.kind === 'oral') void proseStore.load();
+    scheduleShot();
+  };
+  useEffect(() => { if (places.length) paintCells(); }, [places]);
   const savedCut = savedKey && page?.kid.cuts?.[savedKey];
   const cut = savedCut && savedCut.revision === cutRevision && gridMode(savedCut.pose) === cutTool?.mode ? savedCut : undefined;
   const garden = cutTool?.mode === 'links' || cutTool?.mode === 'petals' ? cutTool : undefined;
@@ -2353,6 +2389,9 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       const [l, t, r, b] = c.box, margin = Math.max(0, (44 / cam.current.s - b + t) / 2);
       return sx >= l - 16 && sx <= r + 16 && sy >= t - Math.min(13, margin) && sy <= b + margin;
     }));
+    // 跟学题里的空进答卷，不开单格的写字板
+    const blank = cell && !byPen && places.find(p => [...p.blanks.values()].some(b => overlaps(p, b, cell.box)));
+    if (blank) { openProse({ key: blank.key, phase: 'do', from: 0 }); return; }
     if (cell) {
       if (practice && page && (squares?.cells.includes(cell.id) || questions.some(q => q.groups.flat().includes(cell.id)))) onPractice?.(page.id);
       openPad(cell); return;
@@ -2709,7 +2748,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
     const written = lessonPage(latest.current)?.kid.cells ?? {};
     ctx.strokeStyle = WRITE_INK;
     for (const c of cellsHere()) {
-      if (!written[c.id]?.length) continue;
+      if (!written[c.id]?.length || inProse(c.box)) continue;
       const line = oralLine(c, written[c.id]);
       if (line) {
         ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = WRITE_INK;
@@ -2723,6 +2762,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       ctx.lineWidth = cellWidth(c);
       for (const st of cellPaths(c, written[c.id])) drawStroke(ctx, st);
     }
+    if (proseWork.current) drawProseInk(ctx, proseWork.current.places, proseWork.current.store);
   }
 
   /** 窗此刻的样子导成一张图(交板是 png,交给老师看的窗是 jpeg):每页先画的那张、重画清楚的那一块 + 老师的圈 + 孩子的笔画,纸色打底 */
@@ -3142,6 +3182,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
               <PageMarks questions={questions} ink={page?.kid.cells} squares={squares?.area} written={written}
                 onLearn={(zone, start) => learnNumber(zone, undefined, start)} onWrite={openQuestion}
                 earned={zone => zone === squares?.area.id ? grading.medal : grades[zone].medal} />}
+            {!focusArea && !read?.guide && phase === 'ready' && places.length > 0 && <ProseMarks places={places} store={proseStore}
+              onLearn={p => openProse(proseEntry(p, proseStore.of(p.key)))} onWrite={p => openProse({ key: p.key, phase: 'do', from: 0 })}/>}
             {!focusArea && !read?.guide && questions.map(q => q.groups.length > 0 && <SquareMedal key={q.zone} area={q.area} total={q.groups.flat().length}
               earned={grades[q.zone].medal} count={grades[q.zone].passed.length} />)}
             {squares && !read?.guide && <SquareMedal area={squares.area} earned={grading.medal} count={grading.passed.length} />}
@@ -3232,6 +3274,10 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
+        {proseAt && proseOpen && page && <ProseSheet key={proseAt.key} place={proseAt} open={proseOpen} store={proseStore} query={proseQuery} voice={voice}
+          paused={!!squarePaused} onOpen={setProseOpen} onClose={closeProse}
+          onPosition={position => onProseProgress?.({ page: page.id, key: proseAt.key, prose: position,
+            top: proseAt.top + proseAt.sy * proseAt.box[1], bottom: proseAt.top + proseAt.sy * proseAt.box[3] })}/>}
         {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
           onNext={paperPlace && (studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}

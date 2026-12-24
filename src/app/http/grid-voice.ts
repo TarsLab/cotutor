@@ -16,7 +16,7 @@ import { canonicalSubject, cardVoice } from '../../schema/config.ts';
 import type { Workspace } from '../../schema/workspace.ts';
 import type { RouteResult } from './app.ts';
 
-// 家庭内短时保留选中的讲稿原句，不留笔迹和识图原文。只在孩子端来取声音时合成。
+// 家庭内短时保留选中的讲稿原句，不留笔迹和识图原文。语文跟学（./book-prose.ts）的交卷回应也存在这里。只在孩子端来取声音时合成。
 const comments = new Map<string, { root: string; tutor: string; text: string; until: number }>();
 export function gridFeedback(ws: Workspace, tutor: string, text: string): PaperFeedback {
   if (!cardVoice(ws.config.tutors, tutor)) return { text };
@@ -26,12 +26,13 @@ export function gridFeedback(ws: Workspace, tutor: string, text: string): PaperF
   return { text, voice };
 }
 
+export function feedbackLine(ws: Workspace, tutor: string, id: string) {
+  const line = comments.get(id);
+  if (line && line.tutor === tutor && line.root === ws.root && line.until > Date.now()) return line.text;
+}
+
 async function voiceText(ws: Workspace, tutor: string, q: URLSearchParams) {
-  if (q.has('feedback')) {
-    const line = comments.get(q.get('feedback')!);
-    if (q.size === 2 && line && line.tutor === tutor && line.root === ws.root && line.until > Date.now()) return line.text;
-    return;
-  }
+  if (q.has('feedback')) return q.size === 2 ? feedbackLine(ws, tutor, q.get('feedback')!) : undefined;
   const start = q.get('start') ?? '', cue = q.get('cue') ?? '';
   if (!/^\d+$/.test(start) || !/^\d+$/.test(cue)) return;
   const zone = q.get('zone') ?? '';

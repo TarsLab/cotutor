@@ -52,6 +52,7 @@ export * from './video-script.ts';
 export * from './regions.ts';
 export * from './zones.ts';
 export * from './book-explanation.ts';
+export * from './book-prose.ts';
 export * from './book-grid.ts';
 export * from './book-math.ts';
 export * from './book-work.ts';

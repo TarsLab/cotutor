@@ -10,6 +10,14 @@ type Gesture = { from: Point } & (
   { gesture: 'tap' } | { gesture: 'drag' | 'swipe'; to: Point; rise?: number }
 );
 
+/** 指尖在原点的小手，跟学里各种手势共用 */
+export const TouchHand = () => <g className="bk-touch-finger">
+  <path d="M-5 22V4a5 5 0 0 1 10 0v10a4.6 4.6 0 0 1 9 1v2a4.5 4.5 0 0 1 9 1v2a4.5 4.5 0 0 1 9 1v7c0 8-5 12-7 16H2C0 40-4 38-7 34L-17 22c-3-5 2-10 7-6Z"
+    fill="#fffdf8" stroke="#183e51" strokeWidth="2.8" />
+  <path d="M5 13v7m9-5v6m9-4v6" stroke="#183e51" strokeWidth="2.4"/>
+  <rect x="0" y="42" width="28" height="9" rx="3.5" fill="#ffbc42" stroke="#183e51" strokeWidth="2.8"/>
+</g>;
+
 export function TouchCue(props: Gesture) {
   const { gesture, from: [x, y] } = props;
   const [end, bottom] = gesture === 'tap' ? [x, y] : props.to;
@@ -54,12 +62,7 @@ export function TouchCue(props: Gesture) {
       </g>
       <g className="bk-touch-motion">
         <g transform={`scale(${(mirror ? -1 : 1) * unit} ${unit}) rotate(${rise ? -58 : -16})`}>
-          <g className="bk-touch-finger">
-            <path d="M-5 22V4a5 5 0 0 1 10 0v10a4.6 4.6 0 0 1 9 1v2a4.5 4.5 0 0 1 9 1v2a4.5 4.5 0 0 1 9 1v7c0 8-5 12-7 16H2C0 40-4 38-7 34L-17 22c-3-5 2-10 7-6Z"
-              fill="#fffdf8" stroke="#183e51" strokeWidth="2.8" />
-            <path d="M5 13v7m9-5v6m9-4v6" stroke="#183e51" strokeWidth="2.4"/>
-            <rect x="0" y="42" width="28" height="9" rx="3.5" fill="#ffbc42" stroke="#183e51" strokeWidth="2.8"/>
-          </g>
+          <TouchHand/>
         </g>
       </g>
     </g>

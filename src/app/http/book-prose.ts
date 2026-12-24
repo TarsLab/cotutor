@@ -1,0 +1,86 @@
+/**
+ * 语文跟学的家庭接口。题目由课里正铺着的那一页和分块版本认定，孩子端只报题号、步骤和笔迹。
+ *   GET  /api/kid/textbook/prose?tutor&date&thread&base&revision        这一课几道题的进度，键为 <PDF 页>.<题>
+ *   PUT  同上&page&zone  {step} | {cell,strokes} | {links}                记下讲到哪一步、写了什么、连了什么
+ *   POST 同上&page&zone                                                   交给老师看，回应带配音编号
+ *   GET  /api/kid/textbook/prose-voice?同上&page&zone&line               老师的一句，line 是步骤、词的编号或 ask
+ *   GET  /api/kid/textbook/prose-voice?tutor&feedback                    刚才那次交卷的回应
+ * 孩子端不传要念的字，也不传音色。
+ */
+import { lessonPage } from '../../board/lesson.ts';
+import type { LessonBook } from '../../board/lesson-fit.ts';
+import { numberedPinyin } from '../../chalk/kit/book.ts';
+import { synthesizeTimed } from '../../media/tts.ts';
+import { kidBookLines } from '../../memory/textbook-zones.ts';
+import { ProseChangeSchema, proseChangeOk, proseProgress, readProse, saveProse } from '../../runtime/journal/book-prose.ts';
+import { readLesson } from '../../runtime/journal/lesson-store.ts';
+import type { Runner } from '../../runtime/runner.ts';
+import { DATE_RE, canonicalSubject, cardVoice, proseSteps, walkZones, type BookProse, type BookPage, type ProseProgress, type Workspace, type ZonePage } from '../../schema/index.ts';
+import type { RouteResult } from './app.ts';
+import { feedbackLine, gridFeedback } from './grid-voice.ts';
+
+type Material = { index: LessonBook['index']; pages: BookPage[]; zones: ZonePage[] } | null;
+type Found = { page: number; zone: string; prose: BookProse };
+const invalid: RouteResult = { status: 400, json: { error: 'bad_request' } };
+const changed: RouteResult = { status: 409, json: { error: 'page_changed' } };
+const missing: RouteResult = { status: 404, json: { error: 'not_found' } };
+
+function prosesOf(zones: readonly ZonePage[]): Found[] {
+  const out: Found[] = [];
+  for (const p of zones) walkZones(p.zones, z => { if (z.prose) out.push({ page: p.page, zone: z.id, prose: z.prose }); });
+  return out;
+}
+
+function line(f: BookProse, key: string): { say: string; sounds?: [string, string][] } | undefined {
+  if (key === 'ask') return f.task.kind === 'oral' ? { say: f.task.ask } : undefined;
+  return proseSteps(f).find(s => s.id === key) ?? (f.task.kind === 'oral' ? f.task.words?.find(w => w.id === key) : undefined);
+}
+
+async function voice(ws: Workspace, tutor: string, text?: { say: string; sounds?: [string, string][] }): Promise<RouteResult> {
+  const id = cardVoice(ws.config.tutors, tutor);
+  if (!text) return missing;
+  const pronunciation = Object.fromEntries((text.sounds ?? []).map(([word, py]) => [word, py.split(' ').map(numberedPinyin).join(' ')]));
+  const r = id ? await synthesizeTimed({ text: text.say, voice: id, pronunciation }, { cacheDir: ws.dirs.tts, env: process.env }) : undefined;
+  return r?.file ? { status: 200, file: r.file, contentType: 'audio/mpeg', cacheControl: 'no-store' }
+    : { status: 204, body: Buffer.alloc(0), cacheControl: 'no-store' };
+}
+
+export async function bookProse(o: {
+  ws: Workspace; runner: Pick<Runner, 'proseGrade'>; method: string; url: URL; body: unknown;
+  material(q: URLSearchParams): Promise<Material>;
+}): Promise<RouteResult> {
+  const { ws, method } = o, q = o.url.searchParams, tutor = q.get('tutor') ?? '', teacher = ws.config.tutors[tutor];
+  const speaking = o.url.pathname.endsWith('-voice');
+  if (!teacher?.enabled || canonicalSubject(teacher.subject) !== '语文' || (speaking && method !== 'GET')) return missing;
+  if (speaking && q.has('feedback')) {
+    const text = feedbackLine(ws, tutor, q.get('feedback')!);
+    return voice(ws, tutor, text ? { say: text } : undefined);
+  }
+  const date = q.get('date') ?? '', thread = q.get('thread') ?? '';
+  if (!DATE_RE.test(date) || !/^\d{4}-\d+$/.test(thread)) return invalid;
+  const page = lessonPage(await readLesson(ws, tutor, date, thread));
+  if (page?.kind !== 'book' || page.layout !== 'prose' || page.id !== q.get('base')) return changed;
+  const book = await o.material(new URLSearchParams({ b: page.src, p: page.pages[0] + '-' + page.pages.at(-1),
+    ...(page.entry ? { e: page.entry } : { l: page.title }) }));
+  if (!book || kidBookLines(book.index.sha, book.pages, book.zones).revision !== q.get('revision')) return changed;
+  const source = book.index.sha256 ?? book.index.sha, all = prosesOf(book.zones);
+  if (!speaking && method === 'GET') {
+    const json: Record<string, ProseProgress> = {};
+    for (const n of new Set(all.map(f => f.page))) {
+      const saved = await readProse(ws.root, source, n);
+      for (const f of all) if (f.page === n) json[n + '.' + f.zone] = proseProgress(f.prose, saved[f.zone]);
+    }
+    return { status: 200, json, cacheControl: 'no-store' };
+  }
+  const f = all.find(x => String(x.page) === q.get('page') && x.zone === q.get('zone'));
+  if (!f) return missing;
+  if (speaking) return voice(ws, tutor, line(f.prose, q.get('line') ?? ''));
+  if (method === 'PUT') {
+    const change = ProseChangeSchema.safeParse(o.body);
+    if (!change.success || !proseChangeOk(f.prose, change.data)) return invalid;
+    return { status: 200, json: await saveProse(ws.root, source, f.page, f.zone, f.prose, change.data), cacheControl: 'no-store' };
+  }
+  if (method !== 'POST' || f.prose.task.kind === 'oral') return invalid;
+  const { text, ...graded } = await o.runner.proseGrade(source, f.page, f.zone, f.prose);
+  return { status: 200, json: { ...graded, ...(text ? { feedback: gridFeedback(ws, tutor, text) } : {}) }, cacheControl: 'no-store' };
+}

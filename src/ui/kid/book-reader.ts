@@ -147,7 +147,7 @@ export const READER_JS = String.raw`
 
   // 随书讲解有自己的播放工具。一直听的老师签只开关麦。数学保留轻点听题，不给朗读入口。
   const readerPage = () => {
-    if (!readOk() || S.gated || LV.model.open || RD.guide) return false;
+    if (!readOk() || S.gated || LV.model.open || RD.guide || $('#stage').classList.contains('book-squares')) return false;
     const p = lessonPage(LS.l);
     return p.kind === 'photo' || (p.kind === 'book' && p.layout !== 'math');
   };

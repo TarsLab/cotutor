@@ -72,7 +72,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, mathPage, mathTitle }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, mathPage, mathTitle, chineseLesson }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -188,7 +188,7 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
     const { bookLesson } = await import('../src/board/lesson-fit.ts');
     const { bookSheets, bookCut } = await import('../src/chalk/index.ts');
     const { rememberBook } = await import('../src/runtime/journal/book-last.ts');
-    const file = basename(guideFile), title = mathTextbook ? mathTitle ?? '7～9的表内乘、除法' : scienceTextbook ? '认识空气' : '语文园地一';
+    const file = basename(guideFile), title = mathTextbook ? mathTitle ?? '7～9的表内乘、除法' : scienceTextbook ? '认识空气' : chineseLesson?.title ?? '语文园地一';
     mkdirSync(ctx.ws.paths.textbooks, { recursive: true });
     cpSync(guideFile, join(ctx.ws.paths.textbooks, file));
     // 全册探针导入成品后按该版目录选择课文，不能假定原始 PDF 能单独抽到“语文园地一”。
@@ -196,9 +196,9 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
       const index = await bookIndex(ctx.ws.paths.textbooks, join(root, '.cotutor', 'textbooks'), file);
       const lesson = bookLesson(index, title);
       const sheets = bookSheets(lesson.pages, undefined, bookCut(index.pages));
-      const target = mathPage ? mathPage + 5 : mathTextbook ? 81 : scienceTextbook ? 7 : 16;
+      const target = mathPage ? mathPage + 5 : mathTextbook ? 81 : scienceTextbook ? 7 : chineseLesson?.page ?? 16;
       const sheet = sheets.find(s => s.n === target) ?? sheets[0];
-      const y = sheet.top + (mathTextbook ? 230 : scienceTextbook ? 0 : 560);
+      const y = sheet.top + (mathTextbook ? 230 : scienceTextbook ? 0 : chineseLesson?.y ?? 560);
       await rememberBook(ctx.ws, file, title, new Date(), [0, y, 1000, y + 700]);
     }
   }

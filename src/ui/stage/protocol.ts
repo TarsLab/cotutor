@@ -6,7 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookCutAction, BookGuidePosition, BookInkEdit, BookPractice } from '../../schema/index.ts';
+import type { BookCutAction, BookGuidePosition, BookInkEdit, BookPractice, ProsePosition } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -17,7 +17,7 @@ export type ToExample =
   | { source: typeof STAGE_SOURCE; type: 'exampleFrame'; step: number; fraction: number };
 export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 'exampleLoaded' | 'exampleError' };
 
-/** 数学课本独立作答。只在当前孩子课页提供会话定位，不写进回放。 */
+/** 数学、语文课本的跟学与独立作答。只在当前孩子课页提供会话定位，不写进回放。 */
 export interface GridSession { tutor: string; date: string; thread: string }
 
 /** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
@@ -137,6 +137,8 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'practice'; page: string; question?: BookPractice }
   | ({ source: typeof STAGE_SOURCE; type: 'editInk'; page: string } & BookInkEdit)
   | { source: typeof STAGE_SOURCE; type: 'squareProgress'; page: string; key: string; square: SquareProgress & { cell: string }; top: number; bottom: number }
+  /** 语文跟学停在哪一步，孩子按住老师说话时带上。key 是 <PDF 页>.<题> */
+  | { source: typeof STAGE_SOURCE; type: 'proseProgress'; page: string; key: string; prose: ProsePosition; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
   /** 笔尖从纸面滑过悬浮工具，父页同步淡出老师签。 */
   | { source: typeof STAGE_SOURCE; type: 'paperTrace'; active: boolean }

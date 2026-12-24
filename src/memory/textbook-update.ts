@@ -15,7 +15,7 @@ export class ZoneInstallConflict extends Error {}
 export class ZoneMergeConflict extends ZoneInstallConflict {}
 export const conflict = (message = '本机分块已变化，请重新查看更新。'): never => { throw new ZoneInstallConflict(message); };
 export const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
-export const hasGuide = (z: PackedZone): boolean => !!(z.teacher || z.explanation || z.children?.some(hasGuide));
+export const hasGuide = (z: PackedZone): boolean => !!(z.teacher || z.explanation || z.prose || z.children?.some(hasGuide));
 export function wholeBasic(c: ZonePack['content']) {
   return c.pages.length === c.source.pages && !c.pages.some(p => p.fallback || p.zones.some(hasGuide));
 }

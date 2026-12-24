@@ -18,6 +18,7 @@
 import { z } from 'zod';
 import { activityProblems, GuideActivitySchema } from './book-activity-source.ts';
 import { BookExplanationSchema, explanationProblems, type BookExplanation } from './book-explanation.ts';
+import { BookProseSchema, proseProblems, kidProse, type BookProse } from './book-prose.ts';
 import { bookPartBounds, type BookIndex, type BookLesson } from './textbook.ts';
 import { PermilleBoxSchema, RegionObjectSchema, RegionSchema, TeacherSchema, regionProblems, type PermilleBox } from './regions.ts';
 
@@ -75,6 +76,8 @@ export interface Zone {
   mathRead?: { rows: number[]; say?: string }[];
   /** 资源包作者给孩子做的示范；老师私用的参考答案仍在 teacher。 */
   explanation?: BookExplanation;
+  /** 语文的跟学与自己做，和 explanation 二选一（./book-prose.ts） */
+  prose?: BookProse;
   regions?: ZoneRegion[];
   objects?: z.infer<typeof RegionObjectSchema>[];
   /** 只给老师:练什么、卡住怎么引、答案 */
@@ -190,6 +193,7 @@ export const ZoneFieldsSchema = z.object({
   say: z.string().min(1).optional(),
   mathRead: z.array(z.object({ rows: z.array(z.int().nonnegative()).nonempty(), say: z.string().trim().min(1).optional() })).nonempty().optional(),
   explanation: BookExplanationSchema.optional(),
+  prose: BookProseSchema.optional(),
   regions: z.array(ZoneRegionSchema).optional(),
   objects: z.array(RegionObjectSchema).optional(),
   teacher: BookTeacherSchema.optional(),
@@ -259,6 +263,12 @@ export function walkZones(zones: readonly Zone[], f: (z: Zone, depth: number, pa
   }
 }
 
+interface RegionTree { regions?: ZoneRegion[]; children?: RegionTree[] }
+/** 一题里能写的格，连同小块里的 */
+export function zoneRegions(zone: RegionTree): ZoneRegion[] {
+  return [...zone.regions ?? [], ...(zone.children ?? []).flatMap(zoneRegions)];
+}
+
 /**
  * 形状对了以后再查的(一页):id 不重复(块、作答区、物件共用一个空间)、框是正的、小块在大块里、
  * 作答区和物件对得上(./regions.ts 的 regionProblems)、答案引的作答区在这一块里。回要改的那几条;空 = 能用
@@ -288,6 +298,10 @@ export function zonePageProblems(p: ZonePage): string[] {
     }
     flat(w, z.box);
     if (z.explanation) out.push(...explanationProblems(z.explanation, z.regions ?? [], z.box).map(s => w + '：' + s));
+    if (z.prose) {
+      if (z.explanation) out.push(w + '：跟学和分讲法的讲稿只能有一份');
+      out.push(...proseProblems(z.prose, zoneRegions(z)).map(s => w + '：' + s));
+    }
     if (z.teacher?.prep) out.push(...prepProblems(z.teacher.prep, z.explanation).map(s => w + '：' + s));
     if (z.teacher?.activity || z.teacher?.feedback) out.push(...activityProblems(z).map(s => w + '：' + s));
     if (z.teacher?.teaching) out.push(...teachingProblems(z.teacher.teaching, z.explanation).map(s => w + '：' + s));
@@ -308,6 +322,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.cont ? { cont: z.cont } : {}), ...(z.rows ? { rows: z.rows } : {}), ...(z.say ? { say: z.say } : {}),
     ...(z.mathRead ? { mathRead: z.mathRead } : {}),
     ...(z.explanation ? { explanation: z.explanation } : {}),
+    ...(z.prose ? { prose: review ? z.prose : kidProse(z.prose) } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {
       ...(z.teacher.prep && { prep: z.teacher.prep }), ...(z.teacher.teaching && { teaching: z.teacher.teaching }),
       ...(z.teacher.activity && { activity: z.teacher.activity }), ...(z.teacher.feedback && { feedback: z.teacher.feedback }),

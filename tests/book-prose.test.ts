@@ -1,0 +1,231 @@
+/**
+ * 语文跟学与自己做：讲稿格式查错、下发前剥答案、走手势的路线、存笔迹与批改、老师听到的说明。
+ * 用这里造的三道小题。应用代码只认手势和做法，不许认某一页某一题，末尾一条专门守着。
+ */
+import './_check.ts';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { proseContext, prosePlace, saidEnough } from '../src/runtime/context/book-prose.ts';
+import { ProseChangeSchema, proseChangeOk, gradeProse, readProse, saveProse, sealProse, wordImage } from '../src/runtime/journal/book-prose.ts';
+import type { Look } from '../src/scenes/look.ts';
+import { BookProseSchema, ProsePositionSchema, proseParts, proseProblems, proseSteps, kidProse, zonePageProblems, ZonePageSchema, zonesKidPage, type BookProse, type ProsePosition, type ZonePage } from '../src/schema/index.ts';
+import { routeAt, routeBox, routeFollow, routeOf, routeRest, type Point } from '../src/ui/stage/book-prose-path.ts';
+import { linkPage, oral, regions, write, writePage } from './_book-prose.ts';
+
+const clone = <T>(v: T): T => structuredClone(v);
+const link = linkPage.zones[0].prose!;
+const bad = (f: BookProse, change: (f: BookProse) => void, expected: RegExp) => {
+  const copy = clone(f);
+  change(copy);
+  assert.match(proseProblems(copy, regions).join('，'), expected);
+};
+
+// 讲稿格式
+for (const f of [write, link, oral]) {
+  assert.deepEqual(BookProseSchema.parse(JSON.parse(JSON.stringify(f))), f);
+  assert.deepEqual(proseProblems(f, regions), []);
+}
+assert.deepEqual(proseParts(write), ['a', 'b']);
+assert.deepEqual(proseParts(link), ['l2']);
+assert.deepEqual(proseParts(oral), []);
+bad(write, f => { f.boards[0].steps[0].of = '没有'; }, /找不到要划的字/);
+bad(write, f => { delete f.boards[0].wide.hands!.read; }, /「read」缺少手走的路线/);
+bad(write, f => { f.boards[0].wide.art.push({ k: 'use', part: '没有' }); }, /不存在的零件/);
+bad(write, f => { f.parts = { a: [{ k: 'use', part: 'b' }], b: [{ k: 'use', part: 'a' }] }; f.boards[0].wide.art.push({ k: 'use', part: 'a' }); }, /绕回了自己/);
+bad(write, f => { f.boards.push(clone(f.boards[0])); }, /步骤编号重复/);
+bad(write, f => { delete f.pencil; }, /缺少铅笔/);
+bad(write, f => { if (f.task.kind === 'write') f.task.blanks[0].region = '没有'; }, /没有这一格/);
+bad(write, f => { if (f.task.kind === 'write') delete f.task.answers!.b; }, /缺少答案：b/);
+bad(write, f => { if (f.task.kind === 'write') f.task.groups![0].of = ['a']; }, /恰好说到一次/);
+bad(write, f => { delete f.task.wide.spots!.a; }, /缺少作答位置：a/);
+bad(link, f => { if (f.task.kind === 'link') f.task.answers = [['l2', 'r2']]; }, /连了两次/);
+bad(link, f => { if (f.task.kind === 'link') f.task.answers = []; }, /答案不全/);
+bad(oral, f => { if (f.task.kind === 'oral') delete f.task.hear; }, /算作做过/);
+bad(oral, f => { f.pencil = 300; }, /口头题不放铅笔/);
+for (const change of [
+  (f: any) => { f.boards[0].steps[0].do = 'shake'; },
+  (f: any) => { f.boards[0].wide.art.push({ k: 'path', d: 'M0 0"/><script>' }); },
+  (f: any) => { f.boards[0].wide.art.push({ k: 'image', href: 'https://example.com/a.png' }); },
+  (f: any) => { f.boards[0].steps[0].say = '一行\n两行'; },
+  (f: any) => { f.boards[0].wide.art[0].color = 'url(#x)'; },
+]) {
+  const copy: any = clone(write);
+  change(copy);
+  assert.equal(BookProseSchema.safeParse(copy).success, false);
+}
+
+// 下发给孩子端的不带答案、讲评和备课，工作台看到的是全的
+{
+  assert.deepEqual(zonePageProblems(ZonePageSchema.parse(writePage)), []);
+  const both = clone(writePage) as any;
+  both.zones[0].explanation = { methods: [{ id: 'a', name: '讲', steps: [{ say: '看。' }] }] };
+  assert.match(zonePageProblems(both).join(), /只能有一份/);
+  for (const page of [writePage, linkPage]) {
+    const kid = JSON.stringify(zonesKidPage(page));
+    assert.ok(kid.includes('"prose"'));
+    for (const word of ['answers', 'complete', 'groups', 'coach', 'hear', '勋章给你', '再想一想', '只给老师']) assert.ok(!kid.includes(word), word);
+  }
+  const said = JSON.stringify(kidProse(oral));
+  assert.ok(!said.includes('hear') && !said.includes('coach') && said.includes('说给我听'));
+  assert.ok(BookProseSchema.safeParse(kidProse(write)).success);
+}
+
+// 路线：手指偏一点也能往前走，走不到头不算完，绕回来时不会跳到另一段
+{
+  const straight = routeOf([[0, 0], [100, 0]]);
+  assert.deepEqual(routeAt(straight, .5), [50, 0]);
+  assert.ok(Math.abs(routeFollow(straight, 0, [40, 18]) - .4) < .02);
+  assert.equal(routeFollow(straight, .9, [300, 0]), 1);
+  assert.equal(routeFollow(straight, .1, [-50, 0]), 0);
+  assert.deepEqual(routeRest(straight, .25), [[25, 0], [100, 0]]);
+  assert.deepEqual(routeBox([[3, 9], [-1, 4]], 2), [-3, 2, 5, 11]);
+  const back = routeOf([[0, 0], [100, 0], [100, 20], [0, 20]] as Point[]);
+  assert.ok(routeFollow(back, 0, [5, 19]) < .1);
+  let f = 0;
+  for (const to of [[50, 0], [100, 2], [100, 18], [60, 20], [0, 20]] as Point[]) f = routeFollow(back, f, to);
+  assert.ok(f > .98);
+  assert.equal(routeFollow(routeOf([[5, 5]]), 0, [9, 9]), 1);
+}
+
+const root = mkdtempSync(join(tmpdir(), 'cotutor-prose-'));
+const source = 'a'.repeat(64), page = 7, zone = 'w';
+const ink = (x: number): [number, number][][] => [[[200 + x, 200], [700, 700 - x]]];
+const seen: { prompt: string; bytes: number }[] = [];
+let reply = '';
+const look: Look = async o => {
+  seen.push({ prompt: o.prompt, bytes: o.image!.data.length });
+  return reply ? { ok: true, text: reply, ms: 1 } : { ok: false, error: 'offline', ms: 1 };
+};
+const put = (cell: string, strokes: [number, number][][]) => saveProse(root, source, page, zone, write, { cell, strokes });
+const grade = (say = '') => { reply = say; return gradeProse(root, source, page, zone, write, 'qwen-test', look); };
+try {
+  // 位置只能是这一题里有的
+  for (const change of [{ step: '没有' }, { cell: 'c', strokes: [] }, { links: [['l2', 'r1']] }] as const)
+    assert.equal(proseChangeOk(write, ProseChangeSchema.parse(change)), false);
+  for (const links of [[['l1', 'r1']], [['l2', 'r2']], [['r1', 'l2']], [['l2', 'r1'], ['l2', 'r1']]])
+    assert.equal(proseChangeOk(link, ProseChangeSchema.parse({ links })), false, JSON.stringify(links));
+  assert.equal(proseChangeOk(link, { links: [['l2', 'r1']] }), true);
+  for (const step of ['', 'do', 'read']) assert.equal(proseChangeOk(write, { step }), true);
+  assert.equal(ProseChangeSchema.safeParse({ step: 'read', cell: 'a' }).success, false);
+  assert.equal(ProseChangeSchema.safeParse({ cell: 'a', strokes: [[[0, 5000]]] }).success, false);
+  await assert.rejects(readProse(root, '../x', page));
+
+  // 空着不看，写一格只看一格，写对的下次不重看
+  assert.equal((await grade('园')).verdict, 'unavailable');
+  assert.equal(seen.length, 0);
+  await put('a', ink(0));
+  let r = await grade('园');
+  assert.match(seen[0].prompt, /有 1 格/);
+  assert.equal(r.verdict, 'correct');
+  assert.deepEqual(r.progress.passed, ['a']);
+  assert.equal(r.progress.done, false);
+  assert.match(r.text!, /还有空着的/);
+  await put('b', ink(5));
+  r = await grade('园');
+  assert.match(seen[1].prompt, /有 1 格/);
+  assert.equal(r.verdict, 'retry');
+  assert.equal(r.text, '再想一想，要说的是不是圆圆的样子。');
+  assert.ok(!r.text!.includes('圆桌'));
+  r = await grade('?');
+  assert.equal(r.verdict, 'unclear');
+  r = await grade('圆\n圆');
+  assert.equal(r.verdict, 'unclear', '行数对不上时不猜是哪一格');
+  r = await grade('');
+  assert.equal(r.verdict, 'unavailable');
+  assert.deepEqual(r.progress.passed, ['a'], '网络断了不丢已经做好的');
+  r = await grade('圆');
+  assert.equal(r.verdict, 'correct');
+  assert.equal(r.progress.done, true);
+  assert.equal(r.text, '两个空都填好了，勋章给你。');
+  const times = seen.length;
+  assert.equal((await grade('错')).progress.done, true);
+  assert.equal(seen.length, times, '全做好以后再交不再认图');
+
+  // 改了笔或换了答案，原来的凭据就不算
+  assert.deepEqual((await put('a', ink(9))).passed, ['b']);
+  assert.equal((await put('a', ink(0))).done, true);
+  const changed = clone(write);
+  if (changed.task.kind === 'write') changed.task.answers!.b = ['元'];
+  assert.deepEqual((await saveProse(root, source, page, zone, changed, { step: 'read' })).passed, ['a']);
+  assert.equal((await saveProse(root, source, page, zone, write, { step: 'do' })).step, 'do');
+  assert.equal((await saveProse(root, source, page, zone, write, { step: '' })).step, undefined);
+  assert.deepEqual((await put('a', [])).cells.a, undefined);
+
+  // 认图时孩子又改了笔，刚认出来的不算数
+  await put('a', ink(1));
+  const late = await gradeProse(root, source, page, zone, write, 'qwen-test', async () => { await put('a', ink(44)); return { ok: true, text: '园', ms: 1 }; });
+  assert.deepEqual(late.progress.passed, ['b']);
+
+  // 连线在本机核对，不调模型
+  const line = (links: [string, string][]) => saveProse(root, source, page, 'l', link, { links });
+  await line([]);
+  assert.equal((await gradeProse(root, source, page, 'l', link, 'qwen-test', look)).verdict, 'unavailable');
+  await line([['l2', 'r1']]);
+  const linked = await gradeProse(root, source, page, 'l', link, 'qwen-test', look);
+  assert.equal(linked.progress.done, true);
+  assert.equal(seen.length, times);
+  // 两题各存各的，另一本书的同名题也不串
+  assert.equal((await readProse(root, source, page)).w.links.length, 0);
+  assert.deepEqual(await readProse(root, 'b'.repeat(64), page), {});
+
+  // 口头题没有对错，说过就盖印，日期只记第一次
+  assert.equal((await gradeProse(root, source, page, 'o', oral, 'qwen-test', look)).verdict, 'unavailable');
+  await sealProse(root, source, page, 'o', oral, new Date('2026-12-24T08:00:00Z'));
+  await sealProse(root, source, page, 'o', oral, new Date('2026-12-25T08:00:00Z'));
+  await sealProse(root, source, page, zone, write, new Date());
+  const saved = await readProse(root, source, page);
+  assert.equal(saved.o.sealed, '2026-12-24T08:00:00.000Z');
+  assert.equal(saved.w.sealed, undefined);
+
+  // 同时写几格，一格都不丢
+  await Promise.all(Array.from({ length: 12 }, (_, i) => put(i % 2 ? 'a' : 'b', ink(i))));
+  assert.deepEqual((await readProse(root, source, page)).w.cells, { a: ink(11), b: ink(10) });
+  assert.ok((await wordImage([ink(0), ink(3)])).length > 500);
+} finally { rmSync(root, { recursive: true, force: true }); }
+
+// 孩子按住老师说话：停在哪、说过什么、纸上有什么
+{
+  const at = (zone: string, phase: 'guide' | 'do', step?: string, closed?: true): ProsePosition =>
+    ProsePositionSchema.parse({ zone, phase, ...(step ? { step } : {}), ...(closed ? { closed } : {}) });
+  const blank = { cells: {}, links: [], passed: [], done: false };
+  const pages = [writePage, linkPage] as ZonePage[];
+  const w = prosePlace('7.w', at('w', 'guide', 'read'), pages)!;
+  assert.equal(w.page, 7);
+  assert.equal(prosePlace('8.w', at('w', 'guide'), pages), undefined);
+  assert.equal(prosePlace('7.w', at('l', 'guide'), pages), undefined);
+  const first = proseContext(w, at('w', 'guide', 'read'), blank)!;
+  assert.match(first.where, /第1步，共2步/);
+  assert.match(first.teacher.join(), /这一步讲的是：公园是一块地方。.*只给老师的提醒.*不说出答案/s);
+  assert.ok(!/圆桌|填圆/.test(first.where + first.teacher.join()), '跟学时不带答案');
+  assert.equal(proseContext(w, at('w', 'guide', '没有'), blank), undefined);
+  assert.match(proseContext(w, at('w', 'guide', 'read', true), blank)!.where, /收起前/);
+  const doing = proseContext(w, at('w', 'do'), { ...blank, cells: { a: ink(0), b: ink(0) }, passed: ['a'] })!;
+  assert.match(doing.where, /花园的园已经做好，圆桌的圆写了，还没交或还要再看/);
+  assert.match(doing.teacher.join(), /答案只供核对，不说出来/);
+  const l = proseContext(prosePlace('8.l', at('l', 'do'), pages)!, at('l', 'do'), { ...blank, links: [['l2', 'r1']] })!;
+  assert.match(l.where, /争连了抄/);
+  const o = { page: 9, zone: 'o', prose: oral };
+  assert.match(proseContext(o, at('o', 'do'), blank)!.teacher.join(), /不打分/);
+  assert.ok(saidEnough(oral.task, '喜鹊在做窝，寒号鸟在睡觉'));
+  for (const text of ['喜鹊', '你好', '喜鹊和寒号鸟怎么讲？', '我不会讲喜鹊和寒号鸟']) assert.ok(!saidEnough(oral.task, text), text);
+  assert.ok(!saidEnough(write.task, '喜鹊寒号鸟'));
+  assert.equal(proseSteps(oral).length, 1);
+}
+
+// 应用代码里没有写死的页和题。讲词、图、答案都在讲稿里，加一道题不用改应用。
+{
+  const dir = (p: string) => new URL('../src/' + p, import.meta.url);
+  const files = [
+    ...readdirSync(dir('ui/stage/')).filter(f => f.startsWith('book-prose')).map(f => 'ui/stage/' + f),
+    'schema/book-prose.ts', 'runtime/journal/book-prose.ts', 'runtime/context/book-prose.ts', 'app/http/book-prose.ts',
+  ];
+  assert.equal(files.length, 11);
+  for (const file of files) {
+    const code = readFileSync(dir(file), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(code, /['"`]\d{1,3}-\d+(?:\.\d+)*['"`]|data-zone=['"]/, file + ' 认了某一题');
+    assert.doesNotMatch(code, /寒号鸟|喜鹊|园|锋|蜂|披红袍/, file + ' 写进了某一题的内容');
+  }
+}
+console.log('语文跟学的格式、剥答案、路线、批改、盖印和老师说明通过');

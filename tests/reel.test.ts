@@ -157,7 +157,7 @@ check('一轮都没有 → 没有录像', buildReel(input([])) === null);
     readerDesk({ open:true, state:'waiting', preview:0, prev:'', next:'下一组' }) && readerDesk({ open:true, state:'done', preview:4, prev:'上一段', next:'下一题' })
     && !readerDesk({ open:true, state:'bad' }) && !readerDesk({ open:true, preview:-1 }) && !readerDesk({ open:true, next:'换一课' }));
   const choiceDesk = (actions: string[]) => playRecordOk({ at:1, k:'desk', d:{ ...desk, choice:{ text:'想先怎么做？', actions } } });
-  check('选择气泡只记一到三个已知按钮', choiceDesk(['给点提示','讲一讲']) && !choiceDesk([]) && !choiceDesk(['不存在'])
+  check('选择气泡记一到三个按钮，旧录像里选讲解的也读得进来', choiceDesk(['听读音','看笔顺']) && choiceDesk(['给点提示','讲一讲']) && !choiceDesk([])
     && !choiceDesk(['给点提示','讲一讲','换个讲法','再听一遍']));
   check('课页控件的记录:旧录像里顶栏的朗读按钮(shown、reading、readable)和读到哪照收;⏭ 的读屏名只收字',
     playRecordOk({ at: 1, k: 'desk', d: desk }) && playRecordOk({ at: 1, k: 'desk', d: { ...desk, readable: true, shown: true, place: '第 12 页 · 第 2 段', next1: '下一题', again: '这一题再听一遍' } }) &&

@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { lessonInit, lessonPage, lessonStep, practiceKey } from '../src/board/lesson.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
-import { bookGuideContext, cutPracticeNote, practiceContext, practiceOffer } from '../src/runtime/context/book-explanation.ts';
-import { guideEnd, type BookCutAction, type Lesson, type PageSource, type Zone } from '../src/schema/index.ts';
+import { cutPracticeNote, practiceContext, wantsSolo } from '../src/runtime/context/book-explanation.ts';
+import { type BookCutAction, type Lesson, type PageSource, type Zone } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
@@ -26,7 +26,7 @@ for (const start of [1, 3, 4]) {
   assert.equal(sub.cut, undefined);
   assert.doesNotMatch(sub.where, /换一换/u);
 }
-assert.equal(practiceOffer('我想自己换一换。', true).holdHelp, true);
+assert.equal(wantsSolo('我想自己换一换。'), true);
 check('只有整题入口能动手。第一问的人和第二问的车在备课里分开核对', true);
 
 const page: PageSource = {
@@ -42,8 +42,8 @@ function step(l: Lesson, action: BookCutAction) {
 const start = step(ready, { op: 'open', tool });
 const ride = (l: Lesson, cabin: number, car: number) => step(l, { op: 'ride', cabin, car });
 const state = (l: Lesson) => lessonPage(l)!.kid.cuts![key];
-function note(l: Lesson, moves = state(l).moves, guide = false) {
-  return cutPracticeNote(state(l), tool, undefined, guide, context.options, { moves, open: state(l).open });
+function note(l: Lesson, moves = state(l).moves) {
+  return cutPracticeNote(state(l), tool, undefined, { moves, open: state(l).open });
 }
 
 assert.match(note(start), /换乘，孩子的换乘图正在显示.*每舱4人，每辆车坐2人.*还没开始换车/u);
@@ -85,35 +85,4 @@ assert.match(note(old), /看不出当时已有几人上车.*12人全部上车/u)
 assert.doesNotMatch(note(old), /先一起下车，再从等候区上车/u);
 check('满车和空车分别数。集中时的记录已经截掉，就只说能核实的摆法', true);
 
-const [main, other] = explanation!.methods;
-function screen(method: typeof main, index: number, fraction = 1, clip: 'hint' | 'part' = 'part', closed?: true) {
-  const end = guideEnd(method.steps, 0, clip);
-  return bookGuideContext({
-    base: page.id, revision, page: sheet.page, id, method: method.id, from: 0, step: index, origin: 0,
-    fraction, clip, closed, audio: false, done: index + 1 === end && fraction === 1,
-  }, page.id, content.source.sha256, pages, zones)!.progress.join('');
-}
-for (const method of [main, other]) {
-  assert.match(screen(method, 0, 1, 'hint'), /只播放提示.*定格画面上.*换乘提示中，还没有人上车/u);
-  assert.match(screen(method, 0, 1, 'hint', true), /收起前的提示中.*换乘提示中，还没有人上车/u);
-  assert.doesNotMatch(screen(method, 0, 1, 'hint'), /12人|6辆|孩子最近|换乘示范中/u);
-}
-assert.match(screen(main, 3, 0), /换乘示范中，还没有人上车，等候区还有12人/u);
-assert.match(screen(main, 3, .5), /换乘示范中，1人已上车，等候区还有11人/u);
-assert.match(screen(main, 4), /6人已上车，等候区还有6人.*3辆车有人坐/u);
-assert.match(screen(other, 1, .5), /2人已上车，各舱依次还剩2、4、4人/u);
-assert.match(screen(other, 1), /4人已上车，各舱依次还剩0、4、4人.*2辆车有人坐/u);
-assert.match(screen(other, 2), /8人已上车，各舱依次还剩0、0、4人/u);
-for (const method of [main, other])
-  assert.match(screen(method, method.steps.length - 1), /12人全部上车。6辆车有人坐，其中6辆坐满/u);
-check('两种讲法的提示都停在上车前。主法先集中，备选逐舱换，按当时播到的座位还原', true);
-
-const during = note(mixed, state(mixed).moves, true);
-assert.match(during, /眼前是随书讲解，孩子的换乘图暂时收起.*3人已上车/u);
-assert.doesNotMatch(during, /12人全部上车|6辆车有人坐/u);
-const hint = { t: 'guided', key, method: other.id, help: 'hint' } as const;
-const resumed = ride(lessonStep(lessonStep(mixed, hint), { ...hint, done: true }), 0, 1);
-assert.match(note(resumed), /还没有播放记录.*第1舱1人上第2辆车.*「一舱换两辆」提示播完.*第1舱1人上第2辆车/u);
-assert.doesNotMatch(note(resumed, state(mixed).moves), /提示播完/u);
-check('看演示时提问，孩子的车单独交代。听过提示再继续，不能倒推前面的操作得过帮助', true);
 done();

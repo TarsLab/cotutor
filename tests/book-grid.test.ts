@@ -4,8 +4,6 @@ import { readFileSync } from 'node:fs';
 import { cutTiles, gridStart } from '../src/chalk/kit/book-cut.ts';
 import { stepChange, stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
-import { kidBookLines } from '../src/memory/textbook-zones.ts';
-import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
 import { legacyGrid } from '../src/schema/book-grid-legacy.ts';
 import {
   BookExplanationSchema, BookGridToolSchema, explanationProblems, gridCells, gridTarget, practiceGrid, type BookExplanation,
@@ -55,14 +53,7 @@ steps[4].grid!.lit = [2, 3];
 steps[5].say = '把下面一排往左挪。';
 assert.deepEqual(explanationProblems(shift, []), []);
 assert.deepEqual(stepWords(steps[5], shift.grids), ['移动地砖切下的一块']);
-const pages = [{ n: 2, printed: 1, w: 1000, h: 1400, lines: [] }];
-const zones = [{ page: 2, zones: [{ id: '题', label: '题', kind: 'problem' as const,
-  box: [30, 100, 960, 400] as [number, number, number, number], explanation: shift }] }];
-const { revision } = kidBookLines('sha', pages, zones);
-const progress = bookGuideContext({ base: '书', page: 2, revision, id: '题', method: '整理', from: 4, step: 5,
-  fraction: .5, done: false, audio: false }, '书', 'sha', pages, zones)?.progress.join('');
-assert.match(progress ?? '', /切下的整块正在移动/u);
-check('审稿人能看见每个入口的变化，切下后只平移的示范，老师和预览都说移动', true);
+check('审稿人能看见每个入口的变化，切下后只平移的示范也说移动', true);
 
 function reject(start: number, why: RegExp, change: (e: BookExplanation, steps: BookExplanation['methods'][number]['steps']) => void) {
   const script = structuredClone(sample);

@@ -21,22 +21,11 @@ import type { BookLayout } from './textbook.ts';
  * 讲稿里的动作有哪些(《底层设计》第五节):
  * 看(窗移到哪)· 圈、划(横线)、加点(字下一个点)· 遮(拼音)、盖(印好的答案)· 写(白纸条里写字)· 擦(自己上一样或整条白纸条)· 摆(白纸条里摆图形:点阵、方向盘)· 请(开放哪些作答)· 翻(换一课、回到照片页、加一张白纸页)
  */
-export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示', '建议', '气泡'] as const;
+export const ACT_NAMES = ['看', '圈', '划', '加点', '遮', '盖', '写', '擦', '摆', '请', '翻', '演示', '气泡'] as const;
 export type ActName = (typeof ACT_NAMES)[number];
 
-/** 老师只选一类现成的动作。按钮的顺序、样式和此刻能不能点由孩子端决定。 */
-const MATH_ACTIONS = ['给点提示', '讲一讲', '换个讲法', '再听一遍'] as const;
+/** 认字气泡上的按钮，老师从里面选。顺序、样式和此刻能不能点由孩子端决定。 */
 const HANZI_ACTIONS = ['听读音', '看笔顺', '学过的课文'] as const;
-/** 讲法和起止点由应用从当轮教材取，模型只能选编号。 */
-const GuideTargetSchema = z.strictObject({
-  page: z.int().positive(), id: z.string().min(1).max(80), method: z.string().min(1).max(80),
-  origin: z.int().min(0).max(159), from: z.int().min(0).max(159), peek: z.literal(true).optional(),
-});
-export type GuideTarget = z.infer<typeof GuideTargetSchema>;
-const GuideVisitSchema = z.strictObject({
-  method: z.string().min(1).max(80), clip: z.enum(['peek', 'hint', 'example']), done: z.boolean(),
-});
-export type GuideVisit = z.infer<typeof GuideVisitSchema>;
 
 /** 随书教具按操作后的摆法记过程。方格图最多 32 排、32 列，四周各留一格，具体范围由 lessonStep 按原图核对。 */
 const BookGridModeSchema = z.enum(['rows', 'slide', 'stair']);
@@ -104,8 +93,8 @@ const BookCutStateSchema = z.strictObject({
   /** 遮格游戏从同页已填的除法表开始。此快照不随原题后续修改。 */
   seed: WorkPoseSchema.optional(),
   moves: z.int().nonnegative(), history: z.array(BookGridPoseSchema).max(20),
-  /** 记下动手这一刻的帮助。孩子拼过以后再听示范，不能倒推成他是照着示范拼的。 */
-  actions: z.array(z.strictObject({
+  /** 旧记录的每一步还带着当时播过哪段讲解，读进来就丢掉。 */
+  actions: z.array(z.object({
     op: z.enum(['row', 'slide', 'point', 'compare', 'pick', 'move', 'turn', 'group', 'jump', 'deal', 'plate', 'gather', 'car', 'ride', 'band',
       'link', 'petal', 'bloom', 'mark', 'work', 'undo', 'reset']), input: WorkInputSchema.optional(), pose: BookGridPoseSchema,
     row: gridRow.optional(), pile: pileIndex.optional(), delta: delta.optional(),
@@ -114,7 +103,6 @@ const BookCutStateSchema = z.strictObject({
     /** 共用一张图时，每一步仍记当时点中的小问，包括撤回和重来。 */
     start: z.int().min(0).max(159).optional(), leaf: leafIndex.optional(), flower: flowerIndex.optional(),
     reverse: z.literal(true).optional(), petal: plumIndex.optional(),
-    visit: GuideVisitSchema.optional(), started: z.enum(['hint', 'example']).optional(), done: z.enum(['hint', 'example']).optional(),
   })).max(20),
 }).refine(({ tool, pose, seed, history, actions, moves }) => {
   // 撤回和老师回看取的都是旧摆法，同一小问里不能混入另一件教具的动作。
@@ -216,14 +204,10 @@ export type BookCutState = z.infer<typeof BookCutStateSchema>;
 export const BubbleActSchema = z.strictObject({
   k: z.literal('气泡'),
   text: z.string().refine(t => [...t].length <= 12 && /[\p{L}\p{N}]/u.test(t) && !/[\s<>\[\]\p{C}]|[。！？!?.]./u.test(t)),
-  actions: z.array(z.enum([...MATH_ACTIONS, ...HANZI_ACTIONS])).min(1).max(3)
+  actions: z.array(z.enum(HANZI_ACTIONS)).min(1).max(3)
     .refine(a => new Set(a).size === a.length),
-  char: z.string().regex(/^\p{Script=Han}$/u).optional(),
+  char: z.string().regex(/^\p{Script=Han}$/u),
   py: z.string().regex(/^[a-zāáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜńňǹḿ]{1,6}$/u).optional(),
-  target: GuideTargetSchema.optional(),
-}).refine(({ actions, char, py, target }) => {
-  const allowed: readonly string[] = char ? HANZI_ACTIONS : MATH_ACTIONS;
-  return (!py || !!char) && (!target || (!char && (!target.peek || actions.includes('给点提示')))) && actions.every(a => allowed.includes(a));
 });
 export type BubbleAct = z.infer<typeof BubbleActSchema>;
 
@@ -403,11 +387,6 @@ export type LessonPage = PageSource & {
     draftStarts?: Record<string, number>;
     erased?: { target: string; strokes: [number, number][][] };
     noted?: boolean;
-    /** 本话题每个小问开始过、播完过的最完整一段。仅开始不能推断已播完，进新话题时都不从书中带过来。 */
-    guidance?: Record<string, 'hint' | 'example'>;
-    guidanceDone?: Record<string, 'hint' | 'example'>;
-    /** 最近几次播放分开记，换过讲法后不能把先前的播完记在新方法上。 */
-    guideVisits?: Record<string, GuideVisit[]>;
     /** 只随这节课保存。连线和染花共用起点 0 的图，其他教具按小问的 practiceKey 区分。 */
     cuts?: Record<string, BookCutState>;
   };
@@ -464,8 +443,6 @@ export type LessonAct =
   | { k: '写'; text: string; size: Size; anchor?: { label: string; box: Box } }
   | { k: '摆'; kit: string; params: Record<string, string>; size: Size }
   | { k: '字卡'; card: HomeworkCard; run?: CardRun }
-  /** 试写交题后的本轮建议。key 只认这道题的当前小问，点哪个按钮仍由孩子选。 */
-  | { k: '建议'; key: string; help: 'hint' | 'example' }
   | BubbleAct
   /** 作业本借课本例题。slot 指这一轮备课里的序号，题目和步骤由服务端另取。 */
   | { k: '演示'; slot: number; name: string; printed: number }
@@ -477,7 +454,6 @@ export type LessonEvent =
   | { t: 'act'; act: LessonAct }
   | { t: 'practice'; question?: BookPractice }
   | { t: 'cut'; key: string; revision: string; action: BookCutAction }
-  | { t: 'guided'; key: string; help: 'hint' | 'example'; method?: string; peek?: true; done?: true }
   | ({ t: 'editInk' } & BookInkEdit)
   /** 孩子落了一笔(场景坐标);strip = 落在开着的那条白纸条上 */
   | { t: 'stroke'; pts: [number, number][]; strip?: string; ring?: Pick<KidRing, 'id' | 'outline'> }
@@ -645,9 +621,6 @@ const BookLayers = { ...Layers, kid: Layers.kid.extend({
   draftStarts: BookInkSchema.shape.draftStarts.optional(),
   erased: z.object({ target: z.string(), strokes: BookInkSchema.shape.ink }).optional(),
   noted: z.boolean().optional(),
-  guidance: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
-  guidanceDone: z.record(z.string(), z.enum(['hint', 'example'])).optional(),
-  guideVisits: z.record(z.string(), z.array(GuideVisitSchema).max(6)).optional(),
   cuts: z.record(z.string().min(1).max(160), BookCutStateSchema).refine(cuts => Object.entries(cuts).every(([key, cut]) =>
     (cut.tool?.mode !== 'links' && cut.tool?.mode !== 'petals') || key.endsWith('/0'))).optional(),
 }) };
@@ -674,7 +647,6 @@ export const LessonActSchema = z.discriminatedUnion('k', [
   z.object({ k: z.literal('写'), text: z.string().min(1), size: SizeSchema, anchor: z.object({ label: z.string(), box: BoxSchema }).optional() }),
   z.object({ k: z.literal('摆'), kit: z.string().min(1), params: z.record(z.string(), z.string()), size: SizeSchema }),
   z.object({ k: z.literal('字卡'), card: HomeworkCardSchema, run: CardRunSchema.optional() }),
-  z.object({ k: z.literal('建议'), key: z.string().min(1).max(160), help: z.enum(['hint', 'example']) }),
   BubbleActSchema,
   z.object({ k: z.literal('演示'), slot: z.number().int().min(1).max(2), name: z.string().min(1), printed: z.number().int().positive() }),
   z.object({ k: z.literal('擦'), all: z.boolean() }),
@@ -682,6 +654,9 @@ export const LessonActSchema = z.discriminatedUnion('k', [
 ]);
 
 export const LineActSchema = z.object({ name: z.enum(ACT_NAMES), arg: z.string(), do: LessonActSchema.optional() });
+/** 一串动作。以前的记录里有「建议」和选讲解的气泡，现在没有这两样，读进来就丢掉。 */
+export const LineActsSchema = z.preprocess(v => Array.isArray(v) ? v.filter(a =>
+  a?.name !== '建议' && !(a?.name === '气泡' && a.do && !a.do.char)) : v, z.array(LineActSchema));
 
 const aligned = (a: z.infer<typeof LineActSchema>): LineAct => a;
 const alignedLesson = (l: z.infer<typeof LessonSchema>): Lesson => l;

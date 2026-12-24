@@ -30,9 +30,8 @@ export interface ReelDesk {
   rate: number;
   read: StageRead | null;
   choice?: { text: string; actions: string[] };
-  /** ⏭ 的读屏名、读完一块后 ▶ 的读屏名。旧录像还记着顶栏的朗读按钮(shown、reading、readable)和读到哪(place)，照收，不画 */
+  /** 旧录像里下一块的叫法。气泡自己没记时用它。顶栏以前的按钮(shown、reading、readable、again)和读到哪(place)照收，不画 */
   next1?: string;
-  again?: string;
 }
 
 function reelDeskOk(d: ReelDesk): boolean {
@@ -40,11 +39,11 @@ function reelDeskOk(d: ReelDesk): boolean {
   const title = (s: unknown) => typeof s === 'string' && s.length <= 512;
   const r = d?.read;
   return Boolean(d && (d.material === undefined || /^[0-9a-f]{16}$/.test(d.material)) && ['left', 'right'].includes(d.hand) && [d.give, d.toc, d.one].every(x => typeof x === 'boolean')
-    && title(d.prev) && title(d.next) && [d.next1, d.again].every(s => s === undefined || title(s)) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
+    && title(d.prev) && title(d.next) && (d.next1 === undefined || title(d.next1)) && (d.day === '' || day(d.day)) && [0.5, 0.75, 1, 1.25].includes(d.rate)
     && (r === null || (r && Number.isSafeInteger(r.k) && (r.s === undefined || Number.isSafeInteger(r.s)) && ['', 'playing', 'paused', 'loading'].includes(r.mode) && (r.zone === undefined || title(r.zone))))
     && (d.choice === undefined || (typeof d.choice?.text === 'string' && [...d.choice.text].length <= 12 && Array.isArray(d.choice.actions)
       && d.choice.actions.length >= 1 && d.choice.actions.length <= 3
-      && d.choice.actions.every(a => ['给点提示','讲一讲','换个讲法','再听一遍','听读音','看笔顺','学过的课文'].includes(a))))
+      && d.choice.actions.every(title)))
     && (r?.dismiss === undefined || typeof r.dismiss === 'boolean')
     && (r?.reader === undefined || (typeof r.reader?.open === 'boolean'
       && (r.reader.quietWait === undefined || typeof r.reader.quietWait === 'boolean')
@@ -53,6 +52,14 @@ function reelDeskOk(d: ReelDesk): boolean {
       && [r.reader.prev, r.reader.next].every(s => s === undefined || (typeof s === 'string' && /^([上下]一[组段题栏块])?$/.test(s)))))
     && (!d.entries || (Array.isArray(d.entries) && d.entries.every(e => e && title(e.title) && Array.isArray(e.box) && e.box.length === 4 && e.box.every(Number.isFinite))))
     && (!d.menu || (Array.isArray(d.menu) && d.menu.every(e => e && day(e.day) && Number.isSafeInteger(e.n) && (e.image === null || (typeof e.image === 'string' && /^\/api\/kid\/(image|homework\/photo)\?/.test(e.image)))))));
+}
+
+/** 课本里旧的随书讲解(read.guide)和它的选择按钮已经撤掉，录像上不画。认字的选择照放。 */
+function reelDeskNow(d: ReelDesk): ReelDesk {
+  const { choice, ...desk } = d;
+  const guided = d.read && 'guide' in d.read;
+  return { ...desk, ...(guided ? { read: { k: -1, mode: '' } } : {}),
+    ...(choice?.actions.every(a => ['听读音', '看笔顺', '学过的课文'].includes(a)) ? { choice } : {}) };
 }
 
 function reelSignOk(v: VoiceView): boolean {
@@ -545,7 +552,7 @@ export function buildReel(input: ReelInput): Reel | null {
 
   // ---- 起止与空白 ----
   // 孩子开口前和老师说完后都可能转屏或翻页，这些画面也在时间线上。
-  const desks = plays.filter(r => r.k === 'desk');
+  const desks = plays.filter(r => r.k === 'desk').map(r => ({ ...r, d: reelDeskNow(r.d) }));
   const signs = plays.filter(r => r.k === 'sign');
   const readers = plays.filter(r => r.k === 'reader');
   const frames = plays.filter((r) => ['view', 'lesson', 'caption', 'desk', 'sign', 'reader', 'paper', 'visible'].includes(r.k));

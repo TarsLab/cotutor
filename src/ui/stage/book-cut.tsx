@@ -173,9 +173,6 @@ type Props = GardenPage & {
   tool: BookMathTool;
   state: BookCutState;
   onAction: (action: BookCutAction) => void;
-  onDemo: () => void;
-  onHint?: () => void;
-  suggestion?: 'hint' | 'example';
   readonly?: boolean;
 };
 
@@ -312,7 +309,7 @@ export function GridCanvas({ tool, state, onAction, readonly, task, pointing }: 
     onBlur={() => { if (focusRow.current !== undefined) { focusRow.current = undefined; paint(pose); } }} />;
 }
 
-export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, suggestion, readonly, paper, pageRatio, onFocusStart }: Props) {
+export function BookCutPanel({ tool, state, onAction: send, readonly, paper, pageRatio, onFocusStart }: Props) {
   const { pose } = state, { mode } = tool;
   const [take, setTake] = useState(false);
   const [choice, choose] = useState<ArrayChoice>();
@@ -351,7 +348,7 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
         : tool.mode === 'array' ? array && <ArrayCanvas {...array} readonly={readonly} />
         : tool.mode === 'ride' ? 'cars' in pose && <RideCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} />
         : <MathCanvas tool={tool} pose={pose} onAction={onAction} readonly={readonly} taking={taking} />}
-      {!readonly && <div className="bk-cut-tools" data-count={3 + controls + Number(!!onHint)}>
+      {!readonly && <div className="bk-cut-tools" data-count={2 + controls}>
         {mode === 'stair' && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
         {tool.mode === 'links' || tool.mode === 'petals' ? <GardenControls tool={tool} pose={pose} pick={pick} select={select} onAction={onAction} />
           : tool.mode === 'array' ? array && <ArrayControls {...array} />
@@ -359,8 +356,6 @@ export function BookCutPanel({ tool, state, onAction: send, onDemo, onHint, sugg
           : !isWork(tool) && !('rows' in tool) && tool.mode !== 'mark' && <MathControls tool={tool} pose={pose} onAction={onAction} taking={taking} setTake={setTake} />}
         <button type="button" className="bk-cut-undo" disabled={!state.history.length} onClick={() => onAction({ op: 'undo' })}>退一步</button>
         <button type="button" className="bk-cut-reset" disabled={atStart(tool, pose, state.seed?.values)} onClick={() => onAction({ op: 'reset' })}>重来</button>
-        {onHint && <button type="button" className="bk-cut-hint" data-suggested={suggestion === 'hint' || undefined} onClick={onHint}>给点提示</button>}
-        <button type="button" className="bk-cut-demo" data-suggested={suggestion === 'example' || undefined} onClick={onDemo}>看示范</button>
       </div>}
     </section>
   </div>;

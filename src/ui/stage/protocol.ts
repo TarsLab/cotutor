@@ -6,7 +6,7 @@
 
 import type { SquareProgress } from '../../schema/book-squares.ts';
 import type { ReadPartInfo } from '../../chalk/index.ts';
-import type { BookCutAction, BookGuidePosition, BookInkEdit, BookPractice, ProsePosition } from '../../schema/index.ts';
+import type { BookCutAction, BookInkEdit, BookPractice, ProsePosition } from '../../schema/index.ts';
 import type { Box, PhotoSpace, RingOutline, ZonePage } from '../../schema/index.ts';
 
 export const STAGE_SOURCE = 'cotutor-stage';
@@ -20,9 +20,6 @@ export type FromExample = { source: typeof STAGE_SOURCE; type: 'exampleReady' | 
 /** 数学、语文课本的跟学与独立作答。只在当前孩子课页提供会话定位，不写进回放。 */
 export interface GridSession { tutor: string; date: string; thread: string }
 
-/** 时间由点读音频或无声字幕钟给出，格子移动的本步进度相对于当前 cue。 */
-export interface StageGuide { id: string; method: string; from: number; fraction: number; clip?: BookGuidePosition['clip'] }
-
 /**
  * 页面告诉舞台的点读:k / s = 在读第几块第几截(-1 没在读),mode = playing / loading / paused(空 = 没在读);whole = 第 k 块整块读完了;
  * zone = 在念分块里的哪一块(块的 id;舞台铺它);clauses = 这一页能点读(这位老师有点读的声音):舞台切截、手指轻点一截告诉页面(read)
@@ -30,7 +27,6 @@ export interface StageGuide { id: string; method: string; from: number; fraction
  * reader.open 或 dismiss（作业本的例题气泡）时点纸面先收起气泡。舞台报 reader 带 k 打开题名，不带 k 收起。
  */
 export interface StageRead {
-  guide?: StageGuide; suggestion?: 'hint' | 'example'; guidesOnly?: boolean;
   k: number; s?: number; mode: string; whole?: boolean; zone?: string; clauses?: boolean; pdfPage?: number;
   reader?: {
     open: boolean;
@@ -47,8 +43,6 @@ export type ToStage =
   | { source: typeof STAGE_SOURCE; type: 'squarePause'; paused: boolean }
   /** 外层正显示老师的字幕，方格练习暂时让出自己的问题，避免同时问两句。 */
   | { source: typeof STAGE_SOURCE; type: 'caption'; visible: boolean }
-  /** 孩子按下说话。通过这一条消息自带的 MessagePort 回传同一帧的 JPEG。 */
-  | { source: typeof STAGE_SOURCE; type: 'guideShot'; position: BookGuidePosition }
   /** 交题或在草稿上提问。页和小问都对得上，才通过 MessagePort 回传题目与草稿的 JPEG。 */
   | { source: typeof STAGE_SOURCE; type: 'practiceShot'; base: string; key: string }
   /** 一节课此刻的样子(src/schema/lesson.ts):页面一句一句落好老师的动作、孩子做的事也落上,变了就发;舞台照它画页(book.tsx:课本、作业照片、白纸;lecture.tsx:小课堂) */
@@ -116,10 +110,9 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'bookmark'; action: 'undo' }
   /** 点读:这一课课文分好了;parts = 每块(标题、一段、诗的一节)几截,nos = 每块是标题(0)还是第几段(src/chalk/kit/book.ts 的 bookReadParts) */
   | { source: typeof STAGE_SOURCE; type: 'reader'; page: string; k?: number }
-  | { source: typeof STAGE_SOURCE; type: 'chooseTopic'; page: string }
   | { source: typeof STAGE_SOURCE; type: 'readParts'; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[]; english?: { view: Box; targets: EnglishTarget[] } }
   /** 轻点了第 k 块第 s 截(parts、nos 同上)。页面读、跳过去 */
-  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; guideStep?: number; guideMethod?: string; hint?: boolean; peek?: boolean; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
+  | { source: typeof STAGE_SOURCE; type: 'read'; k: number; s: number; parts: number[]; nos: number[]; page: string; info: ReadPartInfo[] }
   /** 点读一块:单击落到分块里写了念法的一块(id 是块的 id,label 是它的叫法);页面念、再点停 */
   | { source: typeof STAGE_SOURCE; type: 'hear'; id: string; label: string }
   /** 点开了一块盖住的(老师写的「遮」「盖」) */

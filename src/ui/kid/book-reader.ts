@@ -88,17 +88,6 @@ export const READER_CSS = String.raw`
     .reader-cloud path { transform-origin:50% 50%; transform:scaleY(1.24); }
     #st-reader[data-content=waiting] .bubble-say { line-height:26px; }
   }
-  @media (max-width:540px) {
-    #stage.book-garden:not(.book-cell) .book-bubble, #stage.book-garden:not(.book-cell) #st-pick.book-bubble {
-      --anchor:calc(100% - env(safe-area-inset-bottom) - 45px); --shift:-48px;
-      /* 园地窄屏的签靠下沿。三行选择或田字格放不下时只把框往上挪，尖角仍指向签。 */
-      translate:0 min(calc(-50% + var(--shift)), calc(35px - 100%));
-    }
-    #stage.book-garden:not(.book-cell) .book-bubble > .bubble-tail {
-      top:clamp(14px, max(calc(50% - var(--shift) - 22px), calc(100% - 54px)), calc(100% - 48px));
-    }
-    #stage.book-garden:not(.book-cell) #cv-hold[data-reader].vb-rest::after { bottom:0; }
-  }
 `;
 
 export const READER_HTML = `
@@ -145,9 +134,9 @@ export const READER_JS = String.raw`
     if (!arrow) b.append(label);
   };
 
-  // 随书讲解有自己的播放工具。一直听的老师签只开关麦。数学保留轻点听题，不给朗读入口。
+  // 一直听的老师签只开关麦。数学保留轻点听题，不给朗读入口。
   const readerPage = () => {
-    if (!readOk() || S.gated || LV.model.open || RD.guide || $('#stage').classList.contains('book-squares')) return false;
+    if (!readOk() || S.gated || LV.model.open || $('#stage').classList.contains('book-squares')) return false;
     const p = lessonPage(LS.l);
     return p.kind === 'photo' || (p.kind === 'book' && p.layout !== 'math');
   };
@@ -212,7 +201,7 @@ export const READER_JS = String.raw`
     const direct = RD.wait === 'direct';
     RD.wait = '';
     if (direct) voiceSync();
-    if (!source || !readOk() || RD.guide || S.gated || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
+    if (!source || !readOk() || S.gated || LV.model.open || (source.say && !$('#st-pick').hidden)) return;
     const req = source.req, english = englishBook(), button = !!RD.intent;
     const waiting = () => source.req === req && source.mode === 'loading' && readOk() && !LV.model.open && LV.model.status === 'reading';
     const notice = () => {

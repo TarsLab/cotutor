@@ -237,81 +237,32 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
   const l = lessonActs(lesson, [{ do: { k: '看', label: '例4', box: B1 } }, {}, { do: { k: '摆', kit: '点阵', params: { 行: '6', 每行: '6' }, size: '中' } }]);
   check('lessonActs:带 do 的照先后落,没落上的跳过', l.look?.label === '例4' && lessonStrip(l)?.items.length === 1);
 }
-// ——— 试写后的建议 ———
+// ——— 认字气泡 ———
 {
-  const book = page('拼方格', { notebook: { source: 'a'.repeat(64), tops: [0, 1000] } });
-  const question = { page: 50, zone: '格', start: 3, box: B1 };
-  const sheet = run(lessonInit(), A({ k: '翻', page: book }), { t: 'practice', question });
-  const help = { base: book.id, key: '50.格/3', hint: true, next: 'hint' as const, automatic: false };
-  const src = { book: null, practiceHelp: help };
-  const { section } = parseBoard('[[建议 提示]]\n想一想往哪移。[[建议 讲解]]');
-  const result = fitSection(section, sheet, src);
-  const actions = sectionActs(result.section), a = actions[0];
-  check('脑给了两种建议，只在定稿末句标出本轮的一种，不记成播放，也不改课页', actions.length === 1 && !result.why.length &&
-    !result.section.acts?.length && result.section.lines.at(-1)?.acts?.[0].arg === '提示' &&
-    a?.k === '建议' && a.key === help.key && a.help === 'hint' && run(sheet, A(a)) === sheet &&
-    BoardSectionSchema.safeParse(result.section).success && !LessonActSchema.safeParse({ ...a, help: 'score' }).success);
-  const auto = { book: null, practiceHelp: { ...help, next: 'example' as const, automatic: true } };
-  for (const text of ['想想从哪儿开始。', '想想从哪儿开始。[[建议 提示]]']) {
-    const fitted = fitSection(parseBoard(text).section, sheet, auto);
-    const [b, extra] = sectionActs(fitted.section);
-    check('明确求助时即使漏写或重复提示，也只建议讲解 ' + text, !extra && b?.k === '建议' && b.help === 'example'
-      && fitted.section.lines[0].text === '想想从哪儿开始。' && fitted.section.lines[0].acts?.[0].arg === '讲解');
-  }
-  check('只交草稿时老师没建议就不补，听完示范也不反复推荐', [
-    fitSection(parseBoard('这一步是怎么想的？').section, sheet, src),
-    fitSection(section, sheet, { book: null, practiceHelp: { ...help, next: null } }),
-  ].every(r => !sectionActs(r.section).length));
-  check('还在说、只给动作或已经翻离原题，不显示建议', [
-    fitSection({ ...section, partial: true }, sheet, auto),
-    fitSection(parseBoard('[[建议 讲解]]').section, sheet, auto),
-    fitSection(parseBoard('[[建议 提示]]换一张纸。[[翻 白纸]]').section, sheet, auto),
-  ].every(r => !sectionActs(r.section).some(a => a.k === '建议')));
-  const changed = run(sheet, { t: 'practice', question: { ...question, start: 0 } });
-  check('小问、课页或轮次变化以后，旧建议都不生效', [
-    fitSection(result.section, changed, src), fitSection(result.section, sheet, { book: null }),
-    fitSection(result.section, sheet, { book: null, practiceHelp: { ...help, base: '别课' } }),
-    fitSection(result.section, run(sheet, { t: 'practice' }), src),
-  ].every(r => !sectionActs(r.section).length));
-  const choose = '[[气泡 想先怎么做？ 给点提示、讲一讲]]';
-  const mark = parseBoard('[[气泡 这个字呢？ 听读音 鸟]]\n一起看。' + choose + '\n看这一排。[[气泡 再来一次？ 再听一遍]][[建议 讲解]]').section;
-  const picked = fitSection(mark, sheet, auto), [bubble, extra] = sectionActs(picked.section);
-  check('只在末句放首个适用的气泡，省去老师写的建议和自动建议，动作不改课页或播放进度', !extra &&
-    picked.why.length === 2 && !picked.section.acts?.length && !picked.section.lines[0].acts?.length &&
-    !picked.section.lines.at(-1)?.acts?.some(a => a.name === '建议') && bubble?.k === '气泡' &&
-    bubble.actions.join() === '给点提示,讲一讲' && bubble.text === '想先怎么做？' && run(sheet, A(bubble)) === sheet &&
+  const prose = page('大桥', { layout: 'prose' });
+  const on = run(lessonInit(), A({ k: '翻', page: prose }));
+  const src = { book: null, bookSubject: '语文' };
+  const { section } = parseBoard('[[气泡 这个字呢？ 听读音 鸟]]\n一起看。[[气泡 认认桥？ 看笔顺 桥]]\n看这一排。');
+  const picked = fitSection(section, on, src), [bubble, extra] = sectionActs(picked.section);
+  check('只出第一个气泡，放在定稿末句，不改课页', !extra && picked.why.length === 1 && !picked.section.acts?.length &&
+    !picked.section.lines[0].acts?.length && bubble?.k === '气泡' && bubble.char === '鸟' && run(on, A(bubble)) === on &&
     BoardSectionSchema.safeParse(picked.section).success && !LessonActSchema.safeParse({ ...bubble, actions: ['评分'] }).success &&
     !LessonActSchema.safeParse({ ...bubble, icon: 'star' }).success);
-  check('写错气泡、学科不符或选的动作此刻都用不了，仍照原来的办法给建议', [
-    fitSection(parseBoard('一起看。[[气泡 读吗？ 听读音 鸟]]').section, sheet, auto),
-    fitSection(parseBoard('一起看。[[气泡 看看？ 看答案]]').section, sheet, auto),
-    fitSection(parseBoard('一起看。[[气泡 换个讲法？ 换个讲法、再听一遍]][[建议 讲解]]').section, sheet, { book: null, practiceHelp: { ...help, next: 'example' } }),
-    fitSection(parseBoard('一起看。[[气泡 要提示吗？ 给点提示]]').section, sheet, { book: null, practiceHelp: { ...auto.practiceHelp, hint: false } }),
-  ].every(r => {
-    const [a, extra] = sectionActs(r.section);
-    return !extra && a?.k === '建议' && a.help === 'example';
-  }));
-  const offer = parseBoard('一起看。' + choose).section;
-  check('未定稿、只有动作、换小问、翻离原题和没有交题或讲解的页都不出气泡', [
-    fitSection({ ...offer, partial: true }, sheet, auto), fitSection(parseBoard(choose).section, sheet, auto),
-    fitSection(offer, changed, src), fitSection(parseBoard('一起看。' + choose + '[[翻 白纸]]').section, sheet, auto),
-    fitSection(offer, sheet, { book: null }), fitSection(offer, sheet, { book: null, guidePage: '别课' }),
+  const math = run(lessonInit(), A({ k: '翻', page: page('拼方格') }));
+  check('未定稿、只有动作、翻离课文、数学课本和别科都不出气泡', [
+    fitSection({ ...section, partial: true }, on, src), fitSection(parseBoard('[[气泡 这个字呢？ 听读音 鸟]]').section, on, src),
+    fitSection(parseBoard('一起看。[[气泡 这个字呢？ 听读音 鸟]][[翻 白纸]]').section, on, src),
+    fitSection(section, math, src), fitSection(section, on, { book: null, bookSubject: '历史' }),
   ].every(r => !sectionActs(r.section).some(a => a.k === '气泡')));
-  const guide = parseBoard('换个角度看。[[气泡 要不要换个讲法？ 换个讲法、再听一遍]]').section;
-  const [again] = sectionActs(fitSection(guide, run(sheet, { t: 'practice' }), { book: null, guidePage: book.id }).section);
-  check('核过位置的随书讲解也能给选择，不必交草稿', again?.k === '气泡' && again.actions.join() === '换个讲法,再听一遍');
-  const target = { method: '配十', origin: 3, from: 0, page: 50, id: '格' };
-  const options = { ...src, guideOptions: [{ target, slot: 2, peek: true, actions: ['给点提示' as const, '讲一讲' as const] }] };
-  const pick = (arg: string, l = sheet) => fitSection(parseBoard('先看这里。[[气泡 看一看？ ' + arg + ']]').section, l, options);
-  const exact = pick('给点提示 观察2');
-  const [short] = sectionActs(exact.section);
-  check('只让模型选号，服务端还原观察段和小问，序号不念给孩子', short?.k === '气泡' && short.target?.method === '配十'
-    && short.target.peek && short.target.origin === 3 && short.target.from === 0 && exact.section.lines[0].text === '先看这里。'
-    && BoardSectionSchema.safeParse(exact.section).success);
-  check('未备的讲法、无效的观察和过期小问不能偷偷退回整题', [
-    pick('给点提示 讲法1'), pick('讲一讲 观察2'), pick('换个讲法 讲法2'), pick('讲一讲 讲法2', changed),
-    pick('讲一讲 讲法13'), pick('再听一遍 讲法2'), pick('给点提示 观察0'),
-  ].every(r => !sectionActs(r.section).length));
+  // 以前的记录里有「建议」和选讲解的气泡。照读不报错，动作丢掉，话留着。
+  const old = BoardSectionSchema.parse({ acts: [{ name: '建议', arg: '提示' }], lines: [{ text: '想一想往哪移。', ask: false, acts: [
+    { name: '圈', arg: '第一排' }, { name: '建议', arg: '讲解', do: { k: '建议', key: '50.格/3', help: 'example' } },
+    { name: '气泡', arg: '想先怎么做？ 讲一讲 讲法2', do: { k: '气泡', text: '想先怎么做？', actions: ['讲一讲'],
+      target: { method: '配十', origin: 3, from: 0, page: 50, id: '格' } } },
+    { name: '气泡', arg: '认认？ 听读音 桥', do: { k: '气泡', text: '认认？', actions: ['听读音'], char: '桥' } },
+  ] }] });
+  check('旧记录里的讲解建议读进来就丢掉，认字气泡照留', !old.acts?.length && old.lines[0].text === '想一想往哪移。' &&
+    old.lines[0].acts?.map(a => a.name).join() === '圈,气泡' && sectionActs(old).length === 1);
 }
 // ——— 作业本上的课本例题 ———
 {
@@ -326,7 +277,7 @@ check('同一处再看一遍:n 加一(窗再移一次)', look2.look?.n === 2);
     a?.k === '演示' && a.slot === 2 && a.name === '跳八' && a.printed === 75 &&
     result.section.lines[0].acts?.[1].do === a && BoardSectionSchema.safeParse(result.section).success);
   check('演示不翻页、不动窗，动作记录也不认越界序号', run(hw, A(a)) === hw && !LessonActSchema.safeParse({ ...a, slot: 3 }).success);
-  const mixed = fitSection(parseBoard('先看一道题。[[演示 2]][[气泡 先听听？ 给点提示]]').section, hw, src);
+  const mixed = fitSection(parseBoard('先看一道题。[[演示 2]][[气泡 先听听？ 听读音 桥]]').section, hw, src);
   check('作业本只认演示，误写的课本气泡不影响看例题', sectionActs(mixed.section).length === 1 &&
     sectionActs(mixed.section)[0]?.k === '演示' && mixed.why.length === 1);
   check('普通照片页、课本页、没有本轮候选的作业本都不演示，旧的 do 也丢掉', [fitSection(section, plain, src), fitSection(section, lesson, src),

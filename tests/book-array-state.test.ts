@@ -55,21 +55,19 @@ check('孩子端只能报本次所点的方向和编号，不能改题设或直�
 }
 
 {
-  const hint = { t: 'guided', key, method: '换方向', help: 'hint' } as const;
   const first = step(start, band('column', 0));
-  const during = step(lessonStep(first, hint), band('row', 0));
-  const after = step(lessonStep(during, { ...hint, done: true }), band('row', 7));
+  const during = step(first, band('row', 0));
+  const after = step(during, band('row', 7));
   const closed = step(after, { op: 'close' });
   assert.equal(step(closed, band('column', 1)), closed);
   const reopened = step(roundTrip(closed), open);
   assert.deepEqual(state(reopened).actions, [
     { ...band('column', 0), pose: { axis: 'column', bands: [0] } },
-    { ...band('row', 0), pose: { axis: 'row', bands: [0] }, started: 'hint', visit: { method: hint.method, clip: 'hint', done: false } },
-    { ...band('row', 7), pose: { axis: 'row', bands: [0, 7] }, started: 'hint', done: 'hint',
-      visit: { method: hint.method, clip: 'hint', done: true } },
+    { ...band('row', 0), pose: { axis: 'row', bands: [0] } },
+    { ...band('row', 7), pose: { axis: 'row', bands: [0, 7] } },
   ]);
   assert.deepEqual(state(step(reopened, { op: 'undo' })).pose, state(during).pose);
-  check('同一编号也能横竖换向，收起重开保留提示前、提示中和听完后各自圈的组', true);
+  check('同一编号也能横竖换向，收起重开保留每一步圈的组', true);
 }
 
 {

@@ -55,28 +55,29 @@ for (const op of ['undo', 'reset', 'open'] as const) assert.equal(step(opened, {
 assert.equal(step(opened, { op: 'move', x: 0, y: 1 }), opened);
 assert.equal(step(opened, { op: 'move', x: 7, y: 0 }), opened);
 const turned = step(opened, { op: 'turn' });
-const peek = { t: 'guided', key, method: '切拼', help: 'hint', peek: true } as const;
-const observed = lessonStep(lessonStep(turned, peek), { ...peek, done: true });
-const joined = step(observed, { op: 'move', x: 5, y: 0 });
+const joined = step(turned, { op: 'move', x: 5, y: 0 });
 const pose = state(joined).pose;
 assert.deepEqual(pose, solutions[0]);
 assert.equal(step(joined, { op: 'row', row: 0 }), joined);
 assert.equal(step(joined, { op: 'slide', shift: 1 }), joined);
-const example = { t: 'guided', key, method: '切拼', help: 'example' } as const;
-const shown = lessonStep(joined, example);
-assert.equal(state(shown), state(joined));
-const undone = step(shown, { op: 'undo' });
+const undone = step(joined, { op: 'undo' });
 assert.deepEqual(state(undone).pose, state(turned).pose);
-const reset = step(lessonStep(undone, { ...example, done: true }), { op: 'reset' });
+const reset = step(undone, { op: 'reset' });
 assert.deepEqual(state(reset).actions, [
   { op: 'turn', pose: { ...cutStart, turns: 1 } },
-  { op: 'move', pose: solutions[0], visit: { method: '切拼', clip: 'peek', done: true } },
-  { op: 'undo', pose: state(turned).pose, visit: { method: '切拼', clip: 'example', done: false }, started: 'example' },
-  { op: 'reset', pose: cutStart, visit: { method: '切拼', clip: 'example', done: true }, started: 'example', done: 'example' },
+  { op: 'move', pose: solutions[0] },
+  { op: 'undo', pose: state(turned).pose },
+  { op: 'reset', pose: cutStart },
 ]);
 assert.deepEqual(state(step(reset, { op: 'undo' })).pose, state(turned).pose);
 assert.deepEqual(state(LessonSchema.parse(JSON.parse(JSON.stringify(reset)))), state(reset));
-check('先自己转，看切线后移动，听示范时撤回，听完再重来，各步只记当时看过的帮助', true);
+// 以前每一步还带着播过哪段讲解，页上也记着播放过程。旧课照读，这些丢掉。
+const played = JSON.parse(JSON.stringify(reset));
+played.pages[0].kid.guidance = played.pages[0].kid.guidanceDone = { [key]: 'example' };
+played.pages[0].kid.guideVisits = { [key]: [{ method: '切拼', clip: 'example', done: true }] };
+for (const a of played.pages[0].kid.cuts[key].actions) Object.assign(a, { visit: { method: '切拼', clip: 'example', done: true }, started: 'example', done: 'example' });
+assert.deepEqual(LessonSchema.parse(played), LessonSchema.parse(JSON.parse(JSON.stringify(reset))));
+check('转、移、撤回、重来各记一步。旧课里的讲解播放记录读进来就丢掉', true);
 
 const closed = step(joined, { op: 'close' });
 assert.equal(state(closed).open, false);
@@ -123,9 +124,8 @@ assert.equal(slide(pair, { op: 'slide', shift: 3 }), pair);
 assert.equal(slide(pair, { op: 'row', row: 2 }), pair);
 assert.equal(slide(pair, { op: 'move', x: 0, y: 1 }), pair);
 const offset = slide(slide(pair, { op: 'slide', shift: -1 }), { op: 'slide', shift: 2 });
-const aligned = slide(lessonStep(offset, { ...example, key: midKey }), { op: 'slide', shift: 1 });
+const aligned = slide(offset, { op: 'slide', shift: 1 });
 assert.deepEqual(state(aligned, midKey).actions.map(a => a.pose), [{ shift: -1 }, { shift: 2 }, { shift: 1 }]);
-assert.equal(state(aligned, midKey).actions.at(-1)?.started, 'example');
 assert.deepEqual(state(slide(aligned, { op: 'undo' }), midKey).pose, { shift: 2 });
 assert.deepEqual(state(slide(aligned, { op: 'reset' }), midKey).pose, { shift: 0 });
 const loaded = LessonSchema.parse(JSON.parse(JSON.stringify(aligned)));

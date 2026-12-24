@@ -313,8 +313,8 @@ export async function probeSquares({ speak, page, stage, shape, tapBox, allowMat
   const roll = lesson.locator('.bk-guide-roll');
   const past = roll.locator('.bk-roll-past');
   const step = attrs => stage.locator('.bk-grid-guide' + attrs).waitFor({ timeout: 10000 });
-  const diagram = name => tapBox(shape.explanation.grids[name].box, false);
-  const write = i => tapBox(shape.regions[i].box, false);
+  const diagram = name => tapBox(shape.explanation.grids[name].box);
+  const write = i => tapBox(shape.regions[i].box);
   const follow = async (gesture, x, y, endX, endY, partial = 0) => {
     const b = await grid.boundingBox();
     assert.ok(b.x >= 0 && b.y > 10 && b.x + b.width <= page.viewportSize().width && b.y + b.height < page.viewportSize().height - 45);

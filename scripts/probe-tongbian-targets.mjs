@@ -13,7 +13,6 @@ import {
   bookCellsOf,
   bookPageAt,
   bookPick,
-  bookPlaybackTexts,
   bookReadTexts,
   bookSayZones,
   numberedPinyin,
@@ -103,7 +102,7 @@ for (const b of books) {
       const material = kidBookLines(index.sha, actual, t.zones);
       const { pages, zones } = material;
       const httpTime = await remote?.check(at, material, server, count);
-      const texts = bookPlaybackTexts(pages, zoneBlocks(pages, zones, at.layout), at.layout);
+      const texts = bookReadTexts(pages, zoneBlocks(pages, zones, at.layout), at.layout);
       const parts = readPartsOf(pages, sheets, texts);
       assert.deepEqual(
         parts.map((x) => x.sents),

@@ -47,7 +47,6 @@ try {
     assert.equal((await get('read', { ...unit, item })).status, 404);
   }
   assert.equal((await get('read', { ...sentence, unit: '99' })).status, 404);
-  assert.equal((await get('read', { ...sentence, guide: '1-1', method: 'a' })).status, 404);
   assert.equal((await get('read', { ...sentence, generation: 'bad' })).status, 404);
   assert.equal((await get('say', { ...figure, generation: 'bad' })).status, 404);
 

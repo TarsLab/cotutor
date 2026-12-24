@@ -12,9 +12,6 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 /* 课本只用纸面的变换做滚动。聚焦页外的按钮不能再让外窗暗中滚动，把笔尖和书页错开。 */
 .bk-view { position: absolute; inset: 0; overflow: hidden; overflow: clip; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bk-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.bk-guide-entry, .bk-guide-topic { position: absolute; border: 0; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
-.bk-guide-entry { width: 88px; height: 44px; border-radius: 22px; transform: translate(-50%, -50%) scale(var(--inv, 1)); background: #196963; color: white; font: 650 16px/1 -apple-system, sans-serif; box-shadow: 0 2px 5px #12352c2b; }
-.bk-guide-entry[aria-expanded=true] { color: #145a52; background: #e2f5ed; }
 .bk-practice, .bk-ink-tools, .bk-noted {
   position: absolute; display: flex; align-items: center; gap: 4px; padding: 5px;
   background: #fff; border: 1px solid #dae4df; border-radius: 26px;
@@ -29,19 +26,7 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .bk-practice button, .bk-ink-tools button { color: inherit; border: 0; background: transparent; border-radius: 22px; padding: 0 12px; }
-.bk-practice .bk-hint { color: #185e53; background: #e6f4ee; }
 .bk-practice .bk-cut-open { color: #86440b; background: #ffedcc; }
-.bk-practice .bk-explain { color: #fff; background: #196963; }
-.bk-practice [data-suggested], .bk-cut-tools [data-suggested] { position: relative; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #df982a; }
-.bk-practice [data-suggested]::before {
-  content: '老师建议'; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px);
-  white-space: nowrap; padding: 6px 9px; border-radius: 12px; background: #ffe7ad; color: #764511;
-  font: 650 13px/1 -apple-system, sans-serif; box-shadow: 0 2px 5px #5942271a; pointer-events: none;
-}
-.bk-practice [data-suggested]::after {
-  content: ''; position: absolute; bottom: calc(100% + 4px); left: 50%; margin-left: -6px;
-  border: 6px solid transparent; border-top-color: #ffe7ad; border-bottom: 0; pointer-events: none;
-}
 .bk-practice button:active, .bk-ink-tools button:active, .bk-noted:active { filter: brightness(.92); }
 .bk-fold, .bk-noted { display: grid; place-items: center; }
 .bk-fold svg, .bk-noted svg { width: 20px; height: 20px; }
@@ -55,13 +40,6 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
   .bk-ink-tools { top: auto; bottom: 8px; flex-direction: row; }
   .bk-practice { bottom: 8px; }
   .bk-ink-tools:has(> span) { bottom: 68px; }
-}
-.bk-guide-topic { box-sizing: border-box; transform: translate(-50%, -50%); border: calc(2px * var(--inv, 1)) solid #197368; background: #2fc89d0a; box-shadow: 0 0 0 calc(2px * var(--inv, 1)) #fff9; border-radius: 16px; }
-.bk-guide-topic:active { background: #2fc89d38; }
-@media (max-width: 599px) {
-  .bk-guide-entry { width: 66px; height: 32px; font-size: 14px; }
-  .bk-guide-entry::before { content: ''; position: absolute; inset: -6px 0; }
-  .bk-guide-topic { --topic-size: calc(44px * var(--inv, 1)); min-width: var(--topic-size); min-height: var(--topic-size); }
 }
 .bk-page { position: absolute; display: block; background: #ffffff; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); }
 /* 「擦掉」在老师签正下方(签高 124,隔 12 点);「给老师看」在签上方,页面摆(kid-page 的 #st-act),两颗同一个样子 */
@@ -81,7 +59,6 @@ html, body, #root { margin: 0; height: 100%; background: #fffdf8; font: 18px/1.5
 .bk-ribbon .tail { position: absolute; left: 0; right: 0; top: 100%; height: calc(36px * var(--inv, 1)); background: var(--rb-red); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
 .bk-ribbon .lb { position: absolute; left: 0; right: 0; top: 0; display: block; padding: calc(6px * var(--inv, 1)) 0; writing-mode: vertical-rl; text-orientation: upright; color: #fff; font-size: calc(14px * var(--inv, 1)); font-weight: 600; line-height: calc(var(--rb-w) * var(--inv, 1)); letter-spacing: calc(2px * var(--inv, 1)); transition: opacity .2s; }
 @media (max-width: 599px) { .bk-ribbon .lb { font-size: calc(12px * var(--inv, 1)); letter-spacing: calc(1px * var(--inv, 1)); } }
-.bk-ribbon.dim .lb { opacity: .35; }
 .bk-ribbon.drop { animation: bk-rb-drop .35s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes bk-rb-drop { from { clip-path: polygon(-50% 0, 150% 0, 150% 0, -50% 0); } to { clip-path: polygon(-50% 0, 150% 0, 150% 120%, -50% 120%); } }
 /* 目录上书签落在的那一行:右端挂一截短书签,写着印刷页码 */

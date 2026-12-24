@@ -26,8 +26,6 @@ export interface VoiceIn {
   photo: boolean;
   /** 嘴连上了(页面的 LV.ready) */
   ready: boolean;
-  /** 孩子正在看随书讲解，通话重连时让出书面。 */
-  guide?: boolean;
   /** 轻点纸面后还没有出声，已到朗读提示的时间。 */
   readWait?: boolean;
   /** 数学跟学末句和示范均已结束，短暂借用对白气泡。 */
@@ -105,7 +103,6 @@ export function voiceView(i: VoiceIn): VoiceView {
   const think = (key: string, s: readonly [string, string], o: Partial<VoiceView> = {}): VoiceView => look(key, { bubble: 'think', say: s[0], ...o });
   const S = VOICE_SAYS;
 
-  if (i.guide && !i.ready && !i.hint) return look('reading', { rest: true, press: 'hint', mic: '' });
   if (!i.ready || i.hint === 'connecting') return say('connecting', S.connecting, { dim: true, shake: Boolean(i.hint), press: 'hint', mic: '' });
   if (i.status === 'holding') {
     const at = i.give ? 'give' : 'sign';

@@ -123,7 +123,7 @@ export async function probeLessonPage({ page, stage, shot, engine, tile, mathPag
   };
   const open = async zone => {
     if (pencilY(zone) !== undefined) await tap(pencil(zone));
-    else await tapBox(qs.get(zone).regions.find(r => r.id === pageGroups(zone)[0][0]).box, false);
+    else await tapBox(qs.get(zone).regions.find(r => r.id === pageGroups(zone)[0][0]).box);
     await pad.waitFor();
     assert.equal(await pad.getAttribute('data-zone'), zone);
   };

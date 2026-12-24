@@ -16,13 +16,13 @@ export const BoardEventSchema = z.discriminatedUnion('k', [
   /** 孩子点开了一处盖住的拼音(老师写的「遮」);base 同上 */
   z.object({ at: z.string().min(1), k: z.literal('reveal'), text: z.string().min(1).max(BOARD_PICK_CHARS), base: z.string().min(1) }),
   /** 应用把页交给老师的那一轮(上下文包里有 board: 的那条);told = 这一轮把哪几页印的字给了老师(页的笔记的 id) */
-  z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional(), guide: z.string().optional(),
+  z.object({ at: z.string().min(1), k: z.literal('turn'), job: z.string().min(1), told: z.array(z.string()).optional(),
     /** 只记这轮单列给老师的教具步号。摆法仍归课状态，旧话题没有这一项。 */
     compared: z.object({ base: z.string(), key: z.string(), revision: z.string(), moves: z.int().positive() }).optional(),
     /** 这一轮交来的小问。连线、染色共用教具，问答仍分小问。oralJob 指向老师或孩子提出口头题的那一轮。 */
     practice: z.object({
       base: z.string(), key: z.string(), revision: z.string(), generation: z.string().optional(),
-      moves: z.int().nonnegative().optional(), playback: z.string().optional(), oralJob: z.string().optional(),
+      moves: z.int().nonnegative().optional(), oralJob: z.string().optional(),
       /** 同一小问换图后仍用原来的 key。只在孩子正看着新图时接新图上的追问。 */
       compare: z.literal(true).optional(),
     }).optional() }),

@@ -442,7 +442,7 @@ main {
   margin: 4px 0;
 }
 
-/* 设备框：样子照孩子端（kid-page.ts 的 #cv-cap、#st-guide-tools） */
+/* 设备框：样子照孩子端（kid-page.ts 的 #cv-cap） */
 .devices {
   display: flex;
   flex-wrap: wrap;
@@ -518,23 +518,6 @@ main {
 }
 .kid-chip:first-of-type {
   margin-left: auto;
-}
-.kid-tools {
-  position: absolute;
-  top: 61px;
-  right: 12px;
-  display: flex;
-  gap: 8px;
-}
-.kid-tools span {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 12px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 2px 8px #46371e26;
-  font-size: 16px;
 }
 .kid-cap {
   position: absolute;

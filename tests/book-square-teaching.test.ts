@@ -10,7 +10,6 @@ import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide, pageLayout } from '../src/schema/book-page-steps.ts';
 import { pageParts, PAGE_STARTS, SQUARES_CELLS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { kidBookLines } from '../src/memory/textbook-zones.ts';
-import { bookGuideContext } from '../src/runtime/context/book-explanation.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { drawingFollow } from './_book-layout.ts';
 import { check, done } from './_check.ts';
@@ -200,18 +199,7 @@ for (const [part, cell, label] of [
 check('第94页在答卷上按行列或乘数定位，跟学举例不误取第一道除法的凭据', true);
 
 const sheets = [{ n: 81, printed: 76, w: 1000, h: 1400, lines: [] }];
-const sha = 'a'.repeat(64), revision = kidBookLines(sha, sheets, pages).revision;
-function guide(step: number) {
-  return bookGuideContext({ base: '数学', revision, page: 81, id, method: '切拼', from: 0,
-    step, fraction: .5, done: false, audio: true }, '数学', sha, sheets, pages)!.note;
-}
-assert.notEqual(guide(0).id, guide(2).id);
-assert.equal(guide(0).id, guide(1).id);
-assert.match(guide(2).text.join(''), /理解数量守恒.*第 3 步/);
-assert.doesNotMatch(guide(2).text.join(''), /建立乘法意义|第 1 步|第 6 步|配十/);
-assert.match(guide(6).text.join(''), /掌握转化思想.*第 6 步/);
-check('从头连播跨到下一幅图时更换对应的备课讲稿，保留整题步号', true);
-
+const revision = kidBookLines('a'.repeat(64), sheets, pages).revision;
 const classroom = { page: sheet.page, zones: sheet.zones[0].children!.map(({ id, kind, box, explanation, regions, teacher }) =>
   ({ id, kind, label: id, box, explanation, regions, teacher })) };
 const parts = [1, 2, 4, 5].flatMap(n => pageParts('76-1.' + n));

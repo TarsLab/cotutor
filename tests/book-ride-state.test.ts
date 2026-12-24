@@ -56,17 +56,15 @@ for (const gathered of [false, true]) {
 
 {
   const first = ride(start, 2, 0);
-  const example = { t: 'guided', key, method: '先总数再分组', help: 'example' } as const;
-  const together = step(lessonStep(first, example), gather);
+  const together = step(first, gather);
   assert.equal(step(together, gather), together);
   assert.deepEqual(rideLeft(tool, pose(together)), [4, 4, 3]);
-  const mixed = ride(lessonStep(together, { ...example, done: true }), 0, 0);
+  const mixed = ride(together, 0, 0);
   assert.deepEqual(pose(start), { gathered: false, cars: [[]] });
   assert.deepEqual(state(roundTrip(mixed)).actions, [
     { op: 'ride', cabin: 2, car: 0, pose: { gathered: false, cars: [[2]] } },
-    { op: 'gather', pose: { gathered: true, cars: [[2]] }, started: 'example', visit: { method: example.method, clip: 'example', done: false } },
-    { op: 'ride', cabin: 0, car: 0, pose: { gathered: true, cars: [[2, 0]] }, started: 'example', done: 'example',
-      visit: { method: example.method, clip: 'example', done: true } },
+    { op: 'gather', pose: { gathered: true, cars: [[2]] } },
+    { op: 'ride', cabin: 0, car: 0, pose: { gathered: true, cars: [[2, 0]] } },
   ]);
   const closed = step(step(mixed, car), { op: 'close' });
   assert.equal(ride(closed, 0, 1), closed);
@@ -79,7 +77,7 @@ for (const gathered of [false, true]) {
   const reset = step(mixed, { op: 'reset' });
   assert.deepEqual(pose(reset), pose(start));
   assert.deepEqual(pose(step(roundTrip(reset), { op: 'undo' })), pose(mixed));
-  check('中途集中保留已坐好的人，区分示范前、播放中、听完后，读档可逐步撤回或重来', true);
+  check('中途集中保留已坐好的人，读档可逐步撤回或重来', true);
 }
 
 {

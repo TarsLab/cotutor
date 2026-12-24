@@ -266,7 +266,6 @@ function PageView(props: {
             step={step}
             play={{ id: guide.id, method: method.id, from: Math.min(spot.from, step), fraction: spot.fraction, clip: spot.clip?.kind }}
             notes={guideNotes(method.steps, Math.min(spot.from, step), step, guide.box[0])}
-            cells={undefined}
           />
         )}
       </svg>
@@ -316,7 +315,7 @@ function deviceShot(kind: Device, guide: Guides[number] | undefined, method: Gui
   return { k, x0, y0 };
 }
 /** 孩子端字幕条（kid-page.ts 的 #cv-cap）的位置和大小，按字数估。 */
-function captionRect(kind: Device, text: string, garden: boolean) {
+function captionRect(kind: Device, text: string) {
   const d = DEVICES[kind],
     narrow = d.w <= 540;
   const font = narrow ? 18 : 20,
@@ -327,7 +326,7 @@ function captionRect(kind: Device, text: string, garden: boolean) {
   const lines = Math.max(1, Math.ceil(textW / (maxW - 2 * padX)));
   const w = Math.min(maxW, textW + 2 * padX),
     h = lines * font * 1.45 + 2 * padY;
-  const bottom = narrow ? (garden ? 96 : 64) : 20;
+  const bottom = narrow ? 64 : 20;
   return { x: (d.w - w) / 2, y: d.h - bottom - h, w, h, font, padX, padY, maxW };
 }
 /** 这一步亮的、写的、指的地方 */
@@ -345,7 +344,7 @@ function captionCovers(kind: Device, guide: Guides[number] | undefined, method: 
   if (!guide) return false;
   const cue = method.steps[step];
   const shot = deviceShot(kind, guide, method, { step, from: 0, fraction: 1, version: 'now' }, height);
-  const cap = captionRect(kind, cue.caption ?? cue.say, !!guide.script.entry);
+  const cap = captionRect(kind, cue.caption ?? cue.say);
   return litBoxes(guide, cue).some((b) => {
     const x1 = (b[0] - shot.x0) * shot.k,
       x2 = (b[2] - shot.x0) * shot.k;
@@ -362,7 +361,6 @@ function DeviceFrame(props: {
   page: ReviewPage;
   zone?: Zone;
   method?: GuideMethod;
-  methods: number;
   spot: Spot;
   title: string;
 }) {
@@ -372,7 +370,7 @@ function DeviceFrame(props: {
   const shot = deviceShot(props.kind, guide, props.method, props.spot, props.paper.height);
   const cue = props.method?.steps[Math.min(props.spot.step, props.method.steps.length - 1)];
   const text = cue ? (cue.caption ?? cue.say) : '';
-  const cap = captionRect(props.kind, text, !!guide?.script.entry);
+  const cap = captionRect(props.kind, text);
   return (
     <figure className="device" style={{ width: d.w * scale, height: d.h * scale }}>
       <div className={'screen' + (d.w <= 540 ? ' narrow' : '')} style={{ width: d.w, height: d.h, transform: 'scale(' + scale + ')' }}>
@@ -383,12 +381,6 @@ function DeviceFrame(props: {
           <span className="kid-back">‹ {props.title}</span>
           <span className="kid-chip">目录</span>
         </div>
-        {cue && (
-          <div className="kid-tools">
-            {props.methods > 1 && <span>换个讲法</span>}
-            <span>收起</span>
-          </div>
-        )}
         {text && (
           <div className="kid-cap" style={{ left: cap.x, top: cap.y, maxWidth: cap.maxW, fontSize: cap.font, padding: cap.padY + 'px ' + cap.padX + 'px' }}>
             {text}
@@ -1005,7 +997,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     center = (
       <div className="devices">
         {deviceKinds.map((k) => (
-          <DeviceFrame key={k} kind={k} width={k === 'phone' && deviceKinds.length > 1 ? Math.min(each, 300) : each} paper={paper} guides={guides} page={page} zone={zone} method={method} methods={methods.filter(m => m.topic === method?.topic).length} spot={spot} title={model.title} />
+          <DeviceFrame key={k} kind={k} width={k === 'phone' && deviceKinds.length > 1 ? Math.min(each, 300) : each} paper={paper} guides={guides} page={page} zone={zone} method={method} spot={spot} title={model.title} />
         ))}
         <p className="muted">只用来看：不接老师通话，不写孩子的记录，也不算话题。</p>
       </div>

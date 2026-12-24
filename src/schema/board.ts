@@ -4,7 +4,7 @@
  * 课里没有卡:以前记录里一节的 cards、layout、句子的 marks / anchor / cues 读进来就丢。
  */
 import { z } from 'zod';
-import { LineActSchema, type LineAct } from './lesson.ts';
+import { LineActsSchema, type LineAct } from './lesson.ts';
 
 /** 孩子端是什么端(发消息时带上,记在消息上) */
 export type Device = 'phone' | 'tablet-portrait' | 'tablet-landscape';
@@ -34,13 +34,13 @@ export const BoardLineSchema = z.object({
   /** 请孩子说的 [[请 说 词]]:念完等孩子说 word(say = 你先说) */
   echo: z.object({ word: z.string(), say: z.literal(true).optional() }).optional(),
   /** 写在这句后面的动作:念完才生效 */
-  acts: z.array(LineActSchema).optional(),
+  acts: LineActsSchema.optional(),
 });
 export const BoardSectionSchema = z.object({
   lines: z.array(BoardLineSchema),
   partial: z.boolean().optional(),
   /** 写在第一句前面的动作:马上生效 */
-  acts: z.array(LineActSchema).optional(),
+  acts: LineActsSchema.optional(),
 });
 
 const assertAligned = (s: z.infer<typeof BoardSectionSchema>): BoardSection => s;

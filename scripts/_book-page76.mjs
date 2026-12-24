@@ -199,14 +199,14 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   const start = async (n, index, box) => {
     const q = questions[n - 1].explanation;
-    await tapBox(box ?? q.targets[q.methods[0].steps[index].hit][0], false);
+    await tapBox(box ?? q.targets[q.methods[0].steps[index].hit][0]);
     if (n === 1 && !index) {
       await page.waitForTimeout(300);
       allowMaterial.resolve();
     }
     await checkBodyTap(page, stage, zone(n));
     const [x, y] = questionAnchor(zone(n), questions[n - 1].box);
-    await tapBox([x, y, x, y], false);
+    await tapBox([x, y, x, y]);
     await stage.locator('.bk-page-guide[data-zone="' + zone(n) + '"][data-start="' + index + '"]').waitFor({ timeout: 9000 });
     assert.equal(await stage.locator('.bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad').count(), 0);
     // 舞台先画出题目，外层收到跨帧消息后才收起课本导航。
@@ -349,7 +349,7 @@ export async function probePage76({ speak, page, stage, questions, tapBox, allow
   };
   const direct = async (n, group, active = 0) => {
     const id = rows(n)[group][active];
-    await tapBox(questions[n - 1].regions.find(r => '81.' + r.id === id).box, false);
+    await tapBox(questions[n - 1].regions.find(r => '81.' + r.id === id).box);
     await writing(n, group, active);
   };
   const tapPianoCell = async expectedStrokes => {

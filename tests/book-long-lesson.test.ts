@@ -63,7 +63,6 @@ try {
       page.kid.ink = [[[10, 20], [11, 30]]];
       page.kid.noted = true;
       page.kid.cells = { [first + '.答案']: [[[20, 20]]] };
-      page.kid.guidanceDone = { [first + '-1']: 'example' };
       const top = old.notebook.tops.at(-1)!;
       lesson.view = [0, top, 1000, top + 750];
       const args = [ws, 'math-tutor', '2026-01-01', '1200-' + first + count] as const;
@@ -82,7 +81,6 @@ try {
       assert.deepEqual(now.pages, full.pages);
       assert.deepEqual(now.notebook, full.notebook);
       assert.deepEqual(restored.view, lesson.view);
-      assert.deepEqual(now.kid.guidanceDone, page.kid.guidanceDone);
       assert.deepEqual(now.kid.ink, [...page.kid.ink, [[30, full.notebook!.tops.at(-1)! + 40]]]);
       assert.deepEqual(now.kid.cells, { ...page.kid.cells, [last + '.答案']: [[[60, 60]]] });
       await updateLesson(...args, l => l);

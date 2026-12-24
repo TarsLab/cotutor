@@ -12,9 +12,6 @@ export const BUBBLE_ACTIONS = {
   再听一遍: ['M22.5 5v6.2h-6.2z', 'M21 10.5A8.3 8.3 0 1 0 22.3 15'],
   上一组: ['M21 7.5v13L11 14z', 'M7 7.5v13'],
   下一组: ['M7 7.5v13L17 14z', 'M21 7.5v13'],
-  给点提示: ['', 'M10.5 18.5C8.5 17 7 14.8 7 12a7 7 0 0 1 14 0c0 2.8-1.5 5-3.5 6.5v1.8h-7z M11.5 24h5'],
-  讲一讲: ['', 'M4.5 6h19v12.5h-19z M9 12.2h6 M14 18.5v3 M9.5 24.5L14 21.5l4.5 3'],
-  换个讲法: ['', 'M5.5 10h15 M16.5 5.5L21 10l-4.5 4.5 M22.5 18.5h-15 M11.5 14L7 18.5l4.5 4.5'],
   看例题: ['', 'M7 4.5h14v19H7z M11 10h6 M11 14h6 M11 18h3'],
   听读音: ['M5 11.5v5h3.5l5 4.2V7.3l-5 4.2z', 'M17.5 11a4.5 4.5 0 0 1 0 6 M20.5 8a8.8 8.8 0 0 1 0 12'],
   看笔顺: ['', 'M6 22.5l1.3-5L18.8 6l3.7 3.7L11 21.2z M16 8.8l3.7 3.7'],
@@ -23,6 +20,4 @@ export const BUBBLE_ACTIONS = {
 
 export const READ_DONE = '读完啦！';
 export const EXAMPLE_OFFER = '课本里有一道像的。';
-export const MATH_ASK = '想先怎么做？';
-export const MATH_OTHER = '要不要换个讲法？';
-export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), READ_DONE, EXAMPLE_OFFER, MATH_ASK, MATH_OTHER, '一起认认这个字！', '段题栏块', '朗读中', '例题'];
+export const BUBBLE_WORDS = [...Object.keys(BUBBLE_ACTIONS), READ_DONE, EXAMPLE_OFFER, '一起认认这个字！', '段题栏块', '朗读中', '例题'];

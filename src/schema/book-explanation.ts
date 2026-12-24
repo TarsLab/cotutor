@@ -5,7 +5,6 @@ import { PermilleBoxSchema } from './regions.ts';
 import { MathCueSchema, RideFrameSchema, ShareFrameSchema, mathToolProblem } from './book-math.ts';
 import { WorkInputSchema, workEntry } from './book-work.ts';
 import { gridCells, gridToolProblem } from './book-grid.ts';
-import { markingStep } from './book-mark.ts';
 import { ProsePositionSchema } from './book-prose.ts';
 
 const name = z.string().min(1).max(80);
@@ -74,7 +73,7 @@ export type BookFollow = z.infer<typeof BookFollowSchema>;
 
 export const BookExplanationSchema = z.strictObject({
   follow: BookFollowSchema.optional(),
-  /** 轻点要读原文的题，在原页空白处放「讲一讲」。同一 topic 的讲法共用选组框。 */
+  /** 旧讲稿里讲解入口的位置，读得进来，不再画。 */
   entry: z.tuple([permille, permille]).optional(),
   /** 例题印了解答时，试做和提示只露到这一行（相对整页的千分比）。 */
   practiceBottom: permille.optional(),
@@ -130,36 +129,10 @@ export function guideStarts(script: BookExplanation, method: BookExplanation['me
   return starts;
 }
 
-type GuideSteps = BookExplanation['methods'][number]['steps'];
-function distributing(steps: GuideSteps, i: number) {
-  const s = steps[i];
-  if (s.workMoves) return true;
-  if (markingStep(steps, i)) return true;
-  if (s.groups && Math.abs(s.groups.to - s.groups.from) > 1) return true;
-  const tool = steps[0].tool;
-  if (tool?.kind === 'petals' && s.hit && (s.tint?.length ?? 0) > tool.printed) return true;
-  if (s.share || (s.ride && s.ride.boarded !== (steps[i - 1]?.ride?.boarded ?? 0))) return true;
-  // 起步就能看到一整组。接着圈其余各组时，按这句话的进度逐组添上。
-  return !s.tool && (s.light?.length ?? 0) > 1 && steps.some((entry, j) =>
-    entry.tool?.kind === 'array' && j < i && i < j + (entry.partSteps ?? steps.length));
-}
-
-/** 整页直接读取和装包后按题读取都要给播放器同一组需要逐帧更新的步号。 */
-export function movingSteps(method: BookExplanation['methods'][number]): number[] {
-  return method.steps.flatMap((s, i) => s.motion || distributing(method.steps, i) || s.grid?.moves?.length || s.grid?.cut === 'move' ? [i] : []);
-}
-
-/** 分物、换乘、逐组圈数和染花瓣跟着整句讲词走，不能把所有组挤在一次移格的时间里。 */
-export function sharingSteps(method: BookExplanation['methods'][number]): number[] {
-  return method.steps.flatMap((_, i) => distributing(method.steps, i) ? [i] : []);
-}
-
-const bookFrame = {
-  base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
-};
 /** 题下试写交给老师时，按纸面版本和小问键核对。按住说话时记下当时拼到第几步，摆法由服务端还原。 */
 export const BookPracticePositionSchema = z.object({
-  ...bookFrame, key: z.string().min(1).max(160),
+  base: z.string().min(1).max(1024), revision: z.string().regex(/^[a-f0-9]{16}$/), generation: z.uuid().optional(),
+  key: z.string().min(1).max(160),
   square: z.strictObject({
     cell: z.string().min(1).max(80), phase: z.enum(SQUARE_PHASES), step: z.int().min(0).max(7).optional(), closed: z.boolean().optional(),
     row: z.int().min(1).max(5).optional(), lit: z.int().min(0).max(9).optional(), spoken: z.int().min(0).max(9).optional(),
@@ -169,16 +142,6 @@ export const BookPracticePositionSchema = z.object({
   prose: ProsePositionSchema.optional(),
 });
 export type BookPracticePosition = z.infer<typeof BookPracticePositionSchema>;
-
-/** 孩子在书页上提问时定格的位置。讲稿和题面由服务端从同版教材取，客户端只给位置和播放状态。 */
-export const BookGuidePositionSchema = z.object({
-  ...bookFrame, page: z.int().positive(),
-  id: name, method: name, from: z.int().min(0).max(159), step: z.int().min(0).max(159),
-  fraction: z.number().min(0).max(1), audio: z.boolean(), done: z.boolean(), closed: z.literal(true).optional(),
-  origin: z.int().min(0).max(159).optional(),
-  clip: z.enum(['peek', 'hint', 'part']).optional(),
-}).refine(p => p.from <= p.step);
-export type BookGuidePosition = z.infer<typeof BookGuidePositionSchema>;
 
 /** 文件过了形状检查，再核对它引的原格、图、位置。移格的末帧仍是同一批互不重叠的小方格。 */
 export function explanationProblems(e: BookExplanation, regions: readonly { id: string }[], area?: readonly number[]): string[] {

@@ -11,20 +11,18 @@
  *  - 写、摆:落进「看」着的那道题的白纸条。照片册里写字没指定题时可以贴在当前照片下面。白纸页上整页就是一条。
  *    写的只有汉字、8 个字以内的弹田字格浮层(src/board/lesson.ts 的 hanziRows),不用先看
  *  - 擦、请:照写的做
- *  - 建议:数学课本上只认交题的这一个小问，一轮至多标出一个现有的按钮。
- *  - 气泡:语文认字或园地当前组，数学本轮交的小问或讲解。定稿取第一个有效气泡，已有气泡就不再标建议。
+ *  - 气泡:只在语文课本上认字用。定稿取第一个有效气泡，放在末句。
  *  - 演示:作业本上只认本轮给老师的可演示序号，一节讲稿至多选一道。
  * 页的文字层:课本是 PDF 的文字层(src/memory/textbook-index.ts);照片是认字认出的行和题,换成课本的样子(src/chalk/kit/photo.ts);
  * 练习册是 workbook.json 里排版时记下的行和题(src/chalk/kit/workbook.ts);小课堂是每一句的起点与原话;白纸没有。
  * 一节里的动作照先后一个一个落(先翻再看,看的是新的那一页),落不了的记一句给家长(why),动作本身留在讲稿上、不带 do。
  */
 import { BOOK_MAX_PAGES, BOOK_STANDARD_PAGES, BOOK_TOC, bookCut, bookFind, bookReadTexts, bookSheets, courseSheets, bookSpot, bookTarget, bookView, findLesson, lessonName, lendSounds, literacyLabel, literacySounds, photoBookPage, workbookLayer, zoneBlocks, type BookBlock, type BookSheet, type FindPrefer, type PhotoText } from '../chalk/index.ts';
-import { HOMEWORK_TITLE, LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BubbleAct, type GuideTarget, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
+import { HOMEWORK_TITLE, LECTURE_PAGE, bookLessonKey, bookPartPage, pickBookZones, LOOK_ROWS_MAX, PHOTO_PAGE, WHITE_PAGE, type BoardSection, type BookIndex, type BookLesson, type BookPage, type BookZones, type Box, type Lesson, type LessonAct, type LineAct, type PageSource, type Workbook, type ZonePage } from '../schema/index.ts';
 import { actParts } from './acts.ts';
-import { isQuestion } from './presentation.ts';
 import { photoQuestionId } from '../shared/photo-box.ts';
 import { clockLabel, lectureRange, parseClock, type LectureClock } from './lecture.ts';
-import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, practiceKey, sameHomeworkCard } from './lesson.ts';
+import { dayTitle, hanziRows, homeworkPaper, lessonPage, lessonStep, photoDay, photoGaps, sameHomeworkCard } from './lesson.ts';
 import { appendHomeworkCard } from './card-run.ts';
 import { photoWindow } from './photo-strip.ts';
 
@@ -51,12 +49,6 @@ export interface LessonBook { file: string; index: BookIndex; zones: BookZones }
 
 export type LessonPhotoText = PhotoText & { needsSections?: true; questionsPending?: true; mathReview?: 'partial' | 'supplemented' };
 
-/** 只供本轮讲稿落动作，随课保存的气泡里没有备课。编号按教材中的讲法顺序。 */
-export type GuideOption = {
-  slot: number; target: GuideTarget; actions: BubbleAct['actions']; peek: boolean;
-  shortOnly?: 'peek' | 'hint'; hintStop?: string; peekStop?: string;
-};
-
 /** 页的文字层从哪来:这一科的课本(没有课本的 activity 是 null)、照片页上每张认出的字(照片的路径 → 认出的;还没认出来的没有) */
 export interface LessonSource {
   book: LessonBook | null;
@@ -64,12 +56,6 @@ export interface LessonSource {
   bookSubject?: string | null;
   /** 点「学过的课文」只听口头回顾。流式首句就可能带翻页动作，要和定稿一起拦。 */
   recallOnly?: true;
-  practiceHelp?: { base: string; key: string; hint: boolean; next: 'hint' | 'example' | null; automatic: boolean; holdHelp?: true };
-  /** 本轮按教材版本、题目和播放位置核过的讲解所在页。 */
-  guidePage?: string;
-  guideOptions?: GuideOption[];
-  /** 语文只在当前课、当前题组给片段。没打开讲解时，必须明确指定编号。 */
-  garden?: { base: string; choices: string[] };
   examples?: { slot: number; name: string; printed: number }[];
   course?: { n: number; text: PhotoText };
   cards?: { tutor: string; thread: string; job: string; question?: string; place?: typeof appendHomeworkCard; readings: (char: string, word: string) => string[] };
@@ -355,41 +341,11 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
   }
   const p = lessonPage(l);
   if (!p) return { why: '页上还没有东西' };
-  const q = l.practice, offer = src.practiceHelp;
-  const practice = offer && p.kind === 'book' && p.layout === 'math' && p.notebook && q &&
-    p.id === offer.base && practiceKey(q) === offer.key;
-  const garden = p.kind === 'book' && p.layout === 'prose' && src.bookSubject === '语文' &&
-    src.garden?.base === p.id ? src.garden : undefined;
   switch (parts.name) {
     case '气泡': {
-      if (p.kind !== 'book' || p.title === BOOK_TOC) return { why: '气泡只放在课本的一课里' };
-      if (parts.char) {
-        if (src.bookSubject !== '语文' || p.layout !== 'prose') return { why: '认字气泡只在语文课本上用' };
-      } else if (!garden && (p.layout !== 'math' || (!practice && src.guidePage !== p.id))) {
-        return { why: '这一轮没有可选的随书讲解' };
-      } else if (parts.slot) {
-        const option = src.guideOptions?.find(t => t.slot === parts.slot);
-        if (!option || (parts.peek && !option.peek) || (practice && (q.zone !== option.target.id ||
-            q.page !== option.target.page || q.start !== option.target.origin))) return { why: '这一轮没有这段讲法' };
-        // 孩子说清只看到哪一步时，由老师选方法，播放长度按孩子的要求。未指定长度照老师的选择。
-        const peek = option.shortOnly ? option.shortOnly === 'peek' : parts.peek;
-        const actions = parts.actions.filter(a => option.actions.includes(a) && (!peek || a === '给点提示'));
-        if (!actions.some(a => a !== '再听一遍')) return { why: '这段讲法没有这项操作' };
-        return { do: { k: '气泡', text: parts.text, actions, target: { ...option.target, ...(peek ? { peek: true } : {}) } } };
-      } else if (garden) {
-        const actions = parts.actions.filter(a => garden.choices.includes(a));
-        if (!actions.length) return { why: '这一轮没有这项操作，请按园地当前组指定讲法' };
-        return { do: { k: '气泡', text: parts.text, actions } };
-      } else if (practice && !parts.actions.some(a => a === '讲一讲' || (a === '给点提示' && offer.hint))) {
-        return { why: '这几个动作在当前小问上都用不了' };
-      }
-      const { name: k, slot, peek, ...fields } = parts;
+      if (p.kind !== 'book' || p.layout !== 'prose' || p.title === BOOK_TOC || src.bookSubject !== '语文') return { why: '气泡只在语文课本的一课里认字用' };
+      const { name: k, ...fields } = parts;
       return { do: { k, ...fields } };
-    }
-    case '建议': {
-      if (!practice) return { why: '这一轮没有正在试做的数学小问' };
-      if (parts.help !== offer.next) return { why: '这一步不建议播放这段讲解' };
-      return { do: { k: '建议', key: offer.key, help: parts.help } };
     }
     case '演示': {
       if (p.kind !== 'photo' || !p.day) return { why: '课本例题只在作业本上演示' };
@@ -483,17 +439,13 @@ export function fitAct(l: Lesson, a: LineAct, src: LessonSource, start: Lesson =
 /** 一串动作照先后落;回落好的(带 do 的)、到这里时这节课的样子、落不了的那几句 */
 export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, start: Lesson = l): { acts: LineAct[]; lesson: Lesson; why: string[] } {
   const why: string[] = [];
-  let offered = false, suggested = false, bubbled = false;
+  let offered = false, bubbled = false;
   let s = l;
   let beforeWhite = start, missedPhoto = false;
   const out = acts.map((a) => {
     const { do: _old, ...bare } = a;
     if (a.name === '气泡' && bubbled) {
       why.push(`[[气泡 ${a.arg}]] 没做:一轮只出一个气泡`);
-      return bare;
-    }
-    if (a.name === '建议' && suggested) {
-      why.push(`[[建议 ${a.arg}]] 没做:一轮只建议一次`);
       return bare;
     }
     if (a.name === '演示' && offered) {
@@ -509,7 +461,6 @@ export function fitActs(l: Lesson, acts: readonly LineAct[], src: LessonSource, 
     if (a.name === '看' && lessonPage(s)?.kind === 'photo') missedPhoto = !r.do && /\d+\s*张/.test(a.arg);
     if (!r.do) { why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 没做:${r.why}`); return bare; }
     if (r.why) why.push(`[[${a.name}${a.arg ? ` ${a.arg}` : ''}]] 做了一部分:${r.why}`);
-    if (r.do.k === '建议') suggested = true;
     if (r.do.k === '气泡') bubbled = true;
     if (r.do.k === '演示') offered = true;
     if (r.do.k === '翻') {
@@ -530,63 +481,15 @@ export function sectionActs(section: BoardSection): LessonAct[] {
   return orderedActs(section).flatMap((a) => (a.do ? [a.do] : []));
 }
 
-/** 选择只放在定稿末句，让前面的翻页、换题先落，最后再由 fitAct 核对。
- * 孩子明确求助或老师写了建议时照小问进度备一个建议，气泡用不上才显示。 */
-function finalChoices(section: BoardSection, offer: LessonSource['practiceHelp']): BoardSection {
-  const all = orderedActs(section);
-  const choices = all.filter(a => a.name === '气泡');
-  const suggest = offer && (offer.automatic || all.some(a => a.name === '建议'));
-  if (!choices.length && !suggest) return section;
-  const keep = (a: LineAct) => a.name !== '气泡' && a.name !== '建议';
+/** 气泡只放在定稿末句，让前面的翻页、换题先落，最后再由 fitAct 核对。 */
+function finalChoices(section: BoardSection): BoardSection {
+  const choices = orderedActs(section).filter(a => a.name === '气泡');
+  if (!choices.length) return section;
+  const keep = (a: LineAct) => a.name !== '气泡';
   const lines = section.lines.map(line => line.acts ? { ...line, acts: line.acts.filter(keep) } : line);
   const last = lines.at(-1);
-  if (!offer?.holdHelp && !section.partial && last?.text.trim()) {
-    if (suggest && offer.next) choices.push({ name: '建议', arg: offer.next === 'hint' ? '提示' : '讲解' });
-    if (choices.length) lines[lines.length - 1] = { ...last, acts: [...(last.acts ?? []), ...choices] };
-  }
+  if (!section.partial && last?.text.trim()) lines[lines.length - 1] = { ...last, acts: [...(last.acts ?? []), ...choices] };
   return { ...section, acts: section.acts?.filter(keep), lines };
-}
-
-/** 老师偶尔把停点原话夹在邀请和气泡之间。流式先留住可能重复的末句，
- * 定稿只在有效的指定讲法前去掉逐字重复的段落。没给气泡、另有板书或改说别的话都保留。 */
-function invitation(section: BoardSection, lesson: Lesson, src: LessonSource): BoardSection {
-  if (!src.garden || !section.lines.length || section.acts?.some(a => a.name === '翻')) return section;
-  let lines = section.lines;
-  let choice: LineAct | undefined;
-  let options = src.guideOptions ?? [];
-  for (const [i, line] of lines.entries()) {
-    if (line.acts?.some(a => a.name === '翻')) return section;
-    const bubble = line.acts?.find(a => a.name === '气泡');
-    if (!bubble) continue;
-    const act = fitAct(lesson, bubble, src).do;
-    if (act?.k !== '气泡' || act.char || !line.text.trim()) return section;
-    lines = lines.slice(0, i + 1);
-    choice = bubble;
-    options = options.filter(o => o.target.method === act.target?.method);
-    break;
-  }
-  if (!choice && !section.partial) return section;
-  const stops = options.flatMap(o => [o.hintStop, o.peekStop]).filter((s): s is string => !!s);
-  // 邀请和提示也可能写在同一行。只在完整句界处分开，整行都是提示时不删空。
-  const last = lines.at(-1)!;
-  if (!last.echo && last.acts?.every(a => a === choice) !== false) {
-    const stop = stops.find(s => last.text.endsWith(s));
-    const text = stop && last.text.slice(0, -stop.length).trimEnd();
-    if (text && /[。！？?!]$/u.test(text)) {
-      return { ...section, lines: [...lines.slice(0, -1), { ...last, text, ask: isQuestion(text) }] };
-    }
-  }
-  let tail = '';
-  for (let i = lines.length - 1; i > 0 && stops.length; i--) {
-    if (lines[i].acts?.some(a => a !== choice)) break;
-    tail = lines[i].text.trim() + tail;
-    if (!tail || !stops.some(stop => choice ? stop === tail : stop.startsWith(tail))) continue;
-    lines = lines.slice(0, i);
-    const prev = lines[i - 1];
-    if (choice) lines[i - 1] = { ...prev, acts: [...(prev.acts ?? []), choice] };
-    break;
-  }
-  return { ...section, lines };
 }
 
 /** 一节里讲稿的动作都落到页上(第一句前面的先落,再一句一句);回换好的一节和落不了的那几句 */
@@ -598,20 +501,18 @@ export function fitSection(section: BoardSection, l: Lesson, src: LessonSource, 
   }
   const clarify = (): BoardSection => ({ ...section, acts: undefined, lines: [{ text: '你问的是哪个词里的字？请把整个词说给我听，或者指给我看。', ask: true }] });
   if (src.cards && warnings.some(w => /\[\[摆\s+字卡(?:\s|\])/.test(w))) return { section: clarify(), why: [] };
-  section = finalChoices(invitation(section, l, src), src.practiceHelp);
+  section = finalChoices(section);
   const all = orderedActs(section);
   if (!all.length) return { section, why: [] };
   const { acts, why } = fitActs(l, all, src);
   if (src.cards && acts.some(a => a.name === '摆' && /^字卡(?:\s|$)/.test(a.arg) && !a.do)) {
     return { section: clarify(), why };
   }
-  // 一节里的演示、建议和气泡各限一次。落完再照原位置分回各句，落不了的也保留原文。
+  // 一节里的演示和气泡各限一次。落完再照原位置分回各句，落不了的也保留原文。
   let at = 0;
   const next = () => acts[at++];
   const lead = section.acts?.map(next);
   const lines = section.lines.map(x => x.acts?.length ? { ...x, acts: x.acts.map(next) } : x);
-  const last = lines.at(-1);
-  if (last?.acts?.some(a => a.do?.k === '气泡')) last.acts = last.acts.filter(a => a.name !== '建议');
   for (const line of lines) {
     const card = line.acts?.find(a => a.do?.k === '字卡')?.do;
     if (card?.k === '字卡') line.text = `${card.card.char}，读 ${card.card.reading}。`;

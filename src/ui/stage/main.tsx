@@ -42,9 +42,9 @@ function App(): JSX.Element {
       if (m.type === 'lesson') setLesson(m);
       else if (m.type === 'squarePause' && e.source === window.parent) setSquarePaused(m.paused);
       else if (m.type === 'caption' && e.source === window.parent) document.documentElement.classList.toggle('stage-caption', m.visible);
-      else if ((m.type === 'guideShot' || m.type === 'practiceShot') && e.source === window.parent && e.ports[0]) {
+      else if (m.type === 'practiceShot' && e.source === window.parent && e.ports[0]) {
         const port = e.ports[0];
-        Promise.resolve().then(() => m.type === 'practiceShot' ? book.current?.practiceShot(m.base, m.key) : book.current?.guideShot(m.position)).catch(() => undefined).then(image => {
+        Promise.resolve().then(() => book.current?.practiceShot(m.base, m.key)).catch(() => undefined).then(image => {
           port.postMessage(image); port.close();
         });
       }
@@ -78,7 +78,7 @@ function App(): JSX.Element {
   const onReveal = useCallback((text: string) => post({ type: 'reveal', text }), []);
   const onOpen = useCallback((title: string) => post({ type: 'open', title }), []);
   const onBookmarkUndo = useCallback(() => post({ type: 'bookmark', action: 'undo' }), []);
-  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[], guideStep?: number, guideMethod?: string, hint?: boolean | 'peek') => post({ type: 'read', k, s, parts, nos, page, info, guideStep, guideMethod, hint: !!hint, peek: hint === 'peek' }), []);
+  const onRead = useCallback((k: number, s: number, parts: number[], nos: number[], page: string, info: ReadPartInfo[]) => post({ type: 'read', k, s, parts, nos, page, info }), []);
   const onReadParts = useCallback((parts: number[], nos: number[], page: string, info: ReadPartInfo[], english?: Extract<FromStage, { type:'readParts' }>['english']) => post({ type: 'readParts', parts, nos, page, info, english }), []);
   const onHear = useCallback((id: string, label: string) => post({ type: 'hear', id, label }), []);
   const onBookView = useCallback((box: Box, space?: PhotoSpace) => post({ type: 'view', box, space }, courseView), [courseView]);
@@ -115,7 +115,7 @@ function App(): JSX.Element {
     const lc = lesson.lecture;
     return <LectureStage ref={lecture} key={`lc:${page.bundle}`} bundleUrl={lc.url} title={page.title} video={page.video} marks={lc.marks as StageMark[]} view={lesson.readonly === true} follow={lc.follow === true} left={lesson.hand === 'left'} look={l.look?.at ?? null} play={lc.play} onRangeDone={onRangeDone} onLog={onWatch} onMarks={onMarks} onFinished={onLectureDone} onError={onError} />;
   }
-  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} bookmark={lesson.bookmark ?? null} onBookmarkUndo={onBookmarkUndo} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onPractice={(page, question) => post({ type: 'practice', page, question })} onCut={(page, key, revision, action) => post({ type: 'cut', page, key, revision, action })} onEditInk={onEditInk} onRead={onRead} onChooseTopic={page => post({ type: 'chooseTopic', page })} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onProseProgress={onProseProgress} onSquareFocus={onSquareFocus} onDeskOpen={onDeskOpen} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
+  if (lesson) return <BookStage ref={book} key={courseView ?? lesson.id} id={lesson.id} lesson={lesson.lesson as Lesson} readonly={lesson.readonly === true} avatar={lesson.avatar} hand={lesson.hand === 'left' ? 'left' : 'right'} mousePen={lesson.mousePen === true} toc={lesson.toc ?? null} bookmark={lesson.bookmark ?? null} onBookmarkUndo={onBookmarkUndo} next={lesson.next ?? null} go={lesson.go ?? null} onDay={onDay} onCapture={onCapture} past={lesson.past ?? null} onOpen={onOpen} read={lesson.read ?? null} onPractice={(page, question) => post({ type: 'practice', page, question })} onCut={(page, key, revision, action) => post({ type: 'cut', page, key, revision, action })} onEditInk={onEditInk} onRead={onRead} onReader={(page, k) => post({ type: 'reader', page, k })} onReadParts={onReadParts} onHear={onHear} onStroke={onStroke} onTurn={onTurn} onWipe={onWipe} onSubmit={onLessonSubmit} onPick={onPick} onPickAt={onPickAt} onHanziAt={onHanziAt} onCell={onCell} gridSession={lesson.gridSession} squarePaused={squarePaused} onSquareProgress={onSquareProgress} onProseProgress={onProseProgress} onSquareFocus={onSquareFocus} onDeskOpen={onDeskOpen} color={lesson.color} onReveal={onReveal} onView={onBookView} onShot={onBookShot} paper={lesson.paper} onPaper={onPaper} onMaterial={onMaterial} onPreview={onPreview} onError={onError} />;
   return <div className="stage-wait" />;
 }
 

@@ -1,11 +1,11 @@
-/** 用一篇自造的小课文和两道课后题核对舞台、孩子配音与家长试听的编号。
+/** 用一篇自造的小课文和两道课后题核对：旧讲稿里的讲解不进孩子端的点读，家长审稿时照样能试听。
  * 题目只有讲解，不能顶掉原有的课文朗读、击中区域和整课音频缓存。 */
 import './_check.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bookPick, bookPlaybackTexts, bookReadTexts, bookSheets, readClauseAt, readLessonText, readPartsOf, readTitleAt, zoneBlocks } from '../src/chalk/index.ts';
+import { bookPick, bookReadTexts, bookSheets, readClauseAt, readLessonText, readPartsOf, readTitleAt, zoneBlocks } from '../src/chalk/index.ts';
 import { BOOK_INDEX_VERSION, type BookPage, type ZonePack, type ZonePage } from '../src/schema/index.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { startFakeTts } from './_fake-tts.ts';
@@ -33,12 +33,12 @@ try {
     text, x1: 20, y1: y, x2: 20 + text.length * 6, y2: y + 6, f: 'test', z: 6,
     chars: [...text].map((_, i) => ({ x1: 20 + i * 6, x2: 26 + i * 6 })),
   });
-  const question = (n: number, y: number, hint: string, example: string) => ({
+  const question = (n: number, y: number, hint: string, example: string, py: string) => ({
     id: '2-' + n, kind: 'problem' as const, label: '课后第 ' + n + ' 题',
     box: [100, y, 800, y + 50] as [number, number, number, number],
     teacher: { hint: '只给老师的提示' },
     explanation: { entry: [900, y + 25] as [number, number], methods: [
-      { id: 'compare', name: '比一比', steps: [{ say: hint, hintSteps: 1, partSteps: 2 }, { say: example }] },
+      { id: 'compare', name: '比一比', steps: [{ say: hint, hintSteps: 1, partSteps: 2 }, { say: example, sounds: [[example.slice(0, -1), py] as [string, string]] }] },
     ] },
   });
   const title = '小鸟来了', lesson = title + '@1';
@@ -56,8 +56,8 @@ try {
       { page: 2, printed: 2, name: '2', kind: '正文', base: jsonDigest(index.pages[1]),
         lines: [row('小鸟在哪里？', 60), row('小鸟是怎么来的？', 100)],
         zones: [
-          { ...question(1, 300, '看一看，周围有什么？', '有院墙。'), say: '小鸟在哪里？' },
-          question(2, 500, '小鸟的翅膀怎么动？', '拍一拍。'),
+          { ...question(1, 300, '看一看，周围有什么？', '有院墙。', 'yǒu yuàn qiáng'), say: '小鸟在哪里？' },
+          question(2, 500, '小鸟的翅膀怎么动？', '拍一拍。', 'pāi yì pāi'),
         ] },
     ],
   };
@@ -66,18 +66,14 @@ try {
   const book = { b: file, tutor: 'chinese-tutor', e: lesson, p: '1-2' };
   const material = await get('kid/textbook/lines', { ...book, summary: '1' });
   assert.equal(material.status, 200);
-  const { pages, zones, generation, revision } = material.json as { pages: BookPage[]; zones: ZonePage[]; generation: string; revision: string };
+  const { pages, zones } = material.json as { pages: BookPage[]; zones: ZonePage[] };
   assert.doesNotMatch(JSON.stringify(zones), /只给老师|teacher|prep/);
   const blocks = zoneBlocks(pages, zones), sheets = bookSheets(pages);
   const original = bookReadTexts(pages, blocks.map(({ guide: _guide, ...b }) => b));
   assert.deepEqual(original.map(t => t.sents), [[title], ['一只小鸟，', '飞进了院子。']]);
   assert.deepEqual(bookReadTexts(pages, blocks), original);
-  const playback = bookPlaybackTexts(pages, blocks);
-  assert.deepEqual(playback.slice(0, original.length), original);
-  const parts = readPartsOf(pages, sheets, playback);
-  assert.deepEqual(parts.map(p => p.sents.length), [1, 2, 0, 0]);
-  assert.deepEqual(parts.slice(2).map(p => p.info.guide?.id), ['2-1', '2-2']);
-  assert.equal(parts[3].info.guide?.methods[0].clips?.[0].hint, 1);
+  const parts = readPartsOf(pages, sheets, original);
+  assert.deepEqual(parts.map(p => p.sents.length), [1, 2]);
   assert.equal(readTitleAt(parts, 110, 165), 0);
   assert.deepEqual(readClauseAt(parts, 110, 315), { k: 1, s: 0 });
   assert.equal(readClauseAt(parts, 110, sheets[1].top + 515), null);
@@ -86,29 +82,21 @@ try {
   assert.equal(hear.kind, 'say');
   assert.equal(hear.reading?.text, '小鸟在哪里？');
   assert.match(hear.detail, /按住「小」/);
-  assert.deepEqual('guide' in hear && hear.guide, { zone: '2-1', method: 'compare', step: 1 });
+  assert.doesNotMatch(hear.detail, /讲一讲|跟着学/);
   const q = previewTap(pages[1], zones[1], 110, 515, 'prose', true);
   assert.equal(q.kind, 'none');
-  assert.deepEqual('guide' in q && q.guide, { zone: '2-2', method: 'compare', step: 1 });
+  assert.ok(!('guide' in q));
   const read = (extra: Record<string, string>) => get('kid/textbook/read', { ...book, ...extra });
   const full = await read({});
   assert.equal(full.status, 200);
   assert.equal(fake.requests[0].text, readLessonText(original));
   assert.deepEqual((full.json as { times: number[][] }).times.map(t => t.length), [1, 2]);
-  const guide = { generation, revision, unit: '3', guide: '2-2', method: 'compare', from: '0', clip: 'hint' };
-  for (const change of [{ unit: '0' }, { unit: '2' }, { guide: '2-1' }, { method: '不存在' }])
-    assert.equal((await read({ ...guide, ...change })).status, 404);
-  assert.equal((await read({ ...guide, revision: '旧版' })).status, 409);
-  assert.equal((await read(guide)).status, 200);
-  assert.equal(fake.requests[1].text, '小鸟的翅膀怎么动？');
-  const child = await read({ ...guide, clip: 'part' });
-  assert.equal(child.status, 200);
-  assert.equal(fake.requests[2].text, '小鸟的翅膀怎么动？拍一拍。');
-  const parent = await get('parent/books/guide-read', { file, lesson, zone: '2-2', method: guide.method, tutor: book.tutor });
+  const parent = await get('parent/books/guide-read', { file, lesson, zone: '2-2', method: 'compare', tutor: book.tutor });
   assert.equal(parent.status, 200);
-  assert.equal((parent.json as { audio: string }).audio, (child.json as { audio: string }).audio);
+  assert.equal(fake.requests[1].text, '小鸟的翅膀怎么动？拍一拍。');
+  assert.deepEqual(Object.assign({}, ...fake.requests[1].pronunciation!), { 拍一拍: 'pai1 yi4 pai1' });
   assert.deepEqual((await read({})).json, full.json);
-  assert.equal(fake.requests.length, 3, '家长试听复用整段讲解，课文仍复用整篇配音');
+  assert.equal(fake.requests.length, 2, '课文仍复用整篇配音');
 } finally {
   await fake.close();
   await rm(home, { recursive: true, force: true });

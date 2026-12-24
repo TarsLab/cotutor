@@ -48,7 +48,7 @@ try {
   for (const [k, v] of Object.entries({ b: name, p: lesson.pages.join('-'), l: lesson.title, summary: '1' }))
     lines.searchParams.set(k, v);
   const first = await (await fetch(lines)).json();
-  assert.ok(first.moving?.['76-1.3']);
+  assert.ok(first.followZones?.includes('76-1.3'));
   const question = new URL('/api/kid/textbook/guide', base);
   question.search = new URLSearchParams({ b: name, generation: first.generation, page: '81', id: '76-1.3' });
   async function measure(url) {

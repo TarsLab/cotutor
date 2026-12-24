@@ -37,7 +37,7 @@ import { privateCoursePath } from '../../memory/courseware.ts';
 import { courseLesson, publicLesson } from '../../runtime/courseware.ts';
 import { previewOf, writePreview } from '../../runtime/journal/preview.ts';
 import { parseEvents } from '../../runtime/journal/events.ts';
-import { bookPartPage, guideEnd, pickBookZones, movingSteps, sharingSteps, walkZones, zonesKidPage, TextbookWordSchema, practiceTool, type BookMathTool, type Lesson, type RunEvent } from '../../schema/index.ts';
+import { bookPartPage, pickBookZones, walkZones, zonesKidPage, TextbookWordSchema, practiceTool, type BookMathTool, type Lesson, type RunEvent } from '../../schema/index.ts';
 import { NEUTRAL_COLOR, SUBJECT_COLORS, TUTOR_PALETTE, tutorColors } from '../../ui/shared/tutor-color.ts';
 import { boardMarkOf, type BoardMarkId } from '../../ui/kid/board-mark.ts';
 import { boardRings, readBoard } from '../../runtime/journal/board-log.ts';
@@ -112,7 +112,7 @@ import { lastSpot } from '../../runtime/journal/book-last.ts';
 import { lessonInit, lessonPage, practiceKey } from '../../board/lesson.ts';
 import { readLesson } from '../../runtime/journal/lesson-store.ts';
 import { guidePronunciation } from '../../chalk/kit/book-guide.ts';
-import { bookPages, bookPlaybackTexts, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
+import { bookPages, bookReadTexts, numberedPinyin, photoBookPage, photoReadTexts, readLessonText, readTimes, workbookLayer, zoneBlocks } from '../../chalk/index.ts';
 import { synthesize, synthesizeTimed } from '../../media/tts.ts';
 import { listReadingHint, synthesizeReading } from '../../media/tts-reading.ts';
 import { approvedReading, characterAudio, tableReading } from './grade-reading.ts';
@@ -1160,8 +1160,6 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const tools: Record<string, BookMathTool> = Object.create(null);
       const followZones: string[] = [];
       const summary = url.searchParams.get('summary') === '1' && generation && await questionIndex(book.index);
-      const moving: Record<string, number[][]> = Object.create(null);
-      const sharing: Record<string, number[][]> = Object.create(null);
       for (const pg of material.zones) walkZones(pg.zones, z => {
         const script = z.explanation;
         if (!script) return;
@@ -1174,23 +1172,18 @@ export async function route(method: string, path: string, ctx: AppContext, body?
         if (!summary) return;
         if (script.follow) followZones.push(z.id);
         const hits = new Set(script.methods.flatMap(m => [m.topic, m.fit, ...m.steps.map(step => step.hit)]));
-        moving[z.id] = script.methods.map(movingSteps);
-        const timed = script.methods.map(sharingSteps);
-        if (timed.some(steps => steps.length)) sharing[z.id] = timed;
         z.explanation = {
-          ...(script.entry ? { entry: script.entry } : {}),
           ...(script.practiceBottom !== undefined ? { practiceBottom: script.practiceBottom } : {}),
           ...(script.practiceRows ? { practiceRows: script.practiceRows } : {}),
           targets: Object.fromEntries(Object.entries(script.targets ?? {}).filter(([name]) => hits.has(name))),
           methods: script.methods.map(({ steps, ...method }) => ({ ...method, steps: steps.map(step => ({
             say: step.caption ?? step.say, ...(step.hit ? { hit: step.hit } : {}),
-            ...(step.peekSteps ? { peekSteps: step.peekSteps } : {}), ...(step.hintSteps ? { hintSteps: step.hintSteps } : {}), ...(step.partSteps ? { partSteps: step.partSteps } : {}),
           })) })),
         };
       });
       const practice = book.index.sha256 === SQUARES_SOURCE ? practiceSummary(book.zones) : undefined;
       return { status: 200, json: { ...material, generation, ...practice,
-        ...(summary ? { moving } : {}), ...(followZones.length ? { followZones } : {}), ...(Object.keys(sharing).length ? { sharing } : {}),
+        ...(followZones.length ? { followZones } : {}),
         ...(Object.keys(tools).length ? { gridTools: tools } : {}) } };
     }
     if (p === '/api/kid/textbook/guide' && method === 'GET') {
@@ -1208,32 +1201,22 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const book = voice ? await kidBookMaterial(ws, q) : null;
       if (!voice || !book) return { status: 404, json: { error: 'not_found' } };
       const { pages, zones } = book;
-      const guideRequest = q.has('guide') || q.has('method'), english = book.index.layout === 'english';
-      const chinese = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文' && !guideRequest;
-      if ((guideRequest || (english && q.has('revision'))) && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
+      const english = book.index.layout === 'english';
+      const chinese = book.index.layout === 'prose' && ws.config.tutors[tutor]?.subject === '语文';
+      if (english && q.has('revision') && q.get('revision') !== kidBookLines(book.index.sha, pages, zones).revision)
         return { status: 409, json: { error: 'material_changed' } };
-      // 课文正文照旧整篇合成。只有显式点开讲解，才查正文后面的课后题索引。
-      const read = guideRequest ? bookPlaybackTexts : bookReadTexts;
-      let texts = read(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
+      let texts = bookReadTexts(pages, zoneBlocks(pages, zones, book.index.layout), book.index.layout);
       if (!texts.length) return { status: 404, json: { error: 'not_found' } };
       const pronunciation: Record<string, string> = {};
       // 带附文的课文按题名和各段生成一条音轨。点附文时，unit 仍用整课内的原编号。
       const firstUnit = texts.findIndex(t => t.label);
-      if (firstUnit > 0 && !guideRequest && !q.has('unit')) texts = texts.slice(0, firstUnit);
-      else if (firstUnit >= 0 || guideRequest) {
+      if (firstUnit > 0 && !q.has('unit')) texts = texts.slice(0, firstUnit);
+      else if (firstUnit >= 0) {
         const unit = q.get('unit') ?? '0', item = q.get('item');
         const part = /^\d+$/.test(unit) ? texts[Number(unit)] : undefined;
         // 2026-12-18 英语歌谣实测有连续数十个等长词时间。单句独立配音，避免按下一句的估算起点切掉词尾。
-        const canSelect = part?.list || (english && part?.lang === 'en' && !guideRequest);
-        if (!part || (!guideRequest && !part.label) || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
-        const guide = q.get('guide'), method = q.get('method');
-        const preset = guide && part.guide?.id === guide ? part.guide.script.methods.find(m => m.id === method) : undefined;
-        if ((guide !== null || method !== null) && (!preset || item !== null)) return { status: 404, json: { error: 'not_found' } };
-        const clip = q.get('clip'), offset = q.get('from');
-        const from = offset && /^\d+$/.test(offset) ? Number(offset) : -1;
-        const end = preset && (clip === 'peek' || clip === 'hint' || clip === 'part') && Number.isInteger(from) && from >= 0
-          ? guideEnd(preset.steps, from, clip) : undefined;
-        if (clip !== null && !end) return { status: 400, json: { error: 'bad_clip' } };
+        const canSelect = part?.list || (english && part?.lang === 'en');
+        if (!part || !part.label || (item !== null && (!canSelect || !/^\d+$/.test(item) || Number(item) >= part.sents.length))) return { status: 404, json: { error: 'not_found' } };
         if (chinese && listReadingHint(part.list)) {
           const selected = item === null ? null : Number(item), cached = q.get('cached') === '1';
           const table = await tableReading(ws, book.index.sha256, part, voice, selected, cached);
@@ -1242,15 +1225,12 @@ export async function route(method: string, path: string, ctx: AppContext, body?
             ? { status: 200, file: join(ws.dirs.tts, table.audio + '.mp3'), contentType: 'audio/mpeg' }
             : { status: 200, json: table };
         }
-        // 提示合成独立的短音频，设备卡顿、倍速播放、拖回开头都听不到下一步的答案。
-        const segment = preset && end ? { ...preset, steps: preset.steps.slice(from, end) } : preset;
-        const sents = segment ? segment.steps.map(s => s.say) : item === null ? part.sents : [part.sents[Number(item)]];
-        if (part.guide) Object.assign(pronunciation, guidePronunciation(segment ? [segment] : part.guide.script.methods));
-        if (!preset && part.phonics) {
+        const sents = item === null ? part.sents : [part.sents[Number(item)]];
+        if (part.phonics) {
           if (item === null) Object.assign(pronunciation, part.phonics);
           else if (part.phonics[sents[0]]) pronunciation[sents[0]] = part.phonics[sents[0]];
         }
-        const readings = preset ? undefined : item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
+        const readings = item === null || !part.readings ? part.readings : [part.readings[Number(item)]];
         if (readings) for (const [i, c] of sents.entries()) {
           const py = numberedPinyin(readings[i]);
           if (!py || (pronunciation[c] && pronunciation[c] !== py)) return { status: 404, json: { error: 'no_reading' } };

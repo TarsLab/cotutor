@@ -86,8 +86,6 @@ function series(steps: Steps, i: number, from: number) {
   return items.length - keep > 1 || start === i ? { light, items, keep } : undefined;
 }
 
-export const markingStep = (steps: Steps, i: number) => !!series(steps, i, 0);
-
 export function markedLightAt(method: Method, from: number, step: number, fraction: number): string[] | undefined {
   const frame = series(method.steps, step, from);
   if (!frame || step < from) return;

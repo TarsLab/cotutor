@@ -175,6 +175,14 @@ export const EXAMPLE_JS = String.raw`
     p.voice = S.tutor.hasVoice && !S.gated ? api('GET', url + '&audio=1').catch(() => null) : null;
     $('#hw-scene').replaceChildren(scene);
   };
+  // 没有配音时，按字数估每句字幕停多久，例题照样走完。
+  const captionTimes = captions => {
+    let end = 0;
+    const times = captions.map(text => {
+      const start = end; end += Math.max(850, 400 + [...text].length * 220); return start;
+    });
+    return { times, end };
+  };
   window.addEventListener('message', async ev => {
     const p = examplePlayer, m = ev.data;
     if (!p || ev.origin !== location.origin || ev.source !== p.frame.contentWindow || m?.source !== STAGE_SOURCE) return;

@@ -98,7 +98,7 @@ export function HomeworkExample() {
     {scene && <>
       <image href={scene.image} x={scene.x} y={scene.y} width={scene.width} height={scene.height}
         preserveAspectRatio="none" onLoad={() => notify('exampleLoaded')} onError={() => notify('exampleError')} />
-      <BookExplanationLayer example guide={scene.guide} step={step} notes={scene.notes[step]} cells={undefined}
+      <BookExplanationLayer example guide={scene.guide} step={step} notes={scene.notes[step]}
         play={{ id: scene.guide.id, method: scene.method.id, from: 0, fraction: frame.fraction }} />
     </>}
   </svg>;

@@ -568,7 +568,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         if (chain.has(start)) continue;
         const field = qs.get(zone).regions.find(r => sheet.page + '.' + r.id === id);
         assert.ok(field, zone + ' 原书上找不到 ' + id);
-        await tapBox(field.box, false);
+        await tapBox(field.box);
         const zoom = pad.locator('.bk-blank-zoom[data-cell="' + id + '"]');
         await zoom.waitFor({ timeout: 6000 });
         await follow(zone, start);
@@ -587,7 +587,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
   }
   for (const zone of zones) {
     const q = qs.get(zone), [x, y] = pageContent[zone];
-    await tapBox([x, y, x, y], false);
+    await tapBox([x, y, x, y]);
     await checkBodyTap(page, stage, zone);
     assert.ok(!voices.has(zone), zone + ' 轻点正文不能触发配音');
     if (zone === '85-1') {
@@ -621,7 +621,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: y + height / 2 - screen * .32 });
         await pen.tap();
         assert.equal(await stage.locator('.bk-view').evaluate(el => el.scrollTop), 0, '课本只通过视窗变换滚动');
-      } else await tapBox(q.regions.find(r => r.id === ids[0]).box, false);
+      } else await tapBox(q.regions.find(r => r.id === ids[0]).box);
       await pad.waitFor();
     };
     const combine = batch && (groups.length > 1 || !!studyPlan(zone));
@@ -817,7 +817,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
         const direct = zone === '81-3.2';
         if (direct) {
           for (const j of [1, 4]) await writeBlank(page, pad, sheet.page + '.' + ids[j], values[j]);
-          await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box, false), shot,
+          await firstStroke(page, engine, pad, () => tapBox(q.regions.find(r => r.id === ids[8]).box), shot,
             () => follow(zone, 16));
         }
         if (zone === '34-3' || zone === '42-3') {
@@ -901,7 +901,7 @@ export async function probeLesson({ page, stage, shot, engine, tile, mathPage, s
           await pad.locator('.bk-page-close').tap();
           await pad.waitFor({ state: 'detached' });
           // 原书把两因数、符号、积印成四小格。点最右的积也应进同一行长格。
-          await tapBox(q.regions.find(r => r.id === '75-格4').box, false);
+          await tapBox(q.regions.find(r => r.id === '75-格4').box);
           await zoom.waitFor();
           assert.equal(await zoom.getAttribute('data-cell'), cells[1]);
           assert.equal(await zoom.getAttribute('data-size'), 'long');

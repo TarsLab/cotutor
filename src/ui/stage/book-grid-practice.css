@@ -6,7 +6,6 @@
 }
 .bk-grid-more { position: relative; display: flex; align-items: center; }
 .bk-practice[data-grid] .bk-grid-predict { display: inline-block; margin-right: 6px; }
-.bk-practice[data-grid]:has([data-suggested]) .bk-grid-predict { display: none; }
 .bk-grid-more .bk-grid-options { background: transparent; color: #46685f; }
 .bk-grid-pop {
   position: absolute; z-index: 6; right: 0; bottom: calc(100% + 6px); width: max-content;

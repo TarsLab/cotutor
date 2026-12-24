@@ -16,26 +16,17 @@ check('看 不空格也认(看例2)', JSON.stringify(parts('看例2')) === '{"na
 check('看 一句原话,引号去掉', (parts('看 「小鸟回答说」') as { target: string } | null)?.target === '小鸟回答说');
 check('翻 课名', JSON.stringify(parts('翻 6的乘法口诀')) === '{"name":"翻","lesson":"6的乘法口诀"}');
 check('翻 目录', (parts('翻 目录') as { lesson: string } | null)?.lesson === '目录');
-check('建议只认提示或讲解，不认打分、答案和任意文案', ['提示', '讲解'].every((arg, i) => {
-  const p = parts('建议 ' + arg);
-  return p?.name === '建议' && p.help === (i ? 'example' : 'hint');
-}) && ['', '提示 讲解', '答案', '满分', '讲一讲'].every(arg => bad('建议 ' + arg)));
 {
-  const math = parts('气泡 想先怎么做？ 给点提示、讲一讲');
   const char = parts('气泡 一起认认这个字！ 听读音、看笔顺、学过的课文 桥 QIÁO');
   const plain = parts('气泡 看看怎么写吧！ 看笔顺 鸟');
-  const short = parts('气泡 给点提示 讲法11');
-  check('带编号的讲解漏了问句时只补一句邀请', short?.name === '气泡' && short.text === '一起看看？' &&
-    short.slot === 11 && short.actions.join() === '给点提示' && !!bad('气泡 讲一讲 讲法13') && !!bad('气泡 听读音 讲法1'));
-  check('气泡只取短句、现成的动作和认字时的字音', math?.name === '气泡' && math.text === '想先怎么做？' &&
-    math.actions.join() === '给点提示,讲一讲' && !math.char && !math.py && char?.name === '气泡' && char.char === '桥' &&
+  check('气泡只取短句、认字动作和字音', char?.name === '气泡' && char.text === '一起认认这个字！' && char.char === '桥' &&
     char.actions.join() === '听读音,看笔顺,学过的课文' && char.py === 'qiáo' && plain?.name === '气泡' && plain.char === '鸟' && !plain.py);
-  check('气泡最多十二个字，按字计数，标点也算', !!ok('气泡 𠮷一二三四五六七八九十？ 讲一讲') && !!bad('气泡 𠮷一二三四五六七八九十个？ 讲一讲'));
-  check('气泡不收空话、两句话、重复或混用按钮、缺字和多余参数', [
-    '', '给点提示', '试试？', '？ 讲一讲', '试试？听听？ 讲一讲', '<b>听</b> 讲一讲', '试试？ 给点提示、给点提示',
-    '试试？ 给点提示、讲一讲、换个讲法、再听一遍', '试试？ 给点提示、看笔顺 桥', '试试？ 提示', '试试？ 讲一讲 桥',
-    '试试？ 看笔顺', '试试？ 看笔顺 大桥', '试试？ 听读音 A', '试试？ 听读音 桥 大桥', '试试？ 听读音 桥 qiáo 大桥',
+  check('气泡最多十二个字，按字计数，标点也算', !!ok('气泡 𠮷一二三四五六七八九十？ 听读音 桥') && !!bad('气泡 𠮷一二三四五六七八九十个？ 听读音 桥'));
+  check('气泡不收空话、两句话、重复按钮、没有的按钮、缺字和多余参数', [
+    '', '听读音', '试试？', '？ 听读音 桥', '试试？听听？ 听读音 桥', '<b>听</b> 听读音 桥', '试试？ 听读音、听读音 桥',
+    '试试？ 给点提示', '试试？ 讲一讲 桥', '试试？ 看笔顺', '试试？ 看笔顺 大桥', '试试？ 听读音 A', '试试？ 听读音 桥 大桥', '试试？ 听读音 桥 qiáo 大桥',
   ].every(arg => !!bad('气泡 ' + arg)));
+  check('不认「建议」', !!bad('建议 提示'));
   const raw = parseBoard('我陪你看看。[[气泡 试试？ 看答案]]');
   check('气泡写错只给家长记一句，孩子听不到动作', raw.warnings.length === 1 && raw.section.lines[0].text === '我陪你看看。' && !raw.section.lines[0].acts);
 }

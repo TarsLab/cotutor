@@ -2,7 +2,7 @@
  * 数排、平移和切拼共题时，原题和孩子动手的图上下对照。进度从手里的图现算，
  * 退一步、看过示范回来或再进课，都不靠本机记一个步号。新图只在孩子点过一排后出现。
  */
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { BookCutAction, BookCutState, BookGridTool, Box } from '../../schema/index.ts';
 import { gridProgress } from '../../chalk/kit/book-grid-progress.ts';
 import { gridChallenge } from '../../chalk/kit/book-cut.ts';
@@ -17,15 +17,8 @@ export function gridPrediction(mode: BookGridTool['mode'], cut?: BookCutState) {
   return '看看右图，能把它拼成什么形状？';
 }
 
-type Help = {
-  onHint?: () => void;
-  onDemo?: () => void;
-  suggestion?: 'hint' | 'example';
-};
 type Send = (a: BookCutAction) => void;
-export function GridMore({ entry, onHint, onDemo, suggestion, onAction, state, children }: Help & {
-  entry?: boolean; onAction?: Send; state?: BookCutState; children?: ReactNode;
-}) {
+function GridMore({ onAction, state }: { onAction: Send; state: BookCutState }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -34,21 +27,13 @@ export function GridMore({ entry, onHint, onDemo, suggestion, onAction, state, c
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
-  const recommended = suggestion === 'hint' ? onHint : suggestion === 'example' ? onDemo : undefined;
   return <div ref={root} className="bk-grid-more" onKeyDown={e => {
     if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); }
   }}>
-    {recommended && !open && <button type="button" data-suggested
-      className={suggestion === 'hint' ? entry ? 'bk-hint' : 'bk-cut-hint' : entry ? 'bk-explain' : 'bk-cut-demo'}
-      onClick={recommended}>{suggestion === 'hint' ? '看提示' : '看示范'}</button>}
-    <button type="button" className="bk-grid-options" aria-label={entry && !recommended ? '帮帮我' : '更多操作'}
-      aria-expanded={open} onClick={() => setOpen(!open)}>{entry && !recommended ? '帮帮我' : '•••'}</button>
+    <button type="button" className="bk-grid-options" aria-label="更多操作" aria-expanded={open} onClick={() => setOpen(!open)}>•••</button>
     {open && <div className="bk-grid-pop" onClick={() => setOpen(false)}>
-      {onAction && state?.history.length ? <button type="button" className="bk-cut-undo" onClick={() => onAction({ op: 'undo' })}>退一步</button> : null}
-      {onHint && <button type="button" className={entry ? 'bk-hint' : 'bk-cut-hint'} onClick={onHint}>给点提示</button>}
-      {onDemo && <button type="button" className={entry ? 'bk-explain' : 'bk-cut-demo'} onClick={onDemo}>看示范</button>}
-      {children}
-      {onAction && state?.moves ? <button type="button" className="bk-cut-reset" onClick={() => onAction({ op: 'reset' })}>重新摆</button> : null}
+      {state.history.length ? <button type="button" className="bk-cut-undo" onClick={() => onAction({ op: 'undo' })}>退一步</button> : null}
+      {state.moves ? <button type="button" className="bk-cut-reset" onClick={() => onAction({ op: 'reset' })}>重新摆</button> : null}
     </div>}
   </div>;
 }
@@ -77,7 +62,7 @@ function taskFor({ pose }: BookCutState, progress: ReturnType<typeof gridProgres
   return '';
 }
 
-export function GridPractice({ tool, state, box, draw, readonly, onAction, onHint, onDemo, suggestion }: Help & {
+export function GridPractice({ tool, state, box, draw, readonly, onAction }: {
   tool: BookGridTool; state: BookCutState; box: Box; draw: (ctx: CanvasRenderingContext2D) => void;
   readonly?: boolean; onAction: Send;
 }) {
@@ -118,8 +103,7 @@ export function GridPractice({ tool, state, box, draw, readonly, onAction, onHin
         <button type="button" className="bk-cut-close" onClick={() => onAction({ op: 'close' })}>{explaining && !aligned ? '回去填一填' : '回到课本'}</button>
         {tool.mode === 'stair' && !square && <button type="button" className="bk-cut-turn" onClick={() => onAction({ op: 'turn' })}>转一转</button>}
         {pointed && !next && <button type="button" className="bk-grid-compare" onClick={() => onAction({ op: 'compare' })}>说好了，换一幅图</button>}
-        <GridMore onAction={onAction} state={state} onHint={next ? undefined : onHint}
-          onDemo={next ? undefined : onDemo} suggestion={suggestion} />
+        {(state.history.length > 0 || state.moves > 0) && <GridMore onAction={onAction} state={state} />}
       </div>}
     </div>
   </section>;

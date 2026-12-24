@@ -4,7 +4,6 @@
  */
 import { cutStateKey } from '../../board/lesson.ts';
 import { sectionActs } from '../../board/lesson-fit.ts';
-import { textHash } from '../../memory/vault-notes.ts';
 import type { BoardEvent, BookPractice, BookPracticePosition, ConversationMessage, LessonPage } from '../../schema/index.ts';
 import { cutStepsAt } from './book-practice-focus.ts';
 import { oralPractice, oralRowNote } from './book-explanation.ts';
@@ -24,17 +23,15 @@ export function practiceTurn(at: BookPracticePosition, q: BookPractice, kid: Les
   if (at.cut && !steps) return;
   if (!at.cut && cut?.revision === revision && cut.moves) return;
   const pose = steps && steps.at(-1)?.pose;
-  const playback = [kid.guidance?.[key], kid.guidanceDone?.[key], kid.guideVisits?.[key]];
   return { base, key, revision, generation, moves: at.cut?.moves,
-    ...(at.cut?.open && pose && 'shift' in pose && pose.compare && { compare: true }),
-    ...(playback.some(Boolean) && { playback: textHash(JSON.stringify(playback)) }) };
+    ...(at.cut?.open && pose && 'shift' in pose && pose.compare && { compare: true }) };
 }
 
 function question(m: ConversationMessage | undefined) {
   const s = m?.section;
   if (!s || s.partial || m.result !== 'ok' || m.from !== 'kid' || m.eval || m.replayOf ||
       !s.lines.at(-1)?.ask || s.lines.some(l => l.echo) ||
-      sectionActs(s).some(a => a.k === '气泡' || a.k === '建议' || a.k === '翻' || a.k === '看')) return;
+      sectionActs(s).some(a => a.k === '气泡' || a.k === '翻' || a.k === '看')) return;
   return s.lines.map(l => l.text).join('').trim();
 }
 
@@ -43,7 +40,7 @@ const newProblem = /^(?:好[，。])?换一?道口头题[，。！：,:!]/u;
 export function practiceReply(turn: Turn | undefined, current: PracticeTurn, history: PracticeHistory, edited: boolean) {
   const prev = turn?.practice, last = history.last;
   if (!prev || turn.job !== last.job || prev.base !== current.base || prev.key !== current.key || prev.compare !== current.compare ||
-      prev.revision !== current.revision || prev.generation !== current.generation || prev.playback !== current.playback) return;
+      prev.revision !== current.revision || prev.generation !== current.generation) return;
   const asked = question(last);
   if (!asked) return;
   const before = prev.moves ?? 0, now = current.moves ?? 0;

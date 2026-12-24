@@ -38,7 +38,7 @@ export function proseNotes(f: BookProse, text: string): string[] {
     (a.k === 'text' && a.name === s.of && text.includes(a.s)) || (a.k === 'glyph' && a.name === s.of && text.includes(a.ch)))));
   const boards = named.length ? named : f.boards;
   return [
-    '这道题有跟学，孩子还没打开。想从头看，就请他点' + (f.mark === 'number' ? '题首' : '栏目名后面') + '的标记，不弹讲解气泡。',
+    '这道题有跟学，孩子还没打开。想从头看，就请他点' + (f.mark === 'number' ? '题首' : '栏目名后面') + '的标记。',
     '跟学里这样讲：' + boards.flatMap(b => b.steps.map(s => s.say)).join(''),
     ...boards.flatMap(b => b.coach ?? []), ...(f.task.coach ? [f.task.coach] : []), ...answersOf(f.task),
     '孩子问哪一处就只讲那一处。示范用别的词，书上的空、没连的线、故事的结尾都留给孩子。',

@@ -15,12 +15,12 @@
  *  - 写的只有汉字、8 个字以内(hanziRows)、那一处的白纸条上还没东西:不进白纸条,弹田字格浮层(hanzi),贴着这一轮最后圈的那一处、没圈就贴着看的那一块;
  *    再写一张换掉它。老师看别处、翻页、擦(擦 全部 连白纸条一起)、孩子关了(hanziOff)、孩子拍了照片就收
  *  - 摆 字卡:作业本照服务端给的格组落卡，同词同音重问时看回原处。
- *  - 建议和气泡只在本轮回答里给孩子选择，不改变孩子的课页、笔迹或播放进度。
+ *  - 气泡只在本轮回答里给孩子选择，不改变孩子的课页和笔迹。
  *  - 演示只在本轮讲稿上留下入口，孩子点开课本例题时作业本仍在原处。
  *  - 擦:田字格开着先收它;白纸条开着擦它的最后一样(擦 全部:整条收掉);没开着擦老师最后一个记号
  *  - 请:这一步开放什么(换掉上一次请的;翻到新的一课清空)
  *  - 孩子的事都落在现在这一页上。指着的圈另记笔和描线,没交的留最后三处;交的那轮念到第二句变旧,下一轮、擦掉、翻走收掉。
- *  - 随书教具:连线、染花按题共用一张图，其余按小问记。播放随书讲解不改孩子的摆法。
+ *  - 随书教具:连线、染花按题共用一张图，其余按小问记。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
 import { petalMask, validPaint } from '../schema/book-petals.ts';
@@ -254,7 +254,6 @@ const emptyLayers = (): Pick<LessonPage, 'teacher' | 'kid' | 'open'> => ({ teach
 
 function lessonAct(l: Lesson, a: LessonAct): Lesson {
   switch (a.k) {
-    case '建议':
     case '气泡':
     case '演示': return l;
     case '字卡': {
@@ -355,7 +354,7 @@ function lessonAct(l: Lesson, a: LessonAct): Lesson {
   }
 }
 
-/** 草稿按整道题共用，孩子听过的帮助和本轮的建议按点中的小问区分。 */
+/** 草稿按整道题共用，教具按点中的小问区分。 */
 export const draftKey = (q: Pick<BookPractice, 'page' | 'zone'>): string => `${q.page}.${q.zone}`;
 export const practiceKey = (q: Omit<BookPractice, 'box'>): string => `${draftKey(q)}/${q.start}`;
 
@@ -363,7 +362,7 @@ function sharedCut(tool?: BookMathTool): tool is Extract<BookMathTool, { mode: '
   return tool?.mode === 'links' || tool?.mode === 'petals';
 }
 
-/** 教材摘要和已存摆法都只存一次共用原图。请求和听过的帮助仍用当前小问的 practiceKey。 */
+/** 教材摘要和已存摆法都只存一次共用原图。请求仍用当前小问的 practiceKey。 */
 export function cutToolKey(q: BookPractice, first?: BookMathTool): string {
   return practiceKey(sharedCut(first) && first.starts.includes(q.start) ? { ...q, start: 0 } : q);
 }
@@ -609,7 +608,6 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
   if (pose) pose = fitGridPose(tool, pose, op === 'turn');
   if (!pose || sameGridPose(pose, before)) return l;
   const history = op === 'undo' ? old.history.slice(0, -1) : [...old.history, before].slice(-LS_CUT_MAX);
-  const visit = kid.guideVisits?.[key]?.at(-1), started = kid.guidance?.[key], done = kid.guidanceDone?.[key];
   const step = { op, pose, ...('row' in action && { row: action.row }), ...(op === 'deal' && { pile: action.pile }),
     ...(sharedCut(tool) && { start: q.start }),
     ...(op === 'link' && { leaf: action.leaf, ...(action.reverse && { reverse: action.reverse }) }),
@@ -618,7 +616,7 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
     ...(op === 'band' && { axis: action.axis, index: action.index }),
     ...(op === 'work' && { input: action.input.slice() }),
     ...(op === 'mark' && { indices: action.indices.slice() }),
-    ...('delta' in action && { delta: action.delta }), ...(visit && { visit }), ...(started && { started }), ...(done && { done }) };
+    ...('delta' in action && { delta: action.delta }) };
   return save({ ...old, pose, history, moves: old.moves + 1, actions: [...old.actions, step].slice(-LS_CUT_MAX) });
 }
 
@@ -686,28 +684,6 @@ export function lessonStep(l: Lesson, ev: LessonEvent): Lesson {
     }
     case 'cut':
       return cutStep(l, ev);
-    case 'guided': {
-      const key = l.practice && practiceKey(l.practice);
-      if (!key || key !== ev.key) return l;
-      return onLessonPage(l, p => {
-        let kid = p.kid;
-        if (ev.method) {
-          const visits = kid.guideVisits?.[key] ?? [];
-          const clip = ev.peek ? 'peek' as const : ev.help;
-          const last = visits.at(-1);
-          if (ev.done && (!last || last.done || last.method !== ev.method || last.clip !== clip)) return p;
-          const next = [...(ev.done ? visits.slice(0, -1) : visits.slice(-5)), { method: ev.method, clip, done: !!ev.done }];
-          kid = { ...kid, guideVisits: { ...kid.guideVisits, [key]: next } };
-          // 只看过观察段，下一次仍可请求完整提示。
-          if (ev.peek) return { ...p, kid };
-        }
-        const field = ev.done ? 'guidanceDone' : 'guidance';
-        const prior = kid[field]?.[key], started = kid.guidance?.[key];
-        if (prior === ev.help || prior === 'example' || (ev.done && started !== ev.help && started !== 'example'))
-          return kid === p.kid ? p : { ...p, kid };
-        return { ...p, kid: { ...kid, [field]: { ...kid[field], [key]: ev.help } } };
-      });
-    }
     case 'editInk':
       return editBookInk(l, ev);
     case 'stroke': {

@@ -63,18 +63,15 @@ check('孩子端只能报一笔按先后划过的编号，不能改题设或圈�
 
 {
   const first = step(onRoad, mark(9, 11, 13));
-  const hint = { t: 'guided', key: practiceKey(road), method: '数一数', help: 'hint' } as const;
-  const during = step(lessonStep(first, hint), mark(2, 0, 8));
-  const last = step(lessonStep(during, { ...hint, done: true }), mark(18));
+  const last = step(step(first, mark(2, 0, 8)), mark(18));
   const closed = step(last, { op: 'close' });
   assert.equal(step(closed, mark(1)), closed);
   const reopened = step(saved(closed), open);
   assert.deepEqual(state(reopened).pose, { marks: [9, 11, 13, 2, 0, 8, 18] });
-  assert.deepEqual(state(reopened).actions.map(a => a.visit?.done), [undefined, false, true]);
   for (const action of [mark(0, 9), mark(18, 8), mark(19), mark(), mark(1, 2, 1), mark(-1), mark(.5), { op: 'row', row: 1 }] as const)
     assert.equal(step(reopened, action), reopened);
-  assert.equal(step(reopened, mark(0), hint.key, 'f'.repeat(16)), reopened);
-  check('能先圈树再圈路段再回去补树，收起重开保留当时的帮助，拒绝同笔跨类或过期操作', true);
+  assert.equal(step(reopened, mark(0), practiceKey(road), 'f'.repeat(16)), reopened);
+  check('能先圈树再圈路段再回去补树，收起重开都在，拒绝同笔跨类或过期操作', true);
 }
 
 {

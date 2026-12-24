@@ -102,11 +102,6 @@
 .bk-cut-panel .bk-math-remove, .bk-cut-panel .bk-math-take { background: #d5f1e6; color: #196963; }
 .bk-cut-panel .bk-math-add, .bk-cut-panel .bk-math-plate, .bk-cut-panel .bk-math-take[aria-pressed=true],
 .bk-cut-panel .bk-math-left, .bk-cut-panel .bk-math-right { background: #196963; color: #fff; }
-.bk-cut-panel .bk-cut-demo, .bk-cut-panel .bk-cut-hint { color: #185e53; background: #e6f4ee; }
-/* 建议排在按钮里，窄屏换行后也不盖住上一排。 */
-.bk-cut-tools [data-suggested]::before {
-  display: block; content: '老师建议'; color: #764511; font-size: 12px; margin-bottom: 3px;
-}
 .bk-cut-panel button:disabled { opacity: .45; cursor: default; }
 .bk-cut-panel button:enabled:active { filter: brightness(.92); }
 @media (max-width: 760px) {
@@ -119,12 +114,7 @@
   .bk-garden-board, .bk-mark-board { --garden-room: calc(100vh - var(--top) - var(--bottom) - 167px); }
   .bk-cut-tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .bk-cut-tools[data-count="3"] button:last-child { grid-column: 1 / -1; }
-  .bk-cut-tools[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .bk-cut-tools[data-count="5"] button { grid-column: span 2; padding: 0 3px; }
-  .bk-cut-tools[data-count="5"] button:nth-last-child(-n+2) { grid-column: span 3; }
-  .bk-cut-tools[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .bk-cut-tools[data-count="6"] button { padding: 0 2px; }
-  .bk-cut-tools[data-count="6"] .bk-cut-hint, .bk-cut-tools .bk-ride-gather { font-size: 13px; }
+  .bk-cut-tools .bk-ride-gather { font-size: 13px; }
   .bk-cut-panel button { font-size: 15px; }
 }
 /* 手机横过来时按钮放在右边，保住格子的大小。 */

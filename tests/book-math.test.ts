@@ -5,7 +5,7 @@ import { stepWords } from '../src/chalk/kit/guide-script.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { homeworkDemo } from '../src/runtime/context/homework-methods.ts';
 import {
-  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, groupsAt, markedLightAt, movingSteps, petalsAt, practiceTool, rideAt, shareAt, sharingSteps, type BookExplanation,
+  arrayAt, BookExplanationSchema, BookMathToolSchema, explanationProblems, groupsAt, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, type BookExplanation,
 } from '../src/schema/index.ts';
 import { check, done } from './_check.ts';
 
@@ -36,14 +36,12 @@ assert.equal(practiceTool(groups, 5), undefined);
 check('只在指定入口出现教具，切拼照旧，分物不泄露份数或每份的答案', true);
 
 const demo = cups.methods[1], s = demo.steps;
-assert.deepEqual(movingSteps(demo), [0, 1, 2]);
 assert.deepEqual(shareAt(s, 0, 0), [0, 0]);
 assert.deepEqual(shareAt(s, 0, 1), [1, 1]);
 assert.deepEqual(shareAt(s, 1, .5), [3, 3]);
 assert.deepEqual(shareAt(s, 1, 1), [5, 5]);
 assert.deepEqual(shareAt(s, 2, 0), [5, 5]);
 const rows = coins.methods[0].steps;
-assert.deepEqual(sharingSteps(coins.methods[0]), [2, 3, 4, 5]);
 assert.deepEqual(shareAt(rows, 3, 0), [8]);
 assert.deepEqual(shareAt(rows, 3, .5), [8, 8, 5]);
 assert.deepEqual(shareAt(rows, 4, 0), [0]);
@@ -69,7 +67,6 @@ function gradual(e: BookExplanation, from = 1, to = 5) {
 const growing = script('76-1.4');
 gradual(growing);
 assert.deepEqual(practiceTool(growing, 0), { mode: 'groups', each: 6, from: 1 });
-assert.deepEqual(sharingSteps(growing.methods[0]), [1]);
 const build = growing.methods[0].steps[1].groups!;
 assert.deepEqual([0, .22, .44, .66, .88, 1].map(f => groupsAt(build, f)), [1, 2, 3, 4, 5, 5]);
 assert.equal(groupsAt({ each: 2, from: 5, to: 1 }, .44), 3);
@@ -127,10 +124,6 @@ reject('80-1.1', 0, e => { e.practiceBottom = 100; }, /试做范围/);
 check('七个圈数入口只给原图位置和日历排长，拒绝漏组、乱序、越界和把月末两天数成一周', true);
 
 const pair = pictures.methods[0], path = road.methods[0], weeks = calendar.methods[0];
-assert.deepEqual(sharingSteps(weeks), [1, 3]);
-assert.deepEqual(sharingSteps(pair), [1, 3]);
-assert.deepEqual(movingSteps(pair), [1, 3]);
-assert.deepEqual(sharingSteps(path), [1, 2, 3]);
 assert.deepEqual(markedLightAt(weeks, 0, 1, 0), ['第一']);
 assert.deepEqual(markedLightAt(weeks, 3, 3, .44), ['第一']);
 assert.deepEqual(markedLightAt(pair, 0, 1, .3), ['小鱼一', '小鱼二', '小鱼三']);
@@ -139,7 +132,6 @@ assert.deepEqual(markedLightAt(pair, 2, 3, .6), pair.steps[3].light);
 assert.deepEqual(markedLightAt(path, 0, 2, .44), ['第一', '第二', '第三', '第四']);
 assert.equal(markedLightAt(piano.methods[0], 0, 11, .4), undefined);
 for (const step of pair.steps) delete step.tool;
-assert.deepEqual(movingSteps(pair), []);
 assert.equal(practiceTool(pictures, 2), undefined);
 check('从本问已圈处接着添，鱼和积木在填式前圈完，原来逐句数的琴键不再拆帧，旧包仍按句播放', true);
 
@@ -175,8 +167,6 @@ assert.ok(petals?.mode === 'petals' && petals.printed === 1);
 assert.deepEqual(petals.starts, [0, 1, 3, 5, 7, 9, 11, 13, 15]);
 for (const start of petals.starts) assert.deepEqual(practiceTool(plum, start), petals);
 assert.equal(practiceTool(plum, 17), undefined);
-assert.deepEqual(sharingSteps(paint), petals.starts.slice(1));
-assert.deepEqual(movingSteps(paint), sharingSteps(paint));
 assert.deepEqual(petalsAt(plum, paint, 0, 0, 0)?.paint, [511, 0, 0, 0, 0, 0, 0, 0, 0]);
 assert.deepEqual(petalsAt(plum, paint, 11, 11, .44)?.paint, [511, 511, 511, 511, 511, 511, 15, 0, 0]);
 assert.deepEqual(petalsAt(plum, paint, 11, 12, 0)?.paint, [511, 511, 511, 511, 511, 511, 511, 0, 0]);
@@ -195,11 +185,8 @@ check('从七个九点入只逐瓣染第七朵，换凑十、看积的规律不�
 const wheel = script('83-1'), [together, separate] = wheel.methods;
 assert.deepEqual(practiceTool(wheel, 0), { mode: 'ride', cabins: 3, each: 4, seats: 2 });
 assert.equal(practiceTool(wheel, 3), undefined);
-assert.deepEqual(movingSteps(together), [3, 4, 5]);
-assert.deepEqual(movingSteps(separate), [1, 2, 3]);
 assert.match(stepWords(together.steps[0]).join(''), /动手「换一换」3 舱，每舱 4 人，每车 2 人/);
 for (const method of wheel.methods) {
-  assert.deepEqual(movingSteps(method), sharingSteps(method));
   assert.deepEqual(rideAt(wheel, method, 0, 1)?.pose, { gathered: false, cars: [[]] });
   assert.deepEqual(rideAt(wheel, method, method.steps.length - 1, 1)?.pose.cars,
     [[0, 0], [0, 0], [1, 1], [1, 1], [2, 2], [2, 2]]);
@@ -231,10 +218,6 @@ assert.equal(practiceTool(a, 3), undefined);
 for (const start of [0, 1, 3])
   assert.deepEqual(practiceTool(b, start), { mode: 'array', height: 6, width: 9, each: start === 3 ? 6 : 9 });
 assert.ok(stepWords(direct.steps[4]).includes('动手「圈一圈」每 7 格一组'));
-assert.deepEqual(movingSteps(direct), [1, 3, 5]);
-assert.deepEqual(sharingSteps(direct), [1, 3, 5]);
-assert.deepEqual(movingSteps(inverse), []);
-assert.deepEqual(sharingSteps(sixNine), [2, 4]);
 assert.deepEqual(arrayAt(a, direct, 2, 2, 1), { axis: 'column', bands: [0] });
 assert.deepEqual(arrayAt(a, direct, 2, 3, .44), { axis: 'column', bands: [0, 1, 2, 3] });
 assert.deepEqual(arrayAt(a, direct, 4, 5, 1), { axis: 'row', bands: [0, 1, 2, 3, 4, 5, 6, 7] });

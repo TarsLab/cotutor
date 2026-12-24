@@ -9,7 +9,7 @@
  * 老师的动作落到页上在 src/board/lesson-fit.ts;这里只有课本的几何。
  */
 
-import { bodySize, bookChrome, guidePracticeRows, guideStarts, movingSteps, sharingSteps, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
+import { bodySize, bookChrome, guidePracticeRows, splitBookWords, spacedText, walkZones, withPinyin, type BookLayout, type BookLesson, type BookLine, type BookPage, type Zone, type ZonePage, type ZoneRegion, type ZoneTeacher } from '../../schema/index.ts';
 import { boundsOfPoints, insidePolygon } from '../geometry.ts';
 import { PHOTO_ITEM } from './photo.ts';
 import { BOOK_W, bookPageHeight } from './book-size.ts';
@@ -307,7 +307,7 @@ export function zoneBlocks(pages: readonly BookPage[], zones: readonly ZonePage[
     for (const node of ns) {
       const at = out.length;
       opts.onBlock?.(at, node.z.id);
-      const more = { ...((layout === 'english' || (layout === 'math' && node.z.kind === 'sub')) && node.z.say ? { say: node.z.say } : {}), ...(node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
+      const more = { ...((layout === 'english' || (layout === 'math' && node.z.kind === 'sub')) && node.z.say ? { say: node.z.say } : {}), ...(layout === 'math' && node.z.explanation ? { guide: { id: node.z.id, script: node.z.explanation } } : {}), ...(node.z.role ? { role: node.z.role } : {}), ...(node.parent ? { parent: node.parent.z.label } : {}), ...(node.teacher ? { teacher: node.teacher } : {}), ...(node.regions.length ? { regions: node.regions } : {}), ...(node.objects.length ? { objects: node.objects } : {}) };
       if (node.refs.length) { const area = opts.area || node.z.explanation ? firstBox(node.z) : undefined; out.push({ ...zoneBlock(node.z, node.refs.map(lineOf).filter((l): l is BookLine => Boolean(l)), node.parent?.z ?? null, layout), refs: node.refs, ...(area ? { area } : {}), ...more }); }
       else { const area = firstBox(node.z); out.push({ kind: 'group', text: '', refs: [], label: node.z.label, ...(node.parent?.z.kind === 'column' ? { head: node.parent.z.label } : {}), ...(area ? { area } : {}), ...more }); }
       walk(node.kids);
@@ -466,7 +466,7 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       // 两个连续自然段中间的对照表属于原文，如《鲁滨逊漂流记》。读完表格继续下一段。
       const inserts = out.slice(lastParagraph + 1);
       const resumes = lastParagraph >= 0 && prose[0].no === out[lastParagraph].no + 1 &&
-        inserts.every(t => !t.guide && !t.list && t.label);
+        inserts.every(t => !t.list && t.label);
       if (opening || resumes) {
         for (const t of inserts) {
           delete t.label;
@@ -528,7 +528,6 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
       }
       const spells = rows.map(lineOf).filter(l=>l?.pinyin).map(l=>l!.text);
       return rows.length && sents.length ? [{ no: b.no ?? i + 1, label: b.label, rows, line: rows[0], sents,
-        ...(b.guide ? { guide: b.guide, area: b.area } : {}),
         ...(spells.length ? {phonics:phoneticWords(spells,prompt.includes('记一记'))} : {}) }] : [];
     }
     const rows = b.refs.filter(r => {
@@ -585,18 +584,6 @@ export function bookReadTexts(pages: readonly BookPage[], blocks: readonly BookB
     if (sents.length) out.push({ no: b.no ?? k + 1, sents, line: b.refs[0], rows: b.refs });
   }
   return out;
-}
-
-/** 舞台和单独取讲解的配音接口共用播放编号。正文的课后题没有朗读单元，
- * 只在末尾追加零截的讲解入口。句框留空，轻点和长按仍取原字，整篇合成仍用 bookReadTexts。 */
-export function bookPlaybackTexts(pages: readonly BookPage[], blocks: readonly BookBlock[], layout: BookLayout = 'prose'): ReadText[] {
-  const texts = bookReadTexts(pages, blocks, layout);
-  if (layout === 'prose') for (const b of blocks) {
-    if (!b.guide?.script.entry || b.role || !b.area) continue;
-    texts.push({ guide: b.guide, area: b.area, no: b.no ?? texts.length + 1, label: b.label || b.guide.script.methods[0].name,
-      line: { n: b.area.n, i: -1 }, rows: [], sents: [] });
-  }
-  return texts;
 }
 
 /**
@@ -934,7 +921,6 @@ export interface ReadPartInfo {
     id: string; page: number;
     /** 按主讲法的起步号查独立题面。没标的各用默认框，不跟着第一问走。 */
     practiceBoxes?: Record<number, Box>;
-    methods: { id: string; name: string; topic?: string; forStep?: number; starts?: Record<number, number>; captions: string[]; moving: number[]; sharing?: number[]; clips?: Record<number, { peek?: number; hint?: number; part?: number }> }[];
   };
   label?: string; list?: ReadText['list']; column?: boolean; lang?: 'en'; photo?: { src: string; u: number }; box?: Box;
 }
@@ -977,14 +963,7 @@ export function readPartsOf(pages: readonly BookPage[], sheets: readonly BookShe
         if (bottom !== undefined && bottom > box[1] && bottom < box[3]) box[3] = bottom;
       }
     }
-    const guide = x.guide && { id: x.guide.id, page: x.line.n, ...(practiceBoxes ? { practiceBoxes } : {}), methods: x.guide.script.methods.map(m => ({
-      starts: guideStarts(x.guide!.script, m),
-      ...(m.forHit ? { forStep: x.guide!.script.methods[0].steps.findIndex(s => s.hit === m.forHit) } : {}),
-      id: m.id, name: m.name, ...(m.topic ? { topic: m.topic } : {}), captions: m.steps.map(s => s.caption ?? s.say), moving: movingSteps(m),
-      sharing: sharingSteps(m),
-      ...(m.steps.some(s => s.hintSteps || s.partSteps) ? { clips: Object.fromEntries(m.steps.flatMap((s, i) =>
-        s.hintSteps || s.partSteps ? [[i, { peek: s.peekSteps, hint: s.hintSteps, part: s.partSteps }]] : [])) } : {}),
-    })) };
+    const guide = x.guide && { id: x.guide.id, page: x.line.n, ...(practiceBoxes ? { practiceBoxes } : {}) };
     return { no: x.no, sents: x.sents, says, info: { ...(guide ? { guide } : {}), ...(x.label ? { label: x.label } : {}), ...(x.list ? { list: x.list } : {}), ...(x.column ? { column: true } : {}), ...(x.lang ? { lang: x.lang } : {}), ...(box ? { box: box.map(r1) as Box } : {}) } };
   });
 }
@@ -1526,23 +1505,7 @@ export function bookRingAt(pts: Stroke, pages: readonly BookPage[], sheets: read
   if (!sheet || !page || !zp) return null;
   const geometry = bookRingPage(page, sheet, zp);
   const result = bookRing(pts, geometry);
-  // 在一排字或图上圈着问时，沿用题边点播的选组框。圈住整题或跨组就留给孩子选。
-  const topics: { zone: string; topic: string }[] = [];
-  if ('cont' in result) {
-    let samples: Point[] | undefined;
-    walkZones(zp.zones, z => {
-      const script = z.explanation;
-      if (!script?.entry || (result.cont.id !== z.id && !z.children?.some(c => c.id === result.cont.id))) return;
-      for (const topic of new Set(script.methods.map(m => m.topic))) {
-        const target = topic && script.targets?.[topic]?.[0];
-        if (!target) continue;
-        const box = zoneSceneBox(page, sheet, target);
-        samples ??= ringSamples(result);
-        if (pointShare(samples, p => inBox(box, p)) >= CONTAINER_SHARE) topics.push({ zone: z.id, topic });
-      }
-    });
-  }
-  return { result, charHeight: geometry.charHeight, topics };
+  return { result, charHeight: geometry.charHeight };
 }
 
 // 合拢、取样和覆盖的数照「圈着问」设计稿里能画的样张。长度都是场景坐标。

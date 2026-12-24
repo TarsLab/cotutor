@@ -10,10 +10,6 @@ export const SCHOOL_CSS = `
   #stage.bp.bk #st-mark.on:not([hidden]) { background:#fbe4e1; color:#8f2a22; }
   #st-mark.on svg { fill:#d8453b; }
   #stage.bp.bk #st-mark:active { transform:scale(.96); }
-  @media (max-width:900px) {
-    #stage.bp.bk.rdon #st-mark span { display:none; }
-    #stage.bp.bk.rdon #st-mark:not([hidden]) { padding:0 10px; }
-  }
   @media (max-width:599px) {
     #st-mark span { display:none; }
     #stage.bp.bk #st-mark:not([hidden]) { padding:0 10px; }

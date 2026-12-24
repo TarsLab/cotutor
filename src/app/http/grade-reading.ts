@@ -15,9 +15,9 @@ type Playback = Omit<TableAudio, 'items'> & { items?: TableAudio['items'] };
 const duration = (bytes: number) => bytes / BYTES * MS;
 const id = (bytes: Buffer) => audioDigest(bytes).slice(0, 24);
 
-/** 只匹配服务端核过的页、题、讲法、逐句原文和指定读音。提示和完整讲解不能串用。 */
+/** 只匹配服务端核过的页、题、逐句原文和指定读音。两个空位是以前单独配音的讲法，留着才能对上已装的预制声音。 */
 export function readingRequest(pages: number[], q: URLSearchParams, sentences: string[][], pronunciation: Record<string, string>) {
-  return [pages, q.get('unit'), q.get('guide'), q.get('method'), sentences, Object.entries(pronunciation).sort()];
+  return [pages, q.get('unit'), null, null, sentences, Object.entries(pronunciation).sort()];
 }
 
 export async function approvedReading(ws: Pick<Workspace, 'root' | 'dirs'>, bookSha256: string | undefined,

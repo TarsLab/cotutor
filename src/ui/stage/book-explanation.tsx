@@ -1,14 +1,13 @@
 /** 课本点题讲解的示范层。原图、答案格和触点共用 PDF 页坐标，回放任一步都从原图及已念到的字幕重建。 */
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { BookExplanation, Box, LessonPage, ZonePage } from '../../schema/index.ts';
+import type { BookExplanation, Box, ZonePage } from '../../schema/index.ts';
 import { WorkDemo, workHeight } from './book-work.tsx';
 import { workAt, workEntry } from '../../schema/book-work.ts';
 import { guideLinks } from '../../schema/book-explanation.ts';
 import { arrayAt, arrayBands, groupsAt, markedLightAt, petalsAt, rideAt, shareAt } from '../../schema/book-math.ts';
 import type { BookSheet } from '../../chalk/index.ts';
 import { bookGuideAreas, type BookGuideArea } from '../../chalk/kit/book-guide.ts';
-import type { StageGuide } from './protocol.ts';
 import { drawRide, W as rideWidth, H as rideHeight } from './book-ride-draw.ts';
 
 interface PageGuide extends BookGuideArea {
@@ -60,36 +59,6 @@ export function pageGuides(zones: ZonePage[], sheets: (BookSheet & { h: number }
         get paper() { return crop[0] || crop[1] || crop[2] !== 1000 || crop[3] !== 1000 ? undefined : canvases.get(p.page); } };
     });
   });
-}
-/** 「讲一讲」在编稿时选好的空白处。先按入口才在原字上铺临时选组框，选好立刻撤掉。 */
-export function GuideEntry({ guide, picking, choose, play }: {
-  guide: PageGuide; picking: boolean; choose(): void; play(method: string): void;
-}) {
-  const { script, box, sy, top } = guide;
-  const [x, y] = script.entry ?? [Math.min(880, box[2]), Math.max(50, box[1] - 26)];
-  const choices = script.methods.filter((m, i, all) => all.findIndex(other => other.topic === m.topic) === i);
-  const several = choices.length > 1;
-  // 选组框和触区同宽高。窄屏相邻两行可能只有二十多像素，扩展触区时各自最多到行间空白的一半。
-  const topics = picking ? choices.flatMap(m => {
-    const box = m.topic && script.targets?.[m.topic]?.[0];
-    return box ? [{ m, box }] : [];
-  }) : [];
-  return <>
-    <button type="button" className="bk-guide-entry" style={{ left: x, top: top + y * sy }}
-      aria-label={picking ? '取消选组' : '讲一讲，' + guide.label} aria-expanded={several ? picking : undefined}
-      onPointerDown={e => e.stopPropagation()} onClick={() => several ? choose() : play(choices[0].id)}>
-      {picking ? '选一组 ×' : '讲一讲'}
-    </button>
-    {topics.map(({ m, box: b }) => {
-      const gap = Math.min(...topics.filter(t => t.m !== m && t.box[0] < b[2] && t.box[2] > b[0])
-        .map(({ box: other }) => Math.max(0, b[1] - other[3], other[1] - b[3])));
-      const height = (b[3] - b[1]) * sy;
-      const minHeight = Number.isFinite(gap) ? `min(var(--topic-size, 0px), ${height + gap * sy}px - 2px * var(--inv, 1))` : undefined;
-      return <button type="button" className="bk-guide-topic" key={m.id} aria-label={m.topic}
-        style={{ left: (b[0] + b[2]) / 2, top: top + (b[1] + b[3]) / 2 * sy, width: b[2] - b[0], height, minHeight }}
-        onPointerDown={e => e.stopPropagation()} onClick={() => play(m.id)} />;
-    })}
-  </>;
 }
 type Cue = BookExplanation['methods'][number]['steps'][number];
 const lineHeight = 29;
@@ -219,64 +188,6 @@ export function guideFocus(g: PageGuide, cue: Cue | undefined, paperHeight: numb
     Math.max(...boxes.map(b => b[2])), g.top + Math.max(...boxes.map(b => b[3])) * g.sy];
 }
 
-/** 把按下时的示范叠到窗图。2026-12-10 WebKit 首次将 SVG 当图片绘制时，pattern 内嵌的 PDF 裁图偶尔留白。
- *  2026-12-19 换乘图嵌入 SVG 后也会丢失。将按下时的位图和位置单独取出，夹在前后两层矢量图之间。 */
-export async function drawGuideFrame(layer: SVGGElement, canvas: HTMLCanvasElement, box: Box, load: (url: string) => Promise<HTMLImageElement>): Promise<void> {
-  const [x, y, r, b] = box, ctx = canvas.getContext('2d')!;
-  const grid = layer.querySelector<SVGSVGElement>('.bk-guide-grid');
-  const ride = layer.querySelector<SVGImageElement>('.bk-guide-ride, .bk-guide-work');
-  const before = layer.cloneNode(false) as SVGGElement, after = layer.cloneNode(false) as SVGGElement;
-  let group = before;
-  for (const child of layer.children) {
-    if (child === ride) { group = after; continue; }
-    if (child !== grid) { group.append(child.cloneNode(true)); continue; }
-    group = after;
-    const line = grid.querySelector('line');
-    if (line) { const shell = grid.cloneNode(false); shell.appendChild(line.cloneNode(true)); group.append(shell); }
-  }
-  const font = getComputedStyle(layer).fontFamily;
-  const vector = async (part: SVGGElement) => {
-    if (!part.children.length) return;
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', String(canvas.width)); svg.setAttribute('height', String(canvas.height));
-    svg.setAttribute('viewBox', [x, y, r - x, b - y].join(' ')); svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('font-family', font); svg.append(part);
-    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }));
-    try { return await load(url); } finally { URL.revokeObjectURL(url); }
-  };
-  const scale = new DOMMatrix().scale(canvas.width / (r - x), canvas.height / (b - y)).translate(-x, -y);
-  const fromScreen = scale.multiply(layer.ownerSVGElement!.getScreenCTM()!.inverse());
-  const frame = ride && { src: ride.getAttribute('href')!, matrix: fromScreen.multiply(ride.getScreenCTM()!), box: ride.getBBox() };
-  const rects = Array.from(grid?.querySelectorAll('rect') ?? [], el => ({
-    matrix: fromScreen.multiply(el.getScreenCTM()!), x: el.x.baseVal.value, y: el.y.baseVal.value,
-    w: el.width.baseVal.value, h: el.height.baseVal.value, fill: el.getAttribute('fill')!, alpha: Number(el.getAttribute('opacity') ?? 1),
-    stroke: el.getAttribute('stroke'), line: Number(el.getAttribute('stroke-width')), strokeAlpha: Number(el.getAttribute('stroke-opacity') ?? 1),
-  }));
-  const src = grid?.querySelector('pattern image')?.getAttribute('href');
-  const cols = grid?.viewBox.baseVal.width ?? 1, rows = grid?.viewBox.baseVal.height ?? 1;
-  const [back, texture, front, passengers] = await Promise.all([
-    vector(before), src ? load(src) : undefined, vector(after), frame && load(frame.src),
-  ]);
-  if (back) ctx.drawImage(back, 0, 0);
-  ctx.save();
-  if (frame && passengers) {
-    ctx.setTransform(frame.matrix);
-    ctx.drawImage(passengers, frame.box.x, frame.box.y, frame.box.width, frame.box.height);
-  }
-  for (const tile of rects) {
-    ctx.setTransform(tile.matrix); ctx.globalAlpha = tile.alpha;
-    if (texture && tile.fill.startsWith('url(')) {
-      const sx = texture.naturalWidth / cols, sy = texture.naturalHeight / rows;
-      ctx.drawImage(texture, tile.x * sx, tile.y * sy, tile.w * sx, tile.h * sy, tile.x, tile.y, tile.w, tile.h);
-    } else { ctx.fillStyle = tile.fill; ctx.fillRect(tile.x, tile.y, tile.w, tile.h); }
-    if (tile.stroke) {
-      ctx.strokeStyle = tile.stroke; ctx.lineWidth = tile.line; ctx.globalAlpha = tile.strokeAlpha;
-      ctx.strokeRect(tile.x, tile.y, tile.w, tile.h);
-    }
-  }
-  ctx.restore();
-  if (front) ctx.drawImage(front, 0, 0);
-}
 type GridCue = NonNullable<BookExplanation['methods'][number]['steps'][number]['grid']>;
 
 function ease(fraction: number) {
@@ -350,8 +261,10 @@ function Grid({ guide, pose, previous, fraction, example }: { guide: PageGuide; 
   </svg>;
 }
 
-export function BookExplanationLayer({ guide, play, step, notes, cells, example = false }: {
-  guide: PageGuide; play: StageGuide; step: number; notes: ReturnType<typeof guideNotes>; cells: LessonPage['kid']['cells'];
+/** 放到哪种讲法的哪一步。时间由例题、审稿页的声音或无声字幕钟给出，fraction 是本步的进度。 */
+interface Play { id: string; method: string; from: number; fraction: number; clip?: 'peek' | 'hint' | 'part' }
+export function BookExplanationLayer({ guide, play, step, notes, example = false }: {
+  guide: PageGuide; play: Play; step: number; notes: ReturnType<typeof guideNotes>;
   example?: boolean;
 }) {
   const method = guide.script.methods.find(m => m.id === play.method);
@@ -483,9 +396,8 @@ export function BookExplanationLayer({ guide, play, step, notes, cells, example 
       const region = guide.regions.find(r => r.id === at);
       if (!region) return null;
       const b = region.box, h = (b[3] - b[1]) * guide.sy;
-      const occupied = Boolean(cells?.[guide.page + '.' + at]?.length);
-      const size = Math.min(h * (occupied ? .64 : .86), (b[2] - b[0]) * 1.4 / [...text].length);
-      return <text key={at} data-region={at} x={(b[0] + b[2]) / 2} y={occupied ? b[1] * guide.sy - 2 : b[1] * guide.sy + h * .78}
+      const size = Math.min(h * .86, (b[2] - b[0]) * 1.4 / [...text].length);
+      return <text key={at} data-region={at} x={(b[0] + b[2]) / 2} y={b[1] * guide.sy + h * .78}
         fill="#a44a23" fontSize={size} textAnchor="middle">{text}</text>;
     })}
     {!notes.word && notes.rows.length > 0 && <g className="bk-guide-paper">

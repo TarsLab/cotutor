@@ -79,8 +79,7 @@ check('网络只收单步操作，不接受自报题设、入口、整张图或�
 
 {
   const key = practiceKey(first.practice!);
-  const hint = { t: 'guided', key, method: '连线', help: 'hint' } as const;
-  const helped = step(lessonStep(lessonStep(first, hint), { ...hint, done: true }), link(2, 3));
+  const helped = step(first, link(2, 3));
   const next = choose(helped, pond, 8);
   assert.equal(state(next), state(helped));
   assert.equal(step(next, link(4, 2), key), next);
@@ -94,7 +93,7 @@ check('网络只收单步操作，不接受自报题设、入口、整张图或�
   const reopened = step(choose(roundTrip(closed), pond, 6), { op: 'open', mode: 'links', tool: links });
   assert.deepEqual(Object.keys(kid(reopened).cuts!), [practiceKey(pond)]);
   assert.deepEqual(state(reopened).actions, [
-    { ...link(2, 3), start: 4, pose: state(helped).pose, started: 'hint', done: 'hint', visit: { method: '连线', clip: 'hint', done: true } },
+    { ...link(2, 3), start: 4, pose: state(helped).pose },
     { ...link(4, 2), start: 8, pose: { lines: [-1, -1, 3, -1, 2] } },
     { ...undo, start: 0, pose: state(helped).pose },
     { ...reset, start: 2, pose: state(first).pose },

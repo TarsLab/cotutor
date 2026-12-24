@@ -569,83 +569,31 @@ const ix = bookIndexOf();
     check('交题前另有一张窗图', window?.shot);
     const sent = await kidSend(ctx, M, { ...(!text ? { action: 'submit' } : {}), text, thread: mth, practice: position, image }, opts);
     await mwait();
-    const section = mIndex().messages.find(m => m.job === sent.json.job)?.section;
-    const acts = [...(section?.acts ?? []), ...(section?.lines.flatMap(l => l.acts ?? []) ?? [])];
-    return { ...mRun(String(sent.json.job)), suggestion: acts.find(a => a.do?.k === '建议')?.do, bubble: acts.find(a => a.do?.k === '气泡')?.do };
+    return mRun(String(sent.json.job));
   };
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question });
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'stroke', strip: '@' + draft, pts: [[10, 30], [50, 35]] });
   const sent = await submit(practice);
   check('交题只附整题与草稿，备课跟着当前小问', sent.boards?.length === 1 && readFileSync(join(root, sent.boards[0])).equals(answer)
     && sent.prompt.includes('左式 5 × 1 = 5') && !sent.prompt.includes('右式 5 × 2 = 10') && sent.prompt.includes('在草稿上动过笔'));
-  check('单一提示也标明讲稿会问什么，不增加讲法编号', sent.prompt.includes('讲稿自己会说到「一五得几？」') && !sent.prompt.includes('气泡仅可指定'));
-  check('老师建议听提示，动作绑定本轮小问', sent.suggestion?.k === '建议' && sent.suggestion.help === 'hint'
-    && sent.suggestion.key === practice.key, JSON.stringify(sent.suggestion));
-  const choice = await submit(practice, undefined, '提示和讲解都想看看');
-  check('老师按本小问选动作，交给孩子端核对可用的讲法和顺序', !choice.suggestion && choice.bubble?.k === '气泡' &&
-    choice.bubble.text === '先选一种吧！' && choice.bubble.actions.join() === '讲一讲,换个讲法,给点提示' &&
-    choice.prompt.includes('气泡可选「给点提示」「讲一讲」'), JSON.stringify(choice.bubble));
-  const solo = await submit(practice, undefined, '提示和讲解都想看看，不过这题先让我自己试。');
-  check('同样的气泡动作，孩子明确先自己试时不主动弹出', !solo.bubble && !solo.suggestion && solo.prompt.includes('本轮不弹帮助气泡'));
-  const oral = await submit(practice, undefined, '提示和讲解都想看看。这道口头题，三排书从上到下有2、8、7本，给点提示吧。');
-  check('口头题求助不推荐旧题的提示或气泡', !oral.bubble && !oral.suggestion && oral.prompt.includes('本轮不弹帮助气泡')
-    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5') && !oral.prompt.includes('讲稿自己会说到'));
+  const solo = await submit(practice, undefined, '这题先让我自己试。');
+  check('孩子要自己试，老师答一句就停', solo.boards?.length === 1 && solo.prompt.includes('孩子想自己试'));
+  const oral = await submit(practice, undefined, '这道口头题，三排书从上到下有2、8、7本，给点提示吧。');
+  check('口头题只带自己的条件，不带书上这题的备课', !oral.prompt.includes('孩子想自己试')
+    && oral.prompt.includes('第3排（最后）有7') && !oral.prompt.includes('左式 5 × 1 = 5'));
   const backToBook = await submit(practice, undefined, '回到课本，给点提示吧。');
-  check('再问书上的题仍能推荐提示', backToBook.suggestion?.k === '建议' && backToBook.suggestion.help === 'hint');
-  const frame = { base: mbase, revision, page: question.page, id: exercise.id, method: '口诀', from: 0, origin: 0,
-    step: 0, fraction: 1, audio: false, done: true, clip: 'hint' };
-  const askFrame = async (text: string, closed: boolean, image = JPG, active = frame) => {
-    now = new Date(now.getTime() + 60000);
-    const sent = await kidSend(ctx, M, { thread: mth, text, image, ...(closed ? { guide: { ...active, closed }, practice } : { guide: active }) });
-    await mwait();
-    return mRun(String(sent.json.job));
-  };
-  const oralBook = '换口头题，三排书从上到下有2、8、7本，给点提示。';
-  for (const reply of [await askFrame(oralBook, false), await askFrame(oralBook, true), await askFrame(oralBook, true, '')]) {
-    check('讲解中、收起后或题图未交上，口头题不带旧讲稿和停点', reply.prompt.includes('第3排（最后）有7')
-      && !/一五得几|完整备课讲稿|定格步骤的字幕|收起前的字幕|讲解还开着/u.test(reply.prompt));
-  }
-  const returned = await askFrame('回到书上，刚才问什么？', false);
-  check('回到书上，眼前讲解的停点和重听入口仍在', returned.prompt.includes('定格步骤的字幕「一五得几？」')
-    && returned.prompt.includes('只重播眼前片段，不写编号') && returned.prompt.includes('完整备课讲稿'));
-  const staleChoice = await submit({ ...practice, revision: '0'.repeat(16) }, undefined, '提示和讲解都想看看');
-  check('交题版本失效时，讲稿仍然能听，老师给的气泡不再生效', !staleChoice.bubble && !staleChoice.suggestion && !staleChoice.boards?.length);
-  const guided = { ...onPage, k: 'guided', key: practice.key, help: 'hint' };
-  await ctx.runner.boardEvent(M, date, guided);
-  check('播放完成只认 true', (await ctx.runner.boardEvent(M, date, { ...guided, done: 'true' })) === null);
-  const paused = await submit(practice, undefined, '老师，我不会做。');
-  check('刚开始提示就收起，明确求助仍先标提示，老师不用写动作', paused.suggestion?.k === '建议' && paused.suggestion.help === 'hint'
-    && paused.prompt.includes('这个小问已开始过提示') && paused.prompt.includes('说完后标出「给点提示」'));
-  await ctx.runner.boardEvent(M, date, { ...guided, done: true });
-  const more = await submit(practice);
-  check('播完提示后再交草稿，老师即使重复建议提示，也只标讲解', more.suggestion?.k === '建议' && more.suggestion.help === 'example'
-    && more.suggestion.key === practice.key && more.prompt.includes('这个小问已播完提示') && more.prompt.includes('本小问只可用 [[建议 讲解]]'), JSON.stringify(more.suggestion));
-  const again = await submit(practice, undefined, '我听完提示还是不会。');
-  check('播完提示仍求助，老师漏写建议也会标出讲解', again.suggestion?.k === '建议' && again.suggestion.help === 'example'
-    && again.prompt.includes('说完后标出「讲一讲」'));
-  const reason = await submit(practice, undefined, '我算出来了，可是我不知道怎么说。');
-  check('只想说说做法，继续交图给老师，不标按钮', reason.boards?.length === 1 && !reason.suggestion && reason.prompt.includes('本轮不标出建议按钮'));
+  check('再问书上的题，备课又跟上', backToBook.prompt.includes('左式 5 × 1 = 5') && !backToBook.prompt.includes('第3排（最后）有7'));
   for (const stale of [{ ...practice, key: draft + '/2' }, { ...practice, revision: '0'.repeat(16) }]) {
     const skipped = await submit(stale, undefined, '我不会。');
-    check('小问或教材版本不同，不交图也不沿用上轮建议', !skipped.boards?.length && !skipped.suggestion
-      && skipped.prompt.includes('未附题图') && !skipped.prompt.includes('说完后标出'), JSON.stringify(stale));
+    check('小问或教材版本不同就不交图', !skipped.boards?.length && skipped.prompt.includes('未附题图'), JSON.stringify(stale));
   }
   const broken = await submit(practice, 'data:image/jpeg;base64,YmFk', '我不会。');
-  check('题图损坏就明说看不到，不拿窗图顶替，也不把旧笔迹当成本轮新写', !broken.boards?.length && !broken.suggestion
-    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔') && !broken.prompt.includes('说完后标出'));
-  await ctx.runner.boardEvent(M, date, { ...guided, help: 'example' });
-  await ctx.runner.boardEvent(M, date, { ...guided, help: 'example', done: true });
-  const afterExample = await submit(practice, undefined, '我还是不会。');
-  check('讲解也播完了，仍能提问，不反复标出按钮', !afterExample.suggestion && afterExample.prompt.includes('这个小问已播完示范讲解')
-    && afterExample.prompt.includes('本轮不标出建议按钮') && afterExample.boards?.length === 1);
+  check('题图损坏就明说看不到，不拿窗图顶替，也不把旧笔迹当成本轮新写', !broken.boards?.length
+    && broken.prompt.includes('手写内容看不到') && !broken.prompt.includes('在草稿上动过笔'));
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 2 } });
   const right = { ...practice, key: draft + '/2' };
   const other = await submit(right, undefined, '我不会。');
-  check('换到没有提示的小问，先口头引导，不沿用刚才的进度', other.prompt.includes('本轮不标出建议按钮')
-    && other.prompt.includes('右式 5 × 2 = 10') && other.prompt.includes('本小问没有提示或示范的播放记录')
-    && !other.prompt.includes('这个小问已') && !other.suggestion);
-  const requested = await submit(right, undefined, '给我讲一讲。');
-  check('明确想听讲解时可以直接标出', requested.suggestion?.k === '建议' && requested.suggestion.key === right.key && requested.suggestion.help === 'example');
+  check('换到另一个小问，备课跟着换', other.prompt.includes('右式 5 × 2 = 10') && !other.prompt.includes('左式 5 × 1 = 5'));
   const stairs = { ...practice, key: draft + '/3' }, stale = { ...stairs, revision: '0'.repeat(16) };
   const cut = (action: unknown, position = stairs) => ctx.runner.boardEvent(M, date, { ...onPage, k: 'cut', ...position, action });
   const aligned = { ...practice, key: draft + '/6' }, staggered = { ...practice, key: draft + '/8' };
@@ -658,16 +606,9 @@ const ix = bookIndexOf();
   check('选中楼梯图才能开拼图，动手不叫老师', (await cut({ op: 'open' }))?.say === null && (await cut({ op: 'turn' }))?.say === null);
   check('不收越界、过期或夹带结果的动作', await cut({ op: 'move', x: 7, y: 0 }) === null
     && await cut({ op: 'reset' }, stale) === null && await cut({ op: 'move', x: 5, y: 0, square: true }) === null);
-  const peek = { ...guided, key: stairs.key, method: '口诀', peek: true };
-  await ctx.runner.boardEvent(M, date, peek);
-  await ctx.runner.boardEvent(M, date, { ...peek, done: true });
-  const watching = await askFrame('我刚才是怎么转的？', false, JPG, { ...frame, from: 3, origin: 3, step: 3, clip: 'peek' });
-  check('看切线时追问，老师能分清讲解画面和先前的摆法', watching.prompt.includes('楼梯已画出切线')
-    && /眼前是随书讲解.*逆时针转了四分之一圈/u.test(watching.prompt) && !/拼成5行5列|动手对照/u.test(watching.prompt));
   await cut({ op: 'move', x: 5, y: 0 });
   const saved = lessonPage(await readLesson(ws, M, date, mth))?.kid.cuts?.[stairs.key];
-  check('随课保存先转后移及两步之间的切线提示', saved?.actions.map(a => a.op).join() === 'turn,move'
-    && !saved.actions[0].visit && saved.actions[1].visit?.clip === 'peek' && saved.actions[1].visit.done
+  check('随课保存先转后移的两步', saved?.actions.map(a => a.op).join() === 'turn,move'
     && 'turns' in saved.pose && saved.pose.turns === 1 && saved.pose.x === 5 && saved.pose.y === 0, JSON.stringify(saved));
   const frozen = { ...stairs, cut: { moves: 1, open: true } };
   const beforeMove = await submit(frozen, undefined, '我转到这儿了。');
@@ -676,7 +617,7 @@ const ix = bookIndexOf();
   const movedPuzzle = { ...stairs, cut: { moves: 2, open: true } };
   const puzzle = await submit(movedPuzzle);
   check('交给老师的有本小问动手先后和拼成的形状', puzzle.boards?.length === 1 &&
-    /方格切拼.*逆时针转了四分之一圈.*观察段播完.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt)
+    /方格切拼.*逆时针转了四分之一圈.*向右移5格、向上移1格.*拼成5行5列的正方形/u.test(puzzle.prompt)
     && /动手对照.*移动/u.test(puzzle.prompt),
     puzzle.prompt.slice(puzzle.prompt.indexOf('孩子做的'), puzzle.prompt.indexOf('孩子做的') + 800));
   const explained = await submit(movedPuzzle, undefined, '每一排都有五格。');
@@ -698,21 +639,16 @@ const ix = bookIndexOf();
   check('从错开的原排出发，只能移到纸边', await cut({ op: 'slide', shift: 2 }, staggered) === null
     && (await cut({ op: 'slide', shift: -2 }, staggered))?.say === null);
   const held = { ...staggered, cut: { moves: 1, open: true } };
-  for (const text of ['先让我自己试试。', '给点提示。', '换一道口头题，三排书从上到下有2、8、7本。']) {
+  for (const text of ['先让我自己试试。', '换一道口头题，三排书从上到下有2、8、7本。']) {
     const reply = await submit(held, undefined, text);
-    check('要自己来、要听提示或换口头题时不推着追问 ' + text, !reply.prompt.includes('动手对照'));
+    check('要自己来或换口头题时不推着追问 ' + text, !reply.prompt.includes('动手对照'));
   }
   const moved = await submit(held);
   check('新图只移动第一排，交题只讲本问', /平移方格.*第1排向左移2格.*3排已对齐，每排4格/u.test(moved.prompt)
     && /动手对照.*靠右2格.*对齐/u.test(moved.prompt) && !/方格切拼|逐排数方格/u.test(moved.prompt));
   const stuck = await submit(held, undefined, '挪完了，我还是不会。');
-  check('回答只接上轮讲稿里的问句，留给老师口头提示，不把家长段或自动建议带进来',
-    /上一轮你问.*挪完以后，方格总数会变吗？/u.test(stuck.prompt) && !/移动前后的区别|动手对照|说完后标出/u.test(stuck.prompt)
-    && !stuck.suggestion && !stuck.bubble);
-  const requestedHint = await submit(held, undefined, '给点提示。');
-  check('口头提示后点名要听片段，仍可标出本小问的提示', requestedHint.prompt.includes('这一排现在有几格？') && requestedHint.suggestion?.k === '建议'
-    && requestedHint.suggestion.key === held.key && requestedHint.suggestion.help === 'hint');
-
+  check('回答只接上轮讲稿里的问句，留给老师口头提示，不把家长段带进来',
+    /上一轮你问.*挪完以后，方格总数会变吗？/u.test(stuck.prompt) && !/移动前后的区别|动手对照/u.test(stuck.prompt));
   await submit(held);
   check('重复交图没有口头回答', !(await submit(held)).prompt.includes('上一轮你问'));
   const interrupted = await submit(held, undefined, '我还没说完。', { live: { cut: 0 } });
@@ -723,20 +659,20 @@ const ix = bookIndexOf();
   const total = await submit(held, undefined, '我数了六格。');
   const method = await submit(held, undefined, '三格加三格，挪一下也没有变。');
   for (const reply of [total, method]) {
-    check('只报得数、接着讲做法，口头题条件都还在，原题备课和按钮不跟来',
+    check('只报得数、接着讲做法，口头题条件都还在，原题备课不跟来',
       /刚出的口头题.*两排方格，每排三格。上面一排向右挪一格，现在一共几格？/u.test(reply.prompt)
-      && !/平移方格|第一排能怎么挪|动手对照/u.test(reply.prompt) && !reply.suggestion && !reply.bubble);
+      && !/平移方格|第一排能怎么挪|动手对照/u.test(reply.prompt));
   }
   check('用新题继续追问做法，保留老师实际问过的话', method.prompt.includes('你是怎么想到六格的？'));
   await submit(held, undefined, another);
   const paperAgain = await submit(held, undefined, '回到书上，给点提示。');
-  check('老师刚出口头题，孩子点名回书上，恢复原图和原题建议', !paperAgain.prompt.includes('刚出的口头题')
-    && paperAgain.prompt.includes('平移方格') && paperAgain.suggestion?.k === '建议' && paperAgain.suggestion.key === held.key);
+  check('老师刚出口头题，孩子点名回书上，恢复原图', !paperAgain.prompt.includes('刚出的口头题')
+    && paperAgain.prompt.includes('平移方格'));
   await submit(held);
   await ctx.runner.boardEvent(M, date, { ...onPage, k: 'practice', question: { ...question, start: 6 } });
   const counted = await submit({ ...aligned, cut: { moves: 2, open: false } }, undefined, '给点提示。');
   check('同题另一个小问不带上幅图的追问', !counted.prompt.includes('上一轮你问'));
-  check('点排没有预制提示，口头引导仍有本问的动手对照，不带其他两幅图', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
+  check('点排时有本问的动手对照，不带其他两幅图', /逐排数方格.*点亮第6排.*点亮第1排/u.test(counted.prompt)
     && /动手对照.*第1排亮了/u.test(counted.prompt) && !/平移方格|方格切拼/u.test(counted.prompt));
   const malformed = await kidSend(ctx, M, { action: 'submit', text: '', thread: mth, practice: { ...practice, revision: '坏版本' }, image: JPG });
   check('交题参数坏了不当成普通窗图提交', malformed.status === 400 && malformed.json.error === 'bad_request', JSON.stringify(malformed));

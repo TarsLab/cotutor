@@ -75,7 +75,7 @@ export async function observeNotes({ page, stage, shot, tapBox }, q, plan, words
   const paths = () => Promise.all(plan.notes.map(id => strokes(id).evaluateAll(els => els.map(el => el.getAttribute('d')))));
   assert.equal(plan.notes.length, words.length);
   for (const [i, id] of plan.notes.entries()) {
-    await tapBox(q.regions.find(r => r.id === id).box, false);
+    await tapBox(q.regions.find(r => r.id === id).box);
     await pad.waitFor();
     assert.equal(await stage.locator('.bk-lesson-paper').count(), 0, '观察记录保留在原书自由书写');
     await writeLine(page, pad, await pad.boundingBox(), words[i]);

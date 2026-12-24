@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
-import { gardenOffer } from '../src/runtime/context/book-explanation.ts';
+import { gardenNotes } from '../src/runtime/context/book-explanation.ts';
 import { proseContext, proseNotes, prosePlace, saidEnough } from '../src/runtime/context/book-prose.ts';
 import { ProseChangeSchema, proseChangeOk, gradeProse, readProse, saveProse, sealProse, wordImage } from '../src/runtime/journal/book-prose.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
@@ -282,12 +282,12 @@ try {
   assert.equal(w.page, 7);
   assert.equal(prosePlace('8.w', at('w', 'guide'), pages), undefined);
   assert.equal(prosePlace('7.w', at('l', 'guide'), pages), undefined);
-  // 没点开跟学，圈了这道题，或说出一处特征：照同一份稿帮，说出词时只带那张板书，不弹讲解气泡
+  // 没点开跟学，圈了这道题，或说出一处特征：照同一份稿帮，说出词时只带那张板书
   const cued = pages.map((p, i) => i ? p : { ...p, zones: p.zones.map(z => ({ ...z, teacher: { cues: ['一块地方'] } })) });
-  const offer = (text: string, ...circled: string[]) => gardenOffer(text, cued, new Set([7, 8, 9]), undefined, new Set(circled));
+  const offer = (text: string, ...circled: string[]) => gardenNotes(text, cued, new Set([7, 8, 9]), new Set(circled));
   assert.equal(offer('你好'), undefined);
   const help = offer('一块地方用哪个字？')!;
-  assert.deepEqual([help.zone, help.options, help.choices], ['w', [], []]);
+  assert.equal(help.zone, 'w');
   assert.match(help.notes.join(), /点题首的标记.*公园是一块地方。上面是口。.*只给老师的提醒.*花园的园填园/);
   assert.match(offer('这个怎么连？', 'l')!.notes.join(), /点栏目名后面的标记.*争连抄/);
   assert.match(offer('我自己先连，可以吗？', 'l')!.notes.join(), /我等你/);

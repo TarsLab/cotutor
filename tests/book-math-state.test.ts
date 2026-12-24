@@ -46,15 +46,13 @@ check('工具由本题讲稿确定，孩子端只能报单步操作，不能改�
   assert.deepEqual(state(full).pose, { groups: 12 });
   assert.equal(step(full, add), full);
   assert.deepEqual(state(step(roundTrip(full), { op: 'reset' })).pose, { groups: 2 });
-  const hint = { t: 'guided', key, method: '摆组', help: 'hint' } as const;
-  const shown = lessonStep(lessonStep(step(first, add), hint), { ...hint, done: true });
-  const after = step(shown, remove);
+  const after = step(step(first, add), remove);
   assert.deepEqual(state(after).actions, [
     { op: 'group', delta: 1, pose: { groups: 3 } },
-    { op: 'group', delta: -1, pose: { groups: 2 }, started: 'hint', done: 'hint', visit: { method: '摆组', clip: 'hint', done: true } },
+    { op: 'group', delta: -1, pose: { groups: 2 } },
   ]);
   assert.deepEqual(state(step(roundTrip(after), { op: 'undo' })).pose, { groups: 3 });
-  check('每次添拿一组，重来恢复讲稿的起始组数，提示前后分开记', true);
+  check('每次添拿一组，重来恢复讲稿的起始组数', true);
 }
 
 {

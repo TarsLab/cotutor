@@ -268,6 +268,9 @@ interface RegionTree { regions?: ZoneRegion[]; children?: RegionTree[] }
 export function zoneRegions(zone: RegionTree): ZoneRegion[] {
   return [...zone.regions ?? [], ...(zone.children ?? []).flatMap(zoneRegions)];
 }
+/** 一页上能写的格，连同各题里的 */
+export const pageRegions = (page?: { regions?: ZoneRegion[]; zones: RegionTree[] }): ZoneRegion[] =>
+  page ? [...page.regions ?? [], ...page.zones.flatMap(zoneRegions)] : [];
 
 /**
  * 形状对了以后再查的(一页):id 不重复(块、作答区、物件共用一个空间)、框是正的、小块在大块里、

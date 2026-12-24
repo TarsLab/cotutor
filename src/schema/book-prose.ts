@@ -101,8 +101,8 @@ export const PROSE_SEALS = ['说过', '演过', '讲过', '读过'] as const;
 const task = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('write'), ...views,
-    /** region 是书上的那一格，孩子写的字也画回那里 */
-    blanks: z.array(z.strictObject({ id, region: z.string().min(1).max(60), label: line(20) })).min(1).max(24),
+    /** region 是书上的那一格，孩子写的字也画回那里。同一道题印到了下一页时，page 写那一格在 PDF 第几页 */
+    blanks: z.array(z.strictObject({ id, region: z.string().min(1).max(60), page: z.int().min(1).max(2000).optional(), label: line(20) })).min(1).max(24),
     answers: z.record(id, z.array(z.string().regex(/^\p{Script=Han}$/u)).min(1).max(8)).optional(), ...reply,
   }),
   z.strictObject({
@@ -161,8 +161,9 @@ export function kidProse(f: BookProse): BookProse {
 }
 
 const needsPath: readonly ProseGesture[] = ['read', 'link', 'cover', 'drag'];
-/** 形状对了以后再查引用：步骤、零件、字和作答位置都要对得上，每幅竖排的图也一样。 */
-export function proseProblems(f: BookProse, regions: readonly { id: string }[]): string[] {
+/** 形状对了以后再查引用：步骤、零件、字和作答位置都要对得上，每幅竖排的图也一样。
+ * regions 是这一题自己的格。elsewhere 给出别的页上有哪些格，手里只有一页时不给，印在别页的空就不查。 */
+export function proseProblems(f: BookProse, regions: readonly { id: string }[], elsewhere?: (page: number) => readonly { id: string }[]): string[] {
   const out: string[] = [];
   const steps = proseSteps(f), ids = new Set(steps.map(s => s.id));
   if (ids.size !== steps.length) out.push('步骤编号重复');
@@ -218,7 +219,8 @@ export function proseProblems(f: BookProse, regions: readonly { id: string }[]):
   if (t.kind === 'write') {
     for (const b of t.blanks) {
       if (!Object.hasOwn(t.answers, b.id)) out.push('缺少答案：' + b.id);
-      if (!regions.some(r => r.id === b.region)) out.push('题里没有这一格：' + b.region);
+      const here = b.page === undefined ? regions : elsewhere?.(b.page);
+      if (here && !here.some(r => r.id === b.region)) out.push('题里没有这一格：' + b.region);
     }
     if (Object.keys(t.answers).length !== t.blanks.length) out.push('答案比空多');
     return out;

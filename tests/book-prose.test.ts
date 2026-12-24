@@ -42,6 +42,15 @@ bad(write, f => { f.boards.push(clone(f.boards[0])); }, /步骤编号重复/);
 bad(write, f => { f.pencil = 320; }, /写字题从书上的格子进/);
 bad(link, f => { delete f.pencil; }, /连线题缺少铅笔/);
 bad(write, f => { if (f.task.kind === 'write') f.task.blanks[0].region = '没有'; }, /没有这一格/);
+// 题印到了下一页：那一格从那一页上找。手里只有一页时不查
+{
+  const f = clone(write);
+  assert.ok(f.task.kind === 'write');
+  Object.assign(f.task.blanks[1], { region: '下页格', page: 8 });
+  assert.deepEqual(proseProblems(f, regions), []);
+  assert.deepEqual(proseProblems(f, regions, n => n === 8 ? [{ id: '下页格' }] : []), []);
+  assert.match(proseProblems(f, regions, () => []).join(), /没有这一格：下页格/);
+}
 bad(write, f => { if (f.task.kind === 'write') delete f.task.answers!.b; }, /缺少答案：b/);
 bad(write, f => { if (f.task.kind === 'write') f.task.groups![0].of = ['a']; }, /恰好说到一次/);
 bad(write, f => { delete f.task.wide.spots!.a; }, /缺少作答位置：a/);

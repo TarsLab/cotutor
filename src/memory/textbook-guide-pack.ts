@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
-import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
+import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, pageRegions, proseProblems, teachingProblems, zoneRegions, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
 
 export function guideAnchor(page: PackedPage, zone: PackedZone): string {
@@ -47,7 +47,7 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
         continue;
       }
       if ('prose' in q) {
-        const wrong = proseProblems(q.prose, zoneRegions(target.zone));
+        const wrong = proseProblems(q.prose, zoneRegions(target.zone), n => pageRegions(pack.content.pages.find(p => p.page === n)));
         if (wrong.length) throw new Error(wrong.join('，'));
         target.zone.prose = q.prose;
         if (q.cues) target.zone.teacher = { ...target.zone.teacher, cues: q.cues };

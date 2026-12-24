@@ -4,7 +4,7 @@
  */
 import type { BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
-import { pageGuide } from './book-page-steps.ts';
+import { pageGuide, pageTool } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
 import gridCues from './book-grid-v36.json' with { type: 'json' };
 
@@ -35,7 +35,10 @@ export function pageCues(zone: string, start?: number, follow?: BookFollow): str
     return [...new Set(entries.flatMap(entry => entry.kind === 'grid' ? entry.cues :
       entry.frames.flatMap(frame => [frame.speech, ...frame.counts ?? []])))];
   }
-  if (zone === SQUARES_ZONE) return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
+  if (pageTool(zone) === 'grid') {
+    if (zone !== SQUARES_ZONE) return [];
+    return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
+  }
   const cues = new Set<string>();
   for (const at of start === undefined ? starts : [start]) {
     for (const frame of lessonFrames(zone, at)) {

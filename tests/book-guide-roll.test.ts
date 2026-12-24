@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { bookPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
-import { pageLayout } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, SQUARES_ZONE, pageParts } from '../src/schema/book-squares.ts';
+import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
+import { PAGE_STARTS, pageParts } from '../src/schema/book-squares.ts';
 
 function route(zone: string, start = 0) {
   const order: number[] = [];
@@ -31,7 +31,7 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
   assert.equal(starts.length, plan.fields.length, zone);
   if ('sequence' in plan) assert.deepEqual(order, plan.sequence.map(i => starts[i]), zone);
   for (const [i, start] of starts.entries()) {
-    if (zone === SQUARES_ZONE) continue;
+    if (pageTool(zone) === 'grid') continue;
     const page = pageLayout(zone, i);
     if (page) assert.equal(page.frames.at(-1)?.phase, 'fill', zone);
     else assert.ok(lessonDrawing(zone, start)?.frames.at(-1)?.demo, zone);

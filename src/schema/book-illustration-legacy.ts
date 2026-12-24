@@ -2,7 +2,7 @@
  * 第 37 版及更早的 custom 只有格序。仅在装入旧包时补齐旧版公开题面，
  * 不借用新索引里的参数，避免更新题面后把旧版误判为兼容。新题只写逐题稿。
  */
-import type { GuideActivity } from './book-activity-source.ts';
+import { GuideActivitySchema, type GuideActivity } from './book-activity-source.ts';
 
 type Details<T> = T extends { layout: 'illustration' } ? Omit<T, 'groups' | 'fields'> : never;
 const original: Record<string, Details<GuideActivity>> = {
@@ -24,7 +24,10 @@ const original: Record<string, Details<GuideActivity>> = {
   '79-1.4': {heading: '填一填。', badge: '4', layout: 'illustration', task: 'missing', printed: 79, headings: ['填一填。'], equations: ['9×_=63', '3×_=21', '_×7=56', '_×6=36', '5×_=40', '_×8=72']},
 };
 
+export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, zone);
+
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
-  if (activity.layout !== 'custom' || !Object.hasOwn(original, zone)) return activity;
-  return { ...activity, ...original[zone] };
+  if (activity.layout !== 'custom' || !hasLegacyIllustration(zone)) return activity;
+  // 重新按契约排列字段，让同一题的旧包和新包编出逐字相同的索引。
+  return GuideActivitySchema.parse({ ...activity, ...original[zone] });
 }

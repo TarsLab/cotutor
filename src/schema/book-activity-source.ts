@@ -109,7 +109,7 @@ const illustrated = {
 const illustration = z.discriminatedUnion('task', [
   z.strictObject({ ...illustrated, task: z.enum(['apples', 'circles', 'brushes', 'keys', 'grid', 'objects', 'cake']) }),
   z.strictObject({ ...illustrated, task: z.literal('products'), facts: z.array(pair).length(6) }),
-  z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(5), count.max(5)]) }),
+  z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(4), count.max(4)]) }),
   z.strictObject({ ...illustrated, task: z.literal('links'), factor: count, leaves: z.array(count).length(5),
     flowers: z.array(quantity.max(81)).length(5) }),
   z.strictObject({ ...illustrated, task: z.literal('cards'), card: pair, example: pair }),

@@ -5,9 +5,9 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE, pageGroups } from '../src/schema/book-squares.ts';
+import { PAGE_STARTS, PIANO_ZONE, pageGroups } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageLayout } from '../src/schema/book-page-steps.ts';
+import { pageLayout, pageTool } from '../src/schema/book-page-steps.ts';
 import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
 import { drawingFollow } from '../tests/_book-layout.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
@@ -34,7 +34,7 @@ const voice = {
 const lessons = [];
 const probeScript = zone => drawingFollow(zone, PAGE_STARTS[zone].map(start => '入口' + start));
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-  if (zone === SQUARES_ZONE || pageLayout(zone, 0)) continue;
+  if (pageTool(zone) === 'grid' || pageLayout(zone, 0)) continue;
   const script = probeScript(zone);
   const order = [];
   for (let i = 0; i !== undefined; i = nextGuideStart(zone, i)) order.push(i);

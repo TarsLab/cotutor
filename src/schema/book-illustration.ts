@@ -16,11 +16,10 @@ export function illustrationPlan(zone: string): IllustrationPlan | undefined {
 export const illustrationTask = (zone: string) => illustrationPlan(zone)?.task;
 
 // 最早交付的三题用纸书页号作前缀。已保存的笔迹和批改凭据仍要按原键读写。
-export function illustrationInk(zone: string) {
-  const plan = illustrationPlan(zone);
+export function illustrationInk(zone: string, plan = illustrationPlan(zone)) {
   const page = plan?.page ?? 0;
   const name = zone.replaceAll('-', '--').replaceAll('.', '-点-');
-  const stem = page + '.' + name + '-';
+  const stem = page + '.题-' + name + '-';
   const piano = plan?.task === 'keys';
   const gridStem = zone === '76-1.3' && page === 81 ? '81.76-' : stem;
   const pianoStem = zone === '76-1.2' && page === 81 ? '81.76-' : stem;
@@ -29,6 +28,13 @@ export function illustrationInk(zone: string) {
     work: piano ? pianoStem + '琴键算式' : gridStem + '方格演算',
     question: zone === '79-1.3' && page === 84 ? '84.79-问题' : stem + '问题',
   };
+}
+
+/** 教具的附加笔迹也走课本原笔通道，制作时要与本页所有作答格一起查重。 */
+export function illustrationNotes(zone: string, plan: IllustrationPlan) {
+  const { marks, work, question } = illustrationInk(zone, plan);
+  if (plan.task === 'keys' || plan.task === 'grid') return [...marks, work];
+  return plan.task === 'cake' ? [question] : [];
 }
 
 /** 等式保留纸面上的空位。点阵都以已知乘数为每列个数。 */

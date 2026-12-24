@@ -32,6 +32,6 @@ export function questionName(zone: string) {
   }
   if ((plan?.layout === 'timesLesson' || plan?.layout === 'sharingLesson' || plan?.layout === 'study' || plan?.layout === 'review' || plan?.layout === 'connections') && plan.kind === 'column') return plan.method;
   if (plan?.badge === '做' || (plan?.layout === 'multiples' && plan.motif === 'recall')) return '做一做';
-  return zone === '74-2' || plan?.kind === 'column' ? '数学游戏'
+  return plan?.kind === 'column' ? '数学游戏'
     : plan?.kind === 'example' ? '例' + plan.badge : '第' + (plan?.badge ?? zone.slice(-1)) + '题';
 }

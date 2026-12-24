@@ -23,6 +23,7 @@ for (const id of original) {
   assert.match(illustrationProblem({ ...a, fields: a.fields.slice(1) })!, /答格/);
   if (a.pictures) assert.match(illustrationProblem({ ...a, pictures: [] })!, /裁图/);
 }
+assert.ok(!GuideActivitySchema.safeParse({ ...variant('74-1.2'), weeks: [3, 5] }).success);
 const unmapped: GuideActivity = oldPaper('39-1');
 assert.equal(normalizedActivity('另一个题号', unmapped), unmapped);
 assert.deepEqual(missingFactor('7×_=42'), { each: 7, groups: 6, left: false });

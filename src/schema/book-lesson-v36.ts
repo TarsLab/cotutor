@@ -31,6 +31,7 @@ const tasks: Record<string, Record<string, LegacyWords[]>> = {
 };
 
 export function legacyWords(zone: string, p: CompiledActivity, i: number, { picture, frames }: LessonLayout): LegacyWords | undefined {
+  if (p.layout === 'illustration') return fixed[zone]?.[i];
   if ('task' in p) return tasks[p.layout]?.[p.task]?.[i];
   switch (p.layout) {
     case 'relations': return legacyRelationWords(p.model, i);

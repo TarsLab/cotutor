@@ -5,13 +5,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PAGE_FACTS, PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
+import { illustrationPlan } from '../src/schema/book-illustration.ts';
+import { PAGE_STARTS, pageGroups, questionAnchor } from '../src/schema/book-squares.ts';
 import { breakGesture, checkBodyTap, checkGuideActions, checkGuideEnding, closeGuide, touchCue, writeBlank, writeNumber } from './_book-squares.mjs';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { expectMissing, handIn, keepWritingBox, played } from './_book-hand-in.mjs';
 import { reviewGuide } from './_book-guide-scroll.mjs';
 
 // 第二空先写 36，第二次只改这一空。下排数列先交两空，再从第三个空接着学。
+const PAGE_FACTS = illustrationPlan('76-1.1').facts;
 const pianoSheet = { work: ['7×7=49（个）', '5×7=35（个）'], answers: ['49', '35'] };
 export const pageAnswers = [
   '14\n36\n42\n40', '35', '28\n49\n24\n64', '21\n42\n40\n32',

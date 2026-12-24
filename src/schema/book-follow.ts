@@ -7,7 +7,7 @@ import { bookPlan } from './book-activity.ts';
 import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
 import { gridCues, gridCueCounts } from './book-grid-voice.ts';
 import { lessonDrawing, lessonFrames } from './book-lesson-steps.ts';
-import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
+import { pageGuide, pageLayout, pageProblem, pageTool } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
 
 type Entry = BookFollow['entries'][number];
@@ -16,7 +16,7 @@ type Entry = BookFollow['entries'][number];
 export function initialFollow(zone: string, script: BookExplanation): BookFollow {
   const entries = PAGE_STARTS[zone].map((start, i): Entry => {
     const hit = script.methods[0].steps[start].hit!;
-    if (zone === SQUARES_ZONE) return { kind: 'grid', hit, cues: [...gridCues[i]] };
+    if (zone === SQUARES_ZONE && pageTool(zone) === 'grid') return { kind: 'grid', hit, cues: [...gridCues[i]] };
     const page = pageGuide(zone, start);
     if (page) return { kind: 'page', hit, frames: page.frames.flatMap(f =>
       'speech' in f ? [{ phase: f.phase, speech: f.speech, ms: f.ms }] : []) };
@@ -43,12 +43,12 @@ export function followProblems(zone: string, script: BookExplanation, plan = boo
     const start = starts[i];
     const mismatch = '跟学触点或画面不符：' + entry.hit;
     if (entry.hit !== steps[start].hit) return [mismatch];
-    if (zone === SQUARES_ZONE) {
-      if (plan.layout !== 'custom' || entry.kind !== 'grid' || starts.length !== gridCueCounts.length ||
+    if (pageTool(zone, plan) === 'grid') {
+      if (entry.kind !== 'grid' || starts.length !== gridCueCounts.length ||
           entry.cues.length !== gridCueCounts[i]) return ['方格图的跟学分句数不符'];
       continue;
     }
-    const page = plan.layout === 'custom' && pageLayout(zone, i);
+    const page = pageLayout(zone, i, plan);
     if (page) {
       if (entry.kind !== 'page') return [mismatch];
       const issue = pageProblem(page, entry);

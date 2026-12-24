@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { timesLessonPlan } from '../src/schema/book-activity.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
+import { renderLayout } from '../src/schema/book-lesson-layout.ts';
 import { multiplicationFact, product } from '../src/schema/book-lesson-story.ts';
 import { cellAt, printedProduct, rhymeAt } from '../src/schema/book-times-cards.ts';
-import { gridOf, groupAt, range, turnGroups } from '../src/schema/book-times-groups.ts';
+import { gridOf, groupAt, groups, range, turnGroups } from '../src/schema/book-times-groups.ts';
 import { houseAt, landing, stoneAt, triangleAt, tripleAt, tripleEnd } from '../src/schema/book-times-motion.ts';
 import { timesTasks } from '../src/schema/book-times-tasks.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
@@ -138,3 +139,17 @@ for (const [zone, i, result] of [
 }
 assert.deepEqual(demo('29-1.3', 1), ['25 + 25 = 50（元）']);
 assert.deepEqual(demo('29-1.5', 1), ['30 + 6 + 6 = 42（条）']);
+
+// 同一数卡布局可以从中间接着数，改计数配音不影响图上前一组的累计数。
+const cards = groups('数卡', [4, 4, 4], { start: 1 });
+const [continued, done] = renderLayout(cards, {
+  kind: 'lesson', hit: '接着数', title: '再添两张数卡',
+  frames: [
+    { phase: 'group', gesture: 'swipe', caption: '从四接着数', speech: '每次加四。', counts: ['到八', '到十二'], ms: 0 },
+    { phase: 'fill', caption: '三张卡', speech: '三个四是十二。', demo: ['4 + 4 + 4 = 12'], ms: 1200 },
+  ],
+});
+assert.ok(continued.picture.kind === 'timesLesson' && continued.picture.display === 'groups');
+assert.deepEqual(continued.picture.labels, ['四', '八', '十二']);
+assert.deepEqual(continued.counts, ['到八', '到十二']);
+assert.equal(done.summary, '再添两张数卡，三张卡，4 + 4 + 4 = 12');

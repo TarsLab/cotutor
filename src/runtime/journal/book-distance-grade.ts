@@ -1,9 +1,9 @@
 /**
- * 厘米和米的家庭服务核对。量图用图上标出的刻度，画线看两端的距离，实物记录不核对。
+ * 长度与身体尺的家庭服务核对。量图用图上标出的刻度，画线看两端的距离，实物记录不核对。
  * 识图只抄原书格和附卷里的手写值。勾选、连点和尺上的操作由家庭服务从原笔直接还原。
  */
 import type { LengthLessonPlan } from '../../schema/book-activity.ts';
-import { decodeSpan, distanceQuestions, golombTicks } from '../../schema/book-distance-material.ts';
+import { decodeSpan, distanceQuestions, fitObjects, fitTargets, golombTicks } from '../../schema/book-distance-material.ts';
 import { distanceLayouts, type DistanceTask } from '../../schema/book-distance-tasks.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -13,6 +13,13 @@ import type { RowResult } from './book-reasoning-grade.ts';
 function samples(task: DistanceTask): (string | number)[] {
   const options = (indices: number[]) => indices.map((n, i) => distanceQuestions[task]![i].options[n]);
   switch (task) {
+    case 'clothing': return options([1, 0, 1]);
+    case 'stride': return options([0, 1]);
+    case 'bodyUnits': return options([0, 1, 1, 0, 1, 0, 1]);
+    case 'fit': return ['步', '庹', '拃'];
+    case 'heads': return [4, 5, 6, 7, 8];
+    case 'ancient': return options([1, 0, 1]);
+    case 'bodyRecord': case 'partners': case 'objectRecord': return [];
     case 'spans': return options([1, 1, 0]);
     case 'centimeter': return [5];
     case 'pencil': return [8];
@@ -76,6 +83,10 @@ export function distanceMark(task: DistanceTask, index: number, ink?: BookInk['i
     const options = distanceQuestions[task]?.[index]?.options;
     const value = options?.[decodeMatch(ink, options.length)];
     if (value) return { value };
+  }
+  if (mode === 'match') {
+    const value = fitTargets[decodeMatch(ink, fitTargets.length)];
+    if (value && fitObjects[index]) return { value, detail: '连到了“' + value + '”' };
   }
   if (mode === 'check') {
     const check = readCheck(ink);

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
 import { ant, copyRuler, counts, range, rectangle, sail, swipe, tick, turtle, type Point } from '../src/schema/book-distance-board.ts';
 import { golombTicks } from '../src/schema/book-distance-material.ts';
-import { distanceLayouts, distanceTasks } from '../src/schema/book-distance-tasks.ts';
+import { bodyLayouts, distanceLayouts, distanceTasks } from '../src/schema/book-distance-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
@@ -14,7 +14,7 @@ import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 const zones = range(13).flatMap(i => pageZones(i + 60));
 assert.equal(zones.length, 44);
 assert.equal(zones.flatMap(pageParts).length, 207);
-assert.deepEqual(new Set(zones.map(z => lengthLessonPlan(z)?.task)), new Set(distanceTasks));
+assert.deepEqual(new Set(zones.map(z => lengthLessonPlan(z)?.task)), new Set(distanceTasks.filter(task => !Object.hasOwn(bodyLayouts, task))));
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
 const items = (zone: string, i: number) => {
   const p = frames(zone, i)[0].picture;

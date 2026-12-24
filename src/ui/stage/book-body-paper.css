@@ -1,0 +1,38 @@
+/* 原书三幅照片等宽。触摸照片时由整块连线区接笔，不能同时在图上画记号。 */
+.bk-body-matches {
+  position:relative; width:min(100%,30em,100vh); aspect-ratio:1.52; min-height:16em;
+  margin:0 auto; touch-action:none; -webkit-touch-callout:none;
+}
+.bk-lesson-paper .bk-body-matches .bk-lesson-picture {
+  --picture-size:100vh; position:absolute; inset:0 0 auto; pointer-events:none;
+}
+.bk-body-matches > svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.bk-body-matches button {
+  position:absolute; transform:translateX(-50%); touch-action:none; text-wrap:balance;
+  box-sizing:border-box; padding:.5em .1em;
+}
+.bk-body-matches .bk-body-source {
+  display:grid; align-items:end; top:0; width:33%; border:0; background:transparent;
+}
+.bk-body-matches .bk-body-target { width:24%; height:18%; background:#e4f5f7; }
+.bk-body-matches button[data-selected=true] { box-shadow:inset 0 0 0 3px #0c9185; }
+.bk-body-matches button::after {
+  content:""; position:absolute; left:calc(50% - 5px); width:10px; height:10px; border-radius:50%; background:#165975;
+}
+.bk-body-source::after { bottom:-5px; }
+.bk-body-target::after { top:-5px; }
+.bk-body-heads { position:relative; width:min(100%,36em,95vh); margin:auto; padding-bottom:var(--blank); }
+.bk-body-heads > svg { display:block; width:100%; }
+.bk-body-heads > div { position:absolute; bottom:0; transform:translateX(-50%); }
+.bk-body-heads .bk-blank-target { display:block; width:var(--blank); }
+.bk-lesson-paper[data-task=bodyUnits] .bk-lesson-picture { --picture-size:min(32vh,16em); }
+.bk-lesson-paper[data-task=bodyUnits] .bk-distance-question {
+  display:grid; grid-template-columns:auto minmax(0,1fr); width:min(100%,34em); margin:auto;
+}
+.bk-lesson-paper[data-task=bodyUnits] .bk-distance-options {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; text-wrap:balance;
+}
+@media (max-width:620px) {
+  .bk-lesson-paper[data-task=bodyUnits] .bk-distance-options { grid-template-columns:minmax(0,1fr); }
+  .bk-body-matches button { font-size:.9em; }
+}

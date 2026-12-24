@@ -43,7 +43,7 @@ const relationModel = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('rules'), expressions: expressions.length(6) }),
   z.strictObject({ kind: z.literal('family'), each: count, groups: count }),
   z.strictObject({ kind: z.literal('split'), ...divide }),
-  z.strictObject({ kind: z.literal('reflection'), subject: z.literal('campus').optional() }), z.strictObject({ kind: z.literal('contrast') }),
+  z.strictObject({ kind: z.literal('reflection'), subject: z.enum(['campus', 'body']).optional() }), z.strictObject({ kind: z.literal('contrast') }),
   z.strictObject({ kind: z.literal('brushes') }), z.strictObject({ kind: z.literal('draw') }),
 ]).refine(m => {
   const divisible = (n: number, d: number) => n % d === 0 && n / d <= 9;
@@ -93,7 +93,7 @@ const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
-    groups: z.array(z.array(name).min(1).max(6)).max(3), notes: z.array(name).min(1).max(10).optional(),
+    groups: z.array(z.array(name).min(1).max(7)).max(3), notes: z.array(name).min(1).max(10).optional(),
     fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) }),
   z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
     groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),

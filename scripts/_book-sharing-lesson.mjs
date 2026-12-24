@@ -3,6 +3,7 @@
  * 验证批改按题意核对。勾选和连线只走触屏，不给识图替身预留答案。
  */
 import assert from 'node:assert/strict';
+import { links } from './_book-lesson-checks.mjs';
 
 export const sharingWriting = {
   '31-2': ['4', '4'],
@@ -44,46 +45,6 @@ const checks = choices => async (pad, ids) => {
   assert.deepEqual(await selected(), []);
   for (const i of choices) await tap(i);
   return async () => assert.deepEqual(await selected(), choices, '所选各项应保持不变');
-};
-
-const links = destinations => async (pad, ids, dragGrid) => {
-  assert.equal(ids.length, destinations.length);
-  const sources = pad.locator('.bk-sharing-source');
-  assert.equal(await sources.count(), ids.length);
-  assert.equal(await pad.locator('.bk-sharing-source[data-to]').count(), 0, '独立答卷没有示范连线');
-  const targets = pad.locator('.bk-sharing-target');
-  const lines = pad.locator('.bk-sharing-matches > svg path');
-  const eraser = pad.locator('.bk-paper-actions .bk-page-erase');
-  // 从右侧起笔，擦掉唯一一条线。用点按重连，允许孩子中途改主意。
-  const from = await targets.first().boundingBox(), to = await sources.first().boundingBox();
-  const x = from.x + from.width / 2, y = from.y + from.height / 2;
-  await dragGrid(x, y, to.x + to.width / 2 - x, to.y + to.height / 2 - y);
-  assert.equal(await lines.count(), 1);
-  await eraser.tap();
-  await sources.first().tap();
-  assert.equal(await lines.count(), 0);
-  assert.equal(await eraser.isVisible(), false);
-  await targets.first().tap();
-  await sources.first().tap();
-  assert.equal(await sources.first().getAttribute('data-to'), '0');
-  for (const [i, to] of destinations.entries()) {
-    await sources.nth(i).tap();
-    await targets.nth(to).tap();
-  }
-  return async () => {
-    assert.deepEqual(await sources.evaluateAll(items => items.map(el => el.dataset.to)),
-      destinations.map(String), '每一行应保留孩子选择的连线终点');
-    assert.equal(await lines.count(), ids.length);
-    assert.ok(await lines.evaluateAll((paths, ends) => paths.every((path, i) => {
-      const row = path.closest('.bk-sharing-matches');
-      const a = row.querySelectorAll('.bk-sharing-source')[i].getBoundingClientRect();
-      const b = row.querySelectorAll('.bk-sharing-target')[ends[i]].getBoundingClientRect();
-      const start = path.getPointAtLength(0).matrixTransform(path.getScreenCTM());
-      const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM());
-      return Math.hypot(start.x - a.right, start.y - a.y - a.height / 2) < 1.5
-        && Math.hypot(end.x - b.left, end.y - b.y - b.height / 2) < 1.5;
-    }), destinations), '转屏和重进后，每条线的两端仍要落在选项上');
-  };
 };
 
 export const sharingActions = {

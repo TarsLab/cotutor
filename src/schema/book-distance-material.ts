@@ -12,11 +12,37 @@ export const unitItems = {
   chooseUnit: ['数学书长约26', '灯管长约50', '房间高约3', '字典厚约6', '大树高约8', '教室长约10'],
 };
 
+export const fitObjects = ['一段弯曲道路的长度', '古树树干粗', '贴福字时确定位置'];
+export const fitTargets = ['拃', '庹', '步'];
+
 const tools = ['软尺', '卷尺', '皮尺', '测量轮'];
 const placement = ['零没对齐', '沿边对齐', '尺子斜了'];
 const slopes = ['水平放', '向右上斜', '向右下斜'];
 type Choice = { ask: string; options: string[] };
 export const distanceQuestions: Partial<Record<DistanceTask, Choice[]>> = {
+  clothing: [
+    { ask: '量身高，从脚下的地面竖直量到哪里？', options: ['肩头', '头顶'] },
+    { ask: '量肩宽，要量哪一段？', options: ['从一边肩头到另一边肩头', '从肩头到手腕'] },
+    { ask: '量腰围，怎样放软尺？', options: ['只量腰前面', '绕腰一圈'] },
+  ],
+  stride: [
+    { ask: '用拃量衣服，下一拃从哪里接着量？', options: ['上一拃的终点', '上一拃的中间'] },
+    { ask: '每两步摆一个锥桶，怎样让间隔差不多？', options: ['一会儿大步，一会儿小步', '每一步尽量一样长'] },
+  ],
+  bodyUnits: [
+    { ask: '一指', options: ['一根手指的宽', '一根手指的长'] },
+    { ask: '一手', options: ['从中指尖到肘', '从中指尖到手腕'] },
+    { ask: '一脚', options: ['两只脚尖之间', '同一只脚的脚跟到脚尖'] },
+    { ask: '一肘', options: ['从中指尖到肘', '从手腕到肘'] },
+    { ask: '一拃', options: ['并拢五指量掌宽', '张开手量拇指尖到中指尖'] },
+    { ask: '一庹', options: ['两臂平伸，两手中指尖之间', '两肩之间'] },
+    { ask: '一步', options: ['同一只脚的脚跟到脚尖', '迈一步，前后两脚尖之间'] },
+  ],
+  ancient: [
+    { ask: '图中“布手知尺”的量法像哪种身体尺？', options: ['一指', '一拃'] },
+    { ask: '古文里，迈出一次的距离叫什么？', options: ['一跬', '一步'] },
+    { ask: '图中古文的“一步”有几跬？', options: ['一跬', '两跬', '四跬'] },
+  ],
   spans: [
     { ask: '图中木棍有几个脚长？', options: ['3个', '4个', '5个'] },
     { ask: '同样长的桌子，孩子量了5拃，老师量了3拃。谁的一拃长？', options: ['孩子', '老师'] },

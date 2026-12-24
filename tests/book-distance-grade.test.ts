@@ -14,7 +14,7 @@ import { decodeSpan, encodeSpan } from '../src/schema/book-distance-material.ts'
 import { distanceLayouts } from '../src/schema/book-distance-tasks.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { checkInk, readCheck } from '../src/schema/book-sharing-tasks.ts';
-import { SquareGradeSchema } from '../src/schema/lesson.ts';
+import { type BookInk, SquareGradeSchema } from '../src/schema/lesson.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 import { squareContext } from '../src/runtime/context/book-teaching.ts';
 import { guideOnly, squareRule, submittedGroups } from '../src/runtime/journal/book-grade-rules.ts';
@@ -28,11 +28,12 @@ const originals: Record<string, string> = {
   '64-4': '6', '66-1': '3 6', '66-2': '3 6', '66-3': '3 3 2 2 2 2 2 2', '67-1': '5 6 5', '67-2': '厘米 厘米 米 厘米 米 米',
 };
 const paperOnly: Record<string, string> = {
-  '58-1': '10 100', '60-3': '100 3 70', '64-2': '12 12', '65-1': '100 3', '67-4': '6 12',
+  '58-1': '10 100', '60-3': '100 3 70', '64-2': '12 12', '65-1': '100 3', '67-4': '6 12', '71-2': '4 5 6 7 8',
 };
 const choices: Record<string, number[]> = {
   '55-1': [1, 1, 0], '57-3': [0, 1, 2], '57-4': [5, 10], '57-5': [1, 0, 1], '60-4': [0, 1, 2, 3],
   '61-1': [0, 2, 1], '62-1': [1, 0, 0, 1], '62-5': [3, 5, 10], '63-1': [0, 1],
+  '68-1': [1, 0, 1], '69-1': [0, 1], '69-2': [0, 1, 1, 0, 1, 0, 1], '70-2': [2, 1, 0], '72-1': [1, 0, 1],
 };
 const lines: Record<string, [number, number][]> = {
   '61-2': [[9, 6]], '62-4': [[2, 8]], '67-5': [[1, 0], [6, 4], [1, 4], [4, 0], [6, 1], [0, 6]],
@@ -65,6 +66,12 @@ function paper(zone: string) {
   return mathPaper(root, rule);
 }
 
+function paperContext(zone: string, part: number, strokes?: BookInk['cells'][string]) {
+  const { key, cells: [cell] } = pageParts(zone)[part];
+  const pos = { base: '模拟', key, revision: '0'.repeat(16), square: { cell, phase: 'write' as const } };
+  return squareContext(pos, [material(zone)], strokes && { [cell]: strokes })!.where;
+}
+
 async function operation(zone: string) {
   const b = paper(zone);
   const answers = originals[zone]?.split(' ');
@@ -90,11 +97,6 @@ async function operation(zone: string) {
   await b.save([item]);
   assert.ok((await b.submit(noLook, [item])).medal, zone);
   assert.ok((await b.status()).medal);
-  if (zone === '67-5') {
-    const { key, cells: [cell] } = pageParts(zone)[2];
-    const pos = { base: '模拟', key, revision: '0'.repeat(16), square: { cell, phase: 'write' as const } };
-    assert.match(squareContext(pos, [material(zone)], { [cell]: encodeSpan(6, 4) })!.where, /刻度6和4/);
-  }
 }
 
 async function write(zone: string) {
@@ -123,7 +125,8 @@ async function write(zone: string) {
 }
 
 try {
-  for (const [zone, n] of Object.entries({ '57-1': 0, '58-2': 3, '59-5': 0, '60-2': 10, '64-1': 4, '65-2': 0, '66-4': 0, '67-3': 2, '67-6': 0 })) {
+  for (const [zone, n] of Object.entries({ '57-1': 0, '58-2': 3, '59-5': 0, '60-2': 10, '64-1': 4, '65-2': 0, '66-4': 0, '67-3': 2, '67-6': 0,
+    '68-2': 9, '70-1': 8, '71-1': 8 })) {
     const sheet = material(zone), plan = lengthLessonPlan(zone)!;
     assert.equal(pageCellNames(plan).length, n);
     assert.equal(printedCells(plan).length, 0);
@@ -139,6 +142,18 @@ try {
   for (const zone of Object.keys({ ...originals, ...paperOnly })) {
     if (!originals[zone]?.includes('√')) await write(zone);
   }
+  // 老师看到当前测量的对象和孩子的选择。问一条线不能带出另外两条，读图不透露格数。
+  assert.match(paperContext('67-5', 2, encodeSpan(6, 4)), /刻度6和4/);
+  const empty = paperContext('70-2', 1);
+  assert.match(empty, /弯曲道路/);
+  assert.doesNotMatch(empty, /连到了/);
+  const where = paperContext('70-2', 1, encodeMatch(0, 3));
+  assert.match(where, /弯曲道路.+连到了“拃”/);
+  assert.doesNotMatch(where, /树干|福字/);
+  for (let i = 1; i <= 5; i++) {
+    const row = paperContext('71-2', i + 1);
+    assert.ok(row.includes('从左往右第' + i + '个人物有几个头长'), row);
+  }
   for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
     const line = encodeSpan(i, j);
     assert.deepEqual(decodeSpan(line), i === j ? undefined : [i, j]);
@@ -152,6 +167,8 @@ try {
   assert.equal(distanceMark('fingers', 0, encodeMatch(12, 13)), undefined);
   assert.equal(distanceMark('flag', 0, encodeMatch(13, 14)), undefined);
   assert.equal(distanceMark('boat', 1, checkInk(false)), undefined);
+  assert.equal(distanceMark('fit', 0, encodeMatch(3, 4)), undefined);
+  assert.equal(distanceMark('bodyUnits', 6, encodeMatch(2)), undefined);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

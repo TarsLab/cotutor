@@ -1,8 +1,8 @@
 /**
- * 厘米和米的格序和作答方式，逐问跟学、书上作答和交卷共用。
+ * 厘米和米、身体上的尺子的格序和作答方式，逐问跟学、书上作答和交卷共用。
  * 实测数据留在原书，notes 只核对记录格数量，不为孩子的物品预设尺寸。
  */
-export type DistanceMode = 'digits' | 'unit' | 'sign' | 'select' | 'check' | 'tick' | 'line' | 'join' | 'observe';
+export type DistanceMode = 'digits' | 'unit' | 'sign' | 'select' | 'check' | 'tick' | 'line' | 'join' | 'match' | 'observe';
 
 function layout<M extends DistanceMode>(mode: M, groups: number[], fields: number[][], printed = 0, notes = 0) {
   return { mode, groups, fields, printed, notes };
@@ -10,7 +10,7 @@ function layout<M extends DistanceMode>(mode: M, groups: number[], fields: numbe
 function observe(n: number, notes = 0) {
   return layout('observe', [], Array.from({ length: n }, () => []), 0, notes);
 }
-export const distanceLayouts = {
+const lengthLayouts = {
   spans: layout('select', [3], [[], [], [], [0], [], [], [1], [2]]),
   centimeter: layout('digits', [1], [[], [], [], [], [], [], [], [0], []], 1),
   pace: observe(2),
@@ -56,10 +56,22 @@ export const distanceLayouts = {
   golomb: layout('line', [6], [[], [0], [1], [2], [3], [4], [5]]),
   reflection: observe(3),
 };
+export const bodyLayouts = {
+  clothing: layout('select', [3], [[], [0], [1], [2]]),
+  bodyRecord: observe(8, 9),
+  stride: layout('select', [2], [[0], [1], []]),
+  bodyUnits: layout('select', [7], [[], [0], [1], [2], [3], [4], [5], [6]]),
+  partners: observe(8, 8),
+  fit: layout('match', [3], [[], [0], [1], [2]]),
+  objectRecord: observe(6, 8),
+  heads: layout('digits', [5], [[], [], [0], [1], [2], [3], [4]]),
+  ancient: layout('select', [3], [[], [0], [1], [2]]),
+};
+export const distanceLayouts = { ...lengthLayouts, ...bodyLayouts };
 export type DistanceTask = keyof typeof distanceLayouts;
 export const distanceTasks = Object.keys(distanceLayouts) as DistanceTask[];
 
 export function distanceOperation(task: DistanceTask) {
   const { mode } = distanceLayouts[task];
-  if (mode === 'select' || mode === 'check' || mode === 'tick' || mode === 'line' || mode === 'join') return mode;
+  if (mode === 'select' || mode === 'check' || mode === 'tick' || mode === 'line' || mode === 'join' || mode === 'match') return mode;
 }

@@ -165,7 +165,7 @@ async function division() {
 }
 
 try {
-  for (const zone of ['100-1', '44-1', '44-4', '45-5']) {
+  for (const zone of ['72-2', '100-1', '44-1', '44-4', '45-5']) {
     const sheet = material(zone, []);
     assert.ok(guideOnly(sheet, zone));
     assert.equal(squareRule(sheet, zone), undefined);

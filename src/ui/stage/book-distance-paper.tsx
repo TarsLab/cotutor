@@ -1,5 +1,5 @@
 /**
- * 厘米和米的独立答卷。读尺时留出整把图尺，量纸书上的斜线和图形时另配同尺度的活动尺。
+ * 长度和身体尺的独立答卷。读尺时留出整把图尺，量纸书上的斜线和图形时另配同尺度的活动尺。
  * 记录自己物品的长度只在原书落笔，不在这里另设有标准答案的空。
  */
 import { distanceQuestions, unitItems } from '../../schema/book-distance-material.ts';
@@ -9,6 +9,7 @@ import { checkInk, readCheck } from '../../schema/book-sharing-tasks.ts';
 import { checkOptions, type ChoiceProps } from './book-sharing-choice.tsx';
 import { DistanceDrawing } from './book-distance-drawing.tsx';
 import { Crossing, Rectangles } from './book-distance-measure.tsx';
+import { BodyMatches, HeadLengths } from './book-body-paper.tsx';
 import './book-distance-paper.css';
 
 type Crop = [string, number, number, number, number];
@@ -33,6 +34,11 @@ const pictures: Partial<Record<DistanceTask, Crop[]>> = {
   strips: [['两张纸条和厘米尺', 147, 182, 880, 237]],
   clip: [['回形针、火柴和一厘米的参照', 148, 334, 825, 417]],
   count: [['三个图形', 150, 109, 769, 179]],
+  clothing: [['量身高和肩宽', 216, 600, 776, 804]],
+  stride: [['量衣服和摆锥桶', 155, 116, 855, 303]],
+  bodyUnits: [['七种身体尺和各自的两端', 125, 498, 916, 820]],
+  fit: [['弯路、古树和福字', 94, 665, 896, 788]],
+  ancient: [['布手知尺和跬步', 186, 110, 813, 341]],
 };
 export const distancePicture = (task: DistanceTask, group: number) => pictures[task]?.[group];
 
@@ -131,6 +137,7 @@ function Written(props: DistanceProps) {
     case 'clip': return <><div>把图中标出的1厘米当作一段，估一估。</div>
       {illustrate(0)}{lines(['回形针约', '火柴约'], '厘米')}</>;
     case 'rectangle': return <Rectangles field={field}/>;
+    case 'heads': return <HeadLengths field={field} ids={props.ids}/>;
     case 'half': return <>
       <div>一根铁丝，先用去一半，再用去剩下的一半，最后剩下3米。</div>
       {gap(0, '第一次用完后还剩', '米。')}
@@ -143,6 +150,7 @@ export function DistancePaper(props: DistanceProps) {
   switch (distanceLayouts[props.task].mode) {
     case 'select': return <Questions {...props}/>;
     case 'check': return <Checks {...props}/>;
+    case 'match': return <BodyMatches key={String(props.pencil.erasing)} {...props}/>;
     case 'tick': case 'line': case 'join': return <DistanceDrawing {...props}/>;
     case 'digits': case 'unit': case 'sign': return <Written {...props}/>;
     case 'observe': return null;

@@ -1,5 +1,5 @@
 /**
- * 分类整理、表内乘除法、校园导游、厘米和米、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
+ * 分类整理、表内乘除法、校园导游、长度、身体尺、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
  * 从原格或页边铅笔交整卷，再回到首页重进。只跟学的题不能出现答卷或勋章。
  */
 import assert from 'node:assert/strict';
@@ -38,8 +38,9 @@ export function paperAnswers(mathPage) {
   });
 }
 
-async function rotate(page, root, check) {
-  for (const view of [{ width: 768, height: 1024 }, page.viewportSize()]) {
+async function rotate(page, root, check, phone = false) {
+  const small = phone ? [{ width: 390, height: 844 }, { width: 844, height: 390 }] : [];
+  for (const view of [{ width: 768, height: 1024 }, ...small, page.viewportSize()]) {
     await page.setViewportSize(view);
     await page.waitForFunction(w => document.querySelector('#st-frame').contentWindow.innerWidth === w, view.width);
     await root.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -87,7 +88,7 @@ async function answer(page, pad, q, ids, shot, dragGrid) {
     assert.deepEqual(await oral.evaluateAll(inputs => inputs.map(input => input.value)), rows.map(r => r.question), '转屏保留各自的问题');
     await check?.();
     await shot(zone + '-交卷前-' + width);
-  });
+  }, zone === '70-2');
   const response = await handIn(page, pad, q);
   assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids.slice(n));
   const result = await response.json();

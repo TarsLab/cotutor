@@ -9,9 +9,10 @@ import { scales } from './book-distance-scales.ts';
 import { lines } from './book-distance-lines.ts';
 import { observe } from './book-distance-observe.ts';
 import { units } from './book-distance-units.ts';
+import { bodyLessons } from './book-body-steps.ts';
 export type { DistancePicture } from './book-distance-board.ts';
 
-const lessons: Record<DistanceTask, (i: number) => LessonFrame[]> = { ...scales, ...lines, ...observe, ...units };
+const lessons: Record<DistanceTask, (i: number) => LessonFrame[]> = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
 export function distanceSteps({ task }: LengthLessonPlan, i: number) {
   return lessons[task](i);
 }
@@ -33,6 +34,8 @@ export function distanceReveal(plan: LengthLessonPlan, i: number, step: number) 
     switch (task) {
       case 'centimeter': if (i === 6) seen = [0]; break;
       case 'pencil': if (i === 1) seen = [0]; break;
+      case 'fit': if (!i) seen = [0]; break;
+      case 'ancient': if (i === 3) seen = [1, 2]; break;
       case 'fingers': if (!i) seen = [0]; break;
       case 'meter': if (i >= 3) seen = [0, 1]; break;
       case 'footprints': seen = [Math.floor(i / 2)]; break;

@@ -12,7 +12,7 @@ import { relationAnswers } from './book-relation-grade.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
-import { operationPaper, isSortingMark } from '../../schema/book-operations.ts';
+import { distanceMove, operationPaper, isSortingMark } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -62,7 +62,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   const practice = practicePlan(zone);
   if (practice || lessonLayout(bookPlan(zone))) {
     const missing = rows.flat().filter(id => !passed.includes(id));
-    if (sharingOperation(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
+    if (sharingOperation(zone) === 'match' || distanceMove(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
     if (practice?.task === 'matchFacts') {
       const lines = missing.filter(id => rows.some(row => row[1] === id)).length;
       const left = [missing.length - lines, lines].map((n, i) => n ? count(n) + (i ? '条线' : '个得数') : '').filter(Boolean);

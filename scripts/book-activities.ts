@@ -23,7 +23,10 @@ const rows = new Map<string, CompiledActivity>();
 function visit(q: PackedZone, page: number) {
   for (const child of q.children ?? []) visit(child, page);
   const activity = q.teacher?.activity;
-  if (!activity) return;
+  if (!activity) {
+    if (content.revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
+    return;
+  }
   const main = q.explanation?.methods[0];
   if (rows.has(q.id) || !main || !q.teacher?.teaching || !['example','column','problem'].includes(q.kind))
     throw new Error(q.id + '：无效或重复的互动题');
@@ -32,7 +35,15 @@ function visit(q: PackedZone, page: number) {
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
   rows.set(q.id, { page, kind: q.kind as CompiledActivity['kind'], method: main.id, starts, ...activity });
 }
-for (const page of content.pages) for (const q of page.zones) visit(q, page.page);
+// 整册已逐页覆盖。即使一页所有题都被漏掉，也应在写入索引前发现。
+const interactive = new Set<number>();
+for (const page of content.pages) {
+  const before = rows.size;
+  for (const q of page.zones) visit(q, page.page);
+  if (rows.size > before) interactive.add(page.page);
+  else if (content.revision >= 36 && page.printed && page.printed <= 100)
+    throw new Error('第 ' + page.printed + ' 页缺少互动题');
+}
 if (!rows.size) throw new Error('整册讲稿没有互动配置');
 const file = new URL('../src/schema/book-activity-data.ts', import.meta.url);
 const text = [
@@ -68,7 +79,7 @@ if (option === '--check') {
     function check(q: Zone, shown: Zone) {
       q.children?.forEach((child, i) => check(child, shown.children![i]));
       if (!q.teacher?.activity) {
-        if (content.revision >= 24 && q.explanation && [...rows.values()].some(a => a.page === sheet.page))
+        if (content.revision >= 24 && q.explanation && interactive.has(sheet.page))
           throw new Error(q.id + '：互动页缺少教学入口');
         return;
       }
@@ -106,7 +117,7 @@ if (option === '--check') {
     sheet.zones.forEach((q, i) => check(q, kid.zones[i]));
     positions += cells.size;
   }
-  console.log(new Set([...rows.values()].map(q => q.page)).size + ' 页，' + papers + ' 道可交卷，' +
+  console.log(interactive.size + ' 页，' + papers + ' 道可交卷，' +
     positions + ' 个作答位置，' + (rows.size - papers) + ' 个只跟学');
 } else await writeFile(file, text);
 console.log(rows.size + ' 道互动题，' + [...rows.values()].flatMap(q => q.starts).length + ' 个起点');

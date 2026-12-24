@@ -4,7 +4,7 @@
  */
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
-import { distanceQuestions } from '../../schema/book-distance-material.ts';
+import { distanceQuestions, fitObjects } from '../../schema/book-distance-material.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
@@ -175,7 +175,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     if (writing && (card || q.id === '74-2')) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
     if (writing && task === 'relay') teacher.push('独立接的是' + (part.start === 0 ? '五九' : '七九') + '，不要沿用示范的四九。');
     if (writing && task === 'fingers') teacher.push('独立任务换成六九。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
-    const paper = writing && cells ? onPaper(q.id, s.cell, cells) : '';
+    const paper = writing ? onPaper(q.id, s.cell, cells) : '';
     return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
   }
   const teacher = teachingNotes(q, hit), plan = pageGuide(q.id, part.start);
@@ -241,22 +241,25 @@ const checks: Record<string, string> = {
 
 
 // 从保存的本题答卷读摆法，不把相邻题、老师演示或尚未松手的一笔当作孩子的操作。
-function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
+function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
   if (spec?.layout === 'lengthLesson') {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);
     if (index < 0) return '';
-    const question = distanceQuestions[spec.task]?.[index]?.ask;
+    const question = spec.task === 'fit' ? fitObjects[index] : distanceQuestions[spec.task]?.[index]?.ask;
     const where = question ? '正在看“' + question + '”。' : '第' + (index + 1) + '处。';
-    const mark = distanceMark(spec.task, index, cells[cell]);
+    // 首次落笔前整页可能还没有 cells，但从答格仍能定位正在量的对象。
+    const mark = distanceMark(spec.task, index, cells?.[cell]);
     if (mark) return where + '孩子' + (mark.detail ?? '选了“' + mark.value + '”') + '。';
+    if (spec.task === 'heads') return '正在数从左往右第' + (index + 1) + '个人物有几个头长。';
     const kind = answerKind(zone, cell);
     if (kind === 'unit') return where + '正在填长度单位。';
     if (kind === 'character') return where + '正在比较两边的长度。';
     return where;
   }
+  if (!cells) return '';
   if (spec?.layout === 'campus') {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);

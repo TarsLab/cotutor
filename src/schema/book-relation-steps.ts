@@ -179,16 +179,37 @@ const campusMemories = [
   ['你和同伴怎样互相帮忙？', '我们一起……', '把两个人做的事连起来讲一讲。也可以等下次合作后再记。'],
 ];
 
+// 两次实践的成长小档案用同一版式。题号只唤起一段回忆，每行单独展开。
+const reflections = {
+  campus: { title: '回想导游活动', rows: campusRows, memories: campusMemories },
+  body: {
+    title: '回想测量活动',
+    rows: [
+      '能用合适的方法调查', '选择合适的身体尺测量', '能分析测量数据、发现问题',
+      '能主动与他人合作学习', '能正确地测量', '能积极地做好活动准备',
+    ],
+    memories: [
+      ['你想记下哪次测量？', '我量了……', '画出量的东西，标出两头。也可以写一句当时的发现。'],
+      ['你是怎样弄清楚的？', '我想知道……', '想想你问过谁，或者自己到哪里看过、量过。'],
+      ['你选了哪种身体尺？', '我用……来量', '比画一下当时的动作，说说用它量哪里方便。'],
+      ['比较了哪两个读数？', '我发现……', '指给同伴看，说说两次量的结果有什么相同或不同。'],
+      ['你和同伴怎样分工？', '我们一起……', '说说你们怎样互相帮忙找起点、拿尺子或记结果。'],
+      ['你是怎样检查的？', '我又看了看……', '回想接着量的时候，上一段的终点和下一段的起点有没有对上。'],
+      ['活动前你准备了什么？', '我准备了……', '想想你带了哪些工具，又是怎样准备记录表的。'],
+    ],
+  },
+};
+
 export function reflectionEntries(model: Model<'reflection'>) {
-  if (model.subject === 'campus') return campusRows.map((label, i) => ({ label, y: 652 + 40.4 * i }));
+  if (model.subject) return reflections[model.subject].rows.map((label, i) => ({ label, y: 652 + 40.4 * i }));
   return [...reflectionRows.map((label, i) => ({ label, y: 289 + 40.25 * i })),
     { label: '还想练习什么', y: 672 }, { label: '写下下一步的打算', y: 734 }];
 }
 
 function reflection(model: Model<'reflection'>, index: number) {
-  const campus = model.subject === 'campus';
-  const [question, thought, speech] = (campus ? campusMemories : memories)[index];
-  const title = (campus ? campusRows : reflectionRows)[index - 1] ?? (campus ? '回想导游活动' : '想想这学期的自己');
+  const review = model.subject ? reflections[model.subject] : { title: '想想这学期的自己', rows: reflectionRows, memories };
+  const [question, thought, speech] = review.memories[index];
+  const title = review.rows[index - 1] ?? review.title;
   const { frames, add, show } = story(title, { kind: 'relations', index, display: 'memory', thought });
   add('ready', question, question, tap(400, 166));
   show('想一想自己的经历', speech, index === 0 ? '小红花由自己涂，也可以先留白。' :

@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import { relationPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { dotCenter, groupCenter, reflectionRows, relationSteps } from '../src/schema/book-relation-steps.ts';
+import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationSteps } from '../src/schema/book-relation-steps.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
 const frames = (zone: string, i: number) => lessonFrames(zone, pageParts(zone)[i].start);
 const demo = (zone: string, i: number) => frames(zone, i).at(-1)!.demo!;
 const shown = (zone: string, i: number) => revealedAnswers(pageParts(zone)[i], frames(zone, i).length - 1);
-for (const zone of [43, 44, 45, 99, 100].flatMap(n => pageZones(n + 5))) {
+for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5))) {
   const plan = relationPlan(zone);
   if (!plan) continue;
   for (const [i, part] of pageParts(zone).entries()) {
@@ -79,6 +79,24 @@ assert.match(demo('99-2', 5)[0], /9 个这样的小蛋糕/);
 assert.match(demo('99-3', 6)[1], /一个足球 45 元/);
 assert.deepEqual(shown('99-3', 8), []);
 
+for (const [zone, subject] of [['54-2', 'campus'], ['72-2', 'body']] as const) {
+  const { model } = relationPlan(zone)!;
+  assert.ok(model.kind === 'reflection' && model.subject === subject);
+  const entries = reflectionEntries(model), parts = pageParts(zone);
+  assert.equal(entries.length, 6);
+  assert.equal(parts.length, entries.length + 1);
+  for (const [i, part] of parts.entries()) {
+    assert.deepEqual(part.cells, []);
+    assert.equal(nextGuideStart(zone, part.start), undefined);
+    const lesson = frames(zone, i);
+    if (i) assert.equal(lesson[0].title, entries[i - 1].label);
+    const words = lesson.map(f => f.speech + f.summary).join('');
+    assert.doesNotMatch(words, /得分|做对|做错了|勋章|几朵/);
+    if (subject === 'body') assert.doesNotMatch(words, /导游|介绍学校/);
+  }
+}
+assert.match(frames('72-2', 2)[0].title, /身体尺/);
+assert.match(frames('72-2', 3)[0].title, /测量数据/);
 const reflection = pageParts('100-1');
 assert.equal(reflectionRows.length, 9);
 assert.equal(reflection.length, reflectionRows.length + 3);

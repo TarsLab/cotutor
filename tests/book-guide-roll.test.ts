@@ -49,9 +49,8 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
     assert.deepEqual(new Set(shown), new Set(parts.flatMap(p => p.cells)), zone);
   }
 }
-// 既有的整段页不能在重新生成索引时丢掉。新增单个页面无需在多个文件维护全册计数。
-for (const [first, last] of [[1, 67], [73, 100]])
-  for (let printed = first; printed <= last; printed++) assert.ok(pages.has(printed + 5), String(printed));
+// 整册每一页都要有跟学入口。课本 PDF 的正文从第六页开始。
+for (let printed = 1; printed <= 100; printed++) assert.ok(pages.has(printed + 5), String(printed));
 assert.deepEqual(route('34-3'), [0, 4, 6]);
 assert.deepEqual(route('34-3', 2), [2, 4, 6]);
 assert.deepEqual(route('42-2'), [0]);

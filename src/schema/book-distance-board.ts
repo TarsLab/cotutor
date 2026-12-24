@@ -3,6 +3,7 @@
  * 示范动作和物体端点共用同一个坐标；画尺、挪尺或找斜边时不另猜触点。
  */
 import { num, story, type Action, type Point } from './book-lesson-story.ts';
+import type { BodyItem } from './book-body-points.ts';
 export { tap, swipe, drag, num, type Point } from './book-lesson-story.ts';
 
 export type Article = '纸条' | '橡皮' | '铅笔' | '蜡笔' | '回形针' | '火柴' | '食指' | '便利贴' | '脚印' | '木棍'
@@ -17,7 +18,7 @@ export type TickStrip = {
 type Piece = { type: 'piece'; name: Article; x: number; y: number; w: number; h: number; angle: number; color?: string };
 type Label = { type: 'label'; x: number; y: number; value: string; size: number };
 type Path = { type: 'path'; d: string; color: string; width: number; dashed: boolean };
-export type Item = (TickStrip | Piece | Label | Path) & { after?: number; until?: number };
+export type Item = (TickStrip | Piece | Label | Path | BodyItem) & { after?: number; until?: number };
 export type DistancePicture = { kind: 'distance'; items: Item[]; traces: (Action | undefined)[] };
 export type Move = [hint: string, action: Action, counts?: string[], trace?: boolean];
 

@@ -5,6 +5,7 @@
 import { golombTicks } from '../../schema/book-distance-material.ts';
 import { ink, range, red, teal, type DistancePicture, type TickStrip } from '../../schema/book-distance-board.ts';
 import { ArticleDrawing } from './book-distance-articles.tsx';
+import { BodyDrawing } from './book-body-picture.tsx';
 export { ArticleDrawing };
 
 type Progress = { step: number; fraction: number; demo: boolean };
@@ -37,6 +38,7 @@ export function DistanceIllustration({ picture, ...state }: Progress & { picture
     {items.map((item, i) => {
       if ((item.after ?? 0) > state.step || item.until !== undefined && state.step >= item.until) return null;
       switch (item.type) {
+        case 'body': return <BodyDrawing key={i} item={item} progress={index => progress(index, state)}/>;
         case 'ruler': return <Scale key={i} rule={item} ratio={item.move && progress(item.move.step, state)}/>;
         case 'piece': return <ArticleDrawing key={i} item={item}/>;
         case 'label': return <text key={i} x={item.x} y={item.y} fontSize={item.size} fill={ink}>{item.value}</text>;

@@ -279,7 +279,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
     }
     onSubmit();
     const checking = distance && choice ? (choice === 'line' || choice === 'tick' ? '我在看你选的刻度…'
-      : choice === 'join' ? '我在看你的连线…' : '我在看你选的结果…')
+      : choice === 'join' || choice === 'match' ? '我在看你的连线…' : '我在看你选的结果…')
       : campus?.task === 'plan' ? '我在看你标的地点和路线…' : sorting ? '我在看你分的结果…' : choice === 'check' ? '我在看你选的分法…' : choice === 'match' ? '我在看你连的线…'
       : moveTask === 'river' ? '我在看你走的路线…' : moveTask === 'triples' ? '我在看你圈的点…'
       : moveTask === 'houses' ? '我在看你连的线…'

@@ -1,15 +1,18 @@
 /**
- * 厘米和米的真书验收。用非零起点和反向画线，核对保存的是刻度，转屏、改画和重进仍落在原处。
+ * 长度和身体尺的真书验收。用非零起点和反向画线，核对保存的是刻度，转屏、改画和重进仍落在原处。
  * 图尺只帮忙观察，不给孩子代填。实测记录和有统一答案的格子使用不同的入口。
  */
 import assert from 'node:assert/strict';
-import { rowChoices } from './_book-lesson-checks.mjs';
+import { links, rowChoices } from './_book-lesson-checks.mjs';
 
 export const distanceNotes = {
   '58-2': ['4', '1', '25'],
   '60-2': ['5', '4', '17', '18', '26', '26', '2', '10', '2', '15'],
   '64-1': ['门', '二米', '本', '二十厘米'],
   '67-3': ['6', '4'],
+  '68-2': ['手长', '指长', '一百二十厘米', '三十厘米', '六十厘米', '五十厘米', '二十六厘米', '十四厘米', '六厘米'],
+  '70-1': ['一手', '一指', '十五厘米', '一百二十厘米', '五十厘米', '二十厘米', '十四厘米', '一厘米'],
+  '71-1': ['门', '手', '6', '84', '本', '指', '20', '20'],
 };
 
 export const distanceWriting = {
@@ -20,6 +23,7 @@ export const distanceWriting = {
   '65-1': ['100', '3'], '66-1': ['3', '6'], '66-2': ['3', '6'],
   '66-3': ['3', '3', '2', '2', '2', '2', '2', '2'],
   '67-1': ['5', '6', '5'], '67-2': ['厘米', '厘米', '米', '厘米', '米', '米'], '67-4': ['6', '12'],
+  '71-2': ['4', '5', '6', '7', '8'],
 };
 
 const questions = values => rowChoices('.bk-distance-question', values);
@@ -116,6 +120,23 @@ async function measure(pad) {
   }
 }
 
+async function heads(pad, ids) {
+  const chart = pad.locator('.bk-body-heads');
+  assert.equal(await chart.locator('text').count(), 0, '答卷不带原书图下的头长数');
+  return async () => {
+    assert.ok(await chart.evaluate((el, cells) => {
+      const figures = el.querySelectorAll(':scope > svg > g');
+      const fields = el.querySelectorAll('.bk-page-field');
+      if (figures.length !== cells.length || fields.length !== cells.length) return false;
+      return cells.every((id, i) => {
+        const a = figures[i].getBoundingClientRect(), b = fields[i].getBoundingClientRect();
+        return fields[i].dataset.cell === id && fields[i].querySelector('path') && a.bottom <= b.top
+          && Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 1.5;
+      });
+    }, ids), '每个人物正下方都有自己的手写格，转屏和重进仍要对齐');
+  };
+}
+
 export const distanceActions = {
   '55-1': questions([1, 1, 0]), '57-3': questions([0, 1, 2]), '57-4': ticks([5, 10]), '57-5': questions([1, 0, 1]),
   '58-3': checks([0, 3, 4]), '60-1': checks([1, 2]), '60-4': questions([0, 1, 2, 3]),
@@ -123,4 +144,6 @@ export const distanceActions = {
   '62-3': boat, '62-4': lines([[2, 8]]), '62-5': ticks([3, 5, 10]), '63-1': questions([0, 1]),
   '64-4': measure, '66-3': measure,
   '67-5': lines([[1, 0], [4, 6], [1, 4], [4, 0], [6, 1], [0, 6]]),
+  '68-1': questions([1, 0, 1]), '69-1': questions([0, 1]), '69-2': questions([0, 1, 1, 0, 1, 0, 1]),
+  '70-2': links([2, 1, 0], 'vertical'), '71-2': heads, '72-1': questions([1, 0, 1]),
 };

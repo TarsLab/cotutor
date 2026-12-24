@@ -2,11 +2,12 @@
  * 数学填空在写字格内交题，勋章始终取自家庭服务。保存笔迹和交题走不同连接，
  * 只在老师明确还没读到新笔迹时短等重试，断线或读图超时不自动重复扣费。
  */
+import { pageTool } from '../../schema/book-page-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { bookPlan, divisionExamples } from '../../schema/book-activity.ts';
-import { pageGroups, pageNumber, SQUARES_PAGE, SQUARES_ZONE, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
+import { pageGroups, pageNumber, SQUARES_ZONE, type PagePart, type OpenAnswers, type PaperFeedback, type PaperVerdict, type SquareHelp, type SquareProgress } from '../../schema/book-squares.ts';
 import { useEffect, useMemo, useReducer } from 'react';
 import type { HandInPaper } from '../../schema/index.ts';
 import type { GridSession } from './protocol.ts';
@@ -33,13 +34,15 @@ export function pageHelp(part: PagePart, progress: SquareProgress, remember: (ce
     for (const cell of pageGroups(part.zone).flat()) remember(pageNumber(part.zone) + '.' + cell, progress);
     return;
   }
-  if (part.zone === '76-1.5') {
-    const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(SQUARES_PAGE + '.' + id)))!;
-    for (const id of row.slice(0, step)) remember(SQUARES_PAGE + '.' + id, { phase: 'result' });
+  const tool = pageTool(part.zone);
+  if (tool === 'jump') {
+    const page = pageNumber(part.zone);
+    const row = pageGroups(part.zone).find(g => g.some(id => part.cells.includes(page + '.' + id)))!;
+    for (const id of row.slice(0, step)) remember(page + '.' + id, { phase: 'result' });
   }
   for (const [i, id] of part.cells.entries()) {
-    if (part.zone === '76-1.2' && i === 1 && progress.phase === 'result') continue;
-    if (part.zone === '76-1.4' && step === 1 && i === part.cells.length - 1) remember(id, { phase: 'result' });
+    if (tool === 'keys' && i === 1 && progress.phase === 'result') continue;
+    if (tool === 'group' && step === 1 && i === part.cells.length - 1) remember(id, { phase: 'result' });
     else remember(id, progress);
   }
 }

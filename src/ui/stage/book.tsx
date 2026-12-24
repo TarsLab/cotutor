@@ -60,7 +60,8 @@ import { stripLayout, STRIP_MIN_H, STRIP_TEXT_W, type StripSlot } from '../../bo
 import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type BookExplanation, type BookPage, type Lesson, type LessonPage, type PhotoSpace, type RingOutline, type ZonePage } from '../../schema/index.ts';
 import { squareLesson, squareIndex, SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
-import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, SQUARES_PAGE, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { pageTool } from '../../schema/book-page-steps.ts';
+import { CAKE_QUESTION, PAGE_STARTS, SQUARES_ZONE, decodeOral, lessonExtras, PIANO_MARKS, PIANO_WORK, PIANO_ZONE, SQUARES_MARKS, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -1687,7 +1688,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const part = pad ? matches.find(p => p.cells.length === 1) ?? matches[explainRow ? 1 : 0]
     : selected?.parts.find(p => p.key === learning?.key);
   const writingZone = squarePad ? squares?.area.id : selected?.zone;
-  const newLesson = selected && selected.area.page !== SQUARES_PAGE;
+  const lessonGuide = selected && !pageTool(selected.zone);
   const focusArea = (follow || squarePad) && squares ? squares.area : selected?.area;
   const script = focusArea?.script.follow;
   const pendingFollow = !pad && focusArea && !script && geo.current?.followZones?.includes(focusArea.id) ? focusArea : undefined;
@@ -2903,7 +2904,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       canvas.width = 640;
       const h = Math.ceil(height * 600 / width);
       const piano = part?.zone === PIANO_ZONE ? groupEl.current : null;
-      const answer = newLesson && groupEl.current ? lessonPaperShot(groupEl.current) : undefined;
+      const answer = lessonGuide && groupEl.current ? lessonPaperShot(groupEl.current) : undefined;
       const answerH = answer?.width ? Math.ceil(600 * answer.height / answer.width) : 0;
       canvas.height = h + 40 + (answerH || (piano ? 300 : input ? 200 : 0));
       const ctx = canvas.getContext('2d');
@@ -3231,7 +3232,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
           </div>
         </div>
         {/* 课本铺满屏宽,没有工具那一栏:「擦掉」贴着屏幕边、在「给老师看」下方,画了才出现 */}
-        {pendingFollow ? null : part && voice && !pad && newLesson ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
+        {pendingFollow ? null : part && voice && !pad && lessonGuide ? <LessonGuide script={script} key={part.key} zone={part.zone} start={part.start} voice={voice}
           past={learning?.past} onReview={reviewSquare}
           onNext={paperPlace && (studyPlan(part.zone)?.task === 'divisionTable' || connectionPlan(part.zone)?.task === 'products') ? undefined : nextPageGuide}
           onProgress={squareProgress} onClose={closeLesson} />

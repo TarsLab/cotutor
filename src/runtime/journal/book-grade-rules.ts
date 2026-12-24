@@ -2,6 +2,7 @@
  * 数学课本的交卷规则。批改和撤回共用原书题组，避免把两次不同解法的对格拼成一枚勋章。
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
+import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceAnswers } from './book-distance-grade.ts';
 import { campusAnswers } from './book-campus-grade.ts';
@@ -20,7 +21,7 @@ import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPl
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
-import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, paperNote, paperPrompt, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
@@ -345,7 +346,8 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const [q] = matches;
   const config = bookPlan(zone);
   if (matches.length !== 1 || !config || q.kind !== config.kind) return;
-  if (sheet.page === SQUARES_PAGE ? zone !== SQUARES_ZONE && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
+  const tool = pageTool(zone);
+  if (tool ? tool !== 'grid' && !q.teacher?.teaching : !q.teacher?.prep?.length) return;
   const method = q.explanation?.methods[0];
   if (!method?.steps.length) return;
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);

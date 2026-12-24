@@ -2,6 +2,7 @@
  * 二上第 76 页按原题呈现一排口算、一栏等式、一行数列或三幅方格。
  * 题图按讲解前的排法绘制，图上的自由圈画和括号里的手写答案分开保存。
  */
+import type { PageGuidePlan } from '../../schema/book-page-steps.ts';
 import type { BookInk } from '../../schema/index.ts';
 import { legacyGrid } from '../../schema/book-grid-legacy.ts';
 import { PAGE_FACTS, SQUARES_MARKS } from '../../schema/book-squares.ts';
@@ -35,12 +36,14 @@ export function GridFigures({ input: { down, move, end }, at, field }: {
   </div>;
 }
 
-export function PageExercises({ zone, group, ids, field }: { zone: string; group: number; ids: string[]; field: Field }) {
+export function PageExercises({ kind, group, ids, field }: {
+  kind: Exclude<PageGuidePlan['kind'], 'keys'>; group: number; ids: string[]; field: Field;
+}) {
   const n = group + 6;
-  if (zone === '76-1.1') return <div className="bk-lesson-facts">
+  if (kind === 'fact') return <div className="bk-lesson-facts">
     {ids.map((id, i) => <div key={id}>{PAGE_FACTS[group * 4 + i].join(' × ')} ={field(i)}</div>)}
   </div>;
-  if (zone === '76-1.4') return <div className="bk-page-equations">
+  if (kind === 'group') return <div className="bk-page-equations">
     <div>{n} × {group === 2 ? field(0) : group === 1 ? 4 : 2} + {n}</div>
     <div>{n} × {group === 1 ? field(0) : group === 2 ? 8 : 4} − {n}</div>
     <div>{n} × {field(ids.length - 1)}</div>

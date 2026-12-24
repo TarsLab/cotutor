@@ -2,6 +2,7 @@
  * 互动数学课本的题号、原图和页边铅笔。逐题核对讲稿入口及手写区，
  * 未配齐的题沿用普通讲解。独立的三幅方格还需核对切拼工具。
  */
+import { pageTool } from '../../schema/book-page-steps.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
@@ -12,7 +13,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookGuideArea } from '../../chalk/kit/book-guide.ts';
 import type { BookInk, Box } from '../../schema/index.ts';
-import { pageParts, pageGroups, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, SQUARES_PAGE, type PagePart } from '../../schema/book-squares.ts';
+import { pageParts, pageGroups, pageNumber, pencilY, questionAnchor, PIANO_ZONE, SQUARES_ZONE, type PagePart } from '../../schema/book-squares.ts';
 import './book-practice-page.css';
 
 export function practicePage(guides: BookGuideArea[]) {
@@ -88,8 +89,9 @@ export function firstUnpassed(parts: PagePart[], passed: string[]) {
 export function pageQuestionBox(area: BookGuideArea, part: PagePart): Box | undefined {
   const plan = activityPlan(part.zone);
   if (plan?.layout === 'baskets') return [area.box[0], area.box[1], area.box[2], plan.picture[4]];
-  if (area.page !== SQUARES_PAGE || part.zone === PIANO_ZONE) return area.box;
-  if (part.zone === '76-1.5') return part.cells[0].includes('上') ? [148, 829, 656, 856] : [148, 870, 881, 897];
+  const tool = pageTool(part.zone);
+  if (!tool || tool === 'keys') return area.box;
+  if (tool === 'jump') return part.cells[0].includes('上') ? [148, 829, 656, 856] : [148, 870, 881, 897];
   const hit = area.script.methods[0].steps[part.start]?.hit;
   return hit ? area.script.targets?.[hit]?.[0] : undefined;
 }
@@ -237,7 +239,8 @@ function PageBlanks({ questions }: { questions: Question[] }) {
   return <div aria-hidden="true" style={{ pointerEvents: 'none', color: '#287085' }}>
     {questions.map(({ area, zone }) => {
       const { top, sy } = area;
-      if (zone !== '76-1.1' && zone !== PIANO_ZONE && zone !== '74-1.1' && divisionPlan(zone)?.layout !== 'family'
+      const tool = pageTool(zone);
+      if (tool !== 'fact' && tool !== 'keys' && zone !== '74-1.1' && divisionPlan(zone)?.layout !== 'family'
         && bookPlan(zone)?.layout !== 'arithmetic' && reasoningPlan(zone)?.task !== 'pairs') return null;
       return <div key={zone}>
         {area.regions.map(({ id, box: [l, t, r, b] }) =>
@@ -245,7 +248,7 @@ function PageBlanks({ questions }: { questions: Question[] }) {
             position: 'absolute', left: l, top: top + t * sy, width: r - l, height: (b - t) * sy,
             borderBottom: '1.5px solid #84b7c6', lineHeight: (b - t) * sy + 'px', fontSize: 21,
           }}>
-            {zone === '76-1.2' && <><span style={{ position: 'absolute', right: '108%', whiteSpace: 'nowrap' }}>{id.slice(-2)}</span>
+            {tool === 'keys' && <><span style={{ position: 'absolute', right: '108%', whiteSpace: 'nowrap' }}>{id.slice(-2)}</span>
               <span style={{ position: 'absolute', left: '108%' }}>个</span></>}
           </div>)}
       </div>;

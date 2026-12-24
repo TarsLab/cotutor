@@ -2,6 +2,7 @@
  * 随书提问按原讲法的触点取备课。一道题可以有多个图、每个图又有不同解法，
  * 老师要能顺着孩子的话接下去，也要分清屏幕上的演示和孩子自己给出的理由。
  */
+import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
 import { distanceQuestions, fitObjects } from '../../schema/book-distance-material.ts';
@@ -63,13 +64,14 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
   if (!hit || !teacher || (old.cells.length && !validCell(q, old.cells[0]))) return;
   const cell = old.cells.length ? historyCell(q.id, old.start, old.cells[0]) : undefined;
   let result: string;
-  if (q.id === SQUARES_ZONE) {
+  const tool = pageTool(q.id);
+  if (tool === 'grid') {
     const i = parts.indexOf(old);
     const mode = gridModes[i];
     if (gridHits[i] !== hit || !mode) return;
     const lines = gridLines(mode, q.explanation?.follow);
     result = lines.equation + lines.ending;
-  } else if (pageNumber(q.id) === SQUARES_PAGE) {
+  } else if (tool) {
     const last = followPage(q.id, old.start, q.explanation?.follow)?.frames.at(-1);
     if (!last || !('speech' in last) || last.phase !== 'fill') return;
     result = last.speech;
@@ -152,7 +154,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
-  if (n !== SQUARES_PAGE) {
+  if (!pageTool(q.id)) {
     if (!method || !stepAt || (part.start && !hit)) return;
     const prep = q.teacher?.prep?.find(p => p.method === method.id);
     const frames = followFrames(q.id, part.start, q.explanation?.follow), last = frames.at(-1);

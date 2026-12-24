@@ -4,7 +4,7 @@
  */
 import type { BookFollow } from './book-explanation.ts';
 import { multiplicationFact } from './book-lesson-story.ts';
-import { PAGE_FACTS, PAGE_STARTS, type SquareProgress } from './book-squares.ts';
+import { PAGE_FACTS, PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE, type SquareProgress } from './book-squares.ts';
 import legacy from './book-page-v36.json' with { type: 'json' };
 
 export type PianoLine = 'white' | 'black' | 'answer';
@@ -15,20 +15,32 @@ type Words = { speech: string; ms: number };
 export type PageFrame = Move | (Read & Words);
 type PageEntry = Extract<BookFollow['entries'][number], { kind: 'page' }>;
 
+// 专用教具只认对应的原题。同一页新增的口算等题仍按自己的题型跟学、答题和提问。
+export function pageTool(zone: string) {
+  switch (zone) {
+    case '76-1.1': return 'fact';
+    case PIANO_ZONE: return 'keys';
+    case SQUARES_ZONE: return 'grid';
+    case '76-1.4': return 'group';
+    case '76-1.5': return 'jump';
+  }
+}
+
 export function pageLayout(zone: string, index: number) {
   if (index < 0) return;
   const frames: (Move | Read)[] = [];
-  switch (zone) {
-    case '76-1.1': {
+  const kind = pageTool(zone);
+  switch (kind) {
+    case 'fact': {
       if (!PAGE_FACTS[index]) return;
       const [each, groups] = PAGE_FACTS[index];
       frames.push(
         { phase: 'fact', step: 0, direction: 'right', cue: '一列一列地数' },
         { phase: 'multiply', step: 1 }, { phase: 'result', step: 1 }, { phase: 'fill', step: 1 },
       );
-      return { kind: 'fact', each, groups, rhyme: multiplicationFact(each, groups), frames } as const;
+      return { kind, each, groups, rhyme: multiplicationFact(each, groups), frames } as const;
     }
-    case '76-1.2': {
+    case 'keys': {
       if (index !== 0) return;
       frames.push(
         { phase: 'keys', step: 0, direction: 'right', cue: '数一组里的白键' },
@@ -39,9 +51,9 @@ export function pageLayout(zone: string, index: number) {
         { phase: 'multiply', step: 3 }, { phase: 'result', step: 3 }, { phase: 'fill', step: 3 },
       );
       for (const demo of ['white', 'black', 'answer'] as const) frames.push({ phase: 'fill', step: 3, demo });
-      return { kind: 'keys', frames } as const;
+      return { kind, frames } as const;
     }
-    case '76-1.4': {
+    case 'group': {
       if (index >= 3) return;
       const each = index + 6, groups = index * 2 + 3;
       // 右栏从 8 × 8 − 8 入手，反推加法那一行。
@@ -51,9 +63,9 @@ export function pageLayout(zone: string, index: number) {
         frames.push({ phase: step === 0 ? 'group' : 'result', step: step + 1 });
       }
       frames.push({ phase: 'fill', step: 2 });
-      return { kind: 'group', each, groups, first, frames } as const;
+      return { kind, each, groups, first, frames } as const;
     }
-    case '76-1.5': {
+    case 'jump': {
       if (index >= 11) return;
       const forward = index < 4;
       const anchor = forward ? 21 : 64, delta = forward ? 7 : -8;
@@ -63,7 +75,7 @@ export function pageLayout(zone: string, index: number) {
         frames.push({ phase: step + 1 === hops ? 'result' : 'jump', step: step + 1 });
       }
       frames.push({ phase: 'fill', step: hops });
-      return { kind: 'jump', anchor, delta, hops, frames } as const;
+      return { kind, anchor, delta, hops, frames } as const;
     }
   }
 }

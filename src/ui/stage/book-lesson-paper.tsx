@@ -2,12 +2,13 @@
  * 数学原书一道题共用一张可滚动的答卷。选格才浮起白板，应用题另铺全宽答卷。
  * 交卷和老师看到的题面都取自这份排版。圈画和分物不算答案。
  */
+import { pageTool } from '../../schema/book-page-steps.ts';
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { headings, lessonHeading } from './book-lesson-heading.ts';
 import { afterHandIn, collectAnswers } from './book-paper-batch.ts';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
-import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, SQUARES_ZONE, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, decodeOral, dependsOnRow, encodeOral, lessonExtras, SQUARES_MARKS, wholeGroup, type BlankSize } from '../../schema/book-squares.ts';
 import type { Grade } from './book-square-grade.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
@@ -170,7 +171,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const fingers = reasoning?.task === 'fingers', pose = asking || hasQuestionPair(zone);
   const cake = zone === '79-1.3', card = zone === '74-2', links = zone === '74-1.3' || track?.layout === 'lotus';
   const ids = groups.flat();
-  const grid = zone === SQUARES_ZONE, pageExercise = !grid && zone.startsWith('76-');
+  const tool = pageTool(zone), grid = tool === 'grid';
   const paper = useWorkBox();
   const [active, setActive] = useState(start);
   const groupOf = (id: string) => groups.findIndex(row => row.includes(id));
@@ -415,7 +416,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
         {zone === '79-1.1' && flower(field)}
       </div>
       <div className="bk-lesson-answers">
-        {pageExercise && <PageExercises zone={zone} group={group} ids={ids} field={field}/>}
+        {tool && tool !== 'grid' && tool !== 'keys' && <PageExercises kind={tool} group={group} ids={ids} field={field}/>}
         {assignment && <div className="bk-lesson-statement">{assignment}</div>}
         {wholeGroup(zone) && !plan && !writtenTask && <div className="bk-lesson-equation">
           {field(index)}{blank(division ? '÷' : '×')}{field(index + 1)}{blank('=')}{field(index + 2)}

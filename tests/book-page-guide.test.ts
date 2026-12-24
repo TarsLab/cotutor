@@ -5,12 +5,14 @@
 import assert from 'node:assert/strict';
 import { gridVoice } from '../src/app/http/grid-voice.ts';
 import { GRID_CUES, pageCues } from '../src/schema/book-grid-voice.ts';
-import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { PAGE_STARTS, pageNumber, SQUARES_PAGE, SQUARES_ZONE } from '../src/schema/book-squares.ts';
+import { pageGuide, pageTool } from '../src/schema/book-page-steps.ts';
+import { PAGE_STARTS, SQUARES_ZONE } from '../src/schema/book-squares.ts';
 import { TutorSchema } from '../src/schema/config.ts';
 import type { Workspace } from '../src/schema/workspace.ts';
 import { pianoDemo } from '../src/ui/stage/piano-demo.ts';
 
+// 新增同页题号不能误进方格、琴键或数列。专用教具只服务原来五道题。
+assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => pageTool('76-1.' + n)), ['fact', 'keys', 'grid', 'group', 'jump', undefined]);
 assert.equal(pageGuide(SQUARES_ZONE, 0), undefined);
 assert.equal(pageCues(SQUARES_ZONE), GRID_CUES);
 assert.equal(pageGuide('76-1.5', 1), undefined);
@@ -24,12 +26,14 @@ for (const zone of ['另一本书', 'constructor', '76-1.9']) {
 
 let parts = 0;
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-  if (pageNumber(zone) !== SQUARES_PAGE || zone === SQUARES_ZONE) continue;
+  const tool = pageTool(zone);
+  if (!tool || tool === 'grid') continue;
   const cues = pageCues(zone);
   const distinct = new Set<string>();
   for (const [index, start] of starts.entries()) {
     const plan = pageGuide(zone, start);
     assert.ok(plan);
+    assert.equal(plan.kind, tool);
     parts++;
     let step = 0;
     const directions: string[] = [], speech: string[] = [];

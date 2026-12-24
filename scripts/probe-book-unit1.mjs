@@ -17,7 +17,7 @@ const chapters = [
 const transcript = '我看第二题的五幅图，想先比尾巴，给点提示。';
 
 await probeUnit('第一单元', chapters, transcript, async ({
-  engine, page, stage, next, read, readStory, entry, show, invite, dismiss,
+  engine, page, stage, next, read, readOn, waitForSay, sayPage, readStory, entry, show, invite, dismiss,
   point, center, resize, tablet, phone, writeCell, shot,
 }) => {
   await readStory();
@@ -46,15 +46,14 @@ await probeUnit('第一单元', chapters, transcript, async ({
   const example = () => point(0,240,784);
   await center((await example())[1]);
   assert.deepEqual(await read(async () => page.touchscreen.tap(...await example()),2), [11]);
-  await stage.locator('.bk-say [data-say^="2.2."]').waitFor();
-  await shot('11-例句');
-  await stage.locator('.bk-say [data-say^="2.7."]').waitFor();
-  await shot('12-例句');
-  const all = stage.locator('.bk-say [data-say^="2.all."]');
-  await all.waitFor();
-  const boundary = (await point(1,0,0))[1];
-  const highlight = await all.boundingBox();
-  assert.ok(highlight.y < boundary && highlight.y + highlight.height > boundary, '整题朗读覆盖跨页例句');
+  await readOn(2, async () => {
+    await waitForSay('2.2');
+    assert.equal(await sayPage('2.2'), 0);
+    await shot('11-例句');
+    await waitForSay('2.7');
+    assert.equal(await sayPage('2.7'), 1, '跨页例句接着读');
+    await shot('12-例句');
+  });
   await entry('12-2.1');
   const checkInk = await writeCell(1, 429, 279, '17.12-格2');
   await show('12-2.1','widths',await entry('12-2.1'));

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { cellDesk, closeDesk } from './_cell-desk.mjs';
 import { lessonName } from '../src/chalk/index.ts';
 import { probeDir } from './_guard.mjs';
 import { pageService } from './_page-service.mjs';
@@ -119,6 +120,36 @@ export async function probeUnit(unit, chapters, transcript, test) {
       const box = g?.getBoundingClientRect();
       return box?.width > 0 && box.height > 0 && getComputedStyle(g).visibility === 'visible';
     }, prefix, { timeout:90000 });
+    /** 正在念的这一截在铺开的第几页 */
+    const sayPage = prefix => page.evaluate(prefix => {
+      const doc = document.querySelector('#st-frame').contentDocument;
+      const r = doc.querySelector('.bk-say g:not(.bk-gone)[data-say^="' + prefix + '."]').getBoundingClientRect();
+      const pages = [...doc.querySelectorAll('canvas.bk-page')].map(c => c.getBoundingClientRect()).sort((a,b) => a.top - b.top);
+      return pages.findIndex(p => r.top + r.height / 2 < p.bottom);
+    }, prefix);
+    /** 念到停下来：读完了收掉底色，或停在 also 这一态 */
+    const rest = also => page.waitForFunction(also => {
+      const now = document.querySelector('#cv-hold').dataset.reader;
+      return now === also || now === '朗读' && !document.querySelector('#st-frame').contentDocument.querySelector('.bk-say g:not(.bk-gone)');
+    }, also, { timeout:90000 });
+    /** 园地一题停着点一句，只读这一句。再按「接着读」，读到本题末尾收掉底色 */
+    async function readOn(unit, during = () => {}) {
+      await waitForSay(unit);
+      await rest('接着读');
+      assert.equal(await guide.count(), 0);
+      if (await hold.getAttribute('data-reader') === '接着读') {
+        await hold.tap();
+        await page.locator('#st-reader').getByRole('button', { name:'接着读' }).tap();
+        await page.locator('#cv-hold[data-reader="朗读中"]').waitFor();
+        await during();
+      }
+      await rest();
+      assert.equal(await guide.count(), 0);
+      // 气泡还开着，下一下点书会先把它收起
+      const reader = page.locator('#st-reader');
+      if (await reader.isVisible()) await hold.tap();
+      await reader.waitFor({ state:'hidden' });
+    }
     async function readStory() {
       const { title, parts } = lesson;
       // 合篇的正题在外层，单首的题名和署名在同一子块。只点篇题第一行。
@@ -179,19 +210,18 @@ export async function probeUnit(unit, chapters, transcript, test) {
     }
     async function writeCell(index, x, y, cell) {
       await page.touchscreen.tap(...await point(index, x, y));
-      const pad = stage.locator('.bk-pad-grid');
+      const pad = cellDesk(stage);
       await pad.waitFor();
       const rect = await pad.boundingBox();
       await page.mouse.move(rect.x + rect.width*.35,rect.y + rect.height*.3);
       await page.mouse.down();
       await page.mouse.move(rect.x + rect.width*.65,rect.y + rect.height*.7,{steps:4});
       await page.mouse.up();
-      await stage.locator('.bk-pad-btns .pri').tap();
       const ink = stage.locator('.bk-cells [data-cell="' + cell + '"]');
       await ink.waitFor({state:'attached'});
       const stroke = await ink.getAttribute('d');
       assert.ok(stroke);
-      await stage.locator('.bk-pad-x').tap();
+      await closeDesk(page, stage);
       return async () => assert.equal(await ink.getAttribute('d'), stroke);
     }
     async function show(id, method, button, clip = 'part', checkStep) {
@@ -266,7 +296,7 @@ export async function probeUnit(unit, chapters, transcript, test) {
       await enter(index, async () => page.touchscreen.tap(...await toc()));
     }
     await fromToc(0);
-    await test({ engine, page, stage, material, next, fromToc, read, readStory, waitForSay, entry, show, invite, dismiss,
+    await test({ engine, page, stage, material, next, fromToc, read, readOn, readStory, sayPage, waitForSay, entry, show, invite, dismiss,
       point, center, resize, tablet, phone, writeCell, shot });
     const messages = await page.evaluate(() => window.parts.map(({page,parts,info}) => ({
       page, parts, guides:info.flatMap(p => p.guide?.id ?? []),

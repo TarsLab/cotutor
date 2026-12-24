@@ -15,7 +15,7 @@ const chapters = [
 const transcript = '第三题左边那组，热得直冒汗，给点提示就停。';
 
 await probeUnit('第五单元', chapters, transcript, async ({
-  engine, page, stage, next, read, readStory, entry, show, invite, dismiss,
+  engine, page, stage, next, read, readOn, readStory, entry, show, invite, dismiss,
   point, center, resize, tablet, phone, writeCell, shot,
 }) => {
   const other = page.locator('#st-guide-other'), full = page.locator('#st-guide-full');
@@ -79,8 +79,7 @@ await probeUnit('第五单元', chapters, transcript, async ({
     const at = () => point(index,x,y);
     await center((await at())[1]);
     assert.deepEqual(await read(async () => page.touchscreen.tap(...await at()),unit),[chapters[3].parts[unit]]);
-    await stage.locator('.bk-say [data-say^="' + unit + '.all."]').waitFor({timeout:45000});
-    assert.equal(await stage.locator('.bk-guide').count(),0);
+    await readOn(unit);
     await shot(name);
   }
   await readTask(0,345,240,0,'63-识字加油站');

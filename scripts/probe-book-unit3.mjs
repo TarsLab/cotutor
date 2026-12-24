@@ -16,7 +16,7 @@ const chapters = [
 const transcript = '第二题，我只会说最后的结果，他是怎么想又怎么做的？给我一点提示就停。';
 
 await probeUnit('第三单元', chapters, transcript, async ({
-  engine, page, stage, next, read, readStory, waitForSay, entry, show, invite, dismiss,
+  engine, page, stage, next, read, readOn, sayPage, readStory, waitForSay, entry, show, invite, dismiss,
   point, center, resize, tablet, phone, writeCell, shot,
 }) => {
   async function chooseGroups(id, groups) {
@@ -61,21 +61,14 @@ await probeUnit('第三单元', chapters, transcript, async ({
     const at = () => point(index,x,y);
     await center((await at())[1]);
     assert.deepEqual(await read(async () => page.touchscreen.tap(...await at()),unit),[chapters[3].parts[unit]]);
-    if (unit === 1) {
-      await waitForSay('1.2');
-      await shot('35-园圆');
+    // 续行和题干是一道题，点续行就从那一句读起
+    await readOn(unit, async () => {
+      if (unit !== 1) return;
       await waitForSay('1.12');
+      assert.equal(await sayPage('1.12'), 1);
       await shot('36-进近');
-    }
-    const all = stage.locator('.bk-say [data-say^="' + unit + '.all."]');
-    await all.waitFor({timeout:45000});
-    assert.equal(await stage.locator('.bk-guide').count(),0);
+    });
     await shot(name);
-    if (unit === 1) {
-      const boundary = (await point(1,0,0))[1];
-      const highlight = await all.boundingBox();
-      assert.ok(highlight.y < boundary && highlight.y + highlight.height > boundary,'续行和题干合为一道题');
-    }
   }
   await readTask(0,320,265,0,'35-识字加油站');
   await readTask(1,280,90,1,'36-从续行点读');

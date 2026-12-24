@@ -19,7 +19,7 @@ const chapters = [
 const transcript = '第三题，我只会写下课了很热闹，怎么补具体？给我一点提示就停。';
 
 await probeUnit('第四单元', chapters, transcript, async ({
-  engine, page, stage, material, next, fromToc, read, readStory, waitForSay, entry, show, invite, dismiss,
+  engine, page, stage, material, next, fromToc, read, readOn, sayPage, readStory, waitForSay, entry, show, invite, dismiss,
   point, center, resize, tablet, phone, writeCell, shot,
 }) => {
   // 第 49 页的着重号在文字层行框之外，词卡要避开圆点和下一行题干。
@@ -91,21 +91,13 @@ await probeUnit('第四单元', chapters, transcript, async ({
     const at = () => point(index,x,y);
     await center((await at())[1]);
     assert.deepEqual(await read(async () => page.touchscreen.tap(...await at()),unit),[chapters[6].parts[unit]]);
-    if (unit === 6) {
-      await waitForSay('6.3');
-      await shot('52-画家乡');
+    await readOn(unit, async () => {
+      if (unit !== 6) return;
       await waitForSay('6.9');
+      assert.equal(await sayPage('6.9'), 3, '画家乡跨页仍是一题');
       await shot('53-接着读');
-    }
-    const all = stage.locator('.bk-say [data-say^="' + unit + '.all."]');
-    await all.waitFor({timeout:90000});
-    assert.equal(await stage.locator('.bk-guide').count(),0);
+    });
     await shot(name);
-    if (unit === 6) {
-      const boundary = (await point(3,0,0))[1];
-      const highlight = await all.boundingBox();
-      assert.ok(highlight.y < boundary && highlight.y + highlight.height > boundary,'画家乡跨页仍是一题');
-    }
   }
   await readTask(0,295,478,0,'50-识字加油站');
   await center((await point(0,365,567))[1]);

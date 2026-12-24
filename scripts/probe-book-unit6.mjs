@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * 统编语文二上第六单元。手机上检查题边入口和原书文字，选完偏旁再问同页另一题。
- * 留言条例文空格不打开写字板，转屏后仍能看全例文，前页的练字笔迹也要保留。
+ * 留言条例文空格不打开白板，转屏后仍能看全例文，前页的练字笔迹也要保留。
  * COTUTOR_PROBE_SOUND=0 PLAYWRIGHT_CORE=<含 node_modules/playwright-core 的目录> node scripts/probe-book-unit6.mjs --pdf <原件> [--browser webkit|chromium] [--out <截图目录>]
  */
 import assert from 'node:assert/strict';
+import { cellDesk } from './_cell-desk.mjs';
 import { probeUnit } from './_book-unit.mjs';
 
 const chapters = [
@@ -17,7 +18,7 @@ const chapters = [
 const transcript = '字词句运用，清、晴、情这一行，有什么发现？给点提示就停。';
 
 await probeUnit('第六单元', chapters, transcript, async ({
-  engine, page, stage, material, next, read, readStory, entry, show, invite, dismiss,
+  engine, page, stage, material, next, read, readOn, readStory, entry, show, invite, dismiss,
   point, center, resize, tablet, phone, writeCell, shot,
 }) => {
   const other = page.locator('#st-guide-other'), full = page.locator('#st-guide-full');
@@ -72,8 +73,7 @@ await probeUnit('第六单元', chapters, transcript, async ({
     const at = () => point(index,x,y);
     await center((await at())[1]);
     assert.deepEqual(await read(async () => page.touchscreen.tap(...await at()),unit),[chapters[4].parts[unit]]);
-    await stage.locator('.bk-say [data-say^="' + unit + '.all."]').waitFor({timeout:45000});
-    assert.equal(await stage.locator('.bk-guide').count(),0);
+    await readOn(unit);
     await shot(name);
   }
   await readTask(0,127,248,0,'78-识字加油站');
@@ -116,7 +116,7 @@ await probeUnit('第六单元', chapters, transcript, async ({
   await center((await point(1,450,544))[1]);
   await page.touchscreen.tap(...await point(1,450,544));
   await page.waitForTimeout(450);
-  assert.equal(await stage.locator('.bk-pad-grid').isVisible(),false);
+  assert.equal(await cellDesk(stage).count(),0);
   await readTask(1,450,586,3,'79-例文点读');
   await resize(phone);
   await show('79-2.1','format',await checkEntry('79-2.1',1));

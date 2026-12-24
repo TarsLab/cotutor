@@ -4,18 +4,25 @@
  */
 import assert from 'node:assert/strict';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { walkZones } from '../src/schema/zones.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 import { handIn, keepWritingBox, played, sendPaper } from './_book-hand-in.mjs';
 import { tapBlank } from './_book-paper-scroll.mjs';
 import { sortingInk } from './_book-sorting-ink.mjs';
 
-// 通用练习仍支持点排、主动提示和换图验证。在临时测试包中更换三图、琴键、方格和圆片的格号或讲法名，
-// 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
+// 通用三图只用普通讲稿。独立试验稿从第 1 版起，换稿探针再导入第 2 版。
+// 更换格号或讲法名后，整册的教具、跟学和讲评都不适用。原书的互动入口由 --squares 验证。
 export function genericGridPack(pack) {
   const fixture = JSON.parse(pack
     .replaceAll('"76-格0"', '"76-通用格0"').replaceAll('"76-白键"', '"76-通用白键"')
     .replaceAll('"81-格18"', '"81-通用格18"').replaceAll('"82-格10"', '"82-通用格10"')
     .replaceAll('"横竖看圆片"', '"通用圆片"'));
+  fixture.content.revision = 1;
+  for (const page of fixture.content.pages) walkZones(page.zones, q => {
+    delete q.explanation?.follow;
+    delete q.teacher?.activity;
+    delete q.teacher?.feedback;
+  });
   fixture.sha256 = jsonDigest(fixture.content);
   return JSON.stringify(fixture);
 }

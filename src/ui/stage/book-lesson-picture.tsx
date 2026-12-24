@@ -182,15 +182,15 @@ function Wall() {
 function Cake({ slices, berries }: Extract<Scene<'objects'>, { item: 'cake' }>) {
   // 按扇面中心摆放，草莓少于切块数时均匀隔开。所有盘的摆法保持一致。
   const angle = (i: number) => Math.PI / 2 + i * 2 * Math.PI / slices;
-  return <g>
+  return <g className="bk-cake">
     <ellipse cy="25" rx="49" ry="25" fill="#f8eae8" stroke="#cc9b95" strokeWidth="1.5"/>
     <path d="M-45 -9V16C-45 48 45 48 45 16V-9" stroke="#c89172" strokeWidth="2" fill="#ffdac3"/>
     <ellipse cy="-8" rx="45" ry="25" fill="#ffbfc8" stroke="#cd7b85" strokeWidth="2"/>
-    {range(slices).map(i => <path key={i} d={'M0 -8l' + 45 * Math.cos(angle(i - .5)) + ' ' + 25 * Math.sin(angle(i - .5))}
+    {range(slices).map(i => <path className="bk-cake-cut" key={i} d={'M0 -8l' + 45 * Math.cos(angle(i - .5)) + ' ' + 25 * Math.sin(angle(i - .5))}
       stroke="#bf6674" strokeWidth="1.6"/>)}
     {range(berries).map(i => {
       const a = angle(Math.floor(i * slices / berries));
-      return <g key={i} transform={at(31 * Math.cos(a), -11 + 17 * Math.sin(a)) + ' scale(' + (berries <= 3 ? .52 : .37) + ')'}><Berry/></g>;
+      return <g key={i} className="bk-cake-berry" transform={at(31 * Math.cos(a), -11 + 17 * Math.sin(a)) + ' scale(' + (berries <= 3 ? .52 : .37) + ')'}><Berry/></g>;
     })}
   </g>;
 }

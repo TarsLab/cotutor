@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { changeDiagram } from './_book-illustration-diagrams.ts';
 import { activities } from '../src/schema/book-activity-data.ts';
 import type { BookInk, BookPracticePosition, Zone, ZonePage } from '../src/schema/index.ts';
 
@@ -62,14 +63,10 @@ const sheet: ZonePage = { page, zones: [] };
 for (const [old, zone, , answers] of cases) {
   const { kind, box, teacher, regions, explanation } = structuredClone(source.find(z => z.id === old)!);
   assert.ok(teacher && explanation);
-  const { page: _page, starts, kind: _kind, method, ...activity } = illustrationPlan(zone)!;
-  const { diagram: _diagram, ...sourceActivity } = 'diagram' in activity ? activity : { ...activity, diagram: undefined };
-  teacher.activity = GuideActivitySchema.parse(sourceActivity);
+  const { page: _page, starts, kind: _kind, method, diagram, ...activity } = { diagram: undefined, ...illustrationPlan(zone)! };
+  if (diagram) changeDiagram(activity, explanation);
+  teacher.activity = GuideActivitySchema.parse(activity);
   if (activity.task === 'keys') {
-    const steps = explanation.methods[0].steps, tool = steps[0].tool;
-    assert.ok(tool?.kind === 'mark');
-    tool.items.length = 4;
-    for (const step of steps) if (step.light && step.light.length > 4) step.light.length = 4;
     const guide = pageGuide(zone, 0, drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit)));
     assert.ok(guide?.kind === 'keys' && guide.octaves === 4);
     const swipe = pageGesture(guide, guide.frames[4])!;
@@ -77,37 +74,12 @@ for (const [old, zone, , answers] of cases) {
     assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
   }
   if (activity.task === 'cake') {
-    const steps = explanation.methods[0].steps, tool = steps[0].tool;
-    assert.ok(tool?.kind === 'mark');
-    tool.items.length = 5;
-    const targets = explanation.targets!;
-    targets['新图第一盘'] = targets[steps[1].light![0]].slice(0, 2);
-    steps[1].light = ['新图第一盘'];
-    steps[2].light = [...tool.items];
-    teacher.activity = GuideActivitySchema.parse({ ...sourceActivity, slices: 8 });
     assert.deepEqual(lessonDrawing(zone, 0)?.picture, { kind: 'objects', item: 'cake', groups: 5, berries: 2, slices: 8 });
   }
   if (activity.task === 'cards') {
     teacher.prep![0].method = method;
     explanation.methods[0].id = method;
     teacher.teaching!.parts[0].approaches[0].method = method;
-  }
-  if (activity.task === 'grid') {
-    // 用新稿的原始坐标验编译，不能用播放器生成的预期图形反过来充当输入。
-    const { grids, methods } = explanation, { steps } = methods[0];
-    const [left, middle, right] = starts.map(i => grids![steps[i].grid!.id]);
-    left.rows = [[0, 6], [0, 6], [0, 6]];
-    middle.rows = [[1, 6], [0, 6], [1, 6]];
-    right.rows = [[3, 1], [2, 3], [1, 5], [0, 7]];
-    right.cut = { line: [[3, 1], [3, 4]], cells: [1, 4, 5, 9, 10, 11], pivot: [0, 1], to: [4, 3], quarters: -1 };
-    const strip = [6, 7, 8, 9, 10, 11];
-    for (const { grid } of steps) {
-      if (!grid) continue;
-      const figure = grids![grid.id];
-      if (grid.lit) grid.lit = figure === left ? Array.from({ length: grid.tool ? 6 : 18 }, (_, i) => i)
-        : figure === middle ? strip : right.cut.cells;
-      if (grid.moves) grid.moves = strip.map(i => [i, 1, 0]);
-    }
   }
   if (activity.task === 'grid') for (const [i, start] of starts.entries()) {
     const hit = '第' + (i + 1) + '幅';

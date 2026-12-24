@@ -3,16 +3,12 @@
  * 配音按手指经过的组数接着数。自评只唤起孩子的回忆，花留给孩子在书上涂。
  */
 import type { RelationPlan } from './book-activity.ts';
-import { comparePacks, shopUnits, type RelationModel } from './book-relations.ts';
+import { comparePacks, reflectionLabels, shopUnits, type RelationModel } from './book-relations.ts';
 import type { LessonFrame } from './book-lesson-steps.ts';
 import { count, num, product, quotient, story, swipe, tap, type Point } from './book-lesson-story.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 
-export const reflectionRows = [
-  '喜欢学习数学', '喜欢发现并提出生活中的数学问题', '不怕数学学习中的困难', '能尝试独立解决问题',
-  '能发现自己哪里没听懂并及时向他人请教', '能检查出自己做错的题目并改正',
-  '敢于把自己的想法讲给大家听', '会倾听别人的发言', '能和同伴合作完成学习任务',
-];
+export { reflectionEntries, reflectionRows } from './book-relations.ts';
 
 type Model<K extends RelationModel['kind']> = Extract<RelationModel, { kind: K }>;
 export type Bundle = { item: string; size: number; label?: string };
@@ -171,10 +167,6 @@ const memories = [
   ['把计划说成一小步', '下次算完，我再读一遍题', '比如我想练习检查，下次算完就再读一遍题。你可以写下自己的办法。'],
 ];
 
-const campusRows = [
-  '能做好活动准备', '主动发言、讲解介绍', '能发现并提出问题', '能分享收获和体验',
-  '能正确地解决遇到的问题', '在活动中能团结友爱、合作互助',
-];
 const campusMemories = [
   ['哪一刻印象最深？', '我当小导游', '把那一刻画下来，也可以写一句当时的感受。'],
   ['事先准备了什么？', '我带上了……', '想想你准备的东西，哪一样后来帮上了忙？'],
@@ -187,13 +179,9 @@ const campusMemories = [
 
 // 两次实践的成长小档案用同一版式。题号只唤起一段回忆，每行单独展开。
 const reflections = {
-  campus: { title: '回想导游活动', rows: campusRows, memories: campusMemories },
+  campus: { title: '回想导游活动', memories: campusMemories },
   body: {
     title: '回想测量活动',
-    rows: [
-      '能用合适的方法调查', '选择合适的身体尺测量', '能分析测量数据、发现问题',
-      '能主动与他人合作学习', '能正确地测量', '能积极地做好活动准备',
-    ],
     memories: [
       ['你想记下哪次测量？', '我量了……', '画出量的东西，标出两头。也可以写一句当时的发现。'],
       ['你是怎样弄清楚的？', '我想知道……', '想想你问过谁，或者自己到哪里看过、量过。'],
@@ -206,20 +194,14 @@ const reflections = {
   },
 };
 
-export function reflectionEntries(model: Model<'reflection'>) {
-  if (model.subject) return reflections[model.subject].rows.map((label, i) => ({ label, y: 652 + 40.4 * i }));
-  return [...reflectionRows.map((label, i) => ({ label, y: 289 + 40.25 * i })),
-    { label: '还想练习什么', y: 672 }, { label: '写下下一步的打算', y: 734 }];
-}
-
 function reflection(model: Model<'reflection'>, index: number) {
-  const review = model.subject ? reflections[model.subject] : { title: '想想这学期的自己', rows: reflectionRows, memories };
+  const review = model.subject ? reflections[model.subject] : { title: '想想这学期的自己', memories };
   const [question, thought, speech] = review.memories[index];
-  const title = review.rows[index - 1] ?? review.title;
+  const title = reflectionLabels(model)[index - 1] ?? review.title;
   const { frames, add, show } = story(title, { kind: 'relations', index, display: 'memory', thought });
   add('ready', question, question, tap(400, 166));
   show('想一想自己的经历', speech, index === 0 ? '小红花由自己涂，也可以先留白。' :
-    index === 11 ? '下次，我想……' : '我想起了一次……');
+    !model.subject && index === review.memories.length - 1 ? '下次，我想……' : '我想起了一次……');
   return frames;
 }
 

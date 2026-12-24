@@ -24,6 +24,36 @@ export function comparePacks(packs: [number, number][], buy = 1) {
   return { totals, best };
 }
 
+// 题号单独引入。成长档案只有涂花行，学期末另有两个自由书写入口。
+export const reflectionRows = [
+  '喜欢学习数学', '喜欢发现并提出生活中的数学问题', '不怕数学学习中的困难', '能尝试独立解决问题',
+  '能发现自己哪里没听懂并及时向他人请教', '能检查出自己做错的题目并改正',
+  '敢于把自己的想法讲给大家听', '会倾听别人的发言', '能和同伴合作完成学习任务',
+];
+
+const activityRows = {
+  campus: [
+    '能做好活动准备', '主动发言、讲解介绍', '能发现并提出问题', '能分享收获和体验',
+    '能正确地解决遇到的问题', '在活动中能团结友爱、合作互助',
+  ],
+  body: [
+    '能用合适的方法调查', '选择合适的身体尺测量', '能分析测量数据、发现问题',
+    '能主动与他人合作学习', '能正确地测量', '能积极地做好活动准备',
+  ],
+};
+
+type Reflection = Extract<RelationModel, { kind: 'reflection' }>;
+export function reflectionLabels({ subject }: Reflection) {
+  return subject ? activityRows[subject] : reflectionRows;
+}
+
+export function reflectionEntries(model: Reflection) {
+  const rows = reflectionLabels(model);
+  if (model.subject) return rows.map((label, i) => ({ label, y: 652 + 40.4 * i }));
+  return [...rows.map((label, i) => ({ label, y: 289 + 40.25 * i })),
+    { label: '还想练习什么', y: 672 }, { label: '写下下一步的打算', y: 734 }];
+}
+
 const digits = (n: number): AnswerKind[] => Array(n).fill('digits');
 const pair: AnswerKind[] = ['equation', 'digits'];
 const question: AnswerKind[] = ['question', 'digits'];
@@ -55,7 +85,7 @@ export function relationLayout(model: RelationModel): { rows: AnswerKind[][]; fi
     case 'split':
       return { rows: [['digits', 'character', 'digits', 'digits', 'unit']], fields: [[], [0, 1, 2, 3, 4]], printed: [0, 1, 2, 3, 4] };
     case 'reflection':
-      return { rows: [], fields: observe(model.subject ? 7 : 12), printed: [] };
+      return { rows: [], fields: observe(1 + reflectionEntries(model).length), printed: [] };
     case 'contrast': case 'draw': case 'brushes':
       return { rows: [], fields: observe(model.kind === 'contrast' ? 2 : 4), printed: [] };
   }

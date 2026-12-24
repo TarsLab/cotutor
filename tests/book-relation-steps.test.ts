@@ -4,6 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { relationPlan } from '../src/schema/book-activity.ts';
+import { followFrames, initialFollow } from '../src/schema/book-follow.ts';
+import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationSteps } from '../src/schema/book-relation-steps.ts';
@@ -109,3 +111,28 @@ for (const [i, part] of reflection.entries()) {
   assert.doesNotMatch(lesson.map(f => f.speech + f.summary).join(''), /得分|做对|做错了|勋章|几朵/);
 }
 assert.equal(new Set(reflection.map((_, i) => frames('100-1', i)[0].caption)).size, reflection.length);
+
+// 把同一套成长档案入口放到另一页，再换掉活动主题。行数、位置和跟学只由主题决定。
+const report = relationPlan('54-2')!;
+for (const zone of ['54-2', '72-2', '100-1']) {
+  const { model, fields, starts } = relationPlan(zone)!;
+  assert.ok(model.kind === 'reflection');
+  const entries = reflectionEntries(model);
+  const moved = { ...report, page: 999, model, fields, starts };
+  assert.deepEqual(relationLayout(model), { rows: [], fields, printed: [] });
+  assert.equal(entries.length + 1, starts.length);
+  assert.ok(entries.every(({ y }, i) => y > (entries[i - 1]?.y ?? 0) && y < 1000));
+  for (const i of starts.keys()) assert.deepEqual(relationSteps(moved, i), frames(zone, i));
+}
+
+// 学期末的自由书写没有涂花行。换稿时只替换所选入口的标题和讲词，保留其他行。
+const steps = reflection.flatMap(part => [{ say: '想一想。', hit: part.key }, { say: '写下来。' }]);
+const follow = initialFollow('100-1', { methods: [{ id: '回顾', name: '回顾', steps }] });
+const last = follow.entries.at(-1)!;
+assert.ok(last.kind === 'lesson');
+last.title = '下次还想试什么';
+last.frames[0].speech = '选一个自己想尝试的小办法。';
+const changed = followFrames('100-1', reflection.at(-1)!.start, follow);
+assert.ok(changed.every(frame => frame.title === last.title && frame.summary.startsWith(last.title)));
+assert.equal(changed[0].speech, last.frames[0].speech);
+assert.equal(followFrames('100-1', reflection.at(-2)!.start, follow)[0].title, frames('100-1', reflection.length - 2)[0].title);

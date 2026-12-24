@@ -4,12 +4,17 @@
  * 只验题型和作答数据，不把虚拟页拿去裁原书。裁图和手势另用实书探针。
  */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { cp, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { activityIndexText, withActivityIndex } from './_book-activity-data.ts';
 import { activityIndex } from '../src/memory/textbook-activity-index.ts';
 import { parseZonePack } from '../src/memory/textbook-pack.ts';
 import { walkZones } from '../src/schema/zones.ts';
 
+// 静态渲染不挂载 DOM，只核对答卷内容。指尖落点和换屏由浏览器探针核对。
+process.env.NODE_ENV = 'production';
 const file = process.argv[2];
 if (!file) throw Error('需要第 38 版或以后的整册讲稿包');
 const { content } = parseZonePack(await readFile(file, 'utf8'));
@@ -26,12 +31,13 @@ const copies = originals.map(({ page, q }, i) => {
   copy.id = '复用-' + i + '.1';
   copy.teacher.activity.printed = target.printed;
   copy.teacher.activity.badge = String(i + 11);
+  copy.teacher.activity.heading = '新练习第' + (i + 1) + '题';
   target.zones.push(copy);
   return { page, q, copy };
 });
 
 const { rows } = activityIndex(content);
-await withActivityIndex(activityIndexText(rows), async local => {
+await withActivityIndex(activityIndexText(rows), async (local, root) => {
   const { checkBookActivities } = await local('runtime/journal/book-guide-check');
   const { squareRule } = await local('runtime/journal/book-grade-rules');
   const { followFrames, followPage } = await local('schema/book-follow');
@@ -61,5 +67,13 @@ await withActivityIndex(activityIndexText(rows), async local => {
       entries++;
     }
   }
-  console.log('另编 ' + copies.length + ' 题，' + entries + ' 个跟学入口、' + positions + ' 个作答位置，整册 ' + rows.size + ' 题通过');
+  // 舞台也用刚生成的索引打包，和上面的家庭服务共用同一份换题数据。
+  const bundle = join(root, 'papers.mjs');
+  const entry = join(root, 'scripts/_book-illustration-paper.mjs');
+  await cp(new URL('./_book-illustration-paper.mjs', import.meta.url), entry);
+  await build({ entryPoints: [entry], outfile: bundle,
+    loader: { '.css': 'empty' }, jsx: 'automatic', bundle: true, packages: 'external', platform: 'node', format: 'esm' });
+  const { checkPapers } = await import(pathToFileURL(bundle).href);
+  checkPapers(copies.map(({ copy }) => copy));
+  console.log('另编 ' + copies.length + ' 题并渲染答卷，' + entries + ' 个跟学入口、' + positions + ' 个作答位置，整册 ' + rows.size + ' 题通过');
 });

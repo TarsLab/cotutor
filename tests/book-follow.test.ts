@@ -28,6 +28,14 @@ for (const [id, starts] of Object.entries(PAGE_STARTS)) {
   }
 }
 
+// 老包的分句从同一个快照读取。临时改计数或示范不能改坏下次回看的旧稿。
+const baseline = lessonFrames('98-2', 0);
+baseline[0].counts!.pop();
+baseline.at(-1)!.demo![0] = '只在本次修改';
+const restored = lessonFrames('98-2', 0);
+assert.equal(restored[0].counts!.length, 6);
+assert.notEqual(restored.at(-1)!.demo![0], '只在本次修改');
+
 const original = example('98-2'), modified = structuredClone(original);
 const entry = modified.follow!.entries[0];
 assert.ok(entry.kind === 'lesson');

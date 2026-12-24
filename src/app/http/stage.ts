@@ -39,6 +39,7 @@ export const MIME: Record<string, string> = {
   // pdf.js(dist/stage/pdf/):模块、字符映射表、标准字体
   mjs: 'text/javascript; charset=utf-8',
   bcmap: 'application/octet-stream',
+  wasm: 'application/wasm',
   pfb: 'application/octet-stream',
   css: 'text/css; charset=utf-8',
   json: 'application/json; charset=utf-8',

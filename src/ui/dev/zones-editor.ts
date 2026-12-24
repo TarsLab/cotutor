@@ -196,7 +196,7 @@ async function znPdf(): Promise<any> {
   const doc = (async () => {
     const lib = await import(/* @vite-ignore */ base + 'pdf.min.mjs');
     lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
-    return lib.getDocument({ url: '/api/kid/textbook/pdf?b=' + encodeURIComponent(ZN.book), cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true }).promise;
+    return lib.getDocument({ url: '/api/kid/textbook/pdf?b=' + encodeURIComponent(ZN.book), cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/', rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true }).promise;
   })();
   ZN.pdf = { file: ZN.book, doc };
   doc.catch(() => { if (ZN.pdf?.doc === doc) ZN.pdf = null; });

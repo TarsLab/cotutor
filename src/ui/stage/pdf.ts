@@ -29,7 +29,7 @@ export function loadLib(): Promise<Lib> {
 /** 开一本 PDF 的那一趟(关掉它 = 关掉这本):分段取,只拉要画的那几页 */
 async function pdfTask(url: string): Promise<Pdfjs.PDFDocumentLoadingTask> {
   const lib = await loadLib();
-  return lib.getDocument({ url, cMapUrl: `${PDF_BASE}cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDF_BASE}standard_fonts/`, rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true });
+  return lib.getDocument({ url, cMapUrl: `${PDF_BASE}cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDF_BASE}standard_fonts/`, wasmUrl: `${PDF_BASE}wasm/`, rangeChunkSize: 1 << 16, disableAutoFetch: true, disableStream: true });
 }
 
 /** 开一本 PDF(舞台开着就一直留着) */

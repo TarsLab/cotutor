@@ -290,6 +290,7 @@ async function openPreview() {
       cMapUrl: pdfBase + 'cmaps/',
       cMapPacked: true,
       standardFontDataUrl: pdfBase + 'standard_fonts/',
+      wasmUrl: pdfBase + 'wasm/',
       disableAutoFetch: true,
       disableStream: true
     }).promise;

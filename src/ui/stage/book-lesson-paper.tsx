@@ -17,7 +17,7 @@ import { SharingPaper } from './book-sharing-paper.tsx';
 import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
-import { distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
+import { operationFor, distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
 import { TimesPaper, timesPicture } from './book-times-paper.tsx';
 import { TimesChoice } from './book-times-choice.tsx';
 import { SharingChoice } from './book-sharing-choice.tsx';
@@ -71,10 +71,7 @@ function picture(zone: string, group: number): Illustration | undefined {
   if (spec?.layout === 'sorting') return !group && 'picture' in spec.material ? spec.material.picture : undefined;
   if (spec?.layout === 'timesLesson') return timesPicture(spec, group);
   if (spec?.layout === 'sharingLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
-  if (spec?.layout === 'relations' && !group) {
-    if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
-    if (spec.model.kind === 'split') return ['平均分的钱', 150, 425, 719, 538];
-  }
+  if (spec?.layout === 'relations' && !group && 'picture' in spec.model) return spec.model.picture;
   if (spec?.layout === 'practice' && !group && 'picture' in spec.material) return spec.material.picture;
   const review = reviewPlan(zone);
   if (review?.material && !group && 'picture' in review.material) return review.material.picture;
@@ -136,7 +133,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
   const matching = practice?.task === 'matchFacts';
   const linkIds = matching ? groups.map(row => row[1]) : [];
   const markCell = (id: string) => linkIds.includes(id) || !!sorting && isSortingMark(zone, id);
-  const review = reviewPlan(zone), operation = review?.operation;
+  const review = reviewPlan(zone), operation = operationFor(zone);
   const reasoning = reasoningPlan(zone), writtenTask = reasoning ?? wordPlan(zone) ?? review, sheet = onSheet(writtenTask);
   const fingers = reasoning?.task === 'fingers', pose = asking || hasQuestionPair(zone);
   const illustrated = spec?.layout === 'illustration' ? spec : undefined;

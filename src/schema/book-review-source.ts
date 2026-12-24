@@ -5,12 +5,73 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { checkDemos, withMaterial, type Demonstration } from './book-exercise-material.ts';
+import { legacyRouteGrid, routeMove, routeStart } from './book-route-moves.ts';
 import { product, quotient } from './book-lesson-story.ts';
-import { discCount, reversedDividend } from './book-review.ts';
+import { cardRanking, rectangles, discCount, reversedDividend } from './book-review.ts';
 
 type Source = Extract<GuideActivity, { layout: 'review' }>;
-export function publicReview(a: Source, script: Pick<BookExplanation, 'follow'>) {
-  if (a.task === 'partition' || a.task === 'order') return a.material ? undefined : { ...a, task: a.task };
+type Script = Partial<Pick<BookExplanation, 'follow' | 'methods'>>;
+
+// 主讲的蓝点、移卡和答卷在不同入口打开。核对最终隔开的行列，允许换顺序连线。
+function checkBoard(op: NonNullable<Source['operation']>, script: Script) {
+  const steps = script.methods?.[0].steps ?? [];
+  const clean = (text: string) => text.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
+  const ranked = op.kind === 'order' && op.direction && cardRanking(op.cards, op.direction);
+  const starts = steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  return starts.every((from, i) => {
+    const tool = steps[from].tool, part = steps.slice(from, starts[i + 1]);
+    const moves = part.flatMap(s => s.workMoves ?? []);
+    if (op.kind === 'order') {
+      if (!ranked) return false;
+      if (tool?.kind === 'work') {
+        const { board } = tool;
+        if (board.mode !== 'cards' || board.layout.kind !== 'order' || board.layout.cards.join() !== op.cards.join()) return false;
+      }
+      const index = i < op.cards.length ? i : ranked.order[i - op.cards.length];
+      const equation = op.cards[index] + '=' + ranked.values[index];
+      return moves.every(([action, k, value]) => action !== 1 || ranked.values[k] === value) &&
+        part.every(s => !s.paper || !/[＝=]/.test(s.paper) || clean(s.paper) === clean(equation));
+    }
+    if (tool?.kind !== 'work') return true;
+    const { board } = tool;
+    if (board.mode !== 'route' || board.map.kind !== 'split' || board.map.parts !== op.parts[i]) return false;
+    const { cols, rows } = board.map.grid ?? legacyRouteGrid;
+    if (cols !== op.cols || rows !== op.rows) return false;
+    let state = routeStart(board);
+    for (const move of moves) {
+      const next = routeMove(board, state, move);
+      if (!next) return false;
+      state = next;
+    }
+    const cuts = state.slice(3);
+    return rectangles(op, op.parts[i]).some(({ across, down }) => cuts.length === across + down - 2 &&
+      cuts.every(k => k < cols - 1 ? !((k + 1) * across % cols) : !((k + 2 - cols) * down % rows)));
+  });
+}
+
+export function publicReview(a: Source, script: Script) {
+  const op = a.operation;
+  if (op && !checkBoard(op, script)) return;
+  if (a.task === 'partition') {
+    if (a.material || op?.kind !== 'partition' || !op.boxes || op.boxes.length !== op.parts.length) return;
+    const rows = op.parts.map(n => {
+      const shape = rectangles(op, n)[0];
+      if (!shape) return [];
+      const square = op.cols / shape.across === op.rows / shape.down;
+      return [{ numbers: [n], terms: [square ? '正方形' : '长方形'] }];
+    });
+    if (rows.every(r => r.length) && checkDemos(script, rows)) return { ...a, task: a.task, operation: { ...op, boxes: op.boxes } };
+    return;
+  }
+  if (a.task === 'order') {
+    if (a.material || op?.kind !== 'order' || !op.direction) return;
+    const ranked = cardRanking(op.cards, op.direction);
+    if (!ranked) return;
+    const lines = op.cards.map((card, i) => [card + '=' + ranked.values[i]]);
+    if (checkDemos(script, [...lines, ...ranked.order.map(i => lines[i])]))
+      return { ...a, task: a.task, operation: { ...op, direction: op.direction } };
+    return;
+  }
   const plan = withMaterial(a, a.task);
   if (!plan) return;
   const { task, material: m } = plan;

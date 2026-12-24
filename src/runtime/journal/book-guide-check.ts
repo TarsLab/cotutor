@@ -2,6 +2,7 @@
  * 在制作、会员发布与安装切换前，按家庭服务的真实判题、配音和备课入口逐一核对。
  * 只依赖讲稿里的题区和示范，不需要读取家庭原件。其余教材沿用原讲稿的版本门槛。
  */
+import { legacyRelation } from '../../schema/book-relation-source.ts';
 import { withBookActivities } from '../../memory/textbook-activities.ts';
 import { bookPages } from '../../chalk/index.ts';
 import { checkedActivityIndex, interactiveMath } from '../../memory/textbook-activity-index.ts';
@@ -20,7 +21,9 @@ export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: strin
   const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
   const hasParameters = (q: PackedZone): boolean => {
     const a = q.teacher?.activity;
-    return !!(a && ('material' in a && a.material || (a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
+    return !!(a && (a.layout === 'review' && (a.operation?.kind === 'order' ? a.operation.direction : a.operation?.boxes) ||
+      a.layout === 'relations' && !legacyRelation.safeParse(a.model).success ||
+      'material' in a && a.material || (a.layout === 'multiples' || a.layout === 'array' || a.layout === 'meaning') && a.picture ||
       a.layout === 'reasoning' && (a.relay || a.fingers || a.poster) ||
       a.layout === 'machine' && a.machines || a.layout === 'missing' && a.equations || a.layout === 'game' && a.examples)
       || q.children?.some(hasParameters));

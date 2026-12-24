@@ -14,7 +14,9 @@ const lit = (n: number, t: number) => t < 0 ? 0 : 1 + Math.round(t * (n - 1));
 
 type Scene = { picture: WordPicture; step: number; fraction: number };
 
-function Pencil({ active }: { active: boolean }) {
+type Icon = WordPicture['material']['icon'];
+function Pencil({ active, icon }: { active: boolean; icon: Icon }) {
+  if (icon === 'dot') return <circle r="10" fill={active ? jade : muted}/>;
   return <>
     <path d="M-8 45V-34L0-52L8-34V45Z" stroke={active ? '#af6823' : muted} fill="#fce6bd" strokeWidth="2"/>
     <path d="M-8-34H8V39H-8Z" fill={active ? '#ffbf4a' : '#aec6cd'}/>
@@ -24,7 +26,7 @@ function Pencil({ active }: { active: boolean }) {
   </>;
 }
 
-function Pencils({ picture: { numbers: [each, boxes, children], second }, step, fraction }: Scene) {
+function Pencils({ picture: { numbers: [each, boxes, children], second, material: m }, step, fraction }: Scene) {
   const rounds = each * boxes / children;
   if (!second) {
     const done = step > 1 ? boxes : step ? Math.max(1, lit(boxes, fraction)) : 0;
@@ -33,10 +35,10 @@ function Pencils({ picture: { numbers: [each, boxes, children], second }, step, 
       <rect x={-width / 2} y="-95" width={width} height="191" rx="16" fill={i < done ? mint : pale}/>
       {range(each).map(j => <g key={j} transform={shift(boxPenX(boxes, each, j) - wordX(boxes, 0), 0)}>
         <g transform={'scale(' + Math.min(1, 24 / boxes / each) + ' 1.45)'}>
-          <Pencil active={i < done || !step && !i && j < lit(each, fraction)}/>
+          <Pencil icon={m.icon} active={i < done || !step && !i && j < lit(each, fraction)}/>
         </g>
       </g>)}
-      {i < done && <text y="146" fill={jade}>{each} 支</text>}
+      {i < done && <text y="146" fill={jade}>{each} {m.units[0]}</text>}
     </g>)}</>;
   }
   return <>{range(children).map(i => <g key={i} transform={shift(wordX(children, i), 0)}>
@@ -46,14 +48,15 @@ function Pencils({ picture: { numbers: [each, boxes, children], second }, step, 
       const t = j < step ? 1 : j === step ? Math.max(0, fraction) : 0;
       const y = (1 - t) * penRow(rounds, j) + t * trayRow(rounds, j);
       return <g key={j} transform={shift(0, y) + ' rotate(90) scale(' + Math.min(.55, 4 / rounds) + ' .55)'}>
-        <Pencil active={t > 0}/>
+        <Pencil icon={m.icon} active={t > 0}/>
       </g>;
     })}
   </g>)}</>;
 }
 
 // 独立答卷上只保留教材给出的那一条。用圆角矩形画瓶盖，交卷图也能照原样重绘。
-function Cap({ active, head }: { active: boolean; head: boolean }) {
+function Cap({ active, head, icon }: { active: boolean; head: boolean; icon: Icon }) {
+  if (icon === 'dot') return <circle r="17" fill={active ? jade : muted}/>;
   return <>
     <rect x="-19" y="-16" width="38" height="38" rx="19" fill={active ? jade : muted}/>
     <rect x="-19" y="-19" width="38" height="38" rx="19" fill={active ? '#96dfd5' : pale} stroke={active ? jade : muted} strokeWidth="2"/>
@@ -64,16 +67,16 @@ function Cap({ active, head }: { active: boolean; head: boolean }) {
   </>;
 }
 
-export function CapExample({ each }: { each: number }) {
-  return <svg viewBox={'0 0 ' + 44 * each + ' 68'} aria-label="一条瓶盖毛毛虫"
+export function CapExample({ each, icon, label }: { each: number; icon: Icon; label: string }) {
+  return <svg viewBox={'0 0 ' + 44 * each + ' 68'} aria-label={label}
     style={{ height: '1.7em', verticalAlign: 'middle' }}>
     {range(each).map(j => <g key={j} transform={shift(22 + 44 * j, j % 2 ? 39 : 29)}>
-      <Cap active head={!j}/>
+      <Cap icon={icon} active head={!j}/>
     </g>)}
   </svg>;
 }
 
-function Caps({ picture: { numbers: [total, size, worms], second }, step, fraction }: Scene) {
+function Caps({ picture: { numbers: [total, size, worms], second, material: m }, step, fraction }: Scene) {
   const rows = second ? worms : total / size, each = total / rows;
   const done = step > 1 ? second ? each : rows : step ? Math.max(1, lit(second ? each : rows, fraction)) : 0;
   const radius = Math.min(26, 104 / rows);
@@ -87,17 +90,17 @@ function Caps({ picture: { numbers: [total, size, worms], second }, step, fracti
         const first = second ? i : j, next = second ? j : i;
         const active = next < done || !step && !next && first < lit(second ? rows : each, fraction);
         return <g key={j} transform={shift(capX(each, j), y + (j % 2 ? 4 : -2)) + ' scale(' + radius / 20 + ')'}>
-          <Cap active={active} head={!j}/>
+          <Cap icon={m.icon} active={active} head={!j}/>
         </g>;
       })}
-      {!second && i < done && <text x="700" y={y + 9} fill={jade} fontSize="26">{i + 1} 条</text>}
+      {!second && i < done && <text x="700" y={y + 9} fill={jade} fontSize="26">{i + 1} {m.targetUnit}</text>}
     </g>;
   })}
     {second && range(done).map(i => <text key={i} x={capX(each, i)} y="24" fill={jade} fontSize="24">{i + 1}</text>)}
   </>;
 }
 
-function Prices({ picture: { numbers: [money, pens, more], second }, step, fraction }: Scene) {
+function Prices({ picture: { numbers: [money, pens, more], second, material: m }, step, fraction }: Scene) {
   const price = money / pens;
   if (!second) return <>
     <text x="400" y="37" fill={ink}>共 {money} 元</text>
@@ -107,18 +110,18 @@ function Prices({ picture: { numbers: [money, pens, more], second }, step, fract
       const one = step > 0 && !i;
       const size = 700 / pens;
       return <g key={i} transform={shift(wordX(pens, i), 115)}>
-        <g transform="scale(.8)"><Pencil active={active}/></g>
+        <g transform="scale(.8)"><Pencil icon={m.icon} active={active}/></g>
         <rect x={-size / 2} y="60" width={size} height="78" fill={one ? peach : active ? mint : pale}
           stroke={one ? rust : active ? jade : muted} strokeWidth="2"/>
         <text y="109" fill={one ? rust : jade} fontSize="28">{step > 1 ? price : one ? '？' : ''}</text>
-        {one && <text y="185" fontSize="27" fill={rust}>一支</text>}
+        {one && <text y="185" fontSize="27" fill={rust}>一{m.units[0]}</text>}
       </g>;
     })}
   </>;
   const width = priceWidth(price, more), t = step ? 1 : Math.max(0, fraction);
   return <g transform="translate(192 0)">
-    <text x="-96" y="91" fill={ink}>铅笔</text>
-    <text x="-96" y="222" fill={ink}>中性笔</text>
+    <text x="-96" y="91" fill={ink} fontSize={Math.min(34, 168 / m.item.length)}>{m.item}</text>
+    <text x="-96" y="222" fill={ink} fontSize={Math.min(34, 168 / m.target.length)}>{m.target}</text>
     <rect y="181" width={width} height="60" rx="8" fill={pale} stroke={muted} strokeDasharray="6 6" strokeWidth="2"/>
     {[0, t].map((offset, i) => !i || t ? <g key={i} transform={shift(0, offset * 131)}>
       <rect y="50" width={width} height="60" rx="8" fill={mint} stroke={jade} strokeWidth="3"/>
@@ -131,7 +134,7 @@ function Prices({ picture: { numbers: [money, pens, more], second }, step, fract
   </g>;
 }
 
-function Pots({ picture: { numbers: [total, before, after], second }, step, fraction }: Scene) {
+function Pots({ picture: { numbers: [total, before, after], second, material: m }, step, fraction }: Scene) {
   const groups = total / before;
   const done = step > 1 ? groups : step ? Math.max(1, lit(groups, fraction)) : fraction > 0 ? 1 : 0;
   const positions = [4, 1, 7, 3, 5, 0, 8, 2, 6].slice(0, before);
@@ -142,7 +145,7 @@ function Pots({ picture: { numbers: [total, before, after], second }, step, frac
       <rect x={-320 / groups} y="-83" width={640 / groups} height="166" rx="15" fill={active ? mint : pale}/>
       <g transform={'scale(' + scale + ')'}>
         {positions.map((k, j) => <g key={k} transform={shift((k % 3 - 1) * 29, (Math.floor(k / 3) - 1) * 37)}>
-          {second && active && j < before - after ? <circle r="11" stroke={jade} strokeDasharray="3 3" fill="none"/> : <>
+          {second && active && j < before - after ? <circle r="11" stroke={jade} strokeDasharray="3 3" fill="none"/> : m.icon === 'dot' ? <circle r="11" fill={jade}/> : <>
             <path d="M0 7V-5M0 3Q-12 5-12-2Q-5-3 0 3T12-2Q4-3 0 3" stroke={jade} fill={jade}/>
             <path d="M-10 5H10L7 15H-7Z" fill="#a95834"/>
             <path d="M-5-10a5 5 0 1 1 10 0a5 5 0 1 1-5 5a5 5 0 1 1-5-5" fill="#dc5357"/>
@@ -150,7 +153,7 @@ function Pots({ picture: { numbers: [total, before, after], second }, step, frac
           </>}
         </g>)}
       </g>
-      {(active || second) && <text y="141" fontSize="28" fill={jade}>{second ? (active ? after : before) + ' 盆' : i + 1}</text>}
+      {(active || second) && <text y="141" fontSize="28" fill={jade}>{second ? (active ? after : before) + ' ' + m.units[0] : i + 1}</text>}
     </g>;
   })}</>;
 }

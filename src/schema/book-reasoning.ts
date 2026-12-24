@@ -142,7 +142,7 @@ export function printedCells(p: GuideActivity) {
   if (p.layout === 'sharingLesson') return p.groups.flat().slice(0, sharingLayouts[p.task].printed);
   if (p.layout === 'relations') {
     const ids = p.groups.flat();
-    return relationLayout(p.model).printed.map(i => ids[i]);
+    return relationLayout(p.model, p).printed.map(i => ids[i]);
   }
   if (p.layout === 'practice' && p.task === 'homes') return p.groups[0];
   if (p.layout === 'practice' && p.task === 'matchFacts') return p.groups.map(g => g[0]);

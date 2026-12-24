@@ -2,14 +2,17 @@
  * 单元练习的跟学板书。手势和画面共用坐标，按每次落指揭示一组数量。
  * 等分与排卡在这里给一种演示，孩子自己的操作不从演示继承，也不以手势顺序判分。
  */
-import { parseArithmetic } from './book-arithmetic.ts';
+import type { Operation } from './book-operations.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, product, quotient, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { Material, TaskMaterial } from './book-exercise-material.ts';
-import { reviewCards, reviewParts, type ReviewQuestion } from './book-review.ts';
+import { cardRanking, rectangles, type ReviewQuestion } from './book-review.ts';
 
 type ReviewData = TaskMaterial<Exclude<ReviewQuestion['task'], 'partition' | 'order'>>;
-export type ReviewPicture = { kind: 'review'; index: number } & (ReviewData | { task: 'partition' | 'order' });
+type Grid = Extract<Operation, { kind: 'partition' }>;
+type Order = Extract<Operation, { kind: 'order' }>;
+export type ReviewPicture = { kind: 'review'; index: number } & (ReviewData |
+  { task: 'partition'; operation: Grid } | { task: 'order'; operation: Order });
 type Board = ReturnType<typeof layout>;
 
 export function factLayout({ cols, rows }: Material['facts']) {
@@ -43,25 +46,29 @@ function discs(i: number, { add, show }: Board, { sets }: Material['discs']) {
   }
 }
 
-// 每小段 110，正中竖线分成两个正方形。每张板书都从一张未分的纸开始。
-export const cutPoint = (x: number, y: number): Point => [68 + 110 * x, 60 + 110 * y];
-export const cutLines = (parts: number): [Point, Point][] => {
-  const lines = (parts === 2 ? [2] : [1, 2, 3]).map((x): [Point, Point] => [cutPoint(x, 0), cutPoint(x, 2)]);
-  if (parts === 8) lines.push([cutPoint(0, 1), cutPoint(4, 1)]);
-  return lines;
-};
-function partition(i: number, { add, show }: Board) {
-  for (const [from, to] of cutLines(reviewParts[i])) add('move', drag(from, to));
-  show();
+// 演示和原页都按网格坐标定位。各方向等比缩放，正方形不能被拉成长方形。
+export function partitionLayout(grid: Grid, index: number) {
+  const { cols, rows } = grid, parts = grid.parts[index];
+  const [shape, alternate] = rectangles(grid, parts);
+  const { across, down } = shape;
+  const unit = Math.min(440 / cols, 220 / rows);
+  const point = (col: number, row: number): Point => [288 + (col - cols / 2) * unit, 170 + (row - rows / 2) * unit];
+  const lines: [Point, Point][] = [];
+  for (let i = 1; i < across; i++) lines.push([point(i * cols / across, 0), point(i * cols / across, rows)]);
+  for (let i = 1; i < down; i++) lines.push([point(0, i * rows / down), point(cols, i * rows / down)]);
+  return { point, parts, lines, across, alternate, width: cols * unit / across, height: rows * unit / down };
 }
 
-export const cardX = (index: number) => 64 + index * 112;
-export const cardValues = reviewCards.map(expression => parseArithmetic(expression)!.result);
-export const cardOrder = reviewCards.map((_, i) => i).sort((a, b) => cardValues[a] - cardValues[b]);
-function order(i: number, { add, show }: Board) {
-  const rank = i - reviewCards.length;
-  if (rank < 0) add('fact', tap(cardX(i), 60));
-  else add('move', drag([cardX(cardOrder[rank]), 60], [cardX(rank), 247]));
+export function orderLayout({ cards, direction }: Order) {
+  const { values, order } = cardRanking(cards, direction)!;
+  const gap = Math.min(112, 784 / cards.length);
+  const x = (i: number) => 400 + (i - (cards.length - 1) / 2) * gap;
+  return { values, order, x, gap };
+}
+function order(op: Order, i: number, { add, show }: Board) {
+  const { x, order } = orderLayout(op), rank = i - order.length;
+  if (rank < 0) add('fact', tap(x(i), 60));
+  else add('move', drag([x(order[rank]), 60], [x(rank), 247]));
   show();
 }
 
@@ -140,7 +147,8 @@ function reflection(i: number, { add, show }: Board) {
 }
 
 export function reviewLayoutSteps(p: ReviewQuestion, index: number): LessonLayout {
-  const data = p.task === 'partition' || p.task === 'order' ? { task: p.task } : { task: p.task, material: p.material } as ReviewData;
+  const data = p.task === 'partition' ? { task: p.task, operation: p.operation }
+    : p.task === 'order' ? { task: p.task, operation: p.operation } : { task: p.task, material: p.material } as ReviewData;
   const board = layout({ kind: 'review', index, ...data });
   switch (p.task) {
     case 'facts': facts(index, board, p.material); break;
@@ -151,8 +159,11 @@ export function reviewLayoutSteps(p: ReviewQuestion, index: number): LessonLayou
     case 'cube': cube(index, board); break;
     case 'reverse': reverse(index, board); break;
     case 'reflection': reflection(index, board); break;
-    case 'partition': partition(index, board); break;
-    case 'order': order(index, board); break;
+    case 'partition':
+      for (const [from, to] of partitionLayout(p.operation, index).lines) board.add('move', drag(from, to));
+      board.show();
+      break;
+    case 'order': order(p.operation, index, board); break;
   }
   return board;
 }

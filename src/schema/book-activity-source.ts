@@ -12,16 +12,17 @@ import { validTimesMaterial } from './book-times-source.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { validSharingMaterial } from './book-sharing-source.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
-import { comparePacks, relationLayout } from './book-relations.ts';
+import { relationLayout } from './book-relations.ts';
+import { relationModel, wordMaterial } from './book-relation-source.ts';
 import { practiceMaterial } from './book-practice-source.ts';
 import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
-import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
+import { reviewGroups, reviewTasks, cardRanking, rectangles, type ReviewTask } from './book-review.ts';
 import { studyMapping, validStudy, validConnection } from './book-study-source.ts';
 import { studyTasks } from './book-study.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
-import { reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
+import { box, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
@@ -41,68 +42,25 @@ const headed = { ...cells, heading: name, badge: name };
 const sequenced = { ...headed, sequence: z.array(z.int().min(0).max(159)).min(1).max(160) };
 const quantity = z.int().min(1).max(99);
 const expressions = z.array(z.string().regex(/^[1-9]\d?[+×÷−-][1-9]\d?$/)).min(1).max(48);
-// 数量关系题只公开题面。相同包装数量必须能买够，按单价或总价比较都应有唯一选择。
-const divide = { total: quantity, parts: count };
-// 量词会印进题面和跟学，也供识图复核手写单位。第一项用来读写，其余是同义量词。
-const unit = z.string().max(4).regex(/^\p{Script=Han}+$/u);
-const itemUnits = z.record(name, z.array(unit).min(1).max(4).refine(words => new Set(words).size === words.length));
-const relationModel = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('compare'), packs: z.array(z.tuple([count, quantity])).min(2).max(3), buy: count.optional() }),
-  z.strictObject({ kind: z.literal('ask'), item: name, unit: unit.optional(), total: quantity, count, more: count }),
-  z.strictObject({ kind: z.literal('shop'), items: z.array(z.tuple([name, count])).length(3),
-    first: count, second: quantity, equivalent: name.optional(), units: itemUnits.optional() }),
-  z.strictObject({ kind: z.literal('divide'), item: z.enum(['水杯', '拖把']), ...divide }),
-  z.strictObject({ kind: z.literal('rules'), expressions: expressions.length(6) }),
-  z.strictObject({ kind: z.literal('family'), each: count, groups: count }),
-  z.strictObject({ kind: z.literal('split'), ...divide }),
-  z.strictObject({ kind: z.literal('reflection'), subject: z.enum(['campus', 'body']).optional() }), z.strictObject({ kind: z.literal('contrast') }),
-  z.strictObject({ kind: z.literal('brushes') }), z.strictObject({ kind: z.literal('draw') }),
-]).refine(m => {
-  const divisible = (n: number, d: number) => n % d === 0 && n / d <= 9;
-  switch (m.kind) {
-    case 'compare': {
-      const { totals, best } = comparePacks(m.packs, m.buy);
-      return new Set(m.packs.map(([n]) => n)).size === totals.length &&
-        m.packs.every(([n, price]) => m.buy ? m.buy % n === 0 && price * m.buy / n <= 99 : divisible(price, n)) &&
-        totals.lastIndexOf(totals[best]) === best;
-    }
-    case 'divide': case 'split': return divisible(m.total, m.parts);
-    case 'family': return m.each !== m.groups;
-    case 'ask': return divisible(m.total, m.count);
-    case 'shop': {
-      const names = m.items.map(([item]) => item);
-      if (m.equivalent) names.push(m.equivalent);
-      const { units } = m;
-      return m.items.length === 3 && new Set(names).size === names.length &&
-        (!units || Object.keys(units).length === names.length && names.every(item => Object.hasOwn(units, item))) &&
-        (m.equivalent ? m.second <= 9 : divisible(m.second, m.items[1][1]) && divisible(m.second, m.items[2][1]));
-    }
-    case 'rules': return m.expressions.every((s, i) => {
-      const expr = parseArithmetic(s);
-      return expr?.op === '÷' && expr.b === (i % 2 ? 1 : expr.a);
-    });
-    default: return true;
-  }
-}, '数量关系与所求不符，或超出表内乘除范围');
-export type RelationModel = z.infer<typeof relationModel>;
 // 观察不写格。同一张图可以连续推导两步，回到原卷求助时仍应落到正确的一步。
-const reviewFields: Record<ReviewTask, number[][]> = {
-  facts: [[0], [1], [2], [3]], discs: [[], [], [], [0, 1]], partition: reviewParts.map((_, i) => [i]),
-  order: [...reviewCards.map(() => []), ...reviewCards.map((_, i) => [i])],
+const reviewFields: Record<Exclude<ReviewTask, 'order' | 'partition'>, number[][]> = {
+  facts: [[0], [1], [2], [3]], discs: [[], [], [], [0, 1]],
   books: [[0, 1], [2, 3]], frame: [[], [], [0, 1]], cube: [[], [0, 1], [0, 1]],
   reverse: [[0], [0, 1], [2, 3]], balls: [[], [0, 1], [], [2, 3]], reflection: [[], [], []],
 };
 // 操作答卷的原始条件。正确的分割线和卡片顺序留给家庭服务推导。
 export const PaperOperationSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('partition'), cols: count, rows: count,
-    parts: z.array(z.int().min(2).max(81)).min(1).max(9) }),
-  z.strictObject({ kind: z.literal('order'), cards: expressions }),
+    parts: z.array(z.int().min(2).max(81)).min(1).max(9), boxes: z.array(box).min(1).max(9).optional() }),
+  z.strictObject({ kind: z.literal('order'), cards: expressions, direction: z.enum(['ascending', 'descending']).optional() }),
 ]).superRefine((op, ctx) => {
   if (op.kind === 'order') {
-    const results = op.cards.map(card => parseArithmetic(card)?.result);
-    if (results.length < 2 || results.length > 9 || results.includes(undefined) || new Set(results).size !== results.length)
+    if (op.cards.length < 2 || op.cards.length > 9 || !cardRanking(op.cards, op.direction ?? 'ascending'))
       ctx.addIssue({ code: 'custom', message: '算式卡须能按不同得数排序' });
-  } else if (op.parts.some(n => op.rows * op.cols % n)) {
+  } else if (op.boxes && (op.boxes.length !== op.parts.length || op.boxes.some(([l, t, r, b], i, boxes) =>
+    boxes.slice(i + 1).some(([x, y, u, v]) => x < r && u > l && y < b && v > t)))) {
+    ctx.addIssue({ code: 'custom', message: '分图的原页位置须逐一给出且不能重叠' });
+  } else if (op.parts.some(n => !rectangles(op, n).length)) {
     ctx.addIssue({ code: 'custom', message: '格子数不能按指定份数等分' });
   }
 });
@@ -187,7 +145,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     fields: z.array(z.array(z.int().min(0).max(1439)).max(9)).min(1).max(160) })
     .refine(a => a.material === undefined || validStudy(a.task, a.material), '复习图表的数量或选格不符'),
   z.strictObject({ ...sequenced, layout: z.literal('word'), model: z.enum(['pencils', 'caps', 'prices', 'pots']),
-    numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
+    material: wordMaterial.optional(), numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
   z.strictObject({ ...sequenced, layout: z.literal('arithmetic'), expressions }),
   z.strictObject({ ...sequenced, layout: z.literal('tracks'), material: trackMaterial.optional() }),
   z.strictObject({ ...sequenced, layout: z.literal('lotus'), expressions, flowers: z.array(count).length(3), extra: z.literal(true) }),
@@ -233,7 +191,7 @@ export function lessonLayout(a?: GuideActivity) {
       return { groups: rows.map(row => row.length), fields, printed: extra ? 0 : rows.flat().length };
     }
     case 'relations': {
-      const { rows, fields, printed } = relationLayout(a.model);
+      const { rows, fields, printed } = relationLayout(a.model, a);
       return { groups: rows.map(row => row.length), fields, printed: printed.length };
     }
   }
@@ -301,16 +259,17 @@ export function activityProblems(q: Item): string[] {
       if (a.fields.length !== fields.length || a.sequence.length !== fields.length ||
           fields.some((row, i) => !mapped(i, ...row))) errors.push('整理复习的观察顺序和答格不匹配');
     } else if (a.layout === 'review') {
-      const op = a.operation;
-      const fields = reviewFields[a.task];
+      const { operation: op, task } = a;
+      const manual = task === 'order' || task === 'partition';
+      if (manual ? op?.kind !== a.task : !!op) errors.push('操作答卷与原题图形或算式不符');
+      const fields = op?.kind === 'order' ? [...op.cards.map(() => []), ...op.cards.map((_, i) => [i])]
+        : op?.kind === 'partition' ? op.parts.map((_, i) => [i]) : !manual ? reviewFields[task] : [];
+      const sizes = op?.kind === 'order' ? [op.cards.length] : op?.kind === 'partition' ? op.parts.map(() => 1)
+        : !manual ? reviewGroups[task] : [];
       if (a.fields.length !== fields.length || a.sequence.length !== fields.length || fields.some((row, i) => !mapped(i, ...row)))
         errors.push('单元练习的观察、推导与作答顺序不符');
-      // 这两张教具印在原书上。操作参数必须和原图及讲解所用的格子、算式一致。
-      if (a.task === 'partition' ? op?.kind !== 'partition' || op.cols !== 4 || op.rows !== 2 || op.parts.join() !== reviewParts.join()
-        : a.task === 'order' ? op?.kind !== 'order' || op.cards.join() !== reviewCards.join() : !!op)
-        errors.push('操作答卷与原题图形或算式不符');
       const extra = a.task !== 'order' && a.task !== 'reflection';
-      if (!shape(reviewGroups[a.task]) || !!a.extra !== extra || (!extra && a.pencil !== undefined) || a.whole)
+      if (!shape(sizes) || !!a.extra !== extra || (!extra && a.pencil !== undefined) || a.whole)
         errors.push('单元练习的作答位置或页边入口不符');
       if (!!ids.length !== !!q.teacher?.feedback || (!ids.length && q.kind !== 'column'))
         errors.push('独立练习须备讲评，回顾栏目只跟学');

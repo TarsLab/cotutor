@@ -16,6 +16,7 @@ import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
+import { cardInk, cutInk } from '../src/schema/book-operations.ts';
 import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
@@ -30,7 +31,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus', 'lengthLesson', 'study', 'connections'].includes(a.layout)) continue;
+      if (!a?.material && !(content.revision >= 50 && (a?.layout === 'relations' || a?.operation))) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -105,6 +106,19 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 50) {
+    const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity).filter(Boolean);
+    const ask = activities.find(a => a.model?.kind === 'ask');
+    const { buyer, unit, ...previous } = ask.model;
+    for (const [a, key, old] of [[ask, 'model', previous], [activities.find(a => a.layout === 'word'), 'material'],
+      [activities.find(a => a.task === 'partition').operation, 'boxes'], [activities.find(a => a.task === 'order').operation, 'direction']]) {
+      const latest = a[key];
+      if (old) a[key] = old;
+      else delete a[key];
+      assert.throws(() => checkGuideRelease({ content }), /第 50 版起须在题稿中给齐/);
+      a[key] = latest;
+    }
+  }
   if (content.revision >= 49) {
     for (const layout of ['study', 'connections']) {
       const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === layout);
@@ -187,6 +201,46 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const partition = added.find(({ copy }) => copy.teacher.activity.task === 'partition');
+  if (partition) {
+    const { teacher, explanation } = partition.copy;
+    const { steps } = explanation.methods[0];
+    const entries = explanation.follow.entries;
+    teacher.activity.operation.parts[2] = 4;
+    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    const [from, hint, end] = steps.slice(-3);
+    from.tool.board.map.parts = 4;
+    from.say = '右图也试试分成四个。';
+    hint.say = '先连第一条竖线。';
+    hint.workMoves = [[0]];
+    hint.links = hint.links.slice(0, 1);
+    end.say = '再连两条，就分成一样大的四份。';
+    end.workMoves = [[1], [2]];
+    end.links.pop();
+    const last = entries.at(-1);
+    Object.assign(last, structuredClone(entries[1]), { hit: last.hit });
+    teacher.teaching.parts[2].facts = [...teacher.teaching.parts[1].facts];
+  }
+  const order = added.find(({ copy }) => copy.teacher.activity.task === 'order');
+  if (order) {
+    const { teacher, explanation } = order.copy;
+    const { steps } = explanation.methods[0];
+    teacher.activity.operation.cards[0] = '45÷9';
+    assert.throws(() => checkGuideRelease({ content }), /题面|示范/);
+    steps[0].tool.board.layout.cards[0] = '45÷9';
+    steps[1].workMoves = [[1, 0, 5]];
+    steps[15].write[0].text = '45÷9';
+    steps[15].paper = '45÷9＝5';
+    for (const i of [0, 7]) {
+      const entry = explanation.follow.entries[i];
+      entry.frames[0].speech = steps[2 * i].say = '想，九乘几得四十五？';
+      entry.frames[0].caption = '想一想口诀';
+      entry.frames[1].speech = steps[2 * i + 1].say = '五九四十五。四十五除以九得五。';
+      entry.frames[1].caption = '五九四十五';
+      entry.frames[1].demo = ['45 ÷ 9 = 5'];
+      teacher.teaching.parts[i].facts = ['45÷9＝5。'];
+    }
+  }
   const symbols = added.find(({ copy }) => copy.teacher.activity.layout === 'study' && copy.teacher.activity.task === 'symbols');
   if (symbols) {
     const { teacher, explanation } = symbols.copy;
@@ -309,7 +363,9 @@ try {
     const { activities, followZones } = pages.get(page);
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
-    assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
+    for (const field of ['material', 'model', 'operation', 'numbers']) {
+      if (field in copy.teacher.activity) assert.deepEqual(activities[copy.id][field], copy.teacher.activity[field]);
+    }
     if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
@@ -366,6 +422,17 @@ try {
   function checkConnections(item, before, after, count = 4) {
     const mark = n => encodeMatch(n, count);
     return checkStrokes(item, before.map(mark), after.map(mark));
+  }
+  if (partition) {
+    const grid = partition.copy.teacher.activity.operation;
+    const vertical = [[1, 0, 1, 2], [2, 0, 2, 2], [3, 0, 3, 2]], horizontal = [0, 1, 4, 1];
+    const cuts = [cutInk([horizontal], grid), cutInk(vertical, grid)];
+    await checkStrokes(partition, [...cuts, cutInk([...vertical, horizontal], grid)], [...cuts, cutInk([horizontal, vertical[1]], grid)]);
+  }
+  if (order) {
+    const arrange = cards => [0, 5, 3, 2, 1, 4, 6].map(i => cardInk(i, cards));
+    const original = pages.get(order.page).activities[order.original];
+    await checkStrokes(order, arrange(original.operation.cards), arrange(order.copy.teacher.activity.operation.cards));
   }
   if (segment) await checkStrokes(segment, [encodeSpan(8, 2)], [encodeSpan(7, 2)]);
   if (fit) await checkConnections(fit, [2, 1, 0], [0, 1, 2], 3);

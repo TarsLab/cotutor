@@ -31,15 +31,16 @@ export function onSheet(plan?: Props['plan']) {
 }
 
 // 卷首已经印出 heading。这里补全原题的条件和两问，不带跟学时的数量标记。
-function WordGiven({ model, numbers: [a, b, c] }: WordPlan) {
+function WordGiven({ model, numbers: [a, b, c], material }: WordPlan) {
+  const { item, units: [unit], target, targetUnit, container, icon } = material;
   switch (model) {
-    case 'pencils': return <>一盒铅笔有 {a} 支，{b} 盒铅笔有多少支？把这些铅笔平均分给 {c} 名同学，每名同学分到几支？</>;
+    case 'pencils': return <>一{container}{item}有 {a} {unit}，{b} {container}{item}有多少{unit}？把这些{item}平均分给 {c} {targetUnit}{target}，每{targetUnit}{target}分到几{unit}？</>;
     case 'caps': return <>
-      <div>（1）如果用 {b} 个瓶盖做一条毛毛虫，可以做几条？ <CapExample each={b}/></div>
-      <div>（2）如果这些瓶盖都用上，做 {c} 条相同的毛毛虫，每条要用几个瓶盖？</div>
+      <div>（1）如果用 {b} {unit}{item}做一{targetUnit}{target}，可以做几{targetUnit}？ <CapExample each={b} icon={icon} label={'一' + targetUnit + item + target}/></div>
+      <div>（2）如果这些{item}都用上，做 {c} {targetUnit}相同的{target}，每{targetUnit}要用几{unit}{item}？</div>
     </>;
-    case 'prices': return <>{a} 元可以买 {b} 支同样的铅笔，每支铅笔多少钱？一支中性笔比一支铅笔贵 {c} 元，买一支中性笔多少钱？</>;
-    case 'pots': return <>每 {b} 盆摆一个图案，需要 {a} 盆。但是盆花的数量不够，只能用 {c} 盆摆一个图案。要摆几个图案？最后用了多少盆花？</>;
+    case 'prices': return <>{a} 元可以买 {b} {unit}同样的{item}，每{unit}{item}多少钱？一{targetUnit}{target}比一{unit}{item}贵 {c} 元，买一{targetUnit}{target}多少钱？</>;
+    case 'pots': return <>每 {b} {unit}摆一{targetUnit}{target}，需要 {a} {unit}。但是{item}的数量不够，只能用 {c} {unit}摆一{targetUnit}{target}。要摆几{targetUnit}{target}？最后用了多少{unit}{item}？</>;
   }
 }
 

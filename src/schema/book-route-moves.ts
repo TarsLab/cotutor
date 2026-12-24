@@ -7,7 +7,8 @@ import type { RouteTool } from './book-route.ts';
 const routeDirs = ['北', '东', '南', '西'];
 const routeCells = ['左上', '上中', '右上', '左中', '中央', '右中', '左下', '下中', '右下'];
 const routeVertices = ['上层前左', '上层前右', '上层后右', '上层后左', '下层前左', '下层前右', '下层后右', '下层后左'];
-const routeCuts = ['左起第一条竖线', '中间竖线', '左起第三条竖线', '中间横线'];
+// 未标尺寸的旧教具使用原来的网格。分割线从左至右，再从上至下编号。
+export const legacyRouteGrid = { cols: 4, rows: 2 };
 function routeIn(n: number, count: number) {
   return Number.isInteger(n) && n >= 0 && n < count;
 }
@@ -30,12 +31,14 @@ export function routeStart({ map: m }: RouteTool): number[] {
   }
 }
 
-// 蓝点长方形有四列两行，点中一格即可提起整块。只平移副本，原图和分割线始终保留。
-export function routePiece(cuts: number[], cell: number) {
-  let x = cell % 4, end = x + 1;
+// 点中一格即可提起整块。只平移副本，原图和分割线始终保留。
+export function routePiece(cuts: number[], cell: number, { cols, rows } = legacyRouteGrid) {
+  let x = cell % cols, end = x + 1, y = Math.floor(cell / cols), bottom = y + 1;
   while (x > 0 && !cuts.includes(x - 1)) x--;
-  while (end < 4 && !cuts.includes(end - 1)) end++;
-  return { x, y: cuts.includes(3) ? Math.floor(cell / 4) : 0, w: end - x, h: cuts.includes(3) ? 1 : 2 };
+  while (end < cols && !cuts.includes(end - 1)) end++;
+  while (y > 0 && !cuts.includes(cols + y - 2)) y--;
+  while (bottom < rows && !cuts.includes(cols + bottom - 2)) bottom++;
+  return { x, y, w: end - x, h: bottom - y };
 }
 function routePath(path: number[], count: number) {
   return path.length <= 48 && path.every((n, i) => routeIn(n, count) && path[i - 1] !== n);
@@ -54,10 +57,11 @@ export function routeValid({ map: m }: RouteTool, v: number[]): boolean {
       return routeUnique(v, n * n) && v.every(k => Math.floor(k / n) < k % n);
     }
     case 'split': {
-      if (v.length < 3 || !routeUnique(v.slice(3), 4)) return false;
+      const { cols, rows } = m.grid ?? legacyRouteGrid;
+      if (v.length < 3 || !routeUnique(v.slice(3), cols + rows - 2)) return false;
       if (v[0] === -1) return v[1] === 0 && v[2] === 0;
-      const { w, h } = routePiece(v.slice(3), v[0]);
-      return routeIn(v[0], 8) && routeIn(v[1], 5 - w) && routeIn(v[2], 3 - h);
+      const { w, h } = routePiece(v.slice(3), v[0], m.grid);
+      return routeIn(v[0], cols * rows) && routeIn(v[1], cols + 1 - w) && routeIn(v[2], rows + 1 - h);
     }
     case 'homes': return v.length === 4 && routeUnique(v.filter(i => i !== -1), 4);
     case 'plan': return v.length >= 9 && routeUnique(v.slice(0, 9).filter(i => i !== -1), m.places.length)
@@ -102,11 +106,13 @@ export function routeMove(tool: RouteTool, v: number[], input: number[]): number
       if (input.length !== 2 || !routeIn(a, m.points.length) || !routeIn(b, m.points.length) || a === b) return;
       next = routeToggle(v, Math.min(a, b) * m.points.length + Math.max(a, b));
       break;
-    case 'split':
-      if (single && routeIn(a, 4)) next = [-1, 0, 0, ...routeToggle(v.slice(3), a)];
-      else if (input.length === 3 && routeIn(a, 8)) next = [a, b, c, ...v.slice(3)];
+    case 'split': {
+      const { cols, rows } = m.grid ?? legacyRouteGrid;
+      if (single && routeIn(a, cols + rows - 2)) next = [-1, 0, 0, ...routeToggle(v.slice(3), a)];
+      else if (input.length === 3 && routeIn(a, cols * rows)) next = [a, b, c, ...v.slice(3)];
       else return;
       break;
+    }
     case 'plan':
     case 'homes': {
       if (m.kind === 'plan' && single) {
@@ -169,11 +175,13 @@ export function routeWords(tool: RouteTool, v: number[], input?: number[]): stri
         + '共' + v.length + '条' + (v.length ? '（' + v.slice(-8).map(name).join('、') + '）' : '');
     }
     case 'split': {
+      const { cols } = m.grid ?? legacyRouteGrid;
+      const name = (i: number) => i < cols - 1 ? '左起第' + (i + 1) + '条竖线' : '上起第' + (i + 2 - cols) + '条横线';
       const cuts = v.slice(3);
-      const action = input?.length === 1 ? (cuts.includes(input[0]) ? '添了' : '擦掉') + routeCuts[input[0]] + '，' : '';
-      const lines = cuts.length ? cuts.map(i => routeCuts[i]).join('、') : '还没分割';
+      const action = input?.length === 1 ? (cuts.includes(input[0]) ? '添了' : '擦掉') + name(input[0]) + '，' : '';
+      const lines = cuts.length ? cuts.map(name).join('、') : '还没分割';
       if (v[0] === -1) return action + lines;
-      const { x, y, w, h } = routePiece(cuts, v[0]);
+      const { x, y, w, h } = routePiece(cuts, v[0], m.grid);
       return lines + '，拿第' + (x + 1) + '列第' + (y + 1) + '行起的' + w + '列' + h + '行小块叠到第' + (v[1] + 1)
         + '列第' + (v[2] + 1) + '行';
     }

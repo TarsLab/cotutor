@@ -3,9 +3,9 @@
  * 已完成的步骤只由题目和帧序号还原，翻回旧板书时不读孩子的答卷。
  */
 import type { Material } from '../../schema/book-exercise-material.ts';
-import { discCount, reviewCards, reviewParts } from '../../schema/book-review.ts';
+import { discCount } from '../../schema/book-review.ts';
 import {
-  factLayout, cardOrder, cardValues, cardX, cutLines, cutPoint, discX, type ReviewPicture,
+  factLayout, orderLayout, partitionLayout, discX, type ReviewPicture,
 } from '../../schema/book-review-steps.ts';
 import { ReviewStory } from './book-review-story.tsx';
 
@@ -73,65 +73,71 @@ function Discs({ index, step, fraction, material }: Progress & { material: Mater
   </>;
 }
 
-function Partition({ index, step, fraction }: Progress) {
-  const parts = reviewParts[index], lines = cutLines(parts), [x, y] = cutPoint(0, 0);
+function Partition({ index, step, fraction, operation }: Progress & Pick<Extract<ReviewPicture, { task: 'partition' }>, 'operation'>) {
+  const { cols, rows } = operation;
+  const { parts, lines, point, across, alternate, width, height } = partitionLayout(operation, index);
+  const [x, y] = point(0, 0), [right, bottom] = point(cols, rows);
   const done = step >= lines.length || step + fraction === lines.length;
-  const width = parts === 2 ? 220 : 110, height = parts === 8 ? 110 : 220;
+  const font = Math.min(37, width * .65, height * .7);
+  const scale = Math.min(200 / cols, 110 / rows);
   return <>
     {done && range(parts).map(i => {
-      const row = Math.floor(i / 4), col = i % 4;
+      const row = Math.floor(i / across), col = i % across;
       return <g key={i} transform={at(x + col * width, y + row * height)}>
         <rect width={width} height={height} fill={(row + col) % 2 ? mint : honey}/>
-        <text x={width / 2} y={height / 2 + 13} fill={ink} fontSize="37">{i + 1}</text>
+        <text x={width / 2} y={height / 2 + font * .35} fill={ink} fontSize={font}>{i + 1}</text>
       </g>;
     })}
-    <rect x={x} y={y} width="440" height="220" stroke="#219acf" strokeWidth="3" fill="none"/>
+    <rect x={x} y={y} width={right - x} height={bottom - y} stroke="#219acf" strokeWidth="3" fill="none"/>
     {lines.map(([[x, y], [a, b]], i) => {
       const t = step > i ? 1 : i === step ? Math.max(0, fraction) : 0;
       return <line key={i} x1={x} y1={y} x2={mix(x, a, t)} y2={mix(y, b, t)} stroke={green} strokeWidth="5"/>;
     })}
-    {[0, 1, 2].flatMap(r => range(5).map(c => {
-      const [cx, cy] = cutPoint(c, r);
-      return r === 1 && c > 0 && c < 4 ? null : <circle key={r * 5 + c} cx={cx} cy={cy} r="7" fill="#168fc3"/>;
+    {range(rows + 1).flatMap(r => range(cols + 1).map(c => {
+      if (r && r < rows && c && c < cols) return null;
+      const [cx, cy] = point(c, r);
+      return <circle key={r * (cols + 1) + c} cx={cx} cy={cy} r="7" fill="#168fc3"/>;
     }))}
-    {!done || parts === 8 ? <g fill={ink} fontSize="36">
+    {!done || !alternate ? <g fill={ink} fontSize="36">
       <text x="650" y="148">平均分成</text><text x="650" y="211" fill={green}>{parts} 个</text>
     </g> : <g stroke={green} strokeWidth="3">
-      <rect x="560" y="130" width="200" height="100" fill={mint}/>
-      <path d="M560 180H760" />
-      {parts === 4 && <path d="M660 130V230"/>}
+      {range(parts).map(i => {
+        const w = cols * scale / alternate.across, h = rows * scale / alternate.down;
+        return <rect key={i} x={660 - cols * scale / 2 + (i % alternate.across) * w}
+          y={180 - rows * scale / 2 + Math.floor(i / alternate.across) * h} width={w} height={h} fill={mint}/>;
+      })}
       <text x="660" y="102" fill={ink} stroke="none" fontSize="28">也能这样分</text>
     </g>}
   </>;
 }
 
-function Card({ id, lit, result }: { id: number; lit: boolean; result: boolean }) {
-  return <>
+function Order({ index, step, fraction, operation }: Progress & Pick<Extract<ReviewPicture, { task: 'order' }>, 'operation'>) {
+  const { cards, direction } = operation;
+  const { order, values, x, gap } = orderLayout(operation);
+  const rank = index - cards.length, now = rank < 0 ? index : order[rank];
+  const t = step ? 1 : Math.max(0, fraction), moving = t > 0 && rank >= 0;
+  const scale = 'scale(' + gap / 112 + ')';
+  const card = (id: number, lit: boolean, result = true) => <g transform={scale}>
     <rect x="-45" y="-51" width="90" height="102" rx="12" fill={lit ? honey : mint}
       stroke={lit ? '#e79740' : '#86c7b9'} strokeWidth="2"/>
-    <text y={result ? -9 : 10} fill={ink} fontSize="27">{reviewCards[id]}</text>
-    {result && <text y="34" fill={lit ? warm : green} fontSize="34">{cardValues[id]}</text>}
-  </>;
-}
-
-function Order({ index, step, fraction }: Progress) {
-  const rank = index - reviewCards.length, now = rank < 0 ? index : cardOrder[rank];
-  const t = step ? 1 : Math.max(0, fraction), moving = t > 0 && rank >= 0;
+    <text y={result ? -9 : 10} fill={ink} fontSize={cards[id].length > 4 ? 23 : 27}>{cards[id]}</text>
+    {result && <text y="34" fill={lit ? warm : green} fontSize="34">{values[id]}</text>}
+  </g>;
   return <>
-    {reviewCards.map((_, i) => <g key={i} transform={at(cardX(i), 60)}>
-      {rank > cardOrder.indexOf(i) || moving && i === now ?
-        <rect x="-45" y="-51" width="90" height="102" rx="12" fill="#eff4f3"/> :
-        <Card id={i} result={index > i || index === i && t > 0} lit={i === now}/>}
+    {cards.map((_, i) => <g key={i} transform={at(x(i), 60)}>
+      {rank > order.indexOf(i) || moving && i === now ?
+        <rect transform={scale} x="-45" y="-51" width="90" height="102" rx="12" fill="#eff4f3"/> :
+        card(i, i === now, index > i || index === i && t > 0)}
     </g>)}
     {rank < 0 ? <g fill={green} fontSize="50">
-      <text x="400" y="243">{reviewCards[index]} = {step ? cardValues[index] : '□'}</text>
+      <text x="400" y="243">{cards[index]} = {step ? values[index] : '□'}</text>
     </g> : <>
-      {cardOrder.map((id, i) => <g key={id} transform={at(cardX(i), 247)}>
-        <path d="M-43 56H43" stroke={i === rank ? green : '#67888b'} strokeWidth="3"/>
-        {i > 0 && <text x="-56" y="7" fill={ink} fontSize="22">&lt;</text>}
-        {i < rank && <Card id={id} result lit={false}/>}
+      {order.map((id, i) => <g key={id} transform={at(x(i), 247)}>
+        <path transform={scale} d="M-43 56H43" stroke={i === rank ? green : '#67888b'} strokeWidth="3"/>
+        {i > 0 && <text transform={scale} x="-56" y="7" fill={ink} fontSize="22">{direction === 'ascending' ? '<' : '>'}</text>}
+        {i < rank && card(id, false)}
       </g>)}
-      {moving && <g transform={at(mix(cardX(now), cardX(rank), t), mix(60, 247, t))}><Card id={now} result lit/></g>}
+      {moving && <g transform={at(mix(x(now), x(rank), t), mix(60, 247, t))}>{card(now, true)}</g>}
     </>}
   </>;
 }
@@ -141,7 +147,7 @@ export function ReviewIllustration({ picture, step, fraction }: { picture: Revie
   const progress = { index, step, fraction };
   if (task === 'facts') return <Facts {...progress} material={picture.material}/>;
   if (task === 'discs') return <Discs {...progress} material={picture.material}/>;
-  if (task === 'partition') return <Partition {...progress}/>;
-  if (task === 'order') return <Order {...progress}/>;
+  if (task === 'partition') return <Partition {...progress} operation={picture.operation}/>;
+  if (task === 'order') return <Order {...progress} operation={picture.operation}/>;
   return <ReviewStory picture={picture} {...progress}/>;
 }

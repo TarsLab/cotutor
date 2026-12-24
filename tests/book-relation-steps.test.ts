@@ -9,7 +9,7 @@ import { relationLayout } from '../src/schema/book-relations.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { layoutProblem, renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { dotCenter, groupCenter, reflectionEntries, reflectionRows, relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
+import { groupCenter, relationLayoutSteps } from '../src/schema/book-relation-steps.ts';
 import { legacyVariant } from './_book-layout.ts';
 import { pageParts, pageZones } from '../src/schema/book-squares.ts';
 
@@ -59,7 +59,7 @@ for (const zone of [43, 44, 45, 54, 72, 99, 100].flatMap(n => pageZones(n + 5)))
 const stationery: RelationPlan = {
   ...relationPlan('99-3')!, page: 555, starts: [0, 1, 4, 5, 6, 7, 10, 11, 14],
   model: { kind: 'shop', items: [['钢笔', 6], ['铅笔', 3], ['练习本', 4]], first: 3, second: 2,
-    equivalent: '书包', units: { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'], 书包: ['只'] } },
+    equivalent: '书包', example: 6, units: { 钢笔: ['支'], 铅笔: ['支', '枝'], 练习本: ['本'], 书包: ['只'] } },
 };
 const exchange = relationLayoutSteps(stationery, 6);
 const entry: LessonEntry = {
@@ -104,7 +104,7 @@ assert.match(demo('45-2', 1)[1], /3 个/);
 assert.deepEqual(frames('45-3', 1)[1].counts, ['四元', '八元', '十二元']);
 assert.deepEqual(shown('45-4', 2), []);
 assert.deepEqual([0, 1, 2, 3].map(i => demo('45-5', i)[0]), ['3 × 4 = 12', '4 × 3 = 12', '12 ÷ 3 = 4', '12 ÷ 4 = 3']);
-assert.deepEqual(frames('45-5', 0)[0].action, { gesture: 'swipe', from: dotCenter(0, 0), to: dotCenter(0, 3) });
+assert.deepEqual(frames('45-5', 0)[0].action, { gesture: 'swipe', from: [235, 81], to: [565, 81] });
 for (const i of [0, 1, 2, 3]) assert.equal(frames('45-5', i).at(-2)!.counts?.length, i % 2 ? 3 : 4);
 
 const prices = frames('99-1', 3)[1];
@@ -113,7 +113,7 @@ assert.deepEqual(prices.picture.bands[1].groups.map(g => g.size), [4, 4, 4], '�
 assert.deepEqual(prices.counts, ['二十元', '十二元', '十六元']);
 assert.deepEqual(shown('99-1', 0), []);
 assert.equal(shown('99-1', 3)?.length, 4);
-const variant = legacyVariant({ ...relationPlan('99-1')!, model: { kind: 'compare', packs: [[2, 4], [1, 3]], buy: 6 } }, 2);
+const variant = legacyVariant({ ...relationPlan('99-1')!, model: { kind: 'compare', item: '袜子', units: ['双'], packs: [[2, 4], [1, 3]], buy: 6 } }, 2);
 assert.deepEqual(variant[1].counts, ['十二元', '十八元']);
 assert.equal(variant.at(-1)?.demo?.at(-1), '2 双装最便宜。');
 assert.deepEqual(pageParts('99-2').map((_, i) => shown('99-2', i)?.length), [0, 0, 0, 1, 0, 1]);
@@ -125,7 +125,7 @@ assert.deepEqual(shown('99-3', 8), []);
 for (const [zone, subject] of [['54-2', 'campus'], ['72-2', 'body']] as const) {
   const { model } = relationPlan(zone)!;
   assert.ok(model.kind === 'reflection' && model.subject === subject);
-  const entries = reflectionEntries(model), parts = pageParts(zone);
+  const entries = model.rows, parts = pageParts(zone);
   assert.equal(entries.length, 6);
   assert.equal(parts.length, entries.length + 1);
   for (const [i, part] of parts.entries()) {
@@ -141,6 +141,9 @@ for (const [zone, subject] of [['54-2', 'campus'], ['72-2', 'body']] as const) {
 assert.match(frames('72-2', 2)[0].title, /身体尺/);
 assert.match(frames('72-2', 3)[0].title, /测量数据/);
 const reflection = pageParts('100-1');
+const semester = relationPlan('100-1')!.model;
+assert.ok(semester.kind === 'reflection');
+const reflectionRows = semester.rows.slice(0, -2).map(r => r.label);
 assert.equal(reflectionRows.length, 9);
 assert.equal(reflection.length, reflectionRows.length + 3);
 for (const [i, part] of reflection.entries()) {
@@ -153,12 +156,12 @@ for (const [i, part] of reflection.entries()) {
 }
 assert.equal(new Set(reflection.map((_, i) => frames('100-1', i)[0].caption)).size, reflection.length);
 
-// 把同一套成长档案入口放到另一页，再换掉活动主题。行数、位置和跟学只由主题决定。
+// 把同一套成长档案入口放到另一页，再换掉活动主题。行数、位置和跟学由每一份题稿决定。
 const report = relationPlan('54-2')!;
 for (const zone of ['54-2', '72-2', '100-1']) {
   const { model, fields, starts } = relationPlan(zone)!;
   assert.ok(model.kind === 'reflection');
-  const entries = reflectionEntries(model);
+  const entries = model.rows;
   const moved = { ...report, page: 999, model, fields, starts };
   assert.deepEqual(relationLayout(model), { rows: [], fields, printed: [] });
   assert.equal(entries.length + 1, starts.length);

@@ -46,8 +46,7 @@ export function checkWord(plan: WordPlan, cells: string[], raw: (string | undefi
   const { expect, formula, finish } = rowChecks(cells, raw);
   const models = expressions(plan);
   for (const [i, row] of wordWork(plan).entries()) {
-    const unit = row.unit === '个图案' ? '个|个图案' : row.unit;
-    formula(i, row.result, unit, s => models[i].includes(s), plan.model === 'pots' && i === 1);
+    formula(i, row.result, row.units.join('|'), s => models[i].includes(s), plan.model === 'pots' && i === 1);
     expect(i + 2, row.result);
   }
   return finish();

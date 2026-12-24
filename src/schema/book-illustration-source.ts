@@ -12,6 +12,7 @@ import { publicSorting } from './book-sorting-source.ts';
 import { publicSharing } from './book-sharing-source.ts';
 import { publicTimes } from './book-times-source.ts';
 import { publicPractice } from './book-practice-source.ts';
+import { publicRelation, publicWord } from './book-relation-demos.ts';
 import { publicReview } from './book-review-source.ts';
 import { checkTrackDemos } from './book-exercise-material.ts';
 import { publicReasoning } from './book-reasoning.ts';
@@ -26,6 +27,8 @@ export function publicActivity(a: GuideActivity, script: BookExplanation) {
   if (a.layout === 'sharingLesson') return publicSharing(a, script);
   if (a.layout === 'timesLesson') return publicTimes(a, script);
   if (a.layout === 'practice') return publicPractice(a, script);
+  if (a.layout === 'word') return publicWord(a, script);
+  if (a.layout === 'relations') return publicRelation(a, script);
   if (a.layout === 'review') return publicReview(a, script);
   if (a.layout === 'tracks') return a.material && checkTrackDemos(a.material, script) ? { ...a, material: a.material } : undefined;
   if (a.layout === 'reasoning') return publicReasoning(a, script);

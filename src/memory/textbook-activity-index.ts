@@ -16,6 +16,7 @@ import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
+  if (a.layout === 'relations' || a.layout === 'word' || a.layout === 'review' && (a.task === 'partition' || a.task === 'order')) return 50;
   if (a.layout === 'study' || a.layout === 'connections') return 49;
   if (a.layout === 'lengthLesson') return 48;
   if (a.layout === 'campus') return 47;
@@ -52,6 +53,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const source = publicActivity(normalized, script);
   if (!source) throw new Error(q.id + (normalized.layout === 'illustration'
     ? '：原图教具与题型不符，请检查圈数、分组和方格形状'
+    : normalized.layout === 'relations' || normalized.layout === 'word' ? '：数量关系、物品、单位与主讲或跟学示范不符'
     : normalized.layout === 'study' || normalized.layout === 'connections' ? '：复习题面与选格、主讲或跟学示范不符'
     : normalized.layout === 'lengthLesson' ? '：长度题面与刻度、实物、主讲或跟学示范不符'
     : normalized.layout === 'campus' ? '：校园题面与方位、选项、主讲或跟学示范不符'

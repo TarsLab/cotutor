@@ -36,7 +36,7 @@ export function questionName(zone: string) {
   const plan = p?.layout === 'custom' ? undefined : p;
   if (plan?.layout === 'relations' && plan.model.kind === 'contrast') return '想一想';
   if (plan?.layout === 'relations' && plan.model.kind === 'reflection')
-    return plan.model.subject ? '成长小档案' : '自我评价';
+    return plan.model.title;
   if ((plan?.layout === 'lengthLesson' || plan?.layout === 'campus') && plan.kind === 'column') return plan.method;
   if (plan?.layout === 'sorting' && 'title' in plan.material) return plan.material.title;
   if ((plan?.layout === 'timesLesson' || plan?.layout === 'sharingLesson' || plan?.layout === 'study' || plan?.layout === 'review' || plan?.layout === 'connections') && plan.kind === 'column') return plan.method;

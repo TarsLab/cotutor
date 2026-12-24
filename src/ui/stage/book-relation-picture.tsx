@@ -2,7 +2,7 @@
  * 数量关系的随手板书。每个框装一份，手指经过的每一份和配音共用同一组位置。
  * 点图从同一幅图里圈行或圈列，自评只翻开回忆卡，不替孩子涂花或写评语。
  */
-import { dotCenter, groupCenter, type Bundle, type RelationPicture } from '../../schema/book-relation-steps.ts';
+import { dotGrid, groupCenter, type Bundle, type RelationPicture } from '../../schema/book-relation-steps.ts';
 
 const ink = '#154450', teal = '#0b7d70', tint = '#d6f3e9', amber = '#b24b0a', gold = '#ffebbb';
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -70,7 +70,7 @@ function Unit({ item }: { item: string }) {
       <path d="M-22 0Q-25 -13 -10 -12Q0 -25 10 -12Q25 -13 22 0Z" fill="#ffaaba"/>
       <circle cy="-18" r="6" fill="#d9473f"/>
     </>;
-    default: return <text y="8" fontSize="24" fill={ink}>{item.slice(0, 2)}</text>;
+    default: return <text y="7" fontSize={Math.min(24, 54 / item.length)} fill={ink}>{item}</text>;
   }
 }
 
@@ -93,7 +93,7 @@ function Pack({ group, width, compact, active, alt }: {
     <rect x={4 - width / 2} y={-h / 2} width={width - 8} height={h} fill={fill}
       stroke={active ? color : '#b2c9cc'} strokeWidth="3" rx={18}/>
     {vertical && <path d={'M0 ' + (5 - h / 2) + 'V' + (h / 2 - 5)} stroke="#c24231" strokeWidth="3"/>}
-    {holder ? <g transform={'scale(' + Math.min((width - 20) / 96, (h - 12) / 110) + ')'}>
+    {holder ? <g transform={'scale(' + Math.min((width - 20) / Math.max(96, 18 * size), (h - 12) / 110) + ')'}>
       {range(size).map(i => <g key={i} transform={at((i - (size - 1) / 2) * 18, -23)}>
         <path d="M-6 33V-18L0 -31L6 -18V33Z" fill="#ffcf57" stroke="#925121" strokeWidth="2"/>
         <path d="M-3 -24L0 -31L3 -24Z" fill={ink}/>
@@ -127,16 +127,20 @@ function Diagram({ picture, step, fraction }: { picture: Extract<RelationPicture
   })}</>;
 }
 
-function Grid({ columns, drawing, fraction }: { columns: boolean; drawing: boolean; fraction: number }) {
-  const total = columns ? 4 : 3, marked = lit(fraction, total);
+function Grid({ picture, drawing, fraction }: {
+  picture: Extract<RelationPicture, { display: 'grid' }>; drawing: boolean; fraction: number;
+}) {
+  const { columns, cols, rows } = picture, { dx, dy, point } = dotGrid(picture);
+  const total = columns ? cols : rows, marked = lit(fraction, total);
+  const w = (columns ? .8 : cols - .2) * dx, h = (columns ? rows - .2 : .86) * dy;
   return <>
-    {!drawing && range(marked).map(i => <g key={i} transform={at(...dotCenter(columns ? 1 : i, columns ? i : 1.5))}>
-      <rect x={columns ? -44 : -209} y={columns ? -127 : -39} width={columns ? 88 : 418} height={columns ? 254 : 78}
-        rx="36" fill={columns ? tint : gold} stroke={columns ? teal : amber} strokeWidth="3"/>
-      <text x={columns ? 0 : 245} y={columns ? 160 : 11} fill={ink}>{i + 1}</text>
+    {!drawing && range(marked).map(i => <g key={i} transform={at(...point(columns ? (rows - 1) / 2 : i, columns ? i : (cols - 1) / 2))}>
+      <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={Math.min(w / 2, h / 2, 36)}
+        fill={columns ? tint : gold} stroke={columns ? teal : amber} strokeWidth="3"/>
+      <text x={columns ? 0 : w / 2 + 36} y={columns ? h / 2 + 30 : 10} fill={ink} fontSize={Math.min(32, dy * .86)}>{i + 1}</text>
     </g>)}
-    {range(3).map(row => range(4).map(col => <circle key={row * 4 + col}
-      transform={at(...dotCenter(row, col))} r="19" fill={drawing && (row || col >= marked) ? '#e1e7e6' : ink}/>))}
+    {range(rows).map(row => range(cols).map(col => <circle key={row * cols + col}
+      transform={at(...point(row, col))} r={Math.min(19, dx * .28, dy * .28)} fill={drawing && (row || col >= marked) ? '#e1e7e6' : ink}/>))}
   </>;
 }
 
@@ -144,7 +148,7 @@ export function RelationIllustration({ picture, step, fraction, demo }: {
   picture: RelationPicture; step: number; fraction: number; demo: boolean;
 }) {
   if (picture.display === 'groups') return <Diagram picture={picture} step={step} fraction={fraction}/>;
-  if (picture.display === 'grid') return <Grid columns={picture.columns} drawing={!picture.index && !step} fraction={demo ? 1 : fraction}/>;
+  if (picture.display === 'grid') return <Grid picture={picture} drawing={!picture.index && !step} fraction={demo ? 1 : fraction}/>;
   const open = demo || fraction === 1;
   return <g transform="translate(400 166)">
     <rect x="-306" y="-105" width="612" height="210" rx="24" fill={open ? '#fff8e6' : tint} stroke={open ? '#e8bd63' : teal} strokeWidth="3"/>

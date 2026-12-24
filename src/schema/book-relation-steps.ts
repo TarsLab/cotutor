@@ -8,14 +8,12 @@ import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { swipe, tap, type Point } from './book-lesson-story.ts';
 import { comparePacks, type RelationModel } from './book-relations.ts';
 
-export { reflectionEntries, reflectionRows } from './book-relations.ts';
-
 type Model<K extends RelationModel['kind']> = Extract<RelationModel, { kind: K }>;
 export type Bundle = { item: string; size: number; label?: string };
 type Band = { label: string; groups: Bundle[] };
 export type RelationPicture = { kind: 'relations'; index: number } & (
   | { display: 'groups'; bands: Band[] }
-  | { display: 'grid'; columns: boolean }
+  | { display: 'grid'; columns: boolean; rows: number; cols: number }
   | { display: 'memory'; thought: string }
 );
 
@@ -47,22 +45,22 @@ function groups(index: number) {
   return { line, finish };
 }
 
-function compare({ packs, buy }: Model<'compare'>, index: number) {
+function compare({ packs, buy, item, units: [unit] }: Model<'compare'>, index: number) {
   const { line, finish } = groups(index);
   const { totals } = comparePacks(packs, buy);
   if (buy && index === 0) {
-    line(packs.map(([size, price]) => ({ item: '袜子', size, label: price + ' 元' })));
+    line(packs.map(([size, price]) => ({ item, size, label: price + ' 元' })));
     return finish();
   }
   const last = index === packs.length;
   if (!buy && last) {
-    line(totals.map((price, i) => ({ item: '袜子', size: 1, label: packs[i][0] + ' 双装，每双 ' + price + ' 元' })));
+    line(totals.map((price, i) => ({ item, size: 1, label: packs[i][0] + ' ' + unit + '装，每' + unit + ' ' + price + ' 元' })));
   } else if (!buy) {
-    line(repeat(packs[index][0], '袜子'));
+    line(repeat(packs[index][0], item));
   } else {
     const [size, price] = packs[index - 1], n = buy / size;
-    line(repeat(n, '袜子', size, price + ' 元'), n > 1);
-    if (last) line(packs.map(([k], i) => ({ item: '袜子', size: buy, label: k + ' 双装，' + totals[i] + ' 元' })));
+    line(repeat(n, item, size, price + ' 元'), n > 1);
+    if (last) line(packs.map(([k], i) => ({ item, size: buy, label: k + ' ' + unit + '装，' + totals[i] + ' 元' })));
   }
   return finish(2);
 }
@@ -76,17 +74,17 @@ function ask({ item, total, count, more }: Model<'ask'>, index: number) {
   return finish();
 }
 
-function shop({ items, first, second, equivalent }: Model<'shop'>, index: number) {
+function shop({ items, first, second, equivalent, example }: Model<'shop'>, index: number) {
   const { line, finish } = groups(index);
   function priced(i: number, amount: number) {
     const [item, price] = items[i];
     return repeat(amount, item, 1, price + ' 元');
   }
   if (!equivalent) {
-    line(priced(index, index === 0 ? first : second / items[index][1]));
+    line(priced(index, index === 0 ? first : (index === 1 ? second : example) / items[index][1]));
     return finish(index === 1 ? 1 : 2);
   }
-  // 价签入口只看一件。等价的两问用上下两排对照，最后自编题示范买六件。
+  // 价签入口只看一件。等价的两问用上下两排对照，自编题的示例数量只用于示范。
   switch (index) {
     case 0:
       line([...items.map(([item, price]) => ({ item, size: 1, label: price + ' 元' })),
@@ -101,31 +99,24 @@ function shop({ items, first, second, equivalent }: Model<'shop'>, index: number
       line(repeat(second, items[1][0]));
       line(repeat(1, equivalent), false);
       return finish(index === 5 ? 1 : 2);
-    default: line(priced(2, 6));
+    default: line(priced(2, example));
   }
   return finish(2);
 }
 
-// 点开回忆卡才出现的卡面，题号和每一行各有一张。讲词、提问和示范由本行的跟学稿提供。
-const cards = {
-  campus: ['我当小导游', '我带上了……', '我说的第一句话', '我想知道……', '我发现……', '我试了这个办法', '我们一起……'],
-  body: ['我量了……', '我想知道……', '我用……来量', '我发现……', '我们一起……', '我又看了看……', '我准备了……'],
-  semester: ['翻开记忆', '一道想通的题', '一排排座位', '停一停，换个办法', '我试着画了一行点', '我想再问一句',
-    '我又读了一遍题', '我来讲讲', '我听到的是……', '一个人数，一个人记', '下次想试试', '下次算完，我再读一遍题'],
-};
-
-function reflection({ subject }: Model<'reflection'>, index: number) {
-  const thought = cards[subject ?? 'semester'][index];
+// 回忆卡只在点开后出现。开场和各行分别取题稿里的卡面。
+function reflection({ opening, rows }: Model<'reflection'>, index: number) {
+  const thought = index ? rows[index - 1].thought : opening;
   const plan = layout({ kind: 'relations', index, display: 'memory', thought });
   plan.add('ready', tap(400, 166));
   plan.show();
   return plan;
 }
 
-function divide({ item, total, parts }: Model<'divide'>, index: number) {
+function divide({ item, total, parts, mode }: Model<'divide'>, index: number) {
   const { line, finish } = groups(index);
   const each = total / parts;
-  if (item === '拖把') {
+  if (mode === 'share') {
     line(repeat(each, item, parts));
     if (index === 1) line(repeat(parts, item));
     return finish(2);
@@ -136,20 +127,18 @@ function divide({ item, total, parts }: Model<'divide'>, index: number) {
 
 function equalGroups(model: Model<'family' | 'brushes'>, index: number) {
   const { line, finish } = groups(index);
-  const pendants = model.kind === 'family';
-  const [size, n] = pendants ? [model.each, model.groups] : [5, 6];
-  const item = pendants ? '葫芦' : '笔';
+  const { each: size, groups: n, item } = model;
   if (index === 0) line(repeat(size, item));
-  if (pendants || index > 0) line(repeat(n, item, size));
+  if (model.kind === 'family' || index > 0) line(repeat(n, item, size));
   if (index === 2) line(repeat(size, item));
   return finish();
 }
 
-function rules({ expressions }: Model<'rules'>, index: number) {
+function rules({ expressions, examples: [example] }: Model<'rules'>, index: number) {
   const { line, finish } = groups(index);
   if (index === expressions.length) {
-    line(repeat(1, '点', 2), false);
-    line(repeat(2, '点'));
+    line(repeat(1, '点', example), false);
+    line(repeat(example, '点'));
     return finish(2);
   }
   const { b, result } = parseArithmetic(expressions[index])!;
@@ -157,28 +146,31 @@ function rules({ expressions }: Model<'rules'>, index: number) {
   return finish();
 }
 
-function split({ total, parts }: Model<'split'>, index: number) {
+function split({ total, parts, token, units: [unit] }: Model<'split'>, index: number) {
   const { line, finish } = groups(index);
-  line(repeat(parts, '一段', 1, '？元'));
-  if (index) line(repeat(parts, '钱', total / parts));
+  line(repeat(parts, '一段', 1, '？' + unit));
+  if (index) line(repeat(parts, token, total / parts));
   return finish();
 }
 
-function contrast(index: number) {
+function contrast({ item, total, parts }: Model<'contrast'>, index: number) {
   const { line, finish } = groups(index);
-  line(repeat(3, '水杯', 1, '？元'));
-  line(repeat(3, '水杯', 1, '5 元'));
+  line(repeat(parts, item, 1, '？元'));
+  line(repeat(parts, item, 1, total / parts + ' 元'));
   return finish(index ? 2 : 1);
 }
 
-export function dotCenter(row: number, col: number): Point {
-  return [235 + col * 110, 81 + row * 91];
+export function dotGrid({ rows, cols }: { rows: number; cols: number }) {
+  const dx = Math.min(110, 594 / cols), dy = Math.min(91, 273 / rows);
+  const point = (row: number, col: number): Point => [400 + (col - (cols - 1) / 2) * dx, 172 + (row - (rows - 1) / 2) * dy];
+  return { point, dx, dy };
 }
-function draw(index: number) {
-  const columns = index % 2 === 0;
-  const plan = layout({ kind: 'relations', index, display: 'grid', columns });
-  if (!index) plan.add('move', swipe(dotCenter(0, 0), dotCenter(0, 3)));
-  plan.add('count', columns ? swipe(dotCenter(1, 0), dotCenter(1, 3)) : swipe(dotCenter(0, 1.5), dotCenter(2, 1.5)), columns ? 4 : 3);
+function draw({ cols, rows }: Model<'draw'>, index: number) {
+  const columns = index % 2 === 0, { point } = dotGrid({ cols, rows });
+  const plan = layout({ kind: 'relations', index, display: 'grid', columns, cols, rows });
+  const x = (cols - 1) / 2, y = (rows - 1) / 2;
+  if (!index) plan.add('move', swipe(point(0, 0), point(0, cols - 1)));
+  plan.add('count', columns ? swipe(point(y, 0), point(y, cols - 1)) : swipe(point(0, x), point(rows - 1, x)), columns ? cols : rows);
   plan.show();
   return plan;
 }
@@ -191,9 +183,9 @@ export function relationLayoutSteps({ model }: RelationPlan, index: number): Les
     case 'reflection': return reflection(model, index);
     case 'divide': return divide(model, index);
     case 'brushes': case 'family': return equalGroups(model, index);
-    case 'contrast': return contrast(index);
+    case 'contrast': return contrast(model, index);
     case 'rules': return rules(model, index);
     case 'split': return split(model, index);
-    case 'draw': return draw(index);
+    case 'draw': return draw(model, index);
   }
 }

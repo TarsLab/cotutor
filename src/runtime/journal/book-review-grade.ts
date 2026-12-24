@@ -22,7 +22,7 @@ function examples(p: ReviewQuestion) {
       return [each + '×' + m.sets + '+' + m.extra + '=' + total, String(total)];
     }
     case 'partition': return op?.kind === 'partition' ? op.parts.map(String) : [];
-    case 'order': return op?.kind === 'order' ? orderedCards(op.cards) ?? [] : [];
+    case 'order': return op?.kind === 'order' ? orderedCards(op.cards, op.direction) ?? [] : [];
     case 'books': {
       const n = m.total / m.teams;
       return [div(m.total, m.teams), String(n), div(n, m.people), String(n / m.people)];

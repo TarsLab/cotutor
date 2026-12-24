@@ -2,6 +2,7 @@
  * 旧包的原图题和口诀题缺少部分参数。仅在装入旧包时补齐原有公开题面，
  * 不借用新索引里的参数，避免更新题面后把旧版误判为兼容。新题只写逐题稿。
  */
+import { legacyRelation } from './book-relation-source.ts';
 import { activities } from './book-activity-data.ts';
 import { GuideActivitySchema, type GuideActivity } from './book-activity-source.ts';
 
@@ -49,6 +50,23 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (activity.layout === 'word' && !activity.material && old?.layout === 'word' && activity.model === old.model)
+    return { ...activity, material: old.material };
+  if (activity.layout === 'relations' && old?.layout === 'relations' && activity.model.kind === old.model.kind &&
+      legacyRelation.safeParse(activity.model).success) {
+    const m = activity.model;
+    const model = m.kind === 'shop' && !m.equivalent
+      ? { ...old.model, ...m, example: m.second } : { ...old.model, ...m };
+    const merged = GuideActivitySchema.safeParse({ ...activity, model });
+    return merged.success ? merged.data : activity;
+  }
+  if (activity.layout === 'review' && old?.layout === 'review' && activity.task === old.task) {
+    const op = activity.operation;
+    if (op?.kind === 'partition' && old.task === 'partition' && !op.boxes)
+      return { ...activity, operation: { ...op, boxes: old.operation.boxes } };
+    if (op?.kind === 'order' && old.task === 'order' && !op.direction)
+      return { ...activity, operation: { ...op, direction: old.operation.direction } };
+  }
   if ((activity.layout === 'study' || activity.layout === 'connections') && !activity.material &&
       old?.layout === activity.layout && old.task === activity.task) return { ...activity, material: old.material };
   if (activity.layout === 'lengthLesson' && !activity.material && !activity.distanceKey &&

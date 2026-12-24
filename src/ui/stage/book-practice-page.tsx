@@ -7,7 +7,6 @@ import { pageTool } from '../../schema/book-page-steps.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { distanceMove, operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondEntries, pondLine } from '../../schema/book-track-steps.ts';
-import { reflectionEntries } from '../../schema/book-relation-steps.ts';
 import { usesFullPaper, sharingOperation, relationPlan, practicePlan, connectionPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
@@ -89,7 +88,7 @@ export function PageMarks({ questions, ink, written, earned, onLearn, onWrite }:
       const model = relationPlan(zone)?.model;
       if (model?.kind !== 'reflection') return null;
       // 在页边选行，不挡原书右侧涂花和下方自由书写。题号与各行都可单独收起。
-      return reflectionEntries(model).map(({ label, y }, i) =>
+      return model.rows.map(({ label, y }, i) =>
         <button key={zone + '/' + i} type="button" className="bk-reflection-row" data-row={i}
           style={{ top: area.top + area.sy * y }}
           aria-label={label + '，想一想'} onPointerDown={e => e.stopPropagation()}
@@ -131,13 +130,12 @@ function BookPartitions({ q, ink }: { q: Question; ink: BookInk['cells'] }) {
   const { top, sy } = q.area;
   const grid = operationFor(q.zone);
   if (grid?.kind !== 'partition') return null;
-  const boxes = [[169, 359], [443, 634], [717, 907]];
   return <svg aria-hidden="true" width="1000" height={1000 * sy} viewBox="0 0 1000 1000"
     preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top, pointerEvents: 'none' }}>
     {q.groups.flat().map((id, i) => {
-      const [left, right] = boxes[i];
+      const [left, upper, right, bottom] = grid.boxes[i];
       const x = (col: number) => left + (right - left) * col / grid.cols;
-      const y = (row: number) => 679 + 67 * row / grid.rows;
+      const y = (row: number) => upper + (bottom - upper) * row / grid.rows;
       return readCuts(ink[id], grid).map(([a,b,c,d], j) => <line key={id + '/' + j} data-cut={id}
         x1={x(a)} y1={y(b)} x2={x(c)} y2={y(d)} stroke="#165975" strokeWidth="2.5" strokeLinecap="round"
         vectorEffect="non-scaling-stroke"/>);

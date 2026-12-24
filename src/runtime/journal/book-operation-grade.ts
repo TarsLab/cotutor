@@ -2,13 +2,11 @@
  * 不用识图的操作答卷。按原题算出卡片的次序，按实际隔开的相邻格检查等分。
  * 分割线可倒着画，也可以分几次画完。相同面积的折角和多出的一截不能通过。
  */
-import { parseArithmetic } from '../../schema/book-arithmetic.ts';
+import { cardRanking } from '../../schema/book-review.ts';
 import { readCuts, type OperationInk } from '../../schema/book-operations.ts';
 
-export function orderedCards(cards: readonly string[]) {
-  const values = cards.map(card => parseArithmetic(card)?.result);
-  if (values.includes(undefined) || new Set(values).size !== cards.length) return;
-  return cards.slice().sort((a, b) => values[cards.indexOf(a)]! - values[cards.indexOf(b)]!);
+export function orderedCards(cards: readonly string[], direction: 'ascending' | 'descending' = 'ascending') {
+  return cardRanking(cards, direction)?.order.map(i => cards[i]);
 }
 
 export function congruentRectangles(grid: { rows: number; cols: number }, ink: OperationInk, parts: number) {

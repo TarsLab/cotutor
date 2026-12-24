@@ -2,12 +2,14 @@
  * 两问应用题的跟学、量的关系和答句。主讲与反查用 fields 区分哪一问，不把重复入口算成新一问。
  * 舞台按同一套坐标排实物、放指尖。独立作答只印答句的字，交卷时由家庭服务另核算式。
  */
+import type { GuideActivity } from './book-activity-source.ts';
 import type { WordPlan } from './book-activity.ts';
 import { layout } from './book-lesson-layout.ts';
 import { drag, swipe, tap } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
-type Given = Pick<WordPlan, 'model' | 'numbers'>;
+type Source = Extract<GuideActivity, { layout: 'word' }>;
+type Given = Pick<Source, 'model' | 'numbers'> & { material: NonNullable<Source['material']> };
 export type WordPicture = Given & { kind: 'word'; second: boolean };
 
 export const wordX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 700 / n;
@@ -19,17 +21,19 @@ export const capY = (rows: number, i: number) => 174 + (i - (rows - 1) / 2) * 28
 export const capX = (each: number, i: number) => 400 + (i - (each - 1) / 2) * Math.min(68, 560 / each);
 export const priceWidth = (price: number, more: number) => 538 * price / (price + more);
 
-function calculation(label: string, unit: string, a: number, op: '×' | '÷' | '+', b: number) {
-  const result = op === '×' ? a * b : op === '÷' ? a / b : a + b;
-  return { label, unit, result, formula: a + ' ' + op + ' ' + b + ' = ' + result };
-}
-
-export function wordWork({ model, numbers: [a, b, c] }: Given) {
+export function wordWork({ model, numbers: [a, b, c], material: m }: Given) {
+  function calculation(i: number, units: string[], x: number, op: '×' | '÷' | '+', y: number, unit = units[0]) {
+    const result = op === '×' ? x * y : op === '÷' ? x / y : x + y;
+    return { label: m.labels[i], unit, units, result, formula: x + ' ' + op + ' ' + y + ' = ' + result };
+  }
   switch (model) {
-    case 'pencils': return [calculation('一共有', '支', a, '×', b), calculation('每人分到', '支', a * b, '÷', c)];
-    case 'caps': return [calculation('可以做', '条', a, '÷', b), calculation('每条用', '个', a, '÷', c)];
-    case 'prices': return [calculation('一支铅笔', '元', a, '÷', b), calculation('一支中性笔', '元', a / b, '+', c)];
-    case 'pots': return [calculation('要摆', '个图案', a, '÷', b), calculation('最后用了', '盆', c, '×', a / b)];
+    case 'pencils': return [calculation(0, m.units, a, '×', b), calculation(1, m.units, a * b, '÷', c)];
+    case 'caps': return [calculation(0, [m.targetUnit], a, '÷', b), calculation(1, m.units, a, '÷', c)];
+    case 'prices': return [calculation(0, ['元'], a, '÷', b), calculation(1, ['元'], a / b, '+', c)];
+    case 'pots': {
+      const full = m.targetUnit + m.target;
+      return [calculation(0, [m.targetUnit, full], a, '÷', b, full), calculation(1, m.units, c, '×', a / b)];
+    }
   }
 }
 
@@ -77,8 +81,8 @@ function pots({ numbers: [total, before], second }: WordPicture, add: Add) {
 }
 
 const actions = { pencils, caps, prices, pots };
-export function wordLayoutSteps({ model, numbers, fields }: WordPlan, i: number) {
-  const picture: WordPicture = { kind: 'word', model, numbers, second: fields[i][0] === 1 };
+export function wordLayoutSteps({ model, numbers, fields, material }: WordPlan, i: number) {
+  const picture: WordPicture = { kind: 'word', model, numbers, material, second: fields[i][0] === 1 };
   const { frames, add, show } = layout(picture);
   actions[model](picture, add);
   show(picture.second ? 3 : 2);

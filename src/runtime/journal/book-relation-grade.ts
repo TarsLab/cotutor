@@ -3,7 +3,7 @@
  * 一幅图两道除法可以换位，但不能拼接不同次的答案。只提问题的横线不应凭印刷得数过关。
  */
 import type { RelationPlan } from '../../schema/book-activity.ts';
-import { comparePacks, shopUnits, type RelationModel } from '../../schema/book-relations.ts';
+import { comparePacks, type RelationModel } from '../../schema/book-relations.ts';
 import { num } from '../../schema/book-lesson-story.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
@@ -24,7 +24,7 @@ function samples(m: RelationModel): string[] {
       return [...totals, m.packs[best][0]].map(String);
     }
     case 'ask': {
-      const unit = m.unit ?? '个';
+      const unit = m.unit;
       return ['一' + unit + m.item + '多少钱', '买' + num(m.more) + unit + '这样的' + m.item + '要多少钱'];
     }
     case 'shop': {
@@ -35,15 +35,15 @@ function samples(m: RelationModel): string[] {
     case 'divide': {
       const { total, parts } = m;
       return [parts, total / parts].flatMap(n => [
-        ...(m.item === '水杯' ? [String(total), String(n)] : []), ...equation(total, '÷', n),
+        ...(m.mode === 'price' ? [String(total), String(n)] : []), ...equation(total, '÷', n),
       ]);
     }
-    case 'rules': return [...m.expressions.map(expr => String(evaluate(expr))), '2÷2=1', '2÷1=2', '3÷3=1', '3÷1=3'];
+    case 'rules': return [...m.expressions.map(expr => String(evaluate(expr))), ...m.examples.flatMap(n => [n + '÷' + n + '=1', n + '÷1=' + n])];
     case 'family': {
       const { each, groups } = m, total = each * groups;
       return [each, groups, total, total, each, groups, total, groups, each].map(String);
     }
-    case 'split': return [String(m.total), '÷', String(m.parts), String(m.total / m.parts), '元'];
+    case 'split': return [String(m.total), '÷', String(m.parts), String(m.total / m.parts), m.units[0]];
     case 'contrast': case 'reflection': case 'brushes': case 'draw': return [];
   }
 }
@@ -78,12 +78,12 @@ function checkFixed(m: RelationModel, index: number, cell: string, value: string
     return match[3] === (index % 2 ? match[1] : '1') ? correct() : fail('calculation');
   }
   let units: string[] = [];
-  if (m.kind === 'compare') units = index === m.packs.length ? ['双'] : money;
-  if (m.kind === 'split' && index === 4) return money.includes(value) ? correct() : fail('unit');
-  if (m.kind === 'shop') units = !m.equivalent && index >= 2 ? shopUnits(m, m.items[1][0]) : money;
-  if (m.kind === 'divide') units = m.item === '水杯'
-    ? (index === 1 || index >= 6 ? ['个', '只'] : money)
-    : (index < 2 ? ['班', '个班'] : ['个', '把']);
+  if (m.kind === 'compare') units = index === m.packs.length ? m.units : money;
+  if (m.kind === 'split' && index === 4) return m.units.includes(value) ? correct() : fail('unit');
+  if (m.kind === 'shop') units = !m.equivalent && index >= 2 ? m.units[m.items[1][0]] : money;
+  if (m.kind === 'divide') units = m.mode === 'price'
+    ? (index === 1 || index >= 6 ? m.units : money)
+    : (index < 2 ? m.groupUnits : m.units);
   if (expected.includes('=')) {
     const [model, result] = expected.split('=');
     const { formula, finish } = rowChecks([cell], [value]);
@@ -98,7 +98,7 @@ function checkFixed(m: RelationModel, index: number, cell: string, value: string
   return fail('retry');
 }
 
-function askProblem({ item, unit: piece = '个', total, count, more }: Extract<RelationModel, { kind: 'ask' }>): OpenProblem {
+function askProblem({ item, unit: piece, total, count, more }: Extract<RelationModel, { kind: 'ask' }>): OpenProblem {
   const price = total / count, first = total + '÷' + count;
   const stem = total + '元正好买' + count + piece + '同样的' + item + '。请为这个算式提出问题：';
   return {
@@ -120,9 +120,9 @@ function askProblem({ item, unit: piece = '个', total, count, more }: Extract<R
 function shopProblem(m: Extract<RelationModel, { kind: 'shop' }>, index: number): OpenProblem {
   const { items, first, second, equivalent } = m;
   const [[a], [b, price]] = items;
-  const units = items.map(([item]) => shopUnits(m, item));
+  const units = items.map(([item]) => m.units[item]);
   const tags = items.map(([item, n], i) => item + '每' + units[i][0] + n + '元').join('，');
-  const one = equivalent ? '一' + shopUnits(m, equivalent)[0] + equivalent : '';
+  const one = equivalent ? '一' + m.units[equivalent][0] + equivalent : '';
   const stem = tags + '。' + (equivalent
     ? second + units[1][0] + b + '的钱正好可以买' + one + '。另提一个用乘法解决的问题。'
     : '另提一个用除法解决的问题。');

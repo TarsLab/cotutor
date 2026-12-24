@@ -70,8 +70,8 @@ export function withMaterial<A extends { material?: unknown }, K extends keyof M
   if (materials[task].safeParse(a.material).success) return a as A & TaskMaterial<K>;
 }
 
-// 只比较示范板书中的数学内容。答句可自由润色，检查其中的数字，不把讲词编入教具。
-export type Demonstration = (string | number[] | null)[];
+// 示范板书核对完整算式，答句只对照数字和题目需要的量词、物品或形状，措辞由讲稿决定。
+export type Demonstration = (string | number[] | { numbers: number[]; terms: string[] } | null)[];
 export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demonstration | null)[]) {
   const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
   const entries = script.follow?.entries;
@@ -83,7 +83,9 @@ export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demon
       if (expected === null) return true;
       const actual = compact(lines[j]);
       if (typeof expected === 'string') return actual === compact(expected);
-      return lines[j].normalize('NFKC').match(/\d+/g)?.join() === expected.join();
+      if (!Array.isArray(expected) && !expected.terms.every(word => actual.includes(compact(word)))) return false;
+      const numbers = Array.isArray(expected) ? expected : expected.numbers;
+      return (lines[j].normalize('NFKC').match(/\d+/g) ?? []).join() === numbers.join();
     });
   }));
 }

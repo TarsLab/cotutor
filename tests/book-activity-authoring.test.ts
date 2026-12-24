@@ -53,6 +53,20 @@ bad.explanation.follow.entries[0].frames[1].gesture = 'tap';
 assert.throws(() => compile(bad), /76-1.6.*第 2 帧/);
 const built = compile(source);
 assert.equal(bookPlan(id), undefined);
+// 普通题也会检查圈画和摆放笔迹。两个不同题号不能让孩子写在同一格。
+function addNeighbor(name: string, field: string) {
+  const copy = structuredClone(built);
+  const q = JSON.parse(JSON.stringify(copy.pages[0].zones[0]), (_, value) => value === cell ? field : value);
+  q.id = name;
+  copy.pages[0].zones.push(q);
+  return activityIndex(copy, false);
+}
+assert.throws(() => addNeighbor('76-1-6', '另一空'), /同一个附卷格/);
+assert.throws(() => addNeighbor('另题', '76-1-6-圈画0'), /与附卷笔迹使用同一格/);
+assert.throws(() => addNeighbor('另题', cell), /同一个作答格/);
+assert.throws(() => addNeighbor('长'.repeat(41), '另一空'), /无法保存附卷笔迹/);
+assert.equal(addNeighbor('另题', '另一空').rows.size, 2);
+
 const zones = built.pages as ZonePage[], script = zones[0].zones[0].explanation!.follow!;
 const first = practiceSummary(zones);
 assert.deepEqual(first.practiceZones, [id]);

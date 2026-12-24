@@ -61,8 +61,8 @@ import { CELL_UNIT, HOMEWORK_TITLE, LESSON_INK_POINTS, PEN_ASKS, walkZones, type
 import { SquareLesson, SquareMedal } from './book-square-lesson.tsx';
 import type { FromStage as StageEvent } from './protocol.ts';
 import { pageTool } from '../../schema/book-page-steps.ts';
-import { illustrationInk, illustrationTask } from '../../schema/book-illustration.ts';
-import { decodeOral, lessonExtras, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
+import { illustrationInk } from '../../schema/book-illustration.ts';
+import { decodeOral, paperNotes, SQUARES_SOURCE, type BlankSize, type SquareProgress } from '../../schema/book-squares.ts';
 import { usePageGrades, pageHelp } from './book-square-grade.ts';
 import { productRows } from '../../schema/book-connections.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -1756,14 +1756,7 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
   const written = (zone: string) => {
     const q = questions.find(q => q.zone === zone);
     if (!q) return false;
-    const task = illustrationTask(zone);
-    const more = q.groups.flatMap((_, i) => lessonExtras(zone, i).slice(1));
-    if (task === 'keys' || task === 'grid') {
-      const { marks, work } = illustrationInk(zone);
-      more.push(...marks, work);
-    }
-    if (task === 'cake') more.push(illustrationInk(zone).question);
-    return [...more, ...q.groups.flat()].some(id => page?.kid.cells?.[id]?.length);
+    return [...paperNotes(zone), ...q.groups.flat()].some(id => page?.kid.cells?.[id]?.length);
   };
   // 手指轻点在等双击或等书页材料时，新的明确操作优先。
   const cancelBookTap = () => {

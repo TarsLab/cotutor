@@ -5,7 +5,8 @@
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
-import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
+import { illustrationNotes } from './book-illustration.ts';
+import { bookActivities, bookPlan as question, hasQuestionPair, logicalCells, type CompiledActivity } from './book-activity.ts';
 
 export const SQUARES_SOURCE = 'b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98';
 export const SQUARES_PAGE = 81;
@@ -131,6 +132,14 @@ export type SquareHelp = typeof SQUARE_HELP[number];
 // 附页按原题和作答组保存。重听示范不能覆盖孩子的摆法、圈画和演算。
 export function lessonExtras(zone: string, group: number, page = pageNumber(zone)) {
   return ['草稿', '圈画', '摆放'].map(part => page + '.' + zone.replaceAll('.', '-') + '-' + part + group);
+}
+
+/** 舞台判断是否已动笔、制稿核对同页冲突要用完全相同的格名。分物时每种分法各有一张摆放图。 */
+export function paperNotes(zone: string, plan: CompiledActivity | undefined = question(zone)) {
+  if (!plan) return [];
+  const special = plan.layout === 'illustration' ? illustrationNotes(zone, plan) : [];
+  const rows = plan.layout === 'share' ? plan.parts : plan.groups;
+  return special.concat(rows.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。

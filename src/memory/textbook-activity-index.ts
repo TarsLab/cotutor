@@ -6,23 +6,17 @@ import { isDeepStrictEqual } from 'node:util';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
 import type { CompiledActivity } from '../schema/book-activity.ts';
-import { illustrationNotes, type IllustrationPlan } from '../schema/book-illustration.ts';
 import { publicActivity } from '../schema/book-illustration-source.ts';
 import { normalizedActivity } from '../schema/book-illustration-legacy.ts';
 import { activities } from '../schema/book-activity-data.ts';
 import { followProblems } from '../schema/book-follow.ts';
-import { lessonExtras, SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 type Content = ZonePack['content'];
 
 export function interactiveMath(content: Content) {
   return content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
-}
-
-// 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。制稿时一并核对。
-function paperNotes(zone: string, plan: IllustrationPlan) {
-  return illustrationNotes(zone, plan).concat(plan.groups.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
 // 制作、安装和打开课页共用同一个编译器。只有制作和安装时能拿到底页印刷页号。
@@ -42,7 +36,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const source = publicActivity(normalized, script);
   if (!source) throw new Error(q.id + '：原图教具与题型不符，请检查圈数、分组和方格形状');
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...source };
-  if (plan.layout === 'illustration' && paperNotes(q.id, plan).some(id => !isBookCellId(id)))
+  if (paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
   const issues = followProblems(q.id, script, plan);
   if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
@@ -78,17 +72,22 @@ export function activityIndex(content: Content, whole = true) {
     else if (content.revision >= 36 && page.printed && page.printed <= 100)
       throw new Error('第 ' + page.printed + ' 页缺少互动题');
   }
+  // 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。所有题型都要核对。
   const notes = new Set<string>();
   for (const [zone, plan] of rows) {
-    if (plan.layout !== 'illustration') continue;
     for (const id of paperNotes(zone, plan)) {
       if (notes.has(id)) throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
       notes.add(id);
     }
   }
+  const fields = new Set<string>();
   for (const [zone, plan] of rows) {
-    for (const cell of [...plan.groups.flat(), ...('notes' in plan ? plan.notes ?? [] : [])])
-      if (notes.has(plan.page + '.' + cell)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
+    for (const cell of [...plan.groups.flat(), ...('notes' in plan ? plan.notes ?? [] : [])]) {
+      const id = plan.page + '.' + cell;
+      if (notes.has(id)) throw new Error(zone + '：与附卷笔迹使用同一格 ' + cell);
+      if (fields.has(id)) throw new Error(zone + '：同页多题使用同一个作答格或记录格 ' + cell);
+      fields.add(id);
+    }
   }
   if (whole && !rows.size) throw new Error('整册讲稿没有互动配置');
   return { rows, interactive };

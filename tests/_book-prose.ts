@@ -8,7 +8,7 @@ export const regions: ZoneRegion[] = [
 ];
 
 export const write: BookProse = {
-  title: '比一比，填一填。', entry: [136, 300], mark: 'number', pencil: 320,
+  title: '比一比，填一填。', entry: [136, 300], mark: 'number',
   boards: [{
     wide: {
       size: size(600, 300),

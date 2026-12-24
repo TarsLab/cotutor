@@ -131,7 +131,7 @@ export const BookProseSchema = z.strictObject({
   title: line(60),
   /** 题首的粉色圆标在哪。mark 是 column 时书上没有圆标，标记放在栏目名后面 */
   entry: spot, mark: z.enum(['number', 'column']),
-  /** 页边铅笔的高度，写在纸上的题才有 */
+  /** 页边铅笔的高度。只有连线题要，写字题从书上的格子进 */
   pencil: permille.optional(),
   parts: z.record(id, art).optional(),
   /** 一直留在上半页的总图，用在一组一组往下讲的题 */
@@ -205,12 +205,13 @@ export function proseProblems(f: BookProse, regions: readonly { id: string }[]):
   each('答卷', t, (where, p) => {
     for (const s of spots) if (p.spots?.[s]?.length !== (t.kind === 'link' ? 2 : 4)) out.push(where + '缺少作答位置：' + s);
   });
+  if (t.kind === 'link' && f.pencil === undefined) out.push('连线题缺少铅笔的位置');
+  if (t.kind === 'write' && f.pencil !== undefined) out.push('写字题从书上的格子进，不放铅笔');
   if (t.kind === 'oral') {
     if (f.pencil !== undefined) out.push('口头题不放铅笔');
     if (!t.hear || t.hear.least > t.hear.words.length) out.push('口头题缺少算作做过的几个词');
     return out;
   }
-  if (f.pencil === undefined) out.push('写在纸上的题缺少铅笔的位置');
   if (!t.answers || !t.complete || !t.groups) { out.push('写在纸上的题缺少答案或讲评'); return out; }
   const wanted = proseParts(f), grouped = t.groups.flatMap(g => g.of);
   if (grouped.length !== wanted.length || wanted.some(w => !grouped.includes(w))) out.push('讲评分组须把每一处恰好说到一次');

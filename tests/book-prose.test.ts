@@ -39,7 +39,8 @@ bad(write, f => { delete f.boards[0].wide.hands!.read; }, /「read」缺少手�
 bad(write, f => { f.boards[0].wide.art.push({ k: 'use', part: '没有' }); }, /不存在的零件/);
 bad(write, f => { f.parts = { a: [{ k: 'use', part: 'b' }], b: [{ k: 'use', part: 'a' }] }; f.boards[0].wide.art.push({ k: 'use', part: 'a' }); }, /绕回了自己/);
 bad(write, f => { f.boards.push(clone(f.boards[0])); }, /步骤编号重复/);
-bad(write, f => { delete f.pencil; }, /缺少铅笔/);
+bad(write, f => { f.pencil = 320; }, /写字题从书上的格子进/);
+bad(link, f => { delete f.pencil; }, /连线题缺少铅笔/);
 bad(write, f => { if (f.task.kind === 'write') f.task.blanks[0].region = '没有'; }, /没有这一格/);
 bad(write, f => { if (f.task.kind === 'write') delete f.task.answers!.b; }, /缺少答案：b/);
 bad(write, f => { if (f.task.kind === 'write') f.task.groups![0].of = ['a']; }, /恰好说到一次/);

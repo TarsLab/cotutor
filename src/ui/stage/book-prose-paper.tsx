@@ -1,12 +1,14 @@
 /**
- * 语文的「自己做」。页上只有书上的题，没有提示。写字和连线交给老师看，口头题按住老师说。
+ * 语文的「自己做」。页上只有书上的题，没有提示。写字在大田字格里写，和连线一样交给老师看，口头题按住老师说。
  * 不画对错，也不替孩子改。勋章和印都由家庭服务认定，这里只负责落下来的那一下。
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
-import { proseParts, type BookProse, type ProseProgress, type ProseTask } from '../../schema/index.ts';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
+import { CELL_UNIT, proseParts, type BookProse, type ProseProgress, type ProseTask } from '../../schema/index.ts';
 import type { GradeResult } from './book-square-grade.ts';
 import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
+import { BlankZoom } from './book-blank.tsx';
 import { PaperActions } from './book-paper-actions.tsx';
+import { usePaperDesk } from './book-paper-desk.ts';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { ProseChange } from './book-prose-progress.ts';
 import { held } from './book-prose-guide.tsx';
@@ -16,12 +18,13 @@ import { usePencil } from './pencil.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
+import './book-lesson-paper.css';
 import './book-page-pad.css';
 
 type Task<K extends ProseTask['kind']> = Extract<ProseTask, { kind: K }>;
 type Strokes = [number, number][][];
 export const KID_PEN = '#1b5ca7';
-/** 给讲评或老师的话留的高度，说话前后题面不挪动 */
+/** 连线和口头题给讲评或老师的话留的高度，说话前后题面不挪动 */
 const ROOM = 104;
 const still: Scene = { done: new Set(), at: 0 };
 
@@ -34,60 +37,103 @@ interface Common {
   heading(badge: boolean, fresh?: boolean): ReactNode; onClose(): void;
 }
 
-export function ProsePaper(p: Common & { id: string; clips: VoiceClip[]; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult> }) {
+export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult> }) {
   const t = p.prose.task;
   return t.kind === 'write' ? <WritePaper {...p} task={t}/> : t.kind === 'link' ? <LinkPaper {...p} task={t}/> : <OralPaper {...p} task={t}/>;
 }
 
-function Sheet({ kind, heading, state, voice, onClose, children }: { kind: string; heading: ReactNode; state?: string; voice?: GridVoice; onClose(): void; children: ReactNode }) {
+/** 三种答卷同一个外框。返回固定在左上角，和数学答卷一样。 */
+function Sheet({ kind, heading, state, voice, onClose, children, ...root }: Omit<HTMLAttributes<HTMLDivElement>, 'onClose'> & {
+  kind: string; heading: ReactNode; state?: string; voice?: GridVoice; onClose(): void; children: ReactNode;
+}) {
   return <div className="bk-page-pad bk-answer-paper bk-prose-paper" data-kind={kind} data-feedback={state} role="group" aria-label="自己做"
-    onPointerDownCapture={() => voice?.unlock()} onTouchEndCapture={() => voice?.unlock()} {...held}>
+    {...root} onPointerDownCapture={e => { voice?.unlock(); root.onPointerDownCapture?.(e); }} onTouchEndCapture={() => voice?.unlock()} {...held}>
     <div className="bk-roll-heading">{heading}</div>
     {children}
-    <button type="button" className="bk-page-close" onClick={onClose}>收起</button>
+    <button type="button" className="bk-page-close" aria-label="返回课本" onClick={onClose}>返回</button>
   </div>;
 }
 
-function WritePaper({ prose, hanzi, voice, progress, heading, onClose, onSave, onSubmit, task }: Common & {
-  task: Task<'write'>; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult>;
+const WHOLE: [number, number, number, number] = [0, 0, CELL_UNIT, CELL_UNIT];
+/** 题里的小格最大画这么宽。小格只用来选和看，写字在大田字格里 */
+const SMALL = 140;
+
+/**
+ * 写字题。题里的小格只负责选和显示，字写在下面的大田字格里，开合、换格和订正照数学答卷（./book-paper-desk.ts）。
+ * 题面的大小按白板打开时剩下的地方定，白板收起也不变，孩子的眼睛不用重新找格子。
+ */
+function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onSave, onSubmit, task }: Common & {
+  cell?: string; task: Task<'write'>; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult>;
 }) {
-  const { reply, pending, dismiss, submit, showMedal } = usePaperFeedback(voice, progress.done);
+  const { reply, pending, dismiss, remind, submit, showMedal } = usePaperFeedback(voice, progress.done);
   const ids = useMemo(() => proseParts(prose), [prose]);
+  // 得了勋章再点书上的格，先看整张答卷
+  const desk = usePaperDesk(progress.done ? undefined : cell, () => !!input.pen.current, dismiss);
+  // 交过、还要改的几处，不改笔迹就不用再交
+  const [retry, setRetry] = useState<string[]>([]);
+  const [correction, setCorrection] = useState<string>();
   const input = usePaperPen({
-    written: progress.cells, pending, targets: ids, onActive: dismiss, onFull() {},
-    onSave: (cell, strokes) => onSave({ cell, strokes: strokes.map(st => st.map(([x, y]): [number, number] =>
-      [Math.max(0, Math.min(1000, x)), Math.max(0, Math.min(1000, y))])) }),
+    written: progress.cells, pending, targets: desk.zoom ? ids : [], onFull() {},
+    replace: id => progress.passed.includes(id) || retry.includes(id),
+    onActive() { dismiss(); setCorrection(undefined); },
+    onSave(id, strokes) {
+      dismiss();
+      setCorrection(undefined);
+      setRetry(old => old.filter(c => c !== id));
+      onSave({ cell: id, strokes });
+    },
   });
-  const { ref, picture, scale } = useFit(task, ROOM);
-  // 交过没过的那一处不改笔迹就不用再交
-  const tried = useRef(new Map<string, string>());
-  const now = (id: string) => JSON.stringify(input.stored(id));
-  const ready = !pending && ids.some(id => !progress.passed.includes(id) && input.stored(id).length && tried.current.get(id) !== now(id));
-  const send = () => {
-    const sent = ids.map(id => [id, now(id)] as const);
-    void submit('我看看你写的字。', onSubmit).then(r => {
-      if (r && r.verdict !== 'unavailable') for (const [id, ink] of sent) tried.current.set(id, ink);
-    });
+  const { ref, picture, scale, room } = useFit(task, 0, SMALL / Math.max(...Object.values(task.wide.spots ?? {}).map(s => s[2] ?? 0)));
+  const written = ids.filter(id => input.stored(id).length), missing = ids.filter(id => !written.includes(id));
+  const fresh = written.filter(id => !progress.passed.includes(id) && !retry.includes(id));
+  const pick = (id: string) => {
+    if (input.pen.current || pending) return;
+    dismiss();
+    setCorrection(undefined);
+    if (desk.zoom === id) desk.reveal(id); else desk.open(id);
   };
-  return <Sheet kind="write" heading={heading(showMedal, reply?.state === 'complete')} state={reply?.state} voice={voice} onClose={onClose}>
-    <div ref={ref} className="bk-prose-room">
-      <div className="bk-prose-picture" style={{ width: picture.size[0] * scale, height: picture.size[1] * scale }}>
-        <ProseArt picture={picture} scale={scale} scene={still} parts={prose.parts} hanzi={hanzi} label={prose.title}/>
-        {task.blanks.map(b => {
-          const s = picture.spots?.[b.id];
-          if (s?.length !== 4) return null;
-          return <svg key={b.id} className="bk-prose-blank" viewBox="0 0 1000 1000" preserveAspectRatio="none" data-cell={b.id} data-paper-ink role="img" aria-label={b.label}
-            data-checking={pending && !progress.passed.includes(b.id) && !!input.stored(b.id).length || undefined}
-            style={{ left: s[0] * scale, top: s[1] * scale, width: s[2] * scale, height: s[3] * scale }}
-            onPointerDown={e => input.down(e, b.id)} onPointerMove={input.move} onPointerUp={input.end} onPointerCancel={input.end}>
-            <rect width="1000" height="1000" fill="transparent"/>
-            <ProseInk strokes={input.ink[b.id] ?? progress.cells[b.id] ?? []}/>
-          </svg>;
-        })}
+  const send = async () => {
+    if (pending || input.pen.current || !fresh.length) return;
+    const result = await submit('我看看你写的字。', onSubmit);
+    if (!result?.verdict || result.verdict === 'unavailable') return;
+    const again = written.filter(id => !result.passed.includes(id));
+    setRetry(again);
+    setCorrection(again[0] ?? missing[0]);
+  };
+  const check = () => {
+    if (pending || input.pen.current || !fresh.length) return;
+    input.pencil.write();
+    desk.close();
+    if (missing.length) remind('还有 ' + missing.length + ' 处没写，可以先交。', true);
+    else void send();
+  };
+  const zoom = task.blanks.find(b => b.id === desk.zoom), high = picture.size[1] * scale;
+  const strokes = (id: string) => input.ink[id] ?? progress.cells[id] ?? [];
+  return <Sheet kind="write" heading={heading(showMedal, reply?.state === 'complete')} state={reply?.state} voice={voice}
+    onClose={() => { if (!input.pen.current) onClose(); }} data-zoom={!!zoom} data-readonly={false} {...desk.handlers}>
+    <div ref={ref} className="bk-prose-above" aria-hidden="true"/>
+    <div className="bk-prose-room">
+      <div ref={desk.question} className="bk-prose-question" style={{ maxHeight: room[1], paddingTop: Math.max(10, (room[1] - high) / 3) }}>
+        <div className="bk-prose-picture" style={{ width: picture.size[0] * scale, height: high }}>
+          <ProseArt picture={picture} scale={scale} scene={still} parts={prose.parts} hanzi={hanzi} label={prose.title}/>
+          {task.blanks.map(b => {
+            const s = picture.spots?.[b.id];
+            if (s?.length !== 4) return null;
+            return <button key={b.id} type="button" className="bk-blank-target" aria-label={b.label} aria-pressed={(desk.zoom ?? correction) === b.id}
+              data-checking={pending && fresh.includes(b.id)} disabled={pending} onClick={() => pick(b.id)}
+              style={{ left: s[0] * scale, top: s[1] * scale, width: s[2] * scale, height: s[3] * scale }}>
+              <svg data-cell={b.id} viewBox={WHOLE.join(' ')} preserveAspectRatio="none" aria-hidden="true"><ProseInk strokes={strokes(b.id)}/></svg>
+            </button>;
+          })}
+        </div>
       </div>
-      <PaperReply reply={reply} resume={dismiss} send={send}/>
+      <PaperReply reply={reply} resume={() => { if (missing[0]) pick(missing[0]); }} send={() => void send()}/>
+      {zoom && <BlankZoom cell={{ id: zoom.id, box: WHOLE, kind: 'empty' }} label={zoom.label} size="square" strokes={strokes(zoom.id)} input={input} pending={pending}>
+        <path className="bk-prose-tian" d={`M0 ${CELL_UNIT / 2}H${CELL_UNIT}M${CELL_UNIT / 2} 0V${CELL_UNIT}`}/>
+        <ProseInk strokes={strokes(zoom.id)}/>
+      </BlankZoom>}
     </div>
-    {!pending && <PaperActions ready={ready} pencil={input.pencil} onSubmit={showMedal ? undefined : send}/>}
+    {!pending && reply?.state !== 'confirm' && <PaperActions ready={fresh.length > 0} pencil={input.pencil} onSubmit={progress.done ? undefined : check}/>}
   </Sheet>;
 }
 

@@ -76,7 +76,7 @@ export function useFit(views: ProseViews, reserve = 0, most = 1.7) {
   }, []);
   const fit = (p: ProsePicture) => Math.min(room[0] / p.size[0], Math.max(0, room[1] - reserve) / p.size[1], most);
   const picture = views.tall && innerHeight > innerWidth ? views.tall : views.wide;
-  return { ref, picture, scale: fit(picture) };
+  return { ref, picture, scale: fit(picture), room };
 }
 
 /** 做到哪了：做完的几步、正在的一步（或孩子刚划过的词）和这一步走了几成 */

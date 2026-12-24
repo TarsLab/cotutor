@@ -72,7 +72,7 @@ export async function pageService(dir, options = {}) {
   };
 }
 
-async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, mathPage, mathTitle, chineseLesson }, brainHome) {
+async function serve(home, { homePage = false, lectureWorkbook = false, tutor, dictation = false, textbook = false, recall = false, mathTextbook, chineseTextbook, scienceTextbook, textbookPreset = true, readTtsText = false, openMic = false, sandbox = false, transcript, audioMs, squareAnswers, proseAnswers, mathPage, mathTitle, chineseLesson }, brainHome) {
   delete process.env.COTUTOR_WORKSPACE;
   const teacher = brainHome ? null : await startFakeTeacher();
   const mouth = await startFakeRealtime();
@@ -117,7 +117,11 @@ async function serve(home, { homePage = false, lectureWorkbook = false, tutor, d
   const words = [{ full: '3.心理辅导室的东面有两间教室。', box: [100, 560, 800, 620] }, { question: '3', box: [80, 520, 920, 840] }].map(x => JSON.stringify(x)).join('\n');
   // 单独给 runner 选线。临时 HOME、通话和配音仍用测试配置，不把真实密钥放进测试目录或交给本机替身。
   // 只替换手写认图。把实际收到的图的摘要交回探针，防止交的是整题，识别时仍改成逐格竖排。
-  const ctx = createContext(loadWorkspace(root), squareAnswers ? { look: async o => {
+  const ctx = createContext(loadWorkspace(root), proseAnswers ? { look: async o => {
+    // 语文写字题一次交几格，就按顺序回几行。给的一条用完了就当没连上
+    const text = o.image?.mime === 'image/png' ? proseAnswers.shift() : undefined;
+    return text === undefined ? { ok: false, error: 'missing_answer', ms: 1 } : { ok: true, text, ms: 1 };
+  } } : squareAnswers ? { look: async o => {
     if (!o.image?.data?.length || o.image.mime !== 'image/jpeg' || !squareAnswers.length)
       return { ok: false, error: 'missing_answer', ms: 1 };
     const digest = createHash('sha256').update(o.image.data).digest('hex');

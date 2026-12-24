@@ -14,7 +14,8 @@ import './book-prose.css';
 
 /** 一道有跟学的题在课里的位置。横向是整页千分比，纵向从 top 起乘 sy */
 export interface ProsePlace { key: string; id: string; page: number; top: number; sy: number; box: Box; prose: BookProse; blanks: Map<string, Box> }
-export type ProseOpen = { key: string; phase: 'guide' | 'do'; from: number };
+/** cell 是孩子在书上点的那一格，答卷打开时白板就在这一格 */
+export type ProseOpen = { key: string; phase: 'guide' | 'do'; from: number; cell?: string };
 
 export function prosePlaces(zones: readonly ZonePage[], sheets: readonly { n: number; top: number; h: number; s: number }[]): ProsePlace[] {
   const out: ProsePlace[] = [];
@@ -31,6 +32,11 @@ export function prosePlaces(zones: readonly ZonePage[], sheets: readonly { n: nu
     });
   }
   return out;
+}
+
+/** 书上印的空点一下就能写。点在哪一题的哪一格 */
+export function proseBlank(places: readonly ProsePlace[], hit: (place: ProsePlace, box: Box) => boolean): ProseOpen | undefined {
+  for (const place of places) for (const [cell, box] of place.blanks) if (hit(place, box)) return { key: place.key, phase: 'do', from: 0, cell };
 }
 
 /** 接着上次的那一步。讲完了、又做过了的从头讲。 */
@@ -66,7 +72,7 @@ export function ProseMarks({ places, store, onLearn, onWrite }: {
   return <>{places.map(place => {
     const { key, prose, top, sy, blanks } = place, [x, y] = prose.entry, t = prose.task;
     const p = store.of(key), at = (y: number) => top + sy * y;
-    const used = Object.values(p.cells).some(c => c.length) || p.links.length > 0;
+    const used = p.links.length > 0;
     return <div key={key} className="bk-prose-marks" data-zone={place.id}>
       {[...blanks].map(([id, [l, t, r, b]]) => p.cells[id]?.length ? <svg key={id} className="bk-prose-written" viewBox={`0 0 ${CELL_UNIT} ${CELL_UNIT}`}
         preserveAspectRatio="none" aria-hidden="true" style={{ left: l, top: at(t), width: r - l, height: sy * (b - t) }}><ProseInk strokes={p.cells[id]}/></svg> : null)}
@@ -143,7 +149,7 @@ export function ProseSheet({ place, open, store, query, voice, paused, onOpen, o
     was.current = paused;
   }, [paused, store]);
   const title = heading(prose);
-  if (open.phase === 'do') return <ProsePaper key="do" id={key} prose={prose} hanzi={hanzi} voice={voice} progress={progress} clips={clips.do}
+  if (open.phase === 'do') return <ProsePaper key="do" id={key} cell={open.cell} prose={prose} hanzi={hanzi} voice={voice} progress={progress} clips={clips.do}
     heading={title} onSave={change => store.save(key, change)} onSubmit={() => store.submit(key)} onClose={onClose}/>;
   return voice ? <ProseGuide key={'guide' + open.from} id={key} prose={prose} hanzi={hanzi} voice={voice} clips={clips.guide} from={open.from}
     heading={title(progress.done)} onClose={onClose}

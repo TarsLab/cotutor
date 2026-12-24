@@ -1,8 +1,9 @@
 /**
  * 数学原题里的空只负责选格和回显。整组共用一个落笔位置，孩子点另一空才换格。
  * 白板铺满可写区域，题面居中回显同一份原笔。给老师的题图只取题面上的那一份。
+ * 语文的田字格白板也用这一块，格线和笔画由 children 画。
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { BlankSize } from '../../schema/book-squares.ts';
@@ -29,7 +30,7 @@ export function BlankTarget(props: Props & { active: boolean; disabled: boolean;
   </button>;
 }
 
-export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>; pending: boolean }) {
+export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>; pending: boolean; children?: ReactNode }) {
   const { cell, label, strokes, size, input: { down, move, end, pencil, stored, clear } } = props;
   const board = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState<number>();
@@ -52,7 +53,7 @@ export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>
         onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <svg className="bk-blank-zoom" data-cell={cell.id} data-size={size} viewBox={viewBox}
           role="img" aria-label={label + '，放大书写格'}>
-          {lines(props, unit * .024)}
+          {props.children ?? lines(props, unit * .024)}
         </svg>
         {!props.pending && !pencil.erasing && !strokes.length && <svg className="bk-blank-pencil" viewBox="0 0 32 32" aria-hidden="true">
           <g transform="rotate(39 16 16)" strokeLinejoin="round" strokeWidth="1.3" stroke="#765433">

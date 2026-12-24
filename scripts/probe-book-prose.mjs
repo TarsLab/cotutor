@@ -2,6 +2,7 @@
 /**
  * 语文跟学与自己做的真书验收。题目、手势、答案都从给定的讲稿包里读，加题不用改这里。
  * 在临时家庭里按讲稿上的路线划、点、连、盖、描、拖，再到答卷上写字、连线或听词，核对进度、勋章和重进。
+ * 写字题从书上的格子进，验大田字格的开合、换格、擦掉、漏填先交、订正和勋章。
  * 配音、老师和认图只走本机替身，写字题的认图回复按答案给，不说明真模型认得准不准。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-prose.mjs --pdf <原件> --pack <讲稿包> [--zone 题号] [--view 宽x高] [--left] [--browser webkit|chromium] [--out <截图目录>]
  */
@@ -9,7 +10,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { proseSteps, walkZones } from '../src/schema/index.ts';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { proseSteps, walkZones, zoneRegions } from '../src/schema/index.ts';
 import { pageService } from './_page-service.mjs';
 import { probeDir } from './_guard.mjs';
 import { QUIET_ARGS } from './_quiet.mjs';
@@ -21,17 +23,30 @@ if (!pdf || !pack || !process.env.PLAYWRIGHT_CORE) throw new Error('需要 --pdf
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const text = readFileSync(pack, 'utf8'), { content } = JSON.parse(text);
 const found = [];
-for (const p of content.pages) walkZones(p.zones, z => { if (z.prose && (!only || z.id === only)) found.push({ page: p.page, zone: z.id, prose: z.prose, box: z.box }); });
+for (const p of content.pages) walkZones(p.zones, z => { if (z.prose && (!only || z.id === only)) found.push({ page: p.page, zone: z.id, prose: z.prose, box: z.box, regions: zoneRegions(z) }); });
 assert.ok(found.length, '讲稿包里没有要验的跟学');
 
 const browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: process.env.CHROME_BIN, args: QUIET_ARGS } : {});
 try { for (const q of found) await probe(q); } finally { await browser.close(); }
 
-async function probe({ page: n, zone, prose, box }) {
+/** 这张 PDF 页的高宽比，把千分比换成屏幕距离用 */
+async function ratio(n) {
+  ratio.doc ??= getDocument({ data: new Uint8Array(readFileSync(resolve(pdf))) }).promise;
+  const v = (await (await ratio.doc).getPage(n)).getViewport({ scale: 1 });
+  return v.height / v.width;
+}
+/** 认图替身依次回的字：先漏最后一格、写错倒数第二格，再改对 */
+function readings(task) {
+  if (task.kind !== 'write') return [];
+  const right = task.blanks.map(b => task.answers[b.id][0]);
+  return [[...right.slice(0, -2), '错'].join('\n'), right.slice(-2).join('\n')];
+}
+
+async function probe({ page: n, zone, prose, box, regions }) {
   const task = prose.task, name = n + '.' + zone, failures = [], asked = [];
   const lesson = content.lessons.findLast(l => l.pages ? l.pages[0] <= n && n <= l.pages.at(-1) : l.from <= n);
   const service = await pageService(probeDir('cotutor-probe-prose-'), { sandbox: true, chineseTextbook: resolve(pdf), transcript: '我说的是' + (task.kind === 'oral' ? task.hear?.words.slice(0, task.hear.least).join('，') : '这道题'),
-    audioMs: 180, chineseLesson: { title: lesson.title, page: n, y: box[1] }, squareAnswers: ['?'] });
+    audioMs: 180, chineseLesson: { title: lesson.title, page: n, y: box[1] }, proseAnswers: readings(task) });
   let page;
   try {
     const imported = await fetch(service.base + '/api/parent/books/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: text });
@@ -115,6 +130,96 @@ async function probe({ page: n, zone, prose, box }) {
       const off = window.frameElement.getBoundingClientRect(), m = el.getScreenCTM(), total = el.getTotalLength();
       return Array.from({ length: 25 }, (_, i) => { const p = el.getPointAtLength(total * i / 24).matrixTransform(m); return [off.x + p.x, off.y + p.y]; });
     });
+    const save = r => r.request().method() === 'PUT' && r.url().includes('/textbook/prose?');
+    /** 书上印的一格在屏幕上的位置。从题首标记量过去 */
+    const fromBook = async (i = 0) => {
+      const r = await entry.boundingBox();
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y - height * .3 });
+      await page.waitForTimeout(350);
+      const at = await entry.boundingBox(), k = await stage.locator('svg:has(> .bk-cells)').evaluate(el => el.getBoundingClientRect().width / el.viewBox.baseVal.width);
+      const [l, t, rr, bb] = regions.find(g => g.id === task.blanks[i].region).box;
+      await page.touchscreen.tap(at.x + at.width / 2 + ((l + rr) / 2 - prose.entry[0]) * k, at.y + at.height / 2 + ((t + bb) / 2 - prose.entry[1]) * await ratio(n) * k);
+      await paper.waitFor();
+    };
+    const desk = paper.locator('.bk-blank-window'), target = b => paper.locator('.bk-blank-target:has([data-cell="' + b.id + '"])');
+    const ink = b => target(b).locator('path').count();
+    /** 在大田字格里写两笔 */
+    const write = async () => {
+      const r = await desk.boundingBox(), to = ([x, y]) => [r.x + r.width * x, r.y + r.height * y];
+      for (const line of [[[.2,.3],[.5,.28],[.8,.3]], [[.5,.15],[.5,.5],[.45,.85]]]) await Promise.all([page.waitForResponse(save), drag(line.map(to))]);
+    };
+    const writeAll = async (hand, submit) => {
+      const blanks = task.blanks, last = blanks.at(-1), wrong = blanks.at(-2);
+      assert.equal(await pencil.count(), 0, '写字题从书上的格子进，页边不放铅笔');
+      const open = await desk.boundingBox();
+      assert.ok(Math.abs(open.width - open.height) < 1.5 && open.width >= 180, '白板要是够写的正方形 ' + JSON.stringify(open));
+      assert.equal(await target(blanks[0]).getAttribute('aria-pressed'), 'true', '点书上哪一格就开哪一格');
+      for (const b of blanks) {
+        const r = await target(b).boundingBox();
+        assert.ok(r.width >= 44 && r.y > 40 && r.y + r.height <= open.y && r.x >= 0 && r.x + r.width <= width, b.id + ' 要露在白板上面 ' + JSON.stringify(r));
+      }
+      assert.equal(await paper.getByRole('button', { name: '橡皮擦' }).count(), 0);
+      assert.equal(await submit.isEnabled(), false);
+      const place = await target(last).boundingBox();
+      for (const b of blanks.slice(0, -1)) {
+        if (b !== blanks[0]) await target(b).tap();
+        assert.deepEqual(await desk.boundingBox(), open, '换格时白板不动');
+        await write();
+        assert.equal(await ink(b), 2, '小格跟着显示');
+        assert.equal(await target(b).getAttribute('aria-pressed'), 'true', '写完不自动跳格');
+        if (b === blanks[0]) await shot('写一格');
+      }
+      // 擦掉只清眼前这一格，换别的格接着写
+      await Promise.all([page.waitForResponse(save), paper.locator('.bk-blank-clear').tap()]);
+      assert.deepEqual(await Promise.all([ink(wrong), ink(blanks[0])]), [0, blanks[0] === wrong ? 0 : 2]);
+      await write();
+      // 点题面空白处收起，字留着，题面不挪动
+      const top = await paper.locator('.bk-prose-question').boundingBox();
+      await page.touchscreen.tap(top.x + top.width / 2, top.y + 5);
+      await desk.waitFor({ state: 'detached' });
+      assert.deepEqual(await target(last).boundingBox(), place, '收起时题面不挪动');
+      assert.equal(await paper.getByRole('button', { name: '橡皮擦' }).count(), 0);
+      await shot('收起');
+      // 漏一格先问。去补写打开漏的那一格
+      await submit.tap();
+      await paper.getByText('还有 1 处没写，可以先交。').waitFor();
+      await page.waitForTimeout(300);
+      await shot('漏一格');
+      await paper.getByRole('button', { name: '去补写' }).tap();
+      assert.equal(await target(last).getAttribute('aria-pressed'), 'true');
+      await desk.waitFor();
+      await submit.tap();
+      await desk.waitFor({ state: 'detached' });
+      const early = await hand(paper.getByRole('button', { name: '先交' }));
+      assert.equal(early.verdict, 'retry');
+      await page.waitForTimeout(500);
+      assert.equal(await desk.count(), 0, '批完白板不自己弹出');
+      assert.equal(await target(wrong).getAttribute('aria-pressed'), 'true', '要改的第一格亮起来');
+      assert.equal(await submit.isEnabled(), false, '没改就不用再交');
+      await shot('再看看');
+      // 旧字还在，落下第一笔就清掉
+      await target(wrong).tap();
+      await desk.waitFor();
+      assert.equal(await ink(wrong), 2);
+      await shot('改这一格');
+      await write();
+      assert.equal(await ink(wrong), 2, '旧字没有清掉');
+      await target(last).tap();
+      await write();
+      const all = await hand(submit);
+      assert.equal(all.progress.done, true, JSON.stringify(all));
+      await medal.first().waitFor();
+      // 得了勋章再从书上点进来，先看整张，再点格还能写
+      await page.waitForTimeout(700);
+      await shot('勋章');
+      await paper.locator('.bk-page-close').tap();
+      await paper.waitFor({ state: 'detached' });
+      await fromBook(1 % blanks.length);
+      assert.equal(await desk.count(), 0);
+      await target(last).tap();
+      await desk.waitFor();
+      assert.equal(await submit.count(), 0);
+    };
     const steps = proseSteps(prose);
     for (const [i, step] of steps.entries()) {
       await stage.locator('.bk-prose[data-step="' + step.id + '"] .bk-roll-current .bk-prose-hand').waitFor({ timeout: 20000 });
@@ -157,7 +262,6 @@ async function probe({ page: n, zone, prose, box }) {
       }
     }
     for (const s of steps) assert.ok(asked.some(([, path, line, status]) => path === 'prose-voice' && line === s.id && status === 200), '这一步没有配音：' + s.id);
-    const save = r => r.request().method() === 'PUT' && r.url().includes('/textbook/prose?');
     const medal = stage.locator('.bk-prose-badge');
     if (task.kind === 'oral') {
       await paper.waitFor({ timeout: 20000 });
@@ -187,12 +291,12 @@ async function probe({ page: n, zone, prose, box }) {
       await shot('跟学讲完');
       await guide.locator('.bk-page-exit').tap();
       await guide.waitFor({ state: 'detached' });
-      await tapIn(pencil);
-      await paper.waitFor();
+      if (task.kind === 'link') { await tapIn(pencil); await paper.waitFor(); }
+      else await fromBook();
       await page.waitForTimeout(300);
       await shot('答卷');
       const submit = paper.getByRole('button', { name: '给老师看' });
-      const hand = async () => { const [r] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/textbook/prose?')), submit.tap()]); return r.json(); };
+      const hand = async (button = submit) => { const [r] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/textbook/prose?')), button.tap()]); return r.json(); };
       if (task.kind === 'link') {
         const end = async id => paper.locator('.bk-prose-links').evaluate((el, at) => { const off = window.frameElement.getBoundingClientRect(), svg = el.querySelector('svg'), r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width; return [off.x + r.x + at[0] * k, off.y + r.y + at[1] * k]; }, (height > width && task.tall ? task.tall : task.wide).spots[id]);
         const link = async ([a, b]) => { const [p, q] = [await end(a), await end(b)]; await Promise.all([page.waitForResponse(save), drag(Array.from({ length: 12 }, (_, i) => [p[0] + (q[0] - p[0]) * i / 11, p[1] + (q[1] - p[1]) * i / 11]))]); };
@@ -208,16 +312,7 @@ async function probe({ page: n, zone, prose, box }) {
         const all = await hand();
         assert.equal(all.progress.done, true);
       } else {
-        for (const b of task.blanks) {
-          const r = await paper.locator('[data-cell="' + b.id + '"]').boundingBox();
-          await drag([[.2,.3],[.5,.28],[.8,.3]].map(([x, y]) => [r.x + r.width * x, r.y + r.height * y]));
-          const wait = page.waitForResponse(save);
-          await drag([[.5,.15],[.5,.5],[.45,.85]].map(([x, y]) => [r.x + r.width * x, r.y + r.height * y]));
-          await wait;
-        }
-        await page.waitForTimeout(300);
-        await shot('写好');
-        assert.equal((await hand()).verdict, 'unavailable', '替身没给够答案时说看不清');
+        await writeAll(hand, submit);
       }
       await page.waitForTimeout(1200);
       await shot('交卷以后');
@@ -229,7 +324,7 @@ async function probe({ page: n, zone, prose, box }) {
     await enter();
     await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: (await entry.boundingBox()).y - height * .3 });
     await page.waitForTimeout(400);
-    if (task.kind !== 'write') await medal.first().waitFor();
+    await medal.first().waitFor();
     if (task.kind !== 'oral') assert.ok(await marks.locator('.bk-prose-written').count(), '重进后书上要有孩子写的');
     await shot('重进');
     assert.deepEqual(failures, []);

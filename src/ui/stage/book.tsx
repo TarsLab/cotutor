@@ -77,7 +77,7 @@ import { bookRub } from './book-pencil.ts';
 import { capturePencil, PencilButton, usePencil, usePencilCancel } from './pencil.tsx';
 import { drawPaperInk } from './paper-pen.ts';
 import { GridVoice } from './book-grid-voice.ts';
-import { ProseMarks, ProseSheet, drawProseInk, proseEntry, prosePlaces, type ProseOpen, type ProsePlace } from './book-prose.tsx';
+import { ProseMarks, ProseSheet, drawProseInk, proseBlank, proseEntry, prosePlaces, type ProseOpen, type ProsePlace } from './book-prose.tsx';
 import { useProseStore, type ProseStore } from './book-prose-progress.ts';
 import type { EnglishTarget, GridSession, StageBookmark, StagePreview, StageRead, StageRing } from './protocol.ts';
 import { gridLabels, gridMode } from '../../chalk/kit/book-cut.ts';
@@ -2389,8 +2389,8 @@ export const BookStage = forwardRef<BookStageHandle, BookStageProps>(function Bo
       return sx >= l - 16 && sx <= r + 16 && sy >= t - Math.min(13, margin) && sy <= b + margin;
     }));
     // 跟学题里的空进答卷，不开单格的写字板
-    const blank = cell && !byPen && places.find(p => [...p.blanks.values()].some(b => overlaps(p, b, cell.box)));
-    if (blank) { openProse({ key: blank.key, phase: 'do', from: 0 }); return; }
+    const blank = cell && !byPen && proseBlank(places, (p, b) => overlaps(p, b, cell.box));
+    if (blank) { openProse(blank); return; }
     if (cell) {
       if (practice && page && (squares?.cells.includes(cell.id) || questions.some(q => q.groups.flat().includes(cell.id)))) onPractice?.(page.id);
       openPad(cell); return;

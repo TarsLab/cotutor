@@ -1,11 +1,12 @@
 /**
- * 每添一幅拼图或一朵花才走一格，再把这一步读成乘法和口诀。题号与答卷都能从一个
- * 指定小问开始，不把后面几问的配音、答案或帮助提前送出。
+ * 每添一幅拼图或一朵花才走一格。跟学和制包按题面的图组或口诀留空排手势，
+ * 旧包按图案或留空补词。题号与答卷都能从一个指定小问开始，不提前送出后面的答案。
  */
 import type { MultiplesPlan } from './book-activity.ts';
-import type { LessonFrame } from './book-lesson-steps.ts';
+import { layout, legacyFrames, type LegacyWords, type LessonLayout } from './book-lesson-layout.ts';
 import type { PagePart } from './book-squares.ts';
-import { count, drag, multiplicationFact, num, product, story, swipe, tap, type Point } from './book-lesson-story.ts';
+import { drag, multiplicationFact, num, swipe, tap, type Point } from './book-lesson-story.ts';
+import legacy from './book-multiples-v36.json' with { type: 'json' };
 
 export type MultiplesPicture = {
   kind: 'multiples'; motif: MultiplesPlan['motif']; factor: number; groups: number;
@@ -25,85 +26,60 @@ export const countY = 217;
 export const reverseSlot: Point = [710, 285];
 export const squareSlot: Point = [533, 285];
 
-function groupStory(p: MultiplesPlan, n: number) {
-  const k = p.factor, value = n * k, previous = value - k;
-  const puzzle = p.motif === 'tangram', plum = p.motif === 'plum';
-  const title = puzzle ? '每幅拼图用 7 块七巧板' : plum ? '一天染一瓣，一朵梅花 9 天' : '每朵花有 8 片花瓣';
-  const { frames, add, show } = story(title, { kind: 'multiples', factor: k, groups: n, motif: p.motif });
-  const group = n + ' 个 ' + k, spoken = count(n) + '个' + num(k);
-  const item = puzzle ? '幅拼图' : plum ? '朵梅花' : '朵花';
-  if (n === 1) {
-    add('count', puzzle ? '数一数小鱼用的拼板' : plum ? '每染一瓣，过 1 天' : '只数花瓣，不数花心',
-      puzzle ? '从第一块开始，数数小鱼用了几块拼板。' : plum ? '从冬至开始，一天染红一片花瓣。' : '从第一片花瓣开始数，花心不算。',
-      swipe([unitX(k, 0), countY], [unitX(k, k - 1), countY]));
-    frames[0].counts = Array.from({ length: k }, (_, i) => num(i + 1));
-  } else if (plum) {
-    add('swipe', '已过 ' + previous + ' 天，再染 1 朵',
-      '已经过了' + num(previous) + '天。再把第' + num(n) + '朵梅花染红。',
-      swipe([unitX(k, 0), countY], [unitX(k, k - 1), countY]));
+function groupLayout({ factor: k, motif }: MultiplesPlan, n: number) {
+  const plan = layout({ kind: 'multiples', factor: k, groups: n, motif });
+  const { add, show } = plan;
+  if (n === 1 || motif === 'plum') {
+    const across = swipe([unitX(k, 0), countY], [unitX(k, k - 1), countY]);
+    if (n === 1) add('count', across, k);
+    else add('swipe', across);
   } else {
-    add('move', (n - 1) + ' ' + item + (puzzle ? '用 ' + previous + ' 块' : '有 ' + previous + ' 片花瓣') + '，再添 1 ' + item,
-      puzzle ? '摆上第' + num(n) + '幅拼图。' + (n === 2 ? '形状变了，每幅还是七块。' : '又添了七块。')
-        : '再添一朵花，就多八片花瓣。',
-      drag([400, countY], multipleSlot(k, n)));
+    add('move', drag([400, countY], multipleSlot(k, n)));
   }
   const x = multipleX(k, n);
-  if (puzzle) {
-    add('group', n + ' 幅拼图，' + group,
-      n === 1 ? '一幅是七块，把七填在第一幅下面。' : spoken + '，比前一格多七块。',
-      drag([x, 131], [x, 210]));
-  } else {
-    add('jump', n + ' ' + item + '，' + group,
-      n === 1 ? (plum ? '染完一朵，过了九天。从零跳到九。' : '一朵花八片花瓣，从零跳到八。')
-        : '从' + num(previous) + '往前跳' + num(k) + '，就是' + spoken + '。',
-      swipe([multipleX(k, n - 1), jumpY], [x, jumpY]));
-  }
-  const sum = n === 1 ? group + ' 是 ' + k : previous + ' + ' + k + ' = ' + value;
-  const equation = num(k) + '乘' + num(n), total = num(value);
-  add('multiply', sum,
-    (n === 1 ? '一个' + num(k) : num(previous) + '加' + num(k) + '是' + total) + '，写成' + equation + '。'
-    + (n === k ? '两个乘数相同，只写一道。' : '把两个乘数换个位置。'),
-    tap(...(n === k ? squareSlot : reverseSlot)));
-  const fact = multiplicationFact(k, n);
-  show(group + ' 是 ' + value, (n === k ? equation : equation + '和' + num(n) + '乘' + num(k) + '，都') + '等于' + total
-    + '。' + fact + '。', fact, product(k, n), ...(n === k ? [] : [product(n, k)]));
-  return frames;
+  if (motif === 'tangram') add('group', drag([x, 131], [x, 210]));
+  else add('jump', swipe([multipleX(k, n - 1), jumpY], [x, jumpY]));
+  add('multiply', tap(...(n === k ? squareSlot : reverseSlot)));
+  show(n === k ? 2 : 3);
+  return plan;
 }
 
-function recall(p: MultiplesPlan, i: number) {
-  const k = p.factor, gap = p.gaps?.[i];
-  if (!gap) return [];
-  const [left] = gap.split('_');
+// 一句口诀可以空开头，也可以空得数。按题面辨认点阵列数，换序后仍对应同一幅图。
+function recall({ factor: k, gaps }: MultiplesPlan, i: number) {
+  const gap = gaps?.[i];
+  if (!gap) return;
   const n = Array.from({ length: k }, (_, j) => j + 1).find(j =>
-    gap.replace('_', num(left ? j * k : j)) === multiplicationFact(j, k));
-  if (!n) return [];
-  const { frames, add, show } = story(gap.replace('_', '（　）'), { kind: 'multiples', motif: 'recall', factor: k, groups: n });
-  const x = recallX(n, 0), fact = multiplicationFact(n, k), value = k * n;
-  add('count', '先看一列', left ? '口诀开头是' + left + '。一列八个点。' : '一共有' + num(value) + '个点，先圈出八个。',
-    swipe([x, 60], [x, 270]));
-  add('group', '每列 ' + k + ' 个', left ? '把' + count(n) + '列合起来。' : '每八个一列，数数有几列。',
-    swipe([x, 165], [recallX(n, n - 1), 165]));
-  const answer = left ? num(value) : num(n);
-  show(n + ' 个 ' + k + ' 是 ' + value, count(n) + '个' + num(k) + '是' + num(value) + '。' + fact + '，填' + answer + '。',
-    gap.replace('_', '（' + answer + '）'), product(n, k));
-  return frames;
+    gap === num(j) + num(k) + '_' || gap === '_' + multiplicationFact(j, k).slice(1));
+  if (!n) return;
+  const plan = layout({ kind: 'multiples', motif: 'recall', factor: k, groups: n });
+  const x = recallX(n, 0);
+  plan.add('count', swipe([x, 60], [x, 270]));
+  plan.add('group', n === 1 ? tap(x, 165) : swipe([x, 165], [recallX(n, n - 1), 165]));
+  plan.show(2);
+  return plan;
 }
 
 function pattern() {
-  const { frames, add, show } = story('看看 9 的乘法口诀里的积', {
-    kind: 'multiples', motif: 'plum', factor: 9, groups: 9, pattern: true,
-  });
-  add('swipe', '从 9 到 81，先看个位', '从九开始，沿着个位看过去。', swipe([patternX(0) + 13, patternY], [patternX(8) + 13, patternY]));
-  add('swipe', '个位每次小 1，再看十位', '个位从九到一，每次小一。再看看十位。', swipe([patternX(1) - 13, patternY], [patternX(8) - 13, patternY]));
-  add('group', '十位每次大 1，个位每次小 1', '从二十七到三十六，先加十，再减一。', tap(652, 274));
-  show('每次多 9，就是加 10 再减 1', '每多一个九，就多一个十，再减一。四个九是四十减四，得三十六。',
-    '4 个 9 是 4 个十减去 4', '40 − 4 = 36');
-  return frames;
+  const plan = layout({ kind: 'multiples', motif: 'plum', factor: 9, groups: 9, pattern: true });
+  plan.add('swipe', swipe([patternX(0) + 13, patternY], [patternX(8) + 13, patternY]));
+  plan.add('swipe', swipe([patternX(1) - 13, patternY], [patternX(8) - 13, patternY]));
+  plan.add('group', tap(652, 274));
+  plan.show(2);
+  return plan;
 }
 
-export function multiplesSteps(p: MultiplesPlan, i: number): LessonFrame[] {
+export function multiplesLayoutSteps(p: MultiplesPlan, i: number): LessonLayout | undefined {
   if (p.motif === 'recall') return recall(p, i);
-  return i === p.factor ? pattern() : groupStory(p, i + 1);
+  if (p.motif === 'plum' && i === p.factor) return pattern();
+  if (i >= 0 && i < p.factor) return groupLayout(p, i + 1);
+}
+
+const oldGaps: Record<string, LegacyWords> = legacy.recall;
+export function multiplesSteps(p: MultiplesPlan, i: number) {
+  const plan = multiplesLayoutSteps(p, i);
+  if (!plan) return [];
+  const words = p.motif === 'recall' ? oldGaps[p.gaps![i]] : legacy[p.motif][i];
+  return words ? legacyFrames(plan, words) : [];
 }
 
 // 首幅是课本已印好的例子，借用下一组的作答位置，不能当作已经示范第二组。

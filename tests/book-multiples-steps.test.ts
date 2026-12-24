@@ -3,10 +3,12 @@
  * 尤其防止第一幅借用了第二组的答卷位置，就提前算作孩子看过第二组答案。
  */
 import assert from 'node:assert/strict';
+import { multiplesPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
-import { countY, jumpY, multipleSlot, multipleX, unitX } from '../src/schema/book-multiples-steps.ts';
+import { countY, jumpY, multiplesLayoutSteps, multiplesSteps, multipleSlot, multipleX, unitX } from '../src/schema/book-multiples-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
 
 const lessons = [
@@ -88,3 +90,25 @@ const gaps = pageParts('75-2');
 assert.deepEqual(gaps.map(p => lessonFrames(p.zone, p.start).at(-1)?.demo?.[0]), [
   '五八（四十）', '二八（十六）', '八八（六十四）', '（三）八二十四', '（六）八四十八', '（七）八五十六',
 ]);
+
+// 同一页换成另一组留空，再调换次序。只有一列时用点按，避免要求孩子在原地滑动。
+const switched = { ...multiplesPlan('75-2')!, page: 888, starts: [0, 1, 2, 4, 5, 8],
+  gaps: ['_八五十六', '一八_', '二八_', '_八四十', '三八_', '六八_'] };
+assert.deepEqual(multiplesSteps(switched, 0), lessonFrames('75-2', gaps[5].start));
+assert.deepEqual(multiplesSteps(switched, 2), lessonFrames('75-2', gaps[1].start));
+assert.equal(multiplesLayoutSteps({ ...switched, gaps: ['_八十七'] }, 0), undefined);
+const single = multiplesLayoutSteps(switched, 1)!;
+assert.ok(single.picture.kind === 'multiples' && single.picture.groups === 1);
+const entry: LessonEntry = {
+  kind: 'lesson', hit: '数一列', title: '一八（　）',
+  frames: [
+    { phase: 'count', gesture: 'swipe', speech: '顺着这一列往下数。', caption: '数一数', ms: 0 },
+    { phase: 'group', gesture: 'tap', speech: '这里正好一列。', caption: '只有一列', ms: 0 },
+    { phase: 'fill', speech: '一八得八。', caption: '一个八', demo: ['一八（得八）', '1 × 8 = 8'], ms: 1300 },
+  ],
+};
+const one = renderLayout(single, entry);
+assert.deepEqual(one[1].action, { gesture: 'tap', from: [400, 165] });
+assert.equal(one[2].summary, '一八（　），一个八，一八（得八），1 × 8 = 8');
+entry.frames[1].gesture = 'swipe';
+assert.deepEqual(renderLayout(single, entry), []);

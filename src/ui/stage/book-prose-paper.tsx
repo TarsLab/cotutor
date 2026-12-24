@@ -135,6 +135,8 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onD
               data-checking={pending && fresh.includes(b.id)} disabled={pending} onClick={() => pick(b.id)}
               style={{ left: s[0] * scale, top: s[1] * scale, width: s[2] * scale, height: s[3] * scale }}>
               <svg data-cell={b.id} viewBox={`0 0 ${wide} ${tall}`} preserveAspectRatio="none" aria-hidden="true"><KidInk strokes={strokes(b.id)} {...pen}/></svg>
+              {/* 手机上印的小方框不到一指宽，看着不变，能点的范围放到 44 */}
+              <i aria-hidden="true" style={{ position: 'absolute', inset: `${Math.min(0, (s[3] * scale - 44) / 2)}px ${Math.min(0, (s[2] * scale - 44) / 2)}px` }}/>
             </button>;
           })}
         </div>

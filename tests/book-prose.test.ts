@@ -65,6 +65,7 @@ bad(write, f => { if (f.task.kind === 'write') f.task.answers!.a = ['，']; }, /
 bad(words, f => { if (f.task.kind === 'write') f.task.answers!.a = ['弯']; }, /不写答案/);
 bad(words, f => { if (f.task.kind === 'write') delete f.task.blanks[1].fit; }, /写出那半句/);
 bad(words, f => { if (f.task.kind === 'write') { delete f.task.blanks[1].as; f.task.answers!.b = ['黄']; } }, /不能混在一张答卷/);
+bad(words, f => { if (f.task.kind === 'write') f.task.groups![0].look = '哪一笔还要改？'; }, /通用的话/);
 bad(oral, f => { if (f.task.kind === 'oral') delete f.task.hear; }, /算作做过/);
 bad(oral, f => { f.pencil = 300; }, /口头题不放铅笔/);
 for (const change of [
@@ -246,7 +247,7 @@ try {
   const read = async (f: BookProse, zone: string, say: string) => { const r = await fill(f, zone, say); return [r.verdict, r.progress.passed, r.text]; };
   assert.deepEqual(await read(marks, 'm1', ',\n?'), ['correct', ['a', 'b'], '两个空都填好了，勋章给你。']);
   assert.match(seen.at(-1)!.prompt, /标点符号/);
-  assert.deepEqual(await read(marks, 'm2', '、\n？'), ['unclear', ['b'], '有一个标点我没看清，写大一点再给我看看。']);
+  assert.deepEqual(await read(marks, 'm2', '、\n？'), ['unclear', ['b'], '有一个标点要写大一点，再给我看看。']);
   assert.equal((await fill(marks, 'm3', '。\n？')).verdict, 'retry');
   assert.deepEqual(await read(words, 'f1', '弯弯的 对\n金黄的 错'), ['retry', ['a'], '再想一想，要说的是不是圆圆的样子。']);
   assert.match(seen.at(-1)!.prompt, /依次是：（）小路；落满（）树叶/);
@@ -312,6 +313,10 @@ try {
   assert.match(proseContext(o, at('o', 'do'), blank)!.teacher.join(), /不打分/);
   assert.ok(saidEnough(oral.task, '喜鹊在做窝，寒号鸟在睡觉'));
   for (const text of ['喜鹊', '你好', '喜鹊和寒号鸟怎么讲？', '我不会讲喜鹊和寒号鸟']) assert.ok(!saidEnough(oral.task, text), text);
+  // 书上的句子自己带问号和「什么」，读出来不算在问。答案里有「不会」的也一样
+  const aloud = { ...oral.task, words: [{ id: 'a', say: '虫子怕什么！' }, { id: 'b', say: '还用治？' }], hear: { words: ['虫子', '还用治', '不会飞'], least: 2 } } as BookProse['task'];
+  for (const text of ['虫子怕什么？还用治？', '虫子不会飞。']) assert.ok(saidEnough(aloud, text), text);
+  for (const text of ['虫子怕什么！还用治，怎么读？', '虫子怕什么，还用治我不会读']) assert.ok(!saidEnough(aloud, text), text);
   assert.ok(!saidEnough(write.task, '喜鹊寒号鸟'));
   assert.equal(proseSteps(oral).length, 1);
 }

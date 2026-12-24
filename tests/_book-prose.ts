@@ -77,7 +77,7 @@ export const order: BookProse = {
     wide: { size: size(600, 200), art: [], spots: { egg: [100, 50], worm: [300, 150], pupa: [500, 50], moth: [100, 150] } },
     ends: { egg: { on: [200, 300], label: '卵' }, worm: { on: [400, 400], label: '虫' }, pupa: { on: [600, 300], label: '蛹' }, moth: { on: [200, 400], label: '蛾' } },
     answers: ['egg', 'worm', 'pupa', 'moth'],
-    complete: '顺序都对了，勋章给你。',
+    complete: '五样都排好了，勋章给你。',
     groups: [{ of: ['egg', 'worm'], ok: '前面几样排好了。', look: '看看哪一样最小。' }, { of: ['pupa'], ok: '最后也排好了。', look: '看看谁长出了翅膀。' }],
   },
 };

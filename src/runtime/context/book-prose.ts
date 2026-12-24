@@ -15,9 +15,15 @@ export function prosePlace(key: string, pos: ProsePosition, zones: readonly Zone
 }
 
 const asking = /[?？]|怎么|什么|为啥|不会|不懂|不知道|没听/;
-/** 孩子的话里真有这道题的内容才盖印。问老师怎么做不算做过。 */
+const plain = (s: string) => s.replace(/[\s，。！、；：“”…,.!;:]/g, '');
+/** 孩子的话里真有这道题的内容才盖印。问老师怎么做不算做过。书上的句子可以带「什么」和问号，「不会飞」也是答案，这些先拿掉再看是不是在问。 */
 export function saidEnough(task: ProseTask, text: string): boolean {
-  if (task.kind !== 'oral' || !task.hear || asking.test(text)) return false;
+  if (task.kind !== 'oral' || !task.hear) return false;
+  let rest = plain(text);
+  const printed = (task.words ?? []).map(w => plain(w.say).replace(/[?？]/g, '')).sort((a, b) => b.length - a.length);
+  for (const s of printed) rest = rest.replaceAll(new RegExp(s + '[?？]?', 'g'), '');
+  for (const s of task.hear.words.filter(w => asking.test(w))) rest = rest.replaceAll(s, '');
+  if (asking.test(rest)) return false;
   return task.hear.words.filter(w => text.includes(w)).length >= task.hear.least;
 }
 

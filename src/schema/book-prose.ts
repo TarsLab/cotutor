@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import { CELL_UNIT } from './lesson.ts';
+import { paperNote } from './paper-note.ts';
 
 const id = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}-]{0,39}$/u);
 const line = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\r\n]+$/);
@@ -238,6 +239,7 @@ export function proseProblems(f: BookProse, regions: readonly { id: string }[], 
     return out;
   }
   if (!t.answers || !t.complete || !t.groups) { out.push('写在纸上的题缺少答案或讲评'); return out; }
+  for (const s of [t.complete, ...t.groups.flatMap(g => [g.ok, g.look])]) if (!paperNote(s)) out.push('讲评有问句或对错，孩子端会换成一句通用的话：' + s);
   const wanted = proseParts(f), grouped = t.groups.flatMap(g => g.of);
   if (grouped.length !== wanted.length || wanted.some(w => !grouped.includes(w))) out.push('讲评分组须把每一处恰好说到一次');
   if (t.kind === 'write') {

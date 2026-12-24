@@ -106,11 +106,14 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await stage.locator('.bk-prose-marks[data-zone="' + zone + '"]').waitFor({ state: 'attached' });
       await page.waitForTimeout(500);
     };
+    // 窄屏上老师的头像停在左边正中，会盖住题首标记，所以滚到头像上方再点
     const tapIn = async (locator) => {
       const r = await locator.boundingBox();
-      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y + r.height / 2 - height * .45 });
+      await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: r.y + r.height / 2 - height * .3 });
       await page.waitForTimeout(350);
-      await locator.tap();
+      // 一课的最后一页滚不上去，就往下让一让
+      try { await locator.tap({ timeout: 3000 }); }
+      catch { await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: -height * .25 }); await page.waitForTimeout(350); await locator.tap(); }
     };
     await enter();
     const marks = stage.locator('.bk-prose-marks[data-zone="' + zone + '"]'), entry = marks.locator('.bk-prose-entry'), pencil = marks.locator('.bk-page-pencil');
@@ -120,7 +123,8 @@ async function probe({ page: n, zone, prose, box, regions }) {
     await shot('原页');
     await tapIn(entry);
     await guide.waitFor();
-    await guide.locator('[data-hanzi]').first().waitFor({ state: 'attached' });
+    // 第一张板书可以只有画
+    if (prose.boards[0].wide.art.some(s => s.k === 'text' && s.face !== 'sans' && !s.after)) await guide.locator('[data-hanzi]').first().waitFor({ state: 'attached' });
 
     /** 沿画面上的点拖。鼠标当手指用，走真实的指针事件 */
     const drag = async (points, upto = 1) => {
@@ -142,7 +146,10 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await page.waitForTimeout(350);
       const at = await entry.boundingBox(), k = await stage.locator('svg:has(> .bk-cells)').evaluate(el => el.getBoundingClientRect().width / el.viewBox.baseVal.width);
       const [l, t, rr, bb] = (regions.find(g => g.id === task.blanks[i].region) ?? pageRegions(content.pages.find(p => p.page === n)).find(g => g.id === task.blanks[i].region)).box;
-      await page.touchscreen.tap(at.x + at.width / 2 + ((l + rr) / 2 - prose.entry[0]) * k, at.y + at.height / 2 + ((t + bb) / 2 - prose.entry[1]) * await ratio(n) * k);
+      let y = at.y + at.height / 2 + ((t + bb) / 2 - prose.entry[1]) * await ratio(n) * k;
+      // 横着拿手机，题首和空不在同一屏
+      if (y > height * .8) { await stage.locator('.bk-view').dispatchEvent('wheel', { deltaY: y - height * .5 }); await page.waitForTimeout(350); y += (await entry.boundingBox()).y - at.y; }
+      await page.touchscreen.tap(at.x + at.width / 2 + ((l + rr) / 2 - prose.entry[0]) * k, y);
       await paper.waitFor();
     };
     const desk = paper.locator('.bk-blank-window'), target = b => paper.locator('.bk-blank-target:has([data-cell="' + b.id + '"])');
@@ -160,8 +167,8 @@ async function probe({ page: n, zone, prose, box, regions }) {
       assert.ok(long ? open.width / open.height > 2.9 && open.width >= 230 : Math.abs(open.width - open.height) < 1.5 && open.width >= 180, '白板大小不对 ' + JSON.stringify(open));
       assert.equal(await target(blanks[0]).getAttribute('aria-pressed'), 'true', '点书上哪一格就开哪一格');
       for (const b of blanks) {
-        const r = await target(b).boundingBox();
-        assert.ok(r.width >= 44 && r.y > 40 && r.x >= 0 && r.x + r.width <= width && r.y + r.height <= height
+        const r = await target(b).boundingBox(), hit = await target(b).locator('i').boundingBox();
+        assert.ok(hit.width >= 43.9 && hit.height >= 43.9 && r.y > 40 && r.x >= 0 && r.x + r.width <= width && r.y + r.height <= height
           && (r.y + r.height <= open.y || r.x + r.width <= open.x || open.x + open.width <= r.x), b.id + ' 要够点，不能被白板盖住 ' + JSON.stringify(r));
       }
       assert.equal(await paper.getByRole('button', { name: '橡皮擦' }).count(), 0);

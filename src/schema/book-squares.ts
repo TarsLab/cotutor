@@ -49,10 +49,7 @@ export const paperPrompt = {
   unavailable: '等一会儿再交给我吧。', unclear: '请把这里再写清楚些。', retry: '再看一看这里。',
   partial: '接着做下一组吧。', complete: '这道题完成了。',
 };
-/** 旧稿中有追问、对错评判或提示批改失败的句子，不送去配音，也不用作孩子端的讲评。 */
-export function paperNote(text?: string) {
-  return text && !/[?？]|对了|答对|写对|算对|连对|全对|错了|错误|不正确|订正|没看清|没法批|批改失败|没能批改/.test(text) ? text : '';
-}
+export { paperNote } from './paper-note.ts';
 // 仅用于旧版讲稿回归，课页的起点由 bookPlan 取得。
 export const PAGE_STARTS: Record<string, number[]> = Object.fromEntries(Object.entries(exercises).map(([id, q]) => [id, q.starts]));
 export const pageNumber = (zone: string) => question(zone)?.page ?? 0;

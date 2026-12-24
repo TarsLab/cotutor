@@ -165,7 +165,7 @@ function prompt(blanks: ProseBlank[]) {
   if (blanks[0].as === 'mark') return head('标点符号') + '只会是' + [...PROSE_MARKS].join(' ') + ' 里的一个。逗号带小尾巴，句号是小圆圈，顿号是一小点斜线。' +
     '按顺序每格抄一行，只写那一个标点。照笔画写的样子抄，不按句子猜。看不清写 X。不编号，不解释。';
   if (blanks[0].as === 'words') return head('词') + '每个词填在半句话的（）里，依次是：' + blanks.map(b => b.fit).join('；') + '。' +
-    '按顺序每格写一行：先照笔画抄下孩子写的词，不改错字，空一格，再写 对 或 错。放进那半句里读，有错别字或不成字的字写 错，没有就写 对。通不通顺、好不好都不管。看不清写 ?。不编号，不解释。';
+    '按顺序每格写一行：先照笔画抄下孩子写的词，不改错字，空一格，再写 对 或 错。放进那半句里读，用错了字，或者多了少了笔画、不成字，写 错，没有就写 对。孩子的字歪一点、点写得像短横，都不算错，照他要写的那个字抄。通不通顺、好不好都不管。看不清写 ?。不编号，不解释。';
   return head('汉字') + '按顺序每格抄一行，只写那一个字。照笔画写的样子抄，不按词语猜，不改错字。缺了笔画成了另一个字，就抄那另一个字。看不清写 ?。不编号，不解释。';
 }
 /** 认图回的一行算做好、写错还是没看清 */
@@ -225,5 +225,5 @@ export async function gradeProse(root: string, source: string, page: number, zon
   const progress = proseProgress(f, entry), passed = [...already, ...good];
   const wrong = todo.some(p => !good.includes(p) && !unclear.includes(p));
   const verdict: ProseVerdict = unclear.length && !wrong ? 'unclear' : wrong ? 'retry' : 'correct';
-  return { progress, verdict, text: verdict === 'unclear' ? '有一' + (t.kind === 'write' && t.blanks[0].as === 'mark' ? '个标点' : '个字') + '我没看清，写大一点再给我看看。' : comment(t, parts, passed, tried) };
+  return { progress, verdict, text: verdict === 'unclear' ? '有一' + (t.kind === 'write' && t.blanks[0].as === 'mark' ? '个标点' : '个字') + '要写大一点，再给我看看。' : comment(t, parts, passed, tried) };
 }

@@ -300,8 +300,8 @@ export function ProseBoard({ views, step, done, acted, told, paused, parts, hanz
     if (!t || t.id !== e.pointerId || !route) return;
     const cancelled = e.type !== 'pointerup', length = route.length * scale, f = state.current.at;
     drop();
-    // 描歪了也往下走，只要手真的动过
-    const enough = step!.do === 'trace' ? t.gone > Math.max(14, .4 * length) : f >= .85 && t.gone > .25 * length;
+    // 描歪了也往下走，只要手真的动过。手机上一个点才十来个像素，按一下就算
+    const enough = step!.do === 'trace' ? length < 20 || t.gone > Math.max(14, .4 * length) : f >= .85 && t.gone > .25 * length;
     if (!cancelled && enough) land(1);
     else if (step!.do === 'link' || step!.do === 'trace') land(0);
   };

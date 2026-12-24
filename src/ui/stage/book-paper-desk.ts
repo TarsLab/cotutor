@@ -33,6 +33,14 @@ export function revealShift(view: Bounds, row: Bounds, field: Bounds) {
   return 0;
 }
 
+/** 白板挡住题面时，题面只看得见白板上沿以上。横着拿手机时语文的白板在旁边，不挡 */
+function covers(desk: Element | null | undefined, view: HTMLElement) {
+  if (!desk) return false;
+  const v = view.getBoundingClientRect(), d = desk.getBoundingClientRect();
+  return d.left < v.right - 1 && d.right > v.left + 1;
+}
+const paperFloor = (view: HTMLElement, desk?: Element | null) => covers(desk, view) ? desk!.getBoundingClientRect().top : view.getBoundingClientRect().bottom;
+
 export function usePaperDesk(start: string | undefined, busy: () => boolean, dismiss: () => void, top?: number) {
   const question = useRef<HTMLDivElement>(null);
   const [zoom, open] = useState(start);
@@ -49,7 +57,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
     const row = field.closest('.bk-times-row,.bk-times-source,.bk-paper-row')?.getBoundingClientRect();
     const top = paperTop(view, field);
     const desk = view.parentElement?.querySelector('.bk-blank-desk');
-    const dy = revealShift({ top, bottom: desk?.getBoundingClientRect().top ?? view.getBoundingClientRect().bottom }, row ?? box, box);
+    const dy = revealShift({ top, bottom: paperFloor(view, desk) }, row ?? box, box);
     if (dy) view.scrollTop += dy;
   };
   useLayoutEffect(() => {
@@ -63,7 +71,8 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
     const desk = view.parentElement!.querySelector<HTMLElement>('.bk-blank-desk');
     if (!desk) return;
     const measure = () => {
-      view.style.setProperty('--tail', Math.ceil(desk.getBoundingClientRect().height + 20) + 'px');
+      if (covers(desk, view)) view.style.setProperty('--tail', Math.ceil(desk.getBoundingClientRect().height + 20) + 'px');
+      else view.style.removeProperty('--tail');
       // 最后一格可能在白板撑开的卷尾，先量出这段留白才能回到原位。
       restore();
       if (!current.current()) reveal(zoom);
@@ -81,7 +90,7 @@ export function usePaperDesk(start: string | undefined, busy: () => boolean, dis
         const field = view.querySelector('.bk-blank-target[aria-pressed=true]');
         if (!field) return;
         const box = field.getBoundingClientRect();
-        if (box.bottom <= paperTop(view, field) || box.top >= desk.getBoundingClientRect().top) close();
+        if (box.bottom <= paperTop(view, field) || box.top >= paperFloor(view, desk)) close();
       }, 180);
     };
     view.addEventListener('scroll', scroll);

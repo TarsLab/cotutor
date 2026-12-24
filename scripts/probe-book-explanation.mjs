@@ -36,6 +36,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
+import { cellDesk, closeDesk, deskInk } from './_cell-desk.mjs';
 import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.mjs';
 import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
@@ -441,7 +442,7 @@ async function probe() {
     }
   }
   const cellBox = questions[0].regions.find(r => r.id === '76-格20').box;
-  const pad = stage.locator('.bk-pad-grid'), ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
+  const pad = cellDesk(stage), ink = stage.locator('.bk-cells [data-cell="81.76-格20"]');
   async function writeAnswer() {
     await pad.waitFor();
     const r = await pad.boundingBox();
@@ -449,7 +450,6 @@ async function probe() {
     await page.mouse.down();
     await page.mouse.move(r.x + .6 * r.width, r.y + .7 * r.height, { steps: 4 });
     await page.mouse.up();
-    await stage.locator('.bk-pad-btns .pri').tap();
     await ink.waitFor({ state: 'attached' });
     return ink.getAttribute('d');
   }
@@ -486,14 +486,14 @@ async function probe() {
       throw new Error('重进课本未就绪 ' + failures.join(' '), { cause: e });
     });
     assert.equal(await page.evaluate(() => window.firstCellInk), stroke, '重进课本时首帧就有原来的字');
-    if (inkHttp) assert.equal(saves, 2, '写字格临时失败只补投一次，落盘后再进门');
+    if (inkHttp) assert.equal(saves, 2, '写的一笔临时失败只补投一次，落盘后再进门');
     assert.ok(await page.evaluate(() => window.firstCellPaper), '不能先在白纸上孤零零地出现笔画');
     await shot('重进课本');
     await page.setViewportSize({ width: 768, height: 1024 });
     await tapBox(cellBox, false);
     await pad.waitFor();
-    const original = await pad.locator(':scope > path').last().getAttribute('d');
-    await stage.locator('.bk-pad-x').tap();
+    const original = await deskInk(stage).last().getAttribute('d');
+    await closeDesk(page, stage);
     await page.setViewportSize({ width: 1024, height: 768 });
 
     const title = await page.locator('#st-ttl').textContent();
@@ -515,13 +515,13 @@ async function probe() {
     await stage.locator('.bk-board[data-phase="ready"]').waitFor();
     await tapBox(cellBox, false);
     await page.waitForTimeout(400); // 越过轻点等待双击的 280 ms，确保真的处理了这一下。
-    assert.equal(await pad.count(), 0, '不能用空写字板盖掉没取到的答案');
+    assert.equal(await pad.count(), 0, '不能用空白板盖掉没取到的答案');
     release.resolve();
     await pad.waitFor();
-    assert.equal(await pad.locator(':scope > path').last().getAttribute('d'), original, '旧笔到达后应打开刚才点的格，保留原笔画');
+    assert.equal(await deskInk(stage).last().getAttribute('d'), original, '旧笔到达后应打开刚才点的格，保留原笔画');
     assert.equal(await ink.getAttribute('d'), stroke);
     assert.deepEqual(failures, []);
-    console.log(engine, '第 76 页写字格，放好、重进首帧、转屏、翻课重取和等候点格通过');
+    console.log(engine, '第 76 页书上写字，存下、重进首帧、转屏、翻课重取和等候点格通过');
     return;
   }
   const shape = questions[2], methods = shape.explanation.methods;

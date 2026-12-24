@@ -1,14 +1,13 @@
 /**
  * 数学原题里的空只负责选格和回显。整组共用一个落笔位置，孩子点另一空才换格。
  * 白板铺满可写区域，题面居中回显同一份原笔。给老师的题图只取题面上的那一份。
- * 语文的田字格白板也用这一块，格线和笔画由 children 画。
+ * 语文答卷和书上写字的白板也用这一块，格线和笔画由 children 画，aside 是旁边的范字。
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SceneCell } from '../../chalk/index.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { BlankSize } from '../../schema/book-squares.ts';
-import { WRITE_INK, WRITE_WIDTH } from './cell-pad.tsx';
-import type { usePaperPen } from './paper-pen.ts';
+import { WRITE_INK, WRITE_WIDTH, type usePaperPen } from './paper-pen.ts';
 import { blankBox, blankPreview } from './blank-box.ts';
 
 interface Props {
@@ -30,7 +29,13 @@ export function BlankTarget(props: Props & { active: boolean; disabled: boolean;
   </button>;
 }
 
-export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>; pending: boolean; children?: ReactNode }) {
+export function BlankZoom(props: Props & {
+  input: ReturnType<typeof usePaperPen>; pending: boolean; children?: ReactNode; aside?: ReactNode;
+  /** 白板的宽高比。不给就照 size 的三种 */
+  ratio?: number;
+  /** 有下一格才给，白板旁边多一颗「下一格」 */
+  onNext?(): void;
+}) {
   const { cell, label, strokes, size, input: { down, move, end, pencil, stored, clear } } = props;
   const board = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState<number>();
@@ -45,9 +50,9 @@ export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes, aspect);
+  const { frame, viewBox, unit, ratio } = blankBox(cell.box, size, strokes, props.ratio ?? aspect);
   return <div className="bk-blank-desk">
-    <div className="bk-blank-frame" style={{ '--ratio': ratio } as React.CSSProperties}>
+    <div className="bk-blank-frame" style={{ '--ratio': props.ratio ?? ratio } as React.CSSProperties}>
       <div className="bk-blank-window" ref={board} aria-disabled={props.pending}
         onPointerDown={e => down(e, cell.id, frame)} onPointerMove={move}
         onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
@@ -67,6 +72,8 @@ export function BlankZoom(props: Props & { input: ReturnType<typeof usePaperPen>
       </div>
       {!props.pending && stored(cell.id).length > 0 && <button type="button" className="bk-blank-clear"
         aria-label={'擦掉' + label} onClick={() => clear(cell.id)}>擦掉</button>}
+      {!props.pending && props.onNext && <button type="button" className="bk-blank-next" onClick={props.onNext}>下一格<span aria-hidden="true"> ›</span></button>}
+      {props.aside && <div className="bk-blank-aside">{props.aside}</div>}
     </div>
   </div>;
 }

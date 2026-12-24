@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cellDesk, closeDesk, deskInk } from './_cell-desk.mjs';
 import { bookCellsOf } from '../src/chalk/kit/book.ts';
 import { walkZones, zonesKidPage } from '../src/schema/zones.ts';
 const require = createRequire(import.meta.url);
@@ -39,8 +40,7 @@ export function checkCells(lessons, source, file) {
 
 export async function checkInk(page, { root, base, engine, slug, region, pdfPage, title, answer }, out) {
   const stage = page.frameLocator('#st-frame'),
-    pad = stage.locator('.bk-pad-grid'),
-    btn = stage.locator('.bk-pad-btns .pri');
+    pad = cellDesk(stage);
   const cellId = pdfPage + '.' + region.id;
   const ink = stage.locator('.bk-cells [data-cell="' + cellId + '"]');
   const paths = () => ink.evaluateAll((list) => list.map((p) => p.getAttribute('d')));
@@ -144,12 +144,8 @@ export async function checkInk(page, { root, base, engine, slug, region, pdfPage
   };
   const letters = Array.from(answer, (c) => require('hanzi-writer-data/' + c + '.json').medians);
   const total = letters.flat().length;
-  const close = async () => {
-    if (await pad.isVisible()) await stage.locator('.bk-pad-x').tap();
-    await pad.waitFor({ state: 'hidden' });
-  };
   const b = await open();
-  if (slug === '一上') assert.equal(await pad.locator('.cp-trace').textContent(), answer);
+  if (slug === '一上') assert.equal(await stage.locator('.bk-cell-desk').getAttribute('aria-label'), '写「' + answer + '」');
   if (slug === '五上') assert.ok(b.height >= 44, '造句书写区高度不足');
   console.log(slug, title, region.id, '格子', b.width, b.height, '计划笔数', total);
   const size = Math.min(b.width / letters.length, b.height) * 0.95;
@@ -164,10 +160,9 @@ export async function checkInk(page, { root, base, engine, slug, region, pdfPage
     }
   }
   await page.waitForTimeout(120);
-  await shot('写字卡');
-  await btn.tap();
+  await shot('白板');
   await ink.first().waitFor({ state: 'attached' });
-  await close();
+  await closeDesk(page, stage);
   assert.equal(await ink.count(), total, '手写笔画丢失');
   const original = await paths();
   async function verify() {
@@ -226,18 +221,15 @@ export async function checkInk(page, { root, base, engine, slug, region, pdfPage
   copyFileSync(join(root, run.boards[0]), join(out, slug + '-交给老师.jpg'));
   await verify();
   await open();
-  assert.equal(await pad.locator(':scope > path').count(), total, '重新打开写字卡时笔画缺失');
-  await stage.getByRole('button', { name: '擦', exact: true }).tap();
-  await btn.tap();
+  assert.equal(await deskInk(stage).count(), total, '重新打开白板时笔画缺失');
+  await stage.locator('.bk-cell-desk .bk-blank-clear').tap();
   await ink.first().waitFor({ state: 'detached' });
   await shot('擦除');
-  await wait(() => events.length >= 2);
+  await wait(() => events.at(-1)?.strokes.length === 0);
+  // 写一笔存一笔，最后擦掉
   assert.deepEqual(
     events.map((e) => [e.id, e.strokes.length]),
-    [
-      [cellId, total],
-      [cellId, 0],
-    ],
+    [...Array.from({ length: total }, (_, i) => [cellId, i + 1]), [cellId, 0]],
   );
   assert.deepEqual(errors, []);
   return { strokes: total, pad: [b.width, b.height], rotated: true, returned: true, submitted: true, erased: true };

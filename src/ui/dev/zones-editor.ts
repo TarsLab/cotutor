@@ -140,14 +140,14 @@ function znClick(x: number, y: number): void {
   znPaint();
 }
 
-/** 当孩子点:能写的格开写字卡、再是框住这一点的有念法的最小的块;按住一个字(哪一科都行)才点字 */
+/** 当孩子点:能写的格开白板、再是框住这一点的有念法的最小的块;按住一个字(哪一科都行)才点字 */
 function znKidHit(x: number, y: number): void {
   const p = znPage(), zp = znWork();
   if (!p || !zp) return;
   const hit: ZnHit = { x, y, tint: null, tiers: [], says: [] };
   const write = znAllRegions(zp).map((v) => v.r).filter((r) => r.kind === 'write' && znIn(x, y, r.box)).sort((a, b) => znArea(a.box) - znArea(b.box))[0];
   hit.tiers.push(write
-    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 按住点字' : '写 → 开写字卡', win: write.cell !== 'model' }
+    ? { title: '作答区「' + write.label + '」', detail: write.cell === 'model' ? '范字格 → 按住点字' : '写 → 开白板', win: write.cell !== 'model' }
     : { title: '作答区', detail: '这里没有能写的格(打勾、圈、连的格手指点不开卡)', win: false });
   const writes = Boolean(write && write.cell !== 'model');
   if (write) hit.tint = write.box;

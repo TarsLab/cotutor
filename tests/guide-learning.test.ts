@@ -18,7 +18,7 @@ const cases = { source, choice: [example], transfer: [
 ] };
 const dir = mkdtempSync(join(tmpdir(), 'guide-learning-'));
 try {
-  // 数列的后续空格都能反查示范，但轻点时先开写字卡。移除末格触点应找出这一个漏项。
+  // 数列的后续空格都能反查示范，但轻点时先开白板。移除末格触点应找出这一个漏项。
   const entries = fileURLToPath(new URL('../scripts/probe-guide-entries.mjs', import.meta.url));
   const book = parseZonePack(readFileSync(pack, 'utf8'));
   const page = book.content.pages.find(p => p.printed === 76)!;

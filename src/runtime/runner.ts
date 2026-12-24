@@ -677,7 +677,7 @@ export class Runner {
       await appendBoard(ws, tutor, date, thread, { at, k: 'ink', base, draft, ...(ringText && lessonPage(after)?.kid.rings?.some((r) => r.id === id) ? { text: ringText } : {}), ...(b.k === 'wipe' ? { wipe: true as const } : {}) });
       return { thread, say: null };
     }
-    // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了)
+    // 课本的田字格里写了一笔、擦掉了:这一格的笔画整个换掉(空的 = 擦干净了)
     if (b.k === 'cell') {
       const strokes = Array.isArray(b.strokes) ? b.strokes : null;
       const paper = b.id === PIANO_WORK || b.id === SQUARES_WORK;

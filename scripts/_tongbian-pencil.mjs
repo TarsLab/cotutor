@@ -1,4 +1,4 @@
-/** 仅由 probe-tongbian-pencil.mjs 插入临时孩子页。显示目标与下一步，监听真实写字卡和老师回执。
+/** 仅由 probe-tongbian-pencil.mjs 插入临时孩子页。显示目标与下一步，监听真实白板和老师回执。
  * 入口不画笔迹、不代点交卷。回环演练允许鼠标，实际局域网会话必须有可信的 iPad 笔事件。
  */
 export function pencilPage(book) {
@@ -39,7 +39,8 @@ export function pencilPage(book) {
   };
   const paths = (list) => Array.from(list, (p) => p.getAttribute('d'));
   const boardPaths = (d) => paths(d.querySelectorAll('.bk-cells [data-cell="' + cell + '"]'));
-  const cardPaths = (d) => paths(d.querySelectorAll('.bk-pad-grid > path'));
+  // 白板上孩子的笔迹是这个蓝（src/shared/tian.ts），描红和十字线不算
+  const deskPaths = (d) => paths(d.querySelectorAll('.bk-cell-desk .bk-blank-zoom path[stroke="#1b5ca7"]'));
   const stop = () => {
     clearInterval(timer);
     $('#pencil-mark').hidden = true;
@@ -74,20 +75,24 @@ export function pencilPage(book) {
       if (event.t !== 'board' || event.body?.k !== 'cell') return;
       const b = event.body;
       if (b.id !== cell) return fail('写到了其他格子。请点「重试」后按绿色方框定位。');
+      if (record.submit && b.strokes.length) return fail('交卷后又写了字，请重试。');
       if (b.strokes.length) {
-        if (record.strokes) return fail('本册重复保存，请重试。');
+        // 写一笔存一笔
         if (lan && (!record.trusted || record.pen !== b.strokes.length || !record.moves))
           return fail('笔事件与笔迹不一致。请重试并只用 Apple Pencil 写字。');
         record.strokes = b.strokes.length;
         initial = orient();
+      } else if (!record.submit) {
+        // 交卷前擦掉就从头写
+        Object.assign(record, { strokes: 0, pen: 0, moves: 0, trusted: true });
       } else {
-        if (!record.submit || !record.reopened) return fail('请先交卷，等待提示后再擦除。');
+        if (!record.reopened) return fail('请先等待提示，再擦掉。');
         record.erase = true;
       }
     }
   };
   function watch(d) {
-    const inPad = (e) => e.target.closest?.('.bk-pad-grid');
+    const inPad = (e) => e.target.closest?.('.bk-cell-desk .bk-blank-window');
     d.addEventListener(
       'pointerdown',
       (e) => {
@@ -118,19 +123,6 @@ export function pencilPage(book) {
         },
         true,
       );
-    d.addEventListener(
-      'click',
-      (e) => {
-        if (!e.isTrusted) return;
-        if (e.target.closest?.('.bk-pad-btns .pri') && !record.strokes) mutation = cardPaths(d);
-        if (e.target.closest?.('.bk-pad-btns button:not(.pri)') && !record.strokes) {
-          record.moves = 0;
-          record.pen = 0;
-          record.trusted = true;
-        }
-      },
-      true,
-    );
     $('#st-go').addEventListener(
       'pointerdown',
       (e) => {
@@ -152,17 +144,7 @@ export function pencilPage(book) {
     const w = (page.width * (r - l)) / 1000,
       h = (page.width * book.aspect * (b - t)) / 1000;
     const mark = $('#pencil-mark');
-    const pad = d.querySelector('.bk-pad-grid');
-    // 写字卡可能移到右上角，提示随卡片避让，不能挡住 ×、擦和放好。
-    const card = d.querySelector('.bk-pad')?.getBoundingClientRect();
-    const panel = $('#pencil-panel');
-    if (card && card.top + f.top < 170) {
-      panel.style.top = 'auto';
-      panel.style.bottom = 'calc(12px + env(safe-area-inset-bottom))';
-    } else {
-      panel.style.top = 'calc(48px + env(safe-area-inset-top))';
-      panel.style.bottom = 'auto';
-    }
+    const pad = d.querySelector('.bk-cell-desk');
     mark.hidden = Boolean(pad || bad || record.erase || (record.strokes && !turn));
     Object.assign(mark.style, { left: f.x + x + 'px', top: f.y + y + 'px', width: w + 'px', height: h + 'px' });
     return { x, y, w, h, center: f.y + y + h / 2 };
@@ -182,7 +164,7 @@ export function pencilPage(book) {
     const rect = target(d);
     if (!rect) return;
     const { x, y, w, h, center } = rect;
-    const pad = d.querySelector('.bk-pad-grid');
+    const pad = d.querySelector('.bk-cell-desk');
     const reveal = () =>
       say(
         center < 100 ? '向下滑动课本，找到上方绿色框。' : center > innerHeight - 40 ? '向上滑动课本，找到下方绿色框。' : '用手指点绿色框。',
@@ -190,15 +172,19 @@ export function pencilPage(book) {
     const board = boardPaths(d);
     if (!record.strokes) {
       if (!pad) return reveal();
-      if (lan && !record.trusted) return say('检测到其他输入。点「擦」后用 Apple Pencil 重写。');
-      return say('用' + (lan ? ' Apple Pencil ' : '模拟笔') + '写「' + answer + '」，写完点「放好」。');
+      if (lan && !record.trusted) return say('检测到其他输入。点「擦掉」后用 Apple Pencil 重写。');
+      return say('用' + (lan ? ' Apple Pencil ' : '模拟笔') + '写「' + answer + '」。');
     }
     if (record.erase) {
       if (board.length === 0) submit('finish');
       return;
     }
     if (!board.length) return;
-    if (!ink) ink = board;
+    if (!turn && pad) {
+      mutation = deskPaths(d);
+      return say('写完「' + answer + '」，点书上空白处收起白板。');
+    }
+    ink ??= board;
     if (record.strokes !== board.length || JSON.stringify(board) !== JSON.stringify(ink)) return fail('页上笔迹发生变化，请重试。');
     if (!record.inside) {
       const marks = [...d.querySelectorAll('.bk-cells [data-cell="' + cell + '"]')];
@@ -211,12 +197,11 @@ export function pencilPage(book) {
         return fail('页上笔迹超出本题范围。');
       record.inside = true;
     }
-    if (!turn && pad) return say('用 × 收起下一格。');
     if (!record.returned) {
       const direction = !record.rotated ? (initial === '横' ? '竖' : '横') : initial;
       if (orient() !== direction) {
         rotateSince = 0;
-        return say(record.strokes + ' 笔已放好。请' + (record.rotated ? '转回' : '转到') + direction + '屏。');
+        return say(record.strokes + ' 笔已存下。请' + (record.rotated ? '转回' : '转到') + direction + '屏。');
       }
       if (!rotateSince) rotateSince = Date.now();
       if (Date.now() - rotateSince > 350) {
@@ -233,13 +218,13 @@ export function pencilPage(book) {
       return;
     }
     if (!record.reopened) {
-      const saved = cardPaths(d);
-      if (!saved.length) return say('请关掉空卡片，点回原来的绿色框。');
+      const saved = deskPaths(d);
+      if (!saved.length) return say('这一格是空的，请点回原来的绿色框。');
       if (!mutation || saved.length !== record.strokes || JSON.stringify(saved) !== JSON.stringify(mutation))
         return fail('重开后笔迹有变化，请重试。');
       record.reopened = saved.length;
     }
-    say('笔迹已核对。请点「擦」，再点「放好」。');
+    say('笔迹已核对。请点「擦掉」。');
   }
   addEventListener('DOMContentLoaded', async () => {
     const panel = document.createElement('div');

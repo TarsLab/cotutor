@@ -128,7 +128,7 @@ check('没有格的页:没有', bookCellsOf([{ ...page, cells: undefined }], she
   check('宽数框也能拼成算式,保留它的原框', formulaCells(wide, []).map((c) => c.x2 - c.x1).join() === '40,16,40,37');
   const old = blankCells(page);
   const more = formulaCells(page, old);
-  check('□○□○□=□ 与 12○3＝4:补方框和符号圈,都能开填空写字卡;已有算式格只参与连串', old.length === 2 && more.map((c) => c.x1).join() === '40,60,80,100,65' && more.every((c) => c.kind === 'blank'), JSON.stringify(more));
+  check('□○□○□=□ 与 12○3＝4:补方框和符号圈,都能当填空写;已有算式格只参与连串', old.length === 2 && more.map((c) => c.x1).join() === '40,60,80,100,65' && more.every((c) => c.kind === 'blank'), JSON.stringify(more));
   const indexed = buildBookIndex([page], { title: '数学', file: 'test.pdf', sha: 'test' }).pages[0].cells;
   check('新格都排在旧编号后面', JSON.stringify(indexed) === JSON.stringify([...old, ...more]));
   const circle = box(65, 80);

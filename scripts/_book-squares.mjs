@@ -256,7 +256,7 @@ export async function breakGesture(page, engine, action, from, dx) {
 export async function checkBodyTap(page, stage, zone) {
   await stage.locator('.bk-page-number[data-zone="' + zone + '"]').waitFor({ state: 'attached', timeout: 8000 });
   await page.waitForTimeout(400);
-  assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad, .bk-pad, .bk-explain, .bk-strip-bg').count(),
+  assert.equal(await stage.locator('.bk-square-lesson, .bk-page-guide, .bk-practice, .bk-guide, .bk-cut-panel, .bk-page-pad, .bk-cell-desk, .bk-explain, .bk-strip-bg').count(),
     0, zone + ' 点原题正文应留在课本上');
 }
 

@@ -3,10 +3,12 @@
  * 哪里有标记、标记长什么样都由讲稿写，点原文还是点读。
  */
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { CELL_UNIT, proseSteps, walkZones, zoneRegions, type BookProse, type Box, type ProsePosition, type ProseProgress, type ZonePage } from '../../schema/index.ts';
+import { CELL_UNIT, pageRegions, proseSteps, walkZones, zoneRegions, type BookProse, type Box, type ProsePosition, type ProseProgress, type ZonePage } from '../../schema/index.ts';
 import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
 import { ProseGuide } from './book-prose-guide.tsx';
-import { ProseInk, ProsePaper, KID_PEN, inkPath } from './book-prose-paper.tsx';
+import { ProsePaper } from './book-prose-paper.tsx';
+import { TIAN } from '../../shared/tian.ts';
+import { KidInk, inkPath } from './tian.tsx';
 import { useHanzi } from './book-prose-picture.tsx';
 import { HanziChar, useGlyphs } from './hanzi.tsx';
 import type { ProseStore } from './book-prose-progress.ts';
@@ -14,30 +16,34 @@ import './book-practice-page.css';
 import './book-prose.css';
 
 /** 一道有跟学的题在课里的位置。横向是整页千分比，纵向从 top 起乘 sy */
-export interface ProsePlace { key: string; id: string; page: number; top: number; sy: number; box: Box; prose: BookProse; blanks: Map<string, Box> }
+export interface ProsePlace { key: string; id: string; page: number; top: number; sy: number; box: Box; prose: BookProse; blanks: Map<string, ProseCell> }
+/** 书上的一个空。印在下一页的空有自己的 top 和 sy */
+export interface ProseCell { top: number; sy: number; box: Box }
 /** cell 是孩子在书上点的那一格，答卷打开时白板就在这一格 */
 export type ProseOpen = { key: string; phase: 'guide' | 'do'; from: number; cell?: string };
 
 export function prosePlaces(zones: readonly ZonePage[], sheets: readonly { n: number; top: number; h: number; s: number }[]): ProsePlace[] {
   const out: ProsePlace[] = [];
   for (const p of zones) {
-    const sheet = sheets.find(s => s.n === p.page);
+    const at = (n: number) => { const s = sheets.find(s => s.n === n); return s && { top: s.top, sy: s.h * s.s / 1000 }; };
+    const sheet = at(p.page);
     if (sheet) walkZones(p.zones, z => {
       if (!z.prose) return;
       const t = z.prose.task, regions = zoneRegions(z);
       const blanks = new Map(t.kind === 'write' ? t.blanks.flatMap(b => {
-        const r = regions.find(r => r.id === b.region);
-        return r ? [[b.id, r.box] as const] : [];
+        const on = b.page === undefined ? sheet : at(b.page);
+        const r = (b.page === undefined ? regions : pageRegions(zones.find(p => p.page === b.page))).find(r => r.id === b.region);
+        return on && r ? [[b.id, { ...on, box: r.box }] as const] : [];
       }) : []);
-      out.push({ key: p.page + '.' + z.id, id: z.id, page: p.page, top: sheet.top, sy: sheet.h * sheet.s / 1000, box: z.box, prose: z.prose, blanks });
+      out.push({ key: p.page + '.' + z.id, id: z.id, page: p.page, ...sheet, box: z.box, prose: z.prose, blanks });
     });
   }
   return out;
 }
 
 /** 书上印的空点一下就能写。点在哪一题的哪一格 */
-export function proseBlank(places: readonly ProsePlace[], hit: (place: ProsePlace, box: Box) => boolean): ProseOpen | undefined {
-  for (const place of places) for (const [cell, box] of place.blanks) if (hit(place, box)) return { key: place.key, phase: 'do', from: 0, cell };
+export function proseBlank(places: readonly ProsePlace[], hit: (cell: ProseCell) => boolean): ProseOpen | undefined {
+  for (const place of places) for (const [cell, at] of place.blanks) if (hit(at)) return { key: place.key, phase: 'do', from: 0, cell };
 }
 
 /** 接着上次的那一步。讲完了、又做过了的从头讲。 */
@@ -78,12 +84,12 @@ export function ProseMarks({ places, store, onLearn, onWrite }: {
     const p = store.of(key), at = (y: number) => top + sy * y;
     const used = p.links.length > 0;
     return <div key={key} className="bk-prose-marks" data-zone={place.id}>
-      {[...blanks].map(([id, [l, t, r, b]]) => p.cells[id]?.length ? <svg key={id} className="bk-prose-written" viewBox={`0 0 ${CELL_UNIT} ${CELL_UNIT}`}
-        preserveAspectRatio="none" aria-hidden="true" style={{ left: l, top: at(t), width: r - l, height: sy * (b - t) }}><ProseInk strokes={p.cells[id]}/></svg> : null)}
+      {[...blanks].map(([id, { top, sy, box: [l, t, r, b] }]) => p.cells[id]?.length ? <svg key={id} className="bk-prose-written" viewBox={`0 0 ${CELL_UNIT} ${CELL_UNIT}`}
+        preserveAspectRatio="none" aria-hidden="true" style={{ left: l, top: top + sy * t, width: r - l, height: sy * (b - t) }}><KidInk strokes={p.cells[id]}/></svg> : null)}
       {t.kind === 'link' && p.links.length > 0 && <svg className="bk-prose-written" viewBox={`0 0 1000 ${1000 * sy}`} aria-hidden="true"
         style={{ left: 0, top, width: 1000, height: 1000 * sy }}>
         {p.links.map(([a, b]) => { const [p, q] = [t.ends[a]?.on, t.ends[b]?.on]; return p && q &&
-          <path key={a} d={`M${p[0]} ${p[1] * sy}L${q[0]} ${q[1] * sy}`} stroke={KID_PEN} strokeWidth="3" strokeLinecap="round"/>; })}
+          <path key={a} d={`M${p[0]} ${p[1] * sy}L${q[0]} ${q[1] * sy}`} stroke={TIAN.kid} strokeWidth="3" strokeLinecap="round"/>; })}
       </svg>}
       <button type="button" className="bk-page-number bk-prose-entry" data-column={(prose.mark === 'column' && !p.done) || undefined} data-done={p.done || undefined}
         aria-label={prose.title + (p.done ? '，再听一遍' : '，跟着学')} style={{ left: x, top: at(y) }}
@@ -109,15 +115,15 @@ export function ProseMarks({ places, store, onLearn, onWrite }: {
 /** 交给老师的窗图上也要有孩子写在答卷里的字和线 */
 export function drawProseInk(ctx: CanvasRenderingContext2D, places: readonly ProsePlace[], store: ProseStore) {
   ctx.save();
-  ctx.strokeStyle = KID_PEN;
+  ctx.strokeStyle = TIAN.kid;
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const { key, top, sy, blanks, prose: { task } } of places) {
     const p = store.of(key);
-    for (const [id, [l, t, r, b]] of blanks) for (const st of p.cells[id] ?? []) {
+    for (const [id, { top, sy, box: [l, t, r, b] }] of blanks) for (const st of p.cells[id] ?? []) {
       ctx.save();
       ctx.translate(l, top + sy * t);
       ctx.scale((r - l) / CELL_UNIT, sy * (b - t) / CELL_UNIT);
-      ctx.lineWidth = 38;
+      ctx.lineWidth = CELL_UNIT * TIAN.pen;
       ctx.stroke(new Path2D(inkPath(st)));
       ctx.restore();
     }
@@ -132,9 +138,9 @@ export function drawProseInk(ctx: CanvasRenderingContext2D, places: readonly Pro
 }
 
 /** 打开的一题。口头题讲完接着交给孩子，写在纸上的题讲完停在末页。 */
-export function ProseSheet({ place, open, store, query, voice, paused, onOpen, onPosition, onClose }: {
+export function ProseSheet({ place, open, store, query, voice, paused, onOpen, onPosition, onDesk, onClose }: {
   place: ProsePlace; open: ProseOpen; store: ProseStore; query: string; voice?: GridVoice; paused: boolean;
-  onOpen(open: ProseOpen): void; onPosition(position: ProsePosition): void; onClose(): void;
+  onOpen(open: ProseOpen): void; onPosition(position: ProsePosition): void; onDesk(open: boolean): void; onClose(): void;
 }) {
   const { key, id, page, prose } = place, t = prose.task;
   const hanzi = useHanzi(prose), progress = store.of(key);
@@ -154,7 +160,7 @@ export function ProseSheet({ place, open, store, query, voice, paused, onOpen, o
   }, [paused, store]);
   const title = heading(prose);
   if (open.phase === 'do') return <ProsePaper key="do" id={key} cell={open.cell} prose={prose} hanzi={hanzi} voice={voice} progress={progress} clips={clips.do}
-    heading={title} onSave={change => store.save(key, change)} onSubmit={() => store.submit(key)} onClose={onClose}/>;
+    heading={title} onSave={change => store.save(key, change)} onSubmit={() => store.submit(key)} onDesk={onDesk} onClose={onClose}/>;
   return voice ? <ProseGuide key={'guide' + open.from} id={key} prose={prose} hanzi={hanzi} voice={voice} clips={clips.guide} from={open.from}
     heading={title(progress.done)} onClose={onClose}
     onStep={step => {

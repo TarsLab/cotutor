@@ -16,26 +16,25 @@ import { ProseArt, useFit, type Scene } from './book-prose-picture.tsx';
 import type { HanziMap } from './hanzi.tsx';
 import { usePaperPen } from './paper-pen.ts';
 import { usePencil } from './pencil.tsx';
+import { TIAN } from '../../shared/tian.ts';
+import { KidInk, TianCross } from './tian.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';
 import './book-lesson-paper.css';
 import './book-page-pad.css';
+import './cell-desk.css';
 
 type Task<K extends ProseTask['kind']> = Extract<ProseTask, { kind: K }>;
-type Strokes = [number, number][][];
-export const KID_PEN = '#1b5ca7';
 /** 连线和口头题给讲评或老师的话留的高度，说话前后题面不挪动 */
 const ROOM = 104;
 const still: Scene = { done: new Set(), at: 0 };
 
-export const inkPath = (st: readonly (readonly [number, number])[]) => st.length === 1 ? `M${st[0][0]} ${st[0][1]}l.1 0` : 'M' + st.map(p => p.join(' ')).join('L');
-export const ProseInk = ({ strokes, width = 38 }: { strokes: Strokes; width?: number }) =>
-  <>{strokes.map((st, i) => <path key={i} d={inkPath(st)} fill="none" stroke={KID_PEN} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>)}</>;
-
 interface Common {
   prose: BookProse; hanzi: HanziMap; voice?: GridVoice; progress: ProseProgress;
   heading(badge: boolean, fresh?: boolean): ReactNode; onClose(): void;
+  /** 写字的白板开了、收了 */
+  onDesk?(open: boolean): void;
 }
 
 export function ProsePaper(p: Common & { id: string; cell?: string; clips: VoiceClip[]; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult> }) {
@@ -58,12 +57,14 @@ function Sheet({ kind, heading, state, voice, onClose, children, ...root }: Omit
 const WHOLE: [number, number, number, number] = [0, 0, CELL_UNIT, CELL_UNIT];
 /** 题里的小格最大画这么宽。小格只用来选和看，写字在大田字格里 */
 const SMALL = 140;
+/** 题面上下留的空，格子不贴着标题和白板 */
+const AIR = 28;
 
 /**
  * 写字题。题里的小格只负责选和显示，字写在下面的大田字格里，开合、换格和订正照数学答卷（./book-paper-desk.ts）。
  * 题面的大小按白板打开时剩下的地方定，白板收起也不变，孩子的眼睛不用重新找格子。
  */
-function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onSave, onSubmit, task }: Common & {
+function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onDesk, onSave, onSubmit, task }: Common & {
   cell?: string; task: Task<'write'>; onSave(change: ProseChange): void; onSubmit(): Promise<GradeResult>;
 }) {
   const { reply, pending, dismiss, remind, submit, showMedal } = usePaperFeedback(voice, progress.done);
@@ -84,7 +85,13 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onS
       onSave({ cell: id, strokes });
     },
   });
-  const { ref, picture, scale, room } = useFit(task, 0, SMALL / Math.max(...Object.values(task.wide.spots ?? {}).map(s => s[2] ?? 0)));
+  const { ref, picture, scale, room } = useFit(task, AIR, SMALL / Math.max(...Object.values(task.wide.spots ?? {}).map(s => s[2] ?? 0)));
+  const open = !!desk.zoom;
+  useEffect(() => {
+    if (!open) return;
+    onDesk?.(true);
+    return () => onDesk?.(false);
+  }, [open, onDesk]);
   const written = ids.filter(id => input.stored(id).length), missing = ids.filter(id => !written.includes(id));
   const fresh = written.filter(id => !progress.passed.includes(id) && !retry.includes(id));
   const pick = (id: string) => {
@@ -108,6 +115,8 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onS
     if (missing.length) remind('还有 ' + missing.length + ' 处没写，可以先交。', true);
     else void send();
   };
+  // 往后找还没写的，写过又没过的也算
+  const next = desk.zoom && ids.slice(ids.indexOf(desk.zoom) + 1).find(id => !written.includes(id) || retry.includes(id));
   const zoom = task.blanks.find(b => b.id === desk.zoom), high = picture.size[1] * scale;
   const strokes = (id: string) => input.ink[id] ?? progress.cells[id] ?? [];
   return <Sheet kind="write" heading={heading(showMedal, reply?.state === 'complete')} state={reply?.state} voice={voice}
@@ -123,15 +132,16 @@ function WritePaper({ cell, prose, hanzi, voice, progress, heading, onClose, onS
             return <button key={b.id} type="button" className="bk-blank-target" aria-label={b.label} aria-pressed={(desk.zoom ?? correction) === b.id}
               data-checking={pending && fresh.includes(b.id)} disabled={pending} onClick={() => pick(b.id)}
               style={{ left: s[0] * scale, top: s[1] * scale, width: s[2] * scale, height: s[3] * scale }}>
-              <svg data-cell={b.id} viewBox={WHOLE.join(' ')} preserveAspectRatio="none" aria-hidden="true"><ProseInk strokes={strokes(b.id)}/></svg>
+              <svg data-cell={b.id} viewBox={WHOLE.join(' ')} preserveAspectRatio="none" aria-hidden="true"><KidInk strokes={strokes(b.id)}/></svg>
             </button>;
           })}
         </div>
       </div>
       <PaperReply reply={reply} resume={() => { if (missing[0]) pick(missing[0]); }} send={() => void send()}/>
-      {zoom && <BlankZoom cell={{ id: zoom.id, box: WHOLE, kind: 'empty' }} label={zoom.label} size="square" strokes={strokes(zoom.id)} input={input} pending={pending}>
-        <path className="bk-prose-tian" d={`M0 ${CELL_UNIT / 2}H${CELL_UNIT}M${CELL_UNIT / 2} 0V${CELL_UNIT}`}/>
-        <ProseInk strokes={strokes(zoom.id)}/>
+      {zoom && <BlankZoom cell={{ id: zoom.id, box: WHOLE, kind: 'empty' }} label={zoom.label} size="square" strokes={strokes(zoom.id)} input={input} pending={pending}
+        onNext={next ? () => pick(next) : undefined}>
+        <TianCross/>
+        <KidInk strokes={strokes(zoom.id)}/>
       </BlankZoom>}
     </div>
     {!pending && reply?.state !== 'confirm' && <PaperActions ready={fresh.length > 0} pencil={input.pencil} onSubmit={progress.done ? undefined : check}/>}
@@ -207,11 +217,11 @@ function LinkPaper({ prose, hanzi, voice, progress, heading, onClose, onSave, on
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}>
         <ProseArt picture={picture} scale={scale} scene={still} parts={prose.parts} hanzi={hanzi} label={prose.title}>
           {task.given?.map(([a, b]) => draw(a, b, '#1d2f36', 3.4))}
-          {links.map(([a, b]) => draw(a, b, KID_PEN, 5))}
-          {live && from && <path d={`M${from[0]} ${from[1]}L${live.x} ${live.y}`} stroke={KID_PEN} strokeWidth="5" strokeLinecap="round"/>}
+          {links.map(([a, b]) => draw(a, b, TIAN.kid, 5))}
+          {live && from && <path d={`M${from[0]} ${from[1]}L${live.x} ${live.y}`} stroke={TIAN.kid} strokeWidth="5" strokeLinecap="round"/>}
           {Object.keys(task.ends).map(id => {
             const s = end(id);
-            return s && (live?.from === id || links.some(l => l.includes(id))) && <circle key={id} cx={s[0]} cy={s[1]} r="5.5" fill={KID_PEN}/>;
+            return s && (live?.from === id || links.some(l => l.includes(id))) && <circle key={id} cx={s[0]} cy={s[1]} r="5.5" fill={TIAN.kid}/>;
           })}
         </ProseArt>
       </div>

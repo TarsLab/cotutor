@@ -203,7 +203,7 @@ const ix = bookIndexOf();
   const v = log.find((e) => e.k === 'view');
   check('挪窗记成一句:哪一页、看得见什么', v?.k === 'view' && v.text === '第 2 页:第 2–3 段', JSON.stringify(v));
 
-  // 课本的田字格里写好了一个字(放好):落进孩子的一层、记进板的日志;不对的不收
+  // 课本的田字格里写字:落进孩子的一层、记进板的日志;不对的不收
   const cell = await ctx.runner.boardEvent(T, date, { k: 'cell', thread, base, id: '2.0', strokes: [[[100, 120], [880, 900]], [[500, 80], [500, 950]]], text: '泡' });
   const badCells = await Promise.all([
     ctx.runner.boardEvent(T, date, { k: 'cell', thread, base, id: '../2', strokes: [] }),
@@ -214,6 +214,9 @@ const ix = bookIndexOf();
   const cellLog = (await readBoard(ws, T, date, thread)).filter((e) => e.k === 'cell');
   check('田字格里写好了:状态里这一格两笔,日志记照着哪个字写的;请着用笔也不替他交', cell?.say === null && !('asked' in cell) && lessonPage(lCell)!.kid.cells?.['2.0']?.length === 2 && cellLog.length === 1 && cellLog[0].k === 'cell' && cellLog[0].text === '泡', JSON.stringify([cell, lessonPage(lCell)!.kid.cells, cellLog]));
   check('田字格:id 不对、坐标出格、笔画不是数组都不收', badCells.every((x) => x === null), JSON.stringify(badCells));
+  // 白板写一笔存一笔:同一格又写了一笔;另一格写了又擦掉
+  await ctx.runner.boardEvent(T, date, { k: 'cell', thread, base, id: '2.0', strokes: [[[100, 120], [880, 900]], [[500, 80], [500, 950]], [[200, 700], [800, 700]]], text: '泡' });
+  for (const strokes of [[[[100, 120], [880, 900]]], []]) await ctx.runner.boardEvent(T, date, { k: 'cell', thread, base, id: '2.1', strokes, text: '泡' });
   // 点读了两回:从标题读到第 2 段停了;第 3 段 0.75 倍速读到了最后。不叫老师,下一轮老师在「孩子做的」里看到
   const read1 = await ctx.runner.boardEvent(T, date, { k: 'read', thread, base, from: 0, to: 2 });
   const read2 = await ctx.runner.boardEvent(T, date, { k: 'read', thread, base, from: 3, to: 3, done: true, rate: 0.75 });
@@ -246,7 +249,7 @@ const ix = bookIndexOf();
   await wait();
   const pr3 = promptOf(String(third.json.job));
   check('下一轮:孩子做的里说他点读了哪几段、在哪停的', pr3.includes('自己点了课文听(点读的配音):从标题读到第 2 段,在第 2 段停了') && pr3.includes('自己点了课文听(点读的配音,0.75 倍速):读了第 3 段,读完了全文'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 700));
-  check('下一轮:孩子做的里说他在田字格里写了几个、照着哪个字', pr3.includes('在田字格里写了 1 个字(照着「泡」写的),写成什么样看图'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 500));
+  check('下一轮:孩子做的里说他在田字格里写了几个、照着哪个字;同一格写了几笔还是一个字,擦掉的不算', pr3.includes('在田字格里写了 1 个字(照着「泡」写的),写成什么样看图') && pr3.includes('擦掉了格子里写的'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 500));
   check('下一轮:填的空照分块的名字说', pr3.includes('在页上的空(方框、括号)里填了 1 处:「第 2 段的「像一个个」后面的空」,填的什么看图'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 900));
   check('下一轮:窗里那一段只给老师的话(练什么、卡住怎么引、答案照格子的名字)', pr3.includes('给老师的:') && pr3.includes('- "第 2 段:练 读出小鱼的话"') && pr3.includes('卡住了:先找引号') && pr3.includes('答案 「像一个个」后面的空:月亮'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 1200));
   check('下一轮:底是这一课,这一课的字分好段(第一次看到,给一条 <page>);他点了什么、最近点的、他在看哪里', pr3.includes('底: "课本《语文一年级下册》:《小鱼吹泡泡》第 1–2 页"') && pr3.includes('第 1 段 小鱼在水里吹泡泡。') && pr3.includes('点开看了笔顺:泡') && pr3.includes('孩子在看: "第 2 页:第 2–3 段"'), pr3.slice(pr3.indexOf('board:'), pr3.indexOf('board:') + 400));

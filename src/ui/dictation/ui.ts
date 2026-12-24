@@ -29,7 +29,7 @@ export const ICON = {
   start: playSvg(),
   /** 再写一遍:笔 */
   write: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"></path><path d="M13.5 6.5l4 4"></path>'),
-  /** 拿开蓝字 / 叠上蓝字:两张叠着的纸,蓝的 */
+  /** 拿开书上的字 / 垫上书上的字(英文是蓝字):两张叠着的纸,蓝的 */
   overlay: svg('<rect x="3" y="3" width="13" height="13" rx="2"></rect><rect x="8" y="8" width="13" height="13" rx="2"></rect>', '#4f86d1'),
   /** 交上去:纸飞机 */
   send: svg('<path d="M21 3L10 14"></path><path d="M21 3l-7 18-4-7-7-4z"></path>'),

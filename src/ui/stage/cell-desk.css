@@ -1,0 +1,93 @@
+/* 写字的白板：语文答卷和书上的格子共用。左边是范字，中间大格，两旁是「擦掉」「下一格」，左手模式整个对调。
+   横屏的高度和中线同数学的长板。数字见 docs/dev/课本.md */
+.bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk {
+  --gutter:max(124px,11vw); --edge:2vw; --zoom-h:min(43vh,38vw,400px); --desk-bottom:max(6vh,env(safe-area-inset-bottom)); --desk:min(44vh,57vw);
+}
+/* 白板以外还是书，点得到也滚得动 */
+.bk-cell-desk { position:absolute; inset:0; z-index:5; pointer-events:none; font-family:-apple-system,"PingFang SC",sans-serif; }
+.bk-cell-desk .bk-blank-desk { pointer-events:auto; animation:bk-desk-in .2s ease-out; }
+@keyframes bk-desk-in { from { opacity:0; transform:translateY(24px); } }
+
+:is(.bk-prose-paper,.bk-cell-desk) .bk-blank-desk { --clear-space:86px; height:var(--desk); }
+:is(.bk-prose-paper,.bk-cell-desk) .bk-blank-frame { aspect-ratio:var(--ratio); }
+:is(.bk-prose-paper,.bk-cell-desk) .bk-blank-window { border-radius:12px; }
+:is(.bk-prose-paper,.bk-cell-desk) .bk-blank-clear { top:auto; bottom:0; right:calc(100% + 14px); width:72px; height:48px; font-size:17px; }
+.kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-clear { right:auto; left:calc(100% + 14px); }
+.bk-blank-next {
+  position:absolute; left:calc(100% + 14px); bottom:0; width:104px; height:52px; padding:0; border-radius:26px; cursor:pointer;
+  color:#0b5f5a; background:#e0f5ef; border:1px solid #b9dfd5; font:600 18px/1 -apple-system,sans-serif; white-space:nowrap;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.bk-blank-next:active { background:#c9ebe2; }
+.kt-hand-left .bk-blank-next { left:auto; right:calc(100% + 14px); }
+.bk-blank-aside { --look:min(200px,calc((min(100cqh,var(--zoom-h)) - 62px) / 1.2)); position:absolute; top:0; right:calc(100% + 28px); }
+.kt-hand-left .bk-blank-aside { right:auto; left:calc(100% + 28px); }
+
+/* 横着的空，面积和田字格差不多大。两旁留出按钮 */
+.bk-cell-desk:not([data-shape=square]) .bk-blank-frame {
+  --h:min(100cqh,var(--zoom-h));
+  width:min(100% - 208px,var(--ratio) * var(--h),var(--root) * var(--h));
+}
+.bk-cell-desk:not([data-shape=square]) .bk-blank-desk { justify-content:center; }
+/* 很长的横线占满整条，按钮排到下面 */
+.bk-cell-desk[data-shape=long] .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)); align-items:flex-start; }
+.bk-cell-desk[data-shape=long] .bk-blank-desk::before, .bk-cell-desk[data-shape=long] .bk-blank-desk::after { display:none; }
+.bk-cell-desk[data-shape=long] .bk-blank-frame { width:min(100%,var(--ratio) * (min(100cqh,var(--zoom-h)) - 72px)); }
+.bk-cell-desk[data-shape=long] :is(.bk-blank-clear,.bk-blank-next) { top:calc(100% + 14px); bottom:auto; }
+.bk-cell-desk[data-shape=long] .bk-blank-clear { right:auto; left:0; }
+.bk-cell-desk[data-shape=long] .bk-blank-next { left:auto; right:0; }
+.kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-clear { left:auto; right:0; }
+.kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-next { right:auto; left:0; }
+
+/* 手机上汉字要比数字写得大，大格占满老师和页边之间的宽度 */
+@media (max-width:640px), (max-height:465px) {
+  .bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk {
+    --gutter:88px; --edge:8px; --zoom-h:min(38vh,100vw - 150px); --desk-bottom:max(4vh,env(safe-area-inset-bottom));
+    --desk:calc(var(--zoom-h) + 2vh + var(--desk-bottom));
+  }
+  .bk-blank-aside { --look:112px; right:calc(100% + 16px); }
+  .kt-hand-left .bk-blank-aside { left:calc(100% + 16px); }
+}
+/* 竖着拿手机时范字和两颗按钮叠成一列。左边那条窄，放不下整笔橡皮，用「擦掉」 */
+@media (max-width:640px) {
+  .bk-page-pad.bk-prose-paper[data-kind=write] footer.bk-paper-actions .ct-pencil-button { display:none; }
+  :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-desk { --clear-space:54px; }
+  :is(.bk-prose-paper,.bk-cell-desk) :is(.bk-blank-clear,.bk-blank-next) { right:calc(100% + 16px); left:auto; width:112px; height:44px; font-size:16px; }
+  :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-clear { bottom:52px; }
+  .kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) :is(.bk-blank-clear,.bk-blank-next) { right:auto; left:calc(100% + 16px); }
+  .bk-cell-desk[data-shape=wide] .bk-blank-frame { width:min(100vw - 150px,var(--ratio) * var(--h)); }
+  .bk-cell-desk[data-shape=wide] .bk-blank-desk::before { min-width:54px; }
+  .bk-cell-desk[data-shape=wide] .bk-blank-desk::after { flex:0; }
+}
+@media (max-height:465px) {
+  .bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk { --zoom-h:49vh; --desk-bottom:max(3vh,env(safe-area-inset-bottom)); }
+}
+@media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
+  .bk-page-pad.bk-prose-paper[data-kind=write], .bk-cell-desk { --desk:42vh; }
+  :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-desk {
+    justify-content:center; padding:1.5vh max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)) max(2vh,env(safe-area-inset-bottom)) 31.5vw;
+  }
+  .kt-hand-left :is(.bk-prose-paper,.bk-cell-desk) .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)) 31.5vw; }
+  .bk-cell-desk[data-shape=long] .bk-blank-desk, .kt-hand-left .bk-cell-desk[data-shape=long] .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)); }
+  :is(.bk-prose-paper,.bk-cell-desk[data-shape=square]) .bk-blank-frame { width:auto; }
+  .bk-cell-desk:not([data-shape=square]) .bk-blank-frame { height:auto; }
+  .bk-blank-aside { right:calc(100% + 40px); }
+  .kt-hand-left .bk-blank-aside { left:calc(100% + 40px); }
+}
+/* 横着拿手机时上下放不下两排格子。答卷的题面和大格左右并排，两颗按钮排在大格下面 */
+@media (min-width:641px) and (max-height:465px) {
+  .bk-page-pad.bk-prose-paper[data-kind=write] { --desk:0px; --side:min(36vw,100vh - 126px - env(safe-area-inset-bottom)); --beside:calc(var(--side) + 24px + env(safe-area-inset-right)); }
+  .kt-hand-left .bk-page-pad.bk-prose-paper[data-kind=write] { --beside:calc(var(--side) + 24px + env(safe-area-inset-left)); }
+  .bk-prose-above, .bk-prose-question { margin-right:var(--beside); }
+  .kt-hand-left :is(.bk-prose-above,.bk-prose-question) { margin-right:0; margin-left:var(--beside); }
+  .bk-prose-room > .bk-prose-question { width:auto; align-self:stretch; }
+  .bk-prose-paper .bk-blank-desk, .kt-hand-left .bk-prose-paper .bk-blank-desk {
+    inset:52px 0 0 auto; width:var(--beside); height:auto; padding:8px 0 0 12px; align-items:flex-start; background:none; box-shadow:none;
+  }
+  .kt-hand-left .bk-prose-paper .bk-blank-desk { inset:52px auto 0 0; padding-left:calc(12px + env(safe-area-inset-left)); }
+  .bk-prose-paper .bk-blank-desk::before, .bk-prose-paper .bk-blank-desk::after { display:none; }
+  .bk-prose-paper .bk-blank-frame { width:var(--side); }
+  .bk-prose-paper :is(.bk-blank-clear,.bk-blank-next), .kt-hand-left .bk-prose-paper :is(.bk-blank-clear,.bk-blank-next) { top:calc(100% + 10px); bottom:auto; left:0; right:auto; height:46px; }
+  .bk-prose-paper .bk-blank-next, .kt-hand-left .bk-prose-paper .bk-blank-next { left:auto; right:0; }
+}
+@media (prefers-reduced-motion:reduce) { .bk-cell-desk .bk-blank-desk { animation:none; } }

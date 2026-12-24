@@ -237,7 +237,7 @@ async function verify(req, record) {
 
 const pair = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{max-width:540px;margin:12vh auto;padding:20px;font:18px/1.65 system-ui;color:#16453a}button{padding:14px;background:#146453;color:white;font:inherit;border-radius:12px;border:0}</style>
-<h1>语文 · 手写验收</h1><p>请用手指打开标出的格子，用 Apple Pencil 在写字卡里作答。放好后转屏再转回，交给老师，再打开同一格擦除。</p>
+<h1>语文 · 手写验收</h1><p>请用手指打开标出的格子，用 Apple Pencil 在下面的白板里作答。写完点书上空白处收起，转屏再转回，交给老师，再打开同一格擦除。</p>
 <p>本机临时家庭，模拟老师。验收图和笔数只保存在本机。请勿书写姓名等私人信息。</p>
 <button>${lan ? '确认我正在 iPad Safari 上使用 Apple Pencil' : '本机演练，不计入真机结果'}</button>
 <script>

@@ -160,7 +160,8 @@ async function probe({ page: n, zone, prose, box, regions }) {
       assert.equal(await target(blanks[0]).getAttribute('aria-pressed'), 'true', '点书上哪一格就开哪一格');
       for (const b of blanks) {
         const r = await target(b).boundingBox();
-        assert.ok(r.width >= 44 && r.y > 40 && r.y + r.height <= open.y && r.x >= 0 && r.x + r.width <= width, b.id + ' 要露在白板上面 ' + JSON.stringify(r));
+        assert.ok(r.width >= 44 && r.y > 40 && r.x >= 0 && r.x + r.width <= width && r.y + r.height <= height
+          && (r.y + r.height <= open.y || r.x + r.width <= open.x || open.x + open.width <= r.x), b.id + ' 要够点，不能被白板盖住 ' + JSON.stringify(r));
       }
       assert.equal(await paper.getByRole('button', { name: '橡皮擦' }).count(), 0);
       assert.equal(await submit.isEnabled(), false);
@@ -169,6 +170,9 @@ async function probe({ page: n, zone, prose, box, regions }) {
         if (b !== blanks[0]) await target(b).tap();
         assert.deepEqual(await desk.boundingBox(), open, '换格时白板不动');
         await write();
+        // 老师和按钮都不压着白板
+        const parts = await Promise.all([page.locator('#cv-hold').boundingBox(), ...[desk, paper.locator('.bk-blank-clear'), paper.locator('.bk-blank-next'), submit].map(async l => await l.count() ? l.boundingBox() : null)]);
+        for (const [i, p] of parts.entries()) for (const q of parts.slice(i + 1)) assert.ok(!p || !q || p.x + p.width <= q.x + 1 || q.x + q.width <= p.x + 1 || p.y + p.height <= q.y + 1 || q.y + q.height <= p.y + 1, '叠在一起了 ' + JSON.stringify([p, q]));
         assert.equal(await ink(b), 2, '小格跟着显示');
         assert.equal(await target(b).getAttribute('aria-pressed'), 'true', '写完不自动跳格');
         if (b === blanks[0]) await shot('写一格');

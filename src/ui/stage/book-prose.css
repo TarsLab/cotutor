@@ -40,28 +40,20 @@
 }
 .stage-caption .bk-prose-paper[data-kind=oral] .bk-paper-line { visibility:hidden; }
 
-/* 写字题：题面在上，下面 --desk 高的一条留给大田字格。白板收起时，老师的话接在题面下面。
-   大田字格是正方形，横屏的高度和中线同数学的长板。数字见 docs/dev/课本.md */
-.bk-page-pad.bk-prose-paper[data-kind=write] {
-  --gutter:max(124px,11vw); --edge:2vw; --zoom-h:min(43vh,38vw,400px); --desk-bottom:max(6vh,env(safe-area-inset-bottom));
-  --desk:min(44vh,57vw); grid-template-rows:auto minmax(0,1fr) var(--desk); padding-bottom:0;
-}
+/* 写字题：题面在上，下面 --desk 高的一条留给大田字格（./cell-desk.css）。白板收起时，老师的话接在题面下面 */
+.bk-page-pad.bk-prose-paper[data-kind=write] { grid-template-rows:auto minmax(0,1fr) var(--desk); padding-bottom:0; }
 /* 只用来量白板上面还剩多少地方 */
 .bk-prose-above { grid-area:2 / 1; margin-inline:6px; }
 .bk-prose-paper[data-kind=write] .bk-prose-room { grid-area:2 / 1 / 4 / 2; }
-.bk-prose-question { flex:none; width:100%; box-sizing:border-box; overflow:hidden auto; touch-action:pan-y; overscroll-behavior:contain; }
+.bk-prose-question { flex:none; width:100%; box-sizing:border-box; padding-bottom:3px; overflow:hidden auto; touch-action:pan-y; overscroll-behavior:contain; }
 .bk-prose-question > .bk-prose-picture { margin-inline:auto; }
 .bk-prose-picture > .bk-blank-target, .bk-prose-paper[data-feedback=complete] .bk-blank-target:not([aria-pressed=true]) { position:absolute; border-radius:4px; box-shadow:none; }
 .bk-prose-picture > .bk-blank-target > svg { display:block; width:100%; height:100%; }
 /* 底色半透，书上印的虚线还看得见 */
 .bk-prose-picture > .bk-blank-target[aria-pressed=true] { background:#08877a20; box-shadow:0 0 0 2px #16827f,inset 0 0 0 2px #16827f; }
 .bk-prose-picture > .bk-blank-target[data-checking=true] { background:#fff2c8a6; }
-.bk-prose-picture > .bk-blank-target[aria-pressed=true]::after { width:clamp(20px,2.3vw,27px); margin-left:clamp(-13.5px,-1.15vw,-10px); }
-.bk-prose-paper .bk-blank-desk { height:var(--desk); }
-.bk-prose-paper .bk-blank-frame { aspect-ratio:1; }
-.bk-prose-paper .bk-blank-window { border-radius:12px; }
-.bk-prose-paper .bk-blank-clear { top:auto; bottom:0; }
-.bk-prose-tian { fill:none; stroke:#49b4dc; stroke-width:2; stroke-dasharray:7 7; vector-effect:non-scaling-stroke; }
+/* 数学答卷的箭头在这里会压住格子上面的字。格子亮着就够认 */
+.bk-prose-picture > .bk-blank-target[aria-pressed=true]::after { display:none; }
 
 .bk-prose-badge { display:block; flex:none; }
 .bk-roll-heading .bk-prose-badge { width:clamp(30px,5.4vh,44px); }
@@ -89,25 +81,7 @@
   .bk-roll-heading .bk-prose-badge { width:30px; }
 }
 @media (max-height:465px) { :is(.bk-prose,.bk-prose-paper) > .bk-roll-heading { min-height:46px; } }
-/* 手机上汉字要比数字写得大，大田字格占满老师和页边之间的宽度 */
-@media (max-width:640px), (max-height:465px) {
-  .bk-page-pad.bk-prose-paper[data-kind=write] {
-    --gutter:88px; --edge:8px; --zoom-h:min(38vh,100vw - 150px); --desk-bottom:max(4vh,env(safe-area-inset-bottom));
-    --desk:calc(var(--zoom-h) + 2vh + var(--desk-bottom));
-  }
-}
 /* 竖着拿手机时老师在左下角，讲评也放到底下 */
 @media (max-width:640px) {
   .bk-prose-paper[data-kind=write] .bk-prose-room > .bk-paper-line { margin-top:auto; min-height:calc(120px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); }
-}
-@media (max-height:465px) {
-  .bk-page-pad.bk-prose-paper[data-kind=write] { --zoom-h:49vh; --desk-bottom:max(3vh,env(safe-area-inset-bottom)); }
-}
-@media (orientation:landscape) and (min-width:850px) and (min-height:520px) {
-  .bk-page-pad.bk-prose-paper[data-kind=write] { --desk:42vh; }
-  .bk-prose-paper .bk-blank-desk {
-    justify-content:center; padding:1.5vh max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)) max(2vh,env(safe-area-inset-bottom)) 31.5vw;
-  }
-  .kt-hand-left .bk-prose-paper .bk-blank-desk { padding-inline:max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)) 31.5vw; }
-  .bk-prose-paper .bk-blank-frame { width:auto; }
 }

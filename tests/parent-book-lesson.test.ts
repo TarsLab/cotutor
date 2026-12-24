@@ -137,7 +137,7 @@ try {
   assert.equal(figure.selected, '1-1.1', '课中小题优先于外层题区');
   assert.deepEqual(figure.guide, { method: 'cut', step: 2 });
   assert.deepEqual(previewTap(p, guided, 10, 10, 'math', false).guide, { method: 'cut', step: 1 }, '从题干可看无声字幕与动作');
-  assert.equal(previewTap(p, guided, x, y, 'math', true).kind, 'write', '可写格仍优先打开写字卡');
+  assert.equal(previewTap(p, guided, x, y, 'math', true).kind, 'write', '可写格仍优先打开白板');
   assert.equal(previewTap(p, unfilled, x, y, 'prose', false).kind, 'none', '没有点读声时不声称会念');
   const para: ZonePage = { v: 3, page: 2, name: '1', kind: '正文', zones: [{ id: '1-1', kind: 'para', label: '第 1 段', box: [0, 0, 1000, 1000] }] };
   const read = previewTap(p, para, x, y, 'prose', true);

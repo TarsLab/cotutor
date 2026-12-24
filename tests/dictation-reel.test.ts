@@ -64,7 +64,7 @@ check('冬写好了:换到第二格(done)', at(6000).char === 1 && at(6000).mode
 check('雪写了两笔:格里两笔', at(23000).word === 1 && at(23000).ink[1][0].length === 2);
 const f2 = at(25000);
 check('点了给答案:两笔清掉、看笔顺;录像栏写「给答案」', f2.mode === 'order' && f2.ink[1][0].length === 0 && f2.orderAt === 24300 && drCaption(r, f2).text.includes('给答案'), JSON.stringify({ mode: f2.mode, ink: f2.ink[1][0].length, cap: drCaption(r, f2) }));
-check('我来写:描红,照着写的笔出来', at(27200).mode === 'trace' && at(27200).ink[1][0].length === 1 && drCaption(r, at(27200)).text.includes('照着灰色的写'));
+check('我来写:描红,照着写的笔出来', at(27200).mode === 'trace' && at(27200).ink[1][0].length === 1 && drCaption(r, at(27200)).text.includes('照着红字写'));
 check('白写歪了擦掉:擦之前有那一笔,擦了就没了,重写的出来', at(30500).ink[1][1].length === 1 && at(31500).ink[1][1].length === 0 && at(32400).ink[1][1].length === 1 && at(30500).char === 1);
 check('切到别处那段:录像栏写切到别处与多久', drCaption(r, at(away + 60_000)).text === '📴 孩子切到别处了 · 38 分', drCaption(r, at(away + 60_000)).text);
 check('回来接着写:鼻子那一格', at(back + 5100).word === 2 && at(back + 5100).ink[2][0].length === 1);

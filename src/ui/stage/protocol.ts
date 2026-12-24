@@ -73,7 +73,7 @@ export type ToStage =
     go?: { day: string; n: number };
     /** 作业本:照片上以前的话题留下的记号(键是照片的 src,照片自己的坐标;book.tsx 的 StagePast) */
     past?: Record<string, { marks: { k: string; text: string; box: [number, number, number, number]; old?: boolean }[]; ink: [number, number][][] }>;
-    /** 老师的学科色(写字格的「放好」、点开的那一格) */
+    /** 老师的学科色(按着的那一格) */
     color?: string;
     /** 点读(课本的一课,这位老师有点读的声音):给了舞台才切课文、认分块里写了念法的块 */
     read?: StageRead }
@@ -140,6 +140,8 @@ export type FromStage =
   /** 语文跟学停在哪一步，孩子按住老师说话时带上。key 是 <PDF 页>.<题> */
   | { source: typeof STAGE_SOURCE; type: 'proseProgress'; page: string; key: string; prose: ProsePosition; top: number; bottom: number }
   | { source: typeof STAGE_SOURCE; type: 'squareFocus'; page: string; active: boolean }
+  /** 书上写字、语文答卷的白板开了、收了。开着时页面把字幕挪到上面，老师签让开白板 */
+  | { source: typeof STAGE_SOURCE; type: 'desk'; open: boolean }
   /** 笔尖从纸面滑过悬浮工具，父页同步淡出老师签。 */
   | { source: typeof STAGE_SOURCE; type: 'paperTrace'; active: boolean }
   /** 跟学收尾和交卷讲评点亮外层老师签，只有批改中才转动外环。 */
@@ -150,7 +152,7 @@ export type FromStage =
   | { source: typeof STAGE_SOURCE; type: 'paper'; job: string; page: string; image: string }
   /** 一节课:孩子落了一笔(场景坐标)/ 擦掉了自己画的;页面照 lessonStep 改状态、报给服务端 */
   | ({ source: typeof STAGE_SOURCE; type: 'stroke'; pts: [number, number][]; strip?: string } & Partial<StageRing>)
-  /** 一节课:在课本的一个田字格(或填空:blank)里写好了(放好):格的 id(<PDF 第几页>.<第几格>)、笔画(格里的坐标,长边 0–1000)、照着写的字;空的笔画 = 擦干净了 */
+  /** 一节课:在课本的一个田字格(或填空:blank)里写了一笔、擦掉了:格的 id(<PDF 第几页>.<第几格>)、这一格现在的笔画(格里的坐标,长边 0–1000)、照着写的字;空的笔画 = 擦干净了 */
   | { source: typeof STAGE_SOURCE; type: 'cell'; id: string; strokes: [number, number][][]; model: string | null; blank?: boolean; grading?: boolean }
   /** 一节课:白纸条里的方向盘转到了多少度(item = <白纸条>#<第几样>) */
   | { source: typeof STAGE_SOURCE; type: 'turn'; item: string; deg: number }

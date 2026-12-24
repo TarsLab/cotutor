@@ -107,7 +107,7 @@ function charBox(sh: BookSheet, l: BookLine, ch: BookLine['chars'][number]): Box
 
 /**
  * 一课几页上能写的格(场景坐标):id = <PDF 第几页>.<作答区的 id>(一节课状态里 kid.cells 的键;课本的作答区 id 是「4-格3」,换协议前写的字对不上就不显示);kind、ch、m 同 BookCell(练习册照着写的字母是 model.glyph)。
- * 课本给这一课挑好的分块、练习册给它每页的块(src/chalk/kit/workbook.ts 的 workbookZones):格是作答区里能写的(write;表格的空格当填空开写字卡,打勾的小方框不开卡);
+ * 课本给这一课挑好的分块、练习册给它每页的块(src/chalk/kit/workbook.ts 的 workbookZones):格是作答区里能写的(write;表格的空格当填空开白板,打勾的小方框不开卡);
  * 不给 zones 的照页上规则认的 cells(只有比规则出的格和分块的格时用)
  */
 export interface SceneCell { id: string; box: Box; kind: 'model' | 'trace' | 'empty' | 'blank'; ch?: string; m?: string }
@@ -121,7 +121,7 @@ export function bookCellsOf(pages: readonly BookPage[], sheets: readonly BookShe
     const rs: ZoneRegion[] = [...(zp.regions ?? [])];
     walkZones(zp.zones, (z) => { rs.push(...(z.regions ?? [])); });
     const writes = rs.filter((r) => r.kind === 'write');
-    // 照这一页的第几格排(作答区 id 是「4-格3」、练习册的是「3」):写字卡挪到下一格照这个先后
+    // 照这一页的第几格排(作答区 id 是「4-格3」、练习册的是「3」):同一处的格照这个先后
     const nth = (id: string): number => Number(/(?:^|格)(\d+)$/.exec(id)?.[1] ?? NaN);
     if (writes.every((r) => !Number.isNaN(nth(r.id)))) writes.sort((a, b) => nth(a.id) - nth(b.id));
     const kx = p.w / 1000, ky = p.h / 1000;

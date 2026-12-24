@@ -257,7 +257,7 @@ export const LESSON_INK_POINTS = 120;
 export const LESSON_PICK_MAX = 30;
 export const LESSON_MARKS_MAX = 24;
 export const STRIP_ITEMS_MAX = 8;
-/** 田字格和填空共用写字卡。造句横线一次交整句，笔数上限与一页自由书写相同。 */
+/** 田字格和填空共用一块白板。造句横线一次交整句，笔数上限与一页自由书写相同。 */
 export const LESSON_CELLS_MAX = 120;
 export const LESSON_CELL_STROKES = LESSON_INK_MAX;
 /** 格内坐标从左上角起，长边为 CELL_UNIT。 */
@@ -493,7 +493,7 @@ export type LessonEvent =
   | { t: 'view'; box: Box; space?: PhotoSpace }
   /** 白纸条里的图形转到了多少度 */
   | { t: 'turn'; item: string; deg: number }
-  /** 在课本的一个田字格里写好了(放好):这一格的笔画整个换成这些;空的 = 这一格擦干净了 */
+  /** 在课本的一个田字格里写了一笔、擦掉了:这一格的笔画整个换成这些;空的 = 这一格擦干净了 */
   | { t: 'cell'; id: string; strokes: [number, number][][] }
   /** 孩子拍来了几张(应用收下就铺,不等老师):接在照片页后面,没有照片页就开一页;pick = 这一页能不能点字;day = 作业本今天是哪天(新拍的记着这一天) */
   | { t: 'photo'; photos: PagePhoto[]; pick: boolean; day?: string; book?: string }

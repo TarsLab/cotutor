@@ -12,7 +12,7 @@ import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
 import { FingerHands } from './book-reasoning-picture.tsx';
 import { CapExample } from './book-word-picture.tsx';
-import { WRITE_INK } from './cell-pad.tsx';
+import { WRITE_INK } from './paper-pen.ts';
 import type { usePaperPen } from './paper-pen.ts';
 import './book-reasoning-paper.css';
 

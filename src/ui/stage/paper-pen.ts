@@ -10,6 +10,9 @@ import { capturePencil, usePencil, usePencilCancel } from './pencil.tsx';
 import { eraseStrokes, type PencilPoint } from './pencil-stroke.ts';
 import { blankPoint, type BlankFrame } from './blank-box.ts';
 
+/** 数学答卷上孩子的铅笔色，和笔画粗细占格子短边的几分之几 */
+export const WRITE_INK = '#4a5260', WRITE_WIDTH = .045;
+
 type Ink = BookInk['ink'];
 type Point = Ink[number][number];
 type Surface = SVGSVGElement | HTMLDivElement;
@@ -48,7 +51,7 @@ export function drawPaperInk(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, 
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const path of svg.querySelectorAll(':scope > path')) {
     ctx.lineWidth = width ?? (Number(path.getAttribute('stroke-width')) || 12);
-    ctx.strokeStyle = path.getAttribute('stroke') ?? '#4a5260';
+    ctx.strokeStyle = path.getAttribute('stroke') ?? WRITE_INK;
     ctx.stroke(new Path2D(path.getAttribute('d') ?? ''));
   }
   ctx.restore();

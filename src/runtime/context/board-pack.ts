@@ -110,9 +110,11 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   const strokes = inks.slice(wiped + 1).length;
   if (wiped >= 0) did.push('擦掉了自己画的');
   if (strokes) did.push(`在页上写画了 ${strokes} 笔(写了什么看图)`);
-  // 课本的田字格里写的字(放好的):几格、照着哪几个字写的;写成什么样看图
+  // 课本的田字格里写的字:几格、照着哪几个字写的;写成什么样看图。
+  // 白板写一笔存一笔,同一格留着好几条,只认最后那条。早先的记录没有格的 id,一条算一格
   const cells = since.filter((e): e is BoardEvent & { k: 'cell' } => e.k === 'cell' && e.base === base);
-  const wrote = cells.filter((e) => !e.clear && !e.blank), models = [...new Set(wrote.flatMap((e) => (e.text ? [e.text] : [])))];
+  const now = [...new Map(cells.map((e, i) => [e.id ?? `#${i}`, e])).values()];
+  const wrote = now.filter((e) => !e.clear && !e.blank), models = [...new Set(wrote.flatMap((e) => (e.text ? [e.text] : [])))];
   if (wrote.length) did.push(`在田字格里写了 ${wrote.length} 个字${models.length ? `(照着「${models.join('」「')}」写的)` : ''},写成什么样看图`);
   // 填的空有名字(分块的作答区)就说填在哪几格,四格以上只数
   const blanks = cells.filter(e => !e.clear && e.blank);
@@ -128,10 +130,10 @@ export function slateOf(x: SlateInput): NonNullable<ContextPack['slate']> {
   if (blanks.some(e => e.id === '84.79-蛋糕')) did.push('在蛋糕题的答题纸上列式');
   if (blanks.some(e => e.id === '79.74-口令')) did.push('在数学游戏中作答');
   const paper = [PIANO_MARKS, PIANO_WORK, SQUARES_WORK, ...SQUARES_MARKS, CAKE_QUESTION, '84.79-蛋糕', '79.74-口令', ...notes, ...links];
-  const filledAt = [...new Set(blanks.filter(e => !paper.includes(e.id ?? '')).map((e, k) => e.id ?? `#${k}`))];
+  const filledAt = now.flatMap((e, k) => e.clear || !e.blank || paper.includes(e.id ?? '') ? [] : [e.id ?? `#${k}`]);
   const named = filledAt.map((id) => x.cellLabels?.[id]).filter((l): l is string => Boolean(l));
   if (filledAt.length) did.push(`在页上的空(方框、括号)里填了 ${filledAt.length} 处${named.length === filledAt.length && named.length <= 4 ? `:「${named.join('」「')}」` : ''},填的什么看图`);
-  if (cells.some((e) => e.clear)) did.push('擦掉了格子里写的');
+  if (now.some((e) => e.clear)) did.push('擦掉了格子里写的');
   // 点读:孩子按 ▶ 朗读、轻点一句听课文(放的是录好的配音,不是老师说的);一回一句,最多说最后三回
   const part = (n: number): string => (n === 0 ? '标题' : `第 ${n} 段`);
   const reads = since.filter((e): e is BoardEvent & { k: 'read' } => e.k === 'read' && e.base === base);

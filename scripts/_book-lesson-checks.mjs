@@ -1,5 +1,6 @@
 /** 真书整页探针共用的选择、连线与实地观察。转屏和重进都要保留选项和原书上的笔迹。 */
 import assert from 'node:assert/strict';
+import { cellDesk, closeDesk } from './_cell-desk.mjs';
 import { writeLine } from './_book-squares.mjs';
 
 export function rowChoices(selector, values) {
@@ -69,7 +70,7 @@ export const links = (destinations, direction = 'horizontal') => async (pad, ids
 };
 
 export async function observeNotes({ page, stage, shot, tapBox }, q, plan, words) {
-  const pad = stage.locator('.bk-pad-grid');
+  const pad = cellDesk(stage);
   const strokes = id => stage.locator('.bk-cells path[data-cell="' + plan.page + '.' + id + '"]');
   const paths = () => Promise.all(plan.notes.map(id => strokes(id).evaluateAll(els => els.map(el => el.getAttribute('d')))));
   assert.equal(plan.notes.length, words.length);
@@ -78,10 +79,8 @@ export async function observeNotes({ page, stage, shot, tapBox }, q, plan, words
     await pad.waitFor();
     assert.equal(await stage.locator('.bk-lesson-paper').count(), 0, '观察记录保留在原书自由书写');
     await writeLine(page, pad, await pad.boundingBox(), words[i]);
-    await stage.locator('.bk-pad-btns .pri').tap();
     await strokes(id).first().waitFor({ state: 'attached' });
-    // 放好后可能自动挪到右边的空，再从原图点下一处。
-    if (await pad.isVisible()) await stage.locator('.bk-pad-x').tap();
+    await closeDesk(page, stage);
   }
   await shot(q.id + '-观察记录');
   const original = await paths();

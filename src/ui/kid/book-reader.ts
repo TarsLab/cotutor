@@ -27,7 +27,7 @@ export const READER_CSS = String.raw`
   #stage:has(.book-bubble:not([hidden])) #cv-hold .vb-av .ring { opacity:0; }
   body.live:not(.gated) #stage.cv:has(.book-bubble:not([hidden])) :is(.vb-say,.vb-think) { display:none !important; }
   #stage:has(#st-reader:not([hidden])) #st-pick { visibility:hidden; }
-  #stage:not(:has(.book-bubble:not([hidden]))) #cv-hold[data-reader].vb-rest::after {
+  #stage:not(.book-cell, :has(.book-bubble:not([hidden]))) #cv-hold[data-reader].vb-rest::after {
     content:attr(data-reader); position:absolute; bottom:-4px; font:400 17px/22px 'CotutorBubble','PingFang SC',sans-serif;
     color:#1f1f1f; white-space:nowrap;
   }
@@ -89,15 +89,15 @@ export const READER_CSS = String.raw`
     #st-reader[data-content=waiting] .bubble-say { line-height:26px; }
   }
   @media (max-width:540px) {
-    #stage.book-garden .book-bubble, #stage.book-garden #st-pick.book-bubble {
+    #stage.book-garden:not(.book-cell) .book-bubble, #stage.book-garden:not(.book-cell) #st-pick.book-bubble {
       --anchor:calc(100% - env(safe-area-inset-bottom) - 45px); --shift:-48px;
       /* 园地窄屏的签靠下沿。三行选择或田字格放不下时只把框往上挪，尖角仍指向签。 */
       translate:0 min(calc(-50% + var(--shift)), calc(35px - 100%));
     }
-    #stage.book-garden .book-bubble > .bubble-tail {
+    #stage.book-garden:not(.book-cell) .book-bubble > .bubble-tail {
       top:clamp(14px, max(calc(50% - var(--shift) - 22px), calc(100% - 54px)), calc(100% - 48px));
     }
-    #stage.book-garden #cv-hold[data-reader].vb-rest::after { bottom:0; }
+    #stage.book-garden:not(.book-cell) #cv-hold[data-reader].vb-rest::after { bottom:0; }
   }
 `;
 

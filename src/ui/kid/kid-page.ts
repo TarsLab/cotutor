@@ -34,6 +34,7 @@ import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock
 import { inlineScript } from '../shared/inline-lib.ts';
 import { KID_IMAGE_LIMIT } from '../../schema/conversation.ts';
 import { BRAND_CSS, BRAND_JS, titleLogo } from '../shared/brand.ts';
+import { TIAN, TIAN_GLYPH } from '../../shared/tian.ts';
 import { albumSvg, cameraSvg } from './photo-ui.ts';
 import { AUDIO_CLIENT_JS } from './audio-client.ts';
 import { VOICE_CSS, VOICE_JS } from './voice-ui.ts';
@@ -203,17 +204,16 @@ ${faviconLinks()}
   #st-pick.anch.above::before { bottom:-11px; clip-path:polygon(0 0, 100% 0, 50% 100%); }
   /* 点字弹的田字格:每字一个格,一笔一笔写,点格子再写一遍 */
   #st-pick .pk-hz { display:flex; flex-wrap:nowrap; gap:10px; justify-content:center; align-items:flex-start; }
-  .hz { position:relative; width:168px; height:168px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .hz { position:relative; width:200px; height:200px; box-sizing:border-box; border:2px solid ${TIAN.line}; background:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .hz svg { display:block; width:100%; height:100%; }
-  .hz .grid { stroke:var(--tint-sand-line); stroke-width:6; fill:none; }
-  .hz .grid .mid { stroke-dasharray:24 18; }
-  .hz .ghost { fill:#d9d5cc; }
+  .hz .mid { stroke:${TIAN.line}; stroke-width:10; stroke-dasharray:36 36; fill:none; }
+  .hz .ghost { fill:${TIAN.ghost}; }
   .hz .ghost.done { fill:var(--ink); }
   /* 课本上点的字印着拼音:格子上面一行(字卡的拼音色) */
   #st-pick .pk-col { display:flex; flex-direction:column; align-items:center; }
-  #st-pick .pk-py { height:40px; line-height:40px; font:500 29px Arial, Helvetica, sans-serif; color:#8c3c50; white-space:nowrap; }
-  /* 老师写的田字格(一节课的 hanzi):字卡的绿格子,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
-     格边 --side 由 tcLayout 算(最大 168,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
+  #st-pick .pk-py { height:40px; line-height:40px; font:500 31px Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }
+  /* 老师写的田字格(一节课的 hanzi):和点字弹的同一种格,一个词的格子连成一条、词和词之间空 16;每格上面一行拼音,核不准的空着;
+     格边 --side 由 tcLayout 算(最大 200,两行时 120),拼音字号 --pyf = 格边 × 0.17;白纸页上不画小尖角(free) */
   #st-pick .tc { display:flex; align-items:center; gap:14px; }
   #st-pick .tc-art { display:block; flex:none; width:min(208px, 26vw); height:var(--side); object-fit:contain; align-self:flex-end; }
   #st-pick .tc-art[hidden] { display:none; }
@@ -223,11 +223,9 @@ ${faviconLinks()}
   #st-pick .tc-row { display:flex; gap:16px; justify-content:center; align-items:flex-start; }
   #st-pick .tc-word { display:flex; }
   #st-pick .tc-cell { display:flex; flex-direction:column; align-items:center; }
-  #st-pick .tc-cell + .tc-cell { margin-left:-1.5px; }
-  #st-pick .tc-py { height:calc(var(--pyf) * 1.4); line-height:calc(var(--pyf) * 1.4); font:500 var(--pyf) Arial, Helvetica, sans-serif; color:#8c3c50; white-space:nowrap; }
-  #st-pick .tc .hz { width:var(--side); height:var(--side); box-sizing:border-box; border:1.5px solid #84a499; background:#fffefb; }
-  #st-pick .tc .hz .grid rect { display:none; }
-  #st-pick .tc .hz .grid .mid { stroke:#c1d0c6; }
+  #st-pick .tc-cell + .tc-cell { margin-left:-2px; }
+  #st-pick .tc-py { height:calc(var(--pyf) * 1.4); line-height:calc(var(--pyf) * 1.4); font:500 var(--pyf) Arial, Helvetica, sans-serif; color:${TIAN.pinyin}; white-space:nowrap; }
+  #st-pick .tc .hz { width:var(--side); height:var(--side); }
   #st-pick .tc.multi .hz .n { display:none; }
   #st-pick.anch.free::before { display:none; }
   .hz .ink { stroke:var(--ink); stroke-width:200; fill:none; stroke-linecap:round; stroke-linejoin:round; }
@@ -247,7 +245,7 @@ ${faviconLinks()}
   #st-pick-x { position:absolute; top:6px; right:6px; width:44px; height:44px; border-radius:50%; border:0; background:var(--grey, #eeece6); color:var(--ink); display:grid; place-items:center; cursor:pointer; }
   body.hand-left #st-pick-x { right:auto; left:6px; }
   @keyframes st-pick-in { from { opacity:0; scale:.9; } to { opacity:1; scale:1; } }
-  @media (max-width: 760px) { .hz { width:112px; height:112px; } }
+  @media (max-width: 760px) { .hz { width:140px; height:140px; } }
   #st-go.holding { background:#3d7fd9; border-color:#3d7fd9; color:#fff; }
   #cv-hold, #cv-cap { display:none !important; }
   body.live:not(.gated) #stage.cv #cv-hold { display:flex !important; position:absolute; z-index:2; left:calc(env(safe-area-inset-left) + 4px); bottom:calc(env(safe-area-inset-bottom) + 20px); }
@@ -378,10 +376,13 @@ ${faviconLinks()}
   #stage.cv.bp.bk #cv-cap { top:auto; bottom:calc(env(safe-area-inset-bottom) + 20px); padding:12px 22px; border-radius:18px; background:#2b2b2beb; color:#fff; }
   #stage.cv #cv-cap.cut { color:#2b2b2b66; }
   #stage.cv.bp.bk #cv-cap.cut { color:#ffffff66; }
+  /* 写字的白板占着窗底(书上、语文答卷):字幕挪到上面,老师签照平常停在中间 */
+  #stage.cv.bp.bk.book-cell #cv-cap { top:calc(env(safe-area-inset-top) + 68px); bottom:auto; }
+  #stage.bp.bk.book-cell #cv-type { display:none !important; }
   @media (max-width:540px) {
     /* 原字就是选组的位置。窄屏把老师签放到下沿，给词卡和连环画留出整行。 */
-    body.live #stage.cv.bp.book-garden #cv-hold { top:auto; bottom:env(safe-area-inset-bottom); translate:none; height:90px; }
-    #stage.bp.bk.book-garden #st-act { top:auto; bottom:calc(env(safe-area-inset-bottom) + 20px); left:50%; right:auto; translate:-50% 0; }
+    body.live #stage.cv.bp.book-garden:not(.book-cell) #cv-hold { top:auto; bottom:env(safe-area-inset-bottom); translate:none; height:90px; }
+    #stage.bp.bk.book-garden:not(.book-cell) #st-act { top:auto; bottom:calc(env(safe-area-inset-bottom) + 20px); left:50%; right:auto; translate:-50% 0; }
     #stage.bp.bk.book-guide .top { column-gap:4px; }
     #stage.bp.bk.book-guide #st-play:not([hidden]) { gap:8px; }
     #stage.bp.bk.book-guide #st-play:not([hidden]) ~ #st-toc:not([hidden]) { margin-left:0; }
@@ -1454,7 +1455,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     if (!LS.on || !LS.l || !S.stage) return;
     const p = lessonPage(LS.l);
     if (LS.inkPage !== LS.l.at) {
-      $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished');
+      $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished');
       LS.dirtyDrafts.clear(); LS.dirtyCuts.clear(); LS.answer = LS.square = null;
       LS.inkPage = LS.l.at; LS.inkAt = lsInk() - (p?.kid.rings?.some((r) => !r.job) ? 1 : 0);
       inkLoad++;
@@ -1543,7 +1544,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     lsOpenStage();
     lsFeed();
   };
-  const lsReset = () => { $('#stage').classList.remove('book-squares', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
+  const lsReset = () => { $('#stage').classList.remove('book-squares', 'book-cell', 'paper-crossing', 'paper-feedback', 'paper-checking', 'guide-finished'); exampleClear(); readForget(); RD.rate = 1; clearTimeout(LS.recT); clearTimeout(LS.idleT); LS.idleT = 0; LS.on = false; LS.l = null; LS.job = null; LS.heard = null; LS.key = ''; LS.material = null; LS.square = null; LS.paper = null; CV.sent.clear(); LS.recKey = ''; LS.recorded = LS.recordedPast = null; LS.recT = 0; LS.deskKey = ''; LS.signKey = ''; LS.playN = 0; LS.lookKey = ''; LS.readWindow = null; };
   /** 孩子在页上做的事:先落在自己这一份上,再经实时那条连接报给服务端(它照样落进 lesson.json;base 不是它现在那一页就不落) */
   const lsKid = (ev, report, grading = false) => {
     if (!LS.on || !LS.l || REEL) return;
@@ -1624,6 +1625,12 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
       lsShow();
       return;
     }
+    if (m.type === 'desk') {
+      $('#stage').classList.toggle('book-cell', m.open === true);
+      // 已经动笔了,进门那句「按住我」让开
+      if (m.open === true) cvGhost(true); else voiceSync();
+      return;
+    }
     if (m.type === 'material' && m.page === LS.l?.at) {
       if (LS.material && (LS.material.revision !== m.revision || LS.material.generation !== m.generation)) LS.square = null;
       LS.material = m; if (!REEL) lsShow(); return;
@@ -1687,7 +1694,7 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     }
     if (m.type === 'turn' && typeof m.item === 'string' && typeof m.deg === 'number') { lsKid({ t: 'turn', item: m.item, deg: m.deg }, { k: 'turn', item: m.item, deg: m.deg }); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'wipe') { lsKid({ t: 'wipe' }, { k: 'wipe' }); previewSoon(PV_HAND_MS); return; }
-    // 课本的田字格里写好了一个字(放好):落进孩子的一层、报给服务端(请着写的时候它替他交)
+    // 课本的田字格里写了一笔、擦掉了:这一格整个换掉,落进孩子的一层、报给服务端
     if (m.type === 'cell' && typeof m.id === 'string' && Array.isArray(m.strokes)) { const model = typeof m.model === 'string' ? m.model : ''; lsKid({ t: 'cell', id: m.id, strokes: m.strokes }, { k: 'cell', id: m.id, strokes: m.strokes, ...(model ? { text: model } : {}), ...(m.blank === true ? { blank: true } : {}) }, m.grading === true); previewSoon(PV_HAND_MS); return; }
     if (m.type === 'pickAt') { if (!$('#st-pick').hidden) { if (Array.isArray(m.at)) pickPlace(m.at); else pickHide(true); } return; }
     // 长按了一个字:田字格(英文词是四线三格)贴着它,念一遍(在读的先停在这一秒)
@@ -1826,23 +1833,21 @@ ${SIDE_ART_JS}${MINE_JS}  const loadHome = async () => {
     K.entered = null;
     S.homeDraw = true; loadHome().then(() => { if (folder && !S.tutor) cwOpen(folder); });
   };
-  // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正);
+  // ---- 点字弹的田字格:每字一个格,笔顺数据 /api/kid/tianzige/<字>(1024 见方、y 向上,组上套 shared/tian.ts 的 TIAN_GLYPH 摆正、居中);
   // 写 = 每一笔的中线用粗线沿着描、外面套这一笔的轮廓做 clipPath,stroke-dashoffset 从头长到尾,和线条笔一个手法;数据没有的字只显示字形不动 ----
   const HZ = new Map();
   const tianzigeData = (ch) => { if (!HZ.has(ch)) HZ.set(ch, fetch('/api/kid/tianzige/' + encodeURIComponent(ch)).then((r) => (r.ok ? r.json() : null)).catch(() => null)); return HZ.get(ch); };
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs) => { const el = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v)); return el; };
   const polyLen = (pts) => { let n = 0; for (let i = 1; i < pts.length; i++) n += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return n; };
-  const HZ_T = 'scale(1,-1) translate(0,-900)';
+  const HZ_T = '${TIAN_GLYPH}';
   /** 一个格:田字格 + 字形(数据到了是淡灰的轮廓,写完变墨色;没数据是字体的字,不动)+ 右下角几画 */
   const tianzigeBox = (ch) => {
     const svg = sv('svg', { viewBox: '0 0 1024 1024' });
-    const grid = sv('g', { class: 'grid' });
-    grid.append(sv('rect', { x: 8, y: 8, width: 1008, height: 1008, rx: 36 }), sv('line', { class: 'mid', x1: 512, y1: 8, x2: 512, y2: 1016 }), sv('line', { class: 'mid', x1: 8, y1: 512, x2: 1016, y2: 512 }));
-    svg.append(grid);
+    svg.append(sv('path', { class: 'mid', d: 'M512 0V1024M0 512H1024' }));
     const el = h('div', { class: 'hz', 'data-ch': ch, on: { click: (e) => { e.stopPropagation(); tianzigePlay(el.closest('.pk-hz, .tc'), el); } } }, svg);
     tianzigeData(ch).then((d) => {
-      if (!d) { const t = sv('text', { x: 512, y: 512, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 720, class: 'ghost done' }); t.textContent = ch; svg.append(t); return; }
+      if (!d) { const t = sv('text', { x: 512, y: 512, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 1024 * ${TIAN.body}, class: 'ghost done' }); t.textContent = ch; svg.append(t); return; }
       const g = sv('g', { class: 'ghost' + (el._want || el._queued ? '' : ' done'), transform: HZ_T }); // 排着队等写的,数据到了也先淡着
       for (const st of d.strokes) g.append(sv('path', { d: st }));
       svg.append(g);
@@ -2096,10 +2101,10 @@ __PHONICS_JS__
     if (!TCPY.has(key)) TCPY.set(key, fetch('/api/kid/pinyin/' + encodeURIComponent(tutor) + '/' + encodeURIComponent(word)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.py) ? d.py : [])).catch(() => []));
     return TCPY.get(key);
   };
-  /** 几行词 → 格边:一行的格子和词间的空摆得下,最大 168、两行时 120;窄屏小于 64 就一个词一行 */
+  /** 几行词 → 格边:一行的格子和词间的空摆得下,最大 200、两行时 120;窄屏小于 64 就一个词一行 */
   const tcLayout = (rows) => {
     const avail = Math.max(200, $('#stage').getBoundingClientRect().width - 140);
-    const fit = (rs) => Math.min(rs.length > 1 ? 120 : 168, ...rs.map((r) => { const n = r.reduce((k, w) => k + Array.from(w).length, 0); return Math.floor((avail - 16 * (r.length - 1) + 1.5 * (n - 1)) / n); }));
+    const fit = (rs) => Math.min(rs.length > 1 ? 120 : 200, ...rs.map((r) => { const n = r.reduce((k, w) => k + Array.from(w).length, 0); return Math.floor((avail - 16 * (r.length - 1) + 2 * (n - 1)) / n); }));
     let side = fit(rows);
     if (side < 64 && rows.some((r) => r.length > 1)) { rows = rows.flat().map((w) => [w]); side = fit(rows); }
     return { rows, side: Math.max(40, side) };
@@ -2865,7 +2870,7 @@ __REEL_DOCK_JS__
   //      这里只照单执行。按住说话推 PCM(常开那路麦克风,makeAudio().use);连不上、断了 → 回到「正在叫老师」,过一会儿再连 ----
   /** 这次进老师页走不走实时:孩子端今天能说话的话题都走;录像和预览只看 */
   let bookBoardQueue = Promise.resolve(), bookInkSave = null;
-  // 放好是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
+  // 写格子是整格替换，短暂掉线可以原样重试。画一笔、翻页等动作不能重复投递。
   const postBookBoard = async (url, body) => {
     for (const delay of body.k === 'cell' ? [0, 250, 750, 1500] : [0]) {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));

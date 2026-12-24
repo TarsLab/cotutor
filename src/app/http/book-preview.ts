@@ -122,7 +122,7 @@ const contains = (b: PermilleBox, x: number, y: number) => x >= b[0] && x <= b[2
 const area = (b: PermilleBox) => (b[2] - b[0]) * (b[3] - b[1]);
 
 /**
- * 点击只看未落笔的课本底页,照孩子端轻点的先后:能写的格开写字卡、点读的一截(有点读的声音才读)、写了念法的最小的块。
+ * 点击只看未落笔的课本底页,照孩子端轻点的先后:能写的格开白板、点读的一截(有点读的声音才读)、写了念法的最小的块。
  * 点字要按住(长按),点中字的一并说一句。格、截、字、能念的块均调舞台使用的同一组函数(截只照这一页切,跨页的段从这一页起算)
  */
 export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layout: BookLayout, hear: boolean) {
@@ -164,7 +164,7 @@ export function previewTap(p: BookPage, zp: ZonePage, x: number, y: number, layo
       kind: 'write',
       selected,
       label: name,
-      detail: writable.kind === 'trace' ? '开写字卡，孩子可以照着描。' : '开写字卡，孩子可以在格里写。',
+      detail: writable.kind === 'trace' ? '开白板，孩子可以照着描。' : '开白板，孩子可以在格里写。',
       reading
     };
   }

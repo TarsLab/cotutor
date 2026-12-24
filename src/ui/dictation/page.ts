@@ -2,10 +2,10 @@
  * /dictation 从语文老师页进来，孩子翻课本选一课或拍照选词。
  * iPad 和手机上的中文听写都以书页为主。
  *   选一课:课本书后的词语表 / 写字表照书上的排法铺满屏宽,一课一行,点一行就是这一课,行里点一个词划掉(这次不写);窗停在上次翻到的那一课;
- *   听写:一页听写本,格子照课本「我会写」的青色田字格画,一个词的格子拼成一条;正在写的那格旁边弹一张写字卡(同课本的写字格),「写好了」字缩进那一格;
- *   对一对:还是那一页,书上的字淡淡叠在每一格上,课本那一行别在页顶;点一个字,卡上一笔一笔写;
+ *   听写:一页听写本,格子照课本「我会写」的蓝色田字格画,一个词的格子拼成一条;正在写的那格旁边弹一张写字卡(课本上写字是另一块,见 src/ui/stage/cell-desk.tsx),「写好了」字缩进那一格;
+ *   对一对:还是那一页,书上的字淡红垫在每一格下面,课本那一行别在页顶;点一个字,卡上一笔一笔写;
  *   再写一遍:在页底照课本「我会写」排一行——范字、描红、空格,描红那条和空格那条各交一遍(描红的记 trace)。
- * 田字格是 SVG,坐标同 hanzi-writer:1024 见方、y 向上,组上 scale(1,-1) translate(0,-900) 摆正;孩子的笔、书上的字、逐笔写都在这一个坐标里。
+ * 田字格是 SVG,坐标同 hanzi-writer:1024 见方、y 向上,组上套 shared/tian.ts 的 TIAN_GLYPH 摆正、居中;孩子的笔、书上的字、逐笔写都在这一个坐标里,笔画的点可以出 0–1024。
  * 页面上永远没有对错:没有叉、没有分数;比对的结果只变成一句「再写一遍?」,其余给家长(/parent/dictation)。
  * 字幕不出字:念的那句就是答案,只说第几个词、念到第几遍。
  * 内联脚本里不写反斜杠、不写反引号、不写美元加花括号(这是模板字符串,见 docs/dev/页面.md「坑」)。
@@ -17,6 +17,7 @@ import { UNLOCK_JS } from './unlock.ts';
 import { REEL_MODE_JS } from './reel-mode.ts';
 import { SNAP_CSS, snapHtml } from '../kid/photo-ui.ts';
 import { faviconLinks } from '../shared/favicon.ts';
+import { TIAN, TIAN_EDGE, TIAN_GLYPH } from '../../shared/tian.ts';
 import { BTN_CSS, BTN_JS, btn } from './ui.ts';
 
 export const DICTATION_PAGE = `<!doctype html>
@@ -27,9 +28,9 @@ ${faviconLinks()}
 <title>听写</title>
 <style>
   :root { --ink:#2b2b2b; --dim:#66625b; --line:#e2dfd6; --paper:#fffdf8; --card:#ffffff; --sand:#d8c7a0; --sand2:#e2d4b4;
-    --accent:#e8743b; --blue:#4f86d1; --pencil:#34405a;
-    /* 课本「我会写」的田字格:青色细线、虚中线 */
-    --grid:#7cc4e4; --grid2:#bfe0ef;
+    --accent:#e8743b; --blue:#4f86d1; --pencil:${TIAN.kid};
+    /* 课本「我会写」的田字格:蓝线、虚中线 */
+    --grid:${TIAN.line};
     /* 书后的表:词语表淡绿、写字表淡黄(同书上) */
     --bk-bg:#f2f8ec; --bk-line:#9fd39a; --bk-ink:#3f7a45;
     /* 学科色:这次听写那位老师的颜色,页面读到老师后换(缺省语文);按钮、正在写的那条都跟它。橙色只留给「正在写的那一笔」 */
@@ -109,11 +110,12 @@ ${BTN_CSS}
   .wd.cur .n { color:var(--tutor-ink); font-weight:700; }
   .wd.ahead { opacity:.45; }
   .strip { display:flex; border:1.5px solid var(--grid); background:#fff; }
-  .wd.cur .strip, .strip.cur { border-color:var(--sc); box-shadow:0 0 0 1.5px var(--sc); }
+  .strip.cur { border-color:${TIAN.on}; box-shadow:0 0 0 1.5px ${TIAN.on}; }
   .strip .padbox { width:var(--cell); height:var(--cell); }
   .strip .padbox + .padbox { border-left:1.5px solid var(--grid); }
   .strip .grid rect { stroke:none; }
-  .strip .padbox.here .grid rect { fill:var(--tutor); }
+  .strip .padbox.here { box-shadow:0 0 0 3px ${TIAN.on}; z-index:1; }
+  .strip .padbox.here .grid rect { fill:#e0f5f0; }
   .strip.tap .padbox { cursor:pointer; }
   .wd .ask { margin-top:6px; }
   .ask { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border:1px solid var(--tutor-line); border-radius:22px; background:var(--tutor); color:var(--tutor-ink); font-size:16px; font-weight:600; white-space:nowrap; }
@@ -130,27 +132,24 @@ ${BTN_CSS}
   .nb-redo .rh { display:flex; align-items:center; gap:14px; margin-bottom:18px; font:22px/1.4 var(--kai); color:#3a352c; }
   .nb-redo .rh i { flex:1; height:1px; background:#ece3cf; }
   .rr { display:flex; flex-wrap:wrap; gap:16px 28px; margin-bottom:30px; }
-  /* 对一对:书上的字淡蓝叠在上面;拿开蓝字只看自己的 */
-  .std path { fill:var(--blue); fill-opacity:.34; }
+  /* 对一对:书上的字和课本的描红一个颜色,垫在自己写的下面;拿开它只看自己的 */
+  .std path { fill:${TIAN.trace}; }
   #v-page.bare .nb-ws .std { display:none; }
-  .std.model path { fill:#3a3a3a; fill-opacity:1; }
-  .std.trace path { fill:#e25460; fill-opacity:.3; }
-  .std path.sd { fill:var(--blue); fill-opacity:.55; }
-  .std path.sc { fill:var(--accent); fill-opacity:1; }
-  .std path.sf { fill:#d9d5cc; fill-opacity:.6; }
-  .card .std.trace path { fill:#d9d5cc; fill-opacity:1; }
+  .std.model path, .std path.sd { fill:var(--ink); }
+  .std path.sc { fill:var(--accent); }
+  .std path.sf { fill:${TIAN.ghost}; fill-opacity:.6; }
 
   /* ---- 田字格(SVG,1024 见方) ---- */
   .padbox { position:relative; width:var(--pad, 300px); height:var(--pad, 300px); flex:none; }
   .padbox svg { display:block; width:100%; height:100%; touch-action:none; }
-  .grid rect { fill:#fff; stroke:var(--grid); stroke-width:14; }
-  .grid line { stroke:var(--grid2); stroke-width:8; stroke-dasharray:30 22; }
-  .ink path { fill:none; stroke:var(--pencil); stroke-width:34; stroke-linecap:round; stroke-linejoin:round; }
-  .card .ink path { stroke:var(--ink); }
+  .grid rect { fill:#fff; stroke:var(--grid); stroke-width:12; }
+  .grid line { stroke:var(--grid); stroke-width:1.3; stroke-dasharray:4 4; vector-effect:non-scaling-stroke; }
+  .card .grid line { stroke-width:2; stroke-dasharray:7 7; }
+  .ink path { fill:none; stroke:var(--pencil); stroke-width:${Math.round(1024 * TIAN.pen / TIAN.body)}; stroke-linecap:round; stroke-linejoin:round; }
   .card.order .ink path { stroke:#cfd6e2; }
   .top path { fill:none; stroke-width:200; stroke-linecap:round; stroke-linejoin:round; }
   .top path.o { stroke:var(--accent); }
-  .top path.k { stroke:#3a3a3a; }
+  .top path.k { stroke:var(--ink); }
 
   /* ---- 写字卡:贴着那一格(下面放不下放上面),跟着页滚;手机上是底下一张抽屉 ---- */
   .card { position:absolute; z-index:4; display:flex; gap:18px; padding:18px; background:#fff; border-radius:22px; box-shadow:0 14px 40px rgba(70,55,30,.22), 0 0 0 1px #eee6d4; }
@@ -158,7 +157,6 @@ ${BTN_CSS}
   .card.below .caret { top:-11px; box-shadow:-1px -1px 0 #eee6d4; }
   .card .pd { position:relative; flex:none; }
   .card .pd .padbox { width:var(--pad); height:var(--pad); }
-  .card .pd .grid line.x { stroke:#e3f1f8; }
   .card .mdl { position:absolute; left:8px; top:2px; font:34px/1 var(--kai); color:rgba(43,43,43,.45); pointer-events:none; }
   .card .sd2 { flex:1; min-width:150px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
   .card .sd2 .tools { display:flex; flex-direction:column; gap:10px; }
@@ -276,7 +274,7 @@ ${TUTOR_FACE_CSS}
     <span class="tt" id="n-title">听写本</span>
     <!-- 念到哪:在顶栏正中(不压在写字卡上);只说第几个词、第几遍,不出字 -->
     <div class="say" id="n-say" hidden><span class="st" id="l-status"></span>${btn('tool sm', 'again', '再念', 'id="l-again"')}</div>
-    ${btn('tool sm', 'overlay', '拿开蓝字', 'id="c-toggle" hidden')}
+    ${btn('tool sm', 'overlay', '拿开书上的字', 'id="c-toggle" hidden')}
   </div>
   <div class="scr" id="n-scr"><div class="nb" id="n-nb"></div></div>
   <div class="done-w">${btn('main', 'done', '对好了', 'id="c-done" hidden')}</div>
@@ -312,7 +310,7 @@ ${KID_LOG_JS}
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
   var NS = 'http://www.w3.org/2000/svg';
-  var HZ_T = 'scale(1,-1) translate(0,-900)';
+  var HZ_T = '${TIAN_GLYPH}';
   var sv = function (tag, attrs) { var el = document.createElementNS(NS, tag); for (var k in (attrs || {})) el.setAttribute(k, String(attrs[k])); return el; };
   var h = function (tag, attrs) {
     var el = document.createElement(tag); attrs = attrs || {};
@@ -389,12 +387,11 @@ ${BTN_JS}
 
   // ---------- 田字格 ----------
   var pathD = function (pts) { var d = 'M' + pts[0][0] + ' ' + pts[0][1]; if (pts.length === 1) d += ' L' + (pts[0][0] + 1) + ' ' + pts[0][1]; for (var i = 1; i < pts.length; i++) d += ' L' + pts[i][0] + ' ' + pts[i][1]; return d; };
-  /** 一格:big = 卡上那一大格(多画两条斜的米字线,同课本的写字格) */
+  /** 一格 */
   var makePad = function (opts) {
     var svg = sv('svg', { viewBox: '0 0 1024 1024' });
     var grid = sv('g', { 'class': 'grid' });
     grid.append(sv('rect', { x: 8, y: 8, width: 1008, height: 1008 }));
-    if (opts.big) grid.append(sv('line', { x1: 8, y1: 8, x2: 1016, y2: 1016, 'class': 'x' }), sv('line', { x1: 1016, y1: 8, x2: 8, y2: 1016, 'class': 'x' }));
     grid.append(sv('line', { x1: 512, y1: 8, x2: 512, y2: 1016 }), sv('line', { x1: 8, y1: 512, x2: 1016, y2: 512 }));
     var std = sv('g', { 'class': 'std', transform: HZ_T });
     var ink = sv('g', { 'class': 'ink', transform: HZ_T });
@@ -411,7 +408,7 @@ ${BTN_JS}
   /** 记一笔:点 = [x, y, t],x / y 是字的坐标(1024 见方、y 向上),t 是离开始多少毫秒 */
   var bindPen = function (pad) {
     var cur = null;
-    var pos = function (e) { var r = pad.svg.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1024), Math.round(900 - (e.clientY - r.top) / r.height * 1024), now()]; };
+    var pos = function (e) { var r = pad.svg.getBoundingClientRect(); var at = function (v) { return (v * 1024 - ${TIAN_EDGE}) / ${TIAN.body}; }; return [Math.round(at((e.clientX - r.left) / r.width)), Math.round(900 - at((e.clientY - r.top) / r.height)), now()]; };
     pad.svg.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'pen') S.sawPen = true; else if (e.pointerType === 'touch' && S.sawPen) return; // 用过笔就不认手掌
       if (cur) return;
@@ -425,7 +422,7 @@ ${BTN_JS}
     pad.svg.addEventListener('pointermove', function (e) {
       if (!cur || e.pointerId !== cur.id) return;
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
-      for (var i = 0; i < evs.length; i++) { var p = pos(evs[i]); var l = cur.pts[cur.pts.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 4) continue; cur.pts.push(p); }
+      for (var i = 0; i < evs.length; i++) { var p = pos(evs[i]); var l = cur.pts[cur.pts.length - 1]; if (Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 5) continue; cur.pts.push(p); }
       cur.path.setAttribute('d', pathD(cur.pts));
       e.preventDefault();
     });
@@ -445,7 +442,7 @@ ${BTN_JS}
   var NO_VOICE = '老师的声音还没配好 · 叫爸爸妈妈来看一下';
   /** 字幕:第几个词、念到第几遍(念的那句是答案,不出字) */
   var status = function (t) { $('#l-status').textContent = (S.v && S.mode === 'listen' ? '第' + cn(S.i + 1) + '个词' + (t ? ' · ' : '') : '') + t; };
-  /** 看笔顺放到第几笔,一行字(不画一排数字方块,字本身的蓝、橙、淡就是进度) */
+  /** 看笔顺放到第几笔,一行字(不画一排数字方块,字本身的黑、橙、淡就是进度) */
   var strokeAt = function (k, n) { return k < n ? '第 <b>' + (k + 1) + '</b> 笔<br><small>一共 ' + n + ' 笔</small>' : '写完了<br><small>一共 ' + n + ' 笔</small>'; };
   /** 念第 i 个词,念 times 遍,两遍之间停一下;没有音频(没配音色、合成失败)字幕直接提示 */
   var sayWord = function (i, times) {
@@ -764,7 +761,7 @@ ${BTN_JS}
   /** 整页重画:listen = 一个一个写;check = 叠书上的字、页顶别着课本那一行、页底再写一遍 */
   var renderPage = function () {
     var v = S.v, nb = $('#n-nb'); var out = [];
-    $('#n-title').textContent = S.mode === 'check' ? '书上的字叠在上面了,自己对一对' : '听写本';
+    $('#n-title').textContent = S.mode === 'check' ? '书上的字垫在下面了,自己对一对' : '听写本';
     $('#n-title').hidden = S.mode === 'listen'; $('#n-say').hidden = S.mode !== 'listen'; $('#c-done').hidden = S.mode !== 'check'; $('#c-toggle').hidden = S.mode !== 'check';
     out.push(h('div', { 'class': 'nb-hd' }, h('b', { text: '听写 · ' + pageTitle() }), h('span', { text: ymd(v.startedAt) })));
     S.cells = [];
@@ -892,7 +889,7 @@ ${BTN_JS}
     c.el.querySelector('[data-next]').hidden = m === 'order';
     c.el.querySelector('[data-reveal]').hidden = m !== 'write';
     c.el.querySelector('[data-reorder]').hidden = m !== 'trace';
-    if (m !== 'order') cardCount(c, m === 'trace' ? '照着灰色的写一遍' : S.v.sizes[S.i] > 1 ? '第' + cn(S.w.c + 1) + '个字' : '');
+    if (m !== 'order') cardCount(c, m === 'trace' ? '照着红字写一遍' : S.v.sizes[S.i] > 1 ? '第' + cn(S.w.c + 1) + '个字' : '');
   };
   var openChar = function (c) {
     stash();
@@ -900,7 +897,7 @@ ${BTN_JS}
     var prev = S.w.inks[c];
     S.w.mode = prev && prev.revealed ? 'trace' : 'write';
     var card = openCard('write', {});
-    var pad = makePad({ write: true, big: true, ink: prev ? prev.strokes : [] });
+    var pad = makePad({ write: true, ink: prev ? prev.strokes : [] });
     pad.strokes = prev ? prev.strokes.slice() : []; pad.undos = prev ? prev.undos : 0; pad.gone = prev && prev.gone ? prev.gone.slice() : [];
     pad.onUp = updateHere;
     pad.onDown = function () { if (S.card === card && S.w.mode === 'order') toTrace(); };
@@ -923,7 +920,7 @@ ${BTN_JS}
   /** 写好了(这个字):下一个没写的字;这个词都写了就交这个词,念下一个 */
   var nextChar = function () {
     var w = S.w; if (!w || !S.card) return;
-    if (w.mode === 'trace' && !S.card.pad.strokes.length) { cardCount(S.card, '照着灰色的写一遍,再点写好了'); return; }
+    if (w.mode === 'trace' && !S.card.pad.strokes.length) { cardCount(S.card, '照着红字写一遍,再点写好了'); return; }
     event('done', S.i, w.c);
     stash(); w.done[w.c] = true;
     var size = S.v.sizes[S.i];
@@ -969,7 +966,7 @@ ${BTN_JS}
     persist('POST', '/api/dictation/' + S.v.id + '/check', null, null).then(function (v) { setView(v); openCheck(); });
   };
 
-  // ---------- 逐笔看(卡上):书上的字在孩子写的上面一笔一笔写(写过的蓝、这一笔橙、没写的淡);done 放完了 ----------
+  // ---------- 逐笔看(卡上):书上的字在孩子写的上面一笔一笔写(写过的黑、这一笔橙、没写的淡);done 放完了 ----------
   /** 在 pad 的最上层把第 i 笔写出来:中线粗线沿着描、外面套这一笔的轮廓做 clipPath(同点字弹的田字格) */
   var animStroke = function (pad, d, i, cls, then) {
     var id = 'c' + Math.random().toString(36).slice(2, 9);
@@ -1003,7 +1000,7 @@ ${BTN_JS}
     var w = S.v.answers[wi], ch = Array.from(w.chars)[ci];
     var c = openCard('order', { wi: wi, ci: ci });
     var first = (w.first && w.first.length ? w.first : w.ink) || [];
-    var pad = makePad({ big: true, ink: first[ci] || [] });
+    var pad = makePad({ ink: first[ci] || [] });
     pad.svg.insertBefore(pad.ink, pad.std); // 书上的字在上:孩子的字垫在下面(浅灰)
     cardPadIn(c, pad);
     c.anchor = anchor; $('#n-nb').append(c.el); placeCard();
@@ -1021,7 +1018,7 @@ ${BTN_JS}
   };
   $('#c-toggle').addEventListener('click', function () {
     var bare = $('#v-page').classList.toggle('bare');
-    setLbl($('#c-toggle'), bare ? '叠上蓝字' : '拿开蓝字', 'overlay');
+    setLbl($('#c-toggle'), bare ? '垫上书上的字' : '拿开书上的字', 'overlay');
   });
   $('#c-done').addEventListener('click', function () {
     persist('POST', '/api/dictation/' + S.v.id + '/done', null, $('#c-done')).then(goHome, goHome);
@@ -1043,7 +1040,7 @@ ${BTN_JS}
     S.rw.c = ci;
     var prev = S.rw.inks[ci];
     var card = openCard('redo', { wi: wi, strip: which, c: ci });
-    var pad = makePad({ write: true, big: true, ink: prev ? prev.strokes : [] });
+    var pad = makePad({ write: true, ink: prev ? prev.strokes : [] });
     pad.strokes = prev ? prev.strokes.slice() : []; pad.undos = prev ? prev.undos : 0; pad.gone = prev && prev.gone ? prev.gone.slice() : [];
     pad.onUp = function () { var r = S.rcells[wi]; if (r && r[which][S.rw.c]) setInk(r[which][S.rw.c], pad.strokes); };
     cardPadIn(card, pad, chars[ci]);
@@ -1112,9 +1109,9 @@ ${BTN_JS}
       show('page');
       renderPage();
       if (listen) {
-        RL.big = makePad({ big: true }); var c = openCard('write', {}); cardPadIn(c, RL.big); c.anchor = S.cells[f.word][f.char].el; $('#n-nb').append(c.el); placeCard();
+        RL.big = makePad({}); var c = openCard('write', {}); cardPadIn(c, RL.big); c.anchor = S.cells[f.word][f.char].el; $('#n-nb').append(c.el); placeCard();
       } else if (f.view === 'order' && f.open) {
-        RL.big = makePad({ big: true }); RL.big.svg.insertBefore(RL.big.ink, RL.big.std);
+        RL.big = makePad({}); RL.big.svg.insertBefore(RL.big.ink, RL.big.std);
         var o = openCard('order', { wi: f.open.word, ci: f.open.char }); cardPadIn(o, RL.big); o.anchor = S.cells[f.open.word][f.open.char].el; $('#n-nb').append(o.el); placeCard();
       } else RL.big = null;
       RL.std = '';

@@ -529,7 +529,7 @@ export function tableCells(p: Pick<PdfPage, 'items' | 'tables' | 'w' | 'h'>, bla
  * (「□能」「比1米长□」;一排牙刷头旁边没有);和田字格、填空、表格的格重了的不算。
  * 不是都打勾(2026-11-25 看过三本真课本的 153 个):科学的是(记录表里的「是 □ 否 □」「能 □」),当 tick;数学的多半是算式里要填的数
  * (人教数学二上第 23 页「□×□=」「算式:□○□=□」,第 104 页钱数之间填符号),真打勾的只有第 63 页「比1米长 □」那几个,从旁边的字分不出来;
- * 语文的是句末填标点(统编语文二上第 41 页)。数学、语文的都当填空(blank):点开写字卡,要打勾也能在卡里画
+ * 语文的是句末填标点(统编语文二上第 41 页)。数学、语文的都当填空(blank):点开白板,要打勾也能在上面画
  */
 export function tickCells(p: Pick<PdfPage, 'items' | 'squares' | 'tables' | 'w' | 'h'>, known: readonly BookCell[], layout: BookLayout): BookCell[] {
   const out: BookCell[] = [];
@@ -581,7 +581,7 @@ export function equalsCells(p: Pick<PdfPage, 'items' | 'w' | 'marks' | 'boxes' |
 }
 
 /**
- * 同一行的「□○□○□=□」「3○3=6」:等号把相邻的数字、运算符和画的格串成算式。方框填数、圆圈填符号,都开写字卡。
+ * 同一行的「□○□○□=□」「3○3=6」:等号把相邻的数字、运算符和画的格串成算式。方框填数、圆圈填符号,都开白板。
  * 已经有编号的格也参与拼算式,只把还没编号的格接在后面。表格、印着字的形状不参与。
  */
 export function formulaCells(p: PdfPage, known: readonly BookCell[]): BookCell[] {

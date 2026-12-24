@@ -897,7 +897,7 @@ export async function route(method: string, path: string, ctx: AppContext, body?
       const img = await avatarFile(ws, av[1], url.searchParams.get('a'));
       return img ? { status: 200, ...img, cacheControl: 'no-cache' } : { status: 404, json: { error: 'not_found' } };
     }
-    // 写字卡的笔顺:一个汉字一份 JSON,数据包里现读;不是汉字 / 没有这个字 404(页面只显示字形不动)
+    // 听写的写字卡、孩子端田字格和舞台的笔顺:一个汉字一份 JSON,数据包里现读;不是汉字 / 没有这个字 404(页面只显示字形不动)
     const hz = /^\/api\/kid\/tianzige\/([^/]+)$/.exec(p);
     if (hz && method === 'GET') {
       const d = await tianzigeData(decodeURIComponent(hz[1]));

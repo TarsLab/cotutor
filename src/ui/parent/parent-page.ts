@@ -13,6 +13,7 @@ import { BRAND_CSS, BRAND_FOOTER, BRAND_JS, titleLogo } from '../shared/brand.ts
 import { KID_LOG_JS } from '../kid/kid-log.ts';
 import { pageDomJs } from '../shared/page-dom.ts';
 import { REEL_DOCK_CSS, REEL_DOCK_HTML, REEL_DOCK_JS } from '../shared/reel-dock.ts';
+import { TIAN, TIAN_GLYPH } from '../../shared/tian.ts';
 import { BACK_TINT_JS } from '../kid/tutor-face.ts';
 
 /** 家长端「记录」页:标题(已转义)填进去 */
@@ -137,8 +138,8 @@ ${BRAND_CSS}
   .pent .bt-x-dictation.en .dg i { flex-basis:104px; }
   .pent .bt-x-dictation .dg i.ws { margin-left:8px; }
   .pent .bt-x-dictation .dg svg { position:absolute; inset:0; width:100%; height:100%; }
-  .pent .bt-x-dictation .dg path { fill:none; stroke:var(--ink); stroke-width:44; stroke-linecap:round; stroke-linejoin:round; }
-  .pent .bt-x-dictation.en .dg path { stroke-width:30; }
+  .pent .bt-x-dictation .dg path { fill:none; stroke:${TIAN.kid}; stroke-width:62; stroke-linecap:round; stroke-linejoin:round; }
+  .pent .bt-x-dictation.en .dg path { stroke:var(--ink); stroke-width:30; }
   .pent .bt-x-dictation .dg i.rv path { stroke:#c95a22; }
   .pent .bt-x-dictation .dg .more { flex:none; align-self:center; font-style:normal; color:var(--dim); font-size:15px; }
   /* 这一天老师跟你说的:只放卡上没有的;宽屏在右栏,窄屏接在时间线后面 */
@@ -296,7 +297,7 @@ ${pageDomJs(4000)}
   const atMs = (at) => { const x = String(at || ''); if (/(Z|[+-][0-9]{2}:?[0-9]{2})$/.test(x)) return Date.parse(x); const p = x.slice(0, 16).split(/[-T:]/).map(Number); return p.length === 5 && p.every((v) => Number.isFinite(v)) ? new Date(p[0], p[1] - 1, p[2], p[3], p[4]).getTime() : NaN; };
   const mins = (ms) => Math.max(1, Math.round(ms / 60000)) + ' 分钟';
   /** 听写一格的笔迹:汉字 1024 尺 y 朝上,英文 2048 × 512 y 朝下 */
-  const inkSvg = (d, en) => '<svg viewBox="' + (en ? '0 -192 2048 896' : '0 0 1024 1024') + '" aria-hidden="true">' + (d ? (en ? '<path d="' + d + '"></path>' : '<g transform="scale(1,-1) translate(0,-900)"><path d="' + d + '"></path></g>') : '') + '</svg>';
+  const inkSvg = (d, en) => '<svg viewBox="' + (en ? '0 -192 2048 896' : '0 0 1024 1024') + '" aria-hidden="true">' + (d ? (en ? '<path d="' + d + '"></path>' : '<g transform="${TIAN_GLYPH}"><path d="' + d + '"></path></g>') : '') + '</svg>';
   /** 孩子端那颗按钮(assets/home.css 的 .bt,原样),这里只画不点:点的是外面那一整块 */
   const kidLook = (t, th) => {
     const k = th.start ? th.start.kind : 'new';

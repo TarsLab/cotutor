@@ -7,6 +7,7 @@
  */
 import { EN_BOX_CSS, EN_BOX_JS } from './en-box.ts';
 import { faviconLinks } from '../shared/favicon.ts';
+import { TIAN, TIAN_EDGE, TIAN_GLYPH } from '../../shared/tian.ts';
 import { BRAND_FOOTER } from '../shared/brand.ts';
 
 export const DICTATION_PARENT_PAGE = `<!doctype html>
@@ -15,7 +16,7 @@ export const DICTATION_PARENT_PAGE = `<!doctype html>
 ${faviconLinks()}
 <title>听写的结果</title>
 <style>
-  :root { --ink:#2b2b2b; --dim:#66625b; --line:#e2dfd6; --paper:#faf9f4; --card:#fff; --sand:#d8c7a0; --sand2:#e2d4b4; --blue:#4f86d1; }
+  :root { --ink:#2b2b2b; --dim:#66625b; --line:#e2dfd6; --paper:#faf9f4; --card:#fff; }
   * { box-sizing:border-box; }
   html,body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif; }
   main { max-width:760px; margin:0 auto; padding:20px 16px 40px; display:flex; flex-direction:column; gap:14px; }
@@ -42,10 +43,10 @@ ${faviconLinks()}
   .att small { font-size:12px; color:var(--dim); }
   .arrow { align-self:center; color:#8a8781; }
   .tz { width:76px; height:76px; display:block; }
-  .grid rect { fill:#fff; stroke:var(--sand); stroke-width:12; }
-  .grid line { stroke:var(--sand2); stroke-width:8; stroke-dasharray:30 22; }
-  .ink path { fill:none; stroke:var(--ink); stroke-width:38; stroke-linecap:round; stroke-linejoin:round; }
-  .std path { fill:var(--blue); fill-opacity:.3; }
+  .grid rect { fill:#fff; stroke:${TIAN.line}; stroke-width:16; }
+  .grid line { stroke:${TIAN.line}; stroke-width:12; stroke-dasharray:46 40; }
+  .ink path { fill:none; stroke:${TIAN.kid}; stroke-width:${Math.round(1024 * TIAN.pen / TIAN.body)}; stroke-linecap:round; stroke-linejoin:round; }
+  .std path { fill:${TIAN.trace}; }
   .num circle { fill:#e8743b; }
   .num text { fill:#fff; font:700 64px Helvetica,sans-serif; text-anchor:middle; }
   ul { margin:0; padding-left:20px; font-size:14px; line-height:1.7; color:#3d3b37; }
@@ -69,7 +70,7 @@ ${EN_BOX_CSS}
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
   var NS = 'http://www.w3.org/2000/svg';
-  var HZ_T = 'scale(1,-1) translate(0,-900)';
+  var HZ_T = '${TIAN_GLYPH}';
   var sv = function (tag, attrs) { var el = document.createElementNS(NS, tag); for (var k in (attrs || {})) el.setAttribute(k, String(attrs[k])); return el; };
   var h = function (tag, attrs) {
     var el = document.createElement(tag); attrs = attrs || {};
@@ -105,7 +106,7 @@ ${EN_BOX_JS}
     (strokes || []).forEach(function (s) { if (s.length) ink.append(sv('path', { d: pathD(s) })); });
     if (numbers) {
       var g = sv('g', { 'class': 'num' });
-      (strokes || []).forEach(function (s, k) { if (!s.length) return; var x = s[0][0], y = 900 - s[0][1]; var c = sv('g', { transform: 'translate(' + x + ' ' + y + ')' }); c.append(sv('circle', { r: 46 })); var t = sv('text', { y: 22 }); t.textContent = String(k + 1); c.append(t); g.append(c); });
+      (strokes || []).forEach(function (s, k) { if (!s.length) return; var x = ${TIAN_EDGE} + s[0][0] * ${TIAN.body}, y = ${TIAN_EDGE} + (900 - s[0][1]) * ${TIAN.body}; var c = sv('g', { transform: 'translate(' + x + ' ' + y + ')' }); c.append(sv('circle', { r: 46 })); var t = sv('text', { y: 22 }); t.textContent = String(k + 1); c.append(t); g.append(c); });
       svg.append(g);
     }
     if (overlay) glyph(ch).then(function (d) { if (d) d.strokes.forEach(function (p) { std.append(sv('path', { d: p })); }); });

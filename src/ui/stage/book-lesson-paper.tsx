@@ -33,14 +33,13 @@ import { ActivityPaper } from './book-activity-paper.tsx';
 import { DivisionPaper } from './book-division-paper.tsx';
 import { GridFigures, PageExercises } from './book-page-pad.tsx';
 import { BlankTarget, BlankZoom } from './book-blank.tsx';
-import { WRITE_INK } from './cell-pad.tsx';
 import { capturePaper } from './book-hand-in.ts';
 import { PaperActions } from './book-paper-actions.tsx';
 import { type PaperPlace, usePaperDesk } from './book-paper-desk.ts';
 import { PaperReply, usePaperFeedback } from './book-paper-feedback.tsx';
 import type { GridVoice } from './book-grid-voice.ts';
 import { LotusLinks, PaperCrop, type PaperImage, ShareObjects } from './lesson-paper-tools.tsx';
-import { usePaperPen } from './paper-pen.ts';
+import { usePaperPen, WRITE_INK } from './paper-pen.ts';
 import './book-lesson-paper.css';
 
 type Ink = BookInk['ink'];

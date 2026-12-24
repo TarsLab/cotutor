@@ -12,8 +12,7 @@ import type { BookInk } from '../../schema/index.ts';
 import { PIANO_MARKS, PIANO_WORK, PIANO_ZONE, pageParts } from '../../schema/book-squares.ts';
 import { PaperKeys, PianoHeading } from './book-piano.tsx';
 import type { Grade } from './book-square-grade.ts';
-import { WRITE_INK } from './cell-pad.tsx';
-import { drawPaperInk, paperViewBox, usePaperPen } from './paper-pen.ts';
+import { drawPaperInk, paperViewBox, usePaperPen, WRITE_INK } from './paper-pen.ts';
 import './piano-paper.css';
 
 type Ink = BookInk['ink'];

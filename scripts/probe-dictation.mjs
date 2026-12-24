@@ -128,7 +128,7 @@ try {
   await next();
 
   // ---- 对一对 ----
-  ok('对一对:同一页,课本那一行别在页顶(两个词),叶子问「再写一遍?」,书上的字叠着;对好了在右下', await waitFor(`!!document.querySelector('#v-page.on .nb-book') && !document.querySelector('#c-done').hidden`) && await evaluate(`document.querySelector('.nb-book .ws').textContent === '树叶叶子' && document.querySelectorAll('#n-nb .wd .ask').length === 1 && !!document.querySelectorAll('#n-nb .wd')[1].querySelector('.ask') && document.querySelectorAll('#n-nb .nb-ws .std path').length > 0`), `撤销后 ${u}`);
+  ok('对一对:同一页,课本那一行别在页顶(两个词),叶子问「再写一遍?」,书上的字垫着;对好了在右下', await waitFor(`!!document.querySelector('#v-page.on .nb-book') && !document.querySelector('#c-done').hidden`) && await evaluate(`document.querySelector('.nb-book .ws').textContent === '树叶叶子' && document.querySelectorAll('#n-nb .wd .ask').length === 1 && !!document.querySelectorAll('#n-nb .wd')[1].querySelector('.ask') && document.querySelectorAll('#n-nb .nb-ws .std path').length > 0`), `撤销后 ${u}`);
   await shot('05-check');
   await tap('#n-nb .wd:nth-child(1) .padbox:nth-child(1)');
   ok('点一格:卡上一笔一笔写「树」(一共 9 笔)', await waitFor(`!!document.querySelector('#n-nb .card.order') && document.querySelector('#n-nb .card [data-cnt]').textContent.includes('一共 9 笔')`));
@@ -155,7 +155,7 @@ try {
   await tap('#b-start');
   await waitFor("!!document.querySelector('#v-page.on .card')");
   await tapText('不会写,给答案');
-  ok('不会写,给答案:卡上一笔一笔写,放完换成照着写', await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent.includes('笔')`) && await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent === '照着灰色的写一遍'`, 15000));
+  ok('不会写,给答案:卡上一笔一笔写,放完换成照着写', await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent.includes('笔')`) && await waitFor(`document.querySelector('#n-nb .card [data-cnt]').textContent === '照着红字写一遍'`, 15000));
   await shot('08-reveal');
 
   // ---- 拍一张 / 翻课本 ----
@@ -193,9 +193,16 @@ try {
   await shot('10b-ipad-portrait');
   await send('Emulation.clearDeviceMetricsOverride');
 
-  // ---- 家长看录像 ----
+  // ---- 家长看听写、看录像 ----
   // 树叶那一次(手机上开的那次一笔没写)
   const reelId = (await (await fetch(`${base}/api/dictation`)).json()).sessions.find((x) => x.words.join() === '树叶,叶子').id;
+  await send('Page.navigate', { url: `${base}/parent/dictation` });
+  // 这一次最早,排在最后
+  await waitFor(`document.querySelectorAll('.day').length > 0 || !!document.querySelector('#body')?.children.length`);
+  await evaluate(`[...document.querySelectorAll('button')].filter((b) => b.textContent.includes(' 词')).at(-1).click()`);
+  ok('家长页:每一格是田字格,书上的字垫着', await waitFor(`document.querySelectorAll('svg.tz').length >= 4`, 10000));
+  await sleep(400);
+  await shot('10c-parent');
   await send('Page.navigate', { url: `${base}/parent/dictation/reel?id=${reelId}` });
   const K = `document.querySelector('#rl-frame').contentDocument`;
   ok('录像:孩子的屏幕是听写本那一页,停在最后一帧', await waitFor(`!!${K}?.querySelector('#v-page.on') && ${K}.body.classList.contains('rlk')`, 10000));

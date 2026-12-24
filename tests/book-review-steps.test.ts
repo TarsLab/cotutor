@@ -28,7 +28,7 @@ for (const zone of zones) {
     for (const [step, f] of frames.entries()) {
       assert.equal(f.step, step);
       assert.ok(f.speech && f.summary.includes(f.caption));
-      assert.deepEqual(f.picture, { kind: 'review', task: plan.task, index: i });
+      assert.deepEqual(f.picture, { kind: 'review', task: plan.task, index: i, ...(plan.material && { material: plan.material }) });
       if (step === frames.length - 1) {
         assert.ok(f.demo?.length && !f.action && f.phase === 'fill');
         const cells = revealedAnswers(part, step)!;

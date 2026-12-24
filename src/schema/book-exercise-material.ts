@@ -29,7 +29,25 @@ export const trackMaterial = z.strictObject({
 });
 export type TrackMaterial = z.infer<typeof trackMaterial>;
 
+const short = z.string().trim().min(1).max(12).regex(/^[^\r\n]+$/);
+const balls = { footballs: digit, football: digit.max(6), basket: digit.max(6) };
+function canExchange({ footballs, football, basket }: { footballs: number; football: number; basket: number }) {
+  const count = footballs * football / basket;
+  return Number.isInteger(count) && count >= 2 && count <= 9;
+}
 const materials = {
+  facts: z.strictObject({ rows: digit, cols: digit, picture }).refine(m => m.rows !== m.cols),
+  discs: z.strictObject({ layers: z.array(z.int().min(1).max(2)).length(3), sets: digit.min(3), extra: z.int().min(1).max(2), picture }),
+  books: z.strictObject({ total: z.int().positive().max(81), teams: digit, people: digit })
+    .refine(m => m.total / m.teams <= 9 && m.total % (m.teams * m.people) === 0),
+  frame: z.strictObject({ connectors: z.int().min(16).max(72).multipleOf(8), picture }),
+  cube: z.strictObject({ faces: z.literal(6), side: digit.max(4), price: z.int().min(1).max(9), buy: digit.max(4), picture }),
+  reverse: z.strictObject({ divisor: digit, misread: digit, student: short.max(4) }).refine(m => {
+    const n = m.divisor * m.misread, original = n % 10 * 10 + Math.floor(n / 10);
+    return n >= 10 && original >= 10 && original !== n && original % m.divisor === 0 && original / m.divisor <= 9;
+  }),
+  balls: z.strictObject({ ...balls, picture }).refine(canExchange),
+  reflection: z.strictObject({ ...balls, prompts: z.tuple([short, short]) }).refine(canExchange),
   pairs: z.strictObject({ factor: digit, factors: z.array(digit).length(8) })
     .refine(m => m.factors.every(n => n * m.factor >= 10)),
   intervals: z.strictObject({ trees: z.int().min(4).max(10), gap: digit, picture }),
@@ -41,6 +59,8 @@ const materials = {
       m.cabins * m.seats / m.perCar >= 3 && m.cabins * m.seats / m.perCar <= 9),
 };
 export type Material = { [K in keyof typeof materials]: z.infer<typeof materials[K]> };
+export const reviewMaterial = z.union([materials.facts, materials.discs, materials.books, materials.frame,
+  materials.cube, materials.reverse, materials.balls, materials.reflection]);
 export const reasoningMaterial = z.union([materials.pairs, materials.intervals, materials.compare,
   materials.price, materials.patterns, materials.transfer]);
 
@@ -52,12 +72,14 @@ export function withMaterial<A extends { material?: unknown }, K extends keyof M
 
 // 只比较示范板书中的数学内容。答句可自由润色，检查其中的数字，不把讲词编入教具。
 export type Demonstration = (string | number[])[];
-export function checkDemos(script: BookExplanation, rows: Demonstration[]) {
+export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demonstration | null)[]) {
   const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '').replaceAll('−', '-');
   const entries = script.follow?.entries;
   return !entries || (entries.length === rows.length && entries.every((entry, i) => {
     const lines = entry.kind === 'lesson' ? entry.frames.flatMap(f => f.demo ?? []) : [];
-    return rows[i].length === lines.length && rows[i].every((expected, j) => {
+    const row = rows[i];
+    if (row === null) return true;
+    return row.length === lines.length && row.every((expected, j) => {
       const actual = compact(lines[j]);
       if (typeof expected === 'string') return actual === compact(expected);
       return lines[j].normalize('NFKC').match(/\d+/g)?.join() === expected.join();

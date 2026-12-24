@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { count, num } from '../../schema/book-lesson-story.ts';
 import { hasQuestionPair, reasoningPlan, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
 import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustration.ts';
-import { reviewPlan } from '../../schema/book-review.ts';
+import type { Material } from '../../schema/book-exercise-material.ts';
+import { cubeStem, reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions, type Poster } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
 import type { Look } from '../../scenes/look.ts';
@@ -49,13 +50,16 @@ function cakeProblem(cake: CakeDiagram): OpenProblem {
   };
 }
 
-const cube: OpenProblem = {
-  format: 'number', stems: ['一个魔方有6个面，每个面上有9个小正方形，每个魔方售价为7元。请提出数学问题并解答。'],
-  units: [['个'], ['面'], ['元', '块', '块钱']], quantities: ['个数', '面数', '钱数'], given: [[6, 9, 7]],
-  rules: 'boxes分别是孩子的问题和手写答数。可以问面数、小正方形数、魔方个数或价钱。可在问句中补充个数、面数或钱数。' +
-    '不要把6个面看成6个魔方，外表的小正方形不是内部的小方块。没有给出买几个时不能猜总价。' +
-    '只需写答数，单位可省，钱的单位优先用元。expression从原题数量和问句补充条件列式，保留中间计算。',
-};
+function cubeProblem(m: Material['cube']): OpenProblem {
+  return {
+    format: 'number', stems: [cubeStem(m).replaceAll(' ', '') + '请提出数学问题并解答。'],
+    units: [['个'], ['面'], ['元', '块', '块钱']], quantities: ['个数', '面数', '钱数'],
+    given: [[m.faces, m.side ** 2, m.price]],
+    rules: 'boxes分别是孩子的问题和手写答数。可以问面数、小正方形数、魔方个数或价钱。可在问句中补充个数、面数或钱数。' +
+      '不要把面数看成魔方个数，外表的小正方形不是内部的小方块。没有给出买几个时不能猜总价。' +
+      '只需写答数，单位可省，钱的单位优先用元。expression从原题数量和问句补充条件列式，保留中间计算。',
+  };
+}
 // 同一题前三问有固定答案，第四问由孩子给出全部条件，不能借前面的口算卡补数。
 const life: OpenProblem = {
   format: 'number', stems: ['', '', '', '在生活中找一个用乘法或除法解决的问题，写出来并解答。'],
@@ -81,7 +85,8 @@ function openProblem(zone: string) {
   if (practicePlan(zone)?.task === 'poultry') return poultry;
   const reasoning = reasoningPlan(zone);
   if (reasoning?.task === 'pose') return posterProblem(reasoning.poster);
-  if (reviewPlan(zone)?.task === 'cube') return cube;
+  const review = reviewPlan(zone);
+  if (review?.task === 'cube') return cubeProblem(review.material);
 }
 export function openFormat(zone: string) {
   const kind = relationPlan(zone)?.model.kind;

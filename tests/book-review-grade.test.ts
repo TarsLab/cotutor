@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lessonInit, lessonPage, lessonStep } from '../src/board/lesson.ts';
 import { cardInk, cutInk, readCard, readCuts, splitGrid, type Cut, type OperationInk } from '../src/schema/book-operations.ts';
+import { bookActivities } from '../src/schema/book-activity.ts';
 import { reviewCards, reviewPlan, type ReviewTask } from '../src/schema/book-review.ts';
 import { PaperOperationSchema } from '../src/schema/book-activity-source.ts';
 import { pageNumber, questionUnit, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
@@ -40,8 +41,11 @@ for (const invalid of [[[0, 0], [1000, 1000]], [[0, 0], [1000, 0]], [[5, 500], [
   assert.deepEqual(readCuts([invalid as [number, number][]]), []);
 }
 
-const mark = (task: ReviewTask, raw: string[], index = 0) =>
-  checkReview(task, index, raw.map((_, i) => String(i)), raw).verdict;
+const mark = (task: ReviewTask, raw: string[], index = 0) => {
+  const p = Object.values(bookActivities()).find(p => p.layout === 'review' && p.task === task);
+  assert.ok(p?.layout === 'review');
+  return checkReview(p, index, raw.map((_, i) => String(i)), raw).verdict;
+};
 assert.equal(mark('facts', ['48÷8=6', '8×6=48', '48÷6=8', '6×8=48']), 'correct');
 assert.equal(mark('facts', ['48÷8=6', '8×6=48', '48÷6=8', '8x6=48']), 'equation');
 for (const line of ['9×5+1', '1+5×9', '8×5+6', '9+18+19', '5×6+4×4', '9×6-8', '5+5+5+5+5+5+5+5+6']) {

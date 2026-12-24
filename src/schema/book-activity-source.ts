@@ -14,7 +14,7 @@ import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } 
 import { divisionPositions, studyTasks } from './book-study.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
-import { reasoningMaterial, trackMaterial } from './book-exercise-material.ts';
+import { reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
 import { z } from 'zod';
 import type { Zone } from './zones.ts';
 import { isBookCellName } from './regions.ts';
@@ -155,7 +155,8 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
     groups: z.array(z.array(name).min(1).max(8)).max(56),
     fields: z.array(z.array(z.int().min(0).max(157)).max(81)).min(1).max(16) }),
-  z.strictObject({ ...sequenced, layout: z.literal('review'), task: z.enum(reviewTasks), operation: PaperOperationSchema.optional(),
+  z.strictObject({ ...sequenced, layout: z.literal('review'), task: z.enum(reviewTasks), material: reviewMaterial.optional(),
+    operation: PaperOperationSchema.optional(),
     groups: z.array(z.array(name).min(1).max(9)).max(20),
     fields: z.array(z.array(z.int().min(0).max(179)).max(9)).min(1).max(160) }),
   z.strictObject({ ...sequenced, layout: z.literal('study'), task: z.enum(studyTasks),

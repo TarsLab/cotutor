@@ -79,15 +79,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     if (spec.task === 'cars') return ['要分类的汽车', 214, 285, 796, 429];
   }
   const review = reviewPlan(zone);
-  if (review && !group) {
-    switch (review.task) {
-      case 'facts': return ['圆点图', 685, 306, 871, 465];
-      case 'discs': return ['圆片', 200, 511, 837, 585];
-      case 'frame': return ['正方体框架', 685, 157, 870, 282];
-      case 'cube': return ['魔方', 708, 301, 845, 399];
-      case 'balls': return ['三种球的价格关系', 608, 562, 905, 643];
-    }
-  }
+  if (review?.material && !group && 'picture' in review.material) return review.material.picture;
   const reasoning = reasoningPlan(zone);
   if (reasoning?.task === 'intervals') return reasoning.material.picture;
   if (reasoning?.task === 'patterns') return reasoning.material.pictures[group];

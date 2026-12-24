@@ -441,7 +441,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         if (connectionPlan(rule.zone)?.task === 'products')
           return checkProducts(group, values, group.map(id => rule.answers.get(id)!));
         if (sharing) return checkSharing(sharing, group, values, group.map(id => rule.answers.get(id)!));
-        if (review) return checkReview(review.task, 0, group, values);
+        if (review) return checkReview(review, 0, group, values);
         if (word) return checkWord(word, group, values);
         if (reasoning) {
           const index = reasoning.groups.findIndex(g => reasoning.page + '.' + g[0] === group[0]);
@@ -534,7 +534,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       if (operation?.kind === 'partition') return digits === 'yes' ? 'correct' : 'retry';
       if (review) {
         const i = rows.findIndex(group => group.includes(cell));
-        return checkReview(review.task, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
+        return checkReview(review, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
       }
       if (word) return checkWord(word, rows[0], rows[0].map(id => id === cell ? digits : undefined)).verdict;
       if (!reasoning) return matchesWritten(rule, cell, digits) ? 'correct' : 'retry';

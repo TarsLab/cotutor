@@ -4,7 +4,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
-import { activityProblems } from '../schema/book-activity-source.ts';
+import { activityProblems, type GuideActivity } from '../schema/book-activity-source.ts';
 import type { CompiledActivity } from '../schema/book-activity.ts';
 import { publicActivity } from '../schema/book-illustration-source.ts';
 import { normalizedActivity } from '../schema/book-illustration-legacy.ts';
@@ -14,6 +14,13 @@ import { isDivision } from '../schema/book-division.ts';
 import { followProblems } from '../schema/book-follow.ts';
 import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
+
+function materialRevision(a: GuideActivity) {
+  if (a.layout === 'review') return 42;
+  if (a.layout === 'tracks') return 41;
+  if (a.layout === 'reasoning') return ['relay', 'fingers', 'pose'].includes(a.task) ? 40 : 41;
+  return 39;
+}
 
 type Content = ZonePack['content'];
 
@@ -65,8 +72,7 @@ export function activityIndex(content: Content, whole = true) {
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
     if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
     if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
-    const required = activity.layout === 'tracks' ? 41 : activity.layout === 'reasoning'
-      ? ['relay', 'fingers', 'pose'].includes(activity.task) ? 40 : 41 : 39;
+    const required = materialRevision(activity);
     if (content.revision >= required && normalizedActivity(q.id, activity) !== activity)
       throw new Error(q.id + '：第 ' + required + ' 版起须在题稿中给齐题面参数');
     rows.set(q.id, compileActivity(page.page, q, page.printed));

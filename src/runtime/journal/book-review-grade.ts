@@ -1,72 +1,115 @@
 /**
- * 单元练习的家庭批改。先核对印刷位置，再按算式所表达的关系检查孩子的写法。
+ * 单元练习的家庭批改。题目条件来自本次讲稿，先验数量关系，再核计算和单位。
  * 开放题的示例只用来区分题目版本，不用于判定孩子自己提的问题。
  */
-import type { ReviewQuestion, ReviewTask } from '../../schema/book-review.ts';
+import { discCount, reversedDividend, type ReviewQuestion } from '../../schema/book-review.ts';
+import type { Material } from '../../schema/book-exercise-material.ts';
 import { orderedCards } from './book-operation-grade.ts';
 import { evaluate, rowChecks, type RowResult } from './book-reasoning-grade.ts';
 
-const family = ['6×8=48', '8×6=48', '48÷6=8', '48÷8=6'];
+const mul = (a: number, b: number) => a + '×' + b + '=' + a * b;
+const div = (a: number, b: number) => a + '÷' + b + '=' + a / b;
+function family({ rows, cols }: Material['facts']) {
+  const n = rows * cols;
+  return [mul(cols, rows), mul(rows, cols), div(n, cols), div(n, rows)];
+}
+function examples(p: ReviewQuestion) {
+  const { task, material: m, operation: op } = p;
+  switch (task) {
+    case 'facts': return family(m);
+    case 'discs': {
+      const { each, total } = discCount(m);
+      return [each + '×' + m.sets + '+' + m.extra + '=' + total, String(total)];
+    }
+    case 'partition': return op?.kind === 'partition' ? op.parts.map(String) : [];
+    case 'order': return op?.kind === 'order' ? orderedCards(op.cards) ?? [] : [];
+    case 'books': {
+      const n = m.total / m.teams;
+      return [div(m.total, m.teams), String(n), div(n, m.people), String(n / m.people)];
+    }
+    case 'frame': return [div(m.connectors, 8), String(m.connectors / 8)];
+    case 'cube': return ['一个魔方共有多少个小正方形', String(m.faces * m.side ** 2)];
+    case 'reverse': {
+      const { original, quotient } = reversedDividend(m);
+      return [mul(m.divisor, m.misread), String(original), div(original, m.divisor), String(quotient)];
+    }
+    case 'balls': {
+      const n = m.football * m.footballs;
+      return [mul(m.football, m.footballs), String(n), div(n, m.basket), String(n / m.basket)];
+    }
+    case 'reflection': return [];
+  }
+}
+
 export function reviewAnswers(plan: ReviewQuestion, writes: { at: string; text: string }[]) {
-  const ids = plan.groups.flat(), op = plan.operation;
-  const samples: Record<ReviewTask, string[]> = {
-    facts: family, discs: ['5×9+1=46', '46'], partition: op?.kind === 'partition' ? op.parts.map(String) : [],
-    order: op?.kind === 'order' ? orderedCards(op.cards) ?? [] : [],
-    books: ['24÷3=8', '8', '8÷4=2', '2'], frame: ['40÷8=5', '5'], cube: ['一个魔方共有多少个小正方形', '54'],
-    reverse: ['6×4=24', '42', '42÷6=7', '7'], balls: ['3×8=24', '24', '24÷4=6', '6'], reflection: [],
-  };
-  const answers = samples[plan.task];
+  const ids = plan.groups.flat(), answers = examples(plan);
   if (answers.length !== ids.length || writes.length !== (plan.task === 'order' ? ids.length : 0) ||
     writes.some((w, i) => ids[i] !== w.at || w.text.replace('-', '−') !== answers[i])) return;
   return answers;
 }
 
-// 按颜色、按排、把末组拆开或合并相邻的组都能数。先补齐再减时，补成的九组六个
-// 要能还原到图上。总数及连等号由 rowChecks 逐步验算，不以字符串次序判分。
-function discs(expression: string) {
+// 可按排、按颜色或合并相邻的组数。补齐时把每组补到和带有额外圆片的那组一样大。
+function discs(expression: string, m: Material['discs']) {
   if (expression.includes('÷')) return false;
+  const { total, each } = discCount(m);
   if (expression.includes('-')) {
     const [full, extra, more] = expression.split('-');
-    return more === undefined && evaluate(full) === 54 && evaluate(extra) === 8;
+    return more === undefined && evaluate(full) === (each + m.extra) * m.sets && evaluate(extra) === m.extra * (m.sets - 1);
   }
   const numbers = expression.match(/\d+/g) ?? [];
-  return numbers.length >= 2 && numbers.every(n => +n < 46);
+  return numbers.length >= 2 && numbers.every(n => +n < total);
 }
 
-export function checkReview(task: ReviewTask, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
+export function checkReview(p: ReviewQuestion, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
   const { values, verdicts, formula, expect, finish } = rowChecks(cells, raw);
-  if (task === 'facts') {
-    const seen = new Set<string>();
-    for (const [i, line] of values.entries()) {
-      if (verdicts[i] !== 'correct') continue;
-      if (!family.includes(line) || seen.has(line)) verdicts[i] = 'equation';
-      seen.add(line);
-    }
-    return finish();
-  }
   const pair = (total: number, unit: string, expressions: string[], answer = total) => {
     formula(0, total, unit, s => expressions.includes(s));
     expect(1, answer);
   };
+  const { task, material: m } = p;
   switch (task) {
-    case 'discs':
-      formula(0, 46, '个|片|枚', discs, true);
-      expect(1, 46);
+    case 'facts': {
+      const remaining = new Set(family(m));
+      for (const [i, line] of values.entries()) {
+        if (verdicts[i] === 'correct' && !remaining.delete(line)) verdicts[i] = 'equation';
+      }
       break;
-    case 'books':
-      if (!index) pair(8, '本', ['24÷3']);
-      else pair(2, '本', ['8÷4', '24÷3÷4', '(24÷3)÷4', '24÷(3×4)', '24÷(4×3)', '24÷12', '24÷4÷3']);
+    }
+    case 'discs': {
+      const { total } = discCount(m);
+      formula(0, total, '个|片|枚', s => discs(s, m), true);
+      expect(1, total);
       break;
-    case 'frame': pair(5, '个', ['40÷8', '40÷(4+4)', '40÷(2×4)', '40÷(4×2)']); break;
-    case 'reverse':
-      // 乘回去得到的是看颠倒的数，第一句答的是原数。
-      if (!index) pair(24, '', ['6×4', '4×6', '6+6+6+6'], 42);
-      else pair(7, '', ['42÷6']);
+    }
+    case 'books': {
+      const { total, teams, people } = m, n = total / teams, first = total + '÷' + teams;
+      if (!index) pair(n, '本', [first]);
+      else pair(n / people, '本', [n + '÷' + people, first + '÷' + people, '(' + first + ')÷' + people,
+        total + '÷(' + teams + '×' + people + ')', total + '÷(' + people + '×' + teams + ')',
+        total + '÷' + teams * people, total + '÷' + people + '÷' + teams]);
       break;
-    case 'balls':
-      if (!index) pair(24, '个|只', ['8×3', '3×8', '8+8+8', '3+3+3+3+3+3+3+3']);
-      else pair(6, '个|只', ['24÷4', '8×3÷4', '3×8÷4', '(3×8)÷4', '(8×3)÷4', '8÷4×3', '8÷4+8÷4+8÷4']);
+    }
+    case 'frame':
+      pair(m.connectors / 8, '个', ['8', '(4+4)', '(2×4)', '(4×2)'].map(s => m.connectors + '÷' + s));
       break;
+    case 'reverse': {
+      const { seen, original, quotient } = reversedDividend(m), { divisor, misread } = m;
+      if (!index) pair(seen, '', [divisor + '×' + misread, misread + '×' + divisor, Array(misread).fill(divisor).join('+')], original);
+      else pair(quotient, '', [original + '÷' + divisor]);
+      break;
+    }
+    case 'balls': {
+      const { football: a, footballs: b, basket: c } = m, total = a * b;
+      const products = [a + '×' + b, b + '×' + a];
+      if (!index) pair(total, '个|只', [...products, Array(a).fill(b).join('+'), Array(b).fill(a).join('+')]);
+      else {
+        const ways = [total + '÷' + c, ...products.flatMap(s => [s + '÷' + c, '(' + s + ')÷' + c])];
+        for (const [n, k] of [[a, b], [b, a]]) if (n % c === 0)
+          ways.push(n + '÷' + c + '×' + k, Array(k).fill(n + '÷' + c).join('+'));
+        pair(total / c, '个|只', ways);
+      }
+      break;
+    }
     default: return { verdict: 'retry' };
   }
   return finish();

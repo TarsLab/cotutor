@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
-import type { ReviewQuestion } from '../../schema/book-review.ts';
+import { cubeStem, type ReviewQuestion } from '../../schema/book-review.ts';
 import { factStart, posterConditions } from '../../schema/book-reasoning.ts';
 import { fingerTip } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
@@ -110,22 +110,22 @@ function ReviewTask(props: Props & { plan: ReviewQuestion }) {
     </div>;
     case 'discs': return illustrate();
     case 'books': return <div className="bk-word-given">
-      把 24 本书平均分给 3 个小组，每个小组有 4 人。每个小组分得多少本？平均每人分得多少本？
+      把 {plan.material.total} 本书平均分给 {plan.material.teams} 个小组，每个小组有 {plan.material.people} 人。每个小组分得多少本？平均每人分得多少本？
     </div>;
     case 'frame': return <div className="bk-review-given">
-      <div>有 40 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
+      <div>有 {plan.material.connectors} 个连接头、很多根小棒，可以搭多少个右图这样的正方体框架？</div>{illustrate()}
     </div>;
     case 'cube': return <>
       <div className="bk-review-given">
-        <div>一个魔方有 6 个面，每个面上有 9 个小正方形，每个魔方售价为 7 元。</div>{illustrate()}
+        <div>{cubeStem(plan.material)}</div>{illustrate()}
       </div>
       <Pose {...props}/>
     </>;
     case 'reverse': return <div className="bk-word-given">
-      一道除法题，除数是 6。小明把被除数的十位数字和个位数字看颠倒了，结果除得的商是 4。被除数是多少？这道题正确的商是多少？
+      一道除法题，除数是 {plan.material.divisor}。{plan.material.student}把被除数的十位数字和个位数字看颠倒了，结果除得的商是 {plan.material.misread}。被除数是多少？这道题正确的商是多少？
     </div>;
     case 'balls': return <div className="bk-review-given">
-      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 8 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
+      <div>皮球、足球、篮球的价格关系如右图所示。有一笔钱正好能买 {plan.material.footballs} 个足球。如果用这笔钱买皮球，可以买几个？买篮球呢？</div>{illustrate()}
     </div>;
     default: return null;
   }

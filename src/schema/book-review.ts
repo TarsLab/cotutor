@@ -19,3 +19,16 @@ export function reviewPlan(zone: string) {
   const p = bookPlan(zone);
   if (isReview(p)) return p;
 }
+
+// 两步题的中间量也用于对应图示。倒看数字时，乘回的是看错的数，答句要写原数。
+export function reversedDividend({ divisor, misread }: { divisor: number; misread: number }) {
+  const seen = divisor * misread, original = seen % 10 * 10 + Math.floor(seen / 10);
+  return { seen, original, quotient: original / divisor };
+}
+export function discCount({ layers, sets, extra }: { layers: number[]; sets: number; extra: number }) {
+  const each = layers.reduce((a, b) => a + b, 0);
+  return { each, total: each * sets + extra };
+}
+export function cubeStem({ faces, side, price }: { faces: number; side: number; price: number }) {
+  return '一个魔方有 ' + faces + ' 个面，每个面上有 ' + side * side + ' 个小正方形，每个魔方售价为 ' + price + ' 元。';
+}

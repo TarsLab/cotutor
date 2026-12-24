@@ -3,6 +3,7 @@
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
 import type { ZoneRegion } from './zones.ts';
+import { sortingLayouts } from './book-sorting-tasks.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
 import { productRows } from './book-connections.ts';
@@ -44,6 +45,10 @@ export function answerRegion(r: ZoneRegion, kid = false) {
 /** 混合作答的第一格印在书上，答数只留在答卷。附卷不在书上额外叠放热区。 */
 export function printedCells(p: GuideActivity) {
   if (p.extra) return [];
+  if (p.layout === 'sorting') {
+    const ids = p.groups.flat();
+    return sortingLayouts[p.task].printed.map(i => ids[i]);
+  }
   if (p.layout === 'sharingLesson') return p.groups.flat().slice(0, sharingLayouts[p.task].printed);
   if (p.layout === 'relations') {
     const ids = p.groups.flat();

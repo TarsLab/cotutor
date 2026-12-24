@@ -1,0 +1,64 @@
+/* 分类记录表的列宽跟着原题走。图和表始终共用一列，纽扣盒给两种颜色各留一行。 */
+.bk-sort-paper {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:clamp(10px,1.8vh,24px);
+  --tile:clamp(38px,min(7.4vw,9vh),86px);
+}
+.bk-sorting-paper .bk-sort-paper .bk-lesson-picture { --picture-size:min(28vh,30vw); }
+.bk-sort-paper :where(button:not(.bk-blank-target)) {
+  appearance:none; color:inherit; border:0; background:transparent; font:inherit; padding:0;
+  touch-action:manipulation; cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+.bk-sort-paper [data-focus=true] { outline:3px solid #15847a; outline-offset:2px; border-radius:.35em; }
+.bk-times-table.bk-sort-table {
+  max-width:none; width:min(100%,30em); margin-inline:auto; box-sizing:border-box;
+}
+.bk-times-table.bk-sort-table > span {
+  min-height:1.7em; padding:.13em .18em; box-sizing:border-box; text-wrap:balance;
+}
+.bk-sort-table > span[data-title=true] { background:#fff7df; }
+.bk-sort-table .bk-blank-target { width:100%; }
+.bk-sort-expressions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.55em; }
+.bk-sort-expressions span { padding:.14em; border:1px solid #9c8e75; background:#fff8e4; white-space:nowrap; }
+.bk-sort-votes,.bk-sort-leaves,.bk-sort-vehicles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.bk-sort-votes { grid-template-columns:repeat(5,minmax(0,1fr)); width:min(32em,100%); margin:auto; }
+.bk-sort-votes svg { height:min(29vh,14em); width:100%; display:block; margin-bottom:.3em; }
+.bk-sort-leaves { width:min(23em,100%); margin:auto; }
+.bk-sort-column { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; }
+.bk-sort-column > svg { width:2.5em; border-top:1px solid #7c867e; padding:.25em 0; }
+.bk-sort-column button[data-level] { width:80%; }
+.bk-sort-column button[data-level] svg { display:block; width:100%; height:clamp(35px,5vh,60px); }
+.bk-sort-column > div,.bk-sort-total { display:flex; align-items:center; justify-content:center; gap:.12em; }
+.bk-sort-column .bk-blank-target { width:var(--blank); }
+.bk-sort-vehicles { gap:.65em .2em; margin-block:.6em; }
+.bk-sort-vehicles svg { display:block; width:100%; }
+.bk-sort-buttons { display:grid; gap:.06em; }
+.bk-sort-buttons > div { display:flex; justify-content:center; gap:.25em; }
+.bk-sort-buttons .bk-sort-button {
+  width:var(--tile); height:var(--tile); touch-action:none; border-radius:.42em;
+}
+.bk-sort-buttons .bk-sort-button[aria-pressed=true] { background:#e0f4ef; box-shadow:inset 0 0 0 2px #247d78; }
+.bk-sort-button[data-to] svg { opacity:.23; }
+.bk-sort-button[data-moving] { z-index:1; }
+.bk-sort-button[data-moving] svg { opacity:1; }
+.bk-sort-button svg { display:block; width:100%; pointer-events:none; }
+.bk-sort-pockets,.bk-sort-pairs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35em; }
+.bk-sort-pockets button.bk-sort-pocket,.bk-sort-pairs button[data-cell] {
+  padding:.3em; border:1.5px solid #97aeaf; border-radius:.65em; background:#fff;
+}
+.bk-sort-pocket span { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; min-height:calc(var(--tile) * .7); }
+.bk-sort-pocket svg { width:min(16.6%,var(--tile) * .7); }
+.bk-sort-pairs button[data-cell] { display:flex; align-items:center; gap:.15em; justify-content:center; }
+.bk-sort-pairs button[aria-pressed=true] { background:#e5f7f4; border-color:#108372; }
+.bk-sort-pairs button > span:first-child {
+  flex:none; width:1.15em; height:1.15em; margin-right:.3em; border:2px solid #7eaaab;
+  border-radius:.25em; color:#096459; font:bold 1em/1.15 sans-serif;
+}
+.bk-sort-pairs svg { width:min(18%,var(--tile)); }
+@media (max-width:700px) {
+  .bk-sort-paper { --tile:clamp(35px,11vw,55px); }
+  .bk-sort-paper .bk-sort-table,.bk-sort-paper .bk-sort-votes { font-size:clamp(13px,3.6vw,19px); }
+  .bk-sort-expressions { grid-template-columns:repeat(3,minmax(0,1fr)); font-size:4.2vw; }
+  .bk-sort-pairs { grid-template-columns:minmax(0,1fr); }
+  .bk-sort-pairs svg { width:var(--tile); }
+  .bk-sort-column .bk-blank-target { width:10vw; }
+}

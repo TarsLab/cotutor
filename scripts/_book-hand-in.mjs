@@ -7,9 +7,10 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { operationPaper } from '../src/schema/book-operations.ts';
+import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
 import { openFormat } from '../src/runtime/journal/book-open-grade.ts';
-import { answerKind, hasQuestionPair, practicePlan } from '../src/schema/book-activity.ts';
+import { answerKind, hasQuestionPair, practicePlan, sortingPlan } from '../src/schema/book-activity.ts';
+import { sortingLayouts } from '../src/schema/book-sorting-tasks.ts';
 import { decodeOral, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 import { largePaper, largePaperParts } from '../src/runtime/journal/book-large-paper.ts';
 
@@ -36,6 +37,8 @@ async function checkPaper(page, zone, request, grade) {
   const rows = pageGroups(zone).map(row => row.map(id => pageNumber(zone) + '.' + id));
   const groups = rows.filter(row => row.some(id => ids.includes(id)));
   const task = practicePlan(zone)?.task;
+  const sorting = sortingPlan(zone);
+  const table = sorting && sortingLayouts[sorting.task].names.some(i => ids.includes(rows.flat()[i]));
   const mixed = hasQuestionPair(zone) && rows.some(cells => !hasQuestionPair(zone, cells[0]));
   const open = openFormat(zone) ? groups.filter(cells => !mixed || hasQuestionPair(zone, cells[0])).map(cells => ({
     index: rows.indexOf(cells), cells, question: oral ?? decodeOral(submissions.find(s => s.cell === cells[0])?.strokes),
@@ -55,7 +58,7 @@ async function checkPaper(page, zone, request, grade) {
     assert.deepEqual(paper.fields, [], '连线只核对两端');
     return;
   }
-  const pictureIds = task === 'matchFacts' ? rows.map(row => row[0]) : fields;
+  const pictureIds = task === 'matchFacts' ? rows.map(row => row[0]) : fields.filter(id => !isSortingMark(zone, id));
   assert.deepEqual(paper.fields.map(f => f.cell), pictureIds, zone + ' 交卷图按原题顺序包含全部空位，包括空白行和已有原笔的行');
   if (zone !== '74-1.3' && !(zone === '74-2' && oral)) {
     // 开放题连同听写问题一起交给模型。其他格子只抄手写笔迹。
@@ -83,7 +86,7 @@ async function checkPaper(page, zone, request, grade) {
         const n = transcript.length - open.length * 2;
         if (n) run.expected.push({ digest, boxes: boxes.splice(0, n) });
         if (open.length) run.expected.push({ digest, boxes, questions });
-      } else if (task === 'classify' || task === 'cars') run.expected.push({ digest, boxes: paper.fields.map(f => f.box) });
+      } else if (task === 'classify' || task === 'cars' || table) run.expected.push({ digest, boxes: paper.fields.map(f => f.box) });
       else if (task !== 'matchFacts' || boxes.length) run.expected.push({ digest, boxes, ...(questions && { questions }) });
     }
   }

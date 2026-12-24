@@ -5,6 +5,7 @@
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
+import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-material.ts';
 import { houseCards, houseLabels, riverAnimals, riverStones } from '../../schema/book-times-material.ts';
 import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -136,7 +137,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const q = found[0];
   if (found.length !== 1) return;
   // 读表、找规律等观察步骤没有答格。只允许在本讲稿的动作上提问，不读取或写入作答记录。
-  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections', 'practice', 'relations', 'sharingLesson', 'timesLesson'].includes(q.teacher?.activity?.layout ?? '') ||
+  if (part.cells.length ? !validCell(q, s.cell) : !['study', 'review', 'connections', 'practice', 'relations', 'sharingLesson', 'timesLesson', 'sorting'].includes(q.teacher?.activity?.layout ?? '') ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
   const hit = stepAt?.hit;
@@ -239,6 +240,25 @@ const checks: Record<string, string> = {
 function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
+  if (spec?.layout === 'sorting') {
+    const ink = spec.groups.flat().map(id => cells[spec.page + '.' + id]);
+    if (spec.task === 'buttons') {
+      const placed = ink.flatMap((v, i) => {
+        const box = buttonBoxes[decodeMatch(v, buttonBoxes.length)];
+        return box ? [i + 1 + '号放在' + box] : [];
+      });
+      return placed.length ? '按原图逐排读，' + placed.join('，') + '。' : '还没放纽扣。';
+    }
+    if (spec.task === 'pairs' || spec.task === 'vehicles') {
+      const cars = spec.task === 'vehicles';
+      const marked = ink.slice(cars ? 1 : 0).flatMap((v, i) => readCheck(v) ? [cars ? vehicles[i] : '第' + (i + 1) + '格'] : []);
+      return marked.length ? '孩子选了' + marked.join('、') + '。' : '还没选择。';
+    }
+    if (spec.task === 'leaves') {
+      const painted = leafNames.map((name, i) => name + (decodeMatch(ink[2 * i + 1], 6) + 1 || '未涂'));
+      return '从左到右各列涂圈数为' + painted.join('、') + '。';
+    }
+  }
   if (spec?.layout === 'timesLesson') {
     const read = (id: string, n: number) => decodeMatch(cells[spec.page + '.' + id], n);
     if (spec.task === 'river') {
@@ -311,7 +331,7 @@ function onPaper(zone: string, cell: string, cells: BookInk['cells']) {
   const [, marks, layout] = lessonExtras(zone, share ? active : group);
   let note = divisionPlan(zone) || plan ? '正在写本题第' + (active + 1) + '空。' : '';
   const task = reasoningPlan(zone)?.task;
-  if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations' || spec?.layout === 'sharingLesson' || spec?.layout === 'timesLesson') {
+  if (task || spec?.layout === 'word' || spec?.layout === 'review' || spec?.layout === 'practice' || spec?.layout === 'relations' || spec?.layout === 'sharingLesson' || spec?.layout === 'timesLesson' || spec?.layout === 'sorting') {
     const kind = answerKind(zone, cell);
     const homes = spec?.layout === 'practice' && spec.task === 'homes';
     const label = homes ? ['上', '下', '左', '右'][active] + '方房子的' + (group ? '方向' : '小动物名字') :

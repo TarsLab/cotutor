@@ -10,6 +10,7 @@ import { carRows, knifeCm, matchExpressions, matchRhymes, mixedExpressions, penc
 import { printedCells } from '../../schema/book-reasoning.ts';
 import type { BookInk } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
+import { completePartition } from './book-classification.ts';
 import { readOpenResponse } from './book-open-grade.ts';
 import type { AnswerSheet } from './book-hand-in.ts';
 import { evaluate, rowChecks, type RowResult } from './book-reasoning-grade.ts';
@@ -197,11 +198,8 @@ function checkTable(data: Table, group: string[], written: boolean[], cars: bool
   if (!valid || words[1] === words[2]) return { verdict: 'retry', corrections: group.slice(0, headers),
     reason: '分类表的名称需要订正。按同一个标准分成两类，' + (cars ? '每辆车只分一次。' : '每张卡只放一次。') };
   const sets = [left, right];
-  if (!left.length || !right.length || left.length + right.length !== total ||
-      new Set([...left, ...right]).size !== total || sets.some((set, i) => {
-        const known = cars ? carMembers(words[i + 1], words[0]) : knownMembers(words[i + 1]);
-        return known && (known.length !== set.length || known.some(n => !set.includes(n)));
-      })) return { verdict: 'unavailable' };
+  if (!completePartition(total, sets, i => cars ? carMembers(words[i + 1], words[0]) : knownMembers(words[i + 1])))
+    return { verdict: 'unavailable' };
   const corrections = group.filter((_, i) => i >= headers && written[i] &&
     words[i].replace(cars ? /辆$/ : /(?:张|个|片)$/, '') !== String(sets[i - headers].length));
   return corrections.length ? { verdict: 'retry', corrections, reason: cars

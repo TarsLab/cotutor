@@ -3,6 +3,7 @@
  * 识图按每格的用途读笔迹，数学核对仍在服务端进行。不要把备课或示范值抄进索引。
  */
 import type { GuideActivity } from './book-activity-source.ts';
+import { sortingKind } from './book-sorting-tasks.ts';
 import { timesLayouts } from './book-times-tasks.ts';
 import { sharingKind, sharingLayouts } from './book-sharing-tasks.ts';
 import { relationLayout } from './book-relations.ts';
@@ -14,6 +15,11 @@ export type CompiledActivity = GuideActivity & {
   page: number; kind: 'problem' | 'example' | 'column'; method: string; starts: number[];
 };
 export const bookPlan = (zone: string) => Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+export type SortingPlan = Extract<CompiledActivity, { layout: 'sorting' }>;
+export function sortingPlan(zone: string): SortingPlan | undefined {
+  const p = bookPlan(zone);
+  if (p?.layout === 'sorting') return p;
+}
 export type TimesLessonPlan = Extract<CompiledActivity, { layout: 'timesLesson' }>;
 export function timesLessonPlan(zone: string): TimesLessonPlan | undefined {
   const p = bookPlan(zone);
@@ -111,6 +117,7 @@ export function answerKind(zone: string, cell: string): AnswerKind {
   const id = cell.replace(/^\d+\./, '');
   const index = p.groups.flat().indexOf(id);
   if (index < 0) return 'digits';
+  if (p.layout === 'sorting') return sortingKind(p.task, index);
   if (p.layout === 'timesLesson') return timesLayouts[p.task].rows.flat()[index];
   if (p.layout === 'sharingLesson') return sharingKind(p.task, index);
   if (p.layout === 'relations') return relationLayout(p.model).rows.flat()[index];

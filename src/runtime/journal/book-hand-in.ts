@@ -3,7 +3,7 @@
  * 格名和题组取自讲稿，不向模型发标准答案。图只在本次请求内使用，凭据仍绑定已保存的笔迹。
  */
 import { practiceExpressions, matchExpressions, lengthScenes, symbolPairs, mixedExpressions } from '../../schema/book-practice.ts';
-import { timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { triangleCells } from '../../schema/book-study.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
@@ -31,7 +31,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
   const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
   const study = studyPlan(zone)?.task, practice = practicePlan(zone)?.task;
   const times = timesLessonPlan(zone);
-  const quantity = times ?? sharingLessonPlan(zone) ?? relationPlan(zone);
+  const quantity = times ?? sharingLessonPlan(zone) ?? relationPlan(zone) ?? sortingPlan(zone);
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
   const rows: number[] = [];

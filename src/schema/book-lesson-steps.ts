@@ -10,6 +10,7 @@ import { arithmeticSteps, type ArithmeticPicture } from './book-arithmetic-steps
 import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
 import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
 import { hasQuestionPair, connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { sortingSteps, sortingReveal, type SortingPicture } from './book-sorting-steps.ts';
 import { timesLessonSteps, type TimesLessonPicture } from './book-times-lesson.ts';
 import { sharingLessonSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
 import { relationSteps, type RelationPicture } from './book-relation-steps.ts';
@@ -32,6 +33,7 @@ export type LessonPicture =
   | ConnectionPicture
   | ReviewPicture
   | StudyPicture
+  | SortingPicture
   | TimesLessonPicture
   | SharingLessonPicture
   | RelationPicture
@@ -318,6 +320,7 @@ function dotFacts(rows: number, cols: number, index: number) {
 // 一问可能连续写出好几格。按图上的实际揭晓顺序记下帮助，不能把还没出现的答案记为已看过。
 export function revealedAnswers(part: PagePart, step: number): string[] | undefined {
   const relation = bookPlan(part.zone);
+  if (relation?.layout === 'sorting') return sortingReveal(relation, relation.starts.indexOf(part.start), step);
   if (relation?.layout === 'timesLesson') {
     const i = relation.starts.indexOf(part.start);
     // 自选算式和购物问题只举例，孩子可以选另一组条件。
@@ -410,6 +413,7 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const i = Object.hasOwn(PAGE_STARTS, zone) ? PAGE_STARTS[zone].indexOf(start) : -1;
   if (i < 0) return [];
   const p = bookPlan(zone);
+  if (p?.layout === 'sorting') return sortingSteps(p, i);
   if (p?.layout === 'timesLesson') return timesLessonSteps(p, i);
   if (p?.layout === 'sharingLesson') return sharingLessonSteps(p, i);
   if (p?.layout === 'relations') return relationSteps(p, i);

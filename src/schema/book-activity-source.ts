@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { comparePacks, relationLayout } from './book-relations.ts';
@@ -89,6 +90,9 @@ export const PaperOperationSchema = z.discriminatedUnion('kind', [
 const figure = { ...headed, rows: count, cols: count,
   picture: z.tuple([name, position, position, position, position]) };
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
+  z.strictObject({ ...sequenced, layout: z.literal('sorting'), task: z.enum(sortingTasks),
+    groups: z.array(z.array(name).min(1).max(18)).max(4),
+    fields: z.array(z.array(z.int().min(0).max(17)).max(18)).min(1).max(8) }),
   z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
     groups: z.array(z.array(name).min(1).max(8)).max(33),
     fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) }),
@@ -150,7 +154,7 @@ export function activityProblems(q: Item): string[] {
   if (ids.some(id => !isBookCellName(id))) errors.push('答题格名不能保存原笔，请用字母、汉字或数字开头，只用这些字符或连字符，最多 41 字');
   const crossesGroups = (indices: number[]) => {
     if (a.layout === 'lotus' || a.layout === 'connections' || (a.layout === 'practice' && a.task === 'homes') ||
-        ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson' || a.layout === 'timesLesson') && !indices.length) ||
+        ((a.layout === 'review' || a.layout === 'relations' || a.layout === 'sharingLesson' || a.layout === 'timesLesson' || a.layout === 'sorting') && !indices.length) ||
         (a.layout === 'study' && (!indices.length || a.task === 'divisionTable'))) return false;
     return !a.groups.some(group => indices.every(i => group.includes(ids[i])));
   };
@@ -164,11 +168,13 @@ export function activityProblems(q: Item): string[] {
         (a.layout !== 'study' && covered.size !== ids.length)) errors.push('跟学顺序重复、越界或遗漏作答格');
     const shape = (sizes: number[]) => a.groups.length === sizes.length && sizes.every((n, i) => a.groups[i].length === n);
     const mapped = (index: number, ...expected: number[]) => a.fields[index]?.join(',') === expected.join(',');
-    if (a.layout === 'timesLesson' || a.layout === 'sharingLesson') {
-      const { groups, fields, printed } = a.layout === 'sharingLesson' ? sharingLayouts[a.task] : {
-        groups: timesLayouts[a.task].rows.map(r => r.length), fields: timesLayouts[a.task].fields,
-        printed: timesLayouts[a.task].extra ? 0 : timesLayouts[a.task].rows.flat().length,
-      };
+    if (a.layout === 'sorting' || a.layout === 'timesLesson' || a.layout === 'sharingLesson') {
+      const layout = a.layout === 'sorting' ? sortingLayouts[a.task] :
+        a.layout === 'sharingLesson' ? sharingLayouts[a.task] : timesLayouts[a.task];
+      const groups = 'rows' in layout ? layout.rows.map(row => row.length) : layout.groups;
+      const { fields } = layout;
+      const printed = 'rows' in layout ? (layout.extra ? 0 : layout.rows.flat().length)
+        : Array.isArray(layout.printed) ? layout.printed.length : layout.printed;
       if (!shape(groups) || a.whole || !!a.extra !== (!!ids.length && !printed) ||
           (a.pencil !== undefined) !== (printed < ids.length) || !!q.teacher?.feedback !== !!ids.length)
         errors.push('答格、入口或讲评与题型不符');
@@ -262,12 +268,14 @@ export function activityProblems(q: Item): string[] {
   }
   // 讲稿仍逐格示范。底下印有等号的四格在孩子作答时合成一个整式，不能跨行或跨问。
   const lines = a.layout === 'multiples' ? a.lines ?? [] : [];
+  // 一组纽扣逐粒点选，不占手写行的九个位置。
+  const rowLimit = a.layout === 'sorting' && a.task === 'buttons' ? sortingLayouts.buttons.groups[0] : 9;
   const joined = new Set(lines.flatMap(line => line.slice(1)));
   if (new Set(lines.flat()).size !== lines.length * 4 || lines.some(line => {
     const row = a.groups.find(group => group.includes(line[0]));
     return !row || line.some((id, i) => row[row.indexOf(line[0]) + i] !== id) ||
       a.fields.some(ix => ix.some(i => line.includes(ids[i])) && !line.every(id => ix.includes(ids.indexOf(id))));
-  }) || a.groups.some(row => row.filter(id => !joined.has(id)).length > 9)) errors.push('整行算式跨组、重复或作答格过多');
+  }) || a.groups.some(row => row.filter(id => !joined.has(id)).length > rowLimit)) errors.push('整行算式跨组、重复或作答格过多');
   if (a.layout === 'multiples') {
     const factor = { tangram: 7, petals: 8, recall: 8, plum: 9 }[a.motif];
     const recall = a.motif === 'recall';

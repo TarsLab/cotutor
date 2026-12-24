@@ -2,6 +2,7 @@
  * 人教二上原图练习。书页、舞台和交题共用分组与触点，批改答案只在家庭服务核对。
  * 纸上第 4 题按栏完成，第 1、5 题按行。作答顺序与制作时为格子编号的顺序不同。
  */
+import { sortingLayouts } from './book-sorting-tasks.ts';
 import { productRows } from './book-connections.ts';
 import { activities as exercises } from './book-activity-data.ts';
 import { bookPlan as question, hasQuestionPair, logicalCells } from './book-activity.ts';
@@ -49,6 +50,10 @@ export const wholeGroup = (zone: string) => !!question(zone)?.whole;
 /** 这些行有多种分法、可交换乘数、不重复要求或开放问题。换一格后要连同本行已有的笔迹复核。 */
 export function dependsOnRow(zone: string, cell?: string) {
   const plan = question(zone);
+  if (plan?.layout === 'sorting') {
+    // 只有自填表头的表要连带核对，旁边印有表头的一张可以逐格订正。
+    return !cell || sortingLayouts[plan.task].names.length > 0 && plan.groups.at(-1)!.includes(cell.replace(/^\d+\./, ''));
+  }
   if (plan?.layout === 'timesLesson') {
     if (!cell) return true;
     // 只有可交换的乘数、方向、补齐策略或自拟题要连带重查。

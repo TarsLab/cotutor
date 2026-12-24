@@ -1,10 +1,11 @@
 /**
- * 表内乘除法、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
+ * 分类整理、表内乘除法、数量关系和自评共用的真书验收。按讲稿逐一核对入口、操作和配音。
  * 从原格或页边铅笔交整卷，再回到首页重进。只跟学的题不能出现答卷或勋章。
  */
 import assert from 'node:assert/strict';
 import { walkZones } from '../src/schema/zones.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
+import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
 import { pageGroups, pageZones, pencilY } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
@@ -14,19 +15,21 @@ import { oralRows as relationOralRows, relationWriting } from './_book-relations
 import { sharingWriting, sharingActions } from './_book-sharing-lesson.mjs';
 import { drawCircles, timesOralRows, timesWriting } from './_book-times-lesson.mjs';
 import { timesActions } from './_book-times-actions.mjs';
+import { firstTable, sortingWriting, sortingTable, sortingActions } from './_book-sorting.mjs';
 
-const fixed = { ...relationWriting, ...sharingWriting, ...timesWriting };
+const fixed = { ...relationWriting, ...sharingWriting, ...timesWriting, ...sortingWriting };
 const oralRows = { ...relationOralRows, ...timesOralRows };
-const actions = { ...sharingActions, ...timesActions };
+const actions = { ...sharingActions, ...timesActions, ...sortingActions };
+const writtenIds = (zone, ids) => ids.filter(id => !isSortingMark(zone, id));
 
 export function paperAnswers(mathPage) {
   return pageZones(mathPage + 5).flatMap(zone => {
-    if (actions[zone]) return [];
+    if (operationPaper(zone)) return [];
     const rows = oralRows[zone];
     const values = fixed[zone] ?? [];
     assert.equal(values.length + (rows ?? []).reduce((n, r) => n + (r.written ? 2 : 1), 0),
-      pageGroups(zone).flat().length, zone + ' 每个格都要亲笔写或听写');
-    return [...(values.length ? [values.join('\n')] : []), ...(rows ? [JSON.stringify({ rows })] : [])];
+      writtenIds(zone, pageGroups(zone).flat()).length, zone + ' 每个格都要亲笔写或听写');
+    return sortingTable(zone) ?? [...(values.length ? [values.join('\n')] : []), ...(rows ? [JSON.stringify({ rows })] : [])];
   });
 }
 
@@ -44,7 +47,15 @@ async function answer(page, pad, q, ids, shot, dragGrid) {
   const values = fixed[zone] ?? [], rows = oralRows[zone] ?? [];
   assert.equal(await pad.locator('.bk-page-field > path, .bk-touch-cue').count(), 0);
   const check = zone === '13-2.2' ? await drawCircles(page, pad) : await actions[zone]?.(pad, ids, dragGrid);
-  for (const [i, value] of values.entries()) await writeBlank(page, pad, ids[i], value);
+  const fields = writtenIds(zone, ids), n = firstTable(zone);
+  for (const [i, value] of values.entries()) {
+    await writeBlank(page, pad, fields[i], value);
+    if (i + 1 === n) {
+      const part = await handIn(page, pad, q), grade = await part.json();
+      assert.deepEqual(grade.passed, fields.slice(0, n), '先交有印刷表头的表，只批已经写下的数');
+      assert.equal(grade.medal, false);
+    }
+  }
   assert.equal(await oral.count(), rows.length);
   for (const [i, r] of rows.entries()) {
     await oral.nth(i).fill(r.question);
@@ -73,7 +84,7 @@ async function answer(page, pad, q, ids, shot, dragGrid) {
     await shot(zone + '-交卷前-' + width);
   });
   const response = await handIn(page, pad, q);
-  assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids);
+  assert.deepEqual(response.request().postDataJSON().submissions.map(s => s.cell), ids.slice(n));
   const result = await response.json();
   assert.equal(result.medal, true, zone + JSON.stringify(result));
   if (rows[0]?.written) assert.equal(result.openAnswers[ids.at(-1)].unit, rows[0].unit);

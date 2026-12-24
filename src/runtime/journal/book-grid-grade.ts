@@ -3,6 +3,7 @@
  * 认图时保留当次完整题面，只有本次待批的原笔参与核对。口令和连线可在本机核对。
  */
 import { num } from '../../schema/book-lesson-story.ts';
+import { gradeSorting } from './book-sorting-grade.ts';
 import { checkSharing, checkSharingChoice } from './book-sharing-grade.ts';
 import { timesMove } from '../../schema/book-operations.ts';
 import { checkTimesMove } from './book-times-grade.ts';
@@ -15,7 +16,7 @@ import { reviewPlan } from '../../schema/book-review.ts';
 import { congruentRectangles } from './book-operation-grade.ts';
 import { checkReview } from './book-review-grade.ts';
 import { checkWord } from './book-word-grade.ts';
-import { timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
 import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
@@ -71,6 +72,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
   zone: string, cells: string[], paper?: AnswerSheet): Promise<(string | null)[]> {
   const result = rows.map<string | null>(() => '?');
   const practice = practicePlan(zone), relation = relationPlan(zone), sharing = sharingLessonPlan(zone), times = timesLessonPlan(zone);
+  const sorting = sortingPlan(zone);
   const visible = rows.flatMap((strokes, i) => {
     if (practice?.task === 'matchFacts' && practice.groups.some(g => practice.page + '.' + g[1] === cells[i])) {
       result[i] = String(decodeMatch(strokes));
@@ -176,7 +178,7 @@ async function readRows(rows: Strokes[], model: string, look: Look, style: 'digi
         if (/^[×÷xX*+/-]$/.test(text)) result[i] = text.replace(/[xX*]/, '×').replace('/', '÷');
         return;
       }
-      if ((relation || sharing || times) && kind === 'digits') {
+      if ((relation || sharing || times || sorting) && kind === 'digits') {
         if (/^\d{1,4}(?:\(\p{L}{1,4}\)|\p{L}{1,4})?$/u.test(text)) result[i] = text;
         return;
       }
@@ -316,7 +318,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
     (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone), relation = relationPlan(rule.zone), sharing = sharingLessonPlan(rule.zone);
-  const times = timesLessonPlan(rule.zone);
+  const times = timesLessonPlan(rule.zone), sorting = sortingPlan(rule.zone);
   const open = openFormat(rule.zone), review = reviewPlan(rule.zone), operation = operationFor(rule.zone);
   let result!: Result;
   const proofs = new Map<string[], string>();
@@ -350,6 +352,8 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const read = async (): Promise<RowResult[]> => {
       const ink = (id: string) => requests.find(r => r.cell === id)!.strokes;
       const submittedInk = (id: string) => submitted.has(id) ? ink(id) : undefined;
+      if (sorting) return gradeSorting(sorting, rule.answers, fresh.map(b => b.group), submittedInk,
+        model, look, paper, ids => readRows(ids.map(ink), model, look, 'reasoning', rule.zone, ids, paper));
       if (times && timesMove(rule.zone)) return fresh.map(({ group }) =>
         checkTimesMove(times, group, group.map(submittedInk), group.map(id => rule.answers.get(id)!)));
       const questions = relation ?? times;
@@ -459,7 +463,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           const corrections = evaluated.filter(row => row.verdict === result.verdict).flatMap(row => row.corrections ?? [])
             .concat(evaluated.filter(row => row.verdict !== result.verdict).flatMap(row => row.corrections ?? []));
           if (corrections.length) result.corrections = corrections;
-          if (relation || times || practice?.task === 'classify' || practice?.task === 'cars')
+          if (relation || times || sorting || practice?.task === 'classify' || practice?.task === 'cars')
             result.reason = evaluated[verdicts.indexOf(result.verdict)]?.reason;
           if (open) {
             // 订正时可以显示所问的单位，不下发推算出的答数。只有已通过的答句才随凭据保存。

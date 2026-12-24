@@ -40,8 +40,8 @@ function Piles({ candy, groups }: { candy: boolean; groups: number[] }) {
   </svg>;
 }
 
-function Checks({ task, ids, active, correction, disabled, select, edit, save, at, pencil }: Props) {
-  const candy = task === 'fairCandy';
+// 一组勾选同进同退。第一次点选后未选项也有记录，取消最后一个时整组回到未作答。
+export function checkOptions({ ids, disabled, select, edit, save, at, pencil }: ChoiceProps) {
   const choices = ids.map(id => readCheck(at(id)));
   const change = (index: number) => {
     if (disabled || (pencil.erasing && !choices[index])) return;
@@ -53,6 +53,13 @@ function Checks({ task, ids, active, correction, disabled, select, edit, save, a
     });
     select(ids[index]);
   };
+  return { choices, change };
+}
+
+function Checks(props: Props) {
+  const { task, ids, active, correction, disabled } = props;
+  const candy = task === 'fairCandy';
+  const { choices, change } = checkOptions(props);
   return <div className="bk-sharing-checks" data-candy={candy}>
     {(candy ? candyGroups : cucumberGroups).map((groups, i) =>
       <button key={ids[i]} type="button" className="bk-sharing-check" data-option={i} data-cell={ids[i]}

@@ -3,17 +3,18 @@
  * 原题和示范只由家庭服务读取。连线核对端点，算式核对整行，翻卡玩的是示范后的下一轮。
  */
 import { answerRegion } from '../../schema/book-reasoning.ts';
+import { sortingAnswers } from './book-sorting-grade.ts';
 import { timesAnswers } from './book-times-grade.ts';
 import { sharingAnswers } from './book-sharing-grade.ts';
 import { relationAnswers } from './book-relation-grade.ts';
 import { practiceAnswers } from './book-practice-grade.ts';
 import { printedProductCount, productRows } from '../../schema/book-connections.ts';
 import { connectionAnswers, productLocation } from './book-product-grade.ts';
-import { operationPaper } from '../../schema/book-operations.ts';
+import { operationPaper, isSortingMark } from '../../schema/book-operations.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { reviewAnswers } from './book-review-grade.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
@@ -57,7 +58,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
   }
   const practice = practicePlan(zone);
-  if (practice || relationPlan(zone) || sharingLessonPlan(zone) || timesLessonPlan(zone)) {
+  if (practice || sortingPlan(zone) || relationPlan(zone) || sharingLessonPlan(zone) || timesLessonPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
     if (sharingOperation(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
     if (practice?.task === 'matchFacts') {
@@ -225,7 +226,7 @@ export function gradingRows(zone: string) {
   if (cached) return cached;
   let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (timesLessonPlan(zone) || sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (sortingPlan(zone) || timesLessonPlan(zone) || sharingLessonPlan(zone) || relationPlan(zone) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
   if (rows.length) compiledRows.set(zone, rows);
   return rows;
@@ -241,6 +242,8 @@ export function blankSizes({ zone, answers }: SquareRule): BlankSize[] {
     practice.task === 'cars' && i === 1 || hasQuestionPair(zone, row[0]) ? 'long' : 'wide');
   if (connection?.task === 'products') return connection.groups.map((_, i) => i < productRows ? 'wide' : 'long');
   if (operationPaper(zone) || linkPaper(zone) || zone === CAKE || zone === PIANO_ZONE) return [];
+  const sorting = sortingPlan(zone);
+  if (sorting) return sorting.groups.map(group => dependsOnRow(zone, group[0]) ? 'long' : 'wide');
   const times = timesLessonPlan(zone);
   if (times) return times.groups.map(() => ['signs', 'trays', 'cats', 'peaches', 'apples', 'table'].includes(times.task) ? 'square' : 'wide');
   const share = sharingLessonPlan(zone);
@@ -369,6 +372,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const writes = () => method.steps.flatMap(s => s.write ?? []);
   const checked = (expected: string[] | undefined) => expected && { q, config, method, starts, expected };
   switch (config.layout) {
+    case 'sorting': return checked(sortingAnswers(config, writes()));
     case 'timesLesson': return checked(timesAnswers(config, writes()));
     case 'sharingLesson': return checked(sharingAnswers(config, writes()));
     case 'relations': return checked(relationAnswers(config, writes()));
@@ -504,12 +508,14 @@ export function submittedGroups(rule: SquareRule, items: SquareSubmission[], fie
   const rows = gradingRows(rule.zone);
   const groups = rows.filter(group => group.some(id => cells.has(id)));
   const practice = practicePlan(rule.zone);
-  // 连线的原笔不是手写空，图中只给识图老师标出十个数字的位置。
-  const full = practice?.task === 'matchFacts' ? rows.map(row => row[0]) : rows.flat();
+  // 连线、涂圈和选图都由本机读原笔，图中只给识图老师标出手写格。
+  const sorting = sortingPlan(rule.zone);
+  const full = practice?.task === 'matchFacts' ? rows.map(row => row[0])
+    : sorting ? rows.flat().filter(id => !isSortingMark(rule.zone, id)) : rows.flat();
   const complete = fields?.length === full.length;
   const operation = operationPaper(rule.zone);
   const review = reviewPlan(rule.zone);
-  if (operation ? !!fields : (practice || timesLessonPlan(rule.zone) || sharingLessonPlan(rule.zone) || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
+  if (operation ? !!fields : (practice || sorting || timesLessonPlan(rule.zone) || sharingLessonPlan(rule.zone) || relationPlan(rule.zone) || studyPlan(rule.zone) || review || connectionPlan(rule.zone)) && !complete) return;
   const all = groups.flat();
   const selected = all.filter(id => cells.has(id));
   if (selected.length !== cells.size || (groups.length > 1 && !fields && !operation)) return;

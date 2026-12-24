@@ -7,6 +7,7 @@ import { jsonDigest } from '../src/memory/textbook-pack.ts';
 import { demoInk } from '../src/ui/stage/piano-demo.ts';
 import { handIn, keepWritingBox, played, sendPaper } from './_book-hand-in.mjs';
 import { tapBlank } from './_book-paper-scroll.mjs';
+import { sortingInk } from './_book-sorting-ink.mjs';
 
 // 通用练习仍支持点排、主动提示和换图验证。在临时测试包中更换三图、琴键、方格和圆片的格号或讲法名，
 // 整本原书、按原编号绑定的引导及批改由 --squares 测试。服务端和页面不用探针开关。
@@ -74,6 +75,7 @@ export async function writeNumber(page, pad, value) {
 
 // 口诀用多笔汉字，不能用几个阿拉伯数字替代。连写整句时仍由浏览器逐笔落下、提起。
 const characters = {
+  ...sortingInk,
   元: [[[2,1],[8,1]],[[0,4],[10,4]],[[4,4],[3,8],[.5,10]],[[6,4],[6,9],[7,10],[9,10],[10,8]]],
   羊: [[[3,0],[4,2]],[[7,0],[6,2]],[[1,2.5],[9,2.4]],[[2,5],[8,4.8]],[[0,7.5],[10,7.2]],[[5,2.5],[5,10]]],
   兔: [[[4,0],[2,2.5],[1,3]],[[3,1],[7,1],[5,3]],[[2,3],[2,5.8]],[[2,3],[8.5,3],[8.5,5.5],[2,5.5]],

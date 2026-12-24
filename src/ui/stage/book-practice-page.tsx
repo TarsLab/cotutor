@@ -8,7 +8,7 @@ import { operationFor, readCuts } from '../../schema/book-operations.ts';
 import { pondLine } from '../../schema/book-track-steps.ts';
 import { revealedAnswers } from '../../schema/book-lesson-steps.ts';
 import { reflectionRows } from '../../schema/book-relation-steps.ts';
-import { timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
+import { sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, divisionExamples, activityPlan, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type AnswerKind } from '../../schema/book-activity.ts';
 import { answerRegion, printedCells } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import type { SceneCell } from '../../chalk/index.ts';
@@ -40,7 +40,7 @@ export function joinEquations(cells: SceneCell[], zones: string[] = []): Writing
     return plan?.lines?.map(line => line.map(id => plan.page + '.' + id)) ?? [];
   });
   const blanks = zones.flatMap(zone => {
-    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone) ?? sharingLessonPlan(zone) ?? timesLessonPlan(zone);
+    const plan = reasoningPlan(zone) ?? studyPlan(zone) ?? reviewPlan(zone) ?? connectionPlan(zone) ?? practicePlan(zone) ?? relationPlan(zone) ?? sharingLessonPlan(zone) ?? timesLessonPlan(zone) ?? sortingPlan(zone);
     return plan ? printedCells(plan).map(id => ({ id: plan.page + '.' + id, response: answerKind(zone, id),
       checkbox: sharingOperation(zone) === 'check', lengthUnit: plan.layout === 'practice' && plan.task === 'lengthUnits' })) : [];
   });
@@ -70,7 +70,7 @@ type Question = ReturnType<typeof practicePage>[number];
 export function firstUnpassed(parts: PagePart[], passed: string[]) {
   // 表格从读表开始，答卷上的求助仍会直接进入所选格。
   const task = parts.length && studyPlan(parts[0].zone)?.task;
-  if (parts.length && !passed.length && (timesLessonPlan(parts[0].zone) || sharingLessonPlan(parts[0].zone) || reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
+  if (parts.length && !passed.length && (sortingPlan(parts[0].zone) || timesLessonPlan(parts[0].zone) || sharingLessonPlan(parts[0].zone) || reviewPlan(parts[0].zone) || connectionPlan(parts[0].zone) || relationPlan(parts[0].zone) ||
     practicePlan(parts[0].zone) && !parts[0].cells.length)) return parts[0];
   if (task === 'triangle' || task === 'divisionTable' || parts.length && practicePlan(parts[0].zone)?.task === 'classify') return parts[0];
   const next = parts.find(p => p.cells.some(id => !passed.includes(id)));

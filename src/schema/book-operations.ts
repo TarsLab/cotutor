@@ -3,7 +3,8 @@
  * 重进时从可见内容反查操作，不保存答案、对错或需要另行同步的卡片序号。
  */
 import { timesOperation } from './book-times-tasks.ts';
-import { timesLessonPlan, sharingOperation } from './book-activity.ts';
+import { sortingOperation, sortingMark } from './book-sorting-tasks.ts';
+import { sortingPlan, timesLessonPlan, sharingOperation } from './book-activity.ts';
 import { demoInk } from './book-formula-ink.ts';
 import { reviewCards, reviewPlan, type ReviewQuestion } from './book-review.ts';
 
@@ -18,7 +19,17 @@ export function timesMove(zone: string) {
   const p = timesLessonPlan(zone);
   return p && timesOperation(p.task);
 }
-export const operationPaper = (zone: string) => !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone);
+export function sortingMove(zone: string) {
+  const p = sortingPlan(zone);
+  return p && sortingOperation(p.task) ? p.task : undefined;
+}
+export function isSortingMark(zone: string, cell: string) {
+  const p = sortingPlan(zone);
+  if (!p) return false;
+  const i = p.groups.flat().indexOf(cell.replace(/^\d+\./, ''));
+  return i >= 0 && sortingMark(p.task, i);
+}
+export const operationPaper = (zone: string) => !!operationFor(zone) || !!sharingOperation(zone) || !!timesMove(zone) || !!sortingMove(zone);
 
 type Grid = { cols: number; rows: number };
 export function cutInk(cuts: Cut[], grid: Grid = splitGrid): OperationInk {

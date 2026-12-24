@@ -5,6 +5,7 @@
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
+import { sortingLayouts } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
 import { riverStones } from './book-times-material.ts';
 import { PermilleBoxSchema } from './regions.ts';
@@ -573,7 +574,7 @@ const SquareSubmissionSchema = SquareHelpSchema.partial({ help: true }).extend({
   strokes: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(pt => pt.every(v => v >= 0 && v <= CELL_UNIT)))),
 });
 export type SquareSubmission = z.infer<typeof SquareSubmissionSchema>;
-// 整张乘法表的 77 个空和 81 道除法可一起交。无图手写仍限一组，过河只交 12 个单点选择。
+// 整张乘法表的 77 个空和 81 道除法可一起交。无图手写仍限一组，过河和分纽扣可交更多单点选择。
 const MAX_PAPER_FIELDS = 158;
 // 整表揭晓时同一帧有几十个格子。沿用单格请求，同级帮助也可一次落盘。
 export const SquareHelpRequestSchema = z.union([SquareHelpSchema, z.strictObject({
@@ -594,7 +595,8 @@ export const SquareGradeSchema = z.union([
     oral: z.string().min(1).max(180).refine(s => !!s.trim()).optional(),
     work: BookInkSchema.shape.cells.valueType.refine(ink => ink.every(s => s.every(([x, y]) => paperPoint(x, y)))).optional(),
   }).refine(({ paper, submissions }) => !!paper || submissions.length <= 9 ||
-    submissions.length <= riverStones.length && submissions.every(s => decodeMatch(s.strokes, riverStones.length) >= 0)),
+    submissions.length <= riverStones.length && submissions.every(s => decodeMatch(s.strokes, riverStones.length) >= 0) ||
+    submissions.length <= sortingLayouts.buttons.groups[0] && submissions.every(s => decodeMatch(s.strokes, 4) >= 0)),
 ]);
 /** 批改凭据只留在原页文件中。下发的 BookInk 不带哈希、识别结果或参考答案。 */
 export const StoredBookInkSchema = BookInkSchema.extend({

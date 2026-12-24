@@ -17,6 +17,23 @@ export function interactiveMath(content: Content) {
   return content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
 }
 
+// 制作时题号可能还未进入播放器。用本稿的触点和参数排画面，整册安装前再对照已发布索引。
+export function compileActivity(page: number, q: PackedZone): CompiledActivity {
+  const activity = q.teacher?.activity, script = q.explanation, main = script?.methods[0];
+  const problems = activityProblems(q);
+  if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
+  if (!activity || !script || !main || !q.teacher?.teaching ||
+      (q.kind !== 'example' && q.kind !== 'column' && q.kind !== 'problem'))
+    throw new Error(q.id + '：无效的互动题');
+  const teaching = teachingProblems(q.teacher.teaching, script);
+  if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
+  const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...activity };
+  const issues = followProblems(q.id, script, plan);
+  if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
+  return plan;
+}
+
 export function activityIndex(content: Content, whole = true) {
   if (content.source.sha256 !== SQUARES_SOURCE || content.layout !== 'math') throw new Error('不是对应版本的人教数学二上');
   checkCoverage(content);
@@ -31,14 +48,9 @@ export function activityIndex(content: Content, whole = true) {
       if (content.revision >= 36 && q.explanation) throw new Error(q.id + '：讲解题缺少互动配置');
       return;
     }
-    const script = q.explanation, main = script?.methods[0];
-    if (rows.has(q.id) || !script || !main || !q.teacher?.teaching || !['example','column','problem'].includes(q.kind))
-      throw new Error(q.id + '：无效或重复的互动题');
-    if (content.revision >= 37 && !script.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
-    const problems = activityProblems(q).concat(teachingProblems(q.teacher.teaching, script), followProblems(q.id, script));
-    if (problems.length) throw new Error(q.id + '：' + problems.join('，'));
-    const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
-    rows.set(q.id, { page, kind: q.kind as CompiledActivity['kind'], method: main.id, starts, ...activity });
+    if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
+    if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+    rows.set(q.id, compileActivity(page, q));
   }
   // 整册已逐页覆盖。即使一页所有题都被漏掉，也应在写入索引前发现。
   const interactive = new Set<number>();

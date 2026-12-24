@@ -1,7 +1,7 @@
 /** 制作工具和会员上架器从同一份逐题源稿重建单元。题区、原页和示范格改变后须重新核定位置。 */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { followProblems } from '../schema/book-follow.ts';
+import { compileActivity } from './textbook-activity-index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
 import { GuideSourceSchema, ZonePackContentSchema, explanationProblems, prepProblems, teachingProblems, type PackedZone, type PackedPage } from '../schema/index.ts';
 import { checkCoverage, jsonDigest, parseZonePack } from './textbook-pack.ts';
@@ -47,16 +47,18 @@ export function compileGuideUnit(base: string, questions: readonly { name: strin
         continue;
       }
       const errors = explanationProblems(q.explanation, target.zone.regions ?? [], target.zone.box);
-      errors.push(...followProblems(q.zone, q.explanation));
       if (q.prep) errors.push(...prepProblems(q.prep, q.explanation));
-      if (q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
+      if (!q.activity && q.teaching) errors.push(...teachingProblems(q.teaching, q.explanation));
       if (errors.length) throw new Error(errors.join('，'));
       target.zone.explanation = q.explanation;
       if (q.prep || q.cues || q.teaching || q.activity || q.feedback) target.zone.teacher = { ...target.zone.teacher,
         ...(q.prep && { prep: q.prep }), ...(q.cues && { cues: q.cues }), ...(q.teaching && { teaching: q.teaching }),
         ...(q.activity && { activity: q.activity }), ...(q.feedback && { feedback: q.feedback }) };
-      const issues = activityProblems(target.zone);
-      if (issues.length) throw new Error(issues.join('，'));
+      if (q.activity || q.explanation.follow) compileActivity(q.page, target.zone);
+      else {
+        const issues = activityProblems(target.zone);
+        if (issues.length) throw new Error(issues.join('，'));
+      }
     } catch (e) {
       throw new Error(file + '：' + (e as Error).message);
     }

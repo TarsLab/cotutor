@@ -1,5 +1,5 @@
 /**
- * 逐题跟学契约。用整册索引生成旧画面作对照，验证新包换词不动手势和答格，
+ * 逐题跟学契约。所有入口都用新分句验证，已有旧词的再比较回放，
  * 两代课页同时打开、同一题来回听时不会串用另一代的词。
  */
 import assert from 'node:assert/strict';
@@ -8,17 +8,34 @@ import { followFrames, followPage, followProblems, initialFollow } from '../src/
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
 import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { drawingFollow } from './_book-layout.ts';
 import { PAGE_STARTS } from '../src/schema/book-squares.ts';
 
-function example(id: string) {
+function example(id: string, fresh = false) {
   const starts = PAGE_STARTS[id];
   const steps = Array.from({ length: starts.at(-1)! + 1 }, (_, i) => ({ say: '看看图。', ...(starts.includes(i) && { hit: '位置' + i }) }));
   const script: BookExplanation = { methods: [{ id: '原图', name: '看原图', steps }] };
-  script.follow = BookFollowSchema.parse(initialFollow(id, script));
+  script.follow = BookFollowSchema.parse(fresh
+    ? drawingFollow(id, starts.map(s => steps[s].hit!)) : initialFollow(id, script));
   return script;
 }
 
 for (const [id, starts] of Object.entries(PAGE_STARTS)) {
+  const current = example(id, true);
+  assert.deepEqual(followProblems(id, current), [], id);
+  for (const [i, entry] of current.follow!.entries.entries()) {
+    const s = starts[i];
+    if (entry.kind === 'lesson') {
+      const frames = followFrames(id, s, current.follow);
+      assert.deepEqual(frames.map(f => [f.title, f.caption, f.speech, f.demo, f.counts, f.ms]),
+        entry.frames.map(f => [entry.title, f.caption, f.speech, f.demo, f.counts, f.ms]), id);
+    } else if (entry.kind === 'page') {
+      const page = followPage(id, s, current.follow)!;
+      assert.deepEqual(page.frames.flatMap(f => 'speech' in f ? [f.speech] : []), entry.frames.map(f => f.speech), id);
+    } else assert.deepEqual(pageCues(id, s, current.follow), entry.cues, id);
+  }
+  // 新增题号不必补写第 36 版讲词。
+  if (current.follow!.entries[0].kind === 'lesson' && !lessonFrames(id, 0).length) continue;
   const script = example(id);
   assert.deepEqual(followProblems(id, script), [], id);
   for (const s of starts) {

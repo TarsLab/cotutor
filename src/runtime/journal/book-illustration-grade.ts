@@ -29,9 +29,12 @@ export function illustrationRow(task: IllustrationTask, read: (string | undefine
 function values(p: IllustrationPlan) {
   const divide = (total: number, divisor: number) => [total / divisor, total, divisor, total / divisor];
   switch (p.task) {
-    case 'apples': return [...divide(6, 2), ...divide(6, 2)];
-    case 'circles': return [...divide(24, 4), ...divide(9, 3)];
-    case 'brushes': return [2, ...divide(10, 2), 5, ...divide(10, 5)];
+    case 'apples': return [...divide(p.total, 2), ...divide(p.total, 2)];
+    case 'circles': return [...divide(4 * p.berryGroups, 4), ...divide(p.dotTotal, 3)];
+    case 'brushes': {
+      const boxes = p.total / 2;
+      return [2, ...divide(p.total, 2), boxes, ...divide(p.total, boxes)];
+    }
     case 'products': case 'fact': return p.facts.map(([a, b]) => a * b);
     case 'calendar': return p.weeks.flatMap(n => [7, n, 7 * n]);
     case 'keys': return [7 * 7, 5 * 7];
@@ -43,7 +46,10 @@ function values(p: IllustrationPlan) {
     }
     case 'jump': return p.jumps.flatMap(([start, delta], i) => p.groups[i].map((_, j) => start + (j + 1) * delta));
     case 'petals': return p.groups[0].map((_, i) => p.factor * (i + 1));
-    case 'objects': return [7, 6, 7 * 6, 9, 7, 9 * 7];
+    case 'objects': {
+      const [fish, walls] = p.counts;
+      return [7, fish, 7 * fish, 9, walls, 9 * walls];
+    }
     case 'missing': return p.equations.map(s => missingFactor(s)?.groups);
   }
 }
@@ -80,7 +86,9 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
   for (const row of p.groups) {
     const actual = row.map(id => byId.get(id) ?? '');
     const expected = numbers.slice(answers.length, answers.length + row.length).map(String);
-    if (actual.some(v => !v) || !illustrationRow(p.task, actual, expected)) return;
+    // 装盒动画演示每盒放两支，孩子自己写时可以选其他能平均装完的分法。
+    const valid = p.task === 'brushes' ? actual.every((v, i) => v === expected[i]) : illustrationRow(p.task, actual, expected);
+    if (!valid || actual.some(v => !v)) return;
     answers.push(...actual);
   }
   return answers;

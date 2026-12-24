@@ -8,7 +8,8 @@ import { activities } from '../src/schema/book-activity-data.ts';
 import type { BookInk, BookPracticePosition, Zone, ZonePage } from '../src/schema/index.ts';
 
 const page = 145;
-const cases: [string, string, object, number[]][] = [
+type Example = [original: string, zone: string, change: object, answers: number[]];
+const cases: Example[] = [
   ['74-1.1', '123-1', { facts: [[2, 8], [3, 9], [4, 8], [8, 2], [9, 3], [8, 4]] }, [16, 27, 32, 16, 27, 32]],
   ['74-1.2', '123-2', { weeks: [4, 1] }, [4, 7, 28, 7, 1, 7]],
   ['74-1.3', '123-3', { factor: 8, leaves: [2, 3, 4, 5, 6], flowers: [24, 16, 48, 32, 40] }, [1, 0, 3, 4, 2]],
@@ -23,8 +24,17 @@ const cases: [string, string, object, number[]][] = [
   ['79-1.4', '123-12', { equations: ['3×_=24', '_×8=32', '_×7=42', '6×_=54', '5×_=10', '_×8=8'] }, [8, 4, 6, 9, 2, 1]],
 ];
 
+// 数量改变时操作次数也可能变，按新题的教具重新生成跟学稿。
+const quantities: Example[] = [
+  ['39-1', '123-13', { total: 4, statements: [['每只熊分到', '个。'], ['一共能装', '袋。']] }, [2, 4, 2, 2, 2, 4, 2, 2]],
+  ['39-2', '123-14', { berryGroups: 5, dotTotal: 6, statements: [['20 里面有', '个 4。'], ['6 里面有 3 个', '。']] },
+    [5, 20, 4, 5, 2, 6, 3, 2]],
+  ['39-3', '123-15', { total: 8 }, [2, 4, 8, 2, 4, 4, 2, 8, 4, 2]],
+  ['79-1.2', '123-16', { counts: [3, 5] }, [7, 3, 21, 9, 5, 45]],
+];
+
 // 索引与笔迹映射在服务启动时一次性构建。这里只改本进程的数据，不读写家庭目录。
-for (const [old, zone, change] of cases) {
+for (const [old, zone, change] of [...cases, ...quantities]) {
   const plan = structuredClone(activities[old]);
   assert.ok(plan.layout === 'illustration');
   plan.groups = plan.groups.map((row, i) => row.map((_, j) => zone + '-' + i + '-' + j));
@@ -32,13 +42,15 @@ for (const [old, zone, change] of cases) {
 }
 const { parseZonePack } = await import('../src/memory/textbook-pack.ts');
 const { illustrationInk, illustrationPlan } = await import('../src/schema/book-illustration.ts');
-const { pageParts, encodeOral } = await import('../src/schema/book-squares.ts');
+const { pageParts, encodeOral, lessonExtras } = await import('../src/schema/book-squares.ts');
 const { squareContext } = await import('../src/runtime/context/book-teaching.ts');
 const { slateOf } = await import('../src/runtime/context/board-pack.ts');
 const { cardAnswer, correctRow, receiptCells, squareRule, squareInputs } = await import('../src/runtime/journal/book-grade-rules.ts');
 const { openFormat } = await import('../src/runtime/journal/book-open-grade.ts');
 const { transcriptPrompt } = await import('../src/runtime/journal/book-hand-in.ts');
 const { GuideActivitySchema } = await import('../src/schema/book-activity-source.ts');
+const { drawingFollow } = await import('./_book-layout.ts');
+const { mathLesson } = await import('./_book-math-paper.ts');
 const file = new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url);
 const pack = parseZonePack(readFileSync(file, 'utf8'));
 const source = pack.content.pages.flatMap(p => p.zones.flatMap(z => z.children ?? [z]));
@@ -94,6 +106,25 @@ for (const [old, zone, , answers] of cases) {
     assert.equal(squareInputs(rule, undefined, '一共有几颗草莓？'), true);
   }
 }
+for (const [, zone, , answers] of quantities) {
+  const plan = illustrationPlan(zone)!;
+  const lines = plan.groups.flat().map((at, i) => ({ at, text: String(answers[i]) }));
+  const [q] = mathLesson(zone, plan, lines).zones;
+  q.teacher!.activity = GuideActivitySchema.parse(q.teacher!.activity);
+  q.explanation!.follow = drawingFollow(zone, q.teacher!.teaching!.parts.map(p => p.hit));
+  sheet.zones.push(q);
+  const rule = squareRule(sheet, zone);
+  assert.ok(rule, zone);
+  assert.deepEqual([...rule.answers.values()], answers.map(String));
+  // 牙刷换成每盒一支在独立作答时成立，但不符合这次每盒两支的演示。
+  const wrong = plan.task === 'brushes' ? [1, 8, 8, 1, 8] : [99];
+  wrong.forEach((value, i) => { lines[i].text = String(value); });
+  assert.equal(squareRule(sheet, zone), undefined, zone);
+  wrong.forEach((_, i) => { lines[i].text = String(answers[i]); });
+}
+assert.ok(correctRow('123-15', ['1', '8', '8', '1', '8'], ['2', '4', '8', '2', '4']));
+assert.equal(correctRow('123-15', ['2', '5', '10', '2', '5'], ['2', '4', '8', '2', '4']), false);
+assert.ok(correctRow('123-16', ['3', '7', '21'], ['7', '3', '21']));
 assert.ok(correctRow('123-2', ['7', '4', '28'], ['4', '7', '28']));
 assert.equal(correctRow('123-2', ['7', '5', '28'], ['4', '7', '28']), false);
 for (const answer of ['三八二十四', '八三，24', '八乘以三等于二十四', '３ × ８ ＝ ２４', '答案是24'])
@@ -116,9 +147,9 @@ const { did } = slateOf({ page: { id: '书', show: '数学' }, others: [], now: 
 assert.match(did.join(''), /琴键图.*琴键题.*方格图.*荷叶.*自己的问题.*列式.*数学游戏/);
 assert.doesNotMatch(did.join(''), /填了|在原图上圈画/);
 const ink: BookInk['cells'] = { [cake.question]: encodeOral('一共几颗草莓？'), [cells('123-3')[0]]: [[[0, 1]]] };
-function context(zone: string, i = 0, progress: Omit<NonNullable<BookPracticePosition['square']>, 'cell'> = { phase: 'write' }) {
+function context(zone: string, i = 0, progress: Omit<NonNullable<BookPracticePosition['square']>, 'cell'> = { phase: 'write' }, active = 0) {
   const { cells, key } = pageParts(zone)[i];
-  const result = squareContext({ base: '课本', key, revision: 'a'.repeat(16), square: { cell: cells[0], ...progress } }, [sheet], ink);
+  const result = squareContext({ base: '课本', key, revision: 'a'.repeat(16), square: { cell: cells[active], ...progress } }, [sheet], ink);
   assert.ok(result, zone);
   return result.where;
 }
@@ -127,6 +158,16 @@ assert.match(context('123-4'), /三和八的卡片/);
 assert.match(context('123-7', 2, { phase: 'move', reviewStart: 2 }), /课本第117页第16题.*回看「第2幅」/);
 assert.match(context('123-9', 4, { phase: 'jump', step: 0 }), /从40出发，每次减5/);
 assert.match(context('123-11'), /一共几颗草莓/);
+ink[lessonExtras('123-13', 0)[2]] = [[[1, 0], [3, 1]]];
+ink[lessonExtras('123-14', 1)[2]] = [[[1, 1], [2, 1], [5, 0]]];
+assert.match(context('123-13'), /每只熊分到（ ）个.*各有1、1个，未分2个/);
+assert.match(context('123-13', 2), /一共能装（ ）袋/);
+assert.match(context('123-14'), /20 里面有（ ）个 4/);
+assert.match(context('123-14', 1), /6 里面有 3 个（ ）.*各有1、2、0个，未分3个/);
+assert.match(context('123-15', 0, undefined, 1), /答句第2空/);
+assert.match(context('123-15', 0, undefined, 2), /除法算式/);
+assert.match(context('123-16'), /3条小鱼/);
+assert.match(context('123-16', 1), /5组积木/);
 const petals = pageParts('123-10').slice(1).map(p => p.cells[0]);
 const prompt = transcriptPrompt('123-10', petals.map(cell => ({ cell, box: [0, 0, 10, 10] })), petals.slice(-1));
 assert.match(prompt, /顺时针第9片花瓣外框/);

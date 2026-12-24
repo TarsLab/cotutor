@@ -23,7 +23,7 @@ import { walkZones, type BookInk, type BookPracticePosition, type Zone, type Zon
 import { followFrames, followPage } from '../../schema/book-follow.ts';
 import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
-import { illustrationInk, illustrationPlan, illustrationTask, type IllustrationTask } from '../../schema/book-illustration.ts';
+import { illustrationInk, illustrationPlan, type IllustrationTask } from '../../schema/book-illustration.ts';
 import { decodeOral, lessonExtras, pageGroups, pageNumber, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
@@ -234,15 +234,15 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
 
 // 兼容没有逐问备课的旧包。新版只取讲稿当前小问的内容。
 const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
-  apples: '两问都是6÷2。第一问2是熊的只数，3是每只分到的个数。第二问2是每袋的个数，3是袋数。',
-  circles: '第一问每4颗一圈，求圈数。第二问3个框是已知份数，每份3个是求出的量。请孩子指出两个3各指数什么。',
-  brushes: '允许自己定每盒支数或盒数。十支全部分完且每盒相同就可以，核对条件、答数和除法是否在说同一件事。',
+  apples: '第一问的除数是熊的只数，商是每只分到的个数。第二问的除数是每袋的个数，商是袋数。',
+  circles: '第一问每4颗一圈，求圈数。第二问3个框是已知份数，求每份几个。请孩子指出每个数各表示什么。',
+  brushes: '允许自己定每盒支数或盒数。牙刷全部分完且每盒支数相同就可以，核对条件、答数和除法是否在说同一件事。',
   products: '同列上下两个乘数调换，积相同。能用同一句口诀解释比再报一次得数更有用。',
   calendar: '一个整星期有七天。关注整排与星期数的对应，调换因数也成立。',
   links: '连线看两端，交叉不要紧。请孩子从自己选的一片荷叶沿线找到那朵花，再说口诀。',
   cards: '翻卡后按孩子抽到的两张卡片核对口诀。',
   petals: '花心的数固定，沿同一瓣从里到外找另一个乘数和积。',
-  objects: '六条小鱼每条七块。七组积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
+  objects: '每条小鱼七块。积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
   cake: '先听孩子要问什么。图上七个蛋糕，每个三颗草莓、六小块。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
   missing: '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
 };
@@ -277,7 +277,8 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (kind === 'character') return where + '正在比较两边的长度。';
     return where;
   }
-  if (!cells) return '';
+  if (!cells && spec?.layout !== 'illustration') return '';
+  cells ??= {};
   if (spec?.layout === 'campus') {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);
@@ -371,10 +372,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     });
     return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
   }
-  const illustration = illustrationTask(zone);
-  if (illustration === 'cards' || illustration === 'cake') {
-    const text = decodeOral(cells[illustration === 'cards' ? cell : illustrationInk(zone).question]);
-    return text ? '孩子写下或听写的' + (illustration === 'cards' ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
+  const illustration = spec?.layout === 'illustration' ? spec : undefined;
+  if (illustration?.task === 'cards' || illustration?.task === 'cake') {
+    const card = illustration.task === 'cards';
+    const text = decodeOral(cells[card ? cell : illustrationInk(zone).question]);
+    return text ? '孩子写下或听写的' + (card ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
   }
   const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
   if (group < 0) return '';
@@ -420,10 +422,18 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (kind in labels) note += '当前填写的是' + labels[kind as keyof typeof labels] + '。';
   }
   if (plan?.layout === 'baskets') note += active ? '求每屉几个。' : '求有几屉。';
-  const bears = illustration === 'apples' && group === 0;
+  if (illustration && 'statements' in illustration) {
+    const sentence = illustration.statements[group];
+    const position = active < sentence.length - 1 ? '答句第' + (active + 1) + '空' : '除法算式';
+    note += '正在填' + position + '，这问的答句是「' + sentence.join('（ ）') + '」。';
+  }
+  if (illustration?.task === 'objects')
+    note += '正在看' + illustration.counts[group] + (group ? '组积木。' : '条小鱼。');
+  const bears = illustration?.task === 'apples' && group === 0;
+  const total = share?.total ?? (bears ? illustration.total
+    : illustration?.task === 'circles' && group === 1 ? illustration.dotTotal : undefined);
   const items = cells[layout]?.[0];
-  if (items && (share || bears || illustration === 'circles' && group === 1)) {
-    const total = share?.total ?? (bears ? 6 : 9);
+  if (items && total !== undefined) {
     const counts = Array<number>(share?.parts[active] ?? (bears ? 2 : 3)).fill(0), seen = new Set<number>();
     for (const [i, n] of items) {
       if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';

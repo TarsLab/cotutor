@@ -30,13 +30,14 @@ const source = {
   page: sheet.page, zone: id, anchor: guideAnchor(sheet, sheet.zones[0]),
   activity: { layout: 'arithmetic', expressions: [hit], groups: [[cell]], fields: [[0]], sequence: [0],
     heading: '算一算', badge: '6' },
+  feedback: { complete: '两步合起来算出来了。', retry: '再看看凑十后还要加几。' },
   prep: [{ method, goal: '凑十', when: '跨十困难', needs: '会分数', hint: '看个位', stop: '让孩子接着算' }],
   teaching: { intent: '会跨十相加', parts: [{ hit, focus: '把七分成二和五', facts: ['三十八再加二就是四十'],
     needs: '会凑十', difficulty: '记住剩下的五', misconception: '重复加二', evidence: '说出剩下的数',
     approaches: [{ name: '凑十', method, when: '卡住', check: '知道差几到四十', hint: '先加几', stop: '让孩子算' }] }] },
   explanation: {
     targets: { [hit]: [[120, 260, 430, 340]] },
-    methods: [{ id: method, name: method, steps: [{ hit, say: '先凑十。' }, { say: '再加五。', write: [{ at: cell, text: '45' }] }] }],
+    methods: [{ id: method, name: method, steps: [{ hit, hintSteps: 1, partSteps: 2, say: '先凑十。' }, { say: '再加五。', write: [{ at: cell, text: '45' }] }] }],
     follow: { v: 1, entries: [{ kind: 'lesson', hit, title: '三十八加七', frames: [
       { phase: 'ready', gesture: 'tap', caption: '看加号', speech: '哪一个是加号？', ms: 0 },
       { phase: 'count', gesture: 'swipe', caption: '先到四十', speech: '先从七里借出二。', ms: 340 },
@@ -84,6 +85,10 @@ try {
   const rule = squareRule(zones[0], id);
   assert.ok(rule);
   assert.equal(rule.answers.get(key), '45');
+  assert.deepEqual(rule.feedback, source.feedback);
+  const wrong = structuredClone(zones[0]);
+  wrong.zones[0].explanation!.methods[0].steps[1].write![0].text = '47';
+  assert.equal(squareRule(wrong, id), undefined, '题稿写错得数时不能拿示范作批改依据');
   const page = lessonPage(lessonStep(lessonInit(), { t: 'act', act: { k: '翻', page: {
     kind: 'book', id: '数学.pdf#81', src: '数学.pdf', title: '口算', layout: 'math', pages: [81],
     cut: 0, pick: false, notebook: { source: SQUARES_SOURCE, tops: [0] },

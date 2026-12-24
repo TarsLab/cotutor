@@ -40,7 +40,8 @@ import { genericGridPack, prepareSquares, probeSquares } from './_book-squares.m
 import { watchPapers } from './_book-hand-in.mjs';
 import { lessonAnswers, probeLesson } from './_book-lessons.mjs';
 import { paperAnswers, probeLessonPage } from './_book-lesson-page.mjs';
-import { activities } from '../src/schema/book-activity-data.ts';
+import { bindBookActivities } from '../src/schema/book-activity.ts';
+import { lessonActivities } from '../src/memory/textbook-activities.ts';
 import { lessonLayout } from '../src/schema/book-activity-source.ts';
 import { pageAnswers, probePage76 } from './_book-page76.mjs';
 import { jsonDigest } from '../src/memory/textbook-pack.ts';
@@ -55,6 +56,11 @@ if (!file || !process.env.PLAYWRIGHT_CORE || !['webkit', 'chromium'].includes(en
 const playwright = createRequire(resolve(process.env.PLAYWRIGHT_CORE, 'package.json'))('playwright-core');
 const squares = process.argv.includes('--squares');
 const mathPage = Number(opt('--lesson-page')) || undefined;
+const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
+const pack = squares ? original : genericGridPack(original);
+const { pages: material, revision: packRevision, lessons } = JSON.parse(pack).content;
+const activities = lessonActivities(material);
+bindBookActivities(() => activities);
 const plans = Object.values(activities);
 const lessonPages = [...new Set(plans.map(p => p.page - 5))].filter(n => n !== 76).sort((a, b) => a - b);
 const wholePage = plans.some(p => p.page - 5 === mathPage && lessonLayout(p));
@@ -66,9 +72,6 @@ if (process.argv.includes('--batch') && !batchPages.includes(mathPage))
   throw new Error('--batch 需要和 --squares --lesson-page ' + batchPages.join('、') + ' 一起用');
 const page76 = process.argv.includes('--page76');
 if (page76 && !squares) throw new Error('--page76 需要和 --squares 一起用');
-const original = readFileSync(opt('--pack') ?? new URL('../grades/grade-2/textbooks/人教数学二上-7至9的表内乘除法-73至83页.zones.json', import.meta.url), 'utf8');
-const pack = squares ? original : genericGridPack(original);
-const { pages: material, revision: packRevision, lessons } = JSON.parse(pack).content;
 const mathTitle = lessons?.find(l => !l.parent && l.from <= mathPage && l.to >= mathPage)?.title;
 if (mathPage && !material.some(p => p.page === mathPage + 5)) throw new Error('请通过 --pack 提供包含这一页的整册讲稿');
 const questions = material.find(p => p.page === 81).zones[0].children;

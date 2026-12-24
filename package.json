@@ -1,9 +1,9 @@
 {
   "name": "cotutor",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "releaseNotes": [
-    "人教数学二年级上册可以逐题跟学、动手操作和交卷，实测记录与自评留在课本上",
-    "安装整册数学讲稿前会检查互动内容和版本，缺少题目或不兼容时保留原来的讲稿"
+    "人教数学二年级上册支持新版看图练习，可随讲稿更新跟学讲词",
+    "同页的琴键和方格练习分别保存圈画，原有笔迹仍能查看"
   ],
   "description": "AI tutors that co-teach with parents at home: real-time voice, an interactive whiteboard, and learning memory in your own Obsidian vault. Self-hosted; built for China's elementary curriculum.",
   "type": "module",

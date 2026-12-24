@@ -11,12 +11,14 @@ import { pageParts } from '../../schema/book-squares.ts';
 import { squareContext } from '../context/book-teaching.ts';
 import { squareRule, guideOnly } from './book-grade-rules.ts';
 
-// 0.6.1 可以读普通讲解，但不能识别整册数学的互动配置和跟学帧。
+// 播放器要同时认识题型和跟学帧。嵌套小问也能提高整包门槛。
 export function checkGuideRelease({ content }: ZonePack, declaredMinimum?: string) {
   const math = interactiveMath(content);
   if (math) checkBookActivities(content);
   const hasFollow = (q: PackedZone): boolean => !!(q.explanation?.follow || q.children?.some(hasFollow));
-  const minimum = math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
+  const hasIllustration = (q: PackedZone): boolean => q.teacher?.activity?.layout === 'illustration' || !!q.children?.some(hasIllustration);
+  const minimum = content.pages.some(p => p.zones.some(hasIllustration)) ? '0.6.3'
+    : math || content.pages.some(p => p.zones.some(hasFollow)) ? '0.6.2' : GUIDE_MIN_VERSION;
   if (declaredMinimum !== undefined && !memberCompatible(declaredMinimum, minimum))
     throw new Error('讲稿清单低估了所需的播放器版本');
   return minimum;

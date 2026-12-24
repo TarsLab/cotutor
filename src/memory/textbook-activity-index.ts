@@ -6,17 +6,22 @@ import { isDeepStrictEqual } from 'node:util';
 import { isBookCellId, teachingProblems, type PackedZone, type ZonePack } from '../schema/index.ts';
 import { activityProblems } from '../schema/book-activity-source.ts';
 import type { CompiledActivity } from '../schema/book-activity.ts';
-import { illustrationNotes } from '../schema/book-illustration.ts';
+import { illustrationNotes, type IllustrationPlan } from '../schema/book-illustration.ts';
 import { normalizedActivity } from '../schema/book-illustration-legacy.ts';
 import { activities } from '../schema/book-activity-data.ts';
 import { followProblems } from '../schema/book-follow.ts';
-import { SQUARES_SOURCE } from '../schema/book-squares.ts';
+import { lessonExtras, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 type Content = ZonePack['content'];
 
 export function interactiveMath(content: Content) {
   return content.source.sha256 === SQUARES_SOURCE && content.revision >= 36;
+}
+
+// 题图标记与摆放沿用旧课的命名，点号和横线可能落到同一个格名。制稿时一并核对。
+function paperNotes(zone: string, plan: IllustrationPlan) {
+  return illustrationNotes(zone, plan).concat(plan.groups.flatMap((_, i) => lessonExtras(zone, i, plan.page).slice(1)));
 }
 
 // 制作时题号可能还未进入播放器。用本稿的触点和参数排画面，整册安装前再对照已发布索引。
@@ -34,7 +39,7 @@ export function compileActivity(page: number, q: PackedZone, printed: number | n
   if (teaching.length) throw new Error(q.id + '：' + teaching.join('，'));
   const starts = main.steps.flatMap((s, i) => !i || s.hit ? [i] : []);
   const plan: CompiledActivity = { page, kind: q.kind, method: main.id, starts, ...normalized };
-  if (plan.layout === 'illustration' && illustrationNotes(q.id, plan).some(id => !isBookCellId(id)))
+  if (plan.layout === 'illustration' && paperNotes(q.id, plan).some(id => !isBookCellId(id)))
     throw new Error(q.id + '：题号过长，无法保存附卷笔迹');
   const issues = followProblems(q.id, script, plan);
   if (issues.length) throw new Error(q.id + '：' + issues.join('，'));
@@ -73,7 +78,7 @@ export function activityIndex(content: Content, whole = true) {
   const notes = new Set<string>();
   for (const [zone, plan] of rows) {
     if (plan.layout !== 'illustration') continue;
-    for (const id of illustrationNotes(zone, plan)) {
+    for (const id of paperNotes(zone, plan)) {
       if (notes.has(id)) throw new Error(zone + '：同页多题使用同一个附卷格 ' + id);
       notes.add(id);
     }

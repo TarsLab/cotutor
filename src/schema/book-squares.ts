@@ -128,8 +128,8 @@ export const SQUARE_HELP = ['guided', 'shown'] as const;
 export type SquareHelp = typeof SQUARE_HELP[number];
 
 // 附页按原题和作答组保存。重听示范不能覆盖孩子的摆法、圈画和演算。
-export function lessonExtras(zone: string, group: number) {
-  return ['草稿', '圈画', '摆放'].map(part => pageNumber(zone) + '.' + zone.replaceAll('.', '-') + '-' + part + group);
+export function lessonExtras(zone: string, group: number, page = pageNumber(zone)) {
+  return ['草稿', '圈画', '摆放'].map(part => page + '.' + zone.replaceAll('.', '-') + '-' + part + group);
 }
 
 // 口述用输入法听写，不开第二路麦克风。和本页同一笔迹通道保存，标记点区分一笔写成的数字。

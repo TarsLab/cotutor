@@ -39,9 +39,41 @@ function visit(q: PackedZone) {
   q.children?.forEach(visit);
 }
 for (const page of c.pages) page.zones.forEach(visit);
+const local = () => checkedActivityIndex(c, false);
+assert.equal(local().rows.size, 34);
+const illustrations = questions.filter(q => q.teacher?.activity?.layout === 'illustration');
+assert.equal(illustrations.length, 13);
+const firstPicture = illustrations[0].teacher!.activity!;
+assert.ok(firstPicture.layout === 'illustration');
+firstPicture.printed++;
+assert.throws(local, /原图题页码与底页不符/);
+firstPicture.printed--;
+const keys = illustrations.find(q => q.teacher?.activity?.layout === 'illustration' && q.teacher.activity.task === 'keys')!;
+const originalId = keys.id;
+keys.id = '长'.repeat(41);
+assert.throws(local, /无法保存附卷笔迹/);
+keys.id = originalId;
+const neighbor = illustrations.find(q => q.teacher?.activity?.layout === 'illustration' && q.teacher.activity.task === 'grid')!;
+const neighborId = neighbor.id;
+neighbor.id = keys.id.replace('.', '-');
+assert.throws(local, /同一个附卷格/);
+neighbor.id = neighborId;
+assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
+
+// 不依赖整册校验也要从子题识别版本。再把题稿还原为只有格序的旧版。
+c.revision = 35;
+assert.equal(checkGuideRelease(pack), '0.6.3');
+assert.throws(() => checkGuideRelease(pack, '0.6.2'), /播放器版本/);
+for (const q of illustrations) {
+  const { groups, fields, anchor, whole, extra, pencil } = q.teacher!.activity!;
+  q.teacher!.activity = JSON.parse(JSON.stringify({ layout: 'custom', groups, fields, anchor, whole, extra, pencil }));
+}
+c.revision = 38;
+assert.throws(local, /第 38 版起须指定原图教具/);
+c.revision = 37;
+assert.equal(local().rows.size, 34);
 c.revision = 36;
 for (const q of questions) delete q.explanation!.follow;
-const local = () => checkedActivityIndex(c, false);
 assert.equal(local().rows.size, 34);
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 const legacy = structuredClone(pack);

@@ -53,7 +53,7 @@ export type LessonPicture =
   | MultiplesPicture
   | ReasoningPicture
   | { kind: 'share'; item: 'apple' | 'brush' | 'dot'; each: number; groups: number; by: 'pack' | 'round' }
-  | { kind: 'berries' }
+  | { kind: 'berries'; groups: number }
   | { kind: 'columns'; each: number; groups: number }
   | { kind: 'week'; weeks: number }
   | { kind: 'lotus'; index: number; factor: number; leaves: number[]; flowers: number[] }
@@ -85,31 +85,31 @@ export function petalPoint(factor: number, radius: number): Point {
   const angle = (factor - .5) * 2 * Math.PI / 9;
   return [400 + radius * Math.sin(angle), 164 - radius * Math.cos(angle)];
 }
+export const berryX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 120;
 export const objectX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * 112;
 export const sourceX = (i: number, total: number) => 400 + (i - (total - 1) / 2) * 68;
 export const trayX = (i: number, groups: number) => 400 + (i - (groups - 1) / 2) * (720 / groups);
 
-function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round') {
-  const apple = item === 'apple', brush = item === 'brush', pack = by === 'pack';
-  const groups = brush ? 5 : apple && !pack ? 2 : 3, each = pack || brush ? 2 : 3;
-  const total = groups * each;
+function share(item: 'apple' | 'brush' | 'dot', by: 'pack' | 'round', total: number, groups: number) {
+  const apple = item === 'apple', pack = by === 'pack', each = total / groups;
   const plan = layout({ kind: 'share', item, each, groups, by });
   const turns = pack ? groups : each, batch = pack ? each : groups;
   for (let i = 0; i < turns; i++) {
     // 给两只熊分一轮时，指尖跟着其中一个苹果落到它所在的盘子，避开两盘的接缝。
-    const bear = apple && !pack ? (i < 2 ? 0 : 1) : undefined;
+    const bear = apple && !pack ? (i < each / 2 ? 0 : 1) : undefined;
     const from: Point = [sourceX(i * batch + (bear ?? (batch - 1) / 2), total), 72];
-    const to: Point = [bear !== undefined ? trayX(bear, groups) + (i - 1) * 62 : pack ? trayX(i, groups) : 400, 228];
+    const to: Point = [bear !== undefined ? trayX(bear, groups) + (i - (each - 1) / 2) * 62 : pack ? trayX(i, groups) : 400, 228];
     plan.add('move', drag(from, to));
   }
   plan.show(2);
   return plan;
 }
 
-function berries() {
-  const plan = layout({ kind: 'berries' });
-  plan.add('count', tap(100, 150));
-  plan.add('group', swipe([220, 150], [700, 150]));
+function berries(groups: number) {
+  const plan = layout({ kind: 'berries', groups });
+  plan.add('count', tap(berryX(0, groups), 150));
+  const second = berryX(1, groups);
+  plan.add('group', groups === 2 ? tap(second, 150) : swipe([second, 150], [berryX(groups - 1, groups), 150]));
   plan.show(2);
   return plan;
 }
@@ -159,14 +159,13 @@ function petals(factor: number, center: number) {
   return plan;
 }
 
-function objects(item: 'fish' | 'wall' | 'cake') {
-  const fish = item === 'fish', cake = item === 'cake', groups = fish ? 6 : 7;
+function objects(item: 'fish' | 'wall' | 'cake', groups: number) {
   const plan = layout({ kind: 'objects', item, groups });
   const first = objectX(0, groups);
   plan.add('count', tap(first, 156));
   plan.add('group', swipe([first, 156], [objectX(groups - 1, groups), 156]));
   plan.add('multiply');
-  plan.show(cake ? 2 : 1);
+  plan.show(item === 'cake' ? 2 : 1);
   return plan;
 }
 
@@ -438,16 +437,16 @@ export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)
 function illustrationLayout(p: IllustrationPlan, i: number) {
   const field = p.fields[i][0];
   switch (p.task) {
-    case 'apples': return share('apple', field ? 'pack' : 'round');
-    case 'circles': return field ? share('dot', 'round') : berries();
-    case 'brushes': return share('brush', field ? 'round' : 'pack');
+    case 'apples': return share('apple', field ? 'pack' : 'round', p.total, field ? p.total / 2 : 2);
+    case 'circles': return field ? share('dot', 'round', p.dotTotal, 3) : berries(p.berryGroups);
+    case 'brushes': return share('brush', field ? 'round' : 'pack', p.total, p.total / 2);
     case 'products': return columns(...p.facts[field]);
     case 'calendar': return calendar(p.weeks[field ? 1 : 0]);
     case 'links': return lotus(p, field);
     case 'cards': return cards(p.example);
     case 'petals': return petals(field + 1, p.factor);
-    case 'objects': return objects(field ? 'wall' : 'fish');
-    case 'cake': return objects('cake');
+    case 'objects': return objects(field ? 'wall' : 'fish', p.counts[i]);
+    case 'cake': return objects('cake', 7);
     case 'missing': {
       const pair = missingFactor(p.equations[field]);
       if (pair) return columns(pair.each, pair.groups);

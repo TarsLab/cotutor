@@ -106,8 +106,15 @@ const illustrated = {
   pictures: z.array(figure.picture.nullable()).min(1).max(2).optional(),
 };
 // 原题面与教具参数一起交付。乘数空位只印等式，不能把求出的数写进公开索引。
+const sentence = z.tuple([name, name]);
+const twoBlanks = z.tuple([name, name, name]);
 const illustration = z.discriminatedUnion('task', [
-  z.strictObject({ ...illustrated, task: z.enum(['apples', 'circles', 'brushes', 'keys', 'grid', 'objects', 'cake']) }),
+  z.strictObject({ ...illustrated, task: z.literal('apples'), total: z.literal([4, 6]), statements: z.tuple([sentence, sentence]) }),
+  z.strictObject({ ...illustrated, task: z.literal('circles'), berryGroups: count.min(2).max(6), dotTotal: z.literal([6, 9]),
+    statements: z.tuple([sentence, sentence]) }),
+  z.strictObject({ ...illustrated, task: z.literal('brushes'), total: z.literal([6, 8, 10]), statements: z.tuple([twoBlanks, twoBlanks]) }),
+  z.strictObject({ ...illustrated, task: z.literal('objects'), counts: z.tuple([count.min(2).max(7), count.min(2).max(7)]) }),
+  z.strictObject({ ...illustrated, task: z.enum(['keys', 'grid', 'cake']) }),
   z.strictObject({ ...illustrated, task: z.literal('products'), facts: z.array(pair).length(6) }),
   z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(4), count.max(4)]) }),
   z.strictObject({ ...illustrated, task: z.literal('links'), factor: count, leaves: z.array(count).length(5),

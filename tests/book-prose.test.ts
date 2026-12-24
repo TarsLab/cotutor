@@ -267,4 +267,13 @@ try {
     assert.doesNotMatch(code, /寒号鸟|喜鹊|园|锋|蜂|披红袍/, file + ' 写进了某一题的内容');
   }
 }
+
+// 孩子照着写、照着看的字按笔画轮廓画。Safari 里指定系统楷体会变成宋体，标点和没有数据的字才走 hanzi.tsx 里的那一处字体。
+{
+  const stage = new URL('../src/ui/stage/', import.meta.url);
+  for (const file of ['cell-pad.tsx', ...readdirSync(stage).filter(f => /^book-prose.*\.(?:tsx|css)$/.test(f))])
+    assert.doesNotMatch(readFileSync(new URL(file, stage), 'utf8'), /Kaiti|KaiTi/, file + ' 又用了系统楷体');
+  const css = readFileSync(new URL('stage.css', stage), 'utf8');
+  assert.doesNotMatch(css.match(/^\.(?:bk-pad|cp-)[^\n]*$/gm)!.join('\n'), /font-family/, '写字卡的范字又用了系统字体');
+}
 console.log('语文跟学的格式、剥答案、路线、批改、盖印和老师说明通过');

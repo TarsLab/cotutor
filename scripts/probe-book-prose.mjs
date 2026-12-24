@@ -2,7 +2,7 @@
 /**
  * 语文跟学与自己做的真书验收。题目、手势、答案都从给定的讲稿包里读，加题不用改这里。
  * 在临时家庭里按讲稿上的路线划、点、连、盖、描、拖，再到答卷上写字、连线或听词，核对进度、勋章和重进。
- * 写字题从书上的格子进，验大田字格的开合、换格、擦掉、漏填先交、订正和勋章。
+ * 写字题从书上的格子进，验大田字格的开合、换格、擦掉、漏填先交、订正和勋章。题面和印上的汉字要按笔画画，不用系统楷体。
  * 配音、老师和认图只走本机替身，写字题的认图回复按答案给，不说明真模型认得准不准。
  * PLAYWRIGHT_CORE=<playwright-core 目录> node scripts/probe-book-prose.mjs --pdf <原件> --pack <讲稿包> [--zone 题号] [--view 宽x高] [--left] [--browser webkit|chromium] [--out <截图目录>]
  */
@@ -53,8 +53,8 @@ async function probe({ page: n, zone, prose, box, regions }) {
     assert.equal(imported.status, 200, await imported.text());
     page = await browser.newPage({ viewport: { width, height }, isMobile: engine === 'webkit', hasTouch: true, serviceWorkers: 'block', deviceScaleFactor: 1 });
     page.setDefaultTimeout(15000);
-    // 刷新会取消还在路上的播放记录，WebKit 报成跨域。发件箱下次用原编号重送（src/ui/kid/play-outbox.ts），不算错
-    page.on('pageerror', e => { if (!/\/play due to access control checks/.test(e.message)) failures.push(e.message); });
+    // 刷新会取消还在路上的请求，WebKit 报成跨域。页面和接口同源，没有真的跨域，不算错
+    page.on('pageerror', e => { if (!/\/api\/kid\/\S+ due to access control checks/.test(e.message)) failures.push(e.message); });
     page.on('response', r => {
       const url = new URL(r.url());
       if (url.pathname.startsWith('/api/kid/textbook/prose')) asked.push([r.request().method(), url.pathname.split('/').at(-1), url.searchParams.get('line') ?? '', r.status()]);
@@ -86,7 +86,10 @@ async function probe({ page: n, zone, prose, box, regions }) {
       await route.fulfill({ response: res, json: { ...await res.json(), hand: 'left' } });
     });
     let shots = 0;
-    const shot = async label => { if (out) { mkdirSync(out, { recursive: true }); await page.screenshot({ path: join(out, [zone, width, String(++shots).padStart(2, '0'), label].join('-') + '.png') }); } };
+    /** 题面、板书和印上的汉字都按笔画画，不能落到系统楷体上，Safari 会换成宋体 */
+    const drawn = async () => assert.deepEqual(await stage.locator(':is(.bk-prose,.bk-prose-paper,.bk-prose-badge) svg text').evaluateAll(all =>
+      all.filter(t => /Kaiti/.test(getComputedStyle(t).fontFamily) && /\p{Script=Han}/u.test(t.textContent)).map(t => t.textContent)), [], '这几个字用了系统楷体');
+    const shot = async label => { await drawn(); if (out) { mkdirSync(out, { recursive: true }); await page.screenshot({ path: join(out, [zone, width, String(++shots).padStart(2, '0'), label].join('-') + '.png') }); } };
     const stage = page.frameLocator('#st-frame');
     const enter = async () => {
       await page.goto(service.base);
@@ -117,6 +120,7 @@ async function probe({ page: n, zone, prose, box, regions }) {
     await shot('原页');
     await tapIn(entry);
     await guide.waitFor();
+    await guide.locator('[data-hanzi]').first().waitFor({ state: 'attached' });
 
     /** 沿画面上的点拖。鼠标当手指用，走真实的指针事件 */
     const drag = async (points, upto = 1) => {

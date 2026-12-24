@@ -8,6 +8,7 @@ import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
 import { ProseGuide } from './book-prose-guide.tsx';
 import { ProseInk, ProsePaper, KID_PEN, inkPath } from './book-prose-paper.tsx';
 import { useHanzi } from './book-prose-picture.tsx';
+import { HanziChar, useGlyphs } from './hanzi.tsx';
 import type { ProseStore } from './book-prose-progress.ts';
 import './book-practice-page.css';
 import './book-prose.css';
@@ -52,10 +53,13 @@ const Medal = () => <svg viewBox="0 0 60 72" aria-hidden="true">
   <path fill="#a35d0a" d="M30 18l3.6 7.7 8.4 1.2-6.2 6 1.6 8.4-7.4-4-7.4 4 1.6-8.4-6.2-6 8.4-1.2Z"/>
 </svg>;
 /** 口头题的印。只写做过什么 */
-const Seal = ({ word }: { word: string }) => <svg viewBox="0 0 60 72" aria-hidden="true"><g transform="rotate(-4 30 36)">
-  <rect x="4" y="4" width="52" height="64" rx="8" fill="#c23a2b"/><rect x="8.5" y="8.5" width="43" height="55" rx="5" fill="none" stroke="#fbe3da" strokeWidth="2"/>
-  {[...word].map((ch, i) => <text key={i} x="30" y={33 + i * 25} fontSize="25" fontWeight="700" textAnchor="middle" fill="#fff7f0" fontFamily="'Kaiti SC',STKaiti,KaiTi,serif">{ch}</text>)}
-</g></svg>;
+function Seal({ word }: { word: string }) {
+  const glyphs = useGlyphs(word);
+  return <svg viewBox="0 0 60 72" aria-hidden="true"><g transform="rotate(-4 30 36)">
+    <rect x="4" y="4" width="52" height="64" rx="8" fill="#c23a2b"/><rect x="8.5" y="8.5" width="43" height="55" rx="5" fill="none" stroke="#fbe3da" strokeWidth="2"/>
+    {[...word].map((ch, i) => <HanziChar key={i} ch={ch} data={glyphs.get(ch)} x={30} y={33 + i * 25} size={25} fill="#fff7f0" bold/>)}
+  </g></svg>;
+}
 export function ProseBadge({ prose: { task }, fresh }: { prose: BookProse; fresh?: boolean }) {
   const oral = task.kind === 'oral';
   return <span className="bk-prose-badge" role="img" data-fresh={fresh || undefined} aria-label={oral ? '已' + task.seal : '已得勋章'}>{oral ? <Seal word={task.seal}/> : <Medal/>}</span>;

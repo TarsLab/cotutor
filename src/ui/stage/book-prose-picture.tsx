@@ -3,15 +3,15 @@
  * 六种手势都在这里：划着读、点亮、连线、遮住、描、拖着走。没有哪一页哪一题的特例。
  * 起手区是盖在图上的一块透明按钮，只有它拦滑动，纸面其余地方照常上下翻。
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { BookProse, ProsePicture, ProseShape, ProseStep, ProseViews } from '../../schema/index.ts';
-import { hanziOf, type Hanzi } from './cell-pad.tsx';
+import { HanziChar, hanziTransform, useGlyphs, type HanziMap } from './hanzi.tsx';
 import { routeAt, routeBox, routeFollow, routeOf, routeRest, type Point, type Route } from './book-prose-path.ts';
 import { TouchCue, TouchHand } from './book-touch-cue.tsx';
 import './book-prose.css';
 
 const INK = '#1d2f36', LIT = '#e45b0b', PALE = '#f8cfb4', READ = '#087a74';
-const KAI = "'Kaiti SC',STKaiti,KaiTi,serif", SANS = "-apple-system,'PingFang SC',sans-serif";
+const SANS = "-apple-system,'PingFang SC',sans-serif";
 const NS = 'http://www.w3.org/2000/svg';
 
 let probe: SVGPathElement | undefined;
@@ -36,30 +36,21 @@ const line = (points: readonly Point[]) => 'M' + points.map(p => p[0].toFixed(1)
 /** 笔画数据是 1024 见方、y 向上，落到图上的一格里 */
 const glyphPoint = (at: readonly [number, number], size: number) => ([x, y]: readonly number[]): Point =>
   [at[0] + size * .04 + x * size * .92 / 1024, at[1] + size * .04 + (900 - y) * size * .92 / 1024];
-const glyphTransform = ([x, y]: readonly [number, number], size: number) =>
-  `translate(${x + size * .04} ${y + size * .04}) scale(${size * .92 / 1024}) translate(0 900) scale(1 -1)`;
 
-export type HanziMap = ReadonlyMap<string, Hanzi | null>;
-function glyphsOf(shapes: readonly ProseShape[], out: Set<string>) {
-  for (const s of shapes) if (s.k === 'glyph') out.add(s.ch);
-}
-/** 一题里按笔画画的字。取不到就用楷体字代替 */
-export function useHanzi(f: BookProse | undefined): HanziMap {
-  const [, refresh] = useReducer(n => n + 1, 0);
-  const chars = useMemo(() => {
+/** 一题里的楷体字，打开时一起备好 */
+export function useHanzi(f: BookProse): HanziMap {
+  return useGlyphs(useMemo(() => {
     const out = new Set<string>();
-    if (!f) return out;
-    for (const part of Object.values(f.parts ?? {})) glyphsOf(part, out);
-    for (const v of [f.map, f.task, ...f.boards]) if (v) for (const p of [v.wide, v.tall]) if (p) glyphsOf(p.art, out);
-    return out;
-  }, [f]);
-  const map = useRef(new Map<string, Hanzi | null>());
-  useEffect(() => {
-    let live = true;
-    for (const ch of chars) if (!map.current.has(ch)) void hanziOf(ch).then(d => { map.current.set(ch, d); if (live) refresh(); });
-    return () => { live = false; };
-  }, [chars]);
-  return map.current;
+    const add = (shapes: readonly ProseShape[]) => {
+      for (const s of shapes) {
+        if (s.k === 'glyph') out.add(s.ch);
+        else if (s.k === 'text' && s.face !== 'sans') for (const ch of s.s) out.add(ch);
+      }
+    };
+    for (const part of Object.values(f.parts ?? {})) add(part);
+    for (const v of [f.task, f.map, ...f.boards]) if (v) for (const p of [v.wide, v.tall]) if (p) add(p.art);
+    return [...out].join('');
+  }, [f]));
 }
 
 /** 竖着拿时用竖排的一幅，没有就用横排的，并给出它的实际大小。按窗口看，免得新旧两张板书一横一竖。 */
@@ -104,8 +95,9 @@ function Text({ s, a }: { s: Extract<ProseShape, { k: 'text' }>; a: Art }) {
   if (s.face === 'sans' && !s.gap && !s.dots) return <text x={x} y={y} fontSize={size} fontFamily={SANS} fontWeight={s.bold ? 700 : 500}
     fill={s.color ?? INK} textAnchor={s.align ?? 'middle'}>{s.s}</text>;
   const step = size * (s.gap ?? 1.08), start = s.align === 'start' ? x + size / 2 : x - step * (chars.length - 1) / 2;
-  return <g fontSize={size} fontFamily={s.face === 'sans' ? SANS : KAI} fontWeight={s.bold ? 700 : 400} textAnchor="middle">
-    {chars.map((ch, i) => <text key={i} x={start + i * step} y={y} fill={color(i)}>{ch}</text>)}
+  return <g fontSize={size} fontFamily={SANS} fontWeight={s.bold ? 700 : 400} textAnchor="middle">
+    {chars.map((ch, i) => s.face === 'sans' ? <text key={i} x={start + i * step} y={y} fill={color(i)}>{ch}</text>
+      : <HanziChar key={i} ch={ch} data={a.hanzi.get(ch)} x={start + i * step} y={y} size={size} fill={color(i)} bold={s.bold}/>)}
     {s.dots?.map(i => <circle key={i} cx={start + i * step} cy={y + size * .3} r={Math.max(2, size * .05)} fill={INK}/>)}
   </g>;
 }
@@ -113,7 +105,7 @@ function Text({ s, a }: { s: Extract<ProseShape, { k: 'text' }>; a: Art }) {
 function Glyph({ s, a }: { s: Extract<ProseShape, { k: 'glyph' }>; a: Art }) {
   const clip = useId(), data = a.hanzi.get(s.ch), color = s.color ?? INK;
   const [x, y] = s.at;
-  if (data === null) return <text x={x + s.size / 2} y={y + s.size * .86} fontSize={s.size * .94} fontFamily={KAI} textAnchor="middle" fill={color}>{s.ch}</text>;
+  if (data === null) return <HanziChar ch={s.ch} data={null} x={x + s.size / 2} y={y + s.size * .86} size={s.size * .94} fill={color}/>;
   if (!data) return null;
   const done = !!s.lit && a.scene.done.has(s.lit.step);
   const tracing = !!s.name && a.tracing === s.name && !done, stroke = a.scene.stroke ?? 0;
@@ -122,7 +114,7 @@ function Glyph({ s, a }: { s: Extract<ProseShape, { k: 'glyph' }>; a: Art }) {
     return n < 0 ? color : done || (tracing && n < stroke) ? LIT : tracing ? PALE : color;
   };
   const now = tracing ? s.lit!.strokes[stroke] : undefined;
-  return <g transform={glyphTransform(s.at, s.size)} role="img" aria-label={s.ch}>
+  return <g transform={hanziTransform(x + s.size * .04, y + s.size * .04, s.size * .92)} role="img" aria-label={s.ch}>
     {data.strokes.map((d, i) => <path key={i} d={d} fill={fill(i)}/>)}
     {now !== undefined && data.medians[now] && a.scene.at > 0 && <>
       <clipPath id={clip}><path d={data.strokes[now]}/></clipPath>

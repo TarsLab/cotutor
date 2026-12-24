@@ -6,7 +6,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { proseSteps, type BookProse } from '../../schema/index.ts';
 import type { GridVoice, VoiceClip } from './book-grid-voice.ts';
 import { GuideRoll } from './book-guide-roll.tsx';
-import { ProseBoard, ProseMap, type HanziMap } from './book-prose-picture.tsx';
+import { ProseBoard, ProseMap } from './book-prose-picture.tsx';
+import type { HanziMap } from './hanzi.tsx';
 import './book-page-guide.css';
 import './book-paper.css';
 import './book-lesson-guide.css';

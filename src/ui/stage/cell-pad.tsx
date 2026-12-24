@@ -9,6 +9,7 @@
  */
 import { forwardRef, useRef, useState } from 'react';
 import { CELL_UNIT, LESSON_CELL_STROKES, LESSON_INK_POINTS } from '../../schema/index.ts';
+import { HanziInCell, hanziOf, hanziTransform, useGlyphs, type Hanzi } from './hanzi.tsx';
 
 /** 孩子写字的铅笔色(谁画的一眼分得出:写进格子的字是铅笔灰,不是记号的蓝) */
 export const WRITE_INK = '#4a5260';
@@ -38,13 +39,6 @@ const U = CELL_UNIT;
 /** 笔顺:一笔写多久、下一笔晚多少(毫秒;同 stage.css 的 .cp-run) */
 const STROKE_MS = 650;
 
-/** 一个字的笔顺(hanzi-writer 的数据:1024 见方、y 向上;strokes 每笔轮廓,medians 每笔中线);没有 = null。同一个字只取一次 */
-export interface Hanzi { strokes: string[]; medians: number[][][] }
-const hanzi = new Map<string, Promise<Hanzi | null>>();
-export const hanziOf = (ch: string): Promise<Hanzi | null> => {
-  if (!hanzi.has(ch)) hanzi.set(ch, fetch(`/api/kid/tianzige/${encodeURIComponent(ch)}`).then((r) => (r.ok ? (r.json() as Promise<Hanzi>) : null)).catch(() => null));
-  return hanzi.get(ch)!;
-};
 const pathD = (pts: readonly [number, number][]): string => (pts.length === 1 ? `M${pts[0][0]} ${pts[0][1]}l0.1 0` : pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(''));
 
 /** 田字格的线:外框实线、中线虚线(同听写页);填空只有外框 */
@@ -72,6 +66,7 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
   const box = useRef<SVGSVGElement>(null);
   /** 笔顺:数据、第几次写(换 key 重放)、孩子落了笔就淡下去 */
   const [demo, setDemo] = useState<{ hz: Hanzi; n: number; faint: boolean } | null>(null);
+  const glyphs = useGlyphs(model ?? '');
   const uid = useRef(`cp${Math.random().toString(36).slice(2, 8)}`).current;
   const play = (): void => { if (model) void hanziOf(model).then((hz) => { if (hz) setDemo((d) => ({ hz, n: (d?.n ?? 0) + 1, faint: false })); }); };
 
@@ -120,16 +115,16 @@ export const CellPad = forwardRef<HTMLDivElement, CellPadProps>(function CellPad
         <div className="bk-pad-model" role="button" tabIndex={0} aria-label={`看「${model}」的笔顺`} onClick={play} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') play(); }}>
           <svg viewBox={`0 0 ${U} ${U}`}>
             <Grid w={U} h={U} />
-            <text x={U / 2} y={U * 0.8} textAnchor="middle" fontSize={U * 0.78}>{model}</text>
+            <HanziInCell ch={model} data={glyphs.get(model)} side={U} fill="#2b2b2b" />
           </svg>
           <span>范字</span>
         </div>
       ) : null}
       <svg className="bk-pad-grid" ref={box} viewBox={`0 0 ${VW} ${VH}`} style={sizeCss} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <Grid w={VW} h={VH} plain={blank} />
-        {trace && model ? <text className="cp-trace" x={U / 2} y={U * 0.8} textAnchor="middle" fontSize={U * 0.78}>{model}</text> : null}
+        {trace && model ? <HanziInCell ch={model} data={glyphs.get(model)} side={U} fill="#f6c2c5" /> : null}
         {demo ? (
-          <g key={demo.n} className={`cp-demo${demo.faint ? ' cp-faint' : ''}`} transform={`scale(${VW / 1024}) translate(0 900) scale(1 -1)`}>
+          <g key={demo.n} className={`cp-demo${demo.faint ? ' cp-faint' : ''}`} transform={hanziTransform(0, 0, VW)}>
             <defs>{demo.hz.strokes.map((d, i) => <clipPath key={i} id={`${uid}-${demo.n}-${i}`}><path d={d} /></clipPath>)}</defs>
             {demo.hz.strokes.map((d, i) => <path key={`g${i}`} className="cp-ghost" d={d} />)}
             {demo.hz.medians.map((m, i) => <path key={`m${i}`} className="cp-run" d={`M${m.map((q) => `${q[0]} ${q[1]}`).join(' L')}`} pathLength={1} clipPath={`url(#${uid}-${demo.n}-${i})`} style={{ animationDelay: `${i * STROKE_MS}ms` }} />)}

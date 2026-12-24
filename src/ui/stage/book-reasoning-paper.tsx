@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { BookInk } from '../../schema/index.ts';
 import type { ReasoningPlan, WordPlan } from '../../schema/book-activity.ts';
 import type { ReviewQuestion } from '../../schema/book-review.ts';
-import { posterConditions } from '../../schema/book-reasoning.ts';
+import { factStart, posterConditions } from '../../schema/book-reasoning.ts';
 import { fingerTip, pairFactor } from '../../schema/book-reasoning-steps.ts';
 import { wordWork } from '../../schema/book-word-steps.ts';
 import { decodeOral, encodeOral, questionUnit, type OpenAnswers } from '../../schema/book-squares.ts';
@@ -44,7 +44,7 @@ function WordGiven({ model, numbers: [a, b, c] }: WordPlan) {
 }
 
 // 独立游戏里十个落点同样大小。折下后还可以点其他手指，不着色提示对错。
-function Fingers({ ids, at, change, disabled, field }: Props) {
+function Fingers({ ids, at, change, disabled, field, target }: Props & { target: number }) {
   const folded = at(ids[0])[0]?.[0]?.[0] ?? 0;
   return <div className="bk-finger-game">
     <div className="bk-hands">
@@ -59,7 +59,7 @@ function Fingers({ ids, at, change, disabled, field }: Props) {
           onClick={() => change(ids[0], folded === i + 1 ? [] : [[[i + 1, 0]]])}/>;
       })}
     </div>
-    <div><span>点手指表示六九</span><div className="bk-reason-line"><span>6 × 9 ＝</span>{field(1)}</div></div>
+    <div><span>点手指表示{factStart(target, 9)}</span><div className="bk-reason-line"><span>{target} × 9 ＝</span>{field(1)}</div></div>
   </div>;
 }
 
@@ -78,7 +78,7 @@ export function Pose({ group, at, ids, change, disabled, field, openAnswer, plan
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
     onChange={e => change(ids[0], encodeOral(e.target.value))}/>;
   return <div className="bk-pose">
-    {plan?.layout === 'reasoning' ? <div>{'（' + (group + 1) + '）' + posterConditions[group]}</div> : <div>{label ?? '我的问题'}</div>}
+    {plan?.layout === 'reasoning' && plan.task === 'pose' ? <div>{'（' + (group + 1) + '）' + posterConditions(plan.poster)[group]}</div> : <div>{label ?? '我的问题'}</div>}
     <div className="bk-reason-line">
       {!text && field(0)}
       {!manual && (long ? <label className="bk-oral-block">
@@ -137,14 +137,14 @@ export function ReasoningTask(props: Props) {
   if (plan.layout === 'word') return <div className="bk-word-given"><WordGiven {...plan}/></div>;
   switch (plan.task) {
     case 'relay': return <div className="bk-reason-line bk-relay">
-      <span>{group ? '七九' : '五九'}</span>{field(0)}
+      <span>{factStart(plan.relay.targets[group], plan.relay.factor)}</span>{field(0)}
     </div>;
     case 'pairs': return <div className="bk-pair-facts">
       {[0, 2, 4, 6].map(i => <div key={i}>{[i, i + 1].map(j =>
         <div key={j} className="bk-reason-line"><span>{pairFactor(j)} × 9 ＝</span>{field(j)}</div>
       )}</div>)}
     </div>;
-    case 'fingers': return <Fingers {...props}/>;
+    case 'fingers': return <Fingers {...props} target={plan.fingers.target}/>;
     case 'intervals': return <>{illustrate()}<div className="bk-lesson-equation">
       {field(0)}<span>×</span>{field(1)}<span>＝</span>{field(2)}<span>（</span>{field(3)}<span>）</span>
     </div></>;

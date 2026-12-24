@@ -2,13 +2,34 @@
  * 口诀、方阵与两步应用题共用题内起点。舞台和审稿用同一套手势。
  * 只在跟学出现的算式不写入孩子答卷。换口诀再试和照原题作答的帮助记录分开计算。
  */
+import type { Fingers, Poster, Relay } from './book-reasoning.ts';
 import type { ReasoningPlan } from './book-activity.ts';
 import { layout, type LessonLayout } from './book-lesson-layout.ts';
 import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
-export type ReasoningPicture = { kind: 'reasoning'; task: ReasoningPlan['task']; index: number };
-export const relayY = (row: number) => 54 + row * 76;
+export type ReasoningPicture = { kind: 'reasoning'; index: number } & (
+  | { task: 'relay'; relay: Relay }
+  | { task: 'fingers'; fingers: Fingers }
+  | { task: 'pose'; poster: Poster }
+  | { task: Exclude<ReasoningPlan['task'], 'relay' | 'fingers' | 'pose'> }
+);
+
+export function relayLayout({ factor, rows }: Relay) {
+  const pitch = Math.min(76, 266 / (rows - 1));
+  const x = (i: number, width = 42) => 244 + (i - (factor - 1) / 2) * width;
+  const y = (i: number) => 168 + (i - (rows - 1) / 2) * pitch;
+  return { x, y, pitch };
+}
+
+export function posterLayout(p: Poster, index: number) {
+  const rows = index ? p.newRows : p.rows, total = p.rows * p.cols, cols = total / rows;
+  const dx = Math.min(60, 384 / (cols - 1)), dy = Math.min(68, 245 / (rows - 1));
+  const cx = index ? 222 : 244, cy = index ? 169.5 : 164;
+  const x = (i: number) => cx + (i - (cols - 1) / 2) * dx;
+  const y = (i: number) => cy + (i - (rows - 1) / 2) * dy;
+  return { rows, cols, total, x, y, cx, dy };
+}
 export const pairFactor = (i: number) => i % 2 ? 9 - Math.floor(i / 2) : 2 + i / 2;
 export const pairSlot = (i: number): Point => [109 + Math.floor(i / 2) * 194, 46 + i % 2 * 72];
 export const rodX = (n: number, i: number) => 400 + (i - (n - 1) / 2) * 78;
@@ -29,20 +50,27 @@ export function fingerTip(n: number): Point {
   return [n <= 5 ? x : 800 - x, [142, 79, 49, 69, 106][i]];
 }
 
-export function reasoningLayoutSteps({ task }: ReasoningPlan, index: number): LessonLayout {
-  const plan = layout({ kind: 'reasoning', task, index });
+export function reasoningLayoutSteps(p: ReasoningPlan, index: number): LessonLayout {
+  const { task } = p;
+  const data = task === 'relay' ? { task, relay: p.relay }
+    : task === 'pose' ? { task, poster: p.poster }
+    : task === 'fingers' ? { task, fingers: p.fingers } : { task };
+  const plan = layout({ kind: 'reasoning', index, ...data });
   const { add, show } = plan;
   switch (task) {
-    case 'relay':
+    case 'relay': {
+      const { x, y } = relayLayout(p.relay);
+      const last = p.relay.rows - 1;
       if (!index) {
-        add('count', swipe([76, relayY(0)], [412, relayY(0)]));
-        add('group', swipe([244, relayY(0)], [244, relayY(2)]));
+        add('count', swipe([x(0), y(0)], [x(p.relay.factor - 1), y(0)]));
+        add('group', swipe([244, y(0)], [244, y(last - 1)]));
       } else {
-        add('move', drag([604, relayY(3)], [244, relayY(3)]));
+        add('move', drag([604, y(last)], [244, y(last)]));
         add('fact', tap(611, 174));
       }
       show(2);
       break;
+    }
     case 'pairs': {
       const n = pairFactor(index), x = rodX(n, 0);
       add('count', swipe([x, 184], [x, 312]));
@@ -51,10 +79,10 @@ export function reasoningLayoutSteps({ task }: ReasoningPlan, index: number): Le
       break;
     }
     case 'fingers': {
-      const n = index + 1;
+      const n = p.fingers.examples[index];
       add('move', tap(...fingerTip(n)));
       add('count', swipe(fingerTip(n + 1), fingerTip(10)));
-      if (n === 3) add('move', tap(...fingerTip(4)));
+      if (index === 2) add('move', tap(...fingerTip(p.fingers.examples[3])));
       show(2);
       break;
     }
@@ -64,17 +92,19 @@ export function reasoningLayoutSteps({ task }: ReasoningPlan, index: number): Le
       add('multiply', tap(400, 286));
       show();
       break;
-    case 'pose':
+    case 'pose': {
+      const { x, y, cx, cols, rows } = posterLayout(p.poster, index);
       if (!index) {
-        add('count', swipe([52, 62], [436, 62]));
-        add('group', swipe([244, 62], [244, 266]));
+        add('count', swipe([x(0), y(0)], [x(cols - 1), y(0)]));
+        add('group', swipe([cx, y(0)], [cx, y(rows - 1)]));
         add('multiply', tap(626, 180));
       } else {
-        add('group', swipe([222, 47], [222, 292]));
-        add('count', swipe([72, 47], [372, 47]));
+        add('group', swipe([cx, y(0)], [cx, y(rows - 1)]));
+        add('count', swipe([x(0), y(0)], [x(cols - 1), y(0)]));
       }
       show(2);
       break;
+    }
     case 'compare':
       if (!index) {
         add('count', swipe([94, 95], [94, 311]));

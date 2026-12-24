@@ -2,6 +2,8 @@
  * 讲稿、书写和批改共用的作答顺序。独立练习可以换一个例子，可以在原书横线旁
  * 补一处答数，也可以另附整张答卷。这里只描述孩子要做什么，不保存标准答案。
  */
+import type { BookExplanation } from './book-explanation.ts';
+import { multiplicationFact, product, quotient } from './book-lesson-story.ts';
 import type { ZoneRegion } from './zones.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { sharingLayouts } from './book-sharing-tasks.ts';
@@ -12,11 +14,66 @@ import type { GuideActivity } from './book-activity-source.ts';
 export const tasks = ['relay', 'pairs', 'fingers', 'intervals', 'pose', 'compare', 'price', 'patterns', 'transfer'] as const;
 export type ReasoningTask = typeof tasks[number];
 export type ResponseKind = 'digits' | 'unit' | 'equation' | 'question' | 'finger';
-// 舞台印在问题前的条件也要随卷给批改老师。单交第二问时仍按原题编号取。
-export const posterConditions = [
-  '要张贴一些书法作品，如果每行贴 9 张，可以贴 4 行。',
-  '要张贴 36 张书法作品，如果贴 6 行，',
-];
+type Source = Extract<GuideActivity, { layout: 'reasoning' }>;
+export type Poster = NonNullable<Source['poster']>;
+export type Relay = NonNullable<Source['relay']>;
+export type Fingers = NonNullable<Source['fingers']>;
+
+// 两问共用同一批作品。第二问换排法，原题、教具和批改都由给出的行列换算。
+export function posterConditions({ rows, cols, newRows }: Poster) {
+  return [
+    '要张贴一些书法作品，如果每行贴 ' + cols + ' 张，可以贴 ' + rows + ' 行。',
+    '要张贴 ' + rows * cols + ' 张书法作品，如果贴 ' + newRows + ' 行，',
+  ];
+}
+export const factStart = (a: number, b: number) => multiplicationFact(a, b).slice(0, 2);
+
+// 独立练习必须换题。跟学稿只核对示范板书，不从其中推测孩子要接的口诀或弯下的手指。
+export function publicReasoning(a: Source, script: BookExplanation) {
+  const { relay, fingers, poster } = a;
+  if ((a.task === 'relay') !== !!relay || (a.task === 'fingers') !== !!fingers || (a.task === 'pose') !== !!poster) return;
+  const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
+  function demos(rows: string[][]) {
+    const entries = script.follow?.entries;
+    return !entries || (entries.length === rows.length && entries.every((e, i) => {
+      const lines = e.kind === 'lesson' ? e.frames.flatMap(f => f.demo ?? []) : [];
+      return lines.length === rows[i].length && lines.every((s, j) => compact(s) === compact(rows[i][j]));
+    }));
+  }
+  if (a.task === 'relay') {
+    if (!relay) return;
+    const { rows, factor, targets } = relay;
+    const values = [rows - 1, rows, ...targets];
+    if (new Set(values).size !== values.length || values.some(n => n > factor || n * factor < 10) ||
+        !demos([rows - 1, rows].map(n => [multiplicationFact(n, factor), product(n, factor)]))) return;
+    return { ...a, task: a.task, relay };
+  }
+  if (a.task === 'fingers') {
+    if (!fingers) return;
+    const { examples, target } = fingers;
+    if (examples.slice(0, 3).some(n => n === 9) || new Set([...examples, target]).size !== 5 ||
+        !demos([...examples.slice(0, 2).map(n => [multiplicationFact(n, 9), product(n, 9)]),
+          examples.slice(2).map(n => product(n, 9))])) return;
+    return { ...a, task: a.task, fingers };
+  }
+  if (a.task === 'pose') {
+    if (!poster) return;
+    const { rows, cols, newRows } = poster;
+    const total = rows * cols, each = total / newRows;
+    if (Math.min(rows, cols, newRows, each) < 2 || rows === newRows || !Number.isInteger(each) || each > 9) return;
+    const lines = [product(cols, rows), quotient(total, newRows)].map(s => s + '（张）');
+    const board = script.methods[0].steps.flatMap(s => s.paper ?? []);
+    if (board.length !== 2 || board.some((s, i) => compact(s) !== compact(lines[i]))) return;
+    if (script.follow && !script.follow.entries.every((e, i) => {
+      const values = e.kind === 'lesson' ? e.frames.flatMap(f => f.demo ?? []) : [];
+      return i < lines.length && values.length === 2 && compact(values[0]) === compact(lines[i]) &&
+        values[1].match(/\d+/g)?.join() === String(i ? each : total);
+    })) return;
+    return { ...a, task: a.task, poster };
+  }
+  return { ...a, task: a.task };
+}
+
 type Assignment = {
   groups: number; row: ResponseKind[]; starts: number;
   paper: 'extra' | 'printed' | 'mixed'; whole: boolean;

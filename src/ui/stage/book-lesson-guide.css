@@ -72,8 +72,8 @@
   font:600 clamp(17px,2.4vw,30px)/1.4 -apple-system,sans-serif; color:#183e48;
 }
 .bk-roll-past .bk-lesson-answer > span,.bk-roll-past .bk-lesson-answer path { animation:none; }
-.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-past { height:46%; }
-.bk-lesson-guide[data-zone="80-1.5"] .bk-roll-current:not(:only-child) { height:54%; }
+.bk-lesson-guide[data-task="patterns"] .bk-roll-past { height:46%; }
+.bk-lesson-guide[data-task="patterns"] .bk-roll-current:not(:only-child) { height:54%; }
 .bk-lesson-guide .bk-page-art.bk-chess {
   display:grid; grid-template-columns:46% 54%; grid-template-rows:minmax(0,1fr);
   align-items:center; justify-items:center; gap:0; height:100%; width:min(100%,970px); padding:1vh 0;
@@ -112,8 +112,8 @@
   .bk-lesson-guide .bk-roll-fact .bk-lesson-answer { font-size:clamp(12px,3.6vw,18px); }
 }
 /* 同屏一张已讲完的板书和一张正在动手的题图。旧板书的行数不依赖新一问。 */
-.bk-lesson-guide:not([data-cumulative]):not([data-zone="80-1.5"]) .bk-roll-past { height:32%; }
-.bk-lesson-guide:not([data-cumulative]):not([data-zone="80-1.5"]) .bk-roll-current:not(:only-child) { height:68%; }
+.bk-lesson-guide:not([data-cumulative]):not([data-task="patterns"]) .bk-roll-past { height:32%; }
+.bk-lesson-guide:not([data-cumulative]):not([data-task="patterns"]) .bk-roll-current:not(:only-child) { height:68%; }
 .bk-roll-row {
   display:grid; width:min(96%,1040px); height:94%; grid-template-columns:48% 52%;
   grid-template-rows:minmax(0,1fr); align-items:center; text-align:center;

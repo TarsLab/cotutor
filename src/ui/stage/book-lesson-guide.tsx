@@ -156,11 +156,12 @@ export function LessonGuide({ zone, start, voice, script, onProgress, onClose, o
   }
   return <section data-roll data-cumulative={cumulative || undefined} className="bk-page-guide bk-lesson-guide bk-answer-paper" aria-label="跟老师做"
     data-green-line={greenLine} data-zone={zone} data-start={start} data-demo={frame.demo ? ready ? 'ready' : 'show' : undefined}
-    data-demo-lines={frames.at(-1)?.demo?.length} data-model={frame.picture.kind}
+    data-demo-lines={frames.at(-1)?.demo?.length} data-model={picture.kind}
+    data-task={'task' in picture ? picture.task : undefined}
     data-phase={frame.phase} data-step={frame.step} data-paused={paused}
     onPointerDownCapture={() => voice.unlock()} onTouchEndCapture={() => voice.unlock()}
     onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop}>
-    <div className="bk-roll-heading">{zone === '75-1' ? frame.title : lessonHeading(zone)}</div>
+    <div className="bk-roll-heading">{picture.kind === 'multiples' && picture.motif === 'petals' ? frame.title : lessonHeading(zone)}</div>
     <GuideRoll current={start} voice={voice} past={boards} onReview={onReview}
       overview={overview && overview.picture.kind === 'multiples' &&
         <svg viewBox="0 0 800 244" textAnchor="middle" aria-label={overview.picture.motif === 'tangram' ? '已讲过的拼图和表格' : '已讲过的花朵和数轴'}>

@@ -3,19 +3,24 @@
  * 固定题识图只照抄，开放题另走整卷批改。家庭服务先核对题意与算式，再核对计算、单位和答数，不凭一个相同的得数通过整组。
  */
 import type { ReasoningPlan } from '../../schema/book-activity.ts';
-import { printedCells, type ReasoningTask } from '../../schema/book-reasoning.ts';
+import { printedCells } from '../../schema/book-reasoning.ts';
 import type { PaperVerdict } from '../../schema/book-squares.ts';
 import { evaluate } from './book-calculation.ts';
 export { evaluate } from './book-calculation.ts';
 
 /** 仅供服务端校验示范和生成凭据。多解题列出一种成立的写法。 */
-function examples(task: ReasoningTask): string[][] {
-  switch (task) {
-    case 'relay': return [5, 7].map(n => [String(n * 9)]);
+function examples(plan: ReasoningPlan, writes: { at: string; text: string }[]): string[][] {
+  switch (plan.task) {
+    case 'relay': return plan.relay.targets.map(n => [String(n * plan.relay.factor)]);
     case 'pairs': return [[2, 3, 4, 5].flatMap(n => [String(n * 9), String((11 - n) * 9)])];
-    case 'fingers': return [['6', '54']];
+    case 'fingers': return [[String(plan.fingers.target), String(plan.fingers.target * 9)]];
     case 'intervals': return [['5', '9', '45', '米']];
-    case 'pose': return [['共贴多少张', '36'], ['平均每行贴几张', '6']];
+    case 'pose': {
+      const { rows, cols, newRows } = plan.poster;
+      // 问句由题稿示范，换一种问法不改变讲解用的总张数和每行张数。
+      return plan.groups.map(([question], i) =>
+        [writes.find(w => w.at === question)?.text.trim() ?? '', String(i ? rows * cols / newRows : rows * cols)]);
+    }
     case 'compare': return [['9×7=63', '63+7=70', '63', '70']];
     case 'price': return [['9×9+9=90', '90']];
     case 'patterns': return Array.from({ length: 7 }, (_, i) => {
@@ -27,8 +32,8 @@ function examples(task: ReasoningTask): string[][] {
 }
 
 export function reasoningAnswers(plan: ReasoningPlan, writes: { at: string; text: string }[]) {
-  const samples = examples(plan.task).flat(), ids = plan.groups.flat(), printed = printedCells(plan);
-  if (samples.length !== ids.length || printed.length !== writes.length ||
+  const samples = examples(plan, writes).flat(), ids = plan.groups.flat(), printed = printedCells(plan);
+  if (samples.length !== ids.length || samples.some(s => !s) || printed.length !== writes.length ||
       printed.some(id => writes.find(w => w.at === id)?.text !== samples[ids.indexOf(id)])) return;
   return new Map(ids.map((id, i) => [plan.page + '.' + id, samples[i]]));
 }
@@ -82,12 +87,12 @@ export function rowChecks(cells: string[], raw: (string | undefined)[]) {
   return { values, verdicts, expect, formula, finish };
 }
 
-export function checkReasoning(task: ReasoningTask, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
+export function checkReasoning(plan: ReasoningPlan, index: number, cells: string[], raw: (string | undefined)[]): RowResult {
   const { values, verdicts, expect, formula, finish } = rowChecks(cells, raw);
-  switch (task) {
+  switch (plan.task) {
     case 'fingers':
-      expect(0, 6, 'retry');
-      expect(1, 54, 'retry');
+      expect(0, plan.fingers.target, 'retry');
+      expect(1, plan.fingers.target * 9, 'retry');
       break;
     case 'intervals': {
       const reversed = values[0] === '9' || values[1] === '5';

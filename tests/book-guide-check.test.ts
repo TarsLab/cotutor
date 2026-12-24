@@ -67,6 +67,14 @@ assert.equal(checkGuideRelease(pack), '0.6.4');
 assert.throws(() => checkGuideRelease(pack, '0.6.3'), /播放器版本/);
 for (const question of questions) {
   const a = question.teacher!.activity!;
+  if (a.layout === 'reasoning') { delete a.relay; delete a.fingers; delete a.poster; }
+}
+c.revision = 40;
+assert.throws(local, /第 40 版起须在题稿中给齐/);
+c.revision = 39;
+assert.equal(local().dynamic, false);
+for (const question of questions) {
+  const a = question.teacher!.activity!;
   if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') delete a.picture;
   if (a.layout === 'meaning') { delete a.rows; delete a.cols; }
   if (a.layout === 'missing') delete a.equations;

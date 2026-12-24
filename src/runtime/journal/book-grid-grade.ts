@@ -445,7 +445,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
         if (word) return checkWord(word, group, values);
         if (reasoning) {
           const index = reasoning.groups.findIndex(g => reasoning.page + '.' + g[0] === group[0]);
-          return checkReasoning(reasoning.task, index, group, values);
+          return checkReasoning(reasoning, index, group, values);
         }
         if (values.includes('?')) return { verdict: 'unclear' };
         return { verdict: correctRow(rule.zone, values, group.map(id => rule.answers.get(id)!)) ? 'correct' : 'retry' };
@@ -539,7 +539,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       if (word) return checkWord(word, rows[0], rows[0].map(id => id === cell ? digits : undefined)).verdict;
       if (!reasoning) return matchesWritten(rule, cell, digits) ? 'correct' : 'retry';
       const i = rows.findIndex(group => group.includes(cell));
-      return checkReasoning(reasoning.task, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
+      return checkReasoning(reasoning, i, rows[i], rows[i].map(id => id === cell ? digits : undefined)).verdict;
     };
     const reads = await Promise.all(todo.map(async r => {
       const reading = checking.get(r.key)!;

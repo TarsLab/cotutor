@@ -4,10 +4,10 @@
  */
 import { z } from 'zod';
 import { count, num } from '../../schema/book-lesson-story.ts';
-import { hasQuestionPair, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
+import { hasQuestionPair, reasoningPlan, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
 import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustration.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
-import { posterConditions } from '../../schema/book-reasoning.ts';
+import { posterConditions, type Poster } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
 import type { Look } from '../../scenes/look.ts';
 import type { AnswerSheet } from './book-hand-in.ts';
@@ -17,23 +17,26 @@ type Group = { index: number; cells: string[]; question: string };
 export type OpenProblem = {
   format: 'product' | 'number' | 'question';
   cake?: CakeDiagram;
+  poster?: Poster;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
   /** 同一量词可对应多个所求量时，结合题面确定本问的单位组。 */
   unitIndex?: (question: string, expression: string, unit: string) => number;
   /** 仅当题意、单位和用数与原题相符时，才采用识图给出的列式。 */
   matches?: (question: string, expression: string, unit: string, index: number) => boolean;
 };
-const problems = new Map<string, OpenProblem>([
-  ['80-1.2', {
-    format: 'number',
-    stems: posterConditions.map(stem => stem.replaceAll(' ', '')),
-    given: [[9, 4, 36], [36, 6]],
+function posterProblem(poster: Poster): OpenProblem {
+  const { rows, cols, newRows } = poster, total = rows * cols;
+  return {
+    format: 'number', poster,
+    stems: posterConditions(poster).map(stem => stem.replaceAll(' ', '')),
+    given: [[cols, rows, total], [total, newRows, total / newRows]],
     units: [['张', '幅', '件'], ['行', '排']],
     rules: '口头提出问题，并解答。各小题独立。boxes依次为问题和答数。只需手写答数，单位可省。' +
       '作品总数不变时可以换排法，如改每行张数求行数，也能问部分行数的张数。问每行几张按平均分理解。' +
       '只给总数和行数，另问某几行共几张，须说明每行同样多。按实际所问选单位，不要沿用印刷单位。',
-  }],
-]);
+  };
+}
+
 function cakeProblem(cake: CakeDiagram): OpenProblem {
   const { groups, berries, slices } = cake;
   return {
@@ -76,7 +79,9 @@ function openProblem(zone: string) {
   if (plan?.task === 'cake') return cakeProblem(plan.diagram);
   if (practicePlan(zone)?.task === 'factsLife') return life;
   if (practicePlan(zone)?.task === 'poultry') return poultry;
-  return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);
+  const reasoning = reasoningPlan(zone);
+  if (reasoning?.task === 'pose') return posterProblem(reasoning.poster);
+  if (reviewPlan(zone)?.task === 'cube') return cube;
 }
 export function openFormat(zone: string) {
   const kind = relationPlan(zone)?.model.kind;
@@ -248,11 +253,15 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
     return fail('unit', problem === life ? '看看生活题的答句，单位要用“' + unit + '”。' : '你问的是' + what + '，再看一看答句里的单位。');
   if (row.verdict !== 'correct') return unavailable();
 
-  const grouped = /^(?:36|9×4|4×9)÷(\d+)$/.exec(expr.replace(/[()]/g, ''));
   let detail = '按你的问题算，' + expr + '＝' + value + '（' + unit + '）';
   if (count) detail = count.cakes + '个蛋糕，每个' + (kind ? '数' : '有') + count.each + unit + (kind ? '' : '草莓') + '，一共' + value + unit;
-  else if (grouped && !problem.quantities && problem !== life) detail = kind ? '一共36张，每' + unit + '贴' + grouped[1] + '张，能贴' + value + unit
-    : '36' + unit + '平均分成' + grouped[1] + '行，每行' + value + unit;
+  else if (problem.poster) {
+    const { rows, cols } = problem.poster, total = rows * cols;
+    const [left, divisor, ...rest] = expr.replace(/[()]/g, '').split('÷');
+    if (!rest.length && /^\d+$/.test(divisor) && [String(total), cols + '×' + rows, rows + '×' + cols].includes(left))
+      detail = kind ? '一共' + total + '张，每' + unit + '贴' + divisor + '张，能贴' + value + unit
+        : total + unit + '平均分成' + divisor + '行，每行' + value + unit;
+  }
   return { verdict: 'correct', ...display, value, reason: detail + '。' };
 }
 

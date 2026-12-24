@@ -1,6 +1,6 @@
 {
   "v": 4,
-  "sha256": "775e57b62400ef79cb2486cb7d958dbc7be9b565d4e9ee673eb28e79694207a3",
+  "sha256": "82ac2efdae13052115f548bfc904a5b5e729fb66d0b29945a4f385d60b0ef449",
   "content": {
     "source": {
       "sha256": "b7c84671803bec668a9f581185780f2295e7fca32f0ed5147854477d1aca0f98",
@@ -8,7 +8,7 @@
       "pages": 107
     },
     "extractor": 20,
-    "revision": 39,
+    "revision": 40,
     "layout": "math",
     "toc": [
       5
@@ -12566,7 +12566,8 @@
                     "heading": "对口诀，记口诀。",
                     "badge": "1",
                     "layout": "reasoning",
-                    "task": "relay"
+                    "task": "relay",
+                    "relay": {"factor": 9, "rows": 4, "targets": [5, 7]}
                   },
                   "feedback": {
                     "complete": "接九的口诀时，每添一组，得数就多九。",
@@ -13754,7 +13755,8 @@
                 "heading": "用双手表示九的乘法口诀。",
                 "badge": "★",
                 "layout": "reasoning",
-                "task": "fingers"
+                "task": "fingers",
+                "fingers": {"examples": [1, 2, 3, 4], "target": 6}
               },
               "feedback": {
                 "complete": "弯下的手指往右移一位，左边多一个十，右边少一个一，合起来就多了九。",
@@ -16808,7 +16810,8 @@
                     "heading": "口头提出问题，并解答。",
                     "badge": "6",
                     "layout": "reasoning",
-                    "task": "pose"
+                    "task": "pose",
+                    "poster": {"rows": 4, "cols": 9, "newRows": 6}
                   },
                   "feedback": {
                     "complete": "问题和答数对得上，问每行几张时，我们按每行同样多来算。",

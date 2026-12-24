@@ -16,6 +16,7 @@ import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, matchExpressions, matchRhymes } from '../../schema/book-practice.ts';
 import { usesFullPaper, sharingOperation, activityPlan, divisionExamples, hasQuestionPair, answerKind, attachedCell, bookPlan, multiplesPlan, reasoningPlan } from '../../schema/book-activity.ts';
+import { factStart } from '../../schema/book-reasoning.ts';
 import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridCueCounts } from '../../schema/book-grid-voice.ts';
@@ -179,7 +180,7 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
     const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card)
       : writing && illustration?.task === 'cards' ? illustration.card.map(num).join('和') + '的卡片' : undefined;
     const topic = card ?? hit ?? method.id;
-    const task = reasoningPlan(q.id)?.task;
+    const reasoning = reasoningPlan(q.id);
     const spec = bookPlan(q.id);
     const heading = card && plan?.layout === 'game' ? undefined : spec && 'sequence' in spec ? spec.heading
       : plan?.heading ?? illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
@@ -192,8 +193,13 @@ export function squareContext(pos: BookPracticePosition, zones: readonly ZonePag
       ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(check ? [check] : []),
       '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
     if (card) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
-    if (writing && task === 'relay') teacher.push('独立接的是' + (part.start === 0 ? '五九' : '七九') + '，不要沿用示范的四九。');
-    if (writing && task === 'fingers') teacher.push('独立任务换成六九。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
+    if (writing && reasoning?.task === 'relay') {
+      const { factor, rows, targets } = reasoning.relay;
+      teacher.push('独立接的是' + factStart(targets[reasoning.starts.indexOf(part.start)], factor) +
+        '，不要沿用示范的' + factStart(rows, factor) + '。');
+    }
+    if (writing && reasoning?.task === 'fingers') teacher.push('独立任务换成' + factStart(reasoning.fingers.target, 9) +
+      '。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
     const paper = writing ? onPaper(q.id, s.cell, cells) : '';
     return { cell: !part.cells.length ? undefined : writing ? s.cell : historyCell(q.id, part.start, s.cell), where: where + paper, teacher };
   }

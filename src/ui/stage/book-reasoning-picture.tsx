@@ -3,8 +3,11 @@
  * 双手还要进入独立答卷和交卷图，轮廓只用卷面能重画的路径，数位标记只在跟学中出现。
  */
 import {
-  cabinX, chess, cupX, extraTreesX, fingerTip, pairFactor, pairSlot, passengerX, relayY, rodX, treeX, type ReasoningPicture,
+  cabinX, chess, cupX, extraTreesX, fingerTip, pairFactor, pairSlot, passengerX, posterLayout, relayLayout, rodX, treeX, type ReasoningPicture,
 } from '../../schema/book-reasoning-steps.ts';
+
+import { factStart, type Fingers as FingerTask, type Poster, type Relay as RelayTask } from '../../schema/book-reasoning.ts';
+import { multiplicationFact } from '../../schema/book-lesson-story.ts';
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ink = '#164655', jade = '#087c72', mint = '#d9f4eb', muted = '#708b99', pale = '#eaf1f6';
@@ -15,25 +18,28 @@ const lit = (t: number, n: number) => t < 0 ? 0 : 1 + Math.round(t * (n - 1));
 
 interface Scene { index: number; step: number; fraction: number }
 
-function Relay({ index, step, fraction }: Scene) {
-  const rows = index || step > 1 ? 3 : step ? 1 + Math.round(2 * Math.max(0, fraction)) : 0;
+function Relay({ index, step, fraction, relay }: Scene & { relay: RelayTask }) {
+  const { factor, rows } = relay, before = rows - 1;
+  const { x, y, pitch } = relayLayout(relay);
+  const height = Math.min(60, pitch - 4);
+  const shown = index || step > 1 ? before : step ? lit(Math.max(0, fraction), before) : 0;
+  const fact = (n: number, reveal: boolean) => reveal ? multiplicationFact(n, factor) : factStart(n, factor) + '……';
   return <>
-    {range(4).map(i => {
-      const y = relayY(i);
-      const last = i === 3, moved = !last || !index || step ? 1 : Math.max(0, fraction);
-      return <g key={i} transform={shift(0, y)}>
-        <rect x="45" y="-30" width="398" height="60" rx="22" fill={last ? '#fff7ec' : rows > i ? mint : pale}
+    {range(rows).map(i => {
+      const last = i === before, moved = !last || !index || step ? 1 : Math.max(0, fraction);
+      return <g key={i} transform={shift(0, y(i))}>
+        <rect x="45" y={-height / 2} width="398" height={height} rx={Math.min(22, height / 2)} fill={last ? '#fff7ec' : shown > i ? mint : pale}
           stroke={last ? gold : 'none'} strokeDasharray="7 5" strokeWidth="2.5"/>
         {(!last || index > 0) && <g transform={shift(360 * (1 - moved), 0)}>
-          {range(9).map(j => <circle key={j} cx={244 + (j - 4) * slide(32, 42, moved)} r="14" fill={last ? '#eb8c3b'
-            : i < rows || (!i && j < lit(fraction, 9)) ? jade : '#91adbe'}/>)}
+          {range(factor).map(j => <circle key={j} cx={x(j, slide(32, 42, moved))} r={Math.min(14, height * .4)} fill={last ? '#eb8c3b'
+            : i < shown || (!i && j < lit(fraction, factor)) ? jade : '#91adbe'}/>)}
         </g>}
       </g>;
     })}
     <g fill={ink} fontSize="33">
-      <text x="611" y="88">{index || step > 1 ? '三九二十七' : '三九……'}</text>
+      <text x="611" y="88">{fact(before, !!index || step > 1)}</text>
       <rect x="466" y="135" width="290" height="78" rx="22" fill={peach}/>
-      <text x="611" y="185" fill={rust}>{index && step > 1 ? '四九三十六' : '四九……'}</text>
+      <text x="611" y="185" fill={rust}>{fact(rows, !!index && step > 1)}</text>
     </g>
   </>;
 }
@@ -90,10 +96,10 @@ export function FingerHands({ folded, marked = false }: { folded: number; marked
   })}</>;
 }
 
-function Fingers({ index, step, fraction }: Scene) {
-  const n = index + 1;
+function Fingers({ index, step, fraction, fingers }: Scene & { fingers: FingerTask }) {
+  const n = fingers.examples[index];
   const fourth = step > 2 || (step === 2 && index === 2 && fraction === 1);
-  const folded = fourth ? 4 : step || fraction === 1 ? n : 0;
+  const folded = fourth ? fingers.examples[3] : step || fraction === 1 ? n : 0;
   return <>
     <FingerHands folded={folded} marked/>
     {step > 0 && <>
@@ -133,23 +139,25 @@ function Intervals({ step, fraction }: Scene) {
   </>;
 }
 
-function Pose({ index, step, fraction }: Scene) {
-  const rows = index ? 6 : 4, cols = index ? 6 : 9;
+function Pose({ index, step, fraction, poster }: Scene & { poster: Poster }) {
+  const { rows, cols, total: amount, x, y, dy } = posterLayout(poster, index);
+  const height = Math.min(46, dy - 3);
+  const next = amount + ' 张，贴 ' + poster.newRows + ' 行';
   const groups = (index ? step >= 1 : step >= 2) ? rows : step === 1 - index ? lit(fraction, rows) : 0;
   const total = index ? step >= 2 : step >= 3;
   return <>
-    {range(rows).map(i => <g key={i} transform={shift(index ? 72 : 52, index ? 47 + i * 49 : 62 + i * 68)}>
-      <rect x="-23" y="-23" width={index ? 346 : 430} height="46" rx="10" fill={groups > i ? mint : pale}/>
-      {range(cols).map(j => <g key={j} transform={shift(j * (index ? 60 : 48), 0)}>
+    {range(rows).map(i => <g key={i} transform={shift(x(0), y(i))}>
+      <rect x="-23" y={-height / 2} width={x(cols - 1) - x(0) + 46} height={height} rx="10" fill={groups > i ? mint : pale}/>
+      {range(cols).map(j => <g key={j} transform={shift(x(j) - x(0), 0) + ' scale(' + height / 46 + ')'}>
         <rect x="-15" y="-17" width="30" height="34" rx="3" fill={i === 0 && (total || step === index && j < lit(fraction, cols)) ? gold : '#ffe1c0'}/>
         <text y="8" fontSize="23" fill={rust} fontFamily="Kaiti SC,STKaiti,serif">书</text>
       </g>)}
     </g>)}
-    <text x="626" y="91" fill={ink}>{index ? '36 张，贴 6 行' : '9 张一行，贴 4 行'}</text>
+    <text x="626" y="91" fill={ink}>{index ? next : cols + ' 张一行，贴 ' + rows + ' 行'}</text>
     <rect x="470" y="142" width="312" height="74" rx="22" fill={mint}/>
     <text x="626" y="191" fill={jade}>{step < 2 - index ? '？'
-      : index ? total ? '每行 6 张' : '平均每行几张？' : total ? '共 36 张' : '共几张？'}</text>
-    {total && !index && <text x="626" y="287" fontSize="28" fill={ink}>36 张，贴 6 行</text>}
+      : index ? total ? '每行 ' + cols + ' 张' : '平均每行几张？' : total ? '共 ' + amount + ' 张' : '共几张？'}</text>
+    {total && !index && <text x="626" y="287" fontSize="28" fill={ink}>{next}</text>}
   </>;
 }
 
@@ -302,7 +310,11 @@ export function ReasoningIllustration({ picture, step, fraction }: {
   picture: ReasoningPicture; step: number; fraction: number;
 }) {
   const { task, index } = picture;
-  const Art = { relay: Relay, pairs: Pairs, fingers: Fingers, intervals: Intervals, pose: Pose,
+  const scene = { index, step, fraction };
+  if (task === 'relay') return <Relay {...scene} relay={picture.relay}/>;
+  if (task === 'pose') return <Pose {...scene} poster={picture.poster}/>;
+  if (task === 'fingers') return <Fingers {...scene} fingers={picture.fingers}/>;
+  const Art = { pairs: Pairs, intervals: Intervals,
     compare: Compare, price: Price, patterns: Patterns, transfer: Transfer }[task];
   return <Art index={index} step={step} fraction={fraction}/>;
 }

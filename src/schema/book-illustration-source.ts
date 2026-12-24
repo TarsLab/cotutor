@@ -5,9 +5,11 @@
 import type { GuideActivity } from './book-activity-source.ts';
 import type { BookExplanation } from './book-explanation.ts';
 import { readGridSeries } from './book-grid-series.ts';
+import { publicReasoning } from './book-reasoning.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
+  if (a.layout === 'reasoning') return publicReasoning(a, script);
   if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') {
     if (a.layout === 'multiples' && a.motif === 'recall') return a.picture ? undefined : a;
     if (!a.picture || a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4]) return;

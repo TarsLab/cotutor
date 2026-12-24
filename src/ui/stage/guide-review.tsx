@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { bookSheets, type BookSheet } from '../../chalk/kit/book.ts';
 import { guideHit } from '../../chalk/kit/book-guide.ts';
+import { interactionReview } from '../../chalk/kit/guide-interaction.ts';
 import {
   askedThenAnswered,
   clock,
@@ -31,7 +32,7 @@ import {
 import { guidePracticeRows, walkZones, type Box, type Zone, type ZonePage } from '../../schema/index.ts';
 import { BookExplanationLayer, guideFit, guideFitBottom, guideFitScale, guideFocus, guideFrame, guideNotes, pageGuides } from './book-explanation.tsx';
 import { GuidePlayer, stepAt, type Segment, type Track } from './guide-player.ts';
-import { ClipButtons, CoachingPanel, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
+import { ClipButtons, CoachingPanel, InteractionPanel, PrepPanel, clipsAt, clipLabel, useReviewLocation, type Clip } from './guide-review-parts.tsx';
 import { openPdf } from './pdf.ts';
 import './guide-review.css';
 import './guide-review-parts.css';
@@ -452,7 +453,7 @@ function Diff({ before, after }: { before: string; after: string }) {
 const phrase = (s: GuideStep | undefined, zone: Zone | undefined) => (s ? stepWords(s, zone?.explanation?.grids).join('；') || '无动作' : '无');
 
 /* ---------- 页面 ---------- */
-function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
+function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draft?: string }) {
   const family = !!model.family;
   const q0 = useMemo(() => new URLSearchParams(location.search), []);
   const [pageNo, setPageNo] = useState(() => {
@@ -477,9 +478,15 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
   const [drawer, setDrawer] = useState(false);
   const [exact, setExact] = useState<Record<string, Track | 'none'>>({});
   const store = 'guide-review:' + (model.commit ?? model.file ?? model.title) + ':' + (model.unit ?? '');
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(store + ':checked') ?? '[]')));
+  const checkStore = store + ':checked';
+  const [checked, setChecked] = useState<Set<string>>(() => {
+    const saved = JSON.parse(localStorage.getItem(checkStore) ?? 'null');
+    return new Set(draft && saved?.draft === draft ? saved.items : []);
+  });
   const [notes, setNotes] = useState<Note[]>(() => JSON.parse(localStorage.getItem(store + ':notes') ?? '[]'));
-  useEffect(() => localStorage.setItem(store + ':checked', JSON.stringify([...checked])), [checked, store]);
+  useEffect(() => {
+    if (draft) localStorage.setItem(checkStore, JSON.stringify({ draft, items: [...checked] }));
+  }, [checked, checkStore, draft]);
   useEffect(() => localStorage.setItem(store + ':notes', JSON.stringify(notes)), [notes, store]);
   const player = useRef<GuidePlayer | null>(null);
   player.current ??= new GuidePlayer({
@@ -562,20 +569,22 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
 
   // 体检、待复核、目录颜色
   const pending = useMemo(() => {
-    const out = new Map<string, Map<string, number[]>>();
+    const out = new Map<string, { steps: Map<string, number[]>; interactions: ReturnType<typeof interactionReview> }>();
     if (!model.previous) return out;
     for (const p of model.pages)
       for (const z of questionsOf(p)) {
         if (!z.explanation) continue;
         const was = zoneIn(model.previous.find((o) => o.page === p.page), z.id);
-        const m = pendingSteps(was, z);
-        if (m.size) out.set(z.id, m);
+        const steps = pendingSteps(was, z);
+        const interactions = interactionReview(z, was).filter(r => r.changed);
+        if (steps.size || interactions.length) out.set(z.id, { steps, interactions });
       }
     return out;
   }, [model]);
   const waiting = (id: string) => {
-    let n = 0;
-    for (const [m, steps] of pending.get(id) ?? []) for (const s of steps) if (!checked.has(stepKey(id, m, s))) n++;
+    const changes = pending.get(id)!;
+    let n = changes.interactions.filter(r => !checked.has(r.key)).length;
+    for (const [m, steps] of changes.steps) for (const s of steps) if (!checked.has(stepKey(id, m, s))) n++;
     return n;
   };
   const totalWaiting = [...pending.keys()].reduce((n, id) => n + waiting(id), 0);
@@ -790,7 +799,8 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
     const p = model.pages.find((pp) => questionsOf(pp).some((z) => z.id === id))!;
     const z = zoneIn(p, id)!;
     const was = zoneIn(model.previous?.find((o) => o.page === p.page), id);
-    const lines = [...pending.get(id)!].map(([m, steps]) => {
+    const changes = pending.get(id)!;
+    const lines = [...changes.steps].map(([m, steps]) => {
       const current = z.explanation!.methods.find((mm) => mm.id === m)!;
       const name = current.name;
       const old = was?.explanation?.methods.find((mm) => mm.id === m);
@@ -805,15 +815,16 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
       if (changes.length) return name + ' · ' + changes.join('、') + '改了';
       return name + ' · ' + (steps.length === current.steps.length ? '整种讲法' : '第 ' + steps.map(s => s + 1).join('、') + ' 步') + '待复核';
     });
+    if (changes.interactions.length) lines.push('互动改动 · ' + changes.interactions.map(r => r.title).join('、'));
     if (practiceChanged(was?.explanation, z.explanation)) lines.push('试做遮挡改了');
     for (const old of was?.explanation?.methods ?? []) {
       if (!z.explanation!.methods.some(m => m.id === old.id)) lines.push('移除讲法 · ' + old.name);
     }
-    const actions = [...pending.get(id)!].some(([m, steps]) => {
+    const actions = [...changes.steps].some(([m, steps]) => {
       const old = was?.explanation?.methods.find((mm) => mm.id === m);
       return steps.some((s) => stepChange(old?.steps[s], z.explanation!.methods.find((mm) => mm.id === m)!.steps[s]).action);
     });
-    const total = [...pending.get(id)!.values()].reduce((n, s) => n + s.length, 0);
+    const total = [...changes.steps.values()].reduce((n, s) => n + s.length, changes.interactions.length);
     return { id, page: p, zone: z, lines, actions, total, left: waiting(id) };
   });
   const rail = comparing ? (
@@ -827,9 +838,9 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
           {c.lines.map((l, index) => (
             <span key={index}>{l}</span>
           ))}
-          <span>{c.actions ? '动作、触点或停点改了' : '动作、触点和停点未改'}</span>
+          {c.actions && <span>讲解动作、触点或停点改了</span>}
           <span className={c.left ? 'warn' : 'ok'}>
-            待复核 {c.left} 步 · 已核 {c.total - c.left}
+            待复核 {c.left} 项 · 已核 {c.total - c.left}
           </span>
         </button>
       ))}
@@ -839,7 +850,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
         <p>改了讲词、动作或停点，复核这一步。</p>
         <p>增删讲法、换顺序、改备课或小问绑定，复核受影响的整种讲法。</p>
         <p>改了题区、格子或试做遮挡，复核整题。</p>
-        <p>每一步放到结束，才算「已核」。待复核的步都核过，「通过」才能点。</p>
+        <p>讲解每一步放到结束，才算「已核」。跟学和讲评另看右栏，逐项核对后勾选。全部核过才能点「通过」。</p>
       </div>
     </nav>
   ) : (
@@ -1021,7 +1032,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
       if (folded) rows.push(<li key={'fold' + at} className="fold">未改 {folded} 步</li>);
       folded = 0;
     };
-    const pend = zone ? pending.get(zone.id)?.get(method.id) : undefined;
+    const pend = zone ? pending.get(zone.id)?.steps.get(method.id) : undefined;
     method.steps.forEach((s, i) => {
       const before = prevMethod?.steps[i];
       const change = comparing ? stepChange(before, s) : null;
@@ -1180,7 +1191,7 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
             const t = m === method && track ? track : estimateTimes(m.steps);
             const c = methodChecks(m, t.end);
             const old = prevZone?.explanation?.methods.find((o) => o.id === m.id);
-            const changed = zone && pending.get(zone.id)?.get(m.id);
+            const changed = zone && pending.get(zone.id)?.steps.get(m.id);
             return (
               <button key={m.id} role="tab" aria-selected={m === method} onClick={() => select(pageNo, zone!.id, m.id)}>
                 <b>{m.topic && m.topic + ' · '}{m.name}</b>
@@ -1195,6 +1206,14 @@ function App({ model, doc }: { model: Review; doc: PDFDocumentProxy }) {
             );
           })}
         </div>
+      )}
+      {reviewing && zone && method && (
+        <InteractionPanel zone={zone} previous={prevZone} comparing={comparing} checked={checked}
+          onCheck={key => setChecked(old => {
+            const next = new Set(old);
+            if (!next.delete(key)) next.add(key);
+            return next;
+          })} />
       )}
       {reviewing && zone && method && (
         <PrepPanel zone={zone} method={method} previous={prevZone} comparing={comparing} />
@@ -1329,7 +1348,7 @@ function Submit(props: {
                 需修改
               </button>
               <button className="primary" disabled={state.busy || props.waiting > 0} onClick={() => send('APPROVE')}>
-                通过{props.waiting > 0 && '（还有 ' + props.waiting + ' 步待复核）'}
+                通过{props.waiting > 0 && '（还有 ' + props.waiting + ' 项待复核）'}
               </button>
             </span>
             <small className="muted">
@@ -1365,5 +1384,11 @@ const endpoint = document.getElementById('root')!.dataset.model || '/model' + lo
   const model: Review = await res.json();
   if (!model.pages.length) throw new Error('这一课没有可查看的页。');
   const doc = await openPdf(model.pdf);
-  root.render(<App model={model} doc={doc} />);
+  // 本机对照没有提案提交号。同一份草稿原地改词或换上版后，旧勾选不能算作已核。
+  let draft = model.commit;
+  if (!draft && model.previous && crypto.subtle) {
+    const source = new TextEncoder().encode(JSON.stringify([model.pages, model.previous]));
+    draft = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', source))));
+  }
+  root.render(<App model={model} doc={doc} draft={draft} />);
 })().catch((e) => root.render(<p role="alert">{e.message}</p>));

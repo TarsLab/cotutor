@@ -1,5 +1,6 @@
 /** 制作端审稿与本机预览共用的备课对照和片段试听。备课只取当前讲法，不显示老师的参考答案。 */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { interactionReview } from '../../chalk/kit/guide-interaction.ts';
 import { reviewTeaching, type GuideMethod } from '../../chalk/kit/guide-script.ts';
 import { guideEnd, guidePracticeRows, guideStarts, type GuideTeachingPart, type Zone } from '../../schema/index.ts';
 
@@ -112,8 +113,8 @@ function partFields(p?: GuideTeachingPart): Fields {
   return rows;
 }
 
-function PrepGroup({ title, now, before, comparing, expanded }: {
-  title: string; now: Fields; before: Fields; comparing?: boolean; expanded?: boolean;
+function PrepGroup({ title, now, before, comparing, expanded, children }: {
+  title: string; now: Fields; before: Fields; comparing?: boolean; expanded?: boolean; children?: ReactNode;
 }) {
   const keys = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter(k =>
     (k !== '讲法' && now[k]) || (comparing && before[k] && before[k] !== now[k]));
@@ -134,8 +135,32 @@ function PrepGroup({ title, now, before, comparing, expanded }: {
           </div>
         ))}
       </dl>
+      {children}
     </details>
   );
+}
+
+/** 讲稿仓本机预览也使用此栏。只有带上版的正式审稿有复核勾选。 */
+export function InteractionPanel({ zone, previous, comparing, checked, onCheck }: {
+  zone: Zone; previous?: Zone; comparing?: boolean; checked?: Set<string>; onCheck?(key: string): void;
+}) {
+  const rows = useMemo(() => interactionReview(zone, comparing ? previous : undefined), [zone, previous, comparing]);
+  if (!rows.length) return null;
+  const entries = zone.explanation?.follow?.entries ?? [];
+  const lines = entries.reduce((n, e) => n + (e.kind === 'grid' ? e.cues.length : e.frames.length), 0);
+  const changes = comparing ? rows.filter(r => r.changed).length : 0;
+  return <details key={zone.id} className="guide-prep guide-interaction" open={!!changes}>
+    <summary>互动跟学与讲评
+      {entries.length > 0 && <span>{entries.length} 个入口 · {lines} 句</span>}
+      {!!changes && <span>{changes} 项改动</span>}
+    </summary>
+    {rows.map(row => <PrepGroup key={row.key} title={row.title} now={row.now} before={row.before} comparing={comparing}>
+      {comparing && row.changed && onCheck && <label>
+        <input type="checkbox" checked={checked?.has(row.key) ?? false} onChange={() => onCheck(row.key)} />
+        已核对{row.title}
+      </label>}
+    </PrepGroup>)}
+  </details>;
 }
 
 export function PrepPanel({ zone, method, previous, comparing }: {

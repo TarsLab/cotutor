@@ -8,6 +8,7 @@ import { makePdf } from './_text-pdf.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { BOOK_INDEX_VERSION, GuideTeachingSchema, teachingProblems, zonesKidPage, zonesReviewPage, type BookExplanation, type GuideTeaching, type ZonePack, type Zone } from '../src/schema/index.ts';
 import { zoneBlocks } from '../src/chalk/kit/book.ts';
+import { interactionReview } from '../src/chalk/kit/guide-interaction.ts';
 import { askedThenAnswered, estimateTimes, methodChecks, pendingSteps, practiceCovers, questionChecks, reviewTeaching, sayDiff, shortLabel, stepWords } from '../src/chalk/kit/guide-script.ts';
 
 // ---- 剧本视图 ----
@@ -84,6 +85,36 @@ const followUp = script('二。', {
 });
 followUp.box = [60, 70, 940, 710];
 const [main, matched, bound] = followUp.explanation!.methods;
+
+// 普通讲法没有变，跟学、讲评和作答仍各自占一项。讲解放完不能替审稿人核掉这些改动。
+const lesson = structuredClone(followUp);
+lesson.explanation!.follow = { v: 1, entries: [
+  { kind: 'lesson', title: '排一排', hit: '原题', frames: [
+    { phase: 'count', speech: '每排两个。', gesture: 'tap', caption: '按排数', counts: ['二', '四'], demo: ['2×2'], ms: 800 },
+  ] },
+  { kind: 'page', hit: '追问', frames: [{ phase: 'fill', speech: '数一数。', ms: 900 }] },
+] };
+lesson.teacher = { feedback: { complete: '两排一样多。', retry: '先数一排。' } };
+const changedRows = (now: Zone, old?: Zone) => interactionReview(now, old).filter(r => r.changed);
+assert.deepEqual(changedRows(lesson, lesson), []);
+const revisedLesson = structuredClone(lesson);
+const [entry] = revisedLesson.explanation!.follow!.entries;
+assert.ok(entry.kind === 'lesson');
+entry.frames[0].counts![1] = '四个';
+const [changedEntry] = changedRows(revisedLesson, lesson);
+assert.equal(changedEntry.title, '跟学 · 原题');
+assert.equal(changedEntry.before['计数 1'], '二 → 四');
+assert.equal(changedEntry.now['计数 1'], '二 → 四个');
+assert.equal(changedEntry.now['示范 1'], '2×2');
+assert.equal(changedEntry.now['字幕 1'], '按排数');
+assert.match(changedEntry.now.第1步!, /轻点.*800/);
+revisedLesson.teacher!.feedback!.retry = '先指一指。';
+revisedLesson.explanation!.follow!.entries[1] = { kind: 'grid', hit: '追问', cues: ['一', '二'] };
+const changes = changedRows(revisedLesson, lesson);
+assert.deepEqual(changes.map(c => c.title), ['交卷讲评', '跟学 · 原题', '跟学 · 追问']);
+assert.equal(changes[2].before['讲词 1'], '数一数。');
+assert.equal(changes[2].now.第2句, '二');
+assert.deepEqual(changedRows(followUp, revisedLesson).map(r => r.now), [{}, {}, {}]);
 
 // 逐问备课只引用这一问可播的讲法，允许只有手动策略、没有示范的解法。
 const count = { name: '按排数', when: '能指一排', check: '一共几排', hint: '看第一排', stop: '说清有几个七' };

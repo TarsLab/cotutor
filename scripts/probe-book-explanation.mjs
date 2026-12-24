@@ -95,14 +95,28 @@ async function probe() {
     ? { executablePath: process.env.CHROME_BIN, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio', '--use-mock-keychain'] } : {});
   // 同一份原页模拟只有前两步的上版，核对两版并排、待复核和退出对照后停的步。
   const review = await browser.newPage();
+  const interactive = squares && !mathPage && questions[2].explanation.follow;
+  let reviewRewrite = false;
   await review.route('**/api/parent/books/guides?*', async route => {
     const response = await route.fetch();
-    const model = await response.json(), previous = structuredClone(model.pages);
+    const model = await response.json();
+    // 先确认试听接口没有讲评，再按审稿页的格式补入活动与讲评。
+    if (interactive) walkZones(model.pages.find(p => p.page === 81).zones, z => {
+      if (z.id !== '76-1.3') return;
+      assert.equal(z.teacher, undefined);
+      const { activity, feedback } = questions[2].teacher;
+      z.teacher = { activity, feedback: { ...feedback, ...(reviewRewrite && { retry: '从另一边开始数。' }) } };
+    });
+    const previous = structuredClone(model.pages);
     walkZones(previous.find(p => p.page === 81).zones, z => {
       if (z.id !== '76-1.3') return;
       const method = z.explanation.methods.find(m => m.id === '配十');
       method.steps = method.steps.slice(0, 2);
       method.steps[1] = { ...method.steps[1], say: '旧版第二步。', caption: '旧版第二步。' };
+      if (interactive) {
+        z.explanation.follow.entries[0].cues[0] = '上版第一句。';
+        z.teacher.feedback.retry = '上版再试提示。';
+      }
     });
     await route.fulfill({ json: { ...model, family: false, previous } });
   });
@@ -117,6 +131,20 @@ async function probe() {
   assert.match(await review.locator('.steps .step.cur .say del').first().innerText(), /旧版第二步/);
   assert.match(await review.locator('.steps .step[data-step="1"] .tags').innerText(), /待复核/);
   assert.match(await review.locator('.rail .change').first().innerText(), /待复核/);
+  if (interactive) {
+    const panel = review.locator('.guide-interaction');
+    const checked = panel.getByRole('checkbox', { name: '已核对交卷讲评' });
+    assert.equal(await panel.getByRole('checkbox').count(), 2, '只改一处跟学分句和交卷讲评');
+    assert.deepEqual(await panel.locator('del').allTextContents(), ['上版再试提示。', '上版第一句。']);
+    assert.deepEqual(await panel.locator('ins').allTextContents(), [questions[2].teacher.feedback.retry, interactive.entries[0].cues[0]]);
+    await checked.check();
+    assert.match(await review.locator('.rail .change').first().innerText(), /已核 1/);
+    for (reviewRewrite of [false, true]) {
+      await review.reload();
+      await compare.click();
+      assert.equal(await checked.isChecked(), !reviewRewrite, '重载保留勾选，原地改稿须重新核对');
+    }
+  }
   await review.locator('.steps .step[data-step="2"]').click();
   assert.equal(await review.locator('.side.before .cap-line').innerText(), '上版没有第 3 步');
   assert.equal(await review.getByRole('button', { name: '先上版再本次' }).isDisabled(), true);

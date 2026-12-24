@@ -45,6 +45,16 @@
   color: #164c42;
   background: #d7ebe4;
 }
+.guide-interaction > .guide-prep {
+  margin: 7px 0 0;
+  background: white;
+}
+.guide-interaction label {
+  display: block;
+  padding-top: 8px;
+  color: #164c42;
+  cursor: pointer;
+}
 .guide-clips {
   display: flex;
   flex-wrap: wrap;

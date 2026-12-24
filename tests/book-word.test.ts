@@ -16,9 +16,10 @@ import { checkWord, wordAnswers } from '../src/runtime/journal/book-word-grade.t
 import { answerKind, wordPlan } from '../src/schema/book-activity.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts, SQUARES_SOURCE } from '../src/schema/book-squares.ts';
-import { wordSteps } from '../src/schema/book-word-steps.ts';
+import { penRow, trayRow, wordLayoutSteps, wordSteps, wordX } from '../src/schema/book-word-steps.ts';
 import type { HandInPaper, SquareSubmission } from '../src/schema/index.ts';
 
 const examples = {
@@ -47,6 +48,28 @@ assert.deepEqual(row('84-1', undefined, '?', undefined, undefined), { verdict: '
 const other = { ...wordPlan('85-4')!, numbers: [35, 7, 5] as [number, number, number] };
 assert.deepEqual(wordSteps(other, other.sequence[1]).at(-1)!.demo, ['35 ÷ 7 = 5（个）', '5 × 5 = 25（盆）', '答：要摆 5 个图案，最后用了 25 盆。']);
 assert.equal(checkWord(other, ['a', 'b', 'c', 'd'], ['35÷7=5', '35-10=25', '5', '25']).verdict, 'correct');
+
+// 铅笔总数和人数换了，第二问只需两轮。新稿与反查入口使用相同数量和手势。
+const pencils = wordPlan('84-1')!;
+const share = { ...pencils, numbers: [4, 3, 6] as [number, number, number] };
+const split: LessonEntry = {
+  kind: 'lesson', hit: '分给六个人', title: '平均分这 12 支铅笔',
+  frames: [
+    { phase: 'move', gesture: 'drag', caption: '先分 6 支', speech: '每人先拿一支。', ms: 0 },
+    { phase: 'move', gesture: 'drag', caption: '再分 6 支', speech: '剩下六支，再分一轮。', ms: 0 },
+    { phase: 'fill', caption: '分了两轮', speech: '六个人，每人两支。', ms: 1650,
+      demo: ['4 × 3 = 12（支）', '12 ÷ 6 = 2（支）', '答：每人分到 2 支铅笔。'] },
+  ],
+};
+const divided = renderLayout(wordLayoutSteps(share, share.sequence[1]), split);
+const x = wordX(6, 3);
+assert.deepEqual(divided.slice(0, 2).map(f => f.action), [0, 1].map(i =>
+  ({ gesture: 'drag', from: [x, penRow(2, i)], to: [x, trayRow(2, i)] })));
+assert.deepEqual(divided.at(-1)!.demo, split.frames[2].demo);
+assert.deepEqual(divided, renderLayout(wordLayoutSteps(share, 2), split));
+assert.deepEqual(renderLayout(wordLayoutSteps(pencils, pencils.sequence[1]), split), []);
+assert.deepEqual(wordSteps(share, share.sequence[1]).at(-1)!.demo,
+  ['4 × 3 = 12（支）', '12 ÷ 6 = 2（支）', '答：一共有 12 支，每人分到 2 支。']);
 
 const image = 'data:image/jpeg;base64,' + createCanvas(800, 900).toBuffer('image/jpeg', 80).toString('base64');
 const root = await mkdtemp(join(tmpdir(), 'book-word-'));

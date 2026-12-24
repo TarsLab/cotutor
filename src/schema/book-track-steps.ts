@@ -5,8 +5,10 @@
 import type { TrackPlan } from './book-activity.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import type { BookExplanation } from './book-explanation.ts';
-import type { LessonFrame } from './book-lesson-steps.ts';
-import { count, drag, multiplicationFact, num, quotient, story, swipe, tap, type Point } from './book-lesson-story.ts';
+import { layout, legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
+import { legacyPondWords } from './book-track-v36.ts';
+import legacy from './book-track-v36.json' with { type: 'json' };
+import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 import type { PagePart } from './book-squares.ts';
 
 export const runners = [
@@ -47,79 +49,57 @@ export function pondLine(leaf: number, flower: number): [Point, Point] {
 }
 
 function jump(row: number, end: number) {
-  const { name, stride } = runners[row], before = end - stride;
-  const { frames, add, show } = story(name + '第 ' + end / stride + ' 跳', { kind: 'tracks', row, end, jump: true });
-  add('jump', '从 ' + before + ' 出发，每次跳 ' + stride + ' 格',
-    before ? '从' + num(before) + '再往前跳' + num(stride) + '格。' : name + '从零出发，跳' + num(stride) + '格。',
-    swipe(landing(row, before), landing(row, end)));
-  if (!before) frames[0].counts = Array.from({ length: stride }, (_, j) => num(j + 1));
+  const { stride } = runners[row], before = end - stride;
+  const board = layout({ kind: 'tracks', row, end, jump: true });
+  board.add('jump', swipe(landing(row, before), landing(row, end)), before ? undefined : stride);
   // 一次滑动包含起跳和落地。落点和加法一起揭晓，下一次动手从新落点开始。
-  show(name + '跳了 ' + end / stride + ' 次，到了 ' + end,
-    (before ? num(before) + '加' + num(stride) + '等于' + num(end) + '。' : '') + name + '第' + num(end / stride) + '跳，落在' + num(end) + '。',
-    before + ' + ' + stride + ' = ' + end);
-  return frames;
+  board.show();
+  return board;
 }
 
 function compare({ first, row, end }: { first?: number; row: number; end: number }) {
-  const { name, stride } = runners[row], n = end / stride;
-  const lead = first === undefined ? undefined : runners[first];
-  const times = lead && end / lead.stride;
-  const title = lead ? lead.name + '跳 ' + times + ' 次，相当于' + name + '跳几次'
-    : end + ' 里面有几个 ' + stride;
-  const { frames, add, show } = story(title, { kind: 'tracks', first, row, end });
-  if (first !== undefined && lead && times) {
-    add('swipe', '先看' + lead.name + '跳了多远', lead.name + '跳' + count(times) + '次，先找它的落点。',
-      swipe(landing(first, 0), landing(first, end)));
-    add('group', '对齐 ' + end + ' 这个落点', '沿着虚线，找到' + name + '这一行的' + num(end) + '。',
-      drag(landing(first, end), landing(row, end)));
-  } else {
-    add('group', '先找到 ' + end, '用' + name + '的跳法来量，先找到' + num(end) + '。', tap(...landing(row, end)));
-  }
-  add('count', name + '每次跳 ' + stride + ' 格，数弧线',
-    '从零到' + num(end) + '，每' + num(stride) + '格一段。数一数。', swipe(landing(row, 0), landing(row, end)));
-  frames.at(-1)!.counts = Array.from({ length: n }, (_, j) => num(j + 1));
-  const caption = lead ? name + '跳 ' + n + ' 次，正好一样远' : end + ' 里面有 ' + n + ' 个 ' + stride;
-  show(caption, num(end) + '除以' + num(stride) + '等于' + num(n) + '。' +
-    (lead ? name + '跳' + count(n) + '次，正好一样远。' : num(end) + '里面有' + count(n) + '个' + num(stride) + '。'),
-    quotient(end, stride), lead ? name + '跳（' + n + '）次' : end + ' 里面有（' + n + '）个 ' + stride);
-  return frames;
+  const board = layout({ kind: 'tracks', first, row, end });
+  if (first !== undefined) {
+    board.add('swipe', swipe(landing(first, 0), landing(first, end)));
+    board.add('group', drag(landing(first, end), landing(row, end)));
+  } else board.add('group', tap(...landing(row, end)));
+  board.add('count', swipe(landing(row, 0), landing(row, end)), end / runners[row].stride);
+  board.show(2);
+  return board;
 }
 
 function pond(p: Extract<TrackPlan, { layout: 'lotus' }>, i: number) {
   const { expressions, flowers } = p, leaves = p.fields[i];
   const reverse = i >= expressions.length;
-  const facts = leaves.map(index => parseArithmetic(expressions[index])!);
-  const { a, b, result } = facts[0], target = flowers.indexOf(result);
-  const title = reverse ? '从 ' + result + ' 这朵花找荷叶' : (i < 6 ? '上' : '下') + '排第 ' + (i % 6 + 1) + ' 片荷叶';
-  const { frames, add, show } = story(title, { kind: 'pond', expressions, flowers, leaves, target, reverse });
+  const target = flowers.indexOf(parseArithmetic(expressions[leaves[0]])!.result);
+  const board = layout({ kind: 'pond', expressions, flowers, leaves, target, reverse });
   const flower = flowerCenter(target);
   if (!reverse) {
-    const leaf = leafCenter(i), fact = multiplicationFact(b, result);
-    add('fact', a + ' ÷ ' + b, num(a) + '除以' + num(b) + '，想一想乘法口诀。', tap(...leaf));
-    add('move', fact, fact + '，商是' + num(result) + '。连到' + num(result) + '。', drag(leaf, flower));
-    show('用乘法验一验', num(result) + '乘' + num(b) + '正好是' + num(a) + '，连对了。', quotient(a, b), result + ' × ' + b + ' = ' + a);
+    const leaf = leafCenter(leaves[0]);
+    board.add('fact', tap(...leaf));
+    board.add('move', drag(leaf, flower));
+    board.show(2);
   } else {
-    add('group', '上、下两排都要找', '从这朵花出发，找出所有商是' + num(result) + '的荷叶。', tap(...flower));
-    leaves.forEach((leaf, j) => {
-      const { a, b } = facts[j];
-      add('move', result + ' × ' + b + ' = ' + a,
-        num(result) + '乘' + num(b) + '得' + num(a) + '。这片荷叶的商也是' + num(result) + '。', drag(flower, leafCenter(leaf)));
-    });
-    const upper = leaves.filter(k => k < 6).length, lower = leaves.length - upper;
-    show('这 ' + leaves.length + ' 片荷叶的商都是 ' + result, '上排' + count(upper) + '片，下排' + count(lower) + '片，合起来' + count(leaves.length) + '片。',
-      upper + ' + ' + lower + ' = ' + leaves.length + '（片）');
+    board.add('group', tap(...flower));
+    for (const leaf of leaves) board.add('move', drag(flower, leafCenter(leaf)));
+    board.show();
   }
-  return frames;
+  return board;
 }
 
-export function trackSteps(p: TrackPlan, i: number): LessonFrame[] {
-  if (!p.fields[i]) return [];
+export function trackLayoutSteps(p: TrackPlan, i: number): LessonLayout {
   if (p.layout === 'lotus') return pond(p, i);
   for (const [row, { stride }] of runners.entries()) {
     if (i < 18 / stride) return jump(row, (i + 1) * stride);
     i -= 18 / stride;
   }
   return compare(comparisons[i] ?? measures[i - comparisons.length]);
+}
+
+export function trackSteps(p: TrackPlan, i: number) {
+  if (!p.fields[i]) return [];
+  const board = trackLayoutSteps(p, i);
+  return legacyFrames(board, board.picture.kind === 'pond' ? legacyPondWords(board.picture) : legacy.tracks[i]);
 }
 
 // 第一跳的 3 已印好，虽与第二跳共用入口，不能记成已经示范了 6。
@@ -129,9 +109,11 @@ export function trackReveal(p: TrackPlan, part: PagePart, step: number): string[
   if (i < 0) return [];
   if (p.layout === 'lotus') return part.cells.slice(0, step);
   if (!i) return [];
-  if (i <= 10) {
-    const previous = i > 1 && i !== 6 && i !== 9 ? [p.page + '.' + p.groups.flat()[i - 2]] : [];
+  const { picture, frames } = trackLayoutSteps(p, i);
+  if (picture.kind === 'tracks' && picture.jump) {
+    const hasPrevious = i > 1 && picture.end > runners[picture.row].stride;
+    const previous = hasPrevious ? [p.page + '.' + p.groups.flat()[p.fields[i - 1][0]]] : [];
     return step >= 1 ? [...previous, ...part.cells] : previous;
   }
-  return step >= (i < 14 ? 3 : 2) ? part.cells : [];
+  return step >= frames.length - 1 ? part.cells : [];
 }

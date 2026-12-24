@@ -7,9 +7,10 @@ import { bookPlan } from '../src/schema/book-activity.ts';
 import type { BookExplanation } from '../src/schema/book-explanation.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
+import { renderLayout, type LessonEntry } from '../src/schema/book-lesson-layout.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
 import { pageParts } from '../src/schema/book-squares.ts';
-import { flowerCenter, landing, leafCenter, pondEntries, pondLine } from '../src/schema/book-track-steps.ts';
+import { flowerCenter, landing, leafCenter, pondEntries, pondLine, trackLayoutSteps, trackSteps } from '../src/schema/book-track-steps.ts';
 
 function inspect(zone: string, length: number) {
   const parts = pageParts(zone);
@@ -105,4 +106,27 @@ for (const [j, f] of [0, 2, 1].entries()) {
     assert.deepEqual(shown(i + 1), part.cells.slice(0, i + 1));
   }
 }
+
+// 另排三朵花，第二片荷叶从商为 9 改成商为 8。反查起点、手势条数和示范都跟随新题。
+const next = structuredClone(plan);
+next.flowers = [8, 9, 7];
+next.expressions[1] = '24÷3';
+next.fields[12] = [6, 7];
+next.fields[13] = [0, 1, 2, 5, 10];
+const entry: LessonEntry = {
+  kind: 'lesson', hit: '9的莲花', title: '找商是 9 的荷叶',
+  frames: [
+    { phase: 'group', gesture: 'tap', caption: '先找 9', speech: '从中间的莲花出发。', ms: 0 },
+    { phase: 'move', gesture: 'drag', caption: '45 ÷ 5', speech: '五九四十五。', ms: 0 },
+    { phase: 'move', gesture: 'drag', caption: '81 ÷ 9', speech: '九九八十一。', ms: 0 },
+    { phase: 'fill', caption: '两片都在下面', speech: '一共有两片。', demo: ['下排 2 片'], ms: 1600 },
+  ],
+};
+const fromFlower = renderLayout(trackLayoutSteps(next, 12), entry);
+assert.deepEqual(fromFlower.slice(1, 3).map(f => f.action), [6, 7].map(i =>
+  ({ gesture: 'drag', from: flowerCenter(1), to: leafCenter(i) })));
+assert.equal(fromFlower.at(-1)!.summary, '找商是 9 的荷叶，两片都在下面，下排 2 片');
+assert.deepEqual(renderLayout(trackLayoutSteps(plan, 12), entry), []);
+assert.deepEqual(trackSteps(next, 1).at(-1)!.demo, ['24 ÷ 3 = 8', '8 × 3 = 24']);
+assert.deepEqual(trackSteps(next, 12).at(-1)!.demo, ['0 + 2 = 2（片）']);
 console.log('三行跳格与双排荷叶的 33 个入口已核对，反查与示范不占用其他格。');

@@ -5,15 +5,13 @@
  *
  * 用法:node scripts/probe-play.mjs
  */
-import { probeDir, spawn } from './_guard.mjs';
+import { probeDir } from './_guard.mjs';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLessonPlayback } from './_probe-reel-lessons.mjs';
 import { pageService } from './_page-service.mjs';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { probeChrome } from './_probe-chrome.mjs';
 
-const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const cdp = 9339;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
@@ -36,14 +34,9 @@ const tmp = probeDir('cotutor-probe-play-');
 const service = await pageService(tmp, { tutor: 'chinese-tutor', sandbox: true, textbook: true, transcript: '讲题', audioMs: 850 });
 const { base } = service;
 
-let browser = null;
+const { browser, connect } = probeChrome(tmp, { hideScrollbars: false });
 try {
-  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
-  let wsUrl = null;
-  for (let i = 0; i < 40 && !wsUrl; i++) { try { const list = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
-  if (!wsUrl) throw new Error('Chrome 没起来');
-  const ws = new WebSocket(wsUrl);
-  await new Promise((r) => { ws.onopen = r; });
+  const ws = await connect();
   let seq = 0; const pending = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
   const send = (method, params = {}) => new Promise((resolve) => { const id = ++seq; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });

@@ -2,15 +2,13 @@
 /** 首页页签本的验收。走临时 workspace 的真实服务，用原生点击和横滚验三档尺寸、转屏、册的续页和进门。--out 指定截图目录。 */
 import { panelSpread } from '../src/shared/panels.ts';
 import { typeOnLesson } from './_kid-controls.mjs';
-import { probeDir, spawn } from './_guard.mjs';
+import { probeDir } from './_guard.mjs';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageService } from './_page-service.mjs';
-import { QUIET_ARGS } from './_quiet.mjs';
+import { probeChrome } from './_probe-chrome.mjs';
 
 const outAt = process.argv.indexOf('--out');
-const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const cdp = 9335;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (name, cond, detail = '') => { if (!cond) bad++; console.log(`${cond ? '✓' : '✗'} ${name}${detail ? `  ${detail}` : ''}`); };
@@ -21,14 +19,9 @@ const { base } = service;
 const shots = outAt > 0 ? process.argv[outAt + 1] : join(tmp, 'shots');
 mkdirSync(shots, { recursive: true });
 
-let browser = null;
+const { browser, connect } = probeChrome(tmp);
 try {
-  browser = spawn(chrome, [...QUIET_ARGS, '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, '--window-size=1180,820', `--user-data-dir=${join(tmp, 'chrome')}`, 'about:blank'], { stdio: 'ignore' });
-  let wsUrl = null;
-  for (let i = 0; i < 40 && !wsUrl; i++) { try { const list = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null; } catch {} if (!wsUrl) await sleep(250); }
-  if (!wsUrl) throw new Error('Chrome 没起来');
-  const ws = new WebSocket(wsUrl);
-  await new Promise((r) => { ws.onopen = r; });
+  const ws = await connect();
   let seq = 0; const pending = new Map();
   const errors = [];
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };

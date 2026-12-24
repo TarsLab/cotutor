@@ -14,6 +14,8 @@ export const bandY = (row: number) => 50 + row * 79;
 export const bandX = (size: number, segment: number) => 18 + 24 * size * (segment + .5);
 export const triangleAt = (row: number, col: number): Point => [56 + 86 * (col - 1), 24 + 36 * (row - 1)];
 export const tableAt = (row: number, col: number): Point => [43 + 79 * col, 20 + 33 * row];
+// 猜算式从这一格开始，遮挡、找行列的箭头与演示结束时的选中格要一致。
+export const guessCell: [number, number] = [4, 3];
 // 贴着得数起手，落到另一张卡的空格。三个例子里的数字长短不同。
 export const cardMove = (division: boolean, check: boolean) => drag(
   [division ? 454 : check ? 467 : 436, 76], [division ? 226 : check ? 330 : 486, 233]);
@@ -105,11 +107,11 @@ function table(i: number, { add, show }: Board) {
 }
 
 function hideCell(i: number, { add, show }: Board) {
-  const cell = tableAt(4, 3);
+  const [row, col] = guessCell, cell = tableAt(row, col);
   if (i === 0) add('group', tap(...cell));
   else {
-    add('swipe', swipe(cell, tableAt(4, 0)));
-    add('swipe', swipe(cell, tableAt(0, 3)));
+    add('swipe', swipe(cell, tableAt(row, 0)));
+    add('swipe', swipe(cell, tableAt(0, col)));
     add('fact', tap(...cell));
   }
   show();

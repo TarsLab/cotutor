@@ -17,6 +17,7 @@ import { useGuideGesture } from './book-guide-gesture.ts';
 import { trackArea, trackRise } from './book-track-picture.tsx';
 import { TouchCue } from './book-touch-cue.tsx';
 import { StudyTable } from './book-study-guide.tsx';
+import { guessCell } from '../../schema/book-study-steps.ts';
 import { quotient } from '../../schema/book-lesson-story.ts';
 import { Blackboard, ChessNotes, Demo, separateTitle } from './book-lesson-notes.tsx';
 import './book-page-guide.css';
@@ -47,11 +48,12 @@ function lessonArea({ picture, action, phase }: LessonFrame) {
   }
 }
 
-// 猜算式的末张板书可以继续点。只在这里记遮住哪格，回看时不改动前面的示范。
+// 开场读题稿里的示范。孩子自行选格后再按所选格求商，回看时不改动前面的示范。
 function GuessTable({ frame, paused }: { frame: LessonFrame; paused: boolean }) {
-  const [game, setGame] = useState<{ selected: [number, number]; covered: boolean }>({ selected: [4, 3], covered: false });
+  const [choice, setChoice] = useState<{ selected: [number, number]; covered: boolean }>();
+  const game = choice ?? { selected: guessCell, covered: false };
   const [r, c] = game.selected;
-  const choose = (row: number, col: number) => setGame({ selected: [row, col], covered: !game.covered || r !== row || c !== col });
+  const choose = (row: number, col: number) => setChoice({ selected: [row, col], covered: !game.covered || r !== row || c !== col });
   return <div className="bk-page-art">
     <span className="bk-lesson-title">{frame.title}</span>
     <svg viewBox="0 0 800 340" textAnchor="middle" aria-label="猜算式">
@@ -59,7 +61,7 @@ function GuessTable({ frame, paused }: { frame: LessonFrame; paused: boolean }) 
     </svg>
     <span className="bk-lesson-caption">{game.covered ? '看行找商，看列找除数' : frame.caption}</span>
     <span className="bk-lesson-answer" aria-label="老师示范">
-      {!game.covered && <Demo lines={[quotient(r * c, c)]}/>}
+      {!game.covered && frame.demo && <Demo lines={choice ? [quotient(r * c, c)] : frame.demo}/>}
     </span>
   </div>;
 }

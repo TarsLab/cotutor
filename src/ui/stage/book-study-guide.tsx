@@ -3,7 +3,7 @@
  * 空格按讲解进度填入，独立书写的答案和孩子的涂画都不进入这里。
  */
 import { bandSizes, divisionCell, divisionPrinted, triangleCells } from '../../schema/book-study.ts';
-import { bandX, bandY, triangleAt, tableAt, cardMove, divisionTarget, type StudyPicture } from '../../schema/book-study-steps.ts';
+import { bandX, bandY, triangleAt, tableAt, cardMove, divisionTarget, guessCell, type StudyPicture } from '../../schema/book-study-steps.ts';
 import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 
 const ink = '#173e4b', teal = '#08776d', mint = '#ccefe6', amber = '#a74b14', yellow = '#ffe19b', blue = '#245fb2';
@@ -174,7 +174,7 @@ type Guess = {
 };
 
 export function StudyTable({ index, step, fraction, demo, hide, game }: Scene & { hide: boolean; game?: Guess }) {
-  const [r, c] = game?.selected ?? (hide ? [4, 3] : divisionTarget(index) ?? (index === 1 ? [1, 1] : index === 72 ? [2, 2] : [6, 5]));
+  const [r, c] = game?.selected ?? (hide ? guessCell : divisionTarget(index) ?? (index === 1 ? [1, 1] : index === 72 ? [2, 2] : [6, 5]));
   const covered = game?.covered ?? (hide && (index === 0 ? demo : !demo));
   const single = !hide && index >= 2 && index < 72;
   const cross = !hide && index >= 73;

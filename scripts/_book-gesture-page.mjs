@@ -1,14 +1,15 @@
 /**
  * probe-book-gestures 的浏览器入口。实际挂载孩子端的连续跟学和每次保留的板书。
- * 只消去配音与等候时间，暂停和恢复仍由真实纸面的滚动控制。所有状态限本页。
+ * 按教具布局准备临时分句，省去配音与等候时间。暂停和恢复仍由真实纸面的滚动控制。
  */
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { PAGE_STARTS, PIANO_ZONE, SQUARES_ZONE, pageGroups } from '../src/schema/book-squares.ts';
 import { nextGuideStart } from '../src/schema/book-guide-roll.ts';
-import { pageGuide } from '../src/schema/book-page-steps.ts';
-import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { pageLayout } from '../src/schema/book-page-steps.ts';
+import { lessonDrawing } from '../src/schema/book-lesson-steps.ts';
+import { drawingFollow } from '../tests/_book-layout.ts';
 import { LessonGuide } from '../src/ui/stage/book-lesson-guide.tsx';
 import { PageGuide } from '../src/ui/stage/book-page-guide.tsx';
 import { SquareMedal } from '../src/ui/stage/book-square-lesson.tsx';
@@ -31,16 +32,19 @@ const voice = {
 
 // 第 76 页的专用画面由原书探针另验。从单空进入的支线没有前页。
 const lessons = [];
+const probeScript = zone => drawingFollow(zone, PAGE_STARTS[zone].map(start => '入口' + start));
 for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
-  if (zone === SQUARES_ZONE || pageGuide(zone, 0)) continue;
+  if (zone === SQUARES_ZONE || pageLayout(zone, 0)) continue;
+  const script = probeScript(zone);
   const order = [];
   for (let i = 0; i !== undefined; i = nextGuideStart(zone, i)) order.push(i);
-  for (const start of starts) lessons.push({ zone, start, past: order.slice(0, Math.max(0, order.indexOf(start))) });
+  for (const start of starts) lessons.push({ zone, start, script, past: order.slice(0, Math.max(0, order.indexOf(start))) });
 }
 
 async function render(lesson, visit) {
-  const { zone, start } = lesson;
-  const frames = lessonFrames(zone, start);
+  const { zone, start, script } = lesson;
+  const { frames } = lessonDrawing(zone, start);
+  const expected = script.entries[PAGE_STARTS[zone].indexOf(start)].frames.at(-1).demo;
   let closed = false;
   flushSync(() => root.render(createElement(LessonGuide, {
     key: ++key, ...lesson, voice, onReview: noop, onProgress: noop, onNext: noop, onClose: () => { closed = true; },
@@ -60,8 +64,9 @@ async function render(lesson, visit) {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
   }
-  for (const frame of frames) {
-    if (!frame.action) continue;
+  for (const [step, { action: gesture }] of frames.entries()) {
+    if (!gesture) continue;
+    const frame = { step, action: gesture };
     const id = where + '/' + frame.step;
     await wait(() => +guide.dataset.step === frame.step && guide.querySelector('.bk-page-action'), '/' + frame.step + ' 指引没有出现');
     if (guide.querySelector('.bk-guide-roll[data-finished]')) throw Error(id + ' 还要动手时不能报讲完');
@@ -85,7 +90,7 @@ async function render(lesson, visit) {
   const finished = !!guide.querySelector('.bk-guide-roll[data-finished]');
   if (finished !== (nextGuideStart(zone, start) === undefined)) throw Error(where + ' 只有末组讲完才通知老师签');
   const demo = guide.querySelector('.bk-roll-current [aria-label="老师示范"]');
-  if (!demo || !demo.getClientRects().length || demo.textContent !== frames.at(-1).demo.join('') ||
+  if (!demo || !demo.getClientRects().length || demo.textContent !== expected.join('') ||
     guide.querySelector('.bk-page-action, .bk-touch-cue')) throw Error(where + ' 末步应保留完整示范');
   exit.click();
   if (!closed) throw Error(where + ' 收起未生效');
@@ -104,9 +109,9 @@ window.probe = {
   },
   piano() {
     flushSync(() => root.render(createElement(PageGuide, {
-      zone: PIANO_ZONE, start: 0, voice, onReview: noop, onProgress: noop, onClose: noop,
+      zone: PIANO_ZONE, start: 0, script: probeScript(PIANO_ZONE), voice, onReview: noop, onProgress: noop, onClose: noop,
     })));
-    return pageGuide(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
+    return pageLayout(PIANO_ZONE, 0).frames.filter(frame => 'direction' in frame).length;
   },
   async inspect() {
     const errors = [];

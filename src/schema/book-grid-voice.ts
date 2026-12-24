@@ -2,6 +2,7 @@
  * 数学课本随动作播放的短句。服务端只合成这张表，舞台按小问依次预取音频。
  * 分开准备每个累计数、算式、口诀和结论，让画面跟着老师的语速推进，不用猜整句的断点。
  */
+import type { BookFollow } from './book-explanation.ts';
 import { lessonFrames } from './book-lesson-steps.ts';
 import { pageGuide } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
@@ -23,16 +24,21 @@ const gridGestures = {
   slide: ['排齐了，还是四个八。'],
   stair: ['转了四分之一圈。', '拼成了正方形，五个五。'],
 };
-const gridCues = (['rows', 'slide', 'stair'] as const).map(mode => [...new Set([
+export const gridCues = (['rows', 'slide', 'stair'] as const).map(mode => [...new Set([
   ...gridGestures[mode], GRID_EQUATIONS[mode], GRID_FACTS[mode], GRID_ENDINGS[mode],
 ])]);
 export const GRID_CUES = [...new Set(gridCues.flat())];
 
 /** 服务端和舞台按同样的顺序去重。同一个数在小问内出现多次也只准备一份声音。 */
-export function pageCues(zone: string, start?: number): string[] {
+export function pageCues(zone: string, start?: number, follow?: BookFollow): string[] {
   if (!Object.hasOwn(PAGE_STARTS, zone)) return [];
   const starts = PAGE_STARTS[zone];
   if (start !== undefined && !starts.includes(start)) return [];
+  if (follow) {
+    const entries = start === undefined ? follow.entries : follow.entries.slice(starts.indexOf(start), starts.indexOf(start) + 1);
+    return [...new Set(entries.flatMap(entry => entry.kind === 'grid' ? entry.cues :
+      entry.frames.flatMap(frame => [frame.speech, ...frame.counts ?? []])))];
+  }
   if (zone === SQUARES_ZONE) return start === undefined ? GRID_CUES : gridCues[starts.indexOf(start)];
   const cues = new Set<string>();
   for (const at of start === undefined ? starts : [start]) {

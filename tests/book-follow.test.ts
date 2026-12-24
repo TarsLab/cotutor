@@ -1,0 +1,48 @@
+/**
+ * 逐题跟学契约。用整册索引生成旧画面作对照，验证新包换词不动手势和答格，
+ * 两代课页同时打开、同一题来回听时不会串用另一代的词。
+ */
+import assert from 'node:assert/strict';
+import { BookFollowSchema, type BookExplanation } from '../src/schema/book-explanation.ts';
+import { followFrames, followPage, followProblems, initialFollow } from '../src/schema/book-follow.ts';
+import { pageCues } from '../src/schema/book-grid-voice.ts';
+import { lessonFrames } from '../src/schema/book-lesson-steps.ts';
+import { pageGuide } from '../src/schema/book-page-steps.ts';
+import { PAGE_STARTS } from '../src/schema/book-squares.ts';
+
+function example(id: string) {
+  const starts = PAGE_STARTS[id];
+  const steps = Array.from({ length: starts.at(-1)! + 1 }, (_, i) => ({ say: '看看图。', ...(starts.includes(i) && { hit: '位置' + i }) }));
+  const script: BookExplanation = { methods: [{ id: '原图', name: '看原图', steps }] };
+  script.follow = BookFollowSchema.parse(initialFollow(id, script));
+  return script;
+}
+
+for (const [id, starts] of Object.entries(PAGE_STARTS)) {
+  const script = example(id);
+  assert.deepEqual(followProblems(id, script), [], id);
+  for (const s of starts) {
+    assert.deepEqual(pageCues(id, s, script.follow), pageCues(id, s), id);
+    assert.deepEqual(followPage(id, s, script.follow), pageGuide(id, s), id);
+    assert.equal(JSON.stringify(followFrames(id, s, script.follow)), JSON.stringify(lessonFrames(id, s)), id);
+  }
+}
+
+const original = example('98-2'), modified = structuredClone(original);
+const entry = modified.follow!.entries[0];
+assert.ok(entry.kind === 'lesson');
+const line = entry.frames[0], text = '从左往右看第一排，数一辆记一辆。';
+line.speech = text;
+line.caption = '一边数，一边记';
+assert.deepEqual(followProblems('98-2', modified), []);
+assert.equal(pageCues('98-2', 0, modified.follow)[0], text);
+assert.match(followFrames('98-2', 0, modified.follow)[0].summary, /一边数，一边记/);
+assert.notEqual(pageCues('98-2', 0, original.follow)[0], text);
+assert.deepEqual(pageCues('98-2', 2, modified.follow), pageCues('98-2', 2));
+assert.ok(!BookFollowSchema.safeParse({ ...modified.follow, teacher: {} }).success);
+line.counts!.pop();
+assert.match(followProblems('98-2', modified).join(), /计数/);
+entry.frames.pop();
+assert.match(followProblems('98-2', modified).join(), /帧数/);
+modified.follow!.entries.reverse();
+assert.match(followProblems('98-2', modified).join(), /触点/);

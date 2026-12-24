@@ -310,6 +310,7 @@ function visiblePage(p: ZonePage, review: boolean): ZonePage {
     ...(z.explanation ? { explanation: z.explanation } : {}),
     ...(review && (z.teacher?.prep?.length || z.teacher?.teaching) ? { teacher: {
       ...(z.teacher.prep && { prep: z.teacher.prep }), ...(z.teacher.teaching && { teaching: z.teacher.teaching }),
+      ...(z.teacher.activity && { activity: z.teacher.activity }), ...(z.teacher.feedback && { feedback: z.teacher.feedback }),
     } } : {}),
     ...(review && !z.explanation && z.teacher?.cues?.length ? { teacher: {
       cues: z.teacher.cues, goal: z.teacher.goal, hint: z.teacher.hint, note: z.teacher.note,

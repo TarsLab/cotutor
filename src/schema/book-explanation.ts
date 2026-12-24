@@ -51,7 +51,28 @@ const step = z.strictObject({
     tool: z.enum(['rows', 'slide', 'cut']).optional(),
   }).optional(),
 });
+// 同题的普通讲解和互动跟学各自分句。沿用主讲法的 hit 绑定，夹在两帧间的
+// 数词由手势触发。几何和可执行动作属于播放器，题稿只能选定动作及其文字。
+const spoken = z.string().trim().min(1).max(180);
+const followFrame = z.strictObject({
+  phase: z.enum(SQUARE_PHASES), speech: spoken, caption: spoken.optional(),
+  gesture: z.enum(['tap', 'swipe', 'drag']).optional(),
+  counts: z.array(spoken).min(1).max(32).optional(),
+  demo: z.array(spoken).min(1).max(12).optional(),
+  ms: z.int().min(0).max(15000),
+});
+export const BookFollowSchema = z.strictObject({
+  v: z.literal(1),
+  entries: z.array(z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('lesson'), hit: name, title: spoken, frames: z.array(followFrame).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('page'), hit: name, frames: z.array(followFrame).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('grid'), hit: name, cues: z.array(spoken).min(1).max(64) }),
+  ])).min(1).max(160),
+});
+export type BookFollow = z.infer<typeof BookFollowSchema>;
+
 export const BookExplanationSchema = z.strictObject({
+  follow: BookFollowSchema.optional(),
   /** 轻点要读原文的题，在原页空白处放「讲一讲」。同一 topic 的讲法共用选组框。 */
   entry: z.tuple([permille, permille]).optional(),
   /** 例题印了解答时，试做和提示只露到这一行（相对整页的千分比）。 */

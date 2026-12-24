@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePdf } from './_text-pdf.ts';
+import { linkPage } from './_book-prose.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { BOOK_INDEX_VERSION, GuideTeachingSchema, teachingProblems, zonesKidPage, zonesReviewPage, type BookExplanation, type GuideTeaching, type ZonePack, type Zone } from '../src/schema/index.ts';
 import { zoneBlocks } from '../src/chalk/kit/book.ts';
@@ -115,6 +116,16 @@ assert.deepEqual(changes.map(c => c.title), ['交卷讲评', '跟学 · 原题',
 assert.equal(changes[2].before['讲词 1'], '数一数。');
 assert.equal(changes[2].now.第2句, '二');
 assert.deepEqual(changedRows(followUp, revisedLesson).map(r => r.now), [{}, {}, {}]);
+
+// 语文的跟学与自己做也逐张板书核对：改一句只动那一张，换图和换答案都看得出来。
+const written = linkPage.zones[0], rewritten = structuredClone(written);
+assert.deepEqual(changedRows(written, written), []);
+assert.equal(interactionReview(written).length, written.prose!.boards.length + 2);
+rewritten.prose!.boards[0].steps[0].say = '换一句。';
+assert.deepEqual(changedRows(rewritten, written).map(r => [r.title, r.now['讲词 1']]), [['跟学 · 第 1 张板书', '换一句。']]);
+rewritten.prose = structuredClone(written.prose!);
+rewritten.prose.task.wide.size = [101, 101];
+assert.deepEqual(changedRows(rewritten, written).map(r => r.title), ['自己做 · 连线']);
 
 // 逐问备课只引用这一问可播的讲法，允许只有手动策略、没有示范的解法。
 const count = { name: '按排数', when: '能指一排', check: '一共几排', hint: '看第一排', stop: '说清有几个七' };

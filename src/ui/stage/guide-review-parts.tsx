@@ -91,10 +91,8 @@ export function CoachingPanel({ zone }: { zone?: Zone }) {
   return <details className="guide-prep" open>
     <summary>老师备课</summary>
     <dl>
-      <div><dt>练什么</dt><dd>{t.goal}</dd></div>
-      <div><dt>孩子提到</dt><dd>{t.cues.join('、')}</dd></div>
-      <div><dt>卡住时</dt><dd>{t.hint}</dd></div>
-      <div><dt>何时停</dt><dd>{t.note}</dd></div>
+      {([['练什么', t.goal], ['孩子提到', t.cues.join('、')], ['卡住时', t.hint], ['何时停', t.note]] as const)
+        .map(([name, text]) => text && <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
     </dl>
   </details>;
 }
@@ -148,13 +146,14 @@ export function InteractionPanel({ zone, previous, comparing, checked, onCheck }
   if (!rows.length) return null;
   const entries = zone.explanation?.follow?.entries ?? [];
   const lines = entries.reduce((n, e) => n + (e.kind === 'grid' ? e.cues.length : e.frames.length), 0);
-  const changes = comparing ? rows.filter(r => r.changed).length : 0;
-  return <details key={zone.id} className="guide-prep guide-interaction" open={!!changes}>
+  const changes = comparing ? rows.filter(r => r.changed).length : 0, steps = zone.prose?.boards.reduce((n, b) => n + b.steps.length, 0);
+  return <details key={zone.id} className="guide-prep guide-interaction" open={!!changes || !!steps}>
     <summary>互动跟学与讲评
+      {!!steps && <span>{zone.prose!.boards.length} 张板书 · {steps} 步</span>}
       {entries.length > 0 && <span>{entries.length} 个入口 · {lines} 句</span>}
       {!!changes && <span>{changes} 项改动</span>}
     </summary>
-    {rows.map(row => <PrepGroup key={row.key} title={row.title} now={row.now} before={row.before} comparing={comparing}>
+    {rows.map(row => <PrepGroup key={row.key} title={row.title} now={row.now} before={row.before} comparing={comparing} expanded={!!zone.prose && !comparing}>
       {comparing && row.changed && onCheck && <label>
         <input type="checkbox" checked={checked?.has(row.key) ?? false} onChange={() => onCheck(row.key)} />
         已核对{row.title}

@@ -38,7 +38,8 @@ async function probe({ page: n, zone, prose, box }) {
     assert.equal(imported.status, 200, await imported.text());
     page = await browser.newPage({ viewport: { width, height }, isMobile: engine === 'webkit', hasTouch: true, serviceWorkers: 'block', deviceScaleFactor: 1 });
     page.setDefaultTimeout(15000);
-    page.on('pageerror', e => failures.push(e.message));
+    // 刷新会取消还在路上的播放记录，WebKit 报成跨域。发件箱下次用原编号重送（src/ui/kid/play-outbox.ts），不算错
+    page.on('pageerror', e => { if (!/\/play due to access control checks/.test(e.message)) failures.push(e.message); });
     page.on('response', r => {
       const url = new URL(r.url());
       if (url.pathname.startsWith('/api/kid/textbook/prose')) asked.push([r.request().method(), url.pathname.split('/').at(-1), url.searchParams.get('line') ?? '', r.status()]);

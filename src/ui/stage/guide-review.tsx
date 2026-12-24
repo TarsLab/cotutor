@@ -86,11 +86,13 @@ interface Note {
   text: string;
 }
 
+/** 能播放、能跟学或只给老师备了课，都算有稿 */
+const written = (z: Zone) => !!(z.explanation || z.prose || z.teacher?.cues?.length);
 function questionsOf(page?: ZonePage) {
   const items: Zone[] = [];
   if (page)
     walkZones(page.zones, (z) => {
-      if (z.explanation || z.kind === 'problem' || z.teacher?.cues?.length) items.push(z);
+      if (written(z) || z.kind === 'problem') items.push(z);
     });
   return items;
 }
@@ -458,7 +460,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   const q0 = useMemo(() => new URLSearchParams(location.search), []);
   const [pageNo, setPageNo] = useState(() => {
     const n = Number(q0.get('page'));
-    return model.pages.some((p) => p.page === n) ? n : (model.pages.find((p) => questionsOf(p).some((z) => z.explanation)) ?? model.pages[0]).page;
+    return model.pages.some((p) => p.page === n) ? n : (model.pages.find((p) => questionsOf(p).some((z) => z.explanation || z.prose)) ?? model.pages[0]).page;
   });
   const [zoneId, setZoneId] = useState(() => q0.get('zone') ?? '');
   const [methodId, setMethodId] = useState(() => q0.get('method') ?? '');
@@ -511,7 +513,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
 
   const page = model.pages.find((p) => p.page === pageNo)!;
   const qs = questionsOf(page);
-  const zone = qs.find((z) => z.id === zoneId) ?? qs.find((z) => z.explanation) ?? qs[0];
+  const zone = qs.find((z) => z.id === zoneId) ?? qs.find((z) => z.explanation || z.prose) ?? qs[0];
   const methods = zone?.explanation?.methods ?? [];
   const method = methods.find((m) => m.id === methodId) ?? methods[0];
   const prevPage = model.previous?.find((p) => p.page === pageNo);
@@ -573,7 +575,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     if (!model.previous) return out;
     for (const p of model.pages)
       for (const z of questionsOf(p)) {
-        if (!z.explanation) continue;
+        if (!z.explanation && !z.prose) continue;
         const was = zoneIn(model.previous.find((o) => o.page === p.page), z.id);
         const steps = pendingSteps(was, z);
         const interactions = interactionReview(z, was).filter(r => r.changed);
@@ -589,9 +591,9 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
   };
   const totalWaiting = [...pending.keys()].reduce((n, id) => n + waiting(id), 0);
   const stateOf = (z: Zone) =>
-    !z.explanation ? (z.teacher?.cues?.length ? 'ok' : 'missing') : reviewing && pending.has(z.id) ? 'changed' : reviewing && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
+    !written(z) ? 'missing' : reviewing && pending.has(z.id) ? 'changed' : reviewing && z.explanation && scriptCheckCount(z.explanation) ? 'warn' : 'ok';
   const all = model.pages.flatMap(questionsOf);
-  const covered = all.filter((z) => z.explanation || z.teacher?.cues?.length).length;
+  const covered = all.filter(written).length;
   const checks = method && track ? methodChecks(method, track.end) : null;
   const asked = method ? askedThenAnswered(method.steps) : [];
   const deviceKinds: Device[] = device === 'both' ? ['ipad-l', 'phone'] : device ? [device] : [];
@@ -818,7 +820,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
     if (changes.interactions.length) lines.push('互动改动 · ' + changes.interactions.map(r => r.title).join('、'));
     if (practiceChanged(was?.explanation, z.explanation)) lines.push('试做遮挡改了');
     for (const old of was?.explanation?.methods ?? []) {
-      if (!z.explanation!.methods.some(m => m.id === old.id)) lines.push('移除讲法 · ' + old.name);
+      if (!z.explanation?.methods.some(m => m.id === old.id)) lines.push('移除讲法 · ' + old.name);
     }
     const actions = [...changes.steps].some(([m, steps]) => {
       const old = was?.explanation?.methods.find((mm) => mm.id === m);
@@ -868,7 +870,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
                 <button
                   key={z.id}
                   className={'chip ' + stateOf(z) + (z.id === zone?.id && p.page === pageNo ? ' cur' : '')}
-                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : z.teacher?.cues ? '（老师备课）' : '（缺稿）')}
+                  aria-label={pageName(p) + ' ' + z.label + (z.explanation ? '' : z.prose ? '（跟学）' : z.teacher?.cues ? '（老师备课）' : '（缺稿）')}
                   title={z.label}
                   onClick={() => select(p.page, z.id)}
                 >
@@ -1183,7 +1185,8 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
         </p>
       )}
       {reviewing && <CoachingPanel zone={zone} />}
-      {zone && !zone.explanation && !zone.teacher?.cues && <p className="empty">{zone.label}还没有讲稿。</p>}
+      {zone && !written(zone) && <p className="empty">{zone.label}还没有讲稿。</p>}
+      {zone?.prose && <p className="empty">{family ? '这道题要孩子自己动手跟学。打开孩子的课本，点题首的播放标记看。' : '这道题的画面在孩子端课本页上看，这里核对讲词、答案和回应。'}</p>}
       {!zone && <p className="empty">这一页没有认出题。</p>}
       {methods.length > 0 && (
         <div className="methods" role="tablist" aria-label="讲法">
@@ -1207,7 +1210,7 @@ function App({ model, doc, draft }: { model: Review; doc: PDFDocumentProxy; draf
           })}
         </div>
       )}
-      {reviewing && zone && method && (
+      {reviewing && zone && (method || zone.prose) && (
         <InteractionPanel zone={zone} previous={prevZone} comparing={comparing} checked={checked}
           onCheck={key => setChecked(old => {
             const next = new Set(old);

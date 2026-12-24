@@ -926,7 +926,7 @@ export class Runner {
     const guide = oral ? undefined : frame;
     const answer = opts.practice && jpegBytes(opts.practice.image);
     let handwriting: Buffer | undefined;
-    let practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'], garden: LessonSource['garden'];
+    let asked: string | undefined, practiceHelp: LessonSource['practiceHelp'], guideOptions: LessonSource['guideOptions'], garden: LessonSource['garden'];
     let show = '还没有页';
     if (page?.kind === 'courseware') {
       const item = await findCourse(ws, page.src, tutor);
@@ -1047,6 +1047,7 @@ export class Runner {
           const visible = new Set(sheets.filter(s => boxes.some(b => b[1] < s.top + s.height && b[3] > s.top)).map(s => s.n));
           const offer = gardenOffer(opts.kidText, zones, visible, guide, pointed, pointedTopics);
           if (offer) {
+            asked = offer.zone;
             // 这道题已按组选好备课，整题提示可能会提前说出纸条上的词。
             teacher = offer.notes;
             if (offer.options.length) {
@@ -1066,7 +1067,8 @@ export class Runner {
         teacher.unshift(...offer.notes);
       }
       inked = lines.map((line, i) => lines.length > 1 ? `第 ${i + 1} 圈:${line}` : line);
-      if (prose) {
+      // 收起以后圈了或说起另一题，就按那一题帮。
+      if (prose && !(opts.practice!.prose!.closed && asked && asked !== prose.zone)) {
         const saved = proseProgress(prose.prose, (await readProse(ws.root, prose.source, prose.page))[prose.zone]);
         const said = proseContext(prose, opts.practice!.prose!, saved);
         if (said) { teacher = said.teacher; inked.unshift(said.where); }

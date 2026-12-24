@@ -4,6 +4,7 @@ import {
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
   type BookGuidePosition, type BookMathTool, type BookPage, type BookPractice, type GuideVisit, type Zone, type ZonePage,
 } from '../../schema/index.ts';
+import { proseNotes } from './book-prose.ts';
 import { teachingNotes } from './book-teaching.ts';
 import { workAt } from '../../schema/book-work.ts';
 import { isWork, workWords } from '../../schema/book-work-moves.ts';
@@ -168,9 +169,10 @@ export function gardenOffer(text: string, zones: readonly ZonePage[], visible: R
   pointedTopics: readonly { zone: string; topic: string }[] = []) {
   const matches: { zone: Zone; options: GuideOption[]; topic?: string; score: number }[] = [];
   // 续页有时留了新的一组给孩子独立试。只有本处和所属题都没单独备课，才沿续行找上一页。
+  const own = (z?: Zone | null) => !!(z?.teacher?.cues || z?.explanation || z?.prose);
   const pointed = new Set(selections);
   if (selections.size) for (const pg of zones) walkZones(pg.zones, (z, _, parent) => {
-    if (z.cont && selections.has(z.id) && !z.teacher?.cues && !z.explanation && !parent?.teacher?.cues && !parent?.explanation)
+    if (z.cont && selections.has(z.id) && !own(z) && !own(parent))
       pointed.add(z.cont);
   });
   const words = text.normalize('NFKC').replace(/\s/gu, '').replace(/第([一二三四五六七八九])题/gu,
@@ -184,7 +186,7 @@ export function gardenOffer(text: string, zones: readonly ZonePage[], visible: R
   for (const pg of zones) walkZones(pg.zones, zone => {
     const script = zone.explanation, cues = zone.teacher?.cues;
     // 查字表下方的认字栏、写字格有自己的备课。指到这些子块时，不同时发整张表的示范。
-    const marked = pointed.has(zone.id) || zone.children?.some(c => pointed.has(c.id) && !c.teacher?.cues && !c.explanation);
+    const marked = pointed.has(zone.id) || zone.children?.some(c => pointed.has(c.id) && !own(c));
     // “拍10”不同时命中“拍1”。
     const cue = cues?.filter(c => {
       const i = words.indexOf(c);
@@ -192,7 +194,7 @@ export function gardenOffer(text: string, zones: readonly ZonePage[], visible: R
     }) ?? [];
     const score = marked ? 5 : cue.some(c => /^第\d+题$/u.test(c)) ? 4 : cue.length ? (visible.has(pg.page) ? 3 : 2) : 0;
     if (!script) {
-      if (cues && score) matches.push({ zone, score, options: [] });
+      if ((cues || zone.prose) && score) matches.push({ zone, score, options: [] });
       return;
     }
     if (!script.entry || zone.kind !== 'problem' || !zone.teacher?.prep?.length) return;
@@ -235,6 +237,7 @@ export function gardenOffer(text: string, zones: readonly ZonePage[], visible: R
     && (!words.includes('?') || permission)
     && !/不(?:想|会|能|要|敢|愿意)自己|还是不|没看懂|不会|能不能|给.*提示|帮我|想看|想听/u.test(words);
   if (wait) return { zone: zone.id, notes: [zone.label + '。孩子要自己试。只答「好，我等你。」就停，不念词、不追问、不做动作。'], options: [], choices: [] };
+  if (zone.prose) return { zone: zone.id, notes: [zone.label, ...proseNotes(zone.prose, words)], options: [], choices: [] };
   if (!zone.explanation && zone.teacher?.cues) {
     const { goal, hint, note } = zone.teacher;
     return { zone: zone.id, notes: [zone.label, goal, hint && '卡住时：' + hint, note, '此任务没有随书演示，不弹讲解气泡。']

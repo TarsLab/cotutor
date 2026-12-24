@@ -7,10 +7,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { proseContext, prosePlace, saidEnough } from '../src/runtime/context/book-prose.ts';
+import { compileGuideUnit, guideAnchor } from '../src/memory/textbook-guide-pack.ts';
+import { jsonDigest } from '../src/memory/textbook-pack.ts';
+import { gardenOffer } from '../src/runtime/context/book-explanation.ts';
+import { proseContext, proseNotes, prosePlace, saidEnough } from '../src/runtime/context/book-prose.ts';
 import { ProseChangeSchema, proseChangeOk, gradeProse, readProse, saveProse, sealProse, wordImage } from '../src/runtime/journal/book-prose.ts';
+import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import type { Look } from '../src/scenes/look.ts';
-import { BookProseSchema, ProsePositionSchema, proseParts, proseProblems, proseSteps, kidProse, zonePageProblems, ZonePageSchema, zonesKidPage, type BookProse, type ProsePosition, type ZonePage } from '../src/schema/index.ts';
+import { BOOK_INDEX_VERSION, BookProseSchema, ProsePositionSchema, proseParts, proseProblems, proseSteps, kidProse, zonePageProblems, ZonePageSchema, zonesKidPage, type BookProse, type ProsePosition, type ZonePack, type ZonePage } from '../src/schema/index.ts';
 import { routeAt, routeBox, routeFollow, routeOf, routeRest, type Point } from '../src/ui/stage/book-prose-path.ts';
 import { linkPage, oral, regions, write, writePage } from './_book-prose.ts';
 
@@ -87,6 +91,28 @@ for (const change of [
   for (const to of [[50, 0], [100, 2], [100, 18], [60, 20], [0, 20]] as Point[]) f = routeFollow(back, f, to);
   assert.ok(f > .98);
   assert.equal(routeFollow(routeOf([[5, 5]]), 0, [9, 9]), 1);
+}
+
+// 编进讲稿包：题区要对得上，讲稿查出错就编不成，编好的包要求 0.6.2
+{
+  const bare = (p: ZonePage) => ({ ...p, kind: '正文', printed: Number(p.name), base: '0'.repeat(64), zones: p.zones.map(({ prose: _, ...z }) => z) });
+  const content = {
+    source: { sha256: 'a'.repeat(64), bytes: 1000, pages: 20 }, extractor: BOOK_INDEX_VERSION, revision: 1, layout: 'prose', toc: [],
+    lessons: [{ title: '语文园地', from: 7, to: 8, pages: [7, 8], unit: null, no: null, kind: 'garden' }], pages: [writePage, linkPage].map(bare),
+  } as unknown as ZonePack['content'];
+  const base = JSON.stringify({ v: 4, sha256: jsonDigest(content), content });
+  const source = (p: ZonePage, i: number, prose: BookProse) => ({ page: p.page, zone: p.zones[0].id, anchor: guideAnchor(content.pages[i], content.pages[i].zones[0]), prose });
+  const compile = (...sources: object[]) => compileGuideUnit(base, sources.map((q, i) => ({ name: i + '.json', text: JSON.stringify(q) })));
+  const w = source(writePage, 0, write), l = source(linkPage, 1, link);
+  const pack = compile(w, l);
+  assert.deepEqual(pack.content.pages.map(p => p.zones[0].prose), [write, link]);
+  assert.equal(checkGuideRelease(pack), '0.6.2');
+  assert.throws(() => checkGuideRelease(pack, '0.6.1'), /低估/);
+  const wrong = clone(write);
+  delete wrong.boards[0].wide.hands;
+  assert.throws(() => compile({ ...w, prose: wrong }), /缺少手走的路线/);
+  assert.throws(() => compile({ ...w, anchor: '1'.repeat(64) }), /题区已改变/);
+  assert.throws(() => compile({ ...w, coaching: {} }));
 }
 
 const root = mkdtempSync(join(tmpdir(), 'cotutor-prose-'));
@@ -195,6 +221,18 @@ try {
   assert.equal(w.page, 7);
   assert.equal(prosePlace('8.w', at('w', 'guide'), pages), undefined);
   assert.equal(prosePlace('7.w', at('l', 'guide'), pages), undefined);
+  // 没点开跟学，圈了这道题，或说出一处特征：照同一份稿帮，说出词时只带那张板书，不弹讲解气泡
+  const cued = pages.map((p, i) => i ? p : { ...p, zones: p.zones.map(z => ({ ...z, teacher: { cues: ['一块地方'] } })) });
+  const offer = (text: string, ...circled: string[]) => gardenOffer(text, cued, new Set([7, 8, 9]), undefined, new Set(circled));
+  assert.equal(offer('你好'), undefined);
+  const help = offer('一块地方用哪个字？')!;
+  assert.deepEqual([help.zone, help.options, help.choices], ['w', [], []]);
+  assert.match(help.notes.join(), /点题首的标记.*公园是一块地方。上面是口。.*只给老师的提醒.*花园的园填园/);
+  assert.match(offer('这个怎么连？', 'l')!.notes.join(), /点栏目名后面的标记.*争连抄/);
+  assert.match(offer('我自己先连，可以吗？', 'l')!.notes.join(), /我等你/);
+  const two = { ...write, boards: [write.boards[0], { ...link.boards[0], steps: [{ ...link.boards[0].steps[0], say: '另一张板书。' }] }] } as BookProse;
+  assert.doesNotMatch(proseNotes(two, '公园是哪个字').join(), /另一张板书/);
+  assert.match(proseNotes(two, '不会').join(), /另一张板书/);
   const first = proseContext(w, at('w', 'guide', 'read'), blank)!;
   assert.match(first.where, /第1步，共2步/);
   assert.match(first.teacher.join(), /这一步讲的是：公园是一块地方。.*只给老师的提醒.*不说出答案/s);

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
 import { ancientX, endpoints, headBottom, headGap, headX, headY, loopFar, loopStart,
   roadStops, spanX, unitNames } from '../src/schema/book-body-points.ts';
-import { counts, swipe, tap } from '../src/schema/book-distance-board.ts';
+import { swipe, tap } from '../src/schema/book-distance-board.ts';
 import { bodyLayouts } from '../src/schema/book-distance-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
 import { lessonFrames, revealedAnswers } from '../src/schema/book-lesson-steps.ts';
@@ -116,12 +116,12 @@ assert.deepEqual(visible('71-2', 1), []);
 for (const i of [0, 1, 2, 3, 4]) {
   const n = 4 + i, s = frames('71-2', i + 2), x = headX(i) + 48;
   assert.equal(headBottom - headY(n), headGap * n);
-  assert.deepEqual(s[0].counts, counts(n));
+  assert.deepEqual(s[0].counts, [...'一二三四五六七八'].slice(0, n));
   assert.deepEqual(s[0].action, swipe([x, i === 3 ? headY(n) : headBottom], [x, i === 3 ? headBottom : headY(n)]));
   assert.deepEqual(visible('71-2', i + 2), [i]);
   assert.doesNotMatch(s.at(-1)!.speech, /应该有|标准|你的身高|正常/);
 }
 assert.equal(ancientX(2) - ancientX(0), 2 * (ancientX(2) - ancientX(1)));
-assert.deepEqual(frames('72-1', 3)[1].counts, counts(2));
+assert.deepEqual(frames('72-1', 3)[1].counts, ['一', '二']);
 assert.deepEqual(visible('72-1', 3), [1, 2]);
 assert.match(speech('72-1', 3), /一步等于两跬.*平常走路.*迈一次数一步/);

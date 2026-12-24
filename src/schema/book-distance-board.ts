@@ -2,9 +2,10 @@
  * 量长课共用的图尺、实物和线段。刻度坐标随图缩放，只在图内比较。
  * 示范动作和物体端点共用同一个坐标；画尺、挪尺或找斜边时不另猜触点。
  */
-import { num, story, type Action, type Point } from './book-lesson-story.ts';
+import type { Action, Point } from './book-lesson-story.ts';
+import { layout } from './book-lesson-layout.ts';
 import type { BodyItem } from './book-body-points.ts';
-export { tap, swipe, drag, num, type Point } from './book-lesson-story.ts';
+export { tap, swipe, drag, type Point } from './book-lesson-story.ts';
 
 export type Article = '纸条' | '橡皮' | '铅笔' | '蜡笔' | '回形针' | '火柴' | '食指' | '便利贴' | '脚印' | '木棍'
   | '课桌' | '黑板' | '课本' | '书厚' | '鞋' | '门' | '小朋友' | '平伸双臂' | '一拃' | '旗杆' | '绳子' | '猫' | '长椅'
@@ -20,10 +21,9 @@ type Label = { type: 'label'; x: number; y: number; value: string; size: number 
 type Path = { type: 'path'; d: string; color: string; width: number; dashed: boolean };
 export type Item = (TickStrip | Piece | Label | Path | BodyItem) & { after?: number; until?: number };
 export type DistancePicture = { kind: 'distance'; items: Item[]; traces: (Action | undefined)[] };
-export type Move = [hint: string, action: Action, counts?: string[], trace?: boolean];
+export type Move = [action: Action, counts?: number, trace?: boolean];
 
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-export const counts = (n: number) => range(n).map(i => num(i + 1));
 export const ink = '#284864', teal = '#08766d', red = '#bc4e20';
 export const label = (x: number, y: number, value: string, size = 34): Label => ({ type: 'label', x, y, value, size });
 export const piece = (name: Article, x: number, y: number, w: number, h: number, angle = 0, color?: string): Piece =>
@@ -39,15 +39,14 @@ export function tick({ start: [x, y], angle, gap, first }: TickStrip, n: number)
   return [x + (n - first) * gap * Math.cos(rad), y + (n - first) * gap * Math.sin(rad)];
 }
 
-export function explain(title: string, items: Item[], moves: Move[], speech: string, demo: string, caption = '再说说你的发现') {
-  const traces = moves.map(([, action, , trace]) => trace === false ? undefined : action);
-  const { frames, add, show } = story(title, { kind: 'distance', items, traces });
-  for (const [hint, action, words] of moves) {
-    add(words ? 'count' : action.gesture === 'tap' ? 'ready' : 'move', hint, hint, action);
-    if (words) frames.at(-1)!.counts = words;
+export function measure(items: Item[], moves: Move[]) {
+  const traces = moves.map(([action, , trace]) => trace === false ? undefined : action);
+  const result = layout({ kind: 'distance', items, traces });
+  for (const [action, counts] of moves) {
+    result.add(counts ? 'count' : action.gesture === 'tap' ? 'ready' : 'move', action, counts);
   }
-  show(caption, speech, demo);
-  return frames;
+  result.show();
+  return result;
 }
 
 // 翻印时原图会缩放，图尺与线段共用端点，不能按屏幕的物理尺寸量。

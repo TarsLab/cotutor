@@ -4,7 +4,8 @@
  */
 import type { LengthLessonPlan } from './book-activity.ts';
 import type { DistanceTask } from './book-distance-tasks.ts';
-import type { LessonFrame } from './book-lesson-steps.ts';
+import { legacyFrames, type LessonLayout } from './book-lesson-layout.ts';
+import legacy from './book-distance-v36.json' with { type: 'json' };
 import { scales } from './book-distance-scales.ts';
 import { lines } from './book-distance-lines.ts';
 import { observe } from './book-distance-observe.ts';
@@ -12,15 +13,19 @@ import { units } from './book-distance-units.ts';
 import { bodyLessons } from './book-body-steps.ts';
 export type { DistancePicture } from './book-distance-board.ts';
 
-const lessons: Record<DistanceTask, (i: number) => LessonFrame[]> = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
-export function distanceSteps({ task }: LengthLessonPlan, i: number) {
+const lessons: Record<DistanceTask, (i: number) => LessonLayout> = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
+export function distanceSteps(plan: LengthLessonPlan, i: number) {
+  return legacyFrames(distanceLayoutSteps(plan, i), legacy[plan.task][i]);
+}
+
+export function distanceLayoutSteps({ task }: LengthLessonPlan, i: number): LessonLayout {
   return lessons[task](i);
 }
 
 export function distanceReveal(plan: LengthLessonPlan, i: number, step: number) {
   const { fields, task, page } = plan;
   if (!fields[i] || !plan.groups.length) return [];
-  const frame = distanceSteps(plan, i)[step];
+  const frame = distanceLayoutSteps(plan, i).frames[step];
   if (!frame) return [];
   const end = !!frame.demo;
   let seen = end ? fields[i] : [];

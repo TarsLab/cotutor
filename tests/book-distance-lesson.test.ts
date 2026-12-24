@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { lengthLessonPlan } from '../src/schema/book-activity.ts';
-import { ant, copyRuler, counts, range, rectangle, sail, swipe, tick, turtle, type Point } from '../src/schema/book-distance-board.ts';
+import { ant, copyRuler, range, rectangle, sail, swipe, tick, turtle, type Point } from '../src/schema/book-distance-board.ts';
 import { golombTicks } from '../src/schema/book-distance-material.ts';
 import { bodyLayouts, distanceLayouts, distanceTasks } from '../src/schema/book-distance-tasks.ts';
 import { pageCues } from '../src/schema/book-grid-voice.ts';
@@ -75,7 +75,7 @@ for (const [zone, i, a, b] of [
   assert.deepEqual([o.x, o.y + o.h], tick(scale, a));
   assert.deepEqual([o.x + o.w, o.y + o.h], tick(scale, b));
   assert.deepEqual(frames(zone, i).at(-2)!.action, swipe(tick(scale, a), tick(scale, b)));
-  assert.deepEqual(frames(zone, i).at(-2)!.counts, counts(b - a));
+  assert.deepEqual(frames(zone, i).at(-2)!.counts, [...'一二三四五六七八'].slice(0, b - a));
 }
 const left = rulers('57-3', 1)[0], tilted = rulers('57-3', 3)[0];
 assert.ok(left.move!.from[0] > left.start[0] && left.move!.angle === 0);
@@ -108,7 +108,7 @@ const poleScene = items('63-1', 3).filter(o => o.type === 'piece');
 const flagpole = poleScene.find(o => o.name === '旗杆')!;
 const children = poleScene.filter(o => o.name === '小朋友').sort((a, b) => a.y - b.y);
 assert.equal(children.length, 10);
-assert.deepEqual(frames('63-1', 3)[0].counts, counts(children.length));
+assert.deepEqual(frames('63-1', 3)[0].counts, [...'一二三四五六七八九十']);
 for (const [i, child] of children.entries()) {
   assert.ok(Math.abs(child.y - (flagpole.y + i * flagpole.h / 10)) < 1e-6);
   assert.equal(child.h, flagpole.h / 10);

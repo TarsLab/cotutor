@@ -3,7 +3,7 @@
  * 端点、命中区域和笔迹共用两列的比例，旋转屏幕后仍能在原线位置擦除。
  */
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
-import { houseCards, houseLabels } from '../../schema/book-times-material.ts';
+import type { TimesMaterial } from '../../schema/book-times-source.ts';
 import { checkInk, readCheck, type SharingTask } from '../../schema/book-sharing-tasks.ts';
 import {
   boneExpressions, boneQuestions, candyGroups, cucumberGroups, fruitExpressions, fruitSources,
@@ -75,11 +75,12 @@ function Checks(props: Props) {
   </div>;
 }
 
-export function Matches({ task, ids, active, correction, disabled, select, edit, save, at, pencil }: ChoiceProps & { task: SharingTask | 'houses' }) {
-  const houses = task === 'houses';
+export function Matches({ task, houses, ids, active, correction, disabled, select, edit, save, at, pencil }: ChoiceProps & (
+  { task: SharingTask; houses?: never } | { task: 'houses'; houses: TimesMaterial['houses'] }
+)) {
   const fruit = task === 'fruit';
-  const sources = fruit ? fruitSources : houses ? houseCards : boneExpressions;
-  const targets = fruit ? fruitExpressions : houses ? houseLabels : boneQuestions;
+  const sources = fruit ? fruitSources : houses ? houses.cards : boneExpressions;
+  const targets = fruit ? fruitExpressions : houses ? houses.labels : boneQuestions;
   const left = fruit ? 46 : houses ? 42 : 35;
   const right = fruit ? 76 : houses ? 70 : 58;
   const layout: Pick<LotusLayout, 'hit' | 'point'> = {

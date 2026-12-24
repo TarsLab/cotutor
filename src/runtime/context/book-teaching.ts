@@ -11,7 +11,6 @@ import { operationFor, readCuts, readCard } from '../../schema/book-operations.t
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
 import { campusPosition, places } from '../../schema/book-campus-material.ts';
 import { buttonBoxes, leafNames, vehicles } from '../../schema/book-sorting-material.ts';
-import { houseCards, houseLabels, riverAnimals, riverStones } from '../../schema/book-times-material.ts';
 import { boneExpressions, boneQuestions, fruitExpressions, fruitSources } from '../../schema/book-sharing-material.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
 import { decodeMatch, homeRooms } from '../../schema/book-practice.ts';
@@ -320,6 +319,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (spec?.layout === 'timesLesson') {
     const read = (id: string, n: number) => decodeMatch(cells[spec.page + '.' + id], n);
     if (spec.task === 'river') {
+      const { stones: riverStones, animals: riverAnimals } = spec.material;
       const steps = spec.groups.map((row, i) => {
         const route = row.map(id => riverStones[read(id, riverStones.length)]).filter(Boolean);
         return riverAnimals[i] + (route.length ? '踩了' + route.join('、') : '还没出发');
@@ -327,7 +327,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       return steps.join('，') + '。';
     }
     if (spec.task === 'triples') {
-      const rows = spec.groups.map(([id]) => read(id, 17) + 1 || '空');
+      const rows = spec.groups.map(([id]) => read(id, spec.material.dots) + 1 || '空');
       return '从上到下，孩子各行圈的点数是' + rows.join('、') + '。';
     }
   }
@@ -337,7 +337,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
       const marked = ink.flatMap((v, i) => readCheck(v) ? [i + 1] : []);
       return marked.length ? '按原书读序，孩子勾了第' + marked.join('、') + '幅图。' : '还没选择图。';
     }
-    const [from, to] = spec.task === 'houses' ? [houseCards, houseLabels]
+    const [from, to] = spec.task === 'houses' ? [spec.material.cards, spec.material.labels]
       : spec.task === 'fruit' ? [fruitSources, fruitExpressions] : [boneExpressions, boneQuestions];
     const lines = ink.flatMap((v, i) => {
       const j = decodeMatch(v, to.length);

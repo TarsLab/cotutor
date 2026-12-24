@@ -3,12 +3,15 @@
  * 过河只记每只动物踩了哪些石头，换个顺序仍是同一条路。
  */
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
-import { riverAnimals, riverStones, riverTotals } from '../../schema/book-times-material.ts';
-import type { timesOperation } from '../../schema/book-times-tasks.ts';
+import type { TimesLessonPlan } from '../../schema/book-activity.ts';
+import type { TimesMaterial } from '../../schema/book-times-source.ts';
 import { Matches, type ChoiceProps } from './book-sharing-choice.tsx';
 import './book-times-choice.css';
 
-function River({ ids, active, correction, select, at, edit, pencil, save, disabled }: ChoiceProps) {
+function River({ material, ids, active, correction, select, at, edit, pencil, save, disabled }: ChoiceProps & {
+  material: TimesMaterial['river'];
+}) {
+  const { animals: riverAnimals, totals: riverTotals, stones: riverStones } = material;
   const steps = ids.length / riverAnimals.length;
   const selected = Math.max(0, Math.floor(ids.indexOf(active) / steps));
   const stones = ids.map(id => decodeMatch(at(id), riverStones.length));
@@ -42,14 +45,16 @@ function River({ ids, active, correction, select, at, edit, pencil, save, disabl
   </div>;
 }
 
-function Triples({ ids, correction, select, at, edit, pencil, save, disabled }: ChoiceProps) {
-  const total = 17;
+function Triples({ material, ids, correction, select, at, edit, pencil, save, disabled }: ChoiceProps & {
+  material: TimesMaterial['triples'];
+}) {
+  const { each, dots: total } = material;
   return <>
     <div>从左边数，点每行要圈的最后一个点。</div>
     {ids.map((id, i) => {
       const end = decodeMatch(at(id), total);
-      return <div key={id} className="bk-triple-row" data-cell={id} data-focus={id === correction}>
-        <span>3 × {i + 1}</span>
+      return <div key={id} className="bk-triple-row" style={{ gridTemplateColumns: `3.3em repeat(${total},minmax(0,1fr))` }} data-cell={id} data-focus={id === correction}>
+        <span>{each} × {i + 1}</span>
         {Array.from({ length: total }, (_, j) => <button type="button" key={j} disabled={disabled}
           aria-label={'第' + (i + 1) + '行第' + (j + 1) + '个点'} aria-pressed={j <= end}
           data-last={j === end} onClick={() => {
@@ -62,7 +67,9 @@ function Triples({ ids, correction, select, at, edit, pencil, save, disabled }: 
   </>;
 }
 
-export function TimesChoice({ task, ...props }: ChoiceProps & { task: NonNullable<ReturnType<typeof timesOperation>> }) {
-  if (task === 'houses') return <Matches key={String(props.pencil.erasing)} task={task} {...props}/>;
-  return task === 'river' ? <River {...props}/> : <Triples {...props}/>;
+export function TimesChoice({ plan, ...props }: ChoiceProps & { plan: TimesLessonPlan }) {
+  if (plan.task === 'houses') return <Matches key={String(props.pencil.erasing)} task="houses" houses={plan.material} {...props}/>;
+  if (plan.task === 'river') return <River material={plan.material} {...props}/>;
+  if (plan.task === 'triples') return <Triples material={plan.material} {...props}/>;
+  return null;
 }

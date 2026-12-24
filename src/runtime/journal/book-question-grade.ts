@@ -20,7 +20,7 @@ type Read = (ids: string[]) => Promise<(string | null)[]>;
 export async function gradeQuestions(plan: RelationPlan | TimesLessonPlan, answers: ReadonlyMap<string, string>, groups: string[][], ink: Ink, model: string, look: Look,
   paper: AnswerSheet, read: Read): Promise<RowResult[]> {
   const rows = plan.groups.map(row => row.map(id => plan.page + '.' + id)), ids = rows.flat();
-  const problem = plan.layout === 'timesLesson' ? timesProblem(plan.task, rows.length - 1)
+  const problem = plan.layout === 'timesLesson' ? timesProblem(plan, rows.length - 1)
     : relationProblem(plan.model, rows.length - 1);
   const ready = [], fixed: string[] = [], results = new Map<string, RowResult>();
   for (const cells of groups) {

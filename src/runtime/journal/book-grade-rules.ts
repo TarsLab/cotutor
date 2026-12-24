@@ -404,7 +404,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
     case 'lengthLesson': return checked(distanceAnswers(config, writes()));
     case 'campus': return checked(campusAnswers(config, writes()));
     case 'sorting': return checked(sortingAnswers(config, writes()));
-    case 'timesLesson': return checked(timesAnswers(config, writes()));
+    case 'timesLesson': return checked(timesAnswers(config, writes(), normalized?.layout === 'timesLesson' ? normalized.answerUnits : undefined));
     case 'sharingLesson': return checked(sharingAnswers(config, writes()));
     case 'relations': return checked(relationAnswers(config, writes()));
     case 'practice': return checked(practiceAnswers(config, writes(), normalized?.layout === 'practice' ? normalized.measureUnits : undefined));

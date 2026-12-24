@@ -5,6 +5,7 @@
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
 import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
 import { sortingLayouts, sortingTasks } from './book-sorting-tasks.ts';
+import { validTimesMaterial } from './book-times-source.ts';
 import { timesLayouts, timesTasks } from './book-times-tasks.ts';
 import { sharingLayouts, sharingTasks } from './book-sharing-tasks.ts';
 import { comparePacks, relationLayout } from './book-relations.ts';
@@ -142,8 +143,10 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     groups: z.array(z.array(name).min(1).max(18)).max(4),
     fields: z.array(z.array(z.int().min(0).max(17)).max(18)).min(1).max(8) }),
   z.strictObject({ ...sequenced, layout: z.literal('timesLesson'), task: z.enum(timesTasks),
+    material: z.record(z.string(), z.unknown()).optional(), answerUnits: z.array(z.string().regex(/^\p{Script=Han}{1,3}$/u)).min(1).max(3).optional(),
     groups: z.array(z.array(name).min(1).max(8)).max(33),
-    fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) }),
+    fields: z.array(z.array(z.int().min(0).max(32)).max(8)).min(1).max(40) })
+    .refine(a => a.material === undefined || validTimesMaterial(a.task, a.material), '表内乘法的题面条件与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('sharingLesson'), task: z.enum(sharingTasks),
     groups: z.array(z.array(name).min(1).max(4)).max(3),
     fields: z.array(z.array(z.int().min(0).max(10)).max(4)).min(1).max(9) }),

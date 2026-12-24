@@ -16,6 +16,7 @@ import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
+import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
 import { changeDiagram } from '../tests/_book-illustration-diagrams.ts';
@@ -28,7 +29,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -80,7 +81,7 @@ try {
   const lines = async (pin = {}) => {
     const res = await get('lines', { b, p: String(page), summary: '1', ...pin });
     assert.equal(res.status, 200);
-    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"measureUnits":/);
+    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"measureUnits":|"answerUnits":/);
     return res.json;
   };
   const install = async minimum => {
@@ -142,6 +143,15 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const houses = added.find(({ copy }) => copy.teacher.activity.task === 'houses');
+  if (houses) {
+    // 保留相同题意，调换两座房子。原版跟学仍指向相同算式，但交卷时的触控端点不同。
+    const { teacher, explanation } = houses.copy;
+    const { labels } = teacher.activity.material;
+    const { right } = explanation.methods[0].steps[0].tool.board.layout;
+    [labels[1], labels[2]] = [labels[2], labels[1]];
+    [right[1], right[2]] = [right[2], right[1]];
+  }
   const measure = added.find(item => item.copy.teacher.activity.task === 'measure');
   if (measure) {
     const { teacher, explanation } = measure.copy;
@@ -167,7 +177,7 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if (copy === measure?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
+    if (copy === measure?.copy || copy === houses?.copy) assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
@@ -199,6 +209,27 @@ try {
   await update({ t: 'cell', id: work, strokes: [] });
   await update({ t: 'cell', id: work, strokes: pen });
   assert.deepEqual((await all())[zone].passed, [], '擦掉再写回原算式，不能复活旧凭据');
+  if (houses) {
+    const { page: p, copy, original } = houses, id = b + '#' + p;
+    await update({ t: 'act', act: { k: '翻', page: {
+      kind: 'book', id, src: b, title: '同页连线', layout: 'math', pages: [p],
+      cut: 0, pick: false, notebook: { source, tops: [0] },
+    } } });
+    const { activities, revision } = pages.get(p);
+    const connect = async (zone, choices) => {
+      const submissions = activities[zone].groups.flat().map((cell, i) => ({
+        cell: p + '.' + cell, strokes: encodeMatch(choices[i], 4),
+      }));
+      for (const item of submissions) await update({ t: 'cell', id: item.cell, strokes: item.strokes });
+      const res = await grade(revision, { zone, base: id }, { submissions });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      return res.json.medal;
+    };
+    const before = [0, 1, 1, 2, 2, 3, 3, 3], after = [0, 2, 2, 1, 1, 3, 3, 3];
+    assert.equal(await connect(original, before), true);
+    assert.equal(await connect(copy.id, before), false);
+    assert.equal(await connect(copy.id, after), true);
+  }
   console.log('三代会员讲稿同进程切换通过，核对了题面更新、旧课回看、新题配音、过期交卷、独立批改和撤回');
 } finally {
   await fake.close();

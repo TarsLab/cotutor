@@ -1,61 +1,73 @@
-/** 乘法中的实际问题。价签、份数和要找的单位分别出现，自拟问题只举一种问法。 */
+/** 乘法实际问题的分组图和价签。自拟问题按题稿指定的商品演示一种问法。 */
+import { count, num } from './book-lesson-story.ts';
 import { dots, groups, repeat } from './book-times-groups.ts';
 import { tags } from './book-times-cards.ts';
 import { forest, sticks } from './book-times-motion.ts';
-import { priceTags } from './book-times-material.ts';
+import { sequence, sumOf, type Pair } from './book-times-material.ts';
+import type { TimesData } from './book-times-source.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
 
-function shelf(kind: keyof typeof priceTags) {
-  const tagsOnShelf = priceTags[kind];
-  const food = kind === 'food';
-  return tags(tagsOnShelf.map(([name, price]) => name + ' ' + price + '元'),
-    food ? ['每根', '每张', '每杯'] : tagsOnShelf.map((_, i) => i === 1 ? '选这一种' : ''), 1, food ? [0, 1, 2] : [1]);
+type Items = [string, number, string][];
+function shelf(items: Items, selected?: number) {
+  return tags(items.map(([name, price]) => name + ' ' + price + '元'),
+    items.map(([, , u], i) => selected === undefined ? '每' + u : i === selected ? '选这一种' : ''),
+    1, selected === undefined ? undefined : [selected]);
 }
-
-function price(each: number, n: number, ask = false) {
-  return groups('数卡', repeat(each, n), { demo: ask ? 2 : 1, unit: '元' });
+function price(items: Items, [index, n]: Pair, ask = false) {
+  return groups('数卡', repeat(items[index][1], n), { demo: ask ? 2 : 1, unit: '元' });
 }
 
 type Task = 'horses' | 'peaches' | 'columns' | 'trays' | 'factors' | 'life' | 'desks' | 'pouch' | 'stationery'
   | 'paint' | 'tiles' | 'forest' | 'bouquets' | 'food' | 'sticks' | 'cars' | 'batteries' | 'cats' | 'journal';
 
-export function applyTimes(task: Task, i: number): LessonLayout {
+export function applyTimes({ task, material: m }: Extract<TimesData, { task: Task }>, i: number): LessonLayout {
   switch (task) {
-    case 'horses': return groups('乘客', [3, 3, 3, i === 3 ? 3 : 2],
-      { extra: 3, end: i ? 4 : 3, removed: i === 3 ? 1 : 0, start: i === 1 ? 3 : 0 });
-    case 'peaches': return groups('桃', [3, 3, 3, 3, 1], { end: i ? 5 : 4, extra: 4 });
-    case 'columns': return dots(4, 6,
-      { extra: 5, end: i ? 6 : 5, start: i === 1 ? 5 : 0, ...(i === 1 && { labels: Array<string>(6).fill('四个') }) });
-    case 'trays':
-      if (!i) return groups('铅笔', repeat(2, 5));
-      if (i === 1) return groups('书本', repeat(6, 3), { direction: 'columns' });
-      return groups('杯子', repeat(6, 4), { removed: 1, start: i === 2 ? 2 : 0, ...(i === 2 && { labels: ['六个', '六个', '六个', '五个'] }) });
-    case 'factors': return dots(i ? 6 : 4, [3, 2, 4][i]);
-    case 'life': return dots(4, 3);
-    case 'desks':
-      if (i === 4) return tags(['4 排', '4 张'], ['有几个 5', '和 5 相加'], 2);
-      return groups('桌子', i < 2 ? repeat(5, 4) : [4, 5], { direction: 'rows' });
-    case 'pouch':
-      if (!i) return shelf('stationery');
-      return groups('数卡', [6, 6, 6], { demo: i === 4 ? 2 : 1, unit: '元' });
-    case 'stationery': return i ? price(6, 4)
-      : tags(['选笔袋', '每个 6 元', '买 4 个'], ['文具', '看价签', '自己定']);
-    case 'paint': return !i ? shelf('paint') : i === 1 ? price(5, 4) : price(4, 3, true);
-    case 'tiles': return groups('地砖', repeat(6, 4),
-      { demo: i ? 2 : 1, direction: 'rows', turn: !!i, ...(!i && { labels: ['一行', '两行', '三行', '四行'] }) });
-    case 'forest': return forest(i);
-    case 'bouquets': return i ? groups('花', repeat(6, 4))
-      : groups('花', [3, 4], { heading: ['玫瑰', '百合'] });
+    case 'horses': case 'peaches': {
+      const { each, full, extra } = m, fill = task === 'horses' && i === 3;
+      return groups(task === 'horses' ? '乘客' : '桃', [...repeat(each, full), fill ? each : extra],
+        { extra: full, end: i ? full + 1 : full, removed: fill ? each - extra : 0, start: task === 'horses' && i === 1 ? full : 0 });
+    }
+    case 'columns': {
+      const [a, n] = m.pair;
+      return dots(a, n + 1, { extra: n, end: i ? n + 1 : n, start: i === 1 ? n : 0,
+        ...(i === 1 && { labels: Array<string>(n + 1).fill(num(a) + '个') }) });
+    }
+    case 'trays': {
+      if (!i) return groups('铅笔', repeat(...m.rows[0]));
+      if (i === 1) return groups('书本', repeat(...m.rows[1]), { direction: 'columns' });
+      const [a, n] = m.rows[2];
+      return groups('杯子', repeat(a, n), { removed: m.missing, start: i === 2 ? n - 2 : 0,
+        ...(i === 2 && { labels: sequence(n).map(k => num(k === n ? a - m.missing : a) + '个') }) });
+    }
+    case 'factors': return dots(m.rows[i][1], m.rows[i][0]);
+    case 'life': return dots(...m.pair);
+    case 'desks': {
+      const [a, b] = m.pair;
+      if (i === 4) return tags([b + ' 排', b + ' 张'], ['有几个 ' + a, '和 ' + a + ' 相加'], 2);
+      return groups('桌子', i < 2 ? repeat(a, b) : [b, a], { direction: 'rows' });
+    }
+    case 'pouch': return i ? price(m.items, m.buy, i === 4) : shelf(m.items, m.buy[0]);
+    case 'stationery': {
+      const [index, n] = m.example, [name, each, unit] = m.items[index];
+      return i ? price(m.items, m.example) : tags(['选' + name, '每' + unit + ' ' + each + ' 元', '买 ' + n + ' ' + unit], ['文具', '看价签', '自己定']);
+    }
+    case 'paint': return !i ? shelf(m.items, m.buy[0]) : i === 1 ? price(m.items, m.buy) : price(m.items, m.example, true);
+    case 'tiles': return groups('地砖', repeat(...m.pair),
+      { demo: i ? 2 : 1, direction: 'rows', turn: !!i, ...(!i && { labels: sequence(m.pair[1]).map(n => count(n) + '行') }) });
+    case 'forest': return forest(m, i);
+    case 'bouquets': return i ? groups('花', repeat(m.each, m.flowers[1][1]))
+      : groups('花', m.flowers.map(x => x[1]), { heading: m.flowers.map(x => x[0]) });
     case 'food':
-      if (!i) return shelf('food');
-      if (i === 1) return groups('数卡', [5, 4], { unit: '元', heading: ['玉米', '小米粥'] });
-      return i === 2 ? price(4, 3) : price(6, 2, true);
-    case 'sticks': return sticks(i);
-    case 'cars': return i ? groups('数卡', [25, 25], { unit: '元' })
-      : groups('玩具车', repeat(1, 5), { labels: ['五元', '十元', '十五元', '二十元', '二十五元'] });
-    case 'batteries': return groups('电池', i === 2 ? repeat(6, 4) : [4, 6], !i ? { labels: ['四节', '六节'] } : {});
-    case 'cats': return groups('小鱼', repeat(6, i ? 7 : 5), { extra: i ? 5 : undefined, direction: 'columns' });
-    case 'journal': return i ? dots(3, 2)
-      : tags(['5+5+5', '5+5+2'], ['相同', '末尾不同']);
+      if (!i) return shelf(m.items);
+      if (i === 1) return groups('数卡', m.mix.map(k => m.items[k][1]), { unit: '元', heading: m.mix.map(k => m.items[k][0]) });
+      return i === 2 ? price(m.items, m.buy) : price(m.items, m.example, true);
+    case 'sticks': return sticks(m, i);
+    case 'cars': return i ? groups('数卡', repeat(m.price * m.perSet, m.sets), { unit: '元' })
+      : groups('玩具车', repeat(1, m.perSet), { labels: sequence(m.perSet).map(k => num(k * m.price) + '元') });
+    case 'batteries': return groups('电池', i === 2 ? repeat(m.packs[1], m.boards) : m.packs,
+      !i ? { labels: m.packs.map(n => num(n) + '节') } : {});
+    case 'cats': return groups('小鱼', repeat(m.each, i ? m.more : m.count), { extra: i ? m.count : undefined, direction: 'columns' });
+    case 'journal': return i ? dots(...m.example)
+      : tags([sumOf(...m.pair), sumOf(m.pair[0], m.pair[1] - 1) + '+' + m.last], ['相同', '末尾不同']);
   }
 }

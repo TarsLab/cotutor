@@ -66,7 +66,7 @@ function picture(zone: string, group: number): Illustration | undefined {
   if (spec?.layout === 'lengthLesson') return distancePicture(spec.task, group);
   if (spec?.layout === 'campus') return campusPicture(spec.task, group);
   if (spec?.layout === 'sorting') return sortingPicture(spec.task, group);
-  if (spec?.layout === 'timesLesson') return timesPicture(spec.task, group);
+  if (spec?.layout === 'timesLesson') return timesPicture(spec, group);
   if (spec?.layout === 'sharingLesson') return sharingPicture(spec.task, group);
   if (spec?.layout === 'relations' && !group) {
     if (spec.model.kind === 'family') return ['葫芦挂饰', 164, 82, 455, 237];
@@ -409,9 +409,9 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           <SortingPaper task={sorting.task} {...choiceProps}/>
         </div>
         : times ? <div className="bk-lesson-stem bk-relation-paper bk-times-paper">
-          {moveTask ? <TimesChoice task={moveTask} ids={ids} active={active} correction={correction}
+          {moveTask ? <TimesChoice plan={times} ids={ids} active={active} correction={correction}
             disabled={pending} pencil={pencil} edit={edit} select={select} save={input.save} at={at}/>
-            : <TimesPaper task={times.task} groups={groups} field={fieldAt} illustrate={illustration}
+            : <TimesPaper plan={times} groups={groups} field={fieldAt} illustrate={illustration}
               disabled={pending} at={at} change={change} openAnswer={grade.openAnswers?.[ids.at(-1)!]}
               scratch={g => <div className="bk-times-scratch">{area(lessonExtras(zone, g)[1], '画圆', 'marks', 1000, 280)}</div>}/>}
         </div>

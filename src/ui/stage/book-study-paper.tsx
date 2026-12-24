@@ -4,40 +4,42 @@
  */
 import type { ReactNode } from 'react';
 import type { StudyPlan } from '../../schema/book-activity.ts';
-import { multiplicationFact } from '../../schema/book-lesson-story.ts';
-import { bandSizes, divisionCell, divisionPrinted, triangleCells } from '../../schema/book-study.ts';
+import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
+import { divisionCell, divisionPrinted, type Cell } from '../../schema/book-study.ts';
 import './book-study-paper.css';
 
 type Field = (group: number, i: number) => ReactNode;
 const axis = Array.from({ length: 9 }, (_, i) => i + 1);
 
-function triangle(row: number, col: number, field: Field) {
-  const group = triangleCells.findIndex(([r, c]) => r === row && c === col);
+function triangle(gaps: Cell[], focus: number, row: number, col: number, field: Field) {
+  const group = gaps.findIndex(([r, c]) => r === row && c === col);
   const printed = group < 0;
-  return <div key={col} className="bk-study-cell" data-gap={!printed} data-six={col === 6 || row === 6}>
+  return <div key={col} className="bk-study-cell" data-gap={!printed} data-focus-line={col === focus || row === focus}>
     {printed ? multiplicationFact(row, col)
-      : group === 0 ? <>{field(group, 0)}七{field(group, 1)}</>
-      : group === 2 ? <>五八{field(group, 0)}</> : field(group, 0)}
+      : group === 0 ? <>{field(group, 0)}{num(row)}{field(group, 1)}</>
+      : group === 2 ? <>{num(col)}{num(row)}{field(group, 0)}</> : field(group, 0)}
   </div>;
 }
 
 export function StudyPaper({ plan, field }: { plan: StudyPlan; field: Field }) {
-  if (plan.task === 'bands') return <div className="bk-study-paper bk-band-rows">
-    {bandSizes.map((size, g) => <div key={g} data-group={g} className="bk-paper-row">
-      <div>{field(g, 0)} × {field(g, 1)} ＝ 16</div>
-      <div className="bk-study-band">{Array.from({ length: 16 / size }, (_, i) =>
+  const { task, material: m } = plan;
+  if (task === 'bands') return <div className="bk-study-paper bk-band-rows">
+    {m.sizes.map((size, g) => <div key={g} data-group={g} className="bk-paper-row">
+      <div>{field(g, 0)} × {field(g, 1)} ＝ {m.total}</div>
+      <div className="bk-study-band">{Array.from({ length: m.total / size }, (_, i) =>
         <span key={i} className="bk-study-cell">{size}</span>)}</div>
-      <div>16 ÷ {field(g, 2)} ＝ {size}</div>
+      <div>{m.total} ÷ {field(g, 2)} ＝ {size}</div>
     </div>)}
   </div>;
-  if (plan.task === 'symbols') return <div className="bk-study-paper bk-symbol-rows">
+  if (task === 'symbols') return <div className="bk-study-paper bk-symbol-rows">
     {['×', '＋'].map((op, g) => <div key={op} data-group={g} className="bk-paper-row">
-      <div>△ {op} {g ? '△ ＝ 18' : '6 ＝ 48'}</div>
-      <div>△ {op} □ ＝ {g ? 27 : 56}</div>
+      <div>△ {op} {(g ? '△' : m.factor) + ' ＝ ' + (g ? m.sums[0] : m.products[0])}</div>
+      <div>△ {op} □ ＝ {g ? m.sums[1] : m.products[1]}</div>
       <div>△ ＝ {field(g, 0)}</div><div>□ ＝ {field(g, 1)}</div>
     </div>)}
   </div>;
-  const division = plan.task === 'divisionTable';
+  if (task !== 'triangle' && task !== 'divisionTable') return null;
+  const division = task === 'divisionTable';
   return <div className="bk-study-paper bk-study-table" data-division={division}>
     {division && <div className="bk-study-line"><span/>{axis.map(c =>
       <span className="bk-study-cell" key={c}>{c}的口诀</span>)}</div>}
@@ -47,10 +49,10 @@ export function StudyPaper({ plan, field }: { plan: StudyPlan; field: Field }) {
         {division ? <>
           <span className="bk-study-cell">{row}的口诀</span>
           {axis.map(col => <div key={col} className="bk-study-cell"
-            data-cross={Math.abs(row - 6) + Math.abs(col - 5) <= 1}>
-            {divisionPrinted(row, col) ? divisionCell(row, col) : field(row - 1, index++)}
+            data-cross={Math.abs(row - m.cross[0]) + Math.abs(col - m.cross[1]) <= 1}>
+            {divisionPrinted(m, row, col) ? divisionCell(row, col) : field(row - 1, index++)}
           </div>)}
-        </> : axis.slice(0, row).map(col => triangle(row, col, field))}
+        </> : axis.slice(0, row).map(col => triangle(m.gaps, m.focus, row, col, field))}
       </div>;
     })}
   </div>;

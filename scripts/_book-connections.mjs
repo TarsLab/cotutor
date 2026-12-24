@@ -2,6 +2,7 @@
  * 复习页用真实题面和模拟手写。整张表只交一次，转录按格名顺序返回。
  * 右边小表和成对除法采用另一种正确顺序，首尾两区故意写错，另留一格空白。
  */
+import { connectionPlan } from '../src/schema/book-activity.ts';
 import assert from 'node:assert/strict';
 import { pageParts, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 import { productPairs, productCells } from '../src/schema/book-connections.ts';
@@ -12,7 +13,7 @@ import { handIn } from './_book-hand-in.mjs';
 const mistakes = new Map([[4, '7'], [36, ''], [157, '81÷9=8']]);
 const retry = process.argv.includes('--batch');
 const values = [
-  ...productCells().map(([r, c]) => String(r * c)),
+  ...productCells(connectionPlan('94-2').material).map(([r, c]) => String(r * c)),
   '20', '25', '48', ...(retry ? ['56', '54'] : ['54', '56']),
   ...productPairs().flatMap(([a, b]) => {
     const pair = [...new Set([a * b + '÷' + a + '=' + b, a * b + '÷' + b + '=' + a])];

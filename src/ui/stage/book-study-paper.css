@@ -23,7 +23,7 @@
   height:clamp(46px,7.9vh,76px); margin:0 -1px -1px 0; border:1px solid #779998; background:#e1f4fc;
   font-size:min(2cqw,24px); color:#193e4a;
 }
-.bk-study-line [data-six=true] { background:#fffefa; }
+.bk-study-line [data-focus-line=true] { background:#fffefa; }
 .bk-study-line [data-gap=true] { background:#fff0de; }
 .bk-study-line [data-cross=false] { background:white; }
 .bk-study-line [data-cross=true] { background:#fff1b5; }

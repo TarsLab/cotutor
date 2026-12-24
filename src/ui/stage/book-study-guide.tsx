@@ -2,9 +2,10 @@
  * 单元复习的跟学教具。活动图和已讲板书采用同一组行列和手指坐标。
  * 空格按讲解进度填入，独立书写的答案和孩子的涂画都不进入这里。
  */
-import { bandSizes, divisionCell, divisionPrinted, triangleCells } from '../../schema/book-study.ts';
-import { bandX, bandY, triangleAt, tableAt, cardMove, divisionTarget, guessCell, type StudyPicture } from '../../schema/book-study-steps.ts';
-import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
+import type { StudyMaterial } from '../../schema/book-study-source.ts';
+import { divisionCell, divisionPrinted, offset, overview, symbolValues, type Cell } from '../../schema/book-study.ts';
+import { bandX, bandY, triangleAt, tableAt, cardMove, divisionTarget, groupX, groupMove, type StudyPicture } from '../../schema/book-study-steps.ts';
+import { multiplicationFact, num, product, quotient } from '../../schema/book-lesson-story.ts';
 
 const ink = '#173e4b', teal = '#08776d', mint = '#ccefe6', amber = '#a74b14', yellow = '#ffe19b', blue = '#245fb2';
 const at = (x: number, y: number) => 'translate(' + x + ' ' + y + ')';
@@ -13,20 +14,22 @@ const axis = range(9).map(i => i + 1);
 const mix = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, t);
 type Scene = { index: number; step: number; fraction: number; demo: boolean };
 
-function Bands({ index, fraction, demo }: Scene) {
+type Props<K extends keyof StudyMaterial> = Scene & { material: StudyMaterial[K] };
+
+function Bands({ index, fraction, demo, material: { sizes, total } }: Props<'bands'>) {
   const active = Math.floor(index / 2), dividing = index % 2 === 1;
   const paints = ['#b3def3', '#bfebda', '#ffe19b', '#facbd4'];
   return <g fill={ink} fontSize="27">
-    {bandSizes.map((size, row) => {
-      const pieces = 16 / size, y = bandY(row), now = active === row;
+    {sizes.map((size, row) => {
+      const pieces = total / size, width = 384 / pieces, y = bandY(row), now = active === row;
       const mul = row < active || now && (dividing || demo);
       const div = row < active || now && dividing && demo;
       return <g key={size} opacity={row > active ? .48 : 1}>
         {now && <rect x="5" y={y - 36} width="790" height="72" rx="16" fill="#edf7f5"/>}
         {range(pieces).map(j => {
           const seen = mul || now && fraction >= 0 && Math.round(fraction * (pieces - 1)) >= j;
-          return <g key={j} transform={at(bandX(size, j), y)}>
-            <rect x={1 - size * 12} y="-24" width={size * 24 - 2} height="48" rx="5" fill={paints[row]}
+          return <g key={j} transform={at(bandX(pieces, j), y)}>
+            <rect x={1 - width / 2} y="-24" width={width - 2} height="48" rx="5" fill={paints[row]}
               stroke={seen && now ? teal : '#799699'} strokeWidth={seen && now ? 2.2 : 1}/>
             <text y="9">{size}</text>
           </g>;
@@ -34,8 +37,8 @@ function Bands({ index, fraction, demo }: Scene) {
         <g transform={at(0, y + 9)}>
           <text x="444" fill={mul ? blue : ink}>{mul ? size : '□'}</text>
           <text x="478">×</text><text x="510" fill={mul ? blue : ink}>{mul ? pieces : '□'}</text>
-          <text x="563">= 16</text>
-          <text x="649">16 ÷</text><text x="696" fill={div ? blue : ink}>{div ? pieces : '□'}</text>
+          <text x="563">= {total}</text>
+          <text x="649">{total} ÷</text><text x="696" fill={div ? blue : ink}>{div ? pieces : '□'}</text>
           <text x="747">= {size}</text>
           {now && dividing && fraction >= 0 && !demo && <g transform={at(mix(510, 696, fraction), -9)}>
             <circle r="21" fill={mint} stroke={teal} strokeWidth="2"/><text y="9" fill={teal}>{pieces}</text>
@@ -46,10 +49,11 @@ function Bands({ index, fraction, demo }: Scene) {
   </g>;
 }
 
-function Symbols({ index, fraction, demo }: Scene) {
+function Symbols({ index, fraction, demo, material: m }: Props<'symbols'>) {
+  const values = symbolValues(m);
   return <g fill={ink} fontSize="36">
     {[0, 1].map(g => {
-      const base = g * 2, triangle = g ? 9 : 8, active = Math.floor(index / 2) === g;
+      const base = g * 2, triangle = values[base], active = Math.floor(index / 2) === g;
       const first = index > base || index === base && demo;
       const second = index > base + 1 || index === base + 1 && demo;
       return <g key={g} transform={at(g * 392, 0)} opacity={index < base ? .5 : 1}>
@@ -61,9 +65,9 @@ function Symbols({ index, fraction, demo }: Scene) {
             <text x="79" y="13" fill={first ? blue : teal}>{first && (!next || demo) ? triangle : '△'}</text>
             <text x="143" y="13">{g ? '+' : '×'}</text>
             <text x="207" y="13" fill={(line ? second : g && first) ? blue : teal}>
-              {line ? second ? (g ? 18 : 7) : '□' : g ? first ? 9 : '△' : 6}
+              {line ? second ? values[base + 1] : '□' : g ? first ? triangle : '△' : m.factor}
             </text>
-            <text x="266" y="13">=</text><text x="328" y="13">{g ? line ? 27 : 18 : line ? 56 : 48}</text>
+            <text x="266" y="13">=</text><text x="328" y="13">{(g ? m.sums : m.products)[line]}</text>
           </g>;
         })}
         {index === base + 1 && fraction >= 0 && !demo && <g transform={at(79, mix(100, 236, fraction))}>
@@ -74,33 +78,35 @@ function Symbols({ index, fraction, demo }: Scene) {
   </g>;
 }
 
-function Slips({ index, demo, fraction }: Scene) {
+function Slips({ index, demo, fraction, material: m }: Props<'history'>) {
+  const lines = m.slips.map(pair => multiplicationFact(...pair));
   return <g>
     {[24, 316].map(y => <path key={y} d={'M42 ' + y + 'h260'} stroke="#976b36" strokeWidth="8"/>)}
-    {['七九六十三', '八九七十二', '九九八十一'].map((line, j) =>
-      <g key={line} transform={at(89 + 80 * j, 0)}>
+    {lines.map((line, j) =>
+      <g key={j} transform={at(89 + 80 * j, 0)}>
         <rect x="-37" y="9" width="74" height="322" rx="7" fill={j === 2 ? '#ffde9f' : '#efd399'} stroke="#bf9755" strokeWidth="2"/>
         {[24, 316].map(y => <path key={y} d={'M-37 ' + y + 'h74'} stroke="#946836" strokeWidth="6"/>)}
         {[...line].map((ch, n) => <text key={n} y={82 + n * 51} fontFamily="Kaiti SC,STKaiti,KaiTi,serif" fontSize="40"
-          fill={!index && j === 2 && fraction >= n / 4 ? teal : '#614324'}>{ch}</text>)}
+          fill={!index && j === 2 && fraction >= n / (line.length - 1) ? teal : '#614324'}>{ch}</text>)}
       </g>)}
-    {['两千多年前', '九九八十一', '一一得一'].map((line, n) => {
+    {[m.era, lines[2], multiplicationFact(...m.last)].map((line, n) => {
       if (index <= n) return null;
-      return <g key={line} transform={at(570, (n + 1) * 94 - 18)}>
+      return <g key={n} transform={at(570, (n + 1) * 94 - 18)}>
         <rect x="-160" y="-35" width="320" height="70" rx="21" fill={n === index - 1 ? mint : '#f5f1e6'}/>
         <text y="12" fill={n === index - 1 ? teal : ink} fontSize="34">{n === index - 1 && !demo && n > 0 ? '第一句' : line}</text>
       </g>;
     })}
-    {!index && <text x="570" y="182" fill={ink} fontSize="36">{demo ? '简牍' : '竹片、木片'}</text>}
+    {!index && <text x="570" y="182" fill={ink} fontSize="36">{demo ? m.name : m.material}</text>}
   </g>;
 }
 
-function Cards({ index, step, demo, fraction, division }: Scene & { division: boolean }) {
-  const check = !division && index === 1;
-  const first = division ? '二三得六' : check ? '54 ÷ 9 = 6' : '六九五十四';
-  const cards: [number, string][] = division ? [[260, step ? '6 ÷ 2 = 3' : '□ ÷ 2'], [540, demo ? '6 ÷ 3 = 2' : '□ ÷ 3']]
-    : check ? [[400, demo ? '6 × 9 = 54' : '□ × 9 = 54']]
-    : [[250, '6 × 9 = 54'], [550, demo ? '54 ÷ 9 = 6' : '□ ÷ 9']];
+function Cards({ index, step, demo, fraction, division, fact: [a, b] }: Scene & { division: boolean; fact: Cell }) {
+  const check = !division && index === 1, total = a * b;
+  const first = check ? quotient(total, b) : multiplicationFact(a, b);
+  const cards: [number, string][] = division
+    ? [[260, step ? quotient(total, a) : '□ ÷ ' + a], [540, demo ? quotient(total, b) : '□ ÷ ' + b]]
+    : check ? [[400, demo ? product(a, b) : '□ × ' + b + ' = ' + total]]
+    : [[250, product(a, b)], [550, demo ? quotient(total, b) : '□ ÷ ' + b]];
   const move = cardMove(division, check);
   return <g fontSize="36" fill={ink}>
     <rect x="219" y="32" width="362" height="88" rx="22" fill={mint}/>
@@ -111,46 +117,47 @@ function Cards({ index, step, demo, fraction, division }: Scene & { division: bo
     </g>)}
     {!step && fraction >= 0 && move.gesture === 'drag' &&
       <text x={mix(move.from[0], move.to[0], fraction)} y={mix(move.from[1], move.to[1], fraction) + 12} fill={teal}>
-      {division || check ? 6 : 54}
+      {check ? a : total}
     </text>}
   </g>;
 }
 
-function Sixes({ index, fraction, demo }: Scene) {
-  const add = index === 2;
+function Groups({ index, fraction, demo, material: { fact: [each], groups } }: Props<'recall'>) {
+  const add = index === 2, move = groupMove(groups, add);
+  const spacing = Math.min(30, 168 / (each - 1));
   return <g>
-    {range(add ? 8 : 9).map(j => {
-      const last = j === (add ? 7 : 8);
-      const x = last ? add ? mix(728, 604, demo ? 1 : fraction) : mix(676, 757, fraction) : 100 + 72 * j;
-      if (demo && j === 8) return null;
+    {range(add || demo ? groups : groups + 1).map(j => {
+      const last = j === (add ? groups - 1 : groups);
+      const x = last && move.gesture === 'drag' ? mix(move.from[0], move.to[0], demo ? 1 : fraction) : groupX(j);
       return <g key={j} transform={at(x, 173)} opacity={last && !add ? 1 - Math.max(0, fraction) * .7 : 1}>
         <rect x="-31" y="-98" width="62" height="196" rx="21" fill={last ? '#ffebc2' : mint}/>
-        {range(6).map(k => <circle key={k} cy={k * 30 - 75} r="11" fill={last ? amber : teal}/>)}
+        {range(each).map(k => <circle key={k} cy={(k - (each - 1) / 2) * spacing} r={Math.min(11, spacing * .42)} fill={last ? amber : teal}/>)}
         {(!last || demo) && <text y="134" fontSize="25" fill={ink}>{j + 1}</text>}
       </g>;
     })}
   </g>;
 }
 
-function Triangle({ index, step, demo, fraction }: Scene) {
-  const target = triangleCells[index - 1];
+function Triangle({ index, step, demo, fraction, material: { gaps, focus: n, swap: [a, b] } }: Props<'triangle'>) {
+  const target = gaps[index - 1], [intro, end] = gaps[0];
+  const reverse = (r: number, c: number) => num(c) + num(r) + multiplicationFact(r, c).slice(2);
   const large = index === 8 && demo;
   const t = demo ? 1 : fraction;
   return <>
     {axis.map(r => axis.map(c => {
-      const gap = triangleCells.findIndex(([row, col]) => row === r && col === c);
-      const white = r === 6 || c === 6;
-      const swap = index === 8 && step > 0 && c === 3 && r === 2;
+      const gap = gaps.findIndex(([row, col]) => row === r && col === c);
+      const white = r === n || c === n;
+      const swap = index === 8 && step > 0 && c === a && r === b;
       if (c > r && !large && !swap) return null;
       const pair = index === 5 && (r === 1 || r === 9 || step > 0);
-      const focus = index === 0 ? r === 7 && c <= 3
+      const focus = index === 0 ? r === intro && c < end
         : target ? r === target[0] && (c === target[1] || c === target[1] - 1)
-        : index === 6 ? r === 6 : index === 7 ? c === 6 : index === 8 && (r === 3 && c === 2 || swap || r === 6 && c === 6);
-      const seen = focus && (demo || (index === 7 ? r - 6 <= t * 3 : index === 6 ? c - 1 <= t * 5
-        : target ? c < target[1] || t >= 1 : c - 1 <= t * 2));
+        : index === 6 ? r === n : index === 7 ? c === n : index === 8 && (r === a && c === b || swap || r === n && c === n);
+      const seen = focus && (demo || (index === 7 ? r - n <= t * (9 - n) : index === 6 ? c - 1 <= t * (n - 1)
+        : target ? c < target[1] || t >= 1 : c - 1 <= t * (end - 2)));
       const shown = gap < 0 || gap + 1 < index || (gap + 1 === index && demo);
-      const label = !shown ? gap === 0 ? '□七□□□' : gap === 2 ? '五八□□' : '□□□'
-        : c > r ? num(c) + num(r) + (c * r < 10 ? '得' : '') + num(c * r) : multiplicationFact(c, r);
+      const label = !shown ? gap === 0 ? '□' + num(r) + '□□□' : gap === 2 ? num(c) + num(r) + '□□' : '□□□'
+        : c > r ? reverse(r, c) : multiplicationFact(c, r);
       return <g key={10 * r + c} transform={at(...triangleAt(r, c))}>
         <rect x="-42" y="-17" width="84" height="34" rx="4"
           fill={pair ? ['#ffe4af', '#c5e1f8', '#f9d6ce', '#c1ebdf', '#eee2f7'][Math.min(r, 10 - r) - 1]
@@ -161,8 +168,8 @@ function Triangle({ index, step, demo, fraction }: Scene) {
     }))}
     {!large && <text x="570" y="104" fontSize="29" fill={teal}>
       {target ? demo ? multiplicationFact(target[0], target[1]) : multiplicationFact(target[0], target[1] - 1) :
-        index === 0 ? '三七二十一' : index === 5 ? step ? '四个十，还剩五句' : '1 + 9 = 10' :
-          index === 6 ? '横着读' : index === 7 ? '拐弯读' : step ? '三二得六' : '二三得六'}
+        index === 0 ? multiplicationFact(intro, end - 1) : index === 5 ? step ? '四个十，还剩五句' : '1 + 9 = 10' :
+          index === 6 ? '横着读' : index === 7 ? '拐弯读' : step ? reverse(b, a) : multiplicationFact(a, b)}
     </text>}
   </>;
 }
@@ -173,18 +180,22 @@ type Guess = {
   choose?(r: number, c: number): void;
 };
 
-export function StudyTable({ index, step, fraction, demo, hide, game }: Scene & { hide: boolean; game?: Guess }) {
-  const [r, c] = game?.selected ?? (hide ? guessCell : divisionTarget(index) ?? (index === 1 ? [1, 1] : index === 72 ? [2, 2] : [6, 5]));
+export function StudyTable({ index, step, fraction, demo, material: m, game }: Props<'divisionTable' | 'hideCell'> & { game?: Guess }) {
+  const hide = 'cell' in m, last = hide ? -1 : overview(m);
+  const [start, end] = hide ? [0, 1] : m.scan;
+  const [r, c] = game?.selected ?? (hide ? m.cell : divisionTarget(m, index) ??
+    (index === 1 ? [1, 1] : index === last ? [start, start] : m.cross));
+  const offsetOfFirst = !hide && index === last ? offset(divisionTarget(m, 2)) : -1;
   const covered = game?.covered ?? (hide && (index === 0 ? demo : !demo));
-  const single = !hide && index >= 2 && index < 72;
-  const cross = !hide && index >= 73;
+  const single = !hide && index >= 2 && index < last;
+  const cross = !hide && index > last;
   const along = !step || demo;
   const vertical = step > 0;
   function highlight(row: number, col: number) {
     const rowHit = row === r, colHit = col === c;
     if (game) return rowHit && colHit;
     if (hide) return rowHit && colHit || index === 1 && (step > 0 && rowHit && col <= c || step > 1 && colHit && row <= r);
-    if (cross) return index === 73 ? rowHit && colHit : index === 74 ? rowHit && Math.abs(col - c) <= 1 : colHit && Math.abs(row - r) <= 1;
+    if (cross) return index === last + 1 ? rowHit && colHit : index === last + 2 ? rowHit && Math.abs(col - c) <= 1 : colHit && Math.abs(row - r) <= 1;
     if (single) return rowHit && col <= c || vertical && colHit && row <= r;
     return rowHit && along || colHit && vertical;
   }
@@ -201,12 +212,15 @@ export function StudyTable({ index, step, fraction, demo, hide, game }: Scene & 
     {axis.map(row => axis.map(col => {
       const target = row === r && col === c;
       const focus = highlight(row, col);
-      const printed = divisionPrinted(row, col);
-      const delta = Math.abs(row - 6) + Math.abs(col - 5);
-      const shown = hide || printed || single && target && demo || index === 72 && row === 1 && col === 5 || index >= 72 && (index > 72 || demo) &&
-        (delta !== 1 || row === 6 && (index > 74 || index === 74 && demo) || col === 5 && index === 75 && demo);
+      const printed = divisionPrinted(m, row, col);
+      const delta = Math.abs(row - r) + Math.abs(col - c);
+      const shown = hide || printed || single && target && demo ||
+        index === last && (demo && Math.abs(row - m.cross[0]) + Math.abs(col - m.cross[1]) !== 1 ||
+          offsetOfFirst === (row - 1) * 9 + col - 1) ||
+        cross && (delta !== 1 || row === r && (index > last + 2 || index === last + 2 && demo) ||
+          col === c && index === last + 3 && demo);
       const masked = covered && target;
-      const progress = fraction >= 0 && (index === 72 ? ((vertical ? row : col) - 2) / 5 : vertical ? row / r : col / c) <= fraction;
+      const progress = fraction >= 0 && (index === last ? ((vertical ? row : col) - start) / (end - start) : vertical ? row / r : col / c) <= fraction;
       return <g key={10 * row + col} transform={at(...tableAt(row, col))}
         {...game && {
           role: 'button', tabIndex: game.choose ? 0 : -1, 'data-guess': row + '-' + col, 'aria-pressed': masked,
@@ -217,7 +231,7 @@ export function StudyTable({ index, step, fraction, demo, hide, game }: Scene & 
         <rect x="-38" y="-15.5" width="76" height="31" rx="4" stroke={focus ? teal : '#c0d4d3'} strokeWidth={focus ? 2 : 1}
           fill={masked ? teal : cross && delta <= 1 ? yellow : target ? '#ffe8bb' : focus ? progress ? '#ade8d7' : mint : 'white'}/>
         <text y="7" fontSize="20" fill={masked ? 'white' : printed ? ink : focus ? teal : blue}>
-          {masked ? '？' : shown ? divisionCell(row, col) : single && target || index === 72 && focus ? '□÷' + col : ''}
+          {masked ? '？' : shown ? divisionCell(row, col) : single && target || index === last && focus ? '□÷' + col : ''}
         </text>
       </g>;
     }))}
@@ -225,15 +239,15 @@ export function StudyTable({ index, step, fraction, demo, hide, game }: Scene & 
 }
 
 export function StudyIllustration({ picture, ...progress }: Omit<Scene, 'index'> & { picture: StudyPicture }) {
-  const { task, index } = picture;
+  const { task, material, index } = picture;
   const props = { index, ...progress };
   switch (task) {
-    case 'bands': return <Bands {...props}/>;
-    case 'symbols': return <Symbols {...props}/>;
-    case 'history': return <Slips {...props}/>;
-    case 'recall': return index < 2 ? <Cards {...props} division={false}/> : <Sixes {...props}/>;
-    case 'triangle': return <Triangle {...props}/>;
-    case 'divisionTable': return index === 0 ? <Cards {...props} division/> : <StudyTable {...props} hide={false}/>;
-    case 'hideCell': return <StudyTable {...props} hide/>;
+    case 'bands': return <Bands {...props} material={material}/>;
+    case 'symbols': return <Symbols {...props} material={material}/>;
+    case 'history': return <Slips {...props} material={material}/>;
+    case 'recall': return index < 2 ? <Cards {...props} division={false} fact={material.fact}/> : <Groups {...props} material={material}/>;
+    case 'triangle': return <Triangle {...props} material={material}/>;
+    case 'divisionTable': return index === 0 ? <Cards {...props} division fact={material.fact}/> : <StudyTable {...props} material={material}/>;
+    case 'hideCell': return <StudyTable {...props} material={material}/>;
   }
 }

@@ -438,8 +438,9 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
           if (values.includes('?')) return { verdict: 'unclear', corrections: group.filter((_, i) => values[i] === '?') };
           return checkSachets(group, values, group.map(id => rule.answers.get(id)!));
         }
-        if (connectionPlan(rule.zone)?.task === 'products')
-          return checkProducts(group, values, group.map(id => rule.answers.get(id)!));
+        const connection = connectionPlan(rule.zone);
+        if (connection?.task === 'products')
+          return checkProducts(connection, group, values, group.map(id => rule.answers.get(id)!));
         if (sharing) return checkSharing(sharing, group, values, group.map(id => rule.answers.get(id)!));
         if (review) return checkReview(review, 0, group, values);
         if (word) return checkWord(word, group, values);

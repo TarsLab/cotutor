@@ -2,6 +2,9 @@
  * 整理复习的板书色彩与手势进度。重现已经讲过的静止画面时 step 已经越过所有动作，
  * 不能用当前拖动的 fraction 重置上一笔。
  */
+import type { ConnectionMaterial } from '../../schema/book-study-source.ts';
+export type Scene<K extends keyof ConnectionMaterial> = Board & { material: ConnectionMaterial[K] };
+
 export const ink = '#173e4b', green = '#08766d', mint = '#d7f2e8', warm = '#ad490a', honey = '#ffedc9';
 export const blue = '#2363a2', ice = '#e1effb', gray = '#769299', red = '#b64140';
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);

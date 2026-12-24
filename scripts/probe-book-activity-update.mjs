@@ -30,7 +30,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus', 'lengthLesson'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus', 'lengthLesson', 'study', 'connections'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -105,6 +105,16 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 49) {
+    for (const layout of ['study', 'connections']) {
+      const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.layout === layout);
+      const a = original.teacher.activity, { material } = a;
+      delete a.material;
+      assert.throws(() => checkGuideRelease({ content }), /第 49 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 48 } }), '0.6.4');
+      a.material = material;
+    }
+  }
   if (content.revision >= 48) {
     const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'golomb');
     const a = original.teacher.activity, { material } = a;
@@ -177,6 +187,38 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const symbols = added.find(({ copy }) => copy.teacher.activity.layout === 'study' && copy.teacher.activity.task === 'symbols');
+  if (symbols) {
+    const { teacher, explanation } = symbols.copy;
+    teacher.activity.material.sums[1] = 29;
+    assert.throws(() => checkGuideRelease({ content }), /复习题面/);
+    const { frames } = explanation.follow.entries.at(-1);
+    frames[0].speech = '把九放到三角形里，从二十九里去掉九。';
+    frames[0].caption = '从 29 里去掉 9';
+    frames[1].demo = ['9 + 20 = 29'];
+    frames[1].speech = '二十九减九得二十，方框里填二十。';
+    frames[1].caption = '方框里填 20';
+    assert.throws(() => checkGuideRelease({ content }), /交题规则/);
+    const { steps } = explanation.methods[0];
+    steps.at(-2).say = '三角加方框得二十九，怎样算出方框里的数？';
+    steps.at(-1).say = frames[1].speech;
+    steps.at(-1).write[0].text = '20';
+    teacher.teaching.parts.at(-1).facts[0] = '右组△＝9，9＋□＝29，□＝20。';
+  }
+  const products = added.find(({ copy }) => copy.teacher.activity.layout === 'connections' && copy.teacher.activity.task === 'products');
+  if (products) {
+    const { teacher, explanation } = products.copy;
+    teacher.activity.material.divisions[1] = [3, 3];
+    assert.throws(() => checkGuideRelease({ content }), /复习题面/);
+    const { frames } = explanation.follow.entries.at(-1);
+    frames[1].speech = '三乘三得九。九除以三得三，只写一道除法。';
+    frames[1].caption = '3 和 3 相同';
+    frames[2].demo[2] = '9 ÷ 3 = 3';
+    const last = explanation.methods[0].steps.at(-1);
+    last.paper = '3×3＝9　9÷3＝3';
+    last.say = frames[1].speech;
+    teacher.teaching.parts.at(-1).facts[0] = '4×6对应两道除法，3×3只对应9÷3＝3。';
+  }
   const segment = added.find(({ copy }) => copy.teacher.activity.layout === 'lengthLesson' && copy.teacher.activity.task === 'copy');
   if (segment) {
     // 换成五格长的样线，反向从非零刻度画。原题的六格在新尺上也能画出来，但长度不合题意。
@@ -268,7 +310,7 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if ([buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
+    if ([symbols, products, buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');

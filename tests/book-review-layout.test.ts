@@ -29,12 +29,20 @@ for (const [zone, plan] of Object.entries(activities)) {
       assert.ok(!('speech' in frame) && !('caption' in frame), entry.hit);
     }
 
+    // 单角小表可用另一组行列解释相同的预印数。单换讲词时保留这组示范。
+    if (plan.layout === 'connections' && plan.task === 'products' && i === 13) {
+      const other = structuredClone(entry);
+      other.frames.at(-1)!.demo = ['48　56', '54　63'];
+      const { picture } = renderLayout(layout, other)[0];
+      assert.ok(picture.kind === 'connections' && picture.task === 'products');
+      assert.deepEqual(picture.corner, [8, 6]);
+    }
     entry.title = '换一种讲法';
     for (const frame of entry.frames) {
       frame.caption = '新字幕';
       frame.speech = '新讲词。';
       frame.counts = frame.counts?.map((_, j) => '计数' + j);
-      frame.demo = frame.demo?.map((_, j) => '写法' + j);
+      if (!layout.pictureFor) frame.demo = frame.demo?.map((_, j) => '写法' + j);
     }
     const changed = renderLayout(layout, entry);
     assert.equal(changed.length, old.length);

@@ -49,6 +49,8 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if ((activity.layout === 'study' || activity.layout === 'connections') && !activity.material &&
+      old?.layout === activity.layout && old.task === activity.task) return { ...activity, material: old.material };
   if (activity.layout === 'lengthLesson' && !activity.material && !activity.distanceKey &&
       old?.layout === 'lengthLesson' && old.task === activity.task) {
     const distanceKey = oldDistanceKeys[old.task];

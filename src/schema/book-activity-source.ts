@@ -17,7 +17,8 @@ import { practiceMaterial } from './book-practice-source.ts';
 import { practiceFields, practiceGroups, practiceTasks } from './book-practice.ts';
 import { connectionFields, connectionTasks, productGroupSizes } from './book-connections.ts';
 import { reviewGroups, reviewTasks, reviewParts, reviewCards, type ReviewTask } from './book-review.ts';
-import { divisionPositions, studyTasks } from './book-study.ts';
+import { studyMapping, validStudy, validConnection } from './book-study-source.ts';
+import { studyTasks } from './book-study.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
@@ -172,15 +173,19 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
     fields: z.array(z.array(z.int().min(0).max(19)).max(5)).min(1).max(13) }),
   // 观察和讲故事可以没有答卷，表格里按行讲规律和单格求助共用一张纸。
   z.strictObject({ ...sequenced, layout: z.literal('connections'), task: z.enum(connectionTasks),
+    material: z.record(z.string(), z.unknown()).optional(),
     groups: z.array(z.array(name).min(1).max(8)).max(56),
-    fields: z.array(z.array(z.int().min(0).max(157)).max(81)).min(1).max(16) }),
+    fields: z.array(z.array(z.int().min(0).max(157)).max(81)).min(1).max(16) })
+    .refine(a => a.material === undefined || validConnection(a.task, a.material), '关联题的图示或预印条件不符'),
   z.strictObject({ ...sequenced, layout: z.literal('review'), task: z.enum(reviewTasks), material: reviewMaterial.optional(),
     operation: PaperOperationSchema.optional(),
     groups: z.array(z.array(name).min(1).max(9)).max(20),
     fields: z.array(z.array(z.int().min(0).max(179)).max(9)).min(1).max(160) }),
   z.strictObject({ ...sequenced, layout: z.literal('study'), task: z.enum(studyTasks),
+    material: z.record(z.string(), z.unknown()).optional(),
     groups: z.array(z.array(name).min(1).max(9)).max(160),
-    fields: z.array(z.array(z.int().min(0).max(1439)).max(9)).min(1).max(160) }),
+    fields: z.array(z.array(z.int().min(0).max(1439)).max(9)).min(1).max(160) })
+    .refine(a => a.material === undefined || validStudy(a.task, a.material), '复习图表的数量或选格不符'),
   z.strictObject({ ...sequenced, layout: z.literal('word'), model: z.enum(['pencils', 'caps', 'prices', 'pots']),
     numbers: z.tuple([quantity, quantity, quantity]), extra: z.literal(true), whole: z.literal(true) }),
   z.strictObject({ ...sequenced, layout: z.literal('arithmetic'), expressions }),
@@ -310,28 +315,14 @@ export function activityProblems(q: Item): string[] {
       if (!!ids.length !== !!q.teacher?.feedback || (!ids.length && q.kind !== 'column'))
         errors.push('独立练习须备讲评，回顾栏目只跟学');
     } else if (a.layout === 'study') {
-      const table = divisionPositions();
-      const sizes = a.task === 'bands' ? [3, 3, 3, 3] : a.task === 'symbols' ? [2, 2] :
-        a.task === 'triangle' ? [2, 1, 1, 1] : a.task === 'divisionTable'
-          ? Array.from({ length: 9 }, (_, i) => table.filter(([r]) => r === i + 1).length) : [];
-      if (!shape(sizes) || a.extra || a.pencil !== undefined || !!a.whole !== (a.task === 'bands'))
+      const mapping = studyMapping(a);
+      if (mapping && !shape(mapping.groups) || a.extra || a.pencil !== undefined || !!a.whole !== (a.task === 'bands'))
         errors.push('图表与答卷的分组不符');
       if (!!ids.length !== !!q.teacher?.feedback) errors.push('可交卷任务须备讲评，纯跟学栏目不设讲评');
-      // 大表按行列讲规律，单格逐一保留反查入口。其余任务的主线要讲到所有待写位置。
-      const at = (row: number, col: number) => table.findIndex(([r, c]) => r === row && c === col);
-      const last = table.length + 2;
-      const steps = { bands: 8, symbols: 4, history: 4, recall: 4, triangle: 9, divisionTable: last + 4, hideCell: 2 };
-      const order = a.task === 'divisionTable' ? [0, 1, 2, last, last + 1, last + 2, last + 3]
-        : Array.from({ length: steps[a.task] }, (_, i) => i);
-      if (a.fields.length !== steps[a.task] || a.sequence.join() !== order.join()) errors.push('图表的观察步骤和接讲顺序不符');
-      const mismatch = a.task === 'divisionTable'
-        ? !mapped(0) || !mapped(1) || table.some((_, i) => !mapped(i + 2, i)) || !mapped(last) || !mapped(last + 1) ||
-          !mapped(last + 2, at(6, 4), at(6, 6)) || !mapped(last + 3, at(5, 5), at(7, 5))
-        : a.task === 'triangle'
-          ? !mapped(0) || !mapped(1, 0, 1) || !mapped(2, 2) || !mapped(3, 3) || !mapped(4, 4) || a.fields.slice(5).some(f => f.length)
-          : a.task === 'bands' ? sizes.some((_, i) => !mapped(2 * i, i * 3, i * 3 + 1) || !mapped(2 * i + 1, i * 3 + 2))
-            : a.task === 'symbols' && ids.some((_, i) => !mapped(i, i));
-      if (mismatch) errors.push('作答位置缺少对应的讲解');
+      if (!mapping && a.material) errors.push('除法表的选格与预印位置不符');
+      if (mapping && (a.fields.length !== mapping.fields.length || a.sequence.join() !== mapping.sequence.join()))
+        errors.push('图表的观察步骤和接讲顺序不符');
+      if (mapping?.fields.some((row, i) => !mapped(i, ...row))) errors.push('作答位置缺少对应的讲解');
     } else if (a.layout === 'word') {
       const [x, y, z] = a.numbers;
       const total = a.model === 'pencils' ? x * y : x;

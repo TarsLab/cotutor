@@ -5,6 +5,7 @@
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
+import { studyLocation } from '../journal/book-study-grade.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
@@ -258,6 +259,10 @@ const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
 function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   const spec = bookPlan(zone);
   const operation = operationFor(zone);
+  if (spec?.layout === 'study' || spec?.layout === 'connections' && spec.task === 'products') {
+    const where = spec.layout === 'study' ? studyLocation(spec, cell) : productLocation(spec, cell);
+    return where ? '当前位置是' + where + '。' : '';
+  }
   if (spec?.layout === 'lengthLesson') {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);
@@ -348,7 +353,6 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     });
     return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
   }
-  if (spec?.layout === 'connections' && spec.task === 'products') return '当前位置是' + productLocation(spec, cell) + '。';
   if (spec && operation?.kind === 'order') {
     const placed = spec.groups.flat().map(id => operation.cards[readCard(cells[spec.page + '.' + id], operation.cards)] ?? '空');
     return '从左到右，孩子摆的是' + placed.join('、') + '。';

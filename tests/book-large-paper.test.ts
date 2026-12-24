@@ -55,7 +55,9 @@ for (const zone of ['86-3', '87-1', '88-2', '91-1', '91-2', '92-1', '92-2', '93-
   assert.equal(guideOnly(sheet, zone), false);
 }
 
-const positions = divisionPositions();
+const divisionPlan = studyPlan('88-1')!;
+assert.ok(divisionPlan.task === 'divisionTable');
+const positions = divisionPositions(divisionPlan.material);
 assert.equal(positions.length, 70);
 assert.ok(!positions.some(([r, c]) => r + c <= 5 || r === 6 && c === 5));
 const values = positions.map(([r, c]) => r * c + '÷' + c);
@@ -477,7 +479,9 @@ try {
   assert.equal(repeats, 0, '已通过的整题不重复识读');
 
   // 大表、缺角表、附卷一起交。两张小表只给印刷条件，附卷按乘数配对写完整算式。
-  const table = productCells().map(([a, b]) => String(a * b));
+  const tablePlan = connectionPlan('94-2')!;
+  assert.ok(tablePlan.task === 'products');
+  const table = productCells(tablePlan.material).map(([a, b]) => String(a * b));
   const lines = productPairs().flatMap(([a, b]) => a === b ? [a * b + '÷' + a + '=' + b]
     : [a * b + '÷' + a + '=' + b, a * b + '÷' + b + '=' + a]);
   assert.equal(new Set(lines).size, 81);

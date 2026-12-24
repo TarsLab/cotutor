@@ -2,6 +2,7 @@
  * 复习页用真实题面和模拟手写。整张表只交一次，转录按格名顺序返回。
  * 从最后一格求助和收起各走一遍，检查长卷、白板与讲解有没有互相覆盖。
  */
+import { studyPlan } from '../src/schema/book-activity.ts';
 import assert from 'node:assert/strict';
 import { pageParts, pageGroups, pageNumber } from '../src/schema/book-squares.ts';
 import { divisionPositions, divisionCell } from '../src/schema/book-study.ts';
@@ -17,7 +18,7 @@ export function studyAnswers(zone, retry = process.argv.includes('--batch')) {
     case '86-2': return ['8\n7\n9\n18'];
     case '87-2': return ['四\n二十八\n三八二十四\n四十\n四九三十六'];
     case '88-1': {
-      const values = divisionPositions().map(rc => divisionCell(...rc));
+      const values = divisionPositions(studyPlan('88-1').material).map(rc => divisionCell(...rc));
       return retry ? [values.map((v, i) => mistakes.get(i) ?? v).filter(Boolean).join('\n'),
         values.filter((_, i) => mistakes.has(i)).join('\n')] : [values.join('\n')];
     }

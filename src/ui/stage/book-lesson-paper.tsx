@@ -432,7 +432,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
             {...gesture} blocked={pending} pencil={pencil} edit={() => { edit(); desk.close(); }} at={at} change={change}
             openAnswer={grade.openAnswers?.[ids.at(-1)!]} correction={correction}/>
         </div>
-        : spec?.layout === 'connections' ? <ProductPaper field={fieldAt}/>
+        : spec?.layout === 'connections' && spec.task === 'products' ? <ProductPaper material={spec.material} field={fieldAt}/>
         : spec?.layout === 'study' ? <StudyPaper plan={spec} field={fieldAt}/>
         : multiples || track || review ? question(groups[0], 0) : groups.map(question)}
     </div>

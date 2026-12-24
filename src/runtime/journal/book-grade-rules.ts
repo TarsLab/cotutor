@@ -23,8 +23,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { originalActivity } from '../../memory/textbook-activity-index.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
-import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type CompiledActivity, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
-import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
+import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type CompiledActivity, type MultiplesPlan } from '../../schema/book-activity.ts';
+import { studyAnswers, studyLocation } from './book-study-grade.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
 import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
@@ -176,9 +176,10 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
     if (result.verdict === 'answer') return revisit(where + '答数');
     if (result.verdict === 'equation') return revisit((review.task === 'facts' ? '第' + num(i + 1) + '道' : where) + '算式');
   }
-  if (first && studyPlan(rule.zone)?.task === 'divisionTable' && (result.verdict === 'unclear' || result.verdict === 'retry')) {
-    const at = divisionPositions()[gradingRows(rule.zone).flat().indexOf(first)];
-    if (at) return revisit('第' + num(at[0]) + '行第' + num(at[1]) + '列的算式');
+  const study = studyPlan(rule.zone);
+  if (first && study?.task === 'divisionTable' && (result.verdict === 'unclear' || result.verdict === 'retry')) {
+    const location = studyLocation(study, first);
+    if (location) return revisit(location);
   }
   const task = reasoningPlan(rule.zone)?.task;
   const word = bookPlan(rule.zone)?.layout === 'word';
@@ -355,23 +356,6 @@ function multiplesAnswers(p: MultiplesPlan, zone: string, writes: { at: string; 
   return answers;
 }
 
-// 先由图表反推每个空，再校对每一处示范。反查入口可以重复写同一格，但写法必须一致。
-function studyAnswers(p: StudyPlan) {
-  switch (p.task) {
-    case 'bands': return bandSizes.flatMap(size => [size, 16 / size, 16 / size]).map(String);
-    case 'symbols': {
-      const left = 48 / 6, right = 18 / 2;
-      return [left, 56 / left, right, 27 - right].map(String);
-    }
-    case 'triangle': return triangleCells.flatMap(([row, col], i) => {
-      if (i === 0) return [num(col), num(row * col)];
-      return [i === 2 ? num(row * col) : multiplicationFact(col, row)];
-    });
-    case 'divisionTable': return divisionPositions().map(([r, c]) => divisionCell(r, c));
-    case 'history': case 'recall': case 'hideCell': return [];
-  }
-}
-
 /** 新讲稿的逐问备课、作答映射和起点必须与舞台同版。旧包保留已开放的题。 */
 function checkedExercise(sheet: ZonePage, zone: string) {
   if (sheet.page !== pageNumber(zone)) return;
@@ -387,7 +371,8 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   const starts = method.steps.flatMap((step, i) => !i || step.hit ? [i] : []);
   const normalized = q.teacher?.activity && normalizedActivity(zone, q.teacher.activity);
   if (normalized) {
-    if (!q.explanation || !q.teacher?.teaching || activityProblems(q).length || teachingProblems(q.teacher.teaching, q.explanation).length) return;
+    if (!q.explanation || !q.teacher?.teaching || teachingProblems(q.teacher.teaching, q.explanation).length) return;
+    if (activityProblems({ ...q, teacher: { ...q.teacher, activity: normalized } }).length) return;
     const source = publicActivity(normalized, q.explanation);
     if (!source || !isDeepStrictEqual(config, { page: sheet.page, kind: q.kind, method: method.id, starts, ...source })) return;
   } else if ('sequence' in config || activityPlan(zone) || config.layout === 'multiples' || config.layout === 'reasoning' ||

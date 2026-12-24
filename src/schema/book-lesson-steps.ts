@@ -20,6 +20,7 @@ import { timesLessonLayoutSteps, type TimesLessonPicture } from './book-times-le
 import { sharingLessonLayoutSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
 import { relationLayoutSteps, type RelationPicture } from './book-relation-steps.ts';
 import { practiceLayoutSteps, type PracticePicture } from './book-practice-steps.ts';
+import { overview } from './book-study.ts';
 import { studyLayoutSteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
 import { connectionReveal, connectionLayoutSteps, type ConnectionPicture } from './book-connections-steps.ts';
@@ -335,8 +336,8 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (study) {
     if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     // 观察整表时才补出其余算式，十字的四个邻格留给后面横看和竖看的两问。
-    if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === 72) {
-      const later = new Set(study.fields.slice(73).flat());
+    if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === overview(study.material)) {
+      const later = new Set(study.fields.slice(overview(study.material) + 1).flat());
       return study.groups.flat().flatMap((id, i) => later.has(i) ? [] : [study.page + '.' + id]);
     }
     return part.cells;

@@ -1,11 +1,9 @@
 /**
  * 方位、车辆统计和养鸡鸭共用教具。这里只安排动作、图上坐标和当前进度。
- * 第 36 版及更早的包没有逐题分句，冻结当时的文字以兼容回看。新讲词随题稿交付。
  */
-import type { LessonFrame } from './book-lesson-steps.ts';
+import type { layout } from './book-lesson-layout.ts';
 import { carRows } from './book-practice.ts';
-import { drag, story, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import legacy from './book-situation-v36.json' with { type: 'json' };
+import { drag, swipe, tap, type Point } from './book-lesson-story.ts';
 
 export const chickHome: Point = [465, 177];
 const compass = swipe([732, 110], [732, 55]);
@@ -32,53 +30,57 @@ export const flockAt = (duck: boolean, row: number, col: number): Point => [
 ];
 export const pens: [Point, Point] = [[224, 167], [576, 167]];
 
-type Move = [phase: 'ready' | 'move' | 'swipe' | 'count' | 'group', action: Action];
+type Board = ReturnType<typeof layout>;
 
-function homes(index: number): Move[] {
-  if (index === 0) return [['ready', tap(...chickHome)]];
-  if (index === 1) return [['ready', compass]];
-  const i = index - 2, { house } = residents[i];
-  return [['move', drag(animalCard(i), house)], ['swipe', swipe(chickHome, house)]];
+function homes(index: number, { add, show }: Board) {
+  if (index === 0) add('ready', tap(...chickHome));
+  else if (index === 1) add('ready', compass);
+  else {
+    const i = index - 2, { house } = residents[i];
+    add('move', drag(animalCard(i), house));
+    add('swipe', swipe(chickHome, house));
+  }
+  show();
 }
 
-function vehicles(index: number): Move[] {
-  if (index === 0) return [['count', swipe(cars[0].at, cars[carRows[0].length - 1].at)]];
-  if (index <= carKinds.length) return cars.filter(c => c.kind === index - 1).map(c => ['count', tap(...c.at)]);
-  if (index === 6 || index === 11) return [['count', carScan]];
+function vehicles(index: number, { add, show }: Board) {
   const marked = cars.find(c => hasSign(c.kind))!;
-  if (index === 7) return [['ready', tap(...marked.at)], ['ready', tap(...cars[0].at)]];
-  if (index <= 10) {
+  if (index === 0) {
+    const n = carRows[0].length;
+    add('count', swipe(cars[0].at, cars[n - 1].at), n);
+  } else if (index <= carKinds.length) {
+    const group = cars.filter(c => c.kind === index - 1);
+    for (const [i, car] of group.entries()) add('count', tap(...car.at), undefined, '，已经数了' + i + '辆');
+  } else if (index === 6 || index === 11) {
+    add('count', carScan, index === 6 ? carRows.length : undefined);
+  } else if (index === 7) {
+    add('ready', tap(...marked.at));
+    add('ready', tap(...cars[0].at));
+  } else if (index <= 10) {
     const column = index - 8, at = carColumn(column);
-    return [['group', column === 0 ? tap(...at) : drag(column === 1 ? marked.at : cars[0].at, at)]];
-  }
-  return [['group', swipe([400, 303], [644, 303])]];
+    add('group', column === 0 ? tap(...at) : drag(column === 1 ? marked.at : cars[0].at, at));
+  } else add('group', swipe([400, 303], [644, 303]));
+  show();
 }
 
-function poultry(index: number): Move[] {
+function poultry(index: number, { add, show }: Board) {
   const row = (duck: boolean, r: number, n: number) => swipe(flockAt(duck, r, 0), flockAt(duck, r, n - 1));
-  const ducks = swipe([102, 63], [102, 275]);
-  switch (index) {
-    case 0: return [['count', row(false, 0, 3)], ['count', row(false, 1, 6)]];
-    case 1: return [['group', swipe([102, 97], [102, 241])]];
-    case 2: return [['count', row(true, 0, 6)], ['group', ducks]];
-    case 3: return [['group', ducks]];
-    default: return [['ready', tap(...pens[0])], ['group', swipe(...pens)]];
+  if (index === 0) {
+    add('count', row(false, 0, 3), 3);
+    add('count', row(false, 1, 6));
+    show();
+  } else if (index === 1) {
+    add('group', swipe([102, 97], [102, 241]));
+    show(2);
+  } else if (index <= 3) {
+    if (index === 2) add('count', row(true, 0, 6), 6);
+    add('group', swipe([102, 63], [102, 275]), 3);
+    show(index === 2 ? 1 : 2);
+  } else {
+    add('ready', tap(...pens[0]));
+    add('group', swipe(...pens));
+    show(3);
   }
 }
 
-const moves = { homes, cars: vehicles, poultry };
-type LegacyWords = { title: string; frames: Pick<LessonFrame, 'caption' | 'speech' | 'counts' | 'demo'>[] };
-
-export function situationSteps(task: keyof typeof moves, index: number) {
-  const actions = moves[task](index);
-  const script: LegacyWords = legacy[task][index];
-  const { frames, add } = story(script.title, { kind: 'practice', task, index });
-  for (const [i, line] of script.frames.entries()) {
-    const [phase, action] = actions[i] ?? ['fill', undefined];
-    add(phase, line.caption, line.speech, action, line.demo?.slice());
-    if (line.counts) frames[i].counts = line.counts.slice();
-    if (task === 'cars' && index > 0 && index <= carKinds.length && action)
-      frames[i].summary += '，已经数了' + i + '辆';
-  }
-  return frames;
-}
+export const situationActions = { homes, cars: vehicles, poultry };

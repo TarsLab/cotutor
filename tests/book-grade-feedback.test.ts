@@ -14,7 +14,7 @@ import { gradeComment, squareRule } from '../src/runtime/journal/book-grade-rule
 import { gradeSquares } from '../src/runtime/journal/book-grid-grade.ts';
 import { updateSheet } from '../src/runtime/journal/book-ink.ts';
 import { bookPlan } from '../src/schema/book-activity.ts';
-import { SQUARES_SOURCE, SQUARES_ZONE, pageZones, wholeGroup } from '../src/schema/book-squares.ts';
+import { SQUARES_SOURCE, SQUARES_ZONE, pageZones, paperPrompt } from '../src/schema/book-squares.ts';
 import { TutorSchema, zonesReviewPage, type PackedZone, type Workspace, type Zone } from '../src/schema/index.ts';
 import { startFakeTts } from './_fake-tts.ts';
 import { keysHome } from './_keys.ts';
@@ -28,8 +28,8 @@ for (const { page, zones } of pack.content.pages.filter(p => !p.fallback)) {
   for (const id of pageZones(page)) {
     const rule = squareRule({ page, zones: zones.map(unpack) }, id);
     assert.ok(rule?.feedback, id);
-    assert.equal(gradeComment(rule, { verdict: 'correct', medal: true }), '全对了！' + rule.feedback.complete);
-    assert.equal(gradeComment(rule, { verdict: 'retry', medal: false }), (wholeGroup(id) ? '这一组需要订正。' : '这里需要订正。') + rule.feedback.retry);
+    assert.equal(gradeComment(rule, { verdict: 'correct', medal: true }), rule.feedback.complete);
+    assert.equal(gradeComment(rule, { verdict: 'retry', medal: false }), rule.feedback.retry);
     assert.equal('feedback' in bookPlan(id)!, false);
     checked++;
   }
@@ -59,11 +59,20 @@ assert.throws(() => compile({ feedback: { ...feedback, answer: '25' } }), /方�
 assert.equal(gradeComment(rule, { medal: true }), undefined);
 assert.equal(gradeComment(rule, { medal: true, verdict: 'pending' }), undefined);
 assert.match(gradeComment(old, { medal: true, verdict: 'correct' })!, /完成/);
-assert.match(gradeComment(rule, { medal: false, verdict: 'unclear' })!, /没看清/);
+assert.match(gradeComment(rule, { medal: false, verdict: 'unclear' })!, /写清楚/);
 assert.match(gradeComment(rule, { medal: false, verdict: 'unit' })!, /单位/);
 assert.match(gradeComment(rule, { medal: false, verdict: 'calculation' })!, /等号/);
 assert.match(gradeComment(rule, { medal: false, verdict: 'answer' })!, /答句/);
-assert.match(gradeComment(rule, { medal: false, verdict: 'unavailable' })!, /再交/);
+assert.equal(gradeComment(rule, { medal: false, verdict: 'unavailable', reason: 'HTTP 503' }), paperPrompt.unavailable);
+assert.equal(gradeComment(rule, { medal: false, verdict: 'pending', reason: '笔迹已更新' }), undefined);
+const judged = { ...rule, feedback: { complete: '全对了！', retry: '这里需要订正。' } };
+assert.equal(gradeComment(judged, { medal: true, verdict: 'correct' }), paperPrompt.complete);
+assert.equal(gradeComment(judged, { medal: false, verdict: 'retry' }), paperPrompt.retry);
+for (const verdict of ['unclear', 'unit', 'equation', 'calculation', 'answer', 'retry', 'correct'] as const) {
+  const message = gradeComment(rule, { medal: false, verdict, reason: '这里需要订正。' });
+  assert.ok(message);
+  assert.doesNotMatch(message, /订正|不一致|错了|对了|没看清|批改/);
+}
 
 const home = keysHome({ payg: 'sk-test', workspaceId: 'test' });
 process.env.HOME = home;
@@ -81,9 +90,9 @@ try {
     return true;
   });
   const part = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32', ms: 1 }), items[0], old);
-  assert.equal(gradeComment(rule, part, items.slice(0, 1)), '这次交的都对了。还差两处。');
+  assert.equal(gradeComment(rule, part, items.slice(0, 1)), '还差两处。');
   const full = await gradeSquares(home, page, '模拟', async () => ({ ok: true, text: '32\n25', ms: 1 }), items.slice(1), rule);
-  assert.equal(gradeComment(rule, full), '全对了！' + feedback.complete, '之前通过的答案继续计入整题');
+  assert.equal(gradeComment(rule, full), feedback.complete, '之前通过的答案继续计入整题');
   const restored = await gradeSquares(home, page, '', async () => { throw Error('不应认图'); }, undefined, rule);
   assert.equal(restored.medal, true);
   assert.equal(gradeComment(rule, restored), undefined);
@@ -95,7 +104,7 @@ try {
   };
   const ws = { root: home, config: { tutors }, dirs: { tts: join(home, '配音') } } as Workspace;
   const result = gridFeedback(ws, 'math', gradeComment(rule, full)!);
-  assert.equal(result.text, '全对了！' + feedback.complete);
+  assert.equal(result.text, feedback.complete);
   assert.ok(result.voice);
   assert.deepEqual(gridFeedback(ws, 'silent', result.text), { text: result.text });
   const query = new URLSearchParams({ tutor: 'math', feedback: result.voice });

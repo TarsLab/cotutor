@@ -20,7 +20,7 @@ import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPl
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, num } from '../../schema/book-lesson-story.ts';
-import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
+import { CAKE_QUESTION, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_WORK, PIANO_ZONE, paperNote, paperPrompt, SQUARES_PAGE, SQUARES_ZONE, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { multiplicationFact } from '../../schema/book-lesson-steps.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { practiceTool } from '../../schema/book-math.ts';
@@ -37,60 +37,59 @@ export const linkPaper = (zone: string) => zone === LINKS || bookPlan(zone)?.lay
 
 // 一次交出的几组里，先指向第一处没填完的组。已通过的旧笔不必重交，一道整式只算一处。
 function groupComment(zone: string, submitted: SquareSubmission[], passed?: string[]) {
-  const lead = '这次交的都对了。';
-  if (!submitted.length || !passed) return lead;
+  const next = paperPrompt.partial;
+  if (!submitted.length || !passed) return next;
   const rows = gradingRows(zone);
   const connection = connectionPlan(zone);
   if (connection?.task === 'products') {
     const cells = rows.flat(), done = new Set(passed);
     const todo = cells.findIndex(id => !done.has(id));
-    if (todo < 0) return lead;
-    if (todo < printedProductCount) return lead + '接下来填' + productLocation(connection, cells[todo]) + '。';
+    if (todo < 0) return next;
+    if (todo < printedProductCount) return '接下来填' + productLocation(connection, cells[todo]) + '。';
     const left = cells.slice(printedProductCount).filter(id => !done.has(id)).length;
-    return lead + (left < 10 ? '还剩' + left + '道除法。' : '接下来写' + productLocation(connection, cells[todo]) + '。');
+    return left < 10 ? '还剩' + left + '道除法。' : '接下来写' + productLocation(connection, cells[todo]) + '。';
   }
   const review = reviewPlan(zone);
   if (review) {
     const remaining = rows.flat().filter(id => !passed.includes(id)).length;
     const item = review.task === 'partition' ? '个图形' : review.task === 'order' ? '张卡' : review.task === 'facts' ? '道算式' : '处';
-    return lead + '还有' + count(remaining) + item + '没完成。';
+    return '还有' + count(remaining) + item + '。';
   }
   if (studyPlan(zone)) {
     const missing = rows.flat().filter(id => !passed.includes(id));
-    return lead + (missing.length ? '还有' + count(missing.length) + '格没完成。' : '');
+    return missing.length ? '还有' + count(missing.length) + '格。' : next;
   }
   const practice = practicePlan(zone);
   if (practice || lessonLayout(bookPlan(zone))) {
     const missing = rows.flat().filter(id => !passed.includes(id));
-    if (sharingOperation(zone) === 'match' || distanceMove(zone) === 'match') return lead + '还有' + count(missing.length) + '条线没完成。';
+    if (sharingOperation(zone) === 'match' || distanceMove(zone) === 'match') return '还有' + count(missing.length) + '条线。';
     if (practice?.task === 'matchFacts') {
       const lines = missing.filter(id => rows.some(row => row[1] === id)).length;
       const left = [missing.length - lines, lines].map((n, i) => n ? count(n) + (i ? '条线' : '个得数') : '').filter(Boolean);
-      return lead + '还差' + left.join('和') + '。';
+      return '还差' + left.join('和') + '。';
     }
-    return lead + '还有' + count(missing.length) + '处没完成。';
+    return '还有' + count(missing.length) + '处。';
   }
   const groups = rows.filter(row => submitted.some(s => row.includes(s.cell)));
   const row = groups.find(group => group.some(id => !passed.includes(id)));
-  if (!row) return groups.length > 1 ? '这次交的' + count(groups.length) + '组都对了！' : '这一组全对了！';
+  if (!row) return next;
   const missing = row.filter(id => !passed.includes(id));
   const amount = count(missing.length);
-  if (linkPaper(zone)) return '这次都连对了。还差' + amount + '条线。';
+  if (linkPaper(zone)) return '还差' + amount + '条线。';
   const plan = multiplesPlan(zone);
   const index = rows.indexOf(row);
   const task = reasoningPlan(zone)?.task;
   if (task === 'patterns') {
     const add = missing[0] === row[1];
     const which = '第' + num(index + 1) + '幅图';
-    return (groups.length === 1 ? which + '的' + (add ? '乘' : '加') + '法算式写对了。还差' : lead + which + '还差')
-      + (add ? '加' : '乘') + '法算式。';
+    return which + '还差' + (add ? '加' : '乘') + '法算式。';
   }
   if (task === 'price' || task === 'compare' || task === 'transfer' || bookPlan(zone)?.layout === 'word') {
     const first = row.indexOf(missing[0]);
     const label = task === 'price' ? '' : first % 2 ? '第二问的' : '第一问的';
-    return lead + '还差' + label + (answerKind(zone, missing[0]) === 'equation' ? '算式' : '答数') + '。';
+    return '还差' + label + (answerKind(zone, missing[0]) === 'equation' ? '算式' : '答数') + '。';
   }
-  if (task === 'fingers') return lead + (missing[0] === row[0] ? '还差手势。' : '还差得数。');
+  if (task === 'fingers') return missing[0] === row[0] ? '还差手势。' : '还差得数。';
   const where = groups.length === 1 ? '' : !plan ? '第' + num(index + 1) + '组'
     : count(index + 2) + (plan.motif === 'tangram' ? '个拼图' : '朵花') + '这一行，';
   if (plan && plan.motif !== 'recall') {
@@ -98,41 +97,44 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
     const table = plan.motif === 'tangram';
     const total = table || row !== rows[0] ? row[0] : undefined;
     if (missing.length === 1 && missing[0] === total)
-      return (where ? lead + where : '算式和口诀都对。') + (table ? '表格' : '数轴') + '还差一格。';
-    if (missing.every(id => id !== total && id !== row.at(-1))) return lead + where + '算式还差' + amount + '处。';
+      return where + (table ? '表格' : '数轴') + '还差一格。';
+    if (missing.every(id => id !== total && id !== row.at(-1))) return where + '算式还差' + amount + '处。';
   }
   const kinds = missing.map(id => answerKind(zone, id));
   const what = kinds.every(kind => kind === 'character' || kind === 'fact') ? '口诀'
     : kinds.every(kind => kind === 'product' || kind === 'division') ? '算式' : '';
-  return lead + where + what + '还差' + amount + '处。';
+  return where + what + '还差' + amount + '处。';
 }
 
 /** 只向本次交卷提供一句讲评。批改凭据与措辞无关，旧稿、单格通过和认图失败不能透露整题答案。 */
 export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict?: PaperVerdict | 'pending'; passed?: string[]; corrections?: string[]; reason?: string },
   submitted: SquareSubmission[] = []) {
-  // 老讲稿可能写的是启发式提问。交卷时只下结论，继续跟学由孩子主动点题号。
-  const note = (text?: string) => text && !/[?？]/.test(text) ? text : '';
-  const detail = note(result.reason);
-  if (detail) {
-    if (result.verdict === 'correct') return (result.medal ? '全对了！' : '这一组答对了。') + detail;
-    return detail;
-  }
+  // 没拿到结果时不说内部原因，旧凭据也不触发讲评。
+  if (!result.verdict || result.verdict === 'pending') return;
+  if (result.verdict === 'unavailable') return paperPrompt.unavailable;
+  const detail = paperNote(result.reason);
+  if (detail) return detail;
+  if (result.verdict === 'correct') return result.medal
+    ? paperNote(rule.feedback?.complete) || paperPrompt.complete : groupComment(rule.zone, submitted, result.passed);
+  const retry = paperNote(rule.feedback?.retry);
+  const revisit = (where: string, hint = retry) => result.verdict === 'unclear'
+    ? '请把' + where + '再写清楚些。' : '再看一看' + where + '。' + hint;
+  const calculate = '再算一遍，看看等号两边的数是不是一样大。';
   const first = result.corrections?.[0];
   const review = reviewPlan(rule.zone);
   const connection = connectionPlan(rule.zone);
   const practice = practicePlan(rule.zone);
   if (first && sharingOperation(rule.zone)) {
     const action = sharingOperation(rule.zone) === 'match' ? '连线' : '选择';
-    return action + '还要再看一看。' + note(rule.feedback?.retry);
+    return revisit(action);
   }
   if (first && practice?.task === 'poultry') {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const where = (i < 2 ? '鸡' : '鸭') + '的' + (i % 2 ? '答数' : '算式');
     if (i < 4) {
-      if (result.verdict === 'unclear') return where + '没看清，暂时没法批完。';
-      if (result.verdict === 'calculation') return where + '算错了，等号两边的数不相等。';
-      if (result.verdict === 'unit') return where + '里的单位需要订正。';
-      return where + '需要订正。' + note(rule.feedback?.retry);
+      if (result.verdict === 'calculation') return revisit(where, calculate);
+      if (result.verdict === 'unit') return revisit(where + '里的单位');
+      return revisit(where);
     }
   }
   if (first && practice && (result.verdict === 'retry' || result.verdict === 'unclear')) {
@@ -148,76 +150,51 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
       : practice.task === 'compareLengths' ? (index ? '铅笔比小刀长多少' : '小刀比铅笔短多少') + '的答数'
       : practice.task === 'factsLife' && index >= 10 ? '生活题'
       : '第' + num(index + 1) + '道算式的得数';
-    if (result.verdict === 'unclear') return where + '没看清，暂时没法批完。';
-    return where + '需要订正。' + note(rule.feedback?.retry);
+    return revisit(where);
   }
-  if (first && connection?.task === 'products') {
+  if (first && connection?.task === 'products' && (result.verdict === 'unclear' || result.verdict === 'retry')) {
     const location = productLocation(connection, first);
-    if (result.verdict === 'unclear') return location + '的笔迹没看清，暂时没法批完。';
-    if (result.verdict === 'retry') {
-      const n = result.corrections!.length;
-      const detail = location.endsWith('除法') ? '用积除以一个乘数，商是另一个乘数。'
-        : location.includes('小表') ? '小表里的数要能在大表里一起找到。' : note(rule.feedback?.retry);
-      return (n > 1 ? '有' + n + '处需要订正，先看' + location : location + '需要订正') + '。' + detail;
-    }
+    return revisit(location, location.endsWith('除法') ? '用积除以一个乘数，商是另一个乘数。'
+      : location.includes('小表') ? '小表里的数要能在大表里一起找到。' : retry);
   }
   if (first && review) {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const where = review.groups.length === 2 ? (i < 2 ? '第一问的' : '第二问的') : '';
-    if (review.task === 'partition') return '第' + num(i + 1) + '个图形还没有按要求等分。' + note(rule.feedback?.retry);
-    if (review.task === 'order') return '第' + num(i + 1) + '张算式卡的位置需要调整。' + note(rule.feedback?.retry);
-    if (result.verdict === 'answer') return where + '答数需要订正。';
-    if (result.verdict === 'equation') return (review.task === 'facts' ? '第' + num(i + 1) + '道' : where) + '算式需要订正。' + note(rule.feedback?.retry);
+    if (review.task === 'partition') return revisit('第' + num(i + 1) + '个图形的分法');
+    if (review.task === 'order') return revisit('第' + num(i + 1) + '张算式卡的位置');
+    if (result.verdict === 'answer') return revisit(where + '答数');
+    if (result.verdict === 'equation') return revisit((review.task === 'facts' ? '第' + num(i + 1) + '道' : where) + '算式');
   }
-  if (first && studyPlan(rule.zone)?.task === 'divisionTable') {
+  if (first && studyPlan(rule.zone)?.task === 'divisionTable' && (result.verdict === 'unclear' || result.verdict === 'retry')) {
     const at = divisionPositions()[gradingRows(rule.zone).flat().indexOf(first)];
-    if (at) {
-      const where = '第' + num(at[0]) + '行第' + num(at[1]) + '列';
-      if (result.verdict === 'unclear') return where + '的笔迹没看清，暂时没法批完。';
-      if (result.verdict === 'retry') {
-        const n = result.corrections!.length;
-        return (n > 1 ? '有' + count(n) + '格需要订正，先看' + where : where + '的算式需要订正') + '。' + note(rule.feedback?.retry);
-      }
-    }
+    if (at) return revisit('第' + num(at[0]) + '行第' + num(at[1]) + '列的算式');
   }
   const task = reasoningPlan(rule.zone)?.task;
   const word = bookPlan(rule.zone)?.layout === 'word';
   if (first && (task || word)) {
     const i = gradingRows(rule.zone).flat().indexOf(first);
     const step = word || task === 'transfer' || task === 'compare' ? i % 2 ? '第二步' : '第一步' : '';
-    const retry = note(rule.feedback?.retry);
-    if (result.verdict === 'unit') return step + '单位需要订正。' + retry;
-    if (result.verdict === 'calculation') return step + '计算需要订正，等号两边的数不相等。';
-    if (result.verdict === 'answer') return (step ? i % 2 ? '第二问的' : '第一问的' : '') + '答数需要订正。';
+    if (result.verdict === 'unit') return revisit(step + '单位');
+    if (result.verdict === 'calculation') return revisit(step + '算式', calculate);
+    if (result.verdict === 'answer') return revisit((step ? i % 2 ? '第二问的' : '第一问的' : '') + '答数');
     if (task === 'patterns' && result.verdict === 'equation')
-      return '第' + num(Math.floor(i / 2) + 1) + '幅图的' + (i % 2 ? '加' : '乘') + '法算式需要订正。' + retry;
-    if (result.verdict === 'equation') return step + '算式需要订正。' + retry;
+      return revisit('第' + num(Math.floor(i / 2) + 1) + '幅图的' + (i % 2 ? '加' : '乘') + '法算式');
+    if (result.verdict === 'equation') return revisit(step + '算式');
   }
   switch (result.verdict) {
-    case 'correct': {
-      if (result.medal) return '全对了！' + (note(rule.feedback?.complete) || '这道题完成了。');
-      return groupComment(rule.zone, submitted, result.passed);
-    }
     case 'retry': {
-      const missed = submitted.filter(s => !result.passed?.includes(s.cell));
-      if (wholeGroup(rule.zone) && (!submitted.length || dependsOnRow(rule.zone))) {
-        const rows = gradingRows(rule.zone).filter(group => submitted.some(s => group.includes(s.cell)));
-        const wrong = rows.filter(group => missed.some(s => group.includes(s.cell)));
-        const lead = rows.length > 1 ? '这次交的' + count(rows.length) + '组' +
-          (wrong.length === rows.length ? '都' : '，' + count(wrong.length) + '组') : '这一组';
-        return lead + '需要订正。' + note(rule.feedback?.retry);
+      // 多组一起提交时用原题的顺序指路，不报通过或订正数量。
+      if (wholeGroup(rule.zone) && dependsOnRow(rule.zone)) {
+        const index = gradingRows(rule.zone).findIndex(row => submitted.some(s => row.includes(s.cell) && !result.passed?.includes(s.cell)));
+        if (index >= 0) return revisit('第' + num(index + 1) + '组');
       }
-      const lead = submitted.length > 1 ? '这次交的' + submitted.length + '处，' +
-        (missed.length === submitted.length ? '都需要订正。' : (submitted.length - missed.length) + '处对了，' + missed.length + '处需要订正。')
-        : '这里需要订正。';
-      return lead + note(rule.feedback?.retry);
+      return retry || paperPrompt.retry;
     }
-    case 'unclear': return '有笔迹没看清，暂时没法批完。';
-    case 'unit': return '单位需要订正，别漏掉得数后面的单位。';
-    case 'calculation': return '计算需要订正，等号两边的数不相等。';
-    case 'equation': return '算式需要订正。' + note(rule.feedback?.retry);
-    case 'answer': return '答句里的数和算式的结果不一致。';
-    case 'unavailable': return '这次没能批改，笔迹还在，稍后可以再交。';
+    case 'unclear': return paperPrompt.unclear;
+    case 'unit': return '再看一看得数后面的单位。';
+    case 'calculation': return calculate;
+    case 'equation': return revisit('算式');
+    case 'answer': return '把答句里的数和算式的结果比一比。';
   }
 }
 

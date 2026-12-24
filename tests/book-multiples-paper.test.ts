@@ -51,26 +51,26 @@ function comment(zone: string, index: number, ...remaining: number[]) {
   const submitted = [{ cell: passed.at(-1)!, strokes: [[[20, 10], [120, 104]]] as [number, number][][] }];
   return gradeComment(rule, { medal: false, verdict: 'correct', passed: [...passed, ...(rows[index + 1] ?? [])] }, submitted);
 }
-assert.equal(comment('73-4', 0, 0), '算式和口诀都对。表格还差一格。');
-assert.equal(comment('75-1', 0, 0), '这次交的都对了。算式还差一处。');
-assert.equal(comment('75-1', 1, 0), '算式和口诀都对。数轴还差一格。');
-assert.equal(comment('75-1', 1, 1, 2), '这次交的都对了。算式还差两处。');
-assert.equal(comment('75-1', 1, 3), '这次交的都对了。口诀还差一处。');
-assert.equal(comment('75-1', 1, 0, 3), '这次交的都对了。还差两处。');
-assert.equal(comment('75-1', 1), '这一组全对了！');
-assert.equal(comment('75-2', 0, 0, 4), '这次交的都对了。口诀还差两处。');
-assert.equal(comment('77-1', 0, 0), '这次交的都对了。算式还差一处。');
-assert.equal(comment('77-1', 7, 0), '算式和口诀都对。数轴还差一格。');
+assert.equal(comment('73-4', 0, 0), '表格还差一格。');
+assert.equal(comment('75-1', 0, 0), '算式还差一处。');
+assert.equal(comment('75-1', 1, 0), '数轴还差一格。');
+assert.equal(comment('75-1', 1, 1, 2), '算式还差两处。');
+assert.equal(comment('75-1', 1, 3), '口诀还差一处。');
+assert.equal(comment('75-1', 1, 0, 3), '还差两处。');
+assert.equal(comment('75-1', 1), '接着做下一组吧。');
+assert.equal(comment('75-2', 0, 0, 4), '口诀还差两处。');
+assert.equal(comment('77-1', 0, 0), '算式还差一处。');
+assert.equal(comment('77-1', 7, 0), '数轴还差一格。');
 const partial = (zone: string, missing: number[]) => {
   const rows = gradingRows(zone);
   const passed = [...rows[0], ...rows[2].filter((_, i) => !missing.includes(i))];
   return gradeComment(squareRule(original(zone), zone)!, { passed, medal: false, verdict: 'correct' },
     passed.map(cell => ({ cell, strokes: [[[10, 10], [100, 90]]] })));
 };
-assert.equal(partial('75-1', []), '这次交的两组都对了！');
-assert.equal(partial('75-1', [0]), '这次交的都对了。四朵花这一行，数轴还差一格。');
-assert.equal(partial('75-1', [3]), '这次交的都对了。四朵花这一行，口诀还差一处。');
-assert.equal(partial('73-4', [0]), '这次交的都对了。四个拼图这一行，表格还差一格。');
+assert.equal(partial('75-1', []), '接着做下一组吧。');
+assert.equal(partial('75-1', [0]), '四朵花这一行，数轴还差一格。');
+assert.equal(partial('75-1', [3]), '四朵花这一行，口诀还差一处。');
+assert.equal(partial('73-4', [0]), '四个拼图这一行，表格还差一格。');
 const id = '75-1', sheet = original(id), rule = squareRule(sheet, id)!;
 const ids = gradingRows(id)[1];
 assert.deepEqual(ids, ['80.75-数轴三', '80.75-格37', '80.75-格39', '80.75-格7']);
@@ -108,7 +108,7 @@ try {
   const second = await submit('8x3=24');
   assert.deepEqual(second.passed, ids);
   assert.equal(second.medal, false);
-  assert.equal(gradeComment(rule, second, items), '这一组全对了！');
+  assert.equal(gradeComment(rule, second, items), '接着做下一组吧。');
 
   // 口诀填空只补原书缺的部分，写成阿拉伯数字也要认得整十和十几。
   const gap = '75-2', recall = squareRule(original(gap), gap)!;

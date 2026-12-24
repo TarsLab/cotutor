@@ -272,7 +272,7 @@ async function openRows(zone: string, groups: string[][], ink: (id: string) => S
       return !moved || (product ? r - l < 25 || b - t < 15 : b - t < (j ? 40 : 12));
     });
     if (corrections.length) {
-      results[i] = { verdict: 'unclear', corrections, reason: '这里的笔迹太少，我还没看清。' };
+      results[i] = { verdict: 'unclear', corrections };
       return [];
     }
     return [{ index: rows.findIndex(row => pageNumber(zone) + '.' + row[0] === cells[0]), cells, question }];

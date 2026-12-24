@@ -71,7 +71,7 @@ try {
   const part = await submit(submissions.slice(0, 2), '3\n二', ids.slice(0, 2));
   assert.equal(part.verdict, 'retry');
   assert.deepEqual(part.passed, [ids[1]]);
-  assert.equal(gradeComment(rule, part, submissions.slice(0, 2)), '这次交的2处，1处对了，1处需要订正。');
+  assert.equal(gradeComment(rule, part, submissions.slice(0, 2)), '再看一看这里。');
   await save(submissions.slice(2));
   const todo = ids.filter(id => id !== ids[1]);
   assert.equal((await submit(submissions, '2\n5\n五\n2\n二\n3', todo)).verdict, 'unclear');
@@ -137,7 +137,7 @@ try {
   assert.equal(looks, 1);
   assert.equal(first.verdict, 'retry');
   assert.deepEqual(first.passed, top);
-  assert.equal(gradeComment(task, first, items), '这次交的两组，一组需要订正。');
+  assert.equal(gradeComment(task, first, items), '再看一看第二组。');
   assert.equal((await response(answers.slice(5))).medal, true);
   assert.equal(looks, 2);
 

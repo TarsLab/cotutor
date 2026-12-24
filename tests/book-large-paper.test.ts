@@ -164,7 +164,7 @@ async function reviewPractice() {
   assert.equal(wrong.verdict, 'answer');
   assert.deepEqual(wrong.corrections, [pair[1].cell]);
   assert.deepEqual(wrong.openAnswers?.[pair[1].cell], { unit: '张' });
-  assert.match(wrong.reason!, /除法.*答数需要订正/);
+  assert.match(wrong.reason!, /除法.*再算一遍答数/);
 
   const sort = await exercise('95-2', '类别 一位数 两位数 张数 9 11'.split(' '));
   const even = Array.from({ length: 10 }, (_, i) => 2 * (i + 1)), odd = even.map(n => n - 1);

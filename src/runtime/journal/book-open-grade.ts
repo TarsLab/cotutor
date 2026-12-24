@@ -173,14 +173,14 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   const [ask] = group.cells, answer = group.cells.at(-1)!;
   if (group.question && wording(group.question) !== wording(row.question)) return unavailable();
   if (!wording(question) || !group.question && /[?？]/.test(question.trim().slice(0, -1)))
-    return { verdict: 'unclear', reason: '问题这几个字没看清，原笔还在。', corrections: [ask] };
+    return { verdict: 'unclear', reason: '请把问题再写清楚些。', corrections: [ask] };
   if (row.verdict === 'retry' && problem === life)
-    return { verdict: 'retry', corrections: [ask], reason: '生活题的问题需要订正。要写清条件，让人能用乘法或除法解答。' };
+    return { verdict: 'retry', corrections: [ask], reason: '把生活题的条件写清楚，让人能用乘法或除法解答。' };
   if (problem === poultry && (row.verdict === 'retry' ||
       /^(?:刘奶奶家?)?(?:(?:一共|总共)?(?:养了?|有)?(?:多少|几)只[鸡鸭]|[鸡鸭](?:一共|总共)?有?(?:多少|几)只)$/.test(wording(question))))
-    return { verdict: 'retry', corrections: [ask], reason: '第三问需要订正。用养鸡和养鸭的条件，提一个和前两问不同的问题。' };
+    return { verdict: 'retry', corrections: [ask], reason: '第三问，用养鸡和养鸭的条件，提一个和前两问不同的问题。' };
   if (row.verdict === 'retry') return { verdict: 'retry', corrections: [ask], reason: product
-    ? '这个问题还不能根据图里的数量用乘法解答。' : '这个问题还不能用题里的条件算出来。' };
+    ? '用图里的数量，提一个能用乘法解答的问题。' : '看看题里的条件，想想能算出什么。' };
 
   const written = compact(row.written);
   const expr = compact(row.expression);
@@ -200,7 +200,7 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   const display = { unit, ...(!product && suffix && { handwrittenUnit: true }) };
   const fail = (verdict: RowResult['verdict'], reason: string): RowResult =>
     ({ verdict, reason, corrections: [answer], ...(kind >= 0 && display) });
-  if (row.verdict === 'unclear' || !written || written.includes('?')) return fail('unclear', '手写的答案没看清，原笔还在。');
+  if (row.verdict === 'unclear' || !written || written.includes('?')) return fail('unclear', '请把答案再写清楚些。');
 
   const result = evaluate(expr, true);
   if (kind < 0 || (preferred && preferred !== '个' && preferred !== unit) || result === undefined || result > 9999)
@@ -217,18 +217,18 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
     const same = actual && (actual.cakes === count.cakes && actual.each === count.each ||
       actual.cakes === count.each && actual.each === count.cakes);
     if (!same || row.verdict === 'equation')
-      return fail('equation', '你问的是' + what + '，乘法算式还没对上。');
+      return fail('equation', '你问的是' + what + '，再找找每份的数量和份数。');
     if (value !== String(result) || row.verdict === 'calculation')
-      return fail('calculation', '乘法算式列对了，乘出来的得数需要订正。');
+      return fail('calculation', '用乘法口诀再算一遍得数。');
   } else if (formula || value !== String(result) || row.verdict === 'answer') {
     if (problem === life) {
       const method = /^\d+÷\d+$/.test(expr) ? '除法' : /^\d+×\d+$/.test(expr) ? '乘法' : '';
-      return fail('answer', method ? '你编的题可以用' + method + '解答，答数需要订正。' : '生活题的答数需要订正。');
+      return fail('answer', method ? '你编的题可以用' + method + '解答，再算一遍答数。' : '再算一遍生活题的答数。');
     }
-    return fail('answer', '你问的是' + what + '，答数还没对上。');
+    return fail('answer', '你问的是' + what + '，再对照问题算一遍答数。');
   }
   if ((suffix && !problem.units[kind].includes(asUnit(suffix))) || row.verdict === 'unit')
-    return fail('unit', problem === life ? '生活题的单位需要订正，答句要用“' + unit + '”。' : '你问的是' + what + '，手写的单位需要订正。');
+    return fail('unit', problem === life ? '看看生活题的答句，单位要用“' + unit + '”。' : '你问的是' + what + '，再看一看答句里的单位。');
   if (row.verdict !== 'correct') return unavailable();
 
   const grouped = /^(?:36|9×4|4×9)÷(\d+)$/.exec(expr.replace(/[()]/g, ''));

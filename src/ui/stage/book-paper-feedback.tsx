@@ -3,6 +3,7 @@
  * 重连或读回旧勋章触发。服务端决定是否通过，动画不改变交卷结果。
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { paperNote, paperPrompt } from '../../schema/book-squares.ts';
 import type { GradeResult } from './book-square-grade.ts';
 import type { GridVoice } from './book-grid-voice.ts';
 import { usePaperFace } from './book-paper-face.ts';
@@ -13,11 +14,9 @@ type Reply = {
 };
 function response({ verdict, medal, feedback }: GradeResult): Reply {
   if (!verdict || verdict === 'pending' || verdict === 'unavailable')
-    return { state: 'unavailable', text: feedback?.text ?? '这次没看完，等一会儿再交给我吧。' };
-  if (verdict === 'unclear') return { state: 'unclear', text: feedback?.text ?? '这处笔迹我没看清，暂时没法批改。' };
-  if (verdict !== 'correct') return { state: 'retry', text: feedback?.text ?? '这里需要订正。' };
-  return medal ? { state: 'complete', text: feedback?.text ?? '全对了！' }
-    : { state: 'partial', text: feedback?.text ?? '这次交的答案都对了。' };
+    return { state: 'unavailable', text: paperPrompt.unavailable };
+  const state = verdict === 'unclear' ? 'unclear' : verdict !== 'correct' ? 'retry' : medal ? 'complete' : 'partial';
+  return { state, text: paperNote(feedback?.text) || paperPrompt[state] };
 }
 
 export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
@@ -57,8 +56,9 @@ export function usePaperFeedback(voice: GridVoice | undefined, medal: boolean) {
     catch { result = { passed: [], medal: false, verdict: 'unavailable' }; }
     if (request.current !== token) return;
     request.current = undefined;
-    setReply(response(result));
-    if (result.feedback) void voice?.feedback(result.feedback);
+    const next = response(result);
+    setReply(next);
+    if (result.feedback?.text === next.text) void voice?.feedback(result.feedback);
     return result;
   };
   // 漏填提醒先在本机完成，只有确认交卷才会请求批改或配音。

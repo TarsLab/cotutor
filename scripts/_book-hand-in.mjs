@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { isSortingMark, operationPaper } from '../src/schema/book-operations.ts';
+import { isSortingMark, operationFor, operationPaper } from '../src/schema/book-operations.ts';
 import { openFormat } from '../src/runtime/journal/book-open-grade.ts';
 import { answerKind, hasQuestionPair, practicePlan, sortingPlan } from '../src/schema/book-activity.ts';
 import { sortingLayouts } from '../src/schema/book-sorting-tasks.ts';
@@ -239,15 +239,13 @@ export async function handIn(page, paper, question) {
   if (position) assert.deepEqual(await teacher.boundingBox(), position, '交卷收起白板，老师签留在原位');
   if (!grade.medal) assert.deepEqual(await submit.boundingBox(), button, '讲评出现时交卷按钮不移动');
   const notes = question.teacher?.feedback;
-  assert.doesNotMatch(grade.feedback.text, /[?？]/, '交卷直接给结论，不再追问');
-  if (grade.medal) assert.match(grade.feedback.text, /^全对了！/);
-  else if (grade.verdict === 'retry' && operationPaper(question.id)) assert.match(grade.feedback.text, /^[^。！]*(?:需要调整|还没有按要求等分)/);
-  else if (grade.verdict === 'retry') assert.match(grade.feedback.text, /^[^。！]*需要订正/);
-  else if (grade.verdict === 'correct') assert.match(grade.feedback.text, /^[^。！]*对(?:了)?[！。]/);
-  else if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /没看清/);
+  assert.ok(grade.feedback.text.trim(), '这次交卷有回应');
+  assert.doesNotMatch(grade.feedback.text, /[?？]|订正|对了|错了|没看清|批改失败|没法批/, '只说做法，不评判或显示故障');
+  if (grade.verdict === 'unclear') assert.match(grade.feedback.text, /写清楚/);
+  if (grade.verdict === 'retry' && operationFor(question.id)) assert.match(grade.feedback.text, /分法|位置/);
   const note = grade.medal ? notes?.complete : grade.verdict === 'retry' ? notes?.retry : '';
   if (!grade.openAnswers && note && !/[?？]/.test(note))
-    assert.ok(grade.feedback.text.endsWith(note) && grade.feedback.text.length > note.length, question.id + ' 结论后读本题讲评');
+    assert.ok(grade.feedback.text.endsWith(note), question.id + ' 读本题讲评');
   await page.waitForFunction(n => document.querySelector('#st-frame').contentWindow.lessonStarts > n, before, { timeout: 4500 });
   const stages = await paper.evaluate(() => {
     window.paperObserver.disconnect();

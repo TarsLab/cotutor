@@ -48,7 +48,7 @@ async function check(row: typeof first, zone = pose) {
   const cells = zone === cake ? ['答一'] : questions[zone === pose ? row.index : 0].cells;
   const [result] = await readOpenPaper(zone, [{ index: row.index, cells, question: row.question }], '模拟',
     async () => seen(row), paper);
-  assert.doesNotMatch(result.reason ?? '', /[?？]/);
+  assert.doesNotMatch(result.reason ?? '', /[?？]|订正|没看清|对了|错了|没法批/);
   if (result.verdict !== 'correct') assert.equal(result.value, undefined);
   return result;
 }

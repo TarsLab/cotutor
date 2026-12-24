@@ -142,7 +142,7 @@ try {
       await save(second);
       const partial = await submit([valid[2]], second);
       assert.deepEqual(partial, { passed: [ids[2]], medal: false, verdict: 'correct' });
-      assert.equal(gradeComment(rule, partial, second), '第二幅图的乘法算式写对了。还差加法算式。');
+      assert.equal(gradeComment(rule, partial, second), '第二幅图还差加法算式。');
       assert.deepEqual(await submit([], second), partial);
       assert.equal(calls, 1);
       pending = items.filter(item => item !== items[2]);
@@ -153,10 +153,10 @@ try {
       await save(answer);
       const wrong = await submit(['91'], answer);
       assert.deepEqual(wrong.corrections, [ids[1]]);
-      assert.equal(gradeComment(rule, wrong, answer), '答数需要订正。');
+      assert.equal(gradeComment(rule, wrong, answer), '再看一看答数。' + rule.feedback!.retry);
       const partial = await submit(['90'], answer);
       assert.deepEqual(partial, { passed: [ids[1]], medal: false, verdict: 'correct' });
-      assert.equal(gradeComment(rule, partial, answer), '这次交的都对了。还差算式。');
+      assert.equal(gradeComment(rule, partial, answer), '还差算式。');
       remaining = valid.slice(0, 1);
       pending = items.slice(0, 1);
     }
@@ -203,7 +203,7 @@ try {
     if (id === '78-2') assert.equal(calls, 1, '只改手势时不重新识图');
     if (id === '80-1.2') {
       assert.equal(calls, 2, '每次两问合交只需要一次识图');
-      assert.match(gradeComment(rule, passed, items)!, /全对了！第一问6行，第二问12张/);
+      assert.match(gradeComment(rule, passed, items)!, /^第一问6行，第二问12张/);
       assert.deepEqual(passed.openAnswers, {
         [ids[1]]: { unit: '行', value: '6' }, [ids[3]]: { unit: '张', value: '12' },
       });

@@ -196,20 +196,20 @@ function checkTable(data: Table, group: string[], written: boolean[], cars: bool
   if (blurry.length) return { verdict: 'unclear', corrections: blurry };
   const { left, right, valid } = data;
   if (!valid || words[1] === words[2]) return { verdict: 'retry', corrections: group.slice(0, headers),
-    reason: '分类表的名称需要订正。按同一个标准分成两类，' + (cars ? '每辆车只分一次。' : '每张卡只放一次。') };
+    reason: '再看一看分类表的名称。按同一个标准分成两类，' + (cars ? '每辆车只分一次。' : '每张卡只放一次。') };
   const sets = [left, right];
   if (!completePartition(total, sets, i => cars ? carMembers(words[i + 1], words[0]) : knownMembers(words[i + 1])))
     return { verdict: 'unavailable' };
   const corrections = group.filter((_, i) => i >= headers && written[i] &&
     words[i].replace(cars ? /辆$/ : /(?:张|个|片)$/, '') !== String(sets[i - headers].length));
   return corrections.length ? { verdict: 'retry', corrections, reason: cars
-    ? '第二张表的辆数需要订正。按照自己写的两类名称，再分别数一遍。'
-    : '分类表里的张数需要订正。每一列的张数要和这一类卡片对上。' } : { verdict: 'correct' };
+    ? '看看第二张表，照两类名称分别数一遍车的辆数。'
+    : '对照分类表的每一列，数一数这一类卡片有几张。' } : { verdict: 'correct' };
 }
 
 export async function readClassification(group: string[], written: boolean[], model: string, look: Look, paper: AnswerSheet): Promise<RowResult> {
   if (!written.slice(0, 4).every(Boolean))
-    return { verdict: 'answer', reason: '分类表的名称还没填全，暂时没法核对张数。' };
+    return { verdict: 'answer', reason: '先填分类表的名称，再数一数每类有几张。' };
   const data = await readTable('cards', written, model, look, paper);
   return data ? checkTable(data, group, written, false) : { verdict: 'unavailable' };
 }
@@ -225,7 +225,7 @@ export async function readCars(groups: string[][], submitted: Set<string>, blurr
   return groups.map((group): RowResult => {
     const corrections = group.filter(id => blurry.has(id));
     if (corrections.length) return { verdict: 'unclear', corrections };
-    if (group.length > 1 && !headers) return { verdict: 'answer', reason: '第二张表的分类标准和两类名称还没填全，暂时没法核对辆数。' };
+    if (group.length > 1 && !headers) return { verdict: 'answer', reason: '先填第二张表的分类标准和两类名称，再数一数每类有几辆。' };
     if (!data) return { verdict: 'unavailable' };
     if (group.length > 1) return checkTable(data, group, written.slice(5), true);
     const i = ids.indexOf(group[0]), value = data.written[i].replace(/辆$/, '');

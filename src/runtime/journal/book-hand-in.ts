@@ -4,6 +4,7 @@
  */
 import { practiceExpressions, matchExpressions, lengthScenes, symbolPairs, mixedExpressions } from '../../schema/book-practice.ts';
 import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, relationPlan, practicePlan, activityPlan, wordPlan, answerKind, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
+import { illustrationTask } from '../../schema/book-illustration.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { triangleCells } from '../../schema/book-study.ts';
 import type { HandInPaper, SquareSubmission } from '../../schema/index.ts';
@@ -30,7 +31,7 @@ const labels = {
 export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], cells: string[]) {
   const plan = activityPlan(zone), multiples = multiplesPlan(zone), task = reasoningPlan(zone)?.task;
   const study = studyPlan(zone)?.task, practice = practicePlan(zone)?.task;
-  const times = timesLessonPlan(zone), length = lengthLessonPlan(zone);
+  const times = timesLessonPlan(zone), length = lengthLessonPlan(zone), illustration = illustrationTask(zone);
   const quantity = times ?? sharingLessonPlan(zone) ?? relationPlan(zone) ?? sortingPlan(zone);
   const groups = gradingRows(zone);
   const printed = groups.filter(group => fields.some(f => group.includes(f.cell)));
@@ -61,7 +62,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
     if (practice === 'lengthUnits') position = lengthScenes[index].join(' ') + ' 后面的括号内';
     if (practice === 'measure') position = (index ? '下方' : '上方') + '线段右侧的括号内';
     if (practice === 'compareLengths') position = '第' + (index + 1) + '问的括号内';
-    if (zone === '79-1.1') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
+    if (illustration === 'petals') position = '从正上方偏右开始，顺时针第' + (index + 1) + '片花瓣外框';
     if (study === 'bands') position = '第' + (1 + Math.floor(index / 3)) + '行' + ['乘号前', '乘号后', '除号后'][index % 3];
     if (study === 'symbols') position = '第' + (1 + Math.floor(index / 2)) + '组' + (index % 2 ? '方框' : '三角形') + '答题格';
     if (study === 'triangle') {

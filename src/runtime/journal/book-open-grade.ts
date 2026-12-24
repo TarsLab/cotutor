@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { num } from '../../schema/book-lesson-story.ts';
 import { hasQuestionPair, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
+import { illustrationTask } from '../../schema/book-illustration.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { posterConditions } from '../../schema/book-reasoning.ts';
 import { questionUnit } from '../../schema/book-squares.ts';
@@ -31,14 +32,14 @@ const problems = new Map<string, OpenProblem>([
       '作品总数不变时可以换排法，如改每行张数求行数，也能问部分行数的张数。问每行几张按平均分理解。' +
       '只给总数和行数，另问某几行共几张，须说明每行同样多。按实际所问选单位，不要沿用印刷单位。',
   }],
-  ['79-1.3', {
-    format: 'product',
-    stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有七个蛋糕，每个切成六小块，有三小块各放一颗草莓，另三小块没有草莓。'],
-    units: [['颗', '粒', '枚', '个'], ['块', '小块']],
-    rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分蛋糕，不另指定时按全部。' +
-      '区分草莓、全部小块和某种小块。问多少个小块时单位仍是块。必须手写完整的乘法等式，因数顺序可换，单位可省。expression用蛋糕数乘每个所求的数量。',
-  }],
 ]);
+const cake: OpenProblem = {
+  format: 'product',
+  stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有七个蛋糕，每个切成六小块，有三小块各放一颗草莓，另三小块没有草莓。'],
+  units: [['颗', '粒', '枚', '个'], ['块', '小块']],
+  rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分蛋糕，不另指定时按全部。' +
+    '区分草莓、全部小块和某种小块。问多少个小块时单位仍是块。必须手写完整的乘法等式，因数顺序可换，单位可省。expression用蛋糕数乘每个所求的数量。',
+};
 
 const cube: OpenProblem = {
   format: 'number', stems: ['一个魔方有6个面，每个面上有9个小正方形，每个魔方售价为7元。请提出数学问题并解答。'],
@@ -66,6 +67,7 @@ const poultry: OpenProblem = {
     '问题成立但答数有误时填answer，不要把答数误判成提问错误。',
 };
 function openProblem(zone: string) {
+  if (illustrationTask(zone) === 'cake') return cake;
   if (practicePlan(zone)?.task === 'factsLife') return life;
   if (practicePlan(zone)?.task === 'poultry') return poultry;
   return reviewPlan(zone)?.task === 'cube' ? cube : problems.get(zone);

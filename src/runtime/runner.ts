@@ -47,7 +47,8 @@ import { TUTOR_RULES_PATH, tutorRulesBody } from './context/tutor-rules.ts';
 import { kidInput, type KidAccept } from './kid-input.ts';
 import { compatibleLine } from '../shared/qianwen.ts';
 import { lookAt } from '../media/vision.ts';
-import { paperPoint, PIANO_WORK, SQUARES_SOURCE, SQUARES_WORK } from '../schema/book-squares.ts';
+import { illustrationField } from './illustration-ink.ts';
+import { paperPoint, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { squareContext } from './context/book-teaching.ts';
 import type { AnswerSheet } from './journal/book-hand-in.ts';
 import { gradeSquares, squareHistory, type SquareRule, type SquareSubmission } from './journal/book-grid-grade.ts';
@@ -672,10 +673,12 @@ export class Runner {
     // 课本的田字格里写好了一个字(放好):这一格的笔画整个换掉(空的 = 擦干净了)
     if (b.k === 'cell') {
       const strokes = Array.isArray(b.strokes) ? b.strokes : null;
-      const paper = b.id === PIANO_WORK || b.id === SQUARES_WORK;
+      if (typeof b.id !== 'string' || !isBookCellId(b.id)) return null;
+      const role = illustrationField(b.id)?.role;
+      const paper = role === 'keysWork' || role === 'gridWork';
       const pt = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
         && (paper ? paperPoint(p[0], p[1]) : p.every(n => n >= 0 && n <= CELL_UNIT));
-      if (typeof b.id !== 'string' || !isBookCellId(b.id) || !strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
+      if (!strokes || strokes.length > LESSON_CELL_STROKES || !strokes.every((st) => Array.isArray(st) && st.length > 0 && st.length <= LESSON_INK_POINTS && st.every(pt))) return null;
       const after = await step({ t: 'cell', id: b.id, strokes: strokes as [number, number][][] });
       if (!after) return null;
       const model = typeof b.text === 'string' && b.text.length <= 4 && b.text.trim() ? b.text.trim() : undefined;

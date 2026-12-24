@@ -21,8 +21,10 @@ import { canReviewGuide } from '../../schema/book-guide-roll.ts';
 import { gridLines, gridModes } from '../../schema/book-grid-voice.ts';
 import { walkZones, type BookInk, type BookPracticePosition, type Zone, type ZonePage } from '../../schema/index.ts';
 import { followFrames, followPage } from '../../schema/book-follow.ts';
-import { multiplicationFact, LOTUS_FACTORS, LOTUS_PRODUCTS } from '../../schema/book-lesson-steps.ts';
-import { CAKE_QUESTION, decodeOral, lessonExtras, pageGroups, pageNumber, SQUARES_PAGE, SQUARES_ZONE, SQUARES_CELLS, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
+import { multiplicationFact, num } from '../../schema/book-lesson-story.ts';
+import { hasLegacyIllustration } from '../../schema/book-illustration-legacy.ts';
+import { illustrationInk, illustrationPlan, illustrationTask, type IllustrationTask } from '../../schema/book-illustration.ts';
+import { decodeOral, lessonExtras, pageGroups, pageNumber, PAGE_STARTS, pageParts } from '../../schema/book-squares.ts';
 
 export function teachingNotes(zone: Zone, hit?: string) {
   const teaching = zone.teacher?.teaching;
@@ -40,7 +42,7 @@ export function teachingNotes(zone: Zone, hit?: string) {
 }
 
 type Square = NonNullable<BookPracticePosition['square']>;
-const gridHits = ['左图', '中图', '右图'];
+const location = (zone: string) => '课本第' + (illustrationPlan(zone)?.printed ?? zone.split('-')[0]) + '页' + questionName(zone);
 const lineNote = (text?: string) => text ? '本步讲词「' + text + '」。' : '';
 
 // 课本例子、规律观察借用相邻行的答格。换卡、换数和自拟问题的独立作答也不能为演示作证。
@@ -49,8 +51,17 @@ function historyCell(zone: string, start: number, cell: string) {
   if (p?.layout === 'multiples' && p.motif !== 'recall' && (!start || start === p.starts[p.factor])) return;
   if (hasQuestionPair(zone, cell) || (p?.layout === 'reasoning' && (p.task === 'relay' || p.task === 'fingers'))) return;
   if (p?.layout === 'tracks' && !start) return;
-  if (divisionExamples(zone, start) || p?.layout === 'game' || zone === '74-2' || zone === '79-1.3') return;
+  if (divisionExamples(zone, start) || p?.layout === 'game') return;
+  if (p?.layout === 'illustration' && (p.task === 'cards' || p.task === 'cake')) return;
   return cell;
+}
+
+// 新题须从本题跟学稿取对应分句，只有早期无稿的旧题可以读旧词。
+function gridScript(q: Zone, i: number, hit: string) {
+  const mode = gridModes[i], script = q.explanation?.follow;
+  const entry = script?.entries[i];
+  if (!mode || (script ? entry?.kind !== 'grid' || entry.hit !== hit : !hasLegacyIllustration(q.id))) return;
+  return gridLines(mode, script);
 }
 
 /** 先核对暂停的动作，再按同一题里更早的触点还原定格。提问只附回看处的备课和作答记录。 */
@@ -66,10 +77,8 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
   let result: string;
   const tool = pageTool(q.id);
   if (tool === 'grid') {
-    const i = parts.indexOf(old);
-    const mode = gridModes[i];
-    if (gridHits[i] !== hit || !mode) return;
-    const lines = gridLines(mode, q.explanation?.follow);
+    const lines = gridScript(q, parts.indexOf(old), hit);
+    if (!lines) return;
     result = lines.equation + lines.ending;
   } else if (tool) {
     const last = followPage(q.id, old.start, q.explanation?.follow)?.frames.at(-1);
@@ -80,7 +89,7 @@ function reviewContext(q: Zone, start: number, s: Square, pause: string) {
     if (!last?.demo) return;
     result = last.summary.replace(/。$/u, '') + '。';
   }
-  const where = '课本第' + q.id.split('-')[0] + '页' + questionName(q.id) + '。' + (s.closed ? '收起前' : '提问时')
+  const where = location(q.id) + '。' + (s.closed ? '收起前' : '提问时')
     + '在回看「' + hit + '」的示范。' + result + '讲解停在「' + current + '」，' + pause
     + '结合回看的内容回答，示范不代表独立作答。'
     + (cell && old.cells.length > 1 ? '如有批改记录，只对应回看这一问的第一空。' : '');
@@ -110,39 +119,31 @@ function screen(s: Square, index: number) {
   }
 }
 
-/** 即便已经收起教具，也可以从本版讲稿核对这个空和它的原图。不凭客户端报来的题号拼提示词。 */
-export function squareContext(pos: BookPracticePosition, zones: readonly ZonePage[], cells?: BookInk['cells']) {
-  const s = pos.square;
-  if (!s || (s.reviewStart !== undefined && (s.phase === 'write' || s.phase === 'submitted'))) return;
-  const index = SQUARES_CELLS.findIndex(id => s.cell === SQUARES_PAGE + '.' + id);
-  const hit = gridHits[index];
-  if (!hit) return pageContext(pos.key, s, zones, cells);
-  if (s.step !== undefined) return;
-  const found: Zone[] = [];
-  for (const page of zones) if (page.page === SQUARES_PAGE) walkZones(page.zones, z => { if (z.id === SQUARES_ZONE) found.push(z); });
-  const zone = found[0];
-  if (found.length !== 1 || !zone.regions?.some(r => r.id === SQUARES_CELLS[index] && r.kind === 'write' && r.cell === 'blank')) return;
-  const start = zone.explanation?.methods[0].steps.findIndex(step => step.hit === hit);
-  if (start == null || start < 0 || pos.key !== SQUARES_PAGE + '.' + zone.id + '/' + start) return;
+function gridContext(zone: Zone, start: number, s: Square, hit?: string) {
+  if (!hit || s.step !== undefined ||
+      !zone.regions?.some(r => pageNumber(zone.id) + '.' + r.id === s.cell && r.kind === 'write' && r.cell === 'blank')) return;
+  const index = PAGE_STARTS[zone.id].indexOf(start);
+  const lines = gridScript(zone, index, hit);
+  if (!lines) return;
   const prep = teachingNotes(zone, hit), progress = screen(s, index);
   if (!progress) return;
   if (s.reviewStart !== undefined) return reviewContext(zone, start, s, progress);
-  const mode = gridModes[index], script = zone.explanation?.follow;
-  const lines = gridLines(mode, script);
   const cue = s.phase === 'multiply' ? lines.equation : s.phase === 'result' ? lines.fact :
     s.phase === 'fill' ? lines.ending : s.phase === 'count' && s.row ? lines.totals[s.row - 1] : undefined;
   return {
     cell: s.cell,
-    where: '原图引导，课本第76页第3题「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress
-      + lineNote(script ? cue : undefined),
+    where: '原图引导，' + location(zone.id) + '「' + hit + '」，第' + (index + 1) + '个空。' + (s.closed ? '收起前的进度：' : '提问时：') + progress
+      + lineNote(zone.explanation?.follow ? cue : undefined),
     teacher: prep ?? [],
   };
 }
 
 // 索引来自讲稿构建产物。长表格逐帧报告进度，按触点直接查，避免每次扫描全册。
 const partsByKey = new Map(Object.keys(PAGE_STARTS).flatMap(pageParts).map(p => [p.key, p]));
-function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?: BookInk['cells']) {
-  if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
+/** 即便已经收起教具，也可以从本版讲稿核对这个空和它的原图。不凭客户端报来的题号拼提示词。 */
+export function squareContext(pos: BookPracticePosition, zones: readonly ZonePage[], cells?: BookInk['cells']) {
+  const { square: s, key } = pos;
+  if (!s || (s.reviewStart !== undefined && (s.phase === 'write' || s.phase === 'submitted'))) return;
   const part = partsByKey.get(key);
   if (!part || (part.cells.length ? !part.cells.includes(s.cell) : s.cell !== key)) return;
   const n = pageNumber(part.zone), found: Zone[] = [];
@@ -153,8 +154,10 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   if (part.cells.length ? !validCell(q, s.cell) : !q.teacher?.activity || !usesFullPaper(q.teacher.activity.layout) ||
       s.phase === 'write' || s.phase === 'submitted') return;
   const method = q.explanation?.methods[0], stepAt = method?.steps[part.start];
-  const hit = stepAt?.hit;
-  if (!pageTool(q.id)) {
+  const hit = stepAt?.hit, tool = pageTool(q.id);
+  if (tool === 'grid') return gridContext(q, part.start, s, hit);
+  if (s.row !== undefined || s.lit !== undefined || s.spoken !== undefined) return;
+  if (!tool) {
     if (!method || !stepAt || (part.start && !hit)) return;
     const prep = q.teacher?.prep?.find(p => p.method === method.id);
     const frames = followFrames(q.id, part.start, q.explanation?.follow), last = frames.at(-1);
@@ -162,27 +165,28 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
     const writing = s.phase === 'write' || s.phase === 'submitted';
     const frame = frames.find(f => f.step === s.step && f.phase === s.phase);
     if (writing ? s.step !== undefined : !frame) return;
-    const [printed] = q.id.split('-');
-    const name = questionName(q.id);
     const progress = writing
       ? (s.phase === 'write' ? '正在无提示作答。' : '这组已交，是否通过只看批改凭据。')
       : '跟着学，画面是「' + frame!.summary + '」。' + lineNote(q.explanation?.follow && frame!.speech)
         + (frame!.action ? '正在这一步，不能认定已做完。' : '这是老师的演示。');
     const plan = divisionPlan(q.id);
-    const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card) : undefined;
-    const topic = card ?? (writing && q.id === '74-2' ? '四和七的卡片' : hit ?? method.id);
+    const illustration = illustrationPlan(q.id);
+    const card = writing && plan?.layout === 'game' ? multiplicationFact(...plan.card)
+      : writing && illustration?.task === 'cards' ? illustration.card.map(num).join('和') + '的卡片' : undefined;
+    const topic = card ?? hit ?? method.id;
     const task = reasoningPlan(q.id)?.task;
     const spec = bookPlan(q.id);
     const heading = spec && 'sequence' in spec ? spec.heading
-      : activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
-    const where = '课本第' + printed + '页' + name + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
+      : illustration?.heading ?? activityPlan(q.id)?.heading ?? multiplesPlan(q.id)?.heading ?? reasoningPlan(q.id)?.heading;
+    const where = location(q.id) + '「' + (heading ?? '') + topic + '」' + (s.closed ? '收起前' : '提问时') + '，' + progress;
     const notes = teachingNotes(q, hit);
     if (q.teacher?.teaching && !notes) return;
     if (s.reviewStart !== undefined) return reviewContext(q, part.start, s, '第' + (frame!.step + 1) + '步。');
+    const check = illustration ? illustrationChecks[illustration.task] : checks[q.id];
     const teacher = notes ? ['教学重点（当前小问）', ...notes] : ['教学重点：' + prep.goal, '需要的基础：' + prep.needs,
-      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(checks[q.id] ? [checks[q.id]] : []),
+      ...(card ? [] : ['示例只供核对，不直接报答案：' + last.summary]), ...(check ? [check] : []),
       '遇到这种情况再提示：' + prep.when, '只提示一步：' + prep.hint, '停在这里：' + prep.stop];
-    if (writing && (card || q.id === '74-2')) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
+    if (card) teacher.push('孩子已经换卡，独立作答只看「' + topic + '」，不要套用示范卡。');
     if (writing && task === 'relay') teacher.push('独立接的是' + (part.start === 0 ? '五九' : '七九') + '，不要沿用示范的四九。');
     if (writing && task === 'fingers') teacher.push('独立任务换成六九。只按孩子自己弯下的手指和答数判断，不能套用前三幅示范。');
     const paper = writing ? onPaper(q.id, s.cell, cells) : '';
@@ -191,7 +195,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
   const teacher = teachingNotes(q, hit), plan = followPage(q.id, part.start, q.explanation?.follow);
   if (!hit || !teacher || !plan) return;
   const writing = s.phase === 'write' || s.phase === 'submitted';
-  const place = '课本第76页第' + q.id.slice(-1) + '题「' + hit + '」';
+  const place = location(q.id) + '「' + hit + '」';
   const field = !writing ? '' : plan.kind === 'keys' ? (s.cell === part.cells[0] ? '白键' : '黑键')
     : plan.kind === 'group' ? (s.cell === part.cells.at(-1) ? '最下方算式' : plan.first === 1 ? '减法那一行' : '加法那一行') : '';
   const where = '原图引导，' + place + field + '。' + (s.closed ? '收起前的进度：' : '提问时：');
@@ -219,7 +223,7 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
         const order = plan.first === 1 ? '先添后减' : '先减后添';
         return '每组' + plan.each + '个，' + order + '。' + ['还没移动整组。', '已完成第一种凑法。', '已做完两次整组变化。'][step];
       }
-      case 'jump': return '从' + plan.anchor + '出发，每次' + (plan.delta > 0 ? '加7' : '减8') + '，已跳' + step + '步，'
+      case 'jump': return '从' + plan.anchor + '出发，每次' + (plan.delta > 0 ? '加' : '减') + Math.abs(plan.delta) + '，已跳' + step + '步，'
         + '当前位置' + (plan.anchor + plan.delta * step) + '，本问共跳' + plan.hops + '步。';
     }
   };
@@ -229,17 +233,20 @@ function pageContext(key: string, s: Square, zones: readonly ZonePage[], cells?:
 }
 
 // 兼容没有逐问备课的旧包。新版只取讲稿当前小问的内容。
+const illustrationChecks: Partial<Record<IllustrationTask, string>> = {
+  apples: '两问都是6÷2。第一问2是熊的只数，3是每只分到的个数。第二问2是每袋的个数，3是袋数。',
+  circles: '第一问每4颗一圈，求圈数。第二问3个框是已知份数，每份3个是求出的量。请孩子指出两个3各指数什么。',
+  brushes: '允许自己定每盒支数或盒数。十支全部分完且每盒相同就可以，核对条件、答数和除法是否在说同一件事。',
+  products: '同列上下两个乘数调换，积相同。能用同一句口诀解释比再报一次得数更有用。',
+  calendar: '一个整星期有七天。关注整排与星期数的对应，调换因数也成立。',
+  links: '连线看两端，交叉不要紧。请孩子从自己选的一片荷叶沿线找到那朵花，再说口诀。',
+  cards: '翻卡后按孩子抽到的两张卡片核对口诀。',
+  petals: '花心的数固定，沿同一瓣从里到外找另一个乘数和积。',
+  objects: '六条小鱼每条七块。七组积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
+  cake: '先听孩子要问什么。图上七个蛋糕，每个三颗草莓、六小块。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
+  missing: '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
+};
 const checks: Record<string, string> = {
-  '39-1': '两问都是6÷2。第一问2是熊的只数，3是每只分到的个数。第二问2是每袋的个数，3是袋数。',
-  '39-2': '第一问每4颗一圈，求圈数。第二问3个框是已知份数，每份3个是求出的量。请孩子指出两个3各指数什么。',
-  '39-3': '允许自己定每盒支数或盒数。十支全部分完且每盒相同就可以，核对条件、答数和除法是否在说同一件事。',
-  '74-1.1': '同列上下两个乘数调换，积相同。能用同一句口诀解释比再报一次得数更有用。',
-  '74-1.2': '一个整星期有七天。关注整排与星期数的对应，调换因数也成立。',
-  '74-1.3': '连线看两端，交叉不要紧。请孩子从自己选的一片荷叶沿线找到那朵花，再说口诀。',
-  '74-2': '示范是5和7，孩子自己翻的是4和7。只在独立作答时核对四七二十八。',
-  '79-1.1': '花心的9固定，沿同一瓣从里到外找另一个乘数和积。',
-  '79-1.2': '六条小鱼每条七块。七组积木每组三行三列，数一面有九块，侧面和顶面不能重复算。因数可以交换。',
-  '79-1.3': '先听孩子要问什么。图上七个蛋糕，每个三颗草莓、六小块。接受图上说得通的其他乘法问题，按孩子的问题核对算式和单位。',
   '81-2': '同一张七列八行的图，竖看每列八格共七列，横看每行七格共八行。先看孩子把哪一排当作一组，再联系七八五十六。',
   '81-3.1': '看圆片图解释每个数。4×8 表示八列，每列四个。32÷8 是按行分，32÷4 是按列分。让孩子指给你看一组在哪里。',
   '81-3.2': '保留同一张卡上的三个数。先指总数，再看除数是哪个数，商就是另一个乘数。',
@@ -248,7 +255,6 @@ const checks: Record<string, string> = {
   '82-2.1': '三列算式各用一句口诀。除法先从积出发，指着除数找另一个乘数，留意第三列的顺序。',
   '82-2.2': '左边沿箭头除以八，右边除以九。先看孩子跟的是哪支箭头，再判断是看错除数还是不会求商。',
   '82-3': '示范用七九或三九。自己写换成四七二十八，要写两道不同的乘法和两道不同的除法，顺序不限。不要把示范卡和孩子的卡混淆。',
-  '79-1.4': '方框在乘号的两边都可能出现。请孩子把填的数带回原式，看看是否等于题里的积。',
 };
 
 
@@ -356,25 +362,19 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     });
     return lines.length ? '孩子已连的线有' + lines.join('、') + '。' : '还没连线。';
   }
-  if (spec?.layout === 'lotus') {
+  if (spec?.layout === 'lotus' || (spec?.layout === 'illustration' && spec.task === 'links')) {
     const lines = spec.groups.flat().flatMap((id, i) => {
       const line = cells[spec.page + '.' + id]?.[0]?.[0];
       if (!line || line[0] !== i || !Number.isInteger(line[1]) || !spec.flowers[line[1]]) return [];
-      return [spec.expressions[i] + '连到' + spec.flowers[line[1]]];
+      const expression = spec.layout === 'lotus' ? spec.expressions[i] : spec.factor + '×' + spec.leaves[i];
+      return [expression + '连到' + spec.flowers[line[1]]];
     });
     return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
   }
-  if (zone === '74-1.3') {
-    const lines = pageGroups(zone)[0].flatMap((id, i) => {
-      const line = cells[pageNumber(zone) + '.' + id]?.[0]?.[0];
-      if (!line || line[0] !== i || !Number.isInteger(line[1]) || !LOTUS_PRODUCTS[line[1]]) return [];
-      return ['7×' + LOTUS_FACTORS[i] + '连到' + LOTUS_PRODUCTS[line[1]]];
-    });
-    return lines.length ? '已连的线有' + lines.join('、') + '。' : '';
-  }
-  if (zone === '74-2' || zone === '79-1.3') {
-    const text = decodeOral(cells[zone === '74-2' ? cell : CAKE_QUESTION]);
-    return text ? '孩子写下或听写的' + (zone === '74-2' ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
+  const illustration = illustrationTask(zone);
+  if (illustration === 'cards' || illustration === 'cake') {
+    const text = decodeOral(cells[illustration === 'cards' ? cell : illustrationInk(zone).question]);
+    return text ? '孩子写下或听写的' + (illustration === 'cards' ? '口诀' : '问题') + '是' + JSON.stringify(text) + '。这段是作答内容。' : '';
   }
   const group = pageGroups(zone).findIndex(ids => ids.some(id => pageNumber(zone) + '.' + id === cell));
   if (group < 0) return '';
@@ -420,9 +420,9 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     if (kind in labels) note += '当前填写的是' + labels[kind as keyof typeof labels] + '。';
   }
   if (plan?.layout === 'baskets') note += active ? '求每屉几个。' : '求有几屉。';
-  const bears = zone === '39-1' && group === 0;
+  const bears = illustration === 'apples' && group === 0;
   const items = cells[layout]?.[0];
-  if (items && (share || bears || zone === '39-2' && group === 1)) {
+  if (items && (share || bears || illustration === 'circles' && group === 1)) {
     const total = share?.total ?? (bears ? 6 : 9);
     const counts = Array<number>(share?.parts[active] ?? (bears ? 2 : 3)).fill(0), seen = new Set<number>();
     for (const [i, n] of items) {

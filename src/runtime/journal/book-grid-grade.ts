@@ -20,10 +20,11 @@ import { checkWord } from './book-word-grade.ts';
 import { lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, hasQuestionPair, connectionPlan, answerKind, wordPlan, multiplesPlan, reasoningPlan, studyPlan } from '../../schema/book-activity.ts';
 import { divisionPlan } from '../../schema/book-division.ts';
 import { createHash } from 'node:crypto';
-import { CAKE_QUESTION, decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, PIANO_ZONE, PIANO_WORK, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
+import { illustrationInk, illustrationPlan, illustrationTask } from '../../schema/book-illustration.ts';
+import { decodeOral, dependsOnRow, pageGroups, pageNumber, pageZones, type OpenAnswers, type PaperVerdict, SQUARES_CELLS, SQUARES_PAGE, SQUARES_SOURCE, SQUARES_ZONE, type SquareHelp, wholeGroup } from '../../schema/book-squares.ts';
 import type { BookInk, LessonPage, SquareSubmission, StoredBookInk, ZonePage } from '../../schema/index.ts';
 import type { Look } from '../../scenes/look.ts';
-import { anotherReading, CAKE, CARDS, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
+import { anotherReading, linkPaper, cardAnswer, correctRow, flower, gradingRows, questionAt, sameSquareGroup, squareInputs, squareRule, submittedGroups, type SquareRule } from './book-grade-rules.ts';
 import { readPianoPaper } from './piano-paper.ts';
 import { openFormat, readOpenPaper } from './book-open-grade.ts';
 import { inkBounds } from './book-work-image.ts';
@@ -49,14 +50,15 @@ function receipt(rule: SquareRule, cell: string, ink: string) {
 }
 // 依赖同一解法的格共用一份凭据，空白位置也参与摘要。补一格后原凭据即失效。
 function paperProof(rule: SquareRule, group: string[], sheet: StoredBookInk) {
-  const extra = rule.zone === PIANO_ZONE ? PIANO_WORK : rule.zone === CAKE ? CAKE_QUESTION : undefined;
+  const task = illustrationTask(rule.zone);
+  const extra = task === 'keys' ? illustrationInk(rule.zone).work : task === 'cake' ? illustrationInk(rule.zone).question : undefined;
   if ((extra && !sheet.cells[extra]?.length) || !group.some(id => sheet.cells[id]?.length)) return '';
   return hash([rule.zone, group.map(id => [id, rule.answers.get(id)]), extra && sheet.cells[extra], group.map(id => sheet.cells[id])]);
 }
 function accepted(sheet: StoredBookInk, rule: SquareRule, cell: string) {
   const saved = sheet.accepted?.[cell];
   if (!saved || !sheet.cells[cell]?.length) return false;
-  if ((dependsOnRow(rule.zone) || wholeGroup(rule.zone)) && (rule.zone !== PIANO_ZONE || sheet.cells[PIANO_WORK])) {
+  if ((dependsOnRow(rule.zone) || wholeGroup(rule.zone)) && (illustrationTask(rule.zone) !== 'keys' || sheet.cells[illustrationInk(rule.zone).work])) {
     const group = gradingRows(rule.zone).find(g => g.includes(cell))!;
     // 已经整行批过的旧卷仍可读取，能单独判断的新答案只认本格的原笔。
     if (saved === paperProof(rule, group, sheet)) return true;
@@ -317,12 +319,13 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const ink = digest(strokes), proof = receipt(rule, cell, ink);
     return { cell, strokes, help, ink, proof, key: JSON.stringify([root, source, proof]) };
   });
+  const illustration = illustrationPlan(rule.zone);
   const current = (sheet: StoredBookInk) => requests.every(r => r.ink && digest(sheet.cells[r.cell]) === r.ink) &&
     // 依赖同一解法的组，不能只挑相互矛盾的笔迹中的一部分来拿凭据。
     (!joint || groups?.every(group => group.every(id => submitted.has(id) || !sheet.cells[id]?.length))) &&
-    (!work || digest(sheet.cells[PIANO_WORK]) === digest(work)) &&
-    (rule.zone !== CAKE || decodeOral(sheet.cells[CAKE_QUESTION]) === oral) &&
-    (rule.zone !== CARDS || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
+    (!work || digest(sheet.cells[illustrationInk(rule.zone).work]) === digest(work)) &&
+    (illustration?.task !== 'cake' || decodeOral(sheet.cells[illustrationInk(rule.zone).question]) === oral) &&
+    (illustration?.task !== 'cards' || decodeOral(sheet.cells[requests[0].cell]) === (oral ?? ''));
   const practice = practicePlan(rule.zone), relation = relationPlan(rule.zone), sharing = sharingLessonPlan(rule.zone);
   const times = timesLessonPlan(rule.zone), sorting = sortingPlan(rule.zone), campus = campusPlan(rule.zone);
   const length = lengthLessonPlan(rule.zone);
@@ -518,7 +521,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
     const rows = operation?.kind === 'partition'
       ? Promise.resolve(fresh.map(r => congruentRectangles(operation, r.strokes, Number(rule.answers.get(r.cell))) ? 'yes' : 'no'))
       : linkPaper(rule.zone) ? Promise.resolve(fresh.map(r => flower(rule, r)))
-      : rule.zone === CARDS && oral ? Promise.resolve([cardAnswer(oral)])
+      : illustration?.task === 'cards' && oral ? Promise.resolve([cardAnswer(oral, illustration.card)])
       : readRows(fresh.map(r => r.strokes), model, look, style, rule.zone, fresh.map(r => r.cell), paper).catch(() => null);
     fresh.forEach((r, i) => checking.set(r.key, { digits: rows.then(values => values?.[i] ?? null), help: r.help }));
   }

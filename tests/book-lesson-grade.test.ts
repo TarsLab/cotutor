@@ -248,8 +248,8 @@ try {
   check('荷叶按真实示范端点核对，不能挪用别片叶子的线，修正一笔只重验一条线', true);
 
   const cards = question('74-2'), card = cards.rows[0][0];
-  for (const text of ['四七二十八。', '七乘以四等于二十八', '4 × 7 = 28', '２８', '二十八']) assert.equal(cardAnswer(text), '28');
-  for (const text of ['五七三十五', '五七二十八', '答案是35或28', '2.8']) assert.notEqual(cardAnswer(text), '28');
+  for (const text of ['四七二十八。', '七乘以四等于二十八', '4 × 7 = 28', '２８', '二十八']) assert.equal(cardAnswer(text, [4, 7]), '28');
+  for (const text of ['五七三十五', '五七二十八', '答案是35或28', '2.8']) assert.notEqual(cardAnswer(text, [4, 7]), '28');
   const say = (text: string) => [{ cell: card.cell, strokes: encodeOral(text) }];
   assert.equal(decodeOral(encodeOral('四七二十八。')), '四七二十八。');
   assert.equal(decodeOral(pen), '');

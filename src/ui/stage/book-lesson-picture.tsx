@@ -3,7 +3,7 @@
  * 图、落点、滑动路线都按同一画幅缩放。只画本次示范，不读写孩子的答案。
  */
 import {
-  columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
+  berryX, columnX, columnY, lotusX, objectX, petalPoint, sourceX, trayX, weekY,
   type LessonFrame, type LessonPicture,
 } from '../../schema/book-lesson-steps.ts';
 import { ArithmeticIllustration } from './book-arithmetic-picture.tsx';
@@ -80,8 +80,9 @@ function Berry() {
   </g>;
 }
 
-function Berries({ marked }: { marked: number }) {
-  return <>{range(6).map(i => <g key={i} transform={at(100 + i * 120, 150)}>
+function Berries({ groups, step, fraction }: Scene<'berries'>) {
+  const marked = step > 1 ? groups : step ? 1 + Math.ceil((groups - 1) * fraction) : 1;
+  return <>{range(groups).map(i => <g key={i} transform={at(berryX(i, groups), 150)}>
     {i < marked && <rect x="-54" y="-65" width="108" height="130" rx="24" stroke={i === 0 ? '#dc5555' : green}
       strokeWidth="3" fill={i ? mint : '#fff6ef'}/>}
     {range(4).map(j => <g key={j} transform={at(j % 2 ? 24 : -24, j < 2 ? -27 : 27)}><Berry/></g>)}
@@ -221,7 +222,7 @@ export function LessonIllustration({ frame, preview, finished }: { frame: Lesson
   const step = frame.step + (finished ? 1 : 0), fraction = preview ?? 0;
   switch (picture.kind) {
     case 'share': return <Share {...picture} step={step} fraction={fraction}/>;
-    case 'berries': return <Berries marked={step > 1 ? 6 : step ? 1 + Math.ceil(5 * fraction) : 1}/>;
+    case 'berries': return <Berries {...picture} step={step} fraction={fraction}/>;
     case 'columns': return <Columns {...picture} step={step} fraction={fraction}/>;
     case 'week': return <Week {...picture} step={step} fraction={fraction}/>;
     case 'lotus': return <Lotus {...picture} step={step} fraction={fraction}/>;

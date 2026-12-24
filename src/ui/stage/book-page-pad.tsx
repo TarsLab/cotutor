@@ -46,8 +46,8 @@ export function IllustrationStem({ plan, ids, group, field, image, input, marks,
   const share = { id: layout, marks: at(layout), image, blocked: blocked || pencil.erasing, onSave };
   switch (plan.task) {
     case 'apples': return group ? null :
-      <ShareObjects {...share} item="apple" total={6} parts={2} sourcePicture={plan.pictures![1]!}/>;
-    case 'circles': return group === 1 ? <ShareObjects {...share} item="counter" total={9} parts={3}/> : null;
+      <ShareObjects {...share} item="apple" total={plan.total} parts={2} sourcePicture={plan.pictures![1]!}/>;
+    case 'circles': return group === 1 ? <ShareObjects {...share} item="counter" total={plan.dotTotal} parts={3}/> : null;
     case 'grid': return <GridFigures marks={marks} input={input} at={at} field={field}/>;
     case 'links': return <LotusLinks picture={plan.pictures![0]!} key={String(pencil.erasing)}
       image={image} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} onSave={onSave}/>;
@@ -68,17 +68,10 @@ export function IllustrationStem({ plan, ids, group, field, image, input, marks,
   }
 }
 
-// 一行先填答句，再写算式。答句的空在相邻两段文字之间，末三格留给除法。
-const statements = {
-  apples: [['每只应分', '个苹果。'], ['可以装', '袋。']],
-  circles: [['24 里面有', '个 4。'], ['9 里面有 3 个', '。']],
-  brushes: [['每', '支装一盒，可以装', '盒。'], ['平均装在', '个盒子里，每盒装', '支。']],
-};
-
 export function PageExercises({ plan, group, ids, field }: Row) {
   if (plan.whole && plan.task !== 'keys') {
-    const { task } = plan;
-    const words = task === 'apples' || task === 'circles' || task === 'brushes' ? statements[task][group] : undefined;
+    // 一行先填答句，再写算式。题稿用相邻两段文字之间的间隔表示一个空，末三格留给算式。
+    const words = 'statements' in plan ? plan.statements[group] : undefined;
     const index = ids.length - 3;
     return <>
       {words && <div className="bk-lesson-statement">{words.flatMap((word, i) => [

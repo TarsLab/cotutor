@@ -227,13 +227,14 @@ type Item = keyof typeof objects | 'apple' | 'counter';
 
 /** 原书的苹果从中间往两边分，其他实物从上往下分。只按已经摆出的个数排，不预画答案的格线。 */
 function shareSlot(item: Item, parts: number, total: number, k: number, j: number, used: number) {
-  if (item === 'apple') {
-    return k < 0 ? { x: .39 + (j % 3) * .11, y: .3 + Math.floor(j / 3) * .37 }
-      : { x: .066 + .68 * k + j % 3 * .094, y: .64 + Math.floor(j / 3) * .245 };
-  }
-  if (item === 'counter') {
-    return k < 0 ? { x: .1 + j * .1, y: .16 }
-      : { x: (k + .24 + j % 3 * .26) / parts, y: .5 + Math.floor(j / 3) * .193 };
+  if (item === 'apple' || item === 'counter') {
+    // 围绕每个盘子的中线排布。没分出的物品留在原位，点下一件时不会移到手指下。
+    const cols = total / parts;
+    const column = j % cols - (cols - 1) / 2, row = Math.floor(j / cols);
+    if (item === 'apple') return k < 0 ? { x: .5 + column * .11, y: .3 + row * .37 }
+      : { x: .16 + .68 * k + column * .094, y: .64 + row * .245 };
+    return k < 0 ? { x: .5 + (j - (total - 1) / 2) * .1, y: .16 }
+      : { x: (k + .5 + column * .26) / parts, y: .5 + row * .193 };
   }
   if (k < 0) {
     const rows = item === 'yogurt' ? 1 : 2, cols = Math.ceil(total / rows);

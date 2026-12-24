@@ -83,7 +83,7 @@ export function transcriptPrompt(zone: string, fields: AnswerSheet['fields'], ce
       const slot = group.indexOf(cell) - Number(hasTotal);
       if (slot < 0) {
         const n = groups.indexOf(group) + 2;
-        position = table ? '上方表格' + n + '个拼图对应的拼板块数' : '上方数轴从零起第' + n + '跳落点下方';
+        position = table ? '上方表格' + n + multiples.material!.unit + multiples.material!.item + '对应的' + multiples.material!.table![1] : '上方数轴从零起第' + n + '跳落点下方';
       } else {
         const left = slot < (plum ? 2 : 1);
         const side = left ? '左式' : '右式';

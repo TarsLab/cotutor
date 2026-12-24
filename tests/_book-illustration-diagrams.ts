@@ -15,6 +15,8 @@ export function changeDiagram(activity: GuideActivity, script: BookExplanation) 
     assert.ok(tool?.kind === 'mark');
     tool.items.length = 4;
     for (const step of steps) if (step.light && step.light.length > 4) step.light.length = 4;
+    const paper = ['白键　7 × 4 = 28（个）', '黑键　5 × 4 = 20（个）'];
+    for (const step of steps) if (step.paper) step.paper = paper.shift();
     return ['28', '20'];
   }
   if (activity.task === 'cake') {

@@ -20,6 +20,7 @@ import { connectionFields, connectionTasks, productGroupSizes } from './book-con
 import { reviewGroups, reviewTasks, cardRanking, rectangles, type ReviewTask } from './book-review.ts';
 import { studyMapping, validStudy, validConnection } from './book-study-source.ts';
 import { studyTasks } from './book-study.ts';
+import { figureMaterial, multipleMaterial } from './book-figure-material.ts';
 import { illustrationProblem } from './book-illustration.ts';
 import { parseArithmetic } from './book-arithmetic.ts';
 import { box, reasoningMaterial, reviewMaterial, trackMaterial } from './book-exercise-material.ts';
@@ -75,24 +76,24 @@ const illustrated = {
 const sentence = z.tuple([name, name]);
 const twoBlanks = z.tuple([name, name, name]);
 const illustration = z.discriminatedUnion('task', [
-  z.strictObject({ ...illustrated, task: z.literal('apples'), total: z.literal([4, 6]), statements: z.tuple([sentence, sentence]) }),
-  z.strictObject({ ...illustrated, task: z.literal('circles'), berryGroups: count.min(2).max(6), dotTotal: z.literal([6, 9]),
+  z.strictObject({ ...illustrated, task: z.literal('apples'), material: figureMaterial.apples.optional(), total: quantity.max(12), statements: z.tuple([sentence, sentence]) }),
+  z.strictObject({ ...illustrated, task: z.literal('circles'), material: figureMaterial.circles.optional(), berryGroups: count.min(2).max(6), dotTotal: quantity.max(12),
     statements: z.tuple([sentence, sentence]) }),
-  z.strictObject({ ...illustrated, task: z.literal('brushes'), total: z.literal([6, 8, 10]), statements: z.tuple([twoBlanks, twoBlanks]) }),
-  z.strictObject({ ...illustrated, task: z.literal('objects'), counts: z.tuple([count.min(2).max(7), count.min(2).max(7)]) }),
-  z.strictObject({ ...illustrated, task: z.literal('keys') }),
+  z.strictObject({ ...illustrated, task: z.literal('brushes'), material: figureMaterial.brushes.optional(), total: quantity.max(12), statements: z.tuple([twoBlanks, twoBlanks]) }),
+  z.strictObject({ ...illustrated, task: z.literal('objects'), material: figureMaterial.objects.optional(), counts: z.tuple([count.min(2).max(7), count.min(2).max(7)]) }),
+  z.strictObject({ ...illustrated, task: z.literal('keys'), material: figureMaterial.keys.optional() }),
   z.strictObject({ ...illustrated, task: z.literal('grid') }),
-  z.strictObject({ ...illustrated, task: z.literal('cake'), slices: count.min(3).max(8).optional() }),
+  z.strictObject({ ...illustrated, task: z.literal('cake'), material: figureMaterial.cake.optional(), slices: count.min(3).max(8).optional() }),
   z.strictObject({ ...illustrated, task: z.literal('products'), facts: z.array(pair).length(6) }),
-  z.strictObject({ ...illustrated, task: z.literal('calendar'), weeks: z.tuple([count.max(4), count.max(4)]) }),
-  z.strictObject({ ...illustrated, task: z.literal('links'), factor: count, leaves: z.array(count).length(5),
+  z.strictObject({ ...illustrated, task: z.literal('calendar'), material: figureMaterial.calendar.optional(), weeks: z.tuple([count.max(4), count.max(4)]) }),
+  z.strictObject({ ...illustrated, task: z.literal('links'), material: figureMaterial.links.optional(), factor: count, leaves: z.array(count).length(5),
     flowers: z.array(quantity.max(81)).length(5) }),
   z.strictObject({ ...illustrated, task: z.literal('cards'), card: pair, example: pair }),
   z.strictObject({ ...illustrated, task: z.literal('fact'), facts: z.array(pair).length(12) }),
-  z.strictObject({ ...illustrated, task: z.literal('group'),
+  z.strictObject({ ...illustrated, task: z.literal('group'), material: figureMaterial.group.optional(),
     pairs: z.array(z.tuple([count.max(8), count.min(2).max(8)])).length(3) }),
   z.strictObject({ ...illustrated, task: z.literal('jump'), jumps: z.array(z.tuple([quantity, z.int().min(-9).max(9)])).length(2) }),
-  z.strictObject({ ...illustrated, task: z.literal('petals'), factor: count }),
+  z.strictObject({ ...illustrated, task: z.literal('petals'), material: figureMaterial.petals.optional(), factor: count }),
   z.strictObject({ ...illustrated, task: z.literal('missing'), equations: z.array(name).length(6) }),
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
@@ -157,7 +158,7 @@ export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...headed, layout: z.literal('array'), rows: count, cols: count, picture: figure.picture.optional(), long: z.array(name) }),
   z.strictObject({ ...headed, layout: z.literal('meaning'), rows: count.optional(), cols: count.optional(), picture: figure.picture.optional() }),
   z.strictObject({ ...headed, layout: z.literal('multiples'), motif: z.enum(['tangram', 'petals', 'plum', 'recall']),
-    factor: count, picture: figure.picture.optional(), gaps: z.array(name).min(1).max(9).optional(),
+    factor: count.min(3), material: multipleMaterial.optional(), picture: figure.picture.optional(), gaps: z.array(name).min(1).max(9).optional(),
     lines: z.array(z.array(name).length(4)).max(16).optional() }),
   z.strictObject({ ...headed, layout: z.literal('family'), facts: z.array(z.tuple([count, count, count])).length(3) }),
   z.strictObject({ ...headed, layout: z.literal('missing'),
@@ -324,10 +325,10 @@ export function activityProblems(q: Item): string[] {
       a.fields.some(ix => ix.some(i => line.includes(ids[i])) && !line.every(id => ix.includes(ids.indexOf(id))));
   }) || a.groups.some(row => row.filter(id => !joined.has(id)).length > rowLimit)) errors.push('整行算式跨组、重复或作答格过多');
   if (a.layout === 'multiples') {
-    const factor = { tangram: 7, petals: 8, recall: 8, plum: 9 }[a.motif];
+    const { factor } = a;
     const recall = a.motif === 'recall';
-    const expectedStarts = recall ? ids.length : factor + Number(a.motif === 'plum');
-    if (a.factor !== factor || a.fields.length !== expectedStarts ||
+    const expectedStarts = recall ? ids.length : factor + Number(a.material ? !!a.material.pattern : a.motif === 'plum');
+    if (a.fields.length !== expectedStarts ||
         lines.length !== (a.motif === 'petals' ? 2 * factor - 5 : 0) ||
         (recall ? a.groups.length !== 1 || a.gaps?.length !== ids.length || a.gaps.some(g => !/^(_[一二三四五六七八九十得]+|[一二三四五六七八九]+_)$/.test(g))
           : a.groups.length !== factor - 1 || a.gaps)) errors.push('口诀与图组、算式或留空不符');

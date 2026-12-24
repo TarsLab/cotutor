@@ -61,6 +61,16 @@ assert.throws(local, /同一个附卷格/);
 neighbor.id = neighborId;
 assert.throws(() => checkGuideRelease(pack), /完整的 100 页/);
 
+// 第 51 版开始，原图和口诀不再接受缺省。原有题号的第 50 版仍按当时的原图回看。
+for (const q of questions) {
+  const a = q.teacher!.activity!;
+  if ((a.layout === 'illustration' || a.layout === 'multiples') && 'material' in a) delete a.material;
+  if (a.layout === 'illustration' && a.task === 'cake') delete a.slices;
+}
+assert.throws(local, /第 51 版起须在题稿中给齐/);
+c.revision = 50;
+assert.equal(local().dynamic, false);
+
 // 不依赖整册校验也要从子题识别版本。再把题稿还原为只有格序的旧版。
 c.revision = 35;
 assert.equal(checkGuideRelease(pack), '0.6.4');

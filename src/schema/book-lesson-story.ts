@@ -20,3 +20,12 @@ export function multiplicationFact(a: number, b: number) {
 export const product = (a: number, b: number) => a + ' × ' + b + ' = ' + a * b;
 
 export const quotient = (total: number, each: number) => total + ' ÷ ' + each + ' = ' + total / each;
+
+// 补前半句或后半句的留空都只认整条口诀，点阵与批改共用同一个乘数。
+export function recallTerm(k: number, gap: string) {
+  for (let n = 1; n <= k; n++) {
+    const fact = multiplicationFact(n, k);
+    if (gap === fact.slice(0, 2) + '_') return { n, answer: fact.slice(2) };
+    if (gap === '_' + fact.slice(1)) return { n, answer: fact[0] };
+  }
+}

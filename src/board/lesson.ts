@@ -23,6 +23,7 @@
  *  - 随书教具:连线、染花按题共用一张图，其余按小问记。播放随书讲解不改孩子的摆法。
  * 和 book-cut.ts、book-grid-legacy.ts 一起内联进孩子端页面(剥类型)。上限的数和 src/schema/lesson.ts 的一样(tests/lesson.test.ts 盯着)。
  */
+import { petalMask, validPaint } from '../schema/book-petals.ts';
 import type { BookCutState, BookGridPose, BookMathTool, BookPractice, Box, CardRun, HomeworkCard, Lesson, LessonAct, LessonEvent, LessonPage, PagePhoto, Strip } from '../schema/index.ts';
 import { legacyGrid } from '../schema/book-grid-legacy.ts';
 import { isWork, workMove, sameWork, workValid } from '../schema/book-work-moves.ts';
@@ -406,8 +407,9 @@ function fitGridPose(tool: BookMathTool, pose: BookGridPose, turning = false): B
   }
   if ('paint' in pose) {
     if (tool.mode !== 'petals' || pose.paint.length !== tool.flowers.length || pose.paint.length < 2 || pose.paint.length > 9
-      || tool.flowers.some(f => f.length !== 9) || !Number.isInteger(tool.printed) || tool.printed < 0 || tool.printed >= pose.paint.length) return;
-    return pose.paint.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 511 && (i >= tool.printed || n === 511)) ? pose : undefined;
+      || tool.flowers.some(f => f.length < 3 || f.length > 9 || f.length !== tool.flowers[0].length)
+      || !Number.isInteger(tool.printed) || tool.printed < 0 || tool.printed >= pose.paint.length) return;
+    return validPaint(tool, pose.paint) ? pose : undefined;
   }
   if ('groups' in pose) return tool.mode === 'groups' && Number.isInteger(pose.groups) && pose.groups >= 0 && pose.groups <= 12
     ? pose : undefined;
@@ -544,9 +546,12 @@ function cutStep(l: Lesson, { key, revision, action }: Extract<LessonEvent, { t:
         || flower < tool.printed || flower >= before.paint.length) return l;
       const paint = before.paint.slice();
       if (op === 'petal') {
-        if (!Number.isInteger(action.petal) || action.petal < 0 || action.petal >= 9) return l;
+        if (!Number.isInteger(action.petal) || action.petal < 0 || action.petal >= tool.flowers[flower].length) return l;
         paint[flower] ^= 1 << action.petal;
-      } else paint[flower] = paint[flower] === 511 ? 0 : 511;
+      } else {
+        const full = petalMask(tool.flowers[flower].length);
+        paint[flower] = paint[flower] === full ? 0 : full;
+      }
       pose = { paint };
       break;
     }

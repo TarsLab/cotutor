@@ -36,11 +36,10 @@ assert.ok(!GuideActivitySchema.safeParse({ ...variant('79-1.3'), answers: ['21']
 
 // 只传候选题稿，不登记新题号。改数以后手指仍要落在图形上，不能留下长度为零的滑动。
 function draw(id: string, change: object, part = 0) {
-  const { page, kind, method, starts } = bookPlan(id)!;
-  const a = variant(id, change);
+  const a = { ...bookPlan(id)!, ...change };
+  assert.ok(a.layout === 'illustration');
   assert.ok(a.task !== 'keys' && a.task !== 'cake' && a.task !== 'grid');
-  const plan = { page, kind, method, starts, ...a };
-  return lessonDrawing('未入库的练习', plan.starts[part], plan)!;
+  return lessonDrawing('未入库的练习', a.starts[part], a)!;
 }
 const apples = draw('39-1', { total: 4 });
 assert.deepEqual(apples.picture, { kind: 'share', item: 'apple', each: 2, groups: 2, by: 'round' });
@@ -50,7 +49,7 @@ assert.deepEqual(berries.frames.map(f => f.action?.gesture), ['tap', 'tap', unde
 assert.deepEqual(draw('39-2', { dotTotal: 6 }, 1).picture,
   { kind: 'share', item: 'dot', each: 2, groups: 3, by: 'round' });
 assert.equal(draw('39-3', { total: 8 }).frames.filter(f => f.action).length, 4);
-assert.deepEqual(draw('79-1.2', { counts: [3, 4] }, 1).picture, { kind: 'objects', item: 'wall', groups: 4 });
+assert.deepEqual(draw('79-1.2', { counts: [3, 4] }, 1).picture, { kind: 'objects', item: 'wall', groups: 4, each: 9, unit: '块' });
 assert.ok(!GuideActivitySchema.safeParse({ ...variant('39-3'), statements: [['少一空', '。'], ['甲', '乙', '丙']] }).success);
 const one = draw('79-1.4', { equations: Array(6).fill('1×_=1') });
 assert.deepEqual(one.frames.slice(0, 2).map(f => f.action?.gesture), ['tap', 'tap']);

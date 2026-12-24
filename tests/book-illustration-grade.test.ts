@@ -12,27 +12,46 @@ const page = 145;
 type Example = [original: string, zone: string, change: object, answers: number[]];
 const cases: Example[] = [
   ['74-1.1', '123-1', { facts: [[2, 8], [3, 9], [4, 8], [8, 2], [9, 3], [8, 4]] }, [16, 27, 32, 16, 27, 32]],
-  ['74-1.2', '123-2', { weeks: [4, 1] }, [4, 7, 28, 7, 1, 7]],
+  ['74-1.2', '123-2', { weeks: [4, 1], material: { columns: [...'一二三四五'], days: 23, unit: '天' } }, [4, 5, 20, 5, 1, 5]],
   ['74-1.3', '123-3', { factor: 8, leaves: [2, 3, 4, 5, 6], flowers: [24, 16, 48, 32, 40] }, [1, 0, 3, 4, 2]],
   ['74-2', '123-4', { card: [3, 8], method: '新卡片' }, [24]],
   ['76-1.1', '123-5', { facts: Array(12).fill([6, 9]) }, Array(12).fill(54)],
-  ['76-1.2', '123-6', { diagram: { octaves: 4 } }, [28, 20]],
+  ['76-1.2', '123-6', { diagram: { octaves: 4 }, material: { white: 6, black: [1, 3, 4] } }, [24, 12]],
   ['76-1.3', '123-7', { diagram: { rows: 3, cols: 6, side: 4 } }, [18, 18, 16]],
-  ['76-1.4', '123-8', { pairs: [[4, 2], [5, 4], [7, 6]] }, [2, 5, 4, 5, 6]],
+  ['76-1.4', '123-8', { pairs: [[4, 2], [5, 4], [7, 6]], material: { first: [0, -1, 1] } }, [2, 3, 4, 7, 6]],
   ['76-1.5', '123-9', { jumps: [[12, 4], [40, -5]] }, [16, 20, 24, 28, 35, 30, 25, 20, 15, 10, 5]],
-  ['79-1.1', '123-10', { factor: 6 }, [6, 12, 18, 24, 30, 36, 42, 48, 54]],
+  ['79-1.1', '123-10', { factor: 6, material: { factors: [9, 3, 2, 4, 1, 6, 7, 8, 5] } }, [54, 18, 12, 24, 6, 36, 42, 48, 30]],
   ['79-1.3', '123-11', { diagram: { groups: 5, berries: 2, slices: 8 } }, []],
   ['79-1.4', '123-12', { equations: ['3×_=24', '_×8=32', '_×7=42', '6×_=54', '5×_=10', '_×8=8'] }, [8, 4, 6, 9, 2, 1]],
 ];
 
 // 数量改变时操作次数也可能变，按新题的教具重新生成跟学稿。
 const quantities: Example[] = [
-  ['39-1', '123-13', { total: 4, statements: [['每只熊分到', '个。'], ['一共能装', '袋。']] }, [2, 4, 2, 2, 2, 4, 2, 2]],
-  ['39-2', '123-14', { berryGroups: 5, dotTotal: 6, statements: [['20 里面有', '个 4。'], ['6 里面有 3 个', '。']] },
-    [5, 20, 4, 5, 2, 6, 3, 2]],
-  ['39-3', '123-15', { total: 8 }, [2, 4, 8, 2, 4, 4, 2, 8, 4, 2]],
-  ['79-1.2', '123-16', { counts: [3, 5] }, [7, 3, 21, 9, 5, 45]],
+  ['39-1', '123-13', { total: 12, material: { parts: 3, each: 4,
+    apple: [11, 21, 50, 60], bears: [[80, 80, 120, 160], [140, 80, 180, 160], [200, 80, 240, 160]] }, statements: [['每只熊分到', '个。'], ['一共能装', '袋。']] }, [4, 12, 3, 4, 3, 12, 4, 3]],
+  ['39-2', '123-14', { berryGroups: 5, dotTotal: 8, material: { each: 3, parts: 4 },
+    statements: [['15 里面有', '个 3。'], ['8 里面有 4 个', '。']] },
+    [5, 15, 3, 5, 2, 8, 4, 2]],
+  ['39-3', '123-15', { total: 8, material: { each: 2, parts: 4 } }, [2, 4, 8, 2, 4, 4, 2, 8, 4, 2]],
+  ['79-1.2', '123-16', { counts: [3, 5], material: { sets: [
+    { each: 6, unit: '颗', icon: 'dots' }, { each: 4, unit: '颗', icon: 'dots' },
+  ] } }, [6, 3, 18, 4, 5, 20]],
 ];
+
+// 测试板书按入口顺序手填，不能从待测的判题函数生成。
+const demos: Record<string, string[][]> = {
+  '123-1': ['2×8=16', '8×2=16', '3×9=27', '9×3=27', '4×8=32', '8×4=32'].map(s => [s]),
+  '123-2': [['5×4=20（天）', '4周有20天'], ['5×4=20（天）', '4周有20天'], ['5×1=5（天）', '1周有5天']],
+  '123-3': ['8×2=16', '8×3=24', '8×4=32', '8×5=40', '8×6=48'].map(s => [s]),
+  '123-4': [['5×7=35', '7×5=35']],
+  '123-10': [9, 9, 3, 2, 4, 1, 6, 7, 8, 5].map(n => ['6×' + n + '=' + n * 6]),
+  '123-11': [['2×5=10（颗）', '有10颗草莓。']],
+  '123-12': ['3×8=24', '4×8=32', '6×7=42', '6×9=54', '5×2=10', '1×8=8'].map(s => [s]),
+  '123-13': [['4个', '12÷3=4'], ['4个', '12÷3=4'], ['3袋', '12÷4=3']],
+  '123-14': [['15里面有5个3', '15÷3=5'], ['8里面有4个2', '8÷4=2']],
+  '123-15': [['每盒2支，共4盒', '8÷2=4'], ['每盒2支，共4盒', '8÷2=4'], ['平均分成4份，每份2支', '8÷4=2']],
+  '123-16': [['6×3=18'], ['4×5=20']],
+};
 
 // 索引与笔迹映射在服务启动时一次性构建。这里只改本进程的数据，不读写家庭目录。
 for (const [old, zone, change] of [...cases, ...quantities]) {
@@ -65,16 +84,33 @@ for (const [old, zone, , answers] of cases) {
   assert.ok(teacher && explanation);
   const { page: _page, starts, kind: _kind, method, diagram, ...activity } = { diagram: undefined, ...illustrationPlan(zone)! };
   if (diagram) changeDiagram(activity, explanation);
+  if (activity.task === 'group' || activity.task === 'jump') {
+    let i = -1, turn = 0;
+    for (const step of explanation.methods[0].steps) {
+      if (step.hit) { i++; turn = 0; }
+      if (activity.task === 'group' && step.groups) {
+        const [each, to] = activity.pairs[i], d = activity.material.first[i] || 1;
+        Object.assign(step.groups, { each, from: to + (turn++ ? d : -d), to });
+      }
+      if (step.tool?.kind === 'jump') step.tool.start = i < 4 ? 4 : 50;
+      if (activity.task === 'jump' && step.jump) step.jump.label = i < 4 ? '+4' : '−5';
+    }
+  }
   teacher.activity = GuideActivitySchema.parse(activity);
   if (activity.task === 'keys') {
+    const paper = ['白键　6 × 4 = 24（个）', '黑键　3 × 4 = 12（个）'];
+    for (const step of explanation.methods[0].steps) if (step.paper) step.paper = paper.shift();
     const guide = pageGuide(zone, 0, drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit)));
     assert.ok(guide?.kind === 'keys' && guide.octaves === 4);
+    assert.deepEqual(guide.keyboard, { white: 6, black: [1, 3, 4] });
+    const black = pageGesture(guide, guide.frames[2])!;
+    assert.equal(black.action.to[0], black.area.right * 4 / 6);
     const swipe = pageGesture(guide, guide.frames[4])!;
     assert.equal(swipe.action.from[0], swipe.area.right / 8);
     assert.equal(swipe.action.to[0], swipe.area.right * 7 / 8);
   }
   if (activity.task === 'cake') {
-    assert.deepEqual(lessonDrawing(zone, 0)?.picture, { kind: 'objects', item: 'cake', groups: 5, berries: 2, slices: 8 });
+    assert.deepEqual(lessonDrawing(zone, 0)?.picture, { kind: 'objects', item: 'cake', groups: 5, berries: 2, slices: 8, material: activity.material });
   }
   if (activity.task === 'cards') {
     teacher.prep![0].method = method;
@@ -97,7 +133,7 @@ for (const [old, zone, , answers] of cases) {
     write.text = String(answers[index]);
   }
   const q: Zone = { id: zone, label: method, kind, box, teacher, regions, explanation };
-  explanation.follow = drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit));
+  explanation.follow = drawingFollow(zone, teacher.teaching!.parts.map(p => p.hit), demos[zone]);
   assert.deepEqual(compileActivity(page, q, 117), activities[zone], zone);
   sheet.zones.push(q);
   const rule = squareRule(sheet, zone);
@@ -164,7 +200,14 @@ for (const [, zone, , answers] of quantities) {
   const lines = plan.groups.flat().map((at, i) => ({ at, text: String(answers[i]) }));
   const [q] = mathLesson(zone, plan, lines).zones;
   q.teacher!.activity = GuideActivitySchema.parse(q.teacher!.activity);
-  q.explanation!.follow = drawingFollow(zone, q.teacher!.teaching!.parts.map(p => p.hit));
+  q.explanation!.follow = drawingFollow(zone, q.teacher!.teaching!.parts.map(p => p.hit), demos[zone]);
+  assert.deepEqual(compileActivity(page, q, 117), plan);
+  const start = q.explanation!.follow.entries[0];
+  assert.ok(start.kind === 'lesson');
+  const end = start.frames.at(-1)!, good = end.demo;
+  end.demo = ['其他题的示范', '9÷3=3'];
+  assert.throws(() => compileActivity(page, q, 117), /原图教具/);
+  end.demo = good;
   sheet.zones.push(q);
   const rule = squareRule(sheet, zone);
   assert.ok(rule, zone);
@@ -177,9 +220,9 @@ for (const [, zone, , answers] of quantities) {
 }
 assert.ok(correctRow('123-15', ['1', '8', '8', '1', '8'], ['2', '4', '8', '2', '4']));
 assert.equal(correctRow('123-15', ['2', '5', '10', '2', '5'], ['2', '4', '8', '2', '4']), false);
-assert.ok(correctRow('123-16', ['3', '7', '21'], ['7', '3', '21']));
-assert.ok(correctRow('123-2', ['7', '4', '28'], ['4', '7', '28']));
-assert.equal(correctRow('123-2', ['7', '5', '28'], ['4', '7', '28']), false);
+assert.ok(correctRow('123-16', ['3', '6', '18'], ['6', '3', '18']));
+assert.ok(correctRow('123-2', ['5', '4', '20'], ['4', '5', '20']));
+assert.equal(correctRow('123-2', ['5', '5', '20'], ['4', '5', '20']), false);
 for (const answer of ['三八二十四', '八三，24', '八乘以三等于二十四', '３ × ８ ＝ ２４', '答案是24'])
   assert.equal(cardAnswer(answer, [3, 8]), '24');
 for (const answer of ['四七二十八', '五七三十五', '五七二十四', '24或28', '2.4'])
@@ -216,14 +259,14 @@ assert.match(context('123-9', 4, { phase: 'jump', step: 0 }), /从40出发，每
 assert.match(context('123-11'), /一共几颗草莓/);
 ink[lessonExtras('123-13', 0)[2]] = [[[1, 0], [3, 1]]];
 ink[lessonExtras('123-14', 1)[2]] = [[[1, 1], [2, 1], [5, 0]]];
-assert.match(context('123-13'), /每只熊分到（ ）个.*各有1、1个，未分2个/);
+assert.match(context('123-13'), /每只熊分到（ ）个.*各有1、1、0个，未分10个/);
 assert.match(context('123-13', 2), /一共能装（ ）袋/);
-assert.match(context('123-14'), /20 里面有（ ）个 4/);
-assert.match(context('123-14', 1), /6 里面有 3 个（ ）.*各有1、2、0个，未分3个/);
+assert.match(context('123-16'), /正在看3组圆点，每组6颗/);
+assert.match(context('123-14'), /15 里面有（ ）个 3/);
+assert.match(context('123-14', 1), /8 里面有 4 个（ ）.*各有1、2、0、0个，未分5个/);
 assert.match(context('123-15', 0, undefined, 1), /答句第2空/);
 assert.match(context('123-15', 0, undefined, 2), /除法算式/);
-assert.match(context('123-16'), /3条小鱼/);
-assert.match(context('123-16', 1), /5组积木/);
+assert.match(context('123-16', 1), /5组圆点，每组4颗/);
 const petals = pageParts('123-10').slice(1).map(p => p.cells[0]);
 const prompt = transcriptPrompt('123-10', petals.map(cell => ({ cell, box: [0, 0, 10, 10] })), petals.slice(-1));
 assert.match(prompt, /顺时针第9片花瓣外框/);

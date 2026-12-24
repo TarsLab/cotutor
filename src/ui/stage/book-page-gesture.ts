@@ -14,9 +14,9 @@ export function dotColumns(groups: number) {
   return { width, first: width - last, last };
 }
 
-export function keyboardSize(all: boolean, octaves: number) {
+export function keyboardSize(all: boolean, octaves: number, white: number) {
   // 多组时保留相同画幅，答卷的圈画坐标不会跟着组数变化。
-  const w = all ? 686 / (7 * octaves) : 68, h = all ? 122 : 210;
+  const w = (all ? 686 / octaves : 476) / white, h = all ? 122 : 210;
   return { w, h, blackHeight: h * .64 };
 }
 
@@ -38,12 +38,14 @@ export function pageGesture(plan: PageGuidePlan, frame: PageFrame): { action: Pa
   }
   if (plan.kind === 'keys') {
     const all = frame.step === 2, black = frame.step === 1;
-    const { w, h, blackHeight } = keyboardSize(all, plan.octaves);
-    const start = all ? 3.5 : black ? 1 : .5, end = all ? 7 * plan.octaves - 3.5 : black ? 6 : 6.5;
+    const { white, black: keys } = plan.keyboard;
+    const { w, h, blackHeight } = keyboardSize(all, plan.octaves, white);
+    const start = all ? white / 2 : black ? keys[0] : .5;
+    const end = all ? white * (plan.octaves - .5) : black ? keys.at(-1)! : white - .5;
     const y = (black ? .32 : .81) * h;
     return {
       action: { gesture: 'swipe', from: [start * w, y], to: [end * w, y] },
-      area: { left: 0, top: frame.step === 0 ? blackHeight : 0, right: w * (all ? 7 * plan.octaves : 7), bottom: black ? blackHeight : h },
+      area: { left: 0, top: frame.step === 0 ? blackHeight : 0, right: w * white * (all ? plan.octaves : 1), bottom: black ? blackHeight : h },
     };
   }
   // 数点时划过所有列，添减只移动末列。减去一列时，起手的那一列仍在图上。

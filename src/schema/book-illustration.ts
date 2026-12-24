@@ -60,7 +60,9 @@ const sizes: Record<IllustrationTask, number[]> = {
 export const repeatsFirst = (task: IllustrationTask) => ['apples', 'brushes', 'calendar', 'petals'].includes(task);
 export function illustrationProblem(a: Extract<GuideActivity, { layout: 'illustration' }>) {
   const { task, pictures, groups, fields } = a;
-  const shape = sizes[task];
+  const shape = a.task === 'petals' && a.material ? [a.material.factors.length]
+    : a.task === 'group' && a.material ? a.material.first.map(n => n ? 2 : 1)
+    : sizes[task];
   if (shape.length !== groups.length || shape.some((n, i) => groups[i].length !== n) ||
       !!a.whole !== ['apples', 'circles', 'brushes', 'calendar', 'keys', 'objects'].includes(task) ||
       !!a.extra !== ['links', 'cards', 'cake'].includes(task)) return '原图练习的作答组或附卷方式不符';

@@ -29,30 +29,32 @@ export function illustrationRow(task: IllustrationTask, read: (string | undefine
 function values(p: IllustrationPlan) {
   const divide = (total: number, divisor: number) => [total / divisor, total, divisor, total / divisor];
   switch (p.task) {
-    case 'apples': return [...divide(p.total, 2), ...divide(p.total, 2)];
-    case 'circles': return [...divide(4 * p.berryGroups, 4), ...divide(p.dotTotal, 3)];
+    case 'apples': return [...divide(p.total, p.material.parts), ...divide(p.total, p.material.each)];
+    case 'circles': return [...divide(p.material.each * p.berryGroups, p.material.each), ...divide(p.dotTotal, p.material.parts)];
     case 'brushes': {
-      const boxes = p.total / 2;
-      return [2, ...divide(p.total, 2), boxes, ...divide(p.total, boxes)];
+      const { each, parts } = p.material;
+      return [each, ...divide(p.total, each), parts, ...divide(p.total, parts)];
     }
     case 'products': case 'fact': return p.facts.map(([a, b]) => a * b);
-    case 'calendar': return p.weeks.flatMap(n => [7, n, 7 * n]);
-    case 'keys': return [7 * p.diagram.octaves, 5 * p.diagram.octaves];
+    case 'calendar': {
+      const each = p.material.columns.length;
+      return p.weeks.flatMap(n => [each, n, each * n]);
+    }
+    case 'keys': return [p.material.white, p.material.black.length].map(n => n * p.diagram.octaves);
     case 'grid': {
       const { rows, cols, side } = p.diagram;
       return [rows * cols, rows * cols, side * side];
     }
-    case 'group': {
-      // 第一列只填最终组数，第二列先添一组，第三列先减一组。
-      const [[, left], [, middle], [, right]] = p.pairs;
-      return [left, middle + 1, middle, right - 1, right];
-    }
+    case 'group': return p.pairs.flatMap(([, n], i) => {
+      const first = p.material.first[i];
+      return first ? [n + first, n] : [n];
+    });
     case 'jump': return p.jumps.flatMap(([start, delta], i) => p.groups[i].map((_, j) => start + (j + 1) * delta));
-    case 'petals': return p.groups[0].map((_, i) => p.factor * (i + 1));
-    case 'objects': {
-      const [fish, walls] = p.counts;
-      return [7, fish, 7 * fish, 9, walls, 9 * walls];
-    }
+    case 'petals': return p.material.factors.map(n => p.factor * n);
+    case 'objects': return p.counts.flatMap((n, i) => {
+      const { each } = p.material.sets[i];
+      return [each, n, each * n];
+    });
     case 'missing': return p.equations.map(s => missingFactor(s)?.groups);
   }
 }
@@ -66,7 +68,7 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
   if (p.task === 'cards') return [String(p.card[0] * p.card[1])];
   if (p.task === 'cake') {
     const { groups, berries } = p.diagram;
-    return [groups + '块蛋糕，每块' + berries + '颗草莓'];
+    return [groups + '块' + p.material.food + '，每块' + berries + p.material.fruitUnits[0] + p.material.fruit];
   }
   if (p.task === 'links') {
     const tool = practiceTool(q.explanation, 0);
@@ -87,7 +89,7 @@ export function illustrationAnswers(p: IllustrationPlan, q: Zone) {
   for (const row of p.groups) {
     const actual = row.map(id => byId.get(id) ?? '');
     const expected = numbers.slice(answers.length, answers.length + row.length).map(String);
-    // 装盒动画演示每盒放两支，孩子自己写时可以选其他能平均装完的分法。
+    // 主讲的装盒方式随稿，孩子可选其他能平均装完的分法。
     const valid = p.task === 'brushes' ? actual.every((v, i) => v === expected[i]) : illustrationRow(p.task, actual, expected);
     if (!valid || actual.some(v => !v)) return;
     answers.push(...actual);

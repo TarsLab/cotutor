@@ -14,8 +14,11 @@ import { publicTimes } from './book-times-source.ts';
 import { publicPractice } from './book-practice-source.ts';
 import { publicRelation, publicWord } from './book-relation-demos.ts';
 import { publicReview } from './book-review-source.ts';
-import { checkTrackDemos } from './book-exercise-material.ts';
+import { checkDemos, checkTrackDemos } from './book-exercise-material.ts';
 import { publicReasoning } from './book-reasoning.ts';
+import { checkedFigure } from './book-figure-check.ts';
+import { publicMultiples } from './book-multiples-check.ts';
+import { product } from './book-lesson-story.ts';
 import { practiceTool } from './book-math.ts';
 
 export function publicActivity(a: GuideActivity, script: BookExplanation) {
@@ -32,22 +35,31 @@ export function publicActivity(a: GuideActivity, script: BookExplanation) {
   if (a.layout === 'review') return publicReview(a, script);
   if (a.layout === 'tracks') return a.material && checkTrackDemos(a.material, script) ? { ...a, material: a.material } : undefined;
   if (a.layout === 'reasoning') return publicReasoning(a, script);
-  if (a.layout === 'array' || a.layout === 'meaning' || a.layout === 'multiples') {
-    if (a.layout === 'multiples' && a.motif === 'recall') return a.picture ? undefined : a;
+  if (a.layout === 'multiples') return publicMultiples(a, script);
+  if (a.layout === 'array' || a.layout === 'meaning') {
     if (!a.picture || a.picture[1] >= a.picture[3] || a.picture[2] >= a.picture[4]) return;
     if (a.layout === 'meaning') return a.rows && a.cols ? { ...a, rows: a.rows, cols: a.cols, picture: a.picture } : undefined;
-    if (a.layout === 'array') return { ...a, picture: a.picture };
-    return a;
+    return { ...a, picture: a.picture };
   }
   if (a.layout === 'machine') return a.machines && { ...a, machines: a.machines };
   if (a.layout === 'missing') return a.equations && { ...a, equations: a.equations };
   if (a.layout === 'game') return a.examples && { ...a, examples: a.examples };
   if (a.layout !== 'illustration') return a;
+  const ready = checkedFigure(a, script);
+  if (ready) return withDiagram(ready, script);
+}
+
+function withDiagram(a: NonNullable<ReturnType<typeof checkedFigure>>, script: BookExplanation) {
   switch (a.task) {
     case 'keys': {
       const tool = practiceTool(script, 0);
       if (tool?.mode !== 'mark' || tool.subject !== 'keys' || tool.items.length > 9) return;
-      return { ...a, diagram: { octaves: tool.items.length } };
+      const octaves = tool.items.length;
+      const amounts = [a.material.white, a.material.black.length];
+      const papers = script.methods[0].steps.flatMap(s => s.paper ? [s.paper] : []);
+      if (papers.length && (papers.length !== 2 || papers.some((line, i) =>
+        !line.normalize('NFKC').replace(/\s/g, '').endsWith(product(amounts[i], octaves).replaceAll(' ', '') + '(个)')))) return;
+      return { ...a, diagram: { octaves } };
     }
     case 'grid': {
       const steps = script.methods[0].steps;
@@ -67,11 +79,15 @@ export function publicActivity(a: GuideActivity, script: BookExplanation) {
       const names = new Set(script.methods[0].steps.flatMap(s => s.light ?? []));
       const targets = [...names].map(name => script.targets?.[name]).filter(boxes => boxes?.length &&
         boxes.every(([x, y, right, bottom]) => x > l && y > t && right < r && bottom < b));
-      const { slices = 6, ...paper } = a;
+      const { slices, ...paper } = a;
       const fruit = targets[0];
-      if (targets.length !== 1 || !fruit || fruit.length >= slices ||
+      if (!slices || targets.length !== 1 || !fruit || fruit.length >= slices ||
           new Set(fruit.map(box => box.join())).size !== fruit.length) return;
-      return { ...paper, diagram: { groups: tool.items.length, berries: fruit.length, slices } };
+      const groups = tool.items.length, berries = fruit.length;
+      const { fruitUnits, fruit: name } = a.material;
+      const equation = product(berries, groups) + '（' + fruitUnits[0] + '）';
+      if (!checkDemos(script, [[equation, { numbers: [berries * groups], terms: [fruitUnits[0], name] }]])) return;
+      return { ...paper, diagram: { groups, berries, slices } };
     }
     default: return a;
   }

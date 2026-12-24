@@ -16,6 +16,7 @@ import { paperNotes, SQUARES_SOURCE } from '../schema/book-squares.ts';
 import { checkCoverage } from './textbook-pack.ts';
 
 function materialRevision(a: GuideActivity) {
+  if (a.layout === 'illustration' || a.layout === 'multiples') return 51;
   if (a.layout === 'relations' || a.layout === 'word' || a.layout === 'review' && (a.task === 'partition' || a.task === 'order')) return 50;
   if (a.layout === 'study' || a.layout === 'connections') return 49;
   if (a.layout === 'lengthLesson') return 48;
@@ -53,6 +54,7 @@ export function compileActivity(page: number, q: PackedZone, printed?: number | 
   const source = publicActivity(normalized, script);
   if (!source) throw new Error(q.id + (normalized.layout === 'illustration'
     ? '：原图教具与题型不符，请检查圈数、分组和方格形状'
+    : normalized.layout === 'multiples' ? '：图示口诀与数轴、主讲、留空或跟学示范不符'
     : normalized.layout === 'relations' || normalized.layout === 'word' ? '：数量关系、物品、单位与主讲或跟学示范不符'
     : normalized.layout === 'study' || normalized.layout === 'connections' ? '：复习题面与选格、主讲或跟学示范不符'
     : normalized.layout === 'lengthLesson' ? '：长度题面与刻度、实物、主讲或跟学示范不符'
@@ -84,6 +86,8 @@ export function activityIndex(content: Content, whole = true) {
     }
     if (rows.has(q.id)) throw new Error(q.id + '：重复的互动题');
     if (content.revision >= 37 && !q.explanation?.follow) throw new Error(q.id + '：讲解题缺少跟学脚本');
+    if (content.revision >= 39 && activity.layout === 'multiples' && activity.motif !== 'recall' && !activity.picture)
+      throw new Error(q.id + '：第 39 版起须在题稿中给齐题面参数');
     if (content.revision >= 38 && activity.layout === 'custom') throw new Error(q.id + '：第 38 版起须指定原图教具');
     const required = materialRevision(activity);
     if (content.revision >= required && normalizedActivity(q.id, activity) !== activity)

@@ -31,7 +31,8 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material && !(content.revision >= 50 && (a?.layout === 'relations' || a?.operation))) continue;
+      if (!a || !(a.material || content.revision >= 50 && (a.layout === 'relations' || a.operation) ||
+          content.revision >= 51 && (a.layout === 'illustration' || a.layout === 'multiples'))) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -73,7 +74,7 @@ try {
   writeKeys(home, { payg: 'local-probe', workspaceId: 'local-probe' });
   const { root } = await initWorkspace({ slug: 'probe', dir: join(home, 'ws') });
   const ws = loadWorkspace(root);
-  const text = JSON.stringify({ work: ['7×4=28（个）', '5×4=20（个）'], answers: ['28', '20'] });
+  let text = JSON.stringify({ work: ['7×4=28（个）', '5×4=20（个）'], answers: ['28', '20'] });
   const ctx = createContext(ws, { look: async () => ({ ok: true, text, ms: 1 }) });
   await mkdir(ws.paths.textbooks, { recursive: true });
   await copyFile(pdf, join(ws.paths.textbooks, b));
@@ -106,6 +107,16 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 51) {
+    const table = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.motif === 'tangram');
+    for (const q of [keys, table]) {
+      const a = q.teacher.activity, { material } = a;
+      delete a.material;
+      assert.throws(() => checkGuideRelease({ content }), /第 51 版起须在题稿中给齐/);
+      assert.equal(checkGuideRelease({ content: { ...content, revision: 50 } }), '0.6.4');
+      a.material = material;
+    }
+  }
   if (content.revision >= 50) {
     const activities = content.pages.flatMap(p => p.zones).map(q => q.teacher?.activity).filter(Boolean);
     const ask = activities.find(a => a.model?.kind === 'ask');
@@ -191,16 +202,20 @@ try {
   const { activity } = copy.teacher;
   activity.heading = activity.headings[0] = '四组琴键一共有多少个白键、多少个黑键？';
   activity.badge = '6';
-  const answers = changeDiagram(activity, copy.explanation);
+  changeDiagram(activity, copy.explanation);
+  activity.material = { white: 6, black: [1, 3, 4] };
+  const answers = ['24', '12'];
+  const papers = ['白键　6 × 4 = 24（个）', '黑键　3 × 4 = 12（个）'];
   const cells = activity.groups[0];
   for (const step of copy.explanation.methods[0].steps) {
+    if (step.paper) step.paper = papers.shift();
     for (const w of step.write ?? []) w.text = answers[cells.indexOf(w.at)];
   }
   const first = copy.explanation.follow.entries[0].frames[0];
   first.speech = '这回只看四组琴键。';
-  group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  group.children.push(copy);
   const partition = added.find(({ copy }) => copy.teacher.activity.task === 'partition');
   if (partition) {
     const { teacher, explanation } = partition.copy;
@@ -372,6 +387,8 @@ try {
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
   const current = fresh.activities[zone];
   assert.equal(current.diagram.octaves, 4);
+  assert.deepEqual(current.material, { white: 6, black: [1, 3, 4] });
+  assert.deepEqual(fresh.activities[keys.id].material, { white: 7, black: [1, 2, 4, 5, 6] });
   assert.equal(fresh.activities[keys.id].diagram.octaves, 7);
   assert.ok(fresh.followZones.includes(zone));
   const [prior, latest] = await Promise.all([lines({ generation: old.generation }), lines()]);
@@ -389,6 +406,11 @@ try {
   for (const id of [work, ...submissions.map(s => s.cell)]) await update({ t: 'cell', id, strokes: pen });
   const body = { submissions, work: pen };
   assert.equal((await grade(edited.revision, { zone }, body)).status, 409);
+  const outdated = await grade(fresh.revision, { zone }, body);
+  assert.equal(outdated.status, 200);
+  assert.equal(outdated.json.medal, false);
+  assert.equal(outdated.json.verdict, 'equation');
+  text = JSON.stringify({ work: ['6×4=24（个）', '3×4=12（个）'], answers });
   const result = await grade(fresh.revision, { zone }, body);
   assert.equal(result.status, 200);
   assert.equal(result.json.medal, true, JSON.stringify(result.json));

@@ -2,6 +2,7 @@
  * 给数学老师单列孩子最后一步改变了什么。只对照按住说话或交图时相邻的两幅摆法，
  * 不从示范答案倒推意图。是否追问、怎样问由课本 activity 和孩子这句话决定。
  */
+import { petalMask } from '../../schema/book-petals.ts';
 import { isWork, workWords } from '../../schema/book-work-moves.ts';
 import { gridChallenge, gridMode, gridStart, rideLeft } from '../../chalk/kit/book-cut.ts';
 import { gridProgress } from '../../chalk/kit/book-grid-progress.ts';
@@ -149,7 +150,7 @@ function contrast(tool: BookMathTool, before: BookGridPose, step: Step, start: n
     const i = tool.starts.indexOf(start);
     if (i < tool.printed || before.paint[i] === after.paint[i]) return '';
     const petals = (n: number) => n.toString(2).replaceAll('0', '').length;
-    const other = after.paint.findIndex((n, j) => j >= tool.printed && j !== i && n && n !== 511);
+    const other = after.paint.findIndex((n, j) => j >= tool.printed && j !== i && n && n !== petalMask(tool.flowers[j].length));
     return '第' + (i + 1) + '朵从' + petals(before.paint[i]) + '瓣红变成' + petals(after.paint[i]) + '瓣红。'
       + (other < 0 ? '' : '第' + (other + 1) + '朵还只染了一部分。');
   }

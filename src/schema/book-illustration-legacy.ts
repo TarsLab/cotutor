@@ -50,6 +50,11 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (activity.layout === 'illustration' && old?.layout === 'illustration' && old.task === activity.task &&
+      'material' in old && !('material' in activity && activity.material)) {
+    const slices = old.task === 'cake' && activity.task === 'cake' ? { slices: activity.slices ?? old.diagram.slices } : {};
+    return GuideActivitySchema.parse({ ...activity, material: old.material, ...slices });
+  }
   if (activity.layout === 'word' && !activity.material && old?.layout === 'word' && activity.model === old.model)
     return { ...activity, material: old.material };
   if (activity.layout === 'relations' && old?.layout === 'relations' && activity.model.kind === old.model.kind &&
@@ -105,8 +110,9 @@ export function normalizedActivity(zone: string, activity: GuideActivity): Guide
   }
   if (old?.layout === 'array' && activity.layout === 'array' && !activity.picture)
     return { ...activity, picture: old.picture };
-  if (old?.layout === 'multiples' && activity.layout === 'multiples' && !activity.picture && old.picture)
-    return { ...activity, picture: old.picture };
+  if (old?.layout === 'multiples' && activity.layout === 'multiples' && old.motif === activity.motif &&
+      old.material && !activity.material)
+    return { ...activity, picture: activity.picture ?? old.picture, material: old.material };
   if (old?.layout === 'meaning' && activity.layout === 'meaning' && !activity.picture && !activity.rows && !activity.cols)
     return { ...activity, picture: old.picture, rows: old.rows, cols: old.cols };
   if (old?.layout === 'missing' && activity.layout === 'missing' && !activity.equations)
@@ -117,5 +123,5 @@ export function normalizedActivity(zone: string, activity: GuideActivity): Guide
     return { ...activity, examples: old.examples };
   if (activity.layout !== 'custom' || !hasLegacyIllustration(zone)) return activity;
   // 重新按契约排列字段，让同一题的旧包和新包编出逐字相同的索引。
-  return GuideActivitySchema.parse({ ...activity, ...original[zone] });
+  return normalizedActivity(zone, GuideActivitySchema.parse({ ...activity, ...original[zone] }));
 }

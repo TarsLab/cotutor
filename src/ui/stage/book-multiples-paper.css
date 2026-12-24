@@ -13,11 +13,11 @@
 .bk-times-source { gap:2.6cqw; margin-bottom:var(--gap); }
 .bk-times-source .bk-lesson-picture { margin:0; flex:none; }
 .bk-times-table {
-  display:grid; grid-template-columns:auto repeat(7,minmax(0,1fr)); flex:1; max-width:72%;
+  display:grid; flex:1; max-width:72%;
   background:#91bcd2; padding:1px; gap:1px;
 }
 .bk-times-table > span { display:flex; align-items:center; justify-content:center; background:#fff; padding:.12em 0; }
-.bk-times-table > span:nth-child(8n + 1) { padding-inline:.35em; }
+.bk-times-table > span[data-label] { padding-inline:.35em; }
 .bk-times-table .bk-blank-target { width:100%; }
 .bk-times-axis { flex:1; min-width:0; max-width:78%; padding-inline:3%; box-sizing:border-box; }
 .bk-times-axis > svg { display:block; width:100%; }

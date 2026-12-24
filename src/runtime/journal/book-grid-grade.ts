@@ -423,7 +423,10 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       if (open) return openRows(rule.zone, fresh.map(b => b.group), ink, oral, model, look, paper);
       const cells = fresh.flatMap(({ group }) => group).filter(id => submitted.has(id));
       const answers = cells.map(ink);
-      if (work) return [{ verdict: await readPianoPaper(work, answers, cells.map(id => rule.answers.get(id)!), model, look, paper) }];
+      if (work && illustration?.task === 'keys') {
+        const keys = { ...illustration.material, ...illustration.diagram };
+        return [{ verdict: await readPianoPaper(work, answers, cells.map(id => rule.answers.get(id)!), keys, model, look, paper) }];
+      }
       const reasoning = reasoningPlan(rule.zone), word = wordPlan(rule.zone);
       const style = reasoning || word || review || sharing ? 'reasoning' : divisionPlan(rule.zone)?.layout === 'game' ? 'equation' : 'digits';
       const digits = await readRows(answers, model, look, style, rule.zone, cells, paper);

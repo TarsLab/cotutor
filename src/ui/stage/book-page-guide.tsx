@@ -2,6 +2,7 @@
  * 原图练习的口算、琴键、添减整组和数列。每次只点亮一个动作，孩子在图上滑动，键盘可直接完成。
  * 上一小问只留图和算式。新的一问接着做，讲完后停在示范上，跟做不向课本写字。
  */
+import type { Keyboard } from '../../schema/book-figure-material.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { nextGuideStart } from '../../schema/book-guide-roll.ts';
 import type { BookFollow } from '../../schema/book-explanation.ts';
@@ -81,10 +82,9 @@ function Group({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
   const action = 'direction' in frame;
   const delta = frame.step === (action ? 0 : 1) ? first : -first;
   const groupsBefore = groups - delta, shown = Math.max(groupsBefore, groups);
-  const { column } = plan;
   const factor = (op: number) => {
     const n = groups - op;
-    const blank = op === 0 || (op === 1 ? column === 2 : column === 1);
+    const blank = op === 0 || op === -plan.adjust;
     if (!blank) return n;
     return <b className="bk-page-box">{action ? '　' : n}</b>;
   };
@@ -141,7 +141,7 @@ function Jumps({ plan, frame, fraction, hint }: PictureProps & { plan: Extract<P
 function Picture({ zone, plan, ...picture }: PictureProps & { zone: string; plan: PageGuidePlan }) {
   switch (plan.kind) {
     case 'fact': return <Fact plan={plan} {...picture}/>;
-    case 'keys': return <Piano zone={zone} octaves={plan.octaves} {...picture}/>;
+    case 'keys': return <Piano zone={zone} octaves={plan.octaves} keyboard={plan.keyboard} {...picture}/>;
     case 'group': return <Group plan={plan} {...picture}/>;
     case 'jump': return <Jumps plan={plan} {...picture}/>;
   }
@@ -163,7 +163,7 @@ function PageAction({ zone, frame, plan, advance, paused }: {
 }
 
 // 换行时重置这一拍的时钟。按住提问冻结落笔位置，恢复时从原处继续。
-function PianoDemo({ zone, octaves, line, ms, paused, done }: { zone: string; octaves: number; line: PianoLine; ms: number; paused: boolean; done: boolean }) {
+function PianoDemo({ zone, octaves, keyboard, line, ms, paused, done }: { zone: string; octaves: number; keyboard: Keyboard; line: PianoLine; ms: number; paused: boolean; done: boolean }) {
   const [fraction, setFraction] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0);
   const elapsed = useRef(0);
   const moving = !paused && !done && fraction < 1;
@@ -180,7 +180,7 @@ function PianoDemo({ zone, octaves, line, ms, paused, done }: { zone: string; oc
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [moving, ms]);
-  const draw = useMemo(() => pianoDemo(octaves), [octaves]);
+  const draw = useMemo(() => pianoDemo(octaves, keyboard), [octaves, keyboard]);
   return <PianoPaper zone={zone} {...draw(line, done ? 1 : fraction)} />;
 }
 
@@ -230,7 +230,7 @@ export function PageGuide({ zone, start, voice, script, past, onNext, onReview, 
     <GuideRoll voice={voice} current={start} past={boards} ready={done} onReview={onReview}
       onNext={next !== undefined && onNext ? () => onNext(next) : undefined}>
     {demo && plan.kind === 'keys' ? <section className="bk-piano-sheet bk-piano-demo" aria-label={'答卷示范，' + frame.speech}>
-      <PianoDemo zone={zone} octaves={plan.octaves} key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
+      <PianoDemo zone={zone} octaves={plan.octaves} keyboard={plan.keyboard} key={demo} line={demo} ms={frame.ms} paused={paused} done={done}/>
       <div className="bk-page-note">
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">

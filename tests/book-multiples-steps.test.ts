@@ -60,14 +60,14 @@ for (const [zone, k, facts] of lessons) {
       assert.deepEqual(one.action, { gesture: 'swipe', from: [unitX(k, 0), countY], to: [unitX(k, k - 1), countY] });
     } else if (k !== 9) {
       assert.ok(one.action?.gesture === 'drag');
-      assert.deepEqual(one.action.to, multipleSlot(k, n));
+      assert.deepEqual(one.action.to, multipleSlot(k, n, k === 7));
     }
     if (k === 7) {
       assert.ok(second.action?.gesture === 'drag');
-      assert.equal(second.action.from[0], multipleX(k, n));
-      assert.equal(second.action.to[0], multipleX(k, n));
+      assert.equal(second.action.from[0], multipleX(k, n, k === 7));
+      assert.equal(second.action.to[0], multipleX(k, n, k === 7));
     } else {
-      assert.deepEqual(second.action, { gesture: 'swipe', from: [multipleX(k, i), jumpY], to: [multipleX(k, n), jumpY] });
+      assert.deepEqual(second.action, { gesture: 'swipe', from: [multipleX(k, i, false), jumpY], to: [multipleX(k, n, false), jumpY] });
     }
     assert.equal(last.action, undefined);
     if (n > 1) {

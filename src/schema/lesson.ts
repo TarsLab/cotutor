@@ -4,6 +4,7 @@
  * 一节课的状态落在 conversations/<老师>/<date>.<话题>.lesson.json(src/runtime/journal/lesson-store.ts),旁边还是板的日志(board-log)。
  * 词:「动作」是老师对页做的事;解析在 src/board/acts.ts,落到页上(找到框)在 src/board/lesson-fit.ts,一节课的状态怎么变在 src/board/lesson.ts。
  */
+import { petalMask, validPaint } from './book-petals.ts';
 import { paperPoint, SQUARE_HELP } from './book-squares.ts';
 import { sortingLayouts } from './book-sorting-tasks.ts';
 import { decodeMatch } from './book-practice.ts';
@@ -70,7 +71,7 @@ const BookGridPoseSchema = z.union([
     .refine(p => (p.axis === null) === (p.bands.length === 0) && new Set(p.bands).size === p.bands.length),
   /** 每片荷叶只记一个莲花编号，未连记 -1。不同荷叶可以连到同一朵花。 */
   z.strictObject({ lines: z.array(z.int().min(-1).max(9)).min(2).max(12) }),
-  /** 每朵梅花的九瓣从最低位起记录，原书印红的整朵始终是 511。 */
+  /** 每朵花从最低位起记录，最多九瓣。按原图的瓣数和预印位置再校验。 */
   z.strictObject({ paint: z.array(z.int().min(0).max(511)).min(2).max(9) }),
   /** 已圈的原图编号按圈选先后记录，保留跨笔交替圈树和路段的次序。 */
   z.strictObject({ marks: z.array(markIndex).max(25).refine(a => new Set(a).size === a.length) }),
@@ -129,7 +130,7 @@ const BookCutStateSchema = z.strictObject({
       case 'array': return 'bands' in p && p.bands.every(i => i < (p.axis === 'row' ? source.height : source.width));
       case 'mark': return 'marks' in p && p.marks.every(i => i < source.items.length + (source.trees?.length ?? 0));
       case 'links': return 'lines' in p && p.lines.length === source.leaves.length && p.lines.every(i => i < source.flowers.length);
-      case 'petals': return 'paint' in p && p.paint.length === source.flowers.length && p.paint.every((n, i) => i >= source.printed || n === 511);
+      case 'petals': return 'paint' in p && validPaint(source, p.paint);
       case 'jump': return 'jumps' in p && p.jumps.every((v, i) => Math.abs(v - (p.jumps[i - 1] ?? source.start)) === source.stride);
       case 'share': return 'piles' in p && (!('parts' in source) || p.piles.length === source.parts)
         && p.piles.reduce((a, b) => a + b, 0) <= source.total;
@@ -194,7 +195,8 @@ const BookCutStateSchema = z.strictObject({
         && a.flower !== undefined && a.flower < source.flowers.length && (a.pose.lines[a.leaf] === -1 || a.pose.lines[a.leaf] === a.flower);
       case 'petal': case 'bloom': return source.mode === 'petals' && 'paint' in a.pose && a.flower !== undefined
         && a.flower >= source.printed && a.flower < source.flowers.length
-        && (a.op !== 'bloom' || a.pose.paint[a.flower] === 0 || a.pose.paint[a.flower] === 511);
+        && (a.op === 'petal' ? a.petal! < source.flowers[a.flower].length
+          : a.pose.paint[a.flower] === 0 || a.pose.paint[a.flower] === petalMask(source.flowers[a.flower].length));
       case 'band': return source.mode === 'array' && 'bands' in a.pose && a.axis !== undefined && a.index !== undefined
         && a.index < (a.axis === 'row' ? source.height : source.width) && (a.pose.axis === null || a.pose.axis === a.axis)
         && (!a.pose.bands.includes(a.index) || a.pose.bands.at(-1) === a.index);

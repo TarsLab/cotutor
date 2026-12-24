@@ -51,7 +51,7 @@ export function Blackboard({ frame }: { frame: LessonFrame }) {
   const { picture, demo } = frame;
   if (!demo) return null;
   if (picture.kind === 'multiples' && picture.motif !== 'recall') {
-    const name = picture.motif === 'tangram' ? '幅拼图' : picture.motif === 'plum' ? '朵梅花' : '朵花';
+    const name = picture.material!.unit + picture.material!.item;
     return <div className="bk-roll-fact">
       <span>{picture.groups} {name}</span><span>{frame.caption}</span>
       <span className="bk-lesson-answer"><Demo lines={demo}/></span>

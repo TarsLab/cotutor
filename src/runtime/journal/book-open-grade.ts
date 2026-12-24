@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { count, num } from '../../schema/book-lesson-story.ts';
 import { hasQuestionPair, reasoningPlan, practicePlan, relationPlan, timesLessonPlan } from '../../schema/book-activity.ts';
+import type { CakeMaterial } from '../../schema/book-figure-material.ts';
 import { illustrationPlan, type CakeDiagram } from '../../schema/book-illustration.ts';
 import type { PracticeMaterial } from '../../schema/book-practice-source.ts';
 import { poultryCounts, poultryStem } from '../../schema/book-practice.ts';
@@ -16,12 +17,13 @@ import type { Look } from '../../scenes/look.ts';
 import type { AnswerSheet } from './book-hand-in.ts';
 import { evaluate, type RowResult } from './book-reasoning-grade.ts';
 
+type Cake = CakeDiagram & CakeMaterial;
 type Group = { index: number; cells: string[]; question: string };
 export type OpenProblem = {
   format: 'product' | 'number' | 'question';
   life?: true;
   poultry?: PracticeMaterial['poultry'];
-  cake?: CakeDiagram;
+  cake?: Cake;
   poster?: Poster;
   stems: string[]; rules: string; units: string[][]; given?: number[][]; quantities?: string[];
   /** 同一量词可对应多个所求量时，结合题面确定本问的单位组。 */
@@ -42,15 +44,16 @@ function posterProblem(poster: Poster): OpenProblem {
   };
 }
 
-function cakeProblem(cake: CakeDiagram): OpenProblem {
-  const { groups, berries, slices } = cake;
+function cakeProblem(cake: Cake): OpenProblem {
+  const { groups, berries, slices, fruit, food, fruitUnits, pieceUnits } = cake;
+  const piece = pieceUnits.at(-1)!;
   return {
-    format: 'product', cake,
-    stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有' + count(groups) + '个蛋糕，每个切成' + count(slices) +
-      '小块，有' + count(berries) + '小块各放一颗草莓，另' + count(slices - berries) + '小块没有草莓。'],
-    units: [['颗', '粒', '枚', '个'], ['块', '小块']],
-    rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分蛋糕，不另指定时按全部。' +
-      '区分草莓、全部小块和某种小块。问多少个小块时单位仍是块。必须手写完整的乘法等式，因数顺序可换，单位可省。expression用蛋糕数乘每个所求的数量。',
+    format: 'product', cake, units: [fruitUnits, pieceUnits], quantities: [fruit + '的数量', food + '的' + piece + '数'],
+    stems: ['看图提出一个用乘法解决的问题，并写出算式。图中有' + count(groups) + '个' + food + '，每个切成' + count(slices) +
+      piece + '，有' + count(berries) + piece + '各放一' + fruitUnits[0] + fruit + '，另' + count(slices - berries) + piece + '没有' + fruit + '。'],
+    rules: 'boxes只框白纸上的手写算式。问题可选图中的一部分' + food + '，不另指定时按全部。' +
+      '区分' + fruit + '、全部切片和某种切片。问切片数时单位用' + piece + '。必须手写完整的乘法等式，因数顺序可换，单位可省。' +
+      'expression用' + food + '数乘每个所求的数量。',
   };
 }
 
@@ -87,7 +90,7 @@ function poultryProblem(m: PracticeMaterial['poultry']): OpenProblem {
 }
 function openProblem(zone: string) {
   const plan = illustrationPlan(zone);
-  if (plan?.task === 'cake') return cakeProblem(plan.diagram);
+  if (plan?.task === 'cake') return cakeProblem({ ...plan.diagram, ...plan.material });
   const practice = practicePlan(zone);
   if (practice?.task === 'factsLife') return { ...life, stems: ['', '', '', practice.material.instructions[3]] };
   if (practice?.task === 'poultry') return poultryProblem(practice.material);
@@ -189,19 +192,19 @@ function poultryMatches(m: PracticeMaterial['poultry'], question: string, unit: 
 }
 
 // 问题可只选几盘，问块数时还可能只数有草莓或没有草莓的部分。两种写法都要在图上找得到。
-function factors(expr: string, pieces: boolean, diagram: CakeDiagram, question: string) {
-  const { groups, slices, berries } = diagram;
+function factors(expr: string, pieces: boolean, diagram: Cake, question: string) {
+  const { groups, slices, berries, food, fruit } = diagram;
   const parts = expr.split('×');
   if (parts.length !== 2) return;
   const [a, b] = parts.map(part => evaluate(part, true));
   // 没放草莓的块数允许写成减法，不能丢掉括号后仍当作每盘的块数。
   if (!a || !b || evaluate(expr, true) !== a * b) return;
   const asked = wording(question);
-  const amount = /([0-9一二两三四五六七八九十]+)(?:个|盘)蛋糕/.exec(asked)?.[1];
+  const amount = new RegExp('([0-9一二两三四五六七八九十]+)(?:个|盘)' + food).exec(asked)?.[1];
   const specified = amount && questionNumbers(amount);
-  const plain = /(?:没(?:有)?|不)(?:放|加|带)?草莓/.test(asked);
+  const plain = new RegExp('(?:没(?:有)?|不)(?:放|加|带)?' + fruit).test(asked);
   const sizes = !pieces ? [berries] : plain ? [slices - berries] :
-    /(?:有|放了?|带)草莓的/.test(asked) ? [berries] : [slices, berries, slices - berries];
+    new RegExp('(?:有|放了?|带)' + fruit + '的').test(asked) ? [berries] : [slices, berries, slices - berries];
   for (const [each, cakes] of [[b, a], [a, b]]) {
     if (sizes.includes(each) && cakes >= 1 && cakes <= groups && (!specified || specified(cakes))) return { each, cakes };
   }
@@ -251,7 +254,7 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
     if (!problem.matches(question, expr, unit, group.index)) return unavailable();
   } else if (product ? !count : !grounded(problem.given?.[group.index] ?? [], question, expr)) return unavailable();
   if (problem.poultry && !poultryMatches(problem.poultry, question, unit, expr, result)) return unavailable();
-  const what = problem.quantities?.[kind] ?? (product ? kind ? '蛋糕的小块数' : '草莓的数量' : kind ? unit + '数' : '作品的数量');
+  const what = problem.quantities?.[kind] ?? (kind ? unit + '数' : '作品的数量');
   if (count && problem.cake) {
     const actual = formula && factors(formula, kind === 1, problem.cake, question);
     const same = actual && (actual.cakes === count.cakes && actual.each === count.each ||
@@ -272,7 +275,8 @@ function review(problem: OpenProblem, group: Group, row: Reading): RowResult {
   if (row.verdict !== 'correct') return unavailable();
 
   let detail = '按你的问题算，' + expr + '＝' + value + '（' + unit + '）';
-  if (count) detail = count.cakes + '个蛋糕，每个' + (kind ? '数' : '有') + count.each + unit + (kind ? '' : '草莓') + '，一共' + value + unit;
+  if (count && problem.cake) detail = count.cakes + '个' + problem.cake.food + '，每个' + (kind ? '数' : '有') +
+    count.each + unit + (kind ? '' : problem.cake.fruit) + '，一共' + value + unit;
   else if (problem.poster) {
     const { rows, cols } = problem.poster, total = rows * cols;
     const [left, divisor, ...rest] = expr.replace(/[()]/g, '').split('÷');

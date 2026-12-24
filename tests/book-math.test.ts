@@ -182,7 +182,7 @@ assert.deepEqual(petalsAt(plum, paint, 11, 11, .44)?.paint, [511, 511, 511, 511,
 assert.deepEqual(petalsAt(plum, paint, 11, 12, 0)?.paint, [511, 511, 511, 511, 511, 511, 511, 0, 0]);
 assert.equal(petalsAt(plum, tens, 0, 0, 1), undefined);
 assert.equal(BookMathToolSchema.safeParse({ ...petals, starts: [...petals.starts.slice(1), 17] }).success, false);
-reject('77-1', 1, e => { e.targets!['第二朵的九瓣'].pop(); }, /九个独立/);
+reject('77-1', 1, e => { e.targets!['第二朵的九瓣'].pop(); }, /相同数量的独立花瓣框/);
 reject('77-1', 0, e => { e.methods[0].steps[3].tint!.shift(); }, /多染一朵/);
 reject('77-1', 0, e => { e.practiceBottom = 190; }, /试做范围/);
 for (const [id, key] of [['74-1.3', '21的莲花'], ['77-1', '第二朵的九瓣']]) {

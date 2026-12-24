@@ -1,4 +1,5 @@
 /** 给老师还原随书讲解的定格画面和孩子自己的试做。只从这节课同版的资源取文字，跳过的步骤只作备课。 */
+import { petalMask } from '../../schema/book-petals.ts';
 import {
   arrayAt, arrayBands, groupsAt, gridTarget, guideEnd, guideLinks, guideStarts, markedLightAt, petalsAt, practiceTool, rideAt, shareAt, walkZones,
   type BookCutPose, type BookCutState, type BookExplanation, type BookGridPose, type BookGridTool,
@@ -617,14 +618,14 @@ function printedWords(printed: number) {
 }
 
 /** 原书印红的瓣永远不算进孩子的操作。示范只数画面上出现的瓣，孩子的图另列出还空着的地方。 */
-function paintWords(printed: number, paint: number[], child: boolean) {
+function paintWords(printed: number, paint: number[], child: boolean, size: number) {
   const full: number[] = [], empty: number[] = [], partial: string[] = [];
   for (let i = printed; i < paint.length; i++) {
-    if (paint[i] === 511) { full.push(i + 1); continue; }
+    if (paint[i] === petalMask(size)) { full.push(i + 1); continue; }
     if (!paint[i]) { empty.push(i + 1); continue; }
-    const left = Array.from({ length: 9 }, (_, n) => n + 1).filter(n => !(paint[i] & (1 << (n - 1))));
+    const left = Array.from({ length: size }, (_, n) => n + 1).filter(n => !(paint[i] & (1 << (n - 1))));
     const open = left.length <= 4 ? '第' + left.join('、') + '瓣还空着' : '还空' + left.length + '瓣';
-    partial.push('第' + (i + 1) + '朵染了' + (9 - left.length) + '瓣' + (child ? '，' + open : ''));
+    partial.push('第' + (i + 1) + '朵染了' + (size - left.length) + '瓣' + (child ? '，' + open : ''));
   }
   if (child && !full.length && !partial.length) return '最后没有留下孩子染的红瓣';
   const intro = child ? (full.length ? '最后孩子' : '最后孩子的图上，') : '';
@@ -661,7 +662,7 @@ function gardenNote(tool: GardenTool, actions: CutStep[], options: GuideOption[]
   const pose = actions.at(-1)!.pose;
   let result = '';
   if (tool.mode === 'links' && 'lines' in pose) result = linkResult(tool, pose.lines);
-  if (tool.mode === 'petals' && 'paint' in pose) result = paintWords(tool.printed, pose.paint, true) + '。';
+  if (tool.mode === 'petals' && 'paint' in pose) result = paintWords(tool.printed, pose.paint, true, tool.flowers[0].length) + '。';
   return '孩子最近' + actions.length + '步' + steps.join(' → ') + '。' + result;
 }
 
@@ -699,7 +700,7 @@ function practiceResult(tool: Exclude<BookMathTool, GardenTool>, target: GridTar
 function practiceStart(tool: BookMathTool) {
   if (isWork(tool)) return '题面要求「' + tool.instruction + '」';
   if (tool.mode === 'links') return tool.leaves.length + '片荷叶，' + tool.flowers.length + '朵莲花。';
-  if (tool.mode === 'petals') return '每朵9瓣。' + (tool.printed ? printedWords(tool.printed) + '。' : '');
+  if (tool.mode === 'petals') return '每朵' + tool.flowers[0].length + '瓣。' + (tool.printed ? printedWords(tool.printed) + '。' : '');
   if (tool.mode === 'array') return '原图' + tool.height + '行' + tool.width + '列。'
     + (tool.each ? '本问给定每组' + tool.each + '格。' : '');
   if (tool.mode === 'ride') return '原有' + tool.cabins + '只轿厢，每舱' + tool.each + '人，每辆车坐' + tool.seats + '人。';
@@ -905,7 +906,7 @@ export function bookGuideContext(p: BookGuidePosition, base: string, sha: string
     if (indices.length || marking) frame.push(markSubjects[mark.subject] + clip + '中，'
       + (indices.length ? '标亮' + markNames(mark, indices) : '刚要开始标亮'));
   }
-  if (petals) frame.push('梅花' + clip + '中，' + (paintWords(petals.printed, petals.paint, false) || '还没有染红的花瓣'));
+  if (petals) frame.push('梅花' + clip + '中，' + (paintWords(petals.printed, petals.paint, false, petals.size) || '还没有染红的花瓣'));
   const shown = array && arrayAt(script, method, p.from, p.step, p.fraction);
   if (array && shown?.bands.length) frame.push('方格' + clip + '中，标亮' + bandNames(shown.axis, shown.bands)
     + '，' + arrayGroups(shown.axis, { height: array.rows.length, width: array.columns.length }, shown.bands.length));

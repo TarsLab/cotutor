@@ -30,6 +30,7 @@ import { count, multiplicationFact, num } from '../../schema/book-lesson-story.t
 import { dependsOnRow, pageGroups, pageNumber, pageZones, paperNote, paperPrompt, wholeGroup, type BlankSize, type PaperVerdict } from '../../schema/book-squares.ts';
 import { divisionAnswers } from '../../schema/book-division-check.ts';
 import { divisionPlan, isDivision } from '../../schema/book-division.ts';
+import { multipleRows } from '../../schema/book-multiples-check.ts';
 import { illustrationTask } from '../../schema/book-illustration.ts';
 import { publicActivity } from '../../schema/book-illustration-source.ts';
 import { hasLegacyIllustration, normalizedActivity } from '../../schema/book-illustration-legacy.ts';
@@ -101,7 +102,7 @@ function groupComment(zone: string, submitted: SquareSubmission[], passed?: stri
   }
   if (task === 'fingers') return missing[0] === row[0] ? '还差手势。' : '还差得数。';
   const where = groups.length === 1 ? '' : !plan ? '第' + num(index + 1) + '组'
-    : count(index + 2) + (plan.motif === 'tangram' ? '个拼图' : '朵花') + '这一行，';
+    : count(index + 2) + (plan.material ? plan.material.unit + plan.material.item : '') + '这一行，';
   if (plan && plan.motif !== 'recall') {
     // 拼图从第二组开始填表，花朵数轴的第二个落点已经印好。每行最后一处都是口诀。
     const table = plan.motif === 'tangram';
@@ -325,24 +326,8 @@ function multiplesAnswers(p: MultiplesPlan, zone: string, writes: { at: string; 
   const byId = new Map(writes.map(w => [w.at, w.text]));
   if (byId.size !== writes.length || writes.length !== p.groups.flat().length) return;
   const answers = new Map<string, string>();
-  const { factor: k, motif } = p;
-  for (const [i, group] of p.groups.entries()) {
-    const n = i + 2, total = String(k * n);
-    const values = group.map(id => byId.get(id));
-    if (motif === 'recall') {
-      if (values.some((v, j) => !v || !Array.from({ length: k }, (_, m) => multiplicationFact(m + 1, k))
-        .includes(p.gaps![j].replace('_', v)))) return;
-    } else {
-      const left = String(k), right = String(n), fact = num(n * k);
-      const expected = motif === 'tangram'
-        ? [total, total, ...(n > 2 && n < k ? [right] : []), ...(n < k ? [total] : []), fact]
-        : motif === 'plum'
-        ? [...(n > 2 ? [total] : []), right, total, ...(n < k ? [right, total] : []), fact]
-        : n === 2 ? [total, total, fact] : [total, left, '×', right, total,
-          ...(n < k ? [right, '×', left, total] : []), multiplicationFact(n, k)];
-      if (!isDeepStrictEqual(values, expected)) return;
-    }
-  }
+  const rows = multipleRows(p);
+  if (!rows || !isDeepStrictEqual(rows, p.groups.map(group => group.map(id => byId.get(id))))) return;
   for (const id of pageGroups(zone).flat()) {
     const line = p.lines?.find(line => line[0] === id);
     let value = byId.get(id)!;

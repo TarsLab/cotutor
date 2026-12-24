@@ -96,8 +96,9 @@ for (const [zone, starts] of Object.entries(PAGE_STARTS)) {
 assert.equal(parts, 27);
 
 // 换行不清除前面的字。答句里先填白键再填黑键，已写好的数字不动。
-const pianoDemo = drawKeyboard(7);
-assert.notDeepEqual(drawKeyboard(4)('answer', 1).answers, pianoDemo('answer', 1).answers);
+const keys = { white: 7, black: [1, 2, 4, 5, 6] };
+const pianoDemo = drawKeyboard(7, keys);
+assert.notDeepEqual(drawKeyboard(4, keys)('answer', 1).answers, pianoDemo('answer', 1).answers);
 const first = pianoDemo('white', 1), both = pianoDemo('black', 1), full = pianoDemo('answer', 1);
 assert.deepEqual(pianoDemo('white', 0), { work: [], answers: [[], []] });
 assert.deepEqual(first, pianoDemo('black', 0));

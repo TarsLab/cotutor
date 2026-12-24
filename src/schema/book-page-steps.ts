@@ -48,18 +48,17 @@ export function pageLayout(zone: string, index: number, plan = bookPlan(zone)) {
         { phase: 'multiply', step: 3 }, { phase: 'result', step: 3 }, { phase: 'fill', step: 3 },
       );
       for (const demo of ['white', 'black', 'answer'] as const) frames.push({ phase: 'fill', step: 3, demo });
-      return { kind, octaves: plan.diagram.octaves, frames } as const;
+      return { kind, octaves: plan.diagram.octaves, keyboard: plan.material, frames } as const;
     }
     case 'group': {
       const [each, groups] = plan.pairs[index];
-      // 右栏先减一组，再反推加一组的算式。
-      const first = index === 2 ? -1 : 1;
+      const adjust = plan.material.first[index], first = adjust || 1;
       for (const [step, delta] of [first, -first].entries()) {
         frames.push({ phase: 'group', step, direction: delta > 0 ? 'right' : 'left', cue: delta > 0 ? '添一组' : '减一组' });
         frames.push({ phase: step === 0 ? 'group' : 'result', step: step + 1 });
       }
       frames.push({ phase: 'fill', step: 2 });
-      return { kind, column: index, each, groups, first, frames } as const;
+      return { kind, adjust, each, groups, first, frames } as const;
     }
     case 'jump': {
       const first = plan.groups[0].length, row = index < first ? 0 : 1;

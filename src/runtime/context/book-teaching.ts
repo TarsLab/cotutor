@@ -418,7 +418,7 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
   if (multi) {
     const kind = answerKind(zone, cell);
     const label = kind === 'product' ? '一整道乘法算式，包含乘号和等号' : kind === 'digits'
-      ? active === 0 && (group > 0 || multi.motif === 'tangram') ? multi.motif === 'tangram' ? '表里的拼板块数' : '数轴上的落点' : '算式中的空'
+      ? active === 0 && (group > 0 || multi.motif === 'tangram') ? multi.motif === 'tangram' ? '表里的' + multi.material!.table![1] : '数轴上的落点' : '算式中的空'
       : '口诀括号里的内容';
     note += '这行第' + (active + 1) + '空，正在填' + label + '。';
   }
@@ -433,19 +433,23 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const position = active < sentence.length - 1 ? '答句第' + (active + 1) + '空' : '除法算式';
     note += '正在填' + position + '，这问的答句是「' + sentence.join('（ ）') + '」。';
   }
-  if (illustration?.task === 'objects')
-    note += '正在看' + illustration.counts[group] + (group ? '组积木。' : '条小鱼。');
+  if (illustration?.task === 'objects') {
+    const { icon, each, unit } = illustration.material.sets[group];
+    const label = icon === 'fish' ? '条小鱼' : icon === 'wall' ? '组积木' : '组圆点';
+    note += '正在看' + illustration.counts[group] + label + '，每组' + each + unit + '。';
+  }
   const bears = illustration?.task === 'apples' && group === 0;
-  const total = share?.total ?? (bears ? illustration.total
-    : illustration?.task === 'circles' && group === 1 ? illustration.dotTotal : undefined);
+  const dots = illustration?.task === 'circles' && group === 1;
+  const total = share?.total ?? (bears ? illustration.total : dots ? illustration.dotTotal : undefined);
+  const parts = share?.parts[active] ?? (bears || dots ? illustration.material.parts : undefined);
   const items = cells[layout]?.[0];
-  if (items && total !== undefined) {
-    const counts = Array<number>(share?.parts[active] ?? (bears ? 2 : 3)).fill(0), seen = new Set<number>();
+  if (items && total !== undefined && parts !== undefined) {
+    const counts = Array<number>(parts).fill(0), seen = new Set<number>();
     for (const [i, n] of items) {
       if (!Number.isInteger(i) || !Number.isInteger(n) || i < 0 || n < 0 || i >= total || n >= counts.length || seen.has(i)) return '';
       counts[n]++; seen.add(i);
     }
-    const label = share ? { yogurt: '酸奶', honey: '蜂蜜', banana: '代替香蕉的小棒' }[share.item] : bears ? '两只熊的苹果' : '三个框里的圆片';
+    const label = share ? { yogurt: '酸奶', honey: '蜂蜜', banana: '代替香蕉的小棒' }[share.item] : count(parts) + (bears ? '只熊的苹果' : '个框里的圆片');
     const unit = share ? { yogurt: '盒', honey: '罐', banana: '根' }[share.item] : '个';
     note += label + '从左到右各有' + counts.join('、') + unit + '，未分' + (total - seen.size) + unit + '。';
   }

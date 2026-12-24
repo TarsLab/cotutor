@@ -45,10 +45,10 @@ export function IllustrationStem({ plan, ids, group, field, image, input, marks,
   const share = { id: layout, marks: at(layout), image, blocked: blocked || pencil.erasing, onSave };
   switch (plan.task) {
     case 'apples': return group ? null :
-      <ShareObjects {...share} item="apple" total={plan.total} parts={2} sourcePicture={plan.pictures![1]!}/>;
-    case 'circles': return group === 1 ? <ShareObjects {...share} item="counter" total={plan.dotTotal} parts={3}/> : null;
+      <ShareObjects {...share} item="apple" total={plan.total} parts={plan.material.parts} sprites={plan.material}/>;
+    case 'circles': return group === 1 ? <ShareObjects {...share} item="counter" total={plan.dotTotal} parts={plan.material.parts}/> : null;
     case 'grid': return <GridFigures diagram={plan.diagram} marks={marks} input={input} at={at} field={field}/>;
-    case 'links': return <LotusLinks picture={plan.pictures![0]!} key={String(pencil.erasing)}
+    case 'links': return <LotusLinks boxes={plan.material} key={String(pencil.erasing)}
       image={image} blocked={pending} edit={edit} pencil={pencil} ids={ids} at={at} onSave={onSave}/>;
     case 'cards': return <div className="bk-lesson-cards"><span>{plan.card[0]}</span><span>{plan.card[1]}</span></div>;
     case 'petals': {
@@ -87,8 +87,8 @@ export function PageExercises({ plan, group, ids, field }: Row) {
   if (plan.task === 'group') {
     const [each, count] = plan.pairs[group];
     return <div className="bk-page-equations">
-      <div>{each} × {group === 2 ? field(0) : count - 1} + {each}</div>
-      <div>{each} × {group === 1 ? field(0) : count + 1} − {each}</div>
+      <div>{each} × {plan.material.first[group] === -1 ? field(0) : count - 1} + {each}</div>
+      <div>{each} × {plan.material.first[group] === 1 ? field(0) : count + 1} − {each}</div>
       <div>{each} × {field(ids.length - 1)}</div>
     </div>;
   }

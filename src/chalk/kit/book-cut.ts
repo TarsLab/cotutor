@@ -2,6 +2,7 @@
  * 随书教具的起点和方格坐标。舞台、给老师的附图和课状态从同一处取初始摆法，不依赖示范落点。
  * 随课状态内联进孩子端。孩子动手的结果由课状态根据每步操作计算。
  */
+import { petalMask } from '../../schema/book-petals.ts';
 import { isWork, workStart } from '../../schema/book-work-moves.ts';
 import type { BookCutPose, BookGridPose, BookGridTool, BookMathTool } from '../../schema/index.ts';
 
@@ -47,7 +48,7 @@ export function gridStart(tool: BookMathTool): BookGridPose {
   if (isWork(tool)) return { work: tool.mode, values: workStart(tool) };
   if (tool.mode === 'mark') return { marks: [] };
   if (tool.mode === 'links') return { lines: tool.leaves.map(() => -1) };
-  if (tool.mode === 'petals') return { paint: tool.flowers.map((_, i) => i < tool.printed ? 511 : 0) };
+  if (tool.mode === 'petals') return { paint: tool.flowers.map((f, i) => i < tool.printed ? petalMask(f.length) : 0) };
   if (tool.mode === 'array') return { axis: null, bands: [] };
   if (tool.mode === 'groups') return { groups: tool.from };
   if (tool.mode === 'jump') return { jumps: [] };

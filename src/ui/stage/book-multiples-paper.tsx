@@ -39,13 +39,13 @@ export function MultiplesPaper({ plan, group, field, illustration }: {
   </div>;
 
   const puzzle = motif === 'tangram', plum = motif === 'plum';
-  const count = (i: number) => i + (puzzle ? ' 个' : ' 朵');
+  const count = (i: number) => i + ' ' + plan.material!.unit;
   return <div className="bk-times">
     <div className="bk-times-source">
       {illustration()}
-      {puzzle ? <div className="bk-times-table">
-        <span>拼图个数</span>{plan.groups.map((_, g) => <span key={g}>{g + 1}</span>)}<span>{k}</span>
-        <span>拼板块数</span><span>{k}</span>{plan.groups.map((_, g) => <span key={g}>{field(g, 0)}</span>)}
+      {puzzle ? <div className="bk-times-table" style={{ gridTemplateColumns: 'auto repeat(' + k + ',minmax(0,1fr))' }}>
+        <span data-label>{plan.material!.table![0]}</span>{plan.groups.map((_, g) => <span key={g}>{g + 1}</span>)}<span>{k}</span>
+        <span data-label>{plan.material!.table![1]}</span><span>{k}</span>{plan.groups.map((_, g) => <span key={g}>{field(g, 0)}</span>)}
       </div> : <Axis factor={k} group={group} field={field}/>}
     </div>
     <div className="bk-times-rows">

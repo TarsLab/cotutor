@@ -9,13 +9,6 @@ import type { BookInk } from '../../schema/index.ts';
 
 type Ink = BookInk['ink'];
 type Box = [number, number, number, number];
-type Picture = [string, ...Box];
-
-// 小物件相对于整幅题图取景。同构题更换题图位置和缩放后仍用原来的内部排布。
-function cropIn([, l, t, r, b]: Picture, width: number, height: number, [x, y, u, v]: Box): Box {
-  const sx = (r - l) / width, sy = (b - t) / height;
-  return [l + sx * x, t + sy * y, l + sx * u, t + sy * v];
-}
 export interface PaperImage { crop?: HTMLCanvasElement; sy: number }
 
 export function PaperCrop({ crop, sy, box: [l, t, r, b], label, exclude }: PaperImage & {
@@ -61,19 +54,19 @@ export interface LotusLayout {
   box(i: number): Box;
   point(i: number, other?: number): Point;
 }
-// 取景框标的是两排连线端点。花瓣向上、叶子向下延伸出框。
-const singleRow = (picture: Picture): LotusLayout => ({
-  flowers: 5,
-  hit(x, y) {
-    if (y > .39 && y < .61) return;
-    return Math.max(0, Math.min(4, Math.floor(x * 5))) + (y > .5 ? 0 : 5);
-  },
-  box(i) {
-    const x = i % 5 * 149.5;
-    return cropIn(picture, 598, 68, i >= 5 ? [x - 56, -62, x + 56, 4] : [x - 73, 61, x + 73, 104]);
-  },
-  point: i => [(i % 5 + .5) * 200, i < 5 ? 845 : 287],
-});
+type LotusBoxes = { leafBoxes: Box[]; flowerBoxes: Box[] };
+function singleRow({ leafBoxes, flowerBoxes }: LotusBoxes): LotusLayout {
+  const n = leafBoxes.length;
+  return {
+    flowers: flowerBoxes.length,
+    hit(x, y) {
+      if (y > .39 && y < .61) return;
+      return Math.max(0, Math.min(n - 1, Math.floor(x * n))) + (y > .5 ? 0 : n);
+    },
+    box: i => i < n ? leafBoxes[i] : flowerBoxes[i - n],
+    point: i => [(i % n + .5) * 1000 / n, i < n ? 845 : 287],
+  };
+}
 export interface LotusProps extends Gesture {
   image: PaperImage; pencil: Pencil; ids: string[]; at(id: string): Ink; edit(): void;
 }
@@ -191,10 +184,10 @@ export function usePaperPairs({ blocked, pencil, ids, edit, layout, target, save
   return { handlers, button, lines };
 }
 
-export function LotusLinks(props: LotusProps & ({ layout: LotusLayout } | { picture: Picture })) {
+export function LotusLinks(props: LotusProps & ({ layout: LotusLayout } | { boxes: LotusBoxes })) {
   const { image, blocked, pencil, ids, at, onSave, edit } = props;
-  const single = 'picture' in props;
-  const layout = single ? singleRow(props.picture) : props.layout;
+  const single = 'boxes' in props;
+  const layout = single ? singleRow(props.boxes) : props.layout;
   const offset = ids.length;
   const flower = (i: number) => {
     const end = at(ids[i])[0]?.[0];
@@ -225,16 +218,23 @@ const objects = {
 } satisfies Record<string, [string, Box]>;
 type Item = keyof typeof objects | 'apple' | 'counter';
 
-/** 原书的苹果从中间往两边分，其他实物从上往下分。只按已经摆出的个数排，不预画答案的格线。 */
+// 两只熊和少量苹果可以从中间往两边分。摆不下时把原物放在上排，盘子等宽排在下面。
+const sideTrays = (item: Item, parts: number, total: number) => item === 'apple' && parts === 2 && total <= 6;
 function shareSlot(item: Item, parts: number, total: number, k: number, j: number, used: number) {
-  if (item === 'apple' || item === 'counter') {
-    // 围绕每个盘子的中线排布。没分出的物品留在原位，点下一件时不会移到手指下。
-    const cols = total / parts;
-    const column = j % cols - (cols - 1) / 2, row = Math.floor(j / cols);
-    if (item === 'apple') return k < 0 ? { x: .5 + column * .11, y: .3 + row * .37 }
+  if (sideTrays(item, parts, total)) {
+    const cols = total / parts, column = j % cols - (cols - 1) / 2, row = Math.floor(j / cols);
+    return k < 0 ? { x: .5 + column * .11, y: .3 + row * .37 }
       : { x: .16 + .68 * k + column * .094, y: .64 + row * .245 };
-    return k < 0 ? { x: .5 + (j - (total - 1) / 2) * .1, y: .16 }
-      : { x: (k + .5 + column * .26) / parts, y: .5 + row * .193 };
+  }
+  if (item === 'apple' || item === 'counter') {
+    const size = item === 'apple' ? .09 : .06;
+    const cols = Math.ceil(total / parts), pitch = Math.min(.1, .93 / total);
+    if (k < 0) return { x: .5 + (j - (total - 1) / 2) * pitch, y: .14, w: Math.min(size, pitch * .9) };
+    const rows = Math.max(Math.ceil(used / cols), 2);
+    const height = item === 'apple' ? .5 : .58;
+    return { x: (k + .5 + (j % cols - (cols - 1) / 2) * .82 / cols) / parts,
+      y: 1 - height + (Math.floor(j / cols) + .5) * height / rows,
+      w: Math.min(size, .78 / cols / parts, height / rows / 2.7) };
   }
   if (k < 0) {
     const rows = item === 'yogurt' ? 1 : 2, cols = Math.ceil(total / rows);
@@ -250,13 +250,13 @@ function shareSlot(item: Item, parts: number, total: number, k: number, j: numbe
 }
 
 /** 实物与圆片共用落点和保存方式。可拖动单个物件，也可点一份，分一个过去。 */
-export function ShareObjects({ item, sourcePicture, total, parts, id, image, marks, blocked, onSave }: Gesture &
-  ({ item: 'apple'; sourcePicture: Picture } | { item: Exclude<Item, 'apple'>; sourcePicture?: never }) & {
+export function ShareObjects({ item, sprites, total, parts, id, image, marks, blocked, onSave }: Gesture &
+  ({ item: 'apple'; sprites: { apple: Box; bears: Box[] } } | { item: Exclude<Item, 'apple'>; sprites?: never }) & {
   total: number; parts: number; id: string; image: PaperImage; marks: Ink;
 }) {
-  const bears = item === 'apple', stock = !bears && item !== 'counter';
+  const sides = sideTrays(item, parts, total), bears = item === 'apple', stock = !bears && item !== 'counter';
   const source = item === 'counter' ? null : item === 'apple'
-    ? ['苹果', cropIn(sourcePicture, 438, 110, [108, 34, 146, 64])] as const : objects[item];
+    ? ['苹果', sprites.apple] as const : objects[item];
   const drag = useRef<{ surface: HTMLDivElement; pointer: number; i: number }>();
   const [tip, setTip] = useState<{ x: number; y: number }>();
   const cancel = () => { drag.current = undefined; setTip(undefined); };
@@ -273,7 +273,7 @@ export function ShareObjects({ item, sourcePicture, total, parts, id, image, mar
     onSave(id, next.length ? [next] : []);
   };
   const group = ({ x, y }: ReturnType<typeof local>) => {
-    if (bears) return x < .33 ? 0 : x > .67 ? 1 : -1;
+    if (sides) return x < .33 ? 0 : x > .67 ? 1 : -1;
     return y > (stock ? .46 : .41) ? Math.max(0, Math.min(parts - 1, Math.floor(x * parts))) : -1;
   };
   const end = (e: Pointer) => {
@@ -285,7 +285,7 @@ export function ShareObjects({ item, sourcePicture, total, parts, id, image, mar
     if (p.x < -.05 || p.x > 1.05 || p.y < -.1 || p.y > 1.1) return;
     place(held.i, k === assigned[held.i] ? -1 : k);
   };
-  return <div className={stock ? 'bk-share-board' : 'bk-lesson-share'} data-bears={bears} data-item={item} data-cell={id}
+  return <div className={stock ? 'bk-share-board' : 'bk-lesson-share'} data-bears={bears} data-sides={sides} data-item={item} data-cell={id}
     onPointerDown={e => {
       if (blocked || drag.current || e.button !== 0) return;
       const p = local(e), piece = (e.target as HTMLElement).closest<HTMLElement>('[data-piece]');
@@ -302,8 +302,8 @@ export function ShareObjects({ item, sourcePicture, total, parts, id, image, mar
     onPointerMove={e => { if (drag.current?.pointer === e.pointerId) setTip(local(e)); }}
     onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
     {targets.map(i => <div key={i} data-tray={i}
-      style={stock ? { left: (i + .025) * 100 / parts + '%', width: 95 / parts + '%' } : undefined}>
-      {bears && <PaperCrop {...image} box={cropIn(sourcePicture, 438, 110, i ? [292, 0, 426, 109] : [-3, 0, 110, 109])} label="小熊" />}
+      style={sides ? undefined : { left: (i + .025) * 100 / parts + '%', width: 95 / parts + '%' }}>
+      {bears && <PaperCrop {...image} box={sprites.bears[i]} label="小熊" />}
       {item === 'honey' && <PaperCrop {...image} box={i < 2 ? [161, 356, 236, 423] : [767, 356, 842, 423]} label="小熊" />}
     </div>)}
     {assigned.map((k, i) => {
@@ -313,7 +313,7 @@ export function ShareObjects({ item, sourcePicture, total, parts, id, image, mar
       const stick = item === 'banana' && k >= 0;
       return <div key={i} data-piece={i} data-slot={k} data-held={move}
         style={{ left: x * 100 + '%', top: y * 100 + '%',
-          ...(slot.w && slot.h && { width: slot.w * 100 + '%', height: slot.h * 100 + '%' }) }}>
+          ...(slot.w && { width: slot.w * 100 + '%' }), ...(slot.h && { height: slot.h * 100 + '%' }) }}>
         {source && !stick && <PaperCrop {...image} box={source[1]} label={source[0]} />}
       </div>;
     })}

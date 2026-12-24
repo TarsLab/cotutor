@@ -171,10 +171,10 @@
   position:absolute; bottom:0; height:61%; width:31%; border-radius:1em;
   background:#fffbec; border:1.5px solid #f09460; box-sizing:border-box;
 }
-.bk-lesson-share [data-tray="1"] { left:34.5%; }
-.bk-lesson-share [data-tray="2"],.bk-lesson-share[data-bears=true] [data-tray="1"] { left:auto; right:0; }
+.bk-lesson-share[data-sides=true] [data-tray="1"] { left:auto; right:0; }
 .bk-lesson-share[data-bears=true] [data-tray] { height:50%; background:#eff7f5; border:1.5px dashed #81bcb1; }
 .bk-lesson-share [data-tray] canvas { position:absolute; bottom:103%; height:100%; object-fit:contain; }
+.bk-lesson-share[data-sides=false] [data-tray] canvas { height:40%; }
 .bk-lesson-share [data-piece] {
   position:absolute; width:6%; aspect-ratio:1; transform:translate(-50%,-50%); cursor:grab; box-sizing:border-box;
   border-radius:50%; background:#ffe4ef; border:1.5px solid #df5b79; transition:top .15s,left .15s;

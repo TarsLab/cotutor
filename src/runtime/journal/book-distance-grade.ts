@@ -3,7 +3,7 @@
  * 识图只抄原书格和附卷里的手写值。勾选、连点和尺上的操作由家庭服务从原笔直接还原。
  */
 import type { LengthLessonPlan } from '../../schema/book-activity.ts';
-import { decodeSpan, distanceQuestions, fitObjects, fitTargets, golombTicks } from '../../schema/book-distance-material.ts';
+import { decodeSpan, distanceQuestions, fitMatch, fitObjects, fitTargets, golombTicks } from '../../schema/book-distance-material.ts';
 import { distanceLayouts, type DistanceTask } from '../../schema/book-distance-tasks.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { readCheck } from '../../schema/book-sharing-tasks.ts';
@@ -16,7 +16,7 @@ function samples(task: DistanceTask): (string | number)[] {
     case 'clothing': return options([1, 0, 1]);
     case 'stride': return options([0, 1]);
     case 'bodyUnits': return options([0, 1, 1, 0, 1, 0, 1]);
-    case 'fit': return ['步', '庹', '拃'];
+    case 'fit': return fitObjects.map((_, i) => fitTargets[fitMatch.column(i)]);
     case 'heads': return [4, 5, 6, 7, 8];
     case 'ancient': return options([1, 0, 1]);
     case 'bodyRecord': case 'partners': case 'objectRecord': return [];

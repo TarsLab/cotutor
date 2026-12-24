@@ -4,6 +4,7 @@
  */
 import type { BookInk } from './index.ts';
 import type { DistanceTask } from './book-distance-tasks.ts';
+import { matchBoard } from './book-practice.ts';
 
 export const golombTicks = [0, 1, 4, 6];
 export const unitItems = {
@@ -12,8 +13,10 @@ export const unitItems = {
   chooseUnit: ['数学书长约26', '灯管长约50', '房间高约3', '字典厚约6', '大树高约8', '教室长约10'],
 };
 
-export const fitObjects = ['一段弯曲道路的长度', '古树树干粗', '贴福字时确定位置'];
-export const fitTargets = ['拃', '庹', '步'];
+export const fitMatch = matchBoard([
+  ['一段弯曲道路的长度', '步'], ['古树树干粗', '庹'], ['贴福字时确定位置', '拃'],
+], [2, 1, 0]);
+export const { sources: fitObjects, targets: fitTargets } = fitMatch;
 
 const tools = ['软尺', '卷尺', '皮尺', '测量轮'];
 const placement = ['零没对齐', '沿边对齐', '尺子斜了'];

@@ -5,7 +5,7 @@
 import { after, counts, explain, label, line, num, piece, range, red, swipe, tap, teal, type Item, type Move } from './book-distance-board.ts';
 import { ancientX, body, endpoints, headBottom, headX, headY, roadStops, unitNames } from './book-body-points.ts';
 import { circleMoves, records } from './book-body-records.ts';
-import { distanceQuestions, fitObjects, fitTargets } from './book-distance-material.ts';
+import { distanceQuestions, fitMatch, fitObjects, fitTargets } from './book-distance-material.ts';
 
 const unitNotes = [
   ['横着看，还是竖着看？', '一指量的是宽。从一根手指的一边，横着量到另一边。', '一根手指的宽。'],
@@ -34,12 +34,12 @@ function fit(i: number) {
       body('弯路', 10, 30, .31), piece('大树', 331, 14, 138, 126), body('福字', 542, 30, .31),
       ...names.map((name, j) => label(column(j), 183, name)),
       ...fitTargets.map((name, j) => label(column(j), 312, name, 40)),
-      after(1, line([column(0), 201], [column(2), 265], teal, 7)),
+      after(1, line([column(0), 201], [column(fitMatch.column(0)), 265], teal, 7)),
     ], [['先看看弯路，哪种身体尺方便？', tap(column(0), 54), undefined, false]],
     '比方说，量弯路可以顺着路走，弯路连到步。树干和福字呢？', '弯路 → 步', '再想想另外两样');
   }
   const index = i - 1, title = fitObjects[index];
-  const target = fitTargets[2 - index];
+  const target = fitTargets[fitMatch.column(index)];
   const items: Item[] = [], moves: Move[] = [];
   if (index === 0) {
     items.push(body('弯路'));

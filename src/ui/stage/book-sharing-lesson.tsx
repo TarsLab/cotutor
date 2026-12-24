@@ -3,7 +3,7 @@
  * 只在读到对应数时点亮名字。所有标记都从当前动作和手势进度还原，回看不再播放。
  */
 import { dealLayout } from '../../schema/book-sharing-steps.ts';
-import { boneExpressions, boneQuestions, fruitExpressions } from '../../schema/book-sharing-material.ts';
+import { boneExpressions, boneQuestions, fruitExpressions, fruitMatch } from '../../schema/book-sharing-material.ts';
 import { endpoints, marks, markAt, termAt } from '../../schema/book-sharing-cards.ts';
 import { SharingFruit, SharingPiece } from './book-sharing-piece.tsx';
 import { setCenter, sugarAt, type SharingLessonPicture } from '../../schema/book-sharing-lesson.ts';
@@ -149,7 +149,7 @@ function Fruit() {
 function Match({ picture, fraction, demo }: Props<'match'>) {
   const route = endpoints(picture);
   const [x, y] = route.from, [u, v] = route.to;
-  const skip = picture.fruit && (picture.column === 0 || picture.column === 3);
+  const skip = picture.fruit && picture.column !== fruitMatch.column(picture.row);
   const f = demo ? 1 : fraction;
   return <>
     {picture.fruit ? <Fruit/> : <>{boneExpressions.map((expr, i) => <g key={i} transform={at(0, 62 + i * 107)}>

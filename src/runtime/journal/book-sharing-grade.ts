@@ -6,7 +6,7 @@ import type { SharingLessonPlan } from '../../schema/book-activity.ts';
 import { parseArithmetic } from '../../schema/book-arithmetic.ts';
 import { decodeMatch } from '../../schema/book-practice.ts';
 import { printedCells } from '../../schema/book-reasoning.ts';
-import { candyGroups, cucumberGroups, fruitExpressions, boneQuestions, coveredExpressions, coveredNumber,
+import { candyGroups, cucumberGroups, fruitMatch, boneMatch, coveredExpressions, coveredNumber,
   operatorFor, operatorRows } from '../../schema/book-sharing-material.ts';
 import { readCheck, type SharingTask } from '../../schema/book-sharing-tasks.ts';
 import type { BookInk } from '../../schema/index.ts';
@@ -34,13 +34,15 @@ function samples(task: SharingTask): (number | string)[] {
     case 'divideDots': return ['10÷5=2', '18÷3=6'];
     case 'monkeys': return [12 / 3, 12 / 4];
     case 'balloons': return [6 / 3];
-    case 'fruit': return ['6÷2', '8÷2'].map(exp => fruitExpressions.indexOf(exp));
+    case 'fruit': case 'bones': {
+      const board = task === 'fruit' ? fruitMatch : boneMatch;
+      return board.sources.map((_, i) => board.column(i));
+    }
     case 'translate': return ['12÷2=6', '30÷5=6', '25÷5=5'];
     case 'operators': return operatorRows.map(operatorFor);
     case 'covered': return coveredExpressions.map(coveredNumber);
     case 'rabbits': return ['30÷5=6', 6];
     case 'flowers': return ['5×4=20', 20, '10÷2=5', 5, '10−6=4', 4];
-    case 'bones': return [1, 2, 0];
     case 'stories': return ['自选口诀乘法', '同句口诀除法'];
     default: return [];
   }
@@ -65,7 +67,7 @@ const fail = (cell: string, verdict: RowResult['verdict'] = 'retry'): RowResult 
 
 export function checkSharingChoice(task: SharingTask, id: string, ink: BookInk['ink'], expected: string): RowResult {
   if (task === 'fruit' || task === 'bones') {
-    const selected = decodeMatch(ink, task === 'fruit' ? fruitExpressions.length : boneQuestions.length);
+    const selected = decodeMatch(ink, (task === 'fruit' ? fruitMatch : boneMatch).targets.length);
     return selected >= 0 && String(selected) === expected ? correct() : fail(id);
   }
   const checked = readCheck(ink);

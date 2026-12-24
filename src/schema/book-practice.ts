@@ -1,6 +1,6 @@
 /**
  * 复习练习共用的原题和作答位置，供讲稿校验、跟学、答卷和家庭服务使用。
- * 连线保存的是孩子选中的口诀序号，可以多条线连到同一句，不把屏幕坐标当成答案。
+ * 多个单元的连线共用端点编号，能有多条线连到同一句，也能有多余选项。屏幕坐标不进答卷。
  */
 export const practiceTasks = ['factsLife', 'classify', 'sachets', 'matchFacts',
   'symbols', 'mixed', 'compareLengths', 'measure', 'lengthUnits', 'homes', 'cars', 'poultry'] as const;
@@ -58,6 +58,15 @@ export const sortCards = [
   card('三角形', '粉'), card('长方形', '红', -7), card('长方形', '蓝', 32), card('三角形', '绿'),
   card('长方形', '蓝', -19), card('三角形', '粉'), card('正方形', '粉', -14), card('长方形', '黄', 14),
 ];
+
+/** 每行依次给出起点和对应项。备选区按所列行号排版，额外的文字项只供辨别，不画线。 */
+export function matchBoard(rows: [string, string][], order: (number | string)[]) {
+  const sources = rows.map(([source]) => source);
+  const targets = order.map(item => typeof item === 'number' ? rows[item]?.[1] : item);
+  if (targets.some(item => !item) || new Set(targets).size !== targets.length || rows.some(([, item]) => !targets.includes(item)))
+    throw new Error('连线的备选项应完整且不重复');
+  return { sources, targets, column: (row: number) => targets.indexOf(rows[row][1]) };
+}
 
 export function encodeMatch(index: number, choices = matchRhymes.length): [number, number][][] {
   return Number.isInteger(index) && index >= 0 && index < choices ? [[[998, index]]] : [];

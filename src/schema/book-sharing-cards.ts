@@ -3,9 +3,10 @@
  * 连线从正在问的一端出发，未选中的两道水果算式只解释含义，不画配对线。
  */
 import {
-  boneExpressions, boneQuestions, coveredExpressions, coveredNumber, fruitExpressions, fruitSources,
+  boneMatch, coveredExpressions, coveredNumber, fruitExtras, fruitMatch,
   operatorFor, operatorRows, translatePrompts,
 } from './book-sharing-material.ts';
+import { sharingLayouts } from './book-sharing-tasks.ts';
 import { drag, multiplicationFact, num, product, quotient, story, swipe, tap, type Point } from './book-lesson-story.ts';
 
 export type SharingCard =
@@ -119,17 +120,19 @@ export function endpoints({ fruit, row, column, reverse }: Extract<SharingCard, 
 }
 
 export function connection(task: 'fruit' | 'bones', i: number) {
-  const fruit = task === 'fruit', reverse = i >= (fruit ? 2 : 3);
-  const row = (fruit ? [0, 1, 0, 1, 1, 0] : [0, 1, 2, 2, 0, 1])[i];
-  const column = (fruit ? [2, 1, 2, 1, 0, 3] : [1, 2, 0, 0, 1, 2])[i];
-  const expr = (fruit ? fruitExpressions : boneExpressions)[fruit ? column : row];
-  const text = fruit ? fruitSources[row] : boneQuestions[column];
+  const fruit = task === 'fruit', board = fruit ? fruitMatch : boneMatch;
+  const reverse = i >= board.sources.length;
+  const extra = fruit ? fruitExtras[i - board.sources.length * 2] : undefined;
+  const row = extra?.row ?? sharingLayouts[task].fields[i][0];
+  const column = extra ? board.targets.indexOf(extra.expression) : board.column(row);
+  const [source, target] = [board.sources[row], board.targets[column]];
+  const [expr, text] = fruit ? [target, source] : [source, target];
   const picture = { kind: 'sharingLesson', display: 'match', fruit, row, column, reverse } as const;
   const { frames, add, show } = story(fruit ? '先看清图上给了什么' : '原来 15 根骨头，3 只小狗吃了 6 根', picture);
   const route = endpoints(picture);
-  if (fruit && i >= 4) {
-    add('ready', '再想想这个除数', i === 4 ? '红框给的是四组吗？' : '图里先摆了三个盘子吗？', tap(...route.from));
-    const why = i === 4 ? '四是分出的组数。' : '三是每盘分到的个数。';
+  if (extra) {
+    add('ready', '再想想这个除数', row === 1 ? '红框给的是四组吗？' : '图里先摆了三个盘子吗？', tap(...route.from));
+    const why = row === 1 ? '四是分出的组数。' : '三是每盘分到的个数。';
     show(why, why + '这个数要分完才知道。', expr + ' 先不连。');
   } else {
     const why = fruit ? row === 0 ? '二指盘数。' : '二指每组两个。' : ['六根是吃掉的。', '去掉吃掉的，求剩下的。', '十五根是原有的。'][row];

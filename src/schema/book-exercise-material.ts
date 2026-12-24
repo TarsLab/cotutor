@@ -88,7 +88,9 @@ export function checkDemos(script: Pick<BookExplanation, 'follow'>, rows: (Demon
   }));
 }
 
-export function checkTrackDemos(m: TrackMaterial, script: BookExplanation) {
+export function checkTrackDemos(m: TrackMaterial, script: Pick<BookExplanation, 'follow'>) {
+  // 单题也可从已读入、又被改过的稿件编译。先核对整把尺和比较位置，不能只看示范里的算式。
+  if (!trackMaterial.safeParse(m).success) return false;
   const rows: Demonstration[] = m.runners.flatMap(({ stride }) =>
     Array.from({ length: m.finish / stride }, (_, i) => [i * stride + '+' + stride + '=' + (i + 1) * stride]));
   for (const item of [...m.comparisons, ...m.measures]) {

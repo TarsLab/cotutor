@@ -3,14 +3,14 @@
  * 不把原书图下的五个数印在答卷上。手写格始终在对应人物的正下方。
  */
 import { headX } from '../../schema/book-body-points.ts';
-import { fitObjects, fitTargets } from '../../schema/book-distance-material.ts';
+import type { DistanceMaterial } from '../../schema/book-distance-source.ts';
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
 import { HeadChart } from './book-body-picture.tsx';
 import type { DistanceProps } from './book-distance-paper.tsx';
 import { type LotusLayout, usePaperPairs } from './lesson-paper-tools.tsx';
 import './book-body-paper.css';
 
-const columns = fitObjects.length;
+const columns = 3;
 const layout: Pick<LotusLayout, 'hit' | 'point'> = {
   hit(x, y) {
     if (y > .58 && y < .77) return;
@@ -22,7 +22,8 @@ const layout: Pick<LotusLayout, 'hit' | 'point'> = {
   },
 };
 
-export function BodyMatches({ ids, active, correction, pencil, edit, disabled, select, at, save, illustrate }: DistanceProps) {
+export function BodyMatches({ ids, active, correction, pencil, edit, disabled, select, at, save, illustrate,
+  m: { sources: fitObjects, targets: fitTargets } }: DistanceProps & { m: DistanceMaterial['fit'] }) {
   const target = (i: number) => {
     const n = decodeMatch(at(ids[i]), fitTargets.length);
     if (n >= 0) return n;
@@ -53,11 +54,11 @@ export function BodyMatches({ ids, active, correction, pencil, edit, disabled, s
   </div>;
 }
 
-export function HeadLengths({ field, ids }: Pick<DistanceProps, 'field' | 'ids'>) {
+export function HeadLengths({ field, ids, heights }: Pick<DistanceProps, 'field' | 'ids'> & DistanceMaterial['heads']) {
   return <>
     <div>图中一格是一个头长。从左往右数一数，在每个人物下面写出头长的个数。</div>
     <div className="bk-body-heads">
-      <svg viewBox="0 0 800 320" role="img" aria-label="五个人物的脚底都在同一条横线上"><HeadChart/></svg>
+      <svg viewBox="0 0 800 320" role="img" aria-label="五个人物的脚底都在同一条横线上"><HeadChart heights={heights}/></svg>
       {ids.map((id, i) => <div key={id} style={{ left: headX(i) / 8 + '%' }}>{field(0, i)}</div>)}
     </div>
   </>;

@@ -99,11 +99,11 @@ function Measurement({ view }: { view: MarkedView }) {
 }
 export const BodyUnit = ({ kind }: { kind: BodyName }) => <Measurement view={kind}/>;
 
-export function HeadChart({ focus }: { focus?: number }) {
+export function HeadChart({ focus, heights }: { focus?: number; heights: number[] }) {
   return <>
     {range(9).map(n => <path key={n} d={'M24 ' + headY(n) + 'H776'} stroke={ink} strokeWidth={n ? 1.6 : 3} opacity={n ? .42 : 1}/>)}
-    {range(5).map(index => {
-      const n = 4 + index, h = (n - 1) * headGap, start = headY(n);
+    {heights.map((n, index) => {
+      const h = (n - 1) * headGap, start = headY(n);
       return <g key={index} transform={'translate(' + headX(index) + ' ' + start + ')'} opacity={focus === undefined || focus === index ? 1 : .45}>
         <g transform={'translate(0 ' + headGap + ') scale(1 ' + h / 100 + ')'}>
           <path d="M-19 42H19L16 100H4L0 56L-4 100H-16Z" fill="#87acc7" stroke={ink} strokeWidth="1.4"/>
@@ -121,9 +121,10 @@ export function HeadChart({ focus }: { focus?: number }) {
 }
 
 type Props = { item: BodyItem; progress: (n:number) => number };
-export function BodyDrawing({ item: { view, x, y, scale, focus }, progress }: Props) {
+export function BodyDrawing({ item, progress }: Props) {
+  const { view, x, y, scale, focus } = item;
   return <g transform={'translate(' + x + ' ' + y + ') scale(' + scale + ')'}>
-    {view === '头长图' ? <HeadChart focus={focus}/> : view in endpoints ? <Measurement view={view as MarkedView}/>
-      : view === '古步' || view === '站姿' ? <Figure view={view}/> : <BodyScene view={view} progress={progress} figure={<Figure view={view}/>}/>}
+    {view === '头长图' ? <HeadChart focus={focus} heights={item.heights}/> : view in endpoints ? <Measurement view={view as MarkedView}/>
+      : view === '古步' || view === '站姿' ? <Figure view={view}/> : <BodyScene {...item} progress={progress} figure={<Figure view={view}/>}/>}
   </g>;
 }

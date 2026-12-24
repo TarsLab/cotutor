@@ -8,9 +8,11 @@ export const unitNames = ['指', '手', '脚', '肘', '拃', '庹', '步'] as co
 export type BodyName = typeof unitNames[number];
 export type BodyView = BodyName | '身高' | '肩宽' | '腰围' | '头围' | '手掌宽' | '衣裤' | '头长图'
   | '上衣' | '锥桶' | '弯路' | '树干' | '福字' | '电视' | '古步' | '站姿';
-export type BodyItem = { type: 'body'; view: BodyView; x: number; y: number; scale: number; focus?: number };
-export const body = (view: BodyView, x = 0, y = 0, scale = 1, focus?: number): BodyItem =>
-  ({ type: 'body', view, x, y, scale, focus });
+type BodySubject = { view: '头长图'; heights: number[] } | { view: '锥桶'; steps: number }
+  | { view: Exclude<BodyView, '头长图' | '锥桶'> };
+export type BodyItem = BodySubject & { type: 'body'; x: number; y: number; scale: number; focus?: number };
+export const body = <V extends BodyView>(view: V, x = 0, y = 0, scale = 1, focus?: number) =>
+  ({ type: 'body' as const, view, x, y, scale, focus });
 export const endpoints: Record<BodyName | '身高' | '肩宽' | '手掌宽', [Point, Point]> = {
   指: [[376, 70], [432, 70]],
   手: [[404, 24], [404, 295]],

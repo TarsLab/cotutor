@@ -3,6 +3,7 @@
  * 观察自己的实物只教量法，不设示范值。反复回看同一读数仍记到原来的格。
  */
 import type { LengthLessonPlan } from './book-activity.ts';
+import type { DistanceMaterial } from './book-distance-source.ts';
 import type { DistanceTask } from './book-distance-tasks.ts';
 import type { LessonLayout } from './book-lesson-layout.ts';
 import { scales } from './book-distance-scales.ts';
@@ -12,9 +13,10 @@ import { units } from './book-distance-units.ts';
 import { bodyLessons } from './book-body-steps.ts';
 export type { DistancePicture } from './book-distance-board.ts';
 
-const lessons: Record<DistanceTask, (i: number) => LessonLayout> = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
-export function distanceLayoutSteps({ task }: LengthLessonPlan, i: number): LessonLayout {
-  return lessons[task](i);
+type Lessons = { [K in DistanceTask]: (i: number, m: DistanceMaterial[K]) => LessonLayout };
+const lessons: Lessons = { ...scales, ...lines, ...observe, ...units, ...bodyLessons };
+export function distanceLayoutSteps<K extends DistanceTask>({ task, material }: { task: K; material: DistanceMaterial[K] }, i: number) {
+  return lessons[task](i, material);
 }
 
 export function distanceReveal(plan: LengthLessonPlan, i: number, step: number) {
@@ -29,7 +31,10 @@ export function distanceReveal(plan: LengthLessonPlan, i: number, step: number) 
   if (task === 'rectangle') seen = fields[i].slice(0, step);
   if (task === 'half' && i === 2 && step) seen = end ? [0, 1] : [0];
   if (task === 'cut' && i === 2 && step) seen = end ? [1, 2] : [1];
-  if (task === 'golomb' && !i && step) seen = end ? [0, 2] : [0];
+  if (plan.task === 'golomb' && !i && step) {
+    const { ticks, lengths } = plan.material;
+    seen = [ticks[1] - ticks[0], ticks[2] - ticks[1]].slice(0, step).map(d => lengths.indexOf(d));
+  }
   if (end) {
     switch (task) {
       case 'centimeter': if (i === 6) seen = [0]; break;

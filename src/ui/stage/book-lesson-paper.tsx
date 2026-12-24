@@ -14,7 +14,7 @@ import { divisionPlan, questionName } from '../../schema/book-division.ts';
 import { reviewPlan } from '../../schema/book-review.ts';
 import { OperationPaper } from './book-operation-paper.tsx';
 import { SharingPaper } from './book-sharing-paper.tsx';
-import { DistancePaper, distancePicture } from './book-distance-paper.tsx';
+import { DistancePaper } from './book-distance-paper.tsx';
 import { CampusPaper } from './book-campus-paper.tsx';
 import { SortingPaper } from './book-sorting-paper.tsx';
 import { distanceMove, campusMove, isSortingMark, sortingMove, timesMove } from '../../schema/book-operations.ts';
@@ -63,7 +63,7 @@ function picture(zone: string, group: number): Illustration | undefined {
     if (spec.task === 'petals' || spec.task === 'links' || spec.task === 'jump') return;
     return spec.pictures?.[group] ?? undefined;
   }
-  if (spec?.layout === 'lengthLesson') return distancePicture(spec.task, group);
+  if (spec?.layout === 'lengthLesson') return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
   if (spec?.layout === 'campus') {
     if (spec.task === 'clues') return spec.material.items[group]?.picture;
     return 'pictures' in spec.material ? spec.material.pictures[group] : undefined;
@@ -403,7 +403,7 @@ export const LessonPaper = forwardRef<HTMLDivElement, Props>(function LessonPape
           edit(); select(id); input.save(id, strokes);
         }}/>
         : distance ? <div className="bk-lesson-stem bk-relation-paper bk-distance-paper">
-          <DistancePaper task={distance.task} {...choiceProps}/>
+          <DistancePaper plan={distance} {...choiceProps}/>
         </div>
         : campus ? <div className="bk-lesson-stem bk-relation-paper bk-campus-paper">
           <CampusPaper plan={campus} {...choiceProps}/>

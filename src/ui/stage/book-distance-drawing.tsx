@@ -3,8 +3,8 @@
  * 尺子上的位置用原刻度，特别是哥隆尺的第三条刻度线表示 4，不是 2。
  */
 import { useRef, useState } from 'react';
-import { ink, piece, range, red, ruler, sail, sampleLine, teal, tick, type Point } from '../../schema/book-distance-board.ts';
-import { decodeSpan, encodeSpan, golombTicks } from '../../schema/book-distance-material.ts';
+import { ink, piece, range, red, ruler, sampleLine, teal, tick, type Point } from '../../schema/book-distance-board.ts';
+import { decodeSpan, encodeSpan, sailEdges as edges, sailOrder } from '../../schema/book-distance-material.ts';
 import { decodeMatch, encodeMatch } from '../../schema/book-practice.ts';
 import { checkInk, readCheck } from '../../schema/book-sharing-tasks.ts';
 import { ArticleDrawing, Scale } from './book-distance-lesson.tsx';
@@ -82,11 +82,11 @@ function Dots({ points, children, disabled, single, boat, choose }: {
   </div>;
 }
 
-const boatPoints = [sail[0], sail[2], sail[1]].map((at, n) => ({ n, at, label: ['上面的点', '下面的点', '右边的点'][n] }));
-const edges = [[0, 1], [0, 2], [1, 2]];
-
-function Boat({ ids, correction, pencil, at, edit, select, save, disabled }: DistanceProps) {
-  const count = ids[3], value = decodeMatch(at(count), 4);
+function Boat({ ids, correction, pencil, at, edit, select, save, disabled, plan }: DistanceProps) {
+  if (plan.task !== 'boat') return null;
+  const { points, labels, options } = plan.material;
+  const boatPoints = sailOrder.map((i, n) => ({ n, at: points[i], label: labels[i] + '面的点' }));
+  const count = ids[3], value = decodeMatch(at(count), options.length);
   const join = (a: number, b: number) => {
     const id = ids[edges.findIndex(pair => pair.includes(a) && pair.includes(b))];
     if (!id) return;
@@ -107,21 +107,22 @@ function Boat({ ids, correction, pencil, at, edit, select, save, disabled }: Dis
     </Dots>
     <div className="bk-distance-options" data-cell={count} data-focus={correction === count}>
       一共画了几条线段？
-      {range(4).map(i => <button key={i} type="button" disabled={disabled} data-option={i} aria-pressed={value === i}
+      {options.map((n, i) => <button key={i} type="button" disabled={disabled} data-option={i} aria-pressed={value === i}
         onClick={() => {
           edit();
-          save(count, pencil.erasing || value === i ? [] : encodeMatch(i, 4));
+          save(count, pencil.erasing || value === i ? [] : encodeMatch(i, options.length));
           select(count);
-        }}>{i + 1}条</button>)}
+        }}>{n}条</button>)}
     </div>
   </>;
 }
 
-const markers = ['花', '大树', '气球'] as const;
-function TickBoard({ task, ids, active, correction, at, edit, select, save, disabled, pencil }: DistanceProps) {
-  const flag = task === 'flag', max = flag ? 12 : 11;
+function TickBoard({ plan, ids, active, correction, at, edit, select, save, disabled, pencil }: DistanceProps) {
+  if (plan.task !== 'flag' && plan.task !== 'fingers') return null;
+  const flag = plan.task === 'flag', { end: max, lengths } = plan.material;
+  const markers = flag ? plan.material.markers : [];
   const rule = ruler([52, 196], 696 / max, max);
-  const words = flag ? ['3厘米处放花', '5厘米处放树', '10厘米处放气球'] : ['比画5厘米', '比画10厘米'];
+  const words = lengths.map((n, j) => flag ? n + '厘米处放' + markers[j] : '比画' + n + '厘米');
   const values = ids.map(id => decodeMatch(at(id), max + 1));
   const points = range(max + 1).map(n => ({ n, at: tick(rule, n), label: '刻度' + n }));
   const pick = (n: number) => {
@@ -146,7 +147,7 @@ function TickBoard({ task, ids, active, correction, at, edit, select, save, disa
         if (n < 0) return;
         const x = tick(rule, n)[0], y = 56 + 64 * i, color = ids[i] === active ? red : teal;
         return <g key={i}>
-          {flag ? <ArticleDrawing item={piece(markers[i], x - 23, y - 50, 46, 50)}/> :
+          {flag ? <ArticleDrawing item={piece(markers[i] === '树' ? '大树' : markers[i], x - 23, y - 50, 46, 50)}/> :
             <path d={'M52 196V' + y + 'H' + x} stroke={color} strokeWidth="6" fill="none"/>}
           <path d={'M' + x + ' ' + y + 'V196'} stroke={color} strokeWidth="4" strokeDasharray="8 6"/>
           <circle cx={x} cy="196" r="7" fill={color}/>
@@ -156,10 +157,12 @@ function TickBoard({ task, ids, active, correction, at, edit, select, save, disa
   </>;
 }
 
-function LineBoard({ task, ids, active, correction, at, edit, select, save, disabled, pencil }: DistanceProps) {
-  const sparse = task === 'golomb', copy = task === 'copy';
-  const rule = sparse ? ruler([100, 175], 100, 6, 'sparse') : ruler([50, 185], 70, 10);
-  const points = (sparse ? golombTicks : range(11)).map(n => ({ n, at: tick(rule, n), label: '刻度' + n }));
+function LineBoard({ plan, ids, active, correction, at, edit, select, save, disabled, pencil }: DistanceProps) {
+  if (plan.task !== 'golomb' && plan.task !== 'draw' && plan.task !== 'copy') return null;
+  const sparse = plan.task === 'golomb', end = sparse ? plan.material.ticks.at(-1)! : plan.material.end;
+  const marks = sparse ? plan.material.ticks : range(end + 1);
+  const rule = sparse ? { ...ruler([100, 175], 600 / end, end, 'sparse'), marks } : ruler([50, 185], 700 / end, end);
+  const points = marks.map(n => ({ n, at: tick(rule, n), label: '刻度' + n }));
   const pair = decodeSpan(at(active));
   const draw = (a: number, b: number) => {
     edit();
@@ -169,15 +172,15 @@ function LineBoard({ task, ids, active, correction, at, edit, select, save, disa
   const clear = () => { edit(); save(active, []); select(active); };
   return <>
     <div>{sparse ? '选一个长度，在这把尺上找出能量它的两个刻度。'
-      : copy ? '用图尺量上面的线段，在尺边画出同样长的一条。' : '用图里的厘米尺画，记得数一数两头之间有几大格。'}</div>
+      : plan.task === 'copy' ? '用图尺量上面的线段，在尺边画出同样长的一条。' : '用图里的厘米尺画一条' + plan.material.length + '厘米长的线段。'}</div>
     {sparse && <div className="bk-distance-options">
       {ids.map((id, i) => <button key={id} type="button" disabled={disabled} onClick={() => select(id)}
         data-cell={id} data-focus={id === correction} data-span={decodeSpan(at(id))?.join(',') ?? ''}
-        aria-pressed={active === id}>{i + 1}厘米<small>{decodeSpan(at(id))?.join(' 到 ') ?? '选两端'}</small></button>)}
+        aria-pressed={active === id}>{plan.material.lengths[i]}厘米<small>{decodeSpan(at(id))?.join(' 到 ') ?? '选两端'}</small></button>)}
     </div>}
     <Dots key={active} points={points} choose={draw} single={pencil.erasing} disabled={disabled}>
       <Scale rule={rule}/>
-      {copy && <path d={'M' + rule.start[0] + ' ' + sampleLine + 'h' + 6 * rule.gap} stroke={ink} strokeWidth="5" fill="none"/>}
+      {plan.task === 'copy' && <path d={'M' + rule.start[0] + ' ' + sampleLine + 'h' + plan.material.length * rule.gap} stroke={ink} strokeWidth="5" fill="none"/>}
       {pair && <Segment a={tick(rule, pair[0])} b={tick(rule, pair[1])}/>}
     </Dots>
     <div className="bk-distance-options" data-cell={sparse ? undefined : active} data-span={pair?.join(',') ?? ''}>
@@ -188,7 +191,7 @@ function LineBoard({ task, ids, active, correction, at, edit, select, save, disa
 }
 
 export function DistanceDrawing(props: DistanceProps) {
-  if (props.task === 'boat') return <Boat {...props}/>;
-  if (props.task === 'flag' || props.task === 'fingers') return <TickBoard {...props}/>;
+  if (props.plan.task === 'boat') return <Boat {...props}/>;
+  if (props.plan.task === 'flag' || props.plan.task === 'fingers') return <TickBoard {...props}/>;
   return <LineBoard {...props}/>;
 }

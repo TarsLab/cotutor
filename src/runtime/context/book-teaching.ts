@@ -5,7 +5,6 @@
 import { pageTool } from '../../schema/book-page-steps.ts';
 import { answerRegion } from '../../schema/book-reasoning.ts';
 import { distanceMark } from '../journal/book-distance-grade.ts';
-import { distanceQuestions, fitObjects } from '../../schema/book-distance-material.ts';
 import { productLocation } from '../journal/book-product-grade.ts';
 import { operationFor, readCuts, readCard } from '../../schema/book-operations.ts';
 import { campusOptions } from '../../schema/book-campus-tasks.ts';
@@ -263,10 +262,11 @@ function onPaper(zone: string, cell: string, cells?: BookInk['cells']) {
     const ids = spec.groups.flat().map(id => spec.page + '.' + id);
     const index = ids.indexOf(cell);
     if (index < 0) return '';
-    const question = spec.task === 'fit' ? fitObjects[index] : distanceQuestions[spec.task]?.[index]?.ask;
+    const question = spec.task === 'fit' ? spec.material.sources[index] : 'questions' in spec.material ? spec.material.questions[index]?.ask
+      : 'examples' in spec.material && spec.task !== 'centimeter' ? spec.material.examples[index]?.label : undefined;
     const where = question ? '正在看“' + question + '”。' : '第' + (index + 1) + '处。';
     // 首次落笔前整页可能还没有 cells，但从答格仍能定位正在量的对象。
-    const mark = distanceMark(spec.task, index, cells?.[cell]);
+    const mark = distanceMark(spec, index, cells?.[cell]);
     if (mark) return where + '孩子' + (mark.detail ?? '选了“' + mark.value + '”') + '。';
     if (spec.task === 'heads') return '正在数从左往右第' + (index + 1) + '个人物有几个头长。';
     const kind = answerKind(zone, cell);

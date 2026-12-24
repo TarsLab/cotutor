@@ -74,10 +74,12 @@ await cp(join(pkgDir('pdfjs-dist'), 'cmaps'), join(pdfOut, 'cmaps'), { recursive
 await cp(join(pkgDir('pdfjs-dist'), 'standard_fonts'), join(pdfOut, 'standard_fonts'), { recursive: true });
 // 打开舞台立刻要下的 = 入口 + 它的静态 import 链(其余 chunk 由 excalidraw 与做课包的 import() 按需取)
 const outs = r.metafile.outputs;
-// 第 36 版的跟学词只供服务端还原旧课，不能随任一舞台入口或按需分片交付。
+// 旧版跟学讲词和老师端判题依据只供家庭服务还原旧课，不能随舞台入口或按需分片交付。
 for (const output of Object.values(outs)) {
   for (const [file, info] of Object.entries(output.inputs)) {
-    if (info.bytesInOutput && /book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
+    if (!info.bytesInOutput) continue;
+    if (file.endsWith('book-illustration-legacy.ts')) throw new Error('舞台包含旧包判题依据 ' + file);
+    if (/book-[\w-]+-v36\.(json|ts)$/.test(file)) throw new Error('舞台包含旧版讲词 ' + file);
   }
 }
 const entry = Object.keys(outs).find((f) => outs[f].entryPoint?.endsWith('main.tsx'));

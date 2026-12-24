@@ -366,7 +366,7 @@ export async function gradeSquares(root: string, page: Paper, model: string, loo
       if (length && distanceMove(rule.zone)) {
         const ids = [...rule.answers.keys()];
         return fresh.map(({ group: [id] }) => checkDistance(id,
-          distanceMark(length.task, ids.indexOf(id), ink(id))?.value, rule.answers.get(id)!));
+          distanceMark(length, ids.indexOf(id), ink(id))?.value, rule.answers.get(id)!));
       }
       if (campus && campusMove(rule.zone)) return fresh.map(({ group: [id] }) =>
         checkCampusChoice(campus, id, ink(id), rule.answers.get(id)!));

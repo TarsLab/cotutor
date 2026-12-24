@@ -3,7 +3,7 @@
  * 弯路上只留下随路拐弯的脚印，不能让两端间的直线冒充路程。
  */
 import type { ReactNode } from 'react';
-import { type BodyView, loopFar, loopStart } from '../../schema/book-body-points.ts';
+import { type BodyItem, type BodyView, loopFar, loopStart } from '../../schema/book-body-points.ts';
 import { ink, range, red, teal } from '../../schema/book-distance-board.ts';
 
 type Progress = (index: number) => number;
@@ -49,7 +49,7 @@ function Road({ progress }: { progress: Progress }) {
   </>;
 }
 
-export function BodyScene(props: { view: BodyView; progress: Progress; figure: ReactNode }) {
+export function BodyScene(props: BodyItem & { progress: Progress; figure: ReactNode }) {
   switch (props.view) {
     case '弯路': return <Road progress={props.progress}/>;
     case '树干': case '腰围': case '头围': return <Round {...props}/>;
@@ -67,13 +67,16 @@ export function BodyScene(props: { view: BodyView; progress: Progress; figure: R
       <rect x="100" y="180" width="600" height="125" rx="12" fill="#d6e9ef"/>
       <path d="M363 289H440M400 303V328M320 328H480" fill="none"/>
     </g>;
-    case '锥桶': return <>
-      {range(3).map(j => <g key={j} transform={'translate(' + (100 + j * 300) + ' 150)'} stroke={ink} strokeWidth="3">
-        <path d="M-42-4L-10-106H10L42-4Z" fill="#f28746"/><rect x="-60" y="-8" width="120" height="14" fill="#e17439"/>
-        <path d="M-19-72H19L24-52H-24Z" stroke="none" fill="white"/>
-      </g>)}
-      {range(5).map(j => <ellipse key={j} cx={100 + j * 150} cy={j % 2 ? 247 : 209} fill="#84b3a7" rx="33" ry="15"/>)}
-    </>;
+    case '锥桶': {
+      const n = props.steps * 2;
+      return <>
+        {range(3).map(j => <g key={j} transform={'translate(' + (100 + j * 300) + ' 150)'} stroke={ink} strokeWidth="3">
+          <path d="M-42-4L-10-106H10L42-4Z" fill="#f28746"/><rect x="-60" y="-8" width="120" height="14" fill="#e17439"/>
+          <path d="M-19-72H19L24-52H-24Z" stroke="none" fill="white"/>
+        </g>)}
+        {range(n + 1).map(j => <ellipse key={j} cx={100 + j * 600 / n} cy={j % 2 ? 247 : 209} fill="#84b3a7" rx="33" ry="15"/>)}
+      </>;
+    }
     case '福字': return <>
       <rect x="82" y="18" width="636" height="304" rx="16" fill="#e0f3fd" stroke={ink} strokeWidth="8"/>
       <path d="M400 28L542 170L400 312L258 170Z" fill="#da3e39"/>

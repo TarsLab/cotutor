@@ -16,6 +16,7 @@ import { jsonDigest, parseZonePack } from '../src/memory/textbook-pack.ts';
 import { checkGuideRelease } from '../src/runtime/journal/book-guide-check.ts';
 import { updateLesson } from '../src/runtime/journal/lesson-store.ts';
 import { normalizedActivity } from '../src/schema/book-illustration-legacy.ts';
+import { encodeSpan } from '../src/schema/book-distance-material.ts';
 import { encodeMatch } from '../src/schema/book-practice.ts';
 import { illustrationInk } from '../src/schema/book-illustration.ts';
 import { GuideReleaseSchema } from '../src/schema/textbook-guides.ts';
@@ -29,7 +30,7 @@ function addExercises(content) {
     for (const q of zones.slice()) {
       if (q.children) visit(q.children, page);
       const a = q.teacher?.activity;
-      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus'].includes(a.layout)) continue;
+      if (!a?.material || !['practice', 'review', 'tracks', 'reasoning', 'timesLesson', 'sharingLesson', 'sorting', 'campus', 'lengthLesson'].includes(a.layout)) continue;
       const id = '加练' + (added.length + 1);
       const cells = new Map(a.groups.flat().map((s, i) => [s, id + '格' + i]));
       // 同一页的子图、格子和作答区共用编号空间，表格里的引用也要一同改名。
@@ -81,7 +82,7 @@ try {
   const lines = async (pin = {}) => {
     const res = await get('lines', { b, p: String(page), summary: '1', ...pin });
     assert.equal(res.status, 200);
-    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"clueAnswers":|"measureUnits":|"answerUnits":/);
+    assert.doesNotMatch(JSON.stringify(res.json), /"teacher":|"teaching":|"feedback":|"answers":|"prep":|"follow":|"distanceKey":|"clueAnswers":|"measureUnits":|"answerUnits":/);
     return res.json;
   };
   const install = async minimum => {
@@ -104,6 +105,14 @@ try {
     '/api/kid/textbook/grid-grade?' + new URLSearchParams({ tutor, date, thread, base, revision, ...question }), ctx, body);
   const update = ev => updateLesson(ws, tutor, date, thread, l => lessonStep(l, ev));
   // 同一个原题号，旧包可由家庭服务补条件，新包缺材料必须在安装前被拒绝。
+  if (content.revision >= 48) {
+    const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'golomb');
+    const a = original.teacher.activity, { material } = a;
+    delete a.material;
+    assert.throws(() => checkGuideRelease({ content }), /第 48 版起须在题稿中给齐/);
+    assert.equal(checkGuideRelease({ content: { ...content, revision: 47 } }), '0.6.4');
+    a.material = material;
+  }
   if (content.revision >= 47) {
     const original = content.pages.flatMap(p => p.zones).find(q => q.teacher?.activity?.task === 'facing');
     const a = original.teacher.activity, { material } = a;
@@ -168,6 +177,36 @@ try {
   group.children.push(copy);
   content.revision++;
   const added = addExercises(content);
+  const segment = added.find(({ copy }) => copy.teacher.activity.layout === 'lengthLesson' && copy.teacher.activity.task === 'copy');
+  if (segment) {
+    // 换成五格长的样线，反向从非零刻度画。原题的六格在新尺上也能画出来，但长度不合题意。
+    const { teacher, explanation } = segment.copy;
+    teacher.activity.material = { length: 5, end: 9 };
+    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    for (const { frames } of explanation.follow.entries) {
+      const last = frames.at(-1);
+      last.demo = ['两条都长 5 大格。'];
+      last.speech = '在图上，两条都从零到五，长度一样。纸书上的线要用真尺另量。';
+    }
+    const [first, next] = teacher.teaching.parts;
+    first.facts[0] = '图尺上原线跨5格。纸书上的长度要用真尺量。';
+    next.facts[0] = '图尺上两端差5即可，如0到5、2到7或7到2都成立。';
+    next.misconception = next.approaches[1].when = '从2画到5仍说是五格';
+  }
+  const fit = added.find(({ copy }) => copy.teacher.activity.layout === 'lengthLesson' && copy.teacher.activity.task === 'fit');
+  if (fit) {
+    // 题意不变，身体尺按新列序连。主讲的示范笔迹也要跟着改。
+    const { teacher: { activity: a }, explanation } = fit.copy;
+    const { distanceKey } = a;
+    delete a.distanceKey;
+    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    a.distanceKey = distanceKey;
+    a.material.targets.reverse();
+    const { steps } = explanation.methods[0];
+    steps[0].tool.board.layout.right.reverse();
+    assert.throws(() => checkGuideRelease({ content }), /题面/);
+    steps[1].workMoves[0][2] = 0;
+  }
   const clues = added.find(({ copy }) => copy.teacher.activity.layout === 'campus' && copy.teacher.activity.task === 'clues');
   if (clues) {
     // 选项换序时，教师稿仍按文字判。副本缺少判断依据要在安装前拦下。
@@ -229,7 +268,7 @@ try {
     assert.ok(activities[original] && activities[copy.id] && followZones.includes(copy.id), copy.id);
     assert.deepEqual(activities[copy.id].groups, copy.teacher.activity.groups);
     assert.deepEqual(activities[copy.id].material, copy.teacher.activity.material);
-    if ([buttons, measure, houses, fruit, clues].some(item => item?.copy === copy))
+    if ([buttons, measure, houses, fruit, clues, fit, segment].some(item => item?.copy === copy))
       assert.notDeepEqual(activities[copy.id].material, activities[original].material);
   }
   console.log('同页新增 ' + added.length + ' 道同构题，核对新旧材料、格名和跟学入口');
@@ -262,26 +301,32 @@ try {
   await update({ t: 'cell', id: work, strokes: [] });
   await update({ t: 'cell', id: work, strokes: pen });
   assert.deepEqual((await all())[zone].passed, [], '擦掉再写回原算式，不能复活旧凭据');
-  async function checkConnections({ page: p, copy, original }, before, after, count = 4) {
+  async function checkStrokes({ page: p, copy, original }, before, after) {
     const id = b + '#' + p;
     await update({ t: 'act', act: { k: '翻', page: {
-      kind: 'book', id, src: b, title: '同页连线', layout: 'math', pages: [p],
+      kind: 'book', id, src: b, title: '同页加练', layout: 'math', pages: [p],
       cut: 0, pick: false, notebook: { source, tops: [0] },
     } } });
     const { activities, revision } = pages.get(p);
-    const connect = async (zone, choices) => {
+    const submit = async (zone, marks) => {
       const submissions = activities[zone].groups.flat().map((cell, i) => ({
-        cell: p + '.' + cell, strokes: encodeMatch(choices[i], count),
+        cell: p + '.' + cell, strokes: marks[i],
       }));
       for (const item of submissions) await update({ t: 'cell', id: item.cell, strokes: item.strokes });
       const res = await grade(revision, { zone, base: id }, { submissions });
       assert.equal(res.status, 200, JSON.stringify(res.json));
       return res.json.medal;
     };
-    assert.equal(await connect(original, before), true);
-    assert.equal(await connect(copy.id, before), false);
-    assert.equal(await connect(copy.id, after), true);
+    assert.equal(await submit(original, before), true);
+    assert.equal(await submit(copy.id, before), false);
+    assert.equal(await submit(copy.id, after), true);
   }
+  function checkConnections(item, before, after, count = 4) {
+    const mark = n => encodeMatch(n, count);
+    return checkStrokes(item, before.map(mark), after.map(mark));
+  }
+  if (segment) await checkStrokes(segment, [encodeSpan(8, 2)], [encodeSpan(7, 2)]);
+  if (fit) await checkConnections(fit, [2, 1, 0], [0, 1, 2], 3);
   if (clues) await checkConnections(clues, [0, 1, 1, 0], [1, 0, 0, 1], 2);
   if (buttons) await checkConnections(buttons,
     [1, 2, 2, 3, 2, 0, 0, 1, 0, 1, 2, 3, 1, 1, 0, 2, 1, 3],

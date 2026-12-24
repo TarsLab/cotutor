@@ -401,7 +401,7 @@ function checkedExercise(sheet: ZonePage, zone: string) {
   }
   switch (config.layout) {
     case 'illustration': return checked(illustrationAnswers(config, q));
-    case 'lengthLesson': return checked(distanceAnswers(config, writes()));
+    case 'lengthLesson': return checked(distanceAnswers(config, writes(), normalized?.layout === 'lengthLesson' ? normalized.distanceKey : undefined));
     case 'campus': return checked(campusAnswers(config, writes(), normalized?.layout === 'campus' ? normalized.clueAnswers : undefined));
     case 'sorting': return checked(sortingAnswers(config, writes()));
     case 'timesLesson': return checked(timesAnswers(config, writes(), normalized?.layout === 'timesLesson' ? normalized.answerUnits : undefined));

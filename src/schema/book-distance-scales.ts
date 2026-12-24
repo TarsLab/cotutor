@@ -2,29 +2,26 @@
  * 读刻度、摆尺、估长和画线。量长从物体起点数间隔，不把右端读数当长度。
  * 缺刻度的尺只画书上四条刻度，估计题只画参照物。
  */
-import { after, copyRuler, drag, measure, label, line, piece, range, ruler, sampleLine, swipe, tap,
-  tick, type Article, type Item, type Move, type Point } from './book-distance-board.ts';
-import { golombTicks } from './book-distance-material.ts';
-import type { DistanceTask } from './book-distance-tasks.ts';
+import { after, drag, measure, label, line, piece, range, ruler, sampleLine, swipe, tap,
+  tick, type Item, type Move, type Point } from './book-distance-board.ts';
+import { sparsePair } from './book-distance-material.ts';
+import type { DistanceMaterial as M } from './book-distance-source.ts';
 
 const unit = label(400, 308, '图尺上的一大格表示 1 厘米', 30);
 
-function centimeter(i: number) {
-  if (i >= 5 && i <= 7) return stationery('centimeter', i);
-  const from = i === 2 ? 2 : 0, end = from + 1;
+function centimeter(i: number, m: M['centimeter']) {
+  if (i >= 5 && i <= 7) return stationery('centimeter', i, m.item);
+  const from = i === 2 ? m.start : 0, end = from + 1;
   const scale = ruler([92, 173], 154, 4);
   const items: Item[] = [scale, label(400, 309, '厘米　cm')];
-  if (i === 3 || i === 4) items.push(piece(i === 3 ? '食指' : '便利贴', 92, 24, 154, 149));
+  if (i === 3 || i === 4) items.push(piece(m.examples[i - 3], 92, 24, 154, 149));
   return measure(items, [[swipe(tick(scale, from), tick(scale, end))]]);
 }
 
-type Written = Extract<DistanceTask, 'centimeter' | 'pencil' | 'crayon' | 'strips' | 'recall'>;
-function stationery(task: Written, i: number) {
-  const right = i >= 2;
-  const [name, a, b]: [Article, number, number] = task === 'centimeter' ? ['纸条', 0, 5]
-    : task === 'pencil' ? ['铅笔', 0, 8] : task === 'strips' ? right ? ['纸条', 2, 8] : ['纸条', 0, 3]
-    : right ? ['蜡笔', 1, 4] : ['橡皮', 0, 4];
-  const short = b <= 4, scale = ruler([88, 173], short ? 124 : 78, short ? 5 : 8);
+type Written = 'centimeter' | 'pencil' | 'crayon' | 'strips' | 'recall';
+export function stationery(task: Written, i: number, { name, span: [a, b] }: M['pencil']['item']) {
+  const end = b <= 4 ? 5 : Math.max(8, b);
+  const scale = ruler([88, 173], end === 5 ? 124 : 624 / end, end);
   const p = tick(scale, a), q = tick(scale, b), n = b - a;
   const items: Item[] = [scale, piece(name, p[0], 83, q[0] - p[0], 90), unit];
   const start: Move = [tap(...p)];
@@ -42,13 +39,14 @@ function stationery(task: Written, i: number) {
   return measure(items, moves);
 }
 
-function align(i: number) {
-  const x = 133, y = 164, angle = i === 3 ? -9 : 0;
+function align(i: number, m: M['align']) {
+  const [offset, tilt] = i ? m.poses[i - 1] : [0, 0];
+  const x = 133, y = 164, angle = tilt * 5;
   const scale = ruler([x, y], 105, 5);
-  const start: Point = [i === 1 ? x + 52 : x, y];
+  const start: Point = [x + offset * 52, y];
   const items: Item[] = [piece('纸条', x, y, 525, 142), scale];
   const moves: Move[] = [[tap(...start)]];
-  if (i === 1) {
+  if (offset) {
     scale.move = { from: start, angle, step: 1 };
     moves.push([drag(start, scale.start), undefined, false]);
   } else if (angle) {
@@ -58,26 +56,26 @@ function align(i: number) {
   return measure(items, moves);
 }
 
-function readings(i: number) {
-  const start = i === 1 ? -24 / 113 : i === 2 ? 1 : 0, end = i === 3 ? 4.75 : 5;
-  const scale = ruler([106, 168], 113, i === 2 ? 6 : 5, 'cm', 0, i === 2 ? 1 : 0);
+function readings(i: number, m: M['readings']) {
+  const { start, end, first } = m.rows[Math.max(0, i - 1)];
+  const last = Math.max(Math.ceil(end), first + 5);
+  const scale = ruler([106, 168], 565 / (last - first), last, 'cm', 0, first);
   const p = tick(scale, start), q = tick(scale, end);
-  const moves: Move[] = [[tap(...p)], [swipe(p, q), i === 2 ? 4 : undefined]];
+  const moves: Move[] = [[tap(...p)], [swipe(p, q), i === 2 ? Math.round(end - start) : undefined]];
   return measure([scale, piece('纸条', p[0], 79, q[0] - p[0], 89, 0, '#a1d8e5'), unit], moves);
 }
 
-function fingers(i: number) {
-  const end = i === 2 ? 10 : 5, scale = ruler([90, 170], 56, 11);
+function fingers(i: number, m: M['fingers']) {
+  const [a, b] = m.lengths, end = i === 2 ? b : a, scale = ruler([90, 170], 616 / m.end, m.end);
   const items: Item[] = [piece('食指', 56, 30, 68, 140), piece('食指', tick(scale, end)[0] - 34, 30, 68, 140)];
   if (i) items.push(scale); else items.push(after(1, scale));
   return measure(items,
-    i === 2 ? [[swipe(tick(scale, 0), tick(scale, 5))], [swipe(tick(scale, 5), tick(scale, 10))]]
-      : [[swipe(tick(scale, 0), tick(scale, 5))]]);
+    i === 2 ? [[swipe(tick(scale, 0), tick(scale, a))], [swipe(tick(scale, a), tick(scale, b))]]
+      : [[swipe(tick(scale, 0), tick(scale, a))]]);
 }
 
-function longest(i: number) {
+function longest(i: number, { spans: pencils }: M['longest']) {
   const items: Item[] = range(11).map(k => line([98 + k * 60, 22], [98 + k * 60, 310], '#92bada', 2));
-  const pencils = [[1, 10], [0, 8], [1, 9]];
   const moves: Move[] = [];
   pencils.forEach(([a, b], j) => {
     const x = 98 + a * 60, u = 98 + b * 60, y = 62 + j * 98;
@@ -87,10 +85,11 @@ function longest(i: number) {
   return measure(items, moves);
 }
 
-function clip(i: number) {
-  const match = i >= 2, n = match ? 6 : 3, gap = match ? 100 : 172;
-  const name = match ? '火柴' : '回形针', x = 94, y = 189;
-  const items: Item[] = [piece(name, x, match ? 85 : 47, match ? 620 : 516, match ? 35 : 113),
+function clip(i: number, m: M['clip']) {
+  const { name, length: n } = m.items[i >= 2 ? 1 : 0];
+  const match = name === '火柴', gap = Math.min(match ? 100 : 172, 600 / n);
+  const x = 94, y = 189;
+  const items: Item[] = [piece(name, x, match ? 85 : 47, gap * n + (match ? 20 : 0), match ? 35 : 113),
     label(x + gap / 2, 256, '1 厘米', 29), line([x, y], [x + gap, y])];
   const moves: Move[] = [];
   for (let j = 0; j <= (i % 2 ? n : 1); j++) {
@@ -100,21 +99,22 @@ function clip(i: number) {
   return measure(items, moves);
 }
 
-export function draw(i: number) {
-  const scale = ruler([118, 159], 106, 5);
-  const a = scale.start, b = tick(scale, 3);
+export function draw(i: number, { length }: Pick<M['draw'], 'length'>) {
+  const end = Math.max(5, length), scale = ruler([118, 159], 530 / end, end);
+  const a = scale.start, b = tick(scale, length);
   const items: Item[] = [scale, unit];
   const moves: Move[] = [[tap(...a)]];
   if (i === 3) {
     items.push(line(a, b)); scale.move = { from: [118, 244], angle: 0, step: 0 };
     moves[0] = [drag(scale.move.from, a), undefined, false];
   }
-  if (i !== 1) moves.push([swipe(a, b), 3]);
+  if (i !== 1) moves.push([swipe(a, b), length]);
   return measure(items, moves);
 }
 
-function copy(i: number) {
-  const a = copyRuler.start, b = tick(copyRuler, 6), p: Point = [a[0], sampleLine], q: Point = [b[0], sampleLine];
+function copy(i: number, m: M['copy']) {
+  const end = Math.max(8, m.length), copyRuler = ruler([100, 195], 600 / end, end);
+  const a = copyRuler.start, b = tick(copyRuler, m.length), p: Point = [a[0], sampleLine], q: Point = [b[0], sampleLine];
   const items: Item[] = [line(p, q), { ...copyRuler, move: { from: p, angle: 0, step: 1 } }];
   const moves: Move[] = [[swipe(p, q)],
     [drag(p, a), undefined, false],
@@ -123,30 +123,32 @@ function copy(i: number) {
   return measure(items, moves);
 }
 
-function flag(i: number) {
-  const scale = ruler([76, 193], 54, 12);
-  const items: Item[] = [scale, line(scale.start, tick(scale, 12)), piece('小旗', 76, 58, 81, 135)];
+function flag(i: number, { lengths, end, markers }: M['flag']) {
+  const scale = ruler([76, 193], 648 / end, end);
+  const items: Item[] = [scale, line(scale.start, tick(scale, end)), piece('小旗', 76, 58, 81, 135)];
   const moves: Move[] = [[tap(...scale.start)]];
-  const names = ['花', '大树', '气球'] as const;
-  [3, 5, 10].forEach((n, j) => {
+  lengths.forEach((n, j) => {
     if (i !== 4 && j !== Math.max(0, i - 1)) return;
-    const p = tick(scale, n), w = [68, 105, 76][j];
+    const p = tick(scale, n), name = markers[j], w = name === '花' ? 68 : name === '树' ? 105 : 76;
     moves.push([swipe(scale.start, p), n]);
-    items.push(after(moves.length, piece(names[j], p[0] - w / 2, 43, w, 150)));
+    items.push(after(moves.length, piece(name === '树' ? '大树' : name, p[0] - w / 2, 43, w, 150)));
   });
-  if (i === 4) moves.push([swipe(tick(scale, 5), tick(scale, 10)), 5]);
+  if (i === 4) moves.push([swipe(tick(scale, lengths[1]), tick(scale, lengths[2])), lengths[2] - lengths[1]]);
   return measure(items, moves);
 }
 
-function golomb(i: number) {
-  const scale = ruler([106, 144], 98, 6, 'sparse');
+function golomb(i: number, m: M['golomb']) {
+  const end = m.ticks.at(-1)!;
+  const scale = { ...ruler([106, 144], 588 / end, end, 'sparse'), marks: m.ticks };
   const items: Item[] = [scale, label(400, 296, '厘米')];
-  if (!i) return measure(items, [[swipe(tick(scale, 0), tick(scale, 1))], [swipe(tick(scale, 1), tick(scale, 4))]]);
-  const a = golombTicks.find(n => golombTicks.includes(n + i))!, b = a + i;
+  if (!i) return measure(items, [0, 1].map(j => [swipe(tick(scale, m.ticks[j]), tick(scale, m.ticks[j + 1]))]));
+  const [a, b] = sparsePair(m, i - 1);
   const moves: Move[] = [[tap(...tick(scale, a))], [swipe(tick(scale, a), tick(scale, b))]];
   return measure(items, moves);
 }
 
 export const scales = { centimeter, align, fingers, longest, clip, readings, draw, copy, flag, golomb,
-  pencil: (i: number) => stationery('pencil', i), crayon: (i: number) => stationery('crayon', i),
-  strips: (i: number) => stationery('strips', i), reviewCrayon: (i: number) => stationery('recall', i) };
+  pencil: (i: number, m: M['pencil']) => stationery('pencil', i, m.item),
+  crayon: (i: number, m: M['crayon']) => stationery('crayon', i, m.items[i < 2 ? 0 : 1]),
+  strips: (i: number, m: M['strips']) => stationery('strips', i, m.items[i < 2 ? 0 : 1]),
+};

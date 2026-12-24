@@ -2,6 +2,7 @@
  * 数学题源稿里的交互约定。groups 依孩子的作答顺序列格名，fields 将每个主讲起点
  * 指到其中的一组空。讲法、题型和页码从原讲稿取得，示范答案只在家庭服务读取。
  */
+import { validDistanceMaterial } from './book-distance-source.ts';
 import { distanceLayouts, distanceTasks } from './book-distance-tasks.ts';
 import { validCampusMaterial } from './book-campus-source.ts';
 import { campusLayouts, campusTasks } from './book-campus-tasks.ts';
@@ -137,8 +138,11 @@ const illustration = z.discriminatedUnion('task', [
 ]);
 export const GuideActivitySchema = z.discriminatedUnion('layout', [
   z.strictObject({ ...sequenced, layout: z.literal('lengthLesson'), task: z.enum(distanceTasks),
+    material: z.record(z.string(), z.unknown()).optional(), distanceKey: z.array(z.string().min(1).max(36)).min(1).max(7).optional(),
     groups: z.array(z.array(name).min(1).max(7)).max(3), notes: z.array(name).min(1).max(10).optional(),
-    fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) }),
+    fields: z.array(z.array(z.int().min(0).max(7)).max(4)).min(1).max(11) })
+    .refine(a => a.material === undefined ? a.distanceKey === undefined : validDistanceMaterial(a.task, a.material, a.distanceKey),
+      '长度题的题面条件或判题依据与题型不符'),
   z.strictObject({ ...sequenced, layout: z.literal('campus'), task: z.enum(campusTasks),
     material: z.record(z.string(), z.unknown()).optional(), clueAnswers: z.array(z.string().min(1).max(14)).length(4).optional(),
     groups: z.array(z.array(name).min(1).max(6)).max(4), notes: z.array(name).length(4).optional(),

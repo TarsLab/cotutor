@@ -5,6 +5,22 @@
 import { activities } from './book-activity-data.ts';
 import { GuideActivitySchema, type GuideActivity } from './book-activity-source.ts';
 
+// 旧版长度题中无法由尺图推算的单位与文字选项只在家庭服务恢复。
+const oldDistanceKeys: Record<string, string[]> = {
+  tools: ['软尺', '卷尺', '皮尺', '测量轮'],
+  units: ['厘米', '米', '厘米'],
+  objects: ['厘米', '厘米', '米', '米'],
+  chooseUnit: ['厘米', '厘米', '米', '厘米', '米', '米'],
+  fit: ['步', '庹', '拃'],
+  spans: ['都用同一根纸条量'],
+  board: ['刚量到的地方', 'm'],
+  clothing: ['头顶', '从一边肩头到另一边肩头', '绕腰一圈'],
+  stride: ['上一拃的终点', '每一步尽量一样长'],
+  bodyUnits: ['一根手指的宽', '从中指尖到手腕', '同一只脚的脚跟到脚尖', '从中指尖到肘', '张开手量拇指尖到中指尖', '两臂平伸，两手中指尖之间', '迈一步，前后两脚尖之间'],
+  pole: ['小学生', '米'],
+  ancient: ['一拃', '一跬', '两跬'],
+};
+
 type Details<T> = T extends { layout: 'illustration' } ? Omit<T, 'groups' | 'fields'> : never;
 const original: Record<string, Details<GuideActivity>> = {
   '39-1': {heading: '看图填空，列出算式。', badge: '1', layout: 'illustration', task: 'apples', printed: 39, headings: ['把苹果平均分给两只小熊。', '把这些苹果每 2 个装一袋。'], pictures: [null, ['小熊和苹果', 292, 126, 730, 236]],
@@ -33,6 +49,11 @@ export const hasLegacyIllustration = (zone: string) => Object.hasOwn(original, z
 export function normalizedActivity(zone: string, activity: GuideActivity): GuideActivity {
   // 第 38 版还没带取图框、圆片行列、缺数题、机器或示范卡。只有旧题整组缺省才补。
   const old = Object.hasOwn(activities, zone) ? activities[zone] : undefined;
+  if (activity.layout === 'lengthLesson' && !activity.material && !activity.distanceKey &&
+      old?.layout === 'lengthLesson' && old.task === activity.task) {
+    const distanceKey = oldDistanceKeys[old.task];
+    return { ...activity, material: old.material, ...(distanceKey && { distanceKey }) };
+  }
   if (activity.layout === 'campus' && !activity.material && !activity.clueAnswers &&
       old?.layout === 'campus' && old.task === activity.task)
     return { ...activity, material: old.material,

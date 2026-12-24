@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { originalActivity } from '../../memory/textbook-activity-index.ts';
 import { jsonDigest } from '../../memory/textbook-pack.ts';
 import { lessonActivities, withBookActivities } from '../../memory/textbook-activities.ts';
-import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
+import { usesFullPaper, lengthLessonPlan, campusPlan, sortingPlan, timesLessonPlan, sharingLessonPlan, sharingOperation, relationPlan, practicePlan, connectionPlan, activityPlan, hasQuestionPair, answerKind, bookPlan, multiplesPlan, reasoningPlan, studyPlan, type CompiledActivity, type MultiplesPlan, type StudyPlan } from '../../schema/book-activity.ts';
 import { bandSizes, divisionCell, divisionPositions, triangleCells } from '../../schema/book-study.ts';
 import { activityProblems, lessonLayout } from '../../schema/book-activity-source.ts';
 import { count, multiplicationFact, num } from '../../schema/book-lesson-story.ts';
@@ -204,16 +204,18 @@ export function gradeComment(rule: SquareRule, result: { medal: boolean; verdict
   }
 }
 
-// 分组只依赖随程序发布的题目索引。整张大表逐格恢复凭据时复用同一份分组。
-const compiledRows = new Map<string, string[][]>();
+// 同号题可以随会员包更新格序和组数。只在同一份题面内复用分组，旧课释放后一起回收。
+const compiledRows = new WeakMap<CompiledActivity, string[][]>();
 export function gradingRows(zone: string) {
-  const cached = compiledRows.get(zone);
+  const plan = bookPlan(zone);
+  if (!plan) return [];
+  const cached = compiledRows.get(plan);
   if (cached) return cached;
-  let rows = pageGroups(zone).map(group => group.map(cell => pageNumber(zone) + '.' + cell));
+  let rows = pageGroups(zone).map(group => group.map(cell => plan.page + '.' + cell));
   // 讲解按行，核对按最小的相互依赖范围。独立格和多解格可混在同一次识图里。
-  if (lessonLayout(bookPlan(zone)) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
+  if (lessonLayout(plan) || connectionPlan(zone)?.task === 'products' || (practicePlan(zone) && dependsOnRow(zone)))
     rows = rows.flatMap(row => dependsOnRow(zone, row[0]) ? [row] : row.map(id => [id]));
-  if (rows.length) compiledRows.set(zone, rows);
+  compiledRows.set(plan, rows);
   return rows;
 }
 

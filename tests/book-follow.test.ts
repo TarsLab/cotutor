@@ -54,3 +54,22 @@ entry.frames.pop();
 assert.match(followProblems('98-2', modified).join(), /帧数/);
 modified.follow!.entries.reverse();
 assert.match(followProblems('98-2', modified).join(), /触点/);
+
+// 新稿损坏时，播放和审稿都停止使用这一入口，防止只替换文字后把动作错配给另一句。
+const broken = example('98-2');
+const damaged = broken.follow!.entries[0];
+assert.ok(damaged.kind === 'lesson');
+damaged.frames[0].gesture = 'drag';
+assert.match(followProblems('98-2', broken).join(), /动作/);
+assert.deepEqual(followFrames('98-2', 0, broken.follow), []);
+const special = example('76-1.2');
+const piano = special.follow!.entries[0];
+assert.ok(piano.kind === 'page');
+piano.frames[0].caption = '琴键图不接收板书字幕';
+assert.match(followProblems('76-1.2', special).join(), /动作/);
+assert.equal(followPage('76-1.2', 0, special.follow), undefined);
+const grid = example('76-1.3');
+const left = grid.follow!.entries[0];
+assert.ok(left.kind === 'grid');
+left.cues.pop();
+assert.match(followProblems('76-1.3', grid).join(), /分句/);

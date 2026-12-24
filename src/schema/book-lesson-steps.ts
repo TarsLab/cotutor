@@ -6,25 +6,25 @@
 import { PAGE_STARTS, type PagePart, type SquareProgress } from './book-squares.ts';
 import { DIVISION_INPUTS, DIVISION_MISSING } from './book-division.ts';
 import { drag, multiplicationFact, num, product, quotient, swipe, tap, type Action, type Point } from './book-lesson-story.ts';
-import { layout, legacyFrames, type LegacyWords } from './book-lesson-layout.ts';
+import { layout, legacyFrames, type LegacyWords, type LessonLayout } from './book-lesson-layout.ts';
 import legacy from './book-lesson-v36.json' with { type: 'json' };
 import { arithmeticLayoutSteps, type ArithmeticPicture } from './book-arithmetic-steps.ts';
-import { wordSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
-import { trackSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
-import { type CompiledActivity, hasQuestionPair, connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
-import { distanceSteps, distanceReveal, type DistancePicture } from './book-distance-steps.ts';
-import { campusSteps, campusReveal, type CampusPicture } from './book-campus-steps.ts';
-import { sortingSteps, sortingReveal, type SortingPicture } from './book-sorting-steps.ts';
-import { timesLessonSteps, type TimesLessonPicture } from './book-times-lesson.ts';
-import { sharingLessonSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
-import { relationSteps, type RelationPicture } from './book-relation-steps.ts';
-import { practiceSteps, type PracticePicture } from './book-practice-steps.ts';
-import { studySteps, type StudyPicture } from './book-study-steps.ts';
+import { wordSteps, wordLayoutSteps, wordReveal, type WordPicture } from './book-word-steps.ts';
+import { trackSteps, trackLayoutSteps, trackReveal, type TrackPicture } from './book-track-steps.ts';
+import { hasQuestionPair, connectionPlan, bookPlan, trackPlan, wordPlan, activityPlan, multiplesPlan, reasoningPlan, studyPlan, practicePlan } from './book-activity.ts';
+import { distanceSteps, distanceLayoutSteps, distanceReveal, type DistancePicture } from './book-distance-steps.ts';
+import { campusSteps, campusLayoutSteps, campusReveal, type CampusPicture } from './book-campus-steps.ts';
+import { sortingSteps, sortingLayoutSteps, sortingReveal, type SortingPicture } from './book-sorting-steps.ts';
+import { timesLessonSteps, timesLessonLayoutSteps, type TimesLessonPicture } from './book-times-lesson.ts';
+import { sharingLessonSteps, sharingLessonLayoutSteps, type SharingLessonPicture } from './book-sharing-lesson.ts';
+import { relationSteps, relationLayoutSteps, type RelationPicture } from './book-relation-steps.ts';
+import { practiceSteps, practiceLayoutSteps, type PracticePicture } from './book-practice-steps.ts';
+import { studySteps, studyLayoutSteps, type StudyPicture } from './book-study-steps.ts';
 import { reviewPlan } from './book-review.ts';
-import { connectionReveal, connectionSteps, type ConnectionPicture } from './book-connections-steps.ts';
-import { reviewSteps, type ReviewPicture } from './book-review-steps.ts';
-import { multiplesReveal, multiplesSteps, type MultiplesPicture } from './book-multiples-steps.ts';
-import { reasoningReveal, reasoningSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
+import { connectionReveal, connectionSteps, connectionLayoutSteps, type ConnectionPicture } from './book-connections-steps.ts';
+import { reviewSteps, reviewLayoutSteps, type ReviewPicture } from './book-review-steps.ts';
+import { multiplesReveal, multiplesSteps, multiplesLayoutSteps, type MultiplesPicture } from './book-multiples-steps.ts';
+import { reasoningReveal, reasoningSteps, reasoningLayoutSteps, type ReasoningPicture } from './book-reasoning-steps.ts';
 import { basketReveal, baskets, distribute, type SharingPicture } from './book-sharing-steps.ts';
 export { multiplicationFact } from './book-lesson-story.ts';
 
@@ -283,7 +283,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     // 自选算式和购物问题只举例，孩子可以选另一组条件。
     if (relation.task === 'rides' && i === 3 || relation.task === 'split20' && i === 2 ||
         part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
-    const frame = lessonFrames(part.zone, part.start)[step];
+    const frame = lessonDrawing(part.zone, part.start)?.frames[step];
     const shown = frame?.demo ? part.cells : [];
     // 第二问直接用了上一问的得数，只记提到的数，不能顺带把第一问的算式也记作看过。
     if (i === 1 && frame && relation.task === 'cars') return [...shown, relation.page + '.' + relation.groups[0][1]];
@@ -295,7 +295,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (relation?.layout === 'sharingLesson') {
     // 自选口诀和自由分点的示范只举一种可能，答卷仍由孩子自己决定。
     if (relation.task === 'stories' || relation.task === 'divideDots') return [];
-    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     // 数凳子的总数、分气球的每人份都在前一个演示里给出，只算下一问的第一格。
     if (part.start === relation.starts[0] && (relation.task === 'stools' || relation.task === 'balloons'))
       return [relation.page + '.' + relation.groups[0][0]];
@@ -303,7 +303,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   }
   if (relation?.layout === 'relations') {
     const i = relation.starts.indexOf(part.start);
-    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     const m = relation.model;
     if (m.kind === 'compare' && m.buy) {
       if (!i) return [];
@@ -318,7 +318,7 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   if (connection) return connectionReveal(connection, part, step);
   const practice = practicePlan(part.zone);
   if (practice) {
-    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     // 自编题、分类标准和住户都可以另选。方向和第一张车型统计表才有固定答案。
     if (practice.task === 'classify' || part.cells.length && hasQuestionPair(part.zone, part.cells[0])) return [];
     if (practice.task === 'homes') return part.cells.slice(1);
@@ -330,10 +330,10 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
     }
     return part.cells;
   }
-  if (reviewPlan(part.zone)) return lessonFrames(part.zone, part.start)[step]?.demo ? part.cells : [];
+  if (reviewPlan(part.zone)) return lessonDrawing(part.zone, part.start)?.frames[step]?.demo ? part.cells : [];
   const study = studyPlan(part.zone);
   if (study) {
-    if (!lessonFrames(part.zone, part.start)[step]?.demo) return [];
+    if (!lessonDrawing(part.zone, part.start)?.frames[step]?.demo) return [];
     // 观察整表时才补出其余算式，十字的四个邻格留给后面横看和竖看的两问。
     if (study.task === 'divisionTable' && study.starts.indexOf(part.start) === 72) {
       const later = new Set(study.fields.slice(73).flat());
@@ -352,7 +352,8 @@ export function revealedAnswers(part: PagePart, step: number): string[] | undefi
   const plan = activityPlan(part.zone);
   if (!plan || plan.layout === 'share') return;
   if (plan.layout === 'baskets') return part.cells.filter((_, i) => step >= basketReveal(part.cells.length > 1, i === 1));
-  const picture = lessonFrames(part.zone, part.start)[step]?.picture;
+  const drawing = lessonDrawing(part.zone, part.start, plan);
+  const picture = drawing?.frames[step] && drawing.picture;
   if (picture?.kind !== 'array') return [];
   if (plan.layout === 'dotFacts') {
     return plan.groups[0].flatMap((id, i) => step >= picture.lines[i].reveal ? [plan.page + '.' + id] : []);
@@ -406,12 +407,30 @@ export function lessonFrames(zone: string, start: number): LessonFrame[] {
   const multiples = multiplesPlan(zone);
   if (multiples) return multiplesSteps(multiples, i);
   const words: Record<string, LegacyWords[]> = legacy;
-  const plan = p && basicLayout(zone, p, i);
+  const plan = p && lessonDrawing(zone, start, p);
   return plan && words[zone]?.[i] ? legacyFrames(plan, words[zone][i]) : [];
 }
 
-export function basicLayout(zone: string, plan: CompiledActivity, i: number) {
+// 编稿时使用候选题面，播放时用经安装校验的公开索引。教具不读讲词，也不查询其他题的起点。
+export function lessonDrawing(zone: string, start: number, plan = bookPlan(zone)): LessonLayout | undefined {
+  if (!plan) return;
+  const i = plan.starts.indexOf(start);
+  if (i < 0) return;
   switch (plan.layout) {
+    case 'lengthLesson': return distanceLayoutSteps(plan, i);
+    case 'campus': return campusLayoutSteps(plan, i);
+    case 'sorting': return sortingLayoutSteps(plan, i);
+    case 'timesLesson': return timesLessonLayoutSteps(plan, i);
+    case 'sharingLesson': return sharingLessonLayoutSteps(plan, i);
+    case 'relations': return relationLayoutSteps(plan, i);
+    case 'practice': return practiceLayoutSteps(plan, i);
+    case 'review': return reviewLayoutSteps(plan, i);
+    case 'connections': return connectionLayoutSteps(plan, i);
+    case 'study': return studyLayoutSteps(plan, i);
+    case 'tracks': case 'lotus': return trackLayoutSteps(plan, i);
+    case 'word': return wordLayoutSteps(plan, i);
+    case 'reasoning': return reasoningLayoutSteps(plan, i);
+    case 'multiples': return multiplesLayoutSteps(plan, i);
     case 'arithmetic': return arithmeticLayoutSteps(plan.expressions[i]);
     case 'share': return distribute(plan.item, plan.total, plan.parts[plan.fields[i][0]], i === 0);
     case 'baskets': return baskets(plan.rows, plan.cols, i);

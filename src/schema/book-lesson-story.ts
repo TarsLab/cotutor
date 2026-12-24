@@ -1,9 +1,4 @@
-/**
- * 每种数学教具共用的跟学步骤。讲词、动作、示范答案和老师看到的小问摘要在同一次添加时确定，
- * 避免做多步动画时，配音表或孩子提问的定格落后一拍。
- */
-import type { LessonFrame, LessonPicture } from './book-lesson-steps.ts';
-
+/** 数学教具和舞台共用手势坐标和板书算式。图上印的口诀与旧包读数都按教材用字。 */
 export type Point = [number, number];
 export type Action = { gesture: 'tap'; from: Point } | { gesture: 'swipe' | 'drag'; from: Point; to: Point };
 
@@ -23,17 +18,5 @@ export function multiplicationFact(a: number, b: number) {
   return num(Math.min(a, b)) + num(Math.max(a, b)) + ending;
 }
 export const product = (a: number, b: number) => a + ' × ' + b + ' = ' + a * b;
-
-export function story(title: string, picture: LessonPicture) {
-  const frames: LessonFrame[] = [];
-  function add(phase: LessonFrame['phase'], caption: string, speech: string, action?: Action, demo?: string[]) {
-    const step = frames.length;
-    const summary = [title, caption, ...(demo ?? [])].join('，');
-    frames.push({ step, phase, title, picture, caption, speech, summary, action, demo,
-      ms: action ? 0 : demo ? 1500 : 950 });
-  }
-  const show = (caption: string, speech: string, ...demo: string[]) => add('fill', caption, speech, undefined, demo);
-  return { frames, add, show };
-}
 
 export const quotient = (total: number, each: number) => total + ' ÷ ' + each + ' = ' + total / each;

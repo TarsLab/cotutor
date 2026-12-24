@@ -3,9 +3,11 @@
  * 避免某一问加减一步后，下一问念出错位的词。旧包没有 follow，仍使用原播放器。
  */
 import type { BookExplanation, BookFollow } from './book-explanation.ts';
-import { gridCues } from './book-grid-voice.ts';
-import { lessonFrames } from './book-lesson-steps.ts';
-import { pageGuide } from './book-page-steps.ts';
+import { bookPlan } from './book-activity.ts';
+import { layoutProblem, renderLayout } from './book-lesson-layout.ts';
+import { gridCues, gridCueCounts } from './book-grid-voice.ts';
+import { lessonDrawing, lessonFrames } from './book-lesson-steps.ts';
+import { pageGuide, pageLayout, pageProblem } from './book-page-steps.ts';
 import { PAGE_STARTS, SQUARES_ZONE } from './book-squares.ts';
 
 type Entry = BookFollow['entries'][number];
@@ -19,6 +21,7 @@ export function initialFollow(zone: string, script: BookExplanation): BookFollow
     if (page) return { kind: 'page', hit, frames: page.frames.flatMap(f =>
       'speech' in f ? [{ phase: f.phase, speech: f.speech, ms: f.ms }] : []) };
     const frames = lessonFrames(zone, start);
+    if (!frames.length) throw new Error(zone + ' 没有旧版讲词，请直接编写跟学稿');
     return { kind: 'lesson', hit, title: frames[0].title,
       frames: frames.map(({ phase, action, caption, speech, counts, demo, ms }) => ({
         phase, ...(action && { gesture: action.gesture }), caption, speech,
@@ -28,46 +31,47 @@ export function initialFollow(zone: string, script: BookExplanation): BookFollow
   return { v: 1, entries };
 }
 
-export function followProblems(zone: string, script: BookExplanation): string[] {
+export function followProblems(zone: string, script: BookExplanation, plan = bookPlan(zone)): string[] {
   const follow = script.follow;
   if (!follow) return [];
-  const starts = Object.hasOwn(PAGE_STARTS, zone) && PAGE_STARTS[zone];
-  const hits = script.methods[0].steps.flatMap((s, i) => i === 0 || s.hit ? [i] : []);
-  if (!starts || starts.length !== follow.entries.length || hits.length !== starts.length ||
+  const starts = plan?.starts;
+  const steps = script.methods[0].steps;
+  const hits = steps.flatMap((s, i) => !i || s.hit ? [i] : []);
+  if (!plan || !starts || starts.length !== follow.entries.length || hits.length !== starts.length ||
       starts.some((s, i) => s !== hits[i])) return ['跟学入口与主讲触点不符'];
-  const expected = initialFollow(zone, script);
   for (const [i, entry] of follow.entries.entries()) {
-    const ref = expected.entries[i];
-    if (!ref.hit || entry.hit !== ref.hit || entry.kind !== ref.kind) return ['跟学触点或画面不符：' + entry.hit];
-    if (entry.kind === 'grid' || ref.kind === 'grid') {
-      if (entry.kind !== 'grid' || ref.kind !== 'grid' || entry.cues.length !== ref.cues.length)
-        return ['方格图的跟学分句数不符'];
+    const start = starts[i];
+    const mismatch = '跟学触点或画面不符：' + entry.hit;
+    if (entry.hit !== steps[start].hit) return [mismatch];
+    if (zone === SQUARES_ZONE) {
+      if (plan.layout !== 'custom' || entry.kind !== 'grid' || starts.length !== gridCueCounts.length ||
+          entry.cues.length !== gridCueCounts[i]) return ['方格图的跟学分句数不符'];
       continue;
     }
-    if (entry.frames.length !== ref.frames.length) return [entry.hit + ' 的跟学帧数不符'];
-    for (const [j, f] of entry.frames.entries()) {
-      const before = ref.frames[j];
-      if (before.phase !== f.phase || before.gesture !== f.gesture || !!before.caption !== !!f.caption ||
-          before.counts?.length !== f.counts?.length || before.demo?.length !== f.demo?.length)
-        return [entry.hit + ' 的跟学动作、计数或示范不符，第 ' + (j + 1) + ' 帧'];
+    const page = plan.layout === 'custom' && pageLayout(zone, i);
+    if (page) {
+      if (entry.kind !== 'page') return [mismatch];
+      const issue = pageProblem(page, entry);
+      if (issue) return [issue];
+      continue;
     }
+    const drawing = lessonDrawing(zone, start, plan);
+    if (!drawing || entry.kind !== 'lesson') return [mismatch];
+    const issue = layoutProblem(drawing, entry);
+    if (issue) return [issue];
   }
   return [];
 }
 
-/** 同一份标题、字幕和示范供孩子、回看及提问使用。保留教具另外算出的过程说明。 */
+/** 有稿只按这一代的文字和停留时间播放。缺步、错位时不能退回其他版本的讲词。 */
 export function followFrames(zone: string, start: number, follow?: BookFollow) {
-  const frames = lessonFrames(zone, start);
-  if (!follow || !frames.length) return frames;
-  const entry = follow.entries[PAGE_STARTS[zone].indexOf(start)];
-  if (entry?.kind !== 'lesson' || entry.frames.length !== frames.length) return [];
-  return frames.map((frame, i) => {
-    const { caption, speech, counts, demo, ms } = entry.frames[i];
-    const title = entry.title;
-    const base = [frame.title, frame.caption, ...frame.demo ?? []].join('，');
-    const summary = [title, caption, ...demo ?? []].join('，') + frame.summary.slice(base.length);
-    return { ...frame, title, caption: caption!, speech, counts, demo, ms, summary };
-  });
+  if (!follow) return lessonFrames(zone, start);
+  const plan = bookPlan(zone);
+  if (!plan) return [];
+  const entry = follow.entries[plan.starts.indexOf(start)];
+  if (entry?.kind !== 'lesson') return [];
+  const drawing = lessonDrawing(zone, start, plan);
+  return drawing ? renderLayout(drawing, entry) : [];
 }
 
 export { pageGuide as followPage };
